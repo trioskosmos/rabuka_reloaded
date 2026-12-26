@@ -1293,7 +1293,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
            live and NEVER a hand card.
        Reimplementing any of that here would be a fifth copy of the twin; the
        twin is called once instead. */
-    if (!strcmp(e->action,"modify_score")) {
+    if (rb_effect_action_type(e)==RB_ACTION_MODIFY_SCORE) {
         int cnt=e->count>=0?e->count:1;
         for(int i=0;i<e->n_extra;i++) if(e->extra_k[i] && !strcmp(e->extra_k[i],"value")){
             int v=atoi(e->extra_v[i]); if(v) cnt=v;
@@ -1357,7 +1357,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
             if(!acc) rb_si16_add(&g->mods.constant_score, tgt_cid, cnt, 0);
             if(acc) acc->score+=cnt;
         }
-    } else if (!strcmp(e->action,"set_blade_count")) {
+    } else if (rb_effect_action_type(e)==RB_ACTION_SET_BLADE_COUNT) {
         /* modifiers.rs:1237-1266 accumulate_set_blade_count_constant: a
            常時 「…ブレードの数はNつになる」 is stored as the ADDITIVE DELTA
            (N - printed blade), not as an absolute set and not as N:
@@ -1386,15 +1386,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
         rb_mods_add_blade(&g->mods, tgt_cid, delta);
         if(!acc) rb_si16_add(&g->mods.constant_blade, tgt_cid, delta, 0);
         if(acc) acc->blade+=(int16_t)delta;
-    } else if (!strcmp(e->action,"gain_blade") || !strcmp(e->action,"add_blade") ||
-               !strcmp(e->action,"gain_blade_heart") ||
-               !strcmp(e->action,"modify_blade")) {
-        int cnt=e->count>=0?e->count:1;
-        for(int i=0;i<e->n_extra;i++) if(e->extra_k[i] && !strcmp(e->extra_k[i],"sign") && e->extra_v[i] && !strcmp(e->extra_v[i],"negative")) cnt = -cnt;
-        rb_mods_add_blade(&g->mods, tgt_cid, cnt);
-        if(!acc) rb_si16_add(&g->mods.constant_blade, tgt_cid, cnt, 0);
-        if(acc) acc->blade+=cnt;
-    } else if (!strcmp(e->action,"gain_resource")) {
+    } else if (rb_effect_action_type(e)==RB_ACTION_GAIN_RESOURCE) {
         const char *res=NULL;
         for(int i=0;i<e->n_extra;i++) if(e->extra_k[i] && !strcmp(e->extra_k[i],"resource")) res=e->extra_v[i];
         /* "失う" (lose) is sign:negative -- modifiers.rs:785-797 applies the sign
@@ -1624,8 +1616,8 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                 }
             }
         }
-    } else if (!strcmp(e->action,"modify_required_hearts") ||
-               !strcmp(e->action,"modify_required_hearts_global")) {
+    } else if (rb_effect_action_type(e)==RB_ACTION_MODIFY_REQUIRED_HEARTS ||
+               rb_effect_action_type(e)==RB_ACTION_MODIFY_REQUIRED_HEARTS_GLOBAL) {
         /* Two Rust twins, and BOTH of them reduce the requirement of a SET of
            live cards -- never of the 常時's own host:
 
@@ -1651,7 +1643,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
            every μ's live card in the acting player's live-card zone whose
            ORIGINAL score is >= 5, and Wien's global 常時 (PL!SP-pb2-010-P, +1 to
            every OPPONENT live card) put its +1 on itself. */
-        int is_global = !strcmp(e->action, "modify_required_hearts_global");
+        int is_global = rb_effect_action_type(e)==RB_ACTION_MODIFY_REQUIRED_HEARTS_GLOBAL;
         const char *etgt = cextra(e, "target");
         if (!etgt) etgt = e->target;
         int t_pl = pl;
@@ -1786,25 +1778,14 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
 #ifdef RB_PROFILE_TIGHT
 #undef cand
 #endif
-    } else if (!strcmp(e->action,"set_cost") || !strcmp(e->action,"set_cost_to_use")) {
+    } else if (rb_effect_action_type(e)==RB_ACTION_SET_COST ||
+               rb_effect_action_type(e)==RB_ACTION_SET_COST_TO_USE) {
         int cnt=e->count>=0?e->count:1;
         for(int i=0;i<e->n_extra;i++) if(e->extra_k[i] && !strcmp(e->extra_k[i],"value")) cnt=atoi(e->extra_v[i]);
         rb_mods_add_cost(&g->mods, tgt_cid, cnt);
         if(!acc) rb_si16_add(&g->mods.constant_cost, tgt_cid, cnt, 0);
         if(acc) acc->cost+=cnt;
-    } else if (!strcmp(e->action,"set_score")) {
-        int cnt=e->count>=0?e->count:1;
-        for(int i=0;i<e->n_extra;i++) if(e->extra_k[i] && !strcmp(e->extra_k[i],"value")) cnt=atoi(e->extra_v[i]);
-        rb_mods_add_score(&g->mods, tgt_cid, cnt);
-        if(!acc) rb_si16_add(&g->mods.constant_score, tgt_cid, cnt, 0);
-        if(acc) acc->score+=cnt;
-    } else if (!strcmp(e->action,"set_blade_count")) {
-        int cnt=e->count>=0?e->count:1;
-        for(int i=0;i<e->n_extra;i++) if(e->extra_k[i] && !strcmp(e->extra_k[i],"value")) cnt=atoi(e->extra_v[i]);
-        rb_mods_add_blade(&g->mods, tgt_cid, cnt);
-        if(!acc) rb_si16_add(&g->mods.constant_blade, tgt_cid, cnt, 0);
-        if(acc) acc->blade+=cnt;
-    } else if (!strcmp(e->action,"set_blade_type")) {
+    } else if (rb_effect_action_type(e)==RB_ACTION_SET_BLADE_TYPE) {
         /* Constant blade-color recolor — mirrors engine.c:set_blade_type field write.
             Re-applied idempotently each recalc (no additive tracking needed). */
         const char *bc=NULL;
@@ -1821,7 +1802,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
             else if(!strcmp(bc,"all")) col=7;
         }
         rb_si16_set(&g->mods.blade_type, tgt_cid, (int16_t)col, -1);
-    } else if (!strcmp(e->action,"set_heart_type")) {
+    } else if (rb_effect_action_type(e)==RB_ACTION_SET_HEART_TYPE) {
         /* Constant heart recolor — mirrors engine.c:set_heart_type field write. */
         const char *ref=NULL;
         for(int i=0;i<e->n_extra;i++) if(e->extra_k[i] && !strcmp(e->extra_k[i],"ref_value")) ref=e->extra_v[i];
@@ -1843,13 +1824,13 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
             }
             rb_mods_set_heart_color_multiplier(&g->mods, tgt_cid, hcol);
         }
-    } else if (!strcmp(e->action,"gain_ability")) {
+    } else if (rb_effect_action_type(e)==RB_ACTION_GAIN_ABILITY) {
         const char *ag=NULL;
         for(int i=0;i<e->n_extra;i++) if(e->extra_k[i] && !strcmp(e->extra_k[i],"ability_gain")) ag=e->extra_v[i];
         AbilityEffect *inner = e->gained_effect;
-        int inner_total = inner && inner->action && !strcmp(inner->action, "modify_score") &&
+        int inner_total = inner && inner->action && rb_effect_action_type(inner) == RB_ACTION_MODIFY_SCORE &&
                           inner->target && !strcmp(inner->target, "live_total");
-        if (inner && inner->action && !strcmp(inner->action, "conditional_alternative")) {
+        if (inner && inner->action && rb_effect_action_type(inner) == RB_ACTION_CONDITIONAL_ALTERNATIVE) {
             if (g->n_delayed_gained_effects < RB_MAX_DELAYED_GAINED) {
                 int di = g->n_delayed_gained_effects++;
                 g->delayed_gained_effects[di].card_id = host_cid;
@@ -1891,7 +1872,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
             if(!acc) rb_si16_add(&g->mods.constant_heart, rb_modkey2(tgt_cid, 7), 1, 0);
             if(acc) acc->heart[7]+=1;
         }
-    } else if (!strcmp(e->action,"gain_ability_from_source")) {
+    } else if (rb_effect_action_type(e)==RB_ACTION_GAIN_ABILITY_FROM_SOURCE) {
         /* engine/src/core/game_state/modifiers.rs:1148-1154 (ActionType::
            GainAbilityFromSource inside the constant dispatch). The 常時 scan
            never reached this arm: `rb_gain_ability_from_source` is fully
@@ -1917,34 +1898,34 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
            execute_gain_ability_from_source itself never recalculates. */
         rb_gain_ability_from_source(g, pl, e, host_cid);
     }
-    else if (!strcmp(e->action,"draw") || !strcmp(e->action,"draw_card") ||
-               !strcmp(e->action,"draw_until_count")) {
+    else if (rb_effect_action_type(e)==RB_ACTION_DRAW_CARD ||
+               rb_effect_action_type(e)==RB_ACTION_DRAW_UNTIL_COUNT) {
         rb_effect_draw_card(g, pl, e, host_cid);
-    } else if (!strcmp(e->action,"discard_card") || !strcmp(e->action,"discard_until_count")) {
+    } else if (rb_effect_action_type(e)==RB_ACTION_DISCARD_CARD ||
+               rb_effect_action_type(e)==RB_ACTION_DISCARD_UNTIL_COUNT) {
         rb_effect_move_cards(g, pl, e);
-    } else if (!strcmp(e->action,"move_cards") || !strcmp(e->action,"return_to_hand") ||
-               !strcmp(e->action,"bounce") || !strcmp(e->action,"back_to_hand") ||
-               !strcmp(e->action,"deck_bottom") || !strcmp(e->action,"put_on_bottom")) {
+    } else if (rb_effect_action_type(e)==RB_ACTION_MOVE_CARDS) {
         rb_effect_move_cards(g, pl, e);
-    } else if (!strcmp(e->action,"look_at") || !strcmp(e->action,"reveal") ||
-               !strcmp(e->action,"reveal_per_group")) {
+    } else if (rb_effect_action_type(e)==RB_ACTION_LOOK_AT ||
+               rb_effect_action_type(e)==RB_ACTION_REVEAL ||
+               rb_effect_action_type(e)==RB_ACTION_REVEAL_PER_GROUP) {
         rb_effect_look_at(g, pl, e);
-    } else if (!strcmp(e->action,"reveal_until_live_card")) {
+    } else if (rb_effect_action_type(e)==RB_ACTION_REVEAL_UNTIL_LIVE_CARD) {
         rb_effect_reveal_until_live_card(g, pl, e);
-    } else if (!strcmp(e->action,"reveal_until_chosen_card")) {
+    } else if (rb_effect_action_type(e)==RB_ACTION_REVEAL_UNTIL_CHOSEN_CARD) {
         rb_effect_reveal_until_chosen_card(g, pl, e);
-    } else if (!strcmp(e->action,"reveal_until_target")) {
-        rb_effect_reveal_until_target(g, pl, e);
-    } else if (!strcmp(e->action,"select_cards") || !strcmp(e->action,"select") ||
-               !strcmp(e->action,"select_number") || !strcmp(e->action,"look_and_select")) {
+    } else if (rb_effect_action_type(e)==RB_ACTION_SELECT_CARDS ||
+               rb_effect_action_type(e)==RB_ACTION_SELECT ||
+               rb_effect_action_type(e)==RB_ACTION_SELECT_NUMBER ||
+               rb_effect_action_type(e)==RB_ACTION_LOOK_AND_SELECT) {
         rb_effect_select_cards(g, pl, e);
-    } else if (!strcmp(e->action,"change_state")) {
+    } else if (rb_effect_action_type(e)==RB_ACTION_CHANGE_STATE) {
          rb_effect_change_state(g, pl, e, -1);
-    } else if (!strcmp(e->action,"position_change")) {
+    } else if (rb_effect_action_type(e)==RB_ACTION_POSITION_CHANGE) {
         rb_effect_position_change(g, pl, e, host_cid);
-    } else if (!strcmp(e->action,"rotation")) {
+    } else if (rb_effect_action_type(e)==RB_ACTION_ROTATION) {
         rb_effect_rotation(g, pl, e);
-    } else if (!strcmp(e->action,"restriction")) {
+    } else if (rb_effect_action_type(e)==RB_ACTION_RESTRICTION) {
         /* modifiers.rs:2100-2153 -- the 常時 「…は相手の効果によってはウェイト
            しない」 accumulates into constant_wait_immune_members, rebuilt each
            pass. It must NOT go through the triggered restriction handler
@@ -1958,9 +1939,9 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
             int resolved = 0;
             rb_execute_misc_effect(g, pl, &g->p[pl], e, &resolved);
         }
-    } else if (!strcmp(e->action,"energy_placement")) {
+    } else if (rb_effect_action_type(e)==RB_ACTION_ENERGY_PLACEMENT) {
         rb_effect_energy_placement(g, pl, e);
-    } else if (!strcmp(e->action,"energy_state_change")) {
+    } else if (rb_effect_action_type(e)==RB_ACTION_ENERGY_STATE_CHANGE) {
         rb_effect_energy_state_change(g, pl, e);
     }
     /* Sequential children: walk them (q127_wien leaves_stage_modifier_removed etc.).
@@ -1996,7 +1977,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
 #else
         AbilityEffect inherited;
 #endif
-        if (ch && e->action && !strcmp(e->action, "sequential") &&
+        if (ch && e->action && rb_effect_action_type(e) == RB_ACTION_SEQUENTIAL &&
             ceff_per_unit(e) && !ceff_per_unit(ch)) {
             inherited = *ch;
             inherited.per_unit = e->per_unit;
@@ -2405,7 +2386,7 @@ void rb_recalc_constants(GameState *g) {
                     const AbilityEffect *e = ab.effect;
                     if (e && e->action && rb_ability_has_trigger(&ab, RB_TK_CONSTANT) &&
                         !rb_ability_is_invalidated(g, under_cid, "常時") &&
-                        !strcmp(e->action, "gain_resource")) {
+                        rb_effect_action_type(e) == RB_ACTION_GAIN_RESOURCE) {
                         const char *res = cextra(e, "resource");
                         if (res && (!strcmp(res, "blade") || !strcmp(res, "ブレード")) &&
                             e->condition) {
@@ -2527,7 +2508,7 @@ void rb_recalc_constants(GameState *g) {
 
 static int effect_suppresses_trigger(const AbilityEffect *effect, const char *trigger_name) {
     if (!effect || !effect->action) return 0;
-    if (strcmp(effect->action, "suppress_ability_trigger") == 0) {
+    if (rb_effect_action_type(effect) == RB_ACTION_SUPPRESS_ABILITY_TRIGGER) {
         for (int k = 0; k < effect->n_extra; k++) {
             if (effect->extra_k[k] && strcmp(effect->extra_k[k], "suppressed_trigger") == 0 &&
                 effect->extra_v[k] && strcmp(effect->extra_v[k], trigger_name) == 0) return 1;

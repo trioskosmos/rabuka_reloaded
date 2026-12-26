@@ -1172,7 +1172,7 @@ int rb_setup_play_candidates(const GameState *g, RbSetupPlayCandidate *out, int 
  * rb_effective_activation_cost_for). Sums the sequential/compound children. */
 static int setup_cost_energy_total(const AbilityEffect *e) {
     if (!e) return 0;
-    if (e->action && !strcmp(e->action, "pay_energy")) {
+    if (rb_effect_action_type(e) == RB_ACTION_PAY_ENERGY) {
         int printed = e->count < 0 ? 0 : rb_saturate_u8(e->count);
         const char *energy = setup_effect_extra(e, "energy_count");
         if (!energy || !*energy) energy = setup_effect_extra(e, "energy");
@@ -1194,7 +1194,7 @@ static int setup_cost_energy_total(const AbilityEffect *e) {
  * Q228: the player may skip just that part). */
 static int setup_cost_has_optional_payment(const AbilityEffect *e) {
     if (!e) return 0;
-    if (e->action && !strcmp(e->action, "pay_energy") && e->is_optional) return 1;
+    if (rb_effect_action_type(e) == RB_ACTION_PAY_ENERGY && e->is_optional) return 1;
     for (int i = 0; i < e->n_child; i++)
         if (setup_cost_has_optional_payment(e->child[i])) return 1;
     return 0;

@@ -624,7 +624,8 @@ void rb_resolver_move_non_selected_hand_to_deck_bottom(GameState *g, const char 
 void rb_set_chosen_target(AbilityEffect *e, const char *target) {
     if (!e || !target) return;
     /* Rust excludes DrawCard|SelectCards and only sets if target is None or "self" */
-    if (e->action && (!strcmp(e->action,"draw_card") || !strcmp(e->action,"select_cards") || !strcmp(e->action,"draw"))) return;
+    int at = rb_effect_action_type(e);
+    if (e->action && (at == RB_ACTION_DRAW_CARD || at == RB_ACTION_SELECT_CARDS)) return;
     if (!e->target || !strcmp(e->target,"self")) {
         if (e->target) free((void*)e->target);
         e->target = rb_strdup2(target);
@@ -1082,7 +1083,7 @@ static __attribute__((unused)) const AbilityEffect *choice_next_position_change(
     if (!cont) return NULL;
     for (int j = from; j < cont->n_child; j++) {
         const AbilityEffect *c = cont->child[j];
-        if (c && c->action && !strcmp(c->action, "position_change") &&
+        if (c && c->action && rb_effect_action_type(c) == RB_ACTION_POSITION_CHANGE &&
             !(c->destination && *c->destination))
             return c;
     }
@@ -1091,7 +1092,7 @@ static __attribute__((unused)) const AbilityEffect *choice_next_position_change(
         if (mid) {
             for (int k = 1; k < mid->n_child; k++) {
                 const AbilityEffect *c = mid->child[k];
-                if (c && c->action && !strcmp(c->action, "position_change") &&
+                if (c && c->action && rb_effect_action_type(c) == RB_ACTION_POSITION_CHANGE &&
                     !(c->destination && *c->destination))
                     return c;
             }
@@ -1154,7 +1155,7 @@ static void choice_store_area_select(RbAbilityResolver *self, GameState *g,
             RbQueueEntry *en = &g->queue.entries[ce];
             for (int k = 0; k < en->pending_actions_n; k++) {
                 AbilityEffect *pa = en->pending_actions[k];
-                if (pa && pa->action && !strcmp(pa->action, "position_change") &&
+                if (pa && pa->action && rb_effect_action_type(pa) == RB_ACTION_POSITION_CHANGE &&
                     !(pa->destination && pa->destination[0])) {
                     owner = pa;
                     break;
@@ -4862,10 +4863,9 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
                walk (choice.c:6485-6492). */
             int saved_act = g->activating_card;
             if (host2 >= 0) g->activating_card = host2;
-            if (d->action && (!strcmp(d->action, "pay_energy") ||
-                              !strcmp(d->action, "pay_cost") ||
-                              !strcmp(d->action, "activation_cost") ||
-                              !strcmp(d->action, "pay_any_cost")))
+            int dat = rb_effect_action_type(d);
+            if (d->action && (dat == RB_ACTION_PAY_ENERGY ||
+                              dat == RB_ACTION_ACTIVATION_COST))
                 rb_pay_cost(g, pl, d);
             else
                 rb_execute_effect_ex(g, pl, d, host2);
@@ -5510,7 +5510,7 @@ static void choice_discard_selection_indices(RbAbilityResolver *self, GameState 
     int pending_count = g->queue.pending.count;
     int allow_skip = g->queue.pending.allow_skip;
     int treat_as_select = g->queue.resume_eff && g->queue.resume_eff->action &&
-        !strcmp(g->queue.resume_eff->action,"select_cards");
+        rb_effect_action_type(g->queue.resume_eff) == RB_ACTION_SELECT_CARDS;
     if (treat_as_select) {
         /* is_select_action branch (choice.rs:2339-2399) — every index of the
            answer joins `selection.cards`, then the count decides between the
@@ -6977,7 +6977,7 @@ void rb_resolver_handle_conditional_optional(GameState *g, const char *selected)
     if (cur >= 0 && cur < g->queue.n_entries)
         effect = g->queue.entries[cur].conditional_choice_effect;
     if (!effect) effect = rb_entry_effect(g);
-    if (effect && effect->action && !strcmp(effect->action, "conditional_on_optional")) {
+    if (effect && effect->action && rb_effect_action_type(effect) == RB_ACTION_CONDITIONAL_ON_OPTIONAL) {
         int is_neg = effect->conditional_negation;
         if (getenv("RB_MOVE_DEBUG"))
             fprintf(stderr, "[COND_OPT_ANS] cur=%d chose_yes=%d eff=%p act=%s cond_act=%p opt_act=%p\n",
@@ -6993,7 +6993,7 @@ void rb_resolver_handle_conditional_optional(GameState *g, const char *selected)
            move happen twice. */
         if (chose_yes && !is_neg && effect->optional_action &&
             effect->optional_action->action &&
-            !strcmp(effect->optional_action->action, "pay_energy"))
+            rb_effect_action_type(effect->optional_action) == RB_ACTION_PAY_ENERGY)
             rb_execute_effect_ex(g, actor, (AbilityEffect *)effect->optional_action, cid);
         if (chose_yes && cid >= 0) {
             rb_record_ability_use(g, cid, aidx);
@@ -8016,7 +8016,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
            rb_look_resume_move_answer). `eff` was captured before the pending
            choice was cleared, so its action is still readable here. */
         extern int rb_look_take_answer_rejected(void);
-        if (eff && eff->action && !strcmp(eff->action, "move_cards"))
+        if (eff && eff->action && rb_effect_action_type(eff) == RB_ACTION_MOVE_CARDS)
             rb_look_resume_move_answer(g, look_owner, mapped, n_mapped);
         else
             rb_look_resume_indices(g, look_owner, mapped, n_mapped,
@@ -8289,11 +8289,10 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                         ? map_choice_index(&saved_pending, selected_indices[i]) : -1;
             if (mi >= 0 && n_sel_multi < RB_MAX_ZONE) sel_multi[n_sel_multi++] = mi;
         }
+        int def_at = rb_effect_action_type(def);
         int is_cost = (def && def->action &&
-                       (!strcmp(def->action, "pay_energy") ||
-                        !strcmp(def->action, "pay_cost") ||
-                        !strcmp(def->action, "activation_cost") ||
-                        !strcmp(def->action, "pay_any_cost")));
+                       (def_at == RB_ACTION_PAY_ENERGY ||
+                        def_at == RB_ACTION_ACTIVATION_COST));
         /* Faithful port of Rust dispatch_choice_result
            (engine/src/ability/choice/result_handlers.rs:204-226):
              (SelectCard{count:0, allow_skip:true}, Skip) => handle_any_number_skip
@@ -8873,10 +8872,9 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                    continuation walk, choice.c:6485-6492). */
                 int saved_act = g->activating_card;
                 if (host >= 0) g->activating_card = host;
-                if (def->action && (!strcmp(def->action, "pay_energy") ||
-                                    !strcmp(def->action, "pay_cost") ||
-                                    !strcmp(def->action, "activation_cost") ||
-                                    !strcmp(def->action, "pay_any_cost")))
+                int dat = rb_effect_action_type(def);
+                if (def->action && (dat == RB_ACTION_PAY_ENERGY ||
+                                    dat == RB_ACTION_ACTIVATION_COST))
                     rb_pay_cost(g, actor, def);
                 else
                     rb_execute_effect_ex(g, actor, def, host);
@@ -8902,10 +8900,9 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                 gain_resource that consumes it. */
             rb_resolver_handle_heart_color_selection(&self, g, selected);
             if (!was_skip && def) {
-                if (def->action && (!strcmp(def->action, "pay_energy") ||
-                                    !strcmp(def->action, "pay_cost") ||
-                                    !strcmp(def->action, "activation_cost") ||
-                                    !strcmp(def->action, "pay_any_cost")))
+                int dat = rb_effect_action_type(def);
+                if (def->action && (dat == RB_ACTION_PAY_ENERGY ||
+                                    dat == RB_ACTION_ACTIVATION_COST))
                     rb_pay_cost(g, actor, def);
                 else
                     rb_execute_effect_ex(g, actor, def, host);

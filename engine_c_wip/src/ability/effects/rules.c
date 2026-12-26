@@ -1525,12 +1525,12 @@ int rb_rules_handle_both_targets(GameState *g, int actor, const AbilityEffect *e
     (void)g; (void)actor;
     if (!e) return 0;
     if (!e->target || strcmp(e->target, "both")) return 0;
-    if (e->action && !strcmp(e->action, "position_change")) return 0;
-    int is_mcb = e->action && !strcmp(e->action, "move_cards") &&
+    if (rb_effect_action_type(e) == RB_ACTION_POSITION_CHANGE) return 0;
+    int is_mcb = e->action && rb_effect_action_type(e) == RB_ACTION_MOVE_CARDS &&
                  r_extra_bool(e, "multiple_targets", 0) &&
                  e->target && !strcmp(e->target, "deck");
     int primary_is_mcb = e->primary_effect && e->primary_effect->action &&
-                         !strcmp(e->primary_effect->action, "move_cards") &&
+                         rb_effect_action_type(e->primary_effect) == RB_ACTION_MOVE_CARDS &&
                          r_extra_bool(e->primary_effect, "multiple_targets", 0) &&
                          e->primary_effect->target &&
                          !strcmp(e->primary_effect->target, "deck");

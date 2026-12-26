@@ -3640,7 +3640,7 @@ static void both_set_spawn_target(GameState *g, const char *target){
    matching Rust's predicate exactly is what makes the live half the only one
    that can decide, which is the whole point of the check. */
 static int is_multi_target_move_cards_to_deck(const AbilityEffect *e){
-    return e && e->action && !strcmp(e->action,"move_cards") &&
+    return e && e->action && rb_effect_action_type(e) == RB_ACTION_MOVE_CARDS &&
            extra_true(e,"multiple_targets") &&
            e->target && !strcmp(e->target,"deck");
 }
@@ -3710,7 +3710,7 @@ static int both_dispatch_arm(GameState *g, int master, AbilityEffect *arm){
    self arm that opens a choice parks the opponent arm instead of running it. */
 int rb_misc_handle_both_targets(GameState *g, int actor, const AbilityEffect *e){
     if(!g || !e || !e->target || strcmp(e->target,"both")) return 0;
-    if(e->action && !strcmp(e->action,"position_change")) return 0;
+    if(e->action && rb_effect_action_type(e) == RB_ACTION_POSITION_CHANGE) return 0;
     if(is_multi_target_move_cards_to_deck(e) ||
        is_multi_target_move_cards_to_deck(e->primary_effect)) return 0;
     /* target.rs:98-100 -- `picker: most_hearts` (PL!N-bp8-031-L Eutopia) names

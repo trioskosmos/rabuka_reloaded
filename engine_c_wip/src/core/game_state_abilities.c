@@ -606,7 +606,6 @@ int rb_can_place_card_in_zone(const GameState *g, int cid, const char *zone) {
                     ab.effect && ab.effect->destination ? ab.effect->destination : "-");
         if (is_constant && ab.effect) {
             const AbilityEffect *e = ab.effect;
-            const char *act = e->action ? e->action : "";
             const char *rtype = NULL;
             for (int i = 0; i < e->n_extra; i++)
                 if (e->extra_k[i] && !strcmp(e->extra_k[i], "restriction_type"))
@@ -616,7 +615,7 @@ int rb_can_place_card_in_zone(const GameState *g, int cid, const char *zone) {
                 if (e->extra_k[i] && (!strcmp(e->extra_k[i], "destination") ||
                                       !strcmp(e->extra_k[i], "restricted_destination")))
                     dest = e->extra_v[i];
-            if (!strcmp(act, "restriction") && rtype && !strcmp(rtype, "cannot_place") &&
+            if (rb_effect_action_type(e) == RB_ACTION_RESTRICTION && rtype && !strcmp(rtype, "cannot_place") &&
                 dest && zone_eq(dest, zone)) {
                 fprintf(stderr, "[CAN_PLACE] cid=%d zone=%s result=0 reason=cannot_place\n",
                         cid, zone ? zone : "-");
@@ -1657,7 +1656,7 @@ extern int rb_cost_energy_count_any(const AbilityEffect *e);
         2816-2836). It is a multiplier here, never the reduction itself. */
 static int effective_energy_cost_total(const AbilityEffect *cost, int groups_on_stage) {
     if (!cost) return 0;
-    if (cost->action && !strcmp(cost->action, "pay_energy")) {
+    if (rb_effect_action_type(cost) == RB_ACTION_PAY_ENERGY) {
         /* energy_count_any().or(count).unwrap_or(0): the decoded energy amount
            wins, `count` is the fallback, absent is 0. */
         int printed = rb_cost_energy_count_any(cost);
@@ -4192,7 +4191,7 @@ static void pca_apply_per_unit_cost_reduction(GameState *g, AbilityEffect *cost,
            "self" never resolves, so this is ALWAYS player 1's stage. */
         int groups = rb_distinct_stage_groups(g, 0);
         int reduction = pca_per_unit_reduction(groups, per_unit_count, unit);
-        if (cost->action && !strcmp(cost->action, "pay_energy")) {
+        if (rb_effect_action_type(cost) == RB_ACTION_PAY_ENERGY) {
             int current = rb_cost_energy_count_any(cost);
             if (current < 0) current = 0;
             int next = current - reduction;
@@ -4206,7 +4205,7 @@ static void pca_apply_per_unit_cost_reduction(GameState *g, AbilityEffect *cost,
          !strcmp(per_unit_type, "success_live_zone") ||
          !strcmp(per_unit_type, "live_card_zone") ||
          !strcmp(per_unit_type, "live_zone")) &&
-        cost->action && !strcmp(cost->action, "move_cards")) {
+        rb_effect_action_type(cost) == RB_ACTION_MOVE_CARDS) {
         /* resolver.rs:1463-1474 — the success zone belongs to the queue
            ENTRY's player, defaulting to player 1 (`unwrap_or(gs.player1.id)`). */
         int pl = 0;
@@ -4461,7 +4460,7 @@ static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aid
     int early_can_activate = !ab->effect || rb_can_activate_effect(g, actor, ab->effect, cid);
     int early_excluded = ab->effect &&
         (ab->effect->is_optional ||
-         (ab->effect->action && !strcmp(ab->effect->action, "conditional_on_optional")));
+         rb_effect_action_type(ab->effect) == RB_ACTION_CONDITIONAL_ON_OPTIONAL);
     if (ab->use_limit > 0 && !entry->use_limit_recorded && cid >= 0 &&
         !cost_already_paid && !g->queue.has_pending &&
         !early_excluded && early_can_activate) {
@@ -4512,8 +4511,7 @@ static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aid
            record_ability_use does from any branch point (abilities.rs:202-215). */
         if (ab->use_limit > 0 && !entry->use_limit_recorded && ab->effect &&
             !ab->effect->is_optional &&
-            !(ab->effect->action &&
-              !strcmp(ab->effect->action, "conditional_on_optional")) &&
+            rb_effect_action_type(ab->effect) != RB_ACTION_CONDITIONAL_ON_OPTIONAL &&
             rb_can_activate_effect(g, actor, ab->effect, cid)) {
             rb_record_ability_use(g, cid, aidx);
             entry->use_limit_recorded = 1;
@@ -4654,8 +4652,8 @@ static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aid
            is taken as the whole optional case — the conservative direction, and
            the one Rust takes for an optional effect anyway. */
         if (ab->use_limit > 0 && !entry->use_limit_recorded && !cost_already_paid &&
-            !(ab->effect && ab->effect->action &&
-              !strcmp(ab->effect->action, "conditional_on_optional")) &&
+            !(ab->effect &&
+              rb_effect_action_type(ab->effect) == RB_ACTION_CONDITIONAL_ON_OPTIONAL) &&
             !(ab->effect && ab->effect->is_optional)) {
             rb_record_ability_use(g, cid, aidx);
             entry->use_limit_recorded = 1;

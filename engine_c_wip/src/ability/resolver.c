@@ -562,7 +562,7 @@ static int check_post_cost_position_keywords(const GameState *g, const Ability *
    Mirrors util::find_modify_cost search inside ability.effect tree. */
 static const AbilityEffect *find_modify_cost_in_effect(const AbilityEffect *eff) {
     if (!eff) return NULL;
-    if (eff->action && !strcmp(eff->action, "modify_cost")) return eff;
+    if (rb_effect_action_type(eff) == RB_ACTION_MODIFY_COST) return eff;
     for (int i = 0; i < eff->n_child; i++) {
         const AbilityEffect *found = find_modify_cost_in_effect(eff->child[i]);
         if (found) return found;
@@ -646,7 +646,7 @@ static void apply_per_unit_cost_reduction(GameState *g, AbilityEffect *cost,
          * pay_energy from `energy_count` (cost.c:828) — so on a pay_energy
          * cost carrying a decoded `count` the reduction landed on a field the
          * engine never reads and the discount was silently lost. */
-        if (!cost->action || strcmp(cost->action, "pay_energy") != 0) return;
+        if (rb_effect_action_type(cost) != RB_ACTION_PAY_ENERGY) return;
         int groups = rb_distinct_stage_groups(g, g->active);
         int reduction = per_unit_reduction(groups, per_unit_count, unit);
         int current = rb_cost_energy_count_any(cost);
@@ -666,7 +666,7 @@ static void apply_per_unit_cost_reduction(GameState *g, AbilityEffect *cost,
                           !strcmp(per_unit_type, "live_zone"))) {
         /* PB1-007: hand discard 3 reduced by 1 per success live. Rust gates
          * this branch on a move_cards cost as well. */
-        if (!cost->action || strcmp(cost->action, "move_cards") != 0) return;
+        if (rb_effect_action_type(cost) != RB_ACTION_MOVE_CARDS) return;
         /* resolver.rs:1229-1233 — the success zone belongs to the queue
          * entry's player (defaulting to player 1), NOT to g->active. */
         int pl = 0;
@@ -821,7 +821,7 @@ int rb_can_activate_effect(const GameState *g, int actor, const AbilityEffect *e
 
     /* ── Main condition gate (resolver.rs:335-404) ── */
     if (eff->condition) {
-        if (eff->action && !strcmp(eff->action, "conditional_alternative")) return 1; /* branch selector, not gate */
+        if (rb_effect_action_type(eff) == RB_ACTION_CONDITIONAL_ALTERNATIVE) return 1; /* branch selector, not gate */
 
         /* Check cache first (resolver.rs:341) */
         int cached = 0;
@@ -1178,7 +1178,7 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
     /* ── record use_limit early (Rust line 944-952) ──
        Only when: not cost_already_paid, no pending_choice, not conditional_on_optional,
        not optional_effect. */
-    int is_cond_opt = ab->effect && ab->effect->action && !strcmp(ab->effect->action, "conditional_on_optional");
+    int is_cond_opt = ab->effect && rb_effect_action_type(ab->effect) == RB_ACTION_CONDITIONAL_ON_OPTIONAL;
     int is_optional_effect = ab->effect && ab->effect->is_optional;
     if (!cost_already_paid && !g->queue.has_pending && !is_cond_opt && !is_optional_effect) {
         if (ability_key_valid) {
@@ -1309,7 +1309,7 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
         use_record_guarded_once(g, host_cid, ability_idx, ability_key_turn, ab);
     }
     if (ability_key_valid && ab->use_limit >= 0) {
-        int is_cond_opt2 = ab->effect && ab->effect->action && !strcmp(ab->effect->action, "conditional_on_optional");
+        int is_cond_opt2 = ab->effect && rb_effect_action_type(ab->effect) == RB_ACTION_CONDITIONAL_ON_OPTIONAL;
         int guard_ok = 1;
         if (!(cost_already_paid && is_cond_opt2)) {
             if (ab->effect) guard_ok = rb_can_activate_effect(g, actor, ab->effect, host_cid);

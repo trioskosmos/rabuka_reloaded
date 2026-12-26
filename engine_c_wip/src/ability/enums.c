@@ -264,6 +264,12 @@ int rb_action_type_from_str(const char *s) {
     /* C-only wire aliases (no Rust ActionType; see rabuka.h RbActionType). */
     if (!strcmp(s, "energy_placement")) return RB_ACTION_ENERGY_PLACEMENT;
     if (!strcmp(s, "energy_state_change")) return RB_ACTION_ENERGY_STATE_CHANGE;
+    /* Legacy C spellings of real variants kept for stack-built effects and
+       old traces: "draw" == draw_card, "pay_cost"/"pay_any_cost" == pay_energy,
+       "double_baton_touch" == play_baton_touch. */
+    if (!strcmp(s, "draw")) return RB_ACTION_DRAW_CARD;
+    if (!strcmp(s, "pay_cost") || !strcmp(s, "pay_any_cost")) return RB_ACTION_PAY_ENERGY;
+    if (!strcmp(s, "double_baton_touch")) return RB_ACTION_PLAY_BATON_TOUCH;
     return -1;
 }
 

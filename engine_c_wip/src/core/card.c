@@ -445,9 +445,10 @@ static int card_pair_run(uint32_t card_idx, uint32_t *first, uint32_t *last) {
 static void scan_effect_flags(const AbilityEffect *e, uint8_t *flags) {
     if (!e) return;
     if (e->action) {
-        if (!strcmp(e->action, "modify_cost") || !strcmp(e->action, "set_cost"))
+        int at = rb_effect_action_type(e);
+        if (at == RB_ACTION_MODIFY_COST || at == RB_ACTION_SET_COST)
             *flags |= RB_ABFLAG_MOD_COST;
-        else if (!strcmp(e->action, "restriction"))
+        else if (at == RB_ACTION_RESTRICTION)
             *flags |= RB_ABFLAG_RESTRICTION;
     }
     for (int i = 0; i < e->n_child; i++)
@@ -494,7 +495,7 @@ uint8_t rb_ability_flags(uint32_t ability_idx) {
                 if (loc && (!strcmp(loc, "discard") || !strcmp(loc, "waitroom")))
                     f |= RB_ABFLAG_FROM_DISCARD;
             }
-            if (ab.effect->action && !strcmp(ab.effect->action, "play_baton_touch")) {
+            if (rb_effect_action_type(ab.effect) == RB_ACTION_PLAY_BATON_TOUCH) {
                 int count = ab.effect->count < 0 ? 1 : ab.effect->count;
                 if (count > 1) f |= RB_ABFLAG_DOUBLE_BATON;
             }
@@ -1655,7 +1656,7 @@ int rb_card_fires_on_opponent_effects(int card_id) {
    (core/card/effect.rs:752 effective_energy_cost_total). */
 static int effect_energy_total(const AbilityEffect *e, int groups_on_stage) {
     if (!e) return 0;
-    if (e->action && !strcmp(e->action, "pay_energy")) {
+    if (rb_effect_action_type(e) == RB_ACTION_PAY_ENERGY) {
         int printed = e->count < 0 ? 0 : rb_saturate_u8(e->count);
         const char *energy = fx_extra(e, "energy_count");
         if (!energy || !*energy) energy = fx_extra(e, "energy");
@@ -1675,7 +1676,7 @@ static int effect_energy_total(const AbilityEffect *e, int groups_on_stage) {
 }
 static int effect_optional_payment(const AbilityEffect *e) {
     if (!e) return 0;
-    if (e->action && !strcmp(e->action, "pay_energy") && e->is_optional) return 1;
+    if (rb_effect_action_type(e) == RB_ACTION_PAY_ENERGY && e->is_optional) return 1;
     for (int i = 0; i < e->n_child; i++)
         if (effect_optional_payment(e->child[i])) return 1;
     return 0;

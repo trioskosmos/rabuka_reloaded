@@ -4941,6 +4941,8 @@ RbLookAndSelectStep rb_look_and_select_step_finalize(const char *destination, co
 
 int rb_executor_has_executor(const char *action);
 int rb_executor_is_structural(const char *action);
+/* Typed twin of rb_executor_is_structural: takes an RbActionType ordinal. */
+int rb_executor_is_structural_type(int at);
 int rb_executor_execute(GameState *g, int actor, AbilityEffect *effect, int host_cid);
 /* rb_execute_effect_via_registry: declaration DELETED 2026-10-04 (body gone
    since 2026-10-02). See the block note above rb_suppress_ability_trigger. */

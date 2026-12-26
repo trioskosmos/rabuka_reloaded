@@ -2180,8 +2180,7 @@ int rb_drain_ability_queue(GameState *g) {
            where there was none. */
         if (ab.use_limit > 0 && !cost_already_paid && !rb_has_pending_choice(g)) {
             int is_conditional_optional =
-                ab.effect && ab.effect->action &&
-                !strcmp(ab.effect->action, "conditional_on_optional");
+                ab.effect && rb_effect_action_type(ab.effect) == RB_ACTION_CONDITIONAL_ON_OPTIONAL;
             int is_optional_effect = ab.effect && ab.effect->is_optional;
             int can_activate = !ab.effect ||
                                rb_can_activate_effect(g, actor, ab.effect, e->card_id);
@@ -2444,8 +2443,7 @@ int rb_drain_ability_queue(GameState *g) {
            one use. */
         if (ab.use_limit > 0 && i < g->queue.n_entries) {
             int is_conditional_optional =
-                ab.effect && ab.effect->action &&
-                !strcmp(ab.effect->action, "conditional_on_optional");
+                ab.effect && rb_effect_action_type(ab.effect) == RB_ACTION_CONDITIONAL_ON_OPTIONAL;
             int can_activate = !ab.effect ||
                                rb_can_activate_effect(g, actor, ab.effect,
                                                       g->queue.entries[i].card_id);

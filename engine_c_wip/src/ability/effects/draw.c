@@ -530,7 +530,6 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
        runs before DrawCard / DrawUntilCount. See
        draw_blocked_by_incomplete_placement. */
     if (draw_blocked_by_incomplete_placement(g)) return 0;
-    const char *act = e->action;
 
     /* draw_until_count is its OWN ActionType in Rust: executor.rs dispatches
        ActionType::DrawUntilCount straight to AbilityResolver::execute_draw_until_count
@@ -539,7 +538,7 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
        (dynamic count, the count==0 moved-cards special, per_unit, or the
        optional pay/skip gate) can perturb a draw_until_count effect — `count`
        on such an effect is the TARGET hand size, not a draw size. */
-    if (act && !strcmp(act, "draw_until_count")) {
+    if (rb_effect_action_type(e) == RB_ACTION_DRAW_UNTIL_COUNT) {
         rb_effect_draw_until_count(g, actor, e);
         return g->last_draw_count;
     }

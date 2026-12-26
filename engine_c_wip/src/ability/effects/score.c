@@ -298,7 +298,7 @@ static int sc_card_matches_group(int cid, const char *group_name) {
             memset(&ab, 0, sizeof ab);
             if (!rb_decode_card_ability((uint32_t)cid, i, &ab)) continue;
             AbilityEffect *eff = ab.effect;
-            if (eff && eff->action && !strcmp(eff->action, "set_card_identity")) {
+            if (eff && eff->action && rb_effect_action_type(eff) == RB_ACTION_SET_CARD_IDENTITY) {
                 const char *ids = sc_extra(eff, "identities");
                 if (!ids) ids = sc_extra(eff, "identity");
                 if (ids) {

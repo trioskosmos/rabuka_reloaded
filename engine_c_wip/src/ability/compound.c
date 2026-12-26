@@ -358,14 +358,18 @@ static int g_cancel_remaining_commands = 0;
 static int g_ability_debug_seq = 0;
 
 /* per-unit support check (mirrors matches!(action, DrawCard|GainResource|...)) */
-static int supports_per_unit(const char *act){
-    if(!act) return 0;
-    return !strcmp(act,"draw_card")||!strcmp(act,"draw")||!strcmp(act,"gain_resource")||!strcmp(act,"modify_score")
-        ||!strcmp(act,"modify_required_hearts")||!strcmp(act,"gain_ability")||!strcmp(act,"set_blade_count")||!strcmp(act,"look_at");
+static int supports_per_unit(const AbilityEffect *e){
+    if(!e || !e->action) return 0;
+    int at = rb_effect_action_type(e);
+    return at == RB_ACTION_DRAW_CARD || at == RB_ACTION_GAIN_RESOURCE || at == RB_ACTION_MODIFY_SCORE
+        || at == RB_ACTION_MODIFY_REQUIRED_HEARTS || at == RB_ACTION_GAIN_ABILITY
+        || at == RB_ACTION_SET_BLADE_COUNT || at == RB_ACTION_LOOK_AT;
 }
-static int supports_self(const char *act){
-    if(!act) return 0;
-    return !strcmp(act,"modify_score")||!strcmp(act,"modify_required_hearts")||!strcmp(act,"gain_resource")||!strcmp(act,"change_state");
+static int supports_self(const AbilityEffect *e){
+    if(!e || !e->action) return 0;
+    int at = rb_effect_action_type(e);
+    return at == RB_ACTION_MODIFY_SCORE || at == RB_ACTION_MODIFY_REQUIRED_HEARTS
+        || at == RB_ACTION_GAIN_RESOURCE || at == RB_ACTION_CHANGE_STATE;
 }
 /* self_target / card_type / card_names helpers via extra or struct field */
 static const char *eff_self_target_any(const AbilityEffect *e){
@@ -545,7 +549,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
             action_to_execute->has_condition = 0;
             action_to_execute->condition = NULL;
             /* per_unit inheritance */
-            if(supports_per_unit(action->action)){
+            if(supports_per_unit(action)){
                 const char *pu = eff_extra(action_to_execute,"per_unit");
                 const char *eff_pu = eff_extra(eff,"per_unit");
                 /* per_unit is decoded into the STRUCT FIELD (vm.c:1178-1200),
@@ -569,7 +573,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                 const char *put = eff_per_unit_type_any(action_to_execute);
                 const char *eff_put = eff_per_unit_type_any(eff);
                 if((!put||!*put) && eff_put && *eff_put) eff_set_extra(action_to_execute,"per_unit_type",eff_put);
-                if(action->action && !strcmp(action->action,"modify_required_hearts") && !eff_distinct_any(action_to_execute)){
+                if(rb_effect_action_type(action)==RB_ACTION_MODIFY_REQUIRED_HEARTS && !eff_distinct_any(action_to_execute)){
                     if(eff_distinct_any(eff)) eff_set_extra(action_to_execute,"distinct","true");
                     /* `distinct` is decoded into the STRUCT FIELD (vm.c:1178-
                        1200); the handler reads the field first (score.c:is_
@@ -597,7 +601,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                      * field. The "member_card" test above is the real
                      * CardType::Member test and is the one that stays. */
                 }
-                if(inheritable && supports_self(action->action)){
+                if(inheritable && supports_self(action)){
                     const char *eff_st = eff_self_target_any(eff);
                     if(eff_st && *eff_st) eff_set_extra(action_to_execute,"self_target",eff_st);
                     else if(i>0){
@@ -622,7 +626,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                sequential carries ["CYaRon！"], so without this inheritance
                C's GroupedStageMembers arm was inert and counted all 3 stage
                members (7x chika_pb2_010_* PF 0,1 cluster). */
-            if(action->action && !strcmp(action->action,"draw_card")){
+            if(rb_effect_action_type(action)==RB_ACTION_DRAW_CARD){
                 const char *a_pu = eff_extra(action_to_execute,"per_unit");
                 int pu_on = action_to_execute->per_unit ||
                             (a_pu && (!strcmp(a_pu,"true") || !strcmp(a_pu,"1")));
@@ -632,7 +636,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                     eff_set_extra(action_to_execute,"group_names",e_gn);
             }
             /* opponent spawn context */
-            if(action->action && (!strcmp(action->action,"opponent_action") || (eff_extra(action,"action_by") && !strcmp(eff_extra(action,"action_by"),"opponent")))){
+            if(rb_effect_action_type(action)==RB_ACTION_OPPONENT_ACTION || (eff_extra(action,"action_by") && !strcmp(eff_extra(action,"action_by"),"opponent"))){
                 g_deferred_conditional_gate = 0; /* tag spawn */
             }
             int moved_before = g->n_recently_moved;
@@ -643,8 +647,8 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                         action_to_execute->per_unit, action_to_execute->per_unit_count);
             /* gated consequence (compound.rs:405-423) */
             int is_gated_consequence = 0;
-            if(action->action && !strcmp(action->action,"modify_score")) is_gated_consequence=1;
-            else if(action->action && !strcmp(action->action,"move_cards") && action->destination && !strcmp(action->destination,"hand")){
+            if(rb_effect_action_type(action)==RB_ACTION_MODIFY_SCORE) is_gated_consequence=1;
+            else if(rb_effect_action_type(action)==RB_ACTION_MOVE_CARDS && action->destination && !strcmp(action->destination,"hand")){
                 const char *st = eff_self_target_any(action);
                 const char *src = eff_extra(action,"source");
                 if(st && (!strcmp(st,"true")||!strcmp(st,"1")) && src && (!strcmp(src,"discard")||!strcmp(src,"waitroom"))) is_gated_consequence=1;
@@ -658,7 +662,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
             seq_keep_unpin(action_to_execute);
             rb_execute_effect_ex(g,actor,action_to_execute,host_cid);
             /* update last_move_moved_any from moved delta (move_cards sets it; we approximate) */
-            if(g->n_recently_moved > moved_before) g_last_move_moved_any=1; else if(action->action && !strcmp(action->action,"move_cards")) g_last_move_moved_any=0;
+            if(g->n_recently_moved > moved_before) g_last_move_moved_any=1; else if(rb_effect_action_type(action)==RB_ACTION_MOVE_CARDS) g_last_move_moved_any=0;
             /* record step output under id (compound.rs:439-469) */
             if(action->id_field[0]){
                 /* mirror StepOutput merge: prioritize selected > moved > looked_at > revealed; value=last_draw_count */
@@ -667,7 +671,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
             }
             if(rb_has_pending_choice(g)){
                 int current_was_optional = action->is_optional ? 1 : 0;
-                int is_opponent_action = (action->action && !strcmp(action->action,"opponent_action")) || (eff_extra(action,"action_by") && !strcmp(eff_extra(action,"action_by"),"opponent"));
+                int is_opponent_action = (rb_effect_action_type(action)==RB_ACTION_OPPONENT_ACTION) || (eff_extra(action,"action_by") && !strcmp(eff_extra(action,"action_by"),"opponent"));
                 if(conditional && !action->has_condition && condition_failed==-1 && !is_opponent_action){
                     g_deferred_conditional_gate = 1;
                 }
@@ -715,7 +719,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                 }
                 if(repeats_remaining>0 && has_repeat){
                     const AbilityEffect *repeat_action = eff->child[eff->n_child-1];
-                    if(repeat_action && repeat_action->action && !strcmp(repeat_action->action,"repeat_procedure") && repeat_action->is_optional){
+                    if(repeat_action && repeat_action->action && rb_effect_action_type(repeat_action)==RB_ACTION_REPEAT_PROCEDURE && repeat_action->is_optional){
                         for(int r=0;r<repeats_remaining;r++)
                             rb_queue_extend_repeat_actions(g, repeat_actions, n);
                     }
@@ -747,7 +751,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                 g_cancel_remaining_commands=0;
                 return 1;
             } else if(action->is_optional){
-                if(action->action && !strcmp(action->action,"change_state")){
+                if(rb_effect_action_type(action)==RB_ACTION_CHANGE_STATE){
                     return 1;
                 }
                 int was_moved = g->n_recently_moved - moved_before;
@@ -767,7 +771,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
         }
         if(repeats_remaining>0){
             const AbilityEffect *repeat_action = eff->child[eff->n_child-1];
-            if(repeat_action && repeat_action->action && !strcmp(repeat_action->action,"repeat_procedure") && repeat_action->is_optional){
+            if(repeat_action && repeat_action->action && rb_effect_action_type(repeat_action)==RB_ACTION_REPEAT_PROCEDURE && repeat_action->is_optional){
                 for(int r=0;r<repeats_remaining;r++)
                     rb_queue_extend_repeat_actions(g, repeat_actions, n);
                 /* choice/mod.rs:161-171 -- feed ONE action and raise the
@@ -981,7 +985,7 @@ int rb_compound_conditional_on_optional(GameState *g, int actor, const AbilityEf
                     ? g->queue.entries[g->queue.cur].optional_cost_result : -99,
                 g->queue.last_optional_cost_result);
     /* Q92: if optional pay_energy and insufficient active energy, skip choice and run conditional directly */
-    if(optional_action && conditional_action && optional_action->action && !strcmp(optional_action->action,"pay_energy")){
+    if(optional_action && conditional_action && rb_effect_action_type(optional_action)==RB_ACTION_PAY_ENERGY){
         int need = optional_action->count>=0? optional_action->count : 0;
         int ec = rb_cost_energy_count_any(optional_action);
         if (ec >= 0) need = ec;
@@ -1004,7 +1008,7 @@ int rb_compound_conditional_on_optional(GameState *g, int actor, const AbilityEf
        measured parity_jidou_state A_empty_hand_auto_skips, where the member was
        reactivated with an empty hand. */
     if (optional_action && optional_action->action &&
-        !strcmp(optional_action->action, "move_cards")) {
+        rb_effect_action_type(optional_action) == RB_ACTION_MOVE_CARDS) {
         const char *osrc = optional_action->source ? optional_action->source : "";
         const char *odst = optional_action->destination ? optional_action->destination : "";
         if (!strcmp(osrc, "hand") && !strcmp(odst, "discard")) {

@@ -404,11 +404,9 @@ int rb_baton_grant_adjustment(GameState *g, int source_id, int arriver_id) {
             if (!rb_decode_card_ability((uint32_t)owner_cid, ai, &ab)) continue;
             int ok = rb_ability_has_trigger(&ab, RB_TK_CONSTANT) &&
                      !rb_ability_is_invalidated(g, owner_cid, "常時") && ab.effect &&
-                     ab.effect->action &&
-                     !strcmp(ab.effect->action, "gain_ability") &&
+                     rb_effect_action_type(ab.effect) == RB_ACTION_GAIN_ABILITY &&
                      ab.effect->gained_effect &&
-                     ab.effect->gained_effect->action &&
-                     !strcmp(ab.effect->gained_effect->action, "play_baton_touch");
+                     rb_effect_action_type(ab.effect->gained_effect) == RB_ACTION_PLAY_BATON_TOUCH;
             if (ok && ab.effect->has_condition && ab.effect->condition)
                 ok = rb_eval_condition_for_host_skip_phase(g, pl, owner_cid,
                                                           ab.effect->condition) != 0;
@@ -1893,7 +1891,7 @@ unsigned rb_mods_count_as_multiple_weight(const GameState *g, int counted, int c
         /* modifiers.rs:249-255 — the effect must live on a 常時 ability. */
         int constant = ab.triggers && strstr(ab.triggers, "\xe5\xb8\xb8\xe6\x99\x82") != NULL;
         const AbilityEffect *e = constant ? ab.effect : NULL;
-        if (!e || !e->action || strcmp(e->action, "count_as_multiple")) {
+        if (!e || rb_effect_action_type(e) != RB_ACTION_COUNT_AS_MULTIPLE) {
             rb_free_ability(&ab);
             continue;
         }
@@ -2037,10 +2035,9 @@ int rb_mods_replacement_appear_wait_applies(const GameState *g, int incoming, in
                 if (!rb_decode_card_ability((uint32_t)stage_id, ai, &ab)) continue;
                 int constant = ab.triggers && strstr(ab.triggers, "\xe5\xb8\xb8\xe6\x99\x82") != NULL;
                 const AbilityEffect *e = constant ? ab.effect : NULL;
-                if (!e || !e->action ||
-                    strcmp(e->action, "replacement_appear_wait")) {
-                    if (ab.effect && ab.effect->action &&
-                        !strcmp(ab.effect->action, "replacement_appear_wait"))
+                if (!e || rb_effect_action_type(e) != RB_ACTION_REPLACEMENT_APPEAR_WAIT) {
+                    if (ab.effect &&
+                        rb_effect_action_type(ab.effect) == RB_ACTION_REPLACEMENT_APPEAR_WAIT)
                         fprintf(stderr, "[E12] replacer host=%d ab=%d skipped: triggers=[%s] constant=%d\n",
                                 stage_id, ai, ab.triggers ? ab.triggers : "(null)", constant);
                     rb_free_ability(&ab);
@@ -2332,7 +2329,7 @@ static void cost_apply_leaf(GameState *g, int pl, int cid,
                             const AbilityEffect *e, const AbilityEffect *wrapper,
                             RbSparseI16 *expected_add, RbSparseI16 *expected_set)
 {
-    if (!e || !e->action || strcmp(e->action, "modify_cost")) return;
+    if (!e || rb_effect_action_type(e) != RB_ACTION_MODIFY_COST) return;
     if (cost_is_ll_bp7_play_cost(e)) return;
     /* modifiers.rs:2594 — play-time optional payments (「このカードをプレイする際…」
        / 「プレイに際し…」) belong to the pre-play payment hook, never to the
@@ -2410,11 +2407,11 @@ static void cost_scan_effect(GameState *g, int pl, int cid,
                              RbSparseI16 *expected_add, RbSparseI16 *expected_set)
 {
     if (!e || !e->action) return;
-    if (!strcmp(e->action, "modify_cost")) {
+    if (rb_effect_action_type(e) == RB_ACTION_MODIFY_COST) {
         cost_apply_leaf(g, pl, cid, e, wrapper, expected_add, expected_set);
         return;
     }
-    if (!strcmp(e->action, "sequential")) {
+    if (rb_effect_action_type(e) == RB_ACTION_SEQUENTIAL) {
         for (int i = 0; i < e->n_child; i++)
             cost_scan_effect(g, pl, cid, e->child[i], e, expected_add, expected_set);
     }
@@ -2682,7 +2679,7 @@ static void sz_apply_effect(GameState *g, int cid, int player_idx,
     if (!g || !e || !e->action) return;
     if (player_idx < 0 || player_idx > 1) return;   /* modifiers.rs:2319-2323 */
 
-    if (!strcmp(e->action, "modify_required_hearts")) {
+    if (rb_effect_action_type(e) == RB_ACTION_MODIFY_REQUIRED_HEARTS) {
         /* modifiers.rs:2326-2342. REACHABLE: 1 node (tools/census_e1_exact.c).
            That node is cardid 291 = PL!-bp6-022-L (Dreamin' Go! Go!!), whose
            printed 常時 is 「…自分の元々のスコアが５以上の『μ's』のライブカードの
@@ -2717,7 +2714,7 @@ static void sz_apply_effect(GameState *g, int cid, int player_idx,
         return;
     }
 
-    if (!strcmp(e->action, "gain_resource")) {
+    if (rb_effect_action_type(e) == RB_ACTION_GAIN_RESOURCE) {
         /* modifiers.rs:2343-2486 */
         const char *resource = cost_extra(e, "resource");
         if (!resource) resource = "";
@@ -2805,7 +2802,7 @@ static void sz_apply_effect(GameState *g, int cid, int player_idx,
         return;
     }
 
-    if (!strcmp(e->action, "modify_score")) {
+    if (rb_effect_action_type(e) == RB_ACTION_MODIFY_SCORE) {
         /* modifiers.rs:2487-2572 */
         const char *tgt = e->target;
         int tgt_pl = player_idx;
@@ -2875,7 +2872,7 @@ static void sz_apply_effect(GameState *g, int cid, int player_idx,
         return;
     }
 
-    if (!strcmp(e->action, "sequential")) {
+    if (rb_effect_action_type(e) == RB_ACTION_SEQUENTIAL) {
         /* modifiers.rs:2573-2579 -- recurse into compound.actions, which is the
          * C's child[] (rabuka.h:110-114 documents child[] as the mirror of
          * AbilityEffect::compound; the named branch pointers are separate wire

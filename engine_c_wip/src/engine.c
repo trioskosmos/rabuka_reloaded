@@ -537,7 +537,7 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
         fprintf(stderr, "[YELL_EXEC_ENTER] host=%d action=%s has_cond=%d pending=%d occurred=%d revealed=%d\n",
                 host_cid, e->action ? e->action : "-", e->has_condition,
                 rb_has_pending_choice(g), g->yell_occurred, g->n_revealed);
-    if (rb_ability_debug_enabled() || (e->action && !strcmp(e->action, "draw_until_count")))
+    if (rb_ability_debug_enabled() || rb_effect_action_type(e) == RB_ACTION_DRAW_UNTIL_COUNT)
         fprintf(stderr, "[EXEC_EFFECT_ENTER] action=%s host=%d pending=%d depth=%d ptr=%p\n",
                 e->action ? e->action : "-", host_cid, rb_has_pending_choice(g), s_exec_depth, (void *)e);
     if (getenv("RB_MOVE_DEBUG"))
@@ -562,13 +562,13 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
     if (s_exec_depth > 64) return;
     s_exec_depth++;
     if (rb_has_pending_choice(g)) {
-        if (e->action && !strcmp(e->action, "draw_until_count"))
+        if (rb_effect_action_type(e) == RB_ACTION_DRAW_UNTIL_COUNT)
             fprintf(stderr, "[EXEC_EFFECT_STOP] pending action=%s\n", e->action);
         s_exec_depth--;
         return;
     }
     if (e->has_condition && e->condition &&
-        !(e->action && !strcmp(e->action, "conditional_alternative"))) {
+        rb_effect_action_type(e) != RB_ACTION_CONDITIONAL_ALTERNATIVE) {
         /* conditional_alternative is exempt: its `condition` is the PRIMARY
            branch's gate, not the effect's, and compound.rs:684-803 evaluates
            BOTH conditions itself (alternative first). Gating here on the
@@ -581,10 +581,10 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
                     e->action ? e->action : "-", host_cid, condition_ok, g->activating_card,
                     g->baton_touch_count_p1, g->baton_touch_arriving_card_id,
                     g->baton_touch_replaced_member_id, g->n_recently_moved);
-        if (g->yell_occurred && e->action && !strcmp(e->action, "gain_resource"))
+        if (g->yell_occurred && rb_effect_action_type(e) == RB_ACTION_GAIN_RESOURCE)
             fprintf(stderr, "[YELL_EXEC_COND] host=%d occurred=%d revealed=%d result=%d\n",
                     host_cid, g->yell_occurred, g->n_revealed, condition_ok);
-        if (e->action && !strcmp(e->action, "draw_until_count"))
+        if (rb_effect_action_type(e) == RB_ACTION_DRAW_UNTIL_COUNT)
             fprintf(stderr, "[EXEC_EFFECT_COND] action=%s ok=%d\n", e->action, condition_ok);
         if (!condition_ok) { s_exec_depth--; return; }
     }
@@ -598,7 +598,7 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
         if (rb_rules_register_replacement_effect(g, e)) { s_exec_depth--; return; }
     }
     for (int i = 0; i < e->n_child; i++) {
-        if (!(e->action && rb_executor_is_structural(e->action))) {
+        if (!rb_executor_is_structural_type(rb_effect_action_type(e))) {
             /* The inline activation wrapper's first child is the ability COST.
                For a `sequential_cost` the effect table has no executor at all,
                so running it as an effect was a silent no-op: measured
@@ -611,9 +611,9 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
             if (!e->action && i == 0 && e->n_child >= 2 && g->activation_act == e)
                 s_activation_cost_depth++;
             if (!e->action && i == 0 && e->n_child >= 2 && g->activation_act == e &&
-                e->child[i] && e->child[i]->action &&
-                (!strcmp(e->child[i]->action, "sequential_cost") ||
-                 !strcmp(e->child[i]->action, "choice_condition") ||
+                e->child[i] &&
+                (rb_effect_action_type(e->child[i]) == RB_ACTION_SEQUENTIAL_COST ||
+                 rb_effect_action_type(e->child[i]) == RB_ACTION_CHOICE_CONDITION ||
                  /* change_state joined: Rust pays an activation ChangeState
                     through pay_cost_change_state (handlers.rs:2076), whose
                     exact-count guard raises a SelectCard when more members than
@@ -627,7 +627,7 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
                     Q183: a change_state cost always targets your OWN stage.
                     Q257: a mandatory change_state cost is paid even when its
                     target is gone. */
-                 !strcmp(e->child[i]->action, "change_state"))) {
+                 rb_effect_action_type(e->child[i]) == RB_ACTION_CHANGE_STATE)) {
                 /* choice_condition joined 2026-12-21: as an ordinary effect its
                    children were walked ALL AT ONCE (both cost options paid),
                    which is neither Rust's dispatch (ChoiceCondition is Ok(()))
@@ -658,7 +658,7 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
         }
     }
     if (!e->action) { s_exec_depth--; return; }
-    if (e->action && !strcmp(e->action, "draw_until_count"))
+    if (rb_effect_action_type(e) == RB_ACTION_DRAW_UNTIL_COUNT)
         fprintf(stderr, "[EXEC_EFFECT_DISPATCH] has=%d action=%s\n", rb_executor_has_executor(e->action), e->action);
     /* THE single effect-dispatch seam. executor_table (src/ability/effects/
        executor.c:16) is the C twin of Rust's exhaustive `match action` in
@@ -781,8 +781,9 @@ int rb_card_is_cannot_active(const GameState *g, int card_id) {
 
 static int effect_is_double_baton(const AbilityEffect *e) {
     if (!e || !e->action) return 0;
-    if (!strcmp(e->action, "double_baton_touch")) return e->count > 1;
-    if (!strcmp(e->action, "play_baton_touch") && e->count > 1) return 1;
+    /* "double_baton_touch" is a legacy C wire alias of play_baton_touch
+       (rb_action_type_from_str), so one typed test covers both. */
+    if (rb_effect_action_type(e) == RB_ACTION_PLAY_BATON_TOUCH && e->count > 1) return 1;
     for (int i = 0; i < e->n_child; i++)
         if (effect_is_double_baton(e->child[i])) return 1;
     if (effect_is_double_baton(e->primary_effect)) return 1;

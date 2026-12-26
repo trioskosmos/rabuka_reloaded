@@ -2476,7 +2476,7 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
     if (!select_action && e->n_child > 1) select_action = e->child[1];
     int who = look_target_player(g, actor, look_action ? look_action : e);
     if (!g_look_or_resume && look_action) {
-        if (look_action->action && !strcmp(look_action->action, "look_at")) {
+        if (look_action->action && rb_effect_action_type(look_action) == RB_ACTION_LOOK_AT) {
             look_at_fetch(g, actor, look_action);
             who = look_target_player(g, actor, look_action);
         } else {

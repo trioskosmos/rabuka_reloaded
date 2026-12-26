@@ -543,7 +543,7 @@ static int card_identity_ability_matches(int card_id, const char *gn) {
         if (!rb_decode_card_ability((uint32_t)card_id, i, &ab)) continue;
         int match = 0;
         const AbilityEffect *eff = ab.effect;
-        if (eff && eff->action && !strcmp(eff->action, "set_card_identity")) {
+        if (eff && eff->action && rb_effect_action_type(eff) == RB_ACTION_SET_CARD_IDENTITY) {
             const char *ids = NULL;
             for (int k = 0; k < eff->n_extra; k++)
                 if (eff->extra_k[k] && !strcmp(eff->extra_k[k], "identities") && eff->extra_v[k]) {
@@ -3077,7 +3077,7 @@ int rb_zone_remove_at_indices(GameState *g, int pl, const char *zone,
 const AbilityEffect *rb_find_modify_cost(const AbilityEffect *effect,
                                           const char *op, const char *loc) {
     if (!effect) return NULL;
-    if (!strcmp(effect->action ? effect->action : "", "modify_cost")) {
+    if (rb_effect_action_type(effect) == RB_ACTION_MODIFY_COST) {
         if (op) {
             const char *eff_op = eff_extra(effect, "operation");
             if (!eff_op || strcmp(eff_op, op)) return NULL;

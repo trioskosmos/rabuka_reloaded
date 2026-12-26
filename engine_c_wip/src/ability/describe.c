@@ -419,12 +419,6 @@ static int d_bool_extra(const AbilityEffect *e, const char *key, int *out) {
    for every input: Rust's decode maps an unknown name to Custom, whose
    `to_str()` is "custom", and no arm is spelled "custom" or the unknown name,
    so both routes fall through to the `_ => effect.text` arm. */
-static const char *d_action(const AbilityEffect *e) {
-    const char *a = e ? e->action : NULL;
-    if (!a || !*a) return rb_action_type_to_str(rb_action_type_default());
-    return a;
-}
-
 static const char *d_text(const AbilityEffect *e) {
     return (e && e->text) ? e->text : "";
 }
@@ -755,7 +749,7 @@ void  rb_desc_free(char *s);
 
 static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
 {
-    const char *action;
+    int at;
     const char *ct, *t, *s, *d, *s_change;
     RbDescBuf gn;
     int c;
@@ -770,7 +764,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
         return;
     }
 
-    action  = d_action(e);
+    at      = rb_effect_action_type(e);
     ct      = d_card_type_label(d_card_type(e), ja);
     c       = d_count(e);
     t       = d_target(e);
@@ -781,7 +775,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     d_group_label(&gn, e, "group_names");
 
     /* ---- replacement_appear_wait -------------------------------- */
-    if (!strcmp(action, "replacement_appear_wait")) {
+    if (at == RB_ACTION_REPLACEMENT_APPEAR_WAIT) {
         int limit = d_u8_extra(e, "heart_total_limit");
         if (limit < 0) limit = 0;
         if (ja) {
@@ -798,7 +792,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- count_as_multiple -------------------------------------- */
-    if (!strcmp(action, "count_as_multiple")) {
+    if (at == RB_ACTION_COUNT_AS_MULTIPLE) {
         int weight = d_u8_extra(e, "count_as");
         RbDescBuf by;
         if (weight < 0) weight = 2;
@@ -831,7 +825,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- move_cards --------------------------------------------- */
-    if (!strcmp(action, "move_cards")) {
+    if (at == RB_ACTION_MOVE_CARDS) {
         const char *dest = d_zone_label(d, ja);
         if ((s && (!strcmp(s, "those_cards") || !strcmp(s, "all_selected")))) {
             if (ja) {
@@ -872,7 +866,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- draw_card ---------------------------------------------- */
-    if (!strcmp(action, "draw_card")) {
+    if (at == RB_ACTION_DRAW_CARD) {
         if (ja) {
             if (s) {
                 dbuf_puts(b, d_zone_label(s, ja));
@@ -893,7 +887,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- gain_resource ------------------------------------------ */
-    if (!strcmp(action, "gain_resource")) {
+    if (at == RB_ACTION_GAIN_RESOURCE) {
         const char *r = d_resource_label(d_extra(e, "resource"), ja);
         const char *dur_raw = d_extra(e, "duration");
         RbDescBuf dur_lbl_buf, dur_str, count_str;
@@ -959,7 +953,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- change_state ------------------------------------------- */
-    if (!strcmp(action, "change_state")) {
+    if (at == RB_ACTION_CHANGE_STATE) {
         const char *verb = d_state_verb(s_change, ja);
         int cnt = c < 0 ? 1 : c;
         int cl = d_u8_extra(e, "cost_limit");
@@ -1022,7 +1016,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- modify_score ------------------------------------------- */
-    if (!strcmp(action, "modify_score")) {
+    if (at == RB_ACTION_MODIFY_SCORE) {
         int val = d_u8_extra(e, "value");
         const char *op;
         int sub;
@@ -1043,7 +1037,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- position_change ---------------------------------------- */
-    if (!strcmp(action, "position_change")) {
+    if (at == RB_ACTION_POSITION_CHANGE) {
         const char *ep = d_extra(e, "exclude_position");
         if (ep) {
             if (ja) {
@@ -1078,7 +1072,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- select | select_cards ----------------------------------- */
-    if (!strcmp(action, "select") || !strcmp(action, "select_cards")) {
+    if (at == RB_ACTION_SELECT || at == RB_ACTION_SELECT_CARDS) {
         const char *src = d_zone_label(s, ja);
         const char *opt = d_optional(e) ? (ja ? "（任意）" : " (optional)") : "";
         if (ja) {
@@ -1103,8 +1097,8 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- look_at / reveal --------------------------------------- */
-    if (!strcmp(action, "look_at") || !strcmp(action, "reveal")) {
-        int look = !strcmp(action, "look_at");
+    if (at == RB_ACTION_LOOK_AT || at == RB_ACTION_REVEAL) {
+        int look = at == RB_ACTION_LOOK_AT;
         if (ja) {
             dbuf_puts(b, d_zone_label(s, ja));
             dbuf_puts(b, "のカードを");
@@ -1121,7 +1115,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- pay_energy --------------------------------------------- */
-    if (!strcmp(action, "pay_energy")) {
+    if (at == RB_ACTION_PAY_ENERGY) {
         const char *opt = d_optional(e) ? (ja ? "（任意）" : " (optional)") : "";
         if (ja) {
             dbuf_puts(b, "エネルギーを");
@@ -1138,7 +1132,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- look_and_select ---------------------------------------- */
-    if (!strcmp(action, "look_and_select")) {
+    if (at == RB_ACTION_LOOK_AND_SELECT) {
         const AbilityEffect *la = e->look_action;
         const AbilityEffect *sa = e->select_action;
         int lc = la ? (la->count >= 0 ? la->count : -1) : -1;
@@ -1169,7 +1163,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- restriction -------------------------------------------- */
-    if (!strcmp(action, "restriction")) {
+    if (at == RB_ACTION_RESTRICTION) {
         const char *rt = d_extra(e, "restriction_type");
         if (!rt) rt = ja ? "制限" : "restriction";
         if (ja) {
@@ -1215,7 +1209,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- gain_ability ------------------------------------------- */
-    if (!strcmp(action, "gain_ability")) {
+    if (at == RB_ACTION_GAIN_ABILITY) {
         const char *ga = d_extra(e, "ability_gain");
         if (ja) {
             dbuf_puts(b, "アビリティを得る");
@@ -1228,10 +1222,10 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- do_nothing --------------------------------------------- */
-    if (!strcmp(action, "do_nothing")) goto done;
+    if (at == RB_ACTION_DO_NOTHING) goto done;
 
     /* ---- sequential --------------------------------------------- */
-    if (!strcmp(action, "sequential")) {
+    if (at == RB_ACTION_SEQUENTIAL) {
         if (e->n_child > 0) {
             if (e->n_child == 1) {
                 d_effect_into(b, e->child[0], ja);
@@ -1259,13 +1253,13 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- choice ------------------------------------------------- */
-    if (!strcmp(action, "choice")) {
+    if (at == RB_ACTION_CHOICE) {
         dbuf_puts(b, ja ? "1つを選ぶ" : "Choose 1");
         goto done;
     }
 
     /* ---- play_baton_touch --------------------------------------- */
-    if (!strcmp(action, "play_baton_touch")) {
+    if (at == RB_ACTION_PLAY_BATON_TOUCH) {
         if (ja) {
             dbuf_puts(b, "バトンタッチ");
             if (c != 1) {
@@ -1282,8 +1276,8 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- modify_required_hearts [_global] ----------------------- */
-    if (!strcmp(action, "modify_required_hearts") ||
-        !strcmp(action, "modify_required_hearts_global")) {
+    if (at == RB_ACTION_MODIFY_REQUIRED_HEARTS ||
+        at == RB_ACTION_MODIFY_REQUIRED_HEARTS_GLOBAL) {
         int val = d_u8_extra(e, "value");
         if (val < 0) val = 1;
         if (val == 0) {
@@ -1300,7 +1294,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- activate_ability --------------------------------------- */
-    if (!strcmp(action, "activate_ability")) {
+    if (at == RB_ACTION_ACTIVATE_ABILITY) {
         /* The trigger leads the sentence; the noun is a literal suffix. This is
          * NOT the gain_ability "Ability: {x}" shape. */
         const char *at = d_extra(e, "target_trigger");
@@ -1320,7 +1314,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- set_card_identity --------------------------------------- */
-    if (!strcmp(action, "set_card_identity")) {
+    if (at == RB_ACTION_SET_CARD_IDENTITY) {
         const char *ids = d_extra(e, "identities");
         if (ids) {
             if (ja) dbuf_puts(b, "扱い：");
@@ -1333,7 +1327,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- reduce_live_card_set_limit ------------------------------ */
-    if (!strcmp(action, "reduce_live_card_set_limit")) {
+    if (at == RB_ACTION_REDUCE_LIVE_CARD_SET_LIMIT) {
         if (ja) {
             dbuf_puts(b, "次のライブカードセットフェイズの上限を");
             dbuf_puti(b, c < 0 ? 1 : c);
@@ -1346,14 +1340,14 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- set_blade_count ---------------------------------------- */
-    if (!strcmp(action, "set_blade_count")) {
+    if (at == RB_ACTION_SET_BLADE_COUNT) {
         if (ja) { dbuf_puts(b, "ブレードを"); dbuf_puti(b, c < 0 ? 0 : c); dbuf_puts(b, "に設定"); }
         else    { dbuf_puts(b, "Set blade to "); dbuf_puti(b, c < 0 ? 0 : c); }
         goto done;
     }
 
     /* ---- set_heart_type ----------------------------------------- */
-    if (!strcmp(action, "set_heart_type")) {
+    if (at == RB_ACTION_SET_HEART_TYPE) {
         const char *ht = d_extra(e, "heart_type");
         if (ht) {
             if (ja) {
@@ -1371,7 +1365,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- set_blade_type ----------------------------------------- */
-    if (!strcmp(action, "set_blade_type")) {
+    if (at == RB_ACTION_SET_BLADE_TYPE) {
         const char *bt = d_extra(e, "blade_type");
         if (bt) {
             if (ja) {
@@ -1389,7 +1383,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- discard_until_count ------------------------------------ */
-    if (!strcmp(action, "discard_until_count")) {
+    if (at == RB_ACTION_DISCARD_UNTIL_COUNT) {
         int n = d_u8_extra(e, "target_count");
         int tc1 = (d_u8_extra(e, "target_count") == 1);
         if (n < 0) n = 1;
@@ -1408,7 +1402,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- draw_until_count --------------------------------------- */
-    if (!strcmp(action, "draw_until_count")) {
+    if (at == RB_ACTION_DRAW_UNTIL_COUNT) {
         int n = d_u8_extra(e, "target_count");
         int tc1 = (d_u8_extra(e, "target_count") == 1);
         if (n < 0) n = 1;
@@ -1433,7 +1427,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- modify_cost -------------------------------------------- */
-    if (!strcmp(action, "modify_cost")) {
+    if (at == RB_ACTION_MODIFY_COST) {
         const char *op = d_operation(e);
         if (!op) op = "subtract";
         if (!strcmp(op, "set")) {
@@ -1464,7 +1458,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- modify_yell_count -------------------------------------- */
-    if (!strcmp(action, "modify_yell_count")) {
+    if (at == RB_ACTION_MODIFY_YELL_COUNT) {
         const char *op = d_operation(e);
         int amt = c < 0 ? 1 : c;
         int sub;
@@ -1482,7 +1476,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- perform_yell ------------------------------------------- */
-    if (!strcmp(action, "perform_yell")) {
+    if (at == RB_ACTION_PERFORM_YELL) {
         int amt = c < 0 ? 1 : c;
         int mx = d_repeat_limit(e);
         if (mx < 0) mx = amt;
@@ -1509,7 +1503,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- re_yell ------------------------------------------------ */
-    if (!strcmp(action, "re_yell")) {
+    if (at == RB_ACTION_RE_YELL) {
         int lose = 0;
         d_bool_extra(e, "lose_blade_hearts", &lose);
         if (ja) {
@@ -1523,7 +1517,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- specify_heart_color ------------------------------------ */
-    if (!strcmp(action, "specify_heart_color")) {
+    if (at == RB_ACTION_SPECIFY_HEART_COLOR) {
         dbuf_puts(b, ja ? "ハートの色を指定する" : "Choose a heart color");
         goto done;
     }
@@ -1531,7 +1525,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     /* ---- grant_blade_heart ----------------------------------------
      * describe/effect.rs:400 — Snow halation ab#0's orange grant. Fixed
      * strings both languages (the grant is evaluated lazily at yell). */
-    if (!strcmp(action, "grant_blade_heart")) {
+    if (at == RB_ACTION_GRANT_BLADE_HEART) {
         dbuf_puts(b, ja ? "エールによって公開されるコスト4以下のブレードハートを持たないメンバーカードはb_heart08を持つ"
                         : "Yell-revealed members of cost 4 or less without blade hearts gain the orange blade heart (b_heart08)");
         goto done;
@@ -1540,7 +1534,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     /* ---- transform_heart_colors -----------------------------------
      * describe/effect.rs:659 — Solitude Rain. Sources joined " + ",
      * destination heart_color (default heart06). */
-    if (!strcmp(action, "transform_heart_colors")) {
+    if (at == RB_ACTION_TRANSFORM_HEART_COLORS) {
         const char *hc = d_extra(e, "heart_colors");
         const char *dest = d_extra(e, "heart_color");
         if (!dest || !*dest) dest = "heart06";
@@ -1579,7 +1573,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- place_energy_under_member ------------------------------ */
-    if (!strcmp(action, "place_energy_under_member")) {
+    if (at == RB_ACTION_PLACE_ENERGY_UNDER_MEMBER) {
         int en = d_u8_extra(e, "energy_count");
         if (en < 0) en = c;
         if (en < 0) en = 1;
@@ -1596,19 +1590,19 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- invalidate_ability ------------------------------------- */
-    if (!strcmp(action, "invalidate_ability")) {
+    if (at == RB_ACTION_INVALIDATE_ABILITY) {
         dbuf_puts(b, ja ? "アビリティを無効にする" : "Cancel an ability");
         goto done;
     }
 
     /* ---- choose_target_player ----------------------------------- */
-    if (!strcmp(action, "choose_target_player")) {
+    if (at == RB_ACTION_CHOOSE_TARGET_PLAYER) {
         dbuf_puts(b, ja ? "自分か相手を選ぶ" : "Choose self or opponent");
         goto done;
     }
 
     /* ---- repeat_procedure --------------------------------------- */
-    if (!strcmp(action, "repeat_procedure")) {
+    if (at == RB_ACTION_REPEAT_PROCEDURE) {
         int mx = d_repeat_limit(e);
         if (mx < 0) mx = c < 0 ? 1 : c;
         if (ja) {
@@ -1624,7 +1618,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- sequential_cost ---------------------------------------- */
-    if (!strcmp(action, "sequential_cost")) {
+    if (at == RB_ACTION_SEQUENTIAL_COST) {
         if (e->n_child > 0) {
             int i;
             for (i = 0; i < e->n_child; i++) {
@@ -1644,20 +1638,20 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- reveal_until_live_card --------------------------------- */
-    if (!strcmp(action, "reveal_until_live_card")) {
+    if (at == RB_ACTION_REVEAL_UNTIL_LIVE_CARD) {
         dbuf_puts(b, ja ? "ライブカードが出るまでデッキを公開する"
                         : "Reveal from deck until a live card appears");
         goto done;
     }
 
     /* ---- gain_ability_from_source ------------------------------ */
-    if (!strcmp(action, "gain_ability_from_source")) {
+    if (at == RB_ACTION_GAIN_ABILITY_FROM_SOURCE) {
         dbuf_puts(b, ja ? "アビリティをコピーする" : "Copy an ability");
         goto done;
     }
 
     /* ---- conditional_on_optional ------------------------------- */
-    if (!strcmp(action, "conditional_on_optional")) {
+    if (at == RB_ACTION_CONDITIONAL_ON_OPTIONAL) {
         const AbilityEffect *ca = e->conditional_action;
         if (!ca) {
             dbuf_puts(b, ja ? "コストを払うかスキップ" : "Pay cost or skip");
@@ -1676,7 +1670,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- conditional_on_result --------------------------------- */
-    if (!strcmp(action, "conditional_on_result")) {
+    if (at == RB_ACTION_CONDITIONAL_ON_RESULT) {
         const AbilityEffect *p = e->primary_effect;
         const AbilityEffect *f = e->followup_action;
         if (!p && !f) {
@@ -1702,7 +1696,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- conditional_alternative -------------------------------- */
-    if (!strcmp(action, "conditional_alternative")) {
+    if (at == RB_ACTION_CONDITIONAL_ALTERNATIVE) {
         const AbilityEffect *p = e->primary_effect;
         const AbilityEffect *a = d_alternative_effect(e);
         if (p && a) {
@@ -1736,7 +1730,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- select_number ------------------------------------------ */
-    if (!strcmp(action, "select_number")) {
+    if (at == RB_ACTION_SELECT_NUMBER) {
         if (ja) {
             dbuf_puts(b, "数を");
             dbuf_puti(b, c < 0 ? 1 : c);
@@ -1750,7 +1744,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- modify_yell_source ------------------------------------- */
-    if (!strcmp(action, "modify_yell_source")) {
+    if (at == RB_ACTION_MODIFY_YELL_SOURCE) {
         const char *ys = d_extra(e, "yell_source");
         int bottom = ys && !strcmp(ys, "deck_bottom");
         if (ja) {
@@ -1764,7 +1758,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     }
 
     /* ---- suppress_ability_trigger ------------------------------ */
-    if (!strcmp(action, "suppress_ability_trigger")) {
+    if (at == RB_ACTION_SUPPRESS_ABILITY_TRIGGER) {
         const char *st = d_extra(e, "suppressed_trigger");
         int live_start = st && !strcmp(st, "live_start");
         if (ja)
@@ -1791,15 +1785,15 @@ static void d_cost_into(RbDescBuf *b, const AbilityEffect *cost, int ja);
 
 static void d_cost_into(RbDescBuf *b, const AbilityEffect *cost, int ja)
 {
-    const char *action;
+    int at;
 #if !RB_FEAT_DESC_JA
     ja = 0;
 #endif
 
     if (!cost) return;
-    action = d_action(cost);
+    at = rb_effect_action_type(cost);
 
-    if (!strcmp(action, "pay_energy")) {
+    if (at == RB_ACTION_PAY_ENERGY) {
         int count = d_u8_extra(cost, "energy_count");
         if (count < 0) count = 1;
         if (ja) {
@@ -1814,7 +1808,7 @@ static void d_cost_into(RbDescBuf *b, const AbilityEffect *cost, int ja)
         return;
     }
 
-    if (!strcmp(action, "change_state")) {
+    if (at == RB_ACTION_CHANGE_STATE) {
         if (d_self_cost(cost)) {
             const char *state = d_state_change(cost);
             if (!state) state = "wait";
@@ -1838,7 +1832,7 @@ static void d_cost_into(RbDescBuf *b, const AbilityEffect *cost, int ja)
         return;
     }
 
-    if (!strcmp(action, "move_cards")) {
+    if (at == RB_ACTION_MOVE_CARDS) {
         const char *src  = d_zone_label(d_zone(cost->source), ja);
         const char *dest = d_zone_label(d_zone(cost->destination), ja);
         const char *ct   = d_card_type_label(d_card_type(cost), ja);
@@ -1876,7 +1870,7 @@ static void d_cost_into(RbDescBuf *b, const AbilityEffect *cost, int ja)
         return;
     }
 
-    if (!strcmp(action, "reveal")) {
+    if (at == RB_ACTION_REVEAL) {
         int count = cost->count >= 0 ? cost->count : 1;
         const char *source = cost->source ? d_zone(cost->source) : NULL;
         if (!source) source = "hand";

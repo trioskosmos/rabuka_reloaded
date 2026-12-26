@@ -141,6 +141,32 @@ int rb_executor_is_structural(const char *action)
     return entry && entry->structural;
 }
 
+int rb_executor_is_structural_type(int at)
+{
+    /* Mirrors the structural=1 rows of executor_table above, keyed by the
+       RbActionType ordinal so callers holding a decoded effect never go back
+       through a string. */
+    switch (at) {
+        case RB_ACTION_CHOOSE_TARGET_PLAYER:
+        case RB_ACTION_REPEAT_PROCEDURE:
+        case RB_ACTION_SEQUENTIAL:
+        case RB_ACTION_CONDITIONAL_ALTERNATIVE:
+        case RB_ACTION_LOOK_AND_SELECT:
+        case RB_ACTION_CONDITIONAL_ON_RESULT:
+        case RB_ACTION_CONDITIONAL_ON_OPTIONAL:
+        case RB_ACTION_CONDITIONAL_OPTIONAL:
+        case RB_ACTION_COMPOUND_ACTION:
+        case RB_ACTION_OPPONENT_ACTION:
+        case RB_ACTION_ACTION_BY:
+        case RB_ACTION_SEQUENTIAL_COST:
+        case RB_ACTION_CHOICE_CONDITION:
+        case RB_ACTION_ENERGY_CONDITION:
+            return 1;
+        default:
+            return 0;
+    }
+}
+
 static const char *effect_extra(const AbilityEffect *effect, const char *key)
 {
     if (!effect || !key) return NULL;
