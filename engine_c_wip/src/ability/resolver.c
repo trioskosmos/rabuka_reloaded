@@ -20,6 +20,27 @@
 #include <stdint.h>
 char *rb_strdup2(const char *s);
 
+/* ── R3 persistent per-entry resolver state ── */
+RbResolverState *rb_resolver_state_new(void) {
+    RbResolverState *r = (RbResolverState *)calloc(1, sizeof(*r));
+    if (r) r->carried.last_move_moved_any = -1;
+    return r;
+}
+void rb_resolver_state_free(RbResolverState *r) {
+    free(r);
+}
+RbResolverState *rb_cur_resolver(GameState *g) {
+    if (!g) return NULL;
+    int cur = g->queue.cur;
+    if (cur >= 0 && cur < g->queue.n_entries) {
+        RbQueueEntry *e = &g->queue.entries[cur];
+        if (!e->resolver) e->resolver = rb_resolver_state_new();
+        return e->resolver;
+    }
+    if (!g->inline_resolver) g->inline_resolver = rb_resolver_state_new();
+    return g->inline_resolver;
+}
+
 /* ── Forward declarations from other subsystems ── */
 int rb_ability_uses_used(const GameState *g, int cid, int idx);
 void rb_record_ability_use(GameState *g, int cid, int idx);

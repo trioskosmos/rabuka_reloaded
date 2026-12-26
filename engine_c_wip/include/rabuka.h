@@ -1704,6 +1704,87 @@ typedef struct {
 #ifndef RB_ENTRY_SEL_CAP
 #define RB_ENTRY_SEL_CAP 16
 #endif
+
+/* ── R3 persistent per-entry resolver state (Option<Box<AbilityResolver>> twin) ──
+   Heap-allocated once per queue entry (pointer only in GameState), grouped by
+   lifetime exactly like engine/src/ability/resolver.rs:377+. Historically the C
+   kept a stack-local RbAbilityResolver and swapped ad-hoc fields in/out of
+   GameState on every choice round-trip. rb_cur_resolver(g) is the ONE accessor;
+   the heap object survives pending choices and dies with its queue entry. */
+#define RB_RESOLVER_SEL_CAP   16
+#define RB_RESOLVER_NAMES_CAP 16
+#define RB_RESOLVER_NAME_LEN  64
+#define RB_RESOLVER_LIST_CAP  16
+
+typedef struct RbResolverOwner {
+    int root_effect_id;
+    int current_effect_id;
+    int host_cid;
+} RbResolverOwner;
+
+typedef struct RbResolverSession {
+    int activating_card_id;
+    int master_id;
+    int player;
+    int16_t cost_paid;
+} RbResolverSession;
+
+typedef struct RbResolverInFlight {
+    uint8_t context_tag; /* 0 None, 1 SingleEffect, 2 LookAndSelect, 3 MoveCardsPosition */
+    int16_t card_id;
+    int8_t  state_change;
+    int8_t  source_zone;
+    int     target;
+    int16_t deferred_conditional_gate;
+    int16_t cancel_remaining_commands;
+    int16_t sub_choice_created;
+    int     spawn_target;
+} RbResolverInFlight;
+
+typedef struct RbResolverAwaiting {
+    int16_t reprompt;
+    int16_t deferred_costs[RB_RESOLVER_LIST_CAP];
+    int16_t n_deferred_costs;
+    int16_t repeat_actions[RB_RESOLVER_LIST_CAP];
+    int16_t n_repeat_actions;
+} RbResolverAwaiting;
+
+typedef struct RbResolverSelection {
+    int16_t cards[RB_RESOLVER_SEL_CAP];
+    int16_t n_cards;
+    char    chosen_names[RB_RESOLVER_NAMES_CAP][RB_RESOLVER_NAME_LEN];
+    int16_t n_chosen_names;
+    int16_t moved_cards[RB_RESOLVER_SEL_CAP];
+    int16_t n_moved_cards;
+    int16_t changed_state_members[RB_RESOLVER_SEL_CAP];
+    int16_t n_changed_state_members;
+    int     area;
+} RbResolverSelection;
+
+typedef struct RbResolverCarried {
+    int8_t  last_move_moved_any; /* -1 none, 0 false, 1 true */
+    int     last_action_result;
+    int16_t formation_plan[RB_STAGE_SIZE];
+    int16_t n_formation_plan;
+    int     looked_at_origin;
+    int     looked_at_deck_position;
+} RbResolverCarried;
+
+typedef struct RbResolverState {
+    RbResolverOwner   owner;
+    RbResolverSession session;
+    RbResolverInFlight in_flight;
+    RbResolverAwaiting awaiting;
+    RbResolverSelection selection;
+    RbResolverCarried  carried;
+} RbResolverState;
+
+RbResolverState *rb_resolver_state_new(void);
+void rb_resolver_state_free(RbResolverState *r);
+/* ONE accessor: active queue entry's resolver, or g->inline_resolver for
+   non-queued host API entry points (never two independent live copies). */
+RbResolverState *rb_cur_resolver(struct GameState *g);
+
 typedef struct {
     /* int16_t: card ids are < RB_MAX_CARD_IDS (4096), costs/enums/indices are
        small. Same exactness argument as RbBag; measured queue occupancy is
@@ -1788,6 +1869,7 @@ typedef struct {
        deck by ab#1). Loaded/stored by rb_selection_enter. APPENDED. */
     int16_t sel_cards[RB_ENTRY_SEL_CAP]; /* hand/stage slot indices < 512: exact */
     int16_t n_sel_cards;
+    RbResolverState *resolver;  /* R3 persistent per-entry resolver (heap) */
     /* Rust `AbilityQueueEntry.conditional_choice: Option<ConditionalChoice>`'s
        EFFECT variant (position.rs:234-236 parks the conditional_on_optional
        tree on the entry before the pay/skip gate; the answer reads it back at
@@ -3158,6 +3240,8 @@ typedef struct GameState {
        initialised (memset) and Rust's None must not read as "seat p1".
        APPENDED, never inserted. */
     int      deck_emptied_by_effect;
+    /* R3: non-queued host API resolver (mutually exclusive with entry resolvers). */
+    RbResolverState *inline_resolver;
 } GameState;
 
 /* Packed access to GameState.state_change_from/to (1 bit per card). The

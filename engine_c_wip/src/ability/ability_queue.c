@@ -148,8 +148,13 @@ void rb_queue_clear(RbAbilityQueue *q) {
         }
     }
     q->n_paused_cmd_keep = 0;
-    for (int i = 0; i < RB_QUEUE_DEPTH; i++)
+    for (int i = 0; i < RB_QUEUE_DEPTH; i++) {
         entry_clear_pending_actions(&q->entries[i]);
+        if (q->entries[i].resolver) {
+            rb_resolver_state_free(q->entries[i].resolver);
+            q->entries[i].resolver = NULL;
+        }
+    }
     for (int i = 0; i < RB_ENTRY_PENDING_CAP; i++) {
         if (q->pending_repeat_actions[i]) {
             rb_effect_free(q->pending_repeat_actions[i]);
@@ -758,6 +763,12 @@ void rb_selection_enter(GameState *g, int idx) {
         if (n > RB_ENTRY_SEL_CAP) n = RB_ENTRY_SEL_CAP;
         o->n_sel_cards = n;
         for (int i = 0; i < n; i++) o->sel_cards[i] = g->selected_cards[i];
+        /* R3: persist into the owner's resolver selection.cards too. */
+        if (o->resolver) {
+            int rn = n > RB_RESOLVER_SEL_CAP ? RB_RESOLVER_SEL_CAP : n;
+            o->resolver->selection.n_cards = (int16_t)rn;
+            for (int i = 0; i < rn; i++) o->resolver->selection.cards[i] = g->selected_cards[i];
+        }
     }
     if (idx >= 0 && idx < g->queue.n_entries) {
         RbQueueEntry *t = &g->queue.entries[idx];
@@ -766,6 +777,14 @@ void rb_selection_enter(GameState *g, int idx) {
         if (n > RB_ENTRY_SEL_CAP) n = RB_ENTRY_SEL_CAP;
         g->n_selected_cards = n;
         for (int i = 0; i < n; i++) g->selected_cards[i] = t->sel_cards[i];
+        /* R3: load from the target's persistent resolver selection. */
+        if (t->resolver && t->resolver->selection.n_cards > 0) {
+            int rn = t->resolver->selection.n_cards;
+            if (rn > RB_RESOLVER_SEL_CAP) rn = RB_RESOLVER_SEL_CAP;
+            if (rn > RB_ENTRY_SEL_CAP) rn = RB_ENTRY_SEL_CAP;
+            g->n_selected_cards = rn;
+            for (int i = 0; i < rn; i++) g->selected_cards[i] = t->resolver->selection.cards[i];
+        }
     } else {
         g->n_selected_cards = 0;
     }
@@ -1027,6 +1046,7 @@ void rb_queue_clear_completed(GameState *g) {
             else if (i == ce) ce = -1;
             if (i < cur) cur--;
             entry_clear_pending_actions(e);   /* Rust: the retained-drop frees the Vec */
+            if (e->resolver) { rb_resolver_state_free(e->resolver); e->resolver = NULL; }
             continue;
         }
         if (write != i) {
