@@ -1030,9 +1030,10 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
             if (t >= 0) seat = t;
         }
         int zn = rb_zone_cards(g, seat, g->queue.pending.zone, ids, RB_MAX_ZONE);
-        fprintf(stderr, "[PLAIN_SEL] zone='%s' zn=%d n_idx=%d sel_before=%d ct='%s' allow_skip=%d\n",
-                g->queue.pending.zone, zn, n_indices, g->n_selected_cards,
-                g->queue.pending.card_type, g->queue.pending.allow_skip);
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[PLAIN_SEL] zone='%s' zn=%d n_idx=%d sel_before=%d ct='%s' allow_skip=%d\n",
+                    g->queue.pending.zone, zn, n_indices, g->n_selected_cards,
+                    g->queue.pending.card_type, g->queue.pending.allow_skip);
         for (int i = 0; i < n_indices; i++) {
             int index = indices ? indices[i] : -1;
             if (index < 0 || index >= zn) continue;

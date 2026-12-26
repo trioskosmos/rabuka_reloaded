@@ -41,6 +41,78 @@ RbResolverState *rb_cur_resolver(GameState *g) {
     return g->inline_resolver;
 }
 
+void rb_resolver_clear_chosen_names(GameState *g) {
+    RbResolverState *res = rb_cur_resolver(g);
+    if (res) res->selection.n_chosen_names = 0;
+}
+
+/* R3c: mirror engine/src/ability/choice/select_card.rs:141-188 (Q359).
+   Records the chosen constituent name(s) on RbResolverState.selection.chosen_names
+   at deck name-pick time so condition.c reads PreviousSelected::last_with_chosen
+   directly instead of reconstructing from leftover pending.filtered_indices. */
+void rb_resolver_record_deck_chosen_names(GameState *g, const RbChoice *pd,
+                                          const int *prompt_ords, const int *mapped_pos,
+                                          int n_picks, int sel_before) {
+    if (!g || !pd || !prompt_ords || !mapped_pos || n_picks <= 0) return;
+    if (strcmp(pd->zone, "deck") != 0) return;
+    if (g->n_selected_cards <= sel_before) return;
+    RbResolverState *res = rb_cur_resolver(g);
+    if (!res) return;
+    if (sel_before <= 0) res->selection.n_chosen_names = 0;
+    int seat = (g->queue.actor >= 0 && g->queue.actor <= 1) ? g->queue.actor : 0;
+    if (pd->target_player_id[0]) {
+        int t = rb_resolve_target_player(g, pd->target_player_id);
+        if (t >= 0 && t <= 1) seat = t;
+    }
+    int ids_now[RB_MAX_ZONE];
+    int zn_now = rb_zone_cards(g, seat, "deck", ids_now, RB_MAX_ZONE);
+    int nfi = pd->n_filtered_indices > RB_MAX_ZONE ? RB_MAX_ZONE : pd->n_filtered_indices;
+    const char *grp = pd->filter_group;
+    uint32_t total_db = rb_num_cards();
+    for (int ord = 0; ord < n_picks; ord++) {
+        int deck_pos = mapped_pos[ord];
+        int prompt_ord = prompt_ords[ord];
+        if (deck_pos < 0 || deck_pos >= zn_now) continue;
+        int cid = ids_now[deck_pos];
+        int newly_added = 0;
+        for (int s = sel_before; s < g->n_selected_cards; s++) {
+            if (g->selected_cards[s] == cid) { newly_added = 1; break; }
+        }
+        if (!newly_added) continue;
+        int occ = 0;
+        if (nfi > 0 && prompt_ord >= 0) {
+            int lim = prompt_ord < nfi ? prompt_ord : nfi;
+            for (int q = 0; q < lim; q++) {
+                if (pd->filtered_indices[q] == deck_pos) occ++;
+            }
+        }
+        char snames[192];
+        int ns = rb_card_get_card_names(cid, snames, sizeof snames);
+        const char *nm = snames;
+        int idx_seen = 0;
+        for (int k = 0; k < ns; k++, nm += strlen(nm) + 1) {
+            int qualifies = 0;
+            for (uint32_t d = 0; d < total_db && !qualifies; d++) {
+                char dn[192];
+                if (rb_card_get_card_names((int)d, dn, sizeof dn) != 1) continue;
+                if (strcmp(dn, nm)) continue;
+                if (grp && *grp && !rb_card_matches_group_str((int)d, grp)) continue;
+                qualifies = 1;
+            }
+            if (!qualifies) continue;
+            if (idx_seen == occ) {
+                if (res->selection.n_chosen_names < RB_RESOLVER_NAMES_CAP) {
+                    snprintf(res->selection.chosen_names[res->selection.n_chosen_names],
+                             RB_RESOLVER_NAME_LEN, "%s", nm);
+                    res->selection.n_chosen_names++;
+                }
+                break;
+            }
+            idx_seen++;
+        }
+    }
+}
+
 /* ── Forward declarations from other subsystems ── */
 int rb_ability_uses_used(const GameState *g, int cid, int idx);
 void rb_record_ability_use(GameState *g, int cid, int idx);

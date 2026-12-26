@@ -1807,6 +1807,10 @@ void rb_resolver_state_free(RbResolverState *r);
 /* ONE accessor: active queue entry's resolver, or g->inline_resolver for
    non-queued host API entry points (never two independent live copies). */
 RbResolverState *rb_cur_resolver(struct GameState *g);
+void rb_resolver_record_deck_chosen_names(struct GameState *g, const RbChoice *pd,
+                                          const int *prompt_ords, const int *mapped_pos,
+                                          int n_picks, int sel_before);
+void rb_resolver_clear_chosen_names(struct GameState *g);
 
 typedef struct {
     /* int16_t: card ids are < RB_MAX_CARD_IDS (4096), costs/enums/indices are

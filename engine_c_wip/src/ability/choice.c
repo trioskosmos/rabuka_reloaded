@@ -7975,10 +7975,14 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
 #else
         int mapped[RB_MAX_ZONE];
 #endif
+        int raw_ords[RB_MAX_ZONE];
         int n_mapped = 0;
         for (int i = 0; i < n_indices; i++) {
             int mapped_index = map_choice_index(&saved_pending, selected_indices[i]);
-            if (mapped_index >= 0 && n_mapped < RB_MAX_ZONE) mapped[n_mapped++] = mapped_index;
+            if (mapped_index >= 0 && n_mapped < RB_MAX_ZONE) {
+                raw_ords[n_mapped] = selected_indices[i];
+                mapped[n_mapped++] = mapped_index;
+            }
         }
         int look_owner = g->queue.resume_look_owner;
         if (look_owner < 0 || look_owner > 1) look_owner = actor;
@@ -7991,9 +7995,16 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         extern int rb_look_take_answer_rejected(void);
         if (eff && rb_effect_action_str(eff) && rb_effect_action_type(eff) == RB_ACTION_MOVE_CARDS)
             rb_look_resume_move_answer(g, look_owner, mapped, n_mapped);
-        else
+        else {
             rb_look_resume_indices(g, look_owner, mapped, n_mapped,
                                    dest, remainder, discard_remaining, is_select);
+            if (is_select && !strcmp(saved_pending.zone, "deck") &&
+                g->n_selected_cards > sel_before_arm) {
+                rb_resolver_record_deck_chosen_names(g, &saved_pending,
+                                                     raw_ords, mapped, n_mapped,
+                                                     sel_before_arm);
+            }
+        }
         if (rb_look_take_answer_rejected()) {
             /* move/mod.rs:3070-3090 -- the per-group over-pick is an Err out of
                resume_with_choice: the ability terminates and no continuation

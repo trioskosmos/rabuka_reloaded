@@ -2117,59 +2117,26 @@ static int eval_comparison_inner(const struct GameState *g, int actor, int host_
     const char *position = rb_cond_str(c, RB_CF_POSITION);
     const char *ref_card = rb_cond_str(c, RB_CF_REFERENCE_CARD);
     /* comparison.rs:219-245 name + reference_card "previous_selected"
-       (PL!S-pb2-003 Kanan). Chosen constituent (Q359) when recoverable from the
-       surviving deck-prompt filtered_indices + answered option index, else
-       constituent-set intersection of picked vs moved names. Early return:
-       negation is folded by the outer post-dispatch guard, as in Rust. */
+       (PL!S-pb2-003 Kanan). Reads RbResolverState.selection.chosen_names via
+       Rust's PreviousSelected::last_with_chosen lockstep guard (resolver.rs:267-272),
+       falling back to constituent-set intersection of picked vs moved names.
+       Early return: negation is folded by the outer post-dispatch guard. */
     if (ctype && !strcmp(ctype, "name") && ref_card && !strcmp(ref_card, "previous_selected")) {
         int sel = (g->n_selected_cards > 0) ? g->selected_cards[g->n_selected_cards - 1] : -1;
         int mov = (g->n_resolution_moved > 0) ? g->resolution_moved[g->n_resolution_moved - 1]
                 : ((g->n_recently_moved > 0) ? g->recently_moved[g->n_recently_moved - 1] : -1);
         if (sel < 0 || mov < 0) return 0;
-        char chosen[192] = {0};
-        const RbChoice *pd = &g->queue.pending;
-        if (g->n_selected_cards == 1 && pd->zone[0] && !strcmp(pd->zone, "deck") &&
-            pd->n_filtered_indices > 0) {
-            int nfi = pd->n_filtered_indices > RB_MAX_ZONE ? RB_MAX_ZONE : pd->n_filtered_indices;
-            int prompt_ord = g->queue.choice_result;
-            int deck_pos = (prompt_ord >= 0 && prompt_ord < nfi) ? pd->filtered_indices[prompt_ord] : -1;
-            if (deck_pos >= 0) {
-                int seat = (actor >= 0 && actor <= 1) ? actor : 0;
-                if (pd->target_player_id[0]) {
-                    int t = rb_resolve_target_player(g, pd->target_player_id);
-                    if (t >= 0 && t <= 1) seat = t;
-                }
-                int ids_now[RB_MAX_ZONE];
-                int zn_now = rb_zone_cards(g, seat, "deck", ids_now, RB_MAX_ZONE);
-                if (deck_pos < zn_now && ids_now[deck_pos] == sel) {
-                    int occ = 0;
-                    for (int q = 0; q < prompt_ord && q < nfi; q++)
-                        if (pd->filtered_indices[q] == deck_pos) occ++;
-                    char snames[192];
-                    int ns = rb_card_get_card_names(sel, snames, sizeof snames);
-                    const char *grp = pd->filter_group;
-                    uint32_t total_db = rb_num_cards();
-                    const char *nm = snames;
-                    int idx_seen = 0;
-                    for (int k = 0; k < ns; k++, nm += strlen(nm) + 1) {
-                        int qualifies = 0;
-                        for (uint32_t d = 0; d < total_db && !qualifies; d++) {
-                            char dn[192];
-                            if (rb_card_get_card_names((int)d, dn, sizeof dn) != 1) continue;
-                            if (strcmp(dn, nm)) continue;
-                            if (grp && *grp && !rb_card_matches_group_str((int)d, grp)) continue;
-                            qualifies = 1;
-                        }
-                        if (!qualifies) continue;
-                        if (idx_seen == occ) { snprintf(chosen, sizeof chosen, "%s", nm); break; }
-                        idx_seen++;
-                    }
-                }
+        const char *chosen = NULL;
+        {
+            RbResolverState *res = rb_cur_resolver((GameState *)g);
+            if (res && res->selection.n_chosen_names > 0 &&
+                res->selection.n_chosen_names == g->n_selected_cards) {
+                chosen = res->selection.chosen_names[res->selection.n_chosen_names - 1];
             }
         }
         char bn[192];
         int nb = rb_card_get_card_names(mov, bn, sizeof bn);
-        if (chosen[0]) {
+        if (chosen && chosen[0]) {
             const char *pb = bn;
             for (int j = 0; j < nb; j++, pb += strlen(pb) + 1)
                 if (!strcmp(pb, chosen)) return 1;
