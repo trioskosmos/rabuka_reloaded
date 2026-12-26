@@ -11,7 +11,7 @@ static int eval_all_members(const struct GameState *g, int actor, const Conditio
 static int count_surplus_heart(const struct GameState *g, int actor, const Condition *c, const char *target);
 static int eval_card_blade(const struct GameState *g, int actor, const Condition *c);
 static int count_surplus_heart(const struct GameState *g, int actor, const Condition *c, const char *target);
-static int eval_resource_count(const struct GameState *g, int actor, const Condition *c);
+static int eval_resource_count(const RbCondCtx *ctx, const Condition *c);
 static int comparison_target_count(const struct GameState *g, int actor, const Condition *c, const char *ctype);
 static int get_count_for_target(const struct GameState *g, int actor, const Condition *c, const char *target);
 static int get_count_for_condition(const struct GameState *g, int actor, const Condition *c);
@@ -825,7 +825,10 @@ int rb_condition_most_hearts(const struct GameState *g, int *out, int max)
     return nout;
 }
 
-static int eval_location(const struct GameState *g, int actor, int host_cid, const Condition *c) {
+static int eval_location(const RbCondCtx *ctx, const Condition *c) {
+    const struct GameState *g = ctx->g;
+    int actor = ctx->actor;
+    int host_cid = ctx->host_cid;
     /* Rust evaluates check_self FIRST and short-circuits on it. */
     int cs = eval_check_self(g, actor, host_cid, c);
     if (cs >= 0) return cs;
@@ -1966,7 +1969,9 @@ static int resolve_target_player(int actor, const Condition *c) {
     if (t && !strcmp(t, "opponent")) return 1 - actor;
     return actor; /* "self" or default */
 }
-static int eval_position(const struct GameState *g, int actor, const Condition *c) {
+static int eval_position(const RbCondCtx *ctx, const Condition *c) {
+    const struct GameState *g = ctx->g;
+    int actor = ctx->actor;
     int pl = resolve_target_player(actor, c);
     const RbPlayer *P = &g->p[pl];
     const char *pos = rb_cond_str(c, RB_CF_POSITION);
@@ -2107,7 +2112,10 @@ static int cond_ref_compare(int actual, const char *op, int expected) {
     if (!strcmp(op, "any")) return a >= e;
     return 0;
 }
-static int eval_comparison_inner(const struct GameState *g, int actor, int host_cid, const Condition *c) {
+static int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
+    const struct GameState *g = ctx->g;
+    int actor = ctx->actor;
+    int host_cid = ctx->host_cid;
     /* Rust evaluates check_self FIRST and short-circuits on it
        (card.rs:evaluate_comparison_condition line 1). */
     { int cs = eval_check_self(g, actor, host_cid, c); if (cs >= 0) return cs; }
@@ -2521,7 +2529,7 @@ static int eval_comparison_inner(const struct GameState *g, int actor, int host_
        drew). */
     if (loc && !has_values && !(ctype && !strcmp(ctype, "cost")) && !comparison_target &&
         !rb_cond_val(c, RB_CF_CHARACTERS) && !rb_cond_str(c, RB_CF_RESOURCE_TYPE))
-        return eval_location(g, actor, host_cid, c);
+        return eval_location(ctx, c);
     /* `comparison_type: "cost"` deliberately does NOT take the eval_location
        route above. Rust's evaluate_comparison_condition has no
        evaluate_location_condition delegation anywhere in it: a cost clause
@@ -2839,7 +2847,10 @@ static int moves_dest_ok(const RbBatchMovement *m, const char *want_dest, RbZone
     return in_set && rb_zone_equivalent(d, want_zone);
 }
 
-static int eval_movement(const struct GameState *g, int actor, int host_cid, const Condition *c) {
+static int eval_movement(const RbCondCtx *ctx, const Condition *c) {
+    const struct GameState *g = ctx->g;
+    int actor = ctx->actor;
+    int host_cid = ctx->host_cid;
     const char *mv = rb_cond_str(c, RB_CF_MOVEMENT);
     if (!mv) mv = rb_cond_str(c, RB_CF_SOURCE); /* some use source */
     /* Inline (enqueue-time) evaluation has NO queue entry, so g->activating_card
@@ -3479,7 +3490,9 @@ static int eval_all_members(const GameState *g, int actor, const Condition *c,
     return 1;
 }
 
-static int eval_group(const struct GameState *g, int actor, int host_cid, const Condition *c) {
+static int eval_group(const RbCondCtx *ctx, const Condition *c) {
+    const struct GameState *g = ctx->g;
+    int actor = ctx->actor;
     const char *loc = rb_cond_str(c, RB_CF_LOCATION);
     if (!loc) loc = "stage";
     int pl = target_player_idx(actor, c);
@@ -4056,7 +4069,10 @@ static int eval_appearance_stage(const struct GameState *g, int actor, int host_
 }
 
 /* ── appearance (variant 5) ── */
-static int eval_appearance(const struct GameState *g, int actor, int host_cid, const Condition *c) {
+static int eval_appearance(const RbCondCtx *ctx, const Condition *c) {
+    const struct GameState *g = ctx->g;
+    int actor = ctx->actor;
+    int host_cid = ctx->host_cid;
     int ap = 0; rb_cond_bool(c, RB_CF_APPEARANCE, &ap);   /* unwrap_or(false) */
     int baton_trigger = 0; rb_cond_bool(c, RB_CF_BATON_TOUCH_TRIGGER, &baton_trigger);
     int pl = target_player_idx(actor, c);
@@ -4606,7 +4622,10 @@ static int orientation_matches_state(const struct GameState *g, int pl, int slot
     if (om && *om) return !strcmp(om, state);
     return !strcmp(state, g->p[pl].stage_wait[slot] ? "wait" : "active");
 }
-static int eval_state(const struct GameState *g, int actor, int host_cid, const Condition *c) {
+static int eval_state(const RbCondCtx *ctx, const Condition *c) {
+    const struct GameState *g = ctx->g;
+    int actor = ctx->actor;
+    int host_cid = ctx->host_cid;
     const char *from = rb_cond_str(c, RB_CF_FROM_STATE);
     const char *to   = rb_cond_str(c, RB_CF_TO_STATE);
     if (from && to) return eval_state_change(g, actor, c, from, to);
@@ -4751,7 +4770,9 @@ static int stage_index_of_position(const char *pos) {
 
 /* Rule 8.3.16.1.2: once a live's need hearts are met, the matching hearts are
    spent from the owned hearts; "no excess" records nothing was left over. */
-static int eval_no_excess(const struct GameState *g, int actor, const Condition *c){
+static int eval_no_excess(const RbCondCtx *ctx, const Condition *c){
+    const struct GameState *g = ctx->g;
+    int actor = ctx->actor;
     /* evaluate_no_excess_heart_condition (state.rs:1386-1389) is a THIN call to
        no_excess_heart_flag (state.rs:15-22): resolve the target player, ask
        whether it is the first attacker, and read ONE of two per-turn booleans.
@@ -4790,8 +4811,9 @@ static const int16_t *ability_filter_scope(const struct GameState *g, int pl, co
    the host's own (non-live) abilities, found it lacked ライブ開始時/ライブ成功時,
    and answered TRUE. That is why PL!-bp4-002-R＋ granted heart06x2 with no live
    card at all (parity_rules ability_filter_case). */
-static int eval_ability_filter(const struct GameState *g, int actor, int host_cid, const Condition *c) {
-    (void)host_cid;
+static int eval_ability_filter(const RbCondCtx *ctx, const Condition *c) {
+    const struct GameState *g = ctx->g;
+    int actor = ctx->actor;
     const char *filter = rb_cond_str(c, RB_CF_ABILITY_FILTER);
     if (!filter) filter = "no_ability";
     const char *loc = rb_cond_str(c, RB_CF_LOCATION);
@@ -4895,7 +4917,9 @@ static int eval_any_of(const struct GameState *g, int actor, const Condition *c)
 /* Rule 8.3.13: after cheer the turn player checks the blade hearts of every
    card in the resolution zone (8.3.13.1 draws one per icon); the
    cheer-blade-heart total compared here is that count. */
-static int eval_score(const struct GameState *g, int actor, const Condition *c) {
+static int eval_score(const RbCondCtx *ctx, const Condition *c) {
+    const struct GameState *g = ctx->g;
+    int actor = ctx->actor;
     /* Mirror state.rs:1150-1161 evaluate_score_threshold_condition. The
      * quantity it compares is the CHEER-BLADE HEART TOTAL for the resolved
      * player (player1/2_cheer_blade_heart_count), NOT the player's live
@@ -4955,7 +4979,9 @@ static int eval_complex(const RbCondCtx *ctx, const Condition *c) {
 }
 
 
-static int eval_opponent_choice(const GameState *g, int actor, const Condition *c) {
+static int eval_opponent_choice(const RbCondCtx *ctx, const Condition *c) {
+    const struct GameState *g = ctx->g;
+    int actor = ctx->actor;
     (void)actor;
     (void)c;
     return g && !g->opponent_choice_declined;
@@ -5049,21 +5075,21 @@ static int eval_condition_inner_host(const RbCondCtx *ctx, const Condition *c) {
     }
     switch ((RbConditionVariant)c->variant) {
         case RB_COND_COMPOUND:            r = eval_compound(ctx, c); break;
-        case RB_COND_LOCATION:            r = eval_location(g, actor, host_cid, c); break;
-        case RB_COND_COMPARISON:          r = eval_comparison_inner(g, actor, host_cid, c); break;
-        case RB_COND_MOVEMENT:            r = eval_movement(g, actor, host_cid, c); break;
-        case RB_COND_GROUP:               r = eval_group(g, actor, host_cid, c); break;
-        case RB_COND_APPEARANCE:          r = eval_appearance(g, actor, host_cid, c); break;
+        case RB_COND_LOCATION:            r = eval_location(ctx, c); break;
+        case RB_COND_COMPARISON:          r = eval_comparison_inner(ctx, c); break;
+        case RB_COND_MOVEMENT:            r = eval_movement(ctx, c); break;
+        case RB_COND_GROUP:               r = eval_group(ctx, c); break;
+        case RB_COND_APPEARANCE:          r = eval_appearance(ctx, c); break;
         case RB_COND_TEMPORAL:            r = eval_temporal(ctx, c); break;
-        case RB_COND_STATE:               r = eval_state(g, actor, host_cid, c); break;
-        case RB_COND_RESOURCE:            r = eval_resource_count(g, actor, c); break;
-        case RB_COND_ABILITY_FILTER:      r = eval_ability_filter(g, actor, host_cid, c); break;
-        case RB_COND_SCORE_THRESHOLD:     r = eval_score(g, actor, c); break;
+        case RB_COND_STATE:               r = eval_state(ctx, c); break;
+        case RB_COND_RESOURCE:            r = eval_resource_count(ctx, c); break;
+        case RB_COND_ABILITY_FILTER:      r = eval_ability_filter(ctx, c); break;
+        case RB_COND_SCORE_THRESHOLD:     r = eval_score(ctx, c); break;
         case RB_COND_CHOICE:              r = eval_choice(ctx, c); break;
         case RB_COND_COMPLEX:             r = eval_complex(ctx, c); break;
-        case RB_COND_POSITION:            r = eval_position(g, actor, c); break;
+        case RB_COND_POSITION:            r = eval_position(ctx, c); break;
         case RB_COND_OPPONENT_CHOICE:
-            r = eval_opponent_choice(g, actor, c);
+            r = eval_opponent_choice(ctx, c);
             break;
         /* Rule 8.4.4: a player with cards in its live card zone causes the
            "live succeeded" event; live_success[] is the per-seat record. */
@@ -5084,7 +5110,7 @@ static int eval_condition_inner_host(const RbCondCtx *ctx, const Condition *c) {
             break;
         }
 
-        case RB_COND_NO_EXCESS_HEART:     r = eval_no_excess(g, actor, c); break;
+        case RB_COND_NO_EXCESS_HEART:     r = eval_no_excess(ctx, c); break;
         case RB_COND_ALWAYS_TRUE: {
             /* condition.rs:510-521 / build_alwaystrue (vm.c:1896): the C
                folds `otherwise` / `action_success` / `custom` into one
@@ -7254,7 +7280,9 @@ static int count_surplus_heart(const struct GameState *g, int actor, const Condi
    threshold. `compare_counts` is util.rs:2210, so an operator Rust does not
    know resolves to MET; the old body defaulted an absent operator to ">=" and
    then hand-rolled the five comparisons with `>=` as the terminal default. */
-static int eval_resource_count(const GameState *g, int actor, const Condition *c) {
+static int eval_resource_count(const RbCondCtx *ctx, const Condition *c) {
+    const GameState *g = ctx->g;
+    int actor = ctx->actor;
     const char *rt = rb_cond_str(c, RB_CF_RESOURCE_TYPE);
     if (!rt) return eval_card_blade(g, actor, c);
     int pl = target_player_idx(actor, c);
