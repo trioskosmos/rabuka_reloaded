@@ -268,6 +268,29 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
        valid across test_game_new() just like the snapshot card ids above. */
     RbTempEffect temp_save[RB_MAX_TEMP_EFFECTS];
     int n_temp_save = preserve_live_history ? tg->state.n_temp_effects : 0;
+    /* Turn-limited ability use ledger (Rust GameState::turn_limited_abilities_used,
+       keyed by (rust_card_id, ability_index, turn_number)). C keeps it in
+       g->queue.use_keys/use_counts (see rb_use_key: (card_id << 16) | abidx)
+       with use_turn as the turn number. Rust's fixture SYNCs (e.g. the
+       set_energy_active poke in a turn-limit test) never rebuild GameState, so
+       an already-spent ターン1回 use must survive the import; test_game_new()
+       otherwise zeroes g->queue and lets the second activation fire. Translate
+       C card ids to rust ids before the reset and back to the new C ids below. */
+    int use_rid[RB_USE_TRACK], use_abidx[RB_USE_TRACK], use_cnt[RB_USE_TRACK];
+    int n_use_save = 0, use_turn_save = tg->state.queue.use_turn;
+    if (preserve_live_history) {
+        for (int i = 0; i < tg->state.queue.n_uses && i < RB_USE_TRACK; i++) {
+            int cid = tg->state.queue.use_keys[i] >> 16;
+            int abidx = tg->state.queue.use_keys[i] & 0xFFFF;
+            if (cid < 0 || cid >= RB_MAX_CARD_IDS) continue;
+            int rid = rust_of_c[cid];
+            if (rid < 0 || rid >= TR2_MAX_RUST_ID) continue;
+            use_rid[n_use_save] = rid;
+            use_abidx[n_use_save] = abidx;
+            use_cnt[n_use_save] = tg->state.queue.use_counts[i];
+            n_use_save++;
+        }
+    }
     if (preserve_live_history) {
         if (n_temp_save > 0)
             memcpy(temp_save, tg->state.temp_effects,
@@ -463,6 +486,18 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
     if (n_temp_save > 0) {
         g->n_temp_effects = n_temp_save;
         memcpy(g->temp_effects, temp_save, (size_t)n_temp_save * sizeof(temp_save[0]));
+    }
+    if (n_use_save > 0) {
+        g->queue.use_turn = use_turn_save;
+        g->queue.n_uses = 0;
+        for (int i = 0; i < n_use_save; i++) {
+            int cid = (use_rid[i] >= 0 && use_rid[i] < TR2_MAX_RUST_ID)
+                          ? c_of_rust[use_rid[i]] : -1;
+            if (cid < 0 || cid >= RB_MAX_CARD_IDS) continue;
+            g->queue.use_keys[g->queue.n_uses] = (cid << 16) | (use_abidx[i] & 0xFFFF);
+            g->queue.use_counts[g->queue.n_uses] = use_cnt[i];
+            g->queue.n_uses++;
+        }
     }
     /* Restore wait immunity AFTER the canonical block has been imported, so
      * the staged-member check sees the block's actual stage layout. */
