@@ -191,8 +191,11 @@ Key Rust→C mappings established:
 
 ### 6.3 Next steps (in priority order)
 
-1. **Continue the burn-down (2026-12-26 update: `4,402 PASS / 593 DIVERGED / 410
-   PARTIAL / 594 SETUP_ONLY`, `CRASH 0`).** Since v43 the mid-flight STAY item
+1. **Continue the burn-down (2026-12-26 update: `4,404 PASS / 591 DIVERGED / 410
+   PARTIAL / 594 SETUP_ONLY`, `CRASH 0`).** `30665bdd` ported Rust
+   `choice_cost_branch_payable` + sequential `self_pre_waited` into
+   `src/ability/cost.c` (`+2 PASS, 0 losses`, `ar_mismatch` 56 -> 34; fixed
+   `activation_refused_when_no_additional_cost_branch_is_payable`). Since v43 the mid-flight STAY item
    was fixed; `560ef040` then added yell refresh batch / exact-empty refresh /
    event-mask scan gate (`+7 PASS, 0 losses` over `7306160c`'s `4,395`). Top
    current divergence field-pair clusters:
@@ -224,11 +227,21 @@ Key Rust→C mappings established:
      cutting inter-match heap growth ~90% (+195 KB over 31 matches, flat from
      M30 onward; was +1,850 KB). `--only-soak` 2/2 PASS, host C gate
      `60 PASSED, 0 RED`, parity unchanged at `4,402 PASS`.
-   - Still open: 16 KB LRU / deck-only `cards.bin` (already implemented as a
-     64-slot LRU in `src/core/data.c`; verify `rb_load_cdi()` peak), match-local
-     `uint8_t` card IDs + numeric `RbChoice` + delete `[4096]` `.bss` tables,
-     gate `fprintf`/`getenv` behind `#ifdef RB_DEBUG_LOG` + delete dual-engine
-     `flat_isa`. Do **not** spend cycles on piecemeal Flat ISA lowering or
-     Rust-on-Saturn (`wasm2c`).
+   - Task 2 is DONE (already landed): `CDI_DISC_DATA` streams `cards.bin` /
+     `abilities_strings.bin` / `bytecode.bin` through 64-slot record, 12-slot
+     string, and 16-slot bytecode LRUs; only packed offset tables stay resident.
+   - Task 3 PARTIAL (`5213051f`): `s_opp_cause_fired[512]` retired onto
+     `g->mods.opp_cause_fired_keys` (12,288 B host BSS, 1,028 B Amiga BSS);
+     `[4096]` tables `g_card_alias_plus_one` / `g_ident_n` / `s_str_cache` /
+     `s_score_current` were already gone. Amiga `.bss` = 86,296 B. Still open:
+     `RB_MAX_CARD_IDS 4096` and `RbChoice` description buffers.
+   - Task 4 RE-SCOPED: debug `fprintf`/`getenv` are already folded out by
+     `RB_PROFILE_EMBEDDED` (`RB_FEAT_STDIO=0`, `RB_FEAT_DEBUG_TRACE=0`; zero
+     undefined `fprintf`/`getenv` in the Amiga ELF). `flat_isa` lowers **all
+     1,143 abilities** and is the authoritative host executor, excluded from
+     console builds — deleting it would forfeit host parity. Amiga
+     `.text + .rodata` = 642,472 B of genuine gameplay code; `< 300 KB` is not
+     reachable by debug stripping. Do **not** spend cycles on piecemeal Flat
+     ISA lowering or Rust-on-Saturn (`wasm2c`).
 4. **Commit every green milestone.**
 
