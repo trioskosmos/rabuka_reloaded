@@ -1029,6 +1029,13 @@ static void eval_check(TestGame *tg, const char *check_line, Tr2Stats *st, const
         int rid = atoi(xt[1]);
         int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
         if (cid >= 0) snprintf(actual, sizeof actual, "%d", test_get_blade_modifier(tg, cid));
+        /* A hooked assert may inspect a card instance Rust created but that
+           has not appeared in any state block yet (hs_pb1_009 asserts the
+           printed-blade precondition BEFORE staging the card, so no S block
+           carries `@11709` and the C replay has no instance for it). With no
+           C instance there is no modifier-ledger entry, so the effective
+           modifier is 0 — an expected non-zero still fails honestly. */
+        else if (rid >= 0) snprintf(actual, sizeof actual, "0");
     } else if (!strcmp(xt[0], "stage") && xnt >= 3) {
         int pl = atoi(xt[1]) - 1, a = atoi(xt[2]);
         if (pl >= 0 && pl <= 1 && a >= 0 && a < RB_STAGE_SIZE) {

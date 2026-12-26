@@ -2109,7 +2109,23 @@ void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_c
 
     /* set_from_reference: resolve selected/moved card's printed cost ± offset */
     if(!strcmp(op, "set_from_reference")){
+        /* cost.rs:202-213 — `target: "self"` + set_from_reference means
+           「このメンバーのコストは、選んだメンバーが…」: the RECIPIENT is the
+           activating card, while the preceding `select` names the REFERENCE.
+           Without this restriction the copy also hit every other matching
+           stage member, including the reference itself (kokoro
+           below-threshold: C emitted `M cost 10521 -1` on the chosen member
+           and left the holder at its printed cost). */
+        if(e->target && !strcmp(e->target, "self") && g->activating_card >= 0){
+            int k = 0;
+            for(int i=0;i<n;i++) if(ids[i] == g->activating_card) ids[k++] = ids[i];
+            n = k;
+        }
         int ref = -1;
+        /* cost.rs:256-262 — selection results FIRST (a preceding select
+           stores its target there); recently_moved is the last-resort
+           fallback. (Rust's middle tier, selection.moved_cards, has no C
+           twin yet.) */
         if(g->n_selected_cards > 0) ref = g->selected_cards[g->n_selected_cards-1];
         else if(g->n_recently_moved > 0) ref = g->recently_moved[g->n_recently_moved-1];
         if(ref < 0) return;
@@ -2119,17 +2135,28 @@ void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_c
         for(int i=0;i<e->n_extra;i++)
             if(e->extra_k[i] && !strcmp(e->extra_k[i],"cost_offset") && e->extra_v[i]) off = e->extra_v[i];
         int offset = off ? atoi(off) : 0;
-        int resolved = refcost + offset;
+        int resolved = (int)rb_saturate_u8(refcost + offset);
         for(int i=0;i<n;i++){
             int printed = 0; Card c;
             if(rb_decode_card_by_index((uint32_t)ids[i], &c)){ printed = c.cost; rb_free_card(&c); }
-            int d = resolved - printed;
+            /* cost.rs:291-301 — the delta is against the target's CURRENT
+               effective cost, not its printed cost: re-firing with the same
+               reference re-derives the same value (delta 0) instead of
+               stacking the printed-relative delta a second time. */
+            int set = rb_mods_get_cost_set(&g->mods, ids[i]);
+            int additive = rb_mods_get_cost(&g->mods, ids[i]) - set;
+            int base = set != 0 ? (int)rb_saturate_u8(set) : printed;
+            int current = (int)rb_floored_cost((uint8_t)rb_saturate_u8(base),
+                                               rb_saturate_i16(additive));
+            int d = resolved - current;
             rb_mods_add_cost(&g->mods, ids[i], d);
             if(duration && strcmp(duration, "permanent") != 0) {
                 int before = g->n_temp_effects;
                 s_push_revert(g, ids[i], duration, RB_REVERT_NONE, 0, 0, NULL);
                 if(g->n_temp_effects > before)
-                    g->temp_effects[g->n_temp_effects - 1].cost = -d;
+                    /* triggers.c:2151 reverts with `-te->cost`, so the applied
+                       signed delta goes in unchanged (cost.rs:340). */
+                    g->temp_effects[g->n_temp_effects - 1].cost = d;
             }
         }
         return;
@@ -2148,12 +2175,16 @@ void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_c
             if(duration && strcmp(duration, "permanent") != 0)
                 s_push_revert(g, ids[i], duration, RB_REVERT_COST_SET, previous, 0, NULL);
         } else {
-            rb_mods_add_cost(&g->mods, ids[i], delta);
+                rb_mods_add_cost(&g->mods, ids[i], delta);
             if(duration && strcmp(duration, "permanent") != 0) {
                 int before = g->n_temp_effects;
                 s_push_revert(g, ids[i], duration, RB_REVERT_NONE, 0, 0, NULL);
                 if(g->n_temp_effects > before)
-                    g->temp_effects[g->n_temp_effects - 1].cost = -delta;
+                    /* effects.rs:261 removes with `item.amount`, and
+                       triggers.c:2151 applies `-te->cost` on expiry — so the
+                       applied SIGNED delta is stored unchanged (cost.rs:424).
+                       Storing -delta made expiry add the delta a second time. */
+                    g->temp_effects[g->n_temp_effects - 1].cost = delta;
             }
         }
     }
