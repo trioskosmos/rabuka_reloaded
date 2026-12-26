@@ -101,13 +101,16 @@ handful of shared compound-AST mechanisms**, so work is ordered by mechanism:
 | **M3** | Cross-step `reference_card` (`previous_selected`, `previous_moved_card`), `preceding_moved`, `dynamic_count` | `reference_card` 13/35 (5.9×), `own_waited_side_blade_total` + `blade_limit_from_activating_member` 9/21 (6.9×) | `core/modifiers.c`, `ability/dynamic_count.c`, `ability/util.c`, `ability/condition.c` |
 | **M5** | Unlock the 411 `PARTIAL` via ability-queue import | 388 have a `SYNC` with non-`none` `PD` before `A select` (264) / `A resume` (124) — prompts from untraced fixture calls, C's queue not serialized in `SYNC` | `tools/trace_replay.c` (`C391`) |
 
-**Structural prerequisite / spine refactor (2026-12-26 audit — read before grinding M1–M3 clusters):**
-per-cluster patches keep hitting un-unified C primitives (3 competing continuation
-models, 26 `extra_k` scanners + a bypassed `RbCardFilter`, collapsed `ChoiceResult`
-channels, 181 module globals). See [C_PORT_MASTER_PLAN.md §6](C_PORT_MASTER_PLAN.md#6-structural-debt-vs-rust-why-per-card-fixes-only-move-4-11-traces)
-and `COMPLAINTS.md` C393–C395 for the strangler-style consolidation plan (Waves A–D)
-and its sequencing trade-off against T1 (`uint8_t` card IDs). Consolidation deletes
-mechanisms rather than adding parallel paths; run it as gated commits within T2.
+**Structural audit + measured priority check (2026-12-26 — read before T2/M1/M5):**
+see [C_PORT_MASTER_PLAN.md §6](C_PORT_MASTER_PLAN.md#6-structural-debt-vs-rust-why-per-card-fixes-only-move-4-11-traces)
+and `COMPLAINTS.md` C393–C395 for the structural debt, **and especially §6.6 for the measured priority check**.
+Short version from `m4_kokoro` (`actions_ok=29,547` vs `actions_fail=586` = 98.05% match;
+290/347 diverged traces fail only 1–2 blocks): **do NOT start a continuation rewrite
+(§6.1), `ChoiceResult` API rewrite (§6.3), or M5 `SYNC` queue import to raise PASS**
+(M5 converts PARTIAL into fresh DIVERGED at first). Use 30–90 min falsifiable bets with
+first-diff upper bounds pre-computed from `summary.json` (top bounded lead:
+`SelectAutoAbility` prompt currently **disabled** in `game_state_abilities.c:3945` due to
+a missing call in `choice.c` — 34 diverged traces touch it, 19 on first diff).
 
 **Method for every fix (no shortcuts):** run `py -3 engine_c_wip/tools/run_rust_trace_parity.py
 --skip-cargo --trace-dir C:/Users/trios/AppData/Local/Temp/rb_trace_parity/traces_20261226_abil
