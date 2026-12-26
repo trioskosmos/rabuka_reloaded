@@ -520,7 +520,7 @@ static void test_action_type_from_str_knows_both(TestGame *tg_in)
 static void test_typed_effect_enums_round_trip(TestGame *tg_in)
 {
     (void)tg_in;
-    for (int at = 0; at <= RB_ACTION_TRANSFORM_HEART_COLORS; at++) {
+    for (int at = 0; at <= RB_ACTION_ENERGY_STATE_CHANGE; at++) {
         const char *s = rb_action_type_to_str(at);
         CHECK(s != NULL, "action_type_to_str(%d) is non-NULL", at);
         if (!s) continue;

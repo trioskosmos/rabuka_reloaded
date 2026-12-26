@@ -1056,7 +1056,14 @@ typedef enum {
     RB_ACTION_GRANT_BLADE_HEART,
     /* engine/src/ability/enums.rs:194 — recolour a member's hearts from the
      * listed source colours into heart_color (ability/effects/heart.rs:320). */
-    RB_ACTION_TRANSFORM_HEART_COLORS
+    RB_ACTION_TRANSFORM_HEART_COLORS,
+    /* C wire aliases with NO Rust ActionType counterpart. They are kept last so
+     * ordinals 0..RB_ACTION_TRANSFORM_HEART_COLORS stay 1:1 with Rust. The C
+     * choice-resume path builds an AbilityEffect whose action is
+     * pending.target, and tests/state_effects drive the state.c handlers
+     * through rb_executor_execute with these strings. */
+    RB_ACTION_ENERGY_PLACEMENT,
+    RB_ACTION_ENERGY_STATE_CHANGE
 } RbActionType;
 
 /* RbOperator helpers (condition.rs:267-302). */
@@ -1078,6 +1085,11 @@ static inline int rb_effect_action_type(const AbilityEffect *e) {
     if (e->action && e->action[0]) {
         int t = rb_action_type_from_str(e->action);
         if (t >= 0) return t;
+        /* Legacy C wire alias kept for stack-built AbilityEffect literals that
+           predate typed decode (the corpus only carries "draw_card"). No
+           strcmp here: rabuka.h is included before <string.h>. */
+        if (e->action[0]=='d' && e->action[1]=='r' && e->action[2]=='a' &&
+            e->action[3]=='w' && e->action[4]=='\0') return RB_ACTION_DRAW_CARD;
     }
     return RB_ACTION_CUSTOM;
 }

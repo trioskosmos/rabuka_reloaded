@@ -261,6 +261,9 @@ int rb_action_type_from_str(const char *s) {
     if (!strcmp(s, "sequential_cost")) return RB_ACTION_SEQUENTIAL_COST;
     if (!strcmp(s, "choice_condition")) return RB_ACTION_CHOICE_CONDITION;
     if (!strcmp(s, "energy_condition")) return RB_ACTION_ENERGY_CONDITION;
+    /* C-only wire aliases (no Rust ActionType; see rabuka.h RbActionType). */
+    if (!strcmp(s, "energy_placement")) return RB_ACTION_ENERGY_PLACEMENT;
+    if (!strcmp(s, "energy_state_change")) return RB_ACTION_ENERGY_STATE_CHANGE;
     return -1;
 }
 
@@ -336,6 +339,8 @@ const char *rb_action_type_to_str(int at) {
         case RB_ACTION_SEQUENTIAL_COST:             return "sequential_cost";
         case RB_ACTION_CHOICE_CONDITION:            return "choice_condition";
         case RB_ACTION_ENERGY_CONDITION:            return "energy_condition";
+        case RB_ACTION_ENERGY_PLACEMENT:            return "energy_placement";
+        case RB_ACTION_ENERGY_STATE_CHANGE:         return "energy_state_change";
         default:                                    return NULL;
     }
 }
@@ -412,6 +417,8 @@ const char *rb_action_type_label(int at) {
         case RB_ACTION_SEQUENTIAL_COST:                 return "Sequential Cost";
         case RB_ACTION_CHOICE_CONDITION:                return "Choice Condition";
         case RB_ACTION_ENERGY_CONDITION:                return "Energy Condition";
+        case RB_ACTION_ENERGY_PLACEMENT:                return "Energy Placement";
+        case RB_ACTION_ENERGY_STATE_CHANGE:             return "Energy State Change";
         default:                                        return NULL;
     }
 }

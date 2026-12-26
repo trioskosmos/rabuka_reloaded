@@ -651,6 +651,11 @@ suite-count:
 $(TARGET): $(OBJ)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ)
 
+# R1: the executor dispatches with an exhaustive switch over RbActionType.
+# -Werror=switch makes a new ActionType variant without an arm a build error
+# instead of a silent fallthrough to `default`.
+src/ability/effects/executor.o: CFLAGS += -Werror=switch
+
 # Depend on Makefile too: CFLAGS changes in Makefile (e.g. default RB_NO_FLAT_ISA
 # or WITH_FLAT_ISA=1) must rebuild existing .o files instead of linking stale ones.
 src/%.o: src/%.c Makefile $(wildcard include/*.h) src/core/generated/gen_data.h

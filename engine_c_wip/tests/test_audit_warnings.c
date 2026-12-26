@@ -363,7 +363,10 @@ static void row_d(void) {
                 while (*p == ' ' || *p == '\t') p++;
                 if (*p != '#' && strstr(line, "-Werror")
                     && !strstr(line, "Werror=array-bounds")
-                    && !strstr(line, "Werror=maybe-uninitialized"))
+                    && !strstr(line, "Werror=maybe-uninitialized")
+                    /* R1: per-target, not blanket -- keeps the executor's
+                       exhaustive RbActionType switch exhaustive. */
+                    && !strstr(line, "Werror=switch"))
                     blanket_werror = 1;
             }
         }

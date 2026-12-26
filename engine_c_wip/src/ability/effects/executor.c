@@ -323,17 +323,24 @@ int rb_executor_execute(GameState *g, int actor, AbilityEffect *effect, int host
     if (rb_ability_debug_enabled())
         fprintf(stderr, "[EXECUTOR] action=%s host=%d cond=%d\n",
                 effect->action, host_cid, effect->has_condition);
-    const char *action = effect->action;
+    int at = rb_effect_action_type(effect);
     int result = 1;
 
-    if (strcmp(action, "draw_card") == 0 || strcmp(action, "draw") == 0) {
+    /* Exhaustive switch over the typed ActionType discriminant (Rust
+     * dispatch.rs's `match effect.action`). Every RB_ACTION_* has an arm; the
+     * compiler is asked to keep it that way via -Werror=switch on this file
+     * (Makefile target-specific flags). */
+    switch (at) {
+    case RB_ACTION_DRAW_CARD:
         /* Rule 5.6.1-5.6.2: a draw moves the top card of the main deck to the
          * hand, repeated once per card. */
         result = rb_effect_draw_card(g, actor, effect, host_cid);
-    } else if (strcmp(action, "draw_until_count") == 0) {
+        break;
+    case RB_ACTION_DRAW_UNTIL_COUNT:
         fprintf(stderr, "[EXECUTOR_DRAW_UNTIL] actor=%d ptr=%p\n", actor, (void *)effect);
         rb_effect_draw_until_count(g, actor, effect);
-    } else if (strcmp(action, "move_cards") == 0) {
+        break;
+    case RB_ACTION_MOVE_CARDS:
         /* The target="both" split already ran at the top of this function
          * (mod.rs:246-254), so reaching this arm means the effect is
          * single-player, or is one of the two shapes handle_both_targets
@@ -342,75 +349,72 @@ int rb_executor_execute(GameState *g, int actor, AbilityEffect *effect, int host
          * (move_missing.c:139, the C twin of execute_move_cards_both at
          * engine/src/ability/move_cards.rs:3411-3445). */
         rb_effect_move_cards(g, actor, effect);
-    } else if (strcmp(action, "discard_card") == 0) {
+        break;
+    case RB_ACTION_DISCARD_CARD:
         /* engine/src/ability/effects/dispatch.rs:74 —
          *   ActionType::DiscardCard => resolver.execute_logged_move(gs, effect,
          *                                                    "[[log_discard]]")
          * i.e. the SAME shared tail as MoveCards (:73), and
-         * move/mod.rs:3594-3603 is that tail in full:
-         *   self.rule_log_activated(gs, log_tag);
-         *   self.owner.executing = Some(effect.clone());
-         *   self.execute_move_cards(gs, effect)
-         * It reads `effect.source` / `effect.destination` exactly as decoded.
-         * There is NO defaulting anywhere on the path — `source_or("none")`
-         * appears only in the [EFFECT] TRACE line (mod.rs:190), never as a
-         * value handed to the mover.
-         *
-         * The copy this replaces defaulted an absent source to "hand" and an
-         * absent destination to "waitroom", so a corpus discard_card whose text
-         * carried no zone fields still moved hand->waitroom here. That is a C
-         * invention: with the defaults gone, the effect's own fields stand and
-         * a zone-less discard_card moves nothing, which is what Rust does. */
+         * move/mod.rs:3594-3603 is that tail in full. It reads `effect.source`
+         * / `effect.destination` exactly as decoded; there is NO defaulting. */
         rb_effect_move_cards(g, actor, effect);
-    } else if (strcmp(action, "select") == 0) {
+        break;
+    case RB_ACTION_SELECT:
         rb_effect_select_effect(g, actor, effect, host_cid);
-    } else if (strcmp(action, "select_cards") == 0) {
+        break;
+    case RB_ACTION_SELECT_CARDS:
         rb_effect_select_cards(g, actor, effect);
-    } else if (strcmp(action, "look_and_select") == 0) {
+        break;
+    case RB_ACTION_LOOK_AND_SELECT:
         /* Rule 9.8.1 / Q85 / Q86: the look-and-select procedure resolves as one
          * one-shot effect, with the selection a choice inside it (9.6.3). */
         rb_effect_look_and_select(g, actor, effect);
-    } else if (strcmp(action, "select_number") == 0) {
+        break;
+    case RB_ACTION_SELECT_NUMBER:
         rb_effect_select_number(g, actor, effect);
-    } else if (strcmp(action, "look_at") == 0) {
+        break;
+    case RB_ACTION_LOOK_AT:
         /* Rule 5.7.1: 見る only lets the player know the top cards' information;
          * it moves nothing, which is why the handler just fills the look pool. */
         rb_effect_look_at(g, actor, effect);
-    } else if (strcmp(action, "reveal") == 0) {
+        break;
+    case RB_ACTION_REVEAL:
         rb_effect_reveal(g, actor, effect);
-    } else if (strcmp(action, "reveal_per_group") == 0) {
+        break;
+    case RB_ACTION_REVEAL_PER_GROUP:
         rb_effect_reveal_per_group(g, actor, effect);
-    } else if (strcmp(action, "reveal_until_live_card") == 0) {
+        break;
+    case RB_ACTION_REVEAL_UNTIL_LIVE_CARD:
         rb_effect_reveal_until_live_card(g, actor, effect);
-    } else if (strcmp(action, "reveal_until_chosen_card") == 0) {
+        break;
+    case RB_ACTION_REVEAL_UNTIL_CHOSEN_CARD:
         rb_effect_reveal_until_chosen_card(g, actor, effect);
-    } else if (strcmp(action, "change_state") == 0) {
+        break;
+    case RB_ACTION_CHANGE_STATE:
         /* Rule 5.2.1: アクティブにする / ウェイトにする sets the card's
          * orientation to the state the instruction names. */
         rb_effect_change_state(g, actor, effect, host_cid);
-    } else if (strcmp(action, "position_change") == 0 ||
-               strcmp(action, "rotation") == 0) {
+        break;
+    case RB_ACTION_POSITION_CHANGE:
+    case RB_ACTION_ROTATION:
         /* position_change is Rule 11.11.1-11.11.2: move the member to a
          * different area, and a member already there swaps into the vacated
          * area. rotation shares the misc handler. */
         result = execute_misc(g, actor, effect, host_cid);
-    } else if (strcmp(action, "gain_resource") == 0 ||
-               strcmp(action, "place_energy_under_member") == 0 ||
-               strcmp(action, "play_baton_touch") == 0 ||
-               strcmp(action, "pay_energy") == 0 ||
-               strcmp(action, "discard_until_count") == 0 ||
-               strcmp(action, "restriction") == 0 ||
-               strcmp(action, "activation_restriction") == 0 ||
-               strcmp(action, "choice") == 0 ||
-               strcmp(action, "choose_target_player") == 0 ||
-               strcmp(action, "choose_required_hearts") == 0 ||
-               strcmp(action, "re_yell") == 0 ||
-               strcmp(action, "perform_yell") == 0 ||
-               /* Rust dispatch has an arm for PayCostAllDiscard; the C's misc
-                  table handles the exact literal at misc.c:3032 but the
-                  executor never routed it here. */
-               strcmp(action, "pay_cost_all:discard_all") == 0 ||
-               strcmp(action, "shuffle") == 0) {
+        break;
+    case RB_ACTION_GAIN_RESOURCE:
+    case RB_ACTION_PLACE_ENERGY_UNDER_MEMBER:
+    case RB_ACTION_PLAY_BATON_TOUCH:
+    case RB_ACTION_PAY_ENERGY:
+    case RB_ACTION_DISCARD_UNTIL_COUNT:
+    case RB_ACTION_RESTRICTION:
+    case RB_ACTION_ACTIVATION_RESTRICTION:
+    case RB_ACTION_CHOICE:
+    case RB_ACTION_CHOOSE_TARGET_PLAYER:
+    case RB_ACTION_CHOOSE_REQUIRED_HEARTS:
+    case RB_ACTION_RE_YELL:
+    case RB_ACTION_PERFORM_YELL:
+    case RB_ACTION_SHUFFLE:
         /* Rule mappings for this group: pay_energy is 5.9.1 (wait one active
          * energy), place_energy_under_member 5.10.1, shuffle 5.5.1,
          * play_baton_touch the バトンタッチ reduction of 9.6.2.3.3,
@@ -418,186 +422,151 @@ int rb_executor_execute(GameState *g, int actor, AbilityEffect *effect, int host
          * choose_target_player / choose_required_hearts are the resolution-time
          * choices of 9.6.3. */
         result = execute_misc(g, actor, effect, host_cid);
-    } else if (strcmp(action, "custom") == 0) {
+        break;
+    case RB_ACTION_CUSTOM:
         /* engine/src/ability/effects/mod.rs:94-97 (prepare_opponent_routing):
          * "Empty action (default) with action_by means it was entirely handled
          * by opponent" — a Custom effect that carries `action_by` was already
          * routed to the opponent by the wrapper, so the executor must do
-         * NOTHING. Without this the C fell into execute_misc and re-ran the
-         * effect against the actor. */
+         * NOTHING. */
         if (rb_effect_action_by_any(effect)) {
             result = 1;
         } else {
             /* engine/src/ability/effects/dispatch.rs:172 —
              *   ActionType::Custom => resolver.execute_custom(gs, effect,
              *                                                       effect.action.to_str())
-             * i.e. this function, reached DIRECTLY from the dispatch table. It
-             * used to fall through to execute_misc, whose table (misc.c:2073)
-             * called misc.c's h_custom — a second copy of the same Rust
-             * function, and the copy that actually ran. custom.c's
-             * rb_execute_custom_effect is now the single owner: it deep-clones
-             * the whole effect before rewriting action/source/destination
-             * (dispatch.rs:240 `let mut routed = effect.clone()`) where
-             * h_custom hand-built a near-empty struct and dropped `count`,
-             * `text` and the child effects, and it holds that clone in a
-             * keep-alive pool for the duration of the call because
-             * rb_effect_move_cards parks the pointer it is handed in
-             * queue.resume_eff (move.c:687) — h_custom passed the address of a
-             * STACK struct, which dangles as soon as the choice is answered.
-             * `action.to_str()` for ActionType::Custom is "custom"
-             * (enums.rs:469), which is also the only consumer of the argument
-             * (the arm-2 `text` fallback, dispatch.rs:254-257). */
+             * custom.c's rb_execute_custom_effect is the single owner. */
             result = rb_execute_custom_effect(g, actor, effect, "custom");
         }
-    } else if (strcmp(action, "modify_score") == 0) {
+        break;
+    case RB_ACTION_MODIFY_SCORE:
         /* engine/src/ability/effects/dispatch.rs:135 —
          *   ActionType::ModifyScore => resolver.execute_modify_score(gs, effect)
-         * with NO precondition and NO special case. score.rs:165-180 shows what
-         * that executor actually is:
-         *   let value: u8 = effect.value_any().unwrap_or(0);   (score.rs:174 -- 0,
-         *       not 1, and not effect.count)
-         *   let target = effect.target_name().to_string();     (score.rs:175 --
-         *       target_name() defaults to "self", card.rs:2366-2368)
-         * and the body NEVER writes `player.score`: a modify_score effect only
-         * reaches card-scoped / live_total score modifiers.
-         *
-         * The arm this replaces added straight into `g->p[actor].score` and
-         * defaulted the value to 1, for a hostless, targetless, non-self-target
-         * effect. Both are invented: the write had no Rust counterpart at all,
-         * and the 1 made a value-less effect behave like +1 against the
-         * player's running total instead of +0 against the modifier table.
-         * rb_execute_modify_score already implements score.rs faithfully
-         * (score.c:497-498 takes value_any().unwrap_or(0); score.c:499 applies
-         * target_name()'s "self" default and resolves the owner at score.c:524).
-         *
-         * gain_score keeps the invented player-score bump: Rust has NO such
-         * ActionType (it is one of the four C-only table entries, called from
-         * nothing), so there is no Rust behaviour for it to diverge from. It is
-         * corpus-dead and test-dead; it is left exactly as it was. */
+         * with NO precondition and NO special case (score.rs:165-180). */
         result = rb_execute_modify_score(g, actor, effect);
-    } else if (strcmp(action, "gain_score") == 0) {
-        const char *operation = effect_extra(effect, "operation");
-        int value = effect->count >= 0 ? effect->count : 1;
-        const char *value_text = effect_extra(effect, "value");
-        if (value_text) value = atoi(value_text);
-        int delta = operation && !strcmp(operation, "remove") ? -value : value;
-        g->p[actor].score += delta;
-        result = 1;
-    } else if (strcmp(action, "modify_required_hearts") == 0 ||
-               strcmp(action, "modify_required_hearts_success") == 0) {
+        break;
+    case RB_ACTION_MODIFY_REQUIRED_HEARTS:
         /* Rule 2.11 is the stat being changed (必要ハート); 9.9.1.5 orders the
          * additive continuous effects that change it. */
-        result = strcmp(action, "modify_required_hearts_success") == 0
-                     ? rb_execute_modify_required_hearts_success(g, actor, effect)
-                     : rb_execute_modify_required_hearts(g, actor, effect);
-    } else if (strcmp(action, "modify_required_hearts_global") == 0) {
+        result = rb_execute_modify_required_hearts(g, actor, effect);
+        break;
+    case RB_ACTION_MODIFY_REQUIRED_HEARTS_SUCCESS:
+        result = rb_execute_modify_required_hearts_success(g, actor, effect);
+        break;
+    case RB_ACTION_MODIFY_REQUIRED_HEARTS_GLOBAL:
         result = execute_modify_required_hearts_global(g, actor, effect);
-    } else if (strcmp(action, "set_cost") == 0) {
+        break;
+    case RB_ACTION_SET_COST:
         /* Rule 9.6.2.3.2: cost-changing effects are applied when the card is
          * played, to fix the total cost; several reductions may be applied in
          * any order. set_cost_to_use and modify_cost are the same step. */
         rb_effect_set_cost(g, actor, effect, host_cid);
-    } else if (strcmp(action, "set_cost_to_use") == 0) {
+        break;
+    case RB_ACTION_SET_COST_TO_USE:
         rb_effect_set_cost_to_use(g, actor, effect, host_cid);
-    } else if (strcmp(action, "modify_cost") == 0) {
+        break;
+    case RB_ACTION_MODIFY_COST:
         rb_effect_modify_cost(g, actor, effect, host_cid);
-    } else if (strcmp(action, "modify_yell_count") == 0) {
+        break;
+    case RB_ACTION_MODIFY_YELL_COUNT:
         /* Rule 8.3.12: a yell reveals cards equal to the total blade count, so
          * this adjusts how many the next yell reveals. */
         result = rb_execute_modify_yell_count(g, actor, effect);
-    } else if (strcmp(action, "set_blade_type") == 0) {
+        break;
+    case RB_ACTION_SET_BLADE_TYPE:
         rb_effect_set_blade_type(g, actor, effect, host_cid);
-    } else if (strcmp(action, "set_blade_count") == 0) {
+        break;
+    case RB_ACTION_SET_BLADE_COUNT:
         /* Rule 9.9.1 orders continuous effects on card information: 9.9.1.4.1
          * puts a heart/blade count set to a specific number in the "specific
          * value" step, and 9.9.1.3 the non-numeric changes such as heart type
          * (set_heart_type below). */
         rb_effect_set_blade_count(g, actor, effect, host_cid);
-    } else if (strcmp(action, "set_heart_type") == 0) {
+        break;
+    case RB_ACTION_SET_HEART_TYPE:
         rb_effect_set_heart_type(g, actor, effect, host_cid);
-    } else if (strcmp(action, "specify_heart_color") == 0) {
+        break;
+    case RB_ACTION_SPECIFY_HEART_COLOR:
         /* Rule 2.1.1.4: a chosen heart color is one of 桃/赤/黄/緑/青/紫 --
          * orange can never be chosen. */
         rb_effect_specify_heart_color(g, actor, effect, host_cid);
-    } else if (strcmp(action, "grant_blade_heart") == 0) {
+        break;
+    case RB_ACTION_GRANT_BLADE_HEART:
         rb_effect_grant_blade_heart(g, actor, effect, host_cid);
-    } else if (strcmp(action, "transform_heart_colors") == 0) {
+        break;
+    case RB_ACTION_TRANSFORM_HEART_COLORS:
         rb_effect_transform_heart_colors(g, actor, effect, host_cid);
-    } else if (strcmp(action, "activate_ability") == 0) {
+        break;
+    case RB_ACTION_ACTIVATE_ABILITY:
         result = rb_translated_execute_activate_ability(g, actor, effect, host_cid);
-    } else if (strcmp(action, "invalidate_ability") == 0) {
+        break;
+    case RB_ACTION_INVALIDATE_ABILITY:
         result = rb_translated_execute_invalidate_ability(g, actor, effect);
-    } else if (strcmp(action, "suppress_ability_trigger") == 0) {
+        break;
+    case RB_ACTION_SUPPRESS_ABILITY_TRIGGER:
         result = rb_translated_execute_suppress_ability_trigger(g, actor, effect);
-    } else if (strcmp(action, "gain_ability") == 0) {
+        break;
+    case RB_ACTION_GAIN_ABILITY:
         result = rb_translated_execute_gain_ability_effect(g, actor, effect, host_cid);
-    } else if (strcmp(action, "gain_ability_from_source") == 0) {
+        break;
+    case RB_ACTION_GAIN_ABILITY_FROM_SOURCE:
         result = rb_translated_execute_gain_ability_from_source(g, actor, effect, host_cid);
-    } else if (strcmp(action, "set_card_identity") == 0) {
+        break;
+    case RB_ACTION_SET_CARD_IDENTITY:
         result = rb_translated_execute_set_card_identity_effect(g, actor, effect, host_cid);
-    } else if (strcmp(action, "modify_limit") == 0) {
+        break;
+    case RB_ACTION_MODIFY_LIMIT:
         result = rb_execute_modify_limit(g, actor, effect);
-    } else if (strcmp(action, "reduce_live_card_set_limit") == 0) {
+        break;
+    case RB_ACTION_REDUCE_LIVE_CARD_SET_LIMIT:
         rb_effect_reduce_live_card_set_limit(g, actor, effect, host_cid);
-    } else if (strcmp(action, "all_blade_timing") == 0) {
+        break;
+    case RB_ACTION_ALL_BLADE_TIMING:
         rb_effect_all_blade_timing(g, actor, effect, host_cid);
-    } else if (strcmp(action, "energy_placement") == 0) {
+        break;
+    case RB_ACTION_ENERGY_PLACEMENT:
+        /* C wire alias (see rabuka.h RbActionType): state.c energy handler. */
         rb_effect_energy_placement(g, actor, effect);
-    } else if (strcmp(action, "energy_state_change") == 0) {
+        break;
+    case RB_ACTION_ENERGY_STATE_CHANGE:
         rb_effect_energy_state_change(g, actor, effect);
-    } else if (strcmp(action, "activation_cost") == 0) {
-        /* engine/src/ability/effects/executor.rs:175-178. The table already
-         * claimed activation_cost, so the branch was missing and the effect
-         * silently resolved to nothing instead of reaching
-         * state.rs::execute_activation_cost.
-         *
+        break;
+    case RB_ACTION_ACTIVATION_COST:
+        /* engine/src/ability/effects/executor.rs:175-178.
          * Rule 9.4.1-9.4.2: the cost is the action before the colon, and paying
          * it means executing that action -- which is what this arm resolves. */
         rb_effect_activation_cost(g, actor, effect, host_cid);
-    } else if (strcmp(action, "sequential") == 0) {
+        break;
+    case RB_ACTION_SEQUENTIAL:
         /* Rule 9.8.1: a sequential effect executes the indicated actions as one
          * one-shot effect (9.2.1.1). It is structural because
          * rb_compound_sequential owns the children's execution. */
         rb_compound_sequential(g, actor, effect, host_cid);
-    } else if (strcmp(action, "conditional_alternative") == 0) {
+        break;
+    case RB_ACTION_CONDITIONAL_ALTERNATIVE:
         rb_compound_conditional_alternative(g, actor, effect, -1, host_cid);
-    } else if (strcmp(action, "conditional_on_result") == 0) {
+        break;
+    case RB_ACTION_CONDITIONAL_ON_RESULT:
         rb_compound_conditional_on_result(g, actor, effect, host_cid);
-    } else if (strcmp(action, "conditional_on_optional") == 0 ||
-               strcmp(action, "conditional_optional") == 0) {
+        break;
+    case RB_ACTION_CONDITIONAL_ON_OPTIONAL:
+    case RB_ACTION_CONDITIONAL_OPTIONAL:
         rb_compound_conditional_on_optional(g, actor, effect, -1, host_cid);
-    } else if (strcmp(action, "repeat_procedure") == 0) {
+        break;
+    case RB_ACTION_REPEAT_PROCEDURE:
         result = execute_repeat(g, actor, effect, host_cid);
-    } else if (strcmp(action, "compound_action") == 0) {
+        break;
+    case RB_ACTION_COMPOUND_ACTION:
         /* engine/src/ability/effects/dispatch.rs:226-231 — CompoundAction is in
          * the SAME `=> Ok(())` arm as OpponentAction / ActionBy / SequentialCost
-         * / ChoiceCondition / EnergyCondition, and that arm's own comment is
-         * explicit about why: "CompoundAction / ActionBy -- structural tags only
-         * (see push_effect_verdict, and effect.action_by for the tag itself)".
-         * Nothing in Rust ever runs a CompoundAction's primary_effect or
-         * child[0]: the expansion belongs to
-         * `compound::sequential::execute_sequential_effect`, reached through
-         * `normalized_sequential_steps` (mod.rs:261) and the repeated-procedure
-         * expansion — never from dispatch.
-         *
-         * This arm used to run primary_effect, else child[0]: a second,
-         * competing expansion that fires at dispatch time, ahead of any gate,
-         * and fires even for a CompoundAction that carries no steps at all. The
-         * action is corpus-dead (0 decoded occurrences), so this removes an
-         * unreachable divergence rather than introducing one. */
+         * / ChoiceCondition / EnergyCondition. */
         result = 1;
-    } else if (strcmp(action, "opponent_action") == 0) {
+        break;
+    case RB_ACTION_OPPONENT_ACTION: {
         /* engine/src/ability/effects/mod.rs:73-105 (prepare_opponent_routing).
          * Rust clones the NESTED `opponent_action` effect — never the wrapper —
          * forces target="opponent" when the nested target is absent or "self",
-         * executes that clone, and then the wrapper itself resolves to Ok(true)
-         * (nothing further to do).
-         *
-         * The previous code instead re-dispatched the WRAPPER with only
-         * `target` rewritten, so `routed.action` was still "opponent_action" and
-         * rb_executor_execute recursed on itself until the engine.c depth cap
-         * (64) stopped it: the nested opponent effect never ran, at the cost of
-         * 64 stack frames per occurrence. */
+         * executes that clone, and then the wrapper itself resolves to Ok(true). */
         const AbilityEffect *nested = effect->opponent_action;
         if (nested) {
             AbilityEffect routed = *nested;
@@ -606,7 +575,9 @@ int rb_executor_execute(GameState *g, int actor, AbilityEffect *effect, int host
             rb_execute_effect_ex(g, actor, &routed, host_cid);
         }
         result = 1;
-    } else if (strcmp(action, "modify_yell_source") == 0) {
+        break;
+    }
+    case RB_ACTION_MODIFY_YELL_SOURCE: {
         const char *source = effect_extra(effect, "yell_source");
         if (!source) source = effect->source;
         int target = rb_target_player_index(effect->target, actor == 0 ? "p1" : "p2");
@@ -617,35 +588,33 @@ int rb_executor_execute(GameState *g, int actor, AbilityEffect *effect, int host
                                            !strcmp(source, "bottom");
         }
         result = 1;
-    } else if (strcmp(action, "action_by") == 0 ||
-               strcmp(action, "choice_condition") == 0 ||
-               strcmp(action, "energy_condition") == 0 ||
-               strcmp(action, "do_nothing") == 0) {
+        break;
+    }
+    case RB_ACTION_ACTION_BY:
+    case RB_ACTION_CHOICE_CONDITION:
+    case RB_ACTION_ENERGY_CONDITION:
+    case RB_ACTION_DO_NOTHING:
         result = 1;
-    } else if (strcmp(action, "replacement_appear_wait") == 0 ||
-               strcmp(action, "count_as_multiple") == 0) {
+        break;
+    case RB_ACTION_REPLACEMENT_APPEAR_WAIT:
+    case RB_ACTION_COUNT_AS_MULTIPLE:
         /* engine/src/ability/effects/dispatch.rs:126 and :129 -- both are
-         * `=> Ok(())`, NOT executors. They reach this arm only so that the
-         * verdict below is pushed exactly as Rust pushes it at dispatch.rs:233;
-         * their rules are consumed by the placement / count paths, which in C
-         * do not exist yet. See the executor_table comment above. */
+         * `=> Ok(())`, NOT executors; the verdict below is still pushed exactly
+         * as Rust pushes it at dispatch.rs:233. */
         result = 1;
-    } else if (strcmp(action, "sequential_cost") == 0) {
+        break;
+    case RB_ACTION_SEQUENTIAL_COST:
         /* engine/src/ability/effects/executor.rs:187 — SequentialCost is in the
-         * same `=> Ok(())` group as CompoundAction/OpponentAction/ActionBy:
-         * the sub-costs are already paid in order by the dedicated cost path
-         * (engine/src/ability/cost/handlers.rs:957-967, the C twin is
-         * cost.c's cost_is_sequential), so the effect executor must do nothing.
-         * It previously fell through to the unsupported-action arm below and
-         * reported result=0 ("no state change") instead of Rust's Ok(()).
-         * 28 compiled abilities declare a sequential_cost cost. */
+         * same `=> Ok(())` group: the sub-costs are already paid in order by the
+         * dedicated cost path (cost.c's cost_is_sequential). */
         result = 1;
-    } else {
-        /* Unsupported fallback. Rust's match is exhaustive over ActionType, so
-         * this arm only fires for a string that never decoded as an action.
-         * Mirror Rust's "no state change" outcome rather than reporting
-         * success; the verdict is still logged below. */
+        break;
+    default:
+        /* Unreachable for decoded effects: every RB_ACTION_* is enumerated in
+         * the switch above and -Werror=switch keeps it that way. Mirrors Rust's
+         * "no state change" outcome; the verdict is still logged below. */
         result = 0;
+        break;
     }
 
     /* engine/src/ability/effects/executor.rs:191 — the verdict is pushed
