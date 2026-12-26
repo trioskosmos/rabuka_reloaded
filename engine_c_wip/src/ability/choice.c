@@ -8132,6 +8132,7 @@ typedef struct RbResumeCtx {
     int cont_from;
     int kind;
     int entry_actor;
+    int decline;
 } RbResumeCtx;
 
 #if !defined(CDI_DISC_DATA) && !defined(RB_ROM_STRINGS) && !defined(RB_NO_FLAT_ISA)
@@ -8539,6 +8540,290 @@ static int choice_mode_continue_siblings(RbResumeCtx *c)
     return RB_RESUME_FALLTHROUGH;
 }
 
+/* R4c-5: generic answer route (mode 0 or any producer that did not stamp a
+   resume_mode) — routes by choice kind to the typed RbAnswerCtx handlers,
+   mirroring Rust provide_choice_result's match. Each handler applies the
+   selection's mutation, then clears state and resumes the queue.
+   Returns RB_RESUME_FALLTHROUGH to continue into the resume tail, or the
+   value to return from rb_resume_with_choice_indices_impl verbatim. */
+static int choice_answer_generic(RbResumeCtx *c)
+{
+    GameState *g = c->g;
+    RbAbilityResolver *self_p = c->self;
+#define self (*self_p)
+#define saved_pending (*c->saved_pending)
+    const int *selected_indices = c->selected_indices;
+    int n_indices = c->n_indices;
+    int selected_idx = c->selected_idx;
+    int was_skip = c->was_skip;
+    int actor = c->actor;
+    int host = c->host;
+    int entry_actor = c->entry_actor;
+    int kind = c->kind;
+    int decline = c->decline;
+    AbilityEffect *eff = c->eff;
+    AbilityEffect *def = c->def;
+    AbilityEffect *target_selection_eff = c->target_selection_eff;
+    const AbilityEffect *cont = c->cont;
+    int cont_from = c->cont_from;
+    char selbuf[32];
+    const char *selected = NULL;
+    if (!was_skip) { snprintf(selbuf, sizeof(selbuf), "%d", selected_idx); selected = selbuf; }
+    /* The full answer, mapped through the choice's filtered_indices exactly
+       like the mode==2 (select) arm above and like Rust's ctx.mfi. */
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, sel_multi_heap, RB_MAX_ZONE);
+    if (!sel_multi_heap) return -1;
+#define sel_multi sel_multi_heap
+#else
+    int sel_multi[RB_MAX_ZONE];
+#endif
+    int n_sel_multi = 0;
+    for (int i = 0; i < n_indices; i++) {
+        int mi = (selected_indices && selected_indices[i] >= 0)
+                    ? map_choice_index(&saved_pending, selected_indices[i]) : -1;
+        if (mi >= 0 && n_sel_multi < RB_MAX_ZONE) sel_multi[n_sel_multi++] = mi;
+    }
+    int def_at = rb_effect_action_type(def);
+    int is_cost = (def && rb_effect_action_str(def) &&
+                   (def_at == RB_ACTION_PAY_ENERGY ||
+                    def_at == RB_ACTION_ACTIVATION_COST));
+    /* Faithful port of Rust dispatch_choice_result
+       (engine/src/ability/choice/result_handlers.rs:204-226):
+         (SelectCard{count:0, allow_skip:true}, Skip) => handle_any_number_skip
+         (SelectCard{..} | SelectTarget{..}, Skip)       => handle_general_skip
+         (SelectCard{..}, CardSelected{..})              => handle_select_card
+       A Skip on a SelectCard therefore NEVER reaches handle_select_card /
+       handle_discard_selection: handle_general_skip takes the pending
+       actions, clears the choice state and resumes execution. Without the
+       dedicated skip arms, a skip on a MANDATORY (allow_skip=false)
+       discard-zone SelectCard re-entered handle_discard_selection, whose
+       "an empty pick must re-offer" branch (choice.rs:2346-2371) rebuilt
+       the same pending choice forever, so rb_resume_with_choice(state, -1)
+       never converged.
+       Rust's two SelectCard skip handlers both end in a resume of the
+       resolver's EXECUTION CONTEXT: handle_general_skip is
+       take_pending_actions -> clear_choice_state -> resume_execution
+       (result_handlers.rs:79-87) and handle_any_number_skip is
+       clear_choice_state_and_resume (result_handlers.rs:68-73). In Rust
+       the ability's own effect lives on the ability_queue entry that is
+       still current, so continuing the context runs it. In C the ability
+       was never queued: engine.c:1089-1102 parks ab.effect in
+       queue.deferred and then SKIPS the inline run precisely because a
+       choice is pending, so queue.deferred IS the execution context and
+       only this function can carry it forward. rb_resolver_clear_choice_
+       state() reaches rb_clear_pending_choice() (choice.c:2418), which
+       NULLs queue.deferred, which is why the continuation has to be run
+       from the pointer captured before the clear — otherwise declining an
+       optional SelectCard cost drops the ability's effect entirely. */
+    if (decline && kind == RB_CHOICE_SELECT_CARD &&
+        !(saved_pending.count == 0 && saved_pending.allow_skip)) {
+        /* gates.rs:195-213 `optional_cost_skip_gate` — a POST_COST_GATE
+           (gates.rs:258) that STOPS resolution with `effect_started = true`
+           the moment `entry.optional_cost_result == Some(false)`, so
+           run_ability_effect (engine.rs:267-286) never runs. A skip on a
+           cost SelectCard is exactly that refusal, so the parked
+           continuation must not be carried forward: this is the C
+           counterpart of the engine.c fix that latched the skip. */
+        int stop = choice_declined_cost_stop(g, &saved_pending);
+        /* Was the answered prompt a COST prompt? Only then is `def` the
+           ability's not-yet-started effect that must be carried forward.
+           A skip of an effect-phase prompt is Rust's handle_general_skip:
+           take_pending_actions -> clear -> resume (result_handlers.rs:93-101),
+           and the effect (which parked itself as a pending action, e.g.
+           ability_ops.rs:755 set_pending_actions(vec![effect])) is DROPPED,
+           never re-applied. Re-applying it re-ran the effect with an empty
+           selection and answered its own re-prompt with option 0
+           (measured: F_skip invalidated the target it had declined). */
+        char cost_act[48];
+        int cost_prompt = rb_queue_cost_action_for_choice(
+            g, &saved_pending, cost_act, sizeof cost_act, NULL);
+        if (getenv("RB_MOVE_DEBUG")) {
+            int ci = g->queue.cur;
+            fprintf(stderr, "[COST_SKIP] def=%p action=%s stop=%d cost_prompt=%d cur=%d cid=%d eff_started=%d opt_res=%d pend_act=%d\n",
+                    (void *)def, (def && rb_effect_action_str(def)) ? rb_effect_action_str(def) : "-", stop,
+                    cost_prompt, ci,
+                    (ci >= 0 && ci < g->queue.n_entries) ? g->queue.entries[ci].card_id : -99,
+                    (ci >= 0 && ci < g->queue.n_entries) ? g->queue.entries[ci].effect_started : -99,
+                    (ci >= 0 && ci < g->queue.n_entries) ? g->queue.entries[ci].optional_cost_result : -99,
+                    rb_queue_has_pending_actions(g));
+        }
+        /* select_card.rs:651-665 — on an allow_skip hand selection with empty
+           indices, Rust sets entry.optional_cost_result = Some(false) and
+           drops pending_actions ONLY for non-opponent actions. An opponent
+           action (e.g. 「相手は手札を1枚控え室に置いてもよい」 declined) KEEPS
+           pending_actions so the sibling conditional_on_optional runs via
+           resume_pending_actions with optional_cost_result == Some(false)
+           (routing to its penalty / conditional branch). Previously this
+           arm dropped the owned tail unconditionally and relied on the
+           raw AST `cont` walk to re-run it. */
+        /* Rust select_card.rs:651 is inside handle_hand_selection, reached
+           ONLY from ZoneId::Hand (select_card.rs:116-119). A stage/waitroom
+           prompt with target_player_id="opponent" (e.g. Niko's 「相手の
+           メンバーをアクティブにする」 pay-offer) is NOT an opponent action
+           in that sense: declining its member pick must drop the tail
+           (draw_card) just like any other skippable SelectCard. */
+        int is_opp_act = saved_pending.zone[0] &&
+                         !strcmp(saved_pending.zone, "hand") &&
+                         saved_pending.target_player_id[0] &&
+                         !strcmp(saved_pending.target_player_id, "opponent");
+        if (saved_pending.allow_skip && !cost_prompt) {
+            int oi = (g->queue.choice_entry >= 0 && g->queue.choice_entry < g->queue.n_entries)
+                         ? g->queue.choice_entry : g->queue.cur;
+            if (oi >= 0 && oi < g->queue.n_entries)
+                g->queue.entries[oi].optional_cost_result = 0;
+        }
+        int took = 0;
+        if (!is_opp_act)
+            took = rb_queue_take_pending_actions(g);
+        rb_resolver_clear_choice_state(&self);
+        if (is_opp_act) {
+            if (!rb_has_pending_choice(g) && rb_queue_has_pending_actions(g))
+                rb_resolver_continue_siblings(g, actor, host, NULL, 0);
+        } else if (!stop && took == 0) {
+            choice_run_skipped_continuation(g, def, is_cost, actor, host, cont, cont_from,
+                                            cost_prompt || g->n_resolution_moved > 0);
+        }
+        rb_resolver_resume_execution(&self);
+        return RB_RESUME_FALLTHROUGH;
+    }
+    if (decline && kind == RB_CHOICE_SELECT_CARD) {
+        /* handle_any_number_skip (result_handlers.rs:67-72) */
+        int stop_dbg = choice_declined_cost_stop(g, &saved_pending);
+        fprintf(stderr, "[ANY_SKIP] def=%p is_cost=%d cont=%p cont_from=%d stop=%d pend_act=%d\n",
+                (void *)def, is_cost, (void *)cont, cont_from, stop_dbg,
+                rb_queue_has_pending_actions(g));
+        /* result_handlers.rs:67-73 handle_any_number_skip ->
+           clear_choice_state_and_resume (choice/mod.rs:504-507): clear
+           choice state FIRST, then resume_pending_actions. In C's inline
+           debut path the deferred `def` IS that pending tail; running it
+           before clear_choice_state let rb_clear_pending_choice wipe the
+           freshly emitted follow-up prompt (kanan_bp5_003_debut_discard_
+           recover_aqours_lives: expected PD SelectCard:1 / PF 0,1, got
+           PD none). */
+        publish_selected_cards(&self);
+        rb_resolver_clear_choice_state(&self);
+        if (!stop_dbg)
+            choice_run_skipped_continuation(g, def, is_cost, actor, host, cont, cont_from, 1);
+        rb_drain_ability_queue(g);
+        return RB_RESUME_FALLTHROUGH;
+    }
+    /* W2 (-Waddress). "discard your entire hand" optional cost.
+       Rust: `Some(SelectTargetKind::PayCostAllDiscard) =>
+       self.handle_pay_cost_all_discard(gs, selected)` (choice.rs:2816-2818),
+       reached through `SelectTargetKind::from_str` (enums.rs:688-708), whose
+       PayCostAllDiscard arm is the EXACT literal "pay_cost_all:discard_all"
+       (enums.rs:705) -- an equality match, not a substring search.
+
+       The old line had FOUR defects, all of which had to be fixed together
+       or the guard stays dead:
+
+         1. `g->queue.pending.target` is `char target[64]` (rabuka.h:943), so
+            it decays to `char *` and the `&&` could NEVER be false. It was
+            a null check written where a presence check was meant. The rest of
+            this file already uses the correct idiom
+            (`pending.target[0] ? ... : ...` at :991/:1983/:2160/:3227/:3725/
+            :4768/:5216); this line was the outlier.
+         2. The literal was "pay_cost_all_discard" -- UNDERSCORE. Every
+            producer and table in this tree spells it "pay_cost_all:
+            discard_all" (enums.c:386/:407, misc.c:2075,
+            tests/test_parity_enums.c:278). `strstr` can therefore never
+            match, so the branch was unreachable even with a correct
+            presence test.
+         3. It used `strstr` where Rust uses an exact match, which would
+            also have fired on a longer unrelated target string.
+         4. FOUND WHEN LANDING, and the reason the corrected routing still
+            did not fire: `rb_clear_pending_choice` (choice.c:4483) memsets
+            the WHOLE `g->queue.pending`, and it runs at :4815 -- 274 lines
+            ABOVE this guard. So `g->queue.pending.target` is not merely
+            always-true-and-then-useless here, it is ALWAYS EMPTY at this
+            point, and the corrected exact-match test could never match it
+            either. Every other arm in this function that needs the prompt's
+            own text reads `saved_pending`, the copy captured at :4761 before
+            the clear (:4784 route, :4790 target, :5265/:5269 the
+            SelectTarget dispatch itself). This guard now reads the same copy,
+            which is what makes the correction observable rather than inert.
+
+       `rb_select_target_kind_from_str` (enums.c:369-388) is the 16/16 exact
+       twin of Rust's `SelectTargetKind::from_str`, so routing through it is
+       Rust's own dispatch rather than a second hand-written table, and it
+       returns -1 for NULL and for every unknown spelling.
+       REACHABILITY: see the W-A2-paycostall row in tools/audit_w_gate.c --
+       2 corpus nodes, PL!SP-bp7-011-P and PL!SP-bp7-011-R, ability #0 each
+       (both 登場, cost `move_cards source=hand destination=discard all=true
+       optional=true`). The prompt is raised and this arm is what answers it;
+       the sibling guard in rb_resolver_handle_select_target is the second
+       route and now matches on the same exact literal. */
+    if (rb_select_target_kind_from_str(saved_pending.target)
+            == RB_STK_PAY_COST_ALL_DISCARD) {
+        rb_handle_pay_cost_all_discard(g, actor, selected);
+        /* handlers.rs:2601-2631 -- after the cost is settled Rust runs the
+           entry's effect (accepted, not started), else resumes the parked
+           actions. The C entry-less path (inline activation, measured
+           [DEBUT_COST_PENDING] cur=0 n=0) has neither an entry for
+           rb_handle_pay_cost_all_discard to run from nor a parked tail in
+           `cont`, so the gated draw was silently dropped: it must run the
+           deferred effect directly, exactly like the mode-0 resume. */
+        int accepted2 = selected && strcmp(selected, "skip_optional_cost") && strcmp(selected, "0");
+        if (cont) rb_resolver_continue_siblings(g, actor, host, cont, cont_from);
+        else if (accepted2 && def && !rb_has_pending_choice(g) &&
+                 !rb_queue_has_pending_actions(g))
+            rb_execute_effect_ex(g, actor, def, host);
+        return 1;
+    }
+    /* The `self`/`saved_pending` convenience macros would collide with
+       RbAnswerCtx's own field names, so drop them before building the ctx. */
+#undef self
+#undef saved_pending
+    RbAnswerCtx actx;
+    memset(&actx, 0, sizeof(actx));
+    actx.g = g;
+    actx.self = self_p;
+    actx.saved_pending = c->saved_pending;
+    actx.selected_indices = selected_indices;
+    actx.n_indices = n_indices;
+    actx.selected_idx = selected_idx;
+    actx.selected = selected;
+    actx.was_skip = was_skip;
+    actx.actor = actor;
+    actx.host = host;
+    actx.entry_actor = entry_actor;
+    actx.eff = eff;
+    actx.def = def;
+    actx.target_selection_eff = target_selection_eff;
+    actx.cont = cont;
+    actx.cont_from = cont_from;
+    actx.is_cost = is_cost;
+    actx.sel_multi = sel_multi;
+    actx.n_sel_multi = n_sel_multi;
+    switch (kind) {
+    case RB_CHOICE_SELECT_CARD:
+        choice_answer_select_card(&actx);
+        cont = actx.cont;
+        break;
+    case RB_CHOICE_SELECT_TARGET:
+        choice_answer_select_target(&actx);
+        if (actx.resume_tail) return RB_RESUME_FALLTHROUGH;
+        break;
+    case RB_CHOICE_SELECT_HEART_COLOR:
+        choice_answer_heart_color(&actx);
+        break;
+    case RB_CHOICE_SELECT_POSITION:
+        choice_answer_position(&actx);
+        break;
+    case RB_CHOICE_SELECT_AUTO_ABILITY:
+        choice_answer_auto_ability(&actx);
+        break;
+    default:
+        choice_answer_default(&actx);
+        break;
+    }
+#ifdef RB_PROFILE_TIGHT
+#undef sel_multi
+#endif
+    return RB_RESUME_FALLTHROUGH;
+}
+
 static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_indices,
                                                    int n_indices) {    if (!g || !g->queue.has_pending) return 0;
     int selected_idx = n_indices > 0 && selected_indices ? selected_indices[0] : -1;
@@ -8845,6 +9130,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
     rctx.cont_from = cont_from;
     rctx.kind = kind;
     rctx.entry_actor = entry_actor;
+    rctx.decline = decline;
     int mode_result = RB_RESUME_FALLTHROUGH;
 #if !defined(CDI_DISC_DATA) && !defined(RB_ROM_STRINGS) && !defined(RB_NO_FLAT_ISA)
     if (mode == 99) { mode_result = choice_mode_flat_isa(&rctx); } else
@@ -8855,262 +9141,8 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
     else if (mode == 3) { mode_result = choice_mode_auto_ability(&rctx); }
     else if (mode == 4) { mode_result = choice_mode_draw_gate(&rctx); }
     else if (mode == 5 && g->keep_shuffle_under_phase > 0) { mode_result = choice_mode_keep_shuffle(&rctx); }
-    else {                         /* generic: route by choice kind to the
-                                         resolver handlers (mirrors Rust
-                                         provide_choice_result's match). Each
-                                         handler applies the selection's mutation,
-                                         then clears state and resumes the queue. */
-        char selbuf[32];
-        const char *selected = NULL;
-        if (!was_skip) { snprintf(selbuf, sizeof(selbuf), "%d", selected_idx); selected = selbuf; }
-        /* The full answer, mapped through the choice's filtered_indices exactly
-           like the mode==2 (select) arm above and like Rust's ctx.mfi. */
-#ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_ARRAY(int, sel_multi_heap, RB_MAX_ZONE);
-        if (!sel_multi_heap) return -1;
-#define sel_multi sel_multi_heap
-#else
-        int sel_multi[RB_MAX_ZONE];
-#endif
-        int n_sel_multi = 0;
-        for (int i = 0; i < n_indices; i++) {
-            int mi = (selected_indices && selected_indices[i] >= 0)
-                        ? map_choice_index(&saved_pending, selected_indices[i]) : -1;
-            if (mi >= 0 && n_sel_multi < RB_MAX_ZONE) sel_multi[n_sel_multi++] = mi;
-        }
-        int def_at = rb_effect_action_type(def);
-        int is_cost = (def && rb_effect_action_str(def) &&
-                       (def_at == RB_ACTION_PAY_ENERGY ||
-                        def_at == RB_ACTION_ACTIVATION_COST));
-        /* Faithful port of Rust dispatch_choice_result
-           (engine/src/ability/choice/result_handlers.rs:204-226):
-             (SelectCard{count:0, allow_skip:true}, Skip) => handle_any_number_skip
-             (SelectCard{..} | SelectTarget{..}, Skip)       => handle_general_skip
-             (SelectCard{..}, CardSelected{..})              => handle_select_card
-           A Skip on a SelectCard therefore NEVER reaches handle_select_card /
-           handle_discard_selection: handle_general_skip takes the pending
-           actions, clears the choice state and resumes execution. Without the
-           dedicated skip arms, a skip on a MANDATORY (allow_skip=false)
-           discard-zone SelectCard re-entered handle_discard_selection, whose
-           "an empty pick must re-offer" branch (choice.rs:2346-2371) rebuilt
-           the same pending choice forever, so rb_resume_with_choice(state, -1)
-           never converged.
-           Rust's two SelectCard skip handlers both end in a resume of the
-           resolver's EXECUTION CONTEXT: handle_general_skip is
-           take_pending_actions -> clear_choice_state -> resume_execution
-           (result_handlers.rs:79-87) and handle_any_number_skip is
-           clear_choice_state_and_resume (result_handlers.rs:68-73). In Rust
-           the ability's own effect lives on the ability_queue entry that is
-           still current, so continuing the context runs it. In C the ability
-           was never queued: engine.c:1089-1102 parks ab.effect in
-           queue.deferred and then SKIPS the inline run precisely because a
-           choice is pending, so queue.deferred IS the execution context and
-           only this function can carry it forward. rb_resolver_clear_choice_
-           state() reaches rb_clear_pending_choice() (choice.c:2418), which
-           NULLs queue.deferred, which is why the continuation has to be run
-           from the pointer captured before the clear — otherwise declining an
-           optional SelectCard cost drops the ability's effect entirely. */
-        if (decline && kind == RB_CHOICE_SELECT_CARD &&
-            !(saved_pending.count == 0 && saved_pending.allow_skip)) {
-            /* gates.rs:195-213 `optional_cost_skip_gate` — a POST_COST_GATE
-               (gates.rs:258) that STOPS resolution with `effect_started = true`
-               the moment `entry.optional_cost_result == Some(false)`, so
-               run_ability_effect (engine.rs:267-286) never runs. A skip on a
-               cost SelectCard is exactly that refusal, so the parked
-               continuation must not be carried forward: this is the C
-               counterpart of the engine.c fix that latched the skip. */
-            int stop = choice_declined_cost_stop(g, &saved_pending);
-            /* Was the answered prompt a COST prompt? Only then is `def` the
-               ability's not-yet-started effect that must be carried forward.
-               A skip of an effect-phase prompt is Rust's handle_general_skip:
-               take_pending_actions -> clear -> resume (result_handlers.rs:93-101),
-               and the effect (which parked itself as a pending action, e.g.
-               ability_ops.rs:755 set_pending_actions(vec![effect])) is DROPPED,
-               never re-applied. Re-applying it re-ran the effect with an empty
-               selection and answered its own re-prompt with option 0
-               (measured: F_skip invalidated the target it had declined). */
-            char cost_act[48];
-            int cost_prompt = rb_queue_cost_action_for_choice(
-                g, &saved_pending, cost_act, sizeof cost_act, NULL);
-            if (getenv("RB_MOVE_DEBUG")) {
-                int ci = g->queue.cur;
-                fprintf(stderr, "[COST_SKIP] def=%p action=%s stop=%d cost_prompt=%d cur=%d cid=%d eff_started=%d opt_res=%d pend_act=%d\n",
-                        (void *)def, (def && rb_effect_action_str(def)) ? rb_effect_action_str(def) : "-", stop,
-                        cost_prompt, ci,
-                        (ci >= 0 && ci < g->queue.n_entries) ? g->queue.entries[ci].card_id : -99,
-                        (ci >= 0 && ci < g->queue.n_entries) ? g->queue.entries[ci].effect_started : -99,
-                        (ci >= 0 && ci < g->queue.n_entries) ? g->queue.entries[ci].optional_cost_result : -99,
-                        rb_queue_has_pending_actions(g));
-            }
-            /* select_card.rs:651-665 — on an allow_skip hand selection with empty
-               indices, Rust sets entry.optional_cost_result = Some(false) and
-               drops pending_actions ONLY for non-opponent actions. An opponent
-               action (e.g. 「相手は手札を1枚控え室に置いてもよい」 declined) KEEPS
-               pending_actions so the sibling conditional_on_optional runs via
-               resume_pending_actions with optional_cost_result == Some(false)
-               (routing to its penalty / conditional branch). Previously this
-               arm dropped the owned tail unconditionally and relied on the
-               raw AST `cont` walk to re-run it. */
-            /* Rust select_card.rs:651 is inside handle_hand_selection, reached
-               ONLY from ZoneId::Hand (select_card.rs:116-119). A stage/waitroom
-               prompt with target_player_id="opponent" (e.g. Niko's 「相手の
-               メンバーをアクティブにする」 pay-offer) is NOT an opponent action
-               in that sense: declining its member pick must drop the tail
-               (draw_card) just like any other skippable SelectCard. */
-            int is_opp_act = saved_pending.zone[0] &&
-                             !strcmp(saved_pending.zone, "hand") &&
-                             saved_pending.target_player_id[0] &&
-                             !strcmp(saved_pending.target_player_id, "opponent");
-            if (saved_pending.allow_skip && !cost_prompt) {
-                int oi = (g->queue.choice_entry >= 0 && g->queue.choice_entry < g->queue.n_entries)
-                             ? g->queue.choice_entry : g->queue.cur;
-                if (oi >= 0 && oi < g->queue.n_entries)
-                    g->queue.entries[oi].optional_cost_result = 0;
-            }
-            int took = 0;
-            if (!is_opp_act)
-                took = rb_queue_take_pending_actions(g);
-            rb_resolver_clear_choice_state(&self);
-            if (is_opp_act) {
-                if (!rb_has_pending_choice(g) && rb_queue_has_pending_actions(g))
-                    rb_resolver_continue_siblings(g, actor, host, NULL, 0);
-            } else if (!stop && took == 0) {
-                choice_run_skipped_continuation(g, def, is_cost, actor, host, cont, cont_from,
-                                                cost_prompt || g->n_resolution_moved > 0);
-            }
-            rb_resolver_resume_execution(&self);
-            goto choice_resume_tail;
-        }
-        if (decline && kind == RB_CHOICE_SELECT_CARD) {
-            /* handle_any_number_skip (result_handlers.rs:67-72) */
-            int stop_dbg = choice_declined_cost_stop(g, &saved_pending);
-            fprintf(stderr, "[ANY_SKIP] def=%p is_cost=%d cont=%p cont_from=%d stop=%d pend_act=%d\n",
-                    (void *)def, is_cost, (void *)cont, cont_from, stop_dbg,
-                    rb_queue_has_pending_actions(g));
-            /* result_handlers.rs:67-73 handle_any_number_skip ->
-               clear_choice_state_and_resume (choice/mod.rs:504-507): clear
-               choice state FIRST, then resume_pending_actions. In C's inline
-               debut path the deferred `def` IS that pending tail; running it
-               before clear_choice_state let rb_clear_pending_choice wipe the
-               freshly emitted follow-up prompt (kanan_bp5_003_debut_discard_
-               recover_aqours_lives: expected PD SelectCard:1 / PF 0,1, got
-               PD none). */
-            publish_selected_cards(&self);
-            rb_resolver_clear_choice_state(&self);
-            if (!stop_dbg)
-                choice_run_skipped_continuation(g, def, is_cost, actor, host, cont, cont_from, 1);
-            rb_drain_ability_queue(g);
-            goto choice_resume_tail;
-        }
-        /* W2 (-Waddress). "discard your entire hand" optional cost.
-           Rust: `Some(SelectTargetKind::PayCostAllDiscard) =>
-           self.handle_pay_cost_all_discard(gs, selected)` (choice.rs:2816-2818),
-           reached through `SelectTargetKind::from_str` (enums.rs:688-708), whose
-           PayCostAllDiscard arm is the EXACT literal "pay_cost_all:discard_all"
-           (enums.rs:705) -- an equality match, not a substring search.
-
-           The old line had FOUR defects, all of which had to be fixed together
-           or the guard stays dead:
-
-             1. `g->queue.pending.target` is `char target[64]` (rabuka.h:943), so
-                it decays to `char *` and the `&&` could NEVER be false. It was
-                a null check written where a presence check was meant. The rest of
-                this file already uses the correct idiom
-                (`pending.target[0] ? ... : ...` at :991/:1983/:2160/:3227/:3725/
-                :4768/:5216); this line was the outlier.
-             2. The literal was "pay_cost_all_discard" -- UNDERSCORE. Every
-                producer and table in this tree spells it "pay_cost_all:
-                discard_all" (enums.c:386/:407, misc.c:2075,
-                tests/test_parity_enums.c:278). `strstr` can therefore never
-                match, so the branch was unreachable even with a correct
-                presence test.
-             3. It used `strstr` where Rust uses an exact match, which would
-                also have fired on a longer unrelated target string.
-             4. FOUND WHEN LANDING, and the reason the corrected routing still
-                did not fire: `rb_clear_pending_choice` (choice.c:4483) memsets
-                the WHOLE `g->queue.pending`, and it runs at :4815 -- 274 lines
-                ABOVE this guard. So `g->queue.pending.target` is not merely
-                always-true-and-then-useless here, it is ALWAYS EMPTY at this
-                point, and the corrected exact-match test could never match it
-                either. Every other arm in this function that needs the prompt's
-                own text reads `saved_pending`, the copy captured at :4761 before
-                the clear (:4784 route, :4790 target, :5265/:5269 the
-                SelectTarget dispatch itself). This guard now reads the same copy,
-                which is what makes the correction observable rather than inert.
-
-           `rb_select_target_kind_from_str` (enums.c:369-388) is the 16/16 exact
-           twin of Rust's `SelectTargetKind::from_str`, so routing through it is
-           Rust's own dispatch rather than a second hand-written table, and it
-           returns -1 for NULL and for every unknown spelling.
-           REACHABILITY: see the W-A2-paycostall row in tools/audit_w_gate.c --
-           2 corpus nodes, PL!SP-bp7-011-P and PL!SP-bp7-011-R, ability #0 each
-           (both 登場, cost `move_cards source=hand destination=discard all=true
-           optional=true`). The prompt is raised and this arm is what answers it;
-           the sibling guard in rb_resolver_handle_select_target is the second
-           route and now matches on the same exact literal. */
-        if (rb_select_target_kind_from_str(saved_pending.target)
-                == RB_STK_PAY_COST_ALL_DISCARD) {
-            rb_handle_pay_cost_all_discard(g, actor, selected);
-            /* handlers.rs:2601-2631 -- after the cost is settled Rust runs the
-               entry's effect (accepted, not started), else resumes the parked
-               actions. The C entry-less path (inline activation, measured
-               [DEBUT_COST_PENDING] cur=0 n=0) has neither an entry for
-               rb_handle_pay_cost_all_discard to run from nor a parked tail in
-               `cont`, so the gated draw was silently dropped: it must run the
-               deferred effect directly, exactly like the mode-0 resume. */
-            int accepted2 = selected && strcmp(selected, "skip_optional_cost") && strcmp(selected, "0");
-            if (cont) rb_resolver_continue_siblings(g, actor, host, cont, cont_from);
-            else if (accepted2 && def && !rb_has_pending_choice(g) &&
-                     !rb_queue_has_pending_actions(g))
-                rb_execute_effect_ex(g, actor, def, host);
-            return 1;
-        }
-        RbAnswerCtx actx;
-        memset(&actx, 0, sizeof(actx));
-        actx.g = g;
-        actx.self = &self;
-        actx.saved_pending = &saved_pending;
-        actx.selected_indices = selected_indices;
-        actx.n_indices = n_indices;
-        actx.selected_idx = selected_idx;
-        actx.selected = selected;
-        actx.was_skip = was_skip;
-        actx.actor = actor;
-        actx.host = host;
-        actx.entry_actor = entry_actor;
-        actx.eff = eff;
-        actx.def = def;
-        actx.target_selection_eff = target_selection_eff;
-        actx.cont = cont;
-        actx.cont_from = cont_from;
-        actx.is_cost = is_cost;
-        actx.sel_multi = sel_multi;
-        actx.n_sel_multi = n_sel_multi;
-        switch (kind) {
-        case RB_CHOICE_SELECT_CARD:
-            choice_answer_select_card(&actx);
-            cont = actx.cont;
-            break;
-        case RB_CHOICE_SELECT_TARGET:
-            choice_answer_select_target(&actx);
-            if (actx.resume_tail) goto choice_resume_tail;
-            break;
-        case RB_CHOICE_SELECT_HEART_COLOR:
-            choice_answer_heart_color(&actx);
-            break;
-        case RB_CHOICE_SELECT_POSITION:
-            choice_answer_position(&actx);
-            break;
-        case RB_CHOICE_SELECT_AUTO_ABILITY:
-            choice_answer_auto_ability(&actx);
-            break;
-        default:
-            choice_answer_default(&actx);
-            break;
-        }
-    }
+    else { mode_result = choice_answer_generic(&rctx); }
     if (mode_result != RB_RESUME_FALLTHROUGH) return mode_result;
-choice_resume_tail:
     /* ONE guarded pending_actions drain before the keepalive trees are freed:
        if any answer arm left unexecuted sequential/wrapper tail parked with no
        prompt open, run it through the single runner now (inline activation
