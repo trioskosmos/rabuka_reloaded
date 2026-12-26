@@ -208,3 +208,33 @@ Measured directly from `C:/Users/trios/AppData/Local/Temp/rb_trace_parity/m4_kok
 - Every commit must pass: full 5,999-trace replay (`run_rust_trace_parity.py --skip-cargo ...`) and host C gate in devkitPro MSYS2 (`bash tools/run_all_parallel.sh 4` — if a red C test pinned a known C bug, audit vs Rust and fix the test with citation in the same commit). Check `sizeof(GameState)` / RAM profile for any struct changes.
 - No loosening of `S`-block or `CHECK` comparison, no `EXPECTED_GAP`/whitelist mass additions, no big-bang `choice.c` rewrite.
 
+---
+
+## 7. Source-Fidelity Work Order (Active Parity Method — owner-approved 2026-12-26)
+
+**Principle:** the goal is to rewrite the engine in C so that **C ≡ Rust by construction** on shared engine mechanisms — not to chase trace diff tags one card at a time. Trace-v2 remains the fast, authoritative referee (~30,000 full-state transitions per run, far superior to hand-porting 6,000 Rust tests), **but a trace diff tag is a symptom, not a work item.** Where C diverges, port Rust's shared helper/module faithfully and let untested cards inherit the fix.
+
+### 7.1 The 3-question shared-core audit (apply per Rust shared module, before looking at card clusters)
+1. **Struct/state present?** Does C hold Rust's runtime state for this mechanism (`step_results`, selection pool, queue entry flags, modifiers, etc.)?
+2. **Live writers AND readers?** Grep callers of every struct/function **outside the `.c` file that defines it**. Dead implementations in `types.c` count as *absent* (this audit found all `rb_step_state_*` and `rb_value_ref_*` have 0 external callers).
+3. **Guards & order match Rust 1:1?** Port Rust's exact conditions, merge semantics, and reset boundaries — do not approximate with string-keyed `extra_k` heuristics.
+
+### 7.2 First target — wire C's dead cross-step variable table (`step_results` / `ValueRef`)
+- **Rust truth:** `engine/src/ability/compound/post_step.rs:65-102` (`record_step_output`), `types.rs` `StepState`/`StepOutput`/`ValueRef`, and `sequential.rs` step loop (`id_any()`, `ref:` references, clearing boundary at top-level sequential start, `last_draw_count` reset, merge of `cards` from `selection.cards` → `moved_cards` → `looked_at_cards` → `revealed_cards`, and `value` from `last_draw_count`).
+- **C today:**
+  - `src/ability/types.c:285-345` already implements `RbStepState` (`rb_step_state_init/record/record_value/get/clear`, `rb_step_output_merge`) and `types.c` `rb_value_ref_init_*` — **zero callers outside `types.c`**.
+  - `src/ability/compound.c:484` has only a placeholder comment `/* clear step_results at top of every sequential */` above `g->last_draw_count = 0;`.
+  - Instead of `step_results`, ~31 ad-hoc string checks for `reference_card` / `previous_selected` / `previous_moved` are scattered across `ability/*.c` (`condition.c`, `ability_effects.c`, `dynamic_count.c`, `modifiers.c`, etc.).
+- **Work:** add a fixed-capacity `RbStepState` (sized within RAM budget; update `RB_GAMESTATE_BYTES_PINNED` and console `.bss`/`.data` checks) to resolution state; clear per Rust's boundary; record after each step per `record_step_output`; route `ref:` / step-id `ValueRef` and existing `reference_card` lookups to read from it **while preserving Rust's distinct `previous_selected` / `previous_moved` semantics** (do not conflate named `ref:` with movement-history sources — check each `ref` tag against Rust's `ValueRef` enum).
+- **Acceptance:** grep proves non-zero external callers for `rb_step_state_record`, `rb_step_state_clear`, and `rb_step_state_get`; `RB_GAMESTATE_BYTES_PINNED` updated deliberately; full 5,999-trace sweep gains exceed losses with 0 CRASH; C host gate `bash tools/run_all_parallel.sh 4` green (audit any red C test vs Rust before touching it).
+
+### 7.3 Next items in the source-fidelity queue (ordered by evidence so far)
+1. **`SelectAutoAbility` Rule 9.5.3.2 prompt enablement** (`turn/actions/mod.rs:1229-1245` vs `game_state_abilities.c:3935-3955,5545-5600` + `choice.c` `rb_resolver_handle_auto_ability_selection`): C explicitly disabled the prompt because `process_current_ability`-equivalent is never called after promoting the chosen entry. Wire the missing call(s) and re-enable per Rust, measuring gains vs `SelectAutoAbility`-touching traces (measured bound: 34 diverged traces mention it, 19 on first diff).
+2. **Tighten Trace-v2 blind spots in ISOLATED measurement commits (never bundled with engine gains):**
+   - `trace_replay.c::normalize_line` currently drops `TM`, `CL`, `AH`, `AP`, `PC` on **all** blocks (`:539-550`) with comments admitting C's `moved_this_turn` bitset and `CL` ledger shapes don't match Rust. Measure a strict run comparing `CL`/`AH`/`AP`/`PC` (and `TM` once C's movement ledger is a faithful port of `cards_moved_this_turn` events rather than a bitset approximation) to quantify how many of the 4,647 PASS hide ledger drift. Fix C's ledger logic in the engine (do **not** re-hide lines to keep PASS high).
+   - `normalize_line` strips `@rust_id` from `Z`/`ST`/`U`/`REV` tokens — measure an instance-exact run to expose physical-copy swaps invisible today.
+   - Keep `PD`/`PF` checks strict on non-SYNC blocks; never loosen `CHECK` or `S`-block comparison to manufacture gains.
+
+### 7.4 Standing rules for this work order
+- **Environment:** all C builds/tests in devkitPro MSYS2 (`C:/devkitPro/msys2/usr/bin/bash.exe -lc`), `bash tools/run_all_parallel.sh 4` (4 workers max), `rm -rf /tmp/rb_test_cache` after any `include/*.h` edit. Never run `cargo check`/`cargo build`; full Rust gate only if Rust sources change.
+- **Commits:** one shared mechanism per commit; commit only green milestones; commit doc updates separately from engine changes. Keep baseline comparison runs on the same C profile (`host` default matches `m4_kokoro` `4,647 PASS / 347 DIVERGED`; `--no-flat-isa` AST profile also checked when touching sequential/choice paths so AST console parity doesn't silently regress).

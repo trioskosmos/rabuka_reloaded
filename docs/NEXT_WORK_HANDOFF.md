@@ -107,10 +107,17 @@ and `COMPLAINTS.md` C393–C395 for the structural debt, **and especially §6.6 
 Short version from `m4_kokoro` (`actions_ok=29,547` vs `actions_fail=586` = 98.05% match;
 290/347 diverged traces fail only 1–2 blocks): **do NOT start a continuation rewrite
 (§6.1), `ChoiceResult` API rewrite (§6.3), or M5 `SYNC` queue import to raise PASS**
-(M5 converts PARTIAL into fresh DIVERGED at first). Use 30–90 min falsifiable bets with
-first-diff upper bounds pre-computed from `summary.json` (top bounded lead:
-`SelectAutoAbility` prompt currently **disabled** in `game_state_abilities.c:3945` due to
-a missing call in `choice.c` — 34 diverged traces touch it, 19 on first diff).
+(M5 converts PARTIAL into fresh DIVERGED at first).
+
+**Active method for T2 (owner-approved 2026-12-26) — Source-Fidelity Work Order
+([C_PORT_MASTER_PLAN.md §7](C_PORT_MASTER_PLAN.md#7-source-fidelity-work-order-active-parity-method--owner-approved-2026-12-26)):**
+port Rust's shared core modules faithfully so untested cards inherit correct behavior
+(3-question audit: struct present? live writers+readers outside defining file? guards 1:1?),
+using Trace-v2 as referee. **In progress:** §7.2 wire C's dead `RbStepState`/`ValueRef`
+(`types.c`, zero external callers; `compound.c:484` comment placeholder) into sequential
+recording + `ref:` lookup, replacing ad-hoc workarounds. Next: §7.3.1 enable disabled
+`SelectAutoAbility` prompt, §7.3.2 tighten `normalize_line` blind spots in isolated
+measurement runs (never loosen checks).
 
 **Method for every fix (no shortcuts):** run `py -3 engine_c_wip/tools/run_rust_trace_parity.py
 --skip-cargo --trace-dir C:/Users/trios/AppData/Local/Temp/rb_trace_parity/traces_20261226_abil
