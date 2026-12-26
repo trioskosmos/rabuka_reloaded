@@ -131,6 +131,7 @@ int test_utf8_roundtrip(const char *path, const char *s)
 
 void test_game_new(TestGame *tg){
     memset(tg,0,sizeof(*tg));
+    rb_resolver_state_reset(&tg->state.inline_resolver);
     tg->state.cost_tx.deferred_host = -1;
     rb_look_tx_reset(&tg->state);
     rb_look_reset_all(&tg->state);

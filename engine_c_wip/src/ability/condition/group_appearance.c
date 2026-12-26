@@ -702,12 +702,14 @@ int eval_appearance_stage(const RbCondCtx *ctx,
        Rust returns TRUE when nothing moved, so the gate is skipped then. */
     if (!has_chars) {
         const char *prop = rb_cond_str(c, RB_CF_CARD_PROPERTY);
-        if (prop && g->n_resolution_moved > 0) {
+        int n_moved = rb_resolver_moved_count(g);
+        const int16_t *moved = rb_resolver_moved_cards(g, NULL);
+        if (prop && n_moved > 0) {
             int neg = 0; rb_cond_bool(c, RB_CF_NEGATION, &neg);
             int has_prop = 0;
-            for (int i = 0; i < g->n_resolution_moved && !has_prop; i++) {
+            for (int i = 0; i < n_moved && !has_prop; i++) {
                 Card cc;
-                if (!rb_decode_card_by_index((uint32_t)g->resolution_moved[i], &cc)) continue;
+                if (!rb_decode_card_by_index((uint32_t)moved[i], &cc)) continue;
                 if (!strcmp(prop, "has_blade_heart"))            has_prop = rb_card_has_blade_heart(&cc);
                 else if (!strcmp(prop, "no_blade_heart"))        has_prop = !rb_card_has_blade_heart(&cc);
                 else if (!strcmp(prop, "has_score_icon"))        has_prop = rb_card_has_score_icon(&cc);
@@ -719,7 +721,7 @@ int eval_appearance_stage(const RbCondCtx *ctx,
             }
             if (getenv("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[APPEAR_PROP] prop=%s neg=%d n_moved=%d has=%d\n",
-                        prop, neg, g->n_resolution_moved, has_prop);
+                        prop, neg, n_moved, has_prop);
             if (neg == has_prop) return 0;
         }
     }

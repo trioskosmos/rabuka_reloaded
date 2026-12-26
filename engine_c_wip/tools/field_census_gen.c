@@ -188,9 +188,6 @@ int main(void) {
   printf("%s\t%zu\t%zu\n", "n_card_appearance_source", offsetof(GameState, n_card_appearance_source), sizeof(((GameState *)0)->n_card_appearance_source));
   printf("%s\t%zu\t%zu\n", "n_rule_log", offsetof(GameState, n_rule_log), sizeof(((GameState *)0)->n_rule_log));
   printf("%s\t%zu\t%zu\n", "live_face_up", offsetof(GameState, live_face_up), sizeof(((GameState *)0)->live_face_up));
-  printf("%s\t%zu\t%zu\n", "activation_next_child", offsetof(GameState, activation_next_child), sizeof(((GameState *)0)->activation_next_child));
-  printf("%s\t%zu\t%zu\n", "resolution_moved", offsetof(GameState, resolution_moved), sizeof(((GameState *)0)->resolution_moved));
-  printf("%s\t%zu\t%zu\n", "n_resolution_moved", offsetof(GameState, n_resolution_moved), sizeof(((GameState *)0)->n_resolution_moved));
   printf("%s\t%zu\t%zu\n", "cont_keepalive", offsetof(GameState, cont_keepalive), sizeof(((GameState *)0)->cont_keepalive));
   printf("%s\t%zu\t%zu\n", "cont_keepalive_valid", offsetof(GameState, cont_keepalive_valid), sizeof(((GameState *)0)->cont_keepalive_valid));
   printf("%s\t%zu\t%zu\n", "deck_emptied_by_effect", offsetof(GameState, deck_emptied_by_effect), sizeof(((GameState *)0)->deck_emptied_by_effect));

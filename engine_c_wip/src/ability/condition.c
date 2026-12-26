@@ -1167,18 +1167,63 @@ int rb_cond_eval(const RbCondCtx *ctx, const Condition *c) {
    path's flag. The recursion INSIDE one evaluation (eval_complex and friends)
    calls eval_condition_inner_host directly and keeps the flag, exactly as
    Rust's nested evaluate_condition calls share one ctx. */
+/* R3f: build ConditionContext from the CURRENT resolver's Selection
+   (resolver.rs:681-687 / condition/mod.rs:149-177). moved_cards is the real
+   per-resolution carrier on RbResolverState.selection; selected_cards stays
+   the live selection list until R3f retires g->selected_cards too. */
+static RbCondCtx rb_cond_ctx_make(const struct GameState *g, int actor, int host_cid,
+                                  int skip_phase_gate, const char *const *chosen_ptrs,
+                                  int n_chosen) {
+    RbCondCtx ctx;
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.g = g;
+    ctx.actor = actor;
+    ctx.host_cid = host_cid;
+    ctx.skip_phase_gate = skip_phase_gate;
+    RbResolverState *res = rb_cur_resolver((GameState *)g);
+    if (res) {
+        ctx.moved_cards = res->selection.moved_cards;
+        ctx.moved_n = res->selection.n_moved_cards;
+        if (n_chosen > 0 && chosen_ptrs) {
+            ctx.selected_names = chosen_ptrs;
+            ctx.selected_n_names = n_chosen;
+        }
+    }
+    if (g) {
+        ctx.selected_cards = g->selected_cards;
+        ctx.selected_n = g->n_selected_cards;
+    }
+    return ctx;
+}
+
+static RbCondCtx rb_cond_ctx_with_chosen(const struct GameState *g, int actor, int host_cid,
+                                         int skip_phase_gate,
+                                         const char *chosen_buf[RB_RESOLVER_NAMES_CAP],
+                                         int *n_chosen_out) {
+    *n_chosen_out = 0;
+    RbResolverState *res = rb_cur_resolver((GameState *)g);
+    if (res) {
+        for (int i = 0; i < res->selection.n_chosen_names && i < RB_RESOLVER_NAMES_CAP; i++)
+            chosen_buf[(*n_chosen_out)++] = res->selection.chosen_names[i];
+    }
+    return rb_cond_ctx_make(g, actor, host_cid, skip_phase_gate, chosen_buf, *n_chosen_out);
+}
+
 int rb_eval_condition(const struct GameState *g, int actor, const Condition *c) {
-    RbCondCtx ctx = { g, actor, -1, 0, NULL, 0, NULL, 0, NULL, 0 };
+    const char *chosen[RB_RESOLVER_NAMES_CAP]; int n_chosen = 0;
+    RbCondCtx ctx = rb_cond_ctx_with_chosen(g, actor, -1, 0, chosen, &n_chosen);
     return rb_cond_eval(&ctx, c);
 }
 int rb_eval_condition_for_host(const struct GameState *g, int actor, int host_cid, const Condition *c) {
-    RbCondCtx ctx = { g, actor, host_cid, 0, NULL, 0, NULL, 0, NULL, 0 };
+    const char *chosen[RB_RESOLVER_NAMES_CAP]; int n_chosen = 0;
+    RbCondCtx ctx = rb_cond_ctx_with_chosen(g, actor, host_cid, 0, chosen, &n_chosen);
     return rb_cond_eval(&ctx, c);
 }
 /* The same evaluation with skip_phase_gate = true. Used only by the
    constant-ability scans (see the depth counter above). */
 int rb_eval_condition_for_host_skip_phase(const struct GameState *g, int actor, int host_cid, const Condition *c) {
-    RbCondCtx ctx = { g, actor, host_cid, 1, NULL, 0, NULL, 0, NULL, 0 };
+    const char *chosen[RB_RESOLVER_NAMES_CAP]; int n_chosen = 0;
+    RbCondCtx ctx = rb_cond_ctx_with_chosen(g, actor, host_cid, 1, chosen, &n_chosen);
     return rb_cond_eval(&ctx, c);
 }
 
@@ -1188,9 +1233,10 @@ int rb_eval_condition_for_host_skip_phase(const struct GameState *g, int actor, 
 int rb_condition_allows(const struct GameState *g, int actor, const AbilityEffect *effect, int host_cid) {
     if (!effect || !effect->has_condition || !effect->condition) return 1;
     /* Preserve the ambient skip_phase_gate of an enclosing constant scan. */
-    RbCondCtx ctx = { g, actor, host_cid,
-                      rb_cond_skip_phase_gate_depth > 0,
-                      NULL, 0, NULL, 0, NULL, 0 };
+    const char *chosen[RB_RESOLVER_NAMES_CAP]; int n_chosen = 0;
+    RbCondCtx ctx = rb_cond_ctx_with_chosen(g, actor, host_cid,
+                                            rb_cond_skip_phase_gate_depth > 0,
+                                            chosen, &n_chosen);
     return eval_condition_inner_host(&ctx, effect->condition);
 }
 
@@ -2252,12 +2298,13 @@ int resolve_moved_cards_source(const RbCondCtx *ctx, const Condition *c,
            drain after the causing ability resolves, so a queued watcher
            evaluating its condition at execution time would read 0. */
         const int16_t *ev = rb_entry_trigger_moved_cards(g, &ec);
-        if (g->n_resolution_moved > 0) {
-            /* movement.rs:149-184 -- the Selection relay comes FIRST: the cards
-               THIS resolution moved. Without it a debut that played its own
-               card counted that placement (q242e read 20 for 19 members). */
-            n = g->n_resolution_moved;
-            for (int i = 0; i < n && i < RB_MAX_ZONE; i++) ids[i] = g->resolution_moved[i];
+        if (ctx->moved_cards && ctx->moved_n > 0) {
+            /* movement.rs:149-184 -- the resolver's own Selection.moved_cards
+               comes FIRST: the cards THIS resolution moved. Without it a debut
+               that played its own card counted that placement (q242e read 20
+               for 19 members). */
+            n = ctx->moved_n;
+            for (int i = 0; i < n && i < RB_MAX_ZONE; i++) ids[i] = ctx->moved_cards[i];
         } else if (ev && ec > 0) {
             n = ec;
             for (int i = 0; i < n && i < RB_MAX_ZONE; i++) ids[i] = ev[i];
@@ -2757,8 +2804,10 @@ int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
                Without it the second clause compared 0 against the chosen
                number and fired for every card. */
             if (nk == 0 && loc && !strcmp(loc, "revealed_cards")) {
-                for (int i = 0; i < g->n_resolution_moved && nk < RB_MAX_ZONE; i++) {
-                    int cid = g->resolution_moved[i];
+                int n_moved = rb_resolver_moved_count(g);
+                const int16_t *moved = rb_resolver_moved_cards(g, NULL);
+                for (int i = 0; i < n_moved && nk < RB_MAX_ZONE; i++) {
+                    int cid = moved[i];
                     if (cardtype && *cardtype && !card_matches_card_type_filter(cid, cardtype)) continue;
                     keep[nk++] = cid;
                 }
@@ -2855,9 +2904,11 @@ int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
                 if (chars->arr[k].tag == RB_TAG_STR && chars->arr[k].s)
                     names[n_names++] = chars->arr[k].s;
             int ids[RB_MAX_ZONE]; int n = 0;
-            if (g->n_resolution_moved > 0) {
-                for (int i = 0; i < g->n_resolution_moved && i < RB_MAX_ZONE; i++)
-                    ids[n++] = g->resolution_moved[i];
+            int n_moved = rb_resolver_moved_count(g);
+            const int16_t *moved = rb_resolver_moved_cards(g, NULL);
+            if (n_moved > 0) {
+                for (int i = 0; i < n_moved && i < RB_MAX_ZONE; i++)
+                    ids[n++] = moved[i];
             } else {
                 n = zone_ids(g, pl, loc, ids, RB_MAX_ZONE);
             }
@@ -2866,7 +2917,7 @@ int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
                 if (rb_card_matches_characters(ids[i], names, n_names)) matching++;
             if (getenv("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[CHAR_COUNT] loc='%s' nmoved=%d n=%d matching=%d names0='%s'\n",
-                        loc, g->n_resolution_moved, n, matching, n_names ? names[0] : "-");
+                        loc, n_moved, n, matching, n_names ? names[0] : "-");
             return matching;
         }
         /* Through count_for_player_target so the condition's cost_limit is

@@ -150,10 +150,6 @@ void rb_queue_clear(RbAbilityQueue *q) {
     q->n_paused_cmd_keep = 0;
     for (int i = 0; i < RB_QUEUE_DEPTH; i++) {
         entry_clear_pending_actions(&q->entries[i]);
-        if (q->entries[i].resolver) {
-            rb_resolver_state_free(q->entries[i].resolver);
-            q->entries[i].resolver = NULL;
-        }
     }
     for (int i = 0; i < RB_ENTRY_PENDING_CAP; i++) {
         if (q->pending_repeat_actions[i]) {
@@ -304,38 +300,11 @@ int rb_queue_enqueue(GameState *g, int card_id, int ability_idx,
         (void)card_no;
     }
     g->queue.n_entries++;
+    /* R3f: MOVE the unqueued resolution's inline_resolver into this entry
+       (Rust Option::take at turn/actions/mod.rs:1705-1716,1884), so cost,
+       trigger and effect all read ONE resolver with ONE lifetime. */
+    rb_resolver_handoff_to_entry(g, idx);
     return idx;
-}
-
-int rb_queue_push(RbAbilityQueue *q, int card_id, int ability_idx) {
-    if (!q || q->n_entries >= RB_QUEUE_DEPTH) return 0;
-    RbQueueEntry *e = &q->entries[q->n_entries];
-    memset(e, 0, sizeof(*e));
-    e->card_id = card_id;
-    e->ability_idx = ability_idx;
-    e->cost_paid = 0;
-    e->effect_started = 0;
-    e->completed = 0;
-    e->optional_cost_result = -1;
-    e->cost_paid_index = 0;
-    e->choice_card_no = 0;
-    e->pending_actions_n = 0;
-    e->n_cond_cache = 0;
-    e->player_id[0] = '\0';
-    /* Rust `triggering_member_id: Option<i16>` defaults to None. memset leaves 0,
-       which is a VALID card id, so an entry that never recorded a member id
-       would read as "member 0 fired this". rb_queue_enqueue already seeds -1;
-       this path did not. */
-    e->triggering_member_id = -1;
-    if (card_id >= 0 && ability_idx >= 0) {
-        Ability ab;
-        if (rb_decode_card_ability((uint32_t)card_id, ability_idx, &ab)) {
-            snprintf(e->trigger, sizeof(e->trigger), "%s", ab.triggers ? ab.triggers : "");
-            rb_free_ability(&ab);
-        }
-    }
-    q->n_entries++;
-    return 1;
 }
 
 static void queue_set_entry_trigger(RbAbilityQueue *q, int entry_index,
@@ -656,6 +625,10 @@ static int queue_mint_dummy_entry(GameState *g, const char *player_id) {
         snprintf(e->player_id, sizeof(e->player_id), "%s", player_id);
     g->queue.n_entries++;
     g->queue.cur = idx;
+    /* R3f: this dummy is the C stand-in for the entry Rust guarantees exists
+       during resolution; MOVE any unqueued inline_resolver into it so the
+       fact's owner never changes mid-resolution. */
+    rb_resolver_handoff_to_entry(g, idx);
     return 1;
 }
 
@@ -757,12 +730,10 @@ void rb_selection_enter(GameState *g, int idx) {
         if (n > RB_ENTRY_SEL_CAP) n = RB_ENTRY_SEL_CAP;
         o->n_sel_cards = n;
         for (int i = 0; i < n; i++) o->sel_cards[i] = g->selected_cards[i];
-        /* R3: persist into the owner's resolver selection.cards too. */
-        if (o->resolver) {
-            int rn = n > RB_RESOLVER_SEL_CAP ? RB_RESOLVER_SEL_CAP : n;
-            o->resolver->selection.n_cards = (int16_t)rn;
-            for (int i = 0; i < rn; i++) o->resolver->selection.cards[i] = g->selected_cards[i];
-        }
+        /* R3f: persist into the owner's inline resolver selection.cards too. */
+        int rn = n > RB_RESOLVER_SEL_CAP ? RB_RESOLVER_SEL_CAP : n;
+        o->resolver.selection.n_cards = (int16_t)rn;
+        for (int i = 0; i < rn; i++) o->resolver.selection.cards[i] = g->selected_cards[i];
     }
     if (idx >= 0 && idx < g->queue.n_entries) {
         RbQueueEntry *t = &g->queue.entries[idx];
@@ -771,13 +742,13 @@ void rb_selection_enter(GameState *g, int idx) {
         if (n > RB_ENTRY_SEL_CAP) n = RB_ENTRY_SEL_CAP;
         g->n_selected_cards = n;
         for (int i = 0; i < n; i++) g->selected_cards[i] = t->sel_cards[i];
-        /* R3: load from the target's persistent resolver selection. */
-        if (t->resolver && t->resolver->selection.n_cards > 0) {
-            int rn = t->resolver->selection.n_cards;
+        /* R3f: load from the target's inline resolver selection. */
+        if (t->resolver.selection.n_cards > 0) {
+            int rn = t->resolver.selection.n_cards;
             if (rn > RB_RESOLVER_SEL_CAP) rn = RB_RESOLVER_SEL_CAP;
             if (rn > RB_ENTRY_SEL_CAP) rn = RB_ENTRY_SEL_CAP;
             g->n_selected_cards = rn;
-            for (int i = 0; i < rn; i++) g->selected_cards[i] = t->resolver->selection.cards[i];
+            for (int i = 0; i < rn; i++) g->selected_cards[i] = t->resolver.selection.cards[i];
         }
     } else {
         g->n_selected_cards = 0;
@@ -1040,7 +1011,7 @@ void rb_queue_clear_completed(GameState *g) {
             else if (i == ce) ce = -1;
             if (i < cur) cur--;
             entry_clear_pending_actions(e);   /* Rust: the retained-drop frees the Vec */
-            if (e->resolver) { rb_resolver_state_free(e->resolver); e->resolver = NULL; }
+            rb_resolver_state_reset(&e->resolver);
             continue;
         }
         if (write != i) {
@@ -1087,6 +1058,7 @@ void rb_queue_push_constant_context(GameState *g, const char *player_id) {
     g->queue.n_entries++;
     g->queue.cur = idx;
     g->queue.state = RB_QUEUE_RESOLVING;
+    rb_resolver_handoff_to_entry(g, idx);
 }
 
 /* queue.rs:510-513 `pop_constant_context` — `entries.pop()` DROPS the popped
@@ -2143,7 +2115,7 @@ int rb_drain_ability_queue(GameState *g) {
            still in the pool when ab#1's move step read it). A RESUMED entry
            keeps its selection across the prompt round trip, hence the
            not-started/not-paid guard. */
-        if (!e->cost_paid && !e->effect_started) { g->n_selected_cards = 0; g->n_resolution_moved = 0; }
+        if (!e->cost_paid && !e->effect_started) { g->n_selected_cards = 0; rb_resolver_moved_clear(g); }
 
         /* ── COST ────────────────────────────────────────────────────────────
            resolver.rs:1338 `self.pay_ability_cost(gs, &ability,

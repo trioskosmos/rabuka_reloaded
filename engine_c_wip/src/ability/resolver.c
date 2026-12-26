@@ -20,29 +20,72 @@
 #include <stdint.h>
 char *rb_strdup2(const char *s);
 
-/* ── R3 persistent per-entry resolver state ── */
-RbResolverState *rb_resolver_state_new(void) {
-    RbResolverState *r = (RbResolverState *)calloc(1, sizeof(*r));
-    if (r) {
-        r->carried.last_move_moved_any = -1;
-        r->carried.order_player = -1;
-        r->carried.order_actor = -1;
-    }
-    return r;
+/* ── R3f inline per-resolution resolver state ──
+   One storage location per resolution, no heap allocation/free. Rust's
+   `Option<Box<AbilityResolver>>` (turn/actions/mod.rs:1707-1716,1884) is
+   created once per ability resolution and moved into its queue entry; C does
+   the same by embedding RbResolverState in RbQueueEntry and moving
+   g->inline_resolver on the first push (rb_resolver_handoff_to_entry). */
+void rb_resolver_state_reset(RbResolverState *r) {
+    if (!r) return;
+    memset(r, 0, sizeof(*r));
+    r->carried.last_move_moved_any = -1;
+    r->carried.order_player = -1;
+    r->carried.order_actor = -1;
 }
-void rb_resolver_state_free(RbResolverState *r) {
-    free(r);
+void rb_resolver_handoff_to_entry(GameState *g, int entry_idx) {
+    if (!g || entry_idx < 0 || entry_idx >= RB_QUEUE_DEPTH) return;
+    RbQueueEntry *e = &g->queue.entries[entry_idx];
+    if (g->inline_resolver_active) {
+        /* MOVE, not copy: the unqueued resolution's state becomes this entry's
+           state (Rust Option::take), and inline_resolver starts clean again. */
+        e->resolver = g->inline_resolver;
+        g->inline_resolver_active = 0;
+        rb_resolver_state_reset(&g->inline_resolver);
+    } else {
+        rb_resolver_state_reset(&e->resolver);
+    }
 }
 RbResolverState *rb_cur_resolver(GameState *g) {
     if (!g) return NULL;
     int cur = g->queue.cur;
-    if (cur >= 0 && cur < g->queue.n_entries) {
-        RbQueueEntry *e = &g->queue.entries[cur];
-        if (!e->resolver) e->resolver = rb_resolver_state_new();
-        return e->resolver;
-    }
-    if (!g->inline_resolver) g->inline_resolver = rb_resolver_state_new();
-    return g->inline_resolver;
+    if (cur >= 0 && cur < g->queue.n_entries)
+        return &g->queue.entries[cur].resolver;
+    g->inline_resolver_active = 1;
+    return &g->inline_resolver;
+}
+
+/* ── R3f: ONE per-resolution moved-card carrier ──
+   Rust's `Selection.moved_cards` (resolver.rs:235) is appended by every move
+   the current resolution performs (move/mod.rs:914, choice/payment.rs:93, ...)
+   and cleared once per fresh resolution. It now lives on
+   RbResolverState.selection.moved_cards, inheriting the resolver's lifetime. */
+int rb_resolver_moved_count(const struct GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->selection.n_moved_cards : 0;
+}
+const int16_t *rb_resolver_moved_cards(const struct GameState *g, int *n) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    if (n) *n = r ? r->selection.n_moved_cards : 0;
+    return r ? r->selection.moved_cards : NULL;
+}
+void rb_resolver_moved_push(struct GameState *g, int cid) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!r || cid < 0 || cid > 32767) return;
+    if (r->selection.n_moved_cards < RB_RESOLVER_SEL_CAP)
+        r->selection.moved_cards[r->selection.n_moved_cards++] = (int16_t)cid;
+}
+void rb_resolver_moved_assign(struct GameState *g, const int *ids, int n) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!r) return;
+    r->selection.n_moved_cards = 0;
+    for (int i = 0; i < n && r->selection.n_moved_cards < RB_RESOLVER_SEL_CAP; i++)
+        if (ids[i] >= 0 && ids[i] <= 32767)
+            r->selection.moved_cards[r->selection.n_moved_cards++] = (int16_t)ids[i];
+}
+void rb_resolver_moved_clear(struct GameState *g) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->selection.n_moved_cards = 0;
 }
 
 void rb_resolver_clear_chosen_names(GameState *g) {

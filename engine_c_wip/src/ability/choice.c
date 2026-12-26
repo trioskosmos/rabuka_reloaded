@@ -1845,8 +1845,7 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
                so a card paid as a cost was invisible to moved_this_turn and to
                the "cost already partly paid" verdict (payment.rs:189-198). */
             rb_moved_this_turn_set(g, cid);
-            if (g->n_resolution_moved < RB_MAX_RECENTLY_MOVED)
-                g->resolution_moved[g->n_resolution_moved++] = cid;
+            rb_resolver_moved_push(g, cid);
         }
         /* payment.rs:193/:361 `set_recently_moved_batch(
            self.selection.moved_cards.clone(), Some("hand"))` - the cost's
@@ -2724,8 +2723,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                 /* Rust records every cost move (record_card_movement):
                    cards_moved_this_turn and Selection.moved_cards. */
                 rb_moved_this_turn_set(g, cid);
-                if (g->n_resolution_moved < RB_MAX_RECENTLY_MOVED)
-                    g->resolution_moved[g->n_resolution_moved++] = cid;
+                rb_resolver_moved_push(g, cid);
                 /* also push movement event for tracking (choice.rs:522 push_movement_event) */
             }
             if (cur >= 0) g->queue.entries[cur].optional_cost_result = 1;
@@ -2896,8 +2894,8 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                                        ? g->queue.pending.max_count : 0x7fffffff;
                 if (getenv("RB_MOVE_DEBUG"))
                     fprintf(stderr, "[HCOST_CAP] moved=%d cap=%d hand=%d\n",
-                            g->n_resolution_moved, cost_max_cap, hand_n);
-                if (g->n_resolution_moved < cost_max_cap) {
+                            rb_resolver_moved_count(g), cost_max_cap, hand_n);
+                if (rb_resolver_moved_count(g) < cost_max_cap) {
 #ifdef RB_PROFILE_TIGHT
                     RB_TIGHT_HEAP_ARRAY(char, en, 64);
                     RB_TIGHT_HEAP_ARRAY(char, ja, 64);
@@ -4305,8 +4303,7 @@ void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameSt
                conditional_on_result 「1枚以上控え室に置かれた場合」 sees the cards
                this answer moved. Without it moved_n read 0 and DIA's re-yell
                followup never ran (parity_yell order_filler_deck_dia_first). */
-            if (g->n_resolution_moved < RB_MAX_RECENTLY_MOVED)
-                g->resolution_moved[g->n_resolution_moved++] = cid;
+            rb_resolver_moved_push(g, cid);
             /* select_card.rs:897 `self.selection.moved_cards.extend(moved)`:
                the C relay of selection.moved_cards is g->recently_moved. Without
                it selection_targets_still_valid (resource.rs:1731-1758) still
@@ -6200,8 +6197,7 @@ int rb_move_handle_order_selection(GameState *g, const char *selected)
         }
     }
     for (int i = 0; i < r->carried.order_n; i++)
-        if (g->n_resolution_moved < RB_MAX_RECENTLY_MOVED)
-            g->resolution_moved[g->n_resolution_moved++] = r->carried.order_cards[i];
+        rb_resolver_moved_push(g, r->carried.order_cards[i]);
     r->carried.order_n = 0;
     r->carried.order_player = -1;
     r->carried.order_actor = -1;
@@ -7383,7 +7379,7 @@ static int choice_declined_cost_stop(GameState *g, const RbChoice *ch)
        already moved for this cost is not a refusal: Rust marks the cost paid and
        records optional_cost_result = Some(true), so the effect still runs.
        Y3: discard one named copy, decline the rest, blade is granted. */
-    if (g->n_resolution_moved > 0) {
+    if (rb_resolver_moved_count(g) > 0) {
         if (cur >= 0 && cur < RB_QUEUE_DEPTH) {
             RbQueueEntry *e = &g->queue.entries[cur];
             e->cost_paid = 1;
@@ -8682,7 +8678,7 @@ static int choice_answer_generic(RbResumeCtx *c)
                 rb_resolver_continue_siblings(g, actor, host, NULL, 0);
         } else if (!stop && took == 0) {
             choice_run_skipped_continuation(g, def, is_cost, actor, host, cont, cont_from,
-                                            cost_prompt || g->n_resolution_moved > 0);
+                                            cost_prompt || rb_resolver_moved_count(g) > 0);
         }
         rb_resolver_resume_execution(&self);
         return RB_RESUME_FALLTHROUGH;
@@ -9370,7 +9366,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                     RbQueueEntry *ne = &g->queue.entries[new_idx];
                     if (!ne->cost_paid && !ne->effect_started) {
                         g->n_selected_cards = 0;
-                        g->n_resolution_moved = 0;
+                        rb_resolver_moved_clear(g);
                     }
                 }
                 rb_selection_enter(g, new_idx);

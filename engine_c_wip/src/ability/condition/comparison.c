@@ -459,7 +459,9 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
        Early return: negation is folded by the outer post-dispatch guard. */
     if (ctype && !strcmp(ctype, "name") && ref_card && !strcmp(ref_card, "previous_selected")) {
         int sel = (g->n_selected_cards > 0) ? g->selected_cards[g->n_selected_cards - 1] : -1;
-        int mov = (g->n_resolution_moved > 0) ? g->resolution_moved[g->n_resolution_moved - 1]
+        int n_moved = rb_resolver_moved_count(g);
+        const int16_t *moved = rb_resolver_moved_cards(g, NULL);
+        int mov = (n_moved > 0) ? moved[n_moved - 1]
                 : ((g->n_recently_moved > 0) ? g->recently_moved[g->n_recently_moved - 1] : -1);
         if (sel < 0 || mov < 0) return 0;
         const char *chosen = NULL;

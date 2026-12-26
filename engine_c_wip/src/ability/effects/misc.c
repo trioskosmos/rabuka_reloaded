@@ -557,7 +557,22 @@ static int calculate_gain_multiplier(const GameState *g, int who,
 #endif
         rb_effect_filter_subset(e, &pf);
         if(rb_effect_extra(e,"position")) pf.card_type[0] = 0;
-        int n = rb_count_matching_filter(&pf, g->resolution_moved, g->n_resolution_moved);
+        /* per_unit.rs:621-636 + :970-992 resolve_discard_per_unit_count:
+           MovedBatchFiltered { pool: req.this_ability_moved (the resolver's
+           own Selection.moved_cards), fallback: last_discard_count }.
+           When THIS resolution moved nothing (e.g. an auto-ability queued by
+           an inline mill cost), Rust uses the UNFILTERED last_cost_discards
+           scalar — never the global recently_moved batch. */
+        int nm = rb_resolver_moved_count(g);
+        int n = 0;
+        if (nm > 0) {
+            const int16_t *moved16 = rb_resolver_moved_cards(g, NULL);
+            int moved[RB_RESOLVER_SEL_CAP];
+            for (int i = 0; i < nm; i++) moved[i] = moved16[i];
+            n = rb_count_matching_filter(&pf, moved, nm);
+        } else if (g) {
+            n = g->mods.last_cost_discard_count > 0 ? g->mods.last_cost_discard_count : 0;
+        }
         int puc = e->per_unit_count > 0 ? e->per_unit_count : extra_int(e,"per_unit_count",1);
         if(puc <= 0) puc = 1;
         int units = n / puc;
@@ -567,7 +582,7 @@ static int calculate_gain_multiplier(const GameState *g, int who,
         if(base < 0) base = 1;
         if(getenv("RB_MOVE_DEBUG"))
             fprintf(stderr, "[GAIN_PREVMOVED] moved=%d matched=%d units=%d base=%d\n",
-                    g->n_resolution_moved, n, units, base);
+                    nm, n, units, base);
         return units * base;
 #ifdef RB_PROFILE_TIGHT
 #undef pf

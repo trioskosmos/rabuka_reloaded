@@ -3835,8 +3835,13 @@ int rb_resolve_per_unit_count(const GameState *g, int pl, const char *per_unit_t
    snapshot when nothing was tracked. */
 int rb_resolve_discard_per_unit_count(const GameState *g, int last_discard_count,
                                       const char *card_type, const char *group) {
-    if (g->n_resolution_moved > 0)
-        return rb_count_matching(g->resolution_moved, g->n_resolution_moved, card_type, group);
+    int nm = g ? rb_resolver_moved_count(g) : 0;
+    if (nm > 0) {
+        const int16_t *moved = rb_resolver_moved_cards(g, NULL);
+        int ids[RB_RESOLVER_SEL_CAP];
+        for (int i = 0; i < nm; i++) ids[i] = moved[i];
+        return rb_count_matching(ids, nm, card_type, group);
+    }
     if (g->n_recently_moved > 0)
         return rb_count_matching(g->recently_moved, g->n_recently_moved, card_type, group);
     return last_discard_count;

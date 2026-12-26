@@ -373,7 +373,7 @@ typedef struct RbCondCtx {
     int skip_phase_gate;       /* ConditionContext::skip_phase_gate */
     const int16_t *moved_cards;
     int moved_n;
-    const int16_t *selected_cards;
+    const int     *selected_cards;
     int selected_n;
     const char *const *selected_names;
     int selected_n_names;
@@ -1727,13 +1727,18 @@ void            rb_choice_set_variant(RbChoice *ch, uint8_t variant);
 #define RB_ENTRY_SEL_CAP 16
 #endif
 
-/* ── R3 persistent per-entry resolver state (Option<Box<AbilityResolver>> twin) ──
-   Heap-allocated once per queue entry (pointer only in GameState), grouped by
-   lifetime exactly like engine/src/ability/resolver.rs:377+. Historically the C
-   kept a stack-local RbAbilityResolver and swapped ad-hoc fields in/out of
-   GameState on every choice round-trip. rb_cur_resolver(g) is the ONE accessor;
-   the heap object survives pending choices and dies with its queue entry. */
-#define RB_RESOLVER_SEL_CAP   16
+/* ── R3f inline per-entry resolver state (Option<Box<AbilityResolver>> twin) ──
+   EMBEDDED in RbQueueEntry (and GameState.inline_resolver for unqueued host
+   entry points) rather than heap-allocated: one object, one lifetime, no lazy
+   new/free. When an unqueued resolution pushes its first queue entry,
+   rb_resolver_handoff_to_entry() MOVES inline_resolver into that entry and
+   resets inline_resolver -- the C twin of Rust's Option::take at
+   turn/actions/mod.rs:1705-1716,1884. rb_cur_resolver(g) is the ONE accessor;
+   the resolver survives cost payment, move triggers and prompt round-trips
+   and dies with its queue entry. */
+/* R3f: selection.moved_cards needs RB_MAX_RECENTLY_MOVED (64) slots because
+   it replaces GameState.resolution_moved[64] one-for-one. */
+#define RB_RESOLVER_SEL_CAP   64
 #define RB_RESOLVER_NAMES_CAP 16
 #define RB_RESOLVER_NAME_LEN  64
 #define RB_RESOLVER_LIST_CAP  16
@@ -1817,8 +1822,10 @@ typedef struct RbResolverState {
     RbResolverCarried  carried;
 } RbResolverState;
 
-RbResolverState *rb_resolver_state_new(void);
-void rb_resolver_state_free(RbResolverState *r);
+void rb_resolver_state_reset(RbResolverState *r);
+/* Move the unqueued inline_resolver into a newly pushed queue entry (Rust
+   Option::take); callers use rb_cur_resolver(g), never two live copies. */
+void rb_resolver_handoff_to_entry(struct GameState *g, int entry_idx);
 /* ONE accessor: active queue entry's resolver, or g->inline_resolver for
    non-queued host API entry points (never two independent live copies). */
 RbResolverState *rb_cur_resolver(struct GameState *g);
@@ -1826,6 +1833,14 @@ void rb_resolver_record_deck_chosen_names(struct GameState *g, const RbChoice *p
                                           const int *prompt_ords, const int *mapped_pos,
                                           int n_picks, int sel_before);
 void rb_resolver_clear_chosen_names(struct GameState *g);
+/* R3f: ONE per-resolution moved-card carrier (Rust Selection.moved_cards,
+   resolver.rs:235 / move/mod.rs:914). All readers/writers go through these
+   helpers so the list lives on RbResolverState instead of GameState. */
+int                rb_resolver_moved_count(const struct GameState *g);
+const int16_t     *rb_resolver_moved_cards(const struct GameState *g, int *n);
+void               rb_resolver_moved_push(struct GameState *g, int cid);
+void               rb_resolver_moved_assign(struct GameState *g, const int *ids, int n);
+void               rb_resolver_moved_clear(struct GameState *g);
 
 typedef struct {
     /* int16_t: card ids are < RB_MAX_CARD_IDS (4096), costs/enums/indices are
@@ -1911,7 +1926,10 @@ typedef struct {
        deck by ab#1). Loaded/stored by rb_selection_enter. APPENDED. */
     int16_t sel_cards[RB_ENTRY_SEL_CAP]; /* hand/stage slot indices < 512: exact */
     int16_t n_sel_cards;
-    RbResolverState *resolver;  /* R3 persistent per-entry resolver (heap) */
+    /* R3f: ONE inline resolver per queue entry, no heap pointer or lazy alloc.
+       Grouped by lifetime exactly like Rust's `resolver: Box<AbilityResolver>`
+       on AbilityQueueEntry (turn/actions/mod.rs:1884). */
+    RbResolverState resolver;
     /* Rust `AbilityQueueEntry.conditional_choice: Option<ConditionalChoice>`'s
        EFFECT variant (position.rs:234-236 parks the conditional_on_optional
        tree on the entry before the pay/skip gate; the answer reads it back at
@@ -2273,7 +2291,6 @@ typedef struct {
  *     counterpart there is rb_queue_extend_pending_actions, Rust's
  *     `pending_actions.extend(actions)` at queue.rs:546. The count-only signature
  *     cannot name WHICH effects to append, so no site needs it. */
-int  rb_queue_push(RbAbilityQueue *q, int card_id, int ability_idx);
 void rb_queue_set_entry_trigger(struct GameState *g, int entry_index, const char *trigger,
                                 const int *moved_cards, int n_moved);
 void rb_queue_clear(RbAbilityQueue *q);
@@ -3274,17 +3291,10 @@ typedef struct GameState {
     /* TOMBSTONE (2026-12-26 single-runner convergence): `activation_next_child`
        DELETED. Inline activation tails now park as owned deep clones in
        entry.pending_actions just like queue-driven abilities. */
-    /* Per-resolution Selection.moved_cards accumulator. Rust gives every
-       ability resolution a fresh Selection (resolver.rs:235) and appends every
-       card the resolution moves (move placement, discard-selection transfer);
-       moved-count conditions read that list FIRST (movement.rs:149-184), then
-       the entry's trigger snapshot, then the global batch. The C had no such
-       list, so a debut that played its own card first counted that placement:
-       measured on parity_mill_deck q242e, where 9+10 restored members read as
-       20 because the activating card was still in the global recently_moved.
-       APPENDED, never inserted (see the field-order note above). */
-    int      resolution_moved[RB_MAX_RECENTLY_MOVED];
-    int      n_resolution_moved;
+    /* TOMBSTONE (2026-12-27 R3f): `resolution_moved` / `n_resolution_moved`
+       DELETED. The per-resolution Selection.moved_cards accumulator now lives
+       on RbResolverState.selection.moved_cards (rb_resolver_moved_* helpers),
+       matching Rust resolver.rs:235 and move/mod.rs:914. */
     /* ── continuation keepalive for a decoded ability whose tree a parked
        continuation points into ──
        handle_optional_cost_payment_body (cost.c:2748) finishes a cost answer by
@@ -3313,8 +3323,9 @@ typedef struct GameState {
        initialised (memset) and Rust's None must not read as "seat p1".
        APPENDED, never inserted. */
     int      deck_emptied_by_effect;
-    /* R3: non-queued host API resolver (mutually exclusive with entry resolvers). */
-    RbResolverState *inline_resolver;
+    /* R3f: unqueued host API resolver, MOVED into entries[0] on first push. */
+    RbResolverState inline_resolver;
+    uint8_t         inline_resolver_active;
     /* R3e-2: cost.c transient state, formerly 9 file-static globals. Kept on
        GameState (not per queue entry) because cost payment spans entry
        transitions (inline activation -> prompt answer -> deferred batch).

@@ -4302,8 +4302,7 @@ void rb_move_execute_selected_cards_from_zone(
             /* full record skipped for same_area (mod.rs:922-924): keep the
                two bookkeeping writes the partial record does not do. */
             rb_moved_this_turn_set(g, moved[i]);
-            if (g->n_resolution_moved < RB_MAX_RECENTLY_MOVED)
-                g->resolution_moved[g->n_resolution_moved++] = moved[i];
+            rb_resolver_moved_push(g, moved[i]);
         } else {
             int cause_seat = -1;
             if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {

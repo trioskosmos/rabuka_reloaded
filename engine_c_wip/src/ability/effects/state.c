@@ -192,7 +192,7 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
         const char *per_src = rb_effect_extra(e, "per_unit_source");
         if (getenv("RB_STATE_DEBUG"))
             fprintf(stderr, "[PER_UNIT_ENTRY] per_src=%s res_moved=%d recent=%d count=%d\n",
-                    per_src ? per_src : "-", g->n_resolution_moved, g->n_recently_moved, count);
+                    per_src ? per_src : "-", rb_resolver_moved_count(g), g->n_recently_moved, count);
         if(per_src && strstr(per_src, "previous_moved")){
             /* change_state.rs:41-45 reads `self.selection.moved_cards.len()`
                -- the RESOLUTION-scoped list, not the global movement batch
@@ -201,11 +201,13 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
                single writer and no duplicates). Count DISTINCT cards.
                Measured parity_mill_deck n_bp7_008: the raw length was 2 for one
                placed card, so 「1枚につき」 activated 2. */
+            int nm = rb_resolver_moved_count(g);
+            const int16_t *moved = rb_resolver_moved_cards(g, NULL);
             int n_units = 0;
-            for (int i = 0; i < g->n_resolution_moved; i++) {
+            for (int i = 0; i < nm; i++) {
                 int dup = 0;
                 for (int j = 0; j < i; j++)
-                    if (g->resolution_moved[j] == g->resolution_moved[i]) { dup = 1; break; }
+                    if (moved[j] == moved[i]) { dup = 1; break; }
                 if (!dup) n_units++;
             }
             count = (n_units / (per_cnt > 0 ? per_cnt : 1)) * (count > 0 ? count : 1);
@@ -267,7 +269,7 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
                 fprintf(stderr, "[PER_UNIT] who=%d location=%s zn=%d fn=%d matched=%d per_cnt=%d count=%d group=%s res_moved=%d recent=%d\n",
                         who, location ? location : "(stage)", zn, fn, matched, per_cnt, count,
                         group_filter ? group_filter : "(none)",
-                        g->n_resolution_moved, g->n_recently_moved);
+                        rb_resolver_moved_count(g), g->n_recently_moved);
             count = (matched / (per_cnt > 0 ? per_cnt : 1)) * (count > 0 ? count : 1);
         }
         group_filter = NULL;

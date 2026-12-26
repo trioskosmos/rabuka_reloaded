@@ -2383,6 +2383,8 @@ static void rb_build_ability_queue_entry(GameState *g, int card_id, int ability_
                     idx, card_id, ability_idx, player_id, canonical);
     }
     g->queue.n_entries++;
+    /* R3f: MOVE any unqueued resolution's inline_resolver into this entry. */
+    rb_resolver_handoff_to_entry(g, idx);
 }
 
 /* ── Trigger auto ability (string-keyed) ────────────────────────────── */
@@ -5301,6 +5303,7 @@ void rb_build_ability_queue_entry_public_full(GameState *g, int card_id, int abi
        never written, so the entry was invisible to the owner-scoped drain. */
     snprintf(e->player_id, sizeof(e->player_id), "%s", player_id == 0 ? "p1" : "p2");
     g->queue.n_entries++;
+    rb_resolver_handoff_to_entry(g, idx);
 }
 
 /* ─- queue_trigger_abilities (internal) ─────────────────────────────── */

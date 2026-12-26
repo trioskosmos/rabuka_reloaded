@@ -1440,7 +1440,7 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                    per-resolution: clear it here, before the cost, exactly as
                    resolver.rs:235 gives each resolution a fresh Selection. The
                    global recently_moved above is deliberately left alone. */
-                g->n_resolution_moved = 0;
+                rb_resolver_moved_clear(g);
                 /* resolver.rs:235 -- the same fresh Selection covers
                    selection.cards. This inline resolution has no queue entry,
                    so nothing else resets it and the previous debut's self-wait
@@ -2466,6 +2466,7 @@ void rb_setup_game(GameState *g);
 int rb_game_init(GameState *g, const uint32_t *deck0, int n0,
                  const uint32_t *deck1, int n1) {
      memset(g, 0, sizeof(*g));
+     rb_resolver_state_reset(&g->inline_resolver);
      rb_cost_tx_reset(g);
      rb_look_tx_reset(g);
      rb_look_reset_all(g);

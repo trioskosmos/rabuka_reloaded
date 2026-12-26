@@ -1189,8 +1189,7 @@ void rb_record_card_movement(GameState *g, int card_id, int from_zone, int to_zo
        is capped rather than a ring: a resolution's own moves are what a
        moved-count condition reads, and dropping the OLDEST would lose exactly
        the first moves of a long batch (q242 restores 20). */
-    if (g->n_resolution_moved < RB_MAX_RECENTLY_MOVED)
-        g->resolution_moved[g->n_resolution_moved++] = card_id;
+    rb_resolver_moved_push(g, card_id);
     /* modifiers.rs:1934-1972 — the stage->stage (area) move arm, which the C
        fold used to drop on the floor, so the turn-level position flag and the
        opponent-cause watcher were only ever set by whichever call site

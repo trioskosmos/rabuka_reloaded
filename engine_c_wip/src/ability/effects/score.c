@@ -1125,11 +1125,13 @@ int rb_execute_modify_required_hearts(GameState *gs, int actor, AbilityEffect *e
                and counted one unit per stage member, so PL!S-pb2-041-L reduced
                heart04 by 1 instead of 5 for a heart04-x5 member. */
             int total = 0;
-            for (int i = 0; i < gs->n_resolution_moved; i++) {
-                int cid = gs->resolution_moved[i];
+            int nm = rb_resolver_moved_count(gs);
+            const int16_t *moved = rb_resolver_moved_cards(gs, NULL);
+            for (int i = 0; i < nm; i++) {
+                int cid = moved[i];
                 int dup = 0;
                 for (int k = 0; k < i; k++)
-                    if (gs->resolution_moved[k] == cid) { dup = 1; break; }
+                    if (moved[k] == cid) { dup = 1; break; }
                 if (dup) continue;   /* one physical card is one unit */
                 if (!sc_puf_accepts(&puf, cid)) continue;
                 for (int j = 0; j < n_pu; j++)
