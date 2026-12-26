@@ -1605,7 +1605,7 @@ void rb_effect_select_heart_color(GameState *g, int actor, int count,
 
 /* ── execute_select_number (mirrors draw.rs::execute_select_number) ──────────
    Scan all cards to find max_cost, build options 1..max_cost + "67",
-   emit RB_CHOICE_SELECT_NUMBER. */
+   emit the Rust shape Choice::SelectTarget { target: "choice_string" }. */
 
 void rb_effect_select_number(GameState *g, int actor, AbilityEffect *e) {
     if (!g || !e) return;
@@ -1619,8 +1619,8 @@ void rb_effect_select_number(GameState *g, int actor, AbilityEffect *e) {
         }
     }
     int allow = e->is_optional ? 1 : 0;
-    rb_emit_choice(g, actor, RB_CHOICE_SELECT_NUMBER, NULL, NULL,
-                   max_cost, allow, "choice_number");
+    rb_emit_choice(g, actor, RB_CHOICE_SELECT_TARGET, NULL, NULL,
+                   max_cost, allow, "choice_string");
     rb_queue_pause_for_choice(g, &g->queue.pending);
     g->queue.resume_mode = 0;
     g->queue.resume_eff = e;

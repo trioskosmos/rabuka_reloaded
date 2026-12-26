@@ -478,8 +478,6 @@ RbChoiceVariant rb_choice_variant(const RbChoice *ch) {
         if (ch->variant == RB_CHOICE_VAR_SELECT_HEART_TYPE)
             return RB_CHOICE_VAR_SELECT_HEART_TYPE;
         return RB_CHOICE_VAR_SELECT_HEART_COLOR;
-    case RB_CHOICE_SELECT_NUMBER:
-        return RB_CHOICE_VAR_SELECT_TARGET; /* choice_string */
     case RB_CHOICE_SELECT_AUTO_ABILITY:
         if (ch->variant == RB_CHOICE_VAR_SELECT_LIVE_SUCCESS ||
             ch->n_auto_options == 0)

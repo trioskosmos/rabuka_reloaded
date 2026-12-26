@@ -346,6 +346,8 @@ static int match_target_option_count(const GameState *g, const RbChoice *ch) {
         (ch->route == RB_ROUTE_CONDITIONAL_CHOICE ||
          (ch->target[0] && !strcmp(ch->target, "choice"))))
         return g->queue.choice_options_n;
+    if (ch->target[0] && !strcmp(ch->target, "choice_string"))
+        return ch->count >= 0 ? ch->count + 1 : 1;
     if (ch->n_filtered_indices > 0) return ch->n_filtered_indices;
     if (ch->target[0] && !strcmp(ch->target, "order")) {
         int ids[RB_MAX_ZONE];
@@ -372,9 +374,6 @@ static int match_choice_option_count(const GameState *g, const RbChoice *ch) {
             return match_target_option_count(g, ch);
         case RB_CHOICE_SELECT_HEART_COLOR:
             return ch->n_heart_options > 0 ? ch->n_heart_options : 1;
-        case RB_CHOICE_SELECT_NUMBER:
-            /* draw.c:1322-1348 offers 1..=max_cost (count) then 67. */
-            return ch->count >= 0 ? ch->count + 1 : 1;
         case RB_CHOICE_SELECT_POSITION:
             return ch->n_filtered_indices > 0 ? ch->n_filtered_indices : RB_STAGE_SIZE;
         case RB_CHOICE_SELECT_AUTO_ABILITY:
@@ -851,6 +850,11 @@ static void match_choice_options(const GameState *g, const RbChoice *ch, MatchRo
                             ch->route == RB_ROUTE_OPTIONAL_COST);
             for (int i = 0; i < shown; i++) {
                 label[0] = '\0';
+                if (ch->target[0] && !strcmp(ch->target, "choice_string")) {
+                    snprintf(label, sizeof(label), "%d", i < ch->count ? i + 1 : 67);
+                    match_add_answer(r, RB_SETUP_ACT_CHOICE_DECISION, i, NULL, 0, label);
+                    continue;
+                }
                 if (!s_options_without_labels &&
                     match_target_label(g, ch, stk, i, n_opts, label, sizeof label)) {
                     /* rich Rust-equivalent label */
@@ -880,14 +884,6 @@ static void match_choice_options(const GameState *g, const RbChoice *ch, MatchRo
                 else
                     snprintf(label, sizeof(label), "Heart %d", i);
                 match_add_answer(r, RB_SETUP_ACT_CHOICE_OPTION, i, NULL, 0, label);
-            }
-            break;
-        }
-        case RB_CHOICE_SELECT_NUMBER: {
-            int shown = n_opts < r->max - r->n ? n_opts : r->max - r->n;
-            for (int i = 0; i < shown; i++) {
-                snprintf(label, sizeof(label), "%d", i < ch->count ? i + 1 : 67);
-                match_add_answer(r, RB_SETUP_ACT_CHOICE_DECISION, i, NULL, 0, label);
             }
             break;
         }
@@ -1343,8 +1339,6 @@ static int match_ai_answer_choice(GameState *g) {
         case RB_CHOICE_SELECT_TARGET:
             return rb_resume_with_choice(g, (int)rb_rand_range((size_t)n)) >= 0;
         case RB_CHOICE_SELECT_HEART_COLOR:
-            return rb_resume_with_choice(g, (int)rb_rand_range((size_t)n)) >= 0;
-        case RB_CHOICE_SELECT_NUMBER:
             return rb_resume_with_choice(g, (int)rb_rand_range((size_t)n)) >= 0;
         case RB_CHOICE_SELECT_POSITION:
             return rb_resume_with_choice(g, (int)rb_rand_range((size_t)n)) >= 0;

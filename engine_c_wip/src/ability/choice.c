@@ -1241,10 +1241,6 @@ int rb_resolver_provide_choice_result(GameState *g, int selected_idx) {
         rb_resolver_handle_heart_selection(&self, g, 1, cols, 1);
         return 1;
     }
-    if (kind == RB_CHOICE_SELECT_NUMBER && !was_skip) {
-        rb_resolver_handle_number_selection(g, atoi(selstr));
-        return 1;
-    }
     if (kind == RB_CHOICE_SELECT_AUTO_ABILITY && !was_skip) {
         rb_resolver_handle_auto_ability_selection(g, atoi(selstr));
         return 1;
@@ -8700,6 +8696,13 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
             break;
         }
         case RB_CHOICE_SELECT_TARGET:
+            /* select_number is Rust's SelectTarget { target: "choice_string" }:
+               the chosen number store + clear + resume lives in
+               rb_resolver_handle_number_selection. */
+            if (saved_pending.target[0] && !strcmp(saved_pending.target, "choice_string")) {
+                rb_resolver_handle_number_selection(g, was_skip ? -1 : selected_idx);
+                break;
+            }
             if (getenv("RB_POS_DEBUG"))
                 fprintf(stderr, "[SEL_TGT_CASE] target='%s' skip=%d sel='%s'\n",
                         saved_pending.target, was_skip, selected ? selected : "-");
@@ -8881,9 +8884,6 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                     rb_execute_effect_ex(g, actor, def, host);
             }
             rb_resolver_continue_siblings(g, actor, host, cont, cont_from);
-            break;
-        case RB_CHOICE_SELECT_NUMBER:
-            rb_resolver_handle_number_selection(g, was_skip ? -1 : selected_idx);
             break;
         case RB_CHOICE_SELECT_POSITION:
             /* The same handler as the mode==1 park above — one twin, one place.

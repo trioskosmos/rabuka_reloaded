@@ -1446,7 +1446,6 @@ typedef enum {
     RB_CHOICE_SELECT_CARD,
     RB_CHOICE_SELECT_TARGET, /* pay_skip / position|destination / double_baton etc. */
     RB_CHOICE_SELECT_HEART_COLOR,
-    RB_CHOICE_SELECT_NUMBER,  /* ability/choice.rs select_number (count choice) */
     RB_CHOICE_SELECT_POSITION, /* stage position selection */
     RB_CHOICE_SELECT_AUTO_ABILITY /* auto-ability ordering */
 } RbChoiceKind;
@@ -4756,7 +4755,6 @@ int  rb_resolver_resume_pending_actions(RbAbilityResolver *self);
 int  rb_resolver_finalize_choice(RbAbilityResolver *self);
 int  rb_resolver_finalize_choice_with_ctx(RbAbilityResolver *self, void *ctx);
 void rb_resolver_reveal_selected_looked_at(GameState *g, const int *indices, int n_indices);
-int  rb_resolver_provide_choice_result(GameState *g, int selected_idx);
 int  rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const char *selected);
 int  rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, const char *selected);
 void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,

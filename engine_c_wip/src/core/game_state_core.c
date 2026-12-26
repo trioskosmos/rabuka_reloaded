@@ -288,8 +288,7 @@ int rb_gsc_can_player_act(const GameState *g, int player_id) {
             /* Rust: SelectAutoAbility | SelectLiveSuccess => compare the
              * embedded player_id directly; SelectCard => compare
              * target_player_id (picker is the same field in C). */
-            if (ch->kind == RB_CHOICE_SELECT_AUTO_ABILITY ||
-                ch->kind == RB_CHOICE_SELECT_NUMBER) {
+            if (ch->kind == RB_CHOICE_SELECT_AUTO_ABILITY) {
                 const char *cpid = ch->target_player_id[0] ? ch->target_player_id : NULL;
                 if (cpid) return gsc_id_is(player_id, cpid);
             } else if (ch->kind == RB_CHOICE_SELECT_CARD ||
@@ -785,10 +784,9 @@ int rb_gsc_resolve_index_any_player(const GameState *g, const char *zone, int id
 /* ── choice_offered_labels ──────────────────────────────────────────────────
    Rust: mod.rs:1307-1382. Returns newline-joined labels (the C port has no
    Vec<String>; callers use the count + a single buffer).
-   RbChoice has no SelectLiveSuccess kind; RB_CHOICE_SELECT_AUTO_ABILITY
-   covers both auto-ability and live-success option lists, and
-   RB_CHOICE_SELECT_NUMBER is the count-choice prompt, which the C port routes
-   through the same options list.
+   RbChoice has no SelectLiveSuccess kind;    RB_CHOICE_SELECT_AUTO_ABILITY
+   covers both auto-ability and live-success option lists; the count-choice
+   prompt is the Rust SelectTarget { target: "choice_string" } shape.
 
    Rules 9.6.3: '～選び' / '～選ぶ' targets are chosen at resolution; 9.6.3.1:
    when a count is specified, the player must choose that many if able;
@@ -822,7 +820,6 @@ int rb_gsc_choice_offered_labels(const GameState *g, const RbChoice *ch, char *o
         break;
 
     case RB_CHOICE_SELECT_TARGET:
-    case RB_CHOICE_SELECT_NUMBER:
         GSC_EMIT("%s", ch->description);
         for (int i = 0; i < ch->n_characters; i++) GSC_EMIT("  - %s", ch->characters[i]);
         GSC_EMIT("  (skip_allowed=%d)", ch->allow_skip ? 1 : 0);
@@ -863,8 +860,7 @@ int rb_gsc_choice_option_count(const RbChoice *ch) {
     case RB_CHOICE_SELECT_CARD:
         if (ch->n_filtered_indices > 0) return ch->n_filtered_indices;
         return ch->count > 1 ? ch->count : 1;               /* (*count).max(1) */
-    case RB_CHOICE_SELECT_TARGET:
-    case RB_CHOICE_SELECT_NUMBER: {
+    case RB_CHOICE_SELECT_TARGET: {
         int n = ch->n_characters > 0 ? ch->n_characters : 1;
         return n > 1 ? n : 1;                              /* options.len().max(1) */
     }

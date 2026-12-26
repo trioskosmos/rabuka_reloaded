@@ -5256,7 +5256,6 @@ void rb_get_pending_choice_json(const GameState *g, char *buf, size_t buf_sz) {
         case RB_CHOICE_SELECT_CARD:      kind_str = "select_card"; break;
         case RB_CHOICE_SELECT_TARGET:    kind_str = "select_target"; break;
         case RB_CHOICE_SELECT_HEART_COLOR: kind_str = "select_heart_color"; break;
-        case RB_CHOICE_SELECT_NUMBER:    kind_str = "select_number"; break;
         case RB_CHOICE_SELECT_POSITION:  kind_str = "select_position"; break;
         case RB_CHOICE_SELECT_AUTO_ABILITY: kind_str = "select_auto_ability"; break;
         default: break;

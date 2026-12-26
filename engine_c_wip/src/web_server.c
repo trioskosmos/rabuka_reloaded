@@ -168,7 +168,6 @@ static const char *choice_kind_wire(RbChoiceKind kind)
         case RB_CHOICE_SELECT_CARD: return "select_card";
         case RB_CHOICE_SELECT_TARGET: return "select_target";
         case RB_CHOICE_SELECT_HEART_COLOR: return "select_heart_color";
-        case RB_CHOICE_SELECT_NUMBER: return "select_number";
         case RB_CHOICE_SELECT_POSITION: return "select_position";
         case RB_CHOICE_SELECT_AUTO_ABILITY: return "select_auto_ability";
         default: return "choice";
