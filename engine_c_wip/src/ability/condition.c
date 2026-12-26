@@ -501,7 +501,7 @@ static int zone_count_filtered_ex(const struct GameState *g, int pl, const char 
     return filtered;
 }
 /* Forward */
-static int eval_condition_inner_host(const struct GameState *g, int actor, int host_cid, const Condition *c);
+static int eval_condition_inner_host(const RbCondCtx *ctx, const Condition *c);
 /* Defined below (condition.c:~1000) but read by eval_location's
  * `activated_this_turn` arm, which Rust places before every other location
  * predicate (ability/condition/card.rs:2482). */
@@ -652,7 +652,9 @@ static int distinct_character_compound(const struct GameState *g, int actor,
     return dc_assign(match, nm, nchild, 0, used, nused);
 }
 
-static int eval_compound(const struct GameState *g, int actor, int host_cid, const Condition *c) {
+static int eval_compound(const RbCondCtx *ctx, const Condition *c) {
+    const struct GameState *g = ctx->g;
+    int actor = ctx->actor;
     const char *op = rb_cond_str(c, RB_CF_OPERATOR);
     const CondValue *v = rb_cond_val(c, RB_CF_CONDITIONS);
     if (!v || v->tag != RB_TAG_ARRAY || !v->arr) return 1;
@@ -696,7 +698,7 @@ static int eval_compound(const struct GameState *g, int actor, int host_cid, con
         /* Rust keeps the same ConditionEvaluator (same activating_card_id) for
            every nested condition  forward the host so check_self / not_moved /
            exclude_self keep working inside compounds. */
-        int r = eval_condition_inner_host(g, actor, host_cid, cv->cond);
+        int r = eval_condition_inner_host(ctx, cv->cond);
         if (is_or && r) return 1;
         if (!is_or && !r) return 0;
     }
@@ -4130,7 +4132,10 @@ static int phase_in_live(const struct GameState *g) {
             return 0;
     }
 }
-static int eval_temporal(const struct GameState *g, int actor, int host_cid, const Condition *c) {
+static int eval_temporal(const RbCondCtx *ctx, const Condition *c) {
+    const struct GameState *g = ctx->g;
+    int actor = ctx->actor;
+    int host_cid = ctx->host_cid;
     if (rb_ability_debug_enabled())
         fprintf(stderr, "[COND_TEMPORAL_START] actor=%d host=%d temporal=%s phase=%s\n", actor, host_cid,
                 rb_cond_str(c, RB_CF_TEMPORAL) ? rb_cond_str(c, RB_CF_TEMPORAL) : "-",
@@ -4348,7 +4353,7 @@ static int eval_temporal(const struct GameState *g, int actor, int host_cid, con
                     if (host_cid >= 0) return card_moved_this_turn(g, host_cid);
                     return 0;
                 }
-                int nested_result = eval_condition_inner_host(g, actor, host_cid, nested);
+                int nested_result = eval_condition_inner_host(ctx, nested);
                 if (rb_ability_debug_enabled())
                     fprintf(stderr, "[COND_TEMPORAL] nested=%d host=%d actor=%d\n", nested_result, host_cid, actor);
                 return nested_result;
@@ -4909,13 +4914,13 @@ static int eval_score(const struct GameState *g, int actor, const Condition *c) 
     return compare_counts_op(op, cheer, thr);
 }
 /* ── choice/position etc ── */
-static int eval_choice(const struct GameState *g, int actor, int host_cid, const Condition *c) {
+static int eval_choice(const RbCondCtx *ctx, const Condition *c) {
     /* Choice conditions are interactive; headless eval treats them as
        satisfiable. If a nested "condition" field is present, gate on it. */
     for (uint32_t i = 0; i < c->n_fields; i++) {
         const CondField *f = &c->fields[i];
         if (f->v.tag == RB_TAG_OBJVAR && f->v.cond && f->key && !strcmp(f->key, "condition"))
-            return eval_condition_inner_host(g, actor, host_cid, f->v.cond);
+            return eval_condition_inner_host(ctx, f->v.cond);
     }
     return 1;
 }
@@ -4926,11 +4931,11 @@ static int eval_choice(const struct GameState *g, int actor, int host_cid, const
    array keyed "or"/"any_of"). Mirrors state.rs:evaluate_complex_condition.
    The activating card (host_cid) is forwarded because Rust reuses the same
    ConditionEvaluator for every nested condition. */
-static int eval_complex(const struct GameState *g, int actor, int host_cid, const Condition *c) {
+static int eval_complex(const RbCondCtx *ctx, const Condition *c) {
     for (uint32_t i = 0; i < c->n_fields; i++) {
         const CondField *f = &c->fields[i];
         if (f->v.tag == RB_TAG_OBJVAR && f->v.cond) {
-            if (!eval_condition_inner_host(g, actor, host_cid, f->v.cond)) return 0;
+            if (!eval_condition_inner_host(ctx, f->v.cond)) return 0;
         } else if (f->v.tag == RB_TAG_ARRAY) {
             int combine_or = (f->key && (!strcmp(f->key, "or") ||
                                          !strcmp(f->key, "any_of") ||
@@ -4939,7 +4944,7 @@ static int eval_complex(const struct GameState *g, int actor, int host_cid, cons
             for (uint32_t j = 0; j < f->v.arr_n; j++) {
                 CondValue *e = &f->v.arr[j];
                 if (e->tag == RB_TAG_OBJVAR && e->cond) {
-                    if (eval_condition_inner_host(g, actor, host_cid, e->cond)) any = 1; else all = 0;
+                    if (eval_condition_inner_host(ctx, e->cond)) any = 1; else all = 0;
                 }
             }
             if (combine_or) { if (!any) return 0; }
@@ -4956,7 +4961,10 @@ static int eval_opponent_choice(const GameState *g, int actor, const Condition *
     return g && !g->opponent_choice_declined;
 }
 
-static int eval_condition_inner_host(const struct GameState *g, int actor, int host_cid, const Condition *c) {
+static int eval_condition_inner_host(const RbCondCtx *ctx, const Condition *c) {
+    const struct GameState *g = ctx->g;
+    int actor = ctx->actor;
+    int host_cid = ctx->host_cid;
     if (!c) return 1;
     int negation=0; rb_cond_bool(c, RB_CF_NEGATION, &negation);
     /* condition.rs:640-656 — the ONE `is_plain_location` bind the whole
@@ -4965,7 +4973,7 @@ static int eval_condition_inner_host(const struct GameState *g, int actor, int h
        had neither. */
     int is_plain_location = (c->variant == RB_COND_LOCATION) && (rb_cond_val(c, RB_CF_COUNT) == NULL);
     if (c->variant != RB_COND_COMPOUND &&
-        !rb_check_phase_gate(g, actor, c, rb_cond_skip_phase_gate_depth > 0))
+        !rb_check_phase_gate(g, actor, c, ctx->skip_phase_gate))
         return negation ? 1 : 0;
     /* engine/src/ability/condition/mod.rs:590-627 -- activation_position gates
        the ACTIVATING card's own stage slot BEFORE the type dispatch, so it
@@ -5040,19 +5048,19 @@ static int eval_condition_inner_host(const struct GameState *g, int actor, int h
         }
     }
     switch ((RbConditionVariant)c->variant) {
-        case RB_COND_COMPOUND:            r = eval_compound(g, actor, host_cid, c); break;
+        case RB_COND_COMPOUND:            r = eval_compound(ctx, c); break;
         case RB_COND_LOCATION:            r = eval_location(g, actor, host_cid, c); break;
         case RB_COND_COMPARISON:          r = eval_comparison_inner(g, actor, host_cid, c); break;
         case RB_COND_MOVEMENT:            r = eval_movement(g, actor, host_cid, c); break;
         case RB_COND_GROUP:               r = eval_group(g, actor, host_cid, c); break;
         case RB_COND_APPEARANCE:          r = eval_appearance(g, actor, host_cid, c); break;
-        case RB_COND_TEMPORAL:            r = eval_temporal(g, actor, host_cid, c); break;
+        case RB_COND_TEMPORAL:            r = eval_temporal(ctx, c); break;
         case RB_COND_STATE:               r = eval_state(g, actor, host_cid, c); break;
         case RB_COND_RESOURCE:            r = eval_resource_count(g, actor, c); break;
         case RB_COND_ABILITY_FILTER:      r = eval_ability_filter(g, actor, host_cid, c); break;
         case RB_COND_SCORE_THRESHOLD:     r = eval_score(g, actor, c); break;
-        case RB_COND_CHOICE:              r = eval_choice(g, actor, host_cid, c); break;
-        case RB_COND_COMPLEX:             r = eval_complex(g, actor, host_cid, c); break;
+        case RB_COND_CHOICE:              r = eval_choice(ctx, c); break;
+        case RB_COND_COMPLEX:             r = eval_complex(ctx, c); break;
         case RB_COND_POSITION:            r = eval_position(g, actor, c); break;
         case RB_COND_OPPONENT_CHOICE:
             r = eval_opponent_choice(g, actor, c);
@@ -5244,7 +5252,7 @@ int rb_cond_eval(const RbCondCtx *ctx, const Condition *c) {
     if (c) rb_cond_project_typed((Condition *)c);
     int saved = rb_cond_skip_phase_gate_depth;
     rb_cond_skip_phase_gate_depth = ctx->skip_phase_gate ? 1 : 0;
-    int r = eval_condition_inner_host(ctx->g, ctx->actor, ctx->host_cid, c);
+    int r = eval_condition_inner_host(ctx, c);
     rb_cond_skip_phase_gate_depth = saved;
     return r;
 }
@@ -5274,7 +5282,11 @@ int rb_eval_condition_for_host_skip_phase(const struct GameState *g, int actor, 
    Mirrors: effect.condition.as_ref().map_or(true, |c| self.evaluate_condition(c)) ── */
 int rb_condition_allows(const struct GameState *g, int actor, const AbilityEffect *effect, int host_cid) {
     if (!effect || !effect->has_condition || !effect->condition) return 1;
-    return eval_condition_inner_host(g, actor, host_cid, effect->condition);
+    /* Preserve the ambient skip_phase_gate of an enclosing constant scan. */
+    RbCondCtx ctx = { g, actor, host_cid,
+                      rb_cond_skip_phase_gate_depth > 0,
+                      NULL, 0, NULL, 0, NULL, 0 };
+    return eval_condition_inner_host(&ctx, effect->condition);
 }
 
 /* ══ Cluster D: shared predicates, ported from ability/condition/card ═══════
