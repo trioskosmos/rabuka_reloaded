@@ -4677,3 +4677,400 @@ void rb_flat_native_move_resume(GameState *g, int actor,
     rb_move_finalize_card_movement(g, pl, moved, nm, dst, src,
                                    flat_state_str(m->state_change), "self");
 }
+
+/* ============================================================================
+ * R6: merged from src/ability/effects/move_missing.c (deleted).
+ * All card-movement execution now lives in this single translation unit.
+ * ============================================================================ */
+
+extern int rb_order_prompt_begin(GameState *g, int actor, const int *cards, int n,
+                                 int reverse_pool);
+extern void rb_purge_revealed_snapshot(GameState *g, int card_id);
+
+static int move_port_remove_any(GameState *g, int pl, int cid) {
+    RbPlayer *P = &g->p[pl];
+    for (int i = 0; i < P->hand.n; i++) if (P->hand.cards[i] == cid) {
+        for (int k = i; k < P->hand.n - 1; k++) P->hand.cards[k] = P->hand.cards[k + 1];
+        P->hand.n--; return 1;
+    }
+    for (int i = 0; i < P->discard.n; i++) if (P->discard.cards[i] == cid) {
+        for (int k = i; k < P->discard.n - 1; k++) P->discard.cards[k] = P->discard.cards[k + 1];
+        P->discard.n--; return 1;
+    }
+    for (int i = 0; i < P->deck.n; i++) if (P->deck.cards[i] == cid) {
+        for (int k = i; k < P->deck.n - 1; k++) P->deck.cards[k] = P->deck.cards[k + 1];
+        P->deck.n--; return 1;
+    }
+    for (int i = 0; i < P->energy.n; i++) if (P->energy.cards[i] == cid) {
+        rb_energy_remove_at(P, i); return 1;
+    }
+    for (int i = 0; i < P->live.n; i++) if (P->live.cards[i] == cid) {
+        for (int k = i; k < P->live.n - 1; k++) P->live.cards[k] = P->live.cards[k + 1];
+        P->live.n--; return 1;
+    }
+    for (int i = 0; i < P->success.n; i++) if (P->success.cards[i] == cid) {
+        for (int k = i; k < P->success.n - 1; k++) P->success.cards[k] = P->success.cards[k + 1];
+        P->success.n--; return 1;
+    }
+    for (int i = 0; i < RB_STAGE_SIZE; i++) if (P->stage[i] == cid) {
+        P->stage[i] = RB_EMPTY_SLOT;
+        P->stage_wait[i] = 0;
+        return 1;
+    }
+    return 0;
+}
+
+static int move_port_same_area(GameState *g, int pl, int cid, int area) {
+    RbPlayer *P = &g->p[pl];
+    int slot = -1;
+    if (area >= 0 && area < RB_STAGE_SIZE && P->stage[area] == RB_EMPTY_SLOT) slot = area;
+    if (slot < 0)
+        for (int i = 0; i < RB_STAGE_SIZE; i++)
+            if (P->stage[i] == RB_EMPTY_SLOT) { slot = i; break; }
+    if (slot < 0) {
+        if (P->hand.n < RB_MAX_ZONE) { P->hand.cards[P->hand.n++] = cid; return 1; }
+        rb_waitroom_add(P, cid);
+        return 1;
+    }
+    P->stage[slot] = cid;
+    P->stage_wait[slot] = 0;
+    g->stage_arrived[pl][slot] = 1;
+    return 1;
+}
+
+static int cmf_effect_deck_pos(const AbilityEffect *e) {
+    const char *v = rb_effect_extra(e, "position");
+    if (!v || !*v) return -1;
+    for (const char *p = v; *p; p++)
+        if (*p < '0' || *p > '9') return -1;
+    long n = strtol(v, NULL, 10);
+    if (n <= 0) return 0;
+    if (n - 1 > RB_MAX_ZONE) n = (long)RB_MAX_ZONE + 1;
+    return (int)(n - 1);
+}
+
+static int cmf_distinct_dedupe(const AbilityEffect *e) {
+    const char *v = rb_effect_extra(e, "distinct");
+    if (!v) return 0;
+    return !strcmp(v, "card_name") || !strcmp(v, "true") || !strcmp(v, "distinct");
+}
+
+int rb_dedupe_by_normalized_name(const int *items, int n, int *out, int max);
+
+static int cmf_zone_is_deck_dest(const char *destination) {
+    if (!destination) return 0;
+    return !strcmp(destination, "deck") ||
+           !strcmp(destination, "deck_top") ||
+           !strcmp(destination, "deck_bottom");
+}
+
+static int cmf_zone_is_order_eligible_source(const char *source,
+                                             const AbilityEffect *e) {
+    if (!source || !*source) return 0;
+    if (!strcmp(source, "discard") ||
+        !strcmp(source, "selected_cards") ||
+        !strcmp(source, "hand") ||
+        !strcmp(source, "under_member")) return 1;
+    if (!strcmp(source, "looked_at")) return cmf_extra_true(e, "all");
+    return 0;
+}
+
+int rb_move_maybe_prompt_deck_order(GameState *g, int actor, const AbilityEffect *e,
+                                   const int *taken, int n_taken) {
+    if (getenv("RB_MOVE_DEBUG") && e)
+        fprintf(stderr, "[ORDER_PROMPT] n_taken=%d dest=%s src=%s po=%s\n", n_taken,
+                rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "-", rb_effect_source_str(e) ? rb_effect_source_str(e) : "-",
+                rb_effect_extra(e, "placement_order") ? rb_effect_extra(e, "placement_order") : "-");
+    if (!g || !e || !taken) return 0;
+    if (n_taken <= 1) return 0;
+    if (!cmf_zone_is_deck_dest(rb_effect_dest_str(e))) return 0;
+    const char *source = (rb_effect_source_str(e) && rb_effect_source_str(e)[0]) ? rb_effect_source_str(e) : "";
+    if (!cmf_zone_is_order_eligible_source(source, e)) return 0;
+    const char *po = rb_effect_extra(e, "placement_order");
+    if (!po || strcmp(po, "any_order") != 0) return 0;
+    extern void rb_order_prompt_set_to_bottom(int v);
+    rb_order_prompt_set_to_bottom(!strcmp(rb_effect_dest_str(e), "deck_bottom"));
+    if (rb_order_prompt_begin(g, actor, taken, n_taken,
+                             !strcmp(source, "hand") ? 1 : 0)) {
+        int relay = !strcmp(source, "selected_cards") ||
+                    !strcmp(source, "those_cards") ||
+                    !strcmp(source, "recently_moved") ||
+                    !strcmp(source, "preceding_moved");
+        if (relay)
+            for (int i = 0; i < n_taken; i++) move_port_remove_any(g, actor, taken[i]);
+        return 1;
+    }
+    return 0;
+}
+
+void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e) {
+    if (!g || !e) return;
+    const char *source = (rb_effect_source_str(e) && rb_effect_source_str(e)[0]) ? rb_effect_source_str(e) : "";
+    const char *destination = rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "discard";
+    int raw_count = e->count;
+    if (raw_count < 0 && cmf_extra_true(e, "self_cost") &&
+        !cmf_extra_true(e, "all") && !cmf_extra_true(e, "multiple_targets"))
+        raw_count = 1;
+    if (raw_count < 0 && rb_effect_has_dynamic_count(e))
+        raw_count = rb_effect_count(g, actor, g->activating_card, e, g->last_draw_count);
+    int place_count = raw_count < 0 ? RB_MAX_ZONE : raw_count;
+
+    if ((e->target && !strcmp(e->target, "both")) ||
+        (e->target && !strcmp(e->target, "deck") && cmf_extra_true(e, "multiple_targets"))) {
+        rb_move_execute_move_cards_both(g, actor, e);
+        return;
+    }
+
+    int pl = actor;
+    if (e->target && !strcmp(e->target, "opponent")) pl = actor ^ 1;
+    if (pl < 0 || pl > 1) pl = actor;
+    int vacated_at_entry = g->baton_last_vacated_area[pl];
+
+    if (!strcmp(destination, "empty_area")) {
+        int tp = rb_resolve_target_player(g, e->target ? e->target : "self");
+        if (tp < 0 || tp > 1) tp = actor;
+        int any_empty = 0;
+        for (int i = 0; i < RB_STAGE_SIZE; i++)
+            if (g->p[tp].stage[i] == RB_EMPTY_SLOT) { any_empty = 1; break; }
+        if (!any_empty) return;
+    }
+
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
+    if (!ids) return;
+#else
+    int ids[RB_MAX_ZONE];
+#endif
+    int n = rb_move_resolve_cards_from_source(g, actor, e, raw_count, ids, RB_MAX_ZONE);
+    if (getenv("RB_MOVE_DEBUG")) {
+        fprintf(stderr, "[MCARD] actor=%d pl=%d source='%s' dest='%s' raw=%d n=%d first=%d target='%s' pending=%d\n",
+                actor, pl, source, destination, raw_count, n, n > 0 ? ids[0] : -1,
+                e->target ? e->target : "-", rb_has_pending_choice(g));
+        if (n > 1) {
+            fprintf(stderr, "[MCARD_IDS]");
+            for (int mi = 0; mi < n; mi++) fprintf(stderr, " %d", ids[mi]);
+            fprintf(stderr, "\n");
+        }
+    }
+    if (rb_has_pending_choice(g)) return;
+
+    if (n <= 0) {
+        if (e->is_optional) g->queue.last_optional_cost_result = 2;
+        if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
+            if (e->is_optional) g->queue.entries[g->queue.cur].optional_cost_result = 0;
+            if (g->queue.entries[g->queue.cur].optional_moves_all_moved >= 1)
+                g->queue.entries[g->queue.cur].optional_moves_all_moved = 2;
+        }
+        return;
+    }
+    if (e->is_optional) g->queue.last_optional_cost_result = 1;
+
+    if (rb_move_maybe_prompt_deck_order(g, pl, e, ids, n)) return;
+
+    if (cmf_distinct_dedupe(e)) {
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, deduped, RB_MAX_ZONE);
+        if (!deduped) return;
+#else
+        int deduped[RB_MAX_ZONE];
+#endif
+        int dn = rb_dedupe_by_normalized_name(ids, n, deduped, RB_MAX_ZONE);
+        if (dn < place_count && raw_count > 0) return;
+        for (int i = 0; i < dn; i++) ids[i] = deduped[i];
+        n = dn;
+    }
+
+    int source_is_relay = !strcmp(source, "selected_cards") ||
+                          !strcmp(source, "those_cards") ||
+                          !strcmp(source, "recently_moved") ||
+                          !strcmp(source, "preceding_moved") ||
+                          !strcmp(source, "revealed_cards");
+    const char *state = rb_effect_extra(e, "state_change");
+    int is_max = cmf_extra_true(e, "max");
+    int allow_occupied = cmf_extra_true(e, "allow_occupied_stage");
+    int under_self = cmf_extra_true(e, "under_self");
+    int deck_pos = cmf_effect_deck_pos(e);
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[DECK_POS] pos=%d dest='%s' src='%s'\n",
+                deck_pos, destination ? destination : "-", source ? source : "-");
+    int vacated = g->baton_last_vacated_area[pl];
+    if (vacated < 0) vacated = vacated_at_entry;
+    int baton_self_tgt = cmf_extra_true(e, "self_target") ||
+                         (e->self_target_field[0] &&
+                          !strcmp(e->self_target_field, "true"));
+    if (vacated < 0 && !strcmp(destination, "under_member") &&
+        !strcmp(source, "discard") && baton_self_tgt && e->condition) {
+        int baton_cond = 0;
+        for (uint32_t ci = 0; ci < e->condition->n_fields; ci++)
+            if (!strcmp(e->condition->fields[ci].key, "baton_touch_trigger") &&
+                e->condition->fields[ci].v.tag == RB_TAG_TRUE) baton_cond = 1;
+        if (baton_cond) {
+            int arriving = g->baton_touch_arriving_card_id;
+            for (int s = 0; arriving >= 0 && s < RB_STAGE_SIZE; s++)
+                if (g->p[pl].stage[s] == arriving) { vacated = s; break; }
+            if (getenv("RB_MOVE_DEBUG"))
+                fprintf(stderr, "[BATON_UNDER] arriving=%d vacated=%d\n", arriving, vacated);
+        }
+    }
+
+    if (!strcmp(destination, "stage") && !allow_occupied) {
+        int any_empty = 0;
+        for (int i = 0; i < RB_STAGE_SIZE; i++)
+            if (g->p[pl].stage[i] == RB_EMPTY_SLOT) { any_empty = 1; break; }
+        if (!any_empty) {
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, staged, RB_MAX_ZONE);
+            if (!staged) return;
+#else
+            int staged[RB_MAX_ZONE];
+#endif
+            for (int i = 0; i < n; i++) { rb_waitroom_add(&g->p[pl], ids[i]); staged[i] = ids[i]; }
+            rb_move_finalize_card_movement(g, actor, staged, n, destination, source,
+                                           state, e->target);
+            return;
+        }
+    }
+
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, moved, RB_MAX_ZONE);
+    if (!moved) return;
+#else
+    int moved[RB_MAX_ZONE];
+#endif
+    int nm = 0;
+    for (int i = 0; i < n; i++) {
+        int cid = ids[i];
+        if (source_is_relay && strcmp(source, "revealed_cards") != 0)
+            move_port_remove_any(g, pl, cid);
+        if (rb_move_maybe_prompt_success_replacement(g, pl, cid, destination, e->target)) return;
+        int placed = 0;
+        if (!strcmp(destination, "same_area")) {
+            placed = move_port_same_area(g, pl, cid, vacated);
+        } else if (cmf_zone_is_deck_dest(destination) && deck_pos >= 0 && !is_max) {
+            RbBag *deck = &g->p[pl].deck;
+            if (deck->n < RB_MAX_ZONE) {
+                int idx = deck_pos < deck->n ? deck_pos : deck->n;
+                for (int k = deck->n; k > idx; k--) deck->cards[k] = deck->cards[k - 1];
+                deck->cards[idx] = cid;
+                deck->n++;
+                placed = 1;
+            }
+        } else if (!strcmp(destination, "deck_top_or_bottom")) {
+            if (getenv("RB_MOVE_DEBUG"))
+                fprintf(stderr, "[MOVE_TB] i=%d n=%d cid=%d source='%s' dest='%s' optional=%d target='%s' raw_count=%d\n",
+                        i, n, cid, source ? source : "-", destination,
+                        e->is_optional ? 1 : 0, e->target ? e->target : "-", raw_count);
+            rb_move_prompt_deck_top_or_bottom(g, actor, cid, e->target, source, e->is_optional);
+            g->queue.resume_eff = e;
+            g->queue.resume_actor = actor;
+            return;
+        } else if (!strcmp(destination, "energy_zone") &&
+                   !strcmp(source, "under_member")) {
+            moved[nm++] = cid;
+            continue;
+        } else {
+            int r = rb_move_place_card_with_stage_choice(g, actor, -1, e->target,
+                cid, destination, vacated, is_max, place_count, state, deck_pos, source,
+                allow_occupied, under_self);
+            if (r == 1) return;
+            placed = (r == 0);
+        }
+        if (!placed) {
+            rb_place_card_in_zone(g, pl, cid,
+                                  !strcmp(source, "those_cards") ? "discard" : source, -1);
+            continue;
+        }
+        rb_mods_clear_card(&g->mods, cid);
+        if (strcmp(source, "revealed_cards") != 0)
+            rb_purge_revealed_snapshot(g, cid);
+        moved[nm++] = cid;
+    }
+    if (nm > 0)
+        rb_move_finalize_card_movement(g, actor, moved, nm, destination, source,
+                                       state, e->target);
+    if (nm > 0)
+        rb_trigger_auto_abilities_for_movement(g, actor);
+}
+
+int rb_move_resolve_source_looked_at(GameState *g, int actor, AbilityEffect *e, int use_p2,
+                                      int count, int *out_ids, int max) {
+    if (!g || !e || !out_ids || max <= 0 || actor < 0 || actor > 1) return 0;
+    int pl = use_p2 ? 1 : 0;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, cards, RB_MAX_ZONE);
+    RB_TIGHT_HEAP_ARRAY(int, matching, RB_MAX_ZONE);
+    if (!cards || !matching) return 0;
+#else
+    int cards[RB_MAX_ZONE], matching[RB_MAX_ZONE];
+#endif
+    int nm = 0;
+    int n = rb_looked_at_pool(pl, cards, RB_MAX_ZONE);
+    int is_all = e->count < 0;
+    { const char *rb_xv = rb_effect_extra(e, "all"); if (rb_effect_has_extra(e, "all") && rb_xv) is_all |= !strcmp(rb_xv, "true") || !strcmp(rb_xv, "1"); }
+    for (int i = 0; i < n; i++)
+        if (rb_move_looked_at_matches(g, cards[i], e)) matching[nm++] = cards[i];
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[LOOKED_MOVE] pool=%d match=%d count=%d all=%d dest='%s' ct='%s' first=%d\n",
+                n, nm, count, is_all, rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "-",
+                e->card_type_field[0] ? e->card_type_field : "-",
+                n > 0 ? cards[0] : -1);
+    int take = is_all ? nm : (count < nm ? count : nm);
+    if (take > max) take = max;
+    if (take <= 0) return 0;
+    if (e->is_optional) {
+        extern int rb_queue_ensure_current_entry(GameState *g, const char *player_id);
+        rb_queue_ensure_current_entry(g, actor == 0 ? "p1" : "p2");
+        rb_move_prompt_card_selection(g, actor, "looked_at", take, 1, e);
+        const char *dest = rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "discard";
+        char desc[128];
+        snprintf(desc, sizeof(desc), "Move up to %d looked-at card(s) to %s?", take, dest);
+        rb_choice_set_description(&g->queue.pending, desc);
+        if (e->card_type_field[0])
+            snprintf(g->queue.pending.card_type, sizeof(g->queue.pending.card_type), "%s", e->card_type_field);
+        g->queue.pending.cost_limit = rb_move_resolve_cost_limit_reference(g, e);
+        snprintf(g->queue.pending.cost_limit_op, sizeof(g->queue.pending.cost_limit_op), "<=");
+        { const char *rb_xv = rb_effect_extra_any(e, (const char *const[]){"cost_limit_operator", "cost_operator"}, 2); if ((rb_xv != NULL)) snprintf(g->queue.pending.cost_limit_op, sizeof(g->queue.pending.cost_limit_op), "%s", rb_xv); }
+        snprintf(g->queue.pending.target_player_id, sizeof(g->queue.pending.target_player_id), "%s", pl ? "p2" : "p1");
+        g->n_recently_moved = 0;
+        g->n_those_cards = 0;
+        g->queue.resume_mode = 6;
+        g->queue.resume_eff = e;
+        g->queue.resume_actor = actor;
+        g->queue.resume_draw_target = pl;
+        g->queue.resume_draw_count = take;
+        g->queue.resume_draw_self_id = 0;
+        return 0;
+    }
+    int taken = 0;
+    for (int i = 0; i < take; i++)
+        if (rb_look_remove(pl, matching[i])) out_ids[taken++] = matching[i];
+    return taken;
+}
+
+int rb_move_ask_optional_move_gate(GameState *g, int actor, AbilityEffect *e,
+                                    const char *source_zone_str,
+                                    const char *desc_en, const char *desc_ja) {
+    if (!g || !e || !source_zone_str) return 0;
+    if (!e->is_optional) return 0;
+    if (!rb_move_optional_gate_source(source_zone_str)) return 0;
+    if (g->queue.cur >= 0 && g->queue.cur < RB_QUEUE_DEPTH) {
+        if (g->queue.resume_mode == 5) return 0;
+    }
+    int pl = actor;
+    if (e->target && !strcmp(e->target, "opponent")) pl = actor ^ 1;
+    RbPlayer *P = &g->p[pl];
+    int available = 0;
+    if (!strcmp(source_zone_str, "energy_deck")) available = P->energy_deck.n;
+    else if (!strcmp(source_zone_str, "deck") || !strcmp(source_zone_str, "deck_top") || !strcmp(source_zone_str, "deck_bottom")) available = P->deck.n;
+    else if (!strcmp(source_zone_str, "energy")) available = P->energy.n;
+    else available = 1;
+    if (available == 0) return 0;
+    (void)desc_ja;
+    rb_emit_choice(g, actor, RB_CHOICE_SELECT_TARGET, NULL, NULL, 1, 1, "pay_optional_cost");
+    rb_queue_pause_for_choice(g, &g->queue.pending);
+    rb_choice_set_description(&g->queue.pending, desc_en);
+    rb_choice_set_route(&g->queue.pending, RB_ROUTE_OPTIONAL_COST);
+    g->queue.resume_mode = 5;
+    g->queue.resume_actor = actor;
+    return 1;
+}

@@ -5312,6 +5312,13 @@ int rb_get_selection_indices_filter(const int *cards, int n, const RbCardFilter 
 
 /* R5 tombstone: `g_deferred_conditional_gate` moved to
    RbResolverState.in_flight.deferred_conditional_gate. */
+/* R6: explicit card-movement cause (replaces static depth-counter guessing in move.c). */
+typedef enum {
+    RB_MOVE_CAUSE_EFFECT = 0,
+    RB_MOVE_CAUSE_COST   = 1,
+    RB_MOVE_CAUSE_RULE   = 2
+} RbMoveCause;
+
 int rb_executor_has_executor_type(int at);
 
 /* ── Raw choice route (Rust `ChoiceRoute::Raw`) ─────────────────────────────
