@@ -821,10 +821,26 @@ static void resolve_gain_resource_targets(GameState *g, int who,
     int has_sel  = (tc>=0) || distinct;
     int from_sel = extra_true(e,"target_from_selection");
     int multi    = extra_true(e,"multiple_targets");
-    int nsel     = g->n_selected_cards;
+    /* resource.rs:759-780 selected_for_current -- the accumulated selection
+       pre-filtered to THIS effect's `characters`, preventing cross-character
+       leakage in sequential chains. Tiny Stars PL!SP-bp1-024-L ab#0 is four
+       gain_resource leaves (澁谷かのん blade+heart05, 唐可可 blade+heart01):
+       C reused the whole accumulated selection [kanon, keke] for the last
+       heart and clamped to final_count=1, landing heart01 on kanon instead of
+       keke. Keep `nsel_all` for the candidate-exclusion flag (Rust's `exclude`
+       uses all_selected), and `sel_ids`/`nsel` for recipient shortcuts. */
+    const char *sel_chars = rb_effect_extra(e, "characters");
+    int sel_ids[RB_MISC_MAX_TARGETS];
+    int nsel_all = g->n_selected_cards;
+    int nsel = 0;
+    for (int i = 0; i < nsel_all && nsel < RB_MISC_MAX_TARGETS; i++) {
+        int cid = g->selected_cards[i];
+        if (sel_chars && *sel_chars && !rb_card_matches_characters(cid, &sel_chars, 1)) continue;
+        sel_ids[nsel++] = cid;
+    }
     if (getenv("RB_MOVE_DEBUG"))
-        fprintf(stderr, "[GAIN_SEL] kind=%d tc=%d distinct=%d from_sel=%d multi=%d nsel=%d act=%d host=%d\n",
-                kind, tc, distinct, from_sel, multi, nsel, activating, g->activating_card);
+        fprintf(stderr, "[GAIN_SEL] kind=%d tc=%d distinct=%d from_sel=%d multi=%d nsel=%d/%d act=%d host=%d\n",
+                kind, tc, distinct, from_sel, multi, nsel, nsel_all, activating, g->activating_card);
 
     /* resource.rs:1731-1758 selection_targets_still_valid -- a raw selection is
        a valid RECIPIENT set only while each selected card still sits in a
@@ -835,7 +851,7 @@ static void resolve_gain_resource_targets(GameState *g, int who,
        (parity_cost_and_effect O2: maki's ブレード×3 went to the recovered card). */
     int sel_valid = (nsel > 0);
     for (int i = 0; i < nsel && sel_valid; i++) {
-        int cid = g->selected_cards[i];
+        int cid = sel_ids[i];
         int still = 0;
         for (int q = 0; q < RB_STAGE_SIZE; q++)
             if (g->p[who].stage[q] == cid) { still = 1; break; }
@@ -868,23 +884,23 @@ static void resolve_gain_resource_targets(GameState *g, int who,
     int nc = 0;
     if (has_blade_filter || is_all)
         nc = collect_stage_candidates(g,who,e,exclude_self_id,
-                                      (has_sel && nsel>0) && !extra_true(e,"same_name"),
+                                      (has_sel && nsel_all>0) && !extra_true(e,"same_name"),
                                       cand, RB_MISC_MAX_TARGETS);
 
     /* blade targets */
     if(from_sel){
         for(int i=0;i<nsel && out->n_blade<RB_MISC_MAX_TARGETS;i++)
-            out->blade[out->n_blade++]=g->selected_cards[i];
+            out->blade[out->n_blade++]=sel_ids[i];
     } else if(tc>=0){
         if(nsel>0 && nc==0)
             for(int i=0;i<nsel && out->n_blade<tc;i++)
-                out->blade[out->n_blade++]=g->selected_cards[i];
+                out->blade[out->n_blade++]=sel_ids[i];
         else
             for(int i=0;i<nc && out->n_blade<tc;i++)
                 out->blade[out->n_blade++]=cand[i];
     } else if(nsel>0 && !distinct && sel_valid){
         for(int i=0;i<nsel && out->n_blade<RB_MISC_MAX_TARGETS;i++)
-            out->blade[out->n_blade++]=g->selected_cards[i];
+            out->blade[out->n_blade++]=sel_ids[i];
     } else if(nc==0 && tc<0 && !is_all && exclude_self_id<0){
         /* resource.rs:1602-1621 -- blade_targets EMPTY, no target_count and not
            exclude_self: the SELF fallback, i.e. this member only. Deliberately
@@ -983,7 +999,7 @@ static void resolve_gain_resource_targets(GameState *g, int who,
         out->heart[out->n_heart++]=activating;
     } else if(from_sel){
         for(int i=0;i<nsel && out->n_heart<RB_MISC_MAX_TARGETS;i++)
-            out->heart[out->n_heart++]=g->selected_cards[i];
+            out->heart[out->n_heart++]=sel_ids[i];
     } else if(nsel>0 && !distinct && sel_valid && !per_unit){
         /* The preceding step's pick IS the heart target -- Rust's heart branch
            (resource.rs:2011-2024) takes `selected_for_current` whenever the
@@ -999,7 +1015,7 @@ static void resolve_gain_resource_targets(GameState *g, int who,
            `multi` adds the activating member only in Rust's use_raw arm
            (resource.rs:1997-2008), i.e. when no selection filter is set. */
         for(int i=0;i<nsel && out->n_heart<RB_MISC_MAX_TARGETS;i++)
-            out->heart[out->n_heart++]=g->selected_cards[i];
+            out->heart[out->n_heart++]=sel_ids[i];
         if(multi && !has_sel && activating>=0 && !is_selected_card(g,activating) &&
            out->n_heart < RB_MISC_MAX_TARGETS)
             out->heart[out->n_heart++]=activating;
