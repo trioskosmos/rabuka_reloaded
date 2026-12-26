@@ -117,8 +117,8 @@ static    TestGame game;
     test_game_new(&game);
     int member = test_new_id(&game, "PL!-sd1-010-SD");
     int live = test_new_id(&game, "PL!N-bp1-027-L");
-    rb_look_add(0, member);
-    rb_look_add(0, live);
+    rb_look_add(&game.state, 0, member);
+    rb_look_add(&game.state, 0, live);
     AbilityEffect effect = {0};
     rb_effect_set_action_str(&effect, "move_cards");
     rb_effect_set_source_str(&effect, "looked_at");
@@ -128,14 +128,14 @@ static    TestGame game;
     rb_execute_effect_ex(&game.state, 0, &effect, -1);
     CHECK(test_zone_has_id(&game, 0, "hand", member), "looked-at selection moves the matching card");
     int pool[8];
-    CHECK_EQ(rb_looked_at_pool(0, pool, 8), 1, "unselected looked-at card remains in the pool");
+    CHECK_EQ(rb_looked_at_pool(&game.state, 0, pool, 8), 1, "unselected looked-at card remains in the pool");
     rb_effect_set_source_str(&effect, "looked_at_remaining");
     rb_effect_set_dest_str(&effect, "discard");
     effect.count = -1;
     effect.card_type_field[0] = '\0';
     rb_execute_effect_ex(&game.state, 0, &effect, -1);
     CHECK(test_zone_has_id(&game, 0, "discard", live), "looked-at remainder uses requested destination");
-    CHECK_EQ(rb_looked_at_pool(0, pool, 8), 0, "looked-at remainder is consumed exactly once");
+    CHECK_EQ(rb_looked_at_pool(&game.state, 0, pool, 8), 0, "looked-at remainder is consumed exactly once");
 }
 
 int main(void) {

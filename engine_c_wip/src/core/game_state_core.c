@@ -1235,7 +1235,7 @@ void rb_game_destroy(GameState *g) {
     extern void rb_queue_clear(RbAbilityQueue *q);
     extern void rb_rules_forget(GameState *g);
     extern int  rb_all_blade_timing_clear(const GameState *g);
-    extern void rb_look_reset_all(void);
+    extern void rb_look_reset_all(GameState *g);
     extern void rb_seq_keep_drop_all(GameState *g);
     extern int  rb_seq_keep_contains(const GameState *g, const AbilityEffect *e);
     extern int  rb_detached_trees_snapshot(const AbilityEffect **out, int cap);
@@ -1358,7 +1358,8 @@ void rb_game_destroy(GameState *g) {
     rb_rules_forget(g);
     rb_seq_keep_drop_all(g);
     rb_all_blade_timing_clear(g);
-    rb_look_reset_all();
+    rb_look_reset_all(g);
+    rb_look_tx_reset(g);
     rb_deck_refresh_pending_reset();
 
     /* Deferred sub-costs: owned deep clones NOT covered by rb_queue_clear. */

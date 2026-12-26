@@ -47,8 +47,8 @@
  * read-only accessors are the whole of the production surface this suite needs;
  * writing through the returned pointer would make it an alias, which is the
  * defect. */
-const AbilityEffect *rb_look_slot_pending_select(void);
-const AbilityEffect *rb_look_slot_reprompt_followup(void);
+const AbilityEffect *rb_look_slot_pending_select(const GameState *g);
+const AbilityEffect *rb_look_slot_reprompt_followup(const GameState *g);
 
 static int failures;
 
@@ -106,17 +106,17 @@ static void test_fresh_offer_shares_one_node(void)
 
     rb_effect_select(&tg.state, 0, &select);
     CHECK(rb_has_pending_choice(&tg.state), "select opens its prompt");
-    const AbilityEffect *parked = rb_look_slot_pending_select();
+    const AbilityEffect *parked = rb_look_slot_pending_select(&tg.state);
     CHECK(parked == &select, "the parked select is the executed node itself");
     CHECK(tg.state.queue.resume_eff == &select,
           "queue.resume_eff holds the SAME node: one owner, not two");
-    CHECK(rb_look_slot_pending_select() == rb_look_slot_reprompt_followup() ||
-          rb_look_slot_reprompt_followup() == NULL,
+    CHECK(rb_look_slot_pending_select(&tg.state) == rb_look_slot_reprompt_followup(&tg.state) ||
+          rb_look_slot_reprompt_followup(&tg.state) == NULL,
           "a plain select parks no follow-up");
 
     int indices[2] = {0, 1};
     rb_resume_with_choice_indices(&tg.state, indices, 2);
-    CHECK(rb_look_slot_pending_select() == NULL,
+    CHECK(rb_look_slot_pending_select(&tg.state) == NULL,
           "the parked slot is cleared when the offer is consumed");
 }
 
@@ -163,16 +163,16 @@ static void test_repark_shares_one_node_with_resume_eff(void)
 
     rb_execute_effect_ex(&tg.state, 0, &parent, -1);
     CHECK(rb_has_pending_choice(&tg.state), "the looked-at max select opens");
-    CHECK(rb_look_slot_pending_select() == &select,
+    CHECK(rb_look_slot_pending_select(&tg.state) == &select,
           "first offer parks the select node as-is");
 
     int one[1] = {0};                       /* take 1 of 3; max wants more */
     rb_resume_with_choice_indices(&tg.state, one, 1);
     CHECK(rb_has_pending_choice(&tg.state),
           "a max select re-presents the leftover pool (the re-prompt path ran)");
-    CHECK(rb_look_slot_pending_select() != NULL,
+    CHECK(rb_look_slot_pending_select(&tg.state) != NULL,
           "the re-prompt parks the select again");
-    CHECK(rb_look_slot_pending_select() == tg.state.queue.resume_eff,
+    CHECK(rb_look_slot_pending_select(&tg.state) == tg.state.queue.resume_eff,
           "after the re-park the slot and resume_eff are ONE node -- this is the "
           "identity that makes an owning clone of the slot alone a use-after-free");
 
@@ -215,16 +215,16 @@ static void test_followup_shares_one_node_with_resume_after_look(void)
 
     rb_execute_effect_ex(&tg.state, 0, &parent, -1);
     CHECK(rb_has_pending_choice(&tg.state), "look-and-select opens its prompt");
-    CHECK(rb_look_slot_pending_select() == &select,
+    CHECK(rb_look_slot_pending_select(&tg.state) == &select,
           "the select action is parked as-is (an alias into the parent tree)");
     CHECK(tg.state.queue.resume_eff == &select,
           "resume_eff holds that same node");
-    CHECK(rb_look_slot_reprompt_followup() == &followup,
+    CHECK(rb_look_slot_reprompt_followup(&tg.state) == &followup,
           "the follow-up is parked as-is");
     CHECK(tg.state.queue.resume_after_look == &followup,
           "resume_after_look holds the SAME follow-up node -- an owning clone of "
           "either slot alone would again be a second owner of one tree");
-    CHECK(extra_of(rb_look_slot_reprompt_followup(), "nothing_here") == NULL,
+    CHECK(extra_of(rb_look_slot_reprompt_followup(&tg.state), "nothing_here") == NULL,
           "the parked follow-up is readable");
 
     rb_clear_pending_choice(&tg.state);

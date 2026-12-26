@@ -132,7 +132,8 @@ int test_utf8_roundtrip(const char *path, const char *s)
 void test_game_new(TestGame *tg){
     memset(tg,0,sizeof(*tg));
     tg->state.cost_tx.deferred_host = -1;
-    rb_look_reset_all();
+    rb_look_tx_reset(&tg->state);
+    rb_look_reset_all(&tg->state);
     /* Module-static deck-refresh pending flags (modifiers.c): a fresh game
        must not inherit a refresh marker from the previous fixture/trace. */
     rb_deck_refresh_pending_reset();

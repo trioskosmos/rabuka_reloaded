@@ -94,7 +94,7 @@ void rb_remove_revealed_card(GameState *g, int card_id);
 void rb_remove_revealed_cost_card(GameState *g, int card_id);
 void rb_remove_from_source_hands(GameState *g, const int *card_ids, int n_ids);
 /* LookAndSelect `reveal=true` provenance (src/ability/effects/look.c). */
-int  rb_look_consume_reveal_taken(int cid);
+int  rb_look_consume_reveal_taken(GameState *g, int cid);
 /* Defined in src/ability/util.c; not declared in rabuka.h. */
 int  rb_dedupe_by_normalized_name(const int *items, int n, int *out, int max);
 /* Defined in src/core/zones.c; not declared in rabuka.h. Mirrors
@@ -656,7 +656,7 @@ int rb_move_looked_at_matches(GameState *g, int cid, AbilityEffect *e) {
         int is_all_move = e->count < 0;
         { const char *rb_xv = rb_effect_extra(e, "all"); if (rb_effect_has_extra(e, "all") && rb_xv &&
                 (!strcmp(rb_xv, "true") || !strcmp(rb_xv, "1"))) is_all_move = 1; }
-        const char *or_ans = rb_look_or_answer();
+        const char *or_ans = rb_look_or_answer(g);
         if (!is_all_move && !e->card_type_field[0] && or_ans &&
             !card_matches_card_type_filter(cid, or_ans)) return 0;
     }
@@ -1602,9 +1602,9 @@ int rb_move_resolve_from_looked_at(GameState *g, int use_p2, int *out_ids, int m
     *out_count = 0;
     int pl = use_p2 ? 1 : 0;
     int ids[RB_MAX_ZONE];
-    int n = rb_looked_at_pool(pl, ids, RB_MAX_ZONE);
+    int n = rb_looked_at_pool(g, pl, ids, RB_MAX_ZONE);
     for (int i = 0; i < n && *out_count < max; i++)
-        if (rb_look_remove(pl, ids[i])) out_ids[(*out_count)++] = ids[i];
+        if (rb_look_remove(g, pl, ids[i])) out_ids[(*out_count)++] = ids[i];
     return 0;
 }
 
@@ -2575,7 +2575,7 @@ int rb_move_resolve_from_revealed_cards(GameState *g, int actor, AbilityEffect *
      * PEEK case (hand copy deliberately survives) is untouched. */
     for (int i = 0; i < nt; i++) {
         int id = taken[i];
-        if (!rb_look_consume_reveal_taken(id)) continue;
+        if (!rb_look_consume_reveal_taken(g, id)) continue;
         rb_remove_card_from_physical_zones(g, id, 1);
     }
     for (int i = 0; i < nt && i < max; i++) out_ids[i] = taken[i];
@@ -4319,7 +4319,7 @@ void rb_move_execute_selected_cards_from_zone(
 static int move_place_looked_at(GameState *g, int pl, int cid, const char *destination,
                                 const AbilityEffect *e) {
     if (!strcmp(destination, "looked_at")) {
-        rb_look_add(pl, cid);
+        rb_look_add(g, pl, cid);
         return 1;
     }
     if (!strcmp(destination, "deck") || !strcmp(destination, "deck_top") ||
@@ -4380,7 +4380,7 @@ void rb_move_handle_select_cards_looked_at(
                             (ctx_discard_remaining >= 0 ? ctx_discard_remaining : 1);
     const char *rem_dest = e ? rb_effect_extra(e, "remainder_destination") : NULL;
     int cards[RB_MAX_ZONE], selected[RB_MAX_ZONE], ns = 0;
-    int n = rb_looked_at_pool(pl, cards, RB_MAX_ZONE);
+    int n = rb_looked_at_pool(g, pl, cards, RB_MAX_ZONE);
     int limit = mode == 6 ? g->queue.resume_draw_count : g->queue.pending.count;
     if (limit < 0) limit = n;
     if (n_indices > limit || n_indices > RB_MAX_ZONE) return;
@@ -4394,9 +4394,9 @@ void rb_move_handle_select_cards_looked_at(
             if (indices[j] == i) selected[ns++] = cards[i];
     for (int i = 0; i < ns; i++) {
         int cid = selected[i];
-        if (!rb_look_remove(pl, cid)) continue;
+        if (!rb_look_remove(g, pl, cid)) continue;
         if (!move_place_looked_at(g, pl, cid, destination, e)) {
-            rb_look_add(pl, cid);
+            rb_look_add(g, pl, cid);
             return;
         }
         move_track_looked_at(g, cid, e);
@@ -4407,7 +4407,7 @@ void rb_move_handle_select_cards_looked_at(
         g->queue.resume_draw_count -= ns;
         g->queue.resume_draw_self_id += ns;
     }
-    n = rb_looked_at_pool(pl, cards, RB_MAX_ZONE);
+    n = rb_looked_at_pool(g, pl, cards, RB_MAX_ZONE);
     int matching = 0;
     for (int i = 0; i < n; i++)
         if (!e || rb_move_looked_at_matches(g, cards[i], e)) matching++;
@@ -4421,18 +4421,18 @@ void rb_move_handle_select_cards_looked_at(
     int total_selected = mode == 6 ? g->queue.resume_draw_self_id : ns;
     if (!rem_dest) {
         if (!total_selected && !explicit_discard) {
-            extern int rb_look_from_deck(int pl);
-            rem_dest = rb_look_from_deck(pl) ? "deck_top" : "hand";
+            extern int rb_look_from_deck(const GameState *g, int pl);
+            rem_dest = rb_look_from_deck(g, pl) ? "deck_top" : "hand";
         } else rem_dest = discard_remaining ? "discard" : "deck_top";
     }
     if (strcmp(rem_dest, "looked_at")) {
         for (int i = 0; i < n; i++) {
             int cid = cards[i];
-            if (!rb_look_remove(pl, cid)) continue;
+            if (!rb_look_remove(g, pl, cid)) continue;
             if (move_place_looked_at(g, pl, cid, rem_dest, NULL)) {
                 if (!strcmp(rem_dest, "discard") || !strcmp(rem_dest, "waitroom"))
                     move_track_looked_at(g, cid, NULL);
-            } else rb_look_add(pl, cid);
+            } else rb_look_add(g, pl, cid);
         }
     }
     rb_clear_pending_choice(g);
@@ -4999,7 +4999,7 @@ int rb_move_resolve_source_looked_at(GameState *g, int actor, AbilityEffect *e, 
     int cards[RB_MAX_ZONE], matching[RB_MAX_ZONE];
 #endif
     int nm = 0;
-    int n = rb_looked_at_pool(pl, cards, RB_MAX_ZONE);
+    int n = rb_looked_at_pool(g, pl, cards, RB_MAX_ZONE);
     int is_all = e->count < 0;
     { const char *rb_xv = rb_effect_extra(e, "all"); if (rb_effect_has_extra(e, "all") && rb_xv) is_all |= !strcmp(rb_xv, "true") || !strcmp(rb_xv, "1"); }
     for (int i = 0; i < n; i++)
@@ -5038,7 +5038,7 @@ int rb_move_resolve_source_looked_at(GameState *g, int actor, AbilityEffect *e, 
     }
     int taken = 0;
     for (int i = 0; i < take; i++)
-        if (rb_look_remove(pl, matching[i])) out_ids[taken++] = matching[i];
+        if (rb_look_remove(g, pl, matching[i])) out_ids[taken++] = matching[i];
     return taken;
 }
 

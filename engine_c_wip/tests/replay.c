@@ -270,11 +270,11 @@ static void scenario_move_looked_at(void){
     CHECK(member>=0 && other>=0 && live>=0,"looked-at regression card identities resolve");
     if(member<0 || other<0 || live<0) return;
     test_game_new(&tg);
-    rb_look_clear(0);
-    rb_look_clear(1);
-    rb_look_add(0,live);
-    rb_look_add(0,member);
-    rb_look_add(0,other);
+    rb_look_clear(&tg.state, 0);
+    rb_look_clear(&tg.state, 1);
+    rb_look_add(&tg.state, 0,live);
+    rb_look_add(&tg.state, 0,member);
+    rb_look_add(&tg.state, 0,other);
     AbilityEffect e={0};
     e.action="move_cards"; e.source="looked_at"; e.destination="hand"; e.count=1;
     strcpy(e.card_type_field,"member_card");
@@ -282,7 +282,7 @@ static void scenario_move_looked_at(void){
     CHECK(tg.state.p[0].hand.n==1 && tg.state.p[0].hand.cards[0]==member,
           "looked-at move transfers first matching card to hand");
     int pool[8];
-    int n=rb_looked_at_pool(0,pool,8);
+    int n=rb_looked_at_pool(&tg.state, 0,pool,8);
     CHECK(n==2 && pool[0]==live && pool[1]==other,"looked-at move preserves unmatched pool order");
     CHECK(tg.state.n_recently_moved==1 && tg.state.recently_moved[0]==member,
           "looked-at move updates recently moved relay");
@@ -291,21 +291,21 @@ static void scenario_move_looked_at(void){
     rb_execute_effect_ex(&tg.state,0,&e,member);
     CHECK(tg.state.p[0].discard.n==2 && tg.state.p[0].discard.cards[0]==live &&
           tg.state.p[0].discard.cards[1]==other,"looked-at remaining moves each leftover exactly once");
-    CHECK(rb_looked_at_pool(0,pool,8)==0,"looked-at remaining empties relay pool");
+    CHECK(rb_looked_at_pool(&tg.state, 0,pool,8)==0,"looked-at remaining empties relay pool");
     rb_execute_effect_ex(&tg.state,0,&e,member);
     CHECK(tg.state.p[0].discard.n==2,"empty looked-at relay cannot duplicate cards");
     test_game_new(&tg);
-    rb_look_clear(0);
-    rb_look_clear(1);
-    rb_look_add(0,member);
-    rb_look_add(1,other);
+    rb_look_clear(&tg.state, 0);
+    rb_look_clear(&tg.state, 1);
+    rb_look_add(&tg.state, 0,member);
+    rb_look_add(&tg.state, 1,other);
     e.source="looked_at"; e.destination="hand"; e.count=1; e.target="opponent";
     rb_execute_effect_ex(&tg.state,0,&e,member);
     CHECK(tg.state.p[1].hand.n==1 && tg.state.p[1].hand.cards[0]==other && tg.state.p[0].hand.n==0,
           "opponent looked-at move uses opponent pool and destination");
-    CHECK(rb_looked_at_pool(0,pool,8)==1 && pool[0]==member,"opponent move leaves actor pool untouched");
-    rb_look_clear(0);
-    rb_look_clear(1);
+    CHECK(rb_looked_at_pool(&tg.state, 0,pool,8)==1 && pool[0]==member,"opponent move leaves actor pool untouched");
+    rb_look_clear(&tg.state, 0);
+    rb_look_clear(&tg.state, 1);
 }
 
 static void scenario_yell_draw_icons(void){

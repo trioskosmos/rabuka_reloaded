@@ -70,8 +70,8 @@
  * worked around `static` by compiling a second copy of look.c with the two
  * names macro-renamed; the accessors removed that need, so the probe now links
  * the ordinary look.o and measures the shipped object. */
-const AbilityEffect *rb_look_slot_pending_select(void);
-const AbilityEffect *rb_look_slot_reprompt_followup(void);
+const AbilityEffect *rb_look_slot_pending_select(const GameState *g);
+const AbilityEffect *rb_look_slot_reprompt_followup(const GameState *g);
 
 void __real_rb_effect_free(AbilityEffect *e);
 void __real_rb_free_ability(Ability *a);
@@ -124,9 +124,9 @@ static void ap_check_slots(const AbilityEffect *root)
         ap_report("queue.resume_eff", s, root);
     if ((s = ap_g->queue.resume_after_look) && subtree_contains(root, s))
         ap_report("queue.resume_after_look", s, root);
-    if ((s = rb_look_slot_pending_select()) && subtree_contains(root, s))
+    if ((s = rb_look_slot_pending_select(ap_g)) && subtree_contains(root, s))
         ap_report("look.g_look_pending_select", s, root);
-    if ((s = rb_look_slot_reprompt_followup()) && subtree_contains(root, s))
+    if ((s = rb_look_slot_reprompt_followup(ap_g)) && subtree_contains(root, s))
         ap_report("look.g_look_reprompt_followup", s, root);
     if ((s = ap_g->queue.target_selection_eff) && subtree_contains(root, s))
         ap_report("queue.target_selection_eff", s, root);

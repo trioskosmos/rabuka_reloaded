@@ -364,7 +364,7 @@ int rb_resolver_look_select_finalize_dest(GameState *g, int idx)
     if (!g) return -1;
     int actor = g->queue.actor >= 0 ? g->queue.actor : g->active;
     int ids[RB_MAX_ZONE];
-    int n = rb_looked_at_pool(actor, ids, RB_MAX_ZONE);
+    int n = rb_looked_at_pool(g, actor, ids, RB_MAX_ZONE);
     if (idx < 0 || idx >= n) return -1;
     int cid = ids[idx];
     const char *destination = g->queue.resume_move_destination[0]
@@ -921,7 +921,7 @@ void rb_resolver_reveal_selected_looked_at(GameState *g, const int *indices, int
         /* Rust: idx < looked_at_cards.len(), then cid = looked_at[idx] */
         int cid = -1;
         if (idx >= 0) {
-            int pool[RB_MAX_ZONE]; int n = rb_looked_at_pool(g->queue.actor, pool, RB_MAX_ZONE);
+            int pool[RB_MAX_ZONE]; int n = rb_looked_at_pool(g, g->queue.actor, pool, RB_MAX_ZONE);
             if (idx < n) cid = pool[idx];
         }
         if (cid < 0) continue;
@@ -4546,7 +4546,7 @@ void rb_resolver_handle_looked_at_selection(RbAbilityResolver *self, GameState *
     int idx = selected ? atoi(selected) : -1;
     int is_select = (g->queue.pending.card_type[0] != '\0');
     int ids[RB_MAX_ZONE];
-    int n = rb_looked_at_pool(actor, ids, RB_MAX_ZONE);
+    int n = rb_looked_at_pool(g, actor, ids, RB_MAX_ZONE);
     if (idx >=0 && idx < n) {
         int cid = ids[idx];
         if (is_select) {
@@ -6223,8 +6223,8 @@ int rb_order_prompt_begin(GameState *g, int actor, const int *cards, int n,
         for (int i = 0, j = n - 1; i < j; i++, j--) {
             int t = pool[i]; pool[i] = pool[j]; pool[j] = t;
         }
-    rb_look_clear(pl);
-    for (int i = 0; i < n; i++) rb_look_add(pl, pool[i]);
+    rb_look_clear(g, pl);
+    for (int i = 0; i < n; i++) rb_look_add(g, pl, pool[i]);
     int oa = (actor >= 0 && actor <= 1) ? actor : pl;
     if (r) {
         r->carried.order_n = 0;
@@ -6253,7 +6253,7 @@ int rb_move_handle_order_selection(GameState *g, const char *selected)
     if (pl < 0 || pl > 1)
         pl = (g->queue.actor >= 0 && g->queue.actor <= 1) ? g->queue.actor : 0;
     int pool[RB_MAX_ZONE];
-    int n = rb_looked_at_pool(pl, pool, RB_MAX_ZONE);
+    int n = rb_looked_at_pool(g, pl, pool, RB_MAX_ZONE);
     {
         const char *q = selected;
         if (*q == '+') q++;
@@ -6266,8 +6266,8 @@ int rb_move_handle_order_selection(GameState *g, const char *selected)
     if (!end || *end || end == selected || idx < 0 || idx >= n) return -1;
     if (r->carried.order_n < RB_MAX_ZONE)
         r->carried.order_cards[r->carried.order_n++] = (int16_t)pool[idx];
-    rb_look_remove(pl, pool[idx]);
-    n = rb_looked_at_pool(pl, pool, RB_MAX_ZONE);
+    rb_look_remove(g, pl, pool[idx]);
+    n = rb_looked_at_pool(g, pl, pool, RB_MAX_ZONE);
     if (n > 1) {
         int actor = (r->carried.order_actor >= 0 && r->carried.order_actor <= 1)
                         ? r->carried.order_actor : pl;
@@ -6276,7 +6276,7 @@ int rb_move_handle_order_selection(GameState *g, const char *selected)
     }
     for (int i = 0; i < n && r->carried.order_n < RB_MAX_ZONE; i++)
         r->carried.order_cards[r->carried.order_n++] = (int16_t)pool[i];
-    rb_look_clear(pl);
+    rb_look_clear(g, pl);
     RbPlayer *P = &g->p[pl];
     if (getenv("RB_MOVE_DEBUG"))
         fprintf(stderr, "[ORDER_ANS] pl=%d idx=%ld pool_n=%d order_n=%d deck_n=%d\n",
@@ -7981,7 +7981,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
            look finalize below is the look_and_select one (see
            rb_look_resume_move_answer). `eff` was captured before the pending
            choice was cleared, so its action is still readable here. */
-        extern int rb_look_take_answer_rejected(void);
+        extern int rb_look_take_answer_rejected(GameState *g);
         if (eff && rb_effect_action_str(eff) && rb_effect_action_type(eff) == RB_ACTION_MOVE_CARDS)
             rb_look_resume_move_answer(g, look_owner, mapped, n_mapped);
         else {
@@ -7994,7 +7994,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                                                      sel_before_arm);
             }
         }
-        if (rb_look_take_answer_rejected()) {
+        if (rb_look_take_answer_rejected(g)) {
             /* move/mod.rs:3070-3090 -- the per-group over-pick is an Err out of
                resume_with_choice: the ability terminates and no continuation
                runs. Report it with the C's negative return. */
@@ -8727,7 +8727,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                 if (!was_skip && saved_pending.target[0] &&
                     !strcmp(saved_pending.target, "or_card_types") &&
                     selected_idx >= 0 && selected_idx < saved_pending.n_heart_options)
-                    rb_look_record_or_answer(saved_pending.heart_options[selected_idx]);
+                    rb_look_record_or_answer(g, saved_pending.heart_options[selected_idx]);
                 int restore = (eff != NULL && saved_pending.target[0] &&
                                (!strcmp(saved_pending.target, "self_or_opponent") ||
                                 !strcmp(saved_pending.target, "selfOrOpponent")));

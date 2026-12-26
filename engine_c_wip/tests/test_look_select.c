@@ -176,7 +176,7 @@ static    TestGame tg;
           "select_action controls the offered count");
     CHECK_EQ(tg.state.p[0].deck.n, 1, "look_action drains exactly its count from deck top");
     int pool[8];
-    CHECK_EQ(rb_looked_at_pool(0, pool, 8), 3, "looked-at pool retains looked count");
+    CHECK_EQ(rb_looked_at_pool(&tg.state, 0, pool, 8), 3, "looked-at pool retains looked count");
     CHECK(pool[0] == cards[0] && pool[1] == cards[1] && pool[2] == cards[2],
           "looked-at pool preserves deck-top order");
     CHECK(tg.state.p[0].deck.n == 1 && tg.state.p[0].deck.cards[0] == cards[3],
@@ -369,7 +369,7 @@ static    TestGame tg;
     effect.count = 2;
     rb_execute_effect_ex(&tg.state, 0, &effect, -1);
     int pool[8];
-    int n = rb_looked_at_pool(0, pool, 8);
+    int n = rb_looked_at_pool(&tg.state, 0, pool, 8);
     CHECK_EQ(n, 2, "deck-bottom look takes two cards");
     CHECK(n == 2 && pool[0] == cards[1] && pool[1] == cards[2],
           "deck-bottom look preserves bottom-up order");
@@ -414,7 +414,7 @@ static    TestGame tg;
     rb_effect_set_action_str(&reveal, "reveal_until_live_card");
     rb_execute_effect_ex(&tg.state, 0, &reveal, -1);
     int pool[8];
-    int n = rb_looked_at_pool(0, pool, 8);
+    int n = rb_looked_at_pool(&tg.state, 0, pool, 8);
     CHECK(n == 2 && pool[0] == first && pool[1] == live,
           "reveal_until refreshes and retains every revealed card");
     CHECK(tg.state.p[0].deck.n == 0 && tg.state.p[0].discard.n == 0,

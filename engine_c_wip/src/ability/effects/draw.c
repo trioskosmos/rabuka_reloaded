@@ -920,8 +920,8 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
        "live_card" (rb_effect_reveal_until_target). */
     if (or_ct)
         fprintf(stderr, "[OR_GATE] or_ct='%s' answer='%s'\n", or_ct,
-                rb_look_or_answer() ? rb_look_or_answer() : "-");
-    if (or_ct && !rb_look_or_answer()) {
+                rb_look_or_answer(g) ? rb_look_or_answer(g) : "-");
+    if (or_ct && !rb_look_or_answer(g)) {
         const char *types[8]; int nt = 0;
         char buf[128];
         snprintf(buf, sizeof buf, "%s", or_ct);

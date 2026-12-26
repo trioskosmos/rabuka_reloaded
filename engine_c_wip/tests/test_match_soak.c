@@ -212,7 +212,7 @@ static void soak_dump_census(const GameState *g, const SoakCtx *ctx) {
     fprintf(stderr, "\n");
     for (int pl = 0; pl < 2; pl++) {
         int ids[RB_MAX_ZONE];
-        int n = rb_looked_at_pool(pl, ids, RB_MAX_ZONE);
+        int n = rb_looked_at_pool(g, pl, ids, RB_MAX_ZONE);
         fprintf(stderr, "[SOAK_CENSUS]   p%d.looked_at n=%d cards:", pl + 1, n);
         for (int i = 0; i < n; i++) fprintf(stderr, " %d", ids[i]);
         fprintf(stderr, "\n");
@@ -334,7 +334,7 @@ static int soak_check_state(const GameState *g, const SoakCtx *ctx,
      * validity and presence only, never against zone uniqueness. */
     for (int pl = 0; pl < 2; pl++) {
         int ids[RB_MAX_ZONE];
-        int n = rb_looked_at_pool(pl, ids, RB_MAX_ZONE);
+        int n = rb_looked_at_pool(g, pl, ids, RB_MAX_ZONE);
         if (!soak_check_holding(pl ? "p2.looked_at" : "p1.looked_at", ids, n,
                                 present, ctx, g, why, whycap)) return 0;
     }

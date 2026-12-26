@@ -318,7 +318,7 @@ static int match_select_card_candidate_count(const GameState *g, const RbChoice 
     const char *zone = ch->zone[0] ? ch->zone : "hand";
     if (!strcmp(zone, "looked_at")) {
         int ids[RB_MAX_ZONE];
-        return rb_looked_at_pool(seat, ids, RB_MAX_ZONE);
+        return rb_looked_at_pool(g, seat, ids, RB_MAX_ZONE);
     }
     if (!strcmp(zone, "under_member") || !strcmp(zone, "under")) {
         int n = 0;
@@ -351,7 +351,7 @@ static int match_target_option_count(const GameState *g, const RbChoice *ch) {
         int ids[RB_MAX_ZONE];
         int seat = g->queue.resume_look_owner;
         if (seat < 0 || seat > 1) seat = g->active;
-        int n = rb_looked_at_pool(seat, ids, RB_MAX_ZONE);
+        int n = rb_looked_at_pool(g, seat, ids, RB_MAX_ZONE);
         if (n > 0) return n;
     }
     if (ch->n_heart_options > 0) return ch->n_heart_options;

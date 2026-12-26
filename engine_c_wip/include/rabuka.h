@@ -2667,6 +2667,36 @@ typedef struct RbCostTx {
     int depth;
 } RbCostTx;
 
+#define RB_LOOK_POOL_CAP 64
+
+typedef struct RbLookPool {
+    int cards[RB_LOOK_POOL_CAP];
+    int n;
+    int from_deck;
+    int owner;
+    char origin[32];
+    int taken;
+} RbLookPool;
+
+typedef struct RbLookTx {
+    RbLookPool pool[2];
+    int  or_gate_issued;
+    char or_answer[32];
+    int  reveal_ids[RB_MAX_ZONE];
+    int  n_reveal_ids;
+    const AbilityEffect *pending_select;    /* alias, not owned */
+    const AbilityEffect *reprompt_followup; /* alias, not owned */
+    int  select_discard[2];                 /* -1 init */
+    char select_remainder[2][32];
+    int  pool_select_offered;
+    int  answer_rejected;
+    const char *reveal_ctype;               /* points at effect string */
+    int  reveal_cost_limit;                 /* -1 init */
+    const char *reveal_cost_op;
+    const AbilityEffect *or_parent;         /* alias, not owned */
+    int  or_resume;
+} RbLookTx;
+
 typedef struct GameState {
      RbPlayer p[2];
      int      stage_hearts[2][8];
@@ -3291,6 +3321,8 @@ typedef struct GameState {
        transitions (inline activation -> prompt answer -> deferred batch).
        Reset by rb_cost_tx_reset / memset + deferred_host=-1 in game init. */
     RbCostTx cost_tx;
+    /* R3e-3: look.c transient state, formerly 16 file-static globals. */
+    RbLookTx look_tx;
 } GameState;
 
 /* Packed access to GameState.state_change_from/to (1 bit per card). The
@@ -3385,14 +3417,15 @@ void rb_look_resume(GameState *g, int actor, int selected_idx, const char *desti
 void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_indices,
                             const char *destination, const char *remainder_destination,
                             int discard_remaining, int is_select);
-void rb_look_reset_all(void);
+void rb_look_tx_reset(GameState *g);
+void rb_look_reset_all(GameState *g);
 /* or_card_types gate answer (look.rs::handle_or_card_types), recorded by the
    SelectTarget answer path. */
-void rb_look_record_or_answer(const char *t);
-const char *rb_look_or_answer(void);
-int rb_look_remove(int pl, int cid);
-void rb_look_add(int pl, int cid);
-void rb_look_clear(int pl);
+void rb_look_record_or_answer(GameState *g, const char *t);
+const char *rb_look_or_answer(const GameState *g);
+int rb_look_remove(GameState *g, int pl, int cid);
+void rb_look_add(GameState *g, int pl, int cid);
+void rb_look_clear(GameState *g, int pl);
 /* Queue introspection / control (mirrors AbilityQueue methods) */
 int rb_queue_is_idle(const GameState *g);
 int rb_queue_has_entry_with_id(const GameState *g, int card_id, int ability_idx);
@@ -3905,7 +3938,7 @@ void rb_effect_reveal_until_target(GameState *g, int actor, AbilityEffect *e);
 void rb_effect_select(GameState *g, int actor, AbilityEffect *e);
 void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e);
 void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e);
-int  rb_looked_at_pool(int pl, int *out_ids, int max);
+int  rb_looked_at_pool(const GameState *g, int pl, int *out_ids, int max);
 void rb_gain_ability(GameState *g, int actor, AbilityEffect *e);
 void rb_gain_ability_from_source(GameState *g, int actor, AbilityEffect *e, int host_cid);
 /* ⛔ 2026-10-04, CORRECTED 2026-10-05: four declarations with no definition
