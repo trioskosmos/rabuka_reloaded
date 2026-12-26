@@ -298,6 +298,37 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
                     self_pl, opp_pl, P->stage[0], P->stage[1], P->stage[2],
                     P->stage_wait[0], P->stage_wait[1], P->stage_wait[2],
                     count, g->active);
+    } else if (!strcmp(reference_text, "own_waited_side_blade_total")) {
+        /* dynamic_count.rs:236-276 (PL!S-pb2-011-P＋ 桜内梨子):
+           「自分のステージの右サイドエリアと左サイドエリアにいるウェイト状態の
+           『Aqours』のメンバーが持つブレードの合計」. base_reference carries the
+           group name. The centre slot never counts (printed side areas), and
+           each contribution is the EFFECTIVE blade (printed + modifiers), not
+           the raw printed value. */
+        int self_pl = rb_dc_owner_from_card(g, host_cid, owner == 1);
+        if (host_cid < 0 || (g && g->p[0].stage[0] != host_cid &&
+                             g->p[0].stage[1] != host_cid &&
+                             g->p[0].stage[2] != host_cid &&
+                             g->p[1].stage[0] != host_cid &&
+                             g->p[1].stage[1] != host_cid &&
+                             g->p[1].stage[2] != host_cid))
+            self_pl = (owner == 0 || owner == 1) ? owner : rb_dc_self_player(g);
+        const char *group = base_reference;
+        const RbPlayer *P = &g->p[self_pl];
+        int total = 0;
+        for (int a = 0; a < RB_STAGE_SIZE; a++) {
+            if (a == 1) continue; /* centre slot excluded */
+            int cid = P->stage[a];
+            if (cid == RB_EMPTY_SLOT) continue;
+            const char *om = rb_mods_get_orientation((RbMods *)&g->mods, cid);
+            if (!P->stage_wait[a] && !(om && !strcmp(om, "wait"))) continue;
+            if (group && *group && !rb_card_matches_group_str(cid, group)) continue;
+            total += rb_effective_blade(cid, rb_modmap_val(&g->mods.blade, cid));
+        }
+        count = total > 0 ? total : 0;
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[DYN_OWN_WAIT_SIDE_BLADE] self=%d group=%s total=%d\n",
+                    self_pl, group ? group : "-", count);
     } else if (!strcmp(reference_text, "waitroom_count_below_base")) {
         /* Rule 4.12 (控え室): the waitroom is the public, unordered zone
            counted here. */
