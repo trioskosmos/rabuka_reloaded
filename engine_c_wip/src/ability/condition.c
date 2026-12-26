@@ -5302,6 +5302,18 @@ static int eval_condition_inner(const struct GameState *g, int actor, const Cond
     return eval_condition_inner_host(g, actor, -1, c);
 }
 
+/* R2 canonical evaluator: ONE entry taking an explicit RbCondCtx (mirrors
+   Rust ConditionContext<'a>). `rb_cond_skip_phase_gate_depth` is still read by
+   the internal phase gate until condition/ families migrate to ctx; ctx's
+   other fields are threaded here as the migration anchor. */
+int rb_cond_eval(const RbCondCtx *ctx, const Condition *c) {
+    if (!ctx) return 0;
+    int saved = rb_cond_skip_phase_gate_depth;
+    rb_cond_skip_phase_gate_depth = ctx->skip_phase_gate ? 1 : 0;
+    int r = eval_condition_inner_host(ctx->g, ctx->actor, ctx->host_cid, c);
+    rb_cond_skip_phase_gate_depth = saved;
+    return r;
+}
 /* A NORMAL entry point always starts with skip_phase_gate = false: a nested
    evaluation started by an effect executed from inside a constant scan gets
    its own ConditionContext in Rust, so it must not inherit the constant
@@ -5309,26 +5321,18 @@ static int eval_condition_inner(const struct GameState *g, int actor, const Cond
    calls eval_condition_inner_host directly and keeps the flag, exactly as
    Rust's nested evaluate_condition calls share one ctx. */
 int rb_eval_condition(const struct GameState *g, int actor, const Condition *c) {
-    int saved = rb_cond_skip_phase_gate_depth;
-    rb_cond_skip_phase_gate_depth = 0;
-    int r = eval_condition_inner(g, actor, c);
-    rb_cond_skip_phase_gate_depth = saved;
-    return r;
+    RbCondCtx ctx = { g, actor, -1, 0, NULL, 0, NULL, 0, NULL, 0 };
+    return rb_cond_eval(&ctx, c);
 }
 int rb_eval_condition_for_host(const struct GameState *g, int actor, int host_cid, const Condition *c) {
-    int saved = rb_cond_skip_phase_gate_depth;
-    rb_cond_skip_phase_gate_depth = 0;
-    int r = eval_condition_inner_host(g, actor, host_cid, c);
-    rb_cond_skip_phase_gate_depth = saved;
-    return r;
+    RbCondCtx ctx = { g, actor, host_cid, 0, NULL, 0, NULL, 0, NULL, 0 };
+    return rb_cond_eval(&ctx, c);
 }
-/* The same evaluation with ConditionContext::skip_phase_gate = true. Used only
-   by the constant-ability scans (see the depth counter above). */
+/* The same evaluation with skip_phase_gate = true. Used only by the
+   constant-ability scans (see the depth counter above). */
 int rb_eval_condition_for_host_skip_phase(const struct GameState *g, int actor, int host_cid, const Condition *c) {
-    rb_cond_skip_phase_gate_depth++;
-    int r = eval_condition_inner_host(g, actor, host_cid, c);
-    rb_cond_skip_phase_gate_depth--;
-    return r;
+    RbCondCtx ctx = { g, actor, host_cid, 1, NULL, 0, NULL, 0, NULL, 0 };
+    return rb_cond_eval(&ctx, c);
 }
 
 /* ── ConditionContext::allows (condition.rs) ──

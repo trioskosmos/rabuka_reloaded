@@ -108,8 +108,7 @@ int rb_find_card_stage_position(const GameState *g, int cid) {
 /* condition helpers */
 static int cond_get_cache(const Condition *c) {
     int out = 0;
-    if (rb_condition_get_cache(c, &out)) return out;
-    return 0;
+    return rb_condition_get_cache(c, &out) ? out : 0;
 }
 static const char *cond_get_group_names(const Condition *c) {
     return rb_condition_get_group_names(c);
@@ -206,31 +205,11 @@ static void overlay_release(Condition *scratch) {
     memset(&f->v, 0, sizeof(f->v));
 }
 
-/* Stable hash for condition cache key (mirrors format!("{:?}", condition) hash)
-   Use pointer + variant + field count as cheap stable key; bytecode conditions
-   are interned per ability so pointer identity is sufficient.
-
-   The body lives in compound.c (rb_cond_cache_key) because compound.c used to
-   hold a byte-identical static copy of it; this file called its own, so the two
-   implementations had to be kept in step by hand. One definition now. */
-extern int rb_cond_cache_key(const Condition *c);
-static int cond_cache_key(const Condition *c) { return rb_cond_cache_key(c); }
-
-/* The string-keyed twin of cond_cache_key, for the exported
- * rb_resolver_{cached,store}_condition_verdict entry points, whose callers hold
- * a condition TEXT rather than a decoded Condition*. FNV-1a over the text, kept
- * disjoint from the pointer-derived range (0 for "no key") by never returning
- * 0. Two texts therefore share a slot exactly when they are byte-identical,
- * which is the same equality Rust's `format!("{:?}", condition)` key buys. */
-static int cond_text_cache_key(const char *cond_text) {
-    if (!cond_text || !cond_text[0]) return 0;
-    unsigned h = 2166136261u;
-    for (const unsigned char *p = (const unsigned char *)cond_text; *p; p++) {
-        h ^= (unsigned)*p; h *= 16777619u;
-    }
-    int key = (int)(h & 0x7FFFFFFF);
-    return key == 0 ? 1 : key;
-}
+/* R2 condition cache: NO pointer-hash key. Rust's `condition_cache` is
+   SmallVec<[(Condition, bool); 2]> compared with structural PartialEq and
+   updated with `retain` + `push` (replace-and-move-to-end). Both the decoded
+   Condition* gate and the legacy text-keyed entry points share the ONE pair
+   below; a text-keyed slot has cond == NULL and text != NULL. */
 
 /* ── choice_offer_sig (resolver.rs:44) ── */
 static void choice_offer_sig(const RbChoice *ch, char *out, size_t sz) {
@@ -289,67 +268,87 @@ static int ability_is_activation(const Ability *ab) {
     return rb_resolver_current_ability_is_activation(ab);
 }
 
-/* ── resolver.rs::cached_condition_verdict ──
-   Returns 1 if cache hit, writes *out; 0 otherwise. Mirrors Option<bool>. */
-int rb_resolver_cached_condition_verdict(const GameState *g, int actor, const char *cond_text, int *result) {
-    (void)actor;
-    if (!g || !result) return 0;
-    /* String-keyed twin of the typed helper below: these entry points are handed
-       a condition TEXT, so the key is derived from that text. This used to be a
-       `(void)` no-op that always reported a miss, so nothing a string-keyed
-       caller stored was ever read back. */
-    int key = cond_text_cache_key(cond_text);
-    if (key == 0) return 0;
-    int cur = g->queue.cur;
-    if (cur < 0 || cur >= g->queue.n_entries) return 0;
-    const RbQueueEntry *e = &g->queue.entries[cur];
+/* ── resolver.rs:563-590 cached_condition_verdict / store_condition_verdict ──
+   ONE implementation for both the decoded-Condition gate and the legacy
+   text-keyed test entry points. Equality is structural (rb_condition_equal) or
+   exact text; update is `retain` + `push` (replace-and-move-to-end). */
+static int cond_cache_slot_eq(const RbQueueEntry *e, int i,
+                              const Condition *cond, const char *text) {
+    if (cond) return e->cond_cache_conds[i] && rb_condition_equal(e->cond_cache_conds[i], cond);
+    if (text) return e->cond_cache_text[i] && strcmp(e->cond_cache_text[i], text) == 0;
+    return 0;
+}
+static int cond_cache_find(const RbQueueEntry *e, const Condition *cond, const char *text) {
+    if (!e) return -1;
     for (int i = 0; i < e->n_cond_cache; i++)
-        if (e->cond_cache_keys[i] == key) { *result = e->cond_cache_vals[i]; return 1; }
-    *result = 0;
-    return 0;
+        if (cond_cache_slot_eq(e, i, cond, text)) return i;
+    return -1;
 }
-/* Internal typed version taking Condition* (faithful) */
-static int cached_condition_verdict(const GameState *g, const Condition *cond, int *out) {
-    if (!g || !cond || !out) return 0;
-    if (!cond_get_cache(cond)) return 0;
+static int cached_condition_verdict_impl(const GameState *g,
+                                         const Condition *cond, const char *text, int *out) {
+    if (!g || !out || (!cond && !text)) return 0;
     int cur = g->queue.cur;
     if (cur < 0 || cur >= g->queue.n_entries) return 0;
-    const RbQueueEntry *e = &g->queue.entries[cur];
-    int key = cond_cache_key(cond);
-    for (int i = 0; i < e->n_cond_cache; i++) if (e->cond_cache_keys[i] == key) { *out = e->cond_cache_vals[i]; return 1; }
-    return 0;
+    int idx = cond_cache_find(&g->queue.entries[cur], cond, text);
+    if (idx < 0) return 0;
+    *out = g->queue.entries[cur].cond_cache_vals[idx];
+    return 1;
 }
-static void store_condition_verdict(GameState *g, const Condition *cond, int passed) {
-    if (!g || !cond) return;
-    if (!cond_get_cache(cond)) return;
+static void store_condition_verdict_impl(GameState *g,
+                                         const Condition *cond, const char *text, int passed) {
+    if (!g || (!cond && !text)) return;
     int cur = g->queue.cur;
     if (cur < 0 || cur >= g->queue.n_entries) return;
     RbQueueEntry *e = &g->queue.entries[cur];
-    int key = cond_cache_key(cond);
-    for (int i = 0; i < e->n_cond_cache; i++) if (e->cond_cache_keys[i] == key) { e->cond_cache_vals[i] = passed ? 1 : 0; return; }
-    if (e->n_cond_cache < RB_COND_CACHE_CAP) {
-        e->cond_cache_keys[e->n_cond_cache] = key;
-        e->cond_cache_vals[e->n_cond_cache] = passed ? 1 : 0;
-        e->n_cond_cache++;
+    /* entry.condition_cache.retain(|(c, _)| c != condition); */
+    int w = 0;
+    for (int i = 0; i < e->n_cond_cache; i++) {
+        if (cond_cache_slot_eq(e, i, cond, text)) continue;
+        if (w != i) {
+            e->cond_cache_conds[w] = e->cond_cache_conds[i];
+            e->cond_cache_text[w] = e->cond_cache_text[i];
+            e->cond_cache_vals[w] = e->cond_cache_vals[i];
+        }
+        w++;
     }
+    /* entry.condition_cache.push((condition.clone(), passed)); SmallVec spills
+       past 2 in Rust; C keeps a bounded 16-slot array and evicts the oldest
+       entry on overflow rather than silently dropping the new verdict. */
+    if (w >= RB_COND_CACHE_CAP) {
+        for (int i = 1; i < RB_COND_CACHE_CAP; i++) {
+            e->cond_cache_conds[i - 1] = e->cond_cache_conds[i];
+            e->cond_cache_text[i - 1] = e->cond_cache_text[i];
+            e->cond_cache_vals[i - 1] = e->cond_cache_vals[i];
+        }
+        w = RB_COND_CACHE_CAP - 1;
+    }
+    e->cond_cache_conds[w] = cond;
+    e->cond_cache_text[w] = text;
+    e->cond_cache_vals[w] = passed ? 1 : 0;
+    e->n_cond_cache = (int16_t)(w + 1);
+}
+int rb_cached_condition_verdict(const GameState *g, const Condition *cond, int *out) {
+    if (!cond || !cond_get_cache(cond)) return 0;
+    return cached_condition_verdict_impl(g, cond, NULL, out);
+}
+void rb_store_condition_verdict(GameState *g, const Condition *cond, int passed) {
+    if (!cond || !cond_get_cache(cond)) return;
+    store_condition_verdict_impl(g, cond, NULL, passed);
+}
+static int cached_condition_verdict(const GameState *g, const Condition *cond, int *out) {
+    return rb_cached_condition_verdict(g, cond, out);
+}
+static void store_condition_verdict(GameState *g, const Condition *cond, int passed) {
+    rb_store_condition_verdict(g, cond, passed);
+}
+int rb_resolver_cached_condition_verdict(const GameState *g, int actor, const char *cond_text, int *result) {
+    (void)actor;
+    if (result) *result = 0;
+    return cached_condition_verdict_impl(g, NULL, cond_text, result);
 }
 void rb_resolver_store_condition_verdict(GameState *g, int actor, const char *cond_text, int result) {
     (void)actor;
-    if (!g) return;
-    /* resolver.rs:352-361 — store keyed on the condition, replacing any
-       previously stored verdict for the same key. */
-    int key = cond_text_cache_key(cond_text);
-    if (key == 0) return;
-    int cur = g->queue.cur;
-    if (cur < 0 || cur >= g->queue.n_entries) return;
-    RbQueueEntry *e = &g->queue.entries[cur];
-    for (int i = 0; i < e->n_cond_cache; i++)
-        if (e->cond_cache_keys[i] == key) { e->cond_cache_vals[i] = result ? 1 : 0; return; }
-    if (e->n_cond_cache < RB_COND_CACHE_CAP) {
-        e->cond_cache_keys[e->n_cond_cache] = key;
-        e->cond_cache_vals[e->n_cond_cache] = result ? 1 : 0;
-        e->n_cond_cache++;
-    }
+    store_condition_verdict_impl(g, NULL, cond_text, result);
 }
 
 /* ── resolver.rs::store_pending_choice (dedup + snapshot_requested) ── */

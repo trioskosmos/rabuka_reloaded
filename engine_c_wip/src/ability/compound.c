@@ -252,74 +252,10 @@ static int cond_is_always_true(const Condition *c) {
 static int cond_is_all_revealed(const Condition *c) {
     return c && c->variant == RB_COND_ALL_REVEALED;
 }
-/* cond_cache_key — the ONE cache key. resolver.c used to hold a byte-identical
-   static copy of this FNV-1a; it now calls this one instead. Both copies hashed
-   `variant`, `n_fields` and the low 24 bits of the pointer, so the two agreed by
-   construction and the duplication bought nothing. */
-int rb_cond_cache_key(const Condition *c) {
-    if (!c) return 0;
-    int h = 2166136261;
-    h ^= (int)c->variant; h *= 16777619;
-    h ^= (int)c->n_fields; h *= 16777619;
-    h ^= (int)(uintptr_t)c & 0xFFFFFF; h *= 16777619;
-    return h;
-}
-static int cond_cache_key(const Condition *c) { return rb_cond_cache_key(c); }
-
-/* cond_get_cache_flag — the ONE cache gate. This used to be a hand-rolled
-   re-read of the condition's "cache" field, and it disagreed with the
-   rb_condition_get_cache that resolver.c's twin used (card.c:682) on two tag
-   shapes: for RB_TAG_I64 this one reported the field ABSENT while
-   rb_condition_get_cache reported it PRESENT, and for RB_TAG_STR it was the
-   other way round. Both helpers share one `e->cond_cache_keys[]` table on the
-   current queue entry, so a disagreement let the SAME condition carry a cached
-   verdict on the resolver.c path and an uncached one on the compound.c path.
-   The Rust generator reads this field with read_bool_value
-   (condition_decoder_gen.rs: read_bool_value -> TAG_NULL/TAG_TRUE/TAG_FALSE), so
-   the divergent tags are unreachable from the shipped blobs today — which is
-   exactly why the two copies drifted unnoticed. Delegating makes the answer
-   independent of which file asks. */
-extern int rb_condition_get_cache(const Condition *c, int *out);
-static int cond_get_cache_flag(const Condition *c) {
-    int out = 0;
-    return rb_condition_get_cache(c, &out) ? out : 0;
-}
-static int cached_condition_verdict(const GameState *g, const Condition *c, int *out) {
-    if (!g || !c || !out) return 0;
-    if (!cond_get_cache_flag(c)) return 0;
-    int cur = g->queue.cur;
-    if (cur<0||cur>=g->queue.n_entries) return 0;
-    const RbQueueEntry *e=&g->queue.entries[cur];
-    int key=cond_cache_key(c);
-    for(int i=0;i<e->n_cond_cache;i++) if(e->cond_cache_keys[i]==key){*out=e->cond_cache_vals[i];return 1;}
-    return 0;
-}
-static void store_condition_verdict(GameState *g, const Condition *c, int passed){
-    if(!g||!c) return;
-    if(!cond_get_cache_flag(c)) return;
-    int cur=g->queue.cur;
-    if(cur<0||cur>=g->queue.n_entries) return;
-    RbQueueEntry *e=&g->queue.entries[cur];
-    int key=cond_cache_key(c);
-    for(int i=0;i<e->n_cond_cache;i++) if(e->cond_cache_keys[i]==key){e->cond_cache_vals[i]=passed?1:0;return;}
-    if(e->n_cond_cache<RB_COND_CACHE_CAP){e->cond_cache_keys[e->n_cond_cache]=key; e->cond_cache_vals[e->n_cond_cache]=passed?1:0; e->n_cond_cache++;}
-}
-static int conditions_equal(const Condition *a, const Condition *b){
-    if(a==b) return 1;
-    if(!a||!b) return 0;
-    if(a->variant!=b->variant||a->n_fields!=b->n_fields) return 0;
-    for(uint32_t i=0;i<a->n_fields;i++){
-        if(strcmp(a->fields[i].key,b->fields[i].key)!=0) return 0;
-        if(a->fields[i].v.tag!=b->fields[i].v.tag) return 0;
-        if(a->fields[i].v.tag==RB_TAG_STR){
-            const char *sa=a->fields[i].v.s, *sb=b->fields[i].v.s;
-            if(!sa&&!sb) continue;
-            if(!sa||!sb) return 0;
-            if(strcmp(sa,sb)!=0) return 0;
-        }
-    }
-    return 1;
-}
+/* R2: condition cache and structural equality now have ONE home each in
+   resolver.c / card.c. compound.c calls rb_cached_condition_verdict,
+   rb_store_condition_verdict and rb_condition_equal directly (no pointer-hash
+   key, no duplicate copies). */
 
 /* ── resolver transient statics (mirror AbilityResolver fields not in GameState) ── */
 static int g_last_move_moved_any = -1; /* -1 none, 0 false, 1 true (set by move_cards.rs) */
@@ -512,16 +448,16 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
             } else if(action->has_condition && !is_otherwise){
                 int same_as_prev = 0;
                 if(i>0 && repeat_actions[i-1] && repeat_actions[i-1]->has_condition && repeat_actions[i-1]->condition && action->condition){
-                    same_as_prev = conditions_equal(repeat_actions[i-1]->condition, action->condition);
+                    same_as_prev = rb_condition_equal(repeat_actions[i-1]->condition, action->condition);
                 }
                 if(same_as_prev){
                     if(condition_failed==1) continue;
                 } else {
                     const Condition *cond = action->condition;
-                    int cached=0, hit=cached_condition_verdict(g,cond,&cached);
+                    int cached=0, hit=rb_cached_condition_verdict(g,cond,&cached);
                     int passed;
                     if(hit) passed=cached;
-                    else { passed = rb_eval_condition_for_host(g,actor,host_cid,cond); store_condition_verdict(g,cond,passed); }
+                    else { passed = rb_eval_condition_for_host(g,actor,host_cid,cond); rb_store_condition_verdict(g,cond,passed); }
                     if(getenv("RB_MOVE_DEBUG"))
                         fprintf(stderr, "[SEQ_CHILD_COND] action=%s host=%d hit=%d passed=%d act=%d\n",
                                 rb_effect_action_str(action) ? rb_effect_action_str(action) : "-", host_cid, hit, passed, g->activating_card);

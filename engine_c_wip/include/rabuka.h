@@ -327,6 +327,29 @@ static inline int16_t rb_saturate_i16(int v) {
 
 /* Forward decl for condition eval (GameState defined below) */
 struct GameState;
+/* R2 explicit evaluation context (mirrors Rust ConditionContext<'a> in
+   engine/src/ability/condition/mod.rs:59). Every condition evaluator takes
+   this one context rather than guessing ambient GameState / host / phase
+   scratch. `rb_cond_eval` is the canonical entry; the rb_eval_condition*
+   functions remain thin wrappers until all call sites migrate. */
+typedef struct RbCondCtx {
+    const struct GameState *g;
+    int actor;
+    int host_cid;              /* -1 = no activating host card */
+    int skip_phase_gate;       /* ConditionContext::skip_phase_gate */
+    const int16_t *moved_cards;
+    int moved_n;
+    const int16_t *selected_cards;
+    int selected_n;
+    const char *const *selected_names;
+    int selected_n_names;
+} RbCondCtx;
+int  rb_cond_eval(const RbCondCtx *ctx, const Condition *c);
+int  rb_condition_equal(const Condition *a, const Condition *b);
+/* ONE condition cache pair (resolver.rs:563-590), structural equality,
+   retain + push. Used by both the activation gate and sequential loop. */
+int  rb_cached_condition_verdict(const struct GameState *g, const Condition *cond, int *out);
+void rb_store_condition_verdict(struct GameState *g, const Condition *cond, int passed);
 int  rb_eval_condition(const struct GameState *g, int actor, const Condition *c);
 int  rb_eval_condition_for_host(const struct GameState *g, int actor, int host_cid, const Condition *c);
 /* comparison.rs:803-838 -- the most_hearts picker's recipient list (the
@@ -1712,13 +1735,16 @@ typedef struct {
        argument as RbBag. Was int[16]: -32 B per entry, x RB_QUEUE_DEPTH. */
     int16_t trigger_moved_cards[16];
     int16_t n_trigger_moved_cards;
-#define RB_COND_CACHE_CAP 8
-    /* Keys stay int: they are text-derived hashes (cond_text_cache_key), not
-       card ids, and an int16 truncation made distinct texts collide.
-       Values are just 0/1 verdicts. */
-    int     cond_cache_keys[RB_COND_CACHE_CAP];
-    int16_t cond_cache_vals[RB_COND_CACHE_CAP];
-    int16_t n_cond_cache;
+#define RB_COND_CACHE_CAP 16
+    /* Rust: condition_cache: SmallVec<[(Condition, bool); 2]> with structural
+       PartialEq equality and `retain` + `push` (replace-and-move-to-end).
+       C stores borrowed pointers to decoded conditions (they live in the card
+       DB for the whole game); text-keyed callers carry cond == NULL + text.
+       NO pointer-hash key: equality is rb_condition_equal / strcmp on text. */
+    const Condition *cond_cache_conds[RB_COND_CACHE_CAP];
+    const char      *cond_cache_text[RB_COND_CACHE_CAP];
+    int16_t          cond_cache_vals[RB_COND_CACHE_CAP];
+    int16_t          n_cond_cache;
     char player_id[16];
     char choice_player_id[16];
     /* Resolver-owned Selection, part 1: the per-entry `selection.cards`

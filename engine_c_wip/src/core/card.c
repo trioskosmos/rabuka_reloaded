@@ -946,6 +946,47 @@ static const CondValue *cond_find(const Condition *c, const char *key) {
         if (c->fields[i].key && !strcmp(c->fields[i].key, key)) return &c->fields[i].v;
     return NULL;
 }
+/* R2 structural equality — the Rust `Condition: PartialEq` twin used by
+   condition_cache (resolver.rs:563-590). Field ORDER is not significant:
+   Rust compares named struct fields, whereas C's decoded node is a flat
+   key/value array whose injected overlay fields may be appended in either
+   order. No pointer bits enter the comparison. */
+static int cond_value_equal(const CondValue *a, const CondValue *b);
+static int cond_obj_equal(const Condition *a, const Condition *b) {
+    if (a == b) return 1;
+    if (!a || !b) return 0;
+    if (a->variant != b->variant || a->n_fields != b->n_fields) return 0;
+    for (uint32_t i = 0; i < a->n_fields; i++) {
+        const char *key = a->fields[i].key;
+        if (!key || !cond_find(b, key)) return 0;
+        if (!cond_value_equal(&a->fields[i].v, cond_find(b, key))) return 0;
+    }
+    return 1;
+}
+static int cond_value_equal(const CondValue *a, const CondValue *b) {
+    if (a == b) return 1;
+    if (!a || !b || a->tag != b->tag) return 0;
+    switch (a->tag) {
+    case RB_TAG_NULL: case RB_TAG_FALSE: case RB_TAG_TRUE: return 1;
+    case RB_TAG_I64: return a->i == b->i;
+    case RB_TAG_F64: return a->i == b->i; /* union payload: raw bit equality */
+    case RB_TAG_STR:
+        if (a->s == b->s) return 1;
+        return a->s && b->s && strcmp(a->s, b->s) == 0;
+    case RB_TAG_OBJECT: case RB_TAG_OBJVAR:
+        return cond_obj_equal(a->cond, b->cond);
+    case RB_TAG_ARRAY:
+        if (a->arr_n != b->arr_n) return 0;
+        for (uint16_t i = 0; i < a->arr_n; i++)
+            if (!cond_value_equal(a->arr ? &a->arr[i] : NULL,
+                                  b->arr ? &b->arr[i] : NULL)) return 0;
+        return 1;
+    default: return 0;
+    }
+}
+int rb_condition_equal(const Condition *a, const Condition *b) {
+    return cond_obj_equal(a, b);
+}
 int rb_condition_get_cache(const Condition *c, int *out) {
     const CondValue *v = cond_find(c, "cache");
     if (!v) return 0;
