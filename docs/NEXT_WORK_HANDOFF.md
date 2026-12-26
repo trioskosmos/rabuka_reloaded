@@ -2,18 +2,21 @@
 
 Active step-by-step runbook for the C port (`engine_c_wip/`). Full rationale: [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md).
 
-> **Active work (2026-12-26, HEAD `1e2e16c0`):** Trace-v2 Rust trace parity
-> burn-down is still the active runbook task — **`4,590 PASS / 404 DIVERGED /
+> **Active work (2026-12-26, HEAD `f757967b`):** Trace-v2 Rust trace parity
+> burn-down is still the active runbook task — **`4,619 PASS / 375 DIVERGED /
 > 411 PARTIAL / 594 SETUP_ONLY`, `CRASH 0`** on the regenerated canonical corpus
-> `traces_20261226_ah` (Rust `6,532 passed, 0 failed`; `actions_fail=729`,
-> `resyncs=1526`, `ar_mismatch=26`). Five green milestone commits since
-> `d20cd6a4` (`+33 PASS, 0 losses`): `2cc1c1aa` kept the parked tail on empty
-> discard `SelectCard` answers (`+2`), `9d86a445` preserved the turn-limited
-> ability-use ledger across fixture SYNC (`+8`), `a4093944` ported
-> `own_waited_side_blade_total` into `src/ability/dynamic_count.c` (`+7`), and
-> `1e2e16c0` added hidden `AH`/`AP`/`PC` lines to `engine/tests/helpers/trace.rs`
-> for fixture-poked per-turn activation/appearance/paid-cost histories (`+9`). Top remaining clusters are `PD SelectCard:N`, `PD none`, `Z N deck`,
-> `PF`, and `E N N` (see [TRACE_V2_RECOMPUTE_AND_PRUNING.md §6](TRACE_V2_RECOMPUTE_AND_PRUNING.md)).
+> `traces_20261226_ah` (Rust `6,532 passed, 0 failed`; `actions_fail=627`,
+> `resyncs=1420`, `ar_mismatch=26`, `checks_ok=107`, `checks_fail=17`). Six
+> green milestone commits since `1783415f` (`+29 PASS, 0 losses`, `+55` from
+> `d20cd6a4`'s `4,564`): `55d7ee96` Q359 deck distinct-name choice pool (`+6`),
+> `985bd7d1` capped optional `pay_energy` + `paid_energy` per-unit (`+7`),
+> `a6c20c88` Rust draw per-unit `energy`/`discard` reservoir scaling (`+5`),
+> `c87e80c5` post-move hand reprompt `filtered_indices` (`+5`), `bbfce1ce`
+> clear choice state before any-number skip continuation (`+1`), and
+> `f757967b` parent `group_names` inheritance on per-unit draw steps (`+5`,
+> all 5 Chika `PL!S-pb2-010` traces). Top remaining clusters are `PD SelectCard:N`,
+> `PD none`, `PD SelectAutoAbility:N`, `E N N`, `Z N deck`, and `M score N N`
+> (see [TRACE_V2_RECOMPUTE_AND_PRUNING.md §6](TRACE_V2_RECOMPUTE_AND_PRUNING.md)).
 > **Genesis ROM rebuild is DONE** (`platforms/genesis/output/rabuka_genesis.bin`,
 > 4,194,304 B, checksum `0x0C12`, stack frame audit `max=968 B / budget=1024 B`
 > after moving oversized `RbChoice`/`int[RB_MAX_ZONE]` locals under

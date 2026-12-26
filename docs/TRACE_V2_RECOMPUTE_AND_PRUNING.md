@@ -191,38 +191,36 @@ Key Rust→C mappings established:
 
 ### 6.3 Next steps (in priority order)
 
-1. **Continue the burn-down (2026-12-26 update: `4,590 PASS / 404 DIVERGED /
+1. **Continue the burn-down (2026-12-26 update: `4,619 PASS / 375 DIVERGED /
    411 PARTIAL / 594 SETUP_ONLY`, `CRASH 0`).** Canonical corpus is now
    `traces_20261226_ah` (regenerated with the current Rust harness, which emits
    `CL` hidden constant-ownership ledgers since `f4693b19` plus hidden
    `AH`/`AP`/`PC` lines for per-turn `cards_activated_this_turn`,
    `cards_appeared_this_turn` and `cards_paid_cost_this_turn`; Rust `6,532 passed,
-   0 failed`, `actions_fail=729`, `resyncs=1526`, `ar_mismatch=26`).
-   Five green milestone commits since `d20cd6a4` (`+33 PASS, 0 losses`):
-   - `2cc1c1aa`: preserve the parked sequential tail on empty skippable
-     `discard`/`waitroom` `SelectCard` answers (`+2`).
-   - `9d86a445`: preserve the turn-limited ability-use ledger
-     (`g->queue.use_keys/use_counts`, Rust `turn_limited_abilities_used`)
-     across fixture SYNCs (`+8`; fixed all 8 `ターン1回` double-activation traces).
-   - `a4093944`: port `own_waited_side_blade_total` into
-     `src/ability/dynamic_count.c` (`+7`; PL!S-pb2-011-P＋ constant blade).
-   - `1e2e16c0`: serialize hidden per-turn histories as `AH`/`AP`/`PC` lines
-     in `engine/tests/helpers/trace.rs`, imported in `trace_replay.c::load_block`
-     and excluded from S-block equality (`+9`; fixed PB2-040-L need-heart,
-     PB2-005-PP live-start heart and Q98 appeared-member tests).
-   Earlier `ae0cc09c` preserved snapshots + derived live history, `af352d95`
-   preserved the `TemporaryEffect` ledger (`+5 PASS`; fixed live_end grants such
-   as 鬼塚夏美's blade/heart being wiped by `test_game_new()`), regenerating
-   with `CL` lines raised `4,415 -> 4,564 PASS`, and `30665bdd` ported Rust
-   `choice_cost_branch_payable` + sequential `self_pre_waited` into
-   `src/ability/cost.c` (`+2 PASS`, `ar_mismatch` 56 -> 34). Top
-   current divergence field-pair clusters on the new corpus:
-   - 27× `exp_lines=22 got_lines=21 | first field: PD SelectCard:N` (prompt
-     selection / filtered-index diffs).
-   - 18× `exp_lines=21 got_lines=21 | first field: PD none`; 18×
-     `exp_lines=21 got_lines=22 | first field: PD none`; 17× `Z N deck ...`.
-   - 13× `PF N,N`, 12× `PD SelectAutoAbility:N`, 12× `E N N`, 10× `PF N`,
-     9× `PH Main N`, 7× `M score N N`, 6× `PD SelectTarget:N`.
+   0 failed`, `actions_fail=627`, `resyncs=1420`, `ar_mismatch=26`,
+   `checks_ok=107`, `checks_fail=17`). Six green milestone commits since
+   `1783415f` (`+29 PASS, 0 losses`; `+55` from `d20cd6a4`'s `4,564`):
+   - `55d7ee96`: port Q359 deck distinct-name choice pool (`+6`).
+   - `985bd7d1`: capped optional `pay_energy` prompt + `paid_energy`
+     `gain_resource` per-unit (`+7`).
+   - `a6c20c88`: mirror Rust draw per-unit `energy`/`discard` reservoir scaling
+     via typed `e->per_unit_count` (`+5`).
+   - `c87e80c5`: recompute any-number hand reprompt `filtered_indices` from
+     the post-move hand (`+5`; q241 hand discard batch cluster).
+   - `bbfce1ce`: clear choice state BEFORE resuming any-number skip
+     continuation (`+1`; kanan discard/recover).
+   - `f757967b`: inherit parent `group_names` onto per-unit `DrawCard` steps
+     in `src/ability/compound.c` so `draw.c`'s `GroupedStageMembers` arm fires
+     (`+5`; all 5 Chika `PL!S-pb2-010` traces).
+   Earlier `2cc1c1aa` (`+2`), `9d86a445` (`+8`), `a4093944` (`+7`),
+   `1e2e16c0` (`+9`), `ae0cc09c`, `af352d95` (`+5`), `30665bdd` (`+2`) and
+   regenerating with `CL` lines (`4,415 -> 4,564 PASS`) completed the prior
+   burn-down. Top current divergence field-pair clusters on this corpus:
+   - 23× `exp_lines=22 got_lines=21 | first field: PD SelectCard:N`; 22×
+     `exp_lines=21 got_lines=22 | first field: PD none`; 17×
+     `exp_lines=21 got_lines=21 | first field: PD none`.
+   - 12× `PD SelectAutoAbility:N`, 12× `E N N`, 11× `Z N deck ...`,
+     7× `M score N N`, 7× `ST N - PL!-bpN-N-R＋ -`, 6× `PD SelectTarget:N`.
 2. **Genesis ROM rebuild is DONE (2026-12-26).** `platforms/genesis/output/
    rabuka_genesis.bin` (4,194,304 B, checksum `0x0C12` after the RAM-ladder
    fixes), stack frame audit `max=968 B, budget=1024 B`. Fixed two Genesis
