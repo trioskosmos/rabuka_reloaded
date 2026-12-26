@@ -571,6 +571,11 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
         else if (!strcmp(k, "card_type"))
             card_type = v;
     }
+    /* data.c:968 — the decoded field `per_unit_count` is NEVER written to
+       extras (vm.c stores it in e->per_unit_count), so the extra reader above
+       alone always leaves pc=1. Rust's per_unit_count_any() reads the typed
+       field FIRST. */
+    if (e->per_unit_count > 0) per_unit_count = e->per_unit_count;
     if (!source) source = "deck";
     if (!destination) destination = "hand";
 
@@ -639,7 +644,10 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
             } else {
                 disc = g->mods.last_cost_discard_count;
             }
-            multiplier = per_unit_count > 0 ? disc / per_unit_count : disc;
+            /* deck.rs:32-41 scale_per_unit_draw_count divides the reservoir
+               AFTER resolve_per_unit_matching_count, so keep the raw count
+               here and apply the divisor once at the final scale below. */
+            multiplier = disc;
         } else {
             /* util::calculate_per_unit_multiplier (util.rs:2274-2313), with
                effect.state as the orientation filter for member counts.
@@ -655,8 +663,15 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
                                                   draw_extra(e, "state"),
                                                   draw_extra(e, "group_names"));
         }
+        /* deck.rs:32-41 scale_per_unit_draw_count: `discard` and `energy` are
+           whole-group reservoirs (「自分のエネルギー6枚につき」 divides by 6),
+           every other per-unit type multiplies by per_unit_count. */
         int pc = per_unit_count > 0 ? per_unit_count : 1;
-        final_count = final_count * multiplier * pc;
+        if (per_unit_type &&
+            (!strcmp(per_unit_type, "discard") || !strcmp(per_unit_type, "energy")))
+            final_count *= multiplier / pc;
+        else
+            final_count *= multiplier * pc;
     }
 
     /* Optional draw: emit pay/skip gate; draw is performed on resume.
