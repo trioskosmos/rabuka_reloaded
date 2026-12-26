@@ -9537,10 +9537,16 @@ Rust has ONE mechanism: `entry.pending_actions: Vec<AbilityEffect>` plus the
 ~55-line `resume_pending_actions` (`choice/mod.rs:125-179`), where
 `requeue_remaining_after_choice` (`choice/mod.rs:95-121`) merges `[inner tail...,
 outer tail...]` as plain values (unbounded nesting, zero raw AST pointers).
-Full strangler migration plan: `docs/C_PORT_MASTER_PLAN.md §6.1`. Also 181
+Full strangler migration plan: `docs/C_PORT_MASTER_PLAN.md §2 R3 & R5`. Also 181
 file-scope non-const `static` globals outside `GameState` (e.g. `s_cost_parked`,
 `s_pos_plan`, `g_current_ability`) escape `SYNC` import and `test_game_new`
-resets, causing cross-trace bleed (`C_PORT_MASTER_PLAN.md §6.4.3`).
+resets, causing cross-trace bleed (`C_PORT_MASTER_PLAN.md §2 R3`).
+
+**Update (2026-12-26, `5f967862`):** mechanism (1)/(2) raw pointer stacks and
+`pending_actions_ran` are deleted; sequential tails now park as deep clones in
+`entry.pending_actions` with ONE drain. Remaining from this complaint: raw
+sibling-tail cloning skips `pause.rs`/`post_step.rs` transforms (→ R5), stack-local
+`memset` `RbAbilityResolver` + `queue.resume_*` scratch fields (→ R3), and statics (→ R3).
 
 ### C394 - Filtering is re-implemented via 26 `extra_k` string scanners and C-only tests pin a known bug (H)
 
@@ -9563,7 +9569,7 @@ Worst: `misc.c:525-545` explicitly documents keeping the wrong whole-CSV
 `group_names` comparison because legacy C tests (`parity_gain_delta`,
 `parity_blades2`) passed by accident and fixing the matcher turned 5 cases RED.
 Rust centralizes all of this in `CardFilter::from_effect` + `matches(card, mods)`
-(`util/filter.rs`). Plan: `docs/C_PORT_MASTER_PLAN.md §6.2`.
+(`util/filter.rs`). Plan: `docs/C_PORT_MASTER_PLAN.md §2 R1`.
 
 ### C395 - `ChoiceResult` two answer channels collapsed into one `int`; Rust `Choice` variant reverse-guessed (M)
 
@@ -9576,7 +9582,7 @@ overloads `RbChoice.kind` + `target` strings for distinct Rust `Choice` variants
 overloads back to Rust's variant name for `PD`, and `exec_a` (`:915-990`) needs
 ~90 lines of channel guessing (including CSV-parsing `ch->target` to turn a
 global position slot into an ordinal into offered CSV). Plan:
-`docs/C_PORT_MASTER_PLAN.md §6.3`.
+`docs/C_PORT_MASTER_PLAN.md §2 R4`.
 
 ---
 

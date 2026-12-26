@@ -7,7 +7,7 @@ Keep this directory lean. **Active work order:** [NEXT_WORK_HANDOFF.md](NEXT_WOR
 | Area | Document |
 |---|---|
 | **Active path forward (biggest targets first)** | [NEXT_WORK_HANDOFF.md](NEXT_WORK_HANDOFF.md) |
-| **C port master plan & code health** | [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md) |
+| **C port master plan — translation-spine refactors (R0–R7) & deferred RAM plan** | [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md) |
 | **Rust/C Trace-v2 oracle, semantic analysis & burn-down** | [TRACE_V2_RECOMPUTE_AND_PRUNING.md](TRACE_V2_RECOMPUTE_AND_PRUNING.md) |
 | **Open defect ledgers** | [FINDINGS.md](FINDINGS.md) (Rust), [COMPLAINTS.md](../COMPLAINTS.md) (C/architecture) |
 | **CD-i playable port (dated snapshot, 2026-12-24)** | [CDI_PLAYABLE_STATUS.md](CDI_PLAYABLE_STATUS.md) |

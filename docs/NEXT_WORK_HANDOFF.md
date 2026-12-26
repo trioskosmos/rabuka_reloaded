@@ -3,7 +3,7 @@
 **This is the single active work order.** It ranks targets by how much real
 behavior or RAM they unlock, not chronologically. Supporting canonical docs:
 
-- [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md) — RAM-reduction design & GBA blueprint
+- [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md) — canonical C-engine translation-spine refactors (Phase 1, R0–R7) & deferred RAM/GBA compression blueprint (Phase 2)
 - [TRACE_V2_RECOMPUTE_AND_PRUNING.md](TRACE_V2_RECOMPUTE_AND_PRUNING.md) — Trace-v2 oracle contract, burn-down ledger, §7 semantic analysis
 - [FINDINGS.md](FINDINGS.md) — Rust defect ledger; `COMPLAINTS.md` — C/architecture complaint ledger (`C388`–`C392` are the current structural findings)
 - [README.md](README.md) — full doc index (`docs/archive/` holds superseded history)
@@ -101,21 +101,18 @@ handful of shared compound-AST mechanisms**, so work is ordered by mechanism:
 | **M3** | Cross-step `reference_card` (`previous_selected`, `previous_moved_card`), `preceding_moved`, `dynamic_count` | `reference_card` 13/35 (5.9×), `own_waited_side_blade_total` + `blade_limit_from_activating_member` 9/21 (6.9×) | `core/modifiers.c`, `ability/dynamic_count.c`, `ability/util.c`, `ability/condition.c` |
 | **M5** | Unlock the 411 `PARTIAL` via ability-queue import | 388 have a `SYNC` with non-`none` `PD` before `A select` (264) / `A resume` (124) — prompts from untraced fixture calls, C's queue not serialized in `SYNC` | `tools/trace_replay.c` (`C391`) |
 
-**Structural audit + measured priority check (2026-12-26 — read before T2/M1/M5):**
-see [C_PORT_MASTER_PLAN.md §6](C_PORT_MASTER_PLAN.md#6-active-source-fidelity-work-order-owner-approved-2026-12-26) (active work order + liveness ledger) and §6A (`COMPLAINTS.md` C393–C395) for background.
-Short version from `m4_kokoro` (`actions_ok=29,547` vs `actions_fail=586` = 98.05% match;
-290/347 diverged traces fail only 1–2 blocks): **do NOT start a continuation rewrite
-(§6.1), `ChoiceResult` API rewrite (§6.3), or M5 `SYNC` queue import to raise PASS**
-(M5 converts PARTIAL into fresh DIVERGED at first).
+**Structural refactors + priority order (2026-12-26 — read before T2/M1/M5):**
+see [C_PORT_MASTER_PLAN.md §2](C_PORT_MASTER_PLAN.md#2-seven-big-refactors-r0r7) (R0–R7 translation-spine refactors, dependency order, and deletion exit criteria) and [§4](C_PORT_MASTER_PLAN.md#4-liveness--do-not-touch-ledger-audit-rust-before-porting) (liveness ledger). RAM compression is Phase 2 (deferred).
+Landmarks already landed: `reference_card` `previous_selected` arms (`d549ee09`) and single-runner `entry.pending_actions` drain (`5f967862`, `4,662 PASS / 332 DIVERGED`, `actions_ok=29,563`). What remains in sequential fidelity (`pause.rs`/`post_step.rs`/`consequence.rs`) is **R5**, not another parallel executor. M5 `SYNC` queue import stays **off** the PASS-chasing menu.
 
-## Active T2 Method — Source Fidelity (2026-12-26)
+## Active T2 Method — Translation-Spine Refactors (2026-12-26)
 
-Canonical work order: [docs/C_PORT_MASTER_PLAN.md §6](C_PORT_MASTER_PLAN.md#6-active-source-fidelity-work-order-owner-approved-2026-12-26) (liveness ledger + method rules).
+Canonical work order: [docs/C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md) §2 (R0–R7), executed in dependency order `R0 → R1 → R2 → R3 → R4 → R5 → R6 → R7` (R2/R6 parallelizable after R1 on separate files).
 
-- **Target (in progress on main thread):** port Rust's `previous_selected` comparison arms in `comparison.rs:101-169, 203-274` (`SelectedVsSelfProperty` and `SelectedCostBound` before `PaidCostThisTurn`, plus `name` early-return) into C `eval_comparison_inner` (`condition.c:2124`, which currently fails OPEN).
-- **Matching state:** add minimal `chosen_names` constituent tracking for deck name picks (`select_card.rs:146-188`, `resolver.rs:267-272` lockstep guard) and fail closed when the selected/moved side is missing.
-- **NEVER wire `step_results` / `ValueRef` or `RbStepState`:** dead/write-only in Rust; C's `RbStepState` (~155 KB) has zero callers.
-- **Deferred:** per-site `selection.moved_cards` vs `g->recently_moved` checks (after comparison arms, no global rewrite); no Wave B/C/D rewrites or M5 `SYNC` import for PASS gain.
+- **Next up:** R0 (host `-DRB_NO_FLAT_ISA` default) then R1 (typed `ActionType`/`ZoneId`/`RbOperator` + typed `EffectFilter` fields on `AbilityEffect`, ROM string-pool slices, ONE `RbCardFilter` builder/matcher replacing the 26 `*_extra` scanners and whole-CSV `group_names` bug).
+- **Matching state:** R3 adds persistent per-entry `RbResolverState` (`entry->resolver` heap pointer) with real `selection.chosen_names` (`select_card.rs:146-188`, `resolver.rs:267-272` lockstep guard), replacing the `filtered_indices` reconstruction bridge and the stack-local `memset` `RbAbilityResolver`.
+- **NEVER wire `step_results` / `ValueRef` or `RbStepState`:** dead/write-only in Rust (0 `id` fields in `abilities.json`); C's `RbStepState` (~155 KB) has zero callers.
+- **Rule:** trace is referee, not architecture selector — judge refactors on `actions_ok`, C gate green, and deleted duplicate mechanisms (grep-verified), never on per-card heuristics or M5 `SYNC` import for PASS gain.
 - **Gate:** targeted traces → full 5,999 sweep vs `4,647 PASS / 347 DIVERGED` (no PASS loss without root-cause proof) → MSYS2 `bash tools/run_all_parallel.sh 4` (never `cargo check`/`cargo build`).
 
 **Method for every fix (no shortcuts):** run `py -3 engine_c_wip/tools/run_rust_trace_parity.py
