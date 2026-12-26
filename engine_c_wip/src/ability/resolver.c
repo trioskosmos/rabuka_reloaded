@@ -23,7 +23,11 @@ char *rb_strdup2(const char *s);
 /* ── R3 persistent per-entry resolver state ── */
 RbResolverState *rb_resolver_state_new(void) {
     RbResolverState *r = (RbResolverState *)calloc(1, sizeof(*r));
-    if (r) r->carried.last_move_moved_any = -1;
+    if (r) {
+        r->carried.last_move_moved_any = -1;
+        r->carried.order_player = -1;
+        r->carried.order_actor = -1;
+    }
     return r;
 }
 void rb_resolver_state_free(RbResolverState *r) {

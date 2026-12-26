@@ -1315,8 +1315,7 @@ pool->n = 0;
             }
 look_clear_select();
            g_look_pool_select_offered = 0;
-           extern void rb_order_prompt_set_to_bottom(int v);
-           rb_order_prompt_set_to_bottom(!strcmp(destination, "deck_bottom"));
+           rb_order_prompt_set_to_bottom(g, !strcmp(destination, "deck_bottom"));
            rb_order_prompt_begin(g, owner, selected, n_selected, 0);
             return;
         }

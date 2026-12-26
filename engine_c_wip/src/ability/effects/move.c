@@ -4784,8 +4784,7 @@ int rb_move_maybe_prompt_deck_order(GameState *g, int actor, const AbilityEffect
     if (!cmf_zone_is_order_eligible_source(source, e)) return 0;
     const char *po = rb_effect_extra(e, "placement_order");
     if (!po || strcmp(po, "any_order") != 0) return 0;
-    extern void rb_order_prompt_set_to_bottom(int v);
-    rb_order_prompt_set_to_bottom(!strcmp(rb_effect_dest_str(e), "deck_bottom"));
+    rb_order_prompt_set_to_bottom(g, !strcmp(rb_effect_dest_str(e), "deck_bottom"));
     if (rb_order_prompt_begin(g, actor, taken, n_taken,
                              !strcmp(source, "hand") ? 1 : 0)) {
         int relay = !strcmp(source, "selected_cards") ||

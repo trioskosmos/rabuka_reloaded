@@ -1773,6 +1773,8 @@ typedef struct RbResolverAwaiting {
     int16_t n_deferred_costs;
     int16_t repeat_actions[RB_RESOLVER_LIST_CAP];
     int16_t n_repeat_actions;
+    RbChoice discard_def_reprompt;
+    int8_t   discard_def_reprompt_active;
 } RbResolverAwaiting;
 
 typedef struct RbResolverSelection {
@@ -1788,6 +1790,8 @@ typedef struct RbResolverSelection {
     char    area_name[16];
     int8_t  has_area;
     const AbilityEffect *area_step;
+    int16_t reveal_picked[RB_MAX_HAND];
+    int16_t n_reveal_picked;
 } RbResolverSelection;
 
 typedef struct RbResolverCarried {
@@ -1796,6 +1800,11 @@ typedef struct RbResolverCarried {
     RbFormationSlot formation_plan[RB_STAGE_SIZE];
     int16_t same_unit_paid;
     int16_t n_formation_plan;
+    int16_t order_cards[RB_MAX_ZONE];
+    int16_t order_n;
+    int8_t  order_player;
+    int8_t  order_actor;
+    int8_t  order_to_bottom;
     int     looked_at_origin;
     int     looked_at_deck_position;
 } RbResolverCarried;
@@ -4925,6 +4934,7 @@ int rb_position_change_with_destination(GameState *g, int actor, const AbilityEf
 int rb_selection_area_take(GameState *g, char *out, size_t outsz);
 const AbilityEffect *rb_selection_area_step(GameState *g);
 void rb_choice_set_discard_order_any(GameState *g, int v);
+void rb_order_prompt_set_to_bottom(GameState *g, int v);
 
 /* ── types.rs: ArcStr serialize/deserialize ──
      Mirrors ArcStr serde impl (C strings are already owned heap values). */

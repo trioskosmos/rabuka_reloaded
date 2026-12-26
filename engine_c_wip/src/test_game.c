@@ -138,10 +138,7 @@ void test_game_new(TestGame *tg){
     /* choice.c's reveal-pick accumulator (Rust's per-resolver
        selection.cards) is a file static; rb_queue_clear is not called here,
        so reset it explicitly to keep independent traces isolated. */
-    extern void rb_reveal_picked_clear(void);
-    rb_reveal_picked_clear();
-    extern void rb_discard_def_reprompt_clear(void);
-    rb_discard_def_reprompt_clear();
+    /* R3e: reveal_picked and discard_def_reprompt now live on RbResolverState. */
     extern void rb_seq_cost_clear(void);
     rb_seq_cost_clear();
     /* The rules side tables (src/ability/effects/rules.c:113) are keyed by the

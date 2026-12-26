@@ -4003,13 +4003,12 @@ static void choice_reveal_target_label(const GameState *g, const char *tpid, int
    (the same pattern as s_pos_plan for formation changes). Reset from
    rb_queue_clear via rb_reveal_picked_clear so a new game/choice never inherits
    stale picks. */
-static int s_reveal_picked[RB_MAX_HAND];
-static int s_n_reveal_picked;
-void rb_reveal_picked_clear(void) { s_n_reveal_picked = 0; }
+/* R3e: reveal-pick accumulator lives in RbResolverState.selection.reveal_picked. */
 
 void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
                                          const RbSelectionContext *ctx, const char *selected) {
     if (!g) { rb_resolver_clear_choice_state_and_resume(self); return; }
+    RbResolverState *rres = rb_cur_resolver(g);
 #ifdef RB_PROFILE_TIGHT
     (void)ctx;
 #else
@@ -4048,8 +4047,10 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
        the REMAINING offered positions, so seeding acc from it made the second
        answer treat every unpicked card as already revealed (chisato cost
        Q129: expected PF 2,3,4 after the second pick, got PF 0). */
-    for (int i = 0; i < s_n_reveal_picked && n_acc < RB_MAX_ZONE; i++)
-        acc[n_acc++] = s_reveal_picked[i];
+    if (rres) {
+        for (int i = 0; i < rres->selection.n_reveal_picked && n_acc < RB_MAX_ZONE; i++)
+            acc[n_acc++] = rres->selection.reveal_picked[i];
+    }
 
     /* hand_positions = this answer's hand positions (choice.rs:1520-1531):
        count==0 (any_number) maps the display index through the prompt's
@@ -4095,8 +4096,11 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
         int remaining = count - n_hand;
         /* select_card.rs:696-704 -- the short-answer arm appends the picked
            positions to `selection.cards` before the remainder prompt. */
-        s_n_reveal_picked = n_acc < RB_MAX_HAND ? n_acc : RB_MAX_HAND;
-        for (int i = 0; i < s_n_reveal_picked; i++) s_reveal_picked[i] = acc[i];
+        if (rres) {
+            int nr = n_acc < RB_MAX_HAND ? n_acc : RB_MAX_HAND;
+            rres->selection.n_reveal_picked = (int16_t)nr;
+            for (int i = 0; i < nr; i++) rres->selection.reveal_picked[i] = (int16_t)acc[i];
+        }
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
         if (!ch_heap) return;
@@ -4184,7 +4188,7 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
             g->queue.entries[cur].cost_paid = 1;
             g->queue.entries[cur].optional_cost_result = 0;
         }
-        s_n_reveal_picked = 0;
+        if (rres) rres->selection.n_reveal_picked = 0;
         rb_resolver_clear_choice_state_and_resume(self);
         return;
     }
@@ -4274,8 +4278,11 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
                (the accumulated picks) while `filtered_indices` carries the
                REMAINING offered positions. Persist that split for the next
                answer so the picks are not confused with the offers. */
-            s_n_reveal_picked = n_all < RB_MAX_HAND ? n_all : RB_MAX_HAND;
-            for (int i = 0; i < s_n_reveal_picked; i++) s_reveal_picked[i] = all_pos[i];
+            if (rres) {
+                int nr = n_all < RB_MAX_HAND ? n_all : RB_MAX_HAND;
+                rres->selection.n_reveal_picked = (int16_t)nr;
+                for (int i = 0; i < nr; i++) rres->selection.reveal_picked[i] = (int16_t)all_pos[i];
+            }
             g->queue.pending = ch;
             g->queue.has_pending = 1;
             g->queue.actor = actor;
@@ -4287,7 +4294,7 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
         }
     }
     /* choice.rs:1674-1683 — clear + resume. */
-    s_n_reveal_picked = 0;
+    if (rres) rres->selection.n_reveal_picked = 0;
     rb_resolver_clear_choice_state_and_resume(self);
 #ifdef RB_PROFILE_TIGHT
 #undef remaining_pos
@@ -5196,9 +5203,7 @@ static int choice_filter_discard_by_budget(RbAbilityResolver *self, GameState *g
    SelectCard reprompt parked behind an open sub-choice (here SelectPosition).
    C's resolver is stack-allocated per answer, so the deferred reprompt lives
    here and is reset from rb_queue_clear / test_game_new. */
-static RbChoice s_discard_def_reprompt;
-static int s_discard_def_reprompt_active;
-void rb_discard_def_reprompt_clear(void) { s_discard_def_reprompt_active = 0; }
+/* R3e: deferred budget reprompt lives in RbResolverState.awaiting.discard_def_reprompt. */
 
 static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int seat,
                                     int cid, const char *dst, const char *state_change,
@@ -5292,13 +5297,18 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
                              remaining, allow_skip ? " (or skip to finish)" : "");
                     choice_build_discard_reprompt(g, orig_p, seat,
                                                  remaining, en, allow_skip, out, out_n);
-                    s_discard_def_reprompt = g->queue.pending;
-                    if (rem >= 0) {
-                        s_discard_def_reprompt.cost_total = rem;
-                        strncpy(s_discard_def_reprompt.cost_total_op, "<=",
-                                sizeof(s_discard_def_reprompt.cost_total_op) - 1);
+                    {
+                        RbResolverState *dr = rb_cur_resolver(g);
+                        if (dr) {
+                            dr->awaiting.discard_def_reprompt = g->queue.pending;
+                            if (rem >= 0) {
+                                dr->awaiting.discard_def_reprompt.cost_total = rem;
+                                strncpy(dr->awaiting.discard_def_reprompt.cost_total_op, "<=",
+                                        sizeof(dr->awaiting.discard_def_reprompt.cost_total_op) - 1);
+                            }
+                            dr->awaiting.discard_def_reprompt_active = 1;
+                        }
                     }
-                    s_discard_def_reprompt_active = 1;
                     g->queue.pending = *pos_p;
                     g->queue.has_pending = 1;
                     g->queue.state = RB_QUEUE_AWAITING_CHOICE;
@@ -5480,7 +5490,7 @@ static int choice_filter_discard_by_budget(RbAbilityResolver *self, GameState *g
    placed ONE card and the other three stayed in the waitroom). */
 static void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
                                              const int *sel, int n_sel) {
-    s_discard_def_reprompt_active = 0;
+    { RbResolverState *dr = rb_cur_resolver(g); if (dr) dr->awaiting.discard_def_reprompt_active = 0; }
     char selbuf[32];
     if (n_sel > 0) snprintf(selbuf, sizeof(selbuf), "%d", sel[0]);
     else selbuf[0] = '\0';
@@ -5674,7 +5684,7 @@ static void choice_discard_selection_indices(RbAbilityResolver *self, GameState 
                 /* Budgeted stage placement already stashed its deferred
                    reprompt in s_discard_def_reprompt; leave the live
                    SelectPosition prompt untouched. */
-                if (s_discard_def_reprompt_active) return;
+                { RbResolverState *dr = rb_cur_resolver(g); if (dr && dr->awaiting.discard_def_reprompt_active) return; }
                 if (remaining > 0) {
 #ifdef RB_PROFILE_TIGHT
                     RB_TIGHT_HEAP_ARRAY(int, out, RB_MAX_ZONE);
@@ -6192,36 +6202,20 @@ void rb_resolver_handle_draw_any_number(GameState *g, const char *selected) {
  * resumptions, so the accumulator cannot live in a stack frame. choice.c owns
  * it; the producer (rb_order_prompt_begin, below) is called from the move
  * site in move_missing.c. */
-static int s_order_cards[RB_MAX_ZONE];
-static int s_order_n;
-static int s_order_player = -1;
-static int s_order_actor = -1;
-/* Rust's ExecutionContext::LookAndSelect{Finalize{destination}} carries the
-   real deck destination into handle_order_selection (target.rs:371-383,
-   :431-441): deck_bottom APPENDS `ordered` in order, deck/deck_top inserts at
-   the front in reverse. The prompt producers stamp this before calling
-   rb_order_prompt_begin. */
-static int s_order_to_bottom;
-void rb_order_prompt_set_to_bottom(int v) { s_order_to_bottom = v ? 1 : 0; }
+/* R3e: deck-order accumulator lives in RbResolverState.carried.order_*. */
+void rb_order_prompt_set_to_bottom(GameState *g, int v) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->carried.order_to_bottom = v ? 1 : 0;
+}
 
 static void order_emit_prompt(GameState *g, int pl, int actor, int n_pool);
 
-/* rb_order_prompt_begin — the shared body of BOTH Rust producers:
- *   move/mod.rs:1914-1931  (maybe_prompt_deck_order, called at :2272)
- *   move/mod.rs:3128-3156  (the look_and_select Finalize arm, needs_order)
- * Both do the same three things — set the looked_at pool, arm
- * Choice::SelectTarget{target:"order"} with a "(N cards)" description, and
- * park. Rust additionally sets in_flight = LookAndSelect{Finalize{destination:
- * Deck}}, which handle_order_selection matches to start from an EMPTY ordered
- * list; `s_order_n = 0` below is that empty list (choice.rs:2985-2992).
- *
- * `reverse_pool` is mod.rs:1906-1908 (order_pool.reverse() for a Hand source).
- * Returns 0 when there is no order to ask about (Rust's `taken.len() > 1`). */
 int rb_order_prompt_begin(GameState *g, int actor, const int *cards, int n,
                           int reverse_pool)
 {
     if (!g || !cards || n <= 1) return 0;
     if (n > RB_MAX_ZONE) n = RB_MAX_ZONE;
+    RbResolverState *r = rb_cur_resolver(g);
     int pl = (actor >= 0 && actor <= 1) ? actor : 0;
     int pool[RB_MAX_ZONE];
     for (int i = 0; i < n; i++) pool[i] = cards[i];
@@ -6231,10 +6225,13 @@ int rb_order_prompt_begin(GameState *g, int actor, const int *cards, int n,
         }
     rb_look_clear(pl);
     for (int i = 0; i < n; i++) rb_look_add(pl, pool[i]);
-    s_order_n = 0;
-    s_order_player = pl;
-    s_order_actor = (actor >= 0 && actor <= 1) ? actor : pl;
-    order_emit_prompt(g, pl, s_order_actor, n);
+    int oa = (actor >= 0 && actor <= 1) ? actor : pl;
+    if (r) {
+        r->carried.order_n = 0;
+        r->carried.order_player = (int8_t)pl;
+        r->carried.order_actor = (int8_t)oa;
+    }
+    order_emit_prompt(g, pl, oa, n);
     return 1;
 }
 
@@ -6244,31 +6241,19 @@ static void order_emit_prompt(GameState *g, int pl, int actor, int n_pool)
     snprintf(desc, sizeof(desc), "Choose order for cards on deck (%d cards)", n_pool);
     rb_emit_choice(g, actor, RB_CHOICE_SELECT_TARGET, NULL, NULL, n_pool, 0, "order");
     rb_choice_set_description(&g->queue.pending, desc);
-    /* rb_emit_choice clears resume_look_owner (choice.c:5394), and the pool
-     * lives in g_look[pl], so the owner has to be restated after the emit. */
     g->queue.resume_look_owner = pl;
 }
 
-/* handle_order_selection — choice.rs:2984-3055.
- *
- * The old body parsed a comma-separated "2,0,1", reordered the looked_at pool
- * by those indices and then cleared the choice state — it never PLACED the
- * cards, so 「好きな順番でデッキの上に置く」 left them on the table. Rust removes
- * ONE index per answer, re-arms the same SelectTarget while more than one card
- * remains, and on the last answer drains the remainder and inserts every card
- * at deck position 0 in reverse, so the first-picked card ends up on top. */
 int rb_move_handle_order_selection(GameState *g, const char *selected)
 {
     if (!g || !selected) return -1;
-    int pl = s_order_player;
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!r) return -1;
+    int pl = r->carried.order_player;
     if (pl < 0 || pl > 1)
         pl = (g->queue.actor >= 0 && g->queue.actor <= 1) ? g->queue.actor : 0;
     int pool[RB_MAX_ZONE];
     int n = rb_looked_at_pool(pl, pool, RB_MAX_ZONE);
-    /* choice.rs:2994-2998 is `selected.parse::<usize>()`, and Rust's integer
-     * from_str accepts an optional '+' then digits ONLY — it rejects leading and
-     * trailing whitespace, which strtol silently skips. Validate the shape
-     * first so the C's notion of a valid index matches Rust's exactly. */
     {
         const char *q = selected;
         if (*q == '+') q++;
@@ -6279,47 +6264,43 @@ int rb_move_handle_order_selection(GameState *g, const char *selected)
     char *end = NULL;
     long idx = strtol(selected, &end, 10);
     if (!end || *end || end == selected || idx < 0 || idx >= n) return -1;
-    if (s_order_n < RB_MAX_ZONE) s_order_cards[s_order_n++] = pool[idx];
-    rb_look_remove(pl, pool[idx]);                 /* ordered.push(remove(idx)) */
+    if (r->carried.order_n < RB_MAX_ZONE)
+        r->carried.order_cards[r->carried.order_n++] = (int16_t)pool[idx];
+    rb_look_remove(pl, pool[idx]);
     n = rb_looked_at_pool(pl, pool, RB_MAX_ZONE);
-    if (n > 1) {                                   /* choice.rs:3004-3020 */
-        int actor = (s_order_actor >= 0 && s_order_actor <= 1) ? s_order_actor : pl;
+    if (n > 1) {
+        int actor = (r->carried.order_actor >= 0 && r->carried.order_actor <= 1)
+                        ? r->carried.order_actor : pl;
         order_emit_prompt(g, pl, actor, n);
-        return 1;                                  /* re-armed; the prompt stands */
+        return 1;
     }
-    for (int i = 0; i < n && s_order_n < RB_MAX_ZONE; i++)  /* choice.rs:3021 */
-        s_order_cards[s_order_n++] = pool[i];
+    for (int i = 0; i < n && r->carried.order_n < RB_MAX_ZONE; i++)
+        r->carried.order_cards[r->carried.order_n++] = (int16_t)pool[i];
     rb_look_clear(pl);
-    RbPlayer *P = &g->p[pl];                       /* choice.rs:3041-3044 */
+    RbPlayer *P = &g->p[pl];
     if (getenv("RB_MOVE_DEBUG"))
-        fprintf(stderr, "[ORDER_ANS] pl=%d idx=%ld pool_n=%d s_order_n=%d deck_n=%d\n",
-                pl, idx, n, s_order_n, P->deck.n);
-    if (s_order_to_bottom) {
-        /* target.rs:431-436 — append in the order the player named. */
-        for (int i = 0; i < s_order_n; i++) {
+        fprintf(stderr, "[ORDER_ANS] pl=%d idx=%ld pool_n=%d order_n=%d deck_n=%d\n",
+                pl, idx, n, (int)r->carried.order_n, P->deck.n);
+    if (r->carried.order_to_bottom) {
+        for (int i = 0; i < r->carried.order_n; i++) {
             if (P->deck.n >= RB_MAX_ZONE) break;
-            P->deck.cards[P->deck.n++] = s_order_cards[i];
+            P->deck.cards[P->deck.n++] = r->carried.order_cards[i];
         }
     } else {
-        for (int i = s_order_n - 1; i >= 0; i--) {
+        for (int i = r->carried.order_n - 1; i >= 0; i--) {
             if (P->deck.n >= RB_MAX_ZONE) break;
             for (int k = P->deck.n; k >= 1; k--) P->deck.cards[k] = P->deck.cards[k - 1];
-            P->deck.cards[0] = s_order_cards[i];
+            P->deck.cards[0] = r->carried.order_cards[i];
             P->deck.n++;
         }
     }
-    /* choice.rs/target.rs:449 `self.selection.moved_cards.extend(ordered)`.
-     * The C carrier of Selection.moved_cards is g->resolution_moved. The blade
-     * leg of PL!S-pb2-001-PP ab#1 reads it via per_unit_source=previous_moved_cards
-     * ("1 blade per card placed"), so without this append the order prompt
-     * placed the cards but granted 0 blades. */
-    for (int i = 0; i < s_order_n; i++)
+    for (int i = 0; i < r->carried.order_n; i++)
         if (g->n_resolution_moved < RB_MAX_RECENTLY_MOVED)
-            g->resolution_moved[g->n_resolution_moved++] = s_order_cards[i];
-    s_order_n = 0;
-    s_order_player = -1;
-    s_order_actor = -1;
-    s_order_to_bottom = 0;
+            g->resolution_moved[g->n_resolution_moved++] = r->carried.order_cards[i];
+    r->carried.order_n = 0;
+    r->carried.order_player = -1;
+    r->carried.order_actor = -1;
+    r->carried.order_to_bottom = 0;
     return 0;
 }
 
@@ -7589,16 +7570,20 @@ static void choice_apply_move_cards_position(GameState *g, int actor, int host,
     /* Rust stage_discard.rs:826 `self.awaiting.reprompt`: once the position
        sub-choice has placed the card (and nothing deeper is pending), surface
        the deferred budget-filtered reprompt instead of continuing the tail. */
-    if (!rb_has_pending_choice(g) && s_discard_def_reprompt_active) {
-        s_discard_def_reprompt_active = 0;
-        g->queue.pending = s_discard_def_reprompt;
-        g->queue.has_pending = 1;
-        g->queue.actor = s_discard_def_reprompt.actor;
-        g->queue.state = RB_QUEUE_AWAITING_CHOICE;
-        if (getenv("RB_MOVE_DEBUG"))
-            fprintf(stderr, "[DEF_REPROMPT] surfaced count=%d cost_total=%d\n",
-                    s_discard_def_reprompt.count, s_discard_def_reprompt.cost_total);
-        return;
+    {
+        RbResolverState *dr = rb_cur_resolver(g);
+        if (!rb_has_pending_choice(g) && dr && dr->awaiting.discard_def_reprompt_active) {
+            dr->awaiting.discard_def_reprompt_active = 0;
+            g->queue.pending = dr->awaiting.discard_def_reprompt;
+            g->queue.has_pending = 1;
+            g->queue.actor = dr->awaiting.discard_def_reprompt.actor;
+            g->queue.state = RB_QUEUE_AWAITING_CHOICE;
+            if (getenv("RB_MOVE_DEBUG"))
+                fprintf(stderr, "[DEF_REPROMPT] surfaced count=%d cost_total=%d\n",
+                        dr->awaiting.discard_def_reprompt.count,
+                        dr->awaiting.discard_def_reprompt.cost_total);
+            return;
+        }
     }
     /* handle_select_position returns into provide_choice_result, which then
        runs resume_pending_actions (choice.rs:108-126) — Rust's ONE consumer of

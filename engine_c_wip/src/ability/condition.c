@@ -501,7 +501,6 @@ static int zone_count_filtered_ex(const struct GameState *g, int pl, const char 
     return filtered;
 }
 /* Forward */
-static int eval_condition_inner(const struct GameState *g, int actor, const Condition *c);
 static int eval_condition_inner_host(const struct GameState *g, int actor, int host_cid, const Condition *c);
 /* Defined below (condition.c:~1000) but read by eval_location's
  * `activated_this_turn` arm, which Rust places before every other location
