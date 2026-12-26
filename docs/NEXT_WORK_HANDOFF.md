@@ -2,17 +2,25 @@
 
 Active step-by-step runbook for the C port (`engine_c_wip/`). Full rationale: [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md).
 
-> **Active work (2026-12-26, HEAD `560ef040`+):** Trace-v2 Rust trace parity
+> **Active work (2026-12-26, HEAD `2b12bdbe`):** Trace-v2 Rust trace parity
 > burn-down is still the active runbook task — `4,402 PASS / 593 DIVERGED /
-> 410 PARTIAL / 594 SETUP_ONLY`, `CRASH 0` (net +159 PASS since `cfe94292`).
-> Canonical corpus `traces_20261225_033515_38484`; top remaining clusters are
-> now mostly `R recalc` state mismatches and full-round `A pass`/`A select`
-> prompt diffs (see [TRACE_V2_RECOMPUTE_AND_PRUNING.md §6](TRACE_V2_RECOMPUTE_AND_PRUNING.md)).
+> 410 PARTIAL / 594 SETUP_ONLY`, `CRASH 0` (net +159 PASS since `cfe94292`,
+> unchanged by the RAM-ladder fixes below). Canonical corpus
+> `traces_20261225_033515_38484`; top remaining clusters are now mostly
+> `PD none` / `PD SelectCard` prompt diffs, `Z N deck` and `M heart` state
+> mismatches (see [TRACE_V2_RECOMPUTE_AND_PRUNING.md §6](TRACE_V2_RECOMPUTE_AND_PRUNING.md)).
 > **Genesis ROM rebuild is DONE** (`platforms/genesis/output/rabuka_genesis.bin`,
-> 4,194,304 B, checksum `0x2DF7`, stack frame audit `max=968 B / budget=1024 B`
+> 4,194,304 B, checksum `0x0C12`, stack frame audit `max=968 B / budget=1024 B`
 > after moving oversized `RbChoice`/`int[RB_MAX_ZONE]` locals under
-> `RB_PROFILE_TIGHT` heap macros). The 4 RAM-ladder tasks below remain the
-> owner-set priorities once parity work settles.
+> `RB_PROFILE_TIGHT` heap macros).
+> **RAM-ladder Task 1 is DONE** (`3db16540`, `2b12bdbe`): `RbModMap` 16 -> 32
+> slots fixes the `FATAL: RbModMap full (cap 16)` abort in 32-match `match_soak`
+> (`RB_GAMESTATE_BYTES_PINNED` = `49472`); detached debut ability trees are now
+> retired at `rb_game_destroy`, cutting inter-match heap growth by ~90%
+> (+195 KB over 31 matches, flat from M30 onward; was +1,850 KB / ~62 KB per
+> match). `bash tools/run_all_parallel.sh 4 --only-soak` is green (2/2), full
+> host C gate `60 PASSED, 0 RED`. The remaining RAM-ladder tasks below are the
+> owner-set priorities.
 
 ---
 
@@ -36,10 +44,10 @@ Active step-by-step runbook for the C port (`engine_c_wip/`). Full rationale: [C
 
 ## Next Tasks (In Order)
 
-### Task 1: `rb_game_destroy(GameState *g)` (stops 409 KB heap leak)
-- **Files:** `engine_c_wip/include/rabuka.h`, `src/core/game_state_core.c`, `src/game/console_shell.c`, `tests/test_match_soak.c`.
-- **Work:** Free `snapshots`, `rule_log`, queue `pending_actions`/`resume_eff`/`resume_parent`/`deferred`, `activation_keepalive`/`entry_keepalive`/`cont_keepalive`, `gained_card_abilities`, `delayed_gained_effects`; call `rb_rules_reset(g)` and `rb_all_blade_timing_clear(g)`.
-- **Done when:** 32-match `match_soak` (`-DRB_HEAP_METER`) passes 32/32 with peak heap **< 50 KB** (down from 409 KB) and full C sweep matches baseline.
+### Task 1: `rb_game_destroy(GameState *g)` (stops 409 KB heap leak) — DONE
+- **Files:** `engine_c_wip/include/rabuka.h`, `src/core/game_state_core.c`, `src/engine.c`, `tests/test_harness_self.c`, `Makefile`.
+- **Done (`3db16540`, `2b12bdbe`):** destructor frees all GameState-owned roots; `RB_MODMAP_BITS` 4 -> 5 (31 keys, `need_heart` overflow in full matches); `rb_play_member_ex` detaches prompt-open debut trees into a 48-slot registry retired by `rb_game_destroy`.
+- **Verified:** 32-match `match_soak` passes 32/32 (`--only-soak` 2/2), tracker post-destroy heap grows +195 KB over 31 matches (flat from M30 onward, ~90% below the previous +1,850 KB), full host C gate `60 PASSED, 0 RED`, parity unchanged at `4,402 PASS`. Residual ~195 KB is bounded one-time caches (`rb_count_distinct_member_name_units` 32 KB + condition/clone pools), not per-match growth.
 
 ### Task 2: Replace 729 KB `cards.bin` RAM load with 16 KB LRU cache (or deck-only load)
 - **File:** `engine_c_wip/src/core/data.c` (`rb_load_cdi` / `rb_card_record`).

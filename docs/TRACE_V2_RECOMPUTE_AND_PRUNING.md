@@ -207,18 +207,28 @@ Key Rust→C mappings established:
    - By module: `gain` 120, `state` 45, `compound` 40, `recover` 33,
      `look_select` 27, `draw` 26, `integration` 25, `cost_mod` 22.
 2. **Genesis ROM rebuild is DONE (2026-12-26).** `platforms/genesis/output/
-   rabuka_genesis.bin` (4,194,304 B, checksum `0x2DF7`), stack frame audit
-   `max=968 B, budget=1024 B`. Fixed two Genesis `RB_PROFILE_TIGHT` stack
-   exceeders introduced since `2330f6e4` by wrapping oversized locals in
-   `RB_TIGHT_HEAP_*`: `choice_discard_move_card` (2,988 B → under budget; two
-   stack `RbChoice` copies + `int[RB_MAX_ZONE]`) and
-   `rb_move_take_cards_from_standard_zone` (1,032 B; `sorted_f` array).
+   rabuka_genesis.bin` (4,194,304 B, checksum `0x0C12` after the RAM-ladder
+   fixes), stack frame audit `max=968 B, budget=1024 B`. Fixed two Genesis
+   `RB_PROFILE_TIGHT` stack exceeders introduced since `2330f6e4` by wrapping
+   oversized locals in `RB_TIGHT_HEAP_*`: `choice_discard_move_card`
+   (2,988 B → under budget; two stack `RbChoice` copies + `int[RB_MAX_ZONE]`)
+   and `rb_move_take_cards_from_standard_zone` (1,032 B; `sorted_f` array).
    Optionally re-run interactive/Mednafen PvP Toujou vs Kidou confirmation on
    this ROM.
-3. **Project RAM-ladder priorities remain** (see `NEXT_WORK_HANDOFF.md` + `C_PORT_MASTER_PLAN.md`,
-   owner-set 2026-12-25): `rb_game_destroy()`, 16 KB LRU / deck-only `cards.bin`,
-   match-local `uint8_t` card IDs + numeric `RbChoice` + delete `[4096]` `.bss` tables,
-   gate `fprintf`/`getenv` behind `#ifdef RB_DEBUG_LOG` + delete dual-engine `flat_isa`.
-   Do **not** spend cycles on piecemeal Flat ISA lowering or Rust-on-Saturn (`wasm2c`).
+3. **RAM-ladder Task 1 is DONE (`3db16540`, `2b12bdbe`); the rest remain**
+   (see `NEXT_WORK_HANDOFF.md` + `C_PORT_MASTER_PLAN.md`, owner-set 2026-12-25):
+   - `rb_game_destroy()` + full-match soak: `RbModMap` 16 -> 32 slots (fixes
+     `FATAL: RbModMap full (cap 16, key 25062)` from `PL!SP-sd2-023-P`),
+     `RB_GAMESTATE_BYTES_PINNED` = `49472`, and detached debut ability trees
+     retired at match boundary (`rb_play_member_ex` -> `rb_game_destroy`),
+     cutting inter-match heap growth ~90% (+195 KB over 31 matches, flat from
+     M30 onward; was +1,850 KB). `--only-soak` 2/2 PASS, host C gate
+     `60 PASSED, 0 RED`, parity unchanged at `4,402 PASS`.
+   - Still open: 16 KB LRU / deck-only `cards.bin` (already implemented as a
+     64-slot LRU in `src/core/data.c`; verify `rb_load_cdi()` peak), match-local
+     `uint8_t` card IDs + numeric `RbChoice` + delete `[4096]` `.bss` tables,
+     gate `fprintf`/`getenv` behind `#ifdef RB_DEBUG_LOG` + delete dual-engine
+     `flat_isa`. Do **not** spend cycles on piecemeal Flat ISA lowering or
+     Rust-on-Saturn (`wasm2c`).
 4. **Commit every green milestone.**
 
