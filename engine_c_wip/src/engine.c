@@ -512,20 +512,10 @@ void rb_emit_choice(GameState *g, int actor, RbChoiceKind kind,
 /* Mirror Rust's `activating_card`: the card whose ability is resolving.
    Threaded through so per-card modifiers (blade/heart) attribute correctly. */
 static int s_exec_depth = 0;
-/* Non-zero while the inline activation wrapper's COST child is executing. The
-   wrapper (below) runs child 0 either through rb_pay_cost or -- for shapes the
-   effect executor already handles, e.g. move_cards -- through
-   rb_execute_effect_ex, so rb_in_cost_payment cannot see the second route.
-   Move code needs the distinction because Rust writes deck_emptied_by_effect
-   only from the EFFECT move resolver (move/source.rs:800-817), never a cost. */
-static int s_activation_cost_depth = 0;
-int rb_in_activation_cost(void) { return s_activation_cost_depth > 0; }
-/* Is an EFFECT being executed right now? Rust's deck_emptied_by_effect is
-   written only by the EFFECT move resolver (move/source.rs:800-817), never by a
-   cost, and the C cost path reuses the same move helper -- so the move code
-   needs to tell the two apart. rb_in_cost_payment is not enough: a hand-cost
-   selection is applied from the ANSWER, outside pay_cost_inner's depth. */
-int rb_effect_exec_depth(void) { return s_exec_depth; }
+/* R6b: the move/cost distinction is now an explicit `RbMoveCause` threaded by
+   move.c from the effect/cost boundary (mc_effect_move_cause), not ambient
+   execution-depth statics. `s_exec_depth` stays only for recursion bounding
+   and debug logging. */
 void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_cid) {
     if (!e) return;
     if (g->yell_occurred)
@@ -603,8 +593,6 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
                parity_under_member 23 -> 46 (though it fixed two margarete
                cases), so shapes the effect executor already handles keep their
                old route. */
-            if (!rb_effect_action_str(e) && i == 0 && e->n_child >= 2 && g->activation_act == e)
-                s_activation_cost_depth++;
             if (!rb_effect_action_str(e) && i == 0 && e->n_child >= 2 && g->activation_act == e &&
                 e->child[i] &&
                 (rb_effect_action_type(e->child[i]) == RB_ACTION_SEQUENTIAL_COST ||
@@ -631,8 +619,6 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
             } else {
                 rb_execute_effect_ex(g, actor, e->child[i], host_cid);
             }
-            if (!rb_effect_action_str(e) && i == 0 && e->n_child >= 2 && g->activation_act == e)
-                s_activation_cost_depth--;
         }
         if (rb_has_pending_choice(g)) {
             /* Single-runner convergence: every stalled non-structural wrapper

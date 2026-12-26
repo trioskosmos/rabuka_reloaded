@@ -18,12 +18,31 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
                                            AbilityEffect *e,
                                            int count, int is_all,
                                            int can_skip, int *out_ids, int max);
+/* R6b: explicit move cause, threaded from the effect/cost boundary down to the
+ * deck resolvers. Replaces the ambient `s_activation_cost_depth` /
+ * `rb_effect_exec_depth` guessing: Rust writes `deck_emptied_by_effect` only
+ * from the EFFECT move resolver (move/source.rs:766-770, :852-856), never from
+ * a cost or a rule, so the cause is a typed fact of the caller, not a stack
+ * depth. */
+static RbMoveCause mc_effect_move_cause(GameState *g, const AbilityEffect *e) {
+    extern int rb_in_cost_payment(GameState *g);
+    if (rb_in_cost_payment(g)) return RB_MOVE_CAUSE_COST;
+    /* The inline activation wrapper runs child[0] (its COST) through the
+       ordinary effect executor, outside pay_cost_inner's depth. Pointer
+       identity is the same test rb_move_take_cards_from_standard_zone uses
+       for the hand-cost prompt. */
+    if (g && g->activation_act && g->activation_act->n_child >= 2 &&
+        g->activation_act->child[0] == e) return RB_MOVE_CAUSE_COST;
+    return RB_MOVE_CAUSE_EFFECT;
+}
+
 int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
+                                        RbMoveCause cause,
                                         int count, int *out_ids, int max);
 int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
                                       int count, int *out_ids, int max);
 int rb_move_resolve_from_zone(GameState *g, int actor, const char *effective_source,
-                                AbilityEffect *e, int use_p2, int count,
+                                AbilityEffect *e, RbMoveCause cause, int use_p2, int count,
                                 int *out_ids, int max);
 int rb_move_resolve_from_recently_moved(GameState *g, int use_p2,
                                          const char *card_type_filter,
@@ -34,7 +53,12 @@ int rb_move_resolve_from_stage(GameState *g, int actor, AbilityEffect *e, int us
                                 int count, int *out_ids, int max);
 int rb_move_resolve_from_under_member(GameState *g, int actor, AbilityEffect *e, int use_p2,
                                        int count, int *out_ids, int max);
-int rb_move_resolve_from_deck_bottom(GameState *g, int actor, const AbilityEffect *e, int use_p2,
+int rb_move_resolve_from_deck(GameState *g, int actor, const AbilityEffect *e,
+                               RbMoveCause cause, int use_p2, int count,
+                               const char *card_type_filter, const char *group_name,
+                               int *out_ids, int max);
+int rb_move_resolve_from_deck_bottom(GameState *g, int actor, const AbilityEffect *e,
+                                      RbMoveCause cause, int use_p2,
                                       int count, const char *card_type_filter,
                                       const char *group_name, int *out_ids, int max);
 int rb_move_resolve_source_looked_at(GameState *g, int actor, AbilityEffect *e, int use_p2,
@@ -1319,7 +1343,7 @@ int rb_move_gate_optional_source(GameState *g, int actor, const AbilityEffect *e
 
 /* ── resolve_from_deck ── */
 int rb_move_resolve_from_deck(GameState *g, int actor, const AbilityEffect *e,
-                               int use_p2, int count,
+                               RbMoveCause cause, int use_p2, int count,
                                const char *card_type_filter, const char *group_name,
                                int *out_ids, int max) {
     if (!g || count <= 0 || !out_ids) return 0;
@@ -1331,19 +1355,14 @@ int rb_move_resolve_from_deck(GameState *g, int actor, const AbilityEffect *e,
     /* move/source.rs:766-770: depletion is tracked only when the cards leave to
        the waitroom/discard, and it arms the post-enqueue refresh (event_bus.rs:
        854-870) that shuffles the waitroom back BEFORE the queued autos resolve.
-       A COST mill never sets Rust's flag: costs are paid through
-       cost/handlers.rs, while the flag is written only by the EFFECT move
-       resolver (move/source.rs). The C cost path reuses this same function --
-       both through rb_pay_cost and through the inline activation wrapper, which
-       runs a move_cards cost child as an ordinary effect -- so both cost
-       markers are excluded here. Without them a paid cost was shuffled back
-       into the deck by the next auto scan (measured: parity_blades2 /
-       parity_per_card hazuki deck-top-3 cost lost all three cards). */
-    extern int rb_in_cost_payment(GameState *g);
-    extern int rb_in_activation_cost(void);
-    extern int rb_effect_exec_depth(void);
-    int track_depletion = rb_effect_exec_depth() > 0 && !rb_in_cost_payment(g) &&
-        !rb_in_activation_cost() && e && rb_effect_dest_str(e) &&
+       Rust writes the flag only from the EFFECT move resolver; the C cost path
+       reuses this same function (both through rb_pay_cost and through the
+       inline activation wrapper's effect-executed cost child), so `cause`
+       carries that distinction explicitly instead of guessing from stack depth.
+       Without the exclusion a paid cost was shuffled back into the deck by the
+       next auto scan (measured: parity_blades2 / parity_per_card hazuki
+       deck-top-3 cost lost all three cards). */
+    int track_depletion = cause == RB_MOVE_CAUSE_EFFECT && e && rb_effect_dest_str(e) &&
         (!strcmp(rb_effect_dest_str(e), "discard") || !strcmp(rb_effect_dest_str(e), "waitroom"));
     int deck_emptied = 0;
     /* The C main deck is TOP-INDEX-0 (it mirrors Rust `main_deck.cards`, where
@@ -1392,7 +1411,8 @@ int rb_move_resolve_from_deck(GameState *g, int actor, const AbilityEffect *e,
 }
 
 /* ── resolve_from_deck_bottom ── */
-int rb_move_resolve_from_deck_bottom(GameState *g, int actor, const AbilityEffect *e, int use_p2,
+int rb_move_resolve_from_deck_bottom(GameState *g, int actor, const AbilityEffect *e,
+                                      RbMoveCause cause, int use_p2,
                                       int count, const char *card_type_filter,
                                       const char *group_name, int *out_ids, int max) {
     if (!g || !out_ids) return 0;
@@ -1407,13 +1427,8 @@ int rb_move_resolve_from_deck_bottom(GameState *g, int actor, const AbilityEffec
     RbPlayer *P = &g->p[pl];
     int n = 0;
     /* move/source.rs:852-856: the same depletion tracking as the deck-top path
-       (and the same in-cost exclusion: Rust writes the flag only from the
-       EFFECT move resolver). */
-    extern int rb_in_cost_payment(GameState *g);
-    extern int rb_in_activation_cost(void);
-    extern int rb_effect_exec_depth(void);
-    int track_depletion = rb_effect_exec_depth() > 0 && !rb_in_cost_payment(g) &&
-        !rb_in_activation_cost() && e && rb_effect_dest_str(e) &&
+       (and the same explicit EFFECT-only cause). */
+    int track_depletion = cause == RB_MOVE_CAUSE_EFFECT && e && rb_effect_dest_str(e) &&
         (!strcmp(rb_effect_dest_str(e), "discard") || !strcmp(rb_effect_dest_str(e), "waitroom"));
     int deck_emptied = 0;
     /* Rule 4.8.3: several cards off the main deck move one at a time. */
@@ -1914,14 +1929,10 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
        asserts the prompt at 2-of-2 (discard_two_niji_member_recovery_test.rs
        :28-36). The shared take would classify that as Exact and discard
        silently. */
-    extern int rb_in_cost_payment(GameState *g);
-    /* The inline activation wrapper runs a PLAIN move_cards cost as an
-       ordinary effect (only sequential_cost goes through rb_pay_cost --
-       engine.c:350-356), so the cost-depth flag misses this shape. The
-       wrapper's child[0] IS the cost, so pointer identity covers it. */
-    int in_activation_cost = (g->activation_act && g->activation_act->n_child >= 2 &&
-                              g->activation_act->child[0] == e);
-    int force_hand_cost_prompt = is_hand && (rb_in_cost_payment(g) || in_activation_cost);
+    /* Same explicit cost/effect classification as the deck resolvers: a HAND
+       cost always opens a SelectCard (cost/handlers.rs:1154-1172), including
+       the inline activation wrapper's child[0] executed as an effect. */
+    int force_hand_cost_prompt = is_hand && (mc_effect_move_cause(g, e) == RB_MOVE_CAUSE_COST);
     switch (outcome) {
     case 1:  /* Exact */
         if (force_hand_cost_prompt && nf > 0) {
@@ -2033,6 +2044,7 @@ int rb_move_resolve_from_revealed_cards(GameState *g, int actor, AbilityEffect *
                                          int *out_ids, int max);
 
 int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
+                                       RbMoveCause cause,
                                        int count, int *out_ids, int max) {
     if (!g || !out_ids) return 0;
     /* move/mod.rs:625-650 -- a `same_area` destination CONSUMES the vacated
@@ -2240,7 +2252,7 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
            read P1's deck -- measured on parity_reveal_extra's p2 live
            success: [MCARD] actor=1 pl=1 took p1's template card 557 while
            p2's own deck top stayed put. */
-        return rb_move_resolve_from_zone(g, actor, source, e, pl, count, out_ids, max);
+        return rb_move_resolve_from_zone(g, actor, source, e, cause, pl, count, out_ids, max);
     }
     /* standard zone */
     /* Rust keeps 好きな枚数 as its OWN flag and never folds it into `count` or
@@ -2278,7 +2290,7 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
 
 /* ── resolve_from_zone ── */
 int rb_move_resolve_from_zone(GameState *g, int actor, const char *effective_source,
-                                AbilityEffect *e, int use_p2, int count,
+                                AbilityEffect *e, RbMoveCause cause, int use_p2, int count,
                                 int *out_ids, int max) {
     if (!g || !out_ids) return 0;
     /* `use_p2` is the ABSOLUTE seat flag (see mc_player_mut, move.c:568): the
@@ -2291,9 +2303,9 @@ int rb_move_resolve_from_zone(GameState *g, int actor, const char *effective_sou
     const char *dst = rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "";
 
     if (!strcmp(effective_source, "deck") || !strcmp(effective_source, "deck_top"))
-        return rb_move_resolve_from_deck(g, actor, e, use_p2, count, ctype, gn, out_ids, max);
+        return rb_move_resolve_from_deck(g, actor, e, cause, use_p2, count, ctype, gn, out_ids, max);
     if (!strcmp(effective_source, "deck_bottom"))
-        return rb_move_resolve_from_deck_bottom(g, actor, e, use_p2, count, ctype, gn, out_ids, max);
+        return rb_move_resolve_from_deck_bottom(g, actor, e, cause, use_p2, count, ctype, gn, out_ids, max);
     if (!strcmp(effective_source, "energy_deck")) {
         /* source.rs:891-905 resolve_from_energy_deck -- the shared optional
            gate runs for every destination except under_member (that shape owns
@@ -2356,10 +2368,11 @@ int rb_move_resolve_from_zone(GameState *g, int actor, const char *effective_sou
 
 /* ── resolve_from_standard_zone ── */
 int rb_move_resolve_from_standard_zone(GameState *g, int actor, AbilityEffect *e,
-                                        int use_p2, int count, int *out_ids, int max) {
+                                        RbMoveCause cause, int use_p2, int count,
+                                        int *out_ids, int max) {
     if (!g || !out_ids) return 0;
     const char *source = rb_effect_source_str(e) ? rb_effect_source_str(e) : "hand";
-    return rb_move_resolve_from_zone(g, actor, source, e, use_p2, count, out_ids, max);
+    return rb_move_resolve_from_zone(g, actor, source, e, cause, use_p2, count, out_ids, max);
 }
 
 /* ── resolve_from_revealed_cards ── */
@@ -3878,7 +3891,8 @@ void rb_move_execute_move_cards(GameState *g, int actor, AbilityEffect *e) {
     if (e->target && !strcmp(e->target, "opponent")) use_p2 = 1;
 
     int out_ids[RB_MAX_ZONE];
-    int n = rb_move_resolve_cards_from_source(g, actor, e, count, out_ids, RB_MAX_ZONE);
+    int n = rb_move_resolve_cards_from_source(g, actor, e, mc_effect_move_cause(g, e),
+                                               count, out_ids, RB_MAX_ZONE);
     if (n <= 0) return;
 
     RbPlayer *P = use_p2 ? &g->p[1] : &g->p[actor];
@@ -4836,7 +4850,8 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
 #else
     int ids[RB_MAX_ZONE];
 #endif
-    int n = rb_move_resolve_cards_from_source(g, actor, e, raw_count, ids, RB_MAX_ZONE);
+    int n = rb_move_resolve_cards_from_source(g, actor, e, mc_effect_move_cause(g, e),
+                                               raw_count, ids, RB_MAX_ZONE);
     if (getenv("RB_MOVE_DEBUG")) {
         fprintf(stderr, "[MCARD] actor=%d pl=%d source='%s' dest='%s' raw=%d n=%d first=%d target='%s' pending=%d\n",
                 actor, pl, source, destination, raw_count, n, n > 0 ? ids[0] : -1,
