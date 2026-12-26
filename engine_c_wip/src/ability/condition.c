@@ -2121,6 +2121,21 @@ static int comparison_target_count(const struct GameState *g, int actor,
     if (get_i(c, "count", &count)) return count;
     return comparison_default_count(c);
 }
+/* Rust util/utility.rs:compare_counts -> compare_with_operator: default ">=",
+   u8 operands, unknown operator fails CLOSED (false). */
+static int cond_ref_compare(int actual, const char *op, int expected) {
+    uint8_t a = (uint8_t)(actual < 0 ? 0 : actual > 255 ? 255 : actual);
+    uint8_t e = (uint8_t)(expected < 0 ? 0 : expected > 255 ? 255 : expected);
+    if (!op) op = ">=";
+    if (!strcmp(op, ">=")) return a >= e;
+    if (!strcmp(op, ">"))  return a >  e;
+    if (!strcmp(op, "<=")) return a <= e;
+    if (!strcmp(op, "<"))  return a <  e;
+    if (!strcmp(op, "=") || !strcmp(op, "==") || !strcmp(op, "exact")) return a == e;
+    if (!strcmp(op, "!=")) return a != e;
+    if (!strcmp(op, "any")) return a >= e;
+    return 0;
+}
 static int eval_comparison_inner(const struct GameState *g, int actor, int host_cid, const Condition *c) {
     /* Rust evaluates check_self FIRST and short-circuits on it
        (card.rs:evaluate_comparison_condition line 1). */
@@ -2130,6 +2145,124 @@ static int eval_comparison_inner(const struct GameState *g, int actor, int host_
     const char *ctype = get_str(c, "comparison_type");
     const char *comparison_target = get_str(c, "comparison_target");
     const char *position = get_str(c, "position");
+    const char *ref_card = get_str(c, "reference_card");
+    /* comparison.rs:219-245 name + reference_card "previous_selected"
+       (PL!S-pb2-003 Kanan). Chosen constituent (Q359) when recoverable from the
+       surviving deck-prompt filtered_indices + answered option index, else
+       constituent-set intersection of picked vs moved names. Early return:
+       negation is folded by the outer post-dispatch guard, as in Rust. */
+    if (ctype && !strcmp(ctype, "name") && ref_card && !strcmp(ref_card, "previous_selected")) {
+        int sel = (g->n_selected_cards > 0) ? g->selected_cards[g->n_selected_cards - 1] : -1;
+        int mov = (g->n_resolution_moved > 0) ? g->resolution_moved[g->n_resolution_moved - 1]
+                : ((g->n_recently_moved > 0) ? g->recently_moved[g->n_recently_moved - 1] : -1);
+        if (sel < 0 || mov < 0) return 0;
+        char chosen[192] = {0};
+        const RbChoice *pd = &g->queue.pending;
+        if (g->n_selected_cards == 1 && pd->zone[0] && !strcmp(pd->zone, "deck") &&
+            pd->n_filtered_indices > 0) {
+            int nfi = pd->n_filtered_indices > RB_MAX_ZONE ? RB_MAX_ZONE : pd->n_filtered_indices;
+            int prompt_ord = g->queue.choice_result;
+            int deck_pos = (prompt_ord >= 0 && prompt_ord < nfi) ? pd->filtered_indices[prompt_ord] : -1;
+            if (deck_pos >= 0) {
+                int seat = (actor >= 0 && actor <= 1) ? actor : 0;
+                if (pd->target_player_id[0]) {
+                    int t = rb_resolve_target_player(g, pd->target_player_id);
+                    if (t >= 0 && t <= 1) seat = t;
+                }
+                int ids_now[RB_MAX_ZONE];
+                int zn_now = rb_zone_cards(g, seat, "deck", ids_now, RB_MAX_ZONE);
+                if (deck_pos < zn_now && ids_now[deck_pos] == sel) {
+                    int occ = 0;
+                    for (int q = 0; q < prompt_ord && q < nfi; q++)
+                        if (pd->filtered_indices[q] == deck_pos) occ++;
+                    char snames[192];
+                    int ns = rb_card_get_card_names(sel, snames, sizeof snames);
+                    const char *grp = pd->filter_group;
+                    uint32_t total_db = rb_num_cards();
+                    const char *nm = snames;
+                    int idx_seen = 0;
+                    for (int k = 0; k < ns; k++, nm += strlen(nm) + 1) {
+                        int qualifies = 0;
+                        for (uint32_t d = 0; d < total_db && !qualifies; d++) {
+                            char dn[192];
+                            if (rb_card_get_card_names((int)d, dn, sizeof dn) != 1) continue;
+                            if (strcmp(dn, nm)) continue;
+                            if (grp && *grp && !rb_card_matches_group_str((int)d, grp)) continue;
+                            qualifies = 1;
+                        }
+                        if (!qualifies) continue;
+                        if (idx_seen == occ) { snprintf(chosen, sizeof chosen, "%s", nm); break; }
+                        idx_seen++;
+                    }
+                }
+            }
+        }
+        char bn[192];
+        int nb = rb_card_get_card_names(mov, bn, sizeof bn);
+        if (chosen[0]) {
+            const char *pb = bn;
+            for (int j = 0; j < nb; j++, pb += strlen(pb) + 1)
+                if (!strcmp(pb, chosen)) return 1;
+            return 0;
+        }
+        char an[192];
+        int na = rb_card_get_card_names(sel, an, sizeof an);
+        if (na <= 0 || nb <= 0) return 0;
+        const char *pa = an;
+        for (int i = 0; i < na; i++, pa += strlen(pa) + 1) {
+            const char *pb = bn;
+            for (int j = 0; j < nb; j++, pb += strlen(pb) + 1)
+                if (!strcmp(pa, pb)) return 1;
+        }
+        return 0;
+    }
+    /* classify_comparison (comparison.rs:51-62): SelectedVsSelfProperty and
+       SelectedCostBound precede PaidCostThisTurn and GenericNumeric. */
+    if (ref_card && !strcmp(ref_card, "previous_selected") &&
+        comparison_target && !strcmp(comparison_target, "self") &&
+        ctype && (!strcmp(ctype, "hearts") || !strcmp(ctype, "cost") || !strcmp(ctype, "blade"))) {
+        int sel = (g->n_selected_cards > 0) ? g->selected_cards[g->n_selected_cards - 1] : -1;
+        int self_id = g->activating_card;
+        if (sel < 0 || self_id < 0) return 0;
+        Card scc, mcc;
+        if (!rb_decode_card_by_index((uint32_t)sel, &scc)) return 0;
+        if (!rb_decode_card_by_index((uint32_t)self_id, &mcc)) { rb_free_card(&scc); return 0; }
+        int r = 0;
+        const char *op = get_str(c, "operator");
+        if (!strcmp(ctype, "hearts")) {
+            int theirs[RB_MAX_HEARTS], n_th = 0;
+            for (int i = 0; i < scc.num_base && i < scc.n_hearts; i++)
+                if (scc.heart_count[i] > 0 && n_th < RB_MAX_HEARTS)
+                    theirs[n_th++] = (int)scc.heart_color[i];
+            if (n_th > 0) {
+                for (int j = 0; j < mcc.num_base && j < mcc.n_hearts && !r; j++)
+                    if (mcc.heart_count[j] > 0)
+                        for (int t = 0; t < n_th; t++)
+                            if (theirs[t] == (int)mcc.heart_color[j]) { r = 1; break; }
+            }
+        } else if (!strcmp(ctype, "cost")) {
+            r = cond_ref_compare(scc.cost, op, mcc.cost);
+        } else {
+            r = cond_ref_compare(scc.blade, op, mcc.blade);
+        }
+        rb_free_card(&scc); rb_free_card(&mcc);
+        return r;
+    }
+    if (ref_card && !strcmp(ref_card, "previous_selected") &&
+        ctype && !strcmp(ctype, "cost") &&
+        (!comparison_target || strcmp(comparison_target, "self") != 0)) {
+        int sel = (g->n_selected_cards > 0) ? g->selected_cards[g->n_selected_cards - 1] : -1;
+        if (sel < 0) return 0;
+        Card scc;
+        if (!rb_decode_card_by_index((uint32_t)sel, &scc)) return 0;
+        rb_free_card(&scc);
+        int v = rb_effective_stat((uint8_t)cond_card_printed_cost(g, sel),
+                                  (int16_t)rb_mods_get_cost((RbMods *)&g->mods, sel));
+        if (v < 0) v = 0;
+        if (v > 255) v = 255;
+        int want = 0; get_i(c, "count", &want);
+        return cond_ref_compare(v, get_str(c, "operator"), want);
+    }
     /* ── D4: Rust's EARLY RETURNS, in Rust's order (comparison.rs:60-95). Each
        one RETURNS, so none of them folds `negation` itself - the outer
        post-dispatch guard is the single negation for all of them. ── */
