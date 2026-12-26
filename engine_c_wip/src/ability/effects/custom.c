@@ -288,9 +288,9 @@ int rb_execute_custom_effect(GameState *g, int actor, AbilityEffect *effect,
            the answer is read back after this frame is gone. */
         AbilityEffect *routed = custom_keep_push(g, effect);
         if (!routed) return 0;
-        custom_set_owned(&routed->action, "move_cards");
-        if (!routed->source)      custom_set_owned(&routed->source, "looked_at");
-        if (!routed->destination) custom_set_owned(&routed->destination, "deck_top");
+        rb_effect_set_action_str(routed, "move_cards");
+        if (!rb_effect_source_str(routed)) rb_effect_set_source_str(routed, "looked_at");
+        if (!rb_effect_dest_str(routed)) rb_effect_set_dest_str(routed, "deck_top");
         rb_effect_move_cards(g, actor, routed);
         custom_keep_settle(g, routed);
         return 1;

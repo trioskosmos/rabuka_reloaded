@@ -12,7 +12,7 @@ static void dump(const AbilityEffect *e, const char *link, int d) {
     if (!e || d > 6) return;
     for (int i = 0; i < d; i++) printf("  ");
     printf("[%s] action=%s text=%.36s n_child=%d\n", link,
-           e->action ? e->action : "-", e->text ? e->text : "", e->n_child);
+           rb_effect_action_str(e) ? rb_effect_action_str(e) : "-", e->text ? e->text : "", e->n_child);
     for (int i = 0; i < e->n_child; i++) { char b[32]; snprintf(b,sizeof b,"child[%d]",i); dump(e->child[i], b, d+1); }
     for (int i = 0; i < e->n_options; i++) { char b[32]; snprintf(b,sizeof b,"options[%d]",i); dump(e->options[i], b, d+1); }
     dump(e->primary_effect,     "primary_effect",     d+1);
@@ -45,7 +45,7 @@ int main(int argc, char **argv) {
             int isc = ab.triggers && strstr(ab.triggers, CONST_MARK) != NULL;
             printf(" ability#%d constant=%d triggers=%s effect=%s\n", ai, isc,
                    ab.triggers ? ab.triggers : "(null)",
-                   ab.effect ? (ab.effect->action ? ab.effect->action : "-") : "(NULL)");
+                   ab.effect ? (rb_effect_action_str(ab.effect) ? rb_effect_action_str(ab.effect) : "-") : "(NULL)");
             if (isc && ab.effect) dump(ab.effect, "ROOT", 1);
             rb_free_ability(&ab);
         }

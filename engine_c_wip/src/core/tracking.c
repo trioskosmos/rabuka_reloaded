@@ -257,7 +257,7 @@ void rb_refresh_yell_sources(GameState *g){
                 Ability ab; if (!rb_decode_card_ability((uint32_t)cid, ai, &ab)) continue;
                 if (ab.triggers && strstr(ab.triggers, RB_TSTR_CONSTANT) && ab.effect) {
                     AbilityEffect *e = ab.effect;
-                    if (e->action && rb_effect_action_type(e) == RB_ACTION_MODIFY_YELL_SOURCE) {
+                    if (rb_effect_action_str(e) && rb_effect_action_type(e) == RB_ACTION_MODIFY_YELL_SOURCE) {
                         const char *src = NULL;
                         { const char *rb_xv = rb_effect_extra(e, "yell_source"); if (rb_effect_has_extra(e, "yell_source")) {
                                 src = rb_xv;

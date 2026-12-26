@@ -33,7 +33,7 @@ static void bump(Ent *m, size_t *n, size_t cap, const char *k) {
 static void walk(AbilityEffect *e) {
     if (!e) return;
     g_effects++;
-    if (e->action) bump(g_act, &g_act_n, 512, e->action);
+    if (rb_effect_action_str(e)) bump(g_act, &g_act_n, 512, rb_effect_action_str(e));
     if (e->has_condition) g_has_condition++;
     for (int i = 0; i < rb_effect_extra_count(e); i++)bump(g_extra, &g_extra_n, 512, rb_effect_extra_key_at(e, i));
     for (int i = 0; i < e->n_child; i++) walk(e->child[i]);

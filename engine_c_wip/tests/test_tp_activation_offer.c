@@ -79,8 +79,8 @@ static void dump_ability(int card_id, const char *what)
                "DBG     text:   %s\n",
                a, ab.triggers ? ab.triggers : "(null)", ab.use_limit,
                ab.cost ? 1 : 0, ab.effect ? 1 : 0,
-               ab.cost ? (ab.cost->action ? ab.cost->action : "(no action)") : "(none)",
-               ab.effect ? (ab.effect->action ? ab.effect->action : "(no action)") : "(none)",
+               ab.cost ? (rb_effect_action_str(ab.cost) ? rb_effect_action_str(ab.cost) : "(no action)") : "(none)",
+               ab.effect ? (rb_effect_action_str(ab.effect) ? rb_effect_action_str(ab.effect) : "(no action)") : "(none)",
                ab.full_text ? ab.full_text : "(null)");
         rb_free_ability(&ab);
     }

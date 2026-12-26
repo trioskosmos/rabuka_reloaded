@@ -1016,7 +1016,7 @@ if (rb_push_owned_entry(g, pl, cid, idx, RB_TSTR_LIVE_SUCCESS, NULL, 0)) queued+
         int reached = rb_use_limit_reached(&g->queue, cid, idx, limit, g->turn);
         fprintf(stderr, "[LIVE_SUCCESS_TRIGGER] pl=%d owner=%d cid=%d ab=%d occurrence=%d use_limit=%d effect=%s options=%d\n",
                 pl, rb_owner_of_card(g, cid), cid, idx, 0, ab.use_limit,
-                ab.effect && ab.effect->action ? ab.effect->action : "none",
+                ab.effect && rb_effect_action_str(ab.effect) ? rb_effect_action_str(ab.effect) : "none",
                 ab.effect ? ab.effect->n_options : -1);
         fprintf(stderr, "[LIVE_SUCCESS_QUEUE] cid=%d ab=%d occurrence=%d limit=%d reached=%d completed=%d\n",
                 cid, idx, 0, limit, reached, key == g->just_completed_ability_key);
@@ -1217,7 +1217,7 @@ static int constant_gain_targets(const GameState *g, int pl, const AbilityEffect
    (gain_blade / heart: 9.9.1.5.1). */
 static void apply_constant_effect(GameState *g, int pl, int host_cid,
                                   AbilityEffect *e, RbTempEffect *acc,
-                                  int16_t *total_p1, int16_t *total_p2) {    if (!e || !e->action) return;
+                                  int16_t *total_p1, int16_t *total_p2) {    if (!e || !rb_effect_action_str(e)) return;
     extern void rb_rules_record_constant_wait_immune(GameState *g,
                                                      const AbilityEffect *e,
                                                      int host_cid);
@@ -1813,9 +1813,9 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
         const char *ag=NULL;
         { const char *rb_xv = rb_effect_extra(e, "ability_gain"); if (rb_effect_has_extra(e, "ability_gain")) ag=rb_xv; }
         AbilityEffect *inner = e->gained_effect;
-        int inner_total = inner && inner->action && rb_effect_action_type(inner) == RB_ACTION_MODIFY_SCORE &&
+        int inner_total = inner && rb_effect_action_str(inner) && rb_effect_action_type(inner) == RB_ACTION_MODIFY_SCORE &&
                           inner->target && !strcmp(inner->target, "live_total");
-        if (inner && inner->action && rb_effect_action_type(inner) == RB_ACTION_CONDITIONAL_ALTERNATIVE) {
+        if (inner && rb_effect_action_str(inner) && rb_effect_action_type(inner) == RB_ACTION_CONDITIONAL_ALTERNATIVE) {
             if (g->n_delayed_gained_effects < RB_MAX_DELAYED_GAINED) {
                 int di = g->n_delayed_gained_effects++;
                 g->delayed_gained_effects[di].card_id = host_cid;
@@ -1960,7 +1960,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
 #else
         AbilityEffect inherited;
 #endif
-        if (ch && e->action && rb_effect_action_type(e) == RB_ACTION_SEQUENTIAL &&
+        if (ch && rb_effect_action_str(e) && rb_effect_action_type(e) == RB_ACTION_SEQUENTIAL &&
             ceff_per_unit(e) && !ceff_per_unit(ch)) {
             inherited = *ch;
             inherited.per_unit = e->per_unit;
@@ -2270,11 +2270,11 @@ void rb_recalc_constants(GameState *g) {
                                    rb_eval_condition_for_host_skip_phase(g, pl, cid, e->condition));
                     if (rb_ability_debug_enabled()) {
                         fprintf(stderr, "[recalc] cid=%d pl=%d cond_ok=%d act=%s\n",
-                                cid, pl, cond_ok, e->action ? e->action : "-");
+                                cid, pl, cond_ok, rb_effect_action_str(e) ? rb_effect_action_str(e) : "-");
                     }
                     if (getenv("RB_MOVE_DEBUG") && e->has_condition)
                         fprintf(stderr, "[CONST_COND] pl=%d host=%d action=%s ok=%d\n",
-                                pl, cid, e->action ? e->action : "-", cond_ok);
+                                pl, cid, rb_effect_action_str(e) ? rb_effect_action_str(e) : "-", cond_ok);
                     /* Faithful port of modifiers.rs:681-689 --
                          if pos_ok {
                              let cond_met = effect.condition.as_ref()
@@ -2358,7 +2358,7 @@ void rb_recalc_constants(GameState *g) {
                     Ability ab;
                     if (!rb_decode_card_ability((uint32_t)under_cid, a, &ab)) continue;
                     const AbilityEffect *e = ab.effect;
-                    if (e && e->action && rb_ability_has_trigger(&ab, RB_TK_CONSTANT) &&
+                    if (e && rb_effect_action_str(e) && rb_ability_has_trigger(&ab, RB_TK_CONSTANT) &&
                         !rb_ability_is_invalidated(g, under_cid, "常時") &&
                         rb_effect_action_type(e) == RB_ACTION_GAIN_RESOURCE) {
                         const char *res = rb_effect_extra(e, "resource");
@@ -2481,7 +2481,7 @@ void rb_recalc_constants(GameState *g) {
 }
 
 static int effect_suppresses_trigger(const AbilityEffect *effect, const char *trigger_name) {
-    if (!effect || !effect->action) return 0;
+    if (!effect || !rb_effect_action_str(effect)) return 0;
     if (rb_effect_action_type(effect) == RB_ACTION_SUPPRESS_ABILITY_TRIGGER) {
         { const char *rb_xv = rb_effect_extra(effect, "suppressed_trigger"); if (rb_effect_has_extra(effect, "suppressed_trigger") &&
                 rb_xv && strcmp(rb_xv, trigger_name) == 0) return 1; }

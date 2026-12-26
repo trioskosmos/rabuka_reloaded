@@ -214,7 +214,7 @@ void rb_abdebug_cost_pay(RbAbDebug *d, const AbilityEffect *cost, int ok) {
     if (!rb_ability_debug_enabled()) return;
     if (!cost) return;
 
-    const char *action = cost->action ? cost->action : "?";
+    const char *action = rb_effect_action_str(cost) ? rb_effect_action_str(cost) : "?";
     char buf[256];
     /* debug.rs:159, `format_args!("{} \u{2192} {status}", cost.action)`. The
      * separator is U+2192 RIGHTWARDS ARROW, three UTF-8 bytes E2 86 92, NOT the
@@ -239,7 +239,7 @@ void rb_abdebug_effect(RbAbDebug *d, const AbilityEffect *effect) {
     if (!rb_ability_debug_enabled()) return;
     if (!effect) return;
 
-    const char *action = effect->action ? effect->action : "?";
+    const char *action = rb_effect_action_str(effect) ? rb_effect_action_str(effect) : "?";
     rb_abdebug_p(d, "EFFECT", action);
 }
 #endif /* RB_FEAT_RULE_LOG */

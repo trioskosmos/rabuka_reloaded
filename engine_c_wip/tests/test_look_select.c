@@ -75,19 +75,19 @@ static void test_decoded_compound_ownership(void)
     CHECK(decoded, "look-and-select ability decodes");
     if (!decoded) return;
     AbilityEffect *effect = ability.effect;
-    CHECK(effect && effect->action && !strcmp(effect->action, "look_and_select"),
+    CHECK(effect && rb_effect_action_str(effect) && !strcmp(rb_effect_action_str(effect), "look_and_select"),
           "decoded root is look_and_select");
-    CHECK(effect && effect->look_action && effect->look_action->action &&
-              !strcmp(effect->look_action->action, "look_at"),
+    CHECK(effect && effect->look_action && rb_effect_action_str(effect->look_action) &&
+              !strcmp(rb_effect_action_str(effect->look_action), "look_at"),
           "look_action is retained as an owned compound field");
-    CHECK(effect && effect->select_action && effect->select_action->action &&
-              !strcmp(effect->select_action->action, "select_cards"),
+    CHECK(effect && effect->select_action && rb_effect_action_str(effect->select_action) &&
+              !strcmp(rb_effect_action_str(effect->select_action), "select_cards"),
           "select_action is retained as an owned compound field");
     CHECK(effect && effect->look_action && effect->look_action->count == 3,
           "decoded look_action preserves count");
     CHECK(effect && effect->select_action && effect->select_action->count == 1 &&
-              effect->select_action->destination &&
-              !strcmp(effect->select_action->destination, "hand"),
+              rb_effect_dest_str(effect->select_action) &&
+              !strcmp(rb_effect_dest_str(effect->select_action), "hand"),
           "decoded select_action preserves destination and count");
     CHECK(effect && effect->n_child == 0,
           "structural branches are not flattened into generic children");
@@ -147,25 +147,25 @@ static    TestGame tg;
         test_add_to_deck(&tg, cards[i]);
     }
     AbilityEffect look = {0};
-    look.action = "look_at";
-    look.source = "deck_top";
+    rb_effect_set_action_str(&look, "look_at");
+    rb_effect_set_source_str(&look, "deck_top");
     look.count = 3;
     look.target = "self";
     AbilityEffect select = {0};
-    select.action = "select_cards";
-    select.destination = "hand";
+    rb_effect_set_action_str(&select, "select_cards");
+    rb_effect_set_dest_str(&select, "hand");
     select.count = 2;
     rb_effect_append_extra_borrowed(&select, "discard_remaining", "true");
     AbilityEffect followup = {0};
     /* draw_card, not modify_score: RbPlayer.score has NO engine writer, so a
        score assertion can never observe a followup. A draw takes the deck tail
        and is visible in the zones. */
-    followup.action = "draw_card";
+    rb_effect_set_action_str(&followup, "draw_card");
     followup.count = 1;
-    followup.source = "deck";
-    followup.destination = "hand";
+    rb_effect_set_source_str(&followup, "deck");
+    rb_effect_set_dest_str(&followup, "hand");
     AbilityEffect parent = {0};
-    parent.action = "look_and_select";
+    rb_effect_set_action_str(&parent, "look_and_select");
     parent.look_action = &look;
     parent.select_action = &select;
     parent.followup_action = &followup;
@@ -207,16 +207,16 @@ static    TestGame tg;
     test_game_new(&tg);
     clear_player_cards(&tg, 0);
     AbilityEffect look = {0};
-    look.action = "look_at";
-    look.source = "deck";
+    rb_effect_set_action_str(&look, "look_at");
+    rb_effect_set_source_str(&look, "deck");
     look.count = 4;
     AbilityEffect select = {0};
-    select.action = "select_cards";
-    select.destination = "hand";
+    rb_effect_set_action_str(&select, "select_cards");
+    rb_effect_set_dest_str(&select, "hand");
     select.count = 1;
     strcpy(select.card_type_field, "member_card");
     AbilityEffect parent = {0};
-    parent.action = "look_and_select";
+    rb_effect_set_action_str(&parent, "look_and_select");
     parent.look_action = &look;
     parent.select_action = &select;
     int member_a = rb_create_card_copy(member_template);
@@ -254,23 +254,23 @@ static    TestGame tg;
     test_add_to_deck(&tg, second);
     test_add_to_deck(&tg, third);   /* untouched by the look; drawn by the followup */
     AbilityEffect look = {0};
-    look.action = "look_at";
-    look.source = "deck";
+    rb_effect_set_action_str(&look, "look_at");
+    rb_effect_set_source_str(&look, "deck");
     look.count = 2;
     AbilityEffect select = {0};
-    select.action = "select_cards";
-    select.destination = "hand";
+    rb_effect_set_action_str(&select, "select_cards");
+    rb_effect_set_dest_str(&select, "hand");
     select.count = 1;
     strcpy(select.card_type_field, "live_card");
     AbilityEffect followup = {0};
     /* draw_card, not modify_score: RbPlayer.score has NO engine writer, so a
        score assertion can never observe a followup. */
-    followup.action = "draw_card";
+    rb_effect_set_action_str(&followup, "draw_card");
     followup.count = 1;
-    followup.source = "deck";
-    followup.destination = "hand";
+    rb_effect_set_source_str(&followup, "deck");
+    rb_effect_set_dest_str(&followup, "hand");
     AbilityEffect parent = {0};
-    parent.action = "look_and_select";
+    rb_effect_set_action_str(&parent, "look_and_select");
     parent.look_action = &look;
     parent.select_action = &select;
     parent.followup_action = &followup;
@@ -297,16 +297,16 @@ static    TestGame tg;
     test_add_to_discard(&tg, cards[1]);
     test_add_to_discard(&tg, cards[2]);
     AbilityEffect look = {0};
-    look.action = "look_at";
-    look.source = "deck_top";
+    rb_effect_set_action_str(&look, "look_at");
+    rb_effect_set_source_str(&look, "deck_top");
     look.count = 3;
     AbilityEffect select = {0};
-    select.action = "select_cards";
-    select.destination = "hand";
+    rb_effect_set_action_str(&select, "select_cards");
+    rb_effect_set_dest_str(&select, "hand");
     select.count = 1;
     select.is_optional = 1;
     AbilityEffect parent = {0};
-    parent.action = "look_and_select";
+    rb_effect_set_action_str(&parent, "look_and_select");
     parent.look_action = &look;
     parent.select_action = &select;
     rb_execute_effect_ex(&tg.state, 0, &parent, -1);
@@ -329,16 +329,16 @@ static    TestGame tg;
     if (card < 0) return;
     test_add_to_deck_pl(&tg, 1, card);
     AbilityEffect look = {0};
-    look.action = "look_at";
-    look.source = "deck";
+    rb_effect_set_action_str(&look, "look_at");
+    rb_effect_set_source_str(&look, "deck");
     look.count = 1;
     look.target = "opponent";
     AbilityEffect select = {0};
-    select.action = "select_cards";
-    select.destination = "hand";
+    rb_effect_set_action_str(&select, "select_cards");
+    rb_effect_set_dest_str(&select, "hand");
     select.count = 1;
     AbilityEffect parent = {0};
-    parent.action = "look_and_select";
+    rb_effect_set_action_str(&parent, "look_and_select");
     parent.look_action = &look;
     parent.select_action = &select;
     rb_execute_effect_ex(&tg.state, 0, &parent, -1);
@@ -364,8 +364,8 @@ static    TestGame tg;
     test_add_to_deck(&tg, cards[1]);
     test_add_to_deck(&tg, cards[2]);
     AbilityEffect effect = {0};
-    effect.action = "look_at";
-    effect.source = "deck_bottom";
+    rb_effect_set_action_str(&effect, "look_at");
+    rb_effect_set_source_str(&effect, "deck_bottom");
     effect.count = 2;
     rb_execute_effect_ex(&tg.state, 0, &effect, -1);
     int pool[8];
@@ -392,8 +392,8 @@ static    TestGame tg;
     test_add_to_deck(&tg, second);
     test_add_to_deck(&tg, third);
     AbilityEffect reveal = {0};
-    reveal.action = "reveal_per_group";
-    reveal.source = "deck";
+    rb_effect_set_action_str(&reveal, "reveal_per_group");
+    rb_effect_set_source_str(&reveal, "deck");
     reveal.count = 2;
     rb_execute_effect_ex(&tg.state, 0, &reveal, -1);
     CHECK(tg.state.n_revealed == 2 && tg.state.revealed_cards[0] == first &&
@@ -402,7 +402,7 @@ static    TestGame tg;
     CHECK(tg.state.p[0].deck.n == 3,
           "reveal_per_group does not drain the deck");
     tg.state.n_revealed = 0;
-    reveal.action = "reveal";
+    rb_effect_set_action_str(&reveal, "reveal");
     rb_execute_effect_ex(&tg.state, 0, &reveal, -1);
     CHECK(tg.state.n_revealed == 2 && tg.state.revealed_cards[0] == first &&
               tg.state.revealed_cards[1] == second,
@@ -411,7 +411,7 @@ static    TestGame tg;
     test_add_to_deck(&tg, first);
     test_add_to_discard(&tg, live);
     tg.state.n_revealed = 0;
-    reveal.action = "reveal_until_live_card";
+    rb_effect_set_action_str(&reveal, "reveal_until_live_card");
     rb_execute_effect_ex(&tg.state, 0, &reveal, -1);
     int pool[8];
     int n = rb_looked_at_pool(0, pool, 8);

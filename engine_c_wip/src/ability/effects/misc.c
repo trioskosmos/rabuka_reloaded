@@ -1210,7 +1210,7 @@ static void apply_blade_resource(GameState *g, const AbilityEffect *e, int kind,
         return;
     }
     int lim = n_targets;
-    if(!(g->n_selected_cards>0 && !e->source) && !is_all && final_count<n_targets)
+    if(!(g->n_selected_cards>0 && !rb_effect_source_str(e)) && !is_all && final_count<n_targets)
         lim = final_count;
     fprintf(stderr, "[BLADE_APPLY] activating=%d n_targets=%d final=%d lim=%d t0=%d t1=%d is_all=%d\n",
             activating, n_targets, final_count, lim,
@@ -1507,7 +1507,7 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
     int player_target = e->target && (!strcmp(e->target,"self")||!strcmp(e->target,"opponent"));
     int is_member_ct = ctype && !strcmp(ctype,"member_card");
     int is_all = extra_true(e,"all")
-              || (!e->source && is_member_ct && player_target && !is_self_target
+              || (!rb_effect_source_str(e) && is_member_ct && player_target && !is_self_target
                   && !rb_effect_extra(e,"exclude_self") && tc<0)
               || (is_member_ct && player_target && tc<0 && !distinct);
 
@@ -1813,7 +1813,7 @@ static int h_restriction(GameState *g, int actor, const AbilityEffect *e){
        the wire key "type" into the e->action STRUCT FIELD and `continue`s, so
        no extras row is written), and Rust has no such fallback either --
        restriction.rs:31 reads `restriction_type_any()` alone. */
-    if(!rdest && e->destination) rdest = e->destination;
+    if(!rdest && rb_effect_dest_str(e)) rdest = rb_effect_dest_str(e);
     int delayed = extra_true(e,"delayed");
 
     /* restriction.rs:46-54: `format!("restriction:{}:{}", restriction_type
@@ -1995,7 +1995,7 @@ static int h_shuffle(GameState *g, int actor, const AbilityEffect *e){
    a time -- the pop loop below. */
 static int h_reveal(GameState *g, int actor, const AbilityEffect *e){
     /* multiple_targets_any + source=deck_top → reveal_until_chosen_card path */
-    if(extra_true(e,"multiple_targets") && e->source && !strcmp(e->source,"deck_top")){
+    if(extra_true(e,"multiple_targets") && rb_effect_source_str(e) && !strcmp(rb_effect_source_str(e),"deck_top")){
         if(e->is_optional){
             rb_emit_choice(g,actor,RB_CHOICE_SELECT_TARGET,NULL,NULL,1,1,"pay_optional_cost");
     rb_queue_pause_for_choice(g, &g->queue.pending);
@@ -2010,7 +2010,7 @@ static int h_reveal(GameState *g, int actor, const AbilityEffect *e){
     int n = e->count>0 ? e->count : extra_int(e,"count",1);
     if(n<=0) n=1;
     RbPlayer *P=&g->p[actor];
-    const char *src = e->source ? e->source : "deck";
+    const char *src = rb_effect_source_str(e) ? rb_effect_source_str(e) : "deck";
     RbBag *src_bag = NULL;
     if(!strcmp(src,"deck"))            src_bag=&P->deck;
     else if(!strcmp(src,"hand"))       src_bag=&P->hand;
@@ -2254,7 +2254,7 @@ static int place_energy_deck_under_member(GameState *g, int who,
 static int h_place_energy_under_member(GameState *g, int actor, const AbilityEffect *e){
     if (getenv("RB_STATE_DEBUG"))
         fprintf(stderr, "[PLACE_UNDER] h_place src='%s' dst='%s' target='%s' count=%d\n",
-                e->source ? e->source : "-", e->destination ? e->destination : "-",
+                rb_effect_source_str(e) ? rb_effect_source_str(e) : "-", rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "-",
                 e->target ? e->target : "-", e->count);
     int count = e->count>0 ? e->count : 1;
     /* rb_effect_count is the shared dynamic-count reader (Rust
@@ -2264,8 +2264,8 @@ static int h_place_energy_under_member(GameState *g, int actor, const AbilityEff
     count = rb_effect_count(g, actor, s_activating_card, e, 0);
     if (count < 0) count = 1;
     int any_number = extra_true(e,"any_number");
-    const char *source = e->source;
-    const char *dest   = e->destination;
+    const char *source = rb_effect_source_str(e);
+    const char *dest   = rb_effect_dest_str(e);
     int who = actor;
     if(e->target && !strcmp(e->target,"opponent")) who = actor^1;
     RbPlayer *P=&g->p[who];
@@ -2553,7 +2553,7 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
         return 1;
     }
     /* destination already specified */
-    const char *dest = e->destination;
+    const char *dest = rb_effect_dest_str(e);
     if(dest && *dest){
         /* position.rs:204-214. Rust raises SelectTarget{target:"position|destination"}
            and writes "position_change:opponent:front" to the ENTRY. The C instead
@@ -3125,7 +3125,7 @@ int rb_effect_pay_cost_all_discard(GameState *g, int actor, const AbilityEffect 
      * records, not a routing key, so an unrecognised one degrades to ZoneId
      * Unknown exactly as Rust's ZoneId::from_str does at modifiers.rs:2011. */
     const char *src_label = "hand";
-    if(e && e->source && e->source[0]) src_label = e->source;
+    if(e && rb_effect_source_str(e) && rb_effect_source_str(e)[0]) src_label = rb_effect_source_str(e);
     RbPlayer *P=&g->p[who];
     /* handlers.rs:1696-1706. Rust DRAINS the hand into a local `hand_ids`, extends
      * the waitroom from it, and THEN pushes one movement event per card -- in that
@@ -3630,7 +3630,7 @@ static void both_set_spawn_target(GameState *g, const char *target){
    matching Rust's predicate exactly is what makes the live half the only one
    that can decide, which is the whole point of the check. */
 static int is_multi_target_move_cards_to_deck(const AbilityEffect *e){
-    return e && e->action && rb_effect_action_type(e) == RB_ACTION_MOVE_CARDS &&
+    return e && rb_effect_action_str(e) && rb_effect_action_type(e) == RB_ACTION_MOVE_CARDS &&
            extra_true(e,"multiple_targets") &&
            e->target && !strcmp(e->target,"deck");
 }
@@ -3660,7 +3660,7 @@ static int both_dispatch_arm(GameState *g, int master, AbilityEffect *arm){
        pause_for_choice's universal default and never reaches the opponent.
        Written per arm, because a both-split changes seat between the two. */
     both_set_spawn_target(g, arm->target);
-    if(rb_executor_has_executor(arm->action))
+    if(rb_executor_has_executor(rb_effect_action_str(arm)))
         r = rb_executor_execute(g, master, arm, host);
     else
         r = rb_execute_misc_effect(g, master, &g->p[master], arm, NULL);
@@ -3700,7 +3700,7 @@ static int both_dispatch_arm(GameState *g, int master, AbilityEffect *arm){
    self arm that opens a choice parks the opponent arm instead of running it. */
 int rb_misc_handle_both_targets(GameState *g, int actor, const AbilityEffect *e){
     if(!g || !e || !e->target || strcmp(e->target,"both")) return 0;
-    if(e->action && rb_effect_action_type(e) == RB_ACTION_POSITION_CHANGE) return 0;
+    if(rb_effect_action_str(e) && rb_effect_action_type(e) == RB_ACTION_POSITION_CHANGE) return 0;
     if(is_multi_target_move_cards_to_deck(e) ||
        is_multi_target_move_cards_to_deck(e->primary_effect)) return 0;
     /* target.rs:98-100 -- `picker: most_hearts` (PL!N-bp8-031-L Eutopia) names
@@ -3895,25 +3895,25 @@ int rb_effect_place_energy_under_member_non_optional(GameState *g, int actor,
     if(!g||!e) return 0;
     if (getenv("RB_STATE_DEBUG"))
         fprintf(stderr, "[PLACE_UNDER] non_optional src='%s' dst='%s' target='%s' count=%d\n",
-                e->source ? e->source : "-", e->destination ? e->destination : "-",
+                rb_effect_source_str(e) ? rb_effect_source_str(e) : "-", rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "-",
                 e->target ? e->target : "-", e->count);
     RbPlayer *P=&g->p[actor];
     int area=1;
-    const char *dest=e->destination && *e->destination ? e->destination : e->target;
+    const char *dest=rb_effect_dest_str(e) && *rb_effect_dest_str(e) ? rb_effect_dest_str(e) : e->target;
     if(dest && *dest) area=rb_pos_to_area(dest);
     if(area<0||area>=RB_STAGE_SIZE) area=1;
-    const char *source=e->source;
+    const char *source=rb_effect_source_str(e);
     int n=e->count>0 ? e->count : 1;
     /* Rust energy.rs:345-358 handles the wait-energy-to-zone shapes BEFORE any
        under-member placement; the old order tested energy_deck first, so a
        (source=energy_deck, destination=energy) wait placement was routed to the
        under-member branch instead. */
     int wants_wait_to_zone = source && !strcmp(source,"under_member")
-                           && e->destination
-                           && (!strcmp(e->destination,"energy_zone") || !strcmp(e->destination,"energy"));
+                           && rb_effect_dest_str(e)
+                           && (!strcmp(rb_effect_dest_str(e),"energy_zone") || !strcmp(rb_effect_dest_str(e),"energy"));
     int canonical_to_zone = source && !strcmp(source,"energy_deck")
-                          && e->destination
-                          && (!strcmp(e->destination,"energy_zone") || !strcmp(e->destination,"energy"))
+                          && rb_effect_dest_str(e)
+                          && (!strcmp(rb_effect_dest_str(e),"energy_zone") || !strcmp(rb_effect_dest_str(e),"energy"))
                           && rb_effect_extra(e,"state_change")
                           && !strcmp(rb_effect_extra(e,"state_change"),"wait");
     if(wants_wait_to_zone || canonical_to_zone){
@@ -3981,7 +3981,7 @@ int rb_execute_misc_effect(GameState *g, int actor, const RbPlayer *self,
         if(resolved) *resolved = 1;
         return 1;
     }
-    const char *name = e->action;
+    const char *name = rb_effect_action_str(e);
     int r=1;
     if(name){
         if      (!strcmp(name,"gain_resource"))              r=h_gain_resource(g,actor,e);

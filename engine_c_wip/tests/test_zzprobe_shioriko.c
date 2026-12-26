@@ -10,7 +10,7 @@ static void dump_eff(const char *tag, AbilityEffect *e, int depth)
     if (!e) { printf("%s(depth=%d) NULL\n", tag, depth); return; }
     printf("%s(depth=%d) action=%s count=%d n_child=%d n_extra=%d heart_colors=[%s] heart_type=[%s] select_action=%p look_action=%p\n",
            tag, depth,
-           e->action ? e->action : "(null)",
+           rb_effect_action_str(e) ? rb_effect_action_str(e) : "(null)",
            e->count, e->n_child, rb_effect_extra_count(e),
            "", "", (void *)e->select_action, (void *)e->look_action);
     for (int i = 0; i < rb_effect_extra_count(e); i++)printf("    extra[%d] %s=%s\n", i, rb_effect_extra_key_at(e, i) ? rb_effect_extra_key_at(e, i) : "?", rb_effect_extra_value_at(e, i) ? rb_effect_extra_value_at(e, i) : "?");

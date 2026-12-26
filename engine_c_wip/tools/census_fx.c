@@ -302,7 +302,7 @@ static void walk_eff_d(const AbilityEffect *e, int top) {
                   if (!strcmp(scs[i].k, d)) { scs[i].n++; break; }
                d_distinct_nodes++; if (top) d_distinct_top++; }
     /* -- F -- */
-    { const char *a = e->action;
+    { const char *a = rb_effect_action_str(e);
       int is_look = a && !strcmp(a, "look_at");
       int is_rev  = a && !strcmp(a, "reveal");
       int is_rpg  = a && !strcmp(a, "reveal_per_group");
@@ -323,7 +323,7 @@ static void walk_eff_d(const AbilityEffect *e, int top) {
           if (is_rut)  h_constant_reveal_until_target++;
       }
     }
-        if (e->source && !strcmp(e->source, "hand")) {
+        if (rb_effect_source_str(e) && !strcmp(rb_effect_source_str(e), "hand")) {
         f_hand_costs++;
         if (ftrue_cost(e, "same_unit_name")) {
             f_hand_same_unit++;
@@ -335,7 +335,7 @@ static void walk_eff_d(const AbilityEffect *e, int top) {
                   rb_free_card(&cc);
               }
               printf("F_SAME_UNIT|card=%d|no=%s|ab=%d|action=%s|count=%d|optional=%d\n",
-                     cur_cid, cno, cur_abi, e->action ? e->action : "-", e->count, e->is_optional);
+                     cur_cid, cno, cur_abi, rb_effect_action_str(e) ? rb_effect_action_str(e) : "-", e->count, e->is_optional);
             }
         }
         if (ftrue_cost(e, "all"))           f_hand_all++;
@@ -376,7 +376,7 @@ int main(int argc, char **argv) {
             /* -- G: the only caller requires a debut trigger -- */
             if (a.triggers && (strstr(a.triggers, "登場") || strstr(a.triggers, "バトンタッチ"))) {
                 g_debut_abilities++;
-                if (a.cost && a.cost->source && !strcmp(a.cost->source, "hand")) {
+                if (a.cost && rb_effect_source_str(a.cost) && !strcmp(rb_effect_source_str(a.cost), "hand")) {
                     g_debut_hand_costs++;
                     int cc = a.cost->count > 0 ? a.cost->count : 1;
                     if (cc < 8) g_debut_cost_actions[cc]++;
@@ -384,7 +384,7 @@ int main(int argc, char **argv) {
                     if (ftrue_cost(a.cost, "all"))           g_debut_all++;
                     if (ftrue_cost(a.cost, "any_number"))    g_debut_any_number++;
                     printf("G_DEBUT_HAND_COST|card=%d|ab=%d|action=%s|count=%d|opt=%d|same_unit=%d|all=%d|any_number=%d\n",
-                           (int)cid, k, a.cost->action ? a.cost->action : "-", a.cost->count,
+                           (int)cid, k, rb_effect_action_str(a.cost) ? rb_effect_action_str(a.cost) : "-", a.cost->count,
                            a.cost->is_optional, ftrue_cost(a.cost, "same_unit_name"),
                            ftrue_cost(a.cost, "all"), ftrue_cost(a.cost, "any_number"));
                 }

@@ -864,7 +864,7 @@ int rb_can_activate_effect(const GameState *g, int actor, const AbilityEffect *e
         if (passed) rb_resolver_drain_verdicts_since((GameState *)g, cond_snapshot);
         if (getenv("RB_MOVE_DEBUG"))
             fprintf(stderr, "[CAN_ACTIVATE] host=%d actor=%d action=%s passed=%d\n",
-                    host_cid, actor, eff->action ? eff->action : "-", passed);
+                    host_cid, actor, rb_effect_action_str(eff) ? rb_effect_action_str(eff) : "-", passed);
         if (!passed) return 0;
     }
 
@@ -1039,7 +1039,7 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
                 g->queue.cur, g->queue.state, g->queue.has_pending,
                 g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries ? g->queue.entries[g->queue.cur].cost_paid : -1,
                 g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries ? g->queue.entries[g->queue.cur].effect_started : -1,
-                ab->effect && ab->effect->action ? ab->effect->action : "none");
+                ab->effect && rb_effect_action_str(ab->effect) ? rb_effect_action_str(ab->effect) : "none");
 
     /* resolver.rs:1273 — `let mut dbg = AbDebug::new();`, then passed by &mut to
        pay_ability_cost (:1095) and run_ability_effect (:1150), both of which C

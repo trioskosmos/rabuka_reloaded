@@ -334,8 +334,8 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
     }
 
     /* ── Energy placement short-circuit: deck → energy zone ── */
-    const char *src = e->source;
-    const char *dst = e->destination;
+    const char *src = rb_effect_source_str(e);
+    const char *dst = rb_effect_dest_str(e);
     if(src && dst && !strcmp(src,"deck") && !strcmp(dst,"energy")){
         rb_effect_energy_placement(g, actor, e);
         return;
@@ -2205,7 +2205,7 @@ static void rb_pos_change_for_player(GameState *g, int who, AbilityEffect *e, in
       if (rb_effect_has_extra_any(e, (const char *const[]){"destination", "dest_position"}, 2)) dst_pos = v; }
     if (rb_effect_has_extra(e, "target_member"))
         target_member = rb_effect_extra(e, "target_member");
-    if(!dst_pos && e->destination && *e->destination) dst_pos = e->destination;
+    if(!dst_pos && rb_effect_dest_str(e) && *rb_effect_dest_str(e)) dst_pos = rb_effect_dest_str(e);
     if (getenv("RB_MOVE_DEBUG"))
         fprintf(stderr, "[POS_CHANGE] who=%d host=%d src_pos=%s dst_pos=%s target_member=%s resume_active=%d target=%s\n",
                 who, host_cid, src_pos ? src_pos : "-", dst_pos ? dst_pos : "-",

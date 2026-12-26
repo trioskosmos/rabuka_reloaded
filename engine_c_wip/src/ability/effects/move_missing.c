@@ -213,18 +213,18 @@ int rb_move_maybe_prompt_deck_order(GameState *g, int actor, const AbilityEffect
                                    const int *taken, int n_taken) {
     if (getenv("RB_MOVE_DEBUG") && e)
         fprintf(stderr, "[ORDER_PROMPT] n_taken=%d dest=%s src=%s po=%s\n", n_taken,
-                e->destination ? e->destination : "-", e->source ? e->source : "-",
+                rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "-", rb_effect_source_str(e) ? rb_effect_source_str(e) : "-",
                 rb_effect_extra(e, "placement_order") ? rb_effect_extra(e, "placement_order") : "-");
     if (!g || !e || !taken) return 0;
     if (n_taken <= 1) return 0;              /* `taken.len() > 1` */
-    if (!cmf_zone_is_deck_dest(e->destination)) return 0;
-    const char *source = (e->source && e->source[0]) ? e->source : "";
+    if (!cmf_zone_is_deck_dest(rb_effect_dest_str(e))) return 0;
+    const char *source = (rb_effect_source_str(e) && rb_effect_source_str(e)[0]) ? rb_effect_source_str(e) : "";
     if (!cmf_zone_is_order_eligible_source(source, e)) return 0;
     const char *po = rb_effect_extra(e, "placement_order");
     if (!po || strcmp(po, "any_order") != 0) return 0;
     /* `order_pool.reverse()` for a Hand source (Rust mod.rs:1906-1908). */
     extern void rb_order_prompt_set_to_bottom(int v);
-    rb_order_prompt_set_to_bottom(!strcmp(e->destination, "deck_bottom"));
+    rb_order_prompt_set_to_bottom(!strcmp(rb_effect_dest_str(e), "deck_bottom"));
     if (rb_order_prompt_begin(g, actor, taken, n_taken,
                              !strcmp(source, "hand") ? 1 : 0)) {
         /* Rust removes the taken cards from the source BEFORE this prompt:
@@ -263,12 +263,12 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
      * The waitroom DEFAULT lives where Rust puts it, inside the resolver:
      * rb_move_resolve_cards_from_source (move.c) is the twin of
      * mod.rs:358-362. */
-    const char *source = (e->source && e->source[0]) ? e->source : "";
+    const char *source = (rb_effect_source_str(e) && rb_effect_source_str(e)[0]) ? rb_effect_source_str(e) : "";
     /* util.rs:2499-2504 — an empty destination is the WAITROOM, so spelling it
      * "discard" here is the same placement and keeps the destination checks at
      * :150 and :203 (empty_area / stage-full) reading the same names Rust's
      * Zone::from_str sees. */
-    const char *destination = e->destination ? e->destination : "discard";
+    const char *destination = rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "discard";
     /* Rust move_cards.rs:1866-1872 — `count` is the effect's own count (0 when
        absent); `is_all` is a separate flag. move.c instead encodes "all" as a
        negative count, so the raw value has to reach the resolver unchanged —
@@ -598,7 +598,7 @@ int rb_move_resolve_source_looked_at(GameState *g, int actor, AbilityEffect *e, 
     for (int i = 0; i < n; i++)
         if (rb_move_looked_at_matches(g, cards[i], e)) matching[nm++] = cards[i];
     fprintf(stderr, "[LOOKED_MOVE] pool=%d match=%d count=%d all=%d dest='%s' ct='%s' first=%d\n",
-            n, nm, count, is_all, e->destination ? e->destination : "-",
+            n, nm, count, is_all, rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "-",
             e->card_type_field[0] ? e->card_type_field : "-",
             n > 0 ? cards[0] : -1);
     int take = is_all ? nm : (count < nm ? count : nm);
@@ -613,7 +613,7 @@ int rb_move_resolve_source_looked_at(GameState *g, int actor, AbilityEffect *e, 
         extern int rb_queue_ensure_current_entry(GameState *g, const char *player_id);
         rb_queue_ensure_current_entry(g, actor == 0 ? "p1" : "p2");
         rb_move_prompt_card_selection(g, actor, "looked_at", take, 1, e);
-        const char *dest = e->destination ? e->destination : "discard";
+        const char *dest = rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "discard";
         char desc[128];
         snprintf(desc, sizeof(desc), "Move up to %d looked-at card(s) to %s?", take, dest);
         rb_choice_set_description(&g->queue.pending, desc);

@@ -443,7 +443,7 @@ static const char *d_zone(const char *raw) {
 /* source_any(): Option<Zone> on the effect, else the filter-level copy. */
 static const char *d_source(const AbilityEffect *e) {
     if (!e) return NULL;
-    if (e->source) return d_zone(e->source);
+    if (rb_effect_source_str(e)) return d_zone(rb_effect_source_str(e));
     return d_zone(rb_effect_extra(e, "source"));
 }
 
@@ -452,7 +452,7 @@ static const char *d_source(const AbilityEffect *e) {
    `destination_any`). */
 static const char *d_destination(const AbilityEffect *e) {
     if (!e) return NULL;
-    if (e->destination) return d_zone(e->destination);
+    if (rb_effect_dest_str(e)) return d_zone(rb_effect_dest_str(e));
     return d_zone(rb_effect_extra(e, "destination"));
 }
 
@@ -1130,7 +1130,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
         const AbilityEffect *sa = e->select_action;
         int lc = la ? (la->count >= 0 ? la->count : -1) : -1;
         int sc = sa ? (sa->count >= 0 ? sa->count : -1) : -1;
-        const char *sdest = sa ? d_zone_label(d_zone(sa->destination), ja) : NULL;
+        const char *sdest = sa ? d_zone_label(d_zone(rb_effect_dest_str(sa)), ja) : NULL;
         if (lc >= 0 && sc >= 0) {
             if (ja) {
                 dbuf_puti(b, lc);
@@ -1826,13 +1826,13 @@ static void d_cost_into(RbDescBuf *b, const AbilityEffect *cost, int ja)
     }
 
     if (at == RB_ACTION_MOVE_CARDS) {
-        const char *src  = d_zone_label(d_zone(cost->source), ja);
-        const char *dest = d_zone_label(d_zone(cost->destination), ja);
+        const char *src  = d_zone_label(d_zone(rb_effect_source_str(cost)), ja);
+        const char *dest = d_zone_label(d_zone(rb_effect_dest_str(cost)), ja);
         const char *ct   = d_card_type_label(d_card_type(cost), ja);
         int count = cost->count >= 0 ? cost->count : 1;
         if (count > 255) count = 255;
-        if (d_self_cost(cost) && cost->source &&
-            !strcmp(d_zone(cost->source), "those_cards")) {
+        if (d_self_cost(cost) && rb_effect_source_str(cost) &&
+            !strcmp(d_zone(rb_effect_source_str(cost)), "those_cards")) {
             if (ja) {
                 dbuf_puts(b, "そのカードを");
                 dbuf_puts(b, dest);
@@ -1865,7 +1865,7 @@ static void d_cost_into(RbDescBuf *b, const AbilityEffect *cost, int ja)
 
     if (at == RB_ACTION_REVEAL) {
         int count = cost->count >= 0 ? cost->count : 1;
-        const char *source = cost->source ? d_zone(cost->source) : NULL;
+        const char *source = rb_effect_source_str(cost) ? d_zone(rb_effect_source_str(cost)) : NULL;
         if (!source) source = "hand";
         if (ja) {
             if (count == 1) dbuf_puts(b, "1枚");

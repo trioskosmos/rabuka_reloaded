@@ -71,10 +71,10 @@ static void walk(const AbilityEffect *e, int link_kind) {
      * trigger list containing CONSTANT. Only then can apply_success_zone_effect
      * ever be reached, so an effect under a non-constant ability is unreachable
      * no matter which zone its host sits in. */
-    if (cur_constant && e->action && is_e1_action(e->action)) {
+    if (cur_constant && rb_effect_action_str(e) && is_e1_action(rb_effect_action_str(e))) {
         int k = -1;
         for (int i = 0; i < 4; i++)
-            if (!strcmp(e->action, E1ACT[i])) { k = i; break; }
+            if (!strcmp(rb_effect_action_str(e), E1ACT[i])) { k = i; break; }
         if (k >= 0) {
             if (cur_member_helper) {
                 t_action[k]++;
@@ -117,11 +117,11 @@ static void note_ns(const AbilityEffect *e) {
             if (strcmp(v, "true") && strcmp(v, "1")) { /* still record the node */
                 char tmp[256];
                 snprintf(tmp, sizeof tmp, "%s:%s [non_stackable=%s]",
-                         e->action ? e->action : "-", e->text ? e->text : "", v);
+                         rb_effect_action_str(e) ? rb_effect_action_str(e) : "-", e->text ? e->text : "", v);
                 if (n_ns < NSMAX) { snprintf(ns_key[n_ns], sizeof ns_key[0], "%s", tmp); n_ns++; }
             } else {
                 char tmp[256];
-                snprintf(tmp, sizeof tmp, "%s:%s", e->action ? e->action : "-",
+                snprintf(tmp, sizeof tmp, "%s:%s", rb_effect_action_str(e) ? rb_effect_action_str(e) : "-",
                          e->text ? e->text : "");
                 if (n_ns < NSMAX) { snprintf(ns_key[n_ns], sizeof ns_key[0], "%s", tmp); n_ns++; }
             }

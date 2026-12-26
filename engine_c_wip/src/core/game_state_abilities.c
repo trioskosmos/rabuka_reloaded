@@ -165,7 +165,7 @@ static int rb_intern_card_no(const char *card_no) {
 static void apply_constant_node(RbMods *m, int cid, const AbilityEffect *e) {
     if (!e) return;
     int delta = e->count != 0 ? e->count : 1;
-    const char *kind = e->source ? e->source : (e->destination ? e->destination : e->action);
+    const char *kind = rb_effect_source_str(e) ? rb_effect_source_str(e) : (rb_effect_dest_str(e) ? rb_effect_dest_str(e) : rb_effect_action_str(e));
     if (!kind) return;
     if (strstr(kind, "score"))            rb_mods_add_score(m, cid, delta);
     else if (strstr(kind, "blade"))       rb_mods_add_blade(m, cid, delta);
@@ -600,13 +600,13 @@ int rb_can_place_card_in_zone(const GameState *g, int cid, const char *zone) {
         if (zone && strstr(zone, "success"))
             fprintf(stderr, "[CAN_PLACE_DECODE] cid=%d ability=%d constant=%d trigger=%s action=%s dest=%s\n",
                     cid, a, is_constant, ab.triggers ? ab.triggers : "-",
-                    ab.effect && ab.effect->action ? ab.effect->action : "-",
-                    ab.effect && ab.effect->destination ? ab.effect->destination : "-");
+                    ab.effect && rb_effect_action_str(ab.effect) ? rb_effect_action_str(ab.effect) : "-",
+                    ab.effect && rb_effect_dest_str(ab.effect) ? rb_effect_dest_str(ab.effect) : "-");
         if (is_constant && ab.effect) {
             const AbilityEffect *e = ab.effect;
             const char *rtype = NULL;
             { const char *rb_xv = rb_effect_extra(e, "restriction_type"); if (rb_effect_has_extra(e, "restriction_type")) rtype = rb_xv; }
-            const char *dest = e->destination;
+            const char *dest = rb_effect_dest_str(e);
             { const char *rb_xv = rb_effect_extra_any(e, (const char *const[]){"destination", "restricted_destination"}, 2); if (rb_effect_has_extra_any(e, (const char *const[]){"destination", "restricted_destination"}, 2)) dest = rb_xv; }
             if (rb_effect_action_type(e) == RB_ACTION_RESTRICTION && rtype && !strcmp(rtype, "cannot_place") &&
                 dest && zone_eq(dest, zone)) {
@@ -2184,9 +2184,9 @@ const char *rb_entry_destination(const GameState *g) {
     const RbQueueEntry *e = &g->queue.entries[g->queue.cur];
     const Ability *ab = rb_entry_keepalive_decode(g, cid, aidx);
     if (!ab) return NULL;
-    if (!e->effect_started && ab->cost && ab->cost->destination)
-        return ab->cost->destination;
-    return ab->effect ? ab->effect->destination : NULL;
+    if (!e->effect_started && ab->cost && rb_effect_dest_str(ab->cost))
+        return rb_effect_dest_str(ab->cost);
+    return ab->effect ? rb_effect_dest_str(ab->effect) : NULL;
 }
 
 /* ── Copy-out accessors (preferred; caller frees with rb_free_ability) ── */
@@ -2211,8 +2211,8 @@ int rb_entry_destination_copy(const GameState *g, char *buf, size_t buf_len) {
     ab.use_limit = -1;
     if (!rb_decode_card_ability((uint32_t)cid, aidx, &ab)) return 0;
     const char *src = NULL;
-    if (!e->effect_started && ab.cost && ab.cost->destination) src = ab.cost->destination;
-    else if (ab.effect) src = ab.effect->destination;
+    if (!e->effect_started && ab.cost && rb_effect_dest_str(ab.cost)) src = rb_effect_dest_str(ab.cost);
+    else if (ab.effect) src = rb_effect_dest_str(ab.effect);
     if (src) snprintf(buf, buf_len, "%s", src);
     rb_free_ability(&ab);
     return src ? 1 : 0;

@@ -1872,7 +1872,7 @@ static const char* get_success_replacement_info(const GameState *g, int card_id)
             continue;
         }
         AbilityEffect *e = ab.effect;
-        if(!e || !e->action || rb_effect_action_type(e) != RB_ACTION_CONDITIONAL_ALTERNATIVE) {
+        if(!e || !rb_effect_action_str(e) || rb_effect_action_type(e) != RB_ACTION_CONDITIONAL_ALTERNATIVE) {
             rb_free_ability(&ab);
             continue;
         }
@@ -1893,8 +1893,8 @@ static const char* get_success_replacement_info(const GameState *g, int card_id)
             continue;
         }
         AbilityEffect *alt = e->alternative_effect;
-        if(!alt || !alt->action || rb_effect_action_type(alt) != RB_ACTION_MOVE_CARDS ||
-           !alt->source || strcmp(alt->source,"discard")) {
+        if(!alt || !rb_effect_action_str(alt) || rb_effect_action_type(alt) != RB_ACTION_MOVE_CARDS ||
+           !rb_effect_source_str(alt) || strcmp(rb_effect_source_str(alt),"discard")) {
             rb_free_ability(&ab);
             continue;
         }

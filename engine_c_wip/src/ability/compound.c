@@ -346,14 +346,14 @@ static int g_ability_debug_seq = 0;
 
 /* per-unit support check (mirrors matches!(action, DrawCard|GainResource|...)) */
 static int supports_per_unit(const AbilityEffect *e){
-    if(!e || !e->action) return 0;
+    if(!e || !rb_effect_action_str(e)) return 0;
     int at = rb_effect_action_type(e);
     return at == RB_ACTION_DRAW_CARD || at == RB_ACTION_GAIN_RESOURCE || at == RB_ACTION_MODIFY_SCORE
         || at == RB_ACTION_MODIFY_REQUIRED_HEARTS || at == RB_ACTION_GAIN_ABILITY
         || at == RB_ACTION_SET_BLADE_COUNT || at == RB_ACTION_LOOK_AT;
 }
 static int supports_self(const AbilityEffect *e){
-    if(!e || !e->action) return 0;
+    if(!e || !rb_effect_action_str(e)) return 0;
     int at = rb_effect_action_type(e);
     return at == RB_ACTION_MODIFY_SCORE || at == RB_ACTION_MODIFY_REQUIRED_HEARTS
         || at == RB_ACTION_GAIN_RESOURCE || at == RB_ACTION_CHANGE_STATE;
@@ -393,7 +393,7 @@ static void save_remaining(GameState *g, AbilityEffect **remaining, int n_remain
         fprintf(stderr, "[SAVE_REMAINING] n=%d:", n_remaining);
         for(int i = 0; i < n_remaining; i++)
             fprintf(stderr, " [%d]%s(t=%s,c=%d)", i,
-                    remaining[i] && remaining[i]->action ? remaining[i]->action : "-",
+                    remaining[i] && rb_effect_action_str(remaining[i]) ? rb_effect_action_str(remaining[i]) : "-",
                     remaining[i] && remaining[i]->target ? remaining[i]->target : "-",
                     remaining[i] ? remaining[i]->count : 0);
         fprintf(stderr, "\n");
@@ -472,14 +472,14 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
         fprintf(stderr, "[SEQ_SHAPE] eff=%p host=%d has_cond=%d n_child=%d pu=%d puc=%d:", (void*)eff, host_cid, eff->has_condition, n, eff->per_unit, eff->per_unit_count);
         for(int k=0;k<n;k++)
             fprintf(stderr, " [%d]%s(cond=%d,opt=%d)", k,
-                    (eff->child[k] && eff->child[k]->action) ? eff->child[k]->action : "-",
+                    (eff->child[k] && rb_effect_action_str(eff->child[k])) ? rb_effect_action_str(eff->child[k]) : "-",
                     eff->child[k] ? eff->child[k]->has_condition : -1,
                     eff->child[k] ? eff->child[k]->is_optional : -1);
         fprintf(stderr, "\n");
     }
     int has_repeat = 0;
     int repeat_max = 1;
-    if(n>0 && eff->child[n-1] && eff->child[n-1]->action && !strcmp(eff->child[n-1]->action,"repeat_procedure")){
+    if(n>0 && eff->child[n-1] && rb_effect_action_str(eff->child[n-1]) && !strcmp(rb_effect_action_str(eff->child[n-1]),"repeat_procedure")){
         has_repeat=1;
         int rl = eff->child[n-1]->repeat_limit;
         repeat_max = (rl>0?rl:1)+1;
@@ -524,7 +524,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                     else { passed = rb_eval_condition_for_host(g,actor,host_cid,cond); store_condition_verdict(g,cond,passed); }
                     if(getenv("RB_MOVE_DEBUG"))
                         fprintf(stderr, "[SEQ_CHILD_COND] action=%s host=%d hit=%d passed=%d act=%d\n",
-                                action->action ? action->action : "-", host_cid, hit, passed, g->activating_card);
+                                rb_effect_action_str(action) ? rb_effect_action_str(action) : "-", host_cid, hit, passed, g->activating_card);
                     if(!action->is_optional) condition_failed = passed?0:1;
                     if(!passed) continue;
                 }
@@ -550,7 +550,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                     if(eff->per_unit) action_to_execute->per_unit = eff->per_unit;
                     if(getenv("RB_MOVE_DEBUG"))
                         fprintf(stderr, "[PU_INH] act=%s pu_in=%s eff_pu=%s eff_field=%d -> %d\n",
-                                action->action ? action->action : "-", pu ? pu : "-",
+                                rb_effect_action_str(action) ? rb_effect_action_str(action) : "-", pu ? pu : "-",
                                 eff_pu ? eff_pu : "-", eff->per_unit, action_to_execute->per_unit);
                 }
                 const char *puc = rb_effect_extra(action_to_execute,"per_unit_count");
@@ -630,12 +630,12 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
             int selected_before = g->n_selected_cards;
             if(getenv("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[SEQ_STEP] rep=%d i=%d/%d action=%s host=%d pu=%d puc=%d\n",
-                        rep, i, n, action->action ? action->action : "-", host_cid,
+                        rep, i, n, rb_effect_action_str(action) ? rb_effect_action_str(action) : "-", host_cid,
                         action_to_execute->per_unit, action_to_execute->per_unit_count);
             /* gated consequence (compound.rs:405-423) */
             int is_gated_consequence = 0;
             if(rb_effect_action_type(action)==RB_ACTION_MODIFY_SCORE) is_gated_consequence=1;
-            else if(rb_effect_action_type(action)==RB_ACTION_MOVE_CARDS && action->destination && !strcmp(action->destination,"hand")){
+            else if(rb_effect_action_type(action)==RB_ACTION_MOVE_CARDS && rb_effect_dest_str(action) && !strcmp(rb_effect_dest_str(action),"hand")){
                 const char *st = eff_self_target_any(action);
                 const char *src = rb_effect_extra(action,"source");
                 if(st && (!strcmp(st,"true")||!strcmp(st,"1")) && src && (!strcmp(src,"discard")||!strcmp(src,"waitroom"))) is_gated_consequence=1;
@@ -706,7 +706,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                 }
                 if(repeats_remaining>0 && has_repeat){
                     const AbilityEffect *repeat_action = eff->child[eff->n_child-1];
-                    if(repeat_action && repeat_action->action && rb_effect_action_type(repeat_action)==RB_ACTION_REPEAT_PROCEDURE && repeat_action->is_optional){
+                    if(repeat_action && rb_effect_action_str(repeat_action) && rb_effect_action_type(repeat_action)==RB_ACTION_REPEAT_PROCEDURE && repeat_action->is_optional){
                         for(int r=0;r<repeats_remaining;r++)
                             rb_queue_extend_repeat_actions(g, repeat_actions, n);
                     }
@@ -720,7 +720,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                         if (g_seq_keep[k] == eff) { pool = k; break; }
                     fprintf(stderr, "[PARK_SET] site=compound.c:634 p=%p child=%d of=%d action='%s' keep=%p keepv=%d pool=%d\n",
                             (void *)eff, i, eff->n_child,
-                            eff->action ? eff->action : "-",
+                            rb_effect_action_str(eff) ? rb_effect_action_str(eff) : "-",
                             (void *)g->activation_keepalive.effect,
                             g->activation_keepalive_valid, pool);
                 }
@@ -758,7 +758,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
         }
         if(repeats_remaining>0){
             const AbilityEffect *repeat_action = eff->child[eff->n_child-1];
-            if(repeat_action && repeat_action->action && rb_effect_action_type(repeat_action)==RB_ACTION_REPEAT_PROCEDURE && repeat_action->is_optional){
+            if(repeat_action && rb_effect_action_str(repeat_action) && rb_effect_action_type(repeat_action)==RB_ACTION_REPEAT_PROCEDURE && repeat_action->is_optional){
                 for(int r=0;r<repeats_remaining;r++)
                     rb_queue_extend_repeat_actions(g, repeat_actions, n);
                 /* choice/mod.rs:161-171 -- feed ONE action and raise the
@@ -843,7 +843,7 @@ int rb_compound_conditional_alternative(GameState *g, int actor, const AbilityEf
 int rb_compound_conditional_on_result(GameState *g, int actor, const AbilityEffect *eff, int host_cid){
     if (getenv("RB_TRACE_PENDING"))
         fprintf(stderr, "[COND_ON_ENTER] eff=%p action=%s primary=%p cond=%p\n",
-                (void *)eff, eff && eff->action ? eff->action : "-",
+                (void *)eff, eff && rb_effect_action_str(eff) ? rb_effect_action_str(eff) : "-",
                 eff ? (void *)eff->primary_effect : NULL,
                 eff ? (void *)eff->condition : NULL);
     /* `eff` may point into the sequential-step keep-alive pool, and the
@@ -914,7 +914,7 @@ int rb_compound_conditional_on_result(GameState *g, int actor, const AbilityEffe
                 int nb = (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
                              ? g->queue.entries[g->queue.cur].pending_actions_n : -1;
                 fprintf(stderr, "[COND_ON_REST] finish_action=%s finish_primary=%p cur=%d n_entries=%d list_before=%d\n",
-                        finish.action ? finish.action : "-", (void *)finish.primary_effect,
+                        rb_effect_action_str(&finish) ? rb_effect_action_str(&finish) : "-", (void *)finish.primary_effect,
                         g->queue.cur, g->queue.n_entries, nb);
             }
             /* RE-MEASURED 2026-12-20 after the day's other fixes: REPLACE
@@ -941,8 +941,8 @@ int rb_compound_conditional_on_result(GameState *g, int actor, const AbilityEffe
     if (getenv("RB_MOVE_DEBUG"))
         fprintf(stderr, "[COND_ON_RESULT] host=%d cond=%p met=%d followup=%s those=%d recently=%d\n",
                 host_cid, (void *)saved.result_condition, cond_met,
-                saved.followup_action && saved.followup_action->action
-                    ? saved.followup_action->action : "-",
+                saved.followup_action && rb_effect_action_str(saved.followup_action)
+                    ? rb_effect_action_str(saved.followup_action) : "-",
                 g->n_those_cards, g->n_recently_moved);
     if(cond_met && saved.followup_action){
         g->n_selected_cards=0;
@@ -994,10 +994,10 @@ int rb_compound_conditional_on_optional(GameState *g, int actor, const AbilityEf
        and then still run the conditional sibling after an EMPTY hand answer:
        measured parity_jidou_state A_empty_hand_auto_skips, where the member was
        reactivated with an empty hand. */
-    if (optional_action && optional_action->action &&
+    if (optional_action && rb_effect_action_str(optional_action) &&
         rb_effect_action_type(optional_action) == RB_ACTION_MOVE_CARDS) {
-        const char *osrc = optional_action->source ? optional_action->source : "";
-        const char *odst = optional_action->destination ? optional_action->destination : "";
+        const char *osrc = rb_effect_source_str(optional_action) ? rb_effect_source_str(optional_action) : "";
+        const char *odst = rb_effect_dest_str(optional_action) ? rb_effect_dest_str(optional_action) : "";
         if (!strcmp(osrc, "hand") && !strcmp(odst, "discard")) {
             int need = optional_action->count >= 0 ? optional_action->count : 0;
             const char *otgt = optional_action->target ? optional_action->target : "self";
@@ -1034,7 +1034,7 @@ int rb_compound_conditional_on_optional(GameState *g, int actor, const AbilityEf
             int chose_yes = (result==1);
             const AbilityEffect *cmd = route_conditional_branch_ptr(eff,chose_yes,is_negation);
             fprintf(stderr, "[COND_OPT_BRANCH] result=%d cmd=%s those=%d\n", result,
-                    cmd && cmd->action ? cmd->action : "(null)", g->n_those_cards);
+                    cmd && rb_effect_action_str(cmd) ? rb_effect_action_str(cmd) : "(null)", g->n_those_cards);
             if(cmd) rb_execute_effect_ex(g,actor,(AbilityEffect*)cmd,host_cid);
             return 1;
         }
@@ -1074,7 +1074,7 @@ int rb_compound_conditional_on_optional(GameState *g, int actor, const AbilityEf
 /* ── choice helpers ── */
 int rb_compound_choice_string(const AbilityEffect *eff, const char *choice){
     if(!eff||!choice) return -1;
-    for(int i=0;i<eff->n_child;i++) if(eff->child[i]&&eff->child[i]->action&&!strcmp(eff->child[i]->action,choice)) return i;
+    for(int i=0;i<eff->n_child;i++) if(eff->child[i]&&rb_effect_action_str(eff->child[i])&&!strcmp(rb_effect_action_str(eff->child[i]),choice)) return i;
     return -1;
 }
 int rb_compound_choice_action(GameState *g, int actor, const AbilityEffect *eff, int choice_idx, int host_cid){

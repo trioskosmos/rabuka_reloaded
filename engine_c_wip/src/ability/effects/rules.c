@@ -1112,7 +1112,7 @@ void rb_rules_execute_modify_cost(GameState *g, int actor, const AbilityEffect *
     r_log_effect(g, actor, "log_modify_cost", "%s", operation);
 
     int pl = r_player(actor, rb_effect_target_name(e));
-    const char *source = e->source;
+    const char *source = rb_effect_source_str(e);
     const char *location = rb_effect_extra(e, "location");
     int is_hand_cost = (source && !strcmp(source, "hand")) ||
                        (location && !strcmp(location, "hand")) ||
@@ -1279,7 +1279,7 @@ int rb_rules_is_broadly_self(const AbilityEffect *e, int is_self_target,
     if (!is_self_target) return 0;
     if (strcmp(rb_effect_target_name(e), "self") != 0) return 0;
     if (activating_card_id < 0) return 0;
-    if (e->source && *e->source) return 0;
+    if (rb_effect_source_str(e) && *rb_effect_source_str(e)) return 0;
     if (*e->card_type_field) return 0;
     if (r_extra_bool(e, "target_from_selection", 0)) return 0;
     if (r_extra_bool(e, "multiple_targets", 0)) return 0;
@@ -1514,10 +1514,10 @@ int rb_rules_handle_both_targets(GameState *g, int actor, const AbilityEffect *e
     if (!e) return 0;
     if (!e->target || strcmp(e->target, "both")) return 0;
     if (rb_effect_action_type(e) == RB_ACTION_POSITION_CHANGE) return 0;
-    int is_mcb = e->action && rb_effect_action_type(e) == RB_ACTION_MOVE_CARDS &&
+    int is_mcb = rb_effect_action_str(e) && rb_effect_action_type(e) == RB_ACTION_MOVE_CARDS &&
                  r_extra_bool(e, "multiple_targets", 0) &&
                  e->target && !strcmp(e->target, "deck");
-    int primary_is_mcb = e->primary_effect && e->primary_effect->action &&
+    int primary_is_mcb = e->primary_effect && rb_effect_action_str(e->primary_effect) &&
                          rb_effect_action_type(e->primary_effect) == RB_ACTION_MOVE_CARDS &&
                          r_extra_bool(e->primary_effect, "multiple_targets", 0) &&
                          e->primary_effect->target &&
@@ -1891,12 +1891,12 @@ void rb_rules_execute_select_effect(GameState *g, int actor, const AbilityEffect
     for (int i = 0; i < n_hcs; i++) hcs_list[i] = hcs[i];
     int has_heart_colors = n_hcs > 0;
 
-    if ((!e->source || !*e->source) && !has_heart_colors &&
+    if ((!rb_effect_source_str(e) || !*rb_effect_source_str(e)) && !has_heart_colors &&
         !rb_effect_extra(e, "or_card_types") && !r_has_characters(e) && !r_has_groups(e)) {
         rb_rules_execute_area_select(g, actor, e);
         return;
     }
-    if ((!e->source || !*e->source) &&
+    if ((!rb_effect_source_str(e) || !*rb_effect_source_str(e)) &&
         (!*e->card_type_field) && has_heart_colors) {
         rb_rules_execute_select_heart_color(g, r_count_or(e, 1),
                                             (const char *const *)hcs_list, n_hcs,
@@ -1909,7 +1909,7 @@ void rb_rules_execute_select_effect(GameState *g, int actor, const AbilityEffect
     }
     /* Falls through to execute_select with the resolved source. */
     const char *source = (*e->card_type_field && !strcmp(e->card_type_field, "member_card") &&
-                          (!e->source || !*e->source))
+                          (!rb_effect_source_str(e) || !*rb_effect_source_str(e)))
                              ? "stage"
                              : rb_effect_source_or(e, "hand");
     (void)source;
@@ -2660,7 +2660,7 @@ static AbilityEffect *replacement_body_of(GameState *g, int reg_idx)
    chosen cannot apply -- that is the prompt above. */
 int rb_rules_run_replacement_effects(GameState *g, int actor, const AbilityEffect *e)
 {
-    if (!g || !e || !e->action) return 0;
+    if (!g || !e || !rb_effect_action_str(e)) return 0;
     RbRulesState *st = rb_rules_state(g);
     /* replacement.rs:36-38 */
     if (st->resolving_replacement) return 0;
@@ -2674,7 +2674,7 @@ int rb_rules_run_replacement_effects(GameState *g, int actor, const AbilityEffec
     for (int i = 0; i < g->n_replacement_effects && n_idx < RB_RULES_LIST_CAP; i++) {
         RbReplacementEffect *r = &g->replacement_effects[i];
         if (!r->original_event[0]) continue;
-        if (strcmp(r->original_event, e->action)) continue;
+        if (strcmp(r->original_event, rb_effect_action_str(e))) continue;
         if (r->applied_this_event) continue;
         idxs[n_idx++] = i;
     }
@@ -2708,9 +2708,9 @@ int rb_rules_run_replacement_effects(GameState *g, int actor, const AbilityEffec
             ch.allow_skip = 0;
             char en_desc[192], ja_desc[192];
             snprintf(en_desc, sizeof(en_desc),
-                     "Apply replacement effect for action '%s'?", e->action);
+                     "Apply replacement effect for action '%s'?", rb_effect_action_str(e));
             snprintf(ja_desc, sizeof(ja_desc),
-                     "アクション「%s」の置き換え効果を適用？", e->action);
+                     "アクション「%s」の置き換え効果を適用？", rb_effect_action_str(e));
             rb_choice_set_bilingual_descriptions(&ch, en_desc, ja_desc);
             rb_queue_pause_for_choice(g, &ch);
             return -1;   /* pending choice: the caller must stop */

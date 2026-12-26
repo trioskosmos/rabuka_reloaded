@@ -33,12 +33,12 @@ static    TestGame tg;
     tg.state.activating_card = target;
 
     AbilityEffect inner = {0};
-    inner.action = "modify_score";
+    rb_effect_set_action_str(&inner, "modify_score");
     inner.target = "live_total";
     inner.count = 1;
 
     AbilityEffect outer = {0};
-    outer.action = "gain_ability";
+    rb_effect_set_action_str(&outer, "gain_ability");
     outer.text = "live total +1";
     outer.gained_effect = &inner;
     rb_effect_append_extra_borrowed(&outer, "ability_gain", "live total +1");
@@ -62,7 +62,7 @@ static void test_direct_live_total_bonus(void) {
 static    TestGame tg;
     test_game_new(&tg);
     AbilityEffect effect = {0};
-    effect.action = "modify_score";
+    rb_effect_set_action_str(&effect, "modify_score");
     effect.target = "live_total";
     effect.count = 2;
 

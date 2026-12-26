@@ -314,7 +314,7 @@ static void test_census(void)
         if (!rb_decode_ability(i, &a)) continue;
         nodes += (unsigned long)walk_effects(a.effect, census_effect, NULL, 0);
         nodes += (unsigned long)walk_effects(a.cost, census_effect, NULL, 0);
-        if (a.effect && a.effect->action && *a.effect->action) with_action++;
+        if (a.effect && rb_effect_action_str(a.effect) && *rb_effect_action_str(a.effect)) with_action++;
         if (a.effect && rb_effect_extra_count(a.effect)) with_extras++;
         rb_free_ability(&a);
     }
@@ -530,7 +530,7 @@ static void test_card_property(void)
 
     AbilityEffect only;
     memset(&only, 0, sizeof(only));
-    only.action = (char *)"card_count_condition";
+    rb_effect_set_action_str(&only, "card_count_condition");
     rb_effect_append_extra_borrowed(&only, (char *)"card_property", (char *)"has_score_icon");
 
     RbCardFilter mf;
@@ -609,9 +609,9 @@ static void test_placement_order(void)
               !strcmp(ex(sel, "any_number"), "true"),
           "select_action.any_number must decode to \"true\" (got [%s])",
           sel && ex(sel, "any_number") ? ex(sel, "any_number") : "(absent)");
-    CHECK(sel && sel->destination && !strcmp(sel->destination, "deck_top"),
+    CHECK(sel && rb_effect_dest_str(sel) && !strcmp(rb_effect_dest_str(sel), "deck_top"),
           "select_action.destination must decode to \"deck_top\" (got [%s])",
-          sel && sel->destination ? sel->destination : "(null)");
+          sel && rb_effect_dest_str(sel) ? rb_effect_dest_str(sel) : "(null)");
     rb_free_ability(&a);
 }
 
@@ -932,15 +932,15 @@ static void test_source_target_destination(void)
           "(got %d)", a.effect ? a.effect->n_child : -1);
     if (a.effect && a.effect->n_child == 2) {
         const AbilityEffect *s0 = a.effect->child[0];
-        CHECK(s0 && s0->source && !strcmp(s0->source, "deck"),
+        CHECK(s0 && rb_effect_source_str(s0) && !strcmp(rb_effect_source_str(s0), "deck"),
               "step 0 source must be \"deck\" (got [%s])",
-              s0 && s0->source ? s0->source : "(null)");
-        CHECK(s0 && s0->destination && !strcmp(s0->destination, "hand"),
+              s0 && rb_effect_source_str(s0) ? rb_effect_source_str(s0) : "(null)");
+        CHECK(s0 && rb_effect_dest_str(s0) && !strcmp(rb_effect_dest_str(s0), "hand"),
               "step 0 destination must be \"hand\" (got [%s])",
-              s0 && s0->destination ? s0->destination : "(null)");
-        CHECK(s0 && s0->action && !strcmp(s0->action, "draw_card"),
+              s0 && rb_effect_dest_str(s0) ? rb_effect_dest_str(s0) : "(null)");
+        CHECK(s0 && rb_effect_action_str(s0) && !strcmp(rb_effect_action_str(s0), "draw_card"),
               "step 0 action must be \"draw_card\" (got [%s])",
-              s0 && s0->action ? s0->action : "(null)");
+              s0 && rb_effect_action_str(s0) ? rb_effect_action_str(s0) : "(null)");
         CHECK(s0 && s0->count == 1,
               "step 0 count must be 1 (got %d)", s0 ? s0->count : -999);
     }
@@ -998,9 +998,9 @@ static void test_cost_aliases(void)
     int ok2 = ability_of("PL!S-bp6-004-P", 0, &b);
     if (ok2 && b.cost) {
         printf("  cost root action=[%s] source=[%s]\n",
-               b.cost->action ? b.cost->action : "(null)",
-               b.cost->source ? b.cost->source : "(null)");
-        CHECK(b.cost->action && *b.cost->action,
+               rb_effect_action_str(b.cost) ? rb_effect_action_str(b.cost) : "(null)",
+               rb_effect_source_str(b.cost) ? rb_effect_source_str(b.cost) : "(null)");
+        CHECK(rb_effect_action_str(b.cost) && *rb_effect_action_str(b.cost),
               "a cost root must decode to a non-empty action string");
     }
     rb_free_ability(&b);
@@ -1135,9 +1135,9 @@ static void test_choose_target_player_steps(void)
     CHECK(ok, "PL!N-bp3-010-P ab#0 must decode");
     if (!ok) return;
     const AbilityEffect *e = a.effect;
-    CHECK(e && e->action && !strcmp(e->action, "choose_target_player"),
+    CHECK(e && rb_effect_action_str(e) && !strcmp(rb_effect_action_str(e), "choose_target_player"),
           "PL!N-bp3-010-P ab#0 must decode to action choose_target_player "
-          "(got [%s])", e && e->action ? e->action : "(null)");
+          "(got [%s])", e && rb_effect_action_str(e) ? rb_effect_action_str(e) : "(null)");
     /* choice_options is a two-element list; assert the joined value really
      * carries BOTH (i.e. the array was not collapsed to one token). The two
      * strings are multibyte, so count the separator instead of spelling them
@@ -1155,15 +1155,15 @@ static void test_choose_target_player_steps(void)
           e ? e->n_child : -1);
     if (e && e->n_child == 1) {
         const AbilityEffect *s = e->child[0];
-        CHECK(s && s->action && !strcmp(s->action, "move_cards"),
+        CHECK(s && rb_effect_action_str(s) && !strcmp(rb_effect_action_str(s), "move_cards"),
               "step 0 action must be \"move_cards\" (got [%s])",
-              s && s->action ? s->action : "(null)");
-        CHECK(s && s->source && !strcmp(s->source, "discard"),
+              s && rb_effect_action_str(s) ? rb_effect_action_str(s) : "(null)");
+        CHECK(s && rb_effect_source_str(s) && !strcmp(rb_effect_source_str(s), "discard"),
               "step 0 source must be \"discard\" (got [%s])",
-              s && s->source ? s->source : "(null)");
-        CHECK(s && s->destination && !strcmp(s->destination, "deck_bottom"),
+              s && rb_effect_source_str(s) ? rb_effect_source_str(s) : "(null)");
+        CHECK(s && rb_effect_dest_str(s) && !strcmp(rb_effect_dest_str(s), "deck_bottom"),
               "step 0 destination must be \"deck_bottom\" (got [%s])",
-              s && s->destination ? s->destination : "(null)");
+              s && rb_effect_dest_str(s) ? rb_effect_dest_str(s) : "(null)");
         CHECK(s && s->count == 2,
               "step 0 count must be 2 (got %d)", s ? s->count : -999);
         const char *po = s ? ex(s, "placement_order") : NULL;
@@ -1182,8 +1182,8 @@ static void test_choose_target_player_steps(void)
        tests/test_parity_choose_target_player.c proves both seats
        behaviourally (chosen seat's discard empties into its deck bottom).
        The decode facts above remain the contract for the step shape. */
-    CHECK(e && e->n_child == 1 && e->child[0] && e->child[0]->action &&
-              !strcmp(e->child[0]->action, "move_cards"),
+    CHECK(e && e->n_child == 1 && e->child[0] && rb_effect_action_str(e->child[0]) &&
+              !strcmp(rb_effect_action_str(e->child[0]), "move_cards"),
           "effect_steps decode: the parked continuation's step is move_cards");
     rb_free_ability(&a);
 }

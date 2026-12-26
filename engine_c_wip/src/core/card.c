@@ -444,7 +444,7 @@ static int card_pair_run(uint32_t card_idx, uint32_t *first, uint32_t *last) {
 
 static void scan_effect_flags(const AbilityEffect *e, uint8_t *flags) {
     if (!e) return;
-    if (e->action) {
+    if (rb_effect_action_str(e)) {
         int at = rb_effect_action_type(e);
         if (at == RB_ACTION_MODIFY_COST || at == RB_ACTION_SET_COST)
             *flags |= RB_ABFLAG_MOD_COST;
@@ -1019,7 +1019,7 @@ int rb_effect_repeat_limit_any(const AbilityEffect *e) {
 }
 const char *rb_effect_destination_any(const AbilityEffect *e) {
     if (!e) return NULL;
-    if (e->destination && *e->destination) return e->destination;
+    if (rb_effect_dest_str(e) && *rb_effect_dest_str(e)) return rb_effect_dest_str(e);
     return rb_effect_extra(e, "destination");
 }
 int rb_effect_is_under_self(const AbilityEffect *e) {
@@ -1131,7 +1131,7 @@ const char *rb_effect_target_name(const AbilityEffect *e) {
 }
 
 const char *rb_effect_source_or(const AbilityEffect *e, const char *default_source) {
-    if (e && e->source && *e->source) return e->source;
+    if (e && rb_effect_source_str(e) && *rb_effect_source_str(e)) return rb_effect_source_str(e);
     if (e) {
         const char *source = rb_effect_extra(e, "source");
         if (source && *source) return source;

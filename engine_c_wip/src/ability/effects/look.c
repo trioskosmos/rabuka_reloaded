@@ -522,7 +522,7 @@ static int look_at_fetch(GameState *g, int actor, AbilityEffect *effect)
     if (!g || !effect) return 0;
     int who = look_target_player(g, actor, effect);
     RbPlayer *player = &g->p[who];
-    const char *source = effect->source && *effect->source ? effect->source : "deck";
+    const char *source = rb_effect_source_str(effect) && *rb_effect_source_str(effect) ? rb_effect_source_str(effect) : "deck";
     int count = rb_effect_count(g, who, -1, effect, g->last_draw_count);
     if (count < 0) count = 0;
     if (look_bool(effect, "all")) count = RB_MAX_ZONE;
@@ -599,7 +599,7 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
     int who = actor;
     if(e->target && !strcmp(e->target,"opponent")) who=actor^1;
     LookPool *lp=&g_look[who];
-    const char *zone = lp->n>0 ? "looked_at" : (e->source ? e->source : "hand");
+    const char *zone = lp->n>0 ? "looked_at" : (rb_effect_source_str(e) ? rb_effect_source_str(e) : "hand");
     const char *ctype=NULL;
     { const char *rb_xv = rb_effect_extra(e, "card_type"); if (rb_effect_has_extra(e, "card_type")) ctype=rb_xv; }
     int cnt=e->count>=0?e->count:1;
@@ -618,7 +618,7 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
        Q300: never filter revealed_cards IN PLACE -- the matching indices are
        computed and handed to the Choice as filtered_indices, so a later
        「公開した残りのカードを控え室に置く」 leg still sees every card. */
-    if (e->source && !strcmp(e->source, "revealed_cards")) {
+    if (rb_effect_source_str(e) && !strcmp(rb_effect_source_str(e), "revealed_cards")) {
         int matching[RB_MAX_ZONE];
         int n_matching = 0;
         for (int i = 0; i < g->n_revealed && n_matching < RB_MAX_ZONE; i++)
@@ -658,8 +658,8 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
            destination (JSON "hand") in the persistent slot. Without it the
            handler fell back to "waitroom" (parity_cost_and_effect O2: the
            recovered μ's card never reached the hand). */
-        if (e->destination && e->destination[0])
-            strncpy(g->queue.resume_move_destination, e->destination,
+        if (rb_effect_dest_str(e) && rb_effect_dest_str(e)[0])
+            strncpy(g->queue.resume_move_destination, rb_effect_dest_str(e),
                     sizeof(g->queue.resume_move_destination) - 1);
         else
             g->queue.resume_move_destination[0] = '\0';
@@ -1630,7 +1630,7 @@ void rb_effect_reveal_per_group(GameState *g, int actor, AbilityEffect *e) {
     int count = rb_effect_count(g, who, -1, e, g->last_draw_count);
     if (count < 0) count = 0;
     RbPlayer *player = &g->p[who];
-    const char *source = e->source && *e->source ? e->source : "hand";
+    const char *source = rb_effect_source_str(e) && *rb_effect_source_str(e) ? rb_effect_source_str(e) : "hand";
     int card_ids[RB_MAX_ZONE];
     int n_cards = 0;
     if (!strcmp(source, "hand")) {
@@ -1655,14 +1655,14 @@ void rb_effect_reveal_per_group(GameState *g, int actor, AbilityEffect *e) {
 void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
     int who = look_target_player(g, actor, e);
     fprintf(stderr, "[REVEAL] src=%s count=%d multi=%d ct='%s' answer='%s' actor=%d who=%d\n",
-            (e->source && *e->source) ? e->source : "hand",
+            (rb_effect_source_str(e) && *rb_effect_source_str(e)) ? rb_effect_source_str(e) : "hand",
             e->count, look_bool(e, "multiple_targets"),
             e->card_type_field[0] ? e->card_type_field : "-",
             g_look_or_answer[0] ? g_look_or_answer : "-", actor, who);
     int count = rb_effect_count(g, who, -1, e, g->last_draw_count);
     if (count < 0) count = 0;
     RbPlayer *player = &g->p[who];
-    const char *source = e->source && *e->source ? e->source : "hand";
+    const char *source = rb_effect_source_str(e) && *rb_effect_source_str(e) ? rb_effect_source_str(e) : "hand";
     const char *card_type = e->card_type_field[0] ? e->card_type_field
                                                   : rb_effect_extra(e, "card_type");
     if (!card_type && g_look_or_answer[0]) card_type = g_look_or_answer;
@@ -1908,7 +1908,7 @@ void rb_effect_select(GameState *g, int actor, AbilityEffect *e) {
         const char *types[8]; char tbuf[128];
         int nt = look_or_card_types(e, types, 8, tbuf, sizeof tbuf);
         fprintf(stderr, "[OR_GATE] action=%s nt=%d raw='%s'\n",
-                e->action ? e->action : "-", nt,
+                rb_effect_action_str(e) ? rb_effect_action_str(e) : "-", nt,
                 rb_effect_extra(e, "or_card_types") ? rb_effect_extra(e, "or_card_types") : "-");
         if (nt > 0) {
 #ifdef RB_PROFILE_TIGHT
@@ -1935,7 +1935,7 @@ void rb_effect_select(GameState *g, int actor, AbilityEffect *e) {
 #endif
         }
     }
-    const char *source = e->source ? e->source : "hand";
+    const char *source = rb_effect_source_str(e) ? rb_effect_source_str(e) : "hand";
     const char *card_type = e->card_type_field[0] ? e->card_type_field
                                                   : rb_effect_extra(e, "card_type");
     if (!card_type && g_look_or_answer[0]) card_type = g_look_or_answer;
@@ -2460,7 +2460,7 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
     if (!select_action && e->n_child > 1) select_action = e->child[1];
     int who = look_target_player(g, actor, look_action ? look_action : e);
     if (!g_look_or_resume && look_action) {
-        if (look_action->action && rb_effect_action_type(look_action) == RB_ACTION_LOOK_AT) {
+        if (rb_effect_action_str(look_action) && rb_effect_action_type(look_action) == RB_ACTION_LOOK_AT) {
             look_at_fetch(g, actor, look_action);
             who = look_target_player(g, actor, look_action);
         } else {

@@ -85,7 +85,7 @@ static void walk_discard(const Condition *c, struct DiscardCensus *k, int depth)
    SelectTargetKind::from_str), handlers.rs:378-388 (producer sets the target). */
 static long walk_pcad(const AbilityEffect *e, int depth) {
     if (!e || depth > 12) return 0;
-    long n = (e->action && !strcmp(e->action, "pay_cost_all:discard_all")) ? 1 : 0;
+    long n = (rb_effect_action_str(e) && !strcmp(rb_effect_action_str(e), "pay_cost_all:discard_all")) ? 1 : 0;
     for (int i = 0; i < e->n_child; i++)  n += walk_pcad(e->child[i], depth + 1);
     for (int i = 0; i < e->n_options; i++) n += walk_pcad(e->options[i], depth + 1);
     n += walk_pcad(e->primary_effect, depth + 1);
@@ -106,7 +106,7 @@ static int eff_flag(const AbilityEffect *e, const char *k) {
 }
 static long walk_hand_all(const AbilityEffect *c, int depth) {
     if (!c || depth > 12) return 0;
-    long n = (c->source && !strcmp(c->source, "hand") && eff_flag(c, "all")) ? 1 : 0;
+    long n = (rb_effect_source_str(c) && !strcmp(rb_effect_source_str(c), "hand") && eff_flag(c, "all")) ? 1 : 0;
     for (int i = 0; i < c->n_child; i++)  n += walk_hand_all(c->child[i], depth + 1);
     for (int i = 0; i < c->n_options; i++) n += walk_hand_all(c->options[i], depth + 1);
     return n;

@@ -542,7 +542,7 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
     /* Pull extra fields */
     int is_any_number = 0, is_self_target = 0, per_unit = 0, per_unit_count = 1;
     const char *per_unit_type = NULL, *per_unit_source = NULL;
-    const char *source = e->source, *destination = e->destination;
+    const char *source = rb_effect_source_str(e), *destination = rb_effect_dest_str(e);
     const char *card_type = e->card_type_field[0] ? e->card_type_field : NULL;
     { const char *v = rb_effect_extra(e, "any_number"); if (v && !strcmp(v, "true")) is_any_number = 1; }
     { const char *v = rb_effect_extra(e, "self_target"); if (v && !strcmp(v, "true")) is_self_target = 1; }
@@ -875,7 +875,7 @@ int rb_queue_ensure_current_entry(GameState *g, const char *player_id);
 void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host_cid) {
     if (!g || !e) return;
     fprintf(stderr, "[SEL_ENTER] action=%s src=%s or_ct='%s' ctype_field='%s' host=%d entries=%d cur=%d epid='%s' ecpid='%s'\n",
-            e->action ? e->action : "-", e->source ? e->source : "-",
+            rb_effect_action_str(e) ? rb_effect_action_str(e) : "-", rb_effect_source_str(e) ? rb_effect_source_str(e) : "-",
             rb_effect_extra(e, "or_card_types") ? rb_effect_extra(e, "or_card_types") : "-",
             e->card_type_field[0] ? e->card_type_field : "-", host_cid,
             g->queue.n_entries, g->queue.cur,
@@ -897,7 +897,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
        execute_select. Same holds for `destination`/`target`/`action`/`text`/
        `count`/`card_type`/`condition`/`zone`: none are ever written to the
        extras table, so an extras read of them is permanently NULL. */
-    const char *src   = (e->source && *e->source) ? e->source : NULL;
+    const char *src   = (rb_effect_source_str(e) && *rb_effect_source_str(e)) ? rb_effect_source_str(e) : NULL;
     const char *or_ct = rb_effect_extra(e, "or_card_types");
     const char *chars = rb_effect_extra(e, "characters");
     const char *group = rb_effect_extra(e, "group_names");
@@ -962,7 +962,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
         if (rb_ability_debug_enabled())
             fprintf(stderr, "[SELECT_HEART] n_colors=%d first=%s action=%s\n",
                     n_hc, n_hc ? heart_colors_arr[0] : "(none)",
-                    e->action ? e->action : "(null)");
+                    rb_effect_action_str(e) ? rb_effect_action_str(e) : "(null)");
         int count = e->count >= 0 ? e->count : 1;
         rb_effect_select_heart_color(g, actor, count, heart_colors_arr, n_hc, e->target);
         return;
@@ -1510,12 +1510,12 @@ void rb_effect_draw_until_count(GameState *g, int actor, AbilityEffect *e) {
 
     int target_count = draw_until_target_count(e);
     const char *target = (e->target && *e->target) ? e->target : "self";
-    const char *dst = (e->destination && *e->destination) ? e->destination : "hand";
+    const char *dst = (rb_effect_dest_str(e) && *rb_effect_dest_str(e)) ? rb_effect_dest_str(e) : "hand";
 
     if (rb_ability_debug_enabled())
         fprintf(stderr, "[DRAW_UNTIL_COUNT] target=%s target_count=%d destination=%s "
                         "effect_count=%d source=%s\n",
-                target, target_count, dst, e->count, e->source ? e->source : "-");
+                target, target_count, dst, e->count, rb_effect_source_str(e) ? rb_effect_source_str(e) : "-");
 
     /* draw.rs:609-613 — the current size is read from the RESOLVED target's
        hand, and any destination other than Hand makes the effect a no-op. */

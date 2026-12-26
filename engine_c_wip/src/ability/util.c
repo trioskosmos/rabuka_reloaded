@@ -537,7 +537,7 @@ static int card_identity_ability_matches(int card_id, const char *gn) {
         if (!rb_decode_card_ability((uint32_t)card_id, i, &ab)) continue;
         int match = 0;
         const AbilityEffect *eff = ab.effect;
-        if (eff && eff->action && rb_effect_action_type(eff) == RB_ACTION_SET_CARD_IDENTITY) {
+        if (eff && rb_effect_action_str(eff) && rb_effect_action_type(eff) == RB_ACTION_SET_CARD_IDENTITY) {
             const char *ids = NULL;
             { const char *rb_xv = rb_effect_extra(eff, "identities"); if (rb_effect_has_extra(eff, "identities") && rb_xv) {
                     ids = rb_xv;
@@ -3208,10 +3208,10 @@ static int rb_scan_abilities_for_cost_reduction(uint32_t card_idx,
                    h_on_stage_card_ignores_hand_for_other_card_cost). */
                 int self_t = (mc->self_target_field[0] &&
                               !strcmp(mc->self_target_field, "true"));
-                if (self_t && mc->source) {
+                if (self_t && rb_effect_source_str(mc)) {
                     const char *owner_zone =
                         hand_condition_guard ? "stage" : "success_live_card_zone";
-                    if (strcmp(mc->source, owner_zone) != 0) {
+                    if (strcmp(rb_effect_source_str(mc), owner_zone) != 0) {
                         rb_free_ability(&ab);
                         continue;
                     }

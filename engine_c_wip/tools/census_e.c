@@ -72,13 +72,13 @@ static void walk_condition(const Condition *c, int depth){
 static void walk_effect(const AbilityEffect *e, int depth){
     if(!e || depth > 12) return;
     n_eff++;
-    if(e->action){
-        bump(e->action,1);
-        if(in_constant_ability){ bump_cact(e->action); n_actions_counted++; }
+    if(rb_effect_action_str(e)){
+        bump(rb_effect_action_str(e),1);
+        if(in_constant_ability){ bump_cact(rb_effect_action_str(e)); n_actions_counted++; }
         note_action(e, cur_card, cur_ability, 0, 0);
-        if(!strcmp(e->action,"count_as_multiple") || !strcmp(e->action,"replacement_appear_wait")){
+        if(!strcmp(rb_effect_action_str(e),"count_as_multiple") || !strcmp(rb_effect_action_str(e),"replacement_appear_wait")){
             printf("CENSUS-E %-24s cardid=%d card_no=%s self_target_field=%s card_type_field=%s n_child=%d n_extra=%d has_cond=%d\n",
-                   e->action, cur_cid, cur_card_no, e->self_target_field, e->card_type_field, e->n_child, rb_effect_extra_count(e), e->has_condition);
+                   rb_effect_action_str(e), cur_cid, cur_card_no, e->self_target_field, e->card_type_field, e->n_child, rb_effect_extra_count(e), e->has_condition);
             for (int i = 0; i < rb_effect_extra_count(e); i++)printf("        extra %s = %s\n", rb_effect_extra_key_at(e, i), rb_effect_extra_value_at(e, i));
             if(e->condition){
                 printf("        condition variant=%u n_fields=%u\n", e->condition->variant, e->condition->n_fields);
@@ -107,10 +107,10 @@ static void walk_effect(const AbilityEffect *e, int depth){
 static void note_action(const AbilityEffect *e, const char *cid_no, const char *trig, int abidx, int cid){
     (void)abidx; (void)cid;
     if(!in_constant_ability) return;
-    if(!e->action) return;
-    if(strcmp(e->action,"gain_resource") && strcmp(e->action,"modify_score") &&
-       strcmp(e->action,"modify_required_hearts")) return;
-    printf("E1CARD %-22s %-20s action=%-24s text=%.40s", cid_no, trig, e->action, e->text?e->text:"");
+    if(!rb_effect_action_str(e)) return;
+    if(strcmp(rb_effect_action_str(e),"gain_resource") && strcmp(rb_effect_action_str(e),"modify_score") &&
+       strcmp(rb_effect_action_str(e),"modify_required_hearts")) return;
+    printf("E1CARD %-22s %-20s action=%-24s text=%.40s", cid_no, trig, rb_effect_action_str(e), e->text?e->text:"");
     for (int i = 0; i < rb_effect_extra_count(e); i++){
         const char *k = rb_effect_extra_key_at(e, i)?rb_effect_extra_key_at(e, i):"";
         if(!strcmp(k,"resource")||!strcmp(k,"target")||!strcmp(k,"self_target")||
@@ -134,7 +134,7 @@ static void report_nonstack(const AbilityEffect *e, const char *who){
     for (int i = 0; i < rb_effect_extra_count(e); i++)
         if (rb_effect_extra_key_at(e, i) && !strcmp(rb_effect_extra_key_at(e, i),"non_stackable")) ns = rb_effect_extra_value_at(e, i);
     if(ns) printf("CENSUS-NS %-16s action=%-24s value=%-6s text=%.50s\n",
-                  who, e->action?e->action:"-", ns, e->text?e->text:"");
+                  who, rb_effect_action_str(e)?rb_effect_action_str(e):"-", ns, e->text?e->text:"");
     for(int i=0;i<e->n_child;i++) report_nonstack(e->child[i],who);
     report_nonstack(e->primary_effect,who);
     report_nonstack(e->alternative_effect,who);
@@ -156,10 +156,10 @@ static int card_is_member(int cid){
 
 static void e1_walk(const AbilityEffect *e, const char *who, int member){
     if(!e) return;
-    if(member && e->action &&
-       (!strcmp(e->action,"gain_resource")||!strcmp(e->action,"modify_score")||
-        !strcmp(e->action,"modify_required_hearts")||!strcmp(e->action,"sequential"))){
-        printf("CENSUS-E1 %-16s action=%-24s text=%.44s", who, e->action, e->text?e->text:"");
+    if(member && rb_effect_action_str(e) &&
+       (!strcmp(rb_effect_action_str(e),"gain_resource")||!strcmp(rb_effect_action_str(e),"modify_score")||
+        !strcmp(rb_effect_action_str(e),"modify_required_hearts")||!strcmp(rb_effect_action_str(e),"sequential"))){
+        printf("CENSUS-E1 %-16s action=%-24s text=%.44s", who, rb_effect_action_str(e), e->text?e->text:"");
         for (int i = 0; i < rb_effect_extra_count(e); i++){
             const char *k=rb_effect_extra_key_at(e, i)?rb_effect_extra_key_at(e, i):"";
             if(!strcmp(k,"resource")||!strcmp(k,"target")||!strcmp(k,"self_target")||

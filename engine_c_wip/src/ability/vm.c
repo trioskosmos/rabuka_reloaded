@@ -449,8 +449,7 @@ static AbilityEffect *effect_new(void) {
 static void effect_free(AbilityEffect *e) {
     if (!e) return;
     rb_ledger_effect_freed(e, __builtin_return_address(0));
-    free(e->text); free(e->action); free(e->source);
-    free(e->destination); free(e->target);
+    free(e->text); free(e->target);
     rb_free_condition(e->condition);
     for (int i = 0; i < e->n_child; i++) effect_free(e->child[i]);
     for (int i = 0; i < e->n_options; i++) effect_free(e->options[i]);
@@ -872,13 +871,14 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
         }
         if (key && (!strcmp(key, "action") || !strcmp(key, "type") ||
                     !strcmp(key, "cost_type"))) {
-            free(e->action); e->action = rd_string_val(r, tag);
+            char *s = rd_string_val(r, tag);
             /* effect_decoder_gen.rs:12-24: empty/missing -> ActionType::default()
                (Custom); unknown non-empty wire string leaves action at Custom
                (Rust log::error!, not note_decode_fallback). */
-            int at = (e->action && e->action[0]) ? rb_action_type_from_str(e->action) : RB_ACTION_CUSTOM;
+            int at = (s && s[0]) ? rb_action_type_from_str(s) : -1;
             e->action_type = at >= 0 ? (int16_t)at : (int16_t)RB_ACTION_CUSTOM;
-            e->action_type_valid = 1;
+            e->action_type_valid = (uint8_t)(at >= 0);
+            free(s);
             probe_keep(); continue;
         }
         if (key && (!strcmp(key, "source") || !strcmp(key, "destination") ||
@@ -889,13 +889,11 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
                 rb_note_decode_fallback(r->ability, key, s);
             }
             if (!strcmp(key, "source") || !strcmp(key, "zone")) {
-                free(e->source); e->source = s;
-                e->source_zone_id = (int16_t)(s ? rb_core_zone_from_source_str(s) : -1);
-                e->source_zone_valid = 1;
+                rb_effect_set_source_str(e, s);
+                free(s);
             } else if (!strcmp(key, "destination")) {
-                free(e->destination); e->destination = s;
-                e->dest_zone_id = (int16_t)(s ? rb_core_zone_from_source_str(s) : -1);
-                e->dest_zone_valid = 1;
+                rb_effect_set_dest_str(e, s);
+                free(s);
             } else { free(e->target); e->target = s; }
             probe_keep();
             continue;

@@ -332,25 +332,25 @@ static int cost_is_change_state(const AbilityEffect *e) {
     return t && strstr(t, "wait") != NULL;
 }
 static int cost_is_sequential(const AbilityEffect *e) {
-    if (!e || !e->action) return 0;
+    if (!e || !rb_effect_action_str(e)) return 0;
     int at = rb_effect_action_type(e);
     return at == RB_ACTION_SEQUENTIAL || at == RB_ACTION_SEQUENTIAL_COST;
 }
 static int cost_is_move_cards(const AbilityEffect *e) {
-    return e && e->action && rb_effect_action_type(e) == RB_ACTION_MOVE_CARDS;
+    return e && rb_effect_action_str(e) && rb_effect_action_type(e) == RB_ACTION_MOVE_CARDS;
 }
 static int cost_is_energy_condition(const AbilityEffect *e) {
-    return e && e->action && rb_effect_action_type(e) == RB_ACTION_ENERGY_CONDITION;
+    return e && rb_effect_action_str(e) && rb_effect_action_type(e) == RB_ACTION_ENERGY_CONDITION;
 }
 static int cost_is_reveal(const AbilityEffect *e) {
-    return e && e->action && rb_effect_action_type(e) == RB_ACTION_REVEAL;
+    return e && rb_effect_action_str(e) && rb_effect_action_type(e) == RB_ACTION_REVEAL;
 }
 static int cost_is_place_energy_under_member(const AbilityEffect *e) {
-    return e && e->action && rb_effect_action_type(e) == RB_ACTION_PLACE_ENERGY_UNDER_MEMBER;
+    return e && rb_effect_action_str(e) && rb_effect_action_type(e) == RB_ACTION_PLACE_ENERGY_UNDER_MEMBER;
 }
 static int cost_is_custom_under_member(const AbilityEffect *e) {
-    return e && e->action && rb_effect_action_type(e) == RB_ACTION_CUSTOM &&
-           e->destination && strstr(e->destination, "under_member") != NULL;
+    return e && rb_effect_action_str(e) && rb_effect_action_type(e) == RB_ACTION_CUSTOM &&
+           rb_effect_dest_str(e) && strstr(rb_effect_dest_str(e), "under_member") != NULL;
 }
 
 /* ── Mirror cost.rs: has_skip_prompt ── */
@@ -373,7 +373,7 @@ static int has_skip_prompt(const AbilityEffect *cost) {
    children. Determines whether a cost reveal must populate selected_cards. */
 static int effect_uses_selected_cards(const AbilityEffect *e) {
     if (!e) return 0;
-    if (e->source && !strcmp(e->source, "selected_cards")) return 1;
+    if (rb_effect_source_str(e) && !strcmp(rb_effect_source_str(e), "selected_cards")) return 1;
     for (int i = 0; i < e->n_child; i++)
         if (effect_uses_selected_cards(e->child[i])) return 1;
     return 0;
@@ -867,8 +867,8 @@ static int cost_arm_resume(GameState *g) {
 /* Rule 4.12: the "waitroom"/"discard" destination below is 控え室, the public
    zone for used cards (4.12.1); its card order is not managed (4.12.2). */
 static int execute_move_cards(GameState *g, int actor, const AbilityEffect *cost) {
-    const char *src = cost->source ? cost->source : "";
-    const char *dst = cost->destination ? cost->destination : "discard";
+    const char *src = rb_effect_source_str(cost) ? rb_effect_source_str(cost) : "";
+    const char *dst = rb_effect_dest_str(cost) ? rb_effect_dest_str(cost) : "discard";
     int count = cost->count > 0 ? cost->count : 1;
     int moved = 0;
     int moved_ids[RB_MAX_ZONE];
@@ -986,8 +986,8 @@ static int execute_move_cards(GameState *g, int actor, const AbilityEffect *cost
                         taken[n_taken++] = src_bag->cards[i];
                     AbilityEffect view;
                     memset(&view, 0, sizeof(view));
-                    view.source = (char *)"discard";
-                    view.destination = (char *)dst;
+                    rb_effect_set_source_str(&view, "discard");
+                    rb_effect_set_dest_str(&view, dst);
                     rb_effect_append_extra_borrowed(&view, "placement_order", "any_order");
                     extern int rb_move_maybe_prompt_deck_order(GameState *g, int actor,
                                                                const AbilityEffect *e,
@@ -1154,7 +1154,7 @@ static int validate_leaf_cost_for(const GameState *g, int actor,
                                   int activating_card) {
     if (rb_effect_action_type(cost) == RB_ACTION_CHOICE_CONDITION) return 1;
     if (cost_is_move_cards(cost)) {
-        const char *src = cost->source ? cost->source : "";
+        const char *src = rb_effect_source_str(cost) ? rb_effect_source_str(cost) : "";
         int count = cost->count > 0 ? cost->count : 1;
         const char *target = cost->target ? cost->target : "self";
         int tpl = cost_resolve_player_seat(g, target, activating_card, actor);
@@ -1289,7 +1289,7 @@ static int choice_cost_branch_payable(const GameState *g,
                                       const AbilityEffect *branch,
                                       int activating_card, int self_pre_waited) {
     if (!g || !branch) return 1;
-    const char *a = branch->action;
+    const char *a = rb_effect_action_str(branch);
     if (a && !strcmp(a, "change_state")) {
         const char *sc = rb_effect_extra(branch, "state_change");
         if (sc && !strcmp(sc, "wait")) {
@@ -1312,7 +1312,7 @@ static int choice_cost_branch_payable(const GameState *g,
         return 1;
     }
     if (a && !strcmp(a, "move_cards")) {
-        const char *src = branch->source ? branch->source : "";
+        const char *src = rb_effect_source_str(branch) ? rb_effect_source_str(branch) : "";
         if (strcmp(src, "hand")) return 1;
         int count = branch->count > 0 ? branch->count : 1;
         const char *target = branch->target ? branch->target : "self";
@@ -1350,7 +1350,7 @@ static int validate_mandatory_cost_inner(const GameState *g, int actor,
             if (!validate_mandatory_cost_inner(g, actor, sub, activating_card,
                                                pre_waited))
                 return 0;
-            if (sub && sub->action && rb_effect_action_type(sub) == RB_ACTION_CHANGE_STATE) {
+            if (sub && rb_effect_action_str(sub) && rb_effect_action_type(sub) == RB_ACTION_CHANGE_STATE) {
                 const char *sc = rb_effect_extra(sub, "state_change");
                 if (sc && !strcmp(sc, "wait") && eff_bool(sub, "self_cost", 0))
                     pre_waited = 1;
@@ -1670,7 +1670,7 @@ void rb_park_optional_cost(const AbilityEffect *cost) {
 }
 
 static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cost) {
-    const char *source = cost->source ? cost->source : "";
+    const char *source = rb_effect_source_str(cost) ? rb_effect_source_str(cost) : "";
     fprintf(stderr, "[PAY_MC] src='%s' count=%d hand=%d optional=%d\n",
             source, cost->count, g->p[actor].hand.n, cost->is_optional);
     int is_any_number = eff_bool(cost, "any_number", 0);
@@ -1790,7 +1790,7 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
 #endif
             snprintf(desc, 128,
                      "Put %d card(s) from the waiting room to %s (or skip)?",
-                     count, cost->destination ? cost->destination : "discard");
+                     count, rb_effect_dest_str(cost) ? rb_effect_dest_str(cost) : "discard");
             emit_pay_skip_gate(g, actor, cost, desc, 1, "OptionalCost");
         }
         return 1;
@@ -2003,7 +2003,7 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
         cost_filter_desc(cost, 0, filter_desc, 128);
         /* handlers.rs:575-578 — only a hand->waitroom/discard cost announces
            the destination; every other shape prints no suffix. */
-        const char *dest_opt = cost->destination;
+        const char *dest_opt = rb_effect_dest_str(cost);
         int is_hand_to_waitroom = !strcmp(source, "hand") && dest_opt &&
             (!strcmp(dest_opt, "discard") || !strcmp(dest_opt, "waitroom"));
         const char *dest_str = is_hand_to_waitroom ? " to waitroom" : "";
@@ -2151,7 +2151,7 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
         while (pos < from->n && from->cards[pos] != card_id) pos++;
         for (int i = pos; i + 1 < from->n; i++) from->cards[i] = from->cards[i + 1];
         from->n--;
-        const char *dst = cost->destination ? cost->destination : "discard";
+        const char *dst = rb_effect_dest_str(cost) ? rb_effect_dest_str(cost) : "discard";
         if (!strcmp(dst, "discard") || !strcmp(dst, "waitroom"))
             bag_push(&P->discard, card_id);
         else if (!strcmp(dst, "energy_deck"))
@@ -2353,11 +2353,11 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
                 }
                 had_binary_auto_pay = 1;
                 fprintf(stderr, "[SEQ_COST] i=%d action=%s opt=%d DEFERRED\n",
-                        i, sub->action ? sub->action : "-", sub->is_optional);
+                        i, rb_effect_action_str(sub) ? rb_effect_action_str(sub) : "-", sub->is_optional);
             } else {
                 int ok = pay_cost_inner_from(g, actor, sub, -1);
                 fprintf(stderr, "[SEQ_COST] i=%d action=%s opt=%d ok=%d pending=%d\n",
-                        i, sub->action ? sub->action : "-", sub->is_optional, ok,
+                        i, rb_effect_action_str(sub) ? rb_effect_action_str(sub) : "-", sub->is_optional, ok,
                         g->queue.has_pending);
                 if (!ok) return 0;
             }
@@ -2565,7 +2565,7 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
 
     /* Reveal */
     if (cost_is_reveal(cost)) {
-        const char *source = cost->source ? cost->source : "hand";
+        const char *source = rb_effect_source_str(cost) ? rb_effect_source_str(cost) : "hand";
         const char *target = cost->target ? cost->target : "self";
         const char *card_type = cost_card_type_any(cost);
         int tp = rb_resolve_target_player(g, target);
@@ -2985,9 +2985,9 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
     int has_pending = rb_queue_has_pending_actions(g);
     int has_cost = (rb_entry_cost(g) != NULL);
     fprintf(stderr, "[OPT_PAY] has_pending=%d has_cost=%d action=%s src=%s dst=%s cur=%d n=%d card=%d act=%d gate_energy=%d\n",
-            has_pending, has_cost, cost && cost->action ? cost->action : "(null)",
-            cost && cost->source ? cost->source : "",
-            cost && cost->destination ? cost->destination : "",
+            has_pending, has_cost, cost && rb_effect_action_str(cost) ? rb_effect_action_str(cost) : "(null)",
+            cost && rb_effect_source_str(cost) ? rb_effect_source_str(cost) : "",
+            cost && rb_effect_dest_str(cost) ? rb_effect_dest_str(cost) : "",
             g->queue.cur, g->queue.n_entries,
             (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
                 ? g->queue.entries[g->queue.cur].card_id : -1,
@@ -3172,7 +3172,7 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
            back to the same gate. Optionality is stripped, cost_paid /
            optional_cost_result are stamped, and the payment is RECORDED
            (handlers.rs:1389). */
-        if (cost->action && rb_effect_action_type(cost) == RB_ACTION_MOVE_CARDS) {
+        if (rb_effect_action_str(cost) && rb_effect_action_type(cost) == RB_ACTION_MOVE_CARDS) {
             /* handlers.rs:2101-2115 accept_optional_move_cost is the general
                arm: it clones the cost, strips optionality and calls
                pay_cost_move_cards for EVERY move shape. The C restricted it to
@@ -3225,7 +3225,7 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
         }
 
         /* handlers.rs:1614-1616 */
-        if (cost->action && rb_effect_action_type(cost) == RB_ACTION_PLACE_ENERGY_UNDER_MEMBER) {
+        if (rb_effect_action_str(cost) && rb_effect_action_type(cost) == RB_ACTION_PLACE_ENERGY_UNDER_MEMBER) {
             execute_place_energy_under_member_non_optional(g, actor, cost);
         }
     }
@@ -3251,9 +3251,9 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
     if (entry_cost && !effect_started) {
         const AbilityEffect *entry_eff = entry_ab.effect;
         if (entry_eff) {
-            if (entry_eff->action && rb_effect_action_type(entry_eff) == RB_ACTION_PLACE_ENERGY_UNDER_MEMBER) {
+            if (rb_effect_action_str(entry_eff) && rb_effect_action_type(entry_eff) == RB_ACTION_PLACE_ENERGY_UNDER_MEMBER) {
                 execute_place_energy_under_member_non_optional(g, actor, entry_eff);
-            } else if (entry_eff->action) {
+            } else if (rb_effect_action_str(entry_eff)) {
                 /* Rust keeps `gs.activating_card = Some(card_id)` published for
                    the WHOLE resolution (resolver.rs:1317, cleared only at
                    finish_ability_resolution), so the effect that follows a paid
@@ -3346,9 +3346,9 @@ int rb_handle_pay_cost_all_discard(GameState *g, int actor, const char *selected
     if (accepted && entry_cost && !effect_started) {
         const AbilityEffect *entry_eff = rb_entry_effect(g);
         if (entry_eff) {
-            if (entry_eff->action && rb_effect_action_type(entry_eff) == RB_ACTION_PLACE_ENERGY_UNDER_MEMBER) {
+            if (rb_effect_action_str(entry_eff) && rb_effect_action_type(entry_eff) == RB_ACTION_PLACE_ENERGY_UNDER_MEMBER) {
                 execute_place_energy_under_member_non_optional(g, actor, entry_eff);
-            } else if (entry_eff->action) {
+            } else if (rb_effect_action_str(entry_eff)) {
                 /* Rust keeps `gs.activating_card = Some(card_id)` published for
                    the WHOLE resolution (resolver.rs:1317, cleared only at
                    finish_ability_resolution), so the effect that follows a paid
@@ -3455,7 +3455,7 @@ static const AbilityEffect *cr_find_modify_cost(const AbilityEffect *e,
             (!loc || (eloc && !strcmp(eloc, loc))))
             return e;
     }
-    if (e->action && cost_is_sequential(e)) {
+    if (rb_effect_action_str(e) && cost_is_sequential(e)) {
         for (int i = 0; i < e->n_child; i++) {
             const AbilityEffect *f = cr_find_modify_cost(e->child[i], op, loc);
             if (f) return f;
@@ -3819,7 +3819,7 @@ static int cost_move_from_source(GameState *g, int actor, const char *src, int c
     s_cost_choice_armed; these two functions are the read side. */
 int rb_cost_parked_choice_available(void)
 {
-    return s_cost_choice_armed && s_cost_parked && s_cost_parked->action &&
+    return s_cost_choice_armed && s_cost_parked && rb_effect_action_str(s_cost_parked) &&
            rb_effect_action_type(s_cost_parked) == RB_ACTION_CHOICE_CONDITION;
 }
 

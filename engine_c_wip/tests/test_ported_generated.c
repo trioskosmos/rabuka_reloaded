@@ -290,7 +290,7 @@ static void generated_card_helpers(void)
     RbCardFilter filter;
     effect.count = 3;
     effect.target = NULL;
-    effect.source = NULL;
+    rb_effect_set_source_str(&effect, NULL);
     effect.card_type_field[0] = 0;
     rb_effect_append_extra_borrowed(&effect, (char *)"card_type", (char *)"member_card");
     rb_effect_append_extra_borrowed(&effect, (char *)"group_names", (char *)"Aqours");
@@ -361,7 +361,7 @@ static void generated_effect_convenience_getters(void)
     AbilityEffect effect = {0};
     AbilityEffect option = {0};
     const AbilityEffect *options[1];
-    effect.destination = (char *)"stage";
+    rb_effect_set_dest_str(&effect, "stage");
     effect.n_options = 1;
     effect.options[0] = &option;
     effect.repeat_limit = 3;
@@ -386,7 +386,7 @@ static void generated_effect_convenience_getters(void)
     CHECK(!strcmp(rb_effect_picker_any(&effect), "self"), "picker getter");
     int non_stackable = 0;
     CHECK(rb_effect_non_stackable_any(&effect, &non_stackable) && non_stackable, "non-stackable getter");
-    effect.destination = NULL;
+    rb_effect_set_dest_str(&effect, NULL);
     CHECK(rb_effect_destination_any(&effect) == NULL, "destination getter reports missing field");
     CHECK_EQ(rb_effect_repeat_limit_any(&effect), 3, "repeat-limit getter keeps decoded field");
     CHECK_EQ(rb_effect_repeat_limit_any(NULL), -1, "repeat-limit getter reports missing effect");

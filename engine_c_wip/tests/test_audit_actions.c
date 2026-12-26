@@ -208,7 +208,7 @@ static AbilityEffect *make_effect(const char *action)
 {
     AbilityEffect *e = (AbilityEffect *)calloc(1, sizeof *e);
     if (!e) return NULL;
-    e->action  = (char *)action;
+    rb_effect_set_action_str(e, action);
     e->count   = -1;
     e->text    = (char *)"audit probe";
     return e;
@@ -216,7 +216,7 @@ static AbilityEffect *make_effect(const char *action)
 
 static void free_effect(AbilityEffect *e)
 {
-    if (e) { e->action = NULL; e->text = NULL; free(e); }
+    if (e) { rb_effect_set_action_str(e, NULL); e->text = NULL; free(e); }
 }
 
 /* =========================================================================
@@ -423,12 +423,12 @@ static int census_action(char names[][64], int max)
         for (int i = 0; i < top && i < 128; i++) {
             AbilityEffect *e = stack[i];
             if (!e) continue;
-            if (e->action && *e->action) {
+            if (rb_effect_action_str(e) && *rb_effect_action_str(e)) {
                 int seen = 0;
                 for (int k = 0; k < n; k++)
-                    if (strcmp(names[k], e->action) == 0) { seen = 1; break; }
+                    if (strcmp(names[k], rb_effect_action_str(e)) == 0) { seen = 1; break; }
                 if (!seen && n < max)
-                    snprintf(names[n++], 64, "%s", e->action);
+                    snprintf(names[n++], 64, "%s", rb_effect_action_str(e));
             }
             if (e->primary_effect      && top < 128) stack[top++] = e->primary_effect;
             if (e->alternative_effect  && top < 128) stack[top++] = e->alternative_effect;
@@ -559,7 +559,7 @@ static void test_typed_effect_enums_round_trip(TestGame *tg_in)
           "Operator aliases and rb_parse_operator agreement");
 
     AbilityEffect stack_e = {0};
-    stack_e.action = "move_cards";
+    rb_effect_set_action_str(&stack_e, "move_cards");
     CHECK(rb_effect_action_type(&stack_e) == RB_ACTION_MOVE_CARDS,
           "stack AbilityEffect literal falls back to action string");
 }
@@ -702,7 +702,7 @@ static void test_count_as_multiple_weights_the_zone_count(TestGame *tg)
     for (int i = 0; i < n_abilities; i++) {
         Ability ab;
         if (!rb_decode_card_ability((uint32_t)romantic, i, &ab)) continue;
-        const char *act = ab.effect && ab.effect->action ? ab.effect->action : "";
+        const char *act = ab.effect && rb_effect_action_str(ab.effect) ? rb_effect_action_str(ab.effect) : "";
         const char *trg = ab.triggers ? ab.triggers : "";
         if (!strcmp(act, "count_as_multiple") && strstr(trg, constant_token))
             has_constant_action = 1;
@@ -752,8 +752,8 @@ static void test_replacement_appear_wait_holds_the_newcomer(TestGame *tg)
         Ability ab;
         for (int i = 0; i < rb_card_num_abilities((uint32_t)eri); i++) {
             if (!rb_decode_card_ability((uint32_t)eri, i, &ab)) continue;
-            if (ab.effect && ab.effect->action &&
-                !strcmp(ab.effect->action, "replacement_appear_wait")) {
+            if (ab.effect && rb_effect_action_str(ab.effect) &&
+                !strcmp(rb_effect_action_str(ab.effect), "replacement_appear_wait")) {
                 for (int k = 0; k < rb_effect_extra_count(ab.effect); k++)
                     if (rb_effect_extra_key_at(ab.effect, k) &&
                         !strcmp(rb_effect_extra_key_at(ab.effect, k), "heart_total_limit")) {

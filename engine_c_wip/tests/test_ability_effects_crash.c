@@ -222,8 +222,8 @@ static void make_gain_effect(AbilityEffect *e, const char *ct, const char *self,
 {
     memset(e, 0, sizeof(*e));
     e->count = -1;
-    e->action = (char *)"gain_ability";
-    e->source = (char *)source;
+    rb_effect_set_action_str(e, "gain_ability");
+    rb_effect_set_source_str(e, source);
     e->text = (char *)"常時:このステージのGraviteeのメンバーは、";
     if (ct) { strncpy(e->card_type_field, ct, sizeof(e->card_type_field) - 1);
               e->card_type_field[sizeof(e->card_type_field) - 1] = 0; }
@@ -239,7 +239,7 @@ static void make_inval_effect(AbilityEffect *e, const char *ct, const char *self
 {
     memset(e, 0, sizeof(*e));
     e->count = -1;
-    e->action = (char *)"invalidate_ability";
+    rb_effect_set_action_str(e, "invalidate_ability");
     e->target = (char *)"self";
     if (ct) { strncpy(e->card_type_field, ct, sizeof(e->card_type_field) - 1);
               e->card_type_field[sizeof(e->card_type_field) - 1] = 0; }
@@ -485,7 +485,7 @@ static void trace_with_nested_gained_effect(GameState *g, char *out, size_t cap)
     (void)out; (void)cap;
     AbilityEffect inner;
     make_inval_effect(&inner, "live_card", "false");
-    inner.action = (char *)"change_state";
+    rb_effect_set_action_str(&inner, "change_state");
 
     AbilityEffect ga;
     make_gain_effect(&ga, "member_card", "true", "stage");

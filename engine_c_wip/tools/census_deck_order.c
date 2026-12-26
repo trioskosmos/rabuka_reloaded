@@ -69,34 +69,34 @@ static int  cur_ab;
 static void walk(const AbilityEffect *e, int depth)
 {
     if (!e || depth > 14) return;
-    if (e->action && !strcmp(e->action, "move_cards")) {
+    if (rb_effect_action_str(e) && !strcmp(rb_effect_action_str(e), "move_cards")) {
         const char *po = xget(e, "placement_order");
-        int deck = is_deck_dest(e->destination);
-        int elig = is_eligible_source(e->source, e);
+        int deck = is_deck_dest(rb_effect_dest_str(e));
+        int elig = is_eligible_source(rb_effect_source_str(e), e);
         if (po && !strcmp(po, "any_order")) {
             printf("PROBE-MOVE ab=%u card=%s deck_dest=%d eligible_source=%d src=%-14s dst=%-12s count=%d all=%d trig=%.60s\n",
                    g_ab, cur_no, deck, elig,
-                   e->source ? e->source : "(null)", e->destination ? e->destination : "(null)",
+                   rb_effect_source_str(e) ? rb_effect_source_str(e) : "(null)", rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "(null)",
                    e->count, xbool(e, "all"), cur_trig);
         }
     }
-    if (e->action && !strcmp(e->action, "look_and_select")) {
+    if (rb_effect_action_str(e) && !strcmp(rb_effect_action_str(e), "look_and_select")) {
         const AbilityEffect *sel = e->select_action;
         const char *po = sel ? xget(sel, "placement_order") : NULL;
         if (po && !strcmp(po, "any_order"))
             printf("PROBE-LAS  ab=%u card=%s sel_dst=%-12s any_number=%d count=%d trig=%.60s\n",
                    g_ab, cur_no,
-                   (sel && sel->destination) ? sel->destination : "(null)",
+                   (sel && rb_effect_dest_str(sel)) ? rb_effect_dest_str(sel) : "(null)",
                    sel ? xbool(sel, "any_number") : 0,
                    sel ? sel->count : 0, cur_trig);
     }
-    if (e->action && !strcmp(e->action, "custom")) {
+    if (rb_effect_action_str(e) && !strcmp(rb_effect_action_str(e), "custom")) {
         const char *po = xget(e, "placement_order");
         if (po && !strcmp(po, "any_order"))
             printf("PROBE-CUST ab=%u card=%s src=%-14s dst=%-12s count=%d trig=%.60s\n",
                    g_ab, cur_no,
-                   e->source ? e->source : "(null)",
-                   e->destination ? e->destination : "(null)", e->count, cur_trig);
+                   rb_effect_source_str(e) ? rb_effect_source_str(e) : "(null)",
+                   rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "(null)", e->count, cur_trig);
     }
     for (int i = 0; i < e->n_child; i++)   walk(e->child[i], depth + 1);
     for (int i = 0; i < e->n_options; i++) walk(e->options[i], depth + 1);

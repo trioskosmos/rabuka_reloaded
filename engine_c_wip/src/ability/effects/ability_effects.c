@@ -107,21 +107,21 @@ int rb_translated_execute_gain_ability_effect(GameState *g, int actor,
      * arrays and effect_new() calloc's them, so the whole array is a valid C
      * string. Never reintroduce the `[0]` here. */
     fprintf(stderr, "[DBG_GAIN] actor=%d host=%d act_card=%d act=%s ag=%s gat=%s ge=%s ge_act=%s ge_tgt=%s ge_cnt=%d src=%s ct=%s gn=%s self_tgt=%s nsel=%d cond=%d\n",
-            actor, host_cid, g->activating_card, effect->action?effect->action:"-",
+            actor, host_cid, g->activating_card, rb_effect_action_str(effect)?rb_effect_action_str(effect):"-",
             rb_effect_extra(effect,"ability_gain")?:"-",
             rb_effect_extra(effect,"ability_gain_trigger")?:"-",
             effect->gained_effect?"yes":"no",
-            (effect->gained_effect&&effect->gained_effect->action)?effect->gained_effect->action:"-",
+            (effect->gained_effect&&rb_effect_action_str(effect->gained_effect))?rb_effect_action_str(effect->gained_effect):"-",
             (effect->gained_effect&&effect->gained_effect->target)?effect->gained_effect->target:"-",
             effect->gained_effect?effect->gained_effect->count:-99,
-            effect->source?effect->source:"-", effect->card_type_field,
+            rb_effect_source_str(effect)?rb_effect_source_str(effect):"-", effect->card_type_field,
             rb_effect_extra(effect,"group_names")?:"-",
             effect->self_target_field,
             g->n_selected_cards, effect->has_condition);
     if (effect->gained_effect) {
         const AbilityEffect *gi = effect->gained_effect;
         fprintf(stderr, "[DBG_GAIN_INNER] count=%d target=%s action=%s value=%s nex=%d\n",
-                gi->count, gi->target?gi->target:"-", gi->action?gi->action:"-",
+                gi->count, gi->target?gi->target:"-", rb_effect_action_str(gi)?rb_effect_action_str(gi):"-",
                 rb_effect_extra(gi, "value")?:"-", rb_effect_extra_count(gi));
         for (int i = 0; i < rb_effect_extra_count(gi); i++)
             fprintf(stderr, "[DBG_GAIN_INNER_KV] %s = %s\n",
@@ -140,7 +140,7 @@ int rb_translated_execute_gain_ability_effect(GameState *g, int actor,
         strstr(gained_text, "\xE3\x82\xB9\xE3\x83\x86\xE3\x83\xBC\xE3\x82\xB8") &&
         strstr(gained_text, "\xE3\x83\xA1\xE3\x83\xB3\xE3\x83\x90\xE3\x83\xBC");
     if (!gained_names_stage_members &&
-        effect->source && strcmp(effect->source, "stage") == 0 &&
+        rb_effect_source_str(effect) && strcmp(rb_effect_source_str(effect), "stage") == 0 &&
         effect->card_type_field[0] && !strcmp(effect->card_type_field, "member_card") &&
         g->n_selected_cards == 0) {
         const char *group = rb_effect_extra(effect, "group_names");

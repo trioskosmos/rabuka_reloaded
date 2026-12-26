@@ -97,10 +97,10 @@ static void test_fresh_offer_shares_one_node(void)
     }
 
     AbilityEffect select = {0};
-    select.action = "select";
-    select.source = "hand";
+    rb_effect_set_action_str(&select, "select");
+    rb_effect_set_source_str(&select, "hand");
     select.target = "self";
-    select.destination = "hand";
+    rb_effect_set_dest_str(&select, "hand");
     select.count = 2;
     select.is_optional = 1;
 
@@ -141,22 +141,22 @@ static void test_repark_shares_one_node_with_resume_eff(void)
        rb_effect_look_and_select, and rb_look_resume_indices gates `sel` on it),
        so this is the look_and_select shape, not a plain hand select. */
     AbilityEffect look = {0};
-    look.action = "look_at";
-    look.source = "deck_top";
+    rb_effect_set_action_str(&look, "look_at");
+    rb_effect_set_source_str(&look, "deck_top");
     look.count = 3;
     look.target = "self";
     AbilityEffect select = {0};
-    select.action = "select_cards";
-    select.destination = "hand";
+    rb_effect_set_action_str(&select, "select_cards");
+    rb_effect_set_dest_str(&select, "hand");
     select.count = 3;
     select.is_optional = 1;
     rb_effect_append_extra_borrowed(&select, "max", "true");
     rb_effect_append_extra_borrowed(&select, "any_number", "true");
     AbilityEffect followup = {0};
-    followup.action = "modify_score";
+    rb_effect_set_action_str(&followup, "modify_score");
     followup.count = 3;
     AbilityEffect parent = {0};
-    parent.action = "look_and_select";
+    rb_effect_set_action_str(&parent, "look_and_select");
     parent.look_action = &look;
     parent.select_action = &select;
     parent.followup_action = &followup;
@@ -195,20 +195,20 @@ static void test_followup_shares_one_node_with_resume_after_look(void)
     }
 
     AbilityEffect look = {0};
-    look.action = "look_at";
-    look.source = "deck_top";
+    rb_effect_set_action_str(&look, "look_at");
+    rb_effect_set_source_str(&look, "deck_top");
     look.count = 3;
     look.target = "self";
     AbilityEffect select = {0};
-    select.action = "select_cards";
-    select.destination = "hand";
+    rb_effect_set_action_str(&select, "select_cards");
+    rb_effect_set_dest_str(&select, "hand");
     select.count = 2;
     rb_effect_append_extra_borrowed(&select, "discard_remaining", "true");
     AbilityEffect followup = {0};
-    followup.action = "modify_score";
+    rb_effect_set_action_str(&followup, "modify_score");
     followup.count = 3;
     AbilityEffect parent = {0};
-    parent.action = "look_and_select";
+    rb_effect_set_action_str(&parent, "look_and_select");
     parent.look_action = &look;
     parent.select_action = &select;
     parent.followup_action = &followup;

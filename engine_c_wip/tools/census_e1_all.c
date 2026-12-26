@@ -6,8 +6,8 @@ static const char *A4[4]={"modify_required_hearts","gain_resource","modify_score
 static long t[4], t_mem[4], t_live[4];
 static int four(const char*a){for(int i=0;i<4;i++)if(a&&!strcmp(a,A4[i]))return i;return -1;}
 static void walk(const AbilityEffect*e){
-  if(!e||!e->action) return;
-  int k=four(e->action);
+  if(!e||!rb_effect_action_str(e)) return;
+  int k=four(rb_effect_action_str(e));
   if(k>=0){t[k]++;
     if(e->target&&!strcmp(e->target,"live_total")) t_live[k]++;
   }
@@ -30,7 +30,7 @@ int main(int argc,char**argv){
       int isc=ab.triggers&&strstr(ab.triggers,CM)!=NULL;
       if(isc){cp++;
         if(ab.effect) walk(ab.effect);
-        if(isc&&mem&&ab.effect){int k=four(ab.effect->action); if(k>=0) t_mem[k]++;}
+        if(isc&&mem&&ab.effect){int k=four(rb_effect_action_str(ab.effect)); if(k>=0) t_mem[k]++;}
       }
       rb_free_ability(&ab);
     }

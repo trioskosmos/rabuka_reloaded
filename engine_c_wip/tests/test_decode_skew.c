@@ -170,10 +170,10 @@ static void walk_effect(const AbilityEffect *e, uint32_t cid, uint32_t ab, int d
      * empty action. That is a source-data state, not a decode defect — the
      * FNV self-check in section 1 proves the index is in range and matches
      * its recorded digest. It is counted and reported separately below. */
-    check_str("action", e->action, "effect", cid, ab, &g_bad_values, 1);
-    if (e->action && !*e->action) g_empty_action++;
-    check_str("source", e->source, "effect", cid, ab, &g_bad_values, 1);
-    check_str("destination", e->destination, "effect", cid, ab, &g_bad_values, 1);
+    check_str("action", rb_effect_action_str(e), "effect", cid, ab, &g_bad_values, 1);
+    if (rb_effect_action_str(e) && !*rb_effect_action_str(e)) g_empty_action++;
+    check_str("source", rb_effect_source_str(e), "effect", cid, ab, &g_bad_values, 1);
+    check_str("destination", rb_effect_dest_str(e), "effect", cid, ab, &g_bad_values, 1);
     check_str("target", e->target, "effect", cid, ab, &g_bad_values, 1);
     /* fixed char[]: "" means the wire key was absent, which is legitimate */
     check_str("id_field", e->id_field, "effect", cid, ab, &g_bad_values, 1);
@@ -406,10 +406,10 @@ int main(void) {
                 uint32_t ab; Ability a;
                 if (!rb_card_get_ability_idx((uint32_t)cidx, i, &ab)) continue;
                 if (!rb_decode_card_ability((uint32_t)cidx, i, &a)) continue;
-                if (a.effect && a.effect->action) {
-                    printf("      ability %u effect.action = \"%s\"\n", ab, a.effect->action);
+                if (a.effect && rb_effect_action_str(a.effect)) {
+                    printf("      ability %u rb_effect_action_str(effect) = \"%s\"\n", ab, rb_effect_action_str(a.effect));
                     if (F[k].was_skewed_to &&
-                        strcmp(a.effect->action, F[k].was_skewed_to) == 0) saw_skew = 1;
+                        strcmp(rb_effect_action_str(a.effect), F[k].was_skewed_to) == 0) saw_skew = 1;
                 }
                 if (a.effect) walk_effect(a.effect, (uint32_t)cidx, ab, 0);
             }

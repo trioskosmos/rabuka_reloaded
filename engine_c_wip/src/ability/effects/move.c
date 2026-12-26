@@ -771,8 +771,8 @@ static void rb_move_prompt_carry_resume_context(GameState *g, int actor,
            choice.c:2449), so it is written UNCONDITIONALLY here — leaving a
            previous prompt's value in place would give this choice a
            destination its own effect never named. */
-        if (e->destination && e->destination[0])
-            strncpy(g->queue.resume_move_destination, e->destination,
+        if (rb_effect_dest_str(e) && rb_effect_dest_str(e)[0])
+            strncpy(g->queue.resume_move_destination, rb_effect_dest_str(e),
                     sizeof(g->queue.resume_move_destination) - 1);
         else
             g->queue.resume_move_destination[0] = '\0';
@@ -1348,8 +1348,8 @@ int rb_move_resolve_from_deck(GameState *g, int actor, const AbilityEffect *e,
     extern int rb_in_activation_cost(void);
     extern int rb_effect_exec_depth(void);
     int track_depletion = rb_effect_exec_depth() > 0 && !rb_in_cost_payment() &&
-        !rb_in_activation_cost() && e && e->destination &&
-        (!strcmp(e->destination, "discard") || !strcmp(e->destination, "waitroom"));
+        !rb_in_activation_cost() && e && rb_effect_dest_str(e) &&
+        (!strcmp(rb_effect_dest_str(e), "discard") || !strcmp(rb_effect_dest_str(e), "waitroom"));
     int deck_emptied = 0;
     /* The C main deck is TOP-INDEX-0 (it mirrors Rust `main_deck.cards`, where
        `insert(0, x)` is put_on_deck_top), so Rust's `MainDeck::draw()` —
@@ -1418,8 +1418,8 @@ int rb_move_resolve_from_deck_bottom(GameState *g, int actor, const AbilityEffec
     extern int rb_in_activation_cost(void);
     extern int rb_effect_exec_depth(void);
     int track_depletion = rb_effect_exec_depth() > 0 && !rb_in_cost_payment() &&
-        !rb_in_activation_cost() && e && e->destination &&
-        (!strcmp(e->destination, "discard") || !strcmp(e->destination, "waitroom"));
+        !rb_in_activation_cost() && e && rb_effect_dest_str(e) &&
+        (!strcmp(rb_effect_dest_str(e), "discard") || !strcmp(rb_effect_dest_str(e), "waitroom"));
     int deck_emptied = 0;
     /* Rule 4.8.3: several cards off the main deck move one at a time. */
     while (n < count) {
@@ -1475,7 +1475,7 @@ int rb_move_resolve_from_stage(GameState *g, int actor, AbilityEffect *e, int us
     int pl = use_p2 ? 1 : 0;
     if (pl < 0 || pl > 1) pl = 0;
     RbPlayer *P = &g->p[pl];
-    const char *destination = e && e->destination ? e->destination : "";
+    const char *destination = e && rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "";
 
     /* mod.rs:1021-1042 — the is_self_cost arm: the ACTIVATING member itself is
      * the card being paid, so its area is published as last_vacated_stage_area
@@ -2047,7 +2047,7 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
        centre -- when the waitroom held two candidates and the player was
        prompted, but correctly when there was one candidate and no prompt).
        Every other destination keeps the staleness guard. */
-    int consumes_vacated_area = e && e->destination && !strcmp(e->destination, "same_area");
+    int consumes_vacated_area = e && rb_effect_dest_str(e) && !strcmp(rb_effect_dest_str(e), "same_area");
     if (!consumes_vacated_area) {
         g->baton_last_vacated_area[0] = -1;
         g->baton_last_vacated_area[1] = -1;
@@ -2076,8 +2076,8 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
      * `destination` is deliberately left defaulting to "discard": Rust passes the
      * raw "" to place_taken_cards, and util.rs:2499-2504 turns an empty
      * destination into the waitroom too, so the two spellings agree. */
-    const char *source = (e->source && e->source[0]) ? e->source : "discard";
-    const char *destination = e->destination ? e->destination : "discard";
+    const char *source = (rb_effect_source_str(e) && rb_effect_source_str(e)[0]) ? rb_effect_source_str(e) : "discard";
+    const char *destination = rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "discard";
 
     /* move/selection.rs:269-283 gate_optional_source -- the MOVE EXECUTOR's own
        「〜してもよい」 pay/skip gate for optional sources (energy/energy_deck/
@@ -2293,7 +2293,7 @@ int rb_move_resolve_from_zone(GameState *g, int actor, const char *effective_sou
     RbPlayer *P = &g->p[pl];
     const char *ctype = cmf_card_type(e);
     const char *gn = rb_effect_extra(e, "group_names");
-    const char *dst = e->destination ? e->destination : "";
+    const char *dst = rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "";
 
     if (!strcmp(effective_source, "deck") || !strcmp(effective_source, "deck_top"))
         return rb_move_resolve_from_deck(g, actor, e, use_p2, count, ctype, gn, out_ids, max);
@@ -2363,7 +2363,7 @@ int rb_move_resolve_from_zone(GameState *g, int actor, const char *effective_sou
 int rb_move_resolve_from_standard_zone(GameState *g, int actor, AbilityEffect *e,
                                         int use_p2, int count, int *out_ids, int max) {
     if (!g || !out_ids) return 0;
-    const char *source = e->source ? e->source : "hand";
+    const char *source = rb_effect_source_str(e) ? rb_effect_source_str(e) : "hand";
     return rb_move_resolve_from_zone(g, actor, source, e, use_p2, count, out_ids, max);
 }
 
@@ -2641,7 +2641,7 @@ int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
 
     const char *ctype = cmf_card_type(e);
     const char *gn = rb_effect_extra(e, "group_names");
-    const char *dst = e->destination ? e->destination : "";
+    const char *dst = rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "";
     int optional = e->is_optional;
 
 #ifdef RB_PROFILE_TIGHT
@@ -3877,8 +3877,8 @@ static void place_taken_drop_reveal_provenance(GameState *g, const int *taken, i
 void rb_move_execute_move_cards(GameState *g, int actor, AbilityEffect *e) {
     if (!g || !e) return;
     int count = e->count >= 0 ? e->count : 0;
-    const char *source = e->source ? e->source : "hand";
-    const char *destination = e->destination ? e->destination : "discard";
+    const char *source = rb_effect_source_str(e) ? rb_effect_source_str(e) : "hand";
+    const char *destination = rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "discard";
     int use_p2 = 0;
     if (e->target && !strcmp(e->target, "opponent")) use_p2 = 1;
 
@@ -4161,8 +4161,8 @@ void rb_move_execute_selected_cards_from_zone(
         int order_ids[RB_MAX_RECENTLY_MOVED];
 #endif
         memset(&order_view, 0, sizeof(order_view));
-        order_view.destination = (char *)destination;
-        order_view.source = (char *)zone;
+        rb_effect_set_dest_str(&order_view, destination);
+        rb_effect_set_source_str(&order_view, zone);
         rb_effect_append_extra_borrowed(&order_view, "placement_order", "any_order");
         int n_order = nf < RB_MAX_RECENTLY_MOVED ? nf : RB_MAX_RECENTLY_MOVED;
         for (int i = 0; i < n_order; i++) order_idx[i] = filtered[i];
@@ -4377,7 +4377,7 @@ void rb_move_handle_select_cards_looked_at(
     int mode = g->queue.resume_mode;
     int pl = mode == 6 ? g->queue.resume_draw_target : actor;
     if (pl < 0 || pl > 1) return;
-    const char *destination = e && e->destination ? e->destination :
+    const char *destination = e && rb_effect_dest_str(e) ? rb_effect_dest_str(e) :
                               (ctx_destination ? ctx_destination : "hand");
     const char *discard = e ? rb_effect_extra(e, "discard_remaining") : NULL;
     int explicit_discard = discard != NULL || ctx_discard_remaining >= 0;

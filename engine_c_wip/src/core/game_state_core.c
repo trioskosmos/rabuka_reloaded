@@ -1334,6 +1334,23 @@ void rb_game_destroy(GameState *g) {
                 if (!ambig_skip[k] && ambig[k] == p) { ambig_skip[i] = 1; break; }
     }
 
+    /* Decide detached-tree ownership BEFORE the release phase: check_roots[]
+       aliases keepalive/queue/ability trees that the release phase frees, so
+       walking it afterwards is a use-after-free (exposed once R1h shrank
+       AbilityEffect and changed heap reuse). */
+    int det_owned[48] = { 0 };
+    for (int i = 0; i < n_det; i++) {
+        const AbilityEffect *p = det[i];
+        det_owned[i] = (p && !rb_seq_keep_contains(g, p));
+        if (!det_owned[i]) continue;
+        for (int k = 0; k < n_check_roots; k++)
+            if (check_roots[k] != p && rb_effect_tree_contains(check_roots[k], p)) {
+                det_owned[i] = 0; break;
+            }
+        for (int k = 0; k < 4; k++)
+            if (!ambig_skip[k] && ambig[k] == p) { det_owned[i] = 0; break; }
+    }
+
     /* ── Release phase ── */
 
     /* Owner-keyed file-static side tables (rules.c replacement bodies,
@@ -1378,21 +1395,10 @@ void rb_game_destroy(GameState *g) {
     for (int i = 0; i < 4; i++)
         if (!ambig_skip[i]) rb_effect_free(ambig[i]);
 
-    /* Detached debut trees: release any that no queue/keepalive owner already
-       freed (aliases are skipped by the containment check against check_roots,
-       which includes every det[] root, and against the ambig[] roots above). */
-    for (int i = 0; i < n_det; i++) {
-        const AbilityEffect *p = det[i];
-        if (!p || rb_seq_keep_contains(g, p)) continue;
-        int owned = 0;
-        for (int k = 0; k < n_check_roots; k++)
-            if (check_roots[k] != p && rb_effect_tree_contains(check_roots[k], p)) {
-                owned = 1; break;
-            }
-        for (int k = 0; k < 4; k++)
-            if (!ambig_skip[k] && ambig[k] == p) { owned = 1; break; }
-        if (!owned) rb_effect_free((AbilityEffect *)p);
-    }
+    /* Detached debut trees: ownership was decided above while check_roots[]
+       was still alive; free only those not contained by another owner. */
+    for (int i = 0; i < n_det; i++)
+        if (det_owned[i]) rb_effect_free((AbilityEffect *)det[i]);
     rb_detached_trees_clear();
 
     /* GameState-owned heap buffers. snapshots came from realloc(), so it pairs

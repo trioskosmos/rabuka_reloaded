@@ -172,9 +172,6 @@ typedef struct RbAbBranch {
 
 typedef struct AbilityEffect {
     char *text;
-    char *action;       /* action wire string, NULL if absent */
-    char *source;
-    char *destination;
     char *target;
     Condition *condition;/* decoded condition tree (NULL if none) */
     struct AbilityEffect *child[RB_MAX_CHILD];
@@ -223,10 +220,12 @@ typedef struct AbilityEffect {
     char  id_field[32];                /* effect id (step output ref key) */
     char  self_target_field[8];        /* "true"/"false" */
     char  card_type_field[24];         /* member_card / live_card / energy_card */
-    /* R1 typed decode (additive; mirrors effect.rs action: ActionType and
-       source/destination: Option<ZoneId>). Decoded by vm.c alongside the
-       legacy strings; rb_effect_action_type / rb_effect_source_zone /
-       rb_effect_dest_zone fall back to the strings for stack `= {0}` literals.
+    /* R1 typed decode (mirrors effect.rs action: ActionType and
+       source/destination: Option<ZoneId>). R1h removed the legacy
+       char *action / *source / *destination fields: the typed ordinals below
+       are the ONLY storage. `*_valid == 1` means the canonical string derived
+       via rb_action_type_to_str / rb_core_zone_to_str is exact (verified 1:1
+       over all 2,665 decoded corpus effects); `*_valid == 0` means None.
        zone_id == -1 encodes None (absent/null); >= 0 is an RbCoreZone. */
     int16_t action_type;
     int16_t source_zone_id;
@@ -1108,33 +1107,44 @@ const char *rb_core_zone_to_str(int z);
 int rb_core_zone_equivalent(int a, int b);
 
 int rb_action_type_from_str(const char *s);
+const char *rb_action_type_to_str(int at);
 
 static inline int rb_effect_action_type(const AbilityEffect *e) {
-    if (!e) return RB_ACTION_CUSTOM;
-    if (e->action_type_valid && e->action_type >= 0) return e->action_type;
-    if (e->action && e->action[0]) {
-        int t = rb_action_type_from_str(e->action);
-        if (t >= 0) return t;
-        /* Legacy C wire alias kept for stack-built AbilityEffect literals that
-           predate typed decode (the corpus only carries "draw_card"). No
-           strcmp here: rabuka.h is included before <string.h>. */
-        if (e->action[0]=='d' && e->action[1]=='r' && e->action[2]=='a' &&
-            e->action[3]=='w' && e->action[4]=='\0') return RB_ACTION_DRAW_CARD;
-    }
-    return RB_ACTION_CUSTOM;
+    if (!e || !e->action_type_valid || e->action_type < 0) return RB_ACTION_CUSTOM;
+    return e->action_type;
 }
 
 static inline int rb_effect_source_zone(const AbilityEffect *e) {
-    if (!e) return -1;
-    if (e->source_zone_valid) return e->source_zone_id;
-    return e->source ? rb_core_zone_from_source_str(e->source) : -1;
+    if (!e || !e->source_zone_valid) return -1;
+    return e->source_zone_id;
 }
 
 static inline int rb_effect_dest_zone(const AbilityEffect *e) {
-    if (!e) return -1;
-    if (e->dest_zone_valid) return e->dest_zone_id;
-    return e->destination ? rb_core_zone_from_source_str(e->destination) : -1;
+    if (!e || !e->dest_zone_valid) return -1;
+    return e->dest_zone_id;
 }
+
+/* Canonical string views of the typed fields; NULL when absent. Callers can
+ * use these exactly like the old char *fields (static ROM strings, no free). */
+static inline const char *rb_effect_action_str(const AbilityEffect *e) {
+    if (!e || !e->action_type_valid || e->action_type < 0) return NULL;
+    return rb_action_type_to_str(e->action_type);
+}
+
+static inline const char *rb_effect_source_str(const AbilityEffect *e) {
+    int z = rb_effect_source_zone(e);
+    return z < 0 ? NULL : rb_core_zone_to_str(z);
+}
+
+static inline const char *rb_effect_dest_str(const AbilityEffect *e) {
+    int z = rb_effect_dest_zone(e);
+    return z < 0 ? NULL : rb_core_zone_to_str(z);
+}
+
+/* Typed setters for hand-built stack effects (tests and C-only shims). */
+void rb_effect_set_action_str(AbilityEffect *e, const char *s);
+void rb_effect_set_source_str(AbilityEffect *e, const char *s);
+void rb_effect_set_dest_str(AbilityEffect *e, const char *s);
 
 /* Rule 9 gives the rule meaning of several of these: MOVEMENT / HAS_MOVED /
    NOT_MOVED are the 領域移動誘発 family (9.7.4), APPEARANCE is 登場 (11.5),

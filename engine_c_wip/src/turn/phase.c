@@ -208,7 +208,7 @@ static int has_constant_cannot_activate(int card_id) {
         if (!rb_decode_card_ability((uint32_t)card_id, i, &ab)) continue;
         int keep = 0;
         if (rb_ability_has_trigger(&ab, RB_TK_CONSTANT) && ab.effect &&
-            ab.effect->action && rb_effect_action_type(ab.effect) == RB_ACTION_RESTRICTION) {
+            rb_effect_action_str(ab.effect) && rb_effect_action_type(ab.effect) == RB_ACTION_RESTRICTION) {
             const char *rt = rb_effect_extra(ab.effect, "restriction_type");
             if (!rt) rt = rb_effect_extra(ab.effect, "type");
             const char *tg = ab.effect->target;
@@ -1558,7 +1558,7 @@ int rb_play_time_plan_get(const GameState *g, int card_id, int *kind, int *amoun
         int k = RB_PTC_PLAN_NONE, amt = 0, cnt = 0, dist = 0;
         char grp[RB_PTC_NAME_MAX] = "";
         if (rb_ability_has_trigger(&ab, RB_TK_CONSTANT) && ab.effect &&
-            ab.effect->action && rb_effect_action_type(ab.effect) == RB_ACTION_MODIFY_COST) {
+            rb_effect_action_str(ab.effect) && rb_effect_action_type(ab.effect) == RB_ACTION_MODIFY_COST) {
             const AbilityEffect *e = ab.effect;
             const char *op = rb_effect_extra(e, "operation");
             const char *txt = e->text ? e->text : "";
@@ -1654,7 +1654,7 @@ static int ptc_find_alt_cost_ability(int card_id, char names[][RB_PTC_NAME_MAX],
         if (!rb_decode_card_ability((uint32_t)card_id, i, &ab)) continue;
         int keep = 0;
         if (rb_ability_has_trigger(&ab, RB_TK_CONSTANT) && ab.effect &&
-            ab.effect->action && rb_effect_action_type(ab.effect) == RB_ACTION_MODIFY_COST) {
+            rb_effect_action_str(ab.effect) && rb_effect_action_type(ab.effect) == RB_ACTION_MODIFY_COST) {
             const AbilityEffect *e = ab.effect;
             const char *op = rb_effect_extra(e, "operation");
             const char *loc = rb_effect_extra(e, "location");

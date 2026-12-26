@@ -428,11 +428,11 @@ int main(void)
             if (!rb_get_ability(i, ab) || !ab->cost) { rb_free_ability(ab); continue; }
             en = rb_desc_cost_en(ab->cost);
             ja = rb_desc_cost_ja(ab->cost);
-            if (ab->cost->action) {
-                int special = !strcmp(ab->cost->action, "pay_energy") ||
-                              !strcmp(ab->cost->action, "change_state") ||
-                              !strcmp(ab->cost->action, "move_cards") ||
-                              !strcmp(ab->cost->action, "reveal");
+            if (rb_effect_action_str(ab->cost)) {
+                int special = !strcmp(rb_effect_action_str(ab->cost), "pay_energy") ||
+                              !strcmp(rb_effect_action_str(ab->cost), "change_state") ||
+                              !strcmp(rb_effect_action_str(ab->cost), "move_cards") ||
+                              !strcmp(rb_effect_action_str(ab->cost), "reveal");
                 if (!special) {
                     /* Rust: describe_cost falls through to describe_effect, and
                      * an unarm'd action returns effect.text (describe.rs:968). */
@@ -443,7 +443,7 @@ int main(void)
                 }
             }
             /* A rendered cost is never empty for a cost that has text. */
-            CHECK(ab->cost->action == NULL || en != NULL,
+            CHECK(rb_effect_action_str(ab->cost) == NULL || en != NULL,
                   "rb_desc_cost_en returns a string for every cost");
             rb_desc_free(en);
             rb_desc_free(ja);
@@ -480,16 +480,16 @@ int main(void)
         const AbilityEffect *arr[2];
         memset(&cost, 0, sizeof cost);
         memset(items, 0, sizeof items);
-        items[0].action = (char *)"pay_energy";
+        rb_effect_set_action_str(&items[0], "pay_energy");
         rb_effect_append_extra_borrowed(&items[0], (char *)"energy_count", (char *)"2");
-        items[1].action = (char *)"move_cards";
-        items[1].source = (char *)"hand";
-        items[1].destination = (char *)"discard";
+        rb_effect_set_action_str(&items[1], "move_cards");
+        rb_effect_set_source_str(&items[1], "hand");
+        rb_effect_set_dest_str(&items[1], "discard");
         items[1].count = 1;
         items[1].is_optional = 1;
         arr[0] = &items[0];
         arr[1] = &items[1];
-        cost.action = (char *)"sequential_cost";
+        rb_effect_set_action_str(&cost, "sequential_cost");
         cost.n_child = 2;
         cost.child[0] = &items[0];
         cost.child[1] = &items[1];

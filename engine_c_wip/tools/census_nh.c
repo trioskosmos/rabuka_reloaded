@@ -14,8 +14,8 @@ int main(int argc,char**argv){
       tot++;
       int isc = ab.triggers && strstr(ab.triggers,CM)!=NULL;
       if(isc){ const_any++;
-        if(ab.effect&&ab.effect->action){
-          const char*a=ab.effect->action;
+        if(ab.effect&&rb_effect_action_str(ab.effect)){
+          const char*a=rb_effect_action_str(ab.effect);
           int found=0;
           for(int i=0;i<nk;i++)
               if (!strcmp(keys[i],a)){has[i]++;found=1;break;}

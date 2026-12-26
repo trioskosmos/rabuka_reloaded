@@ -23,25 +23,25 @@
    classifies a node the same way the dispatcher does. ---- */
 static int c_is_energy(const AbilityEffect *e) {
     if (!e) return 0;
-    if (e->action && !strcmp(e->action, "pay_energy")) return 1;
+    if (rb_effect_action_str(e) && !strcmp(rb_effect_action_str(e), "pay_energy")) return 1;
     const char *t = e->target;
     return t && strstr(t, "energy") != NULL;
 }
 static int c_is_change_state(const AbilityEffect *e) {
     if (!e) return 0;
-    if (e->action && !strcmp(e->action, "change_state")) return 1;
+    if (rb_effect_action_str(e) && !strcmp(rb_effect_action_str(e), "change_state")) return 1;
     const char *t = e->target;
     return t && strstr(t, "wait") != NULL;
 }
 static int c_is_move_cards(const AbilityEffect *e) {
     if (!e) return 0;
-    if (e->action && !strcmp(e->action, "move_cards")) return 1;
+    if (rb_effect_action_str(e) && !strcmp(rb_effect_action_str(e), "move_cards")) return 1;
     const char *t = e->target;
     return t && strstr(t, "move_cards") != NULL;
 }
 static int c_is_reveal(const AbilityEffect *e) {
     if (!e) return 0;
-    if (e->action && !strcmp(e->action, "reveal")) return 1;
+    if (rb_effect_action_str(e) && !strcmp(rb_effect_action_str(e), "reveal")) return 1;
     const char *t = e->target;
     return t && strstr(t, "reveal") != NULL;
 }
@@ -104,11 +104,11 @@ static int mandatory_cost_exempt(const AbilityEffect *e) {
     if (!e) return 0;
     if (e->is_optional) return 1;
     if (xget(e, "any_number") || xget(e, "max")) return 1;
-    if (!e->action) return 0;
-    return !strcmp(e->action, "sequential_cost") ||
-           !strcmp(e->action, "sequential")     ||
-           !strcmp(e->action, "choice_condition") ||
-           !strcmp(e->action, "pay_energy");
+    if (!rb_effect_action_str(e)) return 0;
+    return !strcmp(rb_effect_action_str(e), "sequential_cost") ||
+           !strcmp(rb_effect_action_str(e), "sequential")     ||
+           !strcmp(rb_effect_action_str(e), "choice_condition") ||
+           !strcmp(rb_effect_action_str(e), "pay_energy");
 }
 #define MAXCAND 64
 static char cand_no[MAXCAND][64], cand_shape[MAXCAND][80];
@@ -123,8 +123,8 @@ static int n_act_seq_exempt;
 static int exempt_leaf(const AbilityEffect *e) {
     if (!e) return 0;
     if (e->is_optional || xget(e, "any_number") || xget(e, "max")) return 1;
-    if (!e->action) return 0;
-    return !strcmp(e->action, "choice_condition") || !strcmp(e->action, "pay_energy");
+    if (!rb_effect_action_str(e)) return 0;
+    return !strcmp(rb_effect_action_str(e), "choice_condition") || !strcmp(rb_effect_action_str(e), "pay_energy");
 }
 static int seq_has_exempt(const AbilityEffect *e, int depth) {
     if (!e || depth > 6) return 0;
@@ -146,9 +146,9 @@ static void note_activate_candidate(const char *no, int cid, int ai,
     if (!trig || !strstr(trig, "\xe8\xb5\xb7\xe5\x8b\x95")) return;
     if (cost && seq_has_exempt(cost, 0)) n_act_seq_exempt++;
     snprintf(act_shape[n_act], 150, "%-20s cid=%-5d ab#%d trig=%.22s cost=%-16s opt=%d src=%-8s cnt=%-3d ctype=%s seq_exempt=%d",
-             no, cid, ai, trig, cost && cost->action ? cost->action : "-",
+             no, cid, ai, trig, cost && rb_effect_action_str(cost) ? rb_effect_action_str(cost) : "-",
              cost ? cost->is_optional : 0,
-             cost && cost->source ? cost->source : "-",
+             cost && rb_effect_source_str(cost) ? rb_effect_source_str(cost) : "-",
              cost ? cost->count : -1,
              cost && cost->card_type_field[0] ? cost->card_type_field : "-",
              cost ? seq_count_exempt(cost, 0) : 0);
@@ -174,7 +174,7 @@ static long n_ms_set, n_ms_live, n_ms_live_set;
 static char ms_set_shape[32][120];
 static int n_ms_set_shape;
 static void note_ms(const AbilityEffect *e) {
-    if (!e || !e->action || strcmp(e->action, "modify_score")) return;
+    if (!e || !rb_effect_action_str(e) || strcmp(rb_effect_action_str(e), "modify_score")) return;
     const char *op = xget(e, "operation");
     int live = (e->target && strstr(e->target, "live_total")) ? 1 : 0;
     if (live) n_ms_live++;
@@ -211,23 +211,23 @@ static void scan_cost(const AbilityEffect *e) {
     if (!e) return;
     n_cost_nodes++;
     for (int i = 0; i < rb_effect_extra_count(e); i++){
-        bump_ax(e->action, rb_effect_extra_key_at(e, i));
+        bump_ax(rb_effect_action_str(e), rb_effect_extra_key_at(e, i));
         if (rb_effect_extra_key_at(e, i) && !strcmp(rb_effect_extra_key_at(e, i), "state_change"))
             bump_sc(rb_effect_extra_value_at(e, i));
     }
-    if (want_keys(e->action))
-        for (int i = 0; i < rb_effect_extra_count(e); i++)note_key(e->action, rb_effect_extra_key_at(e, i), rb_effect_extra_value_at(e, i));
+    if (want_keys(rb_effect_action_str(e)))
+        for (int i = 0; i < rb_effect_extra_count(e); i++)note_key(rb_effect_action_str(e), rb_effect_extra_key_at(e, i), rb_effect_extra_value_at(e, i));
     /* C3: distinct on a cost */
     if (xget(e, "distinct")) {
         n_distinct_cost++;
         snprintf(dist_shape[n_distinct_cost - 1 < 32 ? n_distinct_cost - 1 : 31], 150,
                  "action=%-16s source=%-8s count=%-3d opt=%d distinct='%s' "
                  "any_number='%s' group_reference='%s' dest=%s",
-                 e->action ? e->action : "-", e->source ? e->source : "-", e->count,
+                 rb_effect_action_str(e) ? rb_effect_action_str(e) : "-", rb_effect_source_str(e) ? rb_effect_source_str(e) : "-", e->count,
                  e->is_optional, xget(e, "distinct"),
                  xget(e, "any_number") ? xget(e, "any_number") : "-",
                  xget(e, "group_reference") ? xget(e, "group_reference") : "-",
-                 e->destination ? e->destination : "-");
+                 rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "-");
     }
     /* card_type: extras vs struct field, per kind */
     int site = -1;
@@ -249,7 +249,7 @@ static void scan_cost(const AbilityEffect *e) {
             else if (strstr(t, "rested")) cs_rested++;
             else if (strstr(t, "rest"))   cs_rest++;
             else { cs_other++; bump_cs_other(t); }
-        } else if (!sc)              { cs_other++; bump_cs_other(e->action ? e->action : "(none)"); }
+        } else if (!sc)              { cs_other++; bump_cs_other(rb_effect_action_str(e) ? rb_effect_action_str(e) : "(none)"); }
         else if (!strcmp(sc,"wait"))   cs_wait++;
         else if (!strcmp(sc,"rested")) cs_rested++;
         else if (!strcmp(sc,"rest"))   cs_rest++;
@@ -268,10 +268,10 @@ static void scan_cost(const AbilityEffect *e) {
 static void scan_eff(const AbilityEffect *e) {
     if (!e) return;
     n_eff_nodes++;
-    for (int i = 0; i < rb_effect_extra_count(e); i++)bump_ax(e->action, rb_effect_extra_key_at(e, i));
-    if (want_keys(e->action))
-        for (int i = 0; i < rb_effect_extra_count(e); i++)note_key(e->action, rb_effect_extra_key_at(e, i), rb_effect_extra_value_at(e, i));
-    const char *a = e->action;
+    for (int i = 0; i < rb_effect_extra_count(e); i++)bump_ax(rb_effect_action_str(e), rb_effect_extra_key_at(e, i));
+    if (want_keys(rb_effect_action_str(e)))
+        for (int i = 0; i < rb_effect_extra_count(e); i++)note_key(rb_effect_action_str(e), rb_effect_extra_key_at(e, i), rb_effect_extra_value_at(e, i));
+    const char *a = rb_effect_action_str(e);
     note_ms(e);
     if (a) {
         if (!strcmp(a, "custom"))            { n_custom++; if (e->text) n_custom_has_text++; }
@@ -319,7 +319,7 @@ int main(int argc, char **argv) {
                     if (n_cand < MAXCAND) {
                         snprintf(cand_no[n_cand], 64, "%s", no);
                         snprintf(cand_shape[n_cand], 80, "action=%s opt=%d any=%s max=%s",
-                                 ab.cost->action ? ab.cost->action : "(none)", ab.cost->is_optional,
+                                 rb_effect_action_str(ab.cost) ? rb_effect_action_str(ab.cost) : "(none)", ab.cost->is_optional,
                                  xget(ab.cost, "any_number") ? xget(ab.cost, "any_number") : "-",
                                  xget(ab.cost, "max") ? xget(ab.cost, "max") : "-");
                         n_cand++;

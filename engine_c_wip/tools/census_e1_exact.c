@@ -86,7 +86,7 @@ static void note_gr(const AbilityEffect *e) {
 
 static void rust_walk(const AbilityEffect *e) {
     if (!e) return;
-    const char *a = e->action;
+    const char *a = rb_effect_action_str(e);
     if (!a) return;
     if (!strcmp(a, "modify_required_hearts")) { n_mrh++; return; }
     if (!strcmp(a, "gain_resource"))         { n_gr++;  note_gr(e); return; }
@@ -104,10 +104,10 @@ static void rust_walk(const AbilityEffect *e) {
 static long over;
 static void greedy_walk(const AbilityEffect *e, int deep) {
     if (!e) return;
-    if (four(e->action) && e->action && strcmp(e->action, "sequential")) over++;
+    if (four(rb_effect_action_str(e)) && rb_effect_action_str(e) && strcmp(rb_effect_action_str(e), "sequential")) over++;
     if (!deep) {
         /* only descend when this node is itself one of the four */
-        if (e->action && !strcmp(e->action, "sequential")) {
+        if (rb_effect_action_str(e) && !strcmp(rb_effect_action_str(e), "sequential")) {
             for (int i = 0; i < e->n_child; i++) greedy_walk(e->child[i], 1);
         }
         return;

@@ -30,8 +30,8 @@ static int find_const_host(const char *want_action, int want_live_total)
                 Ability ab; memset(&ab, 0, sizeof ab);
                 if (!rb_decode_card_ability((uint32_t)cid, ai, &ab)) continue;
                 int ok = ab.triggers && strstr(ab.triggers, "\xe5\xb8\xb8\xe6\x99\x82")
-                         && ab.effect && ab.effect->action;
-                if (ok && !strcmp(ab.effect->action, want_action) &&
+                         && ab.effect && rb_effect_action_str(ab.effect);
+                if (ok && !strcmp(rb_effect_action_str(ab.effect), want_action) &&
                     (!want_live_total || (ab.effect->target &&
                                           !strcmp(ab.effect->target, "live_total")))) {
                     int no_cond = !ab.effect->has_condition;
@@ -84,7 +84,7 @@ int main(int argc, char **argv)
         for (int ai = 0; ai < n; ai++) {
             Ability ab; memset(&ab, 0, sizeof ab);
             if (!rb_decode_card_ability((uint32_t)ngr, ai, &ab)) continue;
-            if (ab.effect && ab.effect->action && !strcmp(ab.effect->action, "gain_resource")) {
+            if (ab.effect && rb_effect_action_str(ab.effect) && !strcmp(rb_effect_action_str(ab.effect), "gain_resource")) {
                 const char *res = NULL, *icon = NULL;
                 for (int k = 0; k < rb_effect_extra_count(ab.effect); k++){
                     if (rb_effect_extra_key_at(ab.effect, k) && !strcmp(rb_effect_extra_key_at(ab.effect, k), "resource")) res = rb_effect_extra_value_at(ab.effect, k);
@@ -129,7 +129,7 @@ int main(int argc, char **argv)
             Ability ab; memset(&ab, 0, sizeof ab);
             if (!rb_decode_card_ability((uint32_t)cid, ai, &ab)) continue;
             if (ab.triggers && strstr(ab.triggers, "\xe5\xb8\xb8\xe6\x99\x82") &&
-                ab.effect && ab.effect->action && !strcmp(ab.effect->action, "gain_resource")) {
+                ab.effect && rb_effect_action_str(ab.effect) && !strcmp(rb_effect_action_str(ab.effect), "gain_resource")) {
                 is_host = 1;
                 for (int k = 0; k < rb_effect_extra_count(ab.effect); k++){
                     const char *k2 = rb_effect_extra_key_at(ab.effect, k); const char *v = rb_effect_extra_value_at(ab.effect, k);

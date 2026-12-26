@@ -17,7 +17,7 @@ static void dump(const AbilityEffect *e, int d) {
     for (int i = 0; i < d; i++) printf("  ");
     printf("action=%-22s source=%-14s target=%-18s count=%d is_optional=%d"
            " card_type_field='%s' text='%.40s'\n",
-           e->action ? e->action : "(none)", e->source ? e->source : "-",
+           rb_effect_action_str(e) ? rb_effect_action_str(e) : "(none)", rb_effect_source_str(e) ? rb_effect_source_str(e) : "-",
            e->target ? e->target : "-", e->count, e->is_optional,
            e->card_type_field, e->text ? e->text : "-");
     for (int i = 0; i < rb_effect_extra_count(e); i++){

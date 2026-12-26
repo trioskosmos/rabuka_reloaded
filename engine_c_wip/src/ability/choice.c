@@ -276,7 +276,7 @@ int rb_resolver_build_choice_select_cards(RbAbilityResolver *self, GameState *g)
        `is_optional` is the 「〜てもよい」 spelling that makes a decline legal. */
     choice.count = effect->count > 0 ? effect->count : 1;
     choice.allow_skip = effect->is_optional;
-    if (effect->source) strncpy(choice.zone, effect->source, sizeof(choice.zone) - 1);
+    if (rb_effect_source_str(effect)) strncpy(choice.zone, rb_effect_source_str(effect), sizeof(choice.zone) - 1);
     if (effect->card_type_field[0]) strncpy(choice.card_type, effect->card_type_field, sizeof(choice.card_type) - 1);
     if (effect->text) strncpy(choice.description, effect->text, sizeof(choice.description) - 1);
     /* `group_names` is a Vec<String> in Rust (core/card.rs:2007) and the
@@ -617,7 +617,7 @@ void rb_set_chosen_target(AbilityEffect *e, const char *target) {
     if (!e || !target) return;
     /* Rust excludes DrawCard|SelectCards and only sets if target is None or "self" */
     int at = rb_effect_action_type(e);
-    if (e->action && (at == RB_ACTION_DRAW_CARD || at == RB_ACTION_SELECT_CARDS)) return;
+    if (rb_effect_action_str(e) && (at == RB_ACTION_DRAW_CARD || at == RB_ACTION_SELECT_CARDS)) return;
     if (!e->target || !strcmp(e->target,"self")) {
         if (e->target) free((void*)e->target);
         e->target = rb_strdup2(target);
@@ -1075,8 +1075,8 @@ static __attribute__((unused)) const AbilityEffect *choice_next_position_change(
     if (!cont) return NULL;
     for (int j = from; j < cont->n_child; j++) {
         const AbilityEffect *c = cont->child[j];
-        if (c && c->action && rb_effect_action_type(c) == RB_ACTION_POSITION_CHANGE &&
-            !(c->destination && *c->destination))
+        if (c && rb_effect_action_str(c) && rb_effect_action_type(c) == RB_ACTION_POSITION_CHANGE &&
+            !(rb_effect_dest_str(c) && *rb_effect_dest_str(c)))
             return c;
     }
     if (from - 1 >= 0 && from - 1 < cont->n_child) {
@@ -1084,8 +1084,8 @@ static __attribute__((unused)) const AbilityEffect *choice_next_position_change(
         if (mid) {
             for (int k = 1; k < mid->n_child; k++) {
                 const AbilityEffect *c = mid->child[k];
-                if (c && c->action && rb_effect_action_type(c) == RB_ACTION_POSITION_CHANGE &&
-                    !(c->destination && *c->destination))
+                if (c && rb_effect_action_str(c) && rb_effect_action_type(c) == RB_ACTION_POSITION_CHANGE &&
+                    !(rb_effect_dest_str(c) && *rb_effect_dest_str(c)))
                     return c;
             }
         }
@@ -1147,8 +1147,8 @@ static void choice_store_area_select(RbAbilityResolver *self, GameState *g,
             RbQueueEntry *en = &g->queue.entries[ce];
             for (int k = 0; k < en->pending_actions_n; k++) {
                 AbilityEffect *pa = en->pending_actions[k];
-                if (pa && pa->action && rb_effect_action_type(pa) == RB_ACTION_POSITION_CHANGE &&
-                    !(pa->destination && pa->destination[0])) {
+                if (pa && rb_effect_action_str(pa) && rb_effect_action_type(pa) == RB_ACTION_POSITION_CHANGE &&
+                    !(rb_effect_dest_str(pa) && rb_effect_dest_str(pa)[0])) {
                     owner = pa;
                     break;
                 }
@@ -1391,7 +1391,7 @@ static const AbilityEffect *choice_cost_hand_prompt_node(const AbilityEffect *c,
             choice_cost_hand_prompt_node(c->child[i], ch, depth + 1);
         if (m) return m;
     }
-    if (!c->source || strcmp(c->source, "hand") != 0) return NULL;
+    if (!rb_effect_source_str(c) || strcmp(rb_effect_source_str(c), "hand") != 0) return NULL;
     if (choice_cost_flag(c, "same_unit_name", 0)) return NULL;
     if (choice_cost_flag(c, "all", 0)) return NULL;
     int any_number = choice_cost_flag(c, "any_number", 0);
@@ -1551,7 +1551,7 @@ static int choice_debut_cost_action(GameState *g, const RbChoice *ch, char *out_
                                        strstr(ab.triggers, "バトンタッチ"));
         if (is_debut && ab.cost && choice_cost_opens_hand_prompt(ab.cost, ch, 0)) {
             if (out_act && outlen > 0) {
-                const char *a = ab.cost->action ? ab.cost->action : "";
+                const char *a = rb_effect_action_str(ab.cost) ? rb_effect_action_str(ab.cost) : "";
                 strncpy(out_act, a, outlen - 1); out_act[outlen - 1] = '\0';
             }
             rb_free_ability(&ab);
@@ -1586,8 +1586,8 @@ static void choice_hand_cost_destination(GameState *g, const RbChoice *ch,
                 if (rb_decode_card_ability((uint32_t)e->card_id, e->ability_idx, &ab)) {
                     const AbilityEffect *m = choice_cost_hand_prompt_node(ab.cost, ch, 0);
                     if (m) {
-                        const char *d = (m->destination && m->destination[0])
-                                            ? m->destination : "waitroom";
+                        const char *d = (rb_effect_dest_str(m) && rb_effect_dest_str(m)[0])
+                                            ? rb_effect_dest_str(m) : "waitroom";
                         strncpy(out, d, (size_t)outlen - 1);
                         out[outlen - 1] = '\0';
                     }
@@ -1607,8 +1607,8 @@ static void choice_hand_cost_destination(GameState *g, const RbChoice *ch,
             if (is_debut && ab.cost) {
                 const AbilityEffect *m = choice_cost_hand_prompt_node(ab.cost, ch, 0);
                 if (m) {
-                    const char *d = (m->destination && m->destination[0])
-                                        ? m->destination : "waitroom";
+                    const char *d = (rb_effect_dest_str(m) && rb_effect_dest_str(m)[0])
+                                        ? rb_effect_dest_str(m) : "waitroom";
                     strncpy(out, d, (size_t)outlen - 1);
                     out[outlen - 1] = '\0';
                 }
@@ -1644,7 +1644,7 @@ static int rb_queue_cost_action_for_choice(GameState *g, const RbChoice *ch,
             if (rb_decode_card_ability((uint32_t)e->card_id, e->ability_idx, &ab)) {
                 int has = (ab.cost != NULL);
                 if (has && out_act && outlen > 0) {
-                    const char *a = ab.cost->action ? ab.cost->action : "";
+                    const char *a = rb_effect_action_str(ab.cost) ? rb_effect_action_str(ab.cost) : "";
                     strncpy(out_act, a, outlen - 1); out_act[outlen - 1] = '\0';
                 }
                 /* DEFECT (alias class). This decodes the WHOLE card ability
@@ -3964,7 +3964,7 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
 static int choice_effect_uses_selected_cards(const AbilityEffect *e)
 {
     if (!e) return 0;
-    if (e->source && !strcmp(e->source, "selected_cards")) return 1;
+    if (rb_effect_source_str(e) && !strcmp(rb_effect_source_str(e), "selected_cards")) return 1;
     for (int i = 0; i < e->n_child; i++)
         if (choice_effect_uses_selected_cards(e->child[i])) return 1;
     return 0;
@@ -4220,8 +4220,8 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
     }
     fprintf(stderr, "[REVEAL_PUB] eff=%p action=%s src=%s uses=%d n_revealed=%d\n",
             (void *)selected_effect,
-            (selected_effect && selected_effect->action) ? selected_effect->action : "-",
-            (selected_effect && selected_effect->source) ? selected_effect->source : "-",
+            (selected_effect && rb_effect_action_str(selected_effect)) ? rb_effect_action_str(selected_effect) : "-",
+            (selected_effect && rb_effect_source_str(selected_effect)) ? rb_effect_source_str(selected_effect) : "-",
             choice_effect_uses_selected_cards(selected_effect), n_revealed);
     if (choice_effect_uses_selected_cards(selected_effect)) {
         self->n_selected_cards = 0;
@@ -4341,7 +4341,7 @@ void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameSt
        sent cards to a bogus zone (measured: card 3006 placed with dst='self'
        landed in BOTH hand and waitroom). Rust reads the effect/entry
        destination, never the player field. */
-    if (g->queue.resume_eff && g->queue.resume_eff->destination) dst = g->queue.resume_eff->destination;
+    if (g->queue.resume_eff && rb_effect_dest_str(g->queue.resume_eff)) dst = rb_effect_dest_str(g->queue.resume_eff);
     else if (g->queue.resume_move_destination[0]) dst = g->queue.resume_move_destination;
     else if (g->queue.pending.target[0]) dst = g->queue.pending.target;
     if (!dst) dst = "waitroom";
@@ -4462,8 +4462,8 @@ void rb_resolver_handle_success_live_zone_selection(RbAbilityResolver *self, Gam
            selection destined for the hand parked the card in the waitroom
            (parity_zone_source F). */
         const char *dst = NULL;
-        if (g->queue.resume_eff && g->queue.resume_eff->destination)
-            dst = g->queue.resume_eff->destination;
+        if (g->queue.resume_eff && rb_effect_dest_str(g->queue.resume_eff))
+            dst = rb_effect_dest_str(g->queue.resume_eff);
         else if (g->queue.resume_move_destination[0])
             dst = g->queue.resume_move_destination;
         else
@@ -4752,8 +4752,8 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
         fprintf(stderr, "[STAGE_ANS] intent=%d tse=%p mv_dst='%s' eff=%s ct='%s' is_select=%d target='%s'\n",
                 stage_intent, (void *)g->queue.target_selection_eff,
                 g->queue.resume_move_destination,
-                (g->queue.resume_eff && g->queue.resume_eff->action)
-                    ? g->queue.resume_eff->action : "-",
+                (g->queue.resume_eff && rb_effect_action_str(g->queue.resume_eff))
+                    ? rb_effect_action_str(g->queue.resume_eff) : "-",
                 g->queue.pending.card_type, is_select, g->queue.pending.target);
     int idx = selected ? atoi(selected) : -1;
     if (stage_intent == 2) {
@@ -4851,7 +4851,7 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
             int saved_act = g->activating_card;
             if (host2 >= 0) g->activating_card = host2;
             int dat = rb_effect_action_type(d);
-            if (d->action && (dat == RB_ACTION_PAY_ENERGY ||
+            if (rb_effect_action_str(d) && (dat == RB_ACTION_PAY_ENERGY ||
                               dat == RB_ACTION_ACTIVATION_COST))
                 rb_pay_cost(g, pl, d);
             else
@@ -4903,8 +4903,8 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
     int n = rb_zone_cards(g, pl, "stage", ids, RB_MAX_ZONE);
     if (idx >= 0 && idx < n) {
         int cid = ids[idx];
-        const char *dst = (g->queue.resume_eff && g->queue.resume_eff->destination)
-                              ? g->queue.resume_eff->destination : "waitroom";
+        const char *dst = (g->queue.resume_eff && rb_effect_dest_str(g->queue.resume_eff))
+                              ? rb_effect_dest_str(g->queue.resume_eff) : "waitroom";
         rb_move_card(g, pl, cid, "stage", dst, idx);
         if (self->n_moved_cards < RB_MAX_RECENTLY_MOVED) self->moved_cards[self->n_moved_cards++] = cid;
         /* stage_discard.rs:503 -- gs.set_recently_moved_batch(valid_ids,
@@ -5170,8 +5170,8 @@ static int choice_discard_maybe_prompt_deck_order(RbAbilityResolver *self,
                                                const int *taken, int n_taken);
     AbilityEffect order_view;
     memset(&order_view, 0, sizeof(order_view));
-    order_view.source = (char *)"discard";
-    order_view.destination = (char *)dst;
+    rb_effect_set_source_str(&order_view, "discard");
+    rb_effect_set_dest_str(&order_view, dst);
     rb_effect_append_extra_borrowed(&order_view, "placement_order", "any_order");
     /* The C helper's relay-source removal only covers selected_cards /
        those_cards / recently_moved / preceding_moved, so "discard" leaves the
@@ -5494,7 +5494,7 @@ static void choice_discard_selection_indices(RbAbilityResolver *self, GameState 
     int is_skip = (n_sel <= 0);
     int pending_count = g->queue.pending.count;
     int allow_skip = g->queue.pending.allow_skip;
-    int treat_as_select = g->queue.resume_eff && g->queue.resume_eff->action &&
+    int treat_as_select = g->queue.resume_eff && rb_effect_action_str(g->queue.resume_eff) &&
         rb_effect_action_type(g->queue.resume_eff) == RB_ACTION_SELECT_CARDS;
     if (treat_as_select) {
         /* is_select_action branch (choice.rs:2339-2399) — every index of the
@@ -5906,8 +5906,8 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
         rb_execute_effect_ex(g, actor, selected, host);
         g->activating_card = saved_act_branch;
         if (rb_has_pending_choice(g)) {
-            if (selected->destination)
-                strncpy(g->queue.resume_move_destination, selected->destination,
+            if (rb_effect_dest_str(selected))
+                strncpy(g->queue.resume_move_destination, rb_effect_dest_str(selected),
                         sizeof(g->queue.resume_move_destination) - 1);
             { const char *rb_xv = rb_effect_extra(selected, "state_change"); if (rb_effect_has_extra(selected, "state_change")) strncpy(g->queue.resume_move_state, rb_xv,
                             sizeof(g->queue.resume_move_state) - 1); }
@@ -6521,7 +6521,7 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
         if (getenv("RB_POS_DEBUG"))
             fprintf(stderr, "[WAS_SEL] entry_eff=%p action=%s fixed=%s sel_area=%d sel=%s cur=%d n=%d cid=%d aidx=%d act=%d\n",
                     (void *)entry_eff,
-                    (entry_eff && entry_eff->action) ? entry_eff->action : "-",
+                    (entry_eff && rb_effect_action_str(entry_eff)) ? rb_effect_action_str(entry_eff) : "-",
                     fixed_dest ? fixed_dest : "-", sel_area, sel,
                     g->queue.cur, g->queue.n_entries,
                     (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) ? g->queue.entries[g->queue.cur].card_id : -99,
@@ -6950,12 +6950,12 @@ void rb_resolver_handle_conditional_optional(GameState *g, const char *selected)
     if (cur >= 0 && cur < g->queue.n_entries)
         effect = g->queue.entries[cur].conditional_choice_effect;
     if (!effect) effect = rb_entry_effect(g);
-    if (effect && effect->action && rb_effect_action_type(effect) == RB_ACTION_CONDITIONAL_ON_OPTIONAL) {
+    if (effect && rb_effect_action_str(effect) && rb_effect_action_type(effect) == RB_ACTION_CONDITIONAL_ON_OPTIONAL) {
         int is_neg = effect->conditional_negation;
         if (getenv("RB_MOVE_DEBUG"))
             fprintf(stderr, "[COND_OPT_ANS] cur=%d chose_yes=%d eff=%p act=%s cond_act=%p opt_act=%p\n",
                     cur, chose_yes, (const void *)effect,
-                    (effect && effect->action) ? effect->action : "-",
+                    (effect && rb_effect_action_str(effect)) ? rb_effect_action_str(effect) : "-",
                     effect ? (const void *)effect->conditional_action : NULL,
                     effect ? (const void *)effect->optional_action : NULL);
         /* 2. Optional cost bookkeeping. Rust pays ONLY a PayEnergy optional
@@ -6965,7 +6965,7 @@ void rb_resolver_handle_conditional_optional(GameState *g, const char *selected)
            Running the optional tree here for EVERY kind made each optional
            move happen twice. */
         if (chose_yes && !is_neg && effect->optional_action &&
-            effect->optional_action->action &&
+            rb_effect_action_str(effect->optional_action) &&
             rb_effect_action_type(effect->optional_action) == RB_ACTION_PAY_ENERGY)
             rb_execute_effect_ex(g, actor, (AbilityEffect *)effect->optional_action, cid);
         if (chose_yes && cid >= 0) {
@@ -7962,7 +7962,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
     if (mode == 6) {
         rb_resolver_continue_siblings(g, actor, host, cont, cont_from);
     } else if (mode == 2) {
-        const char *dest = eff ? eff->destination : NULL;
+        const char *dest = eff ? rb_effect_dest_str(eff) : NULL;
         const char *remainder = eff ? rb_effect_extra(eff, "remainder_destination") : NULL;
         const char *discard_text = eff ? rb_effect_extra(eff, "discard_remaining") : NULL;
         int discard_remaining = discard_text
@@ -7989,7 +7989,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
            rb_look_resume_move_answer). `eff` was captured before the pending
            choice was cleared, so its action is still readable here. */
         extern int rb_look_take_answer_rejected(void);
-        if (eff && eff->action && rb_effect_action_type(eff) == RB_ACTION_MOVE_CARDS)
+        if (eff && rb_effect_action_str(eff) && rb_effect_action_type(eff) == RB_ACTION_MOVE_CARDS)
             rb_look_resume_move_answer(g, look_owner, mapped, n_mapped);
         else
             rb_look_resume_indices(g, look_owner, mapped, n_mapped,
@@ -8263,7 +8263,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
             if (mi >= 0 && n_sel_multi < RB_MAX_ZONE) sel_multi[n_sel_multi++] = mi;
         }
         int def_at = rb_effect_action_type(def);
-        int is_cost = (def && def->action &&
+        int is_cost = (def && rb_effect_action_str(def) &&
                        (def_at == RB_ACTION_PAY_ENERGY ||
                         def_at == RB_ACTION_ACTIVATION_COST));
         /* Faithful port of Rust dispatch_choice_result
@@ -8319,7 +8319,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
             if (getenv("RB_MOVE_DEBUG")) {
                 int ci = g->queue.cur;
                 fprintf(stderr, "[COST_SKIP] def=%p action=%s stop=%d cost_prompt=%d cur=%d cid=%d eff_started=%d opt_res=%d pend_act=%d\n",
-                        (void *)def, (def && def->action) ? def->action : "-", stop,
+                        (void *)def, (def && rb_effect_action_str(def)) ? rb_effect_action_str(def) : "-", stop,
                         cost_prompt, ci,
                         (ci >= 0 && ci < g->queue.n_entries) ? g->queue.entries[ci].card_id : -99,
                         (ci >= 0 && ci < g->queue.n_entries) ? g->queue.entries[ci].effect_started : -99,
@@ -8540,7 +8540,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                    still carries its own target_count limit and must keep it. */
                 fprintf(stderr, "[TSAVE_RUN] sel_before=%d now=%d eff_action='%s' host=%d\n",
                         sel_before, g->n_selected_cards,
-                        target_selection_eff->action ? target_selection_eff->action : "-", host);
+                        rb_effect_action_str(target_selection_eff) ? rb_effect_action_str(target_selection_eff) : "-", host);
                 if (g->n_selected_cards > sel_before)
                     stage_saved_effect_clear_target_count(target_selection_eff);
                 /* entry_actor, not the answering seat: the saved effect belongs
@@ -8583,7 +8583,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
             }
             if (!was_skip && def && !rev && !cost_hand && !rb_has_pending_choice(g)) {
                 fprintf(stderr, "[RESUME_EXEC] def=%p action=%s is_cost=%d host=%d entry_actor=%d activating=%d pid='%s' cpid='%s'\n",
-                        (void *)def, def->action ? def->action : "-", is_cost, host, entry_actor,
+                        (void *)def, rb_effect_action_str(def) ? rb_effect_action_str(def) : "-", is_cost, host, entry_actor,
                         g->activating_card,
                         (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
                             ? g->queue.entries[g->queue.cur].player_id : "?",
@@ -8694,7 +8694,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                 if (getenv("RB_TRACE_PENDING"))
                     fprintf(stderr, "[CONT_SIB] cont=%p cont_from=%d rev=%d def=%p action='%s'\n",
                             (void *)cont, cont_from, rev, (void *)def,
-                            def && def->action ? def->action : "-");
+                            def && rb_effect_action_str(def) ? rb_effect_action_str(def) : "-");
                 rb_resolver_continue_siblings(g, actor, host, cont, cont_from);
             }
             break;
@@ -8765,8 +8765,8 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                         int step = -1;
                         if (cont)
                             for (int j = cont_from - 1; j >= 0 && j < cont->n_child; j--)
-                                if (cont->child[j] && cont->child[j]->action &&
-                                    !strcmp(cont->child[j]->action, "change_state")) {
+                                if (cont->child[j] && rb_effect_action_str(cont->child[j]) &&
+                                    !strcmp(rb_effect_action_str(cont->child[j]), "change_state")) {
                                     step = j; break;
                                 }
                         if (step >= 0)
@@ -8846,7 +8846,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                 int saved_act = g->activating_card;
                 if (host >= 0) g->activating_card = host;
                 int dat = rb_effect_action_type(def);
-                if (def->action && (dat == RB_ACTION_PAY_ENERGY ||
+                if (rb_effect_action_str(def) && (dat == RB_ACTION_PAY_ENERGY ||
                                     dat == RB_ACTION_ACTIVATION_COST))
                     rb_pay_cost(g, actor, def);
                 else
@@ -8874,7 +8874,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
             rb_resolver_handle_heart_color_selection(&self, g, selected);
             if (!was_skip && def) {
                 int dat = rb_effect_action_type(def);
-                if (def->action && (dat == RB_ACTION_PAY_ENERGY ||
+                if (rb_effect_action_str(def) && (dat == RB_ACTION_PAY_ENERGY ||
                                     dat == RB_ACTION_ACTIVATION_COST))
                     rb_pay_cost(g, actor, def);
                 else

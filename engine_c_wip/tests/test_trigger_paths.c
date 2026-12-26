@@ -285,7 +285,7 @@ static void dump_abilities(int card_id) {
         if (ok) {
             fprintf(stderr, " triggers=%s use_limit=%d action=%s",
                     ab.triggers ? ab.triggers : "(none)", ab.use_limit,
-                    (ab.effect && ab.effect->action) ? ab.effect->action : "(no effect)");
+                    (ab.effect && rb_effect_action_str(ab.effect)) ? rb_effect_action_str(ab.effect) : "(no effect)");
             rb_free_ability(&ab);
         }
         fprintf(stderr, "\n");

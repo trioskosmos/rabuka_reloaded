@@ -98,7 +98,7 @@ static void ap_report(const char *slot, const AbilityEffect *slot_value,
         fprintf(stderr,
                 "ALIAS_HIT n=%ld slot=%s slot_value=%p freed_root=%p action=%s text=%s\n",
                 ap_hits, slot, (const void *)slot_value, (const void *)root,
-                (slot_value && slot_value->action) ? slot_value->action : "<null>",
+                (slot_value && rb_effect_action_str(slot_value)) ? rb_effect_action_str(slot_value) : "<null>",
                 (slot_value && slot_value->text) ? slot_value->text : "<null>");
     } else {
         /* Keep printing past the cap, one line per hit but without the payload:

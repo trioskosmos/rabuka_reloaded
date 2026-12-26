@@ -280,6 +280,14 @@ static int effect_tree_contains_impl(const AbilityEffect *root,
 /* Public entry: NULL node is "not inside" (an empty slot owns nothing). */
 int rb_effect_tree_contains(const AbilityEffect *root, const AbilityEffect *node) {
     if (!node) return 0;
+    /* Diagnostic: rb_game_destroy walks check_roots[] to decide ownership; a
+     * stale root here means a slot was freed without clearing its owner. */
+    if (rb_ledger_enabled()) {
+        const RbFreedEffectRec *r = rb_ledger_find(root);
+        if (r && r->kind == 1)
+            fprintf(stderr, "[UAF] rb_effect_tree_contains stale root=%p node=%p freed_at=%p\n",
+                    (void *)root, (void *)node, r->ra);
+    }
     return effect_tree_contains_impl(root, node, 0);
 }
 
@@ -482,11 +490,37 @@ int rb_effect_clone_extras(const AbilityEffect *src, AbilityEffect *dst) {
     return n;
 }
 
+/* R1h typed action/zone setters: no owned strings on AbilityEffect any more.
+ * Unknown strings map to Custom / Unknown with the valid flag cleared, which
+ * matches Rust's ActionType::default() / None on an out-of-vocabulary wire key. */
+void rb_effect_set_action_str(AbilityEffect *e, const char *s) {
+    if (!e) return;
+    if (!s || !*s) { e->action_type = RB_ACTION_CUSTOM; e->action_type_valid = 0; return; }
+    int at = rb_action_type_from_str(s);
+    e->action_type = (int16_t)(at >= 0 ? at : RB_ACTION_CUSTOM);
+    e->action_type_valid = (uint8_t)(at >= 0);
+}
+
+void rb_effect_set_source_str(AbilityEffect *e, const char *s) {
+    if (!e) return;
+    if (!s || !*s) { e->source_zone_id = -1; e->source_zone_valid = 0; return; }
+    int z = rb_core_zone_from_source_str(s);
+    e->source_zone_id = (int16_t)(z >= 0 ? z : -1);
+    e->source_zone_valid = (uint8_t)(z >= 0);
+}
+
+void rb_effect_set_dest_str(AbilityEffect *e, const char *s) {
+    if (!e) return;
+    if (!s || !*s) { e->dest_zone_id = -1; e->dest_zone_valid = 0; return; }
+    int z = rb_core_zone_from_source_str(s);
+    e->dest_zone_id = (int16_t)(z >= 0 ? z : -1);
+    e->dest_zone_valid = (uint8_t)(z >= 0);
+}
+
 void rb_effect_free(AbilityEffect *e) {
     if (!e) return;
     rb_ledger_effect_freed(e, __builtin_return_address(0));
-    rb_free(e->text); rb_free(e->action); rb_free(e->source);
-    rb_free(e->destination); rb_free(e->target);
+    rb_free(e->text); rb_free(e->target);
     rb_free_condition(e->condition);
     for (int i = 0; i < e->n_child; i++) rb_effect_free(e->child[i]);
     for (int i = 0; i < e->n_options; i++) rb_effect_free(e->options[i]);
@@ -647,11 +681,8 @@ AbilityEffect *rb_effect_deep_clone(const AbilityEffect *src) {
     if (!e) return NULL;
     rb_ledger_effect_alloc(e);
     memcpy(e, src, sizeof(*e));
-    /* heap-owned strings */
+    /* heap-owned strings (action/source/destination are typed ordinals) */
     e->text = rb_strdup_heap(src->text);
-    e->action = rb_strdup_heap(src->action);
-    e->source = rb_strdup_heap(src->source);
-    e->destination = rb_strdup_heap(src->destination);
     e->target = rb_strdup_heap(src->target);
     /* conditions */
     e->condition = src->condition ? rb_condition_clone(src->condition) : NULL;

@@ -88,7 +88,7 @@ static void test_activation_condition_decoded(void) {
     CHECK(m && !strncmp(m, "true:", 5),
           "sample ability keeps its activation-condition marker");
     /* ... and the rest of the same effect decoded too. */
-    CHECK(ab.effect->action != NULL || rb_effect_extra_count(ab.effect) > 0,
+    CHECK(rb_effect_action_str(ab.effect) != NULL || rb_effect_extra_count(ab.effect) > 0,
           "sample activation ability still carries effect payload");
     if (ab.effect->text)
         printf("     sample ability %u activation text: %s\n", sample, ab.effect->text);

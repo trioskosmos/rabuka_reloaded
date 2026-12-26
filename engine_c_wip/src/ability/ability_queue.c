@@ -1234,10 +1234,10 @@ int rb_queue_park_sequential_tail(GameState *g, AbilityEffect *const *actions, i
    iteration of PL!SP-bp5-009-R), and the duplicate re-runs the step. */
 static int pend_same_identity(const AbilityEffect *a, const AbilityEffect *b) {
     if (!a || !b) return 0;
-    if (!!a->action != !!b->action || (a->action && strcmp(a->action, b->action))) return 0;
+    if (!!rb_effect_action_str(a) != !!rb_effect_action_str(b) || (rb_effect_action_str(a) && strcmp(rb_effect_action_str(a), rb_effect_action_str(b)))) return 0;
     if (!!a->text != !!b->text || (a->text && strcmp(a->text, b->text))) return 0;
-    if (!!a->source != !!b->source || (a->source && strcmp(a->source, b->source))) return 0;
-    if (!!a->destination != !!b->destination || (a->destination && strcmp(a->destination, b->destination))) return 0;
+    if (!!rb_effect_source_str(a) != !!rb_effect_source_str(b) || (rb_effect_source_str(a) && strcmp(rb_effect_source_str(a), rb_effect_source_str(b)))) return 0;
+    if (!!rb_effect_dest_str(a) != !!rb_effect_dest_str(b) || (rb_effect_dest_str(a) && strcmp(rb_effect_dest_str(a), rb_effect_dest_str(b)))) return 0;
     /* `target` is part of the identity: the target="both" split parks the
        SAME action twice, once as "self" and once as "opponent" (misc.c
        rb_misc_handle_both_targets). Without this the deferred opponent arm was
@@ -1380,7 +1380,7 @@ int rb_queue_take_pending_actions_owned(GameState *g, AbilityEffect **out, int m
     if (getenv("RB_MOVE_DEBUG")) {
         fprintf(stderr, "[TAKE_OWNED] n=%d:", taken);
         for (int i = 0; i < taken; i++)
-            fprintf(stderr, " %s", out[i] && out[i]->action ? out[i]->action : "-");
+            fprintf(stderr, " %s", out[i] && rb_effect_action_str(out[i]) ? rb_effect_action_str(out[i]) : "-");
         fprintf(stderr, "\n");
     }
     return taken;
@@ -1472,7 +1472,7 @@ void rb_queue_repark_pending_actions(GameState *g, AbilityEffect *const *actions
     if (getenv("RB_MOVE_DEBUG")) {
         fprintf(stderr, "[REPARK] from=%d count=%d:", from, count);
         for (int i = from; i < count; i++)
-            fprintf(stderr, " %s", actions[i] && actions[i]->action ? actions[i]->action : "-");
+            fprintf(stderr, " %s", actions[i] && rb_effect_action_str(actions[i]) ? rb_effect_action_str(actions[i]) : "-");
         fprintf(stderr, "\n");
     }
     rb_queue_extend_pending_actions(g, actions + from, count - from);
@@ -2289,7 +2289,7 @@ int rb_drain_ability_queue(GameState *g) {
         e->effect_started = 1;
         fprintf(stderr, "[QUEUE_EXEC] idx=%d n=%d cid=%d ab=%d actor=%d action=%s\n",
                 i, g->queue.n_entries, e->card_id, e->ability_idx, actor,
-                ab.effect && ab.effect->action ? ab.effect->action : "-");
+                ab.effect && rb_effect_action_str(ab.effect) ? rb_effect_action_str(ab.effect) : "-");
         /* Rust publishes the entry it is resolving (queue.rs current_entry()),
            so every entry-scoped lookup inside the effect reads THIS entry. The
            C drain used to walk `i` without touching `cur`, which meant an
@@ -2309,7 +2309,7 @@ int rb_drain_ability_queue(GameState *g) {
                 if (getenv("RB_DRAIN_TRACE"))
                     fprintf(stderr, "[QUEUE_POS_BLOCK] idx=%d cid=%d ab=%d action=%s\n",
                             i, e->card_id, e->ability_idx,
-                            ab.effect->action ? ab.effect->action : "-");
+                            rb_effect_action_str(ab.effect) ? rb_effect_action_str(ab.effect) : "-");
                 /* Rust's resolve_ability turns the failed can_activate into
                    Err(reason); process_current_ability answers that with
                    complete_current() + clear_effect_tracking()
@@ -2321,7 +2321,7 @@ int rb_drain_ability_queue(GameState *g) {
             }
             if (g->yell_occurred)
                 fprintf(stderr, "[YELL_DRAIN] cid=%d action=%s has_cond=%d cond=%p pending=%d\n",
-                        e->card_id, ab.effect->action ? ab.effect->action : "-",
+                        e->card_id, rb_effect_action_str(ab.effect) ? rb_effect_action_str(ab.effect) : "-",
                         ab.effect->has_condition, (void *)ab.effect->condition,
                         rb_has_pending_choice(g));
             rb_execute_effect_ex(g, actor, ab.effect, e->card_id);

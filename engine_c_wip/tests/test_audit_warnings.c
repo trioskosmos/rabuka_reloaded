@@ -124,7 +124,7 @@ static int eff_flag(const AbilityEffect *e, const char *k) {
 }
 static long walk_hand_all(const AbilityEffect *c, int depth) {
     if (!c || depth > 12) return 0;
-    long n = (c->source && !strcmp(c->source, "hand") && eff_flag(c, "all")) ? 1 : 0;
+    long n = (rb_effect_source_str(c) && !strcmp(rb_effect_source_str(c), "hand") && eff_flag(c, "all")) ? 1 : 0;
     for (int i = 0; i < c->n_child; i++)  n += walk_hand_all(c->child[i], depth + 1);
     for (int i = 0; i < c->n_options; i++) n += walk_hand_all(c->options[i], depth + 1);
     return n;

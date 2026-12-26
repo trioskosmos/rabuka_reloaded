@@ -728,7 +728,7 @@ static void test_a5_stage_gate_exclude_characters(void)
             CHECK(grp && strstr(grp, "Liella!"),
                   "premise: the cost must be group-filtered to Liella!, got '%s'",
                   grp ? grp : "(none)");
-            CHECK(ab.cost && ab.cost->source && !strcmp(ab.cost->source, "stage")
+            CHECK(ab.cost && rb_effect_source_str(ab.cost) && !strcmp(rb_effect_source_str(ab.cost), "stage")
                       && ab.cost->is_optional == 1 && ab.cost->count == 1,
                   "premise: cost must be optional stage->discard count=1");
             const char *g = rb_card_group_name(fuyu);
@@ -902,7 +902,7 @@ static        TestGame tg;
                   ab.cost ? ab.cost->count : -1);
             CHECK(ab.cost && ab.cost->is_optional,
                   "premise: the cost must be optional");
-            CHECK(ab.cost && ab.cost->source && !strcmp(ab.cost->source, "hand"),
+            CHECK(ab.cost && rb_effect_source_str(ab.cost) && !strcmp(rb_effect_source_str(ab.cost), "hand"),
                   "premise: the cost source must be hand");
             const char *ua = rb_card_unit_name(unit_a);
             const char *ub = rb_card_unit_name(unit_b);
@@ -949,7 +949,7 @@ static        TestGame tg;
         } else {
             const char *su = ab.cost ? ex(ab.cost, "same_unit_name") : NULL;
             CHECK(su == NULL, "premise: the positive card must NOT be same_unit gated");
-            CHECK(ab.cost && ab.cost->source && !strcmp(ab.cost->source, "hand")
+            CHECK(ab.cost && rb_effect_source_str(ab.cost) && !strcmp(rb_effect_source_str(ab.cost), "hand")
                       && ab.cost->is_optional,
                   "premise: the positive cost must be an optional hand move_cards");
             test_add_to_hand(&tg, live1);
@@ -1001,7 +1001,7 @@ static void test_a7_reveal_cost_values(void)
     CHECK(cv && strstr(cv, "10") && strstr(cv, "20"),
           "premise: %s ab#2 cost must carry cost_values [10,20], got '%s'",
           REVEAL_CARD, cv ? cv : "(none)");
-    CHECK(ab.cost && ab.cost->source && !strcmp(ab.cost->source, "hand")
+    CHECK(ab.cost && rb_effect_source_str(ab.cost) && !strcmp(rb_effect_source_str(ab.cost), "hand")
               && ab.cost->count == 1 && ab.cost->is_optional == 0,
           "premise: the cost must be a mandatory hand reveal of count 1");
     if (!ab.cost || !cv) { rb_free_ability(&ab); return; }

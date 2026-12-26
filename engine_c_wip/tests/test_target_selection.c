@@ -237,13 +237,13 @@ static    TestGame tg;
     CHECK(groups >= 1, "at least one distinct group is on stage for the discount");
 
     AbilityEffect cost; memset(&cost, 0, sizeof(cost));
-    cost.action = (char *)"pay_energy";
+    rb_effect_set_action_str(&cost, "pay_energy");
     cost.count = 6;                        /* a pay_energy cost may carry both fields */
     cost.target = (char *)"self";
     set_extra(&cost, "energy_count", "6"); /* the field rb_pay_cost charges */
 
     AbilityEffect mod; memset(&mod, 0, sizeof(mod));
-    mod.action = (char *)"modify_cost";
+    rb_effect_set_action_str(&mod, "modify_cost");
     mod.count = 1;                         /* 1 energy per group */
     set_extra(&mod, "operation", "subtract");
     set_extra(&mod, "per_unit", "true");
@@ -290,14 +290,14 @@ static    TestGame tg;
     for (int i = 0; i < 4; i++) test_add_to_hand(&tg, filler);
 
     AbilityEffect cost; memset(&cost, 0, sizeof(cost));
-    cost.action = (char *)"move_cards";
+    rb_effect_set_action_str(&cost, "move_cards");
     cost.count = 3;
-    cost.source = (char *)"hand";
-    cost.destination = (char *)"waitroom";
+    rb_effect_set_source_str(&cost, "hand");
+    rb_effect_set_dest_str(&cost, "waitroom");
     cost.target = (char *)"self";
 
     AbilityEffect mod; memset(&mod, 0, sizeof(mod));
-    mod.action = (char *)"modify_cost";
+    rb_effect_set_action_str(&mod, "modify_cost");
     mod.count = 1;
     set_extra(&mod, "operation", "subtract");
     set_extra(&mod, "per_unit", "true");
@@ -439,7 +439,7 @@ static    TestGame tg;
     RbAbilityLogItem items[8];
     for (int i = 0; i < (int)(sizeof(suppressed) / sizeof(suppressed[0])); i++) {
         AbilityEffect e; memset(&e, 0, sizeof(e));
-        e.action = (char *)suppressed[i];
+        rb_effect_set_action_str(&e, suppressed[i]);
         int n = effect_verdicts_for(&tg, &e, items);
         for (int k = 0; k < n; k++) rb_log_free_item(&items[k]);
         if (n != 0) {
@@ -450,7 +450,7 @@ static    TestGame tg;
     }
     for (int i = 0; i < (int)(sizeof(logged) / sizeof(logged[0])); i++) {
         AbilityEffect e; memset(&e, 0, sizeof(e));
-        e.action = (char *)logged[i];
+        rb_effect_set_action_str(&e, logged[i]);
         int n = effect_verdicts_for(&tg, &e, items);
         for (int k = 0; k < n; k++) rb_log_free_item(&items[k]);
         if (n != 1) {
@@ -474,7 +474,7 @@ static    TestGame tg;
     RbAbilityLogItem items[8];
 
     AbilityEffect e; memset(&e, 0, sizeof(e));
-    e.action = (char *)"gain_resource";
+    rb_effect_set_action_str(&e, "gain_resource");
     e.count = 4;
     int n = effect_verdicts_for(&tg, &e, items);
     CHECK_EQ(n, 1, "a counted effect pushes one verdict entry");
@@ -485,7 +485,7 @@ static    TestGame tg;
     }
 
     AbilityEffect v; memset(&v, 0, sizeof(v));
-    v.action = (char *)"modify_score";
+    rb_effect_set_action_str(&v, "modify_score");
     v.count = -1;
     set_extra(&v, "value", "2");
     n = effect_verdicts_for(&tg, &v, items);
@@ -497,7 +497,7 @@ static    TestGame tg;
     }
 
     AbilityEffect b; memset(&b, 0, sizeof(b));
-    b.action = (char *)"reveal";
+    rb_effect_set_action_str(&b, "reveal");
     b.count = -1;
     n = effect_verdicts_for(&tg, &b, items);
     CHECK_EQ(n, 1, "a bare effect pushes one verdict entry");

@@ -180,19 +180,19 @@ static int verdict_is_structural(const char *action)
 /* engine/src/ability/effects/executor.rs:9-40 */
 static void push_effect_verdict(const AbilityEffect *effect)
 {
-    if (!effect || verdict_is_structural(effect->action)) return;
+    if (!effect || verdict_is_structural(rb_effect_action_str(effect))) return;
     char details[128];
     /* Rust: effect.count.or(effect.value_any()) — count first, then the
      * `value` extra; an absent value yields the bare action label. */
     const char *value_text = effect->count >= 0 ? NULL : rb_effect_extra(effect, "value");
     if (effect->count >= 0)
-        snprintf(details, sizeof(details), "%s %d", effect->action, effect->count);
+        snprintf(details, sizeof(details), "%s %d", rb_effect_action_str(effect), effect->count);
     else if (value_text && *value_text)
-        snprintf(details, sizeof(details), "%s %s", effect->action, value_text);
+        snprintf(details, sizeof(details), "%s %s", rb_effect_action_str(effect), value_text);
     else
-        snprintf(details, sizeof(details), "%s", effect->action);
+        snprintf(details, sizeof(details), "%s", rb_effect_action_str(effect));
     rb_log_push_verdict_effect(effect->text ? effect->text : "",
-                               effect->action ? effect->action : "", details);
+                               rb_effect_action_str(effect) ? rb_effect_action_str(effect) : "", details);
 }
 
 static int execute_misc(GameState *g, int actor, const AbilityEffect *effect, int host_cid)
@@ -301,7 +301,7 @@ static int execute_repeat(GameState *g, int actor, AbilityEffect *effect, int ho
 
 int rb_executor_execute(GameState *g, int actor, AbilityEffect *effect, int host_cid)
 {
-    if (!g || !effect || !effect->action) return 0;
+    if (!g || !effect || !rb_effect_action_str(effect)) return 0;
     /* engine/src/ability/effects/mod.rs:184-185 --
      *     let mut dbg = AbDebug::new();
      *     dbg.effect(effect);
@@ -321,8 +321,8 @@ int rb_executor_execute(GameState *g, int actor, AbilityEffect *effect, int host
     RbAbDebug dbg;
     rb_abdebug_init(&dbg);
     rb_abdebug_effect(&dbg, effect);
-    if (!find_executor(effect->action)) {
-        fprintf(stderr, "[EXECUTOR_MISS] action=%s\n", effect->action);
+    if (!find_executor(rb_effect_action_str(effect))) {
+        fprintf(stderr, "[EXECUTOR_MISS] action=%s\n", rb_effect_action_str(effect));
         return 0;
     }
     /* Rule 9.8 / Q158 — engine/src/ability/effects/mod.rs:246-254 runs
@@ -340,7 +340,7 @@ int rb_executor_execute(GameState *g, int actor, AbilityEffect *effect, int host
         return 1;
     if (rb_ability_debug_enabled())
         fprintf(stderr, "[EXECUTOR] action=%s host=%d cond=%d\n",
-                effect->action, host_cid, effect->has_condition);
+                rb_effect_action_str(effect), host_cid, effect->has_condition);
     int at = rb_effect_action_type(effect);
     int result = 1;
 
@@ -597,7 +597,7 @@ int rb_executor_execute(GameState *g, int actor, AbilityEffect *effect, int host
     }
     case RB_ACTION_MODIFY_YELL_SOURCE: {
         const char *source = rb_effect_extra(effect, "yell_source");
-        if (!source) source = effect->source;
+        if (!source) source = rb_effect_source_str(effect);
         int target = rb_target_player_index(effect->target, actor == 0 ? "p1" : "p2");
         if (target < 0) target = actor;
         if (target >= 0 && target < 2 && source) {

@@ -530,14 +530,14 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
     if (!e) return;
     if (g->yell_occurred)
         fprintf(stderr, "[YELL_EXEC_ENTER] host=%d action=%s has_cond=%d pending=%d occurred=%d revealed=%d\n",
-                host_cid, e->action ? e->action : "-", e->has_condition,
+                host_cid, rb_effect_action_str(e) ? rb_effect_action_str(e) : "-", e->has_condition,
                 rb_has_pending_choice(g), g->yell_occurred, g->n_revealed);
     if (rb_ability_debug_enabled() || rb_effect_action_type(e) == RB_ACTION_DRAW_UNTIL_COUNT)
         fprintf(stderr, "[EXEC_EFFECT_ENTER] action=%s host=%d pending=%d depth=%d ptr=%p\n",
-                e->action ? e->action : "-", host_cid, rb_has_pending_choice(g), s_exec_depth, (void *)e);
+                rb_effect_action_str(e) ? rb_effect_action_str(e) : "-", host_cid, rb_has_pending_choice(g), s_exec_depth, (void *)e);
     if (getenv("RB_MOVE_DEBUG"))
         fprintf(stderr, "[EXEC_SHAPE] action=%s host=%d nchild=%d nopt=%d opt=%p cond=%p condneg=%d\n",
-                e->action ? e->action : "-", host_cid, e->n_child, e->n_options,
+                rb_effect_action_str(e) ? rb_effect_action_str(e) : "-", host_cid, e->n_child, e->n_options,
                 (void *)e->optional_action, (void *)e->conditional_action,
                 e->conditional_negation);
     /* Do not clobber a host that a prompt producer has already parked for the
@@ -558,7 +558,7 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
     s_exec_depth++;
     if (rb_has_pending_choice(g)) {
         if (rb_effect_action_type(e) == RB_ACTION_DRAW_UNTIL_COUNT)
-            fprintf(stderr, "[EXEC_EFFECT_STOP] pending action=%s\n", e->action);
+            fprintf(stderr, "[EXEC_EFFECT_STOP] pending action=%s\n", rb_effect_action_str(e));
         s_exec_depth--;
         return;
     }
@@ -573,14 +573,14 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
         int condition_ok = rb_eval_condition_for_host(g, actor, host_cid, e->condition);
         if (getenv("RB_MOVE_DEBUG"))
             fprintf(stderr, "[EXEC_COND] action=%s host=%d ok=%d act=%d bt_cnt=%d bt_arr=%d bt_rep=%d n_recent=%d\n",
-                    e->action ? e->action : "-", host_cid, condition_ok, g->activating_card,
+                    rb_effect_action_str(e) ? rb_effect_action_str(e) : "-", host_cid, condition_ok, g->activating_card,
                     g->baton_touch_count_p1, g->baton_touch_arriving_card_id,
                     g->baton_touch_replaced_member_id, g->n_recently_moved);
         if (g->yell_occurred && rb_effect_action_type(e) == RB_ACTION_GAIN_RESOURCE)
             fprintf(stderr, "[YELL_EXEC_COND] host=%d occurred=%d revealed=%d result=%d\n",
                     host_cid, g->yell_occurred, g->n_revealed, condition_ok);
         if (rb_effect_action_type(e) == RB_ACTION_DRAW_UNTIL_COUNT)
-            fprintf(stderr, "[EXEC_EFFECT_COND] action=%s ok=%d\n", e->action, condition_ok);
+            fprintf(stderr, "[EXEC_EFFECT_COND] action=%s ok=%d\n", rb_effect_action_str(e), condition_ok);
         if (!condition_ok) { s_exec_depth--; return; }
     }
     /* replacement.rs:30-108 run_replacement_effects, then :112-137
@@ -603,9 +603,9 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
                parity_under_member 23 -> 46 (though it fixed two margarete
                cases), so shapes the effect executor already handles keep their
                old route. */
-            if (!e->action && i == 0 && e->n_child >= 2 && g->activation_act == e)
+            if (!rb_effect_action_str(e) && i == 0 && e->n_child >= 2 && g->activation_act == e)
                 s_activation_cost_depth++;
-            if (!e->action && i == 0 && e->n_child >= 2 && g->activation_act == e &&
+            if (!rb_effect_action_str(e) && i == 0 && e->n_child >= 2 && g->activation_act == e &&
                 e->child[i] &&
                 (rb_effect_action_type(e->child[i]) == RB_ACTION_SEQUENTIAL_COST ||
                  rb_effect_action_type(e->child[i]) == RB_ACTION_CHOICE_CONDITION ||
@@ -631,7 +631,7 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
             } else {
                 rb_execute_effect_ex(g, actor, e->child[i], host_cid);
             }
-            if (!e->action && i == 0 && e->n_child >= 2 && g->activation_act == e)
+            if (!rb_effect_action_str(e) && i == 0 && e->n_child >= 2 && g->activation_act == e)
                 s_activation_cost_depth--;
         }
         if (rb_has_pending_choice(g)) {
@@ -652,9 +652,9 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
             return;
         }
     }
-    if (!e->action) { s_exec_depth--; return; }
+    if (!rb_effect_action_str(e)) { s_exec_depth--; return; }
     if (rb_effect_action_type(e) == RB_ACTION_DRAW_UNTIL_COUNT)
-        fprintf(stderr, "[EXEC_EFFECT_DISPATCH] has=%d action=%s\n", rb_executor_has_executor(e->action), e->action);
+        fprintf(stderr, "[EXEC_EFFECT_DISPATCH] has=%d action=%s\n", rb_executor_has_executor(rb_effect_action_str(e)), rb_effect_action_str(e));
     /* THE single effect-dispatch seam. executor_table (src/ability/effects/
        executor.c:16) is the C twin of Rust's exhaustive `match action` in
        engine/src/ability/effects/dispatch.rs, and rb_executor_execute is that
@@ -681,7 +681,7 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
        decoded to: "no state change" (dispatch.rs's match is exhaustive, so this
        is unreachable there; executor.c's final else already reproduces the
        outcome for a direct rb_executor_execute call). */
-    if (rb_executor_has_executor(e->action))
+    if (rb_executor_has_executor(rb_effect_action_str(e)))
         rb_executor_execute(g, actor, e, host_cid);
     s_exec_depth--;
 }
@@ -773,7 +773,7 @@ int rb_card_is_cannot_active(const GameState *g, int card_id) {
 }
 
 static int effect_is_double_baton(const AbilityEffect *e) {
-    if (!e || !e->action) return 0;
+    if (!e || !rb_effect_action_str(e)) return 0;
     /* "double_baton_touch" is a legacy C wire alias of play_baton_touch
        (rb_action_type_from_str), so one typed test covers both. */
     if (rb_effect_action_type(e) == RB_ACTION_PLAY_BATON_TOUCH && e->count > 1) return 1;
@@ -1883,7 +1883,7 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
      * landing needs a 325-specific A/B before it lands. */
     if (ab->cost && !rb_validate_mandatory_cost(g, pl, ab->cost, card_id)) {
         fprintf(stderr, "[ACT_VALIDATE] card=%d cost_action=%s REFUSED\n", card_id,
-                ab->cost->action ? ab->cost->action : "-");
+                rb_effect_action_str(ab->cost) ? rb_effect_action_str(ab->cost) : "-");
         g->activating_card = saved_act;
         return 0;
     }
@@ -1894,13 +1894,13 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
                                                       const AbilityEffect *cost);
         if (ab->cost && !rb_check_mandatory_activation_cost(g, pl, ab->cost)) {
             fprintf(stderr, "[ACT_VALIDATE] card=%d cost_action=%s REFUSED (energy)\n",
-                    card_id, ab->cost->action ? ab->cost->action : "-");
+                    card_id, rb_effect_action_str(ab->cost) ? rb_effect_action_str(ab->cost) : "-");
             g->activating_card = saved_act;
             return 0;
         }
     }
     fprintf(stderr, "[ACT_VALIDATE] card=%d cost_action=%s accepted\n", card_id,
-            (ab->cost && ab->cost->action) ? ab->cost->action : "-");
+            (ab->cost && rb_effect_action_str(ab->cost)) ? rb_effect_action_str(ab->cost) : "-");
     /* resolver.rs:1105-1112 pay_ability_cost -> adjusted_cost_after_modify
        (resolver.rs:1396-1487): the ability effect's per-unit modify_cost is
        folded into the cost BEFORE the cost handlers read its count. The queue

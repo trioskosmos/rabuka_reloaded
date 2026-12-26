@@ -2327,7 +2327,7 @@ static void cost_apply_leaf(GameState *g, int pl, int cid,
         (e->self_target_field[0] && !strcmp(e->self_target_field, "true")) ||
         cost_extra_flag(e, "self_target");
     if (is_self_target) {
-        const char *esrc = e->source ? e->source : rb_effect_extra(e, "source");
+        const char *esrc = rb_effect_source_str(e) ? rb_effect_source_str(e) : rb_effect_extra(e, "source");
         if (esrc && !strcmp(esrc, "hand")) {
             int in_hand = 0;
             for (int h = 0; h < g->p[pl].hand.n; h++)
@@ -2390,7 +2390,7 @@ static void cost_scan_effect(GameState *g, int pl, int cid,
                              const AbilityEffect *e, const AbilityEffect *wrapper,
                              RbSparseI16 *expected_add, RbSparseI16 *expected_set)
 {
-    if (!e || !e->action) return;
+    if (!e || !rb_effect_action_str(e)) return;
     if (rb_effect_action_type(e) == RB_ACTION_MODIFY_COST) {
         cost_apply_leaf(g, pl, cid, e, wrapper, expected_add, expected_set);
         return;
@@ -2660,7 +2660,7 @@ static int sz_split_csv(const char *csv, const char **out, int max) {
  * this caller and takes a mutable AbilityEffect. */
 static void sz_apply_effect(GameState *g, int cid, int player_idx,
                             AbilityEffect *e) {
-    if (!g || !e || !e->action) return;
+    if (!g || !e || !rb_effect_action_str(e)) return;
     if (player_idx < 0 || player_idx > 1) return;   /* modifiers.rs:2319-2323 */
 
     if (rb_effect_action_type(e) == RB_ACTION_MODIFY_REQUIRED_HEARTS) {
@@ -3022,7 +3022,7 @@ void rb_evaluate_success_zone_constant_modifiers(GameState *g) {
         if (getenv("RB_MOVE_DEBUG"))
             fprintf(stderr, "[SZ_ENTRY] cid=%d pl=%d ai=%d has_cond=%d cond=%p cond_met=%d action=%s\n",
                     cid, pl, ent_ai[i], e->has_condition, (void *)e->condition, cond_met,
-                    e->action ? e->action : "-");
+                    rb_effect_action_str(e) ? rb_effect_action_str(e) : "-");
 
         /* :2276-2287 -- the non-stackable gate, AFTER the condition and BEFORE
          * the apply. :2276-2279's `if !cond_met { continue }` is folded into
@@ -3031,7 +3031,7 @@ void rb_evaluate_success_zone_constant_modifiers(GameState *g) {
         if (apply) {
             int ns_flag = 0;
             if (rb_effect_non_stackable_any(e, &ns_flag) && ns_flag && ns_keys) {
-                const char *a = e->action ? e->action : "";
+                const char *a = rb_effect_action_str(e) ? rb_effect_action_str(e) : "";
                 const char *t = e->text ? e->text : "";
                 size_t klen = strlen(a) + strlen(t) + 2;
                 char *key = (char *)malloc(klen);

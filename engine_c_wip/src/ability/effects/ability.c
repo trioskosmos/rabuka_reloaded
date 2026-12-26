@@ -485,7 +485,7 @@ void rb_gain_ability(GameState *g, int actor, AbilityEffect *e) {
 
         const AbilityEffect *inner = e->gained_effect;
         int is_live_total = inner->target && !strcmp(inner->target, "live_total");
-        if (!is_live_total && inner->action && rb_effect_action_type(inner) == RB_ACTION_MODIFY_SCORE) {
+        if (!is_live_total && rb_effect_action_str(inner) && rb_effect_action_type(inner) == RB_ACTION_MODIFY_SCORE) {
             rb_mods_add_score(&g->mods, target, (int16_t)gain_value(inner));
         }
 
