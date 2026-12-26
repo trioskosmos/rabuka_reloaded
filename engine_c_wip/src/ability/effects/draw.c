@@ -659,9 +659,50 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
             int pu_target = actor;
             RbPlayer *resolved = rb_resolve_target_player_mut(g, e->target);
             if (resolved) pu_target = (int)(resolved - g->p);
-            multiplier = draw_per_unit_multiplier(g, &g->p[pu_target], per_unit_type,
-                                                  draw_extra(e, "state"),
-                                                  draw_extra(e, "group_names"));
+            const char *pu_group = draw_extra(e, "group_names");
+            if (per_unit_type && (!strcmp(per_unit_type, "member") ||
+                                  !strcmp(per_unit_type, "members")) &&
+                pu_group && pu_group[0]) {
+                /* util/per_unit.rs:556-588 GroupedStageMembers (DRAW_PROFILE,
+                   ahead of UnfilteredMultiplier): 「自分のステージにいるほかの
+                   『CYaRon！』のメンバー1人につき」 counts stage members that
+                   match ANY group in group_names, with state + exclude_self
+                   applied against activating_card. C previously fell through
+                   to RawZoneCount and counted ALL 3 stage cards (7x chika_
+                   pb2_010_* PF 0,1 cluster). */
+                char gbuf[128];
+                snprintf(gbuf, sizeof gbuf, "%s", pu_group);
+                const char *names[8];
+                int nnames = 0;
+                char *gp = gbuf;
+                while (*gp && nnames < 8) {
+                    names[nnames++] = gp;
+                    char *comma = strchr(gp, ',');
+                    if (!comma) break;
+                    *comma = '\0';
+                    gp = comma + 1;
+                }
+                const char *ex = draw_extra(e, "exclude_self");
+                int excl = ex && !strcmp(ex, "true");
+                const char *state = draw_extra(e, "state");
+                int n = 0;
+                for (int s = 0; s < RB_STAGE_SIZE; s++) {
+                    int cid = g->p[pu_target].stage[s];
+                    if (cid == RB_EMPTY_SLOT) continue;
+                    if (excl && cid == g->activating_card) continue;
+                    if (state) {
+                        const char *o = rb_mods_get_orientation((RbMods *)&g->mods, cid);
+                        if (o) { if (strcmp(o, state) != 0) continue; }
+                        else if (strcmp(state, "active") != 0) continue;
+                    }
+                    if (!rb_card_matches_any_group(cid, names, nnames)) continue;
+                    n++;
+                }
+                multiplier = n;
+            } else {
+                multiplier = draw_per_unit_multiplier(g, &g->p[pu_target], per_unit_type,
+                                                      draw_extra(e, "state"), pu_group);
+            }
         }
         /* deck.rs:32-41 scale_per_unit_draw_count: `discard` and `energy` are
            whole-group reservoirs (「自分のエネルギー6枚につき」 divides by 6),

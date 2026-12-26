@@ -631,6 +631,27 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
             const char *a_cn = eff_card_names_any(action_to_execute);
             const char *e_cn = eff_card_names_any(eff);
             if((!a_cn||!*a_cn) && e_cn && *e_cn) eff_set_extra(action_to_execute,"card_names",e_cn);
+            /* sequential.rs:300-323 — the parent's group_names names the
+               PER-UNIT DRAW clause's unit group (「ほかの『CYaRon！』のメンバー
+               1人につき、カードを引く」). DrawCard steps ONLY: the draw
+               multiplier is the sole consumer; a following discard step must
+               NOT inherit the group (its hand pool stays unfiltered), and a
+               flat gain step whose parent group belongs to its CONDITION must
+               not be re-targeted. per_unit is read AFTER inheritance above,
+               so an explicit step-level `false` blocks propagation.
+               The child draw_card carries group_names in no cases; the parent
+               sequential carries ["CYaRon！"], so without this inheritance
+               C's GroupedStageMembers arm was inert and counted all 3 stage
+               members (7x chika_pb2_010_* PF 0,1 cluster). */
+            if(action->action && !strcmp(action->action,"draw_card")){
+                const char *a_pu = eff_extra(action_to_execute,"per_unit");
+                int pu_on = action_to_execute->per_unit ||
+                            (a_pu && (!strcmp(a_pu,"true") || !strcmp(a_pu,"1")));
+                const char *a_gn = eff_extra(action_to_execute,"group_names");
+                const char *e_gn = eff_extra(eff,"group_names");
+                if(pu_on && (!a_gn || !*a_gn) && e_gn && *e_gn)
+                    eff_set_extra(action_to_execute,"group_names",e_gn);
+            }
             /* opponent spawn context */
             if(action->action && (!strcmp(action->action,"opponent_action") || (eff_extra(action,"action_by") && !strcmp(eff_extra(action,"action_by"),"opponent")))){
                 g_deferred_conditional_gate = 0; /* tag spawn */
