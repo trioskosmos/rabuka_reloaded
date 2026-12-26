@@ -1203,7 +1203,17 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
        (change_state.rs:505-512 reads gs.revealed_cards.first()) saw an EMPTY
        pool and applied no cost bound: LL-bp4-001-R＋ waited every opponent
        member instead of only those at or below the chosen card's cost. */
-    if (is_select && g->queue.pending.is_reveal) {
+    /* choice/select_card.rs:1177-1183 gates reveal on the SELECT ACTION's
+       `reveal_any()`, NOT on the Choice's `is_reveal` flag. Rust's looked-at
+       re-prompt (move/handlers.rs:1180-1217) builds a fresh Choice without
+       `.is_reveal(true)`, so gating on pending.is_reveal here dropped the
+       reveal for every answer after the first (you_ability_select_multiple_cards:
+       REV stopped growing at 1 while three picks reached hand). Read the parked
+       select action directly, which survives every re-prompt. */
+    const AbilityEffect *reveal_sel = (is_select && g->look_tx.pool_select_offered)
+                                          ? g->look_tx.pending_select
+                                          : NULL;
+    if (is_select && (g->queue.pending.is_reveal || look_bool(reveal_sel, "reveal"))) {
         for (int i = 0; i < n_selected; i++) {
             rb_revealed_push(g, selected[i], RB_REVEAL_ABILITY);
             rb_look_note_reveal_taken(g, selected[i]);
