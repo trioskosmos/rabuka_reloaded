@@ -31,6 +31,10 @@ int stage_index_of_position(const char *pos);
 int resource_both_hand_or_energy(const struct GameState *g, const Condition *c);
 int cond_truthy_field(const Condition *c, const char *key);
 int compare_counts_op(const char *op, int actual, int expected);
+int eval_condition_inner_host(const RbCondCtx *ctx, const Condition *c);
+int check_aggregate_total_at(const RbCondCtx *ctx, const Condition *c,
+                             const char *loc_override);
+int cond_no_excess_heart_flag(const struct GameState *g, int pl);
 
 /* Public helpers that used to be forward-declared inside condition.c only. */
 int rb_check_heart_type_all(const struct GameState *g, int actor, const Condition *c, int negation);
@@ -111,5 +115,28 @@ int eval_group(const RbCondCtx *ctx, const Condition *c);
 int eval_group_multi(const RbCondCtx *ctx, const Condition *c);
 int eval_appearance_stage(const RbCondCtx *ctx, const Condition *c, int pl);
 int eval_appearance(const RbCondCtx *ctx, const Condition *c);
+
+/* State / compound family (condition/state_compound.c, Rust condition/state.rs
+   + compound.rs) */
+int eval_temporal(const RbCondCtx *ctx, const Condition *c);
+int state_idx(const char *s);
+int eval_state_change(const RbCondCtx *ctx, const Condition *c,
+                      const char *from, const char *to);
+int orientation_matches_state(const struct GameState *g, int pl, int slot,
+                              const char *state);
+int eval_state(const RbCondCtx *ctx, const Condition *c);
+int effective_blade(const struct GameState *g, int cid);
+int collect_stage_costs(const struct GameState *g, int pl, int out[RB_STAGE_SIZE]);
+int eval_no_excess(const RbCondCtx *ctx, const Condition *c);
+const CondValue *get_arr(const Condition *c, const char *key);
+const int16_t *ability_filter_scope(const struct GameState *g, int pl, const char *loc,
+                                    int *out_n);
+int eval_ability_filter(const RbCondCtx *ctx, const Condition *c);
+int any_of_matches(const struct GameState *g, const char *ct);
+int eval_any_of(const RbCondCtx *ctx, const Condition *c);
+int eval_score(const RbCondCtx *ctx, const Condition *c);
+int eval_choice(const RbCondCtx *ctx, const Condition *c);
+int eval_complex(const RbCondCtx *ctx, const Condition *c);
+int eval_opponent_choice(const RbCondCtx *ctx, const Condition *c);
 
 #endif /* RB_CONDITION_INTERNAL_H */
