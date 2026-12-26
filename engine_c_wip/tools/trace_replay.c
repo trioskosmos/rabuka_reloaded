@@ -444,8 +444,8 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
         int nt = 0;
         char *p = strtok(buf, " \t");
         while (p && nt < 16) { tok[nt++] = p; p = strtok(NULL, " \t"); }
-        if (nt < 3) continue;
-        if (!strcmp(tok[0], "O")) {
+        if (nt < 2) continue;
+        if (!strcmp(tok[0], "O") && nt >= 3) {
             int rid = atoi(tok[1]);
             int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
             if (cid >= 0) {
@@ -466,7 +466,7 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
             else if (!strcmp(tok[1], "heart") && nt >= 5) rb_mods_add_heart(&g->mods, cid, atoi(tok[3]), atoi(tok[4]));
             else if (!strcmp(tok[1], "need") && nt >= 5) rb_mods_add_need_heart(&g->mods, cid, atoi(tok[3]), atoi(tok[4]));
         } else if (!strcmp(tok[0], "DA") && nt >= 3) {
-            /* Delayed cannot-active counter (mods.delayed_cannot_active). */
+            /* Delayed cannot-active counters (mods.delayed_cannot_active). */
             int rid = atoi(tok[1]);
             int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
             if (cid >= 0) rb_mods_add_delayed_cannot_active(&g->mods, cid, (uint8_t)atoi(tok[2]));
@@ -481,6 +481,26 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
             }
         } else if (!strcmp(tok[0], "CL") && nt >= 3) {
             import_cl_line(g, tok[1], tok[2]);
+        } else if ((!strcmp(tok[0], "AH") || !strcmp(tok[0], "AP") ||
+                    !strcmp(tok[0], "PC")) && nt >= 2) {
+            /* Hidden turn-scoped per-card histories (Rust's
+               cards_activated_this_turn / cards_appeared_this_turn /
+               cards_paid_cost_this_turn), keyed by rust_id. Fixtures push
+               these directly before SYNC; without them C's conditions see
+               empty histories. */
+            int rids[256], nr = parse_int_csv(tok[1], rids, 256);
+            for (int i = 0; i < nr; i++) {
+                int cid = (rids[i] >= 0 && rids[i] < TR2_MAX_RUST_ID)
+                              ? c_of_rust[rids[i]] : -1;
+                if (cid < 0 || cid >= RB_MAX_CARD_IDS) continue;
+                if (!strcmp(tok[0], "AH") &&
+                    g->n_cards_activated_this_turn < RB_MAX_ACTIVATED_THIS_TURN)
+                    g->cards_activated_this_turn[g->n_cards_activated_this_turn++] = (int16_t)cid;
+                else if (!strcmp(tok[0], "AP") && g->n_cards_appeared_this_turn < 64)
+                    g->cards_appeared_this_turn[g->n_cards_appeared_this_turn++] = cid;
+                else if (!strcmp(tok[0], "PC") && g->n_cards_paid_cost_this_turn < RB_MAX_ZONE)
+                    g->cards_paid_cost_this_turn[g->n_cards_paid_cost_this_turn++] = cid;
+            }
         }
     }
     if (n_temp_save > 0) {
@@ -525,6 +545,10 @@ static void normalize_line(const char *src, char *dst, size_t cap, int drop_pd) 
        (import_cl_line). C's ledger shapes are not 1:1 with Rust's, so CL is
        excluded from S-block equality just like TM. */
     if (!strncmp(src, "CL ", 3)) { dst[0] = 0; return; }
+    /* AH/AP/PC carry hidden turn-scoped per-card histories (imported in
+       load_block pass 2), excluded from S-block equality like TM/CL. */
+    if (!strncmp(src, "AH ", 3) || !strncmp(src, "AP ", 3) ||
+        !strncmp(src, "PC ", 3)) { dst[0] = 0; return; }
     if (drop_pd && (!strncmp(src, "PD", 2) || !strncmp(src, "PF", 2))) { dst[0] = 0; return; }
     size_t w = 0;
     int is_zone = (!strncmp(src, "Z ", 2) || !strncmp(src, "ST ", 3) ||

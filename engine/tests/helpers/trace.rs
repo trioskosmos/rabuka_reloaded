@@ -450,6 +450,29 @@ pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
             ids
         ));
     }
+    // Turn-scoped per-card histories. Fixtures push directly into these
+    // GameState Vecs before advancing a phase, so a SYNC import into C would
+    // otherwise start with empty histories and fail conditions such as
+    // card_count_condition(activated_this_turn) (PL!-pb2-040-L). Hidden
+    // `AH`/`AP`/`PC` lines are imported by C on SYNC and excluded from
+    // canonical S-block equality, exactly like `TM` and `CL`.
+    for (tag, ids) in [
+        ("AH", &state.cards_activated_this_turn),
+        ("AP", &state.cards_appeared_this_turn),
+        ("PC", &state.cards_paid_cost_this_turn),
+    ] {
+        if ids.is_empty() {
+            continue;
+        }
+        let mut v: Vec<i16> = ids.to_vec();
+        v.sort_unstable();
+        v.dedup();
+        out.push(format!(
+            "{} {}",
+            tag,
+            v.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",")
+        ));
+    }
     if !state.revealed_cards.is_empty() {
         out.push(format!("REV {}", zone_list(db, &state.revealed_cards)));
     }

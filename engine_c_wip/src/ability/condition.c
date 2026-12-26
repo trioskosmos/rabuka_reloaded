@@ -1105,6 +1105,9 @@ static int eval_location(const struct GameState *g, int actor, int host_cid, con
             }
             int thr = 1;
             get_i(c, "count", &thr);
+            if (getenv("RB_MOVE_DEBUG"))
+                fprintf(stderr, "[COND_ACT_THIS_TURN] hist=%d member_only=%d n=%d thr=%d res=%d\n",
+                        g->n_cards_activated_this_turn, filter_by_member, n, thr, n >= thr);
             return n >= thr;
         }
     }
