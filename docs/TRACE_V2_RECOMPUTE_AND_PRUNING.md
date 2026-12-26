@@ -191,30 +191,38 @@ Key Rust→C mappings established:
 
 ### 6.3 Next steps (in priority order)
 
-1. **Continue the burn-down (2026-12-26 update: `4,564 PASS / 430 DIVERGED /
+1. **Continue the burn-down (2026-12-26 update: `4,590 PASS / 404 DIVERGED /
    411 PARTIAL / 594 SETUP_ONLY`, `CRASH 0`).** Canonical corpus is now
-   `traces_20261226_cl` (regenerated with the current Rust harness, which emits
-   `CL` hidden constant-ownership ledgers since `f4693b19`; Rust `6,532 passed,
-   0 failed`, `actions_fail=759`, `resyncs=1556`, `ar_mismatch=32`). Two
-   fixture-SYNC harness fixes landed on the prior corpus (`traces_20261225_033515_38484`):
-   `ae0cc09c` preserved snapshots + derived live history (`+6 PASS`), and
-   `af352d95` preserved the `TemporaryEffect` ledger (`+5 PASS`; fixed live_end
-   grants such as 鬼塚夏美's blade/heart being wiped by `test_game_new()` so their
-   expiry had no revert arm and left stale `M` lines into Active). Regenerating
-   with `CL` lines then raised `4,415 -> 4,564 PASS` by removing stale-corpus
-   `R recalc` phantom divergences. Earlier `30665bdd` ported Rust
+   `traces_20261226_ah` (regenerated with the current Rust harness, which emits
+   `CL` hidden constant-ownership ledgers since `f4693b19` plus hidden
+   `AH`/`AP`/`PC` lines for per-turn `cards_activated_this_turn`,
+   `cards_appeared_this_turn` and `cards_paid_cost_this_turn`; Rust `6,532 passed,
+   0 failed`, `actions_fail=729`, `resyncs=1526`, `ar_mismatch=26`).
+   Five green milestone commits since `d20cd6a4` (`+33 PASS, 0 losses`):
+   - `2cc1c1aa`: preserve the parked sequential tail on empty skippable
+     `discard`/`waitroom` `SelectCard` answers (`+2`).
+   - `9d86a445`: preserve the turn-limited ability-use ledger
+     (`g->queue.use_keys/use_counts`, Rust `turn_limited_abilities_used`)
+     across fixture SYNCs (`+8`; fixed all 8 `ターン1回` double-activation traces).
+   - `a4093944`: port `own_waited_side_blade_total` into
+     `src/ability/dynamic_count.c` (`+7`; PL!S-pb2-011-P＋ constant blade).
+   - `1e2e16c0`: serialize hidden per-turn histories as `AH`/`AP`/`PC` lines
+     in `engine/tests/helpers/trace.rs`, imported in `trace_replay.c::load_block`
+     and excluded from S-block equality (`+9`; fixed PB2-040-L need-heart,
+     PB2-005-PP live-start heart and Q98 appeared-member tests).
+   Earlier `ae0cc09c` preserved snapshots + derived live history, `af352d95`
+   preserved the `TemporaryEffect` ledger (`+5 PASS`; fixed live_end grants such
+   as 鬼塚夏美's blade/heart being wiped by `test_game_new()`), regenerating
+   with `CL` lines raised `4,415 -> 4,564 PASS`, and `30665bdd` ported Rust
    `choice_cost_branch_payable` + sequential `self_pre_waited` into
-   `src/ability/cost.c` (`+2 PASS, 0 losses`, `ar_mismatch` 56 -> 34; fixed
-   `activation_refused_when_no_additional_cost_branch_is_payable`). Top
+   `src/ability/cost.c` (`+2 PASS`, `ar_mismatch` 56 -> 34). Top
    current divergence field-pair clusters on the new corpus:
-   - 29× `exp_lines=22 got_lines=21 | first field: PD SelectCard:N` (prompt
+   - 27× `exp_lines=22 got_lines=21 | first field: PD SelectCard:N` (prompt
      selection / filtered-index diffs).
-   - 20× `exp_lines=21 got_lines=21 | first field: PD none`; 19× `Z N deck ...`
-     order diff; 18× `exp_lines=21 got_lines=22 | first field: PD none`.
-   - 13× `PF N,N`, 13× `E N N`, 12× `PD SelectAutoAbility:N`, 10× `PF N`,
-     9× `PH Main N`, 7× `M score N N`, 7× `M blade N N`.
-   - By module: `gain` 54, `compound` 38, `recover` 32, `state` 32, `draw` 25,
-     `look_select` 25, `choice` 18, `trigger_paths` 16, `conditions` 13.
+   - 18× `exp_lines=21 got_lines=21 | first field: PD none`; 18×
+     `exp_lines=21 got_lines=22 | first field: PD none`; 17× `Z N deck ...`.
+   - 13× `PF N,N`, 12× `PD SelectAutoAbility:N`, 12× `E N N`, 10× `PF N`,
+     9× `PH Main N`, 7× `M score N N`, 6× `PD SelectTarget:N`.
 2. **Genesis ROM rebuild is DONE (2026-12-26).** `platforms/genesis/output/
    rabuka_genesis.bin` (4,194,304 B, checksum `0x0C12` after the RAM-ladder
    fixes), stack frame audit `max=968 B, budget=1024 B`. Fixed two Genesis
