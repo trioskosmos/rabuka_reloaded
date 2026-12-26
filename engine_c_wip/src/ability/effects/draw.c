@@ -792,6 +792,45 @@ int rb_flat_native_draw(GameState *g, int actor, int count) {
 
 /* ── execute_select_effect ────────────────────────────────────────────────── */
 
+/* Q359 (look.rs:912-930, util/query.rs:242-349): a deck distinct-by-card-name
+   select is a NAME choice over the group-owned constituent names of the
+   candidate cards. A multi-name card is offered once per qualifying
+   constituent (never as its composite), deduped by constituent name, keeping
+   the first candidate id that introduced it. A constituent qualifies iff
+   some SINGLE-name print of it matches `group` in the card database. */
+static int rb_q359_expand_constituents(const int *cands, int n, const char *group,
+                                       int *out, int max) {
+    char seen[32][96];
+    int nseen = 0, nout = 0;
+    uint32_t total = rb_num_cards();
+    for (int i = 0; i < n && nout < max; i++) {
+        char names[192];
+        int nn = rb_card_get_card_names(cands[i], names, sizeof names);
+        const char *nm = names;
+        for (int k = 0; k < nn && nout < max; k++, nm += strlen(nm) + 1) {
+            int qualifies = 0;
+            for (uint32_t d = 0; d < total && !qualifies; d++) {
+                char dn[192];
+                if (rb_card_get_card_names((int)d, dn, sizeof dn) != 1) continue;
+                if (strcmp(dn, nm)) continue;
+                if (group && *group && !rb_card_matches_group_str((int)d, group)) continue;
+                qualifies = 1;
+            }
+            if (!qualifies) continue;
+            int dup = 0;
+            for (int s = 0; s < nseen; s++)
+                if (!strcmp(seen[s], nm)) { dup = 1; break; }
+            if (dup) continue;
+            if (nseen < 32) {
+                snprintf(seen[nseen], sizeof seen[0], "%s", nm);
+                nseen++;
+            }
+            out[nout++] = cands[i];
+        }
+    }
+    return nout;
+}
+
 /* ability_queue.c:619 -- mints a current entry only when `cur` is out of range. */
 int rb_queue_ensure_current_entry(GameState *g, const char *player_id);
 
@@ -947,8 +986,10 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
        (parity_wave1a E3). */
     const char *scan_src = src;
     if (!scan_src && !strcmp(source, "stage")) scan_src = "stage";
-    if (scan_src && (!strcmp(scan_src,"hand") || !strcmp(scan_src,"discard") || !strcmp(scan_src,"waitroom") ||
-                !strcmp(scan_src,"stage") || !strcmp(scan_src,"energy") || !strcmp(scan_src,"live") ||
+    if (scan_src && (!strcmp(scan_src,"hand") || !strcmp(scan_src,"deck") ||
+                !strcmp(scan_src,"deck_bottom") || !strcmp(scan_src,"discard") ||
+                !strcmp(scan_src,"waitroom") || !strcmp(scan_src,"stage") ||
+                !strcmp(scan_src,"energy") || !strcmp(scan_src,"live") ||
                 !strcmp(scan_src,"live_card_zone") || !strcmp(scan_src,"success") ||
                 !strcmp(scan_src,"success_live_zone") || !strcmp(scan_src,"revealed_cards"))) {
         /* The cards come from the EFFECT's target seat, not the answering
@@ -983,6 +1024,28 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
 #endif
             rb_effect_filter_subset(e, &sf);
             nm = rb_matching_ids(&sf, zids, zn, out, RB_MAX_ZONE);
+            /* look.rs:767-780: distinct-by-card-name dedupes the filtered pool
+               by normalized name, keeping the first occurrence. Q359 then
+               expands deck distinct-name selects to constituent granularity. */
+            const char *distinct_str = draw_extra(e, "distinct");
+            if (rb_distinct_info_is_distinct(distinct_str) && nm > 0) {
+#ifdef RB_PROFILE_TIGHT
+                RB_TIGHT_HEAP_ARRAY(int, qbuf_heap, RB_MAX_ZONE);
+                if (!qbuf_heap) return;
+#define qbuf qbuf_heap
+#else
+                int qbuf[RB_MAX_ZONE];
+#endif
+                if (scan_src && !strcmp(scan_src, "deck") &&
+                    distinct_str && !strcmp(distinct_str, "card_name"))
+                    nm = rb_q359_expand_constituents(out, nm, group, qbuf, RB_MAX_ZONE);
+                else
+                    nm = rb_dedupe_by_normalized_name(out, nm, qbuf, RB_MAX_ZONE);
+                for (int i = 0; i < nm; i++) out[i] = qbuf[i];
+#ifdef RB_PROFILE_TIGHT
+#undef qbuf
+#endif
+            }
             /* look.rs:848-851 -- `exclude_selected` drops cards already in this
                resolution's selection (`self.selection.cards`; the C working pool
                is g->selected_cards). Without it the SECOND Dazzling Game select
@@ -1084,7 +1147,13 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
 #endif
             nm = w;
         }
-        if (nm == 0) return;
+        if (nm == 0) {
+            if (getenv("RB_MOVE_DEBUG"))
+                fprintf(stderr, "[SEL_EMPTY] src=%s cnt=%d zn=%d group=%s ct=%s distinct=%s\n",
+                        src ? src : "-", cnt, zn, group ? group : "-", ctype ? ctype : "-",
+                        draw_extra(e, "distinct") ? draw_extra(e, "distinct") : "-");
+            return;
+        }
         if (getenv("RB_MOVE_DEBUG"))
             fprintf(stderr, "[SEL_POOL] src=%s cnt=%d zn=%d nm=%d group=%s ct=%s\n",
                     src, cnt, zn, nm, group ? group : "-", ctype ? ctype : "-");

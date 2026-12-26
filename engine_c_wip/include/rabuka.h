@@ -4036,6 +4036,9 @@ int  rb_count_distinct_member_name_units(const int *cards, int n);
     when `d` is a dedupe variant, otherwise copies through. Returns out count. */
 int  rb_apply_distinct_filter(const int *cards, int n, RbDistinctType d,
                               int *out, int max);
+/* Mirror util.rs::apply_distinct_filter's CardName arm: dedupe by normalized
+   card name, keeping the first occurrence of each name. */
+int  rb_dedupe_by_normalized_name(const int *cards, int n, int *out, int max);
 /* Mirror util.rs::CardFilter::check_card_property — single-property predicate
     (has_blade_heart / has_score_icon / has_all_blade), negation-aware. */
 int  rb_check_card_property(const char *prop, int negation, const Card *c);
