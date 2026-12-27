@@ -81,14 +81,12 @@ pub use utility::{
 };
 
 
-pub use per_unit::{
-    calculate_per_unit_multiplier, resolve_discard_per_unit_count, resolve_per_unit_count,
-    resolve_per_unit_count_with_mods, resolve_per_unit_score_sum, resolve_per_unit_score_sum_with_mods,
-};
+pub use per_unit::resolve_per_unit_count;
 pub(crate) use per_unit::{
-    count_filtered, moved_member_included_colours, resolve_per_unit,
-    resolve_per_unit_matching_count, under_member_cards, CountSource, PerUnitRequest,
-    GainCountRequest, CONSTANT_PROFILE, DRAW_PROFILE, GAIN_PROFILE,
+    capped_units, count_filtered, moved_member_included_colours, per_unit_base,
+    per_unit_source_cards, resolve_per_unit, resolve_per_unit_matching_count,
+    under_member_cards, CountSource, GainCountRequest, PerUnitFilter, PerUnitRequest,
+    CONSTANT_PROFILE, DRAW_PROFILE, GAIN_PROFILE,
 };
 
 pub(crate) use revealed::{

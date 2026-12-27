@@ -64,6 +64,7 @@ The engine is being stripped of text and field-shape sniffing: the parser owns p
   - Condition `trigger_event.type = "deck_refresh"` (parser-stamped) replaces the `リフレッシュ` condition-text check in `watch.rs`; `watches_ability_resolution` effect field replaces the `能力が解決` text check; the `ライブが成功/に成功` text fallback was removed (the parser already emits `live_success` trigger events).
   - `choice` option-group propagation keys off the existing parsed `per_unit` field instead of `effect.text.contains("につき")`.
 - Remaining Stage 1 parser/schema work: move the `energy.rs` under-member→energy/empty_area "special case" shapes to canonical parser output; decide whether the legacy trigger-text position scan in `zones.rs` is still reachable (current corpus triggers contain no position words); continue typed-enum / payload migration for `EffectFilter`.
+- Rust oracle simplification (rules in [RUST_SIMPLIFICATION.md](RUST_SIMPLIFICATION.md)): write down the refactor purpose/rules and start with the per-unit subsystem — delete uncalled `resolve_per_unit_score_sum*` / `resolve_per_unit_count_with_mods` wrappers and the dead `PerUnitRequest.mods` threading, make internal helpers private, and move the shared per-unit helpers (`per_unit_base`, `capped_units`, `per_unit_source_cards`, `PerUnitFilter`) into `util/per_unit.rs`; next, emit a typed per-unit descriptor from the parser and then port the single resolver to C and delete C's duplicate per-unit implementations (`score.c`, `dynamic_count.c`, `draw.c`, `modifiers.c`, `misc.c`).
 
 ## 3. Golden path
 

@@ -1,6 +1,7 @@
 use super::super::enums::ZoneId;
 use super::super::resolver::AbilityResolver;
 use super::super::util;
+use super::super::util::capped_units;
 use crate::card::{AbilityEffect, CardDatabase};
 use crate::core::constants::CountCast;
 use crate::game_state::GameState;
@@ -10,44 +11,6 @@ use alloc::{
     vec::Vec,
 };
 use smallvec::SmallVec;
-///
-/// `max` means the requirement is a ceiling rather than an increment, so each
-/// qualifying unit is worth 1 instead of the stated value.
-pub(crate) fn per_unit_base(max: bool, value: u8) -> u8 {
-    if max {
-        1
-    } else {
-        value
-    }
-}
-
-/// How many units a 「〜Nにつき」 requirement counts, after the per-unit divisor
-/// and the optional repeat cap.
-pub(crate) fn capped_units(total: u8, per_unit_count: u8, repeat_limit: Option<u8>) -> u8 {
-    let units = total / per_unit_count.max(1);
-    match repeat_limit {
-        Some(cap) => units.min(cap),
-        None => units,
-    }
-}
-
-/// The zone a per-unit requirement counts cards in. Anything unrecognised means
-/// the stage, which is where members live.
-pub(crate) fn per_unit_source_cards(player: &crate::player::Player, location: Option<&str>) -> Vec<i16> {
-    match location {
-        Some("success_live_zone") | Some("success_live_card_zone") => {
-            player.success_live_card_zone.cards.to_vec()
-        }
-        Some("live_card_zone") | Some("live_zone") => player.live_card_zone.cards.to_vec(),
-        _ => player
-            .stage
-            .stage
-            .iter()
-            .filter(|&&id| id != -1)
-            .copied()
-            .collect(),
-    }
-}
 
 /// 「自分が持つ余剰ハートの heart02 2つにつき」 counts SURPLUS HEARTS, which
 /// are not cards: no zone tally can see them. Their per-colour breakdown lives
@@ -192,115 +155,6 @@ pub(crate) fn per_unit_matching_count(
 }
 
 /// Which cards count as one unit toward a 「〜1人につき」 requirement.
-///
-/// The criteria are cumulative and each is optional, which is why they are
-/// gathered once into a value instead of being re-tested at each filter site.
-pub(crate) struct PerUnitFilter<'a> {
-    /// The activating card never counts against itself.
-    pub(crate) exclude_self: bool,
-    pub(crate) group: Option<&'a str>,
-    /// Duplicate-named members count once (「名前の異なる『X』のメンバー1人につき」).
-    pub(crate) distinct_names: bool,
-    /// `appeared_or_moved_this_turn` requires the card to have moved or appeared.
-    pub(crate) timing_condition: Option<&'a str>,
-    /// Members whose ENTIRE printed heart set is in this list do not count.
-    pub(crate) exclude_heart_colors: &'a [String],
-}
-
-impl PerUnitFilter<'_> {
-    /// Does `card_id` count as one unit? `seen_names` carries the
-    /// already-counted names across calls for the distinct-names rule.
-    pub(crate) fn accepts(
-        &self,
-        gs: &GameState,
-        card_db: &CardDatabase,
-        card_id: i16,
-        seen_names: &mut crate::HashSet<String>,
-    ) -> bool {
-        if self.exclude_self && gs.activating_card == Some(card_id) {
-            return false;
-        }
-        if let Some(g) = self.group {
-            if !util::card_matches_group_str(card_db, card_id, Some(g)) {
-                return false;
-            }
-        }
-        if self.distinct_names && !Self::claim_distinct_name(card_db, card_id, seen_names) {
-            return false;
-        }
-        if self.timing_condition == Some("appeared_or_moved_this_turn")
-            && !gs.has_card_moved_this_turn(card_id)
-            && !gs.has_card_appeared_this_turn(card_id)
-        {
-            return false;
-        }
-        self.exclude_heart_colors.is_empty()
-            || !Self::heart_set_all_excluded(card_db, card_id, self.exclude_heart_colors)
-    }
-
-    /// Claim `card_id`'s name, so a duplicate-named member is counted once.
-    pub(crate) fn claim_distinct_name(
-        card_db: &CardDatabase,
-        card_id: i16,
-        seen_names: &mut crate::HashSet<String>,
-    ) -> bool {
-        let Some(card) = card_db.get_card(card_id) else {
-            return false;
-        };
-        // `name_key.replace('&', "|")` is exactly `card_name_parts().join("|")`
-        // — split on '&', re-join with '|' — in ONE allocation instead of a
-        // temporary Vec plus the String. This runs per member when counting
-        // distinct names for score. `name_key` always yields at least one part
-        // for a card that exists, so the old empty-parts fallback was dead.
-        let key = card.name_key.replace('&', "|");
-        seen_names.insert(key)
-    }
-
-    /// A member whose every printed heart is excluded does not count, so a
-    /// member with one surviving colour still does.
-    pub(crate) fn heart_set_all_excluded(
-        card_db: &CardDatabase,
-        card_id: i16,
-        excluded: &[String],
-    ) -> bool {
-        card_db
-            .get_card(card_id)
-            .and_then(|card| card.base_heart.as_ref())
-            .is_some_and(|base| {
-                base.hearts
-                    .keys()
-                    .all(|hc| excluded.iter().any(|exc| &hc.to_string() == exc))
-            })
-    }
-}
-
-/// A 「元のスコアがN以上」 qualifier on a required-heart modification.
-pub(crate) struct OriginalScoreFilter<'a> {
-    pub(crate) enabled: bool,
-    pub(crate) count: Option<u8>,
-    pub(crate) operator: Option<&'a str>,
-}
-
-impl OriginalScoreFilter<'_> {
-    /// Does `card_id` clear the original-score threshold? A card with no score,
-    /// or a threshold the text did not fully state, is not filtered out.
-    pub(crate) fn accepts(&self, db: &CardDatabase, card_id: i16) -> bool {
-        if !self.enabled {
-            return true;
-        }
-        let (Some(score), Some(threshold), Some(op)) = (
-            db.get_card(card_id).and_then(|c| c.score),
-            self.count,
-            self.operator,
-        ) else {
-            return true;
-        };
-        crate::ability::util::compare_counts(Some(op), score, threshold)
-    }
-}
-
-
-
 impl AbilityResolver {
     pub fn execute_modify_score(
         &mut self,

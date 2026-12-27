@@ -18,6 +18,120 @@ use alloc::{string::String, vec::Vec};
 
 // ============== PER-UNIT CALCULATION ==============
 
+/// `max` means the requirement is a ceiling rather than an increment, so each
+/// qualifying unit is worth 1 instead of the stated value.
+pub(crate) fn per_unit_base(max: bool, value: u8) -> u8 {
+    if max { 1 } else { value }
+}
+
+/// How many units a 「〜Nにつき」 requirement counts, after the per-unit divisor
+/// and the optional repeat cap.
+pub(crate) fn capped_units(total: u8, per_unit_count: u8, repeat_limit: Option<u8>) -> u8 {
+    let units = total / per_unit_count.max(1);
+    match repeat_limit {
+        Some(cap) => units.min(cap),
+        None => units,
+    }
+}
+
+/// The zone a per-unit requirement counts cards in. Anything unrecognised means
+/// the stage, which is where members live.
+pub(crate) fn per_unit_source_cards(
+    player: &crate::player::Player,
+    location: Option<&str>,
+) -> Vec<i16> {
+    match location {
+        Some("success_live_zone") | Some("success_live_card_zone") => {
+            player.success_live_card_zone.cards.to_vec()
+        }
+        Some("live_card_zone") | Some("live_zone") => player.live_card_zone.cards.to_vec(),
+        _ => player
+            .stage
+            .stage
+            .iter()
+            .filter(|&&id| id != -1)
+            .copied()
+            .collect(),
+    }
+}
+
+/// The cumulative unit criteria shared by modify_score and
+/// modify_required_hearts (exclude self, group, distinct names, timing gate,
+/// excluded heart colours).
+pub(crate) struct PerUnitFilter<'a> {
+    /// The activating card never counts against itself.
+    pub(crate) exclude_self: bool,
+    pub(crate) group: Option<&'a str>,
+    /// Duplicate-named members count once (「名前の異なる『X』のメンバー1人につき」).
+    pub(crate) distinct_names: bool,
+    /// `appeared_or_moved_this_turn` requires the card to have moved or appeared.
+    pub(crate) timing_condition: Option<&'a str>,
+    /// Members whose ENTIRE printed heart set is in this list do not count.
+    pub(crate) exclude_heart_colors: &'a [String],
+}
+
+impl PerUnitFilter<'_> {
+    /// Does `card_id` count as one unit? `seen_names` carries the already-counted
+    /// names across calls for the distinct-names rule.
+    pub(crate) fn accepts(
+        &self,
+        gs: &crate::game_state::GameState,
+        card_db: &CardDatabase,
+        card_id: i16,
+        seen_names: &mut crate::HashSet<String>,
+    ) -> bool {
+        if self.exclude_self && gs.activating_card == Some(card_id) {
+            return false;
+        }
+        if let Some(g) = self.group {
+            if !card_matches_group_str(card_db, card_id, Some(g)) {
+                return false;
+            }
+        }
+        if self.distinct_names && !Self::claim_distinct_name(card_db, card_id, seen_names) {
+            return false;
+        }
+        if self.timing_condition == Some("appeared_or_moved_this_turn")
+            && !gs.has_card_moved_this_turn(card_id)
+            && !gs.has_card_appeared_this_turn(card_id)
+        {
+            return false;
+        }
+        self.exclude_heart_colors.is_empty()
+            || !Self::heart_set_all_excluded(card_db, card_id, self.exclude_heart_colors)
+    }
+
+    /// Claim `card_id`'s name, so a duplicate-named member is counted once.
+    pub(crate) fn claim_distinct_name(
+        card_db: &CardDatabase,
+        card_id: i16,
+        seen_names: &mut crate::HashSet<String>,
+    ) -> bool {
+        let Some(card) = card_db.get_card(card_id) else {
+            return false;
+        };
+        let key = card.name_key.replace('&', "|");
+        seen_names.insert(key)
+    }
+
+    /// A member whose every printed heart is excluded does not count, so a
+    /// member with one surviving colour still does.
+    pub(crate) fn heart_set_all_excluded(
+        card_db: &CardDatabase,
+        card_id: i16,
+        excluded: &[String],
+    ) -> bool {
+        card_db
+            .get_card(card_id)
+            .and_then(|card| card.base_heart.as_ref())
+            .is_some_and(|base| {
+                base.hearts
+                    .keys()
+                    .all(|hc| excluded.iter().any(|exc| &hc.to_string() == exc))
+            })
+    }
+}
+
 /// Dress Code (PL!N-bp8-028-L): the heart COLOURS of the member card just
 /// moved to the waitroom, intersected with the union of heart colours held by
 /// the target player's stage members.
@@ -117,9 +231,9 @@ pub(crate) enum CountSource<'a> {
     LastDrawPositive,
 }
 
-/// Inputs for [`resolve_per_unit`]. `mods: None` = PRINTED cost (Q298) —
-/// every current tally/score caller pins that deliberately; condition
-/// paths that want effective cost pass `Some(&gs.mods)` explicitly (Q304).
+/// Inputs for [`resolve_per_unit`]. The per-unit tally counts PRINTED costs
+/// (Q298); effective cost is only threaded through `GainCountRequest::mods`
+/// for the distinct-cost arm.
 #[derive(Clone, Default)]
 pub(crate) struct PerUnitRequest<'a> {
     pub per_unit: bool,
@@ -132,7 +246,6 @@ pub(crate) struct PerUnitRequest<'a> {
     pub orientation_modifiers: Option<&'a HashMap<i16, crate::core::game_modifiers::CardOrientation>>,
     pub host_card_id: Option<i16>,
     pub group_names: Option<&'a [String]>,
-    pub mods: Option<&'a crate::core::game_modifiers::GameModifiers>,
     pub recently_moved: Option<smallvec::SmallVec<[i16; 4]>>,
     pub last_discard_count: u8,
     pub last_draw_count: u8,
@@ -167,7 +280,7 @@ fn eval_count_source(req: &PerUnitRequest<'_>, source: CountSource<'_>) -> Optio
             let mut colors_found: HashSet<crate::card::HeartColor> = HashSet::default();
             let stage_cards = zone_cards(player, ZoneId::Stage.to_str());
             for &cid in stage_cards {
-                if filter.matches_with_mods(card_db, cid, true, req.mods) {
+                if filter.matches(card_db, cid, true) {
                     if let Some(card) = card_db.get_card(cid) {
                         for color_str in req.heart_colors {
                             let hc = parse_heart_color(color_str);
@@ -199,8 +312,8 @@ fn eval_count_source(req: &PerUnitRequest<'_>, source: CountSource<'_>) -> Optio
             let (cards, is_stage) = per_unit_zone_cards(
                 player, zone, req.state_filter, om, req.host_card_id, filter, true,
             );
-            Some(count_filtered_with_mods(
-                &cards, card_db, filter, req.heart_colors, is_stage, req.mods,
+            Some(count_filtered(
+                &cards, card_db, filter, req.heart_colors, is_stage,
             ))
         }
         CountSource::ZoneScoreSum => {
@@ -217,7 +330,7 @@ fn eval_count_source(req: &PerUnitRequest<'_>, source: CountSource<'_>) -> Optio
             let total: u32 = cards
                 .iter()
                 .copied()
-                .filter(|&cid| filter.matches_with_mods(card_db, cid, is_stage, req.mods))
+                .filter(|&cid| filter.matches(card_db, cid, is_stage))
                 .filter_map(|cid| card_db.get_card(cid).and_then(|c| c.score))
                 .map(u32::from)
                 .sum();
@@ -225,7 +338,7 @@ fn eval_count_source(req: &PerUnitRequest<'_>, source: CountSource<'_>) -> Optio
             Some(total.min(u32::from(u8::MAX)) as u8)
         }
         CountSource::RawZoneCount => {
-            let (player, card_db, om) = (req.player?, req.card_db?, req.orientation_modifiers?);
+            let (player, om) = (req.player?, req.orientation_modifiers?);
             let stage_count = |state: Option<&str>| -> u8 {
                 player
                     .stage
@@ -256,10 +369,7 @@ fn eval_count_source(req: &PerUnitRequest<'_>, source: CountSource<'_>) -> Optio
                         .sum::<usize>()
                         .u8_count(),
                 ),
-                _ => {
-                    let _ = card_db;
-                    None
-                }
+                _ => None,
             }
         }
         CountSource::MemberWithEnergyUnder => {
@@ -683,9 +793,7 @@ pub(crate) fn resolve_per_unit_matching_count(req: &GainCountRequest<'_>) -> u8 
     let effect = req.effect;
     let effective = match req.profile.effective {
         EffectiveTypeMode::LocationOrRaw => effect.location_any().or(req.raw_per_unit_type),
-        EffectiveTypeMode::LocationOrRawOrHand => {
-            effect.location_any().or(req.raw_per_unit_type).map(|s| s).or(Some(ZoneId::Hand.to_str()))
-        }
+        EffectiveTypeMode::LocationOrRawOrHand => effect.location_any().or(req.raw_per_unit_type).or(Some(ZoneId::Hand.to_str())),
         EffectiveTypeMode::RawOnly => req.raw_per_unit_type,
     };
     let mut matching_count = 1;
@@ -704,7 +812,7 @@ pub(crate) fn resolve_per_unit_matching_count(req: &GainCountRequest<'_>) -> u8 
     matching_count
 }
 
-pub fn calculate_per_unit_multiplier(
+fn calculate_per_unit_multiplier(
     per_unit: bool,
     per_unit_type: Option<&str>,
     player: &crate::player::Player,
@@ -752,26 +860,8 @@ pub fn resolve_per_unit_count(
     orientation_modifiers: &HashMap<i16, crate::core::game_modifiers::CardOrientation>,
     host_card_id: Option<i16>,
 ) -> u8 {
-    resolve_per_unit_count_with_mods(per_unit, per_unit_type, player, card_db, filter, heart_colors, state_filter, orientation_modifiers, host_card_id, None)
-}
-
-/// [`resolve_per_unit_count`] with effective cost when supplied (E2).
-#[allow(clippy::too_many_arguments)]
-pub fn resolve_per_unit_count_with_mods(
-    per_unit: bool,
-    per_unit_type: Option<&str>,
-    player: &crate::player::Player,
-    card_db: &CardDatabase,
-    filter: &CardFilter,
-    heart_colors: &[String],
-    state_filter: Option<&str>,
-    orientation_modifiers: &HashMap<i16, crate::core::game_modifiers::CardOrientation>,
-    host_card_id: Option<i16>,
-    mods: Option<&crate::core::game_modifiers::GameModifiers>,
-) -> u8 {
     // Unified-resolver wrapper (E10): UnitGate → HeartColors pseudo-zone →
-    // ZoneTally (host-drop TRUE), terminal 1 on unknown zone. mods=None
-    // (printed cost) at every current caller is deliberate — Q298.
+    // ZoneTally (host-drop TRUE), terminal 1 on unknown zone.
     let req = PerUnitRequest {
         per_unit,
         per_unit_type,
@@ -782,7 +872,6 @@ pub fn resolve_per_unit_count_with_mods(
         state_filter,
         orientation_modifiers: Some(orientation_modifiers),
         host_card_id,
-        mods,
         ..Default::default()
     };
     resolve_per_unit(
@@ -858,12 +947,8 @@ fn per_unit_zone(per_unit_type: Option<&str>) -> Option<&'static str> {
 }
 
 /// The SUM of the printed scores of the cards a per-unit clause matches, for
-/// 「…のスコアの合計Nにつき」.
-///
-/// This is a different quantity from a card tally: four score-1 lives are 4 cards
-/// but only 4 points, and 「合計5につき」 must not fire on them. Reuses the same zone
-/// resolution and the same filter as the tally so the two agree on WHICH cards.
-pub fn resolve_per_unit_score_sum(
+/// 「…のスコアの合計Nにつき」. Used by [`PerUnitArm::ScoreSum`].
+fn resolve_per_unit_score_sum(
     per_unit_type: Option<&str>,
     player: &crate::player::Player,
     card_db: &CardDatabase,
@@ -872,23 +957,6 @@ pub fn resolve_per_unit_score_sum(
     orientation_modifiers: &HashMap<i16, crate::core::game_modifiers::CardOrientation>,
     host_card_id: Option<i16>,
 ) -> u8 {
-    resolve_per_unit_score_sum_with_mods(per_unit_type, player, card_db, filter, state_filter, orientation_modifiers, host_card_id, None)
-}
-
-/// [`resolve_per_unit_score_sum`] with effective cost when supplied (E2).
-#[allow(clippy::too_many_arguments)]
-pub fn resolve_per_unit_score_sum_with_mods(
-    per_unit_type: Option<&str>,
-    player: &crate::player::Player,
-    card_db: &CardDatabase,
-    filter: &CardFilter,
-    state_filter: Option<&str>,
-    orientation_modifiers: &HashMap<i16, crate::core::game_modifiers::CardOrientation>,
-    host_card_id: Option<i16>,
-    mods: Option<&crate::core::game_modifiers::GameModifiers>,
-) -> u8 {
-    // Unified-resolver wrapper (E10): NO UnitGate, terminal 0 on unknown
-    // zone — both preserved divergences vs the tally.
     let req = PerUnitRequest {
         per_unit_type,
         player: Some(player),
@@ -897,7 +965,6 @@ pub fn resolve_per_unit_score_sum_with_mods(
         state_filter,
         orientation_modifiers: Some(orientation_modifiers),
         host_card_id,
-        mods,
         ..Default::default()
     };
     resolve_per_unit(&req, &[CountSource::ZoneScoreSum], 0)
@@ -967,7 +1034,7 @@ pub(crate) fn count_filtered_with_mods(
 /// falling back to last_cost_discard_count when no recent moves are tracked.
 /// This is the correct behavior for both draw and gain_resource — they should
 /// count only cards moved by the current cost/effect batch, not the full waitroom.
-pub fn resolve_discard_per_unit_count(
+fn resolve_discard_per_unit_count(
     recently_moved: Option<&SmallVec<[i16; 4]>>,
     last_discard_count: u8,
     card_db: &CardDatabase,

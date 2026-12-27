@@ -14,7 +14,6 @@ impl GameState {
     /// (shadows the scalars), exactly as the historical arms behaved.
     fn moved_count_request<'a>(
         &'a self,
-        _moved_cards: &'a [i16],
         last_draw_count: u8,
     ) -> crate::ability::util::PerUnitRequest<'a> {
         crate::ability::util::PerUnitRequest {
@@ -103,7 +102,7 @@ impl GameState {
                 // guard the fallbacks below read the 起動's discarded card and
                 // drew one card for a cost that was never paid.
                 use crate::ability::util::CountSource::*;
-                let req = self.moved_count_request(moved_cards, last_draw_count);
+                let req = self.moved_count_request(last_draw_count);
                 crate::ability::util::resolve_per_unit(
                     &req,
                     &[
@@ -117,7 +116,7 @@ impl GameState {
             }
             Some("previous_draw") => {
                 use crate::ability::util::CountSource::*;
-                let req = self.moved_count_request(moved_cards, last_draw_count);
+                let req = self.moved_count_request(last_draw_count);
                 crate::ability::util::resolve_per_unit(
                     &req,
                     &[LastDrawPositive, RawLen { pool: req.recently_moved.as_deref() }],
@@ -176,7 +175,7 @@ impl GameState {
                 // shadows a non-empty moved_cards). Preserved verbatim;
                 // the precedence is now visible data, not hidden control flow.
                 use crate::ability::util::CountSource::*;
-                let req = self.moved_count_request(moved_cards, last_draw_count);
+                let req = self.moved_count_request(last_draw_count);
                 crate::ability::util::resolve_per_unit(
                     &req,
                     &[

@@ -3,25 +3,45 @@
 //! `specify_heart_color` and `choose_required_hearts`.
 //!
 //! `docs/ABILITY_MATRIX.md`, "modify required hearts". The per-unit
-//! arithmetic they share with `modify_score` stays in `score.rs`.
+//! arithmetic they share with `modify_score` stays in `ability/util/per_unit.rs`.
 use crate::core::constants::CountCast;
 
 use super::super::resolver::AbilityResolver;
 use super::super::types::{Choice};
 use super::super::util;
-
-use crate::card::{AbilityEffect};
-
+use super::super::util::{capped_units, per_unit_base, per_unit_source_cards, PerUnitFilter};
+use crate::card::{AbilityEffect, CardDatabase};
 use crate::game_state::GameState;
-
-
-
 #[cfg(feature = "no_std")]
 use alloc::{
     string::{String, ToString},
     vec::Vec,
 };
-use super::score::{PerUnitFilter, OriginalScoreFilter, capped_units, per_unit_base, per_unit_source_cards};
+
+/// A 「元のスコアがN以上」 qualifier on a required-heart modification.
+pub(crate) struct OriginalScoreFilter<'a> {
+    pub(crate) enabled: bool,
+    pub(crate) count: Option<u8>,
+    pub(crate) operator: Option<&'a str>,
+}
+
+impl OriginalScoreFilter<'_> {
+    /// Does `card_id` clear the original-score threshold? A card with no score,
+    /// or a threshold the text did not fully state, is not filtered out.
+    pub(crate) fn accepts(&self, db: &CardDatabase, card_id: i16) -> bool {
+        if !self.enabled {
+            return true;
+        }
+        let (Some(score), Some(threshold), Some(op)) = (
+            db.get_card(card_id).and_then(|c| c.score),
+            self.count,
+            self.operator,
+        ) else {
+            return true;
+        };
+        crate::ability::util::compare_counts(Some(op), score, threshold)
+    }
+}
 
 impl AbilityResolver {
 
