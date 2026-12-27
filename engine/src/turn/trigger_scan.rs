@@ -263,6 +263,7 @@ impl super::TurnEngine {
     }
 
     pub fn trigger_live_start_abilities(game_state: &mut GameState, player_id: &str) {
+        let _action_guard = crate::core::runtime_flags::EngineActionGuard::enter();
         // 登場 abilities dated 「相手のライブ開始時」 park a required-heart
         // increase when they resolve. Apply it BEFORE scanning any live-start
         // ability: the 「1枚」 scope must be read from the live zone at this
@@ -457,12 +458,14 @@ impl super::TurnEngine {
     }
 
     pub fn trigger_auto_abilities_for_player(game_state: &mut GameState, player_id: &str) {
+        let _action_guard = crate::core::runtime_flags::EngineActionGuard::enter();
         log::trace!("[AUTO_SCAN] checking stage for player {}", player_id);
         // Delegate to GameState's method, which handles the scan + enqueue
         game_state.trigger_auto_abilities_for_player(player_id);
     }
 
     pub fn trigger_live_success_abilities(game_state: &mut GameState, player_id: &str) {
+        let _action_guard = crate::core::runtime_flags::EngineActionGuard::enter();
         // Evaluate constant modify_required_hearts abilities on cards in the
         // success_live_card_zone before checking live success conditions.
         game_state.evaluate_success_zone_constant_abilities();

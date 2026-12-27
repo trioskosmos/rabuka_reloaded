@@ -79,6 +79,11 @@ pub struct Trace {
     /// Depth of direct fixture-op trace hooks; outer enter emits pre-state +
     /// `A <op>`, outer leave emits the post-state `S` block.
     direct_op_depth: Cell<u32>,
+    /// A direct `trigger_auto_idx` op just queued work that a following direct
+    /// `process_pending` op may resolve. Without an armed trigger, a
+    /// `process_pending` after an untraced scan/fixture has no C-side queue and
+    /// must not be emitted as a partial op.
+    direct_trigger_armed: Cell<bool>,
 }
 
 impl Trace {
@@ -103,6 +108,7 @@ impl Trace {
             last_fp: RefCell::new(Vec::new()),
             recalc_depth: Cell::new(0),
             direct_op_depth: Cell::new(0),
+            direct_trigger_armed: Cell::new(false),
         });
         if tr.path.is_some() {
             install_recompute_hook();
@@ -714,6 +720,17 @@ pub fn direct_op_enter(state: &GameState, op: &str) {
     }
     if tr.since_action.get() {
         return;
+    }
+    if rabuka_engine::core::runtime_flags::in_engine_action() {
+        return;
+    }
+    if op.starts_with("process_pending") {
+        if !tr.direct_trigger_armed.get() {
+            return;
+        }
+        tr.direct_trigger_armed.set(false);
+    } else if op.starts_with("trigger_auto") {
+        tr.direct_trigger_armed.set(true);
     }
     let lines = canonical_lines_of(&state.card_database, state);
     if lines != *tr.last_fp.borrow() {

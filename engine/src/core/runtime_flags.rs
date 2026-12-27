@@ -44,6 +44,45 @@ thread_local! {
     pub static TRACE_DIRECT_LEAVE_HOOK:
         std::cell::RefCell<Option<fn(&crate::core::game_state::GameState)>> =
         const { std::cell::RefCell::new(None) };
+
+    /// Depth of an untraced public engine action (direct test calls to
+    /// TurnEngine::*/trigger scans). Direct fixture hooks stay silent inside
+    /// this scope; without it a `process_pending` called halfway through an
+    /// untraced TurnEngine action emitted a partial `A` op that C could not
+    /// reproduce (false DIVERGED). Trace-only: no engine behavior changes.
+    static ENGINE_ACTION_DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// Trace-only RAII marker for a public engine action entry point.
+pub struct EngineActionGuard;
+
+impl EngineActionGuard {
+    #[inline]
+    pub fn enter() -> Self {
+        #[cfg(not(feature = "no_std"))]
+        ENGINE_ACTION_DEPTH.with(|d| d.set(d.get().saturating_add(1)));
+        Self
+    }
+}
+
+impl Drop for EngineActionGuard {
+    #[inline]
+    fn drop(&mut self) {
+        #[cfg(not(feature = "no_std"))]
+        ENGINE_ACTION_DEPTH.with(|d| d.set(d.get().saturating_sub(1)));
+    }
+}
+
+#[inline]
+pub fn in_engine_action() -> bool {
+    #[cfg(not(feature = "no_std"))]
+    {
+        ENGINE_ACTION_DEPTH.with(|d| d.get() > 0)
+    }
+    #[cfg(feature = "no_std")]
+    {
+        false
+    }
 }
 
 /// Fire the Trace-v2 recompute hook (no-op outside trace mode).

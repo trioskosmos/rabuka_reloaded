@@ -406,6 +406,7 @@ impl super::TurnEngine {
     }
 
     pub fn advance_phase(game_state: &mut GameState) {
+        let _action_guard = crate::core::runtime_flags::EngineActionGuard::enter();
         #[cfg(not(feature = "no_std"))]
         let _t = crate::timer::Timer::start("advance_phase");
         debug_assert!(

@@ -1333,6 +1333,7 @@ impl TurnEngine {
     }
 
     pub fn execute_live_victory_determination(game_state: &mut GameState) {
+        let _action_guard = crate::core::runtime_flags::EngineActionGuard::enter();
         Self::apply_deferred_reyell(game_state);
 
         game_state.evaluate_success_zone_constant_abilities();
@@ -1668,6 +1669,7 @@ impl TurnEngine {
         player1_won: bool,
         player2_won: bool,
     ) {
+        let _action_guard = crate::core::runtime_flags::EngineActionGuard::enter();
         let p1_id = game_state.player1.id.clone();
         let p2_id = game_state.player2.id.clone();
         let p1_cards = game_state.player1.live_card_zone.cards.len();

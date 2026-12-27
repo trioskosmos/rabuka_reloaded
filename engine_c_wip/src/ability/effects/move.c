@@ -1303,6 +1303,23 @@ int rb_move_gate_optional_source(GameState *g, int actor, const AbilityEffect *e
     if (!g || !e || !zone_str) return 0;
     if (!e->is_optional) return 0;
     if (!rb_move_optional_gate_source(zone_str)) return 0;
+    /* Rust move/selection.rs:241-263 ask_optional_move_gate: do not offer the
+       pay/skip gate when the source zone is empty. Without this HOT PASSION!!
+       (optional energy_deck -> energy_zone) offered SelectTarget:0 on an
+       empty energy deck; the Rust engine skips the gate and resolves nothing. */
+    {
+        int pl = actor;
+        if (e->target && !strcmp(e->target, "opponent")) pl = actor ^ 1;
+        if (pl < 0 || pl > 1) return 0;
+        const RbPlayer *P = &g->p[pl];
+        int available = 1;
+        if (!strcmp(zone_str, "energy_deck")) available = P->energy_deck.n;
+        else if (!strcmp(zone_str, "deck") || !strcmp(zone_str, "deck_top") ||
+                 !strcmp(zone_str, "deck_bottom")) available = P->deck.n;
+        else if (!strcmp(zone_str, "energy") || !strcmp(zone_str, "energy_zone"))
+            available = P->energy.n;
+        if (available == 0) return 0;
+    }
     /* Park the accepted move so the pay/skip answer can run it: Rust parks the
        remaining actions in the entry's pending_actions and resume_pending_actions
        re-executes the move, whose gate is then skipped because the entry carries
@@ -5068,7 +5085,8 @@ int rb_move_ask_optional_move_gate(GameState *g, int actor, AbilityEffect *e,
     int available = 0;
     if (!strcmp(source_zone_str, "energy_deck")) available = P->energy_deck.n;
     else if (!strcmp(source_zone_str, "deck") || !strcmp(source_zone_str, "deck_top") || !strcmp(source_zone_str, "deck_bottom")) available = P->deck.n;
-    else if (!strcmp(source_zone_str, "energy")) available = P->energy.n;
+    else if (!strcmp(source_zone_str, "energy") ||
+             !strcmp(source_zone_str, "energy_zone")) available = P->energy.n;
     else available = 1;
     if (available == 0) return 0;
     (void)desc_ja;

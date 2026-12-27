@@ -190,6 +190,7 @@ impl super::TurnEngine {
         use_baton_touch: Option<bool>,
         ability_index: Option<usize>,
     ) -> Result<(), String> {
+        let _action_guard = crate::core::runtime_flags::EngineActionGuard::enter();
         #[cfg(not(feature = "no_std"))]
         let _t = crate::timer::Timer::start("execute_main_phase_action");
         // UseAbility must check activation legality independently  Enever
@@ -824,6 +825,7 @@ impl super::TurnEngine {
         card_id: Option<i16>,
         card_indices: Option<smallvec::SmallVec<[usize; 2]>>,
     ) -> Result<(), String> {
+        let _action_guard = crate::core::runtime_flags::EngineActionGuard::enter();
         if game_state.pending_loop_protocol.is_some() {
             let choice = game_state
                 .pending_loop_protocol
@@ -2175,6 +2177,7 @@ impl super::TurnEngine {
     }
 
     pub fn check_timing(game_state: &mut GameState) {
+        let _action_guard = crate::core::runtime_flags::EngineActionGuard::enter();
         #[cfg(not(feature = "no_std"))]
         let _t = crate::timer::Timer::start("check_timing");
         #[cfg(feature = "alloc_tracker")]

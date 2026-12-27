@@ -4,10 +4,10 @@ The behavioural oracle for the C port is **the Rust test corpus executed with `R
 
 ## 1. Current measured state
 
-Last recorded sweep: `report_direct_ops2` on the current working tree, 5,999 trace files, host AST-only (`-DRB_NO_FLAT_ISA`):
+Last recorded sweep: `report_direct_ops4` on the current working tree, 5,999 trace files, host AST-only (`-DRB_NO_FLAT_ISA`):
 
-- **4,838 PASS / 763 DIVERGED / 47 PARTIAL / 351 SETUP_ONLY**, 0 crashes
-- `actions_ok=30,652`, `actions_fail=1,588`, `ar_mismatch=25`, `sync_bad=25`, `checks_ok=115`, `checks_fail=9`, `blocked_steps=123`, `resyncs=1,724`
+- **4,875 PASS / 419 DIVERGED / 228 PARTIAL / 477 SETUP_ONLY**, 0 crashes
+- `actions_ok=30,476`, `actions_fail=785`, `ar_mismatch=25`, `sync_bad=16`, `checks_ok=115`, `checks_fail=9`, `blocked_steps=492`, `resyncs=1,282`
 - Rust corpus: `6,532 passed, 0 failed` (full gate green after Stage 1 hooks)
 - Prior baseline (`report_r4c_misc`): 4,668 PASS / 326 DIVERGED / 411 PARTIAL / 594 SETUP_ONLY
 
