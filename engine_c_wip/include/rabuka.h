@@ -1767,6 +1767,9 @@ void            rb_choice_set_variant(RbChoice *ch, uint8_t variant);
 #define RB_RESOLVER_NAMES_CAP 16
 #define RB_RESOLVER_NAME_LEN  64
 #define RB_RESOLVER_LIST_CAP  16
+/* Worst case choice_offer_sig: "skip=1;" (7) + "[0]" (3) + description
+   (char[512], 511 printable) + NUL = 522, rounded up to 544. */
+#define RB_CHOICE_SIG_MAX     544
 
 typedef struct RbResolverOwner {
     int root_effect_id;
@@ -1824,6 +1827,10 @@ typedef struct RbResolverSelection {
 } RbResolverSelection;
 
 typedef struct RbResolverCarried {
+    /* Rust Carried.last_offered_sig (resolver.rs:322): dedup signature of the
+       last choice_offered log entry, owned by the resolver's lifetime. */
+    char    last_offered_sig[RB_CHOICE_SIG_MAX];
+    int8_t  has_last_offered_sig;
     int8_t  last_move_moved_any; /* -1 none, 0 false, 1 true */
     int     last_action_result;
     RbFormationSlot formation_plan[RB_STAGE_SIZE];

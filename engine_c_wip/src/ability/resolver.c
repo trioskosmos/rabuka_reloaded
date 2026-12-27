@@ -218,23 +218,6 @@ int rb_condition_get_positions_characters(const Condition *c);
 /* ── Card helpers ── */
 int rb_card_has_blade_heart(const Card *c);
 
-/* ── Globals mirroring AbilityResolver fields not in GameState ── */
-static Ability g_current_ability;
-static int     g_current_ability_valid = 0;
-static int     g_current_ability_idx = -1;
-static int     g_activating_card_id = -1;
-/* The dedup signature buffer must be able to hold the WORST CASE the writer can
-   produce, or the signature truncates and two different offers that share a long
-   prefix compare equal -- `last_offered_sig` would then suppress a prompt it
-   should have shown. Worst case: "skip=1;" (7) + "[0]" (3) + the whole
-   `RbChoice::description` (char[512], so 511 chars) + NUL = 522. The old `char
-   sig[512]` / `static char g_last_offered_sig[512]` were both one byte too small
-   for that, which is what gcc's -Wformat-truncation at :243 was pointing at
-   (up to 515 bytes into the 505 that remain after the "skip=N;" prefix). */
-#define RB_CHOICE_SIG_MAX 544
-static char    g_last_offered_sig[RB_CHOICE_SIG_MAX] = {0};
-static int     g_has_last_sig = 0;
-
 /* ── Helpers ── */
 
 /* effect helpers: read extra_kv by key (mirrors effect.*_any()) */
@@ -508,13 +491,16 @@ void rb_resolver_store_pending_choice(GameState *g) {
     g->queue.has_pending = 1;
     g->queue.snapshot_requested = 1;
     g->queue.state = RB_QUEUE_AWAITING_CHOICE;
-    /* Dedup last_offered_sig (mirrors Rust last_offered_sig) */
+    /* Rust Carried.last_offered_sig (resolver.rs:996-999): the dedup signature
+       lives on the resolver, not in file-static storage. */
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!r) return;
     char sig[RB_CHOICE_SIG_MAX];
     choice_offer_sig(&g->queue.pending, sig, sizeof(sig));
-    if (g_has_last_sig && !strcmp(sig, g_last_offered_sig)) return;
-    strncpy(g_last_offered_sig, sig, sizeof(g_last_offered_sig)-1);
-    g_last_offered_sig[sizeof(g_last_offered_sig)-1] = '\0';
-    g_has_last_sig = 1;
+    if (r->carried.has_last_offered_sig && !strcmp(sig, r->carried.last_offered_sig)) return;
+    strncpy(r->carried.last_offered_sig, sig, sizeof(r->carried.last_offered_sig)-1);
+    r->carried.last_offered_sig[sizeof(r->carried.last_offered_sig)-1] = '\0';
+    r->carried.has_last_offered_sig = 1;
     /* In Rust this pushes choice_offered structured log and debug trace; C logs via rule_log elsewhere */
     if (rb_ability_debug_enabled()) {
         /* log pending choice at debug level - part of fix, stays as diagnostic */
@@ -1151,36 +1137,36 @@ static void record_ability_use_guarded(GameState *g, int card_id, int ability_id
 /* Rust keeps `use_limit_recorded` on the ENTRY, so one activation records one
    use. The C entry flag covers the queued path, but on the no-entry path the
    same activation records at several sites (measured [USE_REC] cid=1417
-   idx=1 before=0 then before=1). This pair is the last recorded key; it is
-   reset per top-level resolution in rb_resolve_ability, so separate
-   activations still record separately. */
-static int s_last_use_cid = -1;
-static int s_last_use_idx = -1;
+   idx=1 before=0 then before=1). This pair is the last recorded key for ONE
+   activation; it lives on the C stack of rb_resolve_ability, so nested
+   resolutions naturally have their own scope with no save/restore statics. */
+typedef struct { int cid; int idx; } RbUseKey;
 
 /* Record ONE use for this activation: the first site wins, later sites for the
    same (card, ability) are no-ops. */
-static int use_record_once(GameState *g, int cid, int idx) {
+static int use_record_once(GameState *g, int cid, int idx, RbUseKey *last) {
     if (!g || cid < 0) return 0;
-    if (s_last_use_cid == cid && s_last_use_idx == idx) return 0;
+    if (last->cid == cid && last->idx == idx) return 0;
     int before = rb_use_count(&g->queue, cid, idx, g->turn);
     rb_record_ability_use(g, cid, idx);
     int after = rb_use_count(&g->queue, cid, idx, g->turn);
-    if (after > before) { s_last_use_cid = cid; s_last_use_idx = idx; }
+    if (after > before) { last->cid = cid; last->idx = idx; }
     return after > before;
 }
 /* The guarded variant decides internally whether a use is spent; the key is
    only claimed when the count really moved. */
 static void use_record_guarded_once(GameState *g, int cid, int idx, int turn,
-                                    const Ability *ab) {
+                                    const Ability *ab, RbUseKey *last) {
     if (!g || cid < 0) return;
-    if (s_last_use_cid == cid && s_last_use_idx == idx) return;
+    if (last->cid == cid && last->idx == idx) return;
     int before = rb_use_count(&g->queue, cid, idx, turn);
     record_ability_use_guarded(g, cid, idx, turn, ab, 0);
     if (rb_use_count(&g->queue, cid, idx, turn) > before) {
-        s_last_use_cid = cid; s_last_use_idx = idx;
+        last->cid = cid; last->idx = idx;
     }
 }
-static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int ability_idx, int host_cid, int *resolved) {
+static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int ability_idx,
+                                int host_cid, int *resolved, RbUseKey *last_use) {
     if (resolved) *resolved = 0;
     if (!g || !ab) return 0;
     if (rb_ability_debug_enabled() && host_cid == 1049)
@@ -1218,12 +1204,6 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
     /* resolver.rs:1316 */
     rb_abdebug_ability(&dbg, card_name, card_no, card_id, ab);
 
-    /* initialize resolver globals (mirrors Rust self.current_ability etc.) */
-    g_current_ability = *ab; /* shallow copy of strings */
-    g_current_ability_valid = 1;
-    g_current_ability_idx = ability_idx;
-    g_activating_card_id = host_cid;
-
     /* compute ability_key = (host_cid, ability_idx, g->turn) for use-limit recording */
     int ability_key_valid = (host_cid >= 0);
     int ability_key_cid = host_cid;
@@ -1237,7 +1217,6 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
             char msg[128];
             snprintf(msg, sizeof(msg), "Ability already used %d of %d times this turn", used, ab->use_limit);
             push_ability_result(g, "skipped", msg);
-            g_current_ability_valid = 0;
             return 0;
         }
     }
@@ -1246,7 +1225,6 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
     if (host_cid >= 0) {
         if (!check_keywords(g, ab, host_cid)) {
             push_ability_result(g, "position_fail", "Activation keywords not satisfied");
-            g_current_ability_valid = 0;
             return 0;
         }
     }
@@ -1260,7 +1238,7 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
         int inserted_index = -1;
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_VAR(AbilityEffect, eff_cost_heap);
-        if (!eff_cost_heap) { g_current_ability_valid = 0; return 0; }
+        if (!eff_cost_heap) return 0;
         apply_modify_cost_to_ability_cost_into(g, ab->cost, ab, &inserted_index, eff_cost_heap);
 #define eff_cost (*eff_cost_heap)
 #else
@@ -1281,7 +1259,6 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
                push_ability_result is used rather than a second invented one. */
             rb_abdebug_p(&dbg, "RESULT", "COST FAILED: cost payment failed");
             push_ability_result(g, "cost_fail", "cost payment failed");
-            g_current_ability_valid = 0;
             return 0;
         }
         /* resolver.rs:1113 — `dbg.p("RESULT", "cost paid")`, emitted on the
@@ -1312,7 +1289,6 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
             }
             rb_resolver_store_pending_choice(g);
             if (resolved) *resolved = 1;
-            g_current_ability_valid = 0;
             return 1;
         }
     }
@@ -1324,7 +1300,7 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
     int is_optional_effect = ab->effect && ab->effect->is_optional;
     if (!cost_already_paid && !g->queue.has_pending && !is_cond_opt && !is_optional_effect) {
         if (ability_key_valid) {
-            use_record_guarded_once(g, ability_key_cid, ability_key_idx, ability_key_turn, ab);
+            use_record_guarded_once(g, ability_key_cid, ability_key_idx, ability_key_turn, ab, last_use);
         }
     }
 
@@ -1342,7 +1318,6 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
         }
         rb_resolver_store_pending_choice(g);
         if (resolved) *resolved = 1;
-        g_current_ability_valid = 0;
         return 1;
     }
 
@@ -1351,7 +1326,6 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
         char err[128] = {0};
         if (!check_post_cost_position_keywords(g, ab, host_cid, err, sizeof(err))) {
             push_ability_result(g, "position_fail", NULL);
-            g_current_ability_valid = 0;
             if (resolved) *resolved = 1;
             return 1; /* Ok(()) but effect skipped */
         }
@@ -1369,7 +1343,6 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
     if (cost_was_skipped) {
         if (cur2 >= 0 && cur2 < g->queue.n_entries) g->queue.entries[cur2].effect_started = 1;
         push_ability_result(g, "skipped", "optional cost not paid");
-        g_current_ability_valid = 0;
         if (resolved) *resolved = 1;
         return 1;
     }
@@ -1385,13 +1358,12 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
                 /* For 起動 abilities, the player deliberately paid the cost,
                    so the attempt counts toward the turn limit. */
                 if (ab->use_limit >= 0 && ability_is_activation(ab) && host_cid >= 0) {
-                    use_record_once(g, host_cid, ability_idx);
+                    use_record_once(g, host_cid, ability_idx, last_use);
                 }
                 /* resolver.rs:1183 — `dbg.p("RESULT", "effect condition not met
                    — skipped")`, on the `!passed` arm of run_ability_effect. */
                 rb_abdebug_p(&dbg, "RESULT", "effect condition not met \xE2\x80\x94 skipped");
                 push_ability_result(g, "failure", NULL);
-                g_current_ability_valid = 0;
                 if (resolved) *resolved = 1;
                 return 1;
             }
@@ -1420,7 +1392,7 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
                 if (!strcmp(g->queue.pending.target, "position|destination") && is_optional_effect) skip_use = 1;
             }
             if (host_cid >= 0 && ab->use_limit >= 0 && !skip_use) {
-                use_record_once(g, host_cid, ability_idx);
+                use_record_once(g, host_cid, ability_idx, last_use);
             }
             /* Mark effect as started when a pending choice comes from effect execution (not cost) */
             int is_paid = cost_already_paid;
@@ -1433,7 +1405,6 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
             }
             rb_resolver_store_pending_choice(g);
             if (resolved) *resolved = 1;
-            g_current_ability_valid = 0;
             return 1;
         }
         /* resolver.rs:1202 — `dbg.p("RESULT", "effect applied")`, guarded in
@@ -1448,7 +1419,7 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
        no-entry path has no entry flag to dedupe it); skip a second record for
        the same (card, ability). */
     if (!cost_already_paid && host_cid >= 0 && ab->use_limit >= 0) {
-        use_record_guarded_once(g, host_cid, ability_idx, ability_key_turn, ab);
+        use_record_guarded_once(g, host_cid, ability_idx, ability_key_turn, ab, last_use);
     }
     if (ability_key_valid && ab->use_limit >= 0) {
         int is_cond_opt2 = ab->effect && rb_effect_action_type(ab->effect) == RB_ACTION_CONDITIONAL_ON_OPTIONAL;
@@ -1457,11 +1428,9 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
             if (ab->effect) guard_ok = rb_can_activate_effect(g, actor, ab->effect, host_cid);
         }
         if (guard_ok)
-            use_record_once(g, ability_key_cid, ability_key_idx);
+            use_record_once(g, ability_key_cid, ability_key_idx, last_use);
     }
 
-    g_current_ability_valid = 0;
-    g_activating_card_id = -1;
     if (resolved) *resolved = 1;
     return 1;
 }
@@ -1503,13 +1472,10 @@ int rb_activation_condition_ok(GameState *g, int actor, const AbilityEffect *e, 
 }
 
 int rb_resolve_ability(GameState *g, int actor, const Ability *ab, int ability_idx, int host_cid, int *resolved) {
-    /* One activation = one use. Save/restore rather than clear: a nested
-       resolution (an effect activating another ability) must not clobber its
-       caller's scope on return. */
-    int saved_cid = s_last_use_cid, saved_idx = s_last_use_idx;
-    s_last_use_cid = -1; s_last_use_idx = -1;
-    int r = resolve_ability_body(g, actor, ab, ability_idx, host_cid, resolved);
-    s_last_use_cid = saved_cid; s_last_use_idx = saved_idx;
+    /* One activation = one use, scoped to this stack frame so a nested
+       resolution cannot clobber its caller's dedupe key. */
+    RbUseKey last_use = { -1, -1 };
+    int r = resolve_ability_body(g, actor, ab, ability_idx, host_cid, resolved, &last_use);
     rb_abdebug_flush_to_rule_log(NULL);
     rb_abdebug_flush_to_structured_log(NULL);
     return r;
