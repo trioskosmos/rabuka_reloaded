@@ -308,49 +308,6 @@ int rb_clear_gained_abilities_for_card(GameState *g, int card_id) {
     return dropped;
 }
 
-/* Mirror the `s if s.starts_with("gain_ability:")` arm of
-   GameState::revert_expired_effect (abilities.rs:3127-3152) together with the
-   `expired_gain_ability` bookkeeping of check_expired_effects
-   (abilities.rs:3211-3249).
-
-   Rust, per expiring gained-ability effect:
-     * reverts the immediately-applied per-card score modifier (a live_total
-       gain was never applied per card — it lives in the
-       p*_constant_total_score_bonus accumulator and dies with the entry), and
-     * calls clear_gained_abilities_for_card(card_id) — PER CARD, not per index,
-       which is what unwinds the paths that register several abilities at once;
-     * sets the `expired_gain_ability` flag, and check_expired_effects finishes
-       with `if expired_gain_ability { self.recalculate_constants() }` so the
-       cached 常時 total is re-derived AFTER the registration is gone.
-
-   `which` is the C expiry class already used by rb_check_expired_effects:
-   0 = everything, RB_TEMP_LIVE_END = live-scoped, RB_TEMP_TURN_END = turn-scoped.
-   Returns 1 when a registration was dropped (i.e. constants were re-derived). */
-int rb_expire_gained_abilities(GameState *g, int which) {
-    if (!g) return 0;
-    int changed = 0;
-    /* Reverse order, like Rust's `expired_indices.into_iter().rev()`, so an
-       index stays valid while earlier entries are removed. */
-    for (int i = g->n_temp_effects - 1; i >= 0; i--) {
-        const RbTempEffect *te = &g->temp_effects[i];
-        if (te->gained_card_id < 0) continue;
-        int expire = (which == 0) ||
-                     (which == 1 && te->dur == RB_TEMP_LIVE_END) ||
-                     (which == 2 && te->dur == RB_TEMP_TURN_END);
-        if (!expire) continue;
-        /* abilities.rs:3141-3148 — undo the immediate per-card application.
-           `score` is the amount the registration applied (ability.c:302 stores
-           gain_value(inner), zeroed for a live_total grant), so reverting it is
-           symmetric with the apply and is a no-op for live_total grants. */
-        if (te->score != 0 && te->card_id >= 0)
-            rb_mods_add_score(&g->mods, te->card_id, -te->score);
-        if (rb_clear_gained_abilities_for_card(g, te->gained_card_id) > 0)
-            changed = 1;
-    }
-    if (changed) rb_recalc_constants(g);
-    return changed;
-}
-
 int rb_register_gained_ability(GameState *g, int card_id, const Ability *ability) {
     if (!g || card_id < 0) return -1;
     return rb_add_gained_ability(g, (uint32_t)card_id, ability);
@@ -487,67 +444,6 @@ int rb_try_add_ability_invalidation(GameState *g, int card_id, const char *trigg
 
 /* ── collect_constant_ids_for ──────────────────────────────────────── */
 
-typedef struct { int card_id; int ability_idx; } RbConstantIdPair;
-
-static int rb_collect_constant_ids_for(const GameState *g,
-                                       const int *cids, int n,
-                                       RbConstantIdPair *out, int max) {
-    if (!g || !cids || !out || max <= 0) return 0;
-    int count = 0;
-    for (int i = 0; i < n; i++) {
-        int cid = cids[i];
-        if (cid < 0) continue;
-        int nab = rb_card_num_abilities((uint32_t)cid);
-        for (int a = 0; a < nab; a++) {
-            if (!(rb_card_ability_flags((uint32_t)cid, a) & RB_ABFLAG_CONSTANT)) continue;
-            Ability ab;
-            if (!rb_decode_card_ability((uint32_t)cid, a, &ab)) continue;
-            if (constant_pair_matches(&ab) && ab.effect) {
-                if (count < max) {
-                    out[count].card_id = cid;
-                    out[count].ability_idx = a;
-                    count++;
-                }
-            }
-            rb_free_ability(&ab);
-        }
-        int ng = rb_card_num_gained_abilities_internal(g, (uint32_t)cid);
-        for (int gidx = 0; gidx < ng; gidx++) {
-            const Ability *gab = rb_card_gained_ability_internal(g, (uint32_t)cid, gidx);
-            if (gab && constant_pair_matches(gab) && gab->effect) {
-                if (count < max) {
-                    out[count].card_id = cid;
-                    out[count].ability_idx = RB_GAINED_ABILITY_INDEX_BASE + gidx;
-                    count++;
-                }
-            }
-        }
-    }
-    return count;
-}
-
-int rb_collect_constant_hand_effect_ids(const GameState *g,
-                                        RbConstantIdPair *out, int max) {
-    if (!g) return 0;
-    int ids[RB_MAX_HAND * 2];
-    int n = 0;
-    for (int i = 0; i < g->p[0].hand.n && n < (int)(sizeof(ids)/sizeof(ids[0])); i++)
-        ids[n++] = g->p[0].hand.cards[i];
-    for (int i = 0; i < g->p[1].hand.n && n < (int)(sizeof(ids)/sizeof(ids[0])); i++)
-        ids[n++] = g->p[1].hand.cards[i];
-    return rb_collect_constant_ids_for(g, ids, n, out, max);
-}
-
-static int rb_stage_card_ids(const GameState *g, int *out_ids, int max);
-
-int rb_collect_constant_stage_effect_ids(const GameState *g,
-                                         RbConstantIdPair *out, int max) {
-    if (!g) return 0;
-    int ids[RB_STAGE_SIZE * 2];
-    int n = rb_stage_card_ids(g, ids, RB_STAGE_SIZE * 2);
-    return rb_collect_constant_ids_for(g, ids, n, out, max);
-}
-
 /* ── Constant ability resolution ───────────────────────────────────── */
 
 const AbilityEffect *rb_resolve_constant_ability(const GameState *g, int card_id, int ability_idx) {
@@ -600,7 +496,7 @@ int rb_can_place_card_in_zone(const GameState *g, int cid, const char *zone) {
         Ability ab;
         if (!rb_decode_card_ability((uint32_t)cid, a, &ab)) continue;
         int is_constant = constant_pair_matches(&ab);
-        if (zone && strstr(zone, "success"))
+        if (rb_ability_debug_enabled() && zone && strstr(zone, "success"))
             fprintf(stderr, "[CAN_PLACE_DECODE] cid=%d ability=%d constant=%d trigger=%s action=%s dest=%s\n",
                     cid, a, is_constant, ab.triggers ? ab.triggers : "-",
                     ab.effect && rb_effect_action_str(ab.effect) ? rb_effect_action_str(ab.effect) : "-",
@@ -613,8 +509,9 @@ int rb_can_place_card_in_zone(const GameState *g, int cid, const char *zone) {
             { const char *rb_xv = rb_effect_extra_any(e, (const char *const[]){"destination", "restricted_destination"}, 2); if (rb_effect_has_extra_any(e, (const char *const[]){"destination", "restricted_destination"}, 2)) dest = rb_xv; }
             if (rb_effect_action_type(e) == RB_ACTION_RESTRICTION && rtype && !strcmp(rtype, "cannot_place") &&
                 dest && zone_eq(dest, zone)) {
-                fprintf(stderr, "[CAN_PLACE] cid=%d zone=%s result=0 reason=cannot_place\n",
-                        cid, zone ? zone : "-");
+                if (rb_ability_debug_enabled())
+                    fprintf(stderr, "[CAN_PLACE] cid=%d zone=%s result=0 reason=cannot_place\n",
+                            cid, zone ? zone : "-");
                 rb_free_ability(&ab);
                 return 0;
             }
@@ -860,12 +757,13 @@ static int rb_batch_key_record(GameState *g, int key) {
     int cap = (int)(sizeof(g->batch_triggered_keys) /
                     sizeof(g->batch_triggered_keys[0]));
     if (g->n_batch_triggered_keys >= cap) {
-        fprintf(stderr,
-                "[BATCH_KEY_OVERFLOW] cap=%d key=%d (card=%d ab=%d) NOT RECORDED "
-                "-- Rust this_batch_triggered_ability_ids is a SmallVec and keeps "
-                "it, so the trigger still fires; only the within-batch dedupe is "
-                "lost. A silent drop here is a parity defect, not a capacity.\n",
-                cap, key, key >> 16, key & 0xFFFF);
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr,
+                    "[BATCH_KEY_OVERFLOW] cap=%d key=%d (card=%d ab=%d) NOT RECORDED "
+                    "-- Rust this_batch_triggered_ability_ids is a SmallVec and keeps "
+                    "it, so the trigger still fires; only the within-batch dedupe is "
+                    "lost. A silent drop here is a parity defect, not a capacity.\n",
+                    cap, key, key >> 16, key & 0xFFFF);
         return 0;
     }
     g->batch_triggered_keys[g->n_batch_triggered_keys++] = key;
@@ -995,8 +893,9 @@ static int rb_queue_yell_ability(GameState *g, int pl, int cid, int ability_idx)
        evaluated on the scan; the resolution evaluates it. */
     int passes = mentions_revealed ? 1 : rb_can_activate_effect(g, pl, ab.effect, cid);
     g->activating_card = saved;
-    fprintf(stderr, "[YELL_QUEUE] cid=%d ability=%d passes=%d occurred=%d revealed=%d\n",
-            cid, ability_idx, passes, g->yell_occurred, g->n_revealed);
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[YELL_QUEUE] cid=%d ability=%d passes=%d occurred=%d revealed=%d\n",
+                cid, ability_idx, passes, g->yell_occurred, g->n_revealed);
     if (!passes) {
         rb_free_ability(&ab);
         return 0;
@@ -1281,18 +1180,6 @@ static int rb_trigger_instance_count(const int *moved_cards, int n_moved,
 
 static int rb_queue_key(int cid, int a) {
     return (cid << 16) | (a & 0xFFFF);
-}
-
-/* ── Stage card IDs ─────────────────────────────────────────────────── */
-
-int rb_stage_card_ids(const GameState *g, int *out_ids, int max) {
-    if (!g || !out_ids) return 0;
-    int n = 0;
-    for (int pl = 0; pl < 2; pl++)
-        for (int i = 0; i < RB_STAGE_SIZE; i++)
-            if (g->p[pl].stage[i] >= 0 && n < max)
-                out_ids[n++] = g->p[pl].stage[i];
-    return n;
 }
 
 /* ── Card search ────────────────────────────────────────────────────── */
@@ -1737,11 +1624,9 @@ static const char *choice_seat_wire(const char *pid, char *buf, size_t n)
  * no player_id member and `rb_full_choice_to_header` (types.c:515-541) copies
  * no such key into RbChoice, whose seat field is `actor` (rabuka.h:1001,
  * "0=p1, 1=p2 - which player made the choice"). That IS the same datum: the
- * Choice names the seat that must answer it, and
- * rb_queue_pause_for_auto_ability_choice (ability_queue.c:714-722) stamps
- * `queue.actor = g->active` for exactly this prompt. So the faithful C reading
- * is `queue.pending.actor`, with `queue.actor` as the documented fallback for a
- * pending choice whose own `actor` was never set. types.c:525 collapses
+ * Choice names the seat that must answer it, and the emitter stamps it on
+ * `pending.actor` (and `pending.target_player_id`). So the faithful C reading
+ * is those choice-owned fields; there is no queue.actor fallback. types.c:525 collapses
  * `RB_CC_SELECT_LIVE_SUCCESS` into `RB_CHOICE_SELECT_AUTO_ABILITY`, so ONE kind
  * test covers both Rust variants — that collapse is the reason this arm is
  * implementable at all in the C.
@@ -1759,11 +1644,20 @@ static const char *rb_choice_owning_seat(const GameState *g, char *buf, size_t n
     /* Rust: `self.ability_queue.is_waiting_for_choice()` (queue.rs:208-214). */
     if (!g->queue.has_pending || g->queue.state != RB_QUEUE_AWAITING_CHOICE)
         return buf;
-    /* Rust: only the two variants that carry a `player_id`. */
+    /* Rust reads Choice::SelectAutoAbility::player_id directly
+       (abilities.rs:2828-2846). The C choice carries that same seat on its
+       own fields: `pending.actor` (the choice's answer seat) and
+       `pending.target_player_id` (the emitted Seat label). There is no
+       queue.actor relay to fall back to. */
     if (g->queue.pending.kind != RB_CHOICE_SELECT_AUTO_ABILITY) return buf;
-    int seat = (g->queue.pending.actor == 0 || g->queue.pending.actor == 1)
-                   ? g->queue.pending.actor
-                   : g->queue.actor;
+    int seat = -1;
+    if (g->queue.pending.actor == 0 || g->queue.pending.actor == 1) {
+        seat = g->queue.pending.actor;
+    } else {
+        const char *pid = g->queue.pending.target_player_id;
+        if (pid && pid[0] == 'p' && (pid[1] == '1' || pid[1] == '2'))
+            seat = pid[1] - '1';
+    }
     if (seat != 0 && seat != 1) return buf;
     snprintf(buf, n, "p%d", seat + 1);
     return buf;
@@ -2148,7 +2042,7 @@ static void rb_build_ability_queue_entry(GameState *g, int card_id, int ability_
         if (!strcmp(player_id, "player1"))      canonical = "p1";
         else if (!strcmp(player_id, "player2")) canonical = "p2";
         snprintf(e->player_id, sizeof(e->player_id), "%s", canonical);
-        if (strcmp(player_id, canonical) != 0)
+        if (strcmp(player_id, canonical) != 0 && getenv("RB_TRACE_PENDING"))
             fprintf(stderr, "[QUEUE_PID_NORMALIZE] entry=%d card=%d ab=%d '%s' -> '%s'\n",
                     idx, card_id, ability_idx, player_id, canonical);
     }
@@ -3543,34 +3437,40 @@ int rb_trigger_auto_abilities_for_movement(GameState *g, int pl) {
 
 void rb_trigger_auto_abilities_for_movement_current(GameState *g) {
     if (!g) return;
-    int pl = -1;
-    if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
-        pl = g->queue.actor;
-    } else {
-        /* Rust trigger_auto_abilities_for_movement_current
-           (abilities/trigger.rs:471-478) reads
-           `ability_queue.current_entry().map(|e| e.player_id).unwrap_or_default()`
-           -- the MOVER seat, never the moved card's owner. The C can be
-           mid-answer with the entry already taken (the area_select answer runs
-           the swap with queue.cur out of range), and `queue.actor` is the
-           surviving copy of that seat (position.rs' opponent:front swap reads
-           it too, choice.c:5244). Falling back to the moved card's OWNER
-           scanned the victim's seat after an opponent-caused drag, re-arming
-           watchers the Rust mover-side scan cannot see (parity_trigger_paths
-           S2/S3). Owner stays as the last resort for callers with no ability
-           context at all (parity_jidou_watch2 C1, where owner == Rust's seat). */
-        if (g->queue.actor >= 0 && g->queue.actor <= 1)
-            pl = g->queue.actor;
-        else {
-            int owner = -1;
-            for (int i = g->n_recently_moved - 1; i >= 0 && owner < 0; i--)
-                owner = rb_owner_of_card(g, g->recently_moved[i]);
-            pl = owner;
-        }
-        if (getenv("RB_MOVE_DEBUG"))
-            fprintf(stderr, "[MOVE_TRIGGER_NOCUR] pl=%d actor=%d n_moved=%d\n",
-                    pl, g->queue.actor, g->n_recently_moved);
+    /* Rust trigger.rs:473-479 reads
+       `ability_queue.current_entry().map(|e| e.player_id).unwrap_or_default()`
+       -- the entry's own player_id, never a relay field. During an answer the
+       C queue index can point past the entries while the prompt still names
+       its owner entry in choice_entry (WaitingForChoice { entry_index } in
+       Rust keeps current_entry() Some); read THAT entry's player_id next. */
+    int cur = g->queue.cur;
+    if (cur < 0 || cur >= g->queue.n_entries) {
+        if (g->queue.has_pending && g->queue.choice_entry >= 0 &&
+            g->queue.choice_entry < g->queue.n_entries)
+            cur = g->queue.choice_entry;
     }
+    int pl = -1;
+    if (cur >= 0 && cur < g->queue.n_entries) {
+        const char *pid = g->queue.entries[cur].player_id;
+        if (pid && pid[0] == 'p' && (pid[1] == '1' || pid[1] == '2'))
+            pl = pid[1] - '1';
+        else if (pid && !strncmp(pid, "player", 6) &&
+                 (pid[6] == '1' || pid[6] == '2'))
+            pl = pid[6] - '1';
+    }
+    /* Rust's resolve_master_id fallback (mod.rs:621-638) is the activating
+       card's owner; the moved card's owner stays as the last resort for a
+       caller with no ability context at all. */
+    if (pl < 0) pl = rb_resolve_master_id(g);
+    if (pl < 0) {
+        int owner = -1;
+        for (int i = g->n_recently_moved - 1; i >= 0 && owner < 0; i--)
+            owner = rb_owner_of_card(g, g->recently_moved[i]);
+        pl = owner;
+    }
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[MOVE_TRIGGER] pl=%d cur=%d n_moved=%d\n",
+                pl, cur, g->n_recently_moved);
     if (pl < 0 || pl > 1) return;
     rb_trigger_auto_abilities_for_movement(g, pl);
 }
@@ -3730,13 +3630,14 @@ int rb_process_current_ability(GameState *g) {
     if (entry->player_id[0] == 'p' &&
         (entry->player_id[1] == '1' || entry->player_id[1] == '2'))
         actor = entry->player_id[1] - '1';
-    if (actor < 0) {
-        actor = rb_owner_of_card(g, cid);
-        if (actor < 0) actor = g->queue.actor;
-    }
+    if (actor < 0) actor = rb_owner_of_card(g, cid);
+    /* Rust's resolve_master_id falls back to the activating card's located
+       owner (mod.rs:621-638); if the card cannot be located at all, the
+       active_player is the only real seat left (there is no queue.actor). */
+    if (actor < 0) actor = g->active;
     if (rb_ability_debug_enabled())
-        fprintf(stderr, "[PROCESS_CURRENT] cid=%d ab=%d owner=%d queue_actor=%d use=%d\n",
-                cid, aidx, actor, g->queue.actor, ab.use_limit);
+        fprintf(stderr, "[PROCESS_CURRENT] cid=%d ab=%d owner=%d pid='%s' use=%d\n",
+                cid, aidx, actor, entry->player_id, ab.use_limit);
 
     /* abilities.rs:1996-1997 — `self.activating_card = card_id` is published
        on ENTRY to process_current_ability, and resolver.rs:1161 re-publishes
@@ -3773,10 +3674,16 @@ int rb_process_current_ability(GameState *g) {
     snprintf(resolved_trigger, sizeof resolved_trigger, "%s", entry->trigger);
     int resolved_card_id = entry->card_id;
     int resolved_optional_cost = entry->optional_cost_result;  /* -1=None 0=false 1=true */
-    int resolved_pid = g->queue.actor;
-    if (entry->player_id[0] == 'p' &&
-        (entry->player_id[1] == '1' || entry->player_id[1] == '2'))
-        resolved_pid = entry->player_id[1] - '1';
+    /* Rust mod.rs:416-420: current_pid = current_entry().map(|e| e.player_id)
+       .unwrap_or_default() -- the entry's own player_id. The each_time scan
+       treats "p1" as player 1 and every other id (including the empty fallback)
+       as player 2 (trigger.rs:1174-1177). */
+    int resolved_pid = 1;
+    {
+        const char *pid = entry->player_id;
+        if (pid && (!strcmp(pid, "p1") || !strcmp(pid, "player1")))
+            resolved_pid = 0;
+    }
 
     int res = pca_resolve_entry(g, entry, cid, aidx, &ab, actor);
 
@@ -4308,12 +4215,12 @@ static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aid
            here at the boundary; gained abilities (>= index base) are never in
            the printed ROM and fall straight through to the AST path. Gates,
            cost and use-limits above stay on the host (FLAT_VM_ISA.md §6). */
-        uint32_t flat_aidx = 0;
 #if defined(CDI_DISC_DATA) || defined(RB_ROM_STRINGS) || defined(RB_NO_FLAT_ISA)
         /* Console ROM/disc builds run the single native AST engine only (no
            flat_isa interpreter linked), matching the GBA-model anti-dup plan. */
         if (0) {
 #else
+        uint32_t flat_aidx = 0;
         if (aidx >= 0 && aidx < RB_GAINED_ABILITY_INDEX_BASE
             && rb_card_get_ability_idx((uint32_t)cid, aidx, &flat_aidx)
             && rb_flat_isa_run(g, actor, flat_aidx, cid)) {
@@ -4619,7 +4526,9 @@ int rb_process_player_abilities(GameState *g, int pl) {
         g->queue.state == RB_QUEUE_DRAINING)
         return 0;
     int processed = 0;
-    g->queue.actor = pl;
+    /* Rust queue.rs:52-55 selects available entries by entry.player_id ==
+       player_id; there is no queue.actor relay. Each resolution derives its
+       seat from the current entry's player_id / activating card. */
     g->queue.state = RB_QUEUE_RESOLVING;
 
     /* abilities.rs:1458-1610 -- resolve the player's standby abilities one at
@@ -4645,6 +4554,12 @@ int rb_process_player_abilities(GameState *g, int pl) {
                     e->effect_started, e->completed, e->pending_actions_n, e->has_resolver);
         }
     }
+    /* queue.rs:112-141 -- per-ability reprocess guard: the same (card_id,
+       ability_index) may process at most 5 times in one depth pass; the 6th
+       breaks out (Rust logs [PCA_INFINITE_LOOP] first). */
+    typedef struct { int cid; int aidx; int count; } PcaReprocess;
+    PcaReprocess reprocess[32];
+    int n_reprocess = 0;
     for (int guard = 0; guard < 200; guard++) {
         /* Rust queue.rs:43-52: consume depth_first_cutoff as pre_len on the
            first process_player_abilities_depth call after a SelectAutoAbility
@@ -4665,6 +4580,33 @@ int rb_process_player_abilities(GameState *g, int pl) {
             break;
         }
         int idx = avail[0];
+        {
+            int key_cid = g->queue.entries[idx].card_id;
+            int key_aidx = g->queue.entries[idx].ability_idx;
+            int slot = -1;
+            for (int r = 0; r < n_reprocess; r++) {
+                if (reprocess[r].cid == key_cid && reprocess[r].aidx == key_aidx) {
+                    slot = r;
+                    break;
+                }
+            }
+            if (slot < 0 && n_reprocess < (int)(sizeof(reprocess) / sizeof(reprocess[0]))) {
+                slot = n_reprocess++;
+                reprocess[slot].cid = key_cid;
+                reprocess[slot].aidx = key_aidx;
+                reprocess[slot].count = 0;
+            }
+            if (slot >= 0) {
+                reprocess[slot].count++;
+                if (reprocess[slot].count > 5) {
+                    if (rb_ability_debug_enabled())
+                        fprintf(stderr,
+                                "[PCA_INFINITE_LOOP] card=%d ability=%d processed %d times\n",
+                                key_cid, key_aidx, reprocess[slot].count);
+                    break;
+                }
+            }
+        }
         if (rb_ability_debug_enabled()) {
             const RbQueueEntry *e = &g->queue.entries[idx];
             fprintf(stderr, "[PCA_PICK] pl=%d idx=%d n=%d cid=%d ab=%d pid=%s "
@@ -4784,6 +4726,10 @@ int rb_process_player_abilities(GameState *g, int pl) {
        uncompleted entries, drop the completed ones — and is reproduced in
        rb_process_pending_auto_abilities below. */
     if (!g->queue.has_pending) g->queue.state = RB_QUEUE_IDLE;
+    /* queue.rs:249-250 -- end of process_player_abilities_depth: the re-scan
+       guard is scoped to THIS drain pass and dies unconditionally on return,
+       including when a prompt was left open. */
+    rb_clear_just_completed(g);
 
     return processed;
 }
@@ -4811,11 +4757,10 @@ void rb_batch_end_cleanup(GameState *g) {
     rb_queue_clear_completed(g);
     rb_clear_just_completed(g);
     g->n_batch_triggered_keys = 0;
-    /* queue.rs:323 clear_state_change_window_deferred: once the queue is fully
-       drained (the early returns above keep it while a prompt/entry waits),
-       the state-change visibility window closes. Without this every later
-       ability in the turn still saw the old transition (Q323 Eri fired twice). */
-    g->n_recently_state_changed = 0;
+    /* queue.rs:318-323 clear_state_change_window_deferred: keep the window
+       while a choice is open or any entry remains after clear_completed. */
+    if (!g->queue.has_pending && g->queue.n_entries == 0)
+        g->n_recently_state_changed = 0;
     /* Rust's entry.conditional_choice (which carries an or_card_types answer)
        dies with the resolved entry; clear the C look_tx carrier at drain end. */
     if (g->look_tx.or_answer[0]) {
@@ -4840,6 +4785,9 @@ void rb_batch_end_cleanup(GameState *g) {
    `active_seat` is the explicit requested seat (0=p1, 1=p2). */
 int rb_process_pending_auto_abilities_for_player(GameState *g, int active_seat) {
     if (!g) return 0;
+    /* queue.rs:287-289 -- empty queue returns before any state transition,
+       clear_completed or deferred state-change-window close. */
+    if (g->queue.n_entries == 0) return 0;
     if (active_seat < 0 || active_seat > 1) active_seat = 0;
     if (rb_ability_debug_enabled())
         fprintf(stderr, "[AUTO_PROCESS_ENTER] pl=%d state=%d pending=%d cur=%d n=%d\n",
@@ -4942,38 +4890,6 @@ int rb_process_pending_auto_abilities(GameState *g) {
 
 
 
-
-void rb_queue_reset(GameState *g) {
-    if (!g) return;
-    /* LEAK, second site of the same bug class. This IS a legitimate `entries`
-       truncation — it is the counterpart of Rust's `AbilityQueue::clear`
-       (queue.rs:188-192), which is `self.entries.clear()` plus
-       `state = Idle` plus `current_index = 0`. The defect is that a `Vec::clear`
-       DROPS each element, and a queue entry OWNS its `pending_actions` deep
-       clones (Vec<AbilityEffect>), whereas the C reached for the bare
-       `n_entries = 0`: every slot became unreachable without running the drop,
-       so each parked AbilityEffect leaked. Flag the entries completed and hand
-       them to rb_queue_clear_completed, which is the same
-       `entries.retain(|e| !e.completed)` Rust runs at abilities.rs:1901 and, with
-       every entry flagged, degenerates to `entries.clear()` — drop included.
-       The field writes below then restore what `clear()` also resets. */
-    for (int i = 0; i < g->queue.n_entries; i++)
-        g->queue.entries[i].completed = 1;
-    rb_queue_clear_completed(g);
-    g->queue.cur = 0;
-    g->queue.has_pending = 0;
-    g->queue.state = RB_QUEUE_IDLE;
-    /* n_uses / use_turn are deliberately NOT cleared here. Rust's
-       AbilityQueue::clear (queue.rs:188-192) only clears entries, state and
-       current_index; the turn-limited use map lives on GameState and is reset
-       at the TURN boundary (which rb_record_use detects itself through
-       `use_turn != cur_turn`). Clearing them on every queue reset let a
-       turn-limited ability re-fire indefinitely inside one turn -- measured in
-       parity_zone_source B_mixed: the same 起動 activated six times in one
-       drain with [USE_REC] before=0 every time. */
-    g->queue.sel_owner = -1;
-    g->queue.choice_entry = -1;
-}
 
 /* ── apply_ability_effects ──────────────────────────────────────────── */
 
@@ -5085,42 +5001,12 @@ void rb_queue_set_pending_choice(GameState *g, const RbChoice *choice) {
 
 
 
-/* ─- pending-choice JSON ─────────────────────────────────────────────── */
-
-void rb_get_pending_choice_json(const GameState *g, char *buf, size_t buf_sz) {
-    if (!buf || buf_sz == 0) return;
-    buf[0] = '\0';
-    if (!g || !g->queue.has_pending) return;
-    const RbChoice *ch = &g->queue.pending;
-    const char *kind_str = "none";
-    switch (ch->kind) {
-        case RB_CHOICE_SELECT_CARD:      kind_str = "select_card"; break;
-        case RB_CHOICE_SELECT_TARGET:    kind_str = "select_target"; break;
-        case RB_CHOICE_SELECT_HEART_COLOR: kind_str = "select_heart_color"; break;
-        case RB_CHOICE_SELECT_POSITION:  kind_str = "select_position"; break;
-        case RB_CHOICE_SELECT_AUTO_ABILITY: kind_str = "select_auto_ability"; break;
-        default: break;
-    }
-    snprintf(buf, buf_sz,
-        "{\"kind\":\"%s\",\"zone\":\"%s\",\"card_type\":\"%s\","
-        "\"count\":%d,\"allow_skip\":%d,\"target\":\"%s\","
-        "\"description\":\"%s\",\"route\":%d}",
-        kind_str, ch->zone, ch->card_type,
-        ch->count, ch->allow_skip, ch->target,
-        ch->description, (int)ch->route);
-}
-
-/* ─- entry_choice_card_no / entry_conditional_choice ────────────────── */
-
-RbChoiceRoute rb_entry_choice_card_no(const GameState *g) {
-    if (!g || !g->queue.has_pending) return RB_ROUTE_NONE;
-    return g->queue.pending.route;
-}
-
-int rb_entry_conditional_choice(const GameState *g) {
-    if (!g || g->queue.cur < 0 || g->queue.cur >= g->queue.n_entries) return 0;
-    return g->queue.entries[g->queue.cur].optional_cost_result;
-}
+/* TOMBSTONE (2026-12-28): rb_get_pending_choice_json, rb_entry_choice_card_no
+   and rb_entry_conditional_choice were zero-caller non-header helpers; the live
+   pending-choice JSON is rb_inject_choice_ability_context and the live entry
+   accessors read queue.entries[queue.cur] / rb_queue_current_entry directly.
+   The old rb_queue_reset was also deleted (zero callers; rb_queue_clear owns
+   the Rust AbilityQueue::clear drop). */
 
 /* TOMBSTONE (2026-12-27): rb_build_ability_queue_entry_public_full was a
    zero-caller exported wrapper that ignored its card_no and trigger_type

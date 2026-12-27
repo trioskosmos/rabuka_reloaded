@@ -113,11 +113,13 @@ void rb_resolver_record_deck_chosen_names(GameState *g, const RbChoice *pd,
     RbResolverState *res = rb_cur_resolver(g);
     if (!res) return;
     if (sel_before <= 0) res->selection.n_chosen_names = 0;
-    int seat = (g->queue.actor >= 0 && g->queue.actor <= 1) ? g->queue.actor : 0;
-    if (pd->target_player_id[0]) {
-        int t = rb_resolve_target_player(g, pd->target_player_id);
-        if (t >= 0 && t <= 1) seat = t;
-    }
+    /* select_card.rs:134-136: target = target_player_id.unwrap_or("self");
+       try_resolve_target_player(target) -- "self" resolves through the ability
+       master (current entry player_id, else activating card owner), and an
+       unresolvable target refuses the whole answer. */
+    const char *target = pd->target_player_id[0] ? pd->target_player_id : "self";
+    int seat = rb_resolve_target_player(g, target);
+    if (seat < 0 || seat > 1) return;
     int ids_now[RB_MAX_ZONE];
     int zn_now = rb_zone_cards(g, seat, "deck", ids_now, RB_MAX_ZONE);
     int nfi = pd->n_filtered_indices > RB_MAX_ZONE ? RB_MAX_ZONE : pd->n_filtered_indices;
@@ -508,43 +510,11 @@ void rb_resolver_store_pending_choice(GameState *g) {
     }
 }
 
-/* ── resolver.rs::emit_pay_skip_gate ── */
-/* Rule 9.6.2.2: a selection required while playing the ability -- here,
-   whether to pay an optional cost -- is put to the player. */
-void rb_resolver_emit_pay_skip_gate(GameState *g, int actor, const AbilityEffect *e,
-                                      const char *description, int optional, const char *route) {
-    (void)e;
-    if (!g || !description) return;
-    /* Rust: self.pending_choice = Some(Choice::SelectTarget{ target=PAY_SKIP_TARGET, ... }) + route -> queue.current_entry.choice_card_no */
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
-    if (!ch_heap) return;
-#define ch (*ch_heap)
-#else
-    RbChoice ch;
-#endif
-    memset(&ch, 0, sizeof(ch));
-    ch.kind = RB_CHOICE_SELECT_TARGET;
-    strncpy(ch.target, "pay_optional_cost:skip_optional_cost", sizeof(ch.target)-1);
-    strncpy(ch.description, description, sizeof(ch.description)-1);
-    ch.allow_skip = optional ? 1 : 1;
-    ch.route = RB_ROUTE_OPTIONAL_COST;
-    g->queue.pending = ch;
-    g->queue.has_pending = 1;
-    g->queue.actor = actor;
-    g->queue.state = RB_QUEUE_AWAITING_CHOICE;
-    /* store route onto queue entry (mirrors Rust entry.choice_card_no = Some(route)) */
-    RbQueueEntry *entry = NULL;
-    if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) entry = &g->queue.entries[g->queue.cur];
-    if (entry && route && route[0]) {
-        /* route stored as string on entry if the field exists; for now, store as route enum */
-        (void)route;
-    }
-    rb_resolver_store_pending_choice(g);
-#ifdef RB_PROFILE_TIGHT
-#undef ch
-#endif
-}
+/* resolver.rs::emit_pay_skip_gate wrapper deleted 2026-12-28: zero callers,
+   and it was an approximation (memset the choice, ignore route, and write the
+   resolver actor into the queue.actor relay). Rust resolver.rs:456-486 stores
+   only resolver.awaiting.choice + entry.choice_card_no, both done by the live
+   resume paths through rb_resolver_store_pending_choice. */
 
 /* ── resolver.rs::check_keywords (faithful) ── */
 static int check_keywords(const GameState *g, const Ability *ability, int activating_card) {
