@@ -198,6 +198,22 @@ void rb_resolver_move_reset(GameState *g) {
     r->move.destination[0] = '\0';
     r->move.state[0] = '\0';
 }
+int rb_resolver_is_select(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->session.is_select : 0;
+}
+void rb_resolver_set_is_select(GameState *g, int v) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->session.is_select = (int8_t)(v ? 1 : 0);
+}
+int rb_resolver_active(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->session.active : 0;
+}
+void rb_resolver_set_active(GameState *g, int v) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->session.active = (int8_t)(v ? 1 : 0);
+}
 
 /* ── R3f: ONE per-resolution moved-card carrier ──
    Rust's `Selection.moved_cards` (resolver.rs:235) is appended by every move

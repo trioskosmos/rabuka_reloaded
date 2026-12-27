@@ -1847,7 +1847,7 @@ static int h_activation_restriction(GameState *g, int actor, const AbilityEffect
 
 /* ─────────────────────── h_choose_required_hearts ───────────────────────────── */
 static int h_choose_required_hearts(GameState *g, int actor, const AbilityEffect *e){
-    if(g->queue.resume_active) return 1;
+    if(rb_resolver_active(g)) return 1;
     int cnt = e->count>=1 ? e->count : 1;
     rb_emit_choice(g,actor,RB_CHOICE_SELECT_TARGET,NULL,NULL,cnt,
                    e->is_optional?1:0,"choose_required_hearts");
@@ -1904,7 +1904,7 @@ static int h_choose_required_hearts(GameState *g, int actor, const AbilityEffect
    choose_target_player nodes. RbChoice (include/rabuka.h:952-979) has no options
    array. See the checklist report for the exact BLOCKED-ON declaration. */
 static int h_choose_target_player(GameState *g, int actor, const AbilityEffect *e){
-    if(g->queue.resume_active) return 1;
+    if(rb_resolver_active(g)) return 1;
     /* selection.rs:211 `self.owner.executing = Some(effect.clone())` -- the
        parked clone is what resume_pending_actions runs the effect_steps
        from, with the chosen target propagated by rb_set_chosen_target.
@@ -2802,7 +2802,7 @@ static int h_rotation(GameState *g, int actor, const AbilityEffect *e){
     card is played / the ability resolves -- this handler owns that prompt. */
 static int h_choice(GameState *g, int actor, const AbilityEffect *e){
     /* If already resolving (resume path), skip re-emit */
-    if(g->queue.resume_active) return 1;
+    if(rb_resolver_active(g)) return 1;
 
     /* Rust's execute_effect always runs attached to a queue entry
        (queue.rs:311-409), so pause_for_choice always has one to stamp. The C

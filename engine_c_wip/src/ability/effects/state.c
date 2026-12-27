@@ -2157,10 +2157,10 @@ static void rb_pos_change_for_player(GameState *g, int who, AbilityEffect *e, in
     if (getenv("RB_MOVE_DEBUG"))
         fprintf(stderr, "[POS_CHANGE] who=%d host=%d src_pos=%s dst_pos=%s target_member=%s resume_active=%d target=%s\n",
                 who, host_cid, src_pos ? src_pos : "-", dst_pos ? dst_pos : "-",
-                target_member ? target_member : "-", g->queue.resume_active,
+                target_member ? target_member : "-", rb_resolver_active(g),
                 e->target ? e->target : "-");
     if(!dst_pos){
-        if(g->queue.resume_active) return;
+        if(rb_resolver_active(g)) return;
         int nc = RB_STAGE_SIZE;
         rb_emit_choice(g, who, RB_CHOICE_SELECT_TARGET, NULL, NULL, nc, 0, "position_change");
     rb_queue_pause_for_choice(g, &g->queue.pending);

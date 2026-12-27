@@ -971,10 +971,10 @@ static int choice_mode_position(RbResumeCtx *c)
             choice_apply_move_cards_position(g, actor, host, &saved_pending,
                                              selected_idx, cont, cont_from);
     } else if (!was_skip && eff) {
-        g->queue.resume_active = 1;
+        rb_resolver_set_active(g, 1);
         g->queue.choice_result = selected_idx;
         rb_resume_position_change(g, actor, eff, host, selected_idx);
-        g->queue.resume_active = 0;
+        rb_resolver_set_active(g, 0);
     }
 #undef saved_pending
     return RB_RESUME_FALLTHROUGH;
@@ -1436,7 +1436,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                     ? g->queue.pending.actor
                     : choice_master_seat(g, g->active);
     RbResumeRoute mode = g->queue.resume_mode;
-    int is_select = g->queue.resume_is_select;
+    int is_select = rb_resolver_is_select(g);
     AbilityEffect *eff = g->queue.resume_eff;
     int host = g->queue.resume_host;
     int replacement_actor = g->queue.resume_actor;

@@ -1132,7 +1132,7 @@ void rb_clear_pending_choice(GameState *g) {
     memset(&g->queue.pending, 0, sizeof(g->queue.pending));
     g->queue.has_pending = 0;
     g->queue.deferred = NULL;
-    g->queue.resume_is_select = 0;
+    rb_resolver_set_is_select(g, 0);
     /* The stamp, not the split, is what has to become truthful here.
        `state == RB_QUEUE_AWAITING_CHOICE` with `has_pending == 0` says "a choice
        is awaited" and "no choice exists" at the same time. Rust cannot express

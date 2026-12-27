@@ -1768,6 +1768,8 @@ typedef struct RbResolverSession {
     int master_id;
     int player;
     int16_t cost_paid;
+    int8_t is_select;
+    int8_t active;
 } RbResolverSession;
 
 typedef struct { int member_id; int dest_area; int from_area; } RbFormationSlot;
@@ -1919,6 +1921,10 @@ void               rb_resolver_set_move_order_any(struct GameState *g, int v);
 int                rb_resolver_move_allow_occupied(const struct GameState *g);
 void               rb_resolver_set_move_allow_occupied(struct GameState *g, int v);
 void               rb_resolver_move_reset(struct GameState *g);
+int                rb_resolver_is_select(const struct GameState *g);
+void               rb_resolver_set_is_select(struct GameState *g, int v);
+int                rb_resolver_active(const struct GameState *g);
+void               rb_resolver_set_active(struct GameState *g, int v);
 
 typedef struct {
     /* int16_t: card ids are < RB_MAX_CARD_IDS (4096), costs/enums/indices are
@@ -2248,13 +2254,13 @@ typedef struct {
      * replacement" sentinel; use `>= 0` to test it, because 0 is a legal card
      * index. APPENDED — never inserted (see the field-order note above). */
     int      pending_success_replacement_card_id;   /* -1 = none */
-    int      resume_active;    /* 1 while re-running a resumed effect node */
+    /* resume_is_select / resume_active moved into RbResolverState.session
+       (per-entry ownership) from these shared queue scratch fields. */
     int      auto_ability;     /* 1 if pending choice is an auto-ability (drainable) */
     int      choice_result;    /* selected index stored for the resumed node */
     RbResumeRoute resume_mode; /* typed continuation owner; RB_RESUME_DIRECT = none */
-    int      resume_is_select; /* 1 if the select_card choice is a select_cards/select/look_and_select
-                                   (kept card recorded into g->selected_cards). Set by the emitter, not
-                                   derived from resume_eff (which may dangle after the source Card is freed). */
+    /* R3e: select/active continuation flags live on
+       RbResolverState.session (see rb_resolver_is_select/active). */
     /* selection filter snapshot (mirrors SelectionContext group/heart filter) —
         copied from the pending choice before it is cleared so rb_look_resume can
         validate the kept card. Empty/negative = no filter. */
