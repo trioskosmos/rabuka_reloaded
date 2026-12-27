@@ -106,9 +106,6 @@ static int resource_kind(const char *s){
     return RB_RES_OTHER;
 }
 
-/* Threaded by rb_execute_misc_effect_ex; -1 when unknown. */
-static int s_activating_card = -1;
-
 /* Single-player view of a `target` string. `rb_misc_handle_both_targets` (below)
    rewrites "both" into "self"/"opponent" before any handler runs, so by the
    time a handler asks for its target the string is always one of the two real
@@ -613,7 +610,7 @@ static int calculate_gain_multiplier(const GameState *g, int who,
            (parity_blades_live_start cl1_010 cost threshold, triple discard).
            The helper applies per_unit_count and the `max` cap itself, hence
            helper_units below skips the divisor. */
-        helper_units = rb_constant_per_unit_units(e, g, who, s_activating_card);
+        helper_units = rb_constant_per_unit_units(e, g, who, g->activating_card);
     }
     else if(zone) matching = rb_count_in_zone(g, who, zone);
     /* under_member is not a plain zone count. per_unit.rs:906-963:
@@ -625,11 +622,11 @@ static int calculate_gain_multiplier(const GameState *g, int who,
        expected 2) and ignored the member_card filter. */
     if(zone && !strcmp(zone,"under_member")){
         /* per_unit.rs:912-925 scopes to the HOST's under-cards when the caller
-           knows which member's ability this is. s_activating_card is that host
+           knows which member's ability this is. g->activating_card is that host
            on the misc execution path (misc.c:2835); g->activating_card is the
            queue-path fallback. Reading only the latter left both Sayaka /
            Shizuku instances counting all six under-cards (got 6 expected 3). */
-        int host = s_activating_card;
+        int host = g->activating_card;
         if(host < 0) host = g->activating_card;
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_ARRAY(int, pool, RB_MAX_ZONE);
@@ -922,7 +919,7 @@ static void resolve_gain_resource_targets(GameState *g, int who,
            NOT gated on the filter being absent: Rust reaches this arm whenever
            the candidate list came out empty, including a filter that matched
            nothing. The self id follows the same two-carrier convention as the
-           under_member block below: s_activating_card on the misc execution
+           under_member block below: g->activating_card on the misc execution
            path, g->activating_card on the queue path. */
         int self_id = activating >= 0 ? activating : g->activating_card;
         /* During queue resolution activating_card IS the current entry's card
@@ -1170,7 +1167,7 @@ static int try_create_target_selection_choice(GameState *g, int actor,
         fprintf(stderr, "[TGT_SEL] tc=%d nc=%d group='%s' ct='%s' who=%d act=%d cand0=%d\n",
                 tc, nc, rb_effect_extra(e,"group_names") ? rb_effect_extra(e,"group_names") : "-",
                 e->card_type_field[0] ? e->card_type_field : "-", who,
-                s_activating_card, nc > 0 ? cand[0] : -1);
+                g->activating_card, nc > 0 ? cand[0] : -1);
     if(nc <= tc) return 0;
     const char *ctype = e->card_type_field[0] ? e->card_type_field : NULL;
     rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, "stage", ctype, tc, 0, NULL);
@@ -1203,7 +1200,7 @@ static int try_create_target_selection_choice(GameState *g, int actor,
     if (!g->queue.target_selection_eff) return 0;
     g->queue.resume_mode = RB_RESUME_DIRECT;
     g->queue.resume_actor = actor;
-    g->queue.resume_host  = s_activating_card;
+    g->queue.resume_host  = g->activating_card;
     return 1;
 }
 
@@ -1427,8 +1424,8 @@ static int h_gain_heart_all_type(GameState *g, int actor, const AbilityEffect *e
     if(getenv("RB_MOVE_DEBUG"))
         fprintf(stderr, "[ALL_HEART] cur=%d n=%d watch_member=%d card_id=%d act=%d pos=%s\n",
                 g->queue.cur, g->queue.n_entries, watch_member, card_id,
-                s_activating_card, pos ? pos : "-");
-    if(card_id<0) card_id=s_activating_card;
+                g->activating_card, pos ? pos : "-");
+    if(card_id<0) card_id=g->activating_card;
     if(card_id<0) return 1;
     int amount = e->count>0 ? e->count : 1;
     /* push_temporary_effect copies EIGHT int heart slots, so the revert ledger
@@ -1455,7 +1452,7 @@ static int h_bp6_pattern(GameState *g, int actor, const AbilityEffect *e){
     int multi        = extra_true(e,"multiple_targets");
     if(!(res && !strcmp(res,"heart") && per_unit && put && !strcmp(put,"discard") && multi))
         return 0;
-    int activating = s_activating_card;
+    int activating = g->activating_card;
     if(activating<0) return 1;
     int distinct[8]; int nd=0;
     for(int i=0;i<g->n_recently_moved;i++){
@@ -1527,7 +1524,7 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
     int per_unit    = (e->per_unit>0) || extra_true(e,"per_unit");
     const char *per_unit_type = rb_effect_extra(e,"per_unit_type");
     int is_self_target = e->self_target_field[0] && !strcmp(e->self_target_field,"true");
-    int activating  = s_activating_card;
+    int activating  = g->activating_card;
     int exclude_self_id = extra_true(e,"exclude_self") ? activating : -1;
     const char *sign = rb_effect_extra(e,"sign");
     int is_negative = sign && !strcmp(sign,"negative");
@@ -1668,7 +1665,7 @@ static int h_pay_energy(GameState *g, int actor, const AbilityEffect *e){
        charged 1 as well (the `: 1` floor) instead of 0. */
     int count;
     if (rb_effect_has_dynamic_count(e)) {
-        count = rb_effect_count(g, actor, s_activating_card, e, g->last_draw_count);
+        count = rb_effect_count(g, actor, g->activating_card, e, g->last_draw_count);
     } else {
         int ec = extra_int(e, "energy_count", -1);
         count = (ec >= 0) ? ec : (e->count > 0 ? e->count : 0);
@@ -1715,10 +1712,10 @@ static int h_pay_energy(GameState *g, int actor, const AbilityEffect *e){
         rb_energy_pay(P,count);
         rb_recalc_constants(g);
     }
-    if(s_activating_card>=0){
+    if(g->activating_card>=0){
         char label[64];
         snprintf(label,sizeof label,"%dエネルギー支払",count);
-        rule_log_activated(g,s_activating_card,label);
+        rule_log_activated(g,g->activating_card,label);
     }
     return 1;
 }
@@ -1753,8 +1750,8 @@ static int h_discard_until_count(GameState *g, int actor, const AbilityEffect *e
     rb_emit_choice(g,who,RB_CHOICE_SELECT_CARD,"hand",ctype,to_discard,0,"hand");
     rb_queue_pause_for_choice(g, &g->queue.pending);
     rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
-    if(s_activating_card>=0)
-        rule_log_activated(g,s_activating_card,"[[log_discard_until]]");
+    if(g->activating_card>=0)
+        rule_log_activated(g,g->activating_card,"[[log_discard_until]]");
     return 1;
 }
 
@@ -1827,7 +1824,7 @@ void rb_rules_record_cannot_live_by_effect(GameState *g, int actor, const Abilit
    because changing them is a behaviour change no Rust line demands:
      - 1 treats "cannot_activate" as a third spelling of the cannot-active arm;
        2 has only "cannot_activate_by_effect" and "cannot_active".
-     - 1 logs through rule_log_activated with s_activating_card; 2 logs through
+     - 1 logs through rule_log_activated with g->activating_card; 2 logs through
        r_log_effect with the restriction_type. */
 static int h_restriction(GameState *g, int actor, const AbilityEffect *e){
     const char *rtype = rb_effect_extra(e,"restriction_type");
@@ -1862,8 +1859,8 @@ static int h_restriction(GameState *g, int actor, const AbilityEffect *e){
                     (void *)g, rtype?rtype:"-", rdest?rdest:"-", g->n_prohibition, delayed);
     }
 
-    if(s_activating_card>=0)
-        rule_log_activated(g,s_activating_card,"[[log_restriction]]");
+    if(g->activating_card>=0)
+        rule_log_activated(g,g->activating_card,"[[log_restriction]]");
 
     int is_cannot_active = rtype && (!strcmp(rtype,"cannot_activate_by_effect")
                               || !strcmp(rtype,"cannot_active")
@@ -1894,8 +1891,8 @@ static int h_restriction(GameState *g, int actor, const AbilityEffect *e){
                 int cid=g->recently_moved[i];
                 if(cid>=0){ rb_mods_add_delayed_cannot_active(&g->mods,cid,1); keyed=1; }
             }
-            if(!keyed && s_activating_card>=0)
-                rb_mods_add_delayed_cannot_active(&g->mods,s_activating_card,1);
+            if(!keyed && g->activating_card>=0)
+                rb_mods_add_delayed_cannot_active(&g->mods,g->activating_card,1);
             for(int i=0;i<g->n_recently_moved && g->n_cannot_active_cards<RB_MAX_ZONE;i++)
                 g->cannot_active_cards[g->n_cannot_active_cards++]=g->recently_moved[i];
             if(g->n_cannot_active_cards==0)
@@ -1934,7 +1931,7 @@ static int h_restriction(GameState *g, int actor, const AbilityEffect *e){
            rb_rules_record_wait_immune_by_effect, so the two handlers cannot
            drift -- and it is NOT a delegation: h_restriction stays the live
            handler and keeps the arms the twin does not have (the "cannot_activate"
-           third spelling, the s_activating_card logging, the Q280
+           third spelling, the g->activating_card logging, the Q280
            changed-state_members victim list). The per-round clear that Rust gets
            at phases.rs:281 is rb_rules_clear_turn_state, called from the
            rollover in src/turn/phase.c.
@@ -1976,8 +1973,8 @@ static int h_re_yell(GameState *g, int actor, const AbilityEffect *e){
     }
     g->re_yell_occurred = 1;
     push_prohibition(g,"re_yell","");
-    if(s_activating_card>=0)
-        rule_log_activated(g,s_activating_card,"[[log_re_yell]]");
+    if(g->activating_card>=0)
+        rule_log_activated(g,g->activating_card,"[[log_re_yell]]");
     return 1;
 }
 
@@ -2015,8 +2012,8 @@ static int h_shuffle(GameState *g, int actor, const AbilityEffect *e){
         int j=rand()%(i+1);
         int t=b->cards[i]; b->cards[i]=b->cards[j]; b->cards[j]=t;
     }
-    if(s_activating_card>=0)
-        rule_log_activated(g,s_activating_card,"[[log_shuffle]]");
+    if(g->activating_card>=0)
+        rule_log_activated(g,g->activating_card,"[[log_shuffle]]");
     return 1;
 }
 
@@ -2074,7 +2071,7 @@ static int h_choose_required_hearts(GameState *g, int actor, const AbilityEffect
                    e->is_optional?1:0,"choose_required_hearts");
     rb_queue_pause_for_choice(g, &g->queue.pending);
     g->queue.resume_mode = RB_RESUME_DIRECT;
-    g->queue.resume_host = s_activating_card;
+    g->queue.resume_host = g->activating_card;
     g->queue.resume_actor = actor;
     return 1;
 }
@@ -2140,7 +2137,7 @@ static int h_choose_target_player(GameState *g, int actor, const AbilityEffect *
         "\xE8\x87\xAA\xE5\x88\x86\xE3\x81\x88\xE3\x81\x9F\xE3\x81\xAF\xE6\x89\x8B\xE3\x82\x92\xE9\x81\xB8\xE6\x8A\x9E");
     rb_queue_pause_for_choice(g, &g->queue.pending);
     g->queue.resume_mode = RB_RESUME_DIRECT;
-    g->queue.resume_host = s_activating_card;
+    g->queue.resume_host = g->activating_card;
     g->queue.resume_actor = actor;
     return 1;
 }
@@ -2244,7 +2241,7 @@ static int place_energy_deck_under_member(GameState *g, int who,
        "dynamic_count"))` gate never fired and 「under_count + 1」 placed 1.
        rb_effect_count is Rust's dynamic_count_any-or-count fallback
        (dynamic_count.rs resolve_dynamic_count). */
-    count = rb_effect_count(g, who, s_activating_card, e, 0);
+    count = rb_effect_count(g, who, g->activating_card, e, 0);
     const char *grp = rb_effect_extra(e, "group_names");
     int eligible[RB_STAGE_SIZE]; int ne = 0;
     for (int i = 0; i < RB_STAGE_SIZE; i++)
@@ -2292,7 +2289,7 @@ static int h_place_energy_under_member(GameState *g, int actor, const AbilityEff
        dynamic_count_any().map(resolve).unwrap_or(count)): the dynamic fields
        live as extras without a literal "dynamic_count" key, so the old
        `if(dyn)` gate silently skipped the resolution. */
-    count = rb_effect_count(g, actor, s_activating_card, e, 0);
+    count = rb_effect_count(g, actor, g->activating_card, e, 0);
     if (count < 0) count = 1;
     int any_number = extra_true(e,"any_number");
     const char *source = rb_effect_source_str(e);
@@ -2397,7 +2394,7 @@ static int h_place_energy_under_member(GameState *g, int actor, const AbilityEff
                effect and host are both still in scope; the answer path only
                carries the plan. */
             int this_idx = -1;
-            int act = s_activating_card >= 0 ? s_activating_card : g->activating_card;
+            int act = g->activating_card >= 0 ? g->activating_card : g->activating_card;
             for (int i = 0; i < RB_STAGE_SIZE; i++)
                 if (P->stage[i] == act) { this_idx = i; break; }
             int other = -1;
@@ -2553,8 +2550,8 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
        resolve_target_player mapping used everywhere else in this file. */
     int tgt_player = misc_target_player(actor, e);
     RbPlayer *P=&g->p[tgt_player];
-    if(s_activating_card>=0)
-        rule_log_activated(g,s_activating_card,"[[log_position_change]]");
+    if(g->activating_card>=0)
+        rule_log_activated(g,g->activating_card,"[[log_position_change]]");
 
     /* each_time watcher — position.rs:151-154 stamps the triggering member's own
        area as the tail. The member to move is Rust's
@@ -2571,12 +2568,12 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
         int tm = -1;
         if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
             tm = g->queue.entries[g->queue.cur].triggering_member_id;
-        if (tm < 0) tm = g->queue.resume_host>=0 ? g->queue.resume_host : s_activating_card;
+        if (tm < 0) tm = g->queue.resume_host>=0 ? g->queue.resume_host : g->activating_card;
         int cur=-1;
         for(int i=0;i<RB_STAGE_SIZE;i++) if(P->stage[i]==tm){cur=i;break;}
         if(getenv("RB_MOVE_DEBUG"))
             fprintf(stderr, "[POS_EACH_TIME] target=%s tm=%d cur=%d act=%d resume_host=%d\n",
-                    target, tm, cur, s_activating_card, g->queue.resume_host);
+                    target, tm, cur, g->activating_card, g->queue.resume_host);
         if(cur>=0)
             return position_destination_prompt(g, actor, e, target,
                                                cur==0 ? "left" : (cur==1 ? "center" : "right"));
@@ -2623,7 +2620,7 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
             rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_TARGET);
             return 1;
         }
-        return rb_position_change_with_destination(g,actor,e,dest,s_activating_card);
+        return rb_position_change_with_destination(g,actor,e,dest,g->activating_card);
     }
     /* target_member == select — position.rs:224-288.
      *
@@ -2812,7 +2809,7 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
                 np++;
             }
         int areas[RB_STAGE_SIZE];
-        int na = rb_misc_position_destinations(g, tgt_player, e, s_activating_card,
+        int na = rb_misc_position_destinations(g, tgt_player, e, g->activating_card,
                                                plan, np, areas, RB_STAGE_SIZE);
         if (na == 0)
             return 1;                              /* position.rs:371-374 */
@@ -2845,7 +2842,7 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
                resolves to nothing. The C raised the prompt regardless, parking the
                queue on a question with no legal answer. */
             int areas[RB_STAGE_SIZE];
-            if (rb_misc_position_destinations(g, tgt_player, e, s_activating_card,
+            if (rb_misc_position_destinations(g, tgt_player, e, g->activating_card,
                                               NULL, 0, areas, RB_STAGE_SIZE) == 0)
                 return 1;
             return position_destination_prompt(g, actor, e, target, pos_param);
@@ -2870,11 +2867,11 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
         /* position.rs:468-471 — same empty-list early return, ahead of the
            activating card's position lookup. */
         int areas[RB_STAGE_SIZE];
-        if (rb_misc_position_destinations(g, tgt_player, e, s_activating_card,
+        if (rb_misc_position_destinations(g, tgt_player, e, g->activating_card,
                                           NULL, 0, areas, RB_STAGE_SIZE) == 0)
             return 1;
         int from=-1;
-        for(int i=0;i<RB_STAGE_SIZE;i++) if(P->stage[i]==s_activating_card){from=i;break;}
+        for(int i=0;i<RB_STAGE_SIZE;i++) if(P->stage[i]==g->activating_card){from=i;break;}
         return position_destination_prompt(g, actor, e, target,
                 from>=0 ? (from==0 ? "left" : (from==1 ? "center" : "right"))
                         : "this_member");
@@ -2948,8 +2945,8 @@ static int h_rotation(GameState *g, int actor, const AbilityEffect *e){
     g->position_change_occurred_this_turn=1;
     g->formation_change_occurred_this_turn=1;
     rb_recalc_constants(g);
-    if(s_activating_card>=0)
-        rule_log_activated(g,s_activating_card,"[[log_rotation]]");
+    if(g->activating_card>=0)
+        rule_log_activated(g,g->activating_card,"[[log_rotation]]");
     return 1;
 }
 
@@ -3678,7 +3675,7 @@ static int is_multi_target_move_cards_to_deck(const AbilityEffect *e){
    (gain_surplus_heart, pay_cost_all:discard_all) still go to the misc table:
    rb_executor_execute would report them through its unsupported arm. */
 static int both_dispatch_arm(GameState *g, int master, AbilityEffect *arm){
-    int host = s_activating_card;
+    int host = g->activating_card;
     int r;
     /* target.rs:122 / :124 / :137 — Rust writes the arm's seat into
        `self.in_flight.spawn_context.target` BEFORE `execute_effect` runs it, and
@@ -3694,10 +3691,10 @@ static int both_dispatch_arm(GameState *g, int master, AbilityEffect *arm){
         r = rb_executor_execute(g, master, arm, host);
     else
         r = rb_execute_misc_effect(g, master, &g->p[master], arm, NULL);
-    /* rb_executor_execute's misc arms run through rb_execute_misc_effect_ex,
-       which clears s_activating_card on the way out; the ambient activating card
-       belongs to the OUTER dispatch and has to survive the split. */
-    s_activating_card = host;
+    /* Nested execution may republish g->activating_card for its own host; the
+       ambient activating card belongs to the OUTER dispatch and has to survive
+       the split. */
+    g->activating_card = host;
     return r;
 }
 
@@ -3813,9 +3810,10 @@ int rb_misc_handle_both_targets(GameState *g, int actor, const AbilityEffect *e)
 /* ─────────────────────── rb_execute_misc_effect_ex ──────────────────────────── */
 int rb_execute_misc_effect_ex(GameState *g, int actor, const RbPlayer *self,
                                const AbilityEffect *e, int host_cid, int *resolved){
-    s_activating_card = host_cid;
+    int saved_activating = g->activating_card;
+    g->activating_card = host_cid;
     int r = rb_execute_misc_effect(g, actor, self, e, resolved);
-    s_activating_card = -1;
+    g->activating_card = saved_activating;
     return r;
 }
 
@@ -3830,7 +3828,8 @@ int rb_execute_misc_effect_ex(GameState *g, int actor, const RbPlayer *self,
 int rb_flat_native_blade(GameState *g, int actor, int host_cid,
                          int target_ord, int amount, int dur) {
     if (!g || amount < 1 || amount > 127) return 0;
-    s_activating_card = host_cid;
+    int saved_activating = g->activating_card;
+    g->activating_card = host_cid;
     int who = misc_target_player(actor, NULL);
     int temp_dur = dur == RB_ISA_D_LIVE_END ? RB_TEMP_LIVE_END : RB_TEMP_PERM;
     if (target_ord == RB_ISA_T_ALL) {
@@ -3860,7 +3859,7 @@ int rb_flat_native_blade(GameState *g, int actor, int host_cid,
     rb_rules_set_conditional_choice(g, NULL);
     if (temp_dur == RB_TEMP_PERM) rb_recalc_constants(g);
     rule_log_activated(g, host_cid, "[[log_gain_resource]]");
-    s_activating_card = -1;
+    g->activating_card = saved_activating;
     return 1;
 }
 
@@ -3868,7 +3867,8 @@ int rb_flat_native_heart(GameState *g, int actor, int host_cid,
                          int target_ord, int count, int dur,
                          const uint8_t *heart_colors, int n_heart_colors) {
     if (!g || count < 1 || count > 127) return 0;
-    s_activating_card = host_cid;
+    int saved_activating = g->activating_card;
+    g->activating_card = host_cid;
     int who = actor;
     int temp_dur = dur == RB_ISA_D_LIVE_END ? RB_TEMP_LIVE_END : RB_TEMP_PERM;
     GainTargets t;
@@ -3912,7 +3912,7 @@ int rb_flat_native_heart(GameState *g, int actor, int host_cid,
     rb_rules_set_conditional_choice(g, NULL);
     if (temp_dur == RB_TEMP_PERM) rb_recalc_constants(g);
     rule_log_activated(g, host_cid, "[[log_gain_resource]]");
-    s_activating_card = -1;
+    g->activating_card = saved_activating;
     return 1;
 }
 
