@@ -10,7 +10,7 @@
  * Only the numbers matter here: a non-zero ledger after a recalc is the claim. */
 #include <stdio.h>
 #include <string.h>
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "test_game.h"
 
 static TestGame tg;

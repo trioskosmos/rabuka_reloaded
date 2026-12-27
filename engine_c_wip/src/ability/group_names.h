@@ -4,7 +4,7 @@
 #ifndef RABUKA_GROUP_NAMES_H
 #define RABUKA_GROUP_NAMES_H
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 
 /* True when `card_id` matches ANY entry of the comma/space-separated list.
    An absent/empty list matches nothing (Rust iter().any() over empty). */

@@ -2,7 +2,7 @@
  * GameState members. Not a test; compiled standalone against the live header. */
 #include <stdio.h>
 #include <stddef.h>
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "test_game.h"
 
 #define SZ(t)      printf("sizeof %-32s %8zu\n", #t, sizeof(t))

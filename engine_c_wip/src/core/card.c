@@ -4,7 +4,7 @@
    card type 2.2, cost 2.6, blade heart 2.7, blade 2.8, heart 2.9, score 2.10,
    need heart 2.11, card text 2.12, card number 2.14. */
 #define RB_CONDITION_TYPES_TABLE
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "gen_data.h"
 #include <stdlib.h>
 #include <string.h>

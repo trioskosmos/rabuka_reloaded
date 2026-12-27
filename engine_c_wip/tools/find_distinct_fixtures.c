@@ -2,7 +2,7 @@
  * group, so a 「名前の異なる」 fixture is chosen from the corpus and not guessed. */
 #include <stdio.h>
 #include <string.h>
-#include "rabuka.h"
+#include "rabuka_internal.h"
 
 int main(int argc, char **argv)
 {

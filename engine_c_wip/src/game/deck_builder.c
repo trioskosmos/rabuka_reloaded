@@ -1,3 +1,4 @@
+#include "rabuka_internal.h"
 #include "deck_builder.h"
 #include <stdlib.h>
 #include <string.h>

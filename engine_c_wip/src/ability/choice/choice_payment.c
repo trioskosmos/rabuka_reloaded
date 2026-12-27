@@ -1,3 +1,4 @@
+#include "rabuka_internal.h"
 /* choice/choice_payment.c — pay/skip gate, hand-cost helper and reprompt
    builder helpers, split out of choice.c (Rust choice/payment.rs + gates). */
 

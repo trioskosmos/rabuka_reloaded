@@ -1,3 +1,4 @@
+#include "rabuka_internal.h"
 #include "../condition_internal.h"
 #include <string.h>
 #include <stdlib.h>

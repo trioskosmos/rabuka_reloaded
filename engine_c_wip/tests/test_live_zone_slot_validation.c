@@ -60,7 +60,7 @@
  * sizeof(GameState) is 1 195 656 B and is pinned by RB_GAMESTATE_BYTES_PINNED, so
  * every TestGame below is `static`; do not add a non-static one.
  */
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "test_game.h"
 
 #include <stdio.h>

@@ -1,3 +1,4 @@
+#include "rabuka_internal.h"
 /* ============================================================================
  * console_shell.c -- Shared platform-neutral console shell for C ports
  *                    (Sega Saturn, Sega Dreamcast, and future consoles).

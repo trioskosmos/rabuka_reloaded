@@ -10,7 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
-#include "rabuka.h"
+#include "rabuka_internal.h"
 
 #define MAXKEYS 2048
 typedef struct { char k[80]; long nodes; long abilities; long last_slot; } Row;

@@ -19,7 +19,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
-#include "rabuka.h"
+#include "rabuka_internal.h"
 
 /* -- A: card_property --------------------------------------------------- */
 #define MAXPROP 32

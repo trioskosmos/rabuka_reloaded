@@ -1,3 +1,4 @@
+#include "rabuka_internal.h"
 /* choice/choice_misc.c — standalone answer handlers split out of choice.c:
    energy zone selection (move/mod.rs::handle_energy_zone_selection), number
    selection, and auto-ability ordering selection. These handlers touch only

@@ -210,7 +210,7 @@
 * a rabuka.h widening request for whoever wires the describe layer to a prompt.
 */
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>

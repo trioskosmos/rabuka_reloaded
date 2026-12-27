@@ -99,7 +99,7 @@
  * neither test can see it.
  * =========================================================================== */
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "gen_data.h"
 
 #include <stdio.h>

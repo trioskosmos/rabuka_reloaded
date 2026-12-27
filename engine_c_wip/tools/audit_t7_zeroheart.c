@@ -6,7 +6,7 @@
  */
 #include <stdio.h>
 #include <string.h>
-#include "rabuka.h"
+#include "rabuka_internal.h"
 
 int main(int argc, char **argv) {
     const char *dir = argc > 1 ? argv[1] : "src";

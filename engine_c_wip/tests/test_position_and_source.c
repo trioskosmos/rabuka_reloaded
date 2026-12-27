@@ -45,7 +45,7 @@
  *   carries its own failure count and a signal death is reported as CRASH,
  *   never as a pass. A SIGSEGV handler names the case that was in flight.
  */
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "test_game.h"
 
 #include <stdio.h>

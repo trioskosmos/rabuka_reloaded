@@ -25,7 +25,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
-#include "rabuka.h"
+#include "rabuka_internal.h"
 
 /* U+5E38 U+6642 = 常時. Verified against engine/src/triggers.rs:21
  * `pub const CONSTANT: &str = "常時";` -- do not hand-write these bytes. */

@@ -1,4 +1,4 @@
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "../per_unit.h"
 #include <string.h>
 #include <stdio.h>

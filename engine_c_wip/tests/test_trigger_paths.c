@@ -25,7 +25,7 @@
  *                                          \343\203\251\343\202\244\343\203\266\346\225\255\345\216\237\346\231\202
  */
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "test_game.h"
 
 #include <stdio.h>

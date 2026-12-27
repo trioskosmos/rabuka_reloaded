@@ -20,7 +20,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "match_runner.h"
 
 #ifdef __cplusplus

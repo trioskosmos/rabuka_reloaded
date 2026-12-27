@@ -29,7 +29,7 @@
  */
 #include <stdio.h>
 #include <string.h>
-#include "rabuka.h"
+#include "rabuka_internal.h"
 
 static const char *CONST_MARK = "\xe5\xb8\xb8\xe6\x99\x82"; /* U+5E38 U+6642 */
 

@@ -4,7 +4,7 @@
  * on a SPECIFIC zone transition 「…から…に置かれたとき」. Positive controls plus
  * wrong-source, wrong-group and wrong-player negatives for each family.
  */
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "test_game.h"
 
 #include <stdio.h>

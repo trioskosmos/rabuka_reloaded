@@ -4,7 +4,7 @@
  * LL-bpX-001-R＋ multi-name joint cards (bp1 / bp2 / bp3 / bp4 / bp6) and their
  * ライブ開始時 (live-start) / 登場 (debut) trigger subtleties.
  */
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "test_game.h"
 
 #include <stdio.h>

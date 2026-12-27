@@ -11,7 +11,7 @@
    GameState fields exist; where Rust resolver fields have no C counterpart they
    are held as file-scoped statics (mirroring AbilityResolver transient state). */
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>

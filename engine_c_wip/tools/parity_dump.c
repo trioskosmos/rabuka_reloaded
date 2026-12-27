@@ -35,7 +35,7 @@
  * Rust twin (engine/src/bin/parity_dump.rs) emits the identical shapes; the
  * contract is docs/PARITY_HARNESS_DESIGN.md section 2.
  */
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "deck_builder.h"
 #include <stdio.h>
 #include <stdlib.h>

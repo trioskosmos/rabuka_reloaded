@@ -57,7 +57,7 @@
  *     an in-child alarm() never fired and a parent-side kill(SIGKILL) does not
  *     take effect. run() is crash ISOLATION, not a hang detector.
  */
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "test_game.h"
 
 #include <stdio.h>

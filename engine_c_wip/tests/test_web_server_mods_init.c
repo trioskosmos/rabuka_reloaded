@@ -31,7 +31,7 @@
  * measured with and without the invariant in place, so removing the call makes a
  * case FAIL rather than silently pass.
  */
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "test_game.h"
 #include <stdio.h>
 #include <string.h>

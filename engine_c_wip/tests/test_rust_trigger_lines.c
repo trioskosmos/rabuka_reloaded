@@ -24,7 +24,7 @@
  * BOTH files are ~1.05 MiB structs; every GameState here is `static` and is
  * re-initialised with test_game_new in the same function (harness_self §N).
  */
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "test_game.h"
 #include <stdio.h>
 #include <string.h>

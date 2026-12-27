@@ -20,7 +20,7 @@
  */
 #include <stdio.h>
 #include <string.h>
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "test_game.h"
 
 /* Cluster W exports these two from src/core/data.c. include/rabuka.h is main's

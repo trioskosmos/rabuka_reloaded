@@ -1,6 +1,6 @@
 /* TEMPORARY PROBE (delete after diagnosis): how does the C decoder see
  * PL!N-pb1-034-N's ability tree in the regenerated corpus? */
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "test_game.h"
 #include <stdio.h>
 #include <string.h>

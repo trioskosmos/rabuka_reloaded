@@ -5,7 +5,7 @@
     Every public function from the Rust file has a working C equivalent.
     Helper functions are added as needed. No stubs, no "not yet implemented". */
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include <string.h>
 #include <stdint.h>
 #include <stdlib.h>

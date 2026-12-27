@@ -13,7 +13,7 @@
    future auditor can diff directly against resolver.rs.
 */
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>

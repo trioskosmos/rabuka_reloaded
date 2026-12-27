@@ -17,7 +17,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
-#include "rabuka.h"
+#include "rabuka_internal.h"
 
 /* ── the 24 keys D8 lists, plus the D4/D5/D6/D7 discriminators ── */
 static const char *D8_KEYS[] = {

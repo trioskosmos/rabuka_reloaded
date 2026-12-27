@@ -48,7 +48,7 @@
  *   per-turn clears             turn/phases.rs:314-317
  * ════════════════════════════════════════════════════════════════════════ */
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -83,6 +83,26 @@ static char *slurp(const char *path)
     return buf;
 }
 
+/* All engine headers a translation unit sees after `#include "rabuka_internal.h"`:
+   the public surface plus the internal declarations it pulls in. */
+static char *slurp_headers(void)
+{
+    char *a = slurp("include/rabuka.h");
+    char *b = slurp("include/rabuka_internal.h");
+    if (!a) return NULL;
+    if (!b) return a;
+    size_t na = strlen(a), nb = strlen(b);
+    char *both = (char *)malloc(na + nb + 2);
+    if (!both) { free(a); free(b); return NULL; }
+    memcpy(both, a, na);
+    both[na] = '\n';
+    memcpy(both + na + 1, b, nb);
+    both[na + nb + 1] = '\0';
+    free(a);
+    free(b);
+    return both;
+}
+
 /* How many times `needle` occurs in `hay`. */
 static int count_of(const char *hay, const char *needle)
 {
@@ -96,8 +116,8 @@ static int count_of(const char *hay, const char *needle)
 /* ── 1a. the three rb_gsc_* prototypes are in the header, exactly once ───── */
 static void test_header_declares_the_three_rb_gsc_prototypes(void)
 {
-    char *h = slurp("include/rabuka.h");
-    CHECK(h != NULL, "cannot read include/rabuka.h");
+    char *h = slurp_headers();
+    CHECK(h != NULL, "cannot read include/rabuka.h (+ rabuka_internal.h)");
     if (!h) return;
 
     CHECK(count_of(h, "rb_gsc_mulligan_owner_index(const GameState *g);") == 1,
@@ -222,8 +242,8 @@ static void test_mulligan_owner_index_signature(void)
 /* ── 2. rb_rules_clear_turn_state is declared ONCE, in the header ────────── */
 static void test_rules_clear_turn_state_declared_once_in_header(void)
 {
-    char *h = slurp("include/rabuka.h");
-    CHECK(h != NULL, "cannot read include/rabuka.h");
+    char *h = slurp_headers();
+    CHECK(h != NULL, "cannot read include/rabuka.h (+ rabuka_internal.h)");
     if (!h) return;
 
     CHECK(count_of(h, "void rb_rules_clear_turn_state(GameState *g);") == 1,

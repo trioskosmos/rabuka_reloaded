@@ -80,7 +80,7 @@ rb_find_card_stage_position  (ability/resolver.c)
       rb_opponent_id               (core/…)           — seat arithmetic
    ════════════════════════════════════════════════════════════════════════ */
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdarg.h>

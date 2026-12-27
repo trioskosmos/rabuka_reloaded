@@ -36,7 +36,7 @@
  *      tools/trace_replay.c /tmp/rb_test_cache/librabuka.a \
  *      -Wl,--stack,33554432 -o /tmp/rb_test_cache/trace_replay.exe
  */
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "test_game.h"
 #include <ctype.h>
 #include <stdio.h>

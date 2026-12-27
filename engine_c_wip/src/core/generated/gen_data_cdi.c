@@ -18,7 +18,7 @@
    defines them. The value is identical either way (gen_data.c:5 emits the same
    number gen_data.h declares as RBKA_NUM_ABILITIES_C), so the definition now
    lives in exactly one place. */
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "gen_data.h"
 #include <stdlib.h>
 #include <string.h>

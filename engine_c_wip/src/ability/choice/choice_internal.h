@@ -5,7 +5,7 @@
 #ifndef RB_CHOICE_INTERNAL_H
 #define RB_CHOICE_INTERNAL_H
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

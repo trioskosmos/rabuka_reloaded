@@ -34,7 +34,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
-#include "rabuka.h"
+#include "rabuka_internal.h"
 
 static const char *xget(const AbilityEffect *e, const char *k)
 {

@@ -1,3 +1,4 @@
+#include "rabuka_internal.h"
 /* ── Deck-order context: the C's LookAndSelectStep::Order { ordered } (choice.rs:2990) ──
  */
 

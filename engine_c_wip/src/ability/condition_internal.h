@@ -4,7 +4,7 @@
    Rust's `pub(super)` helpers in engine/src/ability/condition. condition.c
    owns the shared core helpers and the dispatch switch; each condition module
    owns one family of variant evaluators. */
-#include "rabuka.h"
+#include "rabuka_internal.h"
 
 /* Shared zone-kind constants (formerly file-local to condition.c). */
 enum { ZK_NONE = 0, ZK_STAGE, ZK_HAND, ZK_DISCARD, ZK_WAITROOM,

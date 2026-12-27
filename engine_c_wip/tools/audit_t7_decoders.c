@@ -15,7 +15,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
-#include "rabuka.h"
+#include "rabuka_internal.h"
 
 #define MAXKEYS 4096
 typedef struct { char k[64]; long nodes; long abilities; int in_c_typed; int retained; } KeyRow;

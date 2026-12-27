@@ -1,3 +1,4 @@
+#include "rabuka_internal.h"
 /* choice/choice_reveal.c — reveal / revealed / success-zone / entry-cost-reveal /
    looked-at / stage selection handlers, split out of choice.c along Rust's
    choice.rs handler groups. */

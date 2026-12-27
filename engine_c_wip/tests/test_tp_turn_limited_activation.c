@@ -5,7 +5,7 @@
  * per turn through the public action pipeline (card PL!N-bp5-014-N 中須かすみ).
  */
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "test_game.h"
 
 #include <stdio.h>

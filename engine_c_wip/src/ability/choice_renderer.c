@@ -129,7 +129,7 @@
  * The renderer only DISPLAYS the option list; which options are legal is the
  * caller's decision (see SCOPE note 5).
  */
-#include "rabuka.h"
+#include "rabuka_internal.h"
 
 #include <stdio.h>
 #include <stdlib.h>

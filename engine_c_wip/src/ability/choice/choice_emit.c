@@ -2,7 +2,7 @@
    emission, split out of the 10k-line choice.c along Rust's choice/ modules
    (engine/src/ability/choice/result_handlers.rs + types.rs). */
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

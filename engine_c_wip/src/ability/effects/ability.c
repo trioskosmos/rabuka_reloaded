@@ -1,4 +1,4 @@
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "gen_data.h"   /* RBKA_NUM_ABILITIES_C — the generated ability count */
 #include <string.h>
 #include <stdlib.h>

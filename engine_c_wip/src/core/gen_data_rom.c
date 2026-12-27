@@ -30,7 +30,7 @@
    gen_from_rs.py emits from the SAME generator run that writes gen_data.c.
    Declaring the arrays with those sizes turns a stale hand-written count into a
    compile error instead of a silently truncated alias. */
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "gen_data.h"
 
 extern const uint16_t RBKA_OFFSET_DELTAS[RBKA_NUM_ABILITIES_C];

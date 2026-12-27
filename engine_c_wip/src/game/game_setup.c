@@ -182,7 +182,7 @@
  *       src/game/game_setup.c
  * ==========================================================================*/
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "deck_builder.h"
 #include "deck_parser.h"
 

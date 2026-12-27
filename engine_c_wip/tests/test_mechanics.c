@@ -1,4 +1,4 @@
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "test_game.h"
 #include <stdio.h>
 

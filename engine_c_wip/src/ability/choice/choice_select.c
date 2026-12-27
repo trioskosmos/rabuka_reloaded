@@ -1,3 +1,4 @@
+#include "rabuka_internal.h"
 /* choice/choice_select.c — SelectCard / hand selection handlers, split out of
    choice.c (Rust choice/select_card.rs + payment.rs). */
 

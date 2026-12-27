@@ -14,7 +14,7 @@
  * because action/source/destination are rewritten on the copy; string fields
  * replaced on a pooled clone must be heap-owned (rb_strdup2).
  */
-#include "rabuka.h"
+#include "rabuka_internal.h"
 
 #include <string.h>
 #include <stdio.h>

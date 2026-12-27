@@ -16,7 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "../group_names.h"
 
 /* Fixed in core/game_state_abilities.c; not declared in rabuka.h. */

@@ -4,7 +4,7 @@
    get_change_state_candidates, has_skip_prompt, pay_cost_move_cards,
    pay_cost_change_state. */
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>

@@ -2,7 +2,7 @@
    EffectPipeline, StepState, ChoiceResult, FullChoice, AbilityError,
    ExecutionContext/LookAndSelectStep helpers.
    Mirrors engine/src/ability/types.rs. */
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

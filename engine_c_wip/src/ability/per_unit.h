@@ -5,7 +5,7 @@
 #ifndef RABUKA_PER_UNIT_H
 #define RABUKA_PER_UNIT_H
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "group_names.h"
 
 /* Comma/space separated heart-colour names -> indices; returns count. */

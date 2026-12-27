@@ -1,5 +1,5 @@
 #include "test_game.h"
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include <stdio.h>
 
 int main(void){

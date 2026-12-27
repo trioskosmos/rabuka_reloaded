@@ -29,7 +29,7 @@
  * build: make t T=describe_golden
  */
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

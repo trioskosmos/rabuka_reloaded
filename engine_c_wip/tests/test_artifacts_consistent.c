@@ -38,7 +38,7 @@
  * FIX when this fails: bash tools/regen_all.sh
  * ════════════════════════════════════════════════════════════════════════ */
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "gen_data.h"
 #include <stdio.h>
 #include <string.h>

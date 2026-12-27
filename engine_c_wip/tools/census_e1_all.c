@@ -1,6 +1,6 @@
 ﻿#include <stdio.h>
 #include <string.h>
-#include "rabuka.h"
+#include "rabuka_internal.h"
 static const char *CM = "\xe5\xb8\xb8\xe6\x99\x82";
 static const char *A4[4]={"modify_required_hearts","gain_resource","modify_score","sequential"};
 static long t[4], t_mem[4], t_live[4];

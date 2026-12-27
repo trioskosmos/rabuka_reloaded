@@ -4,7 +4,7 @@
  *
  * Build: make audit   (or cc -std=c11 -O2 -Iinclude -o audit src/OBJ tools/audit_actions.c)
  */
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

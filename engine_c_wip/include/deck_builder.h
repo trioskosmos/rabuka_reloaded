@@ -1,7 +1,7 @@
 #ifndef RABUKA_DECK_BUILDER_H
 #define RABUKA_DECK_BUILDER_H
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "deck_parser.h"
 
 typedef struct {

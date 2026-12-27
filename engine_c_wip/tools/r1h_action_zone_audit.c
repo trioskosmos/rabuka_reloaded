@@ -4,7 +4,7 @@
  *      -o /tmp/r1h_audit tools/r1h_action_zone_audit.c $(OBJ_LIB)
  * Pre-migration (R1g) this measured 2,665 effects, 0 unknown actions and 0
  * zone aliases, proving `char *action/source/destination` could be deleted. */
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include <stdio.h>
 
 static int n_eff, n_act, n_src, n_dst, n_bad;

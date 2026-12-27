@@ -17,7 +17,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
-#include "rabuka.h"
+#include "rabuka_internal.h"
 
 /* ---- cost-kind discriminators, copied verbatim from cost.c so the census
    classifies a node the same way the dispatcher does. ---- */

@@ -34,7 +34,7 @@
  * transcribing it as an ASCII '+' makes test_id_exact return -1, which is
  * reported as a SETUP BUG rather than silently as "condition false".
  */
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "test_game.h"
 #include <stdio.h>
 #include <stdlib.h>

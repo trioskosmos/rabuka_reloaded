@@ -28,7 +28,7 @@
  * closing INVENTORY; §H below asserts that list has not grown — i.e. that a
  * rabuka.h widening lands here rather than silently in the renderer.
  */
-#include "rabuka.h"
+#include "rabuka_internal.h"
 
 #include <stdio.h>
 #include <string.h>

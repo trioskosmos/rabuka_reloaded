@@ -21,7 +21,7 @@
    five series-derived names (μ's, Aqours, 虹ヶ咲, Liella!, 蓮ノ空). Both are
    therefore live: term 1 reads unit, term 2 reads the series-derived group. */
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "group_names.h"
 #include <string.h>
 #include <stdlib.h>

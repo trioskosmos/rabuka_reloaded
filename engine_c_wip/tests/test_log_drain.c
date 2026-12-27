@@ -16,7 +16,7 @@
  * Every pushed verdict carries a heap-allocated child so the freed/aliased
  * arrays are real heap blocks — observable under a sanitizer. */
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include <stdio.h>
 #include <string.h>
 

@@ -1,4 +1,4 @@
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "match_runner.h"
 #include <stdio.h>
 #include <stdlib.h>

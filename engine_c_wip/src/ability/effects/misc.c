@@ -8,7 +8,7 @@
    handle_both_targets, compute_valid_position_destinations,
    finalize_formation_change, position_change_with_destination. */
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "../per_unit.h"
 #include <string.h>
 #include <stdlib.h>

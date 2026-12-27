@@ -47,7 +47,7 @@
  * child's stderr and asserts the trace contains `ct=member_card` and, past it,
  * the `self_tgt=` slot — the two things the truncation destroyed.
  */
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "test_game.h"
 
 #include <stdio.h>

@@ -44,7 +44,7 @@
  *   Rule 9.6.3 (目標の選択)           the selected card a dynamic count reads is
  *                                     a target chosen at resolution.
  */
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "per_unit.h"
 #include <string.h>
 #include <stdlib.h>

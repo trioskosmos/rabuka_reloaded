@@ -4,7 +4,7 @@
  * is settled by structure rather than by argument. */
 #include <stdio.h>
 #include <string.h>
-#include "rabuka.h"
+#include "rabuka_internal.h"
 
 static const char *CONST_MARK = "\xe5\xb8\xb8\xe6\x99\x82"; /* 常時 */
 

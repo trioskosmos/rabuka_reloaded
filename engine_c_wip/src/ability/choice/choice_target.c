@@ -1,3 +1,4 @@
+#include "rabuka_internal.h"
 /* choice/choice_target.c — SelectTarget handler and draw-any-number handler,
    split out of choice.c (Rust choice/target.rs). */
 

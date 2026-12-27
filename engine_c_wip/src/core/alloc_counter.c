@@ -122,7 +122,7 @@
  *     prototypes.
  */
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 
 #include <stdatomic.h>
 #include <stdio.h>

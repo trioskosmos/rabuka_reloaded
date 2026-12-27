@@ -1,5 +1,5 @@
 #define RB_EFFECT_EXTRAS_TABLE
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>

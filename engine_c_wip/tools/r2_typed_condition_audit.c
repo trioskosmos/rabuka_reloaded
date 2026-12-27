@@ -6,7 +6,7 @@
  *      -o /tmp/r2_cond_audit tools/r2_typed_condition_audit.c $(OBJ_LIB)
  */
 #define RB_CONDITION_TYPES_TABLE
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

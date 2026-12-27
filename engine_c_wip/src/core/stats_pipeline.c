@@ -51,7 +51,7 @@
    struct, because the Rust live pass/fail is recorded per
    MemberContribution owner. */
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include <stdio.h>
 #include <string.h>
 

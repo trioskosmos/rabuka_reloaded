@@ -24,7 +24,7 @@
  * console BIOS font cannot render them; labels use card numbers).
  */
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 
 /* One row of the current decision: a legal action, a prompt answer, or skip.
    For a phase action it carries the executable payload of Rust's

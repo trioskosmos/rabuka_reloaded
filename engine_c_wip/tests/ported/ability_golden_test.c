@@ -48,7 +48,7 @@
  * Both are called out rather than worked around: until they land this file
  * asserts nothing at runtime, and the failure message below says so.
  */
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "test_game.h"
 
 #include <stdio.h>

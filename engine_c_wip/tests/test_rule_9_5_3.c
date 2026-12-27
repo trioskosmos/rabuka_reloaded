@@ -77,7 +77,7 @@
  * `unwrap_or_else(card_no)` fallback arms, and it keeps case 6 hermetic.
  */
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 
 #include <stdio.h>
 #include <stdlib.h>

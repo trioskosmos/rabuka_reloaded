@@ -1,3 +1,4 @@
+#include "rabuka_internal.h"
 #include "deck_parser.h"
 
 #include <ctype.h>

@@ -1,7 +1,7 @@
 #ifndef TEST_GAME_H
 #define TEST_GAME_H
 #include <stdio.h>   /* FILE, for the UTF-8 writer helpers below */
-#include "rabuka.h"
+#include "rabuka_internal.h"
 
 /* Minimal TestGame shim mirroring engine/tests/helpers/mod.rs:361 TestGame
    for mass-porting Rust tests to C. Provides the same vocabulary:

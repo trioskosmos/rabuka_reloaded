@@ -58,7 +58,7 @@
  * no valgrind and no gdb. See ALIAS_PROBE.md. This probe is the substitute.
  */
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 
 #include <stdio.h>
 

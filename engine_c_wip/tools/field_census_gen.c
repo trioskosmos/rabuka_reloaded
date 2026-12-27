@@ -1,6 +1,6 @@
 #include <stdio.h>
 #include <stddef.h>
-#include "rabuka.h"
+#include "rabuka_internal.h"
 int main(void) {
   printf("%s\t%zu\t%zu\n", "stage_hearts", offsetof(GameState, stage_hearts), sizeof(((GameState *)0)->stage_hearts));
   printf("%s\t%zu\t%zu\n", "stage_hearts_valid", offsetof(GameState, stage_hearts_valid), sizeof(((GameState *)0)->stage_hearts_valid));

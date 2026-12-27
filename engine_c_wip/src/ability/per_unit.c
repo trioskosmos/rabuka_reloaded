@@ -15,7 +15,7 @@
    Callers in util.c, score.c, dynamic_count.c and draw.c used to hold their
    own near-duplicate copies of this arithmetic; they now forward here. */
 
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "per_unit.h"
 #include "group_names.h"
 #include <string.h>

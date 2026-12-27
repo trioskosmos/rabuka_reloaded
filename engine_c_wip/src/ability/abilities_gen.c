@@ -1,5 +1,5 @@
 ﻿/* Translation of engine/src/ability/abilities_gen.rs */
-#include "rabuka.h"
+#include "rabuka_internal.h"
 #include "gen_data.h"
 #include <stddef.h>
 #include <stdint.h>
