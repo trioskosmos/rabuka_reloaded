@@ -506,13 +506,14 @@ static int s_exec_depth = 0;
    and debug logging. */
 void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_cid) {
     if (!e) return;
-    if (g->yell_occurred)
-        fprintf(stderr, "[YELL_EXEC_ENTER] host=%d action=%s has_cond=%d pending=%d occurred=%d revealed=%d\n",
-                host_cid, rb_effect_action_str(e) ? rb_effect_action_str(e) : "-", e->has_condition,
-                rb_has_pending_choice(g), g->yell_occurred, g->n_revealed);
-    if (rb_ability_debug_enabled() || rb_effect_action_type(e) == RB_ACTION_DRAW_UNTIL_COUNT)
+    if (rb_ability_debug_enabled()) {
+        if (g->yell_occurred)
+            fprintf(stderr, "[YELL_EXEC_ENTER] host=%d action=%s has_cond=%d pending=%d occurred=%d revealed=%d\n",
+                    host_cid, rb_effect_action_str(e) ? rb_effect_action_str(e) : "-", e->has_condition,
+                    rb_has_pending_choice(g), g->yell_occurred, g->n_revealed);
         fprintf(stderr, "[EXEC_EFFECT_ENTER] action=%s host=%d pending=%d depth=%d ptr=%p\n",
                 rb_effect_action_str(e) ? rb_effect_action_str(e) : "-", host_cid, rb_has_pending_choice(g), s_exec_depth, (void *)e);
+    }
     if (getenv("RB_MOVE_DEBUG"))
         fprintf(stderr, "[EXEC_SHAPE] action=%s host=%d nchild=%d nopt=%d opt=%p cond=%p condneg=%d\n",
                 rb_effect_action_str(e) ? rb_effect_action_str(e) : "-", host_cid, e->n_child, e->n_options,
@@ -535,7 +536,7 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
     if (s_exec_depth > 64) return;
     s_exec_depth++;
     if (rb_has_pending_choice(g)) {
-        if (rb_effect_action_type(e) == RB_ACTION_DRAW_UNTIL_COUNT)
+        if (rb_ability_debug_enabled() && rb_effect_action_type(e) == RB_ACTION_DRAW_UNTIL_COUNT)
             fprintf(stderr, "[EXEC_EFFECT_STOP] pending action=%s\n", rb_effect_action_str(e));
         s_exec_depth--;
         return;
@@ -554,10 +555,10 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
                     rb_effect_action_str(e) ? rb_effect_action_str(e) : "-", host_cid, condition_ok, g->activating_card,
                     g->baton_touch_count_p1, g->baton_touch_arriving_card_id,
                     g->baton_touch_replaced_member_id, g->n_recently_moved);
-        if (g->yell_occurred && rb_effect_action_type(e) == RB_ACTION_GAIN_RESOURCE)
+        if (rb_ability_debug_enabled() && g->yell_occurred && rb_effect_action_type(e) == RB_ACTION_GAIN_RESOURCE)
             fprintf(stderr, "[YELL_EXEC_COND] host=%d occurred=%d revealed=%d result=%d\n",
                     host_cid, g->yell_occurred, g->n_revealed, condition_ok);
-        if (rb_effect_action_type(e) == RB_ACTION_DRAW_UNTIL_COUNT)
+        if (rb_ability_debug_enabled() && rb_effect_action_type(e) == RB_ACTION_DRAW_UNTIL_COUNT)
             fprintf(stderr, "[EXEC_EFFECT_COND] action=%s ok=%d\n", rb_effect_action_str(e), condition_ok);
         if (!condition_ok) { s_exec_depth--; return; }
     }
@@ -627,7 +628,7 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
         }
     }
     if (!rb_effect_action_str(e)) { s_exec_depth--; return; }
-    if (rb_effect_action_type(e) == RB_ACTION_DRAW_UNTIL_COUNT)
+    if (rb_ability_debug_enabled() && rb_effect_action_type(e) == RB_ACTION_DRAW_UNTIL_COUNT)
         fprintf(stderr, "[EXEC_EFFECT_DISPATCH] has=%d action=%s\n", rb_executor_has_executor(rb_effect_action_str(e)), rb_effect_action_str(e));
     /* THE single effect-dispatch seam. executor_table (src/ability/effects/
        executor.c:16) is the C twin of Rust's exhaustive `match action` in
@@ -1408,9 +1409,9 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
         for (int ai = 0; ai < n; ai++) {
             Ability ab;
             if (!rb_decode_card_ability((uint32_t)card, ai, &ab)) continue;
-            int is_debut = ab.triggers && rb_trigger_is(ab.triggers, "登場");
-            int is_baton_tr = ab.triggers && strstr(ab.triggers, "バトンタッチ");
-            if (is_debut || (is_baton && is_baton_tr)) {
+            int is_debut = rb_ability_has_trigger(&ab, RB_TK_DEBUT);
+            int is_baton_tr = is_baton && rb_ability_has_trigger(&ab, RB_TK_BATON_TOUCH);
+            if (is_debut || is_baton_tr) {
                 /* resolver.rs:1182 pays the cost with `?`, so a cost that
                    fails validation aborts the resolution and run_ability_effect
                    is never reached (resolver.rs:1214). The C discarded the
@@ -1450,8 +1451,7 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                     int area = -1;
                     for (int s = 0; s < RB_STAGE_SIZE; s++)
                         if (P->stage[s] == card) { area = s; break; }
-                    const char *ap = NULL;
-                    { const char *rb_xv = rb_effect_extra(ab.effect, "activation_position"); if ((rb_xv != NULL)) ap = rb_xv; }
+                    const char *ap = rb_effect_extra(ab.effect, "activation_position");
                     if (ap && area >= 0 && !rb_check_effect_position(ap, area)) {
                         rb_free_ability(&ab);
                         continue;
@@ -1483,9 +1483,10 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                             extern void rb_park_optional_cost(GameState *g, const AbilityEffect *cost);
                             rb_park_optional_cost(g, ab.cost);
                         }
-                        fprintf(stderr, "[DEBUT_COST_PENDING] card=%d deferred=%p eff=%p cur=%d n=%d state=%d\n",
-                                card, (void *)g->queue.deferred, (void *)ab.effect,
-                                g->queue.cur, g->queue.n_entries, g->queue.state);
+                        if (rb_ability_debug_enabled())
+                            fprintf(stderr, "[DEBUT_COST_PENDING] card=%d deferred=%p eff=%p cur=%d n=%d state=%d\n",
+                                    card, (void *)g->queue.deferred, (void *)ab.effect,
+                                    g->queue.cur, g->queue.n_entries, g->queue.state);
                     }
                 }
                 rb_drain_ability_queue(g);
@@ -1781,8 +1782,6 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
  * ability_queue.c's rb_drain_keep_alive keeps its "if the slot is taken, leave
  * the tree detached" contract intact — it tests activation_keepalive_valid
  * before publishing, and this guard only ever adds a restore around that. */
-static int rb_activate_act_depth = 0;
-
 /* ONE accepted activation: publish activating_card, wrap cost+effect as a single
    resolution tree, run it, tear the keepalive down (or hand it to choice.c when
    a prompt is still open), and spend the use. `ability_index` is the index the
@@ -1856,8 +1855,9 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
      * flagged as decoding from a different byte slice in Rust than in C. That
      * landing needs a 325-specific A/B before it lands. */
     if (ab->cost && !rb_validate_mandatory_cost(g, pl, ab->cost, card_id)) {
-        fprintf(stderr, "[ACT_VALIDATE] card=%d cost_action=%s REFUSED\n", card_id,
-                rb_effect_action_str(ab->cost) ? rb_effect_action_str(ab->cost) : "-");
+        if (rb_ability_debug_enabled())
+            fprintf(stderr, "[ACT_VALIDATE] card=%d cost_action=%s REFUSED\n", card_id,
+                    rb_effect_action_str(ab->cost) ? rb_effect_action_str(ab->cost) : "-");
         g->activating_card = saved_act;
         return 0;
     }
@@ -1867,14 +1867,16 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
         extern int rb_check_mandatory_activation_cost(const GameState *g, int actor,
                                                       const AbilityEffect *cost);
         if (ab->cost && !rb_check_mandatory_activation_cost(g, pl, ab->cost)) {
-            fprintf(stderr, "[ACT_VALIDATE] card=%d cost_action=%s REFUSED (energy)\n",
-                    card_id, rb_effect_action_str(ab->cost) ? rb_effect_action_str(ab->cost) : "-");
+            if (rb_ability_debug_enabled())
+                fprintf(stderr, "[ACT_VALIDATE] card=%d cost_action=%s REFUSED (energy)\n",
+                        card_id, rb_effect_action_str(ab->cost) ? rb_effect_action_str(ab->cost) : "-");
             g->activating_card = saved_act;
             return 0;
         }
     }
-    fprintf(stderr, "[ACT_VALIDATE] card=%d cost_action=%s accepted\n", card_id,
-            (ab->cost && rb_effect_action_str(ab->cost)) ? rb_effect_action_str(ab->cost) : "-");
+    if (rb_ability_debug_enabled())
+        fprintf(stderr, "[ACT_VALIDATE] card=%d cost_action=%s accepted\n", card_id,
+                (ab->cost && rb_effect_action_str(ab->cost)) ? rb_effect_action_str(ab->cost) : "-");
     /* resolver.rs:1105-1112 pay_ability_cost -> adjusted_cost_after_modify
        (resolver.rs:1396-1487): the ability effect's per-unit modify_cost is
        folded into the cost BEFORE the cost handlers read its count. The queue
@@ -1914,7 +1916,6 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
     AbilityEffect *saved_act_slot = g->activation_act;
     Ability saved_keepalive = g->activation_keepalive;
     int saved_keepalive_valid = g->activation_keepalive_valid;
-    rb_activate_act_depth++;
     g->activation_act = act;
     g->activation_keepalive = *ab;
     g->activation_keepalive_valid = 1;
@@ -1963,7 +1964,6 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
        release; the saved (outer) pair is NOT restored, or choice.c's tail
        would free the outer tree while the prompt walks the inner one.
        See the ownership note above. */
-    rb_activate_act_depth--;
     /* ── USE LIMIT RECORD ── ability/gates.rs:279-335
        (record_use_limit) / turn/actions/mod.rs:1488-1500
        (finish_paid_ability). One accepted activation spends exactly one
@@ -2041,7 +2041,7 @@ static int find_gained_activation_index(const GameState *g, int pl, int card_id)
         if (!rb_resolve_card_ability_at(g, card_id,
                                         RB_GAINED_ABILITY_INDEX_BASE + i, &ab))
             continue;
-        int is_activate = ab.triggers && strstr(ab.triggers, "起動");
+        int is_activate = rb_ability_has_trigger(&ab, RB_TK_ACTIVATION);
         rb_free_ability(&ab);   /* the deep copy is ours; this probe does not keep it */
         if (is_activate) return i;
     }
@@ -2071,7 +2071,7 @@ int rb_activate_card_ex(GameState *g, int pl, int card_id, int ability_index) {
         if (!rb_card_get_ability_idx((uint32_t)card_id, a, &aidx)) continue;
         Ability ab;
         if (!rb_decode_card_ability((uint32_t)card_id, a, &ab)) continue;
-        int is_activate = ab.triggers && strstr(ab.triggers, "起動");
+        int is_activate = rb_ability_has_trigger(&ab, RB_TK_ACTIVATION);
         if (is_activate) {
             has_activate = 1;
             /* activation_position gate (zones::check_effect_position -- the
@@ -2083,8 +2083,7 @@ int rb_activate_card_ex(GameState *g, int pl, int card_id, int ability_index) {
                 int area = -1;
                 for (int s = 0; s < RB_STAGE_SIZE; s++)
                     if (g->p[pl].stage[s] == card_id) { area = s; break; }
-                const char *ap = NULL;
-                { const char *rb_xv = rb_effect_extra(ab.effect, "activation_position"); if ((rb_xv != NULL)) ap = rb_xv; }
+                const char *ap = rb_effect_extra(ab.effect, "activation_position");
                 if (ap && area >= 0 && !rb_check_effect_position(ap, area)) continue;
             }
             /* USE LIMIT — turn/actions/mod.rs:519-528 (handle_use_ability) with
@@ -2550,128 +2549,31 @@ void rb_print_state(const GameState *g) {
    emits these same strings (choice.c:1420/1449 build "Select up to N ..." and
    ability/types.c:660/663 set "Repeat effect?" bilingually), so the self-check
    has a real counterpart here and is not a placeholder. */
-static const char *const s_choice_prompt_templates_en[] = {
-    "Select up to 3 card(s) to keep",
-    "Select up to 3 more card(s) from hand to keep",
-    "Select up to 1 member(s) to change state",
-    "Select up to 3 card(s) from the 5 looked-at cards (or skip)",
-    "Select up to 2 more card(s) from the 4 remaining looked-at cards",
-    "Repeat effect?",
-    "Pay optional cost or skip",
-};
-
-/* describe.rs:1070-1127 translate_choice_prompt_en_to_ja. The parameterized
-   templates ("Select up to N ...", N varying) cannot come from an exact-match
-   table, so the number is parsed out of the string exactly as Rust does. Returns
-   1 and fills `out` for a recognised prompt, 0 for an unrecognised one. */
-static int translate_choice_prompt_en_to_ja(const char *en, char *out, size_t cap) {
-    if (!en || !out || cap == 0) return 0;
-    while (*en == ' ' || *en == '\t') en++;
-
-    /* Which prefix was matched, so the family-specific tails can be told apart. */
-    enum { PFX_NONE, PFX_SELECT, PFX_PLACE, PFX_ADD, PFX_DISCARD } pfx = PFX_NONE;
-    const char *rest = NULL;
-    if (!strncmp(en, "Select up to ",  13)) { pfx = PFX_SELECT;  rest = en + 13; }
-    else if (!strncmp(en, "Place up to ",  12)) { pfx = PFX_PLACE;   rest = en + 12; }
-    else if (!strncmp(en, "Add up to ",    10)) { pfx = PFX_ADD;     rest = en + 10; }
-    else if (!strncmp(en, "Discard up to ", 14)) { pfx = PFX_DISCARD; rest = en + 14; }
-
-    if (pfx != PFX_NONE) {
-        const char *p = rest;
-        while (*p >= '0' && *p <= '9') p++;
-        size_t n = (size_t)(p - rest);
-        char num[16];
-        if (n == 0 || n >= sizeof(num)) return 0;
-        memcpy(num, rest, n);
-        num[n] = '\0';
-        const char *after = p;
-
-        switch (pfx) {
-        case PFX_SELECT:
-            if (strstr(after, "to keep"))
-                snprintf(out, cap, "最大%s枚まで手札に残すカードを選択", num);
-            else if (strstr(after, "member(s) to change state"))
-                snprintf(out, cap, "状態を変更するメンバーを最大%s体選択", num);
-            else if (strstr(after, "looked-at cards"))
-                snprintf(out, cap, "見たカードから最大%s枚を選択（スキップ可）", num);
-            else
-                return 0;
-            return 1;
-        case PFX_PLACE:
-            if (strstr(en, "bottom of deck")) {
-                if (!strcmp(num, "1"))
-                    snprintf(out, cap, "見たカードをデッキの下に置きますか？");
-                else
-                    snprintf(out, cap, "見たカードを最大%s枚までデッキの下に置きますか？", num);
-            } else if (strstr(en, "top of deck")) {
-                if (!strcmp(num, "1"))
-                    snprintf(out, cap, "見たカードをデッキの上に置きますか？");
-                else
-                    snprintf(out, cap, "見たカードを最大%s枚までデッキの上に置きますか？", num);
-            } else {
-                return 0;
-            }
-            return 1;
-        case PFX_ADD:
-            if (!strstr(en, "to hand")) return 0;
-            if (!strcmp(num, "1"))
-                snprintf(out, cap, "見たカードを手札に加えますか？");
-            else
-                snprintf(out, cap, "見たカードを最大%s枚まで手札に加えますか？", num);
-            return 1;
-        case PFX_DISCARD:
-            if (!strstr(en, "looked-at")) return 0;
-            if (!strcmp(num, "1"))
-                snprintf(out, cap, "見たカードを控え室に置きますか？");
-            else
-                snprintf(out, cap, "見たカードを最大%s枚まで控え室に置きますか？", num);
-            return 1;
-        default:
-            return 0;
-        }
-    }
-
-    if (!strcmp(en, "Repeat effect?")) {
-        snprintf(out, cap, "効果を繰り返しますか？");
-        return 1;
-    }
-    if (!strcmp(en, "Pay optional cost or skip")) {
-        snprintf(out, cap, "オプションコストを支払うかスキップ");
-        return 1;
-    }
-    return 0;   /* describe.rs:1125 — unrecognised prompt */
-}
+/* describe.rs:1070-1127 translate_choice_prompt_en_to_ja lives in
+   ability/describe.c (rb_desc_translate_choice_prompt_en_to_ja); this file
+   used to carry a second copy of the same table and parser. */
 
 /* main.rs:294-316, guarded by #[cfg(feature = "server")] and called ONCE at
-   boot from main.rs:65, immediately before run_web_server.
- *
-   KEPT, and this is a missing CALL rather than dead code. Rust's cfg(server)
-   block is the SERVER binary, and the C's server binary is
-   src/web_server.c (the Makefile's rb_web_server target, web_server.c linked
-   over the same objects). So the Rust caller has a C counterpart binary that
-   simply does not make the call yet.
-   ACTION FOR web_server.c's OWNER: invoke i18n_self_check() once at startup,
-   before the request loop starts, to reproduce main.rs:65. Everything the
-   function needs is already here — the canonical template table
-   (describe.rs:1053-1064) and the faithful
-   translate_choice_prompt_en_to_ja (describe.rs:1070-1127) directly above — so
-   the port is complete and only the boot call is missing. */
+   boot from main.rs:65, immediately before run_web_server. Uses the single
+   describe.c template table and translator. */
 void i18n_self_check(void) {
-    size_t n = sizeof(s_choice_prompt_templates_en) / sizeof(s_choice_prompt_templates_en[0]);
+#if RB_FEAT_DESC_TEXT
     int missing = 0;
-    char ja[128];
-    for (size_t i = 0; i < n; i++) {
-        const char *tpl = s_choice_prompt_templates_en[i];
-        if (!translate_choice_prompt_en_to_ja(tpl, ja, sizeof(ja))) {
+    for (int i = 0; i < rb_desc_choice_prompt_templates_en_count; i++) {
+        const char *tpl = rb_desc_choice_prompt_templates_en[i];
+        char *ja = rb_desc_translate_choice_prompt_en_to_ja(tpl);
+        if (!ja) {
             fprintf(stderr, "[i18n] missing Japanese translation for choice prompt template: %s\n", tpl);
             missing++;
         }
+        rb_desc_free(ja);
     }
     if (missing > 0)
         fprintf(stderr, "[i18n] %d choice-prompt template(s) lack Japanese — "
                         "JA mode will show English for these\n", missing);
     else
         fprintf(stderr, "[i18n] all canonical choice-prompt templates have Japanese translations\n");
+#endif
 }
 
 /* ── web server (main.rs::run_web_server) — REMOVED ────────────────────────────

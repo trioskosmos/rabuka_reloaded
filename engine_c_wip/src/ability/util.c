@@ -528,8 +528,8 @@ static int rb_card_series_matches_group(const char *series, const char *group) {
    `identities` list as an extra group membership. The C decoder flattens a
    string array into a CSV extra, so the list is split back out here; each entry
    is compared exactly, with the same ！/µ normalized fallback the unit / name
-   terms use. Runtime identities recorded by rb_set_card_identity (a C-only
-   registry) are OR-ed in by the caller. */
+   terms use. Rust has no runtime identity override: the effect only records a
+   `card_identity:` prohibition note. */
 static int card_identity_ability_matches(int card_id, const char *gn) {
     int n_abilities = rb_card_num_abilities((uint32_t)card_id);
     for (int i = 0; i < n_abilities; i++) {
@@ -617,15 +617,13 @@ static int card_identity_ability_matches(int card_id, const char *gn) {
    used to miss (now fixed — see its comment). In particular the report that
    this matcher is "too permissive for 虹ヶ咲" is NOT reproducible: for the
    虹ヶ咲 query there is not one disagreement, in either direction, over all
-   2,639 cards. The two extra C-only terms are both faithful: the CSV-split
-   constant `identities` list reproduces Rust's real `ids` array (the corpus
-   carries exactly one set_card_identity ability, on PL!HS-bp2-020-L /
-   PL!HS-bp5-018-L / PL!HS-sd1-020-SD), and rb_card_matches_identity_str reads
-   only the C-only runtime registry, which no group filter exercises at load.
-   `rb_card_series_to_group` and the literals here carry the corpus's own
-   codepoints — 虹ヶ咲 is U+8679 U+30F6 U+54B2 (KATAKANA small ke) and 蓮ノ空
-   is U+84EE U+30CE U+7A7A; the hiragana U+30F1 / U+83B2 spellings match
-   NOTHING and silently disable both terms. */
+   2,639 cards. The extra C-only term is faithful: the CSV-split constant
+   `identities` list reproduces Rust's real `ids` array (the corpus carries
+   exactly one set_card_identity ability, on PL!HS-bp2-020-L /
+   PL!HS-bp5-018-L / PL!HS-sd1-020-SD). `rb_card_series_to_group` and the
+   literals here carry the corpus's own codepoints — 虹ヶ咲 is U+8679 U+30F6
+   U+54B2 (KATAKANA small ke) and 蓮ノ空 is U+84EE U+30CE U+7A7A; the hiragana
+   U+30F1 / U+83B2 spellings match NOTHING and silently disable both terms. */
 int rb_card_matches_group_str(int card_id, const char *group_name) {
     if (!group_name) return 1;
 
@@ -689,11 +687,8 @@ int rb_card_matches_group_str(int card_id, const char *group_name) {
     /* util.rs:705 — multi-series joint cards match via any constituent line. */
     if (!match && s && rb_card_series_matches_group(s, gn)) match = 1;
 
-    /* util.rs:710-717 — constant set_card_identity ("treated as") memberships:
-       the ability-declared list first, then the runtime registry the C port
-       records when the ability has actually fired. */
+    /* util.rs:710-717 — constant set_card_identity ("treated as") memberships. */
     if (!match) match = card_identity_ability_matches(card_id, gn);
-    if (!match) match = rb_card_matches_identity_str(card_id, group_name);
     rb_free_card(&c);
     rb_free(gn);
     return match;
@@ -1131,16 +1126,6 @@ int rb_card_at_position(const struct GameState *g, int pl, const char *pos) {
     int cid = g->p[pl].stage[idx];
     return cid == RB_EMPTY_SLOT ? -1 : cid;
 }
-
-/* Per-card identity override slots (mirrors Rust set_card_identity).
-   Allocated ON FIRST USE: an identity override is rare, and the table is
-   32 768 B of .bss on the host (16 384 on 32-bit) if it always exists. Same
-   heap-on-demand shape as the rule log and the freed-effect ring. */
-#define RB_MAX_IDENT 8
-static char **g_ident;
-/* Count of identities for card cid is stored in byte 0 of g_ident[cid] (which
-   holds 1 + RB_MAX_IDENT*28 bytes: [count u8][slots...]), removing the static
-   uint8_t[RB_MAX_CARD_IDS] (.bss 4 096 B) count array entirely. */
 
 /* Forward declarations for mutually-recursive helpers. */
 /* NAMED zone_cards_bag, NOT zone_bag, ON PURPOSE.
@@ -4056,51 +4041,20 @@ int rb_filter_current_blade(const int *cands, int n, const GameState *g,
 
 /* ── Identity / group helpers ──────────────────────────────────────────── */
 
+/* Rust effect_set_card_identity has no runtime identity override: it records a
+   `card_identity:` prohibition effect (state.c) and never mutates what a card
+   IS. These two entry points stay as the inert C boundary for that design; the
+   old process-wide, fixed-8-slot, 27-byte-truncating g_ident side table was
+   both unused (rb_set_card_identity had 0 callers) and unfaithful. */
 void rb_set_card_identity(int cid, const char *name) {
-    if (cid < 0 || cid >= RB_MAX_CARD_IDS || !name || !*name) return;
-    /* rb_malloc, not libc malloc: this table lives for the whole process and is
-       never freed, so under -DRB_NO_MALLOC it belongs in the arena like every
-       other engine allocation. (It was the only raw malloc left in this file;
-       norm_str and rb_prune_dominated already went through rb_malloc/rb_free.) */
-    if (!g_ident) {
-        g_ident = (char **)rb_malloc(sizeof(char *) * RB_MAX_CARD_IDS);
-        if (!g_ident) return;
-        memset(g_ident, 0, sizeof(char *) * RB_MAX_CARD_IDS);
-    }
-    if (!g_ident[cid]) {
-        g_ident[cid] = (char *)rb_malloc(1u + (size_t)RB_MAX_IDENT * 28u);
-        if (!g_ident[cid]) return;
-        ((unsigned char *)g_ident[cid])[0] = 0;
-    }
-    unsigned char *cnt = (unsigned char *)g_ident[cid];
-    char *base = g_ident[cid] + 1;
-    for (int i = 0; i < (int)cnt[0]; i++)
-        if (!strcmp(base + (size_t)i * 28, name)) return;
-    if (cnt[0] < RB_MAX_IDENT) {
-        strncpy(base + (size_t)cnt[0] * 28, name, 27);
-        base[(size_t)cnt[0] * 28 + 27] = 0;
-        cnt[0]++;
-    }
+    (void)cid;
+    (void)name;
 }
 
 int rb_card_matches_identity_str(int card_id, const char *group_name) {
-    if (card_id < 0 || card_id >= RB_MAX_CARD_IDS || !group_name) return 0;
-    char *gn = norm_str(group_name);
-    int match = 0;
-    unsigned char *blk = g_ident ? (unsigned char *)g_ident[card_id] : NULL;
-    char *base = blk ? (char *)(blk + 1) : NULL;
-    int n_ident = blk ? (int)blk[0] : 0;
-    for (int i = 0; i < n_ident; i++) {
-        char *slot = base ? base + (size_t)i * 28 : NULL;
-        char *io = slot ? norm_str(slot) : NULL;
-        if ((io && (strstr(io, gn) || strstr(gn, io))) ||
-            (slot && (strstr(slot, group_name) || strstr(group_name, slot))))
-            match = 1;
-        if (io) rb_free(io);
-        if (match) break;
-    }
-    if (gn) rb_free(gn);
-    return match;
+    (void)card_id;
+    (void)group_name;
+    return 0;
 }
 
 /* ── Filter construction helpers ───────────────────────────────────────── */

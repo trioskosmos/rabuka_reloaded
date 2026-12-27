@@ -72,13 +72,63 @@ static int effect_condition_baton_touch_trigger(const AbilityEffect *e) {
     return 0;
 }
 
-/* Portable trigger scan — mirrors engine/src/triggers.rs:canonical_trigger
-   + engine/src/turn/triggers.rs . Wire trigger strings are Japanese:
-   "登場" (Debut), "ライブ開始時", "ライブ成功時", "常時", "起動", "自動" */
+/* Portable trigger token matcher — mirrors engine/src/triggers.rs
+   TriggerKind::from_token + parse_triggers: comma-separated, ASCII-trimmed
+   tokens compared EXACTLY against the wire vocabulary (the English aliases are
+   Rust's DEBUT_EN / LIVE_SUCCESS_EN). Substring matching on the joined triggers
+   string is what Rust's typed TriggerMask replaced; unknown tokens decode to no
+   kind and never alias a real trigger. */
+static RbTriggerKind trigger_kind_span(const char *s, const char *e) {
+    while (s < e && (*s == ' ' || *s == '\t' || *s == '\r' || *s == '\n')) s++;
+    while (e > s && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r' || e[-1] == '\n')) e--;
+    size_t len = (size_t)(e - s);
+#define TRIGGER_TOKEN_IS(lit) (len == sizeof(lit) - 1 && memcmp(s, (lit), len) == 0)
+    if (TRIGGER_TOKEN_IS(RB_TSTR_ACTIVATION))   return RB_TK_ACTIVATION;
+    if (TRIGGER_TOKEN_IS(RB_TSTR_AUTO))         return RB_TK_AUTO;
+    if (TRIGGER_TOKEN_IS(RB_TSTR_CONSTANT))     return RB_TK_CONSTANT;
+    if (TRIGGER_TOKEN_IS(RB_TSTR_DEBUT))        return RB_TK_DEBUT;
+    if (TRIGGER_TOKEN_IS(RB_TSTR_DEBUT_EN))     return RB_TK_DEBUT;
+    if (TRIGGER_TOKEN_IS(RB_TSTR_LIVE_START))   return RB_TK_LIVE_START;
+    if (TRIGGER_TOKEN_IS(RB_TSTR_LIVE_SUCCESS)) return RB_TK_LIVE_SUCCESS;
+    if (TRIGGER_TOKEN_IS(RB_TSTR_LIVE_SUCCESS_EN)) return RB_TK_LIVE_SUCCESS;
+    if (TRIGGER_TOKEN_IS(RB_TSTR_MAIN))         return RB_TK_MAIN;
+    if (TRIGGER_TOKEN_IS(RB_TSTR_BATON_TOUCH))  return RB_TK_BATON_TOUCH;
+#undef TRIGGER_TOKEN_IS
+    return RB_TK_COUNT;
+}
+
+RbTriggerKind rb_trigger_from_token(const char *s) {
+    if (!s) return RB_TK_COUNT;
+    return trigger_kind_span(s, s + strlen(s));
+}
 
 int rb_trigger_is(const char *triggers, const char *needle) {
     if (!triggers || !needle) return 0;
-    return strstr(triggers, needle) != NULL;
+    if (strcmp(triggers, needle) == 0) return 1;
+    RbTriggerKind want = rb_trigger_from_token(needle);
+    const char *p = triggers;
+    while (*p) {
+        const char *comma = strchr(p, ',');
+        const char *end = comma ? comma : p + strlen(p);
+        if (want != RB_TK_COUNT) {
+            if (trigger_kind_span(p, end) == want) return 1;
+        } else {
+            /* Unknown needle: compare the trimmed needle with the trimmed token
+               exactly (never a substring of another token). */
+            const char *ns = needle, *ne = needle + strlen(needle);
+            while (ns < ne && (*ns == ' ' || *ns == '\t' || *ns == '\r' || *ns == '\n')) ns++;
+            while (ne > ns && (ne[-1] == ' ' || ne[-1] == '\t' || ne[-1] == '\r' || ne[-1] == '\n')) ne--;
+            const char *s = p, *e = end;
+            while (s < e && (*s == ' ' || *s == '\t' || *s == '\r' || *s == '\n')) s++;
+            while (e > s && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r' || e[-1] == '\n')) e--;
+            if ((size_t)(e - s) == (size_t)(ne - ns) &&
+                memcmp(s, ns, (size_t)(e - s)) == 0)
+                return 1;
+        }
+        if (!comma) break;
+        p = comma + 1;
+    }
+    return 0;
 }
 
 /* Rust turn/triggers.rs drives every trigger through
@@ -171,8 +221,8 @@ int rb_queue_debut_remaining(GameState *g, int pl, int card_id, int first_idx,
         Ability ab;
         if (!rb_decode_card_ability((uint32_t)card_id, i, &ab)) continue;
         const char *trig = NULL;
-        if (ab.triggers && rb_trigger_is(ab.triggers, "登場")) trig = "登場";
-        else if (is_baton && ab.triggers && rb_trigger_is(ab.triggers, RB_TSTR_BATON_TOUCH))
+        if (rb_ability_has_trigger(&ab, RB_TK_DEBUT)) trig = RB_TSTR_DEBUT;
+        else if (is_baton && rb_ability_has_trigger(&ab, RB_TK_BATON_TOUCH))
             trig = RB_TSTR_BATON_TOUCH;
         if (trig && !rb_ability_is_invalidated(g, card_id, trig) &&
             !rb_use_limit_reached(&g->queue, card_id, i,
@@ -204,34 +254,6 @@ static int rb_trigger_seen_add(RbTriggerSeen *seen, int *n, int card_id, int abi
     return 1;
 }
 
-
-/* Mirror triggers.rs:TriggerKind::from_token (triggers.rs:54-75): trim the
-    token, match against the wire constants; unknown → RB_TK_COUNT (no kind).
-    Whitespace handling mirrors Rust str::trim on both ends.
-
-    Rule 11 keywords: 登場 is 11.5, ライブ開始時 11.6 and ライブ成功時 11.7;
-    常時 is the constant ability of 9.1.1.3 and 起動 the activated one of
-    9.1.1.1. */
-RbTriggerKind rb_trigger_from_token(const char *s) {
-    if (!s) return RB_TK_COUNT;
-    while (*s == ' ' || *s == '\t' || *s == '\r' || *s == '\n') s++;
-    size_t len = strlen(s);
-    while (len > 0 && (s[len-1]==' '||s[len-1]=='\t'||s[len-1]=='\r'||s[len-1]=='\n')) len--;
-    char tok[64];
-    if (len >= sizeof(tok)) return RB_TK_COUNT;
-    memcpy(tok, s, len); tok[len] = 0;
-    if (!strcmp(tok, RB_TSTR_ACTIVATION))   return RB_TK_ACTIVATION;
-    if (!strcmp(tok, RB_TSTR_AUTO))         return RB_TK_AUTO;
-    if (!strcmp(tok, RB_TSTR_CONSTANT))     return RB_TK_CONSTANT;
-    if (!strcmp(tok, RB_TSTR_DEBUT))        return RB_TK_DEBUT;
-    if (!strcmp(tok, RB_TSTR_DEBUT_EN))     return RB_TK_DEBUT;
-    if (!strcmp(tok, RB_TSTR_LIVE_START))   return RB_TK_LIVE_START;
-    if (!strcmp(tok, RB_TSTR_LIVE_SUCCESS)) return RB_TK_LIVE_SUCCESS;
-    if (!strcmp(tok, RB_TSTR_LIVE_SUCCESS_EN)) return RB_TK_LIVE_SUCCESS;
-    if (!strcmp(tok, RB_TSTR_MAIN))         return RB_TK_MAIN;
-    if (!strcmp(tok, RB_TSTR_BATON_TOUCH))  return RB_TK_BATON_TOUCH;
-    return RB_TK_COUNT;
-}
 
 /* Queue all stage members' debut abilities for the player who just played.
      Scan ALL abilities for that card (cards can have debut+constant). Mirrors
@@ -1048,20 +1070,35 @@ static int effect_position_matches(const GameState *g, int pl, int card_id,
                                    const AbilityEffect *e) {
     if (!e) return 1;
     const char *required = NULL;
-    { const char *rb_xv = rb_effect_extra(e, "activation_position"); if (rb_effect_has_extra(e, "activation_position")) {
-            required = rb_xv;
-            } }
+    if (rb_effect_has_extra(e, "activation_position"))
+        required = rb_effect_extra(e, "activation_position");
     if (!required || !*required) return 1;
-    const char *actual = NULL;
-    for (int i = 0; i < RB_STAGE_SIZE; i++) {
-        if (g->p[pl].stage[i] != card_id) continue;
-        if (i == 0) actual = "left_side";
-        else if (i == 1) actual = "center";
-        else if (i == 2) actual = "right_side";
-        break;
+    /* modifiers.rs:718-722: split the comma list and match each trimmed token
+       through activation_position_index; a token outside the vocabulary names
+       no slot. */
+    int slot = -1;
+    for (int i = 0; i < RB_STAGE_SIZE; i++)
+        if (g->p[pl].stage[i] == card_id) { slot = i; break; }
+    if (slot < 0) return 0;
+    const char *p = required;
+    while (*p) {
+        const char *comma = strchr(p, ',');
+        const char *end = comma ? comma : p + strlen(p);
+        const char *s = p, *e = end;
+        while (s < e && (*s == ' ' || *s == '\t' || *s == '\r' || *s == '\n')) s++;
+        while (e > s && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r' || e[-1] == '\n')) e--;
+        size_t len = (size_t)(e - s);
+        int idx = -1;
+        if ((len == 4 && !strncmp(s, "left", 4)) ||
+            (len == 9 && !strncmp(s, "left_side", 9))) idx = 0;
+        else if (len == 6 && !strncmp(s, "center", 6)) idx = 1;
+        else if ((len == 5 && !strncmp(s, "right", 5)) ||
+                 (len == 10 && !strncmp(s, "right_side", 10))) idx = 2;
+        if (idx == slot) return 1;
+        if (!comma) break;
+        p = comma + 1;
     }
-    if (!actual) return 0;
-    return strstr(required, actual) != NULL;
+    return 0;
 }
 
 static int card_on_stage(const GameState *g, int pl, int card_id) {
@@ -2486,8 +2523,8 @@ int rb_is_trigger_suppressed(GameState *g, int pl, const char *trigger_name) {
    ability/types.rs — the wire field the parser stamps). NULL when absent. */
 static const char *effect_activation_position_any(const AbilityEffect *e) {
     if (!e) return NULL;
-    { const char *rb_xv = rb_effect_extra(e, "activation_position"); if (rb_effect_has_extra(e, "activation_position")) return rb_xv ? rb_xv : ""; }
-    return NULL;
+    const char *ap = rb_effect_extra(e, "activation_position");
+    return ap;
 }
 
 /* Mirror turn/triggers.rs::trigger_auto_abilities_for_player — delegate to
@@ -2545,33 +2582,15 @@ const char *rb_trigger_zone_label(int is_stage) {
 /* Parse a triggers field ("起動" or "ライブ開始時, 登場") into kinds.
    Mirrors engine/src/triggers.rs::parse_triggers + TriggerKind::from_token.
    Comma-separated, whitespace-trimmed; unknown tokens ignored. Returns count. */
-static int kind_of_token(const char *t, RbTriggerKind *out) {
-    if (!strcmp(t, RB_TSTR_ACTIVATION)) *out = RB_TK_ACTIVATION;
-    else if (!strcmp(t, RB_TSTR_AUTO)) *out = RB_TK_AUTO;
-    else if (!strcmp(t, RB_TSTR_CONSTANT)) *out = RB_TK_CONSTANT;
-    else if (!strcmp(t, RB_TSTR_DEBUT) || !strcmp(t, RB_TSTR_DEBUT_EN)) *out = RB_TK_DEBUT;
-    else if (!strcmp(t, RB_TSTR_LIVE_START)) *out = RB_TK_LIVE_START;
-    else if (!strcmp(t, RB_TSTR_LIVE_SUCCESS) || !strcmp(t, RB_TSTR_LIVE_SUCCESS_EN)) *out = RB_TK_LIVE_SUCCESS;
-    else if (!strcmp(t, RB_TSTR_MAIN)) *out = RB_TK_MAIN;
-    else if (!strcmp(t, RB_TSTR_BATON_TOUCH)) *out = RB_TK_BATON_TOUCH;
-    else return 0;
-    return 1;
-}
 int rb_parse_triggers(const char *triggers, RbTriggerKind *out, int max) {
     if (!triggers || !out || max <= 0) return 0;
     int n = 0;
     const char *p = triggers;
     while (*p && n < max) {
-        while (*p == ' ' || *p == '\t') p++;
-        if (!*p) break;
         const char *comma = strchr(p, ',');
-        size_t len = comma ? (size_t)(comma - p) : strlen(p);
-        while (len && (p[len-1] == ' ' || p[len-1] == '\t')) len--;
-        char tok[64];
-        if (len >= sizeof tok) len = sizeof tok - 1;
-        memcpy(tok, p, len); tok[len] = 0;
-        RbTriggerKind k;
-        if (kind_of_token(tok, &k)) out[n++] = k;
+        const char *end = comma ? comma : p + strlen(p);
+        RbTriggerKind k = trigger_kind_span(p, end);
+        if (k != RB_TK_COUNT) out[n++] = k;
         if (!comma) break;
         p = comma + 1;
     }

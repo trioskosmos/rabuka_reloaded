@@ -176,36 +176,40 @@ int rb_member_area_from_tag(uint8_t tag){
     return -1;
 }
 
-int rb_check_trigger_position(const char *triggers, int card_position){
-    if(!triggers) return 1;
-    if(strstr(triggers,"左サイド") && card_position!=0) return 0;
-    if(strstr(triggers,"右サイド") && card_position!=2) return 0;
-    if(strstr(triggers,"センター") && card_position!=1) return 0;
-    return 1;
-}
-
+/* zones.rs:301 check_effect_position. The parser-owned `activation_position`
+   field is the only source: the old printed-trigger-text position scan was
+   removed from Rust (matched zero corpus triggers). Comma-separated lists
+   accept any listed side; a non-comma value outside the vocabulary is not a
+   position constraint and passes. */
 int rb_check_effect_position(const char *effect_pos, int card_position){
-    if(!effect_pos) return 1;
-    if(strchr(effect_pos,',')){
-        char buf[64]; strncpy(buf, effect_pos, 63); buf[63]=0;
-        char *tok = strtok(buf, ",");
-        while(tok){
-            while(*tok==' ') tok++;
-            char *end = tok+strlen(tok)-1; while(end>tok && *end==' ') *end--=0;
-            if((!strcmp(tok,"center")||!strcmp(tok,"中央")) && card_position==1) return 1;
-            if((!strcmp(tok,"left")||!strcmp(tok,"左")||!strcmp(tok,"左側")||!strcmp(tok,"left_side")) && card_position==0) return 1;
-            if((!strcmp(tok,"right")||!strcmp(tok,"右")||!strcmp(tok,"右側")||!strcmp(tok,"right_side")) && card_position==2) return 1;
-            tok = strtok(NULL, ",");
+    if (!effect_pos) return 1;
+    if (strchr(effect_pos, ',')) {
+        const char *p = effect_pos;
+        int pos = -1;
+        while (*p) {
+            const char *comma = strchr(p, ',');
+            const char *end = comma ? comma : p + strlen(p);
+            const char *s = p, *e = end;
+            while (s < e && (*s == ' ' || *s == '\t' || *s == '\r' || *s == '\n')) s++;
+            while (e > s && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r' || e[-1] == '\n')) e--;
+            size_t len = (size_t)(e - s);
+            if ((len == 4 && !strncmp(s, "left", 4)) ||
+                (len == 9 && !strncmp(s, "left_side", 9))) pos = 0;
+            else if (len == 6 && !strncmp(s, "center", 6)) pos = 1;
+            else if ((len == 5 && !strncmp(s, "right", 5)) ||
+                     (len == 10 && !strncmp(s, "right_side", 10))) pos = 2;
+            else pos = -1;
+            if (pos == card_position) return 1;
+            if (!comma) break;
+            p = comma + 1;
         }
         return 0;
     }
-    if((!strcmp(effect_pos,"center")||!strcmp(effect_pos,"中央")) && card_position==1) return 1;
-    if((!strcmp(effect_pos,"left")||!strcmp(effect_pos,"左")||!strcmp(effect_pos,"左側")||!strcmp(effect_pos,"left_side")) && card_position==0) return 1;
-    if((!strcmp(effect_pos,"right")||!strcmp(effect_pos,"右")||!strcmp(effect_pos,"右側")||!strcmp(effect_pos,"right_side")) && card_position==2) return 1;
-    if(!strcmp(effect_pos,"center")||!strcmp(effect_pos,"left")||!strcmp(effect_pos,"right")||
-       !strcmp(effect_pos,"左")||!strcmp(effect_pos,"右")||!strcmp(effect_pos,"中央")||
-       !strcmp(effect_pos,"左側")||!strcmp(effect_pos,"右側")||!strcmp(effect_pos,"left_side")||!strcmp(effect_pos,"right_side"))
-        return 0;
+    int pos = -1;
+    if (!strcmp(effect_pos, "center")) pos = 1;
+    else if (!strcmp(effect_pos, "left") || !strcmp(effect_pos, "left_side")) pos = 0;
+    else if (!strcmp(effect_pos, "right") || !strcmp(effect_pos, "right_side")) pos = 2;
+    if (pos >= 0) return pos == card_position;
     return 1;
 }
 

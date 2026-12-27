@@ -203,7 +203,6 @@ extern int rb_handle_live_card_skip(GameState *g);
 extern int rb_handle_play_member_to_stage(GameState *g, int card_id,
                                           const int *indices, int n_indices,
                                           int stage_area, int use_baton_touch);
-extern int rb_check_trigger_position(const char *triggers, int card_position);
 extern int rb_check_effect_position(const char *effect_pos, int card_position);
 extern int rb_gsc_concede(GameState *g, int player_id); /* game_state_core.c:300 */
 
@@ -1312,7 +1311,6 @@ int rb_setup_ability_candidates(const GameState *g, RbSetupAbilityCandidate *out
             const char *reject = NULL;
             if (!setup_ability_trigger_can_activate(&ab)) { offer = 0; reject = "trigger"; }
             else if (!setup_ability_activation_gate_holds(g, pl, &ab, card_id)) { offer = 0; reject = "gate"; }
-            else if (!rb_check_trigger_position(ab.triggers, slot)) { offer = 0; reject = "trigger_position"; }
             else if (!rb_check_effect_position(
                          rb_effect_extra(ab.effect, "activation_position"), slot)) { offer = 0; reject = "effect_position"; }
             else if (setup_ability_activates_from_discard(&ab)) { offer = 0; reject = "from_discard"; }

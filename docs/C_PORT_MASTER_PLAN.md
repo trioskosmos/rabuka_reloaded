@@ -19,12 +19,12 @@ Canonical, current-state plan for `engine_c_wip/`. **This is the only active wor
 
 ## 2. Current measured state
 
-Last recorded full trace sweep: `report_pass8` on the current working tree (5,999 traces, host AST-only `-DRB_NO_FLAT_ISA`):
+Last recorded full trace sweep: `report_pass9` on the current working tree (5,999 traces, host AST-only `-DRB_NO_FLAT_ISA`):
 
 | Gate | Recorded result |
 |---|---|
-| Full trace parity | **4,962 PASS / 343 DIVERGED / 217 PARTIAL / 477 SETUP_ONLY**, 0 crashes |
-| Trace metrics | `actions_ok=30,753`, `actions_fail=560`, `ar_mismatch=25`, `sync_bad=16`, `checks_ok=115`, `checks_fail=9`, `blocked_steps=440`, `resyncs=1,005` |
+| Full trace parity | **4,973 PASS / 332 DIVERGED / 217 PARTIAL / 477 SETUP_ONLY**, 0 crashes |
+| Trace metrics | `actions_ok=30,777`, `actions_fail=536`, `ar_mismatch=25`, `sync_bad=16`, `checks_ok=115`, `checks_fail=9`, `blocked_steps=440`, `resyncs=981` |
 | Prior baseline (`report_passed3`) | 4,880 PASS / 414 DIVERGED / 228 PARTIAL / 477 SETUP_ONLY; `ops_skipped=52` |
 | C host gate | **60 PASSED / 0 RED**, `make regen-check` PASSED |
 | Rust oracle | `cargo test --tests` — 6,531 passed, 0 failed |
@@ -40,7 +40,7 @@ Last recorded full trace sweep: `report_pass8` on the current working tree (5,99
 
 Stage 1 coverage baseline: Rust trace hooks `TRACE_RESOLVE_HOOK` + `# RESOLVE` comments (`runtime_flags.rs`, `process_current_ability`, constant scans) and `engine_c_wip/tools/ability_exec_coverage.py`; full Rust gate green (`cargo test --tests`), 5,999 traces regenerated, 1,133/1,141 real unique abilities covered (8 remaining: ab#171, #346, #539, #642, #691, #730, #912, #1077).
 
-Stage 1 direct-fixture op tracing landed: `TRACE_DIRECT_ENTER_HOOK`/`TRACE_DIRECT_LEAVE_HOOK` wrap direct `GameState::trigger_auto_ability` and `process_pending_auto_abilities` calls as verified `A trigger_auto_idx` / `A process_pending` ops (Rust `trigger.rs`/`queue.rs`, C `tools/trace_replay.c`); `EngineActionGuard` + trigger arming suppress partial ops inside untraced high-level actions. Fixed two C bugs exposed by this: `rb_trigger_auto_ability_by_index` hardcoded `"自動"` trigger match and `rb_move_gate_optional_source` offered a pay/skip prompt for an empty source zone (HOT PASSION!! empty energy deck). Result: `report_pass8` 4,962 PASS / 343 DIVERGED / 217 PARTIAL / 477 SETUP_ONLY. Next: burn down the 343 verified divergences by Rust module; remaining Stage 1 items are direct high-level action tracing / queue-pending serialization for the 217 PARTIAL and the 8 uncovered abilities.
+Stage 1 direct-fixture op tracing landed: `TRACE_DIRECT_ENTER_HOOK`/`TRACE_DIRECT_LEAVE_HOOK` wrap direct `GameState::trigger_auto_ability` and `process_pending_auto_abilities` calls as verified `A trigger_auto_idx` / `A process_pending` ops (Rust `trigger.rs`/`queue.rs`, C `tools/trace_replay.c`); `EngineActionGuard` + trigger arming suppress partial ops inside untraced high-level actions. Fixed two C bugs exposed by this: `rb_trigger_auto_ability_by_index` hardcoded `"自動"` trigger match and `rb_move_gate_optional_source` offered a pay/skip prompt for an empty source zone (HOT PASSION!! empty energy deck). Result: `report_pass9` 4,973 PASS / 332 DIVERGED / 217 PARTIAL / 477 SETUP_ONLY. Next: burn down the 332 verified divergences by Rust module; remaining Stage 1 items are direct high-level action tracing / queue-pending serialization for the 217 PARTIAL and the 8 uncovered abilities.
 
 R0 AST-only host default; R1 typed `RbActionType`/`RbOperator`/zones/`RbEffectExtras`/`RbCardFilter`; R2 typed `RbCondCtx`/`rb_cond_eval`, structural condition equality and generated condition types; R3 per-entry/inline `RbResolverState` with `rb_cur_resolver` and ownership handoff; R4 7-variant `RbChoiceVariant`, `rb_build_choice_result`, Rust-order `rb_dispatch_choice_result` and `rb_provide_choice_result`; R5 typed dispatch; R6 single `rb_move_cards_core`; R7a/b deleted corpse helpers and split `condition/`; R3e moved cost/look/choice scratch onto `GameState`; R4c began typed routes and deleted file statics. `sizeof(GameState)` is no longer a correctness target; its old pinned-byte ceiling is retired.
 
@@ -54,6 +54,7 @@ The engine is being stripped of text and field-shape sniffing: the parser owns p
 - Trace v2 direct ops now carry `maps=rid:card_no` hints for cards that never appear in a canonical SYNC block, and hidden fixture state is imported on SYNC: `TS` (turn_state_changes), `RS` (recently_state_changed + owner want), `RM` (recently_moved), `YC` (yell_occurred), `DR` (deck_refreshed_this_turn), `RV` (reveal owner/kind). This dropped `ops_skipped` from 52 to 0.
 - C parity fixes: standalone double-baton answer path (option-index pair resolution + play-path delegation), `paid_cost_this_turn` membership scan (was indexing the list by card id), `state_change_condition` primary window + target either/both union, state-change window cleared at queue drain (Q323), revealed-pool owner scoping (`zone_ids_cond`), and Riko deck_top_or_bottom keeping the selected waitroom card until the position answer.
 - C cleanup pass 5: deleted ~2,280 lines of uncalled duplicate executors/accessors from `rules.c`, deleted duplicate score group matchers, removed stringly debug spam/archaeology, fixed truncation warnings; C host gate stays 60/60.
+- C cleanup pass 6: `rules.c` perform_yell now reads resolver-owned moved cards + full per-unit branch, heap-grown rule state; trigger matching uses exact token kinds (`rb_trigger_is`/`rb_parse_triggers`), dead printed-trigger position scan and `g_ident` side table deleted, action prompts use typed triggers; parity `4973 PASS / 332 DIVERGED`.
 - Parser-emitted fields now consumed by the engine:
   - `play_time_cost` (`"reduction"` / `"alternate_cost"`) and `play_time_payment` (`"shuffle_waitroom"` / `"wait_stage"`): replaces `is_ll_bp7_play_cost` shape sniffing, `is_play_time_cost` text matching, `そうしたとき` matching, and the shape branch in `play_time_alt_cost_chars`.
   - `heart_colors_from_discarded_cards`: replaces the `handle_bp6_pattern` field-shape detector (`resource=heart + per_unit + per_unit_type=discard + multiple_targets`).

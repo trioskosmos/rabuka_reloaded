@@ -71,8 +71,8 @@ int eval_group_multi(const RbCondCtx *ctx, const Condition *c);
    the same 「すべて」 mean two different things inside a single `or`.
    Returns -1 when the marker is absent, so the caller falls through to its
    ordinary path; otherwise 0/1.
-   `infer_from_text` is the Group caller's extra: it also treats 「のみの場合」
-   text as the marker (Rust only reads the field).
+   Rust reads only the parser-stamped `all_members` field; the old C text
+   sniff ("のみの場合") is gone.
    `empty_group_list_fails` preserves the Group caller's historical answer for
    a marker with no group list; the Location caller follows Rust, where an
    empty group list makes matches() true for every card.
@@ -83,14 +83,11 @@ int eval_all_members(const RbCondCtx *ctx, const Condition *c,
                             const char *loc, int infer_from_text,
                             int empty_group_list_fails, int rust_zones_only)
 {
+    (void)infer_from_text; /* Rust reads only the parsed all_members field */
     const GameState *g = ctx->g;
     int actor = ctx->actor;
     int all_members_val = 0;
     int all_members = rb_cond_int(c, RB_CF_ALL_MEMBERS, &all_members_val) ? all_members_val : 0;
-    const char *condition_text = rb_cond_str(c, RB_CF_TEXT);
-    if (!all_members && infer_from_text && condition_text &&
-        strstr(condition_text, "のみの場合"))
-        all_members = 1;
     if (!all_members) return -1;
     if (rust_zones_only &&
         (!loc || (strcmp(loc, "stage") && strcmp(loc, "live_card_zone") &&
@@ -120,14 +117,10 @@ int eval_all_members(const RbCondCtx *ctx, const Condition *c,
        EQUALITY on the number of cards in the zone: 「2人の…のみ」 means
        exactly two. Without it one member and three members both passed. */
     int want_n = 0, has_want = rb_cond_int(c, RB_CF_COUNT, &want_n);
-    if (has_want && !rb_cond_str(c, RB_CF_OPERATOR) && n != want_n) {
-        fprintf(stderr, "[ALL_MEMBERS] n=%d != count=%d\n", n, want_n);
+    if (has_want && !rb_cond_str(c, RB_CF_OPERATOR) && n != want_n)
         return 0;
-    }
     /* VACUOUS TRUTH over an empty pool when no exact count governs
        (location.rs:1532-1536). */
-    fprintf(stderr, "[ALL_MEMBERS] n=%d groups=%u\n", n,
-            gv && gv->tag == RB_TAG_ARRAY ? (unsigned)gv->arr_n : 0u);
     for (int i = 0; i < n; i++) {
         int matched = 0;
         if (!gv || gv->tag != RB_TAG_ARRAY || gv->arr_n == 0) {
@@ -138,7 +131,6 @@ int eval_all_members(const RbCondCtx *ctx, const Condition *c,
                 if (t && rb_card_matches_group_str(ids[i], t)) { matched = 1; break; }
             }
         }
-        fprintf(stderr, "[ALL_MEMBERS] cid=%d matched=%d\n", ids[i], matched);
         if (!matched) return 0;
     }
     return 1;

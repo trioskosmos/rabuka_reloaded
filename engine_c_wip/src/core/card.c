@@ -479,11 +479,9 @@ uint8_t rb_ability_flags(uint32_t ability_idx) {
     Ability ab;
     if (rb_decode_ability(ability_idx, &ab)) {
         if (rb_ability_has_trigger(&ab, RB_TK_CONSTANT) ||
-            !ab.triggers || !ab.triggers[0] ||
-            strstr(ab.triggers, "constant") || strstr(ab.triggers, "continuous"))
+            !ab.triggers || !ab.triggers[0])
             f |= RB_ABFLAG_CONSTANT;
-        if (rb_ability_has_trigger(&ab, RB_TK_AUTO) ||
-            (ab.triggers && strstr(ab.triggers, "自動")))
+        if (rb_ability_has_trigger(&ab, RB_TK_AUTO))
             f |= RB_ABFLAG_AUTO;
         if (rb_ability_has_trigger(&ab, RB_TK_MAIN) ||
             rb_ability_has_trigger(&ab, RB_TK_ACTIVATION) ||

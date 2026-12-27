@@ -28,11 +28,12 @@ int rb_process_pending_auto_abilities_for_player(GameState *g, int active_seat);
  * snapshot can come back, which is precisely the "preserve live_start and other
  * non-constant sources" contract in E4's doc comment.
  *
- * WHY A MODULE-SCOPE BUFFER AND NOT A GameState FIELD: sizeof(GameState) is
- * pinned at 1 090 264 B and tests/test_harness_self.c §A4 pins it; appending a
- * field turns that red by design. RbLiveSnapshot.performance_need_heart_modifiers
- * / n_performance_need_heart_modifiers (rabuka.h:1375-1376) already exist for the
- * store, so the capture is the only piece with nowhere else to live.
+ * WHY A MODULE-SCOPE BUFFER AND NOT A GameState FIELD: the header declaring
+ * GameState is owned elsewhere and one performance window is open at a time in
+ * this single-threaded engine, so one buffer is exact. (sizeof(GameState) is no
+ * longer a correctness target; the old pinned-size note here was stale.) The
+ * RbLiveSnapshot.performance_need_heart_modifiers array is superseded by the
+ * first-occurrence RbPerfNeedHeartUnion on GameState (modifiers.c restore loop).
  *
  * WHY IT IS A BUFFER RATHER THAN A DIRECT READ AT THE PUSH: Rust reads the map
  * at the head of the window, BEFORE rb_recalc_constants (phases.rs:352) and
