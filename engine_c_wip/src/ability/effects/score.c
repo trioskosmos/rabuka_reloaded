@@ -443,24 +443,6 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
     return 0;
 }
 
-/* Flat ISA native primitive: restricted modify_score(live_total, add, fixed
- * value) slice — no per_unit, no floor, no heart_colors/state_filter (the
- * compiler enforces this whitelist on every lowered ability). Mirrors the
- * live_total branch above with per_unit=0 and has_floor=0 verbatim. The flat
- * ISA ROM carries no display text; ability_text is display-only in C (never on
- * the control path), so "" feeds the trace ring. */
-void rb_flat_native_score_live(GameState *gs, int actor, int delta) {
-    if (!gs) return;
-    int owner_p1 = (actor == 0);
-    int current_bonus = owner_p1 ? (int)gs->mods.p1_constant_total_score_bonus
-                                 : (int)gs->mods.p2_constant_total_score_bonus;
-    if (owner_p1) gs->mods.p1_constant_total_score_bonus = (int16_t)(current_bonus + delta);
-    else          gs->mods.p2_constant_total_score_bonus = (int16_t)(current_bonus + delta);
-    int source = sc_host(gs);
-    if (source >= 0 && delta != 0)
-        rb_mods_trace_push(&gs->mods, source, "", RB_EFFECT_SCORE_BONUS,
-                           source, -1, delta);
-}
 
 /* ── Shared helpers for the remaining score.rs ports ── */
 

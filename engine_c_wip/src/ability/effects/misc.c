@@ -9,7 +9,6 @@
    finalize_formation_change, position_change_with_destination. */
 
 #include "rabuka.h"
-#include "rb_flat_isa.h"
 #include "../per_unit.h"
 #include <string.h>
 #include <stdlib.h>
@@ -3653,105 +3652,6 @@ int rb_execute_misc_effect_ex(GameState *g, int actor, const RbPlayer *self,
     int r = rb_execute_misc_effect(g, actor, self, e, resolved);
     g->activating_card = saved_activating;
     return r;
-}
-
-/* Flat ISA native primitive: restricted gain_resource(blade) slice — fixed
- * count 1..127, duration permanent/live_end, no card_type/group/position/
- * selection/sign/exclude_self modifiers (the compiler enforces this whitelist
- * on every lowered ability). Calls the SAME numeric core
- * (resolve_gain_resource_targets + apply_blade_resource) as h_gain_resource
- * with a NULL AbilityEffect, so there is ONE game-rule implementation and no
- * divergence. The flat ISA ROM carries no display text; ability_text is
- * display-only in C (never on the control path), so "" feeds the trace ring. */
-int rb_flat_native_blade(GameState *g, int actor, int host_cid,
-                         int target_ord, int amount, int dur) {
-    if (!g || amount < 1 || amount > 127) return 0;
-    int saved_activating = g->activating_card;
-    g->activating_card = host_cid;
-    int who = misc_target_player(actor, NULL);
-    int temp_dur = dur == RB_ISA_D_LIVE_END ? RB_TEMP_LIVE_END : RB_TEMP_PERM;
-    if (target_ord == RB_ISA_T_ALL) {
-        RbPlayer *P = &g->p[who];
-        for (int q = 0; q < RB_STAGE_SIZE; q++) {
-            int cid = P->stage[q];
-            if (cid == RB_EMPTY_SLOT) continue;
-            grant_blade(g, cid, amount, "");
-            push_temporary_effect(g, cid, temp_dur, amount, NULL);
-        }
-    } else if (target_ord >= RB_ISA_T_POS_LEFT && target_ord <= RB_ISA_T_POS_RIGHT) {
-        int idx = target_ord - RB_ISA_T_POS_LEFT;
-        int cid = g->p[who].stage[idx];
-        if (cid != RB_EMPTY_SLOT) {
-            grant_blade(g, cid, amount, "");
-            push_temporary_effect(g, cid, temp_dur, amount, NULL);
-        }
-    } else {
-        GainTargets t;
-        resolve_gain_resource_targets(g, who, NULL, RB_RES_BLADE, amount,
-                                      0, NULL, 0, 0, -1, host_cid, &t);
-        apply_blade_resource(g, NULL, RB_RES_BLADE, who, t.blade, t.n_blade,
-                             host_cid, 0, temp_dur, t.final_count, t.final_count,
-                             "");
-    }
-    g->queue.selected_heart_color = -1;
-    rb_rules_set_conditional_choice(g, NULL);
-    if (temp_dur == RB_TEMP_PERM) rb_recalc_constants(g);
-    rule_log_activated(g, host_cid, "[[log_gain_resource]]");
-    g->activating_card = saved_activating;
-    return 1;
-}
-
-int rb_flat_native_heart(GameState *g, int actor, int host_cid,
-                         int target_ord, int count, int dur,
-                         const uint8_t *heart_colors, int n_heart_colors) {
-    if (!g || count < 1 || count > 127) return 0;
-    int saved_activating = g->activating_card;
-    g->activating_card = host_cid;
-    int who = actor;
-    int temp_dur = dur == RB_ISA_D_LIVE_END ? RB_TEMP_LIVE_END : RB_TEMP_PERM;
-    GainTargets t;
-    resolve_gain_resource_targets(g, who, NULL, RB_RES_HEART, count,
-                                  0, NULL, 0, 0, -1, host_cid, &t);
-    int final_count = t.final_count;
-    int colors[8], counts[8];
-    int n_dist = 1;
-    colors[0] = t.heart_color >= 0 ? rb_heart_index(t.heart_color) : RB_HEART_ALL;
-    counts[0] = final_count;
-    int n_fixed = (heart_colors && n_heart_colors > 0)
-                  ? (n_heart_colors > 8 ? 8 : n_heart_colors) : 0;
-    if (n_fixed > 0 && final_count >= n_fixed) {
-        int per = rb_heart_gain_per_entry(final_count, n_fixed);
-        if (per > 0) {
-            for (int i = 0; i < n_fixed; i++) {
-                colors[i] = rb_heart_index((int)heart_colors[i]);
-                counts[i] = per;
-            }
-            n_dist = n_fixed;
-        }
-    }
-    if (target_ord == RB_ISA_T_ALL) {
-        RbPlayer *P = &g->p[who];
-        for (int q = 0; q < RB_STAGE_SIZE; q++) {
-            int cid = P->stage[q];
-            if (cid == RB_EMPTY_SLOT) continue;
-            apply_heart_to_card(g, cid, colors, counts, n_dist, 0, temp_dur, "");
-        }
-    } else if (target_ord >= RB_ISA_T_POS_LEFT && target_ord <= RB_ISA_T_POS_RIGHT) {
-        int idx = target_ord - RB_ISA_T_POS_LEFT;
-        int cid = g->p[who].stage[idx];
-        if (cid != RB_EMPTY_SLOT)
-            apply_heart_to_card(g, cid, colors, counts, n_dist, 0, temp_dur, "");
-    } else {
-        apply_heart_resource(g, NULL, RB_RES_HEART, who, t.heart, t.n_heart,
-                             host_cid, 0, 0, temp_dur, 0,
-                             colors, counts, n_dist, final_count, "");
-    }
-    g->queue.selected_heart_color = -1;
-    rb_rules_set_conditional_choice(g, NULL);
-    if (temp_dur == RB_TEMP_PERM) rb_recalc_constants(g);
-    rule_log_activated(g, host_cid, "[[log_gain_resource]]");
-    g->activating_card = saved_activating;
-    return 1;
 }
 
 /* ─────────────────────── rb_effect_place_energy_under_member_non_optional ──────

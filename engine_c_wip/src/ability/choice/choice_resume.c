@@ -732,50 +732,6 @@ typedef struct RbResumeCtx {
     int decline;
 } RbResumeCtx;
 
-#if !defined(CDI_DISC_DATA) && !defined(RB_ROM_STRINGS) && !defined(RB_NO_FLAT_ISA)
-/* R4c-4: mode 99 — legacy flat-ISA select resume. */
-static int choice_mode_flat_isa(RbResumeCtx *c)
-{
-    GameState *g = c->g;
-    const RbChoice *saved_pending = c->saved_pending;
-    const int *selected_indices = c->selected_indices;
-    int n_indices = c->n_indices;
-    int was_skip = c->was_skip;
-    int entry_actor = c->entry_actor;
-    int host = c->host;
-    extern int rb_flat_isa_resume_select(struct GameState *g, int entry_actor,
-                                         int host_cid, const int *phys_indices,
-                                         int n_phys);
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_ARRAY(int, mapped, RB_MAX_ZONE);
-    if (!mapped) return 1;
-#else
-    int mapped[RB_MAX_ZONE];
-#endif
-    int n_mapped = 0;
-    if (!was_skip) {
-        for (int i = 0; i < n_indices; i++) {
-            int mi = map_choice_index(saved_pending, selected_indices[i]);
-            if (mi >= 0 && n_mapped < RB_MAX_ZONE) mapped[n_mapped++] = mi;
-        }
-    }
-    rb_flat_isa_resume_select(g, entry_actor, host, mapped, n_mapped);
-    if (rb_has_pending_choice(g)) {
-        g->queue.state = RB_QUEUE_AWAITING_CHOICE;
-    } else {
-        if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
-            RbQueueEntry *ce = &g->queue.entries[g->queue.cur];
-            if (ce->effect_started && !ce->completed &&
-                !rb_queue_has_pending_actions(g))
-                rb_queue_complete_current(g);
-        }
-        g->queue.state = RB_QUEUE_IDLE;
-        rb_drain_ability_queue(g);
-    }
-    return 1;
-}
-#endif
-
 /* R4c-4: mode 2 — look / select pool answer (look.c). */
 static int choice_mode_look_pool(RbResumeCtx *c)
 {
@@ -1731,9 +1687,6 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
     rctx.entry_actor = entry_actor;
     rctx.decline = decline;
     int mode_result = RB_RESUME_FALLTHROUGH;
-#if !defined(CDI_DISC_DATA) && !defined(RB_ROM_STRINGS) && !defined(RB_NO_FLAT_ISA)
-    if (mode == RB_RESUME_FLAT_ISA) { mode_result = choice_mode_flat_isa(&rctx); } else
-#endif
     if (mode == RB_RESUME_CONTINUE_SIBLINGS) { mode_result = choice_mode_continue_siblings(&rctx); }
     else if (mode == RB_RESUME_LOOK_POOL) { mode_result = choice_mode_look_pool(&rctx); }
     else if (mode == RB_RESUME_POSITION) { mode_result = choice_mode_position(&rctx); }

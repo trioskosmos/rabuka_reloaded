@@ -6,7 +6,6 @@
     Helper functions are added as needed. No stubs, no "not yet implemented". */
 
 #include "rabuka.h"
-#include "rb_flat_isa.h"
 #include <string.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -4199,28 +4198,8 @@ static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aid
             g->queue.cur++;
             return 0;
         }
-        /* §8 Flat ISA native body execution. The single compiler
-           cards/compile_flat_isa.py emits ONE opcode stream; the executor
-           calls native GameState primitives directly (no AbilityEffect /
-           Condition reconstruction, no rb_execute_effect_ex from the VM).
-           Resolve (cid, local slot aidx) -> global unique_abilities index ONCE
-           here at the boundary; gained abilities (>= index base) are never in
-           the printed ROM and fall straight through to the AST path. Gates,
-           cost and use-limits above stay on the host (FLAT_VM_ISA.md §6). */
-#if defined(CDI_DISC_DATA) || defined(RB_ROM_STRINGS) || defined(RB_NO_FLAT_ISA)
-        /* Console ROM/disc builds run the single native AST engine only (no
-           flat_isa interpreter linked), matching the GBA-model anti-dup plan. */
-        if (0) {
-#else
-        uint32_t flat_aidx = 0;
-        if (aidx >= 0 && aidx < RB_GAINED_ABILITY_INDEX_BASE
-            && rb_card_get_ability_idx((uint32_t)cid, aidx, &flat_aidx)
-            && rb_flat_isa_run(g, actor, flat_aidx, cid)) {
-#endif
-            /* native opcode stream executed — no AST */
-        } else {
-            rb_execute_effect_ex(g, actor, ab->effect, cid);
-        }
+        /* Single native AST body executor. */
+        rb_execute_effect_ex(g, actor, ab->effect, cid);
     }
 
     /* resolver.rs:1201-1233 — run_ability_effect's two exits, and they are NOT

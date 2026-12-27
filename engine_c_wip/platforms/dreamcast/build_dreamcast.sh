@@ -41,7 +41,7 @@ cp -f "$W/src/abilities_strings.bin" "$OUT/romdisk/abilities_strings.bin"
 # ability descriptions + compact in-match rule log), not the 64 KB WRAM diet.
 # The single native AST engine only: no flat_isa interpreter is linked (same
 # as CD-i / Genesis) so the dual-engine strings in choice.c stay compiled out.
-CFLAGS="-std=gnu11 -O2 -Wall -I$W/include -I$W/src -I$W/src/core/generated $KOS_CFLAGS $KOS_INCLUDES -DRB_FEAT_DESC_JA=0 -DRB_FREED_EFFECT_RING=0 -DRB_NO_FLAT_ISA"
+CFLAGS="-std=gnu11 -O2 -Wall -I$W/include -I$W/src -I$W/src/core/generated $KOS_CFLAGS $KOS_INCLUDES -DRB_FEAT_DESC_JA=0 -DRB_FREED_EFFECT_RING=0"
 
 # The engine source list: the host library set (Makefile OBJ_LIB) minus the
 # interactive entry points a console shell replaces (main.c) and the test

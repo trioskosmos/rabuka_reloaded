@@ -1457,8 +1457,7 @@ typedef enum {
     RB_RESUME_AUTO_ABILITY = 3,  /* Rule 9.5.3.2 ordering answer */
     RB_RESUME_DRAW_GATE    = 4,  /* optional draw yes/no */
     RB_RESUME_KEEP_SHUFFLE = 5,  /* keep / shuffle decision */
-    RB_RESUME_CONTINUE_SIBLINGS = 6, /* looked-at move continuation */
-    RB_RESUME_FLAT_ISA     = 99  /* only under !RB_NO_FLAT_ISA (rb_flat_isa.h) */
+    RB_RESUME_CONTINUE_SIBLINGS = 6  /* looked-at move continuation */
 } RbResumeRoute;
 
 /* R4 exact Rust Choice discriminant (engine/src/ability/types.rs:94).
