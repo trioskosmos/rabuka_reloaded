@@ -1,6 +1,6 @@
 # Documentation Index
 
-Keep this directory lean. **Active work order:** [NEXT_WORK_HANDOFF.md](NEXT_WORK_HANDOFF.md) (biggest ownership rewrites first) and [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md) (single source of truth for measured state and R3f–R8 exit criteria). Dated design rationale, old sweeps, and superseded status live in [archive/](archive/README.md) or git history, never inline as contradictory walls of text.
+Keep this directory lean. **Active work order:** [NEXT_WORK_HANDOFF.md](NEXT_WORK_HANDOFF.md) (biggest ownership rewrites first) and [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md) (single source of truth for measured state and R3f–R8 exit criteria). **Governing priority:** delete bad code first — 1–2 trace regressions from a verbatim rewrite are tracked debt, not a merge veto. Dated design rationale, old sweeps, and superseded status live in [archive/](archive/README.md) or git history, never inline as contradictory walls of text.
 
 ## Active Docs
 

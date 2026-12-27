@@ -14,7 +14,9 @@
 
 411 `PARTIAL` are `SYNC`-imported prompt artifacts; 594 `SETUP_ONLY` execute zero engine steps. Neither is a C correctness target.
 
-## Main focus (owner-mandated)
+## Main focus (owner-mandated): make the code not shit first; 1–2 regressions are deferred debt
+
+**Code quality outranks trace count.** A verbatim rewrite that deletes an approximation, global relay, string bag or duplicate executor lands even if it costs 1–2 measured, root-caused PASS regressions; those regressions are logged here and in the master plan, then fixed later by fixing the shared mechanism. Holding good code hostage for one or two traces — or putting the bad code back to get a green number — is the travesty. Three or more regressions, a crash, or a failed C host gate means the rewrite itself is wrong.
 
 **One owner with one lifetime — not fixing specific tests while the code is still bad.** Every Phase 1 rewrite answers "which object owns this fact, and when does it die?" Rust's `Option<Box<AbilityResolver>>` is created once per ability resolution (`turn/actions/mod.rs:1707-1716`), moved into its queue entry (`:1884`), and taken out on resume (`:1705`), so `Selection.moved_cards` survives cost payment and prompt round-trips by construction. C must reach that same boundary through its struct layout, not through relays:
 
@@ -22,11 +24,11 @@
 - **Do not "simplify" back to `GameState.resolution_moved[64]`** — that global relay leaked across resolutions and forced the T2-3 `moved_evidence_add` pooling approximation. Approximation is the symptom of missing ownership.
 - Diagnose with **batched replay** (`trace_replay` takes many `.trace` paths in one process, full output to a file), then fix the shared storage/ownership mechanism and delete the superseded state. No test-specific branches.
 
-Full rationale: [C_PORT_MASTER_PLAN.md §2.1](C_PORT_MASTER_PLAN.md#21-main-focus-one-owner-with-one-lifetime-do-not-patch-tests-while-the-code-is-still-bad).
+Full rationale: [C_PORT_MASTER_PLAN.md §2.1](C_PORT_MASTER_PLAN.md#21-main-focus-one-owner-with-one-lifetime--make-the-code-not-shit-first-fix-regressions-later).
 
 ## Active queue (biggest ownership rewrites first)
 
-1. **R3f — Ownership landed (`c68b5e07`); evidence half blocked on C event-bus order (ACTIVE).** `RbResolverState` is now inline in `RbQueueEntry` / `GameState.inline_resolver` with 0 heap alloc/free and `rb_resolver_handoff_to_entry` on all 5 entry-append paths; `g->resolution_moved` is deleted. The verbatim `preceding_moved_pool_evidence` / `moved_source_new_format` / `turn_movements` translation lives on branch `r3f-2-verbatim-moved-source` (`e02086ab`, 4,670 PASS / 324 DIVERGED — 1 regression). Root cause of the blocker: C's event-bus enqueue order puts the next queued ability ahead of the movement watcher, so the condition is evaluated on the wrong resolver; the `g->those_cards` pooling approximation masked that ordering defect. Next real fix: thread `RbResolverState *` explicitly into condition evaluation / choice resume and align event-bus flush timing with `provide_choice_result`; then merge the branch and delete `moved_evidence_add` + `g->those_cards`. Full detail: [C_PORT_MASTER_PLAN.md §4 R3f](C_PORT_MASTER_PLAN.md#r3f-active--ownership-half-landed-c68b5e07-evidence-half-blocked-on-event-bus-order).
+1. **R3f — Ownership landed (`c68b5e07`); verbatim evidence READY TO LAND with 1 tracked regression (ACTIVE).** `RbResolverState` is inline in `RbQueueEntry` / `GameState.inline_resolver` with 0 heap alloc/free and `rb_resolver_handoff_to_entry` on all 5 entry-append paths; `g->resolution_moved` is deleted. Branch `r3f-2-verbatim-moved-source` (`e02086ab`) replaces T2-3's `moved_evidence_add` pooling with verbatim `preceding_moved_pool_evidence` / `moved_source_new_format` / `tm_event_matches` + `turn_movements[64]` + `has_trigger_moved_snapshot`; measured **4,670 PASS / 324 DIVERGED — 1 regression** (`hanabiko_baton_touch_replaced_triggers`). **Merge it now**; the single regression is tracked debt rooted in C's event-bus enqueue order putting the next queued ability ahead of the movement watcher (the deleted `g->those_cards` pooling masked it). Later mechanism fix: thread `RbResolverState *` explicitly into condition evaluation / choice resume and align event-bus flush with `provide_choice_result`; then delete `mc_sel_moved_*` / `g->those_cards`. Full detail: [C_PORT_MASTER_PLAN.md §4 R3f](C_PORT_MASTER_PLAN.md#r3f-active--ownership-half-landed-c68b5e07-verbatim-evidence-ready-to-land-with-1-tracked-regression).
 2. **R4c core — Typed `RbResumeRoute`; delete `queue.resume_mode` and `snprintf("%d")` answer round-trips.**
 3. **R7b `choice.c` split — 10,108 lines → Rust-mirroring `choice_*.c` modules behind `choice_internal.h`.**
 4. **R2d tail — typed targets/zones for remaining `strcmp` in `condition/`.**
@@ -34,7 +36,7 @@ Full rationale: [C_PORT_MASTER_PLAN.md §2.1](C_PORT_MASTER_PLAN.md#21-main-focu
 
 **Method (owner-mandated):** pick the Rust module that owns the path → translate its field accesses and branch order 1:1 into C → delete the disagreeing C workaround/relay. `abilities.json` and cluster reports are triage/blast-radius indices only, never architecture selectors. No new approximations, no per-card heuristics, no `SYNC` queue import for PASS gain, no `step_results`/`ValueRef`/`RbStepState`.
 
-**Every green milestone:** full 5,999-trace parity (0 PASS regressions; track `actions_ok`/`actions_fail`/`resyncs`) → MSYS2 `make -j4 all` + `bash tools/run_all_parallel.sh 4` (`60 PASSED, 0 RED`) + `make regen-check` → git commit.
+**Every verified structural milestone:** full 5,999-trace parity (measure PASS delta and root-cause every regression; 1–2 root-caused regressions allowed as tracked debt, 3+ / crash blocks) + `actions_ok`/`actions_fail`/`resyncs` → MSYS2 `make -j4 all` + `bash tools/run_all_parallel.sh 4` (`60 PASSED, 0 RED`) + `make regen-check` → git commit. **Never reintroduce a deleted approximation to make the sweep green.**
 
 ## Mandatory Environment Rules
 
@@ -50,7 +52,7 @@ Full rationale: [C_PORT_MASTER_PLAN.md §2.1](C_PORT_MASTER_PLAN.md#21-main-focu
    ```
    from `engine/`.
 4. **Never truncate failing output:** full output to file, then Read it. Never hand-edit `*_decoder_gen.rs`.
-5. **Commit every green milestone with git; no `git revert`/`reset` fallbacks.**
+5. **Commit every verified structural milestone with git (1–2 tracked regressions allowed); no `git revert`/`reset` fallbacks.**
 
 ## Explicit Anti-Goals (Do Not Re-Propose)
 

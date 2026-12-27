@@ -2,7 +2,7 @@
 
 Canonical, current-state plan for `engine_c_wip/`. **Only current measurements and active rewrites live here.** Historical design rationale (2026-12-26 "Rust truth / Verified C confusion / Target C shape / Strangler steps" walls, plus the original R0–R7 execution order) was moved verbatim to [archive/C_PORT_DESIGN_HISTORY.md](archive/C_PORT_DESIGN_HISTORY.md) via `git mv` — read it for *why* a choice was made, never as current status.
 
-- **Phase 1 (ACTIVE):** make C a faithful 1:1 translation of Rust's typed, lifetime-scoped engine, then burn down the remaining `DIVERGED` traces by translating Rust modules rather than patching C symptoms.
+- **Phase 1 (ACTIVE):** make C a faithful 1:1 translation of Rust's typed, lifetime-scoped engine, then burn down the remaining `DIVERGED` traces by translating Rust modules rather than patching C symptoms. **Code quality outranks trace count:** deleting approximations, global relays, string bags and duplicate executors is the goal; 1–2 PASS regressions from an honest rewrite are accepted as tracked debt and fixed later through the underlying mechanism. Keeping bad code to preserve a green number is the failure mode.
 - **Phase 2 (DEFERRED):** RAM / `.text` compression for Genesis / Amiga / CD-i once Phase 1 parity lands.
 - **Companions:** [NEXT_WORK_HANDOFF.md](NEXT_WORK_HANDOFF.md) (ranked targets & mandatory environment), [TRACE_V2_RECOMPUTE_AND_PRUNING.md](TRACE_V2_RECOMPUTE_AND_PRUNING.md) (trace-v2 oracle contract), [archive/README.md](archive/README.md) (retired docs), `COMPLAINTS.md` (C/architecture defect ledger).
 
@@ -39,9 +39,9 @@ A `.trace` file is Rust's own test run recorded by `engine/tests/helpers/trace.r
 
 > Given a Rust function and its inputs, can you write its C twin with the **same field accesses and the same `if`/`match` order**, without (a) parsing or formatting strings (`atoi`, `strtok`, `snprintf("%d")`, `strstr(target, ...)`), (b) linear-searching `extra_k`/`fields` for a key name, (c) reading/writing a global or `GameState` side-slot to guess what an earlier step did, or (d) deciding which of 2–4 duplicate entry points is "the real one"? If any answer is no, the shared primitive is not ported yet.
 
-**Priority:** correctness and translation-spine fidelity first; RAM compression is deferred. Trace is the **regression referee, not the architecture selector** — a refactor that keeps PASS flat or temporarily converts `PARTIAL` → `DIVERGED` is not rejected, and a hack that adds PASS by reconstructing Rust's state from a different shape is not accepted. Always measure `actions_ok`, `actions_fail`, `resyncs`, and the C host gate alongside PASS.
+**Priority order (owner-mandated):** (1) **kill the bad code** — approximations, global relays, wire-string `strcmp` bags, duplicate executors, unowned scratch; (2) match Rust's typed field accesses and `if`/`match` order; (3) trace PASS. **The code being shit is a travesty; one or two trace regressions are not.** A verbatim rewrite that deletes a real approximation and costs 1–2 PASS regressions **lands now**: the regression is measured, root-caused, recorded as tracked debt in §4, and fixed later by fixing the shared mechanism (e.g. event-bus order), never by reintroducing the deleted approximation or adding a test-specific branch. Conversely, a patch that buys PASS by reconstructing Rust's state from a different shape is rejected however green the sweep. RAM compression is deferred. Always measure `actions_ok`, `actions_fail`, `resyncs`, and the C host gate alongside PASS; the trace is a **measurement and regression detector, never a merge veto over good code**.
 
-### 2.1 Main focus: ONE owner with ONE lifetime (do not patch tests while the code is still bad)
+### 2.1 Main focus: ONE owner with ONE lifetime — make the code not shit first, fix regressions later
 
 The governing question for every Phase 1 rewrite is **not** "which trace fails next?" but **"which object owns this fact, and when does it die?"** Rust encodes that in types and lifetimes: `Option<Box<AbilityResolver>>` is created once per ability resolution (`turn/actions/mod.rs:1707-1716`), moved into its queue entry (`:1884`), and taken back out on resume (`:1705`). Its `Selection.moved_cards` (`resolver.rs:235`) therefore survives cost payment, move triggers, and every prompt round-trip **by construction** — there is no second object to fall back to and no global slot to guess from.
 
@@ -51,6 +51,7 @@ C does not have a borrow checker, so it must get the same boundary from its stru
 - **Why not the "simpler" global relay?** Going back to `GameState.resolution_moved[64]` is *less* faithful, not less complex: it leaks across resolutions, has no death time, and forced the T2-3 pooling approximation (`moved_evidence_add` mixing `ctx->moved_cards`, `g->those_cards`, and an entry snapshot). That approximation is the symptom of missing ownership, not a fix.
 - **Why the pointer diagnostic mattered:** a batched replay showed `push ... n_entries=0 r=<inline>` followed by `read ... n_entries=1 r=<entry>` with the same `g` and `cur=0`. The hex values were irrelevant; the *identity change* proved cost and effect were running on two different resolver objects. Embedding alone does not fix that — the ownership transfer on push does.
 - **Rule:** diagnose through batched replay of a whole cluster (`trace_replay` takes many `.trace` paths in one process, with full output captured to a file), then fix the **shared storage/ownership mechanism** and delete the superseded relay. Never add a test-specific branch, pooling heuristic, or global side-slot to make a cluster green.
+- **Merge rule (explicit):** a structural rewrite is judged by how much bad code it deletes and whether it matches Rust's ownership and branch order — **not** by a zero-regression gate. Up to ~2 measured, root-caused PASS regressions are acceptable debt on a real rewrite (logged in §4 with cause and the later mechanism fix); 3+, any crash, or a failed C host gate means the rewrite itself is wrong. Do not hold good code hostage for one or two traces, and do not restore the deleted approximation to avoid the debt.
 
 **Anti-goals (never re-propose):**
 - No greenfield rewrite of working leaf executors (`draw`, `score`, etc.) — strangler migration behind shared seams, deleting the old path once grep proves zero callers.
@@ -87,24 +88,23 @@ All entries verified on `make -j4 all`, 60/60 C gate, `make regen-check`, and fu
 - **~1,352 `strcmp`** on wire strings across C ability/core files (`move.c` 165, `choice.c` 140, `condition.c` 137, `misc.c` 129, `look.c` 112, `game_state_abilities.c` 108, `state.c` 106).
 - Largest unsplit blobs: `choice.c` **10,108 lines**, `game_state_abilities.c` 5,658, `move.c` 5,081, `util.c` 4,217, `misc.c` 4,037, `cost.c` 3,816, `condition.c` 3,395.
 - ~20 `queue.resume_*` scratch fields + `queue.resume_mode` carry control flow Rust keeps typed on `Choice`/`ChoiceRoute`/`AwaitingChoice`.
-- Global relays substituting for Rust's lifetime-scoped state: `g->those_cards`, `g->resolution_moved`, `g->recently_moved`, `g->selected_cards`, `g->batch_movements`.
-- `RbResolverSelection.moved_cards` / `n_moved_cards` now have real reads and writes on the inline per-entry resolver; `g->resolution_moved` is deleted. **`g->those_cards`, `moved_evidence_add` pooling, and C's event-bus enqueue ordering are the remaining R3f blockers** (see §4 R3f).
+- Global relays substituting for Rust's lifetime-scoped state: `g->those_cards`, `g->recently_moved`, `g->selected_cards`, `g->batch_movements` (`g->resolution_moved` deleted in `c68b5e07`).
+- `RbResolverSelection.moved_cards` / `n_moved_cards` now have real reads and writes on the inline per-entry resolver; `g->resolution_moved` is deleted. `moved_evidence_add` pooling is deleted by R3f-2 (`e02086ab`, ready to land); **`g->those_cards` backing (`mc_sel_moved_*`) and C's event-bus enqueue ordering are the remaining R3f debt** (see §4 R3f).
 
 ---
 
 ## 4. Active Big Rewrites (in order)
 
-Each is a real ownership/typed-state rewrite, **not** a patch on top of the old carrier. Each lands as a green commit verified by §5, deletes the superseded C state/helpers (grep-verified zero remaining references), and leaves **no new approximation**.
+Each is a real ownership/typed-state rewrite, **not** a patch on top of the old carrier. Each lands as a structural commit verified by §5 (build + 60/60 C host gate + `make regen-check` + full measured parity delta), deletes the superseded C state/helpers (grep-verified zero remaining references), and leaves **no new approximation**. **1–2 root-caused PASS regressions do not block landing a rewrite that deletes bad code** — they are logged below as tracked debt and fixed later through the shared mechanism.
 
-### R3f (ACTIVE) — Ownership half LANDED (`c68b5e07`); evidence half BLOCKED on event-bus order
+### R3f (ACTIVE) — Ownership half LANDED (`c68b5e07`); verbatim evidence READY TO LAND with 1 tracked regression
 
 - **Rust owner:** `resolver.rs:235` (`Selection.moved_cards: SmallVec<[i16; 4]>`), `resolver.rs:681-687` (`ConditionContext::with_moved_selected_names`), `condition/mod.rs:62,149-177`, `condition/movement.rs:20-33,149-184,301-414`, `move/mod.rs:914`, `choice/{payment,mod,stage_discard,position,select_card}.rs`, `effects/move/{handlers,source}.rs`, `turn/actions/mod.rs:1705-1716,1884`.
 - **C owner:** `include/rabuka.h` (`RbResolverSelection.moved_cards`, `RbCondCtx.moved_cards`, `RbQueueEntry.resolver`), `ability/resolver.c`, `ability/condition.c` (T2-3 pooling), `ability/effects/move.c:181-188` (`mc_sel_moved_*`), `ability/choice.c`, `ability/condition/*.c`.
 - **DONE (committed `c68b5e07`):** inline `RbResolverState` in `RbQueueEntry` + `GameState.inline_resolver`, 0 heap `new`/`free`, `rb_resolver_handoff_to_entry` called on all 5 entry-append paths (Rust `Option::take`), `selection.moved_cards` + `selection.cards` + `chosen_names` threaded into `RbCondCtx`, `g->resolution_moved` deleted, 4,671 PASS / 323 DIVERGED with 0 regressions, `sizeof(GameState)=106,616 B`.
-- **BLOCKED (feature branch `r3f-2-verbatim-moved-source`, commit `e02086ab`):** verbatim `preceding_moved_pool_evidence` + `moved_source_new_format` + `tm_event_matches` + `turn_movements[64]` log + `has_trigger_moved_snapshot` (`Some(empty)` terminal). Measured 4,670 PASS / 324 DIVERGED — **1 regression** (`hanabiko_baton_touch_replaced_triggers`).
-  - **Root cause (batched replay + Rust debug):** C's event-bus enqueue order puts Shioriko's debut (`cur=1`) ahead of the live-card watcher (`cur=2`), so C evaluates the moved-source condition on `entries[1].resolver` with `ev_n=1` while Rust evaluates it on the resolver still in scope with `event_cards=3` (`[RWC] after provide: moved_cards=[8109, 14715, 12600]`). The `g->those_cards` pooling approximation masked this ordering defect. **Do not** reintroduce pooling or add a test-specific patch.
-  - **Next real fix (before merging the branch):** thread `RbResolverState *` explicitly into condition evaluation / choice resume (Rust passes `&mut AbilityResolver`), and align C's event-bus flush timing with `provide_choice_result` so watchers are enqueued before the next queued ability starts.
-- **Exit:** verbatim `resolve_moved_cards_source` with no pooling; `mc_sel_moved_*` and `g->those_cards` backing deleted; 0 PASS regressions; no new global relay.
+- **READY TO LAND (branch `r3f-2-verbatim-moved-source`, commit `e02086ab`):** verbatim `preceding_moved_pool_evidence` + `moved_source_new_format` + `tm_event_matches` + `turn_movements[64]` log + `has_trigger_moved_snapshot` (`Some(empty)` terminal); **deletes `moved_evidence_add` and its T2-3 pooling comment**. Measured 4,670 PASS / 324 DIVERGED — **1 regression** (`hanabiko_baton_touch_replaced_triggers`). Per the §2 code-quality-first rule, **merge this to `master` now** rather than keeping the better code stranded on a branch for one trace.
+- **Tracked debt (1 PASS regression, fix later via the mechanism):** C's event-bus enqueue order puts Shioriko's debut (`cur=1`) ahead of the live-card watcher (`cur=2`), so C evaluates the moved-source condition on `entries[1].resolver` with `ev_n=1` while Rust evaluates it on the resolver still in scope with `event_cards=3` (`[RWC] after provide: moved_cards=[8109, 14715, 12600]`). The deleted `g->those_cards` pooling was masking this ordering defect. Later fix: thread `RbResolverState *` explicitly into condition evaluation / choice resume (Rust passes `&mut AbilityResolver`), and align C's event-bus flush timing with `provide_choice_result` so watchers are enqueued before the next queued ability starts. **Do not** reintroduce pooling or add a test-specific patch.
+- **Exit:** verbatim `resolve_moved_cards_source` with no pooling, landed; `mc_sel_moved_*` and `g->those_cards` backing deleted; the 1 regression above explicitly tracked for the event-bus ordering rewrite; no new global relay.
 
 ### R4c core — Typed `RbResumeRoute` on producers; kill `resume_mode` and answer string round-trips
 
@@ -137,7 +137,7 @@ Each is a real ownership/typed-state rewrite, **not** a patch on top of the old 
      --trace-dir C:/Users/trios/AppData/Local/Temp/rb_trace_parity/traces_20261227_043348_30412 \
      --limit 0 --out C:/Users/trios/AppData/Local/Temp/rb_trace_parity/<run_name>
    ```
-   Compare PASS, `actions_ok`, `actions_fail`, `resyncs` against §1. Every PASS regression must be root-caused before commit.
+   Compare PASS, `actions_ok`, `actions_fail`, `resyncs` against §1. Every PASS regression must be **measured and root-caused** before commit (batched replay + Rust debug); 1–2 root-caused regressions are acceptable debt on a rewrite that deletes bad code, are logged in §4, and are fixed later through the shared mechanism. Never suppress them with a special case or by restoring the deleted approximation.
 4. **C host gate — devkitPro MSYS2 login shell ONLY** (never bare Git Bash / PowerShell `make`/`cc`; max 4 workers):
    ```
    C:/devkitPro/msys2/usr/bin/bash.exe -lc 'cd /c/Users/trios/OneDrive/Documents/rabuka_reloaded/engine_c_wip && rm -rf /tmp/rb_test_cache && make -j4 all && bash tools/run_all_parallel.sh 4 && make regen-check'
@@ -145,7 +145,7 @@ Each is a real ownership/typed-state rewrite, **not** a patch on top of the old 
    Always `rm -rf /tmp/rb_test_cache` after editing `include/*.h`; C exes need `C:\devkitPro\msys2\usr\bin` on `PATH` (`cygwin1.dll`). Target: `60 PASSED, 0 RED`, `sizeof(GameState) <= 131072 B`.
 5. **Never truncate failing output:** redirect full run output to a file and read it. No throwaway Python/PowerShell scripts to patch files — use exact Edit replacements.
 6. **Rust gate** (only if Rust files changed): `CARGO_TARGET_DIR=C:/Users/trios/AppData/Local/Temp/rabuka_target cargo test --tests` from `engine/`, full and unfiltered. Never `cargo check` or `cargo build`. Never hand-edit `*_decoder_gen.rs`.
-7. **Commit every green milestone with git.** No `git revert`/`reset` fallbacks — fix forward. Use `git mv`/`git rm` when restructuring docs or deleting dead code.
+7. **Commit every verified structural milestone with git** (build + 60/60 C host gate + `make regen-check` + measured parity delta; 1–2 tracked regressions allowed). No `git revert`/`reset` fallbacks — fix forward. Use `git mv`/`git rm` when restructuring docs or deleting dead code.
 
 ---
 
