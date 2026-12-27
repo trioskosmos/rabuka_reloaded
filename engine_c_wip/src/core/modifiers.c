@@ -1411,16 +1411,15 @@ static void rb_rk_set(GameState *g, int idx, int kind) {
 }
 
 /* Index-aligned with revealed_cards[] alongside revealed_kind[]: stores
-   owner + 1 (0 = Rust None, 1 = seat 0, 2 = seat 1) so zero-init and memset(0)
-   both mean None. Kept module-static so sizeof(GameState) stays pinned; the
-   only temporary pool swap (live.c rb_process_delayed_gained_effects) saves
-   and restores it via rb_revealed_owner_save/restore. */
-static unsigned char s_revealed_owner_plus1[RB_MAX_REVEALED_CARDS];
+   owner + 1 (0 = Rust None, 1 = seat 0, 2 = seat 1) on GameState, exactly as
+   Rust's RevealMeta.owner lives with the revealed cards. The only temporary
+   pool swap (live.c rb_process_delayed_gained_effects) saves and restores
+   g->revealed_owner_plus1 via rb_revealed_owner_save/restore. */
 
 void rb_revealed_push_owner(GameState *g, int card_id, int kind, int owner) {
     if (!g || g->n_revealed < 0 || g->n_revealed >= RB_MAX_REVEALED_CARDS) return;
     rb_rk_set(g, g->n_revealed, kind);
-    s_revealed_owner_plus1[g->n_revealed] =
+    g->revealed_owner_plus1[g->n_revealed] =
         (owner == 0 || owner == 1) ? (unsigned char)(owner + 1) : 0u;
     g->revealed_cards[g->n_revealed++] = card_id;
 }
@@ -1431,20 +1430,20 @@ void rb_revealed_push(GameState *g, int card_id, int kind) {
 
 int rb_revealed_owner_at(const GameState *g, int idx) {
     if (!g || idx < 0 || idx >= g->n_revealed) return -1;
-    unsigned char v = s_revealed_owner_plus1[idx];
+    unsigned char v = g->revealed_owner_plus1[idx];
     return v ? (int)v - 1 : -1;
 }
 
-void rb_revealed_owner_save(signed char *dst, int n) {
-    if (!dst || n <= 0) return;
+void rb_revealed_owner_save(GameState *g, signed char *dst, int n) {
+    if (!g || !dst || n <= 0) return;
     for (int i = 0; i < n && i < RB_MAX_REVEALED_CARDS; i++)
-        dst[i] = (signed char)s_revealed_owner_plus1[i];
+        dst[i] = (signed char)g->revealed_owner_plus1[i];
 }
 
-void rb_revealed_owner_restore(const signed char *src, int n) {
-    if (!src || n <= 0) return;
+void rb_revealed_owner_restore(GameState *g, const signed char *src, int n) {
+    if (!g || !src || n <= 0) return;
     for (int i = 0; i < n && i < RB_MAX_REVEALED_CARDS; i++)
-        s_revealed_owner_plus1[i] = (unsigned char)src[i];
+        g->revealed_owner_plus1[i] = (unsigned char)src[i];
 }
 
 int rb_revealed_kind_at(const GameState *g, int idx) {
@@ -1467,9 +1466,9 @@ int rb_revealed_remove_at(GameState *g, int idx) {
     for (int j = idx; j + 1 < g->n_revealed; j++) {
         g->revealed_cards[j] = g->revealed_cards[j + 1];
         rb_rk_set(g, j, rb_rk_get(g, j + 1));
-        s_revealed_owner_plus1[j] = s_revealed_owner_plus1[j + 1];
+        g->revealed_owner_plus1[j] = g->revealed_owner_plus1[j + 1];
     }
-    s_revealed_owner_plus1[g->n_revealed - 1] = 0u;
+    g->revealed_owner_plus1[g->n_revealed - 1] = 0u;
     g->n_revealed--;
     rb_rk_set(g, g->n_revealed, RB_REVEAL_UNTRACKED);
     return cid;
@@ -1500,17 +1499,17 @@ void rb_revealed_remove_all(GameState *g, int card_id) {
    {Yell, ReYell} && the card is NOT in waitroom && IS in main_deck — a yell
    card that drained to the waitroom and was then shuffled back into the deck
    must not remain selectable as "revealed" (it would be duplicated out of the
-   deck by a later move-from-revealed ability). Module-static so sizeof(
-   GameState) stays pinned; reset in rb_game_init. */
-static unsigned char s_deck_refresh_pending[2];
-
-void rb_deck_refresh_mark_pending(int seat) {
-    if (seat == 0 || seat == 1) s_deck_refresh_pending[seat] = 1u;
+   deck by a later move-from-revealed ability). Stored on GameState as
+   g->deck_refresh_pending[2], mirroring Rust's Player.deck_refresh_pending_event;
+   reset by GameState memset. */
+void rb_deck_refresh_mark_pending(GameState *g, int seat) {
+    if (g && (seat == 0 || seat == 1)) g->deck_refresh_pending[seat] = 1u;
 }
 
-void rb_deck_refresh_pending_reset(void) {
-    s_deck_refresh_pending[0] = 0u;
-    s_deck_refresh_pending[1] = 0u;
+void rb_deck_refresh_pending_reset(GameState *g) {
+    if (!g) return;
+    g->deck_refresh_pending[0] = 0u;
+    g->deck_refresh_pending[1] = 0u;
 }
 
 void rb_prune_yell_reveals_after_deck_refresh(GameState *g, int seat) {
@@ -1538,10 +1537,10 @@ void rb_prune_yell_reveals_after_deck_refresh(GameState *g, int seat) {
 /* Consume the pending-refresh flag for `seat` (1 = a refresh happened since
    the last flush). rb_collect_pending_player_events (game_state_abilities.c)
    pairs this with the prune and the DeckRefreshed event dispatch. */
-int rb_deck_refresh_take_pending(int seat) {
-    if (seat != 0 && seat != 1) return 0;
-    int was = s_deck_refresh_pending[seat] != 0u;
-    s_deck_refresh_pending[seat] = 0u;
+int rb_deck_refresh_take_pending(GameState *g, int seat) {
+    if (!g || (seat != 0 && seat != 1)) return 0;
+    int was = g->deck_refresh_pending[seat] != 0u;
+    g->deck_refresh_pending[seat] = 0u;
     return was;
 }
 
@@ -2107,7 +2106,7 @@ void rb_clear_revealed_cards(GameState *g) {
     if (!g) return;
     g->n_revealed = 0;
     memset(g->revealed_kind, 0, sizeof g->revealed_kind);
-    memset(s_revealed_owner_plus1, 0, sizeof s_revealed_owner_plus1);
+    memset(g->revealed_owner_plus1, 0, sizeof g->revealed_owner_plus1);
 }
 
 /* Mirror modifiers.rs:3598 materialize_limbo_revealed: non-in-place revealed

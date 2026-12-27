@@ -1375,7 +1375,7 @@ int rb_move_resolve_from_deck(GameState *g, int actor, const AbilityEffect *e,
                 P->deck.cards[P->deck.n++] = P->discard.cards[k];
             P->discard.n = 0;
             P->deck_refreshed_this_turn = 1;
-            rb_deck_refresh_mark_pending((int)(P - g->p));
+            rb_deck_refresh_mark_pending(g, (int)(P - g->p));
         }
         if (P->deck.n == 0) break;
         int cid = P->deck.cards[0];

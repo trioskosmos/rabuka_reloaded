@@ -2950,7 +2950,7 @@ int rb_collect_pending_player_events(GameState *g) {
     if (!g) return 0;
     int enqueued = 0;
     for (int seat = 0; seat < 2; seat++) {
-        if (!rb_deck_refresh_take_pending(seat)) continue;
+        if (!rb_deck_refresh_take_pending(g, seat)) continue;
         rb_prune_yell_reveals_after_deck_refresh(g, seat);
         enqueued += rb_dispatch_deck_refreshed(g, seat);
     }

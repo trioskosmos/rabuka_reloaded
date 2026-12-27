@@ -239,7 +239,7 @@ static int rb_yell_refresh_deck_collect(GameState *g, int pl,
         player->discard.n = remaining;
     }
     player->deck_refreshed_this_turn = 1;
-    rb_deck_refresh_mark_pending(pl);
+    rb_deck_refresh_mark_pending(g, pl);
     return count > 0;
 }
 
@@ -2375,7 +2375,7 @@ void rb_process_delayed_gained_effects(GameState *g) {
         saved_revealed[i] = g->revealed_cards[i];
     }
     memcpy(saved_revealed_kind, g->revealed_kind, sizeof saved_revealed_kind);
-    rb_revealed_owner_save(saved_revealed_owner, saved_revealed_n);
+    rb_revealed_owner_save(g, saved_revealed_owner, saved_revealed_n);
 
     for (int i = 0; i < g->n_delayed_gained_effects; i++) {
         RbDelayedGainedEffect *delayed = &g->delayed_gained_effects[i];
@@ -2410,7 +2410,7 @@ void rb_process_delayed_gained_effects(GameState *g) {
         g->revealed_cards[i] = saved_revealed[i];
     }
     memcpy(g->revealed_kind, saved_revealed_kind, sizeof saved_revealed_kind);
-    rb_revealed_owner_restore(saved_revealed_owner, saved_revealed_n);
+    rb_revealed_owner_restore(g, saved_revealed_owner, saved_revealed_n);
     g->activating_card = saved_activating;
     for (int i = 0; i < g->n_delayed_gained_effects; i++) {
         rb_effect_free(g->delayed_gained_effects[i].effect);

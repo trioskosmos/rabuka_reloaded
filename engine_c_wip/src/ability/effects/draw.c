@@ -343,7 +343,7 @@ static int draw_per_unit_multiplier(const GameState *g, const RbPlayer *P,
    several cards leave the main deck, they are moved one at a time (one loop
    iteration each). */
 
-int rb_draw_cards_for_player(RbPlayer *player, int seat, uint8_t count, const char *source,
+int rb_draw_cards_for_player(GameState *g, RbPlayer *player, int seat, uint8_t count, const char *source,
                              const char *destination, const char *card_type_filter,
                              int is_any_number, void *distinct, void *card_db,
                              int self_target_id) {
@@ -392,7 +392,7 @@ int rb_draw_cards_for_player(RbPlayer *player, int seat, uint8_t count, const ch
                     player->discard.n = 0;
                     rb_shuffle(player->deck.cards, player->deck.n);
                     player->deck_refreshed_this_turn = 1;
-                    rb_deck_refresh_mark_pending(seat);
+                    rb_deck_refresh_mark_pending(g, seat);
                     rejected = 0;
                     continue;
                 }
@@ -586,9 +586,9 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
        the any_number gate are considered — records step_state.last_draw_count
        = count and returns. Reproduce that order and that count. */
     if (e->target && !strcmp(e->target, "both")) {
-        rb_draw_cards_for_player(&g->p[0], 0, (uint8_t)final_count, source, destination,
+        rb_draw_cards_for_player(g, &g->p[0], 0, (uint8_t)final_count, source, destination,
                                  card_type, is_any_number, NULL, NULL, -1);
-        rb_draw_cards_for_player(&g->p[1], 1, (uint8_t)final_count, source, destination,
+        rb_draw_cards_for_player(g, &g->p[1], 1, (uint8_t)final_count, source, destination,
                                  card_type, is_any_number, NULL, NULL, -1);
         g->last_draw_count = final_count;
         return g->last_draw_count;
@@ -734,7 +734,7 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
             g->last_draw_count = 0;
             return 0;
         }
-        int n = rb_draw_cards_for_player(&g->p[tgt], tgt, 99, source, destination,
+        int n = rb_draw_cards_for_player(g, &g->p[tgt], tgt, 99, source, destination,
                                          card_type, 0, NULL, NULL, -1);
         g->last_draw_count = n;
         return n;
@@ -749,7 +749,7 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
             for (int s = 0; s < RB_STAGE_SIZE; s++)
                 if (g->p[target].stage[s] == host_cid) { on_stage = 1; break; }
             if (!on_stage) return 0;
-            int n = rb_draw_cards_for_player(&g->p[target], target, (uint8_t)final_count, source,
+            int n = rb_draw_cards_for_player(g, &g->p[target], target, (uint8_t)final_count, source,
                                              destination, card_type, 0, NULL, NULL, host_cid);
             g->last_draw_count = final_count;
             return n;
@@ -803,7 +803,7 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
         draw_push_rule_log(g, source, destination, final_count);
         return drawn;
     }
-    int n = rb_draw_cards_for_player(&g->p[target], target, (uint8_t)final_count, source, destination,
+    int n = rb_draw_cards_for_player(g, &g->p[target], target, (uint8_t)final_count, source, destination,
                                      card_type, 0, NULL, NULL, -1);
     g->last_draw_count = final_count;
     draw_push_rule_log(g, source, destination, final_count);
@@ -821,7 +821,7 @@ int rb_execute_draw_wrapper(GameState *g, int actor, AbilityEffect *e, int host_
 int rb_flat_native_draw(GameState *g, int actor, int count) {
     if (!g || count < 1 || count > 20) return 0;
     if (draw_blocked_by_incomplete_placement(g)) return 0;
-    int n = rb_draw_cards_for_player(&g->p[actor], actor, (uint8_t)count, "deck", "hand",
+    int n = rb_draw_cards_for_player(g, &g->p[actor], actor, (uint8_t)count, "deck", "hand",
                                      NULL, 0, NULL, NULL, -1);
     g->last_draw_count = count;
     draw_push_rule_log(g, "deck", "hand", count);
@@ -1540,10 +1540,10 @@ void rb_effect_draw_until_count(GameState *g, int actor, AbilityEffect *e) {
            last_draw_count is set to the count ONCE (not summed). The deficit
            itself was measured on resolve_target_player_mut("both"), which Rust
            documents as falling back to player1. */
-        rb_draw_cards_for_player(&g->p[0], 0, (uint8_t)to_draw, "deck", dst, NULL, 0, NULL, NULL, -1);
-        rb_draw_cards_for_player(&g->p[1], 1, (uint8_t)to_draw, "deck", dst, NULL, 0, NULL, NULL, -1);
+        rb_draw_cards_for_player(g, &g->p[0], 0, (uint8_t)to_draw, "deck", dst, NULL, 0, NULL, NULL, -1);
+        rb_draw_cards_for_player(g, &g->p[1], 1, (uint8_t)to_draw, "deck", dst, NULL, 0, NULL, NULL, -1);
     } else {
-        rb_draw_cards_for_player(P, who, (uint8_t)to_draw, "deck", dst, NULL, 0, NULL, NULL, -1);
+        rb_draw_cards_for_player(g, P, who, (uint8_t)to_draw, "deck", dst, NULL, 0, NULL, NULL, -1);
     }
     /* execute_draw ends with step_state.last_draw_count = final_count, i.e. the
        REQUESTED deficit, not the number of cards the deck could supply. */

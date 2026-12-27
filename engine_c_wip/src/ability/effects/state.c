@@ -1874,59 +1874,12 @@ void rb_effect_set_cost_to_use(GameState *g, int actor, AbilityEffect *e, int ho
     }
 }
 
-/* ── all_blade_timing record store ──────────────────────────────────────────
-   state.rs:1634-1639 pushes ONE note per effect into
-   `gs.prohibition_effects: Vec<String>`. This port models that field as
-   `char prohibition_effects[64][48]` (rabuka.h:1422), and the note with the
-   DEFAULT arguments is 59 bytes ("all_blade_timing:<card>:" +
-   "check_required_hearts" + ":" + "any_heart_color"), so it cannot be stored
-   there whole. The authoritative record therefore lives in this file-owned
-   table, keyed by the owning GameState so two concurrent games never read
-   each other's notes; prohibition_effects still gets a bounded key so the
-   existing note scanners (core/tracking.c, game_state_abilities.c) keep
-   seeing that the effect fired. */
-#ifndef S_ABT_CAP
-#define S_ABT_CAP 64
-#endif
-typedef struct {
-    const GameState *owner;
-    int card_id;
-    char timing[48];
-    char treat_as[48];
-} RbAllBladeTimingNote;
-static RbAllBladeTimingNote s_all_blade_timing[S_ABT_CAP];
-static int s_n_all_blade_timing;
-
-int rb_all_blade_timing_record(const GameState *g, int card_id,
-                               char *timing, int timing_sz,
-                               char *treat_as, int treat_as_sz) {
-    for (int i = s_n_all_blade_timing - 1; i >= 0; i--) {
-        if (s_all_blade_timing[i].owner != g) continue;
-        if (card_id >= 0 && s_all_blade_timing[i].card_id != card_id) continue;
-        if (timing && timing_sz > 0)
-            snprintf(timing, (size_t)timing_sz, "%s", s_all_blade_timing[i].timing);
-        if (treat_as && treat_as_sz > 0)
-            snprintf(treat_as, (size_t)treat_as_sz, "%s", s_all_blade_timing[i].treat_as);
-        return 1;
-    }
-    return 0;
-}
-
-int rb_all_blade_timing_clear(const GameState *g) {
-    int w = 0;
-    for (int i = 0; i < s_n_all_blade_timing; i++) {
-        if (g && s_all_blade_timing[i].owner != g) {
-            if (w != i) s_all_blade_timing[w] = s_all_blade_timing[i];
-            w++;
-        }
-    }
-    s_n_all_blade_timing = w;
-    return 0;
-}
-
-/* Mirror engine/src/ability/effects/state.rs::execute_all_blade_timing.
-   Records the blade-timing note ("all_blade_timing:<card>:<timing>:<treat_as>",
-   state.rs:1629-1639) so the member's blade satisfies any blade-timing check. */
+/* Mirror engine/src/ability/effects/blade.rs:274-285 execute_all_blade_timing.
+   Rust pushes ONE note into gs.prohibition_effects; there is no separate record
+   store. RB_PROHIBITION_WIDTH is 64, so even the longest default note
+   ("all_blade_timing:<card>:check_required_hearts:any_heart_color", 59 bytes)
+   fits verbatim — the former owner-keyed file-static s_all_blade_timing table
+   was a dead write-only relic (its only reader had zero callers). */
 void rb_effect_all_blade_timing(GameState *g, int actor, AbilityEffect *e, int host_cid){
     (void)actor;
     int cid = host_cid >= 0 ? host_cid : g->activating_card;
@@ -1935,19 +1888,9 @@ void rb_effect_all_blade_timing(GameState *g, int actor, AbilityEffect *e, int h
     const char *treat_as = rb_effect_extra(e, "treat_as");
     if(!treat_as) treat_as = "any_heart_color";
     if(cid >= 0){
-        if(s_n_all_blade_timing >= S_ABT_CAP) rb_all_blade_timing_clear(g);
-        if(s_n_all_blade_timing < S_ABT_CAP){
-            RbAllBladeTimingNote *n = &s_all_blade_timing[s_n_all_blade_timing++];
-            n->owner = g;
-            n->card_id = cid;
-            snprintf(n->timing, sizeof n->timing, "%s", timing);
-            snprintf(n->treat_as, sizeof n->treat_as, "%s", treat_as);
-        }
-        {
-            char note[RB_PROHIBITION_WIDTH];
-            snprintf(note, sizeof note, "all_blade_timing:%d:%s:%s", cid, timing, treat_as);
-            rb_prohibition_effect_add(g, note);
-        }
+        char note[RB_PROHIBITION_WIDTH];
+        snprintf(note, sizeof note, "all_blade_timing:%d:%s:%s", cid, timing, treat_as);
+        rb_prohibition_effect_add(g, note);
     }
     {
         const char *pp = s_player_prefix(g, g->activating_card >= 0 ? g->activating_card : host_cid);

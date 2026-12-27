@@ -148,7 +148,7 @@ int rb_perform_cheer_check(GameState *g, const char *player_id, uint8_t blade_co
             player->deck.n = player->discard.n;
             player->discard.n = 0;
             player->deck_refreshed_this_turn = 1;
-            rb_deck_refresh_mark_pending(pl);
+            rb_deck_refresh_mark_pending(g, pl);
         }
         int card_id;
         if(from_bottom){

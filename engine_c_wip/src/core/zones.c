@@ -157,7 +157,7 @@ int rb_zone_refresh(GameState *g, int pl) {
         P->discard.n = 0;
     }
     P->deck_refreshed_this_turn = 1;
-    rb_deck_refresh_mark_pending(pl);
+    rb_deck_refresh_mark_pending(g, pl);
     return 1;
 }
 /* Mirror MemberArea::to_tag (Rule 4.5.7 wire protocol: 1=left, 2=center, 3=right). */

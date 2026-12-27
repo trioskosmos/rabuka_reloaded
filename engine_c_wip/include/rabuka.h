@@ -3439,6 +3439,11 @@ typedef struct GameState {
     uint16_t movement_event_counter;
     int      pca_depth;
     int      pca_outer_activating;
+    /* R4c-mod: Rust RevealMeta.owner (revealed_owner_plus1, 0=None) and
+       Player.deck_refresh_pending_event (deck_refresh_pending[2]), formerly
+       module-static in core/modifiers.c. APPENDED, never inserted. */
+    unsigned char revealed_owner_plus1[RB_MAX_REVEALED_CARDS];
+    unsigned char deck_refresh_pending[2];
 } GameState;
 
 /* Packed access to GameState.state_change_from/to (1 bit per card). The
@@ -3626,7 +3631,7 @@ int  rb_draw_energy(GameState *g, int pl);          /* draw 1 to energy zone */
 /* Mirror Player::track_deployment (player.rs) — marks deployment so the
    area cannot be targeted for baton touch this turn. Returns whether found. */
 int  rb_zone_track_deployment(GameState *g, int pl, int card_id);
-int  rb_draw_cards_for_player(RbPlayer *player, int seat, uint8_t count, const char *source,
+int  rb_draw_cards_for_player(struct GameState *g, RbPlayer *player, int seat, uint8_t count, const char *source,
                              const char *destination, const char *card_type_filter,
                              int is_any_number, void *distinct, void *card_db, int self_target_id);
 /* Faithful port of draw.rs:execute_draw_wrapper + execute_draw. Mirrors the
@@ -4319,8 +4324,8 @@ int  rb_remove_card_from_physical_zones(GameState *g, int card_id,
 void rb_revealed_push(GameState *g, int card_id, int kind);
 void rb_revealed_push_owner(GameState *g, int card_id, int kind, int owner);
 int  rb_revealed_owner_at(const GameState *g, int idx);
-void rb_revealed_owner_save(signed char *dst, int n);
-void rb_revealed_owner_restore(const signed char *src, int n);
+void rb_revealed_owner_save(struct GameState *g, signed char *dst, int n);
+void rb_revealed_owner_restore(struct GameState *g, const signed char *src, int n);
 void rb_materialize_limbo_revealed(GameState *g);
 int  rb_revealed_kind_at(const GameState *g, int idx);
 int  rb_revealed_is_yell_at(const GameState *g, int idx);
@@ -4332,10 +4337,10 @@ void rb_clear_revealed_cards(GameState *g);
    GameState::collect_pending_player_events (event_bus.rs:65-76) harvests it at
    the next flush and calls prune_yell_reveals_after_deck_refresh (event_bus.rs:
    83-124), dropping stale yell/reyell entries for cards that are now back in
-   main_deck. Module-static flags (sizeof(GameState) stays pinned). */
-void rb_deck_refresh_mark_pending(int seat);
-void rb_deck_refresh_pending_reset(void);
-int  rb_deck_refresh_take_pending(int seat);
+   main_deck. GameState-owned flags (g->deck_refresh_pending). */
+void rb_deck_refresh_mark_pending(struct GameState *g, int seat);
+void rb_deck_refresh_pending_reset(struct GameState *g);
+int  rb_deck_refresh_take_pending(struct GameState *g, int seat);
 void rb_prune_yell_reveals_after_deck_refresh(GameState *g, int seat);
 /* Harvest Player::refresh pending flags: prune stale yell reveals and dispatch
    the pure-push DeckRefreshed event watchers (event_bus.rs:65-76, :256-391).

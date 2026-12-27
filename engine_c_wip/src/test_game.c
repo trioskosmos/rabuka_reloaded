@@ -135,9 +135,9 @@ void test_game_new(TestGame *tg){
     tg->state.cost_tx.deferred_host = -1;
     rb_look_tx_reset(&tg->state);
     rb_look_reset_all(&tg->state);
-    /* Module-static deck-refresh pending flags (modifiers.c): a fresh game
+    /* GameState-owned deck-refresh pending flags (modifiers.c): a fresh game
        must not inherit a refresh marker from the previous fixture/trace. */
-    rb_deck_refresh_pending_reset();
+    rb_deck_refresh_pending_reset(&tg->state);
     /* choice.c's reveal-pick accumulator (Rust's per-resolver
        selection.cards) is a file static; rb_queue_clear is not called here,
        so reset it explicitly to keep independent traces isolated. */

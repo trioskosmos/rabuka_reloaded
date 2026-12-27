@@ -2470,7 +2470,7 @@ int rb_game_init(GameState *g, const uint32_t *deck0, int n0,
      rb_cost_tx_reset(g);
      rb_look_tx_reset(g);
      rb_look_reset_all(g);
-     rb_deck_refresh_pending_reset();
+     rb_deck_refresh_pending_reset(g);
      rb_mods_init(&g->mods);
      g->winner = -1; g->turn = 1;
      g->cheer_check_base = -1;
