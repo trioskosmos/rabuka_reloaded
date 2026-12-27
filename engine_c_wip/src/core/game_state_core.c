@@ -1216,7 +1216,7 @@ void rb_gsc_print_trace_node(const RbAbilityTraceNode *node, int indent) {
    OWNERSHIP HAZARD: queue continuation pointers (deferred, resume_eff,
    resume_after_look, target_selection_eff) frequently alias a node INSIDE an
    activation/entry/cont keep-alive tree, or hold a shallow step-copy from
-   compound.c's g_seq_keep pool (whose children alias the decoded tree).
+   g->seq_keep pool (whose children alias the decoded tree).
    Deep-freeing such an alias is a double free; skipping an owned deep clone is
    a small leak. So the destructor FIRST builds the full set of known owned
    roots (for containment checks against the STILL-LIVE trees), decides which
@@ -1232,8 +1232,8 @@ void rb_game_destroy(GameState *g) {
     extern void rb_rules_forget(GameState *g);
     extern int  rb_all_blade_timing_clear(const GameState *g);
     extern void rb_look_reset_all(GameState *g);
-    extern void rb_seq_keep_drop_all(GameState *g);
-    extern int  rb_seq_keep_contains(const GameState *g, const AbilityEffect *e);
+    extern void rb_effect_keep_drop_all(GameState *g, RbEffectKeepPool *p, int deep);
+    extern int  rb_effect_keep_contains_any(const GameState *g, const AbilityEffect *e);
     extern int  rb_detached_trees_snapshot(const AbilityEffect **out, int cap);
     extern void rb_detached_trees_clear(void);
 
@@ -1318,7 +1318,7 @@ void rb_game_destroy(GameState *g) {
     int ambig_skip[4] = { 0, 0, 0, 0 };
     for (int i = 0; i < 4; i++) {
         const AbilityEffect *p = ambig[i];
-        if (!p || rb_seq_keep_contains(g, p)) { ambig_skip[i] = 1; continue; }
+        if (!p || rb_effect_keep_contains_any(g, p)) { ambig_skip[i] = 1; continue; }
         for (int k = 0; k < n_check_roots; k++) {
             if (check_roots[k] == p || rb_effect_tree_contains(check_roots[k], p)) {
                 ambig_skip[i] = 1;
@@ -1337,7 +1337,7 @@ void rb_game_destroy(GameState *g) {
     int det_owned[48] = { 0 };
     for (int i = 0; i < n_det; i++) {
         const AbilityEffect *p = det[i];
-        det_owned[i] = (p && !rb_seq_keep_contains(g, p));
+        det_owned[i] = (p && !rb_effect_keep_contains_any(g, p));
         if (!det_owned[i]) continue;
         for (int k = 0; k < n_check_roots; k++)
             if (check_roots[k] != p && rb_effect_tree_contains(check_roots[k], p)) {
@@ -1349,10 +1349,13 @@ void rb_game_destroy(GameState *g) {
 
     /* ── Release phase ── */
 
-    /* Owner-keyed file-static side tables (rules.c replacement bodies,
-       compound.c shallow step copies, blade-timing notes, look pools). */
+    /* GameState-owned side tables: formerly owner-keyed file-static arrays.
+       Both effect-copy pools (shallow sequential steps + deep custom clones)
+       die with the GameState; rb_effect_keep_contains_any above kept the
+       ambiguous/deleted roots from aliasing them. */
     rb_rules_forget(g);
-    rb_seq_keep_drop_all(g);
+    rb_effect_keep_drop_all(g, &g->seq_keep, 0);
+    rb_effect_keep_drop_all(g, &g->custom_keep, 1);
     rb_all_blade_timing_clear(g);
     rb_look_reset_all(g);
     rb_look_tx_reset(g);

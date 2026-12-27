@@ -25,8 +25,8 @@
  * it hands the mover the address of a STACK struct.
  *
  * The fix is the same keep-alive discipline src/ability/compound.c already uses
- * for its sequential-step copies (`seq_keep_push` / `seq_keep_gc`,
- * compound.c:99-201): the routed clone lives in a pool, is PINNED while this C
+ * for its sequential-step copies (`rb_effect_keep_push` / `rb_effect_keep_gc`,
+ * compound.c): the routed clone lives in g->custom_keep, is PINNED while this C
  * frame holds it as an argument, and is reclaimed only once NO live pointer in
  * the owning GameState refers to it. The pool is a DEEP clone, so releasing a
  * slot is rb_effect_free and nothing here aliases the decoded ability tree.
@@ -109,123 +109,11 @@ static const char *custom_player_prefix(const GameState *g, int card_id) {
  * execute_move_cards call, so the borrow checker forces the mover to clone
  * anything it wants to keep. C has no such guarantee: rb_effect_move_cards
  * parks the pointer it was handed in `queue.resume_eff` (move.c:687) and the
- * answer handler reads it back long after this frame returns. The pool below
- * gives the routed clone exactly the lifetime Rust's borrow checker gives the
- * local: it is pinned while this frame holds it, and reclaimed once no live
- * pointer in the owning GameState refers to it.
- *
- * Modelled on compound.c's seq_keep_* pool (compound.c:99-201), which solves the
- * same problem for sequential-step copies; two differences are deliberate:
- *   - the slots are DEEP clones, so rb_effect_free is the matching destructor
- *     and no slot ever aliases the decoded ability tree;
- *   - custom_keep_settle() frees an already-unreferenced slot on the spot,
- *     which is what makes the no-park case (arm 2) cost nothing.
- *
- * A slot must look dead on TWO consecutive gc passes before it is freed. That
- * one-pass grace is load-bearing, exactly as in compound.c:154-158:
- * rb_resume_with_choice_indices_internal copies queue.resume_eff into a local
- * and only then NULLs the field, and a drain in between can re-enter a custom
- * arm and run a gc. A single-pass gc frees the slot inside that window and
- * reintroduces the use-after-free this pool exists to remove.
- *
- * Slots are tagged with their owning GameState so two states in one process
- * cannot reclaim each other's clones. Like compound.c's pool, nothing tears this
- * one down at exit: a clone still parked when the process ends is reclaimed by
- * the OS, and a live GameState keeps at most CUSTOM_KEEP_CAP of them. */
-#define CUSTOM_KEEP_CAP 16
-static AbilityEffect *g_custom_keep[CUSTOM_KEEP_CAP];
-static GameState      *g_custom_keep_owner[CUSTOM_KEEP_CAP];
-static int            g_custom_keep_pinned[CUSTOM_KEEP_CAP];
-static int            g_custom_keep_stale[CUSTOM_KEEP_CAP];
-static int            g_custom_keep_n = 0;
-
-/* Is this routed clone still reachable from a live continuation slot? The slot
- * list is compound.c's seq_keep_reachable set (compound.c:107-132): every place
- * that parks an AbilityEffect pointer across a pause. */
-static int custom_keep_reachable(const GameState *g, const AbilityEffect *e) {
-    if (!g || !e) return 0;
-    if (g->queue.resume_eff == e) return 1;
-    if (g->queue.deferred == e) return 1;
-    if (g->queue.target_selection_eff == e) return 1;
-    if (g->queue.resume_after_look == e) return 1;
-    for (int i = 0; i < g->queue.n_entries; i++) {
-        const RbQueueEntry *en = &g->queue.entries[i];
-        for (int k = 0; k < en->pending_actions_n; k++)
-            if (en->pending_actions[k] == e) return 1;
-    }
-    for (int i = 0; i < g->queue.pending_repeat_actions_n; i++)
-        if (g->queue.pending_repeat_actions[i] == e) return 1;
-    for (int i = 0; i < g->queue.choice_options_n; i++)
-        if (g->queue.choice_options[i] == e) return 1;
-    for (int i = 0; i < g->queue.n_pending_deferred_costs; i++)
-        if (g->queue.pending_deferred_costs[i] == e) return 1;
-    for (int i = 0; i < g->n_delayed_gained_effects; i++)
-        if (g->delayed_gained_effects[i].effect == e) return 1;
-    return 0;
-}
-
-static void custom_keep_drop(int idx) {
-    rb_effect_free(g_custom_keep[idx]);
-    g_custom_keep[idx] = NULL;
-    g_custom_keep_owner[idx] = NULL;
-    g_custom_keep_pinned[idx] = 0;
-    g_custom_keep_stale[idx] = 0;
-    for (int j = idx; j + 1 < g_custom_keep_n; j++) {
-        g_custom_keep[j] = g_custom_keep[j + 1];
-        g_custom_keep_owner[j] = g_custom_keep_owner[j + 1];
-        g_custom_keep_pinned[j] = g_custom_keep_pinned[j + 1];
-        g_custom_keep_stale[j] = g_custom_keep_stale[j + 1];
-    }
-    g_custom_keep_n--;
-}
-
-static void custom_keep_gc(GameState *g) {
-    for (int i = 0; i < g_custom_keep_n; ) {
-        if (g_custom_keep_pinned[i]) { i++; continue; }
-        if (g_custom_keep_owner[i] == g && custom_keep_reachable(g, g_custom_keep[i])) {
-            g_custom_keep_stale[i] = 0;
-            i++;
-            continue;
-        }
-        if (!g_custom_keep_stale[i]) { g_custom_keep_stale[i] = 1; i++; continue; }
-        custom_keep_drop(i);
-    }
-}
-
-/* Deep-clone `src` into a pool slot and PIN it: this C frame holds it as an
- * argument to the callee, so no gc that re-enters through the callee may
- * reclaim it. */
-static AbilityEffect *custom_keep_push(GameState *g, const AbilityEffect *src) {
-    custom_keep_gc(g);
-    if (g_custom_keep_n >= CUSTOM_KEEP_CAP) {
-        /* Only reachable if more than CUSTOM_KEEP_CAP custom continuations are
-           parked at once; recycle the oldest unpinned slot rather than fail. */
-        for (int i = 0; i < g_custom_keep_n; i++)
-            if (!g_custom_keep_pinned[i]) { custom_keep_drop(i); break; }
-        if (g_custom_keep_n >= CUSTOM_KEEP_CAP) custom_keep_drop(0);
-    }
-    AbilityEffect *slot = rb_effect_deep_clone(src);
-    if (!slot) return NULL;
-    g_custom_keep[g_custom_keep_n] = slot;
-    g_custom_keep_owner[g_custom_keep_n] = g;
-    g_custom_keep_pinned[g_custom_keep_n] = 1;
-    g_custom_keep_stale[g_custom_keep_n] = 0;
-    g_custom_keep_n++;
-    return slot;
-}
-
-/* The callee has returned. Unpin, then free on the spot if nothing parked the
- * clone — Rust drops the local at exactly this point — and otherwise leave it
- * for custom_keep_gc to reclaim once the continuation is done with it. */
-static void custom_keep_settle(GameState *g, AbilityEffect *slot) {
-    if (!slot) return;
-    for (int i = 0; i < g_custom_keep_n; i++) {
-        if (g_custom_keep[i] != slot) continue;
-        g_custom_keep_pinned[i] = 0;
-        if (!custom_keep_reachable(g, slot)) custom_keep_drop(i);
-        return;
-    }
-}
+ * answer handler reads it back long after this frame returns. The GameState's
+ * `custom_keep` pool (implemented beside `seq_keep` in compound.c) gives the
+ * routed clone exactly the lifetime Rust's borrow checker gives the local:
+ * deep-cloned, pinned while this frame holds it, settled on return, reclaimed
+ * by rb_game_destroy when the match ends. */
 
 /* Replace one of a pooled clone's heap-owned string fields.
  *
@@ -286,13 +174,13 @@ int rb_execute_custom_effect(GameState *g, int actor, AbilityEffect *effect,
            keep-alive pool for the duration of the call: the mover parks this
            very pointer in queue.resume_eff when it has to ask a question, and
            the answer is read back after this frame is gone. */
-        AbilityEffect *routed = custom_keep_push(g, effect);
+        AbilityEffect *routed = rb_effect_keep_push(g, &g->custom_keep, effect, 1);
         if (!routed) return 0;
         rb_effect_set_action_str(routed, "move_cards");
         if (!rb_effect_source_str(routed)) rb_effect_set_source_str(routed, "looked_at");
         if (!rb_effect_dest_str(routed)) rb_effect_set_dest_str(routed, "deck_top");
         rb_effect_move_cards(g, actor, routed);
-        custom_keep_settle(g, routed);
+        rb_effect_keep_settle(g, &g->custom_keep, routed);
         return 1;
     }
 
@@ -307,12 +195,12 @@ int rb_execute_custom_effect(GameState *g, int actor, AbilityEffect *effect,
            whole gain_ability signature here. */
         const char *text = (effect->text && *effect->text) ? effect->text
                         : (action_str ? action_str : "");
-        AbilityEffect *ge = custom_keep_push(g, effect);
+        AbilityEffect *ge = rb_effect_keep_push(g, &g->custom_keep, effect, 1);
         if (!ge) return 0;
         custom_set_owned(&ge->text, text);
         if (!ge->target) custom_set_owned(&ge->target, "self");
         rb_gain_ability(g, actor, ge);
-        custom_keep_settle(g, ge);
+        rb_effect_keep_settle(g, &g->custom_keep, ge);
         return 1;
     }
 

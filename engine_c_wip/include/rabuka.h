@@ -2750,6 +2750,38 @@ typedef struct RbLookTx {
     int  or_resume;
 } RbLookTx;
 
+/* ONE owned effect-copy pool type for the two former file-static pools:
+   compound.c shallow sequential step copies (Rust action.clone()) and
+   custom.c deep routed-clone continuations. Both now live on GameState, so
+   no owner-pointer tagging, no cross-game GC, and rb_game_destroy frees them
+   with the rest of the state. */
+#define RB_EFFECT_KEEP_CAP 64
+typedef struct {
+    AbilityEffect *slot;
+    int8_t pinned;
+    int8_t stale;
+    int8_t frame;
+} RbEffectKeepSlot;
+typedef struct {
+    RbEffectKeepSlot slots[RB_EFFECT_KEEP_CAP];
+    int n;
+} RbEffectKeepPool;
+
+int            rb_effect_keep_reachable(const struct GameState *g, const AbilityEffect *e);
+int            rb_effect_keep_contains(const RbEffectKeepPool *p, const AbilityEffect *e);
+int            rb_effect_keep_contains_any(const struct GameState *g, const AbilityEffect *e);
+void           rb_effect_keep_drop(struct GameState *g, RbEffectKeepPool *p, int idx, int deep);
+void           rb_effect_keep_gc(struct GameState *g, RbEffectKeepPool *p, int deep);
+void           rb_effect_keep_drop_all(struct GameState *g, RbEffectKeepPool *p, int deep);
+AbilityEffect *rb_effect_keep_push(struct GameState *g, RbEffectKeepPool *p,
+                                   const AbilityEffect *src, int deep);
+void           rb_effect_keep_unpin(RbEffectKeepPool *p, const AbilityEffect *slot);
+void           rb_effect_keep_frame_push(RbEffectKeepPool *p, const AbilityEffect *e);
+void           rb_effect_keep_frame_pop(RbEffectKeepPool *p, const AbilityEffect *e);
+void           rb_effect_keep_release(struct GameState *g, RbEffectKeepPool *p,
+                                      AbilityEffect *slot, int deep);
+void           rb_effect_keep_settle(struct GameState *g, RbEffectKeepPool *p, AbilityEffect *slot);
+
 typedef struct GameState {
      RbPlayer p[2];
      int      stage_hearts[2][8];
@@ -3393,6 +3425,11 @@ typedef struct GameState {
        ability's sub-choice round trips; 0 = None (memset-safe, cutoff >= 1).
        APPENDED, never inserted. */
     uint16_t        depth_first_cutoff;
+    /* R4c-keep: owned effect-copy pools, formerly file-static arrays in
+       compound.c (seq_keep) and custom.c (custom_keep). APPENDED, never
+       inserted. */
+    RbEffectKeepPool seq_keep;
+    RbEffectKeepPool custom_keep;
 } GameState;
 
 /* Packed access to GameState.state_change_from/to (1 bit per card). The

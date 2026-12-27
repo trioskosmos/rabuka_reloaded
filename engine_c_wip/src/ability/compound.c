@@ -39,7 +39,8 @@ static void clone_effect_into(const AbilityEffect *src, AbilityEffect *out) {
     if (src) *out = *src;
 }
 
-/* ── sequential-step keep-alive pool ───────────────────────────────────────
+/* ── owned effect-copy pool (compound.c shallow step copies + custom.c deep
+      routed clones) ───────────────────────────────────────────────────────
    execute_sequential_effect runs each step as a MODIFIED COPY of the child:
    sequential.rs:111-197 prepare_sequential_action strips the already-gated
    condition and inherits per_unit / self_target / card_names from the parent.
@@ -53,17 +54,18 @@ static void clone_effect_into(const AbilityEffect *src, AbilityEffect *out) {
    use-after-free that silently disabled the paid branch of every optional
    draw — and with it the conditional sibling behind the gate.
 
-   The copies therefore live in this pool instead of on the stack.
+   The copies therefore live in the owning GameState's `seq_keep` /
+   `custom_keep` pools instead of on the stack or in file-static arrays.
 
-   OWNERSHIP — the pool is the SINGLE owner of these structs:
-     * clone_effect() is SHALLOW, so every pointer inside a copy (child[],
-       options[], extras' borrowed STR fields, condition, …) still aliases the decoded
-       ability tree.  Releasing a slot is therefore a plain free() of the
-       struct; rb_effect_free() would deep-free the tree the rest of the
-       engine is still using.
+   OWNERSHIP — the GameState-owned pool is the SINGLE owner of these structs:
+     * shallow pool copies (deep=0) alias the decoded ability tree through
+       child[], options[], extras' borrowed STR fields, condition, …;
+       releasing a slot is a plain free() of the struct, never rb_effect_free().
+       Deep pool copies (deep=1) own their children and are freed with
+       rb_effect_free().
      * no other code frees queue.resume_eff (choice.c only NULLs it), so a
        parked copy can never be double-freed from the outside either.
-     * seq_keep_gc() frees a slot only once NO live pointer in the owning
+     * rb_effect_keep_gc() frees a slot only once NO live pointer in the owning
        GameState still refers to it, so the copy survives exactly as long as
        a parked continuation needs it and is reclaimed on the completion path
        AND on every abandonment path (declined cost, resolver error,
@@ -73,35 +75,21 @@ static void clone_effect_into(const AbilityEffect *src, AbilityEffect *out) {
        parent's in-flight step reclaimed out from under them; the pin is
        dropped on the way out, and an unpinned slot survives only while a
        continuation still points at it.
+     * `frame` counts C frames currently iterating a slot. Distinct from
+       `pinned`, which a call site clears right before executing a step; a
+       frame pin is held for the whole loop and must survive that.
      * a slot must be observed UNREACHABLE by two consecutive passes before it
        is freed.  This one-pass grace is load-bearing, not belt-and-braces:
        rb_resume_with_choice_indices_internal copies queue.resume_eff into a
-       local `eff` and then NULLs the field (choice.c:3064 and :3115), and only
-       dereferences the local later in the mode-4 arm.  Anything that runs in
-       between — rb_drain_ability_queue, which the reveal arm reaches through
+       local `eff` and then NULLs the field, and only dereferences the local
+       later in the mode-4 arm.  Anything that runs in between —
+       rb_drain_ability_queue, which the reveal arm reaches through
        clear_choice_state_and_resume — can re-enter a sequential and so run a
        gc.  A single-pass gc would free the slot inside that window and
-       reintroduce the very use-after-free this pool exists to remove.
-     * slots are tagged with their owning GameState so two states in one
-       process cannot reclaim each other's copies.                            */
-
-#ifdef RB_PROFILE_TIGHT
-#define SEQ_KEEP_CAP 16
-#else
-#define SEQ_KEEP_CAP 64
-#endif
-static AbilityEffect *g_seq_keep[SEQ_KEEP_CAP];
-static GameState      *g_seq_keep_owner[SEQ_KEEP_CAP];
-static int            g_seq_keep_pinned[SEQ_KEEP_CAP];
-static int            g_seq_keep_stale[SEQ_KEEP_CAP];
-/* Nesting depth of C frames currently iterating a slot. Distinct from
-   `pinned`, which a call site clears right before executing a step; a frame
-   pin is held for the whole loop and must survive that. */
-static int            g_seq_keep_frame[SEQ_KEEP_CAP];
-static int g_seq_keep_n = 0;
+       reintroduce the very use-after-free this pool exists to remove.       */
 
 /* Is this AbilityEffect still reachable from a live continuation slot? */
-static int seq_keep_reachable(const GameState *g, const AbilityEffect *e) {
+int rb_effect_keep_reachable(const GameState *g, const AbilityEffect *e) {
     if (!g || !e) return 0;
     if (g->queue.resume_eff == e) return 1;
     if (g->queue.deferred == e) return 1;
@@ -110,10 +98,10 @@ static int seq_keep_reachable(const GameState *g, const AbilityEffect *e) {
     for (int i = 0; i < g->queue.n_entries; i++) {
         const RbQueueEntry *en = &g->queue.entries[i];
         /* pending_actions hold DEEP CLONES (rb_queue_extend_pending_actions),
-           never these pool copies, so this never matches — the clone is what
-           keeps the tail alive now that the decoded tree does not. Kept in the
-           scan because a future store that adopts a pointer instead of
-           cloning it would silently reintroduce the dangling tail. */
+           never shallow pool copies, so this never matches for those — the
+           clone is what keeps the tail alive now that the decoded tree does
+           not. Kept in the scan for deep pool copies and any future store
+           that adopts a pointer instead of cloning it. */
         for (int k = 0; k < en->pending_actions_n; k++)
             if (en->pending_actions[k] == e) return 1;
     }
@@ -128,121 +116,134 @@ static int seq_keep_reachable(const GameState *g, const AbilityEffect *e) {
     return 0;
 }
 
-static void seq_keep_drop(int idx) {
-    {
-        extern void rb_ledger_effect_freed(const AbilityEffect *e, const void *ra);
-        rb_ledger_effect_freed(g_seq_keep[idx], __builtin_return_address(0));
+int rb_effect_keep_contains(const RbEffectKeepPool *p, const AbilityEffect *e) {
+    if (!p || !e) return 0;
+    for (int i = 0; i < p->n; i++)
+        if (p->slots[i].slot == e) return 1;
+    return 0;
+}
+
+int rb_effect_keep_contains_any(const GameState *g, const AbilityEffect *e) {
+    return g && (rb_effect_keep_contains(&g->seq_keep, e) ||
+                 rb_effect_keep_contains(&g->custom_keep, e));
+}
+
+void rb_effect_keep_drop(GameState *g, RbEffectKeepPool *p, int idx, int deep) {
+    (void)g;
+    AbilityEffect *e = p->slots[idx].slot;
+    if (deep) {
+        rb_effect_free(e);
+    } else {
+        {
+            extern void rb_ledger_effect_freed(const AbilityEffect *e, const void *ra);
+            rb_ledger_effect_freed(e, __builtin_return_address(0));
+        }
+        free(e);
     }
-    free(g_seq_keep[idx]);
-    g_seq_keep[idx] = NULL;
-    g_seq_keep_owner[idx] = NULL;
-    g_seq_keep_pinned[idx] = 0;
-    g_seq_keep_stale[idx] = 0;
-    g_seq_keep_frame[idx] = 0;
-    for (int j = idx; j + 1 < g_seq_keep_n; j++) {
-        g_seq_keep[j] = g_seq_keep[j + 1];
-        g_seq_keep_owner[j] = g_seq_keep_owner[j + 1];
-        g_seq_keep_pinned[j] = g_seq_keep_pinned[j + 1];
-        g_seq_keep_stale[j] = g_seq_keep_stale[j + 1];
-        g_seq_keep_frame[j] = g_seq_keep_frame[j + 1];
-    }
-    g_seq_keep_n--;
+    memset(&p->slots[idx], 0, sizeof(p->slots[idx]));
+    for (int j = idx; j + 1 < p->n; j++)
+        p->slots[j] = p->slots[j + 1];
+    p->n--;
 }
 
 /* Reclaim slots that no live pointer needs and that no C frame still holds.
-   A slot must look dead on TWO consecutive passes before it is freed.  That
-   one-pass grace is load-bearing, not belt-and-braces:
-   rb_resume_with_choice_indices_internal copies queue.resume_eff into a local
-   `eff` and only then NULLs the field (choice.c:3064 vs :3115), dereferencing
-   the local further down in the mode-4 arm.  Anything that runs in between —
-   rb_drain_ability_queue, which the reveal arm reaches via
-   clear_choice_state_and_resume — can re-enter a sequential and run a gc.  A
-   single-pass gc frees the slot inside that window and reintroduces the very
-   use-after-free this pool exists to remove. */
-static void seq_keep_gc(GameState *g) {
-    for (int i = 0; i < g_seq_keep_n; ) {
-        if (g_seq_keep_pinned[i] || g_seq_keep_frame[i]) { i++; continue; }
-        if (g_seq_keep_owner[i] == g && seq_keep_reachable(g, g_seq_keep[i])) {
-            g_seq_keep_stale[i] = 0;
+   Two consecutive unreachable passes required — see ownership note above. */
+void rb_effect_keep_gc(GameState *g, RbEffectKeepPool *p, int deep) {
+    if (!g || !p) return;
+    for (int i = 0; i < p->n; ) {
+        if (p->slots[i].pinned || p->slots[i].frame) { i++; continue; }
+        if (rb_effect_keep_reachable(g, p->slots[i].slot)) {
+            p->slots[i].stale = 0;
             i++;
             continue;
         }
-        if (!g_seq_keep_stale[i]) { g_seq_keep_stale[i] = 1; i++; continue; }
-        seq_keep_drop(i);
+        if (!p->slots[i].stale) { p->slots[i].stale = 1; i++; continue; }
+        rb_effect_keep_drop(g, p, i, deep);
     }
 }
 
-/* Drop every shallow step-copy in the pool belonging to `g`. Called by
-   rb_game_destroy before the GameState is memset: the pool is file-static and
-   keyed by GameState pointer, so without an explicit drop the copies for a
-   finished match survive until the next compound_sequential_impl gc. Only
-   unreachable, unpinned slots can be dropped safely (a live continuation still
-   pointing at one would be a bug in the engine, not something to paper over). */
-void rb_seq_keep_drop_all(GameState *g) {
-    for (int i = 0; i < g_seq_keep_n; ) {
-        if (g_seq_keep_owner[i] == g && !g_seq_keep_pinned[i] && !g_seq_keep_frame[i])
-            seq_keep_drop(i);
+/* Drop every slot on match destruction (rb_game_destroy). Only unpinned,
+   unframed slots can be dropped safely (a live continuation still pointing at
+   one would be a bug in the engine, not something to paper over). */
+void rb_effect_keep_drop_all(GameState *g, RbEffectKeepPool *p, int deep) {
+    if (!p) return;
+    for (int i = 0; i < p->n; ) {
+        if (!p->slots[i].pinned && !p->slots[i].frame)
+            rb_effect_keep_drop(g, p, i, deep);
         else
             i++;
     }
 }
 
-/* Is `e` one of the pool's shallow step-copies owned by `g`? Used by
-   rb_game_destroy to avoid deep-freeing a pool copy (its children alias the
-   decoded ability tree, so rb_effect_free on it would double-free). */
-int rb_seq_keep_contains(const GameState *g, const AbilityEffect *e) {
-    if (!g || !e) return 0;
-    for (int i = 0; i < g_seq_keep_n; i++)
-        if (g_seq_keep_owner[i] == g && g_seq_keep[i] == e) return 1;
-    return 0;
-}
-
-static AbilityEffect *seq_keep_push(GameState *g, const AbilityEffect *src) {
-    seq_keep_gc(g);
-    if (g_seq_keep_n >= SEQ_KEEP_CAP) {
-        /* Only reachable if a caller held more than SEQ_KEEP_CAP pinned
+AbilityEffect *rb_effect_keep_push(GameState *g, RbEffectKeepPool *p,
+                                   const AbilityEffect *src, int deep) {
+    rb_effect_keep_gc(g, p, deep);
+    if (p->n >= RB_EFFECT_KEEP_CAP) {
+        /* Only reachable if a caller held more than RB_EFFECT_KEEP_CAP pinned
            continuations at once; recycle the oldest rather than fail. */
-        for (int i = 0; i < g_seq_keep_n; i++)
-            if (!g_seq_keep_pinned[i]) { seq_keep_drop(i); break; }
-        if (g_seq_keep_n >= SEQ_KEEP_CAP) seq_keep_drop(0);
+        for (int i = 0; i < p->n; i++)
+            if (!p->slots[i].pinned) { rb_effect_keep_drop(g, p, i, deep); break; }
+        if (p->n >= RB_EFFECT_KEEP_CAP) rb_effect_keep_drop(g, p, 0, deep);
     }
-    AbilityEffect *slot = (AbilityEffect *)malloc(sizeof(AbilityEffect));
-    clone_effect_into(src, slot);     /* SHALLOW — mirrors action.clone() */
-    {
-        extern void rb_ledger_effect_alloc(const AbilityEffect *e);
-        rb_ledger_effect_alloc(slot);
+    AbilityEffect *slot;
+    if (deep) {
+        slot = rb_effect_deep_clone(src);
+    } else {
+        slot = (AbilityEffect *)malloc(sizeof(AbilityEffect));
+        if (slot) {
+            clone_effect_into(src, slot); /* SHALLOW — mirrors action.clone() */
+            extern void rb_ledger_effect_alloc(const AbilityEffect *e);
+            rb_ledger_effect_alloc(slot);
+        }
     }
-    g_seq_keep[g_seq_keep_n] = slot;
-    g_seq_keep_owner[g_seq_keep_n] = g;
-    g_seq_keep_pinned[g_seq_keep_n] = 1;   /* held by this C frame */
-    g_seq_keep_stale[g_seq_keep_n] = 0;
-    g_seq_keep_n++;
+    if (!slot) return NULL;
+    p->slots[p->n].slot = slot;
+    p->slots[p->n].pinned = 1; /* held by this C frame */
+    p->slots[p->n].stale = 0;
+    p->slots[p->n].frame = 0;
+    p->n++;
     return slot;
 }
 
-static void seq_keep_unpin(AbilityEffect *slot) {
-    if (!slot) return;
-    for (int i = 0; i < g_seq_keep_n; i++)
-        if (g_seq_keep[i] == slot) { g_seq_keep_pinned[i] = 0; return; }
+void rb_effect_keep_unpin(RbEffectKeepPool *p, const AbilityEffect *slot) {
+    if (!p || !slot) return;
+    for (int i = 0; i < p->n; i++)
+        if (p->slots[i].slot == slot) { p->slots[i].pinned = 0; return; }
 }
 
-/* Frame pin: held for the whole execute_sequential_effect body, counted so a
-   nested sequential over the same slot cannot release the outer one early. */
-static void seq_keep_frame_push(const AbilityEffect *e) {
-    if (!e) return;
-    for (int i = 0; i < g_seq_keep_n; i++)
-        if (g_seq_keep[i] == e) { g_seq_keep_frame[i]++; return; }
-}
-static void seq_keep_frame_pop(const AbilityEffect *e) {
-    if (!e) return;
-    for (int i = 0; i < g_seq_keep_n; i++)
-        if (g_seq_keep[i] == e) { if (g_seq_keep_frame[i] > 0) g_seq_keep_frame[i]--; return; }
+void rb_effect_keep_frame_push(RbEffectKeepPool *p, const AbilityEffect *e) {
+    if (!p || !e) return;
+    for (int i = 0; i < p->n; i++)
+        if (p->slots[i].slot == e) { p->slots[i].frame++; return; }
 }
 
-static void seq_keep_release(AbilityEffect *slot) {
-    if (!slot) return;
-    for (int i = 0; i < g_seq_keep_n; i++)
-        if (g_seq_keep[i] == slot) { seq_keep_drop(i); return; }
+void rb_effect_keep_frame_pop(RbEffectKeepPool *p, const AbilityEffect *e) {
+    if (!p || !e) return;
+    for (int i = 0; i < p->n; i++)
+        if (p->slots[i].slot == e) {
+            if (p->slots[i].frame > 0) p->slots[i].frame--;
+            return;
+        }
+}
+
+void rb_effect_keep_release(GameState *g, RbEffectKeepPool *p,
+                            AbilityEffect *slot, int deep) {
+    if (!p || !slot) return;
+    for (int i = 0; i < p->n; i++)
+        if (p->slots[i].slot == slot) { rb_effect_keep_drop(g, p, i, deep); return; }
+}
+
+/* The callee has returned. Unpin, then free on the spot if nothing parked the
+   clone — Rust drops the local at exactly this point — and otherwise leave it
+   for rb_effect_keep_gc to reclaim once the continuation is done with it. */
+void rb_effect_keep_settle(GameState *g, RbEffectKeepPool *p, AbilityEffect *slot) {
+    if (!p || !slot) return;
+    for (int i = 0; i < p->n; i++) {
+        if (p->slots[i].slot != slot) continue;
+        p->slots[i].pinned = 0;
+        if (!rb_effect_keep_reachable(g, slot)) rb_effect_keep_drop(g, p, i, 1);
+        return;
+    }
 }
 
 /* condition helpers */
@@ -443,7 +444,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
     /* Reclaim step copies abandoned by an earlier resolution (declined cost,
        resolver error, rb_queue_clear) — no continuation points at them any
        more, so they would otherwise sit in the pool indefinitely. */
-    seq_keep_gc(g);
+    rb_effect_keep_gc(g, &g->seq_keep, 0);
     int conditional = eff->conditional_flag ? 1 : 0;
     int is_further = eff->is_further ? 1 : 0;
     if(rb_ability_debug_enabled()){
@@ -534,7 +535,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
             /* clone and clear condition (compound.rs:257-262) — the copy is
                owned by the keep-alive pool, not the stack: the executor may
                park it in queue.resume_eff and read it back after we return. */
-            AbilityEffect *action_to_execute = seq_keep_push(g, action);
+            AbilityEffect *action_to_execute = rb_effect_keep_push(g, &g->seq_keep, action, 0);
             action_to_execute->has_condition = 0;
             action_to_execute->condition = NULL;
             /* per_unit inheritance */
@@ -636,14 +637,14 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                         action_to_execute->per_unit, action_to_execute->per_unit_count);
             /* gated consequence (consequence.rs:11-31) */
             if (rb_compound_gate_sequential_consequence(g, action)) {
-                seq_keep_release(action_to_execute);
+                rb_effect_keep_release(g, &g->seq_keep, action_to_execute, 0);
                 continue;
             }
             /* execute — the callee may park this pointer (queue.resume_eff) and
                read it back after this frame is gone, so it must not be a stack
                address.  Unpin right before the call: from here on the pool
                decides the copy's lifetime by reachability, not by this frame. */
-            seq_keep_unpin(action_to_execute);
+            rb_effect_keep_unpin(&g->seq_keep, action_to_execute);
             rb_execute_effect_ex(g,actor,action_to_execute,host_cid);
             /* update last_move_moved_any from moved delta (move_cards sets it; we approximate) */
             if(g->n_recently_moved > moved_before) set_last_move_moved_any(g,1); else if(rb_effect_action_type(action)==RB_ACTION_MOVE_CARDS) set_last_move_moved_any(g,0);
@@ -713,8 +714,8 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                 }
                 if (getenv("RB_TRACE_PARK")) {
                     int pool = -1;
-                    for (int k = 0; k < g_seq_keep_n; k++)
-                        if (g_seq_keep[k] == eff) { pool = k; break; }
+                    for (int k = 0; k < g->seq_keep.n; k++)
+                        if (g->seq_keep.slots[k].slot == eff) { pool = k; break; }
                     fprintf(stderr, "[PARK_SET] site=compound.c:634 p=%p child=%d of=%d action='%s' keep=%p keepv=%d pool=%d\n",
                             (void *)eff, i, eff->n_child,
                             rb_effect_action_str(eff) ? rb_effect_action_str(eff) : "-",
@@ -728,9 +729,10 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                every retention site in the tree assigns queue.resume_eff only
                alongside rb_queue_pause_for_choice.  Release the slot now so a
                long sequential does not accumulate copies.  If a callee DID
-               park it anyway, the copy stays in the pool and seq_keep_gc()
+               park it anyway, the copy stays in the pool and rb_effect_keep_gc()
                reclaims it once the continuation no longer points at it. */
-            if(!seq_keep_reachable(g, action_to_execute)) seq_keep_release(action_to_execute);
+            if(!rb_effect_keep_reachable(g, action_to_execute))
+                rb_effect_keep_release(g, &g->seq_keep, action_to_execute, 0);
             if (rb_compound_track_sequential_post_step(g, action, conditional,
                                                        &condition_failed,
                                                        moved_before, selected_before)) {
@@ -754,8 +756,8 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
     return 1;
 }
 
-/* The frame pin wrapper. `seq_keep_push` (the per-step shallow clone) runs
-   `seq_keep_gc`, whose reachability test only inspects queue fields -- it cannot
+/* The frame pin wrapper. `rb_effect_keep_push` (the per-step shallow clone) runs
+   `rb_effect_keep_gc`, whose reachability test only inspects queue fields -- it cannot
    see this C frame's `eff`. MEASURED on DISTORTION (PL!SP-pb2-048-L): the inner
    sequential's slot was judged dead and dropped, malloc then handed the SAME
    address to the child clone, and the parent's `per_unit` read back 0 (three
@@ -763,9 +765,9 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
    &AbilityEffect` is borrowed for the whole loop (compound/sequential.rs:100-279)
    and can never be freed under it, so the port holds the slot for the frame. */
 int rb_compound_sequential(GameState *g, int actor, const AbilityEffect *eff, int host_cid) {
-    seq_keep_frame_push(eff);
+    rb_effect_keep_frame_push(&g->seq_keep, eff);
     int r = compound_sequential_impl(g, actor, eff, host_cid);
-    seq_keep_frame_pop(eff);
+    rb_effect_keep_frame_pop(&g->seq_keep, eff);
     return r;
 }
 
@@ -827,7 +829,7 @@ int rb_compound_conditional_on_result(GameState *g, int actor, const AbilityEffe
                 eff ? (void *)eff->primary_effect : NULL,
                 eff ? (void *)eff->condition : NULL);
     /* `eff` may point into the sequential-step keep-alive pool, and the
-       recursive execute below can recycle that slot: seq_keep_gc releases a
+       recursive execute below can recycle that slot: rb_effect_keep_gc releases a
        copy once no PARKED continuation refers to it, and this frame's own
        reference is not something it can see. MEASURED (parity_sequential E2):
        after the primary paused, `eff`'s slot held the move_cards step, so the
