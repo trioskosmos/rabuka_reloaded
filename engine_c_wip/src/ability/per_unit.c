@@ -436,7 +436,7 @@ int rb_constant_per_unit_units(const AbilityEffect *effect, const GameState *g, 
     /* filter.rs:722-808 resolve_excluded_names_with_selection -- the C filter
        builder has no GameState, so exclude_by_name_source is resolved HERE. */
     {
-        const char *src = rb_effect_extra(effect, "exclude_by_name_source");
+        const char *src = rbe_exclude_by_name_source_str(effect);
         if (src && *src) {
 #ifdef RB_PROFILE_TIGHT
             RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
@@ -482,12 +482,12 @@ int rb_constant_per_unit_units(const AbilityEffect *effect, const GameState *g, 
     /* per_unit.rs PerUnitArm::ActivatedThisTurn -- the unit pool is the per-turn
        ACTIVATION HISTORY, not a zone. */
     {
-        const char *att = rb_effect_extra(effect, "activated_this_turn");
-        if (att && (!strcmp(att, "true") || !strcmp(att, "1"))) {
-            const char *put = rb_effect_extra(effect, "per_unit_type");
+        int att = rbe_activated_this_turn_int(effect) == 1;
+        if (att) {
+            const char *put = rbe_per_unit_type_str(effect);
             int member_only = !put || !*put || !strcmp(put, "member") ||
                               !strcmp(put, "members") || !strcmp(put, "\xE4\xBA\xBA");
-            const char *groups = rb_effect_extra(effect, "group_names");
+            const char *groups = rbe_group_names_str(effect);
             int n = 0;
             for (int i = 0; i < g->n_cards_activated_this_turn; i++) {
                 int cid = g->cards_activated_this_turn[i];
@@ -516,9 +516,9 @@ int rb_constant_per_unit_units(const AbilityEffect *effect, const GameState *g, 
         }
     }
 
-    const char *aggregate = rb_effect_extra(effect, "per_unit_aggregate");
-    const char *state = rb_effect_extra(effect, "state");
-    const char *raw_put = rb_effect_extra(effect, "per_unit_type");
+    const char *aggregate = rbe_per_unit_aggregate_str(effect);
+    const char *state = rbe_state_str(effect);
+    const char *raw_put = rbe_per_unit_type_str(effect);
     int per_count;
     if (raw_put && !strcmp(raw_put, "cost")) {
         int base = 0;
@@ -539,12 +539,12 @@ int rb_constant_per_unit_units(const AbilityEffect *effect, const GameState *g, 
     }
 
     int per_unit_count = effect->per_unit_count > 0 ? effect->per_unit_count : 1;
-    const char *puc = rb_effect_extra(effect, "per_unit_count");
+    const char *puc = rbe_per_unit_count_str(effect);
     if (effect->per_unit_count <= 0 && puc && *puc) per_unit_count = atoi(puc);
     if (per_unit_count < 1) per_unit_count = 1;
     int units = per_count / per_unit_count;
-    const char *max_str = rb_effect_extra(effect, "max");
-    if (max_str && !strcmp(max_str, "true") && effect->count >= 0) {
+    int max_flag = rbe_max_int(effect) == 1;
+    if (max_flag && effect->count >= 0) {
         int cap = effect->count;
         if (units > cap) units = cap;
     }
@@ -858,10 +858,10 @@ int rb_score_per_unit_count(const GameState *gs, int pl, const RbCardFilter *fil
    the moved batch). */
 int rb_dynamic_per_unit_units(const GameState *g, int pl, int host_cid,
                               const AbilityEffect *e, const char *card_type) {
-    const char *put = rb_effect_extra(e, "per_unit_type");
-    const char *loc = rb_effect_extra(e, "location");
-    const char *heart_colors = rb_effect_extra(e, "heart_colors");
-    const char *state_filter = rb_effect_extra(e, "state");
+    const char *put = rbe_per_unit_type_str(e);
+    const char *loc = rbe_location_str(e);
+    const char *heart_colors = rbe_heart_colors_str(e);
+    const char *state_filter = rbe_state_str(e);
 
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
@@ -941,9 +941,8 @@ int rb_dynamic_per_unit_units(const GameState *g, int pl, int host_cid,
         /* per_unit.rs:561-574 -- exclude_self drops the ACTIVATING card from
            the grouped-stage tally (Q362). */
         {
-            const char *xs = rb_effect_extra(e, "exclude_self");
-            if (xs && (!strcmp(xs, "true") || !strcmp(xs, "1")) &&
-                g->activating_card >= 0) {
+            int xs = rbe_exclude_self_int(e) == 1;
+            if (xs && g->activating_card >= 0) {
                 int kept = 0;
                 for (int i = 0; i < n; i++) {
                     if (ids[i] == g->activating_card) continue;
@@ -984,8 +983,8 @@ int rb_dynamic_per_unit_units(const GameState *g, int pl, int host_cid,
    divide by per_unit_count, every other type multiplies). */
 int rb_draw_per_unit_matching_count(const GameState *g, int pl,
                                     const AbilityEffect *e, int last_discard_count) {
-    const char *put = rb_effect_extra(e, "per_unit_type");
-    const char *per_unit_source = rb_effect_extra(e, "per_unit_source");
+    const char *put = rbe_per_unit_type_str(e);
+    const char *per_unit_source = rbe_per_unit_source_str(e);
 
     if (per_unit_source && !strcmp(per_unit_source, "this_cost_waited"))
         return g->n_last_cost_waited_members;
@@ -1010,7 +1009,7 @@ int rb_draw_per_unit_matching_count(const GameState *g, int pl,
         return disc;
     }
 
-    const char *pu_group = rb_effect_extra(e, "group_names");
+    const char *pu_group = rbe_group_names_str(e);
     if (put && (!strcmp(put, "member") || !strcmp(put, "members")) &&
         pu_group && pu_group[0]) {
         /* util/per_unit.rs GroupedStageMembers (DRAW_PROFILE). */
@@ -1026,9 +1025,8 @@ int rb_draw_per_unit_matching_count(const GameState *g, int pl,
             *comma = '\0';
             gp = comma + 1;
         }
-        const char *ex = rb_effect_extra(e, "exclude_self");
-        int excl = ex && !strcmp(ex, "true");
-        const char *state = rb_effect_extra(e, "state");
+        int excl = rbe_exclude_self_int(e) == 1;
+        const char *state = rbe_state_str(e);
         int n = 0;
         for (int s = 0; s < RB_STAGE_SIZE; s++) {
             int cid = g->p[pl].stage[s];
@@ -1046,7 +1044,7 @@ int rb_draw_per_unit_matching_count(const GameState *g, int pl,
     }
 
     return pu_raw_per_unit_multiplier(g, pl, put,
-                                      rb_effect_extra(e, "state"), pu_group);
+                                      rbe_state_str(e), pu_group);
 }
 
 /* ── Constant ModifyCost per-unit units (modifiers.rs:1194-1259) ────────── */
@@ -1056,7 +1054,7 @@ int rb_cost_per_unit_units(const GameState *g, int pl, const AbilityEffect *e,
     /* modifiers.rs:2694-2705 -- `per_unit_aggregate: "distinct_cost"` routes to
        hearts.rs:61-87 distinct_cost_units: DISTINCT EFFECTIVE COSTS among the
        HOST-SCOPED under-member stack, filtered by the effect's filter. */
-    const char *agg = rb_effect_extra(e, "per_unit_aggregate");
+    const char *agg = rbe_per_unit_aggregate_str(e);
     if (agg && !strcmp(agg, "distinct_cost")) {
         const char *zone = rb_constant_per_unit_zone(e);
 #ifdef RB_PROFILE_TIGHT
@@ -1076,11 +1074,11 @@ int rb_cost_per_unit_units(const GameState *g, int pl, const AbilityEffect *e,
 #endif
         return n_seen;
     }
-    const char *per_unit_loc = rb_effect_extra(e, "per_unit_location");
-    const char *loc = rb_effect_extra(e, "location");
+    const char *per_unit_loc = rbe_per_unit_location_str(e);
+    const char *loc = rbe_location_str(e);
     const char *count_zone = (per_unit_loc && *per_unit_loc) ? per_unit_loc
                              : ((loc && *loc) ? loc : "hand");
-    const char *group_csv = rb_effect_extra(e, "group_names");
+    const char *group_csv = rbe_group_names_str(e);
     char group_buf[128];
     const char *group = rb_group_name_first(group_csv, group_buf, sizeof group_buf);
     if (group && *group && !strcmp(count_zone, "stage")) {
@@ -1135,14 +1133,14 @@ int rb_gain_per_unit_multiplier(const GameState *g, int who,
                                 const AbilityEffect *e, int per_unit,
                                 int base_count, const char *per_unit_type) {
     if (!per_unit) return base_count;
-    const char *loc = rb_effect_extra(e, "location");
+    const char *loc = rbe_location_str(e);
     const char *zone = loc ? loc : per_unit_type;
     /* per_unit.rs:621-637 PerUnitOverride::PreviousMovedCards -- the cards the
        preceding action moved are the unit pool, NOT a zone tally. With a
        recipient POSITION named, `card_type` describes the recipient and is
        cleared for the count (the group stays). */
-    if (rb_effect_extra(e, "per_unit_source") &&
-        !strcmp(rb_effect_extra(e, "per_unit_source"), "previous_moved_cards")) {
+    if (rbe_per_unit_source_str(e) &&
+        !strcmp(rbe_per_unit_source_str(e), "previous_moved_cards")) {
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_VAR(RbCardFilter, pf_heap);
         if (!pf_heap) return base_count;
@@ -1151,7 +1149,7 @@ int rb_gain_per_unit_multiplier(const GameState *g, int who,
         RbCardFilter pf;
 #endif
         rb_effect_filter_subset(e, &pf);
-        if (rb_effect_extra(e, "position")) pf.card_type[0] = 0;
+        if (rbe_position_str(e)) pf.card_type[0] = 0;
         /* per_unit.rs:621-636 + :970-992 resolve_discard_per_unit_count:
            MovedBatchFiltered { pool: req.this_ability_moved, fallback:
            last_discard_count }. When THIS resolution moved nothing, the
@@ -1225,9 +1223,9 @@ int rb_gain_per_unit_multiplier(const GameState *g, int who,
                     pool[np++] = g->p[who].under_cards[sl].cards[k];
         }
         const char *uct = e->card_type_field[0] ? e->card_type_field : NULL;
-        const char *ugr = rb_effect_extra(e, "group_names");
-        const char *ucp = rb_effect_extra(e, "card_property");
-        const char *uneg = rb_effect_extra(e, "negation");
+        const char *ugr = rbe_group_names_str(e);
+        const char *ucp = rbe_card_property_str(e);
+        int uneg_on = rbe_negation_int(e) == 1;
         int nk = 0;
         for (int i = 0; i < np; i++) {
             int cid = pool[i];
@@ -1236,13 +1234,13 @@ int rb_gain_per_unit_multiplier(const GameState *g, int who,
             if (ucp && *ucp) {
                 Card c;
                 const Card *card = rb_decode_card_by_index((uint32_t)cid, &c) ? &c : NULL;
-                int passes = rb_check_card_property(ucp, uneg && !strcmp(uneg, "true"), card);
+                int passes = rb_check_card_property(ucp, uneg_on, card);
                 if (card) rb_free_card(&c);
                 if (!passes) continue;
             }
             kept[nk++] = cid;
         }
-        const char *ds = rb_effect_extra(e, "distinct");
+        const char *ds = rbe_distinct_str(e);
         RbDistinctType dt = RB_DISTINCT_NONE;
         if (ds) {
             if (!strcmp(ds, "card_name")) dt = RB_DISTINCT_CARDNAME;

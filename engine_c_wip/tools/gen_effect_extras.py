@@ -45,6 +45,19 @@ w("#define RB_EX_STR  0")
 w("#define RB_EX_BOOL 1")
 w("#define RB_EX_INT  2")
 w("")
+w("/* Typed direct-field accessors (item #3): no runtime key lookup/strcmp. */")
+w("static inline int rb_ex_has(const RbEffectExtras *ex, int id) {")
+w("    return ex && (ex->has[id >> 3] & (uint8_t)(1u << (id & 7))) != 0;")
+w("}")
+for k in names:
+    t = keys[k]["t"]
+    fn = "rbe_" + k
+    w("#define %s_has(e) ((e) && rb_ex_has(&(e)->extras, RB_EX_%s))" % (fn, k.upper()))
+    if t == "STR":
+        w("#define %s_str(e) (%s_has(e) ? (e)->extras.x_%s : NULL)" % (fn, fn, k))
+    else:
+        w("#define %s_int(e) (%s_has(e) ? (e)->extras.x_%s : 0)" % (fn, fn, k))
+w("")
 w("typedef struct {")
 w("    const char *key;")
 w("    uint8_t     type;   /* RB_EX_STR / RB_EX_BOOL / RB_EX_INT */")

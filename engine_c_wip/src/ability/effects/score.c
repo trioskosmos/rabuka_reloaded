@@ -33,8 +33,8 @@
    execute_modify_required_hearts* / _yell_count / _limit / _success follow the
    remaining score.rs functions. */
 
-static int sc_extra_int(const AbilityEffect *e, const char *k) {
-    const char *v = rb_effect_extra(e, k); return v ? atoi(v) : 0;
+static int sc_count_extra(const AbilityEffect *e) {
+    const char *v = rbe_count_str(e); return v ? atoi(v) : 0;
 }
 static int sc_is_true(const char *v) {
     return v && (!strcmp(v, "true") || !strcmp(v, "1"));
@@ -64,7 +64,7 @@ static void sc_build_filter(const AbilityEffect *e, RbCardFilter *f, int exclude
        first. `group` is not a key on any decoded effect, so that fallback was
        always dead. */
     char gbuf[128];
-    const char *g = rb_group_name_first(rb_effect_extra(e, "group_names"), gbuf, sizeof gbuf);
+    const char *g = rb_group_name_first(rbe_group_names_str(e), gbuf, sizeof gbuf);
     if (g && *g) {
         strncpy(f->group, g, sizeof f->group - 1);
         f->group[sizeof f->group - 1] = 0;
@@ -137,9 +137,9 @@ static int sc_zone_cards(const RbPlayer *P, const char *zone, int *out, int max)
 /* score.rs:219-223 — per_unit_type "heart_colors" wins; otherwise `location`
    is the zone override and per_unit_type is only a fallback. */
 static const char *sc_per_unit_zone(const AbilityEffect *e) {
-    const char *pt = rb_effect_extra(e, "per_unit_type");
+    const char *pt = rbe_per_unit_type_str(e);
     if (pt && !strcmp(pt, "heart_colors")) return pt;
-    const char *loc = rb_effect_extra(e, "location");
+    const char *loc = rbe_location_str(e);
     if (loc && *loc) return loc;
     return pt;
 }
@@ -153,8 +153,8 @@ static const char *sc_per_unit_zone(const AbilityEffect *e) {
    prints it (PL!N-bp5-011-*). The old strstr() here therefore added a floor to
    negative per-card modifiers Rust never floors. */
 static int sc_has_floor(const AbilityEffect *e) {
-    if (rb_effect_extra(e, "score_floor")) return 1;
-    const char *ec = rb_effect_extra(e, "effect_constraint");
+    if (rbe_score_floor_has(e)) return 1;
+    const char *ec = rbe_effect_constraint_str(e);
     if (ec && !strcmp(ec, "min:0")) return 1;
     return 0;
 }
@@ -208,12 +208,12 @@ static int sc_live_base_total(const GameState *gs, int pl) {
 int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
     if (!gs || !e) return -1;
 
-    const char *op = rb_effect_extra(e, "operation"); if (!op) op = "add";   /* score.rs:19-23 */
-    int value = rb_effect_extra(e, "value") ? sc_extra_int(e, "value")
+    const char *op = rbe_operation_str(e); if (!op) op = "add";   /* score.rs:19-23 */
+    int value = rbe_value_has(e) ? rbe_value_int(e)
                                      : (e->count >= 0 ? e->count : 0); /* score.rs:24 */
     const char *target = e->target ? e->target : "self";             /* target_name(), card.rs:2336 */
-    const char *heart_colors = rb_effect_extra(e, "heart_colors");
-    const char *state_filter = rb_effect_extra(e, "state");
+    const char *heart_colors = rbe_heart_colors_str(e);
+    const char *state_filter = rbe_state_str(e);
     /* score.rs:181-182 `effect.per_unit_any()` / `effect.per_unit_count_any()`
        read the FILTER struct, and the C decoder carries them as the first-class
        AbilityEffect fields -- NOT as extras entries (a decoded modify_score
@@ -221,13 +221,14 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
        Reading per_unit_count out of the extras table therefore always yielded 0 and the
        `max(1)` clamp turned EVERY 「N枚につき」 into 「1枚につき」, so PL!SP-pb2-008-R
        (2 cards per +1) paid +1 per card and the max_repeats 2 cap hid it. */
-    int per_unit = e->per_unit ? 1 : sc_is_true(rb_effect_extra(e, "per_unit"));
+    int per_unit = e->per_unit ? 1 : (rbe_per_unit_int(e) != 0);
     int per_unit_count_val = e->per_unit_count > 0 ? e->per_unit_count
-                                                    : sc_extra_int(e, "per_unit_count");
+                                                    : rbe_per_unit_count_str(e)
+                                                        ? atoi(rbe_per_unit_count_str(e)) : 0;
     if (per_unit_count_val < 1) per_unit_count_val = 1;              /* score.rs:92/243 max(1) */
     int self_target = (!strcmp(e->self_target_field, "true") ||
-                       sc_is_true(rb_effect_extra(e, "self_target")));      /* score.rs:36 */
-    int exclude_self_id = sc_is_true(rb_effect_extra(e, "exclude_self"))
+                       rbe_self_target_int(e) == 1);      /* score.rs:36 */
+    int exclude_self_id = rbe_exclude_self_int(e) == 1
                         ? gs->activating_card : -1;                   /* score.rs:46-50 */
     int cap = e->repeat_limit;                                      /* score.rs:93/244 */
 
@@ -292,9 +293,9 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
             const char *zone = sc_per_unit_zone(e);
             int matching_count = rb_score_per_unit_count(gs, owner, &sf, zone,
                                                       heart_colors,
-                                                      rb_effect_extra(e, "per_unit_heart_colors"),
+                                                      rbe_per_unit_heart_colors_str(e),
                                                       state_filter,
-                                                      rb_effect_extra(e, "per_unit_source"));
+                                                      rbe_per_unit_source_str(e));
             int units = matching_count / per_unit_count_val;
             if (cap > 0 && units > cap) units = cap;
             effective_value = value * units;
@@ -342,9 +343,9 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
         const char *zone = sc_per_unit_zone(e);
         int matching_count = rb_score_per_unit_count(gs, owner, &sf, zone,
                                                   heart_colors,
-                                                  rb_effect_extra(e, "per_unit_heart_colors"),
+                                                  rbe_per_unit_heart_colors_str(e),
                                                   state_filter,
-                                                  rb_effect_extra(e, "per_unit_source"));
+                                                  rbe_per_unit_source_str(e));
         int units = matching_count / per_unit_count_val;
         if (cap > 0 && units > cap) units = cap;
         final_value = value * units;                                /* score.rs:249 */
@@ -596,39 +597,40 @@ static int sc_puf_accepts(ScPerUnitFilter *f, int cid) {
    per-colour set/add of need_heart modifiers. */
 int rb_execute_modify_required_hearts(GameState *gs, int actor, AbilityEffect *e) {
     if (!gs || !e) return -1;
-    const char *operation = rb_effect_extra(e, "operation"); if (!operation) operation = "decrease";
+    const char *operation = rbe_operation_str(e); if (!operation) operation = "decrease";
     /* card.rs:2457 `value_or_count` is `value_any().or(count)` -- `value` WINS
        over `count`. The C read `count` first, so an effect carrying both (the
        parser emits `count` alongside `value` on several modify_required_hearts
        sub-actions) applied the wrong number. */
-    const char *vtext = rb_effect_extra(e, "value");
-    int value = vtext ? atoi(vtext) : (e->count >= 0 ? e->count : 0);
+    int value = rbe_value_has(e) ? rbe_value_int(e)
+                                       : (e->count >= 0 ? e->count : 0);
     const char *target = e->target ? e->target : "self";
-    int per_unit = e->per_unit ? 1 : sc_is_true(rb_effect_extra(e, "per_unit"));
+    int per_unit = e->per_unit ? 1 : (rbe_per_unit_int(e) != 0);
     int per_unit_count = e->per_unit_count > 0 ? e->per_unit_count
-                                                : sc_extra_int(e, "per_unit_count");
+                                                : rbe_per_unit_count_str(e)
+                                                    ? atoi(rbe_per_unit_count_str(e)) : 0;
     if (per_unit_count <= 0) per_unit_count = 1;
     /* required_hearts.rs:40 `let group_name = effect.group_name();` consumed at
        :159-161 `card_matches_group_str(db, card_id, Some(gn))` — ONE name, the
        first. `group` is not a key on any decoded effect, so reading it first
        was a dead key that also shadowed the real one. */
     char grp_buf[128];
-    const char *group = rb_group_name_first(rb_effect_extra(e, "group_names"),
+    const char *group = rb_group_name_first(rbe_group_names_str(e),
                                             grp_buf, sizeof grp_buf);
-    const char *location = rb_effect_extra(e, "location");
-    const char *timing_condition = rb_effect_extra(e, "timing_condition");
-    int original_value = sc_is_true(rb_effect_extra(e, "original_value"));
-    int original_count = sc_extra_int(e, "original_count");
+    const char *location = rbe_location_str(e);
+    const char *timing_condition = rbe_timing_condition_str(e);
+    int original_value = (rbe_original_value_int(e) == 1);
+    int original_count = rbe_original_count_int(e);
     /* OriginalScoreFilter.count / .operator are Option<u8> / Option<&str>: the
        threshold is only applied when the text stated BOTH. */
-    int has_original_count = (rb_effect_extra(e, "original_count") != NULL);
-    const char *original_operator = rb_effect_extra(e, "original_operator");
-    int exclude_self = sc_is_true(rb_effect_extra(e, "exclude_self"));
-    int self_target = (!strcmp(e->self_target_field, "true") || sc_is_true(rb_effect_extra(e, "self_target"))) ? 1 : 0;
-    int exc_colors[8]; int n_exc = rb_parse_color_list(rb_effect_extra(e, "exclude_heart_colors"), exc_colors, 8);
-    int max_flag = sc_is_true(rb_effect_extra(e, "max"));
+    int has_original_count = rbe_original_count_has(e);
+    const char *original_operator = rbe_original_operator_str(e);
+    int exclude_self = (rbe_exclude_self_int(e) == 1);
+    int self_target = (!strcmp(e->self_target_field, "true") || rbe_self_target_int(e) == 1) ? 1 : 0;
+    int exc_colors[8]; int n_exc = rb_parse_color_list(rbe_exclude_heart_colors_str(e), exc_colors, 8);
+    int max_flag = (rbe_max_int(e) == 1);
     int repeat_limit = e->repeat_limit;
-    int pu_colors[8]; int n_pu = rb_parse_color_list(rb_effect_extra(e, "per_unit_heart_colors"), pu_colors, 8);
+    int pu_colors[8]; int n_pu = rb_parse_color_list(rbe_per_unit_heart_colors_str(e), pu_colors, 8);
     int is_distinct = (e->distinct_flag != 0);
     int act = sc_host(gs);
 
@@ -664,7 +666,7 @@ int rb_execute_modify_required_hearts(GameState *gs, int actor, AbilityEffect *e
     if (per_unit) {
         int per_unit_base = max_flag ? 1 : value;
         int units;
-        const char *pu_source = rb_effect_extra(e, "per_unit_source");
+        const char *pu_source = rbe_per_unit_source_str(e);
         if (pu_source && !strcmp(pu_source, "previous_moved_cards")) {
             /* per_unit.rs:621-637 (PreviousMovedCards) read through
                required_hearts.rs:76-101: the unit pool is the moved batch, and
@@ -770,7 +772,7 @@ int rb_execute_modify_required_hearts(GameState *gs, int actor, AbilityEffect *e
     }
 
     /* Resolve colours (default heart00) and apply per-colour modifiers. */
-    int colors[8]; int ncol = rb_parse_color_list(rb_effect_extra(e, "heart_colors"), colors, 8);
+    int colors[8]; int ncol = rb_parse_color_list(rbe_heart_colors_str(e), colors, 8);
     if (ncol == 0) { colors[0] = 0; ncol = 1; }
     int per_color_value = value;
     for (int ci = 0; ci < ncol; ci++) {
@@ -826,8 +828,8 @@ void rb_execute_modify_required_hearts_standard(GameState *gs, int actor,
    read time, so registration order relative to the base does not matter. */
 int rb_execute_modify_yell_count(GameState *gs, int actor, AbilityEffect *e) {
     if (!gs || !e) return -1;
-    const char *operation = rb_effect_extra(e, "operation"); if (!operation) operation = "subtract";
-    int count = e->count >= 0 ? e->count : sc_extra_int(e, "count");
+    const char *operation = rbe_operation_str(e); if (!operation) operation = "subtract";
+    int count = e->count >= 0 ? e->count : sc_count_extra(e);
     int slot = (actor == 1) ? 2 : 1;
     if (!strcmp(operation, "add")) rb_add_yell_count_modifier(gs, (uint8_t)slot, (int32_t)count);
     else if (!strcmp(operation, "subtract")) rb_add_yell_count_modifier(gs, (uint8_t)slot, -(int32_t)count);
@@ -837,8 +839,8 @@ int rb_execute_modify_yell_count(GameState *gs, int actor, AbilityEffect *e) {
 /* Faithful port of execute_modify_limit (score.rs:761-790). */
 int rb_execute_modify_limit(GameState *gs, int actor, AbilityEffect *e) {
     if (!gs || !e) return -1;
-    const char *operation = rb_effect_extra(e, "operation"); if (!operation) operation = "decrease";
-    int count = e->count >= 0 ? e->count : sc_extra_int(e, "count");
+    const char *operation = rbe_operation_str(e); if (!operation) operation = "decrease";
+    int count = e->count >= 0 ? e->count : sc_count_extra(e);
     {
         /* restriction.rs:253-263 -- only the two known operations register an
            entry. The C pushed an EMPTY prohibition string for anything else,
@@ -859,8 +861,8 @@ int rb_execute_modify_limit(GameState *gs, int actor, AbilityEffect *e) {
 /* Faithful port of execute_modify_required_hearts_success (score.rs:792-853). */
 int rb_execute_modify_required_hearts_success(GameState *gs, int actor, AbilityEffect *e) {
     if (!gs || !e) return -1;
-    const char *operation = rb_effect_extra(e, "operation"); if (!operation) operation = "increase";
-    int value = e->count >= 0 ? e->count : sc_extra_int(e, "value");
+    const char *operation = rbe_operation_str(e); if (!operation) operation = "increase";
+    int value = e->count >= 0 ? e->count : rbe_value_int(e);
     const char *target = e->target ? e->target : "self";
     /* vm.c:1098-1112 — `card_type` is stored in the STRUCT FIELD and the branch
        `continue`s, so it is NEVER in the extras table (MEASURED 0 of 1221 effect
@@ -870,8 +872,8 @@ int rb_execute_modify_required_hearts_success(GameState *gs, int actor, AbilityE
        `effect.card_type_any()`; field-first-with-fallback, the shape
        look.c:976 and draw.c:444 already use. */
     const char *card_type = e->card_type_field[0] ? e->card_type_field
-                                                  : rb_effect_extra(e, "card_type");
-    const char *heart_colors = rb_effect_extra(e, "heart_colors");
+                                                  : rbe_card_type_str(e);
+    const char *heart_colors = rbe_heart_colors_str(e);
 
     int pl = rb_target_player_index(target, actor == 0 ? "p1" : "p2");
     if (pl < 0) pl = actor;

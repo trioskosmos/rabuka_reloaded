@@ -379,17 +379,6 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
 
 /* Look up an extra_kv pair by key in an AbilityEffect. */
 
-/* Parse an extra_kv value as a base-10 integer; returns 0 on missing/invalid. */
-static int dc_extra_int(const AbilityEffect *e, const char *key)
-{
-    const char *v = rb_effect_extra(e, key);
-    if (!v) return 0;
-    char *end = NULL;
-    long val = strtol(v, &end, 10);
-    if (end == v || *end != '\0') return 0;
-    return (int)val;
-}
-
 /* util.c's twin of util.rs:2533-2544 `resolve_discard_per_unit_count`. util.c
    defines it non-static but include/rabuka.h does not declare it, so the
    prototype is repeated here exactly as util.c:59 already does for
@@ -415,23 +404,23 @@ int rb_resolve_discard_per_unit_count(const GameState *g, int last_discard_count
 int rb_effect_has_dynamic_count(const AbilityEffect *e)
 {
     if (!e) return 0;
-    return rb_effect_extra(e, "reference") || rb_effect_extra(e, "base_reference") ||
-           rb_effect_extra(e, "count_type");
+    return rbe_reference_str(e) || rbe_base_reference_str(e) ||
+           rbe_count_type_str(e);
 }
 
 int rb_effect_count(const struct GameState *g, int actor, int host_cid, const AbilityEffect *e,
                      int last_draw_count)
 {
     if (!e) return 0;
-    const char *reference = rb_effect_extra(e, "reference");
-    const char *base_reference = rb_effect_extra(e, "base_reference");
-    const char *count_type = rb_effect_extra(e, "count_type");
+    const char *reference = rbe_reference_str(e);
+    const char *base_reference = rbe_base_reference_str(e);
+    const char *count_type = rbe_count_type_str(e);
     int has_dynamic = reference || base_reference || count_type;
     int dynamic_count = -1;
     if (has_dynamic) {
-        const char *calculation = rb_effect_extra(e, "calculation");
-        int calc_value = dc_extra_int(e, "calculation_value");
-        const char *on_p1 = rb_effect_extra(e, "owner_on_p1");
+        const char *calculation = rbe_calculation_str(e);
+        int calc_value = rbe_calculation_value_int(e);
+        const char *on_p1 = rbe_owner_on_p1_str(e);
         int owner_on_p1 = (on_p1 && !strcmp(on_p1, "true")) ? 1 : 0;
         /* deck.rs:94-109 -- the Rust resolver hands GameState::resolve_dynamic_count
            its TRANSIENT step context, not wire data:
@@ -471,12 +460,10 @@ int rb_effect_count(const struct GameState *g, int actor, int host_cid, const Ab
     /* `per_unit` is a first-class decoded field (types.rs per_unit_any); the
        extra is only the fallback for an effect synthesised outside the decoder,
        matching the field-first order score.c and triggers.c use. */
-    const char *per_unit = rb_effect_extra(e, "per_unit");
-    int is_per_unit = e->per_unit ? 1
-                   : (per_unit && (!strcmp(per_unit, "true") || !strcmp(per_unit, "1")));
+    int is_per_unit = e->per_unit ? 1 : (rbe_per_unit_int(e) != 0);
     if (is_per_unit) {
         const char *card_type = e->card_type_field[0] ? e->card_type_field
-                                                       : rb_effect_extra(e, "card_type");
+                                                       : rbe_card_type_str(e);
         int units = rb_dynamic_per_unit_units(g, actor, host_cid, e, card_type);
         if (units < 0) units = 0;
         /* look.rs:990 `base_count * per_mult` — the raw card tally; the CALLER
