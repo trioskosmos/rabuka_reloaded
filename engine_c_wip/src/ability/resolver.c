@@ -230,6 +230,22 @@ void rb_resolver_set_resume_mode(GameState *g, RbResumeRoute mode) {
     RbResolverState *r = rb_cur_resolver(g);
     if (r) r->session.mode = mode;
 }
+AbilityEffect *rb_resolver_resume_eff(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->in_flight.resume_eff : NULL;
+}
+void rb_resolver_set_resume_eff(GameState *g, AbilityEffect *eff) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->in_flight.resume_eff = eff;
+}
+int rb_resolver_resume_host(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->in_flight.resume_host : 0;
+}
+void rb_resolver_set_resume_host(GameState *g, int host) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->in_flight.resume_host = host;
+}
 
 /* ── R3f: ONE per-resolution moved-card carrier ──
    Rust's `Selection.moved_cards` (resolver.rs:235) is appended by every move
@@ -1430,8 +1446,8 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
                when a non-cost prompt is answered. */
             if (!(cur >= 0 && cur < g->queue.n_entries) && ab->effect) {
                 g->queue.deferred = ab->effect;
-                g->queue.resume_host = host_cid;
-                g->queue.resume_eff = ab->effect;
+                rb_resolver_set_resume_host(g, host_cid);
+                rb_resolver_set_resume_eff(g, ab->effect);
             }
             rb_resolver_store_pending_choice(g);
             if (resolved) *resolved = 1;
@@ -1459,8 +1475,8 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
         if (!(cur >= 0 && cur < g->queue.n_entries) && ab->effect &&
             !g->queue.deferred) {
             g->queue.deferred = ab->effect;
-            g->queue.resume_host = host_cid;
-            g->queue.resume_eff = ab->effect;
+            rb_resolver_set_resume_host(g, host_cid);
+            rb_resolver_set_resume_eff(g, ab->effect);
         }
         rb_resolver_store_pending_choice(g);
         if (resolved) *resolved = 1;

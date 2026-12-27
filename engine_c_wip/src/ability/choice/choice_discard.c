@@ -93,7 +93,7 @@ static int choice_effect_target_seat(const GameState *g, int answering_seat)
  * the C slot for it and the move-side producer writes it from the very same
  * effect, so it is always this prompt's own destination.
  *
- * The old code preferred `g->queue.resume_eff->destination` over it. That
+ * The old code preferred `rb_resolver_resume_eff(g)->destination` over it. That
  * pointer is the producing AbilityEffect (move.c:539 `resume_eff = e`) and on
  * the inline 登場 path the effect tree is a `Ability ab` LOCAL of
  * `rb_play_member` (engine.c:1159-1190) that has already returned by the time
@@ -121,7 +121,7 @@ static const char *choice_effect_state_change(GameState *g)
 {
     if (rb_resolver_move_state(g)[0]) return rb_resolver_move_state(g);
     const char *sc = NULL;
-    if (g->queue.resume_eff) sc = rb_effect_extra(g->queue.resume_eff, "state_change");
+    if (rb_resolver_resume_eff(g)) sc = rb_effect_extra(rb_resolver_resume_eff(g), "state_change");
     if (sc && sc[0])
         rb_resolver_set_move_state(g, sc);
     return sc;
@@ -542,8 +542,8 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
     int is_skip = (n_sel <= 0);
     int pending_count = g->queue.pending.count;
     int allow_skip = g->queue.pending.allow_skip;
-    int treat_as_select = g->queue.resume_eff && rb_effect_action_str(g->queue.resume_eff) &&
-        rb_effect_action_type(g->queue.resume_eff) == RB_ACTION_SELECT_CARDS;
+    int treat_as_select = rb_resolver_resume_eff(g) && rb_effect_action_str(rb_resolver_resume_eff(g)) &&
+        rb_effect_action_type(rb_resolver_resume_eff(g)) == RB_ACTION_SELECT_CARDS;
     if (treat_as_select) {
         /* is_select_action branch (choice.rs:2339-2399) — every index of the
            answer joins `selection.cards`, then the count decides between the

@@ -1043,7 +1043,7 @@ void rb_record_card_movement(GameState *g, int card_id, int from_zone, int to_zo
         int cur_cid = (cur >= 0 && cur < g->queue.n_entries) ? g->queue.entries[cur].card_id : -2;
         fprintf(stderr, "[MOVE_REC] cid=%d act=%d cur=%d entry_cid=%d eff=%d res_host=%d res_act=%d actor=%d\n",
                 card_id, g->activating_card, cur, cur_cid, target,
-                g->queue.resume_host, rb_resolver_active(g),
+                rb_resolver_resume_host(g), rb_resolver_active(g),
                 g->queue.has_pending ? g->queue.pending.actor : -1);
     }
     if (g->n_batch_movements < (int)(sizeof(g->batch_movements) / sizeof(g->batch_movements[0])))
@@ -2441,7 +2441,7 @@ static void sz_apply_effect(GameState *g, int cid, int player_idx,
              AbilityResolver::new(db, Some(cid))  -> the host is published as
                g->activating_card, which is exactly how this tree's resolver
                reads it (src/ability/effects/score.c:33-37,
-               `g->queue.resume_host >= 0 ? ... : g->activating_card`, with the
+               `rb_resolver_resume_host(g) >= 0 ? ... : g->activating_card`, with the
                comment "the host card currently resolving ... score.rs reads
                gs.activating_card").
              push_constant_context(owner_id)     -> rb_queue_push_constant_context

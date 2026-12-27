@@ -878,7 +878,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                 }
                 rb_revealed_push(g, cid, RB_REVEAL_COST);
                 if (self->n_selected_cards < RB_MAX_RECENTLY_MOVED) self->selected_cards[self->n_selected_cards++] = cid;
-                if (g->queue.resume_eff) rb_set_chosen_target(g->queue.resume_eff, target ? target : "reveal");
+                if (rb_resolver_resume_eff(g)) rb_set_chosen_target(rb_resolver_resume_eff(g), target ? target : "reveal");
             }
         }
         return rb_resolver_clear_choice_state_and_resume(self);
@@ -1305,10 +1305,10 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
            reads; the old resume_eff test was a liveness gate that the host
            prompt does not set (it parks only the card), so every answer was
            discarded. */
-        if (g->queue.resume_host >=0) {
+        if (rb_resolver_resume_host(g) >=0) {
             int chosen = idx;
             if (chosen>=0 && chosen<3 && g->p[actor].stage[chosen]!=-1) {
-                int cid = g->queue.resume_host;
+                int cid = rb_resolver_resume_host(g);
                 g->p[actor].under_cards[chosen].cards[g->p[actor].under_cards[chosen].n++] = cid;
                 g->n_recently_moved=0; if(g->n_recently_moved<RB_MAX_RECENTLY_MOVED) g->recently_moved[g->n_recently_moved++]=cid;
                 if(self->n_moved_cards<RB_MAX_RECENTLY_MOVED) self->moved_cards[self->n_moved_cards++]=cid;
@@ -1493,7 +1493,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                the tutor 3007, so it resolved the host slot from the watcher's
                stage position instead of the moved member's. */
             int saved_act_under = g->activating_card;
-            if (g->queue.resume_host >= 0) g->activating_card = g->queue.resume_host;
+            if (rb_resolver_resume_host(g) >= 0) g->activating_card = rb_resolver_resume_host(g);
             rb_move_handle_energy_zone_selection(g, actor, eidx, 1, pending_count,
                                                 "under_member",
                                                 g->queue.pending.multiple_targets,
@@ -1652,7 +1652,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         if (idx >= 0 && idx < n) {
             int cid = ids[idx];
             if (self->n_selected_cards < RB_MAX_RECENTLY_MOVED) self->selected_cards[self->n_selected_cards++] = cid;
-            if (g->queue.resume_eff) rb_set_chosen_target(g->queue.resume_eff, zone);
+            if (rb_resolver_resume_eff(g)) rb_set_chosen_target(rb_resolver_resume_eff(g), zone);
         }
     }
     return rb_resolver_clear_choice_state_and_resume(self);

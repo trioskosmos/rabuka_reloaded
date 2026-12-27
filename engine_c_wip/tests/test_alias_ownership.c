@@ -108,7 +108,7 @@ static void test_fresh_offer_shares_one_node(void)
     CHECK(rb_has_pending_choice(&tg.state), "select opens its prompt");
     const AbilityEffect *parked = rb_look_slot_pending_select(&tg.state);
     CHECK(parked == &select, "the parked select is the executed node itself");
-    CHECK(tg.state.queue.resume_eff == &select,
+    CHECK(rb_resolver_resume_eff(&tg.state) == &select,
           "queue.resume_eff holds the SAME node: one owner, not two");
     CHECK(rb_look_slot_pending_select(&tg.state) == rb_look_slot_reprompt_followup(&tg.state) ||
           rb_look_slot_reprompt_followup(&tg.state) == NULL,
@@ -172,7 +172,7 @@ static void test_repark_shares_one_node_with_resume_eff(void)
           "a max select re-presents the leftover pool (the re-prompt path ran)");
     CHECK(rb_look_slot_pending_select(&tg.state) != NULL,
           "the re-prompt parks the select again");
-    CHECK(rb_look_slot_pending_select(&tg.state) == tg.state.queue.resume_eff,
+    CHECK(rb_look_slot_pending_select(&tg.state) == rb_resolver_resume_eff(&tg.state),
           "after the re-park the slot and resume_eff are ONE node -- this is the "
           "identity that makes an owning clone of the slot alone a use-after-free");
 
@@ -217,7 +217,7 @@ static void test_followup_shares_one_node_with_resume_after_look(void)
     CHECK(rb_has_pending_choice(&tg.state), "look-and-select opens its prompt");
     CHECK(rb_look_slot_pending_select(&tg.state) == &select,
           "the select action is parked as-is (an alias into the parent tree)");
-    CHECK(tg.state.queue.resume_eff == &select,
+    CHECK(rb_resolver_resume_eff(&tg.state) == &select,
           "resume_eff holds that same node");
     CHECK(rb_look_slot_reprompt_followup(&tg.state) == &followup,
           "the follow-up is parked as-is");

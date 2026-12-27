@@ -1299,9 +1299,9 @@ void rb_queue_store_pending_actions(GameState *g, AbilityEffect *const *actions,
 static int queue_resolve_continuation_effects(const GameState *g, AbilityEffect **out, int max_out) {
     if (!g || !out || max_out <= 0) return 0;
     int n = 0;
-    if (g->queue.resume_eff) {
-        for (int i = 0; i < g->queue.resume_eff->n_child && n < max_out; i++) {
-            if (g->queue.resume_eff->child[i]) out[n++] = g->queue.resume_eff->child[i];
+    if (rb_resolver_resume_eff(g)) {
+        for (int i = 0; i < rb_resolver_resume_eff(g)->n_child && n < max_out; i++) {
+            if (rb_resolver_resume_eff(g)->child[i]) out[n++] = rb_resolver_resume_eff(g)->child[i];
         }
     }
     if (n < max_out && g->queue.deferred) out[n++] = g->queue.deferred;
@@ -1553,7 +1553,7 @@ static int queue_resume_pending_actions_at(GameState *g, int req_idx,
     }
     if (actor < 0 || actor > 1) actor = g->active;
 
-    int host = (host_ov >= 0) ? host_ov : g->queue.resume_host;
+    int host = (host_ov >= 0) ? host_ov : rb_resolver_resume_host(g);
     if (host < 0 && e->card_id >= 0) host = e->card_id;
     int saved_act = g->activating_card;
     if (host >= 0 && saved_act <= 0) g->activating_card = host;
@@ -2364,7 +2364,7 @@ int rb_drain_ability_queue(GameState *g) {
         /* The open-prompt guard has to come BEFORE rb_free_ability.  Executing
            this effect parked raw pointers into THIS ability's tree
            (g->queue.resume_parent set by compound.c save_remaining's tail,
-           g->queue.resume_eff / g->queue.deferred set by the prompt
+           rb_resolver_resume_eff(g) / g->queue.deferred set by the prompt
            emitters), and the prompt is still open at this point — freeing the
            tree here left resume_parent->n_child readable while
            resume_parent->child[i] was already freed bytes, so the sibling

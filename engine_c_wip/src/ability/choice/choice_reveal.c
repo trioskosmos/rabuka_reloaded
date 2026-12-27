@@ -245,7 +245,7 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
        log sink for it, exactly as the looked_at reveal above. */
     /* choice.rs:1624-1628 + 1636-1638 — the revealed ids become the resolver's
        selected_cards only when the effect actually reads that zone. */
-    const AbilityEffect *selected_effect = g->queue.resume_eff;
+    const AbilityEffect *selected_effect = rb_resolver_resume_eff(g);
     if (!selected_effect) selected_effect = rb_entry_effect(g);
     if (!selected_effect) {
         /* No resume_eff / entry effect (inline or dummy-entry path): the effect
@@ -394,7 +394,7 @@ void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameSt
        sent cards to a bogus zone (measured: card 3006 placed with dst='self'
        landed in BOTH hand and waitroom). Rust reads the effect/entry
        destination, never the player field. */
-    if (g->queue.resume_eff && rb_effect_dest_str(g->queue.resume_eff)) dst = rb_effect_dest_str(g->queue.resume_eff);
+    if (rb_resolver_resume_eff(g) && rb_effect_dest_str(rb_resolver_resume_eff(g))) dst = rb_effect_dest_str(rb_resolver_resume_eff(g));
     else if (rb_resolver_move_destination(g)[0]) dst = rb_resolver_move_destination(g);
     else if (g->queue.pending.target[0]) dst = g->queue.pending.target;
     if (!dst) dst = "waitroom";
@@ -407,8 +407,8 @@ void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameSt
        old code used "card_type present" as the proxy, so a filtered move
        whose card_type was empty discarded the non-matching cards the effect
        wanted to keep (Q251 mixed pool: the [Score] live left the pool). */
-    const char *dr_text = g->queue.resume_eff
-                              ? rb_effect_extra(g->queue.resume_eff, "discard_remaining")
+    const char *dr_text = rb_resolver_resume_eff(g)
+                              ? rb_effect_extra(rb_resolver_resume_eff(g), "discard_remaining")
                               : NULL;
     int discard_remaining = dr_text
                                 ? (!strcmp(dr_text, "true") || !strcmp(dr_text, "1"))
@@ -514,8 +514,8 @@ void rb_resolver_handle_success_live_zone_selection(RbAbilityResolver *self, Gam
            selection destined for the hand parked the card in the waitroom
            (parity_zone_source F). */
         const char *dst = NULL;
-        if (g->queue.resume_eff && rb_effect_dest_str(g->queue.resume_eff))
-            dst = rb_effect_dest_str(g->queue.resume_eff);
+        if (rb_resolver_resume_eff(g) && rb_effect_dest_str(rb_resolver_resume_eff(g)))
+            dst = rb_effect_dest_str(rb_resolver_resume_eff(g));
         else if (rb_resolver_move_destination(g)[0])
             dst = rb_resolver_move_destination(g);
         else
@@ -808,8 +808,8 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
         RB_DEBUG_LOG( "[STAGE_ANS] intent=%d tse=%p mv_dst='%s' eff=%s ct='%s' is_select=%d target='%s'\n",
                 stage_intent, (void *)g->queue.target_selection_eff,
                 rb_resolver_move_destination(g),
-                (g->queue.resume_eff && rb_effect_action_str(g->queue.resume_eff))
-                    ? rb_effect_action_str(g->queue.resume_eff) : "-",
+                (rb_resolver_resume_eff(g) && rb_effect_action_str(rb_resolver_resume_eff(g)))
+                    ? rb_effect_action_str(rb_resolver_resume_eff(g)) : "-",
                 g->queue.pending.card_type, is_select, g->queue.pending.target);
     int idx = selected ? atoi(selected) : -1;
     if (stage_intent == 2) {
@@ -818,8 +818,8 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
            energy.rs:442-466) parked the effect and asked WHICH member. Place
            `count` energy from the deck under that member, record the movement
            events (Rust :417-431) and finish. */
-        const AbilityEffect *eff = g->queue.resume_eff
-                                       ? g->queue.resume_eff : rb_entry_effect(g);
+        const AbilityEffect *eff = rb_resolver_resume_eff(g)
+                                       ? rb_resolver_resume_eff(g) : rb_entry_effect(g);
         if (eff && idx >= 0) {
             stage_build_filtered_slots(g, pl);
             int slot = map_choice_index(&g->queue.pending, idx);
@@ -894,7 +894,7 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
         if (!rb_has_pending_choice(g) && g->queue.deferred) {
             AbilityEffect *d = g->queue.deferred;
             g->queue.deferred = NULL;
-            int host2 = g->queue.resume_host;
+            int host2 = rb_resolver_resume_host(g);
             /* Rust publishes `gs.activating_card` for the WHOLE resolution
                (resolver.rs:1317); the C restores it when the activation frame
                unwinds, so a deferred effect answering a cost prompt read the
@@ -959,8 +959,8 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
     int n = rb_zone_cards(g, pl, "stage", ids, RB_MAX_ZONE);
     if (idx >= 0 && idx < n) {
         int cid = ids[idx];
-        const char *dst = (g->queue.resume_eff && rb_effect_dest_str(g->queue.resume_eff))
-                              ? rb_effect_dest_str(g->queue.resume_eff) : "waitroom";
+        const char *dst = (rb_resolver_resume_eff(g) && rb_effect_dest_str(rb_resolver_resume_eff(g)))
+                              ? rb_effect_dest_str(rb_resolver_resume_eff(g)) : "waitroom";
         rb_move_card(g, pl, cid, "stage", dst, idx);
         if (self->n_moved_cards < RB_MAX_RECENTLY_MOVED) self->moved_cards[self->n_moved_cards++] = cid;
         /* stage_discard.rs:503 -- gs.set_recently_moved_batch(valid_ids,

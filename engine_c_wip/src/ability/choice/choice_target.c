@@ -68,9 +68,9 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
            as p2 and granted to p1. */
         int actor = base_seat;
         (void)selected->target;
-        int host = g->queue.resume_host;
+        int host = rb_resolver_resume_host(g);
         rb_resolver_move_reset(g);
-        g->queue.resume_eff = NULL;
+        rb_resolver_set_resume_eff(g, NULL);
         /* Run the branch through the normal effect executor, INCLUDING a
            discard/waitroom move_cards branch. The old shortcut hand-built a
            bare SelectCard (zone, card_type, count) and dropped the branch's
@@ -104,8 +104,8 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
                executed option may have raised a prompt that already set its
                host (h6: the SelectPosition producer set 3008, this line
                rewrote it to the choice's -1). */
-            if (g->queue.resume_host < 0)
-                g->queue.resume_host = host;
+            if (rb_resolver_resume_host(g) < 0)
+                rb_resolver_set_resume_host(g, host);
         }
         /* On a per-card repeat the FULL option list (including `selected`)
            stays live for the next offering, so `selected` must NOT be freed
@@ -288,9 +288,9 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
         else if (!strcmp(sel, "0")) chosen = "self";
         self->spawn_target = (!strcmp(chosen,"opponent"))?1:0;
         self->spawn_target_set = 1;
-        if (g->queue.resume_eff) rb_set_chosen_target(g->queue.resume_eff, chosen);
+        if (rb_resolver_resume_eff(g)) rb_set_chosen_target(rb_resolver_resume_eff(g), chosen);
         /* push inner effect as pending (Rust effect_steps[0]) */
-        if (g->queue.resume_eff && g->queue.resume_eff->n_child>0) {
+        if (rb_resolver_resume_eff(g) && rb_resolver_resume_eff(g)->n_child>0) {
             if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
                 rb_queue_set_pending_actions(g, 1);
                 /* NOT rb_resolver_resume_pending_actions: that wrapper takes and
@@ -312,8 +312,8 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
                    the sequential Rust names effect_steps[0]. */
                 int seat = (self->actor == 0 || self->actor == 1) ? self->actor : answerer;
                 if (seat < 0) seat = 0;
-                rb_execute_effect_ex(g, seat, g->queue.resume_eff->child[0],
-                                     g->queue.resume_host);
+                rb_execute_effect_ex(g, seat, rb_resolver_resume_eff(g)->child[0],
+                                     rb_resolver_resume_host(g));
             }
             return;
         }
@@ -336,7 +336,7 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
         return;
     }
     /* default: record chosen target then clear */
-    if (g->queue.resume_eff && sel[0]) rb_set_chosen_target(g->queue.resume_eff, sel);
+    if (rb_resolver_resume_eff(g) && sel[0]) rb_set_chosen_target(rb_resolver_resume_eff(g), sel);
     rb_resolver_clear_choice_state(self);
     rb_drain_ability_queue(g);
 }

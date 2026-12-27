@@ -44,7 +44,7 @@ static int sc_is_true(const char *v) {
    per-unit count pool and self.activating_card_id for the self_target
    recipient test. Both are the same card in the C queue model. */
 static int sc_host(const GameState *g) {
-    return g->queue.resume_host >= 0 ? g->queue.resume_host : g->activating_card;
+    return rb_resolver_resume_host(g) >= 0 ? rb_resolver_resume_host(g) : g->activating_card;
 }
 
 /* score.rs:195-202 / :212-219 / :344-351 — util::CardFilter::from_effect(effect)

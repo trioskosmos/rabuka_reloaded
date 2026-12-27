@@ -539,7 +539,7 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
         with optional=None so effect-level routing — distinct dedupe, filters,
         destinations — is preserved through the gate). */
     if (e->is_optional) {
-        g->queue.resume_eff = e;
+        rb_resolver_set_resume_eff(g, e);
         int tgt = draw_effect_target_player(e, actor);
         rb_resolver_set_draw_count(g, final_count);
         rb_resolver_set_draw_target(g, (e->target && !strcmp(e->target, "both")) ? 2 : tgt);
@@ -776,7 +776,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
             ch.actor = actor;
             snprintf(ch.description, sizeof(ch.description), "Choose a card type");
             rb_queue_pause_for_choice(g, &ch);
-            g->queue.resume_eff = e;
+            rb_resolver_set_resume_eff(g, e);
             return;
 #ifdef RB_PROFILE_TIGHT
 #undef ch
@@ -1129,9 +1129,9 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
         rb_resolver_set_resume_mode(g, RB_RESUME_LOOK_POOL);
         rb_resolver_set_is_select(g, 1);
     }
-    g->queue.resume_eff = e;
+    rb_resolver_set_resume_eff(g, e);
     rb_resolver_set_actor(g, actor);
-    g->queue.resume_host = g->queue.resume_host >= 0 ? g->queue.resume_host : actor;
+    if (rb_resolver_resume_host(g) < 0) rb_resolver_set_resume_host(g, actor);
 #ifdef RB_PROFILE_TIGHT
 #undef sel_pos
 #endif
@@ -1167,7 +1167,7 @@ void rb_effect_both_hand_keep_shuffle_under(GameState *g, int actor,
                        pick > 0 ? pick : 1, 1, "keep_shuffle_under");
     rb_queue_pause_for_choice(g, &g->queue.pending);
         rb_resolver_set_resume_mode(g, RB_RESUME_KEEP_SHUFFLE);
-        /* NOT `g->queue.resume_eff = e`. `e` is the node inside the ability
+        /* NOT `rb_resolver_resume_eff(g) = e`. `e` is the node inside the ability
            tree this prompt was raised from, and for a trigger-driven activation
            that tree is decoded onto the STACK of the trigger handler and is dead
            by the time the prompt is answered (measured: RESUME_CAPTURE printed
@@ -1176,7 +1176,7 @@ void rb_effect_both_hand_keep_shuffle_under(GameState *g, int actor,
            GameState already has a home for it. */
         g->keep_shuffle_under_count = count;
         rb_resolver_set_actor(g, actor);
-        g->queue.resume_host = g->queue.resume_host >= 0 ? g->queue.resume_host : actor;
+        if (rb_resolver_resume_host(g) < 0) rb_resolver_set_resume_host(g, actor);
         g->keep_shuffle_under_phase = 1;
         return;
     }
@@ -1227,7 +1227,7 @@ void rb_effect_both_hand_keep_shuffle_under(GameState *g, int actor,
                        pick2 > 0 ? pick2 : 1, 1, "keep_shuffle_under");
     rb_queue_pause_for_choice(g, &g->queue.pending);
         rb_resolver_set_resume_mode(g, RB_RESUME_KEEP_SHUFFLE);
-        /* NOT `g->queue.resume_eff = e`. `e` is the node inside the ability
+        /* NOT `rb_resolver_resume_eff(g) = e`. `e` is the node inside the ability
            tree this prompt was raised from, and for a trigger-driven activation
            that tree is decoded onto the STACK of the trigger handler and is dead
            by the time the prompt is answered (measured: RESUME_CAPTURE printed
@@ -1236,7 +1236,7 @@ void rb_effect_both_hand_keep_shuffle_under(GameState *g, int actor,
            GameState already has a home for it. */
         g->keep_shuffle_under_count = count;
         rb_resolver_set_actor(g, actor);
-        g->queue.resume_host = g->queue.resume_host >= 0 ? g->queue.resume_host : actor;
+        if (rb_resolver_resume_host(g) < 0) rb_resolver_set_resume_host(g, actor);
         g->keep_shuffle_under_phase = 2;
         g->n_selected_cards = 0;
         return;
@@ -1432,7 +1432,7 @@ void rb_effect_select_heart_color(GameState *g, int actor, int count,
         fprintf(stderr, "\n");
     }
     rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
-    g->queue.resume_eff = NULL;
+    rb_resolver_set_resume_eff(g, NULL);
 }
 
 /* ── execute_select_number (mirrors draw.rs::execute_select_number) ──────────
@@ -1455,9 +1455,9 @@ void rb_effect_select_number(GameState *g, int actor, AbilityEffect *e) {
                    max_cost, allow, "choice_string");
     rb_queue_pause_for_choice(g, &g->queue.pending);
     rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
-    g->queue.resume_eff = e;
+    rb_resolver_set_resume_eff(g, e);
     rb_resolver_set_actor(g, actor);
-    g->queue.resume_host = g->activating_card >= 0 ? g->activating_card : g->queue.resume_host;
+    rb_resolver_set_resume_host(g, g->activating_card >= 0 ? g->activating_card : rb_resolver_resume_host(g));
     const char *hc = rb_effect_extra(e, "heart_color");
     if (!hc) hc = rb_effect_extra(e, "heart_colors");
     g->queue.selected_heart_color = (int)rb_parse_heart_color(hc ? hc : "pink");
@@ -1555,7 +1555,7 @@ int rb_resolve_gain_heart_color(GameState *g, int actor, AbilityEffect *e,
         fprintf(stderr, "\n");
     }
     rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
-    g->queue.resume_eff = NULL;
+    rb_resolver_set_resume_eff(g, NULL);
     return -1;
 }
 

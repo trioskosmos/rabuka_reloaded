@@ -2029,7 +2029,7 @@ int rb_try_create_success_replacement_choice(GameState *g, int card_id, int play
      * applied to the wrong card. Rust's `Option<i16>` is `-1` here, and 0 is a
      * LEGAL card index, so presence is tested with `>= 0`, never `!= 0`. */
     g->queue.pending_success_replacement_card_id = card_id;
-    g->queue.resume_host = card_id;
+    rb_resolver_set_resume_host(g, card_id);
     rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
     g->queue.pending.n_filtered_indices = n_filtered;
     for(int i=0;i<n_filtered;i++) g->queue.pending.filtered_indices[i] = filtered[i];

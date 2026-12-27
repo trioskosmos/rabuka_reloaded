@@ -984,7 +984,7 @@ static int try_create_target_selection_choice(GameState *g, int actor,
     if (!g->queue.target_selection_eff) return 0;
     rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
     rb_resolver_set_actor(g, actor);
-    g->queue.resume_host  = g->activating_card;
+    rb_resolver_set_resume_host(g, g->activating_card);
     return 1;
 }
 
@@ -1853,7 +1853,7 @@ static int h_choose_required_hearts(GameState *g, int actor, const AbilityEffect
                    e->is_optional?1:0,"choose_required_hearts");
     rb_queue_pause_for_choice(g, &g->queue.pending);
     rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
-    g->queue.resume_host = g->activating_card;
+    rb_resolver_set_resume_host(g, g->activating_card);
     rb_resolver_set_actor(g, actor);
     return 1;
 }
@@ -1911,7 +1911,7 @@ static int h_choose_target_player(GameState *g, int actor, const AbilityEffect *
        Without it the steps (PL!N-bp3-010-P's discard->deck_bottom move)
        were unreachable: resume found no continuation effect. */
     g->queue.deferred = rb_effect_deep_clone(e);
-    g->queue.resume_eff = g->queue.deferred;
+    rb_resolver_set_resume_eff(g, g->queue.deferred);
     rb_emit_choice(g,actor,RB_CHOICE_SELECT_TARGET,NULL,NULL,1,
                    0,"self_or_opponent");   /* selection.rs:226 `allow_skip: false` */
     rb_choice_set_bilingual_descriptions(&g->queue.pending,
@@ -1919,7 +1919,7 @@ static int h_choose_target_player(GameState *g, int actor, const AbilityEffect *
         "\xE8\x87\xAA\xE5\x88\x86\xE3\x81\x88\xE3\x81\x9F\xE3\x81\xAF\xE6\x89\x8B\xE3\x82\x92\xE9\x81\xB8\xE6\x8A\x9E");
     rb_queue_pause_for_choice(g, &g->queue.pending);
     rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
-    g->queue.resume_host = g->activating_card;
+    rb_resolver_set_resume_host(g, g->activating_card);
     rb_resolver_set_actor(g, actor);
     return 1;
 }
@@ -1989,9 +1989,8 @@ static int h_play_baton_touch(GameState *g, int actor, const AbilityEffect *e){
            reach handle_double_baton_touch; RB_RESUME_POSITION ran the stage-swap
            handler instead and a standalone double baton removed nothing. */
         rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
-        g->queue.resume_eff  = (AbilityEffect *)e;
-        rb_resolver_set_actor(g, who);
-        g->queue.resume_host  = -1;
+        rb_resolver_set_resume_eff(g, (AbilityEffect *)e);
+        rb_resolver_set_resume_host(g, -1);
         return 1;
     }
     /* Single baton: record "baton_touch_allowed:<count>" */
@@ -2049,7 +2048,7 @@ static int place_energy_deck_under_member(GameState *g, int who,
         rb_choice_set_description(&g->queue.pending,
                                   "Select a member to place energy underneath");
         rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
-        g->queue.resume_eff = (AbilityEffect *)e;
+        rb_resolver_set_resume_eff(g, (AbilityEffect *)e);
         rb_cost_set_stage_select_intent(g, 2);
         return 1;
     }
@@ -2389,12 +2388,12 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
         int tm = -1;
         if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
             tm = g->queue.entries[g->queue.cur].triggering_member_id;
-        if (tm < 0) tm = g->queue.resume_host>=0 ? g->queue.resume_host : g->activating_card;
+        if (tm < 0) tm = rb_resolver_resume_host(g)>=0 ? rb_resolver_resume_host(g) : g->activating_card;
         int cur=-1;
         for(int i=0;i<RB_STAGE_SIZE;i++) if(P->stage[i]==tm){cur=i;break;}
         if(getenv("RB_MOVE_DEBUG"))
             RB_DEBUG_LOG( "[POS_EACH_TIME] target=%s tm=%d cur=%d act=%d resume_host=%d\n",
-                    target, tm, cur, g->activating_card, g->queue.resume_host);
+                    target, tm, cur, g->activating_card, rb_resolver_resume_host(g));
         if(cur>=0)
             return position_destination_prompt(g, actor, e, target,
                                                cur==0 ? "left" : (cur==1 ? "center" : "right"));
@@ -2885,7 +2884,7 @@ static int h_choice(GameState *g, int actor, const AbilityEffect *e){
     }
     g->queue.choice_reprompt_pending = e->alternative_condition &&
         alternative_count_type && !strcmp(alternative_count_type,"any_number") &&
-        rb_eval_condition_for_host(g, actor, g->queue.resume_host, e->alternative_condition);
+        rb_eval_condition_for_host(g, actor, rb_resolver_resume_host(g), e->alternative_condition);
     char choice_debug[128];
     snprintf(choice_debug, sizeof(choice_debug),
              "[CHOICE_C] options=%d any_number=%d pending_options=%d",

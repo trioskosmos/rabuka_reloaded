@@ -91,7 +91,7 @@ static void clone_effect_into(const AbilityEffect *src, AbilityEffect *out) {
 /* Is this AbilityEffect still reachable from a live continuation slot? */
 int rb_effect_keep_reachable(const GameState *g, const AbilityEffect *e) {
     if (!g || !e) return 0;
-    if (g->queue.resume_eff == e) return 1;
+    if (rb_resolver_resume_eff(g) == e) return 1;
     if (g->queue.deferred == e) return 1;
     if (g->queue.target_selection_eff == e) return 1;
     if (rb_resolver_after_look(g) == e) return 1;
@@ -725,7 +725,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                             (void *)g->activation_keepalive.effect,
                             g->activation_keepalive_valid, pool);
                 }
-                if (g->queue.resume_host < 0) g->queue.resume_host = host_cid;
+                if (rb_resolver_resume_host(g) < 0) rb_resolver_set_resume_host(g, host_cid);
                 return 1;
             }
             /* No choice is pending, so no continuation parked the step copy:

@@ -269,13 +269,13 @@ static const char *look_filter_card_type(const AbilityEffect *effect);
  *
  * ⛔ THIS SLOT CANNOT BE CONVERTED TO AN OWNING CLONE ON ITS OWN. The attempt
  * was measured and reverted on 2026-10-05, and the reason is ownership, not the
- * clone: `g->look_tx.pending_select` and `g->queue.resume_eff` hold THE SAME NODE on
+ * clone: `g->look_tx.pending_select` and `rb_resolver_resume_eff(g)` hold THE SAME NODE on
  * the multi-pick re-prompt path.
  *
  * rb_look_resume_indices reads the parked value into `sel` and hands it to
  * look_emit_pool_choice, whose body is, in this order:
  *
- *     795:  g->queue.resume_eff = (AbilityEffect *)sel;
+ *     795:  rb_resolver_resume_eff(g) = (AbilityEffect *)sel;
  *     797:  look_park_select(g, (AbilityEffect *)sel);
  *
  * So on that path `sel` IS the previously parked value. A park that clones and
@@ -310,7 +310,7 @@ static void look_park_select(GameState *g, AbilityEffect *alias)
 }
 
 /* The consumer's half. Clears the pointer; it must NOT free, because the value
-   is still reachable from g->queue.resume_eff (see above) and from the ability
+   is still reachable from rb_resolver_resume_eff(g) (see above) and from the ability
    tree that produced it. */
 static void look_clear_select(GameState *g)
 {
@@ -548,7 +548,7 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
            is the looked_at finalize and would route the answer through
            rb_look_resume_indices instead (no physical move, no revealed_cards
            removal). */
-        rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT); g->queue.resume_eff = e; rb_resolver_set_is_select(g, 1);
+        rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT); rb_resolver_set_resume_eff(g, e); rb_resolver_set_is_select(g, 1);
         /* The answer handler reads the destination from resume_eff first and
            resume_move_destination second (choice.c:3787-3797); resume_eff is
            already cleared by the time it runs, so park the select action's
@@ -561,7 +561,7 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
             rb_resolver_set_move_destination(g, NULL);
         g->look_tx.pool_select_offered = 0;
         rb_resolver_set_actor(g, actor);
-        g->queue.resume_host = g->queue.resume_host >= 0 ? g->queue.resume_host : actor;
+        if (rb_resolver_resume_host(g) < 0) rb_resolver_set_resume_host(g, actor);
         return;
     }
     /* Heart-color selection (C-port prompt shape: "pick a heart colour", not a
@@ -609,11 +609,11 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
            effect_started (choice/mod.rs:133-136). */
         { extern int rb_queue_ensure_current_entry(GameState *g, const char *player_id);
           rb_queue_ensure_current_entry(g, actor == 0 ? "p1" : "p2"); }
-        rb_resolver_set_resume_mode(g, RB_RESUME_LOOK_POOL); g->queue.resume_eff = e; rb_resolver_set_is_select(g, 1);
+        rb_resolver_set_resume_mode(g, RB_RESUME_LOOK_POOL); rb_resolver_set_resume_eff(g, e); rb_resolver_set_is_select(g, 1);
         look_park_select(g, e);
         g->look_tx.pool_select_offered = 0;
         rb_resolver_set_actor(g, actor);
-        g->queue.resume_host = g->queue.resume_host >= 0 ? g->queue.resume_host : actor;
+        if (rb_resolver_resume_host(g) < 0) rb_resolver_set_resume_host(g, actor);
         return;
     }
     rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, zone, ctype, cnt, e->is_optional?1:0, NULL);
@@ -660,7 +660,7 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
             if (col >= 0) g->queue.selected_heart_color = col;
         } }
     rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT); rb_resolver_set_is_select(g, 0);
-    g->queue.resume_eff = e; rb_resolver_set_actor(g, actor); g->queue.resume_host = g->queue.resume_host >= 0 ? g->queue.resume_host : actor;
+    rb_resolver_set_resume_eff(g, e); rb_resolver_set_actor(g, actor); if (rb_resolver_resume_host(g) < 0) rb_resolver_set_resume_host(g, actor);
 }
 
 /* Called when host resumes SELECT_CARD — move chosen card to destination.
@@ -671,14 +671,14 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
 static int look_card_allowed(const GameState *g, int cid)
 {
     if (!g) return 0;
-    if (rb_resolver_is_select(g) && g->queue.resume_eff) {
+    if (rb_resolver_is_select(g) && rb_resolver_resume_eff(g)) {
         /* util.rs:1509-1532 re-checks the whole CardFilter on the answer; the
            old port reduced it to ONE group token plus ONE heart colour, so a
            comma-list heart_colors collapsed to heart00 and rejected every pick
            (nothing reached hand, everything went to the waitroom). The pool was
            already narrowed by the same filter when it was offered, so re-running
            it here is the faithful check. */
-        return look_filter_matches(g, g->queue.resume_eff, cid);
+        return look_filter_matches(g, rb_resolver_resume_eff(g), cid);
     }
     if (rb_resolver_filter_group(g)[0] &&
         !look_group_list_matches(cid, rb_resolver_filter_group(g))) return 0;
@@ -838,7 +838,7 @@ static void look_emit_pool_choice(GameState *g, int owner, const AbilityEffect *
     rb_resolver_set_look_owner(g, owner);
     rb_queue_pause_for_choice(g, &g->queue.pending);
     rb_resolver_set_resume_mode(g, RB_RESUME_LOOK_POOL);
-    g->queue.resume_eff = (AbilityEffect *)sel;
+    rb_resolver_set_resume_eff(g, (AbilityEffect *)sel);
     rb_resolver_set_is_select(g, 1);
     look_park_select(g, (AbilityEffect *)sel);
     g->look_tx.pool_select_offered = 1;
@@ -1092,7 +1092,7 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
        (that pointer is only for the look/look_and_select producers). */
     const AbilityEffect *plain_sel = g->look_tx.pending_select
                                          ? g->look_tx.pending_select
-                                         : g->queue.resume_eff;
+                                         : rb_resolver_resume_eff(g);
     (void)plain_sel;
     int prompt_is_look_pool = !strcmp(g->queue.pending.zone, "looked_at");
     if (is_select && !prompt_is_look_pool) {
@@ -1246,7 +1246,7 @@ pool->n = 0;
         const AbilityEffect *ord_sel =
             (is_select && g->look_tx.pool_select_offered) ? g->look_tx.pending_select : NULL;
         const char *po = ord_sel ? rb_effect_extra(ord_sel, "placement_order") : NULL;
-        if (!po && g->queue.resume_eff) po = rb_effect_extra(g->queue.resume_eff, "placement_order");
+        if (!po && rb_resolver_resume_eff(g)) po = rb_effect_extra(rb_resolver_resume_eff(g), "placement_order");
         int is_deck_dest = destination &&
                            (!strcmp(destination, "deck_top") ||
                             !strcmp(destination, "deck") ||
@@ -1297,7 +1297,7 @@ look_clear_select(g);
            resume_host). The C had no arm, so LL-bp8-001-R＋'s
            「メンバーカードを1枚公開し、このメンバーの下に置いてもよい」 put the
            card into the HAND instead of under the joint card. */
-        int host2 = g->queue.resume_host;
+        int host2 = rb_resolver_resume_host(g);
         int slot = -1;
         for (int s = 0; s < RB_STAGE_SIZE; s++)
             if (player->stage[s] == host2) { slot = s; break; }
@@ -1431,10 +1431,10 @@ void rb_look_resume(GameState *g, int actor, int selected_idx, const char *desti
                     : (actor >= 0 && actor < 2 ? actor : 0);
     int discard_remaining = -1;
     const char *remainder = NULL;
-    if (g && g->queue.resume_eff) {
-        const char *value = rb_effect_extra(g->queue.resume_eff, "discard_remaining");
+    if (g && rb_resolver_resume_eff(g)) {
+        const char *value = rb_effect_extra(rb_resolver_resume_eff(g), "discard_remaining");
         if (value) discard_remaining = !strcmp(value, "true") || !strcmp(value, "1");
-        remainder = rb_effect_extra(g->queue.resume_eff, "remainder_destination");
+        remainder = rb_effect_extra(rb_resolver_resume_eff(g), "remainder_destination");
     }
     int index = selected_idx;
     rb_look_resume_indices(g, owner, &index, selected_idx < 0 ? 0 : 1,
@@ -1719,10 +1719,10 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
                          sizeof(g->queue.pending.characters[i]), "%s", names[i]);
         }
         rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
-        g->queue.resume_eff = e;
+        rb_resolver_set_resume_eff(g, e);
         rb_resolver_set_is_select(g, 0);
         rb_resolver_set_actor(g, actor);
-        g->queue.resume_host = g->queue.resume_host >= 0 ? g->queue.resume_host : actor;
+        if (rb_resolver_resume_host(g) < 0) rb_resolver_set_resume_host(g, actor);
         return;
     }
     int card_ids[RB_MAX_ZONE];
@@ -1890,7 +1890,7 @@ void rb_effect_select(GameState *g, int actor, AbilityEffect *e) {
             ch.actor = actor;
             snprintf(ch.description, sizeof(ch.description), "Choose a card type");
             rb_queue_pause_for_choice(g, &ch);
-            g->queue.resume_eff = e;
+            rb_resolver_set_resume_eff(g, e);
             g->look_tx.or_gate_issued = 1;
             return;
 #ifdef RB_PROFILE_TIGHT
@@ -1962,11 +1962,11 @@ void rb_effect_select(GameState *g, int actor, AbilityEffect *e) {
                       sizeof(g->queue.pending.filter_group), "%s", grp);
     rb_resolver_set_filter_group(g, g->queue.pending.filter_group);
     rb_resolver_set_filter_heart(g, g->queue.pending.filter_heart);
-    rb_resolver_set_resume_mode(g, RB_RESUME_LOOK_POOL); g->queue.resume_eff = e;
+    rb_resolver_set_resume_mode(g, RB_RESUME_LOOK_POOL); rb_resolver_set_resume_eff(g, e);
     rb_resolver_set_is_select(g, 1);
     look_park_select(g, e);
     g->look_tx.pool_select_offered = 0;
-    rb_resolver_set_actor(g, actor); g->queue.resume_host = g->queue.resume_host >= 0 ? g->queue.resume_host : actor;
+    rb_resolver_set_actor(g, actor); if (rb_resolver_resume_host(g) < 0) rb_resolver_set_resume_host(g, actor);
 }
 
 /* -- execute_look_and_select -- */
@@ -2403,7 +2403,7 @@ static void look_discard_unmatched(GameState *g, int owner, AbilityEffect *paren
     pool->n = 0;
     if (parent && parent->followup_action)
         rb_execute_effect_ex(g, owner, parent->followup_action,
-                             g->queue.resume_host >= 0 ? g->queue.resume_host : -1);
+                             rb_resolver_resume_host(g) >= 0 ? rb_resolver_resume_host(g) : -1);
 }
 
 void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
@@ -2452,7 +2452,7 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
             snprintf(ch.description, sizeof(ch.description), "Choose a card type");
             rb_queue_pause_for_choice(g, &ch);
             g->look_tx.or_parent = e;
-            g->queue.resume_eff = e;
+            rb_resolver_set_resume_eff(g, e);
             return;
 #ifdef RB_PROFILE_TIGHT
 #undef ch
@@ -2462,7 +2462,7 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
     /* The answer decides the type filter; apply it to a shallow owned copy so
        the decoded tree stays untouched (look.rs::handle_or_card_types).
        PERSISTENT, not a stack local: below, select_action (possibly this copy)
-       is parked into g->queue.resume_eff and g->look_tx.pending_select, which are
+       is parked into rb_resolver_resume_eff(g) and g->look_tx.pending_select, which are
        read on a LATER resume -- after this frame is gone. A stack copy left
        those slots pointing at dead stack, which is the RB_MAX_ZONE=128 crash
        (resume_eff's extras read as garbage). One prompt is parked at a time. */
@@ -2556,12 +2556,12 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
     g->look_tx.reprompt_followup = e->followup_action;
     rb_queue_pause_for_choice(g, &g->queue.pending);
     rb_resolver_set_resume_mode(g, RB_RESUME_LOOK_POOL);
-    g->queue.resume_eff = select_action;
+    rb_resolver_set_resume_eff(g, select_action);
     rb_resolver_set_is_select(g, 1);
     look_park_select(g, select_action);
     g->look_tx.pool_select_offered = 1;
     rb_resolver_set_actor(g, actor);
-    g->queue.resume_host = g->queue.resume_host >= 0 ? g->queue.resume_host : -1;
+    if (rb_resolver_resume_host(g) < 0) rb_resolver_set_resume_host(g, -1);
     if (sel_keep) rb_effect_keep_unpin(&g->seq_keep, sel_keep);
 }
 
@@ -2583,7 +2583,7 @@ void rb_look_resume_or_gate(GameState *g, int actor)
         /* Rust handle_choice_string_store only stores the chosen type and
            calls resume_pending_actions; no pending action is parked for a
            move_cards effect, so the move is not re-executed (PR027 trace). */
-        g->queue.resume_eff = NULL;
+        rb_resolver_set_resume_eff(g, NULL);
     }
     g->look_tx.or_resume = 0;
     g->look_tx.or_parent = NULL;

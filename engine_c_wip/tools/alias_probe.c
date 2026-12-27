@@ -120,7 +120,7 @@ static void ap_check_slots(const AbilityEffect *root)
     ap_frees_with_prompt++;
 
     const AbilityEffect *s;
-    if ((s = ap_g->queue.resume_eff) && subtree_contains(root, s))
+    if ((s = rb_resolver_resume_eff(ap_g)) && subtree_contains(root, s))
         ap_report("queue.resume_eff", s, root);
     if ((s = ap_g->queue.resume_after_look) && subtree_contains(root, s))
         ap_report("queue.resume_after_look", s, root);

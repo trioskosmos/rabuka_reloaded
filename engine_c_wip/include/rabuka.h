@@ -1787,6 +1787,8 @@ typedef struct RbResolverInFlight {
     int16_t sub_choice_created;
     int     spawn_target;
     int8_t  discard_order_any;
+    AbilityEffect *resume_eff;
+    int     resume_host;
 } RbResolverInFlight;
 
 typedef struct RbResolverAwaiting {
@@ -1931,6 +1933,10 @@ int                rb_resolver_actor(const struct GameState *g);
 void               rb_resolver_set_actor(struct GameState *g, int actor);
 RbResumeRoute      rb_resolver_resume_mode(const struct GameState *g);
 void               rb_resolver_set_resume_mode(struct GameState *g, RbResumeRoute mode);
+AbilityEffect     *rb_resolver_resume_eff(const struct GameState *g);
+void               rb_resolver_set_resume_eff(struct GameState *g, AbilityEffect *eff);
+int                rb_resolver_resume_host(const struct GameState *g);
+void               rb_resolver_set_resume_host(struct GameState *g, int host);
 
 typedef struct {
     /* int16_t: card ids are < RB_MAX_CARD_IDS (4096), costs/enums/indices are
@@ -2243,8 +2249,8 @@ typedef struct {
     /* choice-resume continuation: when an effect node emits a choice it stores
        itself here so rb_resume_with_choice can re-enter handle_action for that
        node (applying the selection) instead of re-traversing its children. */
-    AbilityEffect *resume_eff;
-    int      resume_host;
+    /* resume_eff / resume_host moved into RbResolverState.in_flight
+       (per-entry ownership) from these shared queue scratch fields. */
     /* resume_actor moved into RbResolverState.session.actor (per-entry). */
     /* DEDICATED slot for the success-zone replacement card, added 2026-10-05.
      *

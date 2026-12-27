@@ -162,8 +162,8 @@ static int gain_target(const GameState *g, int actor, const AbilityEffect *e) {
     if (!target || !strcmp(target, "self") || !strcmp(target, "activating_card")) {
         if (g->activating_card >= 0) return g->activating_card;
     }
-    if (g->queue.resume_host >= 0 && target_actor == actor)
-        return g->queue.resume_host;
+    if (rb_resolver_resume_host(g) >= 0 && target_actor == actor)
+        return rb_resolver_resume_host(g);
     for (int i = 0; i < RB_STAGE_SIZE; i++) {
         if (g->p[target_actor].stage[i] != RB_EMPTY_SLOT) return g->p[target_actor].stage[i];
     }

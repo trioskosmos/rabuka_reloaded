@@ -2192,7 +2192,7 @@ int rb_play_time_cost_hook(GameState *g, int pl, int card_id, int hand_idx,
    answer 1 = accept, anything else (0 or skip) = decline. */
 static void ptc_close_prompt_queue(GameState *g) {
     rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
-    g->queue.resume_eff = NULL;
+    rb_resolver_set_resume_eff(g, NULL);
     g->queue.auto_ability = 0;
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
         g->queue.state = RB_QUEUE_RESOLVING;

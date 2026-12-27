@@ -122,8 +122,8 @@ int rb_move_handle_order_selection(GameState *g, const char *selected)
    and could never match with a cause of card 0. */
 static void pos_swap_with_cause(GameState *g, int a, int src_idx, int b, int dst_idx) {
     int saved = g->activating_card;
-    if (g->queue.resume_host >= 0 && saved <= 0)
-        g->activating_card = g->queue.resume_host;
+    if (rb_resolver_resume_host(g) >= 0 && saved <= 0)
+        g->activating_card = rb_resolver_resume_host(g);
     rb_record_stage_position_swap(g, a, src_idx, b, dst_idx);
     g->activating_card = saved;
 }
@@ -248,7 +248,7 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
                center stays). The old code used the host's own area as the
                destination, so the opponent member moved to the wrong side. */
             int host_area = -1;
-            int host = g->queue.resume_host;
+            int host = rb_resolver_resume_host(g);
             for (int i = 0; i < RB_STAGE_SIZE; i++)
                 if (host >= 0 && g->p[actor].stage[i] == host) host_area = i;
             int dst_idx = (host_area >= 0) ? (RB_STAGE_SIZE - 1 - host_area) : 1;
@@ -580,7 +580,7 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
         char pending_area[16];
         int had_area = rb_selection_area_take(g, pending_area, sizeof(pending_area));
         (void)had_area;
-        choice_apply_position_destination(g, pl, g->queue.resume_host, dst_idx);
+        choice_apply_position_destination(g, pl, rb_resolver_resume_host(g), dst_idx);
     }
     /* choice.rs:3214 — the stored area is spent. */
     rb_selection_area_take(g, NULL, 0);
@@ -593,8 +593,8 @@ void rb_resolver_apply_effect_modification(RbAbilityResolver *self, GameState *g
                                             void (*modifier)(AbilityEffect *)) {
     if (!self || !g) return;
     rb_resolver_clear_choice_state(self);
-    if (g->queue.resume_eff && modifier) {
-        modifier(g->queue.resume_eff);
+    if (rb_resolver_resume_eff(g) && modifier) {
+        modifier(rb_resolver_resume_eff(g));
     }
     rb_resolver_resume_pending_actions(self);
 }
@@ -610,7 +610,7 @@ void rb_resolver_handle_primary_alternative(RbAbilityResolver *self, GameState *
         Ability ab; 
         if (rb_decode_card_ability((uint32_t)g->queue.entries[cur].card_id, g->queue.entries[cur].ability_idx, &ab)==1) {
             if (ab.effect && ab.effect->alternative_condition) {
-                int passed = rb_eval_condition_for_host(g, choice_master_seat(g, g->active), g->queue.resume_host, ab.effect->alternative_condition);
+                int passed = rb_eval_condition_for_host(g, choice_master_seat(g, g->active), rb_resolver_resume_host(g), ab.effect->alternative_condition);
                 self->conditional_choice = passed ? 0 : 1;
             }
             rb_free_ability(&ab);
@@ -619,12 +619,12 @@ void rb_resolver_handle_primary_alternative(RbAbilityResolver *self, GameState *
     /* if pending_choice was primary/alternative, clear and resume */
     if (self->conditional_choice==0) {
         /* primary branch */
-        if (g->queue.resume_eff && g->queue.resume_eff->primary_effect) {
-            rb_execute_effect_ex(g, choice_master_seat(g, g->active), g->queue.resume_eff->primary_effect, g->queue.resume_host);
+        if (rb_resolver_resume_eff(g) && rb_resolver_resume_eff(g)->primary_effect) {
+            rb_execute_effect_ex(g, choice_master_seat(g, g->active), rb_resolver_resume_eff(g)->primary_effect, rb_resolver_resume_host(g));
         }
     } else {
-        if (g->queue.resume_eff && g->queue.resume_eff->alternative_effect) {
-            rb_execute_effect_ex(g, choice_master_seat(g, g->active), g->queue.resume_eff->alternative_effect, g->queue.resume_host);
+        if (rb_resolver_resume_eff(g) && rb_resolver_resume_eff(g)->alternative_effect) {
+            rb_execute_effect_ex(g, choice_master_seat(g, g->active), rb_resolver_resume_eff(g)->alternative_effect, rb_resolver_resume_host(g));
         }
     }
     rb_resolver_clear_choice_state_and_resume(self);
@@ -650,10 +650,10 @@ void rb_resolver_handle_position_destination(RbAbilityResolver *self, GameState 
         return;
     }
     /* apply via resume_position_change which handles baton/formation logic */
-    if (g->queue.resume_eff) {
+    if (rb_resolver_resume_eff(g)) {
         /* record formation plan for sequential position changes */
         if (self->n_formation_plan < RB_STAGE_SIZE) self->formation_plan[self->n_formation_plan++] = idx;
-        rb_resume_position_change(g, actor, g->queue.resume_eff, g->queue.resume_host, idx);
+        rb_resume_position_change(g, actor, rb_resolver_resume_eff(g), rb_resolver_resume_host(g), idx);
         /* if more position changes remain, keep pending */
         if (g->queue.has_pending) return;
     } else {
@@ -667,7 +667,7 @@ void rb_resolver_handle_position_destination(RbAbilityResolver *self, GameState 
            move, with the resolver's host standing in for
            `session.activating_card_id` (position.rs:1074-1079). */
         if (self->n_formation_plan < RB_STAGE_SIZE) self->formation_plan[self->n_formation_plan++] = idx;
-        choice_apply_position_destination(g, actor, g->queue.resume_host, idx);
+        choice_apply_position_destination(g, actor, rb_resolver_resume_host(g), idx);
     }
     rb_resolver_clear_choice_state_and_resume(self);
 }
@@ -692,7 +692,7 @@ void rb_resolver_handle_double_baton_touch(GameState *g, const char *selected) {
     /* Play-path prompt (engine.c rb_play_member_ex, route SELECT_TARGET):
        the arriving card is in hand and parked in resume_host, and the answer
        is an option index into rb_complete_double_baton's pair list. */
-    if (g->queue.resume_host >= 0) {
+    if (rb_resolver_resume_host(g) >= 0) {
         int pair = selected ? atoi(selected) : -1;
         if (pair < 0) {
             /* skip: no double baton replacement */
@@ -906,7 +906,7 @@ void rb_resolver_handle_heart_color_selection(RbAbilityResolver *self, GameState
                 /* activating_card is unreliable on a continuation (documented
                    across this port); the parked host is the same card. */
                 int ovr_cid = g->activating_card >= 0 ? g->activating_card
-                                                      : g->queue.resume_host;
+                                                      : rb_resolver_resume_host(g);
                 if (ovr_cid >= 0)
                     rb_mods_set_heart_override(&g->mods, ovr_cid,
                                                g->queue.selected_heart_color,
@@ -968,7 +968,7 @@ void rb_resolver_handle_choice_condition(RbAbilityResolver *self, GameState *g, 
         Ability ab;
         if (rb_decode_card_ability((uint32_t)g->queue.entries[cur].card_id, g->queue.entries[cur].ability_idx, &ab)==1) {
             if (ab.effect && ab.effect->condition) {
-                int passed = rb_eval_condition_for_host(g, choice_master_seat(g, g->active), g->queue.resume_host, ab.effect->condition);
+                int passed = rb_eval_condition_for_host(g, choice_master_seat(g, g->active), rb_resolver_resume_host(g), ab.effect->condition);
                 /* if condition now fails, drop pending actions */
                 if (!passed) {
                     g->queue.has_pending=0;
@@ -981,14 +981,14 @@ void rb_resolver_handle_choice_condition(RbAbilityResolver *self, GameState *g, 
     /* continue with selected branch */
     if (self->conditional_choice) {
         /* true branch: execute primary effect */
-        if (g->queue.resume_eff && g->queue.resume_eff->primary_effect) {
-            rb_execute_effect_ex(g, choice_master_seat(g, g->active), g->queue.resume_eff->primary_effect, g->queue.resume_host);
+        if (rb_resolver_resume_eff(g) && rb_resolver_resume_eff(g)->primary_effect) {
+            rb_execute_effect_ex(g, choice_master_seat(g, g->active), rb_resolver_resume_eff(g)->primary_effect, rb_resolver_resume_host(g));
             if (g->queue.has_pending) return;
         }
     } else {
         /* false branch: alternative */
-        if (g->queue.resume_eff && g->queue.resume_eff->alternative_effect) {
-            rb_execute_effect_ex(g, choice_master_seat(g, g->active), g->queue.resume_eff->alternative_effect, g->queue.resume_host);
+        if (rb_resolver_resume_eff(g) && rb_resolver_resume_eff(g)->alternative_effect) {
+            rb_execute_effect_ex(g, choice_master_seat(g, g->active), rb_resolver_resume_eff(g)->alternative_effect, rb_resolver_resume_host(g));
             if (g->queue.has_pending) return;
         }
     }

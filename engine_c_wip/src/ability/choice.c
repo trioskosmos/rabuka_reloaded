@@ -846,7 +846,7 @@ int rb_resolver_finalize_choice(RbAbilityResolver *self) {
                cost_paid made rb_queue_try_auto_order_prompt skip it and
                silently resolve two tied abilities with no SelectAutoAbility
                ordering prompt. */
-            int rw_host = gs->queue.resume_host;
+            int rw_host = rb_resolver_resume_host(gs);
             if (rw_host >= 0 && e->card_id >= 0 && rw_host != e->card_id) {
                 if (getenv("RB_DRAIN_TRACE"))
                     RB_DEBUG_LOG( "[FINALIZE_COST_PAID_SKIP] cur=%d cid=%d ab=%d host=%d\n",
@@ -866,7 +866,7 @@ int rb_resolver_finalize_choice_with_ctx(RbAbilityResolver *self, void *ctx) {
 /* --- reveal_selected_looked_at (choice.rs:230) --- */
 void rb_resolver_reveal_selected_looked_at(GameState *g, const int *indices, int n_indices) {
     if (!g || !indices || n_indices <= 0) return;
-    int source = g->queue.resume_host >= 0 ? g->queue.resume_host : rb_resolver_source_card_id(g);
+    int source = rb_resolver_resume_host(g) >= 0 ? rb_resolver_resume_host(g) : rb_resolver_source_card_id(g);
     int looked_owner = choice_pending_seat(g, 0);
     for (int i = 0; i < n_indices; i++) {
         int idx = indices[i];
@@ -1053,7 +1053,7 @@ void choice_store_area_select(RbAbilityResolver *self, GameState *g,
 {
     if (!g) return;
     int pl = choice_pending_seat(g, 0);
-    int activating = g->queue.resume_host;
+    int activating = rb_resolver_resume_host(g);
     char valid[3][8];
     int nv = choice_offered_areas(g, pl, activating, valid);
     int idx = -1;

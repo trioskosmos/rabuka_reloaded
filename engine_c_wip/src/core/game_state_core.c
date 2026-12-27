@@ -1303,7 +1303,7 @@ void rb_game_destroy(GameState *g) {
        rb_queue_clear memsets the queue. */
     AbilityEffect *ambig[4] = {
         g->queue.deferred,
-        g->queue.resume_eff,
+        rb_resolver_resume_eff(g),
         rb_resolver_after_look(g),
         g->queue.target_selection_eff,
     };

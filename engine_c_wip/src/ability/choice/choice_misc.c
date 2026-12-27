@@ -28,9 +28,9 @@ void rb_resolver_handle_energy_zone_selection(GameState *g, int actor, const int
                 g->queue.entries[g->queue.cur].optional_cost_result = 0;
         } else {
             int activating_pos = -1;
-            if (g->queue.resume_host >= 0) {
+            if (rb_resolver_resume_host(g) >= 0) {
                 for (int i = 0; i < RB_STAGE_SIZE; i++) {
-                    if (P->stage[i] == g->queue.resume_host) { activating_pos = i; break; }
+                    if (P->stage[i] == rb_resolver_resume_host(g)) { activating_pos = i; break; }
                 }
             }
             int target_index = -1;

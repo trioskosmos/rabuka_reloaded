@@ -554,10 +554,10 @@ int rb_move_under_member_pos(GameState *g, int pl) {
     if (!g) return -1;
     RbPlayer *P = &g->p[pl];
     int act = g->activating_card;
-    if (act < 0) act = g->queue.resume_host;
+    if (act < 0) act = rb_resolver_resume_host(g);
     if (getenv("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[UNDER_POS] pl=%d act=%d host=%d stage=[%d %d %d]\n",
-                pl, g->activating_card, g->queue.resume_host,
+                pl, g->activating_card, rb_resolver_resume_host(g),
                 P->stage[0], P->stage[1], P->stage[2]);
     /* placement.rs:210-215 — the activating card's own area wins. */
     if (act >= 0)
@@ -565,7 +565,7 @@ int rb_move_under_member_pos(GameState *g, int pl) {
             if (P->stage[i] == act) {
                 if (getenv("RB_MOVE_DEBUG"))
                     RB_DEBUG_LOG( "[UNDER_POS] pl=%d act=%d host=%d area=%d (activating)\n",
-                            pl, g->activating_card, g->queue.resume_host, i);
+                            pl, g->activating_card, rb_resolver_resume_host(g), i);
                 return i;
             }
     /* placement.rs:216 — else the last recently-moved card still on stage. */
@@ -574,12 +574,12 @@ int rb_move_under_member_pos(GameState *g, int pl) {
             if (P->stage[i] == g->recently_moved[m]) {
                 if (getenv("RB_MOVE_DEBUG"))
                     RB_DEBUG_LOG( "[UNDER_POS] pl=%d act=%d host=%d area=%d (recently_moved=%d)\n",
-                            pl, g->activating_card, g->queue.resume_host, i, g->recently_moved[m]);
+                            pl, g->activating_card, rb_resolver_resume_host(g), i, g->recently_moved[m]);
                 return i;
             }
     if (getenv("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[UNDER_POS] pl=%d act=%d host=%d area=-1 (fallback)\n",
-                pl, g->activating_card, g->queue.resume_host);
+                pl, g->activating_card, rb_resolver_resume_host(g));
     return -1;
 }
 
@@ -705,7 +705,7 @@ int rb_move_looked_at_matches(GameState *g, int cid, AbilityEffect *e) {
     if (chars && !rb_card_matches_characters(cid, &chars, 1)) return 0;
     const char *excluded = rb_effect_extra(e, "exclude_characters");
     if (excluded && rb_card_matches_characters(cid, &excluded, 1)) return 0;
-    int limit = rb_resolver_resume_mode(g) == RB_RESUME_CONTINUE_SIBLINGS && g->queue.resume_eff == e ?
+    int limit = rb_resolver_resume_mode(g) == RB_RESUME_CONTINUE_SIBLINGS && rb_resolver_resume_eff(g) == e ?
                 g->queue.pending.cost_limit : rb_move_resolve_cost_limit_reference(g, e);
     const char *op = rb_effect_extra(e, "cost_limit_operator");
     if (!op) op = rb_effect_extra(e, "cost_operator");
@@ -765,7 +765,7 @@ static const char *move_zone_label(const char *zone) {
  *   - no cost_limit / cost_total / characters, so the answer could not re-apply
  *     the prompt's own filter;
  *   - no resume context, so `queue.resume_eff` stayed NULL and the
- *     `g->queue.resume_eff->destination` fallback those two lines already
+ *     `rb_resolver_resume_eff(g)->destination` fallback those two lines already
  *     guard on could never fire, and the producing effect could not be re-read.
  * That is why only the looked_at family ever completed.
  *
@@ -870,7 +870,7 @@ static void rb_move_prompt_carry_resume_context(GameState *g, int actor,
        (choice.rs:1082). Every other zone this prompt is built for is answered by
        the generic SelectCard dispatch, which reads exactly the resume_eff /
        resume_actor / destination parked just above. */
-    g->queue.resume_eff = e;
+    rb_resolver_set_resume_eff(g, e);
     rb_resolver_set_actor(g, actor);
     if (!strcmp(zone, "looked_at")) rb_resolver_set_resume_mode(g, RB_RESUME_CONTINUE_SIBLINGS);
 }
@@ -2910,7 +2910,7 @@ int rb_move_place_card_with_stage_choice(
             rb_queue_restamp_choice_seat(g);
             rb_resolver_set_resume_mode(g, RB_RESUME_POSITION);
             rb_resolver_set_actor(g, actor);
-            g->queue.resume_host = card_id;
+            rb_resolver_set_resume_host(g, card_id);
             if (state_change && *state_change)
                 rb_resolver_set_move_state(g, state_change);
             if (source_zone && *source_zone)
@@ -2954,7 +2954,7 @@ int rb_move_place_card_with_stage_choice(
                choice kind, which is what Rust's match on the Choice does. */
             rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
             rb_resolver_set_actor(g, actor);
-            g->queue.resume_host = card_id;
+            rb_resolver_set_resume_host(g, card_id);
             /* The answer arm (choice.c:2391-2405) identifies this prompt by
                "under_member" in pending.target and resolves the seat from
                target_player_id. Parking only the seat in `target` made that arm
@@ -2993,7 +2993,7 @@ int rb_move_place_card_with_stage_choice(
             int hosts[3];
             hosts[0] = host_cid;
             hosts[1] = g->activating_card;
-            hosts[2] = g->queue.resume_host;
+            hosts[2] = rb_resolver_resume_host(g);
             for (int t = 0; t < 3 && pos_to_use < 0; t++) {
                 if (hosts[t] < 0) continue;
                 for (int i = 0; i < RB_STAGE_SIZE; i++)
@@ -3125,7 +3125,7 @@ void rb_move_prompt_deck_top_or_bottom(GameState *g, int actor, int card_id,
         int seat = rb_resolve_target_player(g, target && *target ? target : "self");
         if (seat >= 0 && seat <= 1) rb_resolver_set_actor(g, seat);
     }
-    g->queue.resume_host = card_id;
+    rb_resolver_set_resume_host(g, card_id);
     /* The routing key is the is_deck_placement flag set above (read by the
        mode==1 answer arm); `target` carries Rust's own label. The seat goes to
        target_player_id, where every other prompt keeps it. */
@@ -4324,7 +4324,7 @@ void rb_move_handle_select_cards_looked_at(
     GameState *g, int actor, const int *indices, int n_indices,
     const char *ctx_destination, int ctx_discard_remaining) {
     if (!g || n_indices < 0 || (n_indices > 0 && !indices)) return;
-    AbilityEffect *e = g->queue.resume_eff;
+    AbilityEffect *e = rb_resolver_resume_eff(g);
     int mode = rb_resolver_resume_mode(g);
     int pl = mode == 6 ? rb_resolver_draw_target(g) : actor;
     if (pl < 0 || pl > 1) return;
@@ -4393,7 +4393,7 @@ void rb_move_handle_select_cards_looked_at(
     }
     rb_clear_pending_choice(g);
     rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
-    g->queue.resume_eff = NULL;
+    rb_resolver_set_resume_eff(g, NULL);
     rb_recalc_constants(g);
 }
 
@@ -4576,9 +4576,9 @@ int rb_flat_native_move(GameState *g, int actor, int host_cid,
             g->queue.pending.filtered_indices[i] = filtered[i];
 
         rb_resolver_set_resume_mode(g, RB_RESUME_FLAT_ISA);
-        g->queue.resume_eff = NULL;
+        rb_resolver_set_resume_eff(g, NULL);
         rb_resolver_set_actor(g, pl);
-        g->queue.resume_host = host_cid;
+        rb_resolver_set_resume_host(g, host_cid);
         rb_resolver_set_draw_count(g, (int)global_aidx);
         rb_resolver_set_draw_target(g, (int)next_pc);
         rb_resolver_set_draw_self_id(g, (int)move_id);
@@ -4780,7 +4780,7 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
             rb_queue_pause_for_choice(g, &ch);
             g->look_tx.or_parent = e;
             g->look_tx.or_gate_issued = 1;
-            g->queue.resume_eff = e;
+            rb_resolver_set_resume_eff(g, e);
             rb_resolver_set_actor(g, actor);
             return;
 #ifdef RB_PROFILE_TIGHT
@@ -4960,7 +4960,7 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
                         i, n, cid, source ? source : "-", destination,
                         e->is_optional ? 1 : 0, e->target ? e->target : "-", raw_count);
             rb_move_prompt_deck_top_or_bottom(g, actor, cid, e->target, source, e->is_optional);
-            g->queue.resume_eff = e;
+            rb_resolver_set_resume_eff(g, e);
             rb_resolver_set_actor(g, actor);
             return;
         } else if (!strcmp(destination, "energy_zone") &&
@@ -5029,7 +5029,7 @@ int rb_move_resolve_source_looked_at(GameState *g, int actor, AbilityEffect *e, 
         g->n_recently_moved = 0;
         rb_resolver_moved_clear(g);
         rb_resolver_set_resume_mode(g, RB_RESUME_CONTINUE_SIBLINGS);
-        g->queue.resume_eff = e;
+        rb_resolver_set_resume_eff(g, e);
         rb_resolver_set_actor(g, actor);
         rb_resolver_set_draw_target(g, pl);
         rb_resolver_set_draw_count(g, take);

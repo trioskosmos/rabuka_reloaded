@@ -2705,7 +2705,7 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
                 const AbilityEffect *follow = NULL;
                 if (g->activation_act && g->activation_act->n_child >= 2)
                     follow = g->activation_act->child[1];
-                if (!follow) follow = g->queue.resume_eff;
+                if (!follow) follow = rb_resolver_resume_eff(g);
                 if (!follow) follow = g->queue.deferred;
                 effect_uses_selected = follow && effect_uses_selected_cards(follow);
             }
@@ -3867,9 +3867,9 @@ int rb_cost_pay_parked_choice(GameState *g, int idx)
        the answer path's parked host is the faithful stand-in -- published for
        the duration of the payment exactly as resolver.rs:1161 keeps it. */
     int saved_act = g->activating_card;
-    if (g->queue.resume_host >= 0) {
-        g->activating_card = g->queue.resume_host;
-        g->cost_tx.deferred_host = g->queue.resume_host;
+    if (rb_resolver_resume_host(g) >= 0) {
+        g->activating_card = rb_resolver_resume_host(g);
+        g->cost_tx.deferred_host = rb_resolver_resume_host(g);
     }
     /* One shot: the option is the whole answer to this prompt. */
     g->cost_tx.choice_armed = 0;

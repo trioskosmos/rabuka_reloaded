@@ -174,7 +174,7 @@ void choice_record_pay_skip_decline(GameState *g)
    hand-SELECTION arm: the cost card was never moved to the waitroom.
 
    Reconstruct the entry the loop skipped. The loop publishes the ability's
-   EFFECT as the choice's continuation and the card as g->queue.resume_host
+   EFFECT as the choice's continuation and the card as rb_resolver_resume_host(g)
    (engine.c:1118-1121), so the ability being resolved is the 登場/バトンタッチ
    ability of resume_host — the same ability index the reacher would have
    queued. Require that the pending choice is a hand SelectCard that this
@@ -182,7 +182,7 @@ void choice_record_pay_skip_decline(GameState *g)
    same card is never mistaken for the cost. */
 static int choice_debut_cost_action(GameState *g, const RbChoice *ch, char *out_act, int outlen)
 {
-    int host = g->queue.resume_host;
+    int host = rb_resolver_resume_host(g);
     if (host < 0 || !ch) return 0;
     if (ch->kind != RB_CHOICE_SELECT_CARD) return 0;
     if (!ch->zone[0] || strcmp(ch->zone, "hand") != 0) return 0;
@@ -239,8 +239,8 @@ void choice_hand_cost_destination(GameState *g, const RbChoice *ch,
             }
         }
     }
-    if (!out[0] && g->queue.resume_host >= 0) {
-        int host = g->queue.resume_host;
+    if (!out[0] && rb_resolver_resume_host(g) >= 0) {
+        int host = rb_resolver_resume_host(g);
         int n = rb_card_num_abilities((uint32_t)host);
         for (int i = 0; i < n && !out[0]; i++) {
             Ability ab;

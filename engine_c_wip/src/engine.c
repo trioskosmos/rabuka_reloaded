@@ -527,7 +527,7 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
        the answer arrived resume_host was -1, so rb_move_handle_select_position
        got card_id -1 and placed nothing. Rust publishes activating_card once
        per resolution, not per nested effect call. */
-    if (!rb_has_pending_choice(g)) g->queue.resume_host = host_cid;
+    if (!rb_has_pending_choice(g)) rb_resolver_set_resume_host(g, host_cid);
     /* Single-runner convergence (2026-12-26): no raw resume_parent park guard. */
     /* Bound recursion: a deeply-nested effect tree (or a chain of ability effects
         that move/activate members) can recurse through this fn and overflow the
@@ -630,7 +630,7 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
             if (e->n_child - i - 1 > 0)
                 rb_queue_park_sequential_tail(g, e->child + i + 1,
                                               e->n_child - i - 1);
-            if (g->queue.resume_host < 0) g->queue.resume_host = host_cid;
+            if (rb_resolver_resume_host(g) < 0) rb_resolver_set_resume_host(g, host_cid);
             s_exec_depth--;
             return;
         }
@@ -778,8 +778,8 @@ static int effect_is_double_baton(const AbilityEffect *e) {
 int rb_complete_double_baton(GameState *g, int selected_pair) {
     if (!g || selected_pair < 0) return 0;
     int actor = g->queue.has_pending ? g->queue.pending.actor : g->active;
-    if (actor < 0 || actor > 1 || !g->queue.resume_host) return 0;
-    int card = g->queue.resume_host;
+    if (actor < 0 || actor > 1 || !rb_resolver_resume_host(g)) return 0;
+    int card = rb_resolver_resume_host(g);
     RbPlayer *P = &g->p[actor];
     int eligible[RB_STAGE_SIZE];
     int n = 0;
@@ -1081,7 +1081,7 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                 rb_emit_choice(g, pl, RB_CHOICE_SELECT_TARGET, NULL, NULL, pairs, 1, "double_baton_touch");
                 rb_queue_pause_for_choice(g, &g->queue.pending);
                 rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
-                g->queue.resume_host = cid;
+                rb_resolver_set_resume_host(g, cid);
                 rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_TARGET);
                 rb_resolver_set_actor(g, pl);
                 g->play_depth--;
@@ -1477,8 +1477,8 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                     cost_skipped = rb_cost_optional_skipped(g);
                     if (rb_has_pending_choice(g) && ab.effect) {
                         g->queue.deferred = ab.effect;
-                        g->queue.resume_host = card;
-                        g->queue.resume_eff = ab.effect;
+                        rb_resolver_set_resume_host(g, card);
+                        rb_resolver_set_resume_eff(g, ab.effect);
                         /* This inline resolution has NO queue entry, so
                            rb_entry_cost() is NULL when the pay/skip gate is
                            answered and rb_handle_optional_cost_payment would

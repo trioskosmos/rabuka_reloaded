@@ -464,8 +464,8 @@ static void choice_answer_select_target(RbAnswerCtx *c)
        prompt: choice.rs:2856-2907 reads `steps.first()` AFTER the answer
        and applies it with set_chosen_target, and the C's twin is the
        `self_or_opponent` arm at choice.c:3855-3870, which reads
-       `g->queue.resume_eff` for the seat and for the child it parks with
-       rb_queue_set_pending_actions. `g->queue.resume_eff = NULL` below the
+       `rb_resolver_resume_eff(g)` for the seat and for the child it parks with
+       rb_queue_set_pending_actions. `rb_resolver_resume_eff(g) = NULL` below the
        `rb_clear_pending_choice` call (choice.c:4795) ran BEFORE this
        dispatch, so the branch always read NULL and could never fire:
        neither rb_set_chosen_target nor rb_queue_set_pending_actions reached
@@ -486,7 +486,7 @@ static void choice_answer_select_target(RbAnswerCtx *c)
         int restore = (eff != NULL && saved_pending.target[0] &&
                        (!strcmp(saved_pending.target, "self_or_opponent") ||
                         !strcmp(saved_pending.target, "selfOrOpponent")));
-        if (restore) g->queue.resume_eff = eff;
+        if (restore) rb_resolver_set_resume_eff(g, eff);
         /* A change_state optional gate (state.c; Rust change_state.rs:
            583 emit_pay_skip_gate with ChoiceRoute::ChangeState): option
            0 is the REFUSAL, option 1 accepts. Rust re-runs the saved
@@ -566,7 +566,7 @@ static void choice_answer_select_target(RbAnswerCtx *c)
            eff in the move step, this line nulled it, and the looked_at
            answer then ran with eff=NULL -- the card went to hand
            instead of the waitroom). A new context must survive. */
-        if (restore && g->queue.resume_eff == eff) g->queue.resume_eff = NULL;
+        if (restore && rb_resolver_resume_eff(g) == eff) rb_resolver_set_resume_eff(g, NULL);
     }
     /* Inline activation: the pay/skip answer above can raise the COST's
        own target prompt (a wait-cost member selection). The deferred
@@ -668,7 +668,7 @@ static void choice_answer_position(RbAnswerCtx *c)
     int cont_from = c->cont_from;
     /* The same handler as the mode==1 park above — one twin, one place.
        The old body read the parked seat/zone/state off
-       `g->queue.resume_eff`, which the position producer never sets (and
+       `rb_resolver_resume_eff(g)`, which the position producer never sets (and
        which the prompt's own answer path may already have freed), and it
        handed the ANSWER INDEX to the handler as the position NAME, so
        rb_stage_position_index("0") was -1 and the card fell to hand. */
@@ -838,7 +838,7 @@ static int choice_mode_look_pool(RbResumeCtx *c)
            resume_with_choice: the ability terminates and no continuation
            runs. Report it with the C's negative return. */
         rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
-        g->queue.resume_eff = NULL;
+        rb_resolver_set_resume_eff(g, NULL);
         g->queue.state = RB_QUEUE_IDLE;
         return -1;
     }
@@ -1101,7 +1101,7 @@ static int choice_mode_keep_shuffle(RbResumeCtx *c)
        routed here, the energy never left the zone and the
        conditional_alternative never ran). draw.c sets the phase before the
        C6 prompt can be answered. */
-    /* `eff` (g->queue.resume_eff) is NOT passed on: the node that raised the
+    /* `eff` (rb_resolver_resume_eff(g)) is NOT passed on: the node that raised the
        prompt is decoded on the trigger handler's stack and is dead here, so
        forwarding it dereferences freed stack. Phases 1/2 read their keep-N
        count from g->keep_shuffle_under_count instead (draw.c). */
@@ -1442,8 +1442,8 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                     : choice_master_seat(g, g->active);
     RbResumeRoute mode = rb_resolver_resume_mode(g);
     int is_select = rb_resolver_is_select(g);
-    AbilityEffect *eff = g->queue.resume_eff;
-    int host = g->queue.resume_host;
+    AbilityEffect *eff = rb_resolver_resume_eff(g);
+    int host = rb_resolver_resume_host(g);
     int replacement_actor = rb_resolver_actor(g);
     /* Capture the deferred effect BEFORE clearing the queue (clearing nulls it). */
     AbilityEffect *def = g->queue.deferred;
@@ -1538,7 +1538,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
             g->queue.state = RB_QUEUE_AWAITING_CHOICE;
         } else {
             rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
-            g->queue.resume_eff = NULL;
+            rb_resolver_set_resume_eff(g, NULL);
             g->queue.state = RB_QUEUE_IDLE;
             rb_drain_ability_queue(g);
             /* Rust completes the answered entry as the resolution finishes
@@ -1584,7 +1584,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         RB_DEBUG_LOG( "[POST_CLEAR] kind=%d mode=%d sel=%d route=%d\n",
                 kind, mode, selected_idx, saved_pending.route);
     rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
-    g->queue.resume_eff = NULL;
+    rb_resolver_set_resume_eff(g, NULL);
     g->queue.auto_ability = 0;
     g->queue.state = RB_QUEUE_RESOLVING;   /* resuming / draining an ability */
     /* The effect parked with the prompt belongs to the ENTRY's ability, and Rust
@@ -1699,9 +1699,9 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
             rb_queue_complete_current(g);
         rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
-        g->queue.resume_eff = NULL;
+        rb_resolver_set_resume_eff(g, NULL);
         rb_resolver_set_actor(g, -1);
-        g->queue.resume_host = -1;
+        rb_resolver_set_resume_host(g, -1);
         rb_resolver_set_move_destination(g, NULL);
         rb_queue_set_state(&g->queue, RB_QUEUE_IDLE);
         rb_drain_ability_queue(g);
@@ -2087,7 +2087,7 @@ static int rb_resume_with_choice_indices_internal(GameState *g, const int *selec
     if (g && getenv("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[ANSWER_OUTER] saved_act=%d kind=%d target=%s host=%d\n",
                 saved_activating, g->queue.pending.kind, g->queue.pending.target,
-                g->queue.resume_host);
+                rb_resolver_resume_host(g));
     if (g) {
         if (getenv("RB_MOVE_DEBUG"))
             RB_DEBUG_LOG( "[ANSWER_ENTRY_SEL] choice_entry=%d sel_owner=%d n_sel=%d cur=%d\n",
@@ -2137,7 +2137,7 @@ static int rb_resume_with_choice_indices_internal(GameState *g, const int *selec
         if (owner_idx >= 0 && owner_idx < g->queue.n_entries)
             cid = g->queue.entries[owner_idx].card_id;
         if (cid < 0 && g->activating_card > 0) cid = g->activating_card;
-        if (cid < 0 && g->queue.resume_host >= 0) cid = g->queue.resume_host;
+        if (cid < 0 && rb_resolver_resume_host(g) >= 0) cid = rb_resolver_resume_host(g);
         if (cid >= 0) g->activating_card = cid;
     }
     int r = rb_resume_with_choice_indices_impl(g, selected_indices, n_indices);
