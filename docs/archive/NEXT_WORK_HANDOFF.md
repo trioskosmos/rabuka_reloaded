@@ -1,3 +1,9 @@
+# Archived: Next Work Handoff (superseded)
+
+**Consolidated into [../C_PORT_MASTER_PLAN.md](../C_PORT_MASTER_PLAN.md) on 2026-12-27. Historical only — do not use as an active work order or measured-state source.**
+
+---
+
 # Next Work Handoff — Active Work Order
 
 **Current status and next actions only.** Canonical details live in [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md); Trace-v2 oracle contract in [TRACE_V2_RECOMPUTE_AND_PRUNING.md](TRACE_V2_RECOMPUTE_AND_PRUNING.md); Rust defect ledger in [FINDINGS.md](FINDINGS.md); C/architecture defect ledger in [COMPLAINTS.md](../COMPLAINTS.md). Dated 2026-12-26 snapshots (old T0–T5 ranking, 4,662/332 and 4,619/375 epochs) are in [archive/HANDOFF_20261226.md](archive/HANDOFF_20261226.md) and [archive/C_PORT_DESIGN_HISTORY.md](archive/C_PORT_DESIGN_HISTORY.md) — **do not work from those numbers**.

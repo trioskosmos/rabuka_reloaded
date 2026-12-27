@@ -30,6 +30,20 @@ thread_local! {
     pub static TRACE_RESOLVE_HOOK:
         std::cell::RefCell<Option<fn(&str, Option<i16>, usize, &'static str)>> =
         const { std::cell::RefCell::new(None) };
+
+    /// Trace-v3 direct-fixture-op hooks. Tests often call
+    /// `GameState::trigger_auto_ability` / `process_pending_auto_abilities`
+    /// directly instead of through a `TestGame` wrapper; without a trace op
+    /// the resulting pending prompt was only present in a `SYNC` snapshot and
+    /// C could not replay the answer (the 411 PARTIAL traces). Enter emits
+    /// pre-state `SYNC` + `A <op>`; leave emits the post-state `S` block, only
+    /// when no traced action is already in flight.
+    pub static TRACE_DIRECT_ENTER_HOOK:
+        std::cell::RefCell<Option<fn(&crate::core::game_state::GameState, &str)>> =
+        const { std::cell::RefCell::new(None) };
+    pub static TRACE_DIRECT_LEAVE_HOOK:
+        std::cell::RefCell<Option<fn(&crate::core::game_state::GameState)>> =
+        const { std::cell::RefCell::new(None) };
 }
 
 /// Fire the Trace-v2 recompute hook (no-op outside trace mode).
@@ -92,6 +106,120 @@ pub fn trace_resolve_card(
     _card_id: i16,
     _ability_index: usize,
     _trigger: &'static str,
+) {}
+
+/// Emit the pre-state + `A <op>` line for a direct fixture call (no-op outside
+/// trace mode or while a traced action is already in flight).
+#[inline]
+#[cfg(not(feature = "no_std"))]
+pub fn trace_direct_enter(state: &crate::core::game_state::GameState, op: &str) {
+    TRACE_DIRECT_ENTER_HOOK.with(|h| {
+        if let Some(cb) = *h.borrow() {
+            cb(state, op);
+        }
+    });
+}
+#[cfg(feature = "no_std")]
+#[inline]
+pub fn trace_direct_enter(_state: &crate::core::game_state::GameState, _op: &str) {}
+
+/// Emit the post-state `S` block for an active direct fixture op.
+#[inline]
+#[cfg(not(feature = "no_std"))]
+pub fn trace_direct_leave(state: &crate::core::game_state::GameState) {
+    TRACE_DIRECT_LEAVE_HOOK.with(|h| {
+        if let Some(cb) = *h.borrow() {
+            cb(state);
+        }
+    });
+}
+#[cfg(feature = "no_std")]
+#[inline]
+pub fn trace_direct_leave(_state: &crate::core::game_state::GameState) {}
+
+/// Emit `A trigger_auto_idx ...` around a direct
+/// `GameState::trigger_auto_ability` enqueue (no-op outside trace mode).
+#[inline]
+#[cfg(not(feature = "no_std"))]
+pub fn trace_direct_trigger_enter(
+    state: &crate::core::game_state::GameState,
+    cid: i16,
+    ability_index: usize,
+    trigger: &'static str,
+    player_id: &str,
+    moved: &[i16],
+    member_id: Option<i16>,
+) {
+    let active = TRACE_DIRECT_ENTER_HOOK.with(|h| h.borrow().is_some());
+    if !active {
+        return;
+    }
+    let seat = match player_id {
+        "p2" | "player2" => 1i32,
+        _ => 0i32,
+    };
+    let mut moved_s = String::new();
+    if moved.is_empty() {
+        moved_s.push('-');
+    } else {
+        for (i, id) in moved.iter().enumerate() {
+            if i > 0 {
+                moved_s.push(',');
+            }
+            moved_s.push_str(&id.to_string());
+        }
+    }
+    let op = format!(
+        "trigger_auto_idx {} {} {} {} {} {} {}",
+        cid,
+        ability_index,
+        seat,
+        trigger,
+        moved_s,
+        member_id.unwrap_or(-1),
+        state.activating_card.unwrap_or(-1),
+    );
+    trace_direct_enter(state, &op);
+}
+
+#[cfg(feature = "no_std")]
+#[inline]
+pub fn trace_direct_trigger_enter(
+    _state: &crate::core::game_state::GameState,
+    _cid: i16,
+    _ability_index: usize,
+    _trigger: &'static str,
+    _player_id: &str,
+    _moved: &[i16],
+    _member_id: Option<i16>,
+) {}
+
+/// Emit `A process_pending <seat> <activating_card>` around a direct
+/// `GameState::process_pending_auto_abilities` call.
+#[inline]
+#[cfg(not(feature = "no_std"))]
+pub fn trace_direct_process_enter(state: &crate::core::game_state::GameState, raw_player_id: &str) {
+    let active = TRACE_DIRECT_ENTER_HOOK.with(|h| h.borrow().is_some());
+    if !active {
+        return;
+    }
+    let seat = match raw_player_id {
+        "p2" | "player2" => 1i32,
+        _ => 0i32,
+    };
+    let op = format!(
+        "process_pending {} {}",
+        seat,
+        state.activating_card.unwrap_or(-1),
+    );
+    trace_direct_enter(state, &op);
+}
+
+#[cfg(feature = "no_std")]
+#[inline]
+pub fn trace_direct_process_enter(
+    _state: &crate::core::game_state::GameState,
+    _raw_player_id: &str,
 ) {}
 
 /// RAII guard that suppresses action-display formatting and engine logging on

@@ -2469,19 +2469,18 @@ void rb_trigger_auto_ability_by_index(GameState *g, int trigger_type,
                                       const int *trigger_moved_cards, int n_moved,
                                       int triggering_member_id) {
     if (!g || explicit_card_id < 0) return;
+    const char *tt_str = rb_trigger_kind_to_token(trigger_type);
     /* abilities.rs:1206 -- an invalidated card never enqueues. */
     {
-        const char *tt = rb_trigger_kind_to_token(trigger_type);
-        if (rb_ability_is_invalidated(g, explicit_card_id, tt)) return;
+        if (rb_ability_is_invalidated(g, explicit_card_id, tt_str)) return;
     }
     int nab = rb_card_num_abilities((uint32_t)explicit_card_id);
     if (ability_index < 0 || ability_index >= nab) return;
     Ability ab;
     if (!rb_decode_card_ability((uint32_t)explicit_card_id, ability_index, &ab)) return;
-    if (!rb_ability_matches_trigger(&ab, "自動")) { rb_free_ability(&ab); return; }
+    if (!rb_ability_matches_trigger(&ab, tt_str)) { rb_free_ability(&ab); return; }
     rb_free_ability(&ab);
     const char *pid_str = (player_id == 0) ? "p1" : "p2";
-    const char *tt_str = rb_trigger_kind_to_token(trigger_type);
     /* Same as the printed arm above: Rust's trigger_auto_ability_by_index_refs
        (abilities.rs:1419-1445) records no use, so neither does this. The entry
        stays unflagged, pca_resolve_entry's :2626 gate sees the use unspent and

@@ -19,25 +19,28 @@ Canonical, current-state plan for `engine_c_wip/`. **This is the only active wor
 
 ## 2. Current measured state
 
-Last recorded full trace sweep: commit `3f98120e`, report `report_r4c_misc` (5,999 traces, host AST-only `-DRB_NO_FLAT_ISA`):
+Last recorded full trace sweep: `report_direct_ops2` on the current working tree (5,999 traces, host AST-only `-DRB_NO_FLAT_ISA`):
 
 | Gate | Recorded result |
 |---|---|
-| Full trace parity | **4,668 PASS / 326 DIVERGED / 411 PARTIAL / 594 SETUP_ONLY**, 0 crashes |
-| Trace metrics | `actions_ok=29,580`, `actions_fail=553`, `ar_mismatch=25`, `sync_bad=15`, `checks_ok=112`, `checks_fail=12`, `blocked_steps=788`, `resyncs=1,346` |
-| C host gate | last recorded 60 PASSED / 0 RED (re-confirm as Stage 0 baseline) |
-| Rust oracle | `cargo test --tests` — 6,532 passed, 0 failed (last recorded full run) |
+| Full trace parity | **4,838 PASS / 763 DIVERGED / 47 PARTIAL / 351 SETUP_ONLY**, 0 crashes |
+| Trace metrics | `actions_ok=30,652`, `actions_fail=1,588`, `ar_mismatch=25`, `sync_bad=25`, `checks_ok=115`, `checks_fail=9`, `blocked_steps=123`, `resyncs=1,724` |
+| Prior baseline (`report_r4c_misc`) | 4,668 PASS / 326 DIVERGED / 411 PARTIAL / 594 SETUP_ONLY |
+| C host gate | last recorded 60 PASSED / 0 RED (re-confirm as gate baseline) |
+| Rust oracle | `cargo test --tests` — 6,532 passed, 0 failed (Stage 1 hooks green) |
 | Ability corpus | 1,143 parsed unique entries = **1,141 real abilities** + 2 `is_null` reminder-text entries; 51 action kinds, 24 condition kinds |
-| Ability execution coverage (Stage 1, `traces_resolve_hook3`) | **1,133 / 1,141 real unique abilities** exercised by `# RESOLVE`/`# ABIL` trace hooks (8 missing; 2 `is_null` excluded); manifest: `engine_c_wip/tools/ability_exec_coverage.py` |
+| Ability execution coverage | **1,133 / 1,141 real unique abilities** exercised by `# RESOLVE`/`# ABIL` trace hooks (8 missing; 2 `is_null` excluded); manifest: `engine_c_wip/tools/ability_exec_coverage.py` |
 
 **Interpretation of non-PASS buckets:**
-- `DIVERGED` (326) are real behavioural differences in C and must reach zero.
-- `PARTIAL` (411) are not accepted as permanent artifacts: they contain blocked steps / prompts whose source state is not serializable in the trace today. Closing the oracle's paused-state gap (Stage 1) turns them into real verified steps.
-- `SETUP_ONLY` (594) execute zero engine transitions (pure helper/fixture tests). They are honest non-coverage and must not be counted toward ability coverage.
+- `DIVERGED` (763) are real behavioural differences in C and must reach zero. The rise from 326 is expected truth: direct fixture ops (`A trigger_auto_idx` / `A process_pending`) turned previously opaque fixture-mutated prompts into verified C transitions, exposing ~103 previously-"PASS" traces whose fixture steps were never executed by C plus the former `PARTIAL` prompt traces.
+- `PARTIAL` (47) still contain blocked steps / untraced prompt context; close them via the remaining direct fixture ops or trace-v3 queue/pending-choice import.
+- `SETUP_ONLY` (351) execute zero engine transitions (pure helper/fixture tests). They are honest non-coverage and must not be counted toward ability coverage.
 
 ### Already-landed foundation (do not redo)
 
-Stage 1 coverage baseline: Rust trace hooks `TRACE_RESOLVE_HOOK` + `# RESOLVE` comments (`runtime_flags.rs`, `process_current_ability`, constant scans) and `engine_c_wip/tools/ability_exec_coverage.py`; full Rust gate green (`cargo test --tests`), 5,999 traces regenerated, 1,133/1,141 real unique abilities covered (8 remaining: ab#171, #346, #539, #642, #691, #730, #912, #1077). Next Stage 1 task: trace v3 queue/pending-choice serialization/import for the 411 `PARTIAL` traces.
+Stage 1 coverage baseline: Rust trace hooks `TRACE_RESOLVE_HOOK` + `# RESOLVE` comments (`runtime_flags.rs`, `process_current_ability`, constant scans) and `engine_c_wip/tools/ability_exec_coverage.py`; full Rust gate green (`cargo test --tests`), 5,999 traces regenerated, 1,133/1,141 real unique abilities covered (8 remaining: ab#171, #346, #539, #642, #691, #730, #912, #1077).
+
+Stage 1 direct-fixture op tracing landed: `TRACE_DIRECT_ENTER_HOOK`/`TRACE_DIRECT_LEAVE_HOOK` wrap direct `GameState::trigger_auto_ability` and `process_pending_auto_abilities` calls as verified `A trigger_auto_idx` / `A process_pending` ops (Rust `trigger.rs`/`queue.rs`, C `tools/trace_replay.c`); also fixed the latent C `rb_trigger_auto_ability_by_index` trigger-match bug (`"自動"` hardcode). Result: `report_direct_ops2` 4,838 PASS / 763 DIVERGED / 47 PARTIAL / 351 SETUP_ONLY; the former 411 prompt-blocked `PARTIAL` traces are now verified transitions and expose real C divergences (`A process_pending` prompt/state mismatches). Next: burn down these newly verified divergences by Rust module; remaining Stage 1 items are the 47 blocked traces and the 8 uncovered abilities.
 
 R0 AST-only host default; R1 typed `RbActionType`/`RbOperator`/zones/`RbEffectExtras`/`RbCardFilter`; R2 typed `RbCondCtx`/`rb_cond_eval`, structural condition equality and generated condition types; R3 per-entry/inline `RbResolverState` with `rb_cur_resolver` and ownership handoff; R4 7-variant `RbChoiceVariant`, `rb_build_choice_result`, Rust-order `rb_dispatch_choice_result` and `rb_provide_choice_result`; R5 typed dispatch; R6 single `rb_move_cards_core`; R7a/b deleted corpse helpers and split `condition/`; R3e moved cost/look/choice scratch onto `GameState`; R4c began typed routes and deleted file statics. `sizeof(GameState)` is no longer a correctness target; its old pinned-byte ceiling is retired.
 

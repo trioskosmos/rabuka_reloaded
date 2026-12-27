@@ -287,6 +287,7 @@ impl GameState {
         if self.ability_queue.is_empty() {
             return;
         }
+        crate::core::runtime_flags::trace_direct_process_enter(self, raw_player_id);
         // A fresh settle is a fresh runaway-loop budget. See `process_current_ability`.
         self.pca_calls_in_chain = 0;
         let active_player_id = match raw_player_id {
@@ -300,6 +301,7 @@ impl GameState {
         self.process_player_abilities(active_player_id);
         log::trace!("[QUEUE_SCAN] after active: queue_len={} has_choice={}", self.ability_queue.len(), self.has_pending_choice());
         if self.has_pending_choice() {
+            crate::core::runtime_flags::trace_direct_leave(self);
             return;
         }
 
@@ -319,5 +321,6 @@ impl GameState {
         // the queue is drained, so a later player action cannot see a stale
         // transition from this settle.
         self.clear_state_change_window_deferred("after process_pending_auto_abilities");
+        crate::core::runtime_flags::trace_direct_leave(self);
     }
 }

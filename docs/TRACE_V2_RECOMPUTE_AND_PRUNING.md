@@ -4,11 +4,12 @@ The behavioural oracle for the C port is **the Rust test corpus executed with `R
 
 ## 1. Current measured state
 
-Last recorded sweep: commit `3f98120e`, 5,999 trace files, host AST-only (`-DRB_NO_FLAT_ISA`):
+Last recorded sweep: `report_direct_ops2` on the current working tree, 5,999 trace files, host AST-only (`-DRB_NO_FLAT_ISA`):
 
-- **4,668 PASS / 326 DIVERGED / 411 PARTIAL / 594 SETUP_ONLY**, 0 crashes
-- `actions_ok=29,580`, `actions_fail=553`, `ar_mismatch=25`, `sync_bad=15`, `checks_ok=112`, `checks_fail=12`, `blocked_steps=788`, `resyncs=1,346`
-- Rust corpus: `6,532 passed, 0 failed`
+- **4,838 PASS / 763 DIVERGED / 47 PARTIAL / 351 SETUP_ONLY**, 0 crashes
+- `actions_ok=30,652`, `actions_fail=1,588`, `ar_mismatch=25`, `sync_bad=25`, `checks_ok=115`, `checks_fail=9`, `blocked_steps=123`, `resyncs=1,724`
+- Rust corpus: `6,532 passed, 0 failed` (full gate green after Stage 1 hooks)
+- Prior baseline (`report_r4c_misc`): 4,668 PASS / 326 DIVERGED / 411 PARTIAL / 594 SETUP_ONLY
 
 Statuses:
 
@@ -29,6 +30,9 @@ A trace file is Rust's own test run recorded by `engine/tests/helpers/trace.rs`:
 - `V 2` — format marker
 - `SYNC` + `S <block>` — fixture/untracked state mutation. C **imports** the block, dumps its own state, and checks round-trip (`sync_ok`/`sync_bad`); never counted as a verified transition.
 - `A <op> ...` — an engine action executed by Rust on its live state. C executes the op on its live state and compares its own canonical dump against the following `S` block without importing it.
+- Direct fixture ops (emitted when a test calls `GameState` methods outside a traced `TestGame` wrapper; enter emits `SYNC` pre-state if dirty, leave emits the post-state `S` block):
+  - `A trigger_auto_idx <card_rid> <ability_index> <seat> <trigger_key> <moved_csv|-> <member_rid|-> <activating_card_rid|->`
+  - `A process_pending <seat> <activating_card_rid|->`
 - `R recalc` — direct `GameState::recalculate_constants()` call from a Rust test; C runs its own `rb_recalc_constants()` and compares the following `S` block.
 - `AR <ok|err>` — whether Rust's engine call returned `Ok`/`Err`.
 - `X <spec>` + `CHECK <n> <pass|FAIL> <actual> <expected>` — hooked assertions.

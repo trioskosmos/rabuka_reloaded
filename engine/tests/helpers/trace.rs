@@ -76,6 +76,9 @@ pub struct Trace {
     /// Depth of direct `recalculate_constants()` calls currently in flight,
     /// so a nested recompute does not emit a second `R recalc` op.
     recalc_depth: Cell<u32>,
+    /// Depth of direct fixture-op trace hooks; outer enter emits pre-state +
+    /// `A <op>`, outer leave emits the post-state `S` block.
+    direct_op_depth: Cell<u32>,
 }
 
 impl Trace {
@@ -99,6 +102,7 @@ impl Trace {
             since_action: Cell::new(false),
             last_fp: RefCell::new(Vec::new()),
             recalc_depth: Cell::new(0),
+            direct_op_depth: Cell::new(0),
         });
         if tr.path.is_some() {
             install_recompute_hook();
@@ -693,6 +697,56 @@ pub fn resolve_hook(card_no: &str, card_id: Option<i16>, ability_index: usize, t
     ));
 }
 
+/// Direct fixture-op hook enter: emit a `SYNC` pre-state if the fixture poked
+/// state since the last snapshot, then `A <op>`. Suppressed while a traced
+/// `TestGame` action is already in flight (those wrappers emit their own op).
+pub fn direct_op_enter(state: &GameState, op: &str) {
+    let tr = match ACTIVE_TRACE.with(|a| a.borrow().as_ref().map(Rc::clone)) {
+        Some(t) => t,
+        None => return,
+    };
+    if !tr.live() || tr.quiet.get() {
+        return;
+    }
+    if tr.direct_op_depth.get() > 0 {
+        tr.direct_op_depth.set(tr.direct_op_depth.get() + 1);
+        return;
+    }
+    if tr.since_action.get() {
+        return;
+    }
+    let lines = canonical_lines_of(&state.card_database, state);
+    if lines != *tr.last_fp.borrow() {
+        tr.emit("SYNC".to_string());
+        emit_s_block(&tr, &lines);
+        tr.last_fp.replace(lines);
+    }
+    tr.emit(format!("A {}", op));
+    tr.direct_op_depth.set(1);
+    tr.since_action.set(true);
+}
+
+/// Direct fixture-op hook leave: emit the post-state `S` block.
+pub fn direct_op_leave(state: &GameState) {
+    let tr = match ACTIVE_TRACE.with(|a| a.borrow().as_ref().map(Rc::clone)) {
+        Some(t) => t,
+        None => return,
+    };
+    let d = tr.direct_op_depth.get();
+    if d == 0 {
+        return;
+    }
+    if d > 1 {
+        tr.direct_op_depth.set(d - 1);
+        return;
+    }
+    tr.direct_op_depth.set(0);
+    let lines = canonical_lines_of(&state.card_database, state);
+    emit_s_block(&tr, &lines);
+    tr.last_fp.replace(lines);
+    tr.since_action.set(false);
+}
+
 /// Install the trace hooks on this thread (called from `Trace::new` when
 /// tracing is live). Cleared by `clear_recompute_hook` in `TestGame::drop`.
 pub fn install_recompute_hook() {
@@ -700,12 +754,20 @@ pub fn install_recompute_hook() {
         .with(|h| *h.borrow_mut() = Some(recompute_hook));
     rabuka_engine::core::runtime_flags::TRACE_RESOLVE_HOOK
         .with(|h| *h.borrow_mut() = Some(resolve_hook));
+    rabuka_engine::core::runtime_flags::TRACE_DIRECT_ENTER_HOOK
+        .with(|h| *h.borrow_mut() = Some(direct_op_enter));
+    rabuka_engine::core::runtime_flags::TRACE_DIRECT_LEAVE_HOOK
+        .with(|h| *h.borrow_mut() = Some(direct_op_leave));
 }
 
 pub fn clear_recompute_hook() {
     rabuka_engine::core::runtime_flags::TRACE_RECOMPUTE_HOOK
         .with(|h| *h.borrow_mut() = None);
     rabuka_engine::core::runtime_flags::TRACE_RESOLVE_HOOK
+        .with(|h| *h.borrow_mut() = None);
+    rabuka_engine::core::runtime_flags::TRACE_DIRECT_ENTER_HOOK
+        .with(|h| *h.borrow_mut() = None);
+    rabuka_engine::core::runtime_flags::TRACE_DIRECT_LEAVE_HOOK
         .with(|h| *h.borrow_mut() = None);
     ACTIVE_TRACE.with(|a| a.replace(None));
 }

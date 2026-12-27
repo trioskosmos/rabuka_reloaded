@@ -866,6 +866,15 @@ pub fn trigger_auto_ability(
         trigger_moved_cards: &Option<SmallVec<[i16; 4]>>,
         triggering_member_id: Option<i16>,
     ) {
+        crate::core::runtime_flags::trace_direct_trigger_enter(
+            self,
+            cid,
+            ability_index,
+            trigger_type.canonical_key(),
+            player_id,
+            trigger_moved_cards.as_deref().unwrap_or(&[]),
+            triggering_member_id,
+        );
         let entry = self.build_ability_queue_entry(
             crate::core::types::ArcStr::from(card_no),
             ability_index,
@@ -897,6 +906,7 @@ pub fn trigger_auto_ability(
             self.record_live_success_fire((cid.u32_count() << 16) | ability_index.u32_count());
         }
         self.ability_queue.enqueue(entry);
+        crate::core::runtime_flags::trace_direct_leave(self);
     }
 
     /// Enqueue a gained ability `ability_id` names (`{card_no}_gained_{idx}`),
@@ -932,6 +942,15 @@ pub fn trigger_auto_ability(
         let Some(ability) = matched else {
             return;
         };
+        crate::core::runtime_flags::trace_direct_trigger_enter(
+            self,
+            cid,
+            crate::ability::types::GAINED_ABILITY_INDEX_BASE + gidx,
+            trigger_type.canonical_key(),
+            player_id,
+            trigger_moved_cards.as_deref().unwrap_or(&[]),
+            triggering_member_id,
+        );
         let entry = self.build_ability_queue_entry(
             crate::core::types::ArcStr::from(card_no),
             crate::ability::types::GAINED_ABILITY_INDEX_BASE + gidx,
@@ -949,6 +968,7 @@ pub fn trigger_auto_ability(
             self.record_live_success_fire((cid.u32_count() << 16) | ability_index.u32_count());
         }
         self.ability_queue.enqueue(entry);
+        crate::core::runtime_flags::trace_direct_leave(self);
     }
 
     /// Hot-path version of trigger_auto_ability that takes a numeric ability index

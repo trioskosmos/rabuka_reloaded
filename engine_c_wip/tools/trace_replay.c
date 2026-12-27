@@ -43,9 +43,18 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Defined in engine.c / match_runner.c without a header prototype. */
+/* Defined in engine.c / match_runner.c / game_state_abilities.c without a header prototype. */
 int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, int place);
 int rb_setup_ability_candidates(const GameState *g, RbSetupAbilityCandidate *out, int max);
+void rb_trigger_auto_ability_by_index(GameState *g, int trigger_type, int player_id,
+                                      int explicit_card_id, int ability_index,
+                                      const int *trigger_moved_cards, int n_moved,
+                                      int triggering_member_id);
+void rb_trigger_auto_ability(GameState *g, const char *ability_id,
+                             const char *trigger_type, int player_id,
+                             const char *source_card_no, int explicit_card_id,
+                             const int *trigger_moved_cards, int n_moved,
+                             int triggering_member_id);
 
 #define TR2_LINE 16384
 #define TR2_MAX_LINES 400000
@@ -822,6 +831,79 @@ static int parse_int_csv(const char *s, int *out, int max) {
     return n;
 }
 
+static RbTriggerKind trigger_kind_from_trace_key(const char *key) {
+    if (!key) return RB_TK_COUNT;
+    if (!strcmp(key, "activation")) return RB_TK_ACTIVATION;
+    if (!strcmp(key, "auto")) return RB_TK_AUTO;
+    if (!strcmp(key, "constant")) return RB_TK_CONSTANT;
+    if (!strcmp(key, "debut")) return RB_TK_DEBUT;
+    if (!strcmp(key, "live_start")) return RB_TK_LIVE_START;
+    if (!strcmp(key, "live_success")) return RB_TK_LIVE_SUCCESS;
+    return RB_TK_COUNT;
+}
+
+static const char *trigger_token_for_kind(RbTriggerKind tk) {
+    switch (tk) {
+        case RB_TK_ACTIVATION: return RB_TSTR_ACTIVATION;
+        case RB_TK_AUTO: return RB_TSTR_AUTO;
+        case RB_TK_CONSTANT: return RB_TSTR_CONSTANT;
+        case RB_TK_DEBUT: return RB_TSTR_DEBUT;
+        case RB_TK_LIVE_START: return RB_TSTR_LIVE_START;
+        case RB_TK_LIVE_SUCCESS: return RB_TSTR_LIVE_SUCCESS;
+        default: return NULL;
+    }
+}
+
+/* Mirror test_game.c:test_fire_trigger_core_seat's string-path enqueue using
+   the card id + ability index from the trace op. Uses the string entry point
+   that all production scans and the helpers call (rb_trigger_auto_ability),
+   avoiding the separate by-index entry point. */
+static int trace_enqueue_trigger_auto(GameState *g, int cid, int ab_idx,
+                                      int seat, RbTriggerKind tk,
+                                      const int *moved, int nm, int member_cid) {
+    if (!g || cid < 0 || ab_idx < 0) return 0;
+    const char *tt = trigger_token_for_kind(tk);
+    if (!tt) return 0;
+    Card c;
+    memset(&c, 0, sizeof c);
+    if (!rb_decode_card_by_index((uint32_t)cid, &c)) return 0;
+    char card_no[128];
+    card_no[0] = 0;
+    const char *cn = rb_card_string(c.card_no_idx);
+    if (cn) snprintf(card_no, sizeof card_no, "%s", cn);
+    rb_free_card(&c);
+    if (!card_no[0]) return 0;
+    char *ability_id = NULL;
+    if (ab_idx >= RB_GAINED_ABILITY_INDEX_BASE) {
+        char tmp[192];
+        snprintf(tmp, sizeof tmp, "%s_gained_%d", card_no,
+                 ab_idx - RB_GAINED_ABILITY_INDEX_BASE);
+        size_t n = strlen(tmp) + 1;
+        ability_id = (char *)malloc(n);
+        if (ability_id) memcpy(ability_id, tmp, n);
+    } else {
+        Ability ab;
+        memset(&ab, 0, sizeof ab);
+        if (!rb_decode_card_ability((uint32_t)cid, ab_idx, &ab)) return 0;
+        if (ab.full_text) {
+            size_t n_cn = strlen(card_no);
+            size_t n_ft = strlen(ab.full_text);
+            ability_id = (char *)malloc(n_cn + 1 + n_ft + 1);
+            if (ability_id) {
+                memcpy(ability_id, card_no, n_cn);
+                ability_id[n_cn] = '_';
+                memcpy(ability_id + n_cn + 1, ab.full_text, n_ft + 1);
+            }
+        }
+        rb_free_ability(&ab);
+    }
+    if (!ability_id) return 0;
+    rb_trigger_auto_ability(g, ability_id, tt, seat, card_no, cid,
+                            moved, nm, member_cid);
+    free(ability_id);
+    return 1;
+}
+
 static void exec_a(TestGame *tg, const char *line, int *handled) {
     char buf[TR2_LINE];
     snprintf(buf, sizeof buf, "%s", line);
@@ -935,6 +1017,54 @@ static void exec_a(TestGame *tg, const char *line, int *handled) {
         rb_build_choice_result(rb_get_pending_choice(g), has_sel,
                                has_sel ? atoi(sel) : 0, idx, n, &cr);
         last_c_ok = (rb_provide_choice_result(g, &cr) >= 0) ? 1 : 0;
+    } else if (!strcmp(tok[1], "trigger_auto_idx")) {
+        /* Rust: direct GameState::trigger_auto_ability (test fixture calls not
+           wrapped in a TestGame action). Tokens:
+           rid ab_idx seat trigger_key moved_csv|- member_rid|- activating_rid|- */
+        if (nt < 8) { *handled = 0; return; }
+        int rid = atoi(tok[2]);
+        int ab_idx = atoi(tok[3]);
+        int seat = atoi(tok[4]);
+        RbTriggerKind tk = trigger_kind_from_trace_key(tok[5]);
+        int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
+        int moved[16];
+        int nm = 0;
+        if (strcmp(tok[6], "-")) {
+            int rids[16];
+            int nr = parse_int_csv(tok[6], rids, 16);
+            for (int i = 0; i < nr && i < 16; i++) {
+                int mcid = (rids[i] >= 0 && rids[i] < TR2_MAX_RUST_ID) ? c_of_rust[rids[i]] : -1;
+                if (mcid >= 0) moved[nm++] = mcid;
+            }
+        }
+        int member_rid = atoi(tok[7]);
+        int member_cid = (member_rid >= 0 && member_rid < TR2_MAX_RUST_ID)
+                             ? c_of_rust[member_rid] : -1;
+        if (nt >= 9) {
+            int ac_rid = atoi(tok[8]);
+            g->activating_card = (ac_rid >= 0 && ac_rid < TR2_MAX_RUST_ID)
+                                     ? c_of_rust[ac_rid] : -1;
+        }
+        if (cid < 0 || ab_idx < 0 || tk == RB_TK_COUNT || seat < 0 || seat > 1) {
+            *handled = 0;
+            return;
+        }
+        if (!trace_enqueue_trigger_auto(g, cid, ab_idx, seat, tk,
+                                        nm ? moved : NULL, nm, member_cid)) {
+            *handled = 0;
+            return;
+        }
+    } else if (!strcmp(tok[1], "process_pending")) {
+        /* Rust: direct GameState::process_pending_auto_abilities call. */
+        if (nt < 3) { *handled = 0; return; }
+        int seat = atoi(tok[2]);
+        if (nt >= 4) {
+            int ac_rid = atoi(tok[3]);
+            g->activating_card = (ac_rid >= 0 && ac_rid < TR2_MAX_RUST_ID)
+                                     ? c_of_rust[ac_rid] : -1;
+        }
+        (void)seat;
+        rb_process_pending_auto_abilities(g);
     } else if (!strcmp(tok[1], "drain")) {
         /* Mirror Rust drain_auto_ability_choices: while SelectAutoAbility,
          * answer Skip. */
