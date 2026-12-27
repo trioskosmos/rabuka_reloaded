@@ -959,84 +959,38 @@ static int rb_requires_this_move(const Condition *c, int card_id,
    The C kept only the key, so `key == just_completed_ability_key` vetoed
    unconditionally and every second event of a turn was swallowed.
 
-   The batch snapshot lives in a per-(game, key) side table because
-   include/rabuka.h — which carries `just_completed_ability_key` — is owned by
-   another agent. The `key` field on the record is what makes this safe against
-   the two writers of `just_completed_ability_key` that bypass this setter
-   (src/ability/ability_queue.c:957 and :993): a key this file never recorded
-   leaves the snapshot untrusted and the predicate falls back to Rust's
-   legacy-caution arm (true = veto), which is the pre-existing behaviour. */
-#ifdef RB_PROFILE_TIGHT
-#define RB_JUST_COMPLETED_SLOTS 2
-#else
-#define RB_JUST_COMPLETED_SLOTS 8
-#endif
-typedef struct {
-    const GameState *g;
-    int turn;
-    int key;
-    int n;
-    int moved[RB_MAX_RECENTLY_MOVED];
-} RbJustCompletedBatch;
-static RbJustCompletedBatch s_just_completed[RB_JUST_COMPLETED_SLOTS];
-static int s_n_just_completed;
-
+   Rust keeps `just_completed_moved` inside GameState (mod.rs:521), so C now
+   does too (g->just_completed_moved). No owner-keyed side table, no turn-based
+   trust test: the snapshot physically cannot outlive its GameState. Keys set
+   by ability_queue.c bypassing this setter leave n_just_completed_moved == 0
+   and fall back to Rust's legacy-caution arm (true = veto). */
 static void rb_set_just_completed(GameState *g, int key) {
     if (!g) return;
     g->just_completed_ability_key = key;
+    g->n_just_completed_moved = 0;
     if (key < 0) return;
-    int slot = -1, dead = -1;
-    for (int i = 0; i < s_n_just_completed; i++) {
-        if (s_just_completed[i].g == g && s_just_completed[i].key == key) { slot = i; break; }
-        if (slot < 0 && dead < 0 && s_just_completed[i].g != g) dead = i;
-    }
-    if (slot < 0) {
-        if (s_n_just_completed < RB_JUST_COMPLETED_SLOTS) slot = s_n_just_completed++;
-        else slot = (dead >= 0) ? dead : 0;
-    }
-    s_just_completed[slot].g = g;
-    s_just_completed[slot].turn = g->turn;
-    s_just_completed[slot].key = key;
     int n = g->n_recently_moved;
     if (n < 0) n = 0;
     if (n > RB_MAX_RECENTLY_MOVED) n = RB_MAX_RECENTLY_MOVED;
-    for (int i = 0; i < n; i++) s_just_completed[slot].moved[i] = g->recently_moved[i];
-    s_just_completed[slot].n = n;
+    for (int i = 0; i < n; i++)
+        g->just_completed_moved[i] = (int16_t)g->recently_moved[i];
+    g->n_just_completed_moved = n;
 }
 
 static void rb_clear_just_completed(GameState *g) {
     if (!g) return;
     g->just_completed_ability_key = -1;
-    for (int i = 0; i < s_n_just_completed; i++)
-        if (s_just_completed[i].g == g) { s_just_completed[i].g = NULL; s_just_completed[i].n = 0; }
+    g->n_just_completed_moved = 0;
 }
 
 static int rb_just_completed_batch_matches(const GameState *g,
                                            const int *moved, int n_moved) {
-    if (!g) return 1;
-    int key = g->just_completed_ability_key;
-    if (key < 0) return 1;
-    int snap_n = 0;
-    const int *snap = NULL;
-    for (int i = 0; i < s_n_just_completed; i++)
-        if (s_just_completed[i].g == g && s_just_completed[i].key == key &&
-            s_just_completed[i].turn == g->turn) {
-            snap = s_just_completed[i].moved;
-            snap_n = s_just_completed[i].n;
-            break;
-        }
-    /* `turn` is in the trust test on purpose. Rust keeps `just_completed_moved`
-       INSIDE GameState (mod.rs:338), so a snapshot physically cannot outlive
-       the state it was taken from; this file keeps it in a file-static table
-       that survives every test case, so a later GameState landing on a
-       recycled address with the same key would otherwise read a batch that
-       belongs to a different game. Mismatched turn -> untrusted -> the legacy
-       veto, i.e. the conservative direction. */
-    if (!snap) return 1;               /* untrusted snapshot -> legacy caution */
+    if (!g || g->just_completed_ability_key < 0) return 1;
+    int snap_n = g->n_just_completed_moved;
     if (snap_n == 0 || n_moved == 0) return 1;
     if (snap_n != n_moved) return 0;
     for (int i = 0; i < snap_n; i++)
-        if (snap[i] != moved[i]) return 0;
+        if ((int)g->just_completed_moved[i] != moved[i]) return 0;
     return 1;
 }
 
@@ -3480,7 +3434,7 @@ static int rb_effect_fires_on_opponent_effects(const AbilityEffect *e, int card_
    per-turn lifetime without 12 KB of process-lifetime host BSS or cross-game
    static state. On capacity overflow (16 keys in one turn vs Rust's unbounded
    HashSet), drop the oldest FIFO — the previous side table's full-table
-   policy. `s_movement_seq` below remains separate; see its own note. */
+   policy. */
 #define RB_OPP_CAUSE_FIRED_CAP 16
 
 static int rb_opp_cause_fired_contains(const GameState *g, uint64_t key) {
@@ -3502,44 +3456,17 @@ static void rb_opp_cause_fired_add(GameState *g, uint64_t key) {
     g->mods.n_opp_cause_fired_keys = n + 1;
 }
 
-/* movement_event_counter mirror (core/game_state/modifiers.rs:1905, field declared
-   at core/game_state/mod.rs:257): a monotonically increasing per-movement sequence
-   number, part of the dedupe identity so the SAME watcher arms once PER MOVE —
-   two distinct moves of the same card within one turn each get their own key,
-   while a re-scan of one move does not re-arm. Scoped per (game, turn), which is
-   the granularity the fired-key set itself is cleared at.
-   ⚠ SAME SHAPE AS `s_opp_cause_fired[]` ABOVE, and it is the one that CAN be
-   migrated safely: Rust's `movement_event_counter` is a plain GameState u16 that is
-   only ever incremented, never cleared (modifiers.rs:1905), so putting it on `g->`
-   needs no rollover hook at all. This file uses the side table only because it
-   predates the field. Deleting it is a separate, independent change from the
-   `opp_cause_fired_keys` migration above and must not be bundled with it, because
-   that one still needs src/turn/phase.c:420. NOT DONE HERE: it is not one of this
-   cluster's fields and a dedupe-identity change wants its own test. */
-#define RB_MOVEMENT_SEQ_SLOTS 8
-typedef struct { const GameState *g; int turn; uint32_t seq; } RbMovementSeq;
-static RbMovementSeq s_movement_seq[RB_MOVEMENT_SEQ_SLOTS];
-static int s_n_movement_seq;
-
-static uint16_t rb_movement_event_next_seq(const GameState *g) {
-    int slot = -1, dead = -1;
-    for (int i = 0; i < s_n_movement_seq; i++) {
-        if (s_movement_seq[i].g == g && s_movement_seq[i].turn == g->turn) { slot = i; break; }
-        if (dead < 0 && s_movement_seq[i].g != g) dead = i;
-    }
-    if (slot < 0) {
-        if (s_n_movement_seq < RB_MOVEMENT_SEQ_SLOTS) {
-            slot = s_n_movement_seq++;
-        } else if (dead >= 0) {
-            slot = dead;
-        } else {
-            slot = 0; /* every slot is this game: reuse (value only feeds a hash) */
-        }
-        s_movement_seq[slot].g = g;
-        s_movement_seq[slot].turn = g->turn;
-        s_movement_seq[slot].seq = 0;
-    }
-    return (uint16_t)(++s_movement_seq[slot].seq);
+/* movement_event_counter mirror (core/game_state/modifiers.rs:3147, field
+   declared at core/game_state/mod.rs:421): a monotonically increasing u16
+   wrapping_ADD(1) on GameState, never cleared. Part of the dedupe identity so
+   the SAME watcher arms once PER MOVE — two distinct moves of the same card
+   within one turn each get their own key, while a re-scan of one move does not
+   re-arm. Now g->movement_event_counter, verbatim with Rust; no side table,
+   no rollover hook. */
+static uint16_t rb_movement_event_next_seq(GameState *g) {
+    if (!g) return 0;
+    g->movement_event_counter = (uint16_t)(g->movement_event_counter + 1);
+    return g->movement_event_counter;
 }
 
 void rb_fire_opponent_cause_watchers_for_move(GameState *g, int moved_card_id,
@@ -3956,15 +3883,6 @@ int rb_fire_recorded_auto(GameState *g, int pl) {
 static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aidx,
                              Ability *ab, int actor);
 
-/* Re-entry depth of rb_process_current_ability. Rust nests the same way (a
-   process_pending_auto_abilities reached from inside an effect's own drain
-   re-enters process_current_ability), and the inner resolution would clear
-   `activating_card` out from under the outer one. Track the depth so only the
-   OUTERMOST resolution clears to None, exactly as Rust's top-level
-   process_current_ability -> finish_ability_resolution does. */
-static int s_pca_depth = 0;
-static int s_pca_outer_activating = -1;
-
 int rb_process_current_ability(GameState *g) {
     if (!g || g->queue.cur < 0 || g->queue.cur >= g->queue.n_entries) return 0;
 
@@ -4047,8 +3965,8 @@ int rb_process_current_ability(GameState *g) {
        activating_card would make a LATER, unrelated resolution believe it is
        paying its own self-cost (and test_parity_wait_activation.c:503
        asserts the cleared value directly). */
-    if (s_pca_depth == 0) s_pca_outer_activating = g->activating_card;
-    s_pca_depth++;
+    if (g->pca_depth == 0) g->pca_outer_activating = g->activating_card;
+    g->pca_depth++;
     g->activating_card = cid;
 
     /* abilities.rs:2236-2245 — the post-resolution each_time inputs are read
@@ -4099,10 +4017,10 @@ int rb_process_current_ability(GameState *g) {
                                                    resolved_card_id);
     }
 
-    s_pca_depth--;
+    g->pca_depth--;
     /* Only the outermost resolution clears the field, matching Rust: a nested
        resolution restores the value its caller had published. */
-    g->activating_card = (s_pca_depth == 0) ? -1 : s_pca_outer_activating;
+    g->activating_card = (g->pca_depth == 0) ? -1 : g->pca_outer_activating;
     return res;
 }
 
@@ -4219,23 +4137,21 @@ static void pca_apply_per_unit_cost_reduction(GameState *g, AbilityEffect *cost,
     }
 }
 
-/* Set by pca_adjusted_cost_after_modify to tell the caller whether the returned
-   clone carries an adjustment (Rust's Option<AbilityEffect>). */
-static int pca_cost_folded = 0;
-
 /* resolver.rs:1405-1419 adjusted_cost_after_modify. Returns the clone when a
-   per-unit modify_cost applies and leaves pca_cost_folded = 0 otherwise, in
-   which case the caller must pay the ORIGINAL cost.
+   per-unit modify_cost applies and sets *folded = 1; otherwise *folded = 0 and
+   the caller must pay the ORIGINAL cost (Rust's Option<AbilityEffect>).
 
    `ov` is supplied by the CALLER because the clone's borrowed extra points
    straight into ov->value: if the buffer died with this frame the clone handed
-   back would dangle. */
+   back would dangle. `folded` is a per-call out parameter — no file-static
+   flag can be shared across nested cost folds. */
 static AbilityEffect pca_adjusted_cost_after_modify(GameState *g,
                                                    const AbilityEffect *cost,
                                                    const Ability *ability,
-                                                   PcaCostOverride *ov) {
+                                                   PcaCostOverride *ov,
+                                                   int *folded) {
     AbilityEffect adjusted = *cost;   /* shallow clone; strings stay shared */
-    pca_cost_folded = 0;
+    *folded = 0;
     if (!ability || !ability->effect) return adjusted;
     const AbilityEffect *mod_cost = rb_find_modify_cost(ability->effect, NULL, NULL);
     if (!mod_cost) return adjusted;
@@ -4253,7 +4169,7 @@ static AbilityEffect pca_adjusted_cost_after_modify(GameState *g,
     if (!per_unit) return adjusted;
     ov->slot = -1;
     pca_apply_per_unit_cost_reduction(g, &adjusted, mod_cost, ov);
-    pca_cost_folded = 1;
+    *folded = 1;
     return adjusted;
 }
 
@@ -4265,8 +4181,8 @@ int rb_pay_cost_adjusted(GameState *g, int actor, Ability *ab) {
     if (!g || !ab || !ab->cost) return 1;
     PcaCostOverride ov;
     ov.slot = -1;
-    AbilityEffect folded = pca_adjusted_cost_after_modify(g, ab->cost, ab, &ov);
-    int has_fold = pca_cost_folded;
+    int has_fold = 0;
+    AbilityEffect folded = pca_adjusted_cost_after_modify(g, ab->cost, ab, &ov, &has_fold);
     return rb_pay_cost(g, actor, has_fold ? &folded : ab->cost);
 }
 
@@ -4378,8 +4294,8 @@ static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aid
            reconciling it means deciding whether to fix Rust. */
         PcaCostOverride cost_ov;
         cost_ov.slot = -1;
-        AbilityEffect folded = pca_adjusted_cost_after_modify(g, ab->cost, ab, &cost_ov);
-        int has_fold = pca_cost_folded;
+        int has_fold = 0;
+        AbilityEffect folded = pca_adjusted_cost_after_modify(g, ab->cost, ab, &cost_ov, &has_fold);
         if (!rb_pay_cost(g, actor, has_fold ? &folded : ab->cost)) {
             rb_free_ability(ab);
             g->queue.cur++;

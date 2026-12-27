@@ -3430,6 +3430,15 @@ typedef struct GameState {
        inserted. */
     RbEffectKeepPool seq_keep;
     RbEffectKeepPool custom_keep;
+    /* R4c-gsa: Rust GameState fields formerly held in file-static side tables:
+       just_completed_moved (core/game_state/mod.rs:521),
+       movement_event_counter (mod.rs:421), and process_current_ability's
+       nesting depth / outer activating card. APPENDED, never inserted. */
+    int16_t  just_completed_moved[RB_MAX_RECENTLY_MOVED];
+    int      n_just_completed_moved;
+    uint16_t movement_event_counter;
+    int      pca_depth;
+    int      pca_outer_activating;
 } GameState;
 
 /* Packed access to GameState.state_change_from/to (1 bit per card). The
