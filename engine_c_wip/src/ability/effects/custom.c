@@ -66,7 +66,7 @@ int rb_execute_custom_effect(GameState *g, int actor, AbilityEffect *effect,
     if (!g || !effect) return 0;
 
     /* 1) placement_order=any_order: clone, rewrite, execute move_cards. */
-    const char *order = rb_effect_extra(effect, "placement_order");
+    const char *order = rbe_placement_order_str(effect);
     if (order && !strcmp(order, "any_order")) {
         AbilityEffect *routed = rb_effect_keep_push(g, &g->custom_keep, effect, 1);
         if (!routed) return 0;
@@ -79,7 +79,7 @@ int rb_execute_custom_effect(GameState *g, int actor, AbilityEffect *effect,
     }
 
     /* 2) duration present: execute gain_ability with resolved text/target. */
-    const char *duration = rb_effect_extra(effect, "duration");
+    const char *duration = rbe_duration_str(effect);
     if (duration && *duration) {
         const char *text = (effect->text && *effect->text) ? effect->text
                         : (action_str ? action_str : "");

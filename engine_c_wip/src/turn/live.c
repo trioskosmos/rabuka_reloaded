@@ -1911,13 +1911,13 @@ static const char* get_success_replacement_info(const GameState *g, int card_id)
             rb_free_ability(&ab);
             continue;
         }
-        { const char *rb_xv = rb_effect_extra(e, "group_names"); if (rb_effect_has_extra(e, "group_names") && rb_xv && rb_xv[0]) {
+        { const char *rb_xv = rbe_group_names_str(e); if (rb_effect_has_extra(e, "group_names") && rb_xv && rb_xv[0]) {
                 strncpy(group_buf, rb_xv, sizeof(group_buf)-1);
                 group_buf[sizeof(group_buf)-1]=0;
                 rb_free_ability(&ab);
                 return group_buf;
             } }
-        { const char *rb_xv = rb_effect_extra(alt, "group_names"); if (rb_effect_has_extra(alt, "group_names") && rb_xv && rb_xv[0]) {
+        { const char *rb_xv = rbe_group_names_str(alt); if (rb_effect_has_extra(alt, "group_names") && rb_xv && rb_xv[0]) {
                 strncpy(group_buf, rb_xv, sizeof(group_buf)-1);
                 group_buf[sizeof(group_buf)-1]=0;
                 rb_free_ability(&ab);

@@ -144,7 +144,7 @@ int rb_process_pending_auto_abilities_for_player(GameState *g, int active_seat);
    (ability_chain_combo_test.rs:162-224). */
 static const char *qz_activation_position(const AbilityEffect *e) {
     if (!e) return NULL;
-    { const char *rb_xv = rb_effect_extra(e, "activation_position"); if (rb_effect_has_extra(e, "activation_position")) return rb_xv; }
+    if (rbe_activation_position_has(e)) return rbe_activation_position_str(e);
     return NULL;
 }
 
@@ -503,8 +503,7 @@ int rb_can_place_card_in_zone(const GameState *g, int cid, const char *zone) {
                     ab.effect && rb_effect_dest_str(ab.effect) ? rb_effect_dest_str(ab.effect) : "-");
         if (is_constant && ab.effect) {
             const AbilityEffect *e = ab.effect;
-            const char *rtype = NULL;
-            { const char *rb_xv = rb_effect_extra(e, "restriction_type"); if (rb_effect_has_extra(e, "restriction_type")) rtype = rb_xv; }
+            const char *rtype = rbe_restriction_type_has(e) ? rbe_restriction_type_str(e) : NULL;
             const char *dest = rb_effect_dest_str(e);
             { const char *rb_xv = rb_effect_extra_any(e, (const char *const[]){"destination", "restricted_destination"}, 2); if (rb_effect_has_extra_any(e, (const char *const[]){"destination", "restricted_destination"}, 2)) dest = rb_xv; }
             if (rb_effect_action_type(e) == RB_ACTION_RESTRICTION && rtype && !strcmp(rtype, "cannot_place") &&
@@ -1023,8 +1022,7 @@ int rb_condition_tree_group_names(const Condition *c, const char **out, int max)
 static int rb_effect_is_ability_resolution_watcher(const AbilityEffect *e) {
     /* watch.rs::classify_watch: parser-stamped watches_ability_resolution. */
     if (!e) return 0;
-    const char *w = rb_effect_extra(e, "watches_ability_resolution");
-    return w && !strcmp(w, "true");
+    return rbe_watches_ability_resolution_int(e) == 1;
 }
 
 /* ── TAS scan helpers ──────────────────────────────────────────────── */
@@ -1114,7 +1112,7 @@ static int rb_trigger_instance_count(const int *moved_cards, int n_moved,
     /* trigger.rs:545-562 -- location branch: preceding_moved, or an each_time
        effect whose condition names a concrete source zone (per-card). */
     int is_each_time = 0;
-    { const char *rb_xv = rb_effect_extra(effect, "trigger_type"); if (rb_effect_has_extra(effect, "trigger_type") &&
+    { const char *rb_xv = rbe_trigger_type_str(effect); if (rb_effect_has_extra(effect, "trigger_type") &&
             rb_xv && !strcmp(rb_xv, "each_time")) is_each_time = 1; }
     const char *src = rb_cond_get_str(condition, "source");
     if (!src || !*src) {
@@ -2918,7 +2916,7 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                 /* Heuristic guard: each_time + energy_zone comparison */
                 if (rb_effect_extra_count(ab.effect) > 0) {
                     const char *tt = NULL;
-                    { const char *rb_xv = rb_effect_extra(ab.effect, "trigger_type"); if (rb_effect_has_extra(ab.effect, "trigger_type")) tt = rb_xv; }
+                    { const char *rb_xv = rbe_trigger_type_str(ab.effect); if (rb_effect_has_extra(ab.effect, "trigger_type")) tt = rb_xv; }
                     if (tt && !strcmp(tt, "each_time")) {
                         const char *loc = rb_cond_get_str(ab.effect->condition, "location");
                         if (loc && !strcmp(loc, "energy_zone") && !energy_placed)
@@ -3100,7 +3098,7 @@ static int queue_moved_cards_abilities(GameState *g, const int *moved_cards, int
 static int rb_effect_fires_on_opponent_effects(const AbilityEffect *e, int card_id) {
     (void)card_id;
     if (e) {
-        { const char *rb_xv = rb_effect_extra(e, "fires_on_opponent_effects"); if (rb_effect_has_extra(e, "fires_on_opponent_effects")) return rb_xv && !strcmp(rb_xv, "true"); }
+        { if (rbe_fires_on_opponent_effects_has(e)) return rbe_fires_on_opponent_effects_int(e) == 1; }
     }
     return 0;
 }
@@ -3312,9 +3310,9 @@ void rb_trigger_each_time_for_member(GameState *g, int pl,
             if (!rb_ability_matches_trigger(&ab, "自動")) { rb_free_ability(&ab); continue; }
             if (!ab.effect) { rb_free_ability(&ab); continue; }
             const char *tt = NULL;
-            { const char *rb_xv = rb_effect_extra(ab.effect, "trigger_type"); if (rb_effect_has_extra(ab.effect, "trigger_type")) tt = rb_xv; }
+            { const char *rb_xv = rbe_trigger_type_str(ab.effect); if (rbe_trigger_type_has(ab.effect)) tt = rb_xv; }
             if (!tt || strcmp(tt, "each_time") != 0) { rb_free_ability(&ab); continue; }
-            const char *watched = rb_effect_extra(ab.effect, "watched_trigger");
+            const char *watched = rbe_watched_trigger_str(ab.effect);
             if (getenv("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[EACH_TIME]   live=%d ab=%d watched_trigger='%s'\n",
                         cid, a, watched ? watched : "(null)");
@@ -3789,16 +3787,16 @@ static void pca_apply_per_unit_cost_reduction(GameState *g, AbilityEffect *cost,
     int per_unit_count = 1;
     if (mod_cost->per_unit_count > 0) per_unit_count = mod_cost->per_unit_count;
     else {
-        { const char *rb_xv = rb_effect_extra(mod_cost, "per_unit_count"); if (rb_effect_has_extra(mod_cost, "per_unit_count")) {
-                per_unit_count = atoi(rb_xv);
+        { if (rbe_per_unit_count_has(mod_cost)) {
+                per_unit_count = atoi(rbe_per_unit_count_str(mod_cost));
                 } }
     }
     if (per_unit_count < 1) per_unit_count = 1;
     /* count.unwrap_or(1) — the typed count, falling back to 1 when absent. */
     int unit = mod_cost->count >= 0 ? mod_cost->count : 1;
     const char *per_unit_type = NULL;
-    { const char *rb_xv = rb_effect_extra(mod_cost, "per_unit_type"); if (rb_effect_has_extra(mod_cost, "per_unit_type")) {
-            per_unit_type = rb_xv;
+    { if (rbe_per_unit_type_has(mod_cost)) {
+            per_unit_type = rbe_per_unit_type_str(mod_cost);
             } }
 
     if (per_unit_type && !strcmp(per_unit_type, "group_name")) {
@@ -3861,11 +3859,8 @@ static AbilityEffect pca_adjusted_cost_after_modify(GameState *g,
        Both are extra reads, matching resolver.c:652-655 exactly. */
     const char *op = NULL;
     int per_unit = 0;
-    if (rb_effect_has_extra(mod_cost, "operation")) op = rb_effect_extra(mod_cost, "operation");
-    if (rb_effect_has_extra(mod_cost, "per_unit")) {
-        const char *pv = rb_effect_extra(mod_cost, "per_unit");
-        per_unit = pv && !strcmp(pv, "true");
-    }
+    if (rbe_operation_has(mod_cost)) op = rbe_operation_str(mod_cost);
+    if (rbe_per_unit_int(mod_cost) == 1) per_unit = 1;
     if (mod_cost->per_unit > 0) per_unit = 1;
     if (!op || strcmp(op, "subtract") != 0) return adjusted;
     if (!per_unit) return adjusted;
@@ -3911,12 +3906,9 @@ int rb_pay_cost_with_modify(GameState *g, int actor, const AbilityEffect *cost,
     if (mod_cost) {
         const char *op = NULL;
         int per_unit = 0;
-        if (rb_effect_has_extra(mod_cost, "operation"))
-            op = rb_effect_extra(mod_cost, "operation");
-        if (rb_effect_has_extra(mod_cost, "per_unit")) {
-            const char *pv = rb_effect_extra(mod_cost, "per_unit");
-            per_unit = pv && !strcmp(pv, "true");
-        }
+        if (rbe_operation_has(mod_cost))
+            op = rbe_operation_str(mod_cost);
+        if (rbe_per_unit_int(mod_cost) == 1) per_unit = 1;
         if (mod_cost->per_unit > 0) per_unit = 1;
         if (op && !strcmp(op, "subtract") && per_unit) {
             pca_apply_per_unit_cost_reduction(g, &adjusted, mod_cost, &ov);

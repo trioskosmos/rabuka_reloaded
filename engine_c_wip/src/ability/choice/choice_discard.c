@@ -121,7 +121,7 @@ static const char *choice_effect_state_change(GameState *g)
 {
     if (rb_resolver_move_state(g)[0]) return rb_resolver_move_state(g);
     const char *sc = NULL;
-    if (rb_resolver_resume_eff(g)) sc = rb_effect_extra(rb_resolver_resume_eff(g), "state_change");
+    if (rb_resolver_resume_eff(g)) sc = rbe_state_change_str(rb_resolver_resume_eff(g));
     if (sc && sc[0])
         rb_resolver_set_move_state(g, sc);
     return sc;

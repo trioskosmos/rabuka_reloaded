@@ -1959,7 +1959,7 @@ static void drain_record_ability_use(GameState *g, RbQueueEntry *e, int idx) {
    Sumire's +2 blades while she sat in the discard. */
 static const char *drain_activation_position(const AbilityEffect *e) {
     if (!e) return NULL;
-    { const char *rb_xv = rb_effect_extra(e, "activation_position"); if ((rb_xv != NULL)) return rb_xv; }
+    { if (rbe_activation_position_has(e)) return rbe_activation_position_str(e); }
     return NULL;
 }
 

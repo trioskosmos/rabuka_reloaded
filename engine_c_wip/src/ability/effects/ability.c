@@ -146,13 +146,12 @@ int rb_ability_ref_cache_size(void) {
    need_heart modifiers with expiry on next recalc (Rule 9.9.1.2). */
 
 static int gain_value(const AbilityEffect *e) {
-    const char *value = rb_effect_extra(e, "value");
-    if (value) return atoi(value);
+    if (rbe_value_has(e)) return rbe_value_int(e);
     return e && e->count >= 0 ? e->count : 0;
 }
 
 static int gain_target(const GameState *g, int actor, const AbilityEffect *e) {
-    const char *target_card = rb_effect_extra(e, "target_card");
+    const char *target_card = rbe_target_card_str(e);
     if (target_card) return atoi(target_card);
     if (g->n_selected_cards > 0) return g->selected_cards[0];
     const char *target = e ? e->target : NULL;
@@ -177,7 +176,7 @@ static int gain_duration(const char *duration) {
 /* ability_ops.rs:211-282 copy_cost_card_ability: copies the printed ability
    selected by ability_gain_trigger from the cost card to this member. */
 static void rb_copy_cost_card_ability(GameState *g, int actor, AbilityEffect *e) {
-    const char *trigger = rb_effect_extra(e, "ability_gain_trigger");
+    const char *trigger = rbe_ability_gain_trigger_str(e);
     if (!trigger || !*trigger) return;
     int source_id = g->n_recently_moved > 0
                         ? g->recently_moved[g->n_recently_moved - 1] : -1;
@@ -205,8 +204,7 @@ void rb_gain_ability(GameState *g, int actor, AbilityEffect *e) {
     if (!g || !e) return;
 
     /* ability_ops.rs:174-179: parser-stamped copy_ability_from_cost_card. */
-    const char *copy_flag = rb_effect_extra(e, "copy_ability_from_cost_card");
-    if (!e->gained_effect && copy_flag && !strcmp(copy_flag, "true")) {
+    if (!e->gained_effect && rbe_copy_ability_from_cost_card_int(e) == 1) {
         rb_copy_cost_card_ability(g, actor, e);
         return;
     }
@@ -216,10 +214,10 @@ void rb_gain_ability(GameState *g, int actor, AbilityEffect *e) {
         if (e->target && !strcmp(e->target, "opponent")) target_actor = actor ^ 1;
         int target = gain_target(g, target_actor, e);
         if (target < 0) return;
-        const char *text = rb_effect_extra(e, "ability_gain");
+        const char *text = rbe_ability_gain_str(e);
         if (!text) text = e->text;
-        const char *trigger = rb_effect_extra(e, "ability_gain_trigger");
-        if (!trigger) trigger = rb_effect_extra(e, "trigger");
+        const char *trigger = rbe_ability_gain_trigger_str(e);
+        if (!trigger) trigger = rbe_trigger_str(e);
 
         Ability gained;
         memset(&gained, 0, sizeof(gained));
@@ -240,7 +238,7 @@ void rb_gain_ability(GameState *g, int actor, AbilityEffect *e) {
             rb_mods_add_score(&g->mods, target, (int16_t)gain_value(inner));
         }
 
-        int dur = gain_duration(rb_effect_extra(e, "duration"));
+        int dur = gain_duration(rbe_duration_str(e));
         if (dur != RB_TEMP_PERM && g->n_temp_effects < RB_MAX_TEMP_EFFECTS) {
             RbTempEffect te;
             memset(&te, 0, sizeof(te));
@@ -268,7 +266,7 @@ void rb_gain_ability(GameState *g, int actor, AbilityEffect *e) {
        score modifier; only an explicit `value` or the legacy "+N"/"＋N" text
        fallback is a score amount. */
     int score = 0;
-    if (rb_effect_extra(e, "value")) score = atoi(rb_effect_extra(e, "value"));
+    if (rbe_value_has(e)) score = rbe_value_int(e);
     else if (e->text) {
         const char *plus = strchr(e->text, '+');
         if (!plus) plus = strstr(e->text, "\xef\xbc\x8b"); /* fullwidth ＋ */
@@ -279,14 +277,14 @@ void rb_gain_ability(GameState *g, int actor, AbilityEffect *e) {
             score = n;
         }
     }
-    int blade = rb_effect_extra(e, "blade") ? atoi(rb_effect_extra(e, "blade")) : 0;
-    int heart = rb_effect_extra(e, "heart") ? atoi(rb_effect_extra(e, "heart")) : 0;
-    int need = rb_effect_extra(e, "need_heart") ? atoi(rb_effect_extra(e, "need_heart")) : 0;
+    int blade = rbe_blade_str(e) ? atoi(rbe_blade_str(e)) : 0;
+    int heart = rbe_heart_str(e) ? atoi(rbe_heart_str(e)) : 0;
+    int need = rbe_need_heart_str(e) ? atoi(rbe_need_heart_str(e)) : 0;
     if (score) rb_mods_add_score(&g->mods, target, score);
     if (blade) rb_mods_add_blade(&g->mods, target, blade);
     if (heart) rb_mods_add_heart(&g->mods, target, 0, heart);
     if (need)  rb_mods_add_need_heart(&g->mods, target, 0, need);
-    int dur = gain_duration(rb_effect_extra(e, "duration"));
+    int dur = gain_duration(rbe_duration_str(e));
     if (dur != RB_TEMP_PERM && g->n_temp_effects < RB_MAX_TEMP_EFFECTS) {
         RbTempEffect te;
         memset(&te, 0, sizeof(te));
@@ -345,7 +343,7 @@ void rb_gain_ability_from_source(GameState *g, int actor, AbilityEffect *e, int 
 void rb_suppress_ability_trigger(GameState *g, int actor, AbilityEffect *e, int host_cid){
     (void)host_cid;
     if (!g || !e) return;
-    const char *trigger = rb_effect_extra(e, "suppressed_trigger");
+    const char *trigger = rbe_suppressed_trigger_str(e);
     if (!trigger || !*trigger) return;
     char entry[48];
     snprintf(entry, sizeof(entry), "suppress:%d:%s", actor, trigger);

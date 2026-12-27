@@ -131,7 +131,7 @@ int rb_compound_route_conditional_branch(const AbilityEffect *effect)
 
 int rb_effect_answers_any(const AbilityEffect *effect)
 {
-    const char *value = rb_effect_extra(effect, "answers_any");
+    const char *value = rbe_answers_any_str(effect);
     if (value) return strcmp(value, "false") != 0 && strcmp(value, "0") != 0;
     return effect && effect->alternative_condition != NULL;
 }
@@ -180,13 +180,13 @@ int choice_card_matches_group_csv(int card_id, const char *group_csv)
 
 int rb_effect_resource_on_select(const AbilityEffect *effect)
 {
-    const char *resource = rb_effect_extra(effect, "resource");
+    const char *resource = rbe_resource_str(effect);
     return resource && *resource;
 }
 
 int rb_effect_alternative_count_type_any(const AbilityEffect *effect)
 {
-    const char *kind = rb_effect_extra(effect, "alternative_count_type");
+    const char *kind = rbe_alternative_count_type_str(effect);
     return kind && strcmp(kind, "any_number") == 0;
 }
 
@@ -281,7 +281,7 @@ int rb_resolver_build_choice_select_cards(RbAbilityResolver *self, GameState *g)
        ONE exact token (rb_card_matches_group_str, util.c:339) matched nothing
        at all, the candidate set came back empty, no prompt was raised and the
        effect silently no-opped. */
-    const char *group = rb_effect_extra(effect, "group_names");
+    const char *group = rbe_group_names_str(effect);
     if (group) strncpy(choice.filter_group, group, sizeof(choice.filter_group) - 1);
     /* The name filter. Rust carries it as `characters` on the Choice
        (move/selection.rs:38, fed from filter_from_parts_full, util.rs:535);
@@ -299,7 +299,7 @@ int rb_resolver_build_choice_select_cards(RbAbilityResolver *self, GameState *g)
                          sizeof choice.characters[0], "%s", s);
         }
     } else {
-        const char *chars = rb_effect_extra(effect, "characters");
+        const char *chars = rbe_characters_str(effect);
         if (chars) {
             const char *p = chars;
             while (*p && choice.n_characters < (int)(sizeof(choice.characters) / sizeof(choice.characters[0]))) {

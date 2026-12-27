@@ -312,7 +312,7 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
            (choice/position.rs:27), NOT the parked resume_eff, which is
            already cleared by answer time. */
         const AbilityEffect *entry_eff = rb_entry_effect(g);
-        const char *fixed_dest = rb_effect_extra(entry_eff, "position");
+        const char *fixed_dest = rbe_position_str(entry_eff);
         if (!fixed_dest) fixed_dest = route_fixed;   /* misc.c route tail */
         if (getenv("RB_POS_DEBUG"))
             RB_DEBUG_LOG( "[WAS_SEL] entry_eff=%p action=%s fixed=%s sel_area=%d sel=%s cur=%d n=%d cid=%d aidx=%d act=%d\n",

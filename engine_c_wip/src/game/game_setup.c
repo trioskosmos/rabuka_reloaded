@@ -1167,12 +1167,12 @@ static int setup_cost_energy_total(const AbilityEffect *e) {
     if (!e) return 0;
     if (rb_effect_action_type(e) == RB_ACTION_PAY_ENERGY) {
         int printed = e->count < 0 ? 0 : rb_saturate_u8(e->count);
-        const char *energy = rb_effect_extra(e, "energy_count");
-        if (!energy || !*energy) energy = rb_effect_extra(e, "energy");
-        if (energy && *energy) {
-            char *end = NULL;
-            long value = strtol(energy, &end, 10);
-            if (*energy && !*end && value >= 0 && value <= 255) printed = (int)value;
+        if (rbe_energy_count_has(e)) {
+            int value = rbe_energy_count_int(e);
+            if (value >= 0 && value <= 255) printed = value;
+        } else if (rbe_energy_has(e)) {
+            int value = rbe_energy_int(e);
+            if (value >= 0 && value <= 255) printed = value;
         }
         return printed;
     }
@@ -1312,7 +1312,7 @@ int rb_setup_ability_candidates(const GameState *g, RbSetupAbilityCandidate *out
             if (!setup_ability_trigger_can_activate(&ab)) { offer = 0; reject = "trigger"; }
             else if (!setup_ability_activation_gate_holds(g, pl, &ab, card_id)) { offer = 0; reject = "gate"; }
             else if (!rb_check_effect_position(
-                         rb_effect_extra(ab.effect, "activation_position"), slot)) { offer = 0; reject = "effect_position"; }
+                         rbe_activation_position_str(ab.effect), slot)) { offer = 0; reject = "effect_position"; }
             else if (setup_ability_activates_from_discard(&ab)) { offer = 0; reject = "from_discard"; }
             else if (ab.use_limit >= 0 &&
                      rb_resolver_use_limit_reached(g, card_id, ability_index, ab.use_limit))

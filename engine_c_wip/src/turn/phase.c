@@ -213,10 +213,10 @@ static int has_constant_cannot_activate(int card_id) {
         int keep = 0;
         if (rb_ability_has_trigger(&ab, RB_TK_CONSTANT) && ab.effect &&
             rb_effect_action_str(ab.effect) && rb_effect_action_type(ab.effect) == RB_ACTION_RESTRICTION) {
-            const char *rt = rb_effect_extra(ab.effect, "restriction_type");
-            if (!rt) rt = rb_effect_extra(ab.effect, "type");
+            const char *rt = rbe_restriction_type_str(ab.effect);
+            if (!rt) rt = rbe_type_str(ab.effect);
             const char *tg = ab.effect->target;
-            if (!tg) tg = rb_effect_extra(ab.effect, "target");
+            if (!tg) tg = rbe_target_str(ab.effect);
             if (rt && !strcmp(rt, "cannot_activate") &&
                 (!tg || !strcmp(tg, "self")))
                 keep = 1;
@@ -1330,9 +1330,9 @@ int rb_play_time_plan_get(const GameState *g, int card_id, int *kind, int *amoun
             rb_effect_has_extra(ab.effect, "value") &&
             rb_effect_action_type(ab.effect) == RB_ACTION_MODIFY_COST) {
             const AbilityEffect *e = ab.effect;
-            const char *op = rb_effect_extra(e, "operation");
-            const char *ptc = rb_effect_extra(e, "play_time_cost");
-            const char *pay = rb_effect_extra(e, "play_time_payment");
+            const char *op = rbe_operation_str(e);
+            const char *ptc = rbe_play_time_cost_str(e);
+            const char *pay = rbe_play_time_payment_str(e);
             if (op && !strcmp(op, "subtract") && ptc && !strcmp(ptc, "reduction") && pay) {
                 amt = ptc_effect_extra_int(e, "value", 0);
                 if (!strcmp(pay, "shuffle_waitroom")) {
@@ -1421,8 +1421,8 @@ static int ptc_find_alt_cost_ability(int card_id, char names[][RB_PTC_NAME_MAX],
             rb_effect_has_extra(ab.effect, "value") &&
             rb_effect_action_type(ab.effect) == RB_ACTION_MODIFY_COST) {
             const AbilityEffect *e = ab.effect;
-            const char *ptc = rb_effect_extra(e, "play_time_cost");
-            const char *chars = rb_effect_extra(e, "characters");
+            const char *ptc = rbe_play_time_cost_str(e);
+            const char *chars = rbe_characters_str(e);
             if (ptc && !strcmp(ptc, "alternate_cost") && chars) {
                 int k = ptc_split_csv(chars, names, RB_PTC_MAX_CHARS);
                 if (k > 0) {

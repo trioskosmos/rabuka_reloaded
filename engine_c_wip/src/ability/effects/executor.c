@@ -189,11 +189,10 @@ static void push_effect_verdict(const AbilityEffect *effect)
     char details[128];
     /* Rust: effect.count.or(effect.value_any()) — count first, then the
      * `value` extra; an absent value yields the bare action label. */
-    const char *value_text = effect->count >= 0 ? NULL : rb_effect_extra(effect, "value");
     if (effect->count >= 0)
         snprintf(details, sizeof(details), "%s %d", rb_effect_action_str(effect), effect->count);
-    else if (value_text && *value_text)
-        snprintf(details, sizeof(details), "%s %s", rb_effect_action_str(effect), value_text);
+    else if (rbe_value_has(effect))
+        snprintf(details, sizeof(details), "%s %d", rb_effect_action_str(effect), rbe_value_int(effect));
     else
         snprintf(details, sizeof(details), "%s", rb_effect_action_str(effect));
     rb_log_push_verdict_effect(effect->text ? effect->text : "",
@@ -268,8 +267,8 @@ static int execute_modify_required_hearts_global(GameState *g, int actor,
 {
     const char *colors[8];
     int n_colors = 0;
-    const char *csv = rb_effect_extra(effect, "heart_colors");
-    if (!csv) csv = rb_effect_extra(effect, "heart_color");
+    const char *csv = rbe_heart_colors_str(effect);
+    if (!csv) csv = rbe_heart_color_str(effect);
     if (csv) {
         char buffer[256];
         snprintf(buffer, sizeof(buffer), "%s", csv);
@@ -280,9 +279,8 @@ static int execute_modify_required_hearts_global(GameState *g, int actor,
         }
     }
     int value = effect->count >= 0 ? effect->count : 1;
-    const char *value_text = rb_effect_extra(effect, "value");
-    if (value_text) value = atoi(value_text);
-    const char *operation = rb_effect_extra(effect, "operation");
+    if (rbe_value_has(effect)) value = rbe_value_int(effect);
+    const char *operation = rbe_operation_str(effect);
     if (!operation) operation = "increase";
     rb_execute_modify_required_hearts_standard(g, actor, operation, value,
                                                 colors, n_colors,
@@ -600,7 +598,7 @@ int rb_executor_execute(GameState *g, int actor, AbilityEffect *effect, int host
         break;
     }
     case RB_ACTION_MODIFY_YELL_SOURCE: {
-        const char *source = rb_effect_extra(effect, "yell_source");
+        const char *source = rbe_yell_source_str(effect);
         if (!source) source = rb_effect_source_str(effect);
         int target = rb_target_player_index(effect->target, actor == 0 ? "p1" : "p2");
         if (target < 0) target = actor;

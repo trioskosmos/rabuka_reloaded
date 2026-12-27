@@ -99,7 +99,7 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
             if (per_card_repeat) g->queue.choice_reprompt_pending = 1;
             if (rb_effect_dest_str(selected))
                 rb_resolver_set_move_destination(g, rb_effect_dest_str(selected));
-            { const char *rb_xv = rb_effect_extra(selected, "state_change"); if (rb_effect_has_extra(selected, "state_change")) rb_resolver_set_move_state(g, rb_xv); }
+            { if (rbe_state_change_has(selected)) rb_resolver_set_move_state(g, rbe_state_change_str(selected)); }
             /* Only when the prompt's own producer has not parked one: the
                executed option may have raised a prompt that already set its
                host (h6: the SelectPosition producer set 3008, this line

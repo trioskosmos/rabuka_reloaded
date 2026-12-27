@@ -791,10 +791,10 @@ static int choice_mode_look_pool(RbResumeCtx *c)
     const AbilityEffect *cont = c->cont;
     int cont_from = c->cont_from;
     const char *dest = eff ? rb_effect_dest_str(eff) : NULL;
-    const char *remainder = eff ? rb_effect_extra(eff, "remainder_destination") : NULL;
-    const char *discard_text = eff ? rb_effect_extra(eff, "discard_remaining") : NULL;
-    int discard_remaining = discard_text
-                                ? (!strcmp(discard_text, "true") || !strcmp(discard_text, "1"))
+    const char *remainder = eff ? rbe_remainder_destination_str(eff) : NULL;
+    int has_discard_rem = eff && rbe_discard_remaining_has(eff);
+    int discard_remaining = has_discard_rem
+                                ? (rbe_discard_remaining_int(eff) != 0)
                                 : -1;
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_ARRAY(int, mapped_heap, RB_MAX_ZONE);

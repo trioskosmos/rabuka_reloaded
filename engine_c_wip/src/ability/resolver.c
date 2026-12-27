@@ -416,12 +416,12 @@ int rb_card_has_blade_heart(const Card *c);
 
 /* effect helpers: read extra_kv by key (mirrors effect.*_any()) */
 static const char *rb_effect_activation_position(const AbilityEffect *e) {
-    return rb_effect_extra(e, "activation_position");
+    return rbe_activation_position_str(e);
 }
 static const char *rb_effect_group_names_any(const AbilityEffect *e) {
-    const char *v = rb_effect_extra(e, "group_names");
+    const char *v = rbe_group_names_str(e);
     if (v) return v;
-    return rb_effect_extra(e, "group_name");
+    return rbe_group_name_str(e);
 }
 
 int rb_find_card_stage_position(const GameState *g, int cid) {
@@ -922,12 +922,12 @@ static void apply_per_unit_cost_reduction(GameState *g, AbilityEffect *cost,
        permanently NULL and every per-unit cost reduction divided by 1. The
        struct field is authoritative and wins; the extras read is kept only as
        the fallback so a future decoder change cannot lose the value. */
-    const char *puc = mod_cost->per_unit_count > 0 ? NULL : rb_effect_extra(mod_cost, "per_unit_count");
+    const char *puc = mod_cost->per_unit_count > 0 ? NULL : rbe_per_unit_count_str(mod_cost);
     if (mod_cost->per_unit_count > 0) per_unit_count = mod_cost->per_unit_count;
     else if (puc) per_unit_count = atoi(puc);
     if (per_unit_count < 1) per_unit_count = 1;
     int unit = mod_cost->count >= 0 ? mod_cost->count : 1;
-    const char *per_unit_type = rb_effect_extra(mod_cost, "per_unit_type");
+    const char *per_unit_type = rbe_per_unit_type_str(mod_cost);
 
     if (per_unit_type && !strcmp(per_unit_type, "group_name")) {
         /* Rust only folds the reduction into an energy cost. The C port used to
@@ -984,10 +984,10 @@ static void apply_modify_cost_to_ability_cost_into(GameState *g, const AbilityEf
     if (!ability || !ability->effect) return;
     const AbilityEffect *mod = find_modify_cost_in_effect(ability->effect);
     if (!mod) return;
-    const char *op = rb_effect_extra(mod, "operation");
-    const char *per_unit = rb_effect_extra(mod, "per_unit");
+    const char *op = rbe_operation_str(mod);
+    int per_unit = rbe_per_unit_int(mod) == 1;
     if (!op || strcmp(op, "subtract") != 0) return;
-    if (!per_unit || strcmp(per_unit, "true") != 0) return;
+    if (!per_unit) return;
     apply_per_unit_cost_reduction(g, out, mod, inserted_index);
 }
 
@@ -1003,10 +1003,10 @@ void rb_resolver_fold_cost_reduction(GameState *g, AbilityEffect *cost,
     if (!g || !cost || !ability || !ability->effect) return;
     const AbilityEffect *mod = find_modify_cost_in_effect(ability->effect);
     if (!mod) return;
-    const char *op = rb_effect_extra(mod, "operation");
-    const char *per_unit = rb_effect_extra(mod, "per_unit");
+    const char *op = rbe_operation_str(mod);
+    int per_unit = rbe_per_unit_int(mod) == 1;
     if (!op || strcmp(op, "subtract") != 0) return;
-    if (!per_unit || strcmp(per_unit, "true") != 0) return;
+    if (!per_unit) return;
     int inserted_index = -1;
     apply_per_unit_cost_reduction(g, cost, mod, &inserted_index);
 }
@@ -1513,7 +1513,7 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
     if (ab->effect) {
         int needs_gate = (ab->effect->condition != NULL) ||
                          (ab->effect->activation_condition != NULL) ||
-                         rb_effect_extra(ab->effect, "activation_condition_parsed") != NULL;
+                         rbe_activation_condition_parsed_has(ab->effect);
         if (needs_gate) {
             int passed = rb_can_activate_effect(g, actor, ab->effect, host_cid);
             if (!passed) {

@@ -1266,8 +1266,8 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
             extern int rb_cost_energy_count_any(const AbilityEffect *e);
             const AbilityEffect *ecap = rb_entry_cost(g);
             int cap_left = 0x7fffffff;
-            const char *maxv = ecap ? rb_effect_extra(ecap, "max") : NULL;
-            if (maxv && (!strcmp(maxv, "true") || !strcmp(maxv, "1")))
+            int maxv = ecap ? rbe_max_int(ecap) : 0;
+            if (maxv == 1)
                 cap_left = rb_cost_energy_count_any(ecap) - g->mods.last_cost_energy_count;
             if (!was_skip && energy_left>0 && cap_left>0) {
 #ifdef RB_PROFILE_TIGHT

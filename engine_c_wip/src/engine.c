@@ -701,11 +701,11 @@ static int effect_has_restriction(const AbilityEffect *e, const char *restrictio
     if (!e) return 0;
     /* Direct restriction effect on this node. */
     const char *rt = NULL;
-    { const char *rb_xv = rb_effect_extra(e, "restriction_type"); if (rb_effect_has_extra(e, "restriction_type")) { rt = rb_xv; } }
+    { const char *rb_xv = rbe_restriction_type_str(e); if (rb_effect_has_extra(e, "restriction_type")) { rt = rb_xv; } }
     if (rt && !strcmp(rt, restriction)) {
         /* exclude_group_names: a member of any excluded group is NOT protected. */
         const char *ex = NULL;
-        { const char *rb_xv = rb_effect_extra(e, "exclude_group_names"); if (rb_effect_has_extra(e, "exclude_group_names")) { ex = rb_xv; } }
+        { const char *rb_xv = rbe_exclude_group_names_str(e); if (rb_effect_has_extra(e, "exclude_group_names")) { ex = rb_xv; } }
         if (ex && *ex) {
             if (ex && *ex && rb_card_matches_group_str(incoming_cid, ex)) return 0;
         }
@@ -1459,7 +1459,7 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                     int area = -1;
                     for (int s = 0; s < RB_STAGE_SIZE; s++)
                         if (P->stage[s] == card) { area = s; break; }
-                    const char *ap = rb_effect_extra(ab.effect, "activation_position");
+                    const char *ap = rbe_activation_position_str(ab.effect);
                     if (ap && area >= 0 && !rb_check_effect_position(ap, area)) {
                         rb_free_ability(&ab);
                         continue;
@@ -2091,7 +2091,7 @@ int rb_activate_card_ex(GameState *g, int pl, int card_id, int ability_index) {
                 int area = -1;
                 for (int s = 0; s < RB_STAGE_SIZE; s++)
                     if (g->p[pl].stage[s] == card_id) { area = s; break; }
-                const char *ap = rb_effect_extra(ab.effect, "activation_position");
+                const char *ap = rbe_activation_position_str(ab.effect);
                 if (ap && area >= 0 && !rb_check_effect_position(ap, area)) continue;
             }
             /* USE LIMIT — turn/actions/mod.rs:519-528 (handle_use_ability) with
