@@ -2855,7 +2855,11 @@ static int h_choice(GameState *g, int actor, const AbilityEffect *e){
        (`source_index = n_options - 1 - i`), so option 0 reached the player as
        the LAST printed option and every multi-option `choice` ability resolved
        the wrong branch. */
-    for (int i = 0; i < e->n_options && i < RB_ENTRY_PENDING_CAP; i++) {
+    for (int i = 0; i < e->n_options; i++) {
+        if (i >= RB_ENTRY_PENDING_CAP) {
+            fprintf(stderr, "[OVERFLOW] choice_options cap=%d n=%d\n", RB_ENTRY_PENDING_CAP, e->n_options);
+            break;
+        }
         g->queue.choice_options[i] = rb_effect_deep_clone(e->options[i]);
         if (g->queue.choice_options[i]) g->queue.choice_options_n++;
     }

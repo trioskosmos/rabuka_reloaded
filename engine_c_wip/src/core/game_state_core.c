@@ -1112,7 +1112,10 @@ static int prohibition_append(char (*tab)[RB_PROHIBITION_WIDTH], int *n, int cap
     if (!tab || !n || !entry) return 0;
     for (int i = 0; i < *n; i++)
         if (!strcmp(tab[i], entry)) return 0;
-    if (*n >= cap) return 0;
+    if (*n >= cap) {
+        fprintf(stderr, "[OVERFLOW] prohibition table full cap=%d entry='%s'\n", cap, entry);
+        return 0;
+    }
     snprintf(tab[*n], RB_PROHIBITION_WIDTH, "%s", entry);
     (*n)++;
     return 1;

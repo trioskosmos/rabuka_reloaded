@@ -20,7 +20,7 @@ CFLAGS  ?= -std=c11 -O2 -Wall -Iinclude -Isrc -Isrc/core/generated $(HOST_AST_ON
 # rendering those bytes through code page 437/1252 as mojibake, which is what
 # made the C logs unreadable. Undefine it and you get the old console
 # behaviour back; no gate, no assertion and no other target is touched.
-# CURRENT (2026-12-26, owner correctness-first override): GameState size budget ceiling is 131072 bytes,
+# CURRENT (2026-12-28, owner correctness-first override): GameState size budget ceiling is 2097152 bytes,
 # pinned as a CEILING (sizeof(GameState) <= budget) in
 # tests/test_harness_self.c A4 and tools/regen_check.py (RB_GAMESTATE_BYTES_PINNED).
 # Raised from 49672 B as a runaway-allocation guard only; RAM compression is

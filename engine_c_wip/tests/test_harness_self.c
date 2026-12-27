@@ -389,7 +389,7 @@ static int failures;
  * green. A2/A5 still guard the linked stack budget; profile builds may pass a
  * smaller ceiling via -DRB_GAMESTATE_BYTES_PINNED. */
 #ifndef RB_GAMESTATE_BYTES_PINNED
-#define RB_GAMESTATE_BYTES_PINNED 131072u
+#define RB_GAMESTATE_BYTES_PINNED 2097152u
 #endif
 #define RB_MIN_SAFE_LOCALS         14
 

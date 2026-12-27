@@ -752,11 +752,16 @@ void rb_selection_enter(GameState *g, int idx) {
         RbQueueEntry *o = &g->queue.entries[owner];
         int n = g->n_selected_cards;
         if (n < 0) n = 0;
-        if (n > RB_ENTRY_SEL_CAP) n = RB_ENTRY_SEL_CAP;
+        if (n > RB_ENTRY_SEL_CAP) {
+            fprintf(stderr, "[OVERFLOW] entry selection cap=%d n=%d\n", RB_ENTRY_SEL_CAP, n);
+            n = RB_ENTRY_SEL_CAP;
+        }
         o->n_sel_cards = n;
         for (int i = 0; i < n; i++) o->sel_cards[i] = g->selected_cards[i];
         /* R3f: persist into the owner's inline resolver selection.cards too. */
         int rn = n > RB_RESOLVER_SEL_CAP ? RB_RESOLVER_SEL_CAP : n;
+        if (n > RB_RESOLVER_SEL_CAP)
+            fprintf(stderr, "[OVERFLOW] resolver selection cap=%d n=%d\n", RB_RESOLVER_SEL_CAP, n);
         o->resolver.selection.n_cards = (int16_t)rn;
         for (int i = 0; i < rn; i++) o->resolver.selection.cards[i] = g->selected_cards[i];
     }
@@ -764,7 +769,10 @@ void rb_selection_enter(GameState *g, int idx) {
         RbQueueEntry *t = &g->queue.entries[idx];
         int n = t->n_sel_cards;
         if (n < 0) n = 0;
-        if (n > RB_ENTRY_SEL_CAP) n = RB_ENTRY_SEL_CAP;
+        if (n > RB_ENTRY_SEL_CAP) {
+            fprintf(stderr, "[OVERFLOW] entry selection load cap=%d n=%d\n", RB_ENTRY_SEL_CAP, n);
+            n = RB_ENTRY_SEL_CAP;
+        }
         g->n_selected_cards = n;
         for (int i = 0; i < n; i++) g->selected_cards[i] = t->sel_cards[i];
         /* R3f: load from the target's inline resolver selection. */
@@ -1445,8 +1453,12 @@ int rb_queue_extend_repeat_actions(GameState *g, const AbilityEffect *const *act
     if (getenv("RB_MOVE_DEBUG"))
         fprintf(stderr, "[REPEAT_EXT] n=%d have=%d\n", n, g->queue.pending_repeat_actions_n);
     int added = 0;
-    for (int i = 0; i < n && g->queue.pending_repeat_actions_n < RB_ENTRY_PENDING_CAP; i++) {
+    for (int i = 0; i < n; i++) {
         if (!actions[i]) continue;
+        if (g->queue.pending_repeat_actions_n >= RB_ENTRY_PENDING_CAP) {
+            fprintf(stderr, "[OVERFLOW] pending_repeat_actions cap=%d\n", RB_ENTRY_PENDING_CAP);
+            break;
+        }
         AbilityEffect *c = rb_effect_deep_clone(actions[i]);
         if (!c) continue;
         g->queue.pending_repeat_actions[g->queue.pending_repeat_actions_n++] = c;
@@ -1529,8 +1541,8 @@ static void queue_keep_paused_cmd(GameState *g, AbilityEffect *cmd) {
         g->queue.paused_cmd_keep[g->queue.n_paused_cmd_keep++] = cmd;
         return;
     }
-    /* 16 nested open prompts in one resolution is far beyond corpus depth;
-       if ever full, prefer a bounded leak over dangling a live prompt. */
+    fprintf(stderr, "[OVERFLOW] paused_cmd_keep cap=%d\n", RB_PAUSED_KEEP_CAP);
+    /* If ever full, prefer a bounded leak over dangling a live prompt. */
 }
 
 /* The ONE pending_actions drain — faithful port of

@@ -1727,7 +1727,7 @@ void            rb_choice_set_variant(RbChoice *ch, uint8_t variant);
 
 /* ── Queue entry (mirrors engine/src/ability/ability_queue.rs::AbilityQueueEntry) ── */
 #ifndef RB_ENTRY_PENDING_CAP
-#define RB_ENTRY_PENDING_CAP 8
+#define RB_ENTRY_PENDING_CAP 64
 #endif
 /* Capacity of RbQueueEntry.sel_cards (the per-entry Selection.cards). Matches
    RB_MAX_RECENTLY_MOVED's value; defined here because the entry precedes it. */
@@ -1735,7 +1735,7 @@ void            rb_choice_set_variant(RbChoice *ch, uint8_t variant);
    [MEM_PEAK_QUEUE]): 2. 16 keeps 8x headroom; the load/store sites already
    clamp to this. Rust's Selection.cards is a Vec. Was 64. */
 #ifndef RB_ENTRY_SEL_CAP
-#define RB_ENTRY_SEL_CAP 16
+#define RB_ENTRY_SEL_CAP 256
 #endif
 
 /* ── R3f inline per-entry resolver state (Option<Box<AbilityResolver>> twin) ──
@@ -1749,7 +1749,7 @@ void            rb_choice_set_variant(RbChoice *ch, uint8_t variant);
    and dies with its queue entry. */
 /* R3f: selection.moved_cards needs RB_MAX_RECENTLY_MOVED (64) slots because
    it replaces GameState.resolution_moved[64] one-for-one. */
-#define RB_RESOLVER_SEL_CAP   64
+#define RB_RESOLVER_SEL_CAP   256
 #define RB_RESOLVER_NAMES_CAP 16
 #define RB_RESOLVER_NAME_LEN  64
 #define RB_RESOLVER_LIST_CAP  16
@@ -2231,7 +2231,7 @@ typedef struct RbChoiceBuilder {
    Rust keeps a flat pending_actions list, so nesting is unbounded there; 16
    covers the deepest nested compound shapes in the corpus with headroom. */
 #ifndef RB_PAUSED_KEEP_CAP
-#define RB_PAUSED_KEEP_CAP 16
+#define RB_PAUSED_KEEP_CAP 256
 #endif
 
 typedef struct {
@@ -2658,10 +2658,10 @@ typedef struct {
    rb_prohibition_effect_add), so 16 is >5x the distinct peak. Width 64: the
    longest live entry is 34 chars and the longest a test builds is 61. */
 #ifndef RB_MAX_PROHIBITIONS
-#define RB_MAX_PROHIBITIONS    16
+#define RB_MAX_PROHIBITIONS    256
 #endif
 #ifndef RB_PROHIBITION_WIDTH
-#define RB_PROHIBITION_WIDTH   64
+#define RB_PROHIBITION_WIDTH   256
 #endif
 
 /* Performance-snapshot history. Rust keeps an unbounded Vec
