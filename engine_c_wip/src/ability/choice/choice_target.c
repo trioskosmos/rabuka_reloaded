@@ -69,8 +69,7 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
         int actor = base_seat;
         (void)selected->target;
         int host = g->queue.resume_host;
-        g->queue.resume_move_destination[0] = '\0';
-        g->queue.resume_move_state[0] = '\0';
+        rb_resolver_move_reset(g);
         g->queue.resume_eff = NULL;
         /* Run the branch through the normal effect executor, INCLUDING a
            discard/waitroom move_cards branch. The old shortcut hand-built a
@@ -99,10 +98,8 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
                full per-card option list for the next qualifying card. */
             if (per_card_repeat) g->queue.choice_reprompt_pending = 1;
             if (rb_effect_dest_str(selected))
-                strncpy(g->queue.resume_move_destination, rb_effect_dest_str(selected),
-                        sizeof(g->queue.resume_move_destination) - 1);
-            { const char *rb_xv = rb_effect_extra(selected, "state_change"); if (rb_effect_has_extra(selected, "state_change")) strncpy(g->queue.resume_move_state, rb_xv,
-                            sizeof(g->queue.resume_move_state) - 1); }
+                rb_resolver_set_move_destination(g, rb_effect_dest_str(selected));
+            { const char *rb_xv = rb_effect_extra(selected, "state_change"); if (rb_effect_has_extra(selected, "state_change")) rb_resolver_set_move_state(g, rb_xv); }
             /* Only when the prompt's own producer has not parked one: the
                executed option may have raised a prompt that already set its
                host (h6: the SelectPosition producer set 3008, this line

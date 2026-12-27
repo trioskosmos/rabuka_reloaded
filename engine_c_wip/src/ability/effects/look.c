@@ -556,10 +556,9 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
            handler fell back to "waitroom" (parity_cost_and_effect O2: the
            recovered μ's card never reached the hand). */
         if (rb_effect_dest_str(e) && rb_effect_dest_str(e)[0])
-            strncpy(g->queue.resume_move_destination, rb_effect_dest_str(e),
-                    sizeof(g->queue.resume_move_destination) - 1);
+            rb_resolver_set_move_destination(g, rb_effect_dest_str(e));
         else
-            g->queue.resume_move_destination[0] = '\0';
+            rb_resolver_set_move_destination(g, NULL);
         g->look_tx.pool_select_offered = 0;
         g->queue.resume_actor = actor;
         g->queue.resume_host = g->queue.resume_host >= 0 ? g->queue.resume_host : actor;
@@ -1458,8 +1457,8 @@ void rb_look_resume_move_answer(GameState *g, int owner, const int *indices, int
     LookPool *pool = &g->look_tx.pool[owner];
     /* Rule 5.4.1: each picked card is moved into the destination zone once --
        the revealed copy is removed first so the card cannot exist twice. */
-    const char *dst = g->queue.resume_move_destination[0]
-                          ? g->queue.resume_move_destination : "waitroom";
+    const char *dst = rb_resolver_move_destination(g)[0]
+                          ? rb_resolver_move_destination(g) : "waitroom";
     for (int i = 0; i < n_indices; i++) {
         int index = indices ? indices[i] : -1;
         if (index < 0 || index >= pool->n) continue;

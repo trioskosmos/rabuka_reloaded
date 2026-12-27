@@ -105,7 +105,7 @@ static int choice_effect_target_seat(const GameState *g, int answering_seat)
  * card. */
 static const char *choice_effect_destination(const GameState *g)
 {
-    if (g->queue.resume_move_destination[0]) return g->queue.resume_move_destination;
+    if (rb_resolver_move_destination(g)[0]) return rb_resolver_move_destination(g);
     return "discard";
 }
 
@@ -119,11 +119,11 @@ static const char *choice_effect_destination(const GameState *g)
  * MEMOISE it into resume_move_state so a re-prompt keeps it. */
 static const char *choice_effect_state_change(GameState *g)
 {
-    if (g->queue.resume_move_state[0]) return g->queue.resume_move_state;
+    if (rb_resolver_move_state(g)[0]) return rb_resolver_move_state(g);
     const char *sc = NULL;
     if (g->queue.resume_eff) sc = rb_effect_extra(g->queue.resume_eff, "state_change");
     if (sc && sc[0])
-        strncpy(g->queue.resume_move_state, sc, sizeof(g->queue.resume_move_state) - 1);
+        rb_resolver_set_move_state(g, sc);
     return sc;
 }
 

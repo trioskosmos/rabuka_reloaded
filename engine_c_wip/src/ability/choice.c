@@ -358,8 +358,8 @@ int rb_resolver_look_select_finalize_dest(GameState *g, int idx)
     int n = rb_looked_at_pool(g, actor, ids, RB_MAX_ZONE);
     if (idx < 0 || idx >= n) return -1;
     int cid = ids[idx];
-    const char *destination = g->queue.resume_move_destination[0]
-                                ? g->queue.resume_move_destination : "hand";
+    const char *destination = rb_resolver_move_destination(g)[0]
+                                ? rb_resolver_move_destination(g) : "hand";
     rb_move_card(g, actor, cid, "looked_at", destination, -1);
     return 1;
 }

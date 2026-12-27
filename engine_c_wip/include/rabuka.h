@@ -1838,6 +1838,13 @@ typedef struct RbResolverLook {
     AbilityEffect *after_look;
 } RbResolverLook;
 
+typedef struct RbResolverMove {
+    char destination[32];
+    char state[16];
+    int order_any;
+    int allow_occupied;
+} RbResolverMove;
+
 typedef struct RbResolverDraw {
     int count;
     int target;
@@ -1856,6 +1863,7 @@ typedef struct RbResolverState {
     RbResolverCarried  carried;
     RbResolverLook     look;
     RbResolverDraw     draw;
+    RbResolverMove     move;
 } RbResolverState;
 
 void rb_resolver_state_reset(RbResolverState *r);
@@ -1901,6 +1909,16 @@ const char        *rb_resolver_draw_ctype(const struct GameState *g);
 void               rb_resolver_set_draw_ctype(struct GameState *g, const char *ctype);
 int                rb_resolver_draw_self_id(const struct GameState *g);
 void               rb_resolver_set_draw_self_id(struct GameState *g, int self_id);
+/* Move-selection continuation (destination/state_change/order flags). */
+const char        *rb_resolver_move_destination(const struct GameState *g);
+void               rb_resolver_set_move_destination(struct GameState *g, const char *dest);
+const char        *rb_resolver_move_state(const struct GameState *g);
+void               rb_resolver_set_move_state(struct GameState *g, const char *state);
+int                rb_resolver_move_order_any(const struct GameState *g);
+void               rb_resolver_set_move_order_any(struct GameState *g, int v);
+int                rb_resolver_move_allow_occupied(const struct GameState *g);
+void               rb_resolver_set_move_allow_occupied(struct GameState *g, int v);
+void               rb_resolver_move_reset(struct GameState *g);
 
 typedef struct {
     /* int16_t: card ids are < RB_MAX_CARD_IDS (4096), costs/enums/indices are
@@ -2274,8 +2292,8 @@ typedef struct {
     AbilityEffect *choice_options[RB_ENTRY_PENDING_CAP];
     int choice_options_n;
     int choice_reprompt_pending;
-    char resume_move_destination[32];
-    char resume_move_state[16];
+    /* Move-selection continuation moved into RbResolverState.move
+       (per-entry ownership) from these shared queue scratch fields. */
     /* R3d tombstone: `cancel_remaining_commands` moved to
        RbResolverState.in_flight.cancel_remaining_commands. */
     /* Rust resolver.carried.last_action_result: the (action, succeeded) pair a
@@ -2291,19 +2309,8 @@ typedef struct {
        owned deep clones parked until the player confirms the choice gate. */
     AbilityEffect *pending_deferred_costs[RB_MAX_DEFERRED_COSTS];
     int n_pending_deferred_costs;
-    /* 1 when the move_cards step behind the open selection asked for
-       placement_order=any_order (「好きな順番で」). Captured when the prompt is
-       raised (rb_move_prompt_carry_resume_context), because the step's own
-       effect tree may be freed before the answer arrives. APPENDED. */
-    int resume_move_order_any;
-    /* 1 when the move_cards step behind the open selection carried
-       allow_occupied_stage (「既にメンバーがいるエリアにも登場できる」).
-       Same reason and same capture point as resume_move_order_any above
-       (rb_move_prompt_carry_resume_context): the answer path re-enters the
-       placement with no handle on the effect tree, and without this the
-       occupied stage slot was never offered
-       (parity_deploy_move_missing test_deploy_replaces_occupant). APPENDED. */
-    int resume_move_allow_occupied;
+    /* (resume_move_order_any / resume_move_allow_occupied moved into
+       RbResolverState.move; the fields below this comment are unrelated.) */
     /* Fallback for Rust's per-entry `optional_cost_result` when the resolution
        has NO queue entry (the inline activation path). 0 = unset, 1 = paid,
        2 = declined (memset leaves 0, so the sentinel must not be 0). Written by

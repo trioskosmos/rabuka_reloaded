@@ -395,7 +395,7 @@ void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameSt
        landed in BOTH hand and waitroom). Rust reads the effect/entry
        destination, never the player field. */
     if (g->queue.resume_eff && rb_effect_dest_str(g->queue.resume_eff)) dst = rb_effect_dest_str(g->queue.resume_eff);
-    else if (g->queue.resume_move_destination[0]) dst = g->queue.resume_move_destination;
+    else if (rb_resolver_move_destination(g)[0]) dst = rb_resolver_move_destination(g);
     else if (g->queue.pending.target[0]) dst = g->queue.pending.target;
     if (!dst) dst = "waitroom";
     if (getenv("RB_MOVE_DEBUG"))
@@ -516,8 +516,8 @@ void rb_resolver_handle_success_live_zone_selection(RbAbilityResolver *self, Gam
         const char *dst = NULL;
         if (g->queue.resume_eff && rb_effect_dest_str(g->queue.resume_eff))
             dst = rb_effect_dest_str(g->queue.resume_eff);
-        else if (g->queue.resume_move_destination[0])
-            dst = g->queue.resume_move_destination;
+        else if (rb_resolver_move_destination(g)[0])
+            dst = rb_resolver_move_destination(g);
         else
             dst = "waitroom";
         rb_move_card(g, pl, cid, "success", dst, -1);
@@ -777,7 +777,7 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
        target-selection effects are the other select carriers.
        NOTE: the pending target cannot be used -- a move prompt copies the
        effect's target ("self"/"opponent") onto it too (move.c:1135-1137). */
-    int from_move_prompt = g->queue.resume_move_destination[0] != '\0';
+    int from_move_prompt = rb_resolver_move_destination(g)[0] != '\0';
     /* A change_state target prompt is a SELECT, not a move, whatever a
        previous move prompt left in the sticky slot. state.c stamps
        target="change_state" on the choice it raises (state.c:592) and parks the
@@ -807,7 +807,7 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
     if (getenv("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[STAGE_ANS] intent=%d tse=%p mv_dst='%s' eff=%s ct='%s' is_select=%d target='%s'\n",
                 stage_intent, (void *)g->queue.target_selection_eff,
-                g->queue.resume_move_destination,
+                rb_resolver_move_destination(g),
                 (g->queue.resume_eff && rb_effect_action_str(g->queue.resume_eff))
                     ? rb_effect_action_str(g->queue.resume_eff) : "-",
                 g->queue.pending.card_type, is_select, g->queue.pending.target);

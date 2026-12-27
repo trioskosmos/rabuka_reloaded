@@ -521,8 +521,8 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
         int cids[RB_MAX_ZONE];
 #endif
         int nc = choice_resolve_zone_ids(g, actor, "energy_deck", sel, n_sel, cids, RB_MAX_ZONE);
-        const char *dst = g->queue.resume_move_destination[0]
-                            ? g->queue.resume_move_destination : "energy_zone";
+        const char *dst = rb_resolver_move_destination(g)[0]
+                            ? rb_resolver_move_destination(g) : "energy_zone";
         for (int i = 0; i < nc; i++) {
             int cid = cids[i];
             rb_waitroom_remove_card(&g->p[actor], cid);
@@ -555,8 +555,8 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
             /* Same destination/removal fix as the single-index arm above. */
             const char *dst = rb_entry_destination(g);
             if (!dst || !*dst)
-                dst = g->queue.resume_move_destination[0]
-                          ? g->queue.resume_move_destination : "energy_deck";
+                dst = rb_resolver_move_destination(g)[0]
+                          ? rb_resolver_move_destination(g) : "energy_deck";
             const char *tgt = g->queue.pending.target_player_id[0]
                           ? g->queue.pending.target_player_id : "self";
 #ifdef RB_PROFILE_TIGHT
@@ -1404,8 +1404,8 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
             if (idx >= 0 && idx < n) {
                 int cid = ids[idx];
                 rb_waitroom_remove_card(&g->p[actor], cid);
-                const char *dst = g->queue.resume_move_destination[0] ?
-                    g->queue.resume_move_destination : "energy_zone";
+                const char *dst = rb_resolver_move_destination(g)[0] ?
+                    rb_resolver_move_destination(g) : "energy_zone";
                 rb_place_card_in_zone(g, actor, cid, dst, -1);
                 if (self->n_moved_cards < RB_MAX_RECENTLY_MOVED)
                     self->moved_cards[self->n_moved_cards++] = cid;
@@ -1525,8 +1525,8 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                    ENERGY DECK (parity_bp7 wien) parked its card in the
                    waitroom instead. resume_move_destination is the C slot the
                    move prompt parks that destination in. */
-                const char *dst = g->queue.resume_move_destination[0]
-                                      ? g->queue.resume_move_destination : "waitroom";
+                const char *dst = rb_resolver_move_destination(g)[0]
+                                      ? rb_resolver_move_destination(g) : "waitroom";
                 rb_move_handle_energy_zone_selection(g, actor, &idx, 1, pending_count,
                                                      dst, 0, NULL, NULL);
                 if(self->n_moved_cards<RB_MAX_RECENTLY_MOVED) self->moved_cards[self->n_moved_cards++]=cid;
@@ -1604,8 +1604,8 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                 int cid = ids[idx];
                 const char *dst = rb_entry_destination(g);
                 if (!dst || !*dst)
-                    dst = g->queue.resume_move_destination[0]
-                              ? g->queue.resume_move_destination : "energy_deck";
+                    dst = rb_resolver_move_destination(g)[0]
+                              ? rb_resolver_move_destination(g) : "energy_deck";
                 const char *tgt = g->queue.pending.target_player_id[0]
                               ? g->queue.pending.target_player_id : "self";
                 /* rb_move_from_under_member takes INDICES into the flattened

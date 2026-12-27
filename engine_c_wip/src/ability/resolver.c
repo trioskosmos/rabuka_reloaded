@@ -154,6 +154,50 @@ void rb_resolver_set_draw_self_id(GameState *g, int self_id) {
     RbResolverState *r = rb_cur_resolver(g);
     if (r) r->draw.self_id = self_id;
 }
+const char *rb_resolver_move_destination(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->move.destination : "";
+}
+void rb_resolver_set_move_destination(GameState *g, const char *dest) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!r) return;
+    r->move.destination[0] = '\0';
+    if (dest && *dest)
+        snprintf(r->move.destination, sizeof(r->move.destination), "%s", dest);
+}
+const char *rb_resolver_move_state(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->move.state : "";
+}
+void rb_resolver_set_move_state(GameState *g, const char *state) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!r) return;
+    r->move.state[0] = '\0';
+    if (state && *state)
+        snprintf(r->move.state, sizeof(r->move.state), "%s", state);
+}
+int rb_resolver_move_order_any(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->move.order_any : 0;
+}
+void rb_resolver_set_move_order_any(GameState *g, int v) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->move.order_any = v;
+}
+int rb_resolver_move_allow_occupied(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->move.allow_occupied : 0;
+}
+void rb_resolver_set_move_allow_occupied(GameState *g, int v) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->move.allow_occupied = v;
+}
+void rb_resolver_move_reset(GameState *g) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!r) return;
+    r->move.destination[0] = '\0';
+    r->move.state[0] = '\0';
+}
 
 /* ── R3f: ONE per-resolution moved-card carrier ──
    Rust's `Selection.moved_cards` (resolver.rs:235) is appended by every move

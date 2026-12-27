@@ -2036,9 +2036,7 @@ int rb_try_create_success_replacement_choice(GameState *g, int card_id, int play
     strncpy(g->queue.pending.filter_group, group_name,
             sizeof(g->queue.pending.filter_group) - 1);
     g->queue.pending.filter_group[sizeof(g->queue.pending.filter_group) - 1] = 0;
-    strncpy(g->queue.resume_move_destination, "success_live_zone",
-            sizeof(g->queue.resume_move_destination) - 1);
-    g->queue.resume_move_destination[sizeof(g->queue.resume_move_destination) - 1] = 0;
+    rb_resolver_set_move_destination(g, "success_live_zone");
     LIVE_DEBUG("[SUCCESS_REPLACEMENT_PROMPT] pl=%d original=%d legal=%d group=%s\n",
             player_pl, card_id, n_filtered, group_name);
     return 1;

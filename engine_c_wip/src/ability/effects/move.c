@@ -794,10 +794,9 @@ static void rb_move_prompt_carry_resume_context(GameState *g, int actor,
            previous prompt's value in place would give this choice a
            destination its own effect never named. */
         if (rb_effect_dest_str(e) && rb_effect_dest_str(e)[0])
-            strncpy(g->queue.resume_move_destination, rb_effect_dest_str(e),
-                    sizeof(g->queue.resume_move_destination) - 1);
+            rb_resolver_set_move_destination(g, rb_effect_dest_str(e));
         else
-            g->queue.resume_move_destination[0] = '\0';
+            rb_resolver_set_move_destination(g, NULL);
         /* The MoveCardsPosition execution context also carries state_change
            (placement.rs:141-147), and the answer path re-reads it after the
            effect tree may be gone: choice_effect_state_change (choice.c) reads
@@ -806,22 +805,21 @@ static void rb_move_prompt_carry_resume_context(GameState *g, int actor,
         {
             const char *sc = rb_effect_extra(e, "state_change");
             if (sc && sc[0])
-                strncpy(g->queue.resume_move_state, sc,
-                        sizeof(g->queue.resume_move_state) - 1);
+                rb_resolver_set_move_state(g, sc);
         }
         /* placement_order=any_order (「好きな順番で」) must survive to the
            answer: the step's tree may be freed, and the order prompt is raised
            on the answer path. */
         {
             const char *po = rb_effect_extra(e, "placement_order");
-            g->queue.resume_move_order_any = (po && !strcmp(po, "any_order")) ? 1 : 0;
+            rb_resolver_set_move_order_any(g, (po && !strcmp(po, "any_order")) ? 1 : 0);
             /* The discard-selection answer has no effect tree; stamp Rust's
                DeckOrderHint::of(effect) on the prompt itself (choice.c). The
                `any_number` exclusion matches the is_select_action cost path:
                picks accumulate and are written one at a time, so
                maybe_prompt_deck_order never sees taken.len() > 1. */
             rb_choice_set_discard_order_any(g,
-                !strcmp(zone, "discard") && g->queue.resume_move_order_any &&
+                !strcmp(zone, "discard") && rb_resolver_move_order_any(g) &&
                 !cmf_extra_true(e, "any_number"));
         }
         /* allow_occupied_stage (「既にメンバーがいるエリアにも登場できる」)
@@ -829,8 +827,8 @@ static void rb_move_prompt_carry_resume_context(GameState *g, int actor,
            ANSWER path (rb_move_execute_selected_cards_from_zone), which has no
            handle on the effect tree, so the flag has to be captured while the
            tree is still alive. */
-        g->queue.resume_move_allow_occupied =
-            cmf_extra_true(e, "allow_occupied_stage") ? 1 : 0;
+        rb_resolver_set_move_allow_occupied(g,
+            cmf_extra_true(e, "allow_occupied_stage") ? 1 : 0);
         /* `.cost_limit(filter.cost_limit, effect.cost_limit_operator_any())` and
            `.cost_total(filter.cost_total, effect.cost_total_operator_any())`
            (selection.rs:35-36). */
@@ -2914,7 +2912,7 @@ int rb_move_place_card_with_stage_choice(
             g->queue.resume_actor = actor;
             g->queue.resume_host = card_id;
             if (state_change && *state_change)
-                strncpy(g->queue.resume_move_state, state_change, sizeof(g->queue.resume_move_state) - 1);
+                rb_resolver_set_move_state(g, state_change);
             if (source_zone && *source_zone)
                 rb_resolver_set_draw_source(g, source_zone);
             return 1;
@@ -2977,7 +2975,7 @@ int rb_move_place_card_with_stage_choice(
              * prompts: `ExecutionContext::MoveCardsPosition { card_id,
              * state_change, .. }` at placement.rs:200-205 and :144-149. */
             if (state_change && *state_change)
-                strncpy(g->queue.resume_move_state, state_change, sizeof(g->queue.resume_move_state) - 1);
+                rb_resolver_set_move_state(g, state_change);
             if (source_zone && *source_zone)
                 rb_resolver_set_draw_source(g, source_zone);
             return 1;
@@ -4028,8 +4026,8 @@ void rb_move_execute_selected_cards_from_zone(
      * DISCARD. The C used "discard" for both, so a discard-sourced prompt with
      * no destination put the cards straight back where they came from. */
     const char *destination = rb_entry_destination(g);
-    if (!destination && g->queue.resume_move_destination[0])
-        destination = g->queue.resume_move_destination;
+    if (!destination && rb_resolver_move_destination(g)[0])
+        destination = rb_resolver_move_destination(g);
     if (!destination)
         destination = move_zone_is(zone, "discard") ? "hand" : "discard";
 
@@ -4100,7 +4098,7 @@ void rb_move_execute_selected_cards_from_zone(
        cards from the zone (the answer places them). The hand path walks the
        indices high-to-low and rb_order_prompt_begin reverses back to prompt
        order (handlers.rs:452-458). */
-    if (g->queue.resume_move_order_any) {
+    if (rb_resolver_move_order_any(g)) {
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_VAR(AbilityEffect, order_view_heap);
         RB_TIGHT_HEAP_ARRAY(int, order_idx, RB_MAX_RECENTLY_MOVED);
@@ -4171,7 +4169,7 @@ void rb_move_execute_selected_cards_from_zone(
         nm = rb_move_execute_stage_placement_choices(g, actor, card_ids, n_ids,
                                                       zone, destination, -1,
                                                       target,
-                                                      g->queue.resume_move_allow_occupied,
+                                                      rb_resolver_move_allow_occupied(g),
                                                       out_ids, RB_MAX_RECENTLY_MOVED);
     } else if (dest_is_deck_top_or_bottom) {
         if (n_ids > 0) {
