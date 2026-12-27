@@ -1060,7 +1060,7 @@ static int card_at_position(const GameState *g, int pl, const char *pos) {
 
 static int effect_is_live_end(const AbilityEffect *e) {
     if (!e) return 0;
-    const char *v = rb_effect_extra(e, "duration");
+    const char *v = rbe_duration_str(e);
     return v && rb_parse_duration(v) == RB_TEMP_LIVE_END;
 }
 
@@ -1071,7 +1071,7 @@ static int effect_position_matches(const GameState *g, int pl, int card_id,
     if (!e) return 1;
     const char *required = NULL;
     if (rb_effect_has_extra(e, "activation_position"))
-        required = rb_effect_extra(e, "activation_position");
+        required = rbe_activation_position_str(e);
     if (!required || !*required) return 1;
     /* modifiers.rs:718-722: split the comma list and match each trimmed token
        through activation_position_index; a token outside the vocabulary names
@@ -1168,10 +1168,7 @@ static int const_heart_color_list(const char *list, int *out, int max) {
 static int ceff_per_unit(const AbilityEffect *e) {
     if (!e) return 0;
     if (e->per_unit > 0) return 1;
-    {
-        const char *v = rb_effect_extra(e, "per_unit");
-        return v && !strcmp(v, "true");
-    }
+    return rbe_per_unit_int(e) == 1;
 }
 
 /* Per-unit UNIT COUNT for a constant gain, mirroring
@@ -1186,7 +1183,7 @@ static int constant_gain_per_unit_units(const GameState *g, int pl, int host_cid
     /* `target` is a TYPED field on the effect (vm.c:739-747), so an extras-only
        read is permanently NULL and 「相手のステージにいる…につき」 counted the
        host's own side. modifiers.rs:1038-1059 takes effect.target_any(). */
-    const char *tgt = e->target ? e->target : rb_effect_extra(e, "target");
+    const char *tgt = e->target ? e->target : rbe_target_str(e);
     if (tgt && !strcmp(tgt, "opponent")) units_pl = 1 - pl;
     return rb_constant_per_unit_units(e, g, units_pl, host_cid);
 }
@@ -1198,7 +1195,7 @@ static int constant_gain_per_unit_units(const GameState *g, int pl, int host_cid
    accumulates the constant total, so it needs the same target set. */
 static int constant_gain_targets(const GameState *g, int pl, const AbilityEffect *e)
 {
-    const char *grp = rb_effect_extra(e, "group_names");
+    const char *grp = rbe_group_names_str(e);
     int seat = pl;
     if (e->target && !strcmp(e->target, "opponent")) seat = pl ^ 1;
     int n = 0;
@@ -1238,8 +1235,8 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
     int tgt_cid = host_cid;
     int tgt_pl  = pl;
     const char *pos = NULL, *act_pos = NULL;
-    if (rb_effect_has_extra(e, "position")) pos = rb_effect_extra(e, "position");
-    if (rb_effect_has_extra(e, "activation_position")) act_pos = rb_effect_extra(e, "activation_position");
+    if (rb_effect_has_extra(e, "position")) pos = rbe_position_str(e);
+    if (rb_effect_has_extra(e, "activation_position")) act_pos = rbe_activation_position_str(e);
     if (pos) {
         if (act_pos) {            /* front mechanic: affects OPPONENT at mirrored pos */
             tgt_pl = 1 - pl;
@@ -1285,8 +1282,8 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
        twin is called once instead. */
     if (rb_effect_action_type(e)==RB_ACTION_MODIFY_SCORE) {
         int cnt=e->count>=0?e->count:1;
-        { const char *rb_xv = rb_effect_extra(e, "value"); if (rb_effect_has_extra(e, "value")) {
-            int v=atoi(rb_xv); if(v) cnt=v;
+        { if (rbe_value_has(e)) {
+            int v = rbe_value_int(e); if(v) cnt=v;
         } }
         /* target="live_total" (parser-emitted for 「ライブの合計スコアを＋１する」)
            modifies the player's live TOTAL — route into the per-player
@@ -1362,7 +1359,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
            keeps the same delta so the withdrawal on かぎり lapse reverses
            exactly what was applied. */
         int cnt=e->count>=0?e->count:1;
-        { const char *rb_xv = rb_effect_extra(e, "value"); if (rb_effect_has_extra(e, "value") && rb_xv) cnt=atoi(rb_xv); }
+        { if (rbe_value_has(e)) cnt = rbe_value_int(e); }
         int printed = 0;
         Card sc;
         if (tgt_cid >= 0 && rb_decode_card_by_index((uint32_t)tgt_cid, &sc)) {
@@ -1378,12 +1375,12 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
         if(acc) acc->blade+=(int16_t)delta;
     } else if (rb_effect_action_type(e)==RB_ACTION_GAIN_RESOURCE) {
         const char *res=NULL;
-        { const char *rb_xv = rb_effect_extra(e, "resource"); if (rb_effect_has_extra(e, "resource")) res=rb_xv; }
+        { const char *rb_xv = rbe_resource_str(e); if (rb_effect_has_extra(e, "resource")) res=rb_xv; }
         /* "失う" (lose) is sign:negative -- modifiers.rs:785-797 applies the sign
            to the RESOLVED amount, after the dynamic_count / per_unit / plain
            choice, so keep it out of the base count. */
         int sign_neg = 0;
-        { const char *rb_xv = rb_effect_extra(e, "sign"); if (rb_effect_has_extra(e, "sign") && rb_xv && !strcmp(rb_xv,"negative")) sign_neg = 1; }
+        { const char *rb_xv = rbe_sign_str(e); if (rb_effect_has_extra(e, "sign") && rb_xv && !strcmp(rb_xv,"negative")) sign_neg = 1; }
         int per_unit = ceff_per_unit(e);
         if (res && (!strcmp(res,"blade")||!strcmp(res,"ブレード"))) {
             /* modifiers.rs:728-782: dynamic_count, else per_unit, else the
@@ -1391,7 +1388,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                under `max`, else resource_icon_count (defaulting to count). */
             int cnt = e->count>=0?e->count:1;
             {
-                const char *ric = rb_effect_extra(e, "resource_icon_count");
+                const char *ric = rbe_resource_icon_count_str(e);
                 if (ric) cnt = atoi(ric);
             }
             /* modifiers.rs:1760-1761 -- dynamic_count WINS over per_unit and
@@ -1399,14 +1396,13 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                Without it 「その差に等しい数のブレードを得る」 granted the
                placeholder count 1 (parity_blades_live_start ruby). */
             {
-                const char *dtype = rb_effect_extra(e, "type");
-                const char *dref = rb_effect_extra(e, "reference");
+                const char *dtype = rbe_type_str(e);
+                const char *dref = rbe_reference_str(e);
                 int has_dynamic = (dtype && !strcmp(dtype, "dynamic_count")) ||
                                   (dref && *dref);
                 if (has_dynamic) cnt = rb_effect_count(g, pl, host_cid, e, 0);
                 else if (per_unit) {
-                    const char *mx = rb_effect_extra(e, "max");
-                    int is_max = mx && !strcmp(mx, "true");
+                    int is_max = rbe_max_int(e) == 1;
                     int base = is_max ? 1 : cnt;
                     if (base < 0) base = 0;
                     cnt = constant_gain_per_unit_units(g, pl, host_cid, e) * base;
@@ -1423,9 +1419,8 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                 tgt_cid = g->p[tgt_pl].stage[dest_idx];
                 const char *cost_op = NULL;
                 int cost_limit = -1;
-                if (rb_effect_has_extra(e, "cost_limit_operator")) cost_op = rb_effect_extra(e, "cost_limit_operator");
-                { const char *cl = rb_effect_extra(e, "cost_limit");
-                  if (rb_effect_has_extra(e, "cost_limit")) cost_limit = atoi(cl); }
+                if (rb_effect_has_extra(e, "cost_limit_operator")) cost_op = rbe_cost_limit_operator_str(e);
+                if (rbe_cost_limit_has(e)) cost_limit = rbe_cost_limit_int(e);
                 if (tgt_cid == RB_EMPTY_SLOT) return;
                 Card target_card;
                 if (!rb_decode_card_by_index((uint32_t)tgt_cid, &target_card)) return;
@@ -1444,11 +1439,9 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                group filter qualifies the OWNER's half, the opponent's half is
                every member. The blade arm reads the same typed target. */
             {
-                const char *a = rb_effect_extra(e, "all");
-                int is_all = a && (!strcmp(a, "true") || !strcmp(a, "1"));
+                int is_all = rbe_all_int(e) == 1;
                 if (is_all && !is_front) {
-                    const char *u = rb_effect_extra(e, "requires_under_card");
-                    int need_under = u && (!strcmp(u, "true") || !strcmp(u, "1"));
+                    int need_under = rbe_requires_under_card_int(e) == 1;
 #ifdef RB_PROFILE_TIGHT
                     RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
                     if (!f_heap) return;
@@ -1500,8 +1493,8 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                per-unit (raw unit tally, no printed multiplier), then count. */
             int cnt;
             {
-                const char *dtype = rb_effect_extra(e, "type");
-                const char *dref = rb_effect_extra(e, "reference");
+                const char *dtype = rbe_type_str(e);
+                const char *dref = rbe_reference_str(e);
                 int has_dynamic = (dtype && !strcmp(dtype, "dynamic_count")) ||
                                   (dref && *dref);
                 if (has_dynamic)
@@ -1548,8 +1541,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
             int recipients[RB_STAGE_SIZE];
             int n_rec = 0;
             {
-                const char *a = rb_effect_extra(e, "all");
-                int is_all = a && (!strcmp(a, "true") || !strcmp(a, "1"));
+                int is_all = rbe_all_int(e) == 1;
                 if (is_all) {
 #ifdef RB_PROFILE_TIGHT
                     RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
@@ -1638,7 +1630,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
            ORIGINAL score is >= 5, and Wien's global 常時 (PL!SP-pb2-010-P, +1 to
            every OPPONENT live card) put its +1 on itself. */
         int is_global = rb_effect_action_type(e)==RB_ACTION_MODIFY_REQUIRED_HEARTS_GLOBAL;
-        const char *etgt = rb_effect_extra(e, "target");
+        const char *etgt = rbe_target_str(e);
         if (!etgt) etgt = e->target;
         int t_pl = pl;
         if (etgt && (!strcmp(etgt, "opponent") || !strcmp(etgt, "相手"))) t_pl = 1 - pl;
@@ -1646,12 +1638,11 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
         /* required_hearts.rs:34-35 / modifiers.rs:1212-1213 --
              operation   = operation_any().unwrap_or("decrease" | "increase")
              value       = value_any().or(count).unwrap_or(0 | 1)   */
-        const char *op = rb_effect_extra(e, "operation");
+        const char *op = rbe_operation_str(e);
         if (!op) op = is_global ? "increase" : "decrease";
         int val;
         {
-            const char *vx = rb_effect_extra(e, "value");
-            if (vx) val = atoi(vx);
+            if (rbe_value_has(e)) val = rbe_value_int(e);
             else if (e->count >= 0) val = e->count;
             else val = is_global ? 1 : 0;
         }
@@ -1672,8 +1663,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
 #endif
         int ncand = 0;
         if (!is_global) {
-            const char *stv = rb_effect_extra(e, "self_target");
-            int self_target = stv && !strcmp(stv, "true");
+            int self_target = rbe_self_target_int(e) == 1;
             int activating_in_success = 0;
             if (self_target && g->activating_card >= 0) {
                 for (int i = 0; i < TP->success.n && !activating_in_success; i++)
@@ -1699,15 +1689,12 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
            ("a parser gap, not a threshold that failed"), so `score == 0` --
            which is what card.c:105 decodes a scoreless card to -- must pass. */
         char *grp = NULL;
-        const char *ov = rb_effect_extra(e, "original_value");
-        int orig_enabled = ov && !strcmp(ov, "true");
-        const char *oc = rb_effect_extra(e, "original_count");
-        int orig_count = oc ? atoi(oc) : 0;
-        const char *oo = rb_effect_extra(e, "original_operator");
+        int orig_enabled = rbe_original_value_int(e) == 1;
+        int orig_count = rbe_original_count_int(e);
+        const char *oo = rbe_original_operator_str(e);
         if (!is_global) {
             grp = cextra_first_entry(e, "group_names");
-            const char *stv = rb_effect_extra(e, "self_target");
-            int self_target = stv && !strcmp(stv, "true");
+            int self_target = rbe_self_target_int(e) == 1;
 #ifndef RB_PROFILE_TIGHT
             int keep[RB_MAX_ZONE * 2];
 #endif
@@ -1717,7 +1704,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                 if (cid < 0) continue;
                 if (self_target && g->activating_card >= 0 && cid != g->activating_card) continue;
                 if (grp && !rb_card_matches_group_str(cid, grp)) continue;
-                if (orig_enabled && oc && oo) {
+                if (orig_enabled && rbe_original_count_has(e) && oo) {
                     Card oc_card;
                     if (rb_decode_card_by_index((uint32_t)cid, &oc_card)) {
                         int score = (int)oc_card.score;
@@ -1775,7 +1762,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
     } else if (rb_effect_action_type(e)==RB_ACTION_SET_COST ||
                rb_effect_action_type(e)==RB_ACTION_SET_COST_TO_USE) {
         int cnt=e->count>=0?e->count:1;
-        { const char *rb_xv = rb_effect_extra(e, "value"); if (rb_effect_has_extra(e, "value")) cnt=atoi(rb_xv); }
+        { if (rbe_value_has(e)) cnt = rbe_value_int(e); }
         rb_mods_add_cost(&g->mods, tgt_cid, cnt);
         if(!acc) rb_si16_add(&g->mods.constant_cost, tgt_cid, cnt, 0);
         if(acc) acc->cost+=cnt;
@@ -1799,12 +1786,12 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
     } else if (rb_effect_action_type(e)==RB_ACTION_SET_HEART_TYPE) {
         /* Constant heart recolor — mirrors engine.c:set_heart_type field write. */
         const char *ref=NULL;
-        { const char *rb_xv = rb_effect_extra(e, "ref_value"); if (rb_effect_has_extra(e, "ref_value")) ref=rb_xv; }
+        { const char *rb_xv = rbe_ref_value_str(e); if (rb_effect_has_extra(e, "ref_value")) ref=rb_xv; }
         if(ref && !strcmp(ref,"placed_under")){
             for(int s=0;s<RB_STAGE_SIZE;s++){ if(g->p[tgt_pl].stage[s]==tgt_cid && g->p[tgt_pl].under_cards[s].n>0){ rb_mods_set_heart_copy(&g->mods, tgt_cid, g->p[tgt_pl].under_cards[s].cards[0]); break; } }
         } else {
             int hcol=7;
-            { const char *hc = rb_effect_extra(e, "heart_color");
+            { const char *hc = rbe_heart_color_str(e);
               if (hc) {
                   if(!strcmp(hc,"pink")||!strcmp(hc,"heart00")) hcol=0;
                   else if(!strcmp(hc,"red")) hcol=1;
@@ -1819,7 +1806,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
         }
     } else if (rb_effect_action_type(e)==RB_ACTION_GAIN_ABILITY) {
         const char *ag=NULL;
-        { const char *rb_xv = rb_effect_extra(e, "ability_gain"); if (rb_effect_has_extra(e, "ability_gain")) ag=rb_xv; }
+        { const char *rb_xv = rbe_ability_gain_str(e); if (rb_effect_has_extra(e, "ability_gain")) ag=rb_xv; }
         AbilityEffect *inner = e->gained_effect;
         int inner_total = inner && rb_effect_action_str(inner) && rb_effect_action_type(inner) == RB_ACTION_MODIFY_SCORE &&
                           inner->target && !strcmp(inner->target, "live_total");
@@ -1831,7 +1818,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
             }
         } else if (inner_total && card_on_stage(g, pl, host_cid)) {
             int cnt = inner->count >= 0 ? inner->count : 0;
-            { const char *rb_xv = rb_effect_extra(inner, "value"); if (rb_effect_has_extra(inner, "value")) cnt = atoi(rb_xv); }
+            { if (rbe_value_has(inner)) cnt = rbe_value_int(inner); }
             /* Rust sums one ModifyScore(live_total) per gained instance. */
             int n_targets = constant_gain_targets(g, pl, e);
             cnt *= n_targets;
@@ -1923,7 +1910,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
            (h_restriction -> wait_immune_members): that list is turn-scoped and
            would outlive the 常時's 「…がいるかぎり」 gate. Every other
            restriction type keeps the shared handler. */
-        const char *rtype = rb_effect_extra(e, "restriction_type");
+        const char *rtype = rbe_restriction_type_str(e);
         if (rtype && !strcmp(rtype, "cannot_wait_by_effect")) {
             rb_rules_record_constant_wait_immune(g, e, host_cid);
         } else {
@@ -2369,7 +2356,7 @@ void rb_recalc_constants(GameState *g) {
                     if (e && rb_effect_action_str(e) && rb_ability_has_trigger(&ab, RB_TK_CONSTANT) &&
                         !rb_ability_is_invalidated(g, under_cid, "常時") &&
                         rb_effect_action_type(e) == RB_ACTION_GAIN_RESOURCE) {
-                        const char *res = rb_effect_extra(e, "resource");
+                        const char *res = rbe_resource_str(e);
                         if (res && (!strcmp(res, "blade") || !strcmp(res, "ブレード")) &&
                             e->condition) {
                             const char *loc = rb_cond_get_str(e->condition, "location");
@@ -2382,7 +2369,7 @@ void rb_recalc_constants(GameState *g) {
                                         if (rb_card_matches_group_str(host, groups[gi])) host_ok = 1;
                                     if (host_ok) {
                                         int cnt = e->count;
-                                        const char *ric = rb_effect_extra(e, "resource_icon_count");
+                                        const char *ric = rbe_resource_icon_count_str(e);
                                         if (ric) cnt = atoi(ric);
                                         else if (cnt < 0) cnt = 1;
                                         rb_mods_add_blade(&g->mods, host, (int16_t)cnt);
@@ -2491,7 +2478,7 @@ void rb_recalc_constants(GameState *g) {
 static int effect_suppresses_trigger(const AbilityEffect *effect, const char *trigger_name) {
     if (!effect || !rb_effect_action_str(effect)) return 0;
     if (rb_effect_action_type(effect) == RB_ACTION_SUPPRESS_ABILITY_TRIGGER) {
-        { const char *rb_xv = rb_effect_extra(effect, "suppressed_trigger"); if (rb_effect_has_extra(effect, "suppressed_trigger") &&
+        { const char *rb_xv = rbe_suppressed_trigger_str(effect); if (rb_effect_has_extra(effect, "suppressed_trigger") &&
                 rb_xv && strcmp(rb_xv, trigger_name) == 0) return 1; }
     }
     for (int k = 0; k < effect->n_child; k++)
@@ -2528,7 +2515,7 @@ int rb_is_trigger_suppressed(GameState *g, int pl, const char *trigger_name) {
    ability/types.rs — the wire field the parser stamps). NULL when absent. */
 static const char *effect_activation_position_any(const AbilityEffect *e) {
     if (!e) return NULL;
-    const char *ap = rb_effect_extra(e, "activation_position");
+    const char *ap = rbe_activation_position_str(e);
     return ap;
 }
 
