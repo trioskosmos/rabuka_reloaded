@@ -53,4 +53,20 @@ int rb_draw_per_unit_matching_count(const GameState *g, int pl,
 int rb_per_unit_distinct_cost(const GameState *g, int pl, const char *zone,
                               const RbCardFilter *filter, int host_card_id);
 
+/* Constant ModifyCost per-unit unit count (modifiers.rs:1194-1259): zone is
+   `per_unit_location` / `location` / hand; distinct_cost aggregate uses the
+   canonical distinct-cost resolver. */
+int rb_cost_per_unit_units(const GameState *g, int pl, const AbilityEffect *e,
+                           int host_card_id);
+
+/* Gain-resource per-unit multiplier (resource.rs calculate_gain_multiplier):
+   matching units / per_unit_count * base, including previous_moved_cards,
+   under_member, discard/waitroom, energy_deck, paid-energy/つ and caps. */
+int rb_gain_per_unit_multiplier(const GameState *g, int who,
+                                const AbilityEffect *e, int per_unit,
+                                int base_count, const char *per_unit_type);
+
+/* Card matches any comma/space-separated group name. */
+int rb_card_matches_group_csv(int card_id, const char *group_csv);
+
 #endif

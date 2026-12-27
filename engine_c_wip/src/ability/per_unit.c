@@ -400,7 +400,11 @@ int rb_per_unit_distinct_cost(const GameState *g, int pl, const char *zone,
     for (int i = 0; i < m; i++) {
         Card c;
         if (!rb_decode_card_by_index((uint32_t)kept[i], &c)) continue;
-        int eff = c.cost + rb_mods_get_cost((RbMods *)&g->mods, kept[i]);
+        /* game_modifiers.rs:1302 effective_cost: a non-zero set override
+           replaces the printed cost, additive deltas apply on top. */
+        int addv = rb_mods_get_cost((RbMods *)&g->mods, kept[i]);
+        int setv = rb_mods_get_cost_set((RbMods *)&g->mods, kept[i]);
+        int eff = (setv != 0 ? setv : (int)c.cost) + addv;
         rb_free_card(&c);
         if (eff < 0) eff = 0;
         int dup = 0;
@@ -1101,4 +1105,282 @@ int rb_draw_per_unit_matching_count(const GameState *g, int pl,
 
     return pu_draw_per_unit_multiplier(g, &g->p[pl], put,
                                        rb_effect_extra(e, "state"), pu_group);
+}
+
+/* ── Constant ModifyCost per-unit units (modifiers.rs:1194-1259) ────────── */
+
+int rb_cost_per_unit_units(const GameState *g, int pl, const AbilityEffect *e,
+                           int host_card_id) {
+    /* modifiers.rs:2694-2705 -- `per_unit_aggregate: "distinct_cost"` routes to
+       hearts.rs:61-87 distinct_cost_units: DISTINCT EFFECTIVE COSTS among the
+       HOST-SCOPED under-member stack, filtered by the effect's filter. */
+    const char *agg = rb_effect_extra(e, "per_unit_aggregate");
+    if (agg && !strcmp(agg, "distinct_cost")) {
+        const char *zone = rb_constant_per_unit_zone(e);
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
+        if (!f_heap) return 0;
+#define f (*f_heap)
+#else
+        RbCardFilter f;
+#endif
+        rb_effect_filter_subset(e, &f);
+        f.exclude_self_id = host_card_id;
+        f.has_exclude_self = (host_card_id >= 0);
+        if (f.has_exclude_self) f.has_filter = 1;
+        int n_seen = rb_per_unit_distinct_cost(g, pl, zone, &f, host_card_id);
+#ifdef RB_PROFILE_TIGHT
+#undef f
+#endif
+        return n_seen;
+    }
+    const char *per_unit_loc = rb_effect_extra(e, "per_unit_location");
+    const char *loc = rb_effect_extra(e, "location");
+    const char *count_zone = (per_unit_loc && *per_unit_loc) ? per_unit_loc
+                             : ((loc && *loc) ? loc : "hand");
+    const char *group_csv = rb_effect_extra(e, "group_names");
+    char group_buf[128];
+    const char *group = rb_group_name_first(group_csv, group_buf, sizeof group_buf);
+    if (group && *group && !strcmp(count_zone, "stage")) {
+        int n = 0;
+        for (int s = 0; s < RB_STAGE_SIZE; s++) {
+            int id = g->p[pl].stage[s];
+            if (id == RB_EMPTY_SLOT) continue;
+            if (rb_card_matches_group_str(id, group)) n++;
+        }
+        return n;
+    }
+    if (!strcmp(count_zone, "under_member")) {
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, under, RB_STAGE_SIZE * 16);
+        RB_TIGHT_HEAP_ARRAY(int, host, RB_STAGE_SIZE * 16);
+        if (!under || !host) return 0;
+#else
+        int under[RB_STAGE_SIZE * 16];
+        int host[RB_STAGE_SIZE * 16];
+#endif
+        int m = rb_stage_under_cards_with_hosts(&g->p[pl], under, host,
+                                                 RB_STAGE_SIZE * 16);
+        if (!group || !*group) return m;
+        int n = 0;
+        for (int i = 0; i < m; i++)
+            if (rb_card_matches_group_str(under[i], group)) n++;
+        return n;
+    }
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
+    if (!ids) return 0;
+#else
+    int ids[RB_MAX_ZONE];
+#endif
+    return rb_zone_cards(g, pl, count_zone, ids, RB_MAX_ZONE);
+}
+
+/* ── Gain-resource per-unit multiplier (resource.rs calculate_gain_multiplier) */
+
+static int pu_extra_true(const AbilityEffect *e, const char *k) {
+    const char *v = rb_effect_extra(e, k);
+    return v && (!strcmp(v, "true") || !strcmp(v, "1"));
+}
+
+static int pu_extra_int(const AbilityEffect *e, const char *k, int dflt) {
+    const char *v = rb_effect_extra(e, k);
+    if (!v || !*v) return dflt;
+    return atoi(v);
+}
+
+int rb_card_matches_group_csv(int card_id, const char *group_csv) {
+    if (!group_csv || !*group_csv) return 0;
+    const char *p = group_csv;
+    while (*p) {
+        while (*p == ',' || *p == ' ') p++;
+        if (!*p) break;
+        const char *start = p;
+        while (*p && *p != ',' && *p != ' ') p++;
+        size_t len = (size_t)(p - start);
+        if (len && len < 128) {
+            char buf[128];
+            memcpy(buf, start, len);
+            buf[len] = '\0';
+            if (rb_card_matches_group_str(card_id, buf)) return 1;
+        }
+    }
+    return 0;
+}
+
+int rb_gain_per_unit_multiplier(const GameState *g, int who,
+                                const AbilityEffect *e, int per_unit,
+                                int base_count, const char *per_unit_type) {
+    if (!per_unit) return base_count;
+    const char *loc = rb_effect_extra(e, "location");
+    const char *zone = loc ? loc : per_unit_type;
+    /* per_unit.rs:621-637 PerUnitOverride::PreviousMovedCards -- the cards the
+       preceding action moved are the unit pool, NOT a zone tally. With a
+       recipient POSITION named, `card_type` describes the recipient and is
+       cleared for the count (the group stays). */
+    if (rb_effect_extra(e, "per_unit_source") &&
+        !strcmp(rb_effect_extra(e, "per_unit_source"), "previous_moved_cards")) {
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_VAR(RbCardFilter, pf_heap);
+        if (!pf_heap) return base_count;
+#define pf (*pf_heap)
+#else
+        RbCardFilter pf;
+#endif
+        rb_effect_filter_subset(e, &pf);
+        if (rb_effect_extra(e, "position")) pf.card_type[0] = 0;
+        /* per_unit.rs:621-636 + :970-992 resolve_discard_per_unit_count:
+           MovedBatchFiltered { pool: req.this_ability_moved, fallback:
+           last_discard_count }. When THIS resolution moved nothing, the
+           unfiltered last_cost_discards scalar is used — never the global
+           recently_moved batch. */
+        int nm = rb_resolver_moved_count(g);
+        int n = 0;
+        if (nm > 0) {
+            const int16_t *moved16 = rb_resolver_moved_cards(g, NULL);
+            int moved[RB_RESOLVER_SEL_CAP];
+            for (int i = 0; i < nm; i++) moved[i] = moved16[i];
+            n = rb_count_matching_filter(&pf, moved, nm);
+        } else if (g) {
+            n = g->mods.last_cost_discard_count > 0 ? g->mods.last_cost_discard_count : 0;
+        }
+        int puc = e->per_unit_count > 0 ? e->per_unit_count
+                                        : pu_extra_int(e, "per_unit_count", 1);
+        if (puc <= 0) puc = 1;
+        int units = n / puc;
+        int cap = e->repeat_limit > 0 ? e->repeat_limit
+                                      : pu_extra_int(e, "repeat_limit", 0);
+        if (cap > 0 && units > cap) units = cap;
+        int base = pu_extra_int(e, "resource_icon_count", e->count > 0 ? e->count : 1);
+        if (base < 0) base = 1;
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[GAIN_PREVMOVED] moved=%d matched=%d units=%d base=%d\n",
+                    nm, n, units, base);
+        return units * base;
+#ifdef RB_PROFILE_TIGHT
+#undef pf
+#endif
+    }
+    /* per_unit.rs:845-858 `per_unit_zone`: "card" and "hand" are the HAND zone. */
+    if (zone && (!strcmp(zone, "card") || !strcmp(zone, "hand"))) zone = "hand";
+    int matching = 0;
+    int helper_units = -1;   /* >= 0: matching already went through the divisor */
+    if (zone && !strcmp(zone, "paid_energy")) matching = g->mods.last_cost_energy_count;
+    else if (zone && !strcmp(zone, "つ")) matching = g->p[who].energy_active;
+    else if (zone && strcmp(zone, "under_member") && strcmp(zone, "discard") &&
+             strcmp(zone, "waitroom") && strcmp(zone, "waitroom_card") &&
+             strcmp(zone, "energy_deck")) {
+        /* The generic zone tally is Rust resolve_per_unit_count with the FULL
+           CardFilter, already ported as rb_constant_per_unit_units. The helper
+           applies per_unit_count and the `max` cap itself. */
+        helper_units = rb_constant_per_unit_units(e, g, who, g->activating_card);
+    } else if (zone) matching = rb_count_in_zone(g, who, zone);
+
+    /* under_member is not a plain zone count: scope to the HOST's under-cards,
+       apply the effect's filter terms, then the distinct-name rule. */
+    if (zone && !strcmp(zone, "under_member")) {
+        int host = g->activating_card;
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, pool, RB_MAX_ZONE);
+        RB_TIGHT_HEAP_ARRAY(int, kept, RB_MAX_ZONE);
+        if (!pool || !kept) return base_count;
+#else
+        int pool[RB_MAX_ZONE];
+        int kept[RB_MAX_ZONE];
+#endif
+        int np = 0;
+        if (host >= 0) {
+            for (int sl = 0; sl < RB_STAGE_SIZE; sl++)
+                if (g->p[who].stage[sl] == host) {
+                    for (int k = 0; k < g->p[who].under_cards[sl].n && np < RB_MAX_ZONE; k++)
+                        pool[np++] = g->p[who].under_cards[sl].cards[k];
+                    break;
+                }
+        } else {
+            for (int sl = 0; sl < RB_STAGE_SIZE; sl++)
+                for (int k = 0; k < g->p[who].under_cards[sl].n && np < RB_MAX_ZONE; k++)
+                    pool[np++] = g->p[who].under_cards[sl].cards[k];
+        }
+        const char *uct = e->card_type_field[0] ? e->card_type_field : NULL;
+        const char *ugr = rb_effect_extra(e, "group_names");
+        const char *ucp = rb_effect_extra(e, "card_property");
+        const char *uneg = rb_effect_extra(e, "negation");
+        int nk = 0;
+        for (int i = 0; i < np; i++) {
+            int cid = pool[i];
+            if (uct && *uct && !card_matches_card_type_filter(cid, uct)) continue;
+            if (ugr && !rb_card_matches_group_csv(cid, ugr)) continue;
+            if (ucp && *ucp) {
+                Card c;
+                const Card *card = rb_decode_card_by_index((uint32_t)cid, &c) ? &c : NULL;
+                int passes = rb_check_card_property(ucp, uneg && !strcmp(uneg, "true"), card);
+                if (card) rb_free_card(&c);
+                if (!passes) continue;
+            }
+            kept[nk++] = cid;
+        }
+        const char *ds = rb_effect_extra(e, "distinct");
+        RbDistinctType dt = RB_DISTINCT_NONE;
+        if (ds) {
+            if (!strcmp(ds, "card_name")) dt = RB_DISTINCT_CARDNAME;
+            else if (!strcmp(ds, "true")) dt = RB_DISTINCT_TRUE;
+            else if (!strcmp(ds, "distinct")) dt = RB_DISTINCT_DISTINCT;
+        }
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[UNDER_MEMBER_COUNT] host=%d pool=%d kept=%d distinct=%s\n",
+                    host, np, nk, ds ? ds : "-");
+        if (dt == RB_DISTINCT_CARDNAME) {
+            /* query.rs:184-185: for DistinctType::CardName the per-unit count
+               is the JOINT-AWARE unit count (Q278/Q279). */
+            matching = rb_count_distinct_member_name_units(kept, nk);
+        } else if (rb_distinct_should_dedupe(dt)) {
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, deduped, RB_MAX_ZONE);
+            if (!deduped) return base_count;
+#else
+            int deduped[RB_MAX_ZONE];
+#endif
+            nk = rb_apply_distinct_filter(kept, nk, dt, deduped, RB_MAX_ZONE);
+            matching = nk;
+        } else {
+            matching = nk;
+        }
+    }
+    if (per_unit_type &&
+        (!strcmp(per_unit_type, "discard") || !strcmp(per_unit_type, "waitroom") ||
+         !strcmp(per_unit_type, "waitroom_card"))) {
+        if (g->n_recently_moved > 0) {
+            /* Rust resolve_per_unit_matching_count applies the effect's WHOLE
+               CardFilter to the moved set (per_unit.rs:960-962 count_filtered). */
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_VAR(RbCardFilter, pf2_heap);
+            if (!pf2_heap) return base_count;
+#define pf (*pf2_heap)
+#else
+            RbCardFilter pf;
+#endif
+            rb_effect_filter_subset(e, &pf);
+            matching = rb_count_matching_filter(&pf, g->recently_moved, g->n_recently_moved);
+        } else {
+            matching = g->mods.last_cost_discard_count;
+        }
+#ifdef RB_PROFILE_TIGHT
+#undef pf
+#endif
+    } else if (per_unit_type && !strcmp(per_unit_type, "energy_deck")) {
+        matching = g->n_recently_moved;
+    }
+    int per_unit_count = e->per_unit_count > 0 ? e->per_unit_count
+                                               : pu_extra_int(e, "per_unit_count", 1);
+    if (per_unit_count <= 0) per_unit_count = 1;
+    int units = (helper_units >= 0) ? helper_units : matching / per_unit_count;
+    int is_max = pu_extra_true(e, "max");
+    if (is_max && e->count > 0 && units > e->count) units = e->count;
+    int cap = e->repeat_limit > 0 ? e->repeat_limit
+                                  : pu_extra_int(e, "repeat_limit", 0);
+    if (cap > 0 && units > cap) units = cap;
+    int per_unit_base = is_max ? 1
+        : pu_extra_int(e, "resource_icon_count", e->count > 0 ? e->count : 1);
+    if (per_unit_base < 0) per_unit_base = 1;
+    return units * per_unit_base;
 }

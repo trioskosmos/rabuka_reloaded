@@ -10,6 +10,7 @@
 
 #include "rabuka.h"
 #include "rb_flat_isa.h"
+#include "../per_unit.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -381,25 +382,8 @@ static const char *misc_group_name_first(const char *group_csv, char *buf, size_
  * whitespace-only entries are skipped rather than treated as a name that matches
  * nothing, which is what `filter(|g| !g.is_empty())` does on the Rust side
  * before the `.any()` (util.rs:1519-1524). */
-static int misc_group_name_any(int card_id, const char *group_csv)
-{
-    if(!group_csv || !*group_csv) return 0;
-    const char *p = group_csv;
-    while(*p){
-        while(*p==',' || *p==' ') p++;
-        if(!*p) break;
-        const char *start = p;
-        while(*p && *p!=',' && *p!=' ') p++;
-        size_t len = (size_t)(p - start);
-        if(len && len < 128){
-            char buf[128];
-            memcpy(buf, start, len);
-            buf[len] = '\0';
-            if(rb_card_matches_group_str(card_id, buf)) return 1;
-        }
-    }
-    return 0;
-}
+/* Group-name membership uses the canonical rb_card_matches_group_csv in
+   src/ability/per_unit.c (one owner for the CSV list-splitting rule). */
 
 static int is_selected_card(const GameState *g, int cid){
     for(int i=0;i<g->n_selected_cards;i++)
@@ -528,213 +512,10 @@ static int collect_stage_candidates(const GameState *g, int who,
     return n;
 }
 
-/* Per-unit multiplier: matching_count / per_unit_count * per_unit_base. */
-static int calculate_gain_multiplier(const GameState *g, int who,
-                                     const AbilityEffect *e,
-                                     int per_unit, int base_count,
-                                     const char *per_unit_type){
-    if(!per_unit) return base_count;
-    const char *loc  = rb_effect_extra(e,"location");
-    const char *zone = loc ? loc : per_unit_type;
-    /* per_unit.rs:621-637 PerUnitOverride::PreviousMovedCards -- the cards the
-       preceding action moved are the unit pool, NOT a zone tally. With a
-       recipient POSITION named, `card_type` describes the recipient and is
-       cleared for the count (the group stays). Without this override
-       PL!S-cl1-013-CL counted its host's under-cards, PL!S-cl1-010-CL counted
-       the host's under-cards, and both granted nothing. */
-    if(rb_effect_extra(e,"per_unit_source") &&
-       !strcmp(rb_effect_extra(e,"per_unit_source"),"previous_moved_cards")){
-#ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_VAR(RbCardFilter, pf_heap);
-        if (!pf_heap) return base_count;
-#define pf (*pf_heap)
-#else
-        RbCardFilter pf;
-#endif
-        rb_effect_filter_subset(e, &pf);
-        if(rb_effect_extra(e,"position")) pf.card_type[0] = 0;
-        /* per_unit.rs:621-636 + :970-992 resolve_discard_per_unit_count:
-           MovedBatchFiltered { pool: req.this_ability_moved (the resolver's
-           own Selection.moved_cards), fallback: last_discard_count }.
-           When THIS resolution moved nothing (e.g. an auto-ability queued by
-           an inline mill cost), Rust uses the UNFILTERED last_cost_discards
-           scalar — never the global recently_moved batch. */
-        int nm = rb_resolver_moved_count(g);
-        int n = 0;
-        if (nm > 0) {
-            const int16_t *moved16 = rb_resolver_moved_cards(g, NULL);
-            int moved[RB_RESOLVER_SEL_CAP];
-            for (int i = 0; i < nm; i++) moved[i] = moved16[i];
-            n = rb_count_matching_filter(&pf, moved, nm);
-        } else if (g) {
-            n = g->mods.last_cost_discard_count > 0 ? g->mods.last_cost_discard_count : 0;
-        }
-        int puc = e->per_unit_count > 0 ? e->per_unit_count : extra_int(e,"per_unit_count",1);
-        if(puc <= 0) puc = 1;
-        int units = n / puc;
-        int cap = e->repeat_limit > 0 ? e->repeat_limit : extra_int(e,"repeat_limit",0);
-        if(cap > 0 && units > cap) units = cap;
-        int base = extra_int(e,"resource_icon_count", e->count>0 ? e->count : 1);
-        if(base < 0) base = 1;
-        if(getenv("RB_MOVE_DEBUG"))
-            RB_DEBUG_LOG( "[GAIN_PREVMOVED] moved=%d matched=%d units=%d base=%d\n",
-                    nm, n, units, base);
-        return units * base;
-#ifdef RB_PROFILE_TIGHT
-#undef pf
-#endif
-    }
-    /* per_unit.rs:845-858 `per_unit_zone`: "card" and "hand" are the HAND zone
-       (a 「手札2枚につき」 per-unit clause decodes per_unit_type="card"). The C
-       passed "card" straight to rb_count_in_zone, which knows no such bag, so
-       the multiplier was always 0 (parity_blades_live_start hand-pair cases). */
-    if(zone && (!strcmp(zone,"card") || !strcmp(zone,"hand"))) zone = "hand";
-    int matching=0;
-    int helper_units = -1;   /* >= 0: matching already went through the divisor */
-    /* per_unit.rs:518-524 PaidEnergy + resource.rs:1251/402: 「支払ったEに
-       つき」 counts EVERY energy tapped in the current cost step, accumulated
-       across one-by-one capped/any-number re-prompts in
-       mods.last_cost_energy_count. Falling into the generic zone tally gave a
-       constant 1 no matter how many energy were paid (PL!SP-bp4-022-N). */
-    if(zone && !strcmp(zone,"paid_energy")) matching = g->mods.last_cost_energy_count;
-    else if(zone && !strcmp(zone,"つ")) matching = g->p[who].energy_active;
-    else if(zone && strcmp(zone,"under_member") && strcmp(zone,"discard") &&
-            strcmp(zone,"waitroom") && strcmp(zone,"waitroom_card") &&
-            strcmp(zone,"energy_deck")){
-        /* The generic zone tally is rust resolve_per_unit_count with the FULL
-           CardFilter (util.rs:2592-2656 + count_filtered :2753-2773), already
-           ported as rb_constant_per_unit_units (hearts.rs:52-114). The old raw
-           rb_count_in_zone ignored every filter term, so a per-unit clause with
-           cost_limit / card_type / group counted unrelated cards
-           (parity_blades_live_start cl1_010 cost threshold, triple discard).
-           The helper applies per_unit_count and the `max` cap itself, hence
-           helper_units below skips the divisor. */
-        helper_units = rb_constant_per_unit_units(e, g, who, g->activating_card);
-    }
-    else if(zone) matching = rb_count_in_zone(g, who, zone);
-    /* under_member is not a plain zone count. per_unit.rs:906-963:
-       under_member_cards(player, host) scopes to the HOST's under-cards, then
-       count_filtered applies the effect's CardFilter (card_type / group /
-       card_property) and apply_distinct_filter dedupes by name. The old
-       rb_count_in_zone path counted every under-card raw, so 桜坂しずく's
-       「名前の異なるメンバーカード1枚につき」 counted duplicates (got 3
-       expected 2) and ignored the member_card filter. */
-    if(zone && !strcmp(zone,"under_member")){
-        /* per_unit.rs:912-925 scopes to the HOST's under-cards when the caller
-           knows which member's ability this is. g->activating_card is that host
-           on the misc execution path (misc.c:2835); g->activating_card is the
-           queue-path fallback. Reading only the latter left both Sayaka /
-           Shizuku instances counting all six under-cards (got 6 expected 3). */
-        int host = g->activating_card;
-        if(host < 0) host = g->activating_card;
-#ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_ARRAY(int, pool, RB_MAX_ZONE);
-        RB_TIGHT_HEAP_ARRAY(int, kept, RB_MAX_ZONE);
-        if (!pool || !kept) return base_count;
-#else
-        int pool[RB_MAX_ZONE];
-        int kept[RB_MAX_ZONE];
-#endif
-        int np = 0;
-        if(host >= 0){
-            for(int sl=0; sl<RB_STAGE_SIZE; sl++)
-                if(g->p[who].stage[sl]==host){
-                    for(int k=0;k<g->p[who].under_cards[sl].n && np<RB_MAX_ZONE;k++)
-                        pool[np++]=g->p[who].under_cards[sl].cards[k];
-                    break;
-                }
-        } else {
-            for(int sl=0; sl<RB_STAGE_SIZE; sl++)
-                for(int k=0;k<g->p[who].under_cards[sl].n && np<RB_MAX_ZONE;k++)
-                    pool[np++]=g->p[who].under_cards[sl].cards[k];
-        }
-        const char *uct = e->card_type_field[0] ? e->card_type_field : NULL;
-        const char *ugr = rb_effect_extra(e,"group_names");
-        const char *ucp = rb_effect_extra(e,"card_property");
-        const char *uneg = rb_effect_extra(e,"negation");
-        int nk = 0;
-        for(int i=0;i<np;i++){
-            int cid = pool[i];
-            if(uct && *uct && !card_matches_card_type_filter(cid, uct)) continue;
-            if(ugr && !misc_group_name_any(cid, ugr)) continue;
-            if(ucp && *ucp){
-                Card c;
-                const Card *card = rb_decode_card_by_index((uint32_t)cid,&c) ? &c : NULL;
-                int passes = rb_check_card_property(ucp, uneg && !strcmp(uneg,"true"), card);
-                if(card) rb_free_card(&c);
-                if(!passes) continue;
-            }
-            kept[nk++] = cid;
-        }
-        const char *ds = rb_effect_extra(e,"distinct");
-        RbDistinctType dt = RB_DISTINCT_NONE;
-        if(ds){
-            if(!strcmp(ds,"card_name")) dt = RB_DISTINCT_CARDNAME;
-            else if(!strcmp(ds,"true")) dt = RB_DISTINCT_TRUE;
-            else if(!strcmp(ds,"distinct")) dt = RB_DISTINCT_DISTINCT;
-        }
-        RB_DEBUG_LOG( "[UNDER_MEMBER_COUNT] host=%d pool=%d kept=%d distinct=%s\n",
-                host, np, nk, ds ? ds : "-");
-        if(dt == RB_DISTINCT_CARDNAME){
-            /* query.rs:184-185: for DistinctType::CardName the per-unit count
-               is the JOINT-AWARE unit count (Q278/Q279), not a plain name
-               dedupe -- a joint card adds a unit only when it introduces a
-               name no single card already has. */
-            matching = rb_count_distinct_member_name_units(kept, nk);
-        } else if(rb_distinct_should_dedupe(dt)){
-#ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_ARRAY(int, deduped, RB_MAX_ZONE);
-            if (!deduped) return base_count;
-#else
-            int deduped[RB_MAX_ZONE];
-#endif
-            nk = rb_apply_distinct_filter(kept, nk, dt, deduped, RB_MAX_ZONE);
-            matching = nk;
-        } else {
-            matching = nk;
-        }
-    }
-    if(per_unit_type &&
-       (!strcmp(per_unit_type,"discard") || !strcmp(per_unit_type,"waitroom") ||
-        !strcmp(per_unit_type,"waitroom_card"))){
-        if(g->n_recently_moved > 0){
-            /* Rust resolve_per_unit_matching_count applies the effect's WHOLE
-               CardFilter (group_names + card_type + card_property + negation)
-               to the moved set (per_unit.rs:960-962 count_filtered); the C
-               copied only group/type, so a `card_property: has_blade_heart`
-               negation counted every replaced member (full_round A1/A2).
-               rb_effect_filter_subset is CardFilter::from_effect and
-               rb_count_matching_filter is its matcher. */
-#ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_VAR(RbCardFilter, pf2_heap);
-            if (!pf2_heap) return base_count;
-#define pf (*pf2_heap)
-#else
-            RbCardFilter pf;
-#endif
-            rb_effect_filter_subset(e, &pf);
-            matching = rb_count_matching_filter(&pf, g->recently_moved, g->n_recently_moved);
-        } else {
-            matching = g->mods.last_cost_discard_count;
-        }
-#ifdef RB_PROFILE_TIGHT
-#undef pf
-#endif
-    } else if(per_unit_type && !strcmp(per_unit_type,"energy_deck")){
-        matching = g->n_recently_moved;
-    }
-    int per_unit_count = e->per_unit_count > 0 ? e->per_unit_count : extra_int(e,"per_unit_count",1);
-    if(per_unit_count <= 0) per_unit_count = 1;
-    int units = (helper_units >= 0) ? helper_units : matching / per_unit_count;
-    int is_max = extra_true(e,"max");
-    if(is_max && e->count>0 && units > e->count) units = e->count;
-    int cap = e->repeat_limit > 0 ? e->repeat_limit : extra_int(e,"repeat_limit",0);
-    if(cap>0 && units>cap) units = cap;
-    int per_unit_base = is_max ? 1
-        : extra_int(e,"resource_icon_count", e->count>0 ? e->count : 1);
-    if(per_unit_base < 0) per_unit_base = 1;
-    return units * per_unit_base;
-}
+/* Gain-resource per-unit multiplier lives in src/ability/per_unit.c
+   (rb_gain_per_unit_multiplier; one owner for the per-unit clauses). */
+
+
 
 /* Rust's entry.conditional_choice (Option<ConditionalChoice>) home (rules.c).
    Declared before resolve_gain_resource_targets, which reads it. */
@@ -782,7 +563,7 @@ static void resolve_gain_resource_targets(GameState *g, int who,
         int activating, GainTargets *out){
     memset(out,0,sizeof *out);
     out->heart_color = -1;
-    out->final_count = calculate_gain_multiplier(g,who,e,per_unit,count,per_unit_type);
+    out->final_count = rb_gain_per_unit_multiplier(g, who, e, per_unit, count, per_unit_type);
     /* resource.rs:1660-1699 resolve_special_targets: a BATON-TOUCH condition
        resolves its recipient set from the baton event, not from a stage
        filter. `baton_touch_trigger` -> every member that arrived by baton
@@ -2706,7 +2487,7 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
                 int card_id = SP->stage[i];
                 if (card_id == RB_EMPTY_SLOT) continue;
                 if (excl_self && act >= 0 && card_id == act) continue;
-                if (gn_csv && *gn_csv && !misc_group_name_any(card_id, gn_csv)) continue;
+                if (gn_csv && *gn_csv && !rb_card_matches_group_csv(card_id, gn_csv)) continue;
                 const char *pos = i == 0 ? "left" : (i == 1 ? "center" : "right");
                 if (has_explicit_target) snprintf(valid[nv], sizeof valid[nv], "%s", pos);
                 else                    snprintf(valid[nv], sizeof valid[nv], "%s:%s", pkey, pos);
@@ -3347,7 +3128,7 @@ int rb_misc_position_destinations(const GameState *g, int actor,
                 if(!is_formation) continue;
             } else {
                 /* position.rs:750-754 — `.any()` over the whole list. */
-                if(!misc_group_name_any(cid, group_csv)) continue;
+                if(!rb_card_matches_group_csv(cid, group_csv)) continue;
             }
         }
         out_areas[n++]=q;
