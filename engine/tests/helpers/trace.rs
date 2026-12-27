@@ -501,8 +501,62 @@ pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
         rows.sort();
         out.push(format!("TS {}", rows.join(",")));
     }
+    // Recently-changed window: (card, from, to, cause player id, cause card).
+    // Same hidden-on-SYNC treatment as TS; fixtures push directly here.
+    if !state.recently_state_changed.is_empty() {
+        let mut rows: Vec<String> = state
+            .recently_state_changed
+            .iter()
+            .map(|(cid, from, to, cause_pid, cause_card)| {
+                let fc = from.as_str().chars().next().unwrap_or('o');
+                let tc = to.as_str().chars().next().unwrap_or('o');
+                format!("{}:{}:{}:{}:{}", cid, fc, tc, cause_pid.as_str(), cause_card)
+            })
+            .collect();
+        rows.sort();
+        out.push(format!("RS {}", rows.join(",")));
+    }
+    // Recently-moved batch (fixtures seed this with set_recently_moved_cards;
+    // C's condition readers read recently_moved[] directly). Hidden like CL.
+    if let Some(moved) = state.recently_moved_typed() {
+        if !moved.is_empty() {
+            let ids: Vec<String> = moved.iter().map(|m| m.card_id.to_string()).collect();
+            out.push(format!("RM {}", ids.join(",")));
+        }
+    }
     if !state.revealed_cards.is_empty() {
         out.push(format!("REV {}", zone_list(db, &state.revealed_cards)));
+        // Per-reveal metadata: owner+1 (0 none, 1 p1, 2 p2) and kind code
+        // (0 untracked, 1 ability, 2 cost, 3 yell/re_yell), aligned with REV.
+        if !state.revealed_card_meta.is_empty() {
+            let toks: Vec<String> = state
+                .revealed_card_meta
+                .iter()
+                .map(|m| {
+                    let owner = m.owner.map(|o| o as u32 + 1).unwrap_or(0);
+                    let kind = match m.reveal_type {
+                        rabuka_engine::core::types::RevealType::Untracked => 0,
+                        rabuka_engine::core::types::RevealType::Ability => 1,
+                        rabuka_engine::core::types::RevealType::Cost => 2,
+                        rabuka_engine::core::types::RevealType::Yell => 3,
+                        rabuka_engine::core::types::RevealType::ReYell => 3,
+                    };
+                    format!("{}:{}", owner, kind)
+                })
+                .collect();
+            out.push(format!("RV {}", toks.join(",")));
+        }
+    }
+    // Hidden fixture flags the C conditions read directly.
+    if state.yell_occurred {
+        out.push("YC 1".to_string());
+    }
+    if state.player1.deck_refreshed_this_turn || state.player2.deck_refreshed_this_turn {
+        out.push(format!(
+            "DR {} {}",
+            state.player1.deck_refreshed_this_turn as u8,
+            state.player2.deck_refreshed_this_turn as u8
+        ));
     }
     out.push(format!(
         "PH {} {}",
