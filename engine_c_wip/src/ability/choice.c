@@ -5825,6 +5825,10 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
         rb_execute_effect_ex(g, actor, selected, host);
         g->activating_card = saved_act_branch;
         if (rb_has_pending_choice(g)) {
+            /* The selected branch opened a sub-choice (e.g. 手札を1枚控え室に
+               置く): when that answer resolves, the epilogue must re-offer the
+               full per-card option list for the next qualifying card. */
+            if (per_card_repeat) g->queue.choice_reprompt_pending = 1;
             if (rb_effect_dest_str(selected))
                 strncpy(g->queue.resume_move_destination, rb_effect_dest_str(selected),
                         sizeof(g->queue.resume_move_destination) - 1);

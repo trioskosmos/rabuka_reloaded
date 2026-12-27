@@ -2152,23 +2152,11 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
         return n;
     }
     if (!strcmp(source, "selected_cards")) {
-        /* source.rs:1543 resolve_from_selected_cards -- dedupe, classify
-           against `count`, Skip/Exact/Prompt. The old inline arm copied the
-           WHOLE relay without removing anything, so the move left every
-           selected card in place while placing copies (parity_sequential H
-           census +2). The dedicated resolver is the Rust twin (defined below).
-           transport.rs:117 atomic_take_for_transfer takes from the move's
-           TARGET seat (Rust's MoveRoute.use_p2, derived from effect.target:
-           "opponent" is the seat opposite the activating player, "self" the
-           activating player's own). That is `pl`, not `actor`: a 吟子 owned by
-           P2 selecting from P1's waitroom (target "opponent") must remove the
-           cards from P1's waitroom, and passing `actor` refused every take
-           because the cards were still physically in P1's zone. */
-        int is_all = (count < 0) || cmf_extra_true(e, "all");
-        int n = rb_move_resolve_from_selected_cards(g, pl,
-                                                   count < 0 ? 0 : count,
-                                                   is_all, out_ids, max);
-        return n;
+        /* source.rs:139-173 -- the normal move path takes EVERY selected card
+           (source selected_cards in resolve_cards_from_source); the printed
+           `count` does not cap it. resolve_from_zone's count-classified arm
+           is unreachable for this source. */
+        return rb_move_resolve_from_selected_cards(g, pl, 0, 1, out_ids, max);
     }
     if (!strcmp(source, "those_cards")) {
         /* move/source.rs:227-250 / :532-693. "Those cards" means the batch that
@@ -2347,8 +2335,46 @@ int rb_move_resolve_from_revealed_cards(GameState *g, int actor, AbilityEffect *
                                          int count, int is_all, int is_max,
                                          int *out_ids, int max) {
     if (!g || !out_ids) return 0;
-    int take_count = is_all ? g->n_revealed : (count < g->n_revealed ? count : g->n_revealed);
     int can_skip = is_max || e->is_optional;
+    /* source.rs:352-394 — a revealed-cards move with an explicit target reads
+       ONLY that seat's reveals (unrecorded owner fails closed); no target
+       reads the whole pool. */
+    int wanted_seat = -2;   /* unscoped */
+    if (e->target && *e->target) {
+        const char *tgt = e->target;
+        if (!strcmp(tgt, "self") || !strcmp(tgt, "opponent")) {
+            int resolved = rb_resolve_target_player(g, tgt);
+            if (resolved < 0 || resolved > 1) return 0;
+            wanted_seat = resolved;
+        } else {
+            int explicit_seat = rb_resolve_target_player(g, tgt);
+            if (explicit_seat >= 0 && explicit_seat <= 1)
+                wanted_seat = explicit_seat;
+            else
+                wanted_seat = -2;
+        }
+    }
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, elig_idx, RB_MAX_ZONE);
+    RB_TIGHT_HEAP_ARRAY(int, elig_ids, RB_MAX_ZONE);
+    if (!elig_idx || !elig_ids) return 0;
+#else
+    int elig_idx[RB_MAX_ZONE];
+    int elig_ids[RB_MAX_ZONE];
+#endif
+    int ne = 0;
+    for (int i = 0; i < g->n_revealed && ne < RB_MAX_ZONE; i++) {
+        int cid = g->revealed_cards[i];
+        if (cid == RB_EMPTY_SLOT) continue;
+        if (wanted_seat >= 0 && wanted_seat <= 1) {
+            int owner = rb_revealed_owner_at(g, i);
+            if (owner != wanted_seat) continue;
+        }
+        elig_idx[ne] = i;
+        elig_ids[ne] = cid;
+        ne++;
+    }
+    int take_count = is_all ? ne : (count < ne ? count : ne);
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_VAR(RbCardFilter, filter_heap);
     if (!filter_heap) return 0;
@@ -2399,8 +2425,9 @@ int rb_move_resolve_from_revealed_cards(GameState *g, int actor, AbilityEffect *
 #else
     int matched_idx[RB_MAX_ZONE];
 #endif
-    int nm = rb_matching_indices_filter(&filter, g->revealed_cards, g->n_revealed,
+    int nm = rb_matching_indices_filter(&filter, elig_ids, ne,
                                        matched_idx, RB_MAX_ZONE);
+    for (int i = 0; i < nm; i++) matched_idx[i] = elig_idx[matched_idx[i]];
     /* source.rs:426-428 -- cost_limit_min / cost_limit_max are the range
        spelling (「コスト4以上9以下」) and RbCardFilter does not carry them.
        Without this a cost-10 member matched a 4..9 filter and was recovered

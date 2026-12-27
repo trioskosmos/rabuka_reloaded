@@ -860,20 +860,22 @@ static void resolve_gain_resource_targets(GameState *g, int who,
        falls through to the self fallback and grants the activating member
        (parity_cost_and_effect O2: maki's ブレード×3 went to the recovered card). */
     int sel_valid = (nsel > 0);
-    for (int i = 0; i < nsel && sel_valid; i++) {
-        int cid = sel_ids[i];
-        int still = 0;
-        for (int q = 0; q < RB_STAGE_SIZE; q++)
-            if (g->p[who].stage[q] == cid) { still = 1; break; }
-        if (!still) for (int q = 0; q < g->p[who].live.n; q++)
-            if (g->p[who].live.cards[q] == cid) { still = 1; break; }
-        if (!still) for (int q = 0; q < g->p[who].success.n; q++)
-            if (g->p[who].success.cards[q] == cid) { still = 1; break; }
-        if (still) continue;
-        int moved = 0;
-        for (int q = 0; q < g->n_recently_moved; q++)
-            if (g->recently_moved[q] == cid) { moved = 1; break; }
-        if (moved) sel_valid = 0;
+    {
+        int nmoved = rb_resolver_moved_count(g);
+        const int16_t *moved = rb_resolver_moved_cards(g, NULL);
+        for (int i = 0; i < nsel && sel_valid; i++) {
+            int cid = sel_ids[i];
+            int still = 0;
+            for (int q = 0; q < RB_STAGE_SIZE; q++)
+                if (g->p[who].stage[q] == cid) { still = 1; break; }
+            if (!still) for (int q = 0; q < g->p[who].live.n; q++)
+                if (g->p[who].live.cards[q] == cid) { still = 1; break; }
+            if (!still) for (int q = 0; q < g->p[who].success.n; q++)
+                if (g->p[who].success.cards[q] == cid) { still = 1; break; }
+            if (still) continue;
+            for (int q = 0; q < nmoved; q++)
+                if (moved && moved[q] == cid) { sel_valid = 0; break; }
+        }
     }
 
 #ifdef RB_PROFILE_TIGHT
@@ -3008,6 +3010,14 @@ static int h_choice(GameState *g, int actor, const AbilityEffect *e){
     if(choice_maker && !strcmp(choice_maker,"opponent")) who = base_seat^1;
 
     if(g->queue.has_pending) return 1;
+
+    /* choice.rs:84-101 -- a per-unit choice with ZERO qualifying cards is a
+       multiplier of 0: no prompt is raised at all. */
+    if (e->n_options > 0 && (e->per_unit || extra_true(e, "per_unit"))) {
+        extern int rb_rules_per_card_choice_qualifying(GameState *g, int actor,
+                                                       const AbilityEffect *e);
+        if (rb_rules_per_card_choice_qualifying(g, actor, e) <= 0) return 1;
+    }
 
     int cnt   = e->count>=0 ? e->count : 1;
     int allow = e->is_optional ? 1 : 0;

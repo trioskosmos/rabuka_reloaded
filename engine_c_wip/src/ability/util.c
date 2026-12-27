@@ -361,6 +361,17 @@ int rb_card_has_all_blade(const Card *c) {
         if (c->heart_color[h] == (uint8_t)RB_HEART_ALL) return 1;
     return 0;
 }
+/* 「[無2]を持つ」 — a colourless blade heart (b_heart07 -> Heart00 -> index 0
+   in the decoded blade segment; PL!S-cl1-010-CL's third pick). */
+int rb_card_has_colourless_blade_heart(const Card *c) {
+    if (!c) return 0;
+    int base = c->num_base;
+    int end = base + c->num_blade;
+    if (end > c->n_hearts) end = c->n_hearts;
+    for (int h = base; h < end; h++)
+        if (c->heart_color[h] == (uint8_t)RB_HEART_PINK) return 1;
+    return 0;
+}
 
 /* ── Card-type predicate ──────────────────────────────────────────────── */
 
@@ -4012,6 +4023,8 @@ int rb_check_card_property(const char *prop, int negation, const Card *c) {
        (filter.rs also maps "has_colourless_blade_heart"; the C Card API has no
        colourless-blade-heart helper yet -- separate gap, not folded here.) */
     else if (!strcmp(prop, "no_blade_heart"))  has = !rb_card_has_blade_heart(c);
+    else if (!strcmp(prop, "has_colourless_blade_heart"))
+        has = rb_card_has_colourless_blade_heart(c);
     return negation ? !has : has;
 }
 

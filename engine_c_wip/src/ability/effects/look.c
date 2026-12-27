@@ -903,6 +903,28 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
     LookPool *pool = &g->look_tx.pool[owner];
     RbPlayer *player = &g->p[owner];
     if (pool->n == 0 && is_select) {
+        /* selection.rs `narrow_selected_pool` — a select over the
+           SelectedCards zone narrows the resolver's selection pool to the
+           chosen indices, in the order named. The generic append below left
+           the whole pool intact (Q118 opponent pick of one of two cards then
+           moved BOTH to hand). */
+        if (!strcmp(g->queue.pending.zone, "selected_cards")) {
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_ARRAY(int, keep_sel, RB_MAX_ZONE);
+            if (!keep_sel) return;
+#else
+            int keep_sel[RB_MAX_ZONE];
+#endif
+            int nk = 0;
+            for (int i = 0; i < n_indices && nk < RB_MAX_ZONE; i++) {
+                int index = indices ? indices[i] : -1;
+                if (index >= 0 && index < g->n_selected_cards)
+                    keep_sel[nk++] = g->selected_cards[index];
+            }
+            for (int i = 0; i < nk; i++) g->selected_cards[i] = keep_sel[i];
+            g->n_selected_cards = nk;
+            return;
+        }
         /* No look pool: a PLAIN select over a real zone. Rust's
            handle_select_card appends the picked ids to selection.cards
            (choice/select_card.rs), and the next sequential step reads them as

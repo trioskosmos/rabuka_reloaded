@@ -335,6 +335,110 @@ int eval_group(const RbCondCtx *ctx, const Condition *c) {
         }
         return 0;                              /* card.rs:1655 */
     }
+    /* group.rs:170-233 -- group_condition carrying `blade_limit` counts the
+       stage members whose CURRENT effective blade satisfies the bound (and
+       position / group / card_type filters), as an existence test. */
+    {
+        int blade_bound = 0;
+        if (rb_cond_int(c, RB_CF_BLADE_LIMIT, &blade_bound)) {
+            const char *pos = rb_cond_str(c, RB_CF_POSITION);
+            const CondValue *groups = rb_cond_val(c, RB_CF_GROUP_NAMES);
+            const char *ct = rb_cond_str(c, RB_CF_CARD_TYPE);
+            const char *blade_op = rb_cond_str(c, RB_CF_BLADE_LIMIT_OPERATOR);
+            if (!blade_op || !*blade_op) blade_op = ">=";
+            int matching = 0;
+            for (int i = 0; i < RB_STAGE_SIZE; i++) {
+                int cid = g->p[pl].stage[i];
+                if (cid == RB_EMPTY_SLOT) continue;
+                if (pos && *pos && rb_card_at_position(g, pl, pos) != cid)
+                    continue;
+                if (groups && groups->tag == RB_TAG_ARRAY && groups->arr_n > 0) {
+                    int hit = 0;
+                    for (uint32_t gi = 0; gi < groups->arr_n; gi++) {
+                        const char *t = (groups->arr[gi].tag == RB_TAG_STR)
+                                            ? groups->arr[gi].s : NULL;
+                        if (t && rb_card_matches_group_str(cid, t)) { hit = 1; break; }
+                    }
+                    if (!hit) continue;
+                }
+                if (ct && *ct && !card_matches_card_type_filter(cid, ct))
+                    continue;
+                if (compare_counts_op(blade_op, effective_blade(g, cid), blade_bound))
+                    matching++;
+            }
+            return matching >= 1;
+        }
+    }
+    /* group.rs:235-312 -- `same_unit_name`: the threshold counts the LARGEST
+       same-unit bucket among the group/card_type-filtered stage members, with
+       `distinct: card_name` scoring the bucket by distinct printed names.
+       Unitless members are their own singleton bucket. */
+    {
+        int same_unit = 0;
+        if (rb_cond_bool(c, RB_CF_SAME_UNIT_NAME, &same_unit) && same_unit) {
+            const CondValue *groups = rb_cond_val(c, RB_CF_GROUP_NAMES);
+            const char *ct = rb_cond_str(c, RB_CF_CARD_TYPE);
+            int distinct_names = cond_distinct_is_set(c);
+            int cand[RB_STAGE_SIZE];
+            char keys[RB_STAGE_SIZE][192];
+            int nc = 0;
+            for (int i = 0; i < RB_STAGE_SIZE; i++) {
+                int cid = g->p[pl].stage[i];
+                if (cid == RB_EMPTY_SLOT) continue;
+                if (groups && groups->tag == RB_TAG_ARRAY && groups->arr_n > 0) {
+                    int hit = 0;
+                    for (uint32_t gi = 0; gi < groups->arr_n; gi++) {
+                        const char *t = (groups->arr[gi].tag == RB_TAG_STR)
+                                            ? groups->arr[gi].s : NULL;
+                        if (t && rb_card_matches_group_str(cid, t)) { hit = 1; break; }
+                    }
+                    if (!hit) continue;
+                }
+                if (ct && *ct && !card_matches_card_type_filter(cid, ct))
+                    continue;
+                const char *un = rb_card_unit_name(cid);
+                if (un && *un)
+                    snprintf(keys[nc], sizeof keys[nc], "%s", un);
+                else
+                    snprintf(keys[nc], sizeof keys[nc], "#unitless-%d", cid);
+                cand[nc++] = cid;
+            }
+            int best = 0;
+            for (int i = 0; i < nc; i++) {
+                int bucket[RB_STAGE_SIZE];
+                int nb = 0;
+                for (int j = 0; j < nc; j++)
+                    if (!strcmp(keys[i], keys[j]) && nb < RB_STAGE_SIZE)
+                        bucket[nb++] = cand[j];
+                int score;
+                if (!distinct_names) {
+                    score = nb;
+                } else {
+                    char seen[RB_STAGE_SIZE][192];
+                    int nseen = 0;
+                    for (int j = 0; j < nb; j++) {
+                        char nm[192];
+                        nm[0] = '\0';
+                        Card cc;
+                        if (rb_decode_card_by_index((uint32_t)bucket[j], &cc)) {
+                            rb_card_normalize_name(cc.name ? cc.name : "", nm, sizeof nm);
+                            rb_free_card(&cc);
+                        }
+                        int dup = 0;
+                        for (int k = 0; k < nseen; k++)
+                            if (!strcmp(seen[k], nm)) { dup = 1; break; }
+                        if (!dup && nseen < RB_STAGE_SIZE)
+                            snprintf(seen[nseen++], sizeof seen[0], "%s", nm);
+                    }
+                    score = nseen;
+                }
+                if (score > best) best = score;
+            }
+            int target_count = 1; rb_cond_int(c, RB_CF_COUNT, &target_count);
+            const char *gop = rb_cond_str(c, RB_CF_OPERATOR); if (!gop) gop = ">=";
+            return compare_counts_op(gop, best, target_count);
+        }
+    }
     /* card.rs:1660-1672 — the shared tail of evaluate_group_condition is a COUNT
        comparison, not a presence test:
          let mut count = self.get_group_card_count(condition);
@@ -708,8 +812,8 @@ int eval_appearance_stage(const RbCondCtx *ctx,
                 else if (!strcmp(prop, "has_score_icon"))        has_prop = rb_card_has_score_icon(&cc);
                 else if (!strcmp(prop, "has_all_blade"))         has_prop = rb_card_has_all_blade(&cc);
                 else if (!strcmp(prop, "has_draw_icon"))         has_prop = rb_card_has_draw_icon(&cc);
-                /* has_colourless_blade_heart: the C Card API has no helper yet
-                   (rabuka.h:3587-3588 records it as a separate gap). */
+                else if (!strcmp(prop, "has_colourless_blade_heart"))
+                    has_prop = rb_card_has_colourless_blade_heart(&cc);
                 rb_free_card(&cc);
             }
             if (getenv("RB_MOVE_DEBUG"))

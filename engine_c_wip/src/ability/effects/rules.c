@@ -243,12 +243,14 @@ static void r_mark_replacement_applied(GameState *g, int idx)
    2. choice.rs — per_card_choice_repeats
    ========================================================================== */
 
-/* choice.rs:231 per_card_choice_repeats */
-int rb_rules_per_card_choice_repeats(GameState *g, int actor, const AbilityEffect *e)
+/* choice.rs:292 per_card_choice_qualifying -- fail-closed target resolution
+   (unresolvable target counts 0). */
+int rb_rules_per_card_choice_qualifying(GameState *g, int actor, const AbilityEffect *e)
 {
+    (void)actor;
     if (!g || !e) return 0;
-    if (!r_extra_bool(e, "per_unit", 0) && !e->per_unit) return 0;
-    int pl = r_player(actor, rb_effect_target_name(e));
+    int pl = rb_resolve_target_player(g, rb_effect_target_name(e));
+    if (pl < 0 || pl > 1) return 0;
     const char *zone = r_either(e, "location", "per_unit_type");
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_VAR(RbCardFilter, cf_heap);
@@ -265,6 +267,15 @@ int rb_rules_per_card_choice_repeats(GameState *g, int actor, const AbilityEffec
 #ifdef RB_PROFILE_TIGHT
 #undef cf
 #endif
+    return qualifying;
+}
+
+/* choice.rs:269 per_card_choice_repeats */
+int rb_rules_per_card_choice_repeats(GameState *g, int actor, const AbilityEffect *e)
+{
+    if (!g || !e) return 0;
+    if (!r_extra_bool(e, "per_unit", 0) && !e->per_unit) return 0;
+    int qualifying = rb_rules_per_card_choice_qualifying(g, actor, e);
     int per = e->per_unit_count > 0 ? e->per_unit_count : 1;
     if (per < 1) per = 1;
     int offerings = qualifying / per;
