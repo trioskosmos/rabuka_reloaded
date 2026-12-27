@@ -95,6 +95,9 @@ int rb_effect_keep_reachable(const GameState *g, const AbilityEffect *e) {
     if (g->queue.deferred == e) return 1;
     if (g->queue.target_selection_eff == e) return 1;
     if (g->queue.resume_after_look == e) return 1;
+    if (g->look_tx.pending_select == e) return 1;
+    if (g->look_tx.reprompt_followup == e) return 1;
+    if (g->look_tx.or_parent == e) return 1;
     for (int i = 0; i < g->queue.n_entries; i++) {
         const RbQueueEntry *en = &g->queue.entries[i];
         /* pending_actions hold DEEP CLONES (rb_queue_extend_pending_actions),

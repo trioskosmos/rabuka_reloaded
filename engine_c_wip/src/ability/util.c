@@ -2896,7 +2896,16 @@ int rb_matching_ids_filtered(const RbCardFilter *f, const int *cards, int n,
 
 /* Mirror util.rs::classify_selection — returns 0=Skip, 1=Exact, 2=Prompt. */
 int rb_classify_selection(const int *idxs, int n, int count, int is_all) {
-    if (is_all) return 1;
+    (void)idxs;   /* the candidate list itself is not read, only its length n */
+    if (is_all) {
+        /* util/selection.rs:41-49 -- `all: true` takes everything ONLY for an
+           open-ended count; with a finite printed count it yields Exact when
+           the candidates fit and Prompt when they exceed the cap.  Returning
+           Exact unconditionally auto-took 24 cards for a printed 9-card
+           selection (PL!SP-bp7-028-L). */
+        if (count == 0 || n <= count) return 1;
+        return 2;
+    }
     if (n < count) return 0;
     if (n > count) return 2;
     return 1;

@@ -17,6 +17,9 @@ int rb_check_effect_position(const char *effect_pos, int card_position);
 /* core/zones.c:1051 -- Player::remove_member_from_stage_with_recycling. Not in
    include/rabuka.h, so the baton branch below declares it like the latch above. */
 int rb_player_remove_member_from_stage_with_recycling(GameState *g, int pl, int index);
+/* Defined in core/game_state_abilities.c; not in include/rabuka.h (not editable
+   here). Explicit-seat twin of Rust process_pending_auto_abilities. */
+int rb_process_pending_auto_abilities_for_player(GameState *g, int active_seat);
 
 /* Deterministic deck order for the parity dump (docs/PARITY_HARNESS_DESIGN.md
    §7). The Rust and C engines do NOT share an RNG, so a dump can only compare
@@ -1406,7 +1409,7 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                     (size_t)n_shift * sizeof(RbQueueEntry));
             g->queue.entries[probe_entries + k] = tmp;
         }
-        rb_process_pending_auto_abilities(g);
+        rb_process_pending_auto_abilities_for_player(g, pl);
         rb_drain_ability_queue(g);
         rb_recalc_constants(g);
         rb_mods_clear_cost_set(&g->mods, card);

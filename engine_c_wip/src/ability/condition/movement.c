@@ -335,8 +335,13 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
             if (check_id < 0) return 0;               /* state.rs:722 -- no such card → fail */
             if (!cond_group_names_match(check_id, bt_groups)) {
                 if (getenv("RB_MOVE_DEBUG")) {
+                    const char *bt_want =
+                        (bt_groups->tag == RB_TAG_STR && bt_groups->s) ? bt_groups->s
+                        : (bt_groups->tag == RB_TAG_ARRAY && bt_groups->arr_n > 0 &&
+                           bt_groups->arr[0].tag == RB_TAG_STR && bt_groups->arr[0].s)
+                            ? bt_groups->arr[0].s : "(group_names)";
                     fprintf(stderr, "[BT_ARM] group gate FAILED for %d; want '%s' (card unit '%s' group '%s')\n",
-                            check_id, bt_groups, rb_card_unit_name(check_id),
+                            check_id, bt_want, rb_card_unit_name(check_id),
                             rb_card_group_name(check_id));
                 }
                 return 0;  /* state.rs:718 */

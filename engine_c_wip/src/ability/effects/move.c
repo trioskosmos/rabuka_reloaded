@@ -3,6 +3,9 @@
 #include <stdlib.h>
 #include <stdio.h>
 extern void rb_purge_revealed_snapshot(GameState *g, int card_id);
+/* Defined in core/game_state_abilities.c; not in include/rabuka.h (not editable
+   here). Explicit-seat twin of Rust process_pending_auto_abilities. */
+int rb_process_pending_auto_abilities_for_player(GameState *g, int active_seat);
 #include <stdint.h>
 
 /* Not in rabuka.h (same cross-TU pattern as the other helpers this tree
@@ -51,7 +54,7 @@ int rb_move_resolve_from_energy_deck(GameState *g, int pl, int count, int *out_i
 int rb_move_resolve_from_stage(GameState *g, int actor, AbilityEffect *e, int use_p2,
                                 int count, int *out_ids, int max);
 int rb_move_resolve_from_under_member(GameState *g, int actor, AbilityEffect *e, int use_p2,
-                                       int count, int *out_ids, int max);
+                                       int *out_ids, int max);
 int rb_move_resolve_from_deck(GameState *g, int actor, const AbilityEffect *e,
                                int use_p2, int count,
                                const char *card_type_filter, const char *group_name,
@@ -117,7 +120,7 @@ int rb_move_place_card_with_stage_choice(GameState *g, int actor, int host_cid,
                                             int deck_position, const char *source_zone,
                                             int allow_occupied_stage, int under_self);
 void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e);
-int rb_move_resolve_from_selected_cards(GameState *g, int actor, AbilityEffect *e,
+int rb_move_resolve_from_selected_cards(GameState *g, int actor,
                                         int count, int is_all, int *out_ids, int max);
 /* Defined in src/core/modifiers.c; not declared in rabuka.h. */
 void rb_on_cards_left_zones(GameState *g, int card_id);
@@ -1429,7 +1432,7 @@ int rb_move_resolve_from_deck_bottom(GameState *g, int actor, const AbilityEffec
     int n = 0;
     /* R6b-3: deck_emptied_by_effect is owned by rb_move_cards_core. */
     /* Rule 4.8.3: several cards off the main deck move one at a time. */
-    while (n < count) {
+    while (n < count && n < max) {
         /* Q267 / Rule 10.2.1 (move/source.rs:867-869): a deck-bottom draw from an
            EMPTY deck refreshes from the waitroom first, then continues. */
         /* Q332: without this refresh a deck-bottom mill drew nothing from an
@@ -1451,7 +1454,7 @@ int rb_move_resolve_from_energy_deck(GameState *g, int pl, int count, int *out_i
     RbPlayer *P = &g->p[pl];
     int n = 0;
     /* Rule 4.9.3: several cards out of the energy deck move one at a time. */
-    while (n < count && P->energy_deck.n > 0) {
+    while (n < count && n < max && P->energy_deck.n > 0) {
         int card = P->energy_deck.cards[0];
         for (int i = 0; i < P->energy_deck.n - 1; i++) P->energy_deck.cards[i] = P->energy_deck.cards[i + 1];
         P->energy_deck.n--;
@@ -1625,7 +1628,7 @@ int rb_move_resolve_from_looked_at(GameState *g, int use_p2, int *out_ids, int m
    choice when several slots qualify (or the effect is optional, so a single candidate
    must still be skippable). */
 int rb_move_resolve_from_under_member(GameState *g, int actor, AbilityEffect *e, int use_p2,
-                                       int count, int *out_ids, int max) {
+                                       int *out_ids, int max) {
     if (!g || !out_ids) return 0;
     /* `use_p2` is the ABSOLUTE seat flag (move.c:568). */
     int pl = use_p2 ? 1 : 0;
@@ -1910,11 +1913,12 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
     }
     int outcome = rb_classify_selection(filtered, nf, count, is_all);
     extern int rb_in_cost_payment(GameState *g);
-    fprintf(stderr, "[TAKE_ZONE] zone='%s' count=%d can_skip=%d is_all=%d n=%d nf=%d outcome=%d act=%d self_tgt=%d in_cost=%d f{ct='%s' grp='%s'(%d) cl=%d/%s(%d) excl=%d(%d) dist=%d any=%d}\n",
-            zone_name, count, can_skip, is_all, n, nf, outcome, g->activating_card,
-            cmf_is_self_target(e), rb_in_cost_payment(g),
-            fp->card_type, fp->group, fp->has_group, fp->cost_limit, fp->cost_op, fp->has_cost_limit,
-            fp->exclude_self_id, fp->has_exclude_self, fp->distinct, fp->has_filter);
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[TAKE_ZONE] zone='%s' count=%d can_skip=%d is_all=%d n=%d nf=%d outcome=%d act=%d self_tgt=%d in_cost=%d f{ct='%s' grp='%s'(%d) cl=%d/%s(%d) excl=%d(%d) dist=%d any=%d}\n",
+                zone_name, count, can_skip, is_all, n, nf, outcome, g->activating_card,
+                cmf_is_self_target(e), rb_in_cost_payment(g),
+                fp->card_type, fp->group, fp->has_group, fp->cost_limit, fp->cost_op, fp->has_cost_limit,
+                fp->exclude_self_id, fp->has_exclude_self, fp->distinct, fp->has_filter);
 #ifdef RB_PROFILE_TIGHT
     free(fp);
 #endif
@@ -2128,7 +2132,7 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
            resolver is the C twin; keep the inline arm for non-energy
            destinations it does not cover. */
         if (!strcmp(destination, "energy_zone") || !strcmp(destination, "energy"))
-            return rb_move_resolve_from_under_member(g, actor, e, pl == 1, count, out_ids, max);
+            return rb_move_resolve_from_under_member(g, actor, e, pl == 1, out_ids, max);
         int n = 0;
         int wanted = count < 0 ? RB_MAX_ZONE : count;
         const char *ctype = cmf_card_type(e);
@@ -2161,7 +2165,7 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
            cards from P1's waitroom, and passing `actor` refused every take
            because the cards were still physically in P1's zone. */
         int is_all = (count < 0) || cmf_extra_true(e, "all");
-        int n = rb_move_resolve_from_selected_cards(g, pl, e,
+        int n = rb_move_resolve_from_selected_cards(g, pl,
                                                    count < 0 ? 0 : count,
                                                    is_all, out_ids, max);
         return n;
@@ -2203,12 +2207,6 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
 #ifdef RB_PROFILE_TIGHT
 #undef f
 #endif
-        return n;
-    }
-    if (!strcmp(source, "under_member")) {
-        int n = 0;
-        for (int i = 0; i < g->n_selected_cards && n < max; i++)
-            out_ids[n++] = g->selected_cards[i];
         return n;
     }
     if (!strcmp(source, "deck") || !strcmp(source, "deck_top") ||
@@ -2332,7 +2330,7 @@ int rb_move_resolve_from_zone(GameState *g, int actor, const char *effective_sou
         return n;
     }
     if (!strcmp(effective_source, "under_member"))
-        return rb_move_resolve_from_under_member(g, actor, e, use_p2, count, out_ids, max);
+        return rb_move_resolve_from_under_member(g, actor, e, use_p2, out_ids, max);
     return 0;
 }
 
@@ -2619,9 +2617,10 @@ int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
         pool = g->recently_moved;
         n_trigger = g->n_recently_moved;
     }
-    fprintf(stderr, "[THOSE_SRC] snap_n=%d own_n=%d first=%d cur=%d n_entries=%d rm_n=%d\n",
-            n_snap, n_trigger, pool ? pool[0] : -1, g->queue.cur,
-            g->queue.n_entries, g->n_recently_moved);
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[THOSE_SRC] snap_n=%d own_n=%d first=%d cur=%d n_entries=%d rm_n=%d\n",
+                n_snap, n_trigger, pool ? pool[0] : -1, g->queue.cur,
+                g->queue.n_entries, g->n_recently_moved);
     if (!pool) return -1;
 
     const char *ctype = cmf_card_type(e);
@@ -2660,7 +2659,8 @@ int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
        deck_top_or_bottom pick. */
     if (nm <= count && (!strcmp(dst, "deck_top_or_bottom") || !optional)) {
         int found = nm < count ? nm : count;
-        for (int i = 0; i < found && i < max; i++) out_ids[i] = all_matching[i];
+        if (found > max) found = max;
+        for (int i = 0; i < found; i++) out_ids[i] = all_matching[i];
         return found;
     }
     /* More matching than count: the player chooses. Rust restricts the prompt
@@ -2695,7 +2695,7 @@ int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
 }
 
 /* ── resolve_from_selected_cards ── */
-int rb_move_resolve_from_selected_cards(GameState *g, int actor, AbilityEffect *e,
+int rb_move_resolve_from_selected_cards(GameState *g, int actor,
                                          int count, int is_all, int *out_ids, int max) {
     if (!g || !out_ids) return 0;
     /* source.rs:1543-1600 -- the first thing Rust does is DEDUPE
@@ -2761,124 +2761,12 @@ int rb_move_resolve_from_selected_cards(GameState *g, int actor, AbilityEffect *
     return kept;
 }
 
-/* ── resolve_source_revealed_cards ── */
-int rb_move_resolve_source_revealed_cards(GameState *g, int actor, AbilityEffect *e,
-                                           int count, int is_all, int is_max,
-                                           int *out_ids, int max) {
-    if (!g || !out_ids) return 0;
-
-    /* move/mod.rs:1580-1594 -- the PER-PLAYER cheer buffer is the primary
-     * source, and it is DRAINED, not read:
-     *
-     *     let cheer_is_empty = if c.use_p2 { p2.is_empty() } else { p1.is_empty() };
-     *     let cards: Vec<i16> = if !cheer_is_empty {
-     *         let cbuf = core::mem::take(cheer_buf);          // n -> 0
-     *         gs.revealed_cards.retain(|id| !cbuf.contains(id));
-     *         cbuf.to_vec()
-     *     } else { ...zone-filtered revealed_cards, owned-by-player only... };
-     *
-     * `use_p2` has no C member on RbCardFilter, so the seat comes from `actor`,
-     * which is the same value every other resolver in this file uses for "whose
-     * cards". Rust's own fallback branch comment (mod.rs:1596-1599) is the reason
-     * this matters: `revealed_cards` is ONE global pool, so reading it without
-     * the buffer exposes the other performer's yell. REACHABILITY: 32 corpus
-     * nodes carry `source:"revealed_cards"` (measured on cards/abilities.json).
-     *
-     * Two residual differences from Rust, both stated rather than hidden:
-     *  - Rust takes the WHOLE buffer or none of it (`cards.len() > count` ->
-     *    prompt, else return `cards`); this port keeps the existing
-     *    take-the-last-`actual_take`-of-the-matching-set drain, which agrees
-     *    whenever `count >= n_pool` and returns a prefix otherwise.
-     *  - Rust removes the taken ids from the ACTIVE player's hand
-     *    (mod.rs:1653-1659); the caller of this function already owns the
-     *    hand-removal half, so this does not duplicate it. */
-    int cheer_cap = (int)(sizeof(g->player1_cheer_revealed_cards) /
-                          sizeof(g->player1_cheer_revealed_cards[0]));
-    int *cheer_buf = (actor == 1) ? g->player2_cheer_revealed_cards
-                                  : g->player1_cheer_revealed_cards;
-    int *n_cheer_p = (actor == 1) ? &g->n_player2_cheer_revealed_cards
-                                  : &g->n_player1_cheer_revealed_cards;
-    int cheer[8];
-    int n_cheer = 0;
-    if (*n_cheer_p > 0) {
-        n_cheer = *n_cheer_p > cheer_cap ? cheer_cap : *n_cheer_p;
-        memcpy(cheer, cheer_buf, (size_t)n_cheer * sizeof(int));
-    }
-    const int *pool = (n_cheer > 0) ? cheer : g->revealed_cards;
-    int n_pool      = (n_cheer > 0) ? n_cheer : g->n_revealed;
-
-    int take_count = is_all ? n_pool : (count < n_pool ? count : n_pool);
-    int can_skip = is_max || e->is_optional;
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_VAR(RbCardFilter, filter_heap);
-    if (!filter_heap) return 0;
-#define filter (*filter_heap)
-#else
-    RbCardFilter filter;
-#endif
-    memset(&filter, 0, sizeof(filter));
-    const char *cl = rb_effect_extra(e, "cost_limit");
-    if (cl) { filter.has_cost_limit = 1; filter.cost_limit = atoi(cl); }
-    const char *clo = rb_effect_extra(e, "cost_limit_operator");
-    if (!clo) clo = rb_effect_extra(e, "cost_operator");
-    if (clo) strncpy(filter.cost_op, clo, sizeof(filter.cost_op) - 1);
-    const char *ct = rb_effect_extra(e, "cost_total");
-    if (ct) { filter.has_cost_total = 1; filter.cost_total = atoi(ct); }
-    const char *cto = rb_effect_extra(e, "cost_total_operator");
-    if (cto) strncpy(filter.cost_total_op, cto, sizeof(filter.cost_total_op) - 1);
-    const char *gn = rb_effect_extra(e, "group_names");
-    if (gn) { filter.has_group = 1; strncpy(filter.group, gn, sizeof(filter.group) - 1); }
-    const char *ctp = cmf_card_type(e);
-    if (ctp) strncpy(filter.card_type, ctp, sizeof(filter.card_type) - 1);
-
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_ARRAY(int, matching, RB_MAX_ZONE);
-    RB_TIGHT_HEAP_ARRAY(int, taken, RB_MAX_ZONE);
-    if (!matching || !taken) return 0;
-#else
-    int matching[RB_MAX_ZONE];
-#endif
-    int nm = 0;
-    for (int i = 0; i < n_pool && nm < max; i++) {
-        int cid = pool[i];
-        if (!rb_matching_ids(&filter, &cid, 1, &matching[nm], max - nm)) continue;
-        nm++;
-    }
-    if (nm == 0) return 0;
-    if (take_count < nm || can_skip) {
-        rb_move_prompt_card_selection(g, actor, "revealed_cards", take_count, can_skip, e);
-        return 0;
-    }
-    int actual_take = take_count < nm ? take_count : nm;
-#ifndef RB_PROFILE_TIGHT
-    int taken[RB_MAX_ZONE];
-#endif
-    int nt = 0;
-    if (n_cheer > 0) {
-        /* mod.rs:1591-1593 -- mem::take the buffer and retain the ids out of the
-         * global pool, so the cards leave BOTH lists in one step. */
-        for (int i = actual_take - 1; i >= 0; i--) {
-            int cid = cheer[i];
-            int w = 0;
-            for (int j = 0; j < *n_cheer_p; j++)
-                if (cheer_buf[j] != cid) cheer_buf[w++] = cheer_buf[j];
-            *n_cheer_p = w;
-            rb_revealed_remove(g, cid);
-            taken[nt++] = cid;
-        }
-    } else {
-        for (int i = actual_take - 1; i >= 0; i--) {
-            int cid = rb_revealed_remove_at(g, i);
-            if (cid < 0) continue;
-            taken[nt++] = cid;
-        }
-    }
-    for (int i = 0; i < nt && i < max; i++) out_ids[i] = taken[i];
-    return nt;
-#ifdef RB_PROFILE_TIGHT
-#undef filter
-#endif
-}
+/* TOMBSTONE (2026-12-27): rb_move_resolve_source_revealed_cards was a
+   zero-caller duplicate of the revealed-cards resolver. Rust dispatches
+   source="revealed_cards" exclusively to resolve_from_revealed_cards
+   (move/source.rs:225), which rb_move_resolve_from_revealed_cards ports above;
+   this second copy ignored its filter when draining the cheer buffer (it took
+   cheer[i] instead of the matched card) and was never called. Removed. */
 
 /* ── place_card_with_stage_choice ── */
 int rb_move_place_card_with_stage_choice(
@@ -3129,9 +3017,9 @@ int rb_move_execute_stage_placement_choices(GameState *g, int actor,
                                                            0, 1, NULL, -1, src_zone,
                                                            allow_occupied_stage, 0);
         if (placed == 1) {
-            out_ids[nm++] = card_id;
+            if (nm < max) out_ids[nm++] = card_id;
         } else if (placed == 0) {
-            out_ids[nm++] = card_id;
+            if (nm < max) out_ids[nm++] = card_id;
             /* The SOURCE is the move's own origin (move/mod.rs:974-975:
                `self.in_flight.spawn_context.source`), not "". Passing NULL
                recorded no appearance source at all, so PL!HS-PR-038-PR's
@@ -3417,7 +3305,7 @@ void rb_move_fire_debut_side_effects(GameState *g, int actor, int card_id,
         fprintf(stderr, "[DEBUT_SUPPRESS] card=%d pl=%d suppressed by current entry\n",
                 card_id, pl);
     rb_trigger_auto_abilities(g, pl, "自動");
-    rb_process_pending_auto_abilities(g);
+    rb_process_pending_auto_abilities_for_player(g, pl);
 }
 
 /* ── handle_select_position ──────────────────────────────────────────────────
@@ -4105,8 +3993,9 @@ void rb_move_execute_selected_cards_from_zone(
        prompt produced below. Rust's execute_selected_cards_from_zone has no
        clear at all. */
     rb_clear_pending_choice(g);
-    fprintf(stderr, "[SEL_FROM_ZONE] actor=%d target='%s' pl=%d zone='%s' n_indices=%d dest='%s'\n",
-            actor, target, pl, zone, n_indices, destination);
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[SEL_FROM_ZONE] actor=%d target='%s' pl=%d zone='%s' n_indices=%d dest='%s'\n",
+                actor, target, pl, zone, n_indices, destination);
 
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_ARRAY(int, filtered, RB_MAX_RECENTLY_MOVED);
@@ -4146,10 +4035,11 @@ void rb_move_execute_selected_cards_from_zone(
     int card_ids[RB_MAX_RECENTLY_MOVED];
 #endif
     int n_ids = rb_resolve_indices_to_ids(g, pl, zone, filtered, nf, card_ids);
-    fprintf(stderr, "[SEL_FROM_ZONE] nf=%d n_ids=%d first=%d ct='%s' cl=%d grp='%s'\n",
-            nf, n_ids, n_ids > 0 ? card_ids[0] : -1,
-            card_type_filter ? card_type_filter : "-", cost_limit,
-            group ? group : "-");
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[SEL_FROM_ZONE] nf=%d n_ids=%d first=%d ct='%s' cl=%d grp='%s'\n",
+                nf, n_ids, n_ids > 0 ? card_ids[0] : -1,
+                card_type_filter ? card_type_filter : "-", cost_limit,
+                group ? group : "-");
     if (n_ids <= 0) return;
 
     /* handlers.rs:451-488 -- a multi-card move to the deck with

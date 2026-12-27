@@ -55,6 +55,7 @@ void rb_trigger_auto_ability(GameState *g, const char *ability_id,
                              const char *source_card_no, int explicit_card_id,
                              const int *trigger_moved_cards, int n_moved,
                              int triggering_member_id);
+int rb_process_pending_auto_abilities_for_player(GameState *g, int active_seat);
 
 #define TR2_LINE 16384
 #define TR2_MAX_LINES 400000
@@ -1063,8 +1064,7 @@ static void exec_a(TestGame *tg, const char *line, int *handled) {
             g->activating_card = (ac_rid >= 0 && ac_rid < TR2_MAX_RUST_ID)
                                      ? c_of_rust[ac_rid] : -1;
         }
-        (void)seat;
-        rb_process_pending_auto_abilities(g);
+        rb_process_pending_auto_abilities_for_player(g, seat);
     } else if (!strcmp(tok[1], "drain")) {
         /* Mirror Rust drain_auto_ability_choices: while SelectAutoAbility,
          * answer Skip. */

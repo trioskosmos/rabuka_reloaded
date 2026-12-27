@@ -126,6 +126,9 @@ int rb_opponent_id(int pl) { return pl ? 0 : 1; }
 extern int rb_check_effect_position(const char *effect_pos, int card_position);
 extern const char *rb_effect_position_any(const AbilityEffect *e);
 extern int rb_card_fires_on_opponent_effects(int card_id);
+/* Defined later in this file; not in include/rabuka.h (which is not editable
+   here). Explicit-seat twin of Rust's process_pending_auto_abilities. */
+int rb_process_pending_auto_abilities_for_player(GameState *g, int active_seat);
 
 /* abilities.rs:471-479 (and the shared trigger_scan.rs:51-69
    `activation_position_allows`) gates a stage-scan candidate on its printed
@@ -755,7 +758,7 @@ static int rb_condition_is_event_based(const Condition *c) {
 
 static int rb_queue_key(int cid, int a);
 static void rb_build_ability_queue_entry(GameState *g, int card_id, int ability_idx,
-                                         const char *card_no, const char *player_id,
+                                         const char *player_id,
                                          const char *trigger_type,
                                          const int *trigger_moved_cards, int n_moved,
                                          int triggering_member_id);
@@ -1210,7 +1213,7 @@ static int rb_queue_yell_ability(GameState *g, int pl, int cid, int ability_idx)
         return 0;
     }
     rb_batch_key_record(g, key);
-    rb_build_ability_queue_entry(g, cid, ability_idx, "",
+    rb_build_ability_queue_entry(g, cid, ability_idx,
                                   pl == 0 ? "p1" : "p2", "yell", NULL, 0, -1);
     /* MIGRATED (site 1 of 5). The enqueue-time `rb_record_use` +
        `rb_mark_entries_use_limit_recorded` pair that used to sit here is gone,
@@ -2275,7 +2278,7 @@ const char *rb_entry_snapshot_last_area_move_by_player(const GameState *g) {
    the cross-player movement watchers appeared to "arm" (queue grew to 1) but
    granted nothing. Ported here so the drain can see them. */
 static void rb_build_ability_queue_entry(GameState *g, int card_id, int ability_idx,
-                                         const char *card_no, const char *player_id,
+                                         const char *player_id,
                                          const char *trigger_type,
                                          const int *trigger_moved_cards, int n_moved,
                                          int triggering_member_id) {
@@ -2415,7 +2418,7 @@ void rb_trigger_auto_ability(GameState *g, const char *ability_id,
                longer the odd one out. Marking an entry here without recording
                a use would suppress the resolution record and make
                「{{ターン1回}}」 silently unenforced through this path. */
-            rb_build_ability_queue_entry(g, cid, a, card_no, pid_str,
+            rb_build_ability_queue_entry(g, cid, a, pid_str,
                                         trigger_type, trigger_moved_cards, n_moved, triggering_member_id);
             rb_free_ability(&ab);
             return;
@@ -2450,7 +2453,7 @@ void rb_trigger_auto_ability(GameState *g, const char *ability_id,
                    batch condition. */
                 rb_build_ability_queue_entry(g, cid,
                                              RB_GAINED_ABILITY_INDEX_BASE + gidx,
-                                             card_no, pid_str, trigger_type,
+                                             pid_str, trigger_type,
                                              trigger_moved_cards, n_moved,
                                              triggering_member_id);
                 return;
@@ -2486,7 +2489,7 @@ void rb_trigger_auto_ability_by_index(GameState *g, int trigger_type,
        stays unflagged, pca_resolve_entry's :2626 gate sees the use unspent and
        lets it resolve, and :2733 spends it. Adding a mark here would suppress
        that record. */
-    rb_build_ability_queue_entry(g, explicit_card_id, ability_index, "", pid_str,
+    rb_build_ability_queue_entry(g, explicit_card_id, ability_index, pid_str,
                                 tt_str, trigger_moved_cards, n_moved, triggering_member_id);
 }
 
@@ -2580,7 +2583,7 @@ int rb_dispatch_placed_in_success_zone(GameState *g, int cid, int pl) {
                     cid, a, pl, passes);
         if (passes) {
             int moved[1] = { cid };
-            rb_build_ability_queue_entry(g, cid, a, "", (pl == 0) ? "p1" : "p2",
+            rb_build_ability_queue_entry(g, cid, a, (pl == 0) ? "p1" : "p2",
                                          "自動", moved, 1, -1);
             queued++;
         }
@@ -2932,7 +2935,7 @@ int rb_dispatch_deck_refreshed(GameState *g, int owner_seat) {
             if (!rb_ability_is_invalidated(g, cid, "自動")) {
                 const int *moved = is_placement_watcher ? owner_deck : NULL;
                 int nm = is_placement_watcher ? n_deck : 0;
-                rb_build_ability_queue_entry(g, cid, a, "", player_id, "自動", moved, nm, -1);
+                rb_build_ability_queue_entry(g, cid, a, player_id, "自動", moved, nm, -1);
                 queued++;
             }
             rb_free_ability(&ab);
@@ -2958,7 +2961,7 @@ int rb_collect_pending_player_events(GameState *g) {
 
 static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int n,
                                 const char *trigger, const int *moved_cards, int n_moved,
-                                int position_change, int energy_placed,
+                                int energy_placed,
                                 int check_discard_guard, int is_stage) {
     int queued = 0;
     const char *pid = (actor == 0) ? "player1" : "player2";
@@ -3298,7 +3301,7 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                         fprintf(stderr, "[QZ_ENQ] cid=%d ab=%d moved=%p n_moved=%d first=%d\n",
                                 cid, a, (const void *)moved_cards, n_moved,
                                 (moved_cards && n_moved > 0) ? moved_cards[0] : -1);
-                    rb_build_ability_queue_entry(g, cid, a, "", pid, trigger,
+                    rb_build_ability_queue_entry(g, cid, a, pid, trigger,
                                                 moved_cards, n_moved, -1);
                     if (g->queue.n_entries > 0 && cond_failed)
                         g->queue.entries[g->queue.n_entries - 1].cond_failed_at_enqueue = 1;
@@ -3317,8 +3320,7 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
 /* ── TAS scan: recently-moved cards ─────────────────────────────────── */
 
 static int queue_moved_cards_abilities(GameState *g, const int *moved_cards, int n_moved,
-                                       const char *trigger, const char *player_id_clone,
-                                       int position_change, int energy_placed) {
+                                       const char *trigger, const char *player_id_clone) {
     int queued = 0;
     for (int i = 0; i < n_moved; i++) {
         int moved_card_id = moved_cards[i];
@@ -3372,7 +3374,7 @@ static int queue_moved_cards_abilities(GameState *g, const int *moved_cards, int
             int dup = rb_batch_key_seen(g, key);
             if (!dup) {
                 rb_batch_key_record(g, key);
-                rb_build_ability_queue_entry(g, moved_card_id, a, "", player_id_clone,
+                rb_build_ability_queue_entry(g, moved_card_id, a, player_id_clone,
                                             trigger, moved_cards, n_moved, -1);
                 /* MIGRATED (site 3 of 5) — see the note on rb_queue_yell_ability
                    for why the record and the flag have to leave together, and
@@ -3541,7 +3543,7 @@ void rb_fire_opponent_cause_watchers_for_move(GameState *g, int moved_card_id,
                 }
                 /* abilities.rs:1175-1183 — the enqueue carries the move as
                    the watcher's trigger batch. */
-                rb_build_ability_queue_entry(g, watcher_id, a, "",
+                rb_build_ability_queue_entry(g, watcher_id, a,
                                             (owner == 0) ? "p1" : "p2", "自動",
                                             &moved_card_id, 1, -1);
                 /* MIGRATED (site 4 of 5) — see the note on rb_queue_yell_ability
@@ -3660,7 +3662,7 @@ void rb_trigger_each_time_for_member(GameState *g, int pl,
                 continue;
             }
             int each_time_entry_base = g->queue.n_entries;
-            rb_build_ability_queue_entry(g, cid, a, "", (pl == 0) ? "p1" : "p2", "自動", NULL, 0, member_card_id);
+            rb_build_ability_queue_entry(g, cid, a, (pl == 0) ? "p1" : "p2", "自動", NULL, 0, member_card_id);
             if (getenv("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[EACH_TIME]   queued cid=%d ab=%d entries=%d->%d\n",
                         cid, a, each_time_entry_base, g->queue.n_entries);
@@ -3690,6 +3692,7 @@ int rb_trigger_auto_abilities_for_player_with_event(GameState *g, int pl,
                                                      const int *moved_cards, int n_moved,
                                                      int position_change, int energy_placed) {
     if (!g || pl < 0 || pl > 1) return 0;
+    (void)position_change; /* legacy 6-arg ABI; Rust dispatch_event_scan has no such input */
     /* event_bus.rs:580 -> flush_events_with_mask (:128-129) ->
        collect_pending_player_events (:65-76): a deck refresh marked by
        Player::refresh since the last scan is harvested here, pruning stale
@@ -3701,18 +3704,17 @@ int rb_trigger_auto_abilities_for_player_with_event(GameState *g, int pl,
     const RbPlayer *P = &g->p[pl];
     int queued = 0;
     queued += queue_zone_abilities(g, pl, P->stage, RB_STAGE_SIZE, "自動",
-                                   moved_cards, n_moved, position_change, energy_placed, 1, 1);
+                                   moved_cards, n_moved, energy_placed, 1, 1);
     queued += queue_zone_abilities(g, pl, P->success.cards, P->success.n, "自動",
-                                   moved_cards, n_moved, position_change, energy_placed, 0, 0);
+                                   moved_cards, n_moved, energy_placed, 0, 0);
     queued += queue_zone_abilities(g, pl, P->live.cards, P->live.n, "自動",
-                                   moved_cards, n_moved, position_change, energy_placed, 0, 0);
+                                   moved_cards, n_moved, energy_placed, 0, 0);
     queued += queue_zone_abilities(g, pl, P->hand.cards, P->hand.n, "自動",
-                                   moved_cards, n_moved, position_change, energy_placed, 0, 0);
+                                   moved_cards, n_moved, energy_placed, 0, 0);
     queued += queue_zone_abilities(g, pl, P->energy.cards, P->energy.n, "自動",
-                                   moved_cards, n_moved, position_change, energy_placed, 0, 0);
+                                   moved_cards, n_moved, energy_placed, 0, 0);
     queued += queue_moved_cards_abilities(g, moved_cards, n_moved, "自動",
-                                          (pl == 0) ? "p1" : "p2",
-                                          position_change, energy_placed);
+                                          (pl == 0) ? "p1" : "p2");
     /* abilities/event_bus.rs:854-870: once the matched autos are queued, a deck
        this effect emptied is refreshed BEFORE those abilities resolve, so a card
        the effect milled into the waitroom is shuffled back and cannot be
@@ -3835,7 +3837,7 @@ int rb_fire_all_auto(GameState *g, int pl) {
 int rb_fire_auto_and_pending(GameState *g, int pl) {
     if (!g) return 0;
     rb_fire_auto(g, pl);
-    rb_process_pending_auto_abilities(g);
+    rb_process_pending_auto_abilities_for_player(g, pl);
     return 0;
 }
 
@@ -4348,7 +4350,7 @@ static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aid
        function were the post-cost-gate decline arm below and one AFTER
        rb_execute_effect_ex, so for the whole duration of the effect the ability
        still looked unused. rb_execute_effect_ex re-enters the post-resolution
-       scan (rb_process_player_abilities_depth_full), that scan asks
+       scan (rb_process_player_abilities), that scan asks
        ability_has_remaining_uses, sees 0 uses, and enqueues the SAME ability a
        second time — which is exactly the "blade 4 instead of 2" regression
        recorded in src/test_game.c. Rust does not have that window because its
@@ -5017,25 +5019,60 @@ void rb_batch_end_cleanup(GameState *g) {
     g->n_batch_triggered_keys = 0;
 }
 
-int rb_process_pending_auto_abilities(GameState *g) {
+/* Explicit-seat twin of Rust queue.rs::process_pending_auto_abilities(raw_player_id).
+
+   Rust normalises raw_player_id ("player1"->"p1", "player2"->"p2") and then:
+     1. resolves the requested/active seat's standby abilities first;
+     2. if that pass opened a prompt, returns BEFORE the non-active pass,
+        clear_completed and the state-change-window close;
+     3. otherwise finds the first still-pending entry owned by a different seat
+        (pending_entries_iter, skipping completed entries) and resolves that
+        seat's abilities too (skipped when no such entry exists);
+     4. calls clear_completed().
+   The old C body hardcoded seat 0 then seat 1 unconditionally, which ignored
+   the caller's seat and put the wrong player first whenever p2 was active.
+   `active_seat` is the explicit requested seat (0=p1, 1=p2). */
+int rb_process_pending_auto_abilities_for_player(GameState *g, int active_seat) {
     if (!g) return 0;
+    if (active_seat < 0 || active_seat > 1) active_seat = 0;
     if (rb_ability_debug_enabled())
-        fprintf(stderr, "[AUTO_PROCESS_ENTER] state=%d pending=%d cur=%d n=%d\n",
-                g->queue.state, g->queue.has_pending, g->queue.cur, g->queue.n_entries);
+        fprintf(stderr, "[AUTO_PROCESS_ENTER] pl=%d state=%d pending=%d cur=%d n=%d\n",
+                active_seat, g->queue.state, g->queue.has_pending, g->queue.cur, g->queue.n_entries);
     if (g->queue.has_pending) return 0;
     int total = 0;
-    /* abilities.rs:1885 — the ACTIVE seat resolves all of its standby
-       abilities first, one at a time. */
-    total += rb_process_player_abilities(g, 0);
-    /* abilities.rs:1887-1889 — a prompt left open by the active seat returns
-       from Rust's process_pending_auto_abilities BEFORE the non-active pass
-       and BEFORE clear_completed. Reproducing the early return (rather than
-       falling through to the second seat) is what keeps the p2 pass from
-       re-entering the drain behind p1's still-open prompt. */
+    /* abilities.rs:1885 / queue.rs:299-301 — the requested (active) seat
+       resolves all of its standby abilities first, one at a time. */
+    total += rb_process_player_abilities(g, active_seat);
+    if (rb_ability_debug_enabled())
+        fprintf(stderr, "[AUTO_PROCESS_ACTIVE] pl=%d total=%d pending=%d n=%d\n",
+                active_seat, total, g->queue.has_pending, g->queue.n_entries);
+    /* queue.rs:302-306 — a prompt left open by the active seat returns BEFORE
+       the non-active pass and BEFORE clear_completed. Reproducing the early
+       return keeps the non-active pass from re-entering the drain behind the
+       active seat's still-open prompt. */
     if (g->queue.has_pending) return total;
-    /* abilities.rs:1891-1900 — then the non-active seat, and only when the
-       queue actually holds one of its entries. */
-    total += rb_process_player_abilities(g, 1);
+    /* queue.rs:309-316 — then the non-active seat, and only when the queue
+       actually holds a pending entry owned by a different seat. Rust takes the
+       FIRST such entry's player_id; with two seats that is the other seat. */
+    const char *active_pid = (active_seat == 0) ? "p1" : "p2";
+    int non_active_seat = -1;
+    for (int i = 0; i < g->queue.n_entries; i++) {
+        const RbQueueEntry *e = &g->queue.entries[i];
+        if (e->completed || e->is_dummy) continue;
+        const char *owner = rb_queue_entry_player_id(g, i);
+        if (!owner || !owner[0]) continue;   /* Rust's empty default id skips the pass */
+        if (!strcmp(owner, active_pid)) continue;
+        if (!strcmp(owner, "p1") || !strcmp(owner, "player1")) non_active_seat = 0;
+        else if (!strcmp(owner, "p2") || !strcmp(owner, "player2")) non_active_seat = 1;
+        else non_active_seat = active_seat ^ 1;
+        break;
+    }
+    if (rb_ability_debug_enabled())
+        fprintf(stderr, "[AUTO_PROCESS_NONACTIVE] pl=%d non_active=%d n=%d\n",
+                active_seat, non_active_seat, g->queue.n_entries);
+    if (non_active_seat >= 0 && non_active_seat <= 1 &&
+        non_active_seat != active_seat)
+        total += rb_process_player_abilities(g, non_active_seat);
     /* abilities.rs:1901 `self.ability_queue.clear_completed()` — the ONLY
        queue-shape transition in this whole call chain:
          entries.retain(|e| !e.completed);
@@ -5076,12 +5113,23 @@ int rb_process_pending_auto_abilities(GameState *g) {
     return total;
 }
 
+int rb_process_pending_auto_abilities(GameState *g) {
+    if (!g) return 0;
+    /* Legacy no-seat signature: default to the active seat, which is what the
+       Rust callers pass. Existing callers that know the requested seat should
+       call rb_process_pending_auto_abilities_for_player(g, pl) directly. */
+    int seat = (g->active == 1) ? 1 : 0;
+    return rb_process_pending_auto_abilities_for_player(g, seat);
+}
+
 /* ── process_player_abilities_depth (bounded recursion) ─────────────── */
 
-int rb_process_player_abilities_depth(GameState *g, int pl, int max_depth) {
-    if (!g || max_depth <= 0) return 0;
-    return rb_process_player_abilities(g, pl);
-}
+/* TOMBSTONE (2026-12-27): rb_process_player_abilities_depth was a zero-caller
+   legacy wrapper that accepted max_depth and ignored it, forwarding directly to
+   rb_process_player_abilities (the live port of queue.rs::process_player_abilities_depth,
+   which carries Rust's own reprocess guard). Not declared in any header and not
+   referenced by any translation unit, so it was removed rather than left as a
+   misleading second entry point. */
 
 /* ─- Pending-choice helpers ─────────────────────────────────────────── */
 
@@ -5268,28 +5316,12 @@ int rb_entry_conditional_choice(const GameState *g) {
     return g->queue.entries[g->queue.cur].optional_cost_result;
 }
 
-/* ─- build_ability_queue_entry (public) ──────────────────────────────── */
-
-void rb_build_ability_queue_entry_public_full(GameState *g, int card_id, int ability_idx,
-                                              const char *card_no, int player_id,
-                                              int trigger_type) {
-    if (!g || card_id < 0) return;
-    int idx = g->queue.n_entries;
-    if (idx >= RB_QUEUE_DEPTH) return;
-    RbQueueEntry *e = &g->queue.entries[idx];
-    memset(e, 0, sizeof(*e));
-    e->card_id = card_id;
-    e->ability_idx = ability_idx;
-    e->completed = 0;
-    e->cost_paid = 0;
-    e->optional_cost_result = -1;
-    /* Same owner-stamp rule as rb_build_ability_queue_entry and the gained arm
-       of rb_trigger_auto_ability above: `player_id` is a parameter here but was
-       never written, so the entry was invisible to the owner-scoped drain. */
-    snprintf(e->player_id, sizeof(e->player_id), "%s", player_id == 0 ? "p1" : "p2");
-    g->queue.n_entries++;
-    rb_resolver_handoff_to_entry(g, idx);
-}
+/* TOMBSTONE (2026-12-27): rb_build_ability_queue_entry_public_full was a
+   zero-caller exported wrapper that ignored its card_no and trigger_type
+   parameters and built a bare entry missing the trigger, trigger snapshot and
+   owner normalisation the live builder applies. All enqueues go through
+   rb_build_ability_queue_entry above (or rb_trigger_auto_ability), so it is
+   removed rather than left as a second, drifting builder. */
 
 /* ─- queue_trigger_abilities (internal) ─────────────────────────────── */
 
@@ -5302,33 +5334,21 @@ int rb_queue_trigger_abilities(GameState *g, int pl, const char *trigger) {
     const int energy_placed = rb_batch_has_effect_energy_placement(g);
     total += queue_zone_abilities(g, pl, P->stage, RB_STAGE_SIZE, trigger,
                                   g->recently_moved, g->n_recently_moved,
-                                  g->position_change_occurred_this_turn,
-                                  energy_placed,
-                                  1, 1);
+                                  energy_placed, 1, 1);
     total += queue_zone_abilities(g, pl, P->success.cards, P->success.n, trigger,
                                   g->recently_moved, g->n_recently_moved,
-                                  g->position_change_occurred_this_turn,
-                                  energy_placed,
-                                  0, 0);
+                                  energy_placed, 0, 0);
     total += queue_zone_abilities(g, pl, P->live.cards, P->live.n, trigger,
                                   g->recently_moved, g->n_recently_moved,
-                                  g->position_change_occurred_this_turn,
-                                  energy_placed,
-                                  0, 0);
+                                  energy_placed, 0, 0);
     total += queue_zone_abilities(g, pl, P->hand.cards, P->hand.n, trigger,
                                   g->recently_moved, g->n_recently_moved,
-                                  g->position_change_occurred_this_turn,
-                                  energy_placed,
-                                  0, 0);
+                                  energy_placed, 0, 0);
     total += queue_zone_abilities(g, pl, P->energy.cards, P->energy.n, trigger,
                                   g->recently_moved, g->n_recently_moved,
-                                  g->position_change_occurred_this_turn,
-                                  energy_placed,
-                                  0, 0);
+                                  energy_placed, 0, 0);
     total += queue_moved_cards_abilities(g, g->recently_moved, g->n_recently_moved,
-                                         trigger, (pl == 0) ? "p1" : "p2",
-                                         g->position_change_occurred_this_turn,
-                                         energy_placed);
+                                         trigger, (pl == 0) ? "p1" : "p2");
     return total;
 }
 
@@ -5577,70 +5597,11 @@ int rb_queue_try_auto_order_prompt(GameState *g, int pl) {
     return 1;
 }
 
-int rb_process_player_abilities_depth_full(GameState *g, int pl, int max_depth) {
-    if (!g || max_depth <= 0) return 0;
-    const char *player_id = (pl == 0) ? "player1" : "player2";
-    int processed = 0;
-    int depth = 0;
-    while (depth < max_depth) {
-        depth++;
-        int pre_len = g->queue.n_entries;
-        int available = 0;
-        int avail_idx[RB_QUEUE_DEPTH];
-        int n_avail = 0;
-        for (int i = 0; i < g->queue.n_entries; i++)
-            if (!g->queue.entries[i].completed && !g->queue.entries[i].is_dummy &&
-                (g->queue.entries[i].player_id[0] == '\0' ||
-                 !strcmp(g->queue.entries[i].player_id, player_id) ||
-                 !strcmp(g->queue.entries[i].player_id, (pl == 0) ? "p1" : "p2"))) {
-                available++;
-                if (n_avail < RB_QUEUE_DEPTH) avail_idx[n_avail++] = i;
-            }
-        if (available == 0) break;
-        if (n_avail >= 2) {
-            /* Rule 9.5.3 (abilities.rs:1755-1788): a tie is the PLAYER's to
-               order. The pre-Rule-9.5.3 body resolved the first available entry
-               silently, which silently discarded every other tied ability's
-               ordering -- and, because the whole scan then returned on the open
-               prompt, it also discarded the OTHER entries' ability to resolve at
-               all until something answered. */
-            rb_emit_auto_ability_choice(g, (pl == 0) ? "p1" : "p2",
-                                        avail_idx, n_avail);
-            g->queue.state = RB_QUEUE_AWAITING_CHOICE;
-            return processed;
-        }
-        for (int i = 0; i < g->queue.n_entries; i++) {
-            if (g->queue.entries[i].completed) continue;
-            g->queue.cur = i;
-            g->queue.actor = pl;
-            g->queue.state = RB_QUEUE_RESOLVING;
-            if (rb_process_current_ability(g)) processed++;
-            if (g->queue.has_pending) {
-                g->queue.state = RB_QUEUE_AWAITING_CHOICE;
-                return processed;
-            }
-            /* Depth-first drain: check for newly enqueued entries */
-            int new_count = 0;
-            for (int j = pre_len; j < g->queue.n_entries; j++)
-                if (!g->queue.entries[j].completed) new_count++;
-            if (new_count > 0) {
-                /* Re-enter loop to process newly queued entries */
-                break;
-            }
-        }
-        /* Post-loop batch scan. The energy flag is derived from the batch
-           (Rust core/game_state/mod.rs:1369-1373), not latched. */
-        int energy_placed = rb_batch_has_effect_energy_placement(g);
-        if (g->n_recently_moved > 0 || energy_placed || g->n_recently_appeared > 0) {
-            int local_moved[RB_MAX_RECENTLY_MOVED];
-            int n = g->n_recently_moved > RB_MAX_RECENTLY_MOVED ? RB_MAX_RECENTLY_MOVED : g->n_recently_moved;
-            for (int i = 0; i < n; i++) local_moved[i] = g->recently_moved[i];
-            rb_trigger_auto_abilities_for_player_with_event(g, pl, local_moved, n,
-                                                           g->position_change_occurred_this_turn,
-                                                           energy_placed);
-            rb_clear_movement_tracking(g);
-            if (g->queue.has_pending) return processed;
-        }
-    }
-    return processed;
-}
+/* TOMBSTONE (2026-12-27): rb_process_player_abilities_depth_full was a stale
+   second copy of the pre-Rule-9.5.3 scan with zero callers in the tree and no
+   declaration in any header. Its body duplicated the drain with an older
+   unscoped queue walk and a dead "would emit a choice" arm; the live port of
+   queue.rs::process_player_abilities_depth is rb_process_player_abilities
+   above, which all production and test paths use. Removed so the two cannot
+   drift apart or be wired in by mistake. */
+

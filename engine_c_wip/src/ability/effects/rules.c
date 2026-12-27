@@ -73,7 +73,7 @@ typedef struct {
     AbilityEffect *body;
 } RbRulesReplacementBody;
 
-typedef struct {
+typedef struct RbRulesState {
     const GameState *owner;
 
     /* --- restriction.rs --- */
@@ -127,61 +127,61 @@ typedef struct {
     AbilityEffect  *replacement_source;
     int             resolving_replacement;
     RbRulesReplacementBody replacement_body[RB_RULES_LIST_CAP];
-    int             n_replacement_body;
+    int             n_replacement_body; struct RbRulesState *next;
 } RbRulesState;
 
-/* One entry per live GameState. The HOST keeps 4 (test files hold several
-   static TestGames at once); a console build has one game and sets 1 through
-   the profile. #ifndef-gated so the host default is unchanged. */
-#ifndef RB_RULES_STATE_POOL
-#define RB_RULES_STATE_POOL 4
-#endif
+/* One heap-allocated entry per live GameState, grown on demand (no fixed
+   pool: a 5th TestGame used to silently alias slot 0 and clobber the first
+   game's side tables). Nodes are process-lifetime; rb_rules_forget clears
+   and releases a node's owner so it can be reused by a later GameState. */
 #ifndef RB_REMOTE
 #define RB_REMOTE
 #endif
-static RB_REMOTE RbRulesState rb_rules_states[RB_RULES_STATE_POOL];
-static int          rb_rules_n_states = 0;
+static RB_REMOTE RbRulesState rb_rules_fallback;
+static RbRulesState *rb_rules_head = NULL;
 
-static RbRulesState *rb_rules_state(GameState *g)
+static void rb_rules_clear_fields(RbRulesState *s)
 {
-    if (!g) return &rb_rules_states[0];
-    for (int i = 0; i < rb_rules_n_states; i++)
-        if (rb_rules_states[i].owner == (const GameState *)g) return &rb_rules_states[i];
-    RbRulesState *s;
-    if (rb_rules_n_states < (int)(sizeof(rb_rules_states) / sizeof(rb_rules_states[0]))) {
-        s = &rb_rules_states[rb_rules_n_states++];
-    } else {
-        s = &rb_rules_states[0];
-    }
-    if (s->owner_executing)     rb_effect_free(s->owner_executing);
-    if (s->replacement_source)  rb_effect_free(s->replacement_source);
+    RbRulesState *next = s->next;
+    if (s->owner_executing) rb_effect_free(s->owner_executing);
+    if (s->replacement_source) rb_effect_free(s->replacement_source);
     for (int i = 0; i < s->n_replacement_body; i++)
         if (s->replacement_body[i].body) rb_effect_free(s->replacement_body[i].body);
     memset(s, 0, sizeof(*s));
-    s->owner = g;
+    s->next = next;
     s->count_at_save = -1;
     s->choice_repeats_remaining = -1;
     s->replacement_index = -1;
+}
+
+static RbRulesState *rb_rules_state(GameState *g)
+{
+    if (!g) return &rb_rules_fallback;
+    for (RbRulesState *s = rb_rules_head; s; s = s->next)
+        if (s->owner == (const GameState *)g) return s;
+    RbRulesState *s = NULL;
+    for (RbRulesState *t = rb_rules_head; t; t = t->next)
+        if (!t->owner) { s = t; break; }
+    if (!s) {
+        s = (RbRulesState *)rb_malloc(sizeof(*s));
+        if (!s) return &rb_rules_fallback;
+        memset(s, 0, sizeof(*s));
+        s->next = rb_rules_head;
+        rb_rules_head = s;
+        s->count_at_save = -1;
+        s->choice_repeats_remaining = -1;
+        s->replacement_index = -1;
+    }
+    rb_rules_clear_fields(s);
+    s->owner = g;
     return s;
 }
 
 /* Drop every side table belonging to `g` (call from the engine's reset path). */
 void rb_rules_forget(GameState *g)
 {
-    for (int i = 0; i < rb_rules_n_states; i++) {
-        if (rb_rules_states[i].owner != (const GameState *)g) continue;
-        if (rb_rules_states[i].owner_executing)
-            rb_effect_free(rb_rules_states[i].owner_executing);
-        if (rb_rules_states[i].replacement_source)
-            rb_effect_free(rb_rules_states[i].replacement_source);
-        for (int k = 0; k < rb_rules_states[i].n_replacement_body; k++)
-            if (rb_rules_states[i].replacement_body[k].body)
-                rb_effect_free(rb_rules_states[i].replacement_body[k].body);
-        memset(&rb_rules_states[i], 0, sizeof(rb_rules_states[i]));
-        rb_rules_states[i].count_at_save = -1;
-        rb_rules_states[i].choice_repeats_remaining = -1;
-        rb_rules_states[i].replacement_index = -1;
-    }
+    for (RbRulesState *s = rb_rules_head; s; s = s->next)
+        if (s->owner && s->owner == (const GameState *)g) { rb_rules_clear_fields(s); break; }
 }
 
 /* ==========================================================================
@@ -231,13 +231,13 @@ static int r_player(int actor, const char *target)
     return rb_target_player_index(target, actor == 0 ? "p1" : "p2");
 }
 
-/* Rust `self.player_prefix(gs)` -> "player1" / "player2". */
+/* Rust `self.player_prefix(gs)` -> "p1" / "p2" (mod.rs:1580 player_prefix_id:
+   activating card's owner via stage/under_cards, else the active player). */
 static void r_player_prefix(const GameState *g, int actor, char *out, size_t n)
 {
-    int pl = actor;
-    if (g && g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
-        pl = (g->queue.entries[g->queue.cur].player_id[0] == '2') ? 1 : 0;
-    snprintf(out, n, "player%d", pl + 1);
+    (void)actor;
+    if (!g) { snprintf(out, n, "%s", "p1"); return; }
+    snprintf(out, n, "%s", rb_gsc_player_prefix_id(g));
 }
 
 /* Rust `self.card_name(gs.activating_card)`. */
@@ -1961,6 +1961,19 @@ void rb_rules_make_card_effect_data(RbEffectData *out, int card_id, int amount,
     out->value.single_card.color   = (color && *color) ? rb_strdup2(color) : NULL;
 }
 
+/* choice.rs:155-183 `try_opponent_id`: exact seat labels only, fail-closed on
+   any unknown id.  Queue entries carry canonical "p1"/"p2", with the legacy
+   "player1"/"player2" spellings accepted; the old check
+   `en->player_id[0] == '1'` never matched canonical ids, so an opponent-made
+   choice by p1 routed back to p1 instead of to player2. */
+static const char *r_opponent_player_id(const char *pid)
+{
+    if (!pid) return NULL;
+    if (!strcmp(pid, "p1") || !strcmp(pid, "player1")) return "p2";
+    if (!strcmp(pid, "p2") || !strcmp(pid, "player2")) return "p1";
+    return NULL;
+}
+
 /* choice.rs:27 execute_choice */
 /* Rule 9.6.3: a 「～選び」/「～選ぶ」 instruction chooses its target(s) at
    resolution -- this builds the question, the answer side routes it. */
@@ -2066,12 +2079,14 @@ return 1;
                                                                 : RB_STK_CHOICE_STRING;
         st->has_conditional_choice = 0;
         st->conditional_choice[0] = 0;
-        if (choice_maker && !strcmp(choice_maker, "opponent"))
-            snprintf(en->choice_player_id, sizeof(en->choice_player_id), "%s",
-                     en->player_id[0] == '1' ? "player2" : "player1");
-        else
+        if (choice_maker && !strcmp(choice_maker, "opponent")) {
+            const char *opp = r_opponent_player_id(en->player_id);
+            if (!opp) return 0;   /* fail-closed: never guess the opponent */
+            snprintf(en->choice_player_id, sizeof(en->choice_player_id), "%s", opp);
+        } else {
             snprintf(en->choice_player_id, sizeof(en->choice_player_id), "%s",
                      en->player_id);
+        }
     } else if (n_prop > 0) {
         for (int i = 0; i < n_prop; i++)
             if (propagated[i]) rb_effect_free(propagated[i]);

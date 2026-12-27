@@ -6,6 +6,9 @@
 /* Defined below (mirrors phases.rs:318 execute_performance_phase). Declared here
    because rb_advance_phase dispatches the two performance windows into it. */
 void rb_execute_performance_phase(GameState *g, int is_first);
+/* Defined in core/game_state_abilities.c; not in include/rabuka.h (not editable
+   here). Explicit-seat twin of Rust process_pending_auto_abilities. */
+int rb_process_pending_auto_abilities_for_player(GameState *g, int active_seat);
 
 /* ── E4's PRODUCER SIDE, capture half. Rust phases.rs:320-333 ────────────────
  *
@@ -551,7 +554,7 @@ g->active = g->first_attacker;
            it produced a phantom SelectAutoAbility beside the real ライブ開始時
            entry: constant_grant_lifecycle_test::
            ai_grant_expires_through_the_real_live_end_rollover). */
-        rb_process_pending_auto_abilities(g);
+        rb_process_pending_auto_abilities_for_player(g, g->first_attacker);
         /* Mirror engine/src/turn/phases.rs: the LiveStart/LiveCardSet triggers are
            queued above and then RESOLVED here (the Rust TurnEngine both enqueues and
            executes within trigger_auto_abilities_for_player). Drain so any pending
@@ -1196,9 +1199,8 @@ void rb_check_timing(GameState *g) {
         fires on every repeated board state within a turn, so we must not force a
         draw from it (Rust scopes check_permanent_loop to the resolution loop). */
     rb_check_permanent_loop(g);
-    int active = g->active;
-    rb_process_pending_auto_abilities(g);
-    (void)active;
+    int active = (g->active == 1) ? 1 : 0;
+    rb_process_pending_auto_abilities_for_player(g, active);
 }
 
 /* Mirror phases.rs::handle_rps_choice_p1 — record P1 RPS choice, resolve if both chosen. */
@@ -1443,7 +1445,10 @@ int rb_build_alt_cost_candidates(const GameState *g, int pl, int exclude_id,
 int rb_find_distinct_assignment_k(const GameState *g, int pl, int exclude_id,
                                  const char *const *chars, int n_chars,
                                  int *out, int out_cap) {
-    if (!g || !out || out_cap < n_chars) return 0;
+    /* out may be NULL with out_cap == 0 for an existence-only query
+       (rb_has_distinct_assignment_k); the old guard rejected that form and
+       made rb_has_distinct_assignment_k always answer 0. */
+    if (!g || out_cap < 0 || (out_cap > 0 && (!out || out_cap < n_chars))) return 0;
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_2D(int, cands, RB_PTC_MAX_CHARS, RB_MAX_HAND);
     if (!cands) return 0;
@@ -1458,7 +1463,8 @@ int rb_find_distinct_assignment_k(const GameState *g, int pl, int exclude_id,
     int acc[RB_PTC_MAX_CHARS]; int n_acc = 0;
     if (!rb_backtrack(cands, cand_counts, n_chars, 0, used, &n_used, acc, &n_acc))
         return 0;
-    for (int i = 0; i < n_acc && i < out_cap; i++) out[i] = acc[i];
+    for (int i = 0; i < n_acc && i < out_cap; i++)
+        if (out) out[i] = acc[i];
     return n_acc;
 }
 
@@ -1605,7 +1611,7 @@ int rb_play_time_plan_get(const GameState *g, int card_id, int *kind, int *amoun
 int rb_play_time_wait_stage_candidates(const GameState *g, int pl, int distinct_name,
                                        const char *group, int *out_slots, int max_out) {
     if (!g || pl < 0 || pl > 1 || !out_slots || max_out <= 0) return 0;
-    RbPlayer *P = &g->p[pl];
+    const RbPlayer *P = &g->p[pl];
     char seen[RB_STAGE_SIZE][RB_PTC_NAME_MAX];
     int n_seen = 0, n = 0;
     for (int slot = 0; slot < RB_STAGE_SIZE && n < max_out; slot++) {
@@ -2203,10 +2209,10 @@ void rb_execute_performance_phase(GameState *g, int is_first) {
     /* phases.rs:643-648 — the performer's own auto abilities first, then the
        opponent's (「相手のプレイヤーがライブを行ったとき」). */
     rb_trigger_auto_abilities(g, performer, "自動");
-    rb_process_pending_auto_abilities(g);
+    rb_process_pending_auto_abilities_for_player(g, performer);
     int opponent = performer ^ 1;
     rb_trigger_auto_abilities(g, opponent, "自動");
-    rb_process_pending_auto_abilities(g);
+    rb_process_pending_auto_abilities_for_player(g, opponent);
 
     /* phases.rs:649-654 — a draw effect revealed by the yell can arm further
        abilities, so both sweeps run a second time.
@@ -2238,9 +2244,9 @@ void rb_execute_performance_phase(GameState *g, int is_first) {
     }
     if (draw_effects_occurred) {
         rb_trigger_auto_abilities(g, performer, "自動");
-        rb_process_pending_auto_abilities(g);
+        rb_process_pending_auto_abilities_for_player(g, performer);
         rb_trigger_auto_abilities(g, opponent, "自動");
-        rb_process_pending_auto_abilities(g);
+        rb_process_pending_auto_abilities_for_player(g, opponent);
     }
 
     /* phases.rs:655-661 */
@@ -2862,36 +2868,6 @@ RbGeneratedActionList rb_generate_action_candidates(const GameState *state) {
     }
 
     result.actions = actions;
-    return result;
-}
-
-typedef struct {
-    int available;
-    int is_baton_touch;
-} RbBatonAvailableArea;
-
-typedef struct {
-    int card_id;
-    const RbBatonAvailableArea *available_areas;
-    int n_available_areas;
-} RbBatonActionParameters;
-
-typedef struct {
-    int action_type;
-    RbBatonActionParameters parameters;
-    int has_parameters;
-} RbBatonAction;
-
-typedef struct {
-    RbBatonAction *actions;
-    int count;
-} RbBatonActionList;
-
-RbBatonActionList rb_generate_possible_actions(const GameState *state) {
-    RbGeneratedActionList generated = rb_generate_action_candidates(state);
-    RbBatonActionList result;
-    result.actions = (RbBatonAction *)generated.actions;
-    result.count = generated.count;
     return result;
 }
 

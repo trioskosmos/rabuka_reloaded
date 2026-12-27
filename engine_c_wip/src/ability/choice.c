@@ -24,6 +24,9 @@ extern int  rb_queue_drop_pending_action_like(GameState *g, const AbilityEffect 
  * abilities.rs:2900-2916): the queue entry's player_id, with
  * owner_of_card(activating_card) as the fallback. */
 extern int rb_resolve_master_id(const GameState *g);
+/* Defined in core/game_state_abilities.c; not in include/rabuka.h (not editable
+   here). Explicit-seat twin of Rust process_pending_auto_abilities. */
+extern int rb_process_pending_auto_abilities_for_player(GameState *g, int active_seat);
 
 void rb_move_execute_selected_cards_from_zone(GameState *g, int actor, const char *zone,
     const int *indices, int n_indices, const char *card_type, int cost_limit,
@@ -9316,7 +9319,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                fire over BOTH (hanabiko_baton_touch_replaced_triggers: expected
                SelectCard:1, got SelectAutoAbility:0). */
             if (g->depth_first_cutoff)
-                rb_process_pending_auto_abilities(g);
+                rb_process_pending_auto_abilities_for_player(g, entry_actor);
             else
                 rb_drain_ability_queue(g);
             /* The drain may have started the NEXT entry and parked a prompt
@@ -9360,7 +9363,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                (turn/actions/mod.rs:2123-2173, 1927-1957, 984-988). No
                depth_first_cutoff is set, so watchers queued by the tail stay
                in the option pool and 2+ of them raise SelectAutoAbility. */
-            rb_process_pending_auto_abilities(g);
+            rb_process_pending_auto_abilities_for_player(g, entry_actor);
         }
         if (tail_first && !rb_has_pending_choice(g) && answered_auto_order) {
             int pid_seat = -1;
@@ -9404,7 +9407,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
             }
             rb_selection_enter(g, outer_sel);
             if (!rb_has_pending_choice(g))
-                rb_process_pending_auto_abilities(g);
+                rb_process_pending_auto_abilities_for_player(g, entry_actor);
         }
         /* Rust's answer-completion path retires the one-batch state after the
            queue drains (queue.rs:241-250; reached via the completion arms of
@@ -10130,7 +10133,7 @@ void rb_resolver_handle_auto_ability_selection(GameState *g, int selected)
         if (g->queue.has_pending) return;
         g->queue.state = RB_QUEUE_IDLE;
     }
-    rb_process_pending_auto_abilities(g);
+    rb_process_pending_auto_abilities_for_player(g, (player_id[1] == '2') ? 1 : 0);
     if (!rb_has_pending_choice(g)) rb_drain_ability_queue(g);
 }
 

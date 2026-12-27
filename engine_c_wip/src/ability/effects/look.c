@@ -2508,20 +2508,30 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
 #endif
         }
     }
-    /* The answer decides the type filter; apply it to a shallow copy so the
-       decoded tree stays untouched (look.rs::handle_or_card_types).
+    /* The answer decides the type filter; apply it to a shallow owned copy so
+       the decoded tree stays untouched (look.rs::handle_or_card_types).
        PERSISTENT, not a stack local: below, select_action (possibly this copy)
        is parked into g->queue.resume_eff and g->look_tx.pending_select, which are
        read on a LATER resume -- after this frame is gone. A stack copy left
        those slots pointing at dead stack, which is the RB_MAX_ZONE=128 crash
-       (resume_eff's extras read as garbage). One prompt is parked at a time,
-       the same single-slot contract as the other g_look_* statics. */
-    static AbilityEffect sel_override;
+       (resume_eff's extras read as garbage). One prompt is parked at a time. */
+    AbilityEffect *sel_keep = NULL;
     if (g->look_tx.or_answer[0]) {
-        sel_override = *select_action;
-        snprintf(sel_override.card_type_field, sizeof sel_override.card_type_field,
-                 "%s", g->look_tx.or_answer);
-        select_action = &sel_override;
+        /* R4c: the override used to be a file-static AbilityEffect shared by
+           every GameState.  It now lives in the owning GameState's shallow
+           keep pool (same as compound.c's sequential step copies); the copy
+           aliases the decoded tree (deep=0) and is parked as resume_eff /
+           look_tx.pending_select, both of which rb_effect_keep_reachable
+           now tracks, so rb_effect_keep_gc reclaims it after the prompt. */
+        AbilityEffect *ov = rb_effect_keep_push(g, &g->seq_keep, select_action, 0);
+        if (ov) {
+            size_t n = strlen(g->look_tx.or_answer);
+            if (n >= sizeof ov->card_type_field) n = sizeof ov->card_type_field - 1;
+            memcpy(ov->card_type_field, g->look_tx.or_answer, n);
+            ov->card_type_field[n] = '\0';
+            select_action = ov;
+            sel_keep = ov;
+        }
     }
     LookPool *pool = &g->look_tx.pool[who];
     int filtered[MAX_LOOKED];
@@ -2544,6 +2554,7 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
     }
     if (n_filtered == 0) {
         look_discard_unmatched(g, who, e);
+        if (sel_keep) rb_effect_keep_release(g, &g->seq_keep, sel_keep, 0);
         return;
     }
     /* Q362 (look.rs:174-177): per-unit LookAndSelect scales the LOOK count
@@ -2603,6 +2614,7 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
     g->look_tx.pool_select_offered = 1;
     g->queue.resume_actor = actor;
     g->queue.resume_host = g->queue.resume_host >= 0 ? g->queue.resume_host : -1;
+    if (sel_keep) rb_effect_keep_unpin(&g->seq_keep, sel_keep);
 }
 
 /* Answer path for the or_card_types gate: re-enter the select half of the

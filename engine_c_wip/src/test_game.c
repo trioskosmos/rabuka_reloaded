@@ -1493,6 +1493,9 @@ int test_queue_entry_choice_owned_by_seat(TestGame *tg, int idx, int pl){
    measure something else. The header is not this file's to edit, so declare
    the symbol here and expose it through the test header instead. */
 extern int rb_max_distinct_names(const int *cards, int n);
+/* Defined in core/game_state_abilities.c; not in include/rabuka.h (not editable
+   here). Explicit-seat twin of Rust process_pending_auto_abilities. */
+extern int rb_process_pending_auto_abilities_for_player(GameState *g, int active_seat);
 int test_max_distinct_names(const int *cards, int n){
     if(!cards || n<=0) return 0;
     return rb_max_distinct_names(cards, n);
@@ -1711,7 +1714,7 @@ int test_fire_trigger_core_seat(TestGame *tg, int cid, const char *trig,
      * the use unspent without any special case here. */
     /* Rust order: trigger_auto_ability, THEN activating_card, THEN the drain. */
     tg->state.activating_card = cid;
-    rb_process_pending_auto_abilities(&tg->state);
+    rb_process_pending_auto_abilities_for_player(&tg->state, pl);
     return queued;
 }
 
