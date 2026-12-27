@@ -2018,7 +2018,7 @@ int rb_try_create_success_replacement_choice(GameState *g, int card_id, int play
      * LEGAL card index, so presence is tested with `>= 0`, never `!= 0`. */
     g->queue.pending_success_replacement_card_id = card_id;
     g->queue.resume_host = card_id;
-    g->queue.resume_mode = 0;
+    g->queue.resume_mode = RB_RESUME_DIRECT;
     g->queue.pending.n_filtered_indices = n_filtered;
     for(int i=0;i<n_filtered;i++) g->queue.pending.filtered_indices[i] = filtered[i];
     strncpy(g->queue.pending.filter_group, group_name,

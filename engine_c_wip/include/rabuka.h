@@ -1459,6 +1459,22 @@ typedef enum {
     RB_CHOICE_SELECT_AUTO_ABILITY /* auto-ability ordering */
 } RbChoiceKind;
 
+/* R4c-core: Rust's Choice / ChoiceRoute / AwaitingChoice are typed enums;
+   C used a bare int mode tag (0..6, 99) stamped by ~60 producers and decoded
+   by a ladder in choice.c. Every producer now stamps a named route; the
+   numeric values are unchanged so the translation is semantic, not a
+   behaviour change. */
+typedef enum {
+    RB_RESUME_DIRECT       = 0,  /* dispatch by typed choice kind / result */
+    RB_RESUME_POSITION     = 1,  /* stage position / placement answer */
+    RB_RESUME_LOOK_POOL    = 2,  /* looked_at / select-from-pool answer */
+    RB_RESUME_AUTO_ABILITY = 3,  /* Rule 9.5.3.2 ordering answer */
+    RB_RESUME_DRAW_GATE    = 4,  /* optional draw yes/no */
+    RB_RESUME_KEEP_SHUFFLE = 5,  /* keep / shuffle decision */
+    RB_RESUME_CONTINUE_SIBLINGS = 6, /* looked-at move continuation */
+    RB_RESUME_FLAT_ISA     = 99  /* only under !RB_NO_FLAT_ISA (rb_flat_isa.h) */
+} RbResumeRoute;
+
 /* R4 exact Rust Choice discriminant (engine/src/ability/types.rs:94).
    `RbChoiceKind` above is the legacy 6-kind C router surface; `variant` is
    the 1:1 7-variant Rust shape stamped by every producer (0 = UNSET so
@@ -2182,7 +2198,7 @@ typedef struct {
     int      resume_active;    /* 1 while re-running a resumed effect node */
     int      auto_ability;     /* 1 if pending choice is an auto-ability (drainable) */
     int      choice_result;    /* selected index stored for the resumed node */
-    int      resume_mode;      /* 0=deferred, 1=position_change, 2=select_card, 3=auto_ability, 4=draw gate */
+    RbResumeRoute resume_mode; /* typed continuation owner; RB_RESUME_DIRECT = none */
     int      resume_is_select; /* 1 if the select_card choice is a select_cards/select/look_and_select
                                    (kept card recorded into g->selected_cards). Set by the emitter, not
                                    derived from resume_eff (which may dangle after the source Card is freed). */

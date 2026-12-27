@@ -8236,7 +8236,7 @@ static int choice_mode_look_pool(RbResumeCtx *c)
         /* move/mod.rs:3070-3090 -- the per-group over-pick is an Err out of
            resume_with_choice: the ability terminates and no continuation
            runs. Report it with the C's negative return. */
-        g->queue.resume_mode = 0;
+        g->queue.resume_mode = RB_RESUME_DIRECT;
         g->queue.resume_eff = NULL;
         g->queue.state = RB_QUEUE_IDLE;
         return -1;
@@ -8837,7 +8837,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
     fprintf(stderr, "[RESUME_ANY] kind=%d zone=%s target=%s route=%d mode=%d idx=%d\n",
             g->queue.pending.kind, g->queue.pending.zone, g->queue.pending.target, g->queue.pending.route, g->queue.resume_mode, selected_idx);
     int actor = g->queue.actor;
-    int mode = g->queue.resume_mode;
+    RbResumeRoute mode = g->queue.resume_mode;
     int is_select = g->queue.resume_is_select;
     AbilityEffect *eff = g->queue.resume_eff;
     int host = g->queue.resume_host;
@@ -8934,7 +8934,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         if (rb_has_pending_choice(g)) {
             g->queue.state = RB_QUEUE_AWAITING_CHOICE;
         } else {
-            g->queue.resume_mode = 0;
+            g->queue.resume_mode = RB_RESUME_DIRECT;
             g->queue.resume_eff = NULL;
             g->queue.state = RB_QUEUE_IDLE;
             rb_drain_ability_queue(g);
@@ -8971,7 +8971,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
             rb_rules_set_conditional_choice(g, g->queue.pending.heart_options[selected_idx]);
         }
     }
-    if (mode == 6) {
+    if (mode == RB_RESUME_CONTINUE_SIBLINGS) {
         rb_move_handle_select_cards_looked_at(g, actor,
             was_skip ? NULL : &selected_idx, was_skip ? 0 : 1, NULL, -1);
         if (rb_has_pending_choice(g)) return 1;
@@ -8980,7 +8980,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
     if (getenv("RB_POS_DEBUG"))
         fprintf(stderr, "[POST_CLEAR] kind=%d mode=%d sel=%d route=%d\n",
                 kind, mode, selected_idx, saved_pending.route);
-    g->queue.resume_mode = 0;
+    g->queue.resume_mode = RB_RESUME_DIRECT;
     g->queue.resume_eff = NULL;
     g->queue.auto_ability = 0;
     g->queue.state = RB_QUEUE_RESOLVING;   /* resuming / draining an ability */
@@ -9095,7 +9095,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         rb_handle_success_replacement_choice(g, pl, replaced_card_id, physical_index, !was_skip);
         if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
             rb_queue_complete_current(g);
-        g->queue.resume_mode = 0;
+        g->queue.resume_mode = RB_RESUME_DIRECT;
         g->queue.resume_eff = NULL;
         g->queue.resume_actor = -1;
         g->queue.resume_host = -1;
@@ -9129,14 +9129,14 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
     rctx.decline = decline;
     int mode_result = RB_RESUME_FALLTHROUGH;
 #if !defined(CDI_DISC_DATA) && !defined(RB_ROM_STRINGS) && !defined(RB_NO_FLAT_ISA)
-    if (mode == 99) { mode_result = choice_mode_flat_isa(&rctx); } else
+    if (mode == RB_RESUME_FLAT_ISA) { mode_result = choice_mode_flat_isa(&rctx); } else
 #endif
-    if (mode == 6) { mode_result = choice_mode_continue_siblings(&rctx); }
-    else if (mode == 2) { mode_result = choice_mode_look_pool(&rctx); }
-    else if (mode == 1) { mode_result = choice_mode_position(&rctx); }
-    else if (mode == 3) { mode_result = choice_mode_auto_ability(&rctx); }
-    else if (mode == 4) { mode_result = choice_mode_draw_gate(&rctx); }
-    else if (mode == 5 && g->keep_shuffle_under_phase > 0) { mode_result = choice_mode_keep_shuffle(&rctx); }
+    if (mode == RB_RESUME_CONTINUE_SIBLINGS) { mode_result = choice_mode_continue_siblings(&rctx); }
+    else if (mode == RB_RESUME_LOOK_POOL) { mode_result = choice_mode_look_pool(&rctx); }
+    else if (mode == RB_RESUME_POSITION) { mode_result = choice_mode_position(&rctx); }
+    else if (mode == RB_RESUME_AUTO_ABILITY) { mode_result = choice_mode_auto_ability(&rctx); }
+    else if (mode == RB_RESUME_DRAW_GATE) { mode_result = choice_mode_draw_gate(&rctx); }
+    else if (mode == RB_RESUME_KEEP_SHUFFLE && g->keep_shuffle_under_phase > 0) { mode_result = choice_mode_keep_shuffle(&rctx); }
     else { mode_result = choice_answer_generic(&rctx); }
     if (mode_result != RB_RESUME_FALLTHROUGH) return mode_result;
     /* ONE guarded pending_actions drain before the keepalive trees are freed:
@@ -9989,7 +9989,7 @@ void rb_resolver_handle_number_selection(GameState *g, int selected)
         }
     }
     rb_clear_pending_choice(g);
-    g->queue.resume_mode = 0;
+    g->queue.resume_mode = RB_RESUME_DIRECT;
     g->queue.state = RB_QUEUE_RESOLVING;
     rb_queue_resume_pending_actions(g);
     if (!rb_has_pending_choice(g))

@@ -717,7 +717,7 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
                 sizeof(g->queue.resume_draw_ctype) - 1);
         g->queue.resume_draw_ctype[sizeof(g->queue.resume_draw_ctype) - 1] = '\0';
         g->queue.resume_draw_self_id = is_self_target ? host_cid : -1;
-        g->queue.resume_mode = 4;
+        g->queue.resume_mode = RB_RESUME_DRAW_GATE;
         rb_emit_choice(g, actor, RB_CHOICE_SELECT_TARGET, NULL, NULL,
                        final_count, 1, "draw:skip");
     rb_queue_pause_for_choice(g, &g->queue.pending);
@@ -1291,10 +1291,10 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
             sizeof(g->queue.resume_filter_group) - 1);
     g->queue.resume_filter_heart = g->queue.pending.filter_heart;
     if (n_hc) {
-        g->queue.resume_mode = 0;
+        g->queue.resume_mode = RB_RESUME_DIRECT;
         g->queue.resume_is_select = 0;
     } else {
-        g->queue.resume_mode = 2;
+        g->queue.resume_mode = RB_RESUME_LOOK_POOL;
         g->queue.resume_is_select = 1;
     }
     g->queue.resume_eff = e;
@@ -1334,7 +1334,7 @@ void rb_effect_both_hand_keep_shuffle_under(GameState *g, int actor,
         rb_emit_choice(g, pl, RB_CHOICE_SELECT_CARD, "hand", NULL,
                        pick > 0 ? pick : 1, 1, "keep_shuffle_under");
     rb_queue_pause_for_choice(g, &g->queue.pending);
-        g->queue.resume_mode = 5;
+        g->queue.resume_mode = RB_RESUME_KEEP_SHUFFLE;
         /* NOT `g->queue.resume_eff = e`. `e` is the node inside the ability
            tree this prompt was raised from, and for a trigger-driven activation
            that tree is decoded onto the STACK of the trigger handler and is dead
@@ -1394,7 +1394,7 @@ void rb_effect_both_hand_keep_shuffle_under(GameState *g, int actor,
         rb_emit_choice(g, opp, RB_CHOICE_SELECT_CARD, "hand", NULL,
                        pick2 > 0 ? pick2 : 1, 1, "keep_shuffle_under");
     rb_queue_pause_for_choice(g, &g->queue.pending);
-        g->queue.resume_mode = 5;
+        g->queue.resume_mode = RB_RESUME_KEEP_SHUFFLE;
         /* NOT `g->queue.resume_eff = e`. `e` is the node inside the ability
            tree this prompt was raised from, and for a trigger-driven activation
            that tree is decoded onto the STACK of the trigger handler and is dead
@@ -1599,7 +1599,7 @@ void rb_effect_select_heart_color(GameState *g, int actor, int count,
             fprintf(stderr, " %s", g->queue.pending.heart_options[i]);
         fprintf(stderr, "\n");
     }
-    g->queue.resume_mode = 0;
+    g->queue.resume_mode = RB_RESUME_DIRECT;
     g->queue.resume_eff = NULL;
 }
 
@@ -1622,7 +1622,7 @@ void rb_effect_select_number(GameState *g, int actor, AbilityEffect *e) {
     rb_emit_choice(g, actor, RB_CHOICE_SELECT_TARGET, NULL, NULL,
                    max_cost, allow, "choice_string");
     rb_queue_pause_for_choice(g, &g->queue.pending);
-    g->queue.resume_mode = 0;
+    g->queue.resume_mode = RB_RESUME_DIRECT;
     g->queue.resume_eff = e;
     g->queue.resume_actor = actor;
     g->queue.resume_host = g->activating_card >= 0 ? g->activating_card : g->queue.resume_host;
@@ -1722,7 +1722,7 @@ int rb_resolve_gain_heart_color(GameState *g, int actor, AbilityEffect *e,
             fprintf(stderr, " %s", g->queue.pending.heart_options[i]);
         fprintf(stderr, "\n");
     }
-    g->queue.resume_mode = 0;
+    g->queue.resume_mode = RB_RESUME_DIRECT;
     g->queue.resume_eff = NULL;
     return -1;
 }

@@ -1201,7 +1201,7 @@ static int try_create_target_selection_choice(GameState *g, int actor,
     rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
     g->queue.target_selection_eff = rb_effect_deep_clone(e);
     if (!g->queue.target_selection_eff) return 0;
-    g->queue.resume_mode = 0;
+    g->queue.resume_mode = RB_RESUME_DIRECT;
     g->queue.resume_actor = actor;
     g->queue.resume_host  = s_activating_card;
     return 1;
@@ -2073,7 +2073,7 @@ static int h_choose_required_hearts(GameState *g, int actor, const AbilityEffect
     rb_emit_choice(g,actor,RB_CHOICE_SELECT_TARGET,NULL,NULL,cnt,
                    e->is_optional?1:0,"choose_required_hearts");
     rb_queue_pause_for_choice(g, &g->queue.pending);
-    g->queue.resume_mode = 0;
+    g->queue.resume_mode = RB_RESUME_DIRECT;
     g->queue.resume_host = s_activating_card;
     g->queue.resume_actor = actor;
     return 1;
@@ -2139,7 +2139,7 @@ static int h_choose_target_player(GameState *g, int actor, const AbilityEffect *
         "Choose self or opponent",
         "\xE8\x87\xAA\xE5\x88\x86\xE3\x81\x88\xE3\x81\x9F\xE3\x81\xAF\xE6\x89\x8B\xE3\x82\x92\xE9\x81\xB8\xE6\x8A\x9E");
     rb_queue_pause_for_choice(g, &g->queue.pending);
-    g->queue.resume_mode = 0;
+    g->queue.resume_mode = RB_RESUME_DIRECT;
     g->queue.resume_host = s_activating_card;
     g->queue.resume_actor = actor;
     return 1;
@@ -2204,7 +2204,7 @@ static int h_play_baton_touch(GameState *g, int actor, const AbilityEffect *e){
         int pairs = no*(no-1)/2;
         rb_emit_choice(g,who,RB_CHOICE_SELECT_TARGET,NULL,NULL,pairs,1,"double_baton_touch");
     rb_queue_pause_for_choice(g, &g->queue.pending);
-        g->queue.resume_mode = 1;
+        g->queue.resume_mode = RB_RESUME_POSITION;
         g->queue.resume_eff  = (AbilityEffect *)e;
         g->queue.resume_actor = who;
         g->queue.resume_host  = -1;
@@ -3101,7 +3101,7 @@ static int h_choice(GameState *g, int actor, const AbilityEffect *e){
     }
     g->queue.actor = who;
     rb_choice_set_route(&g->queue.pending, RB_ROUTE_CONDITIONAL_CHOICE);
-    g->queue.resume_mode  = 0;
+    g->queue.resume_mode  = RB_RESUME_DIRECT;
     g->queue.resume_actor = who;
     return 1;
 }

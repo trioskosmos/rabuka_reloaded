@@ -191,7 +191,7 @@ int rb_translated_execute_gain_ability_effect(GameState *g, int actor,
                  * (rb_resolver_handle_stage_selection -> stage_publish_selected)
                  * and then `rb_execute_effect_ex(g, actor, def, host)` re-runs the
                  * parked effect. resume_mode 0 is what selects that arm. */
-                g->queue.resume_mode = 0;
+                g->queue.resume_mode = RB_RESUME_DIRECT;
                 g->queue.resume_eff = effect;
                 g->queue.deferred = effect;
                 g->queue.resume_actor = actor;
@@ -447,7 +447,7 @@ int rb_translated_execute_invalidate_ability(GameState *g, int actor,
          * effect — so the member was selected and nothing was ever invalidated.
          * resume_mode 0 selects the generic SelectCard arm, which publishes the
          * pick and re-runs `queue.deferred`, the effect parked here. */
-        g->queue.resume_mode = 0;
+        g->queue.resume_mode = RB_RESUME_DIRECT;
         g->queue.resume_eff = effect;
         g->queue.deferred = effect;
         g->queue.resume_actor = actor;

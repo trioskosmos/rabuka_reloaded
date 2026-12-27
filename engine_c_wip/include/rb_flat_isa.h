@@ -91,7 +91,7 @@
 #define RB_ISA_MV_CAN_SKIP    0x02
 
 #define RB_ISA_FALLBACK       0xFFFF
-#define RB_RESUME_FLAT_ISA    99
+/* RB_RESUME_FLAT_ISA is now the typed RbResumeRoute enumerator in rabuka.h. */
 
 /* Fixed-layout const ROM descriptor structs (deduplicated at compile time). */
 typedef struct {
