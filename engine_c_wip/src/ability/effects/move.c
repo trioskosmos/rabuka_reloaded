@@ -1308,8 +1308,7 @@ int rb_move_gate_optional_source(GameState *g, int actor, const AbilityEffect *e
        (optional energy_deck -> energy_zone) offered SelectTarget:0 on an
        empty energy deck; the Rust engine skips the gate and resolves nothing. */
     {
-        int pl = actor;
-        if (e->target && !strcmp(e->target, "opponent")) pl = actor ^ 1;
+        int pl = rb_resolve_target_player(g, (e->target && e->target[0]) ? e->target : "self");
         if (pl < 0 || pl > 1) return 0;
         const RbPlayer *P = &g->p[pl];
         int available = 1;
@@ -2081,38 +2080,14 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
     const char *source = (rb_effect_source_str(e) && rb_effect_source_str(e)[0]) ? rb_effect_source_str(e) : "discard";
     const char *destination = rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "discard";
 
-    /* move/selection.rs:269-283 gate_optional_source -- the MOVE EXECUTOR's own
-       「〜してもよい」 pay/skip gate for optional sources (energy/energy_deck/
-       deck). rb_move_ask_optional_move_gate is its C twin and had ZERO callers,
-       so an optional effect move from the energy zone executed unconditionally:
-       PL!S-bp7-023-L printed 「エネルギー1枚をエネルギーゾーンからエネルギー
-       デッキに置いてもよい」 and the player was never offered the choice, while
-       the gated alternative score fired either way. The accepted effect is
-       parked where the pay/skip answer looks for it (rb_entry_cost is NULL for
-       an effect-driven gate) so the handler pays it through the cost mover. */
+    /* move/selection.rs:269-283 gate_optional_source -- ONE shared
+       「〜してもよい」 pay/skip gate for optional deck/energy/energy_deck
+       sources. The energy arm used to call a second copy
+       (rb_move_ask_optional_move_gate) with drifting checks; route it through
+       the one implementation. */
     if (e->is_optional &&
         (!strcmp(source, "energy") || !strcmp(source, "energy_zone"))) {
-        extern int rb_move_ask_optional_move_gate(GameState *g, int actor, AbilityEffect *e,
-                                                  const char *source_zone_str,
-                                                  const char *desc_en, const char *desc_ja);
-        extern void rb_park_optional_cost(GameState *g, const AbilityEffect *cost);
-#ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_COPY(AbilityEffect, committed_heap, e);
-        if (!committed_heap) return 0;
-#define committed (*committed_heap)
-#else
-        AbilityEffect committed = *e;
-#endif
-        committed.is_optional = 0;
-        if (rb_move_ask_optional_move_gate(g, actor, e, "energy",
-                "Move an energy card from the energy zone to the energy deck?",
-                "エネルギー置き場のエネルギーをエネルギーデッキに置きますか？")) {
-            rb_park_optional_cost(g, &committed);
-            return 0;
-        }
-#ifdef RB_PROFILE_TIGHT
-#undef committed
-#endif
+        if (rb_move_gate_optional_source(g, actor, e, "energy", count)) return 0;
     }
 
     if (!strcmp(source, "recently_moved")) {
@@ -5070,31 +5045,3 @@ int rb_move_resolve_source_looked_at(GameState *g, int actor, AbilityEffect *e, 
     return taken;
 }
 
-int rb_move_ask_optional_move_gate(GameState *g, int actor, AbilityEffect *e,
-                                    const char *source_zone_str,
-                                    const char *desc_en, const char *desc_ja) {
-    if (!g || !e || !source_zone_str) return 0;
-    if (!e->is_optional) return 0;
-    if (!rb_move_optional_gate_source(source_zone_str)) return 0;
-    if (g->queue.cur >= 0 && g->queue.cur < RB_QUEUE_DEPTH) {
-        if (g->queue.resume_mode == RB_RESUME_KEEP_SHUFFLE) return 0;
-    }
-    int pl = actor;
-    if (e->target && !strcmp(e->target, "opponent")) pl = actor ^ 1;
-    RbPlayer *P = &g->p[pl];
-    int available = 0;
-    if (!strcmp(source_zone_str, "energy_deck")) available = P->energy_deck.n;
-    else if (!strcmp(source_zone_str, "deck") || !strcmp(source_zone_str, "deck_top") || !strcmp(source_zone_str, "deck_bottom")) available = P->deck.n;
-    else if (!strcmp(source_zone_str, "energy") ||
-             !strcmp(source_zone_str, "energy_zone")) available = P->energy.n;
-    else available = 1;
-    if (available == 0) return 0;
-    (void)desc_ja;
-    rb_emit_choice(g, actor, RB_CHOICE_SELECT_TARGET, NULL, NULL, 1, 1, "pay_optional_cost");
-    rb_queue_pause_for_choice(g, &g->queue.pending);
-    rb_choice_set_description(&g->queue.pending, desc_en);
-    rb_choice_set_route(&g->queue.pending, RB_ROUTE_OPTIONAL_COST);
-    g->queue.resume_mode = RB_RESUME_KEEP_SHUFFLE;
-    g->queue.resume_actor = actor;
-    return 1;
-}
