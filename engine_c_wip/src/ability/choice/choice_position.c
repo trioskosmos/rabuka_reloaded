@@ -50,7 +50,7 @@ static void order_emit_prompt(GameState *g, int pl, int actor, int n_pool)
     snprintf(desc, sizeof(desc), "Choose order for cards on deck (%d cards)", n_pool);
     rb_emit_choice(g, actor, RB_CHOICE_SELECT_TARGET, NULL, NULL, n_pool, 0, "order");
     rb_choice_set_description(&g->queue.pending, desc);
-    g->queue.resume_look_owner = pl;
+    rb_resolver_set_look_owner(g, pl);
 }
 
 int rb_move_handle_order_selection(GameState *g, const char *selected)

@@ -342,7 +342,7 @@ static    TestGame tg;
     parent.look_action = &look;
     parent.select_action = &select;
     rb_execute_effect_ex(&tg.state, 0, &parent, -1);
-    CHECK(tg.state.queue.resume_look_owner == 1,
+    CHECK(rb_resolver_look_owner(&tg.state) == 1,
           "opponent look records the pool owner across the choice pause");
     rb_resume_with_choice(&tg.state, 0);
     CHECK(tg.state.p[1].hand.n == 1 && tg.state.p[1].hand.cards[0] == card &&

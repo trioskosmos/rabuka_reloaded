@@ -487,7 +487,7 @@ void rb_effect_look_at(GameState *g, int actor, AbilityEffect *e)
     int count = look_at_fetch(g, actor, e);
     if (count <= 0) return;
     look_push_look_log(g, count);
-    g->queue.resume_look_owner = who;
+    rb_resolver_set_look_owner(g, who);
     look_clear_select(g);
     g->look_tx.pool_select_offered = 0;
 }
@@ -538,10 +538,8 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
         const char *grp = rb_effect_extra(e, "group_names");
         if (grp) snprintf(g->queue.pending.filter_group,
                           sizeof(g->queue.pending.filter_group), "%s", grp);
-        snprintf(g->queue.resume_filter_group,
-                 sizeof(g->queue.resume_filter_group), "%s",
-                 g->queue.pending.filter_group);
-        g->queue.resume_filter_heart = g->queue.pending.filter_heart;
+        rb_resolver_set_filter_group(g, g->queue.pending.filter_group);
+        rb_resolver_set_filter_heart(g, g->queue.pending.filter_heart);
         { extern int rb_queue_ensure_current_entry(GameState *g, const char *player_id);
           rb_queue_ensure_current_entry(g, actor == 0 ? "p1" : "p2"); }
         /* mode 0: the generic SelectCard dispatch in rb_resume_with_choice_indices_impl
@@ -604,10 +602,8 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
         const char *grp = rb_effect_extra(e, "group_names");
         if (grp) snprintf(g->queue.pending.filter_group,
                           sizeof(g->queue.pending.filter_group), "%s", grp);
-        snprintf(g->queue.resume_filter_group,
-                 sizeof(g->queue.resume_filter_group), "%s",
-                 g->queue.pending.filter_group);
-        g->queue.resume_filter_heart = g->queue.pending.filter_heart;
+        rb_resolver_set_filter_group(g, g->queue.pending.filter_group);
+        rb_resolver_set_filter_heart(g, g->queue.pending.filter_heart);
         /* Rust's execute_effect always runs attached to a queue entry
            (queue.rs:311-409); the skip-chain test reaches this park with
            n_entries == 0, and then the resumed entry cannot be marked
@@ -641,9 +637,10 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
           g->queue.pending.filter_heart = col;
       } }
     /* snapshot the filter so rb_look_resume can validate after the pending choice is cleared */
-    snprintf(g->queue.resume_filter_group, sizeof(g->queue.resume_filter_group),
+    snprintf(g->queue.pending.filter_group, sizeof(g->queue.pending.filter_group),
              "%s", g->queue.pending.filter_group);
-    g->queue.resume_filter_heart = g->queue.pending.filter_heart;
+    rb_resolver_set_filter_group(g, g->queue.pending.filter_group);
+    rb_resolver_set_filter_heart(g, g->queue.pending.filter_heart);
     /* Heart-color selection (mirrors Rust execute_choice → conditional_choice =
         Str(color)). A select with a heart_color extra is a "pick a heart color"
         prompt; stash the chosen color so the following gain_resource applies it.
@@ -684,14 +681,14 @@ static int look_card_allowed(const GameState *g, int cid)
            it here is the faithful check. */
         return look_filter_matches(g, g->queue.resume_eff, cid);
     }
-    if (g->queue.resume_filter_group[0] &&
-        !look_group_list_matches(cid, g->queue.resume_filter_group)) return 0;
-    if (g->queue.resume_filter_heart < 0) return 1;
+    if (rb_resolver_filter_group(g)[0] &&
+        !look_group_list_matches(cid, rb_resolver_filter_group(g))) return 0;
+    if (rb_resolver_filter_heart(g) < 0) return 1;
     Card card;
     if (!rb_decode_card_by_index((uint32_t)cid, &card)) return 0;
     int found = 0;
     for (int i = 0; i < card.n_hearts; i++)
-        if (card.heart_color[i] == g->queue.resume_filter_heart) found = 1;
+        if (card.heart_color[i] == rb_resolver_filter_heart(g)) found = 1;
     rb_free_card(&card);
     return found;
 }
@@ -792,7 +789,7 @@ static int look_select_wants_more(GameState *g, const AbilityEffect *sel,
                                   int n_selected, int n_remainder)
 {
     if (!sel) return 0;
-    if (g) g->look_tx.reprompt_followup = g->queue.resume_after_look;
+    if (g) g->look_tx.reprompt_followup = rb_resolver_after_look(g);
     int json_count = sel->count >= 0 ? sel->count : 1;
     int any_number = look_bool(sel, "any_number");
     int is_max = look_bool(sel, "max");
@@ -819,17 +816,15 @@ static void look_emit_pool_choice(GameState *g, int owner, const AbilityEffect *
     const char *group = rb_effect_extra(sel, "group_names");
     if (!group) group = rb_effect_extra(sel, "group");
     g->queue.pending.filter_group[0] = 0;
-    g->queue.resume_filter_group[0] = 0;
-    if (group) {
+    rb_resolver_set_filter_group(g, group);
+    if (group)
         snprintf(g->queue.pending.filter_group, sizeof(g->queue.pending.filter_group), "%s", group);
-        snprintf(g->queue.resume_filter_group, sizeof(g->queue.resume_filter_group), "%s", group);
-    }
     const char *heart = rb_effect_extra(sel, "heart_colors");
     if (!heart) heart = rb_effect_extra(sel, "heart_color");
     int heart_color = -1;
     if (heart && *heart && !strchr(heart, ',')) heart_color = rb_parse_heart_color(heart);
     g->queue.pending.filter_heart = heart_color;
-    g->queue.resume_filter_heart = heart_color;
+    rb_resolver_set_filter_heart(g, heart_color);
     const char *cost_limit = rb_effect_extra(sel, "cost_limit");
     if (cost_limit) {
         g->queue.pending.cost_limit = atoi(cost_limit);
@@ -841,7 +836,7 @@ static void look_emit_pool_choice(GameState *g, int owner, const AbilityEffect *
     }
     snprintf(g->queue.pending.target_player_id,
              sizeof(g->queue.pending.target_player_id), "p%d", owner + 1);
-    g->queue.resume_look_owner = owner;
+    rb_resolver_set_look_owner(g, owner);
     rb_queue_pause_for_choice(g, &g->queue.pending);
     g->queue.resume_mode = RB_RESUME_LOOK_POOL;
     g->queue.resume_eff = (AbilityEffect *)sel;
@@ -1394,7 +1389,7 @@ const char *remainder_zone = remainder_destination && *remainder_destination
             pool->n = 0;
             for (int i = 0; i < n_remainder; i++) look_append(pool, remainder[i]);
             look_emit_pool_choice(g, owner, sel, filtered, n_filtered, offer, 1);
-            g->queue.resume_after_look = (AbilityEffect *)g->look_tx.reprompt_followup;
+            rb_resolver_set_after_look(g, g->look_tx.reprompt_followup);
             return;
         }
     }
@@ -1431,8 +1426,9 @@ pool->n = 0;
 }
 
 void rb_look_resume(GameState *g, int actor, int selected_idx, const char *destination, int is_select)
-{    int owner = g && g->queue.resume_look_owner >= 0 && g->queue.resume_look_owner < 2
-                    ? g->queue.resume_look_owner
+{    int lo = rb_resolver_look_owner(g);
+    int owner = g && lo >= 0 && lo < 2
+                    ? lo
                     : (actor >= 0 && actor < 2 ? actor : 0);
     int discard_remaining = -1;
     const char *remainder = NULL;
@@ -1670,7 +1666,7 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
         rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, source, card_type,
                        any_number ? available : (any_cost_reveal ? 0 : count),
                        any_number || is_optional || is_max || any_cost_reveal, NULL);
-    g->queue.resume_look_owner = who;
+    rb_resolver_set_look_owner(g, who);
     rb_queue_pause_for_choice(g, &g->queue.pending);
         g->queue.pending.is_reveal = 1;
         g->queue.pending.blind = blind;
@@ -1965,10 +1961,8 @@ void rb_effect_select(GameState *g, int actor, AbilityEffect *e) {
     const char *grp = rb_effect_extra(e, "group_names");
     if (grp) snprintf(g->queue.pending.filter_group,
                       sizeof(g->queue.pending.filter_group), "%s", grp);
-    snprintf(g->queue.resume_filter_group,
-             sizeof(g->queue.resume_filter_group), "%s",
-             g->queue.pending.filter_group);
-    g->queue.resume_filter_heart = g->queue.pending.filter_heart;
+    rb_resolver_set_filter_group(g, g->queue.pending.filter_group);
+    rb_resolver_set_filter_heart(g, g->queue.pending.filter_heart);
     g->queue.resume_mode = RB_RESUME_LOOK_POOL; g->queue.resume_eff = e;
     g->queue.resume_is_select = 1;
     look_park_select(g, e);
@@ -2531,12 +2525,9 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
         g->queue.pending.filtered_indices[i] = filtered[i];
     const char *group = rb_effect_extra(select_action, "group_names");
     if (!group) group = rb_effect_extra(select_action, "group");
-    g->queue.pending.filter_group[0] = 0;
-    g->queue.resume_filter_group[0] = 0;
-    if (group) {
+    rb_resolver_set_filter_group(g, group);
+    if (group)
         snprintf(g->queue.pending.filter_group, sizeof(g->queue.pending.filter_group), "%s", group);
-        snprintf(g->queue.resume_filter_group, sizeof(g->queue.resume_filter_group), "%s", group);
-    }
     const char *heart = rb_effect_extra(select_action, "heart_colors");
     if (!heart) heart = rb_effect_extra(select_action, "heart_color");
     /* A flat RbChoice can only carry ONE heart colour. `heart_colors` on the
@@ -2548,7 +2539,7 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
     int heart_color = -1;
     if (heart && *heart && !strchr(heart, ',')) heart_color = rb_parse_heart_color(heart);
     g->queue.pending.filter_heart = heart_color;
-    g->queue.resume_filter_heart = heart_color;
+    rb_resolver_set_filter_heart(g, heart_color);
     const char *cost_limit = rb_effect_extra(select_action, "cost_limit");
     if (cost_limit) {
         g->queue.pending.cost_limit = atoi(cost_limit);
@@ -2561,8 +2552,8 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
     g->queue.pending.is_reveal = look_bool(select_action, "reveal");
     snprintf(g->queue.pending.target_player_id,
              sizeof(g->queue.pending.target_player_id), "p%d", who + 1);
-    g->queue.resume_look_owner = who;
-    g->queue.resume_after_look = e->followup_action;
+    rb_resolver_set_look_owner(g, who);
+    rb_resolver_set_after_look(g, e->followup_action);
     g->look_tx.reprompt_followup = e->followup_action;
     rb_queue_pause_for_choice(g, &g->queue.pending);
     g->queue.resume_mode = RB_RESUME_LOOK_POOL;

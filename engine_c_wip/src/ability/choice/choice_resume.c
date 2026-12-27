@@ -807,7 +807,7 @@ static int choice_mode_look_pool(RbResumeCtx *c)
             mapped[n_mapped++] = mapped_index;
         }
     }
-    int look_owner = g->queue.resume_look_owner;
+    int look_owner = rb_resolver_look_owner(g);
     if (look_owner < 0 || look_owner > 1) look_owner = actor;
     int sel_before_arm = g->n_selected_cards;
     /* The MOVER's take prompt has its own continuation shape: record the
@@ -848,8 +848,8 @@ static int choice_mode_look_pool(RbResumeCtx *c)
     int skip_drops_tail = c->was_skip && choice_empty_select_cards_drops_tail(&saved_pending);
     if (skip_drops_tail)
         rb_queue_take_pending_actions(g);
-    AbilityEffect *after_look = g->queue.resume_after_look;
-    g->queue.resume_after_look = NULL;
+    AbilityEffect *after_look = rb_resolver_after_look(g);
+    rb_resolver_set_after_look(g, NULL);
     if (after_look && !rb_has_pending_choice(g) && !skip_drops_tail)
         rb_execute_effect_ex(g, actor, after_look, host);
     /* ONE consumer for the parked tail (choice/mod.rs:125-179): this arm

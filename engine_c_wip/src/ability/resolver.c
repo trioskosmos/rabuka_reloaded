@@ -32,6 +32,7 @@ void rb_resolver_state_reset(RbResolverState *r) {
     r->carried.last_move_moved_any = -1;
     r->carried.order_player = -1;
     r->carried.order_actor = -1;
+    r->look.look_owner = -1;
 }
 void rb_resolver_handoff_to_entry(GameState *g, int entry_idx) {
     if (!g || entry_idx < 0 || entry_idx >= RB_QUEUE_DEPTH) return;
@@ -53,6 +54,47 @@ RbResolverState *rb_cur_resolver(GameState *g) {
         return &g->queue.entries[cur].resolver;
     g->inline_resolver_active = 1;
     return &g->inline_resolver;
+}
+int rb_resolver_look_owner(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->look.look_owner : -1;
+}
+void rb_resolver_set_look_owner(GameState *g, int owner) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->look.look_owner = owner;
+}
+AbilityEffect *rb_resolver_after_look(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->look.after_look : NULL;
+}
+void rb_resolver_set_after_look(GameState *g, AbilityEffect *e) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->look.after_look = e;
+}
+const char *rb_resolver_filter_group(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->look.filter_group : "";
+}
+void rb_resolver_set_filter_group(GameState *g, const char *group) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!r) return;
+    r->look.filter_group[0] = '\0';
+    if (group && *group)
+        snprintf(r->look.filter_group, sizeof(r->look.filter_group), "%s", group);
+}
+int rb_resolver_filter_heart(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->look.filter_heart : -1;
+}
+void rb_resolver_set_filter_heart(GameState *g, int heart) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->look.filter_heart = heart;
+}
+void rb_resolver_look_reset(GameState *g) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!r) return;
+    r->look.look_owner = -1;
+    r->look.after_look = NULL;
 }
 
 /* ── R3f: ONE per-resolution moved-card carrier ──

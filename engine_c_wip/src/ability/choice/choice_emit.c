@@ -244,8 +244,7 @@ void rb_emit_choice(GameState *g, int actor, RbChoiceKind kind,
     g->queue.pending.variant = (uint8_t)rb_choice_variant(&g->queue.pending);
     g->queue.has_pending = 1;
     g->queue.deferred = NULL;
-    g->queue.resume_look_owner = -1;
-    g->queue.resume_after_look = NULL;
+    rb_resolver_look_reset(g);
     /* Also pause the queue so the choice gets proper actor/player_id routing.
        The pause has to run BEFORE the QueueState stamp: its first line is
        `if (g->queue.state == RB_QUEUE_AWAITING_CHOICE) return;`

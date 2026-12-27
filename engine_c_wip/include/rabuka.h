@@ -1831,6 +1831,13 @@ typedef struct RbResolverCarried {
     int     looked_at_deck_position;
 } RbResolverCarried;
 
+typedef struct RbResolverLook {
+    char filter_group[32];
+    int filter_heart;
+    int look_owner;
+    AbilityEffect *after_look;
+} RbResolverLook;
+
 typedef struct RbResolverState {
     RbResolverOwner   owner;
     RbResolverSession session;
@@ -1838,6 +1845,7 @@ typedef struct RbResolverState {
     RbResolverAwaiting awaiting;
     RbResolverSelection selection;
     RbResolverCarried  carried;
+    RbResolverLook     look;
 } RbResolverState;
 
 void rb_resolver_state_reset(RbResolverState *r);
@@ -1859,6 +1867,17 @@ const int16_t     *rb_resolver_moved_cards(const struct GameState *g, int *n);
 void               rb_resolver_moved_push(struct GameState *g, int cid);
 void               rb_resolver_moved_assign(struct GameState *g, const int *ids, int n);
 void               rb_resolver_moved_clear(struct GameState *g);
+/* Per-entry look/select filter + after-look continuation (Rust resolver
+   awaiting/selection state). Moved off the shared queue scratch. */
+int                rb_resolver_look_owner(const struct GameState *g);
+void               rb_resolver_set_look_owner(struct GameState *g, int owner);
+AbilityEffect     *rb_resolver_after_look(const struct GameState *g);
+void               rb_resolver_set_after_look(struct GameState *g, AbilityEffect *e);
+const char        *rb_resolver_filter_group(const struct GameState *g);
+void               rb_resolver_set_filter_group(struct GameState *g, const char *group);
+int                rb_resolver_filter_heart(const struct GameState *g);
+void               rb_resolver_set_filter_heart(struct GameState *g, int heart);
+void               rb_resolver_look_reset(struct GameState *g);
 
 typedef struct {
     /* int16_t: card ids are < RB_MAX_CARD_IDS (4096), costs/enums/indices are
@@ -2198,10 +2217,9 @@ typedef struct {
     /* selection filter snapshot (mirrors SelectionContext group/heart filter) —
         copied from the pending choice before it is cleared so rb_look_resume can
         validate the kept card. Empty/negative = no filter. */
-    char     resume_filter_group[32];
-    int      resume_filter_heart;
-    int      resume_look_owner;
-    AbilityEffect *resume_after_look;
+    /* R3e moved the look/select filter + after-look continuation into
+       RbResolverState.look (per-entry resolver ownership); these four shared
+       queue scratch fields are gone. */
     /* TOMBSTONE (2026-12-26 single-runner convergence): raw AST pointer
        continuation `resume_parent` / `resume_child` DELETED. Sequential and
        wrapper tails park as owned values in entry.pending_actions and resume

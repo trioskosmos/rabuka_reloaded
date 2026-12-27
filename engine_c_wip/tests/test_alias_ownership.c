@@ -221,7 +221,7 @@ static void test_followup_shares_one_node_with_resume_after_look(void)
           "resume_eff holds that same node");
     CHECK(rb_look_slot_reprompt_followup(&tg.state) == &followup,
           "the follow-up is parked as-is");
-    CHECK(tg.state.queue.resume_after_look == &followup,
+    CHECK(rb_resolver_after_look(&tg.state) == &followup,
           "resume_after_look holds the SAME follow-up node -- an owning clone of "
           "either slot alone would again be a second owner of one tree");
     CHECK(extra_of(rb_look_slot_reprompt_followup(&tg.state), "nothing_here") == NULL,

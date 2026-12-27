@@ -1126,10 +1126,8 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
     g->queue.pending.filter_heart = -1;
     if (n_hc)
         g->queue.pending.filter_heart = (int)rb_parse_heart_color(heart_colors_arr[0]);
-    snprintf(g->queue.resume_filter_group,
-             sizeof(g->queue.resume_filter_group), "%s",
-             g->queue.pending.filter_group);
-    g->queue.resume_filter_heart = g->queue.pending.filter_heart;
+    rb_resolver_set_filter_group(g, g->queue.pending.filter_group);
+    rb_resolver_set_filter_heart(g, g->queue.pending.filter_heart);
     if (n_hc) {
         g->queue.resume_mode = RB_RESUME_DIRECT;
         g->queue.resume_is_select = 0;

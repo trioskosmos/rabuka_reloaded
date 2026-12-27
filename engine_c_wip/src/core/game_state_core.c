@@ -1304,7 +1304,7 @@ void rb_game_destroy(GameState *g) {
     AbilityEffect *ambig[4] = {
         g->queue.deferred,
         g->queue.resume_eff,
-        g->queue.resume_after_look,
+        rb_resolver_after_look(g),
         g->queue.target_selection_eff,
     };
     AbilityEffect *def_costs[RB_MAX_DEFERRED_COSTS];

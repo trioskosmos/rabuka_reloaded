@@ -786,8 +786,7 @@ static void emit_pay_skip_gate(GameState *g, int actor, const AbilityEffect *e,
    stamp the QueueState. */
 static void cost_publish_pending(GameState *g, int actor) {
     if (!g) return;
-    g->queue.resume_look_owner = -1;
-    g->queue.resume_after_look = NULL;
+    rb_resolver_look_reset(g);
     g->queue.pending.actor = actor;
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
 #ifdef RB_PROFILE_TIGHT
