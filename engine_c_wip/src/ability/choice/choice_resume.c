@@ -1439,7 +1439,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
     int is_select = rb_resolver_is_select(g);
     AbilityEffect *eff = g->queue.resume_eff;
     int host = g->queue.resume_host;
-    int replacement_actor = g->queue.resume_actor;
+    int replacement_actor = rb_resolver_actor(g);
     /* Capture the deferred effect BEFORE clearing the queue (clearing nulls it). */
     AbilityEffect *def = g->queue.deferred;
     AbilityEffect *target_selection_eff = g->queue.target_selection_eff;
@@ -1695,7 +1695,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
             rb_queue_complete_current(g);
         g->queue.resume_mode = RB_RESUME_DIRECT;
         g->queue.resume_eff = NULL;
-        g->queue.resume_actor = -1;
+        rb_resolver_set_actor(g, -1);
         g->queue.resume_host = -1;
         rb_resolver_set_move_destination(g, NULL);
         rb_queue_set_state(&g->queue, RB_QUEUE_IDLE);

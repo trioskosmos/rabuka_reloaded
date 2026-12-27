@@ -646,7 +646,7 @@ candidates_ready:
         rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
         g->queue.deferred = rb_effect_deep_clone(e);
         g->queue.resume_eff = g->queue.deferred;
-        g->queue.resume_actor = who;
+        rb_resolver_set_actor(g, who);
         g->queue.resume_host = host_cid;
         rb_queue_pause_for_choice(g, &g->queue.pending);
         return;
@@ -1036,7 +1036,7 @@ void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect 
         rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
         g->queue.deferred = rb_effect_deep_clone(e);
         g->queue.resume_eff = g->queue.deferred;
-        g->queue.resume_actor = who;
+        rb_resolver_set_actor(g, who);
         g->queue.resume_host = -1;
         rb_queue_pause_for_choice(g, &g->queue.pending);
         return;
@@ -2166,7 +2166,7 @@ static void rb_pos_change_for_player(GameState *g, int who, AbilityEffect *e, in
     rb_queue_pause_for_choice(g, &g->queue.pending);
         g->queue.resume_mode = RB_RESUME_POSITION;
         g->queue.resume_eff = e;
-        g->queue.resume_actor = who;
+        rb_resolver_set_actor(g, who);
         g->queue.resume_host = host_cid;
         return;
     }
@@ -2190,7 +2190,7 @@ static void rb_pos_change_for_player(GameState *g, int who, AbilityEffect *e, in
             rb_choice_set_description(&g->queue.pending,"Choose which opponent member to move");
             rb_choice_set_route(&g->queue.pending,RB_ROUTE_SELECT_TARGET);
             g->queue.resume_host=host_cid;
-            g->queue.resume_actor=who;
+            rb_resolver_set_actor(g, who);
             return;
         }
     }

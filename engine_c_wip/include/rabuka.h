@@ -1767,6 +1767,7 @@ typedef struct RbResolverSession {
     int activating_card_id;
     int master_id;
     int player;
+    int actor;
     int16_t cost_paid;
     int8_t is_select;
     int8_t active;
@@ -1925,6 +1926,8 @@ int                rb_resolver_is_select(const struct GameState *g);
 void               rb_resolver_set_is_select(struct GameState *g, int v);
 int                rb_resolver_active(const struct GameState *g);
 void               rb_resolver_set_active(struct GameState *g, int v);
+int                rb_resolver_actor(const struct GameState *g);
+void               rb_resolver_set_actor(struct GameState *g, int actor);
 
 typedef struct {
     /* int16_t: card ids are < RB_MAX_CARD_IDS (4096), costs/enums/indices are
@@ -2238,8 +2241,8 @@ typedef struct {
        itself here so rb_resume_with_choice can re-enter handle_action for that
        node (applying the selection) instead of re-traversing its children. */
     AbilityEffect *resume_eff;
-    int      resume_actor;
     int      resume_host;
+    /* resume_actor moved into RbResolverState.session.actor (per-entry). */
     /* DEDICATED slot for the success-zone replacement card, added 2026-10-05.
      *
      * Rust keeps it in its own field: set at `turn/actions/mod.rs:894` (`.take()`)

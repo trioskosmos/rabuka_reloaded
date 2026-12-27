@@ -110,7 +110,7 @@ int rb_translated_execute_gain_ability_effect(GameState *g, int actor,
                 g->queue.resume_mode = RB_RESUME_DIRECT;
                 g->queue.resume_eff = effect;
                 g->queue.deferred = effect;
-                g->queue.resume_actor = actor;
+                rb_resolver_set_actor(g, actor);
                 g->queue.resume_host = host_cid;
                 return 1;
             }
@@ -357,7 +357,7 @@ int rb_translated_execute_invalidate_ability(GameState *g, int actor,
         g->queue.resume_mode = RB_RESUME_DIRECT;
         g->queue.resume_eff = effect;
         g->queue.deferred = effect;
-        g->queue.resume_actor = actor;
+        rb_resolver_set_actor(g, actor);
         g->queue.resume_host = g->activating_card;
         return 1;
     }

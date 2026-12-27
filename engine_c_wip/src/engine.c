@@ -1083,7 +1083,7 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                 g->queue.resume_mode = RB_RESUME_DIRECT;
                 g->queue.resume_host = cid;
                 rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_TARGET);
-                g->queue.resume_actor = pl;
+                rb_resolver_set_actor(g, pl);
                 g->play_depth--;
                 return 1;
             }

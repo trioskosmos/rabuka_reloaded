@@ -214,6 +214,14 @@ void rb_resolver_set_active(GameState *g, int v) {
     RbResolverState *r = rb_cur_resolver(g);
     if (r) r->session.active = (int8_t)(v ? 1 : 0);
 }
+int rb_resolver_actor(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->session.actor : 0;
+}
+void rb_resolver_set_actor(GameState *g, int actor) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->session.actor = actor;
+}
 
 /* ── R3f: ONE per-resolution moved-card carrier ──
    Rust's `Selection.moved_cards` (resolver.rs:235) is appended by every move

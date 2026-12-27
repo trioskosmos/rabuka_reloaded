@@ -983,7 +983,7 @@ static int try_create_target_selection_choice(GameState *g, int actor,
     g->queue.target_selection_eff = rb_effect_deep_clone(e);
     if (!g->queue.target_selection_eff) return 0;
     g->queue.resume_mode = RB_RESUME_DIRECT;
-    g->queue.resume_actor = actor;
+    rb_resolver_set_actor(g, actor);
     g->queue.resume_host  = g->activating_card;
     return 1;
 }
@@ -1854,7 +1854,7 @@ static int h_choose_required_hearts(GameState *g, int actor, const AbilityEffect
     rb_queue_pause_for_choice(g, &g->queue.pending);
     g->queue.resume_mode = RB_RESUME_DIRECT;
     g->queue.resume_host = g->activating_card;
-    g->queue.resume_actor = actor;
+    rb_resolver_set_actor(g, actor);
     return 1;
 }
 
@@ -1920,7 +1920,7 @@ static int h_choose_target_player(GameState *g, int actor, const AbilityEffect *
     rb_queue_pause_for_choice(g, &g->queue.pending);
     g->queue.resume_mode = RB_RESUME_DIRECT;
     g->queue.resume_host = g->activating_card;
-    g->queue.resume_actor = actor;
+    rb_resolver_set_actor(g, actor);
     return 1;
 }
 
@@ -1990,7 +1990,7 @@ static int h_play_baton_touch(GameState *g, int actor, const AbilityEffect *e){
            handler instead and a standalone double baton removed nothing. */
         g->queue.resume_mode = RB_RESUME_DIRECT;
         g->queue.resume_eff  = (AbilityEffect *)e;
-        g->queue.resume_actor = who;
+        rb_resolver_set_actor(g, who);
         g->queue.resume_host  = -1;
         return 1;
     }
@@ -2927,7 +2927,7 @@ static int h_choice(GameState *g, int actor, const AbilityEffect *e){
     }
     rb_choice_set_route(&g->queue.pending, RB_ROUTE_CONDITIONAL_CHOICE);
     g->queue.resume_mode  = RB_RESUME_DIRECT;
-    g->queue.resume_actor = who;
+    rb_resolver_set_actor(g, who);
     return 1;
 }
 

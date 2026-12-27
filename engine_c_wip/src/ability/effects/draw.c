@@ -1130,7 +1130,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
         rb_resolver_set_is_select(g, 1);
     }
     g->queue.resume_eff = e;
-    g->queue.resume_actor = actor;
+    rb_resolver_set_actor(g, actor);
     g->queue.resume_host = g->queue.resume_host >= 0 ? g->queue.resume_host : actor;
 #ifdef RB_PROFILE_TIGHT
 #undef sel_pos
@@ -1175,7 +1175,7 @@ void rb_effect_both_hand_keep_shuffle_under(GameState *g, int actor,
            count is the only thing phases 1/2 read off the node, and the
            GameState already has a home for it. */
         g->keep_shuffle_under_count = count;
-        g->queue.resume_actor = actor;
+        rb_resolver_set_actor(g, actor);
         g->queue.resume_host = g->queue.resume_host >= 0 ? g->queue.resume_host : actor;
         g->keep_shuffle_under_phase = 1;
         return;
@@ -1235,7 +1235,7 @@ void rb_effect_both_hand_keep_shuffle_under(GameState *g, int actor,
            count is the only thing phases 1/2 read off the node, and the
            GameState already has a home for it. */
         g->keep_shuffle_under_count = count;
-        g->queue.resume_actor = actor;
+        rb_resolver_set_actor(g, actor);
         g->queue.resume_host = g->queue.resume_host >= 0 ? g->queue.resume_host : actor;
         g->keep_shuffle_under_phase = 2;
         g->n_selected_cards = 0;
@@ -1456,7 +1456,7 @@ void rb_effect_select_number(GameState *g, int actor, AbilityEffect *e) {
     rb_queue_pause_for_choice(g, &g->queue.pending);
     g->queue.resume_mode = RB_RESUME_DIRECT;
     g->queue.resume_eff = e;
-    g->queue.resume_actor = actor;
+    rb_resolver_set_actor(g, actor);
     g->queue.resume_host = g->activating_card >= 0 ? g->activating_card : g->queue.resume_host;
     const char *hc = rb_effect_extra(e, "heart_color");
     if (!hc) hc = rb_effect_extra(e, "heart_colors");
