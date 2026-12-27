@@ -671,15 +671,41 @@ pub fn recompute_hook(state: &GameState, phase: &'static str) {
     }
 }
 
-/// Install the recompute hook on this thread (called from `Trace::new` when
+/// Trace-v3 ability-coverage hook: emit a comment line whenever
+/// `process_current_ability` actually starts resolving an ability. Comments
+/// are ignored by the C replay parser; `tools/ability_coverage.py` consumes
+/// them to build the full-ability coverage manifest.
+pub fn resolve_hook(card_no: &str, card_id: Option<i16>, ability_index: usize, trigger: &'static str) {
+    let tr = match ACTIVE_TRACE.with(|a| a.borrow().as_ref().map(Rc::clone)) {
+        Some(t) => t,
+        None => return,
+    };
+    if !tr.live() {
+        return;
+    }
+    let id = match card_id {
+        Some(v) => v.to_string(),
+        None => "-".to_string(),
+    };
+    tr.emit(format!(
+        "# RESOLVE card={} id={} ab={} trigger={}",
+        card_no, id, ability_index, trigger
+    ));
+}
+
+/// Install the trace hooks on this thread (called from `Trace::new` when
 /// tracing is live). Cleared by `clear_recompute_hook` in `TestGame::drop`.
 pub fn install_recompute_hook() {
     rabuka_engine::core::runtime_flags::TRACE_RECOMPUTE_HOOK
         .with(|h| *h.borrow_mut() = Some(recompute_hook));
+    rabuka_engine::core::runtime_flags::TRACE_RESOLVE_HOOK
+        .with(|h| *h.borrow_mut() = Some(resolve_hook));
 }
 
 pub fn clear_recompute_hook() {
     rabuka_engine::core::runtime_flags::TRACE_RECOMPUTE_HOOK
+        .with(|h| *h.borrow_mut() = None);
+    rabuka_engine::core::runtime_flags::TRACE_RESOLVE_HOOK
         .with(|h| *h.borrow_mut() = None);
     ACTIVE_TRACE.with(|a| a.replace(None));
 }

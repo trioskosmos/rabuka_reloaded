@@ -19,6 +19,17 @@ thread_local! {
     pub static TRACE_RECOMPUTE_HOOK:
         std::cell::RefCell<Option<fn(&crate::core::game_state::GameState, &'static str)>> =
         const { std::cell::RefCell::new(None) };
+
+    /// Trace-v3 ability-coverage hook. Fires once when
+    /// `process_current_ability` actually starts an ability resolution (after
+    /// the invalidated-ability skip). The trace helper records a `# RESOLVE`
+    /// comment line so the coverage manifest maps every executed ability,
+    /// including ones triggered inside an `A pass` / phase transition where
+    /// `activating_card` was unset at the action boundary. Unset = one
+    /// `RefCell` check, zero behaviour change.
+    pub static TRACE_RESOLVE_HOOK:
+        std::cell::RefCell<Option<fn(&str, Option<i16>, usize, &'static str)>> =
+        const { std::cell::RefCell::new(None) };
 }
 
 /// Fire the Trace-v2 recompute hook (no-op outside trace mode).
@@ -34,6 +45,54 @@ pub fn trace_recompute(state: &crate::core::game_state::GameState, phase: &'stat
 #[cfg(feature = "no_std")]
 #[inline]
 pub fn trace_recompute(_state: &crate::core::game_state::GameState, _phase: &'static str) {}
+
+/// Fire the Trace-v3 ability-coverage hook (no-op outside trace mode).
+#[inline]
+#[cfg(not(feature = "no_std"))]
+pub fn trace_resolve(
+    card_no: &str,
+    card_id: Option<i16>,
+    ability_index: usize,
+    trigger: &'static str,
+) {
+    TRACE_RESOLVE_HOOK.with(|h| {
+        if let Some(cb) = *h.borrow() {
+            cb(card_no, card_id, ability_index, trigger);
+        }
+    });
+}
+
+#[cfg(feature = "no_std")]
+#[inline]
+pub fn trace_resolve(_card_no: &str, _card_id: Option<i16>, _ability_index: usize, _trigger: &'static str) {}
+
+/// Resolve a card id to its `card_no` only when the trace hook is installed,
+/// then fire the ability-coverage hook (constant-ability scan path).
+#[inline]
+#[cfg(not(feature = "no_std"))]
+pub fn trace_resolve_card(
+    db: &crate::card::CardDatabase,
+    card_id: i16,
+    ability_index: usize,
+    trigger: &'static str,
+) {
+    TRACE_RESOLVE_HOOK.with(|h| {
+        if let Some(cb) = *h.borrow() {
+            if let Some(card) = db.get_card(card_id) {
+                cb(&card.card_no, Some(card_id), ability_index, trigger);
+            }
+        }
+    });
+}
+
+#[cfg(feature = "no_std")]
+#[inline]
+pub fn trace_resolve_card(
+    _db: &crate::card::CardDatabase,
+    _card_id: i16,
+    _ability_index: usize,
+    _trigger: &'static str,
+) {}
 
 /// RAII guard that suppresses action-display formatting and engine logging on
 /// the current thread while a bot runs internal lookahead simulations.

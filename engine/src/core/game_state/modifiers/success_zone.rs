@@ -193,7 +193,7 @@ impl GameState {
         // effect is borrowed from the decode slot, and a `SmallVec` keeps the
         // common ≤4-entry board on the stack instead of allocating a `Vec`
         // buffer every pass.
-        let mut entries: SmallVec<[(i16, usize, crate::ability::ability_store::AbilityRef); 4]> =
+        let mut entries: SmallVec<[(i16, usize, usize, crate::ability::ability_store::AbilityRef); 4]> =
             SmallVec::new();
         for (player_idx, zone_cards) in [
             (0usize, &self.player1.live_card_zone.cards),
@@ -212,7 +212,7 @@ impl GameState {
                     Some(c) => c,
                     None => continue,
                 };
-                for ar in &card.abilities {
+                for (ab_idx, ar) in card.abilities.iter().enumerate() {
                     // Borrow, don't own — read-only trigger/effect field checks.
                     let ability_owned;
                     let ability = crate::resolve_ability!(ar, ability_owned);
@@ -224,13 +224,19 @@ impl GameState {
                         continue;
                     }
                     if ability.effect.is_some() {
-                        entries.push((*cid, player_idx, *ar));
+                        entries.push((*cid, player_idx, ab_idx, *ar));
                     }
                 }
             }
         }
 
-        for (cid, player_idx, ar) in &entries {
+        for (cid, player_idx, ab_idx, ar) in &entries {
+            crate::core::runtime_flags::trace_resolve_card(
+                &self.card_database,
+                *cid,
+                *ab_idx,
+                "constant",
+            );
             let ability_owned;
             let ability = crate::resolve_ability!(ar, ability_owned);
             let Some(effect) = ability.effect.as_ref() else {

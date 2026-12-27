@@ -189,7 +189,7 @@ impl GameState {
             return;
         }
         self.pca_calls_in_chain += 1;
-        let (card_id, ability, ability_index, trigger_type, cost_already_paid) = {
+        let (card_id, card_no, ability, ability_index, trigger_type, cost_already_paid) = {
             let entry = match self.ability_queue.current_entry() {
                 Some(e) => e,
                 None => return,
@@ -209,6 +209,7 @@ impl GameState {
             );
             (
                 entry.card_id,
+                entry.card_no.clone(),
                 entry.ability.clone(),
                 entry.ability_index,
                 entry.trigger_type.clone(),
@@ -220,6 +221,13 @@ impl GameState {
             self.skip_negated_ability(card_id, &ability, ability_index);
             return;
         }
+
+        crate::core::runtime_flags::trace_resolve(
+            &card_no,
+            card_id,
+            ability_index,
+            trigger_type.canonical_key(),
+        );
 
         self.activating_card = card_id;
         self.activating_ability_index = Some(ability_index);

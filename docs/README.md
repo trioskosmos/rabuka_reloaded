@@ -1,14 +1,13 @@
 # Documentation Index
 
-Keep this directory lean. **Active work order:** [NEXT_WORK_HANDOFF.md](NEXT_WORK_HANDOFF.md) (biggest ownership rewrites first) and [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md) (single source of truth for measured state and R3f–R8 exit criteria). **Governing priority:** delete bad code first — 1–2 trace regressions from a verbatim rewrite are tracked debt, not a merge veto. Dated design rationale, old sweeps, and superseded status live in [archive/](archive/README.md) or git history, never inline as contradictory walls of text.
+Keep this directory lean. **Active C-port work order:** [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md) (single source of truth: scope, measured state, golden path, Definition of Done, gates). **Trace oracle contract:** [TRACE_V2_RECOMPUTE_AND_PRUNING.md](TRACE_V2_RECOMPUTE_AND_PRUNING.md). **Governing priority:** C code quality first (one owner/one lifetime, no global relays/fixed-cap truncation/per-card hacks), with full-gate zero-divergence parity as the steady-state target. Old handoffs, dated sweeps and superseded status live in [archive/](archive/README.md) or git history, never as additional active work orders.
 
 ## Active Docs
 
 | Area | Document |
 |---|---|
-| **Active path forward (biggest targets first)** | [NEXT_WORK_HANDOFF.md](NEXT_WORK_HANDOFF.md) |
-| **C port master plan — translation-spine refactors (R0–R7) & deferred RAM plan** | [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md) |
-| **Rust/C Trace-v2 oracle, semantic analysis & burn-down** | [TRACE_V2_RECOMPUTE_AND_PRUNING.md](TRACE_V2_RECOMPUTE_AND_PRUNING.md) |
+| **C port master plan (scope, golden path, gates, DoD)** | [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md) |
+| **Rust/C trace oracle contract & protocol** | [TRACE_V2_RECOMPUTE_AND_PRUNING.md](TRACE_V2_RECOMPUTE_AND_PRUNING.md) |
 | **Open defect ledgers** | [FINDINGS.md](FINDINGS.md) (Rust), [COMPLAINTS.md](../COMPLAINTS.md) (C/architecture) |
 | **CD-i playable port (dated snapshot, 2026-12-24)** | [CDI_PLAYABLE_STATUS.md](CDI_PLAYABLE_STATUS.md) |
 | **ML / bot training handoff** | [HANDOFF_ML.md](../HANDOFF_ML.md) |
@@ -17,6 +16,7 @@ Keep this directory lean. **Active work order:** [NEXT_WORK_HANDOFF.md](NEXT_WOR
 | **QR deck sharing spec** | [QR_DECK_SHARING.md](QR_DECK_SHARING.md) |
 | **Writing engine tests** | [engine/tests/WRITING_TESTS.md](../engine/tests/WRITING_TESTS.md) |
 | **C test tiers & tooling** | [engine_c_wip/TESTING.md](../engine_c_wip/TESTING.md) |
+| **Porting a Rust module into C** | [engine_c_wip/tools/TRANSLATION_BRIEF.md](../engine_c_wip/tools/TRANSLATION_BRIEF.md) |
 | **Console port notes** | `platforms/gba/output/GBA_PORT_NOTES.md`, `docs/3ds/VISUAL_DESIGN.md` |
 | **Superseded / historical docs** | [archive/README.md](archive/README.md) |
 

@@ -314,7 +314,7 @@ impl GameState {
                 Some(c) => c,
                 None => continue,
             };
-            for ar in card.abilities.iter() {
+            for (ab_idx, ar) in card.abilities.iter().enumerate() {
                 // Borrow, don't own: read-only predicate, and `resolve()` is an
                 // atomic RMW on a cache line shared by every worker thread.
                 let ability_owned;
@@ -328,6 +328,12 @@ impl GameState {
                 let Some(ref effect) = ability.effect else {
                     continue;
                 };
+                crate::core::runtime_flags::trace_resolve_card(
+                    &self.card_database,
+                    under_cid,
+                    ab_idx,
+                    "constant",
+                );
                 if effect.action != crate::ability::enums::ActionType::GainResource
                     || !matches!(effect.resource_any(), Some("blade"))
                 {
@@ -2189,6 +2195,13 @@ fn commit_constant_results(
         #[cfg(not(feature = "no_std"))]
         let _t_loop = crate::timer::Timer::start("recalc::entry_loop");
         for &(card_id, ability_idx) in &entries {
+            // Coverage record: the constant scan actually exercised this ability.
+            crate::core::runtime_flags::trace_resolve_card(
+                &self.card_database,
+                card_id,
+                ability_idx,
+                "constant",
+            );
             tdbg!("RC:5_LOOP card_id={}", card_id);
             // Re-lookup effect through the local Arc clone — avoids 152B clone.
             // The reference borrows card_db (not self), so there's no borrow

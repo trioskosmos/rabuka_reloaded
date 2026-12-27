@@ -1,8 +1,8 @@
 # Archived: C Port Design History (2026-12-26)
 
-**Historical design rationale only — do not use as a work order or status source.** Active status and next rewrites: [../C_PORT_MASTER_PLAN.md](../C_PORT_MASTER_PLAN.md) and [../NEXT_WORK_HANDOFF.md](../NEXT_WORK_HANDOFF.md). This file preserves the original R0–R7 "Rust truth / Verified C confusion / Target C shape / Strangler steps" writeups verbatim from before the 2026-12-27 docs overhaul; section numbers below refer to this historical document, not the active plan.
+**Historical design rationale only — do not use as a work order or status source.** Active work order and measured state: [../C_PORT_MASTER_PLAN.md](../C_PORT_MASTER_PLAN.md). This file preserves the original R0–R7 "Rust truth / Verified C confusion / Target C shape / Strangler steps" writeups verbatim from before the 2026-12-27 docs overhaul; section numbers below refer to this historical document, not the active plan.
 
-Cross-references: [../NEXT_WORK_HANDOFF.md](../NEXT_WORK_HANDOFF.md) (current gates & environment rules), `../../COMPLAINTS.md` C388–C395 (audit ledger), [../TRACE_V2_RECOMPUTE_AND_PRUNING.md](../TRACE_V2_RECOMPUTE_AND_PRUNING.md) (trace oracle contract).
+Cross-references: [../C_PORT_MASTER_PLAN.md](../C_PORT_MASTER_PLAN.md) (current gates & environment rules), `../../COMPLAINTS.md` C388–C395 (audit ledger), [../TRACE_V2_RECOMPUTE_AND_PRUNING.md](../TRACE_V2_RECOMPUTE_AND_PRUNING.md) (trace oracle contract).
 
 ---
 
