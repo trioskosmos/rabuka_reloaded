@@ -515,6 +515,28 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
             }
         } else if (!strcmp(tok[0], "CL") && nt >= 3) {
             import_cl_line(g, tok[1], tok[2]);
+        } else if (!strcmp(tok[0], "TS") && nt >= 2) {
+            /* Turn-scoped attributed state-change rows (Rust `turn_state_changes`):
+               src:target:fromc:toc, rust ids mapped through c_of_rust. */
+            g->n_turn_state_changes = 0;
+            char tbuf[TR2_LINE];
+            snprintf(tbuf, sizeof tbuf, "%s", tok[1]);
+            char *row = tbuf;
+            while (row && *row && g->n_turn_state_changes < 64) {
+                char *comma = strchr(row, ',');
+                if (comma) *comma = 0;
+                int srid = -1, trid = -1, fromc = 'o', toc = 'o';
+                if (sscanf(row, "%d:%d:%c:%c", &srid, &trid, &fromc, &toc) == 4) {
+                    int scid = (srid >= 0 && srid < TR2_MAX_RUST_ID) ? c_of_rust[srid] : -1;
+                    int tcid = (trid >= 0 && trid < TR2_MAX_RUST_ID) ? c_of_rust[trid] : -1;
+                    int r = g->n_turn_state_changes++;
+                    g->turn_state_changes[r][0] = scid;
+                    g->turn_state_changes[r][1] = tcid;
+                    g->turn_state_changes[r][2] = fromc;
+                    g->turn_state_changes[r][3] = toc;
+                }
+                row = comma ? comma + 1 : NULL;
+            }
         } else if ((!strcmp(tok[0], "AH") || !strcmp(tok[0], "AP") ||
                     !strcmp(tok[0], "PC")) && nt >= 2) {
             /* Hidden turn-scoped per-card histories (Rust's
@@ -582,7 +604,7 @@ static void normalize_line(const char *src, char *dst, size_t cap, int drop_pd) 
     /* AH/AP/PC carry hidden turn-scoped per-card histories (imported in
        load_block pass 2), excluded from S-block equality like TM/CL. */
     if (!strncmp(src, "AH ", 3) || !strncmp(src, "AP ", 3) ||
-        !strncmp(src, "PC ", 3)) { dst[0] = 0; return; }
+        !strncmp(src, "PC ", 3) || !strncmp(src, "TS ", 3)) { dst[0] = 0; return; }
     if (drop_pd && (!strncmp(src, "PD", 2) || !strncmp(src, "PF", 2))) { dst[0] = 0; return; }
     size_t w = 0;
     int is_zone = (!strncmp(src, "Z ", 2) || !strncmp(src, "ST ", 3) ||
@@ -916,6 +938,30 @@ static void exec_a(TestGame *tg, const char *line, int *handled) {
     last_c_ok = 1;
     if (nt < 2) { *handled = 0; return; }
     GameState *g = &tg->state;
+    /* Direct fixture ops may reference card instances that never appeared in
+     * a canonical SYNC block (e.g. activating_card set to a standalone
+     * TestGame::id that was never placed in a zone). Rust now appends a
+     * `maps=rid:card_no,...` token for every referenced direct-op card id so
+     * C can resolve and create its own instance before executing the op. */
+    for (int mi = 2; mi < nt; mi++) {
+        if (strncmp(tok[mi], "maps=", 5) != 0) continue;
+        char mbuf[TR2_LINE];
+        snprintf(mbuf, sizeof mbuf, "%s", tok[mi] + 5);
+        char *entry = mbuf;
+        while (entry && *entry) {
+            char *comma = strchr(entry, ',');
+            if (comma) *comma = 0;
+            char *colon = strchr(entry, ':');
+            if (colon) {
+                *colon = 0;
+                int rid = atoi(entry);
+                const char *cno = colon + 1;
+                if (rid >= 0 && rid < TR2_MAX_RUST_ID && cno[0])
+                    ensure_cid(tg, rid, cno);
+            }
+            entry = comma ? comma + 1 : NULL;
+        }
+    }
 
     if (!strcmp(tok[1], "play") || !strcmp(tok[1], "play_nb")) {
         if (nt < 5) { *handled = 0; return; }

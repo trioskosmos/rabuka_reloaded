@@ -6762,31 +6762,102 @@ void rb_resolver_handle_position_destination(RbAbilityResolver *self, GameState 
     rb_resolver_clear_choice_state_and_resume(self);
 }
 
-/* ── handle_double_baton_touch (choice.rs:3109) — faithful: second baton touch with protection check ── */
+/* ── handle_double_baton_touch (choice.rs / position.rs:573) ──
+   Faithful standalone double-baton answer: the choice option is one of the
+   lexicographic pairs of unlocked occupied areas ("left,center",
+   "left,right", "center,right"), and the answer path in the C carries the
+   option INDEX. Move each selected occupied member to the waitroom, clear its
+   area/deployed flag, record two baton touches (Rust intentionally calls
+   record_baton_touch twice here) and resume the parked continuation. */
+static int choice_double_baton_area(const char *s, size_t n)
+{
+    if (n == 4 && !strncmp(s, "left", 4)) return 0;
+    if (n == 6 && !strncmp(s, "center", 6)) return 1;
+    if (n == 5 && !strncmp(s, "right", 5)) return 2;
+    return -1;
+}
+
 void rb_resolver_handle_double_baton_touch(GameState *g, const char *selected) {
     if (!g) return;
-    int choice = selected ? atoi(selected) : -1;
-    /* choice 0 = first area, 1 = second area, -1 = skip */
-    if (choice < 0) {
-        /* skip: no second baton */
+    /* Play-path prompt (engine.c rb_play_member_ex, route SELECT_TARGET):
+       the arriving card is in hand and parked in resume_host, and the answer
+       is an option index into rb_complete_double_baton's pair list. */
+    if (g->queue.resume_host >= 0) {
+        int pair = selected ? atoi(selected) : -1;
+        if (pair < 0) {
+            /* skip: no double baton replacement */
+        } else {
+            rb_complete_double_baton(g, pair);
+        }
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_VAR(RbAbilityResolver, tmp_heap);
         if (tmp_heap) { tmp_heap->gs = g; rb_resolver_clear_choice_state(tmp_heap); }
 #else
-        RbAbilityResolver tmp; memset(&tmp,0,sizeof(tmp)); tmp.gs=g;
+        RbAbilityResolver tmp; memset(&tmp, 0, sizeof(tmp)); tmp.gs = g;
         rb_resolver_clear_choice_state(&tmp);
 #endif
-        rb_drain_ability_queue(g);
+        if (!rb_has_pending_choice(g)) rb_drain_ability_queue(g);
         return;
     }
-    if (choice >= 0) {
-        rb_complete_double_baton(g, choice);
+    int i1 = -1, i2 = -1;
+    int skip = (!selected || !selected[0] || !strcmp(selected, "skip") ||
+                (!strchr(selected, ',') && atoi(selected) < 0));
+    if (!skip) {
+        if (strchr(selected, ',')) {
+            const char *comma = strchr(selected, ',');
+            i1 = choice_double_baton_area(selected, (size_t)(comma - selected));
+            i2 = choice_double_baton_area(comma + 1, strlen(comma + 1));
+        } else {
+            int opt = atoi(selected);
+            int seat = rb_resolve_master_id(g);
+            if (seat < 0 || seat > 1) seat = g->queue.actor;
+            if (seat >= 0 && seat <= 1) {
+                RbPlayer *P = &g->p[seat];
+                int eligible[RB_STAGE_SIZE], n = 0;
+                for (int q = 0; q < RB_STAGE_SIZE; q++)
+                    if (P->stage[q] != RB_EMPTY_SLOT && !g->stage_arrived[seat][q])
+                        eligible[n++] = q;
+                int k = 0, found = 0;
+                for (int a = 0; a < n && !found; a++)
+                    for (int b = a + 1; b < n; b++, k++)
+                        if (k == opt) {
+                            i1 = eligible[a];
+                            i2 = eligible[b];
+                            found = 1;
+                            break;
+                        }
+                (void)found;
+            }
+        }
+    }
+    if (!skip && i1 >= 0 && i2 >= 0) {
+        int seat = rb_resolve_master_id(g);
+        if (seat < 0 || seat > 1) seat = g->queue.actor;
+        if (getenv("RB_POS_DEBUG"))
+            fprintf(stderr, "[DBT] selected='%s' skip=%d i1=%d i2=%d seat=%d\n",
+                    selected ? selected : "-", skip, i1, i2, seat);
+        if (seat >= 0 && seat <= 1) {
+            RbPlayer *P = &g->p[seat];
+            int arriving = g->activating_card;
+            int slots[2] = { i1, i2 };
+            for (int k = 0; k < 2; k++) {
+                int idx = slots[k];
+                int old = P->stage[idx];
+                if (old == RB_EMPTY_SLOT) continue;
+                if (P->discard.n < RB_MAX_ZONE) P->discard.cards[P->discard.n++] = old;
+                P->stage[idx] = RB_EMPTY_SLOT;
+                P->stage_wait[idx] = 0;
+                g->stage_arrived[seat][idx] = 0;
+            }
+            rb_record_baton_touch(g, seat, arriving);
+            rb_record_baton_touch(g, seat, arriving);
+        }
     }
 #ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_VAR(RbAbilityResolver, tmp2_heap);
-    if (tmp2_heap) { tmp2_heap->gs = g; rb_resolver_clear_choice_state(tmp2_heap); }
+    RB_TIGHT_HEAP_VAR(RbAbilityResolver, tmp_heap);
+    if (tmp_heap) { tmp_heap->gs = g; rb_resolver_clear_choice_state(tmp_heap); }
 #else
-    RbAbilityResolver tmp; memset(&tmp,0,sizeof(tmp)); tmp.gs=g;
+    RbAbilityResolver tmp; memset(&tmp, 0, sizeof(tmp)); tmp.gs = g;
     rb_resolver_clear_choice_state(&tmp);
 #endif
     rb_drain_ability_queue(g);

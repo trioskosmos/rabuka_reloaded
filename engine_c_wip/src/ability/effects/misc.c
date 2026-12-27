@@ -227,9 +227,7 @@ static int stage_swap(GameState *g, int who, int from, int to){
  * deadline. */
 static int effect_duration(const AbilityEffect *e){
     const char *d = rb_effect_extra(e,"duration");
-    if(!d || !strcmp(d,"permanent"))      return RB_TEMP_PERM;
-    if(!strcmp(d,"live_end") || !strcmp(d,"during_live")) return RB_TEMP_LIVE_END;
-    return RB_TEMP_TURN_END;
+    return d ? rb_parse_duration(d) : RB_TEMP_PERM;
 }
 static int duration_is_temporary(const AbilityEffect *e){
     const char *d = rb_effect_extra(e,"duration");
@@ -1443,15 +1441,13 @@ static int h_gain_heart_all_type(GameState *g, int actor, const AbilityEffect *e
     return 1;
 }
 
-/* ─────────────────────── h_bp6_pattern ──────────────────────────────────────── */
-static int h_bp6_pattern(GameState *g, int actor, const AbilityEffect *e){
-    (void)actor;
-    const char *res  = rb_effect_extra(e,"resource");
-    int per_unit     = (e->per_unit>0) || extra_true(e,"per_unit");
-    const char *put  = rb_effect_extra(e,"per_unit_type");
-    int multi        = extra_true(e,"multiple_targets");
-    if(!(res && !strcmp(res,"heart") && per_unit && put && !strcmp(put,"discard") && multi))
-        return 0;
+/* ─────────────────────── h_gain_distinct_discarded_heart_colors ───────────────
+   resource.rs:341-388: parser-stamped heart_colors_from_discarded_cards —
+   grant 1 heart of each distinct base-heart colour among the cards this ability
+   just discarded. */
+static int h_gain_distinct_discarded_heart_colors(GameState *g, const AbilityEffect *e){
+    const char *flag = rb_effect_extra(e,"heart_colors_from_discarded_cards");
+    if(!flag || strcmp(flag,"true")!=0) return 0;
     int activating = g->activating_card;
     if(activating<0) return 1;
     int distinct[8]; int nd=0;
@@ -1490,7 +1486,7 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
         return h_gain_heart_colors_from_selected_card(g,actor,e);
     if(res && !strcmp(res,"heart") && rb_is_all_heart_type(e))
         return h_gain_heart_all_type(g,actor,e);
-    if(h_bp6_pattern(g,actor,e)) return 1;
+    if(h_gain_distinct_discarded_heart_colors(g,e)) return 1;
     if(res && !strcmp(res,"surplus_heart")){
         rb_effect_gain_surplus_heart(g,actor,e);
         return 1;
@@ -2201,7 +2197,12 @@ static int h_play_baton_touch(GameState *g, int actor, const AbilityEffect *e){
         int pairs = no*(no-1)/2;
         rb_emit_choice(g,who,RB_CHOICE_SELECT_TARGET,NULL,NULL,pairs,1,"double_baton_touch");
     rb_queue_pause_for_choice(g, &g->queue.pending);
-        g->queue.resume_mode = RB_RESUME_POSITION;
+        /* Rust's execute_play_baton_touch emits a plain SelectTarget choice;
+           the answer is dispatched by Choice kind / target, not a resume mode.
+           Routing it through RB_RESUME_DIRECT lets choice_answer_select_target
+           reach handle_double_baton_touch; RB_RESUME_POSITION ran the stage-swap
+           handler instead and a standalone double baton removed nothing. */
+        g->queue.resume_mode = RB_RESUME_DIRECT;
         g->queue.resume_eff  = (AbilityEffect *)e;
         g->queue.resume_actor = who;
         g->queue.resume_host  = -1;
@@ -3046,7 +3047,7 @@ static int h_choice(GameState *g, int actor, const AbilityEffect *e){
     int propagate_group = group_names && *group_names &&
         !alternative_count_type && !e->alternative_condition &&
         !options_have_own_groups &&
-        !(e->text && strstr(e->text, "\xE3\x81\xAB\xE3\x81\xA4\xE3\x81\x8D" /* につき */));
+        !((e->per_unit > 0) || extra_true(e, "per_unit"));
     if (propagate_group) {
         for (int i = 0; i < g->queue.choice_options_n; i++) {
             AbilityEffect *opt = g->queue.choice_options[i];
@@ -3976,24 +3977,6 @@ int rb_effect_place_energy_under_member_non_optional(GameState *g, int actor,
     }
     rb_recalc_constants(g);
     return 1;
-}
-
-/* ─────────────────────── card_name helper ───────────────────────────────────── */
-static const char *card_name(int card_id, char *buf, size_t cap){
-    if(card_id>=0){
-        Card c;
-        if(rb_decode_card_by_index((uint32_t)card_id,&c)){
-            if(c.name && c.name[0]){
-                strncpy(buf,c.name,cap-1);
-                buf[cap-1]=0;
-                rb_free_card(&c);
-                return buf;
-            }
-            rb_free_card(&c);
-        }
-    }
-    snprintf(buf,cap,"Card#%d",card_id);
-    return buf;
 }
 
 /* ─────────────────────── dispatch ───────────────────────────────────────────── */

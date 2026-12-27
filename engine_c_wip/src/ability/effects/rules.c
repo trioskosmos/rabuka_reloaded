@@ -319,14 +319,7 @@ static int r_exclude_heart_colors(const AbilityEffect *e, char out[8][24])
 }
 
 static int r_has_groups(const AbilityEffect *e)      { const char *v = rb_effect_extra(e, "group_names");            return v && *v; }
-static int r_has_exclude_groups(const AbilityEffect *e) { const char *v = rb_effect_extra(e, "exclude_group_names"); return v && *v; }
 static int r_has_characters(const AbilityEffect *e)  { const char *v = rb_effect_extra(e, "characters");             return v && *v; }
-static int r_has_exclude_characters(const AbilityEffect *e) { const char *v = rb_effect_extra(e, "exclude_characters"); return v && *v; }
-static int r_filter_applies(const AbilityEffect *e)
-{
-    return r_has_groups(e) || r_has_exclude_groups(e) ||
-           r_has_characters(e) || r_has_exclude_characters(e);
-}
 static RbDistinctType r_distinct_type(const AbilityEffect *e);
 static int r_distinct(const AbilityEffect *e)
 {
@@ -1022,194 +1015,6 @@ int rb_rules_execute_choose_required_hearts(GameState *g, int actor,
 #ifdef RB_PROFILE_TIGHT
 #undef ch
 #endif
-}
-
-/* ==========================================================================
-   3. cost.rs
-   ========================================================================== */
-
-/* The id pool a cost clause applies to (cost.rs:135-153 / 31-43). */
-static int r_cost_targets(const GameState *g, int pl, const AbilityEffect *e,
-                          int is_hand_cost, int *out, int max)
-{
-    const RbPlayer *p = &g->p[pl];
-    const char *ct = e->card_type_field;
-    int n = 0;
-    if (is_hand_cost) {
-        memcpy(out, p->hand.cards, sizeof(p->hand.cards));
-        n = p->hand.n;
-    } else if (ct && !strcmp(ct, "live_card")) {
-        memcpy(out, p->live.cards, sizeof(p->live.cards));
-        n = p->live.n;
-    } else if (ct && !strcmp(ct, "member_card")) {
-        for (int s = 0; s < RB_STAGE_SIZE && n < max; s++)
-            if (p->stage[s] >= 0) out[n++] = p->stage[s];
-    } else if (ct && !strcmp(ct, "energy_card")) {
-        memcpy(out, p->energy.cards, sizeof(p->energy.cards));
-        n = p->energy.n;
-    } else {
-        memcpy(out, p->hand.cards, sizeof(p->hand.cards));
-        n = p->hand.n;
-    }
-    return n > max ? max : n;
-}
-
-/* cost.rs:96 — filter by the group/character qualifiers. */
-static int r_cost_filter(const AbilityEffect *e, int *ids, int n)
-{
-    if (!r_filter_applies(e)) return n;
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_VAR(RbCardFilter, cf_heap);
-    if (!cf_heap) return n;
-#define cf (*cf_heap)
-    RB_TIGHT_HEAP_ARRAY(int, out, RB_MAX_ZONE);
-    if (!out) return n;
-#else
-    RbCardFilter cf;
-    int out[RB_MAX_ZONE];
-#endif
-    if (!rb_effect_filter_subset(e, &cf) || !cf.has_filter) return n;
-    int m = rb_matching_ids(&cf, ids, n, out, RB_MAX_ZONE);
-    memcpy(ids, out, (size_t)m * sizeof(int));
-    return m;
-#ifdef RB_PROFILE_TIGHT
-#undef cf
-#endif
-}
-
-/* cost.rs:25 execute_set_cost */
-/* Rule 9.6.2.3.2: cost-changing effects are applied when the total cost to
-   play is determined; 2.6 defines the printed cost they modify. */
-void rb_rules_execute_set_cost(GameState *g, int actor, const AbilityEffect *e)
-{
-    if (!g || !e) return;
-    int value = r_value_or_count(e, 0);
-    int pl = r_player(actor, rb_effect_target_name(e));
-    int ids[RB_MAX_ZONE];
-    int n = r_cost_targets(g, pl, e, 0, ids, RB_MAX_ZONE);
-    n = r_cost_filter(e, ids, n);
-    r_log_effect(g, actor, "log_set_cost", "%s", "");
-    for (int i = 0; i < n; i++) {
-        if (ids[i] < 0) continue;
-        rb_mods_set_cost(&g->mods, ids[i], (int16_t)value);
-        r_record(g, e, RB_EFFECT_COST_SET, ids[i], value);
-    }
-}
-
-/* cost.rs:82 execute_modify_cost */
-/* Rule 9.6.2.3.2: increases/decreases apply to the cost to play (any order
-   when several reductions apply); with a duration it is a 9.9 continuous effect. */
-void rb_rules_execute_modify_cost(GameState *g, int actor, const AbilityEffect *e)
-{
-    if (!g || !e) return;
-    RbRulesState *st = rb_rules_state(g);
-    const char *operation = r_either(e, "operation", "effect_type");
-    if (!operation) operation = "add";
-    const char *duration = rb_effect_extra(e, "duration");
-    int value = r_value_or_count(e, 0);
-    if (r_extra_bool(e, "per_unit", 0) || e->per_unit)
-        value *= r_per_unit_units(g, actor, e, NULL);
-    r_log_effect(g, actor, "log_modify_cost", "%s", operation);
-
-    int pl = r_player(actor, rb_effect_target_name(e));
-    const char *source = rb_effect_source_str(e);
-    const char *location = rb_effect_extra(e, "location");
-    int is_hand_cost = (source && !strcmp(source, "hand")) ||
-                       (location && !strcmp(location, "hand")) ||
-                       (location && !strcmp(location, "deck") &&
-                        source && !strcmp(source, "hand"));
-    int ids[RB_MAX_ZONE];
-    int n = r_cost_targets(g, pl, e, is_hand_cost, ids, RB_MAX_ZONE);
-    n = r_cost_filter(e, ids, n);
-    if (r_self_target(e) && g->activating_card >= 0) {
-        int m = 0;
-        for (int i = 0; i < n; i++)
-            if (ids[i] == g->activating_card) ids[m++] = ids[i];
-        n = m;
-    }
-
-    if (!strcmp(operation, "set_from_reference")) {
-        /* 「選んだメンバーが元々持つコストよりN低い/高い値」 (cost.rs:194-272) */
-        int ref_id = -1;
-        if (st->n_selected_cards > 0)      ref_id = st->selected_cards[st->n_selected_cards - 1];
-        else if (st->n_moved_cards > 0)    ref_id = st->moved_cards[st->n_moved_cards - 1];
-        else if (g->n_recently_moved > 0)  ref_id = g->recently_moved[g->n_recently_moved - 1];
-        if (ref_id < 0) return;   /* Rust: no reference -> return */
-        int ref_cost = 0;
-        Card c;
-        if (rb_decode_card_by_index((uint32_t)ref_id, &c)) { ref_cost = c.cost; rb_free_card(&c); }
-        int resolved = (int)rb_saturate_u8(ref_cost + r_extra_int(e, "cost_offset", 0));
-        int deltas[RB_MAX_ZONE];
-        for (int i = 0; i < n; i++) {
-            int printed = 0;
-            if (rb_decode_card_by_index((uint32_t)ids[i], &c)) { printed = c.cost; rb_free_card(&c); }
-            deltas[i] = (int16_t)(resolved - printed);
-        }
-        for (int i = 0; i < n; i++) {
-            if (ids[i] < 0) continue;
-            rb_mods_add_cost(&g->mods, ids[i], deltas[i]);
-            r_record(g, e, RB_EFFECT_COST_BONUS, ids[i], deltas[i]);
-        }
-        if (duration && strcmp(duration, "permanent"))
-            rb_util_push_temporary_effect(g, "modify_cost", duration,
-                                          rb_effect_target_name(e),
-                                          "Cost set_from_reference");
-        return;
-    }
-
-    int delta;
-    if      (!strcmp(operation, "add"))       delta =  (int16_t)value;
-    else if (!strcmp(operation, "subtract")) delta = -(int16_t)value;
-    else if (!strcmp(operation, "set"))      delta =  (int16_t)value;
-    else return;                              /* Rust: unknown operation -> return */
-
-    for (int i = 0; i < n; i++) {
-        if (ids[i] < 0) continue;
-        if (!strcmp(operation, "set")) rb_mods_set_cost(&g->mods, ids[i], delta);
-        else                         rb_mods_add_cost(&g->mods, ids[i], delta);
-        r_record(g, e, !strcmp(operation, "set") ? RB_EFFECT_COST_SET
-                                                  : RB_EFFECT_COST_BONUS,
-                 ids[i], delta);
-    }
-    if (duration && strcmp(duration, "permanent")) {
-        char desc[96];
-        snprintf(desc, sizeof(desc), "Cost %s %d (%s)", operation, value, duration);
-        rb_util_push_temporary_effect(g, "modify_cost", duration,
-                                      rb_effect_target_name(e), desc);
-    }
-}
-
-/* cost.rs:328 execute_activation_cost */
-/* Rule 9.4: the cost is the action before the ':' that is paid to play the
-   ability -- this changes what that payment costs. */
-void rb_rules_execute_activation_cost(GameState *g, int actor, const AbilityEffect *e)
-{
-    if (!g || !e) return;
-    const char *operation = r_either(e, "operation", "effect_type");
-    if (!operation) operation = "increase";
-    int value = r_value_or_count(e, 0);
-    const char *target = rb_effect_target_name(e);
-    r_log_effect(g, actor, "log_activation_cost", "%s", operation);
-    char prohibition[64];
-    snprintf(prohibition, sizeof(prohibition), "activation_cost_%s_%d", operation, value);
-    if (!strcmp(target, "self") || !strcmp(target, "opponent"))
-        r_prohibition(g, prohibition);
-    /* Rust pushes the temporary effect for EVERY target, not only self/opponent. */
-    char desc[96];
-    snprintf(desc, sizeof(desc), "Modify activation cost by %s %d", operation, value);
-    rb_util_push_temporary_effect(g, prohibition, rb_effect_extra(e, "duration"), target, desc);
-}
-
-/* cost.rs:361 execute_set_cost_to_use */
-/* Rule 9.6.2.3: the cost to play is fixed and paid before the ability resolves. */
-int rb_rules_execute_set_cost_to_use(GameState *g, int actor, const AbilityEffect *e)
-{
-    if (!g || !e) return 0;
-    int value = r_value_or_count(e, 0);
-    int card_id = (g->queue.resume_host >= 0) ? g->queue.resume_host : g->activating_card;
-    if (card_id >= 0) rb_mods_set_cost(&g->mods, card_id, (int16_t)value);
-    r_log_effect(g, actor, "log_set_cost_to_use", "%s", "使用コスト設定");
-    return 1;
 }
 
 /* ==========================================================================
@@ -2029,9 +1834,8 @@ return 1;
             if (!strcmp(tmp[i], st->conditional_choice)) return 1;  /* informational */
     }
 
-    /* choice.rs:95-126 — propagate the parent's group_names to its options.
-       The discriminator is that the per-card reading ("…のカードN枚につき、")
-       carries につき in the text; a shared filter does not. */
+    /* choice.rs:102-119: propagate the parent's group_names only when it is a
+       shared selection filter, not the per_unit (「…N枚につき」) clause. */
     int options_have_own_groups = 0;
     for (int i = 0; i < n_options; i++)
         if (options[i] && r_has_groups(options[i])) { options_have_own_groups = 1; break; }
@@ -2039,7 +1843,7 @@ return 1;
                                  rb_effect_extra(e, "alternative_count_type") == NULL &&
                                  e->alternative_condition == NULL &&
                                  !options_have_own_groups &&
-                                 !(e->text && strstr(e->text, "につき"));
+                                 !((e->per_unit > 0) || r_extra_bool(e, "per_unit", 0));
     AbilityEffect *propagated[RB_MAX_CHILD];
     int n_prop = 0;
     if (should_propagate_group) {
@@ -2407,11 +2211,6 @@ static int r_refresh_deck_collect(GameState *g, int pl, int *out, int *n_out, in
     p->deck_refreshed_this_turn = 1;
     rb_deck_refresh_mark_pending(g, pl);
     return count > 0;
-}
-
-static int r_refresh_deck(GameState *g, int pl)
-{
-    return r_refresh_deck_collect(g, pl, NULL, NULL, 0);
 }
 
 /* Rust `live.rs::process_yell_revealed_card_icons` used to be re-implemented here

@@ -431,21 +431,6 @@ int rb_draw_energy(GameState *g, int pl) {
     return 1;
 }
 
-/* ───────────────────────────── card classification ───────────────────────────── */
-/* Faithful classification mirrors Card::is_live/is_energy (core/card.c): the low
-   2 bits of type_flags encode 0=Member, 1=Live, 2=Energy. The old heuristic
-   (n_hearts==0 && cost==0 && blade==0) mis-classified real live/energy cards as
-   members and had no energy branch at all.
-
-   Only the MEMBER test survives here. card_is_live / card_is_energy were read
-   solely by the deleted live_phase / main_phase pair, and their exported twins
-   rb_card_is_live / rb_card_is_energy (src/core/card.c:38/42) apply the same
-   type_flags encoding to a card_id for every other caller in the tree, so there
-   is one implementation of each test outside this file. */
-static int card_is_member(Card *c) {
-    return (c->type_flags & 0x03) == 0;
-}
-
 /* ───────────────────────────── extra-field lookup ───────────────────────────── */
 /* ── TOMBSTONE (2026-10-04). `heart_color_of` REMOVED.
  *

@@ -929,12 +929,10 @@ WARN_AUDIT_FLAGS := -Waddress -Wrestrict -Warray-bounds -Wuninitialized \
 # buffer" shape this tree uses (0 occurrences even at -O2), so pinning it would
 # be a pin that can never go stale in either direction.
 WARN_AUDIT_BASELINE := \
-  src/ability/effects/rules.c:215:-Wformat-truncation=:FT-1 \
-  src/ability/effects/rules.c:261:-Wformat-truncation=:FT-2 \
-  src/ability/effects/rules.c:895:-Wformat-truncation=:FT-3 \
-  src/ability/effects/rules.c:1398:-Wformat-truncation=:FT-4 \
-  src/ability/effects/rules.c:1601:-Wformat-truncation=:FT-5 \
-  src/ability/effects/look.c:1486:-Wformat-truncation=:FT-6 \
+  src/ability/effects/rules.c:981:-Wformat-truncation=:FT-1 \
+  src/ability/effects/rules.c:1372:-Wformat-truncation=:FT-2 \
+  src/ability/effects/rules.c:1651:-Wformat-truncation=:FT-3 \
+  src/ability/effects/look.c:2251:-Wformat-truncation=:FT-6 \
   src/ability/effects/state.c:1446:-Wformat-truncation=:FT-7 \
   src/core/game_state_core.c:868:-Wformat-truncation=:FT-8 \
   src/core/game_state_core.c:947:-Wformat-truncation=:FT-9 \

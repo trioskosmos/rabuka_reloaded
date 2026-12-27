@@ -128,25 +128,18 @@ int rb_translated_execute_gain_ability_effect(GameState *g, int actor,
                     rb_effect_extra_key_at(gi, i)?rb_effect_extra_key_at(gi, i):"-",
                     rb_effect_extra_value_at(gi, i)?rb_effect_extra_value_at(gi, i):"-");
     }
-    /* ability_ops.rs:57-65 — `gained_names_stage_members`: when the GRANTED
-       ability text itself names stage members (「自分のステージにいる『μ's』の
-       メンバーは、【ブレード】を得る」), the stage/group vocabulary belongs to
-       the gained 常時, NOT to the granting effect's recipient selection. The
-       real subject is the activating card, so NO stage-member prompt may open.
-       Without this gate PL!-pb2-005-PP's debut raised a phantom SelectCard:1
-       (PF 1,2, target='gain_ability_targets') and granted nothing. */
-    const char *gained_text = rb_effect_extra(effect, "ability_gain");
-    int gained_names_stage_members = gained_text &&
-        strstr(gained_text, "\xE3\x82\xB9\xE3\x83\x86\xE3\x83\xBC\xE3\x82\xB8") &&
-        strstr(gained_text, "\xE3\x83\xA1\xE3\x83\xB3\xE3\x83\x90\xE3\x83\xBC");
-    if (!gained_names_stage_members &&
-        rb_effect_source_str(effect) && strcmp(rb_effect_source_str(effect), "stage") == 0 &&
-        effect->card_type_field[0] && !strcmp(effect->card_type_field, "member_card") &&
-        g->n_selected_cards == 0) {
+    /* ability_ops.rs:59-113: the parser stamps select_stage_members when the
+       outer clause names stage members as the recipients of the granted
+       ability. Prompt once, then re-apply the effect so the selected_cards
+       branch below registers per member. */
+    const char *stage_members = rb_effect_extra(effect, "select_stage_members");
+    int stage_member_targeting = stage_members && !strcmp(stage_members, "true");
+    if (stage_member_targeting && g->n_selected_cards == 0) {
         const char *group = rb_effect_extra(effect, "group_names");
         if (group && *group) {
-            int target_player = effect->target && !strcmp(effect->target, "opponent")
-                                ? actor ^ 1 : actor;
+            int target_player = rb_resolve_target_player(
+                g, effect->target ? effect->target : "self");
+            if (target_player < 0 || target_player > 1) return 0;
             int candidate_positions[RB_STAGE_SIZE];
             int count = 0;
             for (int i = 0; i < RB_STAGE_SIZE; i++) {

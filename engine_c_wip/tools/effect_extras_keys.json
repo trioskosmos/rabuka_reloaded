@@ -1398,5 +1398,37 @@
   "num": 0,
   "str": 2,
   "t": "STR"
+ },
+ "play_time_cost": {
+  "n": 3,
+  "t": "STR"
+ },
+ "play_time_payment": {
+  "n": 2,
+  "t": "STR"
+ },
+ "heart_colors_from_discarded_cards": {
+  "bool": 1,
+  "n": 1,
+  "t": "BOOL"
+ },
+ "select_stage_members": {
+  "bool": 2,
+  "n": 2,
+  "t": "BOOL"
+ },
+ "copy_ability_from_cost_card": {
+  "bool": 1,
+  "n": 1,
+  "t": "BOOL"
+ },
+ "revealed_from_hand": {
+  "bool": 2,
+  "n": 2,
+  "t": "BOOL"
+ },
+ "watched_trigger": {
+  "n": 4,
+  "t": "STR"
  }
 }

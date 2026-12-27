@@ -17,7 +17,9 @@ int eval_paid_cost_this_turn(const struct GameState *g, int host_cid) {
         if (cur >= 0) payer = g->queue.entries[cur].card_id;
     }
     int paid = 0;
-    if (payer >= 0 && payer < RB_MAX_CARD_IDS && g->cards_paid_cost_this_turn[payer]) paid = 1;
+    for (int i = 0; i < g->n_cards_paid_cost_this_turn && i < RB_MAX_ZONE; i++) {
+        if (g->cards_paid_cost_this_turn[i] == payer) { paid = 1; break; }
+    }
     return paid ? 1 : 0;
 }
 /* energy_relative (comparison.rs:170-187). 2 nodes: card 1853 ab#0. Counts how

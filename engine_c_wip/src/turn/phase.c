@@ -1302,23 +1302,6 @@ static int ptc_effect_extra_int(const AbilityEffect *e, const char *key, int def
     return (int)n;
 }
 
-/* Rust: effect.<flag>_any().unwrap_or(false) — a wire boolean that may also be
-   spelled as the string "true" (the C decoder stringifies booleans). */
-static int ptc_effect_flag(const AbilityEffect *e, const char *key) {
-    const char *v = rb_effect_extra(e, key);
-    if (!v) {
-        /* dedicated struct fields the C decoder fills directly */
-        if (!strcmp(key, "optional"))     return e->is_optional;
-        if (!strcmp(key, "is_further"))   return e->is_further;
-        if (!strcmp(key, "conditional"))  return e->conditional_flag;
-        if (!strcmp(key, "conditional_negation")) return e->conditional_negation;
-        if (!strcmp(key, "per_unit"))     return e->per_unit != 0;
-        if (!strcmp(key, "distinct"))     return e->distinct_flag != 0;
-        return 0;
-    }
-    return !strcmp(v, "true");
-}
-
 /* Split a decoded CSV extra ("a,b,\"c,d\"") into slots. Returns the count. */
 static int ptc_split_csv(const char *csv, char out[][RB_PTC_NAME_MAX], int max) {
     if (!csv || !*csv) return 0;
@@ -1342,10 +1325,7 @@ static int ptc_split_csv(const char *csv, char out[][RB_PTC_NAME_MAX], int max) 
     return n;
 }
 
-/* Condition field accessors. Rust reads these through
-   Condition::get_location / get_all / get_card_type (engine/src/core/card.rs),
-   which all project the flat "common" field set; the C Condition keeps the same
-   flat field list, so a key scan is the equivalent read. */
+/* Condition string field (Rust Condition::get_distinct etc.). */
 static const char *ptc_cond_str(const Condition *c, const char *key) {
     if (!c || !key) return NULL;
     for (uint32_t i = 0; i < c->n_fields; i++) {
@@ -1355,18 +1335,7 @@ static const char *ptc_cond_str(const Condition *c, const char *key) {
     return NULL;
 }
 
-static int ptc_cond_bool(const Condition *c, const char *key) {
-    if (!c || !key) return 0;
-    for (uint32_t i = 0; i < c->n_fields; i++) {
-        if (!c->fields[i].key || strcmp(c->fields[i].key, key) != 0) continue;
-        if (c->fields[i].v.tag == RB_TAG_TRUE) return 1;
-        if (c->fields[i].v.tag == RB_TAG_STR && c->fields[i].v.s &&
-            !strcmp(c->fields[i].v.s, "true")) return 1;
-    }
-    return 0;
-}
-
-/* Rust: normalize_member_name (phases.rs:1589) — `s.replace([' ', '　'], "")`.
+/* Rust: normalize_member_name (phases.rs:2566) — `s.replace([' ', '　'], "")`.
    Drops the ASCII space and the ideographic space U+3000 (E3 80 80). */
 void rb_normalize_member_name(const char *src, char *out, size_t out_sz) {
     if (!out || !out_sz) return;
@@ -1538,15 +1507,9 @@ static int ptc_cond_group_first(const Condition *c, char *out, size_t cap) {
     return 0;
 }
 
-/* Rust: play_time_reduction_plan (phases.rs:2419-2479).
-   Walks the card's abilities for a 常時 modify_cost SUBTRACT whose text is a
-   play-time cost (「プレイする際」/「プレイに際し」) and conditional on a payment
-   (「そうしたとき」), then classifies the condition:
-     - discard + all + member_card -> ShuffleWaitroom { amount = value }
-     - stage + count != 0          -> WaitStage { amount = value, count,
-                                      distinct_name = (distinct == "card_name"),
-                                      group = group_names[0] }
-   Returns 1 and fills the flat plan when one exists. */
+/* Rust: play_time_reduction_plan (phases.rs:2419-2479). The parser stamps
+   play_time_cost/play_time_payment on the modify_cost effect; the engine reads
+   those fields and classifies the payment without re-parsing printed text. */
 int rb_play_time_plan_get(const GameState *g, int card_id, int *kind, int *amount,
                           int *count, int *distinct_name, char *group, int group_cap) {
     (void)g; /* Rust reads only the card database here too. */
@@ -1564,23 +1527,19 @@ int rb_play_time_plan_get(const GameState *g, int card_id, int *kind, int *amoun
         int k = RB_PTC_PLAN_NONE, amt = 0, cnt = 0, dist = 0;
         char grp[RB_PTC_NAME_MAX] = "";
         if (rb_ability_has_trigger(&ab, RB_TK_CONSTANT) && ab.effect &&
-            rb_effect_action_str(ab.effect) && rb_effect_action_type(ab.effect) == RB_ACTION_MODIFY_COST) {
+            rb_effect_has_extra(ab.effect, "value") &&
+            rb_effect_action_type(ab.effect) == RB_ACTION_MODIFY_COST) {
             const AbilityEffect *e = ab.effect;
             const char *op = rb_effect_extra(e, "operation");
-            const char *txt = e->text ? e->text : "";
-            int is_pt = strstr(txt, "プレイする際") || strstr(txt, "プレイに際し");
-            int has_value = rb_effect_extra(e, "value") != NULL;
-            if (op && !strcmp(op, "subtract") && is_pt &&
-                strstr(txt, "そうしたとき") && has_value && e->condition) {
-                const Condition *c = e->condition;
+            const char *ptc = rb_effect_extra(e, "play_time_cost");
+            const char *pay = rb_effect_extra(e, "play_time_payment");
+            if (op && !strcmp(op, "subtract") && ptc && !strcmp(ptc, "reduction") && pay) {
                 amt = ptc_effect_extra_int(e, "value", 0);
-                const char *loc = ptc_cond_str(c, "location");
-                const char *ct  = ptc_cond_str(c, "card_type");
-                if (loc && !strcmp(loc, "discard") && ptc_cond_bool(c, "all") &&
-                    ct && !strcmp(ct, "member_card")) {
+                if (!strcmp(pay, "shuffle_waitroom")) {
                     k = RB_PTC_PLAN_SHUFFLE_WAITROOM;
                     found = 1;
-                } else if (loc && !strcmp(loc, "stage")) {
+                } else if (!strcmp(pay, "wait_stage") && e->condition) {
+                    const Condition *c = e->condition;
                     if (ptc_cond_int(c, "count", &cnt) && cnt != 0) {
                         const char *dv = ptc_cond_str(c, "distinct");
                         dist = (dv && !strcmp(dv, "card_name")) ? 1 : 0;
@@ -1647,10 +1606,9 @@ int rb_play_time_cost_reduction_amount(const GameState *g, int card_id) {
     return amount;
 }
 
-/* Locate the generic play-time alternative cost on `card_id` (phases.rs:1472-1502):
-   常時 modify_cost with operation=set, location=hand, optional, a `value`, and a
-   non-empty named-character list. On success writes the names into `names` and
-   the set-cost value into *set_value. Returns 1 on success. */
+/* Locate the generic play-time alternative cost on `card_id`
+   (phases.rs:2548-2577): 常時 ModifyCost with play_time_cost = "alternate_cost",
+   a value and a non-empty named-character list. */
 static int ptc_find_alt_cost_ability(int card_id, char names[][RB_PTC_NAME_MAX],
                                      int *n_names, int *set_value) {
     if (card_id < 0) return 0;
@@ -1660,15 +1618,12 @@ static int ptc_find_alt_cost_ability(int card_id, char names[][RB_PTC_NAME_MAX],
         if (!rb_decode_card_ability((uint32_t)card_id, i, &ab)) continue;
         int keep = 0;
         if (rb_ability_has_trigger(&ab, RB_TK_CONSTANT) && ab.effect &&
-            rb_effect_action_str(ab.effect) && rb_effect_action_type(ab.effect) == RB_ACTION_MODIFY_COST) {
+            rb_effect_has_extra(ab.effect, "value") &&
+            rb_effect_action_type(ab.effect) == RB_ACTION_MODIFY_COST) {
             const AbilityEffect *e = ab.effect;
-            const char *op = rb_effect_extra(e, "operation");
-            const char *loc = rb_effect_extra(e, "location");
+            const char *ptc = rb_effect_extra(e, "play_time_cost");
             const char *chars = rb_effect_extra(e, "characters");
-            int has_value = rb_effect_extra(e, "value") != NULL;
-            if (has_value && op && !strcmp(op, "set") &&
-                loc && !strcmp(loc, "hand") && ptc_effect_flag(e, "optional") &&
-                chars) {
+            if (ptc && !strcmp(ptc, "alternate_cost") && chars) {
                 int k = ptc_split_csv(chars, names, RB_PTC_MAX_CHARS);
                 if (k > 0) {
                     *n_names = k;
@@ -1677,8 +1632,8 @@ static int ptc_find_alt_cost_ability(int card_id, char names[][RB_PTC_NAME_MAX],
                 }
             }
         }
-        if (keep) { rb_free_ability(&ab); return 1; }
         rb_free_ability(&ab);
+        if (keep) return 1;
     }
     return 0;
 }

@@ -134,102 +134,7 @@ static int look_bool(const AbilityEffect *effect, const char *key)
     return value && (!strcmp(value, "true") || !strcmp(value, "1"));
 }
 
-/* ── util::card_plural (engine/src/ability/util/labels.rs:8-10) ───────────
-   "card" for count==1, "cards" otherwise. Used by every choice description
-   look.rs builds. */
-static const char *look_card_plural(int count)
-{
-    return count == 1 ? "card" : "cards";
-}
 
-/* ── describe::zone_label / zone_label_ja (engine/src/ability/describe.rs:22)
-   Prompt text only. `None` renders "unknown" / 「不明」 exactly as Rust does. */
-static const char *look_zone_label(const char *zone)
-{
-    if (!zone) return "unknown";
-    if (!strcmp(zone, "hand")) return "hand";
-    if (!strcmp(zone, "discard")) return "the waiting room";
-    if (!strcmp(zone, "deck")) return "deck";
-    if (!strcmp(zone, "deck_top")) return "top of deck";
-    if (!strcmp(zone, "deck_bottom")) return "bottom of deck";
-    if (!strcmp(zone, "stage")) return "stage";
-    if (!strcmp(zone, "energy")) return "energy";
-    if (!strcmp(zone, "energy_deck")) return "energy deck";
-    if (!strcmp(zone, "energy_zone")) return "energy zone";
-    if (!strcmp(zone, "waitroom")) return "wait room";
-    if (!strcmp(zone, "success_zone")) return "success zone";
-    if (!strcmp(zone, "live_card_zone")) return "live card zone";
-    if (!strcmp(zone, "under_member")) return "under this member";
-    if (!strcmp(zone, "revealed_cards")) return "revealed cards";
-    if (!strcmp(zone, "those_cards")) return "those cards";
-    if (!strcmp(zone, "all_selected")) return "selected cards";
-    if (!strcmp(zone, "looked_at")) return "looked_at";
-    return zone;
-}
-
-static const char *look_zone_label_ja(const char *zone)
-{
-    if (!zone) return "\xE6\x9C\xAA\xE6\x98\x8E"; /* 不明 */
-    if (!strcmp(zone, "hand")) return "\xE6\x89\x8B\xE7\xAE\x8D"; /* 手札 */
-    if (!strcmp(zone, "discard") || !strcmp(zone, "waitroom"))
-        return "\xE6\x82\x9A\xE3\x81\x88\xE5\xAE\xA4"; /* 控え室 */
-    if (!strcmp(zone, "deck")) return "\xE3\x83\x87\xE3\x83\x83\xE3\x82\xAD"; /* デッキ */
-    if (!strcmp(zone, "deck_top"))
-        return "\xE3\x83\x87\xE3\x83\x83\xE3\x82\xAD\xE3\x81\xAE\xE4\xB8\x8A";
-    if (!strcmp(zone, "deck_bottom"))
-        return "\xE3\x83\x87\xE3\x83\x83\xE3\x82\xAD\xE3\x81\xAE\xE4\xB8\x8B";
-    if (!strcmp(zone, "stage"))
-        return "\xE3\x82\xB9\xE3\x83\x86\xE3\x83\xBC\xE3\x82\xB8"; /* ステージ */
-    if (!strcmp(zone, "energy")) return "\xE3\x82\xA8\xE3\x83\x8D\xE3\x83\xAB\xE3\x82\xAE\xE3\x83\xBC";
-    if (!strcmp(zone, "energy_zone"))
-        return "\xE3\x82\xA8\xE3\x83\x8D\xE3\x83\xAB\xE3\x82\xAE\xE3\x83\xBC\xE3\x82\xBE\xE3\x83\xBC\xE3\x83\xB3";
-    if (!strcmp(zone, "live_card_zone"))
-        return "\xE3\x83\xA9\xE3\x82\xA4\xE3\x83\x96\xE3\x82\xAB\xE3\x83\xBC\xE3\x83\x89\xE3\x82\xBE\xE3\x83\xBC\xE3\x83\xB3";
-    if (!strcmp(zone, "revealed_cards"))
-        return "\xE5\x85\xAC\xE9\x96\x8B\xE3\x81\x95\xE3\x82\x8C\xE3\x81\x9F\xE3\x82\xAB\xE3\x83\xBC\xE3\x83\x89";
-    if (!strcmp(zone, "success_zone"))
-        return "\xE6\x88\x90\xE5\x8A\x9F\xE3\x83\xA9\xE3\x82\xA4\xE3\x83\x96\xE3\x82\xAB\xE3\x83\xBC\xE3\x83\x89\xE7\xBD\xAE\xE3\x81\x8D\xE5\xA0\xB4";
-    return zone;
-}
-
-/* util::target_player_label (engine/src/ability/util/labels.rs consumers) —
-   "P1"/"P2" for the resolving seat, used by the reveal rule log. */
-static const char *look_player_label(const GameState *g, int who)
-{
-    if (!g) return "P1";
-    return (who == 1) ? "P2" : "P1";
-}
-
-/* ── look.rs:355-398 rule log: "[Turn N] P? [[log_reveal_zone:source=Z]] » names" */
-static void look_push_reveal_log(const GameState *g, int who, const char *source,
-                                 const char *names)
-{
-    char line[224];
-    snprintf(line, sizeof(line), "[Turn %d] %s [[log_reveal_zone:source=%s]] \xC2\xBB %s",
-             g ? g->turn : 0, look_player_label(g, who), source ? source : "", names);
-    rb_log_push_verdict(line, "rule_log", 1);
-}
-
-/* look.rs:1188-1194 rule log for the per-group reveal. */
-static void look_push_reveal_group_log(const GameState *g, int who, const char *source, int n)
-{
-    char line[224];
-    snprintf(line, sizeof(line), "[Turn %d] %s [[log_reveal_group:n=%d,source=zone_%s]]",
-             g ? g->turn : 0, look_player_label(g, who), n, source ? source : "");
-    rb_log_push_verdict(line, "rule_log", 1);
-}
-
-/* look.rs:1303-1309 rule log for the reveal-until walk. */
-static void look_push_reveal_until_log(const GameState *g, int who, const char *names, int found)
-{
-    char line[224];
-    snprintf(line, sizeof(line), "[Turn %d] %s [[log_reveal_deck_until:found=%s]]: %s",
-             g ? g->turn : 0, look_player_label(g, who), found ? "true" : "false", names);
-    rb_log_push_verdict(line, "rule_log", 1);
-}
-
-/* util::player_prefix (engine/src/ability/util.rs:490-502) — which seat owns
-   the activating card; used by the 「確認 N枚」 / 「カード選択 N枚」 logs. */
 static const char *look_player_prefix(const GameState *g, int card_id)
 {
     if (g && card_id >= 0) {
@@ -263,16 +168,6 @@ static void look_push_look_log(const GameState *g, int count)
     char line[160];
     look_activating_card_name(g, act, sizeof(act));
     snprintf(line, sizeof(line), "%s %s: \xE7\xA4\xBA\xE8\xAA\x8D %d\xE6\x9E\x9A",
-             look_player_prefix(g, g ? g->activating_card : -1), act, count);
-    rb_log_push_verdict(line, "rule_log", 1);
-}
-
-static void look_push_select_log(const GameState *g, int count)
-{
-    char act[64];
-    char line[160];
-    look_activating_card_name(g, act, sizeof(act));
-    snprintf(line, sizeof(line), "%s %s: \xE3\x82\xAB\xE3\x83\xBC\xE3\x83\x89\xE9\x81\xB8\xE6\x8A\x9E %d\xE6\x9E\x9A",
              look_player_prefix(g, g ? g->activating_card : -1), act, count);
     rb_log_push_verdict(line, "rule_log", 1);
 }
@@ -667,8 +562,7 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
     /* Heart-color selection (C-port prompt shape: "pick a heart colour", not a
        card pick). Rust's execute_select_cards has no such branch, so the
        looked_at matching / clamping below deliberately does not apply here. */
-    int has_heart_color = 0;
-    { const char *rb_xv = rb_effect_extra_any(e, (const char *const[]){"heart_color", "heart_colors"}, 2); if (rb_effect_has_extra_any(e, (const char *const[]){"heart_color", "heart_colors"}, 2)) has_heart_color = 1; }
+    int has_heart_color = rb_effect_has_extra_any(e, (const char *const[]){"heart_color", "heart_colors"}, 2);
     if (!has_heart_color) {
         /* look.rs:753-820 — keep every looked-at card, but restrict the
            selectable indices to those passing the filter, and clamp the

@@ -3980,61 +3980,6 @@ void rb_prune_dominated(uint64_t *masks, int *n) {
 
 /* ── Temporary effects ─────────────────────────────────────────────────── */
 
-/* Check whether a given effect_type has a revert handler. */
-static int rb_is_revertable_effect_type(const char *effect_type) {
-    if (!effect_type) return 0;
-    if (!strcmp(effect_type, "blade_bonus")) return 1;
-    if (!strcmp(effect_type, "heart_bonus")) return 1;
-    if (!strcmp(effect_type, "score_bonus")) return 1;
-    if (!strcmp(effect_type, "score_set")) return 1;
-    if (!strcmp(effect_type, "cost_bonus")) return 1;
-    if (!strcmp(effect_type, "cost_set")) return 1;
-    if (!strcmp(effect_type, "heart_override")) return 1;
-    if (!strcmp(effect_type, "modify_cost")) return 1;
-    if (!strcmp(effect_type, "set_heart_type")) return 1;
-    if (!strncmp(effect_type, "gain_blade", 10)) return 1;
-    if (!strncmp(effect_type, "gain_heart", 10)) return 1;
-    if (!strncmp(effect_type, "gain_ability:", 12)) return 1;
-    if (!strncmp(effect_type, "set_blade_type:", 15)) return 1;
-    if (!strncmp(effect_type, "modify_score_", 13)) return 1;
-    if (!strcmp(effect_type, "grant_blade_heart")) return 1;
-    return 0;
-}
-
-/* Mirror util::push_temporary_effect. */
-void rb_util_push_temporary_effect(
-    GameState *g,
-    const char *effect_type,
-    const char *duration,
-    const char *target_player_id,
-    const char *description)
-{
-    if (!g || !effect_type) return;
-    if (!duration || !strcmp(duration, "permanent")) return;
-    if (!rb_is_revertable_effect_type(effect_type)) {
-        fprintf(stderr, "[warn] temporary effect type '%s' has no expiry revert handler\n", effect_type);
-    }
-    if (g->n_temp_effects >= RB_MAX_TEMP_EFFECTS) {
-        fprintf(stderr, "[warn] temporary effects buffer full, dropping '%s'\n", effect_type);
-        return;
-    }
-    RbTempEffect *te = &g->temp_effects[g->n_temp_effects++];
-    te->card_id = -1;
-    te->dur = rb_parse_duration(duration);
-    te->blade = 0;
-    te->score = 0;
-    te->cost = 0;
-    te->gained_card_id = -1;
-    te->gained_index = -1;
-    te->revert_kind = RB_REVERT_NONE;
-    te->previous_value = 0;
-    te->previous_value2 = 0;
-    te->revert_text[0] = '\0';
-    for (int c = 0; c < 8; c++) { te->heart[c] = 0; te->need_heart[c] = 0; }
-    (void)target_player_id;
-    (void)description;
-}
-
 /* Low-level: push a pre-parsed temporary effect. */
 int rb_push_temporary_effect(GameState *g, int card_id, int dur, int blade,
                               int score, int cost, const int *heart,

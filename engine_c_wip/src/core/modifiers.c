@@ -2179,25 +2179,6 @@ static int cost_extra_flag(const AbilityEffect *e, const char *k) {
     const char *v = rb_effect_extra(e, k);
     return v && !strcmp(v, "true");
 }
-static int csv_len(const char *csv) {
-    if (!csv || !*csv) return 0;
-    int n = 1;
-    for (const char *p = csv; *p; p++) if (*p == ',') n++;
-    return n;
-}
-
-/* LL-bp7-001's 「手札3枚捨てて10」 is a pre-play choice, not a passive constant
-   (modifiers.rs:1159-1169): set 10 + location hand + 3 characters + optional. */
-static int cost_is_ll_bp7_play_cost(const AbilityEffect *e) {
-    const char *op = rb_effect_extra(e, "operation");
-    if (!op || strcmp(op, "set") != 0) return 0;
-    if (cost_extra_int(e, "value", 0) != 10) return 0;
-    const char *loc = rb_effect_extra(e, "location");
-    if (!loc || strcmp(loc, "hand") != 0) return 0;
-    if (!cost_extra_flag(e, "optional")) return 0;
-    return csv_len(rb_effect_extra(e, "characters")) == 3;
-}
-
 /* per_unit divisor (modifiers.rs:1194-1259). per_unit_location overrides the
    counting zone; "stage"+group filters by group, "under_member" flattens the
    2-D under-card structure, everything else defers to zone_cards.
@@ -2324,12 +2305,10 @@ static void cost_apply_leaf(GameState *g, int pl, int cid,
                             RbSparseI16 *expected_add, RbSparseI16 *expected_set)
 {
     if (!e || rb_effect_action_type(e) != RB_ACTION_MODIFY_COST) return;
-    if (cost_is_ll_bp7_play_cost(e)) return;
-    /* modifiers.rs:2594 — play-time optional payments (「このカードをプレイする際…」
-       / 「プレイに際し…」) belong to the pre-play payment hook, never to the
-       passive constant cost map. Mirrors util/cost.rs:281 is_play_time_cost. */
-    if (e->text && (strstr(e->text, "プレイする際") || strstr(e->text, "プレイに際し")))
-        return;
+    /* modifiers.rs:2562-2567: play-time costs (reductions and alternate
+       set-costs) belong to the pre-play payment hook, never to the passive
+       constant cost map. The parser stamps play_time_cost on them. */
+    if (rb_effect_has_extra(e, "play_time_cost")) return;
     /* Owner-zone gate for self-referential text (modifiers.rs:2619-2632):
        「手札にあるこのメンバーカード…」 (source hand) only while `cid` is in hand,
        「ステージにいるこのメンバー…」 (source stage) only while on stage. */

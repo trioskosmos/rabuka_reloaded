@@ -710,23 +710,6 @@ static int rb_cond_get_bool(const Condition *c, const char *key, int def) {
     return def;
 }
 
-static int rb_condition_tree_has_text(const Condition *c, const char *needle) {
-    if (!c || !needle) return 0;
-    const char *t = rb_cond_get_str(c, "text");
-    if (t && strstr(t, needle)) return 1;
-    for (uint32_t i = 0; i < c->n_fields; i++) {
-        const CondValue *dv = &c->fields[i].v;
-        if (dv->tag == RB_TAG_OBJVAR && dv->cond && rb_condition_tree_has_text(dv->cond, needle))
-            return 1;
-        if (dv->tag == RB_TAG_ARRAY)
-            for (uint32_t j = 0; j < dv->arr_n; j++)
-                if (dv->arr[j].tag == RB_TAG_OBJVAR && dv->arr[j].cond
-                    && rb_condition_tree_has_text(dv->arr[j].cond, needle))
-                    return 1;
-    }
-    return 0;
-}
-
 static int rb_condition_is_event_based(const Condition *c) {
     if (!c) return 0;
     switch (c->variant) {
@@ -784,170 +767,6 @@ static int rb_just_completed_batch_matches(const GameState *g,
  * one file that calls it, rather than by editing rabuka.h — same idiom as
  * rb_queue_key / rb_build_ability_queue_entry above. */
 void rb_queue_pause_for_auto_ability_choice(GameState *g, const RbChoice *choice);
-
-/* Number of entries in the condition's `locations` filter, or -1 when the field
-   is absent. Mirrors Rust's `Option<&[String]> cond.get_locations()`: the TAS
-   movement gate needs to tell "no location filter" (len < 2 holds vacuously)
-   from "two locations" (the gate must NOT fire). Collapsing the two — which is
-   what the previous movement gate did by never looking at `locations` at all —
-   is what suppressed every 「このメンバーがX/Yに移動したとき」-shaped watcher
-   whose card was not in the current batch. */
-static int rb_cond_locations_count(const Condition *c) {
-    if (!c) return -1;
-    for (uint32_t i = 0; i < c->n_fields; i++) {
-        const CondField *f = &c->fields[i];
-        if (!f->key || strcmp(f->key, "locations")) continue;
-        if (f->v.tag == RB_TAG_ARRAY) {
-            int n = 0;
-            for (uint32_t j = 0; j < f->v.arr_n; j++)
-                if (f->v.arr[j].tag == RB_TAG_STR && f->v.arr[j].s && f->v.arr[j].s[0])
-                    n++;
-            if (n > 0) return n;
-        }
-        if (f->v.tag == RB_TAG_STR && f->v.s && f->v.s[0]) return 1;
-        if (f->v.tag == RB_TAG_OBJVAR && f->v.cond) {
-            int n = rb_cond_locations_count(f->v.cond);
-            if (n > 0) return n;
-        }
-    }
-    return -1;
-}
-
-/* `condition.get_trigger_event().and_then(|t| t.location)` — the nested
-   location Rust falls back to in is_stale_discard_condition
-   (abilities.rs:492-497). A trigger_event arrives on the wire as a nested
-   condition object under the "trigger_event" key. */
-static const char *rb_cond_trigger_event_location(const Condition *c) {
-    if (!c) return NULL;
-    for (uint32_t i = 0; i < c->n_fields; i++) {
-        const CondField *f = &c->fields[i];
-        if (!f->key || strcmp(f->key, "trigger_event")) continue;
-        if (f->v.tag == RB_TAG_OBJVAR && f->v.cond) {
-            const char *loc = rb_cond_get_str(f->v.cond, "location");
-            if (loc && loc[0]) return loc;
-        }
-        if (f->v.tag == RB_TAG_STR && f->v.s && f->v.s[0]) return f->v.s;
-    }
-    return NULL;
-}
-
-/* Mirror GameState::is_stale_discard_condition (abilities.rs:486-501).
-   Return 1 when the condition can never be satisfied by a card that is not in
-   the discard, so the TAS scan must not queue it.
-
-        if condition.get_source() == Some("preceding_moved") || card_is_in_discard {
-            return false;
-        }
-        let location = condition.get_location()
-            .or_else(|| condition.get_trigger_event().and_then(|t| t.location.as_deref()))
-            .unwrap_or("");
-        Zone::from_str(location) == Some(Zone::Discard)
-            && (condition.get_card_type().as_deref() == Some("member_card")
-                || condition.get_target() == Some("self"))
-
-   Two arms were missing from the C copy and both change which abilities get
-   gathered:
-
-   * the `source == "preceding_moved"` EXEMPTION. A 「〜が控え室に入ったとき」
-     watcher with `source: preceding_moved` watches OTHER cards reaching the
-     discard; the card carrying it is on stage by construction, so the stale-
-     discard test fired and the TAS dropped it — permanently, from every scan.
-     This is the whole discard_watch watcher family.
-   * the `get_trigger_event().location` fallback, for the conditions that carry
-     the zone there rather than on a `location` key.
-
-   The parenthesisation of the final conjunction is Rust's and is reproduced
-   literally: `zone_is_discard && (card_type == member_card || target ==
-   "self")`. (The previous C spelling happened to bind the same way, but it was
-   an unparenthesised `&&`/`||` mix inside an enclosing `&&` — exactly the
-   shape that silently changes meaning the next time an arm is added.) */
-static int rb_is_stale_discard_condition(const Condition *c, int card_is_in_discard) {
-    if (!c) return 0;
-    const char *src = rb_cond_get_str(c, "source");
-    if ((src && !strcmp(src, "preceding_moved")) || card_is_in_discard) return 0;
-    const char *loc = rb_cond_get_str(c, "location");
-    if (!loc || !loc[0]) loc = rb_cond_trigger_event_location(c);
-    if (!loc || strcmp(loc, "discard")) return 0;
-    const char *ct = rb_cond_get_str(c, "card_type");
-    const char *tgt = rb_cond_get_str(c, "target");
-    return ((ct && !strcmp(ct, "member_card")) || (tgt && !strcmp(tgt, "self"))) ? 1 : 0;
-}
-
-/* ══ DEAD TWINS — NOT COVERAGE. Do not read these as landed work. ═════════════
- *
- * gcc reports six unused static functions and one unused local in this file
- * (`make warnings-audit`; identical set at the pre-wave baseline, so none of it
- * is new). They are NOT harmless leftovers and NOT duplicates of the live code.
- * Measured against the live paths in this same file:
- *
- *   rb_claim_batch_slot (abilities.rs:510-524)
- *       the dedup body is INLINED and DUPLICATED at FOUR enqueue sites instead
- *       of being routed through the twin: :989-1000 (the push helper), :2021-
- *       2029 and :2095-2102 (the two ability scans) and :2291-2298 (the batch
- *       scan). Every site re-implements only the `batch_triggered_keys` half.
- *
- *   rb_set_just_completed (:183-186) / rb_just_completed_batch_matches
- *   (:195-200) / rb_clear_just_completed
- *       NEVER CALLED, so the live sites at :985, :2021 and :2095 still veto with
- *       a bare `key == g->just_completed_ability_key`, which is exactly the bug
- *       this twin's own comment above says was fixed ("the C kept only the key,
- *       so `key == just_completed_ability_key` vetoed unconditionally and every
- *       second event of a turn was swallowed"). The fresh-batch rule is
- *       therefore still ABSENT from the running engine.
- *
- *   rb_requires_this_move (abilities.rs:570-575)
- *       never called; the stage/live/moved scans at :2021/:2095/:2291 do not
- *       apply the 「placed and this card is not among the moves」 exclusion.
- *
- *   rb_is_stale_discard_condition (see its own comment above for what it
- *       protects) — never called.
- *
- * ⛔ WHY THEY ARE NOT WIRED HERE, and why they cannot be:
- *   IMPOSSIBLE from this file alone. `rb_set_just_completed` is static, so the
- *   two LIVE writers of `g->just_completed_ability_key` — src/ability/
- *   ability_queue.c:1535 and :1571 — cannot call it. The twin was written on
- *   the explicit assumption that the `key` field in the side-table record
- *   detects "a key this file never recorded" and falls back to the legacy
- *   veto. So even wiring the reader here would leave `rb_just_completed_
- *   batch_matches` returning 1 on every call: the snapshot is untrusted by
- *   construction. Wiring requires the setter to be callable across translation
- *   units, which means either making it non-static (a rabuka.h prototype) or
- *   moving `just_completed_moved` into the GameState struct — and
- *   include/rabuka.h is not this task's file.
- *     BLOCKED-ON: include/rabuka.h — `void rb_set_just_completed(GameState *g, int key);`
- *       beside the queue prototypes (~rabuka.h:1890-1900), and the three call
- *       sites in src/ability/ability_queue.c:1535 / :1571 routed through it;
- *       or add `int just_completed_moved[RB_MAX_RECENTLY_MOVED];
- *       int just_completed_moved_n;` to GameState so the snapshot needs no
- *       side table and no cross-TU setter.
- *     BLOCKED-ON: src/ability/ability_queue.c:1535 / :1571 — route the two
- *       live `just_completed_ability_key` writers through the setter.
- *   Until both land, the four enqueue sites above keep the older inline form and
- *   the twin functions keep their Rust citations as a specification of what the
- *   running engine still lacks.
- */
-
-/* Mirror GameState::requires_this_move (abilities.rs:570-575):
-
-        cond.get_self_target().unwrap_or(false)
-            && cond.get_movement() == Some("moved")
-            && cond.get_locations().is_none_or(|l| l.len() < 2)
-            && !moved_cards.contains(&card_id)
-
-   i.e. true means "a 「置かれた」 trigger, and this card is NOT among this
-   event's moves" — the caller then skips the ability. */
-static int rb_requires_this_move(const Condition *c, int card_id,
-                                 const int *moved_cards, int n_moved) {
-    if (!c) return 0;
-    if (!rb_cond_get_bool(c, "self_target", 0)) return 0;
-    const char *mov = rb_cond_get_str(c, "movement");
-    if (!mov || strcmp(mov, "moved")) return 0;
-    int nloc = rb_cond_locations_count(c);
-    if (nloc >= 2) return 0;
-    for (int i = 0; i < n_moved; i++)
-        if (moved_cards && moved_cards[i] == card_id) return 0;
-    return 1;
-}
 
 /* Mirror GameState::just_completed_batch_matches (abilities.rs:195-200) plus
    GameState::set_just_completed (:183-186).
@@ -1303,19 +1122,9 @@ int rb_condition_tree_group_names(const Condition *c, const char **out, int max)
 }
 
 static int rb_effect_is_ability_resolution_watcher(const AbilityEffect *e) {
-    /* Rust abilities.rs:1546-1549: trigger_type == "each_time" AND
-       watches_ability_resolution == true. The decoded bool lands in the
-       extras table as "true"/"false" (vm.c scalar tail), so read the
-       field itself -- the previous Japanese-substring heuristic over the
-       condition text both missed watchers whose condition does not spell
-       能力が解決 and could veto non-watchers that merely mention it. */
+    /* watch.rs::classify_watch: parser-stamped watches_ability_resolution. */
     if (!e) return 0;
-    const char *tt = NULL, *w = NULL;
-    if (rb_effect_has_extra(e, "trigger_type"))
-        tt = rb_effect_extra(e, "trigger_type");
-    if (rb_effect_has_extra(e, "watches_ability_resolution"))
-        w = rb_effect_extra(e, "watches_ability_resolution");
-    if (!tt || strcmp(tt, "each_time") != 0) return 0;
+    const char *w = rb_effect_extra(e, "watches_ability_resolution");
     return w && !strcmp(w, "true");
 }
 
@@ -1980,14 +1789,12 @@ void rb_inject_choice_ability_context(GameState *g, char *json_buf, size_t buf_s
     const char *card_no = "";
     const char *ability_text = "";
     const char *card_name = "";
-    int has_card = 0;
     if (cid >= 0) {
         Card c;
         if (rb_decode_card_by_index((uint32_t)cid, &c)) {
             card_no = "";
             ability_text = c.ability && c.ability->full_text ? c.ability->full_text : "";
             card_name = c.name ? c.name : "";
-            has_card = 1;
             rb_free_card(&c);
         }
     }
@@ -2700,9 +2507,6 @@ static unsigned rb_cond_watch_mask(const Condition *cond) {
             }
         }
     }
-    const char *text = rb_cond_get_str(cond, "text");
-    if (text && strstr(text, "能力が解決"))
-        return mask | RB_WATCH_ABILITY_RESOLVED;
     const char *loc = rb_cond_get_str(cond, "location");
     const char *mov = rb_cond_get_str(cond, "movement");
     const char *te_type = rb_cond_te_type(cond);
@@ -2710,9 +2514,8 @@ static unsigned rb_cond_watch_mask(const Condition *cond) {
     /* 1. Placed in success live card zone. */
     if (loc && (!strcmp(loc, "success_live_zone") || !strcmp(loc, "success_live_card_zone")))
         return mask | RB_WATCH_PLACED;
-    /* 2. Owner's deck refreshed (LocationCondition + location deck + リフレッシュ). */
-    if (variant == RB_COND_LOCATION && loc && !strcmp(loc, "deck") &&
-        text && strstr(text, "リフレッシュ"))
+    /* 2. Owner's deck refreshed (parser stamps trigger_event.type=deck_refresh). */
+    if (te_type && !strcmp(te_type, "deck_refresh"))
         return mask | RB_WATCH_DECK_REFRESHED;
     /* 3. True state-based invariant. */
     if (variant == RB_COND_GROUP &&
@@ -2745,8 +2548,7 @@ static unsigned rb_cond_watch_mask(const Condition *cond) {
         mask |= RB_WATCH_APPEARANCE;
     /* 10. Live success. */
     if ((mov && !strcmp(mov, "live_success")) ||
-        (te_type && !strcmp(te_type, "live_success")) ||
-        (text && (strstr(text, "ライブが成功") || strstr(text, "ライブに成功"))))
+        (te_type && !strcmp(te_type, "live_success")))
         mask |= RB_WATCH_LIVE_SUCCESS;
     /* 11. Zone change. */
     const char *src = rb_cond_source_any(cond);
@@ -3201,24 +3003,13 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                     rb_free_ability(&ab);
                     continue;
                 }
-                /* event_bus.rs:161-168 (collect_condition_watch_mask item 2):
-                   a 「自分のデッキがリフレッシュしたとき」 watcher subscribes to
-                   WatchMask::DECK_REFRESHED, a PURE-PUSH event (event_bus.rs:18,
-                   :121-123 is_event_driven). It can therefore never be armed by
-                   an ordinary area-move scan. The C scan carries no watch mask;
-                   this shape is decidable from the decoded condition alone
-                   (LocationCondition + location "deck" + text リフレッシュ), so
-                   it is guarded exactly. Without it the optional mill's own
-                   deck->waitroom move enqueued ミア's DRAW 2 / DISCARD 1 too. */
-                if (ab.effect->condition->variant == RB_COND_LOCATION) {
-                    const char *dkloc = rb_cond_get_str(ab.effect->condition, "location");
-                    const char *dktext = rb_cond_get_str(ab.effect->condition, "text");
-                    if (dkloc && !strcmp(dkloc, "deck") && dktext &&
-                        strstr(dktext, "\xE3\x83\xAA\xE3\x83\x95\xE3\x83\xAC\xE3\x83\x83\xE3\x82\xB7\xE3\x83\xA5") &&
-                        !g->p[actor].deck_refreshed_this_turn) {
-                        rb_free_ability(&ab);
-                        continue;
-                    }
+                /* event_bus.rs:161-168: a deck-refresh watcher is a PURE-PUSH
+                   event that an ordinary area-move scan can never arm. */
+                if (rb_cond_te_type(ab.effect->condition) &&
+                    !strcmp(rb_cond_te_type(ab.effect->condition), "deck_refresh") &&
+                    !g->p[actor].deck_refreshed_this_turn) {
+                    rb_free_ability(&ab);
+                    continue;
                 }
                 /* event_bus.rs:183-250 + :395-397 — a success_live_card_zone
                    condition is a PURE-PUSH PlacedInSuccessZone watcher, absent
@@ -3629,11 +3420,14 @@ void rb_trigger_each_time_for_member(GameState *g, int pl,
             const char *tt = NULL;
             { const char *rb_xv = rb_effect_extra(ab.effect, "trigger_type"); if (rb_effect_has_extra(ab.effect, "trigger_type")) tt = rb_xv; }
             if (!tt || strcmp(tt, "each_time") != 0) { rb_free_ability(&ab); continue; }
-            const char *watch_text = ab.effect->condition ? rb_cond_get_str(ab.effect->condition, "text") : ab.effect->text;
+            const char *watched = rb_effect_extra(ab.effect, "watched_trigger");
             if (getenv("RB_MOVE_DEBUG"))
-                fprintf(stderr, "[EACH_TIME]   live=%d ab=%d watch_text='%s'\n",
-                        cid, a, watch_text ? watch_text : "(null)");
-            if (!watch_text || !strstr(watch_text, trigger_substring)) { rb_free_ability(&ab); continue; }
+                fprintf(stderr, "[EACH_TIME]   live=%d ab=%d watched_trigger='%s'\n",
+                        cid, a, watched ? watched : "(null)");
+            if (!watched || strcmp(watched, trigger_substring) != 0) {
+                rb_free_ability(&ab);
+                continue;
+            }
             /* abilities.rs:1393-1400 -- the triggering member must satisfy the
                watcher's GROUP filter; Rust accepts ANY of the listed groups. */
             const char *groups[RB_MAX_GROUP_NAMES];

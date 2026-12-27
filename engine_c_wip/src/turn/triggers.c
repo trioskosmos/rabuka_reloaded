@@ -1067,13 +1067,10 @@ static int card_at_position(const GameState *g, int pl, const char *pos) {
     return g->p[pl].stage[idx];
 }
 
-static int effect_is_live_end(AbilityEffect *e) {
+static int effect_is_live_end(const AbilityEffect *e) {
     if (!e) return 0;
-    { const char *rb_xv = rb_effect_extra(e, "duration"); if (rb_effect_has_extra(e, "duration") && rb_xv) {
-            const char *v = rb_xv;
-            if (strstr(v,"live") || strstr(v,"ライブ")) return 1;
-        } }
-    return 0;
+    const char *v = rb_effect_extra(e, "duration");
+    return v && rb_parse_duration(v) == RB_TEMP_LIVE_END;
 }
 
 /* acc != NULL means "record deltas into this temporary effect" (for Duration::LiveEnd

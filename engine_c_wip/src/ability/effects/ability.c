@@ -411,10 +411,7 @@ static int gain_target(const GameState *g, int actor, const AbilityEffect *e) {
 }
 
 static int gain_duration(const char *duration) {
-    if (!duration) return RB_TEMP_PERM;
-    if (strstr(duration, "live") || strstr(duration, "ライブ")) return RB_TEMP_LIVE_END;
-    if (strstr(duration, "turn") || strstr(duration, "ターン")) return RB_TEMP_TURN_END;
-    return RB_TEMP_PERM;
+    return duration ? rb_parse_duration(duration) : RB_TEMP_PERM;
 }
 
 /* Rule 9.9.1.2: the gain is an ability-granting 継続効果; its score/blade/
@@ -440,7 +437,7 @@ static void rb_copy_cost_card_ability(GameState *g, int actor, AbilityEffect *e)
         Ability ab;
         memset(&ab, 0, sizeof(ab));
         if (!rb_decode_card_ability((uint32_t)source_id, ai, &ab)) continue;
-        if (ab.triggers && strstr(ab.triggers, trigger)) {
+        if (rb_ability_matches_trigger(&ab, trigger)) {
             rb_register_gained_ability(g, target, &ab);
             rb_free_ability(&ab);
             return;
@@ -452,10 +449,9 @@ static void rb_copy_cost_card_ability(GameState *g, int actor, AbilityEffect *e)
 void rb_gain_ability(GameState *g, int actor, AbilityEffect *e) {
     if (!g || !e) return;
 
-    /* ability_ops.rs:178-181 — a textual gain of "the card's 登場 ability"
-       has no structured gained_effect; copy the cost card's printed ability. */
-    const char *ag_text = rb_effect_extra(e, "ability_gain");
-    if (!e->gained_effect && ag_text && strstr(ag_text, "そのカードが持つ")) {
+    /* ability_ops.rs:174-179: parser-stamped copy_ability_from_cost_card. */
+    const char *copy_flag = rb_effect_extra(e, "copy_ability_from_cost_card");
+    if (!e->gained_effect && copy_flag && !strcmp(copy_flag, "true")) {
         rb_copy_cost_card_ability(g, actor, e);
         return;
     }

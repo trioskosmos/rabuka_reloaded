@@ -3757,18 +3757,6 @@ int rb_compute_play_cost(const GameState *g, int actor, int card_id,
 
 /* ── Bag helpers (kept from existing cost.c) ── */
 static void bag_push(RbBag *b, int c) { if (b->n < RB_MAX_ZONE) b->cards[b->n++] = c; }
-static int  bag_pop(RbBag *b) { return b->n > 0 ? b->cards[--b->n] : -1; }
-
-static RbBag *cost_source_bag(RbPlayer *P, const char *src) {
-    if (!src) return NULL;
-    if (!strcmp(src, "hand")) return &P->hand;
-    if (!strcmp(src, "deck") || !strcmp(src, "deck_top")) return &P->deck;
-    if (!strcmp(src, "waitroom") || !strcmp(src, "discard")) return &P->discard;
-    /* ability/enums.rs:98 — "energy_zone" is the other spelling of Zone::Energy. */
-    if (!strcmp(src, "energy") || !strcmp(src, "energy_zone")) return &P->energy;
-    return NULL;
-}
-/* R7: unused static helpers cost_count_in_source / cost_move_from_source deleted. */
 
 /* ?? the choice_condition cost's answer side ????????????????????????????????
     Rust: handle_choice_condition (choice/target.rs:498-557) reads the pending
