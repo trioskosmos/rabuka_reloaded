@@ -3251,7 +3251,18 @@ static void rb_move_cards_core(GameState *g, int actor,
                                const char *state_change, const char *target,
                                RbMoveCause cause, int trigger_auto) {
     if (!g || !moved_cards || n_moved <= 0) return;
-    if (!source || strcmp(source, "revealed_cards") != 0)
+    /* util.rs:244 purges a reveal snapshot only when the card was physically
+       moved out of a zone (move_cards / atomic_take_for_transfer). A card
+       resolved from the transient looked_at buffer (or already sitting in
+       revealed_cards) has no physical source removal, so its reveal snapshot
+       survives — e.g. reveal_until_live_card followed by move_cards
+       source=looked_at keeps the live card in revealed_cards. */
+    int transient_source =
+        source &&
+        (!strcmp(source, "revealed_cards") ||
+         !strcmp(source, "looked_at") ||
+         !strcmp(source, "looked_at_remaining"));
+    if (!transient_source)
         for (int i = 0; i < n_moved; i++)
             rb_purge_revealed_snapshot(g, moved_cards[i]);
     if (cause == RB_MOVE_CAUSE_EFFECT && source && destination &&

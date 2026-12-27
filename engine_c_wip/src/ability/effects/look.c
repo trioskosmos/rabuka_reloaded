@@ -867,22 +867,40 @@ int rb_look_take_answer_rejected(GameState *g)
     return r;
 }
 
-static int look_per_group_ok(const int *selected, int n_selected, int max_per_group)
+static const char *look_card_series_name(int cid)
 {
-    if (max_per_group <= 0 || n_selected <= 1) return 1;
-    const char *series[MAX_LOOKED];
-    int n_series = 0;
-    for (int i = 0; i < n_selected; i++) {
-        Card c;
-        if (!rb_decode_card_by_index((uint32_t)selected[i], &c)) continue;
-        const char *name = c.series_idx ? rb_card_string(c.series_idx) : NULL;
-        rb_free_card(&c);
-        if (name && *name) series[n_series++] = name;
+    Card c;
+    if (!rb_decode_card_by_index((uint32_t)cid, &c)) return NULL;
+    const char *name = c.series_idx ? rb_card_string(c.series_idx) : NULL;
+    rb_free_card(&c);
+    return (name && *name) ? name : NULL;
+}
+
+static int look_series_count(const char *series, const int *cards, int n)
+{
+    int count = 0;
+    if (!series) return 0;
+    for (int i = 0; i < n; i++) {
+        const char *s = look_card_series_name(cards[i]);
+        if (s && !strcmp(s, series)) count++;
     }
-    for (int i = 0; i < n_series; i++) {
-        int count = 0;
-        for (int k = 0; k < n_series; k++)
-            if (!strcmp(series[k], series[i])) count++;
+    return count;
+}
+
+/* move/handlers.rs:901-924 — the cap is seeded from the cumulative tally of
+   earlier answers of this look, then this answer's picks are added. */
+static int look_per_group_ok(const int *selected, int n_selected, int max_per_group,
+                             const int *prior, int n_prior)
+{
+    if (max_per_group <= 0) return 1;
+    for (int i = 0; i < n_selected; i++) {
+        const char *series = look_card_series_name(selected[i]);
+        if (!series) continue;
+        int count = look_series_count(series, prior, n_prior);
+        for (int k = 0; k < n_selected; k++) {
+            const char *sk = look_card_series_name(selected[k]);
+            if (sk && !strcmp(sk, series)) count++;
+        }
         if (count > max_per_group) return 0;
     }
     return 1;
@@ -1105,39 +1123,10 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
         selected_flags[index] = 1;
         selected[n_selected++] = cid;
     }
-    if (is_select && g->look_tx.pool_select_offered && g->look_tx.pending_select) {
-        const char *mpg_text = rb_effect_extra(g->look_tx.pending_select, "per_group_count");
-        if (mpg_text && *mpg_text && !look_per_group_ok(selected, n_selected, atoi(mpg_text))) {
-            /* The whole answer is rejected and NOTHING moves: the pool and every
-               card stay where the look put them, and the ability terminates
-               (Rust's Err unwinds the resolution). The old code only zeroed
-               n_selected and kept going, which dropped the rejected cards out
-               of the pool (they were flagged selected) without placing them. */
-            if (rb_ability_debug_enabled())
-                RB_DEBUG_LOG( "[LOOK_PER_GROUP_REJECT] mpg=%s n=%d\n", mpg_text, n_selected);
-            g->look_tx.answer_rejected = 1;
-            look_clear_select(g);
-            g->look_tx.pool_select_offered = 0;
-            return;
-        }
-    }
-    /* choice/select_card.rs:1177-1183 -- a looked-at select whose select action
-       carries `reveal` first REVEALS the picked cards:
-           if select_action_entry.reveal_any().unwrap_or(false) {
-               self.reveal_selected_looked_at(gs, &valid);
-           }
-       and reveal_selected_looked_at (choice/mod.rs:307-325) pushes each into
-       gs.revealed_cards. Without it the followup's `cost_from_revealed`
-       (change_state.rs:505-512 reads gs.revealed_cards.first()) saw an EMPTY
-       pool and applied no cost bound: LL-bp4-001-R＋ waited every opponent
-       member instead of only those at or below the chosen card's cost. */
-    /* choice/select_card.rs:1177-1183 gates reveal on the SELECT ACTION's
-       `reveal_any()`, NOT on the Choice's `is_reveal` flag. Rust's looked-at
-       re-prompt (move/handlers.rs:1180-1217) builds a fresh Choice without
-       `.is_reveal(true)`, so gating on pending.is_reveal here dropped the
-       reveal for every answer after the first (you_ability_select_multiple_cards:
-       REV stopped growing at 1 while three picks reached hand). Read the parked
-       select action directly, which survives every re-prompt. */
+    /* choice/select_card.rs:1177-1186 — reveal_selected_looked_at runs BEFORE
+       handle_select_cards_looked_at validates per-group, so a rejected answer
+       still leaves its picked cards in revealed_cards (and the ability
+       terminates). */
     const AbilityEffect *reveal_sel = (is_select && g->look_tx.pool_select_offered)
                                           ? g->look_tx.pending_select
                                           : NULL;
@@ -1147,6 +1136,39 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
             rb_look_note_reveal_taken(g, selected[i]);
         }
     }
+    if (is_select && g->look_tx.pool_select_offered && g->look_tx.pending_select) {
+        const char *mpg_text = rb_effect_extra(g->look_tx.pending_select, "per_group_count");
+        if (mpg_text && *mpg_text) {
+            int prior = pool->taken;
+            if (prior < 0) prior = 0;
+            if (prior > g->n_selected_cards) prior = g->n_selected_cards;
+            const int *hist = g->selected_cards + (g->n_selected_cards - prior);
+            if (!look_per_group_ok(selected, n_selected, atoi(mpg_text), hist, prior)) {
+                /* The whole answer is rejected and NOTHING moves: the pool and every
+                   card stay where the look put them, and the ability terminates
+                   (Rust's Err unwinds the resolution). */
+                if (rb_ability_debug_enabled())
+                    RB_DEBUG_LOG( "[LOOK_PER_GROUP_REJECT] mpg=%s n=%d\n", mpg_text, n_selected);
+                g->look_tx.answer_rejected = 1;
+                look_clear_select(g);
+                g->look_tx.pool_select_offered = 0;
+                return;
+            }
+        }
+    }
+    /* move/handlers.rs:1084 — the picks of EVERY answer join selection.moved_cards
+       before a re-prompt returns. */
+    if (is_select) {
+        for (int i = 0; i < n_selected; i++) {
+            if (g->n_selected_cards < RB_MAX_RECENTLY_MOVED)
+                g->selected_cards[g->n_selected_cards++] = selected[i];
+            if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED)
+                g->recently_moved[g->n_recently_moved++] = selected[i];
+        }
+    }
+    /* choice/select_card.rs:1177-1183 -- a looked-at select whose select action
+       carries `reveal` first REVEALS the picked cards before the per-group
+       validation above (see the moved block near the selection). */
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_ARRAY(int, remainder, MAX_LOOKED);
     if (!remainder) return;
@@ -1346,8 +1368,23 @@ const char *remainder_zone = remainder_destination && *remainder_destination
         int filtered[MAX_LOOKED];
 #endif
         int n_filtered = 0;
-        for (int i = 0; i < n_remainder; i++)
-            if (look_select_matches(g, sel, remainder[i])) filtered[n_filtered++] = i;
+        const char *mpg_text2 = sel ? rb_effect_extra(sel, "per_group_count") : NULL;
+        int mpg2 = (mpg_text2 && *mpg_text2) ? atoi(mpg_text2) : 0;
+        int sel_start = g->n_selected_cards - cumulative;
+        if (sel_start < 0) sel_start = 0;
+        for (int i = 0; i < n_remainder; i++) {
+            if (!look_select_matches(g, sel, remainder[i])) continue;
+            /* handlers.rs:1134-1160 — per-group cap excludes series already taken
+               up to max_per_group (earlier answers + this answer). */
+            if (mpg2 > 0) {
+                const char *series = look_card_series_name(remainder[i]);
+                if (series &&
+                    look_series_count(series, g->selected_cards + sel_start,
+                                      g->n_selected_cards - sel_start) >= mpg2)
+                    continue;
+            }
+            filtered[n_filtered++] = i;
+        }
         /* handlers.rs:1167-1168 remaining_selections =
            (max_select - cumulative_taken).min(remaining_indices.len()) */
         int offer = look_select_max_count(sel, cumulative, n_remainder) - cumulative;
@@ -1384,14 +1421,6 @@ const char *remainder_zone = remainder_destination && *remainder_destination
         look_place_stage(player, remainder, n_remainder);
     } else {
         look_append_cards(&player->discard, remainder, n_remainder);
-    }
-    if (is_select) {
-        for (int i = 0; i < n_selected; i++) {
-            if (g->n_selected_cards < RB_MAX_RECENTLY_MOVED)
-                g->selected_cards[g->n_selected_cards++] = selected[i];
-            if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED)
-                g->recently_moved[g->n_recently_moved++] = selected[i];
-        }
     }
     for (int i = 0; i < n_remainder; i++)
         if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED)
