@@ -202,6 +202,31 @@ static const char *cost_card_type_any(const AbilityEffect *e) {
     return (e && e->card_type_field[0]) ? e->card_type_field : NULL;
 }
 
+/* Rust `cost.cost_values_any()`: an Option<Vec<u8>> decoded from the wire key
+   `cost_values` (effect_decoder_gen.rs:130). The C decoder stores it in the
+   typed filter_cost_values field (vm.c:863-864) and does NOT retain it as an
+   extras row, so reading rb_effect_extra("cost_values") always saw NULL and
+   every reveal cost matched every hand card. */
+static int cost_values_any(const AbilityEffect *e, int *out, int max) {
+    if (!e || !out || max <= 0) return 0;
+    int n = 0;
+    if (e->n_filter_cost_values > 0) {
+        for (int i = 0; i < e->n_filter_cost_values && n < max; i++)
+            out[n++] = e->filter_cost_values[i];
+        return n;
+    }
+    const char *csv = rb_effect_extra(e, "cost_values");
+    if (!csv || !*csv) return 0;
+    char vbuf[256];
+    snprintf(vbuf, sizeof vbuf, "%s", csv);
+    char *tok = strtok(vbuf, ",");
+    while (tok && n < max) {
+        out[n++] = atoi(tok);
+        tok = strtok(NULL, ",");
+    }
+    return n;
+}
+
 /* ── cost_distinct_type -- Rust `cost.distinct_any()` ────────────────────────
    core/card.rs:1977-1979:
        pub fn distinct_any(&self) -> Option<DistinctType> {
@@ -1145,6 +1170,47 @@ static int validate_leaf_cost_for(const GameState *g, int actor,
                                   const AbilityEffect *cost,
                                   int activating_card) {
     if (rb_effect_action_type(cost) == RB_ACTION_CHOICE_CONDITION) return 1;
+    if (cost_is_reveal(cost)) {
+        /* handlers.rs:477-510: only a MANDATORY fixed-count hand reveal can be
+           refused up front. Optional / max / any_number / count-less / self
+           reveals resolve at pay time (auto-decline or count-0 choice). */
+        int optional = cost->is_optional || eff_bool(cost, "optional", 0);
+        int is_max = eff_bool(cost, "max", 0);
+        int any_number = eff_bool(cost, "any_number", 0);
+        int self_cost = eff_bool(cost, "self_cost", 0);
+        const char *source = rb_effect_source_str(cost);
+        if (optional || is_max || any_number || self_cost || cost->count < 0 ||
+            !source || strcmp(source, "hand") != 0)
+            return 1;
+        int aid = (activating_card == RB_ACTIVATING_DERIVED)
+                      ? cost_self_activating_card(g) : activating_card;
+        const char *target = cost->target ? cost->target : "self";
+        int tpl = cost_resolve_player_seat(g, target, aid, actor);
+        const RbPlayer *P = &g->p[tpl];
+        const char *card_type = cost_card_type_any(cost);
+        const char *group_names = rb_effect_extra(cost, "group_names");
+        int vals[16];
+        int nvals = cost_values_any(cost, vals, 16);
+        int available = 0;
+        for (int i = 0; i < P->hand.n; i++) {
+            int cid = P->hand.cards[i];
+            if (card_type && *card_type && !rb_card_matches_type(cid, card_type)) continue;
+            if (nvals > 0) {
+                Card c;
+                if (!rb_decode_card_by_index((uint32_t)cid, &c)) continue;
+                int face = c.cost ? (int)c.cost : rb_card_get_score(&c);
+                rb_free_card(&c);
+                int found = 0;
+                for (int v = 0; v < nvals; v++) if (face == vals[v]) { found = 1; break; }
+                if (!found) continue;
+            }
+            if (group_names && *group_names && !card_matches_any_group(cid, group_names))
+                continue;
+            available++;
+        }
+        if (available < cost->count) return 0;
+        return 1;
+    }
     if (cost_is_move_cards(cost)) {
         const char *src = rb_effect_source_str(cost) ? rb_effect_source_str(cost) : "";
         int count = cost->count > 0 ? cost->count : 1;
@@ -1232,6 +1298,15 @@ static int validate_leaf_cost_for(const GameState *g, int actor,
                means the cost cannot be paid. */
             if (n == 0) return 0;
         }
+        return 1;
+    }
+    if (cost_is_place_energy_under_member(cost)) {
+        int count = cost->count >= 0 ? cost->count : 1;
+        const char *target = cost->target ? cost->target : "self";
+        int aid = (activating_card == RB_ACTIVATING_DERIVED)
+                      ? cost_self_activating_card(g) : activating_card;
+        int tpl = cost_resolve_player_seat(g, target, aid, actor);
+        if ((int)g->p[tpl].energy.n < count) return 0;
         return 1;
     }
     return 1;
@@ -1669,8 +1744,9 @@ static void cost_park(GameState *g, const AbilityEffect *cost) {
 
 static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cost) {
     const char *source = rb_effect_source_str(cost) ? rb_effect_source_str(cost) : "";
-    fprintf(stderr, "[PAY_MC] src='%s' count=%d hand=%d optional=%d\n",
-            source, cost->count, g->p[actor].hand.n, cost->is_optional);
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[PAY_MC] src='%s' count=%d hand=%d optional=%d\n",
+                source, cost->count, g->p[actor].hand.n, cost->is_optional);
     int is_any_number = eff_bool(cost, "any_number", 0);
     /* handlers.rs:786 `let count = cost.count.unwrap_or(1) as usize;`
        `unwrap_or(1)` supplies the default ONLY when the field is ABSENT, so an
@@ -2347,13 +2423,15 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
                     g->cost_tx.deferred_host = host;
                 }
                 had_binary_auto_pay = 1;
-                fprintf(stderr, "[SEQ_COST] i=%d action=%s opt=%d DEFERRED\n",
-                        i, rb_effect_action_str(sub) ? rb_effect_action_str(sub) : "-", sub->is_optional);
+                if (getenv("RB_MOVE_DEBUG"))
+                    fprintf(stderr, "[SEQ_COST] i=%d action=%s opt=%d DEFERRED\n",
+                            i, rb_effect_action_str(sub) ? rb_effect_action_str(sub) : "-", sub->is_optional);
             } else {
                 int ok = pay_cost_inner_from(g, actor, sub, -1);
-                fprintf(stderr, "[SEQ_COST] i=%d action=%s opt=%d ok=%d pending=%d\n",
-                        i, rb_effect_action_str(sub) ? rb_effect_action_str(sub) : "-", sub->is_optional, ok,
-                        g->queue.has_pending);
+                if (getenv("RB_MOVE_DEBUG"))
+                    fprintf(stderr, "[SEQ_COST] i=%d action=%s opt=%d ok=%d pending=%d\n",
+                            i, rb_effect_action_str(sub) ? rb_effect_action_str(sub) : "-", sub->is_optional, ok,
+                            g->queue.has_pending);
                 if (!ok) return 0;
             }
             /* Update cost_paid_index on the current queue entry */
@@ -2566,25 +2644,23 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
         int card_ids[RB_MAX_HAND];
         int n_ids = 0;
         int optional = eff_bool(cost, "optional", 0);
+        int self_reveal = eff_bool(cost, "self_cost", 0);
 
         /* Hoisted out of the hand block so the PROMPT can carry them
            (handlers.rs:1306 `.cost_values(...)`). */
         int has_cost_values = 0;
         int vals[16], nvals = 0;
-        if (!strcmp(source, "hand")) {
-            const char *cost_values = rb_effect_extra(cost, "cost_values");
+        if (self_reveal) {
+            /* handlers.rs:129-133: 「このカードを手札から公開する」 names the
+               activating card itself; the encoder carries `self_cost`, not an
+               explicit count. The card must actually be in that hand. */
+            int self_card = cost_self_activating_card(g);
+            for (int i = 0; self_card >= 0 && i < P->hand.n; i++)
+                if (P->hand.cards[i] == self_card) { card_ids[n_ids++] = self_card; break; }
+        } else if (!strcmp(source, "hand")) {
             const char *group_names_cost = rb_effect_extra(cost, "group_names");
-            has_cost_values = cost_values && *cost_values;
-            if (has_cost_values) {
-                char vbuf[256];
-                strncpy(vbuf, cost_values, sizeof(vbuf) - 1);
-                vbuf[sizeof(vbuf) - 1] = '\0';
-                char *tok = strtok(vbuf, ",");
-                while (tok && nvals < 16) {
-                    vals[nvals++] = atoi(tok);
-                    tok = strtok(NULL, ",");
-                }
-            }
+            nvals = cost_values_any(cost, vals, 16);
+            has_cost_values = nvals > 0;
             for (int i = 0; i < P->hand.n && n_ids < RB_MAX_HAND; i++) {
                 int cid = P->hand.cards[i];
                 int match = 1;
@@ -2620,8 +2696,8 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
                     card_ids[j] = card_ids[--n_ids];
                 } else j++;
 
-        int has_explicit_count = cost->count > 0;
-        int explicit_count = cost->count > 0 ? cost->count : 1;
+        int has_explicit_count = self_reveal || cost->count > 0;
+        int explicit_count = self_reveal ? 1 : (cost->count > 0 ? cost->count : 1);
         if (getenv("RB_COST_DEBUG"))
             fprintf(stderr, "[REVEAL_COST] n_ids=%d count=%d optional=%d ctype=%s\n",
                     n_ids, explicit_count, optional, card_type ? card_type : "-");
@@ -2695,6 +2771,18 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
         pending->count = has_explicit_count ? explicit_count : 0;
         pending->allow_skip = 1;
         pending->route = RB_ROUTE_SELECT_CARDS;
+        /* handlers.rs:2038 `.is_reveal(true)` — this flag is what routes the
+           answer to handle_reveal_selection (choice.rs:981). A queue-backed
+           resolution has an entry so rb_entry_effect(g) locates the consuming
+           effect; the queue-less inline debut path has no entry, and there the
+           cost-reveal answer arm is the only one that can publish
+           selected_cards. Keep the flag only where the reveal handler can see
+           its effect. When the cost carries printed `cost_values` (handlers.rs
+           :1289-1314) the answer must go through the cost-reveal arm, which is
+           the one that rejects cards outside those values; route those there
+           by leaving is_reveal clear. */
+        pending->is_reveal = ((!optional || g->queue.n_entries > 0) && nvals == 0) ? 1 : 0;
+        snprintf(pending->target_player_id, sizeof(pending->target_player_id), "%s", target);
         strncpy(pending->description, "Select cards to reveal from hand",
                 sizeof(pending->description) - 1);
         if (card_type && *card_type)

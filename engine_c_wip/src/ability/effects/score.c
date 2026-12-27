@@ -271,8 +271,15 @@ static int sc_apply_distinct(int *ids, int n) {
 static int score_per_unit_count(const GameState *gs, int pl, const RbCardFilter *filter,
                                 const char *zone, const char *heart_colors,
                                 const char *per_unit_heart_colors,
-                                const char *state_filter) {
+                                const char *state_filter,
+                                const char *per_unit_source) {
     const RbPlayer *P = &gs->p[pl];
+
+    /* score.rs:130-138 -- 「これによりウェイトにしたメンバー1人につき」 counts
+       the members waited BY THIS COST (last_cost_waited_members), not a stage
+       tally: a non-虹ヶ咲 member on stage must not inflate the count. */
+    if (per_unit_source && !strcmp(per_unit_source, "this_cost_waited"))
+        return gs->n_last_cost_waited_members;
 
     /* score.rs:52-100 / :169-173 -- 「余剰ハートの heart02 2つにつき」 counts
        SURPLUS HEARTS, which are not cards: no zone tally can see them. The
@@ -343,8 +350,10 @@ static int score_per_unit_count(const GameState *gs, int pl, const RbCardFilter 
         int pool[RB_MAX_ZONE]; int np = 0;
         for (int i = 0; i < RB_STAGE_SIZE && np < RB_MAX_ZONE; i++)
             if (P->stage[i] != RB_EMPTY_SLOT) pool[np++] = P->stage[i];
-        for (int i = 0; i < gs->n_revealed && np < RB_MAX_ZONE; i++)
+        for (int i = 0; i < gs->n_revealed && np < RB_MAX_ZONE; i++) {
+            if (rb_revealed_owner_at(gs, i) != pl) continue;
             pool[np++] = gs->revealed_cards[i];
+        }
         int keep2[RB_MAX_ZONE]; int nk2 = 0;
         for (int i = 0; i < np; i++) {
             if (!sc_matches(filter, pool[i])) continue;
@@ -374,6 +383,7 @@ static int score_per_unit_count(const GameState *gs, int pl, const RbCardFilter 
     if (zone && !strcmp(zone, "revealed_cards")) {
         int keep[RB_MAX_ZONE]; int nk = 0;
         for (int i = 0; i < gs->n_revealed && nk < RB_MAX_ZONE; i++) {
+            if (rb_revealed_owner_at(gs, i) != pl) continue;
             int cid = gs->revealed_cards[i];
             if (!sc_matches(filter, cid)) continue;
             if (heart_colors && *heart_colors &&
@@ -581,7 +591,8 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
             int matching_count = score_per_unit_count(gs, owner, &sf, zone,
                                                       heart_colors,
                                                       rb_effect_extra(e, "per_unit_heart_colors"),
-                                                      state_filter);
+                                                      state_filter,
+                                                      rb_effect_extra(e, "per_unit_source"));
             int units = matching_count / per_unit_count_val;
             if (cap > 0 && units > cap) units = cap;
             effective_value = value * units;
@@ -630,7 +641,8 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
         int matching_count = score_per_unit_count(gs, owner, &sf, zone,
                                                   heart_colors,
                                                   rb_effect_extra(e, "per_unit_heart_colors"),
-                                                  state_filter);
+                                                  state_filter,
+                                                  rb_effect_extra(e, "per_unit_source"));
         int units = matching_count / per_unit_count_val;
         if (cap > 0 && units > cap) units = cap;
         final_value = value * units;                                /* score.rs:249 */

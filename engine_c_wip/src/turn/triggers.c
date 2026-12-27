@@ -1588,6 +1588,8 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
             for (int ri = 0; ri < n_rec; ri++) {
                 int rc = recipients[ri];
                 if (rb_is_all_heart_type(e)) {
+                    if (getenv("RB_MOVE_DEBUG"))
+                        fprintf(stderr, "[CONST_HEART_ALL] cid=%d cnt=%d\n", rc, cnt);
                     rb_mods_add_heart(&g->mods, rc, RB_HEART_PINK, cnt);
                     if(!acc) rb_si16_add(&g->mods.constant_heart, rb_modkey2(rc, RB_HEART_PINK), cnt, 0);
                     if(acc) acc->heart[RB_HEART_PINK]+=cnt;
@@ -1596,6 +1598,9 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                     int cols[16];
                     int ncols = const_heart_color_list(hcl, cols, 16);
                     int per_entry = (ncols > 0) ? (cnt / ncols) : 0;
+                    if (getenv("RB_MOVE_DEBUG"))
+                        fprintf(stderr, "[CONST_HEART_COLS] cid=%d hcl=%s ncols=%d cnt=%d\n",
+                                rc, hcl ? hcl : "-", ncols, cnt);
                     for (int ci = 0; ci < ncols; ci++) {
                         int col = cols[ci];
                         rb_mods_add_heart(&g->mods, rc, col, per_entry);

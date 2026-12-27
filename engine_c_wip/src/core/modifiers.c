@@ -2066,38 +2066,68 @@ static const char *cost_group_name_first(const char *group_names, char *buf, siz
     return buf;
 }
 
-static int cost_per_unit_count(const GameState *g, int pl, const AbilityEffect *e) {
+static int cost_per_unit_count(const GameState *g, int pl, const AbilityEffect *e,
+                               int host_cid) {
     /* modifiers.rs:2694-2705 -- `per_unit_aggregate: "distinct_cost"` routes to
        hearts.rs:61-87 distinct_cost_units: DISTINCT EFFECTIVE COSTS among the
-       under-member stack, not a card tally. The cost pass's zone table has no
-       host id, so the stack is flattened across the seat exactly as the
-       existing under_member arm below does. */
+       HOST-SCOPED under-member stack, filtered by the effect's filter. */
     const char *agg = rb_effect_extra(e, "per_unit_aggregate");
     if (agg && !strcmp(agg, "distinct_cost")) {
+        const char *zone = rb_constant_per_unit_zone(e);
+        int cards[RB_MAX_ZONE];
+        int m = 0;
+        if (zone && !strcmp(zone, "under_member")) {
+            int slot = -1;
+            if (host_cid >= 0) {
+                for (int s = 0; s < RB_STAGE_SIZE; s++)
+                    if (g->p[pl].stage[s] == host_cid) { slot = s; break; }
+            }
+            if (slot >= 0) {
+                const RbBag *b = &g->p[pl].under_cards[slot];
+                for (int i = 0; i < b->n && m < RB_MAX_ZONE; i++)
+                    cards[m++] = b->cards[i];
+            } else {
+                for (int s = 0; s < RB_STAGE_SIZE; s++) {
+                    const RbBag *b = &g->p[pl].under_cards[s];
+                    for (int i = 0; i < b->n && m < RB_MAX_ZONE; i++)
+                        cards[m++] = b->cards[i];
+                }
+            }
+        } else if (zone) {
+            m = rb_zone_cards(g, pl, zone, cards, RB_MAX_ZONE);
+        }
 #ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_ARRAY(int, under, RB_STAGE_SIZE * 16);
-        RB_TIGHT_HEAP_ARRAY(int, host, RB_STAGE_SIZE * 16);
-        RB_TIGHT_HEAP_ARRAY(int, seen, RB_STAGE_SIZE * 16);
-        if (!under || !host || !seen) return 0;
+        RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
+        if (!f_heap) return 0;
+#define f (*f_heap)
 #else
-        int under[RB_STAGE_SIZE * 16];
-        int host[RB_STAGE_SIZE * 16];
-        int seen[RB_STAGE_SIZE * 16];
+        RbCardFilter f;
 #endif
-        int m = rb_stage_under_cards_with_hosts(&g->p[pl], under, host,
-                                                 RB_STAGE_SIZE * 16);
+        rb_effect_filter_subset(e, &f);
+        f.exclude_self_id = host_cid;
+        f.has_exclude_self = (host_cid >= 0);
+        if (f.has_exclude_self) f.has_filter = 1;
+        int seen[RB_MAX_ZONE];
         int n_seen = 0;
         for (int i = 0; i < m; i++) {
-            if (!rb_card_is_member(under[i])) continue;
+            int cid = cards[i];
+            int one = cid;
+            int tmp = -1;
+            if (rb_matching_ids(&f, &one, 1, &tmp, 1) != 1) continue;
             Card c;
-            if (!rb_decode_card_by_index((uint32_t)under[i], &c)) continue;
-            int eff = c.cost + rb_mods_get_cost((RbMods *)&g->mods, under[i]);
+            if (!rb_decode_card_by_index((uint32_t)cid, &c)) continue;
+            int addv = rb_mods_get_cost((RbMods *)&g->mods, cid);
+            int setv = rb_mods_get_cost_set((RbMods *)&g->mods, cid);
+            int eff = (setv != 0 ? setv : (int)c.cost) + addv;
             rb_free_card(&c);
             if (eff < 0) eff = 0;
             int dup = 0;
             for (int j = 0; j < n_seen; j++) if (seen[j] == eff) { dup = 1; break; }
-            if (!dup && n_seen < RB_STAGE_SIZE * 16) seen[n_seen++] = eff;
+            if (!dup && n_seen < RB_MAX_ZONE) seen[n_seen++] = eff;
         }
+#ifdef RB_PROFILE_TIGHT
+#undef f
+#endif
         return n_seen;
     }
     const char *per_unit_loc = rb_effect_extra(e, "per_unit_location");
@@ -2212,7 +2242,7 @@ static void cost_apply_leaf(GameState *g, int pl, int cid,
     if (e->per_unit > 0 || cost_extra_flag(e, "per_unit")) pu = e;
     else if (wrapper && (wrapper->per_unit > 0 || cost_extra_flag(wrapper, "per_unit"))) pu = wrapper;
     if (pu) {
-        int count = cost_per_unit_count(g, pl, pu);
+        int count = cost_per_unit_count(g, pl, pu, cid);
         if (cost_extra_flag(pu, "exclude_self") && count > 0) count--;
         /* modifiers.rs:1569 `effect.per_unit_count_any().unwrap_or(1)`.
          * `per_unit_count_any()` is `filter_u8_getter!` (card.rs:1800-1805) —

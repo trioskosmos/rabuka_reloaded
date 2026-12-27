@@ -586,6 +586,14 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
                 e->child[i] &&
                 (rb_effect_action_type(e->child[i]) == RB_ACTION_SEQUENTIAL_COST ||
                  rb_effect_action_type(e->child[i]) == RB_ACTION_CHOICE_CONDITION ||
+                 /* A reveal cost ("手札のコストが10か20のメンバーカードを1枚公開する")
+                    is a COST, not an effect: Rust pays it through pay_cost_reveal
+                    (handlers.rs:1952-2042), which selects/filters the candidates
+                    and populates selected_cards so the followup move sees the
+                    revealed card (PL!SP-bp7-003 ab#2). Dispatching it as an
+                    effect ran rb_effect_reveal instead: no cost_paid, no
+                    selected_cards, so the move step had n=0. */
+                 rb_effect_action_type(e->child[i]) == RB_ACTION_REVEAL ||
                  /* change_state joined: Rust pays an activation ChangeState
                     through pay_cost_change_state (handlers.rs:2076), whose
                     exact-count guard raises a SelectCard when more members than

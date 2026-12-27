@@ -360,7 +360,6 @@ int rb_executor_execute(GameState *g, int actor, AbilityEffect *effect, int host
         result = rb_effect_draw_card(g, actor, effect, host_cid);
         break;
     case RB_ACTION_DRAW_UNTIL_COUNT:
-        fprintf(stderr, "[EXECUTOR_DRAW_UNTIL] actor=%d ptr=%p\n", actor, (void *)effect);
         rb_effect_draw_until_count(g, actor, effect);
         break;
     case RB_ACTION_MOVE_CARDS:
