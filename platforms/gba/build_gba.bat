@@ -39,13 +39,26 @@ if not defined CARGO_TARGET_DIR set "CARGO_TARGET_DIR=%~dp0target"
 
 REM build-std provides target-specific core/alloc. Must be invoked with the
 REM explicit -Z flags; the config in .cargo\config.toml handles target + gba.ld.
-REM Host link fix: if MSVC link.exe is missing (no Build Tools), use the GNU
-REM nightly host which uses gcc/ld instead.
-where link.exe >nul 2>&1
-if %errorlevel% neq 0 (
-  echo [INFO] MSVC link.exe not found, using GNU toolchain for host build
+REM Host linker: prefer the MSVC nightly when Visual Studio Build Tools are
+REM installed (rustc finds Build Tools' own link.exe/LIB even when link.exe is
+REM not on PATH); only fall back to the GNU nightly host when no VS/MSVC exists.
+set "PF86=%ProgramFiles(x86)%"
+set "PF=%ProgramFiles%"
+set "VS_MSVC="
+for %%R in ("%PF86%\Microsoft Visual Studio" "%PF%\Microsoft Visual Studio") do (
+  if exist "%%~R" for /d %%V in ("%%~R\*") do (
+    if not defined VS_MSVC for /d %%E in ("%%~V\*") do (
+      if not defined VS_MSVC if exist "%%~E\VC\Tools\MSVC" set "VS_MSVC=%%~E"
+    )
+  )
+)
+if not defined VS_MSVC (
+  echo [INFO] Visual Studio Build Tools not found, using GNU toolchain for host build
+  rustup toolchain list 2>nul | findstr /c:"nightly-x86_64-pc-windows-gnu" >nul
+  if errorlevel 1 rustup toolchain install nightly-x86_64-pc-windows-gnu --no-self-update
   cargo +nightly-x86_64-pc-windows-gnu build --release -Z build-std=core,alloc -Zbuild-std-features=compiler-builtins-mem
 ) else (
+  rustup component add rust-src --toolchain nightly-x86_64-pc-windows-msvc >nul 2>&1
   cargo +nightly build --release -Z build-std=core,alloc -Zbuild-std-features=compiler-builtins-mem
 )
 if errorlevel 1 (

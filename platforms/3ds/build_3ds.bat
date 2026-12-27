@@ -44,23 +44,19 @@ set DEVKITPRO=C:\devkitPro
 set DEVKITARM=%DEVKITPRO%\devkitARM
 set "PATH=%DEVKITARM%\bin;%DEVKITPRO%\tools\bin;%PATH%"
 
-echo [2/7] Checking Rust nightly (pinned to nightly-2025-08-15 for 3DS)...
-REM Use where with full path to avoid msys2 link.exe shadowing
-where "%SystemRoot%\System32\link.exe" >nul 2>&1
-if %errorlevel% neq 0 (
-  echo [2/7] MSVC link.exe not found, using GNU host toolchain
-  rustup toolchain list 2>nul | findstr /c:"nightly-2025-08-15-x86_64-pc-windows-gnu" >nul
-  if %errorlevel% neq 0 ( rustup toolchain install nightly-2025-08-15-x86_64-pc-windows-gnu --no-self-update )
-  rustup component add rust-src --toolchain nightly-2025-08-15-x86_64-pc-windows-gnu 2>nul
-  set "CARGO_3DS_TOOLCHAIN=+nightly-2025-08-15-x86_64-pc-windows-gnu"
-  set "USE_GNU_TOOLCHAIN=1"
-) else (
-  rustup toolchain list 2>nul | findstr /c:"nightly-2025-08-15" >nul
-  if %errorlevel% neq 0 ( rustup toolchain install nightly-2025-08-15 )
-  rustup component add rust-src --toolchain nightly-2025-08-15-x86_64-pc-windows-msvc 2>nul
-  set "CARGO_3DS_TOOLCHAIN=+nightly-2025-08-15-x86_64-pc-windows-msvc"
-  set "USE_GNU_TOOLCHAIN=0"
-)
+echo [2/7] Checking Rust nightly-2025-08-15 (GNU host) + rust-src...
+REM 3DS is pinned to nightly-2025-08-15 x86_64-pc-windows-gnu (the toolchain
+REM that produced the working 3DS builds - see 3ds_build_log.txt):
+REM  - current nightly fails compiling std for armv6k-nintendo-3ds from
+REM    rust-src ("cannot find value AT_FDCWD in crate libc")
+REM  - the MSVC-host 2025-08-15 nightly cannot find VS Build Tools' link.exe on
+REM    this machine (Build Tools has no vcvarsall.bat), so host build scripts
+REM    fail with "linker `link.exe` not found"
+rustup toolchain list 2>nul | findstr /c:"nightly-2025-08-15-x86_64-pc-windows-gnu" >nul
+if errorlevel 1 rustup toolchain install nightly-2025-08-15-x86_64-pc-windows-gnu --no-self-update
+rustup component add rust-src --toolchain nightly-2025-08-15-x86_64-pc-windows-gnu 2>nul
+set "CARGO_3DS_TOOLCHAIN=+nightly-2025-08-15-x86_64-pc-windows-gnu"
+set "USE_GNU_TOOLCHAIN=1"
 echo [2/7] Rust nightly-2025-08-15 + rust-src ready [!CARGO_3DS_TOOLCHAIN!]
 
 echo [3/7] Checking cargo-3ds...
