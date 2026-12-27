@@ -46,6 +46,8 @@ SRCS = saturn_main.c \
 	src/ability/condition.c \
 	src/ability/choice.c \
 	src/ability/choice/choice_emit.c \
+	src/ability/choice/choice_misc.c \
+	src/ability/choice/choice_reveal.c \
 	src/ability/ability_queue.c \
 	src/ability/dynamic_count.c \
 	src/ability/util.c \

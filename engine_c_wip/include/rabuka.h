@@ -69,20 +69,6 @@ typedef struct Condition {
     uint8_t      typed_valid;
 } Condition;
 
-/* Typed vector accessors (zero-allocation borrowed views into CondValue[]). */
-static inline const char *rb_cond_vec_str(const RbCondVec *vec, int i) {
-    return (vec && vec->v && i >= 0 && i < vec->n &&
-            vec->v[i].tag == RB_TAG_STR) ? vec->v[i].s : NULL;
-}
-static inline int rb_cond_vec_i(const RbCondVec *vec, int i) {
-    return (vec && vec->v && i >= 0 && i < vec->n &&
-            vec->v[i].tag == RB_TAG_I64) ? (int)vec->v[i].i : -1;
-}
-static inline struct Condition *rb_cond_vec_cond(const RbCondVec *vec, int i) {
-    return (vec && vec->v && i >= 0 && i < vec->n &&
-            (vec->v[i].tag == RB_TAG_OBJVAR || vec->v[i].tag == RB_TAG_OBJECT))
-           ? vec->v[i].cond : NULL;
-}
 /* Project fields[] into the typed mirror; called automatically by rb_cond_eval
    so synthetic and decoded conditions both get typed fields. */
 void rb_cond_project_typed(Condition *c);
@@ -5308,7 +5294,6 @@ void rb_effect_pipeline_free(RbEffectPipeline *p);
 /* ── types.rs: AbilityError ──────────────────────────────────────────── */
 void rb_ability_error_format(int err, char *out, size_t out_sz,
                              int p1, int p2, int p3, const char *detail);
-int rb_gained_ability_index(int ability_idx);
 
 /* ── types.rs: ExecutionContext / LookAndSelectStep helpers ──────────── */
 const char *rb_exec_context_kind_to_str(RbExecutionContextKind k);
