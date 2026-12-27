@@ -766,7 +766,7 @@ int any_of_matches(const struct GameState *g, const char *ct) {
         for (int i=0;i<RB_STAGE_SIZE;i++) {
             int cid=g->p[g->active].stage[i]; if (cid==RB_EMPTY_SLOT) continue;
             Card c; if(!rb_decode_card_by_index((uint32_t)cid,&c)) continue;
-            int hb = c.has_special; /* proxy: blade heart ≁Especial/blade heart flag */
+            int hb = rb_card_has_blade_heart(&c);
             rb_free_card(&c);
             if (hb) return 1;
         }

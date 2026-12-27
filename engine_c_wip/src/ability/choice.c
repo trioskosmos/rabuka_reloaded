@@ -1,6 +1,7 @@
 /* ===== AUTO-ASSEMBLED from choice.rs port fragments ===== */
 #include "rabuka.h"
 #include <string.h>
+#define RB_DEBUG_LOG(...) do { if (getenv("RB_MOVE_DEBUG")) fprintf(stderr, __VA_ARGS__); } while (0)
 
 extern int rb_complete_double_baton(GameState *g, int selected_pair);
 /* core/zones.c:305 (not in rabuka.h; state.c declares it locally the same way).
@@ -683,7 +684,7 @@ extern void rb_queue_clear_repeat_actions(GameState *g);
 extern void rb_queue_adopt_pending_action(GameState *g, AbilityEffect *next);
 int rb_queue_feed_repeat(GameState *g, int actor) {
     if (!g) return 0;
-    fprintf(stderr, "[REPEAT_FEED] pending_choice=%d list=%d cur=%d n=%d\n",
+    RB_DEBUG_LOG( "[REPEAT_FEED] pending_choice=%d list=%d cur=%d n=%d\n",
             rb_has_pending_choice(g), g->queue.pending_repeat_actions_n,
             g->queue.cur, g->queue.n_entries);
     if (rb_has_pending_choice(g)) return 0;
@@ -900,7 +901,7 @@ int rb_resolver_finalize_choice(RbAbilityResolver *self) {
             int rw_host = gs->queue.resume_host;
             if (rw_host >= 0 && e->card_id >= 0 && rw_host != e->card_id) {
                 if (getenv("RB_DRAIN_TRACE"))
-                    fprintf(stderr, "[FINALIZE_COST_PAID_SKIP] cur=%d cid=%d ab=%d host=%d\n",
+                    RB_DEBUG_LOG( "[FINALIZE_COST_PAID_SKIP] cur=%d cid=%d ab=%d host=%d\n",
                             gs->queue.cur, (int)e->card_id, (int)e->ability_idx, rw_host);
             } else {
                 e->cost_paid = 1;
@@ -1188,7 +1189,7 @@ static void choice_store_area_select(RbAbilityResolver *self, GameState *g,
     the place itself. */
 static int rb_choice_send_to_dst(GameState *g, int pl, int cid, const char *dst) {
     if (getenv("RB_TRACE_CARD") && atoi(getenv("RB_TRACE_CARD")) == cid)
-        fprintf(stderr, "[TRACE_CARD] choice_send cid=%d pl=%d dst='%s'\n",
+        RB_DEBUG_LOG( "[TRACE_CARD] choice_send cid=%d pl=%d dst='%s'\n",
                 cid, pl, dst ? dst : "-");
     /* Returns a verdict because every caller has already lifted the card out of
      * its source, so "not placed" is not neutral — it is the card deleted. Rust's
@@ -1657,7 +1658,7 @@ static int under_member_reprompt(GameState *g, int actor)
 {
     int gate = (g && g->queue.pending.count == 0 && g->queue.pending.allow_skip);
     if (!gate) {
-        if (g) fprintf(stderr, "[UNDER_REPROMPT] declined count=%d allow_skip=%d\n",
+        if (g) RB_DEBUG_LOG( "[UNDER_REPROMPT] declined count=%d allow_skip=%d\n",
                       g->queue.pending.count, g->queue.pending.allow_skip);
         return 0;
     }
@@ -2448,7 +2449,7 @@ static int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
                         (int16_t)cards[i];
             }
         }
-        fprintf(stderr, "[STAGE_SELECT_MULTI] n=%d cards=%d target=%s\n", n_sel, n_cards,
+        RB_DEBUG_LOG( "[STAGE_SELECT_MULTI] n=%d cards=%d target=%s\n", n_sel, n_cards,
                 ch->target[0] ? ch->target : "(none)");
         /* choice.rs:277-286 — this stage pick can be only the FIRST leg of a
            SequentialCost (e.g. Eri PL!-PR-023-PR ab#1's 「メンバー1人を
@@ -2635,7 +2636,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                     for (int v = 0; v < g->queue.pending.n_cost_values; v++)
                         if (face == g->queue.pending.cost_values[v]) { ok = 1; break; }
                     if (!ok) {
-                        fprintf(stderr, "[COST_VALUES_REJECT] cid=%d face=%d\n", cid, face);
+                        RB_DEBUG_LOG( "[COST_VALUES_REJECT] cid=%d face=%d\n", cid, face);
                         g->queue.has_pending = 1;
                         g->queue.state = RB_QUEUE_AWAITING_CHOICE;
                         return 1;
@@ -2685,7 +2686,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         int is_any_number = (cost_count == 0 && allow_skip);
         int moved_before = self->n_moved_cards;
         if (getenv("RB_MOVE_DEBUG"))
-            fprintf(stderr, "[HCOST] count=%d allow=%d any=%d moved=%d idx=%d skip=%d cur=%d\n",
+            RB_DEBUG_LOG( "[HCOST] count=%d allow=%d any=%d moved=%d idx=%d skip=%d cur=%d\n",
                     cost_count, allow_skip, is_any_number, self->n_moved_cards, idx,
                     was_skip, g->queue.cur);
         if (!was_skip) {
@@ -2697,7 +2698,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
 #endif
             int n = rb_zone_cards(g, actor, "hand", ids, RB_MAX_ZONE);
             if (getenv("RB_MOVE_DEBUG"))
-                fprintf(stderr, "[HCOST_ZONE] actor=%d n=%d idx=%d cur=%d n_entries=%d\n",
+                RB_DEBUG_LOG( "[HCOST_ZONE] actor=%d n=%d idx=%d cur=%d n_entries=%d\n",
                         actor, n, idx, cur, g->queue.n_entries);
             if (idx >= 0 && idx < n) {
                 int cid = ids[idx];
@@ -2896,7 +2897,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                 int cost_max_cap = g->queue.pending.max_count > 0
                                        ? g->queue.pending.max_count : 0x7fffffff;
                 if (getenv("RB_MOVE_DEBUG"))
-                    fprintf(stderr, "[HCOST_CAP] moved=%d cap=%d hand=%d\n",
+                    RB_DEBUG_LOG( "[HCOST_CAP] moved=%d cap=%d hand=%d\n",
                             rb_resolver_moved_count(g), cost_max_cap, hand_n);
                 if (rb_resolver_moved_count(g) < cost_max_cap) {
 #ifdef RB_PROFILE_TIGHT
@@ -3379,7 +3380,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                    the helper returned -1 (transport.rs:161-163). */
                 int pick_idx[1] = { idx };
                 int nm = rb_move_from_under_member(g, actor, pick_idx, 1, NULL, dst, tgt);
-                fprintf(stderr, "[UNDER_ANSWER] idx=%d cid=%d dst=%s tgt=%s nm=%d under0=%d under1=%d under2=%d\n",
+                RB_DEBUG_LOG( "[UNDER_ANSWER] idx=%d cid=%d dst=%s tgt=%s nm=%d under0=%d under1=%d under2=%d\n",
                         idx, cid, dst, tgt, nm, g->p[actor].under_cards[0].n,
                         g->p[actor].under_cards[1].n, g->p[actor].under_cards[2].n);
                 if (nm > 0) {
@@ -3772,7 +3773,7 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
 #ifdef RB_PROFILE_TIGHT
 #undef acc_used
 #endif
-        fprintf(stderr, "[HAND_ARM] mapped=%d picked_here=%d skip=%d pending_count=%d raw_count=%d n=%d n_all=%d acc=%d zone='%s'\n",
+        RB_DEBUG_LOG( "[HAND_ARM] mapped=%d picked_here=%d skip=%d pending_count=%d raw_count=%d n=%d n_all=%d acc=%d zone='%s'\n",
                 mapped, picked_here, is_skip, pending_count, g->queue.pending.count, n, n_all,
                 g->n_selected_cards, g->queue.pending.zone);
         if (n_all > 0) {
@@ -4126,7 +4127,7 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
             if (!selected_effect) selected_effect = first;
         }
     }
-    fprintf(stderr, "[REVEAL_PUB] eff=%p action=%s src=%s uses=%d n_revealed=%d\n",
+    RB_DEBUG_LOG( "[REVEAL_PUB] eff=%p action=%s src=%s uses=%d n_revealed=%d\n",
             (void *)selected_effect,
             (selected_effect && rb_effect_action_str(selected_effect)) ? rb_effect_action_str(selected_effect) : "-",
             (selected_effect && rb_effect_source_str(selected_effect)) ? rb_effect_source_str(selected_effect) : "-",
@@ -4257,7 +4258,7 @@ void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameSt
     else if (g->queue.pending.target[0]) dst = g->queue.pending.target;
     if (!dst) dst = "waitroom";
     if (getenv("RB_MOVE_DEBUG"))
-        fprintf(stderr, "[REVEAL_SEL] idx=%d n_revealed=%d dst=%s select_action=%d\n",
+        RB_DEBUG_LOG( "[REVEAL_SEL] idx=%d n_revealed=%d dst=%s select_action=%d\n",
                 idx, g->n_revealed, dst, g->queue.pending.card_type[0] != '\0');
     /* select_card.rs:907-946 -- discard the remaining revealed cards only
        when the EFFECT says discard_remaining (move/selection.rs:46 parks it
@@ -4553,7 +4554,7 @@ static int stage_choice_accepts(const GameState *g, int cid) {
    the pool the deferred target-selection effect reads back (choice.c:2574). */
 static int stage_publish_selected(GameState *g, int cid) {
     if (getenv("RB_MOVE_DEBUG"))
-        fprintf(stderr, "[SEL_PUB] cid=%d n_before=%d\n", cid, g->n_selected_cards);
+        RB_DEBUG_LOG( "[SEL_PUB] cid=%d n_before=%d\n", cid, g->n_selected_cards);
     for (int i = 0; i < g->n_selected_cards; i++)
         if (g->selected_cards[i] == cid) return 0;
     if (g->n_selected_cards >= RB_MAX_RECENTLY_MOVED) return 0;
@@ -4659,7 +4660,7 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
     int is_select = (g->queue.pending.card_type[0] != '\0') &&
                     !is_plain_move_prompt; /* proxy for is_select_action */
     if (getenv("RB_MOVE_DEBUG"))
-        fprintf(stderr, "[STAGE_ANS] intent=%d tse=%p mv_dst='%s' eff=%s ct='%s' is_select=%d target='%s'\n",
+        RB_DEBUG_LOG( "[STAGE_ANS] intent=%d tse=%p mv_dst='%s' eff=%s ct='%s' is_select=%d target='%s'\n",
                 stage_intent, (void *)g->queue.target_selection_eff,
                 g->queue.resume_move_destination,
                 (g->queue.resume_eff && rb_effect_action_str(g->queue.resume_eff))
@@ -4781,7 +4782,7 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
                Rule 9.6.3.1.3: a target that was not chosen is not selected, and
                the effects involving it are ignored. */
             if (getenv("RB_MOVE_DEBUG"))
-                fprintf(stderr, "[STAGE_SKIP] target='%s' deferred=%p pend_n=%d n_sel=%d\n",
+                RB_DEBUG_LOG( "[STAGE_SKIP] target='%s' deferred=%p pend_n=%d n_sel=%d\n",
                         g->queue.pending.target, (void *)g->queue.deferred,
                         (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
                             ? g->queue.entries[g->queue.cur].pending_actions_n : -1,
@@ -4794,7 +4795,7 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
             if (slot >= 0 && slot < RB_STAGE_SIZE) {
                 int cid = g->p[pl].stage[slot];
                 if (cid != RB_EMPTY_SLOT && cid >= 0 && stage_choice_accepts(g, cid)) {
-                    fprintf(stderr, "[STAGE_TARGET_RESULT] pick=%d slot=%d cid=%d target=%s\n",
+                    RB_DEBUG_LOG( "[STAGE_TARGET_RESULT] pick=%d slot=%d cid=%d target=%s\n",
                             idx, slot, cid, g->queue.pending.target);
                     if (self->n_selected_cards < RB_MAX_RECENTLY_MOVED)
                         self->selected_cards[self->n_selected_cards++] = cid;
@@ -4802,7 +4803,7 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
                        re-executed by the resume consumes THIS pick. */
                     stage_publish_selected(g, cid);
                 } else {
-                    fprintf(stderr, "[STAGE_TARGET_RESULT] pick=%d slot=%d rejected\n", idx, slot);
+                    RB_DEBUG_LOG( "[STAGE_TARGET_RESULT] pick=%d slot=%d rejected\n", idx, slot);
                 }
             }
         }
@@ -5220,7 +5221,7 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
                     g->queue.has_pending = 1;
                     g->queue.state = RB_QUEUE_AWAITING_CHOICE;
                     if (getenv("RB_MOVE_DEBUG"))
-                        fprintf(stderr, "[DEF_REPROMPT] stashed budget=%d rem_cards=%d fi=%d\n",
+                        RB_DEBUG_LOG( "[DEF_REPROMPT] stashed budget=%d rem_cards=%d fi=%d\n",
                                 rem, remaining, out_n);
                 }
             }
@@ -5229,13 +5230,13 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
         }
         if (r != 0) {              /* rejected: never leave the card in no zone */
             rb_waitroom_add(&g->p[seat], cid);
-            fprintf(stderr, "[DISCARD_PLACE_FAILED] cid=%d seat=%d dst='%s' — returned to the waitroom\n",
+            RB_DEBUG_LOG( "[DISCARD_PLACE_FAILED] cid=%d seat=%d dst='%s' — returned to the waitroom\n",
                     cid, seat, dst ? dst : "-");
             return 0;
         }
     } else if (!rb_choice_send_to_dst(g, seat, cid, dst)) {
         rb_waitroom_add(&g->p[seat], cid);
-        fprintf(stderr, "[DISCARD_PLACE_FAILED] cid=%d seat=%d dst='%s' — returned to the waitroom\n",
+        RB_DEBUG_LOG( "[DISCARD_PLACE_FAILED] cid=%d seat=%d dst='%s' — returned to the waitroom\n",
                 cid, seat, dst ? dst : "-");
         return 0;
     }
@@ -5401,7 +5402,7 @@ static void choice_discard_selection_indices(RbAbilityResolver *self, GameState 
     char selbuf[32];
     if (n_sel > 0) snprintf(selbuf, sizeof(selbuf), "%d", sel[0]);
     else selbuf[0] = '\0';
-    fprintf(stderr, "[DISCARD_RESULT] selected=%s n=%d count=%d reprompt=%d pz='%s' pt='%s' ptp='%s' pdesc='%s' nf=%d cl=%d clo='%s' ctot=%d ctoto='%s' grp='%s' ct='%s' route=%d\n",
+    RB_DEBUG_LOG( "[DISCARD_RESULT] selected=%s n=%d count=%d reprompt=%d pz='%s' pt='%s' ptp='%s' pdesc='%s' nf=%d cl=%d clo='%s' ctot=%d ctoto='%s' grp='%s' ct='%s' route=%d\n",
             n_sel > 0 ? selbuf : "skip", n_sel,
             g->queue.pending.count, g->queue.choice_reprompt_pending,
             g->queue.pending.zone, g->queue.pending.target, g->queue.pending.target_player_id,
@@ -5567,11 +5568,11 @@ static void choice_discard_selection_indices(RbAbilityResolver *self, GameState 
                 if (idx < 0 || idx >= n) continue;
                 int cid = ids[idx];
                 if (choice_discard_pick_legal(&ctx, cid)) picked[mapped++] = cid;
-                else fprintf(stderr, "[DISCARD_PICK_REJECTED] cid=%d idx=%d — fails the prompt's filter\n",
+                else RB_DEBUG_LOG( "[DISCARD_PICK_REJECTED] cid=%d idx=%d — fails the prompt's filter\n",
                              cid, idx);
             }
         }
-        fprintf(stderr, "[DISCARD_PICK] answering=%d n_answered=%d seat=%d first=%d available=%d count=%d mapped=%d "
+        RB_DEBUG_LOG( "[DISCARD_PICK] answering=%d n_answered=%d seat=%d first=%d available=%d count=%d mapped=%d "
                 "sub_choice=%d dst='%s' state_change='%s' p0_discard=%d p1_discard=%d\n",
                 actor, n_sel, seat, (mapped > 0 ? sel[0] : -1), n, pending_count, mapped, self->sub_choice_created,
                 dst ? dst : "-", sc ? sc : "-", g->p[0].discard.n, g->p[1].discard.n);
@@ -5652,7 +5653,7 @@ static void choice_discard_selection_indices(RbAbilityResolver *self, GameState 
                 return;
             for (int a = 0; a < mapped; a++) {
                 int done = choice_discard_move_card(self, g, seat, picked[a], dst, sc, tpid);
-                fprintf(stderr, "[DISCARD_MOVE] selected=%d of %d available=%d moved=%d destination=%s "
+                RB_DEBUG_LOG( "[DISCARD_MOVE] selected=%d of %d available=%d moved=%d destination=%s "
                         "state_change=%s seat=%d\n",
                         picked[a], mapped, n, done, dst ? dst : "-", sc ? sc : "-", seat);
             }
@@ -5703,17 +5704,17 @@ static void emit_choice_reprompt(GameState *g) {
     rb_choice_set_route(&g->queue.pending, RB_ROUTE_CONDITIONAL_CHOICE);
     g->queue.state = RB_QUEUE_AWAITING_CHOICE;
     rb_resolver_store_pending_choice(g);
-    fprintf(stderr, "[CHOICE_REPROMPT_STORED] pending=%d actor=%d options=%d\n",
+    RB_DEBUG_LOG( "[CHOICE_REPROMPT_STORED] pending=%d actor=%d options=%d\n",
             rb_has_pending_choice(g), g->queue.actor, g->queue.choice_options_n);
 }
 
 void rb_resolver_handle_selection_epilogue(RbAbilityResolver *self, GameState *g) {
     if (!self || !g) return;
-    fprintf(stderr, "[CHOICE_EPILOGUE] pending=%d options=%d reprompt=%d queue_actions=%d resolver_pending=%d\n",
+    RB_DEBUG_LOG( "[CHOICE_EPILOGUE] pending=%d options=%d reprompt=%d queue_actions=%d resolver_pending=%d\n",
             rb_has_pending_choice(g), g->queue.choice_options_n, g->queue.choice_reprompt_pending,
             rb_queue_has_pending_actions(g), self->has_pending_choice);
     if (g->queue.choice_reprompt_pending)
-        fprintf(stderr, "[CHOICE_EPILOGUE] pending=%d options=%d\n",
+        RB_DEBUG_LOG( "[CHOICE_EPILOGUE] pending=%d options=%d\n",
                 rb_has_pending_choice(g), g->queue.choice_options_n);
     if (g->queue.choice_reprompt_pending) {
         rb_clear_pending_choice(g);
@@ -5748,7 +5749,7 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
                  "[CHOICE_RESULT] selected=%s available=%d reprompt=%d",
                  sel, g->queue.choice_options_n, g->queue.choice_reprompt_pending);
         rb_log_push_verdict(choice_debug, "debug", 1);
-        fprintf(stderr, "%s\n", choice_debug);
+        RB_DEBUG_LOG( "%s\n", choice_debug);
         if (idx < 0 || idx >= g->queue.choice_options_n) {
             clear_choice_options(g);
             rb_resolver_clear_choice_state(self);
@@ -6190,7 +6191,7 @@ int rb_move_handle_order_selection(GameState *g, const char *selected)
     rb_look_clear(g, pl);
     RbPlayer *P = &g->p[pl];
     if (getenv("RB_MOVE_DEBUG"))
-        fprintf(stderr, "[ORDER_ANS] pl=%d idx=%ld pool_n=%d order_n=%d deck_n=%d\n",
+        RB_DEBUG_LOG( "[ORDER_ANS] pl=%d idx=%ld pool_n=%d order_n=%d deck_n=%d\n",
                 pl, idx, n, (int)r->carried.order_n, P->deck.n);
     if (r->carried.order_to_bottom) {
         for (int i = 0; i < r->carried.order_n; i++) {
@@ -6307,7 +6308,7 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
     const char *raw_ccn = choice_card_no ? choice_card_no : "";
     const char *pc_prefix = strstr(raw_ccn, "position_change:");
     if (getenv("RB_POS_DEBUG"))
-        fprintf(stderr, "[POS_HANDLER] raw='%s' sel='%s' prefix=%s\n",
+        RB_DEBUG_LOG( "[POS_HANDLER] raw='%s' sel='%s' prefix=%s\n",
                 raw_ccn, sel, pc_prefix ? "yes" : "no");
     const char *target_str = "self";
     const char *explicit_source_pos = NULL;
@@ -6414,7 +6415,7 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
         const char *fixed_dest = rb_effect_extra(entry_eff, "position");
         if (!fixed_dest) fixed_dest = route_fixed;   /* misc.c route tail */
         if (getenv("RB_POS_DEBUG"))
-            fprintf(stderr, "[WAS_SEL] entry_eff=%p action=%s fixed=%s sel_area=%d sel=%s cur=%d n=%d cid=%d aidx=%d act=%d\n",
+            RB_DEBUG_LOG( "[WAS_SEL] entry_eff=%p action=%s fixed=%s sel_area=%d sel=%s cur=%d n=%d cid=%d aidx=%d act=%d\n",
                     (void *)entry_eff,
                     (entry_eff && rb_effect_action_str(entry_eff)) ? rb_effect_action_str(entry_eff) : "-",
                     fixed_dest ? fixed_dest : "-", sel_area, sel,
@@ -6557,7 +6558,7 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
             if (idx >= 0 && sel_area >= 0 && sel_area < RB_STAGE_SIZE)
                 pos_plan[idx].dest_area = sel_area;
             if (getenv("RB_POS_DEBUG"))
-                fprintf(stderr, "[FORM_PLAN] tail=%d idx=%d dest=%d plan=[%d:%d %d:%d %d:%d]\n",
+                RB_DEBUG_LOG( "[FORM_PLAN] tail=%d idx=%d dest=%d plan=[%d:%d %d:%d %d:%d]\n",
                         tail_id, idx, sel_area,
                         pos_plan[0].member_id, pos_plan[0].dest_area,
                         pos_plan[1].member_id, pos_plan[1].dest_area,
@@ -6653,7 +6654,7 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
         return 0;
     }
     if (getenv("RB_POS_DEBUG"))
-        fprintf(stderr, "[POS_TAIL] pl=%d explicit=%s dst=%d sel_area=%d filt_n=%d\n",
+        RB_DEBUG_LOG( "[POS_TAIL] pl=%d explicit=%s dst=%d sel_area=%d filt_n=%d\n",
                 pl, explicit_source_pos ? explicit_source_pos : "-", dst_idx, sel_area,
                 g->queue.pending.n_filtered_indices);
     if (explicit_source_pos) {
@@ -6840,7 +6841,7 @@ void rb_resolver_handle_double_baton_touch(GameState *g, const char *selected) {
         int seat = rb_resolve_master_id(g);
         if (seat < 0 || seat > 1) seat = g->queue.actor;
         if (getenv("RB_POS_DEBUG"))
-            fprintf(stderr, "[DBT] selected='%s' skip=%d i1=%d i2=%d seat=%d\n",
+            RB_DEBUG_LOG( "[DBT] selected='%s' skip=%d i1=%d i2=%d seat=%d\n",
                     selected ? selected : "-", skip, i1, i2, seat);
         if (seat >= 0 && seat <= 1) {
             RbPlayer *P = &g->p[seat];
@@ -6922,7 +6923,7 @@ void rb_resolver_handle_conditional_optional(GameState *g, const char *selected)
     if (effect && rb_effect_action_str(effect) && rb_effect_action_type(effect) == RB_ACTION_CONDITIONAL_ON_OPTIONAL) {
         int is_neg = effect->conditional_negation;
         if (getenv("RB_MOVE_DEBUG"))
-            fprintf(stderr, "[COND_OPT_ANS] cur=%d chose_yes=%d eff=%p act=%s cond_act=%p opt_act=%p\n",
+            RB_DEBUG_LOG( "[COND_OPT_ANS] cur=%d chose_yes=%d eff=%p act=%s cond_act=%p opt_act=%p\n",
                     cur, chose_yes, (const void *)effect,
                     (effect && rb_effect_action_str(effect)) ? rb_effect_action_str(effect) : "-",
                     effect ? (const void *)effect->conditional_action : NULL,
@@ -7195,7 +7196,7 @@ int rb_get_pending_choice_player_id(const GameState *g) {
         const RbQueueEntry *e = &g->queue.entries[g->queue.cur];
         const char *pid = e->choice_player_id;
         if (getenv("RB_MOVE_DEBUG"))
-            fprintf(stderr, "[PEND_SEAT] state=%d cur=%d n=%d pid='%s' picker='%s'\n",
+            RB_DEBUG_LOG( "[PEND_SEAT] state=%d cur=%d n=%d pid='%s' picker='%s'\n",
                     (int)g->queue.state, g->queue.cur, g->queue.n_entries, pid,
                     g->queue.pending.picker);
         if (pid[0]) {
@@ -7217,7 +7218,7 @@ int rb_get_pending_choice_player_id(const GameState *g) {
 void rb_clear_pending_choice(GameState *g) {
     if (!g) return;
     if (getenv("RB_MOVE_DEBUG") && g->queue.has_pending)
-        fprintf(stderr, "[CLEAR_PENDING] kind=%d target=%s zone=%s\n",
+        RB_DEBUG_LOG( "[CLEAR_PENDING] kind=%d target=%s zone=%s\n",
                 g->queue.pending.kind, g->queue.pending.target, g->queue.pending.zone);
     if (g->queue.has_pending && g->queue.pending.target[0] &&
         !strcmp(g->queue.pending.target, "conditional_optional"))
@@ -7559,7 +7560,7 @@ static void choice_apply_move_cards_position(GameState *g, int actor, int host,
             g->queue.actor = dr->awaiting.discard_def_reprompt.actor;
             g->queue.state = RB_QUEUE_AWAITING_CHOICE;
             if (getenv("RB_MOVE_DEBUG"))
-                fprintf(stderr, "[DEF_REPROMPT] surfaced count=%d cost_total=%d\n",
+                RB_DEBUG_LOG( "[DEF_REPROMPT] surfaced count=%d cost_total=%d\n",
                         dr->awaiting.discard_def_reprompt.count,
                         dr->awaiting.discard_def_reprompt.cost_total);
             return;
@@ -7704,8 +7705,8 @@ static void choice_answer_select_card(RbAnswerCtx *c)
         multi = choice_handle_multi_indices(&self, g, &saved_pending,
                                             sel_multi, n_sel_multi);
         if (multi) {
-            if (multi < 0) { fprintf(stderr, "[SELECT_CARD_MULTI] required hand selection was empty\n"); }
-            else fprintf(stderr, "[SELECT_CARD_MULTI] n=%d count=%d zone=%s target=%s\n",
+            if (multi < 0) { RB_DEBUG_LOG( "[SELECT_CARD_MULTI] required hand selection was empty\n"); }
+            else RB_DEBUG_LOG( "[SELECT_CARD_MULTI] n=%d count=%d zone=%s target=%s\n",
                          n_sel_multi, saved_pending.count, saved_pending.zone,
                          saved_pending.target);
         } else {
@@ -7732,7 +7733,7 @@ static void choice_answer_select_card(RbAnswerCtx *c)
             rb_clear_pending_choice(g);
     }
     if (getenv("RB_DRAIN_TRACE") && g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
-        fprintf(stderr, "[ANSWER_OPTRES] after_select cur=%d optres=%d cost_paid=%d eff_started=%d pending=%d\n",
+        RB_DEBUG_LOG( "[ANSWER_OPTRES] after_select cur=%d optres=%d cost_paid=%d eff_started=%d pending=%d\n",
                 g->queue.cur, g->queue.entries[g->queue.cur].optional_cost_result,
                 g->queue.entries[g->queue.cur].cost_paid,
                 g->queue.entries[g->queue.cur].effect_started,
@@ -7745,7 +7746,7 @@ static void choice_answer_select_card(RbAnswerCtx *c)
            rather than re-deriving targets from the stage. Only clear it when this
            answer actually produced a new selection; otherwise the saved effect
            still carries its own target_count limit and must keep it. */
-        fprintf(stderr, "[TSAVE_RUN] sel_before=%d now=%d eff_action='%s' host=%d\n",
+        RB_DEBUG_LOG( "[TSAVE_RUN] sel_before=%d now=%d eff_action='%s' host=%d\n",
                 sel_before, g->n_selected_cards,
                 rb_effect_action_str(target_selection_eff) ? rb_effect_action_str(target_selection_eff) : "-", host);
         if (g->n_selected_cards > sel_before)
@@ -7789,7 +7790,7 @@ static void choice_answer_select_card(RbAnswerCtx *c)
         if (rb_has_pending_choice(g) && def) g->queue.deferred = def;
     }
     if (!was_skip && def && !rev && !cost_hand && !rb_has_pending_choice(g)) {
-        fprintf(stderr, "[RESUME_EXEC] def=%p action=%s is_cost=%d host=%d entry_actor=%d activating=%d pid='%s' cpid='%s'\n",
+        RB_DEBUG_LOG( "[RESUME_EXEC] def=%p action=%s is_cost=%d host=%d entry_actor=%d activating=%d pid='%s' cpid='%s'\n",
                 (void *)def, rb_effect_action_str(def) ? rb_effect_action_str(def) : "-", is_cost, host, entry_actor,
                 g->activating_card,
                 (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
@@ -7899,7 +7900,7 @@ static void choice_answer_select_card(RbAnswerCtx *c)
     }
     if (!rb_has_pending_choice(g)) {
         if (getenv("RB_TRACE_PENDING"))
-            fprintf(stderr, "[CONT_SIB] cont=%p cont_from=%d rev=%d def=%p action='%s'\n",
+            RB_DEBUG_LOG( "[CONT_SIB] cont=%p cont_from=%d rev=%d def=%p action='%s'\n",
                     (void *)cont, cont_from, rev, (void *)def,
                     def && rb_effect_action_str(def) ? rb_effect_action_str(def) : "-");
         rb_resolver_continue_siblings(g, actor, host, cont, cont_from);
@@ -7935,7 +7936,7 @@ static void choice_answer_select_target(RbAnswerCtx *c)
         return;
     }
     if (getenv("RB_POS_DEBUG"))
-        fprintf(stderr, "[SEL_TGT_CASE] target='%s' skip=%d sel='%s'\n",
+        RB_DEBUG_LOG( "[SEL_TGT_CASE] target='%s' skip=%d sel='%s'\n",
                 saved_pending.target, was_skip, selected ? selected : "-");
     /* record the chosen target via the handler, then run the deferred
         effect that consumes it (C models target selection via deferral). */
@@ -8716,7 +8717,7 @@ static int choice_answer_generic(RbResumeCtx *c)
             g, &saved_pending, cost_act, sizeof cost_act, NULL);
         if (getenv("RB_MOVE_DEBUG")) {
             int ci = g->queue.cur;
-            fprintf(stderr, "[COST_SKIP] def=%p action=%s stop=%d cost_prompt=%d cur=%d cid=%d eff_started=%d opt_res=%d pend_act=%d\n",
+            RB_DEBUG_LOG( "[COST_SKIP] def=%p action=%s stop=%d cost_prompt=%d cur=%d cid=%d eff_started=%d opt_res=%d pend_act=%d\n",
                     (void *)def, (def && rb_effect_action_str(def)) ? rb_effect_action_str(def) : "-", stop,
                     cost_prompt, ci,
                     (ci >= 0 && ci < g->queue.n_entries) ? g->queue.entries[ci].card_id : -99,
@@ -8766,7 +8767,7 @@ static int choice_answer_generic(RbResumeCtx *c)
     if (decline && kind == RB_CHOICE_SELECT_CARD) {
         /* handle_any_number_skip (result_handlers.rs:67-72) */
         int stop_dbg = choice_declined_cost_stop(g, &saved_pending);
-        fprintf(stderr, "[ANY_SKIP] def=%p is_cost=%d cont=%p cont_from=%d stop=%d pend_act=%d\n",
+        RB_DEBUG_LOG( "[ANY_SKIP] def=%p is_cost=%d cont=%p cont_from=%d stop=%d pend_act=%d\n",
                 (void *)def, is_cost, (void *)cont, cont_from, stop_dbg,
                 rb_queue_has_pending_actions(g));
         /* result_handlers.rs:67-73 handle_any_number_skip ->
@@ -8910,11 +8911,11 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
        Re-seat the index on the last entry before the answer is dispatched --
        the same entry the prompt was raised from. */
     if (g->queue.n_entries > 0 && g->queue.cur >= g->queue.n_entries) {
-        fprintf(stderr, "[RESUME_CUR_CLAMP] cur=%d n=%d -> %d\n",
+        RB_DEBUG_LOG( "[RESUME_CUR_CLAMP] cur=%d n=%d -> %d\n",
                 g->queue.cur, g->queue.n_entries, g->queue.n_entries - 1);
         g->queue.cur = g->queue.n_entries - 1;
     }
-    fprintf(stderr, "[RESUME_ANY] kind=%d zone=%s target=%s route=%d mode=%d idx=%d\n",
+    RB_DEBUG_LOG( "[RESUME_ANY] kind=%d zone=%s target=%s route=%d mode=%d idx=%d\n",
             g->queue.pending.kind, g->queue.pending.zone, g->queue.pending.target, g->queue.pending.route, g->queue.resume_mode, selected_idx);
     int actor = g->queue.actor;
     RbResumeRoute mode = g->queue.resume_mode;
@@ -8925,7 +8926,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
     /* Capture the deferred effect BEFORE clearing the queue (clearing nulls it). */
     AbilityEffect *def = g->queue.deferred;
     AbilityEffect *target_selection_eff = g->queue.target_selection_eff;
-    fprintf(stderr, "[RESUME_CAPTURE] def=%p target=%p eff=%p host=%d rmode=%d cur=%d n=%d state=%d pending=%d\n",
+    RB_DEBUG_LOG( "[RESUME_CAPTURE] def=%p target=%p eff=%p host=%d rmode=%d cur=%d n=%d state=%d pending=%d\n",
             (void *)def, (void *)target_selection_eff, (void *)eff, host, mode,
             g->queue.cur, g->queue.n_entries, g->queue.state, g->queue.has_pending);
     const AbilityEffect *cont = NULL; /* raw resume_parent slot deleted */
@@ -9058,7 +9059,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
     }
     rb_clear_pending_choice(g);
     if (getenv("RB_POS_DEBUG"))
-        fprintf(stderr, "[POST_CLEAR] kind=%d mode=%d sel=%d route=%d\n",
+        RB_DEBUG_LOG( "[POST_CLEAR] kind=%d mode=%d sel=%d route=%d\n",
                 kind, mode, selected_idx, saved_pending.route);
     g->queue.resume_mode = RB_RESUME_DIRECT;
     g->queue.resume_eff = NULL;
@@ -9228,7 +9229,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         rb_queue_resume_pending_actions(g);
     if (!rb_has_pending_choice(g))
         rb_queue_reap_paused_keep(g);
-    fprintf(stderr, "[CHOICE_RESUME_END] pending=%d state=%d options=%d reprompt=%d pend_act=%d\n",
+    RB_DEBUG_LOG( "[CHOICE_RESUME_END] pending=%d state=%d options=%d reprompt=%d pend_act=%d\n",
             rb_has_pending_choice(g), g->queue.state, g->queue.choice_options_n,
             g->queue.choice_reprompt_pending, rb_queue_has_pending_actions(g));
     if (rb_has_pending_choice(g)) {
@@ -9236,12 +9237,12 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
     } else {
         g->queue.state = RB_QUEUE_IDLE;
         if (getenv("RB_DRAIN_TRACE"))
-            fprintf(stderr, "[TAIL_ENTER] cur=%d n=%d state=%d\n",
+            RB_DEBUG_LOG( "[TAIL_ENTER] cur=%d n=%d state=%d\n",
                     g->queue.cur, g->queue.n_entries, g->queue.state);
         if (!rb_has_pending_choice(g))
             rb_queue_reap_paused_keep(g);
         if (g->activation_keepalive_valid) {
-            fprintf(stderr, "MARK:free_keepalive pending=%d\n", g->queue.has_pending);
+            RB_DEBUG_LOG( "MARK:free_keepalive pending=%d\n", g->queue.has_pending);
             fflush(stderr);
             rb_free_ability(&g->activation_keepalive);
             g->activation_keepalive_valid = 0;
@@ -9317,7 +9318,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
             RbQueueEntry *ce = &g->queue.entries[g->queue.cur];
             if (getenv("RB_MOVE_TRACE"))
-                fprintf(stderr, "[RESUME_COMPLETE] cur=%d n=%d cid=%d ab=%d started=%d completed=%d pend_act=%d opt=%d trig='%s'\n",
+                RB_DEBUG_LOG( "[RESUME_COMPLETE] cur=%d n=%d cid=%d ab=%d started=%d completed=%d pend_act=%d opt=%d trig='%s'\n",
                         g->queue.cur, g->queue.n_entries, ce->card_id, ce->ability_idx,
                         ce->effect_started, ce->completed, rb_queue_has_pending_actions(g),
                         ce->optional_cost_result, ce->trigger);
@@ -9526,12 +9527,12 @@ static int rb_resume_with_choice_indices_internal(GameState *g, const int *selec
     int saved = g ? g->queue.sel_owner : -1;
     int saved_activating = g ? g->activating_card : -1;
     if (g && getenv("RB_MOVE_DEBUG"))
-        fprintf(stderr, "[ANSWER_OUTER] saved_act=%d kind=%d target=%s host=%d\n",
+        RB_DEBUG_LOG( "[ANSWER_OUTER] saved_act=%d kind=%d target=%s host=%d\n",
                 saved_activating, g->queue.pending.kind, g->queue.pending.target,
                 g->queue.resume_host);
     if (g) {
         if (getenv("RB_MOVE_DEBUG"))
-            fprintf(stderr, "[ANSWER_ENTRY_SEL] choice_entry=%d sel_owner=%d n_sel=%d cur=%d\n",
+            RB_DEBUG_LOG( "[ANSWER_ENTRY_SEL] choice_entry=%d sel_owner=%d n_sel=%d cur=%d\n",
                     g->queue.choice_entry, g->queue.sel_owner, g->n_selected_cards, g->queue.cur);
         rb_selection_enter(g, g->queue.choice_entry);
         /* resolver.rs:1317 -- `gs.activating_card = activating_card` is published
@@ -9890,7 +9891,7 @@ void rb_emit_choice(GameState *g, int actor, RbChoiceKind kind,
     }
     g->queue.state = RB_QUEUE_AWAITING_CHOICE;   /* QueueState FSM (engine/src/ability/queue.rs) */
     if (getenv("RB_CHOICE_DEBUG")) {
-        fprintf(stderr, "[EMIT_CHOICE] kind=%d zone='%s' ct='%s' target='%s' count=%d nf=%d actor=%d\n",
+        RB_DEBUG_LOG( "[EMIT_CHOICE] kind=%d zone='%s' ct='%s' target='%s' count=%d nf=%d actor=%d\n",
                 (int)g->queue.pending.kind, g->queue.pending.zone,
                 g->queue.pending.card_type, g->queue.pending.target,
                 g->queue.pending.count, g->queue.pending.n_filtered_indices, actor);

@@ -13,6 +13,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
+#define RB_DEBUG_LOG(...) do { if (getenv("RB_MOVE_DEBUG")) fprintf(stderr, __VA_ARGS__); } while (0)
 /* ── forward decls ── */
 void rb_effect_gain_surplus_heart(GameState *g, int actor, const AbilityEffect *e);
 void rb_effect_reveal_until_target(GameState *g, int actor, AbilityEffect *e);
@@ -321,11 +322,11 @@ static void apply_heart_to_card(GameState *g, int card_id,
     grant_heart_distribution(g, ability_text, card_id, colors, counts, n,
                              is_negative);
     if (getenv("RB_YELL_DEBUG")) {
-        fprintf(stderr, "[HEART_POST] cid=%d dur=%d h6=%d h3=%d n=%d colors=",
+        RB_DEBUG_LOG( "[HEART_POST] cid=%d dur=%d h6=%d h3=%d n=%d colors=",
                 card_id, dur, rb_mods_get_heart(&g->mods, card_id, 6),
                 rb_mods_get_heart(&g->mods, card_id, 3), n);
-        for (int i = 0; i < n; i++) fprintf(stderr, "%d:%d ", colors[i], counts[i]);
-        fprintf(stderr, "\n");
+        for (int i = 0; i < n; i++) RB_DEBUG_LOG( "%d:%d ", colors[i], counts[i]);
+        RB_DEBUG_LOG( "\n");
     }
     if(dur == RB_TEMP_PERM || card_id < 0) return;
     int heart[8]; memset(heart,0,sizeof heart);
@@ -464,7 +465,7 @@ static int collect_stage_candidates(const GameState *g, int who,
         }
     }
     if (same_name)
-        fprintf(stderr, "[SAME_NAME] n_ref=%d rec_moved=%d last_cost_moved=%d\n",
+        RB_DEBUG_LOG( "[SAME_NAME] n_ref=%d rec_moved=%d last_cost_moved=%d\n",
                 n_ref, g->n_recently_moved, g->mods.n_last_cost_moved_card_ids);
     /* same_name steps run back-to-back (blade then heart over the same
        candidates); the blade step's picked target lands in selected_cards,
@@ -576,7 +577,7 @@ static int calculate_gain_multiplier(const GameState *g, int who,
         int base = extra_int(e,"resource_icon_count", e->count>0 ? e->count : 1);
         if(base < 0) base = 1;
         if(getenv("RB_MOVE_DEBUG"))
-            fprintf(stderr, "[GAIN_PREVMOVED] moved=%d matched=%d units=%d base=%d\n",
+            RB_DEBUG_LOG( "[GAIN_PREVMOVED] moved=%d matched=%d units=%d base=%d\n",
                     nm, n, units, base);
         return units * base;
 #ifdef RB_PROFILE_TIGHT
@@ -672,7 +673,7 @@ static int calculate_gain_multiplier(const GameState *g, int who,
             else if(!strcmp(ds,"true")) dt = RB_DISTINCT_TRUE;
             else if(!strcmp(ds,"distinct")) dt = RB_DISTINCT_DISTINCT;
         }
-        fprintf(stderr, "[UNDER_MEMBER_COUNT] host=%d pool=%d kept=%d distinct=%s\n",
+        RB_DEBUG_LOG( "[UNDER_MEMBER_COUNT] host=%d pool=%d kept=%d distinct=%s\n",
                 host, np, nk, ds ? ds : "-");
         if(dt == RB_DISTINCT_CARDNAME){
             /* query.rs:184-185: for DistinctType::CardName the per-unit count
@@ -824,7 +825,7 @@ static void resolve_gain_resource_targets(GameState *g, int who,
         }
     }
     if (per_unit || extra_true(e, "same_name"))
-        fprintf(stderr, "[GAIN_TGT] kind=%d final=%d per_unit=%d same_name=%d\n", kind, out->final_count, per_unit, extra_true(e,"same_name"));
+        RB_DEBUG_LOG( "[GAIN_TGT] kind=%d final=%d per_unit=%d same_name=%d\n", kind, out->final_count, per_unit, extra_true(e,"same_name"));
 
     int tc       = extra_int(e,"target_count",-1);
     int distinct = (e && e->distinct_flag) || extra_true(e,"distinct");
@@ -849,7 +850,7 @@ static void resolve_gain_resource_targets(GameState *g, int who,
         sel_ids[nsel++] = cid;
     }
     if (getenv("RB_MOVE_DEBUG"))
-        fprintf(stderr, "[GAIN_SEL] kind=%d tc=%d distinct=%d from_sel=%d multi=%d nsel=%d/%d act=%d host=%d\n",
+        RB_DEBUG_LOG( "[GAIN_SEL] kind=%d tc=%d distinct=%d from_sel=%d multi=%d nsel=%d/%d act=%d host=%d\n",
                 kind, tc, distinct, from_sel, multi, nsel, nsel_all, activating, g->activating_card);
 
     /* resource.rs:1731-1758 selection_targets_still_valid -- a raw selection is
@@ -984,7 +985,7 @@ static void resolve_gain_resource_targets(GameState *g, int who,
     }
 
     if (extra_true(e, "same_name"))
-        fprintf(stderr, "[GAIN_TGT2] kind=%d nc=%d n_blade=%d nsel=%d has_sel=%d blade0=%d\n",
+        RB_DEBUG_LOG( "[GAIN_TGT2] kind=%d nc=%d n_blade=%d nsel=%d has_sel=%d blade0=%d\n",
                 kind, nc, out->n_blade, nsel, has_sel, out->n_blade > 0 ? out->blade[0] : -1);
     /* heart targets -- ctype/group/chars are declared above the blade block
        (they decide all_candidates there too, resource.rs:2304-2319). */
@@ -1083,7 +1084,7 @@ static int try_create_target_selection_choice(GameState *g, int actor,
     int tc = extra_int(e,"target_count",-1);
     int distinct = e->distinct_flag || extra_true(e,"distinct");
     if (getenv("RB_MOVE_DEBUG"))
-        fprintf(stderr, "[TGT_GUARD] tc=%d self=%d pu=%d kind=%d nsel=%d dist=%d tse=%p\n",
+        RB_DEBUG_LOG( "[TGT_GUARD] tc=%d self=%d pu=%d kind=%d nsel=%d dist=%d tse=%p\n",
                 tc, is_self_target, per_unit, kind, g->n_selected_cards, distinct,
                 (void *)g->queue.target_selection_eff);
     if(tc<0 || is_self_target || per_unit || kind==RB_RES_OTHER) return 0;
@@ -1164,7 +1165,7 @@ static int try_create_target_selection_choice(GameState *g, int actor,
         }
     }
     if (getenv("RB_MOVE_DEBUG"))
-        fprintf(stderr, "[TGT_SEL] tc=%d nc=%d group='%s' ct='%s' who=%d act=%d cand0=%d\n",
+        RB_DEBUG_LOG( "[TGT_SEL] tc=%d nc=%d group='%s' ct='%s' who=%d act=%d cand0=%d\n",
                 tc, nc, rb_effect_extra(e,"group_names") ? rb_effect_extra(e,"group_names") : "-",
                 e->card_type_field[0] ? e->card_type_field : "-", who,
                 g->activating_card, nc > 0 ? cand[0] : -1);
@@ -1240,7 +1241,7 @@ static void apply_blade_resource(GameState *g, const AbilityEffect *e, int kind,
     int lim = n_targets;
     if(!(g->n_selected_cards>0 && !rb_effect_source_str(e)) && !is_all && final_count<n_targets)
         lim = final_count;
-    fprintf(stderr, "[BLADE_APPLY] activating=%d n_targets=%d final=%d lim=%d t0=%d t1=%d is_all=%d\n",
+    RB_DEBUG_LOG( "[BLADE_APPLY] activating=%d n_targets=%d final=%d lim=%d t0=%d t1=%d is_all=%d\n",
             activating, n_targets, final_count, lim,
             n_targets>0?targets[0]:-1, n_targets>1?targets[1]:-1, is_all);
     for(int i=0;i<lim;i++){
@@ -1259,7 +1260,7 @@ static void apply_heart_resource(GameState *g, const AbilityEffect *e, int kind,
     if(kind != RB_RES_HEART) return;
     const char *pos = rb_effect_extra(e,"position");
     int tc = extra_int(e,"target_count",-1);
-    fprintf(stderr, "[HEART_APPLY] n_targets=%d final=%d tc=%d t0=%d t1=%d is_self=%d is_all=%d n_dist=%d\n",
+    RB_DEBUG_LOG( "[HEART_APPLY] n_targets=%d final=%d tc=%d t0=%d t1=%d is_self=%d is_all=%d n_dist=%d\n",
             n_targets, final_count, tc, n_targets>0?targets[0]:-1, n_targets>1?targets[1]:-1,
             is_self_target, is_all, n_dist);
     if(n_targets==0){
@@ -1422,7 +1423,7 @@ static int h_gain_heart_all_type(GameState *g, int actor, const AbilityEffect *e
             if(P->stage[q]!=RB_EMPTY_SLOT){ card_id=P->stage[q]; break; }
     }
     if(getenv("RB_MOVE_DEBUG"))
-        fprintf(stderr, "[ALL_HEART] cur=%d n=%d watch_member=%d card_id=%d act=%d pos=%s\n",
+        RB_DEBUG_LOG( "[ALL_HEART] cur=%d n=%d watch_member=%d card_id=%d act=%d pos=%s\n",
                 g->queue.cur, g->queue.n_entries, watch_member, card_id,
                 g->activating_card, pos ? pos : "-");
     if(card_id<0) card_id=g->activating_card;
@@ -1497,7 +1498,7 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
     int kind = resource_kind(res);
     int who  = misc_target_player(actor,e);
     if (getenv("RB_MOVE_DEBUG"))
-        fprintf(stderr, "[GAIN_WHO] actor=%d target=%s who=%d res=%s count=%d\n",
+        RB_DEBUG_LOG( "[GAIN_WHO] actor=%d target=%s who=%d res=%s count=%d\n",
                 actor, e->target ? e->target : "-", who, res ? res : "-", e->count);
     RbPlayer *P=&g->p[who];
 
@@ -1512,7 +1513,7 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
        (it granted it for any unrecognised resource string too). Keep the
        no-op, but make it loud instead of silent. */
     if(kind==RB_RES_OTHER)
-        fprintf(stderr,
+        RB_DEBUG_LOG(
             "[GAIN_RESOURCE] NO-OP: gain_resource with resource=%s (count=%d) "
             "matches no resource kind; Rust grants nothing "
             "(misc.rs:648,1004,1059)\n",
@@ -1629,7 +1630,7 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
     }
 
     if (extra_true(e, "same_name"))
-        fprintf(stderr, "[GAIN_APPLY] kind=%d n_blade=%d blade0=%d n_heart=%d heart0=%d sel0=%d nsel=%d\n",
+        RB_DEBUG_LOG( "[GAIN_APPLY] kind=%d n_blade=%d blade0=%d n_heart=%d heart0=%d sel0=%d nsel=%d\n",
                 kind, t.n_blade, t.n_blade > 0 ? t.blade[0] : -1,
                 t.n_heart, t.n_heart > 0 ? t.heart[0] : -1,
                 g->n_selected_cards > 0 ? g->selected_cards[0] : -1, g->n_selected_cards);
@@ -1685,7 +1686,7 @@ static int h_pay_energy(GameState *g, int actor, const AbilityEffect *e){
     if(extra_true(e,"optional") || e->is_optional){
         RbPlayer *P=&g->p[actor];
         if (getenv("RB_COST_DEBUG"))
-            fprintf(stderr, "[PAY_ENERGY_OPT] count=%d active=%d selected=%d\n",
+            RB_DEBUG_LOG( "[PAY_ENERGY_OPT] count=%d active=%d selected=%d\n",
                     count, rb_energy_active_count(P), g->n_selected_cards);
         if(rb_energy_active_count(P) < count){
             /* energy.rs:581-587 -- insufficient energy: cancel the remaining
@@ -1828,7 +1829,7 @@ static int h_restriction(GameState *g, int actor, const AbilityEffect *e){
     const char *rtype = rb_effect_extra(e,"restriction_type");
     const char *rdest = rb_effect_extra(e,"restricted_destination");
     if (getenv("RB_WAIT_IMMUNE"))
-        fprintf(stderr, "[RESTRICT] h_restriction actor=%d rtype='%s' rdest='%s' target='%s' gn='%s' bl='%s' op='%s'\n",
+        RB_DEBUG_LOG( "[RESTRICT] h_restriction actor=%d rtype='%s' rdest='%s' target='%s' gn='%s' bl='%s' op='%s'\n",
                 actor, rtype ? rtype : "-", rdest ? rdest : "-",
                 e->target ? e->target : "-",
                 rb_effect_extra(e,"group_names") ? rb_effect_extra(e,"group_names") : "-",
@@ -1853,7 +1854,7 @@ static int h_restriction(GameState *g, int actor, const AbilityEffect *e){
         snprintf(rprefix, sizeof rprefix, "restriction:%s", rtype?rtype:"unknown");
         push_prohibition(g, rprefix, rdest?rdest:"");
         if (getenv("RB_MOVE_DEBUG"))
-            fprintf(stderr, "[H_RESTRICTION] g=%p rtype=%s rdest=%s np=%d delayed=%d\n",
+            RB_DEBUG_LOG( "[H_RESTRICTION] g=%p rtype=%s rdest=%s np=%d delayed=%d\n",
                     (void *)g, rtype?rtype:"-", rdest?rdest:"-", g->n_prohibition, delayed);
     }
 
@@ -2284,7 +2285,7 @@ static int place_energy_deck_under_member(GameState *g, int who,
 
 static int h_place_energy_under_member(GameState *g, int actor, const AbilityEffect *e){
     if (getenv("RB_STATE_DEBUG"))
-        fprintf(stderr, "[PLACE_UNDER] h_place src='%s' dst='%s' target='%s' count=%d\n",
+        RB_DEBUG_LOG( "[PLACE_UNDER] h_place src='%s' dst='%s' target='%s' count=%d\n",
                 rb_effect_source_str(e) ? rb_effect_source_str(e) : "-", rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "-",
                 e->target ? e->target : "-", e->count);
     int count = e->count>0 ? e->count : 1;
@@ -2609,7 +2610,7 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
         int cur=-1;
         for(int i=0;i<RB_STAGE_SIZE;i++) if(P->stage[i]==tm){cur=i;break;}
         if(getenv("RB_MOVE_DEBUG"))
-            fprintf(stderr, "[POS_EACH_TIME] target=%s tm=%d cur=%d act=%d resume_host=%d\n",
+            RB_DEBUG_LOG( "[POS_EACH_TIME] target=%s tm=%d cur=%d act=%d resume_host=%d\n",
                     target, tm, cur, g->activating_card, g->queue.resume_host);
         if(cur>=0)
             return position_destination_prompt(g, actor, e, target,
@@ -3107,7 +3108,7 @@ static int h_choice(GameState *g, int actor, const AbilityEffect *e){
              "[CHOICE_C] options=%d any_number=%d pending_options=%d",
              e->n_options, g->queue.choice_reprompt_pending, g->queue.choice_options_n);
     rb_log_push_verdict(choice_debug, "debug", 1);
-    fprintf(stderr, "%s\n", choice_debug);
+    RB_DEBUG_LOG( "%s\n", choice_debug);
 
     rb_emit_choice(g, who, RB_CHOICE_SELECT_TARGET, NULL, NULL, cnt, allow, "choice");
     if(group_names && *group_names)
@@ -3969,7 +3970,7 @@ int rb_effect_place_energy_under_member_non_optional(GameState *g, int actor,
                                                       const AbilityEffect *e){
     if(!g||!e) return 0;
     if (getenv("RB_STATE_DEBUG"))
-        fprintf(stderr, "[PLACE_UNDER] non_optional src='%s' dst='%s' target='%s' count=%d\n",
+        RB_DEBUG_LOG( "[PLACE_UNDER] non_optional src='%s' dst='%s' target='%s' count=%d\n",
                 rb_effect_source_str(e) ? rb_effect_source_str(e) : "-", rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "-",
                 e->target ? e->target : "-", e->count);
     RbPlayer *P=&g->p[actor];

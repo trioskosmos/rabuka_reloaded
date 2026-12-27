@@ -2,6 +2,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
+#define RB_DEBUG_LOG(...) do { if (getenv("RB_MOVE_DEBUG")) fprintf(stderr, __VA_ARGS__); } while (0)
 
 /* Look/select pools — mirrors engine/src/ability/look.rs
    For portable core we keep two pools per player:
@@ -329,11 +330,17 @@ const AbilityEffect *rb_look_slot_reprompt_followup(const GameState *g) { return
 
 static int look_target_player(const GameState *g, int actor, const AbilityEffect *effect)
 {
+    (void)g;
     int who = actor;
-    if (g && actor >= 0 && actor < 2 && g->queue.actor >= 0 && g->queue.actor < 2)
-        who = g->queue.actor;
-    if (effect && effect->target && !strcmp(effect->target, "opponent")) {
-        if (who >= 0 && who < 2) who ^= 1;
+    if (effect) {
+        /* util.rs::target_player_index(target, ability_master_id) — resolve
+           "self"/"opponent"/"p1"/"p2" against the ability OWNER. The old body
+           overwrote the owner with g->queue.actor whenever it was 0/1, and that
+           field is the answering/stale seat (0) while draining the opponent's
+           live-success entry: P2's look_and_select consumed P1's deck. */
+        int seat = rb_target_player_index(rb_effect_target_name(effect),
+                                          actor == 0 ? "p1" : "p2");
+        if (seat >= 0) who = seat;
     }
     if (who < 0 || who >= 2) who = 0;
     return who;
@@ -729,7 +736,7 @@ static void look_append_cards(RbBag *bag, const int *cards, int n)
         int want = atoi(getenv("RB_TRACE_CARD"));
         for (int i = 0; i < n; i++)
             if (cards[i] == want)
-                fprintf(stderr, "[TRACE_CARD] look_append cid=%d bag_n=%d\n",
+                RB_DEBUG_LOG( "[TRACE_CARD] look_append cid=%d bag_n=%d\n",
                         cards[i], bag ? bag->n : -1);
     }
     if (!bag) return;
@@ -896,7 +903,7 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
             remainder_destination = g->look_tx.select_remainder[owner];
     }
     if (getenv("RB_MOVE_DEBUG"))
-        fprintf(stderr, "[LOOK_FACTS] owner=%d offered=%d dr=%d rem='%s' n_idx=%d\n",
+        RB_DEBUG_LOG( "[LOOK_FACTS] owner=%d offered=%d dr=%d rem='%s' n_idx=%d\n",
                 owner, g->look_tx.pool_select_offered, discard_remaining,
                 remainder_destination ? remainder_destination : "-", n_indices);
 
@@ -947,7 +954,7 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
         }
         int zn = rb_zone_cards(g, seat, g->queue.pending.zone, ids, RB_MAX_ZONE);
         if (getenv("RB_MOVE_DEBUG"))
-            fprintf(stderr, "[PLAIN_SEL] zone='%s' zn=%d n_idx=%d sel_before=%d ct='%s' allow_skip=%d\n",
+            RB_DEBUG_LOG( "[PLAIN_SEL] zone='%s' zn=%d n_idx=%d sel_before=%d ct='%s' allow_skip=%d\n",
                     g->queue.pending.zone, zn, n_indices, g->n_selected_cards,
                     g->queue.pending.card_type, g->queue.pending.allow_skip);
         for (int i = 0; i < n_indices; i++) {
@@ -1107,7 +1114,7 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
                n_selected and kept going, which dropped the rejected cards out
                of the pool (they were flagged selected) without placing them. */
             if (rb_ability_debug_enabled())
-                fprintf(stderr, "[LOOK_PER_GROUP_REJECT] mpg=%s n=%d\n", mpg_text, n_selected);
+                RB_DEBUG_LOG( "[LOOK_PER_GROUP_REJECT] mpg=%s n=%d\n", mpg_text, n_selected);
             g->look_tx.answer_rejected = 1;
             look_clear_select(g);
             g->look_tx.pool_select_offered = 0;
@@ -1531,7 +1538,7 @@ void rb_effect_reveal_until_target(GameState *g, int actor, AbilityEffect *e)
     const char *card_type = look_filter_card_type(e);
     if (!card_type && g->look_tx.or_answer[0]) card_type = g->look_tx.or_answer;
     if (rb_ability_debug_enabled())
-        fprintf(stderr, "[REVEAL_UNTIL] own_type='%s' answer='%s' effective='%s'\n",
+        RB_DEBUG_LOG( "[REVEAL_UNTIL] own_type='%s' answer='%s' effective='%s'\n",
                 look_filter_card_type(e) ? look_filter_card_type(e) : "-",
                 g->look_tx.or_answer[0] ? g->look_tx.or_answer : "-",
                 card_type ? card_type : "-");
@@ -1582,7 +1589,7 @@ void rb_effect_reveal_per_group(GameState *g, int actor, AbilityEffect *e) {
 void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
     int who = look_target_player(g, actor, e);
     if (rb_ability_debug_enabled())
-        fprintf(stderr, "[REVEAL] src=%s count=%d multi=%d ct='%s' answer='%s' actor=%d who=%d\n",
+        RB_DEBUG_LOG( "[REVEAL] src=%s count=%d multi=%d ct='%s' answer='%s' actor=%d who=%d\n",
                 (rb_effect_source_str(e) && *rb_effect_source_str(e)) ? rb_effect_source_str(e) : "hand",
                 e->count, look_bool(e, "multiple_targets"),
                 e->card_type_field[0] ? e->card_type_field : "-",
@@ -1662,7 +1669,7 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
                              sizeof(g->queue.entries[g->queue.cur].choice_player_id),
                              "p%d", seat + 1);
                 if (getenv("RB_MOVE_DEBUG"))
-                    fprintf(stderr, "[PICKER] actor=%d picker=%s seat=p%d cur=%d n=%d\n",
+                    RB_DEBUG_LOG( "[PICKER] actor=%d picker=%s seat=p%d cur=%d n=%d\n",
                             actor, picker, seat + 1, g->queue.cur, g->queue.n_entries);
             }
         }
@@ -1724,7 +1731,7 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
                 scanned[ns++] = cid;
                 int ok = (!card_type || card_matches_card_type_filter(cid, card_type));
                 if (rb_ability_debug_enabled())
-                    fprintf(stderr, "[REVEAL_SCAN] i=%d cid=%d type='%s' ok=%d cl=%d clop='%s'\n",
+                    RB_DEBUG_LOG( "[REVEAL_SCAN] i=%d cid=%d type='%s' ok=%d cl=%d clop='%s'\n",
                             i, cid, card_type ? card_type : "-", ok, cl, clop ? clop : "-");
                 /* look.rs:1653-1656 -- cost_limit only applies when the
                    selected card_type is member_card (ability text: "live_card
@@ -1735,7 +1742,7 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
                     if (rb_decode_card_by_index((uint32_t)cid, &c)) {
                         ok = (clop && !strcmp(clop, "<=")) ? (c.cost <= cl) : (c.cost >= cl);
                         if (rb_ability_debug_enabled())
-                            fprintf(stderr, "[REVEAL_COST] cid=%d cost=%d cl=%d clop='%s' ok=%d\n",
+                            RB_DEBUG_LOG( "[REVEAL_COST] cid=%d cost=%d cl=%d clop='%s' ok=%d\n",
                                     cid, c.cost, cl, clop ? clop : "-", ok);
                         rb_free_card(&c);
                     } else ok = 0;
@@ -1820,7 +1827,7 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
         for (int i = 0; i < n_cards && lp->n < MAX_LOOKED; i++)
             look_append(lp, card_ids[i]);
         if (getenv("RB_MOVE_DEBUG"))
-            fprintf(stderr, "[POOL_APPEND] who=%d n_cards=%d lp_n=%d\n",
+            RB_DEBUG_LOG( "[POOL_APPEND] who=%d n_cards=%d lp_n=%d\n",
                     who, n_cards, lp->n);
     }
 }
@@ -1838,7 +1845,7 @@ void rb_effect_select(GameState *g, int actor, AbilityEffect *e) {
         const char *types[8]; char tbuf[128];
         int nt = look_or_card_types(e, types, 8, tbuf, sizeof tbuf);
         if (rb_ability_debug_enabled())
-            fprintf(stderr, "[OR_GATE] action=%s nt=%d raw='%s'\n",
+            RB_DEBUG_LOG( "[OR_GATE] action=%s nt=%d raw='%s'\n",
                     rb_effect_action_str(e) ? rb_effect_action_str(e) : "-", nt,
                     rb_effect_extra(e, "or_card_types") ? rb_effect_extra(e, "or_card_types") : "-");
         if (nt > 0) {
@@ -1905,7 +1912,7 @@ void rb_effect_select(GameState *g, int actor, AbilityEffect *e) {
             filtered[n_filtered++] = card_ids[i];
     LookPool *lp = &g->look_tx.pool[who];
     if (rb_ability_debug_enabled())
-        fprintf(stderr, "[SELECT_POOL] source='%s' who=%d lp_n_before=%d n_cards=%d n_filtered=%d\n",
+        RB_DEBUG_LOG( "[SELECT_POOL] source='%s' who=%d lp_n_before=%d n_cards=%d n_filtered=%d\n",
                 source, who, lp->n, n_cards, n_filtered);
     lp->n = 0; lp->from_deck = 0; lp->owner = who;
     for (int i = 0; i < n_filtered && lp->n < MAX_LOOKED; i++)
@@ -2333,7 +2340,7 @@ static int look_filter_matches(const GameState *g, const AbilityEffect *effect, 
     one[0] = cid;
     int ok = rb_matching_indices_filter(&f, one, 1, hit, 1) == 1;
     if (getenv("RB_MOVE_DEBUG"))
-        fprintf(stderr, "[LOOK_FILTER] cid=%d ok=%d ct='%s' cost=%d/%d blade=%d/%d grp=%d chars=%d\n",
+        RB_DEBUG_LOG( "[LOOK_FILTER] cid=%d ok=%d ct='%s' cost=%d/%d blade=%d/%d grp=%d chars=%d\n",
                 cid, ok, f.card_type, f.has_cost_limit, f.cost_limit,
                 f.has_blade_limit, f.blade_limit, f.has_group, f.has_characters);
 #ifdef RB_PROFILE_TIGHT
@@ -2460,7 +2467,7 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
         if (look_select_matches(g, select_action, pool->cards[i]))
             filtered[n_filtered++] = i;
     if (getenv("RB_MOVE_DEBUG")) {
-        fprintf(stderr, "[LOOK_SELECT] host=%d who=%d pool_n=%d n_filtered=%d opt=%d count=%d\n",
+        RB_DEBUG_LOG( "[LOOK_SELECT] host=%d who=%d pool_n=%d n_filtered=%d opt=%d count=%d\n",
                 g->activating_card, who, pool->n, n_filtered,
                 select_action->is_optional, select_action->count);
         for (int i = 0; i < pool->n; i++) {
@@ -2468,7 +2475,7 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
             if (rb_decode_card_by_index((uint32_t)pool->cards[i], &cc)) {
                 no = rb_card_string(cc.card_no_idx); rb_free_card(&cc);
             }
-            fprintf(stderr, "  [LOOK_POOL] i=%d cid=%d no=%s match=%d\n", i, pool->cards[i], no,
+            RB_DEBUG_LOG( "  [LOOK_POOL] i=%d cid=%d no=%s match=%d\n", i, pool->cards[i], no,
                     look_select_matches(g, select_action, pool->cards[i]));
         }
     }
