@@ -270,7 +270,7 @@ static void mc_push_movement_event(GameState *g, const int *cards, int n,
 static const char *cmf_card_type(const AbilityEffect *e){
     if(!e) return NULL;
     if(e->card_type_field[0]) return e->card_type_field;
-    return rb_effect_extra(e, "card_type");
+    return rbe_card_type_str(e);
 }
 static int cmf_cmp(const char *op, int a, int b){
     if(!op||!*op) return a==b;
@@ -420,12 +420,12 @@ static int card_matches_filter(int card_idx, AbilityEffect *e){
     int out[1];
     if (rb_matching_ids(&f, one, 1, out, 1) != 1) return 0;
 
-    const char *gn = rb_effect_extra(e, "group_names");
+    const char *gn = rbe_group_names_str(e);
     if (gn && !move_card_matches_group_csv(card_idx, gn)) return 0;
     /* `name_fragments` is a different wire key from `card_names`: card.c:928-930
        builds name_fragments out of card_names only, so this spelling still has
        to be read straight off the effect. */
-    const char *nf = rb_effect_extra(e,"name_fragments");
+    const char *nf = rbe_name_fragments_str(e);
     if(nf){
         Card c; if(!rb_decode_card_by_index((uint32_t)card_idx,&c)) return 0;
         int m = c.name && strstr(c.name, nf); rb_free_card(&c);
@@ -434,26 +434,24 @@ static int card_matches_filter(int card_idx, AbilityEffect *e){
     /* util.rs:1713-1722 — cost_limit_min / cost_limit_max are separate
        CardFilter fields (util.rs:1312-1314) that RbCardFilter does not carry
        and card.c never reads. */
-    const char *clmin = rb_effect_extra(e,"cost_limit_min");
-    if(clmin){
-        int v=atoi(clmin); Card c; if(!rb_decode_card_by_index((uint32_t)card_idx,&c)) return 0;
+    if (rbe_cost_limit_min_has(e)) {
+        int v = rbe_cost_limit_min_int(e); Card c; if(!rb_decode_card_by_index((uint32_t)card_idx,&c)) return 0;
         int ok=cmf_cmp(">=",(int)c.cost,v); rb_free_card(&c); if(!ok) return 0;
     }
-    const char *clmax = rb_effect_extra(e,"cost_limit_max");
-    if(clmax){
-        int v=atoi(clmax); Card c; if(!rb_decode_card_by_index((uint32_t)card_idx,&c)) return 0;
+    if (rbe_cost_limit_max_has(e)) {
+        int v = rbe_cost_limit_max_int(e); Card c; if(!rb_decode_card_by_index((uint32_t)card_idx,&c)) return 0;
         int ok=cmf_cmp("<=",(int)c.cost,v); rb_free_card(&c); if(!ok) return 0;
     }
 /* card.c:912-921 reads the blade bound from `blade_limit` plus
        `original_blade_operator`/`original_value`, NOT from an
        `original_blade_limit` key, so this spelling still has to be read here. */
-    const char *ob = rb_effect_extra(e,"original_blade_limit");
+    const char *ob = rbe_original_blade_limit_str(e);
     if(ob){
-        int v=atoi(ob); const char *op=rb_effect_extra(e,"original_blade_operator");
+        int v=atoi(ob); const char *op=rbe_original_blade_operator_str(e);
         Card c; if(!rb_decode_card_by_index((uint32_t)card_idx,&c)) return 0;
         int ok=cmf_cmp(op,(int)c.blade,v); rb_free_card(&c); if(!ok) return 0;
     }
-    const char *hc = rb_effect_extra(e,"heart_color");
+    const char *hc = rbe_heart_color_str(e);
     if(hc){
         int col = (int)rb_parse_heart_color(hc);
         Card c; if(!rb_decode_card_by_index((uint32_t)card_idx,&c)) return 0;
@@ -463,9 +461,9 @@ static int card_matches_filter(int card_idx, AbilityEffect *e){
         int ok = (!strcmp(hc,"any") && c.n_hearts>0) || cmf_has_heart(&c, col);
         rb_free_card(&c); if(!ok) return 0;
     }
-    const char *chars = rb_effect_extra(e,"characters");
+    const char *chars = rbe_characters_str(e);
     if(chars && !move_card_matches_group_csv(card_idx, chars)) return 0;
-    const char *exch = rb_effect_extra(e,"exclude_characters");
+    const char *exch = rbe_exclude_characters_str(e);
     if(exch && move_card_matches_group_csv(card_idx, exch)) return 0;
 /* util.rs:1818 / check_card_property (util.rs:1654-1673). card.c:908-911
        populates the member and util.c:42-46 reads it, both behind
@@ -474,10 +472,9 @@ static int card_matches_filter(int card_idx, AbilityEffect *e){
        goes through rb_check_card_property, the central helper, instead of a
        private three-case decode, which restores the `has_draw_icon` arm
        util.rs:1660 has and this copy was missing. */
-    const char *cp = rb_effect_extra(e, "card_property");
+    const char *cp = rbe_card_property_str(e);
     if(cp){
-        const char *ng = rb_effect_extra(e, "negation");
-        int neg = ng && !strcmp(ng,"true");
+        int neg = rbe_negation_int(e) == 1;
         Card c;
         const Card *card = rb_decode_card_by_index((uint32_t)card_idx,&c) ? &c : NULL;
         int passes = rb_check_card_property(cp, neg, card);
@@ -648,13 +645,11 @@ static void mc_record_movement(GameState *g, int cid){
 /* ── resolve_cost_limit_reference ── */
 int rb_move_resolve_cost_limit_reference(const GameState *g, const AbilityEffect *e) {
     if (!g || !e) return -1;
-    const char *reference = rb_effect_extra(e, "cost_reference");
+    const char *reference = rbe_cost_reference_str(e);
     if (!reference) {
-        const char *cl = rb_effect_extra(e, "cost_limit");
-        return cl ? atoi(cl) : -1;
+        return rbe_cost_limit_has(e) ? rbe_cost_limit_int(e) : -1;
     }
-    const char *offset_str = rb_effect_extra(e, "cost_offset");
-    int offset = offset_str ? atoi(offset_str) : 0;
+    int offset = rbe_cost_offset_int(e);
     int referenced_id = -1;
     if (!strcmp(reference, "previous_moved_card")) {
         if (g->n_recently_moved > 0)
@@ -680,8 +675,7 @@ int rb_move_looked_at_matches(GameState *g, int cid, AbilityEffect *e) {
        The remainder move (all=true) deliberately keeps taking everything. */
     {
         int is_all_move = e->count < 0;
-        { const char *rb_xv = rb_effect_extra(e, "all"); if (rb_effect_has_extra(e, "all") && rb_xv &&
-                (!strcmp(rb_xv, "true") || !strcmp(rb_xv, "1"))) is_all_move = 1; }
+        if (rbe_all_int(e) == 1) is_all_move = 1;
         const char *or_ans = rb_look_or_answer(g);
         if (!is_all_move && !e->card_type_field[0] && or_ans &&
             !card_matches_card_type_filter(cid, or_ans)) return 0;
@@ -701,14 +695,14 @@ int rb_move_looked_at_matches(GameState *g, int cid, AbilityEffect *e) {
         rb_effect_append_extra_borrowed(&filter, key, rb_effect_extra_value_at(e, i));
     }
     if (!card_matches_filter(cid, &filter)) return 0;
-    const char *chars = rb_effect_extra(e, "characters");
+    const char *chars = rbe_characters_str(e);
     if (chars && !rb_card_matches_characters(cid, &chars, 1)) return 0;
-    const char *excluded = rb_effect_extra(e, "exclude_characters");
+    const char *excluded = rbe_exclude_characters_str(e);
     if (excluded && rb_card_matches_characters(cid, &excluded, 1)) return 0;
     int limit = rb_resolver_resume_mode(g) == RB_RESUME_CONTINUE_SIBLINGS && rb_resolver_resume_eff(g) == e ?
                 g->queue.pending.cost_limit : rb_move_resolve_cost_limit_reference(g, e);
-    const char *op = rb_effect_extra(e, "cost_limit_operator");
-    if (!op) op = rb_effect_extra(e, "cost_operator");
+    const char *op = rbe_cost_limit_operator_str(e);
+    if (!op) op = rbe_cost_operator_str(e);
     return limit < 0 || rb_card_matches_cost_limit(cid, limit, op ? op : "<=");
 #ifdef RB_PROFILE_TIGHT
 #undef filter
@@ -803,7 +797,7 @@ static void rb_move_prompt_carry_resume_context(GameState *g, int actor,
            resume_move_state first. Park it here while `e` is still alive, or a
            wait-state appearance prompt loses the wait. */
         {
-            const char *sc = rb_effect_extra(e, "state_change");
+            const char *sc = rbe_state_change_str(e);
             if (sc && sc[0])
                 rb_resolver_set_move_state(g, sc);
         }
@@ -811,7 +805,7 @@ static void rb_move_prompt_carry_resume_context(GameState *g, int actor,
            answer: the step's tree may be freed, and the order prompt is raised
            on the answer path. */
         {
-            const char *po = rb_effect_extra(e, "placement_order");
+            const char *po = rbe_placement_order_str(e);
             rb_resolver_set_move_order_any(g, (po && !strcmp(po, "any_order")) ? 1 : 0);
             /* The discard-selection answer has no effect tree; stamp Rust's
                DeckOrderHint::of(effect) on the prompt itself (choice.c). The
@@ -832,26 +826,24 @@ static void rb_move_prompt_carry_resume_context(GameState *g, int actor,
         /* `.cost_limit(filter.cost_limit, effect.cost_limit_operator_any())` and
            `.cost_total(filter.cost_total, effect.cost_total_operator_any())`
            (selection.rs:35-36). */
-        const char *cl = rb_effect_extra(e, "cost_limit");
-        if (cl) {
-            g->queue.pending.cost_limit = atoi(cl);
-            const char *clo = rb_effect_extra(e, "cost_limit_operator");
-            if (!clo) clo = rb_effect_extra(e, "cost_operator");
+        if (rbe_cost_limit_has(e)) {
+            g->queue.pending.cost_limit = rbe_cost_limit_int(e);
+            const char *clo = rbe_cost_limit_operator_str(e);
+            if (!clo) clo = rbe_cost_operator_str(e);
             if (clo)
                 strncpy(g->queue.pending.cost_limit_op, clo,
                         sizeof(g->queue.pending.cost_limit_op) - 1);
         }
-        const char *ct = rb_effect_extra(e, "cost_total");
-        if (ct) {
-            g->queue.pending.cost_total = atoi(ct);
-            const char *cto = rb_effect_extra(e, "cost_total_operator");
+        if (rbe_cost_total_has(e)) {
+            g->queue.pending.cost_total = rbe_cost_total_int(e);
+            const char *cto = rbe_cost_total_operator_str(e);
             if (cto)
                 strncpy(g->queue.pending.cost_total_op, cto,
                         sizeof(g->queue.pending.cost_total_op) - 1);
         }
         /* `.characters(filter.characters)` (selection.rs:38) — same
            comma-splitting idiom as cost.c:660-668. */
-        const char *chars = rb_effect_extra(e, "characters");
+        const char *chars = rbe_characters_str(e);
         if (chars && chars[0] && g->queue.pending.n_characters == 0) {
             char cbuf[256];
             strncpy(cbuf, chars, sizeof(cbuf) - 1);
@@ -896,14 +888,15 @@ static void move_build_standard_zone_filter(GameState *g, const char *zone_name,
      * no group or cost filter at all; only hand/discard can be narrowed by
      * name fragments or a total cost. */
     const char *ctype_raw = e ? cmf_card_type(e) : NULL;
-    const char *gn_raw    = e ? rb_effect_extra(e, "group_names") : NULL;
-    const char *frag_raw  = e ? rb_effect_extra(e, "name_fragments") : NULL;
-    const char *ct_raw    = e ? rb_effect_extra(e, "cost_total") : NULL;
-    const char *cto_raw   = e ? rb_effect_extra(e, "cost_total_operator") : NULL;
-    const char *clo_raw   = e ? rb_effect_extra(e, "cost_limit_operator") : NULL;
-    if (!clo_raw) clo_raw = e ? rb_effect_extra(e, "cost_operator") : NULL;
-    const char *exch_raw  = e ? rb_effect_extra(e, "exclude_characters") : NULL;
-    const char *cp_raw    = e ? rb_effect_extra(e, "card_property") : NULL;
+    const char *gn_raw    = e ? rbe_group_names_str(e) : NULL;
+    const char *frag_raw  = e ? rbe_name_fragments_str(e) : NULL;
+    int ct_has = e && rbe_cost_total_has(e);
+    int ct_val = e ? rbe_cost_total_int(e) : 0;
+    const char *cto_raw   = e ? rbe_cost_total_operator_str(e) : NULL;
+    const char *clo_raw   = e ? rbe_cost_limit_operator_str(e) : NULL;
+    if (!clo_raw) clo_raw = e ? rbe_cost_operator_str(e) : NULL;
+    const char *exch_raw  = e ? rbe_exclude_characters_str(e) : NULL;
+    const char *cp_raw    = e ? rbe_card_property_str(e) : NULL;
     int from_hand_or_discard = is_hand || is_discard;
     int is_live_zone_move = is_lcz || (is_success && ctype_raw != NULL);
     (void)gn_raw;
@@ -923,8 +916,8 @@ static void move_build_standard_zone_filter(GameState *g, const char *zone_name,
         f->has_cost_limit = 1; f->cost_limit = limit;
         if (clo_raw) strncpy(f->cost_op, clo_raw, sizeof f->cost_op - 1);
     }
-    if (from_hand_or_discard && ct_raw) {
-        f->has_cost_total = 1; f->cost_total = atoi(ct_raw);
+    if (from_hand_or_discard && ct_has) {
+        f->has_cost_total = 1; f->cost_total = ct_val;
         if (cto_raw) strncpy(f->cost_total_op, cto_raw, sizeof f->cost_total_op - 1);
     }
     if (from_hand_or_discard && frag_raw && frag_raw[0]) {
@@ -950,8 +943,8 @@ static void move_build_standard_zone_filter(GameState *g, const char *zone_name,
        builder (card.c:1188) stores the literal "contains_all", which matches
        nothing; Q236/Q237 (PL!HS-bp5-001-P ab#1) need the real names. */
     {
-        const char *nc  = e ? rb_effect_extra(e, "name_constraint") : NULL;
-        const char *ncs = e ? rb_effect_extra(e, "name_constraint_source") : NULL;
+        const char *nc  = e ? rbe_name_constraint_str(e) : NULL;
+        const char *ncs = e ? rbe_name_constraint_source_str(e) : NULL;
         if (nc && !strcmp(nc, "contains_all") && ncs && !strcmp(ncs, "revealed_card")) {
             int nf = 0;
             for (int pass = 0; pass < 2 && nf < 8; pass++) {
@@ -982,7 +975,7 @@ static void move_build_standard_zone_filter(GameState *g, const char *zone_name,
             if (nf > 0) f->n_name_fragments = nf;
         }
     }
-    { const char *ch = e ? rb_effect_extra(e, "characters") : NULL;
+    { const char *ch = e ? rbe_characters_str(e) : NULL;
       if (ch && ch[0]) { strncpy(f->characters, ch, sizeof f->characters - 1); f->has_characters = 1; } }
     if (exch_raw && exch_raw[0]) {
         strncpy(f->exclude_characters, exch_raw, sizeof f->exclude_characters - 1);
@@ -994,11 +987,10 @@ static void move_build_standard_zone_filter(GameState *g, const char *zone_name,
        negation offered all three waitroom members. */
     if (cp_raw && cp_raw[0]) strncpy(f->card_property, cp_raw, sizeof f->card_property - 1);
     f->negation = e && cmf_extra_true(e, "negation");
-    const char *nht = e ? rb_effect_extra(e, "need_heart_total") : NULL;
-    if (nht) { f->has_need_heart_total = 1; f->need_heart_total = atoi(nht); }
-    const char *nho = e ? rb_effect_extra(e, "need_heart_operator") : NULL;
+    if (e && rbe_need_heart_total_has(e)) { f->has_need_heart_total = 1; f->need_heart_total = rbe_need_heart_total_int(e); }
+    const char *nho = e ? rbe_need_heart_operator_str(e) : NULL;
     if (nho) strncpy(f->need_heart_operator, nho, sizeof f->need_heart_operator - 1);
-    const char *nhc = e ? rb_effect_extra(e, "need_heart_color") : NULL;
+    const char *nhc = e ? rbe_need_heart_color_str(e) : NULL;
     if (nhc) strncpy(f->need_heart_color, nhc, sizeof f->need_heart_color - 1);
     f->has_filter = f->card_type[0] || f->has_group || f->has_cost_limit || f->has_cost_total ||
                     f->has_characters || f->has_exclude_characters || f->ability_filter[0] ||
@@ -1023,7 +1015,7 @@ static int move_collect_stage_group_exclusions(GameState *g, int pl,
                                                 char out[][64], int max) {
     if (!g || !out || max <= 0) return 0;
     if (!e || !move_zone_is(zone_name, "discard")) return 0;
-    const char *gref = rb_effect_extra(e, "group_reference");
+    const char *gref = rbe_group_reference_str(e);
     if (!gref || strcmp(gref, "different_group_names")) return 0;
     /* source.rs:1312-1331 -- when the effect CONDITION already carries the
        same group_reference, the condition does the different-group counting;
@@ -1140,23 +1132,22 @@ static int move_exclude_stage_groups(const int *cards, int *idxs, int n,
 static void move_build_stage_filter(GameState *g, const AbilityEffect *e, RbCardFilter *f) {
     memset(f, 0, sizeof *f);
     const char *ctype = cmf_card_type(e);
-    const char *gn = rb_effect_extra(e, "group_names");
+    const char *gn = rbe_group_names_str(e);
     if (ctype) strncpy(f->card_type, ctype, sizeof f->card_type - 1);
     if (gn && gn[0]) { strncpy(f->group, gn, sizeof f->group - 1); f->has_group = 1; }
-    const char *clo = rb_effect_extra(e, "cost_limit_operator");
-    if (!clo) clo = rb_effect_extra(e, "cost_operator");
+    const char *clo = rbe_cost_limit_operator_str(e);
+    if (!clo) clo = rbe_cost_operator_str(e);
     int limit = rb_move_resolve_cost_limit_reference(g, e);
     if (limit >= 0) { f->has_cost_limit = 1; f->cost_limit = limit;
                       if (clo) strncpy(f->cost_op, clo, sizeof f->cost_op - 1); }
-    const char *cto = rb_effect_extra(e, "cost_total");
-    if (cto) { f->has_cost_total = 1; f->cost_total = atoi(cto); }
-    const char *ctoo = rb_effect_extra(e, "cost_total_operator");
+    if (rbe_cost_total_has(e)) { f->has_cost_total = 1; f->cost_total = rbe_cost_total_int(e); }
+    const char *ctoo = rbe_cost_total_operator_str(e);
     if (ctoo) strncpy(f->cost_total_op, ctoo, sizeof f->cost_total_op - 1);
-    const char *chars = rb_effect_extra(e, "characters");
+    const char *chars = rbe_characters_str(e);
     if (chars && chars[0]) { strncpy(f->characters, chars, sizeof f->characters - 1); f->has_characters = 1; }
-    const char *exch = rb_effect_extra(e, "exclude_characters");
+    const char *exch = rbe_exclude_characters_str(e);
     if (exch && exch[0]) { strncpy(f->exclude_characters, exch, sizeof f->exclude_characters - 1); f->has_exclude_characters = 1; }
-    const char *cp = rb_effect_extra(e, "card_property");
+    const char *cp = rbe_card_property_str(e);
     if (cp) { strncpy(f->card_property, cp, sizeof f->card_property - 1); }
     f->negation = cmf_extra_true(e, "negation");
     if (e && cmf_extra_true(e, "exclude_self")) {
@@ -1223,7 +1214,7 @@ static void rb_move_prompt_fill_filtered(GameState *g, int actor, const char *zo
     if (nf > RB_MAX_ZONE) nf = RB_MAX_ZONE;
     int nsg = move_collect_stage_group_exclusions(g, pl, zone, e, groups, 8);
     if (nsg > 0) nf = move_exclude_stage_groups(cards, idxs, nf, groups, nsg);
-    { const char *gn = rb_effect_extra(e, "group_names");
+    { const char *gn = rbe_group_names_str(e);
       if (gn && gn[0]) nf = move_apply_effect_groups(cards, idxs, nf, gn); }
     if (nf <= 0) return;
     g->queue.pending.n_filtered_indices = nf;
@@ -1244,8 +1235,7 @@ void rb_move_prompt_card_selection(GameState *g, int actor, const char *zone,
        Normalise at the one funnel that raises the prompt. */
     if (zone && !strcmp(zone, "energy_zone")) zone = "energy";
     const char *zlabel = move_zone_label(zone);
-    const char *any_num_str = rb_effect_extra(e, "any_number");
-    int any_number = any_num_str && (!strcmp(any_num_str, "true") || !strcmp(any_num_str, "1"));
+    int any_number = rbe_any_number_int(e) == 1;
     char desc[128];
     if (any_number)
         snprintf(desc, sizeof(desc), "Select any number of card(s) from %s", zlabel);
@@ -1255,7 +1245,7 @@ void rb_move_prompt_card_selection(GameState *g, int actor, const char *zone,
     rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, zone, card_type, count, can_skip, NULL);
     rb_queue_pause_for_choice(g, &g->queue.pending);
     rb_choice_set_description(&g->queue.pending, desc);
-    const char *group = rb_effect_extra(e, "group_names");
+    const char *group = rbe_group_names_str(e);
     if (group && *group) {
         /* filter.rs:650-653 -- CardFilter.group is `group_names.first()`,
            never the whole CSV. Storing the CSV made the answer-path matcher
@@ -1912,13 +1902,13 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
     /* mod.rs:1266-1268 — the effect's own group_names ride the `groups` list
      * (ANY-match), not `filter.group`. RbCardFilter has no list field, so it is
      * the same post-pass over the candidate list. */
-    { const char *gn = e ? rb_effect_extra(e, "group_names") : NULL;
+    { const char *gn = e ? rbe_group_names_str(e) : NULL;
       if (gn && gn[0]) nf = move_apply_effect_groups(cards, filtered, nf, gn); }
     if (getenv("RB_MOVE_DEBUG")) {
         RB_DEBUG_LOG( "[TAKE_STAGES] filter=%d excl=%d(%d stage groups) grp=%d gn='%s' "
                         "base:",
                 nf_after_filter, nf_after_excl, nsg, nf,
-                (e && rb_effect_extra(e, "group_names")) ? rb_effect_extra(e, "group_names") : "-");
+                (e && rbe_group_names_str(e)) ? rbe_group_names_str(e) : "-");
         for (int i = 0; i < nf_after_filter; i++) RB_DEBUG_LOG( " %d", base_ids[i]);
         RB_DEBUG_LOG( " survivors:");
         for (int i = 0; i < nf; i++) RB_DEBUG_LOG( " %d", cards[filtered[i]]);
@@ -2109,7 +2099,7 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
 
     if (!strcmp(source, "recently_moved")) {
         const char *ctype = cmf_card_type(e);
-        const char *gn = rb_effect_extra(e, "group_names");
+        const char *gn = rbe_group_names_str(e);
         return rb_move_resolve_from_recently_moved(g, 0, ctype, gn, out_ids, max);
     }
     int pl = actor;
@@ -2149,7 +2139,7 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
         int n = 0;
         int wanted = count < 0 ? RB_MAX_ZONE : count;
         const char *ctype = cmf_card_type(e);
-        const char *group = rb_effect_extra(e, "group_names");
+        const char *group = rbe_group_names_str(e);
         for (int area = 0; area < RB_STAGE_SIZE && n < wanted; area++) {
             RbBag *under = &g->p[pl].under_cards[area];
             for (int i = 0; i < under->n && n < wanted; i++) {
@@ -2268,7 +2258,7 @@ int rb_move_resolve_from_zone(GameState *g, int actor, const char *effective_sou
     int pl = use_p2 ? 1 : 0;
     RbPlayer *P = &g->p[pl];
     const char *ctype = cmf_card_type(e);
-    const char *gn = rb_effect_extra(e, "group_names");
+    const char *gn = rbe_group_names_str(e);
     const char *dst = rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "";
 
     if (!strcmp(effective_source, "deck") || !strcmp(effective_source, "deck_top"))
@@ -2396,16 +2386,14 @@ int rb_move_resolve_from_revealed_cards(GameState *g, int actor, AbilityEffect *
     RbCardFilter filter;
 #endif
     memset(&filter, 0, sizeof(filter));
-    const char *cl = rb_effect_extra(e, "cost_limit");
-    if (cl) { filter.has_cost_limit = 1; filter.cost_limit = atoi(cl); }
-    const char *clo = rb_effect_extra(e, "cost_limit_operator");
-    if (!clo) clo = rb_effect_extra(e, "cost_operator");
+    if (rbe_cost_limit_has(e)) { filter.has_cost_limit = 1; filter.cost_limit = rbe_cost_limit_int(e); }
+    const char *clo = rbe_cost_limit_operator_str(e);
+    if (!clo) clo = rbe_cost_operator_str(e);
     if (clo) strncpy(filter.cost_op, clo, sizeof(filter.cost_op) - 1);
-    const char *ct = rb_effect_extra(e, "cost_total");
-    if (ct) { filter.has_cost_total = 1; filter.cost_total = atoi(ct); }
-    const char *cto = rb_effect_extra(e, "cost_total_operator");
+    if (rbe_cost_total_has(e)) { filter.has_cost_total = 1; filter.cost_total = rbe_cost_total_int(e); }
+    const char *cto = rbe_cost_total_operator_str(e);
     if (cto) strncpy(filter.cost_total_op, cto, sizeof(filter.cost_total_op) - 1);
-    const char *gn = rb_effect_extra(e, "group_names");
+    const char *gn = rbe_group_names_str(e);
     if (gn) { filter.has_group = 1; strncpy(filter.group, gn, sizeof(filter.group) - 1); }
     /* filter_subset() carries these too (util.rs matching terms): without
        them a select over revealed cards offered every card, so an ability
@@ -2413,11 +2401,11 @@ int rb_move_resolve_from_revealed_cards(GameState *g, int actor, AbilityEffect *
        e.g. KIBIRIVER 「中須かすみを…」 with four filler cards revealed
        (parity_per_card e_kibiriver_no_kasumi_in_revealed). Rust filters the
        candidate list first and no-ops when nothing matches. */
-    const char *chs = rb_effect_extra(e, "characters");
+    const char *chs = rbe_characters_str(e);
     if (chs) { strncpy(filter.characters, chs, sizeof(filter.characters) - 1); filter.has_characters = 1; }
-    const char *echs = rb_effect_extra(e, "exclude_characters");
+    const char *echs = rbe_exclude_characters_str(e);
     if (echs) { strncpy(filter.exclude_characters, echs, sizeof(filter.exclude_characters) - 1); filter.has_exclude_characters = 1; }
-    const char *egn = rb_effect_extra(e, "exclude_group_names");
+    const char *egn = rbe_exclude_group_names_str(e);
     if (egn) strncpy(filter.exclude_group_names, egn, sizeof(filter.exclude_group_names) - 1);
     const char *ctp = cmf_card_type(e);
     if (ctp) strncpy(filter.card_type, ctp, sizeof(filter.card_type) - 1);
@@ -2427,10 +2415,9 @@ int rb_move_resolve_from_revealed_cards(GameState *g, int actor, AbilityEffect *
        (an ability NAME filter): the property was never checked, so every
        revealed card passed (Q251: a [Score] live and a member WITH a blade
        heart were both offered for 「ブレードハートを持たない…」). */
-    const char *cp = rb_effect_extra(e, "card_property");
+    const char *cp = rbe_card_property_str(e);
     if (cp) strncpy(filter.card_property, cp, sizeof(filter.card_property) - 1);
-    const char *neg = rb_effect_extra(e, "negation");
-    filter.negation = neg && !strcmp(neg, "true");
+    filter.negation = rbe_negation_int(e) == 1;
 
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_ARRAY(int, matched_idx, RB_MAX_ZONE);
@@ -2446,11 +2433,11 @@ int rb_move_resolve_from_revealed_cards(GameState *g, int actor, AbilityEffect *
        Without this a cost-10 member matched a 4..9 filter and was recovered
        (parity_look_per_card i_suisui_c10: the revealed pool was emptied). */
     {
-        const char *clmin = rb_effect_extra(e, "cost_limit_min");
-        const char *clmax = rb_effect_extra(e, "cost_limit_max");
-        if (clmin || clmax) {
-            int lo = clmin ? atoi(clmin) : -1;
-            int hi = clmax ? atoi(clmax) : -1;
+        int has_min = rbe_cost_limit_min_has(e);
+        int has_max = rbe_cost_limit_max_has(e);
+        if (has_min || has_max) {
+            int lo = has_min ? rbe_cost_limit_min_int(e) : -1;
+            int hi = has_max ? rbe_cost_limit_max_int(e) : -1;
 #ifdef RB_PROFILE_TIGHT
             RB_TIGHT_HEAP_ARRAY(int, keep, RB_MAX_ZONE);
             if (!keep) return 0;
@@ -2664,7 +2651,7 @@ int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
     if (!pool) return -1;
 
     const char *ctype = cmf_card_type(e);
-    const char *gn = rb_effect_extra(e, "group_names");
+    const char *gn = rbe_group_names_str(e);
     const char *dst = rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "";
     int optional = e->is_optional;
 
@@ -4287,7 +4274,7 @@ static int move_place_looked_at(GameState *g, int pl, int cid, const char *desti
             deck->cards[deck->n++] = cid;
             return 1;
         }
-        const char *position = e ? rb_effect_extra(e, "position") : NULL;
+        const char *position = e ? rbe_position_str(e) : NULL;
         int nth = position ? atoi(position) : 0;
         int idx = 0;
         if (nth > 0) {
@@ -4304,7 +4291,7 @@ static int move_place_looked_at(GameState *g, int pl, int cid, const char *desti
 
 static void move_track_looked_at(GameState *g, int cid, const AbilityEffect *e) {
     rb_mods_clear_card(&g->mods, cid);
-    const char *state = e ? rb_effect_extra(e, "state_change") : NULL;
+    const char *state = e ? rbe_state_change_str(e) : NULL;
     if (state) rb_mods_set_orientation(&g->mods, cid, state);
     mc_record_movement(g, cid);
     mc_sel_moved_push(g, cid);
@@ -4330,11 +4317,11 @@ void rb_move_handle_select_cards_looked_at(
     if (pl < 0 || pl > 1) return;
     const char *destination = e && rb_effect_dest_str(e) ? rb_effect_dest_str(e) :
                               (ctx_destination ? ctx_destination : "hand");
-    const char *discard = e ? rb_effect_extra(e, "discard_remaining") : NULL;
-    int explicit_discard = discard != NULL || ctx_discard_remaining >= 0;
-    int discard_remaining = discard ? (!strcmp(discard, "true") || !strcmp(discard, "1")) :
+    int has_discard = e && rbe_discard_remaining_has(e);
+    int explicit_discard = has_discard || ctx_discard_remaining >= 0;
+    int discard_remaining = has_discard ? (rbe_discard_remaining_int(e) != 0) :
                             (ctx_discard_remaining >= 0 ? ctx_discard_remaining : 1);
-    const char *rem_dest = e ? rb_effect_extra(e, "remainder_destination") : NULL;
+    const char *rem_dest = e ? rbe_remainder_destination_str(e) : NULL;
     int cards[RB_MAX_ZONE], selected[RB_MAX_ZONE], ns = 0;
     int n = rb_looked_at_pool(g, pl, cards, RB_MAX_ZONE);
     int limit = mode == 6 ? rb_resolver_draw_count(g) : g->queue.pending.count;
@@ -4686,7 +4673,7 @@ static int move_port_same_area(GameState *g, int pl, int cid, int area) {
 }
 
 static int cmf_effect_deck_pos(const AbilityEffect *e) {
-    const char *v = rb_effect_extra(e, "position");
+    const char *v = rbe_position_str(e);
     if (!v || !*v) return -1;
     for (const char *p = v; *p; p++)
         if (*p < '0' || *p > '9') return -1;
@@ -4697,7 +4684,7 @@ static int cmf_effect_deck_pos(const AbilityEffect *e) {
 }
 
 static int cmf_distinct_dedupe(const AbilityEffect *e) {
-    const char *v = rb_effect_extra(e, "distinct");
+    const char *v = rbe_distinct_str(e);
     if (!v) return 0;
     return !strcmp(v, "card_name") || !strcmp(v, "true") || !strcmp(v, "distinct");
 }
@@ -4727,13 +4714,13 @@ int rb_move_maybe_prompt_deck_order(GameState *g, int actor, const AbilityEffect
     if (getenv("RB_MOVE_DEBUG") && e)
         RB_DEBUG_LOG( "[ORDER_PROMPT] n_taken=%d dest=%s src=%s po=%s\n", n_taken,
                 rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "-", rb_effect_source_str(e) ? rb_effect_source_str(e) : "-",
-                rb_effect_extra(e, "placement_order") ? rb_effect_extra(e, "placement_order") : "-");
+                rbe_placement_order_str(e) ? rbe_placement_order_str(e) : "-");
     if (!g || !e || !taken) return 0;
     if (n_taken <= 1) return 0;
     if (!cmf_zone_is_deck_dest(rb_effect_dest_str(e))) return 0;
     const char *source = (rb_effect_source_str(e) && rb_effect_source_str(e)[0]) ? rb_effect_source_str(e) : "";
     if (!cmf_zone_is_order_eligible_source(source, e)) return 0;
-    const char *po = rb_effect_extra(e, "placement_order");
+    const char *po = rbe_placement_order_str(e);
     if (!po || strcmp(po, "any_order") != 0) return 0;
     rb_order_prompt_set_to_bottom(g, !strcmp(rb_effect_dest_str(e), "deck_bottom"));
     if (rb_order_prompt_begin(g, actor, taken, n_taken,
@@ -4754,7 +4741,7 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
     /* move/mod.rs:171-221 resolve_or_card_type -- a move node carrying
        or_card_types asks the player which card type to search for before the
        source is resolved. */
-    const char *or_types_raw = rb_effect_extra(e, "or_card_types");
+    const char *or_types_raw = rbe_or_card_types_str(e);
     if (or_types_raw && or_types_raw[0] && !rb_look_or_answer(g)) {
         char tbuf[128];
         char types[8][64];
@@ -4791,7 +4778,7 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
     /* After the or_card_types answer, the chosen type is this move's
        card_type filter (when the node carries none). Apply it on a persistent
        shallow clone so downstream prompt parking never holds a stack copy. */
-    if (rb_effect_extra(e, "or_card_types") && !e->card_type_field[0]) {
+    if (rbe_or_card_types_str(e) && !e->card_type_field[0]) {
         const char *or_ans = rb_look_or_answer(g);
         if (or_ans && or_ans[0]) {
             AbilityEffect *ov = rb_effect_keep_push(g, &g->seq_keep, e, 0);
@@ -4884,7 +4871,7 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
                           !strcmp(source, "recently_moved") ||
                           !strcmp(source, "preceding_moved") ||
                           !strcmp(source, "revealed_cards");
-    const char *state = rb_effect_extra(e, "state_change");
+    const char *state = rbe_state_change_str(e);
     int is_max = cmf_extra_true(e, "max");
     int allow_occupied = cmf_extra_true(e, "allow_occupied_stage");
     int under_self = cmf_extra_true(e, "under_self");
@@ -5001,7 +4988,7 @@ int rb_move_resolve_source_looked_at(GameState *g, int actor, AbilityEffect *e, 
     int nm = 0;
     int n = rb_looked_at_pool(g, pl, cards, RB_MAX_ZONE);
     int is_all = e->count < 0;
-    { const char *rb_xv = rb_effect_extra(e, "all"); if (rb_effect_has_extra(e, "all") && rb_xv) is_all |= !strcmp(rb_xv, "true") || !strcmp(rb_xv, "1"); }
+    if (rbe_all_int(e) == 1) is_all = 1;
     for (int i = 0; i < n; i++)
         if (rb_move_looked_at_matches(g, cards[i], e)) matching[nm++] = cards[i];
     if (getenv("RB_MOVE_DEBUG"))
