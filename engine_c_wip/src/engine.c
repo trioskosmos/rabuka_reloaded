@@ -777,7 +777,7 @@ static int effect_is_double_baton(const AbilityEffect *e) {
    9.6.2.3.3.1 is the resulting baton-touch event. */
 int rb_complete_double_baton(GameState *g, int selected_pair) {
     if (!g || selected_pair < 0) return 0;
-    int actor = g->queue.actor;
+    int actor = g->queue.has_pending ? g->queue.pending.actor : g->active;
     if (actor < 0 || actor > 1 || !g->queue.resume_host) return 0;
     int card = g->queue.resume_host;
     RbPlayer *P = &g->p[actor];

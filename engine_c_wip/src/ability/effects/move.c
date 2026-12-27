@@ -7,6 +7,8 @@ extern void rb_purge_revealed_snapshot(GameState *g, int card_id);
 /* Defined in core/game_state_abilities.c; not in include/rabuka.h (not editable
    here). Explicit-seat twin of Rust process_pending_auto_abilities. */
 int rb_process_pending_auto_abilities_for_player(GameState *g, int active_seat);
+/* Same file; the ability master seat (entry player_id, then activating card). */
+extern int rb_resolve_master_id(const GameState *g);
 #include <stdint.h>
 
 /* Not in rabuka.h (same cross-TU pattern as the other helpers this tree
@@ -4246,10 +4248,13 @@ void rb_move_execute_selected_cards_from_zone(
                 if (pid && pid[0] == 'p' && (pid[1] == '1' || pid[1] == '2'))
                     cause_seat = pid[1] - '1';
             }
-            /* The entry can be taken by the time the answer runs; queue.actor
-               is the surviving mover seat (see mods_push_movement_event). */
-            if (cause_seat < 0 && g->queue.actor >= 0 && g->queue.actor <= 1)
-                cause_seat = g->queue.actor;
+            /* The entry can be taken by the time the answer runs; the mover
+               seat is the ability master (entry player_id, then activating
+               card owner), and the moved card's owner is the last resort. */
+            if (cause_seat < 0) {
+                int master = rb_resolve_master_id(g);
+                if (master >= 0 && master <= 1) cause_seat = master;
+            }
             if (cause_seat < 0) cause_seat = rb_owner_of_card(g, moved[i]);
             rb_record_card_movement(g, moved[i],
                 rb_zone_id_to_movement_zone(rb_zone_id_from_str(zone)),
@@ -4772,6 +4777,7 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
             for (int i = 0; i < nt && i < 8; i++)
                 snprintf(ch.heart_options[i], sizeof ch.heart_options[i], "%s", types[i]);
             ch.n_heart_options = nt;
+            ch.actor = actor;
             snprintf(ch.description, sizeof ch.description, "Choose a card type");
             rb_queue_pause_for_choice(g, &ch);
             g->look_tx.or_parent = e;

@@ -1892,6 +1892,7 @@ void rb_effect_select(GameState *g, int actor, AbilityEffect *e) {
             for (int i = 0; i < nt && i < 8; i++)
                 snprintf(ch.heart_options[i], sizeof ch.heart_options[i], "%s", types[i]);
             ch.n_heart_options = nt;
+            ch.actor = actor;
             snprintf(ch.description, sizeof(ch.description), "Choose a card type");
             rb_queue_pause_for_choice(g, &ch);
             g->queue.resume_eff = e;
@@ -2454,6 +2455,7 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
             for (int i = 0; i < nt && i < 8; i++)
                 snprintf(ch.heart_options[i], sizeof(ch.heart_options[i]), "%s", types[i]);
             ch.n_heart_options = nt;
+            ch.actor = actor;
             snprintf(ch.description, sizeof(ch.description), "Choose a card type");
             rb_queue_pause_for_choice(g, &ch);
             g->look_tx.or_parent = e;

@@ -8,6 +8,9 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
+/* Defined in core/game_state_abilities.c (not exported in rabuka.h): the
+   ability master seat, entry player_id first then activating-card owner. */
+extern int rb_resolve_master_id(const GameState *g);
 /* ── Resolver-local state (mirrors AbilityResolver fields not in GameState) ──
    Deferred sub-costs live in GameState::queue (owned deep clones) so they
    survive across choice pauses and cannot dangle when the caller's tree is
@@ -764,9 +767,9 @@ static void emit_pay_skip_gate(GameState *g, int actor, const AbilityEffect *e,
    hand is fine; PUBLISHING it by hand was not. `memset` + `has_pending = 1`
    leaves three of the five things rb_emit_choice does:
 
-     - g->queue.actor is never set, so the answer is attributed to whatever
-       seat the pause below stamps (g->active), not to the player the cost
-       asked;
+     - the Choice.actor of the published prompt is never set, so the answer
+       would be attributed to whatever stale seat the previous prompt left,
+       not to the player the cost asked;
      - rb_queue_pause_for_choice is never called, so the current entry's
        `choice_player_id` is never filled and queue.state stays RESOLVING.
        The answer therefore arrives with the entry still open, and the drain
@@ -779,13 +782,13 @@ static void emit_pay_skip_gate(GameState *g, int actor, const AbilityEffect *e,
    This is the same contract rb_emit_choice honours (choice.c:4724-4770), in
    the same order: pause FIRST (its first line is
    `if (state == RB_QUEUE_AWAITING_CHOICE) return;`, ability_queue.c:412, so
-   stamping first makes it a no-op), restore `actor` after the pause because
-   pause_for_choice overwrites it with g->active (ability_queue.c:470, and the
-   cross-player watchers read that field), then stamp the QueueState. */
+   stamping first makes it a no-op), stamp the prompt's own Choice.actor, then
+   stamp the QueueState. */
 static void cost_publish_pending(GameState *g, int actor) {
     if (!g) return;
     g->queue.resume_look_owner = -1;
     g->queue.resume_after_look = NULL;
+    g->queue.pending.actor = actor;
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_COPY(RbChoice, ch_heap, &g->queue.pending);
@@ -798,7 +801,6 @@ static void cost_publish_pending(GameState *g, int actor) {
         ch.actor = actor;
         rb_queue_pause_for_choice(g, &ch);
 #endif
-        g->queue.actor = actor;
     }
     g->queue.state = RB_QUEUE_AWAITING_CHOICE;
 }
@@ -2039,14 +2041,15 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
         if (!is_any_number && n_matching < count) {
             /* handlers.rs:513-523 — an optional hand cost short of `count`
                auto-skips: no prompt, cost_paid=true, result=false. */
-            fprintf(stderr, "[PAY_MC_SHORT] n_matching=%d count=%d optional=%d\n",
-                    n_matching, count, is_optional);
-            if (getenv("RB_MOVE_DEBUG"))
+            if (getenv("RB_MOVE_DEBUG")) {
+                fprintf(stderr, "[PAY_MC_SHORT] n_matching=%d count=%d optional=%d\n",
+                        n_matching, count, is_optional);
                 for (int i = 0; i < P->hand.n; i++) {
                     const char *hgn = rb_card_group_name(P->hand.cards[i]);
                     fprintf(stderr, "  hand[%d]=%d grp='%s'\n", i, P->hand.cards[i],
                             hgn && *hgn ? hgn : "-");
                 }
+            }
             if (is_optional) return cost_auto_decline(g);
             return 0;
         }
@@ -2188,19 +2191,6 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
         }
         g->queue.has_pending = 1;
         g->queue.pending.route = RB_ROUTE_SELECT_CARDS;
-        /* The answer runs as the ability master, not as whoever published the
-           last prompt. With no queue entry (the inline activation path)
-           queue.actor is stale -- measured: the mulligan seat 1 while p0 was
-           activating -- and the continuation after the paid cost then ran for
-           the wrong seat (the draw after a 起動 cost went to the opponent).
-           Same correction the hand-cost answer makes (choice.c:2541-2544);
-           cost_publish_pending only writes queue.actor when an entry exists,
-           so this value survives the publish. */
-        if (g->queue.cur < 0 || g->queue.cur >= g->queue.n_entries) {
-            extern int rb_resolve_master_id(const GameState *g);
-            int master = rb_resolve_master_id(g);
-            if (master >= 0) g->queue.actor = master;
-        }
         cost_publish_pending(g, actor);
         return 1;
     }
@@ -2831,7 +2821,9 @@ int rb_finish_sequential_cost(GameState *g) {
     g->cost_tx.seq_index = 0;
     if (getenv("RB_MOVE_DEBUG"))
         fprintf(stderr, "[FINISH_SEQ_COST] idx=%d n=%d\n", idx, cost->n_child);
-    int actor = g->queue.actor >= 0 ? g->queue.actor : 0;
+    int actor = rb_resolve_master_id(g);
+    if (actor < 0 || actor > 1) actor = g->active;
+    if (actor < 0 || actor > 1) actor = 0;
     pay_cost_inner_from(g, actor, cost, idx);
     rb_effect_free(cost);
     return 1;
@@ -3066,15 +3058,16 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
        allowed to stand. */
     int has_pending = rb_queue_has_pending_actions(g);
     int has_cost = (rb_entry_cost(g) != NULL);
-    fprintf(stderr, "[OPT_PAY] has_pending=%d has_cost=%d action=%s src=%s dst=%s cur=%d n=%d card=%d act=%d gate_energy=%d\n",
-            has_pending, has_cost, cost && rb_effect_action_str(cost) ? rb_effect_action_str(cost) : "(null)",
-            cost && rb_effect_source_str(cost) ? rb_effect_source_str(cost) : "",
-            cost && rb_effect_dest_str(cost) ? rb_effect_dest_str(cost) : "",
-            g->queue.cur, g->queue.n_entries,
-            (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
-                ? g->queue.entries[g->queue.cur].card_id : -1,
-            g->activating_card,
-            cost ? eff_energy_count(cost, -1) : -1);
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[OPT_PAY] has_pending=%d has_cost=%d action=%s src=%s dst=%s cur=%d n=%d card=%d act=%d gate_energy=%d\n",
+                has_pending, has_cost, cost && rb_effect_action_str(cost) ? rb_effect_action_str(cost) : "(null)",
+                cost && rb_effect_source_str(cost) ? rb_effect_source_str(cost) : "",
+                cost && rb_effect_dest_str(cost) ? rb_effect_dest_str(cost) : "",
+                g->queue.cur, g->queue.n_entries,
+                (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+                    ? g->queue.entries[g->queue.cur].card_id : -1,
+                g->activating_card,
+                cost ? eff_energy_count(cost, -1) : -1);
     if (getenv("RB_STATE_DEBUG") && g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
         fprintf(stderr, "[OPT_PAY_ENTRY] card_id=%d ab_idx=%d started=%d paid=%d optres=%d\n",
                 g->queue.entries[g->queue.cur].card_id,
@@ -3157,9 +3150,10 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
            the 「これによりウェイト状態になった」 gains that read that list
            (effects/ability_ops.rs:127-129) had nothing to bind to. */
         const char *cs_state = rb_effect_extra(cost, "state_change");
-        fprintf(stderr, "[OPT_WAIT] cs_state='%s' self_cost=%d activating=%d\n",
-                cs_state ? cs_state : "-", eff_bool(cost, "self_cost", 0),
-                g->activating_card);
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[OPT_WAIT] cs_state='%s' self_cost=%d activating=%d\n",
+                    cs_state ? cs_state : "-", eff_bool(cost, "self_cost", 0),
+                    g->activating_card);
         if (cs_state && !strcmp(cs_state, "wait")) {
             if (eff_bool(cost, "self_cost", 0)) {
                 /* handlers.rs:1492-1514 — Q159: the member must be on stage;
@@ -3865,7 +3859,9 @@ int rb_cost_pay_parked_choice(GameState *g, int idx)
     if (!g || !rb_cost_parked_choice_available(g)) return 0;
     const AbilityEffect *cost = g->cost_tx.parked;
     if (idx < 0 || idx >= cost->n_child) idx = 0;
-    int actor = g->queue.actor >= 0 ? g->queue.actor : g->active;
+    int actor = rb_resolve_master_id(g);
+    if (actor < 0 || actor > 1) actor = g->active;
+    if (actor < 0 || actor > 1) actor = 0;
     /* The self_cost leg of the chosen branch needs the member the ability is
        resolving for. Rust reads gs.activating_card, which stays published for
        the whole resolution; the C restores it when the activation returns, so

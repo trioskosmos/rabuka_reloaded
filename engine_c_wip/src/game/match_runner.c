@@ -287,10 +287,10 @@ static int match_add_skip(MatchRows *r, const char *label) {
  * path (rb_resolver_handle_select_card). The prompt's target_player_id is
  * authoritative when it names a seat ("p1"/"p2") or a relative target
  * ("self"/"opponent"); when it is empty (the common shape for a debut/activation
- * hand select), the engine answers against g->queue.actor, not hardcoded p1.
- * Using pl=0 here made every p2-driven select display p1's hand cards (and
- * "#-1" for ordinals past p1's hand), so the player could not see what they
- * were picking. */
+ * hand select), the prompt's own answerer (`Choice.actor`) answers, and the
+ * ability master is the last fallback. Using pl=0 here made every p2-driven
+ * select display p1's hand cards (and "#-1" for ordinals past p1's hand), so
+ * the player could not see what they were picking. */
 extern int rb_resolve_master_id(const GameState *g);
 
 static int match_select_card_seat(const GameState *g, const RbChoice *ch) {
@@ -299,8 +299,8 @@ static int match_select_card_seat(const GameState *g, const RbChoice *ch) {
         return ch->target_player_id[1] - '1';
     if (ch->target_player_id[0] == 's' || ch->target_player_id[0] == 'o')
         return rb_resolve_target_player(g, ch->target_player_id);
-    if (g && (g->queue.actor == 0 || g->queue.actor == 1))
-        return g->queue.actor;
+    if (ch->actor == 0 || ch->actor == 1)
+        return ch->actor;
     if (g) {
         int master = rb_resolve_master_id(g);
         if (master >= 0) return master;

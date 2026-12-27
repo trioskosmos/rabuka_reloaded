@@ -867,16 +867,10 @@ void rb_queue_pause_for_choice(GameState *g, const RbChoice *choice) {
 
         g->queue.pending = *choice;
         g->queue.has_pending = 1;
-        /* `g->queue.actor = g->active` is LEFT AS IT WAS. Overriding it with
-           the entry's owner is closer to Rust's ChoiceContext.actor in
-           isolation, but it is not the only writer: rb_emit_choice
-           (choice.c:3990-3991) stores the ANSWERING player and restores it
-           after this pause (choice.c:3985-3988 documents exactly that
-           contract), and the opponent-movement / cross-player watchers read
-           `g->queue.actor` to know which seat moved. Redirecting it to the
-           entry owner silenced them (cross_player_interaction,
-           ported_generated: "opponent movement watcher fires"). */
-        g->queue.actor = g->active;
+        /* The answerer rides on Choice.actor (copied above), which every
+           emitter stamps; there is no queue.actor relay. */
+        if (g->queue.pending.actor != 0 && g->queue.pending.actor != 1)
+            g->queue.pending.actor = g->active;
         g->queue.state = RB_QUEUE_AWAITING_CHOICE;
         return;
     }
@@ -888,7 +882,8 @@ void rb_queue_pause_for_choice(GameState *g, const RbChoice *choice) {
     if (queue_mint_dummy_entry(g, NULL)) {
         g->queue.pending = *choice;
         g->queue.has_pending = 1;
-        g->queue.actor = g->active;
+        if (g->queue.pending.actor != 0 && g->queue.pending.actor != 1)
+            g->queue.pending.actor = g->active;
         g->queue.state = RB_QUEUE_AWAITING_CHOICE;
     }
 }
@@ -925,11 +920,11 @@ void rb_queue_pause_for_auto_ability_choice(GameState *g, const RbChoice *choice
        stores only `WaitingForAutoAbilityChoice { choice }`, and the answerer is
        the `player_id` carried by Choice::SelectAutoAbility (types.rs:213-221),
        which the C emitter stamps on `choice->actor` (rb_emit_auto_ability_choice
-       from the normalised player_id). The old `g->queue.actor = g->active`
-       answered a NON-active seat's ordering prompt as the active seat whenever
-       process_pending_auto_abilities reached Rule 9.5.3.3. */
-    g->queue.actor = (choice->actor == 0 || choice->actor == 1)
-                         ? choice->actor : g->active;
+       from the normalised player_id). That seat is already copied into
+       pending.actor above; keep the active-seat fallback only for an invalid
+       sentinel. */
+    if (g->queue.pending.actor != 0 && g->queue.pending.actor != 1)
+        g->queue.pending.actor = g->active;
     g->queue.state = RB_QUEUE_AWAITING_CHOICE;
 }
 
@@ -1190,11 +1185,8 @@ int rb_queue_park_sequential_tail(GameState *g, AbilityEffect *const *actions, i
         /* The entry's player_id is the ability master (abilities.rs:2900-2916
            ability_master_id: current entry first, then the activating card's
            owner). There is no current entry on this inline path, so resolve
-           through that same fallback rather than reading the mutable
-           queue.actor relay. */
+           through that same fallback. */
         int master = rb_resolve_master_id(g);
-        if (master < 0 && (g->queue.actor == 0 || g->queue.actor == 1))
-            master = g->queue.actor;
         if (master == 0 || master == 1) {
             snprintf(pbuf, sizeof pbuf, "p%d", master + 1);
             pid = pbuf;
@@ -1410,10 +1402,11 @@ int rb_queue_take_pending_actions(GameState *g) {
    points, mirroring the pending_actions ones above. */
 void rb_queue_clear_repeat_actions(GameState *g) {
     if (!g) return;
-    fprintf(stderr, "[REPEAT_CLEAR] had=%d cur=%d n=%d opt_res=%d\n",
-            g->queue.pending_repeat_actions_n, g->queue.cur, g->queue.n_entries,
-            (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
-                ? g->queue.entries[g->queue.cur].optional_cost_result : -9);
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[REPEAT_CLEAR] had=%d cur=%d n=%d opt_res=%d\n",
+                g->queue.pending_repeat_actions_n, g->queue.cur, g->queue.n_entries,
+                (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+                    ? g->queue.entries[g->queue.cur].optional_cost_result : -9);
     for (int i = 0; i < g->queue.pending_repeat_actions_n; i++) {
         rb_effect_free(g->queue.pending_repeat_actions[i]);
         g->queue.pending_repeat_actions[i] = NULL;
@@ -1423,7 +1416,8 @@ void rb_queue_clear_repeat_actions(GameState *g) {
 
 int rb_queue_extend_repeat_actions(GameState *g, const AbilityEffect *const *actions, int n) {
     if (!g || !actions || n <= 0) return 0;
-    fprintf(stderr, "[REPEAT_EXT] n=%d have=%d\n", n, g->queue.pending_repeat_actions_n);
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[REPEAT_EXT] n=%d have=%d\n", n, g->queue.pending_repeat_actions_n);
     int added = 0;
     for (int i = 0; i < n && g->queue.pending_repeat_actions_n < RB_ENTRY_PENDING_CAP; i++) {
         if (!actions[i]) continue;
@@ -1546,8 +1540,7 @@ static int queue_resume_pending_actions_at(GameState *g, int req_idx,
     /* Spawn-context seat priority, mirroring resolver.rs:1317 / abilities.rs
        ability_master_id: the entry's own player_id (the master that owns the
        parked resolver) first, then an explicit owner override, then the
-       activating card's master; the legacy queue.actor is the LAST resort,
-       because pause_for_choice writes the active seat into it. */
+       activating card's master, then the active seat. */
     int actor = -1;
     const char *pid = e->player_id;
     if (pid && (pid[0] == 'p' || pid[0] == 'P')) {
@@ -1558,8 +1551,7 @@ static int queue_resume_pending_actions_at(GameState *g, int req_idx,
         int master = rb_resolve_master_id(g);
         if (master >= 0 && master <= 1) actor = master;
     }
-    if (actor < 0 || actor > 1)
-        actor = (g->queue.actor >= 0 && g->queue.actor <= 1) ? g->queue.actor : g->active;
+    if (actor < 0 || actor > 1) actor = g->active;
 
     int host = (host_ov >= 0) ? host_ov : g->queue.resume_host;
     if (host < 0 && e->card_id >= 0) host = e->card_id;
@@ -2309,9 +2301,10 @@ int rb_drain_ability_queue(GameState *g) {
            "watcher must fire"). rb_resolve_ability (resolver.c:933-937)
            already applies the same gate for the other consumer. */
         e->effect_started = 1;
-        fprintf(stderr, "[QUEUE_EXEC] idx=%d n=%d cid=%d ab=%d actor=%d action=%s\n",
-                i, g->queue.n_entries, e->card_id, e->ability_idx, actor,
-                ab.effect && rb_effect_action_str(ab.effect) ? rb_effect_action_str(ab.effect) : "-");
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[QUEUE_EXEC] idx=%d n=%d cid=%d ab=%d actor=%d action=%s\n",
+                    i, g->queue.n_entries, e->card_id, e->ability_idx, actor,
+                    ab.effect && rb_effect_action_str(ab.effect) ? rb_effect_action_str(ab.effect) : "-");
         /* Rust publishes the entry it is resolving (queue.rs current_entry()),
            so every entry-scoped lookup inside the effect reads THIS entry. The
            C drain used to walk `i` without touching `cur`, which meant an
@@ -2341,7 +2334,7 @@ int rb_drain_ability_queue(GameState *g) {
                 g->activating_card = saved_activating;
                 continue;
             }
-            if (g->yell_occurred)
+            if (getenv("RB_MOVE_DEBUG") && g->yell_occurred)
                 fprintf(stderr, "[YELL_DRAIN] cid=%d action=%s has_cond=%d cond=%p pending=%d\n",
                         e->card_id, rb_effect_action_str(ab.effect) ? rb_effect_action_str(ab.effect) : "-",
                         ab.effect->has_condition, (void *)ab.effect->condition,

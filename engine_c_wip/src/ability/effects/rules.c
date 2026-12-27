@@ -530,6 +530,7 @@ int rb_rules_run_replacement_effects(GameState *g, int actor, const AbilityEffec
 #endif
             memset(&ch, 0, sizeof(ch));
             ch.kind = RB_CHOICE_SELECT_TARGET;
+            ch.actor = actor;
             snprintf(ch.target, sizeof(ch.target), "apply_replacement");
             ch.allow_skip = 0;
             char en_desc[192], ja_desc[192];

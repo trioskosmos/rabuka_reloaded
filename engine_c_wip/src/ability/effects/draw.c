@@ -779,6 +779,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
             for (int i = 0; i < nt; i++)
                 snprintf(ch.heart_options[i], 24, "%s", types[i]);
             ch.n_heart_options = nt;
+            ch.actor = actor;
             snprintf(ch.description, sizeof(ch.description), "Choose a card type");
             rb_queue_pause_for_choice(g, &ch);
             g->queue.resume_eff = e;

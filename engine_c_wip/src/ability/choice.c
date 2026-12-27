@@ -123,6 +123,19 @@ static int choice_master_seat(const GameState *g, int fallback) {
     if (master >= 0 && master <= 1) return master;
     return fallback;
 }
+/* Seat of the ANSWERER for the prompt in flight: the choice's own actor
+   (Rust's ChoiceContext.actor), with the ability master then the active
+   seat only as fallbacks for a prompt that carries no valid actor. */
+static int choice_pending_seat(const GameState *g, int fallback) {
+    if (!g) return fallback;
+    if (g->queue.has_pending &&
+        (g->queue.pending.actor == 0 || g->queue.pending.actor == 1))
+        return g->queue.pending.actor;
+    int master = rb_resolve_master_id(g);
+    if (master >= 0 && master <= 1) return master;
+    if (g->active == 0 || g->active == 1) return g->active;
+    return fallback;
+}
 int rb_choice_destination(const GameState *g, int *out)
 {
     const RbChoice *choice = rb_get_pending_choice(g);
@@ -345,7 +358,7 @@ int rb_resolver_build_choice_select_cards(RbAbilityResolver *self, GameState *g)
     }
     if (effect->target) strncpy(choice.target_player_id, effect->target, sizeof(choice.target_player_id) - 1);
     choice.route = RB_ROUTE_SELECT_CARDS;
-    choice.actor = choice_master_seat(g, g->queue.actor >= 0 ? g->queue.actor : g->active);
+    choice.actor = choice_master_seat(g, g->active);
     g->queue.pending = choice;
     g->queue.has_pending = 1;
     g->queue.state = RB_QUEUE_AWAITING_CHOICE;
@@ -382,7 +395,7 @@ int rb_resolver_entry_effect(RbAbilityResolver *self)
 int rb_resolver_look_select_finalize_dest(GameState *g, int idx)
 {
     if (!g) return -1;
-    int actor = g->queue.actor >= 0 ? g->queue.actor : g->active;
+    int actor = choice_pending_seat(g, g->active);
     int ids[RB_MAX_ZONE];
     int n = rb_looked_at_pool(g, actor, ids, RB_MAX_ZONE);
     if (idx < 0 || idx >= n) return -1;
@@ -426,7 +439,6 @@ int rb_resolver_spawn_target(RbAbilityResolver *self, GameState *g, int target){
     if (!self || !g || target < 0 || target > 1) return -1;
     self->spawn_target = target;
     self->spawn_target_set = 1;
-    g->queue.actor = target;
     g->queue.resume_actor = target;
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
         RbQueueEntry *entry = &g->queue.entries[g->queue.cur];
@@ -571,7 +583,7 @@ void rb_resolver_execute_selected_cards_from_zone(RbAbilityResolver *self, GameS
                                                    const char *const *characters, int n_characters,
                                                    const char *target_player_id) {
     if (!self || !g) return;
-    int actor = self->actor >= 0 ? self->actor : g->queue.actor;
+    int actor = self->actor >= 0 ? self->actor : choice_pending_seat(g, g->active);
     rb_move_execute_selected_cards_from_zone(g, actor, zone, indices, n_indices,
                                              card_type, cost_limit,
                                              cost_limit_op ? cost_limit_op : "<=",
@@ -599,7 +611,7 @@ void rb_resolver_handle_select_cards_looked_at(RbAbilityResolver *self, GameStat
                                                const int *indices, int n_indices,
                                                const char *destination, int discard_remaining) {
     if (!self || !g) return;
-    int actor = self->actor >= 0 ? self->actor : g->queue.actor;
+    int actor = self->actor >= 0 ? self->actor : choice_pending_seat(g, g->active);
     rb_move_handle_select_cards_looked_at(g, actor, indices, n_indices,
                                           destination, discard_remaining);
 }
@@ -612,7 +624,7 @@ void rb_resolver_move_non_selected_hand_to_deck_bottom(GameState *g, const char 
     int pl = 0;
     if (target_player) {
         if (!strcmp(target_player, "opponent")) {
-            int own = choice_master_seat(g, g->queue.actor >= 0 ? g->queue.actor : g->active);
+            int own = choice_master_seat(g, g->active);
             pl = own ^ 1;
         }
         else if (!strcmp(target_player, "player2")) pl = 1;
@@ -658,7 +670,10 @@ void rb_set_chosen_target(AbilityEffect *e, const char *target) {
 /* --- resolver source card id --- */
 int rb_resolver_source_card_id(const GameState *g) {
     if (!g) return -1;
-    return g->queue.actor >= 0 ? g->queue.actor : -1;
+    int cur = g->queue.cur;
+    if (cur >= 0 && cur < g->queue.n_entries && g->queue.entries[cur].card_id >= 0)
+        return g->queue.entries[cur].card_id;
+    return g->activating_card >= 0 ? g->activating_card : -1;
 }
 
 void rb_move_execute_selected_cards_from_zone(GameState *g, int actor, const char *zone,
@@ -849,7 +864,7 @@ int rb_resolver_finalize_choice(RbAbilityResolver *self) {
     /* pay_deferred_costs now that player confirmed (choice.rs:176).
        Rule 9.4.2.2: a cost made of several actions is paid in text order --
        these are the binary sub-costs parked ahead of the choice. */
-    rb_pay_deferred_costs(gs, gs->queue.actor >= 0 ? gs->queue.actor : 0, NULL);
+    rb_pay_deferred_costs(gs, choice_master_seat(gs, gs->active), NULL);
     if (!should_preserve && !sub_choice) {
         self->has_pending_choice = 0;
         rb_clear_pending_choice(gs);
@@ -915,13 +930,13 @@ int rb_resolver_finalize_choice_with_ctx(RbAbilityResolver *self, void *ctx) {
 void rb_resolver_reveal_selected_looked_at(GameState *g, const int *indices, int n_indices) {
     if (!g || !indices || n_indices <= 0) return;
     int source = g->queue.resume_host >= 0 ? g->queue.resume_host : rb_resolver_source_card_id(g);
-    int looked_owner = (g->queue.actor >= 0) ? g->queue.actor : 0;
+    int looked_owner = choice_pending_seat(g, 0);
     for (int i = 0; i < n_indices; i++) {
         int idx = indices[i];
         /* Rust: idx < looked_at_cards.len(), then cid = looked_at[idx] */
         int cid = -1;
         if (idx >= 0) {
-            int pool[RB_MAX_ZONE]; int n = rb_looked_at_pool(g, g->queue.actor, pool, RB_MAX_ZONE);
+            int pool[RB_MAX_ZONE]; int n = rb_looked_at_pool(g, looked_owner, pool, RB_MAX_ZONE);
             if (idx < n) cid = pool[idx];
         }
         if (cid < 0) continue;
@@ -1101,7 +1116,7 @@ static void choice_store_area_select(RbAbilityResolver *self, GameState *g,
                                      const char *sel)
 {
     if (!g) return;
-    int pl = g->queue.actor >= 0 ? g->queue.actor : 0;
+    int pl = choice_pending_seat(g, 0);
     int activating = g->queue.resume_host;
     char valid[3][8];
     int nv = choice_offered_areas(g, pl, activating, valid);
@@ -1216,8 +1231,8 @@ void rb_resolver_build_reprompt(RbAbilityResolver *self, GameState *g) {
     g->queue.pending.kind = RB_CHOICE_SELECT_CARD;
     g->queue.pending.count = 1;
     g->queue.pending.allow_skip = 1;
+    g->queue.pending.actor = self->actor;
     g->queue.has_pending = 1;
-    g->queue.actor = self->actor;
 }
 int rb_resolver_build_reprompt_full(RbAbilityResolver *self, GameState *g, const RbSelectionContext *ctx,
                                      const char *zone, int count, const char *en, const char *ja,
@@ -1256,7 +1271,7 @@ int rb_resolver_build_reprompt_full(RbAbilityResolver *self, GameState *g, const
     (void)ja; (void)filtered; (void)n_filtered; (void)cost_total; (void)cost_total_op;
     ch.route=RB_ROUTE_SELECT_CARDS;
     ch.actor=self->actor;
-    g->queue.pending=ch; g->queue.has_pending=1; g->queue.actor=self->actor;
+    g->queue.pending=ch; g->queue.has_pending=1;
     self->has_pending_reprompt=1; self->has_pending_reprompt_choice=1;
     return 0;
 #ifdef RB_PROFILE_TIGHT
@@ -1629,7 +1644,6 @@ static void choice_build_reprompt(GameState *g, int actor, const char *zone, int
     ch.actor = actor;
     g->queue.pending = ch;
     g->queue.has_pending = 1;
-    g->queue.actor = actor;
     g->queue.state = RB_QUEUE_AWAITING_CHOICE;
 #ifdef RB_PROFILE_TIGHT
 #undef ch
@@ -1771,7 +1785,8 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
     if (ch->target[0] && strstr(ch->target, "reveal")) return 0;
     if (g->keep_shuffle_under_phase > 0) return 0;
 
-    int actor = g->queue.actor;
+    int actor = (ch->actor == 0 || ch->actor == 1) ? ch->actor
+                                                   : choice_pending_seat(g, 0);
     int count = ch->count;
     int allow_skip = ch->allow_skip;
     int cur = g->queue.cur;
@@ -2082,7 +2097,8 @@ static int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
                                        const int *sel, int n_sel)
 {
     if (!self || !g || !ch || !sel || n_sel <= 0) return 0;
-    int actor = g->queue.actor;
+    int actor = (ch->actor == 0 || ch->actor == 1) ? ch->actor
+                                                   : choice_pending_seat(g, 0);
     const char *zone = ch->zone[0] ? ch->zone : "hand";
     const char *target = ch->target[0] ? ch->target : NULL;
     int cur = g->queue.cur;
@@ -2557,7 +2573,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
 #define rctx (*sel_ctx_heap)
 #define ctx2 (*sel_ctx_heap)
 #endif
-    int actor = g->queue.actor;
+    int actor = choice_pending_seat(g, g->active);
     int idx = selected ? atoi(selected) : -1;
     idx = map_choice_index(&g->queue.pending, idx);
     int was_skip = (idx < 0);
@@ -2661,18 +2677,16 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
            i.e. the PROMPT count; cost.count is only the same-unit TOTAL
            (choice.rs:820, taken from rb_entry_cost at choice.c:2191 below). */
         int cost_count = g->queue.pending.count;
-        /* The inline debut/activation loop has NO queue entry, so queue.actor
-           is stale -- it still names the last seat that published a prompt
-           (measured: actor=1 while the ability host was 3011, owned by seat 0,
-           so the OPPONENT paid the optional hand cost and ran the gated look).
-           The documented order is the prompt entry's player_id, then
-           owner_of_card(activating_card) (abilities.rs:2900-2914,
-           rb_resolve_master_id). Scoped to the hand-cost payment: the deferred
-           effect that runs afterwards resolves `target: self` through the same
-           queue.actor, so the field (not just the local) is corrected here. */
+        /* The inline debut/activation loop has NO queue entry, so the
+           answerer must come from the ability master instead of the last
+           prompt seat (measured: actor=1 while the ability host was 3011,
+           owned by seat 0, so the OPPONENT paid the optional hand cost and ran
+           the gated look). The documented order is the prompt entry's
+           player_id, then owner_of_card(activating_card) (abilities.rs:2900-2914,
+           rb_resolve_master_id). */
         if (g->queue.cur < 0 || g->queue.cur >= g->queue.n_entries) {
             int master = rb_resolve_master_id(g);
-            if (master >= 0) { g->queue.actor = master; actor = master; }
+            if (master >= 0) actor = master;
         }
         /* allow_skip indicates any_number (count==0) in Rust */
         int is_any_number = (cost_count == 0 && allow_skip);
@@ -3428,7 +3442,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
    and any_number accumulation via execute_selected_cards_from_zone. */
 int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, const char *selected) {
     if (!g || !g->queue.has_pending) return -1;
-    int actor_pending = g->queue.actor;
+    int actor_pending = choice_pending_seat(g, g->active);
     const char *cur_zone = g->queue.pending.zone;
     int is_c6 = (g->keep_shuffle_under_phase > 0);
     /* Rust: mapped_indices = ctx.mfi(ctx.indices) — filtered_indices mapping */
@@ -3463,7 +3477,7 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
                 ch.kind=RB_CHOICE_SELECT_CARD; strncpy(ch.zone,"hand",sizeof(ch.zone)-1);
                 ch.count=need; ch.allow_skip=1; strncpy(ch.description,en,sizeof(ch.description)-1);
                 ch.actor=actor_pending;
-                g->queue.pending=ch; g->queue.has_pending=1; g->queue.actor=actor_pending;
+                g->queue.pending=ch; g->queue.has_pending=1;
                 return 0;
 #ifdef RB_PROFILE_TIGHT
 #undef ch
@@ -3506,7 +3520,7 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
             ch.kind=RB_CHOICE_SELECT_CARD; strncpy(ch.zone,"hand",sizeof(ch.zone)-1);
             ch.count=pick; ch.allow_skip=1; snprintf(ch.description,sizeof(ch.description),"Select up to %d card(s) to keep", count_needed);
             ch.actor=actor_pending ^ 1;
-            g->queue.pending=ch; g->queue.has_pending=1; g->queue.actor=actor_pending ^ 1;
+            g->queue.pending=ch; g->queue.has_pending=1;
             return 0;
 #ifdef RB_PROFILE_TIGHT
 #undef ch
@@ -3918,7 +3932,7 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
     RbSelectionContext local;
     if (!ctx) { memset(&local, 0, sizeof(local)); ctx = &local; }
 #endif
-    int actor = g->queue.actor;
+    int actor = choice_pending_seat(g, g->active);
     int cur = g->queue.cur;
     int effect_started = (cur >= 0 && cur < RB_QUEUE_DEPTH)
                             ? g->queue.entries[cur].effect_started : 0;
@@ -4035,7 +4049,6 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
         ch.n_filtered_indices = n_acc;
         g->queue.pending = ch;
         g->queue.has_pending = 1;
-        g->queue.actor = actor;
         g->queue.state = RB_QUEUE_AWAITING_CHOICE;
         return;
 #ifdef RB_PROFILE_TIGHT
@@ -4188,7 +4201,6 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
             }
             g->queue.pending = ch;
             g->queue.has_pending = 1;
-            g->queue.actor = actor;
             g->queue.state = RB_QUEUE_AWAITING_CHOICE;
             return;
 #ifdef RB_PROFILE_TIGHT
@@ -4216,7 +4228,7 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
 void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameState *g,
                                                   const RbSelectionContext *ctx, const char *selected) {
     if (!g) { rb_resolver_clear_choice_state_and_resume(self); return; }
-    int actor = g->queue.actor;
+    int actor = choice_pending_seat(g, g->active);
     /* select_card.rs:884 `ctx.mfi(&ctx.indices)` -- EVERY picked index is
        mapped through the pending choice's filtered list. This handler used to
        read only the FIRST index of a multi-card answer (`selected` is one
@@ -4355,7 +4367,7 @@ void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameSt
 void rb_resolver_handle_success_live_zone_selection(RbAbilityResolver *self, GameState *g,
                                                   const RbSelectionContext *ctx, const char *selected) {
     (void)ctx;
-    int pl = g->queue.actor;
+    int pl = choice_pending_seat(g, g->active);
     int idx = selected ? atoi(selected) : -1;
     int ids[RB_MAX_ZONE];
     int n = rb_zone_cards(g, pl, "success", ids, RB_MAX_ZONE);
@@ -4384,7 +4396,7 @@ void rb_resolver_handle_success_live_zone_selection(RbAbilityResolver *self, Gam
 /* ── handle_entry_cost_reveal (choice.rs:1651) — faithful: reveal hand card for cost, handle filtered_indices, any_number ── */
 void rb_resolver_handle_entry_cost_reveal(RbAbilityResolver *self, GameState *g, const char *selected) {
     if (!g) { rb_resolver_clear_choice_state_and_resume(self); return; }
-    int actor = g->queue.actor;
+    int actor = choice_pending_seat(g, g->active);
     int idx = selected ? atoi(selected) : -1;
     int cur = g->queue.cur;
     int cost_count = g->queue.pending.count;
@@ -4410,7 +4422,7 @@ void rb_resolver_handle_entry_cost_reveal(RbAbilityResolver *self, GameState *g,
             ch.kind=RB_CHOICE_SELECT_CARD; strncpy(ch.zone,"hand",sizeof(ch.zone)-1);
             ch.count=0; ch.allow_skip=1; strncpy(ch.target,"reveal",sizeof(ch.target)-1);
             ch.actor=actor;
-            g->queue.pending=ch; g->queue.has_pending=1; g->queue.actor=actor; return;
+            g->queue.pending=ch; g->queue.has_pending=1; return;
 #ifdef RB_PROFILE_TIGHT
 #undef ch
 #endif
@@ -4428,7 +4440,7 @@ void rb_resolver_handle_entry_cost_reveal(RbAbilityResolver *self, GameState *g,
             ch.kind=RB_CHOICE_SELECT_CARD; strncpy(ch.zone,"hand",sizeof(ch.zone)-1);
             ch.count=rem; ch.allow_skip=0; strncpy(ch.target,"reveal",sizeof(ch.target)-1);
             ch.actor=actor;
-            g->queue.pending=ch; g->queue.has_pending=1; g->queue.actor=actor; return;
+            g->queue.pending=ch; g->queue.has_pending=1; return;
 #ifdef RB_PROFILE_TIGHT
 #undef ch
 #endif
@@ -4446,7 +4458,7 @@ void rb_resolver_handle_entry_cost_reveal(RbAbilityResolver *self, GameState *g,
    not refresh until cards actually leave the deck zone. */
 void rb_resolver_handle_looked_at_selection(RbAbilityResolver *self, GameState *g, const char *selected) {
     if (!g) { rb_resolver_clear_choice_state_and_resume(self); return; }
-    int actor = g->queue.actor;
+    int actor = choice_pending_seat(g, g->active);
     int idx = selected ? atoi(selected) : -1;
     int is_select = (g->queue.pending.card_type[0] != '\0');
     int ids[RB_MAX_ZONE];
@@ -4471,7 +4483,7 @@ void rb_resolver_handle_looked_at_selection(RbAbilityResolver *self, GameState *
                     memset(&ch,0,sizeof(ch));
                     ch.kind=RB_CHOICE_SELECT_CARD; strncpy(ch.zone,"looked_at",sizeof(ch.zone)-1);
                     ch.count=0; ch.allow_skip=1; ch.actor=actor;
-                    g->queue.pending=ch; g->queue.has_pending=1; g->queue.actor=actor; return;
+                    g->queue.pending=ch; g->queue.has_pending=1; return;
 #ifdef RB_PROFILE_TIGHT
 #undef ch
 #endif
@@ -4488,7 +4500,7 @@ void rb_resolver_handle_looked_at_selection(RbAbilityResolver *self, GameState *
                 memset(&ch,0,sizeof(ch));
                 ch.kind=RB_CHOICE_SELECT_CARD; strncpy(ch.zone,"looked_at",sizeof(ch.zone)-1);
                 ch.count=rem; ch.allow_skip=0; ch.actor=actor;
-                g->queue.pending=ch; g->queue.has_pending=1; g->queue.actor=actor; return;
+                g->queue.pending=ch; g->queue.has_pending=1; return;
 #ifdef RB_PROFILE_TIGHT
 #undef ch
 #endif
@@ -4619,7 +4631,7 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
     int stage_intent = rb_cost_take_stage_select_intent(g);
     int pl = rb_resolve_target_player(g, g->queue.pending.target_player_id[0] ?
                                       g->queue.pending.target_player_id : "self");
-    if (pl < 0 || pl > 1) pl = g->queue.actor;
+    if (pl < 0 || pl > 1) pl = choice_master_seat(g, g->active);
     /* choice.rs:2011 `if ctx.is_select_action {` -- a property of the CHOICE,
        set by the emitter (.is_select_action(true)), never derived from the
        filter fields. The C's proxy was "the prompt carries a card_type", which
@@ -4854,7 +4866,7 @@ int rb_resolver_filter_discard_by_budget_full(RbAbilityResolver *self, GameState
         if (remaining < 0) remaining = 0;
     }
     if (out_remaining) *out_remaining = remaining;
-    int ids[RB_MAX_ZONE]; int n = rb_zone_cards(g, g->queue.actor, "waitroom", ids, RB_MAX_ZONE);
+    int ids[RB_MAX_ZONE]; int n = rb_zone_cards(g, choice_pending_seat(g, 0), "waitroom", ids, RB_MAX_ZONE);
     int out_n = 0;
     for (int i=0;i<n && out_n < max_out;i++) {
         if (use_budget) {
@@ -5317,7 +5329,6 @@ static void choice_build_discard_reprompt(GameState *g, const RbChoice *ctx, int
     ch.actor = seat;
     g->queue.pending = ch;
     g->queue.has_pending = 1;
-    g->queue.actor = seat;
     g->queue.state = RB_QUEUE_AWAITING_CHOICE;
 #ifdef RB_PROFILE_TIGHT
 #undef ch
@@ -5407,7 +5418,7 @@ static void choice_discard_selection_indices(RbAbilityResolver *self, GameState 
             g->queue.pending.cost_limit, g->queue.pending.cost_limit_op,
             g->queue.pending.cost_total, g->queue.pending.cost_total_op,
             g->queue.pending.filter_group, g->queue.pending.card_type, (int)g->queue.pending.route);
-    int actor = g->queue.actor;
+    int actor = choice_pending_seat(g, g->active);
     int is_skip = (n_sel <= 0);
     int pending_count = g->queue.pending.count;
     int allow_skip = g->queue.pending.allow_skip;
@@ -5694,7 +5705,7 @@ static void clear_choice_options(GameState *g) {
 
 static void emit_choice_reprompt(GameState *g) {
     if (!g || g->queue.choice_options_n <= 0) return;
-    int actor = g->queue.actor >= 0 ? g->queue.actor : g->active;
+    int actor = choice_master_seat(g, g->active);
     rb_emit_choice(g, actor, RB_CHOICE_SELECT_TARGET, NULL, NULL,
                    g->queue.choice_options_n, 1, "choice");
     rb_choice_set_description(&g->queue.pending, "Choose another effect, or skip to finish");
@@ -5702,7 +5713,7 @@ static void emit_choice_reprompt(GameState *g) {
     g->queue.state = RB_QUEUE_AWAITING_CHOICE;
     rb_resolver_store_pending_choice(g);
     RB_DEBUG_LOG( "[CHOICE_REPROMPT_STORED] pending=%d actor=%d options=%d\n",
-            rb_has_pending_choice(g), g->queue.actor, g->queue.choice_options_n);
+            rb_has_pending_choice(g), g->queue.pending.actor, g->queue.choice_options_n);
 }
 
 void rb_resolver_handle_selection_epilogue(RbAbilityResolver *self, GameState *g) {
@@ -5739,6 +5750,8 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
     if (!self || !g) return;
     const char *tgt = target ? target : (g->queue.pending.target[0] ? g->queue.pending.target : "");
     const char *sel = selected ? selected : "";
+    int answerer = (self->actor == 0 || self->actor == 1) ? self->actor
+                                                           : choice_pending_seat(g, g->active);
     if (g->queue.pending.route == RB_ROUTE_CONDITIONAL_CHOICE) {
         int idx = atoi(sel);
         char choice_debug[128];
@@ -5895,8 +5908,7 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
         int pay = (atoi(sel)!=0 || !strcmp(sel,"1") || !strcmp(sel,"yes"));
         const AbilityEffect *entry_cost = rb_entry_cost(g);
         rb_resolver_clear_choice_state(self);
-        rb_handle_optional_cost_payment(g, g->queue.actor >= 0 ? g->queue.actor : g->active,
-                                        entry_cost, pay);
+        rb_handle_optional_cost_payment(g, answerer, entry_cost, pay);
         return;
     }
     /* W2 sibling -- the SAME guard as choice.c:5037, in the other dispatcher.
@@ -5908,7 +5920,7 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
        above it (:3801 "choice", :3804 the pay/skip target, :3843
        "double_baton_touch") which all use strcmp. */
     if (rb_select_target_kind_from_str(tgt) == RB_STK_PAY_COST_ALL_DISCARD) {
-        rb_handle_pay_cost_all_discard(g, g->queue.actor, sel);
+        rb_handle_pay_cost_all_discard(g, answerer, sel);
         rb_resolver_clear_choice_state(self);
         rb_drain_ability_queue(g);
         return;
@@ -5971,7 +5983,6 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
        decline the original effect executes. */
     if (rb_select_target_kind_from_str(tgt) == RB_STK_APPLY_REPLACEMENT) {
         int accepted = (atoi(sel) == 0);
-        int answerer = g->queue.actor >= 0 ? g->queue.actor : g->active;
         rb_resolver_clear_choice_state(self);
         rb_rules_apply_pending_replacement(g, accepted, answerer);
         return;
@@ -6044,7 +6055,7 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
                    and no draw happened). Run the parked child directly.
                    `resume_eff` is the choose_target_player node; child[0] is
                    the sequential Rust names effect_steps[0]. */
-                int seat = self->actor >= 0 ? self->actor : g->queue.actor;
+                int seat = (self->actor == 0 || self->actor == 1) ? self->actor : answerer;
                 if (seat < 0) seat = 0;
                 rb_execute_effect_ex(g, seat, g->queue.resume_eff->child[0],
                                      g->queue.resume_host);
@@ -6064,7 +6075,7 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
            select half with it. The generic default below only clears, so the
            select never ran again and the chosen type was dropped. */
         extern void rb_look_resume_or_gate(GameState *g, int actor);
-        int who = g->queue.actor >= 0 ? g->queue.actor : g->active;
+        int who = answerer;
         rb_resolver_clear_choice_state(self);
         rb_look_resume_or_gate(g, who);
         return;
@@ -6078,7 +6089,7 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
 /* ── handle_draw_any_number (choice.rs:2585) — faithful: draw_n for any_number with validation ── */
 void rb_resolver_handle_draw_any_number(GameState *g, const char *selected) {
     if (!g) return;
-    int pl = g->queue.actor;
+    int pl = choice_master_seat(g, g->active);
     int n = 0;
     if (selected) n = atoi(selected);
     /* Rust validates n against deck size and max; C clamps */
@@ -6160,7 +6171,7 @@ int rb_move_handle_order_selection(GameState *g, const char *selected)
     if (!r) return -1;
     int pl = r->carried.order_player;
     if (pl < 0 || pl > 1)
-        pl = (g->queue.actor >= 0 && g->queue.actor <= 1) ? g->queue.actor : 0;
+        pl = choice_pending_seat(g, 0);
     int pool[RB_MAX_ZONE];
     int n = rb_looked_at_pool(g, pl, pool, RB_MAX_ZONE);
     {
@@ -6304,6 +6315,9 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
     /* Parse choice_card_no for position_change: prefix */
     const char *raw_ccn = choice_card_no ? choice_card_no : "";
     const char *pc_prefix = strstr(raw_ccn, "position_change:");
+    int master = choice_master_seat(g, g->active);
+    int answerer = (self->actor == 0 || self->actor == 1) ? self->actor
+                                                           : choice_pending_seat(g, master);
     if (getenv("RB_POS_DEBUG"))
         RB_DEBUG_LOG( "[POS_HANDLER] raw='%s' sel='%s' prefix=%s\n",
                 raw_ccn, sel, pc_prefix ? "yes" : "no");
@@ -6329,7 +6343,7 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
     if (pc_prefix) {
         const char *after = pc_prefix + strlen("position_change:");
         if (!strncmp(after, "opponent:front", 15)) {
-            int actor = g->queue.actor;
+            int actor = master;
             int pl = actor ^ 1;
             RbPlayer *P = &g->p[pl];
             int occupied[RB_STAGE_SIZE];
@@ -6404,7 +6418,7 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
        (choice/position.rs:81-153). */
     if (was_select) {
         pos_formation_reset(g);   /* a new prompt chain starts here */
-        int actor = g->queue.actor;
+        int actor = answerer;
         /* The effect the prompt belongs to: Rust reads gs.entry_effect()
            (choice/position.rs:27), NOT the parked resume_eff, which is
            already cleared by answer time. */
@@ -6486,7 +6500,6 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
         ch.actor = actor;
         g->queue.pending = ch;
         g->queue.has_pending = 1;
-        g->queue.actor = actor;
         return 0;
 #ifdef RB_PROFILE_TIGHT
 #undef ch
@@ -6518,9 +6531,9 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
            identifiers are card NUMBERS (non-numeric), so the test is exact. */
         if ((is_formation || tail_numeric) && tail_id >= 0) {
             int pl = (target_str && !strcmp(target_str, "self") &&
-                      g->queue.actor >= 0 && g->queue.actor <= 1)
-                   ? g->queue.actor : rb_resolve_target_player(g, target_str);
-            if (pl < 0 || pl > 1) pl = g->queue.actor;
+                      (answerer == 0 || answerer == 1))
+                   ? answerer : rb_resolve_target_player(g, target_str);
+            if (pl < 0 || pl > 1) pl = answerer;
             if (pl < 0 || pl > 1) pl = 0;
             /* The effect handle is gone at answer time, so the group filter
                rides the prompt itself (position_destination_prompt copies
@@ -6601,7 +6614,6 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
                     ch.actor = pl;
                     g->queue.pending = ch;
                     g->queue.has_pending = 1;
-                    g->queue.actor = pl;
                     return 0;
 #ifdef RB_PROFILE_TIGHT
 #undef ch
@@ -6635,7 +6647,7 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
            target player's stage (position.rs:1046-1089).
        The C used `sel` for BOTH ends, so a plain destination answer made
        source == destination and the swap was skipped every time. */
-    int actor = g->queue.actor;
+    int actor = answerer;
     /* position.rs:982 — `target` is "self" on the destination-less step, and
        "self" is the RESOLVER's own player, i.e. the seat the prompt was raised
        for. rb_resolve_target_player("self") hard-codes seat 0, which is wrong
@@ -6709,7 +6721,7 @@ void rb_resolver_handle_primary_alternative(RbAbilityResolver *self, GameState *
         Ability ab; 
         if (rb_decode_card_ability((uint32_t)g->queue.entries[cur].card_id, g->queue.entries[cur].ability_idx, &ab)==1) {
             if (ab.effect && ab.effect->alternative_condition) {
-                int passed = rb_eval_condition_for_host(g, g->queue.actor, g->queue.resume_host, ab.effect->alternative_condition);
+                int passed = rb_eval_condition_for_host(g, choice_master_seat(g, g->active), g->queue.resume_host, ab.effect->alternative_condition);
                 self->conditional_choice = passed ? 0 : 1;
             }
             rb_free_ability(&ab);
@@ -6719,11 +6731,11 @@ void rb_resolver_handle_primary_alternative(RbAbilityResolver *self, GameState *
     if (self->conditional_choice==0) {
         /* primary branch */
         if (g->queue.resume_eff && g->queue.resume_eff->primary_effect) {
-            rb_execute_effect_ex(g, g->queue.actor, g->queue.resume_eff->primary_effect, g->queue.resume_host);
+            rb_execute_effect_ex(g, choice_master_seat(g, g->active), g->queue.resume_eff->primary_effect, g->queue.resume_host);
         }
     } else {
         if (g->queue.resume_eff && g->queue.resume_eff->alternative_effect) {
-            rb_execute_effect_ex(g, g->queue.actor, g->queue.resume_eff->alternative_effect, g->queue.resume_host);
+            rb_execute_effect_ex(g, choice_master_seat(g, g->active), g->queue.resume_eff->alternative_effect, g->queue.resume_host);
         }
     }
     rb_resolver_clear_choice_state_and_resume(self);
@@ -6732,7 +6744,8 @@ void rb_resolver_handle_primary_alternative(RbAbilityResolver *self, GameState *
 /* ── handle_position_destination (choice.rs:2988) — faithful: position_change with destination validation and formation plan ── */
 void rb_resolver_handle_position_destination(RbAbilityResolver *self, GameState *g, const char *selected) {
     if (!g) { rb_resolver_clear_choice_state_and_resume(self); return; }
-    int actor = g->queue.actor;
+    int actor = (self->actor == 0 || self->actor == 1) ? self->actor
+                                                       : choice_pending_seat(g, choice_master_seat(g, g->active));
     int idx = selected ? atoi(selected) : -1;
     /* validate destination area 0..2 */
     if (idx < 0 || idx >= RB_STAGE_SIZE) {
@@ -6818,7 +6831,7 @@ void rb_resolver_handle_double_baton_touch(GameState *g, const char *selected) {
         } else {
             int opt = atoi(selected);
             int seat = rb_resolve_master_id(g);
-            if (seat < 0 || seat > 1) seat = g->queue.actor;
+            if (seat < 0 || seat > 1) seat = choice_pending_seat(g, g->active);
             if (seat >= 0 && seat <= 1) {
                 RbPlayer *P = &g->p[seat];
                 int eligible[RB_STAGE_SIZE], n = 0;
@@ -6840,7 +6853,7 @@ void rb_resolver_handle_double_baton_touch(GameState *g, const char *selected) {
     }
     if (!skip && i1 >= 0 && i2 >= 0) {
         int seat = rb_resolve_master_id(g);
-        if (seat < 0 || seat > 1) seat = g->queue.actor;
+        if (seat < 0 || seat > 1) seat = choice_pending_seat(g, g->active);
         if (getenv("RB_POS_DEBUG"))
             RB_DEBUG_LOG( "[DBT] selected='%s' skip=%d i1=%d i2=%d seat=%d\n",
                     selected ? selected : "-", skip, i1, i2, seat);
@@ -6912,7 +6925,7 @@ void rb_resolver_handle_conditional_optional(GameState *g, const char *selected)
     g->queue.entries[cur].cost_paid = 1;
     int cid = g->queue.entries[cur].card_id;
     int aidx = g->queue.entries[cur].ability_idx;
-    int actor = g->queue.actor;
+    int actor = choice_master_seat(g, g->active);
     /* Prefer cond_choice (the sub-effect with optional_action/conditional_action)
        over entry_eff (which may return a parent sequential effect lacking these
        fields) -- position.rs:700-719, `cond_choice.or(entry_eff)`. The Effect
@@ -7016,6 +7029,7 @@ void rb_resolver_handle_heart_color_selection(RbAbilityResolver *self, GameState
         int total = g->queue.pending.count;
         if (total > 1 && self->n_selected_cards < total) {
             int rem = total - self->n_selected_cards;
+            int answerer = choice_pending_seat(g, choice_master_seat(g, g->active));
 #ifdef RB_PROFILE_TIGHT
             RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
             if (!ch_heap) return;
@@ -7027,7 +7041,7 @@ void rb_resolver_handle_heart_color_selection(RbAbilityResolver *self, GameState
             ch.kind=RB_CHOICE_SELECT_HEART_COLOR; ch.count=rem; ch.allow_skip=g->queue.pending.allow_skip;
             for(int i=0;i<g->queue.pending.n_heart_options && i<8;i++) strncpy(ch.heart_options[i], g->queue.pending.heart_options[i], sizeof(ch.heart_options[i])-1);
             ch.n_heart_options=g->queue.pending.n_heart_options;
-            ch.actor=g->queue.actor;
+            ch.actor=answerer;
             g->queue.pending=ch; g->queue.has_pending=1; return;
 #ifdef RB_PROFILE_TIGHT
 #undef ch
@@ -7065,7 +7079,7 @@ void rb_resolver_handle_choice_condition(RbAbilityResolver *self, GameState *g, 
         Ability ab;
         if (rb_decode_card_ability((uint32_t)g->queue.entries[cur].card_id, g->queue.entries[cur].ability_idx, &ab)==1) {
             if (ab.effect && ab.effect->condition) {
-                int passed = rb_eval_condition_for_host(g, g->queue.actor, g->queue.resume_host, ab.effect->condition);
+                int passed = rb_eval_condition_for_host(g, choice_master_seat(g, g->active), g->queue.resume_host, ab.effect->condition);
                 /* if condition now fails, drop pending actions */
                 if (!passed) {
                     g->queue.has_pending=0;
@@ -7079,13 +7093,13 @@ void rb_resolver_handle_choice_condition(RbAbilityResolver *self, GameState *g, 
     if (self->conditional_choice) {
         /* true branch: execute primary effect */
         if (g->queue.resume_eff && g->queue.resume_eff->primary_effect) {
-            rb_execute_effect_ex(g, g->queue.actor, g->queue.resume_eff->primary_effect, g->queue.resume_host);
+            rb_execute_effect_ex(g, choice_master_seat(g, g->active), g->queue.resume_eff->primary_effect, g->queue.resume_host);
             if (g->queue.has_pending) return;
         }
     } else {
         /* false branch: alternative */
         if (g->queue.resume_eff && g->queue.resume_eff->alternative_effect) {
-            rb_execute_effect_ex(g, g->queue.actor, g->queue.resume_eff->alternative_effect, g->queue.resume_host);
+            rb_execute_effect_ex(g, choice_master_seat(g, g->active), g->queue.resume_eff->alternative_effect, g->queue.resume_host);
             if (g->queue.has_pending) return;
         }
     }
@@ -7110,6 +7124,7 @@ void rb_resolver_handle_heart_selection(RbAbilityResolver *self, GameState *g, i
     /* if more colors remain and re-prompt needed (count > applied), set pending */
     if (to_apply < count) {
         int rem = count - to_apply;
+        int answerer = choice_pending_seat(g, choice_master_seat(g, g->active));
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
         if (!ch_heap) return;
@@ -7121,7 +7136,7 @@ void rb_resolver_handle_heart_selection(RbAbilityResolver *self, GameState *g, i
         ch.kind=RB_CHOICE_SELECT_HEART_COLOR; ch.count=rem; ch.allow_skip=0;
         for(int i=to_apply;i<n_colors && i<8;i++) strncpy(ch.heart_options[i-to_apply], colors[i], sizeof(ch.heart_options[0])-1);
         ch.n_heart_options = n_colors - to_apply;
-        ch.actor = g->queue.actor;
+        ch.actor = answerer;
         g->queue.pending=ch; g->queue.has_pending=1; return;
 #ifdef RB_PROFILE_TIGHT
 #undef ch
@@ -7560,7 +7575,6 @@ static void choice_apply_move_cards_position(GameState *g, int actor, int host,
             dr->awaiting.discard_def_reprompt_active = 0;
             g->queue.pending = dr->awaiting.discard_def_reprompt;
             g->queue.has_pending = 1;
-            g->queue.actor = dr->awaiting.discard_def_reprompt.actor;
             g->queue.state = RB_QUEUE_AWAITING_CHOICE;
             if (getenv("RB_MOVE_DEBUG"))
                 RB_DEBUG_LOG( "[DEF_REPROMPT] surfaced count=%d cost_total=%d\n",
@@ -8100,9 +8114,9 @@ static void choice_answer_select_target(RbAnswerCtx *c)
     if (!rb_has_pending_choice(g))
         /* Rust executes resumed effects in the RESOLVER's context, i.e.
            the ability OWNER (entry player), not the seat that had to
-           answer the prompt. `actor` here is g->queue.actor, which
-           rb_queue_pause_for_choice stamps from g->active -- the turn
-           player. A P2-owned ability answered on P1's turn therefore ran
+           answer the prompt. `actor` here is the prompt's Choice.actor (the
+           answering seat); rb_queue_pause_for_choice copies it from the
+           emitter. A P2-owned ability answered on P1's turn therefore ran
            its tail as P1 (measured M1: a P2-owned 吟子's change_state
            scanned P2's own stage instead of P1's). */
         rb_resolver_continue_siblings(g, entry_actor, host, cont, cont_from);
@@ -8595,7 +8609,7 @@ static int choice_mode_keep_shuffle(RbResumeCtx *c)
            the answer into keep_shuffle_selected (select_card.rs:338-343),
            and a single-index capture kept 1 card where the answer named 3
            (measured J1/J4). */
-        int pl = g->queue.actor;
+        int pl = (c->actor == 0 || c->actor == 1) ? c->actor : choice_pending_seat(g, g->active);
         RbPlayer *P = &g->p[pl];
         for (int i = 0; i < n_indices; i++) {
             int mi = map_choice_index(&saved_pending, selected_indices[i]);
@@ -8920,7 +8934,9 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
     }
     RB_DEBUG_LOG( "[RESUME_ANY] kind=%d zone=%s target=%s route=%d mode=%d idx=%d\n",
             g->queue.pending.kind, g->queue.pending.zone, g->queue.pending.target, g->queue.pending.route, g->queue.resume_mode, selected_idx);
-    int actor = g->queue.actor;
+    int actor = (g->queue.pending.actor == 0 || g->queue.pending.actor == 1)
+                    ? g->queue.pending.actor
+                    : choice_master_seat(g, g->active);
     RbResumeRoute mode = g->queue.resume_mode;
     int is_select = g->queue.resume_is_select;
     AbilityEffect *eff = g->queue.resume_eff;
@@ -9892,7 +9908,6 @@ void rb_emit_choice(GameState *g, int actor, RbChoiceKind kind,
     if (target) strncpy(g->queue.pending.target, target, sizeof(g->queue.pending.target)-1);
     g->queue.pending.variant = (uint8_t)rb_choice_variant(&g->queue.pending);
     g->queue.has_pending = 1;
-    g->queue.actor = actor;
     g->queue.deferred = NULL;
     g->queue.resume_look_owner = -1;
     g->queue.resume_after_look = NULL;
@@ -9919,10 +9934,9 @@ void rb_emit_choice(GameState *g, int actor, RbChoiceKind kind,
            shadow the early return — and a minted placeholder makes n_entries
            outrank the live entry the next resume looks up by `cur`, so the pause
            is skipped unless there IS a live entry to stamp.
-       (b) `g->queue.actor = g->active` (ability_queue.c:309). This emitter was
-           handed the ANSWERING player and already stored it above; the pause
-           overwriting it with the seat whose turn it is reroutes the answer, so
-           the emitter's value is restored after the pause. */
+
+       The answerer is the prompt's own Choice.actor, stamped above and copied
+       by pause_for_choice; there is no queue.actor relay to restore. */
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_COPY(RbChoice, ch_heap, &g->queue.pending);
@@ -9933,7 +9947,6 @@ void rb_emit_choice(GameState *g, int actor, RbChoiceKind kind,
         ch.actor = actor;  /* ensure actor is set for queue entry routing */
         rb_queue_pause_for_choice(g, &ch);
 #endif
-        g->queue.actor = actor;
     }
     g->queue.state = RB_QUEUE_AWAITING_CHOICE;   /* QueueState FSM (engine/src/ability/queue.rs) */
     if (getenv("RB_CHOICE_DEBUG")) {

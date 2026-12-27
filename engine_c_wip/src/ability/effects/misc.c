@@ -13,6 +13,8 @@
 #include "../per_unit.h"
 #include <string.h>
 #include <stdlib.h>
+/* Defined in core/game_state_abilities.c (not exported in rabuka.h). */
+extern int rb_resolve_master_id(const GameState *g);
 #include <stdio.h>
 #define RB_DEBUG_LOG(...) do { if (getenv("RB_MOVE_DEBUG")) fprintf(stderr, __VA_ARGS__); } while (0)
 /* ── forward decls ── */
@@ -2923,7 +2925,6 @@ static int h_choice(GameState *g, int actor, const AbilityEffect *e){
         extern void rb_rules_set_choice_repeats(GameState *g, int n);
         rb_rules_set_choice_repeats(g, rb_rules_per_card_choice_repeats(g, actor, e));
     }
-    g->queue.actor = who;
     rb_choice_set_route(&g->queue.pending, RB_ROUTE_CONDITIONAL_CHOICE);
     g->queue.resume_mode  = RB_RESUME_DIRECT;
     g->queue.resume_actor = who;
@@ -3252,15 +3253,19 @@ int rb_misc_finalize_formation_change(GameState *g, int actor,
     }
     /* position.rs:937-949: one PositionChangeEvent + one push_movement_event per
        pass-1 move, after the stage is final. The mover seat is the current
-       entry's player_id (modifiers.rs:1812-1816); queue.actor is the surviving
-       copy when the entry is already gone (mods_push_movement_event's rule). */
+       entry's player_id (modifiers.rs:1812-1816); when the entry is already
+       gone, the ability master (ability_master_id's activating-card fallback)
+       is the surviving seat. */
     int seat=-1;
     int cur=rb_queue_current_entry(g);
     if(cur>=0 && cur<g->queue.n_entries){
         const char *pid=g->queue.entries[cur].player_id;
         if(pid && pid[0]=='p' && (pid[1]=='1'||pid[1]=='2')) seat=pid[1]-'1';
     }
-    if(seat<0 && g->queue.actor>=0 && g->queue.actor<=1) seat=g->queue.actor;
+    if(seat<0){
+        int master=rb_resolve_master_id(g);
+        if(master>=0 && master<=1) seat=master;
+    }
     int cap=(int)(sizeof(g->position_change_events)/sizeof(g->position_change_events[0]));
     for(int i=0;i<n_events;i++){
         if(g->n_position_change_events<cap){
@@ -3434,8 +3439,8 @@ static void both_variant_into(const AbilityEffect *e, const char *target, Abilit
 /* The player index "self" is measured FROM (Rust's `resolve_target_player`,
    core/game_state/abilities.rs:2675-2702, takes its master from
    `ability_master_id()` = the queue entry's `player_id`, NOT from whoever is
-   answering the prompt in flight). The C parks the ANSWERER in `queue.actor`
-   (h_choice:1311-1313, because `choice_maker="opponent"`), so a both-arm that
+   answering the prompt in flight). The C parks the ANSWERER in `Choice.actor`
+   (h_choice stamps `who` via rb_emit_choice), so a both-arm that
    trusted the caller's `actor` would read target="self" as the answerer's
    side. Resolve the master from the entry, falling back to `actor`.
    Rule 3.1.2.3-3.1.2.4: an automatic ability's master is the card that has it

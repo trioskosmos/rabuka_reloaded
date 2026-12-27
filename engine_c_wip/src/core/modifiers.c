@@ -1043,7 +1043,8 @@ void rb_record_card_movement(GameState *g, int card_id, int from_zone, int to_zo
         int cur_cid = (cur >= 0 && cur < g->queue.n_entries) ? g->queue.entries[cur].card_id : -2;
         fprintf(stderr, "[MOVE_REC] cid=%d act=%d cur=%d entry_cid=%d eff=%d res_host=%d res_act=%d actor=%d\n",
                 card_id, g->activating_card, cur, cur_cid, target,
-                g->queue.resume_host, g->queue.resume_active, g->queue.actor);
+                g->queue.resume_host, g->queue.resume_active,
+                g->queue.has_pending ? g->queue.pending.actor : -1);
     }
     if (g->n_batch_movements < (int)(sizeof(g->batch_movements) / sizeof(g->batch_movements[0])))
         g->batch_movements[g->n_batch_movements++] = event;
@@ -1616,16 +1617,15 @@ static void mods_push_movement_event(GameState *g, int moved_card_id,
     }
     /* No current entry: Rust reads `mover_pid` as the empty string
        (modifiers.rs:3009-3013) -- the MOVER, never the moved card's owner.
-       `queue.actor` is the C's surviving copy of that seat while a
-       continuation resolves with the entry already taken (the same field
-       choice.c:5244 trusts for the opponent:front swap). The old
-       owner_of_card fallback made an OPPONENT-caused reposition of a p1
-       member read as p1-caused: the foreign-cause hook stayed silent and the
-       owner-side TAS scan armed a watcher Rust's mover-side scan cannot see
-       (parity_trigger_paths S2/S3). Owner stays as the last resort for
-       callers with no ability context at all. */
-    if (seat < 0 && g->queue.actor >= 0 && g->queue.actor <= 1)
-        seat = g->queue.actor;
+       The ability master (entry player_id, then activating-card owner) is the
+       surviving seat while a continuation resolves with the entry already
+       taken. Owner stays as the last resort for callers with no ability
+       context at all. */
+    if (seat < 0) {
+        extern int rb_resolve_master_id(const GameState *g);
+        int master = rb_resolve_master_id(g);
+        if (master >= 0 && master <= 1) seat = master;
+    }
     if (seat < 0) seat = rb_owner_of_card(g, moved_card_id);
     if (getenv("RB_MOVE_DEBUG"))
         fprintf(stderr, "[POS_EVENT] card=%d src=%d dst=%d seat=%d effect=%d\n",
