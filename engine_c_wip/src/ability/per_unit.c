@@ -195,26 +195,31 @@ static int pu_filter_matches(const RbCardFilter *f, int cid) {
 
 /* ── Per-unit zone table and card pools ─────────────────────────────────── */
 
-/* Mirror util.rs::per_unit_zone: which zone a per-unit clause counts over.
-   NULL means the clause names no zone this engine can count; the tally caller
-   then reads the count as 1 and the score-sum caller as 0. `枚` is the hand
-   unless the filter restricts the clause to member cards, in which case it is
+/* util.rs::per_unit_zone — the ONE zone spelling table for every per-unit
+   clause. NULL means the clause names no zone this engine can count; the tally
+   caller then reads the count as 1 and the score-sum caller as 0. `枚` is the
+   hand unless the clause is restricted to member cards, in which case it is
    the under-member zone. */
-static const char *per_unit_zone_name(const char *per_unit_type, const RbCardFilter *f) {
+static const char *pu_unit_zone(const char *per_unit_type, const char *card_type) {
     if (!per_unit_type) return NULL;
     if (!strcmp(per_unit_type, "stage") || !strcmp(per_unit_type, "member") ||
         !strcmp(per_unit_type, "人") || !strcmp(per_unit_type, "members"))
         return "stage";
     if (!strcmp(per_unit_type, "hand") || !strcmp(per_unit_type, "card")) return "hand";
-    if (!strcmp(per_unit_type, "under_member")) return "under_member";
+    if (!strcmp(per_unit_type, "under_member") || !strcmp(per_unit_type, "下"))
+        return "under_member";
     if (!strcmp(per_unit_type, "枚"))
-        return (f && f->card_type[0] && !strcmp(f->card_type, "member_card"))
+        return (card_type && !strcmp(card_type, "member_card"))
                    ? "under_member" : "hand";
-    if (!strcmp(per_unit_type, "discard")) return "discard";
+    if (!strcmp(per_unit_type, "discard") || !strcmp(per_unit_type, "waitroom"))
+        return "discard";
     if (!strcmp(per_unit_type, "revealed_cards")) return "revealed_cards";
-    if (!strcmp(per_unit_type, "live_card_zone")) return "live";
+    if (!strcmp(per_unit_type, "live_card_zone") || !strcmp(per_unit_type, "live") ||
+        !strcmp(per_unit_type, "live_zone"))
+        return "live";
     if (!strcmp(per_unit_type, "success_live_zone") ||
-        !strcmp(per_unit_type, "success_live_card_zone"))
+        !strcmp(per_unit_type, "success_live_card_zone") ||
+        !strcmp(per_unit_type, "success"))
         return "success";
     return NULL;
 }
@@ -345,7 +350,7 @@ int rb_per_unit_count_full(const GameState *g, int pl, const char *per_unit_type
     if (!strcmp(per_unit_type, "member_with_energy_under") ||
         !strcmp(per_unit_type, "energy_under_member"))
         return per_unit_member_with_energy_under(g, pl, filter);
-    const char *zone = per_unit_zone_name(per_unit_type, filter);
+    const char *zone = pu_unit_zone(per_unit_type, filter ? filter->card_type : NULL);
     if (!zone) return 1;
     int ids[RB_MAX_ZONE];
     int n = per_unit_zone_cards(g, pl, zone, state_filter, host_card_id, ids, RB_MAX_ZONE);
@@ -357,7 +362,7 @@ int rb_per_unit_count_full(const GameState *g, int pl, const char *per_unit_type
 static int per_unit_score_sum(const GameState *g, int pl, const char *per_unit_type,
                               const RbCardFilter *f, const char *state_filter,
                               int host_card_id) {
-    const char *zone = per_unit_zone_name(per_unit_type, f);
+    const char *zone = pu_unit_zone(per_unit_type, f ? f->card_type : NULL);
     if (!zone) return 0;
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
@@ -459,9 +464,12 @@ int rb_constant_per_unit_units(const AbilityEffect *effect, const GameState *g, 
 #endif
                 int nn = rb_card_get_card_names(ids[i], names, 192);
                 const char *nm = nn > 0 ? names : NULL;
-                if (nm && *nm && f.n_exclude_names < 8)
-                    snprintf(f.exclude_names[f.n_exclude_names++],
-                             sizeof f.exclude_names[0], "%s", nm);
+                if (nm && *nm && f.n_exclude_names < 8) {
+                    char *dst = f.exclude_names[f.n_exclude_names++];
+                    size_t dl = sizeof f.exclude_names[0] - 1;
+                    strncpy(dst, nm, dl);
+                    dst[dl] = '\0';
+                }
             }
             if (f.n_exclude_names > 0) f.has_filter = 1;
         }
@@ -547,29 +555,49 @@ int rb_constant_per_unit_units(const AbilityEffect *effect, const GameState *g, 
 
 /* ── Raw multipliers and the public tally / discard entry points ────────── */
 
-/* Mirror util.rs::calculate_per_unit_multiplier. */
-int rb_calculate_per_unit_multiplier(const GameState *g, int pl, const char *per_unit_type,
-                                     const char *state_filter) {
+static int pu_stage_count_with_state(const GameState *g, const RbPlayer *P, const char *state) {
+    int count = 0;
+    for (int i = 0; i < RB_STAGE_SIZE; i++) {
+        int cid = P->stage[i];
+        if (cid == RB_EMPTY_SLOT) continue;
+        if (state) {
+            const char *ori = rb_mods_get_orientation((RbMods *)&g->mods, cid);
+            if (!rb_orientation_matches_state(ori, state)) continue;
+        }
+        count++;
+    }
+    return count;
+}
+
+static int pu_member_with_energy_under(const RbPlayer *P, const char *group_csv) {
+    int n = 0;
+    for (int s = 0; s < RB_STAGE_SIZE; s++) {
+        int cid = P->stage[s];
+        if (cid == RB_EMPTY_SLOT) continue;
+        if (group_csv && *group_csv && !rb_card_matches_group_csv(cid, group_csv)) continue;
+        int has_energy = 0;
+        for (int j = 0; j < P->under_cards[s].n; j++) {
+            if (rb_card_is_energy(P->under_cards[s].cards[j])) { has_energy = 1; break; }
+        }
+        if (has_energy) n++;
+    }
+    return n;
+}
+
+/* util.rs::calculate_per_unit_multiplier — raw zone lengths, no filter. */
+static int pu_raw_per_unit_multiplier(const GameState *g, int pl, const char *per_unit_type,
+                                      const char *state_filter, const char *group_csv) {
     if (!per_unit_type) return 1;
     const RbPlayer *P = &g->p[pl];
     if (!strcmp(per_unit_type, "member") || !strcmp(per_unit_type, "人") ||
-        !strcmp(per_unit_type, "members")) {
-        int count = 0;
-        for (int i = 0; i < RB_STAGE_SIZE; i++) {
-            int cid = P->stage[i];
-            if (cid == RB_EMPTY_SLOT) continue;
-            if (state_filter) {
-                const char *ori = rb_mods_get_orientation((RbMods *)&g->mods, cid);
-                if (!rb_orientation_matches_state(ori, state_filter)) continue;
-            }
-            count++;
-        }
-        return count;
-    }
+        !strcmp(per_unit_type, "members"))
+        return pu_stage_count_with_state(g, P, state_filter);
+    if (!strcmp(per_unit_type, "member_with_energy_under") ||
+        !strcmp(per_unit_type, "energy_under_member"))
+        return pu_member_with_energy_under(P, group_csv);
     if (!strcmp(per_unit_type, "hand") || !strcmp(per_unit_type, "card") ||
-        !strcmp(per_unit_type, "枚")) {
+        !strcmp(per_unit_type, "枚"))
         return P->hand.n;
-    }
     if (!strcmp(per_unit_type, "energy")) return P->energy.n;
     if (!strcmp(per_unit_type, "live_card_zone")) return P->live.n;
     if (!strcmp(per_unit_type, "discard")) return P->discard.n;
@@ -579,6 +607,12 @@ int rb_calculate_per_unit_multiplier(const GameState *g, int pl, const char *per
         return n;
     }
     return 1;
+}
+
+/* Mirror util.rs::calculate_per_unit_multiplier. */
+int rb_calculate_per_unit_multiplier(const GameState *g, int pl, const char *per_unit_type,
+                                     const char *state_filter) {
+    return pu_raw_per_unit_multiplier(g, pl, per_unit_type, state_filter, NULL);
 }
 
 /* Mirror util.rs::resolve_per_unit_count (card_type, group pair contract). */
@@ -817,26 +851,6 @@ int rb_score_per_unit_count(const GameState *gs, int pl, const RbCardFilter *fil
 
 /* ── Dynamic-count / draw union (CANONICAL profile arms) ────────────────── */
 
-/* util.rs per_unit_zone with the C-side alias spellings accepted by the
-   dynamic/draw callers (waitroom, live, live_zone, success). */
-static const char *pu_dynamic_zone(const char *unit, const char *card_type) {
-    if (!unit) return NULL;
-    if (!strcmp(unit, "stage") || !strcmp(unit, "member") ||
-        !strcmp(unit, "\xE4\xBA\xBA") || !strcmp(unit, "members"))
-        return "stage";
-    if (!strcmp(unit, "hand") || !strcmp(unit, "card")) return "hand";
-    if (!strcmp(unit, "under_member")) return "under_member";
-    if (!strcmp(unit, "\xE6\x9D\xAF"))                    /* 枚 */
-        return (card_type && !strcmp(card_type, "member_card")) ? "under_member"
-                                                                : "hand";
-    if (!strcmp(unit, "discard") || !strcmp(unit, "waitroom")) return "discard";
-    if (!strcmp(unit, "live_card_zone") || !strcmp(unit, "live") ||
-        !strcmp(unit, "live_zone")) return "live";
-    if (!strcmp(unit, "success_live_zone") || !strcmp(unit, "success_live_card_zone") ||
-        !strcmp(unit, "success")) return "success";
-    return NULL;
-}
-
 /* util.rs::resolve_per_unit_count / calculate_per_unit_multiplier union used by
    look/score/dynamic callers (location wins over per_unit_type; "heart_colors"
    is matched before `location`; "つ" is last_cost_energy_count; "discard" reads
@@ -900,7 +914,7 @@ int rb_dynamic_per_unit_units(const GameState *g, int pl, int host_cid,
         return r;
     }
 
-    const char *zone = pu_dynamic_zone(loc ? loc : put, card_type);
+    const char *zone = pu_unit_zone(loc ? loc : put, card_type);
     if (!zone) {
 #ifdef RB_PROFILE_TIGHT
 #undef f
@@ -962,79 +976,6 @@ int rb_dynamic_per_unit_units(const GameState *g, int pl, int host_cid,
 #undef f
 #endif
     return r;
-}
-
-/* Mirrors util::calculate_per_unit_multiplier's stage_count closure:
-   occupied stage slots filtered by orientation (no modifier => "active"). */
-static int pu_draw_stage_count(const GameState *g, const RbPlayer *P, const char *state) {
-    int c = 0;
-    for (int i = 0; i < RB_STAGE_SIZE; i++) {
-        int cid = P->stage[i];
-        if (cid == RB_EMPTY_SLOT) continue;
-        if (state) {
-            const char *o = rb_mods_get_orientation((RbMods *)&g->mods, cid);
-            if (o) { if (strcmp(o, state) != 0) continue; }
-            else if (strcmp(state, "active") != 0) continue;
-        }
-        c++;
-    }
-    return c;
-}
-
-/* MemberWithEnergyUnder arm for the raw multiplier. */
-static int pu_draw_member_with_energy_under(const RbPlayer *P, const char *group_csv) {
-    char gbuf[64];
-    const char *names[4];
-    int nnames = 0;
-    if (group_csv && *group_csv) {
-        strncpy(gbuf, group_csv, sizeof(gbuf) - 1);
-        gbuf[sizeof(gbuf) - 1] = '\0';
-        char *p = gbuf;
-        while (*p && nnames < 4) {
-            names[nnames++] = p;
-            char *comma = strchr(p, ',');
-            if (!comma) break;
-            *comma = '\0';
-            p = comma + 1;
-        }
-    }
-    int n = 0;
-    for (int s = 0; s < RB_STAGE_SIZE; s++) {
-        int cid = P->stage[s];
-        if (cid == RB_EMPTY_SLOT) continue;
-        if (!rb_card_matches_any_group(cid, names, nnames)) continue;
-        int has_energy = 0;
-        for (int j = 0; j < P->under_cards[s].n; j++) {
-            if (rb_card_is_energy(P->under_cards[s].cards[j])) { has_energy = 1; break; }
-        }
-        if (has_energy) n++;
-    }
-    return n;
-}
-
-/* Raw per-unit multiplier (no filter). */
-static int pu_draw_per_unit_multiplier(const GameState *g, const RbPlayer *P,
-                                       const char *per_unit_type, const char *state,
-                                       const char *group_csv) {
-    if (!per_unit_type) return 1;
-    if (!strcmp(per_unit_type, "member") || !strcmp(per_unit_type, "人") ||
-        !strcmp(per_unit_type, "members"))
-        return pu_draw_stage_count(g, P, state);
-    if (!strcmp(per_unit_type, "member_with_energy_under") ||
-        !strcmp(per_unit_type, "energy_under_member"))
-        return pu_draw_member_with_energy_under(P, group_csv);
-    if (!strcmp(per_unit_type, "hand") || !strcmp(per_unit_type, "card") ||
-        !strcmp(per_unit_type, "枚"))
-        return P->hand.n;
-    if (!strcmp(per_unit_type, "energy")) return P->energy.n;
-    if (!strcmp(per_unit_type, "live_card_zone")) return P->live.n;
-    if (!strcmp(per_unit_type, "discard")) return P->discard.n;
-    if (!strcmp(per_unit_type, "under_member") || !strcmp(per_unit_type, "下")) {
-        int n = 0;
-        for (int s = 0; s < RB_STAGE_SIZE; s++) n += P->under_cards[s].n;
-        return n;
-    }
-    return 1;
 }
 
 /* Draw-path per-unit matching count (deck.rs DRAW_PROFILE). Returns the raw
@@ -1103,8 +1044,8 @@ int rb_draw_per_unit_matching_count(const GameState *g, int pl,
         return n;
     }
 
-    return pu_draw_per_unit_multiplier(g, &g->p[pl], put,
-                                       rb_effect_extra(e, "state"), pu_group);
+    return pu_raw_per_unit_multiplier(g, pl, put,
+                                      rb_effect_extra(e, "state"), pu_group);
 }
 
 /* ── Constant ModifyCost per-unit units (modifiers.rs:1194-1259) ────────── */
