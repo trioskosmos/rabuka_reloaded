@@ -1444,21 +1444,8 @@ fn decode_ability_effect_direct(bc: &mut BcReader, _variant: u8) -> Option<Abili
         )?;
     }
 
-    // The old JSON path feeds the same JSON value into both AbilityEffect AND
-    // the effect filter. Fields like source, target, destination, count exist
-    // on AbilityEffect (AE) and also on EffectFilter. The AE dispatch consumes
-    // them first so ek never sees them.
-    // Copy the overlapping AE fields into ek so build_filter has them.
-    // source and destination are Option<ZoneId> (Copy), target is Option<ArcStr> (Clone)
-    ek.source = source;
-    ek.target = target.clone();
-    ek.destination = destination;
-    ek.count = count_val;
-    ek.optional = optional;
-    ek.non_stackable = non_stackable;
-    ek.alternative_condition = alternative_condition.clone();
-
-    // Build the shared effect filter. Every action carries the same filter
+    // Build the shared effect filter. Fields shared with AbilityEffect or
+    // CompoundBranch live there only and are not duplicated on EffectFilter. Every action carries the same filter
     // payload — there is no per-action variant selection — so the decoded
     // filter is stored directly on `kind`. Actions consumed elsewhere
     // (`replacement_appear_wait`, `count_as_multiple`) keep their filters too:

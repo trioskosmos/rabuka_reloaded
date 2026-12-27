@@ -388,7 +388,8 @@ pub struct AbilityFilterBranch {
 }
 
 /// Shared filter/targeting fields extracted from the former EffectKind variants.
-/// Boxed into each variant to reduce enum size from ~544 to ~140 bytes.
+/// One canonical copy per concept: fields that already live on `AbilityEffect`
+/// or `CompoundBranch` are not duplicated here.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde_support", derive(Serialize))]
 pub struct EffectFilter {
@@ -397,12 +398,6 @@ pub struct EffectFilter {
     pub same_name: Option<bool>,
     pub same_unit_name: Option<bool>,
     pub group_names: Option<Box<Vec<String>>>,
-    /// The groups whose effects see a `count_as_multiple` weight
-    /// (PL!-pb2-041-L: 「自分の『lily white』のカードの効果によって…」). This is the
-    /// OPPOSITE direction to `group_names` and must never be used as a card filter.
-    pub counted_by: Option<Box<Vec<String>>>,
-    /// The weight itself for `count_as_multiple` — 「このカードは2枚として扱う」.
-    pub count_as: Option<u8>,
     pub self_target: Option<bool>,
     /// "Under THIS member" for under_member placement (e.g. "…をこのメンバーの
     /// 下に置く"). Distinct from `self_target` (which has source-filtering
@@ -411,9 +406,6 @@ pub struct EffectFilter {
     pub under_self: Option<bool>,
     pub location: Option<ArcStr>,
     pub heart_colors: Box<Vec<String>>,
-    pub source: Option<ZoneId>,
-    pub target: Option<ArcStr>,
-    pub destination: Option<ZoneId>,
     pub characters: Option<Box<Vec<String>>>,
     pub exclude_characters: Option<Box<Vec<String>>>,
     pub exclude_group_names: Option<Box<Vec<String>>>,
@@ -426,18 +418,6 @@ pub struct EffectFilter {
     pub heart_total_limit: Option<u8>,
     pub heart_total_operator: Option<ArcStr>,
     pub target_count: Option<u8>,
-    pub per_unit: Option<bool>,
-    pub per_unit_count: Option<u8>,
-    pub per_unit_type: Option<ArcStr>,
-    /// When set, the per-unit count is an aggregate over the matching cards rather
-    /// than a tally of them. `"score"` = the sum of the cards' printed scores, for
-    /// 「…のスコアの合計Nにつき」. `per_unit_type` still names the zone; only the
-    /// measured quantity changes, so the two are kept apart.
-    pub per_unit_aggregate: Option<ArcStr>,
-    /// What the per-unit count is measured against (e.g. "previous_moved_cards"
-    /// = cards moved by the preceding action step). Without this the generic
-    /// per-unit branch wrongly counts the default location instead.
-    pub per_unit_source: Option<ArcStr>,
     pub group_reference: Option<ArcStr>,
     pub state: Option<Box<EffectState>>,
     pub distinct: Option<Box<DistinctType>>,
@@ -460,6 +440,11 @@ pub struct EffectFilter {
     /// Dynamic blade limit referenced to the member paid as a wait cost:
     /// effective blade_limit = (original blade of the member waited as the cost) + offset.
     pub blade_limit_from_cost_member: Option<bool>,
+    /// Dynamic blade limit referenced to the ACTIVATING member:
+    /// effective blade_limit = (original blade of this member) - offset
+    /// (PL!S-pb2-011-P＋: 「このメンバーより少ない数のブレードを持つ」,
+    /// offset 1, strict fewer).
+    pub blade_limit_from_activating_member: Option<bool>,
     /// The addend used when `blade_limit_from_energy_under` is set (the
     /// "1を足した数" +N in the text), so the JSON makes the +N explicit.
     pub blade_limit_offset: Option<u8>,
@@ -487,44 +472,9 @@ pub struct EffectFilter {
     pub exclude_selected: Option<bool>,
     pub discard_remaining: Option<bool>,
     pub self_cost: Option<bool>,
-    /// `activate_ability` only: fire the named ability WITHOUT paying its cost
-    /// (「…能力をコストを支払わずに発動させる」). A waived cost is not a paid
-    /// cost: the ability's own effect resolves as printed, but a consequence
-    /// gated on 「そうした場合」 does not happen, because the cost it refers to
-    /// was never paid (QA Q343 for 大沢瑠璃乃, Q345 for 桂城泉).
-    pub skip_cost: Option<bool>,
-    pub shuffle: Option<bool>,
-    pub effect_constraint: Option<ArcStr>,
-    pub score_floor: Option<u8>,
-    pub sign: Option<ArcStr>,
-    pub heart_type: Option<ArcStr>,
-    pub alternative_count_type: Option<ArcStr>,
-    pub blind: Option<bool>,
-    pub picker: Option<ArcStr>,
-    pub reveal: Option<bool>,
-    pub choice_type: Option<ArcStr>,
-    pub choice_options: Option<Box<Vec<String>>>,
-    pub replaces_event: Option<ArcStr>,
-    pub choice_based: Option<bool>,
-    pub use_limit: Option<u8>,
-    pub triggers: Option<ArcStr>,
-    pub original_count: Option<u8>,
-    pub original_operator: Option<Operator>,
-    pub quoted_text: Option<Box<QuotedText>>,
-    pub allow_occupied_stage: Option<bool>,
-    /// 「これにより登場したメンバーの登場能力は発動しない」 (PL!HS-bp8-021-L).
-    /// A property of the whole ability, not of one leg: the deploy happens in a
-    /// nested `conditional_action`, so `fire_debut_side_effects` reads it off the
-    /// queue entry's top-level effect before enqueuing the placed card's 登場
-    /// abilities. A per-leg flag would be invisible at that point.
-    pub suppress_debut_ability: Option<bool>,
-    pub state_change: Option<Box<EffectState>>,
-    pub exclude_position: Option<ArcStr>,
-    pub duration: Option<ArcStr>,
-    pub dynamic_count: Option<Box<DynamicCount>>,
     pub filter_targets_by_heart_colors: Option<bool>,
+    pub exclude_position: Option<ArcStr>,
     pub card_property: Option<ArcStr>,
-    pub per_unit_location: Option<ArcStr>,
     /// Seat scope of a per-unit COUNT when it differs from the action's own
     /// `target` (「自分と相手のステージにいるメンバー1人につき、…」 on a reveal
     /// that must read the ACTIVATING player's deck). `count_target: both`
@@ -533,92 +483,32 @@ pub struct EffectFilter {
     pub card_names: Box<Vec<String>>,
     pub all: Option<bool>,
     pub requires_under_card: Option<bool>,
-    pub optional: Option<bool>,
     pub cost_total: Option<u8>,
     pub cost_total_operator: Option<Operator>,
-    pub activation_condition_parsed: Option<Box<Condition>>,
-    pub action_by: Option<ArcStr>,
-    pub trigger_type: Option<ArcStr>,
-    pub repeat_limit: Option<u8>,
-    pub ability_filter: Option<AbilityFilter>,
-    pub multiple_targets: Option<bool>,
-    pub operation: Option<Operation>,
-    pub options: Option<Box<Vec<Box<AbilityEffect>>>>,
-    pub name_constraint: Option<ArcStr>,
-    pub name_constraint_source: Option<ArcStr>,
-    pub ability_filter_triggers: Option<Box<Vec<String>>>,
-    pub or_ability_filters: Option<Box<Vec<AbilityFilterBranch>>>,
-    pub energy_count: Option<u8>,
-    pub any_number: Option<bool>,
-    pub yell_source: Option<ArcStr>,
     pub require_all_heart_colors: Option<bool>,
     pub heart_color_count: Option<u8>,
-    pub value: Option<u8>,
-    pub per_group: Option<bool>,
-    pub per_group_count: Option<u8>,
-    /// Cost requires one card PER named character (e.g. LL-bp7-001's three
-    /// names) rather than `count` cards matching any of them. The play-time
-    /// alt-cost hook (phases.rs `play_time_alt_cost_chars`) enforces this via
-    /// the `characters` list with distinct assignment.
-    pub per_character: Option<bool>,
     pub placement_order: Option<PlacementOrder>,
     pub remainder_destination: Option<ArcStr>,
     pub remainder_placement_order: Option<PlacementOrder>,
+    pub multiple_targets: Option<bool>,
+    pub name_constraint: Option<ArcStr>,
+    pub name_constraint_source: Option<ArcStr>,
+    pub ability_filter: Option<AbilityFilter>,
+    pub ability_filter_triggers: Option<Box<Vec<String>>>,
+    pub or_ability_filters: Option<Box<Vec<AbilityFilterBranch>>>,
     pub or_card_types: Option<Box<Vec<String>>>,
     pub exclude_heart_colors: Option<Box<Vec<String>>>,
-    pub cost_from_revealed: Option<bool>,
-    pub timing_condition: Option<ArcStr>,
     pub identities: Option<Box<Vec<String>>>,
-    pub all_regions: Option<bool>,
     pub trigger_filter: Option<Box<Vec<String>>>,
-    pub effect_type: Option<ArcStr>,
-    pub timing: Option<ArcStr>,
-    pub treat_as: Option<ArcStr>,
-    pub question: Option<ArcStr>,
-    pub answers: Option<Box<Vec<String>>>,
-    pub choice_maker: Option<ArcStr>,
     pub cost_limit_min: Option<u8>,
     pub cost_limit_max: Option<u8>,
-    pub count: Option<u8>,
     pub exclude_by_name_source: Option<ArcStr>,
-    pub baton_touch_trigger: Option<bool>,
-    /// Q326 baton-discount bonus (X15): typed replacement for the
-    /// gained-effect text sniff (「コストにN足した値」) in the
-    /// constant-cost pass. Emitted by the parser on `play_baton_touch`
-    /// gained effects; the bonus added to a waited source's discount.
-    pub baton_discount_bonus: Option<u8>,
-    pub resource_on_select: Option<Box<AbilityEffect>>,
-    pub resource: Option<ArcStr>,
-    pub heart_colors_from_selected_card: Option<bool>,
-    pub heart_color: Option<ArcStr>,
-    pub ability_gain: Option<ArcStr>,
-    pub ability_gain_trigger: Option<ArcStr>,
-    /// Anaphora reference: "cost_waited" for 「これによってウェイト状態になった
-    /// メンバーは…」 (points at members put to wait by this ability's cost).
-    pub anaphora: Option<ArcStr>,
-    pub gained_effect: Option<Box<AbilityEffect>>,
-    pub ability_text: Option<ArcStr>,
     pub target_trigger: Option<ArcStr>,
     pub source_card: Option<ArcStr>,
     pub suppressed_trigger: Option<ArcStr>,
-    pub alternative_effect: Option<Box<AbilityEffect>>,
-    pub choice_condition: Option<Arc<Condition>>,
-    pub alternative_condition: Option<Arc<Condition>>,
-    pub restriction_type: Option<ArcStr>,
-    pub restricted_destination: Option<ArcStr>,
-    pub delayed: Option<bool>,
-    pub phase: Option<ArcStr>,
-    pub non_stackable: Option<bool>,
-    pub heart_selection: Option<bool>,
-    pub blade_type: Option<ArcStr>,
-    pub choice: Option<bool>,
-    pub lose_blade_hearts: Option<bool>,
-    pub parenthetical: Option<Box<Vec<String>>>,
-    pub resource_icon_count: Option<u8>,
     pub ref_value: Option<ArcStr>,
     pub id: Option<ArcStr>,
-    pub opponent_action: Option<Box<AbilityEffect>>,
-
+    pub parenthetical: Option<Box<Vec<String>>>,
     /// 「このターン中に…アクティブにしていた」 — a per-turn HISTORY clause, not a
     /// state filter. The counted set is GameState::cards_activated_this_turn (members
     /// that were in wait and have been activated this turn), filtered to location
@@ -631,12 +521,114 @@ pub struct EffectFilter {
     /// not a state — which is why the parser emitting a bare `comparison_condition` here made
     /// it a tautology. PL!-pb2-021-N 南ことり.
     pub paid_cost_this_turn: Option<bool>,
-    /// Dynamic blade limit referenced to the ACTIVATING member:
-    /// effective blade_limit = (original blade of this member) - offset
-    /// (PL!S-pb2-011-P＋: 「このメンバーより少ない数のブレードを持つ」,
-    /// offset 1, strict fewer). Appended LAST: the wire decoder reads
-    /// fields in declaration order.
-    pub blade_limit_from_activating_member: Option<bool>,
+    pub timing_condition: Option<ArcStr>,
+    pub all_regions: Option<bool>,
+    /// The groups whose effects see a `count_as_multiple` weight
+    /// (PL!-pb2-041-L: 「自分の『lily white』のカードの効果によって…」). This is the
+    /// OPPOSITE direction to `group_names` and must never be used as a card filter.
+    pub counted_by: Option<Box<Vec<String>>>,
+    /// The weight itself for `count_as_multiple` — 「このカードは2枚として扱う」.
+    pub count_as: Option<u8>,
+    pub per_unit: Option<bool>,
+    pub per_unit_count: Option<u8>,
+    pub per_unit_type: Option<ArcStr>,
+    /// When set, the per-unit count is an aggregate over the matching cards rather
+    /// than a tally of them. `"score"` = the sum of the cards' printed scores, for
+    /// 「…のスコアの合計Nにつき」. `per_unit_type` still names the zone; only the
+    /// measured quantity changes, so the two are kept apart.
+    pub per_unit_aggregate: Option<ArcStr>,
+    /// What the per-unit count is measured against (e.g. "previous_moved_cards"
+    /// = cards moved by the preceding action step). Without this the generic
+    /// per-unit branch wrongly counts the default location instead.
+    pub per_unit_source: Option<ArcStr>,
+    pub per_unit_location: Option<ArcStr>,
+    pub original_count: Option<u8>,
+    pub original_operator: Option<Operator>,
+    pub value: Option<u8>,
+    pub per_group: Option<bool>,
+    pub per_group_count: Option<u8>,
+    /// Cost requires one card PER named character (e.g. LL-bp7-001's three
+    /// names) rather than `count` cards matching any of them. The play-time
+    /// alt-cost hook (phases.rs `play_time_alt_cost_chars`) enforces this via
+    /// the `characters` list with distinct assignment.
+    pub per_character: Option<bool>,
+    pub energy_count: Option<u8>,
+    pub repeat_limit: Option<u8>,
+    pub operation: Option<Operation>,
+    pub cost_from_revealed: Option<bool>,
+    pub resource: Option<ArcStr>,
+    pub resource_on_select: Option<Box<AbilityEffect>>,
+    pub resource_icon_count: Option<u8>,
+    pub sign: Option<ArcStr>,
+    pub heart_type: Option<ArcStr>,
+    pub heart_color: Option<ArcStr>,
+    pub heart_colors_from_selected_card: Option<bool>,
+    pub heart_selection: Option<bool>,
+    pub blade_type: Option<ArcStr>,
+    pub lose_blade_hearts: Option<bool>,
+    pub score_floor: Option<u8>,
+    pub blind: Option<bool>,
+    pub picker: Option<ArcStr>,
+    pub reveal: Option<bool>,
+    pub choice_type: Option<ArcStr>,
+    pub choice_options: Option<Box<Vec<String>>>,
+    pub choice_based: Option<bool>,
+    pub choice: Option<bool>,
+    pub any_number: Option<bool>,
+    pub question: Option<ArcStr>,
+    pub answers: Option<Box<Vec<String>>>,
+    pub choice_maker: Option<ArcStr>,
+    pub choice_condition: Option<Arc<Condition>>,
+    pub quoted_text: Option<Box<QuotedText>>,
+    pub options: Option<Box<Vec<Box<AbilityEffect>>>>,
+    pub ability_gain: Option<ArcStr>,
+    pub ability_gain_trigger: Option<ArcStr>,
+    pub ability_text: Option<ArcStr>,
+    /// Anaphora reference: "cost_waited" for 「これによってウェイト状態になった
+    /// メンバーは…」 (points at members put to wait by this ability's cost).
+    pub anaphora: Option<ArcStr>,
+    pub action_by: Option<ArcStr>,
+    pub trigger_type: Option<ArcStr>,
+    pub triggers: Option<ArcStr>,
+    pub use_limit: Option<u8>,
+    pub allow_occupied_stage: Option<bool>,
+    /// 「これにより登場したメンバーの登場能力は発動しない」 (PL!HS-bp8-021-L).
+    /// A property of the whole ability, not of one leg: the deploy happens in a
+    /// nested `conditional_action`, so `fire_debut_side_effects` reads it off the
+    /// queue entry's top-level effect before enqueuing the placed card's 登場
+    /// abilities. A per-leg flag would be invisible at that point.
+    pub suppress_debut_ability: Option<bool>,
+    /// `activate_ability` only: fire the named ability WITHOUT paying its cost
+    /// (「…能力をコストを支払わずに発動させる」). A waived cost is not a paid
+    /// cost: the ability's own effect resolves as printed, but a consequence
+    /// gated on 「そうした場合」 does not happen, because the cost it refers to
+    /// was never paid (QA Q343 for 大沢瑠璃乃, Q345 for 桂城泉).
+    pub skip_cost: Option<bool>,
+    pub effect_constraint: Option<ArcStr>,
+    pub effect_type: Option<ArcStr>,
+    pub treat_as: Option<ArcStr>,
+    pub replaces_event: Option<ArcStr>,
+    pub restriction_type: Option<ArcStr>,
+    pub restricted_destination: Option<ArcStr>,
+    pub alternative_effect: Option<Box<AbilityEffect>>,
+    pub alternative_count_type: Option<ArcStr>,
+    pub yell_source: Option<ArcStr>,
+    pub baton_touch_trigger: Option<bool>,
+    /// Q326 baton-discount bonus (X15): typed replacement for the
+    /// gained-effect text sniff (「コストにN足した値」) in the
+    /// constant-cost pass. Emitted by the parser on `play_baton_touch`
+    /// gained effects; the bonus added to a waited source's discount.
+    pub baton_discount_bonus: Option<u8>,
+    pub shuffle: Option<bool>,
+    pub opponent_action: Option<Box<AbilityEffect>>,
+    pub gained_effect: Option<Box<AbilityEffect>>,
+    pub duration: Option<ArcStr>,
+    pub delayed: Option<bool>,
+    pub phase: Option<ArcStr>,
+    pub timing: Option<ArcStr>,
+    pub state_change: Option<Box<EffectState>>,
+    pub dynamic_count: Option<Box<DynamicCount>>,
+    pub activation_condition_parsed: Option<Box<Condition>>,
 }
 
 /// Recursively re-populate the effect filter for a serialization-deserialized
@@ -920,9 +912,6 @@ impl AbilityEffect {
                 skip_cost: bool_field!("skip_cost"),
                 location: str_field!("location"),
                 heart_colors: str_vec_field!("heart_colors").unwrap_or_default(),
-                source: zone_field!("source"),
-                target: str_field!("target"),
-                destination: zone_field!("destination"),
                 characters: opt_str_vec_field!("characters"),
                 exclude_characters: opt_str_vec_field!("exclude_characters"),
                 exclude_group_names: opt_str_vec_field!("exclude_group_names"),
@@ -1040,7 +1029,6 @@ impl AbilityEffect {
                 card_names: str_vec_field!("card_names").unwrap_or_default(),
                 all: bool_field!("all"),
                 requires_under_card: bool_field!("requires_under_card"),
-                optional: bool_field!("optional"),
                 cost_total: u8_field!("cost_total"),
                 cost_total_operator: None,
                 activation_condition_parsed: None,
@@ -1088,7 +1076,6 @@ impl AbilityEffect {
                 choice_type: str_field!("choice_type"),
                 cost_limit_min: u8_field!("cost_limit_min"),
                 cost_limit_max: u8_field!("cost_limit_max"),
-                count: u8_field!("count"),
                 exclude_by_name_source: str_field!("exclude_by_name_source"),
                 baton_touch_trigger: bool_field!("baton_touch_trigger"),
                 baton_discount_bonus: u8_field!("baton_discount_bonus"),
@@ -1108,14 +1095,10 @@ impl AbilityEffect {
                 choice_condition: obj
                     .get("choice_condition")
                     .and_then(|v| serde_json::from_value(v.clone()).ok()),
-                alternative_condition: obj
-                    .get("alternative_condition")
-                    .and_then(|v| serde_json::from_value(v.clone()).ok()),
                 restriction_type: str_field!("restriction_type"),
                 restricted_destination: str_field!("restricted_destination"),
                 delayed: bool_field!("delayed"),
                 phase: str_field!("phase"),
-                non_stackable: bool_field!("non_stackable"),
                 heart_selection: bool_field!("heart_selection"),
                 blade_type: str_field!("blade_type"),
                 choice: bool_field!("choice"),
@@ -1456,11 +1439,7 @@ impl AbilityEffect {
     }
 
     pub fn optional_any(&self) -> Option<bool> {
-        self.optional.or_else(|| {
-            self.kind
-                .as_deref()
-                .and_then(|f| f.optional)
-        })
+        self.optional
     }
 
     pub fn options_any(&self) -> Option<&Vec<Box<AbilityEffect>>> {
@@ -1595,34 +1574,21 @@ impl AbilityEffect {
     /// enum — callers that used to heap-allocate this (the move-effect
     /// `spawn_context` in particular) can now carry the literal directly.
     pub fn source_any(&self) -> Option<&'static str> {
-        self.source
-            .map(|z| z.as_str())
-            .or_else(|| self.kind.as_deref()?.source.map(|z| z.as_str()))
+        self.source.map(|z| z.as_str())
     }
 
-    /// String form of the filter-level destination zone. `&'static str` for
-    /// the same reason as [`Self::source_any`].
+    /// String form of the destination zone. `&'static str` for the same
+    /// reason as [`Self::source_any`].
     pub fn destination_any(&self) -> Option<&'static str> {
-        self.destination.map(|z| z.as_str()).or_else(|| {
-            self.kind
-                .as_deref()?
-                .destination
-                .map(|z| z.as_str())
-        })
+        self.destination.map(|z| z.as_str())
     }
 
     pub fn count_any(&self) -> Option<u8> {
-        self.count.or_else(|| {
-            self.kind
-                .as_deref()
-                .and_then(|f| f.count)
-        })
+        self.count
     }
 
     pub fn target_any(&self) -> Option<&str> {
-        self.target
-            .as_deref()
-            .or_else(|| self.kind.as_deref()?.target.as_deref())
+        self.target.as_deref()
     }
 
     /// Typed player-target subset of `target`. Returns `None` when the merged
@@ -1740,9 +1706,6 @@ impl AbilityEffect {
     }
     pub fn set_optional(&mut self, val: Option<bool>) {
         self.optional = val;
-        if let Some(f) = self.kind.as_mut().map(Arc::make_mut) {
-            f.optional = val;
-        }
     }
     filter_setter!(set_energy_count, energy_count: u8);
     filter_setter!(set_per_unit, per_unit: bool);
