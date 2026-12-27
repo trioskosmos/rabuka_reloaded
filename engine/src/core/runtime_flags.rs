@@ -176,6 +176,33 @@ pub fn trace_direct_leave(state: &crate::core::game_state::GameState) {
 #[inline]
 pub fn trace_direct_leave(_state: &crate::core::game_state::GameState) {}
 
+#[cfg(not(feature = "no_std"))]
+fn append_id_hint(state: &crate::core::game_state::GameState, maps: &mut Vec<(i16, String)>, id: i16) {
+    if id < 0 || maps.iter().any(|(seen, _)| *seen == id) {
+        return;
+    }
+    if let Some(card) = state.card_database.get_card(id) {
+        maps.push((id, card.card_no.to_string()));
+    }
+}
+
+#[cfg(not(feature = "no_std"))]
+fn format_id_hints(maps: &[(i16, String)]) -> String {
+    if maps.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from(" maps=");
+    for (i, (id, no)) in maps.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        out.push_str(&id.to_string());
+        out.push(':');
+        out.push_str(no);
+    }
+    out
+}
+
 /// Emit `A trigger_auto_idx ...` around a direct
 /// `GameState::trigger_auto_ability` enqueue (no-op outside trace mode).
 #[inline]
@@ -208,8 +235,19 @@ pub fn trace_direct_trigger_enter(
             moved_s.push_str(&id.to_string());
         }
     }
+    let mut hints: Vec<(i16, String)> = Vec::new();
+    append_id_hint(state, &mut hints, cid);
+    for id in moved {
+        append_id_hint(state, &mut hints, *id);
+    }
+    if let Some(id) = member_id {
+        append_id_hint(state, &mut hints, id);
+    }
+    if let Some(id) = state.activating_card {
+        append_id_hint(state, &mut hints, id);
+    }
     let op = format!(
-        "trigger_auto_idx {} {} {} {} {} {} {}",
+        "trigger_auto_idx {} {} {} {} {} {} {}{}",
         cid,
         ability_index,
         seat,
@@ -217,6 +255,7 @@ pub fn trace_direct_trigger_enter(
         moved_s,
         member_id.unwrap_or(-1),
         state.activating_card.unwrap_or(-1),
+        format_id_hints(&hints),
     );
     trace_direct_enter(state, &op);
 }
@@ -246,10 +285,15 @@ pub fn trace_direct_process_enter(state: &crate::core::game_state::GameState, ra
         "p2" | "player2" => 1i32,
         _ => 0i32,
     };
+    let mut hints: Vec<(i16, String)> = Vec::new();
+    if let Some(id) = state.activating_card {
+        append_id_hint(state, &mut hints, id);
+    }
     let op = format!(
-        "process_pending {} {}",
+        "process_pending {} {}{}",
         seat,
         state.activating_card.unwrap_or(-1),
+        format_id_hints(&hints),
     );
     trace_direct_enter(state, &op);
 }

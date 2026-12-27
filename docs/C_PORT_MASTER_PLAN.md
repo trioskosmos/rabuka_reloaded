@@ -19,28 +19,28 @@ Canonical, current-state plan for `engine_c_wip/`. **This is the only active wor
 
 ## 2. Current measured state
 
-Last recorded full trace sweep: `report_passed3` on the current working tree (5,999 traces, host AST-only `-DRB_NO_FLAT_ISA`):
+Last recorded full trace sweep: `report_pass5b` on the current working tree (5,999 traces, host AST-only `-DRB_NO_FLAT_ISA`):
 
 | Gate | Recorded result |
 |---|---|
-| Full trace parity | **4,880 PASS / 414 DIVERGED / 228 PARTIAL / 477 SETUP_ONLY**, 0 crashes |
-| Trace metrics | `actions_ok=30,500`, `actions_fail=761`, `ar_mismatch=25`, `sync_bad=16`, `checks_ok=115`, `checks_fail=9`, `blocked_steps=492`, `resyncs=1,258` |
-| Prior baseline (`report_direct_ops4`) | 4,875 PASS / 419 DIVERGED / 228 PARTIAL / 477 SETUP_ONLY |
+| Full trace parity | **4,931 PASS / 375 DIVERGED / 216 PARTIAL / 477 SETUP_ONLY**, 0 crashes |
+| Trace metrics | `actions_ok=30,676`, `actions_fail=637`, `ar_mismatch=25`, `sync_bad=16`, `checks_ok=115`, `checks_fail=9`, `blocked_steps=440`, `resyncs=1,082` |
+| Prior baseline (`report_passed3`) | 4,880 PASS / 414 DIVERGED / 228 PARTIAL / 477 SETUP_ONLY; `ops_skipped=52` |
 | C host gate | **60 PASSED / 0 RED**, `make regen-check` PASSED |
-| Rust oracle | `cargo test --tests` — 6,532 passed, 0 failed |
+| Rust oracle | `cargo test --tests` — 6,531 passed, 0 failed |
 | Ability corpus | 1,143 parsed unique entries = **1,141 real abilities** + 2 `is_null` reminder-text entries; 51 action kinds, 24 condition kinds |
 | Ability execution coverage | **1,133 / 1,141 real unique abilities** exercised by `# RESOLVE`/`# ABIL` trace hooks (8 missing; 2 `is_null` excluded); manifest: `engine_c_wip/tools/ability_exec_coverage.py` |
 
 **Interpretation of non-PASS buckets:**
-- `DIVERGED` (414) are real behavioural differences in C and must reach zero. Direct fixture ops turned previously opaque fixture-mutated prompts into verified C transitions; the false-mid-action ops were suppressed with the trace-only `EngineActionGuard` + direct-trigger arming flag.
-- `PARTIAL` (228) are blocked/unverified steps: untraced high-level direct `TurnEngine::execute_main_phase_action` / trigger-scan test calls and prompts whose source state is not serializable yet. They are not accepted as permanent artifacts.
+- `DIVERGED` (375) are real behavioural differences in C and must reach zero. Direct fixture ops turned previously opaque fixture-mutated prompts into verified C transitions; the false-mid-action ops were suppressed with the trace-only `EngineActionGuard` + direct-trigger arming flag.
+- `PARTIAL` (216) are blocked/unverified steps: untraced high-level direct `TurnEngine::execute_main_phase_action` / trigger-scan test calls and prompts whose source state is not serializable yet. They are not accepted as permanent artifacts.
 - `SETUP_ONLY` (477) execute zero engine transitions (pure helper/fixture tests). They are honest non-coverage and must not be counted toward ability coverage.
 
 ### Already-landed foundation (do not redo)
 
 Stage 1 coverage baseline: Rust trace hooks `TRACE_RESOLVE_HOOK` + `# RESOLVE` comments (`runtime_flags.rs`, `process_current_ability`, constant scans) and `engine_c_wip/tools/ability_exec_coverage.py`; full Rust gate green (`cargo test --tests`), 5,999 traces regenerated, 1,133/1,141 real unique abilities covered (8 remaining: ab#171, #346, #539, #642, #691, #730, #912, #1077).
 
-Stage 1 direct-fixture op tracing landed: `TRACE_DIRECT_ENTER_HOOK`/`TRACE_DIRECT_LEAVE_HOOK` wrap direct `GameState::trigger_auto_ability` and `process_pending_auto_abilities` calls as verified `A trigger_auto_idx` / `A process_pending` ops (Rust `trigger.rs`/`queue.rs`, C `tools/trace_replay.c`); `EngineActionGuard` + trigger arming suppress partial ops inside untraced high-level actions. Fixed two C bugs exposed by this: `rb_trigger_auto_ability_by_index` hardcoded `"自動"` trigger match and `rb_move_gate_optional_source` offered a pay/skip prompt for an empty source zone (HOT PASSION!! empty energy deck). Result: `report_passed3` 4,880 PASS / 414 DIVERGED / 228 PARTIAL / 477 SETUP_ONLY. Next: burn down the 414 verified divergences by Rust module; remaining Stage 1 items are direct high-level action tracing / queue-pending serialization for the 228 PARTIAL and the 8 uncovered abilities.
+Stage 1 direct-fixture op tracing landed: `TRACE_DIRECT_ENTER_HOOK`/`TRACE_DIRECT_LEAVE_HOOK` wrap direct `GameState::trigger_auto_ability` and `process_pending_auto_abilities` calls as verified `A trigger_auto_idx` / `A process_pending` ops (Rust `trigger.rs`/`queue.rs`, C `tools/trace_replay.c`); `EngineActionGuard` + trigger arming suppress partial ops inside untraced high-level actions. Fixed two C bugs exposed by this: `rb_trigger_auto_ability_by_index` hardcoded `"自動"` trigger match and `rb_move_gate_optional_source` offered a pay/skip prompt for an empty source zone (HOT PASSION!! empty energy deck). Result: `report_pass5b` 4,931 PASS / 375 DIVERGED / 216 PARTIAL / 477 SETUP_ONLY. Next: burn down the 375 verified divergences by Rust module; remaining Stage 1 items are direct high-level action tracing / queue-pending serialization for the 216 PARTIAL and the 8 uncovered abilities.
 
 R0 AST-only host default; R1 typed `RbActionType`/`RbOperator`/zones/`RbEffectExtras`/`RbCardFilter`; R2 typed `RbCondCtx`/`rb_cond_eval`, structural condition equality and generated condition types; R3 per-entry/inline `RbResolverState` with `rb_cur_resolver` and ownership handoff; R4 7-variant `RbChoiceVariant`, `rb_build_choice_result`, Rust-order `rb_dispatch_choice_result` and `rb_provide_choice_result`; R5 typed dispatch; R6 single `rb_move_cards_core`; R7a/b deleted corpse helpers and split `condition/`; R3e moved cost/look/choice scratch onto `GameState`; R4c began typed routes and deleted file statics. `sizeof(GameState)` is no longer a correctness target; its old pinned-byte ceiling is retired.
 
@@ -50,6 +50,8 @@ The engine is being stripped of text and field-shape sniffing: the parser owns p
 
 - Removed duplicate `EffectFilter` storage for `source`, `target`, `destination`, `count`, `optional`, `non_stackable`, `alternative_condition`; getters read the one canonical field on `AbilityEffect`/`CompoundBranch` (`e4b901e1`, `39b450d0` for comment-archaeology batch 1).
 - Retired the dead `_EFFECT_BLADE_EQUAL_GAIN` rule and its setter: after the matcher rejected `同じことを行う` it matched zero real dispatch inputs; the effect-registry coverage test caught it, and removing it keeps a zero corpus diff.
+- Removed the dead position-keyword scan in `zones.rs` / `Ability::trigger_position_allows` (zero corpus triggers carry position words; parser `activation_position` owns the real gate), the dead `wants_wait_energy_to_zone` inverted-source branch in `energy.rs`, the dead `ability_gain.contains("ALL")` branch and printed-text `gain_text.split('+')` fallback in `modifiers.rs`.
+- Trace v2 direct ops now carry `maps=rid:card_no` hints for cards that never appear in a canonical SYNC block, and hidden fixture state `TS` (turn_state_changes) is imported on SYNC. This dropped `ops_skipped` from 52 to 0 and fixed the standalone double-baton answer path in C (option-index pair resolution + play-path delegation) and the C `paid_cost_this_turn` membership check (was indexing the card-id list by card id).
 - Parser-emitted fields now consumed by the engine:
   - `play_time_cost` (`"reduction"` / `"alternate_cost"`) and `play_time_payment` (`"shuffle_waitroom"` / `"wait_stage"`): replaces `is_ll_bp7_play_cost` shape sniffing, `is_play_time_cost` text matching, `そうしたとき` matching, and the shape branch in `play_time_alt_cost_chars`.
   - `heart_colors_from_discarded_cards`: replaces the `handle_bp6_pattern` field-shape detector (`resource=heart + per_unit + per_unit_type=discard + multiple_targets`).

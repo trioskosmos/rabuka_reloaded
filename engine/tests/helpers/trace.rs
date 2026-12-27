@@ -483,6 +483,24 @@ pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
             v.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",")
         ));
     }
+    // Turn-scoped attributed state-change log (cause card, target card,
+    // from, to). Fixtures that force a transition push here directly; without
+    // it C's state_change_condition fallback sees no matching transition on
+    // the following direct op. Hidden like TM/CL/AH/AP/PC: imported on SYNC,
+    // excluded from S-block equality.
+    if !state.turn_state_changes.is_empty() {
+        let mut rows: Vec<String> = state
+            .turn_state_changes
+            .iter()
+            .map(|(source, cid, from, to)| {
+                let fc = from.as_str().chars().next().unwrap_or('o');
+                let tc = to.as_str().chars().next().unwrap_or('o');
+                format!("{}:{}:{}:{}", source, cid, fc, tc)
+            })
+            .collect();
+        rows.sort();
+        out.push(format!("TS {}", rows.join(",")));
+    }
     if !state.revealed_cards.is_empty() {
         out.push(format!("REV {}", zone_list(db, &state.revealed_cards)));
     }

@@ -2724,9 +2724,6 @@ impl GenCtx<'_> {
                 ) {
                     return;
                 }
-                if !ability.trigger_position_allows(card_position) {
-                    return;
-                }
                 if !crate::zones::check_effect_position(
                     ability
                         .effect

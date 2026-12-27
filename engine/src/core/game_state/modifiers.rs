@@ -1418,11 +1418,7 @@ fn commit_constant_results(
         card_id: i16,
         effect: &crate::card::AbilityEffect,
     ) {
-        if effect.ability_gain_any() == Some("{{icon_all.png|ハート}}")
-            || effect
-                .ability_gain_any()
-                .is_some_and(|t| t.contains("ALL"))
-        {
+        if effect.ability_gain_any() == Some("{{icon_all.png|ハート}}") {
             // All-heart: store as single "all" entry (HeartColor::All)
             *acc.exp_heart
                 .entry(card_id)
@@ -1474,24 +1470,15 @@ fn commit_constant_results(
                     acc.exp_delayed_gained_effects
                         .push((card_id, gained.clone()));
                 }
-            } else {
-                // Fallback: parse value from text (legacy path)
-                if let Some(val) = gain_text.split('+').nth(1).and_then(|s| {
-                    s.chars()
-                        .take_while(|c| c.is_ascii_digit())
-                        .collect::<String>()
-                        .parse::<i16>()
-                        .ok()
-                }) {
-                    *bonus_target += val;
-                    if val != 0 {
-                        self.mods.constant_score_sources.push((
-                            card_id,
-                            ui_text(gain_text),
-                            val,
-                        ));
-                    }
-                }
+            } else if effect.copy_ability_from_cost_card_any() != Some(true) {
+                // A gained score ability must arrive with its parser-decoded
+                // `gained_effect`; only the copy-from-cost-card intent legitimately
+                // has none here. No printed-text fallback: the parser owns
+                // interpretation of `ability_gain`.
+                log::warn!(
+                    "[GAIN_ABILITY_CONST] ability_gain without gained_effect (card={})",
+                    card_id
+                );
             }
         }
     }

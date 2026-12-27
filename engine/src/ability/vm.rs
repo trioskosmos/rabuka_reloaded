@@ -1285,8 +1285,7 @@ fn decode_ability(bc: &mut BcReader) -> Option<Ability> {
         keywords,
         #[cfg(not(feature = "no_std"))]
         trigger_mask: Default::default(),
-        #[cfg(not(feature = "no_std"))]
-        trigger_position_mask: Default::default(), #[cfg(not(feature = "no_std"))] activation_overlay: Default::default(), #[cfg(not(feature = "no_std"))] watch_event: Default::default(),
+        #[cfg(not(feature = "no_std"))] activation_overlay: Default::default(), #[cfg(not(feature = "no_std"))] watch_event: Default::default(),
     })
 }
 

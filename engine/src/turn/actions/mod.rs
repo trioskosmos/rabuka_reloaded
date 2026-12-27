@@ -353,14 +353,13 @@ impl super::TurnEngine {
                 let stage_position = player.stage.stage.iter().position(|&id| id == card_id);
                 if let Some(pos) = stage_position {
                     let stage_area = crate::ability::util::pos_to_area(pos);
-                    ability.trigger_position_allows(stage_area)
-                        && crate::zones::check_effect_position(
-                            ability
-                                .effect
-                                .as_ref()
-                                .and_then(|e| e.activation_position_any()),
-                            stage_area,
-                        )
+                    crate::zones::check_effect_position(
+                        ability
+                            .effect
+                            .as_ref()
+                            .and_then(|e| e.activation_position_any()),
+                        stage_area,
+                    )
                 } else {
                     false
                 }

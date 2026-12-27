@@ -605,7 +605,6 @@ impl AbilityResolver {
             #[cfg(not(feature = "no_std"))]
             {
                 ability.trigger_mask = std::sync::OnceLock::new();
-                ability.trigger_position_mask = std::sync::OnceLock::new();
             }
         }
 
@@ -892,8 +891,7 @@ pub(crate) fn execute_gain_ability(
                 keywords: None,
                 #[cfg(not(feature = "no_std"))]
                 trigger_mask: Default::default(),
-                #[cfg(not(feature = "no_std"))]
-                trigger_position_mask: Default::default(), #[cfg(not(feature = "no_std"))] activation_overlay: Default::default(), #[cfg(not(feature = "no_std"))] watch_event: Default::default(),
+                #[cfg(not(feature = "no_std"))] activation_overlay: Default::default(), #[cfg(not(feature = "no_std"))] watch_event: Default::default(),
             };
             gained_constant = GameState::ability_matches_trigger(
                 &gained_ability,
@@ -1210,8 +1208,7 @@ pub(crate) fn execute_gain_ability(
                             keywords: ability.keywords.clone(),
                             #[cfg(not(feature = "no_std"))]
                             trigger_mask: Default::default(),
-                            #[cfg(not(feature = "no_std"))]
-                            trigger_position_mask: Default::default(), #[cfg(not(feature = "no_std"))] activation_overlay: Default::default(), #[cfg(not(feature = "no_std"))] watch_event: Default::default(),
+                            #[cfg(not(feature = "no_std"))] activation_overlay: Default::default(), #[cfg(not(feature = "no_std"))] watch_event: Default::default(),
                         };
                         gs.gained_card_abilities
                             .entry(activating_card)

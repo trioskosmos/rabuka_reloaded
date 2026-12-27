@@ -330,19 +330,14 @@ pub(crate) fn execute_energy_state_change(
         let source = effect.source_any().map(|s| s.to_string());
         let any_number = effect.any_number_any().unwrap_or(false);
 
-        // Special case: place (dynamic_count) energy cards from the energy
-        // deck into the energy zone in WAIT state.
-        // e.g. PL!N-bp5-012-R+ LiveSuccess: place (under_count + 1) from deck.
-        // The parser historically encoded this inverted
-        // (source=under_member, destination=energy_zone); both encodings are
-        // accepted. No destination phrase in the text means the energy zone
-        // by rule; "ウェイト状態で置く" = inactive, so active count is untouched.
-        let wants_wait_energy_to_zone = source.as_deref() == Some("under_member")
-            && effect.destination.is_some_and(|z| z.equivalent(&ZoneId::Energy));
-        let canonical_energy_deck_to_zone = source.as_deref() == Some("energy_deck")
+        // Place (dynamic_count) energy cards from the energy deck into the
+        // energy zone in WAIT state (e.g. PL!N-bp5-012-R+ LiveSuccess).
+        // The parser emits the canonical source/destination/state_change
+        // fields directly; there is no legacy inverted encoding to guess.
+        let energy_deck_to_wait_zone = source.as_deref() == Some("energy_deck")
             && effect.destination.is_some_and(|z| z.equivalent(&ZoneId::Energy))
             && effect.state_change_any() == Some("wait");
-        if wants_wait_energy_to_zone || canonical_energy_deck_to_zone {
+        if energy_deck_to_wait_zone {
             let Some(player) = gs.try_resolve_target_player_mut(&target) else {
                 return;
             };

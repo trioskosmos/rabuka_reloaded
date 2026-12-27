@@ -55,12 +55,6 @@ pub struct Ability {
     #[cfg(not(feature = "no_std"))]
     #[cfg_attr(feature = "serde_support", serde(skip))]
     pub(crate) trigger_mask: std::sync::OnceLock<crate::triggers::TriggerMask>,
-    /// Precomputed [`TriggerPositionMask`] for the position
-    /// keywords in `triggers` — same caching rationale as
-    /// `trigger_mask`, for the action-generation position gate.
-    #[cfg(not(feature = "no_std"))]
-    #[cfg_attr(feature = "serde_support", serde(skip))]
-    pub(crate) trigger_position_mask: std::sync::OnceLock<crate::zones::TriggerPositionMask>,
     /// Precomputed position-overlay merge of the activation
     /// condition with the effect's position — the memoized
     /// form of the deep clone `ability_activation_gate_holds`
@@ -118,16 +112,6 @@ impl Ability {
     pub fn trigger_mask(&self) -> crate::triggers::TriggerMask {
         *self.trigger_mask.get_or_init(|| {
             crate::triggers::TriggerMask::parse(self.triggers.as_deref().unwrap_or(""))
-        })
-    }
-
-    /// The precomputed stage-position mask for the position
-    /// keywords in this ability's `triggers` text — the cached
-    /// form of the scan `check_trigger_position` performs.
-    #[cfg(not(feature = "no_std"))]
-    pub fn trigger_position_mask(&self) -> crate::zones::TriggerPositionMask {
-        *self.trigger_position_mask.get_or_init(|| {
-            crate::zones::TriggerPositionMask::parse(self.triggers.as_deref().unwrap_or(""))
         })
     }
 
@@ -228,24 +212,6 @@ impl Ability {
             self.triggers
                 .as_deref()
                 .is_some_and(|t| crate::triggers::parse_triggers(t).any(|k| k == kind))
-        }
-    }
-
-    /// Whether a card in `area` may activate this ability under
-    /// the position keywords embedded in its trigger text — the
-    /// cached form of [`crate::zones::check_trigger_position`],
-    /// which action generation called per stage card.
-    pub fn trigger_position_allows(
-        &self,
-        area: crate::zones::MemberArea,
-    ) -> bool {
-        #[cfg(not(feature = "no_std"))]
-        {
-            self.trigger_position_mask().allows(area)
-        }
-        #[cfg(feature = "no_std")]
-        {
-            crate::zones::check_trigger_position(self.triggers.as_deref(), area)
         }
     }
 
