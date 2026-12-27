@@ -1964,14 +1964,17 @@ typedef struct {
        `has_choice_route_raw` distinguishes "no Raw route" from "empty Raw route". */
     char choice_route_raw[64];
     int16_t has_choice_route_raw;
-    int16_t pending_actions_n;
     /* owned pending-action list (mirrors Rust entry.pending_actions):
        UNEXECUTED deep-cloned AbilityEffect values parked on a sequential pause,
        consumed ONLY by rb_queue_resume_pending_actions (choice/mod.rs:125).
        TOMBSTONE (2026-12-26 single-runner convergence): `pending_actions_ran`
        deleted — parked clones ARE the continuation now, never mirror copies of
        a parallel tree walk, so an anti-double-run flag is meaningless. */
-    AbilityEffect *pending_actions[RB_ENTRY_PENDING_CAP];
+    /* Item #4: dynamic owned Vec<AbilityEffect> (Rust entry.pending_actions);
+       no fixed RB_ENTRY_PENDING_CAP truncation. */
+    AbilityEffect **pending_actions;
+    int16_t pending_actions_n;
+    int16_t pending_actions_cap;
     int16_t has_pending_choice;
     /* TOMBSTONE (2026-12-23 RAM audit): `RbChoice pending_choice` (Rust's
        entry.pending_choice) lived here and was 0W/0R in the C tree — the only

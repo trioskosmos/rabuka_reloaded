@@ -1266,7 +1266,7 @@ void rb_game_destroy(GameState *g) {
 } while (0)
     for (int i = 0; i < RB_QUEUE_DEPTH; i++) {
         RbQueueEntry *en = &g->queue.entries[i];
-        for (int j = 0; j < RB_ENTRY_PENDING_CAP; j++)
+        for (int j = 0; en->pending_actions && j < en->pending_actions_n; j++)
             ADD_CHECK(en->pending_actions[j]);
         ADD_CHECK(en->conditional_choice_effect);
     }

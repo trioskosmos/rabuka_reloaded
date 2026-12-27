@@ -128,14 +128,31 @@ void rb_queue_init(RbAbilityQueue *q) {
     q->pending_success_replacement_card_id = -1;
 }
 
+static int entry_pending_reserve(RbQueueEntry *e, int need) {
+    if (!e || need < 0) return 0;
+    if (need <= e->pending_actions_cap) return 1;
+    int cap = e->pending_actions_cap > 0 ? e->pending_actions_cap : 8;
+    while (cap < need) cap *= 2;
+    AbilityEffect **p = (AbilityEffect **)realloc(e->pending_actions,
+                                                  (size_t)cap * sizeof(*p));
+    if (!p) return 0;
+    for (int i = e->pending_actions_cap; i < cap; i++) p[i] = NULL;
+    e->pending_actions = p;
+    e->pending_actions_cap = (int16_t)cap;
+    return 1;
+}
+
 static void entry_clear_pending_actions(RbQueueEntry *e) {
     if (!e) return;
-    for (int i = 0; i < RB_ENTRY_PENDING_CAP; i++) {
-        if (e->pending_actions[i]) {
+    for (int i = 0; i < e->pending_actions_n; i++) {
+        if (e->pending_actions && e->pending_actions[i]) {
             rb_effect_free(e->pending_actions[i]);
             e->pending_actions[i] = NULL;
         }
     }
+    free(e->pending_actions);
+    e->pending_actions = NULL;
+    e->pending_actions_cap = 0;
     e->pending_actions_n = 0;
     /* The entry owns its conditional_choice effect clone (see the field's
        comment in rabuka.h); every entry drop goes through here. */
@@ -706,8 +723,9 @@ static int pending_owner_index(const GameState *g) {
 static int entry_extend_pending_clones(RbQueueEntry *e, AbilityEffect *const *actions, int count) {
     if (!e || !actions || count <= 0) return 0;
     int added = 0;
-    for (int i = 0; i < count && e->pending_actions_n < RB_ENTRY_PENDING_CAP; i++) {
+    for (int i = 0; i < count; i++) {
         if (!actions[i]) continue;
+        if (!entry_pending_reserve(e, e->pending_actions_n + 1)) break;
         AbilityEffect *owned = rb_effect_deep_clone(actions[i]);
         if (!owned) continue;   /* OOM: keep the count honest */
         e->pending_actions[e->pending_actions_n++] = owned;
@@ -1269,8 +1287,9 @@ void rb_queue_store_pending_actions(GameState *g, AbilityEffect *const *actions,
     if (cur < 0 || cur >= g->queue.n_entries) return;
     RbQueueEntry *e = &g->queue.entries[cur];
     entry_clear_pending_actions(e);
-    for (int i = 0; i < count && e->pending_actions_n < RB_ENTRY_PENDING_CAP; i++) {
+    for (int i = 0; i < count; i++) {
         if (!actions[i]) continue;
+        if (!entry_pending_reserve(e, e->pending_actions_n + 1)) break;
         AbilityEffect *owned = rb_effect_deep_clone(actions[i]);
         if (!owned) continue;              /* OOM: keep the count honest */
         e->pending_actions[e->pending_actions_n++] = owned;
@@ -1337,14 +1356,16 @@ void rb_queue_set_pending_actions(GameState *g, int count) {
         rb_queue_store_pending_actions(g, NULL, 0);
         return;
     }
-    if (count > RB_ENTRY_PENDING_CAP) count = RB_ENTRY_PENDING_CAP;
-    AbilityEffect *src[RB_ENTRY_PENDING_CAP];
+    AbilityEffect **src = (AbilityEffect **)calloc((size_t)count, sizeof(*src));
+    if (!src) { rb_queue_store_pending_actions(g, NULL, 0); return; }
     int n = queue_resolve_continuation_effects(g, src, count);
     if (n <= 0) {
+        free(src);
         rb_queue_store_pending_actions(g, NULL, 0);
         return;
     }
     rb_queue_store_pending_actions(g, src, n);
+    free(src);
 }
 
 /* ── rb_queue_save_pending_actions — DELETED. See the tombstone above; the Rust
@@ -1365,7 +1386,6 @@ int rb_queue_take_pending_actions_owned(GameState *g, AbilityEffect **out, int m
     if (cur < 0 || cur >= g->queue.n_entries) return 0;
     RbQueueEntry *e = &g->queue.entries[cur];
     int n = e->pending_actions_n;
-    if (n > RB_ENTRY_PENDING_CAP) n = RB_ENTRY_PENDING_CAP;
     int taken = 0;
     for (int i = 0; i < n && taken < max_out; i++) {
         out[taken] = e->pending_actions[i];
@@ -1388,9 +1408,15 @@ int rb_queue_take_pending_actions_owned(GameState *g, AbilityEffect **out, int m
 }
 
 int rb_queue_take_pending_actions(GameState *g) {
-    AbilityEffect *scratch[RB_ENTRY_PENDING_CAP];
-    int n = rb_queue_take_pending_actions_owned(g, scratch, RB_ENTRY_PENDING_CAP);
+    int cur = pending_owner_index(g);
+    int cap = (cur >= 0 && cur < g->queue.n_entries)
+                  ? g->queue.entries[cur].pending_actions_n : 0;
+    if (cap <= 0) return 0;
+    AbilityEffect **scratch = (AbilityEffect **)malloc((size_t)cap * sizeof(*scratch));
+    if (!scratch) return 0;
+    int n = rb_queue_take_pending_actions_owned(g, scratch, cap);
     for (int i = 0; i < n; i++) rb_effect_free(scratch[i]);
+    free(scratch);
     return n;
 }
 
@@ -1437,7 +1463,10 @@ void rb_queue_adopt_pending_action(GameState *g, AbilityEffect *next) {
     if (cur < 0 || cur >= g->queue.n_entries) { rb_effect_free(next); return; }
     RbQueueEntry *e = &g->queue.entries[cur];
     entry_clear_pending_actions(e);
-    e->pending_actions[e->pending_actions_n++] = next;
+    if (entry_pending_reserve(e, 1))
+        e->pending_actions[e->pending_actions_n++] = next;
+    else
+        rb_effect_free(next);
 }
 
 /* Drop the first parked action that is the SAME logical step as `like`
@@ -1526,16 +1555,17 @@ static int queue_resume_pending_actions_at(GameState *g, int req_idx,
     if (idx < 0 || idx >= g->queue.n_entries) return 0;
 
     RbQueueEntry *e = &g->queue.entries[idx];
-    AbilityEffect *batch[RB_ENTRY_PENDING_CAP];
+    int batch_cap = e->pending_actions_n;
+    AbilityEffect **batch = batch_cap > 0
+        ? (AbilityEffect **)malloc((size_t)batch_cap * sizeof(*batch)) : NULL;
+    if (!batch) return 0;
     int n_batch = 0;
-    for (int i = 0; i < e->pending_actions_n && i < RB_ENTRY_PENDING_CAP; i++) {
+    for (int i = 0; i < e->pending_actions_n; i++) {
         if (e->pending_actions[i]) batch[n_batch++] = e->pending_actions[i];
         e->pending_actions[i] = NULL;
     }
-    for (int i = e->pending_actions_n; i < RB_ENTRY_PENDING_CAP; i++)
-        e->pending_actions[i] = NULL;
     e->pending_actions_n = 0;
-    if (n_batch == 0) return 0;
+    if (n_batch == 0) { free(batch); return 0; }
 
     /* Spawn-context seat priority, mirroring resolver.rs:1317 / abilities.rs
        ability_master_id: the entry's own player_id (the master that owns the
@@ -1620,6 +1650,7 @@ static int queue_resume_pending_actions_at(GameState *g, int req_idx,
     g->activating_card = saved_act;
     if (!rb_has_pending_choice(g))
         rb_queue_reap_paused_keep(g);
+    free(batch);
     return executed;
 }
 

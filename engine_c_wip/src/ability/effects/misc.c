@@ -2576,22 +2576,25 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
 #endif
         both_variant_into(e, "self", for_self);
         if(g->queue.has_pending && !had_choice_before){
-            AbilityEffect *actions[RB_ENTRY_PENDING_CAP];
-            int n=0, cur=g->queue.cur;
+            int cur=g->queue.cur;
+            int cap = 1 + ((cur>=0 && cur<g->queue.n_entries) ? g->queue.entries[cur].pending_actions_n : 0);
+            AbilityEffect **actions = (AbilityEffect **)malloc((size_t)cap * sizeof(*actions));
+            if(!actions) return 0;
+            int n=0;
             if(cur>=0 && cur<g->queue.n_entries){
                 RbQueueEntry *en=&g->queue.entries[cur];
                 for(int i=0;i<en->pending_actions_n;i++){
                     AbilityEffect *p=en->pending_actions[i];
                     en->pending_actions[i]=NULL;
                     if(!p) continue;
-                    if(n<RB_ENTRY_PENDING_CAP) actions[n++]=p;
-                    else rb_effect_free(p);
+                    actions[n++]=p;
                 }
                 en->pending_actions_n=0;
             }
-            if(n<RB_ENTRY_PENDING_CAP) actions[n++]=rb_effect_deep_clone(for_self);
+            { AbilityEffect *cl = rb_effect_deep_clone(for_self); if (cl) actions[n++] = cl; }
             rb_queue_store_pending_actions(g, actions, n);
             for(int i=0;i<n;i++) rb_effect_free(actions[i]);
+            free(actions);
             return 1;
         }
         h_execute_position_change(g, actor, for_self);
@@ -3605,23 +3608,22 @@ int rb_misc_handle_both_targets(GameState *g, int actor, const AbilityEffect *e)
        that answer arrives (misc.rs:281-291): keep the already-parked actions
        and append ours so the opponent's half runs right after. */
     if(g->queue.has_pending && !had_choice_before){
-        AbilityEffect *actions[RB_ENTRY_PENDING_CAP];
-        int n = 0;
         int cur = g->queue.cur;
+        int cap = 1 + ((cur >= 0 && cur < g->queue.n_entries) ? g->queue.entries[cur].pending_actions_n : 0);
+        AbilityEffect **actions = (AbilityEffect **)malloc((size_t)cap * sizeof(*actions));
+        if(!actions) return 0;
+        int n = 0;
         if(cur >= 0 && cur < g->queue.n_entries){
             RbQueueEntry *en = &g->queue.entries[cur];
             for(int i = 0; i < en->pending_actions_n; i++){
                 AbilityEffect *p = en->pending_actions[i];
                 en->pending_actions[i] = NULL;   /* detach: store_pending_actions frees the slot */
                 if(!p) continue;
-                if(n < RB_ENTRY_PENDING_CAP) actions[n++] = p;
-                else rb_effect_free(p);
+                actions[n++] = p;
             }
             en->pending_actions_n = 0;
         }
-        if(n < RB_ENTRY_PENDING_CAP){
-            actions[n++] = rb_effect_deep_clone(for_opponent);
-        }
+        { AbilityEffect *cl = rb_effect_deep_clone(for_opponent); if (cl) actions[n++] = cl; }
         /* target.rs:135-137 — the spawn context becomes "opponent" as part of
            arming the deferred run, BEFORE the park. Nothing reads spawn_target
            between here and the answer (rb_queue_pause_for_choice is its only
@@ -3631,6 +3633,7 @@ int rb_misc_handle_both_targets(GameState *g, int actor, const AbilityEffect *e)
         rb_queue_store_pending_actions(g, actions, n);
         /* store_pending_actions took its own deep clones; drop ours. */
         for(int i = 0; i < n; i++) rb_effect_free(actions[i]);
+        free(actions);
         return 1;
     }
 
