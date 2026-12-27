@@ -16,6 +16,7 @@ platforms/*/output/
 !LOWRAM_PROFILE.md
 !PORT_STATUS.md
 !TESTING.md
+!tools/TRANSLATION_BRIEF.md
 !platforms/saturn/README.md
 !docs/
 !docs/*.md
