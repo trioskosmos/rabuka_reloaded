@@ -545,6 +545,10 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
                 rb_revealed_push_owner(g, saved[i], kinds[i], owners[i]);
         } else if (!strcmp(tok[0], "YC") && nt >= 2) {
             g->yell_occurred = atoi(tok[1]) ? 1 : 0;
+        } else if (!strcmp(tok[0], "SU") && nt >= 4) {
+            g->live_surplus_ready_this_turn = atoi(tok[1]) ? 1 : 0;
+            g->self_live_surplus_count = atoi(tok[2]);
+            g->opponent_live_surplus_count = atoi(tok[3]);
         } else if (!strcmp(tok[0], "RM") && nt >= 2) {
             int rids[64];
             int nr = parse_int_csv(tok[1], rids, 64);
@@ -694,7 +698,7 @@ static void normalize_line(const char *src, char *dst, size_t cap, int drop_pd) 
         !strncmp(src, "PC ", 3) || !strncmp(src, "TS ", 3) ||
         !strncmp(src, "RS ", 3) || !strncmp(src, "YC ", 3) ||
         !strncmp(src, "DR ", 3) || !strncmp(src, "RM ", 3) ||
-        !strncmp(src, "RV ", 3)) { dst[0] = 0; return; }
+        !strncmp(src, "RV ", 3) || !strncmp(src, "SU ", 3)) { dst[0] = 0; return; }
     if (drop_pd && (!strncmp(src, "PD", 2) || !strncmp(src, "PF", 2))) { dst[0] = 0; return; }
     size_t w = 0;
     int is_zone = (!strncmp(src, "Z ", 2) || !strncmp(src, "ST ", 3) ||

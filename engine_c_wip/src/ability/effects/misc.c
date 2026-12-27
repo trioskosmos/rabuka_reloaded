@@ -2328,13 +2328,43 @@ static int h_place_energy_under_member(GameState *g, int actor, const AbilityEff
     }
     /* under_member → empty_area */
     if(source && !strcmp(source,"under_member") && dest && !strcmp(dest,"empty_area")){
+        const char *tgt = (e->target && *e->target) ? e->target : "self";
+        int tp = rb_resolve_target_player(g, tgt);
+        if (tp < 0 || tp > 1) return 1;
+        RbPlayer *TP = &g->p[tp];
         int has_empty=0;
-        for(int i=0;i<RB_STAGE_SIZE;i++) if(P->stage[i]==RB_EMPTY_SLOT) has_empty=1;
+        for(int i=0;i<RB_STAGE_SIZE;i++) if(TP->stage[i]==RB_EMPTY_SLOT) has_empty=1;
         if(!has_empty) return 1;
+        /* energy.rs:367-375 -- source is THIS member's under-cards: find the
+           activating card's slot (default centre) and raise no prompt when
+           nothing is under it. */
+        int pos = 1;
+        if (g->activating_card >= 0) {
+            for (int i = 0; i < RB_STAGE_SIZE; i++)
+                if (TP->stage[i] == g->activating_card) { pos = i; break; }
+        }
+        if (pos < 0 || pos >= RB_STAGE_SIZE) pos = 1;
+        if (TP->under_cards[pos].n == 0) return 1;
         int need = count>0 ? count : 1;
         rb_emit_choice(g,who,RB_CHOICE_SELECT_CARD,"under_member",
                        e->card_type_field[0] ? e->card_type_field : NULL,need,
                        e->is_optional?1:0,"under_member");
+        snprintf(g->queue.pending.target_player_id,
+                 sizeof(g->queue.pending.target_player_id), "%s", tgt);
+        {
+            const char *grp = rb_effect_extra(e, "group_names");
+            if (grp && *grp)
+                snprintf(g->queue.pending.filter_group,
+                         sizeof(g->queue.pending.filter_group), "%s", grp);
+            const char *cl = rb_effect_extra(e, "cost_limit");
+            if (cl) {
+                g->queue.pending.cost_limit = atoi(cl);
+                const char *clop = rb_effect_extra(e, "cost_limit_operator");
+                if (clop && *clop)
+                    snprintf(g->queue.pending.cost_limit_op,
+                             sizeof(g->queue.pending.cost_limit_op), "%s", clop);
+            }
+        }
     rb_queue_pause_for_choice(g, &g->queue.pending);
         rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
         return 1;
@@ -2358,6 +2388,10 @@ static int h_place_energy_under_member(GameState *g, int actor, const AbilityEff
     }
     /* under_member (general) */
     if(source && !strcmp(source,"under_member")){
+        int all_under = 0;
+        for (int i = 0; i < RB_STAGE_SIZE; i++)
+            all_under += P->under_cards[i].n;
+        if (all_under == 0) return 1;
         int need = any_number ? 0 : count;
         rb_emit_choice(g,who,RB_CHOICE_SELECT_CARD,"under_member",
                        e->card_type_field[0] ? e->card_type_field : NULL,need,

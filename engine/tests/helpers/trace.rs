@@ -551,6 +551,17 @@ pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
     if state.yell_occurred {
         out.push("YC 1".to_string());
     }
+    if state.live_surplus_ready_this_turn
+        || state.self_live_surplus_count != 0
+        || state.opponent_live_surplus_count != 0
+    {
+        out.push(format!(
+            "SU {} {} {}",
+            state.live_surplus_ready_this_turn as u8,
+            state.self_live_surplus_count,
+            state.opponent_live_surplus_count
+        ));
+    }
     if state.player1.deck_refreshed_this_turn || state.player2.deck_refreshed_this_turn {
         out.push(format!(
             "DR {} {}",

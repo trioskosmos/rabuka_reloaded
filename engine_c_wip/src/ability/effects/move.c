@@ -1024,6 +1024,18 @@ static int move_collect_stage_group_exclusions(GameState *g, int pl,
     if (!e || !move_zone_is(zone_name, "discard")) return 0;
     const char *gref = rb_effect_extra(e, "group_reference");
     if (!gref || strcmp(gref, "different_group_names")) return 0;
+    /* source.rs:1312-1331 -- when the effect CONDITION already carries the
+       same group_reference, the condition does the different-group counting;
+       do NOT also exclude stage-member groups (Mia option 2). */
+    if (e->condition) {
+        for (uint32_t i = 0; i < e->condition->n_fields; i++) {
+            const CondField *f = &e->condition->fields[i];
+            if (f->key && !strcmp(f->key, "group_reference") &&
+                f->v.tag == RB_TAG_STR && f->v.s &&
+                !strcmp(f->v.s, "different_group_names"))
+                return 0;
+        }
+    }
     RbPlayer *P = &g->p[pl];
     int nsg = 0;
     for (int i = 0; i < RB_STAGE_SIZE && nsg < max; i++) {
@@ -4724,6 +4736,58 @@ int rb_move_maybe_prompt_deck_order(GameState *g, int actor, const AbilityEffect
 
 void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e) {
     if (!g || !e) return;
+    /* move/mod.rs:171-221 resolve_or_card_type -- a move node carrying
+       or_card_types asks the player which card type to search for before the
+       source is resolved. */
+    const char *or_types_raw = rb_effect_extra(e, "or_card_types");
+    if (or_types_raw && or_types_raw[0] && !rb_look_or_answer(g)) {
+        char tbuf[128];
+        char types[8][64];
+        snprintf(tbuf, sizeof tbuf, "%s", or_types_raw);
+        int nt = move_split_csv(tbuf, types, 8);
+        if (nt > 0) {
+#ifdef RB_PROFILE_TIGHT
+            RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+            if (!ch_heap) return;
+#define ch (*ch_heap)
+#else
+            RbChoice ch;
+#endif
+            memset(&ch, 0, sizeof ch);
+            ch.kind = RB_CHOICE_SELECT_TARGET;
+            snprintf(ch.target, sizeof ch.target, "or_card_types");
+            ch.count = 1;
+            for (int i = 0; i < nt && i < 8; i++)
+                snprintf(ch.heart_options[i], sizeof ch.heart_options[i], "%s", types[i]);
+            ch.n_heart_options = nt;
+            snprintf(ch.description, sizeof ch.description, "Choose a card type");
+            rb_queue_pause_for_choice(g, &ch);
+            g->look_tx.or_parent = e;
+            g->look_tx.or_gate_issued = 1;
+            g->queue.resume_eff = e;
+            g->queue.resume_actor = actor;
+            return;
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
+        }
+    }
+    /* After the or_card_types answer, the chosen type is this move's
+       card_type filter (when the node carries none). Apply it on a persistent
+       shallow clone so downstream prompt parking never holds a stack copy. */
+    if (rb_effect_extra(e, "or_card_types") && !e->card_type_field[0]) {
+        const char *or_ans = rb_look_or_answer(g);
+        if (or_ans && or_ans[0]) {
+            AbilityEffect *ov = rb_effect_keep_push(g, &g->seq_keep, e, 0);
+            if (ov) {
+                size_t n = strlen(or_ans);
+                if (n >= sizeof ov->card_type_field) n = sizeof ov->card_type_field - 1;
+                memcpy(ov->card_type_field, or_ans, n);
+                ov->card_type_field[n] = '\0';
+                e = ov;
+            }
+        }
+    }
     const char *source = (rb_effect_source_str(e) && rb_effect_source_str(e)[0]) ? rb_effect_source_str(e) : "";
     const char *destination = rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "discard";
     int raw_count = e->count;

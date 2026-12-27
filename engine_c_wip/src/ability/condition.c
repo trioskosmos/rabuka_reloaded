@@ -1999,7 +1999,12 @@ static int eval_ability_filter_with_card_check(const RbCondCtx *ctx,
    arm was dead whenever the condition also named a card_type/group. */
 int cond_distinct_is_set(const Condition *c) {
     const CondValue *dv = rb_cond_val(c, RB_CF_DISTINCT);
-    if (!dv) return 0;
+    if (!dv) {
+        /* card_count.rs:30-32 -- group_reference "different_group_names" is a
+           distinct-group count even without a distinct field. */
+        const char *gr = rb_cond_str(c, RB_CF_GROUP_REFERENCE);
+        return gr && !strcmp(gr, "different_group_names");
+    }
     if (dv->tag == RB_TAG_TRUE)  return 1;
     if (dv->tag == RB_TAG_FALSE) return 0;
     if (dv->tag == RB_TAG_STR)   return dv->s && *dv->s && strcmp(dv->s, "false") != 0;
@@ -2043,6 +2048,10 @@ int check_distinct_names(const RbCondCtx *ctx, const Condition *c, const char *l
     const char *dtype = "card_name";
     const CondValue *dv = rb_cond_val(c, RB_CF_DISTINCT);
     if (dv && dv->tag == RB_TAG_STR && dv->s) dtype = dv->s;
+    else {
+        const char *gr = rb_cond_str(c, RB_CF_GROUP_REFERENCE);
+        if (gr && !strcmp(gr, "different_group_names")) dtype = "group_name";
+    }
     if (!strcmp(dtype, "cost")) {
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_ARRAY(int, seen, 256);

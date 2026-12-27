@@ -2548,7 +2548,15 @@ void rb_look_resume_or_gate(GameState *g, int actor)
     AbilityEffect *parent = (AbilityEffect *)g->look_tx.or_parent;
     if (!g || !parent) return;
     g->look_tx.or_resume = 1;
-    rb_effect_look_and_select(g, actor, parent);
+    if (rb_effect_action_type(parent) == RB_ACTION_LOOK_AND_SELECT ||
+        parent->look_action || parent->select_action) {
+        rb_effect_look_and_select(g, actor, parent);
+    } else {
+        /* Rust handle_choice_string_store only stores the chosen type and
+           calls resume_pending_actions; no pending action is parked for a
+           move_cards effect, so the move is not re-executed (PR027 trace). */
+        g->queue.resume_eff = NULL;
+    }
     g->look_tx.or_resume = 0;
     g->look_tx.or_parent = NULL;
 }
