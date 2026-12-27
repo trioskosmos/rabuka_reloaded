@@ -18,6 +18,7 @@ from parser_utils import (
     as_int,
     as_int_mixed,
     extract_all_quoted_names,
+    iter_dict_nodes,
     make_sequential,
 )
 from parser_defaults import _fill_defaults
@@ -25,7 +26,6 @@ from parser_fields import extract_optional
 from parser_cascade import (
     _set_blade_conversion,
     _set_blade_count_set,
-    _set_blade_equal_gain,
     _set_blade_same_thing_gain,
     _set_cannot_play_fields,
     _set_global_modifier_fields,
@@ -854,34 +854,18 @@ _EFFECT_BLADE_CONVERSION = EffectPattern(
     action="set_blade_type",
     setter=_set_blade_conversion,
 )
-# This rule and _EFFECT_BLADE_EQUAL_GAIN both accept PL!N-bp3-011-P/R's full text
-# (「…コストが同じ場合…同じことを行う」), with different parses — the overlap that
-# docs/PARSER_CONSOLIDATION_SWEEP.md §F2 warns resolves "purely by registration
-# index". Here the index is doing real work and the order is deliberate:
-#
-# * That card's effect is split into legs BEFORE effect dispatch, and the leg
-#   「元々のブレードの数が同じ場合についても同じことを行う」 contains neither
-#   を得る nor コストが同じ — only THIS rule reads it. It was deleted once on the
-#   theory that the overlap made it shadowed; the golden diff caught it
-#   immediately (the leg fell to `custom`, losing resource/count/duration).
-# * The two rules read DIFFERENT clauses of one multi-clause text, so at
-#   full-text level whichever wins is then re-split anyway — the overlap is
-#   real but never decides a shipped parse for this card. Ordering the narrower
-#   repeat-clause rule first keeps the framework's "narrower before broader"
-#   rule true of the list itself, and tests/test_rule_shadowing.py checks every
-#   REAL dispatch input (not full texts) for overlaps that would change a parse.
+# PL!N-bp3-011-P/R's effect is split into legs BEFORE effect dispatch, and the
+# repeat leg 「元々のブレードの数が同じ場合についても同じことを行う」 contains
+# neither を得る nor コストが同じ — only this rule reads it. It was deleted once
+# on the theory that a broader blade-gain rule shadowed it; the golden diff
+# caught it immediately (the leg fell to `custom`, losing resource/count).
+# (The broader `_EFFECT_BLADE_EQUAL_GAIN` was retired once the matcher rejected
+# 「同じことを行う」: it matched no real dispatch input and the registry
+# coverage test rightly forbids dead effect rules.)
 _EFFECT_BLADE_SAME_THING_GAIN = EffectPattern(
     match="同じことを行う",
     action="gain_resource",
     setter=_set_blade_same_thing_gain,
-)
-_EFFECT_BLADE_EQUAL_GAIN = EffectPattern(
-    # "同じことを行う" is the repeat-clause rule's text: it must not also be
-    # accepted here, or one leg is matched by two rules whose raw parses
-    # differ (only the normalize+finalize pipeline made them agree).
-    condition=lambda t: "を得る" in t and "コストが同じ" in t and "同じことを行う" not in t,
-    action="gain_resource",
-    setter=_set_blade_equal_gain,
 )
 _EFFECT_BLADE_COUNT_SET = EffectPattern(
     condition=lambda t: re.search(
@@ -968,6 +952,10 @@ def _try_play_time_cost_set(text):
         "characters": characters,
         "count": len(characters),
         "optional": optional,
+        # Typed play-time intent: the engine keys the play-time hook and the
+        # constant-pass exclusion off this field, never off text or a field
+        # shape.
+        "play_time_cost": "alternate_cost",
         # Embedded play-time payment; parse_ability lifts this to
         # ability["cost"].
         "cost": {
@@ -983,5 +971,103 @@ def _try_play_time_cost_set(text):
             "optional": optional,
         },
     }
+    return effect
+
+
+def mark_play_time_cost(effect, source_text=None):
+    """Stamp typed play-time cost intent on `modify_cost` nodes.
+
+    A `modify_cost` whose clause is the ACT of playing (「このカードをプレイ
+    する際」 / 「プレイに際し」) is not a passive constant. The parser resolves
+    which mechanic it is here so the engine never re-sniffs the printed text:
+
+      play_time_cost = "reduction" | "alternate_cost"
+      play_time_payment = "shuffle_waitroom" | "wait_stage"  (reductions)
+    """
+    if not isinstance(effect, dict):
+        return effect
+    for node in iter_dict_nodes(effect):
+        if node.get("action") != "modify_cost":
+            continue
+        text = node.get("text") or source_text or ""
+        if "プレイする際" not in text and "プレイに際し" not in text:
+            continue
+        if node.get("operation") == "set":
+            node["play_time_cost"] = "alternate_cost"
+            continue
+        if "そうしたとき" not in text:
+            continue
+        node["play_time_cost"] = "reduction"
+        if "シャッフル" in text:
+            node["play_time_payment"] = "shuffle_waitroom"
+        elif "ウェイト" in text:
+            node["play_time_payment"] = "wait_stage"
+    return effect
+
+
+def mark_distinct_discarded_heart_colors(effect):
+    """Stamp the「控え室に置いた…カードが持つハートの色1つにつき」grant.
+
+    The grant is one heart per DISTINCT colour among the cards this ability
+    just discarded; the engine reads this flag instead of detecting the card
+    by field-shape.
+    """
+    if not isinstance(effect, dict):
+        return effect
+    for node in iter_dict_nodes(effect):
+        if node.get("action") != "gain_resource" or node.get("resource") != "heart":
+            continue
+        text = node.get("text") or ""
+        if "控え室に置いた" in text and "ハートの色" in text and "につき" in text:
+            node["heart_colors_from_discarded_cards"] = True
+    return effect
+
+
+def mark_deck_refresh_conditions(effect):
+    """Stamp `trigger_event.type = "deck_refresh"` on リフレッシュ conditions.
+
+    The engine's 自動 watcher classifier reads the parsed event type instead
+    of substring-matching the condition's printed text.
+    """
+    if not isinstance(effect, dict):
+        return effect
+    for node in iter_dict_nodes(effect):
+        if node.get("type") != "location_condition":
+            continue
+        if "リフレッシュ" not in (node.get("text") or ""):
+            continue
+        if node.get("location") not in (None, "deck"):
+            continue
+        trigger_event = node.setdefault("trigger_event", {})
+        if isinstance(trigger_event, dict) and not trigger_event.get("type"):
+            trigger_event["type"] = "deck_refresh"
+            trigger_event.setdefault("tense", "past")
+    return effect
+
+
+def mark_revealed_from_hand_success_move(ability, effect):
+    """Mark the move that places a revealed-from-hand card into the success zone.
+
+    Q301: a card revealed from hand as a cost and then placed into the success
+    zone returns concealed to hand if a success-zone replacement is chosen.
+    The parser records that on the move effect, so the engine does not look
+    the activating card up by card number.
+    """
+    if not isinstance(ability, dict) or not isinstance(effect, dict):
+        return effect
+    cost = ability.get("cost")
+    if not (
+        isinstance(cost, dict)
+        and (cost.get("action") == "reveal" or cost.get("type") == "reveal")
+        and cost.get("source") == "hand"
+    ):
+        return effect
+    for node in iter_dict_nodes(effect):
+        if (
+            node.get("action") == "move_cards"
+            and node.get("source") == "selected_cards"
+            and node.get("destination") == "success_live_zone"
+        ):
+            node["revealed_from_hand"] = True
     return effect
 

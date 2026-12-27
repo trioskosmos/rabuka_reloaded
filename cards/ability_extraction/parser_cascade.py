@@ -142,7 +142,6 @@ from parser_cascade_tail import (
     _rule_name,
     _set_blade_conversion,
     _set_blade_count_set,
-    _set_blade_equal_gain,
     _set_blade_same_thing_gain,
     _set_both_discard_until,
     _set_cannot_play_fields,

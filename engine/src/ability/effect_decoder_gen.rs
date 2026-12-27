@@ -117,6 +117,7 @@ fn decode_effect_field(bc: &mut BcReader, key: &str,
             "choice_maker" => { ek.choice_maker = bc.read_arc_str_value(); Some(true) }
             "choice_options" => { ek.choice_options = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
             "choice_type" => { ek.choice_type = bc.read_arc_str_value(); Some(true) }
+            "copy_ability_from_cost_card" => { ek.copy_ability_from_cost_card = bc.read_bool_value(); Some(true) }
             "cost_from_revealed" => { ek.cost_from_revealed = bc.read_bool_value(); Some(true) }
             "cost_limit" => { ek.cost_limit = bc.read_u8_value(); Some(true) }
             "cost_limit_max" => { ek.cost_limit_max = bc.read_u8_value(); Some(true) }
@@ -152,6 +153,7 @@ fn decode_effect_field(bc: &mut BcReader, key: &str,
             "heart_color" => { ek.heart_color = bc.read_arc_str_value(); Some(true) }
             "heart_color_count" => { ek.heart_color_count = bc.read_u8_value(); Some(true) }
             "heart_colors" => { ek.heart_colors = *bc.read_str_vec_value(); Some(true) }
+            "heart_colors_from_discarded_cards" => { ek.heart_colors_from_discarded_cards = bc.read_bool_value(); Some(true) }
             "heart_colors_from_selected_card" => { ek.heart_colors_from_selected_card = bc.read_bool_value(); Some(true) }
             "heart_selection" => { ek.heart_selection = bc.read_bool_value(); Some(true) }
             "heart_total_limit" => { ek.heart_total_limit = bc.read_u8_value(); Some(true) }
@@ -192,6 +194,8 @@ fn decode_effect_field(bc: &mut BcReader, key: &str,
             "phase" => { ek.phase = bc.read_arc_str_value(); Some(true) }
             "picker" => { ek.picker = bc.read_arc_str_value(); Some(true) }
             "placement_order" => { ek.placement_order = bc.read_placement_order_value(); Some(true) }
+            "play_time_cost" => { ek.play_time_cost = bc.read_arc_str_value(); Some(true) }
+            "play_time_payment" => { ek.play_time_payment = bc.read_arc_str_value(); Some(true) }
             "position" => { ek.position = bc.read_position_value(); Some(true) }
             "position_compare" => { ek.position_compare = bc.read_arc_str_value(); Some(true) }
             "question" => { ek.question = bc.read_arc_str_value(); Some(true) }
@@ -209,9 +213,11 @@ fn decode_effect_field(bc: &mut BcReader, key: &str,
             "restricted_destination" => { ek.restricted_destination = bc.read_arc_str_value(); Some(true) }
             "restriction_type" => { ek.restriction_type = bc.read_arc_str_value(); Some(true) }
             "reveal" => { ek.reveal = bc.read_bool_value(); Some(true) }
+            "revealed_from_hand" => { ek.revealed_from_hand = bc.read_bool_value(); Some(true) }
             "same_name" => { ek.same_name = bc.read_bool_value(); Some(true) }
             "same_unit_name" => { ek.same_unit_name = bc.read_bool_value(); Some(true) }
             "score_floor" => { ek.score_floor = bc.read_u8_value(); Some(true) }
+            "select_stage_members" => { ek.select_stage_members = bc.read_bool_value(); Some(true) }
             "self_cost" => { ek.self_cost = bc.read_bool_value(); Some(true) }
             "self_target" => { ek.self_target = bc.read_bool_value(); Some(true) }
             "shuffle" => { ek.shuffle = bc.read_bool_value(); Some(true) }
@@ -237,6 +243,7 @@ fn decode_effect_field(bc: &mut BcReader, key: &str,
             "under_self" => { ek.under_self = bc.read_bool_value(); Some(true) }
             "use_limit" => { ek.use_limit = bc.read_u8_value(); Some(true) }
             "value" => { ek.value = bc.read_u8_value(); Some(true) }
+            "watched_trigger" => { ek.watched_trigger = bc.read_arc_str_value(); Some(true) }
             "yell_source" => { ek.yell_source = bc.read_arc_str_value(); Some(true) }
             "energy" => { ek.energy_count = bc.read_u8_value(); Some(true) }
             "max_repeats" => { ek.repeat_limit = bc.read_u8_value(); Some(true) }
@@ -292,6 +299,7 @@ pub(crate) struct EffectFilterLocals {
     pub choice_maker: Option<ArcStr>,
     pub choice_options: Option<Vec<String>>,
     pub choice_type: Option<ArcStr>,
+    pub copy_ability_from_cost_card: Option<bool>,
     pub cost_from_revealed: Option<bool>,
     pub cost_limit: Option<u8>,
     pub cost_limit_max: Option<u8>,
@@ -327,6 +335,7 @@ pub(crate) struct EffectFilterLocals {
     pub heart_color: Option<ArcStr>,
     pub heart_color_count: Option<u8>,
     pub heart_colors: Vec<String>,
+    pub heart_colors_from_discarded_cards: Option<bool>,
     pub heart_colors_from_selected_card: Option<bool>,
     pub heart_selection: Option<bool>,
     pub heart_total_limit: Option<u8>,
@@ -367,6 +376,8 @@ pub(crate) struct EffectFilterLocals {
     pub phase: Option<ArcStr>,
     pub picker: Option<ArcStr>,
     pub placement_order: Option<PlacementOrder>,
+    pub play_time_cost: Option<ArcStr>,
+    pub play_time_payment: Option<ArcStr>,
     pub position: Option<Box<PositionInfo>>,
     pub position_compare: Option<ArcStr>,
     pub question: Option<ArcStr>,
@@ -384,9 +395,11 @@ pub(crate) struct EffectFilterLocals {
     pub restricted_destination: Option<ArcStr>,
     pub restriction_type: Option<ArcStr>,
     pub reveal: Option<bool>,
+    pub revealed_from_hand: Option<bool>,
     pub same_name: Option<bool>,
     pub same_unit_name: Option<bool>,
     pub score_floor: Option<u8>,
+    pub select_stage_members: Option<bool>,
     pub self_cost: Option<bool>,
     pub self_target: Option<bool>,
     pub shuffle: Option<bool>,
@@ -412,6 +425,7 @@ pub(crate) struct EffectFilterLocals {
     pub under_self: Option<bool>,
     pub use_limit: Option<u8>,
     pub value: Option<u8>,
+    pub watched_trigger: Option<ArcStr>,
     pub yell_source: Option<ArcStr>,
 }
 
@@ -585,6 +599,13 @@ fn build_filter(ek: &EffectFilterLocals) -> Option<Box<EffectFilter>> {
         state_change: ek.state_change.clone(),
         dynamic_count: ek.dynamic_count.clone(),
         activation_condition_parsed: ek.activation_condition_parsed.clone(),
+        play_time_cost: ek.play_time_cost.clone(),
+        play_time_payment: ek.play_time_payment.clone(),
+        heart_colors_from_discarded_cards: ek.heart_colors_from_discarded_cards,
+        select_stage_members: ek.select_stage_members,
+        copy_ability_from_cost_card: ek.copy_ability_from_cost_card,
+        revealed_from_hand: ek.revealed_from_hand,
+        watched_trigger: ek.watched_trigger.clone(),
     };
     if f == EffectFilter::default() {
         None

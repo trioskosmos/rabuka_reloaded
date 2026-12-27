@@ -265,22 +265,20 @@ pub fn calculate_play_cost_reduction(
     cost_reduction
 }
 
-/// 「このカードをプレイする際…」 / 「このカードのプレイに際し…」 — the cost change
-/// belongs to the ACT of playing, not to the card's constant state.
+/// Whether this `modify_cost` is a PLAY-TIME cost change rather than a passive
+/// constant.
 ///
 /// ONE definition, read by both halves of the mechanic:
-/// * `core/game_state/modifiers.rs` uses it to keep the change OUT of the
-///   constant pass (otherwise the discount shows whenever the board merely
-///   matches, without anything ever being paid — docs/FINDINGS.md PLT); and
-/// * `turn/phases.rs` uses it to decide which `modify_cost` the pre-play
-///   payment step is responsible for.
+/// * `core/game_state/modifiers.rs` keeps the change OUT of the constant pass
+///   (otherwise the discount shows whenever the board merely matches, without
+///   anything ever being paid); and
+/// * `turn/phases.rs` decides which `modify_cost` the pre-play payment step
+///   owns and whether it is a reduction or an alternate set-cost.
 ///
-/// Keyed on the effect's own text rather than a new wire field: the phrase IS
-/// the rule, and a `play_time` flag would have to be threaded through the
-/// effect encoder and decoder for the same information.
+/// The printed phrase is parsed into `play_time_cost` by the parser, so the
+/// engine never re-sniffs text or guesses from a field shape.
 pub(crate) fn is_play_time_cost(effect: &crate::card::AbilityEffect) -> bool {
-    let t = effect.text.as_ref();
-    t.contains("プレイする際") || t.contains("プレイに際し")
+    effect.play_time_cost_any().is_some()
 }
 
 /// Compute the full play cost for a member card being played from hand:

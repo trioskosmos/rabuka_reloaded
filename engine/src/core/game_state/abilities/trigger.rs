@@ -1196,11 +1196,8 @@ pub fn trigger_auto_ability_by_index(
                     if effect.trigger_type_any() != Some("each_time") {
                         continue;
                     }
-                    let watch_text = match &effect.condition {
-                        Some(c) => c.get_text(),
-                        None => Some(effect.text.as_ref()),
-                    };
-                    if !watch_text.is_some_and(|t| t.contains(trigger_substring)) {
+                    // Parser-stamped watched trigger label; no condition-text scan.
+                    if effect.watched_trigger_any() != Some(trigger_substring) {
                         continue;
                     }
                     // The triggering member must satisfy the watcher's GROUP

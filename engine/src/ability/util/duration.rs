@@ -17,6 +17,11 @@ pub fn parse_duration(s: &str) -> Option<Duration> {
     }
 }
 
+/// True when an effect's duration makes it temporary (set and not `permanent`).
+pub fn is_temporary_duration(duration: Option<&str>) -> bool {
+    duration.is_some_and(|d| d != "permanent")
+}
+
 /// Effect kinds that GameState::check_expired_effects knows how to REVERT.
 /// Registering a temporary effect outside this set means its modifiers will
 /// silently leak past expiry — a new kind must extend BOTH this list and the

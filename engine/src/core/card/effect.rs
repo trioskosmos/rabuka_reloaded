@@ -629,6 +629,23 @@ pub struct EffectFilter {
     pub state_change: Option<Box<EffectState>>,
     pub dynamic_count: Option<Box<DynamicCount>>,
     pub activation_condition_parsed: Option<Box<Condition>>,
+    /// Parser-resolved play-time cost intent: "reduction" (コストがN減る) or
+    /// "alternate_cost" (コストがNになる). Never asked of printed text at runtime.
+    pub play_time_cost: Option<ArcStr>,
+    /// Payment kind for a play-time reduction: "shuffle_waitroom" | "wait_stage".
+    pub play_time_payment: Option<ArcStr>,
+    /// 「控え室に置いた…カードが持つハートの色1つにつき」 grant.
+    pub heart_colors_from_discarded_cards: Option<bool>,
+    /// gain_ability: the outer clause names stage members as recipients.
+    pub select_stage_members: Option<bool>,
+    /// gain_ability: copy the cost card's printed ability rather than the text.
+    pub copy_ability_from_cost_card: Option<bool>,
+    /// This move places a card that was revealed from hand as an ability cost
+    /// into the success zone (Q301: success-replacement returns it to hand).
+    pub revealed_from_hand: Option<bool>,
+    /// For each_time ability-resolution watchers: the trigger label watched
+    /// (e.g. "ライブ開始時" / "ライブ成功時").
+    pub watched_trigger: Option<ArcStr>,
 }
 
 /// Recursively re-populate the effect filter for a serialization-deserialized
@@ -1108,6 +1125,15 @@ impl AbilityEffect {
                 ref_value: str_field!("ref_value"),
                 id: str_field!("id"),
                 opponent_action: effect_field!("opponent_action"),
+                play_time_cost: str_field!("play_time_cost"),
+                play_time_payment: str_field!("play_time_payment"),
+                heart_colors_from_discarded_cards: bool_field!(
+                    "heart_colors_from_discarded_cards"
+                ),
+                select_stage_members: bool_field!("select_stage_members"),
+                copy_ability_from_cost_card: bool_field!("copy_ability_from_cost_card"),
+                revealed_from_hand: bool_field!("revealed_from_hand"),
+                watched_trigger: str_field!("watched_trigger"),
             };
             if f == EffectFilter::default() {
                 None
@@ -1382,6 +1408,26 @@ impl AbilityEffect {
     filter_str_getter!(ref_value_any, ref_value);
 
     filter_str_getter!(id_any, id);
+
+    filter_str_getter!(play_time_cost_any, play_time_cost);
+
+    filter_str_getter!(play_time_payment_any, play_time_payment);
+
+    filter_bool_getter!(
+        heart_colors_from_discarded_cards_any,
+        heart_colors_from_discarded_cards
+    );
+
+    filter_bool_getter!(select_stage_members_any, select_stage_members);
+
+    filter_bool_getter!(
+        copy_ability_from_cost_card_any,
+        copy_ability_from_cost_card
+    );
+
+    filter_bool_getter!(revealed_from_hand_any, revealed_from_hand);
+
+    filter_str_getter!(watched_trigger_any, watched_trigger);
 
     filter_opt_vec_ref_getter!(identities_any, identities);
 

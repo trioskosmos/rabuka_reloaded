@@ -155,13 +155,6 @@ def _set_blade_conversion(text, result):
         result["duration"] = "live_end"
 
 
-def _set_blade_equal_gain(text, result):
-    result["resource"] = "blade"
-    icon_count = text.count(BLADE_ICON)
-    if icon_count:
-        result["count"] = icon_count
-
-
 def _set_blade_same_thing_gain(text, result):
     result["resource"] = "blade"
     icon_count = text.count(BLADE_ICON)

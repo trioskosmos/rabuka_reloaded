@@ -637,6 +637,9 @@ def _try_each_time(text):
                 # position_change execution.
                 sub.pop("position", None)
                 sub["watches_ability_resolution"] = True
+                watched = re.search(r"\{\{[^|]+\|([^}]+)\}\}", m.group(1))
+                if watched:
+                    sub["watched_trigger"] = watched.group(1).strip()
                 return _finish_each_time(text, m.group(1).strip(), sub)
     if EACH_TIME_MARKER not in text:
         return None

@@ -18,11 +18,12 @@ least once — plus every leg text, 1558 in all. On that surface:
 
 * no text is matched by two declared rules any more. The one that used to be
   (PL!N-bp3-011-P/R's 「…コストが同じ場合…同じことを行う」, by
-  _set_blade_same_thing_gain and _set_blade_equal_gain) is resolved in the
-  matcher: the equal-gain rule now rejects 「同じことを行う」, because that is
-  the repeat-clause rule's text. Their raw parses also differed (one carries
-  `duration: live_end`), so relying on the pipeline to equalize them was the
-  fragile part this test was written to police.
+  _set_blade_same_thing_gain and the now-retired _set_blade_equal_gain) was
+  resolved by narrowing the broader blade-gain matcher, and since that matcher
+  then matched no real dispatch input it was deleted outright (the registry
+  coverage test forbids dead effect rules). The two raw parses also differed
+  (one carried `duration: live_end`), so relying on the pipeline to equalize
+  them was the fragile part this test was written to police.
 
 That is exactly the distinction this test exists to police: the raw rules
 disagree, and only the pipeline makes them agree. If a future change makes the
@@ -130,21 +131,22 @@ def test_declared_rules_are_the_matchers_only():
     """The declared/handler split the shadow check relies on stays as measured.
 
     Handler fallbacks accept EVERY text by design, so counting them as matchers
-    would make the shadow check vacuous (everything overlaps everything). 20
-    declared matcher rules today (recounted 2026-12-13; the pin had drifted
-    at 14 while narrow setters were added): 5 early effect_rule_* matchers
-    (2 draw-card, 3 change-state), 8 structural _set_* singletons (blade
-    conversion ×4, restriction, cannot-play, grant-blade-heart, global
-    modifier), and 7 card-anchored narrow _set_* guards (both-players hand
-    keep/shuffle, both draw-then-discard, waitroom→deck-bottom followup,
-    both-totals score+heart, chosen-member max-heart look, named bottom-mill
-    followup, place-under heart copy). A change here means someone added a
-    matcher or converted one to a handler, and the shadow check's scope
-    moved with it.
+    would make the shadow check vacuous (everything overlaps everything). 19
+    declared matcher rules today (recounted 2026-12-27 after retiring the dead
+    blade-equal-gain matcher; the pin had drifted before too): 5 early
+    effect_rule_* / blade-limit matchers (2 draw-card, 1 change-state, 2 blade
+    limit), 7 structural _set_* singletons (blade conversion ×3 — conversion,
+    repeat-clause gain, count set — restriction, cannot-play,
+    grant-blade-heart, global modifier), and 7 card-anchored narrow _set_*
+    guards (both-players hand keep/shuffle, both draw-then-discard,
+    waitroom→deck-bottom followup, both-totals score+heart, chosen-member
+    max-heart look, named bottom-mill followup, place-under heart copy). A
+    change here means someone added a matcher or converted one to a handler,
+    and the shadow check's scope moved with it.
     """
     declared = _declared_rules()
     all_rules = P._effect_registry.sorted_handlers()
-    assert len(declared) == 20, f"declared matcher rules changed: {len(declared)}"
+    assert len(declared) == 19, f"declared matcher rules changed: {len(declared)}"
     assert len(all_rules) > len(declared), "handler fallbacks vanished?"
 
 

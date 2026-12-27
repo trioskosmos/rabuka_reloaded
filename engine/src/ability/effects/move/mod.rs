@@ -411,7 +411,9 @@ impl AbilityResolver {
                 card_id,
                 destination,
                 target.unwrap_or("self"),
-                ZoneId::from_str(source) == Some(ZoneId::Hand) || source == "revealed_cards",
+                ZoneId::from_str(source) == Some(ZoneId::Hand)
+                    || source == "revealed_cards"
+                    || effect.revealed_from_hand_any().unwrap_or(false),
             ) {
                 return Ok(true);
             }

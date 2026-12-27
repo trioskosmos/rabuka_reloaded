@@ -56,13 +56,9 @@ impl AbilityResolver {
         // ステージにいる『μ's』のメンバーは、{{icon_blade}}を得る。」を得る」 — the
         // stage/group vocabulary belongs to the gained 常時, the real subject is
         // herself, and treating it as a member choice made her gain nothing.
-        let gained_text = effect.ability_gain_any().unwrap_or("");
-        let gained_names_stage_members = gained_text.contains("ステージ")
-            && (gained_text.contains("メンバー") || gained_text.contains("メンバーカード"));
-        let stage_member_targeting = !gained_names_stage_members
-            && effect.source == Some(crate::ability::enums::ZoneId::Stage)
-            && effect.card_type_any() == Some(&crate::card::CardType::Member)
-            && effect.group_names_any().is_some_and(|g| !g.is_empty());
+        // Parser stamps `select_stage_members` when the outer clause names
+        // stage members as the recipients of the granted ability.
+        let stage_member_targeting = effect.select_stage_members_any().unwrap_or(false);
 
         if stage_member_targeting && self.selection.cards.is_empty() {
             let card_db = gs.card_database.clone();
@@ -175,7 +171,9 @@ impl AbilityResolver {
         // exactly what Q345's ruling states (「このメンバー（【登場】能力を
         // 得ている吟子）をウェイトにする」), so its 「このメンバー」 resolves to
         // the gainer and not to the card sitting in the discard.
-        if gained_text.contains("そのカードが持つ") && effect.gained_effect_any().is_none() {
+        if effect.copy_ability_from_cost_card_any().unwrap_or(false)
+            && effect.gained_effect_any().is_none()
+        {
             self.copy_cost_card_ability(gs, effect, &targets);
             return Ok(());
         }

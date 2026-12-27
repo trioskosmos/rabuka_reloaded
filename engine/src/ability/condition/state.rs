@@ -3,7 +3,6 @@ use crate::ability::enums::ZoneId;
 use crate::ability::util;
 use crate::card::Condition;
 use crate::core::constants::CountCast;
-use crate::game_state::Phase;
 use crate::HashSet;
 #[cfg(feature = "no_std")]
 use alloc::string::ToString;
@@ -665,13 +664,9 @@ impl<'a> ConditionContext<'a> {
     }
 
     pub(crate) fn evaluate_state_change_condition(&self, condition: &Condition) -> bool {
-        let _during_main_phase = condition
-            .get_text()
-            .map(|t| t.contains("main_phase"))
-            .unwrap_or(false);
-        if _during_main_phase && self.game_state.current_phase != Phase::Main {
-            return false;
-        }
+        // Phase gating (e.g. 「メインフェイズの間」) is parsed as its own
+        // temporal condition above this state-change clause, so this
+        // evaluator only checks the parsed from/to transition.
         if let (Some(from), Some(to)) = (condition.get_from_state(), condition.get_to_state()) {
             // No counter shortcut here: a condition carrying from/to, a count
             // and `>=` used to be answered from the global

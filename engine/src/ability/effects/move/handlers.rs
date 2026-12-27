@@ -644,6 +644,9 @@ pub fn execute_selected_cards_from_zone(
                         );
                         // Check for success zone replacement (e.g. 錯覚CROSSROADS)
                         if let Some(&replaced_card_id) = card_ids.first() {
+                            let effect_revealed_from_hand = self
+                                .owning_effect(gs)
+                                .is_some_and(|e| e.revealed_from_hand_any().unwrap_or(false));
                             if self.maybe_prompt_success_replacement(
                                 gs,
                                 replaced_card_id,
@@ -651,7 +654,8 @@ pub fn execute_selected_cards_from_zone(
                                 &target,
                                 crate::ability::enums::ZoneId::from_str(zone)
                                     == Some(crate::ability::enums::ZoneId::Hand)
-                                    || zone == "revealed_cards",
+                                    || zone == "revealed_cards"
+                                    || effect_revealed_from_hand,
                             ) {
                                 return Ok(());
                             }

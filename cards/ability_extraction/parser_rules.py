@@ -681,6 +681,8 @@ def _set_action_074(t, a):
         trigger_match = re.search(r"\{\{[^|]+\|([^}]+)\}\}", t)
         if trigger_match:
             a["ability_gain_trigger"] = trigger_match.group(1)
+    if "そのカードが持つ" in t:
+        a["copy_ability_from_cost_card"] = True
     return a
 
 

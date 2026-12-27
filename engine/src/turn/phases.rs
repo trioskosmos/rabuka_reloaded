@@ -2413,69 +2413,54 @@ impl super::TurnEngine {
     /// nothing else ever applied it (docs/FINDINGS.md PLT).
     /// The play-time cost reduction `card_id` prints, if any.
     ///
-    /// Detection is keyed on the printed phrase (`is_play_time_cost`) plus the
-    /// payment's parsed shape — the same predicate the constant pass uses to
-    /// EXCLUDE the change, so the two halves cannot disagree about which cards
-    /// this mechanic owns.
+    /// The parser stamps `play_time_cost` and `play_time_payment` on the
+    /// modify_cost effect; the constant pass excludes the same marker, so the
+    /// two halves cannot disagree about which cards this mechanic owns.
     fn play_time_reduction_plan(
         game_state: &GameState,
         card_id: i16,
     ) -> Option<PlayTimeReduction> {
         use crate::ability::enums::ActionType;
-        use crate::card::{ConditionCardType, DistinctInfo};
+        use crate::card::DistinctInfo;
         let card = game_state.card_database.get_card(card_id)?;
         card.resolved_abilities().find_map(|ab| {
             if !ab.has_trigger(crate::triggers::TriggerKind::Constant) {
                 return None;
             }
             let effect = ab.effect.as_ref()?;
-            if effect.action != ActionType::ModifyCost {
-                return None;
-            }
-            if effect.operation_typed() != Some(crate::card::Operation::Subtract) {
-                return None;
-            }
-            if !crate::ability::util::is_play_time_cost(effect) {
-                return None;
-            }
-            // 「…してもよい。**そうしたとき**、このカードのコストはN減る」 — the
-            // clause that makes the reduction CONDITIONAL ON A PAYMENT. Without
-            // it, a play-time reduction gated by a board state (「〜がいる場合」)
-            // would be offered as an optional payment that does not exist.
-            // All three play-time `modify_cost` effects in the corpus carry it.
-            if !effect.text.as_ref().contains("そうしたとき") {
+            if effect.action != ActionType::ModifyCost
+                || effect.operation_typed() != Some(crate::card::Operation::Subtract)
+                || effect.play_time_cost_any() != Some("reduction")
+            {
                 return None;
             }
             // 「コストは2減る」 — the AMOUNT is `value`, not `count` (which is
             // the number of members to wait on the pb2-012 shape).
             let amount = effect.value_any().map(|v| v.cast_signed())?;
-            let cond = effect.condition.as_ref()?;
-            if cond.get_location() == Some("discard")
-                && cond.get_all() == Some(true)
-                && cond.get_card_type() == Some(ConditionCardType::MemberCard)
-            {
-                return Some(PlayTimeReduction::ShuffleWaitroom { amount });
-            }
-            if cond.get_location() == Some("stage") {
-                let count = cond.get_count()?;
-                if count == 0 {
-                    return None;
+            match effect.play_time_payment_any()? {
+                "shuffle_waitroom" => Some(PlayTimeReduction::ShuffleWaitroom { amount }),
+                "wait_stage" => {
+                    let cond = effect.condition.as_ref()?;
+                    let count = cond.get_count()?;
+                    if count == 0 {
+                        return None;
+                    }
+                    let distinct_name = matches!(
+                        cond.get_distinct(),
+                        Some(DistinctInfo::String(s)) if s.as_str() == "card_name"
+                    );
+                    let group = cond
+                        .get_group_names()
+                        .and_then(|groups| groups.first().cloned());
+                    Some(PlayTimeReduction::WaitStage {
+                        amount,
+                        count,
+                        distinct_name,
+                        group,
+                    })
                 }
-                let distinct_name = matches!(
-                    cond.get_distinct(),
-                    Some(DistinctInfo::String(s)) if s.as_str() == "card_name"
-                );
-                let group = cond
-                    .get_group_names()
-                    .and_then(|groups| groups.first().cloned());
-                return Some(PlayTimeReduction::WaitStage {
-                    amount,
-                    count,
-                    distinct_name,
-                    group,
-                });
+                _ => None,
             }
-            None
         })
     }
 
@@ -2558,10 +2543,8 @@ impl super::TurnEngine {
     /// Detect a generic play-time alternative cost on `card_id`:
     /// 「プレイに際し、<hand discard>。そうしたとき、このカードのコストはNになる。」
     ///
-    /// Parsed shape: 常時 ModifyCost with operation=set, location=hand,
-    /// optional, and a named-character list (one distinct hand card each).
-    /// Returns (required character names, set-cost value). Generalizes the
-    /// former LL-bp7-001-only hardcode.
+    /// The parser stamps `play_time_cost = "alternate_cost"` on the effect;
+    /// this reads the required character names and set-cost value.
     fn play_time_alt_cost_chars(
         game_state: &GameState,
         card_id: i16,
@@ -2573,18 +2556,14 @@ impl super::TurnEngine {
                 continue;
             }
             let effect = ab.effect.as_ref()?;
-            if effect.action != ActionType::ModifyCost {
+            if effect.action != ActionType::ModifyCost
+                || effect.play_time_cost_any() != Some("alternate_cost")
+            {
                 continue;
             }
             let Some(value) = effect.value_any().map(i16::from) else {
                 continue;
             };
-            if effect.operation_typed() != Some(crate::card::Operation::Set) {
-                continue;
-            }
-            if effect.location_any() != Some("hand") || !effect.optional.unwrap_or(false) {
-                continue;
-            }
             if let Some(chars) = effect.characters_any() {
                 if !chars.is_empty() {
                     return Some((chars.to_vec(), value));

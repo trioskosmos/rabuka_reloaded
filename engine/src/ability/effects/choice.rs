@@ -126,7 +126,7 @@ impl AbilityResolver {
             && effect.alternative_count_type_any().is_none()
             && effect.alternative_condition().is_none()
             && !options_have_own_groups
-            && !effect.text.contains("につき");
+            && !effect.per_unit_any().unwrap_or(false);
         let propagated_options: Option<Vec<Box<AbilityEffect>>> = if should_propagate_group {
             options.map(|opts| {
                 opts.iter()

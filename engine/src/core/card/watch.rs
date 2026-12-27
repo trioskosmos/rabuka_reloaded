@@ -138,13 +138,6 @@ fn collect_condition_watch_mask(cond: &Condition) -> WatchMask {
         }
     }
 
-    if let Some(text) = cond.get_text() {
-        if text.contains("能力が解決") {
-            mask |= WatchMask::ABILITY_RESOLVED;
-            return mask;
-        }
-    }
-
     let ctype = cond.condition_type();
     let te_type = cond
         .get_trigger_event()
@@ -158,11 +151,8 @@ fn collect_condition_watch_mask(cond: &Condition) -> WatchMask {
         return mask;
     }
 
-    // 2. Owner's deck refreshed.
-    if ctype == Some(ConditionType::LocationCondition)
-        && loc == Some("deck")
-        && cond.get_text().is_some_and(|t| t.contains("リフレッシュ"))
-    {
+    // 2. Owner's deck refreshed (parser stamps trigger_event.type=deck_refresh).
+    if te_type == Some("deck_refresh") {
         mask |= WatchMask::DECK_REFRESHED;
         return mask;
     }
@@ -220,12 +210,7 @@ fn collect_condition_watch_mask(cond: &Condition) -> WatchMask {
     }
 
     // 10. Live success (e.g. `or_condition` branch `自分のライブが成功するか…`).
-    if mov == Some("live_success")
-        || te_type == Some("live_success")
-        || cond
-            .get_text()
-            .is_some_and(|t| t.contains("ライブが成功") || t.contains("ライブに成功"))
-    {
+    if mov == Some("live_success") || te_type == Some("live_success") {
         mask |= WatchMask::LIVE_SUCCESS;
     }
 
@@ -256,6 +241,16 @@ pub fn classify_watch(ability: &Ability) -> (WatchMask, WatchEvent) {
     let Some(cond) = ability.effect.as_ref().and_then(|e| e.condition.as_ref()) else {
         return (WatchMask::STATE_INVARIANT, WatchEvent::StateInvariant);
     };
+
+    // Parser-stamped marker for 「…能力が解決したとき/するたび」 watchers;
+    // no printed-text sniffing needed.
+    if ability
+        .effect
+        .as_ref()
+        .is_some_and(|e| e.watches_ability_resolution.unwrap_or(false))
+    {
+        return (WatchMask::ABILITY_RESOLVED, WatchEvent::AbilityResolved);
+    }
 
     let mask = collect_condition_watch_mask(cond);
     let bits = mask.0.count_ones();

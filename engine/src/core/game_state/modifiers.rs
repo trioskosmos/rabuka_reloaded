@@ -2572,40 +2572,9 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                     continue;
                 }
                 for (effect, wrapper) in cost_leaves {
-                // LL-bp7-001 play-time cost (手札3枚捨てて10) is NOT a passive constant;
-                // it is handled via the pre-play choice hook in phases.rs.
-                // Detect by: set 10 + location hand + 3 characters + optional.
-                let is_ll_bp7_play_cost = effect.operation_typed() == Some(crate::card::Operation::Set)
-                    && effect.value_any() == Some(10)
-                    && effect.location_any() == Some("hand")
-                    && effect.optional.unwrap_or(false)
-                    && effect.characters_any().map(|c| c.len() == 3).unwrap_or(false);
-                if is_ll_bp7_play_cost {
-                    continue;
-                }
-                // 「このカードを**プレイする際**、…してもよい。そうしたとき、このカードの
-                // コストはN減る」 is a PLAY-TIME optional payment, not a passive aura.
-                //
-                // The parser has no node for "the controller may choose while paying", so
-                // it arrives here as a 常時 `ModifyCost` gated by a board-state
-                // `location_condition` — and that gate can be satisfied without paying
-                // anything: PL!N-bp7-011's `locations: [discard, deck]` is read by
-                // `evaluate_multi_location_condition` as a UNION of zones to count in, so
-                // member cards in the DECK satisfy it while the discard is empty.
-                // PL!-pb2-012-P＋ is the same shape with a stage/Printemps count: it fires
-                // whenever two distinct Printemps members are merely PRESENT, never waited.
-                //
-                // `compute_play_cost` does not read `get_cost_modifier` (it goes through
-                // `calculate_play_cost_reduction`, which requires `location: hand` on the
-                // effect), so the PLAY is already charged the printed cost. What this skip
-                // removes is the phantom −2 on the DISPLAYED cost and on the
-                // baton-replace cost, where `get_cost_modifier` IS read. The reduction
-                // itself stays unreachable until a real pre-play payment step exists —
-                // tracked in docs/FINDINGS.md PLT.
-                //
-                // Keyed on the effect's own text rather than a new wire field: the phrase
-                // IS the rule, and a `play_time` flag would have to be threaded through
-                // the effect encoder and decoder for the same information.
+                // Play-time costs (reductions and alternate set-costs) are
+                // resolved by phases.rs's pre-play hook; they are not passive
+                // constants. The parser stamps `play_time_cost` on them.
                 if is_play_time_cost(effect) {
                     continue;
                 }

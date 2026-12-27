@@ -1957,6 +1957,7 @@
         "action": "gain_ability",
         "ability_gain_trigger": "常時",
         "ability_gain": "【常時】ウェイト状態のこのメンバーが『μ's』のメンバーとバトンタッチするときに減る値は、このメンバーのコストに1足した値に等しくなる。",
+        "select_stage_members": true,
         "gained_effect": {
           "text": "ウェイト状態のこのメンバーが『μ's』のメンバーとバトンタッチするときに減る値は、このメンバーのコストに1足した値に等しくなる",
           "card_type": "member_card",
@@ -3394,6 +3395,7 @@
             "action": "gain_ability",
             "ability_gain": "このメンバーは、そのカードが持つ【登場】能力1つ",
             "ability_gain_trigger": "登場",
+            "copy_ability_from_cost_card": true,
             "duration": "live_end"
           },
           {
@@ -5161,7 +5163,9 @@
         "count": 2,
         "self_target": true,
         "shuffle": true,
-        "all": true
+        "all": true,
+        "play_time_cost": "reduction",
+        "play_time_payment": "shuffle_waitroom"
       }
     },
     {
@@ -15692,7 +15696,9 @@
         "value": 2,
         "count": 2,
         "self_target": true,
-        "distinct": "card_name"
+        "distinct": "card_name",
+        "play_time_cost": "reduction",
+        "play_time_payment": "wait_stage"
       }
     },
     {
@@ -15859,7 +15865,8 @@
               "count": 1,
               "operator": ">=",
               "text": "そうしたとき"
-            }
+            },
+            "revealed_from_hand": true
           }
         ]
       }
@@ -21103,7 +21110,11 @@
           "text": "自分のデッキがリフレッシュしたとき",
           "target": "self",
           "location": "deck",
-          "type": "location_condition"
+          "type": "location_condition",
+          "trigger_event": {
+            "type": "deck_refresh",
+            "tense": "past"
+          }
         },
         "action": "sequential",
         "actions": [
@@ -23152,7 +23163,11 @@
           "location": "deck",
           "temporal": "this_turn",
           "temporal_scope": "this_turn",
-          "type": "location_condition"
+          "type": "location_condition",
+          "trigger_event": {
+            "type": "deck_refresh",
+            "tense": "past"
+          }
         },
         "action": "modify_score",
         "value": 2,
@@ -24027,6 +24042,7 @@
         "ability_gain_trigger": "常時",
         "ability_gain": "【常時】ライブの合計スコアを+1する。",
         "max": true,
+        "select_stage_members": true,
         "duration": "live_end",
         "gained_effect": {
           "text": "ライブの合計スコアを+1する",
@@ -30143,7 +30159,8 @@
         "per_unit_count": 1,
         "per_unit_type": "discard",
         "per_unit_source": "previous_moved_cards",
-        "duration": "live_end"
+        "duration": "live_end",
+        "heart_colors_from_discarded_cards": true
       }
     },
     {
@@ -30185,7 +30202,8 @@
           "嵐千砂都"
         ],
         "count": 3,
-        "optional": true
+        "optional": true,
+        "play_time_cost": "alternate_cost"
       }
     },
     {
@@ -31309,6 +31327,7 @@
         "action": "position_change",
         "exclude_self": true,
         "watches_ability_resolution": true,
+        "watched_trigger": "ライブ開始時",
         "trigger_type": "each_time",
         "condition": {
           "text": "自分のステージのセンターエリアにいる『μ's』のメンバーの{{live_start.png|ライブ開始時}}能力が解決したとき",
@@ -31378,6 +31397,7 @@
         "operation": "add",
         "self_target": true,
         "watches_ability_resolution": true,
+        "watched_trigger": "ライブ成功時",
         "trigger_type": "each_time",
         "group_names": [
           "μ's"
@@ -33150,7 +33170,8 @@
             "card_type": "live_card",
             "target": "self",
             "action": "move_cards",
-            "count": 1
+            "count": 1,
+            "revealed_from_hand": true
           }
         ]
       }
@@ -39365,6 +39386,7 @@
         "count": 1,
         "duration": "live_end",
         "watches_ability_resolution": true,
+        "watched_trigger": "ライブ開始時",
         "trigger_type": "each_time"
       }
     },
@@ -39386,6 +39408,7 @@
         "source": "deck",
         "destination": "hand",
         "watches_ability_resolution": true,
+        "watched_trigger": "ライブ成功時",
         "trigger_type": "each_time",
         "condition": {
           "text": "自分のステージにいるメンバーの{{live_success.png|ライブ成功時}}能力が解決するたび",

@@ -506,7 +506,6 @@ from parser_cascade import (
     _select_move_step,
     _set_blade_conversion,
     _set_blade_count_set,
-    _set_blade_equal_gain,
     _set_blade_same_thing_gain,
     _set_cannot_play_fields,
     _set_global_modifier_fields,
@@ -561,7 +560,6 @@ from parser_cascade import (
 from parser_effect_rules import (
     _EFFECT_BLADE_CONVERSION,
     _EFFECT_BLADE_COUNT_SET,
-    _EFFECT_BLADE_EQUAL_GAIN,
     _EFFECT_BLADE_SAME_THING_GAIN,
     _EFFECT_CANNOT_PLAY,
     _EFFECT_GLOBAL_MODIFIER,
@@ -571,6 +569,10 @@ from parser_effect_rules import (
     _STRUCTURAL_EFFECT_RULES,
     _set_timing_condition_gain,
     _try_play_time_cost_set,
+    mark_deck_refresh_conditions,
+    mark_distinct_discarded_heart_colors,
+    mark_play_time_cost,
+    mark_revealed_from_hand_success_move,
 )
 # _ACTION_RULES and the card overrides are leaf-module citizens now:
 # neither imports this module (parser_rules imports only leaves;
@@ -1348,6 +1350,21 @@ def _check_ability_gain_from_text(text, action):
             head = text[: bracket if bracket > 0 else cut]
             if head.strip():
                 action["text"] = head
+    # Typed gain_ability intent, decided here while the outer clause is still
+    # known: the engine must not re-read the granted ability text to guess it.
+    outer_clause = action.get("text") or outer_text
+    if (
+        "ステージ" in outer_clause
+        and ("メンバー" in outer_clause or "メンバーカード" in outer_clause)
+        and action.get("source") == "stage"
+        and action.get("card_type") == "member_card"
+        and action.get("group_names")
+    ):
+        action["select_stage_members"] = True
+    if "そのカードが持つ" in text or "そのカードが持つ" in (
+        action.get("ability_gain") or ""
+    ):
+        action["copy_ability_from_cost_card"] = True
     return True
 
 
@@ -1882,7 +1899,6 @@ _EFFECT_FRONT_PRIORITY = [
 _EFFECT_SINGLETONS = [
     _EFFECT_BLADE_CONVERSION,
     _EFFECT_BLADE_SAME_THING_GAIN,
-    _EFFECT_BLADE_EQUAL_GAIN,
     _EFFECT_BLADE_COUNT_SET,
     _EFFECT_RESTRICTION,
     # ver.1.09 additions: cannot-play restriction and the Snow halation
@@ -2004,6 +2020,9 @@ def _normalize_parsed_effect(effect, original_text=None):
         ("insert_implicit_single_member_cost_pick", _insert_implicit_single_member_cost_pick, "inplace"),
         ("bind_sono_member_condition", _bind_sono_member_condition, "inplace"),
         ("split_property_negation", _split_property_negation, "inplace"),
+        ("mark_play_time_cost", mark_play_time_cost, "src1"),
+        ("mark_distinct_discarded_heart_colors", mark_distinct_discarded_heart_colors, "inplace"),
+        ("mark_deck_refresh_conditions", mark_deck_refresh_conditions, "inplace"),
         ("dedupe_sequential_leg_conditions_tree", _dedupe_sequential_leg_conditions_tree, "inplace"),
     ]
     for _step_name, _step_fn, _step_mode in _steps:
@@ -2111,6 +2130,10 @@ class _FinalizationPipeline:
                 lambda ab, eff, cond, tt: _fix_reveal_per_unit_sentence(eff, tt),
             ),
             ("fix_paid_energy_per_unit", lambda ab, eff, cond, tt: _fix_paid_energy_per_unit(eff)),
+            (
+                "mark_revealed_from_hand_success_move",
+                lambda ab, eff, cond, tt: mark_revealed_from_hand_success_move(ab, eff),
+            ),
         )
         for ability in data["unique_abilities"]:
             effect = ability.get("effect")

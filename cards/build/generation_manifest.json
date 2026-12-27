@@ -1,21 +1,21 @@
 {
   "schema": "compiled_abilities.v1",
   "compiler": "cards/compile_abilities.py",
-  "engine_commit": "82a1d30c",
+  "engine_commit": "e4b901e1",
   "input": {
     "source": "cards/abilities.json",
-    "sha256": "4385abbef6a51dd2",
+    "sha256": "172788ab5b430c9e",
     "count": 1143
   },
   "output": {
-    "bytes": 111876,
-    "compressed_bytes": 35812,
-    "sha256": "c77d09400b147a80",
-    "compressed_sha256": "a23df75ca5a2504c",
-    "interned_strings": 7007,
+    "bytes": 111979,
+    "compressed_bytes": 35871,
+    "sha256": "ccc06e9ce71b5848",
+    "compressed_sha256": "692585689217aa61",
+    "interned_strings": 7019,
     "card_ability_pairs": 2460,
-    "zlib": "1.3.1.zlib-ng",
-    "python": "3.14.2"
+    "zlib": "1.3.2",
+    "python": "3.12.13"
   },
   "c_artifacts": {
     "_comment": [
@@ -25,13 +25,14 @@
       "interned pool is UNSEPARATED, so a stale offset table against a fresh",
       "blob returns neighbouring entries spliced together, not an error.",
       "",
-      "RE-MEASURED 2026-12-13 at HEAD 4f1d25dc AFTER the layer-3 regen that",
-      "brought the C tables from the 2026-10-04 generation (985 abilities)",
-      "to the current corpus. This block now describes the SAME generation as",
-      "`output` above, so the two agree: 7000 interned strings / 7001 offsets,",
-      "857466 string-table bytes / 111562 bytecode bytes, whole-table FNV-1a",
-      "2060227236. The previous block (726671 / 98782 / FNV 3985478542,",
-      "6032 strings) described the layer-3 tables as committed at 5ce311e6",
+      "RE-MEASURED 2026-12-27 at HEAD e4b901e1 AFTER the layer-3 regen that",
+      "brought the C tables to the current parser-emitted corpus. This block",
+      "now describes the SAME generation as `output` above, so the two agree:",
+      "7019 interned strings / 7020 offsets, 858171 string-table bytes /",
+      "111971 bytecode bytes, whole-table FNV-1a 2057099209. The previous block",
+      "(7007 interned strings / 7008 offsets, 857966 string-table bytes /",
+      "111868 bytecode bytes, whole-table FNV-1a 1460494303) described the",
+      "layer-3 tables before parser-owned typed fields were emitted.",
       "",
       "PRESERVED, NOT REBUILT: cards/build_lib.py carries this key forward",
       "instead of deleting it on a rebuild, because no writer of `output` owns",
@@ -48,30 +49,30 @@
       "re-measured and updated. That failure is the intended tripwire."
     ],
     "generation": "canonical",
-    "measured_at_head": "ac6cd04e",
+    "measured_at_head": "e4b901e1",
     "num_abilities": 1143,
-    "num_string_offsets": 7008,
-    "interned_strings": 7007,
+    "num_string_offsets": 7020,
+    "interned_strings": 7019,
     "card_ability_pairs": 2460,
-    "bytecode_len": 111868,
-    "strings_table_len": 857966,
-    "strings_table_fnv1a32": 1460494303,
+    "bytecode_len": 111971,
+    "strings_table_len": 858171,
+    "strings_table_fnv1a32": 2057099209,
     "files": {
-      "engine_c_wip/src/abilities_strings.bin": {
-        "bytes": 858019,
-        "sha256": "ca1d5483bd2d24f4edb94deac5da635e820a7c1e6b3103e5b1d23b22ffa52db0"
+      "cards/build/abilities_strings.bin": {
+        "bytes": 858171,
+        "sha256": "1b63bb40e9847215bf1758c46c9639e7594d62e619e0068ede1e4a373126b513"
       },
       "engine_c_wip/src/core/generated/gen_data.c": {
-        "bytes": 155996,
-        "sha256": "42de9b374799dce9a0695c52694527daa97f97807bf22a7b950e46803a5b162c"
+        "bytes": 235509,
+        "sha256": "8f5d92a0ab17dc109132efef81b4d8f173329c7f26aa2ce5ce1a92b0a75fef76"
       },
       "engine_c_wip/src/core/generated/gen_data.h": {
-        "bytes": 496,
-        "sha256": "22f916e20b8d637261b711ca01b073d6f6dd06567a1f338d22983635e43f0879"
+        "bytes": 485,
+        "sha256": "831195580c5edaa01be10bc28aa588a949948b7b58c42e523699c42a9fb38cb9"
       },
       "engine_c_wip/src/core/generated/bytecode_blob.c": {
-        "bytes": 309920,
-        "sha256": "97404248709853bbca178dbb49b55c1d721086fabd7cab892e29f7078efec5a1"
+        "bytes": 303295,
+        "sha256": "2a7563fa69a0b4820a922b682d404f29fb0c24ee5ddacfecf6c6a86d475d31ba"
       }
     }
   },
@@ -79,21 +80,21 @@
     "abilities": {
       "schema": "compiled_abilities.v1",
       "compiler": "cards/compile_abilities.py",
-      "engine_commit": "82a1d30c",
+      "engine_commit": "e4b901e1",
       "input": {
         "source": "cards/abilities.json",
-        "sha256": "4385abbef6a51dd2",
+        "sha256": "172788ab5b430c9e",
         "count": 1143
       },
       "output": {
-        "bytes": 111876,
-        "compressed_bytes": 35812,
-        "sha256": "c77d09400b147a80",
-        "compressed_sha256": "a23df75ca5a2504c",
-        "interned_strings": 7007,
+        "bytes": 111979,
+        "compressed_bytes": 35871,
+        "sha256": "ccc06e9ce71b5848",
+        "compressed_sha256": "692585689217aa61",
+        "interned_strings": 7019,
         "card_ability_pairs": 2460,
-        "zlib": "1.3.1.zlib-ng",
-        "python": "3.14.2"
+        "zlib": "1.3.2",
+        "python": "3.12.13"
       }
     },
     "cards": {

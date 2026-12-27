@@ -191,6 +191,48 @@ fn selected_after_save(selected: &[i16], save_len: Option<u8>) -> Vec<i16> {
     }
 }
 
+/// EffectData items for a temporary heart grant: one item per (target, colour)
+/// with a canonical colour spelling (`HeartColor::to_string()`), so expiry's
+/// `parse_heart_color` resolves the same colour that was granted.
+fn heart_effect_items(
+    targets: &[i16],
+    distribution: &[(crate::card::HeartColor, u8)],
+    is_negative: bool,
+) -> Vec<crate::core::types::CardEffectItem> {
+    let mut items = Vec::with_capacity(targets.len() * distribution.len());
+    for &card_id in targets {
+        for &(color, count) in distribution {
+            let amount = if is_negative {
+                -i16::from(count)
+            } else {
+                i16::from(count)
+            };
+            items.push(crate::core::types::CardEffectItem {
+                card_id,
+                amount,
+                color: Some(color.to_string()),
+            });
+        }
+    }
+    items
+}
+
+/// EffectData items for a single-colour temporary heart grant.
+fn single_color_heart_items(
+    targets: &[i16],
+    amount: i16,
+    color: &str,
+) -> Vec<crate::core::types::CardEffectItem> {
+    targets
+        .iter()
+        .map(|&card_id| crate::core::types::CardEffectItem {
+            card_id,
+            amount,
+            color: Some(color.to_string()),
+        })
+        .collect()
+}
+
 impl AbilityResolver {
 
     /// Grant a heart-color distribution to one card through the traced
@@ -244,7 +286,7 @@ impl AbilityResolver {
     }
 
     #[allow(clippy::too_many_arguments)]
-fn apply_heart_to_card(
+    fn apply_heart_to_card(
         &mut self,
         gs: &mut GameState,
         card_id: i16,
@@ -259,17 +301,7 @@ fn apply_heart_to_card(
         Self::grant_heart_distribution(gs, effect_text, card_id, heart_distribution, is_negative);
         if is_temporary && effect_data.is_none() {
             if heart_distribution.len() > 1 {
-                let items: Vec<crate::core::types::CardEffectItem> = heart_distribution
-                    .iter()
-                    .map(|&(c, dc)| {
-                        let amount = if is_negative { -(dc as i16) } else { dc as i16 };
-                        crate::core::types::CardEffectItem {
-                            card_id,
-                            amount,
-                            color: Some(format!("{:?}", c)),
-                        }
-                    })
-                    .collect();
+                let items = heart_effect_items(&[card_id], heart_distribution, is_negative);
                 *effect_data = Some(crate::core::types::EffectData::MultiCard { items });
             } else {
                 let color_name = heart_color_str.as_deref().unwrap_or("heart01");
@@ -306,26 +338,24 @@ fn apply_heart_to_card(
         distinct_colors
     }
 
-    pub(crate) fn handle_bp6_pattern(
+    pub(crate) fn handle_distinct_discarded_heart_colors(
         &self,
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) -> Result<bool, String> {
-        // bp6 pattern: "gain 1 heart per distinct color among discarded cards"
-        // Detected by: resource=heart, per_unit=true, per_unit_type="discard", multiple_targets=true
-        // For each distinct heart color present among recently_moved_cards, grant 1 heart of that color.
-        let is_bp6 = effect.resource_any() == Some("heart")
-            && effect.per_unit_any().unwrap_or(false)
-            && ZoneId::from_str(effect.per_unit_type_any().unwrap_or(""))
-                == Some(ZoneId::Discard)
-            && effect.multiple_targets_any().unwrap_or(false);
-        if !is_bp6 {
+        // Parser-stamped `heart_colors_from_discarded_cards`: grant 1 heart of
+        // each distinct colour among the cards this ability just discarded
+        // (LL-bp6-001 ab#1). No longer detected from field shape.
+        if !effect
+            .heart_colors_from_discarded_cards_any()
+            .unwrap_or(false)
+        {
             return Ok(false);
         }
 
         let card_db = self.card_db();
         let duration = effect.duration_any();
-        let is_temporary = duration.is_some() && duration != Some("permanent");
+        let is_temporary = util::is_temporary_duration(duration);
         let target = effect.target_name().to_string();
         let activating_card_id = gs.activating_card;
 
@@ -627,7 +657,7 @@ pub(crate) fn execute_gain_surplus_heart(
                                 let effect_data = crate::core::types::EffectData::SingleCard {
                                     card_id: target_id,
                                     amount: 1,
-                                    color: Some(format!("{:?}", color)),
+                                    color: Some(color.to_string()),
                                 };
                                 crate::ability::util::push_temporary_effect(
                                     gs,
@@ -1025,15 +1055,7 @@ pub(crate) fn execute_gain_surplus_heart(
                 is_negative,
             );
             if is_temporary && effect_data.is_none() {
-                let mut items: Vec<crate::core::types::CardEffectItem> = Vec::new();
-                for (color, color_amount) in heart_distribution {
-                    let color_name = format!("{:?}", color).to_lowercase();
-                    items.push(crate::core::types::CardEffectItem {
-                        card_id,
-                        amount: *color_amount as i16,
-                        color: Some(color_name),
-                    });
-                }
+                let items = heart_effect_items(&[card_id], heart_distribution, is_negative);
                 effect_data = Some(crate::core::types::EffectData::MultiCard { items });
             }
         }
@@ -1163,7 +1185,7 @@ pub(crate) fn execute_gain_surplus_heart(
             return self.gain_heart_all_type(gs, effect);
         }
 
-        if self.handle_bp6_pattern(gs, effect)? {
+        if self.handle_distinct_discarded_heart_colors(gs, effect)? {
             return Ok(());
         }
         let resource = effect.resource_any().unwrap_or("");
@@ -1176,7 +1198,7 @@ pub(crate) fn execute_gain_surplus_heart(
             .unwrap_or(effect.count_or(1));
         let target = effect.target_name();
         let duration = effect.duration_any();
-        let is_temporary = duration.is_some() && duration != Some("permanent");
+        let is_temporary = util::is_temporary_duration(duration);
         let card_type_filter = effect.card_type_any().map(|s| s.as_card_str());
         let group_filter = effect.group_name();
         let per_unit_type_str = effect.per_unit_type_any();
@@ -1489,33 +1511,13 @@ pub(crate) fn execute_gain_surplus_heart(
             }
             // Build effect_data for heart cleanup on expiry
             if is_temporary && effect_data.is_none() && !targets.is_empty() {
-                if heart_distribution.len() > 1 {
-                    let items: Vec<crate::core::types::CardEffectItem> = targets
-                        .iter()
-                        .flat_map(|&cid| {
-                            heart_distribution.iter().map(move |&(c, dc)| {
-                        let amount = if is_negative { -i16::from(dc) } else { i16::from(dc) };
-                                crate::core::types::CardEffectItem {
-                                    card_id: cid,
-                                    amount,
-                                    color: Some(format!("{:?}", c)),
-                                }
-                            })
-                        })
-                        .collect();
-                    effect_data = Some(crate::core::types::EffectData::MultiCard { items });
+                let items = if heart_distribution.len() > 1 {
+                    heart_effect_items(&targets, heart_distribution, is_negative)
                 } else {
                     let color_name = heart_color_str.as_deref().unwrap_or("heart01");
-                    let items: Vec<crate::core::types::CardEffectItem> = targets
-                        .iter()
-                        .map(|&cid| crate::core::types::CardEffectItem {
-                            card_id: cid,
-                            amount: heart_to_add,
-                            color: Some(color_name.to_string()),
-                        })
-                        .collect();
-                    effect_data = Some(crate::core::types::EffectData::MultiCard { items });
-                }
+                    single_color_heart_items(&targets, heart_to_add, color_name)
+                };
+                effect_data = Some(crate::core::types::EffectData::MultiCard { items });
             }
         }
         effect_data

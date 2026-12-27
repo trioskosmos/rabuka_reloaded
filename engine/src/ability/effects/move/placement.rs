@@ -307,18 +307,14 @@ pub(crate) fn place_card_with_stage_choice(
         target: &str,
         from_hand: bool,
     ) -> bool {
-        // Q301 — 西木野真姫's 登場 reveals CROSSROADS from hand; on an accepted
-        // success-zone replacement that card returns concealed to hand (the
-        // live-phase path, where it was already public, still uses waitroom).
-        // The card-number literal is load-bearing: the reveal→success-zone path
-        // does NOT reach this helper with `from_hand = true`, so the source
-        // checks at the call sites alone are not enough. Keep the assignment
-        // before the destination check — the reveal move's dest is not the
-        // success zone, but the replacement prompt consumed later reads it.
-        let revealed_from_hand = from_hand
-            || gs.activating_card
-                .and_then(|id| gs.card_database.get_card(id))
-                .is_some_and(|c| &*c.card_no == "PL!-sd1-006-SD");
+        // Q301: on an accepted success-zone replacement, a card revealed from
+        // hand as a cost returns concealed to hand (the live-phase path, where
+        // it was already public, still uses waitroom). Callers pass the parser's
+        // `revealed_from_hand` marker or a hand/revealed source in `from_hand`.
+        // Keep the assignment before the destination check — the reveal move's
+        // dest is not the success zone, but the replacement prompt consumed
+        // later reads it.
+        let revealed_from_hand = from_hand;
         gs.pending_success_replacement_return_to_hand = revealed_from_hand;
         log::debug!(
             "[SUCCESS_REPLACEMENT] card={} from_hand={} revealed_from_hand={} dest={}",

@@ -39,12 +39,12 @@ fn flat_bytecode_decodes_all_abilities_identically() {
 
 #[test]
 fn flat_control_vocabulary_is_dense_and_small() {
-    // All 244 field keys fit in the 1-byte u8 ordinal fast path (<0xFE).
-    assert_eq!(fg::FLAT_KEY_COUNT, 244);
+    // All 251 field keys fit in the 1-byte u8 ordinal fast path (<0xFE).
+    assert_eq!(fg::FLAT_KEY_COUNT, 251);
     assert!(fg::FLAT_KEY_COUNT < 0xFE);
-    // The closed gameplay control vocabulary is ~8 KB / 368 strings, while
+    // The closed gameplay control vocabulary is ~7.8 KB / 373 strings, while
     // description strings (4,518) are never consulted by control flow.
-    assert_eq!(fg::FLAT_CTRL_COUNT, 368);
+    assert_eq!(fg::FLAT_CTRL_COUNT, 373);
     assert!(fg::get_flat_key(0).is_some());
     assert!(fg::get_flat_string(0).is_some());
     assert!(fg::is_ctrl_string(0));
