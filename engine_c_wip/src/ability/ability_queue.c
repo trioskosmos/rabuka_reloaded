@@ -319,6 +319,7 @@ static void queue_set_entry_trigger(RbAbilityQueue *q, int entry_index,
     for (int i = 0; i < n_moved; i++)
         e->trigger_moved_cards[i] = moved_cards ? moved_cards[i] : -1;
     e->n_trigger_moved_cards = n_moved;
+    e->has_trigger_moved_snapshot = (moved_cards != NULL);
 }
 
 void rb_queue_set_entry_trigger(GameState *g, int entry_index, const char *trigger,

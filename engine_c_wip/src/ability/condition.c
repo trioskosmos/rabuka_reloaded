@@ -2255,19 +2255,136 @@ static int moved_dest_zone_match(const struct GameState *g, int cid,
     }
 }
 
-/* Add one moved-card evidence id, deduplicating while upgrading its leg to
-   Snapshot (Rust movement.rs:149-184 MovedPoolLeg) if any leg carries it. */
-static void moved_evidence_add(int *ids, int *legs, int *n, int cid, int is_snapshot) {
-    if (cid < 0 || *n >= RB_MAX_RECENTLY_MOVED) return;
-    for (int i = 0; i < *n; i++) {
-        if (ids[i] == cid) {
-            if (is_snapshot) legs[i] = 1;
-            return;
-        }
+/* ── R3f-2: verbatim translation of condition/movement.rs ──
+   movement.rs:20-33 `tm_event_matches`, :35-73 `MovedPoolLeg` /
+   `MovedPoolEvidence`, :149-184 `preceding_moved_pool_evidence`,
+   :301-414 `moved_source_new_format`. Replaces the T2-3 pooling
+   approximation (`moved_evidence_add`) with typed, lifetime-scoped evidence
+   and the turn-wide typed movement log. */
+/* leg mirrors MovedPoolLeg: 0 Ctx, 1 Snapshot, 2 Global, 3 None. */
+typedef struct {
+    int ids[RB_MAX_RECENTLY_MOVED];
+    int n;
+    int leg;
+    int has_snapshot;
+} RbMovedPoolEvidence;
+
+static int rb_tm_event_matches(const RbBatchMovement *m, const char *source_zone,
+                               const char *dest_zone, int self_target,
+                               int require_self_effect, int target_pl,
+                               int empty_src_ok) {
+    int src_ok = (empty_src_ok && (!source_zone || !*source_zone)) ||
+                 rb_zone_matches_source((RbZoneId)m->source_zone, source_zone);
+    int cause_ok = (self_target && !require_self_effect) ||
+                   (m->cause_player_id == target_pl);
+    return src_ok && cause_ok &&
+           rb_zone_matches_dest((RbZoneId)m->dest_zone, dest_zone);
+}
+
+static RbMovedPoolEvidence rb_preceding_moved_pool_evidence(const RbCondCtx *ctx) {
+    RbMovedPoolEvidence ev;
+    memset(&ev, 0, sizeof(ev));
+    const struct GameState *g = ctx->g;
+    ev.has_snapshot = rb_entry_has_trigger_moved_snapshot(g);
+    if (ctx->moved_cards && ctx->moved_n > 0) {
+        ev.leg = 0; /* Ctx */
+        ev.n = ctx->moved_n < RB_MAX_RECENTLY_MOVED ? ctx->moved_n : RB_MAX_RECENTLY_MOVED;
+        for (int i = 0; i < ev.n; i++) ev.ids[i] = ctx->moved_cards[i];
+        return ev;
     }
-    ids[*n] = cid;
-    legs[*n] = is_snapshot ? 1 : 0;
-    (*n)++;
+    int ec = 0;
+    const int16_t *snap = rb_entry_trigger_moved_cards(g, &ec);
+    if (ev.has_snapshot) {
+        /* Some(ev) is terminal even when empty (A8/D105). */
+        ev.leg = 1; /* Snapshot */
+        for (int i = 0; i < ec && ev.n < RB_MAX_RECENTLY_MOVED; i++)
+            if (snap) ev.ids[ev.n++] = snap[i];
+        return ev;
+    }
+    if (g && g->n_recently_moved > 0) {
+        ev.leg = 2; /* Global */
+        ev.n = g->n_recently_moved < RB_MAX_RECENTLY_MOVED
+                   ? g->n_recently_moved : RB_MAX_RECENTLY_MOVED;
+        for (int i = 0; i < ev.n; i++) ev.ids[i] = g->recently_moved[i];
+        return ev;
+    }
+    ev.leg = 3; /* None */
+    return ev;
+}
+
+static int rb_moved_source_new_format(const RbCondCtx *ctx, const Condition *c,
+                                      const char *source_zone, int target_pl,
+                                      int *out, int max) {
+    const struct GameState *g = ctx->g;
+    const char *dest_zone = rb_cond_str(c, RB_CF_DESTINATION);
+    int require_self_effect = 0, self_target = 0;
+    rb_cond_bool(c, RB_CF_SELF_EFFECT_ONLY, &require_self_effect);
+    rb_cond_bool(c, RB_CF_SELF_TARGET, &self_target);
+    RbMovedPoolEvidence ev = rb_preceding_moved_pool_evidence(ctx);
+    if (ev.n > 0) {
+        int from_tm[RB_MAX_RECENTLY_MOVED], n_from_tm = 0;
+        int tm_cids[RB_MAX_RECENTLY_MOVED], tm_strict[RB_MAX_RECENTLY_MOVED], n_tm_any = 0;
+        for (int i = 0; i < g->n_turn_movements; i++) {
+            const RbBatchMovement *m = &g->turn_movements[i];
+            int hit = 0;
+            for (int k = 0; k < ev.n; k++)
+                if (ev.ids[k] == m->moved_card_id) { hit = 1; break; }
+            if (!hit) continue;
+            if (rb_tm_event_matches(m, source_zone, dest_zone, self_target,
+                                    require_self_effect, target_pl, 1) &&
+                n_from_tm < RB_MAX_RECENTLY_MOVED)
+                from_tm[n_from_tm++] = m->moved_card_id;
+            int strict = rb_tm_event_matches(m, source_zone, dest_zone, self_target,
+                                             require_self_effect, target_pl, 0);
+            int slot = -1;
+            for (int k = 0; k < n_tm_any; k++)
+                if (tm_cids[k] == m->moved_card_id) { slot = k; break; }
+            if (slot >= 0) {
+                if (strict) tm_strict[slot] = 1;
+            } else if (n_tm_any < RB_MAX_RECENTLY_MOVED) {
+                tm_cids[n_tm_any] = m->moved_card_id;
+                tm_strict[n_tm_any] = strict;
+                n_tm_any++;
+            }
+        }
+        int result[RB_MAX_RECENTLY_MOVED], n_result = 0;
+        for (int i = 0; i < ev.n; i++) {
+            int cid = ev.ids[i];
+            int slot = -1;
+            for (int k = 0; k < n_tm_any; k++)
+                if (tm_cids[k] == cid) { slot = k; break; }
+            int keep;
+            if (slot >= 0) {
+                keep = tm_strict[slot];
+            } else {
+                /* M1d gate (movement.rs:359-386): a pooled id with no typed
+                   movement fact passes via Snapshot leg, empty turn log, or
+                   a live typed batch when no snapshot was recorded. */
+                int typed_hit = 0;
+                for (int j = 0; j < g->n_batch_movements; j++)
+                    if (g->batch_movements[j].moved_card_id == cid) { typed_hit = 1; break; }
+                keep = (ev.leg == 1) || (g->n_turn_movements == 0) ||
+                       (!ev.has_snapshot && typed_hit);
+            }
+            if (keep && n_result < RB_MAX_RECENTLY_MOVED)
+                result[n_result++] = cid;
+        }
+        int *chosen = n_from_tm > 0 ? from_tm : result;
+        int count = n_from_tm > 0 ? n_from_tm : n_result;
+        int copied = 0;
+        for (int i = 0; i < count && copied < max; i++) out[copied++] = chosen[i];
+        return copied;
+    } else if (g->n_turn_movements > 0) {
+        int copied = 0;
+        for (int i = 0; i < g->n_turn_movements && copied < max; i++) {
+            const RbBatchMovement *m = &g->turn_movements[i];
+            if (rb_tm_event_matches(m, source_zone, dest_zone, self_target,
+                                    require_self_effect, target_pl, 1))
+                out[copied++] = m->moved_card_id;
+        }
+        return copied;
+    }
+    return 0;
 }
 
 /* resolve_moved_cards_source: mirror card.rs:resolve_moved_cards_source.
@@ -2285,107 +2402,19 @@ int resolve_moved_cards_source(const RbCondCtx *ctx, const Condition *c,
     if (gv && gv->tag == RB_TAG_ARRAY && gv->arr_n > 0 && gv->arr[0].tag == RB_TAG_STR) group = gv->arr[0].s;
     int pl = target_player_idx(actor, c);
     int ids[RB_MAX_ZONE]; int n = 0;
-    int ec = 0;
     if (src && !strcmp(src, "those_cards")) {
         /* Mirror card.rs: source="those_cards" �� self.those_cards (cards moved by
             the immediately preceding move_cards action). */
         n = g->n_those_cards;
         for (int i = 0; i < n && i < RB_MAX_ZONE; i++) ids[i] = g->those_cards[i];
     } else if (src && (!strcmp(src, "preceding_moved") || !strcmp(src, "previous_moved_cards"))) {
-        /* Prefer the current entry's trigger snapshot (the moved set the
-           entry was queued WITH), exactly as get_group_card_count's moved
-           arm does below: the global recently_moved is cleared by the
-           drain after the causing ability resolves, so a queued watcher
-           evaluating its condition at execution time would read 0. */
-        const int16_t *ev = rb_entry_trigger_moved_cards(g, &ec);
-        if (ctx->moved_cards && ctx->moved_n > 0) {
-            /* movement.rs:149-184 -- the resolver's own Selection.moved_cards
-               comes FIRST: the cards THIS resolution moved. Without it a debut
-               that played its own card counted that placement (q242e read 20
-               for 19 members). */
-            n = ctx->moved_n;
-            for (int i = 0; i < n && i < RB_MAX_ZONE; i++) ids[i] = ctx->moved_cards[i];
-        } else if (ev && ec > 0) {
-            n = ec;
-            for (int i = 0; i < n && i < RB_MAX_ZONE; i++) ids[i] = ev[i];
-        } else {
-            n = g->n_recently_moved;
-            for (int i = 0; i < n && i < RB_MAX_ZONE; i++) ids[i] = g->recently_moved[i];
-        }
+        /* movement.rs:149-184 preceding_moved_pool_evidence. */
+        RbMovedPoolEvidence ev = rb_preceding_moved_pool_evidence(ctx);
+        n = ev.n < max ? ev.n : max;
+        for (int i = 0; i < n; i++) ids[i] = ev.ids[i];
     } else if (dst && *dst) {
-        /* movement.rs:149-184 preceding_moved_pool_evidence +
-           :301-399 moved_source_new_format. Rust's event_cards are either
-           ctx.moved_cards (resolver selection) or the enqueue snapshot of
-           recently_moved_cards (terminal, M1d-exempt); C approximates those
-           two facts with ctx->moved_cards + g->those_cards (the unscoped
-           Selection.moved_cards relay) and the entry's trigger_moved_cards
-           snapshot. Neither relay alone is complete: preferring those_cards
-           overwrote the 2nd/3rd Q358 Chika watchers' enqueue snapshot with
-           the first optional discard->under_member move; preferring ONLY the
-           snapshot dropped the earlier discard->hand cards C failed to carry
-           into the hanabiko scan's recently_moved. Pool both, tag the
-           snapshot leg, then apply Rust's turn-movement / M1d gate:
-             - `from_tm` (cards with a matching zone-transition fact) wins;
-             - otherwise `result` keeps cards with any typed fact plus the
-               snapshot leg (the live batch is cleared after the first
-               watcher resolves, Q358). */
-        int trigger_ids[RB_MAX_RECENTLY_MOVED];
-        int trigger_legs[RB_MAX_RECENTLY_MOVED]; /* 1 = enqueue snapshot */
-        int trigger_n = 0;
-        if (ctx->moved_cards && ctx->moved_n > 0)
-            for (int i = 0; i < ctx->moved_n; i++)
-                moved_evidence_add(trigger_ids, trigger_legs, &trigger_n, ctx->moved_cards[i], 0);
-        for (int i = 0; i < g->n_those_cards; i++)
-            moved_evidence_add(trigger_ids, trigger_legs, &trigger_n, g->those_cards[i], 0);
-        const int16_t *ev = rb_entry_trigger_moved_cards(g, &ec);
-        for (int i = 0; i < ec && ev; i++)
-            moved_evidence_add(trigger_ids, trigger_legs, &trigger_n, ev[i], 1);
-        if (trigger_n == 0)
-            for (int i = 0; i < g->n_recently_moved; i++)
-                moved_evidence_add(trigger_ids, trigger_legs, &trigger_n, g->recently_moved[i], 0);
-        int target_pl = pl;
-        RbZoneId destination = rb_zone_id_from_str(dst);
-        if (g->n_batch_movements > 0) {
-            int from_tm[RB_MAX_RECENTLY_MOVED]; int n_from_tm = 0;
-            int tm_any[RB_MAX_RECENTLY_MOVED];  int n_tm_any = 0;
-            for (int i = 0; i < trigger_n; i++) {
-                int cid = trigger_ids[i];
-                int hit_match = 0, hit_any = 0;
-                for (int j = 0; j < g->n_batch_movements; j++) {
-                    const RbBatchMovement *m = &g->batch_movements[j];
-                    if (m->moved_card_id != cid) continue;
-                    /* C's RbBatchMovement has no self_effect_only / target_id,
-                       so lenient and strict collapse to source/dest/player. */
-                    if ((!src || !*src || rb_zone_matches_source(m->source_zone, src)) &&
-                        m->cause_player_id == target_pl &&
-                        rb_zone_equivalent(m->dest_zone, destination)) {
-                        hit_match = 1; hit_any = 1;
-                    }
-                }
-                if (hit_match && n_from_tm < RB_MAX_RECENTLY_MOVED)
-                    from_tm[n_from_tm++] = cid;
-                if (hit_any && n_tm_any < RB_MAX_RECENTLY_MOVED)
-                    tm_any[n_tm_any++] = cid;
-            }
-            if (n_from_tm > 0) {
-                for (int i = 0; i < n_from_tm && n < max; i++) ids[n++] = from_tm[i];
-            } else {
-                for (int i = 0; i < trigger_n && n < max; i++) {
-                    int cid = trigger_ids[i];
-                    int in_any = 0;
-                    for (int j = 0; j < n_tm_any; j++)
-                        if (tm_any[j] == cid) { in_any = 1; break; }
-                    if (in_any || trigger_legs[i]) ids[n++] = cid;
-                }
-            }
-        } else {
-            for (int i = 0; i < trigger_n && n < max; i++) ids[n++] = trigger_ids[i];
-        }
-        if (getenv("RB_MOVE_DEBUG"))
-            fprintf(stderr, "[MOVED_SRC] cur=%d src=%s dst=%s those=%d snap=%d recent=%d batch=%d "
-                    "trigger_n=%d n=%d\n", g->queue.cur, src ? src : "-", dst ? dst : "-",
-                    g->n_those_cards, ec, g->n_recently_moved, g->n_batch_movements,
-                    trigger_n, n);
+        /* movement.rs:214-218,301-414 moved_source_new_format. */
+        n = rb_moved_source_new_format(ctx, c, src ? src : "", pl, ids, max < RB_MAX_ZONE ? max : RB_MAX_ZONE);
     } else {
         n = g->n_recently_moved;
         for (int i = 0; i < n && i < RB_MAX_ZONE; i++) ids[i] = g->recently_moved[i];

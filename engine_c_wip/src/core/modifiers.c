@@ -1178,6 +1178,17 @@ void rb_record_card_movement(GameState *g, int card_id, int from_zone, int to_zo
     }
     if (g->n_batch_movements < (int)(sizeof(g->batch_movements) / sizeof(g->batch_movements[0])))
         g->batch_movements[g->n_batch_movements++] = event;
+    /* modifiers.rs:3195: self.turn_movements.push(event.clone()) -- the
+       turn-wide typed log (cleared only at clear_card_movement_tracking).
+       Bounded sliding window drops the oldest on overflow, matching the
+       oldest-first scan Rust performs. */
+    if (g->n_turn_movements < RB_MAX_TURN_MOVEMENTS) {
+        g->turn_movements[g->n_turn_movements++] = event;
+    } else {
+        memmove(g->turn_movements, g->turn_movements + 1,
+                (RB_MAX_TURN_MOVEMENTS - 1) * sizeof(g->turn_movements[0]));
+        g->turn_movements[RB_MAX_TURN_MOVEMENTS - 1] = event;
+    }
     if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED) {
         g->recently_moved[g->n_recently_moved++] = card_id;
     } else {
@@ -1350,6 +1361,7 @@ void rb_clear_card_movement_tracking(GameState *g) {
     if (!g) return;
     rb_moved_this_turn_clear(g);
     g->n_batch_movements = 0;
+    g->n_turn_movements = 0; /* modifiers.rs:3472 turn_movements.clear() */
     g->n_cards_appeared_this_turn = 0;
     /* modifiers.rs:2014 — `self.card_appearance_source.clear();`
 
