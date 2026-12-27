@@ -465,14 +465,14 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
     const char *per_unit_type = NULL;
     const char *source = rb_effect_source_str(e), *destination = rb_effect_dest_str(e);
     const char *card_type = e->card_type_field[0] ? e->card_type_field : NULL;
-    { const char *v = rb_effect_extra(e, "any_number"); if (v && !strcmp(v, "true")) is_any_number = 1; }
-    { const char *v = rb_effect_extra(e, "self_target"); if (v && !strcmp(v, "true")) is_self_target = 1; }
-    { const char *v = rb_effect_extra(e, "per_unit"); if (v && !strcmp(v, "true")) per_unit = 1; }
-    { const char *v = rb_effect_extra(e, "per_unit_count"); if (v) per_unit_count = atoi(v); }
-    if (rb_effect_has_extra(e, "per_unit_type")) per_unit_type = rb_effect_extra(e, "per_unit_type");
-    if (rb_effect_has_extra(e, "source")) source = rb_effect_extra(e, "source");
-    if (rb_effect_has_extra(e, "destination")) destination = rb_effect_extra(e, "destination");
-    if (rb_effect_has_extra(e, "card_type")) card_type = rb_effect_extra(e, "card_type");
+    { if (rbe_any_number_int(e) == 1) is_any_number = 1; }
+    { if (rbe_self_target_int(e) == 1) is_self_target = 1; }
+    { if (rbe_per_unit_int(e) == 1) per_unit = 1; }
+    { const char *v = rbe_per_unit_count_str(e); if (v) per_unit_count = atoi(v); }
+    if (rbe_per_unit_type_has(e)) per_unit_type = rbe_per_unit_type_str(e);
+    if (rbe_source_has(e)) source = rbe_source_str(e);
+    if (rbe_destination_has(e)) destination = rbe_destination_str(e);
+    if (rbe_card_type_has(e)) card_type = rbe_card_type_str(e);
     /* data.c:968 — the decoded field `per_unit_count` is NEVER written to
        extras (vm.c stores it in e->per_unit_count), so the extra reader above
        alone always leaves pc=1. Rust's per_unit_count_any() reads the typed
@@ -587,7 +587,7 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
         return 0;
     }
 
-    const char *distinct = rb_effect_extra(e, "distinct");
+    const char *distinct = rbe_distinct_str(e);
     int dedupe = e->distinct_flag || (distinct &&
         (!strcmp(distinct, "card_name") || !strcmp(distinct, "true") ||
          !strcmp(distinct, "distinct")));
@@ -707,7 +707,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
     if (rb_ability_debug_enabled())
         fprintf(stderr, "[SEL_ENTER] action=%s src=%s or_ct='%s' ctype_field='%s' host=%d entries=%d cur=%d epid='%s' ecpid='%s'\n",
                 rb_effect_action_str(e) ? rb_effect_action_str(e) : "-", rb_effect_source_str(e) ? rb_effect_source_str(e) : "-",
-                rb_effect_extra(e, "or_card_types") ? rb_effect_extra(e, "or_card_types") : "-",
+                rbe_or_card_types_str(e) ? rbe_or_card_types_str(e) : "-",
                 e->card_type_field[0] ? e->card_type_field : "-", host_cid,
                 g->queue.n_entries, g->queue.cur,
                 (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) ? g->queue.entries[g->queue.cur].player_id : "?",
@@ -729,9 +729,9 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
        `count`/`card_type`/`condition`/`zone`: none are ever written to the
        extras table, so an extras read of them is permanently NULL. */
     const char *src   = (rb_effect_source_str(e) && *rb_effect_source_str(e)) ? rb_effect_source_str(e) : NULL;
-    const char *or_ct = rb_effect_extra(e, "or_card_types");
-    const char *chars = rb_effect_extra(e, "characters");
-    const char *group = rb_effect_extra(e, "group_names");
+    const char *or_ct = rbe_or_card_types_str(e);
+    const char *chars = rbe_characters_str(e);
+    const char *group = rbe_group_names_str(e);
     /* `card_type` is a TYPED field (vm.c:1120-1134), NOT an extras row: that
        branch `continue`s before the scalar tail, so the extras table never
        holds a `card_type` at all (measured: 0 of 2230 effects). Rust reads
@@ -800,7 +800,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
         return;
     }
     /* C6 keep-N-shuffle-rest */
-    if (rb_effect_extra(e, "keep_shuffle_under")) {
+    if (rbe_keep_shuffle_under_int(e) == 1) {
         rb_effect_both_hand_keep_shuffle_under(g, actor, e, host_cid);
         return;
     }
@@ -831,7 +831,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
        offered exactly one card even with ZERO waited opponent members.
        Rust then clamps: clamp_select_count (look.rs:617-629) returns None for
        a zero count, so NOTHING is offered and nothing moves. */
-    if (e->count < 0 && (rb_effect_extra(e, "reference") || rb_effect_extra(e, "count_type")))
+    if (e->count < 0 && (rbe_reference_has(e) || rbe_count_type_has(e)))
         cnt = rb_effect_count(g, actor, host_cid, e, 0);
     if (cnt <= 0) return;
     /* Rust's invariant: execute_effect always runs attached to a queue entry
@@ -897,7 +897,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
             /* look.rs:767-780: distinct-by-card-name dedupes the filtered pool
                by normalized name, keeping the first occurrence. Q359 then
                expands deck distinct-name selects to constituent granularity. */
-            const char *distinct_str = rb_effect_extra(e, "distinct");
+            const char *distinct_str = rbe_distinct_str(e);
             if (rb_distinct_info_is_distinct(distinct_str) && nm > 0) {
 #ifdef RB_PROFILE_TIGHT
                 RB_TIGHT_HEAP_ARRAY(int, qbuf_heap, RB_MAX_ZONE);
@@ -921,7 +921,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
                is g->selected_cards). Without it the SECOND Dazzling Game select
                re-offered the first pick, so the exclude_selected step could
                never pick the other Liella! member (parity_wave1a E3). */
-            const char *excl_sel = rb_effect_extra(e, "exclude_selected");
+            const char *excl_sel = rbe_exclude_selected_has(e) ? "1" : NULL;
             if (excl_sel && (!strcmp(excl_sel, "true") || !strcmp(excl_sel, "1"))) {
                 int w = 0;
                 for (int i = 0; i < nm; i++) {
@@ -944,9 +944,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
            every Aqours live (or, with a card_type filter, the wrong set).
            Rule 4.10.1: the success live card zone holds the live cards that
            succeeded during the game. */
-        if (rb_effect_extra(e, "same_name_from_success_zone") &&
-            (!strcmp(rb_effect_extra(e, "same_name_from_success_zone"), "true") ||
-             !strcmp(rb_effect_extra(e, "same_name_from_success_zone"), "1"))) {
+        if (rbe_same_name_from_success_zone_int(e) == 1) {
             /* 48 KB scratch, HEAP and allocated once (2026-12-23 RAM audit):
                as a local it made rb_effect_select_effect's measured frame
                53 880 B, above the Dreamcast's whole 32 KiB KOS main-thread
@@ -1021,7 +1019,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
             if (getenv("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[SEL_EMPTY] src=%s cnt=%d zn=%d group=%s ct=%s distinct=%s\n",
                         src ? src : "-", cnt, zn, group ? group : "-", ctype ? ctype : "-",
-                        rb_effect_extra(e, "distinct") ? rb_effect_extra(e, "distinct") : "-");
+                        rbe_distinct_str(e) ? rbe_distinct_str(e) : "-");
             return;
         }
         if (getenv("RB_MOVE_DEBUG"))
@@ -1038,7 +1036,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
            stage select (2 discarded, 1 eligible member) never prompted and the
            following blade gain had no selection. */
         {
-            const char *dist = rb_effect_extra(e, "distinct");
+            const char *dist = rbe_distinct_str(e);
             int distinct_sel = e->distinct_flag ||
                 (dist && strcmp(dist, "false") != 0 && strcmp(dist, "0") != 0);
             if (nm < cnt && distinct_sel) return;
@@ -1328,8 +1326,8 @@ void rb_effect_both_hand_keep_shuffle_under(GameState *g, int actor,
    card DB: every draw_until_count effect in cards/abilities.json (lines
    2791-2795 and 10523-10528) carries count == target_count. */
 static int draw_until_target_count(const AbilityEffect *e) {
-    const char *tc = rb_effect_extra(e, "target_count");
-    if (tc) return atoi(tc);
+    int tc = rbe_target_count_has(e) ? rbe_target_count_int(e) : 0;
+    if (tc) return tc;
     return e->count > 0 ? e->count : 0;  /* decoder-gap fallback, see above */
 }
 
@@ -1458,8 +1456,8 @@ void rb_effect_select_number(GameState *g, int actor, AbilityEffect *e) {
     rb_resolver_set_resume_eff(g, e);
     rb_resolver_set_actor(g, actor);
     rb_resolver_set_resume_host(g, g->activating_card >= 0 ? g->activating_card : rb_resolver_resume_host(g));
-    const char *hc = rb_effect_extra(e, "heart_color");
-    if (!hc) hc = rb_effect_extra(e, "heart_colors");
+    const char *hc = rbe_heart_color_str(e);
+    if (!hc) hc = rbe_heart_colors_str(e);
     g->queue.selected_heart_color = (int)rb_parse_heart_color(hc ? hc : "pink");
     char desc[160];
     snprintf(desc, sizeof(desc), "Choose a number: 1..%d, 67", max_cost);
@@ -1518,10 +1516,10 @@ int rb_resolve_gain_heart_color(GameState *g, int actor, AbilityEffect *e,
                                 const char **heart_colors, int n_colors,
                                 int heart_selection) {
     if (strcmp(resource, "heart") != 0 && strcmp(resource, "ハート") != 0) return -1;
-    if (n_colors == 0 && !heart_selection && rb_effect_extra(e, "heart_type") == NULL) return -1;
+    if (n_colors == 0 && !heart_selection && !rbe_heart_type_has(e)) return -1;
     const char *colors[8];
     int nc = 0;
-    const char *ht = rb_effect_extra(e, "heart_type");
+    const char *ht = rbe_heart_type_str(e);
     if (ht) colors[nc++] = ht;
     else for (int i = 0; i < n_colors && nc < 8; i++) colors[nc++] = heart_colors[i];
     if (nc == 0) {
