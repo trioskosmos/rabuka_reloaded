@@ -48,6 +48,8 @@ SRCS = saturn_main.c \
 	src/ability/ability_queue.c \
 	src/ability/dynamic_count.c \
 	src/ability/util.c \
+	src/ability/per_unit.c \
+	src/ability/util.c \
 	src/ability/cost.c \
 	src/ability/compound.c \
 	src/ability/resolver.c \

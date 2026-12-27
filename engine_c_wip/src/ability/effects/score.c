@@ -1,4 +1,5 @@
 #include "rabuka.h"
+#include "../per_unit.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -39,83 +40,11 @@ static int sc_is_true(const char *v) {
     return v && (!strcmp(v, "true") || !strcmp(v, "1"));
 }
 
-#ifdef RB_PROFILE_TIGHT
-static uint32_t sc_fnv1a32(const char *s) {
-    uint32_t h = 2166136261u;
-    for (const unsigned char *p = (const unsigned char *)s; *p; p++)
-        h = (h ^ (uint32_t)*p) * 16777619u;
-    return h;
-}
-#endif
-
 /* The host card currently resolving: score.rs reads gs.activating_card for the
    per-unit count pool and self.activating_card_id for the self_target
    recipient test. Both are the same card in the C queue model. */
 static int sc_host(const GameState *g) {
     return g->queue.resume_host >= 0 ? g->queue.resume_host : g->activating_card;
-}
-
-/* Does decoded card `c` print a heart of colour `col` (0..7) in its BASE or
-   NEED heart map? Mirrors util.rs::card_matches_heart_colors (util.rs:1089-1109)
-   and the util.rs:2616-2622 half of the `heart_colors` per-unit count. Both
-   Rust spellings read `card.base_heart` and `card.need_heart` and NEVER the
-   blade map, so a colour a member carries only as a blade heart must not
-   satisfy either. The C Card lays the three heart maps out as
-   [0, num_base) = base_heart, [num_base, num_base+num_blade) = blade_heart,
-   [num_base+num_blade, n_hearts) = need_heart, so the blade span is skipped.
-   util.rs:1097 `get_card(id).is_none_or(..)` means an UNDECODABLE card
-   satisfies the colour test; that is what the `return 1` below reproduces.
-   Rule 2.9 makes base hearts a member's hearts (2.9.3) and Rule 2.11 makes
-   need hearts the live card's requirement (2.11.1); both are heart maps,
-   while blade hearts (Rule 2.7) are a yell-time resource, not a heart. */
-static int card_has_heart_color(int cid, int col) {
-    Card c; if (!rb_decode_card_by_index((uint32_t)cid, &c)) return 1;
-    int blade_end = c.num_base + c.num_blade;
-    int r = 0;
-    for (int i = 0; i < c.n_hearts; i++) {
-        if ((int)c.heart_color[i] != col || c.heart_count[i] <= 0) continue;
-        if (i < c.num_base || i >= blade_end) { r = 1; break; }
-    }
-    rb_free_card(&c);
-    return r;
-}
-
-/* Comma / space / ideographic-comma separated list of colour names -> indices. */
-static int sc_parse_colors(const char *s, int *out, int max) {
-    if (!s || !*s) return 0;
-    char buf[256]; strncpy(buf, s, sizeof(buf) - 1); buf[sizeof(buf) - 1] = 0;
-    char *tok = strtok(buf, ",、 ");
-    int n = 0;
-    while (tok && n < max) {
-        /* predicates.rs:944-985 matches HeartColor IDENTITY against the
-           base/need HeartMap keys -- bucketing here renamed BAll to Heart00. */
-        out[n++] = (int)rb_parse_heart_color(tok);
-        tok = strtok(NULL, ",、 ");
-    }
-    return n;
-}
-
-/* Rust `AbilityEffect::group_name()` (core/card.rs:2462) = group_names.first();
-   the decoder flattens group_names into one comma-joined extra. */
-static const char *sc_group_name_first(const char *group_names, char *buf, size_t bufsz) {
-    if (!group_names || !*group_names) return NULL;
-    const char *comma = strchr(group_names, ',');
-    size_t len = comma ? (size_t)(comma - group_names) : strlen(group_names);
-    if (!buf || bufsz == 0) return group_names;
-    if (len >= bufsz) len = bufsz - 1;
-    memcpy(buf, group_names, len);
-    buf[len] = '\0';
-    return buf;
-}
-
-/* OR semantics over the list, i.e. util.rs::card_matches_heart_colors. */
-static int heart_color_matches(int cid, const char *hc) {
-    if (!hc || !*hc) return 1;
-    int colors[8];
-    int n = sc_parse_colors(hc, colors, 8);
-    for (int i = 0; i < n; i++)
-        if (card_has_heart_color(cid, colors[i])) return 1;
-    return 0;
 }
 
 /* score.rs:195-202 / :212-219 / :344-351 — util::CardFilter::from_effect(effect)
@@ -135,7 +64,7 @@ static void sc_build_filter(const AbilityEffect *e, RbCardFilter *f, int exclude
        first. `group` is not a key on any decoded effect, so that fallback was
        always dead. */
     char gbuf[128];
-    const char *g = sc_group_name_first(rb_effect_extra(e, "group_names"), gbuf, sizeof gbuf);
+    const char *g = rb_group_name_first(rb_effect_extra(e, "group_names"), gbuf, sizeof gbuf);
     if (g && *g) {
         strncpy(f->group, g, sizeof f->group - 1);
         f->group[sizeof f->group - 1] = 0;
@@ -203,233 +132,6 @@ static int sc_zone_cards(const RbPlayer *P, const char *zone, int *out, int max)
         return n;
     }
     return -1;
-}
-
-/* util.rs:2398 apply_distinct_filter — duplicate names collapse to one unit. */
-static int sc_apply_distinct(int *ids, int n) {
-#ifdef RB_PROFILE_TIGHT
-    /* FNV-1a hashes on stack (320 B) instead of a 7,680 B heap string table:
-       that table never fit in the Genesis heap, failed every call, and forced
-       SGDK MEM_pack() on every subsequent miss. Same hash-dedupe shape as
-       ScPerUnitFilter.seen below. */
-    uint32_t seen_h[RB_MAX_ZONE];
-    int nseen = 0, kept = 0;
-    for (int i = 0; i < n; i++) {
-        Card c;
-        char key[96];
-        if (rb_decode_card_by_index((uint32_t)ids[i], &c)) {
-            rb_card_normalize_name(c.name ? c.name : "", key, sizeof key);
-            rb_free_card(&c);
-        } else {
-            key[0] = 0;
-        }
-        uint32_t h = sc_fnv1a32(key);
-        int dup = 0;
-        for (int s = 0; s < nseen; s++)
-            if (seen_h[s] == h) { dup = 1; break; }
-        if (dup) continue;
-        if (nseen < RB_MAX_ZONE) seen_h[nseen++] = h;
-        ids[kept++] = ids[i];
-    }
-    return kept;
-#else
-    /* 48 KB scratch, HEAP and allocated once (2026-12-23 RAM audit): as a
-       local it made this frame 49 472 B, above the Dreamcast's whole 32 KiB
-       KOS main-thread stack. Single-threaded, no self re-entry. */
-    static char (*seen)[96];
-    if (!seen) {
-        seen = (char (*)[96])rb_malloc(sizeof(char[96]) * RB_MAX_ZONE);
-        if (!seen) return n;   /* OOM: keep every id rather than drop them */
-    }
-    int nseen = 0, kept = 0;
-    for (int i = 0; i < n; i++) {
-        Card c;
-        char key[96];
-        if (rb_decode_card_by_index((uint32_t)ids[i], &c)) {
-            rb_card_normalize_name(c.name ? c.name : "", key, sizeof key);
-            rb_free_card(&c);
-        } else {
-            key[0] = 0;
-        }
-        int dup = 0;
-        for (int s = 0; s < nseen; s++)
-            if (!strcmp(seen[s], key)) { dup = 1; break; }
-        if (dup) continue;
-        if (nseen < RB_MAX_ZONE) {
-            snprintf(seen[nseen], sizeof seen[0], "%s", key);
-            nseen++;
-        }
-        ids[kept++] = ids[i];
-    }
-    return kept;
-#endif
-}
-
-/* util.rs:2305-2429 resolve_per_unit_count, restricted to the feature set a
-   modify_score effect can carry (group / card_type / need_heart_total /
-   exclude_self / distinct / heart_colors / state). */
-static int score_per_unit_count(const GameState *gs, int pl, const RbCardFilter *filter,
-                                const char *zone, const char *heart_colors,
-                                const char *per_unit_heart_colors,
-                                const char *state_filter,
-                                const char *per_unit_source) {
-    const RbPlayer *P = &gs->p[pl];
-
-    /* score.rs:130-138 -- 「これによりウェイトにしたメンバー1人につき」 counts
-       the members waited BY THIS COST (last_cost_waited_members), not a stage
-       tally: a non-虹ヶ咲 member on stage must not inflate the count. */
-    if (per_unit_source && !strcmp(per_unit_source, "this_cost_waited"))
-        return gs->n_last_cost_waited_members;
-
-    /* score.rs:52-100 / :169-173 -- 「余剰ハートの heart02 2つにつき」 counts
-       SURPLUS HEARTS, which are not cards: no zone tally can see them. The
-       per-colour breakdown lives on the performance snapshot written before
-       ライブ成功時 abilities fire -- the same source count_surplus_heart reads
-       (condition.c, Rust card_count.rs:1826-1842). Without a colour filter the
-       engine's own surplus counters are the source of truth (score.rs:95-99).
-       A colour filter with no snapshot is NOT silently widened to all colours;
-       it fails CLOSED at 0 with the same reasoning as score.rs:66-73.
-       Q174: the official ruling reads surplus hearts from that same snapshot source. */
-    if (zone && !strcmp(zone, "surplus_heart")) {
-        int colors[8];
-        int ncol = sc_parse_colors(per_unit_heart_colors, colors, 8);
-        if (ncol > 0) {
-            if (!gs->live_surplus_ready_this_turn) return 0;
-            for (int si = 0; si < gs->n_snapshots; si++) {
-                if (gs->snapshots[si].player != pl) continue;
-                int total = 0;
-                for (int c = 0; c < ncol; c++)
-                    total += gs->snapshots[si].surplus_per_color[colors[c]];
-                return total;
-            }
-            return 0;
-        }
-        return (pl == 0) ? gs->self_live_surplus_count
-                         : gs->opponent_live_surplus_count;
-    }
-
-    /* score.rs:174-178 -- `paid_energy` is the generic 「Nつにつき」 counter
-       applied to an ENERGY cost: the energy paid in the current cost step
-       (mods.last_cost_energy_count, accumulated by payment.rs:402). Falling
-       into sc_zone_cards' unknown branch returned 1, so 「4つにつき」 always
-       gave 1/4 of a unit. */
-    if (zone && !strcmp(zone, "paid_energy")) {
-        if (getenv("RB_MOVE_DEBUG"))
-            fprintf(stderr, "[PER_UNIT_paid_energy] last_cost_energy_count=%d\n",
-                    gs->mods.last_cost_energy_count);
-        return gs->mods.last_cost_energy_count;
-    }
-
-    /* util.rs:2320-2344 — per_unit_type "heart_colors" counts the DISTINCT
-       heart colours carried by stage members that pass the filter. */
-    if (zone && !strcmp(zone, "heart_colors")) {
-        int colors[8];
-        int ncol = sc_parse_colors(heart_colors, colors, 8);
-        if (ncol == 0) return 0;
-        int stage[RB_STAGE_SIZE]; int ns = 0;
-        for (int i = 0; i < RB_STAGE_SIZE; i++)
-            if (P->stage[i] != RB_EMPTY_SLOT) stage[ns++] = P->stage[i];
-        int found[8]; memset(found, 0, sizeof found);
-        for (int i = 0; i < ns; i++) {
-            if (!sc_matches(filter, stage[i])) continue;
-            for (int c = 0; c < ncol; c++)
-                if (card_has_heart_color(stage[i], colors[c])) found[colors[c]] = 1;
-        }
-        int r = 0;
-        for (int c = 0; c < 8; c++) r += found[c];
-        return r;
-    }
-
-    /* score.rs:154-168 -- the UNION of the stage and the reveal buffer
-       (「自分のステージのメンバーとエールにより公開された自分のメンバーカード
-       の中にある、名前の異なる…1人につき」). The filter's `distinct` keeps one
-       unit per NAME across both halves. Without this arm the zone spelling fell
-       into sc_zone_cards' unknown branch (return 1), so the count was always
-       one unit however many members qualified. */
-    if (zone && !strcmp(zone, "stage_and_revealed_cards")) {
-        int pool[RB_MAX_ZONE]; int np = 0;
-        for (int i = 0; i < RB_STAGE_SIZE && np < RB_MAX_ZONE; i++)
-            if (P->stage[i] != RB_EMPTY_SLOT) pool[np++] = P->stage[i];
-        for (int i = 0; i < gs->n_revealed && np < RB_MAX_ZONE; i++) {
-            if (rb_revealed_owner_at(gs, i) != pl) continue;
-            pool[np++] = gs->revealed_cards[i];
-        }
-        int keep2[RB_MAX_ZONE]; int nk2 = 0;
-        for (int i = 0; i < np; i++) {
-            if (!sc_matches(filter, pool[i])) continue;
-            if (heart_colors && *heart_colors &&
-                !heart_color_matches(pool[i], heart_colors)) continue;
-            keep2[nk2++] = pool[i];
-        }
-        if (filter->distinct) nk2 = sc_apply_distinct(keep2, nk2);
-        return nk2;
-    }
-
-    /* score.rs:225-227 — the つ counter is the energy paid by the current cost
-       step (mods.last_cost_energy_count, game_modifiers.rs:352). */
-    if (zone && !strcmp(zone, "つ")) return gs->mods.last_cost_energy_count;
-
-    /* util.rs:2350-2357 — "枚" is under_member only when the filter already
-       pins card_type to member_card, otherwise it counts hand cards. */
-    const char *eff_zone = zone;
-    if (zone && !strcmp(zone, "枚"))
-        eff_zone = (filter->card_type[0] && !strcmp(filter->card_type, "member_card"))
-                 ? "under_member" : "hand";
-
-    /* score.rs:151-153 -- 「エールにより公開された自分のカードの中にある…」
-       counts the REVEAL buffer through the same filter. The C had no arm for
-       it, so the zone fell into sc_zone_cards' unknown branch and the count
-       read as one unit (shiki max_repeats cases measured 0). */
-    if (zone && !strcmp(zone, "revealed_cards")) {
-        int keep[RB_MAX_ZONE]; int nk = 0;
-        for (int i = 0; i < gs->n_revealed && nk < RB_MAX_ZONE; i++) {
-            if (rb_revealed_owner_at(gs, i) != pl) continue;
-            int cid = gs->revealed_cards[i];
-            if (!sc_matches(filter, cid)) continue;
-            if (heart_colors && *heart_colors &&
-                !heart_color_matches(cid, heart_colors)) continue;
-            keep[nk++] = cid;
-        }
-        if (filter->distinct) nk = sc_apply_distinct(keep, nk);
-        return nk;
-    }
-
-    int ids[RB_MAX_ZONE];
-    int n = sc_zone_cards(P, eff_zone, ids, RB_MAX_ZONE);
-    if (n < 0) return 1;                       /* util.rs:2363 _ => return 1 */
-    if (n == 0) return 0;
-
-    /* util.rs:2404-2413 — the state filter only applies to stage cards. */
-    if (state_filter && eff_zone && !strcmp(eff_zone, "stage")) {
-        int kept = 0;
-        for (int i = 0; i < n; i++) {
-            const char *ori = rb_mods_get_orientation((RbMods *)&gs->mods, ids[i]);
-            if (!rb_orientation_matches_state(ori, state_filter)) continue;
-            ids[kept++] = ids[i];
-        }
-        n = kept;
-    }
-
-    int keep[RB_MAX_ZONE];
-    if (!heart_colors || !*heart_colors) {
-        /* util.rs:2416 count_matching_distinct(cards, db, filter, is_stage) */
-        int nk = 0;
-        for (int i = 0; i < n; i++)
-            if (sc_matches(filter, ids[i]))
-                keep[nk++] = ids[i];
-        n = nk;
-    } else {
-        /* util.rs:2418-2427 */
-        int nk = 0;
-        for (int i = 0; i < n; i++) {
-            if (!sc_matches(filter, ids[i])) continue;
-            if (!heart_color_matches(ids[i], heart_colors)) continue;
-            keep[nk++] = ids[i];
-        }
-        n = nk;
-    }
-    if (filter->distinct) n = sc_apply_distinct(keep, n);
-    return n;
 }
 
 /* score.rs:219-223 — per_unit_type "heart_colors" wins; otherwise `location`
@@ -588,7 +290,7 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
         int effective_value = value;
         if (per_unit) {
             const char *zone = sc_per_unit_zone(e);
-            int matching_count = score_per_unit_count(gs, owner, &sf, zone,
+            int matching_count = rb_score_per_unit_count(gs, owner, &sf, zone,
                                                       heart_colors,
                                                       rb_effect_extra(e, "per_unit_heart_colors"),
                                                       state_filter,
@@ -638,7 +340,7 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
     int final_value = value;
     if (per_unit) {
         const char *zone = sc_per_unit_zone(e);
-        int matching_count = score_per_unit_count(gs, owner, &sf, zone,
+        int matching_count = rb_score_per_unit_count(gs, owner, &sf, zone,
                                                   heart_colors,
                                                   rb_effect_extra(e, "per_unit_heart_colors"),
                                                   state_filter,
@@ -911,7 +613,7 @@ int rb_execute_modify_required_hearts(GameState *gs, int actor, AbilityEffect *e
        first. `group` is not a key on any decoded effect, so reading it first
        was a dead key that also shadowed the real one. */
     char grp_buf[128];
-    const char *group = sc_group_name_first(rb_effect_extra(e, "group_names"),
+    const char *group = rb_group_name_first(rb_effect_extra(e, "group_names"),
                                             grp_buf, sizeof grp_buf);
     const char *location = rb_effect_extra(e, "location");
     const char *timing_condition = rb_effect_extra(e, "timing_condition");
@@ -923,10 +625,10 @@ int rb_execute_modify_required_hearts(GameState *gs, int actor, AbilityEffect *e
     const char *original_operator = rb_effect_extra(e, "original_operator");
     int exclude_self = sc_is_true(rb_effect_extra(e, "exclude_self"));
     int self_target = (!strcmp(e->self_target_field, "true") || sc_is_true(rb_effect_extra(e, "self_target"))) ? 1 : 0;
-    int exc_colors[8]; int n_exc = sc_parse_colors(rb_effect_extra(e, "exclude_heart_colors"), exc_colors, 8);
+    int exc_colors[8]; int n_exc = rb_parse_color_list(rb_effect_extra(e, "exclude_heart_colors"), exc_colors, 8);
     int max_flag = sc_is_true(rb_effect_extra(e, "max"));
     int repeat_limit = e->repeat_limit;
-    int pu_colors[8]; int n_pu = sc_parse_colors(rb_effect_extra(e, "per_unit_heart_colors"), pu_colors, 8);
+    int pu_colors[8]; int n_pu = rb_parse_color_list(rb_effect_extra(e, "per_unit_heart_colors"), pu_colors, 8);
     int is_distinct = (e->distinct_flag != 0);
     int act = sc_host(gs);
 
@@ -1068,7 +770,7 @@ int rb_execute_modify_required_hearts(GameState *gs, int actor, AbilityEffect *e
     }
 
     /* Resolve colours (default heart00) and apply per-colour modifiers. */
-    int colors[8]; int ncol = sc_parse_colors(rb_effect_extra(e, "heart_colors"), colors, 8);
+    int colors[8]; int ncol = rb_parse_color_list(rb_effect_extra(e, "heart_colors"), colors, 8);
     if (ncol == 0) { colors[0] = 0; ncol = 1; }
     int per_color_value = value;
     for (int ci = 0; ci < ncol; ci++) {
@@ -1184,7 +886,7 @@ int rb_execute_modify_required_hearts_success(GameState *gs, int actor, AbilityE
               : !strcmp(operation, "decrease") ? -value : 0;
     if (delta == 0) return 0;
 
-    int colors[8]; int ncol = sc_parse_colors(heart_colors, colors, 8);
+    int colors[8]; int ncol = rb_parse_color_list(heart_colors, colors, 8);
     if (ncol == 0) { for (int i = 0; i < 7; i++) colors[i] = i; ncol = 7; }
 
     for (int i = 0; i < nids; i++) {

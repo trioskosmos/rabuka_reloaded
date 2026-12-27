@@ -1,4 +1,5 @@
 #include "rabuka.h"
+#include "../per_unit.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -254,86 +255,6 @@ static void draw_push_rule_log(const GameState *g, const char *source,
     rb_log_push_verdict(line, "rule_log", 1);
 }
 
-/* Mirrors util::calculate_per_unit_multiplier's stage_count closure
-   (util.rs:2284-2297): occupied stage slots, filtered by orientation. A card
-   with NO orientation modifier only matches state == "active"
-   (`orientation.map_or(state == "active", |o| o == state)`).
-   Rule 4.3.2: a card's orientation state is exactly one of active / wait. */
-static int draw_stage_count_with_state(const GameState *g, const RbPlayer *P,
-                                       const char *state) {
-    int c = 0;
-    for (int i = 0; i < RB_STAGE_SIZE; i++) {
-        int cid = P->stage[i];
-        if (cid == RB_EMPTY_SLOT) continue;
-        if (state) {
-            const char *o = rb_mods_get_orientation((RbMods *)&g->mods, cid);
-            if (o) { if (strcmp(o, state) != 0) continue; }
-            else if (strcmp(state, "active") != 0) continue;
-        }
-        c++;
-    }
-    return c;
-}
-
-/* Mirrors util/per_unit.rs::CountSource::MemberWithEnergyUnder:
-   stage members (non-empty slots) whose group matches ANY name in the
-   comma-joined group_names extra, with at least one ENERGY card under.
-   `state_filter` is ignored by this arm (per_unit.rs:104). */
-static int draw_member_with_energy_under(const RbPlayer *P, const char *group_csv) {
-    char gbuf[64];
-    const char *names[4];
-    int nnames = 0;
-    if (group_csv && *group_csv) {
-        strncpy(gbuf, group_csv, sizeof(gbuf) - 1);
-        gbuf[sizeof(gbuf) - 1] = '\0';
-        char *p = gbuf;
-        while (*p && nnames < 4) {
-            names[nnames++] = p;
-            char *comma = strchr(p, ',');
-            if (!comma) break;
-            *comma = '\0';
-            p = comma + 1;
-        }
-    }
-    int n = 0;
-    for (int s = 0; s < RB_STAGE_SIZE; s++) {
-        int cid = P->stage[s];
-        if (cid == RB_EMPTY_SLOT) continue;
-        if (!rb_card_matches_any_group(cid, names, nnames)) continue;
-        int has_energy = 0;
-        for (int j = 0; j < P->under_cards[s].n; j++) {
-            if (rb_card_is_energy(P->under_cards[s].cards[j])) { has_energy = 1; break; }
-        }
-        if (has_energy) n++;
-    }
-    return n;
-}
-
-/* Mirrors util::calculate_per_unit_multiplier (util.rs:2274-2313). */
-static int draw_per_unit_multiplier(const GameState *g, const RbPlayer *P,
-                                    const char *per_unit_type, const char *state,
-                                    const char *group_csv) {
-    if (!per_unit_type) return 1;
-    if (!strcmp(per_unit_type, "member") || !strcmp(per_unit_type, "人") ||
-        !strcmp(per_unit_type, "members"))
-        return draw_stage_count_with_state(g, P, state);
-    if (!strcmp(per_unit_type, "member_with_energy_under") ||
-        !strcmp(per_unit_type, "energy_under_member"))
-        return draw_member_with_energy_under(P, group_csv);
-    if (!strcmp(per_unit_type, "hand") || !strcmp(per_unit_type, "card") ||
-        !strcmp(per_unit_type, "枚"))
-        return P->hand.n;
-    if (!strcmp(per_unit_type, "energy")) return P->energy.n;
-    if (!strcmp(per_unit_type, "live_card_zone")) return P->live.n;
-    if (!strcmp(per_unit_type, "discard")) return P->discard.n;
-    if (!strcmp(per_unit_type, "under_member") || !strcmp(per_unit_type, "下")) {
-        int n = 0;
-        for (int s = 0; s < RB_STAGE_SIZE; s++) n += P->under_cards[s].n;
-        return n;
-    }
-    return 1;
-}
-
 /* ── Core draw (mirrors draw.rs::draw_cards_for_player) ──────────────────── */
 
 /* Rule 5.6.1: a 'draw 1' instruction moves the top card of the main deck to the
@@ -541,7 +462,7 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
 
     /* Pull extra fields */
     int is_any_number = 0, is_self_target = 0, per_unit = 0, per_unit_count = 1;
-    const char *per_unit_type = NULL, *per_unit_source = NULL;
+    const char *per_unit_type = NULL;
     const char *source = rb_effect_source_str(e), *destination = rb_effect_dest_str(e);
     const char *card_type = e->card_type_field[0] ? e->card_type_field : NULL;
     { const char *v = rb_effect_extra(e, "any_number"); if (v && !strcmp(v, "true")) is_any_number = 1; }
@@ -549,7 +470,6 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
     { const char *v = rb_effect_extra(e, "per_unit"); if (v && !strcmp(v, "true")) per_unit = 1; }
     { const char *v = rb_effect_extra(e, "per_unit_count"); if (v) per_unit_count = atoi(v); }
     if (rb_effect_has_extra(e, "per_unit_type")) per_unit_type = rb_effect_extra(e, "per_unit_type");
-    if (rb_effect_has_extra(e, "per_unit_source")) per_unit_source = rb_effect_extra(e, "per_unit_source");
     if (rb_effect_has_extra(e, "source")) source = rb_effect_extra(e, "source");
     if (rb_effect_has_extra(e, "destination")) destination = rb_effect_extra(e, "destination");
     if (rb_effect_has_extra(e, "card_type")) card_type = rb_effect_extra(e, "card_type");
@@ -594,98 +514,14 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
         return g->last_draw_count;
     }
 
-    /* per_unit multiplier (mirrors execute_draw::final_count) */
+    /* per_unit multiplier (mirrors execute_draw::final_count; the canonical
+       DRAW_PROFILE arms live in src/ability/per_unit.c). */
     if (per_unit) {
-        int multiplier = 1;
-        if (per_unit_source && !strcmp(per_unit_source, "this_cost_waited")) {
-            /* 「これにより…ウェイト状態にしたメンバー1人につき」 (draw.rs:422-425):
-               the tracked list of members THIS cost waited replaces the whole
-               stage wait scan. */
-            multiplier = g->n_last_cost_waited_members;
-        } else if (per_unit_type && !strcmp(per_unit_type, "discard")) {
-            /* Rust (draw.rs:403-414): resolve_discard_per_unit_count counts the
-               tracked moved cards through the effect's own CardFilter and falls
-               back to last_cost_discard_count, then divides by per_unit_count.
-               The C kept only the raw moved count, so a group/type/property
-               filter on the clause counted every card in the batch (full_round
-               A5: a μ's member was drawn for). */
-            int disc;
-            if (g->n_recently_moved > 0) {
-#ifdef RB_PROFILE_TIGHT
-                RB_TIGHT_HEAP_VAR(RbCardFilter, pf_heap);
-                if (!pf_heap) return 0;
-#define pf (*pf_heap)
-#else
-                RbCardFilter pf;
-#endif
-                rb_effect_filter_subset(e, &pf);
-                disc = rb_count_matching_filter(&pf, g->recently_moved, g->n_recently_moved);
-#ifdef RB_PROFILE_TIGHT
-#undef pf
-#endif
-            } else {
-                disc = g->mods.last_cost_discard_count;
-            }
-            /* deck.rs:32-41 scale_per_unit_draw_count divides the reservoir
-               AFTER resolve_per_unit_matching_count, so keep the raw count
-               here and apply the divisor once at the final scale below. */
-            multiplier = disc;
-        } else {
-            /* util::calculate_per_unit_multiplier (util.rs:2274-2313), with
-               effect.state as the orientation filter for member counts.
-               Rust (deck.rs:238) passes `player`, which is the value of
-               `gs.resolve_target_player_mut(target)` resolved at deck.rs:230 --
-               NOT the actor. So a per_unit draw with target="opponent" counts
-               the OPPONENT's zone. Resolving the same way here; the multiplier
-               must be read off the same player the cards are drawn for. */
-            int pu_target = actor;
-            RbPlayer *resolved = rb_resolve_target_player_mut(g, e->target);
-            if (resolved) pu_target = (int)(resolved - g->p);
-            const char *pu_group = rb_effect_extra(e, "group_names");
-            if (per_unit_type && (!strcmp(per_unit_type, "member") ||
-                                  !strcmp(per_unit_type, "members")) &&
-                pu_group && pu_group[0]) {
-                /* util/per_unit.rs:556-588 GroupedStageMembers (DRAW_PROFILE,
-                   ahead of UnfilteredMultiplier): 「自分のステージにいるほかの
-                   『CYaRon！』のメンバー1人につき」 counts stage members that
-                   match ANY group in group_names, with state + exclude_self
-                   applied against activating_card. C previously fell through
-                   to RawZoneCount and counted ALL 3 stage cards (7x chika_
-                   pb2_010_* PF 0,1 cluster). */
-                char gbuf[128];
-                snprintf(gbuf, sizeof gbuf, "%s", pu_group);
-                const char *names[8];
-                int nnames = 0;
-                char *gp = gbuf;
-                while (*gp && nnames < 8) {
-                    names[nnames++] = gp;
-                    char *comma = strchr(gp, ',');
-                    if (!comma) break;
-                    *comma = '\0';
-                    gp = comma + 1;
-                }
-                const char *ex = rb_effect_extra(e, "exclude_self");
-                int excl = ex && !strcmp(ex, "true");
-                const char *state = rb_effect_extra(e, "state");
-                int n = 0;
-                for (int s = 0; s < RB_STAGE_SIZE; s++) {
-                    int cid = g->p[pu_target].stage[s];
-                    if (cid == RB_EMPTY_SLOT) continue;
-                    if (excl && cid == g->activating_card) continue;
-                    if (state) {
-                        const char *o = rb_mods_get_orientation((RbMods *)&g->mods, cid);
-                        if (o) { if (strcmp(o, state) != 0) continue; }
-                        else if (strcmp(state, "active") != 0) continue;
-                    }
-                    if (!rb_card_matches_any_group(cid, names, nnames)) continue;
-                    n++;
-                }
-                multiplier = n;
-            } else {
-                multiplier = draw_per_unit_multiplier(g, &g->p[pu_target], per_unit_type,
-                                                      rb_effect_extra(e, "state"), pu_group);
-            }
-        }
+        int pu_target = actor;
+        RbPlayer *resolved = rb_resolve_target_player_mut(g, e->target);
+        if (resolved) pu_target = (int)(resolved - g->p);
+        int multiplier = rb_draw_per_unit_matching_count(
+            g, pu_target, e, g->mods.last_cost_discard_count);
         /* deck.rs:32-41 scale_per_unit_draw_count: `discard` and `energy` are
            whole-group reservoirs (「自分のエネルギー6枚につき」 divides by 6),
            every other per-unit type multiplies by per_unit_count. */
