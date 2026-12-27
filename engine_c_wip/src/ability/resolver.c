@@ -33,6 +33,7 @@ void rb_resolver_state_reset(RbResolverState *r) {
     r->carried.order_player = -1;
     r->carried.order_actor = -1;
     r->look.look_owner = -1;
+    r->draw.self_id = -1;
 }
 void rb_resolver_handoff_to_entry(GameState *g, int entry_idx) {
     if (!g || entry_idx < 0 || entry_idx >= RB_QUEUE_DEPTH) return;
@@ -95,6 +96,63 @@ void rb_resolver_look_reset(GameState *g) {
     if (!r) return;
     r->look.look_owner = -1;
     r->look.after_look = NULL;
+}
+int rb_resolver_draw_count(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->draw.count : 0;
+}
+void rb_resolver_set_draw_count(GameState *g, int count) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->draw.count = count;
+}
+int rb_resolver_draw_target(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->draw.target : 0;
+}
+void rb_resolver_set_draw_target(GameState *g, int target) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->draw.target = target;
+}
+const char *rb_resolver_draw_source(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->draw.source : "";
+}
+void rb_resolver_set_draw_source(GameState *g, const char *source) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!r) return;
+    r->draw.source[0] = '\0';
+    if (source && *source)
+        snprintf(r->draw.source, sizeof(r->draw.source), "%s", source);
+}
+const char *rb_resolver_draw_dest(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->draw.dest : "";
+}
+void rb_resolver_set_draw_dest(GameState *g, const char *dest) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!r) return;
+    r->draw.dest[0] = '\0';
+    if (dest && *dest)
+        snprintf(r->draw.dest, sizeof(r->draw.dest), "%s", dest);
+}
+const char *rb_resolver_draw_ctype(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->draw.ctype : "";
+}
+void rb_resolver_set_draw_ctype(GameState *g, const char *ctype) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!r) return;
+    r->draw.ctype[0] = '\0';
+    if (ctype && *ctype)
+        snprintf(r->draw.ctype, sizeof(r->draw.ctype), "%s", ctype);
+}
+int rb_resolver_draw_self_id(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->draw.self_id : -1;
+}
+void rb_resolver_set_draw_self_id(GameState *g, int self_id) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->draw.self_id = self_id;
 }
 
 /* ── R3f: ONE per-resolution moved-card carrier ──

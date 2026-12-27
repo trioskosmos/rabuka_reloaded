@@ -1838,6 +1838,15 @@ typedef struct RbResolverLook {
     AbilityEffect *after_look;
 } RbResolverLook;
 
+typedef struct RbResolverDraw {
+    int count;
+    int target;
+    char source[32];
+    char dest[32];
+    char ctype[32];
+    int self_id;
+} RbResolverDraw;
+
 typedef struct RbResolverState {
     RbResolverOwner   owner;
     RbResolverSession session;
@@ -1846,6 +1855,7 @@ typedef struct RbResolverState {
     RbResolverSelection selection;
     RbResolverCarried  carried;
     RbResolverLook     look;
+    RbResolverDraw     draw;
 } RbResolverState;
 
 void rb_resolver_state_reset(RbResolverState *r);
@@ -1878,6 +1888,19 @@ void               rb_resolver_set_filter_group(struct GameState *g, const char 
 int                rb_resolver_filter_heart(const struct GameState *g);
 void               rb_resolver_set_filter_heart(struct GameState *g, int heart);
 void               rb_resolver_look_reset(struct GameState *g);
+/* Optional-draw gate continuation (moved off shared queue scratch). */
+int                rb_resolver_draw_count(const struct GameState *g);
+void               rb_resolver_set_draw_count(struct GameState *g, int count);
+int                rb_resolver_draw_target(const struct GameState *g);
+void               rb_resolver_set_draw_target(struct GameState *g, int target);
+const char        *rb_resolver_draw_source(const struct GameState *g);
+void               rb_resolver_set_draw_source(struct GameState *g, const char *source);
+const char        *rb_resolver_draw_dest(const struct GameState *g);
+void               rb_resolver_set_draw_dest(struct GameState *g, const char *dest);
+const char        *rb_resolver_draw_ctype(const struct GameState *g);
+void               rb_resolver_set_draw_ctype(struct GameState *g, const char *ctype);
+int                rb_resolver_draw_self_id(const struct GameState *g);
+void               rb_resolver_set_draw_self_id(struct GameState *g, int self_id);
 
 typedef struct {
     /* int16_t: card ids are < RB_MAX_CARD_IDS (4096), costs/enums/indices are
@@ -2232,12 +2255,8 @@ typedef struct {
     /* optional-draw gate resume (mirror draw.rs:execute_draw_wrapper +
         emit_pay_skip_gate). On resume we perform the draw directly instead of
         re-executing the effect (which would re-emit the gate → infinite loop). */
-    int      resume_draw_count;     /* resolved count to draw on accept */
-    int      resume_draw_target;    /* 0/1 single player, 2 = both */
-    char     resume_draw_source[32];
-    char     resume_draw_dest[32];
-    char     resume_draw_ctype[32];
-    int      resume_draw_self_id;   /* self_target_id, or -1 */
+    /* Optional-draw gate continuation moved into RbResolverState.draw
+       (per-entry ownership) from these shared queue scratch fields. */
     int      just_completed_ability_key; /* (card_id<<16)|ability_idx of last completed ability (prevents re-trigger) */
     /* pending sequential-action storage (ability_queue.rs entry continuations):
        owned deep clones parked across a pause; rb_queue_resume_pending_actions

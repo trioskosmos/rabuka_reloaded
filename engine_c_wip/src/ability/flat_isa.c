@@ -218,12 +218,12 @@ int rb_flat_isa_run(GameState *g, int actor, uint32_t global_aidx, int host_cid)
 int rb_flat_isa_resume_select(GameState *g, int entry_actor, int host_cid,
                               const int *phys_indices, int n_phys) {
     if (!g) return 0;
-    uint32_t aidx    = (uint32_t)g->queue.resume_draw_count;
-    uint32_t next_pc = (uint32_t)g->queue.resume_draw_target;
-    uint16_t mid     = (uint16_t)g->queue.resume_draw_self_id;
-    g->queue.resume_draw_count = 0;
-    g->queue.resume_draw_target = 0;
-    g->queue.resume_draw_self_id = -1;
+    uint32_t aidx    = (uint32_t)rb_resolver_draw_count(g);
+    uint32_t next_pc = (uint32_t)rb_resolver_draw_target(g);
+    uint16_t mid     = (uint16_t)rb_resolver_draw_self_id(g);
+    rb_resolver_set_draw_count(g, 0);
+    rb_resolver_set_draw_target(g, 0);
+    rb_resolver_set_draw_self_id(g, -1);
     if (mid < RB_FLAT_ISA_MOVE_COUNT && phys_indices && n_phys > 0)
         rb_flat_native_move_resume(g, entry_actor, &RB_FLAT_ISA_MOVES[mid],
                                    phys_indices, n_phys);

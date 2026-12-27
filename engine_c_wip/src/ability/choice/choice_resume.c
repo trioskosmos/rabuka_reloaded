@@ -60,7 +60,7 @@ static void choice_apply_move_cards_position(GameState *g, int actor, int host,
        target_player_id, source_zone in resume_draw_source, state_change in
        resume_move_state (rb_move_place_card_with_stage_choice, move.c). */
     const char *target = (saved && saved->target_player_id[0]) ? saved->target_player_id : "self";
-    const char *src_zone = g->queue.resume_draw_source[0] ? g->queue.resume_draw_source : "stage";
+    const char *src_zone = rb_resolver_draw_source(g)[0] ? rb_resolver_draw_source(g) : "stage";
     const char *state_change = g->queue.resume_move_state[0] ? g->queue.resume_move_state : NULL;
     rb_move_handle_select_position(g, actor, choice_stage_position_name(saved, answer_idx),
                                    host, target, src_zone, state_change);
@@ -907,8 +907,8 @@ static int choice_mode_position(RbResumeCtx *c)
            zone -- position.rs:469-527 removes each one as it places it. */
         int seat = (replacement_actor >= 0) ? replacement_actor : actor;
         if (seat < 0 || seat > 1) seat = 0;
-        const char *src = g->queue.resume_draw_source[0]
-                              ? g->queue.resume_draw_source : "hand";
+        const char *src = rb_resolver_draw_source(g)[0]
+                              ? rb_resolver_draw_source(g) : "hand";
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_ARRAY(int, batch_heap, RB_MAX_ZONE);
         if (!batch_heap) return -1;
@@ -1038,19 +1038,19 @@ static int choice_mode_draw_gate(RbResumeCtx *c)
 #endif
     } else if (paid) {
         int n = 0;
-        int t = g->queue.resume_draw_target;
-        int self_id = g->queue.resume_draw_self_id;
+        int t = rb_resolver_draw_target(g);
+        int self_id = rb_resolver_draw_self_id(g);
         if (t == 2) { /* both */
-            n += rb_draw_cards_for_player(g, &g->p[0], 0, (uint8_t)g->queue.resume_draw_count,
-                    g->queue.resume_draw_source, g->queue.resume_draw_dest,
-                    g->queue.resume_draw_ctype, 0, NULL, NULL, -1);
-            n += rb_draw_cards_for_player(g, &g->p[1], 1, (uint8_t)g->queue.resume_draw_count,
-                    g->queue.resume_draw_source, g->queue.resume_draw_dest,
-                    g->queue.resume_draw_ctype, 0, NULL, NULL, -1);
+            n += rb_draw_cards_for_player(g, &g->p[0], 0, (uint8_t)rb_resolver_draw_count(g),
+                    rb_resolver_draw_source(g), rb_resolver_draw_dest(g),
+                    rb_resolver_draw_ctype(g), 0, NULL, NULL, -1);
+            n += rb_draw_cards_for_player(g, &g->p[1], 1, (uint8_t)rb_resolver_draw_count(g),
+                    rb_resolver_draw_source(g), rb_resolver_draw_dest(g),
+                    rb_resolver_draw_ctype(g), 0, NULL, NULL, -1);
         } else {
-            n += rb_draw_cards_for_player(g, &g->p[t], t, (uint8_t)g->queue.resume_draw_count,
-                    g->queue.resume_draw_source, g->queue.resume_draw_dest,
-                    g->queue.resume_draw_ctype, 0, NULL, NULL, self_id);
+            n += rb_draw_cards_for_player(g, &g->p[t], t, (uint8_t)rb_resolver_draw_count(g),
+                    rb_resolver_draw_source(g), rb_resolver_draw_dest(g),
+                    rb_resolver_draw_ctype(g), 0, NULL, NULL, self_id);
         }
         g->last_draw_count = n;
     }

@@ -1734,7 +1734,7 @@ int rb_move_resolve_from_under_member(GameState *g, int actor, AbilityEffect *e,
            under-member host prompt uses (move.c:2710-2716). */
         g->queue.resume_mode = RB_RESUME_DIRECT;
         g->queue.resume_actor = actor;
-        g->queue.resume_draw_target = pl;
+        rb_resolver_set_draw_target(g, pl);
         /* The pick has to re-enter this function (source.rs:1841-1865, the
            n_selected_cards branch above). Rust gets that for free: the
            target-selection producer parks the effect with target_count
@@ -2916,7 +2916,7 @@ int rb_move_place_card_with_stage_choice(
             if (state_change && *state_change)
                 strncpy(g->queue.resume_move_state, state_change, sizeof(g->queue.resume_move_state) - 1);
             if (source_zone && *source_zone)
-                strncpy(g->queue.resume_draw_source, source_zone, sizeof(g->queue.resume_draw_source) - 1);
+                rb_resolver_set_draw_source(g, source_zone);
             return 1;
         } else {
             int slot = avail[0];
@@ -2979,7 +2979,7 @@ int rb_move_place_card_with_stage_choice(
             if (state_change && *state_change)
                 strncpy(g->queue.resume_move_state, state_change, sizeof(g->queue.resume_move_state) - 1);
             if (source_zone && *source_zone)
-                strncpy(g->queue.resume_draw_source, source_zone, sizeof(g->queue.resume_draw_source) - 1);
+                rb_resolver_set_draw_source(g, source_zone);
             return 1;
         }
         pos_to_use = -1;
@@ -3135,7 +3135,7 @@ void rb_move_prompt_deck_top_or_bottom(GameState *g, int actor, int card_id,
         strncpy(g->queue.pending.target_player_id, target,
                 sizeof(g->queue.pending.target_player_id) - 1);
     if (source_zone && *source_zone)
-        strncpy(g->queue.resume_draw_source, source_zone, sizeof(g->queue.resume_draw_source) - 1);
+        rb_resolver_set_draw_source(g, source_zone);
 }
 
 /* ── finalize_card_movement ── */
@@ -4328,7 +4328,7 @@ void rb_move_handle_select_cards_looked_at(
     if (!g || n_indices < 0 || (n_indices > 0 && !indices)) return;
     AbilityEffect *e = g->queue.resume_eff;
     int mode = g->queue.resume_mode;
-    int pl = mode == 6 ? g->queue.resume_draw_target : actor;
+    int pl = mode == 6 ? rb_resolver_draw_target(g) : actor;
     if (pl < 0 || pl > 1) return;
     const char *destination = e && rb_effect_dest_str(e) ? rb_effect_dest_str(e) :
                               (ctx_destination ? ctx_destination : "hand");
@@ -4339,7 +4339,7 @@ void rb_move_handle_select_cards_looked_at(
     const char *rem_dest = e ? rb_effect_extra(e, "remainder_destination") : NULL;
     int cards[RB_MAX_ZONE], selected[RB_MAX_ZONE], ns = 0;
     int n = rb_looked_at_pool(g, pl, cards, RB_MAX_ZONE);
-    int limit = mode == 6 ? g->queue.resume_draw_count : g->queue.pending.count;
+    int limit = mode == 6 ? rb_resolver_draw_count(g) : g->queue.pending.count;
     if (limit < 0) limit = n;
     if (n_indices > limit || n_indices > RB_MAX_ZONE) return;
     for (int i = 0; i < n_indices; i++) {
@@ -4362,21 +4362,21 @@ void rb_move_handle_select_cards_looked_at(
             g->selected_cards[g->n_selected_cards++] = cid;
     }
     if (mode == 6) {
-        g->queue.resume_draw_count -= ns;
-        g->queue.resume_draw_self_id += ns;
+        rb_resolver_set_draw_count(g, rb_resolver_draw_count(g) - ns);
+        rb_resolver_set_draw_self_id(g, rb_resolver_draw_self_id(g) + ns);
     }
     n = rb_looked_at_pool(g, pl, cards, RB_MAX_ZONE);
     int matching = 0;
     for (int i = 0; i < n; i++)
         if (!e || rb_move_looked_at_matches(g, cards[i], e)) matching++;
-    if (mode == 6 && ns > 0 && g->queue.resume_draw_count > 0 && matching > 0) {
-        int remaining = g->queue.resume_draw_count;
+    if (mode == 6 && ns > 0 && rb_resolver_draw_count(g) > 0 && matching > 0) {
+        int remaining = rb_resolver_draw_count(g);
         if (remaining > matching) remaining = matching;
         rb_move_prompt_card_selection(g, actor, "looked_at", remaining, 1, e);
         rb_recalc_constants(g);
         return;
     }
-    int total_selected = mode == 6 ? g->queue.resume_draw_self_id : ns;
+    int total_selected = mode == 6 ? rb_resolver_draw_self_id(g) : ns;
     if (!rem_dest) {
         if (!total_selected && !explicit_discard) {
             extern int rb_look_from_deck(const GameState *g, int pl);
@@ -4581,9 +4581,9 @@ int rb_flat_native_move(GameState *g, int actor, int host_cid,
         g->queue.resume_eff = NULL;
         g->queue.resume_actor = pl;
         g->queue.resume_host = host_cid;
-        g->queue.resume_draw_count = (int)global_aidx;
-        g->queue.resume_draw_target = (int)next_pc;
-        g->queue.resume_draw_self_id = (int)move_id;
+        rb_resolver_set_draw_count(g, (int)global_aidx);
+        rb_resolver_set_draw_target(g, (int)next_pc);
+        rb_resolver_set_draw_self_id(g, (int)move_id);
         return 1;
 #ifdef RB_PROFILE_TIGHT
 #undef f
@@ -5033,9 +5033,9 @@ int rb_move_resolve_source_looked_at(GameState *g, int actor, AbilityEffect *e, 
         g->queue.resume_mode = RB_RESUME_CONTINUE_SIBLINGS;
         g->queue.resume_eff = e;
         g->queue.resume_actor = actor;
-        g->queue.resume_draw_target = pl;
-        g->queue.resume_draw_count = take;
-        g->queue.resume_draw_self_id = 0;
+        rb_resolver_set_draw_target(g, pl);
+        rb_resolver_set_draw_count(g, take);
+        rb_resolver_set_draw_self_id(g, 0);
         return 0;
     }
     int taken = 0;
