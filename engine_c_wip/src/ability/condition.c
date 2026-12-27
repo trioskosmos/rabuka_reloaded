@@ -1219,6 +1219,20 @@ int rb_eval_condition_for_host(const struct GameState *g, int actor, int host_ci
     RbCondCtx ctx = rb_cond_ctx_with_chosen(g, actor, host_cid, 0, chosen, &n_chosen);
     return rb_cond_eval(&ctx, c);
 }
+/* Rust event_bus.rs:617-619 `ConditionContext::with_moved_cards(self, moved_cards)`:
+   the event scan's trigger batch is passed DIRECTLY as condition evidence,
+   never published through a global scratch slot. R3f-3: replaces the
+   g->those_cards save/restore relay in queue_zone_abilities. */
+int rb_eval_condition_for_host_moved(const struct GameState *g, int actor, int host_cid,
+                                     const Condition *c, const int16_t *moved_cards, int n_moved) {
+    const char *chosen[RB_RESOLVER_NAMES_CAP]; int n_chosen = 0;
+    RbCondCtx ctx = rb_cond_ctx_with_chosen(g, actor, host_cid, 0, chosen, &n_chosen);
+    if (moved_cards && n_moved > 0) {
+        ctx.moved_cards = moved_cards;
+        ctx.moved_n = n_moved;
+    }
+    return rb_cond_eval(&ctx, c);
+}
 /* The same evaluation with skip_phase_gate = true. Used only by the
    constant-ability scans (see the depth counter above). */
 int rb_eval_condition_for_host_skip_phase(const struct GameState *g, int actor, int host_cid, const Condition *c) {

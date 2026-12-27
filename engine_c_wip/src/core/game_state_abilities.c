@@ -3176,34 +3176,24 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                    self-guard (condition.c eval_appearance_stage) rejects when
                    the host is unresolvable. Passing -1 dropped every
                    appearance leg of an OR watcher at enqueue time. */
-                /* event_bus.rs:617 evaluates the enqueue-time condition with
+                /* event_bus.rs:617-619 evaluates the enqueue-time condition with
                    `ConditionContext::with_moved_cards(self, moved_cards)` --
-                   the batch that caused THIS event. The C evaluated against the
-                   bare global pool, so a condition whose subject is the moved
-                   batch (Like a Treasure ab#1: a 虹ヶ咲 live moved deck->discard)
-                   saw nothing and never offered its optional (recover_live m).
-                   Published through those_cards, which is resolve_moved_cards_
-                   source's first leg, and restored afterwards so an outer
-                   resolution's relay is untouched. */
-                int saved_those = g->n_those_cards;
-                int saved_ids[RB_MAX_RECENTLY_MOVED];
-                for (int sv = 0; sv < saved_those && sv < RB_MAX_RECENTLY_MOVED; sv++)
-                    saved_ids[sv] = g->those_cards[sv];
-                if (moved_cards && n_moved > 0) {
-                    int nn = n_moved > RB_MAX_RECENTLY_MOVED ? RB_MAX_RECENTLY_MOVED : n_moved;
-                    for (int mv = 0; mv < nn; mv++) g->those_cards[mv] = moved_cards[mv];
-                    g->n_those_cards = nn;
-                }
+                   the batch that caused THIS event. R3f-3 threads that batch
+                   directly into RbCondCtx instead of publishing through the
+                   unscoped g->those_cards global relay. */
                 if (getenv("RB_MOVE_DEBUG")) {
                     fprintf(stderr, "[QZ_THOSE] cid=%d n_moved=%d moved:", cid, n_moved);
                     for (int mv = 0; mv < n_moved && mv < 8; mv++) fprintf(stderr, " %d", moved_cards ? moved_cards[mv] : -999);
-                    fprintf(stderr, " those=%d\n", g->n_those_cards);
+                    fprintf(stderr, "\n");
                 }
-                int passes = rb_eval_condition_for_host(g, actor, cid, ab.effect->condition);
+                int16_t moved_i16[RB_MAX_RECENTLY_MOVED];
+                int n_i16 = n_moved > RB_MAX_RECENTLY_MOVED ? RB_MAX_RECENTLY_MOVED : n_moved;
+                for (int mv = 0; mv < n_i16; mv++)
+                    moved_i16[mv] = (int16_t)moved_cards[mv];
+                int passes = rb_eval_condition_for_host_moved(g, actor, cid,
+                                                              ab.effect->condition,
+                                                              moved_i16, n_i16);
                 cond_failed = !passes;
-                g->n_those_cards = saved_those;
-                for (int sv = 0; sv < saved_those && sv < RB_MAX_RECENTLY_MOVED; sv++)
-                    g->those_cards[sv] = saved_ids[sv];
                 g->activating_card = saved;
                 if (getenv("RB_MOVE_DEBUG"))
                     fprintf(stderr, "[QZ_COND] cid=%d ab=%d passes=%d pending=%d state=%d cur=%d\n",
@@ -3864,6 +3854,30 @@ void rb_trigger_auto_abilities_for_movement_current(GameState *g) {
     }
     if (pl < 0 || pl > 1) return;
     rb_trigger_auto_abilities_for_movement(g, pl);
+}
+
+/* Mirror Rust turn/actions/mod.rs:1941-1956 (complete_and_scan): after
+   complete_current(), ONE movement event scan keyed by the completed ability
+   and carrying the completed resolver's own Selection.moved_cards as
+   ConditionContext evidence (Rust `recently_moved_cards()` comes straight from
+   the movement batch accumulated on that resolution). C used to defer this
+   scan until the NEXT move's per-move hook, so watchers enqueued with the
+   wrong trigger snapshot. Rust clears just_completed_ability_key immediately
+   after the scan; the batch snapshot lives until rb_batch_end_cleanup. */
+int rb_post_completion_event_scan(GameState *g, int pl, int completed_key,
+                                  const int16_t *moved, int n_moved) {
+    if (!g || pl < 0 || pl > 1) return 0;
+    int energy_placed = rb_batch_has_effect_energy_placement(g);
+    if (n_moved <= 0 && !energy_placed && g->n_recently_appeared <= 0)
+        return 0;
+    int moved_int[RB_MAX_RECENTLY_MOVED];
+    int n = n_moved > RB_MAX_RECENTLY_MOVED ? RB_MAX_RECENTLY_MOVED : n_moved;
+    for (int i = 0; i < n; i++) moved_int[i] = moved[i];
+    rb_set_just_completed(g, completed_key);
+    int q = rb_trigger_auto_abilities_for_player_with_event(
+        g, pl, moved_int, n, g->position_change_occurred_this_turn, energy_placed);
+    g->just_completed_ability_key = -1;
+    return q;
 }
 
 /* ── Trigger auto abilities (queue + drain) ─────────────────────────── */
@@ -4924,7 +4938,15 @@ int rb_process_player_abilities(GameState *g, int pl) {
         }
     }
     for (int guard = 0; guard < 200; guard++) {
-        int pre_len = g->queue.n_entries;
+        /* Rust queue.rs:43-52: consume depth_first_cutoff as pre_len on the
+           first process_player_abilities_depth call after a SelectAutoAbility
+           answer. Only entries that existed BEFORE the promoted ability
+           resolved may join the Rule 9.5.3.2 ordering-prompt pool; freshly
+           enqueued watchers (indices >= pre_len) are drained depth-first
+           below instead of racing stale entries for a second prompt. */
+        int pre_len = g->depth_first_cutoff ? (int)g->depth_first_cutoff
+                                            : g->queue.n_entries;
+        g->depth_first_cutoff = 0;
         int avail[RB_QUEUE_DEPTH];
         int n_avail = par_available_for(g, pl, pre_len, avail, RB_QUEUE_DEPTH);
         if (n_avail == 0) break;
@@ -4981,6 +5003,51 @@ int rb_process_player_abilities(GameState *g, int pl) {
             g->queue.entries[idx].completed = 1;
         }
         processed++;
+
+        /* Rust queue.rs:157-191 (the depth-first drain inside
+           process_player_abilities_depth): newly-triggered same-player entries
+           at indices >= pre_len resolve immediately before the next stale
+           entry, and the range widens dynamically as sub-resolutions queue
+           deeper entries. Without this, a watcher enqueued by the final
+           sub-choice answer of a SelectAutoAbility resolution was offered
+           together with the stale entries in a second ordering prompt
+           (hanabiko_baton_touch_replaced_triggers: expected SelectCard:1,
+           got SelectAutoAbility:0). */
+        const char *pid = (pl == 0) ? "p1" : "p2";
+        int drain_iters = 0;
+        while (!g->queue.has_pending && g->queue.state == RB_QUEUE_IDLE &&
+               drain_iters++ < 50) {
+            int new_idx = -1;
+            for (int i = pre_len; i < g->queue.n_entries; i++) {
+                if (!rb_queue_is_entry_available(g, i)) continue;
+                const char *owner = rb_queue_entry_player_id(g, i);
+                if (!owner || strcmp(owner, pid) != 0) continue;
+                new_idx = i;
+                break;
+            }
+            if (new_idx < 0) break;
+            g->queue.cur = (uint8_t)new_idx;
+            g->queue.state = RB_QUEUE_IDLE;
+            {
+                RbQueueEntry *ne = &g->queue.entries[new_idx];
+                if (!ne->cost_paid && !ne->effect_started) {
+                    g->n_selected_cards = 0;
+                    rb_resolver_moved_clear(g);
+                }
+            }
+            rb_selection_enter(g, new_idx);
+            rb_process_current_ability(g);
+            int had_appearances = g->n_recently_appeared > 0;
+            g->n_recently_moved = 0;
+            g->n_recently_appeared = 0;
+            if (had_appearances) {
+                g->recently_appeared[0] = -1;
+                g->n_recently_appeared = 1;
+            }
+            if (!g->queue.has_pending && new_idx < g->queue.n_entries)
+                g->queue.entries[new_idx].completed = 1;
+            processed++;
+        }
     }
 
     /* Rust's process_player_abilities_depth (abilities.rs:1660-1872) ends at

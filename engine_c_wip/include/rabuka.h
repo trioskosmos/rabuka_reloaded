@@ -386,6 +386,8 @@ int  rb_cached_condition_verdict(const struct GameState *g, const Condition *con
 void rb_store_condition_verdict(struct GameState *g, const Condition *cond, int passed);
 int  rb_eval_condition(const struct GameState *g, int actor, const Condition *c);
 int  rb_eval_condition_for_host(const struct GameState *g, int actor, int host_cid, const Condition *c);
+int  rb_eval_condition_for_host_moved(const struct GameState *g, int actor, int host_cid,
+                                      const Condition *c, const int16_t *moved_cards, int n_moved);
 /* comparison.rs:803-838 -- the most_hearts picker's recipient list (the
    superlative 「ほかのすべてのメンバーより多くのハートを持つメンバー」, used by
    PL!N-bp8-031-L Eutopia). Fills up to `max` card ids and returns the count;
@@ -3347,6 +3349,15 @@ typedef struct GameState {
 #define RB_MAX_TURN_MOVEMENTS 64
     RbBatchMovement turn_movements[RB_MAX_TURN_MOVEMENTS];
     int             n_turn_movements;
+    /* Rust `depth_first_cutoff: Option<u16>` (core/game_state/abilities/queue.rs:47).
+       Set by resume_auto_ability_choice (turn/actions/mod.rs:1634) BEFORE
+       resolving the promoted entry, and consumed by the first
+       process_player_abilities_depth call as `pre_len`: entries queued at
+       indices >= cutoff are excluded from the Rule 9.5.3.2 ordering-prompt
+       pool and drained depth-first instead. Persists across the promoted
+       ability's sub-choice round trips; 0 = None (memset-safe, cutoff >= 1).
+       APPENDED, never inserted. */
+    uint16_t        depth_first_cutoff;
 } GameState;
 
 /* Packed access to GameState.state_change_from/to (1 bit per card). The
@@ -4866,6 +4877,9 @@ int  rb_trigger_auto_abilities_for_player(GameState *g, int pl);
 int  rb_queue_yell_auto_abilities(GameState *g, int pl);
 void rb_trigger_each_time_for_member(GameState *g, int pl, const char *trigger_substring, int member_card_id);
 void rb_trigger_auto_abilities_for_movement_current(GameState *g);
+int  rb_post_completion_event_scan(GameState *g, int pl, int completed_key,
+                                   const int16_t *moved, int n_moved);
+void rb_selection_enter(GameState *g, int idx);
 /* Mirror live.rs::determine_winners — who placed a live this turn (score-tie → both). */
 void rb_determine_live_winners(const GameState *g, int *p1_won, int *p2_won);
 int  rb_process_player_abilities(GameState *g, int pl);

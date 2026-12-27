@@ -9285,11 +9285,40 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                     !ce->use_limit_recorded) {
                     rb_record_ability_use(g, ce->card_id, ce->ability_idx);
                 }
+                /* Rust turn/actions/mod.rs:1941-1953 complete_and_scan: the
+                   movement event scan for THIS resolution runs right after
+                   complete_current(), with the completed resolver's own
+                   Selection.moved_cards (Rust recently_moved_cards()) as the
+                   watcher's trigger snapshot and condition evidence. C used to
+                   fire only the NEXT move's per-move hook, so watchers were
+                   enqueued against a later move's smaller batch. */
+                int post_moved_n = 0;
+                const int16_t *post_moved_src = rb_resolver_moved_cards(g, &post_moved_n);
+                int16_t post_moved[RB_MAX_RECENTLY_MOVED];
+                if (post_moved_n > RB_MAX_RECENTLY_MOVED)
+                    post_moved_n = RB_MAX_RECENTLY_MOVED;
+                for (int pm = 0; pm < post_moved_n; pm++)
+                    post_moved[pm] = post_moved_src[pm];
+                int post_key = ((int)ce->card_id << 16) | (ce->ability_idx & 0xFFFF);
+                int post_pl = (ce->player_id[1] == '2') ? 1 : 0;
                 rb_queue_complete_current(g);
+                rb_post_completion_event_scan(g, post_pl, post_key,
+                                              post_moved, post_moved_n);
             }
         }
         if (!tail_first) {
-            rb_drain_ability_queue(g);
+            /* Rust complete_and_scan (turn/actions/mod.rs:1941-1956) re-enters
+               process_with_completed_key -> process_pending_auto_abilities
+               with depth_first_cutoff still set, NOT the generic drain: the
+               stale entries before the cutoff join the ordering-prompt pool
+               alone, and watchers queued past it are drained depth-first.
+               Calling rb_drain_ability_queue here let the rule-9.5.3.2 prompt
+               fire over BOTH (hanabiko_baton_touch_replaced_triggers: expected
+               SelectCard:1, got SelectAutoAbility:0). */
+            if (g->depth_first_cutoff)
+                rb_process_pending_auto_abilities(g);
+            else
+                rb_drain_ability_queue(g);
             /* The drain may have started the NEXT entry and parked a prompt
                from its cost (e.g. LL-bp2-001-R+'s optional any-number hand
                cost). Rust's process loop yields to the host at that point and
@@ -9323,7 +9352,6 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
            batch whose each_time watchers Rust drains past a cutoff. For every
            other answer the historical pre-completion drain above is kept
            verbatim, so no unrelated prompt stream changes. */
-        extern void rb_selection_enter(GameState *g, int idx);
         if (tail_first && !rb_has_pending_choice(g) && !answered_auto_order) {
             /* Sub-choice answer inside a LiveStart/LiveSuccess resolution:
                Rust's resume_queue_with_choice -> FinishPaid ->
@@ -9411,8 +9439,6 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
 #undef sel_multi
 #endif
 }
-
-extern void rb_selection_enter(GameState *g, int idx);
 
 static int rb_resume_with_choice_indices_internal(GameState *g, const int *selected_indices,
                                                    int n_indices)
@@ -10028,6 +10054,12 @@ void rb_resolver_handle_auto_ability_selection(GameState *g, int selected)
        resolved the NEWLY enqueued Kosuzu watcher (which took Kosuzu off stage)
        and only then re-prompted over the remaining 3. */
     int cutoff = g->queue.n_entries;
+    /* Rust turn/actions/mod.rs:1634: the cutoff persists on GameState across
+       the promoted ability's sub-choice round trips until the first
+       process_player_abilities_depth consumes it as `pre_len`. Without the
+       persistent field, the post-completion watcher enqueued by the final
+       sub-choice answer joined the stale entries in a second ordering prompt. */
+    if (cutoff > 0 && cutoff <= 0xFFFF) g->depth_first_cutoff = (uint16_t)cutoff;
     /* actions/mod.rs:1235-1245 -- after promoting the chosen entry Rust runs
        `start_next()` then `process_current_ability()`, i.e. it RESOLVES the
        promoted entry before returning to the scan. The C only swapped the
