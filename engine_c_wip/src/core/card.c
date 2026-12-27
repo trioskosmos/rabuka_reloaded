@@ -339,7 +339,8 @@ static int pair_index_ensure(void) {
     }
     qsort(g_pair_index_heap, RBKA_NUM_CARD_ABILITY_PAIRS, sizeof g_pair_index_heap[0],
           pair_order_cmp);
-    fprintf(stderr, "[PAIR_INDEX] non-canonical string table (fingerprint=%llx want=%llx)"
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[PAIR_INDEX] non-canonical string table (fingerprint=%llx want=%llx)"
                     " -- rebuilt %u entries on the heap\n",
             (unsigned long long)got, (unsigned long long)RBKA_PAIR_INDEX_FINGERPRINT,
             (unsigned)RBKA_NUM_CARD_ABILITY_PAIRS);

@@ -3479,10 +3479,6 @@ static inline void rb_moved_this_turn_set(GameState *g, int cid) {
     if (!g || cid < 0 || cid >= RB_MAX_CARD_IDS) return;
     g->moved_this_turn[cid >> 3] |= (uint8_t)(1u << (cid & 7));
 }
-static inline void rb_moved_this_turn_clear_one(GameState *g, int cid) {
-    if (!g || cid < 0 || cid >= RB_MAX_CARD_IDS) return;
-    g->moved_this_turn[cid >> 3] &= (uint8_t)~(1u << (cid & 7));
-}
 static inline void rb_moved_this_turn_clear(GameState *g) {
     if (!g) return;
     for (size_t i = 0; i < sizeof(g->moved_this_turn); i++)
@@ -4120,9 +4116,6 @@ void rb_effect_energy_state_change(GameState *g, int actor, AbilityEffect *e);
 /* QA Q167: resolve as much as possible when fewer state-matching candidates
    than requested exist. */
 void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect *e, int count);
-void rb_util_push_temporary_effect(GameState *g, const char *effect_type,
-                                   const char *duration, const char *target_player_id,
-                                   const char *description);
 int rb_push_temporary_effect(GameState *g, int card_id, int dur, int blade,
                              int score, int cost, const int *heart,
                              const int *need_heart);
@@ -4849,8 +4842,6 @@ int  rb_resolve_ability(GameState *g, int actor, const Ability *ab,
 int  rb_resolver_card_matches_type(int cid, const char *filter);
 int  rb_resolver_card_matches_cost_limit(int card_id, int cost_limit, const char *op);
 void rb_resolver_store_pending_choice(GameState *g);
-void rb_resolver_emit_pay_skip_gate(GameState *g, int actor, const AbilityEffect *e,
-                                     const char *description, int optional, const char *route);
 void rb_resolver_fmt_card(int cid, char *out, size_t out_sz);
 const char *rb_resolver_fmt_ids(const int *ids, int n);
 
@@ -4941,9 +4932,6 @@ int  rb_queue_take_pending_actions(GameState *g);
 void rb_queue_set_pending_actions(GameState *g, int n);
 void rb_set_chosen_target(AbilityEffect *e, const char *target);
 int  rb_resume_with_choice(GameState *g, int selected_idx);
-void rb_emit_choice(GameState *g, int actor, RbChoiceKind kind,
-                    const char *zone, const char *card_type,
-                    int count, int allow_skip, const char *target);
 void rb_choice_set_route(RbChoice *ch, RbChoiceRoute r);
 void rb_choice_set_description(RbChoice *ch, const char *desc);
 void rb_choice_set_bilingual_descriptions(RbChoice *ch, const char *en, const char *ja);
@@ -5045,7 +5033,6 @@ void rb_mark_replacement_effect_applied(GameState *g, int card_id);
 int rb_rules_park_replacement_body(GameState *g, const AbilityEffect *body);
 int rb_rules_run_replacement_effects(GameState *g, int actor, const AbilityEffect *e);
 int rb_rules_register_replacement_effect(GameState *g, const AbilityEffect *e);
-int rb_rules_take_pending_replacement(GameState *g, AbilityEffect **out_source);
 int rb_rules_apply_pending_replacement(GameState *g, int accept, int actor);
 
 /* ── Turn/live state reset ── */

@@ -2,6 +2,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
+#define STATE_DEBUG(...) do { if (getenv("RB_MOVE_DEBUG")) fprintf(stderr, __VA_ARGS__); } while (0)
 
 /* core/zones.c owns it; rabuka.h does not export it -- the same situation as
    rb_player_remove_member_from_stage_with_recycling, which the parity tests
@@ -136,7 +137,7 @@ static int s_name_eq_ignoring_ws(const char *a, const char *b) {
    Rule 4.3.2: a card's orientation is exactly one of active or wait.
    Rule 5.2.1: an "activate"/"wait" instruction sets that orientation. */
 void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_cid){
-    fprintf(stderr, "DEBUG [EXEC_CHANGE_STATE] entry: actor=%d host_cid=%d target=%s count=%d\n", actor, host_cid, e->target ? e->target : "self", e->count);
+    STATE_DEBUG("DEBUG [EXEC_CHANGE_STATE] entry: actor=%d host_cid=%d target=%s count=%d\n", actor, host_cid, e->target ? e->target : "self", e->count);
     /* ── Read effect fields ── */
     const char *state_change = NULL;
     { const char *rb_xv = rb_effect_extra(e, "state_change"); if (rb_effect_has_extra(e, "state_change") && rb_xv) { state_change=rb_xv; } }
@@ -402,10 +403,10 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
                 can_target = 1; break;
             }
             if(!can_target){
-                fprintf(stderr, "DEBUG [EXEC_CHANGE_STATE] optional %s but no valid targets — skipping\n", state_change);
+                STATE_DEBUG("DEBUG [EXEC_CHANGE_STATE] optional %s but no valid targets — skipping\n", state_change);
                 return;
             }
-            fprintf(stderr, "DEBUG [EXEC_CHANGE_STATE] optional choice emitted: state_change=%s who=%d\n", state_change, who);
+            STATE_DEBUG("DEBUG [EXEC_CHANGE_STATE] optional choice emitted: state_change=%s who=%d\n", state_change, who);
             rb_emit_choice(g, who, RB_CHOICE_SELECT_TARGET, NULL, NULL, 1, 1, "change_state_optional");
     rb_queue_pause_for_choice(g, &g->queue.pending);
             if(g->queue.cur >= 0) g->queue.entries[g->queue.cur].pending_actions_n = 1;
@@ -413,7 +414,7 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
         }
     }
 
-    fprintf(stderr, "DEBUG [EXEC_CHANGE_STATE] member_op: target=%s count=%d max=%d state_change=%s is_member=%d\n", target, count, max, state_change, is_member);
+    STATE_DEBUG("DEBUG [EXEC_CHANGE_STATE] member_op: target=%s count=%d max=%d state_change=%s is_member=%d\n", target, count, max, state_change, is_member);
 
     /* ── Collect candidates ── */
     int cands[RB_STAGE_SIZE]; int nc = 0;
@@ -421,7 +422,7 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
     /* Honour prior selected_cards relay */
     if(g->n_selected_cards > 0){
         if (getenv("RB_TRACE_PENDING")) {
-            fprintf(stderr, "DEBUG [EXEC_CHANGE_STATE] prior selected_cards n=%d:", g->n_selected_cards);
+            STATE_DEBUG("DEBUG [EXEC_CHANGE_STATE] prior selected_cards n=%d:", g->n_selected_cards);
             for(int s=0;s<g->n_selected_cards;s++) fprintf(stderr, " %d", g->selected_cards[s]);
             fprintf(stderr, " target-stage: %d %d %d\n", P->stage[0], P->stage[1], P->stage[2]);
         }
@@ -448,10 +449,10 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
             nc = fnc;
             for(int i=0;i<nc;i++) cands[i] = fcands[i];
             if(nc > 0){
-                fprintf(stderr, "DEBUG [EXEC_CHANGE_STATE] prior selection filtered nc=%d\n", nc);
+                STATE_DEBUG("DEBUG [EXEC_CHANGE_STATE] prior selection filtered nc=%d\n", nc);
                 goto candidates_ready;
             }
-            fprintf(stderr, "DEBUG [EXEC_CHANGE_STATE] prior selection %d cards has no card on target stage; scanning stage instead\n", g->n_selected_cards);
+            STATE_DEBUG("DEBUG [EXEC_CHANGE_STATE] prior selection %d cards has no card on target stage; scanning stage instead\n", g->n_selected_cards);
         }
         nc = 0;
     }
@@ -506,14 +507,14 @@ candidates_ready:
             for(int q=0; q<RB_STAGE_SIZE; q++)
                 if(P->stage[q] == self_cid) on_stage = 1;
             if(!on_stage){
-                fprintf(stderr, "DEBUG [EXEC_CHANGE_STATE] self_cost: activating card %d not on stage\n", self_cid);
+                STATE_DEBUG("DEBUG [EXEC_CHANGE_STATE] self_cost: activating card %d not on stage\n", self_cid);
                 return;
             }
             const char *ori = rb_mods_get_orientation((RbMods*)&g->mods, self_cid);
             int already = (!strcmp(state_change,"wait") && ori && !strcmp(ori,"wait"))
                        || (!strcmp(state_change,"active") && (!ori || strcmp(ori,"wait")));
             if(already){
-                fprintf(stderr, "DEBUG [EXEC_CHANGE_STATE] self_cost: already %s, skipping host_cid=%d\n", state_change, self_cid);
+                STATE_DEBUG("DEBUG [EXEC_CHANGE_STATE] self_cost: already %s, skipping host_cid=%d\n", state_change, self_cid);
                 return;
             }
             if(nc < RB_STAGE_SIZE) cands[nc++] = self_cid;
@@ -693,15 +694,15 @@ candidates_ready:
     for(int i=0;i<nsnap;i++)
         if(snap_ori[i] && !strcmp(snap_ori[i], "wait")) wait_before++;
 
-    fprintf(stderr, "DEBUG [EXEC_CHANGE_STATE] targets nc=%d nchange=%d state_change=%s cannot_activate=%d\n", nc, nchange, state_change, is_cannot_activate);
+    STATE_DEBUG("DEBUG [EXEC_CHANGE_STATE] targets nc=%d nchange=%d state_change=%s cannot_activate=%d\n", nc, nchange, state_change, is_cannot_activate);
     /* Apply state changes */
     for(int i=0;i<nchange;i++){
         int cid = cands[i];
         if(is_cannot_activate){
-            fprintf(stderr, "DEBUG [EXEC_CHANGE_STATE] blocked by cannot_activate_by_effect: card_id=%d\n", cid);
+            STATE_DEBUG("DEBUG [EXEC_CHANGE_STATE] blocked by cannot_activate_by_effect: card_id=%d\n", cid);
             continue;
         }
-        fprintf(stderr, "DEBUG [EXEC_CHANGE_STATE] applying: card_id=%d state=%s before_ori=%s\n", cid, state_change, rb_mods_get_orientation((RbMods*)&g->mods, cid) ? rb_mods_get_orientation((RbMods*)&g->mods, cid) : "active");
+        STATE_DEBUG("DEBUG [EXEC_CHANGE_STATE] applying: card_id=%d state=%s before_ori=%s\n", cid, state_change, rb_mods_get_orientation((RbMods*)&g->mods, cid) ? rb_mods_get_orientation((RbMods*)&g->mods, cid) : "active");
         const char *old_ori = rb_mods_get_orientation((RbMods*)&g->mods, cid);
         int was_wait = (old_ori && !strcmp(old_ori, "wait"));
         int will_wait = (!strcmp(state_change, "wait"));
@@ -717,7 +718,7 @@ candidates_ready:
             if (g->p[0].stage[s] == cid) g->p[0].stage_wait[s] = will_wait;
             if (g->p[1].stage[s] == cid) g->p[1].stage_wait[s] = will_wait;
         }
-        fprintf(stderr, "DEBUG [EXEC_CHANGE_STATE] after: card_id=%d ori=%s\n", cid, rb_mods_get_orientation((RbMods*)&g->mods, cid) ? rb_mods_get_orientation((RbMods*)&g->mods, cid) : "active");
+        STATE_DEBUG("DEBUG [EXEC_CHANGE_STATE] after: card_id=%d ori=%s\n", cid, rb_mods_get_orientation((RbMods*)&g->mods, cid) ? rb_mods_get_orientation((RbMods*)&g->mods, cid) : "active");
         /* change_state.rs:653-659
          *     if state_change == "active" && !gs.cards_activated_this_turn.contains(card_id) {
          *         gs.cards_activated_this_turn.push(*card_id);
@@ -755,7 +756,7 @@ candidates_ready:
 
     if(!strcmp(state_change, "active"))
         g->last_wait_to_active_count = is_cannot_activate ? 0 : (uint8_t)wait_before;
-    fprintf(stderr, "DEBUG [EXEC_CHANGE_STATE] wait_before=%d last_wait_to_active=%d\n", wait_before, g->last_wait_to_active_count);
+    STATE_DEBUG("DEBUG [EXEC_CHANGE_STATE] wait_before=%d last_wait_to_active=%d\n", wait_before, g->last_wait_to_active_count);
 
     /* change_state.rs:662-669
      *     // Conditional constants read wait/active orientations, so they must be
@@ -798,7 +799,7 @@ candidates_ready:
                 && (!after_ori  || !strcmp(after_ori,"active")))){
             const char *from_str = (!snap_ori[i] || !strcmp(snap_ori[i],"active")) ? "active" : snap_ori[i];
             const char *to_str   = (!after_ori  || !strcmp(after_ori,"active"))  ? "active" : after_ori;
-            fprintf(stderr, "DEBUG [STATE_CHANGE] detected: card=%d %s->%s\n", cid, from_str, to_str);
+            STATE_DEBUG("DEBUG [STATE_CHANGE] detected: card=%d %s->%s\n", cid, from_str, to_str);
             if(g->n_recently_state_changed < RB_MAX_RECENTLY_MOVED) {
                 int wi = g->n_recently_state_changed++;
                 g->recently_state_changed[wi] = cid;
@@ -830,7 +831,7 @@ candidates_ready:
     }
 
     /* Re-trigger auto abilities for both players */
-    fprintf(stderr, "DEBUG [STATE_CHANGE] modifier applied, re-triggering auto abilities (state=%s)\n", state_change);
+    STATE_DEBUG("DEBUG [STATE_CHANGE] modifier applied, re-triggering auto abilities (state=%s)\n", state_change);
     /* change_state.rs:762-768
      *     let p1 = gs.player1.id.clone();
      *     let p2 = gs.player2.id.clone();
@@ -891,7 +892,7 @@ candidates_ready:
    Rule 4.9.1: the energy deck is in the energy deck zone; Rule 4.7.3:
    energy-zone cards carry an active/wait orientation, which Rule 5.2.1 sets. */
 void rb_effect_energy_placement(GameState *g, int actor, AbilityEffect *e){
-    fprintf(stderr, "DEBUG [ENERGY_PLACEMENT] actor=%d target=%s count=%d\n", actor, e->target ? e->target : "self", e->count);
+    STATE_DEBUG("DEBUG [ENERGY_PLACEMENT] actor=%d target=%s count=%d\n", actor, e->target ? e->target : "self", e->count);
     const char *st = NULL;
     { const char *rb_xv = rb_effect_extra(e, "state_change"); if (rb_effect_has_extra(e, "state_change") && rb_xv) { st=rb_xv; } }
     if(!st)
@@ -1354,7 +1355,7 @@ void rb_effect_set_heart_copy_from_under(GameState *g, int actor, AbilityEffect 
    Applies a resolved heart type to the target card(s). */
 void rb_effect_set_heart_type_applied(GameState *g, int actor, const char *heart_type, const char *target, int count, const char *duration, int host_cid){
     (void)actor; (void)target; (void)count;
-    fprintf(stderr, "DEBUG [SET_HEART_APPLIED] heart_type=%s duration=%s host_cid=%d\n", heart_type ? heart_type : "null", duration ? duration : "null", host_cid);
+    STATE_DEBUG("DEBUG [SET_HEART_APPLIED] heart_type=%s duration=%s host_cid=%d\n", heart_type ? heart_type : "null", duration ? duration : "null", host_cid);
     const char *ht = heart_type;
     if(ht && !strcmp(ht, "selected")){
         if(g->queue.selected_heart_color >= 0){
@@ -1382,7 +1383,7 @@ void rb_effect_set_heart_type_applied(GameState *g, int actor, const char *heart
     rb_mods_set_heart_color_multiplier(&g->mods, cid, col);
     rb_si16_set(&g->mods.heart_multiplier_amt, cid, 2, 2);
     s_push_revert(g, cid, duration, RB_REVERT_HEART_MULT, previous_mult, previous_amt, NULL);
-    fprintf(stderr, "DEBUG [SET_HEART_APPLIED] applied cid=%d col=%d ht=%s\n", cid, col, ht);
+    STATE_DEBUG("DEBUG [SET_HEART_APPLIED] applied cid=%d col=%d ht=%s\n", cid, col, ht);
 }
 
 /* Mirror engine/src/ability/effects/state.rs::execute_set_heart_type (+ applied).
@@ -1914,7 +1915,7 @@ void rb_effect_all_blade_timing(GameState *g, int actor, AbilityEffect *e, int h
    the total cost to play is determined, and several reductions may be applied
    in any order. */
 void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_cid){
-    fprintf(stderr, "DEBUG [MOD_COST_ENTRY] op=%s value=%d target=%s\n", rb_effect_extra(e,"operation")?rb_effect_extra(e,"operation"):"add", s_value(e,0), e->target?e->target:"self");
+    STATE_DEBUG("DEBUG [MOD_COST_ENTRY] op=%s value=%d target=%s\n", rb_effect_extra(e,"operation")?rb_effect_extra(e,"operation"):"add", s_value(e,0), e->target?e->target:"self");
     const char *op = "add";
     { const char *rb_xv = rb_effect_extra(e, "operation"); if (rb_effect_has_extra(e, "operation") && rb_xv) op = rb_xv; }
     int value = s_value(e, 0);
