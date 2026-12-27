@@ -113,6 +113,12 @@ AbilityEffect *rb_effect_deep_clone(const AbilityEffect *src);
     Queue lifecycle
     ========================================================================== */
 
+/* core/game_state/mod.rs:2738-2758 resolve_master_id / abilities.rs:2900-2916
+   ability_master_id, defined in src/core/game_state_abilities.c. Used by
+   rb_queue_park_sequential_tail to name a minted inline entry after the
+   activating card's master instead of the mutable queue.actor relay. */
+extern int rb_resolve_master_id(const GameState *g);
+
 void rb_queue_init(RbAbilityQueue *q) {
     if (!q) return;
     memset(q, 0, sizeof(*q));
@@ -915,7 +921,15 @@ void rb_queue_pause_for_auto_ability_choice(GameState *g, const RbChoice *choice
     g->queue.pending = *choice;
     g->queue.has_pending = 1;
     g->queue.auto_ability = 1;
-    g->queue.actor = g->active;
+    /* Rule 9.5.3.2 / queue.rs:783-786 `pause_for_auto_ability_choice`: Rust
+       stores only `WaitingForAutoAbilityChoice { choice }`, and the answerer is
+       the `player_id` carried by Choice::SelectAutoAbility (types.rs:213-221),
+       which the C emitter stamps on `choice->actor` (rb_emit_auto_ability_choice
+       from the normalised player_id). The old `g->queue.actor = g->active`
+       answered a NON-active seat's ordering prompt as the active seat whenever
+       process_pending_auto_abilities reached Rule 9.5.3.3. */
+    g->queue.actor = (choice->actor == 0 || choice->actor == 1)
+                         ? choice->actor : g->active;
     g->queue.state = RB_QUEUE_AWAITING_CHOICE;
 }
 
@@ -1173,8 +1187,16 @@ int rb_queue_park_sequential_tail(GameState *g, AbilityEffect *const *actions, i
     if (cur < 0 || cur >= g->queue.n_entries) {
         const char *pid = NULL;
         char pbuf[4];
-        if (g->queue.actor == 0 || g->queue.actor == 1) {
-            snprintf(pbuf, sizeof pbuf, "p%d", g->queue.actor + 1);
+        /* The entry's player_id is the ability master (abilities.rs:2900-2916
+           ability_master_id: current entry first, then the activating card's
+           owner). There is no current entry on this inline path, so resolve
+           through that same fallback rather than reading the mutable
+           queue.actor relay. */
+        int master = rb_resolve_master_id(g);
+        if (master < 0 && (g->queue.actor == 0 || g->queue.actor == 1))
+            master = g->queue.actor;
+        if (master == 0 || master == 1) {
+            snprintf(pbuf, sizeof pbuf, "p%d", master + 1);
             pid = pbuf;
         }
         if (!rb_queue_ensure_current_entry(g, pid)) return 0;
@@ -1521,12 +1543,23 @@ static int queue_resume_pending_actions_at(GameState *g, int req_idx,
     e->pending_actions_n = 0;
     if (n_batch == 0) return 0;
 
-    int actor = (g->queue.actor >= 0) ? g->queue.actor : g->active;
+    /* Spawn-context seat priority, mirroring resolver.rs:1317 / abilities.rs
+       ability_master_id: the entry's own player_id (the master that owns the
+       parked resolver) first, then an explicit owner override, then the
+       activating card's master; the legacy queue.actor is the LAST resort,
+       because pause_for_choice writes the active seat into it. */
+    int actor = -1;
     const char *pid = e->player_id;
-    if (pid && pid[0] == 'p' && (pid[1] == '1' || pid[1] == '2'))
-        actor = pid[1] - '1';
-    else if (actor_ov >= 0 && actor_ov <= 1)
-        actor = actor_ov;
+    if (pid && (pid[0] == 'p' || pid[0] == 'P')) {
+        if (pid[1] == '1' || pid[1] == '2') actor = pid[1] - '1';
+    }
+    if (actor < 0 && actor_ov >= 0 && actor_ov <= 1) actor = actor_ov;
+    if (actor < 0) {
+        int master = rb_resolve_master_id(g);
+        if (master >= 0 && master <= 1) actor = master;
+    }
+    if (actor < 0 || actor > 1)
+        actor = (g->queue.actor >= 0 && g->queue.actor <= 1) ? g->queue.actor : g->active;
 
     int host = (host_ov >= 0) ? host_ov : g->queue.resume_host;
     if (host < 0 && e->card_id >= 0) host = e->card_id;
