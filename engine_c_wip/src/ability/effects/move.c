@@ -705,7 +705,7 @@ int rb_move_looked_at_matches(GameState *g, int cid, AbilityEffect *e) {
     if (chars && !rb_card_matches_characters(cid, &chars, 1)) return 0;
     const char *excluded = rb_effect_extra(e, "exclude_characters");
     if (excluded && rb_card_matches_characters(cid, &excluded, 1)) return 0;
-    int limit = g->queue.resume_mode == RB_RESUME_CONTINUE_SIBLINGS && g->queue.resume_eff == e ?
+    int limit = rb_resolver_resume_mode(g) == RB_RESUME_CONTINUE_SIBLINGS && g->queue.resume_eff == e ?
                 g->queue.pending.cost_limit : rb_move_resolve_cost_limit_reference(g, e);
     const char *op = rb_effect_extra(e, "cost_limit_operator");
     if (!op) op = rb_effect_extra(e, "cost_operator");
@@ -872,7 +872,7 @@ static void rb_move_prompt_carry_resume_context(GameState *g, int actor,
        resume_actor / destination parked just above. */
     g->queue.resume_eff = e;
     rb_resolver_set_actor(g, actor);
-    if (!strcmp(zone, "looked_at")) g->queue.resume_mode = RB_RESUME_CONTINUE_SIBLINGS;
+    if (!strcmp(zone, "looked_at")) rb_resolver_set_resume_mode(g, RB_RESUME_CONTINUE_SIBLINGS);
 }
 
 /* ── move_build_standard_zone_filter ───────────────────────────────────────
@@ -1730,7 +1730,7 @@ int rb_move_resolve_from_under_member(GameState *g, int actor, AbilityEffect *e,
            routes by choice kind to rb_resolver_handle_select_card, which
            records and publishes the pick -- the same route the sibling
            under-member host prompt uses (move.c:2710-2716). */
-        g->queue.resume_mode = RB_RESUME_DIRECT;
+        rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
         rb_resolver_set_actor(g, actor);
         rb_resolver_set_draw_target(g, pl);
         /* The pick has to re-enter this function (source.rs:1841-1865, the
@@ -2908,7 +2908,7 @@ int rb_move_place_card_with_stage_choice(
                from the MoveCardsPosition execution context (abilities/mod.rs:
                350-358), and the C reads it back from target_player_id. */
             rb_queue_restamp_choice_seat(g);
-            g->queue.resume_mode = RB_RESUME_POSITION;
+            rb_resolver_set_resume_mode(g, RB_RESUME_POSITION);
             rb_resolver_set_actor(g, actor);
             g->queue.resume_host = card_id;
             if (state_change && *state_change)
@@ -2952,7 +2952,7 @@ int rb_move_place_card_with_stage_choice(
                pick sent there never reached rb_resolver_handle_select_card's
                stage+under_member arm. The generic arm (mode 0) routes by
                choice kind, which is what Rust's match on the Choice does. */
-            g->queue.resume_mode = RB_RESUME_DIRECT;
+            rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
             rb_resolver_set_actor(g, actor);
             g->queue.resume_host = card_id;
             /* The answer arm (choice.c:2391-2405) identifies this prompt by
@@ -3115,7 +3115,7 @@ void rb_move_prompt_deck_top_or_bottom(GameState *g, int actor, int card_id,
        already carried by resume_host below. The overwrite made the answer
        tail record 「ターン1回」 under the MOVED card, so the ability stayed
        re-activatable (measured F3: [USE_REC] cid=<moved live> idx=0). */
-    g->queue.resume_mode = RB_RESUME_POSITION;
+    rb_resolver_set_resume_mode(g, RB_RESUME_POSITION);
     rb_resolver_set_actor(g, actor);
     /* The deck this placement edits belongs to the effect's TARGET seat
        ("opponent" for PL!S-pb2-006-PP's 「相手は手札を2枚…」), not to the
@@ -4325,7 +4325,7 @@ void rb_move_handle_select_cards_looked_at(
     const char *ctx_destination, int ctx_discard_remaining) {
     if (!g || n_indices < 0 || (n_indices > 0 && !indices)) return;
     AbilityEffect *e = g->queue.resume_eff;
-    int mode = g->queue.resume_mode;
+    int mode = rb_resolver_resume_mode(g);
     int pl = mode == 6 ? rb_resolver_draw_target(g) : actor;
     if (pl < 0 || pl > 1) return;
     const char *destination = e && rb_effect_dest_str(e) ? rb_effect_dest_str(e) :
@@ -4392,7 +4392,7 @@ void rb_move_handle_select_cards_looked_at(
         }
     }
     rb_clear_pending_choice(g);
-    g->queue.resume_mode = RB_RESUME_DIRECT;
+    rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
     g->queue.resume_eff = NULL;
     rb_recalc_constants(g);
 }
@@ -4575,7 +4575,7 @@ int rb_flat_native_move(GameState *g, int actor, int host_cid,
         for (int i = 0; i < g->queue.pending.n_filtered_indices; i++)
             g->queue.pending.filtered_indices[i] = filtered[i];
 
-        g->queue.resume_mode = RB_RESUME_FLAT_ISA;
+        rb_resolver_set_resume_mode(g, RB_RESUME_FLAT_ISA);
         g->queue.resume_eff = NULL;
         rb_resolver_set_actor(g, pl);
         g->queue.resume_host = host_cid;
@@ -5028,7 +5028,7 @@ int rb_move_resolve_source_looked_at(GameState *g, int actor, AbilityEffect *e, 
         snprintf(g->queue.pending.target_player_id, sizeof(g->queue.pending.target_player_id), "%s", pl ? "p2" : "p1");
         g->n_recently_moved = 0;
         rb_resolver_moved_clear(g);
-        g->queue.resume_mode = RB_RESUME_CONTINUE_SIBLINGS;
+        rb_resolver_set_resume_mode(g, RB_RESUME_CONTINUE_SIBLINGS);
         g->queue.resume_eff = e;
         rb_resolver_set_actor(g, actor);
         rb_resolver_set_draw_target(g, pl);

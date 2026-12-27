@@ -237,7 +237,7 @@ static void row_b(void) {
     rb_resolver_handle_number_selection(&tg.state, 7);
     ckeq(tg.state.queue.choice_result, 7, "B4 number selection records the answer");
     ck(!rb_has_pending_choice(&tg.state), "B5 number selection leaves no prompt", "");
-    ckeq(tg.state.queue.resume_mode, 0, "B6 number selection clears resume_mode");
+    ckeq((int)rb_resolver_resume_mode(&tg.state), 0, "B6 number selection clears resume_mode");
 }
 
 /* ── C. items 5-7, the data.c scratch layout ────────────────────────────────

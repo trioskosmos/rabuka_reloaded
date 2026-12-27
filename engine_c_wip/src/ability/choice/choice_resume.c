@@ -832,7 +832,7 @@ static int choice_mode_look_pool(RbResumeCtx *c)
         /* move/mod.rs:3070-3090 -- the per-group over-pick is an Err out of
            resume_with_choice: the ability terminates and no continuation
            runs. Report it with the C's negative return. */
-        g->queue.resume_mode = RB_RESUME_DIRECT;
+        rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
         g->queue.resume_eff = NULL;
         g->queue.state = RB_QUEUE_IDLE;
         return -1;
@@ -1431,11 +1431,11 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         g->queue.cur = g->queue.n_entries - 1;
     }
     RB_DEBUG_LOG( "[RESUME_ANY] kind=%d zone=%s target=%s route=%d mode=%d idx=%d\n",
-            g->queue.pending.kind, g->queue.pending.zone, g->queue.pending.target, g->queue.pending.route, g->queue.resume_mode, selected_idx);
+            g->queue.pending.kind, g->queue.pending.zone, g->queue.pending.target, g->queue.pending.route, rb_resolver_resume_mode(g), selected_idx);
     int actor = (g->queue.pending.actor == 0 || g->queue.pending.actor == 1)
                     ? g->queue.pending.actor
                     : choice_master_seat(g, g->active);
-    RbResumeRoute mode = g->queue.resume_mode;
+    RbResumeRoute mode = rb_resolver_resume_mode(g);
     int is_select = rb_resolver_is_select(g);
     AbilityEffect *eff = g->queue.resume_eff;
     int host = g->queue.resume_host;
@@ -1532,7 +1532,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         if (rb_has_pending_choice(g)) {
             g->queue.state = RB_QUEUE_AWAITING_CHOICE;
         } else {
-            g->queue.resume_mode = RB_RESUME_DIRECT;
+            rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
             g->queue.resume_eff = NULL;
             g->queue.state = RB_QUEUE_IDLE;
             rb_drain_ability_queue(g);
@@ -1578,7 +1578,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
     if (getenv("RB_POS_DEBUG"))
         RB_DEBUG_LOG( "[POST_CLEAR] kind=%d mode=%d sel=%d route=%d\n",
                 kind, mode, selected_idx, saved_pending.route);
-    g->queue.resume_mode = RB_RESUME_DIRECT;
+    rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
     g->queue.resume_eff = NULL;
     g->queue.auto_ability = 0;
     g->queue.state = RB_QUEUE_RESOLVING;   /* resuming / draining an ability */
@@ -1693,7 +1693,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         rb_handle_success_replacement_choice(g, pl, replaced_card_id, physical_index, !was_skip);
         if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
             rb_queue_complete_current(g);
-        g->queue.resume_mode = RB_RESUME_DIRECT;
+        rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
         g->queue.resume_eff = NULL;
         rb_resolver_set_actor(g, -1);
         g->queue.resume_host = -1;

@@ -597,7 +597,7 @@ void test_spend_energy(TestGame *tg, int n){
 void test_drain_auto_choices(TestGame *tg){
     int guard = 0;
     while (rb_has_pending_choice(&tg->state) && guard++ < 1000) {
-        if (tg->state.queue.resume_mode == RB_RESUME_AUTO_ABILITY || tg->state.queue.auto_ability)
+        if (rb_resolver_resume_mode(&tg->state) == RB_RESUME_AUTO_ABILITY || tg->state.queue.auto_ability)
             rb_resume_with_choice(&tg->state, 0);  /* proceed with auto ability */
         else
             break;  /* only auto-ability prompts are drainable here */

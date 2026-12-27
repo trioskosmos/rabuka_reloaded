@@ -1771,6 +1771,7 @@ typedef struct RbResolverSession {
     int16_t cost_paid;
     int8_t is_select;
     int8_t active;
+    RbResumeRoute mode;
 } RbResolverSession;
 
 typedef struct { int member_id; int dest_area; int from_area; } RbFormationSlot;
@@ -1928,6 +1929,8 @@ int                rb_resolver_active(const struct GameState *g);
 void               rb_resolver_set_active(struct GameState *g, int v);
 int                rb_resolver_actor(const struct GameState *g);
 void               rb_resolver_set_actor(struct GameState *g, int actor);
+RbResumeRoute      rb_resolver_resume_mode(const struct GameState *g);
+void               rb_resolver_set_resume_mode(struct GameState *g, RbResumeRoute mode);
 
 typedef struct {
     /* int16_t: card ids are < RB_MAX_CARD_IDS (4096), costs/enums/indices are
@@ -2260,8 +2263,8 @@ typedef struct {
     /* resume_is_select / resume_active moved into RbResolverState.session
        (per-entry ownership) from these shared queue scratch fields. */
     int      auto_ability;     /* 1 if pending choice is an auto-ability (drainable) */
+    /* resume_mode moved into RbResolverState.session.mode (per-entry ownership). */
     int      choice_result;    /* selected index stored for the resumed node */
-    RbResumeRoute resume_mode; /* typed continuation owner; RB_RESUME_DIRECT = none */
     /* R3e: select/active continuation flags live on
        RbResolverState.session (see rb_resolver_is_select/active). */
     /* selection filter snapshot (mirrors SelectionContext group/heart filter) —
