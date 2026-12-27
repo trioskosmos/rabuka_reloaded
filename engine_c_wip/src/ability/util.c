@@ -22,6 +22,7 @@
    therefore live: term 1 reads unit, term 2 reads the series-derived group. */
 
 #include "rabuka.h"
+#include "group_names.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -760,6 +761,34 @@ const char *rb_group_name_first(const char *group_names, char *buf, size_t bufsz
     memcpy(buf, group_names, len);
     buf[len] = '\0';
     return buf;
+}
+
+int rb_card_matches_group_csv(int card_id, const char *group_csv) {
+    if (!group_csv || !*group_csv) return 0;
+    const char *p = group_csv;
+    while (*p) {
+        const char *comma = strchr(p, ',');
+        const char *end = comma ? comma : p + strlen(p);
+        const char *s = p, *e = end;
+        while (s < e && (*s == ' ' || *s == '\t')) s++;
+        while (e > s && (e[-1] == ' ' || e[-1] == '\t')) e--;
+        size_t len = (size_t)(e - s);
+        if (len > 0) {
+            char buf[128];
+            if (len >= sizeof buf) len = sizeof buf - 1;
+            memcpy(buf, s, len);
+            buf[len] = '\0';
+            if (rb_card_matches_group_str(card_id, buf)) return 1;
+        }
+        if (!comma) break;
+        p = comma + 1;
+    }
+    return 0;
+}
+
+int rb_card_matches_group_csv_or_empty(int card_id, const char *group_csv) {
+    if (!group_csv || !*group_csv) return 1;
+    return rb_card_matches_group_csv(card_id, group_csv);
 }
 
 /* Read the effect's group filter the way Rust does: `group_names` is the wire
@@ -1876,30 +1905,6 @@ static int local_or_branch_parse(const char *json, LocalOrBranch *out)
  * rb_card_matches_group_str (118,755 pairs, zero disagreements); nothing here
  * re-implements it. */
 
-/* One CSV token -> does `card_id` carry that group? 128 bytes covers every
- * group name in the database (20 distinct values, longest well under 64). */
-static int local_group_token_matches(int card_id, const char *start, size_t len) {
-    char tok[128];
-    if (len == 0 || len >= sizeof tok) len = len ? sizeof tok - 1 : 0;
-    if (len == 0) return 0;
-    memcpy(tok, start, len);
-    tok[len] = '\0';
-    return rb_card_matches_group_str(card_id, tok);
-}
-
-/* util.rs:1519 / :1527 / :1532 — `.any()` over a comma-joined list. */
-static int local_group_csv_any(int card_id, const char *csv) {
-    if (!csv || !*csv) return 0;
-    const char *p = csv;
-    for (;;) {
-        const char *comma = strchr(p, ',');
-        size_t len = comma ? (size_t)(comma - p) : strlen(p);
-        if (local_group_token_matches(card_id, p, len)) return 1;
-        if (!comma) return 0;
-        p = comma + 1;
-    }
-}
-
 /* Same `.any()`, over the array form RbCardFilter.groups / exclude_names use. */
 static int local_group_array_any(int card_id, const char (*names)[RB_CF_STR_S], int n) {
     for (int i = 0; i < n && i < 8; i++)
@@ -1958,7 +1963,7 @@ static int local_filter_matches(const LocalCardFilter *f, int card_id) {
             const char *eg = rb_get_string(f->exclude_group_names_idx.idx[i]);
             if (eg && *eg && rb_card_matches_group_str(card_id, eg)) return 0;
         }
-    } else if (local_group_csv_any(card_id, f->exclude_group_names)) return 0;
+    } else if (rb_card_matches_group_csv(card_id, f->exclude_group_names)) return 0;
     if (f->has_cost_limit && !rb_card_matches_cost_limit(card_id, f->cost_limit, f->cost_op[0] ? f->cost_op : NULL))
         return 0;
     if (f->n_cost_values > 0) {

@@ -17,6 +17,7 @@
 #include <string.h>
 
 #include "rabuka.h"
+#include "../group_names.h"
 
 /* Fixed in core/game_state_abilities.c; not declared in rabuka.h. */
 extern int rb_resolve_master_id(const GameState *g);
@@ -169,29 +170,7 @@ static const char *r_either(const AbilityEffect *e, const char *a, const char *b
    constrains nothing (Rust's empty Vec short-circuits). */
 static int r_group_csv_matches(int card_id, const char *csv)
 {
-    if (!csv || !*csv) return 1;
-    const char *p = csv;
-    while (*p) {
-        const char *comma = strchr(p, ',');
-        const char *end = comma ? comma : p + strlen(p);
-        const char *s = p, *e = end;
-        while (s < e && (*s == ' ' || *s == '\t')) s++;
-        while (e > s && (e[-1] == ' ' || e[-1] == '\t')) e--;
-        size_t len = (size_t)(e - s);
-        if (len > 0) {
-            char *tok = (char *)rb_malloc(len + 1);
-            if (tok) {
-                memcpy(tok, s, len);
-                tok[len] = 0;
-                int hit = rb_card_matches_group_str(card_id, tok);
-                rb_free(tok);
-                if (hit) return 1;
-            }
-        }
-        if (!comma) break;
-        p = comma + 1;
-    }
-    return 0;
+    return rb_card_matches_group_csv_or_empty(card_id, csv);
 }
 
 /* Rust `gs.resolve_target_player(target)` -> player slot 0/1. */

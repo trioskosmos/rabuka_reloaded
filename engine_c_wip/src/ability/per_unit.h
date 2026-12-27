@@ -6,6 +6,7 @@
 #define RABUKA_PER_UNIT_H
 
 #include "rabuka.h"
+#include "group_names.h"
 
 /* Comma/space separated heart-colour names -> indices; returns count. */
 int rb_parse_color_list(const char *s, int *out, int max);
@@ -65,8 +66,5 @@ int rb_cost_per_unit_units(const GameState *g, int pl, const AbilityEffect *e,
 int rb_gain_per_unit_multiplier(const GameState *g, int who,
                                 const AbilityEffect *e, int per_unit,
                                 int base_count, const char *per_unit_type);
-
-/* Card matches any comma/space-separated group name. */
-int rb_card_matches_group_csv(int card_id, const char *group_csv);
 
 #endif

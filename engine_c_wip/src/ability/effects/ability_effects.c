@@ -1,4 +1,5 @@
 #include "rabuka.h"
+#include "../group_names.h"
 
 #include <stdlib.h>
 #include <stdio.h>
@@ -28,44 +29,11 @@ static void translated_log(GameState *g, int actor, const char *text)
 }
 
 /* group_names is a comma-joined CSV of names, not a single token.
- *   ae_group_matches_csv_any: ANY entry matches (loops over the list).
- *   ae_group_name_first: the FIRST name only (stamped onto a Choice). */
+ *   rb_card_matches_group_csv_or_empty: ANY entry matches (empty = no filter).
+ *   rb_group_name_first: the FIRST name only (stamped onto a Choice). */
 static int ae_group_matches_csv_any(int cid, const char *group_csv)
 {
-    if (!group_csv || !*group_csv) return 1;
-    const char *names[16];
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_2D(char, store, 16, 64);
-    if (!store) return 0;
-#else
-    char store[16][64];
-#endif
-    int n = 0;
-    const char *p = group_csv;
-    while (*p && n < 16) {
-        const char *comma = strchr(p, ',');
-        size_t len = comma ? (size_t)(comma - p) : strlen(p);
-        if (len >= 64) len = 63;
-        memcpy(store[n], p, len);
-        store[n][len] = '\0';
-        names[n] = store[n];
-        n++;
-        if (!comma) break;
-        p = comma + 1;
-    }
-    return rb_card_matches_any_group(cid, names, n);
-}
-
-static const char *ae_group_name_first(const char *group_csv, char *buf, size_t bufsz)
-{
-    if (!group_csv || !*group_csv) return NULL;
-    const char *comma = strchr(group_csv, ',');
-    size_t len = comma ? (size_t)(comma - group_csv) : strlen(group_csv);
-    if (!buf || bufsz == 0) return group_csv;
-    if (len >= bufsz) len = bufsz - 1;
-    memcpy(buf, group_csv, len);
-    buf[len] = '\0';
-    return buf;
+    return rb_card_matches_group_csv_or_empty(cid, group_csv);
 }
 
 /* Rule 9.9.1.2: gaining an ability is an ability-granting 継続効果 (9.2.1.2),
@@ -375,7 +343,7 @@ int rb_translated_execute_invalidate_ability(GameState *g, int actor,
            .cloned()))` — ONE name, `group_names.first()`. Unlike the candidate
            scan above, this is the value stamped onto the Choice. */
         char grpbuf[128];
-        const char *grp = ae_group_name_first(group, grpbuf, sizeof grpbuf);
+        const char *grp = rb_group_name_first(group, grpbuf, sizeof grpbuf);
         size_t glen = grp ? strlen(grp) : 0;
         if (glen >= sizeof(g->queue.pending.filter_group))
             glen = sizeof(g->queue.pending.filter_group) - 1;

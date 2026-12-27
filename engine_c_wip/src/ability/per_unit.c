@@ -17,6 +17,7 @@
 
 #include "rabuka.h"
 #include "per_unit.h"
+#include "group_names.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1128,25 +1129,6 @@ static int pu_extra_int(const AbilityEffect *e, const char *k, int dflt) {
     const char *v = rb_effect_extra(e, k);
     if (!v || !*v) return dflt;
     return atoi(v);
-}
-
-int rb_card_matches_group_csv(int card_id, const char *group_csv) {
-    if (!group_csv || !*group_csv) return 0;
-    const char *p = group_csv;
-    while (*p) {
-        while (*p == ',' || *p == ' ') p++;
-        if (!*p) break;
-        const char *start = p;
-        while (*p && *p != ',' && *p != ' ') p++;
-        size_t len = (size_t)(p - start);
-        if (len && len < 128) {
-            char buf[128];
-            memcpy(buf, start, len);
-            buf[len] = '\0';
-            if (rb_card_matches_group_str(card_id, buf)) return 1;
-        }
-    }
-    return 0;
 }
 
 int rb_gain_per_unit_multiplier(const GameState *g, int who,
