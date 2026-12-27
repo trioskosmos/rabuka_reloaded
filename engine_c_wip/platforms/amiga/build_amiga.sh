@@ -30,7 +30,7 @@ CFLAGS="-std=gnu11 -Os -flto=auto -flto-partition=one -m68000 -ffreestanding -no
  -Wno-sign-compare -Wno-missing-field-initializers $PROFILE"
 
 SRCS="src/ability/enums.c src/ability/types.c src/ability/vm.c \
- src/ability/condition.c src/ability/condition/location.c src/ability/condition/comparison.c src/ability/condition/movement.c src/ability/condition/group_appearance.c src/ability/condition/state_compound.c src/ability/choice.c src/ability/ability_queue.c \
+ src/ability/condition.c src/ability/condition/location.c src/ability/condition/comparison.c src/ability/condition/movement.c src/ability/condition/group_appearance.c src/ability/condition/state_compound.c src/ability/choice.c src/ability/choice/choice_emit.c src/ability/ability_queue.c \
  src/ability/dynamic_count.c src/ability/util.c src/ability/per_unit.c src/ability/cost.c \
  src/ability/compound.c src/ability/resolver.c src/ability/effects/executor.c \
  src/ability/effects/ability_effects.c src/ability/effects/custom.c \
