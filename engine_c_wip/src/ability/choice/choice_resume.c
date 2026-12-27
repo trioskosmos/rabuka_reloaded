@@ -61,7 +61,12 @@ static void choice_apply_move_cards_position(GameState *g, int actor, int host,
        resume_move_state (rb_move_place_card_with_stage_choice, move.c). */
     const char *target = (saved && saved->target_player_id[0]) ? saved->target_player_id : "self";
     const char *src_zone = rb_resolver_draw_source(g)[0] ? rb_resolver_draw_source(g) : "stage";
-    const char *state_change = rb_resolver_move_state(g)[0] ? rb_resolver_move_state(g) : NULL;
+    char sc_buf[16];
+    {
+        const char *sc0 = rb_resolver_move_state(g)[0] ? rb_resolver_move_state(g) : NULL;
+        snprintf(sc_buf, sizeof sc_buf, "%s", sc0 ? sc0 : "");
+    }
+    const char *state_change = sc_buf[0] ? sc_buf : NULL;
     rb_move_handle_select_position(g, actor, choice_stage_position_name(saved, answer_idx),
                                    host, target, src_zone, state_change);
     /* Rust stage_discard.rs:826 `self.awaiting.reprompt`: once the position

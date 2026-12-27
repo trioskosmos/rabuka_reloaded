@@ -622,8 +622,17 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
         RbChoice ctx = g->queue.pending;          /* the prompt as it was answered */
 #endif
         int seat    = choice_effect_target_seat(g, actor);   /* G6 */
-        const char *dst  = choice_effect_destination(g);
-        const char *sc   = choice_effect_state_change(g);    /* G3 */
+        /* Snapshot both values: they may live in the per-entry resolver state,
+           which can move/clear while a nested stage sub-choice is raised before
+           the pick is applied below. */
+        char dst_buf[32], sc_buf[16];
+        snprintf(dst_buf, sizeof dst_buf, "%s", choice_effect_destination(g));
+        {
+            const char *sc0 = choice_effect_state_change(g);    /* G3 */
+            snprintf(sc_buf, sizeof sc_buf, "%s", sc0 ? sc0 : "");
+        }
+        const char *dst  = dst_buf;
+        const char *sc   = sc_buf;
         const char *tpid = ctx.target_player_id[0] ? ctx.target_player_id
                        : (ctx.target[0] ? ctx.target : "self");
 #ifdef RB_PROFILE_TIGHT
