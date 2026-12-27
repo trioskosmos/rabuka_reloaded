@@ -39,14 +39,9 @@ void rb_evaluate_success_zone_constant_modifiers(GameState *g);
 void rb_evaluate_success_zone_constant_abilities(GameState *g);
 void rb_restore_performance_need_heart_modifiers(GameState *g);
 
-/* src/ability/effects/rules.c:2291 rb_rules_cannot_live_player — the reader for
-   `RbRulesState::cannot_live_players[2]`, written by the `cannot_live` arm of
-   rb_rules_execute_restriction (rules.c:1922-1925) and folded to Rust's per-turn
-   set by the turn stamp in the same file. Defined but not yet surfaced in
-   rabuka.h, so it is declared here for the same reason and with the same
-   precedent as rb_check_effect_position and
-   rb_recalculate_constant_cost_modifiers above. It is NOT static in rules.c, so
-   no change there is required to call it. */
+/* src/ability/effects/rules.c: reader for the per-turn 「ライブできない」 flag
+   (written by misc.c h_restriction via rb_rules_record_cannot_live_by_effect).
+   Not declared in rabuka.h, so local prototype. */
 int rb_rules_cannot_live_player(GameState *g, int pl);
 
 /* Defined below, next to the faithful live-success port; every scan that
@@ -188,43 +183,11 @@ int rb_queue_debut_remaining(GameState *g, int pl, int card_id, int first_idx,
     return queued;
 }
 
-/* NOTHING IS RECORDED HERE, and that is now faithful.
-   An enqueue records nothing in Rust. All three enqueue paths are pure
-   builders — `enqueue_printed_ability` (abilities.rs:1282-1326),
-   `enqueue_gained_ability` (:1331-1376) and
-   `trigger_auto_ability_by_index_refs` (:1403-1449) — and each ends in a bare
-   `self.ability_queue.enqueue(entry)`. `use_limit_recorded` is constructed
-   false in all four constructors (queue.rs:391 / :490 / :684, abilities.rs:270)
-   and is written in exactly ONE place, `record_ability_use`
-   (abilities.rs:216-231), which is reached from eleven call sites, every one
-   of them resolution-time: the resolver's Early record (resolver.rs:1180 /
-   :1230) and Final record (:1390), the gates (gates.rs:160 / :308 / :318 /
-   :331), the choice resume paths (choice.rs:3479 / :3663) and
-   turn/actions/mod.rs:1529.
+/* Enqueue records nothing in Rust (abilities.rs:1282-1403): use_limit_recorded
+   starts false and is set only at resolution time (record_ability_use). */
 
-   The `rb_record_use` + `rb_mark_enqueued_entry_use_limit_recorded` pair that
-   used to follow each push below was an interim shape that spent the
-   turn-limited use at ENQUEUE. It is gone, and the two resolution-time records
-   in src/ability/ability_queue.c (the Early record at :1423-1432 and the Final
-   record at :1575-1584, both through `drain_record_ability_use` ->
-   `rb_record_ability_use`) plus the owner-scoped drain's own records in
-   pca_resolve_entry (game_state_abilities.c:2789-2796 and :2817-2820) now own
-   it, exactly as they do in Rust.
-
-   It had to be all of it at once. With the flag pre-set but the record still
-   made here, the resolution-time gate at game_state_abilities.c:2710
-   (`if (ab->use_limit > 0 && !entry->use_limit_recorded)`) became permanently
-   unreachable for these entries, so a 「{{ターン1回}}」 ability enqueued by a
-   scan was admitted whether or not its use was spent, and — because the
-   drain's records all early-return on a set flag — the use was never spent at
-   all. Removing the flag WITHOUT removing this record is the half that
-   regresses; both halves are gone together.
-
-/* Per-scan (card_id, ability_idx) dedupe set — the C stand-in for Rust's
-   `HashSet<(i16, usize)>`, which is scoped to ONE seat's ONE scan in every
-   place the Rust uses it (turn/trigger_scan.rs:188 for live_start,
-   turn/triggers.rs for the live-success seen set). A fixed array plus a linear
-   probe is the port's idiom for it; the cap only bounds pathological inputs. */
+/* Per-scan (card_id, ability_idx) dedupe set (Rust HashSet scoped to one
+   seat's one scan). */
 #define RB_TRIGGER_SEEN_MAX 64
 typedef struct { int card_id; int ability_idx; } RbTriggerSeen;
 
@@ -517,13 +480,15 @@ int rb_trigger_live_start(GameState *g, int pl) {
                                                       "\xE3\x83\xA9\xE3\x82\xA4\xE3\x83\x96\xE9\x96\x8B\xE5\xA7\x8B\xE6\x99\x82",
                                                       NULL, 0);
                      if (pushed) queued++;
-                    fprintf(stderr, "[LIVE_START_SCAN] pl=%d trigger=%s zone=%s label=%s cid=%d ab=%d queued=%d\n",
-                            pl, rb_canonical_trigger(ab.triggers), rb_trigger_zone_id(0),
-                            rb_trigger_zone_label(0), cid, ai, pushed);
+                    if (rb_ability_debug_enabled())
+                        fprintf(stderr, "[LIVE_START_SCAN] pl=%d trigger=%s zone=%s label=%s cid=%d ab=%d queued=%d\n",
+                                pl, rb_canonical_trigger(ab.triggers), rb_trigger_zone_id(0),
+                                rb_trigger_zone_label(0), cid, ai, pushed);
                 } else {
-                    fprintf(stderr, "[LIVE_START_SCAN] pl=%d trigger=%s zone=%s label=%s cid=%d ab=%d queued=0 use_limit\n",
-                            pl, rb_canonical_trigger(ab.triggers), rb_trigger_zone_id(0),
-                            rb_trigger_zone_label(0), cid, ai);
+                    if (rb_ability_debug_enabled())
+                        fprintf(stderr, "[LIVE_START_SCAN] pl=%d trigger=%s zone=%s label=%s cid=%d ab=%d queued=0 use_limit\n",
+                                pl, rb_canonical_trigger(ab.triggers), rb_trigger_zone_id(0),
+                                rb_trigger_zone_label(0), cid, ai);
                 }
             }
             rb_free_ability(&ab);
@@ -575,13 +540,15 @@ int rb_trigger_live_start(GameState *g, int pl) {
                                                       "\xE3\x83\xA9\xE3\x82\xA4\xE3\x83\x96\xE9\x96\x8B\xE5\xA7\x8B\xE6\x99\x82",
                                                       NULL, 0);
                      if (pushed) queued++;
-                    fprintf(stderr, "[LIVE_START_SCAN] pl=%d trigger=%s zone=%s label=%s cid=%d ab=%d queued=%d\n",
-                            pl, rb_canonical_trigger(ab.triggers), rb_trigger_zone_id(1),
-                            rb_trigger_zone_label(1), cid, i, pushed);
+                    if (rb_ability_debug_enabled())
+                        fprintf(stderr, "[LIVE_START_SCAN] pl=%d trigger=%s zone=%s label=%s cid=%d ab=%d queued=%d\n",
+                                pl, rb_canonical_trigger(ab.triggers), rb_trigger_zone_id(1),
+                                rb_trigger_zone_label(1), cid, i, pushed);
                 } else {
-                    fprintf(stderr, "[LIVE_START_SCAN] pl=%d trigger=%s zone=%s label=%s cid=%d ab=%d queued=0 use_limit\n",
-                            pl, rb_canonical_trigger(ab.triggers), rb_trigger_zone_id(1),
-                            rb_trigger_zone_label(1), cid, i);
+                    if (rb_ability_debug_enabled())
+                        fprintf(stderr, "[LIVE_START_SCAN] pl=%d trigger=%s zone=%s label=%s cid=%d ab=%d queued=0 use_limit\n",
+                                pl, rb_canonical_trigger(ab.triggers), rb_trigger_zone_id(1),
+                                rb_trigger_zone_label(1), cid, i);
                 }
             }
             rb_free_ability(&ab);
@@ -1014,12 +981,14 @@ if (rb_push_owned_entry(g, pl, cid, idx, RB_TSTR_LIVE_SUCCESS, NULL, 0)) queued+
            for the double visit that `seen` now removes, so it is gone. */
         int key = (cid << 16) | (idx & 0xFFFF);
         int reached = rb_use_limit_reached(&g->queue, cid, idx, limit, g->turn);
-        fprintf(stderr, "[LIVE_SUCCESS_TRIGGER] pl=%d owner=%d cid=%d ab=%d occurrence=%d use_limit=%d effect=%s options=%d\n",
-                pl, rb_owner_of_card(g, cid), cid, idx, 0, ab.use_limit,
-                ab.effect && rb_effect_action_str(ab.effect) ? rb_effect_action_str(ab.effect) : "none",
-                ab.effect ? ab.effect->n_options : -1);
-        fprintf(stderr, "[LIVE_SUCCESS_QUEUE] cid=%d ab=%d occurrence=%d limit=%d reached=%d completed=%d\n",
-                cid, idx, 0, limit, reached, key == g->just_completed_ability_key);
+        if (rb_ability_debug_enabled()) {
+            fprintf(stderr, "[LIVE_SUCCESS_TRIGGER] pl=%d owner=%d cid=%d ab=%d occurrence=%d use_limit=%d effect=%s options=%d\n",
+                    pl, rb_owner_of_card(g, cid), cid, idx, 0, ab.use_limit,
+                    ab.effect && rb_effect_action_str(ab.effect) ? rb_effect_action_str(ab.effect) : "none",
+                    ab.effect ? ab.effect->n_options : -1);
+            fprintf(stderr, "[LIVE_SUCCESS_QUEUE] cid=%d ab=%d occurrence=%d limit=%d reached=%d completed=%d\n",
+                    cid, idx, 0, limit, reached, key == g->just_completed_ability_key);
+        }
         rb_free_ability(&ab);
         if (key == g->just_completed_ability_key || reached) continue;
         if (rb_push_owned_entry(g, pl, cid, idx, RB_TSTR_LIVE_SUCCESS, NULL, 0)) queued++;
@@ -2521,24 +2490,6 @@ static const char *effect_activation_position_any(const AbilityEffect *e) {
     return NULL;
 }
 
-/* ══════════════════════════════════════════════════════════════════════
- * rb_trigger_live_success_faithful — DELETED.
- *
- * It carried the correct Rust scan order and the `seen` dedupe set for the
- * ライブ成功時 trigger and had ZERO callers anywhere in src/** or tests/**: the
- * whole tree called rb_trigger_live_success (src/turn/live.c:544 and :1485),
- * which scanned live_cards then stage_cards and had no set at all. Two correct
- * implementations of one trigger, one of them dead, is how the inversion
- * survived review.
- *
- * Its body was merged into rb_trigger_live_success (see the comment there,
- * which cites the Rust lines branch by branch), so the alias that was left
- * behind only delegated -- it was a second entry point onto one function, still
- * uncalled. It is now gone: there is exactly ONE implementation of the
- * ライブ成功時 scan, the live one, and no dead duplicate to drift away from it.
- * include/rabuka.h never declared it (only a comment at :2811 named it), so
- * nothing else had to change.
- * ══════════════════════════════════════════════════════════════════════ */
 /* Mirror turn/triggers.rs::trigger_auto_abilities_for_player — delegate to
    GameState's method, which handles the scan + enqueue.
 
@@ -2590,29 +2541,6 @@ const char *rb_trigger_zone_id(int is_stage) {
 const char *rb_trigger_zone_label(int is_stage) {
     return is_stage ? "ステージ" : "ライブ置場";
 }
-
-/* DELETED 2026-10-05 (zero-callers census, checked RUST FIRST as required).
-   rb_trigger_to_texticon had ZERO callers in the C tree, and checking Rust
-   first is what settles it: its ONLY caller engine-wide is
-   game/display.rs:1569 and :1599, inside the `bonus_triggers` map that the
-   card-badge frontend renders. engine/src/triggers.rs:137-138 says so in its
-   own doc comment -- "Used by gain_ability to show the gained ability's
-   trigger type as a texticon on the card" -- i.e. it is a DISPLAY-LAYER
-   helper, not a gameplay one.
-
-   Zero C callers therefore does not mean "premature": the C has no display
-   layer at all, so the function had nothing to serve. Deleting the port is
-   correct and the tombstone is here so a future reader does not re-port it
-   from triggers.rs and then have to discover again that nothing can call it.
-
-   The six RB_TSTR_* constants it compared are NOT orphaned: rb_canonical_trigger
-   above and kind_of_token below both use the same set, and they are live.
-   Re-porting, when a display layer exists, is a one-function job against
-   triggers.rs:139-149.
-   HISTORY (deleted body, for the record): mapped CONSTANT->jyouji,
-   LIVE_SUCCESS->live_success, LIVE_START->live_start, DEBUT|DEBUT_EN->toujyou,
-   ACTIVATION->kidou, AUTO->jidou, with "jyouji" as the NULL and unknown
-   fallback -- identical to triggers.rs:140-148 including the fallback arm. */
 
 /* Parse a triggers field ("起動" or "ライブ開始時, 登場") into kinds.
    Mirrors engine/src/triggers.rs::parse_triggers + TriggerKind::from_token.

@@ -5121,7 +5121,6 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
     RbChoice orig_local = g->queue.pending;
     RbChoice *orig_p = &orig_local;
 #endif
-    rb_waitroom_remove_card(&g->p[seat], cid);
     /* Rust: execute_selected_cards_from_zone dispatches a Stage / EmptyArea /
        SameArea destination through execute_stage_placement_choices
        (handlers.rs:554-565), which calls place_card_with_stage_choice -- so a
@@ -5152,9 +5151,12 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
         extern void rb_move_prompt_deck_top_or_bottom(GameState *g, int actor, int card_id,
                 const char *target, const char *source_zone, int allow_skip);
         rb_move_prompt_deck_top_or_bottom(g, seat, cid, NULL, "discard", 0);
+        g->queue.pending.n_filtered_indices = 1;
+        g->queue.pending.filtered_indices[0] = cid;
         if (self) self->sub_choice_created = 1;
         return 1;
     }
+    rb_waitroom_remove_card(&g->p[seat], cid);
     if (is_stage_dst) {
         extern int rb_move_place_card_with_stage_choice(GameState *g, int actor,
                 int host_cid, const char *player_target, int card_id,

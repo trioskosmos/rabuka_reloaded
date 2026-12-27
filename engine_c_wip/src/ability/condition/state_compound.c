@@ -289,20 +289,34 @@ int eval_state_change(const RbCondCtx *ctx, const Condition *c, const char *from
     if (!p_cause_gnv) p_cause_gnv = rb_cond_val(c, RB_CF_CAUSE_GROUP_NAMES);
     int p_has_cause_group = p_cause_gnv && p_cause_gnv->tag == RB_TAG_ARRAY &&
                             p_cause_gnv->arr_n > 0;
-    for(int i=0;i<RB_STAGE_SIZE;i++){
-        int cid=P->stage[i];
-        if(cid==RB_EMPTY_SLOT) continue;
-        if(rb_state_change_get_from(g, cid)!=fi || rb_state_change_get_to(g, cid)!=ti) continue;
+    const char *state_target = rb_cond_str(c, RB_CF_TARGET);
+    int either_side = state_target && (!strcmp(state_target, "either") ||
+                                       !strcmp(state_target, "both"));
+    char primary_cf = (fi == 1) ? 'w' : 'a';
+    char primary_ct = (ti == 1) ? 'w' : 'a';
+    /* state.rs:691-807 -- primary scan is the recently_state_changed WINDOW,
+       not a turn-scoped bitset. Walk it so fixtures and engine transitions
+       use the same window, and for target either/both accept a card on EITHER
+       player's stage (Rust's stage_set union; the old single-P loop missed
+       opponent members and broke PL!-PR-023-PR). */
+    for (int wi = 0; wi < g->n_recently_state_changed; wi++) {
+        int cid = g->recently_state_changed[wi];
+        if (g->recently_state_changed_from[wi] != primary_cf ||
+            g->recently_state_changed_to[wi] != primary_ct) continue;
+        int on_stage = 0;
+        for (int q = 0; q < RB_STAGE_SIZE && !on_stage; q++)
+            if (P->stage[q] == cid) on_stage = 1;
+        if (!on_stage && either_side) {
+            const RbPlayer *other = &g->p[pl ^ 1];
+            for (int q = 0; q < RB_STAGE_SIZE && !on_stage; q++)
+                if (other->stage[q] == cid) on_stage = 1;
+        }
+        if (!on_stage) continue;
         /* The stage holds members only, so a condition that names another
            card_type can never be satisfied here. Rust's turn-scoped fallback
            applies exactly this kind filter (state.rs:836-846) and the Q203
            ruling depends on it: activating ONLY a member must not count as
-           "energy activated" (int_extra B_t11). The C's per-card
-           state_change_from/to arrays are turn-scoped and are NOT the Rust
-           recently_state_changed WINDOW (state.rs:691-703 reads the window,
-           which is cleared after each resolution, queue.rs:150/321), so
-           without the kind filter a long-past member transition satisfied an
-           energy_card clause. */
+           "energy activated" (int_extra B_t11). */
         const char *want_kind = rb_cond_str(c, RB_CF_CARD_TYPE);
         if (want_kind && *want_kind) {
             int kind_ok;

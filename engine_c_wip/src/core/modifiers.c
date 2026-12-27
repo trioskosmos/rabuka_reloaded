@@ -551,9 +551,6 @@ void rb_mods_remove_heart(RbMods *m, int cid, int color, int delta) {
     e->add = saturate_modifier((int64_t)e->add - delta);
     if (e->add == 0 && e->set == 0) rb_modmap_clear_key(&m->heart, key);
 }
-/* E15 — DELETED. `rb_mods_remove_need_heart` had NO Rust twin and ZERO callers
-   tree-wide. Rust reverses a need-heart delta by adding its NEGATION in
-   game_state/modifiers.rs:607-610 (the global-need-heart withdrawal arm). */
 void rb_mods_remove_score(RbMods *m, int cid, int delta) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return;
     const RbModifierEntry *ce = rb_modmap_get(&m->score, cid);
@@ -581,7 +578,8 @@ void rb_mods_remove_cost(RbMods *m, int cid, int delta) {
    top (set first, then add). */
 void rb_mods_set_heart_override(RbMods *m, int cid, int color, int count) {
     if (!m || cid < 0 || cid >= RB_MAX_CARD_IDS || color < 0 || color >= 8) return;
-    fprintf(stderr, "[HOVR_SET] cid=%d color=%d count=%d\n", cid, color, count);
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[HOVR_SET] cid=%d color=%d count=%d\n", cid, color, count);
     rb_si16_set(&m->heart_color_override, cid, (int16_t)color, -1);
     rb_si16_set(&m->heart_override_count, cid, (int16_t)rb_saturate_u8(count), 0);
 }
@@ -784,10 +782,6 @@ void rb_mods_add_blade_with_trace(RbMods *m, int cid, int delta,
     rb_mods_trace_push(m, source_card_id, ability_text, RB_EFFECT_BLADE_BONUS, cid, -1, delta);
 }
 
-/* Same story as rb_mods_add_blade_with_trace above: faithful, and reachable
-   only from tests (test_parity_per_card2.c:1615/:1617 use it to hand a test
-   fixture a heart bonus with an attribution label). Production wiring is the
-   misc.c change described above. */
 void rb_mods_add_heart_with_trace(RbMods *m, int cid, int color, int delta,
                                   int source_card_id, const char *ability_text) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS || color < 0 || color >= 8) return;
@@ -795,27 +789,8 @@ void rb_mods_add_heart_with_trace(RbMods *m, int cid, int color, int delta,
     rb_mods_trace_push(m, source_card_id, ability_text, RB_EFFECT_HEART_BONUS, cid, color, delta);
 }
 
-/* ───────────────────────────── total (game_modifiers.rs) ─────────────────────────────
-    Mirror ModifierEntry::total (game_modifiers.rs:138-140) — the ONE definition
-    of what a modifier entry means:
-
-        #[inline]
-        pub fn total(&self) -> i16 { self.set.saturating_add(self.additive) }
-
-    `set` (absolute override) is the base; additive deltas stack on top.
-
-    THE SINGLE LIVE DEFINITION. This function used to be dead: the six
-    getters above called the `static inline rb_modifier_total` in
-    include/rabuka.h:199 instead, so the C carried two definitions of one Rust
-    method and the ported one had zero callers. They now all route here, which
-    is Rust's shape (one `total`, called from everywhere). rabuka.h:199 is not
-    this file's — core/stats_pipeline.c still calls the inline, and the two are
-    arithmetically identical, so this is de-duplication, not a behaviour
-    change. Saturating vs wrapping is likewise moot: both fields are i16 and
-    both are summed in C `int`, which cannot overflow. */
-/* Rule 9.9.1.4→9.9.1.5 (ver.1.09 rules.txt) defines the application order:
-   printed base → set-to-value → add/subtract (filter.rs:270-271), so `total`
-   is set + additive. */
+/* ModifierEntry::total (game_modifiers.rs:138-140): set + additive. */
+/* Rule 9.9.1.4→9.9.1.5: printed base -> set-to-value -> add/subtract. */
 int rb_modifier_total_entry(const RbModifierEntry *e) {
     if (!e) return 0;
     return (int)e->set + (int)e->add;
@@ -889,117 +864,10 @@ static RbZoneId appearance_source_zone_id(RbZone z) {
     return RB_ZONEID_UNKNOWN;
 }
 
-/* RbZoneId (the compact wire enum) -> RbZone (the movement-side enum): the
-   INVERSE of appearance_source_zone_id, and the only such inverse in the tree.
-   Exported because the effect-driven placement sites need it.
-
-   Why it is needed: Rust records the debut source as a WIRE STRING taken
-   straight off the effect —
-     ability/effects/move/mod.rs:2537-2538
-       `let source = self.in_flight.spawn_context.source.as_deref().unwrap_or("")`
-   — and hands that string to record_card_appearance, which stores it verbatim
-   (modifiers.rs:1638-1641). The C port stores an RbZone instead, so an
-   effect-driven placement that only has a zone NAME must be translated here
-   before it reaches rb_record_card_appearance.
-
-   Rust's "no source" case is that EMPTY string, guarded by
-   `if !source.is_empty()`. The C spells the same thing as a NEGATIVE RbZone
-   (rb_record_card_appearance's `source >= 0` guard, modifiers.c:340), so
-   every zone id with no RbZone counterpart — and RB_ZONEID_UNKNOWN itself —
-   returns -1 here. That is the WHOLE rule now: this function refuses every
-   wire zone that RbZone cannot name, instead of folding it onto a neighbour.
-
-   ── Why "refuse" and not "fold" ────────────────────────────────────────────
-   The three still-collapsing rows this used to carry were all silent
-   MIS-PLACEMENTS, not simplifications, because the fold is lossy in BOTH
-   directions once it is read back. rb_get_card_appearance_source hands an
-   RbZone to rb_appearance_source_matches, which converts it back to a
-   RbZoneId (appearance_source_zone_id, above) and asks
-   rb_zone_matches_source — a faithful port of Rust's
-   `ZoneId::matches_source` (core/types.rs:914-922), which is EXACT for
-   everything except the documented deck / discard widenings. A folded row
-   therefore produces a wrong answer for the specific source AND for the
-   zone it was folded onto, where Rust's verbatim string comparison
-   (condition/card.rs:3000 `get_card_appearance_source(cid) == Some(expected)`)
-   produces the opposite answer in each case:
-
-     energy_deck -> RB_ZONE_ENERGY
-       the energy DECK is the card POOL (RbPlayer::energy_deck, drawn from by
-       rb_energy_deck_draw); the energy ZONE is where energy cards are PLAYED
-       (RbPlayer::energy, filled by rb_energy_add_card). Folding the pool
-       onto the zone puts an energy-deck card in the wrong bag with no error.
-       Read back, a 「登場元がエネルギゾーン」 gate matches a deck debut (Rust:
-       no) and a 「登場元がエネルギーデッキ」 gate never can (Rust: yes).
-     deck_top / deck_bottom -> RB_ZONE_DECK
-       RB_ZONE_DECK is one bag, so the top and the bottom become
-       indistinguishable. Read back, 「登場元が山札」 matches a bottom-of-deck
-       debut and 「登場元が山札の下」 never does — both inverted from Rust,
-       whose matches_source is deliberately asymmetric (a generic `deck`
-       matches DECK/DECK_TOP/DECK_BOTTOM, but `deck_top`/`deck_bottom` match
-       only themselves).
-     deck_top_or_bottom -> RB_ZONE_DECK
-       a SELECTOR wire value, not a zone at all.
-     success_zone -> RB_ZONE_SUCCESS
-       Rust has two distinct variants (enums.rs:102 `Zone::SuccessZone`,
-       :104 `Zone::SuccessLiveZone`) and RbZone has one bag for both, so the
-       fold makes a success_zone debut answer as success_live_zone.
-
-   engine.c's rb_zone_of_str already applies this same discipline from the
-   other direction — it derives its shared rows from rb_zone_id_from_str and
-   returns 0 (unresolvable) for RB_ZONEID_DECK_BOTTOM and RB_ZONEID_ENERGY_DECK
-   rather than collapsing them (engine.c:137-138). The two tables now agree.
-
-   KEPT, because they are ALIASES and not folds: energy_zone and
-   success_live_zone both decode to the SAME RbZoneId as their canonical
-   spelling (data.c:918-919's alias table, mirroring Rust
-   `ZoneId::from_str`'s `"energy" | "energy_zone"` and
-   `"success_live_zone" | "success_live_card_zone"` arms), and waitroom and
-   discard are one RbBag on both sides (RbPlayer::discard IS the 控え室;
-   `ZoneId::matches_source` folds them in both directions, types.rs:919-920).
-
-   NOTE ON RB_ZONEID_DECK_TOP: engine.c maps it to RB_ZONE_DECK on purpose,
-   because that caller's job is the top INSERT (util.rs:2426-2436
-   DeckTop inserts at `idx`, default 0 = top) and RB_ZONE_DECK is the
-   caller's top insert. This function's job is different — it names the
-   zone a card debuted FROM, where the top is a distinguishable answer — so
-   it refuses. The same split is why RB_ZONEID_UNDER_MEMBER /
-   SAME_AREA / EMPTY_AREA fall to `default: -1` here while engine.c routes
-   them to RB_ZONE_STAGE for placement.
-
-   ⛔ ZERO CALLERS, AND IT IS NOT DECLARED IN include/rabuka.h. Both facts are
-   real as of this edit: a repo-wide search of engine_c_wip finds the
-   identifier only at its own definition below. It is not a phantom — it is
-   the ONE honest converter for exactly the call it was written for, and that
-   call does not exist yet:
-
-     Rust  ability/effects/move/mod.rs:2582-2583, inside fire_debut_side_effects
-             (the "every stage placement goes through here" choke point, :2579):
-                 let source = self.in_flight.spawn_context.source.as_deref().unwrap_or("");
-                 gs.record_card_appearance(card_id, source);
-
-     C     ability/effects/move.c:2141-2153, rb_move_fire_debut_side_effects —
-           the same choke point, called from move.c:2028, :2135, :2213, :2546.
-           It DOES NOT call rb_record_card_appearance at all. It hand-rolls
-           half of it (:2145-2146, an UNDEDUPED push onto
-           g->cards_appeared_this_turn) and then discards the source outright
-           with `(void)source;` at :2147. So an effect-driven stage placement
-           records NO source at all, and a 「登場元が…」 gate can never be
-           answered by one.
-
-   The change, in move.c (NOT this file) — this REPLACES the two hand-rolled
-   lines at :2145-2146 and the `(void)source;` at :2147:
-
-       rb_record_card_appearance(g, card_id,
-           source && *source
-               ? rb_zone_id_to_movement_zone(rb_zone_id_from_str(source))
-               : -1);
-
-   `-1` is rb_record_card_appearance's spelling of Rust's empty source string
-   (the `source >= 0` guard below), and rb_zone_of_str must NOT be used here:
-   it folds DECK_TOP onto RB_ZONE_DECK and UNDER_MEMBER/SAME_AREA onto
-   RB_ZONE_STAGE, which is right for a placement destination and wrong for a
-   debut source, per the note above. That change also needs the prototype
-   added to include/rabuka.h — also not this file's. */
+/* RbZoneId -> RbZone (inverse of appearance_source_zone_id). Zone ids with no
+   RbZone counterpart return -1 = Rust's empty "no source" string; folding
+   lossy zones (energy_deck, deck_top/bottom, success_zone) would misplace
+   debut-source comparisons. */
 int rb_zone_id_to_movement_zone(RbZoneId zid) {
     switch (zid) {
         case RB_ZONEID_HAND:             return RB_ZONE_HAND;
@@ -2021,7 +1889,8 @@ static int mods_printed_base_heart_total(int card_id) {
 }
 
 int rb_mods_replacement_appear_wait_applies(const GameState *g, int incoming, int area_idx) {
-    fprintf(stderr, "[E12] applies? incoming=%d area=%d\n", incoming, area_idx);
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[E12] applies? incoming=%d area=%d\n", incoming, area_idx);
     if (!g || incoming < 0 || !mods_card_exists(incoming)) return 0;
     if (!rb_card_is_member(incoming)) return 0;      /* modifiers.rs:364-366 */
     int printed = mods_printed_base_heart_total(incoming);
@@ -2041,15 +1910,12 @@ int rb_mods_replacement_appear_wait_applies(const GameState *g, int incoming, in
                 int constant = ab.triggers && strstr(ab.triggers, "\xe5\xb8\xb8\xe6\x99\x82") != NULL;
                 const AbilityEffect *e = constant ? ab.effect : NULL;
                 if (!e || rb_effect_action_type(e) != RB_ACTION_REPLACEMENT_APPEAR_WAIT) {
-                    if (ab.effect &&
-                        rb_effect_action_type(ab.effect) == RB_ACTION_REPLACEMENT_APPEAR_WAIT)
-                        fprintf(stderr, "[E12] replacer host=%d ab=%d skipped: triggers=[%s] constant=%d\n",
-                                stage_id, ai, ab.triggers ? ab.triggers : "(null)", constant);
                     rb_free_ability(&ab);
                     continue;
                 }
-                fprintf(stderr, "[E12] replacer host=%d ab=%d incoming=%d area=%d printed=%d\n",
-                        stage_id, ai, incoming, area_idx, printed);
+                if (getenv("RB_MOVE_DEBUG"))
+                    fprintf(stderr, "[E12] replacer host=%d ab=%d incoming=%d area=%d printed=%d\n",
+                            stage_id, ai, incoming, area_idx, printed);
                 /* modifiers.rs:409-412 — a waited HOST's rule does not apply. */
                 const char *orient = rb_mods_get_orientation((RbMods *)&g->mods, stage_id);
                 if (orient && !strcmp(orient, "wait")) { rb_free_ability(&ab); continue; }

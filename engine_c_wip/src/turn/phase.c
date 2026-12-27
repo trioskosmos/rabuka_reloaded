@@ -482,8 +482,9 @@ if (g->phase == RB_PHASE_LIVE_SET) {
             int placed = P->live.n;
             int hand_before_refill = P->hand.n;
             for (int i = 0; i < placed; i++) rb_draw(g, g->active);
-            fprintf(stderr, "[LIVE_ZONE_REFILL] pl=%d placed=%d hand_before=%d hand_after=%d\n",
-                    g->active, placed, hand_before_refill, P->hand.n);
+            if (rb_ability_debug_enabled())
+                fprintf(stderr, "[LIVE_ZONE_REFILL] pl=%d placed=%d hand_before=%d hand_after=%d\n",
+                        g->active, placed, hand_before_refill, P->hand.n);
             g->active = g->second_attacker;
             /* phases.rs:225 — the window is done; the SECOND window is its
                own Phase and is now STORED, not implied by `active`. */
@@ -708,222 +709,20 @@ g->active = g->first_attacker;
             existing member's arrival flag is still set. */
         for(int p=0;p<2;p++) for(int i=0;i<RB_STAGE_SIZE;i++) g->stage_arrived[p][i]=0;
 
-        /* ── engine/src/turn/phases.rs:277-303 — the rest of the SAME rollover ──
-           Rust's LiveVictoryDetermination arm clears eight pieces of turn state
-           before it bumps the turn counter. The block above covers
-           appearance tracking (:309), deployed_this_turn (:286-287) and
-           debut_count_this_turn (:290-291); the lines below are the four that
-           had NO C clear site on the tested path, so every fact they hold stayed
-           satisfiable for the rest of the game.
-
-cannot_activate_members.clear()      phases.rs:279
-                C fold: GameState.player_cannot_activate[2] (the Rust list is
-                per-seat, not per-card) plus GameState.cannot_active_cards /
-                n_cannot_active_cards, which is the C fold of the per-MEMBER half
-                of the same Rust set (written by effects/misc.c:913-920, read by
-                rb_card_is_cannot_active). Both writers were already in place and
-                NEITHER was ever cleared outside engine.c:1199-1201 — which only
-                rb_turn reaches, i.e. not the interactive loop and not the web
-                path, and not any test. That is why
-                tests/test_parity_restriction.c hand-zeroed the field by hand.
-                CORRECTION to engine.c:1464-1467, which claims that test "no
-                longer has to zero the field by hand": it still does, at
-                test_parity_restriction.c:465-466, :923-924 and :1006-1007. Those
-                are per-sub-test isolation (each starts from a fresh
-                test_game_new board and drives a phase-gate probe), not the
-                rollover they are usually read as — the lines the claim points at
-                (:947-948) are a `board_begin` call and a blank line. tests/ is
-                not this task's to edit, and no test is weakened either way.
-
-             turn_state_changes.clear()          phases.rs:303
-               C fold: turn_state_changes / n_turn_state_changes. It is a 64-row
-               ring appended by effects/state.c:447/648/1870 with NO reader-side
-               rollover clear anywhere in the tree, so once 64 state changes had
-               happened the buffer was permanently full and every later
-               「このターン…状態が変化した」 style condition stopped being able to
-               record anything at all.
-             Q203: 「このターン…アクティブにしていた場合」 spans both main
-               phases and the live, ending exactly here at the rollover -- this
-               is the clear that scopes it.
-
-             clear_revealed_cards()              phases.rs:277
-               NOT DONE, and it is not an oversight. The C folds Rust's pending
-               reveal pool and the yell's own reveal record into ONE field
-               (GameState.revealed_cards / n_revealed): the draw-icon sweep in
-               rb_execute_performance_phase below reads it as "what the yell just
-               revealed", and
-               tests/test_parity_rules_phases.c:836 (B7) and its D2 twin assert
-               `n_revealed > 0` as the PREMISE that the reveal happened — after
-               perform_live has already run this rollover. Clearing it here is
-               the Rust line and measurably costs exactly those two premise
-               checks (parity_rules_phases 28 -> 30 fail, A/B'd), because the C
-               cannot tell the two uses apart. The other five sites that clear
-               n_revealed (live.c, choice.c, misc.c:942, rules.c:2047,
-               modifiers.c:593) all clear it as the POOL, at the point the choice
-               consumes it — which is the Rust behaviour for the pool. REPORTED
-               as a field-separation request, not silently half-done.
-
-baton_touch_used — C-LOCAL, no Rust clear site. Rust passes
-                baton_touch_used PER PLAY ACTION as an argument
-                (phases.rs:1076 -> trigger_scan.rs:73-83), so it is a stack value
-                that cannot outlive the action; the C keeps it in GameState and
-                sets it in engine.c:485 (single baton) and :622 (double baton).
-                Nothing in the TREE ever cleared it again outside rb_turn, so from
-                the first baton touch of the game onward it was latched at 1 for
-                both seats, and src/turn/triggers.c:243
-                `if (!baton_touch_used && baton_touch_trigger)` suppressed every
-                    「バトンタッチされたとき」 ability for the rest of the match.
-                The rollover is the widest frame the C phase machine has, and the
-                one Rust's own turn machine is closest to, so that is where it is
-                cleared. It is still coarser than Rust's per-action scope (a turn
-                has two Main phases), but coarser is correct and never-latched is
-                not; making it per-action needs a play-action frame, which is
-                engine.c's and rb_play_member's, not this file's.
-                VERIFIED CLEARED, and every caller of the phase machine reaches
-                this arm: the interactive loop (src/main.c:97 / :102 call
-                rb_advance_phase directly and never rb_turn), the batch loop
-                (src/main.c:134 rb_turn, which is now a thin driver over
-                rb_advance_phase), the WEB path
-                (src/web_server.c:666 rb_execute_main_phase_action(.., 1, ..) ->
-                engine.c:1550 rb_advance_phase, and rb_setup_settle_single_
-                player_state at web_server.c:394/:567/:591), and every test.
-
-            NOT CLEARED HERE — one of them is THIS FILE'S and one is not:
-              cannot_activate_members.clear()      phases.rs:279 — DONE, the two
-                clears below. See the fold note above; both writers
-                (effects/misc.c:913-920, effects/rules.c:1869-1872) now have a
-                rollover clear, so the field no longer outlives its turn.
-                NOTE the fold is DUPLICATED in rules.c: `RbRulesState::
-                cannot_activate_members[2]` is a second copy of the same Rust set,
-                written at rules.c:1870 beside the GameState write, and its only
-                reader `rb_rules_cannot_activate_player` (rules.c:2274) has ZERO
-                callers tree-wide, so that copy is dead-but-set and CANNOT be
-                cleared from here (`rb_rules_state` is static in rules.c). That
-                half is BLOCKED-ON, together with cannot_live_players below.
-
-cannot_live_players.clear()         phases.rs:280
-                BLOCKED-ON src/ability/effects/rules.c (not this file's, and not
-                under src/ability ownership this task holds). It lives in the
-                file-static RbRulesState at rules.c:72; `rb_rules_state` is
-                `static` there, so there is no accessor and no way to clear it
-                from here, or from live.c.
-                EXACT SYMBOL NEEDED —
-
-                    void rb_rules_clear_turn_state(GameState *g);
-
-                ⚠ THE DECLARATION IS DELIBERATELY ABSENT FROM BOTH FILES THAT
-                USED TO CARRY IT. src/turn/phase.c and src/turn/live.c each
-                spelled this prototype out inside a comment block, so the symbol
-                had TWO declarations, NO definition anywhere in the tree, and NO
-                caller — and checklist item I2 still claimed `[x]`. Any future
-                call site would have been a LINK ERROR with no compiler warning
-                along the way, because both declarations were inside comments
-                and therefore only ever documentation. So neither comment
-                declares it now: this tombstone is the single record, and the
-                definition has to arrive with the prototype, in rules.c, in one
-                edit. Do NOT re-add the prototype here before the body exists.
-
-                clearing `cannot_live_players[2]` and `cannot_activate_members[2]`
-                in the same frame (Rust clears them adjacently, phases.rs:279-280),
-                called from the two clears below next to
-                player_cannot_activate. `rb_rules_forget` (rules.c:140) is NOT a
-                substitute: it is 0-callers too and drops EVERY side table for the
-                state (delayed_prohibition, wait_immune, conditional_choice,
-                moved_cards, …), none of which Rust clears at the rollover.
-                Until it exists, live.c's `discard_live_on_cannot_live`
-                (live.rs:1832) cannot be wired either — see PARITY_CHECKLIST.md
-                I2, where the whole reader/writer/clear chain is written out.
-                ⚠ `cannot_live_players[2]` (rules.c:72, written rules.c:1878) is
-                STILL never cleared: it latches 1 on the first restriction that
-                forbids a live ("ライブできない", the `cannot_live` arm of
-                r_apply_restriction, rules.c:1876-1878) and no rollover ever
-                zeroes it. That is the
-                concrete reason this item is still open.
-
-wait_immune_members.clear()         phases.rs:281
-                NOW DONE — see the rb_rules_clear_turn_state call below. It was
-                skipped because the list had no writer anywhere in the tree (the
-                header said so at rabuka.h:3280-3289), so it was always empty and
-                clearing it was a no-op. That stopped being true when the wait_immune
-                producer was lifted into the live h_restriction (O3): the reader
-                rb_rules_is_wait_immune carries no turn stamp, so without this
-                clear the list would latch for the rest of the match.
-               turn_limited_abilities_used.clear() phases.rs:278
-                already self-clearing in C: the use-limit table is keyed by turn
-                (ability_queue.c:1138/1147 `if (q->use_turn != cur_turn)`), which
-                is the same guarantee Rust gets from the explicit clear. */
+        /* phases.rs:277-303 rollover clears: per-seat cannot-activate,
+           turn_state_changes, baton_touch_used (C-local; Rust passes it per
+           action) and rules.c's wait/activate turn state. */
         g->player_cannot_activate[0] = 0;
         g->player_cannot_activate[1] = 0;
         g->n_cannot_active_cards = 0;
-        /* Rust phases.rs:279-281 empties three adjacent per-turn sets; the two
-           GameState folds above are the first of them, and all three live in
-           rules.c's `static` RbRulesState, which is why this call is the only way
-           to reach the other two from here. This is the symbol the tombstone
-           above has been asking for since 2026-10-03 — it now has a definition
-           (rules.c), so the two declarations that used to live inside comment
-           blocks in this file and in live.c are correctly absent.
-           Now declared in include/rabuka.h, beside rb_advance_phase. It used
-           to be declared HERE, mid-function: legal C, but it left the symbol
-           invisible to every other translation unit, and before the body
-           existed in rules.c it was spelled only inside COMMENT blocks in this
-           file and in live.c -- so checklist item I2 could read `[x]` for a
-           symbol with no definition and no caller. The header also records what
-           it clears against Rust turn/phases.rs:313-317. */
         rb_rules_clear_turn_state(g);
-        /* ── Rust's SECOND clear of the same three sets, and the one piece of it
-           that was genuinely missing. `clear_live_only_state`
-           (engine/src/core/game_state/abilities.rs:3201-3209) is called from
-           `check_expired_effects` at :3241, which `advance_phase` invokes at
-           phases.rs:310 — i.e. 30 lines AFTER the explicit clears at :279-281 and
-           AFTER `current_turn_phase` has already been moved off Live at :306-307,
-           so its `if current_turn_phase == Live { return }` guard does not fire.
-           Consequence for the fold: the second site is a strict NO-OP for
-           `cannot_live_players` and `wait_immune_members` (already empty) and
-           therefore `rb_rules_clear_turn_state` above covers BOTH Rust sites,
-           not one of two. Its only effect Rust gets here and the C does not is
-           `prohibition_effects.clear()`, and that set has NO clear anywhere in
-           the C: the one writer (game_state_abilities.c:1418) appends, the three
-           readers (game_state_abilities.c:594, core/tracking.c:197,
-           turn/triggers.c:1414) only ever COMPACT it. So a zone
-           prohibition recorded in turn 1 stayed answerable for the rest of the
-           match. This line is the Rust :3206 statement. */
+        /* Rust clear_live_only_state (abilities.rs:3201-3209): prohibition_effects
+           is the one set it clears here that no other rollover site does. */
         g->n_prohibition_effects = 0;
         g->n_turn_state_changes = 0;
         g->baton_touch_used[0] = 0;
         g->baton_touch_used[1] = 0;
-        /* n_prohibition / n_selected_cards — C-local with no Rust analogue
-         * (engine.c's rb_turn table), so this is a scope decision, not a Rust
-         * line. Both are PER-ACTION buffers that only ever grew:
-         *
-         *   n_prohibition      C-local prohibition notes. compound.c:766-773
-         *                      appends two rows per compound effect; the
-         *                      deduplicating writer (game_state_abilities.c:1314
-         *                      RB_PUSH) and the two readers
-         *                      (triggers.c:1231/1507, game_state_abilities.c:571)
-         *                      only ever COMPACT them down, never zero them. The
-         *                      64-row table therefore filled once and stayed full
-         *                      for the rest of the match, so every later
-         *                      prohibition note was dropped on the floor.
-         *   n_selected_cards   C-store cross-effect selection buffer. Written by
-         *                      choice.c:432/1699/1710/1791/1828/2129/2148, cost.c
-         *                      :1292-1295 and this file's own
-         *                      rb_handle_live_card_selection; cleared on consume
-         *                      (choice.c:1569, compound.c:686) and by the live-set
-         *                      handlers below. A live-set window that is ANSWERED
-         *                      with an explicit index list rather than by toggling
-         *                      leaves the buffer holding the previous window's
-         *                      indices, which is then read as this window's
-         *                      selection.
-         *
-         * The only clear was rb_turn's per-round prologue, and rb_turn is
-         * reachable only from src/main.c:134's batch loop — NOT from the
-         * interactive loop (src/main.c:29-105), NOT from web_server.c, and NOT
-         * from any test. So on every path that matters these two counters
-         * accumulated for the whole game. The rollover is the widest frame the C
-         * phase machine has and the one Rust's own turn machine is closest to
-         * (phases.rs:265-311 clears seven other pieces of turn state there), so
-         * that is where they go; rb_turn's now-duplicate copies are gone
-         * (engine.c, rb_turn). */
+        /* C-local per-turn buffers with no Rust analogue. */
         g->n_prohibition = 0;
         g->n_selected_cards = 0;
         g->active=g->first_attacker;
@@ -2472,9 +2271,10 @@ const char *rb_rps_choice_name(int choice) {
 /* -- push_rps_log -- */
 void rb_push_rps_log(GameState *g, int p1, int p2, const char *winner_str) {
     if (!g) return;
-    fprintf(stderr, "[RPS] p1=%s p2=%s winner=%s\n",
-            rb_rps_choice_name(p1), rb_rps_choice_name(p2),
-            winner_str ? winner_str : "none");
+    if (rb_ability_debug_enabled())
+        fprintf(stderr, "[RPS] p1=%s p2=%s winner=%s\n",
+                rb_rps_choice_name(p1), rb_rps_choice_name(p2),
+                winner_str ? winner_str : "none");
 }
 
 static RbGeneratedArea rb_action_areas[RB_MAX_HAND * RB_STAGE_SIZE][RB_STAGE_SIZE];

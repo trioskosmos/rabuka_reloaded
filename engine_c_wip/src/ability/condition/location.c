@@ -340,7 +340,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
 #else
         int pids[RB_MAX_ZONE];
 #endif
-        int pn = zone_ids(g, target_player_idx(actor, c), loc, pids, RB_MAX_ZONE);
+        int pn = zone_ids_cond(g, target_player_idx(actor, c), c, loc, pids, RB_MAX_ZONE);
         int plcl = 0, has_plcl = rb_cond_int(c, RB_CF_COST_LIMIT, &plcl);
         const char *plcop = rb_cond_str(c, RB_CF_COST_LIMIT_OPERATOR);
         const char *pchars = rb_cond_str(c, RB_CF_CHARACTERS);
@@ -624,7 +624,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
 #else
         int wids[RB_MAX_ZONE];
 #endif
-        int wn = zone_ids(g, pl, loc, wids, RB_MAX_ZONE);
+        int wn = zone_ids_cond(g, pl, c, loc, wids, RB_MAX_ZONE);
         if (wn > 0) {
             actual = 0;
             for (int wi = 0; wi < wn; wi++)
@@ -693,7 +693,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
 #else
             int ids[RB_MAX_ZONE];
 #endif
-            int n_ids = zone_ids(g, pl, loc, ids, RB_MAX_ZONE);
+            int n_ids = zone_ids_cond(g, pl, c, loc, ids, RB_MAX_ZONE);
             int matching = 0;
             for (int i = 0; i < n_ids; i++) {
                 Card cc;
@@ -752,7 +752,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
 #else
             int rids[RB_MAX_ZONE];
 #endif
-            int rn = zone_ids(g, pl, loc, rids, RB_MAX_ZONE);
+            int rn = zone_ids_cond(g, pl, c, loc, rids, RB_MAX_ZONE);
             const CondValue *rchv = rb_cond_val(c, RB_CF_CHARACTERS);
             const char *rnames[16]; int rn_names = 0;
             if (rchv && rchv->tag == RB_TAG_ARRAY)

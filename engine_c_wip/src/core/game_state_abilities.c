@@ -4811,6 +4811,11 @@ void rb_batch_end_cleanup(GameState *g) {
     rb_queue_clear_completed(g);
     rb_clear_just_completed(g);
     g->n_batch_triggered_keys = 0;
+    /* queue.rs:323 clear_state_change_window_deferred: once the queue is fully
+       drained (the early returns above keep it while a prompt/entry waits),
+       the state-change visibility window closes. Without this every later
+       ability in the turn still saw the old transition (Q323 Eri fired twice). */
+    g->n_recently_state_changed = 0;
 }
 
 /* Explicit-seat twin of Rust queue.rs::process_pending_auto_abilities(raw_player_id).

@@ -247,6 +247,25 @@ int zone_ids(const struct GameState *g, int pl, const char *loc, int *out, int m
 #undef RB_ZPUSH
     return n;
 }
+/* Zone ids scoped like Rust's revealed_cards_scoped: for location
+   revealed_cards with target self/opponent, keep only entries whose
+   RevealMeta owner is that seat (unrecorded owner fails closed). Other
+   targets / locations keep the unscoped zone_ids list. */
+int zone_ids_cond(const struct GameState *g, int pl, const Condition *cond,
+                  const char *loc, int *out, int max) {
+    if (!cond || !loc || rb_core_zone_from_str(loc) != RB_CORE_ZONE_REVEALED_CARDS)
+        return zone_ids(g, pl, loc, out, max);
+    const char *t = rb_cond_str(cond, RB_CF_TARGET);
+    int scoped = t && (!strcmp(t, "self") || !strcmp(t, "opponent"));
+    int n = 0;
+    for (int i = 0; i < g->n_revealed && n < max; i++) {
+        int cid = g->revealed_cards[i];
+        if (cid == RB_EMPTY_SLOT) continue;
+        if (scoped && rb_revealed_owner_at(g, i) != pl) continue;
+        out[n++] = cid;
+    }
+    return n;
+}
 /* Mirror ability/enums.rs:Zone::from_str — the EXACT accepted spellings, and
    only the seven variants get_group_card_count (card.rs:4409-4432) matches on.
    The shared zone_ids() resolver deliberately accepts MORE spellings than
@@ -434,14 +453,23 @@ int zone_count_filtered_ex(const struct GameState *g, int pl, const char *loc, c
         chv = rb_cond_val(cond, RB_CF_CHARACTERS);
         cond_has_chars = chv && chv->tag == RB_TAG_ARRAY && chv->arr_n > 0;
     }
-    if(!card_type && !group && exclude_cid < 0 && !has_cost_limit && !state && !cond_has_chars && !cond_has_names) return count_in_zone(g,pl,loc);
+    if(!card_type && !group && exclude_cid < 0 && !has_cost_limit && !state && !cond_has_chars && !cond_has_names) {
+        if (cond && rb_core_zone_from_str(loc) == RB_CORE_ZONE_REVEALED_CARDS) {
+            const char *zt = rb_cond_str(cond, RB_CF_TARGET);
+            if (!zt || (!strcmp(zt, "self") || !strcmp(zt, "opponent"))) {
+                int ids0[RB_MAX_ZONE];
+                return zone_ids_cond(g, pl, cond, loc, ids0, RB_MAX_ZONE);
+            }
+        }
+        return count_in_zone(g,pl,loc);
+    }
     /* filter: live_card vs member_card vs energy_card (+ optional group_names,
        + CardFilter.exclude_self). Mirror card.rs:evaluate_location_condition's
        `count_side` closure  Eit filters util::zone_cards(player, location) for
        EVERY zone, so the zone list comes from the shared zone_ids() resolver
        (no per-zone opt-out). */
     int ids[RB_MAX_ZONE];
-    int n = zone_ids(g, pl, loc, ids, RB_MAX_ZONE);
+    int n = zone_ids_cond(g, pl, cond, loc, ids, RB_MAX_ZONE);
     int filtered=0;
     for(int i=0;i<n;i++){
         if(exclude_cid >= 0 && ids[i] == exclude_cid) continue;

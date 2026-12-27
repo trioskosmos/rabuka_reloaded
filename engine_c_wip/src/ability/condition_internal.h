@@ -18,6 +18,8 @@ int eval_operator(int actual, const char *op, int threshold);
 int target_player_idx(int actor, const Condition *c);
 int count_in_zone(const struct GameState *g, int pl, const char *loc);
 int zone_ids(const struct GameState *g, int pl, const char *loc, int *out, int max);
+int zone_ids_cond(const struct GameState *g, int pl, const Condition *cond,
+                  const char *loc, int *out, int max);
 int count_distinct_in_zone(const struct GameState *g, int pl, const char *loc);
 int count_distinct_heart_types_req(const struct GameState *g, int pl, const char *loc,
                                    const Condition *c);

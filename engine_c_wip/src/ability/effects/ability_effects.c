@@ -27,28 +27,9 @@ static void translated_log(GameState *g, int actor, const char *text)
     rb_log_push_verdict(line, "rule_log", 1);
 }
 
-/* ── group_names: the joined CSV is not one token ───────────────────────────
- *
- * Rust models `group_names` as a Vec<String>; the C bytecode decoder flattens
- * it into ONE comma-joined extra, so comparing that whole string with
- * rb_card_matches_group_str tests the literal token "lilywhite,μ's" and admits
- * nothing. Two distinct Rust shapes read it and they are NOT the same:
- *
- *   ae_group_matches_csv_any — accept ANY entry. Used where Rust spells out a
- *     loop over the list: ability_ops.rs:665-671 `groups.iter().any(|g|
- *     card_matches_group_str(...))`, and CardFilter::check_group (util.rs
- *     :1484-1499) via `CardFilter::from_effect`, which `filter_subset`
- *     (core/card.rs:2393) delegates to. Reuses the exported
- *     rb_card_matches_any_group (rabuka.h:2207).
- *
- *   ae_group_name_first — `AbilityEffect::group_name()` (core/card.rs:2462 =
- *     `group_names.first()`), ONE name. Used where a single name is stamped
- *     onto a Choice: ability_ops.rs:357 `.group(g.first().cloned())`.
- *
- * util.c carries rb_group_name_first / rb_effect_group_name /
- * rb_card_matches_effect_group for the second shape, but they are `static` and
- * are NOT declared in include/rabuka.h, so this file keeps local twins rather
- * than editing a file this change does not own. */
+/* group_names is a comma-joined CSV of names, not a single token.
+ *   ae_group_matches_csv_any: ANY entry matches (loops over the list).
+ *   ae_group_name_first: the FIRST name only (stamped onto a Choice). */
 static int ae_group_matches_csv_any(int cid, const char *group_csv)
 {
     if (!group_csv || !*group_csv) return 1;
@@ -93,19 +74,8 @@ int rb_translated_execute_gain_ability_effect(GameState *g, int actor,
                                                 AbilityEffect *effect, int host_cid)
 {
     if (!g || !effect) return 0;
-    /* DEBUG TRACING, NOT PARITY. The Rust twin
-     * (engine/src/ability/effects/ability_effects.rs) has no [DBG_GAIN] /
-     * [DBG_GAIN_INNER] output at all; the closest analogue is its
-     * `card_type={:?}` debug at ability_effects.rs:289, which formats the
-     * WHOLE CardType, never its first byte. So the C field is passed whole.
-     *
-     * `card_type_field` / `self_target_field` are `char[24]` / `char[8]`
-     * ARRAYS (include/rabuka.h:136-137), not pointers. Passing `[0]` promotes
-     * a char to int and printf dereferences the printed BYTE as an address:
-     * "member_card"[0] == 'm' == 0x6d, so the call read address 109 and the
-     * process died. The decoder (vm.c:746-766) always NUL-terminates both
-     * arrays and effect_new() calloc's them, so the whole array is a valid C
-     * string. Never reintroduce the `[0]` here. */
+    /* Debug trace (tests assert on it). card_type_field / self_target_field
+       are char arrays: print them whole, never [0]. */
     fprintf(stderr, "[DBG_GAIN] actor=%d host=%d act_card=%d act=%s ag=%s gat=%s ge=%s ge_act=%s ge_tgt=%s ge_cnt=%d src=%s ct=%s gn=%s self_tgt=%s nsel=%d cond=%d\n",
             actor, host_cid, g->activating_card, rb_effect_action_str(effect)?rb_effect_action_str(effect):"-",
             rb_effect_extra(effect,"ability_gain")?:"-",
@@ -167,23 +137,8 @@ int rb_translated_execute_gain_ability_effect(GameState *g, int actor,
                         effect->target ? effect->target : "self",
                         sizeof(g->queue.pending.target_player_id) - 1);
                 rb_queue_pause_for_choice(g, &g->queue.pending);
-                /* RESUME ROUTE. This line was `g->queue.resume_mode = 2;`, and 2 is
-                 * the LOOK/SELECT slot: choice.c:4660 hands a mode-2 answer to
-                 * rb_look_resume_indices, a look/select handler that has nothing
-                 * to do with a stage pick. The deferred effect was therefore never
-                 * re-run, the picked members never reached `g->selected_cards`,
-                 * and the `g->n_selected_cards > 0` branch below (the per-recipient
-                 * registration) was UNREACHABLE: the prompt was raised, it was
-                 * answered, and NOTHING was granted.
-                 *
-                 * ability_ops.rs:110 is `gs.ability_queue.set_pending_actions(
-                 * vec![effect.clone()])` — Rust RE-APPLIES THIS EFFECT after the
-                 * choice. The C spelling of that is the generic SelectCard arm of
-                 * rb_resume_with_choice_indices_internal (choice.c:4860-4939):
-                 * rb_resolver_handle_select_card publishes the pick
-                 * (rb_resolver_handle_stage_selection -> stage_publish_selected)
-                 * and then `rb_execute_effect_ex(g, actor, def, host)` re-runs the
-                 * parked effect. resume_mode 0 is what selects that arm. */
+                /* Re-apply this effect after the pick: generic SelectCard
+                   resume publishes selected_cards and re-runs queue.deferred. */
                 g->queue.resume_mode = RB_RESUME_DIRECT;
                 g->queue.resume_eff = effect;
                 g->queue.deferred = effect;
@@ -354,9 +309,6 @@ int rb_translated_execute_invalidate_ability(GameState *g, int actor,
                                               AbilityEffect *effect)
 {
     if (!g || !effect) return 0;
-    /* See the [DBG_GAIN] note above: the arrays are printed WHOLE, never as
-     * `[0]`. Printing `[0]` handed printf an int and it dereferenced the byte
-     * as a pointer ('m' -> address 0x6d -> access violation). */
     fprintf(stderr, "[DBG_INVAL] actor=%d act=%d tt=%s dur=%s tgt=%s ct=%s gn=%s self=%s n_sel=%d\n",
             actor, g->activating_card, rb_effect_extra(effect,"target_trigger")?:"-",
             rb_effect_extra(effect,"duration")?:"-", effect->target?effect->target:"-",
@@ -398,11 +350,8 @@ int rb_translated_execute_invalidate_ability(GameState *g, int actor,
            util.rs:2011 matching_ids -> CardFilter::check_group (util.rs:1484),
            which accepts the first entry OR any of the whole list. */
         if (group && !ae_group_matches_csv_any(card_id, group)) continue;
-        /* ability_ops.rs:691-706 -- the prompt is over EVERY matching member
-           (printed targeting is ANY member, Q316); having the trigger and not
-           already being invalidated only gates the RESULT. The old scan put
-           those two tests in the candidate filter, so a plain-member stage
-           offered no prompt at all and the conditional heart ran anyway. */
+        /* ability_ops.rs:691-706: the prompt is over every matching member;
+           trigger presence gates only the result. */
         candidates[count] = card_id;
         positions[count] = i;
         count++;
@@ -427,19 +376,16 @@ int rb_translated_execute_invalidate_ability(GameState *g, int actor,
            scan above, this is the value stamped onto the Choice. */
         char grpbuf[128];
         const char *grp = ae_group_name_first(group, grpbuf, sizeof grpbuf);
-        strncpy(g->queue.pending.filter_group, grp ? grp : "",
-                sizeof(g->queue.pending.filter_group) - 1);
-        strncpy(g->queue.pending.target_player_id, target,
-                sizeof(g->queue.pending.target_player_id) - 1);
+        size_t glen = grp ? strlen(grp) : 0;
+        if (glen >= sizeof(g->queue.pending.filter_group))
+            glen = sizeof(g->queue.pending.filter_group) - 1;
+        if (glen) memcpy(g->queue.pending.filter_group, grp, glen);
+        g->queue.pending.filter_group[glen] = '\0';
+        snprintf(g->queue.pending.target_player_id,
+                 sizeof(g->queue.pending.target_player_id), "%s", target);
         rb_queue_pause_for_choice(g, &g->queue.pending);
-        /* ability_ops.rs:368 — `gs.ability_queue.set_pending_actions(vec![effect
-         * .clone()])`: Rust RE-APPLIES THIS EFFECT once the member is picked, so
-         * the `g->n_selected_cards > 0` arm above does the invalidation. This was
-         * `resume_mode = 2`, the LOOK/SELECT slot (choice.c:4660 ->
-         * rb_look_resume_indices), which consumed the answer without re-running the
-         * effect — so the member was selected and nothing was ever invalidated.
-         * resume_mode 0 selects the generic SelectCard arm, which publishes the
-         * pick and re-runs `queue.deferred`, the effect parked here. */
+        /* Re-apply this effect after the pick (generic SelectCard resume
+           publishes the pick and re-runs queue.deferred). */
         g->queue.resume_mode = RB_RESUME_DIRECT;
         g->queue.resume_eff = effect;
         g->queue.deferred = effect;
@@ -499,39 +445,8 @@ int rb_translated_execute_set_card_identity_effect(GameState *g, int actor,
                                                     int host_cid)
 {
     if (!g || !effect) return 0;
-    /* engine/src/ability/effects/ability_ops.rs:151-165:
-     *   if effect.all_regions_any().unwrap_or(false) {
-     *       self.execute_set_card_identity_all_regions(gs, effect);
-     *   } else {
-     *       self.execute_set_card_identity(gs, &effect.identities_any()
-     *                                        .cloned().unwrap_or_default());
-     *   }
-     * The two arms push DIFFERENT prohibition text:
-     *   single-region  ability_ops.rs:749  `card_identity:{identities}`  (the
-     *                   whole identity list joined, one entry)
-     *   all-regions    ability_ops.rs:766  `card_identity:{card_id}:{identity}`
-     *                   ONE ENTRY PER IDENTITY, each prefixed with the
-     *                   activating card (session.activating_card_id or
-     *                   gs.activating_card, :761).
-     * They also log different text (カード同一性変更 vs 全領域カード同一性変更),
-     * which both C twins in state.c already carry.
-     *
-     * This function previously called rb_effect_set_card_identity UNCONDITIONALLY,
-     * i.e. it silently dropped the all_regions branch. That is what the "NOT
-     * FAITHFUL, MEASURED, AND REPORTED" note that stood here claimed, and it
-     * was wrong: the branch is Rust's, both C twins already exist, and the only
-     * thing standing in the way was a test that asserts the single-region
-     * spelling FOR AN ALL-REGIONS EFFECT —
-     * tests/test_parity_executor_dispatch.c:890-897 builds the effect with
-     * `all_regions = "true"` (:893) and then asserts
-     * has_prohibition(state, "card_identity:ZZZ Identity") (:896), which is the
-     * text ability_ops.rs:749 emits for the NON-all-regions arm. With
-     * all_regions set, Rust cannot produce that string at all.
-     *
-     * The correct fix is therefore in the TEST, not here: drop the all_regions
-     * extra at :893, or expect `card_identity:<member_id>:ZZZ Identity` at :896.
-     * That file is not this change's to edit, so the engine lands correct and
-     * the line is reported. No test was weakened to get here. */
+    /* ability_ops.rs:151-165: all_regions selects the per-identity
+       prohibition spelling; otherwise the single joined entry. */
     if (ae_all_regions_any(effect))
         rb_effect_set_card_identity_all_regions(g, actor, effect, host_cid);
     else
@@ -575,58 +490,10 @@ static int copy_source_ability(GameState *g, int target_card, const Ability *sou
     return 1;
 }
 
-/* ═══════════════════════════════════════════════════════════════════════════
- * THE SINGLE IMPLEMENTATION OF execute_gain_ability_from_source.
- *
- * This file used to hold TWO live twins of one Rust function,
- * engine/src/ability/effects/ability_ops.rs:593-700, and they DIVERGED:
- *
- *   ability_effects.c  rb_translated_execute_gain_ability_from_source
- *       reached from executor.c:476 (the ActionType::GainAbilityFromSource
- *       dispatch, dispatch.rs:169-171).
- *   ability.c          rb_gain_ability_from_source
- *       reached from turn/triggers.c:1181, i.e. the CONSTANT (常時) effect scan
- *       that mirrors core/game_state/modifiers.rs:1148-1176.
- *
- * Rust has ONE function reached from both. The two C copies had drifted on four
- * points, and every one of them is a wrong-value bug waiting for a card that
- * carries the relevant field:
- *
- *  1. trigger_filter. Rust iterates the LIST:
- *       ability_ops.rs:679-681
- *         filters.iter().any(|f| ability.triggers.as_ref()
- *           .is_some_and(|t| t.contains(f.as_str()) || f.contains(t.as_str())))
- *     ability_effects.c's trigger_filter_matches splits the CSV on ',' and tests
- *     each token — faithful. ability.c's compared the WHOLE comma-joined string
- *     against the whole trigger string with two strstr calls, so a two-token
- *     filter matched only abilities whose trigger happened to contain the
- *     literal "起動,ライブ成功時". One-token filters (the whole corpus, see the
- *     measurement below) hid it.
- *  2. Who owns the activating card. Rust (ability_ops.rs:624-632) looks the card
- *     up in player1.stage, then player2.stage, and RETURNS if neither has it.
- *     ability.c searched g->p[actor].stage; ability_effects.c used
- *     rb_owner_of_card. The two disagree whenever the controller is not the
- *     card's owner.
- *  3. The under-card filter. Rust (ability_ops.rs:663-676) applies card_type,
- *     cost_limit+cost_limit_operator (defaulting to "<=", :656-659) and
- *     group_names-as-a-LIST (:665-671). ability.c built one RbCardFilter through
- *     rb_effect_filter_subset and called rb_count_matching_filter, which resolves
- *     group_names through util.c's single-name check_group — so a multi-name
- *     group list behaved differently on the two paths.
- *  4. The tail. ability_effects.c logged [[log_gain_ability_from_source:N]] and
- *     called rb_recalc_constants; ability.c did neither. The recalc must NOT be
- *     on the constant path: modifiers.rs:1148 runs the 常時 scan from inside
- *     recalculate_constants itself, so calling it back re-enters the scan.
- *
- * MEASURED over the 985-ability corpus (decode-level, every effect-valued field
- * of every ability): `gain_ability_from_source` appears on 2 nodes, both with a
- * SINGLE-token trigger_filter — "起動" (under a group_names=Liella! node) and
- * "ライブ成功時" (cost_limit=9 cost_limit_operator="<=", group_names=虹ヶ咲). So
- * points 1-3 are corpus-inert today and the two twins agreed on all real cards;
- * point 4 is load-bearing and is preserved by keeping the recalc in the executor
- * wrapper only. Collapsing them means the next card that widens any of these
- * fields cannot disagree with itself.
- * ═══════════════════════════════════════════════════════════════════════════ */
+/* ability_ops.rs:593-700 execute_gain_ability_from_source(gs, effect).
+   Shared core: both the executor dispatch (below) and the constant scan in
+   turn/triggers.c call this. The constant path must NOT recalculate constants
+   (it is already inside rb_recalc_constants); the executor wrapper does. */
 /* Rule 9.9.1.2: the abilities copied from under-cards are granted by a
    継続効果 and applied in the ability-grant layer of 9.9.1. */
 int rb_ability_gain_from_source_core(GameState *g, int actor,
@@ -677,11 +544,8 @@ int rb_ability_gain_from_source_core(GameState *g, int actor,
     return copied;
 }
 
-/* The executor-dispatch twin: dispatch.rs:169-171 ->
- *   ActionType::GainAbilityFromSource => resolver.execute_gain_ability_from_source(gs, effect)
- * plus the tail that belongs to the RESOLUTION and not to the 常時 scan:
- * ability_ops.rs:702-707 push the rule log and :685-687
- * `gs.recalculate_constants()`. */
+/* dispatch.rs:169-171 executor wrapper: core plus the resolution tail
+   (ability_ops.rs:702-707 rule log and :685-687 recalculate_constants). */
 int rb_translated_execute_gain_ability_from_source(GameState *g, int actor,
                                                     AbilityEffect *effect,
                                                     int host_cid)
@@ -695,26 +559,3 @@ int rb_translated_execute_gain_ability_from_source(GameState *g, int actor,
     }
     return copied > 0;
 }
-
-/* DELETED 2026-10-02: rb_translated_execute_custom_effect.
- *
- * This was a THIRD C copy of one Rust function —
- * engine/src/ability/effects/dispatch.rs:238-287,
- * `AbilityResolver::execute_custom` — and it had no caller. Its two surviving
- * twins are custom.c's rb_execute_custom_effect and misc.c's h_custom (the one
- * the `custom` action table actually reaches, via executor.c:330-342 ->
- * execute_misc).
- *
- * It was also the least faithful of the three, which is why deleting it is not
- * a loss:
- *   arm 1 built a SHALLOW `AbilityEffect routed = *effect;` and rewrote only
- *        action/source/destination. Rust's arm 1 is `let mut routed =
- *        effect.clone()` — a full clone. The shallow copy does keep `count`, but
- *        it also ALIASES the caller's gained_effect / child-effect pointers,
- *        which the routed move_cards can then mutate in place.
- *   arm 2 called rb_gain_ability without the two defaults Rust passes
- *        explicitly (dispatch.rs:260-268): `text = effect.text or action_str`
- *        and `target = effect.target or "self"`.
- *   arm 3 logged "[[log_custom_effect:<action_str>]]"; Rust logs
- *        "[[log_custom_effect]]" after the player prefix and card name.
- * custom.c's copy has all three right. */

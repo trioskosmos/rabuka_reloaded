@@ -515,6 +515,93 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
             }
         } else if (!strcmp(tok[0], "CL") && nt >= 3) {
             import_cl_line(g, tok[1], tok[2]);
+        } else if (!strcmp(tok[0], "RV") && nt >= 2) {
+            /* Per-reveal metadata aligned with the preceding REV line:
+               owner_plus1:kind. Rebuild the pool through the canonical push so
+               revealed_kind[] and revealed_owner_plus1[] stay aligned. */
+            int saved[RB_MAX_REVEALED_CARDS];
+            int n = g->n_revealed;
+            if (n > RB_MAX_REVEALED_CARDS) n = RB_MAX_REVEALED_CARDS;
+            for (int i = 0; i < n; i++) saved[i] = g->revealed_cards[i];
+            int owners[RB_MAX_REVEALED_CARDS], kinds[RB_MAX_REVEALED_CARDS];
+            for (int i = 0; i < n; i++) { owners[i] = 0; kinds[i] = 0; }
+            char vbuf[TR2_LINE];
+            snprintf(vbuf, sizeof vbuf, "%s", tok[1]);
+            char *ent = vbuf;
+            int idx = 0;
+            while (ent && *ent && idx < n) {
+                char *comma = strchr(ent, ',');
+                if (comma) *comma = 0;
+                int op1 = 0, kind = 0;
+                if (sscanf(ent, "%d:%d", &op1, &kind) == 2) {
+                    owners[idx] = op1 > 0 ? op1 - 1 : -1;
+                    kinds[idx] = kind;
+                }
+                idx++;
+                ent = comma ? comma + 1 : NULL;
+            }
+            rb_clear_revealed_cards(g);
+            for (int i = 0; i < n; i++)
+                rb_revealed_push_owner(g, saved[i], kinds[i], owners[i]);
+        } else if (!strcmp(tok[0], "YC") && nt >= 2) {
+            g->yell_occurred = atoi(tok[1]) ? 1 : 0;
+        } else if (!strcmp(tok[0], "RM") && nt >= 2) {
+            int rids[64];
+            int nr = parse_int_csv(tok[1], rids, 64);
+            int cids[64];
+            int nc = 0;
+            for (int i = 0; i < nr; i++) {
+                int cid = (rids[i] >= 0 && rids[i] < TR2_MAX_RUST_ID)
+                              ? c_of_rust[rids[i]] : -1;
+                if (cid >= 0) cids[nc++] = cid;
+            }
+            rb_gsc_set_recently_moved_cards(g, cids, nc);
+        } else if (!strcmp(tok[0], "DR") && nt >= 3) {
+            g->p[0].deck_refreshed_this_turn = atoi(tok[1]) ? 1 : 0;
+            g->p[1].deck_refreshed_this_turn = atoi(tok[2]) ? 1 : 0;
+        } else if (!strcmp(tok[0], "RS") && nt >= 2) {
+            /* Recently-changed window rows: cid:fromc:toc:cause_pid:cause_card.
+               Import into the window lists, the from/to bitsets, and a
+               turn_state_changes row carrying the cause card for the C
+               cause-scoped condition fallback. */
+            char rbuf[TR2_LINE];
+            snprintf(rbuf, sizeof rbuf, "%s", tok[1]);
+            char *row = rbuf;
+            while (row && *row) {
+                char *comma = strchr(row, ',');
+                if (comma) *comma = 0;
+                char *f1 = strchr(row, ':');
+                char *f2 = f1 ? strchr(f1 + 1, ':') : NULL;
+                char *f3 = f2 ? strchr(f2 + 1, ':') : NULL;
+                char *f4 = f3 ? strchr(f3 + 1, ':') : NULL;
+                if (f1 && f2 && f3 && f4) {
+                    *f1 = *f2 = *f3 = *f4 = 0;
+                    int trid = atoi(row);
+                    int fromc = f1[1] ? f1[1] : 'o';
+                    int toc = f2[1] ? f2[1] : 'o';
+                    int cc_rid = atoi(f4 + 1);
+                    int cid = (trid >= 0 && trid < TR2_MAX_RUST_ID) ? c_of_rust[trid] : -1;
+                    int cause_cid = (cc_rid >= 0 && cc_rid < TR2_MAX_RUST_ID) ? c_of_rust[cc_rid] : -1;
+                    (void)f3; /* cause player id; owner_of_card(cause_cid) is the C carrier */
+                    if (cid >= 0) {
+                        if (g->n_recently_state_changed < RB_MAX_RECENTLY_MOVED) {
+                            int wi = g->n_recently_state_changed++;
+                            g->recently_state_changed[wi] = cid;
+                            g->recently_state_changed_from[wi] = (signed char)fromc;
+                            g->recently_state_changed_to[wi] = (signed char)toc;
+                        }
+                        rb_state_change_set(g, cid, fromc == 'w' ? 1 : 0, toc == 'w' ? 1 : 0);
+                        if (g->n_turn_state_changes < 64) {
+                            int ti = g->n_turn_state_changes++;
+                            g->turn_state_changes[ti][0] = cause_cid;
+                            g->turn_state_changes[ti][1] = cid;
+                            g->turn_state_changes[ti][2] = fromc;
+                            g->turn_state_changes[ti][3] = toc;
+                        }
+                    }
+                }
+                row = comma ? comma + 1 : NULL;
+            }
         } else if (!strcmp(tok[0], "TS") && nt >= 2) {
             /* Turn-scoped attributed state-change rows (Rust `turn_state_changes`):
                src:target:fromc:toc, rust ids mapped through c_of_rust. */
@@ -525,7 +612,7 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
             while (row && *row && g->n_turn_state_changes < 64) {
                 char *comma = strchr(row, ',');
                 if (comma) *comma = 0;
-                int srid = -1, trid = -1, fromc = 'o', toc = 'o';
+                int srid = -1, trid = -1; char fromc = 'o', toc = 'o';
                 if (sscanf(row, "%d:%d:%c:%c", &srid, &trid, &fromc, &toc) == 4) {
                     int scid = (srid >= 0 && srid < TR2_MAX_RUST_ID) ? c_of_rust[srid] : -1;
                     int tcid = (trid >= 0 && trid < TR2_MAX_RUST_ID) ? c_of_rust[trid] : -1;
@@ -604,7 +691,10 @@ static void normalize_line(const char *src, char *dst, size_t cap, int drop_pd) 
     /* AH/AP/PC carry hidden turn-scoped per-card histories (imported in
        load_block pass 2), excluded from S-block equality like TM/CL. */
     if (!strncmp(src, "AH ", 3) || !strncmp(src, "AP ", 3) ||
-        !strncmp(src, "PC ", 3) || !strncmp(src, "TS ", 3)) { dst[0] = 0; return; }
+        !strncmp(src, "PC ", 3) || !strncmp(src, "TS ", 3) ||
+        !strncmp(src, "RS ", 3) || !strncmp(src, "YC ", 3) ||
+        !strncmp(src, "DR ", 3) || !strncmp(src, "RM ", 3) ||
+        !strncmp(src, "RV ", 3)) { dst[0] = 0; return; }
     if (drop_pd && (!strncmp(src, "PD", 2) || !strncmp(src, "PF", 2))) { dst[0] = 0; return; }
     size_t w = 0;
     int is_zone = (!strncmp(src, "Z ", 2) || !strncmp(src, "ST ", 3) ||

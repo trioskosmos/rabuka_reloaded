@@ -838,7 +838,7 @@ int rb_flat_native_draw(GameState *g, int actor, int count) {
    some SINGLE-name print of it matches `group` in the card database. */
 static int rb_q359_expand_constituents(const int *cands, int n, const char *group,
                                        int *out, int max) {
-    char seen[32][96];
+    char seen[32][192];
     int nseen = 0, nout = 0;
     uint32_t total = rb_num_cards();
     for (int i = 0; i < n && nout < max; i++) {
@@ -874,13 +874,14 @@ int rb_queue_ensure_current_entry(GameState *g, const char *player_id);
 
 void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host_cid) {
     if (!g || !e) return;
-    fprintf(stderr, "[SEL_ENTER] action=%s src=%s or_ct='%s' ctype_field='%s' host=%d entries=%d cur=%d epid='%s' ecpid='%s'\n",
-            rb_effect_action_str(e) ? rb_effect_action_str(e) : "-", rb_effect_source_str(e) ? rb_effect_source_str(e) : "-",
-            rb_effect_extra(e, "or_card_types") ? rb_effect_extra(e, "or_card_types") : "-",
-            e->card_type_field[0] ? e->card_type_field : "-", host_cid,
-            g->queue.n_entries, g->queue.cur,
-            (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) ? g->queue.entries[g->queue.cur].player_id : "?",
-            (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) ? g->queue.entries[g->queue.cur].choice_player_id : "?");
+    if (rb_ability_debug_enabled())
+        fprintf(stderr, "[SEL_ENTER] action=%s src=%s or_ct='%s' ctype_field='%s' host=%d entries=%d cur=%d epid='%s' ecpid='%s'\n",
+                rb_effect_action_str(e) ? rb_effect_action_str(e) : "-", rb_effect_source_str(e) ? rb_effect_source_str(e) : "-",
+                rb_effect_extra(e, "or_card_types") ? rb_effect_extra(e, "or_card_types") : "-",
+                e->card_type_field[0] ? e->card_type_field : "-", host_cid,
+                g->queue.n_entries, g->queue.cur,
+                (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) ? g->queue.entries[g->queue.cur].player_id : "?",
+                (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) ? g->queue.entries[g->queue.cur].choice_player_id : "?");
     char heart_colors_buf[8][24];
     const char *heart_colors_arr[8];
     int n_hc = draw_heart_colors(e, heart_colors_buf, 8);
@@ -918,7 +919,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
        never wrote or read them, so the "choose live_card or member_card" step
        of PL!-pb1-001-R was silently skipped and the reveal always hunted
        "live_card" (rb_effect_reveal_until_target). */
-    if (or_ct)
+    if (or_ct && rb_ability_debug_enabled())
         fprintf(stderr, "[OR_GATE] or_ct='%s' answer='%s'\n", or_ct,
                 rb_look_or_answer(g) ? rb_look_or_answer(g) : "-");
     if (or_ct && !rb_look_or_answer(g)) {
@@ -1283,12 +1284,14 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
     rb_queue_pause_for_choice(g, &g->queue.pending);
     g->queue.pending.filter_group[0] = 0;
     if (group)
-        strncpy(g->queue.pending.filter_group, group, sizeof(g->queue.pending.filter_group) - 1);
+        snprintf(g->queue.pending.filter_group,
+                 sizeof(g->queue.pending.filter_group), "%s", group);
     g->queue.pending.filter_heart = -1;
     if (n_hc)
         g->queue.pending.filter_heart = (int)rb_parse_heart_color(heart_colors_arr[0]);
-    strncpy(g->queue.resume_filter_group, g->queue.pending.filter_group,
-            sizeof(g->queue.resume_filter_group) - 1);
+    snprintf(g->queue.resume_filter_group,
+             sizeof(g->queue.resume_filter_group), "%s",
+             g->queue.pending.filter_group);
     g->queue.resume_filter_heart = g->queue.pending.filter_heart;
     if (n_hc) {
         g->queue.resume_mode = RB_RESUME_DIRECT;

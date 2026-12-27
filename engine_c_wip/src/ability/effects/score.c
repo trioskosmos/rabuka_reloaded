@@ -46,15 +46,6 @@ static uint32_t sc_fnv1a32(const char *s) {
         h = (h ^ (uint32_t)*p) * 16777619u;
     return h;
 }
-/* Measured database maxima: single group name < 32 B; raw card name <= 104 B;
-   whitespace-stripped rb_card_get_card_names <= 93 B; identities CSV <= 68 B. */
-#define SC_GN_SZ 64
-#define SC_NM_SZ 128
-#define SC_ID_SZ 128
-#else
-#define SC_GN_SZ 256
-#define SC_NM_SZ 512
-#define SC_ID_SZ 512
 #endif
 
 /* The host card currently resolving: score.rs reads gs.activating_card for the
@@ -104,20 +95,8 @@ static int sc_parse_colors(const char *s, int *out, int max) {
     return n;
 }
 
-/* ── group_names: ONE entry, not the whole CSV ─────────────────────────────
- *
- * `AbilityEffect::group_name()` (core/card.rs:2462) is `group_names.first()`.
- * Rust models `group_names` as a Vec<String>; the C bytecode decoder flattens
- * it into ONE comma-joined extra, so a whole-CSV compare tests the literal
- * token "lilywhite,μ's" and no card is *called* that. Measured over the decoded
- * database: 802 effects carry `group_names` and 0 carry a `group` key, so the
- * old `group`-first fallback was dead weight and `group_names` is the only
- * wire key.
- *
- * util.c carries `rb_group_name_first` / `rb_effect_group_name` /
- * `rb_card_matches_effect_group` for exactly this, but they are `static` and
- * are NOT declared in include/rabuka.h, so this file keeps a local twin rather
- * than editing a file this change does not own. */
+/* Rust `AbilityEffect::group_name()` (core/card.rs:2462) = group_names.first();
+   the decoder flattens group_names into one comma-joined extra. */
 static const char *sc_group_name_first(const char *group_names, char *buf, size_t bufsz) {
     if (!group_names || !*group_names) return NULL;
     const char *comma = strchr(group_names, ',');
@@ -176,147 +155,6 @@ static void sc_build_filter(const AbilityEffect *e, RbCardFilter *f, int exclude
     }
 }
 
-/* util.rs:686 card_series_matches_group — the canonical group→series mapping. */
-static int sc_series_matches_group(const char *series, const char *group) {
-    if (!series || !group) return 0;
-    if (!strcmp(group, "μ's")) {
-        /* each series line is judged on its own so multi-series joint cards do
-           not match through a bare ラブライブ！ line */
-        const char *p = series;
-#ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_ARRAY(char, line, 512);
-        if (!line) return 0;
-        const size_t line_cap = 512;
-#else
-        char line[512];
-        const size_t line_cap = sizeof line;
-#endif
-        while (*p) {
-            const char *nl = strchr(p, '\n');
-            size_t len = nl ? (size_t)(nl - p) : strlen(p);
-            if (len < line_cap) {
-                memcpy(line, p, len); line[len] = 0;
-                if (strstr(line, "ラブライブ！") &&
-                    !strstr(line, "サンシャイン") && !strstr(line, "虹ヶ咲") &&
-                    !strstr(line, "スーパースター") && !strstr(line, "蓮ノ空"))
-                    return 1;
-            }
-            if (!nl) break;
-            p = nl + 1;
-        }
-        return 0;
-    }
-    if (!strcmp(group, "Aqours"))  return strstr(series, "サンシャイン") != NULL;
-    if (!strcmp(group, "虹ヶ咲"))  return strstr(series, "虹ヶ咲") != NULL;
-    if (!strcmp(group, "Liella!")) return strstr(series, "スーパースター") != NULL;
-    if (!strcmp(group, "蓮ノ空"))  return strstr(series, "蓮ノ空") != NULL;
-    return 0;
-}
-
-/* util.rs norm_group_name — ！(U+FF01) → !, µ(U+00B5) → μ(U+03BC).
-   Returns 1 when the string needed rewriting. */
-static int sc_norm_group(const char *s, char *out, size_t out_sz) {
-    int changed = 0;
-    size_t w = 0;
-    for (const unsigned char *p = (const unsigned char *)s; *p; ) {
-        if (p[0] == 0xEF && p[1] == 0xBC && p[2] == 0x81 && w + 1 < out_sz) {
-            out[w++] = '!'; p += 3; changed = 1; continue;
-        }
-        if (p[0] == 0xC2 && p[1] == 0xB5 && w + 2 < out_sz) {
-            out[w++] = (char)0xCE; out[w++] = (char)0xBC; p += 2; changed = 1; continue;
-        }
-        if (w + 1 < out_sz) out[w++] = (char)*p;
-        p++;
-    }
-    out[w] = 0;
-    return changed;
-}
-
-/* util.rs card_matches_group_str, ported exactly. util.c's
-   rb_card_matches_group_str feeds the raw (frequently empty) card group string
-   into strstr(), so an empty `g` makes every card match every group; the group
-   filter is therefore inert engine-wide. score.c evaluates the group predicate
-   itself so its own filters behave like Rust's; the central fix belongs in
-   util.c (reported separately). */
-static int sc_card_matches_group(int cid, const char *group_name) {
-    if (!group_name) return 1;
-    char gn[SC_GN_SZ];
-    sc_norm_group(group_name, gn, sizeof gn);
-
-    Card c;
-    if (!rb_decode_card_by_index((uint32_t)cid, &c)) return 0;
-    const char *unit = c.unit_idx ? rb_card_string(c.unit_idx) : NULL;
-    const char *grp  = rb_card_string(c.group_idx);
-    const char *series = c.series_idx ? rb_card_string(c.series_idx) : NULL;
-    if (!unit) unit = "";
-
-    int match = 0;
-    if (!strcmp(unit, gn)) match = 1;
-    if (!match && (strstr(unit, "！") || strstr(unit, "µ"))) {
-        char un[SC_GN_SZ];
-        sc_norm_group(unit, un, sizeof un);
-        if (!strcmp(un, gn)) match = 1;
-    }
-    if (!match && grp && !strcmp(grp, group_name)) match = 1;
-
-    char names[SC_NM_SZ];
-    names[0] = 0;
-    if (!match && c.name) {
-        snprintf(names, sizeof names, "%s", c.name);
-        if (strstr(names, gn)) match = 1;
-    }
-    if (!match && (strstr(names, "！") || strstr(names, "µ"))) {
-        char nn[SC_NM_SZ];
-        sc_norm_group(names, nn, sizeof nn);
-        if (strstr(nn, gn)) match = 1;
-    }
-    if (!match) {
-        char extra[SC_NM_SZ];
-        extra[0] = 0;
-        if (rb_card_get_card_names(cid, extra, sizeof extra) && extra[0]) {
-            if (strstr(extra, gn)) match = 1;
-            else if (strstr(extra, "！") || strstr(extra, "µ")) {
-                char en[SC_NM_SZ];
-                sc_norm_group(extra, en, sizeof en);
-                if (strstr(en, gn)) match = 1;
-            }
-        }
-    }
-    if (!match) match = sc_series_matches_group(series, gn);
-
-    /* Constant set_card_identity abilities add group memberships in all zones. */
-    if (!match) {
-        int n = rb_card_num_abilities((uint32_t)cid);
-        for (int i = 0; i < n && !match; i++) {
-            Ability ab;
-            memset(&ab, 0, sizeof ab);
-            if (!rb_decode_card_ability((uint32_t)cid, i, &ab)) continue;
-            AbilityEffect *eff = ab.effect;
-            if (eff && rb_effect_action_str(eff) && rb_effect_action_type(eff) == RB_ACTION_SET_CARD_IDENTITY) {
-                const char *ids = rb_effect_extra(eff, "identities");
-                if (!ids) ids = rb_effect_extra(eff, "identity");
-                if (ids) {
-                    char buf[SC_ID_SZ];
-                    snprintf(buf, sizeof buf, "%s", ids);
-                    char *tok = strtok(buf, ",、 []\"'");
-                    while (tok) {
-                        if (!strcmp(tok, gn)) { match = 1; break; }
-                        if ((strstr(tok, "！") || strstr(tok, "µ"))) {
-                            char tn[SC_GN_SZ];
-                            sc_norm_group(tok, tn, sizeof tn);
-                            if (!strcmp(tn, gn)) { match = 1; break; }
-                        }
-                        tok = strtok(NULL, ",、 []\"'");
-                    }
-                }
-            }
-            rb_free_ability(&ab);
-        }
-    }
-    rb_free_card(&c);
-    return match;
-}
-
 /* single-card CardFilter::matches (util.rs CardFilter::matches, skip_empty) */
 static int sc_filter_matches(const RbCardFilter *f, int cid) {
     int one = cid;
@@ -326,12 +164,7 @@ static int sc_filter_matches(const RbCardFilter *f, int cid) {
 
 static int sc_matches(const RbCardFilter *f, int cid) {
     if (cid < 0) return 0;
-    int ok = sc_filter_matches(f, cid);
-    /* util.c's group predicate accepts every card; override it with the
-     score.c port of util.rs::card_matches_group_str. */
-    if (ok && f->has_group && f->group[0] && !sc_card_matches_group(cid, f->group))
-        ok = 0;
-    return ok;
+    return sc_filter_matches(f, cid);
 }
 
 /* util.rs::zone_cards for the per-unit zones score.rs can name. Returns -1 for
@@ -738,7 +571,8 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
            applies NOTHING ("... is not implemented and would silently behave
            as 'add'"); the C applied it as a delta. */
         if (!strcmp(op, "set")) {
-            fprintf(stderr, "[SCORE_SET_REFUSED] live_total set of %d ignored (score.rs:274-287)\n", value);
+            if (rb_ability_debug_enabled())
+                fprintf(stderr, "[SCORE_SET_REFUSED] live_total set of %d ignored (score.rs:274-287)\n", value);
             return 0;
         }
         int effective_value = value;
