@@ -99,10 +99,17 @@ LDFLAGS ?= -Wl,--stack,33554432
 # own UI in platforms/*/src). Do not remove it from SRC/OBJ_LIB on the grounds
 # that nothing calls it: a file no compiler sees is not a port, it is a guess.
 # Exercised by tests/test_choice_renderer.c.
-SRC     := src/ability/enums.c src/ability/types.c src/ability/flat_isa.c src/core/generated/flat_isa_gen.c src/ability/vm.c src/ability/condition.c src/ability/condition/location.c src/ability/condition/comparison.c src/ability/condition/movement.c src/ability/condition/group_appearance.c src/ability/condition/state_compound.c src/ability/choice.c src/ability/choice/choice_emit.c src/ability/choice/choice_misc.c src/ability/choice/choice_reveal.c src/ability/ability_queue.c src/ability/dynamic_count.c src/ability/util.c src/ability/per_unit.c src/ability/cost.c src/ability/compound.c src/ability/resolver.c src/ability/effects/executor.c src/ability/effects/ability_effects.c src/ability/effects/custom.c src/ability/effects/move.c src/ability/effects/rules.c src/ability/effects/look.c src/ability/effects/state.c src/ability/effects/ability.c src/ability/effects/misc.c src/ability/effects/draw.c src/ability/effects/score.c src/ability/log.c src/ability/debug.c src/ability/abilities_gen.c src/ability/describe.c src/ability/choice_renderer.c src/game/deck_parser.c src/game/deck_builder.c src/game/game_setup.c src/game/match_runner.c src/game/console_shell.c src/core/card.c src/core/data.c src/core/alloc.c src/core/game_state_core.c src/core/modifiers.c src/core/stats_pipeline.c src/core/game_state_abilities.c src/core/tracking.c src/core/zones.c src/bytecode_data.c src/core/generated/bytecode_blob.c src/core/generated/gen_data.c src/core/gen_data_rom.c src/turn/phase.c src/turn/live.c src/turn/triggers.c src/engine.c src/test_game.c src/web_server.c src/main.c
+SRC     := src/ability/enums.c src/ability/types.c src/ability/flat_isa.c src/core/generated/flat_isa_gen.c src/ability/vm.c src/ability/condition.c src/ability/condition/location.c src/ability/condition/comparison.c src/ability/condition/movement.c src/ability/condition/group_appearance.c src/ability/condition/state_compound.c src/ability/choice.c src/ability/choice/choice_emit.c src/ability/choice/choice_misc.c src/ability/choice/choice_reveal.c src/ability/choice/choice_payment.c src/ability/choice/choice_select.c src/ability/choice/choice_discard.c src/ability/choice/choice_target.c src/ability/choice/choice_position.c src/ability/choice/choice_resume.c src/ability/ability_queue.c src/ability/dynamic_count.c src/ability/util.c src/ability/per_unit.c src/ability/cost.c src/ability/compound.c src/ability/resolver.c src/ability/effects/executor.c src/ability/effects/ability_effects.c src/ability/effects/custom.c src/ability/effects/move.c src/ability/effects/rules.c src/ability/effects/look.c src/ability/effects/state.c src/ability/effects/ability.c src/ability/effects/misc.c src/ability/effects/draw.c src/ability/effects/score.c src/ability/log.c src/ability/debug.c src/ability/abilities_gen.c src/ability/describe.c src/ability/choice_renderer.c src/game/deck_parser.c src/game/deck_builder.c src/game/game_setup.c src/game/match_runner.c src/game/console_shell.c src/core/card.c src/core/data.c src/core/alloc.c src/core/game_state_core.c src/core/modifiers.c src/core/stats_pipeline.c src/core/game_state_abilities.c src/core/tracking.c src/core/zones.c src/bytecode_data.c src/core/generated/bytecode_blob.c src/core/generated/gen_data.c src/core/gen_data_rom.c src/turn/phase.c src/turn/live.c src/turn/triggers.c src/engine.c src/test_game.c src/web_server.c src/main.c
 OBJ     := $(SRC:.c=.o)
-# library objects (everything except main, so tests can supply their own main)
-OBJ_LIB := src/ability/enums.o src/ability/types.o src/ability/flat_isa.o src/core/generated/flat_isa_gen.o src/ability/vm.o src/ability/condition.o src/ability/condition/location.o src/ability/condition/comparison.o src/ability/condition/movement.o src/ability/condition/group_appearance.o src/ability/condition/state_compound.o src/ability/choice.o src/ability/choice/choice_emit.o src/ability/choice/choice_misc.o src/ability/choice/choice_reveal.o src/ability/ability_queue.o src/ability/dynamic_count.o src/ability/util.o src/ability/per_unit.o src/ability/cost.o src/ability/compound.o src/ability/resolver.o src/ability/effects/executor.o src/ability/effects/ability_effects.o src/ability/effects/custom.o src/ability/effects/move.o src/ability/effects/rules.o src/ability/effects/look.o src/ability/effects/state.o src/ability/effects/ability.o src/ability/effects/misc.o src/ability/effects/draw.o src/ability/effects/score.o src/ability/log.o src/ability/debug.o src/ability/abilities_gen.o src/ability/describe.o src/ability/choice_renderer.o src/game/deck_parser.o src/game/deck_builder.o src/game/game_setup.o src/game/match_runner.o src/game/console_shell.o src/core/card.o src/core/data.o src/core/alloc.o src/core/game_state_core.o src/core/modifiers.o src/core/stats_pipeline.o src/core/game_state_abilities.o src/core/tracking.o src/core/zones.o src/bytecode_data.o src/core/generated/bytecode_blob.o src/core/generated/gen_data.o src/core/gen_data_rom.o src/turn/phase.o src/turn/live.o src/turn/triggers.o src/engine.o src/test_game.o src/web_server.o
+# Host/tool support objects that tests need but that are NOT part of the core
+# engine library: the TestGame shim, the headless match runner, the console
+# shell and the choice renderer. Keeping them out of OBJ_LIB makes the engine
+# boundary honest; test targets link TEST_OBJ_LIB explicitly. web_server.o is
+# host-tool-only and is linked only into $(WEB_TARGET).
+HOST_SUPPORT_OBJ := src/test_game.o src/game/match_runner.o src/game/console_shell.o src/ability/choice_renderer.o
+OBJ_LIB := $(filter-out $(HOST_SUPPORT_OBJ) src/web_server.o,$(OBJ))
+TEST_OBJ_LIB := $(OBJ_LIB) $(HOST_SUPPORT_OBJ)
+WEB_OBJ := $(OBJ_LIB) src/web_server.o
 TARGET  := rb_engine
 WEB_TARGET := rb_web_server
 GENERATED := tests/test_ported_generated.c
@@ -139,8 +146,8 @@ all: $(TARGET)
 
 web: $(WEB_TARGET)
 
-$(WEB_TARGET): $(OBJ_LIB)
-	$(CC) $(CFLAGS) $(LDFLAGS) -mwindows -o $@ $(OBJ_LIB)
+$(WEB_TARGET): $(WEB_OBJ)
+	$(CC) $(CFLAGS) $(LDFLAGS) -mwindows -o $@ $(WEB_OBJ)
 
 regen: data
 	python3 tools/gen_from_rs.py ../cards/build/abilities_gen.rs
@@ -587,8 +594,8 @@ verdict: $(VERDICT)
 GATE_DEP ?= data
 
 .PHONY: t-run
-t-run: $(OBJ_LIB) $(GATE_DEP) $(VERDICT)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $(TARGET)_t_$(T) $(OBJ_LIB) tests/test_$(T).c
+t-run: $(TEST_OBJ_LIB) $(GATE_DEP) $(VERDICT)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $(TARGET)_t_$(T) $(TEST_OBJ_LIB) tests/test_$(T).c
 	@./$(VERDICT) ./$(TARGET)_t_$(T) $(T) > tests/$(T).log 2>&1; rc=$$?; cat tests/$(T).log; exit $$rc
 
 # MEASUREMENT ESCAPE HATCH:  make t-nogate T=<stem>
@@ -624,14 +631,14 @@ t-nogate:
 #   * a suite that dies on a signal contributes a `FAIL: [crash]` line and NO
 #     verdict, which the summary counts as INCONCLUSIVE, never as green.
 .PHONY: run-all-tests
-run-all-tests: check-suite-names $(OBJ_LIB) data $(VERDICT)
+run-all-tests: check-suite-names $(TEST_OBJ_LIB) data $(VERDICT)
 	@fail=0; inconclusive=0; passed=0; \
 	n_suites=`ls tests/test_*.c | wc -l`; \
 	echo "=== RESOLVED SET: $$n_suites suites from tests/test_*.c, each run through $(VERDICT) ==="; \
 	for f in tests/test_*.c; do \
 	  stem=`basename $$f .c`; stem=$${stem#test_}; \
 	  rm -f $(TARGET)_t_$$stem; \
-	  $(CC) $(CFLAGS) $(LDFLAGS) -o $(TARGET)_t_$$stem $(OBJ_LIB) $$f 2>tests/$$stem.log \
+	  $(CC) $(CFLAGS) $(LDFLAGS) -o $(TARGET)_t_$$stem $(TEST_OBJ_LIB) $$f 2>tests/$$stem.log \
 	    || { echo "BUILD RED: $$stem"; fail=1; continue; }; \
 	  ./$(VERDICT) ./$(TARGET)_t_$$stem $$stem > tests/$$stem.log 2>&1; \
 	  rc=$$?; \
@@ -676,61 +683,61 @@ test: $(TARGET)_generated $(TARGET)_replay $(TARGET)_live_allocator $(TARGET)_lo
 	./$(TARGET)_state_effects
 	./$(TARGET)_ability_effects
 
-$(TARGET)_generated: $(OBJ_LIB) $(GENERATED)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(GENERATED)
+$(TARGET)_generated: $(TEST_OBJ_LIB) $(GENERATED)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(GENERATED)
 
-$(TARGET)_replay: $(OBJ_LIB) tests/replay.c
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) tests/replay.c
+$(TARGET)_replay: $(TEST_OBJ_LIB) tests/replay.c
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) tests/replay.c
 
 # Rust/C parity dump (docs/PARITY_HARNESS_DESIGN.md). Emits normalized JSONL.
 parity-dump: $(TARGET)_parity_dump
-$(TARGET)_parity_dump: $(OBJ_LIB) tools/parity_dump.c
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) tools/parity_dump.c
+$(TARGET)_parity_dump: $(TEST_OBJ_LIB) tools/parity_dump.c
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) tools/parity_dump.c
 
-$(TARGET)_p1_helpers: $(OBJ_LIB) $(P1_HELPERS)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(P1_HELPERS)
+$(TARGET)_p1_helpers: $(TEST_OBJ_LIB) $(P1_HELPERS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(P1_HELPERS)
 
 p1-helpers: $(TARGET)_p1_helpers
 	./$(TARGET)_p1_helpers
 
-$(TARGET)_live_allocator: $(OBJ_LIB) $(LIVE_ALLOCATOR)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(LIVE_ALLOCATOR)
+$(TARGET)_live_allocator: $(TEST_OBJ_LIB) $(LIVE_ALLOCATOR)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(LIVE_ALLOCATOR)
 
-$(TARGET)_look_select: $(OBJ_LIB) $(LOOK_SELECT)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(LOOK_SELECT)
+$(TARGET)_look_select: $(TEST_OBJ_LIB) $(LOOK_SELECT)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(LOOK_SELECT)
 
-$(TARGET)_move_cards: $(OBJ_LIB) $(MOVE_CARDS)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(MOVE_CARDS)
+$(TARGET)_move_cards: $(TEST_OBJ_LIB) $(MOVE_CARDS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(MOVE_CARDS)
 
-$(TARGET)_deck_builder: $(OBJ_LIB) $(DECK_BUILDER)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(DECK_BUILDER)
+$(TARGET)_deck_builder: $(TEST_OBJ_LIB) $(DECK_BUILDER)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(DECK_BUILDER)
 
-$(TARGET)_deck_parser: $(OBJ_LIB) $(DECK_PARSER)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(DECK_PARSER)
+$(TARGET)_deck_parser: $(TEST_OBJ_LIB) $(DECK_PARSER)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(DECK_PARSER)
 
-$(TARGET)_decode_fallback: $(OBJ_LIB) $(DECODE_FALLBACK)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(DECODE_FALLBACK)
+$(TARGET)_decode_fallback: $(TEST_OBJ_LIB) $(DECODE_FALLBACK)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(DECODE_FALLBACK)
 
 decode-fallback: $(TARGET)_decode_fallback
 	./$(TARGET)_decode_fallback
 
-$(TARGET)_state_effects: $(OBJ_LIB) $(STATE_EFFECTS)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(STATE_EFFECTS)
+$(TARGET)_state_effects: $(TEST_OBJ_LIB) $(STATE_EFFECTS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(STATE_EFFECTS)
 
 state-effects: $(TARGET)_state_effects
 	./$(TARGET)_state_effects
 
-$(TARGET)_ability_effects: $(OBJ_LIB) $(ABILITY_EFFECTS)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(ABILITY_EFFECTS)
+$(TARGET)_ability_effects: $(TEST_OBJ_LIB) $(ABILITY_EFFECTS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(ABILITY_EFFECTS)
 
 ability-effects: $(TARGET)_ability_effects
 	./$(TARGET)_ability_effects
 
-$(TARGET)_mechanics: $(OBJ_LIB) $(MECHANICS)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(MECHANICS)
+$(TARGET)_mechanics: $(TEST_OBJ_LIB) $(MECHANICS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(MECHANICS)
 
-$(TARGET)_live_rules: $(OBJ_LIB) $(LIVE_RULES)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(LIVE_RULES)
+$(TARGET)_live_rules: $(TEST_OBJ_LIB) $(LIVE_RULES)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(LIVE_RULES)
 
 mechanics: $(TARGET)_mechanics
 	./$(TARGET)_mechanics
@@ -738,14 +745,14 @@ mechanics: $(TARGET)_mechanics
 live-rules: $(TARGET)_live_rules
 	./$(TARGET)_live_rules
 
-$(TARGET)_phase_rules: $(OBJ_LIB) $(PHASE_RULES)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(PHASE_RULES)
+$(TARGET)_phase_rules: $(TEST_OBJ_LIB) $(PHASE_RULES)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(PHASE_RULES)
 
-$(TARGET)_performance_rules: $(OBJ_LIB) $(PERFORMANCE_RULES)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(PERFORMANCE_RULES)
+$(TARGET)_performance_rules: $(TEST_OBJ_LIB) $(PERFORMANCE_RULES)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(PERFORMANCE_RULES)
 
-$(TARGET)_surplus_heart: $(OBJ_LIB) $(SURPLUS_HEART)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(SURPLUS_HEART)
+$(TARGET)_surplus_heart: $(TEST_OBJ_LIB) $(SURPLUS_HEART)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(SURPLUS_HEART)
 
 phase-rules: $(TARGET)_phase_rules
 	./$(TARGET)_phase_rules
@@ -756,14 +763,14 @@ performance-rules: $(TARGET)_performance_rules
 surplus-heart: $(TARGET)_surplus_heart
 	./$(TARGET)_surplus_heart
 
-$(TARGET)_opponent_live_flow: $(OBJ_LIB) $(OPPONENT_LIVE_FLOW)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(OPPONENT_LIVE_FLOW)
+$(TARGET)_opponent_live_flow: $(TEST_OBJ_LIB) $(OPPONENT_LIVE_FLOW)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(OPPONENT_LIVE_FLOW)
 
-$(TARGET)_live_movement: $(OBJ_LIB) $(LIVE_MOVEMENT)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(LIVE_MOVEMENT)
+$(TARGET)_live_movement: $(TEST_OBJ_LIB) $(LIVE_MOVEMENT)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(LIVE_MOVEMENT)
 
-$(TARGET)_restrictions: $(OBJ_LIB) $(RESTRICTIONS)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(RESTRICTIONS)
+$(TARGET)_restrictions: $(TEST_OBJ_LIB) $(RESTRICTIONS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(RESTRICTIONS)
 
 opponent-live-flow: $(TARGET)_opponent_live_flow
 	./$(TARGET)_opponent_live_flow
@@ -774,14 +781,14 @@ live-movement: $(TARGET)_live_movement
 restrictions: $(TARGET)_restrictions
 	./$(TARGET)_restrictions
 
-$(TARGET)_condition_eval: $(OBJ_LIB) $(CONDITION_EVAL)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(CONDITION_EVAL)
+$(TARGET)_condition_eval: $(TEST_OBJ_LIB) $(CONDITION_EVAL)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(CONDITION_EVAL)
 
-$(TARGET)_target_selection: $(OBJ_LIB) $(TARGET_SELECTION)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(TARGET_SELECTION)
+$(TARGET)_target_selection: $(TEST_OBJ_LIB) $(TARGET_SELECTION)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(TARGET_SELECTION)
 
-$(TARGET)_max_distinct_names: $(OBJ_LIB) $(MAX_DISTINCT_NAMES)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(MAX_DISTINCT_NAMES)
+$(TARGET)_max_distinct_names: $(TEST_OBJ_LIB) $(MAX_DISTINCT_NAMES)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(MAX_DISTINCT_NAMES)
 
 condition-eval: $(TARGET)_condition_eval
 	./$(TARGET)_condition_eval
@@ -792,14 +799,14 @@ target-selection: $(TARGET)_target_selection
 max-distinct-names: $(TARGET)_max_distinct_names
 	./$(TARGET)_max_distinct_names
 
-$(TARGET)_baton_touch: $(OBJ_LIB) $(BATON_TOUCH)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(BATON_TOUCH)
+$(TARGET)_baton_touch: $(TEST_OBJ_LIB) $(BATON_TOUCH)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(BATON_TOUCH)
 
-$(TARGET)_member_activation: $(OBJ_LIB) $(MEMBER_ACTIVATION)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(MEMBER_ACTIVATION)
+$(TARGET)_member_activation: $(TEST_OBJ_LIB) $(MEMBER_ACTIVATION)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(MEMBER_ACTIVATION)
 
-$(TARGET)_b8_live_timing: $(OBJ_LIB) $(B8_LIVE_TIMING)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(B8_LIVE_TIMING)
+$(TARGET)_b8_live_timing: $(TEST_OBJ_LIB) $(B8_LIVE_TIMING)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(B8_LIVE_TIMING)
 
 baton-touch: $(TARGET)_baton_touch
 	./$(TARGET)_baton_touch
@@ -810,11 +817,11 @@ member-activation: $(TARGET)_member_activation
 b8-live-timing: $(TARGET)_b8_live_timing
 	./$(TARGET)_b8_live_timing
 
-$(TARGET)_cross_player: $(OBJ_LIB) $(CROSS_PLAYER)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(CROSS_PLAYER)
+$(TARGET)_cross_player: $(TEST_OBJ_LIB) $(CROSS_PLAYER)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(CROSS_PLAYER)
 
-$(TARGET)_draw_phase_fix: $(OBJ_LIB) $(DRAW_PHASE_FIX)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(DRAW_PHASE_FIX)
+$(TARGET)_draw_phase_fix: $(TEST_OBJ_LIB) $(DRAW_PHASE_FIX)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(DRAW_PHASE_FIX)
 
 cross-player: $(TARGET)_cross_player
 	./$(TARGET)_cross_player
@@ -822,8 +829,8 @@ cross-player: $(TARGET)_cross_player
 draw-phase-fix: $(TARGET)_draw_phase_fix
 	./$(TARGET)_draw_phase_fix
 
-$(TARGET)_zone_filter_parity: $(OBJ_LIB) $(ZONE_FILTER_PARITY)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(ZONE_FILTER_PARITY)
+$(TARGET)_zone_filter_parity: $(TEST_OBJ_LIB) $(ZONE_FILTER_PARITY)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(ZONE_FILTER_PARITY)
 
 zone-filter-parity: $(TARGET)_zone_filter_parity
 	./$(TARGET)_zone_filter_parity
@@ -843,15 +850,15 @@ deck-builder: $(TARGET)_deck_builder
 deck-parser: $(TARGET)_deck_parser
 	./$(TARGET)_deck_parser
 
- $(TARGET)_debug: $(OBJ_LIB) src/debug_umi.o
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) src/debug_umi.o
+ $(TARGET)_debug: $(TEST_OBJ_LIB) src/debug_umi.o
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) src/debug_umi.o
 
 
 audit: $(TARGET)_audit
 	./$(TARGET)_audit
 
-$(TARGET)_audit: $(OBJ_LIB) $(AUDIT)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(AUDIT)
+$(TARGET)_audit: $(TEST_OBJ_LIB) $(AUDIT)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(AUDIT)
 
 # ── Cluster W: the bug-predicting-warning gate ────────────────────────────
 # `make all` emits 113 warnings (measured 2026-10-03, gcc 15, this Makefile's
@@ -993,8 +1000,8 @@ WCENSUS := tools/audit_w_gate.c
 w-census: $(TARGET)_wcensus
 	./$(TARGET)_wcensus src
 
-$(TARGET)_wcensus: $(OBJ_LIB) $(WCENSUS)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(WCENSUS)
+$(TARGET)_wcensus: $(TEST_OBJ_LIB) $(WCENSUS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(WCENSUS)
 
 # ── Cluster T7: generated-decoder + resource-family census ────────────────────
 # These walk the SHIPPED bytecode (src/core/generated/gen_data.c offsets +
@@ -1014,26 +1021,26 @@ T7ZERO  := tools/audit_t7_zeroheart.c
 t7-audit: $(TARGET)_t7audit
 	./$(TARGET)_t7audit src
 
-$(TARGET)_t7audit: $(OBJ_LIB) $(T7AUDIT)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(T7AUDIT)
+$(TARGET)_t7audit: $(TEST_OBJ_LIB) $(T7AUDIT)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(T7AUDIT)
 
 t7-wire: $(TARGET)_t7wire
 	./$(TARGET)_t7wire src
 
-$(TARGET)_t7wire: $(OBJ_LIB) $(T7WIRE)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(T7WIRE)
+$(TARGET)_t7wire: $(TEST_OBJ_LIB) $(T7WIRE)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(T7WIRE)
 
 t7-res: $(TARGET)_t7res
 	./$(TARGET)_t7res src
 
-$(TARGET)_t7res: $(OBJ_LIB) $(T7RES)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(T7RES)
+$(TARGET)_t7res: $(TEST_OBJ_LIB) $(T7RES)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(T7RES)
 
 t7-zero: $(TARGET)_t7zero
 	./$(TARGET)_t7zero src
 
-$(TARGET)_t7zero: $(OBJ_LIB) $(T7ZERO)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(T7ZERO)
+$(TARGET)_t7zero: $(TEST_OBJ_LIB) $(T7ZERO)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) $(T7ZERO)
 
 clean:
 	rm -f $(OBJ) $(TARGET) $(VERDICT) $(TARGET)_test $(TARGET)_audit $(TARGET)_replay $(TARGET)_generated $(TARGET)_mechanics $(TARGET)_live_rules $(TARGET)_t_*

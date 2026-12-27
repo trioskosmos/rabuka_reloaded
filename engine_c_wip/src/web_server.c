@@ -1,6 +1,7 @@
 #include "web_server.h"
 #include "deck_parser.h"
 #include "deck_builder.h"
+extern void rb_web_state_created(GameState *g);
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -572,7 +573,8 @@ extern void rb_setup_settle_single_player_state(GameState *g);
  * the invariant against this file's own code rather than against a copy of it.
  * There is no other caller in src/; the whole point is that it does not NEED to
  * be one. */
-void rb_web_state_created(GameState *g) { rb_mods_init(&g->mods); }
+/* RbMods init helper lives in core/modifiers.c (declared in rabuka.h) so tests
+   do not need to link web_server.c. */
 
 static int make_test_deck(Sandbox *s)
 {

@@ -2910,6 +2910,8 @@ void rb_restore_performance_need_heart_modifiers(GameState *g) {
    hold: the modifier tables and g->gained_card_abilities[]. constant_gained_
    abilities, gained_abilities and gained_ability_sources have no C field — see
    the field-addition request in the report. */
+void rb_web_state_created(GameState *g) { rb_mods_init(&g->mods); }
+
 void rb_on_cards_left_zones(GameState *g, int card_id) {
     if (!g || card_id < 0 || card_id >= RB_MAX_CARD_IDS) return;
     rb_mods_clear_card(&g->mods, card_id);
