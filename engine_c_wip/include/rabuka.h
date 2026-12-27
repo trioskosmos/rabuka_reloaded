@@ -2373,7 +2373,8 @@ int rb_perf_need_heart_union_add(struct GameState *g, int card_id, int color,
  * MOVED HERE 2026-10-02: this is a member of RbLiveSnapshot, and C requires the
  * complete type before the enclosing struct. It previously lived ~1170 lines
  * below, which is why RbLiveSnapshot could not carry it and live.c parked the
- * data in a file-static `s_member_contrib[2][RB_STAGE_SIZE]`. */
+ * data in a file-static — removed in R4c-live in favour of a call-scoped
+ * vector on rb_perform_live's stack. */
 /* Rule 8.3.11 / 8.3.15: a member's contribution to the performance -- its
    blade total (8.3.11) and its heart icons (8.3.15). */
 typedef struct {
@@ -2493,10 +2494,11 @@ typedef struct {
        historical copies: the only accesses were live.c's enrich loop, which
        wrote the entry for the snapshot's own seat and then computed
        transform_delta in place. Nothing read the result (grep over src/ and
-       tests/). The mirror is now one latest-per-seat buffer in live.c, so the
-       144 B per snapshot (x64 = 9216 B) is no longer paid for history nobody
-       reads. If a real consumer appears, give it the per-live buffer, not 64
-       copies. */
+       tests/). R4c-live removed the per-seat mirror static too: the vector is
+       now owned by the single rb_perform_live frame, matching Rust's
+       LivePerformanceData.member_contributions lifetime, so the 144 B per
+       snapshot (x64 = 9216 B) is no longer paid for history nobody reads. If
+       a real consumer appears, give it the per-live buffer, not 64 copies. */
 } RbLiveSnapshot;
 
 

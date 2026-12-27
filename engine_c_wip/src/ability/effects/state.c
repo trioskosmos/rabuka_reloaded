@@ -1814,7 +1814,6 @@ void rb_effect_reduce_live_card_set_limit(GameState *g, int actor, AbilityEffect
 void rb_effect_specify_heart_color(GameState *g, int actor, AbilityEffect *e, int host_cid){
     (void)host_cid;
     int choice = s_eff_extra_true(e, "choice");
-    fprintf(stderr, "DEBUG [SPECIFY_HEART] entry: choice_any=%d action=%s\n", choice, e->target?e->target:"null");
     if(choice){
         RbChoice *ch = &g->queue.pending;
         ch->kind = RB_CHOICE_SELECT_HEART_COLOR;
@@ -1830,8 +1829,8 @@ void rb_effect_specify_heart_color(GameState *g, int actor, AbilityEffect *e, in
         strncpy(ch->heart_options[5], "heart06", sizeof(ch->heart_options[5])-1);
         strncpy(ch->description, "Choose a heart color", sizeof(ch->description)-1);
         rb_choice_set_route(ch, RB_ROUTE_SELECT_TARGET);
+        ch->actor = actor;
         g->queue.has_pending = 1;
-        g->queue.actor = actor;
     }
     {
         const char *pp = s_player_prefix(g, g->activating_card >= 0 ? g->activating_card : host_cid);
@@ -1878,8 +1877,8 @@ void rb_effect_set_cost_to_use(GameState *g, int actor, AbilityEffect *e, int ho
    Rust pushes ONE note into gs.prohibition_effects; there is no separate record
    store. RB_PROHIBITION_WIDTH is 64, so even the longest default note
    ("all_blade_timing:<card>:check_required_hearts:any_heart_color", 59 bytes)
-   fits verbatim — the former owner-keyed file-static s_all_blade_timing table
-   was a dead write-only relic (its only reader had zero callers). */
+   fits verbatim — a filesystem-wide owner-keyed side table would be a dead
+   write-only relic. */
 void rb_effect_all_blade_timing(GameState *g, int actor, AbilityEffect *e, int host_cid){
     (void)actor;
     int cid = host_cid >= 0 ? host_cid : g->activating_card;

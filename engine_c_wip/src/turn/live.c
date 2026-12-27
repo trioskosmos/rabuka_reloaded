@@ -2,10 +2,16 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
+#define LIVE_DEBUG(...) do { if (getenv("RB_MOVE_DEBUG")) fprintf(stderr, __VA_ARGS__); } while (0)
 /* Forward: rb_perform_live calls this at the point Rust's phases.rs:583 calls
    enrich_from_applications (after check_live_success, at the snapshot push);
-   the definition sits far below, beside the other display-projection helpers. */
-void rb_enrich_from_applications(GameState *g);
+   the definition sits far below, beside the other display-projection helpers.
+   R4c-live: the member-contributions vector lives on rb_perform_live's stack,
+   the C twin of LivePerformanceData.member_contributions being owned by the
+   one perform_live call rather than by the process. */
+void rb_enrich_from_applications(GameState *g,
+                                 RbMemberContribution contrib[2][RB_STAGE_SIZE],
+                                 const int n_contrib[2]);
 
 /* E3 + E4, ported in src/core/modifiers.c (Rust
  *   evaluate_success_zone_constant_abilities  modifiers.rs:2147-2150
@@ -43,6 +49,10 @@ const RbPerfNeedHeartMod *rb_perf_nhm_at(int i);
 /* Defined far below; rb_perform_live publishes the failed-live movement batch
    with it (phases.rs:1198-1203), so it needs the declaration up here. */
 static void rb_set_recently_moved_batch(GameState *g, const int *cards, int n);
+typedef struct RbLiveMovedBatch RbLiveMovedBatch;
+static void rb_process_player_live_result_batch(GameState *g, int pl, int won,
+                                                int must_skip, int place_idx,
+                                                RbLiveMovedBatch *batch);
 
 /* First-occurrence union of the captured need-heart triples. Rust's restore
    dedupes with `restored.insert((cid, color))`, so only the FIRST entry per
@@ -556,18 +566,18 @@ static int allocate_and_verdict(const GameState *g, int pl, const int total_hear
                 }
                 if (used > 0) {
                     all_pass = rb_allocations_pass(filled, needs, n) ? 1 : 0;
-                    fprintf(stderr, "[LIVE_ALLOCATION_BACKTRACK] pl=%d entries=%d pass=%d\n",
+                    LIVE_DEBUG("[LIVE_ALLOCATION_BACKTRACK] pl=%d entries=%d pass=%d\n",
                             pl, used, all_pass);
                 }
             }
             free(backtrack_allocs);
         }
     }
-    fprintf(stderr, "[LIVE_ALLOCATION] pl=%d lives=%d hearts=[%d,%d,%d,%d,%d,%d,%d,%d]\n",
+    LIVE_DEBUG("[LIVE_ALLOCATION] pl=%d lives=%d hearts=[%d,%d,%d,%d,%d,%d,%d,%d]\n",
             pl, n, total_hearts[0], total_hearts[1], total_hearts[2], total_hearts[3],
             total_hearts[4], total_hearts[5], total_hearts[6], total_hearts[7]);
     for (int di = 0; di < n; di++) {
-        fprintf(stderr, "[LIVE_ALLOCATION_CARD] idx=%d need=[%d,%d,%d,%d,%d,%d,%d,%d] filled=[%d,%d,%d,%d,%d,%d,%d,%d]\n",
+        LIVE_DEBUG("[LIVE_ALLOCATION_CARD] idx=%d need=[%d,%d,%d,%d,%d,%d,%d,%d] filled=[%d,%d,%d,%d,%d,%d,%d,%d]\n",
                 di, needs[di*8], needs[di*8+1], needs[di*8+2], needs[di*8+3], needs[di*8+4], needs[di*8+5], needs[di*8+6], needs[di*8+7],
                 filled[di*8], filled[di*8+1], filled[di*8+2], filled[di*8+3], filled[di*8+4], filled[di*8+5], filled[di*8+6], filled[di*8+7]);
     }
@@ -659,14 +669,12 @@ static int allocate_and_verdict(const GameState *g, int pl, const int total_hear
    `n_member_contributions` (one seat: a snapshot belongs to one performer),
    so the data lands on the snapshot the way Rust puts it on
    PerformanceSnapshot.member_contributions.
-   The two file-statics below are kept ONLY as the per-window scratch the builder
-   fills: rb_enrich_from_applications copies them onto the snapshot at the
-   phases.rs:583 position (inside rb_perform_live, at the push) and computes
-   `transform_delta` there. Before A18 the vector had nowhere to go and the
+   R4c-live: the vector itself is now a stack-local in rb_perform_live
+   (`member_contrib`, `n_member_contrib`), passed to rb_enrich_from_applications
+   at the phases.rs:583 position (at the snapshot push), where `transform_delta`
+   is computed in place. Before A18 the vector had nowhere to go and the
    header's own note on RbMemberContribution said `card_no` is "owned by the
-   snapshot" — that is what parked it here. */
-static RbMemberContribution s_member_contrib[2][RB_STAGE_SIZE];
-static int s_n_member_contrib[2];
+   snapshot" — that is what parked it in a process-lifetime static. */
 
 /* live.rs:1886-1889 — `is_wait` is `orientation_modifiers[cid] == Wait`. The C
    carries orientation as a string on the mods table (same source live.c's
@@ -796,7 +804,7 @@ static int live_build_member_contributions(const GameState *g, int pl,
    are still built):
 
        if (rb_rules_cannot_live_player(g, pl)) {
-           s_n_member_contrib[pl] = live_build_member_contributions(...);
+           n_member_contrib[pl] = live_build_member_contributions(...);
            for (int i = 0; i < P->live.n; i++) rb_waitroom_add(P, P->live.cards[i]);
            P->live.n = 0;
            return 0;
@@ -815,13 +823,18 @@ static int live_build_member_contributions(const GameState *g, int pl,
 int rb_perform_live(GameState *g, int pl){
     if (!g || pl < 0 || pl > 1) return 0;
     RbPlayer *P=&g->p[pl];
+    /* R4c-live: Rust's LivePerformanceData.member_contributions is returned by
+       player_perform_live and moved into the snapshot by the caller; its C twin
+       is owned by this single rb_perform_live frame, never by the process. */
+    RbMemberContribution member_contrib[2][RB_STAGE_SIZE];
+    int n_member_contrib[2] = {0, 0};
     /* live.rs:2073 — `Self::build_member_contributions(...)` is the first thing
        player_perform_live does after the `cannot_live` bail-out, i.e. BEFORE the
        empty-live-zone return at live.rs:2086. Placing the call here reproduces
        that order exactly. */
-    s_n_member_contrib[pl] = live_build_member_contributions(g, pl,
-                                                             s_member_contrib[pl],
-                                                             RB_STAGE_SIZE);
+    n_member_contrib[pl] = live_build_member_contributions(g, pl,
+                                                           member_contrib[pl],
+                                                           RB_STAGE_SIZE);
     int yell_cards[RB_MAX_ZONE]; int n_yell=0;
     int blade_hearts[8]={0}; int note_icons=0;
     if (g->performance_resume_pending) {
@@ -964,7 +977,7 @@ int rb_perform_live(GameState *g, int pl){
            general scan is rb_trigger_auto_abilities_for_player
            (src/turn/triggers.c, the port of turn/triggers.rs). */
         int queued = rb_trigger_auto_abilities_for_player(g, pl);
-        fprintf(stderr, "[YELL_PERFORM] queued=%d entries=%d state=%d occurred=%d revealed=%d\n",
+        LIVE_DEBUG("[YELL_PERFORM] queued=%d entries=%d state=%d occurred=%d revealed=%d\n",
                 queued, g->queue.n_entries, g->queue.state, g->yell_occurred, g->n_revealed);
         if (queued > 0) {
             rb_queue_set_state(&g->queue, RB_QUEUE_IDLE);
@@ -1080,7 +1093,7 @@ int rb_perform_live(GameState *g, int pl){
            rb_execute_live_victory_determination). The C pushes the snapshot
            inline where Rust calls build_snapshot, so the C's call site is the
            push, not a separate later line. */
-        rb_enrich_from_applications(g);
+        rb_enrich_from_applications(g, member_contrib, n_member_contrib);
     }
     /* scoring.rs:890-893 -- a performance with ANY failed requirement sends
        every live card to the waitroom HERE, before the resolution zone drains
@@ -1852,7 +1865,7 @@ int rb_try_take_success_zone_choice(GameState *g, int won, int must_skip,
     g->queue.pending.actor = player_pl;
     g->queue.pending.n_filtered_indices = n_filtered;
     for(int i=0;i<n_filtered;i++) g->queue.pending.filtered_indices[i] = filtered[i];
-    fprintf(stderr, "[LIVE_SUCCESS_PROMPT] pl=%d live=%d legal=%d\n",
+    LIVE_DEBUG("[LIVE_SUCCESS_PROMPT] pl=%d live=%d legal=%d\n",
             player_pl, cards_count, n_filtered);
     return 1;
 }
@@ -1995,7 +2008,6 @@ int rb_try_create_success_replacement_choice(GameState *g, int card_id, int play
                      player_pl == 1 ? "p2" : "p1");
         }
     }
-    g->queue.actor = player_pl;
     g->queue.pending.actor = player_pl;
     g->queue.resume_actor = player_pl;
     /* The entry stamp above is the Rust carrier, but when no entry is
@@ -2027,7 +2039,7 @@ int rb_try_create_success_replacement_choice(GameState *g, int card_id, int play
     strncpy(g->queue.resume_move_destination, "success_live_zone",
             sizeof(g->queue.resume_move_destination) - 1);
     g->queue.resume_move_destination[sizeof(g->queue.resume_move_destination) - 1] = 0;
-    fprintf(stderr, "[SUCCESS_REPLACEMENT_PROMPT] pl=%d original=%d legal=%d group=%s\n",
+    LIVE_DEBUG("[SUCCESS_REPLACEMENT_PROMPT] pl=%d original=%d legal=%d group=%s\n",
             player_pl, card_id, n_filtered, group_name);
     return 1;
 }
@@ -2082,7 +2094,7 @@ void rb_handle_success_replacement_choice(GameState *g, int player_pl,
         P->live.n--;
         rb_waitroom_add(P, cid);
     }
-    fprintf(stderr, "[SUCCESS_REPLACEMENT_RESULT] pl=%d original=%d replacement=%d accepted=%d success=%d waitroom=%d\n",
+    LIVE_DEBUG("[SUCCESS_REPLACEMENT_RESULT] pl=%d original=%d replacement=%d accepted=%d success=%d waitroom=%d\n",
             player_pl, original_card_id, replacement_id, accepted,
             P->success.n, P->discard.n);
 }
@@ -2135,27 +2147,23 @@ void rb_handle_success_replacement_choice(GameState *g, int player_pl,
     Signature changed from `const GameState *` to `GameState *`: the port writes
     the snapshot. No prototype existed in any header (the only mentions were in
     comments), so nothing else could break. */
-/* The mirror's storage. Rust keeps member_contributions on each
-   PerformanceSnapshot; nothing in the C reads the historical copies (see the
-   tombstone in rabuka.h), so one latest-per-seat buffer holds the same data
-   the enrich walk produces without 64 copies of it. */
-static RbMemberContribution s_member_contrib_latest[2][RB_STAGE_SIZE];
-static uint8_t s_n_member_contrib_latest[2];
-
-void rb_enrich_from_applications(GameState *g) {
-    if (!g) return;
+/* R4c-live: the input is the caller's own member_contributions vector (Rust
+   passes `&mut snap.member_contributions` to enrich_from_applications), so
+   transform_delta is computed in place — no latest-per-seat mirror static. */
+void rb_enrich_from_applications(GameState *g,
+                                 RbMemberContribution contrib[2][RB_STAGE_SIZE],
+                                 const int n_contrib[2]) {
+    if (!g || !contrib || !n_contrib) return;
     for (int pl = 0; pl < 2; pl++) {
-        int n = s_n_member_contrib[pl];
+        int n = n_contrib[pl];
         if (n < 0) n = 0;
         if (n > RB_STAGE_SIZE) n = RB_STAGE_SIZE;
-        s_n_member_contrib_latest[pl] = (uint8_t)n;
-        for (int m = 0; m < n; m++) s_member_contrib_latest[pl][m] = s_member_contrib[pl][m];
         {
             /* live.rs:783-800 — for each member, ability_per_color[c] is the sum
                of every HeartBonus application's amount for that member's colour,
                then transform_delta[c] = bonus_hearts[c].saturating_sub(that). */
             for (int m = 0; m < n; m++) {
-                RbMemberContribution *mc = &s_member_contrib_latest[pl][m];
+                RbMemberContribution *mc = &contrib[pl][m];
                 int ability_per_color[8] = {0,0,0,0,0,0,0,0};
                 for (int e = 0; e < g->mods.n_trace; e++) {
                     const RbAbilityTraceEntry *te = &g->mods.trace[e];
@@ -2285,7 +2293,7 @@ void rb_record_pretrigger_live_results(GameState *g) {
         g->live_success[s->player] = passed;
         if (s->player == 0) g->p1_live_success_no_excess = no_excess;
         else g->p2_live_success_no_excess = no_excess;
-        fprintf(stderr, "[EARLY_SEAT] pl=%d won=%d no_excess=%d surplus=%d\n",
+        LIVE_DEBUG("[EARLY_SEAT] pl=%d won=%d no_excess=%d surplus=%d\n",
                 s->player, passed, no_excess, s->surplus_hearts);
     }
 }
@@ -2455,21 +2463,23 @@ void rb_merge_late_score_apps(GameState *g) {
     g->mods.n_trace = 0;
 }
 
-/* The ids process_player_live_result pushed to the waitroom. Rust returns them
-   from the function (live.rs:1437-1458) purely so
-   move_live_to_success_and_handle_wins can publish them as the
-   "recently moved" batch and re-scan both seats' auto abilities
-   (live.rs:1594-1603). The C signature is fixed at `void` in
-   include/rabuka.h, so the list is threaded through this file-static buffer,
-   which the single caller drains immediately afterwards. */
-static int s_moved_to_waitroom[RB_MAX_RECENTLY_MOVED];
-static int  s_n_moved_to_waitroom;
-static int  s_n_placed_success;
+/* R4c-live: Rust's process_player_live_result returns
+   (placed_in_success: Option<i16>, moved_to_waitroom: Vec<i16>) and
+   move_live_to_success_and_handle_wins accumulates those ids in a local
+   `moved_cards` vector before cleanup_and_trigger_post_live_placement_autos
+   (live/resolution.rs:1534-1565, :1741-1770). The C twin is a call-scoped
+   batch owned by rb_move_live_to_success_and_handle_wins and passed down by
+   pointer — no file-static relay between the producer and consumer. */
+struct RbLiveMovedBatch {
+    int cards[RB_MAX_RECENTLY_MOVED];
+    int n_moved_to_waitroom;
+    int n_placed_success;
+};
 
-static void rb_moved_record(int cid) {
-    if (cid < 0) return;
-    if (s_n_moved_to_waitroom < RB_MAX_RECENTLY_MOVED)
-        s_moved_to_waitroom[s_n_moved_to_waitroom++] = cid;
+static void rb_moved_record(RbLiveMovedBatch *batch, int cid) {
+    if (!batch || cid < 0) return;
+    if (batch->n_moved_to_waitroom < RB_MAX_RECENTLY_MOVED)
+        batch->cards[batch->n_moved_to_waitroom++] = cid;
 }
 
 /* Mirror GameState::set_recently_moved_batch (core/game_state/modifiers.rs:1570)
@@ -2484,8 +2494,8 @@ static int rb_first_placeable_index(GameState *g, const RbPlayer *P);
 
 void rb_move_live_to_success_and_handle_wins(GameState *g) {
     if (!g) return;
-    s_n_moved_to_waitroom = 0;
-    s_n_placed_success = 0;
+    RbLiveMovedBatch batch;
+    memset(&batch, 0, sizeof(batch));
     int p1_must_skip = g->p1_live_won && g->p2_live_won && g->p[0].success.n >= 2;
     int p2_must_skip = g->p1_live_won && g->p2_live_won && g->p[1].success.n >= 2;
     if (rb_try_take_success_zone_choice(g, g->p1_live_won, p1_must_skip,
@@ -2509,9 +2519,9 @@ void rb_move_live_to_success_and_handle_wins(GameState *g) {
            pick the FIRST live+placeable card, not the last slot's card. */
         int place_idx = rb_first_placeable_index(g, &g->p[pl]);
         int cid = place_idx >= 0 ? g->p[pl].live.cards[place_idx] : -1;
-        fprintf(stderr, "[LIVE_SUCCESS_RESULT] pl=%d won=%d must_skip=%d card=%d place_idx=%d live=%d\n",
+        LIVE_DEBUG("[LIVE_SUCCESS_RESULT] pl=%d won=%d must_skip=%d card=%d place_idx=%d live=%d\n",
                 pl, won, must_skip, cid, place_idx, g->p[pl].live.n);
-        rb_process_player_live_result(g, pl, won, must_skip, place_idx);
+        rb_process_player_live_result_batch(g, pl, won, must_skip, place_idx, &batch);
     }
     /* live.rs:1594-1603 — publish the waitroom batch and re-scan both seats.
          if !moved_to_waitroom.is_empty() {
@@ -2530,10 +2540,10 @@ void rb_move_live_to_success_and_handle_wins(GameState *g) {
        post-placement auto drain. Doing it only at the end of LVD skipped the
        clear whenever a pure-push watcher paused on a choice (Q330 positive). */
     rb_clear_revealed_cards(g);
-    if (s_n_moved_to_waitroom > 0 || s_n_placed_success > 0) {
-        if (s_n_moved_to_waitroom > 0) {
-            rb_set_recently_moved_batch(g, s_moved_to_waitroom, s_n_moved_to_waitroom);
-            fprintf(stderr, "[LIVE_WAITROOM_BATCH] n=%d\n", s_n_moved_to_waitroom);
+    if (batch.n_moved_to_waitroom > 0 || batch.n_placed_success > 0) {
+        if (batch.n_moved_to_waitroom > 0) {
+            rb_set_recently_moved_batch(g, batch.cards, batch.n_moved_to_waitroom);
+            LIVE_DEBUG("[LIVE_WAITROOM_BATCH] n=%d\n", batch.n_moved_to_waitroom);
             rb_trigger_auto_abilities_for_player(g, 0);
             rb_trigger_auto_abilities_for_player(g, 1);
         }
@@ -2609,7 +2619,7 @@ void rb_handle_live_success_choice(GameState *g, int pl, int selected_index) {
     if (!g || pl < 0 || pl > 1) return;
     RbPlayer *P = &g->p[pl];
     if (selected_index < 0 || selected_index >= P->live.n) {
-        fprintf(stderr, "[LIVE_SUCCESS_CHOICE] pl=%d index=%d live=%d result=invalid_index\n",
+        LIVE_DEBUG("[LIVE_SUCCESS_CHOICE] pl=%d index=%d live=%d result=invalid_index\n",
                 pl, selected_index, P->live.n);
         return;
     }
@@ -2622,7 +2632,7 @@ void rb_handle_live_success_choice(GameState *g, int pl, int selected_index) {
        live zone and the REV pool on Q125 (PL!S-bp2-024-L). */
     int can_place = rb_card_is_live(card_id)
                     && rb_can_place_card_in_zone(g, card_id, "success_live_zone");
-    fprintf(stderr, "[LIVE_SUCCESS_CHOICE] pl=%d index=%d card=%d can_place=%d live=%d\n",
+    LIVE_DEBUG("[LIVE_SUCCESS_CHOICE] pl=%d index=%d card=%d can_place=%d live=%d\n",
             pl, selected_index, card_id, can_place, P->live.n);
     int moved_cards[RB_MAX_ZONE];
     int n_moved = 0;
@@ -2716,7 +2726,7 @@ static int rb_resolve_live_success_side(GameState *g, int pl) {
     int queued = rb_trigger_live_success(g, pl);
     int processed = rb_process_player_abilities(g, pl);
     int pending = rb_has_pending_choice(g);
-    fprintf(stderr, "[LIVE_SUCCESS_SIDE] pl=%d queued=%d queue=%d->%d processed=%d pending=%d\n",
+    LIVE_DEBUG("[LIVE_SUCCESS_SIDE] pl=%d queued=%d queue=%d->%d processed=%d pending=%d\n",
             pl, queued, before, g->queue.n_entries, processed, pending);
     return pending;
 }
@@ -2764,16 +2774,16 @@ static void rb_move_to_success_and_update_attacker(GameState *g, int p1_won, int
     if (p1_got && !p2_got) {
         g->first_attacker = 0;
         g->second_attacker = 1;
-        fprintf(stderr, "[FIRST_ATTACKER_RULE_8_4_13] first_attacker=0\n");
+        LIVE_DEBUG("[FIRST_ATTACKER_RULE_8_4_13] first_attacker=0\n");
     } else if (p2_got && !p1_got) {
         g->first_attacker = 1;
         g->second_attacker = 0;
-        fprintf(stderr, "[FIRST_ATTACKER_RULE_8_4_13] first_attacker=1\n");
+        LIVE_DEBUG("[FIRST_ATTACKER_RULE_8_4_13] first_attacker=1\n");
     } else {
-        fprintf(stderr, "[FIRST_ATTACKER_RULE_8_4_13] first_attacker unchanged (=%d) p1_added=%d p2_added=%d\n",
+        LIVE_DEBUG("[FIRST_ATTACKER_RULE_8_4_13] first_attacker unchanged (=%d) p1_added=%d p2_added=%d\n",
                 g->first_attacker, p1_got, p2_got);
     }
-    fprintf(stderr, "[LIVE_SUCCESS_SUMMARY] p1_won=%d p2_won=%d p1_succ=%d(+%d) p2_succ=%d(+%d)\n",
+    LIVE_DEBUG("[LIVE_SUCCESS_SUMMARY] p1_won=%d p2_won=%d p1_succ=%d(+%d) p2_succ=%d(+%d)\n",
             p1_won, p2_won, p1_n, p1_got, p2_n, p2_got);
     if (p1_now) *p1_now = p1_n;
     if (p1_added) *p1_added = p1_got;
@@ -2798,7 +2808,7 @@ void rb_execute_live_victory_determination(GameState *g) {
                 g->live_victory_stage, g->p[0].live.n, g->p[1].live.n,
                 g->p1_live_won, g->p2_live_won, g->live_success[0], g->live_success[1]);
     if (g->live_victory_stage == 3) {
-        fprintf(stderr, "[LIVE_VICTORY_RESUME] stage=3 p1_live=%d p2_live=%d\n",
+        LIVE_DEBUG("[LIVE_VICTORY_RESUME] stage=3 p1_live=%d p2_live=%d\n",
                 g->p[0].live.n, g->p[1].live.n);
         int rn = 0, ra = 0;
         rb_move_to_success_and_update_attacker(g, g->p1_live_won, g->p2_live_won,
@@ -2903,7 +2913,7 @@ void rb_execute_live_victory_determination(GameState *g) {
     rb_compute_pregame_scores(g, p1_extra, p2_extra, &p1_score, &p2_score);
     g->live_score[0] = p1_score;
     g->live_score[1] = p2_score;
-    fprintf(stderr, "[LIVE_SCORE] p1=%d p2=%d\n", p1_score, p2_score);
+    LIVE_DEBUG("[LIVE_SCORE] p1=%d p2=%d\n", p1_score, p2_score);
 
     int p1_won = 0;
     int p2_won = 0;
@@ -2936,8 +2946,9 @@ void rb_execute_live_victory_determination(GameState *g) {
 /* Mirror live.rs::process_player_live_result (live.rs:1437-1458) — move a
    single player's live card to the success zone (if won & can_place) or the
    waitroom, then drain the remaining live cards to the waitroom. Every card
-   that lands in the waitroom is recorded into the file-static batch consumed by
-   rb_move_live_to_success_and_handle_wins (Rust returns that Vec). */
+   that lands in the waitroom is recorded into the caller-owned RbLiveMovedBatch
+   (Rust returns that Vec); rb_process_player_live_result keeps the void
+   signature for standalone callers that only exercise zone movement. */
 /* Rule 8.4.7: the winner places one live card in the success zone; 8.4.8: the
    remaining live cards go to the waitroom. Q125: a printed 常時 cannot_place
    restriction still forbids the success-zone placement. */
@@ -2955,7 +2966,9 @@ static int rb_first_placeable_index(GameState *g, const RbPlayer *P) {
     return -1;
 }
 
-void rb_process_player_live_result(GameState *g, int pl, int won, int must_skip, int place_idx) {
+static void rb_process_player_live_result_batch(GameState *g, int pl, int won,
+                                                int must_skip, int place_idx,
+                                                RbLiveMovedBatch *batch) {
     if (!g || pl < 0 || pl > 1) return;
     RbPlayer *P = &g->p[pl];
     int card_count = rb_live_len(P);
@@ -2970,10 +2983,13 @@ void rb_process_player_live_result(GameState *g, int pl, int won, int must_skip,
                seats' process_player_live_result, so the placed card is already
                in success_live_card_zone when the pure-push watcher evaluates
                its condition. */
-            s_n_placed_success += rb_dispatch_placed_in_success_zone(g, card_id, pl);
+            if (batch) batch->n_placed_success +=
+                rb_dispatch_placed_in_success_zone(g, card_id, pl);
+            else
+                rb_dispatch_placed_in_success_zone(g, card_id, pl);
         } else {
             rb_waitroom_add(P, card_id);
-            rb_moved_record(card_id);
+            rb_moved_record(batch, card_id);
         }
     }
     while (P->live.n > 0) {
@@ -2981,8 +2997,14 @@ void rb_process_player_live_result(GameState *g, int pl, int won, int must_skip,
         for (int k = 0; k < P->live.n - 1; k++) P->live.cards[k] = P->live.cards[k + 1];
         P->live.n--;
         rb_waitroom_add(P, card_id);
-        rb_moved_record(card_id);
+        rb_moved_record(batch, card_id);
     }
+}
+
+/* Public entry kept for the standalone test callers (test_live_success_rules.c);
+   they only exercise zone movement and do not consume the moved batch. */
+void rb_process_player_live_result(GameState *g, int pl, int won, int must_skip, int place_idx) {
+    rb_process_player_live_result_batch(g, pl, won, must_skip, place_idx, NULL);
 }
 
 /* Faithful port of live.rs::backtrack_allocate + bt_search +
