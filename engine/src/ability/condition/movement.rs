@@ -11,12 +11,10 @@ use alloc::{
     vec::Vec,
 };
 
-/// One turn-movement event vs a movement condition's zone/cause asks (E1).
-/// Was hand-copied in three filters in `resolve_moved_cards_source` with one
-/// deliberate divergence: the fallback `result` filter passes
-/// `empty_src_ok=false` (an empty requested source matches nothing there),
-/// the primary filters pass `true`. Cause rule is identical everywhere:
-/// a self-target condition without self-effect-only accepts any cause.
+/// One turn-movement event vs a movement condition's zone/cause asks.
+/// The fallback `result` filter passes `empty_src_ok=false` (an empty
+/// requested source matches nothing there), the primary filters pass `true`.
+/// Cause rule: a self-target condition without self-effect-only accepts any cause.
 fn tm_event_matches(
     m: &crate::types::MovementEvent,
     source_zone: &str,
@@ -32,15 +30,13 @@ fn tm_event_matches(
     src_ok && cause_ok && m.dest_zone.matches_dest(dest_zone)
 }
 
-/// Which leg of the preceding-moved pool chain produced the cards
-/// (X6 typed evidence — was the `source_leg` string re-derived from
-/// the same three sources at each reader).
+/// Which leg of the preceding-moved pool chain produced the cards.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum MovedPoolLeg {
     /// Resolver trigger context (`moved_cards`), live first.
     Ctx,
     /// Enqueue-time snapshot (`entry_trigger_moved_cards`), terminal
-    /// even when empty (A8/D105).
+    /// even when empty.
     Snapshot,
     /// Global live batch (`recently_moved_cards`), snapshot absent.
     Global,
@@ -49,7 +45,7 @@ pub(crate) enum MovedPoolLeg {
 }
 
 impl MovedPoolLeg {
-    /// Stable names for the `[MOVED_SOURCE]` trace (unchanged).
+    /// Stable names for the `[MOVED_SOURCE]` trace.
     pub(crate) fn as_str(self) -> &'static str {
         match self {
             MovedPoolLeg::Ctx => "ctx",
@@ -60,21 +56,19 @@ impl MovedPoolLeg {
     }
 }
 
-/// The preceding-moved pool, captured once with its provenance (X6).
+/// The preceding-moved pool, captured once with its provenance.
 #[derive(Debug, Clone)]
 pub(crate) struct MovedPoolEvidence {
     pub cards: SmallVec<[i16; 8]>,
     pub leg: MovedPoolLeg,
     /// An enqueue snapshot was recorded (terminal even when empty).
     /// Distinct from the leg: with ctx cards live the leg is `Ctx`
-    /// whether or not a snapshot also exists, and the M1d gate in
+    /// whether or not a snapshot also exists, and the gate in
     /// `resolve_moved_cards_source` needs the snapshot fact itself.
     pub has_snapshot: bool,
 }
 
-/// Per-card filter inputs for the moved-source predicate (X7): the
-/// closure in `resolve_moved_cards_source` captured all of these;
-/// bundling them lets the predicate live in `moved_card_passes`.
+/// Per-card filter inputs for the moved-source predicate.
 pub(crate) struct MovedCardFilter<'a> {
     pub condition: &'a Condition,
     pub card_type: &'a str,
@@ -91,22 +85,20 @@ pub(crate) struct MovedCardFilter<'a> {
 impl<'a> ConditionContext<'a> {
     /// Typed fact about `cid` from the current `recently_moved` batch.
     ///
-    /// This is the read side of the separation: the batch records
-    /// `(card_id, owner_seat, from, to)` when the move happens, so a watcher
-    /// asks "did SEAT's card go TO the waitroom" instead of inferring either
-    /// half from where the card happens to sit now. That inference is what let
-    /// P1's 葉月恋 fire on a P2 card, and on a card placed into the SUCCESS
-    /// LIVE ZONE.
+    /// The batch records `(card_id, owner_seat, from, to)` when the move
+    /// happens, so a watcher asks "did SEAT's card go TO the waitroom" instead
+    /// of inferring either half from where the card happens to sit now (which
+    /// let a watcher fire on the opponent's card or a success-live-zone card).
     ///
     /// `None` when the batch has no entry (a fixture that seeded ids without
     /// moving anything); the last entry wins, because a copy id can
     /// legitimately move more than once in a batch.
     ///
-    /// A8/D106: a present enqueue snapshot is terminal — `cid` absent from
-    /// it yields `None` without consulting the global batch, whose facts
-    /// may describe a later batch. The global fallback now only serves
-    /// entries with no typed snapshot recorded (fixture/manual setups),
-    /// mirroring `preceding_moved_pool`'s `Some`-terminal rule (D105).
+    /// A present enqueue snapshot is terminal — `cid` absent from it yields
+    /// `None` without consulting the global batch, whose facts may describe a
+    /// later batch. The global fallback only serves entries with no typed
+    /// snapshot recorded (fixture/manual setups), matching
+    /// `preceding_moved_pool`'s `Some`-terminal rule.
     fn moved_fact(&self, cid: i16) -> Option<crate::types::MovedCard> {
         // Enqueue-time snapshot first: when two watchers (e.g. 2x 葉月恋)
         // trigger on the same mill and the first returns a card to hand, the
@@ -125,27 +117,23 @@ impl<'a> ConditionContext<'a> {
             .and_then(|entries| entries.iter().rev().find(|m| m.card_id == cid).copied())
     }
 
-    /// E1: THE preceding-moved pool resolution, shared by every
+    /// The preceding-moved pool resolution shared by every
     /// `preceding_moved` reader (this file's legacy branch, `moved_card_pool`
-    /// in card.rs, and the card_count preceding-moved count). Was hand-copied
-    /// in three places with one divergence: when BOTH the enqueue snapshot
-    /// and the global batch were present, card.rs/card_count.rs preferred the
-    /// global while this file preferred the snapshot. The snapshot wins —
-    /// it is the batch that ENQUEUED this entry; the global may already
-    /// describe a later batch (two watchers on one mill: the first watcher's
-    /// return overwrites the global before the second resolves — the same
-    /// hazard `moved_fact` above documents).
+    /// in card.rs, and the card_count preceding-moved count). The enqueue
+    /// snapshot wins: it is the batch that ENQUEUED this entry, while the
+    /// global batch may already describe a later one (two watchers on one mill:
+    /// the first watcher's return overwrites the global before the second
+    /// resolves — the same hazard `moved_fact` above documents).
     pub(crate) fn preceding_moved_pool(&self) -> SmallVec<[i16; 8]> {
         self.preceding_moved_pool_evidence().cards
     }
 
-    /// The pool chain captured ONCE as typed evidence (X6): which leg
+    /// The pool chain captured ONCE as typed evidence: which leg
     /// produced the cards, plus whether an enqueue snapshot exists at
-    /// all — the M1d gate in `resolve_moved_cards_source` needs the
+    /// all — the gate in `resolve_moved_cards_source` needs the
     /// snapshot fact even when the leg is `Ctx` (ctx cards live, a
     /// snapshot may or may not also be recorded), which the leg alone
-    /// cannot express. Replaces the `source_leg` string re-derived
-    /// from the same three sources at each reader.
+    /// cannot express.
     pub(crate) fn preceding_moved_pool_evidence(&self) -> MovedPoolEvidence {
         if !self.moved_cards.is_empty() {
             return MovedPoolEvidence {
@@ -156,13 +144,12 @@ impl<'a> ConditionContext<'a> {
         }
         let enqueued = self.game_state.entry_trigger_moved_cards();
         match &enqueued {
-            // A8/D105: `Some` is terminal, even when empty — the entry
+            // `Some` is terminal, even when empty — the entry
             // recorded its trigger batch, and an empty one means no card
             // moved for THIS entry. Resurrecting the global batch here
-            // read a later, unrelated batch (the divergence
-            // `resolve_moved_cards_source` already refused for its
-            // new-movement path). `None` (no entry / no batch recorded —
-            // fixture and manual setups) keeps the global fallback.
+            // would read a later, unrelated batch. `None` (no entry /
+            // no batch recorded — fixture and manual setups) keeps the
+            // global fallback.
             Some(ev) => MovedPoolEvidence {
                 cards: ev.iter().copied().collect(),
                 leg: MovedPoolLeg::Snapshot,
@@ -196,9 +183,9 @@ impl<'a> ConditionContext<'a> {
         let card_prop = condition.get_card_property();
         let wants_blade_heart_prop = card_prop == Some(CardProperty::HasBladeHeart);
         // 「ブレードハートを持たない」 is a PROPERTY (∃¬prop), not the clause
-        // negation `negate` encodes (¬∃prop). It used to be invisible here
-        // because only `HasBladeHeart` was recognised, so a no-blade-heart
-        // filter on the moved set rejected nothing (PL!N-bp8-030-L).
+        // negation `negate` encodes (¬∃prop). Recognise it explicitly so a
+        // no-blade-heart filter on the moved set rejects blade-heart cards
+        // (PL!N-bp8-030-L).
         let wants_no_blade_heart = card_prop == Some(CardProperty::NoBladeHeart);
         // Source of moved card IDs: for the new format (source=zone+dst),
         // query turn_movements for all matching zone-transition events
@@ -294,9 +281,9 @@ impl<'a> ConditionContext<'a> {
         result
     }
 
-    /// New-format moved-source selection (X7 extraction): the
+    /// New-format moved-source selection: the
     /// evidence-backed event-cards branch (turn-log single pass +
-    /// M1d gate) and the turn-wide fallback when the pool is empty
+    /// gate) and the turn-wide fallback when the pool is empty
     /// but the turn log is populated.
     fn moved_source_new_format(
         &self,
@@ -308,13 +295,11 @@ impl<'a> ConditionContext<'a> {
         let target_id = self
             .try_resolve_condition_player(target)
             .map(|p| p.id.as_str());
-        // Single sourcing chain captured once as typed evidence
-        // (X6): ctx → enqueue snapshot (terminal, even empty —
-        // A8/D105, so an empty snapshot yields empty event_cards
-        // and falls through to the turn-wide branch below,
-        // exactly as the old special case arranged) → global
-        // batch. The leg feeds the [MOVED_SOURCE] trace and the
-        // M1d gate; `has_snapshot` is the gate's snapshot fact.
+        // Single sourcing chain captured once as typed evidence: ctx →
+        // enqueue snapshot (terminal, even empty, so an empty snapshot
+        // yields empty event_cards and falls through to the turn-wide
+        // branch below) → global batch. The leg feeds the [MOVED_SOURCE]
+        // trace and the gate; `has_snapshot` is the gate's snapshot fact.
         let MovedPoolEvidence {
             cards: event_cards,
             leg: source_leg,
@@ -323,15 +308,11 @@ impl<'a> ConditionContext<'a> {
         if !event_cards.is_empty() {
             let require_self_effect = condition.get_self_effect_only().unwrap_or(false);
             let self_target = condition.get_self_target().unwrap_or(false);
-            // Single pass over `turn_movements` replacing the old
-            // per-event-card rescan (which also allocated a SmallVec
-            // of that card's events per pooled id): `from_tm` (lenient
-            // source match; event order and duplicates preserved) and
-            // the per-card strict-match verdict for `result` are both
-            // aggregated here. A pooled id with no turn-log event at
-            // all records no verdict — the M1d gate in the `result`
-            // filter below decides those, exactly as the old
-            // empty-`tm` branch did.
+            // Single pass over `turn_movements`: `from_tm` (lenient source
+            // match; event order and duplicates preserved) and the per-card
+            // strict-match verdict for `result` are both aggregated here. A
+            // pooled id with no turn-log event at all records no verdict —
+            // the gate in the `result` filter below decides those.
             let mut from_tm: SmallVec<[i16; 8]> = SmallVec::new();
             let mut tm_any: SmallVec<[(i16, bool); 8]> = SmallVec::new();
             for m in &self.game_state.turn_movements {
@@ -357,22 +338,20 @@ impl<'a> ConditionContext<'a> {
                     match tm_any.iter().find(|(c, _)| *c == cid) {
                         Some((_, any)) => *any,
                         None => {
-                            // M1d gate: a pooled id with no typed movement
-                            // fact is fixture seeding, not a placement —
-                            // reject it when the turn log is populated.
-                            // Production ids still pass via: the enqueue
-                            // SNAPSHOT leg (ids snapshotted from typed facts
-                            // at enqueue time — the batch itself is cleared
-                            // after the first watcher resolves, Q358), a
-                            // live typed-batch entry (facts may carry
-                            // Unknown zones for unlogged post-live
-                            // placements), or an entirely empty turn log
-                            // (the fixture world).
-                            // A8/D110: the typed-batch leg is now scoped to
-                            // "no snapshot recorded" — with a snapshot the
-                            // snapshot leg above is the terminal evidence
-                            // source, so a later global batch cannot rescue
-                            // an id the snapshot never recorded.
+                            // Gate: a pooled id with no typed movement fact is
+                            // fixture seeding, not a placement — reject it when
+                            // the turn log is populated. Production ids still
+                            // pass via: the enqueue SNAPSHOT leg (ids snapshotted
+                            // from typed facts at enqueue time — the batch itself
+                            // is cleared after the first watcher resolves, Q358),
+                            // a live typed-batch entry (facts may carry Unknown
+                            // zones for unlogged post-live placements), or an
+                            // entirely empty turn log (the fixture world).
+                            // The typed-batch leg is scoped to "no snapshot
+                            // recorded" — with a snapshot the snapshot leg is
+                            // the terminal evidence source, so a later global
+                            // batch cannot rescue an id the snapshot never
+                            // recorded.
                             return source_leg == MovedPoolLeg::Snapshot
                                 || self.game_state.turn_movements.is_empty()
                                 || (!has_snapshot
@@ -413,9 +392,9 @@ impl<'a> ConditionContext<'a> {
         }
     }
 
-    /// Self-target restriction (X7 extraction): when `self_target`,
-    /// restrict to the activating card only — don't check ALL moved
-    /// cards. Applies to all source formats.
+    /// Self-target restriction: when `self_target`, restrict to the
+    /// activating card only — don't check ALL moved cards. Applies to all
+    /// source formats.
     fn restrict_self_target(
         &self,
         condition: &Condition,
@@ -430,26 +409,18 @@ impl<'a> ConditionContext<'a> {
         }
     }
 
-    /// Owner gate for 「自分のカードが…」 / 「相手のカードが…」 (X7
-    /// extraction; long-form rationale lives on in the fn body).
+    /// Owner gate for 「自分のカードが…」 / 「相手のカードが…」.
     fn apply_moved_owner_gate(
         &self,
         condition: &Condition,
         moved_source: SmallVec<[i16; 8]>,
     ) -> SmallVec<[i16; 8]> {
         // The legacy `preceding_moved` path takes EVERY card that moved this
-        // turn (the enqueue snapshot, else `recently_moved_cards`) and never
-        // looked at `target`, so an 自動 watcher on `CardMoved → waitroom`
-        // fired for the OPPONENT's card as well. Observed on the real-deck
-        // arena sweep: the Q213 live-card eviction moved a p2 live card into
-        // p2's waitroom, p1's 葉月恋 (PL!SP-bp5-005-R＋, 「自分のカードが1枚
-        // 以上いずれかの領域から控え室に置かれるたび…それらのカードの中から1
-        // 枚手札に加える」) was enqueued with `trigger_moved_cards=[<p2 card>]`,
-        // this condition counted it as "moved", and the following
-        // those_cards→hand move placed it into p1's hand — while
-        // `remove_card_from_any_zone(p1, …)` found nothing to remove, because
-        // the card was in p2's zones. The same physical card then sat in
-        // `p1.hand` AND `p2.waitroom`.
+        // turn and never looked at `target`, so an 自動 watcher on
+        // `CardMoved → waitroom` could fire for the OPPONENT's card as well —
+        // counting it as "moved" while the following those_cards→hand move
+        // found nothing to remove from the acting player's zones, leaving one
+        // physical card in two players' zones.
         //
         // Only a POSITIVE ownership match on the OTHER player filters a card
         // out: `owner_of_card` returns None for an in-flight card (or one in a
@@ -465,9 +436,9 @@ impl<'a> ConditionContext<'a> {
                 self.try_resolve_condition_player(target_name)
             };
             // Scratch (unresolvable) has no seat: `None` excludes every
-            // card below instead of reading as seat 1 (the old ptr-eq
-            // `else` branch) or passing the fixture-world unknown-owner
-            // allowance (empty turn log) / the `-1` energy pseudo-card.
+            // card below instead of reading as seat 1 or passing the
+            // fixture-world unknown-owner allowance (empty turn log) / the
+            // `-1` energy pseudo-card.
             let target_seat = target_player
                 .and_then(|p| self.game_state.try_seat_index_by_id(&p.id));
             moved_source
@@ -503,7 +474,7 @@ impl<'a> ConditionContext<'a> {
         }
     }
 
-    /// Destination zone for zone-transition filtering (X7 extraction).
+    /// Destination zone for zone-transition filtering.
     /// Prefer the explicit `destination` field (new pattern), then fall back
     /// to inferring from locations (old pattern: location=source, locations contains dest).
     fn moved_dest_zone(condition: &Condition) -> Option<String> {
@@ -519,12 +490,11 @@ impl<'a> ConditionContext<'a> {
             })
     }
 
-    /// 「〜に置かれる」 with ONLY `location` and no `locations` pair (X7
-    /// extraction): the parser recorded the zone the card ENTERED. That
-    /// reading is only sound for zones a card can be *placed into* —
-    /// `discard`/`waitroom` and `energy_zone` (see the full rationale
-    /// that lived inline in `resolve_moved_cards_source`: PL!S-bp7-021-L
-    /// `location: "stage"` is a state check, not a placement).
+    /// 「〜に置かれる」 with ONLY `location` and no `locations` pair:
+    /// the parser recorded the zone the card ENTERED. That reading is only
+    /// sound for zones a card can be *placed into* — `discard`/`waitroom`
+    /// and `energy_zone` (PL!S-bp7-021-L `location: "stage"` is a state
+    /// check, not a placement).
     fn placement_only_zone_of(condition: &Condition) -> Option<&str> {
         condition
             .get_locations()
@@ -535,10 +505,9 @@ impl<'a> ConditionContext<'a> {
             .filter(|_| super::is_moved_source(condition.get_source().unwrap_or("")))
     }
 
-    /// Per-card moved-source predicate (X7 extraction of the inline
-    /// filter closure): energy pseudo-card, group/type/blade-heart,
-    /// cost, hearts, characters, zone-transition and placement-only
-    /// zone checks, in the original order.
+    /// Per-card moved-source predicate: energy pseudo-card,
+    /// group/type/blade-heart, cost, hearts, characters, zone-transition
+    /// and placement-only zone checks.
     fn moved_card_passes(&self, cid: i16, f: &MovedCardFilter<'_>) -> bool {
         let condition = f.condition;
         let card_db = &self.game_state.card_database;
@@ -563,9 +532,7 @@ impl<'a> ConditionContext<'a> {
         if !type_ok || bh_reject {
             return false;
         }
-        // Printed cost bound over the moved set. 「コスト9以上」 used to
-        // be ignored entirely on this path, so any member of the right
-        // group/type satisfied the clause.
+        // Printed cost bound over the moved set (「コスト9以上」 etc.).
         if let Some(limit) = condition.get_cost_limit() {
             let cost = card_db
                 .get_card(cid)
@@ -837,8 +804,8 @@ impl<'a> ConditionContext<'a> {
             .unwrap_or(">=");
         // The same pool precedence as every other moved-batch reader here
         // (`preceding_moved_pool_evidence`): the enqueue snapshot is terminal
-        // when present. Reading only the live batch decided the cost filter
-        // from a cleared batch (the batch is cleared after the first watcher
+        // when present. Reading only the live batch would decide the cost
+        // filter from a cleared batch (cleared after the first watcher
         // resolves, Q358) or from a LATER, unrelated one.
         let moved = self.preceding_moved_pool_evidence().cards;
         if moved.is_empty() {
@@ -1087,9 +1054,7 @@ impl<'a> ConditionContext<'a> {
                 }
             }
             // 「「X」以外の…からバトンタッチして登場した場合」 — the REPLACED
-            // member must NOT be X. The parser emits `exclude_characters`, but
-            // this evaluator used to ignore it, so a baton touch FROM X still
-            // satisfied the clause (PL!HS-sd1-005-SD 徒町小鈴).
+            // member must NOT be X (PL!HS-sd1-005-SD 徒町小鈴).
             if let Some(excluded) = condition.get_exclude_characters() {
                 if crate::ability::util::card_matches_characters(
                     &self.game_state.card_database,
@@ -1181,7 +1146,7 @@ impl<'a> ConditionContext<'a> {
     /// guard keeps stale turn-scoped events from matching a later turn.
     fn evaluate_revealed_card_moved(&self, player: &crate::player::Player) -> bool {
         let gs = self.game_state;
-        // E9: one canonical history union (owner-filtered live segment);
+        // One canonical history union (owner-filtered live segment);
         // the cause-player + batch gates below remain the strict scoping.
         let Some(seat) = gs.try_seat_index_by_id(&player.id) else {
             return false;
@@ -1209,10 +1174,10 @@ impl<'a> ConditionContext<'a> {
         };
         // Pre-enqueue scans have no current entry; post-enqueue the durable
         // snapshot is the surviving evidence (the live batch may be cleared).
-        // A8/D107: a present entry's snapshot is terminal — batch/turn are
-        // only consulted when there is no current entry, mirroring
-        // preceding_moved_pool/moved_fact (D105/D106) instead of OR-ing
-        // live evidence from a possibly later batch.
+        // A present entry's snapshot is terminal — batch/turn are only
+        // consulted when there is no current entry, mirroring
+        // preceding_moved_pool/moved_fact instead of OR-ing live evidence
+        // from a possibly later batch.
         let snapshot = gs
             .ability_queue
             .current_entry()
@@ -1256,10 +1221,9 @@ impl<'a> ConditionContext<'a> {
                 // `MovementEvent` records zones, not areas. So it cannot verify
                 // a 「センターエリアにいるメンバーが…」 position filter (or its
                 // from/to direction) and must not claim a match it cannot
-                // check - a move INTO center armed the ability when only a
-                // move OUT of center should (PL!SP-pb2-011, measured: pce_match
-                // false but the fallback matched on identity + batch alone).
-                // Without a position filter the fallback keeps its full role.
+                // check — a move INTO center must not arm a move-OUT of center
+                // condition (PL!SP-pb2-011). Without a position filter the
+                // fallback keeps its full role.
                 let fallback_can_judge = condition.get_position().is_none()
                     && condition.get_area_direction().is_none();
                 let tm_match = if !pce_match && self.activating_card_id.is_some() && fallback_can_judge {
@@ -1277,7 +1241,7 @@ impl<'a> ConditionContext<'a> {
                         entry_snapshot.as_ref().map(|v| v.to_vec()),
                         self.game_state.recently_moved_cards().as_ref().map(|v| v.to_vec()),
                     );
-                    // A8/D109: with a current entry present the snapshot
+                    // With a current entry present the snapshot
                     // leg is terminal — the global recently_moved batch
                     // (possibly a later batch) no longer rescues a cid
                     // absent from both ctx and the trigger snapshot.
@@ -1309,9 +1273,7 @@ impl<'a> ConditionContext<'a> {
                     && self.moved_cards_match_cost_limit(condition)
             }
             // Same semantics as the temporal (this_turn) twin in state.rs:
-            // the activating card itself has not moved this turn. Was an
-            // unconditional `true` for the "notmoved" spelling and fell
-            // through to the occupancy fallback for "not_moved".
+            // the activating card itself has not moved this turn.
             "not_moved" | "notmoved" => match self.activating_card_id {
                 Some(cid) => !self.game_state.has_card_moved_this_turn(cid),
                 None => true,
@@ -1421,9 +1383,8 @@ impl<'a> ConditionContext<'a> {
                         .any(&is_watched_placement);
                     // Pre-enqueue scans have no current entry yet, so the live
                     // batch governs; post-enqueue the durable snapshot does.
-                    // A8/D108: that comment is now the code — all three
-                    // legs below (has/dest/player) are snapshot-terminal
-                    // when an entry exists, live only when there is none.
+                    // All three legs below (has/dest/player) are snapshot-
+                    // terminal when an entry exists, live only when none.
                     let has_entry = self.game_state.ability_queue.current_entry().is_some();
                     let energy_val = if has_entry { snapshot_has } else { live_has };
                     // Verify the placed energy's destination matches, when constrained.
@@ -1472,8 +1433,7 @@ impl<'a> ConditionContext<'a> {
                         .map(|m| m.cause_player_id.clone());
                     // Most-recent watched placement wins: a mixed batch whose
                     // latest placement is opponent-caused must NOT satisfy
-                    // self_effect_only (the old first-match lookup did).
-                    // Snapshot-terminal when an entry exists (A8/D108):
+                    // self_effect_only. Snapshot-terminal when an entry exists:
                     // no snapshot placement means no live fallback.
                     let energy_player = if has_entry { snapshot_player } else { live_player };
                     let player_ok = !self_effect_only.unwrap_or(false)
@@ -1497,10 +1457,9 @@ impl<'a> ConditionContext<'a> {
                 // bp7-005 ab#1 — no move language, flag absent because the
                 // pipeline normalizer strips False) from 〜か compounds
                 // (Sumire bp5-004 ab#0: True — either disjunct arms it).
-                // Fallback preserves legacy behavior: an energy watcher
-                // without the flag watches no area move; anything else keeps
-                // the old formula (including the vacuous-true for triggers
-                // like baton_touch that check neither).
+                // Fallback: an energy watcher without the flag watches no area
+                // move; anything else keeps the formula (including the
+                // vacuous-true for triggers like baton_touch that check neither).
                 let watches_area = condition
                     .get_watches_area_move()
                     .or_else(|| te.and_then(|t| t.watches_area_move));
@@ -1544,8 +1503,7 @@ impl<'a> ConditionContext<'a> {
     }
 
     /// Evaluate whether the activating card changed its stage position by
-    /// checking the explicit PositionChangeEvent list. Replaces the fragile
-    /// snapshot-based detection with direct event lookups.
+    /// checking the explicit PositionChangeEvent list.
     ///
     /// Per Q126: ステージに登場しているこの能力を持つメンバーが、
     /// レフトサイドエリア、センターエリア、ライトサイドエリアの

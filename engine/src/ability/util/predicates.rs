@@ -1,5 +1,4 @@
-//! Individual card predicates (E4 split from `util.rs` along its section
-//! headers; re-exported from `util` so paths are unchanged).
+//! Individual card predicates (re-exported from `util`).
 
 #[cfg(feature = "no_std")]
 use alloc::string::ToString;
@@ -18,25 +17,20 @@ use std::borrow::Cow;
 
 /// `_for` twin of [`card_matches_type`] taking the already-looked-up card.
 ///
-/// `CardFilter::matches` tests up to ten filter fields against ONE candidate and
-/// used to call `db.get_card(id)` inside each helper — ten SipHash computations
-/// and ten dependent L1 misses for the same key. Looking the card up once and
-/// threading it here removes nine of them.
+/// `CardFilter::matches` tests many filter fields against ONE candidate, so it
+/// looks the card up once and threads it here instead of probing per field.
 ///
 /// `None` means no type was asked for, so nothing can fail to match. An
-/// UNRECOGNISED string is a different thing: it used to take the same `_ => true`
-/// arm, which made an unknown filter match EVERY card.
+/// UNRECOGNISED string fails closed rather than matching every card.
 #[inline]
 pub fn card_matches_type_for(
     card: Option<&crate::core::card::Card>,
     card_type_filter: Option<&str>,
 ) -> bool {
     // Normalise first. The canonical vocabulary written by the parser is
-    // live_card / member_card / energy_card / card, but the value also arrives from
-    // engine-synthesised filters and test fixtures, and the corpus is not the only
-    // writer: observed spellings include "member", "Member" and "". Matching on the
-    // exact string made every one of those a fall-through case, and the fall-through
-    // decided whether they matched.
+    // live_card / member_card / energy_card / card, but the value also arrives
+    // from engine-synthesised filters and test fixtures ("member", "Member",
+    // ""); match those spellings explicitly rather than falling through.
     let filter = card_type_filter.map(str::trim);
     match filter {
         Some(f) if f.eq_ignore_ascii_case("live_card") => card.is_some_and(|c| c.is_live()),
@@ -55,10 +49,9 @@ pub fn card_matches_type_for(
             // "I do not know what this means" is not "it matches", and a wrong
             // target is worse than no target: it yields a plausible-looking game
             // state that no assertion in the suite can distinguish from a correct
-            // one. PL!N-bp7-028-L Cooking with Love's
-            // 「自分のステージにいるすべてのグループのメンバーはheart01を得る」 reached
-            // this arm as `card_type: "member"` and so applied to anything on the
-            // stage, not just members.
+            // one. E.g. PL!N-bp7-028-L Cooking with Love's
+            // 「自分のステージにいるすべてのグループのメンバーはheart01を得る」 must
+            // not apply to non-members because its filter was `card_type: "member"`.
             log::warn!("[CARD_TYPE] unrecognised card_type filter {other:?}; matching nothing");
             false
         }
@@ -192,21 +185,18 @@ fn eq_ignoring_whitespace(a: &str, b: &str) -> bool {
 /// Allocation-free form of
 /// `card_db.get_card_names(card_id).iter().any(|n| n.contains(gn) || <full-width fold>)`.
 ///
-/// `get_card_names` costs 4+ heap allocations (a `String` from `normalize_name`, a
-/// `String` from `.replace('＆', "&")`, a `Vec`, and one `String` per name part),
-/// and this predicate sits in the FOURTH disjunct of `card_matches_group_str` —
-/// so it is reached precisely when the cheaper unit/group/whitespace checks
-/// missed, i.e. on the common scan path.
+/// This predicate sits in the FOURTH disjunct of `card_matches_group_str` —
+/// reached precisely when the cheaper unit/group/whitespace checks missed, i.e.
+/// on the common scan path — so it avoids `get_card_names`'s per-call
+/// allocations.
 ///
-/// `get_card_names` computes `normalize_name(name).replace('＆', "&").split('&')`.
 /// `normalize_name` returns the name UNCHANGED when it contains no whitespace,
-/// and `.replace` is a no-op when there is no full-width '＆'. So whenever the
-/// name has neither, the parts are exactly `name.split('&')` and the whole
-/// construction collapses to a borrow. Anything else takes the original
-/// allocating path so the semantics stay byte-identical.
+/// and `.replace('＆', "&")` is a no-op when there is no full-width '＆'. So
+/// whenever the name has neither, the parts are exactly `name.split('&')` and
+/// the whole construction collapses to a borrow. Anything else takes the
+/// original allocating path so the semantics stay byte-identical.
 ///
-/// `card` is passed in because the caller has already looked it up — this used
-/// to be a second `get_card` hash probe per call.
+/// `card` is passed in because the caller has already looked it up.
 #[inline]
 pub fn card_name_matches_group(
     card_db: &CardDatabase,
@@ -255,9 +245,7 @@ pub fn card_matches_group_str(
 /// already hold the `Option<&Card>` from a single `get_card` probe
 /// (`CardFilter::matches` binds it once for every field check).
 /// Identical semantics — including the debug log — minus the per-group
-/// hash probe of the same key, which `check_group` used to pay once
-/// for `group`, once per `groups` entry and once per
-/// `exclude_group_names` entry.
+/// hash probe of the same key.
 pub fn card_matches_group_str_with_card(
     card_db: &CardDatabase,
     card: Option<&Card>,
@@ -277,10 +265,8 @@ pub fn card_matches_group_str_with_card(
 ///
 /// `GameState::distinct_stage_groups` tests each of the three stage
 /// members against all five canonical groups, so resolving the card
-/// once per member (3 hash probes) instead of once per (member,
-/// group) pair (15 probes) is the difference between 3 and 15
-/// lookups per call — and that predicate sits on the action-generation
-/// hot path (~52 calls per game).
+/// once per member avoids per-(member, group) hash probes on the
+/// action-generation hot path.
 #[inline]
 pub fn card_matches_group_str_card(
     card_db: &CardDatabase,
@@ -341,17 +327,12 @@ pub const CANONICAL_GROUPS: [&str; 5] = ["μ's", "Aqours", "虹ヶ咲", "Liella!
 /// Dense per-card bitset over [`CANONICAL_GROUPS`]: bit `i` is set when
 /// `card_matches_group_str_card` matches canonical group `i`.
 ///
-/// `distinct_stage_groups` runs once per main-phase action generation and
-/// once per activatable ability (via `effective_activation_cost` and the
-/// mandatory-cost pre-check), and each call re-ran the full
-/// `card_matches_group_str_card` match — string normalization plus a
-/// `SetCardIdentity` ability walk — for every (stage member, group) pair.
 /// Group membership is a pure function of the card's printed data (name,
 /// unit, group, series, and its printed `SetCardIdentity` abilities; gained
 /// abilities live in a separate `GameState` map this predicate never reads),
 /// so it is computed once at load and stored as one byte per card id.
 ///
-/// Built by calling the same `card_matches_group_str_card` the runtime used,
+/// Built by calling the same `card_matches_group_str_card` the runtime uses,
 /// so the bitset is definitionally identical to the on-the-fly result —
 /// `distinct_stage_groups` ORs these bytes instead of re-deriving them.
 pub fn card_group_bits(
@@ -369,9 +350,7 @@ pub fn card_group_bits(
 }
 
 /// Returns true if `card_id` matches ANY group in `groups`, or if `groups` is
-/// empty (meaning no group filter). This replaces the repeated pattern:
-///   `effect.group_names.as_ref().and_then(|gn| gn.first().map(|g| card_matches_group_str(...)))`
-/// across ~35 handler call-sites.
+/// empty (meaning no group filter).
 pub fn card_matches_any_group(card_db: &CardDatabase, card_id: i16, groups: &[String]) -> bool {
     groups.is_empty()
         || groups
@@ -393,29 +372,16 @@ pub fn activation_position_index(p: &str) -> Option<usize> {
 
 /// A stage member's `cannot_baton_touch` restrictions, resolved once.
 ///
-/// `has_cannot_baton_touch_protection` walks `resolved_abilities()`, and each
-/// step calls `AbilityRef::resolve()`. On std builds that hits the per-slot
-/// `OnceLock<Arc<Ability>>` cache, so a warm ability is an `Arc::clone` — but
-/// that is still an atomic refcount bump plus a walk of the effect's fields,
-/// and action generation paid it once per (hand card × stage slot). On `no_std`
-/// builds there is no cache at all, so each step re-decodes the ability and
-/// this hoist is worth more there.
-///
-/// Either way the question depends on the incoming card only through a
-/// group-membership test, so the ability walk has no business being inside the
-/// hand-card loop. This type splits the two halves: the walk runs once per
-/// stage slot, and the per-hand-card step is a group lookup against pre-decoded
-/// strings.
+/// `has_cannot_baton_touch_protection` walks `resolved_abilities()`, which on
+/// hot action generation would pay an `Arc::clone` (and on `no_std`, a full
+/// re-decode) per (hand card × stage slot). The question depends on the
+/// incoming card only through a group-membership test, so this type splits the
+/// two halves: the walk runs once per stage slot, and the per-hand-card step is
+/// a group lookup against pre-decoded strings.
 ///
 /// The group names are copied out because the `Arc` is dropped when the walk
-/// ends; a card carries a handful of restrictions, so copying them is far
-/// cheaper than re-walking.
-///
-/// Measured on `profile_target` (5000 seeded games, min of 3): 25.57 s → 24.57 s,
-/// about 4% of total runtime. A `bench_micro` run on a single fixed state shows
-/// a far larger ratio (~1203 ns → 807 ns on `generate_possible_actions`), but
-/// that state is unrepresentative — it has an unusually small share of the work
-/// — so the whole-program number is the one to believe.
+/// ends; a card carries a handful of restrictions, so copying them is cheaper
+/// than re-walking.
 #[derive(Debug, Clone, Default)]
 pub struct BatonTouchProtection {
     /// A restriction with no `exclude_group_names` blocks every incoming card.
@@ -455,11 +421,6 @@ impl BatonTouchProtection {
         Self::default()
     }
 
-    /// ver.1.09 / PL!HS-bp8-005 (徒町小鈴): a hand member carrying a 常時
-    /// `restriction_type = "cannot_play"` effect cannot be played while that
-    /// effect's condition holds (「自分のステージに『DOLLCHESTRA』のメンバーが
-    /// いないかぎり、このカードをプレイできない」).
-    ///
     /// True when this member carries no `cannot_baton_touch` restriction at
     /// all, which is the common case. Lets a caller skip the per-card test
     /// without touching `card_db`.
@@ -491,9 +452,8 @@ impl BatonTouchProtection {
 /// The restriction is printed ON THE CARD ITSELF, so it is in force while
 /// that card is still in HAND. `recalculate_constants` derives
 /// `GameState::constant_cannot_play_members` from STAGE SLOTS only, which
-/// means a hand-resident 常時 never reaches that set: gating on it alone made
-/// this card playable with an empty stage. The printed 常時 trigger is
-/// therefore the authoritative source here; the registration set remains an
+/// means a hand-resident 常時 never reaches that set. The printed 常時 trigger
+/// is therefore the authoritative source here; the registration set remains an
 /// additional source for runtime-gained 常時 (`gain_ability`).
 ///
 /// Either way the condition is re-evaluated against live state at gate time,
@@ -853,7 +813,7 @@ pub fn card_matches_characters(
 }
 
 /// `_for` twin of [`card_matches_characters`] taking the already-looked-up
-/// card (E5): `CardFilter::matches` probes the DB once per candidate, so the
+/// card: `CardFilter::matches` probes the DB once per candidate, so the
 /// characters check must not re-probe by id. `card_name_parts` is exactly
 /// `name_key.split('&')`, so splitting the threaded card is equivalent.
 pub fn card_matches_characters_for(
@@ -864,9 +824,8 @@ pub fn card_matches_characters_for(
         Some(names) if !names.is_empty() => {
             // Needles are canonicalised once, at generation time
             // (`parser_utils.squash_name_needles`), and `get_card_names` returns
-            // `name_key` parts, so both sides are raw strings. This used to run
-            // `normalize_name` over every needle per call — one allocation each,
-            // 3 names x 20 candidates = 60 allocations to filter one zone.
+            // `name_key` parts, so both sides are raw strings — no per-call
+            // `normalize_name` allocations needed.
             card.is_some_and(|c| {
                 names
                     .iter()
@@ -895,9 +854,8 @@ pub fn card_matches_cost_limit_op(
 }
 
 /// `_for` twin of [`card_matches_cost_limit_op`] taking the already-looked-up
-/// card — see [`card_matches_type_for`] for why. `matches` calls this three
-/// times (`cost_limit`, `cost_limit_min`, `cost_limit_max`), so it was three
-/// probes of the same key.
+/// card — see [`card_matches_type_for`] for why. `matches` tests three cost
+/// limits against the same card.
 #[inline]
 pub fn card_matches_cost_limit_op_for(
     card: Option<&crate::core::card::Card>,
@@ -908,7 +866,7 @@ pub fn card_matches_cost_limit_op_for(
 }
 
 /// [`card_matches_cost_limit_op_for`] with effective (modifier-applied) cost
-/// when `mods` is supplied (E2): the same clause must answer the same way in
+/// when `mods` is supplied: the same clause must answer the same way in
 /// `CardFilter` and in the condition paths, so condition/effect callers that
 /// hold the `GameModifiers` pass them instead of re-checking a gate after
 /// the printed-cost match.
@@ -953,8 +911,7 @@ pub fn card_matches_heart_colors(
     if card.is_none() {
         // Fail CLOSED for an id absent from the database (including the -1 empty-slot
         // sentinel): an unknown card cannot be shown to carry a printed heart, so it
-        // must not satisfy a heart-colour predicate. The old `is_none_or` accepted it,
-        // which let a stale/invalid id inflate any 「heartNNを持つ」 count.
+        // must not satisfy a heart-colour predicate and inflate a heart count.
         log::debug!(
             "[HEART_COLOR_MATCH] unknown card id={} -> false (fail closed)",
             card_id
@@ -964,7 +921,7 @@ pub fn card_matches_heart_colors(
 }
 
 /// `_for` twin of [`card_matches_heart_colors`] taking the already-looked-up
-/// card (E5). `None` (id absent) fails closed, matching the wrapper.
+/// card. `None` (id absent) fails closed, matching the wrapper.
 pub fn card_matches_heart_colors_for(card: Option<&Card>, heart_colors: &[String]) -> bool {
     if heart_colors.is_empty() {
         return true;
@@ -1021,9 +978,8 @@ pub fn card_holds_blade_heart_color(
 /// ver.1.09 (PL!-bp8-023 Snow halation ab#0/ab#1): does this card count as
 /// holding the orange blade heart (b_heart08)?
 ///
-/// Kept as the named predicate the Snow halation tests call, but it is now a
-/// thin wrapper: [`card_holds_blade_heart_color`] owns the rule, so the printed
-/// case and the granted case can never drift apart from the other colours.
+/// Thin wrapper over [`card_holds_blade_heart_color`], which owns the rule so
+/// the printed case and the granted case cannot drift apart.
 pub fn card_has_orange_blade_heart(
     card_db: &CardDatabase,
     card_id: i16,
@@ -1072,8 +1028,7 @@ pub fn card_matches_all_heart_colors(
     let card = card_db.get_card(card_id);
     if card.is_none() {
         // Fail CLOSED, matching `card_matches_heart_colors`: an id absent from the
-        // database cannot be shown to hold ALL named hearts. The old `is_none_or`
-        // accepted it, so an unknown id satisfied every require-all predicate.
+        // database cannot be shown to hold ALL named hearts.
         log::debug!(
             "[ALL_HEART_COLOR_MATCH] unknown card id={} -> false (fail closed)",
             card_id
@@ -1083,7 +1038,7 @@ pub fn card_matches_all_heart_colors(
 }
 
 /// `_for` twin of [`card_matches_all_heart_colors`] taking the
-/// already-looked-up card (E5). `None` (id absent) fails closed.
+/// already-looked-up card. `None` (id absent) fails closed.
 pub fn card_matches_all_heart_colors_for(card: Option<&Card>, heart_colors: &[String]) -> bool {
     if heart_colors.is_empty() {
         return true;
@@ -1133,8 +1088,6 @@ pub fn card_matches_name_constraint(
         Some(name) => {
             // `get_card_names` returns `name_key` parts and the needle is
             // canonicalised at generation time, so this is a raw comparison.
-            // The needle used to be re-normalised here — one allocation per
-            // call, rebuilding a string the corpus already had.
             card_db
                 .get_card_names(card_id)
                 .iter()
@@ -1164,10 +1117,8 @@ pub struct DistinctNamesResult {
 /// Exact algorithm: layered bitmask DP over the deduplicated name universe
 /// with domination pruning (a mask that is a superset of another always
 /// yields an equal-or-better final count, so non-maximal masks are dropped).
-/// This replaces the previous exhaustive DFS (exponential in cards, cloning a
-/// HashSet per node) and the >12-card greedy fallback that provably
-/// undercounted. Greedy survives only as a safety net for pathological
-/// universes (> 128 unique names, where the bitmask no longer fits).
+/// Greedy survives only as a safety net for pathological universes (> 128
+/// unique names, where the bitmask no longer fits).
 pub fn max_distinct_names<S: AsRef<str>, C: AsRef<[S]>>(name_sets: &[C]) -> DistinctNamesResult {
     if name_sets.is_empty() {
         return DistinctNamesResult {
@@ -1175,8 +1126,7 @@ pub fn max_distinct_names<S: AsRef<str>, C: AsRef<[S]>>(name_sets: &[C]) -> Dist
             collision: false,
         };
     }
-    // A card with no names means no complete assignment exists — mirrors the
-    // degenerate behavior of the old DFS (zero leaves reached).
+    // A card with no names means no complete assignment exists.
     if name_sets.iter().any(|ns| ns.as_ref().is_empty()) {
         return DistinctNamesResult {
             distinct: 0,
@@ -1189,8 +1139,7 @@ pub fn max_distinct_names<S: AsRef<str>, C: AsRef<[S]>>(name_sets: &[C]) -> Dist
     // A `SmallVec` + linear find, not a `HashMap`: the caller is a condition
     // evaluation, the universe is at most (cards × names) = 9 entries on the
     // stage and 18 on a full board, so hashing every probe costs more than
-    // scanning nine `&str`s — and this removed the map's allocation, which was
-    // paid on every evaluation of a name-distinct condition.
+    // scanning nine `&str`s, and this avoids an allocation per evaluation.
     let mut ids: SmallVec<[(&str, u32); 16]> = SmallVec::new();
     let mut option_masks: SmallVec<[u128; 8]> = SmallVec::new();
     let mut universe_len = 0u32;

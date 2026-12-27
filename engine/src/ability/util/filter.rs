@@ -1,5 +1,4 @@
-//! Unified card filter (E4 split from `util.rs` along its section
-//! headers; re-exported from `util` so paths are unchanged).
+//! Unified card filter (re-exported from `util`).
 
 #[cfg(feature = "no_std")]
 use alloc::string::ToString;
@@ -165,11 +164,9 @@ impl<'a> CardFilter<'a> {
 
     fn check_exclude_self(&self, id: i16) -> bool {
         if let Some(exclude_id) = self.exclude_self {
-            // The field must hold a REAL card id. The -1 sentinel two
-            // producers used to write could never match (ids are never
-            // negative), so the exclusion silently did nothing - a filter
-            // that claims to exclude self and does not is worse than one that
-            // admits it cannot decide here.
+            // The field must hold a REAL card id. The -1 sentinel can never
+            // match (ids are never negative), so the exclusion would silently
+            // do nothing — fail loudly in debug instead.
             debug_assert!(
                 exclude_id >= 0,
                 "exclude_self holds {exclude_id}, not a real card id: the producers must \
@@ -413,23 +410,20 @@ impl<'a> CardFilter<'a> {
     }
 
     /// Check whether a single card matches ALL present filter fields.
-    /// Cost fields read the PRINTED cost; callers holding the game modifiers
-    /// must use [`Self::matches_with_mods`] so the same clause cannot answer
-    /// differently per path (E2).
+    /// Cost fields read the PRINTED cost by default; callers holding the game
+    /// modifiers must use [`Self::matches_with_mods`].
     pub fn matches(&self, db: &CardDatabase, id: i16, skip_empty: bool) -> bool {
         self.matches_with_mods(db, id, skip_empty, None)
     }
 
     /// [`Self::matches`] with effective cost: when `mods` is supplied, the
     /// cost fields (`cost_limit`, `cost_values`, `cost_total`) read
-    /// `GameModifiers::effective_cost` over the printed base — the semantics
-    /// the old location-side `effective_cost_gate` enforced for `cost_limit`
-    /// (Q304/Q319), now inside the one filter. Basis follows EVALUATION
-    /// KIND (QA-pinned both ways): condition-context callers pass mods
-    /// (Q304: SET-to-10 partner fails 「コスト15以上」); effect tallies pass
-    /// `None` and read printed (Q298: per-unit 「コスト4以上」 counts the
-    /// printed 15 lowered to 2). `cost_limit_min/max` always read printed
-    /// (the gate never covered them). Deliberately printed-only companions:
+    /// `GameModifiers::effective_cost` over the printed base (Q304/Q319).
+    /// Basis follows EVALUATION KIND (QA-pinned both ways): condition-context
+    /// callers pass mods (Q304: SET-to-10 partner fails 「コスト15以上」);
+    /// effect tallies pass `None` and read printed (Q298: per-unit 「コスト4以上」
+    /// counts the printed 15 lowered to 2). `cost_limit_min/max` always read
+    /// printed. Deliberately printed-only companions:
     /// `original_blade_limit`, `original_heart_total` (Q195) and
     /// `need_heart_total` in `check_heart_colors`.
     pub fn matches_with_mods(
@@ -448,12 +442,8 @@ impl<'a> CardFilter<'a> {
         if !self.check_exclude_cards(id) {
             return false;
         }
-        // ONE database probe for every field check below. Previously each helper
-        // re-ran `db.get_card(id)` for the SAME key, up to ten times per
-        // candidate (each a bounds-checked dense-Vec index probe plus a
-        // dependent L1 miss). `Option<&Card>` is Copy, so the single lookup
-        // is threaded through freely (E5: every check_* helper now takes
-        // this binding instead of re-probing by id).
+        // ONE database probe for every field check below. `Option<&Card>` is
+        // Copy, so the single lookup is threaded through every check_* helper.
         let card = db.get_card(id);
         if !self.check_exclude_names(card) {
             return false;
@@ -473,8 +463,7 @@ impl<'a> CardFilter<'a> {
             // 「コスト15以上」, Q304), while effect tallies (per-unit counts
             // via resolve_per_unit_*) pass None and read PRINTED (a
             // printed-15 member lowered to 2 still clears the per-unit
-            // 「コスト4以上」 tally, Q298). The old location-only gate is
-            // now this parameter — callers choose deliberately.
+            // 「コスト4以上」 tally, Q298).
             if !card_matches_cost_limit_op_for_mods(card, id, Some(lim), self.cost_operator, mods) {
                 return false;
             }
@@ -488,10 +477,8 @@ impl<'a> CardFilter<'a> {
             }
         }
         // cost_limit_min/max read the PRINTED cost (Q298: 「コスト4以上」
-        // counts a printed-15 member lowered to effective 2). The old
-        // effective_cost_gate covered only `cost_limit`; applying mods to
-        // the min/max bounds broke that pin, so printed semantics stay
-        // here even under matches_with_mods.
+        // counts a printed-15 member lowered to effective 2), even under
+        // matches_with_mods.
         if let Some(min) = self.cost_limit_min {
             if !card_matches_cost_limit_op_for(card, Some(min), Some(">=")) {
                 return false;
@@ -531,8 +518,6 @@ impl<'a> CardFilter<'a> {
         // Per Q116 (lines 2487-2488): current total blade ≥ 10 condition uses
         // modified values.
         if let Some(bl) = self.original_blade_limit {
-            // §6.12: `card` is already bound above —
-            // this was a second probe of the same key.
             let card_blade = card.map(|c| c.blade).unwrap_or(0);
             if !compare_counts(self.original_blade_operator, card_blade, bl) {
                 return false;
@@ -553,10 +538,8 @@ impl<'a> CardFilter<'a> {
         // satisfy the total-budget comparison (e.g. card.cost <= 4).
         if let Some(ct) = self.cost_total {
             if let Some(op) = self.cost_total_operator {
-                // §6.12: `card` is already bound above.
-                // E2: cost_total is a CURRENT-cost check (its own from_effect
-                // doc says modified cost) — apply mods when supplied; the
-                // missing-cost sentinel stays 99.
+                // cost_total is a CURRENT-cost check: apply mods when supplied;
+                // the missing-cost sentinel stays 99.
                 let card_cost = card
                     .and_then(|c| c.cost)
                     .map(|v| mods.map_or(v, |m| m.effective_cost(id, v)))
@@ -627,19 +610,11 @@ impl<'a> CardFilter<'a> {
         let original_blade_operator = effect.blade_limit_operator_any().map(Operator::as_str);
         let ability_filter = effect.ability_filter_any().map(AbilityFilter::as_str);
         let card_property = effect.card_property_any();
-        // An inclusion and an exclusion of the SAME group set cannot both be
-        // satisfied, and when the extractor hoists a clause's group onto the effect that
-        // also carries the clause's `exclude_group_names`, that is exactly what it
-        // produces. 百生 吟子 (PL!HS-bp5-004) parses with both
-        // `group_names: ["スリーズブーケ"]` and `exclude_group_names: ["スリーズブーケ"]`
-        // on one effect object (cards/abilities.json:8144-8153), so `matches` demanded a
-        // card be スリーズブケット AND not スリーズブケット: the candidate set was always
-        // empty and the ability could never grant anything.
-        //
-        // The exclusion is the intended reading — the text is 『スリーズブーケ以外』, an
-        // exclusion — so where the two sets are equal the inclusion is redundant and is
-        // dropped. There is no card that is both, so no reading is lost; and a card that
-        // is neither still fails the exclusion.
+        // A group set cannot be both included and excluded, so when a clause's
+        // group lands on the same effect that carries its `exclude_group_names`
+        // (百生 吟子 PL!HS-bp5-004: 『スリーズブーケ以外』 parses with both
+        // sets equal), the exclusion is the intended reading and the redundant
+        // inclusion is dropped.
         let exclude_group_names = effect.exclude_group_names_any();
         let group_names = match (group_names, exclude_group_names) {
             (Some(included), Some(excluded)) if included == excluded => None,
@@ -654,8 +629,8 @@ impl<'a> CardFilter<'a> {
             groups: group_names.map(Vec::as_slice),
             cost_limit: effect.cost_limit_any(),
             cost_operator,
-            // C3 (POST_TECH_DEBT): was hardcoded None; wire the effect's own
-            // discrete cost set (corpus carries none today, matches() checks it).
+            // Wire the effect's own discrete cost set (corpus carries none today;
+            // matches() checks it).
             cost_values: effect.cost_values_any(),
             cost_limit_min: effect.cost_limit_min_any(),
             cost_limit_max: effect.cost_limit_max_any(),
@@ -677,7 +652,7 @@ impl<'a> CardFilter<'a> {
             },
             distinct,
             // See AbilityEffect::filter_subset: no game state here to resolve
-            // the activating card, and -1 can never match.
+            // the activating card.
             exclude_self: None,
             original_blade_operator: if effect.original_value_any().unwrap_or(false) {
                 original_blade_operator
@@ -724,10 +699,7 @@ impl<'a> CardFilter<'a> {
 ///
 /// This is the single resolution point for that field. Every site that builds
 /// a stage filter from an effect must route through it, so a source kind the
-/// site does not itself care about is still honoured rather than dropped —
-/// the three call sites previously each matched on the string inline and two
-/// of them only knew `"preceding_moved"`, which silently overcounted
-/// 「このメンバーと名前の異なる」 clauses carried by a gain or target effect.
+/// site does not itself care about is still honoured rather than dropped.
 ///
 /// * `"preceding_moved"` — cards moved by an earlier step of this ability
 ///   (「このカードで移動した…」): their printed names are the exclusion.
@@ -751,8 +723,7 @@ pub fn resolve_excluded_names(
 }
 
 /// Same as [`resolve_excluded_names`], with the resolver's current selection
-/// available for the `"selected"` source. Kept as a separate entry point so
-/// the three existing callers without a selection stay unchanged.
+/// available for the `"selected"` source.
 pub fn resolve_excluded_names_with_selection(
     gs: &crate::game_state::GameState,
     effect: &AbilityEffect,
@@ -834,10 +805,8 @@ pub fn filter_current_blade(
 /// Whether this effect draws its cards from the selected-card pool, at any
 /// depth. Recurses through `compound.actions` because a sequential or
 /// conditional step that reads the pool inherits the property from its parent.
-///
-/// This was duplicated byte-for-byte in `choice.rs` and `cost/handlers.rs`;
-/// both call sites are in the same ability-resolution flow, so a divergence
-/// would have been a silent behavioural split.
+/// Single shared predicate so callers in the same ability-resolution flow
+/// cannot drift apart.
 pub fn effect_uses_selected_cards(effect: &AbilityEffect) -> bool {
     effect.source == Some(crate::ability::enums::ZoneId::SelectedCards)
         || effect

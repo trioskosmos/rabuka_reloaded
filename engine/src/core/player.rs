@@ -15,9 +15,8 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use smallvec::SmallVec;
 
-/// Which seat a canonical player id denotes. `PlayerId`'s representation
-/// (C2 seat interning): the two seat ids are unit variants, so cloning
-/// them — 75+ `.id.clone()` sites in the hot ability path — is a memcpy,
+/// Which seat a canonical player id denotes. `PlayerId`'s representation:
+/// the two seat ids are unit variants, so cloning them is a memcpy,
 /// not an `Arc` refcount bump on a shared cache line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Seat {
@@ -54,15 +53,13 @@ impl Seat {
 
 /// A player id — in practice always "p1" or "p2", i.e. two bytes.
 ///
-/// Representation (C2): a seat enum for the canonical ids plus a `Custom`
+/// Representation: a seat enum for the canonical ids plus a `Custom`
 /// escape hatch preserving every legacy value byte-for-byte — the
 /// "player1"/"player2" spellings some callers construct, the empty
 /// `Default` sentinel (fail-closed seat resolvers key on it), and any
 /// other string a caller or the wire supplies. `From`/`Deserialize`
 /// normalize exact "p1"/"p2" to the seat variants, so `Custom` never
-/// holds them and derived equality/hash match the old content semantics.
-/// Serialization is byte-identical to the old `String`: it writes as a
-/// plain string.
+/// holds them. Serialization writes a plain string.
 #[derive(Clone, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct PlayerId(PlayerIdRepr);
 
@@ -97,8 +94,7 @@ impl PlayerId {
     }
     // No inherent `to_string`: `Display` already gives every caller the same
     // owned `String` through the `ToString` blanket impl, and an inherent
-    // method of that name silently shadows `Display` for any future
-    // `format_args`-style use. Every `.to_string()` call site is unaffected.
+    // method of that name would silently shadow `Display` for `format_args`.
 }
 
 impl Deref for PlayerId {
@@ -249,8 +245,8 @@ impl<'de> serde::Deserialize<'de> for PlayerId {
     derive(serde::Serialize, serde::Deserialize)
 )]
 pub struct Player {
-    /// Shared, not owned — see [`PlayerId`]. Cloning this is a refcount bump
-    /// instead of a heap allocation.
+    /// Player id — see [`PlayerId`]. Cloning this is a memcpy rather than a
+    /// heap allocation.
     pub id: PlayerId,
 
     pub name: String,
@@ -315,9 +311,7 @@ pub struct Player {
 }
 
 impl Player {
-    /// Takes the id as an owned `String` and interns it once, so that the ~40
-    /// existing `Player::new("p1".into(), ..)` call sites across bins, bots
-    /// and tests keep compiling untouched. This runs once per game, so the
+    /// Takes an owned `String` and interns it once. Runs once per game, so the
     /// allocation here is irrelevant to throughput.
     pub fn new(id: String, name: String, is_first_attacker: bool) -> Self {
         Player {
@@ -373,23 +367,17 @@ impl Player {
         self.energy_deck.replace_cards(cards.into_iter().collect());
     }
 
-    // Helper method to get card index by card_id using linear search
-    // Hands are small (5-10 cards), so O(n) is acceptable and simpler
-
+    // Linear search; hands are small (5-10 cards).
     pub fn get_card_index_by_id(&self, card_id: i16) -> Option<usize> {
         self.hand.cards.iter().position(|&c| c == card_id)
     }
-
-    // Helper method to add a card to the hand
 
     pub fn add_card_to_hand(&mut self, card_id: i16) {
         self.hand.add_card(card_id);
     }
 
-    // Helper method to remove a card from hand by index
-
     /// Rule 9.6.2.1.2.1: Check if the area currently contains a member deployed this turn.
-    /// The restriction follows the member (R4), not the area 窶・if the member position-changes,
+    /// The restriction follows the member, not the area: if the member position-changes,
     /// the destination area becomes locked, not the vacated one.
     pub fn is_area_locked(&self, area: crate::zones::MemberArea) -> bool {
         let idx = match area {
@@ -534,14 +522,8 @@ pub fn move_card_from_hand_to_stage(
 
                     // Rule 9.6.2.3.2: baton touch reduces the cost by the replaced
                     // member's cost — but ONLY if the baton is actually taken.
-                    //
-                    // This used to write `cost_to_pay` and `baton_touch_replaced_cost`
-                    // first and only then decide affordability, so a baton the player
-                    // could not afford left the play priced at the baton rate while
-                    // `baton_touch_used` reported false. `pay_energy` happened to
-                    // refuse afterwards (it is atomic), so the board stayed correct,
-                    // but the two halves of the answer disagreed and the failure
-                    // quoted the discounted price. Decide first, then commit.
+                    // Decide affordability before committing the discounted price
+                    // and the replacement flag, so the two always agree.
                     let discounted = cost_to_pay.saturating_sub(replaced_member_cost);
                     let active_energy_count = self.energy_zone.active_count();
                     // Equal-or-lower cost baton touches are free, so 0 is affordable
@@ -672,7 +654,7 @@ pub fn move_card_from_hand_to_stage(
 
         // Also activate member area wait cards (orientation tracking in GameState modifiers)
 
-        // For now, this is a no-op as orientation is tracked differently
+        // Orientation tracking lives in GameState modifiers; nothing to do here.
     }
 
     /// Q280: activate all energy IN WAIT except `excluded` cards that carry a
@@ -771,8 +753,7 @@ pub fn move_card_from_hand_to_stage(
             let waitroom_cards_len = self.waitroom.cards.len();
             let waitroom_cards = self.waitroom.take_all();
             // Rule 10.5.4: an ENERGY card in the waitroom returns to the
-            // energy deck, not the main deck. Without the split it became a
-            // dead main-deck draw and was lost from the energy deck forever.
+            // energy deck, not the main deck.
             let mut to_deck = Vec::with_capacity(waitroom_cards.len());
             let mut to_energy = Vec::new();
             for card in waitroom_cards {
@@ -812,11 +793,9 @@ pub fn move_card_from_hand_to_stage(
 
     /// Returns true if the given card ID exists in any of this player's zones.
     ///
-    /// Every zone `all_card_ids` lists - a physical card exists once, and
+    /// Every zone `all_card_ids` lists: a physical card exists once, and
     /// ownership attribution (event bus, movement recorder) must see it
-    /// wherever it is. The narrower set this used to check (no main_deck,
-    /// energy_deck, under_cards or exclusion_zone) answered false for a card
-    /// sitting in the deck, contradicting the doc and the sibling.
+    /// wherever it is.
     pub fn contains_card(&self, cid: i16) -> bool {
         self.main_deck.cards.contains(&cid)
             || self.hand.cards.contains(&cid)

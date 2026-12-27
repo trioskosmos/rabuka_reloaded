@@ -31,26 +31,20 @@ impl core::fmt::Display for CardOrientation {
 }
 
 /// One stat's pending modification, as a base override plus stacked deltas.
-/// Replaces the old dual-map pattern (`blade_modifiers` + `set_blade_modifiers`).
 ///
 /// **Width rule for this type: both fields are `i16`, and the whole crate
 /// keeps modifiers at that width.** A modifier is a delta on a printed stat
 /// (a `u8` blade / cost / score / heart requirement), so it is inherently a
 /// small signed number. It is NOT an accumulated total and must not be widened
-/// to `i32` while passing around — that widening is what produced the `as i32`
-/// traffic this file's `total()` doc describes, and it bought nothing.
+/// to `i32` while passing around — widen at the point of accumulation with
+/// `i32::from(..)` or `CountCast` instead.
 ///
-/// `i16` also happens to be the right *storage* width: narrowing `set` to `i8`
-/// (the card data only ever sets values 2–10) saves **zero bytes**, because
-/// Rust pads the struct to the alignment of the widest field — `i16`+`i8` and
-/// `i16`+`i16` are both 4 bytes. Verified, not assumed. Only `i8`+`i8` would
-/// halve it, and `additive` cannot safely be an `i8`: it is `saturating_add`-
-/// accumulated across every card and ability in a game, and a wide stack is
-/// exactly the case a wrapping `i8` would turn into a sign flip.
-///
-/// Consumers that genuinely need a wider number — a sum over many cards, a
-/// score total, a bot feature — should widen at the point of accumulation with
-/// `i32::from(..)` or `CountCast`, not by widening this type.
+/// `i16` is also the right *storage* width: narrowing `set` to `i8` saves zero
+/// bytes, because Rust pads the struct to the alignment of the widest field —
+/// `i16`+`i8` and `i16`+`i16` are both 4 bytes. Only `i8`+`i8` would halve it,
+/// and `additive` cannot safely be an `i8`: it is `saturating_add`-accumulated
+/// across every card and ability in a game, and a wrapping `i8` would turn a
+/// wide stack into a sign flip.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 #[cfg_attr(
     feature = "serde_support",
@@ -65,9 +59,8 @@ pub struct ModifierEntry {
 
 // Makes the width decision above enforceable rather than advisory. The
 // `i16`+`i16` layout is 4 bytes; widening either field to `i32` would make it
-// 8 and pay a rehash of every modifier map, and — the real cost — would let
-// the `as i32` traffic creep back in. If this stops compiling, that is the
-// signal, not an obstacle to delete.
+// 8 and pay a rehash of every modifier map. If this stops compiling, fix the
+// layout, do not delete the assert.
 const _: () = assert!(core::mem::size_of::<ModifierEntry>() == 4);
 
 impl core::fmt::Display for ModifierEntry {
@@ -78,11 +71,9 @@ impl core::fmt::Display for ModifierEntry {
 
 /// Apply a card's need-heart modifiers to its per-colour requirement table.
 ///
-/// This is the single definition of that rule. It lives here because
-/// `ModifierEntry` lives here, and because the two places that need it are
-/// three files apart: the live-success heart check
-/// (`game_state::should_trigger_live_success`) and the live-log needs
-/// (`turn::live::build_card_needs`). They had it written out twice.
+/// This is the single definition of that rule, shared by the live-success
+/// heart check (`game_state::should_trigger_live_success`) and the live-log
+/// needs (`turn::live::build_card_needs`).
 ///
 /// Two details carry the meaning (Q115/Q127), and both are easy to lose:
 ///
@@ -104,18 +95,12 @@ pub fn apply_need_heart_modifiers(
     // `core/card.rs` maps `Heart00`, `BAll`, `Draw` and `Score` all to index 0,
     // and `All` to 7 — eleven variants, eight buckets. Two distinct keys can
     // therefore write the SAME slot, and `set` being last-write-wins, the
-    // survivor depended on `HashMap` iteration order: a set-modifier on one of
-    // those colours could be applied or silently dropped, run to run.
+    // survivor would depend on `HashMap` iteration order unless walked
+    // deterministically: visit buckets in index order, and within a bucket
+    // sort by `as_str()` (the card data's own name for the colour, stable
+    // across builds).
     //
-    // Fixed by walking the INDEX space rather than the map. Buckets are visited
-    // in order, and within a bucket entries are visited by `as_str()` — the card
-    // data's own name for the colour, so the tie-break is stable across builds
-    // rather than depending on variant declaration order.
-    //
-    // Where the modifiers do not collide — every real card today — this is
-    // identical to iterating the map. It only makes the collision case
-    // deterministic, which is what the doc comment above was already promising
-    // when it said an out-of-range colour is ignored rather than wrapping.
+    // Out-of-range colours are ignored rather than wrapping.
     let mut by_index: [Vec<(&crate::card::HeartColor, &ModifierEntry)>; 8] = Default::default();
     for (color, me) in color_mods {
         if let Some(bucket) = by_index.get_mut(color.index()) {
@@ -152,20 +137,15 @@ impl ModifierEntry {
     /// `set` (absolute override) as the base, with `additive` deltas stacked
     /// on top — the one definition of what a modifier entry means.
     ///
-    /// Stays in the storage width. This used to widen to `i32`, and that one
-    /// return type was the source of most of the crate's cast traffic: the
-    /// storage is two `i16`s, so a caller adding a `u8` printed stat to the
-    /// result had to write `printed as i32 + entry.total()` and then narrow
-    /// the sum back with `saturate_u8`, at ~70 sites across 14 files. Keeping
-    /// the sum in `i16` leaves exactly one widening — into `saturate_u8` — and
-    /// makes the entry's natural range visible at the type.
+    /// Stays in the storage width: callers add a `u8` printed stat and widen
+    /// once into `saturate_u8`.
     ///
     /// `saturating_add` rather than `+`: the two fields are independently
     /// `saturating_add`-accumulated, so their sum is not provably in `i16`.
     /// A wrapping sum would silently turn a large positive modifier into a
     /// negative one and invert a comparison; saturating keeps the direction
     /// of the overflow. Unreachable in play (modifiers are single-digit card
-    /// deltas), but the type now says it cannot happen, so it must not wrap.
+    /// deltas), but the type says it cannot happen, so it must not wrap.
     #[inline]
     pub fn total(&self) -> i16 {
         self.set.saturating_add(self.additive)
@@ -186,9 +166,8 @@ pub struct BonusSource {
     pub source_card_id: i16,
     pub ability_text: String,
     pub target_card_id: i16,
-    /// `i16`, the modifier width. This is a projected modifier — the same
-    /// quantity `ModifierEntry` stores — so it was never a computed score and
-    /// never needed a wider type.
+    /// `i16`, the modifier width: a projected modifier, the same quantity
+    /// `ModifierEntry` stores, not a computed score.
     pub amount: i16,
     /// Heart color string ("heart01", "all", …) for heart/need-heart bonuses.
     #[cfg_attr(feature = "serde_support", serde(default))]
@@ -229,10 +208,9 @@ impl BonusSource {
 /// The bonus applies to the DISCOUNT VALUE only — it is not the member's cost, and
 /// it only applies when the arriving member belongs to `groups`.
 ///
-/// It used to be folded into `constant_cost_bonuses`, which meant `effective_cost`
-/// (and therefore every 「コストN以下」 / 「コストがそれぞれ異なる」 condition) saw
-/// the member as cost+1. Keeping it in its own map makes the scope structural
-/// rather than a convention every future cost reader has to remember.
+/// Keeping it in its own map makes the scope structural: it must never make
+/// `effective_cost` (or any 「コストN以下」 / 「コストがそれぞれ異なる」 condition)
+/// see the member as cost+1.
 #[derive(Debug, Clone, Default)]
 #[cfg_attr(
     feature = "serde_support",
@@ -261,7 +239,6 @@ pub struct HeartRecolourConversion {
 }
 
 /// Holds all modifier data for GameState.
-/// Extracted to reduce the 99-field GameState struct.
 #[derive(Debug, Clone)]
 #[cfg_attr(
     feature = "serde_support",
@@ -393,7 +370,7 @@ impl Default for GameModifiers {
     }
 }
 
-/// Per-op inverse journal for one GameModifiers branch (D196):
+/// Per-op inverse journal for one GameModifiers branch:
 /// installed by `begin_op_journal` on the fast-loop journaled path.
 /// Map writes are captured copy-on-write on first touch per
 /// (map, key); Vec/scalar fields are begin-snapshotted (they are
@@ -408,7 +385,7 @@ pub(crate) struct ModsOpJournal {
     scalars: ModsScalars,
     /// Begin-snapshots of the wholesale-replaced constant maps
     /// (recalculate_constants mem::takes + reassigns these whole —
-    /// per-key capture cannot see them, D196): restored wholesale
+    /// per-key capture cannot see them): restored wholesale
     /// at rollback, after per-key backups.
     wholesale: ModsWholesaleSnapshot,
 }
@@ -490,7 +467,7 @@ fn apply_prev<V: Clone>(map: &mut HashMap<i16, V>, key: i16, prev: &Option<V>) {
 }
 
 impl GameModifiers {
-    /// Begin a per-op rollback branch on this instance (D196).
+    /// Begin a per-op rollback branch on this instance.
     /// Replaces any leaked recorder (fast-loop owned states are
     /// discarded per decision; a stale recorder keyed to a dead
     /// instance can never match a live one's address checks below
@@ -676,7 +653,7 @@ impl GameModifiers {
     }
 
     /// Copy-on-write capture: snapshot `key`'s current value in map
-    /// `tag` the first time this branch writes it (D196).
+    /// `tag` the first time this branch writes it.
     pub(crate) fn journal_touch(&mut self, tag: u8, key: i16) {
         let target = self as *const Self as usize;
         MODS_OP_LOG.with(|log| {
@@ -750,7 +727,7 @@ impl GameModifiers {
     }
 
     /// Reset `self` to `other`'s values reusing live container
-    /// buffers (D185 journal-restore path): HashMaps clear+extend
+    /// buffers (journal-restore path): HashMaps clear+extend
     /// (bucket allocation retained), Vecs/SmallVecs `clone_from`.
     /// Value-identical to `*self = other.clone()`.
     pub fn clone_from_reset(&mut self, other: &Self) {
@@ -932,8 +909,8 @@ impl GameModifiers {
         self.heart_color_multiplier.clear();
     }
 
-    /// Clear every need-heart modifier (D196: journaled form of the
-    /// recalc pass's direct map clear).
+    /// Clear every need-heart modifier (journaled form of the recalc pass's
+    /// direct map clear).
     pub fn clear_need_heart_modifiers(&mut self) {
         self.journal_touch_all(7);
         self.need_heart_modifiers.clear();
@@ -1098,9 +1075,9 @@ impl GameModifiers {
                 .map_or(0, |e| e.total())
         };
         // Asking for the wildcard bucket itself must not add it twice: both
-        // closures used to read the SAME Heart00 entry when color == Heart00
+        // branches would read the SAME Heart00 entry when color == Heart00
         // (stage_buff_hearts loops over ALL_COLORS, whose first element is
-        // Heart00, so a colourless buff was reported at double strength).
+        // Heart00, so a colourless buff would be reported at double strength).
         if color == HeartColor::Heart00 {
             return color_val();
         }
@@ -1297,11 +1274,10 @@ impl GameModifiers {
         self.cost_modifiers.get(&card_id).map_or(0, |e| e.total())
     }
 
-    /// The absolute set-override cost (コストはNになる) if one exists for the
-    /// card, else None. A set override replaces the base cost entirely.
-    /// The additive part only, excluding an absolute `set` override. Use this
-    /// where a set override is applied separately (Q305: otherwise the 10 set
-    /// by 「コストは10になる」 was added a second time as a constant increase).
+    /// The additive part of the cost modifier only, excluding an absolute
+    /// `set` override. Use this where a set override is applied separately
+    /// (Q305: otherwise the 10 set by 「コストは10になる」 would be added a
+    /// second time as a constant increase).
     pub fn get_cost_modifier_additive(&self, card_id: i16) -> i16 {
         self.cost_modifiers
             .get(&card_id)
@@ -1386,7 +1362,7 @@ impl GameModifiers {
     ///
     /// Takes a slice, not a `HashSet`: the caller's id set is a
     /// `SmallVec` and both it and `delayed_cannot_active` are
-    /// tiny, so a linear scan beats hashing (catalogue §4.9).
+    /// tiny, so a linear scan beats hashing.
     pub fn tick_delayed_cannot_active_for(&mut self, owned: &[i16]) {
         self.journal_touch_all(16);
         self.delayed_cannot_active.retain(|&id, count| {
@@ -1415,8 +1391,9 @@ impl GameModifiers {
         self.constant_blade_bonuses.remove(&card_id);
         self.constant_cost_bonuses.remove(&card_id);
         // The SET half of the same pair: written together with
-        // `constant_cost_bonuses` by the constant rebuild, so leaving it here
-        // made a 「コストはNになる」 constant survive its card's zone exit.
+        // `constant_cost_bonuses` by the constant rebuild, so it must be
+        // cleared with it or a 「コストはNになる」 constant would survive its
+        // card's zone exit.
         self.constant_cost_set_bonuses.remove(&card_id);
         self.constant_baton_discount_grants.remove(&card_id);
         self.constant_score_bonuses.remove(&card_id);

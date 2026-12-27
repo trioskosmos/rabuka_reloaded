@@ -16,8 +16,7 @@ use alloc::{
     vec::Vec,
 };
 
-/// Discriminator data for choice routing. Replaces the old `conditional_choice: Option<String>`
-/// which serialized three different types to JSON strings at runtime.
+/// Discriminator data for choice routing.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde_support", derive(Serialize, Deserialize))]
 pub enum ConditionalChoice {
@@ -35,8 +34,8 @@ pub enum ConditionalChoice {
 ///
 /// Built as a formatted string for callers that need to name an ability, but
 /// `AbilityQueueEntry` does not store one: the identity is already carried by
-/// `card_no` + `ability_index` + `trigger_type`, and eagerly formatting it
-/// cost two heap allocations on every single enqueue.
+/// `card_no` + `ability_index` + `trigger_type`, avoiding the per-enqueue
+/// heap allocations.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde_support", derive(Serialize, Deserialize))]
 pub struct AbilityId(pub String);
@@ -170,12 +169,10 @@ pub struct AbilityQueueEntry {
     /// choice has been taken and no re-prompt follows.
     pub choice_repeats_remaining: u8,
     /// Cache for condition results that should be evaluated once and reused.
-    /// Keyed by the condition VALUE (the enum derives `PartialEq`, and its
-    /// derived `Debug` — the previous key, `format!("{:?}", condition)` —
-    /// prints every field, so string-key equality and value equality are the
-    /// same relation). Keying on the value directly removes two full
-    /// condition-tree Debug formats per cached evaluation, each a ~650 B
-    /// allocation that bypasses the small-allocation pool entirely.
+    /// Keyed by the condition VALUE (the enum derives `PartialEq`; derived
+    /// `Debug` prints every field, so keying on it would allocate per entry),
+    /// so string-key equality and value equality are the same relation while
+    /// avoiding two full condition-tree Debug formats per cached evaluation.
     /// Populated by the first evaluation; subsequent evaluations return the
     /// cached value. The parser sets `"cache": true` on conditions that
     /// depend on mutable state (e.g. revealed_cards).
@@ -183,7 +180,7 @@ pub struct AbilityQueueEntry {
 }
 
 impl AbilityQueueEntry {
-    /// Reset to `other` reusing live container buffers (D186 journal
+    /// Reset to `other` reusing live container buffers (journal
     /// restore path). Value-identical to `*self = other.clone()`.
     pub fn clone_from_reset(&mut self, other: &Self) {
         self.card_no.clone_from(&other.card_no);
@@ -227,12 +224,11 @@ impl AbilityQueueEntry {
     /// false is what lets the resume path re-enter `pay_ability_cost` at
     /// `cost_paid_index`.
     pub fn mark_cost_paid(&mut self) {
-        // Structural guard (was doc-only above): a half-paid
-        // SequentialCost is NOT settled — `cost_paid_index` stops short of
-        // the action list, and marking here would make the resume path
-        // short-circuit past the remaining sub-costs (the trailing move of
-        // 「公開し、デッキの一番下に置いてもよい」 was dropped exactly this
-        // way). Declines (Some(false)) settle by definition and pass.
+        // Structural guard: a half-paid SequentialCost is NOT settled —
+        // `cost_paid_index` stops short of the action list, and marking here
+        // would make the resume path short-circuit past the remaining
+        // sub-costs (dropping the trailing move of 「公開し、デッキの一番下に
+        // 置いてもよい」). Declines (Some(false)) settle by definition and pass.
         // `AbilityQueue::has_unpaid_sequential_sub_cost` mirrors this rule.
         if self.optional_cost_result != Some(false)
             && self.cost_paid_index > 0
@@ -322,7 +318,7 @@ impl AbilityQueueEntry {
     }
 }
 
-/// Per-op inverse journal state for one branch (D188): scalars +
+/// Per-op inverse journal state for one branch: scalars +
 /// lengths captured at `begin_op_journal`, plus copy-on-write
 /// snapshots of entries on their first mutable access in the
 /// branch. Structural pushes are undone by truncation; scalar
@@ -347,7 +343,7 @@ pub struct AbilityQueue {
     entries: Vec<AbilityQueueEntry>,
     pub state: QueueState,
     current_index: usize,
-    /// Active per-op branch journal (D188); `None` outside journaled
+    /// Active per-op branch journal; `None` outside journaled
     /// search branches. Skipped on the wire like `resolver`.
     #[cfg_attr(feature = "serde_support", serde(skip))]
     op_journal: Option<QueueBranchJournal>,
@@ -375,7 +371,7 @@ impl AbilityQueue {
         }
     }
 
-    /// Begin a per-op rollback branch (D188): captures scalar state
+    /// Begin a per-op rollback branch: captures scalar state
     /// + lengths only — entries are snapshotted copy-on-write on
     /// first mutable access (`journal_touch`). Panics in debug if a
     /// branch is already active (branch nesting is the caller's
@@ -384,9 +380,8 @@ impl AbilityQueue {
         debug_assert!(self.op_journal.is_none(), "op journal already active");
         // Non-empty at begin: index-shifting ops (clear_completed,
         // promote) may invalidate touched indices mid-branch, so the
-        // only correct fallback is a begin-time full snapshot (the
-        // pre-D188 cost — paid only mid-ability, never at roots
-        // where the queue is idle/empty).
+        // only correct fallback is a begin-time full snapshot (paid only
+        // mid-ability, never at roots where the queue is idle/empty).
         let full_snapshot = if self.entries.is_empty() {
             None
         } else {
@@ -464,10 +459,10 @@ impl AbilityQueue {
     }
 
 
-    /// Reset to `other` reusing live buffers (D186 journal restore
-    /// path): entries are refreshed slot-wise in place, so the
-    /// entries Vec and per-entry containers keep their allocations.
-    /// Value-identical to `*self = other.clone()`.
+    /// Reset to `other` reusing live buffers (journal restore path):
+    /// entries are refreshed slot-wise in place, so the entries Vec and
+    /// per-entry containers keep their allocations. Value-identical to
+    /// `*self = other.clone()`.
     pub fn clone_from_reset(&mut self, other: &Self) {
         let common = self.entries.len().min(other.entries.len());
         for i in 0..common {
@@ -655,9 +650,9 @@ impl AbilityQueue {
 
     /// Check if an entry with this ID already exists (completed or not).
     ///
-    /// The entry no longer stores a prebuilt `AbilityId`; the identity is
-    /// rebuilt from the fields it does store. This is only reached from tests,
-    /// so the temporary formatting cost is irrelevant on the hot enqueue path.
+    /// The entry does not store a prebuilt `AbilityId`; the identity is rebuilt
+    /// from the stored fields. Only reached from tests, so the temporary
+    /// formatting cost is irrelevant on the hot enqueue path.
     pub fn has_entry_with_id(&self, id: &AbilityId) -> bool {
         self.entries
             .iter()
@@ -686,9 +681,8 @@ impl AbilityQueue {
                 };
                 return true;
             }
-            // Saturating: `current_index` is a `u8`, and a random-policy playout over
-            // many decks reached 255 entries. Wrapping to 0 here would restart the scan
-            // forever; saturating stops it.
+            // Saturating so a full scan past the u8-sized entry range cannot
+            // wrap `current_index` back to 0 and restart the scan forever.
             self.current_index = self.current_index.saturating_add(1);
         }
         false
@@ -732,8 +726,8 @@ impl AbilityQueue {
                         return None;
                     }
                     // Seat-resolved, never a p1/p2 literal: a Custom id
-                    // ("player1", a wire id) made the literal comparison false
-                    // and routed the opponent choice to p1 regardless of seat.
+                    // ("player1", a wire id) would not equal the literal and
+                    // would route the opponent choice to p1 regardless of seat.
                     match entry.player_id.seat() {
                         Some(seat) => Some(crate::core::player::PlayerId::from(
                             seat.opponent().as_str(),
@@ -824,13 +818,11 @@ impl AbilityQueue {
             }
         }
         self.state = QueueState::Idle;
-        // Saturating: `current_index` is a `u8`, and a random-policy playout over many
-        // decks reached 255 entries.
+        // Saturating for the same reason as in `start_next`.
         self.current_index = self.current_index.saturating_add(1);
     }
 
-    /// Skip remaining abilities for a specific card (e.g., after optional cost skip)
-    /// Clear completed entries to free memory
+    /// Clear completed entries to free memory.
     pub fn clear_completed(&mut self) {
         self.entries.retain(|e| !e.completed);
         if (self.current_index as usize) > self.entries.len() {
@@ -847,18 +839,17 @@ impl AbilityQueue {
         // A constant effect can be evaluated WHILE an ability is paused on a
         // prompt (`WaitingForChoice`), e.g. 南ことり `PL!-bp5-003-AR`'s
         // hand-discard cost while another permanent effect changes required
-        // hearts. Overwriting `state` here used to destroy that pause: the
-        // prompt stayed visible but answering it took the resolver from the
-        // wrong entry and failed with "No resolver found on queue entry"
-        // (audit_b15, `6MKTD` game 3 decision 64). Stash both the state and
-        // the independent scan index, then restore them verbatim on pop.
+        // hearts. Overwriting `state` here would destroy that pause (the
+        // resolver is taken from the wrong entry when the prompt is answered).
+        // Stash both the state and the independent scan index, then restore
+        // them verbatim on pop.
         // A stack, not one slot: constant evaluation can nest, and the inner
         // pop must leave the outer placeholder context intact.
         // `mem::replace`, not `clone`: `state` can carry a pending `Choice`
         // (the whole fat `SelectCard` payload), and this runs on every
         // success-zone constant evaluation. The stashed value is only ever
         // restored verbatim by `pop_constant_context`, so moving it out is
-        // exactly equivalent to cloning it and then overwriting it.
+        // equivalent to cloning it and then overwriting it.
         let stashed = core::mem::replace(
             &mut self.state,
             QueueState::ExecutingEffect { entry_index: idx },
@@ -898,7 +889,6 @@ impl AbilityQueue {
         self.entries.iter().filter(|e| !e.completed)
     }
 
-    /// Store deferred sequential commands on the current entry.
     /// Replace pending actions on the current entry.
     pub fn set_pending_actions(&mut self, actions: Vec<AbilityEffect>) {
         if let Some(entry) = self.current_entry_mut() {
@@ -959,9 +949,8 @@ impl AbilityQueue {
     /// drain loops to process newly-queued entries in-place.
     pub fn set_current_entry(&mut self, absolute: usize) {
         if absolute < self.entries.len() {
-            // `current_index`/`entry_index` are `usize` (widened from u8):
-            // a random-policy playout over many decks once reached the old
-            // 256-entry u8 cap here and panicked in a shipped binary.
+            // `current_index`/`entry_index` are `usize`, so the index space is
+            // not capped by a small integer type.
             self.current_index = absolute;
         }
     }

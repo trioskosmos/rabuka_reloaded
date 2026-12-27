@@ -40,11 +40,11 @@ impl GameState {
     ///
     /// The queue entry records the trigger that actually fired (the scan that
     /// enqueued it), so prefer it over scanning the ability's whole `triggers`
-    /// text: a multi-trigger ability like `ライブ開始時, 登場` always came out
-    /// as `debut` from the text scan no matter which trigger fired, which
-    /// mislabels the `trigger_evaluation`/`ability_resolution` pair. The text
-    /// scan stays as the fallback for resolutions with no queue entry
-    /// (constants, standalone pushes).
+    /// text: a multi-trigger ability like `ライブ開始時, 登場` would otherwise
+    /// always come out as `debut` from the text scan regardless of which
+    /// trigger fired, mislabelling the `trigger_evaluation`/`ability_resolution`
+    /// pair. The text scan stays as the fallback for resolutions with no queue
+    /// entry (constants, standalone pushes).
     pub fn resolving_trigger_key(&self, triggers: Option<&str>) -> String {
         if let Some(entry) = self.ability_queue.current_entry() {
             return entry.trigger_type.canonical_key().to_string();
@@ -55,9 +55,8 @@ impl GameState {
         }
     }
 
-    /// Negated-ability skip logging/completion, extracted verbatim from
-    /// `process_current_ability` (D64). Logging-only: it never touches
-    /// the resolver borrow the doc below warns about.
+    /// Negated-ability skip logging/completion. Logging-only: it never
+    /// touches the resolver borrow the doc below warns about.
     fn skip_negated_ability(
         &mut self,
         card_id: Option<i16>,
@@ -166,20 +165,10 @@ impl GameState {
         // Abort resolution past an absurd number of calls instead of hanging or
         // overflowing a counter.
         //
-        // SCOPED TO ONE RESOLUTION CHAIN, and that scoping is load-bearing. This was a
-        // `static AtomicU32` that nothing ever reset, so it was a process-lifetime budget:
-        // after 200k abilities resolved CUMULATIVELY, every later call took the abort
-        // branch and called `ability_queue.clear()`, silently discarding all pending
-        // abilities. Two consequences, both found by measurement rather than reading:
-        //
-        //   * `web_server.rs` serves many games from one process, so ability resolution
-        //     would die permanently partway through the server's life.
-        //   * `sim_bench --games 80` resolves ~154k abilities per sweep, so `--repeat 2`
-        //     and beyond were benchmarking an engine whose ability resolution was OFF for
-        //     most of the run. Every A/B touching resolution was measuring that.
-        //
-        // A guard meant to break one runaway loop wants a per-chain budget, so it is
-        // reset whenever a fresh settle begins.
+        // SCOPED TO ONE RESOLUTION CHAIN, and that scoping is load-bearing: a
+        // process-lifetime counter would abort every later game/sweep once the
+        // cumulative total crossed the budget, silently discarding pending
+        // abilities. The counter is reset whenever a fresh settle begins.
         if self.pca_calls_in_chain > 200_000 {
             log::error!(
                 "[PCA_TIMEOUT] exceeded 200k process_current_ability calls in one resolution \
@@ -239,11 +228,10 @@ impl GameState {
             // Don't reset moved_cards/selected_cards -- the effect may need
             // them for cost_reference (e.g. previous_moved_card) or conditions.
             r.selection.cards.clear();
-            // G1/G3: preserve spawn_context.target across resolver re-use.
-            // When resume_pending_commands sets spawn_context.target via the
-            // G3 fix and then process_current_ability is called again, the
-            // target must survive the reset so the G1 check can route the
-            // pending choice to the opponent player.
+            // Preserve spawn_context.target across resolver re-use:
+            // when resume_pending_commands sets it for an opponent route and
+            // process_current_ability is called again, it must survive the
+            // reset so the opponent-choice routing can still see it.
             let saved_target = r.in_flight.spawn_context.target.clone();
             r.in_flight.spawn_context = crate::ability::types::EffectSpawnContext::default();
             r.in_flight.spawn_context.target = saved_target;
@@ -253,7 +241,7 @@ impl GameState {
             // and it must not block re-execution of the effect on the next pass.
             r.awaiting.choice = None;
             // Deferred binary sub-costs belong to the finished cost payment;
-            // never carry a stale vec across a resolver re-use (E11).
+            // never carry a stale vec across a resolver re-use.
             r.awaiting.deferred_costs.clear();
             r
         } else {
@@ -336,7 +324,7 @@ impl GameState {
                 }
             }
 
-            // G1/G3: if the resolver was executing for opponent (handle_both_targets,
+            // If the resolver was executing for opponent (handle_both_targets,
             // execute_move_cards_both, or opponent_action wrapper), route the choice
             // to the opponent player.
             let route_targets_opponent = self
@@ -409,11 +397,10 @@ impl GameState {
             }
 
             resolver.store_pending_choice(self);
-            // MOVE the choice into the queue instead of deep-cloning it. A
+            // MOVE the choice into the queue instead of deep-cloning it: a
             // `SelectCard` prompt owns several description strings, an options
-            // vector and resolved card lists, so the old `c.clone()` cost ~4-8
-            // allocations on every pause for a choice. The stored resolver's
-            // `awaiting.choice` was never read afterwards: re-entry clears it
+            // vector and resolved card lists. The stored resolver's
+            // `awaiting.choice` is never read afterwards — re-entry clears it
             // (see the `has_resolver` branch above), and `QueueState` is the
             // single owner of the presented prompt.
             let choice = resolver
@@ -456,7 +443,7 @@ impl GameState {
 
             self.ability_queue.complete_current();
             // Keep activating_card/ability_index alive through the post-resolution
-            // TAS scan below -- the guard at line 331-335 uses them to prevent
+            // TAS scan below -- the re-enqueue guard uses them to prevent
             // re-enqueueing the exact same ability (e.g. each_time watchers that
             // would re-trigger on the same movement batch that just queued them).
             // Cleared AFTER the TAS scan, before process_pending_auto_abilities.
@@ -478,14 +465,15 @@ impl GameState {
                 let moved = self.recently_moved_cards().unwrap_or_default();
                 self.set_just_completed(just_completed_key);
                 self.trigger_auto_abilities_for_player_with_event(&current_pid, &moved);
-                // just_completed_ability_key intentionally NOT cleared here --                 // process_pending_auto_abilities' post-loop TAS (line ~803)
-                // also needs the guard to prevent re-enqueueing the same
-                // each_time watcher on stale movement data.
+                // just_completed_ability_key intentionally NOT cleared here --
+                // process_pending_auto_abilities' post-loop TAS also needs the
+                // guard to prevent re-enqueueing the same each_time watcher on
+                // stale movement data.
 
                 // TAS scan above already caught all AUTO abilities including
                 // trigger_type: "each_time". No separate each_time scan needed.
             }
-            // Clear activating_card AFTER the TAS scan (the guard at line 331-335
+            // Clear activating_card AFTER the TAS scan (the re-enqueue guard
             // uses it to prevent re-enqueueing the just-completed ability).
             self.activating_card = None;
             self.activating_ability_index = None;
@@ -538,9 +526,7 @@ impl GameState {
     }
 
     /// `&'static str` because both arms are `ZoneId::to_str()` over the closed
-    /// zone enum — the move-effect selection path carries the literal instead
-    /// of allocating a `String` (and, being `'static`, it no longer borrows
-    /// `gs`, which is what forced the owned form at the old call site).
+    /// zone enum — no allocation, and no borrow of `gs`.
     pub fn entry_destination(&self) -> Option<&'static str> {
         if let Some(entry) = self.ability_queue.current_entry() {
             if !entry.effect_started {
@@ -614,10 +600,8 @@ impl GameState {
     /// Resolve which player "self" refers to based on the ability master's player_id.
     /// The ability queue entry stores which player activated this ability.
     ///
-    /// Borrows rather than returning `Option<String>`. Every caller used the
-    /// value only to compare it against `"player2"`/`"p2"`, so the old owned
-    /// return was one heap allocation per call across ~20 call sites — and
-    /// `resolve_target_player` below re-ran it on all 199 of its call sites.
+    /// Borrows rather than returning an owned `String`: callers only compare
+    /// the value against seat labels, and this runs on hot resolution paths.
     #[inline]
     pub fn ability_master_id(&self) -> Option<&str> {
         self.ability_queue
@@ -627,14 +611,13 @@ impl GameState {
             // EMPTY player_id (queue.rs pause_for_choice). `Some("")` must
             // not shadow the activating-card fallback in
             // `resolve_master_id` — and label resolvers read any `Some(_)`
-            // master as seat 0, so "" would silently mean player1 (A1).
+            // master as seat 0, so "" would silently mean player1.
             .filter(|s| !s.is_empty())
     }
 
     /// Shared master-player resolution — used by both mut/non-mut variants.
     /// Checks the queue entry (ability_master_id) first, then falls back to the
-    /// owning player of the activating card. This makes the two arms identical
-    /// (previously mut lacked the owner fallback and diverged on "both").
+    /// owning player of the activating card, so both arms agree on "both".
     fn resolve_master_id(&self) -> Option<&str> {
         self.ability_master_id().or_else(|| {
             self.activating_card.and_then(|cid| {
@@ -654,7 +637,7 @@ impl GameState {
         })
     }
 
-    /// The one seat-resolution rule (A1): explicit seat labels resolve
+    /// The one seat-resolution rule: explicit seat labels resolve
     /// directly; `"self"`/`"opponent"` resolve through the ability master
     /// (queue entry, else the activating card's located owner — see
     /// [`Self::resolve_master_id`]). EVERYTHING else is `None`: unknown
@@ -762,12 +745,9 @@ impl GameState {
     /// the same ids legitimately also sit in the waitroom. But once an
     /// effect physically transfers the card (waitroom → deck_top, hand →
     /// stage, …) the snapshot entry is stale — a later revealed-source
-    /// effect would copy the card a second time. The arena conservation
-    /// gate caught exactly that: PL!N-bp7-025-L duplicated into
-    /// `main_deck` + `hand` when Mia's deck_top move (bp7-011) was
-    /// followed by Poppin' Up!'s revealed→hand move (bp1-026) in the same
-    /// LiveSuccess auto stack (`arena_failure_g7`). Callers: every
-    /// physical-transfer primitive, right after the take succeeds.
+    /// effect would copy the card a second time, duplicating one card into
+    /// two zones. Callers: every physical-transfer primitive, right after
+    /// the take succeeds.
     pub fn purge_revealed_snapshot(&mut self, card_id: i16) {
         let _ = self.remove_revealed_card_all(card_id);
         self.player1_cheer_revealed_cards.retain(|c| *c != card_id);
@@ -783,8 +763,7 @@ impl GameState {
     /// drained waitroom copy back into the deck, or another effect moves
     /// it there (deck_top), while the snapshot entry persists. Offered
     /// picks must then be excluded — executing them would copy the card
-    /// (arena_failure_g24: refreshed PL!N-PR-009-RM duplicated into
-    /// p1.main_deck + p2.hand; arena_failure_g7: Mia's deck_top move).
+    /// (e.g. a refreshed card duplicated into deck + hand).
     /// Ability/Cost in-place reveals keep the card legitimately in place
     /// and are never excluded here. Only the Deck zone triggers this:
     /// locate-by-id cannot tell aliased sibling copies apart (fixtures
@@ -829,8 +808,7 @@ impl GameState {
     /// Which player owns `card_id`, checked across every card-holding zone.
     /// Single source of truth for owner lookups — used by
     /// [`Self::resolve_target_player`] and by the condition layer's
-    /// `resolve_condition_player` (which previously re-implemented this scan,
-    /// with a divergent zone list).
+    /// `resolve_condition_player` so their zone lists cannot diverge.
     pub fn owner_of_card(&self, card_id: i16) -> Option<&Player> {
         let holds = |p: &Player| {
             p.stage.stage.contains(&card_id)
@@ -870,12 +848,11 @@ impl GameState {
     /// The opponent's player ID given a player ID: `None` when
     /// `player_id` matches neither seat (exact ids and
     /// `p1`/`player1`/`p2`/`player2` labels). Returns a cloned
-    /// [`PlayerId`] (an `Arc<str>` refcount bump) rather than an owned
-    /// `String`: callers hold the result across a `&mut game_state` use,
-    /// so a borrow of the game state will not do, but the allocation was
-    /// never necessary. Code that sets `choice_player_id` from this must
-    /// refuse on `None` — an unknown id must never silently become the
-    /// other player's choice.
+    /// [`PlayerId`] (cheap to clone) rather than an owned `String`: callers
+    /// hold the result across a `&mut game_state` use, so a borrow of the
+    /// game state will not do, but an allocation is unnecessary. Code that sets
+    /// `choice_player_id` from this must refuse on `None` — an unknown id
+    /// must never silently become the other player's choice.
     pub fn try_opponent_id(&self, player_id: &str) -> Option<crate::core::player::PlayerId> {
         match self.try_seat_index_by_id(player_id)? {
             0 => Some(self.player2.id.clone()),
@@ -884,7 +861,8 @@ impl GameState {
     }
 
     /// Number of DISTINCT group names among `player_id`'s stage members.
-    /// Single source of truth for "グループ名1種類につぁE cost reductions --     /// used by the resolver's runtime cost adjustment AND by action
+    /// Single source of truth for "グループ名1種類につき、コストを-1" cost reductions —
+    /// used by the resolver's runtime cost adjustment AND by action
     /// generation's effective-cost display/gating.
     ///
     /// Membership is resolved through [`crate::ability::util::card_matches_group_str_card`]
@@ -893,13 +871,10 @@ impl GameState {
     /// belong to, not just a single `card.group` field.
     ///
     /// One pass over the three slots — one card resolution each — instead
-    /// of a full stage scan per group: the same (member, group) tests,
-    /// but 3 hash probes instead of 15, and a group that has already
-    /// matched is never tested again. This predicate runs on the
-    /// action-generation hot path (~52 calls per game, each feeding the
-    /// effective-cost gate of every offered activation).
+    /// of a full stage scan per group; a group that has already matched is
+    /// never tested again.
     pub fn distinct_stage_groups(&self, player_id: &str) -> u8 {
-        // A1: resolve through the seat rule — callers pass real ids,
+        // Resolve through the seat rule — callers pass real ids,
         // seat labels, AND the literal target "self" (resolver cost
         // adjustment, where the queue master names the activator). An
         // argument matching neither seat nor target logs and counts 0
@@ -927,13 +902,11 @@ impl GameState {
             }
             // Fast path: the load-time canonical-group bitset (one
             // byte per card id, see `ability::util::card_group_bits`).
-            // `distinct_stage_groups` runs once per main-phase
-            // generation and once per activatable ability, so the
-            // per-(member, group) `card_matches_group_str_card`
-            // match — string normalization plus a `SetCardIdentity`
-            // ability walk — was re-derived on every call. Group
-            // membership is a pure function of the card's printed
-            // data, computed once at load.
+            // Group membership is a pure function of the card's printed
+            // data, computed once at load, so this avoids the
+            // per-(member, group) `card_matches_group_str_card` match
+            // (string normalization plus a `SetCardIdentity` ability walk)
+            // on every call.
             if let Some(&bits) = self
                 .card_database
                 .card_group_bits
