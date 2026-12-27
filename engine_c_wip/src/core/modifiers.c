@@ -413,13 +413,11 @@ int rb_baton_grant_adjustment(GameState *g, int source_id, int arriver_id) {
                                                           ab.effect->condition) != 0;
             if (ok) {
                 const AbilityEffect *ge = ab.effect->gained_effect;
-                const char *bonus_s = NULL, *groups_s = NULL;
-                if (rb_effect_has_extra(ge, "baton_discount_bonus"))
-                    bonus_s = rb_effect_extra(ge, "baton_discount_bonus");
-                if (rb_effect_has_extra(ge, "group_names"))
-                    groups_s = rb_effect_extra(ge, "group_names");
-                if (bonus_s && baton_grant_groups_match(groups_s, source_id)) {
-                    bonus_found = atoi(bonus_s);
+                const char *groups_s = rbe_group_names_str(ge);
+                int has_bonus = rbe_baton_discount_bonus_has(ge);
+                int bonus_found_val = rbe_baton_discount_bonus_int(ge);
+                if (has_bonus && baton_grant_groups_match(groups_s, source_id)) {
+                    bonus_found = bonus_found_val;
                     if (!groups_s || !*groups_s || baton_grant_groups_match(groups_s, arriver_id)) {
                         rb_free_ability(&ab);
                         return bonus_found;
@@ -1708,8 +1706,7 @@ void rb_record_stage_position_swap(GameState *g, int source_id, int source_index
    `-1` anywhere in that chain falls through to the next; no card at all means 1. */
 static int mods_effect_count_as(const AbilityEffect *e) {
     if (!e) return 0;
-    { const char *rb_xv = rb_effect_extra(e, "count_as"); if (rb_effect_has_extra(e, "count_as")) return atoi(rb_xv); }
-    return 0;
+    return rbe_count_as_has(e) ? rbe_count_as_int(e) : 0;
 }
 
 /* -- E10/E11/E12 shared helpers --------------------------------------------
@@ -1782,8 +1779,7 @@ unsigned rb_mods_count_as_multiple_weight(const GameState *g, int counted, int c
            SEE the weight; an empty list means any effect sees it. The extra
            arrives comma-joined, so it is split per token exactly as the corpus
            stores it. */
-        const char *seen_by = NULL;
-        { const char *rb_xv = rb_effect_extra(e, "counted_by"); if (rb_effect_has_extra(e, "counted_by")) seen_by = rb_xv; }
+        const char *seen_by = rbe_counted_by_has(e) ? rbe_counted_by_str(e) : NULL;
         if (seen_by && *seen_by) {
             const char *p = seen_by;
             int ok = 0;
@@ -1923,31 +1919,28 @@ int rb_mods_replacement_appear_wait_applies(const GameState *g, int incoming, in
                 /* modifiers.rs:413-426 — the rule governs the AREA the incoming
                    member is entering, so it is compared against `area_idx` and
                    NOT against the host's own slot. */
-                const char *pos = NULL;
-                { const char *rb_xv = rb_effect_extra(e, "position"); if (rb_effect_has_extra(e, "position")) pos = rb_xv; }
+                const char *pos = rbe_position_has(e) ? rbe_position_str(e) : NULL;
                 if (pos) {
                     int want = rb_stage_position_index(pos);
                     if (want < 0) { rb_free_ability(&ab); continue; }
                     if (want != area_idx) { rb_free_ability(&ab); continue; }
                 }
                 /* modifiers.rs:427-431 — card_type must be Member when present. */
-                const char *ect = NULL;
-                { const char *rb_xv = rb_effect_extra(e, "card_type"); if (rb_effect_has_extra(e, "card_type")) ect = rb_xv; }
+                const char *ect = rbe_card_type_has(e) ? rbe_card_type_str(e) : NULL;
                 if (ect && strcmp(ect, "member_card")) { rb_free_ability(&ab); continue; }
 
-                const char *limit_s = NULL, *op_s = NULL, *blade_s = NULL;
-                if (rb_effect_has_extra(e, "heart_total_limit"))    limit_s = rb_effect_extra(e, "heart_total_limit");
-                if (rb_effect_has_extra(e, "heart_total_operator")) op_s    = rb_effect_extra(e, "heart_total_operator");
-                if (rb_effect_has_extra(e, "blade_limit"))          blade_s = rb_effect_extra(e, "blade_limit");
-                if (limit_s && *limit_s) {
+                int has_limit = rbe_heart_total_limit_has(e);
+                const char *op_s = rbe_heart_total_operator_has(e) ? rbe_heart_total_operator_str(e) : NULL;
+                int has_blade = rbe_blade_limit_has(e);
+                if (has_limit) {
                     /* modifiers.rs:432-441 — default operator "<=", NOT the
                        compare_counts default (util.rs:1907 `.or(Some("<="))`). */
                     if (!op_s) op_s = "<=";
-                    if (!rb_compare_counts(op_s, printed, atoi(limit_s))) {
+                    if (!rb_compare_counts(op_s, printed, rbe_heart_total_limit_int(e))) {
                         rb_free_ability(&ab);
                         continue;
                     }
-                } else if (blade_s) {
+                } else if (has_blade) {
                     /* modifiers.rs:442-445 — a blade-bounded variant is not
                        modelled in Rust, and guessing one would be worse than
                        declining, so this is the same decline. */
@@ -2088,7 +2081,7 @@ static void cost_apply_leaf(GameState *g, int pl, int cid,
         (e->self_target_field[0] && !strcmp(e->self_target_field, "true")) ||
         cost_extra_flag(e, "self_target");
     if (is_self_target) {
-        const char *esrc = rb_effect_source_str(e) ? rb_effect_source_str(e) : rb_effect_extra(e, "source");
+        const char *esrc = rb_effect_source_str(e) ? rb_effect_source_str(e) : rbe_source_str(e);
         if (esrc && !strcmp(esrc, "hand")) {
             int in_hand = 0;
             for (int h = 0; h < g->p[pl].hand.n; h++)
@@ -2106,7 +2099,7 @@ static void cost_apply_leaf(GameState *g, int pl, int cid,
        payment by calculate_play_cost_reduction / rb_compute_play_cost and
        MUST NOT also land in the constant map keyed on the ability OWNER
        (that wrote −1 onto Chika herself, and kept re-applying it). */
-    if (rb_effect_extra(e, "ability_filter")) return;
+    if (rbe_ability_filter_has(e)) return;
     /* Rust evaluates effect.condition only here — unlike recalculate_constants
        it does NOT gate on activation_position (modifiers.rs:1187-1190). */
     int cond_met = !e->has_condition || !e->condition ||
@@ -2126,12 +2119,12 @@ static void cost_apply_leaf(GameState *g, int pl, int cid,
          * extras), so this extra-only read was always 0 and every 「N枚につき」
          * constant cost ran as 「1枚につき」. */
         int per_unit_count = pu->per_unit_count > 0 ? pu->per_unit_count : 1;
-        const char *puc = rb_effect_extra(pu, "per_unit_count");
+        const char *puc = rbe_per_unit_count_str(pu);
         if (pu->per_unit_count <= 0 && puc && *puc) per_unit_count = atoi(puc);
         if (per_unit_count < 1) per_unit_count = 1;
         value = (count / per_unit_count) * value;
     }
-    const char *op = rb_effect_extra(e, "operation");
+    const char *op = rbe_operation_str(e);
     if (!op || !*op) op = "add";
     if (!strcmp(op, "add")) {
         int16_t cur = rb_si16_get(expected_add, cid, 0);
@@ -2461,7 +2454,7 @@ static void sz_apply_effect(GameState *g, int cid, int player_idx,
 
     if (rb_effect_action_type(e) == RB_ACTION_GAIN_RESOURCE) {
         /* modifiers.rs:2343-2486 */
-        const char *resource = rb_effect_extra(e, "resource");
+        const char *resource = rbe_resource_str(e);
         if (!resource) resource = "";
         /* amount = resource_icon_count_any().unwrap_or(count_or(1))
            (:2346-2350). AbilityEffect has no typed `resource_icon_count`
@@ -2482,9 +2475,9 @@ static void sz_apply_effect(GameState *g, int cid, int player_idx,
 
         /* candidates (:2374-2407): the target player's STAGE, skipping empty
          * slots, filtered by position and then by group membership. */
-        const char *pos_req = rb_effect_extra(e, "position");
+        const char *pos_req = rbe_position_str(e);
         const char *groups[16];
-        int n_groups = sz_split_csv(rb_effect_extra(e, "group_names"), groups, 16);
+        int n_groups = sz_split_csv(rbe_group_names_str(e), groups, 16);
 
         int candidates[RB_STAGE_SIZE];
         int n_cand = 0;
@@ -2517,7 +2510,7 @@ static void sz_apply_effect(GameState *g, int cid, int player_idx,
         } else if (!strcmp(resource, "heart")) {
             /* :2453-2483 */
             const char *colors[32];
-            int n_colors = sz_split_csv(rb_effect_extra(e, "heart_colors"), colors, 32);
+            int n_colors = sz_split_csv(rbe_heart_colors_str(e), colors, 32);
             /* per_color divides by the DECLARED colour count, before the
              * default is appended (:2455 vs :2459-2460). */
             int per_color = amount / (n_colors > 1 ? n_colors : 1);
@@ -2559,7 +2552,7 @@ static void sz_apply_effect(GameState *g, int cid, int player_idx,
          * -1 = none), so `value` is the extra and `count` the field. */
         int value = cost_extra_int(e, "value", -999);
         if (value == -999) value = (e->count >= 0) ? e->count : 1;
-        const char *op = rb_effect_extra(e, "operation");
+        const char *op = rbe_operation_str(e);
         if (!op) op = "add";
 
         /* ---- THE live_total ARM. modifiers.rs:2510-2525. --------------

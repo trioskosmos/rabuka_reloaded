@@ -318,11 +318,10 @@ int rb_compare_counts(const char *operator, int actual, int expected) {
 /* Mirror util.rs::cost_threshold_met — original_count/operator gate on the
    card's cost (used by cost-reduction / play-cost auras). */
 int rb_cost_threshold_met(const Card *card, const AbilityEffect *e) {
-    const char *th = rb_effect_extra(e, "original_count");
-    if (!th || !*th) return 1;
-    int threshold = atoi(th);
+    if (!rbe_original_count_has(e)) return 1;
+    int threshold = rbe_original_count_int(e);
     int cost = card ? card->cost : 0;
-    const char *op = rb_effect_extra(e, "original_operator");
+    const char *op = rbe_original_operator_str(e);
     int met = 1;
     if (op) {
         if      (!strcmp(op, ">=")) met = cost >= threshold;
@@ -551,9 +550,7 @@ static int card_identity_ability_matches(int card_id, const char *gn) {
         const AbilityEffect *eff = ab.effect;
         if (eff && rb_effect_action_str(eff) && rb_effect_action_type(eff) == RB_ACTION_SET_CARD_IDENTITY) {
             const char *ids = NULL;
-            { const char *rb_xv = rb_effect_extra(eff, "identities"); if (rb_effect_has_extra(eff, "identities") && rb_xv) {
-                    ids = rb_xv;
-                    } }
+            { if (rbe_identities_has(eff)) ids = rbe_identities_str(eff); }
             for (const char *cur = ids; cur && *cur && !match; ) {
                 const char *comma = strchr(cur, ',');
                 size_t len = comma ? (size_t)(comma - cur) : strlen(cur);
@@ -798,8 +795,8 @@ int rb_card_matches_group_csv_or_empty(int card_id, const char *group_csv) {
    entry is the filter. Kept as a named helper so the two facts cannot drift. */
 const char *rb_effect_group_name(const AbilityEffect *e, char *buf, size_t bufsz) {
     if (!e) return NULL;
-    const char *names = rb_effect_extra(e, "group_names");
-    if (!names || !*names) names = rb_effect_extra(e, "group");
+    const char *names = rbe_group_names_str(e);
+    if (!names || !*names) names = rbe_group_str(e);
     return rb_group_name_first(names, buf, bufsz);
 }
 
@@ -1081,15 +1078,15 @@ int rb_heart_gain_per_entry(int total, int n_colors) {
 
 /* Mirror util.rs::is_all_heart_type. */
 int rb_is_all_heart_type(const AbilityEffect *e) {
-    const char *ht = rb_effect_extra(e, "heart_type");
+    const char *ht = rbe_heart_type_str(e);
     return ht && (!strcmp(ht, "all") || !strcmp(ht, RB_HEART_ALL_KEY));
 }
 
 /* Mirror util.rs::constant_per_unit_zone. */
 const char *rb_constant_per_unit_zone(const AbilityEffect *e) {
-    const char *loc = rb_effect_extra(e, "location");
+    const char *loc = rbe_location_str(e);
     if (loc) return loc;
-    const char *per = rb_effect_extra(e, "per_unit_type");
+    const char *per = rbe_per_unit_type_str(e);
     if (per) return per;
     return "hand";
 }
@@ -3064,11 +3061,11 @@ const AbilityEffect *rb_find_modify_cost(const AbilityEffect *effect,
     if (!effect) return NULL;
     if (rb_effect_action_type(effect) == RB_ACTION_MODIFY_COST) {
         if (op) {
-            const char *eff_op = rb_effect_extra(effect, "operation");
+            const char *eff_op = rbe_operation_str(effect);
             if (!eff_op || strcmp(eff_op, op)) return NULL;
         }
         if (loc) {
-            const char *eff_loc = rb_effect_extra(effect, "location");
+            const char *eff_loc = rbe_location_str(effect);
             if (!eff_loc || strcmp(eff_loc, loc)) return NULL;
         }
         return effect;
@@ -3108,15 +3105,14 @@ static int rb_play_cost_reduction_matches(const AbilityEffect *effect, int card_
                                           const Card *card) {
     char gbuf[128];
     if (!rb_card_matches_effect_group(effect, card_id, gbuf, sizeof gbuf)) return 0;
-    const char *cost_limit = rb_effect_extra(effect, "cost_limit");
-    if (cost_limit) {
-        int limit = atoi(cost_limit);
+    if (rbe_cost_limit_has(effect)) {
+        int limit = rbe_cost_limit_int(effect);
         if (card->cost != limit) return 0;
     }
     if (!rb_cost_threshold_met(card, effect)) return 0;
-    const char *ct = rb_effect_extra(effect, "card_type");
+    const char *ct = rbe_card_type_str(effect);
     if (ct && strcmp(ct, "member_card")) return 0;
-    const char *af = rb_effect_extra(effect, "ability_filter");
+    const char *af = rbe_ability_filter_str(effect);
     if (af && !strcmp(af, "no_ability")) {
         if (card->ability) return 0;
     }
@@ -3142,8 +3138,8 @@ static int rb_stage_count_group(const RbPlayer *P, const char *group_names) {
 /* Mirror util.rs::per_unit_cost_reduction. */
 static int rb_per_unit_cost_reduction(const AbilityEffect *effect,
                                        const RbPlayer *P, int hand_count) {
-    const char *pul  = rb_effect_extra(effect, "per_unit_location");
-    const char *loc  = rb_effect_extra(effect, "location");
+    const char *pul  = rbe_per_unit_location_str(effect);
+    const char *loc  = rbe_location_str(effect);
     const char *count_zone = pul ? pul : loc;
     if (!count_zone) count_zone = "hand";
     int raw_count;
@@ -3152,8 +3148,8 @@ static int rb_per_unit_cost_reduction(const AbilityEffect *effect,
        `group_name()` = `group_names.first()`. This read the extra key `group`,
        which no effect in the card database carries, so the branch was dead and
        every stage+group per-unit cost reduction counted the whole stage. */
-    const char *group_names = rb_effect_extra(effect, "group_names");
-    if (!group_names || !*group_names) group_names = rb_effect_extra(effect, "group");
+    const char *group_names = rbe_group_names_str(effect);
+    if (!group_names || !*group_names) group_names = rbe_group_str(effect);
     if (!strcmp(count_zone, "stage") && group_names && *group_names) {
         raw_count = rb_stage_count_group(P, group_names);
     } else {
@@ -3165,15 +3161,12 @@ static int rb_per_unit_cost_reduction(const AbilityEffect *effect,
        matching `filter_u8_getter!` (card.rs:1800-1805), with the extra as the
        fallback for an effect synthesised outside the decoder. */
     int per_unit_count = effect->per_unit_count > 0 ? effect->per_unit_count : 1;
-    const char *puc = rb_effect_extra(effect, "per_unit_count");
+    const char *puc = rbe_per_unit_count_str(effect);
     if (effect->per_unit_count <= 0 && puc && *puc) per_unit_count = atoi(puc);
     if (per_unit_count < 1) per_unit_count = 1;
-    int exclude_self = 0;
-    const char *es = rb_effect_extra(effect, "exclude_self");
-    if (es && !strcmp(es, "true")) exclude_self = 1;
+    int exclude_self = (rbe_exclude_self_int(effect) == 1);
     int effective = exclude_self ? (raw_count > 0 ? raw_count - 1 : 0) : raw_count;
-    const char *val = rb_effect_extra(effect, "value");
-    int value = val ? atoi(val) : 1;
+    int value = rbe_value_has(effect) ? rbe_value_int(effect) : 1;
     return (effective / per_unit_count) * value;
 }
 
@@ -3234,8 +3227,7 @@ static int rb_scan_abilities_for_cost_reduction(uint32_t card_idx,
                 if (mc->per_unit)
                     r = rb_per_unit_cost_reduction(mc, &g->p[pl], hand_count);
                 else {
-                    const char *val = rb_effect_extra(mc, "value");
-                    r = val ? atoi(val) : 1;
+                    r = rbe_value_has(mc) ? rbe_value_int(mc) : 1;
                 }
             }
         }
@@ -3264,8 +3256,7 @@ int rb_calculate_play_cost_reduction(const GameState *g, int pl, int hand_count,
                     if (mc->per_unit)
                         reduction = rb_per_unit_cost_reduction(mc, &g->p[pl], hand_count);
                     else {
-                        const char *val = rb_effect_extra(mc, "value");
-                        reduction = val ? atoi(val) : 1;
+                        reduction = rbe_value_has(mc) ? rbe_value_int(mc) : 1;
                     }
                 }
             }

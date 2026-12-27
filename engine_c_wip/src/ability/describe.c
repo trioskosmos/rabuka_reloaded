@@ -444,7 +444,7 @@ static const char *d_zone(const char *raw) {
 static const char *d_source(const AbilityEffect *e) {
     if (!e) return NULL;
     if (rb_effect_source_str(e)) return d_zone(rb_effect_source_str(e));
-    return d_zone(rb_effect_extra(e, "source"));
+    return d_zone(rbe_source_str(e));
 }
 
 /* destination_any(): same shape, and this is the one describe.rs reads for
@@ -453,13 +453,13 @@ static const char *d_source(const AbilityEffect *e) {
 static const char *d_destination(const AbilityEffect *e) {
     if (!e) return NULL;
     if (rb_effect_dest_str(e)) return d_zone(rb_effect_dest_str(e));
-    return d_zone(rb_effect_extra(e, "destination"));
+    return d_zone(rbe_destination_str(e));
 }
 
 static const char *d_target(const AbilityEffect *e) {
     if (!e) return NULL;
     if (e->target) return e->target;
-    return rb_effect_extra(e, "target");
+    return rbe_target_str(e);
 }
 
 /* card_type_any() -> CardType::as_card_str(). CardType::from_card_str only
@@ -468,7 +468,7 @@ static const char *d_target(const AbilityEffect *e) {
 static const char *d_card_type(const AbilityEffect *e) {
     const char *raw = e ? e->card_type_field : NULL;
     int ect;
-    if (!raw || !*raw) raw = rb_effect_extra(e, "card_type");
+    if (!raw || !*raw) raw = rbe_card_type_str(e);
     if (!raw || !*raw) return NULL;
     ect = rb_effect_card_type_from_str(raw);
     if (ect != RB_ECT_MEMBER_CARD && ect != RB_ECT_LIVE_CARD &&
@@ -480,7 +480,7 @@ static const char *d_card_type(const AbilityEffect *e) {
 /* operation_any(): Operation::as_str(), and parse_operation() rejects every
    string outside the seven-name vocabulary. */
 static const char *d_operation(const AbilityEffect *e) {
-    const char *v = rb_effect_extra(e, "operation");
+    const char *v = rbe_operation_str(e);
     if (!v || !*v) return NULL;
     if (!strcmp(v, "add") || !strcmp(v, "decrease") || !strcmp(v, "increase") ||
         !strcmp(v, "remove") || !strcmp(v, "set") || !strcmp(v, "subtract") ||
@@ -492,7 +492,7 @@ static const char *d_operation(const AbilityEffect *e) {
 /* state_change_any(): EffectState::as_str(), which preserves an unrecognised
    value verbatim. Read raw; rb_effect_state_as_str() would fold it to "". */
 static const char *d_state_change(const AbilityEffect *e) {
-    return rb_effect_extra(e, "state_change");
+    return rbe_state_change_str(e);
 }
 
 /* repeat_limit_any() — already implemented on the C side (core/card.c), which
@@ -881,8 +881,8 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
 
     /* ---- gain_resource ------------------------------------------ */
     if (at == RB_ACTION_GAIN_RESOURCE) {
-        const char *r = d_resource_label(rb_effect_extra(e, "resource"), ja);
-        const char *dur_raw = rb_effect_extra(e, "duration");
+        const char *r = d_resource_label(rbe_resource_str(e), ja);
+        const char *dur_raw = rbe_duration_str(e);
         RbDescBuf dur_lbl_buf, dur_str, count_str;
         const char *dur_str_p;
 
@@ -1031,7 +1031,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
 
     /* ---- position_change ---------------------------------------- */
     if (at == RB_ACTION_POSITION_CHANGE) {
-        const char *ep = rb_effect_extra(e, "exclude_position");
+        const char *ep = rbe_exclude_position_str(e);
         if (ep) {
             if (ja) {
                 dbuf_puts(b, ep);
@@ -1157,7 +1157,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
 
     /* ---- restriction -------------------------------------------- */
     if (at == RB_ACTION_RESTRICTION) {
-        const char *rt = rb_effect_extra(e, "restriction_type");
+        const char *rt = rbe_restriction_type_str(e);
         if (!rt) rt = ja ? "制限" : "restriction";
         if (ja) {
             if (!strcmp(rt, "cannot_baton_touch"))
@@ -1203,7 +1203,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
 
     /* ---- gain_ability ------------------------------------------- */
     if (at == RB_ACTION_GAIN_ABILITY) {
-        const char *ga = rb_effect_extra(e, "ability_gain");
+        const char *ga = rbe_ability_gain_str(e);
         if (ja) {
             dbuf_puts(b, "アビリティを得る");
             if (ga) { dbuf_puts(b, "："); dbuf_puts(b, ga); }
@@ -1290,7 +1290,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     if (at == RB_ACTION_ACTIVATE_ABILITY) {
         /* The trigger leads the sentence; the noun is a literal suffix. This is
          * NOT the gain_ability "Ability: {x}" shape. */
-        const char *at = rb_effect_extra(e, "target_trigger");
+        const char *at = rbe_target_trigger_str(e);
         if (ja) {
             if (at) dbuf_puts(b, at);
             dbuf_puts(b, "アビリティを発動");
@@ -1308,7 +1308,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
 
     /* ---- set_card_identity --------------------------------------- */
     if (at == RB_ACTION_SET_CARD_IDENTITY) {
-        const char *ids = rb_effect_extra(e, "identities");
+        const char *ids = rbe_identities_str(e);
         if (ids) {
             if (ja) dbuf_puts(b, "扱い：");
             else    dbuf_puts(b, "Treat as: ");
@@ -1341,7 +1341,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
 
     /* ---- set_heart_type ----------------------------------------- */
     if (at == RB_ACTION_SET_HEART_TYPE) {
-        const char *ht = rb_effect_extra(e, "heart_type");
+        const char *ht = rbe_heart_type_str(e);
         if (ht) {
             if (ja) {
                 dbuf_puts(b, "ハートタイプを");
@@ -1359,7 +1359,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
 
     /* ---- set_blade_type ----------------------------------------- */
     if (at == RB_ACTION_SET_BLADE_TYPE) {
-        const char *bt = rb_effect_extra(e, "blade_type");
+        const char *bt = rbe_blade_type_str(e);
         if (bt) {
             if (ja) {
                 dbuf_puts(b, "ブレードタイプを");
@@ -1528,8 +1528,8 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
      * describe/effect.rs:659 — Solitude Rain. Sources joined " + ",
      * destination heart_color (default heart06). */
     if (at == RB_ACTION_TRANSFORM_HEART_COLORS) {
-        const char *hc = rb_effect_extra(e, "heart_colors");
-        const char *dest = rb_effect_extra(e, "heart_color");
+        const char *hc = rbe_heart_colors_str(e);
+        const char *dest = rbe_heart_color_str(e);
         if (!dest || !*dest) dest = "heart06";
         char srcbuf[256];
         snprintf(srcbuf, sizeof srcbuf, "%s", hc ? hc : "");
@@ -1738,7 +1738,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
 
     /* ---- modify_yell_source ------------------------------------- */
     if (at == RB_ACTION_MODIFY_YELL_SOURCE) {
-        const char *ys = rb_effect_extra(e, "yell_source");
+        const char *ys = rbe_yell_source_str(e);
         int bottom = ys && !strcmp(ys, "deck_bottom");
         if (ja) {
             dbuf_puts(b, bottom ? "エールはデッキの下から行う"
@@ -1752,7 +1752,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
 
     /* ---- suppress_ability_trigger ------------------------------ */
     if (at == RB_ACTION_SUPPRESS_ABILITY_TRIGGER) {
-        const char *st = rb_effect_extra(e, "suppressed_trigger");
+        const char *st = rbe_suppressed_trigger_str(e);
         int live_start = st && !strcmp(st, "live_start");
         if (ja)
             dbuf_puts(b, live_start ? "ライブ開始時能力は発動しない"
@@ -3207,4 +3207,4 @@ out:
     if (!b.s) return NULL;              /* Rust's None */
     return dbuf_take(&b);
 }
-#endif /* RB_FEAT_DESC_TEXT */
+#endif /* RB_FEAT_DESC_TEXT */ESC_TEXT */

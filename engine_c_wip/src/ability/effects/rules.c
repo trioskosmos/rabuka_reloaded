@@ -241,7 +241,7 @@ int rb_rules_per_card_choice_qualifying(GameState *g, int actor, const AbilityEf
     rb_effect_filter_from_effect(e, &cf);
     int qualifying = rb_resolve_per_unit_count(g, pl, zone, cf.card_type,
                                                cf.has_group ? cf.group : NULL,
-                                               rb_effect_extra(e, "state"),
+                                               rbe_state_str(e),
                                                g->activating_card);
 #ifdef RB_PROFILE_TIGHT
 #undef cf
@@ -297,7 +297,7 @@ void rb_rules_execute_perform_yell(GameState *g, int actor, const AbilityEffect 
     if (r_extra_bool(e, "per_unit", 0) || e->per_unit) {
         int divisor = e->per_unit_count > 0 ? e->per_unit_count : 1;
         if (divisor < 1) divisor = 1;
-        const char *pus = rb_effect_extra(e, "per_unit_source");
+        const char *pus = rbe_per_unit_source_str(e);
         int units;
         if (pus && !strcmp(pus, "previous_moved_cards")) {
             /* reyell.rs:95-103: sum the costs in Selection.moved_cards. */
@@ -334,7 +334,7 @@ void rb_rules_execute_perform_yell(GameState *g, int actor, const AbilityEffect 
         int cap = rb_effect_repeat_limit_any(e);
         if (cap >= 0 && units > cap) units = cap;
         count = units;
-    } else if (rb_effect_extra(e, "dynamic_count")) {
+    } else if (rbe_dynamic_count_str(e)) {
         count = rb_effect_count(g, actor, g->activating_card, e, 0);
     } else {
         count = rb_effect_count_or(e, 1);
@@ -449,9 +449,9 @@ void rb_rules_execute_perform_yell(GameState *g, int actor, const AbilityEffect 
 int rb_rules_register_replacement_effect(GameState *g, const AbilityEffect *e)
 {
     if (!g || !e) return 0;
-    const char *effect_type = rb_effect_extra(e, "effect_type");
+    const char *effect_type = rbe_effect_type_str(e);
     if (!effect_type || strcmp(effect_type, "replacement")) return 0;
-    const char *original_event = rb_effect_extra(e, "replaces_event");
+    const char *original_event = rbe_replaces_event_str(e);
     int is_choice_based = r_extra_bool(e, "choice_based", 0);
     int card_id = g->activating_card >= 0 ? g->activating_card : -1;
     int player_id = (g->active == 0) ? 0 : 1;
@@ -569,10 +569,9 @@ void rb_rules_record_wait_immune_by_effect(GameState *g, const AbilityEffect *e)
     RbRulesState *st = rb_rules_state(g);
     int owner_pl = rb_resolve_master_id(g);
     if (owner_pl < 0 || owner_pl > 1) owner_pl = 0;
-    const char *groups_csv = rb_effect_extra(e, "group_names");
+    const char *groups_csv = rbe_group_names_str(e);
     const char *ct = e->card_type_field;
-    int blade_limit = rb_effect_extra(e, "blade_limit") ? atoi(rb_effect_extra(e, "blade_limit"))
-                                                : 255;
+    int blade_limit = rbe_blade_limit_has(e) ? rbe_blade_limit_int(e) : 255;
     const char *blade_op = r_either(e, "blade_limit_operator", "operator");
     int original_blade = r_extra_bool(e, "original_value", 0);
 
@@ -610,10 +609,10 @@ void rb_rules_record_constant_wait_immune(GameState *g, const AbilityEffect *e,
     int owner_pl = rb_owner_of_card(g, host_cid);
     if (owner_pl < 0 || owner_pl > 1) owner_pl = 0;
     int narrowing =
-        (rb_effect_extra(e, "group_names") != NULL) ||
-        (rb_effect_extra(e, "cost_limit") != NULL) ||
-        (rb_effect_extra(e, "blade_limit") != NULL) ||
-        (rb_effect_extra(e, "characters") != NULL);
+        rbe_group_names_has(e) ||
+        rbe_cost_limit_has(e) ||
+        rbe_blade_limit_has(e) ||
+        rbe_characters_has(e);
     int protected_ids[RB_STAGE_SIZE];
     int n_protected = 0;
     if (narrowing) {
