@@ -1048,12 +1048,10 @@ static int execute_move_cards(GameState *g, int actor, const AbilityEffect *cost
         for (int i = 0; i < moved && i < RB_MAX_ZONE; i++)
             if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED)
                 g->recently_moved[g->n_recently_moved++] = moved_ids[i];
-        /* those_cards = this batch (Rust finalize assignment): the
-           conditional recovery after a cost mill reads source=those_cards
-           and found only 1 stale entry without this. */
-        g->n_those_cards = 0;
-        for (int i = 0; i < moved && i < RB_MAX_RECENTLY_MOVED; i++)
-            g->those_cards[g->n_those_cards++] = moved_ids[i];
+        /* Rust finalize assignment `self.selection.moved_cards = moved_ids`:
+           write the ONE per-resolution owner (the conditional recovery after
+           a cost mill reads source=those_cards from it). */
+        rb_resolver_moved_assign(g, moved_ids, moved);
         rb_trigger_auto_abilities_for_movement(g, actor);
     }
     return moved;

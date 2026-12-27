@@ -72,8 +72,15 @@ const int16_t *rb_resolver_moved_cards(const struct GameState *g, int *n) {
 void rb_resolver_moved_push(struct GameState *g, int cid) {
     RbResolverState *r = rb_cur_resolver(g);
     if (!r || cid < 0 || cid > 32767) return;
+    /* Rust's Selection.moved_cards is a list of moved CARD INSTANCES, not a
+       deduplicated set: three copies of the same card_no milled together are
+       three entries and grant three blades. The C pushes once per card at
+       rb_place_card_in_zone (move.c:3485), so no dedupe here. */
     if (r->selection.n_moved_cards < RB_RESOLVER_SEL_CAP)
         r->selection.moved_cards[r->selection.n_moved_cards++] = (int16_t)cid;
+    if (getenv("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[RES_MOVED_PUSH] cid=%d n=%d r=%p\n",
+                cid, (int)r->selection.n_moved_cards, (void *)r);
 }
 void rb_resolver_moved_assign(struct GameState *g, const int *ids, int n) {
     RbResolverState *r = rb_cur_resolver(g);

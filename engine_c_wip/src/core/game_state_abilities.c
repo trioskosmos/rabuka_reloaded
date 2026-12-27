@@ -2613,18 +2613,15 @@ int rb_dispatch_placed_in_success_zone(GameState *g, int cid, int pl) {
             continue;
         }
         int saved_act = g->activating_card;
-        int saved_those = g->n_those_cards;
-        int saved_ids[RB_MAX_RECENTLY_MOVED];
-        for (int sv = 0; sv < saved_those && sv < RB_MAX_RECENTLY_MOVED; sv++)
-            saved_ids[sv] = g->those_cards[sv];
+        int16_t appeared_moved[1] = { (int16_t)cid };
         g->activating_card = cid;
-        g->those_cards[0] = cid;
-        g->n_those_cards = 1;
-        int passes = rb_eval_condition_for_host(g, pl, cid, ab.effect->condition);
+        /* Rust event_bus.rs:617-619 passes the event's moved batch DIRECTLY
+           as ConditionContext evidence; R3f-4 deletes the global save/restore
+           relay that used to publish `cid` into g->those_cards here. */
+        int passes = rb_eval_condition_for_host_moved(g, pl, cid,
+                                                      ab.effect->condition,
+                                                      appeared_moved, 1);
         g->activating_card = saved_act;
-        g->n_those_cards = saved_those;
-        for (int sv = 0; sv < saved_those && sv < RB_MAX_RECENTLY_MOVED; sv++)
-            g->those_cards[sv] = saved_ids[sv];
         if (getenv("RB_MOVE_DEBUG"))
             fprintf(stderr, "[EVENT_BUS] PlacedInSuccessZone cid=%d ab=%d pl=%d passes=%d\n",
                     cid, a, pl, passes);

@@ -33,8 +33,6 @@ int main(void) {
   printf("%s\t%zu\t%zu\n", "perf_need_heart_union", offsetof(GameState, perf_need_heart_union), sizeof(((GameState *)0)->perf_need_heart_union));
   printf("%s\t%zu\t%zu\n", "recently_moved", offsetof(GameState, recently_moved), sizeof(((GameState *)0)->recently_moved));
   printf("%s\t%zu\t%zu\n", "n_recently_moved", offsetof(GameState, n_recently_moved), sizeof(((GameState *)0)->n_recently_moved));
-  printf("%s\t%zu\t%zu\n", "those_cards", offsetof(GameState, those_cards), sizeof(((GameState *)0)->those_cards));
-  printf("%s\t%zu\t%zu\n", "n_those_cards", offsetof(GameState, n_those_cards), sizeof(((GameState *)0)->n_those_cards));
   printf("%s\t%zu\t%zu\n", "recently_appeared", offsetof(GameState, recently_appeared), sizeof(((GameState *)0)->recently_appeared));
   printf("%s\t%zu\t%zu\n", "n_recently_appeared", offsetof(GameState, n_recently_appeared), sizeof(((GameState *)0)->n_recently_appeared));
   printf("%s\t%zu\t%zu\n", "recently_state_changed", offsetof(GameState, recently_state_changed), sizeof(((GameState *)0)->recently_state_changed));

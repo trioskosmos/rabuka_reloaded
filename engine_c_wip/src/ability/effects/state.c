@@ -1318,8 +1318,10 @@ void rb_effect_set_heart_copy_from_under(GameState *g, int actor, AbilityEffect 
         if(uc->n > 0){
             for(int k=uc->n-1; k>=0; k--){
                 int c = uc->cards[k]; int is_moved = 0;
-                for(int m=0;m<g->n_those_cards;m++)
-                    if(g->those_cards[m] == c){ is_moved = 1; break; }
+                int moved[RB_MAX_ZONE];
+                int moved_n = rb_game_moved_batch(g, moved, RB_MAX_ZONE);
+                for(int m=0;m<moved_n;m++)
+                    if(moved[m] == c){ is_moved = 1; break; }
                 if(is_moved){ src = c; break; }
             }
             if(src < 0) src = uc->cards[uc->n-1];

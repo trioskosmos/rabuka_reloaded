@@ -1184,6 +1184,10 @@ static RbCondCtx rb_cond_ctx_make(const struct GameState *g, int actor, int host
     if (res) {
         ctx.moved_cards = res->selection.moved_cards;
         ctx.moved_n = res->selection.n_moved_cards;
+        if (getenv("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[COND_CTX] r=%p host=%d moved_n=%d first=%d\n",
+                    (void *)res, host_cid, ctx.moved_n,
+                    ctx.moved_n > 0 ? ctx.moved_cards[0] : -1);
         if (n_chosen > 0 && chosen_ptrs) {
             ctx.selected_names = chosen_ptrs;
             ctx.selected_n_names = n_chosen;
@@ -1233,6 +1237,47 @@ int rb_eval_condition_for_host_moved(const struct GameState *g, int actor, int h
     }
     return rb_cond_eval(&ctx, c);
 }
+/* Rust ConditionContext::moved_cards / resolve_from_those_cards precedence.
+   The deleted global g->those_cards used to paper over the difference between
+   an enqueue-time event batch, the resolver's own moves, and the entry's
+   trigger_moved_cards snapshot. ONE reader now resolves all three in Rust's
+   order, so every condition arm shares the same evidence. */
+int rb_cond_moved_batch(const RbCondCtx *ctx, int *out, int max) {
+    if (!ctx || !out || max <= 0) return 0;
+    int n = 0;
+    if (ctx->moved_cards && ctx->moved_n > 0) {
+        for (int i = 0; i < ctx->moved_n && n < max; i++)
+            out[n++] = ctx->moved_cards[i];
+        return n;
+    }
+    int ec = 0;
+    const int16_t *snap = rb_entry_trigger_moved_cards(ctx->g, &ec);
+    if (snap && ec > 0) {
+        for (int i = 0; i < ec && n < max; i++)
+            out[n++] = snap[i];
+        return n;
+    }
+    const struct GameState *g = ctx->g;
+    if (g) {
+        for (int i = 0; i < g->n_recently_moved && n < max; i++)
+            out[n++] = g->recently_moved[i];
+    }
+    return n;
+}
+
+/* The same precedence for effect-time readers that have only GameState. */
+int rb_game_moved_batch(const struct GameState *g, int *out, int max) {
+    if (!g || !out || max <= 0) return 0;
+    int n = 0;
+    const int16_t *own = rb_resolver_moved_cards(g, &n);
+    if (own && n > 0) {
+        int k = 0;
+        for (int i = 0; i < n && k < max; i++) out[k++] = own[i];
+        return k;
+    }
+    return rb_cond_moved_batch(&(RbCondCtx){ .g = g }, out, max);
+}
+
 /* The same evaluation with skip_phase_gate = true. Used only by the
    constant-ability scans (see the depth counter above). */
 int rb_eval_condition_for_host_skip_phase(const struct GameState *g, int actor, int host_cid, const Condition *c) {
@@ -1596,22 +1641,26 @@ int check_aggregate_total_at(const RbCondCtx *ctx, const Condition *c,
      * の場合」. The C carried the stage / live-zone arms of check_aggregate_total
      * but not this deck arm, so the gate always read false (measured: the Rust
      * twin promo_pr_abilities_test.rs:220-228 expects 3 blades, C gave 0).
-     * `those_cards` is the C relay for the resolver's selection.moved_cards. */
+     * ctx->moved_cards IS the resolver's `selection.moved_cards`. */
     if (loc && (!strcmp(loc, "deck") || !strcmp(loc, "deck_bottom") ||
-                !strcmp(loc, "デッキ")) && g->n_those_cards > 0) {
-        int total = 0;
-        for (int i = 0; i < g->n_those_cards; i++) {
-            int cid = g->those_cards[i];
-            Card cc;
-            if (cid < 0 || !rb_decode_card_by_index((uint32_t)cid, &cc)) continue;
-            for (int h = 0; h < cc.num_base && h < cc.n_hearts; h++)
-                total += cc.heart_count[h];
-            rb_free_card(&cc);
+                !strcmp(loc, "デッキ"))) {
+        int batch[RB_MAX_ZONE];
+        int nb = rb_cond_moved_batch(ctx, batch, RB_MAX_ZONE);
+        if (nb > 0) {
+            int total = 0;
+            for (int i = 0; i < nb; i++) {
+                int cid = batch[i];
+                Card cc;
+                if (cid < 0 || !rb_decode_card_by_index((uint32_t)cid, &cc)) continue;
+                for (int h = 0; h < cc.num_base && h < cc.n_hearts; h++)
+                    total += cc.heart_count[h];
+                rb_free_card(&cc);
+            }
+            if (getenv("RB_MOVE_DEBUG"))
+                fprintf(stderr, "[HEART_TOTAL_MOVED] n=%d total=%d op=%s thr=%d\n",
+                        nb, total, op ? op : "-", thr);
+            return compare_counts_op(op, total, thr);
         }
-        if (getenv("RB_MOVE_DEBUG"))
-            fprintf(stderr, "[HEART_TOTAL_MOVED] n=%d total=%d op=%s thr=%d\n",
-                    g->n_those_cards, total, op ? op : "-", thr);
-        return compare_counts_op(op, total, thr);
     }
     /* card.rs:537-546: no heart_colors on the stage + a group list + members
      * means sum the base heart COUNT of each matching member. */
@@ -2075,30 +2124,8 @@ int eval_multi_location(const RbCondCtx *ctx, const Condition *c) {
             int ncards = zone_ids(g, pl, locs->arr[1].s, zone_cards_buf, RB_MAX_ZONE);
             if (ncards == 0) return 0;
             int batch_ids[RB_MAX_ZONE];
-            int nb = 0;
-            /* Batch precedence as in any_moved_card_in_zone: the ctx batch
-               (those_cards, published by the scan) first, then the entry's
-               enqueue snapshot, then the live global batch; a missing batch
-               means "nothing moved" = FALSE. */
-            if (g->n_those_cards > 0) {
-                nb = g->n_those_cards;
-                for (int i = 0; i < nb && i < RB_MAX_ZONE; i++)
-                    batch_ids[i] = g->those_cards[i];
-            } else {
-                int ec = 0;
-                const int16_t *ev = rb_entry_trigger_moved_cards(g, &ec);
-                if (ev && ec > 0) {
-                    nb = ec;
-                    for (int i = 0; i < nb && i < RB_MAX_ZONE; i++)
-                        batch_ids[i] = ev[i];
-                } else if (g->n_recently_moved > 0) {
-                    nb = g->n_recently_moved;
-                    for (int i = 0; i < nb && i < RB_MAX_ZONE; i++)
-                        batch_ids[i] = g->recently_moved[i];
-                } else {
-                    return 0;
-                }
-            }
+            int nb = rb_cond_moved_batch(ctx, batch_ids, RB_MAX_ZONE);
+            if (nb == 0) return 0;
             for (int i = 0; i < nb; i++)
                 for (int j = 0; j < ncards; j++)
                     if (batch_ids[i] == zone_cards_buf[j]) return 1;
@@ -2419,8 +2446,9 @@ int resolve_moved_cards_source(const RbCondCtx *ctx, const Condition *c,
     if (src && !strcmp(src, "those_cards")) {
         /* Mirror card.rs: source="those_cards" �� self.those_cards (cards moved by
             the immediately preceding move_cards action). */
-        n = g->n_those_cards;
-        for (int i = 0; i < n && i < RB_MAX_ZONE; i++) ids[i] = g->those_cards[i];
+        /* Rust card.rs: source="those_cards" resolves from the current
+           ConditionContext's moved evidence (ONE shared reader). */
+        n = rb_cond_moved_batch(ctx, ids, max < RB_MAX_ZONE ? max : RB_MAX_ZONE);
     } else if (src && (!strcmp(src, "preceding_moved") || !strcmp(src, "previous_moved_cards"))) {
         /* movement.rs:149-184 preceding_moved_pool_evidence. */
         RbMovedPoolEvidence ev = rb_preceding_moved_pool_evidence(ctx);

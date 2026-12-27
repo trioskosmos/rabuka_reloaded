@@ -757,7 +757,7 @@ static void tr_load(TestGame *tg, char **lines, int lo, int hi) {
     memset(&tg->state.queue, 0, sizeof tg->state.queue);
     tg->state.n_selected_cards = 0;
     tg->state.n_recently_moved = 0;
-    tg->state.n_those_cards = 0;
+    rb_resolver_state_reset(&tg->state.inline_resolver);
     tg->state.n_recently_appeared = 0;
     tg->state.n_recently_state_changed = 0;
     tg->state.n_batch_movements = 0;

@@ -923,7 +923,7 @@ int rb_compound_conditional_on_result(GameState *g, int actor, const AbilityEffe
                 host_cid, (void *)saved.result_condition, cond_met,
                 saved.followup_action && rb_effect_action_str(saved.followup_action)
                     ? rb_effect_action_str(saved.followup_action) : "-",
-                g->n_those_cards, g->n_recently_moved);
+                rb_resolver_moved_count(g), g->n_recently_moved);
     if(cond_met && saved.followup_action){
         g->n_selected_cards=0;
         rb_execute_effect_ex(g,actor,(AbilityEffect*)saved.followup_action,host_cid);
@@ -1014,7 +1014,8 @@ int rb_compound_conditional_on_optional(GameState *g, int actor, const AbilityEf
             int chose_yes = (result==1);
             const AbilityEffect *cmd = route_conditional_branch_ptr(eff,chose_yes,is_negation);
             fprintf(stderr, "[COND_OPT_BRANCH] result=%d cmd=%s those=%d\n", result,
-                    cmd && rb_effect_action_str(cmd) ? rb_effect_action_str(cmd) : "(null)", g->n_those_cards);
+                    cmd && rb_effect_action_str(cmd) ? rb_effect_action_str(cmd) : "(null)",
+                    rb_resolver_moved_count(g));
             if(cmd) rb_execute_effect_ex(g,actor,(AbilityEffect*)cmd,host_cid);
             return 1;
         }

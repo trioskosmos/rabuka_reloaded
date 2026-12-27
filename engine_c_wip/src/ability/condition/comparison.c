@@ -213,14 +213,8 @@ int eval_cost_total(const RbCondCtx *ctx, const Condition *c) {
            「コストの合計が8」 saw 0 paid cards (parity_sequential D1). Rust's
            selection.moved_cards survives that round-trip; those_cards is its C
            twin, so prefer it and keep recently_moved as the fallback. */
-        int moved[RB_MAX_ZONE]; int n = 0;
-        if (g->n_those_cards > 0) {
-            for (int i = 0; i < g->n_those_cards && i < RB_MAX_ZONE; i++)
-                moved[n++] = g->those_cards[i];
-        } else {
-            for (int i = 0; i < g->n_recently_moved && i < RB_MAX_ZONE; i++)
-                moved[n++] = g->recently_moved[i];
-        }
+        int moved[RB_MAX_ZONE];
+        int n = rb_cond_moved_batch(ctx, moved, RB_MAX_ZONE);
         int keep[RB_MAX_ZONE]; int nk = 0;
         for (int i = 0; i < n; i++)
             if (cond_matches_groups_and_type(g, c, moved[i])) keep[nk++] = moved[i];
@@ -581,14 +575,7 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
         if (msrc && (!strcmp(msrc, "preceding_moved") ||
                      !strcmp(msrc, "previous_moved_cards"))) {
             int moved[RB_MAX_ZONE];
-            int n = 0;
-            if (g->n_those_cards > 0) {
-                for (int i = 0; i < g->n_those_cards && i < RB_MAX_ZONE; i++)
-                    moved[n++] = g->those_cards[i];
-            } else {
-                for (int i = 0; i < g->n_recently_moved && i < RB_MAX_ZONE; i++)
-                    moved[n++] = g->recently_moved[i];
-            }
+            int n = rb_cond_moved_batch(ctx, moved, RB_MAX_ZONE);
             const char *units[RB_MAX_ZONE];
             int n_units = 0;
             int unitless = 0;

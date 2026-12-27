@@ -388,6 +388,13 @@ int  rb_eval_condition(const struct GameState *g, int actor, const Condition *c)
 int  rb_eval_condition_for_host(const struct GameState *g, int actor, int host_cid, const Condition *c);
 int  rb_eval_condition_for_host_moved(const struct GameState *g, int actor, int host_cid,
                                       const Condition *c, const int16_t *moved_cards, int n_moved);
+/* ONE shared moved-evidence reader for condition/effect-time "those_cards":
+   ctx.moved_cards (explicit event batch / resolver selection.moved_cards),
+   then the current entry's trigger_moved_cards snapshot, then the live
+   recently_moved batch. Mirrors Rust ConditionContext / resolve_from_those_cards
+   and replaces the deleted global g->those_cards relay. */
+int  rb_cond_moved_batch(const RbCondCtx *ctx, int *out, int max);
+int  rb_game_moved_batch(const struct GameState *g, int *out, int max);
 /* comparison.rs:803-838 -- the most_hearts picker's recipient list (the
    superlative 「ほかのすべてのメンバーより多くのハートを持つメンバー」, used by
    PL!N-bp8-031-L Eutopia). Fills up to `max` card ids and returns the count;
@@ -2855,8 +2862,13 @@ typedef struct GameState {
     RbPerfNeedHeartUnion perf_need_heart_union;
     int      recently_moved[RB_MAX_RECENTLY_MOVED];
     int      n_recently_moved;
-    int      those_cards[RB_MAX_RECENTLY_MOVED]; /* cards moved by the immediately preceding move_cards action (Rust `those_cards` relay) */
-    int      n_those_cards;
+    /* TOMBSTONE (R3f-4): `those_cards` / `n_those_cards` DELETED. It was a
+       global duplicate of RbResolverState.selection.moved_cards, which
+       already owns the "cards moved by this resolution" list with the
+       resolver's lifetime. Readers use RbCondCtx.moved_cards,
+       rb_entry_trigger_moved_cards, or rb_resolver_moved_*; writers use
+       rb_resolver_moved_assign / rb_resolver_moved_push. Rust has no
+       GameState.those_cards field. */
     int      recently_appeared[RB_MAX_RECENTLY_MOVED]; /* cards that appeared this turn */
     int      n_recently_appeared;
     int      recently_state_changed[RB_MAX_RECENTLY_MOVED]; /* cards whose state changed this turn */

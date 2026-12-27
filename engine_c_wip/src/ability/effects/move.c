@@ -172,20 +172,16 @@ static int cmf_is_self_target(const AbilityEffect *e) {
     return !cmf_extra_true(e, "under_self");
 }
 
-/* The C home of Rust `self.selection.moved_cards` (the resolver-local list of
- * cards THIS activation moved). `g->those_cards` is documented in rabuka.h as
- * "cards moved by the immediately preceding move_cards action", which is the
- * same lifetime, and every reader below (the under-member host fallback,
- * `preceding_moved`, `those_cards`) wants that list. See CROSS-FILE REQUESTS
- * for the field-addition request. */
-static int mc_sel_moved_count(const GameState *g) { return g->n_those_cards; }
-static const int *mc_sel_moved(const GameState *g) { return g->those_cards; }
-static void mc_sel_moved_push(GameState *g, int cid) {
-    if (cid < 0) return;
-    for (int i = 0; i < g->n_those_cards; i++) if (g->those_cards[i] == cid) return;
-    if (g->n_those_cards < RB_MAX_RECENTLY_MOVED)
-        g->those_cards[g->n_those_cards++] = cid;
+/* Rust's `self.selection.moved_cards` is owned by the current resolver
+   (R3f inline RbResolverState), NOT by GameState. R3f-4 deleted the duplicate
+   global `g->those_cards` relay: move.c now goes straight to the ONE owner
+   via rb_resolver_moved_* (one push per moved card instance, no dedupe). */
+static int mc_sel_moved_count(const GameState *g) { return rb_resolver_moved_count(g); }
+static const int16_t *mc_sel_moved(const GameState *g) {
+    int n = 0;
+    return rb_resolver_moved_cards(g, &n);
 }
+static void mc_sel_moved_push(GameState *g, int cid) { rb_resolver_moved_push(g, cid); }
 /* ── TOMBSTONE (2026-10-04). `mc_set_recently_moved_batch` REMOVED.
  *
  * A census classified this DEAD-WRONG: "comments claim it REPLACES the batch;
@@ -2590,9 +2586,11 @@ int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
        enqueue) .or(selection.moved_cards) (what this ability moved so far). */
     int n_snap = 0;
     const int16_t *snap = rb_entry_trigger_moved_cards(g, &n_snap);
-    /* The entry stores ids as int16_t; `those_cards` is int[]. One local pool
-       keeps the read loop below type-agnostic (n_snap <= 16 by the accessor). */
+    /* Rust source.rs:549-561: entry.trigger_moved_cards, else
+       self.selection.moved_cards — both live on their one owner (the queue
+       entry / current resolver), never on a GameState side-slot. */
     int snap_ids[16];
+    int own_ids[RB_RESOLVER_SEL_CAP];
     const int *pool = NULL;
     int n_trigger = 0;
     if (snap && n_snap > 0) {
@@ -2600,8 +2598,14 @@ int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
         for (int i = 0; i < n; i++) snap_ids[i] = snap[i];
         pool = snap_ids; n_trigger = n;
     }
-    else if (g->n_those_cards > 0) { pool = g->those_cards; n_trigger = g->n_those_cards; }
-    else if (g->play_depth > 0 &&
+    else {
+        int own_n = 0;
+        const int16_t *own = rb_resolver_moved_cards(g, &own_n);
+        n_trigger = own_n < RB_RESOLVER_SEL_CAP ? own_n : RB_RESOLVER_SEL_CAP;
+        for (int i = 0; i < n_trigger; i++) own_ids[i] = own[i];
+        if (n_trigger > 0) pool = own_ids;
+    }
+    if (!pool && g->play_depth > 0 &&
              (g->queue.cur < 0 || g->queue.cur >= g->queue.n_entries) &&
              g->n_recently_moved > 0) {
         /* INLINE DEBUT RESOLUTION (engine.c rb_play_member_ex). Rust runs every
@@ -2623,8 +2627,8 @@ int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
         pool = g->recently_moved;
         n_trigger = g->n_recently_moved;
     }
-    fprintf(stderr, "[THOSE_SRC] snap_n=%d those_n=%d first=%d cur=%d n_entries=%d rm_n=%d\n",
-            n_snap, g->n_those_cards, pool ? pool[0] : -1, g->queue.cur,
+    fprintf(stderr, "[THOSE_SRC] snap_n=%d own_n=%d first=%d cur=%d n_entries=%d rm_n=%d\n",
+            n_snap, n_trigger, pool ? pool[0] : -1, g->queue.cur,
             g->queue.n_entries, g->n_recently_moved);
     if (!pool) return -1;
 
@@ -3263,15 +3267,16 @@ void rb_move_finalize_card_movement(GameState *g, int actor,
             }
         }
     }
-    /* mod.rs:2525 — the resolver's accumulated move list, which the next
-     * sequential step's `preceding_moved` / `those_cards` source reads. */
-    for (int i = 0; i < n_moved; i++)
-        mc_sel_moved_push(g, moved_cards[i]);
+    /* mod.rs:2525 — the resolver's accumulated move list is pushed ONCE per
+       moved card instance by rb_place_card_in_zone (mod.rs:2417-2419). The
+       old batch-level push here doubled every card in the resolver list. */
     if (move_zone_is(destination, "same_area")) {
         /* mod.rs:2533-2535 — same_area records the card as moved but emits NO
          * movement event, so watcher triggers do not fire for a reposition. */
-        for (int i = 0; i < n_moved; i++)
+        for (int i = 0; i < n_moved; i++) {
+            mc_sel_moved_push(g, moved_cards[i]);
             mc_record_movement(g, moved_cards[i]);
+        }
     } else {
         mc_push_movement_event(g, moved_cards, n_moved, source, destination);
     }
@@ -3723,7 +3728,7 @@ void rb_move_place_energy_under_member_selected(GameState *g, int actor,
     } else {
         /* mod.rs:3432-3438 — `self.selection.moved_cards` searched in reverse
          * (the most recently moved card still on stage wins). */
-        const int *mv = mc_sel_moved(g);
+        const int16_t *mv = mc_sel_moved(g);
         for (int i = mc_sel_moved_count(g) - 1; i >= 0; i--) {
             for (int j = 0; j < RB_STAGE_SIZE; j++)
                 if (P->stage[j] == mv[i]) { target_index = j; break; }
@@ -3893,9 +3898,7 @@ void rb_move_handle_energy_zone_selection(
             rb_mods_clear_card(&g->mods, cids[i]);
             rb_moved_this_turn_set(g, cids[i]);
         }
-        g->n_those_cards = 0;
-        for (int i = 0; i < nc && i < RB_MAX_RECENTLY_MOVED; i++)
-            g->those_cards[g->n_those_cards++] = cids[i];
+        rb_resolver_moved_assign(g, cids, nc);
     } else {
         /* mod.rs:3401-3403 */
         rb_effect_selected_energy_zone_cards(g, actor, indices, n_indices);
@@ -4368,8 +4371,7 @@ static void move_track_looked_at(GameState *g, int cid, const AbilityEffect *e) 
     const char *state = e ? rb_effect_extra(e, "state_change") : NULL;
     if (state) rb_mods_set_orientation(&g->mods, cid, state);
     mc_record_movement(g, cid);
-    if (g->n_those_cards < RB_MAX_RECENTLY_MOVED)
-        g->those_cards[g->n_those_cards++] = cid;
+    mc_sel_moved_push(g, cid);
     rb_moved_this_turn_set(g, cid);
 }
 
@@ -5036,7 +5038,7 @@ int rb_move_resolve_source_looked_at(GameState *g, int actor, AbilityEffect *e, 
         { const char *rb_xv = rb_effect_extra_any(e, (const char *const[]){"cost_limit_operator", "cost_operator"}, 2); if ((rb_xv != NULL)) snprintf(g->queue.pending.cost_limit_op, sizeof(g->queue.pending.cost_limit_op), "%s", rb_xv); }
         snprintf(g->queue.pending.target_player_id, sizeof(g->queue.pending.target_player_id), "%s", pl ? "p2" : "p1");
         g->n_recently_moved = 0;
-        g->n_those_cards = 0;
+        rb_resolver_moved_clear(g);
         g->queue.resume_mode = 6;
         g->queue.resume_eff = e;
         g->queue.resume_actor = actor;

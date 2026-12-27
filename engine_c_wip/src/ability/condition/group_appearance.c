@@ -457,14 +457,15 @@ static int card_appeared_this_turn(const GameState *g, int cid) {
    here: appearance.rs:76-80 removed it because it let a self-scoped 自動
    re-fire on a LATER, unrelated appearance in the same turn (きな子 gained
    ブレード when a DIFFERENT きな子 debuted). */
-static int appeared_in_current_batch(const GameState *g, int cid) {
+static int appeared_in_current_batch(const RbCondCtx *ctx, int cid) {
     if (cid < 0) return 0;
+    const GameState *g = ctx->g;
     for (int i = 0; i < g->n_recently_appeared; i++)
         if (g->recently_appeared[i] == cid) return 1;
-    for (int i = 0; i < g->n_those_cards; i++)
-        if (g->those_cards[i] == cid) return 1;
-    for (int i = 0; i < g->n_recently_moved; i++)
-        if (g->recently_moved[i] == cid) return 1;
+    int moved[RB_MAX_ZONE];
+    int nm = rb_cond_moved_batch(ctx, moved, RB_MAX_ZONE);
+    for (int i = 0; i < nm; i++)
+        if (moved[i] == cid) return 1;
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
         const RbQueueEntry *e = &g->queue.entries[g->queue.cur];
         for (int i = 0; i < e->n_trigger_appeared_cards; i++)
@@ -567,7 +568,7 @@ int eval_appearance_stage(const RbCondCtx *ctx,
         if (host_cid < 0) return 0;
         int on_stage = 0;
         for (int i = 0; i < n; i++) if (ids[i] == host_cid) { on_stage = 1; break; }
-        if (!on_stage || !appeared_in_current_batch(g, host_cid)) return 0;
+        if (!on_stage || !appeared_in_current_batch(ctx, host_cid)) return 0;
     }
 
     /* exclude_self with cost_limit/card_type: require ANOTHER appeared card matches. */

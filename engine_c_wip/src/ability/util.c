@@ -3575,8 +3575,10 @@ int rb_constant_per_unit_units(const AbilityEffect *effect, const GameState *g, 
             } else if (!strcmp(src, "activating_card")) {
                 if (g->activating_card >= 0) ids[n_ids++] = g->activating_card;
             } else if (!strcmp(src, "preceding_moved")) {
-                for (int i = 0; i < g->n_those_cards && n_ids < RB_MAX_ZONE; i++)
-                    ids[n_ids++] = g->those_cards[i];
+                int mvs[RB_MAX_ZONE];
+                int mvn = rb_game_moved_batch(g, mvs, RB_MAX_ZONE);
+                for (int i = 0; i < mvn && n_ids < RB_MAX_ZONE; i++)
+                    ids[n_ids++] = mvs[i];
             }
             for (int i = 0; i < n_ids && f.n_exclude_names < 8; i++) {
 #ifdef RB_PROFILE_TIGHT
