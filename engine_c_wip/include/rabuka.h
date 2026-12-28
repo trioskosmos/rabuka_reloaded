@@ -2392,23 +2392,22 @@ void rb_choice_set_description(RbChoice *ch, const char *desc);
 /* One flattened (card_id, colour, entry) triple of Rust's
  * PerformanceSnapshot.performance_need_heart_modifiers. */
 typedef struct { int16_t card_id; int8_t color; RbModifierEntry entry; } RbPerfNeedHeartMod;
-#define RB_MAX_PERF_NEED_HEART_MODS 32
 
 /* First-occurrence union of every (card_id, colour) need-heart triple captured
    at a live window. Rust's restore_performance_need_heart_modifiers dedupes
    exactly this way over its unbounded performance_snapshots Vec
    (modifiers.rs:2161-2174, `restored.insert((cid, color))`), so storing the
    union once is behaviourally the same as replaying all snapshots -- and it
-   does not lose entries when the 64-snapshot ring wraps. It replaces a
-   32-entry array inside EVERY snapshot. 128 entries is far above the measured
-   per-snapshot peak (10-12); the union is measured by [MEM_PEAK]. */
-#define RB_MAX_PERF_NEED_HEART_UNION 128
+   does not lose entries when the snapshot history is long. Owned dynamic
+   vector (the old fixed 128-entry array could drop entries). */
 typedef struct {
-    RbPerfNeedHeartMod e[RB_MAX_PERF_NEED_HEART_UNION];
+    RbPerfNeedHeartMod *e;
     int n;
+    int cap;
 } RbPerfNeedHeartUnion;
 int rb_perf_need_heart_union_add(struct GameState *g, int card_id, int color,
                                 RbModifierEntry entry);
+void rb_perf_need_heart_union_free(struct GameState *g);
 
 /* MemberContribution (engine/src/core/types.rs:515-531), populated at
  * live.rs:1891-1908. It is the struct that makes rb_effective_blade_parts,
@@ -3153,11 +3152,10 @@ typedef struct GameState {
     int      cap_prohibition_effects;
     /* Measured peak 0 over the full gate + soak corpus (2026-12-23 [MEM_PEAK]),
        so 16 entries (1 280 B) is ample. Was 32. */
-#ifndef RB_MAX_REPLACEMENT_EFFECTS
-#define RB_MAX_REPLACEMENT_EFFECTS 16
-#endif
-    RbReplacementEffect replacement_effects[RB_MAX_REPLACEMENT_EFFECTS]; /* mirrors Rust replacement_effects */
+    /* Owned dynamic vector (Rust Vec<ReplacementEffect>, unbounded). */
+    RbReplacementEffect *replacement_effects; /* mirrors Rust replacement_effects */
     int      n_replacement_effects;
+    int      cap_replacement_effects;
     /* ── tracking.rs (ported) ── */
     int      turn1_abilities_played[64]; int n_turn1_abilities_played;
     /* TOMBSTONE 2026-10-04 (field census): `turn2_abilities_played[64]` is DELETED
@@ -3872,6 +3870,7 @@ void rb_recalc_constants(GameState *g);
 int  rb_register_gained_ability(GameState *g, int card_id, const Ability *ability);
 int  rb_clear_gained_abilities_for_card(GameState *g, int card_id);
 void rb_gained_store_free(GameState *g);
+void rb_replacement_effects_free(GameState *g);
 int  rb_remove_gained_ability(GameState *g, int card_id, int index);
 int  rb_card_has_ability_trigger_for(GameState *g, int card_id, const char *trigger);
 int  rb_ability_is_invalidated(const GameState *g, int card_id, const char *trigger);

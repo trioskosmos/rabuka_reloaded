@@ -64,12 +64,27 @@ int rb_perf_need_heart_union_add(GameState *g, int card_id, int color,
     RbPerfNeedHeartUnion *u = &g->perf_need_heart_union;
     for (int i = 0; i < u->n; i++)
         if (u->e[i].card_id == card_id && u->e[i].color == color) return 0;
-    if (u->n >= RB_MAX_PERF_NEED_HEART_UNION) return 0;
+    if (u->n >= u->cap) {
+        int nc = u->cap > 0 ? u->cap * 2 : 16;
+        RbPerfNeedHeartMod *p = (RbPerfNeedHeartMod *)realloc(
+            u->e, (size_t)nc * sizeof(*p));
+        if (!p) return 0;
+        u->e = p;
+        u->cap = nc;
+    }
     u->e[u->n].card_id = (int16_t)card_id;
     u->e[u->n].color = (int8_t)color;
     u->e[u->n].entry = entry;
     u->n++;
     return 1;
+}
+
+void rb_perf_need_heart_union_free(GameState *g) {
+    if (!g) return;
+    if (g->perf_need_heart_union.e) free(g->perf_need_heart_union.e);
+    g->perf_need_heart_union.e = NULL;
+    g->perf_need_heart_union.n = 0;
+    g->perf_need_heart_union.cap = 0;
 }
 
 /* The exported per-card allocation entry points (rb_bt_search, rb_try_phase4,

@@ -483,18 +483,25 @@ int rb_rules_run_replacement_effects(GameState *g, int actor, const AbilityEffec
     rb_reset_replacement_effect_flags(g);
     st->resolving_replacement = 1;
 
-    int idxs[RB_MAX_REPLACEMENT_EFFECTS];
+    int *idxs = g->n_replacement_effects > 0
+        ? (int *)malloc((size_t)g->n_replacement_effects * sizeof(int)) : NULL;
+    int *mandatory = g->n_replacement_effects > 0
+        ? (int *)malloc((size_t)g->n_replacement_effects * sizeof(int)) : NULL;
+    if (g->n_replacement_effects > 0 && (!idxs || !mandatory)) {
+        free(idxs); free(mandatory);
+        st->resolving_replacement = 0;
+        return 0;
+    }
     int n_idx = 0;
-    for (int i = 0; i < g->n_replacement_effects && n_idx < RB_MAX_REPLACEMENT_EFFECTS; i++) {
+    for (int i = 0; i < g->n_replacement_effects; i++) {
         RbReplacementEffect *r = &g->replacement_effects[i];
         if (!r->original_event[0]) continue;
         if (strcmp(r->original_event, rb_effect_action_str(e))) continue;
         if (r->applied_this_event) continue;
         idxs[n_idx++] = i;
     }
-    if (n_idx == 0) { st->resolving_replacement = 0; return 0; }
+    if (n_idx == 0) { free(idxs); free(mandatory); st->resolving_replacement = 0; return 0; }
 
-    int mandatory[RB_MAX_REPLACEMENT_EFFECTS];
     int n_mand = 0;
     for (int k = 0; k < n_idx; k++) {
         int idx = idxs[k];
@@ -526,6 +533,7 @@ int rb_rules_run_replacement_effects(GameState *g, int actor, const AbilityEffec
             snprintf(ja_desc, sizeof(ja_desc),
                      "アクション「%s」の置き換え効果を適用？", rb_effect_action_str(e));
             rb_choice_set_bilingual_descriptions(&ch, en_desc, ja_desc);
+            free(idxs); free(mandatory);
             rb_queue_pause_for_choice(g, &ch);
             return -1;   /* pending choice: the caller must stop */
 #ifdef RB_PROFILE_TIGHT
@@ -533,12 +541,13 @@ int rb_rules_run_replacement_effects(GameState *g, int actor, const AbilityEffec
 #endif
         }
         r_mark_replacement_applied(g, idx);
-        if (n_mand < RB_MAX_REPLACEMENT_EFFECTS) mandatory[n_mand++] = idx;
+        mandatory[n_mand++] = idx;
     }
     for (int m = 0; m < n_mand; m++) {
         AbilityEffect *b = replacement_body_of(g, mandatory[m]);
         if (b) rb_execute_effect_ex(g, actor, b, g->activating_card);
     }
+    free(idxs); free(mandatory);
     st->resolving_replacement = 0;
     return 1;
 }

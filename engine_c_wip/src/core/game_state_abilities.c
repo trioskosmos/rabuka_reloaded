@@ -1546,8 +1546,17 @@ void rb_add_replacement_effect(GameState *g, int card_id, int player_id,
                                const AbilityEffect *replacement_effects,
                                int n_replacement, int is_choice_based) {
     if (!g || !original_event) return;
-    if (g->n_replacement_effects >= RB_MAX_REPLACEMENT_EFFECTS) return;
-    RbReplacementEffect *re = &g->replacement_effects[g->n_replacement_effects];
+    if (g->n_replacement_effects >= g->cap_replacement_effects) {
+        int nc = g->cap_replacement_effects > 0
+                     ? g->cap_replacement_effects * 2 : 8;
+        RbReplacementEffect *p = (RbReplacementEffect *)realloc(
+            g->replacement_effects, (size_t)nc * sizeof(*p));
+        if (!p) return;
+        g->replacement_effects = p;
+        g->cap_replacement_effects = nc;
+    }
+    int re_idx = g->n_replacement_effects;
+    RbReplacementEffect *re = &g->replacement_effects[re_idx];
     re->card_id = card_id;
     re->player_id = player_id;
     snprintf(re->original_event, sizeof(re->original_event), "%s", original_event);
@@ -1563,7 +1572,16 @@ void rb_add_replacement_effect(GameState *g, int card_id, int player_id,
     if (replacement_effects && n_replacement > 0 &&
         rb_rules_park_replacement_body(g, replacement_effects) < 0)
         return;
+    (void)re_idx;
     g->n_replacement_effects++;
+}
+
+void rb_replacement_effects_free(GameState *g) {
+    if (!g) return;
+    if (g->replacement_effects) free(g->replacement_effects);
+    g->replacement_effects = NULL;
+    g->n_replacement_effects = 0;
+    g->cap_replacement_effects = 0;
 }
 
 void rb_reset_replacement_effect_flags(GameState *g) {

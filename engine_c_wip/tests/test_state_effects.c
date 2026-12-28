@@ -746,10 +746,25 @@ static    GameState g;
             rb_record_use(&v.queue, i, 0, 1);
         CHECK(v.queue.n_uses == 40 && v.queue.cap_uses >= 40,
               "turn-limited use ledger grows beyond old 32-entry cap");
+        for (int i = 0; i < 160; i++) {
+            RbModifierEntry me = { (int16_t)i, 0 };
+            CHECK(rb_perf_need_heart_union_add(&v, i / 8, i % 8, me),
+                  "perf need-heart union grows past old 128 cap");
+        }
+        CHECK(v.perf_need_heart_union.n == 160 &&
+              v.perf_need_heart_union.cap >= 160,
+              "perf need-heart union holds 160 distinct triples");
+        for (int i = 0; i < 20; i++)
+            rb_add_replacement_effect(&v, i, 0, "draw_card", NULL, 0, 0);
+        CHECK(v.n_replacement_effects == 20 &&
+              v.cap_replacement_effects >= 20,
+              "replacement-effect vector grows past old 16 cap");
         rb_game_destroy(&v);
         CHECK(v.temp_effects == NULL && v.gained_slots == NULL &&
               v.mods.recolour == NULL && v.queue.use_keys == NULL &&
-              v.queue.use_counts == NULL,
+              v.queue.use_counts == NULL &&
+              v.perf_need_heart_union.e == NULL &&
+              v.replacement_effects == NULL,
               "rb_game_destroy frees and zeroes all enlarged owned collections");
     }
     /* Populate pre-score before destroy so rb_game_destroy's free is exercised. */

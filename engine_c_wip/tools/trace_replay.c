@@ -292,7 +292,9 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
     int live_surplus_ready_save, live_victory_stage_save, live_victory_pending_save;
     int live_batch_mode_save, p1_live_won_save, p2_live_won_save;
     int p1_no_excess_save, p2_no_excess_save;
-    RbPerfNeedHeartUnion perf_nhm_save;
+    RbPerfNeedHeartMod *perf_nhm_ptr_save = tg->state.perf_need_heart_union.e;
+    int perf_nhm_n_save = tg->state.perf_need_heart_union.n;
+    int perf_nhm_cap_save = tg->state.perf_need_heart_union.cap;
     /* TemporaryEffect ledger (Rust GameState::temporary_effects) also survives
        fixture SYNCs. Wiping it here silently dropped live_end grants registered
        before the SYNC (e.g. 鬼塚夏美's live-start blade/heart grant), so the
@@ -346,7 +348,6 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
         p2_live_won_save = tg->state.p2_live_won;
         p1_no_excess_save = tg->state.p1_live_success_no_excess;
         p2_no_excess_save = tg->state.p2_live_success_no_excess;
-        perf_nhm_save = tg->state.perf_need_heart_union;
     }
     int n_snap_before = tg->state.n_snapshots;
     /* The sparse modifier/pre-score tables own heap arrays, and the queue /
@@ -364,10 +365,14 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
     if (!preserve_live_history) {
         rb_temp_effects_free(&tg->state);
         rb_ability_invalidations_free(&tg->state);
+        rb_perf_need_heart_union_free(&tg->state);
         temp_save_ptr = NULL;
         n_temp_save = 0;
         cap_temp_save = 0;
         cap_inv_save = 0;
+        perf_nhm_ptr_save = NULL;
+        perf_nhm_n_save = 0;
+        perf_nhm_cap_save = 0;
     }
     test_game_new(tg);
     GameState *g = &tg->state;
@@ -378,6 +383,9 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
         g->ability_invalidations = inv_save_ptr;
         g->n_ability_invalidations = n_inv_save;
         g->cap_ability_invalidations = cap_inv_save;
+        g->perf_need_heart_union.e = perf_nhm_ptr_save;
+        g->perf_need_heart_union.n = perf_nhm_n_save;
+        g->perf_need_heart_union.cap = perf_nhm_cap_save;
         g->snapshots = snap_save;
         g->n_snapshots = n_snap_save;
         g->cap_snapshots = cap_snap_save;
@@ -398,7 +406,6 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
         g->p2_live_won = p2_live_won_save;
         g->p1_live_success_no_excess = p1_no_excess_save;
         g->p2_live_success_no_excess = p2_no_excess_save;
-        g->perf_need_heart_union = perf_nhm_save;
     }
     if (getenv("RB_LIVE_TRACE"))
         fprintf(stderr, "[LOAD_BLOCK] n_snap %d -> %d\n", n_snap_before, g->n_snapshots);

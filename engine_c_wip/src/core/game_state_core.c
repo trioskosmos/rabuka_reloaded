@@ -1464,6 +1464,8 @@ void rb_game_destroy(GameState *g) {
     rb_delayed_gained_free(g);
     rb_temp_effects_free(g);
     rb_ability_invalidations_free(g);
+    rb_perf_need_heart_union_free(g);
+    rb_replacement_effects_free(g);
 
     /* Independent ambiguous continuation roots (deferred / target_selection_eff
        deep clones that did not alias any Ability tree). */
