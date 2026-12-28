@@ -85,8 +85,8 @@ pub use per_unit::resolve_per_unit_count;
 pub(crate) use per_unit::{
     capped_units, count_filtered, moved_member_included_colours, per_unit_base,
     per_unit_source_cards, resolve_per_unit, resolve_per_unit_matching_count,
-    under_member_cards, CountSource, GainCountRequest, PerUnitFilter, PerUnitRequest,
-    CONSTANT_PROFILE, DRAW_PROFILE, GAIN_PROFILE,
+    under_member_cards, ConstantPerUnitRequest, CountSource, DrawPerUnitRequest,
+    GainPerUnitRequest, PerUnitCountRequest, PerUnitFilter, PerUnitRequest,
 };
 
 pub(crate) use revealed::{

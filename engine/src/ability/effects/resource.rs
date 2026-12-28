@@ -527,32 +527,27 @@ pub(crate) fn execute_gain_surplus_heart(
             return 0;
         };
 
-        // Shared profile dispatch (E6/E10 round 3): primary arms
-        // (member-with-energy, activated-history, score, revealed, paid,
-        // tally) then source overrides, all in util::resolve_per_unit_matching_count.
+        // Shared per-unit resolution: member-with-energy, activated-history,
+        // score, revealed, paid, tally, then source overrides, all in
+        // util::resolve_per_unit_matching_count.
         let revealed = util::revealed_cards_of(gs, target);
-        let matching_count = util::resolve_per_unit_matching_count(&util::GainCountRequest {
-            effect,
-            raw_per_unit_type: per_unit_type_str,
-            player,
-            card_db: &card_db,
-            filter,
-            tracked_filter: None,
-            orientation_modifiers,
-            mods: None,
-            host: None,
-            activated_this_turn: Some(&gs.cards_activated_this_turn),
-            revealed_cards: Some(&revealed),
-            recently_moved: recently_moved.as_ref(),
-            entry_snapshot: entry_snapshot.as_ref(),
-            this_ability_moved: this_ability_moved.as_ref(),
-            cost_waited_members: None,
-            changed_state_members: None,
-            activating_card_id: None,
-            last_energy,
-            last_discard_count,
-            profile: &util::GAIN_PROFILE,
-        });
+        let matching_count = util::resolve_per_unit_matching_count(&util::PerUnitCountRequest::Gain(
+            util::GainPerUnitRequest {
+                effect,
+                raw_per_unit_type: per_unit_type_str,
+                player,
+                card_db: &card_db,
+                filter,
+                orientation_modifiers,
+                activated_this_turn: &gs.cards_activated_this_turn,
+                revealed_cards: &revealed,
+                recently_moved: recently_moved.as_ref(),
+                entry_snapshot: entry_snapshot.as_ref(),
+                this_ability_moved: this_ability_moved.as_ref(),
+                last_energy,
+                last_discard_count,
+            },
+        ));
         // `.max(1)`: `unwrap_or(1)` only covers an ABSENT field, so a decoded
         // `per_unit_count: 0` reached the division and panicked. Every other
         // per-unit site in the engine (ability/util.rs, effects/deck.rs) already

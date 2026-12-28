@@ -307,40 +307,21 @@ pub fn execute_draw(
         let destination_before = util::get_zone_card_count(player, destination);
 
         let final_count = if per_unit {
-            // Shared profile dispatch (E6/E10 round 3): TrackedDiscardPreempt
-            // (from_effect filter, built lazily only for that arm) →
-            // ThisCostWaited → ChangedStateMembers → GroupedStageMembers →
-            // UnfilteredMultiplier. Scaling stays here exactly as before.
-            let tracked_filter;
-            let tracked_ref = if per_unit_type == Some("discard") {
-                tracked_filter = util::CardFilter::from_effect(effect);
-                Some(&tracked_filter)
-            } else {
-                None
-            };
-            let placeholder_filter = effect.filter_subset();
-            let multiplier = util::resolve_per_unit_matching_count(&util::GainCountRequest {
-                effect,
-                raw_per_unit_type: per_unit_type,
-                player: &*player,
-                card_db: &card_db,
-                filter: &placeholder_filter,
-                tracked_filter: tracked_ref,
-                orientation_modifiers: &orientation_modifiers,
-                mods: None,
-                host: None,
-                activated_this_turn: None,
-                revealed_cards: None,
-                recently_moved: recently_moved_snapshot.as_ref(),
-                entry_snapshot: entry_trigger_snapshot.as_ref(),
-                this_ability_moved: None,
-                cost_waited_members: Some(&cost_waited_members),
-                changed_state_members: Some(&self.selection.changed_state_members),
-                activating_card_id: activating_id,
-                last_energy: 0,
-                last_discard_count,
-                profile: &util::DRAW_PROFILE,
-            });
+            let multiplier = util::resolve_per_unit_matching_count(&util::PerUnitCountRequest::Draw(
+                util::DrawPerUnitRequest {
+                    effect,
+                    raw_per_unit_type: per_unit_type,
+                    player: &*player,
+                    card_db: &card_db,
+                    orientation_modifiers: &orientation_modifiers,
+                    recently_moved: recently_moved_snapshot.as_ref(),
+                    entry_snapshot: entry_trigger_snapshot.as_ref(),
+                    cost_waited_members: &cost_waited_members,
+                    changed_state_members: &self.selection.changed_state_members,
+                    activating_card_id: activating_id,
+                    last_discard_count,
+                },
+            ));
             let draw_units = scale_per_unit_draw_count(multiplier, per_unit_count, per_unit_type);
             count.saturating_mul(draw_units)
         } else {

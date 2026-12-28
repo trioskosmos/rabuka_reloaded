@@ -110,28 +110,19 @@ pub fn constant_per_unit_units(
     // Shared profile dispatch (E6/E10 round 3): HostCost → DistinctCost →
     // ScoreSum → FilteredZoneTally over the Hand-defaulted zone. mods is
     // honoured ONLY by DistinctCost; score/tally stay printed (Q298).
-    let per_count = super::resolve_per_unit_matching_count(&super::GainCountRequest {
-        effect,
-        raw_per_unit_type: effect.per_unit_type_any(),
-        player,
-        card_db,
-        filter: &filter,
-        tracked_filter: None,
-        orientation_modifiers,
-        mods: Some(mods),
-        host: Some((host_card_id, host_cost)),
-        activated_this_turn: None,
-        revealed_cards: None,
-        recently_moved: None,
-        entry_snapshot: None,
-        this_ability_moved: None,
-        cost_waited_members: None,
-        changed_state_members: None,
-        activating_card_id: None,
-        last_energy: 0,
-        last_discard_count: 0,
-        profile: &super::CONSTANT_PROFILE,
-    });
+    let per_count = super::resolve_per_unit_matching_count(&super::PerUnitCountRequest::Constant(
+        super::ConstantPerUnitRequest {
+            effect,
+            raw_per_unit_type: effect.per_unit_type_any(),
+            player,
+            card_db,
+            filter: &filter,
+            orientation_modifiers,
+            mods,
+            host_card_id,
+            host_cost,
+        },
+    ));
     let _ = zone;
     // `i16` because this is a unit COUNT feeding a modifier product, not a
     // score. The divisor is `.max(1)` so it can never be zero, and both
