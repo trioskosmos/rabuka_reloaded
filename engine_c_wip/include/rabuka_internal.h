@@ -809,8 +809,11 @@ extern int g_n_wait_immune_members;
 /* Max double-baton pairs a single play candidate can carry. Mirrors the
  * pairs table game_setup.rs:1569 sizes; declared here because the candidate
  * struct below is now visible tree-wide. */
+/* A hand member can replace at most (3 choose 2) pairs, each with two
+ * placements, so the double-baton table for ONE card is at most 6 rows
+ * (game_setup.rs:1569 double_baton_options). */
 #ifndef RB_SETUP_MAX_DOUBLE_BATON
-#define RB_SETUP_MAX_DOUBLE_BATON 8
+#define RB_SETUP_MAX_DOUBLE_BATON 6
 #endif
 
 /* ── Setup actions and candidate rows (engine/src/game/game_setup.rs) ─────────

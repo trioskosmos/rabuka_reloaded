@@ -213,8 +213,8 @@ const char *rb_setup_deck_build_status_str(int status);
 #define RB_SETUP_MAX_ABILITIES 256
 /* A hand member can replace at most (3 choose 2) pairs, each with two
  * placements, so the double-baton table for ONE card is at most 6 rows
- * (game_setup.rs:1569 double_baton_options). */
-#define RB_SETUP_MAX_DOUBLE_BATON 6
+ * (game_setup.rs:1569 double_baton_options). The bound lives in
+ * rabuka_internal.h next to RbSetupDoubleBatonOption.pairs. */
 
 /* ==========================================================================
  * Action vocabulary — game_setup.rs:51-80 (ActionType)
@@ -293,8 +293,9 @@ const char *rb_setup_deck_build_status_str(int status);
  * mulligan selection is a subset of the 6 dealt cards) and RB_MAX_LIVE_CARDS (3)
  * is exactly right for the live-set list, which is already hard-capped by
  * rb_setup_live_card_set_max.
-
-/* AbilityEffect extra-string getter (card.rs filter_str_getter!). */
+ *
+ * AbilityEffect extra-string getter (card.rs filter_str_getter!).
+ */
 
 /* Is the game still running? Rust tests `game_result != GameResult::Ongoing`
  * (game_setup.rs:384, :436). The C port spells "ongoing" as winner == -1
