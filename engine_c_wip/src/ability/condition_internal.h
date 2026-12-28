@@ -28,6 +28,10 @@ typedef enum {
     RB_CCT_ENERGY_RELATIVE,
     RB_CCT_EQUALITY,          /* "equality" (cross-position / reference arms) */
     RB_CCT_OTHER,             /* present but unknown */
+    /* Append-only: new kinds go AFTER OTHER so existing numeric values never
+       shift (the Makefile has no header-dependency tracking, and movement.c
+       compares these values against rb_cond_zone_kind()'s return). */
+    RB_CCT_ENERGY,            /* "energy" (count_for_player_target total) */
 } RbCondComparisonType;
 int rb_cond_cmp_type(const char *s);
 
@@ -69,6 +73,13 @@ typedef enum {
     RB_CZ_EMPTY_AREA,
     RB_CZ_PRECEDING_MOVED,    /* "preceding_moved", "previous_moved_cards" */
     RB_CZ_OTHER,
+    /* Append-only: new kinds go AFTER OTHER so existing numeric values never
+       shift (the Makefile has no header-dependency tracking, and movement.c
+       compares these values against rb_cond_zone_kind()'s return). */
+    RB_CZ_REVEALED,           /* "revealed" (zone_len_impl alias) */
+    RB_CZ_DECK_TOP,
+    RB_CZ_DECK_BOTTOM,
+    RB_CZ_THOSE_CARDS,        /* "those_cards" */
 } RbCondZoneKind;
 int rb_cond_zone_kind(const char *loc);
 

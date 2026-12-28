@@ -105,6 +105,7 @@ int rb_cond_cmp_type(const char *s) {
     if (!strcmp(s, "blade")) return RB_CCT_BLADE;
     if (!strcmp(s, "energy_relative")) return RB_CCT_ENERGY_RELATIVE;
     if (!strcmp(s, "equality")) return RB_CCT_EQUALITY;
+    if (!strcmp(s, "energy")) return RB_CCT_ENERGY;
     return RB_CCT_OTHER;
 }
 /* Literal spellings stay distinct where the three comparison helpers disagreed
@@ -138,8 +139,11 @@ int rb_cond_zone_kind(const char *loc) {
     if (!strcmp(loc, "success_live_zone")) return RB_CZ_SUCCESS_LIVE_ZONE;
     if (!strcmp(loc, "success_live_card_zone")) return RB_CZ_SUCCESS_LIVE_CARD_ZONE;
     if (!strcmp(loc, "activating_card")) return RB_CZ_ACTIVATING_CARD;
+    if (!strcmp(loc, "revealed")) return RB_CZ_REVEALED;
     if (!strcmp(loc, "revealed_cards")) return RB_CZ_REVEALED_CARDS;
     if (!strcmp(loc, "deck")) return RB_CZ_DECK;
+    if (!strcmp(loc, "deck_top")) return RB_CZ_DECK_TOP;
+    if (!strcmp(loc, "deck_bottom")) return RB_CZ_DECK_BOTTOM;
     if (!strcmp(loc, "main_deck")) return RB_CZ_MAIN_DECK;
     if (!strcmp(loc, "energy")) return RB_CZ_ENERGY;
     if (!strcmp(loc, "energy_zone")) return RB_CZ_ENERGY_ZONE;
@@ -148,6 +152,7 @@ int rb_cond_zone_kind(const char *loc) {
     if (!strcmp(loc, "empty_area")) return RB_CZ_EMPTY_AREA;
     if (!strcmp(loc, "preceding_moved") ||
         !strcmp(loc, "previous_moved_cards")) return RB_CZ_PRECEDING_MOVED;
+    if (!strcmp(loc, "those_cards")) return RB_CZ_THOSE_CARDS;
     return RB_CZ_OTHER;
 }
 int rb_cond_pos_kind(const char *pos) {
@@ -225,8 +230,9 @@ int count_in_zone(const struct GameState *g, int pl, const char *loc) {
         default: break;
     }
     /* Legacy condition-only spellings outside Rust's ZoneId table. */
-    if (!strcmp(loc, "live")) return P->live.n;
-    if (!strcmp(loc, "success")) return P->success.n;
+    RbCondZoneKind lk = rb_cond_zone_kind(loc);
+    if (lk == RB_CZ_LIVE) return P->live.n;
+    if (lk == RB_CZ_SUCCESS) return P->success.n;
     return 0;
 }
 /* Mirror engine/src/ability/util.rs:zone_cards  Eresolve a named zone to its
@@ -304,14 +310,16 @@ int zone_ids(const struct GameState *g, int pl, const char *loc, int *out, int m
         case RB_CORE_ZONE_SELECTED_CARDS:
             for (int i=0;i<g->n_recently_moved;i++) RB_ZPUSH(g->recently_moved[i]);
             break;
-        default:
+        default: {
             /* Legacy condition-only spellings outside Rust's ZoneId table. */
-            if (!strcmp(loc, "live")) {
+            RbCondZoneKind lk = rb_cond_zone_kind(loc);
+            if (lk == RB_CZ_LIVE) {
                 for (int i=0;i<P->live.n;i++) RB_ZPUSH(P->live.cards[i]);
-            } else if (!strcmp(loc, "success")) {
+            } else if (lk == RB_CZ_SUCCESS) {
                 for (int i=0;i<P->success.n;i++) RB_ZPUSH(P->success.cards[i]);
             }
             break;
+        }
     }
     /* Unknown / non-zone marker strings resolve to the empty slice, exactly as
        Rust's `None => &[]` / `_ => &[]` arms do. */
@@ -327,7 +335,8 @@ int zone_ids_cond(const struct GameState *g, int pl, const Condition *cond,
     if (!cond || !loc || rb_core_zone_from_str(loc) != RB_CORE_ZONE_REVEALED_CARDS)
         return zone_ids(g, pl, loc, out, max);
     const char *t = rb_cond_str(cond, RB_CF_TARGET);
-    int scoped = t && (!strcmp(t, "self") || !strcmp(t, "opponent"));
+    int tk = rb_target_player_from_str(t);
+    int scoped = (tk == RB_TARGET_SELF || tk == RB_TARGET_OPPONENT);
     int n = 0;
     for (int i = 0; i < g->n_revealed && n < max; i++) {
         int cid = g->revealed_cards[i];
@@ -418,7 +427,7 @@ int count_distinct_heart_types_req(const struct GameState *g, int pl, const char
        「6種類以上ある場合」) enumerates Heart01..Heart06 plus BAll as BLADE
        colours. The C counted every base colour instead, so a bare tier clause
        read 0 types on blade reveals and N cards on base ones. */
-    if (!strcmp(loc, "revealed_cards") && nreq == 0) {
+    if (rb_cond_zone_kind(loc) == RB_CZ_REVEALED_CARDS && nreq == 0) {
         for (int k = RB_HEART_RED; k <= RB_HEART_ALL; k++)
             if (nreq < RB_MAX_HEARTS) req[nreq++] = k;
         is_blade = 1;
@@ -527,7 +536,8 @@ int zone_count_filtered_ex(const struct GameState *g, int pl, const char *loc, c
     if(!card_type && !group && exclude_cid < 0 && !has_cost_limit && !state && !cond_has_chars && !cond_has_names) {
         if (cond && rb_core_zone_from_str(loc) == RB_CORE_ZONE_REVEALED_CARDS) {
             const char *zt = rb_cond_str(cond, RB_CF_TARGET);
-            if (!zt || (!strcmp(zt, "self") || !strcmp(zt, "opponent"))) {
+            int ztk = rb_target_player_from_str(zt);
+            if (!zt || ztk == RB_TARGET_SELF || ztk == RB_TARGET_OPPONENT) {
                 int ids0[RB_MAX_ZONE];
                 return zone_ids_cond(g, pl, cond, loc, ids0, RB_MAX_ZONE);
             }
@@ -654,7 +664,8 @@ static const char *resolve_target_for_scope(const Condition *c) {
     const char *target = rb_cond_str(c, RB_CF_TARGET);
     if (!target) target = "self";
     const char *scope = rb_cond_str(c, RB_CF_SCOPE);
-    if (!strcmp(target, "self") && scope && !strcmp(scope, "both")) return "both";
+    if (rb_target_player_from_str(target) == RB_TARGET_SELF &&
+        rb_target_player_from_str(scope) == RB_TARGET_BOTH) return "both";
     return target;
 }
 
@@ -676,13 +687,13 @@ int eval_check_self(const RbCondCtx *ctx, const Condition *c) {
     int ids[RB_MAX_ZONE];
     int present = 0;
     const char *scope = resolve_target_for_scope(c);
-    if (!strcmp(scope, "both")) {
+    if (rb_target_player_from_str(scope) == RB_TARGET_BOTH) {
         for (int p = 0; p < 2 && !present; p++) {
             int n = zone_ids(g, p, loc, ids, RB_MAX_ZONE);
             for (int i = 0; i < n; i++) if (ids[i] == host_cid) { present = 1; break; }
         }
     } else {
-        int pl = (!strcmp(scope, "opponent")) ? (actor ^ 1) : actor;
+        int pl = (rb_target_player_from_str(scope) == RB_TARGET_OPPONENT) ? (actor ^ 1) : actor;
         int n = zone_ids(g, pl, loc, ids, RB_MAX_ZONE);
         for (int i = 0; i < n; i++) if (ids[i] == host_cid) { present = 1; break; }
     }
@@ -842,7 +853,8 @@ int resource_both_hand_or_energy(const struct GameState *g,
     if (!rt || (strcmp(rt, "hand_count") && strcmp(rt, "energy"))) return 0;
     const char *tgt = rb_cond_str(c, RB_CF_TARGET);
     const char *scope = rb_cond_str(c, RB_CF_SCOPE);
-    return (tgt && !strcmp(tgt, "both")) || (scope && !strcmp(scope, "both"));
+    return rb_target_player_from_str(tgt) == RB_TARGET_BOTH ||
+           rb_target_player_from_str(scope) == RB_TARGET_BOTH;
 }
 /* comparison.rs:719-749 get_card_total_hearts: the printed BASE heart total
    plus this card's heart modifiers. A base entry of Heart00 or All is the
@@ -1026,7 +1038,7 @@ int eval_condition_inner_host(const RbCondCtx *ctx, const Condition *c) {
         const char *loc0 = rb_cond_str(c, RB_CF_LOCATION);
         if (agg && !strcmp(agg, "total") &&
             rb_cond_val(c, RB_CF_HEART_COLORS) != NULL &&
-            !(loc0 && (!strcmp(loc0, "stage") || !strcmp(loc0, "ステージ")))) {
+            !(loc0 && (rb_cond_zone_kind(loc0) == RB_CZ_STAGE || !strcmp(loc0, "ステージ")))) {
             int agg_res = rb_check_aggregate_total(g, actor, c);
             if (agg_res >= 0) return negation ? !agg_res : agg_res;
         }
@@ -1210,8 +1222,9 @@ case RB_COND_ALL_REVEALED: {
                      || (c->variant == RB_COND_MOVEMENT && rb_cond_str(c, RB_CF_CARD_PROPERTY) != NULL)
                      || (is_plain_location && rb_cond_str(c, RB_CF_HEART_TYPE) &&
                          !strcmp(rb_cond_str(c, RB_CF_HEART_TYPE), "all"))
-                     || (is_plain_location && rb_cond_str(c, RB_CF_LOCATION) &&
-                         !strcmp(rb_cond_str(c, RB_CF_LOCATION), "revealed_cards") && g->n_revealed == 0);
+                     || (is_plain_location &&
+                         rb_cond_zone_kind(rb_cond_str(c, RB_CF_LOCATION)) == RB_CZ_REVEALED_CARDS &&
+                         g->n_revealed == 0);
     int final_result = skip_negation ? r : (negation ? !r : r);
     if (rb_ability_debug_enabled() && c->variant != RB_COND_COMPOUND) {
         int has_count = rb_cond_val(c, RB_CF_COUNT) != NULL;
@@ -1495,7 +1508,7 @@ int cond_no_excess_heart_flag(const struct GameState *g, int pl) {
 int rb_check_heart_type_all(const struct GameState *g, int actor, const Condition *c, int negation) {
     int pl = target_player_idx(actor, c);
     const char *loc = rb_cond_str(c, RB_CF_LOCATION);
-    if (loc && strcmp(loc, "stage")) return 1;
+    if (loc && rb_cond_zone_kind(loc) != RB_CZ_STAGE) return 1;
     const char *ht = rb_cond_str(c, RB_CF_HEART_TYPE);
     /* predicates.rs:30-32 — NO heart_type short-circuits to TRUE, which is not
        the same test as "a heart_type that is not all". Dropping this line makes
@@ -1538,7 +1551,7 @@ int rb_check_heart_type_all(const struct GameState *g, int actor, const Conditio
    required colour is satisfied by any stage card printing it. */
 int rb_check_heart_colors(const struct GameState *g, int actor, const Condition *c) {
     const char *loc = rb_cond_str(c, RB_CF_LOCATION);
-    if (!loc || strcmp(loc, "stage")) return 1;
+    if (!loc || rb_cond_zone_kind(loc) != RB_CZ_STAGE) return 1;
     int cols[RB_MAX_HEARTS];
     int nc = cond_heart_colors(c, cols, RB_MAX_HEARTS);
     if (nc == 0) return 1;
@@ -1645,8 +1658,9 @@ int check_aggregate_total_at(const RbCondCtx *ctx, const Condition *c,
     const char *ct = rb_cond_str(c, RB_CF_CARD_TYPE); if (!ct) ct = "";
     const char *grp = cond_first_group_name(c);
     int total = 0;
+    RbCondZoneKind agg_loc_kind = rb_cond_zone_kind(loc);
     if (nc > 0) {
-        if (loc && (!strcmp(loc, "stage") || !strcmp(loc, "ステージ"))) {
+        if (loc && (agg_loc_kind == RB_CZ_STAGE || !strcmp(loc, "ステージ"))) {
             /* card.rs:474-505: sum BASE hearts of the named colours over the
              * eligible stage members, each with its heart modifier applied. */
             for (int q = 0; q < RB_STAGE_SIZE; q++) {
@@ -1672,8 +1686,9 @@ int check_aggregate_total_at(const RbCondCtx *ctx, const Condition *c,
                     if (ok) rb_free_card(&cc);
                 }
             }
-        } else if (loc && (!strcmp(loc, "live_card_zone") || !strcmp(loc, "live") ||
-                           !strcmp(loc, "success_live_card_zone") || !strcmp(loc, "success_live_zone"))) {
+        } else if (loc && (agg_loc_kind == RB_CZ_LIVE_CARD_ZONE || agg_loc_kind == RB_CZ_LIVE ||
+                           agg_loc_kind == RB_CZ_SUCCESS_LIVE_CARD_ZONE ||
+                           agg_loc_kind == RB_CZ_SUCCESS_LIVE_ZONE)) {
             /* card.rs:507-535: sum NEED hearts over BOTH the live and the
              * success live zone regardless of which one `location` names. */
 #ifdef RB_PROFILE_TIGHT
@@ -1723,7 +1738,7 @@ int check_aggregate_total_at(const RbCondCtx *ctx, const Condition *c,
      * but not this deck arm, so the gate always read false (measured: the Rust
      * twin promo_pr_abilities_test.rs:220-228 expects 3 blades, C gave 0).
      * ctx->moved_cards IS the resolver's `selection.moved_cards`. */
-    if (loc && (!strcmp(loc, "deck") || !strcmp(loc, "deck_bottom") ||
+    if (loc && (agg_loc_kind == RB_CZ_DECK || agg_loc_kind == RB_CZ_DECK_BOTTOM ||
                 !strcmp(loc, "デッキ"))) {
         int batch[RB_MAX_ZONE];
         int nb = rb_cond_moved_batch(ctx, batch, RB_MAX_ZONE);
@@ -1745,7 +1760,8 @@ int check_aggregate_total_at(const RbCondCtx *ctx, const Condition *c,
     }
     /* card.rs:537-546: no heart_colors on the stage + a group list + members
      * means sum the base heart COUNT of each matching member. */
-    if (loc && (!strcmp(loc, "stage") || !strcmp(loc, "ステージ")) && grp && !strcmp(ct, "member_card")) {
+    if (loc && (agg_loc_kind == RB_CZ_STAGE || !strcmp(loc, "ステージ")) &&
+        grp && !strcmp(ct, "member_card")) {
         for (int q = 0; q < RB_STAGE_SIZE; q++) {
             int cid = P->stage[q];
             if (cid == RB_EMPTY_SLOT) continue;
@@ -1760,9 +1776,9 @@ int check_aggregate_total_at(const RbCondCtx *ctx, const Condition *c,
     }
     /* card.rs:549-566: stage + no colour/group refinement = the stage's blade
      * total, target "both" excluded (that is resolve_zone_card_count's job). */
-    if (loc && (!strcmp(loc, "stage") || !strcmp(loc, "ステージ"))) {
-        const char *tgt = rb_cond_str(c, RB_CF_TARGET);
-        if (!tgt || strcmp(tgt, "both")) {
+    if (loc && (agg_loc_kind == RB_CZ_STAGE || !strcmp(loc, "ステージ"))) {
+        int tgt_kind = rb_target_player_from_str(rb_cond_str(c, RB_CF_TARGET));
+        if (tgt_kind != RB_TARGET_BOTH) {
             /* player.stage.total_blades(.., include_waited = true) (card.rs:588). */
             for (int q = 0; q < RB_STAGE_SIZE; q++) {
                 int cid = P->stage[q];
@@ -1795,24 +1811,24 @@ int rb_check_phase_gate(const struct GameState *g, int actor, const Condition *c
     if (!phase) return 1;
     if (!strcmp(phase, "main") || !strcmp(phase, "main_phase")) {
         if (g->phase != RB_PHASE_MAIN) return 0;
-        const char *pt = rb_cond_str(c, RB_CF_PHASE_TARGET);
-        if (pt && !strcmp(pt, "self")) return actor == g->active;
-        if (pt && !strcmp(pt, "opponent")) return actor != g->active;
+        int ptk = rb_target_player_from_str(rb_cond_str(c, RB_CF_PHASE_TARGET));
+        if (ptk == RB_TARGET_SELF) return actor == g->active;
+        if (ptk == RB_TARGET_OPPONENT) return actor != g->active;
         return 1;
     }
     if (!strcmp(phase, "active") || !strcmp(phase, "active_phase")) {
         if (g->phase != RB_PHASE_ACTIVE) return 0;
-        const char *pt = rb_cond_str(c, RB_CF_PHASE_TARGET);
-        if (pt && !strcmp(pt, "self")) return actor == g->active;
-        if (pt && !strcmp(pt, "opponent")) return actor != g->active;
+        int ptk = rb_target_player_from_str(rb_cond_str(c, RB_CF_PHASE_TARGET));
+        if (ptk == RB_TARGET_SELF) return actor == g->active;
+        if (ptk == RB_TARGET_OPPONENT) return actor != g->active;
         return 1;
     }
     if (!strcmp(phase, "live") || !strcmp(phase, "live_phase") ||
         !strcmp(phase, "live_card_set") || !strcmp(phase, "live_performance") || !strcmp(phase, "live_victory")) {
         if (!phase_in_live(g)) return 0;
-        const char *pt = rb_cond_str(c, RB_CF_PHASE_TARGET);
-        if (pt && !strcmp(pt, "self")) return actor == g->active;
-        if (pt && !strcmp(pt, "opponent")) return actor != g->active;
+        int ptk = rb_target_player_from_str(rb_cond_str(c, RB_CF_PHASE_TARGET));
+        if (ptk == RB_TARGET_SELF) return actor == g->active;
+        if (ptk == RB_TARGET_OPPONENT) return actor != g->active;
         return 1;
     }
     return 1;
@@ -1883,7 +1899,7 @@ int check_card_property(const RbCondCtx *ctx, const Condition *c, const char *lo
     int neg = 0; rb_cond_bool(c, RB_CF_NEGATION, &neg);
     int yell_trigger = 0; rb_cond_bool(c, RB_CF_YELL_TRIGGER, &yell_trigger);
     int ids[RB_MAX_ZONE]; int n = 0;
-    if (!strcmp(loc, "revealed_cards")) {
+    if (rb_cond_zone_kind(loc) == RB_CZ_REVEALED_CARDS) {
         n = g->n_revealed; for (int i = 0; i < n; i++) ids[i] = g->revealed_cards[i];
     } else {
         n = zone_ids(g, pl, loc, ids, RB_MAX_ZONE);
@@ -1926,7 +1942,7 @@ int check_card_property(const RbCondCtx *ctx, const Condition *c, const char *lo
            STRICT predicate (any blade count, not only 1/2), and only in the
            revealed_cards zone; everywhere else it is the ordinary predicate. */
         int has = (!strcmp(prop, "has_blade_heart") && yell_trigger
-                   && !strcmp(loc, "revealed_cards"))
+                   && rb_cond_zone_kind(loc) == RB_CZ_REVEALED_CARDS)
                       ? (cc.num_blade > 0)
                       : rb_check_card_property(prop, 0, &cc);
         if (!strcmp(prop, "has_blade_heart") && yell_trigger)
@@ -2082,14 +2098,15 @@ int check_distinct_names(const RbCondCtx *ctx, const Condition *c, const char *l
     int ids[RB_MAX_ZONE];
 #endif
     int n = 0;
-    if (!strcmp(loc, "stage")) n = zone_ids(g, pl, "stage", ids, RB_MAX_ZONE);
-    else if (!strcmp(loc, "hand")) n = zone_ids(g, pl, "hand", ids, RB_MAX_ZONE);
-    else if (!strcmp(loc, "discard") || !strcmp(loc, "waitroom")) n = zone_ids(g, pl, "discard", ids, RB_MAX_ZONE);
-    else if (!strcmp(loc, "energy") || !strcmp(loc, "energy_zone")) n = zone_ids(g, pl, "energy", ids, RB_MAX_ZONE);
-    else if (!strcmp(loc, "live_card_zone") || !strcmp(loc, "live")) n = zone_ids(g, pl, "live_card_zone", ids, RB_MAX_ZONE);
-    else if (!strcmp(loc, "success_live_zone") || !strcmp(loc, "success_live_card_zone") ||
-             !strcmp(loc, "success_zone") || !strcmp(loc, "success")) n = zone_ids(g, pl, "success", ids, RB_MAX_ZONE);
-    else if (!strcmp(loc, "revealed_cards")) { n = g->n_revealed; for (int i = 0; i < n; i++) ids[i] = g->revealed_cards[i]; }
+    RbCondZoneKind lk = rb_cond_zone_kind(loc);
+    if (lk == RB_CZ_STAGE) n = zone_ids(g, pl, "stage", ids, RB_MAX_ZONE);
+    else if (lk == RB_CZ_HAND) n = zone_ids(g, pl, "hand", ids, RB_MAX_ZONE);
+    else if (lk == RB_CZ_DISCARD || lk == RB_CZ_WAITROOM) n = zone_ids(g, pl, "discard", ids, RB_MAX_ZONE);
+    else if (lk == RB_CZ_ENERGY || lk == RB_CZ_ENERGY_ZONE) n = zone_ids(g, pl, "energy", ids, RB_MAX_ZONE);
+    else if (lk == RB_CZ_LIVE_CARD_ZONE || lk == RB_CZ_LIVE) n = zone_ids(g, pl, "live_card_zone", ids, RB_MAX_ZONE);
+    else if (lk == RB_CZ_SUCCESS_LIVE_ZONE || lk == RB_CZ_SUCCESS_LIVE_CARD_ZONE ||
+             lk == RB_CZ_SUCCESS_ZONE || lk == RB_CZ_SUCCESS) n = zone_ids(g, pl, "success", ids, RB_MAX_ZONE);
+    else if (lk == RB_CZ_REVEALED_CARDS) { n = g->n_revealed; for (int i = 0; i < n; i++) ids[i] = g->revealed_cards[i]; }
     else return 1;
     const char *group = rb_cond_str(c, RB_CF_GROUP);
     if (!group) {
@@ -2533,13 +2550,13 @@ int resolve_moved_cards_source(const RbCondCtx *ctx, const Condition *c,
     if (gv && gv->tag == RB_TAG_ARRAY && gv->arr_n > 0 && gv->arr[0].tag == RB_TAG_STR) group = gv->arr[0].s;
     int pl = target_player_idx(actor, c);
     int ids[RB_MAX_ZONE]; int n = 0;
-    if (src && !strcmp(src, "those_cards")) {
+    if (rb_cond_zone_kind(src) == RB_CZ_THOSE_CARDS) {
         /* Mirror card.rs: source="those_cards" �� self.those_cards (cards moved by
             the immediately preceding move_cards action). */
         /* Rust card.rs: source="those_cards" resolves from the current
            ConditionContext's moved evidence (ONE shared reader). */
         n = rb_cond_moved_batch(ctx, ids, max < RB_MAX_ZONE ? max : RB_MAX_ZONE);
-    } else if (src && (!strcmp(src, "preceding_moved") || !strcmp(src, "previous_moved_cards"))) {
+    } else if (rb_cond_zone_kind(src) == RB_CZ_PRECEDING_MOVED) {
         /* movement.rs:149-184 preceding_moved_pool_evidence. */
         RbMovedPoolEvidence ev = rb_preceding_moved_pool_evidence(ctx);
         n = ev.n < max ? ev.n : max;
@@ -2617,8 +2634,7 @@ int resolve_moved_cards_source(const RbCondCtx *ctx, const Condition *c,
            filter (there is no real card to decode or locate). */
         if (cid < 0) {
             const char *rt = rb_cond_str(c, RB_CF_RESOURCE_TYPE);
-            int is_new_movement = !(src && (!strcmp(src, "preceding_moved") ||
-                                            !strcmp(src, "previous_moved_cards")));
+            int is_new_movement = rb_cond_zone_kind(src) != RB_CZ_PRECEDING_MOVED;
             if (is_new_movement && rt && !strcmp(rt, "energy"))
                 out_ids[filtered++] = cid;
             continue;
@@ -2637,8 +2653,7 @@ int resolve_moved_cards_source(const RbCondCtx *ctx, const Condition *c,
                fact first, then the card's current zone, then the Discard arm's
                fixture-world fallback. `is_new_movement` is Rust's
                !is_moved_source(source) (movement.rs:214). */
-            int is_new_movement = !(src && (!strcmp(src, "preceding_moved") ||
-                                            !strcmp(src, "previous_moved_cards")));
+            int is_new_movement = rb_cond_zone_kind(src) != RB_CZ_PRECEDING_MOVED;
             int dest_match = moved_dest_zone_match(g, cid, rb_zone_id_from_str(dst),
                                                    is_new_movement);
             if (rb_debug_enabled("RB_MOVE_DEBUG"))
@@ -2680,15 +2695,17 @@ static int zone_blade_total(const GameState *g, int pl) {
 static int zone_len_impl(const GameState *g, int pl, const char *location) {
     const RbPlayer *P = &g->p[pl];
     if (!location || !*location) return 0;
-    if (!strcmp(location, "stage")) return zone_blade_total(g, pl);
-    if (!strcmp(location, "hand")) return P->hand.n;
-    if (!strcmp(location, "deck") || !strcmp(location, "main_deck")) return P->deck.n;
-    if (!strcmp(location, "discard") || !strcmp(location, "waitroom")) return P->discard.n;
-    if (!strcmp(location, "energy") || !strcmp(location, "energy_zone")) return P->energy.n;
-    if (!strcmp(location, "live") || !strcmp(location, "live_card_zone")) return P->live.n;
-    if (!strcmp(location, "success") || !strcmp(location, "success_live_card_zone")) return P->success.n;
-    if (!strcmp(location, "revealed") || !strcmp(location, "revealed_cards")) return g->n_revealed;
-    return 0;
+    switch (rb_cond_zone_kind(location)) {
+        case RB_CZ_STAGE: return zone_blade_total(g, pl);
+        case RB_CZ_HAND: return P->hand.n;
+        case RB_CZ_DECK: case RB_CZ_MAIN_DECK: return P->deck.n;
+        case RB_CZ_DISCARD: case RB_CZ_WAITROOM: return P->discard.n;
+        case RB_CZ_ENERGY: case RB_CZ_ENERGY_ZONE: return P->energy.n;
+        case RB_CZ_LIVE: case RB_CZ_LIVE_CARD_ZONE: return P->live.n;
+        case RB_CZ_SUCCESS: case RB_CZ_SUCCESS_LIVE_CARD_ZONE: return P->success.n;
+        case RB_CZ_REVEALED: case RB_CZ_REVEALED_CARDS: return g->n_revealed;
+        default: return 0;
+    }
 }
 
 /* card.rs:3739-3742 — `normalize_name(card.name).contains(normalize_name(e))`
@@ -2738,9 +2755,11 @@ int count_group_cards_in_cards(const int16_t *cards, int n, const char *group_na
 static int count_for_player_target(const RbCondCtx *ctx, int pl, const char *location, const char *comparison_type, const Condition *c) {
     const GameState *g = ctx->g;
     const RbPlayer *P = &g->p[pl];
-    if (comparison_type && !strcmp(comparison_type, "score")) {
+    int ctk = rb_cond_cmp_type(comparison_type);
+    RbCondZoneKind lk = rb_cond_zone_kind(location);
+    if (ctk == RB_CCT_SCORE) {
         int total = 0;
-        if (!location || !strcmp(location, "live_card_zone") || !strcmp(location, "live")) {
+        if (!location || lk == RB_CZ_LIVE_CARD_ZONE || lk == RB_CZ_LIVE) {
             for (int i = 0; i < P->live.n; i++) {
                 Card cc; int s = 0;
                 if (rb_decode_card_by_index((uint32_t)P->live.cards[i], &cc)) {
@@ -2750,7 +2769,7 @@ static int count_for_player_target(const RbCondCtx *ctx, int pl, const char *loc
                 total += s < 0 ? 0 : s;
             }
         }
-        if (!location || !strcmp(location, "success_live_card_zone") || !strcmp(location, "success")) {
+        if (!location || lk == RB_CZ_SUCCESS_LIVE_CARD_ZONE || lk == RB_CZ_SUCCESS) {
             for (int i = 0; i < P->success.n; i++) {
                 Card cc; int s = 0;
                 if (rb_decode_card_by_index((uint32_t)P->success.cards[i], &cc)) {
@@ -2766,7 +2785,7 @@ static int count_for_player_target(const RbCondCtx *ctx, int pl, const char *loc
         if (bonus > 0) total += bonus;
         return total;
     }
-    if (comparison_type && !strcmp(comparison_type, "cost")) {
+    if (ctk == RB_CCT_COST) {
         int total = 0;
         for (int i = 0; i < RB_STAGE_SIZE; i++) {
             int cid = P->stage[i];
@@ -2780,7 +2799,7 @@ static int count_for_player_target(const RbCondCtx *ctx, int pl, const char *loc
         }
         return total;
     }
-    if (comparison_type && !strcmp(comparison_type, "energy")) return P->energy.n;
+    if (ctk == RB_CCT_ENERGY) return P->energy.n;
     /* card_count.rs resolve_zone_card_count passes the condition's cost_limit /
        cost_limit_operator into matching_card_ids (card_count.rs:58-71), so each
        candidate card is filtered by cost.or(score) before counting
@@ -2837,7 +2856,7 @@ int get_count_for_target(const RbCondCtx *ctx, const Condition *c, const char *t
     /* card.rs:4415 / :4418 — resolve_condition_player(target): the ARGUMENT
      * decides the seat. "opponent" is the other one; anything else (including
      * "both" and NULL) is the self seat, which `actor` already is. */
-    int pl = (target && !strcmp(target, "opponent")) ? (actor ^ 1) : actor;
+    int pl = (rb_target_player_from_str(target) == RB_TARGET_OPPONENT) ? (actor ^ 1) : actor;
     const char *rt = rb_cond_str(c, RB_CF_RESOURCE_TYPE);
     if (rt && !strcmp(rt, "energy")) return g->p[pl].energy.n;
     const char *loc = rb_cond_str(c, RB_CF_LOCATION);
@@ -2907,8 +2926,9 @@ int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
     const char *target = rb_cond_str(c, RB_CF_TARGET);
     if (!target) target = "self";
     const char *ct = rb_cond_str(c, RB_CF_COMPARISON_TYPE);
+    int ct_kind = rb_cond_cmp_type(ct);
     const char *rt = rb_cond_str(c, RB_CF_RESOURCE_TYPE);
-    if (ct && !strcmp(ct, "score")) {
+    if (ct_kind == RB_CCT_SCORE) {
         /* card.rs:3979-3988 -> card_count.rs:1352-1389
            count_for_preceding_moved_score: 「それがスコアN以上の『X』のライブカード
            の場合」 counts what the PRECEDING step moved/selected, and the count is
@@ -2918,7 +2938,7 @@ int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
            (parity_recover_live b: energy stayed at 2). The pool precedence is
            resolve_moved_cards_source's own (movement.rs:138-184). */
         const char *msrc = rb_cond_str(c, RB_CF_SOURCE);
-        if (msrc && (!strcmp(msrc, "preceding_moved") || !strcmp(msrc, "previous_moved_cards"))) {
+        if (rb_cond_zone_kind(msrc) == RB_CZ_PRECEDING_MOVED) {
             int moved[RB_MAX_ZONE]; int n_moved_pool = 0;
             resolve_moved_cards_source(ctx, c, moved, RB_MAX_ZONE, &n_moved_pool);
             int matched_min = -1;
@@ -2938,15 +2958,14 @@ int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
         }
         return get_count_for_target(ctx, c, target);
     }
-    if (ct && !strcmp(ct, "cost")) {
+    if (ct_kind == RB_CCT_COST) {
         /* card_count.rs:1697-1703 -> count_for_preceding_moved_cost (:1401-1428):
            a cost comparison with source=preceding_moved / previous_moved_cards
            reads the MIN effective cost among the matching moved cards (0 when
            none matched), NOT a zone sum or max. Mari bp7's 「それがコスト10以上の
            メンバーカードの場合」 uses this to grant heart02+heart05. */
         const char *msrc = rb_cond_str(c, RB_CF_SOURCE);
-        if (msrc && (!strcmp(msrc, "preceding_moved") ||
-                     !strcmp(msrc, "previous_moved_cards"))) {
+        if (rb_cond_zone_kind(msrc) == RB_CZ_PRECEDING_MOVED) {
             int moved[RB_MAX_ZONE]; int n_moved_pool = 0;
             resolve_moved_cards_source(ctx, c, moved, RB_MAX_ZONE, &n_moved_pool);
             int matched_min = -1;
@@ -2964,7 +2983,7 @@ int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
            nodes carry location revealed_cards; the old body had only a `stage`
            arm and fell through to a plain zone LENGTH for the rest, so
            「公開したカードのコストの合計」 counted CARDS. */
-        if (!loc || !strcmp(loc, "revealed_cards")) {
+        if (!loc || rb_cond_zone_kind(loc) == RB_CZ_REVEALED_CARDS) {
             int keep[RB_MAX_ZONE]; int nk = 0;
             const char *cardtype = rb_cond_str(c, RB_CF_CARD_TYPE);
             for (int i = 0; i < g->n_revealed && nk < RB_MAX_ZONE; i++) {
@@ -2979,7 +2998,7 @@ int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
                (the resolver-owned per-resolution list, C: resolution_moved).
                Without it the second clause compared 0 against the chosen
                number and fired for every card. */
-            if (nk == 0 && loc && !strcmp(loc, "revealed_cards")) {
+            if (nk == 0 && loc && rb_cond_zone_kind(loc) == RB_CZ_REVEALED_CARDS) {
                 int n_moved = rb_resolver_moved_count(g);
                 const int16_t *moved = rb_resolver_moved_cards(g, NULL);
                 for (int i = 0; i < n_moved && nk < RB_MAX_ZONE; i++) {
@@ -2996,7 +3015,7 @@ int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
            too, so 「このメンバーよりコストの大きいメンバー」 compared a SUM
            against a single card. */
         const char *ctgt = rb_cond_str(c, RB_CF_COMPARISON_TARGET);
-        if (ctgt && !strcmp(ctgt, "self")) {
+        if (rb_target_player_from_str(ctgt) == RB_TARGET_SELF) {
             int pl = resolve_target_player(actor, c);
             int ids[RB_MAX_ZONE];
             int n = zone_ids(g, pl, loc, ids, RB_MAX_ZONE);
@@ -3020,11 +3039,11 @@ int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
         /* card.rs:4053-4086 — every other named location SUMS, filtered by
            group_names (`.any()`, not `.first()`) and card_type. */
         int pl = target_player_idx(actor, c);
-        if (target && !strcmp(target, "opponent")) pl = actor ^ 1;
+        if (rb_target_player_from_str(target) == RB_TARGET_OPPONENT) pl = actor ^ 1;
         {
             const RbPlayer *P = &g->p[pl];
             int keep[RB_MAX_ZONE]; int nk = 0;
-            if (!loc || !strcmp(loc, "stage")) {
+            if (!loc || rb_cond_zone_kind(loc) == RB_CZ_STAGE) {
                 for (int i = 0; i < RB_STAGE_SIZE; i++) {
                     int cid = P->stage[i];
                     if (cid == RB_EMPTY_SLOT) continue;
@@ -3045,12 +3064,12 @@ int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
     }
     if (rt && !strcmp(rt, "hand_count")) {
         int pl = target_player_idx(actor, c);
-        if (target && !strcmp(target, "opponent")) pl = actor ^ 1;
+        if (rb_target_player_from_str(target) == RB_TARGET_OPPONENT) pl = actor ^ 1;
         return g->p[pl].hand.n;
     }
     if (rt && strncmp(rt, "heart", 5) == 0) {
         int pl = target_player_idx(actor, c);
-        if (target && !strcmp(target, "opponent")) pl = actor ^ 1;
+        if (rb_target_player_from_str(target) == RB_TARGET_OPPONENT) pl = actor ^ 1;
         char clean[16]; int k = 0;
         for (const char *s = rt; *s && k < 15; s++) if (*s != '_') clean[k++] = *s;
         clean[k] = 0;
@@ -3061,12 +3080,12 @@ int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
     if (rt && !strcmp(rt, "surplus_heart")) return count_surplus_heart(ctx, c, target);
     if (rt && !strcmp(rt, "energy")) {
         int pl = target_player_idx(actor, c);
-        if (target && !strcmp(target, "opponent")) pl = actor ^ 1;
+        if (rb_target_player_from_str(target) == RB_TARGET_OPPONENT) pl = actor ^ 1;
         return g->p[pl].energy.n;
     }
     if (loc) {
         int pl = target_player_idx(actor, c);
-        if (target && !strcmp(target, "opponent")) pl = actor ^ 1;
+        if (rb_target_player_from_str(target) == RB_TARGET_OPPONENT) pl = actor ^ 1;
         /* card_count.rs:1651-1679 -- a comparison condition that names
            `characters` against a location counts the MATCHING cards, not the
            raw zone length, and prefers the cards the preceding effect moved
@@ -3249,7 +3268,7 @@ int get_group_card_count(const RbCondCtx *ctx, const Condition *c) {
        `super::is_moved_source` accepts BOTH spellings, which is why this test
        is written out rather than compared against one literal. */
     const char *src = rb_cond_str(c, RB_CF_SOURCE);
-    if (src && (!strcmp(src, "preceding_moved") || !strcmp(src, "previous_moved_cards"))) {
+    if (rb_cond_zone_kind(src) == RB_CZ_PRECEDING_MOVED) {
         int moved[RB_MAX_ZONE]; int n = 0;
         int ec = 0;
         const int16_t *ev = rb_entry_trigger_moved_cards(g, &ec);
@@ -3346,7 +3365,7 @@ static int count_surplus_heart(const RbCondCtx *ctx, const Condition *c, const c
     const struct GameState *g = ctx->g;
     int actor = ctx->actor;
     int pl = target_player_idx(actor, c);
-    if (target && !strcmp(target, "opponent")) pl = actor ^ 1;
+    if (rb_target_player_from_str(target) == RB_TARGET_OPPONENT) pl = actor ^ 1;
     /* card_count.rs:1788-1834, IN ORDER:
          1. delta=true reads the count LOST by the preceding action,
          2. after live clearance the stored snapshot count is preferred over a
