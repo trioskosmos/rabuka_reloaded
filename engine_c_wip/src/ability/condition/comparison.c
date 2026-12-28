@@ -792,9 +792,24 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
         int end = pos_idx >= 0 ? pos_idx + 1 : RB_STAGE_SIZE;
         int actual = 0;
         const RbPlayer *P = &g->p[target_player_idx(actor, c)];
+        /* card.rs::heart_count_at_or_all filters the stage by the condition's
+           group_names whitelist; without it a non-Liella member with heart02 x3
+           satisfied PL!SP-bp4-024-L's 『Liella!』 gate. */
+        const CondValue *gv = rb_cond_val(c, RB_CF_GROUP_NAMES);
         for (int i = start; i < end; i++) {
             int cid = P->stage[i];
             if (cid == RB_EMPTY_SLOT) continue;
+            if (gv) {
+                int ok = 0;
+                if (gv->tag == RB_TAG_STR) ok = gv->s && rb_card_matches_group_str(cid, gv->s);
+                else if (gv->tag == RB_TAG_ARRAY) {
+                    if (gv->arr_n == 0) ok = 1;
+                    for (uint32_t k = 0; k < gv->arr_n && !ok; k++)
+                        if (gv->arr[k].tag == RB_TAG_STR && gv->arr[k].s &&
+                            rb_card_matches_group_str(cid, gv->arr[k].s)) ok = 1;
+                } else ok = 1;
+                if (!ok) continue;
+            }
             Card cc;
             if (!rb_decode_card_by_index((uint32_t)cid, &cc)) continue;
             for (int h = 0; h < cc.n_hearts && h < cc.num_base; h++)

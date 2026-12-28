@@ -21,7 +21,8 @@ const CondValue *cond_group_names(const Condition *c);
 int cond_no_excess_heart_flag(const struct GameState *g, int pl);
 int baton_touch_count_for(const struct GameState *g, int pl);
 int cond_matches_groups_and_type(const struct GameState *g, const Condition *c, int cid);
-static int cond_heart_count_at_or_all(const struct GameState *g, int pl, int col, int idx);
+static int cond_heart_count_at_or_all(const struct GameState *g, int pl, int col, int idx,
+                                      const Condition *c);
 int cond_total_effective_cost(const struct GameState *g, const int *ids, int n);
 
 /* Rule 2.1.1.1: heart icons are the seven colours pink/red/yellow/green/blue/
@@ -2809,11 +2810,25 @@ int get_count_for_target(const RbCondCtx *ctx, const Condition *c, const char *t
    slot and an EMPTY slot counts 0, rather than falling through to the whole
    stage. `idx < 0` means "no position, or a name that is not a slot", which is
    the 「ステージの」 case and counts every member. */
-static int cond_heart_count_at_or_all(const struct GameState *g, int pl, int col, int idx) {
+static int cond_heart_group_ok(const GameState *g, const Condition *c, int cid) {
+    const CondValue *gv = rb_cond_val(c, RB_CF_GROUP_NAMES);
+    if (!gv) return 1;
+    if (gv->tag == RB_TAG_STR) return gv->s ? rb_card_matches_group_str(cid, gv->s) : 1;
+    if (gv->tag != RB_TAG_ARRAY || gv->arr_n == 0) return 1;
+    for (uint32_t i = 0; i < gv->arr_n; i++)
+        if (gv->arr[i].tag == RB_TAG_STR && gv->arr[i].s &&
+            rb_card_matches_group_str(cid, gv->arr[i].s)) return 1;
+    return 0;
+}
+
+static int cond_heart_count_at_or_all(const struct GameState *g, int pl, int col, int idx,
+                                      const Condition *c) {
+    (void)g;
     const RbPlayer *P = &g->p[pl];
     if (idx >= 0 && idx < RB_STAGE_SIZE) {
         int cid = P->stage[idx];
         if (cid == RB_EMPTY_SLOT) return 0;
+        if (c && !cond_heart_group_ok(g, c, cid)) return 0;
         Card cc; int v = 0;
         if (rb_decode_card_by_index((uint32_t)cid, &cc)) {
             v = card_base_count_of_colour(&cc, col);
@@ -2825,6 +2840,7 @@ static int cond_heart_count_at_or_all(const struct GameState *g, int pl, int col
     for (int i = 0; i < RB_STAGE_SIZE; i++) {
         int cid = P->stage[i];
         if (cid == RB_EMPTY_SLOT) continue;
+        if (c && !cond_heart_group_ok(g, c, cid)) continue;
         Card cc;
         if (!rb_decode_card_by_index((uint32_t)cid, &cc)) continue;
         total += card_base_count_of_colour(&cc, col);
@@ -2988,7 +3004,7 @@ int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
         clean[k] = 0;
         int col = rb_parse_heart_color(clean);
         int idx = stage_index_of_position(rb_cond_str(c, RB_CF_POSITION));
-        return cond_heart_count_at_or_all(g, pl, col, idx);
+        return cond_heart_count_at_or_all(g, pl, col, idx, c);
     }
     if (rt && !strcmp(rt, "surplus_heart")) return count_surplus_heart(ctx, c, target);
     if (rt && !strcmp(rt, "energy")) {
