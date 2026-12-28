@@ -718,6 +718,18 @@ int rb_heartmap_len(const Card *c, int from, int len);
 int rb_heartmap_key_at(const Card *c, int from, int len, int i);
 int rb_heartmap_value_at(const Card *c, int from, int len, int i);
 
+/* Repeated cross-module helpers hoisted from per-file externs (P3 step 9).
+   Definitions: core/game_state_abilities.c, core/zones.c, choice/choice_position.c,
+   core/modifiers.c. Keeping one canonical signature per symbol removes the
+   copy-paste drift hazard where a caller could silently disagree with the
+   definition. */
+int  rb_resolve_master_id(const GameState *g);
+int  rb_process_pending_auto_abilities_for_player(GameState *g, int active_seat);
+int  rb_check_effect_position(const char *effect_pos, int card_position);
+int  rb_order_prompt_begin(GameState *g, int actor, const int *cards, int n,
+                           int reverse_pool);
+void rb_purge_revealed_snapshot(GameState *g, int card_id);
+
 /* ── Core GameState impl (engine/src/core/game_state/mod.rs) ────────────────
  * Ported into src/core/game_state_core.c as 40 rb_gsc_* functions. */
 typedef struct { const char *key; int count; } RbGscZoneSnapshot;

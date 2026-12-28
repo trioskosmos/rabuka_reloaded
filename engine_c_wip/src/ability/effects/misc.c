@@ -12,8 +12,6 @@
 #include "../per_unit.h"
 #include <string.h>
 #include <stdlib.h>
-/* Defined in core/game_state_abilities.c (not exported in rabuka.h). */
-extern int rb_resolve_master_id(const GameState *g);
 #include <stdio.h>
 /* ── forward decls ── */
 void rb_effect_gain_surplus_heart(GameState *g, int actor, const AbilityEffect *e);

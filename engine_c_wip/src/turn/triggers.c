@@ -3,10 +3,6 @@
 #include <stdlib.h>
 #include <stdio.h>
 
-/* zones.rs::check_effect_position — declared in src/core/zones.c but not yet
-   surfaced in rabuka.h; declared locally so this translation unit links. */
-int rb_check_effect_position(const char *effect_pos, int card_position);
-
 /* src/ability/condition.c: the host evaluation with
    ConditionContext::skip_phase_gate = true. Constant-ability registration uses
    it (engine/src/core/game_state/modifiers.rs:701-704: "Constant abilities

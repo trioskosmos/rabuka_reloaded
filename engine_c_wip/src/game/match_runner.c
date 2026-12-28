@@ -290,8 +290,8 @@ static int match_add_skip(MatchRows *r, const char *label) {
  * hand select), the prompt's own answerer (`Choice.actor`) answers, and the
  * ability master is the last fallback. Using pl=0 here made every p2-driven
  * select display p1's hand cards (and "#-1" for ordinals past p1's hand), so
- * the player could not see what they were picking. */
-extern int rb_resolve_master_id(const GameState *g);
+ * the player could not see what they were picking.
+   rb_resolve_master_id is declared in include/rabuka_internal.h. */
 
 static int match_select_card_seat(const GameState *g, const RbChoice *ch) {
     if (ch->target_player_id[0] == 'p' &&

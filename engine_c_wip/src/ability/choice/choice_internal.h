@@ -160,8 +160,6 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
 void emit_choice_reprompt(GameState *g);
 void choice_store_area_select(RbAbilityResolver *self, GameState *g, const char *sel);
 
-extern int  rb_resolve_master_id(const GameState *g);
-extern int  rb_process_pending_auto_abilities_for_player(GameState *g, int active_seat);
 void rb_move_handle_energy_zone_selection(GameState *g, int actor, const int *indices,
     int n_indices, int count, const char *destination, int multiple_targets,
     const int *under_hosts, int (*validate_card)(int));

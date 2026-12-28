@@ -19,9 +19,6 @@
 #include "rabuka_internal.h"
 #include "../group_names.h"
 
-/* Fixed in core/game_state_abilities.c; not declared in rabuka.h. */
-extern int rb_resolve_master_id(const GameState *g);
-
 /* Rust `GameState::wait_immune_members: Vec<(i16, PlayerId)>`. */
 typedef struct {
     int  member_id;

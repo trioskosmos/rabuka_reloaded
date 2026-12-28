@@ -23,10 +23,10 @@ void rb_restore_performance_need_heart_modifiers(GameState *g);
 /* Defined in src/core/game_state_abilities.c — the pure-push
    GameEvent::PlacedInSuccessZone dispatcher (event_bus.rs:183-250). */
 int rb_dispatch_placed_in_success_zone(GameState *g, int cid, int pl);
-/* Defined in src/core/modifiers.c; declared here too so the post-live-placement
-   cleanup can clear the reveal pool BEFORE flushing pure-push events, exactly
-   as Rust's cleanup_and_trigger_post_live_placement_autos does. */
-extern void rb_clear_revealed_cards(GameState *g);
+/* rb_clear_revealed_cards is declared in include/rabuka.h; the post-live-
+   placement cleanup calls it to clear the reveal pool BEFORE flushing
+   pure-push events, exactly as Rust's
+   cleanup_and_trigger_post_live_placement_autos does. */
 
 
 /* src/ability/ability_queue.c:184. include/rabuka.h exports the `const`
@@ -2800,10 +2800,6 @@ static void rb_move_to_success_and_update_attacker(GameState *g, int p1_won, int
 
 /* Mirror live.rs::execute_live_victory_determination — main orchestration for
    live victory determination. */
-/* rb_clear_revealed_cards lives in src/core/modifiers.c and is declared in no
-   header; this is the tree's idiom for such helpers. */
-extern void rb_clear_revealed_cards(GameState *g);
-
 /* Rule 8.4: the live victory determination phase. 8.4.2 sums each seat's live
    scores (8.4.2.1 adds one per cheer icon), 8.4.6 compares them, 8.4.7 moves
    the winning card to the success zone, 8.4.8 clears the rest, and 8.4.13

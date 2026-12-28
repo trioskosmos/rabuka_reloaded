@@ -1492,9 +1492,6 @@ int test_queue_entry_choice_owned_by_seat(TestGame *tg, int idx, int pl){
    measure something else. The header is not this file's to edit, so declare
    the symbol here and expose it through the test header instead. */
 extern int rb_max_distinct_names(const int *cards, int n);
-/* Defined in core/game_state_abilities.c; not in include/rabuka.h (not editable
-   here). Explicit-seat twin of Rust process_pending_auto_abilities. */
-extern int rb_process_pending_auto_abilities_for_player(GameState *g, int active_seat);
 int test_max_distinct_names(const int *cards, int n){
     if(!cards || n<=0) return 0;
     return rb_max_distinct_names(cards, n);

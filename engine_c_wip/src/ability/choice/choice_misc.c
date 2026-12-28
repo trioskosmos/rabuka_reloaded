@@ -6,10 +6,6 @@
 
 #include "choice_internal.h"
 
-/* Defined in core/game_state_abilities.c; explicit-seat twin of Rust
-   process_pending_auto_abilities (see choice.c top). */
-extern int rb_process_pending_auto_abilities_for_player(GameState *g, int active_seat);
-
 /* ── handle_energy_zone_selection (engine/src/ability/effects/move/mod.rs:3349) ── */
 void rb_resolver_handle_energy_zone_selection(GameState *g, int actor, const int *indices, int n_indices, const char *destination) {
     if (!g || !indices || n_indices <= 0) return;

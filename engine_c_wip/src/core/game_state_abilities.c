@@ -119,15 +119,11 @@ uint64_t rb_opp_cause_key(uint32_t num_key, int moved_card_id, uint16_t seq) {
    seat index, which is the same answer for "p1"/"p2". */
 int rb_opponent_id(int pl) { return pl ? 0 : 1; }
 
-/* Defined in src/core/zones.c / src/core/card.c; declared locally because
-   include/rabuka.h does not export them (same pattern as
-   rb_card_fires_on_opponent_effects below). */
-extern int rb_check_effect_position(const char *effect_pos, int card_position);
+/* Defined in src/core/zones.c / src/core/card.c; rb_check_effect_position and
+   rb_process_pending_auto_abilities_for_player are declared in
+   include/rabuka_internal.h. These two remain file-local: */
 extern const char *rb_effect_position_any(const AbilityEffect *e);
 extern int rb_card_fires_on_opponent_effects(int card_id);
-/* Defined later in this file; not in include/rabuka.h (which is not editable
-   here). Explicit-seat twin of Rust's process_pending_auto_abilities. */
-int rb_process_pending_auto_abilities_for_player(GameState *g, int active_seat);
 
 /* abilities.rs:471-479 (and the shared trigger_scan.rs:51-69
    `activation_position_allows`) gates a stage-scan candidate on its printed
@@ -4432,23 +4428,9 @@ static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aid
 
 /* ── Rule 9.5.3.2 ordering prompt ───────────────────────────────────── */
 
-/* Defined in src/ability/ability_queue.c. `rb_queue_is_entry_available` used to
-   be redeclared here as well; that extern is GONE because the function is
-   ALREADY exported by include/rabuka.h:1890 and the redeclaration said nothing
-   the header does not. The other two are genuinely absent from the header, so
-   they are declared here with their exact signatures and this file is the report
-   rather than the header:
-
-     BLOCKED-ON: include/rabuka.h — add, beside the other rb_queue_* prototypes
-     (around rabuka.h:1890-1900, next to `rb_queue_is_entry_available`):
-         const char *rb_queue_entry_player_id(const GameState *g, int index);
-         void        rb_queue_clear_completed(GameState *g);
-
-   Definitions are src/ability/ability_queue.c:1123 and :689.
-   tests/test_parity_queue_resume.c:41 carries its own copy of the second
-   declaration for the same reason and can drop it once the header has both. */
-extern const char *rb_queue_entry_player_id(const GameState *g, int index);
-extern void rb_queue_clear_completed(GameState *g);
+/* rb_queue_entry_player_id and rb_queue_clear_completed (ability_queue.c)
+   are declared in include/rabuka_internal.h alongside rb_queue_is_entry_available
+   (rabuka.h); no local redeclaration is needed. */
 
 /* The ordering prompt emitter is defined below (Rule 9.5.3.2 section); the scan
    that raises it runs earlier in this file. */

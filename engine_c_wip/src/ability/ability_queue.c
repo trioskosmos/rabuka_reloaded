@@ -114,10 +114,10 @@ AbilityEffect *rb_effect_deep_clone(const AbilityEffect *src);
     ========================================================================== */
 
 /* core/game_state/mod.rs:2738-2758 resolve_master_id / abilities.rs:2900-2916
-   ability_master_id, defined in src/core/game_state_abilities.c. Used by
-   rb_queue_park_sequential_tail to name a minted inline entry after the
-   activating card's master instead of the mutable queue.actor relay. */
-extern int rb_resolve_master_id(const GameState *g);
+   ability_master_id, defined in src/core/game_state_abilities.c and declared
+   in include/rabuka_internal.h. Used by rb_queue_park_sequential_tail to name
+   a minted inline entry after the activating card's master instead of the
+   mutable queue.actor relay. */
 
 void rb_queue_init(RbAbilityQueue *q) {
     if (!q) return;

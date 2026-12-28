@@ -203,8 +203,8 @@ extern int rb_handle_live_card_skip(GameState *g);
 extern int rb_handle_play_member_to_stage(GameState *g, int card_id,
                                           const int *indices, int n_indices,
                                           int stage_area, int use_baton_touch);
-extern int rb_check_effect_position(const char *effect_pos, int card_position);
-extern int rb_gsc_concede(GameState *g, int player_id); /* game_state_core.c:300 */
+/* rb_check_effect_position and rb_gsc_concede are declared in
+   include/rabuka_internal.h. */
 
 /* Defined at the bottom of this file (deck_builder.h has no status to_str). */
 const char *rb_setup_deck_build_status_str(int status);

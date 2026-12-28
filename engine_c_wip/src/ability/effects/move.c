@@ -2,12 +2,8 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
-extern void rb_purge_revealed_snapshot(GameState *g, int card_id);
-/* Defined in core/game_state_abilities.c; not in include/rabuka.h (not editable
-   here). Explicit-seat twin of Rust process_pending_auto_abilities. */
-int rb_process_pending_auto_abilities_for_player(GameState *g, int active_seat);
-/* Same file; the ability master seat (entry player_id, then activating card). */
-extern int rb_resolve_master_id(const GameState *g);
+/* rb_process_pending_auto_abilities_for_player, rb_resolve_master_id and
+   rb_purge_revealed_snapshot are declared in include/rabuka_internal.h. */
 #include <stdint.h>
 
 /* Not in rabuka.h (same cross-TU pattern as the other helpers this tree
@@ -4497,10 +4493,6 @@ void rb_effect_move_cards(GameState *g, int actor, AbilityEffect *e){
  * R6: merged from src/ability/effects/move_missing.c (deleted).
  * All card-movement execution now lives in this single translation unit.
  * ============================================================================ */
-
-extern int rb_order_prompt_begin(GameState *g, int actor, const int *cards, int n,
-                                 int reverse_pool);
-extern void rb_purge_revealed_snapshot(GameState *g, int card_id);
 
 static int move_port_remove_any(GameState *g, int pl, int cid) {
     RbPlayer *P = &g->p[pl];

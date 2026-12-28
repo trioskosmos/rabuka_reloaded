@@ -24,13 +24,11 @@ static void look_pool_reset(LookPool *pool, int owner, const char *origin)
              origin && *origin ? origin : "deck_top");
 }
 
-/* rb_order_prompt_begin lives in src/ability/choice.c: it is the SHARED body of BOTH
- * deck-order producers (Rust move/mod.rs:2896-2927 for move_cards, and
- * move/mod.rs:3127-3157 for the look_and_select Finalize arm), reached through
- * rb_move_handle_order_selection -> choice.rs:2984-3055. Declared locally rather
- * than via rabuka.h, which is another owner's file. */
-extern int rb_order_prompt_begin(GameState *g, int actor, const int *cards, int n,
-                                int reverse_pool);
+/* rb_order_prompt_begin lives in src/ability/choice/choice_position.c: it is the
+ * SHARED body of BOTH deck-order producers (Rust move/mod.rs:2896-2927 for
+ * move_cards, and move/mod.rs:3127-3157 for the look_and_select Finalize arm),
+ * reached through rb_move_handle_order_selection -> choice.rs:2984-3055.
+ * Declared in include/rabuka_internal.h. */
 
 void rb_look_clear(GameState *g, int pl)
 {

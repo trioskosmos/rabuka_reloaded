@@ -8,9 +8,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
-/* Defined in core/game_state_abilities.c (not exported in rabuka.h): the
-   ability master seat, entry player_id first then activating-card owner. */
-extern int rb_resolve_master_id(const GameState *g);
+/* rb_resolve_master_id is declared in include/rabuka_internal.h. */
 /* ── Resolver-local state (mirrors AbilityResolver fields not in GameState) ──
    Deferred sub-costs live in GameState::queue (owned deep clones) so they
    survive across choice pauses and cannot dangle when the caller's tree is
