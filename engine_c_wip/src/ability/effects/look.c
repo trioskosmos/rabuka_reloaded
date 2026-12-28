@@ -521,13 +521,18 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
         for (int i = 0; i < g->n_revealed && n_matching < RB_MAX_ZONE; i++)
             if (look_select_matches(g, e, g->revealed_cards[i]))
                 matching[n_matching++] = i;
-        if (n_matching == 0) return;
+        /* look.rs:998-1027: the revealed_cards select always builds the
+           Choice; max_select = available for optional/any_number else
+           count.min(available), allow_skip = optional || any_number ||
+           available == 0. Returning early on zero matches skipped the
+           skippable SelectCard:0 prompt entirely (maki_bp6 no-μ's). */
         int any_number = look_bool(e, "any_number");
-        if (any_number) cnt = n_matching;
+        int optional = e->is_optional || look_bool(e, "max");
+        if (optional || any_number) cnt = n_matching;
         else if (cnt > n_matching) cnt = n_matching;
-        if (cnt <= 0) return;
+        int allow_skip = (optional || any_number || n_matching == 0) ? 1 : 0;
         rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, "revealed_cards", ctype, cnt,
-                       (e->is_optional || look_bool(e, "max")) ? 1 : 0, NULL);
+                       allow_skip, NULL);
         rb_queue_pause_for_choice(g, &g->queue.pending);
         g->queue.pending.n_filtered_indices = n_matching;
         for (int i = 0; i < n_matching; i++)
