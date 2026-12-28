@@ -167,7 +167,7 @@ void test_game_new(TestGame *tg){
         must be written explicitly. */
      for (int p = 0; p < 2; p++) tg->state.baton_last_vacated_area[p] = -1;
      /* Option<i16> = None. memset leaves 0 and 0 is a legal card index. */
-     tg->state.queue.pending_success_replacement_card_id = -1;
+     tg->state.pending_success_replacement_card_id = -1;
 }
 
 

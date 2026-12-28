@@ -124,8 +124,6 @@ void rb_queue_init(RbAbilityQueue *q) {
     memset(q, 0, sizeof(*q));
     q->state = RB_QUEUE_IDLE;
     q->selected_heart_color = -1;
-    /* Option<i16> = None; 0 is a legal card index. */
-    q->pending_success_replacement_card_id = -1;
 }
 
 static int entry_pending_reserve(RbQueueEntry *e, int need) {
@@ -245,9 +243,6 @@ void rb_queue_clear(RbAbilityQueue *q) {
     memset(q, 0, sizeof(*q));
     q->state = RB_QUEUE_IDLE;
     q->selected_heart_color = -1;
-    /* core/game_state/mod.rs:433-434 -- concede also clears
-     * `pending_success_replacement_card_id`, and this memset is that clear. */
-    q->pending_success_replacement_card_id = -1;
     /* 0 is a REAL entry index, so the "none" sentinel must be written after the
        memset, never left to it. */
     q->sel_owner = -1;
@@ -1003,7 +998,7 @@ void rb_queue_pause_for_choice(GameState *g, const RbChoice *choice) {
    except 9.7.3.1.1, where an optional cost may be declined. */
 void rb_queue_pause_for_auto_ability_choice(GameState *g, const RbChoice *choice) {
     if (!g || !choice) return;
-    g->queue.snapshot_requested = 1;
+    rb_resolver_set_snapshot_requested(g, 1);
     g->queue.pending = *choice;
     g->queue.has_pending = 1;
     g->queue.auto_ability = 1;

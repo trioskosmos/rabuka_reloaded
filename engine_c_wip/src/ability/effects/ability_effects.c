@@ -300,7 +300,7 @@ int rb_translated_execute_invalidate_ability(GameState *g, int actor,
         int card_id = g->activating_card;
         int ok = rb_try_add_ability_invalidation(g, card_id, trigger, duration);
         /* ability_ops.rs:662 last_action_result = Some((action, succeeded)) */
-        g->queue.last_action_result = ok ? 1 : 2;
+        rb_resolver_set_last_action_result(g, ok ? 1 : 2);
         return ok;
     }
 
@@ -321,7 +321,7 @@ int rb_translated_execute_invalidate_ability(GameState *g, int actor,
         positions[count] = i;
         count++;
     }
-    if (count == 0) { g->queue.last_action_result = 2; return 0; }
+    if (count == 0) { rb_resolver_set_last_action_result(g, 2); return 0; }
     int selected = -1;
     if (g->n_selected_cards > 0) {
         selected = g->selected_cards[0];
@@ -370,7 +370,7 @@ int rb_translated_execute_invalidate_ability(GameState *g, int actor,
         success = rb_try_add_ability_invalidation(g, selected, trigger, duration);
     }
     g->n_selected_cards = 0;
-    g->queue.last_action_result = success ? 1 : 2;
+    rb_resolver_set_last_action_result(g, success ? 1 : 2);
     return success;
 }
 

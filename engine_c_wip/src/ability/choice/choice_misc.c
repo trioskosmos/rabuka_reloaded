@@ -101,7 +101,7 @@ void rb_resolver_handle_energy_zone_selection(GameState *g, int actor, const int
 void rb_resolver_handle_number_selection(GameState *g, int selected)
 {
     if (!g) return;
-    g->queue.choice_result = selected;
+    rb_resolver_set_choice_result(g, selected);
     /* The prompt's options are 1..=max_cost then 67 (draw.rs
        execute_select_number: index i < max_cost names i+1), and Rust stores the
        chosen STRING as the entry's conditional_choice (compound.rs:989-1016
@@ -132,7 +132,7 @@ void rb_resolver_handle_number_selection(GameState *g, int selected)
 void rb_resolver_handle_auto_ability_selection(GameState *g, int selected)
 {
     if (!g) return;
-    g->queue.choice_result = selected;
+    rb_resolver_set_choice_result(g, selected);
     /* The option list is NOT aligned with queue indices: rb_emit_auto_
        ability_choice records each option's real queue index in
        auto_option_queue_index, and cur is forced to 0 for the park. The old

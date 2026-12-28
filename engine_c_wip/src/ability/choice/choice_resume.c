@@ -938,7 +938,7 @@ static int choice_mode_position(RbResumeCtx *c)
                                              selected_idx, cont, cont_from);
     } else if (!was_skip && eff) {
         rb_resolver_set_active(g, 1);
-        g->queue.choice_result = selected_idx;
+        rb_resolver_set_choice_result(g, selected_idx);
         rb_resume_position_change(g, actor, eff, host, selected_idx);
         rb_resolver_set_active(g, 0);
     }
@@ -1517,7 +1517,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         }
         return 1;
     }
-    g->queue.choice_result = selected_idx;   /* record the player's pick (select_number etc.) */
+    rb_resolver_set_choice_result(g, selected_idx);   /* record the player's pick (select_number etc.) */
     /* Heart-color choice (draw.rs::execute_select_heart_color): map the picked
         option index back to a color so the following gain_resource consumes it. */
     if (g->queue.pending.kind == RB_CHOICE_SELECT_HEART_COLOR && !was_skip) {
@@ -1647,8 +1647,8 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
          * producer raised target="success_replacement" without stamping the slot,
          * which is not a shape this tree has; it keeps the pre-fix behaviour for
          * it rather than silently replacing card 0. */
-        int replaced_card_id = g->queue.pending_success_replacement_card_id;
-        g->queue.pending_success_replacement_card_id = -1;   /* Option::take() */
+        int replaced_card_id = g->pending_success_replacement_card_id;
+        g->pending_success_replacement_card_id = -1;   /* Option::take() */
         if (replaced_card_id < 0) replaced_card_id = host;
         rb_handle_success_replacement_choice(g, pl, replaced_card_id, physical_index, !was_skip);
         if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)

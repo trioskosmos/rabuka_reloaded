@@ -439,6 +439,9 @@ int rb_gsc_concede(GameState *g, int player_id) {
                                              : (g->first_attacker == 0);
     g->winner = opponent_is_first ? g->first_attacker : g->second_attacker;
     rb_queue_clear(&g->queue);
+    /* core/game_state/mod.rs:433-434 -- concede also clears
+       pending_success_replacement_card_id. */
+    g->pending_success_replacement_card_id = -1;
     return 1;
 }
 
@@ -447,6 +450,7 @@ int rb_gsc_concede_both(GameState *g) {
     if (!rb_gsc_reject_if_ended(g)) return 0;
     g->winner = 2;                                       /* GameResult::Draw */
     rb_queue_clear(&g->queue);
+    g->pending_success_replacement_card_id = -1;
     return 1;
 }
 

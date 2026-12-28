@@ -736,17 +736,14 @@ int rb_setup_stage_area_from_parameters(const RbSetupAction *a) {
  * opponent's seat" — the old `player_id ^ 1`.
  *
  * THE TWO "MISSING" WRITES ARE NOT MISSING — they have no C representation.
- * mod.rs:433-434 also clears `pending_success_replacement_card_id` /
- * `_player_id`. engine_c_wip's GameState has NEITHER field (grep over the whole
- * tree: zero hits outside Rust), because this port never ported Rust's
- * out-of-band note: live.c:1000 rb_try_create_success_replacement_choice folds
- * it straight into the parked choice (`target == "success_replacement"`,
- * consumed at choice.c:4643). Conceding therefore has to drop THAT, and it does:
- * rb_gsc_concede calls rb_queue_clear(&g->queue), which memsets the whole queue
- * — g->queue.pending, g->queue.has_pending, g->queue.deferred and every parked
- * entry — i.e. Rust's `entries.clear(); state = Idle; current_index = 0` plus the
- * dropped WaitingForChoice variant. XREQ (rabuka.h owner) only if someone
- * reintroduces the Rust's separate fields; nothing else is needed. */
+ * mod.rs:433-434 also clears `pending_success_replacement_card_id` (C now has
+ * GameState.pending_success_replacement_card_id, cleared explicitly in
+ * rb_gsc_concede / rb_gsc_concede_both) and `_player_id` (still no C
+ * representation). The parked choice (`target == "success_replacement"`) is
+ * dropped by rb_queue_clear(&g->queue), which memsets the whole queue —
+ * g->queue.pending, g->queue.has_pending, g->queue.deferred and every parked
+ * entry — i.e. Rust's `entries.clear(); state = Idle; current_index = 0` plus
+ * the dropped WaitingForChoice variant. */
 int rb_setup_concede(GameState *g, int player_id) {
     if (!g) return 0;
     if (player_id < 0 || player_id > 1) return 0;   /* Err("Invalid player seat") */

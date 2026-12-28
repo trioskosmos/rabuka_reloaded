@@ -129,9 +129,9 @@ static    TestGame game;
 static void pending_choice_requests_snapshot(void) {
 static    TestGame game;
     test_game_new(&game);
-    game.state.queue.snapshot_requested = 0;
+    rb_resolver_set_snapshot_requested(&game.state, 0);
     rb_resolver_store_pending_choice(&game.state);
-    CHECK_EQ(game.state.queue.snapshot_requested, 1,
+    CHECK_EQ(rb_resolver_snapshot_requested(&game.state), 1,
              "Pending choice requests a boundary snapshot");
 }
 

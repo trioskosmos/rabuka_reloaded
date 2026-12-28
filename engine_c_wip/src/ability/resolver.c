@@ -417,6 +417,30 @@ void rb_resolver_set_target_selection_eff(GameState *g, AbilityEffect *eff) {
     RbResolverState *r = rb_cur_resolver(g);
     if (r) r->in_flight.target_selection_eff = eff;
 }
+int rb_resolver_last_action_result(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->carried.last_action_result : 0;
+}
+void rb_resolver_set_last_action_result(GameState *g, int v) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->carried.last_action_result = v;
+}
+int rb_resolver_choice_result(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->carried.choice_result : 0;
+}
+void rb_resolver_set_choice_result(GameState *g, int v) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->carried.choice_result = v;
+}
+int rb_resolver_snapshot_requested(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->carried.snapshot_requested : 0;
+}
+void rb_resolver_set_snapshot_requested(GameState *g, int v) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->carried.snapshot_requested = v;
+}
 int rb_resolver_resume_host(const GameState *g) {
     RbResolverState *r = rb_cur_resolver((GameState *)g);
     return r ? r->in_flight.resume_host : 0;
@@ -857,7 +881,7 @@ void rb_resolver_store_condition_verdict(GameState *g, int actor, const char *co
 void rb_resolver_store_pending_choice(GameState *g) {
     if (!g) return;
     g->queue.has_pending = 1;
-    g->queue.snapshot_requested = 1;
+    rb_resolver_set_snapshot_requested(g, 1);
     g->queue.state = RB_QUEUE_AWAITING_CHOICE;
     /* Rust Carried.last_offered_sig (resolver.rs:996-999): the dedup signature
        lives on the resolver, not in file-static storage. */

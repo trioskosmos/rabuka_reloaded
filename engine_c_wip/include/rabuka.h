@@ -1836,6 +1836,11 @@ typedef struct RbResolverCarried {
     int8_t  has_last_offered_sig;
     int8_t  last_move_moved_any; /* -1 none, 0 false, 1 true */
     int     last_action_result;
+    /* Player's numeric pick recorded for the resumed node (was
+       RbAbilityQueue.choice_result shared scratch), and the boundary-snapshot
+       request flag raised by store_pending_choice (was queue.snapshot_requested). */
+    int     choice_result;
+    int     snapshot_requested;
     RbFormationSlot formation_plan[RB_STAGE_SIZE];
     int16_t same_unit_paid;
     int16_t n_formation_plan;
@@ -1961,6 +1966,12 @@ AbilityEffect     *rb_resolver_deferred_eff(const struct GameState *g);
 void               rb_resolver_set_deferred_eff(struct GameState *g, AbilityEffect *eff);
 AbilityEffect     *rb_resolver_target_selection_eff(const struct GameState *g);
 void               rb_resolver_set_target_selection_eff(struct GameState *g, AbilityEffect *eff);
+int                rb_resolver_last_action_result(const struct GameState *g);
+void               rb_resolver_set_last_action_result(struct GameState *g, int v);
+int                rb_resolver_choice_result(const struct GameState *g);
+void               rb_resolver_set_choice_result(struct GameState *g, int v);
+int                rb_resolver_snapshot_requested(const struct GameState *g);
+void               rb_resolver_set_snapshot_requested(struct GameState *g, int v);
 int                rb_resolver_resume_host(const struct GameState *g);
 void               rb_resolver_set_resume_host(struct GameState *g, int host);
 
@@ -2240,13 +2251,13 @@ typedef struct RbChoiceBuilder {
 typedef struct {
     RbChoice pending;
     int      has_pending;      /* 1 if choice is waiting for player input */
-    int      snapshot_requested;
+    /* snapshot_requested moved into RbResolverState.carried
+       (rb_resolver_snapshot_requested / rb_resolver_set_snapshot_requested). */
     int      actor;            /* player who must answer (0/1) */
     /* deferred effect continuation moved into RbResolverState.in_flight
        (rb_resolver_deferred_eff / rb_resolver_set_deferred_eff). */
     RbQueueEntry entries[RB_QUEUE_DEPTH];
     int      n_entries;
-    int      pending_actions_n;    /* count of pending sequential actions */
     int      cur;              /* index of current entry being resolved */
     int      *use_keys;
     int      *use_counts;
@@ -2260,26 +2271,16 @@ typedef struct {
     /* resume_eff / resume_host moved into RbResolverState.in_flight
        (per-entry ownership) from these shared queue scratch fields. */
     /* resume_actor moved into RbResolverState.session.actor (per-entry). */
-    /* DEDICATED slot for the success-zone replacement card, added 2026-10-05.
-     *
-     * Rust keeps it in its own field: set at `turn/actions/mod.rs:894` (`.take()`)
-     * and `turn/live.rs:1761`. The C instead overloaded the SHARED `resume_host`
-     * (`live.c:1638`), and that slot is clobbered between the prompt being raised
-     * and the answer arriving — measured on the corpus as 7 of 13 prompt/result
-     * pairs carrying `prompt_original=293` but `result_original=494`. The
-     * replacement therefore read the wrong card, which is
-     * "CROSSROADS is in the waitroom (replaced)" in `parity_zone_source`.
-     *
-     * This mirrors Rust rather than fixing the symptom. -1 is the "no pending
-     * replacement" sentinel; use `>= 0` to test it, because 0 is a legal card
-     * index. APPENDED — never inserted (see the field-order note above). */
-    int      pending_success_replacement_card_id;   /* -1 = none */
+    /* DEDICATED slot for the success-zone replacement card (added 2026-10-05
+       as a queue field) MOVED to GameState.pending_success_replacement_card_id:
+       it mirrors a Rust GameState field, not queue scratch. */
     /* resume_is_select / resume_active moved into RbResolverState.session
        (per-entry ownership) from these shared queue scratch fields. */
     int      auto_ability;     /* 1 if pending choice is an auto-ability (drainable) */
     /* The continuation route lives on RbChoice.resume_route (pending choice
        ownership); no resolver/queue scratch mode remains. */
-    int      choice_result;    /* selected index stored for the resumed node */
+    /* choice_result moved into RbResolverState.carried
+       (rb_resolver_choice_result / rb_resolver_set_choice_result). */
     /* R3e: select/active continuation flags live on
        RbResolverState.session (see rb_resolver_is_select/active). */
     /* selection filter snapshot (mirrors SelectionContext group/heart filter) —
@@ -2303,7 +2304,8 @@ typedef struct {
         re-executing the effect (which would re-emit the gate → infinite loop). */
     /* Optional-draw gate continuation moved into RbResolverState.draw
        (per-entry ownership) from these shared queue scratch fields. */
-    int      just_completed_ability_key; /* (card_id<<16)|ability_idx of last completed ability (prevents re-trigger) */
+    /* (dead `just_completed_ability_key` copy DELETED: the live field is
+       GameState.just_completed_ability_key; this one had 0 readers.) */
     /* pending sequential-action storage (ability_queue.rs entry continuations):
        owned deep clones parked across a pause; rb_queue_resume_pending_actions
        executes and frees them. Dynamic owned vector (no fixed capacity). */
@@ -2334,7 +2336,8 @@ typedef struct {
        Placed here -- in what is otherwise alignment padding before the pointer
        array below -- so this APPEND does not move the pinned sizeof(GameState)
        that harness_self A4 guards. */
-    int last_action_result;
+    /* last_action_result moved into RbResolverState.carried
+       (rb_resolver_last_action_result / rb_resolver_set_last_action_result). */
     /* deferred sub-costs of a sequential cost (cost.rs pay_deferred_costs):
        owned deep clones parked until the player confirms the choice gate.
        Dynamic owned vector (no fixed capacity). */
@@ -3561,6 +3564,9 @@ typedef struct GameState {
     AbilityEffect **detached_trees;
     int      n_detached_trees;
     int      cap_detached_trees;
+    /* Rust GameState.pending_success_replacement_card_id: Option<i16>, -1 =
+       None. Moved off RbAbilityQueue (it is match state, not queue scratch). */
+    int      pending_success_replacement_card_id;
 } GameState;
 
 /* Packed access to GameState.state_change_from/to (1 bit per card). The

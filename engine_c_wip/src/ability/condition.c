@@ -1036,7 +1036,7 @@ int eval_condition_inner_host(const RbCondCtx *ctx, const Condition *c) {
                    invalidate_ability (2 nodes), which is what this latch
                    records. */
                 r = (!strcmp(aref, "invalidate_ability") &&
-                     g->queue.last_action_result == 1) ? 1 : 0;
+                     rb_resolver_last_action_result(g) == 1) ? 1 : 0;
             } else {
                 r = 1;
             }

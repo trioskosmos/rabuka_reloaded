@@ -238,7 +238,7 @@ static void row_b(void) {
        must reset the pending choice's owned route back to DIRECT. */
     tg.state.queue.pending.resume_route = RB_RESUME_KEEP_SHUFFLE;
     rb_resolver_handle_number_selection(&tg.state, 7);
-    ckeq(tg.state.queue.choice_result, 7, "B4 number selection records the answer");
+    ckeq(rb_resolver_choice_result(&tg.state), 7, "B4 number selection records the answer");
     ck(!rb_has_pending_choice(&tg.state), "B5 number selection leaves no prompt", "");
     ckeq((int)tg.state.queue.pending.resume_route, RB_RESUME_DIRECT,
          "B6 number selection clears the pending choice resume route");

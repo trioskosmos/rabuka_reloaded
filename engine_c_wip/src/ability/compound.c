@@ -1117,7 +1117,7 @@ int rb_compound_handle_choice_string_store(GameState *g, int actor, const char *
     if(idx > 0 && idx <= n_options && options){
         const char *val = options[idx - 1];
         if(val){
-            g->queue.choice_result = idx - 1;
+            rb_resolver_set_choice_result(g, idx - 1);
             rb_resolver_set_draw_ctype(g, val);
             if(g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries){
                 /* choice_result already stores the index; the value string
