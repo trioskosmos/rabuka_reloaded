@@ -208,10 +208,10 @@ than adding wave numbers.
 
 Sequencing constraints:
 
-- **Wait for Track F (dynamic selection/continuation storage) to land first**
-  before Wave 1/2 code changes: Track F rewrites the exact selection/resume
-  structures those waves touch, and merging it after divergence edits would be
-  expensive. Wave 0 (attribution tooling) is independent and can run during F.
+- **Track F (dynamic selection/continuation storage) landed at `985a3a5d`**
+  (`0e6b98e6` + `985a3a5d`, `report_trackF` parity unchanged, C gate 60/0).
+  Wave 0 attribution tooling landed at `5ab77283`; Wave 1 can start from
+  `985a3a5d`. Keep Wave 1/2 edits incremental and gate each with full parity.
 - Within a wave, one work package fixes a shared capability and adds
   behavioural tests covering every filter operand in that family. No per-card
   branches, no test weakening, no `SYNC`/queue-import-to-PASS shortcuts.
