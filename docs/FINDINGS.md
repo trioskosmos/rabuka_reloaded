@@ -55,10 +55,10 @@ The Q288/Q289 row that claimed no exercisable card pair was
 
 ### Closed rows
 
-_Closed-incident write-ups were archived to
-[archive/FINDINGS_CLOSED.md](archive/FINDINGS_CLOSED.md) on 2026-12-12
-(P11) to keep this ledger navigable. Search that file by ID/keyword;
-status remains here. Archived section headings:
+_Closed-incident write-ups were archived on 2026-12-12
+(P11) to keep this ledger navigable; that archive file was later trimmed in the
+docs cleanup commit `457a2d1a`. Search git history or commit `457a2d1a^` by
+ID/keyword; status remains here. Archived section headings:_
 
 - Closed rows
 - 「エネルギーカード1枚」 swept EVERY energy under the member (FOUND BY THE TRIGGER-GAP AUDIT, FIXED 2026-12-08)

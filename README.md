@@ -11,7 +11,7 @@ A certain school idol collectible card game engine, AI, and web UI — built in 
 ## Features
 
 - **Full game rules engine** — all phases (Active, Energy, Draw, Main, Live), all card types, full zone system (hand, stage, deck, waitroom, energy zone, etc.)
-- **3,008 real cards** with **1,143 unique abilities** compiled from Japanese card text via a Python extraction pipeline, verified by **6,113 behavioral tests** (`cargo test --tests`, measured 2026-12-17)
+- **3,008 real cards** with **1,143 unique abilities** compiled from Japanese card text via a Python extraction pipeline, verified by **6,531 behavioral tests** (`cargo test --tests`, measured 2026-12-28)
 - **Custom bytecode VM** — compiles abilities into compressed binary opcodes (~34 KB compressed), enabling console targets with <1MB RAM
 - **Mathematical + Search AI (`v15` / `v18`)** — exact hypergeometric Live-Set solver, transposition-deduped Main DAG, baked ID-free pairwise residual MLP (`models/pair_residual_v2.bin`), and fair-determinization CRN rollouts. See **[HANDOFF_ML.md](HANDOFF_ML.md)** for GPU training & benchmarking.
 - **Web UI** — full game board, card browser, deck converter, interactive tutorial, multiplayer via SSE + chat, QR code deck sharing, i18n
@@ -37,7 +37,7 @@ Modern/mid-RAM platforms run the canonical **Rust** engine. For retro consoles w
 
 **No Rust/LLVM target (C-only territory):** SNES (5A22), Mega Drive/Genesis (68000, 64 KB — early linker/skeleton under `engine_c_wip/platforms/genesis/`, requires deeper RAM redesign), Atari Jaguar (68000, native C port under `platforms/jaguar/`). Portability analysis for 15+ consoles at [engine/PORTS.md](engine/PORTS.md).
 
-**Removed Rust ports:** the old Rust Wii, PlayStation 1, and CD-i platform directories were deleted on 2026-12-16 (see [docs/POST_TECH_DEBT.md](docs/POST_TECH_DEBT.md), Batch A/B4); CD-i later returned as a native C port under `engine_c_wip/platforms/cdi/`.
+**Removed Rust ports:** the old Rust Wii, PlayStation 1, and CD-i platform directories were deleted on 2026-12-16; CD-i later returned as a native C port under `engine_c_wip/platforms/cdi/`.
 
 ### Free Multiplayer Hosting (Zero Cost)
 
@@ -70,7 +70,7 @@ cargo run --release
 cargo run --release --features server -- web-server
 # → Open http://127.0.0.1:8080
 
-# Run all ~6,113 tests (every test target)
+# Run all 6,531 tests (every test target)
 cargo test --tests
 
 # Run the canonical 6-deck paired bot benchmark (see HANDOFF_ML.md)
@@ -167,7 +167,7 @@ Console build scripts are provided (each lives in its platform folder): `platfor
 
 The engine targets retro consoles with as little as 288 KB (GBA) and 2 MB (PS1). A bytecode VM and struct compaction have reduced runtime RAM from ~3 MB to ~130-170 KB, enabling full game flow on both platforms.
 
-For the current memory/bytecode optimization state, see [docs/PERF_ENGINE_COMBINED.md](docs/PERF_ENGINE_COMBINED.md) §8.
+For the current memory/bytecode optimization state and RAM strategy, see [docs/C_PORT_MASTER_PLAN.md](docs/C_PORT_MASTER_PLAN.md).
 
 ## Testing
 
@@ -203,10 +203,9 @@ Open items are tracked in the canonical ledger, [docs/FINDINGS.md](docs/FINDINGS
 | [engine/PORTS.md](engine/PORTS.md) | 450-line console port feasibility analysis for 15+ consoles |
 | [platforms/gba/output/GBA_PORT_NOTES.md](platforms/gba/output/GBA_PORT_NOTES.md) | GBA port build/toolchain + object-text rendering + VRAM crash fix |
 | [engine/3DS_CROSS_COMPILE_GUIDE.md](engine/3DS_CROSS_COMPILE_GUIDE.md) | 3DS porting guide, plan, and progress |
-| [docs/PERF_ENGINE_COMBINED.md](docs/PERF_ENGINE_COMBINED.md) | The single engine-performance document: measurement contract, landed work, parallelism, RAM |
+| [docs/DIVERGENCE_BURNDOWN_PLAN.md](docs/DIVERGENCE_BURNDOWN_PLAN.md) | Stage 3 measured divergence breakdown and wave plan |
 | [docs/ADDING_AN_EXPANSION.md](docs/ADDING_AN_EXPANSION.md) | **Start here for card data.** The field mapping, the three heart palettes, and the one command that regenerates everything (`cards/refresh.py`) |
 | [docs/FINDINGS.md](docs/FINDINGS.md) | Canonical defects ledger — the status authority every audit doc defers to |
-| [docs/ABILITY_PIPELINE.md](docs/ABILITY_PIPELINE.md) | Historical: the 2026-09 architecture review and migration plan (paths predate the `core/card/` split) |
 | [engine/tests/WRITING_TESTS.md](engine/tests/WRITING_TESTS.md) | 530-line guide for writing card tests |
 | [cards/ABILITY_DOCUMENTATION.md](cards/ABILITY_DOCUMENTATION.md) | Ability system reference |
 | [ai_design/rabuka_bot_design.md](ai_design/rabuka_bot_design.md) | Consolidated neural architecture and bot design |

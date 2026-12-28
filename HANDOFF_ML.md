@@ -132,4 +132,4 @@ The active learned model is an **ID-free 48-feature MLP** (`48 -> 64 ReLU -> 32 
   python3 cards/test_inventory.py
   cd engine && cargo test --tests
   ```
-- **Architecture docs:** [docs/MATH_SOLVER_DESIGN.md](docs/MATH_SOLVER_DESIGN.md), [docs/V15_GAP_WORKLIST.md](docs/V15_GAP_WORKLIST.md), [docs/BOT_STRATEGY.md](docs/BOT_STRATEGY.md), [docs/README.md](docs/README.md).
+- **Architecture docs:** [docs/README.md](docs/README.md) is the docs index; the older `MATH_SOLVER_DESIGN.md`, `V15_GAP_WORKLIST.md` and `BOT_STRATEGY.md` were removed in the docs cleanup (search git history or archive notes).

@@ -2,8 +2,7 @@
 
 Dated snapshot. Goal: make the C engine (`engine_c_wip`) genuinely **playable by a
 human in an emulator** on a Philips CD-i (Mono-I), using the user's BIOS. Companion
-docs: [CDI_FEASIBILITY.md](CDI_FEASIBILITY.md) (RAM/feasibility history),
-[docs/C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md) (canonical C-port plan).
+docs: [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md) (canonical C-port plan).
 
 ---
 
