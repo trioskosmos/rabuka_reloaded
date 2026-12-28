@@ -395,7 +395,7 @@ static int eff_distinct_any(const AbilityEffect *e){
    again; the single runner rb_queue_resume_pending_actions consumes it. */
 static void save_remaining(GameState *g, AbilityEffect **remaining, int n_remaining){
     if(!g||!remaining||n_remaining<=0) return;
-    if(getenv("RB_TRACE_PENDING")) {
+    if(rb_debug_enabled("RB_TRACE_PENDING")) {
         fprintf(stderr, "[SAVE_REMAINING] n=%d:", n_remaining);
         for(int i = 0; i < n_remaining; i++)
             fprintf(stderr, " [%d]%s(t=%s,c=%d)", i,
@@ -464,7 +464,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
        no effect (and asks for no choice). */
     if(eff->has_condition && eff->condition){
         int passed = rb_eval_condition_for_host(g,actor,host_cid,eff->condition);
-        if(getenv("RB_MOVE_DEBUG"))
+        if(rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[SEQ_TOP_GATE] host=%d passed=%d act=%d bt_cnt=%d bt_arr=%d bt_rep=%d\n",
                     host_cid, passed, g->activating_card, g->baton_touch_count_p1,
                     g->baton_touch_arriving_card_id, g->baton_touch_replaced_member_id);
@@ -474,7 +474,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
         /* log::debug!("Further conditional effect ...") */
     }
     int n = eff->n_child;
-    if(getenv("RB_MOVE_DEBUG")){
+    if(rb_debug_enabled("RB_MOVE_DEBUG")){
         fprintf(stderr, "[SEQ_SHAPE] eff=%p host=%d has_cond=%d n_child=%d pu=%d puc=%d:", (void*)eff, host_cid, eff->has_condition, n, eff->per_unit, eff->per_unit_count);
         for(int k=0;k<n;k++)
             fprintf(stderr, " [%d]%s(cond=%d,opt=%d)", k,
@@ -528,7 +528,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                     int passed;
                     if(hit) passed=cached;
                     else { passed = rb_eval_condition_for_host(g,actor,host_cid,cond); rb_store_condition_verdict(g,cond,passed); }
-                    if(getenv("RB_MOVE_DEBUG"))
+                    if(rb_debug_enabled("RB_MOVE_DEBUG"))
                         fprintf(stderr, "[SEQ_CHILD_COND] action=%s host=%d hit=%d passed=%d act=%d\n",
                                 rb_effect_action_str(action) ? rb_effect_action_str(action) : "-", host_cid, hit, passed, g->activating_card);
                     if(!action->is_optional) condition_failed = passed?0:1;
@@ -554,7 +554,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                 if((!pu||!*pu) && ((eff_pu && *eff_pu) || eff->per_unit)){
                     if(eff_pu && *eff_pu) rb_effect_set_extra(action_to_execute,"per_unit",eff_pu);
                     if(eff->per_unit) action_to_execute->per_unit = eff->per_unit;
-                    if(getenv("RB_MOVE_DEBUG"))
+                    if(rb_debug_enabled("RB_MOVE_DEBUG"))
                         fprintf(stderr, "[PU_INH] act=%s pu_in=%s eff_pu=%s eff_field=%d -> %d\n",
                                 rb_effect_action_str(action) ? rb_effect_action_str(action) : "-", pu ? pu : "-",
                                 eff_pu ? eff_pu : "-", eff->per_unit, action_to_execute->per_unit);
@@ -633,7 +633,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
             }
             int moved_before = g->n_recently_moved;
             int selected_before = g->n_selected_cards;
-            if(getenv("RB_MOVE_DEBUG"))
+            if(rb_debug_enabled("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[SEQ_STEP] rep=%d i=%d/%d action=%s host=%d pu=%d puc=%d\n",
                         rep, i, n, rb_effect_action_str(action) ? rb_effect_action_str(action) : "-", host_cid,
                         action_to_execute->per_unit, action_to_execute->per_unit_count);
@@ -714,7 +714,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                 if(n_remaining>0){
                     save_remaining(g, remaining_buf, n_remaining);
                 }
-                if (getenv("RB_TRACE_PARK")) {
+                if (rb_debug_enabled("RB_TRACE_PARK")) {
                     int pool = -1;
                     for (int k = 0; k < g->seq_keep.n; k++)
                         if (g->seq_keep.slots[k].slot == eff) { pool = k; break; }
@@ -778,7 +778,7 @@ int rb_compound_conditional_alternative(GameState *g, int actor, const AbilityEf
     (void)branch;
     int has_primary = (eff->primary_effect != NULL);
     int has_alt = (eff->alternative_effect != NULL);
-    if (getenv("RB_MOVE_DEBUG") && has_primary && has_alt)
+    if (rb_debug_enabled("RB_MOVE_DEBUG") && has_primary && has_alt)
         fprintf(stderr, "[COND_ALT] cond=%d altcond=%d\n",
                 eff->condition ? rb_eval_condition_for_host(g, actor, host_cid, eff->condition) : -1,
                 eff->alternative_condition ? rb_eval_condition_for_host(g, actor, host_cid, eff->alternative_condition) : -1);
@@ -825,7 +825,7 @@ int rb_compound_conditional_alternative(GameState *g, int actor, const AbilityEf
 
 /* ── conditional_on_result: faithful (compound.rs:805-866) ── */
 int rb_compound_conditional_on_result(GameState *g, int actor, const AbilityEffect *eff, int host_cid){
-    if (getenv("RB_TRACE_PENDING"))
+    if (rb_debug_enabled("RB_TRACE_PENDING"))
         fprintf(stderr, "[COND_ON_ENTER] eff=%p action=%s primary=%p cond=%p\n",
                 (void *)eff, eff && rb_effect_action_str(eff) ? rb_effect_action_str(eff) : "-",
                 eff ? (void *)eff->primary_effect : NULL,
@@ -894,7 +894,7 @@ int rb_compound_conditional_on_result(GameState *g, int actor, const AbilityEffe
             AbilityEffect *rest[1];
             rest[0] = &finish;
             rb_queue_ensure_current_entry(g, actor == 0 ? "p1" : "p2");
-            if (getenv("RB_TRACE_PENDING")) {
+            if (rb_debug_enabled("RB_TRACE_PENDING")) {
                 int nb = (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
                              ? g->queue.entries[g->queue.cur].pending_actions_n : -1;
                 fprintf(stderr, "[COND_ON_REST] finish_action=%s finish_primary=%p cur=%d n_entries=%d list_before=%d\n",
@@ -910,7 +910,7 @@ int rb_compound_conditional_on_result(GameState *g, int actor, const AbilityEffe
                keeps the re-entry from parking another copy. Revisit only with
                the resolver-context rebuild. */
             rb_queue_extend_pending_actions(g, rest, 1);
-            if (getenv("RB_TRACE_PENDING") && g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+            if (rb_debug_enabled("RB_TRACE_PENDING") && g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
                 fprintf(stderr, "[COND_ON_REST] after: list=%d\n",
                         g->queue.entries[g->queue.cur].pending_actions_n);
 #ifdef RB_PROFILE_TIGHT
@@ -922,7 +922,7 @@ int rb_compound_conditional_on_result(GameState *g, int actor, const AbilityEffe
     /* Rule 9.3.2: the followup runs only when the result condition is met. */
     int cond_met = 1;
     if(saved.result_condition) cond_met = rb_eval_condition_for_host(g,actor,host_cid,saved.result_condition);
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[COND_ON_RESULT] host=%d cond=%p met=%d followup=%s those=%d recently=%d\n",
                 host_cid, (void *)saved.result_condition, cond_met,
                 saved.followup_action && rb_effect_action_str(saved.followup_action)
@@ -949,7 +949,7 @@ int rb_compound_conditional_on_optional(GameState *g, int actor, const AbilityEf
     const AbilityEffect *optional_action = eff ? eff->optional_action : NULL;
     const AbilityEffect *conditional_action = eff ? eff->conditional_action : NULL;
     int is_negation = eff ? eff->conditional_negation : 0;
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[COND_OPT_ENTER] opt=%p cond=%p neg=%d taken=%d entry_v=%d fallback=%d\n",
                 (void *)optional_action, (void *)conditional_action, is_negation, taken,
                 (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
@@ -988,7 +988,7 @@ int rb_compound_conditional_on_optional(GameState *g, int actor, const AbilityEf
             int opl = rb_resolve_target_player(g, otgt);
             int hand_len = (opl >= 0 && opl <= 1) ? g->p[opl].hand.n : g->p[actor].hand.n;
             if (need > 0 && hand_len < need) {
-                if (getenv("RB_MOVE_DEBUG"))
+                if (rb_debug_enabled("RB_MOVE_DEBUG"))
                     fprintf(stderr, "[COND_OPT_HAND_SHORT] need=%d hand=%d -- auto-skip\n",
                             need, hand_len);
                 return 1;
@@ -1004,7 +1004,7 @@ int rb_compound_conditional_on_optional(GameState *g, int actor, const AbilityEf
             dbg_v = v;
             if(v==0||v==1) result=v;
         }
-        if (getenv("RB_TRACE_PENDING"))
+        if (rb_debug_enabled("RB_TRACE_PENDING"))
             fprintf(stderr, "[COND_OPT_PROBE] cur=%d entry_v=%d fallback=%d result=%d\n",
                     cur, dbg_v, g->queue.last_optional_cost_result, result);
         /* Inline-path fallback: no entry carries the latch there, so the
@@ -1017,7 +1017,7 @@ int rb_compound_conditional_on_optional(GameState *g, int actor, const AbilityEf
         if(result==0||result==1){
             int chose_yes = (result==1);
             const AbilityEffect *cmd = route_conditional_branch_ptr(eff,chose_yes,is_negation);
-            fprintf(stderr, "[COND_OPT_BRANCH] result=%d cmd=%s those=%d\n", result,
+            RB_DEBUG_LOG("[COND_OPT_BRANCH] result=%d cmd=%s those=%d\n", result,
                     cmd && rb_effect_action_str(cmd) ? rb_effect_action_str(cmd) : "(null)",
                     rb_resolver_moved_count(g));
             if(cmd) rb_execute_effect_ex(g,actor,(AbilityEffect*)cmd,host_cid);
@@ -1029,7 +1029,7 @@ int rb_compound_conditional_on_optional(GameState *g, int actor, const AbilityEf
             return 1;
         }
         /* no result yet: emit choice (conditional_choice = Effect) */
-        fprintf(stderr, "[COND_OPT_EMIT] actor=%d cur=%d n=%d result=%d taken=%d optv=%d\n",
+        RB_DEBUG_LOG("[COND_OPT_EMIT] actor=%d cur=%d n=%d result=%d taken=%d optv=%d\n",
                 actor, cur, g->queue.n_entries, result, taken,
                 (cur >= 0 && cur < g->queue.n_entries)
                     ? g->queue.entries[cur].optional_cost_result : -99);

@@ -132,7 +132,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
         }
         int threshold = 1;
         rb_cond_int(c, RB_CF_COUNT, &threshold);
-        if (getenv("RB_COND_DEBUG"))
+        if (rb_debug_enabled("RB_COND_DEBUG"))
             fprintf(stderr, "[MOVED_COUNT] moved_n=%d matched=%d ct=%s op=%s thr=%d ids=[%d %d %d %d %d]\n",
                     moved_n, matched, mct ? mct : "(null)",
                     rb_cond_str(c, RB_CF_OPERATOR) ? rb_cond_str(c, RB_CF_OPERATOR) : "(null)", threshold,
@@ -260,7 +260,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
             }
             int thr = 1;
             rb_cond_int(c, RB_CF_COUNT, &thr);
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[COND_ACT_THIS_TURN] hist=%d member_only=%d n=%d thr=%d res=%d\n",
                         g->n_cards_activated_this_turn, filter_by_member, n, thr, n >= thr);
             return n >= thr;
@@ -359,7 +359,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
                 if (ov >= 0) { stage_override = ov; break; }
             }
         }
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[CARD_PROP] loc=%s n=%d ct=%s grp=%s prop=%s neg=%d\n",
                     loc ? loc : "-", pn, pct ? pct : "-", pgrp ? pgrp : "-",
                     prop ? prop : "-", pneg);
@@ -791,7 +791,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
             op = ">=";
         else if (!op)
             op = (cnt_thr == 0) ? "==" : ">=";
-        if (getenv("RB_MOVE_DEBUG") && resource_both_hand_or_energy(g, c))
+        if (rb_debug_enabled("RB_MOVE_DEBUG") && resource_both_hand_or_energy(g, c))
             fprintf(stderr, "[RES_BOTH] actual=%d op='%s' thr=%d\n",
                     actual, op ? op : "(null)", cnt_thr);
         /* card_count.rs:751-777 evaluate_card_count_comparison_target: when
@@ -847,7 +847,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
             }
             if (!dup) passed = 0;
         }
-        if (cond_truthy_field(c, "original_value") && getenv("RB_MOVE_DEBUG"))
+        if (cond_truthy_field(c, "original_value") && rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[ORIG_LOC] host=%d actual=%d op='%s' thr=%d passed=%d ct='%s' loc='%s' stage=[%d %d %d]\n",
                     host_cid, actual, op ? op : ">=", cnt_thr, passed,
                     ctype ? ctype : "-", loc ? loc : "-",

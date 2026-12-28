@@ -49,7 +49,7 @@ int rb_ability_matches_trigger(const Ability *ab, const char *trigger) {
    mark its own entries for exactly this reason. */
 void rb_record_ability_use(GameState *g, int cid, int idx) {
     if (!g) return;
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[USE_REC_G] g=%p q=%p use_turn=%d n_uses=%d\n", (void *)g,
                 (void *)&g->queue, g->queue.use_turn, g->queue.n_uses);
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries &&
@@ -516,7 +516,7 @@ int rb_can_place_card_in_zone(const GameState *g, int cid, const char *zone) {
         }
         rb_free_ability(&ab);
     }
-    if (getenv("RB_MOVE_DEBUG")) {
+    if (rb_debug_enabled("RB_MOVE_DEBUG")) {
         fprintf(stderr, "[CAN_PLACE_LEDGER] cid=%d zone=%s np=%d npe=%d\n",
                 cid, zone ? zone : "-", g->n_prohibition, g->n_prohibition_effects);
         for (int i = 0; i < g->n_prohibition; i++)
@@ -547,7 +547,7 @@ void rb_clear_movement_tracking(GameState *g) {
        and the batch it describes always die together. Keeping them here (and
        NOT at the start of every scan) is what stops a post-resolve re-scan of
        the same batch from enqueueing an identical ability twice. */
-    if (getenv("RB_MOVE_DEBUG") && g->n_batch_triggered_keys > 0)
+    if (rb_debug_enabled("RB_MOVE_DEBUG") && g->n_batch_triggered_keys > 0)
         fprintf(stderr, "[BATCH_KEY_CLEAR] movement tracking cleared n=%d\n",
                 g->n_batch_triggered_keys);
     g->n_batch_triggered_keys = 0;
@@ -755,7 +755,7 @@ static int rb_batch_key_record(GameState *g, int key) {
     int cap = (int)(sizeof(g->batch_triggered_keys) /
                     sizeof(g->batch_triggered_keys[0]));
     if (g->n_batch_triggered_keys >= cap) {
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr,
                     "[BATCH_KEY_OVERFLOW] cap=%d key=%d (card=%d ab=%d) NOT RECORDED "
                     "-- Rust this_batch_triggered_ability_ids is a SmallVec and keeps "
@@ -765,7 +765,7 @@ static int rb_batch_key_record(GameState *g, int key) {
         return 0;
     }
     g->batch_triggered_keys[g->n_batch_triggered_keys++] = key;
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[BATCH_KEY_RECORD] key=%d card=%d ab=%d n=%d\n",
                 key, key >> 16, key & 0xFFFF, g->n_batch_triggered_keys);
     return 1;
@@ -891,7 +891,7 @@ static int rb_queue_yell_ability(GameState *g, int pl, int cid, int ability_idx)
        evaluated on the scan; the resolution evaluates it. */
     int passes = mentions_revealed ? 1 : rb_can_activate_effect(g, pl, ab.effect, cid);
     g->activating_card = saved;
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[YELL_QUEUE] cid=%d ability=%d passes=%d occurred=%d revealed=%d\n",
                 cid, ability_idx, passes, g->yell_occurred, g->n_revealed);
     if (!passes) {
@@ -1102,7 +1102,7 @@ static int rb_trigger_instance_count(const int *moved_cards, int n_moved,
             if (!on_stage) continue;
             matched++;
         }
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[TRIGGER_MULT] state_change %s->%s matched=%d in batch of %d\n",
                     from, to, matched, g->n_recently_state_changed);
         return matched > 1 ? matched : 1;
@@ -1160,7 +1160,7 @@ static int rb_trigger_instance_count(const int *moved_cards, int n_moved,
         if (n_hc > 0 && !rb_card_matches_heart_colors(cid, hc_list, n_hc)) continue;
         matching++;
     }
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[TRIGGER_MULT] per_card_each_time=%d matched=%d in batch of %d\n",
                 per_card_each_time, matching, n_moved);
     if (matching <= 1) return matching;
@@ -1915,7 +1915,7 @@ const int16_t *rb_entry_trigger_moved_cards(const GameState *g, int *out_count) 
     if (!g || g->queue.cur < 0 || g->queue.cur >= g->queue.n_entries) return NULL;
     const RbQueueEntry *e = &g->queue.entries[g->queue.cur];
     int n = e->n_trigger_moved_cards;
-    if (getenv("RB_TRACE_PENDING"))
+    if (rb_debug_enabled("RB_TRACE_PENDING"))
         fprintf(stderr, "[SNAP_READ] cur=%d cid=%d n=%d started=%d\n", g->queue.cur,
                 e->card_id, n, e->effect_started);
     if (n <= 0) return NULL;
@@ -2029,7 +2029,7 @@ static void rb_build_ability_queue_entry(GameState *g, int card_id, int ability_
             e->trigger_appeared_cards[i] = g->recently_appeared[i];
         e->n_trigger_appeared_cards = n;
     }
-    if (getenv("RB_TRACE_PENDING"))
+    if (rb_debug_enabled("RB_TRACE_PENDING"))
         fprintf(stderr, "[SNAP_STAMP] entry=%d cid=%d n=%d first=%d na=%d\n", idx, card_id,
                 e->n_trigger_moved_cards,
                 e->n_trigger_moved_cards > 0 ? e->trigger_moved_cards[0] : -1,
@@ -2039,7 +2039,7 @@ static void rb_build_ability_queue_entry(GameState *g, int card_id, int ability_
         if (!strcmp(player_id, "player1"))      canonical = "p1";
         else if (!strcmp(player_id, "player2")) canonical = "p2";
         snprintf(e->player_id, sizeof(e->player_id), "%s", canonical);
-        if (strcmp(player_id, canonical) != 0 && getenv("RB_TRACE_PENDING"))
+        if (strcmp(player_id, canonical) != 0 && rb_debug_enabled("RB_TRACE_PENDING"))
             fprintf(stderr, "[QUEUE_PID_NORMALIZE] entry=%d card=%d ab=%d '%s' -> '%s'\n",
                     idx, card_id, ability_idx, player_id, canonical);
     }
@@ -2246,7 +2246,7 @@ int rb_dispatch_placed_in_success_zone(GameState *g, int cid, int pl) {
     for (int i = 0; i < P->success.n; i++)
         if (P->success.cards[i] == cid) { in_success = 1; break; }
     if (!in_success) {
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[EVENT_BUS] PlacedInSuccessZone cid=%d no longer in success zone — skip\n", cid);
         return 0;
     }
@@ -2276,7 +2276,7 @@ int rb_dispatch_placed_in_success_zone(GameState *g, int cid, int pl) {
                                                       ab.effect->condition,
                                                       appeared_moved, 1);
         g->activating_card = saved_act;
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[EVENT_BUS] PlacedInSuccessZone cid=%d ab=%d pl=%d passes=%d\n",
                     cid, a, pl, passes);
         if (passes) {
@@ -2572,7 +2572,7 @@ int rb_dispatch_deck_refreshed(GameState *g, int owner_seat) {
         int k = n_deck > RB_MAX_RECENTLY_MOVED ? RB_MAX_RECENTLY_MOVED : n_deck;
         g->n_recently_moved = 0;
         for (int i = 0; i < k; i++) g->recently_moved[g->n_recently_moved++] = owner_deck[i];
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[Q355] DeckRefreshed owner_seat=%d seeding discard->deck batch n=%d\n",
                     owner_seat, g->n_recently_moved);
     }
@@ -2621,7 +2621,7 @@ int rb_dispatch_deck_refreshed(GameState *g, int owner_seat) {
                     continue;
                 }
             }
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 fprintf(stderr,
                         "[EVENT_BUS] DeckRefreshed owner=%d card=%d ab=%d refresh=%d placement=%d\n",
                         owner_seat, cid, a, is_refresh_watcher, is_placement_watcher);
@@ -2679,13 +2679,13 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                card position). */
             if (is_stage && ab.effect &&
                 !rb_check_effect_position(qz_activation_position(ab.effect), i)) {
-                if (getenv("RB_MOVE_DEBUG"))
+                if (rb_debug_enabled("RB_MOVE_DEBUG"))
                     fprintf(stderr, "[QZ_POS_REJECT] cid=%d ab=%d pos='%s' slot=%d\n", cid, a,
                             qz_activation_position(ab.effect) ? qz_activation_position(ab.effect) : "-", i);
                 rb_free_ability(&ab);
                 continue;
             }
-            if (getenv("RB_MOVE_DEBUG")) {
+            if (rb_debug_enabled("RB_MOVE_DEBUG")) {
                 Card qz_card;
                 const char *qz_no = rb_decode_card_by_index((uint32_t)cid, &qz_card)
                                     ? rb_card_string(qz_card.card_no_idx) : "?";
@@ -2704,7 +2704,7 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
             if (want_auto && ab.effect && ab.effect->condition) {
                 unsigned wmask = rb_cond_watch_mask(ab.effect->condition);
                 if ((wmask & active_mask) == 0) {
-                    if (getenv("RB_MOVE_DEBUG"))
+                    if (rb_debug_enabled("RB_MOVE_DEBUG"))
                         fprintf(stderr, "[QZ_MASK] cid=%d ab=%d wmask=0x%x active=0x%x skip\n",
                                 cid, a, wmask, active_mask);
                     rb_free_ability(&ab);
@@ -2827,7 +2827,7 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                    the batch that caused THIS event. R3f-3 threads that batch
                    directly into RbCondCtx instead of publishing through the
                    unscoped g->those_cards global relay. */
-                if (getenv("RB_MOVE_DEBUG")) {
+                if (rb_debug_enabled("RB_MOVE_DEBUG")) {
                     fprintf(stderr, "[QZ_THOSE] cid=%d n_moved=%d moved:", cid, n_moved);
                     for (int mv = 0; mv < n_moved && mv < 8; mv++) fprintf(stderr, " %d", moved_cards ? moved_cards[mv] : -999);
                     fprintf(stderr, "\n");
@@ -2841,7 +2841,7 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                                                               moved_i16, n_i16);
                 cond_failed = !passes;
                 g->activating_card = saved;
-                if (getenv("RB_MOVE_DEBUG"))
+                if (rb_debug_enabled("RB_MOVE_DEBUG"))
                     fprintf(stderr, "[QZ_COND] cid=%d ab=%d passes=%d pending=%d state=%d cur=%d\n",
                             cid, a, passes, g->queue.has_pending, g->queue.state, g->queue.cur);
                 /* Rust dispatch_event_scan's condition prefilter (event_bus.rs
@@ -2960,7 +2960,7 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                 ? rb_trigger_instance_count(moved_cards, n_moved, ab.effect, g)
                 : 1;
             if (mult < 0) mult = 0;
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[QZ_TAIL] cid=%d ab=%d key=%d dup=%d just_done=%d limit=%d mult=%d pending=%d\n",
                         cid, a, key, dup, key == g->just_completed_ability_key, limit,
                         mult, g->queue.has_pending);
@@ -2979,7 +2979,7 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                 rb_batch_key_record(g, key);
                 for (int rep = 0; rep < mult; rep++) {
                     if (g->queue.n_entries >= RB_QUEUE_DEPTH) break;
-                    if (getenv("RB_TRACE_PENDING"))
+                    if (rb_debug_enabled("RB_TRACE_PENDING"))
                         fprintf(stderr, "[QZ_ENQ] cid=%d ab=%d moved=%p n_moved=%d first=%d\n",
                                 cid, a, (const void *)moved_cards, n_moved,
                                 (moved_cards && n_moved > 0) ? moved_cards[0] : -1);
@@ -3295,7 +3295,7 @@ void rb_trigger_each_time_for_member(GameState *g, int pl,
     int on_stage = 0;
     for (int s = 0; s < RB_STAGE_SIZE; s++)
         if (P->stage[s] == member_card_id) { on_stage = 1; break; }
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[EACH_TIME] pl=%d member=%d trigger='%s' on_stage=%d live_n=%d\n",
                 pl, member_card_id, trigger_substring, on_stage, P->live.n);
     if (!on_stage) return;
@@ -3312,7 +3312,7 @@ void rb_trigger_each_time_for_member(GameState *g, int pl,
             { const char *rb_xv = rbe_trigger_type_str(ab.effect); if (rbe_trigger_type_has(ab.effect)) tt = rb_xv; }
             if (!tt || strcmp(tt, "each_time") != 0) { rb_free_ability(&ab); continue; }
             const char *watched = rbe_watched_trigger_str(ab.effect);
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[EACH_TIME]   live=%d ab=%d watched_trigger='%s'\n",
                         cid, a, watched ? watched : "(null)");
             if (!watched || strcmp(watched, trigger_substring) != 0) {
@@ -3348,7 +3348,7 @@ void rb_trigger_each_time_for_member(GameState *g, int pl,
             }
             int each_time_entry_base = g->queue.n_entries;
             rb_build_ability_queue_entry(g, cid, a, (pl == 0) ? "p1" : "p2", "自動", NULL, 0, member_card_id);
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[EACH_TIME]   queued cid=%d ab=%d entries=%d->%d\n",
                         cid, a, each_time_entry_base, g->queue.n_entries);
             if (g->queue.n_entries <= each_time_entry_base) { rb_free_ability(&ab); continue; }
@@ -3426,7 +3426,7 @@ int rb_trigger_auto_abilities_for_movement(GameState *g, int pl) {
     for (int i = 0; i < n; i++) batch[i] = g->recently_moved[i];
     int q = rb_trigger_auto_abilities_for_player_with_event(g, pl, batch, n,
                                                            g->position_change_occurred_this_turn, 0);
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[MOVE_TRIGGER] pl=%d queued=%d n_moved=%d pce_flag=%d entries=%d\n",
                 pl, q, n, g->position_change_occurred_this_turn, g->queue.n_entries);
     return q;
@@ -3465,7 +3465,7 @@ void rb_trigger_auto_abilities_for_movement_current(GameState *g) {
             owner = rb_owner_of_card(g, g->recently_moved[i]);
         pl = owner;
     }
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[MOVE_TRIGGER] pl=%d cur=%d n_moved=%d\n",
                 pl, cur, g->n_recently_moved);
     if (pl < 0 || pl > 1) return;
@@ -3580,7 +3580,7 @@ int rb_process_current_ability(GameState *g) {
 
     RbQueueEntry *entry = &g->queue.entries[g->queue.cur];
     if (entry->effect_started) {
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[PCA_SKIP_STARTED] cur=%d n=%d pending=%d card=%d ab=%d\n",
                     g->queue.cur, g->queue.n_entries, g->queue.has_pending,
                     entry->card_id, entry->ability_idx);
@@ -3924,7 +3924,7 @@ int rb_pay_cost_with_modify(GameState *g, int actor, const AbilityEffect *cost,
 static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aidx,
                              Ability *abp, int actor) {
     Ability *ab = abp;
-    if (getenv("RB_DRAIN_TRACE"))
+    if (rb_debug_enabled("RB_DRAIN_TRACE"))
         fprintf(stderr, "[PCA_ENTRY] cid=%d ab=%d started=%d cost_paid=%d optres=%d pending=%d cur=%d n=%d uses=%d limit=%d\n",
                 cid, aidx, entry->effect_started, entry->cost_paid,
                 entry->optional_cost_result, g->queue.has_pending,
@@ -4586,7 +4586,7 @@ int rb_process_player_abilities(GameState *g, int pl) {
                     e->player_id, e->effect_started, e->completed,
                     e->pending_actions_n, e->has_resolver);
         }
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[SCAN_SET_CUR] pl=%d idx=%d n=%d pending=%d\n",
                     pl, idx, g->queue.n_entries, g->queue.has_pending);
         g->queue.cur = (uint8_t)idx;
@@ -4618,7 +4618,7 @@ int rb_process_player_abilities(GameState *g, int pl) {
            the owner's other entries would be resolved twice (once per player
            pass in process_pending_auto_abilities). */
         if (idx >= 0 && idx < g->queue.n_entries) {
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[DRAIN_LOOP_DONE] idx=%d cid=%d ab=%d\n", idx,
                         g->queue.entries[idx].card_id, g->queue.entries[idx].ability_idx);
             g->queue.entries[idx].completed = 1;
@@ -4722,7 +4722,7 @@ int rb_process_player_abilities(GameState *g, int pl) {
    needed the cleanup. This function is the cleanup without the scan. */
 void rb_batch_end_cleanup(GameState *g) {
     if (!g) return;
-    if (getenv("RB_MOVE_DEBUG") && g->n_batch_triggered_keys > 0)
+    if (rb_debug_enabled("RB_MOVE_DEBUG") && g->n_batch_triggered_keys > 0)
         fprintf(stderr, "[BATCH_KEY_CLEAR] batch_end_cleanup n=%d entries=%d ra=%p\n",
                 g->n_batch_triggered_keys, g->queue.n_entries, __builtin_return_address(0));
     rb_queue_clear_completed(g);
@@ -5214,7 +5214,7 @@ int rb_queue_try_auto_order_prompt(GameState *g, int pl) {
         const RbQueueEntry *e = &g->queue.entries[i];
         if (e->completed || e->effect_started) continue;
         if (e->is_dummy) continue;
-        if ((e->cost_paid || e->cond_failed_at_enqueue) && getenv("RB_DRAIN_TRACE"))
+        if ((e->cost_paid || e->cond_failed_at_enqueue) && rb_debug_enabled("RB_DRAIN_TRACE"))
             fprintf(stderr, "[AUTO_ORDER_SKIP] idx=%d cid=%d ab=%d cost_paid=%d condfail=%d\n",
                     i, (int)e->card_id, (int)e->ability_idx,
                     (int)e->cost_paid, (int)e->cond_failed_at_enqueue);
@@ -5243,7 +5243,7 @@ int rb_queue_try_auto_order_prompt(GameState *g, int pl) {
         avail[n++] = i;
     }
     if (n < 2) return 0;
-    if (getenv("RB_DRAIN_TRACE")) {
+    if (rb_debug_enabled("RB_DRAIN_TRACE")) {
         fprintf(stderr, "[AUTO_ORDER_PROMPT] pl=%d n=%d", pl, n);
         for (int k = 0; k < n; k++) {
             const RbQueueEntry *e = &g->queue.entries[avail[k]];

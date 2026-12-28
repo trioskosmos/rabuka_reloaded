@@ -349,7 +349,7 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
                     g->queue.pending = *pos_p;
                     g->queue.has_pending = 1;
                     g->queue.state = RB_QUEUE_AWAITING_CHOICE;
-                    if (getenv("RB_MOVE_DEBUG"))
+                    if (rb_debug_enabled("RB_MOVE_DEBUG"))
                         RB_DEBUG_LOG( "[DEF_REPROMPT] stashed budget=%d rem_cards=%d fi=%d\n",
                                 rem, remaining, out_n);
                 }

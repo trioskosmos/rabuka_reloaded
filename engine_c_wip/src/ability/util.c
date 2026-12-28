@@ -1537,7 +1537,8 @@ static int rb_park_overflow(RbPlayer *P, int card_id) {
 
 int rb_place_card_in_zone(GameState *g, int pl, int card_id, const char *zone,
                           int vacated_area) {
-    if (getenv("RB_TRACE_CARD") && atoi(getenv("RB_TRACE_CARD")) == card_id)
+    const char *trace_card = getenv("RB_TRACE_CARD");
+    if (trace_card && atoi(trace_card) == card_id)
         fprintf(stderr, "[TRACE_CARD] place_in_zone cid=%d pl=%d zone='%s'\n",
                 card_id, pl, zone ? zone : "-");
     RbPlayer *P = &g->p[pl];
@@ -2940,7 +2941,7 @@ int rb_get_selection_indices_filter(const int *cards, int n, const RbCardFilter 
     /* Per-card verdict when a cost filter is in play: a card that SHOULD pass
        but is rejected here is otherwise invisible (measured h6, parity_target_
        player: n=3 nf=0 under cl=4/<=). */
-    if (getenv("RB_MOVE_DEBUG") && filter && filter->has_cost_limit) {
+    if (rb_debug_enabled("RB_MOVE_DEBUG") && filter && filter->has_cost_limit) {
         for (int i = 0; i < n; i++) {
             int one = cards[i], o1[1];
             int ok = rb_matching_ids(filter, &one, 1, o1, 1);
@@ -3030,7 +3031,7 @@ int rb_zone_remove_at_indices(GameState *g, int pl, const char *zone,
                    is the same bag: a move printed source "energy_zone"
                    (PL!S-bp7-023-L) used to place the card into the energy deck
                    WITHOUT removing it here, duplicating it. */
-                if (getenv("RB_MOVE_DEBUG"))
+                if (rb_debug_enabled("RB_MOVE_DEBUG"))
                     fprintf(stderr, "[E_REMOVE] pl=%d idx=%d n=%d active=%d\n",
                             pl, idx, P->energy.n, P->energy_active);
                 if (idx < P->energy_active) P->energy_active--;

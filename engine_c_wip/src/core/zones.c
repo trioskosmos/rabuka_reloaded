@@ -309,13 +309,13 @@ int rb_stage_position_change(int16_t stage[RB_STAGE_SIZE], int from_area, int to
    source). */
 int rb_stage_position_change_with_bags(RbPlayer *P, int from_area, int to_area){
     if(!P) return -1;
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[STAGE_POS_SWAP] %d<->%d stage=%d/%d under=%d/%d\n",
                 from_area, to_area, P->stage[from_area], P->stage[to_area],
                 P->under_cards[from_area].n, P->under_cards[to_area].n);
     int r = rb_stage_position_change_core(P->stage, P->under_cards, P->stage_wait,
                                          from_area, to_area);
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[STAGE_POS_SWAP] after %d<->%d stage=%d/%d under=%d/%d\n",
                 from_area, to_area, P->stage[from_area], P->stage[to_area],
                 P->under_cards[from_area].n, P->under_cards[to_area].n);
@@ -626,7 +626,7 @@ int rb_energy_can_place_card(const RbPlayer *player, int card_id){
 int rb_energy_add_card(RbPlayer *player, int card_id){
     if(!player) return -1;
     if(player->energy.n >= RB_MAX_ZONE) return -1;
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[ACT_MUT] energy_add_card cid=%d active %d->%d\n", card_id, player->energy_active, player->energy_active + 1);
     player->energy.cards[player->energy.n++] = card_id;
     player->energy_active++; /* new energy starts Active (Rule 7.4) */
@@ -684,7 +684,7 @@ int rb_energy_active_count(const RbPlayer *player){
 void rb_energy_set_active_count(RbPlayer *player, int count){
     if(!player) return;
     if(count < 0) count = 0;
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[ACT_MUT] set_active_count %d->%d\n", player->energy_active, count);
     player->energy_active = count;
 }
@@ -706,7 +706,7 @@ void rb_energy_set_active_count(RbPlayer *player, int count){
  */
 void rb_energy_add_active(RbPlayer *player, int delta){
     if(!player || delta <= 0) return;
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[ACT_MUT] add_active delta=%d %d->%d\n", delta, player->energy_active, player->energy_active + delta);
     player->energy_active += delta;
     if(player->energy_active < 0) player->energy_active = 0;
@@ -791,7 +791,8 @@ int rb_hand_is_empty(const RbPlayer *player){
 /* ── Waitroom helpers (mirror Waitroom; backed by RbPlayer::discard) ── */
 
 void rb_waitroom_add(RbPlayer *player, int card_id){
-    if (getenv("RB_TRACE_CARD") && atoi(getenv("RB_TRACE_CARD")) == card_id)
+    const char *trace_card = getenv("RB_TRACE_CARD");
+    if (trace_card && atoi(trace_card) == card_id)
         fprintf(stderr, "[TRACE_CARD] waitroom_add cid=%d (waitroom now %d)\n",
                 card_id, player ? player->discard.n : -1);
     if(!player) return;
@@ -1360,7 +1361,7 @@ int rb_player_draw_energy(GameState *g, int pl){
         for(int i = P->energy.n; i > at; i--) P->energy.cards[i] = P->energy.cards[i-1];
         P->energy.cards[at] = cid;
         P->energy.n++;
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[ACT_MUT] draw_energy cid=%d active %d->%d\n", cid, P->energy_active, P->energy_active + 1);
         P->energy_active++;
         if(P->energy_active > 255) P->energy_active = 255;

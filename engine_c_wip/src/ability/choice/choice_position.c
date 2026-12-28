@@ -88,7 +88,7 @@ int rb_move_handle_order_selection(GameState *g, const char *selected)
         r->carried.order_cards[r->carried.order_n++] = (int16_t)pool[i];
     rb_look_clear(g, pl);
     RbPlayer *P = &g->p[pl];
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[ORDER_ANS] pl=%d idx=%ld pool_n=%d order_n=%d deck_n=%d\n",
                 pl, idx, n, (int)r->carried.order_n, P->deck.n);
     if (r->carried.order_to_bottom) {
@@ -208,7 +208,7 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
     int master = choice_master_seat(g, g->active);
     int answerer = (self->actor == 0 || self->actor == 1) ? self->actor
                                                            : choice_pending_seat(g, master);
-    if (getenv("RB_POS_DEBUG"))
+    if (rb_debug_enabled("RB_POS_DEBUG"))
         RB_DEBUG_LOG( "[POS_HANDLER] raw='%s' sel='%s' prefix=%s\n",
                 raw_ccn, sel, pc_prefix ? "yes" : "no");
     const char *target_str = "self";
@@ -315,7 +315,7 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
         const AbilityEffect *entry_eff = rb_entry_effect(g);
         const char *fixed_dest = rbe_position_str(entry_eff);
         if (!fixed_dest) fixed_dest = route_fixed;   /* misc.c route tail */
-        if (getenv("RB_POS_DEBUG"))
+        if (rb_debug_enabled("RB_POS_DEBUG"))
             RB_DEBUG_LOG( "[WAS_SEL] entry_eff=%p action=%s fixed=%s sel_area=%d sel=%s cur=%d n=%d cid=%d aidx=%d act=%d\n",
                     (void *)entry_eff,
                     (entry_eff && rb_effect_action_str(entry_eff)) ? rb_effect_action_str(entry_eff) : "-",
@@ -459,7 +459,7 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
                     if (pos_plan[i].member_id == tail_id) { idx = i; break; }
             if (idx >= 0 && sel_area >= 0 && sel_area < RB_STAGE_SIZE)
                 pos_plan[idx].dest_area = sel_area;
-            if (getenv("RB_POS_DEBUG"))
+            if (rb_debug_enabled("RB_POS_DEBUG"))
                 RB_DEBUG_LOG( "[FORM_PLAN] tail=%d idx=%d dest=%d plan=[%d:%d %d:%d %d:%d]\n",
                         tail_id, idx, sel_area,
                         pos_plan[0].member_id, pos_plan[0].dest_area,
@@ -556,7 +556,7 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
         rb_resolver_clear_choice_state_and_resume(self);
         return 0;
     }
-    if (getenv("RB_POS_DEBUG"))
+    if (rb_debug_enabled("RB_POS_DEBUG"))
         RB_DEBUG_LOG( "[POS_TAIL] pl=%d explicit=%s dst=%d sel_area=%d filt_n=%d\n",
                 pl, explicit_source_pos ? explicit_source_pos : "-", dst_idx, sel_area,
                 g->queue.pending.n_filtered_indices);
@@ -744,7 +744,7 @@ void rb_resolver_handle_double_baton_touch(GameState *g, const char *selected) {
     if (!skip && i1 >= 0 && i2 >= 0) {
         int seat = rb_resolve_master_id(g);
         if (seat < 0 || seat > 1) seat = choice_pending_seat(g, g->active);
-        if (getenv("RB_POS_DEBUG"))
+        if (rb_debug_enabled("RB_POS_DEBUG"))
             RB_DEBUG_LOG( "[DBT] selected='%s' skip=%d i1=%d i2=%d seat=%d\n",
                     selected ? selected : "-", skip, i1, i2, seat);
         if (seat >= 0 && seat <= 1) {
@@ -826,7 +826,7 @@ void rb_resolver_handle_conditional_optional(GameState *g, const char *selected)
     if (!effect) effect = rb_entry_effect(g);
     if (effect && rb_effect_action_str(effect) && rb_effect_action_type(effect) == RB_ACTION_CONDITIONAL_ON_OPTIONAL) {
         int is_neg = effect->conditional_negation;
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             RB_DEBUG_LOG( "[COND_OPT_ANS] cur=%d chose_yes=%d eff=%p act=%s cond_act=%p opt_act=%p\n",
                     cur, chose_yes, (const void *)effect,
                     (effect && rb_effect_action_str(effect)) ? rb_effect_action_str(effect) : "-",
@@ -1103,7 +1103,7 @@ int rb_get_pending_choice_player_id(const GameState *g) {
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
         const RbQueueEntry *e = &g->queue.entries[g->queue.cur];
         const char *pid = e->choice_player_id;
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             RB_DEBUG_LOG( "[PEND_SEAT] state=%d cur=%d n=%d pid='%s' picker='%s'\n",
                     (int)g->queue.state, g->queue.cur, g->queue.n_entries, pid,
                     g->queue.pending.picker);
@@ -1125,7 +1125,7 @@ int rb_get_pending_choice_player_id(const GameState *g) {
 }
 void rb_clear_pending_choice(GameState *g) {
     if (!g) return;
-    if (getenv("RB_MOVE_DEBUG") && g->queue.has_pending)
+    if (rb_debug_enabled("RB_MOVE_DEBUG") && g->queue.has_pending)
         RB_DEBUG_LOG( "[CLEAR_PENDING] kind=%d target=%s zone=%s\n",
                 g->queue.pending.kind, g->queue.pending.target, g->queue.pending.zone);
     if (g->queue.has_pending && g->queue.pending.target[0] &&

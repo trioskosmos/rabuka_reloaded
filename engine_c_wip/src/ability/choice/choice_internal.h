@@ -10,10 +10,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifndef RB_DEBUG_LOG
-#define RB_DEBUG_LOG(...) do { if (getenv("RB_MOVE_DEBUG")) fprintf(stderr, __VA_ARGS__); } while (0)
-#endif
-
 #ifndef RB_PAY_SKIP_TARGET
 #define RB_PAY_SKIP_TARGET "pay_optional_cost:skip_optional_cost"
 #endif

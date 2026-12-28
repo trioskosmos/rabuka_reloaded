@@ -87,7 +87,7 @@ LDFLAGS ?= -Wl,--stack,33554432
 # own UI in platforms/*/src). Do not remove it from SRC/OBJ_LIB on the grounds
 # that nothing calls it: a file no compiler sees is not a port, it is a guess.
 # Exercised by tests/test_choice_renderer.c.
-SRC     := src/ability/enums.c src/ability/types.c src/ability/vm.c src/ability/condition.c src/ability/condition/location.c src/ability/condition/comparison.c src/ability/condition/movement.c src/ability/condition/group_appearance.c src/ability/condition/state_compound.c src/ability/choice.c src/ability/choice/choice_emit.c src/ability/choice/choice_misc.c src/ability/choice/choice_reveal.c src/ability/choice/choice_payment.c src/ability/choice/choice_select.c src/ability/choice/choice_discard.c src/ability/choice/choice_target.c src/ability/choice/choice_position.c src/ability/choice/choice_resume.c src/ability/ability_queue.c src/ability/dynamic_count.c src/ability/util.c src/ability/per_unit.c src/ability/cost.c src/ability/compound.c src/ability/resolver.c src/ability/effects/executor.c src/ability/effects/ability_effects.c src/ability/effects/custom.c src/ability/effects/move.c src/ability/effects/rules.c src/ability/effects/look.c src/ability/effects/state.c src/ability/effects/ability.c src/ability/effects/misc.c src/ability/effects/draw.c src/ability/effects/score.c src/ability/log.c src/ability/debug.c src/ability/abilities_gen.c src/ability/describe.c src/ability/choice_renderer.c src/game/deck_parser.c src/game/deck_builder.c src/game/game_setup.c src/game/match_runner.c src/game/console_shell.c src/core/card.c src/core/data.c src/core/alloc.c src/core/game_state_core.c src/core/modifiers.c src/core/stats_pipeline.c src/core/game_state_abilities.c src/core/tracking.c src/core/zones.c src/bytecode_data.c src/core/generated/bytecode_blob.c src/core/generated/gen_data.c src/core/gen_data_rom.c src/turn/phase.c src/turn/live.c src/turn/triggers.c src/engine.c src/test_game.c src/web_server.c src/main.c
+SRC     := src/ability/enums.c src/ability/types.c src/ability/vm.c src/ability/condition.c src/ability/condition/location.c src/ability/condition/comparison.c src/ability/condition/movement.c src/ability/condition/group_appearance.c src/ability/condition/state_compound.c src/ability/choice.c src/ability/choice/choice_emit.c src/ability/choice/choice_misc.c src/ability/choice/choice_reveal.c src/ability/choice/choice_payment.c src/ability/choice/choice_select.c src/ability/choice/choice_discard.c src/ability/choice/choice_target.c src/ability/choice/choice_position.c src/ability/choice/choice_resume.c src/ability/ability_queue.c src/ability/dynamic_count.c src/ability/util.c src/ability/per_unit.c src/ability/cost.c src/ability/compound.c src/ability/resolver.c src/ability/effects/executor.c src/ability/effects/ability_effects.c src/ability/effects/custom.c src/ability/effects/move.c src/ability/effects/rules.c src/ability/effects/look.c src/ability/effects/state.c src/ability/effects/ability.c src/ability/effects/misc.c src/ability/effects/draw.c src/ability/effects/score.c src/ability/log.c src/ability/debug.c src/ability/abilities_gen.c src/ability/describe.c src/ability/choice_renderer.c src/game/deck_parser.c src/game/deck_builder.c src/game/game_setup.c src/game/match_runner.c src/game/console_shell.c src/core/card.c src/core/data.c src/core/alloc.c src/core/debug.c src/core/game_state_core.c src/core/modifiers.c src/core/stats_pipeline.c src/core/game_state_abilities.c src/core/tracking.c src/core/zones.c src/bytecode_data.c src/core/generated/bytecode_blob.c src/core/generated/gen_data.c src/core/gen_data_rom.c src/turn/phase.c src/turn/live.c src/turn/triggers.c src/engine.c src/test_game.c src/web_server.c src/main.c
 OBJ     := $(SRC:.c=.o)
 # Host/tool support objects that tests need but that are NOT part of the core
 # engine library: the TestGame shim, the headless match runner, the console
@@ -655,8 +655,8 @@ $(TARGET): $(OBJ)
 # instead of a silent fallthrough to `default`.
 src/ability/effects/executor.o: CFLAGS += -Werror=switch
 
-# Depend on Makefile too: CFLAGS changes in Makefile (e.g. default RB_NO_FLAT_ISA
-# or WITH_FLAT_ISA=1) must rebuild existing .o files instead of linking stale ones.
+# Depend on Makefile too: CFLAGS changes in Makefile must rebuild existing .o
+# files instead of linking stale ones.
 src/%.o: src/%.c Makefile $(wildcard include/*.h) src/core/generated/gen_data.h
 	$(CC) $(CFLAGS) -c -o $@ $<
 
@@ -837,10 +837,6 @@ deck-builder: $(TARGET)_deck_builder
 
 deck-parser: $(TARGET)_deck_parser
 	./$(TARGET)_deck_parser
-
- $(TARGET)_debug: $(TEST_OBJ_LIB) src/debug_umi.o
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TEST_OBJ_LIB) src/debug_umi.o
-
 
 audit: $(TARGET)_audit
 	./$(TARGET)_audit

@@ -79,7 +79,7 @@ static void choice_apply_move_cards_position(GameState *g, int actor, int host,
             g->queue.pending = dr->awaiting.discard_def_reprompt;
             g->queue.has_pending = 1;
             g->queue.state = RB_QUEUE_AWAITING_CHOICE;
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 RB_DEBUG_LOG( "[DEF_REPROMPT] surfaced count=%d cost_total=%d\n",
                         dr->awaiting.discard_def_reprompt.count,
                         dr->awaiting.discard_def_reprompt.cost_total);
@@ -252,7 +252,7 @@ static void choice_answer_select_card(RbAnswerCtx *c)
         if (rc < 0 && rb_has_pending_choice(g))
             rb_clear_pending_choice(g);
     }
-    if (getenv("RB_DRAIN_TRACE") && g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+    if (rb_debug_enabled("RB_DRAIN_TRACE") && g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
         RB_DEBUG_LOG( "[ANSWER_OPTRES] after_select cur=%d optres=%d cost_paid=%d eff_started=%d pending=%d\n",
                 g->queue.cur, g->queue.entries[g->queue.cur].optional_cost_result,
                 g->queue.entries[g->queue.cur].cost_paid,
@@ -419,7 +419,7 @@ static void choice_answer_select_card(RbAnswerCtx *c)
         rb_finish_sequential_cost(g);
     }
     if (!rb_has_pending_choice(g)) {
-        if (getenv("RB_TRACE_PENDING"))
+        if (rb_debug_enabled("RB_TRACE_PENDING"))
             RB_DEBUG_LOG( "[CONT_SIB] cont=%p cont_from=%d rev=%d def=%p action='%s'\n",
                     (void *)cont, cont_from, rev, (void *)def,
                     def && rb_effect_action_str(def) ? rb_effect_action_str(def) : "-");
@@ -455,7 +455,7 @@ static void choice_answer_select_target(RbAnswerCtx *c)
         rb_resolver_handle_number_selection(g, was_skip ? -1 : selected_idx);
         return;
     }
-    if (getenv("RB_POS_DEBUG"))
+    if (rb_debug_enabled("RB_POS_DEBUG"))
         RB_DEBUG_LOG( "[SEL_TGT_CASE] target='%s' skip=%d sel='%s'\n",
                 saved_pending.target, was_skip, selected ? selected : "-");
     /* record the chosen target via the handler, then run the deferred
@@ -1191,7 +1191,7 @@ static int choice_answer_generic(RbResumeCtx *c)
         char cost_act[48];
         int cost_prompt = rb_queue_cost_action_for_choice(
             g, &saved_pending, cost_act, sizeof cost_act, NULL);
-        if (getenv("RB_MOVE_DEBUG")) {
+        if (rb_debug_enabled("RB_MOVE_DEBUG")) {
             int ci = g->queue.cur;
             RB_DEBUG_LOG( "[COST_SKIP] def=%p action=%s stop=%d cost_prompt=%d cur=%d cid=%d eff_started=%d opt_res=%d pend_act=%d\n",
                     (void *)def, (def && rb_effect_action_str(def)) ? rb_effect_action_str(def) : "-", stop,
@@ -1536,7 +1536,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         if (rb_has_pending_choice(g)) return 1;
     }
     rb_clear_pending_choice(g);
-    if (getenv("RB_POS_DEBUG"))
+    if (rb_debug_enabled("RB_POS_DEBUG"))
         RB_DEBUG_LOG( "[POST_CLEAR] kind=%d mode=%d sel=%d route=%d\n",
                 kind, mode, selected_idx, saved_pending.route);
     rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
@@ -1711,7 +1711,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         g->queue.state = RB_QUEUE_AWAITING_CHOICE;
     } else {
         g->queue.state = RB_QUEUE_IDLE;
-        if (getenv("RB_DRAIN_TRACE"))
+        if (rb_debug_enabled("RB_DRAIN_TRACE"))
             RB_DEBUG_LOG( "[TAIL_ENTER] cur=%d n=%d state=%d\n",
                     g->queue.cur, g->queue.n_entries, g->queue.state);
         if (!rb_has_pending_choice(g))
@@ -1792,7 +1792,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
            LiveStart tail. */
         if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
             RbQueueEntry *ce = &g->queue.entries[g->queue.cur];
-            if (getenv("RB_MOVE_TRACE"))
+            if (rb_debug_enabled("RB_MOVE_TRACE"))
                 RB_DEBUG_LOG( "[RESUME_COMPLETE] cur=%d n=%d cid=%d ab=%d started=%d completed=%d pend_act=%d opt=%d trig='%s'\n",
                         g->queue.cur, g->queue.n_entries, ce->card_id, ce->ability_idx,
                         ce->effect_started, ce->completed, rb_queue_has_pending_actions(g),
@@ -2037,12 +2037,12 @@ static int rb_resume_with_choice_indices_internal(GameState *g, const int *selec
 {
     int saved = g ? g->queue.sel_owner : -1;
     int saved_activating = g ? g->activating_card : -1;
-    if (g && getenv("RB_MOVE_DEBUG"))
+    if (g && rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[ANSWER_OUTER] saved_act=%d kind=%d target=%s host=%d\n",
                 saved_activating, g->queue.pending.kind, g->queue.pending.target,
                 rb_resolver_resume_host(g));
     if (g) {
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             RB_DEBUG_LOG( "[ANSWER_ENTRY_SEL] choice_entry=%d sel_owner=%d n_sel=%d cur=%d\n",
                     g->queue.choice_entry, g->queue.sel_owner, g->n_selected_cards, g->queue.cur);
         rb_selection_enter(g, g->queue.choice_entry);

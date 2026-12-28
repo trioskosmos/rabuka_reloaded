@@ -263,7 +263,7 @@ static void activate_wait_members(GameState *g, int pl) {
     for (int i = active_now; i < P->energy.n; i++)
         if (rb_mods_is_delayed_cannot_active(&g->mods, P->energy.cards[i])) excluded_energy++;
     rb_mods_tick_delayed_for(&g->mods, owned, n_owned);
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[ACT_MUT] phase_active_energy %d->%d (n=%d excluded=%d)\n",
                 P->energy_active, P->energy.n - excluded_energy, P->energy.n, excluded_energy);
     P->energy_active = P->energy.n - excluded_energy;
@@ -1912,7 +1912,7 @@ void rb_3ds_tdbg(const char *msg) {
    g->second_attacker`. */
 void rb_execute_performance_phase(GameState *g, int is_first) {
     if (!g) return;
-    if (getenv("RB_LIVE_TRACE"))
+    if (rb_debug_enabled("RB_LIVE_TRACE"))
         fprintf(stderr, "[PERF_ENTER] is_first=%d phase=%d first_attacker=%d second_attacker=%d active=%d stage=%d p1_won=%d p2_won=%d\n",
                 is_first, g->phase, g->first_attacker, g->second_attacker, g->active,
                 g->live_victory_stage, g->p1_live_won, g->p2_live_won);
@@ -2025,7 +2025,7 @@ void rb_execute_performance_phase(GameState *g, int is_first) {
            here is the faithful deferral; the total passes to Active are
            unchanged. */
         g->live_victory_pending = 1;
-        if (getenv("RB_LIVE_TRACE"))
+        if (rb_debug_enabled("RB_LIVE_TRACE"))
             fprintf(stderr, "[LIVE_VICTORY_PHASE] armed pending=1\n");
         g->phase = RB_PHASE_VICTORY;
     }

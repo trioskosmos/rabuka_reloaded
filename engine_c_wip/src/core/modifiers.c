@@ -222,7 +222,7 @@ void rb_mods_init(RbMods *m) {
 
 void rb_mods_clear_card(RbMods *m, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return;
-    if (getenv("RB_YELL_DEBUG")) {
+    if (rb_debug_enabled("RB_YELL_DEBUG")) {
         const RbModifierEntry *h6 = rb_modmap_get(&m->heart, rb_modkey2(cid, 6));
         if (h6 && h6->add)
             fprintf(stderr, "[MODS_CLEAR_CARD] cid=%d h6=%d\n", cid, (int)h6->add);
@@ -577,7 +577,7 @@ void rb_mods_remove_cost(RbMods *m, int cid, int delta) {
    top (set first, then add). */
 void rb_mods_set_heart_override(RbMods *m, int cid, int color, int count) {
     if (!m || cid < 0 || cid >= RB_MAX_CARD_IDS || color < 0 || color >= 8) return;
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[HOVR_SET] cid=%d color=%d count=%d\n", cid, color, count);
     rb_si16_set(&m->heart_color_override, cid, (int16_t)color, -1);
     rb_si16_set(&m->heart_override_count, cid, (int16_t)rb_saturate_u8(count), 0);
@@ -1036,7 +1036,7 @@ void rb_record_card_movement(GameState *g, int card_id, int from_zone, int to_zo
        observe the old garbage. */
     event.cause_card_id = g->activating_card;
     event.effect_only = target;
-    if (getenv("RB_MOVE_DEBUG") && from_zone == RB_ZONEID_STAGE && to_zone == RB_ZONEID_STAGE) {
+    if (rb_debug_enabled("RB_MOVE_DEBUG") && from_zone == RB_ZONEID_STAGE && to_zone == RB_ZONEID_STAGE) {
         int cur = rb_queue_current_entry(g);
         int cur_cid = (cur >= 0 && cur < g->queue.n_entries) ? g->queue.entries[cur].card_id : -2;
         fprintf(stderr, "[MOVE_REC] cid=%d act=%d cur=%d entry_cid=%d eff=%d res_host=%d res_act=%d actor=%d\n",
@@ -1625,7 +1625,7 @@ static void mods_push_movement_event(GameState *g, int moved_card_id,
         if (master >= 0 && master <= 1) seat = master;
     }
     if (seat < 0) seat = rb_owner_of_card(g, moved_card_id);
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[POS_EVENT] card=%d src=%d dst=%d seat=%d effect=%d\n",
                 moved_card_id, src_zone, dst_zone, seat, effect_only);
     rb_record_card_movement(g, moved_card_id, src_zone, dst_zone, seat, effect_only);
@@ -1886,7 +1886,7 @@ static int mods_printed_base_heart_total(int card_id) {
 }
 
 int rb_mods_replacement_appear_wait_applies(const GameState *g, int incoming, int area_idx) {
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[E12] applies? incoming=%d area=%d\n", incoming, area_idx);
     if (!g || incoming < 0 || !mods_card_exists(incoming)) return 0;
     if (!rb_card_is_member(incoming)) return 0;      /* modifiers.rs:364-366 */
@@ -1910,7 +1910,7 @@ int rb_mods_replacement_appear_wait_applies(const GameState *g, int incoming, in
                     rb_free_ability(&ab);
                     continue;
                 }
-                if (getenv("RB_MOVE_DEBUG"))
+                if (rb_debug_enabled("RB_MOVE_DEBUG"))
                     fprintf(stderr, "[E12] replacer host=%d ab=%d incoming=%d area=%d printed=%d\n",
                             stage_id, ai, incoming, area_idx, printed);
                 /* modifiers.rs:409-412 — a waited HOST's rule does not apply. */
@@ -2773,7 +2773,7 @@ void rb_evaluate_success_zone_constant_modifiers(GameState *g) {
         int cond_met = 1;
         if (e->has_condition && e->condition)
             cond_met = rb_eval_condition_for_host_skip_phase(g, pl, cid, e->condition);
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[SZ_ENTRY] cid=%d pl=%d ai=%d has_cond=%d cond=%p cond_met=%d action=%s\n",
                     cid, pl, ent_ai[i], e->has_condition, (void *)e->condition, cond_met,
                     rb_effect_action_str(e) ? rb_effect_action_str(e) : "-");

@@ -25,7 +25,7 @@ ROOT = "."
 SRC_DIR = os.path.join(ROOT, "src")
 HEADER = os.path.join(ROOT, "include", "rabuka.h")
 
-EXCLUDE = {"main.c", "debug_umi.c", "test_game.c"}
+EXCLUDE = {"main.c", "test_game.c"}
 
 KEYWORDS = {
     "int","char","void","long","short","unsigned","signed","float","double",

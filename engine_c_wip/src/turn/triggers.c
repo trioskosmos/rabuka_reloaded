@@ -901,7 +901,7 @@ int rb_trigger_live_success(GameState *g, int pl) {
 
     if (!rb_should_trigger_live_success(g, pl)) return 0;
     if (rb_is_trigger_suppressed(g, pl, "live_success")) return 0;
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[LS_SCAN] pl=%d stage=%d,%d,%d live_n=%d\n", pl,
                 g->p[pl].stage[0], g->p[pl].stage[1], g->p[pl].stage[2],
                 g->p[pl].live.n);
@@ -953,12 +953,12 @@ int rb_trigger_live_success(GameState *g, int pl) {
             /* gained abilities on the same card (Rust: the gained_card_abilities
                loop nested inside the card loop, :462-514). */
             int ng = rb_card_num_gained_abilities(g, cid);
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[LS_CARD] zone=%d cid=%d ng=%d\n", zone, cid, ng);
             for (int gi = 0; gi < ng; gi++) {
                 const Ability *gab = rb_card_gained_ability(g, cid, gi);
                 if (!gab) continue;
-                if (getenv("RB_MOVE_DEBUG")) {
+                if (rb_debug_enabled("RB_MOVE_DEBUG")) {
                     const char *apos = effect_activation_position_any(gab->effect);
                     fprintf(stderr, "[LS_GAINED] gi=%d trig=%s apos=%s area=%d pos_ok=%d ls=%d\n",
                             gi, gab->triggers ? gab->triggers : "-", apos ? apos : "-", area,
@@ -982,7 +982,7 @@ int rb_trigger_live_success(GameState *g, int pl) {
 
     /* trigger_auto_ability(..., AbilityTrigger::LiveSuccess, pl, ...) */
     int queued = 0;
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[LS_PENDING] n=%d\n", n_pending);
     for (int i = 0; i < n_pending; i++) {
         int cid = pending[i].card_id;
@@ -1319,7 +1319,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                somehow reached this path credit `pl` unconditionally, diverging
                from the belongs_to_p1 routing above. */
             if (card_on_stage(g, pl, host_cid)) {
-                if (getenv("RB_MOVE_DEBUG"))
+                if (rb_debug_enabled("RB_MOVE_DEBUG"))
                     fprintf(stderr, "[CONST_MS_TOTAL] pl=%d host=%d cnt=%d\n", pl, host_cid, cnt);
                 if (pl == 0 && total_p1) *total_p1 = (int16_t)(*total_p1 + cnt);
                 if (pl == 1 && total_p2) *total_p2 = (int16_t)(*total_p2 + cnt);
@@ -1367,7 +1367,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
             rb_free_card(&sc);
         }
         int delta = cnt - printed;
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[CONST_SET_BLADE] cid=%d printed=%d set_to=%d delta=%d\n",
                     tgt_cid, printed, cnt, delta);
         rb_mods_add_blade(&g->mods, tgt_cid, delta);
@@ -1580,7 +1580,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
             for (int ri = 0; ri < n_rec; ri++) {
                 int rc = recipients[ri];
                 if (rb_is_all_heart_type(e)) {
-                    if (getenv("RB_MOVE_DEBUG"))
+                    if (rb_debug_enabled("RB_MOVE_DEBUG"))
                         fprintf(stderr, "[CONST_HEART_ALL] cid=%d cnt=%d\n", rc, cnt);
                     rb_mods_add_heart(&g->mods, rc, RB_HEART_PINK, cnt);
                     if(!acc) rb_si16_add(&g->mods.constant_heart, rb_modkey2(rc, RB_HEART_PINK), cnt, 0);
@@ -1590,7 +1590,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                     int cols[16];
                     int ncols = const_heart_color_list(hcl, cols, 16);
                     int per_entry = (ncols > 0) ? (cnt / ncols) : 0;
-                    if (getenv("RB_MOVE_DEBUG"))
+                    if (rb_debug_enabled("RB_MOVE_DEBUG"))
                         fprintf(stderr, "[CONST_HEART_COLS] cid=%d hcl=%s ncols=%d cnt=%d\n",
                                 rc, hcl ? hcl : "-", ncols, cnt);
                     for (int ci = 0; ci < ncols; ci++) {
@@ -1822,7 +1822,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
             /* Rust sums one ModifyScore(live_total) per gained instance. */
             int n_targets = constant_gain_targets(g, pl, e);
             cnt *= n_targets;
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[CONST_GAIN_TOTAL] pl=%d host=%d cnt=%d n_targets=%d\n",
                         pl, host_cid, cnt, n_targets);
             if (pl == 0 && total_p1) *total_p1 = (int16_t)(*total_p1 + cnt);
@@ -1839,7 +1839,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
             if (cnt > 0) {
                 int n_targets = constant_gain_targets(g, pl, e);
                 cnt *= n_targets;
-                if (getenv("RB_MOVE_DEBUG"))
+                if (rb_debug_enabled("RB_MOVE_DEBUG"))
                     fprintf(stderr, "[CONST_GAIN_TOTAL_TXT] pl=%d host=%d cnt=%d n_targets=%d\n",
                             pl, host_cid, cnt, n_targets);
                 if (pl == 0 && total_p1) *total_p1 = (int16_t)(*total_p1 + cnt);
@@ -2267,7 +2267,7 @@ void rb_recalc_constants(GameState *g) {
                         fprintf(stderr, "[recalc] cid=%d pl=%d cond_ok=%d act=%s\n",
                                 cid, pl, cond_ok, rb_effect_action_str(e) ? rb_effect_action_str(e) : "-");
                     }
-                    if (getenv("RB_MOVE_DEBUG") && e->has_condition)
+                    if (rb_debug_enabled("RB_MOVE_DEBUG") && e->has_condition)
                         fprintf(stderr, "[CONST_COND] pl=%d host=%d action=%s ok=%d\n",
                                 pl, cid, rb_effect_action_str(e) ? rb_effect_action_str(e) : "-", cond_ok);
                     /* Faithful port of modifiers.rs:681-689 --
@@ -2296,7 +2296,7 @@ void rb_recalc_constants(GameState *g) {
                     const Ability *gab = rb_card_gained_ability(g, cid, gi);
                     if (!gab || !gab->effect || !rb_ability_has_trigger(gab, RB_TK_CONSTANT) ||
                         rb_ability_is_invalidated(g, cid, "常時")) {
-                        if (getenv("RB_MOVE_DEBUG"))
+                        if (rb_debug_enabled("RB_MOVE_DEBUG"))
                             fprintf(stderr, "[CONST_GAINED_SKIP] cid=%d gi=%d has=%d trig=%d inv=%d\n",
                                     cid, gi, gab && gab->effect ? 1 : 0,
                                     gab ? rb_ability_has_trigger(gab, RB_TK_CONSTANT) : -1,
@@ -2439,7 +2439,7 @@ void rb_recalc_constants(GameState *g) {
             if (delta) {
                 rb_mods_add_heart(&g->mods, conv->card_id, conv->src[si].color, -delta);
                 rb_mods_add_heart(&g->mods, conv->card_id, conv->dest, delta);
-                if (getenv("RB_MOVE_DEBUG"))
+                if (rb_debug_enabled("RB_MOVE_DEBUG"))
                     fprintf(stderr, "[Q353] shift card=%d %d->%d delta=%d\n",
                             conv->card_id, conv->src[si].color, conv->dest, delta);
             }
@@ -2448,7 +2448,7 @@ void rb_recalc_constants(GameState *g) {
 
     g->mods.p1_constant_total_score_bonus = total_p1;
     g->mods.p2_constant_total_score_bonus = total_p2;
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[CONST_COMMIT] g=%p p1=%d p2=%d\n", (void *)g, total_p1, total_p2);
 
     /* engine/src/core/game_state/modifiers.rs:1396-1400 -- the second of the

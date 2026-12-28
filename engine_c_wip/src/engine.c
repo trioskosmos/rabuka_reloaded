@@ -220,7 +220,7 @@ void rb_mem_note_peaks(const GameState *g) {
 }
 
 __attribute__((destructor)) static void rb_mem_report(void) {
-    if (!getenv("RB_MEM_STATS")) return;
+    if (!rb_debug_enabled("RB_MEM_STATS")) return;
     fprintf(stderr, "[MEM_PEAK] snapshots=%d temp_effects=%d prohibition=%d "
             "prohibition_effects=%d invalidations=%d replacements=%d "
             "delayed=%d batch_keys=%d gained_slots=%d gained_per=%d activated=%d "
@@ -514,7 +514,7 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
         fprintf(stderr, "[EXEC_EFFECT_ENTER] action=%s host=%d pending=%d depth=%d ptr=%p\n",
                 rb_effect_action_str(e) ? rb_effect_action_str(e) : "-", host_cid, rb_has_pending_choice(g), s_exec_depth, (void *)e);
     }
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[EXEC_SHAPE] action=%s host=%d nchild=%d nopt=%d opt=%p cond=%p condneg=%d\n",
                 rb_effect_action_str(e) ? rb_effect_action_str(e) : "-", host_cid, e->n_child, e->n_options,
                 (void *)e->optional_action, (void *)e->conditional_action,
@@ -550,7 +550,7 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
            PL!S-bp7-023-L: opponent 2 ahead -> primary "== 1" false -> the
            +2 alternative was dropped). */
         int condition_ok = rb_eval_condition_for_host(g, actor, host_cid, e->condition);
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[EXEC_COND] action=%s host=%d ok=%d act=%d bt_cnt=%d bt_arr=%d bt_rep=%d n_recent=%d\n",
                     rb_effect_action_str(e) ? rb_effect_action_str(e) : "-", host_cid, condition_ok, g->activating_card,
                     g->baton_touch_count_p1, g->baton_touch_arriving_card_id,
@@ -1183,7 +1183,7 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
        the top of this function (phases.rs:1931-1939); on re-entry the hook
        has already applied the chosen cost before reaching this point. */
     /* Cost gate: member play cost is never optional, so reject if insufficient. */
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[PLAY_COST] pl=%d card=%d cost=%d is_baton=%d old=%d active=%d\n",
                 pl, cid, cost, is_baton, is_baton ? P->stage[stage_pos] : -1,
                 P->energy_active);
@@ -1993,7 +1993,7 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
     int declined = ab->cost && rb_cost_optional_skipped(g) && !pre_skipped;
     if (ab->use_limit > 0 && !declined)
         rb_record_use(&g->queue, card_id, ability_index, g->turn);
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[USE_REC_E] g=%p q=%p turn=%d q_turn=%d n_uses=%d rec=%d\n",
                 (void *)g, (void *)&g->queue, g->turn, g->queue.use_turn,
                 g->queue.n_uses, rb_use_count(&g->queue, card_id, ability_index, g->turn));

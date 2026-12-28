@@ -270,7 +270,7 @@ void rb_resolver_moved_push(struct GameState *g, int cid) {
        rb_place_card_in_zone (move.c:3485), so no dedupe here. */
     if (r->selection.n_moved_cards < RB_RESOLVER_SEL_CAP)
         r->selection.moved_cards[r->selection.n_moved_cards++] = (int16_t)cid;
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[RES_MOVED_PUSH] cid=%d n=%d r=%p\n",
                 cid, (int)r->selection.n_moved_cards, (void *)r);
 }
@@ -1159,7 +1159,7 @@ int rb_can_activate_effect(const GameState *g, int actor, const AbilityEffect *e
 
         store_condition_verdict((GameState *)g, eff->condition, passed);
         if (passed) rb_resolver_drain_verdicts_since((GameState *)g, cond_snapshot);
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[CAN_ACTIVATE] host=%d actor=%d action=%s passed=%d\n",
                     host_cid, actor, rb_effect_action_str(eff) ? rb_effect_action_str(eff) : "-", passed);
         if (!passed) return 0;
@@ -1173,7 +1173,7 @@ int rb_can_activate_effect(const GameState *g, int actor, const AbilityEffect *e
         const char *actpos = rb_effect_activation_position(eff);
         if (actpos && actpos[0] && host_cid >= 0) {
             int pos = rb_find_card_stage_position(g, host_cid);
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[ACT_POS] host=%d actpos='%s' pos=%d\n",
                         host_cid, actpos ? actpos : "-", pos);
             if (pos < 0) return 0;

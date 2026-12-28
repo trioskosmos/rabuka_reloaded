@@ -2,6 +2,12 @@
 #define RABUKA_INTERNAL_H
 
 #include "rabuka.h"
+#include <stdio.h>
+
+/* ── Cached debug/log facility ── */
+int  rb_debug_enabled(const char *name);
+void rb_debug_reset_cache(void);
+#define RB_DEBUG_LOG(...) do { if (rb_debug_enabled("RB_MOVE_DEBUG")) fprintf(stderr, __VA_ARGS__); } while (0)
 
 /* ── Ability cost payment (engine/src/ability/cost.rs) ── */
 int rb_pay_cost(GameState *g, int actor, const AbilityEffect *cost);

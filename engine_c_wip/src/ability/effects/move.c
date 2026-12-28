@@ -2,7 +2,6 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
-#define RB_DEBUG_LOG(...) do { if (getenv("RB_MOVE_DEBUG")) fprintf(stderr, __VA_ARGS__); } while (0)
 extern void rb_purge_revealed_snapshot(GameState *g, int card_id);
 /* Defined in core/game_state_abilities.c; not in include/rabuka.h (not editable
    here). Explicit-seat twin of Rust process_pending_auto_abilities. */
@@ -552,7 +551,7 @@ int rb_move_under_member_pos(GameState *g, int pl) {
     RbPlayer *P = &g->p[pl];
     int act = g->activating_card;
     if (act < 0) act = rb_resolver_resume_host(g);
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[UNDER_POS] pl=%d act=%d host=%d stage=[%d %d %d]\n",
                 pl, g->activating_card, rb_resolver_resume_host(g),
                 P->stage[0], P->stage[1], P->stage[2]);
@@ -560,7 +559,7 @@ int rb_move_under_member_pos(GameState *g, int pl) {
     if (act >= 0)
         for (int i = 0; i < RB_STAGE_SIZE; i++)
             if (P->stage[i] == act) {
-                if (getenv("RB_MOVE_DEBUG"))
+                if (rb_debug_enabled("RB_MOVE_DEBUG"))
                     RB_DEBUG_LOG( "[UNDER_POS] pl=%d act=%d host=%d area=%d (activating)\n",
                             pl, g->activating_card, rb_resolver_resume_host(g), i);
                 return i;
@@ -569,12 +568,12 @@ int rb_move_under_member_pos(GameState *g, int pl) {
     for (int m = g->n_recently_moved - 1; m >= 0; m--)
         for (int i = 0; i < RB_STAGE_SIZE; i++)
             if (P->stage[i] == g->recently_moved[m]) {
-                if (getenv("RB_MOVE_DEBUG"))
+                if (rb_debug_enabled("RB_MOVE_DEBUG"))
                     RB_DEBUG_LOG( "[UNDER_POS] pl=%d act=%d host=%d area=%d (recently_moved=%d)\n",
                             pl, g->activating_card, rb_resolver_resume_host(g), i, g->recently_moved[m]);
                 return i;
             }
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[UNDER_POS] pl=%d act=%d host=%d area=-1 (fallback)\n",
                 pl, g->activating_card, rb_resolver_resume_host(g));
     return -1;
@@ -583,7 +582,7 @@ int rb_move_under_member_pos(GameState *g, int pl) {
 int rb_move_place_card_under_member(GameState *g, int pl, int cid, int pos_to_use) {
     if (!g) return 0;
     RbPlayer *P = &g->p[pl];
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[PLACE_UNDER] pl=%d cid=%d pos_to_use=%d stage=[%d %d %d] under=[%d %d %d]\n",
                 pl, cid, pos_to_use,
                 P->stage[0], P->stage[1], P->stage[2],
@@ -1501,7 +1500,7 @@ int rb_move_resolve_from_stage(GameState *g, int actor, AbilityEffect *e, int us
         int act = g->activating_card;
         int idx = -1;
         for (int i = 0; i < RB_STAGE_SIZE; i++) if (P->stage[i] == act) { idx = i; break; }
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             RB_DEBUG_LOG( "[SELF_COST] act=%d idx=%d stage=[%d %d %d] dest='%s'\n",
                     act, idx, P->stage[0], P->stage[1], P->stage[2], destination);
         if (idx < 0) return -1;  /* Err("Activating card not found at stage") */
@@ -1639,7 +1638,7 @@ int rb_move_resolve_from_under_member(GameState *g, int actor, AbilityEffect *e,
     const char *target = (e && e->target && e->target[0]) ? e->target : "self";
     int is_optional = e && e->is_optional;
 
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[UNDER_SEL] n_sel=%d sel_owner=%d first=%d\n",
                 g->n_selected_cards, g->queue.sel_owner,
                 g->n_selected_cards > 0 ? g->selected_cards[0] : -1);
@@ -1904,7 +1903,7 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
      * the same post-pass over the candidate list. */
     { const char *gn = e ? rbe_group_names_str(e) : NULL;
       if (gn && gn[0]) nf = move_apply_effect_groups(cards, filtered, nf, gn); }
-    if (getenv("RB_MOVE_DEBUG")) {
+    if (rb_debug_enabled("RB_MOVE_DEBUG")) {
         RB_DEBUG_LOG( "[TAKE_STAGES] filter=%d excl=%d(%d stage groups) grp=%d gn='%s' "
                         "base:",
                 nf_after_filter, nf_after_excl, nsg, nf,
@@ -1916,7 +1915,7 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
     }
     int outcome = rb_classify_selection(filtered, nf, count, is_all);
     extern int rb_in_cost_payment(GameState *g);
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[TAKE_ZONE] zone='%s' count=%d can_skip=%d is_all=%d n=%d nf=%d outcome=%d act=%d self_tgt=%d in_cost=%d f{ct='%s' grp='%s'(%d) cl=%d/%s(%d) excl=%d(%d) dist=%d any=%d}\n",
                 zone_name, count, can_skip, is_all, n, nf, outcome, g->activating_card,
                 cmf_is_self_target(e), rb_in_cost_payment(g),
@@ -2458,7 +2457,7 @@ int rb_move_resolve_from_revealed_cards(GameState *g, int actor, AbilityEffect *
             nm = nk;
         }
     }
-    if (getenv("RB_MOVE_DEBUG")) {
+    if (rb_debug_enabled("RB_MOVE_DEBUG")) {
         RB_DEBUG_LOG( "[REV_FILTER] n=%d nm=%d ct='%s' grp='%s' prop='%s' neg=%d cl=%d ct_total=%d\n",
                 g->n_revealed, nm, filter.card_type, filter.group, filter.card_property,
                 filter.negation, filter.has_cost_limit, filter.has_cost_total);
@@ -2644,7 +2643,7 @@ int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
         pool = g->recently_moved;
         n_trigger = g->n_recently_moved;
     }
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[THOSE_SRC] snap_n=%d own_n=%d first=%d cur=%d n_entries=%d rm_n=%d\n",
                 n_snap, n_trigger, pool ? pool[0] : -1, g->queue.cur,
                 g->queue.n_entries, g->n_recently_moved);
@@ -2833,7 +2832,7 @@ int rb_move_place_card_with_stage_choice(
             for (int i = 0; i < n_empty; i++) avail[i] = empty_slots[i];
             n_avail = n_empty;
         }
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             RB_DEBUG_LOG( "[STAGE_CHOICE] pl=%d card=%d host=%d allow_occ=%d n_empty=%d "
                             "n_avail=%d vacated=%d is_max=%d count=%d\n",
                     pl, card_id, host_cid, allow_occupied_stage, n_empty, n_avail, vacated_area,
@@ -3168,7 +3167,7 @@ void rb_move_finalize_card_movement(GameState *g, int actor,
                 int pl = actor;
                 if (target && *target) { int t = rb_resolve_target_player(g, target); if (t >= 0) pl = t; }
                 int sum = (int)g->p[pl].energy_active + n_moved;
-                if (getenv("RB_MOVE_DEBUG"))
+                if (rb_debug_enabled("RB_MOVE_DEBUG"))
                     RB_DEBUG_LOG( "[ACT_MUT] move_finalize_active %d->%d\n", g->p[pl].energy_active, sum);
                 g->p[pl].energy_active = sum > 32767 ? 32767 : sum;
             }
@@ -3268,8 +3267,8 @@ static void rb_move_cards_core(GameState *g, int actor,
 }
 
 /* The plain zone-transfer twin for paths with no placement ladder of their
-   own (short move_cards, Flat ISA natives): remove each id from its current
-   zone, place it in `destination`, then hand the batch to the core. */
+   own (short move_cards): remove each id from its current zone, place it in
+   `destination`, then hand the batch to the core. */
 static int rb_move_cards_core_transfer(GameState *g, int actor, int pl,
                                        const int *ids, int n,
                                        const char *source, const char *destination,
@@ -3302,7 +3301,7 @@ void rb_move_fire_debut_side_effects(GameState *g, int actor, int card_id,
                                       const char *target, const char *source) {
     int pl = actor;
     if (target && *target) { int t = rb_resolve_target_player(g, target); if (t >= 0) pl = t; }
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[DEBUT_SIDE] card=%d actor=%d pl=%d target='%s' source='%s'\n",
                 card_id, actor, pl, target ? target : "(null)",
                 source ? source : "(null)");
@@ -3339,7 +3338,7 @@ void rb_move_fire_debut_side_effects(GameState *g, int actor, int card_id,
     }
     if (!suppress_debut)
         rb_trigger_debut(g, pl, card_id);
-    else if (getenv("RB_MOVE_DEBUG"))
+    else if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[DEBUT_SUPPRESS] card=%d pl=%d suppressed by current entry\n",
                 card_id, pl);
     rb_trigger_auto_abilities(g, pl, "自動");
@@ -3583,7 +3582,7 @@ static void move_place_energy_under_distinct_members(GameState *g, int pl,
                                                      const int *cids, int n_cids)
 {
     RbPlayer *P = &g->p[pl];
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[PLACE_UNDER_DIST] hosts=[%d %d] n=%d stage=[%d %d %d]\n",
                 hosts ? hosts[0] : -2, hosts ? hosts[1] : -2, n_cids,
                 P->stage[0], P->stage[1], P->stage[2]);
@@ -3602,7 +3601,7 @@ void rb_move_place_energy_under_member_selected(GameState *g, int actor,
                                                 int multiple_targets,
                                                 const int *under_hosts) {
     if (!g || !cids || n_cids <= 0) return;
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[PLACE_UNDER_ENTER] n=%d actor=%d multi=%d\n",
                 n_cids, actor, multiple_targets);
     /* mod.rs:3420-3422 — Rust resolves against "self" (the ability master),
@@ -3627,7 +3626,7 @@ void rb_move_place_energy_under_member_selected(GameState *g, int actor,
             if (P->stage[i] == activating) { activating_pos = i; break; }
     }
     int target_index = -1;
-    if (getenv("RB_UNDER_DEBUG"))
+    if (rb_debug_enabled("RB_UNDER_DEBUG"))
         RB_DEBUG_LOG( "[UNDER_SEL] act=%d act_pos=%d moved_n=%d moved0=%d stage=[%d,%d,%d]\n",
                 activating, activating_pos, mc_sel_moved_count(g),
                 mc_sel_moved_count(g) > 0 ? mc_sel_moved(g)[0] : -1,
@@ -3718,7 +3717,7 @@ void rb_effect_selected_energy_zone_cards(GameState *g, int actor, const int *in
     }
     for (int i = 0; i < nr; i++) P->energy.cards[i] = reordered[i];
     P->energy_active = new_active;
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[ACT_MUT] selected_energy_zone active=%d\n", new_active);
     for (int i = 0; i < nm; i++) {
         rb_mods_clear_card(&g->mods, to_mark[i]);
@@ -4031,7 +4030,7 @@ void rb_move_execute_selected_cards_from_zone(
        prompt produced below. Rust's execute_selected_cards_from_zone has no
        clear at all. */
     rb_clear_pending_choice(g);
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[SEL_FROM_ZONE] actor=%d target='%s' pl=%d zone='%s' n_indices=%d dest='%s'\n",
                 actor, target, pl, zone, n_indices, destination);
 
@@ -4073,7 +4072,7 @@ void rb_move_execute_selected_cards_from_zone(
     int card_ids[RB_MAX_RECENTLY_MOVED];
 #endif
     int n_ids = rb_resolve_indices_to_ids(g, pl, zone, filtered, nf, card_ids);
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[SEL_FROM_ZONE] nf=%d n_ids=%d first=%d ct='%s' cl=%d grp='%s'\n",
                 nf, n_ids, n_ids > 0 ? card_ids[0] : -1,
                 card_type_filter ? card_type_filter : "-", cost_limit,
@@ -4512,7 +4511,7 @@ static int cmf_zone_is_order_eligible_source(const char *source,
 
 int rb_move_maybe_prompt_deck_order(GameState *g, int actor, const AbilityEffect *e,
                                    const int *taken, int n_taken) {
-    if (getenv("RB_MOVE_DEBUG") && e)
+    if (rb_debug_enabled("RB_MOVE_DEBUG") && e)
         RB_DEBUG_LOG( "[ORDER_PROMPT] n_taken=%d dest=%s src=%s po=%s\n", n_taken,
                 rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "-", rb_effect_source_str(e) ? rb_effect_source_str(e) : "-",
                 rbe_placement_order_str(e) ? rbe_placement_order_str(e) : "-");
@@ -4629,7 +4628,7 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
     int ids[RB_MAX_ZONE];
 #endif
     int n = rb_move_resolve_cards_from_source(g, actor, e, raw_count, ids, RB_MAX_ZONE);
-    if (getenv("RB_MOVE_DEBUG")) {
+    if (rb_debug_enabled("RB_MOVE_DEBUG")) {
         RB_DEBUG_LOG( "[MCARD] actor=%d pl=%d source='%s' dest='%s' raw=%d n=%d first=%d target='%s' pending=%d\n",
                 actor, pl, source, destination, raw_count, n, n > 0 ? ids[0] : -1,
                 e->target ? e->target : "-", rb_has_pending_choice(g));
@@ -4677,7 +4676,7 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
     int allow_occupied = cmf_extra_true(e, "allow_occupied_stage");
     int under_self = cmf_extra_true(e, "under_self");
     int deck_pos = cmf_effect_deck_pos(e);
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[DECK_POS] pos=%d dest='%s' src='%s'\n",
                 deck_pos, destination ? destination : "-", source ? source : "-");
     int vacated = g->baton_last_vacated_area[pl];
@@ -4695,7 +4694,7 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
             int arriving = g->baton_touch_arriving_card_id;
             for (int s = 0; arriving >= 0 && s < RB_STAGE_SIZE; s++)
                 if (g->p[pl].stage[s] == arriving) { vacated = s; break; }
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 RB_DEBUG_LOG( "[BATON_UNDER] arriving=%d vacated=%d\n", arriving, vacated);
         }
     }
@@ -4743,7 +4742,7 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
                 placed = 1;
             }
         } else if (!strcmp(destination, "deck_top_or_bottom")) {
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 RB_DEBUG_LOG( "[MOVE_TB] i=%d n=%d cid=%d source='%s' dest='%s' optional=%d target='%s' raw_count=%d\n",
                         i, n, cid, source ? source : "-", destination,
                         e->is_optional ? 1 : 0, e->target ? e->target : "-", raw_count);
@@ -4792,7 +4791,7 @@ int rb_move_resolve_source_looked_at(GameState *g, int actor, AbilityEffect *e, 
     if (rbe_all_int(e) == 1) is_all = 1;
     for (int i = 0; i < n; i++)
         if (rb_move_looked_at_matches(g, cards[i], e)) matching[nm++] = cards[i];
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[LOOKED_MOVE] pool=%d match=%d count=%d all=%d dest='%s' ct='%s' first=%d\n",
                 n, nm, count, is_all, rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "-",
                 e->card_type_field[0] ? e->card_type_field : "-",

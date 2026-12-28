@@ -64,7 +64,7 @@ static RbFreedEffectRec *rb_freed_ring(void) {
 
 static int rb_ledger_enabled(void) {
     static int enabled = -1;
-    if (enabled < 0) enabled = getenv("RB_TRACE_UAF") != NULL;
+    if (enabled < 0) enabled = rb_debug_enabled("RB_TRACE_UAF");
     return enabled;
 }
 

@@ -281,7 +281,7 @@ void rb_emit_choice(GameState *g, int actor, RbChoiceKind kind,
 #endif
     }
     g->queue.state = RB_QUEUE_AWAITING_CHOICE;   /* QueueState FSM (engine/src/ability/queue.rs) */
-    if (getenv("RB_CHOICE_DEBUG") && getenv("RB_MOVE_DEBUG")) {
+    if (rb_debug_enabled("RB_CHOICE_DEBUG") && rb_debug_enabled("RB_MOVE_DEBUG")) {
         fprintf(stderr, "[EMIT_CHOICE] kind=%d zone='%s' ct='%s' target='%s' count=%d nf=%d actor=%d\n",
                 (int)g->queue.pending.kind, g->queue.pending.zone,
                 g->queue.pending.card_type, g->queue.pending.target,

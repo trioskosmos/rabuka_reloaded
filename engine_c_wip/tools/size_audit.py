@@ -193,7 +193,7 @@ def main():
                 if line.strip().startswith("SRC") and ":=" in line:
                     src_list=line.split(":=")[1].split(); break
     c_files=[t for t in src_list if t.endswith(".c") and os.path.basename(t) not in
-             ("main.c","test_game.c","debug_umi.c")]
+             ("main.c","test_game.c")]
 
     rows=[]
     tot_c=0; tot_r=0; tot_cf=0; tot_rf=0; tot_rf_port=0

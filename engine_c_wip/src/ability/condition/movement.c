@@ -126,12 +126,12 @@ static int position_event_matches_filters(const struct GameState *g,
                                                     sizeof(RB_POS_NAMES[0])) ||
                 strcmp(RB_POS_NAMES[check_pos], req_pos)) continue;
         }
-        if (getenv("RB_COND_DEBUG"))
+        if (rb_debug_enabled("RB_COND_DEBUG"))
             fprintf(stderr, "[PCE_MATCH] i=%d card=%d new=%d old=%d self_t=%d -> match\n",
                     i, e->card_id, e->position, e->old_position, self_target);
         return 1;                                                    /* :566 */
     }
-    if (getenv("RB_COND_DEBUG"))
+    if (rb_debug_enabled("RB_COND_DEBUG"))
         fprintf(stderr, "[PCE_MATCH] no match: n=%d self_t=%d req_pos=%s gn=%s act=%d\n",
                 g->n_position_change_events, self_target, req_pos ? req_pos : "-",
                 (gn && gn->tag == RB_TAG_ARRAY) ? "array" : "-", g->activating_card);
@@ -334,7 +334,7 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
         if (bt_groups) {
             if (check_id < 0) return 0;               /* state.rs:722 -- no such card → fail */
             if (!cond_group_names_match(check_id, bt_groups)) {
-                if (getenv("RB_MOVE_DEBUG")) {
+                if (rb_debug_enabled("RB_MOVE_DEBUG")) {
                     const char *bt_want =
                         (bt_groups->tag == RB_TAG_STR && bt_groups->s) ? bt_groups->s
                         : (bt_groups->tag == RB_TAG_ARRAY && bt_groups->arr_n > 0 &&
@@ -357,7 +357,7 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
             if (!cl_op || !*cl_op) cl_op = ">=";
             int eff = rb_effective_stat((uint8_t)cond_card_printed_cost(g, check_id),
                                         (int16_t)rb_mods_get_cost((RbMods *)&g->mods, check_id));
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[BT_ARM] check=%d eff_cost=%d op=%s limit=%d\n",
                         check_id, eff, cl_op, bt_cost_limit);
             if (!compare_counts_op(cl_op, eff, bt_cost_limit)) return 0;
@@ -513,7 +513,7 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
                         verdict = 1;
                     }
                 }
-                if (getenv("RB_MOVE_DEBUG"))
+                if (rb_debug_enabled("RB_MOVE_DEBUG"))
                     fprintf(stderr, "[REVEALED_MOVE] pl=%d revealed=%d verdict=%d "
                             "n_batch=%d n_turn=%d\n", pl, g->n_revealed, verdict,
                             g->n_batch_movements, g->n_turn_area_movements);
@@ -584,7 +584,7 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
            「このメンバーがエリアを移動する」 — Rust's explicit `false` arm, so the
            self_effect_only shortcut is gated on this_card_moved, NOT on its own. */
         int area_ok = 0;
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[AREA_CHECK] act=%d this_moved=%d n_pce=%d n_tam=%d self_only=%d\n",
                     act_cid, this_card_moved, g->n_position_change_events,
                     g->n_turn_area_movements, self_effect_only);
@@ -648,7 +648,7 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
             if (energy_ok && self_effect_only > 0) energy_ok = (energy_player == pl);
             /* Permanent diagnostic, same shape as Rust's [ENERGY_PLACED_VERDICT]
                (ability/condition/movement.rs:1483-1493). */
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[ENERGY_PLACED_VERDICT] dest='%s' n_batch=%d "
                         "energy_player=%d pl=%d self_only=%d verdict=%d\n",
                         want_dest, g->n_batch_movements, energy_player, pl,
@@ -673,7 +673,7 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
            with the reason recorded so the dropped disjunct is not re-added. */
         int has_area_check  = watches_area_move || (energy_placed < 0);
         int has_energy_check = (energy_placed >= 0);
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[MOVES_INPUT] mv=%s act=%d energy_placed=%d self_only=%d "
                     "watches_area=%d area_ok=%d n_batch=%d n_recent=%d\n",
                     mv, act_cid, energy_placed, self_effect_only, watches_area_move,

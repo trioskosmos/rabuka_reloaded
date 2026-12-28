@@ -318,8 +318,8 @@ static int pair_index_ensure(void) {
     g_pair_rec0 = rb_card_record(0);
     uint64_t got = pair_source_fingerprint();
     /* RB_PAIR_FORCE_HEAP exercises the fallback path; read once per reload. */
-    if (!getenv("RB_PAIR_FORCE_HEAP") && got == RBKA_PAIR_INDEX_FINGERPRINT) {
-        if (getenv("RB_PAIR_DEBUG"))
+    if (!rb_debug_enabled("RB_PAIR_FORCE_HEAP") && got == RBKA_PAIR_INDEX_FINGERPRINT) {
+        if (rb_debug_enabled("RB_PAIR_DEBUG"))
             fprintf(stderr, "[PAIR_INDEX] using ROM index (%u entries) fingerprint=%llx\n",
                     (unsigned)RBKA_NUM_CARD_ABILITY_PAIRS, (unsigned long long)got);
         g_pair_use_rom = 1;
@@ -339,7 +339,7 @@ static int pair_index_ensure(void) {
     }
     qsort(g_pair_index_heap, RBKA_NUM_CARD_ABILITY_PAIRS, sizeof g_pair_index_heap[0],
           pair_order_cmp);
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[PAIR_INDEX] non-canonical string table (fingerprint=%llx want=%llx)"
                     " -- rebuilt %u entries on the heap\n",
             (unsigned long long)got, (unsigned long long)RBKA_PAIR_INDEX_FINGERPRINT,

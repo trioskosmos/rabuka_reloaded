@@ -3117,9 +3117,10 @@ void rb_note_decode_fallback(int ability, const char *field, const char *value) 
 #else
     (void)ability;
 #endif
-    fprintf(stderr, "[decode_audit] fallback #%u (ability %s%d): %s = \"%s\"\n",
-            n, ability < 0 ? "None, " : "", ability,
-            field ? field : "<null>", value ? value : "");
+    if (rb_debug_enabled("RB_DECODE_AUDIT"))
+        fprintf(stderr, "[decode_audit] fallback #%u (ability %s%d): %s = \"%s\"\n",
+                n, ability < 0 ? "None, " : "", ability,
+                field ? field : "<null>", value ? value : "");
 }
 
 uint32_t rb_decode_fallback_count(void) {

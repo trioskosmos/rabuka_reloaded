@@ -2,7 +2,6 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
-#define RB_DEBUG_LOG(...) do { if (getenv("RB_MOVE_DEBUG")) fprintf(stderr, __VA_ARGS__); } while (0)
 
 /* R7b: cross-module declarations for the condition module files live in the
    internal header; the statics below remain private to this core TU. */
@@ -714,7 +713,7 @@ static int eval_compound(const RbCondCtx *ctx, const Condition *c) {
     if (!is_or) {
         int dc = distinct_character_compound(ctx, c);
         if (dc >= 0) {
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 RB_DEBUG_LOG( "[COMPOUND_DISTINCT] nchild=%u verdict=%d\n",
                         (unsigned)v->arr_n, dc);
             return dc;
@@ -736,7 +735,7 @@ static int eval_compound(const RbCondCtx *ctx, const Condition *c) {
 
     for (uint32_t i=0;i<v->arr_n;i++) {
         const CondValue *cv = &v->arr[i];
-        if (getenv("RB_MOVE_DEBUG")) {
+        if (rb_debug_enabled("RB_MOVE_DEBUG")) {
             const Condition *dbg_c = (cv->tag == RB_TAG_OBJVAR || cv->tag == RB_TAG_OBJECT) ? cv->cond : NULL;
             RB_DEBUG_LOG( "[COMPOUND_CHILD] i=%u tag=%u cond=%p", i,
                     (unsigned)cv->tag, (void *)dbg_c);
@@ -961,7 +960,7 @@ int eval_condition_inner_host(const RbCondCtx *ctx, const Condition *c) {
             if (agg_res >= 0) return negation ? !agg_res : agg_res;
         }
     }
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[COND_DISPATCH] host=%d variant=%d\n", host_cid, c->variant);
     /* condition/mod.rs:497-515 -- changed_hearts_from_recolour pre-dispatch:
        the recolour action's resolution-time snapshot, compared with count/op. */
@@ -1213,7 +1212,7 @@ static RbCondCtx rb_cond_ctx_make(const struct GameState *g, int actor, int host
     if (res) {
         ctx.moved_cards = res->selection.moved_cards;
         ctx.moved_n = res->selection.n_moved_cards;
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             RB_DEBUG_LOG( "[COND_CTX] r=%p host=%d moved_n=%d first=%d\n",
                     (void *)res, host_cid, ctx.moved_n,
                     ctx.moved_n > 0 ? ctx.moved_cards[0] : -1);
@@ -1607,7 +1606,7 @@ int check_aggregate_total_at(const RbCondCtx *ctx, const Condition *c,
                                             + rb_mods_get_heart((RbMods *)&g->mods, cid, cols[i]));
                 rb_free_card(&cc);
             }
-            if (getenv("RB_MOVE_DEBUG")) {
+            if (rb_debug_enabled("RB_MOVE_DEBUG")) {
                 for (int q = 0; q < RB_STAGE_SIZE; q++) {
                     int cid = P->stage[q];
                     if (cid == RB_EMPTY_SLOT) continue;
@@ -1658,7 +1657,7 @@ int check_aggregate_total_at(const RbCondCtx *ctx, const Condition *c,
         } else {
             return -1;
         }
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             RB_DEBUG_LOG( "[AGG_TOTAL] nc=%d total=%d op=%s thr=%d loc=%s ct=%s grp=%s\n",
                     nc, total, op ? op : "-", thr, loc ? loc : "-", ct, grp ? grp : "-");
         return compare_counts_op(op, total, thr);
@@ -1685,7 +1684,7 @@ int check_aggregate_total_at(const RbCondCtx *ctx, const Condition *c,
                     total += cc.heart_count[h];
                 rb_free_card(&cc);
             }
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 RB_DEBUG_LOG( "[HEART_TOTAL_MOVED] n=%d total=%d op=%s thr=%d\n",
                         nb, total, op ? op : "-", thr);
             return compare_counts_op(op, total, thr);
@@ -1857,7 +1856,7 @@ int check_card_property(const RbCondCtx *ctx, const Condition *c, const char *lo
         lgrp = lgv->arr[0].s;
     int lcl = 0, has_lcl = rb_cond_int(c, RB_CF_COST_LIMIT, &lcl);
     const char *lcop = rb_cond_str(c, RB_CF_COST_LIMIT_OPERATOR);
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[CHK_PROP] prop=%s loc=%s pl=%d neg=%d n=%d first=%d ct=%s grp=%s cl=%d\n",
                 prop, loc, pl, neg, n, n > 0 ? ids[0] : -1,
                 lct ? lct : "-", lgrp ? lgrp : "-", has_lcl ? lcl : -1);
@@ -1893,7 +1892,7 @@ int check_card_property(const RbCondCtx *ctx, const Condition *c, const char *lo
                  && cond_check_original_heart_filter(g, c, ids[i])
                  && cond_heart_type_all_per_card(g, c, ids[i]);
         if (has && !other) has = 0;
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             RB_DEBUG_LOG( "[CHK_PROP_CARD] id=%d has=%d other=%d\n", ids[i], has, other);
         if (neg) {
             if (has) return 0;
@@ -2180,7 +2179,7 @@ int eval_multi_location(const RbCondCtx *ctx, const Condition *c) {
         rb_cond_bool(c, RB_CF_ANY_LOCATION, &any_loc);
         if (self_tgt && any_loc && locs->arr_n == 2) {
             int cid = g->activating_card >= 0 ? g->activating_card : host_cid;
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 RB_DEBUG_LOG( "[MULTI_ANY] cid=%d act=%d host=%d locs=%u\n",
                         cid, g->activating_card, host_cid, (unsigned)locs->arr_n);
             for (uint32_t i = 0; i < locs->arr_n; i++) {
@@ -2519,7 +2518,7 @@ int resolve_moved_cards_source(const RbCondCtx *ctx, const Condition *c,
             int w = 0;
             for (int i = 0; i < n; i++)
                 if (ids[i] == act) ids[w++] = ids[i];
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 RB_DEBUG_LOG( "[RESTRICT_SELF] act=%d moved=%d kept=%d\n", act, n, w);
             n = w;
         }
@@ -2589,7 +2588,7 @@ int resolve_moved_cards_source(const RbCondCtx *ctx, const Condition *c,
                                             !strcmp(src, "previous_moved_cards")));
             int dest_match = moved_dest_zone_match(g, cid, rb_zone_id_from_str(dst),
                                                    is_new_movement);
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 RB_DEBUG_LOG( "[MOVED_FILT] cid=%d dst=%s new=%d dest_match=%d "
                         "located=%d n_batch=%d\n", cid, dst, is_new_movement,
                         dest_match, card_located_any_zone(g, cid), g->n_batch_movements);
@@ -2865,7 +2864,7 @@ int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
                 rb_free_card(&cc);
                 if (matched_min < 0 || sc < matched_min) matched_min = sc;
             }
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 RB_DEBUG_LOG( "[SCORE_PRE_MOVED] pool_n=%d min=%d\n", n_moved_pool, matched_min);
             return matched_min < 0 ? 0 : matched_min;
         }
@@ -3024,7 +3023,7 @@ int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
             int matching = 0;
             for (int i = 0; i < n; i++)
                 if (rb_card_matches_characters(ids[i], names, n_names)) matching++;
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 RB_DEBUG_LOG( "[CHAR_COUNT] loc='%s' nmoved=%d n=%d matching=%d names0='%s'\n",
                         loc, n_moved, n, matching, n_names ? names[0] : "-");
             return matching;
@@ -3312,7 +3311,7 @@ static int count_surplus_heart(const RbCondCtx *ctx, const Condition *c, const c
         }
         int snap = (pl == 0) ? g->self_live_surplus_count
                              : g->opponent_live_surplus_count;
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             RB_DEBUG_LOG( "[SURPLUS] pl=%d snapshot=%d (ready)\n", pl, snap);
         return snap;
     }
@@ -3369,7 +3368,7 @@ static int count_surplus_heart(const RbCondCtx *ctx, const Condition *c, const c
         rb_free_card(&cc);
     }
     int diff = member - need;
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[SURPLUS] pl=%d member=%d need=%d diff=%d\n",
                 pl, member, need, diff);
     return diff < 0 ? 0 : diff;

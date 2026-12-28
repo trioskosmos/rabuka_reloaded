@@ -1,6 +1,5 @@
 /* ===== choice resolver core (split along Rust choice.rs handlers) ===== */
 #include "choice/choice_internal.h"
-#define RB_DEBUG_LOG(...) do { if (getenv("RB_MOVE_DEBUG")) fprintf(stderr, __VA_ARGS__); } while (0)
 
 extern int rb_complete_double_baton(GameState *g, int selected_pair);
 /* core/zones.c:305 (not in rabuka.h; state.c declares it locally the same way).
@@ -848,7 +847,7 @@ int rb_resolver_finalize_choice(RbAbilityResolver *self) {
                ordering prompt. */
             int rw_host = rb_resolver_resume_host(gs);
             if (rw_host >= 0 && e->card_id >= 0 && rw_host != e->card_id) {
-                if (getenv("RB_DRAIN_TRACE"))
+                if (rb_debug_enabled("RB_DRAIN_TRACE"))
                     RB_DEBUG_LOG( "[FINALIZE_COST_PAID_SKIP] cur=%d cid=%d ab=%d host=%d\n",
                             gs->queue.cur, (int)e->card_id, (int)e->ability_idx, rw_host);
             } else {
@@ -1135,7 +1134,8 @@ void choice_store_area_select(RbAbilityResolver *self, GameState *g,
     instead: placement.rs:208-219 for the host area and util.rs:2341-2358 for
     the place itself. */
 int rb_choice_send_to_dst(GameState *g, int pl, int cid, const char *dst) {
-    if (getenv("RB_TRACE_CARD") && atoi(getenv("RB_TRACE_CARD")) == cid)
+    const char *trace_card = getenv("RB_TRACE_CARD");
+    if (trace_card && atoi(trace_card) == cid)
         RB_DEBUG_LOG( "[TRACE_CARD] choice_send cid=%d pl=%d dst='%s'\n",
                 cid, pl, dst ? dst : "-");
     /* Returns a verdict because every caller has already lifted the card out of

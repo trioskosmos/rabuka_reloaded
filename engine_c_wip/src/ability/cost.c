@@ -1239,7 +1239,7 @@ static int validate_leaf_cost_for(const GameState *g, int actor,
             const int16_t *w = cost_zone_cards(&g->p[tpl], "waitroom", &nw);
             if (w && nw > 0) available += cost_count_matching(&f, w, nw);
         }
-        if (getenv("RB_MOVE_DEBUG")) {
+        if (rb_debug_enabled("RB_MOVE_DEBUG")) {
             fprintf(stderr, "[COST_LEAF] actor=%d target='%s' tpl=%d act_card=%d src='%s' count=%d n_cards=%d available=%d chars='%s'",
                     actor, target, tpl, activating_card, src, count, n_cards, available,
                     rbe_characters_str(cost) ? rbe_characters_str(cost) : "-");
@@ -1740,7 +1740,7 @@ static void cost_park(GameState *g, const AbilityEffect *cost) {
 
 static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cost) {
     const char *source = rb_effect_source_str(cost) ? rb_effect_source_str(cost) : "";
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[PAY_MC] src='%s' count=%d hand=%d optional=%d\n",
                 source, cost->count, g->p[actor].hand.n, cost->is_optional);
     int is_any_number = eff_bool(cost, "any_number", 0);
@@ -2036,7 +2036,7 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
         if (!is_any_number && n_matching < count) {
             /* handlers.rs:513-523 — an optional hand cost short of `count`
                auto-skips: no prompt, cost_paid=true, result=false. */
-            if (getenv("RB_MOVE_DEBUG")) {
+            if (rb_debug_enabled("RB_MOVE_DEBUG")) {
                 fprintf(stderr, "[PAY_MC_SHORT] n_matching=%d count=%d optional=%d\n",
                         n_matching, count, is_optional);
                 for (int i = 0; i < P->hand.n; i++) {
@@ -2291,7 +2291,7 @@ static int pay_cost_change_state(GameState *g, int actor, const AbilityEffect *c
                                         group_names, exclude_self,
                                         self_cost, 1, "active",
                                         pos, RB_STAGE_SIZE);
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[PAY_CS] actor=%d tpl=%d target=%s ct=%s sc=%d count=%d n=%d act=%d\n",
                 actor, tpl, target ? target : "-", card_type ? card_type : "-",
                 self_cost, count, n, g->activating_card);
@@ -2407,12 +2407,12 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
                     g->cost_tx.deferred_host = host;
                 }
                 had_binary_auto_pay = 1;
-                if (getenv("RB_MOVE_DEBUG"))
+                if (rb_debug_enabled("RB_MOVE_DEBUG"))
                     fprintf(stderr, "[SEQ_COST] i=%d action=%s opt=%d DEFERRED\n",
                             i, rb_effect_action_str(sub) ? rb_effect_action_str(sub) : "-", sub->is_optional);
             } else {
                 int ok = pay_cost_inner_from(g, actor, sub, -1);
-                if (getenv("RB_MOVE_DEBUG"))
+                if (rb_debug_enabled("RB_MOVE_DEBUG"))
                     fprintf(stderr, "[SEQ_COST] i=%d action=%s opt=%d ok=%d pending=%d\n",
                             i, rb_effect_action_str(sub) ? rb_effect_action_str(sub) : "-", sub->is_optional, ok,
                             g->queue.has_pending);
@@ -2682,7 +2682,7 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
 
         int has_explicit_count = self_reveal || cost->count > 0;
         int explicit_count = self_reveal ? 1 : (cost->count > 0 ? cost->count : 1);
-        if (getenv("RB_COST_DEBUG"))
+        if (rb_debug_enabled("RB_COST_DEBUG"))
             fprintf(stderr, "[REVEAL_COST] n_ids=%d count=%d optional=%d ctype=%s\n",
                     n_ids, explicit_count, optional, card_type ? card_type : "-");
 
@@ -2813,7 +2813,7 @@ int rb_finish_sequential_cost(GameState *g) {
     int idx = g->cost_tx.seq_index;
     g->cost_tx.seq_resume = NULL;
     g->cost_tx.seq_index = 0;
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[FINISH_SEQ_COST] idx=%d n=%d\n", idx, cost->n_child);
     int actor = rb_resolve_master_id(g);
     if (actor < 0 || actor > 1) actor = g->active;
@@ -3052,7 +3052,7 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
        allowed to stand. */
     int has_pending = rb_queue_has_pending_actions(g);
     int has_cost = (rb_entry_cost(g) != NULL);
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[OPT_PAY] has_pending=%d has_cost=%d action=%s src=%s dst=%s cur=%d n=%d card=%d act=%d gate_energy=%d\n",
                 has_pending, has_cost, cost && rb_effect_action_str(cost) ? rb_effect_action_str(cost) : "(null)",
                 cost && rb_effect_source_str(cost) ? rb_effect_source_str(cost) : "",
@@ -3062,7 +3062,7 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
                     ? g->queue.entries[g->queue.cur].card_id : -1,
                 g->activating_card,
                 cost ? eff_energy_count(cost, -1) : -1);
-    if (getenv("RB_STATE_DEBUG") && g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+    if (rb_debug_enabled("RB_STATE_DEBUG") && g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
         fprintf(stderr, "[OPT_PAY_ENTRY] card_id=%d ab_idx=%d started=%d paid=%d optres=%d\n",
                 g->queue.entries[g->queue.cur].card_id,
                 g->queue.entries[g->queue.cur].ability_idx,
@@ -3144,7 +3144,7 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
            the 「これによりウェイト状態になった」 gains that read that list
            (effects/ability_ops.rs:127-129) had nothing to bind to. */
         const char *cs_state = rbe_state_change_str(cost);
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[OPT_WAIT] cs_state='%s' self_cost=%d activating=%d\n",
                     cs_state ? cs_state : "-", eff_bool(cost, "self_cost", 0),
                     g->activating_card);

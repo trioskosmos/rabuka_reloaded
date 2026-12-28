@@ -83,7 +83,7 @@ int eval_original_score(const RbCondCtx *ctx, const Condition *c) {
             rb_free_card(&cc);
             int cur = rb_effective_stat((uint8_t)original,
                                         (int16_t)rb_mods_get_score((RbMods *)&g->mods, b->cards[i]));
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[ORIG_SCORE] cid=%d printed=%d cur=%d op='%s' pass=%d zone=%d\n",
                         b->cards[i], original, cur, op ? op : "(null)",
                         compare_counts_op(op, cur, original), zone);
@@ -133,7 +133,7 @@ int eval_front_comparison(const RbCondCtx *ctx, const Condition *c) {
     }
     master_cost = rb_effective_stat((uint8_t)master_cost, (int16_t)rb_mods_get_cost((RbMods *)&g->mods, act));
     front_cost  = rb_effective_stat((uint8_t)front_cost,  (int16_t)rb_mods_get_cost((RbMods *)&g->mods, front_id));
-    if (getenv("RB_COND_DEBUG"))
+    if (rb_debug_enabled("RB_COND_DEBUG"))
         fprintf(stderr, "[FRONT_CMP] act=%d(%s) idx=%d front=%d front_id=%d(%s) master_cost=%d front_cost=%d op=%s\n",
                 act, act_no, idx, front, front_id, front_no, master_cost, front_cost,
                 rb_cond_str(c, RB_CF_OPERATOR) ? rb_cond_str(c, RB_CF_OPERATOR) : "(null)");
@@ -694,7 +694,7 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
         int left = get_count_for_target(ctx, c, tgt ? tgt : "self");
         int right = comparison_target_count(ctx, c, ctype);
         const char *op = rb_cond_str(c, RB_CF_OPERATOR);
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[CMP_TOTAL] left=%d op=%s right=%d\n",
                     left, op ? op : ">=", right);
         return eval_operator(left, op ? op : ">=", right);
@@ -858,12 +858,12 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
        count 13 / >=) answered "1 card is not >= 13" and could never pass.
        comparison.rs:47-157 + card.rs:3974-4198. */
     int cnt = get_count_for_condition(ctx, c);
-    if (getenv("RB_MOVE_DEBUG") && !(ctype && !strcmp(ctype, "cost")))
+    if (rb_debug_enabled("RB_MOVE_DEBUG") && !(ctype && !strcmp(ctype, "cost")))
         fprintf(stderr, "[CMP_NUM] cnt=%d op=%s thr=%d loc=%s ct=%s agg=%s",
                 cnt, rb_cond_str(c, RB_CF_OPERATOR) ? rb_cond_str(c, RB_CF_OPERATOR) : ">=",
                 comparison_target_count(ctx, c, ctype),
                 loc ? loc : "-", ctype ? ctype : "-", agg ? agg : "-");
-    if (getenv("RB_MOVE_DEBUG") && ctype && !strcmp(ctype, "cost"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG") && ctype && !strcmp(ctype, "cost"))
         fprintf(stderr, "[CMP_COST] cnt=%d op=%s thr=%d loc=%s ct=%s answer=%s\n",
                 cnt, rb_cond_str(c, RB_CF_OPERATOR) ? rb_cond_str(c, RB_CF_OPERATOR) : ">=",
                 comparison_target_count(ctx, c, ctype),
@@ -910,14 +910,14 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
                      : (vv->arr[k].tag == RB_TAG_STR && vv->arr[k].s) ? atoi(vv->arr[k].s) : -1;
             if (want == cnt) return 1;
         }
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[CMP_VALUES] cnt=%d n=%u ct=%s loc=%s -> no match\n",
                     cnt, (unsigned)vv->arr_n, ctype ? ctype : "-", loc ? loc : "-");
         return 0;
     }
     int res = eval_operator(cnt, rb_cond_str(c, RB_CF_OPERATOR),
                             comparison_target_count(ctx, c, ctype));
-    if (cond_truthy_field(c, "original_value") && getenv("RB_MOVE_DEBUG"))
+    if (cond_truthy_field(c, "original_value") && rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[ORIG_CMP] cnt=%d op='%s' thr=%d res=%d ct='%s' loc='%s' grp='%s' host=%d\n",
                 cnt, rb_cond_str(c, RB_CF_OPERATOR) ? rb_cond_str(c, RB_CF_OPERATOR) : ">=",
                 comparison_target_count(ctx, c, ctype), res,

@@ -308,7 +308,7 @@ void rb_clear_live_scoped_state(GameState *g);
    because some live-scoped writes register no TemporaryEffect. */
 void rb_tick_gained(GameState *g){
     if (!g) return;
-    if (getenv("RB_LIVE_TRACE")) {
+    if (rb_debug_enabled("RB_LIVE_TRACE")) {
         fprintf(stderr, "[TICK_GAINED] turn=%d phase=%d n_temp=%d\n",
                 g->turn, (int)g->phase, g->n_temp_effects);
         for (int i = 0; i < g->n_temp_effects; i++) {

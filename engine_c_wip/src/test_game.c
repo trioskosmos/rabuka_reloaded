@@ -779,11 +779,11 @@ void test_print_board(TestGame *tg){ rb_print_state(&tg->state); }
 /* Advance the current player's phase, mirroring Rust TestGame::pass() which
    feeds execute_main_phase_action(ActionType::Pass). */
 void test_pass(TestGame *tg){
-    if(getenv("RB_TEST_PHASE_DEBUG"))
+    if(rb_debug_enabled("RB_TEST_PHASE_DEBUG"))
         fprintf(stderr, "[TEST_PASS] before=%d active=%d pending=%d\n",
                 tg->state.phase, tg->state.active, rb_has_pending_choice(&tg->state));
     rb_advance_phase(&tg->state);
-    if(getenv("RB_TEST_PHASE_DEBUG"))
+    if(rb_debug_enabled("RB_TEST_PHASE_DEBUG"))
         fprintf(stderr, "[TEST_PASS] after=%d active=%d pending=%d\n",
                 tg->state.phase, tg->state.active, rb_has_pending_choice(&tg->state));
 }
@@ -1268,7 +1268,7 @@ int test_advance_to_phase_strict_ex(TestGame *tg, int target, int max_passes,
         int phase_before = tg->state.phase;
         int active_before= tg->state.active;
         rb_advance_phase(&tg->state);
-        if(getenv("RB_TEST_PHASE_DEBUG"))
+        if(rb_debug_enabled("RB_TEST_PHASE_DEBUG"))
             fprintf(stderr, "[TEST_PHASE_STEP] i=%d target=%d %d->%d active=%d->%d pending=%d winner=%d\n",
                     i, target, phase_before, tg->state.phase, active_before, tg->state.active,
                     rb_has_pending_choice(&tg->state), tg->state.winner);

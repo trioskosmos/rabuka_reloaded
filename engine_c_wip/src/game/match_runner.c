@@ -97,7 +97,7 @@ int  rb_zone_card_ids(const GameState *g, int pl, const char *zone, int *out_ids
  * session a file read. */
 #define MATCH_DEBUG(...)                                  \
     do {                                                  \
-        if (getenv("RB_MATCH_DEBUG"))                      \
+        if (rb_debug_enabled("RB_MATCH_DEBUG"))            \
             fprintf(stderr, "[MATCH] " __VA_ARGS__);       \
     } while (0)
 

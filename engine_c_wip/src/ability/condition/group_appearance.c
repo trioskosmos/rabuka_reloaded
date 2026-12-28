@@ -311,7 +311,7 @@ int eval_group(const RbCondCtx *ctx, const Condition *c) {
         gn && gn->tag == RB_TAG_ARRAY && gn->arr_n > 0) {
         if (g->activating_card < 0) return 0;   /* card.rs:1637 + :1657 */
         int pl_arm = target_player_idx(actor, c);
-        if (getenv("RB_MOVE_DEBUG")) {
+        if (rb_debug_enabled("RB_MOVE_DEBUG")) {
             fprintf(stderr, "[TURN_AREA] act=%d n=%d seat=%d:", g->activating_card,
                     g->n_turn_area_movements, pl_arm);
             for (int i = 0; i < g->n_turn_area_movements; i++)
@@ -817,7 +817,7 @@ int eval_appearance_stage(const RbCondCtx *ctx,
                     has_prop = rb_card_has_colourless_blade_heart(&cc);
                 rb_free_card(&cc);
             }
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[APPEAR_PROP] prop=%s neg=%d n_moved=%d has=%d\n",
                         prop, neg, n_moved, has_prop);
             if (neg == has_prop) return 0;

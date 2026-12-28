@@ -161,7 +161,7 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
             }
             rb_free_card(&cc);
         }
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[DYN_SEL_MAX] selected=%d max=%d\n", cid, count);
     } else if (!strcmp(reference_text, "previous_moved_cards") ||
                !strcmp(reference_text, "previous_move")) {
@@ -172,7 +172,7 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
             g->queue.entries[g->queue.cur].cost_waived) {
             count = 0;
         } else {
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[DYN_PREV] n_moved=%d recently=%d last_discard=%d\n",
                         n_moved, g->n_recently_moved, g->mods.last_cost_discard_count);
             if (n_moved > 0)
@@ -241,7 +241,7 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
         count = diff < 0 ? 0 : diff;
     } else if (!strcmp(reference_text, "these_waitroom_placed_count")) {
         /* Rule 4.12 (控え室): the waitroom the placed cards land in. */
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[DYN_WR] recently_moved=%d n_moved=%d\n", g->n_recently_moved, n_moved);
         if (g->n_recently_moved > 0)
             count = g->n_recently_moved;
@@ -294,7 +294,7 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
             const char *om = rb_mods_get_orientation((RbMods *)&g->mods, P->stage[i]);
             if (P->stage_wait[i] || (om && !strcmp(om, "wait"))) count++;
         }
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[DYN_OPP_WAIT] self=%d opp=%d stage=[%d %d %d] swait=[%d %d %d] count=%d active=%d\n",
                     self_pl, opp_pl, P->stage[0], P->stage[1], P->stage[2],
                     P->stage_wait[0], P->stage_wait[1], P->stage_wait[2],
@@ -327,7 +327,7 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
             total += rb_effective_blade(cid, rb_modmap_val(&g->mods.blade, cid));
         }
         count = total > 0 ? total : 0;
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[DYN_OWN_WAIT_SIDE_BLADE] self=%d group=%s total=%d\n",
                     self_pl, group ? group : "-", count);
     } else if (!strcmp(reference_text, "waitroom_count_below_base")) {

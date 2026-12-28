@@ -2,7 +2,6 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
-#define LIVE_DEBUG(...) do { if (getenv("RB_MOVE_DEBUG")) fprintf(stderr, __VA_ARGS__); } while (0)
 /* Forward: rb_perform_live calls this at the point Rust's phases.rs:583 calls
    enrich_from_applications (after check_live_success, at the snapshot push);
    the definition sits far below, beside the other display-projection helpers.
@@ -532,14 +531,14 @@ static int allocate_and_verdict(const GameState *g, int pl, const int total_hear
     int n=0;
     rb_build_card_needs(g, pl, needs, &n);
     rb_compute_future_demand(needs, n, future);
-    if (getenv("RB_ALLOC_DEBUG"))
+    if (rb_debug_enabled("RB_ALLOC_DEBUG"))
         fprintf(stderr, "[LIVE_ALLOC_IN] pl=%d n=%d pool=[%d,%d,%d,%d,%d,%d,%d,%d] need0=[%d,%d,%d,%d,%d,%d,%d,%d]\n",
                 pl, n, total_hearts[0], total_hearts[1], total_hearts[2], total_hearts[3],
                 total_hearts[4], total_hearts[5], total_hearts[6], total_hearts[7],
                 needs[0], needs[1], needs[2], needs[3], needs[4], needs[5], needs[6], needs[7]);
     rb_greedy_allocate(pool, needs, n, future, filled);
     int all_pass = rb_allocations_pass(filled, needs, n) ? 1 : 0;
-    if (getenv("RB_ALLOC_DEBUG"))
+    if (rb_debug_enabled("RB_ALLOC_DEBUG"))
         fprintf(stderr, "[LIVE_ALLOC_GREEDY] pl=%d n=%d pass=%d pool_left=[%d,%d,%d,%d,%d,%d,%d,%d] filled0=[%d,%d,%d,%d,%d,%d,%d,%d]\n",
                 pl, n, all_pass, pool[0], pool[1], pool[2], pool[3], pool[4], pool[5], pool[6], pool[7],
                 filled[0], filled[1], filled[2], filled[3], filled[4], filled[5], filled[6], filled[7]);
@@ -566,18 +565,18 @@ static int allocate_and_verdict(const GameState *g, int pl, const int total_hear
                 }
                 if (used > 0) {
                     all_pass = rb_allocations_pass(filled, needs, n) ? 1 : 0;
-                    LIVE_DEBUG("[LIVE_ALLOCATION_BACKTRACK] pl=%d entries=%d pass=%d\n",
+                    RB_DEBUG_LOG("[LIVE_ALLOCATION_BACKTRACK] pl=%d entries=%d pass=%d\n",
                             pl, used, all_pass);
                 }
             }
             free(backtrack_allocs);
         }
     }
-    LIVE_DEBUG("[LIVE_ALLOCATION] pl=%d lives=%d hearts=[%d,%d,%d,%d,%d,%d,%d,%d]\n",
+    RB_DEBUG_LOG("[LIVE_ALLOCATION] pl=%d lives=%d hearts=[%d,%d,%d,%d,%d,%d,%d,%d]\n",
             pl, n, total_hearts[0], total_hearts[1], total_hearts[2], total_hearts[3],
             total_hearts[4], total_hearts[5], total_hearts[6], total_hearts[7]);
     for (int di = 0; di < n; di++) {
-        LIVE_DEBUG("[LIVE_ALLOCATION_CARD] idx=%d need=[%d,%d,%d,%d,%d,%d,%d,%d] filled=[%d,%d,%d,%d,%d,%d,%d,%d]\n",
+        RB_DEBUG_LOG("[LIVE_ALLOCATION_CARD] idx=%d need=[%d,%d,%d,%d,%d,%d,%d,%d] filled=[%d,%d,%d,%d,%d,%d,%d,%d]\n",
                 di, needs[di*8], needs[di*8+1], needs[di*8+2], needs[di*8+3], needs[di*8+4], needs[di*8+5], needs[di*8+6], needs[di*8+7],
                 filled[di*8], filled[di*8+1], filled[di*8+2], filled[di*8+3], filled[di*8+4], filled[di*8+5], filled[di*8+6], filled[di*8+7]);
     }
@@ -838,7 +837,7 @@ int rb_perform_live(GameState *g, int pl){
     int yell_cards[RB_MAX_ZONE]; int n_yell=0;
     int blade_hearts[8]={0}; int note_icons=0;
     if (g->performance_resume_pending) {
-        if (getenv("RB_LIVE_TRACE"))
+        if (rb_debug_enabled("RB_LIVE_TRACE"))
             fprintf(stderr, "[PERF_RESUME] pl=%d saved_player=%d pending=%d entries=%d\n",
                     pl, g->performance_resume_player, rb_has_pending_choice(g),
                     g->queue.n_entries);
@@ -977,7 +976,7 @@ int rb_perform_live(GameState *g, int pl){
            general scan is rb_trigger_auto_abilities_for_player
            (src/turn/triggers.c, the port of turn/triggers.rs). */
         int queued = rb_trigger_auto_abilities_for_player(g, pl);
-        LIVE_DEBUG("[YELL_PERFORM] queued=%d entries=%d state=%d occurred=%d revealed=%d\n",
+        RB_DEBUG_LOG("[YELL_PERFORM] queued=%d entries=%d state=%d occurred=%d revealed=%d\n",
                 queued, g->queue.n_entries, g->queue.state, g->yell_occurred, g->n_revealed);
         if (queued > 0) {
             rb_queue_set_state(&g->queue, RB_QUEUE_IDLE);
@@ -1005,7 +1004,7 @@ int rb_perform_live(GameState *g, int pl){
         g->yell_occurred = 0;
     }
 
-    if (getenv("RB_LIVE_TRACE"))
+    if (rb_debug_enabled("RB_LIVE_TRACE"))
         fprintf(stderr, "[PERF_CONTINUE] pl=%d (post-yell allocation path)\n", pl);
     int stage_hearts[8]={0};
     rb_stage_hearts_pipeline(g, pl, stage_hearts);
@@ -1045,7 +1044,7 @@ int rb_perform_live(GameState *g, int pl){
         s->total_score=live_score; s->success=passed;
         s->surplus_hearts = surplus;
         s->note_icons = note_icons;
-        if (getenv("RB_LIVE_TRACE"))
+        if (rb_debug_enabled("RB_LIVE_TRACE"))
             fprintf(stderr, "[SNAP_STORE] idx=%d pl=%d lives=%d total=[%d,%d,%d,%d,%d,%d,%d,%d]\n",
                     g->n_snapshots - 1, pl, s->n_lives,
                     s->total_hearts[0], s->total_hearts[1], s->total_hearts[2], s->total_hearts[3],
@@ -1374,7 +1373,7 @@ void rb_populate_live_verdicts(GameState *g){
                     if (g->p[s->player].live.cards[k] == s->lives[i]) { still_in_zone = 1; break; }
             }
             if (!still_in_zone) {
-                if (getenv("RB_MOVE_DEBUG"))
+                if (rb_debug_enabled("RB_MOVE_DEBUG"))
                     fprintf(stderr, "[POPULATE_KEEP] si=%d i=%d card=%d score=%d (already moved out of the live zone)\n",
                             si, i, s->lives[i], s->live_score_detail[i]);
                 continue;
@@ -1403,7 +1402,7 @@ void rb_populate_live_verdicts(GameState *g){
                ライブ成功時 triggers have granted their (still-unreverted)
                score modifiers. */
             s->live_score_detail[i] = live_score_for_card(g, s->lives[i]);
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[POPULATE_VERDICT] si=%d i=%d card=%d ok=%d score=%d\n",
                         si, i, s->lives[i], ok, s->live_score_detail[i]);
         }
@@ -1865,7 +1864,7 @@ int rb_try_take_success_zone_choice(GameState *g, int won, int must_skip,
     g->queue.pending.actor = player_pl;
     g->queue.pending.n_filtered_indices = n_filtered;
     for(int i=0;i<n_filtered;i++) g->queue.pending.filtered_indices[i] = filtered[i];
-    LIVE_DEBUG("[LIVE_SUCCESS_PROMPT] pl=%d live=%d legal=%d\n",
+    RB_DEBUG_LOG("[LIVE_SUCCESS_PROMPT] pl=%d live=%d legal=%d\n",
             player_pl, cards_count, n_filtered);
     return 1;
 }
@@ -2037,7 +2036,7 @@ int rb_try_create_success_replacement_choice(GameState *g, int card_id, int play
             sizeof(g->queue.pending.filter_group) - 1);
     g->queue.pending.filter_group[sizeof(g->queue.pending.filter_group) - 1] = 0;
     rb_resolver_set_move_destination(g, "success_live_zone");
-    LIVE_DEBUG("[SUCCESS_REPLACEMENT_PROMPT] pl=%d original=%d legal=%d group=%s\n",
+    RB_DEBUG_LOG("[SUCCESS_REPLACEMENT_PROMPT] pl=%d original=%d legal=%d group=%s\n",
             player_pl, card_id, n_filtered, group_name);
     return 1;
 }
@@ -2092,7 +2091,7 @@ void rb_handle_success_replacement_choice(GameState *g, int player_pl,
         P->live.n--;
         rb_waitroom_add(P, cid);
     }
-    LIVE_DEBUG("[SUCCESS_REPLACEMENT_RESULT] pl=%d original=%d replacement=%d accepted=%d success=%d waitroom=%d\n",
+    RB_DEBUG_LOG("[SUCCESS_REPLACEMENT_RESULT] pl=%d original=%d replacement=%d accepted=%d success=%d waitroom=%d\n",
             player_pl, original_card_id, replacement_id, accepted,
             P->success.n, P->discard.n);
 }
@@ -2214,14 +2213,14 @@ void rb_rebuild_stage_hearts_with_yell(GameState *g) {
     int stage[2][8];
     for (int pl = 0; pl < 2; pl++) {
         rb_stage_hearts_pipeline(g, pl, stage[pl]);
-        if (getenv("RB_LIVE_TRACE"))
+        if (rb_debug_enabled("RB_LIVE_TRACE"))
             fprintf(stderr, "[REBUILD_STAGE_HEARTS] pl=%d base=[%d,%d,%d,%d,%d,%d,%d,%d] n_snap=%d\n",
                     pl, stage[pl][0], stage[pl][1], stage[pl][2], stage[pl][3],
                     stage[pl][4], stage[pl][5], stage[pl][6], stage[pl][7], g->n_snapshots);
         for (int i = 0; i < g->n_snapshots; i++) {
             RbLiveSnapshot *s = &g->snapshots[i];
             if (s->player != pl) continue;
-            if (getenv("RB_LIVE_TRACE"))
+            if (rb_debug_enabled("RB_LIVE_TRACE"))
                 fprintf(stderr, "[REBUILD_STAGE_HEARTS] pl=%d snap=%d turn=%d yb=[%d,%d,%d,%d,%d,%d,%d,%d]\n",
                         pl, i, s->turn, s->yell_blade_hearts[0], s->yell_blade_hearts[1],
                         s->yell_blade_hearts[2], s->yell_blade_hearts[3],
@@ -2291,7 +2290,7 @@ void rb_record_pretrigger_live_results(GameState *g) {
         g->live_success[s->player] = passed;
         if (s->player == 0) g->p1_live_success_no_excess = no_excess;
         else g->p2_live_success_no_excess = no_excess;
-        LIVE_DEBUG("[EARLY_SEAT] pl=%d won=%d no_excess=%d surplus=%d\n",
+        RB_DEBUG_LOG("[EARLY_SEAT] pl=%d won=%d no_excess=%d surplus=%d\n",
                 s->player, passed, no_excess, s->surplus_hearts);
     }
 }
@@ -2517,7 +2516,7 @@ void rb_move_live_to_success_and_handle_wins(GameState *g) {
            pick the FIRST live+placeable card, not the last slot's card. */
         int place_idx = rb_first_placeable_index(g, &g->p[pl]);
         int cid = place_idx >= 0 ? g->p[pl].live.cards[place_idx] : -1;
-        LIVE_DEBUG("[LIVE_SUCCESS_RESULT] pl=%d won=%d must_skip=%d card=%d place_idx=%d live=%d\n",
+        RB_DEBUG_LOG("[LIVE_SUCCESS_RESULT] pl=%d won=%d must_skip=%d card=%d place_idx=%d live=%d\n",
                 pl, won, must_skip, cid, place_idx, g->p[pl].live.n);
         rb_process_player_live_result_batch(g, pl, won, must_skip, place_idx, &batch);
     }
@@ -2541,7 +2540,7 @@ void rb_move_live_to_success_and_handle_wins(GameState *g) {
     if (batch.n_moved_to_waitroom > 0 || batch.n_placed_success > 0) {
         if (batch.n_moved_to_waitroom > 0) {
             rb_set_recently_moved_batch(g, batch.cards, batch.n_moved_to_waitroom);
-            LIVE_DEBUG("[LIVE_WAITROOM_BATCH] n=%d\n", batch.n_moved_to_waitroom);
+            RB_DEBUG_LOG("[LIVE_WAITROOM_BATCH] n=%d\n", batch.n_moved_to_waitroom);
             rb_trigger_auto_abilities_for_player(g, 0);
             rb_trigger_auto_abilities_for_player(g, 1);
         }
@@ -2617,7 +2616,7 @@ void rb_handle_live_success_choice(GameState *g, int pl, int selected_index) {
     if (!g || pl < 0 || pl > 1) return;
     RbPlayer *P = &g->p[pl];
     if (selected_index < 0 || selected_index >= P->live.n) {
-        LIVE_DEBUG("[LIVE_SUCCESS_CHOICE] pl=%d index=%d live=%d result=invalid_index\n",
+        RB_DEBUG_LOG("[LIVE_SUCCESS_CHOICE] pl=%d index=%d live=%d result=invalid_index\n",
                 pl, selected_index, P->live.n);
         return;
     }
@@ -2630,7 +2629,7 @@ void rb_handle_live_success_choice(GameState *g, int pl, int selected_index) {
        live zone and the REV pool on Q125 (PL!S-bp2-024-L). */
     int can_place = rb_card_is_live(card_id)
                     && rb_can_place_card_in_zone(g, card_id, "success_live_zone");
-    LIVE_DEBUG("[LIVE_SUCCESS_CHOICE] pl=%d index=%d card=%d can_place=%d live=%d\n",
+    RB_DEBUG_LOG("[LIVE_SUCCESS_CHOICE] pl=%d index=%d card=%d can_place=%d live=%d\n",
             pl, selected_index, card_id, can_place, P->live.n);
     int moved_cards[RB_MAX_ZONE];
     int n_moved = 0;
@@ -2724,7 +2723,7 @@ static int rb_resolve_live_success_side(GameState *g, int pl) {
     int queued = rb_trigger_live_success(g, pl);
     int processed = rb_process_player_abilities(g, pl);
     int pending = rb_has_pending_choice(g);
-    LIVE_DEBUG("[LIVE_SUCCESS_SIDE] pl=%d queued=%d queue=%d->%d processed=%d pending=%d\n",
+    RB_DEBUG_LOG("[LIVE_SUCCESS_SIDE] pl=%d queued=%d queue=%d->%d processed=%d pending=%d\n",
             pl, queued, before, g->queue.n_entries, processed, pending);
     return pending;
 }
@@ -2772,16 +2771,16 @@ static void rb_move_to_success_and_update_attacker(GameState *g, int p1_won, int
     if (p1_got && !p2_got) {
         g->first_attacker = 0;
         g->second_attacker = 1;
-        LIVE_DEBUG("[FIRST_ATTACKER_RULE_8_4_13] first_attacker=0\n");
+        RB_DEBUG_LOG("[FIRST_ATTACKER_RULE_8_4_13] first_attacker=0\n");
     } else if (p2_got && !p1_got) {
         g->first_attacker = 1;
         g->second_attacker = 0;
-        LIVE_DEBUG("[FIRST_ATTACKER_RULE_8_4_13] first_attacker=1\n");
+        RB_DEBUG_LOG("[FIRST_ATTACKER_RULE_8_4_13] first_attacker=1\n");
     } else {
-        LIVE_DEBUG("[FIRST_ATTACKER_RULE_8_4_13] first_attacker unchanged (=%d) p1_added=%d p2_added=%d\n",
+        RB_DEBUG_LOG("[FIRST_ATTACKER_RULE_8_4_13] first_attacker unchanged (=%d) p1_added=%d p2_added=%d\n",
                 g->first_attacker, p1_got, p2_got);
     }
-    LIVE_DEBUG("[LIVE_SUCCESS_SUMMARY] p1_won=%d p2_won=%d p1_succ=%d(+%d) p2_succ=%d(+%d)\n",
+    RB_DEBUG_LOG("[LIVE_SUCCESS_SUMMARY] p1_won=%d p2_won=%d p1_succ=%d(+%d) p2_succ=%d(+%d)\n",
             p1_won, p2_won, p1_n, p1_got, p2_n, p2_got);
     if (p1_now) *p1_now = p1_n;
     if (p1_added) *p1_added = p1_got;
@@ -2801,12 +2800,12 @@ extern void rb_clear_revealed_cards(GameState *g);
    re-elects the first attacker. */
 void rb_execute_live_victory_determination(GameState *g) {
     if (!g) return;
-    if (getenv("RB_LIVE_TRACE"))
+    if (rb_debug_enabled("RB_LIVE_TRACE"))
         fprintf(stderr, "[LVD_ENTER] stage=%d p1_live=%d p2_live=%d p1_won=%d p2_won=%d live_success=%d,%d\n",
                 g->live_victory_stage, g->p[0].live.n, g->p[1].live.n,
                 g->p1_live_won, g->p2_live_won, g->live_success[0], g->live_success[1]);
     if (g->live_victory_stage == 3) {
-        LIVE_DEBUG("[LIVE_VICTORY_RESUME] stage=3 p1_live=%d p2_live=%d\n",
+        RB_DEBUG_LOG("[LIVE_VICTORY_RESUME] stage=3 p1_live=%d p2_live=%d\n",
                 g->p[0].live.n, g->p[1].live.n);
         int rn = 0, ra = 0;
         rb_move_to_success_and_update_attacker(g, g->p1_live_won, g->p2_live_won,
@@ -2911,7 +2910,7 @@ void rb_execute_live_victory_determination(GameState *g) {
     rb_compute_pregame_scores(g, p1_extra, p2_extra, &p1_score, &p2_score);
     g->live_score[0] = p1_score;
     g->live_score[1] = p2_score;
-    LIVE_DEBUG("[LIVE_SCORE] p1=%d p2=%d\n", p1_score, p2_score);
+    RB_DEBUG_LOG("[LIVE_SCORE] p1=%d p2=%d\n", p1_score, p2_score);
 
     int p1_won = 0;
     int p2_won = 0;

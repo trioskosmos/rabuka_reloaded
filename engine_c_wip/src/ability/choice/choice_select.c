@@ -918,7 +918,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         /* allow_skip indicates any_number (count==0) in Rust */
         int is_any_number = (cost_count == 0 && allow_skip);
         int moved_before = self->n_moved_cards;
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             RB_DEBUG_LOG( "[HCOST] count=%d allow=%d any=%d moved=%d idx=%d skip=%d cur=%d\n",
                     cost_count, allow_skip, is_any_number, self->n_moved_cards, idx,
                     was_skip, g->queue.cur);
@@ -930,7 +930,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
             int ids[RB_MAX_ZONE];
 #endif
             int n = rb_zone_cards(g, actor, "hand", ids, RB_MAX_ZONE);
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 RB_DEBUG_LOG( "[HCOST_ZONE] actor=%d n=%d idx=%d cur=%d n_entries=%d\n",
                         actor, n, idx, cur, g->queue.n_entries);
             if (idx >= 0 && idx < n) {
@@ -1130,7 +1130,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                    the inline path has no queue entry to read the cost from. */
                 int cost_max_cap = g->queue.pending.max_count > 0
                                        ? g->queue.pending.max_count : 0x7fffffff;
-                if (getenv("RB_MOVE_DEBUG"))
+                if (rb_debug_enabled("RB_MOVE_DEBUG"))
                     RB_DEBUG_LOG( "[HCOST_CAP] moved=%d cap=%d hand=%d\n",
                             rb_resolver_moved_count(g), cost_max_cap, hand_n);
                 if (rb_resolver_moved_count(g) < cost_max_cap) {

@@ -1320,7 +1320,7 @@ int rb_setup_ability_candidates(const GameState *g, RbSetupAbilityCandidate *out
             else if (!setup_ability_cost_offered(g, pl, &ab, card_id, stage_groups,
                                                  active_energy_count, &base, &effective))
                 { offer = 0; reject = "cost"; }
-            if (getenv("RB_OFFER_DEBUG"))
+            if (rb_debug_enabled("RB_OFFER_DEBUG"))
                 fprintf(stderr, "[OFFER] cid=%d aidx=%d slot=%d offer=%d reject=%s cost=%d eff=%d\n",
                         card_id, ability_index, slot, offer, reject ? reject : "-",
                         base, effective);

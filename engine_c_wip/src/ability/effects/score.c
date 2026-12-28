@@ -349,7 +349,7 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
         int units = matching_count / per_unit_count_val;
         if (cap > 0 && units > cap) units = cap;
         final_value = value * units;                                /* score.rs:249 */
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[SCORE_PU] zone=%s matching=%d units=%d final=%d\n",
                     zone ? zone : "-", matching_count, units, final_value);
     }
@@ -422,7 +422,7 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
         recv[nr++] = cid;
     }
     sf.negation = saved_sf_negation;
-    if (getenv("RB_MOVE_DEBUG") && per_unit)
+    if (rb_debug_enabled("RB_MOVE_DEBUG") && per_unit)
         fprintf(stderr, "[SCORE_PU_RECV] act=%d self_t=%d ncand=%d nr=%d\n",
                 act, self_target, ncand, nr);
 
@@ -430,7 +430,7 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
               : !strcmp(op, "remove") ? -final_value
               : !strcmp(op, "set")    ?  final_value
               : 0;                                                  /* score.rs:301-306 */
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[SCORE_APPLY] host=%d self_t=%d ncand=%d nr=%d delta=%d op=%s recv0=%d\n",
                 act, self_target, ncand, nr, delta, op, nr > 0 ? recv[0] : -1);
     int has_floor = sc_has_floor(e);
@@ -536,7 +536,7 @@ static int sc_claim_distinct_name(ScPerUnitFilter *f, int cid) {
         rb_card_normalize_name(c.name ? c.name : "", key, key_sz);
     }
     rb_free_card(&c);
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[DISTINCT] cid=%d key='%s' n_seen=%d\n", cid, key, f->n_seen);
 #ifdef RB_PROFILE_TIGHT
     uint32_t h = 2166136261u;

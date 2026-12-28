@@ -452,7 +452,7 @@ int rb_queue_start_next(GameState *g) {
             g->queue.state = RB_QUEUE_PAYING_COST;
             return 1;
         }
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[START_NEXT_SKIP] cur=%d n=%d pending=%d card=%d ab=%d\n",
                     g->queue.cur, g->queue.n_entries, g->queue.has_pending,
                     g->queue.entries[g->queue.cur].card_id,
@@ -467,7 +467,7 @@ int rb_queue_start_next(GameState *g) {
    offered again. */
 void rb_queue_complete_current(GameState *g) {
     if (!g) return;
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[COMPLETE_CURRENT] cur=%d n=%d pending=%d state=%d cid=%d ab=%d\n",
                 g->queue.cur, g->queue.n_entries, g->queue.has_pending, g->queue.state,
                 (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
@@ -745,7 +745,7 @@ static int entry_extend_pending_clones(RbQueueEntry *e, AbilityEffect *const *ac
 void rb_selection_enter(GameState *g, int idx) {
     if (!g) return;
     int owner = g->queue.sel_owner;
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[SEL_ENTER] owner=%d -> idx=%d n_now=%d\n", owner, idx, g->n_selected_cards);
     if (owner == idx) return;
     if (owner >= 0 && owner < g->queue.n_entries) {
@@ -834,7 +834,7 @@ void rb_queue_pause_for_choice(GameState *g, const RbChoice *choice) {
         /* The prompt belongs to THIS entry. The answer path re-loads the
            owner's selection even if `cur` has moved meanwhile. */
         g->queue.choice_entry = cur;
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[PAUSE_ENTRY] cur=%d choice_entry=%d kind=%d cid=%d ab=%d\n",
                     cur, g->queue.choice_entry, (int)choice->kind,
                     e->card_id, e->ability_idx);
@@ -873,7 +873,7 @@ void rb_queue_pause_for_choice(GameState *g, const RbChoice *choice) {
             else
                 is_opp = choice_routes_to_opponent(choice) &&
                          queue_route_targets_opponent(e);
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 fprintf(stderr,
                         "[PAUSE_SEAT] cur=%d n=%d pid='%s' cpid='%s' is_opp=%d kind=%d "
                         "choice_tgt='%s' choice_tpid='%s' spawn='%s'\n",
@@ -1068,7 +1068,7 @@ void rb_queue_clear_completed(GameState *g) {
     g->queue.n_entries = write;
     g->queue.choice_entry = ce >= write ? -1 : ce;
     g->queue.cur = cur;
-    if (getenv("RB_MOVE_TRACE"))
+    if (rb_debug_enabled("RB_MOVE_TRACE"))
         fprintf(stderr, "[CLEAR_COMPLETED] write=%d cur=%d choice_entry=%d\n",
                 write, g->queue.cur, g->queue.choice_entry);
     if (g->queue.cur > g->queue.n_entries) g->queue.cur = 0;
@@ -1406,7 +1406,7 @@ int rb_queue_take_pending_actions_owned(GameState *g, AbilityEffect **out, int m
         e->pending_actions[i] = NULL;
     }
     e->pending_actions_n = 0;
-    if (getenv("RB_MOVE_DEBUG")) {
+    if (rb_debug_enabled("RB_MOVE_DEBUG")) {
         fprintf(stderr, "[TAKE_OWNED] n=%d:", taken);
         for (int i = 0; i < taken; i++)
             fprintf(stderr, " %s", out[i] && rb_effect_action_str(out[i]) ? rb_effect_action_str(out[i]) : "-");
@@ -1436,7 +1436,7 @@ int rb_queue_take_pending_actions(GameState *g) {
    points, mirroring the pending_actions ones above. */
 void rb_queue_clear_repeat_actions(GameState *g) {
     if (!g) return;
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[REPEAT_CLEAR] had=%d cur=%d n=%d opt_res=%d\n",
                 g->queue.pending_repeat_actions_n, g->queue.cur, g->queue.n_entries,
                 (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
@@ -1450,7 +1450,7 @@ void rb_queue_clear_repeat_actions(GameState *g) {
 
 int rb_queue_extend_repeat_actions(GameState *g, const AbilityEffect *const *actions, int n) {
     if (!g || !actions || n <= 0) return 0;
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[REPEAT_EXT] n=%d have=%d\n", n, g->queue.pending_repeat_actions_n);
     int added = 0;
     for (int i = 0; i < n; i++) {
@@ -1513,7 +1513,7 @@ int rb_queue_drop_pending_action_like(GameState *g, const AbilityEffect *like) {
 void rb_queue_repark_pending_actions(GameState *g, AbilityEffect *const *actions,
                                      int count, int from) {
     if (!g || !actions || from < 0 || from >= count) return;
-    if (getenv("RB_MOVE_DEBUG")) {
+    if (rb_debug_enabled("RB_MOVE_DEBUG")) {
         fprintf(stderr, "[REPARK] from=%d count=%d:", from, count);
         for (int i = from; i < count; i++)
             fprintf(stderr, " %s", actions[i] && rb_effect_action_str(actions[i]) ? rb_effect_action_str(actions[i]) : "-");
@@ -1817,7 +1817,7 @@ int rb_use_limit_reached(RbAbilityQueue *q, int card_id, int ability_idx,
 }
 
 void rb_record_use(RbAbilityQueue *q, int card_id, int ability_idx, int cur_turn) {
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[USE_REC] cid=%d idx=%d turn=%d before=%d q_turn=%d n_uses=%d\n", card_id, ability_idx,
                 cur_turn, rb_use_count(q, card_id, ability_idx, cur_turn),
                 q ? q->use_turn : -99, q ? q->n_uses : -99);
@@ -2023,7 +2023,7 @@ static int drain_position_allows(const GameState *g, const AbilityEffect *eff,
         int idx = rb_activation_position_index(tok);
         if (area >= 0 && idx >= 0 && idx < RB_STAGE_SIZE && idx == area) return 1;
     }
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[DRAIN_ACT_POS] card=%d actpos='%s' area=%d -> reject\n",
                 card_id, actpos, area);
     return 0;
@@ -2038,7 +2038,7 @@ int rb_drain_ability_queue(GameState *g) {
        pass; each entry then resolves by 9.6.2 (cost 9.6.2.3, effect
        9.6.2.4.2). */
     if (!g) return 0;
-    if (getenv("RB_DRAIN_TRACE"))
+    if (rb_debug_enabled("RB_DRAIN_TRACE"))
         fprintf(stderr, "[DRAIN_ENTER] state=%d n=%d cur=%d pending=%d\n",
                 g->queue.state, g->queue.n_entries, g->queue.cur, g->queue.has_pending);
     /* Rust never resolves queue entries while a choice is open: every drain
@@ -2073,7 +2073,7 @@ int rb_drain_ability_queue(GameState *g) {
     for (int i = 0; i < g->queue.n_entries; i++) {
         rb_mem_note_peaks(g); /* RAM audit: occupancy after the previous entry */
         RbQueueEntry *e = &g->queue.entries[i];
-        if (rb_ability_debug_enabled() || getenv("RB_DRAIN_TRACE"))
+        if (rb_ability_debug_enabled() || rb_debug_enabled("RB_DRAIN_TRACE"))
             fprintf(stderr, "[QUEUE_SCAN] idx=%d n=%d cid=%d ab=%d started=%d completed=%d cur=%d\n",
                     i, g->queue.n_entries, e->card_id, e->ability_idx,
                     e->effect_started, e->completed, g->queue.cur);
@@ -2099,7 +2099,7 @@ int rb_drain_ability_queue(GameState *g) {
         } else {
             int n = rb_card_num_abilities((uint32_t)e->card_id);
             if (e->ability_idx >= n) {
-                if (getenv("RB_DRAIN_TRACE"))
+                if (rb_debug_enabled("RB_DRAIN_TRACE"))
                     fprintf(stderr, "[QUEUE_RANGE_SKIP] idx=%d cid=%d ab=%d n=%d\n",
                             i, e->card_id, e->ability_idx, n);
                 e->effect_started = 1; continue; }
@@ -2113,7 +2113,7 @@ int rb_drain_ability_queue(GameState *g) {
             (rb_trigger_is(e->trigger, RB_TSTR_LIVE_START) ||
              rb_trigger_is(e->trigger, RB_TSTR_LIVE_SUCCESS))) {
             if (!rb_drain_seen_add(seen, n_seen, e->player_id, e->card_id, e->ability_idx)) {
-                if (getenv("RB_MOVE_DEBUG"))
+                if (rb_debug_enabled("RB_MOVE_DEBUG"))
                     fprintf(stderr, "[DRAIN_SEEN_SKIP] i=%d cid=%d ab=%d pid='%s' trigger=%s n_seen=%d\n",
                             i, e->card_id, e->ability_idx, e->player_id ? e->player_id : "", e->trigger, n_seen);
                 e->effect_started = 1;
@@ -2155,7 +2155,7 @@ int rb_drain_ability_queue(GameState *g) {
            above RB_GAINED_ABILITY_INDEX_BASE, which is indistinguishable from
            "no such printed ability" -- the exact failure this replaces. */
         if (!rb_resolve_card_ability_at(g, e->card_id, e->ability_idx, &ab)) {
-            if (getenv("RB_DRAIN_TRACE"))
+            if (rb_debug_enabled("RB_DRAIN_TRACE"))
                 fprintf(stderr, "[QUEUE_DECODE_FAIL] idx=%d cid=%d ab=%d\n",
                         i, e->card_id, e->ability_idx);
             e->effect_started = 1;
@@ -2315,7 +2315,7 @@ int rb_drain_ability_queue(GameState *g) {
            standby is cancelled once) -- hence completed = 1 below rather
            than a retry. */
         if (e->optional_cost_result == 0) {
-            if (getenv("RB_DRAIN_TRACE"))
+            if (rb_debug_enabled("RB_DRAIN_TRACE"))
                 fprintf(stderr, "[QUEUE_OPT_DECLINE] idx=%d cid=%d ab=%d\n",
                         i, e->card_id, e->ability_idx);
             e->effect_started = 1;   /* gates.rs:206-207 — the gate's stop marker */
@@ -2344,7 +2344,7 @@ int rb_drain_ability_queue(GameState *g) {
            "watcher must fire"). rb_resolve_ability (resolver.c:933-937)
            already applies the same gate for the other consumer. */
         e->effect_started = 1;
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[QUEUE_EXEC] idx=%d n=%d cid=%d ab=%d actor=%d action=%s\n",
                     i, g->queue.n_entries, e->card_id, e->ability_idx, actor,
                     ab.effect && rb_effect_action_str(ab.effect) ? rb_effect_action_str(ab.effect) : "-");
@@ -2364,7 +2364,7 @@ int rb_drain_ability_queue(GameState *g) {
         rb_selection_enter(g, i);
         if (ab.effect) {
             if (!drain_position_allows(g, ab.effect, e->card_id)) {
-                if (getenv("RB_DRAIN_TRACE"))
+                if (rb_debug_enabled("RB_DRAIN_TRACE"))
                     fprintf(stderr, "[QUEUE_POS_BLOCK] idx=%d cid=%d ab=%d action=%s\n",
                             i, e->card_id, e->ability_idx,
                             rb_effect_action_str(ab.effect) ? rb_effect_action_str(ab.effect) : "-");
@@ -2377,7 +2377,7 @@ int rb_drain_ability_queue(GameState *g) {
                 g->activating_card = saved_activating;
                 continue;
             }
-            if (getenv("RB_MOVE_DEBUG") && g->yell_occurred)
+            if (rb_debug_enabled("RB_MOVE_DEBUG") && g->yell_occurred)
                 fprintf(stderr, "[YELL_DRAIN] cid=%d action=%s has_cond=%d cond=%p pending=%d\n",
                         e->card_id, rb_effect_action_str(ab.effect) ? rb_effect_action_str(ab.effect) : "-",
                         ab.effect->has_condition, (void *)ab.effect->condition,
@@ -2397,7 +2397,7 @@ int rb_drain_ability_queue(GameState *g) {
                 g->recently_appeared[0] = -1;
                 g->n_recently_appeared = 1;
             }
-            if (getenv("RB_DRAIN_TRACE"))
+            if (rb_debug_enabled("RB_DRAIN_TRACE"))
                 fprintf(stderr, "[APPEAR_BATCH_CLEAR] cid=%d had=%d\n",
                         e->card_id, had_appearances);
         }
@@ -2515,7 +2515,7 @@ int rb_drain_ability_queue(GameState *g) {
         if (!rb_has_pending_choice(g) && !rb_queue_has_pending_actions(g) &&
             i < g->queue.n_entries) {
             g->queue.entries[i].completed = 1;
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[DRAIN_COMPLETE] i=%d cid=%d ab=%d\n", i,
                         g->queue.entries[i].card_id, g->queue.entries[i].ability_idx);
         }

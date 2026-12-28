@@ -62,6 +62,7 @@
  * is identical on glibc, musl and mingw-w64. Everything else POSIX used here
  * (fork, waitpid, dup, dup2, close, signal, _Exit) is already declared. */
 extern int fileno(FILE *stream);
+extern int setenv(const char *name, const char *value, int overwrite);
 
 /* ── assertion plumbing ────────────────────────────────────────────────── */
 
@@ -701,6 +702,9 @@ static void test_genki_zenkai_invalidate_end_to_end(void)
 int main(void)
 {
     setvbuf(stdout, NULL, _IOLBF, 0);
+    /* The [DBG_GAIN]/[DBG_INVAL] trace is gated like every other debug line;
+       turn its tag on before the first cached lookup. */
+    setenv("RB_MOVE_DEBUG", "1", 1);
     signal(SIGSEGV, on_segv);
     signal(SIGBUS,  on_segv);
     signal(SIGABRT, on_segv);

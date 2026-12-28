@@ -741,7 +741,7 @@ int rb_score_per_unit_count(const GameState *gs, int pl, const RbCardFilter *fil
     /* score.rs:174-178 -- `paid_energy` is the generic 「Nつにつき」 counter
        applied to an ENERGY cost. */
     if (zone && !strcmp(zone, "paid_energy")) {
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[PER_UNIT_paid_energy] last_cost_energy_count=%d\n",
                     gs->mods.last_cost_energy_count);
         return gs->mods.last_cost_energy_count;
@@ -1174,7 +1174,7 @@ int rb_gain_per_unit_multiplier(const GameState *g, int who,
         if (cap > 0 && units > cap) units = cap;
         int base = pu_extra_int(e, "resource_icon_count", e->count > 0 ? e->count : 1);
         if (base < 0) base = 1;
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[GAIN_PREVMOVED] moved=%d matched=%d units=%d base=%d\n",
                     nm, n, units, base);
         return units * base;
@@ -1247,7 +1247,7 @@ int rb_gain_per_unit_multiplier(const GameState *g, int who,
             else if (!strcmp(ds, "true")) dt = RB_DISTINCT_TRUE;
             else if (!strcmp(ds, "distinct")) dt = RB_DISTINCT_DISTINCT;
         }
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[UNDER_MEMBER_COUNT] host=%d pool=%d kept=%d distinct=%s\n",
                     host, np, nk, ds ? ds : "-");
         if (dt == RB_DISTINCT_CARDNAME) {

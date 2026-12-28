@@ -404,7 +404,7 @@ int eval_state_change(const RbCondCtx *ctx, const Condition *c, const char *from
             for (int i = 0; i < g->n_turn_state_changes; i++) {
                 int src = g->turn_state_changes[i][0];
                 int cid = g->turn_state_changes[i][1];
-                if (getenv("RB_MOVE_DEBUG"))
+                if (rb_debug_enabled("RB_MOVE_DEBUG"))
                     fprintf(stderr, "[STATE_CHANGE_COND] row=%d src=%d cid=%d %c->%c want='%s' self_only=%d\n",
                             i, src, cid, g->turn_state_changes[i][2], g->turn_state_changes[i][3],
                             want_kind ? want_kind : "-", self_only);
@@ -469,12 +469,12 @@ int eval_state_change(const RbCondCtx *ctx, const Condition *c, const char *from
                             src_ok = 1;
                     if (!src_ok) continue;
                 }
-                if (getenv("RB_MOVE_DEBUG"))
+                if (rb_debug_enabled("RB_MOVE_DEBUG"))
                     fprintf(stderr, "[STATE_CHANGE_COND] MATCH src=%d cid=%d %c->%c kind=%s\n",
                             src, cid, cf, ct, want_kind ? want_kind : "-");
                 return 1;
             }
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[STATE_CHANGE_COND] no match rows=%d %c->%c kind=%s groups=%d cause_scoped=%d\n",
                         g->n_turn_state_changes, cf, ct,
                         want_kind ? want_kind : "-", groups_nonempty, cause_scoped);

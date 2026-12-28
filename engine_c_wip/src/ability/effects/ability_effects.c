@@ -41,9 +41,9 @@ int rb_translated_execute_gain_ability_effect(GameState *g, int actor,
                                                 AbilityEffect *effect, int host_cid)
 {
     if (!g || !effect) return 0;
-    /* Debug trace (tests assert on it). card_type_field / self_target_field
-       are char arrays: print them whole, never [0]. */
-    fprintf(stderr, "[DBG_GAIN] actor=%d host=%d act_card=%d act=%s ag=%s gat=%s ge=%s ge_act=%s ge_tgt=%s ge_cnt=%d src=%s ct=%s gn=%s self_tgt=%s nsel=%d cond=%d\n",
+    /* Debug trace (tests assert on it when RB_MOVE_DEBUG is set). card_type_field /
+       self_target_field are char arrays: print them whole, never [0]. */
+    RB_DEBUG_LOG("[DBG_GAIN] actor=%d host=%d act_card=%d act=%s ag=%s gat=%s ge=%s ge_act=%s ge_tgt=%s ge_cnt=%d src=%s ct=%s gn=%s self_tgt=%s nsel=%d cond=%d\n",
             actor, host_cid, g->activating_card, rb_effect_action_str(effect)?rb_effect_action_str(effect):"-",
             rbe_ability_gain_str(effect)?:"-",
             rbe_ability_gain_trigger_str(effect)?:"-",
@@ -57,11 +57,11 @@ int rb_translated_execute_gain_ability_effect(GameState *g, int actor,
             g->n_selected_cards, effect->has_condition);
     if (effect->gained_effect) {
         const AbilityEffect *gi = effect->gained_effect;
-        fprintf(stderr, "[DBG_GAIN_INNER] count=%d target=%s action=%s value=%d nex=%d\n",
+        RB_DEBUG_LOG("[DBG_GAIN_INNER] count=%d target=%s action=%s value=%d nex=%d\n",
                 gi->count, gi->target?gi->target:"-", rb_effect_action_str(gi)?rb_effect_action_str(gi):"-",
                 rbe_value_int(gi), rb_effect_extra_count(gi));
         for (int i = 0; i < rb_effect_extra_count(gi); i++)
-            fprintf(stderr, "[DBG_GAIN_INNER_KV] %s = %s\n",
+            RB_DEBUG_LOG("[DBG_GAIN_INNER_KV] %s = %s\n",
                     rb_effect_extra_key_at(gi, i)?rb_effect_extra_key_at(gi, i):"-",
                     rb_effect_extra_value_at(gi, i)?rb_effect_extra_value_at(gi, i):"-");
     }
@@ -275,7 +275,7 @@ int rb_translated_execute_invalidate_ability(GameState *g, int actor,
                                               AbilityEffect *effect)
 {
     if (!g || !effect) return 0;
-    fprintf(stderr, "[DBG_INVAL] actor=%d act=%d tt=%s dur=%s tgt=%s ct=%s gn=%s self=%s n_sel=%d\n",
+    RB_DEBUG_LOG("[DBG_INVAL] actor=%d act=%d tt=%s dur=%s tgt=%s ct=%s gn=%s self=%s n_sel=%d\n",
             actor, g->activating_card, rbe_target_trigger_str(effect)?:"-",
             rbe_duration_str(effect)?:"-", effect->target?effect->target:"-",
             effect->card_type_field,

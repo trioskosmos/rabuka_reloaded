@@ -2,7 +2,6 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
-#define RB_DEBUG_LOG(...) do { if (getenv("RB_MOVE_DEBUG")) fprintf(stderr, __VA_ARGS__); } while (0)
 
 /* Look/select pools — mirrors engine/src/ability/look.rs
    For portable core we keep two pools per player:
@@ -728,8 +727,9 @@ static void look_remove_origin_card(RbPlayer *player, const char *origin, int ci
 
 static void look_append_cards(RbBag *bag, const int *cards, int n)
 {
-    if (getenv("RB_TRACE_CARD")) {
-        int want = atoi(getenv("RB_TRACE_CARD"));
+    const char *trace_card = getenv("RB_TRACE_CARD");
+    if (trace_card) {
+        int want = atoi(trace_card);
         for (int i = 0; i < n; i++)
             if (cards[i] == want)
                 RB_DEBUG_LOG( "[TRACE_CARD] look_append cid=%d bag_n=%d\n",
@@ -913,7 +913,7 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
             g->look_tx.select_remainder[owner][0])
             remainder_destination = g->look_tx.select_remainder[owner];
     }
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[LOOK_FACTS] owner=%d offered=%d dr=%d rem='%s' n_idx=%d\n",
                 owner, g->look_tx.pool_select_offered, discard_remaining,
                 remainder_destination ? remainder_destination : "-", n_indices);
@@ -964,7 +964,7 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
             if (t >= 0) seat = t;
         }
         int zn = rb_zone_cards(g, seat, g->queue.pending.zone, ids, RB_MAX_ZONE);
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             RB_DEBUG_LOG( "[PLAIN_SEL] zone='%s' zn=%d n_idx=%d sel_before=%d ct='%s' allow_skip=%d\n",
                     g->queue.pending.zone, zn, n_indices, g->n_selected_cards,
                     g->queue.pending.card_type, g->queue.pending.allow_skip);
@@ -1689,7 +1689,7 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
                     snprintf(g->queue.entries[g->queue.cur].choice_player_id,
                              sizeof(g->queue.entries[g->queue.cur].choice_player_id),
                              "p%d", seat + 1);
-                if (getenv("RB_MOVE_DEBUG"))
+                if (rb_debug_enabled("RB_MOVE_DEBUG"))
                     RB_DEBUG_LOG( "[PICKER] actor=%d picker=%s seat=p%d cur=%d n=%d\n",
                             actor, picker, seat + 1, g->queue.cur, g->queue.n_entries);
             }
@@ -1845,7 +1845,7 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
         snprintf(lp->origin, sizeof lp->origin, "deck_top");
         for (int i = 0; i < n_cards && lp->n < MAX_LOOKED; i++)
             look_append(lp, card_ids[i]);
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             RB_DEBUG_LOG( "[POOL_APPEND] who=%d n_cards=%d lp_n=%d\n",
                     who, n_cards, lp->n);
     }
@@ -2356,7 +2356,7 @@ static int look_filter_matches(const GameState *g, const AbilityEffect *effect, 
     int hit[1];
     one[0] = cid;
     int ok = rb_matching_indices_filter(&f, one, 1, hit, 1) == 1;
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[LOOK_FILTER] cid=%d ok=%d ct='%s' cost=%d/%d blade=%d/%d grp=%d chars=%d\n",
                 cid, ok, f.card_type, f.has_cost_limit, f.cost_limit,
                 f.has_blade_limit, f.blade_limit, f.has_group, f.has_characters);
@@ -2484,7 +2484,7 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
     for (int i = 0; i < pool->n; i++)
         if (look_select_matches(g, select_action, pool->cards[i]))
             filtered[n_filtered++] = i;
-    if (getenv("RB_MOVE_DEBUG")) {
+    if (rb_debug_enabled("RB_MOVE_DEBUG")) {
         RB_DEBUG_LOG( "[LOOK_SELECT] host=%d who=%d pool_n=%d n_filtered=%d opt=%d count=%d\n",
                 g->activating_card, who, pool->n, n_filtered,
                 select_action->is_optional, select_action->count);

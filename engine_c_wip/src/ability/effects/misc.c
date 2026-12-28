@@ -15,7 +15,6 @@
 /* Defined in core/game_state_abilities.c (not exported in rabuka.h). */
 extern int rb_resolve_master_id(const GameState *g);
 #include <stdio.h>
-#define RB_DEBUG_LOG(...) do { if (getenv("RB_MOVE_DEBUG")) fprintf(stderr, __VA_ARGS__); } while (0)
 /* ── forward decls ── */
 void rb_effect_gain_surplus_heart(GameState *g, int actor, const AbilityEffect *e);
 void rb_effect_reveal_until_target(GameState *g, int actor, AbilityEffect *e);
@@ -323,7 +322,7 @@ static void apply_heart_to_card(GameState *g, int card_id,
                                 const char *ability_text){
     grant_heart_distribution(g, ability_text, card_id, colors, counts, n,
                              is_negative);
-    if (getenv("RB_YELL_DEBUG")) {
+    if (rb_debug_enabled("RB_YELL_DEBUG")) {
         RB_DEBUG_LOG( "[HEART_POST] cid=%d dur=%d h6=%d h3=%d n=%d colors=",
                 card_id, dur, rb_mods_get_heart(&g->mods, card_id, 6),
                 rb_mods_get_heart(&g->mods, card_id, 3), n);
@@ -630,7 +629,7 @@ static void resolve_gain_resource_targets(GameState *g, int who,
         if (sel_chars && *sel_chars && !rb_card_matches_characters(cid, &sel_chars, 1)) continue;
         sel_ids[nsel++] = cid;
     }
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[GAIN_SEL] kind=%d tc=%d distinct=%d from_sel=%d multi=%d nsel=%d/%d act=%d host=%d\n",
                 kind, tc, distinct, from_sel, multi, nsel, nsel_all, activating, g->activating_card);
 
@@ -864,7 +863,7 @@ static int try_create_target_selection_choice(GameState *g, int actor,
         int is_self_target, int per_unit, int exclude_self_id){
     int tc = extra_int(e,"target_count",-1);
     int distinct = e->distinct_flag || extra_true(e,"distinct");
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[TGT_GUARD] tc=%d self=%d pu=%d kind=%d nsel=%d dist=%d tse=%p\n",
                 tc, is_self_target, per_unit, kind, g->n_selected_cards, distinct,
                 (void *)g->queue.target_selection_eff);
@@ -945,7 +944,7 @@ static int try_create_target_selection_choice(GameState *g, int actor,
             }
         }
     }
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[TGT_SEL] tc=%d nc=%d group='%s' ct='%s' who=%d act=%d cand0=%d\n",
                 tc, nc, rbe_group_names_str(e) ? rbe_group_names_str(e) : "-",
                 e->card_type_field[0] ? e->card_type_field : "-", who,
@@ -1203,7 +1202,7 @@ static int h_gain_heart_all_type(GameState *g, int actor, const AbilityEffect *e
         for(int q=0;q<RB_STAGE_SIZE;q++)
             if(P->stage[q]!=RB_EMPTY_SLOT){ card_id=P->stage[q]; break; }
     }
-    if(getenv("RB_MOVE_DEBUG"))
+    if(rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[ALL_HEART] cur=%d n=%d watch_member=%d card_id=%d act=%d pos=%s\n",
                 g->queue.cur, g->queue.n_entries, watch_member, card_id,
                 g->activating_card, pos ? pos : "-");
@@ -1277,7 +1276,7 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
 
     int kind = resource_kind(res);
     int who  = misc_target_player(actor,e);
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[GAIN_WHO] actor=%d target=%s who=%d res=%s count=%d\n",
                 actor, e->target ? e->target : "-", who, res ? res : "-", e->count);
     RbPlayer *P=&g->p[who];
@@ -1465,7 +1464,7 @@ static int h_pay_energy(GameState *g, int actor, const AbilityEffect *e){
 
     if(extra_true(e,"optional") || e->is_optional){
         RbPlayer *P=&g->p[actor];
-        if (getenv("RB_COST_DEBUG"))
+        if (rb_debug_enabled("RB_COST_DEBUG"))
             RB_DEBUG_LOG( "[PAY_ENERGY_OPT] count=%d active=%d selected=%d\n",
                     count, rb_energy_active_count(P), g->n_selected_cards);
         if(rb_energy_active_count(P) < count){
@@ -1608,7 +1607,7 @@ void rb_rules_record_cannot_live_by_effect(GameState *g, int actor, const Abilit
 static int h_restriction(GameState *g, int actor, const AbilityEffect *e){
     const char *rtype = rbe_restriction_type_str(e);
     const char *rdest = rbe_restricted_destination_str(e);
-    if (getenv("RB_WAIT_IMMUNE")) {
+    if (rb_debug_enabled("RB_WAIT_IMMUNE")) {
         char blbuf[16];
         snprintf(blbuf, sizeof blbuf, "%d", rbe_blade_limit_int(e));
         RB_DEBUG_LOG( "[RESTRICT] h_restriction actor=%d rtype='%s' rdest='%s' target='%s' gn='%s' bl='%s' op='%s'\n",
@@ -1636,7 +1635,7 @@ static int h_restriction(GameState *g, int actor, const AbilityEffect *e){
         char rprefix[64];
         snprintf(rprefix, sizeof rprefix, "restriction:%s", rtype?rtype:"unknown");
         push_prohibition(g, rprefix, rdest?rdest:"");
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             RB_DEBUG_LOG( "[H_RESTRICTION] g=%p rtype=%s rdest=%s np=%d delayed=%d\n",
                     (void *)g, rtype?rtype:"-", rdest?rdest:"-", g->n_prohibition, delayed);
     }
@@ -2066,7 +2065,7 @@ static int place_energy_deck_under_member(GameState *g, int who,
 }
 
 static int h_place_energy_under_member(GameState *g, int actor, const AbilityEffect *e){
-    if (getenv("RB_STATE_DEBUG"))
+    if (rb_debug_enabled("RB_STATE_DEBUG"))
         RB_DEBUG_LOG( "[PLACE_UNDER] h_place src='%s' dst='%s' target='%s' count=%d\n",
                 rb_effect_source_str(e) ? rb_effect_source_str(e) : "-", rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "-",
                 e->target ? e->target : "-", e->count);
@@ -2390,7 +2389,7 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
         if (tm < 0) tm = rb_resolver_resume_host(g)>=0 ? rb_resolver_resume_host(g) : g->activating_card;
         int cur=-1;
         for(int i=0;i<RB_STAGE_SIZE;i++) if(P->stage[i]==tm){cur=i;break;}
-        if(getenv("RB_MOVE_DEBUG"))
+        if(rb_debug_enabled("RB_MOVE_DEBUG"))
             RB_DEBUG_LOG( "[POS_EACH_TIME] target=%s tm=%d cur=%d act=%d resume_host=%d\n",
                     target, tm, cur, g->activating_card, rb_resolver_resume_host(g));
         if(cur>=0)
@@ -3661,7 +3660,7 @@ int rb_execute_misc_effect_ex(GameState *g, int actor, const RbPlayer *self,
 int rb_effect_place_energy_under_member_non_optional(GameState *g, int actor,
                                                       const AbilityEffect *e){
     if(!g||!e) return 0;
-    if (getenv("RB_STATE_DEBUG"))
+    if (rb_debug_enabled("RB_STATE_DEBUG"))
         RB_DEBUG_LOG( "[PLACE_UNDER] non_optional src='%s' dst='%s' target='%s' count=%d\n",
                 rb_effect_source_str(e) ? rb_effect_source_str(e) : "-", rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "-",
                 e->target ? e->target : "-", e->count);

@@ -399,7 +399,7 @@ void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameSt
     else if (rb_resolver_move_destination(g)[0]) dst = rb_resolver_move_destination(g);
     else if (g->queue.pending.target[0]) dst = g->queue.pending.target;
     if (!dst) dst = "waitroom";
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[REVEAL_SEL] idx=%d n_revealed=%d dst=%s select_action=%d\n",
                 idx, g->n_revealed, dst, g->queue.pending.card_type[0] != '\0');
     /* select_card.rs:907-946 -- discard the remaining revealed cards only
@@ -696,7 +696,7 @@ int stage_choice_accepts(const GameState *g, int cid) {
    so the resolver's own selected_cards dies with the frame; GameState.selected_cards is
    the pool the deferred target-selection effect reads back (choice.c:2574). */
 int stage_publish_selected(GameState *g, int cid) {
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[SEL_PUB] cid=%d n_before=%d\n", cid, g->n_selected_cards);
     for (int i = 0; i < g->n_selected_cards; i++)
         if (g->selected_cards[i] == cid) return 0;
@@ -802,7 +802,7 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
                                !is_change_state_select;
     int is_select = (g->queue.pending.card_type[0] != '\0') &&
                     !is_plain_move_prompt; /* proxy for is_select_action */
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[STAGE_ANS] intent=%d tse=%p mv_dst='%s' eff=%s ct='%s' is_select=%d target='%s'\n",
                 stage_intent, (void *)g->queue.target_selection_eff,
                 rb_resolver_move_destination(g),
@@ -924,7 +924,7 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
                effect from being re-applied with an empty selection.
                Rule 9.6.3.1.3: a target that was not chosen is not selected, and
                the effects involving it are ignored. */
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 RB_DEBUG_LOG( "[STAGE_SKIP] target='%s' deferred=%p pend_n=%d n_sel=%d\n",
                         g->queue.pending.target, (void *)g->queue.deferred,
                         (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)

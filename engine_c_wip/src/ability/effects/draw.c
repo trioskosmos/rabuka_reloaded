@@ -392,7 +392,7 @@ int rb_draw_cards_for_player(GameState *g, RbPlayer *player, int seat, uint8_t c
             }
         }
     }
-    if (getenv("RB_MOVE_DEBUG"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[DRAW_PLAYER] source=%s dest=%s count=%d drawn=%d hand=%d\n",
                 source ? source : "-", destination ? destination : "-",
                 (int)count, drawn, player->hand.n);
@@ -1003,13 +1003,13 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
             nm = w;
         }
         if (nm == 0) {
-            if (getenv("RB_MOVE_DEBUG"))
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[SEL_EMPTY] src=%s cnt=%d zn=%d group=%s ct=%s distinct=%s\n",
                         src ? src : "-", cnt, zn, group ? group : "-", ctype ? ctype : "-",
                         rbe_distinct_str(e) ? rbe_distinct_str(e) : "-");
             return;
         }
-        if (getenv("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[SEL_POOL] src=%s cnt=%d zn=%d nm=%d group=%s ct=%s\n",
                     src, cnt, zn, nm, group ? group : "-", ctype ? ctype : "-");
         /* look.rs:617-629 clamp_select_count:
@@ -1410,7 +1410,7 @@ void rb_effect_select_heart_color(GameState *g, int actor, int count,
         g->queue.pending.heart_options[i][sizeof(g->queue.pending.heart_options[i]) - 1] = '\0';
         g->queue.pending.n_heart_options++;
     }
-    if (getenv("RB_MOVE_DEBUG")) {
+    if (rb_debug_enabled("RB_MOVE_DEBUG")) {
         fprintf(stderr, "[HEART_OPTS] n=%d:", g->queue.pending.n_heart_options);
         for (int i = 0; i < g->queue.pending.n_heart_options; i++)
             fprintf(stderr, " %s", g->queue.pending.heart_options[i]);
@@ -1533,7 +1533,7 @@ int rb_resolve_gain_heart_color(GameState *g, int actor, AbilityEffect *e,
         g->queue.pending.heart_options[i][sizeof(g->queue.pending.heart_options[i]) - 1] = '\0';
         g->queue.pending.n_heart_options++;
     }
-    if (getenv("RB_MOVE_DEBUG")) {
+    if (rb_debug_enabled("RB_MOVE_DEBUG")) {
         fprintf(stderr, "[HEART_OPTS] n=%d:", g->queue.pending.n_heart_options);
         for (int i = 0; i < g->queue.pending.n_heart_options; i++)
             fprintf(stderr, " %s", g->queue.pending.heart_options[i]);
