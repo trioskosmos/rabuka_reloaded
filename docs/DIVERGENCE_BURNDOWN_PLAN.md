@@ -190,6 +190,16 @@ CHECKs (`c_actual=none expected=SelectCard`), sync round-trip failures and AR
 mismatches remain represented across these rows and the attributed clusters.
 Triage them in Wave 5 after prompt/answer waves 1-3 and modifier Wave 4.
 
+**Known trace-protocol gap (not a card bug):** the 3 `R recalc` traces in
+`q353_solitude_rain_constant_hearts_recolour_test` (`q353_later_constant_increase_*`,
+`q353_live_end_unwinds_*`, `q353_zero_hearts_at_resolution_*`) fail because the
+trace SYNC carries visible `M heart`/`CL` lines but not the hidden
+`mods.recolour` conversion ledger (snapshot/shifted source colours). C replay
+starts with `n_recolour = 0`, so after the fixture's `add_energy_under` +
+`R recalc` the constant-pass shift cannot convert the new `heart02` into
+`heart06`. This belongs to the trace-contract v3 hidden/paused-state export and
+import (Stage 1/DoD), not a per-card C branch.
+
 ## 3. Wave plan
 
 Expected trace counts are **upper-bound estimates and overlap** (one trace may
