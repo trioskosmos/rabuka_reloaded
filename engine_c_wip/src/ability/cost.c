@@ -2258,7 +2258,7 @@ static int pay_cost_change_state(GameState *g, int actor, const AbilityEffect *c
                                             group_names, exclude_self,
                                             self_cost, 0, "active",
                                             pos, RB_STAGE_SIZE);
-        if (n == 0) return 1;   /* no eligible targets → auto-decline */
+        if (n == 0) return cost_auto_decline(g);   /* no eligible active target -> optional skip (Q315) */
         cost_park(g, cost);
         emit_pay_skip_gate(g, actor, cost,
                            "Put this member to wait state", 1, "OptionalCost");
