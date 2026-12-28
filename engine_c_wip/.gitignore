@@ -10,11 +10,8 @@ platforms/*/output/
 
 # Agent audit/scratch output — NOT tracked. These were 44 markdown reports plus
 # per-run logs; they were drowning the diff and none of it is build input.
+# Real project docs live in ../docs and are hand-maintained references.
 *.md
-# ...except the real project docs, which are hand-maintained references.
-!DESIGN_AUDIT.md
-!LOWRAM_PROFILE.md
-!PORT_STATUS.md
 !TESTING.md
 !tools/TRANSLATION_BRIEF.md
 !platforms/saturn/README.md
