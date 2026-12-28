@@ -111,9 +111,6 @@
 #  ifndef RB_QUEUE_DEPTH
 #    define RB_QUEUE_DEPTH 10       /* measured max 8 live entries */
 #  endif
-#  ifndef RB_ENTRY_SEL_CAP
-#    define RB_ENTRY_SEL_CAP 4      /* measured n_sel_cards peak 2 */
-#  endif
 #  ifndef RB_USE_TRACK
 #    define RB_USE_TRACK 12         /* measured n_uses peak 9 */
 #  endif
