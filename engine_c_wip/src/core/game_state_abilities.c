@@ -2955,7 +2955,7 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
             /* abilities.rs:594-598 + :676-678 -- §9.7.2.1: a `preceding_moved`
                card_count condition creates one standby entry PER matching moved
                card; every other shape creates a single entry. */
-            int mult = ab.effect
+            int mult = (is_stage && ab.effect)
                 ? rb_trigger_instance_count(moved_cards, n_moved, ab.effect, g)
                 : 1;
             if (mult < 0) mult = 0;
@@ -4531,6 +4531,12 @@ int rb_process_player_abilities(GameState *g, int pl) {
     PcaReprocess reprocess[32];
     int n_reprocess = 0;
     for (int guard = 0; guard < 200; guard++) {
+        /* Rust queue.rs:39 `if !self.ability_queue.is_idle() { break; }`
+           runs on EVERY loop iteration, not just at function entry: a
+           depth-first child resolution may have just opened a prompt, and
+           continuing would overwrite it with an ordering prompt. */
+        if (g->queue.has_pending || g->queue.state == RB_QUEUE_AWAITING_CHOICE)
+            break;
         /* Rust queue.rs:43-52: consume depth_first_cutoff as pre_len on the
            first process_player_abilities_depth call after a SelectAutoAbility
            answer. Only entries that existed BEFORE the promoted ability
