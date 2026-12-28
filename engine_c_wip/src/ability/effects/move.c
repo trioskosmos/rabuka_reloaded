@@ -1882,6 +1882,19 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
         }
         return 0;
     }
+    /* source.rs:1163-1190 — a self-cost whose source is the waitroom moves the
+       ACTIVATING card itself (no selection prompt, count may be absent). */
+    if (e && rbe_self_cost_bool(e) && is_discard) {
+        int act = g->activating_card;
+        if (act < 0) return 0;
+        for (int i = 0; i < P->discard.n; i++) if (P->discard.cards[i] == act) {
+            for (int k = i; k < P->discard.n - 1; k++) P->discard.cards[k] = P->discard.cards[k + 1];
+            P->discard.n--;
+            if (max > 0) out_ids[0] = act;
+            return 1;
+        }
+        return 0;
+    }
 
     /* mod.rs:1190-1197 */
     int any_number = e && rbe_any_number_bool(e);
@@ -2123,6 +2136,7 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
      * raw "" to place_taken_cards, and util.rs:2499-2504 turns an empty
      * destination into the waitroom too, so the two spellings agree. */
     const char *source = (rb_effect_source_str(e) && rb_effect_source_str(e)[0]) ? rb_effect_source_str(e) : "discard";
+    if (!strcmp(source, "energy_zone")) source = "energy";
     const char *destination = rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "discard";
 
     /* move/selection.rs:269-283 gate_optional_source -- ONE shared
@@ -2290,6 +2304,9 @@ int rb_move_resolve_from_zone(GameState *g, int actor, const char *effective_sou
                                 AbilityEffect *e, int use_p2, int count,
                                 int *out_ids, int max) {
     if (!g || !out_ids) return 0;
+    /* `energy_zone` is ZoneId::Energy's wire alias (enums.rs:98). */
+    if (effective_source && !strcmp(effective_source, "energy_zone"))
+        effective_source = "energy";
     /* `use_p2` is the ABSOLUTE seat flag (see mc_player_mut, move.c:568): the
        relative `use_p2 ? 1 : actor` read a p2-owned ability's self-target as
        P1's zone when actor was 1. */

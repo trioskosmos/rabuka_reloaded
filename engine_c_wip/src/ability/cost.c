@@ -876,200 +876,35 @@ static int cost_arm_resume(GameState *g) {
 /* Rule 4.12: the "waitroom"/"discard" destination below is 控え室, the public
    zone for used cards (4.12.1); its card order is not managed (4.12.2). */
 static int execute_move_cards(GameState *g, int actor, const AbilityEffect *cost) {
+    if (!g || !cost) return 0;
+    /* Rust cost/handlers.rs:1429-1430: an accepted/mandatory move cost clones
+       the cost into a move effect and runs the SAME `execute_move_cards` as
+       every other move. The C's private cost-only move ladder duplicated the
+       destination/source handling and missed shared sources (e.g. deck_bottom),
+       so route it through the one shared executor. */
+    extern void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e);
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_COPY(AbilityEffect, eff_heap, cost);
+    if (!eff_heap) return 0;
+    rb_move_execute_move_cards_ported(g, actor, eff_heap);
+#else
+    AbilityEffect eff = *cost;
+    rb_move_execute_move_cards_ported(g, actor, &eff);
+#endif
+    /* handlers.rs:1431-1447 (Q332): a deck_bottom cost that emptied the deck
+       refreshes NOW, before the ability's sequential effect builds a waitroom
+       selection. The shared executor's internal movement scan may consume the
+       deck_emptied flag first, so test the post-move zone state directly. */
     const char *src = rb_effect_source_str(cost) ? rb_effect_source_str(cost) : "";
-    const char *dst = rb_effect_dest_str(cost) ? rb_effect_dest_str(cost) : "discard";
-    int count = cost->count > 0 ? cost->count : 1;
-    int moved = 0;
-    int moved_ids[RB_MAX_ZONE];
-    RbPlayer *P = &g->p[actor];
-
-    if (!strcmp(src, "stage")) {
-        /* handlers.rs:192-196 passes the activating card EXPLICITLY for
-           self_cost filters; move/mod.rs:1021-1042's is_self_cost arm then pays
-           THIS member (recycling its under-cards), not the first stage slot.
-           The old loop walked slot order, so activating the second member's
-           起動 paid the first member instead -- measured: PL!S-bp6-008-R removed
-           the PL!N-PR-033-PR watcher standing left of it, so the watcher's
-           appearance draw never fired. */
-        int self_cost = rbe_self_cost_bool(cost);
-        extern int rb_player_remove_member_from_stage_with_recycling(GameState *g, int pl, int index);
-        for (int i = 0; i < RB_STAGE_SIZE && moved < count; i++) {
-            if (P->stage[i] != RB_EMPTY_SLOT) {
-                if (self_cost) {
-                    int act = cost_self_activating_card(g);
-                    if (act < 0 || P->stage[i] != act) continue;
-                }
-                int cid;
-                if (self_cost) {
-                    cid = rb_player_remove_member_from_stage_with_recycling(g, actor, i);
-                    if (cid < 0) continue;
-                } else {
-                    cid = P->stage[i];
-                    P->stage[i] = RB_EMPTY_SLOT;
-                    P->stage_wait[i] = 0;
-                }
-                /* move/transport.rs:43-53 remove_card_from_any_zone records
-                   last_vacated_stage_area for EVERY stage removal, cost
-                   included: a following `same_area` placement consumes it
-                   (move/mod.rs:625-650). Without this the B1 cost vacated
-                   nothing and the retrieved card landed in the first free slot
-                   (parity_wave1c B1/B3). */
-                g->baton_last_vacated_area[actor] = i;
-                if (!strcmp(dst, "waitroom") || !strcmp(dst, "discard")) {
-                    if (P->discard.n < RB_MAX_ZONE) P->discard.cards[P->discard.n++] = cid;
-                } else if (!strcmp(dst, "energy")) {
-                    if (P->energy.n < RB_MAX_ZONE) P->energy.cards[P->energy.n++] = cid;
-                } else if (!strcmp(dst, "hand")) {
-                    if (P->hand.n < RB_MAX_HAND) P->hand.cards[P->hand.n++] = cid;
-                } else if (!strcmp(dst, "energy_deck")) {
-                    if (P->energy_deck.n < RB_MAX_ZONE) P->energy_deck.cards[P->energy_deck.n++] = cid;
-                } else if (!strcmp(dst, "deck_bottom") || !strcmp(dst, "deck")) {
-                    /* C main deck is top-index-0 (see move.c resolve_from_deck),
-                       so the BOTTOM is the append end. */
-                    if (P->deck.n < RB_MAX_ZONE) P->deck.cards[P->deck.n++] = cid;
-                } else if (!strcmp(dst, "deck_top")) {
-                    if (P->deck.n < RB_MAX_ZONE) {
-                        for (int k = P->deck.n; k > 0; k--) P->deck.cards[k] = P->deck.cards[k - 1];
-                        P->deck.cards[0] = cid;
-                        P->deck.n++;
-                    }
-                }
-                if (moved < RB_MAX_ZONE) moved_ids[moved] = cid;
-                moved++;
-            }
-        }
-        g->mods.last_cost_discard_count = moved;
-    } else {
-        RbBag *src_bag = NULL;
-        if (!strcmp(src, "hand")) src_bag = &P->hand;
-        else if (!strcmp(src, "deck") || !strcmp(src, "deck_top")) src_bag = &P->deck;
-        else if (!strcmp(src, "waitroom") || !strcmp(src, "discard")) src_bag = &P->discard;
-        else if (!strcmp(src, "energy") || !strcmp(src, "energy_zone")) src_bag = &P->energy;
-
-        if (src_bag) {
-            /* 「このカードを控え室からデッキの一番下に置く」 -- a self-cost whose
-               SOURCE is the waitroom. Rust move/source.rs:1174-1190 resolves it
-               against activating_card_id with NO selection prompt; the C had the
-               same arm for `stage` only (above), so this leg popped the LAST
-               card of the bag (whatever it was) instead of the activating card.
-               Measured: PL!-bp8-006-P moved an unrelated member to the deck
-               bottom and left Maki in the waitroom (Rust twin
-               bp08_sections/maki_test.rs:48-70 expects Maki at the bottom).
-               Swapping the activating card to the bag end lets the generic
-               loop below place it with the shared destination ladder. */
-            if (rbe_self_cost_bool(cost)) {
-                int act = cost_self_activating_card(g);
-                int pos = -1;
-                for (int i = 0; i < src_bag->n; i++)
-                    if (src_bag->cards[i] == act) { pos = i; break; }
-                if (pos >= 0 && pos != src_bag->n - 1) {
-                    int t = src_bag->cards[pos];
-                    src_bag->cards[pos] = src_bag->cards[src_bag->n - 1];
-                    src_bag->cards[src_bag->n - 1] = t;
-                }
-            }
-            /* move/mod.rs:734-743 + :259-356 — the DIRECT-TAKE path calls
-               maybe_prompt_deck_order with DeckOrderHint::of(effect) BEFORE
-               moving the taken cards. A fixed-count discard->deck_bottom cost
-               with placement_order=any_order (PL!N-bp3-009-R＋, where the
-               waitroom holds exactly `count` eligible cards and no selection
-               prompt is opened) parks a SelectTarget{target:"order"} prompt
-               instead of dropping the cards in bag order. Rust's
-               `util::zone_remove_at_indices` sorts the exact indices descending
-               before `remove_at` (selection.rs:136-142), so `taken` (and thus
-               `maybe_prompt_deck_order`'s `order_pool`) is reverse bag order.
-               C's loop below also pops from the end, so build the prompt pool
-               from the tail in descending index order. */
-            {
-                const char *po = rbe_placement_order_str(cost);
-                int any_num = rbe_any_number_bool(cost);
-                int deck_dst = !strcmp(dst, "deck") || !strcmp(dst, "deck_top") ||
-                               !strcmp(dst, "deck_bottom");
-                int discard_src = !strcmp(src, "discard") || !strcmp(src, "waitroom");
-                if (po && !strcmp(po, "any_order") && !any_num && deck_dst &&
-                    discard_src && count > 1 && src_bag->n >= count) {
-                    int taken[RB_MAX_ZONE];
-                    int n_taken = 0;
-                    for (int i = src_bag->n - 1;
-                         i >= src_bag->n - count && n_taken < RB_MAX_ZONE; i--)
-                        taken[n_taken++] = src_bag->cards[i];
-                    AbilityEffect view;
-                    memset(&view, 0, sizeof(view));
-                    rb_effect_set_source_str(&view, "discard");
-                    rb_effect_set_dest_str(&view, dst);
-                    rbe_placement_order_set_borrowed(&view, "any_order");
-                    extern int rb_move_maybe_prompt_deck_order(GameState *g, int actor,
-                                                               const AbilityEffect *e,
-                                                               const int *taken,
-                                                               int n_taken);
-                    if (rb_move_maybe_prompt_deck_order(g, actor, &view, taken, n_taken)) {
-                        /* Rust took the cards out of the source before the
-                           prompt; the answer places them on the deck. */
-                        src_bag->n -= count;
-                        return 0;
-                    }
-                }
-            }
-            while (moved < count && src_bag->n > 0) {
-                int cid;
-                if (src_bag == &P->deck) {
-                    /* The C main deck is TOP-INDEX-0 (see the deck_top
-                       DESTINATION arm below), so popping the bag's END mills the
-                       BOTTOM card. Rust resolves a deck source with
-                       main_deck.draw() = cards.remove(0) (core/zones.rs:1196-1205). */
-                    cid = src_bag->cards[0];
-                    for (int k = 0; k + 1 < src_bag->n; k++)
-                        src_bag->cards[k] = src_bag->cards[k + 1];
-                    src_bag->n--;
-                } else if (src_bag == &P->energy) {
-                    /* EnergyZone::pop_back (zones.rs:992-999): the active
-                       count drops when the popped card sat in the active
-                       prefix. A raw `--energy.n` left energy_active stale,
-                       so after paying 「エネルギー置き場のN枚をエネルギー
-                       デッキに置く」 the E dump stayed at the pre-payment
-                       count (sp_bp7_007: expected E 1 2, got 4). */
-                    cid = rb_energy_pop_back(P);
-                    if (cid < 0) break;
-                } else {
-                    cid = src_bag->cards[--src_bag->n];
-                }
-                if (!strcmp(dst, "waitroom") || !strcmp(dst, "discard")) {
-                    if (P->discard.n < RB_MAX_ZONE) P->discard.cards[P->discard.n++] = cid;
-                } else if (!strcmp(dst, "energy")) {
-                    if (P->energy.n < RB_MAX_ZONE) P->energy.cards[P->energy.n++] = cid;
-                } else if (!strcmp(dst, "hand")) {
-                    if (P->hand.n < RB_MAX_HAND) P->hand.cards[P->hand.n++] = cid;
-                } else if (!strcmp(dst, "energy_deck")) {
-                    if (P->energy_deck.n < RB_MAX_ZONE) P->energy_deck.cards[P->energy_deck.n++] = cid;
-                } else if (!strcmp(dst, "deck_bottom") || !strcmp(dst, "deck")) {
-                    if (P->deck.n < RB_MAX_ZONE) P->deck.cards[P->deck.n++] = cid;
-                } else if (!strcmp(dst, "deck_top")) {
-                    if (P->deck.n < RB_MAX_ZONE) {
-                        for (int k = P->deck.n; k > 0; k--) P->deck.cards[k] = P->deck.cards[k - 1];
-                        P->deck.cards[0] = cid;
-                        P->deck.n++;
-                    }
-                }
-                if (moved < RB_MAX_ZONE) moved_ids[moved] = cid;
-                moved++;
-            }
-            g->mods.last_cost_discard_count = moved;
-        }
+    if (!strcmp(src, "deck_bottom")) {
+        const char *tgt = cost->target && cost->target[0] ? cost->target : "self";
+        int pl = rb_resolve_target_player(g, tgt);
+        if (pl < 0 || pl > 1) pl = actor;
+        if (g->p[pl].deck.n == 0 && g->p[pl].discard.n > 0)
+            rb_player_refresh(g, pl);
+        g->deck_emptied_by_effect = 0;
     }
-    if (moved > 0) {
-        /* Record the cost movement (Rust preceding_moved reads it) and arm
-           movement watchers (ren ab#1). This cost-local transfer recorded
-           neither, so mills paid as costs never fired their watchers. */
-        for (int i = 0; i < moved && i < RB_MAX_ZONE; i++)
-            if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED)
-                g->recently_moved[g->n_recently_moved++] = moved_ids[i];
-        /* Rust finalize assignment `self.selection.moved_cards = moved_ids`:
-           write the ONE per-resolution owner (the conditional recovery after
-           a cost mill reads source=those_cards from it). */
-        rb_resolver_moved_assign(g, moved_ids, moved);
-        rb_trigger_auto_abilities_for_movement(g, actor);
-    }
-    return moved;
+    return 1;
 }
 
 /* ── execute_place_energy_under_member_non_optional ── */
