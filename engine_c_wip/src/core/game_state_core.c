@@ -1360,14 +1360,13 @@ void rb_game_destroy(GameState *g) {
                 ADD_CHECK(trees[i]->cont.cost);
                 ADD_CHECK(trees[i]->cont.effect);
             }
+            if (trees[i]->entry_valid) {
+                ADD_CHECK(trees[i]->entry.cost);
+                ADD_CHECK(trees[i]->entry.effect);
+            }
             ADD_CHECK(trees[i]->activation_act);
         }
     }
-    for (int i = 0; i < RB_ENTRY_KEEPALIVE_SLOTS; i++)
-        if (g->entry_keepalive_used[i]) {
-            ADD_CHECK(g->entry_keepalive[i].cost);
-            ADD_CHECK(g->entry_keepalive[i].effect);
-        }
     for (int s = 0; s < g->n_gained_slots; s++)
         for (int j = 0; j < g->gained_slots[s].n; j++) {
             ADD_CHECK(g->gained_slots[s].abilities[j].cost);
@@ -1426,13 +1425,9 @@ void rb_game_destroy(GameState *g) {
     rb_look_tx_reset(g);
     rb_deck_refresh_pending_reset(g);
 
-    /* Activation / cont trees are released by rb_resolver_state_free on
-       inline_resolver and every queue entry below (P2 step 6). */
-    for (int i = 0; i < RB_ENTRY_KEEPALIVE_SLOTS; i++) {
-        if (g->entry_keepalive_used[i]) rb_free_ability(&g->entry_keepalive[i]);
-        g->entry_keepalive_used[i] = 0;
-    }
-    g->entry_keepalive_next = 0;
+    /* Activation / cont / entry decode trees are released by
+       rb_resolver_state_free on inline_resolver and every queue entry below
+       (P2 steps 6 and 8). */
     rb_gained_store_free(g);
 
     /* Queue's owned deep-clone arrays (entries[].pending_actions,

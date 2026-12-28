@@ -1906,6 +1906,14 @@ typedef struct RbResolverTrees {
     AbilityEffect *activation_act;  /* wrapper: child[0]=cost, child[1]=effect */
     Ability        cont;            /* post-cost effect-arm decode */
     int            cont_valid;
+    /* P2 step 8: the current entry's cost/effect decode (backs rb_entry_cost /
+       rb_entry_effect / rb_entry_destination). One cached decode per
+       resolution, keyed by (entry_cid, entry_aidx), owned for the resolver's
+       lifetime instead of the old GameState-wide keep-alive ring. */
+    Ability        entry;
+    int            entry_valid;
+    int            entry_cid;
+    int            entry_aidx;
 } RbResolverTrees;
 
 typedef struct RbResolverState {
@@ -2755,11 +2763,9 @@ enum {
     RB_REVEAL_COST      = 2,
     RB_REVEAL_YELL      = 3
 };
-/* Slots in the per-GameState keep-alive ring that backs rb_entry_cost() /
-   rb_entry_effect() / rb_entry_destination() (see the entry-accessor block at
-   the bottom of this header). 4 decoded abilities is enough for the deepest
-   observed call nesting (2) with headroom. */
-#define RB_ENTRY_KEEPALIVE_SLOTS 4
+/* P2 step 8: rb_entry_cost() / rb_entry_effect() / rb_entry_destination() now
+   decode into RbResolverTrees.entry on the current entry's resolver (owned for
+   the whole resolution); the former GameState-wide keep-alive ring is gone. */
 
 /* batch_movements / position_change_events entry types (must precede GameState) */
 typedef struct {
@@ -3369,22 +3375,12 @@ typedef struct GameState {
     RbAbilityInvalidation *ability_invalidations;
     int      n_ability_invalidations;
     int      cap_ability_invalidations;
-    /* ── entry-accessor keep-alive ring (use-after-free fix) ──
-       rb_entry_cost() / rb_entry_effect() / rb_entry_destination() return
-       pointers INTO one of these slots instead of into a tree they had already
-       freed. Each call decodes a fresh ability into the next slot and releases
-       the slot the ring is about to reuse, so a returned pointer stays valid
-       for RB_ENTRY_KEEPALIVE_SLOTS-1 further entry-accessor calls.
-       Zero-initialised by rb_game_init's memset(g, 0, sizeof(*g)) (and by the
-       tests' own memset), which is all the initialisation these need: an unused
-       slot has entry_keepalive_used[slot] == 0. There is no GameState
-       destructor in the C port, so the ring is not explicitly drained at
-       teardown; a live GameState holds at most RB_ENTRY_KEEPALIVE_SLOTS decoded
-       abilities, matching the pre-existing (unbounded) `activation_keepalive`
-       keep-alive at the top of this struct. */
-    Ability  entry_keepalive[RB_ENTRY_KEEPALIVE_SLOTS];
-    unsigned char entry_keepalive_used[RB_ENTRY_KEEPALIVE_SLOTS];
-    int      entry_keepalive_next;
+    /* ── entry-accessor decode lifetime ──
+       P2 step 8: rb_entry_cost() / rb_entry_effect() / rb_entry_destination()
+       decode into RbResolverTrees.entry on the current entry's resolver (see
+       the entry-accessor block in src/core/game_state_abilities.c); the former
+       GameState-level keep-alive ring (entry_keepalive[4] / _used / _next) is
+       deleted. */
     /* ── recently_moved_from_zone (mirrors GameState.recently_moved_from_zone:
        Option<String>, engine/src/core/game_state/mod.rs:204) ──
        The FROM-zone label of the current recently-moved batch, written only by

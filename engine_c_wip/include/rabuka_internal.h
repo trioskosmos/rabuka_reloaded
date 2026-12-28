@@ -287,12 +287,13 @@ int  rb_ability_has_remaining_uses(const GameState *g, int cid, int idx);
 int  rb_resolve_target_player(const GameState *g, const char *target);
 
 /* ── Ability Queue Entry Accessors (GameState entry_* methods) ── */
-/* The three pointer-returning accessors below are backed by a per-GameState
-   keep-alive ring (GameState.entry_keepalive*): the returned tree is owned by
-   the GameState and is released only when the ring wraps, so a returned pointer
-   is never a dangling pointer into freed memory. It remains valid for
-   RB_ENTRY_KEEPALIVE_SLOTS-1 further entry-accessor calls. Prefer the copy-out
-   variants below, which hand the caller ownership and no lifetime coupling. */
+/* The three pointer-returning accessors below decode into the current entry
+   resolver's RbResolverTrees.entry (P2 step 8): one cached decode per
+   resolution, keyed by the entry's (card_id, ability_idx), owned for the whole
+   resolution and released with the resolver. A returned pointer is never a
+   dangling pointer into freed memory and stays valid for the whole resolution
+   (no ring-wrap invalidation). Prefer the copy-out variants below, which hand
+   the caller ownership and no lifetime coupling. */
 const AbilityEffect *rb_entry_effect(const GameState *g);
 const AbilityEffect *rb_entry_cost(const GameState *g);
 const char *rb_entry_destination(const GameState *g);

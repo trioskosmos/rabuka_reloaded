@@ -1826,17 +1826,14 @@ int rb_entry_has_pending_choice(const GameState *g) {
  *     releases it with the existing rb_free_ability() cleanup. New code should
  *     use these.
  *
- *  2. The legacy `const AbilityEffect *` accessors keep their signatures --
- *     they have 9 call sites in choice.c / cost.c / move.c, none of which live
- *     in this file -- but are now backed by a per-GameState KEEP-ALIVE RING.
- *     Every call decodes a FRESH ability into the next ring slot, so the tree a
- *     caller holds stays owned by the GameState and is only released when the
- *     ring wraps. Lifetime contract for these: a returned pointer stays valid
- *     for RB_ENTRY_KEEPALIVE_SLOTS-1 further entry-accessor calls (4 in
- *     practice; the deepest observed nesting is 2). It is per-GameState, never
- *     static or thread-local, so two live GameStates never alias each other.
- *     RB_ENTRY_KEEPALIVE_SLOTS itself lives in include/rabuka.h (the ring is
- *     embedded in GameState). */
+ *  2. The legacy `const AbilityEffect *` accessors keep their signatures, but
+ *     are now backed by the current resolution's resolver (P2 step 8):
+ *     RbResolverTrees.entry on `g->queue.entries[cur].resolver`. The entry's
+ *     (card_id, ability_idx) is decoded ONCE per resolution and cached there,
+ *     so every accessor call in that resolution returns pointers into the same
+ *     tree and they stay valid for the whole resolution, dying with the
+ *     resolver (reset/free/move) exactly like Rust's resolver-owned effect
+ *     steps. The former GameState-wide 4-slot keep-alive ring is deleted. */
 
 /* Resolve (card_id, ability_idx) of the current queue entry. Returns 0 when
    there is no current entry or it has no card. */
@@ -1849,45 +1846,54 @@ static int rb_entry_current_target(const GameState *g, int *out_cid, int *out_ai
     return 1;
 }
 
-/* Decode (cid, aidx) into the next keep-alive slot, releasing the slot this
-   ring is about to reuse. Returns NULL when the ability cannot be decoded. */
-static Ability *rb_entry_keepalive_decode(const GameState *cg, int cid, int aidx) {
-    GameState *g = (GameState *)cg; /* the keep-alive ring is GameState state */
-    if (!g) return NULL;
-    int slot = g->entry_keepalive_next;
-    if (g->entry_keepalive_used[slot]) {
-        rb_free_ability(&g->entry_keepalive[slot]);
-        g->entry_keepalive_used[slot] = 0;
+/* Decode (cid, aidx) once into the current entry resolver's RbResolverTrees.
+   entry and reuse it for the rest of that resolution. Returns NULL when the
+   ability cannot be decoded. */
+static Ability *rb_entry_resolver_decode(const GameState *cg, int cid, int aidx) {
+    GameState *g = (GameState *)cg;
+    if (!g || g->queue.cur < 0 || g->queue.cur >= g->queue.n_entries) return NULL;
+    RbResolverTrees *t = &g->queue.entries[g->queue.cur].resolver.trees;
+    if (t->entry_valid && (t->entry_cid != cid || t->entry_aidx != aidx)) {
+        rb_free_ability(&t->entry);
+        t->entry_valid = 0;
     }
-    g->entry_keepalive_next = (slot + 1) % RB_ENTRY_KEEPALIVE_SLOTS;
-    memset(&g->entry_keepalive[slot], 0, sizeof(g->entry_keepalive[slot]));
-    if (!rb_decode_card_ability((uint32_t)cid, aidx, &g->entry_keepalive[slot]))
-        return NULL;
-    g->entry_keepalive_used[slot] = 1;
-    return &g->entry_keepalive[slot];
+    if (!t->entry_valid) {
+        memset(&t->entry, 0, sizeof(t->entry));
+        t->entry.use_limit = -1;
+        if (!rb_decode_card_ability((uint32_t)cid, aidx, &t->entry)) {
+            rb_free_ability(&t->entry);
+            t->entry_cid = -1;
+            t->entry_aidx = -1;
+            return NULL;
+        }
+        t->entry_valid = 1;
+        t->entry_cid = cid;
+        t->entry_aidx = aidx;
+    }
+    return &t->entry;
 }
 
 const AbilityEffect *rb_entry_cost(const GameState *g) {
     int cid, aidx;
     if (!rb_entry_current_target(g, &cid, &aidx)) return NULL;
-    const Ability *ab = rb_entry_keepalive_decode(g, cid, aidx);
+    const Ability *ab = rb_entry_resolver_decode(g, cid, aidx);
     return ab ? ab->cost : NULL;
 }
 
 const AbilityEffect *rb_entry_effect(const GameState *g) {
     int cid, aidx;
     if (!rb_entry_current_target(g, &cid, &aidx)) return NULL;
-    const Ability *ab = rb_entry_keepalive_decode(g, cid, aidx);
+    const Ability *ab = rb_entry_resolver_decode(g, cid, aidx);
     return ab ? ab->effect : NULL;
 }
 
 /* Cost destination while the effect has not started, else the effect
-   destination (unchanged semantics; now a single decode of a live tree). */
+   destination (unchanged semantics; now a single decode of a resolver-owned tree). */
 const char *rb_entry_destination(const GameState *g) {
     int cid, aidx;
     if (!rb_entry_current_target(g, &cid, &aidx)) return NULL;
     const RbQueueEntry *e = &g->queue.entries[g->queue.cur];
-    const Ability *ab = rb_entry_keepalive_decode(g, cid, aidx);
+    const Ability *ab = rb_entry_resolver_decode(g, cid, aidx);
     if (!ab) return NULL;
     if (!e->effect_started && ab->cost && rb_effect_dest_str(ab->cost))
         return rb_effect_dest_str(ab->cost);

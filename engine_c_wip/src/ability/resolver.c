@@ -203,6 +203,12 @@ static void resolver_trees_clear(RbResolverTrees *t) {
         rb_free_ability(&t->cont);
         t->cont_valid = 0;
     }
+    if (t->entry_valid) {
+        rb_free_ability(&t->entry);
+        t->entry_valid = 0;
+        t->entry_cid = -1;
+        t->entry_aidx = -1;
+    }
 }
 
 void rb_resolver_state_reset(RbResolverState *r) {
