@@ -1999,21 +1999,7 @@ void rb_fire_debut(GameState *g, int pl, int card_id) {
      2 = until_end_of_turn/first_turn (called at turn rollover).
    Reverted entries are compacted out of the array so other durations survive. */
 static void remove_prohibition_text(GameState *g, const char *text) {
-    if (!g || !text || !*text) return;
-    int w = 0;
-    for (int i = 0; i < g->n_prohibition; i++)
-        if (strcmp(g->prohibition[i], text) != 0) {
-            memcpy(g->prohibition[w], g->prohibition[i], sizeof(g->prohibition[w]));
-            w++;
-        }
-    g->n_prohibition = w;
-    w = 0;
-    for (int i = 0; i < g->n_prohibition_effects; i++)
-        if (strcmp(g->prohibition_effects[i], text) != 0) {
-            memcpy(g->prohibition_effects[w], g->prohibition_effects[i], sizeof(g->prohibition_effects[w]));
-            w++;
-        }
-    g->n_prohibition_effects = w;
+    rb_prohibition_remove_text(g, text);
 }
 
 /* GameState::clear_live_scoped_state (engine/src/core/game_state/abilities/

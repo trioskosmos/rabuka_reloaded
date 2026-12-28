@@ -2636,12 +2636,14 @@ typedef struct {
 #define RB_MAX_ACTIVATED_THIS_TURN 64
 #endif
 
-/* Restriction tables (prohibition / prohibition_effects). MEASURED 2026-12-23
-   over the full gate + soak: the array reached 64 entries but only 3 strings
-   were DISTINCT -- exact duplicates are semantically redundant because readers
-   scan for matches. Appends are deduped (rb_prohibition_add /
-   rb_prohibition_effect_add), so 16 is >5x the distinct peak. Width 64: the
-   longest live entry is 34 chars and the longest a test builds is 61. */
+/* Restriction tables (prohibition / prohibition_effects). Rust stores both as
+   Vec<String> with no cap. The C used fixed [count][width] arrays and dropped
+   entries at the count cap / truncated at the width. Both lists are now owned
+   dynamic pointer vectors of heap strings (no fixed capacity, no width cap);
+   rb_prohibition_add / rb_prohibition_effect_add still dedupe exact repeats.
+   RB_MAX_PROHIBITIONS is retained as a compatibility macro for profile
+   overrides and no longer bounds storage. RB_PROHIBITION_WIDTH remains the
+   bound of callers' local note-formatting buffers. */
 #ifndef RB_MAX_PROHIBITIONS
 #define RB_MAX_PROHIBITIONS    256
 #endif
@@ -3114,17 +3116,17 @@ typedef struct GameState {
     int      player_cannot_activate[2];      /* restriction: that player may not activate abilities */
     int      cannot_active_cards[RB_MAX_ZONE]; /* restriction: per-card cannot-activate (delayed/next-turn) */
     int      n_cannot_active_cards;
-    /* WIDTH 64, not 96: measured longest live prohibition string over the full
-       gate + soak corpus is 34 chars (2026-12-23 [MEM_PEAK]); the longest
-       string any test constructs is 61 ("all_blade_timing:<id>:
-       check_required_hearts:any_heart_color"), so 64 is the smallest width that
-       keeps it whole (48 was tried and truncated it). The entry COUNT is
-       RB_MAX_PROHIBITIONS (16, above): the table measured 64 FULL only because
-       of exact duplicates -- 3 DISTINCT strings -- and appends are now deduped. */
-    char     prohibition[RB_MAX_PROHIBITIONS][RB_PROHIBITION_WIDTH]; /* restriction: "type:destination" notes */
+    /* Restriction lists: owned dynamic vectors of owned heap strings (no fixed
+       count or width cap). `prohibition[i]` still yields `char *` for readers.
+       cap_* is the allocated slot count. n_* may be reset to 0 by turn/phase
+       rollover; the array slots remain owned and are freed on overwrite or in
+       rb_game_destroy (which frees every slot up to cap_*). */
+    char   **prohibition;                 /* restriction: "type:destination" notes */
     int      n_prohibition;
-    char     prohibition_effects[RB_MAX_PROHIBITIONS][RB_PROHIBITION_WIDTH]; /* dynamic effects (e.g. cannot_place) */
+    int      cap_prohibition;
+    char   **prohibition_effects;         /* dynamic effects (e.g. cannot_place) */
     int      n_prohibition_effects;
+    int      cap_prohibition_effects;
     /* Measured peak 0 over the full gate + soak corpus (2026-12-23 [MEM_PEAK]),
        so 16 entries (1 280 B) is ample. Was 32. */
 #ifndef RB_MAX_REPLACEMENT_EFFECTS
@@ -3544,11 +3546,13 @@ static inline void rb_moved_this_turn_clear(GameState *g) {
         g->moved_this_turn[i] = 0;
 }
 
-/* Deduped append to the restriction tables. Exact duplicates are redundant
-   (readers scan for matches), and the corpus measured 64 entries / 3 distinct.
-   Returns 1 if appended, 0 if already present or the table is full. */
+/* Deduped append to the dynamic restriction lists. Exact duplicates are
+   redundant (readers scan for matches). Returns 1 if appended, 0 if already
+   present or allocation failed. Remove drops matching entries from both lists
+   and frees them (used when a temporary restriction expires). */
 int rb_prohibition_add(GameState *g, const char *entry);
 int rb_prohibition_effect_add(GameState *g, const char *entry);
+void rb_prohibition_remove_text(GameState *g, const char *text);
 
 /* ── Tracking (engine/src/core/game_state/tracking.rs) ── */
 void rb_reset_keyword_tracking(GameState *g);

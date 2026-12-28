@@ -306,6 +306,42 @@ static    GameState g;
           orientation_is(&g, members[2], "active"),
           "cost-value filter excludes nonmatching members");
 
+    /* Dynamic restriction storage: grows past the old fixed table counts and
+       keeps strings longer than the old fixed entry width whole. */
+    {
+        char long_entry[1200];
+        for (int i = 0; i < 1100; i++)
+            long_entry[i] = (char)('a' + (i % 26));
+        long_entry[1100] = '\0';
+        int before = g.n_prohibition;
+        int ok = 1;
+        for (int i = 0; i < 300; i++) {
+            char e[64];
+            snprintf(e, sizeof e, "dynamic_probe_%03d", i);
+            if (!rb_prohibition_add(&g, e)) ok = 0;
+        }
+        CHECK(ok && g.n_prohibition == before + 300,
+              "restriction storage grows past every fixed table cap without dropping entries");
+        CHECK(rb_prohibition_add(&g, "dynamic_probe_000") == 0 &&
+              g.n_prohibition == before + 300,
+              "dynamic restriction storage still deduplicates exact repeats");
+        int before_eff = g.n_prohibition_effects;
+        CHECK(rb_prohibition_effect_add(&g, long_entry) == 1 &&
+              g.n_prohibition_effects == before_eff + 1 &&
+              g.prohibition_effects[g.n_prohibition_effects - 1] &&
+              strcmp(g.prohibition_effects[g.n_prohibition_effects - 1], long_entry) == 0,
+              "restriction storage keeps entries longer than RB_PROHIBITION_WIDTH whole");
+        rb_prohibition_remove_text(&g, "dynamic_probe_000");
+        CHECK(g.n_prohibition == before + 299 &&
+              g.prohibition[before] &&
+              strcmp(g.prohibition[before], "dynamic_probe_001") == 0,
+              "removal compacts the restriction list");
+        rb_prohibition_remove_text(&g, long_entry);
+        CHECK(g.n_prohibition_effects == before_eff,
+              "removal drops the matching restriction-effect entry");
+    }
+
+    rb_game_destroy(&g);
     rb_unload();
     printf("%d checks, %d failures\n", checks, failures);
     if (failures) return 1;

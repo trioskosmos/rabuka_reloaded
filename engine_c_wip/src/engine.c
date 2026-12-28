@@ -171,16 +171,16 @@ void rb_mem_note_peaks(const GameState *g) {
     peak(&s_peaks.need_heart_map, g->mods.need_heart.n);
     peak(&s_peaks.mod_trace, g->mods.n_trace);
     peak(&s_peaks.nhm_union, g->perf_need_heart_union.n);
-    for (int i = 0; i < g->n_prohibition && i < 64; i++)
+    for (int i = 0; i < g->n_prohibition; i++)
         peak(&s_peaks.prohibition_len, (int)strlen(g->prohibition[i]));
-    for (int i = 0; i < g->n_prohibition_effects && i < 64; i++)
+    for (int i = 0; i < g->n_prohibition_effects; i++)
         peak(&s_peaks.prohibition_effects_len, (int)strlen(g->prohibition_effects[i]));
     /* Distinct entries: exact duplicates are semantically redundant (readers
        scan for matches), so distinct-vs-total says whether dedupe can shrink
-       the COUNT, which is the dimension measured FULL. O(64^2), only here. */
+       the COUNT, which is the dimension measured FULL. O(n^2), only here. */
     {
         int distinct = 0;
-        for (int i = 0; i < g->n_prohibition && i < 64; i++) {
+        for (int i = 0; i < g->n_prohibition; i++) {
             int dup = 0;
             for (int j = 0; j < i; j++)
                 if (!strcmp(g->prohibition[i], g->prohibition[j])) { dup = 1; break; }
@@ -188,7 +188,7 @@ void rb_mem_note_peaks(const GameState *g) {
         }
         peak(&s_peaks.prohibition_distinct, distinct);
         distinct = 0;
-        for (int i = 0; i < g->n_prohibition_effects && i < 64; i++) {
+        for (int i = 0; i < g->n_prohibition_effects; i++) {
             int dup = 0;
             for (int j = 0; j < i; j++)
                 if (!strcmp(g->prohibition_effects[i], g->prohibition_effects[j])) { dup = 1; break; }

@@ -1099,35 +1099,103 @@ int rb_gsc_snapshot_reserve(GameState *g, int need) {
     return 1;
 }
 
-/* ── restriction tables ─────────────────────────────────────────────────────
-   Deduped append. The arrays measured FULL (64) with only 3 DISTINCT strings,
-   so the duplicates were pure repetition: readers (rb_is_action_prohibited and
-   the dynamic-effect scans) look for a matching entry, and the same entry twice
-   matches exactly the same queries. Keeping the first occurrence preserves
-   order and every lookup result. */
+/* ── restriction lists ──────────────────────────────────────────────────────
+   Rust keeps prohibition_effects as a Vec<String>; the C used fixed [count]
+   [width] arrays that dropped entries at cap and truncated long strings.
+   These are owned dynamic pointer vectors: each entry is a malloc'd copy of
+   the full string. Deduped append preserves first-occurrence order and every
+   lookup result (readers scan for matches). A failed allocation is reported
+   explicitly, never silently truncated. */
+#define RB_PROHIBITION_INIT_CAP 8
+
+static int prohibition_reserve(char ***arr, int *cap, int need) {
+    if (!arr || !cap || need < 0) return 0;
+    if (need <= *cap) return 1;
+    int c = *cap > 0 ? *cap : RB_PROHIBITION_INIT_CAP;
+    while (c < need) {
+        if (c > (1 << 29)) return 0;
+        c *= 2;
+    }
+    char **grown = (char **)realloc(*arr, (size_t)c * sizeof(*grown));
+    if (!grown) return 0;
+    for (int i = *cap; i < c; i++) grown[i] = NULL;
+    *arr = grown;
+    *cap = c;
+    return 1;
+}
+
 /* Rules 1.3.3: when one effect prohibits an action while another instructs
-   it, the prohibition always wins; these tables are the prohibition set. */
-static int prohibition_append(char (*tab)[RB_PROHIBITION_WIDTH], int *n, int cap,
-                              const char *entry) {
-    if (!tab || !n || !entry) return 0;
+   it, the prohibition always wins; these lists are the prohibition set. */
+static int prohibition_append(char ***arr, int *n, int *cap, const char *entry) {
+    if (!arr || !n || !cap || !entry) return 0;
     for (int i = 0; i < *n; i++)
-        if (!strcmp(tab[i], entry)) return 0;
-    if (*n >= cap) {
-        fprintf(stderr, "[OVERFLOW] prohibition table full cap=%d entry='%s'\n", cap, entry);
+        if ((*arr)[i] && !strcmp((*arr)[i], entry)) return 0;
+    if (!prohibition_reserve(arr, cap, *n + 1)) {
+        fprintf(stderr, "[ALLOC_FAIL] prohibition table need=%d entry='%s'\n",
+                *n + 1, entry);
         return 0;
     }
-    snprintf(tab[*n], RB_PROHIBITION_WIDTH, "%s", entry);
+    size_t len = strlen(entry);
+    char *copy = (char *)malloc(len + 1);
+    if (!copy) {
+        fprintf(stderr, "[ALLOC_FAIL] prohibition entry bytes=%zu\n", len + 1);
+        return 0;
+    }
+    memcpy(copy, entry, len + 1);
+    /* A turn-rollover reset sets n to 0 without freeing slots; overwriting a
+       stale slot frees its old string. */
+    if ((*arr)[*n]) free((*arr)[*n]);
+    (*arr)[*n] = copy;
     (*n)++;
     return 1;
 }
+
 int rb_prohibition_add(GameState *g, const char *entry) {
-    return g ? prohibition_append(g->prohibition, &g->n_prohibition,
-                                  RB_MAX_PROHIBITIONS, entry) : 0;
+    return g ? prohibition_append(&g->prohibition, &g->n_prohibition,
+                                  &g->cap_prohibition, entry) : 0;
 }
 int rb_prohibition_effect_add(GameState *g, const char *entry) {
-    return g ? prohibition_append(g->prohibition_effects,
+    return g ? prohibition_append(&g->prohibition_effects,
                                   &g->n_prohibition_effects,
-                                  RB_MAX_PROHIBITIONS, entry) : 0;
+                                  &g->cap_prohibition_effects, entry) : 0;
+}
+
+static void prohibition_remove_from(char **arr, int *n, int *cap, const char *text) {
+    if (!arr || !n || !cap || !text || !*text) return;
+    int w = 0;
+    for (int i = 0; i < *n; i++) {
+        char *s = arr[i];
+        if (s && strcmp(s, text) == 0) {
+            free(s);
+            continue;
+        }
+        if (w != i) arr[w] = s;
+        w++;
+    }
+    for (int i = w; i < *n; i++) arr[i] = NULL;
+    *n = w;
+}
+
+void rb_prohibition_remove_text(GameState *g, const char *text) {
+    if (!g || !text || !*text) return;
+    prohibition_remove_from(g->prohibition, &g->n_prohibition,
+                            &g->cap_prohibition, text);
+    prohibition_remove_from(g->prohibition_effects,
+                            &g->n_prohibition_effects,
+                            &g->cap_prohibition_effects, text);
+}
+
+static void prohibition_free_all(char ***arr, int *n, int *cap) {
+    if (arr && *arr) {
+        /* Free every allocated slot, including stale entries left beyond n by
+           a direct n = 0 turn-rollover reset. */
+        for (int i = 0; i < *cap; i++)
+            if ((*arr)[i]) free((*arr)[i]);
+        free(*arr);
+    }
+    if (arr) *arr = NULL;
+    if (n) *n = 0;
+    if (cap) *cap = 0;
 }
 
 /* ── push_performance_snapshot ──────────────────────────────────────────────
@@ -1421,6 +1489,10 @@ void rb_game_destroy(GameState *g) {
     g->snapshots = NULL;
     g->n_snapshots = 0;
     g->cap_snapshots = 0;
+    prohibition_free_all(&g->prohibition, &g->n_prohibition,
+                         &g->cap_prohibition);
+    prohibition_free_all(&g->prohibition_effects, &g->n_prohibition_effects,
+                         &g->cap_prohibition_effects);
     if (g->rule_log) rb_free(g->rule_log);
     g->rule_log = NULL;
     g->n_rule_log = 0;
