@@ -1,9 +1,9 @@
 # Remaining engine complexity to cut out
 
-Measured on `main` at `5d7f15ee` (full C gate 60/0, `make regen-check` PASSED,
-full parity `report_wrap`: **5,105 PASS / 200 DIVERGED / 217 PARTIAL / 477
-SETUP_ONLY**, `actions_fail` 289, `ar_mismatch` 16, `sync_bad` 16,
-`checks_fail` 6, `blocked_steps` 440, `resyncs` 731).
+Measured on `main` at `cc3c6e8c` (full C gate 60/0, `make regen-check` PASSED,
+full parity `report_dyn2`: **5,106 PASS / 199 DIVERGED / 217 PARTIAL / 477
+SETUP_ONLY**, `actions_fail` 288, `ar_mismatch` 16, `sync_bad` 16,
+`checks_fail` 6, `blocked_steps` 440, `resyncs` 730).
 
 This file is the cut list, not a work order duplicate. The canonical plan is
 [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md); the measured divergence waves
@@ -55,9 +55,9 @@ per-card C fallbacks or replay-only heuristics to hide the gap.
   `characters[16][32]`) and fixed option arrays; the answer route is owned by
   `RbChoice.resume_route` but the payload is not a single typed value.
 - Detached debut/activation effect trees live in a process-global
-  `static AbilityEffect *s_detached_trees[48]` (`engine.c:48`), alongside the
-  `compound.c` pin pool. Both are lifetime workarounds that a value-owned
-  continuation would delete.
+  `s_detached_trees` vector (`engine.c`, now dynamically grown so it cannot
+  silently overflow), alongside the `compound.c` pin pool. Both are lifetime
+  workarounds that a value-owned continuation would delete.
 - `rb_try_phase4` / `rb_try_all_distribution` remain retired entry points kept
   only for historical reasons.
 
@@ -67,17 +67,25 @@ state exportable for trace v3.
 
 ## 3. Fixed-capacity arrays still silently bound behaviour
 
-`rabuka.h` still defines dozens of hard caps, including: `RB_QUEUE_DEPTH 12`,
-`RB_MAX_TEMP_EFFECTS 32`, `RB_MAX_ABILITY_INVALIDATIONS 16`, `RB_GAINED_SLOTS
-8`, `RB_USE_TRACK 32`, `RB_MAX_PROHIBITIONS 256`, `RB_MAX_RECOLOUR_CONV 4` /
-`RB_MAX_RECOLOUR_SRC 4`, `RB_LOOK_POOL_CAP 64`, `RB_EFFECT_KEEP_CAP 64`,
-`RB_MAX_AUTO_ABILITY_OPTIONS = RB_QUEUE_DEPTH`, `RB_ENTRY_KEEPALIVE_SLOTS 4`,
-`RB_MAX_DELAYED_GAINED 8`, `RB_MAX_PERF_NEED_HEART_MODS 32`, and
-`RB_TRIGGER_SEEN_MAX` / `RB_MISC_MAX_TARGETS` in C files. Some are true rules
-bounds (stage 3, live 3, deck 60, energy 12); the rest are corpus-measured
-storage limits that can drop or truncate state. Track D/F already proved the
-dynamic map/vector pattern (`RbModMap`, `RbSparseI16`, `RbI16Vec`, `RbStrVec`);
-the remaining fixed lists should march to the same ownership model.
+Already converted to owned dynamic vectors (`0f4ec81d`, `cc3c6e8c`):
+`temp_effects`, `delayed_gained_effects`, `ability_invalidations`, the
+gained-ability slot/per-slot store, `mods.recolour` conversions and sources,
+the turn-limited use ledger (`queue.use_keys`/`use_counts`),
+`perf_need_heart_union`, `replacement_effects`, the live need-heart capture
+buffer, the detached-tree pool, and the prohibition lists (Track B). The
+`state_effects` suite now pushes past the old caps for temp effects (48), gained
+slots (12), recolour conversions (6), use ledger (40), need-heart union (160)
+and replacement effects (20), and asserts `rb_game_destroy` zeroes/frees them.
+
+`rabuka.h` still defines hard caps that can drop or truncate state, including:
+`RB_QUEUE_DEPTH 12` / `RB_MAX_AUTO_ABILITY_OPTIONS` (the embedded queue entries
+array), `RB_LOOK_POOL_CAP 64`, `RB_EFFECT_KEEP_CAP 64`,
+`RB_ENTRY_KEEPALIVE_SLOTS 4`, `RB_MAX_ACTIVATED_THIS_TURN 64`, the
+appearance/paid-cost/revealed/movement history arrays
+(`RB_MAX_RECENTLY_MOVED`, `RB_MAX_ZONE`), and `RB_TRIGGER_SEEN_MAX` /
+`RB_MISC_MAX_TARGETS` in C files. Some are true rules bounds (stage 3, live 3,
+deck 60, energy 12); the rest are corpus-measured storage limits that should
+march to the same ownership model.
 
 ## 4. Still-large stringly dispatch and oversized translation units
 
@@ -100,24 +108,16 @@ surface only.
 
 ## 5. Observability and diagnostics are still tangled into engine source
 
-There are ~327 `fprintf(stderr, ...)` sites across C/H and several debug macros
-repeated per file. Some diagnostics are unconditional (e.g. the `[YELL_COND]`
-print in `condition/location.c:284`; `RB_DEBUG_LOG` is gated by
-`RB_MOVE_DEBUG`, but raw `fprintf` calls are not consistently gated). Debug
-output is still part of some code paths' control flow reasoning. Consolidate
-behind one cached debug/log facility, remove unconditional prints, and keep
-permanent `log::debug!`-style diagnostics gated and cheap.
+There are ~320 `fprintf(stderr, ...)` sites across C/H and several debug macros
+repeated per file. Raw `fprintf` calls are not consistently gated (the old
+unconditional `[YELL_COND]` print in `condition/location.c` was gated in
+`0f4ec81d`, but other unconditional sites remain). Debug output is still part
+of some code paths' control flow reasoning. Consolidate behind one cached
+debug/log facility, remove unconditional prints, and keep permanent
+`log::debug!`-style diagnostics gated and cheap.
 
 ## 6. Concrete behavioural fixes still identified but not landed
 
-- `condition/location.c:289` gates every `card_count`/location evaluation with
-  `if (yell_trigger && !g->yell_occurred) return 0;`. Rust has that gate only
-  in `evaluate_location_condition` (property/scan paths), not in
-  `evaluate_card_count_condition`. This is why
-  `promo_and_bp_edges_test::pr023_yell_with_three_same_group_members_grants_heart01_and_heart04`
-  a clean direct `fire_idx` test, grants nothing in C while Rust grants
-  heart01+heart04. Fix: route card-count with `count` through the count path
-  before applying the yell gate (and keep the gate for plain location scans).
 - `condition_evaluation_test::both_players_get_own_live_start_effects` still
   diverges after the first ordering prompt: P2's live-start blade/discard
   effects do not resolve after P1's prompt chain. Triage the queue handoff
@@ -138,7 +138,10 @@ typed per-unit `PerUnitCountRequest` in Rust and shared C per-unit owner
 `selected_cards` working pool (Track F); header split into
 `rabuka_internal.h` (Track G); dead prototypes/duplicate helpers cleanup;
 Wave 0 attribution and Wave 1 candidate/option contract; activation energy
-cost routing (`5d7f15ee`, 3 more DIVERGED→PASS, 0 regressions).
+cost routing (`5d7f15ee`, 3 more DIVERGED→PASS, 0 regressions); yell gate
+scoped to plain location conditions (`0f4ec81d`, PR023 DIVERGED→PASS); the
+fixed-capacity state ledgers above replaced by owned dynamic vectors
+(`0f4ec81d`, `cc3c6e8c`, 0 regressions, `report_dyn2` 5,106 / 199 / 217 / 477).
 
 **Do not reintroduce:** pointer-keyed side tables, global relays, `SYNC`
 queue-import-for-PASS hacks, per-card branches, restored compact-profile

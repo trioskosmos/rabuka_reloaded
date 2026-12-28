@@ -1,24 +1,25 @@
 # Divergence burndown plan (Stage 3)
 
-Measured snapshot: `traces_pass9` (5,999 traces), C host AST replay `report_wrap`
-on HEAD `5d7f15ee` (Wave 1 landed `ecb1c02b` + `2292bda7`; activation
-energy-cost routing `5d7f15ee`):
+Measured snapshot: `traces_pass9` (5,999 traces), C host AST replay `report_dyn2`
+on HEAD `cc3c6e8c` (dynamic state-ledger refactor `0f4ec81d` + `cc3c6e8c`,
+PR023 yell-gate fix included):
 
 | Status | Traces |
 |---|---:|
-| PASS | 5,105 |
-| DIVERGED | 200 |
+| PASS | 5,106 |
+| DIVERGED | 199 |
 | PARTIAL | 217 |
 | SETUP_ONLY | 477 |
 
-Metric totals: `actions_fail` 289, `ar_mismatch` 16, `sync_bad` 16,
-`checks_fail` 6, `blocked_steps` 440, `resyncs` 731. Wave 1 flipped 34 traces
+Metric totals: `actions_fail` 288, `ar_mismatch` 16, `sync_bad` 16,
+`checks_fail` 6, `blocked_steps` 440, `resyncs` 730. Wave 1 flipped 34 traces
 DIVERGED→PASS with 0 regressions (`report_wave1_main`: 5,102 / 203 / 217 / 477);
 `5d7f15ee` flipped 3 more (two `kidou_bp5_111_sunny...`, one
-`tomari_sp_bp7_022...`) with 0 regressions. Baseline `report_trackF`: 5,068 /
-237 / 217 / 477, `actions_fail` 372, `ar_mismatch` 18, `resyncs` 814.
+`tomari_sp_bp7_022...`); `0f4ec81d` flipped PR023, all with 0 regressions.
+Baseline `report_trackF`: 5,068 / 237 / 217 / 477, `actions_fail` 372,
+`ar_mismatch` 18, `resyncs` 814.
 
-**Hidden-state gap in trace v2:** 40 of the 200 DIVERGED traces contain a
+**Hidden-state gap in trace v2:** 40 of the 199 DIVERGED traces contain a
 `SYNC` after a traced action. Several are not engine bugs: `SYNC` imports
 visible state but not hidden ledgers (`temp_effects`, `mods.recolour`,
 per-colour performance snapshots, `yell_occurred`), so expiry/recolour/surplus

@@ -19,11 +19,11 @@ Canonical, current-state plan for `engine_c_wip/`. **This is the only active wor
 
 ## 2. Current measured state
 
-Last recorded full trace sweep on HEAD `5d7f15ee` (5,999 traces from `traces_pass9`, host AST-only; `report_wrap`, after Wave 1 + activation energy-cost routing):
+Last recorded full trace sweep on HEAD `cc3c6e8c` (5,999 traces from `traces_pass9`, host AST-only; `report_dyn2`, after Wave 1 + activation energy-cost routing + dynamic state-ledger refactor + PR023 yell-gate fix):
 
 | Gate | Recorded result |
 |---|---|
-| Full trace parity | **5,105 PASS / 200 DIVERGED / 217 PARTIAL / 477 SETUP_ONLY**, 0 crashes |
+| Full trace parity | **5,106 PASS / 199 DIVERGED / 217 PARTIAL / 477 SETUP_ONLY**, 0 crashes |
 | C host gate | **60 PASSED / 0 RED**, `make regen-check` PASSED |
 | Rust oracle | `cargo test --tests` — 6,531 passed, 0 failed |
 | Ability corpus | 1,143 parsed unique entries = **1,141 real abilities** + 2 `is_null` reminder-text entries; 51 action kinds, 24 condition kinds |
@@ -33,7 +33,7 @@ Last recorded full trace sweep on HEAD `5d7f15ee` (5,999 traces from `traces_pas
 The C working tree is clean as of `8cdca6e2`/`77355cdf`; the earlier dirty files are now committed and owned by this work order. A draft that briefly added a file-static `s_all_blade_timing[64]` side table keyed by `const GameState*` was removed — do not reintroduce pointer-keyed side tables. All code-level `g->queue.actor` accesses are gone; remaining grep hits are comments only.
 
 **Interpretation of non-PASS buckets:**
-- `DIVERGED` (200) are real behavioural differences in C or trace-v2 hidden-state gaps (see [ENGINE_COMPLEXITY_REMAINING.md](ENGINE_COMPLEXITY_REMAINING.md)) and must reach zero; they are secondary signals for the structural work order, not the driver.
+- `DIVERGED` (199) are real behavioural differences in C or trace-v2 hidden-state gaps (see [ENGINE_COMPLEXITY_REMAINING.md](ENGINE_COMPLEXITY_REMAINING.md)) and must reach zero; they are secondary signals for the structural work order, not the driver.
 - `PARTIAL` (217) are blocked/unverified steps: untraced high-level direct `TurnEngine::execute_main_phase_action` / trigger-scan test calls and prompts whose source state is not serializable yet. They are not accepted as permanent artifacts.
 - `SETUP_ONLY` (477) execute zero engine transitions (pure helper/fixture tests). They are honest non-coverage and must not be counted toward ability coverage.
 
@@ -41,7 +41,7 @@ The C working tree is clean as of `8cdca6e2`/`77355cdf`; the earlier dirty files
 
 Stage 1 coverage baseline: Rust trace hooks `TRACE_RESOLVE_HOOK` + `# RESOLVE` comments (`runtime_flags.rs`, `process_current_ability`, constant scans) and `engine_c_wip/tools/ability_exec_coverage.py`; full Rust gate green (`cargo test --tests`), 5,999 traces regenerated, 1,133/1,141 real unique abilities covered (8 remaining: ab#171, #346, #539, #642, #691, #730, #912, #1077).
 
-Stage 1 direct-fixture op tracing landed: `TRACE_DIRECT_ENTER_HOOK`/`TRACE_DIRECT_LEAVE_HOOK` wrap direct `GameState::trigger_auto_ability` and `process_pending_auto_abilities` calls as verified `A trigger_auto_idx` / `A process_pending` ops (Rust `trigger.rs`/`queue.rs`, C `tools/trace_replay.c`); `EngineActionGuard` + trigger arming suppress partial ops inside untraced high-level actions. `report_pass9` reached 4,973 PASS; the current sweep (`report_wrap`, `5d7f15ee`) is **5,105 PASS / 200 DIVERGED / 217 PARTIAL / 477 SETUP_ONLY**. Divergence burn-down is Stage 3 (below, planned in [DIVERGENCE_BURNDOWN_PLAN.md](DIVERGENCE_BURNDOWN_PLAN.md)); after the Wave 0 attribution fix (`report_wave0`) the 237 baseline divergences join to 117 distinct `abilities.json` unique abilities across 153 clusters (235/237 attributed; 2 unattributed, 43 `ab#None` play/activate traces), dominated by prompt/selection (57% of first failing ops) and look/reveal/conditional/modifier capability families. Wave 1 (`ecb1c02b` + `2292bda7`) flipped 34 divergences and activation energy-cost routing (`5d7f15ee`) 3 more, with 0 regressions; 40 remaining DIVERGED traces have a mid-trace `SYNC` and several are trace-v2 hidden-state gaps (see [ENGINE_COMPLEXITY_REMAINING.md](ENGINE_COMPLEXITY_REMAINING.md)).
+Stage 1 direct-fixture op tracing landed: `TRACE_DIRECT_ENTER_HOOK`/`TRACE_DIRECT_LEAVE_HOOK` wrap direct `GameState::trigger_auto_ability` and `process_pending_auto_abilities` calls as verified `A trigger_auto_idx` / `A process_pending` ops (Rust `trigger.rs`/`queue.rs`, C `tools/trace_replay.c`); `EngineActionGuard` + trigger arming suppress partial ops inside untraced high-level actions. `report_pass9` reached 4,973 PASS; the current sweep (`report_dyn2`, `cc3c6e8c`) is **5,106 PASS / 199 DIVERGED / 217 PARTIAL / 477 SETUP_ONLY**. Divergence burn-down is Stage 3 (below, planned in [DIVERGENCE_BURNDOWN_PLAN.md](DIVERGENCE_BURNDOWN_PLAN.md)); after the Wave 0 attribution fix (`report_wave0`) the 237 baseline divergences join to 117 distinct `abilities.json` unique abilities across 153 clusters (235/237 attributed; 2 unattributed, 43 `ab#None` play/activate traces), dominated by prompt/selection (57% of first failing ops) and look/reveal/conditional/modifier capability families. Wave 1 (`ecb1c02b` + `2292bda7`) flipped 34 divergences, activation energy-cost routing (`5d7f15ee`) 3 more, and the yell-gate/dynamic-ledger commits (`0f4ec81d`, `cc3c6e8c`) 1 more, all with 0 regressions; 40 remaining DIVERGED traces have a mid-trace `SYNC` and several are trace-v2 hidden-state gaps (see [ENGINE_COMPLEXITY_REMAINING.md](ENGINE_COMPLEXITY_REMAINING.md)).
 
 R0 AST-only host default; R1 typed `RbActionType`/`RbOperator`/zones/`RbEffectExtras`/`RbCardFilter`; R2 typed `RbCondCtx`/`rb_cond_eval`, structural condition equality and generated condition types; R3 per-entry/inline `RbResolverState` with `rb_cur_resolver` and ownership handoff; R4 7-variant `RbChoiceVariant`, `rb_build_choice_result`, Rust-order `rb_dispatch_choice_result` and `rb_provide_choice_result`; R5 typed dispatch; R6 single `rb_move_cards_core`; R7a/b deleted corpse helpers and split `condition/`; R3e moved cost/look/choice scratch onto `GameState`; R4c began typed routes and deleted file statics. `sizeof(GameState)` is no longer a correctness target; its old pinned-byte ceiling is retired.
 
@@ -127,7 +127,7 @@ Implement as real structural commits, each verified against the expanded oracle 
 ### Stage 3 — Divergence burn-down
 
 - Plan and measured breakdown: [DIVERGENCE_BURNDOWN_PLAN.md](DIVERGENCE_BURNDOWN_PLAN.md).
-- Snapshot (after `report_wrap`, `5d7f15ee`): **5,105 PASS / 200 DIVERGED / 217 PARTIAL / 477 SETUP_ONLY**; `actions_fail` 289, `ar_mismatch` 16, `sync_bad` 16, `checks_fail` 6, `blocked_steps` 440, `resyncs` 731. `report_wave0` remains the attribution baseline for the 237-trace starting point; 40 of the 200 remaining DIVERGED traces have a mid-trace `SYNC` (hidden-state class, trace contract v3).
+- Snapshot (after `report_dyn2`, `cc3c6e8c`): **5,106 PASS / 199 DIVERGED / 217 PARTIAL / 477 SETUP_ONLY**; `actions_fail` 288, `ar_mismatch` 16, `sync_bad` 16, `checks_fail` 6, `blocked_steps` 440, `resyncs` 730. `report_wave0` remains the attribution baseline for the 237-trace starting point; 40 of the 199 remaining DIVERGED traces have a mid-trace `SYNC` (hidden-state class, trace contract v3).
 - Waves: 0 attribution tooling **landed (`5ab77283`, `report_wave0`: 235/237 attributed, 117 abilities, 153 clusters)** -> 1 prompt option/candidate contract **landed (`ecb1c02b` + `2292bda7`, `report_wave1_main`: 34 flipped, 0 regressions; C gate 60/0, regen-check PASSED)** -> 2 look/reveal/order + appearance (~25-35) -> 3 conditional result/optional chains (~20-30) -> 4 modifiers/per-unit/dynamic counts (~25-40) -> 5 change-state/target filters + residual. Wave 2 starts from `2292bda7`.
 - Cluster every remaining `DIVERGED`/prompt trace by owning Rust module (`resolver`, `choice`, `condition`, `cost`, `move`, `triggers`, `live`, `modifiers`).
 - Translate the Rust module's field accesses and branch order verbatim into C; delete the superseded C approximation.
