@@ -136,18 +136,47 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
             g->queue.pending.route = RB_ROUTE_OPTIONAL_COST;
             return 1;
         }
-        if (count == 0 && allow_skip && g->p[actor].hand.n > 0) {
+        if (count == 0 && allow_skip) {
+            /* payment.rs:309-331: the any_number re-prompt is capped by the
+               cost's printed count. The single-index arm below already reads
+               pending.max_count; this multi-index arm did not, so an up-to-2
+               cost that paid both cards in one answer asked for a third pick
+               (bp5-003 kanan_discard_two: PD SelectCard:0 instead of resolve).
+               Rust also re-prompts when the hand is EMPTY (fi=None, fallback
+               copy), so this arm must not gate on hand.n > 0. */
+            int cost_max_cap = g->queue.pending.max_count > 0
+                                   ? g->queue.pending.max_count : 0x7fffffff;
+            if (rb_resolver_moved_count(g) < cost_max_cap) {
 #ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_ARRAY(char, en, 80);
-            RB_TIGHT_HEAP_ARRAY(char, ja, 80);
-            if (!en || !ja) return 1;
+                RB_TIGHT_HEAP_ARRAY(char, en, 80);
+                RB_TIGHT_HEAP_ARRAY(char, ja, 80);
+                if (!en || !ja) return 1;
 #else
-            char en[80]; char ja[80];
+                char en[80]; char ja[80];
 #endif
-            snprintf(en, 80, "Select more card(s) from hand for cost (or skip to finish)");
-            snprintf(ja, 80, "コストとして手札からさらに選択（スキップで終了）");
-            choice_build_reprompt(g, actor, "hand", 0, en, ja, 1, NULL, 0);
-            return 1;
+                /* payment.rs:317-325 `available_idxs`: still-legal positions
+                   in the POST-MOVE hand filtered by the choice's own filter. */
+#ifdef RB_PROFILE_TIGHT
+                RB_TIGHT_HEAP_ARRAY(int, avail, RB_MAX_ZONE);
+                if (!avail) return 1;
+#else
+                int avail[RB_MAX_ZONE];
+#endif
+                int avail_n = 0;
+                int now_n = rb_zone_cards(g, pick_pl, "hand", ids, RB_MAX_ZONE);
+                for (int i = 0; i < now_n && avail_n < RB_MAX_ZONE; i++) {
+                    if (choice_discard_pick_legal(ch, ids[i])) avail[avail_n++] = i;
+                }
+                if (avail_n > 0) {
+                    snprintf(en, 80, "Select more card(s) from hand for cost (or skip to finish)");
+                    snprintf(ja, 80, "コストとして手札からさらに選択（スキップで終了）");
+                } else {
+                    snprintf(en, 80, "No more matching cards in hand (skip to finish)");
+                    snprintf(ja, 80, "手札に一致するカードがありません（スキップで終了）");
+                }
+                choice_build_reprompt(g, actor, "hand", 0, en, ja, 1, avail, avail_n);
+                return 1;
+            }
         }
         rb_pay_deferred_costs(g, actor, NULL);
         rb_resolver_clear_choice_state_and_resume(self);
@@ -193,6 +222,17 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
 #endif
             int avail_n = 0;
             for (int i = 0; i < n_ids; i++) {
+                /* select_card.rs:458-489 builds all_hand_idxs BEFORE inserting
+                   this answer's picks into selection.cards: the positions just
+                   answered are excluded by INDEX, previous picks by card id.
+                   The C inserted first and excluded by card id, so two copies
+                   of one card id in hand lost every positional duplicate
+                   (chisato draw2/discard2 answered hand[0] and lost hand[1],
+                   PF 2,3 instead of 1,2,3). */
+                int in_picked = 0;
+                for (int j = 0; j < n_picked; j++)
+                    if (picked[j] == i) { in_picked = 1; break; }
+                if (in_picked) continue;
                 int dup = 0;
                 for (int j = 0; j < self->n_selected_cards; j++)
                     if (self->selected_cards[j] == ids[i]) { dup = 1; break; }
@@ -997,15 +1037,21 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
            on `[RESUME_ANY] kind=1 zone=hand ... idx=-1` until the run was cut off.
            `moved_before` is the C's spelling of Rust's per-answer `new_card_ids`. */
         if (self->n_moved_cards == moved_before) {
-            if (self->n_moved_cards > 0) {
+            /* payment.rs:212-236 uses the RESOLUTION-wide moved_cards list:
+               a skip on the "select more" re-prompt after earlier picks is a
+               COMPLETED cost (optional_cost_result = Some(true)), not a
+               decline. self->moved_cards is empty on this fresh answer. */
+            int prior_n = 0;
+            const int16_t *prior = rb_resolver_moved_cards(g, &prior_n);
+            if (prior_n > 0) {
                 if (cur >= 0) {
                     g->queue.entries[cur].cost_paid = 1;
                     g->queue.entries[cur].optional_cost_result = 1;
                 }
-                g->mods.last_cost_discard_count = self->n_moved_cards;
-                g->mods.n_last_cost_moved_card_ids = self->n_moved_cards;
-                for (int i = 0; i < self->n_moved_cards && i < RB_MAX_RECENTLY_MOVED; i++)
-                    g->mods.last_cost_moved_card_ids[i] = self->moved_cards[i];
+                g->mods.last_cost_discard_count = prior_n;
+                g->mods.n_last_cost_moved_card_ids = prior_n;
+                for (int i = 0; i < prior_n && i < RB_MAX_RECENTLY_MOVED; i++)
+                    g->mods.last_cost_moved_card_ids[i] = prior ? prior[i] : -1;
             } else if (allow_skip) {
                 if (cur >= 0) {
                     g->queue.entries[cur].cost_paid = 1;
@@ -1113,69 +1159,62 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                 same_unit_paid_reset(g);
                 return rb_resolver_clear_choice_state_and_resume(self);
             }
-            if (hand_n > 0) {
-                /* payment.rs:311-316: the any_number re-prompt is capped by the
-                   cost's printed count --
-                       let cost_max_cap = gs.entry_cost().and_then(|c| c.count)...
-                       if count == 0 && allow_skip &&
-                          self.selection.moved_cards.len() < cost_max_cap
-                   The C re-asked for as long as the hand was non-empty, so
-                   「手札を3枚まで控え室に置いてもよい」 asked a 4th time after 3
-                   picks and the resolution stayed parked forever
-                   (parity_draw_flat rurino_bp1_limited_to_3_with_more_in_hand:
-                   Rust asserts no 4th prompt, and the draw runs only once the
-                   cost finalises). `moved_cards` is resolution-wide; its C
-                   carrier is g->resolution_moved (see dynamic_count.c:679-680).
-                   The cap itself is prompt-carried (RbChoice.max_count) because
-                   the inline path has no queue entry to read the cost from. */
-                int cost_max_cap = g->queue.pending.max_count > 0
-                                       ? g->queue.pending.max_count : 0x7fffffff;
-                if (rb_debug_enabled("RB_MOVE_DEBUG"))
-                    RB_DEBUG_LOG( "[HCOST_CAP] moved=%d cap=%d hand=%d\n",
-                            rb_resolver_moved_count(g), cost_max_cap, hand_n);
-                if (rb_resolver_moved_count(g) < cost_max_cap) {
+            /* payment.rs:309-345: the any_number re-prompt is capped by the
+               cost's printed count and fires even when the hand is empty
+               (fi=None, "No more matching cards in hand (skip to finish)").
+               The old body gated on hand_n > 0, so after paying the only hand
+               card (issue2 kanan) the cost closed silently instead of offering
+               the skip-to-finish prompt Rust produces. */
+            int cost_max_cap = g->queue.pending.max_count > 0
+                                   ? g->queue.pending.max_count : 0x7fffffff;
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
+                RB_DEBUG_LOG( "[HCOST_CAP] moved=%d cap=%d hand=%d\n",
+                        rb_resolver_moved_count(g), cost_max_cap, hand_n);
+            if (rb_resolver_moved_count(g) < cost_max_cap) {
+                /* payment.rs:420-441 `fi`: the re-prompt offers the
+                   still-legal positions in the POST-MOVE hand
+                   (`hand_matching_indices(hand_now, validate_card, ..)`).
+                   The C passed NULL, so the prompt had no filtered list
+                   (dropped as identity) while Rust emitted the matching
+                   subset (LL-bp1-001 any_number characters cost: PF 0,1). */
 #ifdef RB_PROFILE_TIGHT
-                    RB_TIGHT_HEAP_ARRAY(char, en, 64);
-                    RB_TIGHT_HEAP_ARRAY(char, ja, 64);
-                    if (!en || !ja) return 1;
-                    snprintf(en,64,"Select more card(s) from hand for cost (or skip to finish)");
-                    snprintf(ja,64,"コストとして手札からさらに選択（スキップで終了）");
+                RB_TIGHT_HEAP_ARRAY(int, av, RB_MAX_ZONE);
+                if (!av) return 1;
 #else
-                    char en[64]; char ja[64];
-                    snprintf(en,sizeof(en),"Select more card(s) from hand for cost (or skip to finish)");
-                    snprintf(ja,sizeof(ja),"コストとして手札からさらに選択（スキップで終了）");
+                int av[RB_MAX_ZONE];
 #endif
-                    /* Rust payment.rs:420-441 `fi`: the re-prompt offers the
-                       still-legal positions in the POST-MOVE hand
-                       (`hand_matching_indices(hand_now, validate_card, ..)`).
-                       The C passed NULL, so the prompt had no filtered list
-                       (dropped as identity) while Rust emitted the matching
-                       subset (LL-bp1-001 any_number characters cost: PF 0,1). */
+                int avn = 0;
+                {
 #ifdef RB_PROFILE_TIGHT
-                    RB_TIGHT_HEAP_ARRAY(int, av, RB_MAX_ZONE);
-                    if (!av) return 1;
+                    RB_TIGHT_HEAP_ARRAY(int, hand_ids, RB_MAX_ZONE);
+                    if (!hand_ids) return 1;
 #else
-                    int av[RB_MAX_ZONE];
+                    int hand_ids[RB_MAX_ZONE];
 #endif
-                    int avn = 0;
-                    {
-#ifdef RB_PROFILE_TIGHT
-                        RB_TIGHT_HEAP_ARRAY(int, hand_ids, RB_MAX_ZONE);
-                        if (!hand_ids) return 1;
-#else
-                        int hand_ids[RB_MAX_ZONE];
-#endif
-                        int hn = rb_zone_cards(g, actor, "hand", hand_ids, RB_MAX_ZONE);
-                        for (int i = 0; i < hn && avn < RB_MAX_ZONE; i++) {
-                            if (choice_discard_pick_legal(&g->queue.pending, hand_ids[i]))
-                                av[avn++] = i;
-                        }
+                    int hn = rb_zone_cards(g, actor, "hand", hand_ids, RB_MAX_ZONE);
+                    for (int i = 0; i < hn && avn < RB_MAX_ZONE; i++) {
+                        if (choice_discard_pick_legal(&g->queue.pending, hand_ids[i]))
+                            av[avn++] = i;
                     }
-                    choice_build_reprompt(g, actor, "hand", 0, en, ja, 1, av, avn);
-                    return 0;
                 }
+#ifdef RB_PROFILE_TIGHT
+                RB_TIGHT_HEAP_ARRAY(char, en, 80);
+                RB_TIGHT_HEAP_ARRAY(char, ja, 80);
+                if (!en || !ja) return 1;
+#else
+                char en[80]; char ja[80];
+#endif
+                if (avn > 0) {
+                    snprintf(en, sizeof(en), "Select more card(s) from hand for cost (or skip to finish)");
+                    snprintf(ja, sizeof(ja), "コストとして手札からさらに選択（スキップで終了）");
+                } else {
+                    snprintf(en, sizeof(en), "No more matching cards in hand (skip to finish)");
+                    snprintf(ja, sizeof(ja), "手札に一致するカードがありません（スキップで終了）");
+                }
+                choice_build_reprompt(g, actor, "hand", 0, en, ja, 1, av, avn);
+                return 0;
             }
-            /* hand empty -> finalize */
+            /* cap reached -> finalize */
             g->mods.last_cost_discard_count = self->n_moved_cards;
             if (cur>=0) g->queue.entries[cur].cost_paid=1;
             return rb_resolver_clear_choice_state_and_resume(self);
@@ -1893,12 +1932,6 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
             if (!dup0 && self->n_selected_cards < RB_MAX_RECENTLY_MOVED)
                 self->selected_cards[self->n_selected_cards++] = prev;
         }
-        int exists = 0;
-        for (int i = 0; i < self->n_selected_cards; i++)
-            if (self->selected_cards[i] == cid) { exists = 1; break; }
-        if (!exists && self->n_selected_cards < RB_MAX_RECENTLY_MOVED)
-            self->selected_cards[self->n_selected_cards++] = cid;
-        publish_selected_cards(self);
         /* choice.rs:1333 `let remaining = ctx.count - hand_idx.len()` — the count
            is this answer's pick, not the accumulator. */
         int remaining = pending_count - 1;
@@ -1906,7 +1939,11 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
         snprintf(en, sizeof(en), "Select %d more card(s) from hand", remaining);
         snprintf(ja, sizeof(ja), "手札からさらに%d枚選択", remaining);
         /* choice.rs:1334-1347 `fi`: the candidates are the hand positions NOT
-           already in `all_hand_idxs`. */
+           already in `all_hand_idxs`. Rust builds all_hand_idxs from the
+           prior selection.cards PLUS this answer's picked positions, and only
+           then records this pick into selection.cards. Excluding by card id
+           after recording it dropped every duplicate copy of the picked card
+           at other positions (chisato draw2/discard2: PF 2,3 not 1,2,3). */
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_ARRAY(int, avail_heap, RB_MAX_ZONE);
         if (!avail_heap) return 0;
@@ -1916,11 +1953,18 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
 #endif
         int avail_n = 0;
         for (int i = 0; i < n; i++) {
+            if (i == mapped) continue;
             int dup = 0;
             for (int j = 0; j < self->n_selected_cards; j++)
                 if (self->selected_cards[j] == ids[i]) { dup = 1; break; }
             if (!dup && avail_n < RB_MAX_ZONE) avail[avail_n++] = i;
         }
+        int exists = 0;
+        for (int i = 0; i < self->n_selected_cards; i++)
+            if (self->selected_cards[i] == cid) { exists = 1; break; }
+        if (!exists && self->n_selected_cards < RB_MAX_RECENTLY_MOVED)
+            self->selected_cards[self->n_selected_cards++] = cid;
+        publish_selected_cards(self);
         RB_DEBUG_LOG("[HAND_PARTIAL] mapped=%d picked_cid=%d n=%d fi_in=%d acc=%d avail0=%d\n",
                      mapped, cid, n, g->queue.pending.n_filtered_indices,
                      self->n_selected_cards, avail_n > 0 ? avail[0] : -1);

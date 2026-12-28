@@ -1969,30 +1969,30 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
                 }
             }
         } else {
-            int has_cost_limit = rbe_cost_limit_has(cost);
-            int cost_limit_val = rbe_cost_limit_int(cost);
-            const char *group_names_cost = rbe_group_names_str(cost);
-            const char *chars = rbe_characters_str(cost);
-            /* handlers.rs:423-425 hands the filter the LIMIT and the
-               OPERATOR, and util::card_matches_cost_limit defaults to `<=`
-               (util.rs). The C compared `c.cost != atoi(cost_limit)`, i.e. an
-               implicit `=`, so 「コスト4以下」 only ever accepted a card whose
-               printed cost was exactly 4 and rejected every cheaper card. */
-            const char *cost_limit_op = rbe_cost_limit_operator_str(cost);
-            if (!cost_limit_op || !*cost_limit_op) cost_limit_op = rbe_operator_str(cost);
+            /* handlers.rs:937-966 hand_cost_matching_indices: the C built a
+               hand-rolled subset (card_type / cost_limit / group / characters)
+               and dropped card_property + negation, exclude_characters, heart
+               colours and the need-heart/ability terms. kanan bp5-003's
+               optional cost is `member_card, card_property=has_blade_heart,
+               negation=true`, so the blade-heart card stayed selectable and a
+               0-candidate optional cost prompted instead of auto-skipping.
+               `rb_effect_filter_subset` is the C twin of cost.filter_subset(). */
+#ifdef RB_PROFILE_TIGHT
+            RbCardFilter *cost_f = (RbCardFilter *)malloc(sizeof(*cost_f));
+            if (!cost_f) return 0;
+#else
+            RbCardFilter cost_f_local;
+            RbCardFilter *cost_f = &cost_f_local;
+#endif
+            rb_effect_filter_subset(cost, cost_f);
+            (void)card_type;
             for (int i = 0; i < P->hand.n && n_matching < RB_MAX_HAND; i++) {
                 int cid = P->hand.cards[i];
-                int match = 1;
-                if (card_type && *card_type && !rb_card_matches_type(cid, card_type)) match = 0;
-                if (match && has_cost_limit &&
-                    !rb_card_matches_cost_limit(cid, cost_limit_val, cost_limit_op))
-                    match = 0;
-                if (match && group_names_cost && *group_names_cost)
-                    if (!card_matches_any_group(cid, group_names_cost)) match = 0;
-                if (match && chars && *chars)
-                    if (!card_matches_any_character(cid, chars)) match = 0;
-                if (match) matching_indices[n_matching++] = i;
+                if (rb_card_matches_filter(cid, cost_f)) matching_indices[n_matching++] = i;
             }
+#ifdef RB_PROFILE_TIGHT
+            free(cost_f);
+#endif
         }
 
         /* handlers.rs:476-480, the last statement of hand_cost_matching_indices
