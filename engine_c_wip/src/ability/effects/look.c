@@ -408,10 +408,10 @@ static int look_reveal_candidate_ok(const AbilityEffect *effect, int cid, const 
                        : rb_card_matches_heart_colors(cid, colors, n_colors);
 }
 
-static void look_record_revealed(GameState *g, const int *cards, int n)
+static void look_record_revealed(GameState *g, int owner, const int *cards, int n)
 {
     if (!g) return;
-    for (int i = 0; i < n; i++) rb_revealed_push(g, cards[i], RB_REVEAL_ABILITY);
+    for (int i = 0; i < n; i++) rb_revealed_push_owner(g, cards[i], RB_REVEAL_ABILITY, owner);
 }
 
 static int look_at_fetch(GameState *g, int actor, AbilityEffect *effect)
@@ -1508,7 +1508,7 @@ static int reveal_until(GameState *g, int who, int (*pred)(const GameState*, int
         }
         int cid = look_take_top(&player->deck);
         look_append(pool, cid);
-        look_record_revealed(g, &cid, 1);
+        look_record_revealed(g, who, &cid, 1);
         if (pred(g, cid)) return 1;
     }
     return 0;
@@ -1616,7 +1616,7 @@ void rb_effect_reveal_per_group(GameState *g, int actor, AbilityEffect *e) {
         for (int i = 0; i < pool->n && n_cards < RB_MAX_ZONE; i++)
             card_ids[n_cards++] = pool->cards[i];
     }
-    look_record_revealed(g, card_ids, n_cards);
+    look_record_revealed(g, who, card_ids, n_cards);
 }
 
 /* -- execute_reveal -- */
@@ -1806,7 +1806,7 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
                    discard". Recorded one by one so the final record of
                    `card_ids` below does not duplicate the match. */
                 for (int i = 0; i < ns; i++)
-                    look_record_revealed(g, &scanned[i], 1);
+                    look_record_revealed(g, who, &scanned[i], 1);
             }
             /* The looked pool OWNS the cards it holds (rb_look_resume_indices
                only removes origin cards when !pool->from_deck), so a deck
@@ -1838,7 +1838,7 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
     /* Rule 9.6.3.1.4: for a card in a non-public zone, the information needed
        to select it is not guaranteed -- a blind pick is the prompt shape for
        exactly that. */
-    look_record_revealed(g, card_ids, n_cards);
+    look_record_revealed(g, who, card_ids, n_cards);
     /* Only the multiple_targets reveal-until (look.rs execute_reveal_until_*)
        OWNS the revealed cards in gs.looked_at_cards, so only that shape fills
        the C looked pool. A PLAIN deck_top reveal is a PEEK (Rust

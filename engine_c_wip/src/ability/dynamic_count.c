@@ -464,7 +464,15 @@ int rb_effect_count(const struct GameState *g, int actor, int host_cid, const Ab
     if (is_per_unit) {
         const char *card_type = e->card_type_field[0] ? e->card_type_field
                                                        : rbe_card_type_str(e);
-        int units = rb_dynamic_per_unit_units(g, actor, host_cid, e, card_type);
+        const char *ct = rbe_count_target_str(e);
+        int units;
+        if (ct && !strcmp(ct, "both")) {
+            int u0 = rb_dynamic_per_unit_units(g, 0, host_cid, e, card_type);
+            int u1 = rb_dynamic_per_unit_units(g, 1, host_cid, e, card_type);
+            units = (u0 < 0 ? 0 : u0) + (u1 < 0 ? 0 : u1);
+        } else {
+            units = rb_dynamic_per_unit_units(g, actor, host_cid, e, card_type);
+        }
         if (units < 0) units = 0;
         /* look.rs:990 `base_count * per_mult` — the raw card tally; the CALLER
            owns the per_unit_count divisor (deck.rs:245/:265, score.rs:241/:392,
