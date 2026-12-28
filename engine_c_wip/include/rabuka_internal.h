@@ -259,7 +259,6 @@ const char *rb_ability_error_to_string(int err);
 
 /* ── Auto-trigger engine + ability use tracking (core/game_state/abilities.rs) ── */
 int  rb_ability_matches_trigger(const Ability *ab, const char *trigger);
-int  rb_ability_master_id(const GameState *g);
 void rb_record_ability_use(GameState *g, int cid, int idx);
 int  rb_collect_constant_hand(const GameState *g, int actor, AbilityEffect *out, int max);
 int  rb_collect_live_modifiers(const GameState *g, int actor, AbilityEffect *out, int max);

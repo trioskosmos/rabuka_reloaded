@@ -1264,3 +1264,173 @@ int choice_is_committed_cost_reprompt(const RbChoice *ch)
            ch->route == RB_ROUTE_OPTIONAL_COST;
 }
 
+/* ── 「〜たらポジションチェンジ」 answer plumbing (moved out of choice.c,
+   P2 step 11) ───────────────────────────────────────────────────────────────
+   Rust carries the whole thing on the AbilityResolver:
+     * result_handlers.rs:89-113 `handle_area_select` stores the picked area in
+       `self.selection.area`;
+     * position.rs:447-454 `execute_position_change` CONSUMES it
+       (`self.selection.area = None`) and routes straight to
+       `execute_position_change_with_destination`, so no second prompt is ever
+       raised;
+     * choice.rs:2710-2717 routes a `position|destination` answer to
+       `handle_position_change_choice` when the entry's `choice_card_no` is
+       `Raw("position_change…")`, which then calls
+       `execute_position_change_with_destination` (position.rs:899-1094). */
+
+/* R3d: `self.selection.area` lives in RbResolverState.selection (choice.rs:3214 /
+   position.rs:448-450), no file-static globals. */
+static void choice_set_selection_area(GameState *g, const char *area)
+{
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!r || !area) return;
+    strncpy(r->selection.area_name, area, sizeof(r->selection.area_name) - 1);
+    r->selection.area_name[sizeof(r->selection.area_name) - 1] = '\0';
+    r->selection.has_area = 1;
+}
+/* position.rs:450 — consuming the area clears it, so a later position change
+   does not reuse a stale answer. Returns 1 when an area was pending.
+   Public: h_execute_position_change (misc.c) is the frame that mirrors
+   position.rs:446-452, taking the area inside the step itself. */
+int rb_selection_area_take(GameState *g, char *out, size_t outsz)
+{
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!r || !r->selection.has_area) return 0;
+    if (out && outsz) {
+        strncpy(out, r->selection.area_name, outsz - 1);
+        out[outsz - 1] = '\0';
+    }
+    r->selection.area_name[0] = '\0';
+    r->selection.has_area = 0;
+    r->selection.area_step = NULL;
+    return 1;
+}
+
+/* The step the stored area belongs to (choice_store_area_select). Only that
+   exact continuation node may consume it: the answer site already applied the
+   swap, so a DIFFERENT later position_change must run its own move normally. */
+const AbilityEffect *rb_selection_area_step(GameState *g)
+{
+    RbResolverState *r = rb_cur_resolver(g);
+    return r ? r->selection.area_step : NULL;
+}
+
+/* The answer to a position prompt is an area INDEX in the C (see
+   test_parity_area_move.c's drain_areas: "The area index is what
+   rb_resume_position_change consumes"), while Rust's is the area NAME from the
+   option list (choice.rs:3000-3008 normalises "0"/"left"/"left_side" to one
+   name). Both spellings are accepted. */
+int choice_area_index_from_answer(const char *sel)
+{
+    if (!sel || !*sel) return -1;
+    if (sel[1] == '\0' && sel[0] >= '0' && sel[0] <= '2') return sel[0] - '0';
+    return rb_stage_position_index(sel);
+}
+
+/* The list `execute_area_select` offered (selection.rs:182-193): every area
+   except the activating member's own. RbChoice carries no option list, so the
+   answer index is resolved against this recomputation — the same loop, over the
+   same stage, so the resulting order is identical. */
+static int choice_offered_areas(const GameState *g, int pl, int activating_id,
+                                char valid[3][8])
+{
+    static const char *const names[3] = { "left", "center", "right" };
+    int nv = 0;
+    if (!g || pl < 0 || pl > 1) return 0;
+    for (int i = 0; i < 3; i++) {
+        if (activating_id >= 0 && g->p[pl].stage[i] == activating_id) continue;
+        strncpy(valid[nv], names[i], sizeof(valid[0]) - 1);
+        valid[nv][sizeof(valid[0]) - 1] = '\0';
+        nv++;
+    }
+    return nv;
+}
+
+/* position.rs:1046-1089 — the `this_member` arm of
+   execute_position_change_with_destination: locate the moving member on the
+   target player's stage, and swap only when it is not already in the chosen
+   area. `rb_resume_position_change` (state.c:1489) is the C's
+   `record_stage_position_swap` + `trigger_auto_abilities_for_movement_current`
+   pair and takes the member id as `host_cid`, exactly as position.rs:1074-1079
+   names the activating card explicitly. The C has no `session.activating_card_id`
+   that survives the prompt, so the resolver's host — the same value
+   `rb_effect_area_select` used to build its list (draw.c:963) and the same
+   value the sibling `opponent:front` arm uses to find the host's area
+   (choice.c:2641) — stands in for it. */
+void choice_apply_position_destination(GameState *g, int actor, int host_cid, int dst_idx)
+{
+    if (!g || dst_idx < 0 || dst_idx >= RB_STAGE_SIZE) return;
+    if (host_cid < 0) return;
+    rb_resume_position_change(g, actor, NULL, host_cid, dst_idx);
+}
+
+/* result_handlers.rs:89-113 `handle_area_select`: the answer is stored on the
+   resolver AND on the file-static that outlives the frame. The consuming half
+   of position.rs:447-454 lives in the step itself now -- h_execute_position_
+   change (misc.c) takes this area as its destination, exactly where Rust's
+   execute_this_member does. */
+void choice_store_area_select(RbAbilityResolver *self, GameState *g,
+                                     const char *sel)
+{
+    if (!g) return;
+    int pl = choice_pending_seat(g, 0);
+    int activating = rb_resolver_resume_host(g);
+    char valid[3][8];
+    int nv = choice_offered_areas(g, pl, activating, valid);
+    int idx = -1;
+    if (sel && *sel) {
+        if (sel[1] == '\0' && sel[0] >= '0' && sel[0] <= '9')
+            idx = atoi(sel);
+        else
+            for (int i = 0; i < nv; i++) if (!strcmp(sel, valid[i])) { idx = i; break; }
+    }
+    /* result_handlers.rs:104-109 — an unparseable or out-of-range answer takes
+       the first offered area, and an empty list falls back to "left". */
+    if (nv > 0) idx = (idx >= 0 && idx < nv) ? idx : 0;
+    const char *area = (nv > 0) ? valid[idx] : "left";
+    if (self) {
+        self->selected_area = (!strcmp(area, "center") ? 1 : (!strcmp(area, "right") ? 2 : 0));
+    }
+    choice_set_selection_area(g, area);
+    /* result_handlers.rs:124-126 stores the area and resumes. Rust's
+       consuming half is position.rs:446-452 INSIDE the next destination-less
+       position_change, but the C's continuation often starts PAST the step that
+       raised this prompt, so the answer site is the only frame that can still
+       apply it (measured: parity_required_hearts i_position_change_swap lost
+       the swap when this apply was removed). Apply here, and if a later step
+       really does own the area, re-arm it for THAT step alone
+       (s_selection_area_step) so the move cannot run twice
+       (measured B_real_swap: 2<->1 then 1<->2 undid the swap). */
+    choice_apply_position_destination(g, pl, activating,
+                                      choice_area_index_from_answer(area));
+    /* Find the next destination-less position_change in the parked owned tail
+       (Rust position.rs:446-452 consumes selection.area in the next
+       destination-less position_change). The tail lives in pending_actions as
+       owned deep clones now, so s_selection_area_step is an ARMING flag only
+       (h_execute_position_change consumes the armed area on the next generic
+       this_member position_change rather than comparing AST pointers). */
+    const AbilityEffect *owner = NULL;
+    {
+        int ce = g->queue.cur;
+        if (g->queue.choice_entry >= 0 && g->queue.choice_entry < g->queue.n_entries)
+            ce = g->queue.choice_entry;
+        if (ce >= 0 && ce < g->queue.n_entries) {
+            RbQueueEntry *en = &g->queue.entries[ce];
+            for (int k = 0; k < en->pending_actions_n; k++) {
+                AbilityEffect *pa = en->pending_actions[k];
+                if (pa && rb_effect_action_str(pa) && rb_effect_action_type(pa) == RB_ACTION_POSITION_CHANGE &&
+                    !(rb_effect_dest_str(pa) && rb_effect_dest_str(pa)[0])) {
+                    owner = pa;
+                    break;
+                }
+            }
+        }
+    }
+    if (owner) {
+        choice_set_selection_area(g, area);
+        { RbResolverState *r = rb_cur_resolver(g); if (r) r->selection.area_step = owner; }
+    } else {
+        rb_selection_area_take(g, NULL, 0);
+    }
+}
+

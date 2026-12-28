@@ -142,5 +142,7 @@ void rb_move_fire_debut_side_effects(GameState *g, int actor, int card_id,
 int  map_choice_index(const RbChoice *choice, int index);
 int  rb_choice_send_to_dst(GameState *g, int pl, int cid, const char *dst);
 int  rb_resolver_clear_choice_state_and_resume(RbAbilityResolver *self);
+int  rb_resolver_spawn_target(RbAbilityResolver *self, GameState *g, int target);
+int  rb_resolver_source_card_id(const GameState *g);
 
 #endif /* RB_CHOICE_INTERNAL_H */

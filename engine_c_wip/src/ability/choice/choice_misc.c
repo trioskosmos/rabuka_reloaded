@@ -264,3 +264,314 @@ void rb_resolver_handle_auto_ability_selection(GameState *g, int selected)
     rb_process_pending_auto_abilities_for_player(g, (player_id[1] == '2') ? 1 : 0);
     if (!rb_has_pending_choice(g)) rb_drain_ability_queue(g);
 }
+
+/* ── shared choice helpers moved out of choice.c (P2 step 11) ── */
+
+/* Seat of the ability master for the current resolution, matching Rust's
+   `ability_master_id()` + resolve_master_id(): the current queue entry's
+   player_id (abilities.rs:2900-2916, queue.rs entry_player_id) first, then
+   the activating card's owner. `fallback` is used only when neither exists
+   (inline effect with no queue entry/activating card). */
+int choice_master_seat(const GameState *g, int fallback) {
+    if (!g) return fallback;
+    int cur = g->queue.cur;
+    if (cur >= 0 && cur < g->queue.n_entries) {
+        const char *pid = g->queue.entries[cur].player_id;
+        if (pid && (pid[0] == 'p' || pid[0] == 'P')) {
+            if (pid[1] == '1' || pid[1] == '2') return pid[1] - '1';
+            if (!strncmp(pid, "player", 6) && (pid[6] == '1' || pid[6] == '2'))
+                return pid[6] - '1';
+        }
+    }
+    int master = rb_resolve_master_id(g);
+    if (master >= 0 && master <= 1) return master;
+    return fallback;
+}
+/* Seat of the ANSWERER for the prompt in flight: the choice's own actor
+   (Rust's ChoiceContext.actor), with the ability master then the active
+   seat only as fallbacks for a prompt that carries no valid actor. */
+int choice_pending_seat(const GameState *g, int fallback) {
+    if (!g) return fallback;
+    if (g->queue.has_pending &&
+        (g->queue.pending.actor == 0 || g->queue.pending.actor == 1))
+        return g->queue.pending.actor;
+    int master = rb_resolve_master_id(g);
+    if (master >= 0 && master <= 1) return master;
+    if (g->active == 0 || g->active == 1) return g->active;
+    return fallback;
+}
+
+/* ── CSV group matching on the choice path ──
+ *
+ * Rust models `group_names` as a Vec<String> (core/card.rs:2007 group_names_any)
+ * and reads one entry at a time; the C bytecode decoder flattens the whole list
+ * into ONE comma-joined extra value. cost.c:163 already carries the working
+ * split_csv twin for exactly this shape, and util.c:403
+ * rb_card_matches_any_group is the working matcher — neither was applied here,
+ * so `filter_group` was compared as ONE EXACT token by
+ * rb_card_matches_group_str (util.c:339), no card matched a multi-group value,
+ * the candidate set came back EMPTY, the prompt was never raised and the
+ * effect silently no-opped. Split the list and accept ANY entry, which is what
+ * 「『A』と『B』の…」 means and a strict superset of single-group matching. */
+int choice_card_matches_group_csv(int card_id, const char *group_csv)
+{
+    if (!group_csv || !*group_csv) return 1;
+    const char *names[16];
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_2D(char, groups, 16, 64);
+    if (!groups) return 0;
+#else
+    char groups[16][64];
+#endif
+    int ng = 0;
+    const char *p = group_csv;
+    while (*p && ng < 16) {
+        const char *comma = strchr(p, ',');
+        size_t len = comma ? (size_t)(comma - p) : strlen(p);
+        if (len >= 64) len = 63;
+        memcpy(groups[ng], p, len);
+        groups[ng][len] = '\0';
+        /* Two statements, not `names[ng++] = groups[ng - 1]`: that form reads
+           `ng` on the right without a sequence point separating it from the
+           `ng++` on the left, so it is undefined behaviour and gcc flags it
+           under -Wsequence-point. Same shape fixed in ability_effects.c. */
+        names[ng] = groups[ng];
+        ng++;
+        if (!comma) break;
+        p = comma + 1;
+    }
+    return rb_card_matches_any_group(card_id, names, ng);
+}
+
+/* Rust's SelectionContext carries `cost_limit: Option<u8>` / `cost_total:
+   Option<u8>` (selection.rs:55-58), and effects/move/mod.rs:2656-2790 applies each ONLY
+   when it is Some. The C's RbChoice is flat and cannot tell None from Some(0):
+   rb_emit_choice zeroes it and the producer only writes the field when the
+   ability carries that extra. rb_move_execute_selected_cards_from_zone then tests
+   `cost_limit >= 0` / `cost_total >= 0` (move.c:2468-2483), so an ABSENT limit
+   arrives as 0 and reads as "cost <= 0" / "cost == 0" — which rejects every real
+   card. The move then moves nothing, and an any_number re-prompt offers the same
+   hand again on every round, forever.
+
+   So the absent case is normalised to -1 ("no limit") here, which is what
+   choice_discard_pick_legal already does for the same fields on the same prompt.
+   move.c is not this file's to change, so the translation happens at the call
+   sites that hand a pick to the executor. */
+int choice_prompt_cost_limit(const RbChoice *ch)
+{
+    if (!ch) return -1;
+    if (ch->cost_limit > 0 || ch->cost_limit_op[0]) return ch->cost_limit;
+    return -1;
+}
+int choice_prompt_cost_total(const RbChoice *ch)
+{
+    if (!ch) return -1;
+    if (ch->cost_total > 0 || ch->cost_total_op[0]) return ch->cost_total;
+    return -1;
+}
+
+/* The SelectCard choice's own `characters` list, as the (names, count) pair
+   rb_move_execute_selected_cards_from_zone expects. Rust puts the same list
+   on the Choice (move/selection.rs:38 `.characters(filter.characters)`) and
+   execute_selected_cards_from_zone applies it
+   (effects/move/mod.rs:178-183: `!card_matches_characters(...) => continue`), so
+   leaving the C argument at NULL meant 桜坂しずく's 「手札からコスト4以下の
+   「桜坂しずく」のメンバーカードを1枚」 (PL!N-pb1-015-R) deployed the `mu's`
+   filler instead of the named member. */
+int choice_characters_arg(const RbChoice *ch, const char **names, int max) {
+    int n = 0;
+    if (!ch) return 0;
+    for (int i = 0; i < ch->n_characters && n < max; i++)
+        if (ch->characters[i][0]) names[n++] = ch->characters[i];
+    return n;
+}
+
+/* ── B4 tombstone: rb_resolver_spawn_target is LIVE, not dead. ──────────────
+ *
+ * Reported as "ZERO callers"; MEASURED it has ONE, and the call is load-bearing,
+ * so it was neither wired nor deleted:
+ *     choice.c:604   if (self->spawn_target_set)
+ *                        rb_resolver_spawn_target(self, gs, self->spawn_target);
+ * which sits at the TOP of rb_resolver_resume_pending_actions, immediately
+ * before the parked batch runs. It is the C's spelling of Rust
+ * choice.rs:117-121, where resume_pending_actions republishes the seat for each
+ * parked effect BEFORE executing it:
+ *     for (idx, effect) in pending.iter().enumerate() {
+ *         self.in_flight.spawn_context.target = effect.target.clone();
+ *         self.execute_effect(gs, effect)?;
+ *     }
+ *
+ * Both flag setters are live producers, so the guard at :603 is genuinely taken:
+ *   - choice.c:4224-4225, the `self_or_opponent` SelectTarget answer, which then
+ *     falls straight into rb_resolver_resume_pending_actions at :4230;
+ *   - choice.c:2664, the C6 keep-N-shuffle-under phase-1 prompt (phase 2 clears
+ *     the flag at :2692).
+ *
+ * Its Rust reader is choice.rs:3049-3057, the deck-order target fallback:
+ *     let target = self.in_flight.spawn_context.target.clone()
+ *         .or_else(|| gs.entry_effect().and_then(|e| e.target.clone()))
+ *         .unwrap_or_else(|| "self".to_string());
+ * so losing the field would hand `[ORDER_DONE]` the wrong seat.
+ *
+ * Kept, deliberately: "zero C callers does not prove deadness" was right about
+ * this one and would have been wrong to delete. bash tools/zz_refs.sh
+ * rb_resolver_spawn_target is the check to re-run before any future deletion. */
+int rb_resolver_spawn_target(RbAbilityResolver *self, GameState *g, int target){
+    if (!self || !g || target < 0 || target > 1) return -1;
+    self->spawn_target = target;
+    self->spawn_target_set = 1;
+    rb_resolver_set_actor(g, target);
+    if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
+        RbQueueEntry *entry = &g->queue.entries[g->queue.cur];
+        snprintf(entry->choice_player_id, sizeof(entry->choice_player_id),
+                 target == 0 ? "p1" : "p2");
+        snprintf(entry->spawn_target, sizeof(entry->spawn_target), "%s",
+                 target == 0 ? "self" : "opponent");
+    }
+    return target;
+}
+
+/* --- set_chosen_target (choice.rs:3407, free fn over AbilityEffect) --- */
+void rb_set_chosen_target(AbilityEffect *e, const char *target) {
+    if (!e || !target) return;
+    /* Rust excludes DrawCard|SelectCards and only sets if target is None or "self" */
+    int at = rb_effect_action_type(e);
+    if (rb_effect_action_str(e) && (at == RB_ACTION_DRAW_CARD || at == RB_ACTION_SELECT_CARDS)) return;
+    if (!e->target || !strcmp(e->target,"self")) {
+        if (e->target) free((void*)e->target);
+        e->target = rb_strdup2(target);
+    }
+    if (e->child[0]) { /* cover compound look_action / select_action / actions / steps via child */ }
+    if (e->primary_effect) rb_set_chosen_target(e->primary_effect, target);
+    if (e->alternative_effect) rb_set_chosen_target(e->alternative_effect, target);
+    if (e->look_action) rb_set_chosen_target(e->look_action, target);
+    if (e->select_action) rb_set_chosen_target(e->select_action, target);
+    if (e->followup_action) rb_set_chosen_target(e->followup_action, target);
+    if (e->optional_action) rb_set_chosen_target(e->optional_action, target);
+    if (e->conditional_action) rb_set_chosen_target(e->conditional_action, target);
+    for(int i=0;i<e->n_child;i++) if(e->child[i]) rb_set_chosen_target(e->child[i], target);
+}
+
+/* Move `cid` to `dst` for a choice handler — waitroom/discard use the waitroom
+    bag, every other zone uses the generic zone placement helper.
+
+    "under_member" is the one destination rb_place_card_in_zone (util.c:836)
+    has no arm for: its zone_bag() (util.c:797) returns NULL for the zone, so
+    the call returned 0 having moved nothing and the card ended up in NO zone
+    at all after leaving its source — the confirmed
+    move_cards(destination="under_member") "reports the move and populates
+    nothing" defect (test_parity_int_gaps.c c1, test_parity_cce_gaps.c H1/H5,
+    and the energy cost arm). Route it to the faithful Rule 4.5.5 landing
+    instead: placement.rs:208-219 for the host area and util.rs:2341-2358 for
+    the place itself. */
+int rb_choice_send_to_dst(GameState *g, int pl, int cid, const char *dst) {
+    const char *trace_card = getenv("RB_TRACE_CARD");
+    if (trace_card && atoi(trace_card) == cid)
+        RB_DEBUG_LOG( "[TRACE_CARD] choice_send cid=%d pl=%d dst='%s'\n",
+                cid, pl, dst ? dst : "-");
+    /* Returns a verdict because every caller has already lifted the card out of
+     * its source, so "not placed" is not neutral — it is the card deleted. Rust's
+     * `place_card_in_zone` (util.rs:2337) returns true for every destination it
+     * can name and parks an unplaceable stage card in the WAITROOM rather than
+     * dropping it, so a caller that cannot place must put the card back itself. */
+    if (!dst || !strcmp(dst, "waitroom") || !strcmp(dst, "discard")) {
+        rb_waitroom_add(&g->p[pl], cid);
+        return 1;
+    }
+    if (!strcmp(dst, "under_member"))
+        return rb_move_place_card_under_member(g, pl, cid, rb_move_under_member_pos(g, pl)) ? 1 : 0;
+    /* util.rs:2396-2437 -- the SameArea and UnderMember arms read
+       vacated_stage_area. The answer path has no position argument, so hand it
+       the game state's recorded area instead of -1 (parity_wave1c B1: the card
+       went to the first empty slot -- the centre -- instead of the vacated
+       LeftSide). */
+    int vac = (!strcmp(dst, "same_area") || !strcmp(dst, "under_member"))
+                  ? g->baton_last_vacated_area[pl] : -1;
+    return rb_place_card_in_zone(g, pl, cid, dst, vac);
+}
+
+void rb_resolver_build_reprompt(RbAbilityResolver *self, GameState *g) {
+    if (!self || !g) return;
+    self->has_pending_reprompt = 1;
+    self->has_pending_reprompt_choice = 1;
+    memset(&g->queue.pending, 0, sizeof(g->queue.pending));
+    g->queue.pending.kind = RB_CHOICE_SELECT_CARD;
+    g->queue.pending.count = 1;
+    g->queue.pending.allow_skip = 1;
+    g->queue.pending.actor = self->actor;
+    g->queue.has_pending = 1;
+}
+int rb_resolver_build_reprompt_full(RbAbilityResolver *self, GameState *g, const RbSelectionContext *ctx,
+                                     const char *zone, int count, const char *en, const char *ja,
+                                     int allow_skip, const int *filtered, int n_filtered,
+                                     const char *tpid, int cost_total, const char *cost_total_op) {
+    if (!self || !g) return -1;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+    if (!ch_heap) return -1;
+#define ch (*ch_heap)
+#else
+    RbChoice ch;
+#endif
+    memset(&ch,0,sizeof(ch));
+    ch.kind=RB_CHOICE_SELECT_CARD;
+    strncpy(ch.zone, zone?zone:"hand", sizeof(ch.zone)-1);
+    ch.count=count; ch.allow_skip=allow_skip;
+    if (en) strncpy(ch.description,en,sizeof(ch.description)-1);
+    if (tpid) strncpy(ch.target,tpid,sizeof(ch.target)-1);
+    /* W1 (-Waddress). `ctx->card_type` is `char card_type[32]`, so `ctx->card_type`
+       in a boolean context is `char *` and the old `if (ctx && ctx->card_type)`
+       could NEVER be false -- it was a null check written where an
+       `is_some()` was meant. Rust's twin is `SelectionContext::card_type:
+       Option<String>` (choice.rs:34) fed straight into
+       `ChoiceBuilder::card_type(Option<String>)` (types.rs:479, :97) by
+       `build_reprompt` (choice.rs:1188), so the guard is `card_type.is_some()`.
+       The C's `RbSelectionContext` has no `has_card_type` flag, so `None` is not
+       representable and `[0]` is the faithful test -- and it is the test the very
+       NEXT line already uses for `group` (also `Option<String>` in Rust, also a
+       bare `char[32]` here). Behaviour is provably unchanged either way: `ch` was
+       memset at :1077, so `strncpy` of an empty string re-writes the NUL that is
+       already there. The check is kept, not deleted, because it is the only thing
+       standing between a future `ctx->card_type` and an unconditional copy. */
+    if (ctx && ctx->card_type[0]) strncpy(ch.card_type,ctx->card_type,sizeof(ch.card_type)-1);
+    if (ctx && ctx->group[0]) strncpy(ch.filter_group,ctx->group,sizeof(ch.filter_group)-1);
+    (void)ja; (void)filtered; (void)n_filtered; (void)cost_total; (void)cost_total_op;
+    ch.route=RB_ROUTE_SELECT_CARDS;
+    ch.actor=self->actor;
+    g->queue.pending=ch; g->queue.has_pending=1;
+    self->has_pending_reprompt=1; self->has_pending_reprompt_choice=1;
+    return 0;
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
+}
+
+/* ── handle_draw_any_number (choice.rs:2585) — faithful: draw_n for any_number with validation ── */
+void rb_resolver_handle_draw_any_number(GameState *g, const char *selected) {
+    if (!g) return;
+    int pl = choice_master_seat(g, g->active);
+    int n = 0;
+    if (selected) n = atoi(selected);
+    /* Rust validates n against deck size and max; C clamps */
+    if (n < 0) n = 0;
+    if (n > g->p[pl].deck.n) n = g->p[pl].deck.n;
+    if (n > 0) {
+        /* hand zone: draw n to hand */
+        int drawn = rb_draw_cards_for_player(g, &g->p[pl], pl, (uint8_t)n, "deck", "hand", NULL, 0, NULL, NULL, -1);
+        g->last_draw_count = drawn;
+        /* also push movement events for tracking */
+        for (int i=0;i<drawn;i++) {
+            int cid = g->p[pl].hand.cards[g->p[pl].hand.n - drawn + i];
+            if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED) g->recently_moved[g->n_recently_moved++] = cid;
+        }
+    }
+    /* continue pending sequential actions (choice.rs:2610 resume_pending_actions) */
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_VAR(RbAbilityResolver, tmp_heap);
+    if (tmp_heap) { tmp_heap->gs = g; tmp_heap->actor = pl; rb_resolver_clear_choice_state(tmp_heap); }
+#else
+    RbAbilityResolver tmp; memset(&tmp,0,sizeof(tmp)); tmp.gs=g; tmp.actor=pl;
+    rb_resolver_clear_choice_state(&tmp);
+#endif
+    rb_drain_ability_queue(g);
+}

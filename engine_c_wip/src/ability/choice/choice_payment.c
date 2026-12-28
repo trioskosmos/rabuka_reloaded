@@ -563,3 +563,64 @@ int choice_reveal_is_legacy_text(const RbChoice *ch)
    of those arms so the caller can fall back to the single-index handler. A
    return of -1 mirrors Rust's Err(..) ("No cards selected from hand for
    required selection"), which the callers also return verbatim. */
+
+/* ── declined-cost stop (moved out of choice.c, P2 step 11) ── */
+int choice_declined_cost_stop(GameState *g, const RbChoice *ch)
+{
+    if (!g) return 0;
+    if (choice_is_committed_cost_reprompt(ch)) return 0;
+    int cur = g->queue.cur;
+    if (cur >= 0 && cur < RB_QUEUE_DEPTH) {
+        RbQueueEntry *e = &g->queue.entries[cur];
+        /* choice.rs:985-1034 only treats a SelectCard answer as a COST answer
+           while `!effect_started && gs.entry_cost().is_some()`: the effect cannot
+           run before its cost resolves, so a skip that clears both is a cost
+           refusal, and a skip taken after effect_started belongs to the effect. */
+        if (e->card_id >= 0 && e->effect_started) return 0;
+        /* Already paid into THIS energy any-number cost: the re-prompt stamps
+           optional_cost_result = Some(true) on every payment (choice.c energy
+           arm; payment.rs:403-405). An empty answer after that is the "done"
+           answer, not a refusal -- Rust routes it to handle_any_number_skip,
+           which only clears and resumes and never rewrites the verdict
+           (result_handlers.rs:68-73). Overwriting it with Some(false) here ran
+           the post-cost skip gate and dropped the ability's own effect
+           (measured: natsumi_sunshine paid 8 of 8 and its modify_score never
+           executed). Restricted to the ENERGY re-prompt: a hand-discard cost
+           that was partially paid still refuses the rest on a skip
+           (payment.rs:189-198 handles that case through n_resolution_moved). */
+        if (e->optional_cost_result == 1 && ch && !strcmp(ch->zone, "energy"))
+            return 0;
+    }
+    char act[48]; act[0] = '\0';
+    if (!rb_queue_cost_action_for_choice(g, ch, act, sizeof(act), NULL)) return 0;
+    /* payment.rs:189-198 -- an EMPTY answer to a cost re-ask AFTER cards were
+       already moved for this cost is not a refusal: Rust marks the cost paid and
+       records optional_cost_result = Some(true), so the effect still runs.
+       Y3: discard one named copy, decline the rest, blade is granted. */
+    if (rb_resolver_moved_count(g) > 0) {
+        if (cur >= 0 && cur < RB_QUEUE_DEPTH) {
+            RbQueueEntry *e = &g->queue.entries[cur];
+            e->cost_paid = 1;
+            e->optional_cost_result = 1;
+        }
+        g->queue.last_optional_cost_result = 1;   /* paid */
+        return 0;
+    }
+    if (cur >= 0 && cur < RB_QUEUE_DEPTH) {
+        RbQueueEntry *e = &g->queue.entries[cur];
+        /* choice.rs:728-733: handle_hand_cost_payment records the refusal on
+           the entry as cost_paid = true / optional_cost_result = false.
+           NOT gated on card_id: an INLINE resolution (the 登場/起動 wrapper
+           runs the cost with no entry card) still has an entry, and a
+           conditional_on_optional step reads this latch back to pick its
+           branch. Measured: Yoshiko PL!S-pb1-006-R's opponent discard skipped
+           with the latch unwritten, so 「そうしなかった場合…ブレードを4つ得る」
+           never ran (parity_target_player e2/e3/e5). */
+        e->cost_paid = 1;
+        e->optional_cost_result = 0;
+        e->effect_started = 1;   /* gates.rs:210 -- the gate's stop marker */
+    }
+    /* Inline-path fallback latch (see RbAbilityQueue.last_optional_cost_result). */
+    g->queue.last_optional_cost_result = 2;   /* declined */
+    return 1;
+}
