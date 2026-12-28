@@ -4550,7 +4550,7 @@ int rb_process_player_abilities(GameState *g, int pl) {
     if (rb_ability_debug_enabled() && g->queue.n_entries > 0) {
         fprintf(stderr, "[PCA_ENTER] pl=%d state=%d pending=%d cur=%d n=%d\n",
                 pl, g->queue.state, g->queue.has_pending, g->queue.cur, g->queue.n_entries);
-        for (int i = 0; i < g->queue.n_entries && i < 4; i++) {
+        for (int i = 0; i < g->queue.n_entries; i++) {
             const RbQueueEntry *e = &g->queue.entries[i];
             fprintf(stderr, "[PCA_ENTRY] pl=%d i=%d cid=%d ab=%d pid='%s' cpid='%s' "
                             "started=%d completed=%d park_n=%d resolver=%d\n",
@@ -4582,6 +4582,9 @@ int rb_process_player_abilities(GameState *g, int pl) {
         g->depth_first_cutoff = 0;
         int avail[RB_QUEUE_DEPTH];
         int n_avail = par_available_for(g, pl, pre_len, avail, RB_QUEUE_DEPTH);
+        if (rb_ability_debug_enabled())
+            fprintf(stderr, "[PCA_AVAIL] pl=%d pre_len=%d n_avail=%d state=%d\n",
+                    pl, pre_len, n_avail, g->queue.state);
         if (n_avail == 0) break;
         if (n_avail >= 2) {
             /* Rule 9.5.3.2 ordering prompt (Rust abilities.rs:1755-1788). */

@@ -1616,6 +1616,7 @@ static void run_trace_file(const char *path, int resync) {
 }
 
 int main(int argc, char **argv) {
+    if (getenv("RB_ABILITY_DEBUG")) rb_ability_debug_set(1);
     int resync = 1;
     const char *manifest = NULL;
     const char *data_dir = NULL;
