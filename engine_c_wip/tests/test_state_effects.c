@@ -603,6 +603,66 @@ static    GameState g;
         rb_resolver_state_free(&rs);
     }
     {
+        /* P2 step 5: resolver-owned effect-clone vectors (Rust
+           AbilityResolver.pending_deferred_costs / pending_repeat_actions plus
+           the C paused_cmd_keep guard) grow past 256 without truncation, reset
+           reuses capacity, move transfers ownership, free is idempotent. */
+        RbResolverState rs;
+        memset(&rs, 0, sizeof rs);
+        rb_resolver_state_reset(&rs);
+        for (int i = 0; i < 300; i++) {
+            AbilityEffect *e = (AbilityEffect *)rb_malloc(sizeof(*e));
+            if (!e) break;
+            memset(e, 0, sizeof(*e));
+            if (!rb_effectptrvec_reserve(&rs.awaiting.pending_deferred_costs, i + 1)) {
+                rb_free(e);
+                break;
+            }
+            rs.awaiting.pending_deferred_costs.v[i] = e;
+            rs.awaiting.pending_deferred_costs.n++;
+        }
+        CHECK(rs.awaiting.pending_deferred_costs.n == 300,
+              "resolver pending_deferred_costs holds 300 owned effects without truncation");
+        int cap_def = rs.awaiting.pending_deferred_costs.cap;
+        rb_resolver_state_reset(&rs);
+        CHECK(rs.awaiting.pending_deferred_costs.n == 0 &&
+              rs.awaiting.pending_deferred_costs.cap == cap_def &&
+              rs.awaiting.pending_deferred_costs.v != NULL,
+              "rb_resolver_state_reset clears owned effect vectors and reuses capacity");
+        for (int i = 0; i < 20; i++) {
+            AbilityEffect *e = (AbilityEffect *)rb_malloc(sizeof(*e));
+            AbilityEffect *e2 = (AbilityEffect *)rb_malloc(sizeof(*e2));
+            if (!e || !e2) { rb_free(e); rb_free(e2); break; }
+            memset(e, 0, sizeof(*e));
+            memset(e2, 0, sizeof(*e2));
+            rb_effectptrvec_reserve(&rs.awaiting.pending_repeat_actions, i + 1);
+            rs.awaiting.pending_repeat_actions.v[i] = e;
+            rs.awaiting.pending_repeat_actions.n++;
+            rb_effectptrvec_reserve(&rs.awaiting.paused_cmd_keep, i + 1);
+            rs.awaiting.paused_cmd_keep.v[i] = e2;
+            rs.awaiting.paused_cmd_keep.n++;
+        }
+        CHECK(rs.awaiting.pending_repeat_actions.n == 20 &&
+              rs.awaiting.paused_cmd_keep.n == 20,
+              "resolver pending_repeat_actions/paused_cmd_keep grow past 16 entries");
+        RbResolverState rs2;
+        memset(&rs2, 0, sizeof rs2);
+        rb_resolver_state_reset(&rs2);
+        rb_resolver_state_move(&rs2, &rs);
+        CHECK(rs2.awaiting.pending_repeat_actions.n == 20 &&
+              rs2.awaiting.paused_cmd_keep.n == 20 &&
+              rs.awaiting.pending_repeat_actions.n == 0 &&
+              rs.awaiting.pending_repeat_actions.v == NULL,
+              "rb_resolver_state_move transfers effect-clone vector ownership");
+        rb_resolver_state_free(&rs2);
+        rb_resolver_state_free(&rs2);
+        CHECK(rs2.awaiting.pending_deferred_costs.v == NULL &&
+              rs2.awaiting.pending_repeat_actions.v == NULL &&
+              rs2.awaiting.paused_cmd_keep.v == NULL,
+              "rb_resolver_state_free releases effect-clone vectors and is idempotent");
+        rb_resolver_state_free(&rs);
+    }
+    {
         RbQueueEntry e1, e2;
         memset(&e1, 0, sizeof e1);
         memset(&e2, 0, sizeof e2);

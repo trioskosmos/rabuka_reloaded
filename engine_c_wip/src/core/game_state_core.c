@@ -1338,15 +1338,16 @@ void rb_game_destroy(GameState *g) {
         for (int j = 0; en->pending_actions && j < en->pending_actions_n; j++)
             ADD_CHECK(en->pending_actions[j]);
         ADD_CHECK(en->conditional_choice_effect);
+        const RbEffectPtrVec *ev[3] = {
+            &en->resolver.awaiting.pending_repeat_actions,
+            &en->resolver.awaiting.pending_deferred_costs,
+            &en->resolver.awaiting.paused_cmd_keep,
+        };
+        for (int k = 0; k < 3; k++)
+            for (int j = 0; j < ev[k]->n; j++) ADD_CHECK(ev[k]->v[j]);
     }
-    for (int j = 0; g->queue.pending_repeat_actions &&
-                    j < g->queue.pending_repeat_actions_n; j++)
-        ADD_CHECK(g->queue.pending_repeat_actions[j]);
     for (int j = 0; g->queue.choice_options && j < g->queue.choice_options_n; j++)
         ADD_CHECK(g->queue.choice_options[j]);
-    for (int j = 0; g->queue.pending_deferred_costs &&
-                    j < g->queue.n_pending_deferred_costs; j++)
-        ADD_CHECK(g->queue.pending_deferred_costs[j]);
     for (int i = 0; i < g->n_delayed_gained_effects; i++)
         ADD_CHECK(g->delayed_gained_effects[i].effect);
     if (g->activation_keepalive_valid) {
@@ -1378,19 +1379,6 @@ void rb_game_destroy(GameState *g) {
         rb_resolver_after_look(g),
         rb_resolver_target_selection_eff(g),
     };
-    int n_def = g->queue.n_pending_deferred_costs;
-    AbilityEffect **def_costs = n_def > 0
-        ? (AbilityEffect **)malloc((size_t)n_def * sizeof(*def_costs)) : NULL;
-    int def_captured = 0;
-    if (n_def == 0 || def_costs) {
-        for (int i = 0; i < n_def; i++) {
-            def_costs[i] = g->queue.pending_deferred_costs[i];
-            g->queue.pending_deferred_costs[i] = NULL;
-        }
-        g->queue.n_pending_deferred_costs = 0;
-        def_captured = 1;
-    }
-
     int ambig_skip[4] = { 0, 0, 0, 0 };
     for (int i = 0; i < 4; i++) {
         const AbilityEffect *p = ambig[i];
@@ -1435,13 +1423,6 @@ void rb_game_destroy(GameState *g) {
     rb_look_reset_all(g);
     rb_look_tx_reset(g);
     rb_deck_refresh_pending_reset(g);
-
-    /* Deferred sub-costs: owned deep clones NOT covered by rb_queue_clear. */
-    if (def_captured) {
-        for (int i = 0; i < n_def; i++)
-            if (def_costs[i]) rb_effect_free(def_costs[i]);
-        free(def_costs);
-    }
 
     /* Ability decodes (rb_free_ability is safe on zeroed slots). */
     if (g->activation_keepalive_valid) rb_free_ability(&g->activation_keepalive);

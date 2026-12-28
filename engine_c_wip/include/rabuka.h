@@ -1744,6 +1744,14 @@ void rb_strvec_free(RbStrVec *a);
 void rb_strvec_push_dup(RbStrVec *a, const char *s);
 void rb_strvec_copy(RbStrVec *dst, const RbStrVec *src);
 
+/* Owned vector of owned AbilityEffect* clones (resolver.awaiting). Each slot is
+   an independent deep clone released with rb_effect_free; the vector itself
+   grows on demand and is freed with the owning resolver. */
+typedef struct { AbilityEffect **v; int n; int cap; } RbEffectPtrVec;
+void rb_effectptrvec_clear(RbEffectPtrVec *a);
+void rb_effectptrvec_free(RbEffectPtrVec *a);
+int  rb_effectptrvec_reserve(RbEffectPtrVec *a, int need);
+
 /* Named condition-cache entry (Rust condition_cache: Vec<(Condition, bool)>). */
 typedef struct {
     const Condition *cond;
@@ -1813,6 +1821,13 @@ typedef struct RbResolverAwaiting {
     int16_t reprompt;
     RbI16Vec deferred_costs;
     RbI16Vec repeat_actions;
+    /* Owned effect-clone vectors (P2 step 5): Rust AbilityResolver
+       pending_deferred_costs / pending_repeat_actions plus the C-only
+       paused_cmd_keep lifetime guard, moved off shared RbAbilityQueue scratch
+       so nested prompts cannot overwrite each other's parked clones. */
+    RbEffectPtrVec pending_deferred_costs;
+    RbEffectPtrVec pending_repeat_actions;
+    RbEffectPtrVec paused_cmd_keep;
     RbChoice discard_def_reprompt;
     int8_t   discard_def_reprompt_active;
 } RbResolverAwaiting;
@@ -2306,12 +2321,8 @@ typedef struct {
        (per-entry ownership) from these shared queue scratch fields. */
     /* (dead `just_completed_ability_key` copy DELETED: the live field is
        GameState.just_completed_ability_key; this one had 0 readers.) */
-    /* pending sequential-action storage (ability_queue.rs entry continuations):
-       owned deep clones parked across a pause; rb_queue_resume_pending_actions
-       executes and frees them. Dynamic owned vector (no fixed capacity). */
-    AbilityEffect **pending_repeat_actions;
-    int pending_repeat_actions_n;
-    int pending_repeat_actions_cap;
+    /* pending_repeat_actions moved into RbResolverState.awaiting
+       (P2 step 5; Rust AbilityResolver.pending_repeat_actions). */
     /* TOMBSTONE 2026-12-23 (RAM audit): `has_pending_reprompt_choice` and
        `RbChoice pending_reprompt_choice` are DELETED (3 644 B). The only code
        that ever named them was rb_queue_init's explicit zeroing
@@ -2338,12 +2349,8 @@ typedef struct {
        that harness_self A4 guards. */
     /* last_action_result moved into RbResolverState.carried
        (rb_resolver_last_action_result / rb_resolver_set_last_action_result). */
-    /* deferred sub-costs of a sequential cost (cost.rs pay_deferred_costs):
-       owned deep clones parked until the player confirms the choice gate.
-       Dynamic owned vector (no fixed capacity). */
-    AbilityEffect **pending_deferred_costs;
-    int n_pending_deferred_costs;
-    int pending_deferred_costs_cap;
+    /* pending_deferred_costs moved into RbResolverState.awaiting
+       (P2 step 5; Rust AbilityResolver.pending_deferred_costs). */
     /* (resume_move_order_any / resume_move_allow_occupied moved into
        RbResolverState.move; the fields below this comment are unrelated.) */
     /* Fallback for Rust's per-entry `optional_cost_result` when the resolution
@@ -2361,13 +2368,11 @@ typedef struct {
     /* Nested pointer-stack `resume_outer_parent`/`resume_outer_child`/
        `n_resume_outer`/`resume_parent_tail_owned` DELETED 2026-12-26 (flat
        `entry.pending_actions` values give [inner..., outer...] order with no
-       stack). `paused_cmd_keep` holds only interrupted pending_actions
+       stack).        `paused_cmd_keep` holds only interrupted pending_actions
        clones whose subtree a live prompt's resume_eff still references, so
-       freeing the local batch cannot dangle them. Freed on prompt close and
-       by rb_queue_clear. */
-    AbilityEffect **paused_cmd_keep;
-    int n_paused_cmd_keep;
-    int paused_cmd_keep_cap;
+       freeing the local batch cannot dangle them. Moved into
+       RbResolverState.awaiting (P2 step 5), freed on prompt close and with
+       the owning resolver. */
 } RbAbilityQueue;
 
 /* rb_queue_push_with_trigger and rb_queue_save_pending_actions: DECLARATIONS

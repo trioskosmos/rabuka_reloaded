@@ -2384,18 +2384,17 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
             if (is_binary && has_choice_ahead) {
                 /* Defer: auto-pay without a prompt (clone + strip optionality,
                    mirrors Rust pending_deferred_costs.push(auto)) */
-                if (!rb_effect_vec_reserve(&g->queue.pending_deferred_costs,
-                                           &g->queue.pending_deferred_costs_cap,
-                                           g->queue.n_pending_deferred_costs + 1))
-                    return 0;
+                RbResolverState *r = rb_cur_resolver(g);
+                RbEffectPtrVec *dc = r ? &r->awaiting.pending_deferred_costs : NULL;
+                if (!dc || !rb_effectptrvec_reserve(dc, dc->n + 1)) return 0;
                 AbilityEffect *deferred = rb_effect_deep_clone(sub);
                 if (!deferred) return 0;
                 deferred->is_optional = 0;
-                g->queue.pending_deferred_costs[g->queue.n_pending_deferred_costs++] = deferred;
+                dc->v[dc->n++] = deferred;
                 /* Open the batch: remember which card it belongs to so the
                    deferred `self_cost` leg still finds the member being placed
                    when the batch is paid from the choice epilogue. */
-                if (g->queue.n_pending_deferred_costs == 1) {
+                if (dc->n == 1) {
                     int host = g->activating_card;
                     if (host < 0 && g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries &&
                         g->queue.entries[g->queue.cur].card_id >= 0)
@@ -2882,15 +2881,17 @@ int rb_validate_mandatory_cost(const GameState *g, int actor,
 int rb_pay_deferred_costs(GameState *g, int actor, const AbilityEffect *cost) {
     (void)cost;
     if (!g || actor < 0 || actor > 1) return 0;
-    int n = g->queue.n_pending_deferred_costs;
+    RbResolverState *r = rb_cur_resolver(g);
+    RbEffectPtrVec *dc = r ? &r->awaiting.pending_deferred_costs : NULL;
+    int n = dc ? dc->n : 0;
     AbilityEffect **deferred = n > 0
         ? (AbilityEffect **)malloc((size_t)n * sizeof(*deferred)) : NULL;
     if (n > 0 && !deferred) return 0;
     for (int i = 0; i < n; i++) {
-        deferred[i] = g->queue.pending_deferred_costs[i];
-        g->queue.pending_deferred_costs[i] = NULL;
+        deferred[i] = dc->v[i];
+        dc->v[i] = NULL;
     }
-    g->queue.n_pending_deferred_costs = 0;
+    dc->n = 0;
     /* Republish the batch's host for the duration of the payment — the play
        action that deferred it has already restored g->activating_card, while
        Rust's resolver.rs:1161 window is still open here. */

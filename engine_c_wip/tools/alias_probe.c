@@ -130,10 +130,14 @@ static void ap_check_slots(const AbilityEffect *root)
         ap_report("look.g_look_reprompt_followup", s, root);
     if ((s = rb_resolver_target_selection_eff(ap_g)) && subtree_contains(root, s))
         ap_report("resolver.target_selection_eff", s, root);
-    for (int i = 0; ap_g && i < ap_g->queue.n_paused_cmd_keep; i++)
-        if (ap_g->queue.paused_cmd_keep &&
-            (s = ap_g->queue.paused_cmd_keep[i]) && subtree_contains(root, s))
-            ap_report("queue.paused_cmd_keep", s, root);
+    if (ap_g) {
+        for (int i = 0; i < ap_g->queue.n_entries && i < RB_QUEUE_DEPTH; i++) {
+            const RbEffectPtrVec *pk = &ap_g->queue.entries[i].resolver.awaiting.paused_cmd_keep;
+            for (int j = 0; j < pk->n; j++)
+                if ((s = pk->v[j]) && subtree_contains(root, s))
+                    ap_report("resolver.paused_cmd_keep", s, root);
+        }
+    }
     if ((s = rb_resolver_deferred_eff(ap_g)) && subtree_contains(root, s))
         ap_report("resolver.deferred_eff", s, root);
 }

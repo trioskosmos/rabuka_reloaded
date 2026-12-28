@@ -644,14 +644,16 @@ typedef enum { RB_CONT_IMMEDIATE=0, RB_CONT_DEFERRED_SELECT_CARD=1, RB_CONT_DEFE
 /* choice/mod.rs:161-171 -- the repeat feeder. ONE action per prompt: pop the
    next repeat action into the entry's pending list and raise the Repeat?
    prompt; a Stop (optional_cost_result == Some(false)) clears the list instead.
-   The list itself is queue-owned (ability_queue.c rb_queue_*_repeat_actions).
+   The list is owned by the current resolver (RbResolverState.awaiting.pending_repeat_actions).
    Non-static: compound.c calls it right after extending the list. */
 extern void rb_queue_clear_repeat_actions(GameState *g);
 extern void rb_queue_adopt_pending_action(GameState *g, AbilityEffect *next);
 int rb_queue_feed_repeat(GameState *g, int actor) {
     if (!g) return 0;
+    RbResolverState *r = rb_cur_resolver(g);
+    RbEffectPtrVec *ra = r ? &r->awaiting.pending_repeat_actions : NULL;
     RB_DEBUG_LOG( "[REPEAT_FEED] pending_choice=%d list=%d cur=%d n=%d\n",
-            rb_has_pending_choice(g), g->queue.pending_repeat_actions_n,
+            rb_has_pending_choice(g), ra ? ra->n : 0,
             g->queue.cur, g->queue.n_entries);
     if (rb_has_pending_choice(g)) return 0;
     int cur = g->queue.cur;
@@ -660,11 +662,10 @@ int rb_queue_feed_repeat(GameState *g, int actor) {
         rb_queue_clear_repeat_actions(g);
         return 0;
     }
-    if (g->queue.pending_repeat_actions_n == 0) return 0;
-    AbilityEffect *next = g->queue.pending_repeat_actions[0];
-    for (int i = 1; i < g->queue.pending_repeat_actions_n; i++)
-        g->queue.pending_repeat_actions[i - 1] = g->queue.pending_repeat_actions[i];
-    g->queue.pending_repeat_actions[--g->queue.pending_repeat_actions_n] = NULL;
+    if (!ra || ra->n == 0) return 0;
+    AbilityEffect *next = ra->v[0];
+    for (int i = 1; i < ra->n; i++) ra->v[i - 1] = ra->v[i];
+    ra->v[--ra->n] = NULL;
     rb_queue_adopt_pending_action(g, next);
     if (actor < 0 || actor > 1) actor = g->active;
     rb_emit_choice(g, actor, RB_CHOICE_SELECT_TARGET, NULL, NULL, 1, 1,

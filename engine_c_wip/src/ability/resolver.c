@@ -133,6 +133,42 @@ void rb_strvec_copy(RbStrVec *dst, const RbStrVec *src) {
     for (int i = 0; i < src->n; i++) rb_strvec_push_dup(dst, src->v[i]);
 }
 
+/* Owned AbilityEffect* clone vectors (resolver.awaiting). */
+void rb_effectptrvec_clear(RbEffectPtrVec *a) {
+    if (!a) return;
+    for (int i = 0; i < a->n; i++) {
+        if (a->v[i]) {
+            rb_effect_free(a->v[i]);
+            a->v[i] = NULL;
+        }
+    }
+    a->n = 0;
+}
+
+void rb_effectptrvec_free(RbEffectPtrVec *a) {
+    if (!a) return;
+    rb_effectptrvec_clear(a);
+    free(a->v);
+    a->v = NULL;
+    a->cap = 0;
+}
+
+int rb_effectptrvec_reserve(RbEffectPtrVec *a, int need) {
+    if (!a || need < 0) return 0;
+    if (need <= a->cap) return 1;
+    int c = a->cap > 0 ? a->cap : 8;
+    while (c < need) {
+        if (c > (1 << 29)) return 0;
+        c *= 2;
+    }
+    AbilityEffect **p = (AbilityEffect **)realloc(a->v, (size_t)c * sizeof(*p));
+    if (!p) return 0;
+    for (int i = a->cap; i < c; i++) p[i] = NULL;
+    a->v = p;
+    a->cap = c;
+    return 1;
+}
+
 /* Resolver scalar defaults (shared by reset/free/move). */
 static void resolver_state_defaults(RbResolverState *r) {
     r->carried.last_move_moved_any = -1;
@@ -161,7 +197,13 @@ void rb_resolver_state_reset(RbResolverState *r) {
     RbI16Vec order = r->carried.order_cards;
     RbI16Vec dcosts = r->awaiting.deferred_costs;
     RbI16Vec rep = r->awaiting.repeat_actions;
+    RbEffectPtrVec pdc = r->awaiting.pending_deferred_costs;
+    RbEffectPtrVec pra = r->awaiting.pending_repeat_actions;
+    RbEffectPtrVec pck = r->awaiting.paused_cmd_keep;
     rb_strvec_clear(&names);
+    rb_effectptrvec_clear(&pdc);
+    rb_effectptrvec_clear(&pra);
+    rb_effectptrvec_clear(&pck);
     memset(r, 0, sizeof(*r));
     cards.n = 0;
     moved.n = 0;
@@ -170,6 +212,9 @@ void rb_resolver_state_reset(RbResolverState *r) {
     order.n = 0;
     dcosts.n = 0;
     rep.n = 0;
+    pdc.n = 0;
+    pra.n = 0;
+    pck.n = 0;
     r->selection.cards = cards;
     r->selection.chosen_names = names;
     r->selection.moved_cards = moved;
@@ -178,6 +223,9 @@ void rb_resolver_state_reset(RbResolverState *r) {
     r->carried.order_cards = order;
     r->awaiting.deferred_costs = dcosts;
     r->awaiting.repeat_actions = rep;
+    r->awaiting.pending_deferred_costs = pdc;
+    r->awaiting.pending_repeat_actions = pra;
+    r->awaiting.paused_cmd_keep = pck;
     resolver_state_defaults(r);
 }
 
@@ -191,6 +239,9 @@ void rb_resolver_state_free(RbResolverState *r) {
     rb_i16vec_free(&r->carried.order_cards);
     rb_i16vec_free(&r->awaiting.deferred_costs);
     rb_i16vec_free(&r->awaiting.repeat_actions);
+    rb_effectptrvec_free(&r->awaiting.pending_deferred_costs);
+    rb_effectptrvec_free(&r->awaiting.pending_repeat_actions);
+    rb_effectptrvec_free(&r->awaiting.paused_cmd_keep);
     memset(r, 0, sizeof(*r));
     resolver_state_defaults(r);
 }

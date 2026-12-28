@@ -108,12 +108,26 @@ int rb_effect_keep_reachable(const GameState *g, const AbilityEffect *e) {
         for (int k = 0; k < en->pending_actions_n; k++)
             if (en->pending_actions[k] == e) return 1;
     }
-    for (int i = 0; i < g->queue.pending_repeat_actions_n; i++)
-        if (g->queue.pending_repeat_actions[i] == e) return 1;
+    /* P2 step 5: scan every resolver's owned effect-clone vectors (including
+       the inline resolver) so the keep pool's reachability test stays
+       conservative across nested prompts. */
+    const RbResolverAwaiting *aw_list[RB_QUEUE_DEPTH + 1];
+    int n_aw = 0;
+    aw_list[n_aw++] = &g->inline_resolver.awaiting;
+    for (int i = 0; i < g->queue.n_entries && i < RB_QUEUE_DEPTH; i++)
+        aw_list[n_aw++] = &g->queue.entries[i].resolver.awaiting;
+    for (int a = 0; a < n_aw; a++) {
+        const RbEffectPtrVec *vecs[3] = {
+            &aw_list[a]->pending_repeat_actions,
+            &aw_list[a]->pending_deferred_costs,
+            &aw_list[a]->paused_cmd_keep,
+        };
+        for (int k = 0; k < 3; k++)
+            for (int j = 0; j < vecs[k]->n; j++)
+                if (vecs[k]->v[j] == e) return 1;
+    }
     for (int i = 0; i < g->queue.choice_options_n; i++)
         if (g->queue.choice_options[i] == e) return 1;
-    for (int i = 0; i < g->queue.n_pending_deferred_costs; i++)
-        if (g->queue.pending_deferred_costs[i] == e) return 1;
     for (int i = 0; i < g->n_delayed_gained_effects; i++)
         if (g->delayed_gained_effects[i].effect == e) return 1;
     return 0;
@@ -493,8 +507,9 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
     }
     const AbilityEffect *repeat_actions[RB_MAX_CHILD];
     for(int i=0;i<n;i++) repeat_actions[i]=eff->child[i];
-    /* The repeat list is queue-owned now (Rust awaiting.repeat_actions): the
-       old file-static g_pending_repeat_buf was written and never read. */
+    /* The repeat list is owned by the current resolver's awaiting state now
+       (Rust AbilityResolver.awaiting.repeat_actions): the old file-static
+       g_pending_repeat_buf was written and never read. */
     extern void rb_queue_clear_repeat_actions(GameState *g);
     extern int  rb_queue_extend_repeat_actions(GameState *g, const AbilityEffect *const *actions, int n);
     extern int  rb_queue_feed_repeat(GameState *g, int actor);

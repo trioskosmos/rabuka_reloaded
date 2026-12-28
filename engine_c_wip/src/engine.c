@@ -162,9 +162,16 @@ void rb_mem_note_peaks(const GameState *g) {
     peak(&s_peaks.pend_auto, g->queue.pending.n_auto_options);
     peak(&s_peaks.pend_cost_values, g->queue.pending.n_cost_values);
     peak(&s_peaks.q_uses, g->queue.n_uses);
-    peak(&s_peaks.q_deferred_costs, g->queue.n_pending_deferred_costs);
-    peak(&s_peaks.q_choice_options, g->queue.choice_options_n);
-    peak(&s_peaks.q_repeat_actions, g->queue.pending_repeat_actions_n);
+    {
+        int n_def = 0, n_rep = 0;
+        for (int i = 0; i < g->queue.n_entries && i < RB_QUEUE_DEPTH; i++) {
+            n_def += g->queue.entries[i].resolver.awaiting.pending_deferred_costs.n;
+            n_rep += g->queue.entries[i].resolver.awaiting.pending_repeat_actions.n;
+        }
+        peak(&s_peaks.q_deferred_costs, n_def);
+        peak(&s_peaks.q_choice_options, g->queue.choice_options_n);
+        peak(&s_peaks.q_repeat_actions, n_rep);
+    }
     peak(&s_peaks.pend_desc_len, (int)strlen(g->queue.pending.description));
     peak(&s_peaks.pend_desc_en_len, (int)strlen(g->queue.pending.description_en));
     peak(&s_peaks.pend_desc_ja_len, (int)strlen(g->queue.pending.description_ja));

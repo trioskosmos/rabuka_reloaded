@@ -218,23 +218,15 @@ static void queue_free_effect_vec(AbilityEffect **arr, int *n, int *cap) {
 void rb_queue_clear(RbAbilityQueue *q) {
     if (!q) return;
     rb_queue_uses_free(q);
-    queue_free_effect_vec(q->paused_cmd_keep, &q->n_paused_cmd_keep,
-                          &q->paused_cmd_keep_cap);
-    q->paused_cmd_keep = NULL;
+    /* P2 step 5: paused_cmd_keep / pending_repeat_actions /
+       pending_deferred_costs are owned by each entry's RbResolverState and
+       released by rb_queue_entry_release below. */
     for (int i = 0; i < RB_QUEUE_DEPTH; i++) {
         rb_queue_entry_release(&q->entries[i]);
     }
-    queue_free_effect_vec(q->pending_repeat_actions,
-                          &q->pending_repeat_actions_n,
-                          &q->pending_repeat_actions_cap);
-    q->pending_repeat_actions = NULL;
     queue_free_effect_vec(q->choice_options, &q->choice_options_n,
                           &q->choice_options_cap);
     q->choice_options = NULL;
-    queue_free_effect_vec(q->pending_deferred_costs,
-                          &q->n_pending_deferred_costs,
-                          &q->pending_deferred_costs_cap);
-    q->pending_deferred_costs = NULL;
     q->choice_reprompt_pending = 0;
     /* TOMBSTONE 2026-12-23 (RAM audit): has_pending_reprompt_choice and
        pending_reprompt_choice were deleted from RbAbilityQueue -- they were
@@ -1488,38 +1480,34 @@ int rb_queue_take_pending_actions(GameState *g) {
    points, mirroring the pending_actions ones above. */
 void rb_queue_clear_repeat_actions(GameState *g) {
     if (!g) return;
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!r) return;
+    RbEffectPtrVec *ra = &r->awaiting.pending_repeat_actions;
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[REPEAT_CLEAR] had=%d cur=%d n=%d opt_res=%d\n",
-                g->queue.pending_repeat_actions_n, g->queue.cur, g->queue.n_entries,
+                ra->n, g->queue.cur, g->queue.n_entries,
                 (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
                     ? g->queue.entries[g->queue.cur].optional_cost_result : -9);
-    for (int i = 0; i < g->queue.pending_repeat_actions_n; i++) {
-        if (g->queue.pending_repeat_actions &&
-            g->queue.pending_repeat_actions[i]) {
-            rb_effect_free(g->queue.pending_repeat_actions[i]);
-            g->queue.pending_repeat_actions[i] = NULL;
-        }
-    }
-    g->queue.pending_repeat_actions_n = 0;
+    rb_effectptrvec_clear(ra);
 }
 
 int rb_queue_extend_repeat_actions(GameState *g, const AbilityEffect *const *actions, int n) {
     if (!g || !actions || n <= 0) return 0;
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!r) return 0;
+    RbEffectPtrVec *ra = &r->awaiting.pending_repeat_actions;
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
-        fprintf(stderr, "[REPEAT_EXT] n=%d have=%d\n", n, g->queue.pending_repeat_actions_n);
+        fprintf(stderr, "[REPEAT_EXT] n=%d have=%d\n", n, ra->n);
     int added = 0;
     for (int i = 0; i < n; i++) {
         if (!actions[i]) continue;
-        if (!rb_effect_vec_reserve(&g->queue.pending_repeat_actions,
-                                   &g->queue.pending_repeat_actions_cap,
-                                   g->queue.pending_repeat_actions_n + 1)) {
-            fprintf(stderr, "[ALLOC_FAIL] pending_repeat_actions need=%d\n",
-                    g->queue.pending_repeat_actions_n + 1);
+        if (!rb_effectptrvec_reserve(ra, ra->n + 1)) {
+            fprintf(stderr, "[ALLOC_FAIL] pending_repeat_actions need=%d\n", ra->n + 1);
             break;
         }
         AbilityEffect *c = rb_effect_deep_clone(actions[i]);
         if (!c) continue;
-        g->queue.pending_repeat_actions[g->queue.pending_repeat_actions_n++] = c;
+        ra->v[ra->n++] = c;
         added++;
     }
     return added;
@@ -1584,25 +1572,20 @@ void rb_queue_repark_pending_actions(GameState *g, AbilityEffect *const *actions
    Call ONLY when no choice is pending. */
 void rb_queue_reap_paused_keep(GameState *g) {
     if (!g) return;
-    for (int i = 0; i < g->queue.n_paused_cmd_keep; i++) {
-        if (g->queue.paused_cmd_keep && g->queue.paused_cmd_keep[i]) {
-            rb_effect_free(g->queue.paused_cmd_keep[i]);
-            g->queue.paused_cmd_keep[i] = NULL;
-        }
-    }
-    g->queue.n_paused_cmd_keep = 0;
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) rb_effectptrvec_clear(&r->awaiting.paused_cmd_keep);
 }
 
 static void queue_keep_paused_cmd(GameState *g, AbilityEffect *cmd) {
     if (!cmd) return;
-    if (rb_effect_vec_reserve(&g->queue.paused_cmd_keep,
-                              &g->queue.paused_cmd_keep_cap,
-                              g->queue.n_paused_cmd_keep + 1)) {
-        g->queue.paused_cmd_keep[g->queue.n_paused_cmd_keep++] = cmd;
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!r) return;
+    RbEffectPtrVec *pk = &r->awaiting.paused_cmd_keep;
+    if (rb_effectptrvec_reserve(pk, pk->n + 1)) {
+        pk->v[pk->n++] = cmd;
         return;
     }
-    fprintf(stderr, "[ALLOC_FAIL] paused_cmd_keep need=%d\n",
-            g->queue.n_paused_cmd_keep + 1);
+    fprintf(stderr, "[ALLOC_FAIL] paused_cmd_keep need=%d\n", pk->n + 1);
     /* On allocation failure, prefer a bounded leak over dangling a live prompt. */
 }
 
