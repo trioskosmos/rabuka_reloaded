@@ -87,18 +87,13 @@ void rb_build_choice_result(const RbChoice *ch, int has_card_id, int card_id,
         return;
     case RB_CHOICE_VAR_SELECT_HEART_COLOR:
     case RB_CHOICE_VAR_SELECT_HEART_TYPE:
-        if (n_clamped > 0) {
-            out->kind = (v == RB_CHOICE_VAR_SELECT_HEART_TYPE) ? RB_CR_HEART_TYPE : RB_CR_HEART_COLOR;
-            for (int i = 0; i < n_clamped; i++) out->card_indices[i] = indices[i];
-            out->n_card_indices = n_clamped;
-        } else if (has_card_id) {
-            if (card_id < 0) { out->kind = RB_CR_SKIP; return; }
-            out->kind = (v == RB_CHOICE_VAR_SELECT_HEART_TYPE) ? RB_CR_HEART_TYPE : RB_CR_HEART_COLOR;
-            out->card_indices[0] = card_id;
-            out->n_card_indices = 1;
-        } else {
-            out->kind = RB_CR_SKIP;
-        }
+        /* Rust pick_heart_option (turn/actions/mod.rs:1281) ignores
+           card_indices and reads card_id only, defaulting to option 0; tests
+           answer SelectHeartColor through select_indices, so the indices
+           channel must not override that default. */
+        out->kind = (v == RB_CHOICE_VAR_SELECT_HEART_TYPE) ? RB_CR_HEART_TYPE : RB_CR_HEART_COLOR;
+        out->card_indices[0] = (has_card_id && card_id >= 0) ? card_id : 0;
+        out->n_card_indices = 1;
         return;
     case RB_CHOICE_VAR_SELECT_TARGET:
     default:
