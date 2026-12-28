@@ -679,6 +679,22 @@ static void resolve_gain_resource_targets(GameState *g, int who,
         nc = collect_stage_candidates(g,who,e,exclude_self_id,
                                       (has_sel && nsel_all>0) && !extra_true(e,"same_name"),
                                       cand, RB_MISC_MAX_TARGETS);
+    /* resource.rs:1655-1680, 1916-1926, 2062-2072: the TOP-LEVEL effect
+       field `baton_touch_trigger` intersects the candidate set with the
+       members that arrived by baton touch this turn (for BOTH blade and
+       heart resources). Without it Bouken's heart option landed on an
+       arbitrary Aqours member when no baton touch happened. */
+    if (e && rbe_baton_touch_trigger_int(e) == 1) {
+        int w = 0;
+        for (int i = 0; i < nc; i++) {
+            int cid = cand[i];
+            int arrived = 0;
+            for (int j = 0; j < g->n_baton_touch_arriving_card_ids; j++)
+                if (g->baton_touch_arriving_card_ids[j] == cid) { arrived = 1; break; }
+            if (arrived) cand[w++] = cid;
+        }
+        nc = w;
+    }
 
     /* blade targets */
     if(from_sel){
