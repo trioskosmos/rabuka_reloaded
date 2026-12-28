@@ -86,7 +86,7 @@ regressions, a crash, or a host-gate failure blocks the slice.
 
 ## 2. Current measured state
 
-Last recorded full trace sweep on HEAD `74c3fe3f` (5,999 traces from `traces_v3a`, host AST-only; `report_p2e_v3a`, after trace contract v3-A + P2 continuation-ownership steps 1–5):
+Last recorded full trace sweep on HEAD `c3912026` (5,999 traces from `traces_v3a`, host AST-only; `report_p2f_v3a`, after trace contract v3-A + P2 continuation-ownership steps 1–6; **0 status changes vs `report_p2e_v3a`**, 0 crashes):
 
 | Gate | Recorded result |
 |---|---|
@@ -147,13 +147,24 @@ but neither is an excuse for a parity regression.
 | Priority | Item | Why now | Gate |
 |---|---|---|---|
 | **P1 (landed `7cb197f5`)** | **Trace contract v3-A: hidden-ledger export/import** — `RC` (standing heart recolour conversions), `WI` (wait-immunity members, triggered + constant halves), `AI` (ability invalidations), `SN` (performance snapshots incl. per-colour surplus/total hearts/live requirements), `TE` (temporary-effect revert ledger). Emitted by Rust `canonical_lines_of`, imported authoritatively by C `load_block`, excluded from S-block equality. | Removed 10 false DIVERGED (q353 x3 recolour, Chisato blade expiry, Circle of Love x4 surplus, area-move expiry x2) and 4 DIVERGED→PARTIAL with 0 regressions; deleted C-side save/restore heuristics. Format reused by v3-B. | Full C gate 60/0 + `regen-check` + regenerated trace parity with 0 regressions |
-| **P2 (active; steps 1–5 landed; big rewrite governed by §1.0)** | **REWRITE THE C: single owned continuation model** — delete `activation_keepalive`/`cont_keepalive`/`activation_act`/`entry_keepalive` + `seq_keep`/`custom_keep` pin/GC pools + `rb_game_destroy` alias containment + `queue.choice_options`; replace raw AST-pointer continuations with one owned, serializable resolver value per queue entry; derive resume route from typed choice result. Steps 1–5 landed the field moves; **the actual rewrite is step 6+, not more field moves**. Deliberately kept queue-level: `selected_heart_color` (Rust global channel), `auto_ability` (queue FSM), `last_optional_cost_result` (inline-path fallback). | The real large rewrite left; correctness debt and the prerequisite for v3-B (paused state cannot be serialized while continuations live in cross-call scratch fields). | §1.0: C gate + `regen-check` + parity ratchet; 1–2 root-caused regressions allowed, not per-card patches |
+| **P2 (active; steps 1–6 landed; big rewrite governed by §1.0)** | **REWRITE THE C: single owned continuation model** — `c3912026` (step 6) deleted `activation_keepalive`/`activation_act`/`cont_keepalive` from `GameState` and gave each `RbResolverState` its own `RbResolverTrees` with reset/free/move lifecycle; 0 parity status changes. Next: delete `seq_keep`/`custom_keep` pin/GC pools, `entry_keepalive` ring, `rb_game_destroy` alias containment and `queue.choice_options`; derive resume route from typed choice result. Deliberately kept queue-level: `selected_heart_color` (Rust global channel), `auto_ability` (queue FSM), `last_optional_cost_result` (inline-path fallback). | The real large rewrite left; correctness debt and the prerequisite for v3-B (paused state cannot be serialized while continuations live in cross-call scratch fields). | §1.0: C gate + `regen-check` + parity ratchet; 1–2 root-caused regressions allowed, not per-card patches |
 | **P3** | **Trace contract v3-B: paused queue/resolver/choice state** in `SYNC`/`RESYNC` — turns the 221 prompt-blocked `PARTIAL` traces into verified steps and enables comparing `PD`/`PF` + hidden lines on action blocks. | Only possible after P2 makes the resolver value serializable. | Parity + C gate |
 | **P4** | **Per-card divergence burndown (Waves 2–5)** against the cleaned primitives. | Needs a trustworthy parity baseline, which P1 + P3 provide. | Parity ratchet |
 
 Paused/deferred until they block P2: small fixed-cap swaps (e.g. embedded
 `RB_QUEUE_DEPTH`), extra per-trace debug prints, and single-trace ordering
 archaeology. Do not mix them into the P1/P2 commits.
+
+**P2 step 7 blocker (measured 2026-12-29, reverted to `c3912026`):** replacing
+`seq_keep`/`custom_keep` with a GameState-owned append-only arena of
+`rb_effect_deep_clone` roots deleted the pin/frame/two-pass-GC machinery, but
+`console_shell` aborted in `rb_game_destroy`: `rb_effectptrvec_clear`
+(`resolver.awaiting.pending_deferred_costs` / `pending_repeat_actions` /
+`paused_cmd_keep`) frees pointers that the arena also owns. **Prerequisite
+before retrying:** make all parked `AbilityEffect*` continuation vectors
+non-owning (arena is the single owner), or move those three vectors into the
+arena with one shared ownership rule. Do not reintroduce `seq_keep` /
+`custom_keep` to paper over the conflict.
 
 ### 2.1 Code-quality audit and ranked work order (HEAD `9700e9df`)
 

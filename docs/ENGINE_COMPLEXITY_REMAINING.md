@@ -1,9 +1,10 @@
 # Remaining engine complexity to cut out
 
-Measured on `main` at `74c3fe3f` (full C gate 60/0, `make regen-check` PASSED,
-full parity `report_p2e_v3a` on `traces_v3a`: **5,116 PASS / 185 DIVERGED /
-221 PARTIAL / 477 SETUP_ONLY**, `actions_fail` 264, `ar_mismatch` 16,
-`sync_bad` 15, `checks_fail` 7, `blocked_steps` 442, `resyncs` 709).
+Measured on `main` at `c3912026` (full C gate 60/0, `make regen-check` PASSED,
+full parity `report_p2f_v3a` on `traces_v3a`: **5,116 PASS / 185 DIVERGED /
+221 PARTIAL / 477 SETUP_ONLY**, 0 status changes vs `report_p2e_v3a`, 0 crashes;
+`actions_fail` 264, `ar_mismatch` 16, `sync_bad` 15, `checks_fail` 7,
+`blocked_steps` 442, `resyncs` 709).
 
 This file is the cut list, not a work order duplicate. The canonical plan is
 [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md) — **§1.0 is the binding directive:
@@ -60,12 +61,14 @@ This is trace-contract v3 work, split into two tiers (see
   `cost`/`effect` and parks raw cells in `activation_act`/
   `activation_keepalive` (`engine.c`), while sequential tails are deep-cloned
   into `RbQueueEntry.pending_actions[]` and resolved through a single drain.
-- P2 steps 1–5 (`6790a08f`/`df9f8a16`/`8b661c45`/`cbbd9789`/`74c3fe3f`) moved
-  detached trees to `GameState`, `deferred`/`target_selection_eff`/
-  `choice_result`/`snapshot_requested`/`last_action_result` and the three
-  `RbEffectPtrVec` continuation vectors (`pending_deferred_costs`,
-  `pending_repeat_actions`, `paused_cmd_keep`) onto `RbResolverState`, and
-  `pending_success_replacement_card_id` onto `GameState`. The remaining
+- P2 steps 1–6 (`6790a08f`/`df9f8a16`/`8b661c45`/`cbbd9789`/`74c3fe3f`/
+  `c3912026`) moved detached trees to `GameState`, `deferred`/
+  `target_selection_eff`/`choice_result`/`snapshot_requested`/
+  `last_action_result` and the three `RbEffectPtrVec` continuation vectors
+  (`pending_deferred_costs`, `pending_repeat_actions`, `paused_cmd_keep`) onto
+  `RbResolverState`, `pending_success_replacement_card_id` onto `GameState`,
+  and deleted `activation_keepalive`/`activation_act`/`cont_keepalive` from
+  `GameState` in favour of `RbResolverState.trees`. The remaining
   `queue.*` scratch is `choice_options` (also read by host `match_runner`),
   `selected_heart_color` (Rust's global channel via `prohibition_effects`),
   `auto_ability` (queue FSM), `last_optional_cost_result` (inline-path
@@ -92,6 +95,14 @@ into `resume_eff` across prompt round-trips, so every decoded-tree owner has
 to be propped up by a separate lifeline. Once the continuation itself is an
 owned value on `RbResolverState`, all of those mechanisms disappear together
 and paused state becomes exportable for trace v3-B.
+
+**Step 7 blocker (measured 2026-12-29, reverted):** replacing both pools with
+a GameState-owned arena of deep clones compiles and deletes the pin/frame/GC
+machinery, but `console_shell` aborts at `rb_game_destroy`:
+`rb_effectptrvec_clear` frees `pending_deferred_costs` /
+`pending_repeat_actions` / `paused_cmd_keep` pointers that the arena also
+owns. Make those three vectors non-owning (arena = single owner) before
+retrying the pool deletion.
 
 ## 3. Fixed-capacity arrays still silently bound behaviour
 
