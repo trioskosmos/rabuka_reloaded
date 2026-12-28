@@ -31,14 +31,6 @@
  *      group / characters, not accepted blindly.
  */
 
-/* move.c's twin of Rust effects/move/mod.rs:2494 `finalize_card_movement`. Declared
- * here rather than in rabuka.h because move.c owns it and this file only
- * started calling it once the choice path had to run the real finalizer. */
-void rb_move_finalize_card_movement(GameState *g, int actor,
-                                    const int *moved_cards, int n_moved,
-                                    const char *destination, const char *source,
-                                    const char *state_change, const char *target);
-
 /* The SEAT a discard/waitroom SelectCard names. `target_player_id` is the
  * Choice field Rust's `prompt_card_selection` fills from
  * `effect.action_by` (selection.rs:39-43) and `rb_resolver_handle_select_target`'s
@@ -288,6 +280,7 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
         return 1;
     }
     rb_waitroom_remove_card(&g->p[seat], cid);
+    int stage_placed = 0;
     if (is_stage_dst) {
         extern int rb_move_place_card_with_stage_choice(GameState *g, int actor,
                 int host_cid, const char *player_target, int card_id,
@@ -364,26 +357,31 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
                     cid, seat, dst ? dst : "-");
             return 0;
         }
+        stage_placed = 1;
     } else if (!rb_choice_send_to_dst(g, seat, cid, dst)) {
         rb_waitroom_add(&g->p[seat], cid);
         RB_DEBUG_LOG( "[DISCARD_PLACE_FAILED] cid=%d seat=%d dst='%s' — returned to the waitroom\n",
                 cid, seat, dst ? dst : "-");
         return 0;
     }
-    int moved[1]; moved[0] = cid;
-    /* effects/move/mod.rs:2494-2582 — zone-exit cleanup, `state_change="wait"`,
-     * record_card_movement, recalculate_constants and the placed card's own
-     * 登場. Rust's `Zone::Stage | Zone::EmptyArea | Zone::SameArea` are ONE
-     * dispatch arm (effects/move/mod.rs:2810-2813) and that arm fires the debut
-     * (placement.rs:400-403), so the finalizer is told the canonical "stage"
-     * for all three: without it an appeared member never debuts (N13). */
+    /* Rust effects/move/handlers.rs:749-784 — the select-answer tail. This
+     * path is `execute_selected_cards_from_zone`, NOT `execute_move_cards` and
+     * NOT `finalize_card_movement`: it clears each moved card's modifiers
+     * (no on_cards_left_zones / gained-ability clear), pushes selection.cards
+     * and selection.moved_cards (deduped), applies state_change=="wait" via
+     * set_orientation, and pushes a movement event. It does NOT recalculate
+     * constants (Rust does that at the caller/phase boundary), so the
+     * requires_under_card constant must not be re-applied mid-answer; stage
+     * destinations fire their debut inside place_card_with_stage_choice
+     * (placement.rs:478). */
     const char *fin_dst = (!strcmp(dst, "empty_area") || !strcmp(dst, "same_area")) ? "stage" : dst;
-    rb_move_finalize_card_movement(g, seat, moved, 1, fin_dst, "discard", state_change, target);
-    /* `stage_wait` is the C-only mirror of the orientation modifier
-     * (condition.c:1520-1531 documents that the two are the same fact in Rust).
-     * The modifier alone leaves every C reader of the raw per-slot flag — live.c
-     * :128, dynamic_count.c:168, phase.c:23 — reporting the member as active. */
+    rb_mods_clear_card(&g->mods, cid);
     if (state_change && !strcmp(state_change, "wait")) {
+        rb_mods_set_orientation(&g->mods, cid, "wait");
+        /* `stage_wait` is the C-only mirror of the orientation modifier
+         * (condition.c:1520-1531 documents that the two are the same fact in Rust).
+         * The modifier alone leaves every C reader of the raw per-slot flag — live.c
+         * :128, dynamic_count.c:168, phase.c:23 — reporting the member as active. */
         RbPlayer *P = &g->p[seat];
         for (int i = 0; i < RB_STAGE_SIZE; i++)
             if (P->stage[i] == cid) P->stage_wait[i] = 1;
@@ -403,13 +401,31 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
         if (!seen && g->n_selected_cards < RB_MAX_RECENTLY_MOVED)
             g->selected_cards[g->n_selected_cards++] = cid;
     }
-    /* rb_move_finalize_card_movement above already called
-       rb_record_card_movement, which is the single writer of both
-       g->recently_moved and g->resolution_moved (Rust's
-       Selection.moved_cards / cards_moved_this_turn). Appending again here
-       listed every card TWICE, so Fanfare PL!HS-bp6-031-L's
-       「『みらくらぱーく！』のカードを15枚以上」 counted 14 mirakura as 28
-       and granted 3 blades on the 14<15 gate. */
+    /* handlers.rs:772-783 — push_movement_event(cid, zone, dest, cause_cid,
+     * cause_pid, effect_only=true); rb_record_card_movement is the folded twin
+     * (it also records recently_moved / cards_moved_this_turn). */
+    {
+        int cause_seat = -1;
+        if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
+            const char *pid = g->queue.entries[g->queue.cur].player_id;
+            if (pid && pid[0] == 'p' && (pid[1] == '1' || pid[1] == '2'))
+                cause_seat = pid[1] - '1';
+        }
+        if (cause_seat < 0) cause_seat = 0;
+        rb_record_card_movement(g, cid, rb_zone_id_from_str("discard"),
+                                rb_zone_id_from_str(fin_dst), cause_seat, 1);
+    }
+    /* placement.rs:476-479: a stage destination fires the placed card's own
+     * 登場 inside execute_stage_placement_choices (C's
+     * rb_move_fire_debut_side_effects; C's rb_move_place_card_with_stage_choice
+     * only places). Rust fires it before the tail clear_all_for_card, but in C
+     * the debut resolve may run synchronously, so fire after the clear to keep
+     * the debut's own modifier grants alive. */
+    if (stage_placed) {
+        extern void rb_move_fire_debut_side_effects(GameState *g, int actor, int card_id,
+                                                    const char *target, const char *source);
+        rb_move_fire_debut_side_effects(g, seat, cid, target ? target : "self", "discard");
+    }
     return 1;
 }
 

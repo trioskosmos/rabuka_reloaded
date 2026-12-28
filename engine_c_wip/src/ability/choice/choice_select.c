@@ -1376,8 +1376,28 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
             if (chosen>=0 && chosen<3 && g->p[actor].stage[chosen]!=-1) {
                 int cid = rb_resolver_resume_host(g);
                 g->p[actor].under_cards[chosen].cards[g->p[actor].under_cards[chosen].n++] = cid;
-                g->n_recently_moved=0; if(g->n_recently_moved<RB_MAX_RECENTLY_MOVED) g->recently_moved[g->n_recently_moved++]=cid;
+                /* choice/mod.rs:429-451 — clear_all_for_card, record_card_movement,
+                 * selection.moved_cards (deduped), state_change=="wait" orientation,
+                 * push_movement_event(source_zone -> under_member, effect_only=true),
+                 * then recalculate_constants() (the under-card constant grant is
+                 * live immediately, e.g. PL!S-bp7-005-R＋ ab#1). */
+                rb_mods_clear_card(&g->mods, cid);
                 if(self->n_moved_cards<RB_MAX_RECENTLY_MOVED) self->moved_cards[self->n_moved_cards++]=cid;
+                const char *sc = rb_resolver_move_state(g)[0] ? rb_resolver_move_state(g) : NULL;
+                if (sc && !strcmp(sc, "wait"))
+                    rb_mods_set_orientation(&g->mods, cid, "wait");
+                const char *src_zone = rb_resolver_draw_source(g)[0]
+                                           ? rb_resolver_draw_source(g) : "stage";
+                int cause_seat = -1;
+                if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
+                    const char *pid = g->queue.entries[g->queue.cur].player_id;
+                    if (pid && pid[0] == 'p' && (pid[1] == '1' || pid[1] == '2'))
+                        cause_seat = pid[1] - '1';
+                }
+                if (cause_seat < 0) cause_seat = actor;
+                rb_record_card_movement(g, cid, rb_zone_id_from_str(src_zone),
+                                        RB_ZONEID_UNDER_MEMBER, cause_seat, 1);
+                rb_recalc_constants(g);
             }
             rb_resolver_clear_choice_state(self);
             rb_resolver_resume_pending_actions(self);
