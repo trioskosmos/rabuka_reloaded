@@ -1488,7 +1488,7 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                     cost_ok = rb_pay_cost(g, pl, ab.cost);
                     cost_skipped = rb_cost_optional_skipped(g);
                     if (rb_has_pending_choice(g) && ab.effect) {
-                        g->queue.deferred = ab.effect;
+                        rb_resolver_set_deferred_eff(g, ab.effect);
                         rb_resolver_set_resume_host(g, card);
                         rb_resolver_set_resume_eff(g, ab.effect);
                         /* This inline resolution has NO queue entry, so
@@ -1505,7 +1505,7 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                         }
                         if (rb_ability_debug_enabled())
                             fprintf(stderr, "[DEBUT_COST_PENDING] card=%d deferred=%p eff=%p cur=%d n=%d state=%d\n",
-                                    card, (void *)g->queue.deferred, (void *)ab.effect,
+                                    card, (void *)rb_resolver_deferred_eff(g), (void *)ab.effect,
                                     g->queue.cur, g->queue.n_entries, g->queue.state);
                     }
                 }

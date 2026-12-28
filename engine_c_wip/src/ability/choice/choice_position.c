@@ -1132,7 +1132,7 @@ void rb_clear_pending_choice(GameState *g) {
     memset(&g->queue.pending, 0, sizeof(g->queue.pending));
     g->queue.pending.resume_route = RB_RESUME_DIRECT;
     g->queue.has_pending = 0;
-    g->queue.deferred = NULL;
+    rb_resolver_set_deferred_eff(g, NULL);
     rb_resolver_set_is_select(g, 0);
     /* The stamp, not the split, is what has to become truthful here.
        `state == RB_QUEUE_AWAITING_CHOICE` with `has_pending == 0` says "a choice

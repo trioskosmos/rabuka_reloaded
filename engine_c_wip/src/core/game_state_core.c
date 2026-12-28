@@ -1369,7 +1369,7 @@ void rb_game_destroy(GameState *g) {
     /* Ambiguous queue continuation roots + deferred sub-costs, captured before
        rb_queue_clear memsets the queue. */
     AbilityEffect *ambig[4] = {
-        g->queue.deferred,
+        rb_resolver_deferred_eff(g),
         rb_resolver_resume_eff(g),
         rb_resolver_after_look(g),
         g->queue.target_selection_eff,

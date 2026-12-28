@@ -1918,8 +1918,11 @@ static int h_choose_target_player(GameState *g, int actor, const AbilityEffect *
        from, with the chosen target propagated by rb_set_chosen_target.
        Without it the steps (PL!N-bp3-010-P's discard->deck_bottom move)
        were unreachable: resume found no continuation effect. */
-    g->queue.deferred = rb_effect_deep_clone(e);
-    rb_resolver_set_resume_eff(g, g->queue.deferred);
+    {
+        AbilityEffect *def = rb_effect_deep_clone(e);
+        rb_resolver_set_deferred_eff(g, def);
+        rb_resolver_set_resume_eff(g, def);
+    }
     rb_emit_choice(g,actor,RB_CHOICE_SELECT_TARGET,NULL,NULL,1,
                    0,"self_or_opponent");   /* selection.rs:226 `allow_skip: false` */
     rb_choice_set_bilingual_descriptions(&g->queue.pending,

@@ -134,8 +134,8 @@ static void ap_check_slots(const AbilityEffect *root)
         if (ap_g->queue.paused_cmd_keep &&
             (s = ap_g->queue.paused_cmd_keep[i]) && subtree_contains(root, s))
             ap_report("queue.paused_cmd_keep", s, root);
-    if ((s = ap_g->queue.deferred) && subtree_contains(root, s))
-        ap_report("queue.deferred", s, root);
+    if ((s = rb_resolver_deferred_eff(ap_g)) && subtree_contains(root, s))
+        ap_report("resolver.deferred_eff", s, root);
 }
 
 /* ── subtree membership, mirroring rb_effect_free's release set ─────────── */

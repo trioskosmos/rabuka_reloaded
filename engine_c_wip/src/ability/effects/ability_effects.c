@@ -106,7 +106,7 @@ int rb_translated_execute_gain_ability_effect(GameState *g, int actor,
                 /* Re-apply this effect after the pick: generic SelectCard
                    resume publishes selected_cards and re-runs queue.deferred. */
                 rb_resolver_set_resume_eff(g, effect);
-                g->queue.deferred = effect;
+                rb_resolver_set_deferred_eff(g, effect);
                 rb_resolver_set_actor(g, actor);
                 rb_resolver_set_resume_host(g, host_cid);
                 return 1;
@@ -352,7 +352,7 @@ int rb_translated_execute_invalidate_ability(GameState *g, int actor,
         /* Re-apply this effect after the pick (generic SelectCard resume
            publishes the pick and re-runs queue.deferred). */
         rb_resolver_set_resume_eff(g, effect);
-        g->queue.deferred = effect;
+        rb_resolver_set_deferred_eff(g, effect);
         rb_resolver_set_actor(g, actor);
         rb_resolver_set_resume_host(g, g->activating_card);
         return 1;

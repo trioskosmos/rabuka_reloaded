@@ -258,7 +258,7 @@ static void choice_answer_select_card(RbAnswerCtx *c)
                 g->queue.entries[g->queue.cur].cost_paid,
                 g->queue.entries[g->queue.cur].effect_started,
                 rb_has_pending_choice(g));
-    if (rb_has_pending_choice(g) && def) g->queue.deferred = def;
+    if (rb_has_pending_choice(g) && def) rb_resolver_set_deferred_eff(g, def);
     if (!was_skip && target_selection_eff && !rb_has_pending_choice(g)) {
         /* Rust misc.rs:1412-1413: the effect parked for a target-selection prompt
            is the effect with target_count REMOVED, so re-running it applies the
@@ -307,7 +307,7 @@ static void choice_answer_select_card(RbAnswerCtx *c)
     if (!was_skip) {
         extern int rb_finish_sequential_cost(GameState *g);
         rb_finish_sequential_cost(g);
-        if (rb_has_pending_choice(g) && def) g->queue.deferred = def;
+        if (rb_has_pending_choice(g) && def) rb_resolver_set_deferred_eff(g, def);
     }
     if (!was_skip && def && !rev && !cost_hand && !rb_has_pending_choice(g)) {
         RB_DEBUG_LOG( "[RESUME_EXEC] def=%p action=%s is_cost=%d host=%d entry_actor=%d activating=%d pid='%s' cpid='%s'\n",
@@ -413,7 +413,7 @@ static void choice_answer_select_card(RbAnswerCtx *c)
            (ability_effects.c), and leaving it there re-entered the effect and
            re-opened the target prompt after the decline (Q315-style optional
            stage picks). Rust handle_general_skip clears pending_actions. */
-        g->queue.deferred = NULL;
+        rb_resolver_set_deferred_eff(g, NULL);
     }
     /* choice.rs:277-286 finish_sequential_cost — on the FIRST leg of a
        half-paid SequentialCost, pay the remaining sub-costs BEFORE
@@ -582,7 +582,7 @@ static void choice_answer_select_target(RbAnswerCtx *c)
        dropped: parity_state_per_card D (鬼塚夏美) never waited the
        opponent. Rust keeps it in the resolver across the prompt
        (resolver.rs:1615-1617 returns with awaiting.choice set). */
-    if (rb_has_pending_choice(g) && def) g->queue.deferred = def;
+    if (rb_has_pending_choice(g) && def) rb_resolver_set_deferred_eff(g, def);
     /* gates.rs:195-213 `optional_cost_skip_gate` is a POST_COST gate:
        when the optional cost was DECLINED the resolution stops before
        the ability's effect. The pay/skip prompt's own option order is
@@ -1403,7 +1403,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
     int host = rb_resolver_resume_host(g);
     int replacement_actor = rb_resolver_actor(g);
     /* Capture the deferred effect BEFORE clearing the queue (clearing nulls it). */
-    AbilityEffect *def = g->queue.deferred;
+    AbilityEffect *def = rb_resolver_deferred_eff(g);
     AbilityEffect *target_selection_eff = g->queue.target_selection_eff;
     RB_DEBUG_LOG( "[RESUME_CAPTURE] def=%p target=%p eff=%p host=%d rmode=%d cur=%d n=%d state=%d pending=%d\n",
             (void *)def, (void *)target_selection_eff, (void *)eff, host, mode,

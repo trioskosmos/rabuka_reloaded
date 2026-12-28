@@ -401,6 +401,14 @@ void rb_resolver_set_resume_eff(GameState *g, AbilityEffect *eff) {
     RbResolverState *r = rb_cur_resolver(g);
     if (r) r->in_flight.resume_eff = eff;
 }
+AbilityEffect *rb_resolver_deferred_eff(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->in_flight.deferred_eff : NULL;
+}
+void rb_resolver_set_deferred_eff(GameState *g, AbilityEffect *eff) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->in_flight.deferred_eff = eff;
+}
 int rb_resolver_resume_host(const GameState *g) {
     RbResolverState *r = rb_cur_resolver((GameState *)g);
     return r ? r->in_flight.resume_host : 0;
@@ -1592,7 +1600,7 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
                (engine.c:1236-1238): the answer path re-runs queue.deferred
                when a non-cost prompt is answered. */
             if (!(cur >= 0 && cur < g->queue.n_entries) && ab->effect) {
-                g->queue.deferred = ab->effect;
+                rb_resolver_set_deferred_eff(g, ab->effect);
                 rb_resolver_set_resume_host(g, host_cid);
                 rb_resolver_set_resume_eff(g, ab->effect);
             }
@@ -1620,8 +1628,8 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
            there): with no entry owning the ability, the effect has no other
            owner across the prompt round trip. */
         if (!(cur >= 0 && cur < g->queue.n_entries) && ab->effect &&
-            !g->queue.deferred) {
-            g->queue.deferred = ab->effect;
+            !rb_resolver_deferred_eff(g)) {
+            rb_resolver_set_deferred_eff(g, ab->effect);
             rb_resolver_set_resume_host(g, host_cid);
             rb_resolver_set_resume_eff(g, ab->effect);
         }

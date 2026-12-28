@@ -888,9 +888,9 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
            ability's EFFECT in queue.deferred (engine.c:1027-1034) because it
            has no queue entry to re-drive; after the cost's target prompt is
            answered that effect is the remaining resolution and must run here. */
-        if (!rb_has_pending_choice(g) && g->queue.deferred) {
-            AbilityEffect *d = g->queue.deferred;
-            g->queue.deferred = NULL;
+        if (!rb_has_pending_choice(g) && rb_resolver_deferred_eff(g)) {
+            AbilityEffect *d = rb_resolver_deferred_eff(g);
+            rb_resolver_set_deferred_eff(g, NULL);
             int host2 = rb_resolver_resume_host(g);
             /* Rust publishes `gs.activating_card` for the WHOLE resolution
                (resolver.rs:1317); the C restores it when the activation frame
@@ -925,7 +925,7 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
                the effects involving it are ignored. */
             if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 RB_DEBUG_LOG( "[STAGE_SKIP] target='%s' deferred=%p pend_n=%d n_sel=%d\n",
-                        g->queue.pending.target, (void *)g->queue.deferred,
+                        g->queue.pending.target, (void *)rb_resolver_deferred_eff(g),
                         (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
                             ? g->queue.entries[g->queue.cur].pending_actions_n : -1,
                         self->n_selected_cards);

@@ -1388,7 +1388,7 @@ static int queue_resolve_continuation_effects(const GameState *g, AbilityEffect 
             if (rb_resolver_resume_eff(g)->child[i]) out[n++] = rb_resolver_resume_eff(g)->child[i];
         }
     }
-    if (n < max_out && g->queue.deferred) out[n++] = g->queue.deferred;
+    if (n < max_out && rb_resolver_deferred_eff(g)) out[n++] = rb_resolver_deferred_eff(g);
     return n;
 }
 

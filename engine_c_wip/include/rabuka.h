@@ -1797,6 +1797,11 @@ typedef struct RbResolverInFlight {
     int     spawn_target;
     int8_t  discard_order_any;
     AbilityEffect *resume_eff;
+    /* Pending effect continuation (was RbAbilityQueue.deferred, shared queue
+       scratch): the effect re-run when the open prompt closes on the inline
+       activation path. Lives on the owning resolver like resume_eff so two
+       nested prompts cannot overwrite each other. */
+    AbilityEffect *deferred_eff;
     int     resume_host;
 } RbResolverInFlight;
 
@@ -1948,6 +1953,8 @@ int                rb_resolver_actor(const struct GameState *g);
 void               rb_resolver_set_actor(struct GameState *g, int actor);
 AbilityEffect     *rb_resolver_resume_eff(const struct GameState *g);
 void               rb_resolver_set_resume_eff(struct GameState *g, AbilityEffect *eff);
+AbilityEffect     *rb_resolver_deferred_eff(const struct GameState *g);
+void               rb_resolver_set_deferred_eff(struct GameState *g, AbilityEffect *eff);
 int                rb_resolver_resume_host(const struct GameState *g);
 void               rb_resolver_set_resume_host(struct GameState *g, int host);
 
@@ -2229,7 +2236,8 @@ typedef struct {
     int      has_pending;      /* 1 if choice is waiting for player input */
     int      snapshot_requested;
     int      actor;            /* player who must answer (0/1) */
-    AbilityEffect *deferred;   /* sequential remainder after pay_skip gate */
+    /* deferred effect continuation moved into RbResolverState.in_flight
+       (rb_resolver_deferred_eff / rb_resolver_set_deferred_eff). */
     RbQueueEntry entries[RB_QUEUE_DEPTH];
     int      n_entries;
     int      pending_actions_n;    /* count of pending sequential actions */

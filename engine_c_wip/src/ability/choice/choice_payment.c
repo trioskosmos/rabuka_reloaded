@@ -116,7 +116,7 @@ the entry's OWN `pending_actions` (queue.rs:532-536 `set_pending_actions`
 static void choice_stop_decline_drop_continuation(GameState *g)
 {
     if (!g) return;
-    g->queue.deferred = NULL;
+    rb_resolver_set_deferred_eff(g, NULL);
     /* Rust skip_optional_cost (handlers.rs:2184) `entry.pending_actions.clear()`:
        now that sequential/wrapper tails live ONLY in entry.pending_actions (the
        raw resume_parent slot is deleted), the stop must clear those owned

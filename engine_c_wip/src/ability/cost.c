@@ -2711,7 +2711,7 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
                 if (g->activation_act && g->activation_act->n_child >= 2)
                     follow = g->activation_act->child[1];
                 if (!follow) follow = rb_resolver_resume_eff(g);
-                if (!follow) follow = g->queue.deferred;
+                if (!follow) follow = rb_resolver_deferred_eff(g);
                 effect_uses_selected = follow && effect_uses_selected_cards(follow);
             }
             for (int i = 0; i < n_ids; i++) {

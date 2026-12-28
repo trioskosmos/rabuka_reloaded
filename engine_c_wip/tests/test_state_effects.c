@@ -147,8 +147,8 @@ static    GameState g;
     rb_resume_with_choice(&g, 0);
     CHECK(g.queue.has_pending && g.queue.pending.count == 1,
           "energy state fixed-count selection reprompts for the remainder");
-    rb_effect_free(g.queue.deferred);
-    g.queue.deferred = NULL;
+    rb_effect_free(rb_resolver_deferred_eff(&g));
+    rb_resolver_set_deferred_eff(&g, NULL);
     g.queue.has_pending = 0;
     g.n_selected_cards = 0;
     g.selected_cards[g.n_selected_cards++] = energy[0];
