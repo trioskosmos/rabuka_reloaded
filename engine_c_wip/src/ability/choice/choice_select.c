@@ -1028,7 +1028,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
          * player paid 17 for a 2-card cost. */
         {
             const AbilityEffect *cost = rb_entry_cost(g);
-            int same_unit = choice_cost_flag(cost, "same_unit_name", 0);
+            int same_unit = rbe_same_unit_name_bool(cost);
             int prompt_count = g->queue.pending.count;   /* choice.rs:1031 ctx.count */
             int moved_now = self->n_moved_cards - moved_before;
             if (same_unit && prompt_count > 0 && moved_now == prompt_count) {
@@ -1187,7 +1187,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
              * When the pool is empty Rust's `fi` is None and the re-prompt is
              * UNFILTERED, so that case passes NULL too — see below. */
             const AbilityEffect *fcost = rb_entry_cost(g);
-            int fc_same_unit = choice_cost_flag(fcost, "same_unit_name", 0);
+            int fc_same_unit = rbe_same_unit_name_bool(fcost);
 #ifdef RB_PROFILE_TIGHT
             RB_TIGHT_HEAP_ARRAY(int, fc_idxs, RB_MAX_ZONE);
             if (!fc_idxs) return 1;

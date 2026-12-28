@@ -169,13 +169,6 @@ void rb_record_cost_paid(GameState *g) {
         g->cards_paid_cost_this_turn[g->n_cards_paid_cost_this_turn++] = cid;
 }
 
-/* ── effect-field helpers (mirrors AbilityEffect::*_any() getters) ── */
-static int eff_bool(const AbilityEffect *e, const char *k, int dflt) {
-    const char *v = rb_effect_extra(e, k);
-    if (!v || !*v) return dflt;
-    return !strcmp(v, "true") || !strcmp(v, "1");
-}
-
 /* ── cost_card_type_any -- Rust `cost.card_type_any()` ────────────────────────
    `card_type` is a TYPED field, not a raw string. Rust:
      effect_decoder_gen.rs `"card_type" => { ek.card_type = bc.read_card_type_value(); .. }`
@@ -898,7 +891,7 @@ static int execute_move_cards(GameState *g, int actor, const AbilityEffect *cost
            起動 paid the first member instead -- measured: PL!S-bp6-008-R removed
            the PL!N-PR-033-PR watcher standing left of it, so the watcher's
            appearance draw never fired. */
-        int self_cost = eff_bool(cost, "self_cost", 0);
+        int self_cost = rbe_self_cost_bool(cost);
         extern int rb_player_remove_member_from_stage_with_recycling(GameState *g, int pl, int index);
         for (int i = 0; i < RB_STAGE_SIZE && moved < count; i++) {
             if (P->stage[i] != RB_EMPTY_SLOT) {
@@ -964,7 +957,7 @@ static int execute_move_cards(GameState *g, int actor, const AbilityEffect *cost
                bp08_sections/maki_test.rs:48-70 expects Maki at the bottom).
                Swapping the activating card to the bag end lets the generic
                loop below place it with the shared destination ladder. */
-            if (eff_bool(cost, "self_cost", 0)) {
+            if (rbe_self_cost_bool(cost)) {
                 int act = cost_self_activating_card(g);
                 int pos = -1;
                 for (int i = 0; i < src_bag->n; i++)
@@ -989,7 +982,7 @@ static int execute_move_cards(GameState *g, int actor, const AbilityEffect *cost
                from the tail in descending index order. */
             {
                 const char *po = rbe_placement_order_str(cost);
-                int any_num = eff_bool(cost, "any_number", 0);
+                int any_num = rbe_any_number_bool(cost);
                 int deck_dst = !strcmp(dst, "deck") || !strcmp(dst, "deck_top") ||
                                !strcmp(dst, "deck_bottom");
                 int discard_src = !strcmp(src, "discard") || !strcmp(src, "waitroom");
@@ -1004,7 +997,7 @@ static int execute_move_cards(GameState *g, int actor, const AbilityEffect *cost
                     memset(&view, 0, sizeof(view));
                     rb_effect_set_source_str(&view, "discard");
                     rb_effect_set_dest_str(&view, dst);
-                    rb_effect_append_extra_borrowed(&view, "placement_order", "any_order");
+                    rbe_placement_order_set_borrowed(&view, "any_order");
                     extern int rb_move_maybe_prompt_deck_order(GameState *g, int actor,
                                                                const AbilityEffect *e,
                                                                const int *taken,
@@ -1171,10 +1164,10 @@ static int validate_leaf_cost_for(const GameState *g, int actor,
         /* handlers.rs:477-510: only a MANDATORY fixed-count hand reveal can be
            refused up front. Optional / max / any_number / count-less / self
            reveals resolve at pay time (auto-decline or count-0 choice). */
-        int optional = cost->is_optional || eff_bool(cost, "optional", 0);
-        int is_max = eff_bool(cost, "max", 0);
-        int any_number = eff_bool(cost, "any_number", 0);
-        int self_cost = eff_bool(cost, "self_cost", 0);
+        int optional = cost->is_optional || rbe_optional_bool(cost);
+        int is_max = rbe_max_bool(cost);
+        int any_number = rbe_any_number_bool(cost);
+        int self_cost = rbe_self_cost_bool(cost);
         const char *source = rb_effect_source_str(cost);
         if (optional || is_max || any_number || self_cost || cost->count < 0 ||
             !source || strcmp(source, "hand") != 0)
@@ -1269,10 +1262,10 @@ static int validate_leaf_cost_for(const GameState *g, int actor,
         const char *sc = rbe_state_change_str(cost);
         if (sc && !strcmp(sc, "wait")) {
             const char *target = cost->target ? cost->target : "self";
-            int exclude_self = eff_bool(cost, "exclude_self", 0);
+            int exclude_self = rbe_exclude_self_bool(cost);
             const char *card_type = cost_card_type_any(cost);
             const char *group_names = rbe_group_names_str(cost);
-            int self_cost = eff_bool(cost, "self_cost", 0);
+            int self_cost = rbe_self_cost_bool(cost);
             int pos[RB_STAGE_SIZE];
             /* handlers.rs:65/207 -- get_change_state_candidates resolves
                `cost.target` through the same resolve_cost_player (owner of
@@ -1357,19 +1350,19 @@ static int choice_cost_branch_payable(const GameState *g,
     if (a && !strcmp(a, "change_state")) {
         const char *sc = rbe_state_change_str(branch);
         if (sc && !strcmp(sc, "wait")) {
-            if (eff_bool(branch, "self_cost", 0)) {
+            if (rbe_self_cost_bool(branch)) {
                 if (activating_card < 0 || activating_card >= RB_MAX_CARD_IDS) return 0;
                 const char *ori = rb_mods_get_orientation((RbMods *)&g->mods, activating_card);
                 return !(ori && !strcmp(ori, "wait"));
             }
             const char *target = branch->target ? branch->target : "self";
             int ctpl = cost_resolve_player_seat(g, target, activating_card, -1);
-            int exclude_self = eff_bool(branch, "exclude_self", 0) || self_pre_waited;
+            int exclude_self = rbe_exclude_self_bool(branch) || self_pre_waited;
             int pos[RB_STAGE_SIZE];
             int n = get_change_state_candidates_for(
                 g, ctpl, target, cost_card_type_any(branch), rbe_group_names_str(branch),
                 exclude_self, 0, 1, "active", activating_card, pos, RB_STAGE_SIZE);
-            int is_exact = !eff_bool(branch, "max", 0) && !eff_bool(branch, "any_number", 0);
+            int is_exact = !rbe_max_bool(branch) && !rbe_any_number_bool(branch);
             int count = branch->count > 0 ? branch->count : 1;
             return is_exact ? (n >= count) : (n > 0);
         }
@@ -1404,8 +1397,8 @@ static int validate_mandatory_cost_inner(const GameState *g, int actor,
                                          const AbilityEffect *cost,
                                          int activating_card, int self_pre_waited) {
     if (!cost) return 1;
-    if (cost->is_optional || eff_bool(cost, "any_number", 0) ||
-        eff_bool(cost, "max", 0))
+    if (cost->is_optional || rbe_any_number_bool(cost) ||
+        rbe_max_bool(cost))
         return 1;
     if (cost_is_sequential(cost)) {
         int pre_waited = self_pre_waited;
@@ -1416,7 +1409,7 @@ static int validate_mandatory_cost_inner(const GameState *g, int actor,
                 return 0;
             if (sub && rb_effect_action_str(sub) && rb_effect_action_type(sub) == RB_ACTION_CHANGE_STATE) {
                 const char *sc = rbe_state_change_str(sub);
-                if (sc && !strcmp(sc, "wait") && eff_bool(sub, "self_cost", 0))
+                if (sc && !strcmp(sc, "wait") && rbe_self_cost_bool(sub))
                     pre_waited = 1;
             }
         }
@@ -1455,8 +1448,8 @@ static int validate_mandatory_cost(const GameState *g, int actor,
 int rb_check_mandatory_activation_cost(const GameState *g, int actor,
                                        const AbilityEffect *cost) {
     if (!g || !cost) return 1;
-    if (cost->is_optional || eff_bool(cost, "any_number", 0) ||
-        eff_bool(cost, "max", 0))
+    if (cost->is_optional || rbe_any_number_bool(cost) ||
+        rbe_max_bool(cost))
         return 1;
     if (cost_is_sequential(cost)) {
         for (int i = 0; i < cost->n_child; i++)
@@ -1743,7 +1736,7 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[PAY_MC] src='%s' count=%d hand=%d optional=%d\n",
                 source, cost->count, g->p[actor].hand.n, cost->is_optional);
-    int is_any_number = eff_bool(cost, "any_number", 0);
+    int is_any_number = rbe_any_number_bool(cost);
     /* handlers.rs:786 `let count = cost.count.unwrap_or(1) as usize;`
        `unwrap_or(1)` supplies the default ONLY when the field is ABSENT, so an
        explicit Some(0) survives as 0. In the C the absent sentinel is -1
@@ -1768,15 +1761,15 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
     int tp = rb_resolve_target_player(g, target);
     int tpl = (tp >= 0) ? tp : actor;
     RbPlayer *P = &g->p[tpl];
-    int same_unit = eff_bool(cost, "same_unit_name", 0);
+    int same_unit = rbe_same_unit_name_bool(cost);
     int is_from_hand = !strcmp(source, "hand") && !same_unit;
-    int is_all = eff_bool(cost, "all", 0);
+    int is_all = rbe_all_bool(cost);
     /* 「このカードを手札から控え室に置く」 — a mandatory, fixed-count
        self-discard. Rust handlers.rs:776-780 computes exactly this and
        handlers.rs:800-820 then SKIPS the hand-selection offer for it, so no
        prompt is opened and the activating card itself is paid
        (engine/src/ability/move_cards.rs:958-982). */
-    int hand_self_cost = is_from_hand && eff_bool(cost, "self_cost", 0) &&
+    int hand_self_cost = is_from_hand && rbe_self_cost_bool(cost) &&
                          !optional && !is_any_number;
     int is_activation = cost_is_activation_context(g);
 
@@ -2054,7 +2047,7 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
         }
 
         int effective_count = is_any_number ? 0 : count;
-        int max_str = is_any_number ? (eff_bool(cost, "max", 0) ? (count < n_matching ? count : n_matching) : n_matching) : n_matching;
+        int max_str = is_any_number ? (rbe_max_bool(cost) ? (count < n_matching ? count : n_matching) : n_matching) : n_matching;
 
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_ARRAY(char, desc, 256);
@@ -2243,10 +2236,10 @@ static int pay_cost_change_state(GameState *g, int actor, const AbilityEffect *c
     const char *target = cost->target ? cost->target : "self";
     int optional = cost->is_optional;
     int count = cost->count > 0 ? cost->count : 1;
-    int exclude_self = eff_bool(cost, "exclude_self", 0);
+    int exclude_self = rbe_exclude_self_bool(cost);
     const char *card_type = cost_card_type_any(cost);
     const char *group_names = rbe_group_names_str(cost);
-    int self_cost = eff_bool(cost, "self_cost", 0);
+    int self_cost = rbe_self_cost_bool(cost);
     int tp = rb_resolve_target_player(g, target);
     int tpl = (tp >= 0) ? tp : actor;
     int is_activation = cost_is_activation_context(g);
@@ -2535,11 +2528,11 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
         }
         const char *target = cost->target ? cost->target : "self";
         int optional = cost->is_optional;
-        int any_number = eff_bool(cost, "any_number", 0);
+        int any_number = rbe_any_number_bool(cost);
         /* handlers.rs:1811-1822 — 「EをNつまで支払ってもよい」 (max: true,
            capped) is routed through the same one-by-one active-energy menu as
            any_number, not through the pay/skip gate that can only tap one. */
-        int capped = eff_bool(cost, "max", 0);
+        int capped = rbe_max_bool(cost);
         int tp = rb_resolve_target_player(g, target);
         int tpl = (tp >= 0) ? tp : actor;
         RbPlayer *P = &g->p[tpl];
@@ -2644,8 +2637,8 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
         RbPlayer *P = &g->p[tpl];
         int card_ids[RB_MAX_HAND];
         int n_ids = 0;
-        int optional = eff_bool(cost, "optional", 0);
-        int self_reveal = eff_bool(cost, "self_cost", 0);
+        int optional = rbe_optional_bool(cost);
+        int self_reveal = rbe_self_cost_bool(cost);
 
         /* Hoisted out of the hand block so the PROMPT can carry them
            (handlers.rs:1306 `.cost_values(...)`). */
@@ -3166,10 +3159,10 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
         const char *cs_state = rbe_state_change_str(cost);
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[OPT_WAIT] cs_state='%s' self_cost=%d activating=%d\n",
-                    cs_state ? cs_state : "-", eff_bool(cost, "self_cost", 0),
+                    cs_state ? cs_state : "-", rbe_self_cost_bool(cost),
                     g->activating_card);
         if (cs_state && !strcmp(cs_state, "wait")) {
-            if (eff_bool(cost, "self_cost", 0)) {
+            if (rbe_self_cost_bool(cost)) {
                 /* handlers.rs:1492-1514 — Q159: the member must be on stage;
                    Q137 / Rule 1.3.2.1: an already-waited member is left alone
                    (the act itself does not happen, so no error either). */
@@ -3206,7 +3199,7 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
                 int tp = rb_resolve_target_player(g, tgt);
                 int tpl = (tp >= 0) ? tp : actor;
                 int ccount = rb_effect_count_or(cost, 1);
-                int exclude_self = eff_bool(cost, "exclude_self", 0);
+                int exclude_self = rbe_exclude_self_bool(cost);
                 const char *c_card_type = cost_card_type_any(cost);
                 const char *c_groups = rbe_group_names_str(cost);
                 int pos[RB_STAGE_SIZE];
@@ -3281,9 +3274,7 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
             /* The extra_kv "optional" is a SECOND spelling h_pay_energy reads
                (effects/misc.c); point it at a false literal if present, so the
                committed payment cannot re-open the gate it just answered. */
-            static const char k_false[] = "false";
-            { int opt_slot = rb_effect_extra_slot(&committed, "optional");
-              if (opt_slot >= 0) rb_effect_set_extra_value_borrowed(&committed, opt_slot, k_false); }
+            { if (rbe_optional_has(&committed)) rbe_optional_set(&committed, "false"); }
             if (!pay_cost_move_cards(g, actor, &committed)) return 0;
             if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
                 g->queue.entries[g->queue.cur].cost_paid = 1;
@@ -3302,7 +3293,7 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
             for (int i = 0; i < cost->n_child; i++) {
                 const AbilityEffect *sub = cost->child[i];
                 const char *sc = sub ? rbe_state_change_str(sub) : NULL;
-                if (sub && sc && !strcmp(sc, "wait") && eff_bool(sub, "self_cost", 0)) {
+                if (sub && sc && !strcmp(sc, "wait") && rbe_self_cost_bool(sub)) {
                     int self_id = g->activating_card;
                     if (self_id >= 0)
                         rb_set_orientation(g, self_id, "wait");
@@ -3529,12 +3520,6 @@ int rb_pay_cost_change_state(GameState *g, int actor, const AbilityEffect *cost,
    cost to determine the total cost of playing the card (multiple reductions
    may be applied in any order). */
 
-static int cr_eff_int(const AbilityEffect *e, const char *k, int dflt) {
-    const char *v = rb_effect_extra(e, k);
-    if (!v || !*v) return dflt;
-    return atoi(v);
-}
-
 static const AbilityEffect *cr_find_modify_cost(const AbilityEffect *e,
                                                 const char *op, const char *loc) {
     if (!e) return NULL;
@@ -3623,7 +3608,7 @@ static int cr_per_unit_reduction(const AbilityEffect *e, const GameState *g,
     int per_unit_count = e->per_unit_count > 0 ? e->per_unit_count : 1;
     int exclude_self = rbe_exclude_self_int(e) == 1;
     int effective = exclude_self ? (raw_count > 0 ? raw_count - 1 : 0) : raw_count;
-    int value = cr_eff_int(e, "value", 1);
+    int value = rbe_value_atoi(e, 1);
     return (effective / per_unit_count) * value;
 }
 
@@ -3724,7 +3709,7 @@ static int cr_scan_one_effect(int src_card_id, const AbilityEffect *eff, int tar
         rb_card_num_abilities((uint32_t)target_id) > 0)
         return -1;
     if (cr_per_unit(eff)) return cr_per_unit_reduction(eff, g, actor, hand_count);
-    return cr_eff_int(eff, "value", 1);
+    return rbe_value_atoi(eff, 1);
 }
 
 static int cr_scan_one_effect_source(int src_card_id, int target_id,
@@ -3763,7 +3748,7 @@ static int cr_calc_reduction(const GameState *g, int actor, int card_id,
                 if (cr_per_unit(mc))
                     cost_reduction = cr_per_unit_reduction(mc, g, actor, hand_count);
                 else {
-                    int v = cr_eff_int(mc, "value", 1);
+                    int v = rbe_value_atoi(mc, 1);
                     if (v > cost_reduction) cost_reduction = v;
                 }
             }

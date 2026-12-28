@@ -153,19 +153,6 @@ void rb_rules_forget(GameState *g)
    1. Small local helpers
    ========================================================================== */
 
-static int r_extra_bool(const AbilityEffect *e, const char *key, int dflt)
-{
-    const char *v = rb_effect_extra(e, key);
-    if (!v) return dflt;
-    return (!strcmp(v, "true") || !strcmp(v, "1"));
-}
-
-static const char *r_either(const AbilityEffect *e, const char *a, const char *b)
-{
-    const char *v = rb_effect_extra(e, a);
-    return v ? v : rb_effect_extra(e, b);
-}
-
 /* Does card_id match ANY comma-separated group name? An absent/empty list
    constrains nothing (Rust's empty Vec short-circuits). */
 static int r_group_csv_matches(int card_id, const char *csv)
@@ -230,7 +217,7 @@ int rb_rules_per_card_choice_qualifying(GameState *g, int actor, const AbilityEf
     if (!g || !e) return 0;
     int pl = rb_resolve_target_player(g, rb_effect_target_name(e));
     if (pl < 0 || pl > 1) return 0;
-    const char *zone = r_either(e, "location", "per_unit_type");
+    const char *zone = RBE_ANY_STR_2(e, location, per_unit_type);
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_VAR(RbCardFilter, cf_heap);
     if (!cf_heap) return 0;
@@ -253,7 +240,7 @@ int rb_rules_per_card_choice_qualifying(GameState *g, int actor, const AbilityEf
 int rb_rules_per_card_choice_repeats(GameState *g, int actor, const AbilityEffect *e)
 {
     if (!g || !e) return 0;
-    if (!r_extra_bool(e, "per_unit", 0) && !e->per_unit) return 0;
+    if (!rbe_per_unit_bool(e) && !e->per_unit) return 0;
     int qualifying = rb_rules_per_card_choice_qualifying(g, actor, e);
     int per = e->per_unit_count > 0 ? e->per_unit_count : 1;
     if (per < 1) per = 1;
@@ -294,7 +281,7 @@ void rb_rules_execute_perform_yell(GameState *g, int actor, const AbilityEffect 
 {
     if (!g || !e) return;
     int count;
-    if (r_extra_bool(e, "per_unit", 0) || e->per_unit) {
+    if (rbe_per_unit_bool(e) || e->per_unit) {
         int divisor = e->per_unit_count > 0 ? e->per_unit_count : 1;
         if (divisor < 1) divisor = 1;
         const char *pus = rbe_per_unit_source_str(e);
@@ -367,7 +354,7 @@ void rb_rules_execute_perform_yell(GameState *g, int actor, const AbilityEffect 
        `operation == Add ? false : gs.re_yell_occurred`. */
     int is_replace;
     {
-        const char *op = r_either(e, "operation", "effect_type");
+        const char *op = RBE_ANY_STR_2(e, operation, effect_type);
         if (op && !strcmp(op, "add")) is_replace = 0;
         else is_replace = g->re_yell_occurred ? 1 : 0;
     }
@@ -452,7 +439,7 @@ int rb_rules_register_replacement_effect(GameState *g, const AbilityEffect *e)
     const char *effect_type = rbe_effect_type_str(e);
     if (!effect_type || strcmp(effect_type, "replacement")) return 0;
     const char *original_event = rbe_replaces_event_str(e);
-    int is_choice_based = r_extra_bool(e, "choice_based", 0);
+    int is_choice_based = rbe_choice_based_bool(e);
     int card_id = g->activating_card >= 0 ? g->activating_card : -1;
     int player_id = (g->active == 0) ? 0 : 1;
     if (original_event)
@@ -572,8 +559,8 @@ void rb_rules_record_wait_immune_by_effect(GameState *g, const AbilityEffect *e)
     const char *groups_csv = rbe_group_names_str(e);
     const char *ct = e->card_type_field;
     int blade_limit = rbe_blade_limit_has(e) ? rbe_blade_limit_int(e) : 255;
-    const char *blade_op = r_either(e, "blade_limit_operator", "operator");
-    int original_blade = r_extra_bool(e, "original_value", 0);
+    const char *blade_op = RBE_ANY_STR_2(e, blade_limit_operator, operator);
+    int original_blade = rbe_original_value_bool(e);
 
     for (int s = 0; s < RB_STAGE_SIZE; s++) {
         int cid = g->p[owner_pl].stage[s];

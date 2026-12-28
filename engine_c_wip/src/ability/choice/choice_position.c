@@ -151,13 +151,6 @@ void rb_resolver_handle_order_selection(GameState *g, const char *selected) {
    AbilityEffect::position_any / exclude_position_any are getters over the same
    kv list). */
 
-/* The flag encoding of an extra (misc.c extra_true: "true" or "1"). */
-static int choice_extra_true(const AbilityEffect *e, const char *k)
-{
-    const char *v = rb_effect_extra(e, k);
-    return v && (!strcmp(v, "true") || !strcmp(v, "1"));
-}
-
 /* The formation plan spans several prompts. The C's RbAbilityResolver is a
    stack local built per ANSWER (rb_resume_with_choice_indices_internal), so the
    plan cannot live on `self`; file-static storage is the same idiom choice.c
@@ -402,7 +395,7 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
        producer has already checked it is non-empty. */
     {
         const AbilityEffect *entry_eff = rb_entry_effect(g);
-        int is_formation = entry_eff && choice_extra_true(entry_eff, "multiple_targets");
+        int is_formation = entry_eff && rbe_multiple_targets_bool(entry_eff);
         int tail_id = -1;
         int tail_numeric = 0;
         if (pc_prefix) {
@@ -432,8 +425,8 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
             AbilityEffect eff_tmp;
             memset(&eff_tmp, 0, sizeof eff_tmp);
             if (g->queue.pending.filter_group[0])
-                rb_effect_append_extra_borrowed(&eff_tmp, "group_names",
-                                                g->queue.pending.filter_group);
+                rbe_group_names_set_borrowed(&eff_tmp,
+                                             g->queue.pending.filter_group);
             const AbilityEffect *plan_eff = entry_eff ? entry_eff : &eff_tmp;
             RbResolverState *fres = rb_cur_resolver(g);
             RbFormationSlot *pos_plan = fres ? fres->carried.formation_plan : NULL;

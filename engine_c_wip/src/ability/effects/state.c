@@ -100,8 +100,6 @@ static int s_excluded_group(int cid, const AbilityEffect *e);
 static int s_excluded_chars(int cid, const AbilityEffect *e);
 static int s_blade_color_idx(const char *bt);
 static int s_heart_idx(const char *h);
-static int s_eff_extra_true(const AbilityEffect *e, const char *k);
-static int s_eff_extra_int(const AbilityEffect *e, const char *k, int dflt);
 static const char *s_player_prefix(GameState *g, int card_id);
 static void s_push_revert(GameState *g, int card_id, const char *duration, int kind,
                           int previous, int previous2, const char *text);
@@ -147,9 +145,9 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
     const char *target = (e->target && *e->target) ? e->target : "self";
     int who = s_who(target, actor);
     int count = e->count >= 0 ? e->count : 0;
-    int max = s_eff_extra_true(e, "max");
-    int optional = s_eff_extra_true(e, "optional");
-    int self_cost = s_eff_extra_true(e, "self_cost");
+    int max = rbe_max_bool(e);
+    int optional = rbe_optional_bool(e);
+    int self_cost = rbe_self_cost_bool(e);
 
     const char *card_type_filter = e->card_type_field[0] ? e->card_type_field : NULL;
     if(!card_type_filter)
@@ -168,7 +166,7 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
     { const char *rb_xv = rbe_cost_limit_operator_str(e); if (rb_xv) cost_limit_op = rb_xv; }
 
     /* cost_from_revealed — if set, cost_limit comes from first revealed card */
-    if(s_eff_extra_true(e, "cost_from_revealed")){
+    if(rbe_cost_from_revealed_bool(e)){
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[CS_COST_REVEALED] n_revealed=%d first=%d\n", g->n_revealed,
                     g->n_revealed > 0 ? g->revealed_cards[0] : -1);
@@ -182,9 +180,9 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
     }
 
     /* ── Per-unit count derivation ── */
-    int per_unit = e->per_unit || s_eff_extra_true(e, "per_unit");
+    int per_unit = e->per_unit || rbe_per_unit_bool(e);
     int exclude_self_id = -1;
-    if(s_eff_extra_true(e, "exclude_self") && host_cid >= 0) exclude_self_id = host_cid;
+    if(rbe_exclude_self_bool(e) && host_cid >= 0) exclude_self_id = host_cid;
     if(per_unit){
         int per_cnt = e->per_unit_count > 0 ? e->per_unit_count : 1;
         const char *puc = rbe_per_unit_count_str(e);
@@ -295,8 +293,8 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
     const char *blade_limit_op = rbe_blade_limit_operator_str(e);
     if (rbe_blade_limit_has(e)) blade_limit = rbe_blade_limit_int(e);
 
-    if(s_eff_extra_true(e, "blade_limit_from_cost_member")){
-        int off = s_eff_extra_int(e, "blade_limit_offset", 0);
+    if(rbe_blade_limit_from_cost_member_bool(e)){
+        int off = rbe_blade_limit_offset_atoi(e, 0);
         int cost_blade = 0;
         /* Q266 (change_state.rs:89-97): the limit is derived from the ORIGINAL
            blade of the member PAID AS THE WAIT COST — `last_cost_wait_member()`,
@@ -315,8 +313,8 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
         int signed_lim = cost_blade - off;
         if(signed_lim < 0){ blade_limit = 0; blade_limit_op = "<"; }
         else blade_limit = signed_lim;
-    } else if(s_eff_extra_true(e, "blade_limit_from_energy_under")){
-        int off = s_eff_extra_int(e, "blade_limit_offset", 0);
+    } else if(rbe_blade_limit_from_energy_under_bool(e)){
+        int off = rbe_blade_limit_offset_atoi(e, 0);
         int under = 0;
         /* C5 (change_state.rs:102-114): the under-cards counted belong to the
            ACTIVATING card, looked up on the SELF player ("self", not the
@@ -943,7 +941,7 @@ void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect 
     int is_wait = !strcmp(st, "wait") || !strcmp(st, "ウェイト");
     if(!is_active && !is_wait) return;
 
-    int max = s_eff_extra_true(e, "max");
+    int max = rbe_max_bool(e);
     int who = s_who(e->target, actor);
     RbPlayer *P = &g->p[who];
     int total = P->energy.n;
@@ -957,7 +955,7 @@ void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect 
     const char *grp = NULL, *chars = NULL;
     s_has_group(e, &grp);
     s_has_chars(e, &chars);
-    int cost_limit = s_eff_extra_int(e, "cost_limit", -1);
+    int cost_limit = rbe_cost_limit_atoi(e, -1);
     const char *cost_op = rbe_cost_limit_operator_str(e);
     /* energy.rs:105-115: when the object is an ENERGY CARD the filter keeps
        only the card type -- group, characters, cost limit and operator are
@@ -967,7 +965,7 @@ void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect 
     if(ct && !strcmp(ct, "energy_card")){
         grp = NULL; chars = NULL; cost_limit = -1; cost_op = NULL;
     }
-    int exclude_self = s_eff_extra_true(e, "exclude_self") ? g->activating_card : -1;
+    int exclude_self = rbe_exclude_self_bool(e) ? g->activating_card : -1;
 
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_ARRAY(int, state_idx_heap, RB_MAX_ZONE);
@@ -1395,7 +1393,7 @@ void rb_effect_set_heart_type(GameState *g, int actor, AbilityEffect *e, int hos
         return;
     }
     int is_self = (e->self_target_field[0] && !strcmp(e->self_target_field, "true"));
-    int heart_selection = s_eff_extra_true(e, "heart_selection");
+    int heart_selection = rbe_heart_selection_bool(e);
     const char *grp = NULL; s_has_group(e, &grp);
     int needs_target = !is_self && (heart_selection || grp
         || (e->card_type_field[0] && !strcmp(e->card_type_field, "member_card")));
@@ -1444,7 +1442,7 @@ void rb_effect_set_heart_type(GameState *g, int actor, AbilityEffect *e, int hos
         for(int q=0;q<RB_STAGE_SIZE;q++)
             if(P2->stage[q] != RB_EMPTY_SLOT) stage_ids[sn++] = P2->stage[q];
         int cand[RB_STAGE_SIZE]; int nc2 = 0;
-        int cost_limit = s_eff_extra_int(e, "cost_limit", -1);
+        int cost_limit = rbe_cost_limit_atoi(e, -1);
         const char *cost_op = rbe_cost_limit_operator_str(e);
         for(int i=0;i<sn;i++)
             if(s_state_filter_matches(g, e, stage_ids[i], e->card_type_field, grp,
@@ -1812,7 +1810,7 @@ void rb_effect_reduce_live_card_set_limit(GameState *g, int actor, AbilityEffect
    heart01..heart06 are offered. */
 void rb_effect_specify_heart_color(GameState *g, int actor, AbilityEffect *e, int host_cid){
     (void)host_cid;
-    int choice = s_eff_extra_true(e, "choice");
+    int choice = rbe_choice_bool(e);
     if(choice){
         RbChoice *ch = &g->queue.pending;
         ch->kind = RB_CHOICE_SELECT_HEART_COLOR;
@@ -1920,7 +1918,7 @@ void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_c
     const char *duration = rbe_duration_str(e);
 
     /* per-unit scaling */
-    int per_unit = e->per_unit || s_eff_extra_true(e, "per_unit");
+    int per_unit = e->per_unit || rbe_per_unit_bool(e);
     if(per_unit){
         const char *put = rbe_per_unit_type_str(e);
         const char *loc2 = rbe_location_str(e);
@@ -2402,17 +2400,6 @@ static int s_value(const AbilityEffect *e, int dflt){
 }
 
 
-static int s_eff_extra_true(const AbilityEffect *e, const char *k){
-    const char *v = rb_effect_extra(e, k);
-    return (v && (!strcmp(v,"true") || !strcmp(v,"1"))) ? 1 : 0;
-}
-
-static int s_eff_extra_int(const AbilityEffect *e, const char *k, int dflt){
-    const char *v = rb_effect_extra(e, k);
-    if(!v || !*v) return dflt;
-    return atoi(v);
-}
-
 static int s_has_group(const AbilityEffect *e, const char **out){
     { const char *rb_xv = RBE_ANY_STR_2(e, group_names, group_name); if (RBE_ANY_HAS_2(e, group_names, group_name) && rb_xv) {
             *out = rb_xv; return 1;
@@ -2433,13 +2420,14 @@ static int s_has_chars(const AbilityEffect *e, const char **out){
    turns the filter on. Checking only the positive keys loses every
    exclude-only shape. */
 static int s_filter_requested(const AbilityEffect *e){
-    static const char *keys[4] = { "group_names", "exclude_group_names",
-                                   "characters", "exclude_characters" };
-    for(int k=0;k<4;k++){
-        const char *v = rb_effect_extra(e, keys[k]);
-        if(v && *v) return 1;
-    }
-    return 0;
+    const char *v = rbe_group_names_str(e);
+    if (v && *v) return 1;
+    v = rbe_exclude_group_names_str(e);
+    if (v && *v) return 1;
+    v = rbe_characters_str(e);
+    if (v && *v) return 1;
+    v = rbe_exclude_characters_str(e);
+    return v && *v;
 }
 
 /* Copy a comma/space separated list into `buf`, translating the Japanese
@@ -2472,8 +2460,7 @@ static int s_match_chars(int cid, const char *chars){
     return rb_card_matches_characters(cid, arr, n);
 }
 
-static int s_matches_excluded_tokens(int cid, const AbilityEffect *e, const char *key, int characters) {
-    const char *value = rb_effect_extra(e, key);
+static int s_matches_excluded_tokens(int cid, const char *value, int characters) {
     if (!value || !*value) return 0;
     char buf[256];
     s_copy_list_tokens(buf, sizeof buf, value);
@@ -2491,11 +2478,11 @@ static int s_matches_excluded_tokens(int cid, const AbilityEffect *e, const char
 }
 
 static int s_excluded_group(int cid, const AbilityEffect *e) {
-    return s_matches_excluded_tokens(cid, e, "exclude_group_names", 0);
+    return s_matches_excluded_tokens(cid, rbe_exclude_group_names_str(e), 0);
 }
 
 static int s_excluded_chars(int cid, const AbilityEffect *e) {
-    return s_matches_excluded_tokens(cid, e, "exclude_characters", 1);
+    return s_matches_excluded_tokens(cid, rbe_exclude_characters_str(e), 1);
 }
 
 static int s_pass_filter(int cid, const char *grp, const char *chars){

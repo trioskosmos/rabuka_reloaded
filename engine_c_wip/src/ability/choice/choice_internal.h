@@ -82,7 +82,6 @@ void stage_build_filtered_slots(GameState *g, int pl);
 int  stage_choice_accepts(const GameState *g, int cid);
 int  stage_publish_selected(GameState *g, int cid);
 void stage_saved_effect_clear_target_count(AbilityEffect *e);
-int  choice_cost_flag(const AbilityEffect *e, const char *key, int dflt);
 int  choice_pay_skip_answer(const RbChoice *ch, int selected_idx);
 void choice_record_pay_skip_decline(GameState *g);
 void choice_hand_cost_destination(GameState *g, const RbChoice *ch, char *out, int outlen);

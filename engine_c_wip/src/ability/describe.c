@@ -370,30 +370,6 @@ static void dbuf_trim(RbDescBuf *b) {
  * ==================================================================== */
 
 
-/* Option<u8> off an extra. Reproduces vm.rs read_u8_value ->
-   u8::try_from(int).ok(): TAG_NULL is None, and so is any integer that does
-   not fit in 0..=255. */
-static int d_u8_extra(const AbilityEffect *e, const char *key) {
-    const char *v = rb_effect_extra(e, key);
-    char *end = NULL;
-    long n;
-    if (!v || !*v) return -1;
-    n = strtol(v, &end, 10);
-    if (end == v || *end) return -1;
-    if (n < 0 || n > 255) return -1;
-    return (int)n;
-}
-
-/* Option<bool> off an extra. read_bool_value only accepts TAG_TRUE /
-   TAG_FALSE, so a numeric extra is None, not a truthiness test. */
-static int d_bool_extra(const AbilityEffect *e, const char *key, int *out) {
-    const char *v = rb_effect_extra(e, key);
-    if (!v) return 0;
-    if (!strcmp(v, "true"))  { *out = 1; return 1; }
-    if (!strcmp(v, "false")) { *out = 0; return 1; }
-    return 0;
-}
-
 /* AbilityEffect::action is an ActionType VALUE, not an Option, and describe.rs
    dispatches on `effect.action.to_str()`. The C decoder (vm.c:702-704) stores
    the raw wire string verbatim and it IS already the canonical name, so a
@@ -420,7 +396,7 @@ static const char *d_text(const AbilityEffect *e) {
 static int d_count(const AbilityEffect *e) {
     if (!e) return -1;
     if (e->count >= 0) return e->count > 255 ? -1 : e->count;
-    return d_u8_extra(e, "count");
+    return rbe_count_u8(e);
 }
 
 /* Option<bool> for `optional`: struct flag first (the decoder only raises it
@@ -428,7 +404,7 @@ static int d_count(const AbilityEffect *e) {
 static int d_optional_some(const AbilityEffect *e, int *out) {
     if (!e) return 0;
     if (e->is_optional) { *out = 1; return 1; }
-    return d_bool_extra(e, "optional", out);
+    return rbe_optional_bool_some(e, out);
 }
 static int d_optional(const AbilityEffect *e) {
     int v = 0;
@@ -503,7 +479,7 @@ static int d_repeat_limit(const AbilityEffect *e) {
 
 static int d_self_cost(const AbilityEffect *e) {
     int v = 0;
-    if (!d_bool_extra(e, "self_cost", &v)) return 0;
+    if (!rbe_self_cost_bool_some(e, &v)) return 0;
     return v == 1;
 }
 
@@ -689,8 +665,7 @@ static const char *d_duration_label(const char *d, int ja) {
  * group_label (describe.rs:155-160) — " a/b group", or "" for None/empty.
  * ==================================================================== */
 
-static void d_group_label(RbDescBuf *b, const AbilityEffect *e, const char *key) {
-    const char *v = rb_effect_extra(e, key);
+static void d_group_label(RbDescBuf *b, const char *v) {
     RbDescBuf joined, field;
     RbDescCsv it;
     int n = 0;
@@ -712,9 +687,7 @@ static void d_group_label(RbDescBuf *b, const AbilityEffect *e, const char *key)
 }
 
 /* Join a Vec<String> extra with ", " (the `identities_any()` shape). */
-static void d_join_csv(RbDescBuf *b, const AbilityEffect *e, const char *key,
-                       const char *sep) {
-    const char *v = rb_effect_extra(e, key);
+static void d_join_csv(RbDescBuf *b, const char *v, const char *sep) {
     RbDescBuf field;
     RbDescCsv it;
     int n = 0;
@@ -765,11 +738,11 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     d       = d_destination(e);
     s_change = d_state_change(e);
     dbuf_init(&gn);
-    d_group_label(&gn, e, "group_names");
+    d_group_label(&gn, rbe_group_names_str(e));
 
     /* ---- replacement_appear_wait -------------------------------- */
     if (at == RB_ACTION_REPLACEMENT_APPEAR_WAIT) {
-        int limit = d_u8_extra(e, "heart_total_limit");
+        int limit = rbe_heart_total_limit_u8(e);
         if (limit < 0) limit = 0;
         if (ja) {
             dbuf_puts(b, "置き換え：{{center.png|センター}}エリアに、元々持つハートが");
@@ -786,11 +759,11 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
 
     /* ---- count_as_multiple -------------------------------------- */
     if (at == RB_ACTION_COUNT_AS_MULTIPLE) {
-        int weight = d_u8_extra(e, "count_as");
+        int weight = rbe_count_as_u8(e);
         RbDescBuf by;
         if (weight < 0) weight = 2;
         dbuf_init(&by);
-        d_group_label(&by, e, "counted_by");
+        d_group_label(&by, rbe_counted_by_str(e));
         if (ja) {
             if (!by.s || !by.len) {
                 dbuf_puts(b, "このカードは");
@@ -949,7 +922,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     if (at == RB_ACTION_CHANGE_STATE) {
         const char *verb = d_state_verb(s_change, ja);
         int cnt = c < 0 ? 1 : c;
-        int cl = d_u8_extra(e, "cost_limit");
+        int cl = rbe_cost_limit_u8(e);
         if (ja) {
             const char *who = (t && !strcmp(t, "opponent")) ? "相手の" : "";
             const char *loc = s ? d_zone_label(s, ja) : "";
@@ -1010,7 +983,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
 
     /* ---- modify_score ------------------------------------------- */
     if (at == RB_ACTION_MODIFY_SCORE) {
-        int val = d_u8_extra(e, "value");
+        int val = rbe_value_u8(e);
         const char *op;
         int sub;
         if (val < 0) val = 1;
@@ -1271,7 +1244,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     /* ---- modify_required_hearts [_global] ----------------------- */
     if (at == RB_ACTION_MODIFY_REQUIRED_HEARTS ||
         at == RB_ACTION_MODIFY_REQUIRED_HEARTS_GLOBAL) {
-        int val = d_u8_extra(e, "value");
+        int val = rbe_value_u8(e);
         if (val < 0) val = 1;
         if (val == 0) {
             dbuf_puts(b, ja ? "必要ハートをクリア" : "Clear required hearts");
@@ -1312,7 +1285,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
         if (ids) {
             if (ja) dbuf_puts(b, "扱い：");
             else    dbuf_puts(b, "Treat as: ");
-            d_join_csv(b, e, "identities", ", ");
+            d_join_csv(b, rbe_identities_str(e), ", ");
         } else {
             dbuf_puts(b, ja ? "カードの扱いを設定" : "Set card identity");
         }
@@ -1377,8 +1350,8 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
 
     /* ---- discard_until_count ------------------------------------ */
     if (at == RB_ACTION_DISCARD_UNTIL_COUNT) {
-        int n = d_u8_extra(e, "target_count");
-        int tc1 = (d_u8_extra(e, "target_count") == 1);
+        int n = rbe_target_count_u8(e);
+        int tc1 = (rbe_target_count_u8(e) == 1);
         if (n < 0) n = 1;
         if (ja) {
             dbuf_puts(b, "手札が");
@@ -1396,8 +1369,8 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
 
     /* ---- draw_until_count --------------------------------------- */
     if (at == RB_ACTION_DRAW_UNTIL_COUNT) {
-        int n = d_u8_extra(e, "target_count");
-        int tc1 = (d_u8_extra(e, "target_count") == 1);
+        int n = rbe_target_count_u8(e);
+        int tc1 = (rbe_target_count_u8(e) == 1);
         if (n < 0) n = 1;
         if (ja) {
             dbuf_puts(b, "手札が");
@@ -1424,7 +1397,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
         const char *op = d_operation(e);
         if (!op) op = "subtract";
         if (!strcmp(op, "set")) {
-            int v = d_u8_extra(e, "value");
+            int v = rbe_value_u8(e);
             if (v < 0) {
                 dbuf_puts(b, ja ? "コストを設定" : "Set cost");
             } else if (ja) {
@@ -1498,7 +1471,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
     /* ---- re_yell ------------------------------------------------ */
     if (at == RB_ACTION_RE_YELL) {
         int lose = 0;
-        d_bool_extra(e, "lose_blade_hearts", &lose);
+        rbe_lose_blade_hearts_bool_some(e, &lose);
         if (ja) {
             dbuf_puts(b, "再エール");
             if (lose) dbuf_puts(b, "（ブレード/ハートを失う）");
@@ -1567,7 +1540,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
 
     /* ---- place_energy_under_member ------------------------------ */
     if (at == RB_ACTION_PLACE_ENERGY_UNDER_MEMBER) {
-        int en = d_u8_extra(e, "energy_count");
+        int en = rbe_energy_count_u8(e);
         if (en < 0) en = c;
         if (en < 0) en = 1;
         if (ja) {
@@ -1787,7 +1760,7 @@ static void d_cost_into(RbDescBuf *b, const AbilityEffect *cost, int ja)
     at = rb_effect_action_type(cost);
 
     if (at == RB_ACTION_PAY_ENERGY) {
-        int count = d_u8_extra(cost, "energy_count");
+        int count = rbe_energy_count_u8(cost);
         if (count < 0) count = 1;
         if (ja) {
             dbuf_puts(b, "{{icon_energy.png|E}}を");

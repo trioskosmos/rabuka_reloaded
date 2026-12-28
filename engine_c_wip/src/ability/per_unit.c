@@ -1126,17 +1126,6 @@ int rb_cost_per_unit_units(const GameState *g, int pl, const AbilityEffect *e,
 
 /* ── Gain-resource per-unit multiplier (resource.rs calculate_gain_multiplier) */
 
-static int pu_extra_true(const AbilityEffect *e, const char *k) {
-    const char *v = rb_effect_extra(e, k);
-    return v && (!strcmp(v, "true") || !strcmp(v, "1"));
-}
-
-static int pu_extra_int(const AbilityEffect *e, const char *k, int dflt) {
-    const char *v = rb_effect_extra(e, k);
-    if (!v || !*v) return dflt;
-    return atoi(v);
-}
-
 int rb_gain_per_unit_multiplier(const GameState *g, int who,
                                 const AbilityEffect *e, int per_unit,
                                 int base_count, const char *per_unit_type) {
@@ -1174,13 +1163,13 @@ int rb_gain_per_unit_multiplier(const GameState *g, int who,
             n = g->mods.last_cost_discard_count > 0 ? g->mods.last_cost_discard_count : 0;
         }
         int puc = e->per_unit_count > 0 ? e->per_unit_count
-                                        : pu_extra_int(e, "per_unit_count", 1);
+                                        : rbe_per_unit_count_atoi(e, 1);
         if (puc <= 0) puc = 1;
         int units = n / puc;
         int cap = e->repeat_limit > 0 ? e->repeat_limit
-                                      : pu_extra_int(e, "repeat_limit", 0);
+                                      : rbe_repeat_limit_atoi(e, 0);
         if (cap > 0 && units > cap) units = cap;
-        int base = pu_extra_int(e, "resource_icon_count", e->count > 0 ? e->count : 1);
+        int base = rbe_resource_icon_count_atoi(e, e->count > 0 ? e->count : 1);
         if (base < 0) base = 1;
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[GAIN_PREVMOVED] moved=%d matched=%d units=%d base=%d\n",
@@ -1300,16 +1289,16 @@ int rb_gain_per_unit_multiplier(const GameState *g, int who,
         matching = g->n_recently_moved;
     }
     int per_unit_count = e->per_unit_count > 0 ? e->per_unit_count
-                                               : pu_extra_int(e, "per_unit_count", 1);
+                                               : rbe_per_unit_count_atoi(e, 1);
     if (per_unit_count <= 0) per_unit_count = 1;
     int units = (helper_units >= 0) ? helper_units : matching / per_unit_count;
-    int is_max = pu_extra_true(e, "max");
+    int is_max = rbe_max_bool(e);
     if (is_max && e->count > 0 && units > e->count) units = e->count;
     int cap = e->repeat_limit > 0 ? e->repeat_limit
-                                  : pu_extra_int(e, "repeat_limit", 0);
+                                  : rbe_repeat_limit_atoi(e, 0);
     if (cap > 0 && units > cap) units = cap;
     int per_unit_base = is_max ? 1
-        : pu_extra_int(e, "resource_icon_count", e->count > 0 ? e->count : 1);
+        : rbe_resource_icon_count_atoi(e, e->count > 0 ? e->count : 1);
     if (per_unit_base < 0) per_unit_base = 1;
     return units * per_unit_base;
 }

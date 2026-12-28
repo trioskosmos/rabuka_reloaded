@@ -216,7 +216,7 @@ static int choice_discard_maybe_prompt_deck_order(RbAbilityResolver *self,
     memset(&order_view, 0, sizeof(order_view));
     rb_effect_set_source_str(&order_view, "discard");
     rb_effect_set_dest_str(&order_view, dst);
-    rb_effect_append_extra_borrowed(&order_view, "placement_order", "any_order");
+    rbe_placement_order_set_borrowed(&order_view, "any_order");
     /* The C helper's relay-source removal only covers selected_cards /
        those_cards / recently_moved / preceding_moved, so "discard" leaves the
        cards in the waitroom until we remove them here (Rust :482). */

@@ -128,12 +128,6 @@ int rb_looked_at_pool(const GameState *g, int pl, int *out_ids, int max)
 }
 
 
-static int look_bool(const AbilityEffect *effect, const char *key)
-{
-    const char *value = rb_effect_extra(effect, key);
-    return value && (!strcmp(value, "true") || !strcmp(value, "1"));
-}
-
 
 static const char *look_player_prefix(const GameState *g, int card_id)
 {
@@ -403,7 +397,7 @@ static int look_reveal_candidate_ok(const AbilityEffect *effect, int cid, const 
     char buffer[192];
     int n_colors = look_split_list(heart, colors, 8, buffer, sizeof(buffer));
     if (n_colors <= 0) return 1;
-    int require_all = look_bool(effect, "require_all_heart_colors");
+    int require_all = rbe_require_all_heart_colors_bool(effect);
     return require_all ? rb_card_matches_all_heart_colors(cid, colors, n_colors)
                        : rb_card_matches_heart_colors(cid, colors, n_colors);
 }
@@ -422,7 +416,7 @@ static int look_at_fetch(GameState *g, int actor, AbilityEffect *effect)
     const char *source = rb_effect_source_str(effect) && *rb_effect_source_str(effect) ? rb_effect_source_str(effect) : "deck";
     int count = rb_effect_count(g, who, -1, effect, g->last_draw_count);
     if (count < 0) count = 0;
-    if (look_bool(effect, "all")) count = RB_MAX_ZONE;
+    if (rbe_all_bool(effect)) count = RB_MAX_ZONE;
     LookPool *pool = &g->look_tx.pool[who];
     int deck_source = !strcmp(source, "deck") || !strcmp(source, "deck_top") ||
                       !strcmp(source, "deck_bottom");
@@ -526,8 +520,8 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
            count.min(available), allow_skip = optional || any_number ||
            available == 0. Returning early on zero matches skipped the
            skippable SelectCard:0 prompt entirely (maki_bp6 no-μ's). */
-        int any_number = look_bool(e, "any_number");
-        int optional = e->is_optional || look_bool(e, "max");
+        int any_number = rbe_any_number_bool(e);
+        int optional = e->is_optional || rbe_max_bool(e);
         if (optional || any_number) cnt = n_matching;
         else if (cnt > n_matching) cnt = n_matching;
         int allow_skip = (optional || any_number || n_matching == 0) ? 1 : 0;
@@ -586,7 +580,7 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
             look_discard_unmatched(g, who, NULL);
             return;
         }
-        int any_number = look_bool(e, "any_number");
+        int any_number = rbe_any_number_bool(e);
         if (any_number) cnt = n_matching;
         else if (cnt > n_matching) cnt = n_matching;
         if (cnt <= 0) return;
@@ -782,7 +776,7 @@ static void look_place_stage(RbPlayer *player, const int *cards, int n)
 static int look_select_max_count(const AbilityEffect *sel, int n_selected, int n_remainder)
 {
     int json_count = sel && sel->count >= 0 ? sel->count : 1;
-    return look_bool(sel, "any_number") ? (n_selected + n_remainder) : json_count;
+    return rbe_any_number_bool(sel) ? (n_selected + n_remainder) : json_count;
 }
 
 /* can_select_more && max_select > selected_count (move/mod.rs:3195-3207). */
@@ -795,8 +789,8 @@ static int look_select_wants_more(GameState *g, const AbilityEffect *sel,
     if (!sel) return 0;
     if (g) g->look_tx.reprompt_followup = rb_resolver_after_look(g);
     int json_count = sel->count >= 0 ? sel->count : 1;
-    int any_number = look_bool(sel, "any_number");
-    int is_max = look_bool(sel, "max");
+    int any_number = rbe_any_number_bool(sel);
+    int is_max = rbe_max_bool(sel);
     int is_optional = sel->is_optional;
     int can_select_more = is_max || is_optional || any_number || json_count > n_selected;
     if (!can_select_more) return 0;
@@ -1141,7 +1135,7 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
     const AbilityEffect *reveal_sel = (is_select && g->look_tx.pool_select_offered)
                                           ? g->look_tx.pending_select
                                           : NULL;
-    if (is_select && (g->queue.pending.is_reveal || look_bool(reveal_sel, "reveal"))) {
+    if (is_select && (g->queue.pending.is_reveal || rbe_reveal_bool(reveal_sel))) {
         for (int i = 0; i < n_selected; i++) {
             rb_revealed_push(g, selected[i], RB_REVEAL_ABILITY);
             rb_look_note_reveal_taken(g, selected[i]);
@@ -1630,7 +1624,7 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
     if (rb_ability_debug_enabled())
         RB_DEBUG_LOG( "[REVEAL] src=%s count=%d multi=%d ct='%s' answer='%s' actor=%d who=%d\n",
                 (rb_effect_source_str(e) && *rb_effect_source_str(e)) ? rb_effect_source_str(e) : "hand",
-                e->count, look_bool(e, "multiple_targets"),
+                e->count, rbe_multiple_targets_bool(e),
                 e->card_type_field[0] ? e->card_type_field : "-",
                 g->look_tx.or_answer[0] ? g->look_tx.or_answer : "-", actor, who);
     int count = rb_effect_count(g, who, -1, e, g->last_draw_count);
@@ -1640,9 +1634,9 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
     const char *card_type = e->card_type_field[0] ? e->card_type_field
                                                   : rbe_card_type_str(e);
     if (!card_type && g->look_tx.or_answer[0]) card_type = g->look_tx.or_answer;
-    int any_number = look_bool(e, "any_number");
-    int is_max = look_bool(e, "max");
-    int blind = look_bool(e, "blind");
+    int any_number = rbe_any_number_bool(e);
+    int is_max = rbe_max_bool(e);
+    int blind = rbe_blind_bool(e);
     int is_optional = e->is_optional ? 1 : 0;
     int available = 0;
     if (!strcmp(source, "hand")) available = player->hand.n;
@@ -1741,7 +1735,7 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
     }
     int card_ids[RB_MAX_ZONE];
     int n_cards = 0;
-    int reveal_multi = look_bool(e, "multiple_targets");
+    int reveal_multi = rbe_multiple_targets_bool(e);
     if (!strcmp(source, "hand")) {
         for (int i = 0; i < player->hand.n && n_cards < RB_MAX_ZONE; i++)
             card_ids[n_cards++] = player->hand.cards[i];
@@ -2523,8 +2517,8 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
     /* Q362 (look.rs:174-177): per-unit LookAndSelect scales the LOOK count
        only -- the take count is never scaled. */
     int count = select_action->count >= 0 ? select_action->count : 1;
-    int any_number = look_bool(select_action, "any_number");
-    int is_max = look_bool(select_action, "max");
+    int any_number = rbe_any_number_bool(select_action);
+    int is_max = rbe_max_bool(select_action);
     int is_optional = select_action->is_optional;
     int max_select = any_number ? n_filtered : (count < n_filtered ? count : n_filtered);
     const char *card_type = look_filter_card_type(select_action);
@@ -2559,7 +2553,7 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
             snprintf(g->queue.pending.cost_limit_op,
                      sizeof(g->queue.pending.cost_limit_op), "%s", operator_text);
     }
-    g->queue.pending.is_reveal = look_bool(select_action, "reveal");
+    g->queue.pending.is_reveal = rbe_reveal_bool(select_action);
     snprintf(g->queue.pending.target_player_id,
              sizeof(g->queue.pending.target_player_id), "p%d", who + 1);
     rb_resolver_set_look_owner(g, who);

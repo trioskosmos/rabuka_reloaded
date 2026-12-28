@@ -54,17 +54,6 @@ void rb_queue_set_choice_route_raw(GameState *g, const char *raw);
 /* ── shared helpers (private fns of misc.rs) ── */
 
 
-static int extra_true(const AbilityEffect *e, const char *k){
-    const char *v = rb_effect_extra(e,k);
-    return v && (!strcmp(v,"true") || !strcmp(v,"1"));
-}
-
-static int extra_int(const AbilityEffect *e, const char *k, int dflt){
-    const char *v = rb_effect_extra(e,k);
-    if(!v || !*v) return dflt;
-    return atoi(v);
-}
-
 /* Split a decoded `heart_colors` array extra into parsed HeartColor values.
    The decoder serializes an ARRAY of strings as CSV and quotes any element
    that contains a comma/quote (see decode_extra_value in vm.c), so strip
@@ -424,7 +413,7 @@ static int collect_stage_candidates(const GameState *g, int who,
     int pos_idx = pos ? rb_stage_position_index(pos) : -1;
     /* same_name (target.rs:54-74 same_name_targets): keep only stage members
        whose NAME matches a card moved as cost. No moved card -> empty. */
-    int same_name = extra_true(e, "same_name");
+    int same_name = rbe_same_name_bool(e);
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_ARRAY(const char *, ref_names, RB_MAX_RECENTLY_MOVED);
     if (!ref_names) return 0;
@@ -604,14 +593,14 @@ static void resolve_gain_resource_targets(GameState *g, int who,
             }
         }
     }
-    if (per_unit || extra_true(e, "same_name"))
-        RB_DEBUG_LOG( "[GAIN_TGT] kind=%d final=%d per_unit=%d same_name=%d\n", kind, out->final_count, per_unit, extra_true(e,"same_name"));
+    if (per_unit || rbe_same_name_bool(e))
+        RB_DEBUG_LOG( "[GAIN_TGT] kind=%d final=%d per_unit=%d same_name=%d\n", kind, out->final_count, per_unit, rbe_same_name_bool(e));
 
-    int tc       = extra_int(e,"target_count",-1);
-    int distinct = (e && e->distinct_flag) || extra_true(e,"distinct");
+    int tc       = rbe_target_count_atoi(e,-1);
+    int distinct = (e && e->distinct_flag) || rbe_distinct_bool(e);
     int has_sel  = (tc>=0) || distinct;
-    int from_sel = extra_true(e,"target_from_selection");
-    int multi    = extra_true(e,"multiple_targets");
+    int from_sel = rbe_target_from_selection_bool(e);
+    int multi    = rbe_multiple_targets_bool(e);
     /* resource.rs:759-780 selected_for_current -- the accumulated selection
        pre-filtered to THIS effect's `characters`, preventing cross-character
        leakage in sequential chains. Tiny Stars PL!SP-bp1-024-L ab#0 is four
@@ -673,11 +662,11 @@ static void resolve_gain_resource_targets(GameState *g, int who,
     const char *group = rbe_group_names_str(e);
     const char *chars = rbe_characters_str(e);
     int has_blade_filter = (ctype && *ctype) || (group && *group) || (chars && *chars) ||
-                           extra_true(e,"filter_targets_by_heart_colors");
+                           rbe_filter_targets_by_heart_colors_bool(e);
     int nc = 0;
     if (has_blade_filter || is_all)
         nc = collect_stage_candidates(g,who,e,exclude_self_id,
-                                      (has_sel && nsel_all>0) && !extra_true(e,"same_name"),
+                                      (has_sel && nsel_all>0) && !rbe_same_name_bool(e),
                                       cand, RB_MISC_MAX_TARGETS);
     /* resource.rs:1655-1680, 1916-1926, 2062-2072: the TOP-LEVEL effect
        field `baton_touch_trigger` intersects the candidate set with the
@@ -780,7 +769,7 @@ static void resolve_gain_resource_targets(GameState *g, int who,
         }
     }
 
-    if (extra_true(e, "same_name"))
+    if (rbe_same_name_bool(e))
         RB_DEBUG_LOG( "[GAIN_TGT2] kind=%d nc=%d n_blade=%d nsel=%d has_sel=%d blade0=%d\n",
                 kind, nc, out->n_blade, nsel, has_sel, out->n_blade > 0 ? out->blade[0] : -1);
     /* heart targets -- ctype/group/chars are declared above the blade block
@@ -849,14 +838,14 @@ static void resolve_gain_resource_targets(GameState *g, int who,
     }
 
     /* filter_targets_by_heart_colors */
-    if(extra_true(e,"filter_targets_by_heart_colors")){
+    if(rbe_filter_targets_by_heart_colors_bool(e)){
         const char *hc = rbe_heart_color_str(e);
         if(hc){
             const char *cols[1]={hc};
             int keep=0;
             for(int i=0;i<out->n_heart;i++){
                 int cid=out->heart[i];
-                int ok = extra_true(e,"require_all_heart_colors")
+                int ok = rbe_require_all_heart_colors_bool(e)
                        ? rb_card_matches_all_heart_colors(cid,cols,1)
                        : rb_card_matches_heart_colors(cid,cols,1);
                 if(ok) out->heart[keep++]=cid;
@@ -877,8 +866,8 @@ int rb_rules_peek_changed_state_members(GameState *g, int *out, int max);
 static int try_create_target_selection_choice(GameState *g, int actor,
         const AbilityEffect *e, int kind, int who,
         int is_self_target, int per_unit, int exclude_self_id){
-    int tc = extra_int(e,"target_count",-1);
-    int distinct = e->distinct_flag || extra_true(e,"distinct");
+    int tc = rbe_target_count_atoi(e,-1);
+    int distinct = e->distinct_flag || rbe_distinct_bool(e);
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[TGT_GUARD] tc=%d self=%d pu=%d kind=%d nsel=%d dist=%d tse=%p\n",
                 tc, is_self_target, per_unit, kind, g->n_selected_cards, distinct,
@@ -920,20 +909,20 @@ static int try_create_target_selection_choice(GameState *g, int actor,
     int cand[RB_MISC_MAX_TARGETS];
 #endif
     int nc = collect_stage_candidates(g,who,e,exclude_self_id,
-                                      nsel_eff>0 && !extra_true(e,"same_name"),
+                                      nsel_eff>0 && !rbe_same_name_bool(e),
                                       cand, RB_MISC_MAX_TARGETS);
     /* The prompt's pool is the same CardFilter the effect resolves against, so
        the heart-colour narrowing must apply HERE too (target.rs candidate
        collection). Without it Izumi's 「heart06 を持つメンバー1人」 offered
        members with no heart06 at all, and the answer could then only fall back
        to the activator. */
-    if(extra_true(e,"filter_targets_by_heart_colors")){
+    if(rbe_filter_targets_by_heart_colors_bool(e)){
         const char *hc = rbe_heart_color_str(e);
         if(hc){
             const char *cols[1]={hc};
             int keep=0;
             for(int i=0;i<nc;i++){
-                int ok = extra_true(e,"require_all_heart_colors")
+                int ok = rbe_require_all_heart_colors_bool(e)
                        ? rb_card_matches_all_heart_colors(cand[i],cols,1)
                        : rb_card_matches_heart_colors(cand[i],cols,1);
                 if(ok) cand[keep++]=cand[i];
@@ -1028,7 +1017,7 @@ static void apply_blade_resource(GameState *g, const AbilityEffect *e, int kind,
                 grant_blade(g,cid,blades_to_add,ability_text);
                 push_temporary_effect(g,cid,dur,blades_to_add,NULL);
             }
-        } else if(extra_int(e,"target_count",-1)<0 && !extra_true(e,"exclude_self")){
+        } else if(rbe_target_count_atoi(e,-1)<0 && !rbe_exclude_self_bool(e)){
             grant_blade(g,activating,blades_to_add,ability_text);
             push_temporary_effect(g,activating,dur,blades_to_add,NULL);
         }
@@ -1055,7 +1044,7 @@ static void apply_heart_resource(GameState *g, const AbilityEffect *e, int kind,
         const char *ability_text){
     if(kind != RB_RES_HEART) return;
     const char *pos = rbe_position_str(e);
-    int tc = extra_int(e,"target_count",-1);
+    int tc = rbe_target_count_atoi(e,-1);
     RB_DEBUG_LOG( "[HEART_APPLY] n_targets=%d final=%d tc=%d t0=%d t1=%d is_self=%d is_all=%d n_dist=%d\n",
             n_targets, final_count, tc, n_targets>0?targets[0]:-1, n_targets>1?targets[1]:-1,
             is_self_target, is_all, n_dist);
@@ -1065,7 +1054,7 @@ static void apply_heart_resource(GameState *g, const AbilityEffect *e, int kind,
             int cid=(idx>=0)?g->p[who].stage[idx]:RB_EMPTY_SLOT;
             if(cid!=RB_EMPTY_SLOT)
                 apply_heart_to_card(g,cid,colors,counts,n_dist,is_negative,dur,ability_text);
-        } else if(tc<0 && !extra_true(e,"exclude_self")){
+        } else if(tc<0 && !rbe_exclude_self_bool(e)){
             /* resource.rs:1602-1621 -- the self fallback is `blade_targets
                empty && target_count none && !exclude_self`. An effect that
                excludes its own activator never falls back to it, whatever its
@@ -1078,7 +1067,7 @@ static void apply_heart_resource(GameState *g, const AbilityEffect *e, int kind,
         apply_heart_to_card(g,activating,colors,counts,n_dist,is_negative,dur,ability_text);
         return;
     }
-    int lim = (is_all || extra_true(e,"multiple_targets")) ? n_targets
+    int lim = (is_all || rbe_multiple_targets_bool(e)) ? n_targets
             : (final_count < n_targets ? final_count : n_targets);
     for(int i=0;i<lim;i++)
         apply_heart_to_card(g,targets[i],colors,counts,n_dist,is_negative,dur,ability_text);
@@ -1280,7 +1269,7 @@ static int h_gain_distinct_discarded_heart_colors(GameState *g, const AbilityEff
 static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
     /* Special heart shapes first */
     const char *res = rbe_resource_str(e);
-    if(res && !strcmp(res,"heart") && extra_true(e,"heart_colors_from_selected_card"))
+    if(res && !strcmp(res,"heart") && rbe_heart_colors_from_selected_card_bool(e))
         return h_gain_heart_colors_from_selected_card(g,actor,e);
     if(res && !strcmp(res,"heart") && rb_is_all_heart_type(e))
         return h_gain_heart_all_type(g,actor,e);
@@ -1314,21 +1303,21 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
             "(misc.rs:648,1004,1059)\n",
             res ? res : "<absent>", e->count);
 
-    int count       = extra_int(e,"resource_icon_count", e->count>0 ? e->count : 1);
-    int per_unit    = (e->per_unit>0) || extra_true(e,"per_unit");
+    int count       = rbe_resource_icon_count_atoi(e, e->count>0 ? e->count : 1);
+    int per_unit    = (e->per_unit>0) || rbe_per_unit_bool(e);
     const char *per_unit_type = rbe_per_unit_type_str(e);
     int is_self_target = e->self_target_field[0] && !strcmp(e->self_target_field,"true");
     int activating  = g->activating_card;
-    int exclude_self_id = extra_true(e,"exclude_self") ? activating : -1;
+    int exclude_self_id = rbe_exclude_self_bool(e) ? activating : -1;
     const char *sign = rbe_sign_str(e);
     int is_negative = sign && !strcmp(sign,"negative");
     int dur = duration_is_temporary(e) ? effect_duration(e) : RB_TEMP_PERM;
     const char *ctype = e->card_type_field[0] ? e->card_type_field : NULL;
-    int tc = extra_int(e,"target_count",-1);
-    int distinct = e->distinct_flag || extra_true(e,"distinct");
+    int tc = rbe_target_count_atoi(e,-1);
+    int distinct = e->distinct_flag || rbe_distinct_bool(e);
     int player_target = e->target && (!strcmp(e->target,"self")||!strcmp(e->target,"opponent"));
     int is_member_ct = ctype && !strcmp(ctype,"member_card");
-    int is_all = extra_true(e,"all")
+    int is_all = rbe_all_bool(e)
               || (!rb_effect_source_str(e) && is_member_ct && player_target && !is_self_target
                   && !rbe_exclude_self_has(e) && tc<0)
               || (is_member_ct && player_target && tc<0 && !distinct);
@@ -1376,7 +1365,7 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
     {
         int fixed[8];
         int n_fixed = 0;
-        if(res && !strcmp(res,"heart") && !extra_true(e,"heart_selection"))
+        if(res && !strcmp(res,"heart") && !rbe_heart_selection_bool(e))
             n_fixed = split_heart_colors(rbe_heart_colors_str(e), fixed, 8);
         if(n_fixed > 0 && final_count >= n_fixed){
             int per = rb_heart_gain_per_entry(final_count, n_fixed);
@@ -1405,7 +1394,7 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
     }
 
     /* group_reference="same_group_name": restrict heart targets */
-    if(extra_true(e,"group_reference")){
+    if(rbe_group_reference_bool(e)){
         const char *gref=rbe_group_reference_str(e);
         if(gref && !strcmp(gref,"same_group_name") && g->n_recently_moved>0){
             /* The DERIVED group (rb_card_group_name, card_binary.rs:153-174):
@@ -1424,7 +1413,7 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
         }
     }
 
-    if (extra_true(e, "same_name"))
+    if (rbe_same_name_bool(e))
         RB_DEBUG_LOG( "[GAIN_APPLY] kind=%d n_blade=%d blade0=%d n_heart=%d heart0=%d sel0=%d nsel=%d\n",
                 kind, t.n_blade, t.n_blade > 0 ? t.blade[0] : -1,
                 t.n_heart, t.n_heart > 0 ? t.heart[0] : -1,
@@ -1461,7 +1450,7 @@ static int h_pay_energy(GameState *g, int actor, const AbilityEffect *e){
     if (rb_effect_has_dynamic_count(e)) {
         count = rb_effect_count(g, actor, g->activating_card, e, g->last_draw_count);
     } else {
-        int ec = extra_int(e, "energy_count", -1);
+        int ec = rbe_energy_count_atoi(e, -1);
         count = (ec >= 0) ? ec : (e->count > 0 ? e->count : 0);
     }
     /* resolver.rs:1693-1708 + card/effect.rs:751-758 -- a pay_energy step
@@ -1478,7 +1467,7 @@ static int h_pay_energy(GameState *g, int actor, const AbilityEffect *e){
         count = rb_effective_activation_cost_for(g, actor, e, groups);
     }
 
-    if(extra_true(e,"optional") || e->is_optional){
+    if(rbe_optional_bool(e) || e->is_optional){
         RbPlayer *P=&g->p[actor];
         if (rb_debug_enabled("RB_COST_DEBUG"))
             RB_DEBUG_LOG( "[PAY_ENERGY_OPT] count=%d active=%d selected=%d\n",
@@ -1520,7 +1509,7 @@ static int h_pay_energy(GameState *g, int actor, const AbilityEffect *e){
    the private hand for the public waitroom. */
 static int both_master(const GameState *g, int actor); /* defined below */
 static int h_discard_until_count(GameState *g, int actor, const AbilityEffect *e){
-    int target = extra_int(e,"target_count", e->count>=0 ? e->count : 0);
+    int target = rbe_target_count_atoi(e, e->count>=0 ? e->count : 0);
     const char *tgt = e->target ? e->target : "self";
     /* Rule 9.8 / Q158: handle_both_targets splits `both` into target
        self/opponent BEFORE dispatch, so each arm must resolve its seat from the
@@ -1644,7 +1633,7 @@ static int h_restriction(GameState *g, int actor, const AbilityEffect *e){
        no extras row is written), and Rust has no such fallback either --
        restriction.rs:31 reads `restriction_type_any()` alone. */
     if(!rdest && rb_effect_dest_str(e)) rdest = rb_effect_dest_str(e);
-    int delayed = extra_true(e,"delayed");
+    int delayed = rbe_delayed_bool(e);
 
     /* restriction.rs:46-54: `format!("restriction:{}:{}", restriction_type
        .unwrap_or("unknown"), restricted_destination.unwrap_or(""))` pushed into
@@ -1825,7 +1814,7 @@ static int h_shuffle(GameState *g, int actor, const AbilityEffect *e){
    a time -- the pop loop below. */
 static int h_reveal(GameState *g, int actor, const AbilityEffect *e){
     /* multiple_targets_any + source=deck_top → reveal_until_chosen_card path */
-    if(extra_true(e,"multiple_targets") && rb_effect_source_str(e) && !strcmp(rb_effect_source_str(e),"deck_top")){
+    if(rbe_multiple_targets_bool(e) && rb_effect_source_str(e) && !strcmp(rb_effect_source_str(e),"deck_top")){
         if(e->is_optional){
             rb_emit_choice(g,actor,RB_CHOICE_SELECT_TARGET,NULL,NULL,1,1,"pay_optional_cost");
     rb_queue_pause_for_choice(g, &g->queue.pending);
@@ -1837,7 +1826,7 @@ static int h_reveal(GameState *g, int actor, const AbilityEffect *e){
         return 1;
     }
     /* Simple reveal: count cards from source zone into revealed pool */
-    int n = e->count>0 ? e->count : extra_int(e,"count",1);
+    int n = e->count>0 ? e->count : rbe_count_atoi(e,1);
     if(n<=0) n=1;
     RbPlayer *P=&g->p[actor];
     const char *src = rb_effect_source_str(e) ? rb_effect_source_str(e) : "deck";
@@ -2097,7 +2086,7 @@ static int h_place_energy_under_member(GameState *g, int actor, const AbilityEff
        `if(dyn)` gate silently skipped the resolution. */
     count = rb_effect_count(g, actor, g->activating_card, e, 0);
     if (count < 0) count = 1;
-    int any_number = extra_true(e,"any_number");
+    int any_number = rbe_any_number_bool(e);
     const char *source = rb_effect_source_str(e);
     const char *dest   = rb_effect_dest_str(e);
     int who = actor;
@@ -2173,7 +2162,7 @@ static int h_place_energy_under_member(GameState *g, int actor, const AbilityEff
     }
     /* energy_deck → under_member */
     if(source && !strcmp(source,"energy_deck")){
-        if(e->is_optional || extra_true(e,"optional")){
+        if(e->is_optional || rbe_optional_bool(e)){
             rb_emit_choice(g,who,RB_CHOICE_SELECT_TARGET,NULL,NULL,1,1,"pay_optional_cost");
     rb_queue_pause_for_choice(g, &g->queue.pending);
             rb_choice_set_route(&g->queue.pending, RB_ROUTE_OPTIONAL_COST);
@@ -2226,7 +2215,7 @@ static int h_place_energy_under_member(GameState *g, int actor, const AbilityEff
         /* Carry multiple_targets to the answer: the distribution rule
            (handlers.rs:1368-1385) reads the effect, which the resolver has
            already released by then. */
-        g->queue.pending.multiple_targets = extra_true(e, "multiple_targets") ? 1 : 0;
+        g->queue.pending.multiple_targets = rbe_multiple_targets_bool(e) ? 1 : 0;
         if (g->queue.pending.multiple_targets) {
             /* handlers.rs:1468-1497: this member first, then one other stage
                member matching the printed group. Resolved HERE because the
@@ -2490,7 +2479,7 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
         int nv = 0;
         int has_explicit_target = (e->target && *e->target);
         const char *gn_csv = rbe_group_names_str(e);
-        int excl_self = extra_true(e,"exclude_self");
+        int excl_self = rbe_exclude_self_bool(e);
         int act = g->activating_card;
         for (int side = 0; side < 2 && nv < 8; side++) {
             const char *pkey;
@@ -2620,7 +2609,7 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
         return 1;
     }
     /* multiple_targets + position → rotation */
-    if(extra_true(e,"multiple_targets") && pos_param)
+    if(rbe_multiple_targets_bool(e) && pos_param)
         return h_rotation(g,actor,e);
     /* multiple_targets formation (this_member multiple) — position.rs:328-410.
      *
@@ -2637,7 +2626,7 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
      * on a question Rust never asked. Both guards are reproduced; the plan is
      * computed locally and passed to rb_misc_position_destinations as the
      * claimed-zone set, which is the only consumer the destination list has. */
-    if(extra_true(e,"multiple_targets") && !strcmp(target_member,"this_member")){
+    if(rbe_multiple_targets_bool(e) && !strcmp(target_member,"this_member")){
         int first_idx = -1;
         for (int i = 0; i < RB_STAGE_SIZE; i++)
             if (P->stage[i] != RB_EMPTY_SLOT) { first_idx = i; break; }
@@ -2852,7 +2841,7 @@ static int h_choice(GameState *g, int actor, const AbilityEffect *e){
 
     /* choice.rs:84-101 -- a per-unit choice with ZERO qualifying cards is a
        multiplier of 0: no prompt is raised at all. */
-    if (e->n_options > 0 && (e->per_unit || extra_true(e, "per_unit"))) {
+    if (e->n_options > 0 && (e->per_unit || rbe_per_unit_bool(e))) {
         extern int rb_rules_per_card_choice_qualifying(GameState *g, int actor,
                                                        const AbilityEffect *e);
         if (rb_rules_per_card_choice_qualifying(g, actor, e) <= 0) return 1;
@@ -2904,7 +2893,7 @@ static int h_choice(GameState *g, int actor, const AbilityEffect *e){
     int propagate_group = group_names && *group_names &&
         !alternative_count_type && !e->alternative_condition &&
         !options_have_own_groups &&
-        !((e->per_unit > 0) || extra_true(e, "per_unit"));
+        !((e->per_unit > 0) || rbe_per_unit_bool(e));
     if (propagate_group) {
         for (int i = 0; i < g->queue.choice_options_n; i++) {
             AbilityEffect *opt = g->queue.choice_options[i];
@@ -3051,14 +3040,14 @@ void rb_effect_gain_surplus_heart(GameState *g, int actor, const AbilityEffect *
     if(e->target && (!strcmp(e->target,"opponent")||!strcmp(e->target,"p2")))
         pl = actor^1;
     const char *sign = rbe_sign_str(e);
-    int is_all = extra_true(e,"all");
+    int is_all = rbe_all_bool(e);
     const char *dur = rbe_duration_str(e);
     int is_temp = dur && strcmp(dur,"permanent")!=0;
 
     if(!is_all){
         const char *ctype = e->card_type_field[0] ? e->card_type_field : NULL;
         int is_member = ctype && !strcmp(ctype,"member_card");
-        int tc = extra_int(e,"target_count",-1);
+        int tc = rbe_target_count_atoi(e,-1);
         int target_is_self = !e->target || !strcmp(e->target,"self");
         if(is_member && (target_is_self||!strcmp(e->target?e->target:"","opponent")) && tc<0)
             is_all=1;
@@ -3148,8 +3137,8 @@ int rb_misc_position_destinations(const GameState *g, int actor,
     const RbPlayer *P=&g->p[actor];
     const char *exclude_pos = rbe_exclude_position_str(e);
     const char *group_csv   = rbe_group_names_str(e);
-    int exclude_self = extra_true(e,"exclude_self");
-    int is_formation = extra_true(e,"multiple_targets");
+    int exclude_self = rbe_exclude_self_bool(e);
+    int is_formation = rbe_multiple_targets_bool(e);
     /* position.rs:736 — the ACTIVATING card, per condition.rs:94, with the
      * host as the fallback for the no-activating-card shapes (same argument as
      * condition.c's exclude_self arm: excluding nothing is Rust's answer when
@@ -3473,8 +3462,7 @@ int rb_position_change_with_destination(GameState *g, int actor,
 static void both_variant_into(const AbilityEffect *e, const char *target, AbilityEffect *out){
     *out = *e;
     out->target = (char *)target;
-    { int ab_slot = rb_effect_extra_slot(e, "action_by");
-      if (ab_slot >= 0) rb_effect_set_extra_value_borrowed(out, ab_slot, target); }
+    { if (rbe_action_by_has(e)) rbe_action_by_set_borrowed(out, target); }
 }
 
 /* The player index "self" is measured FROM (Rust's `resolve_target_player`,
@@ -3531,7 +3519,7 @@ static void both_set_spawn_target(GameState *g, const char *target){
    that can decide, which is the whole point of the check. */
 static int is_multi_target_move_cards_to_deck(const AbilityEffect *e){
     return e && rb_effect_action_str(e) && rb_effect_action_type(e) == RB_ACTION_MOVE_CARDS &&
-           extra_true(e,"multiple_targets") &&
+           rbe_multiple_targets_bool(e) &&
            e->target && !strcmp(e->target,"deck");
 }
 

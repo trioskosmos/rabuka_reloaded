@@ -886,24 +886,13 @@ static int per_unit_reduction(int total_units, int per_unit_count, int unit_amou
  * decoded ability effect and must NOT be freed here. Returns the index of a
  * pair this call allocated (owned solely by the clone, released by
  * cost_clone_release), or -1 when nothing was allocated. */
-static int cost_set_extra_int(AbilityEffect *cost, const char *key, int value) {
-    if (!cost || !key) return -1;
+static int cost_set_energy_count(AbilityEffect *cost, int value) {
+    if (!cost) return -1;
     char buf[16];
     snprintf(buf, sizeof(buf), "%d", value);
-    int slot = rb_effect_extra_slot(cost, key);
-    if (slot >= 0) {
-        /* Shallow clone: the old value aliases the decoded ability, so it is
-           overwritten (not freed) with a borrowed copy of `buf`. */
-        rb_effect_set_extra_value_borrowed(cost, slot, rb_strdup2(buf));
-        return -1;
-    }
-    char *kdup = rb_strdup2(key);
-    char *vdup = rb_strdup2(buf);
-    if (!kdup || !vdup) { rb_free(kdup); rb_free(vdup); return -1; }
-    if (!rb_effect_append_extra_borrowed(cost, kdup, vdup)) {
-        rb_free(kdup); rb_free(vdup); return -1;
-    }
-    return rb_effect_extra_slot(cost, key);
+    int had = rbe_energy_count_has(cost);
+    rbe_energy_count_set(cost, buf);
+    return had ? -1 : RB_EX_ENERGY_COUNT;
 }
 
 static void cost_clone_release(AbilityEffect *cost, int inserted_index) {
@@ -942,7 +931,7 @@ static void apply_per_unit_cost_reduction(GameState *g, AbilityEffect *cost,
         if (current < 0) current = 0;
         int next = current - reduction;
         if (next < 0) next = 0;
-        if (inserted_index) *inserted_index = cost_set_extra_int(cost, "energy_count", next);
+        if (inserted_index) *inserted_index = cost_set_energy_count(cost, next);
         if (rb_ability_debug_enabled())
             fprintf(stderr, "[COST_REDUCE_ENERGY] groups=%d per_unit_cnt=%d unit=%d "
                             "reduction=%d energy_count=%d->%d\n",

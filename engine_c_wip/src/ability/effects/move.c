@@ -163,10 +163,6 @@ int rb_get_selection_indices_filter(const int *cards, int n, const RbCardFilter 
                                     int self_target_only, int activating_card,
                                     int *out_idx, int max);
 
-static int cmf_extra_true(const AbilityEffect *e, const char *k) {
-    const char *v = rb_effect_extra(e, k);
-    return v && (!strcmp(v, "true") || !strcmp(v, "1"));
-}
 /* selection.rs:71 `effect.is_self_target()` — the ONLY writer of the prompt's
  * target_player_id besides action_by (selection.rs:40-43). Mirrors
  * effect.rs:1638-1654 `placement_target()`: `under_self == true` wins over
@@ -174,7 +170,7 @@ static int cmf_extra_true(const AbilityEffect *e, const char *k) {
 static int cmf_is_self_target(const AbilityEffect *e) {
     if (!e || !e->self_target_field[0] || strcmp(e->self_target_field, "true"))
         return 0;
-    return !cmf_extra_true(e, "under_self");
+    return !rbe_under_self_bool(e);
 }
 
 /* Rust's `self.selection.moved_cards` is owned by the current resolver
@@ -250,7 +246,7 @@ static void mc_push_movement_event(GameState *g, const int *cards, int n,
  * effect crashed on the first one it reached.
  *
  * It is not hypothetical. move.c:1380 read
- *     if (is_discard) can_skip = cmf_extra_true(e, "max") || (e && e->is_optional);
+ *     if (is_discard) can_skip = rbe_max_bool(e) || (e && e->is_optional);
  * -- the only reference to `e` in that whole block written WITHOUT the `e &&`
  * that its immediate neighbours 1379/1381/1382/1384 all carry. So the one
  * reachable-with-NULL line in rb_move_take_cards_from_standard_zone (a
@@ -693,13 +689,11 @@ int rb_move_looked_at_matches(GameState *g, int cid, AbilityEffect *e) {
 #else
     AbilityEffect filter = *e;
 #endif
-    rb_effect_clear_extras_shallow(&filter);
-    for (int i = 0; i < rb_effect_extra_count(e); i++) {
-        const char *key = rb_effect_extra_key_at(e, i);
-        if (key && (!strcmp(key, "cost_limit") || !strcmp(key, "cost_total") ||
-                    !strcmp(key, "characters") || !strcmp(key, "exclude_characters"))) continue;
-        rb_effect_append_extra_borrowed(&filter, key, rb_effect_extra_value_at(e, i));
-    }
+    filter.extras = e->extras;
+    rbe_cost_limit_clear(&filter);
+    rbe_cost_total_clear(&filter);
+    rbe_characters_clear(&filter);
+    rbe_exclude_characters_clear(&filter);
     if (!card_matches_filter(cid, &filter)) return 0;
     const char *chars = rbe_characters_str(e);
     if (chars && !rb_card_matches_characters(cid, &chars, 1)) return 0;
@@ -820,7 +814,7 @@ static void rb_move_prompt_carry_resume_context(GameState *g, int actor,
                maybe_prompt_deck_order never sees taken.len() > 1. */
             rb_choice_set_discard_order_any(g,
                 !strcmp(zone, "discard") && rb_resolver_move_order_any(g) &&
-                !cmf_extra_true(e, "any_number"));
+                !rbe_any_number_bool(e));
         }
         /* allow_occupied_stage (「既にメンバーがいるエリアにも登場できる」)
            needs the same carrier: the stage-slot prompt is raised from the
@@ -828,7 +822,7 @@ static void rb_move_prompt_carry_resume_context(GameState *g, int actor,
            handle on the effect tree, so the flag has to be captured while the
            tree is still alive. */
         rb_resolver_set_move_allow_occupied(g,
-            cmf_extra_true(e, "allow_occupied_stage") ? 1 : 0);
+            rbe_allow_occupied_stage_bool(e) ? 1 : 0);
         /* `.cost_limit(filter.cost_limit, effect.cost_limit_operator_any())` and
            `.cost_total(filter.cost_total, effect.cost_total_operator_any())`
            (selection.rs:35-36). */
@@ -992,7 +986,7 @@ static void move_build_standard_zone_filter(GameState *g, const char *zone_name,
        name), so the property was never checked: n_bp7_008's has_blade_heart
        negation offered all three waitroom members. */
     if (cp_raw && cp_raw[0]) strncpy(f->card_property, cp_raw, sizeof f->card_property - 1);
-    f->negation = e && cmf_extra_true(e, "negation");
+    f->negation = e && rbe_negation_bool(e);
     if (e && rbe_need_heart_total_has(e)) { f->has_need_heart_total = 1; f->need_heart_total = rbe_need_heart_total_int(e); }
     const char *nho = e ? rbe_need_heart_operator_str(e) : NULL;
     if (nho) strncpy(f->need_heart_operator, nho, sizeof f->need_heart_operator - 1);
@@ -1155,8 +1149,8 @@ static void move_build_stage_filter(GameState *g, const AbilityEffect *e, RbCard
     if (exch && exch[0]) { strncpy(f->exclude_characters, exch, sizeof f->exclude_characters - 1); f->has_exclude_characters = 1; }
     const char *cp = rbe_card_property_str(e);
     if (cp) { strncpy(f->card_property, cp, sizeof f->card_property - 1); }
-    f->negation = cmf_extra_true(e, "negation");
-    if (e && cmf_extra_true(e, "exclude_self")) {
+    f->negation = rbe_negation_bool(e);
+    if (e && rbe_exclude_self_bool(e)) {
         f->has_exclude_self = 1; f->exclude_self_id = g->activating_card;
     }
     f->has_filter = f->has_group || f->has_cost_limit || f->has_cost_total ||
@@ -1351,9 +1345,7 @@ int rb_move_gate_optional_source(GameState *g, int actor, const AbilityEffect *e
         AbilityEffect committed = *e;
 #endif
         committed.is_optional = 0;
-        static const char k_false[] = "false";
-        { int opt_slot = rb_effect_extra_slot(&committed, "optional");
-          if (opt_slot >= 0) rb_effect_set_extra_value_borrowed(&committed, opt_slot, k_false); }
+        { if (rbe_optional_has(&committed)) rbe_optional_set(&committed, "false"); }
         rb_park_optional_cost(g, &committed);
 #ifdef RB_PROFILE_TIGHT
 #undef committed
@@ -1503,7 +1495,7 @@ int rb_move_resolve_from_stage(GameState *g, int actor, AbilityEffect *e, int us
        under-cards behind -- member under-cards go to the waitroom, energy
        under-cards to the energy deck (rb_player_remove_member_from_stage_
        with_recycling). */
-    if (e && cmf_extra_true(e, "self_cost")) {
+    if (e && rbe_self_cost_bool(e)) {
         int act = g->activating_card;
         int idx = -1;
         for (int i = 0; i < RB_STAGE_SIZE; i++) if (P->stage[i] == act) { idx = i; break; }
@@ -1543,7 +1535,7 @@ int rb_move_resolve_from_stage(GameState *g, int actor, AbilityEffect *e, int us
 #ifdef RB_PROFILE_TIGHT
     free(fp);
 #endif
-    int is_all = e && cmf_extra_true(e, "all");
+    int is_all = e && rbe_all_bool(e);
     int outcome = rb_classify_selection(idxs, mn, count < 0 ? 0 : count, is_all);
 
     if (outcome == 1) {
@@ -1660,7 +1652,7 @@ int rb_move_resolve_from_under_member(GameState *g, int actor, AbilityEffect *e,
         g->n_selected_cards = 0;
         if (idx < 0) return 0;
         int limit = -1;
-        if (e && !cmf_extra_true(e, "all")) {
+        if (e && !rbe_all_bool(e)) {
             int c = e->count;
             if (c <= 0) c = 1;
             limit = c;
@@ -1756,7 +1748,7 @@ int rb_move_resolve_from_under_member(GameState *g, int actor, AbilityEffect *e,
     /* Rust source.rs:1828-1838 -- 「すべてのエネルギーカード」 drains
        everything; a fixed count (「エネルギーカード1枚」) caps it. */
     int limit = -1;
-    if (e && !cmf_extra_true(e, "all")) {
+    if (e && !rbe_all_bool(e)) {
         /* The printed count (source.rs:1834 `count_or(energy_count_any()
            .unwrap_or(1))`); the C effect struct carries the decoded count. */
         int c = e->count;
@@ -1833,7 +1825,7 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
     /* mod.rs:1153-1177 — 「このカード自体をコストに」 out of hand: the
      * activating card leaves hand (or the waitroom, where a revealed cost
      * card already sits) and nothing is filtered. */
-    if (e && cmf_extra_true(e, "self_cost") && is_hand) {
+    if (e && rbe_self_cost_bool(e) && is_hand) {
         int act = g->activating_card;
         if (act < 0) return 0;  /* Err("Self hand cost card is not in hand or waitroom") */
         for (int i = 0; i < P->hand.n; i++) if (P->hand.cards[i] == act) {
@@ -1852,12 +1844,12 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
     }
 
     /* mod.rs:1190-1197 */
-    int any_number = e && cmf_extra_true(e, "any_number");
-    if (is_discard)       can_skip = (e && cmf_extra_true(e, "max")) || (e && e->is_optional);
+    int any_number = e && rbe_any_number_bool(e);
+    if (is_discard)       can_skip = (e && rbe_max_bool(e)) || (e && e->is_optional);
     else if (is_hand)     can_skip = (e && e->is_optional) || any_number;
     else if (is_success)  can_skip = (e && e->is_optional);
     else                  can_skip = 0;
-    if (e && cmf_extra_true(e, "max")) can_skip = 1;
+    if (e && rbe_max_bool(e)) can_skip = 1;
     /* mod.rs:1199-1202 — only hand/discard/energy honour 「すべて」. */
     if (!(is_hand || is_discard || move_zone_is(zone_name, "energy"))) is_all = 0;
 
@@ -2127,8 +2119,8 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
            parity_mill_deck bp2_021b: a revealed non-live filler was taken by a
            「ライブカードを1枚まで」 move (the Rust test asserts the deck is
            unchanged). */
-        int is_all = (count < 0) || cmf_extra_true(e, "all");
-        int is_max = cmf_extra_true(e, "max");
+        int is_all = (count < 0) || rbe_all_bool(e);
+        int is_max = rbe_max_bool(e);
         return rb_move_resolve_from_revealed_cards(g, actor, e, count < 0 ? 0 : count,
                                                    is_all, is_max, out_ids, max);
     }
@@ -2225,15 +2217,15 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
        reads `is_all` from `all` alone (effect.rs:544/574). The C decodes an
        absent count as -1, which conflated `all: true` with any_number, so an
        any-number hand select took every candidate with no prompt (measured P). */
-    int any_number = e && cmf_extra_true(e, "any_number");
-    int is_max = e && cmf_extra_true(e, "max");
+    int any_number = e && rbe_any_number_bool(e);
+    int is_max = e && rbe_max_bool(e);
     /* move/mod.rs:531 -- `is_all` is the effect's OWN `all` flag
        (effect.all_any()). The C keeps its absent-count take-all encoding, but it
        must not DROP an explicit all:true, because selection.rs:39-49 then takes
        every matching card when there are at most `count` (PL!SP-bp7-028-L
        「9枚選び」 with 5 in the waitroom took NOTHING: len 5 < count 9 hit the
        not-all Skip arm). Same union as the selected_cards/those_cards arms. */
-    int is_all = (count < 0 && !any_number) || cmf_extra_true(e, "all");
+    int is_all = (count < 0 && !any_number) || rbe_all_bool(e);
     /* source.rs:1203-1210 -- can_skip is zone-dependent: a DISCARD take is
        skippable when 「N枚まで」 (is_max) or optional, a HAND take when optional
        or any_number. The old flat `optional || any_number` made a 「4枚まで」
@@ -3338,7 +3330,7 @@ void rb_move_fire_debut_side_effects(GameState *g, int actor, int card_id,
             Ability ab;
             if (rb_decode_card_ability((uint32_t)g->queue.entries[cur].card_id,
                                        g->queue.entries[cur].ability_idx, &ab) == 1) {
-                suppress_debut = cmf_extra_true(ab.effect, "suppress_debut_ability");
+                suppress_debut = rbe_suppress_debut_ability_bool(ab.effect);
                 rb_free_ability(&ab);
             }
         }
@@ -4106,7 +4098,7 @@ void rb_move_execute_selected_cards_from_zone(
         memset(&order_view, 0, sizeof(order_view));
         rb_effect_set_dest_str(&order_view, destination);
         rb_effect_set_source_str(&order_view, zone);
-        rb_effect_append_extra_borrowed(&order_view, "placement_order", "any_order");
+        rbe_placement_order_set_borrowed(&order_view, "any_order");
         int n_order = nf < RB_MAX_RECENTLY_MOVED ? nf : RB_MAX_RECENTLY_MOVED;
         for (int i = 0; i < n_order; i++) order_idx[i] = filtered[i];
         if (!strcmp(zone, "hand")) {
@@ -4515,7 +4507,7 @@ static int cmf_zone_is_order_eligible_source(const char *source,
         !strcmp(source, "selected_cards") ||
         !strcmp(source, "hand") ||
         !strcmp(source, "under_member")) return 1;
-    if (!strcmp(source, "looked_at")) return cmf_extra_true(e, "all");
+    if (!strcmp(source, "looked_at")) return rbe_all_bool(e);
     return 0;
 }
 
@@ -4604,15 +4596,15 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
     const char *source = (rb_effect_source_str(e) && rb_effect_source_str(e)[0]) ? rb_effect_source_str(e) : "";
     const char *destination = rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "discard";
     int raw_count = e->count;
-    if (raw_count < 0 && cmf_extra_true(e, "self_cost") &&
-        !cmf_extra_true(e, "all") && !cmf_extra_true(e, "multiple_targets"))
+    if (raw_count < 0 && rbe_self_cost_bool(e) &&
+        !rbe_all_bool(e) && !rbe_multiple_targets_bool(e))
         raw_count = 1;
     if (raw_count < 0 && rb_effect_has_dynamic_count(e))
         raw_count = rb_effect_count(g, actor, g->activating_card, e, g->last_draw_count);
     int place_count = raw_count < 0 ? RB_MAX_ZONE : raw_count;
 
     if ((e->target && !strcmp(e->target, "both")) ||
-        (e->target && !strcmp(e->target, "deck") && cmf_extra_true(e, "multiple_targets"))) {
+        (e->target && !strcmp(e->target, "deck") && rbe_multiple_targets_bool(e))) {
         rb_move_execute_move_cards_both(g, actor, e);
         return;
     }
@@ -4682,16 +4674,16 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
                           !strcmp(source, "preceding_moved") ||
                           !strcmp(source, "revealed_cards");
     const char *state = rbe_state_change_str(e);
-    int is_max = cmf_extra_true(e, "max");
-    int allow_occupied = cmf_extra_true(e, "allow_occupied_stage");
-    int under_self = cmf_extra_true(e, "under_self");
+    int is_max = rbe_max_bool(e);
+    int allow_occupied = rbe_allow_occupied_stage_bool(e);
+    int under_self = rbe_under_self_bool(e);
     int deck_pos = cmf_effect_deck_pos(e);
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[DECK_POS] pos=%d dest='%s' src='%s'\n",
                 deck_pos, destination ? destination : "-", source ? source : "-");
     int vacated = g->baton_last_vacated_area[pl];
     if (vacated < 0) vacated = vacated_at_entry;
-    int baton_self_tgt = cmf_extra_true(e, "self_target") ||
+    int baton_self_tgt = rbe_self_target_bool(e) ||
                          (e->self_target_field[0] &&
                           !strcmp(e->self_target_field, "true"));
     if (vacated < 0 && !strcmp(destination, "under_member") &&

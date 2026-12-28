@@ -4,13 +4,6 @@
 
 #include "choice_internal.h"
 
-int choice_cost_flag(const AbilityEffect *e, const char *key, int dflt)
-{
-    const char *v = rb_effect_extra(e, key);
-    if (!v || !*v) return dflt;
-    return !strcmp(v, "true") || !strcmp(v, "1");
-}
-
 /* The committed hand-cost re-prompt is identified by the typed ChoiceRoute
    the producer stamps (RB_ROUTE_OPTIONAL_COST, the same route cost.c uses
    for its pay/skip and energy-cost prompts), not by sniffing the English
@@ -36,9 +29,9 @@ static const AbilityEffect *choice_cost_hand_prompt_node(const AbilityEffect *c,
         if (m) return m;
     }
     if (!rb_effect_source_str(c) || strcmp(rb_effect_source_str(c), "hand") != 0) return NULL;
-    if (choice_cost_flag(c, "same_unit_name", 0)) return NULL;
-    if (choice_cost_flag(c, "all", 0)) return NULL;
-    int any_number = choice_cost_flag(c, "any_number", 0);
+    if (rbe_same_unit_name_bool(c)) return NULL;
+    if (rbe_all_bool(c)) return NULL;
+    int any_number = rbe_any_number_bool(c);
     int count = c->count > 0 ? c->count : 1;
     int skippable = (c->is_optional || any_number) ? 1 : 0;
     /* the prompt the cost opens for its first answer */

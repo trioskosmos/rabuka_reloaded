@@ -179,22 +179,18 @@ static int draw_target_player(const AbilityEffect *e, int actor) {
 static int draw_heart_colors(const AbilityEffect *e, char out[][24], int max) {
     int n = 0;
     if (!e) return 0;
-    for (int i = 0; i < rb_effect_extra_count(e) && n < max; i++) {
-        const char *key = rb_effect_extra_key_at(e, i);
-        const char *val = rb_effect_extra_value_at(e, i);
-        if (!key || strcmp(key, "heart_colors") || !val)
-            continue;
-        const char *p = val;
-        while (*p && n < max) {
-            const char *comma = strchr(p, ',');
-            size_t len = comma ? (size_t)(comma - p) : strlen(p);
-            if (len >= 24) len = 23;
-            memcpy(out[n], p, len);
-            out[n][len] = 0;
-            n++;
-            if (!comma) break;
-            p = comma + 1;
-        }
+    const char *val = rbe_heart_colors_str(e);
+    if (!val) return 0;
+    const char *p = val;
+    while (*p && n < max) {
+        const char *comma = strchr(p, ',');
+        size_t len = comma ? (size_t)(comma - p) : strlen(p);
+        if (len >= 24) len = 23;
+        memcpy(out[n], p, len);
+        out[n][len] = 0;
+        n++;
+        if (!comma) break;
+        p = comma + 1;
     }
     return n;
 }
