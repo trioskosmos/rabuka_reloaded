@@ -970,7 +970,10 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
                     g->queue.pending.card_type, g->queue.pending.allow_skip);
         for (int i = 0; i < n_indices; i++) {
             int index = indices ? indices[i] : -1;
-            if (index < 0 || index >= zn) continue;
+            if (index < 0 || index >= zn) {
+                RB_DEBUG_LOG("[PLAIN_SEL_SKIP_RANGE] i=%d index=%d zn=%d\n", i, index, zn);
+                continue;
+            }
             int cid = ids[index];
             /* The prompt's own filter applies to the answer (Rust
                handle_select_card checks it): without this the waitroom card
@@ -978,9 +981,19 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
                (measured Q214: the recovery leg then ran its pay gate on a
                non-live selection). */
             if (g->queue.pending.card_type[0] &&
-                !rb_card_matches_type(cid, g->queue.pending.card_type)) continue;
+                !rb_card_matches_type(cid, g->queue.pending.card_type)) {
+                RB_DEBUG_LOG("[PLAIN_SEL_SKIP_TYPE] cid=%d ct='%s'\n",
+                             cid, g->queue.pending.card_type);
+                continue;
+            }
             if (g->queue.pending.filter_group[0] &&
-                !rb_card_matches_group_str(cid, g->queue.pending.filter_group)) continue;
+                !rb_card_matches_group_str(cid, g->queue.pending.filter_group)) {
+                RB_DEBUG_LOG("[PLAIN_SEL_SKIP_GROUP] cid=%d group='%s'\n",
+                             cid, g->queue.pending.filter_group);
+                continue;
+            }
+            RB_DEBUG_LOG("[PLAIN_SEL_PICK] cid=%d sel_now=%d\n",
+                         cid, g->n_selected_cards);
             /* select_card.rs:146-147 (and :477, :555, :890): Rust NEVER
                records a duplicate --
                    if !self.selection.cards.contains(&cid) { push(cid); }

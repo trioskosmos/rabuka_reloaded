@@ -601,29 +601,36 @@ int rb_move_place_card_under_member(GameState *g, int pl, int cid, int pos_to_us
     return 1;
 }
 
-/* ── remove_card_from_any_zone ── */
-static void remove_card_from_any_zone(RbPlayer *P, int *last_vacated, int cid) {
+/* ── remove_card_from_any_zone ──
+   Returns 1 when `cid` was actually removed from one of the player's own
+   movable zones. Callers use that verdict instead of inferring it from
+   `last_vacated` (which is only set for the stage): with card-type ids, a
+   second seat can hold the same id, so a global "still somewhere" probe
+   after a successful discard/waitroom removal wrongly refused the move
+   (karin_edge_not_opponent_waitroom). */
+static int remove_card_from_any_zone(RbPlayer *P, int *last_vacated, int cid) {
     int i;
     for (i = 0; i < P->hand.n; i++) if (P->hand.cards[i] == cid) {
         for (int k = i; k < P->hand.n - 1; k++) P->hand.cards[k] = P->hand.cards[k + 1];
-        P->hand.n--; return;
+        P->hand.n--; return 1;
     }
     for (i = 0; i < P->discard.n; i++) if (P->discard.cards[i] == cid) {
         for (int k = i; k < P->discard.n - 1; k++) P->discard.cards[k] = P->discard.cards[k + 1];
-        P->discard.n--; return;
+        P->discard.n--; return 1;
     }
     for (i = 0; i < RB_STAGE_SIZE; i++) if (P->stage[i] == cid) {
         P->stage[i] = -1; P->stage_wait[i] = 0;
         if (last_vacated) *last_vacated = i;
-        return;
+        return 1;
     }
     for (i = 0; i < P->energy.n; i++) if (P->energy.cards[i] == cid) {
-        rb_energy_remove_at(P, i); return;
+        rb_energy_remove_at(P, i); return 1;
     }
     for (i = 0; i < P->live.n; i++) if (P->live.cards[i] == cid) {
         for (int k = i; k < P->live.n - 1; k++) P->live.cards[k] = P->live.cards[k + 1];
-        P->live.n--; return;
+        P->live.n--; return 1;
     }
+    return 0;
 }
 
 /* Rust locate_card / remove_one_from_physical_zones live in util.c as
@@ -2762,11 +2769,11 @@ int rb_move_resolve_from_selected_cards(GameState *g, int actor,
     for (int i = 0; i < take && i < max; i++) {
         int cid = g->selected_cards[i];
         int last_vacated = -1;
-        remove_card_from_any_zone(&g->p[actor], &last_vacated, cid);
+        int removed = remove_card_from_any_zone(&g->p[actor], &last_vacated, cid);
         if (last_vacated >= 0)
             g->baton_last_vacated_area[actor] = last_vacated;
-        if (last_vacated < 0 && rb_card_in_any_physical_zone(g, cid))
-            continue;   /* still in a zone -> refuse (conservation) */
+        if (!removed && rb_card_in_any_physical_zone(g, cid))
+            continue;   /* not in actor's own zones, still in a zone -> refuse (conservation) */
         out_ids[kept++] = cid;
         /* move/mod.rs:1535-1536 -- the card left a zone, so its REVEAL
          * provenance must leave too:
