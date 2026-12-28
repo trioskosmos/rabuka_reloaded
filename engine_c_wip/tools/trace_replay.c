@@ -1557,6 +1557,22 @@ static void exec_a(TestGame *tg, const char *line, int *handled) {
             g->activating_card = (ac_rid >= 0 && ac_rid < TR2_MAX_RUST_ID)
                                      ? c_of_rust[ac_rid] : -1;
         }
+        /* Rust's AbilityQueueEntry snapshots `recently_appeared_cards` at
+           enqueue time (trigger.rs:287 -> trigger_appeared_cards). A direct
+           trigger_auto_idx op carries that snapshot as `ap=<rust_id,...>`
+           so the C entry gets the same event context without importing
+           hidden state from a later action's S block. */
+        g->n_recently_appeared = 0;
+        for (int k = 9; k < nt; k++) {
+            if (strncmp(tok[k], "ap=", 3)) continue;
+            int arids[RB_MAX_RECENTLY_MOVED];
+            int na = parse_int_csv(tok[k] + 3, arids, RB_MAX_RECENTLY_MOVED);
+            for (int j = 0; j < na && g->n_recently_appeared < RB_MAX_RECENTLY_MOVED; j++) {
+                int acid = (arids[j] >= 0 && arids[j] < TR2_MAX_RUST_ID)
+                               ? c_of_rust[arids[j]] : -1;
+                if (acid >= 0) g->recently_appeared[g->n_recently_appeared++] = acid;
+            }
+        }
         if (cid < 0 || ab_idx < 0 || tk == RB_TK_COUNT || seat < 0 || seat > 1) {
             *handled = 0;
             return;

@@ -246,8 +246,21 @@ pub fn trace_direct_trigger_enter(
     if let Some(id) = state.activating_card {
         append_id_hint(state, &mut hints, id);
     }
+    let mut appeared_s = String::new();
+    for &id in state.recently_appeared_cards.iter().filter(|&&id| id >= 0) {
+        if !appeared_s.is_empty() {
+            appeared_s.push(',');
+        }
+        appeared_s.push_str(&id.to_string());
+        append_id_hint(state, &mut hints, id);
+    }
+    let appeared_tok = if appeared_s.is_empty() {
+        String::new()
+    } else {
+        format!(" ap={}", appeared_s)
+    };
     let op = format!(
-        "trigger_auto_idx {} {} {} {} {} {} {}{}",
+        "trigger_auto_idx {} {} {} {} {} {} {}{}{}",
         cid,
         ability_index,
         seat,
@@ -256,6 +269,7 @@ pub fn trace_direct_trigger_enter(
         member_id.unwrap_or(-1),
         state.activating_card.unwrap_or(-1),
         format_id_hints(&hints),
+        appeared_tok,
     );
     trace_direct_enter(state, &op);
 }
