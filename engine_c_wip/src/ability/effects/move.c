@@ -4253,7 +4253,10 @@ void rb_move_execute_selected_cards_from_zone(
                 cause_seat, 1);
         }
     }
-    rb_recalc_constants(g);
+    /* Rust execute_selected_cards_from_zone (move/handlers.rs:358-790) does
+       not recalculate constants here; constants refresh at the caller/phase
+       boundary. Recalculating mid-discard exposed a hand-size constant before
+       the opponent's discard prompt (PL!HS-bp8-003-R). */
     /* The movement batch was just recorded above, so arm the 自動 watchers over
        it -- the same call the non-prompt twin makes at move_missing.c:465 and
        the one Rust reaches from the queue's post-loop scan

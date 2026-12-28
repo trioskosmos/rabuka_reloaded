@@ -1852,6 +1852,21 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
            accumulator and the prompt is re-offered for the remainder; the move
            happens once, on the complete answer. */
         int cid = ids[mapped];
+        /* The C resolver is rebuilt per answer, so carry the earlier rounds'
+           picks from the published g->selected_cards (only entries present in
+           this prompt's zone -- ids -- belong to this selection). */
+        self->n_selected_cards = 0;
+        for (int k = 0; k < g->n_selected_cards; k++) {
+            int prev = g->selected_cards[k];
+            int in_zone = 0;
+            for (int i = 0; i < n; i++) if (ids[i] == prev) { in_zone = 1; break; }
+            if (!in_zone) continue;
+            int dup0 = 0;
+            for (int j = 0; j < self->n_selected_cards; j++)
+                if (self->selected_cards[j] == prev) { dup0 = 1; break; }
+            if (!dup0 && self->n_selected_cards < RB_MAX_RECENTLY_MOVED)
+                self->selected_cards[self->n_selected_cards++] = prev;
+        }
         int exists = 0;
         for (int i = 0; i < self->n_selected_cards; i++)
             if (self->selected_cards[i] == cid) { exists = 1; break; }
@@ -1880,6 +1895,9 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
                 if (self->selected_cards[j] == ids[i]) { dup = 1; break; }
             if (!dup && avail_n < RB_MAX_ZONE) avail[avail_n++] = i;
         }
+        RB_DEBUG_LOG("[HAND_PARTIAL] mapped=%d picked_cid=%d n=%d fi_in=%d acc=%d avail0=%d\n",
+                     mapped, cid, n, g->queue.pending.n_filtered_indices,
+                     self->n_selected_cards, avail_n > 0 ? avail[0] : -1);
         choice_build_reprompt(g, actor_pending, "hand", remaining, en, ja, 0, avail, avail_n);
 #ifdef RB_PROFILE_TIGHT
 #undef avail

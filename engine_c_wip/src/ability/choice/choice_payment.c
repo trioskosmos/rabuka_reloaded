@@ -349,6 +349,12 @@ void choice_build_reprompt(GameState *g, int actor, const char *zone, int remain
     memset(&ch, 0, sizeof(ch));
     ch.kind = RB_CHOICE_SELECT_CARD;
     strncpy(ch.zone, zone ? zone : "hand", sizeof(ch.zone)-1);
+    /* A reprompt belongs to the same answered prompt: preserve its target
+       player (Rust build_reprompt clones the Choice context). Losing it made
+       the opponent arm of discard_until_count re-read the activator's hand. */
+    if (g->queue.has_pending && g->queue.pending.target_player_id[0])
+        strncpy(ch.target_player_id, g->queue.pending.target_player_id,
+                sizeof(ch.target_player_id) - 1);
     ch.count = remaining > 0 ? remaining : 0;
     ch.allow_skip = allow_skip;
     /* The any_number cost cap is prompt-carried (RbChoice.max_count): a

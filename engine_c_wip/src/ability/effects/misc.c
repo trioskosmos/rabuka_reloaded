@@ -1542,6 +1542,11 @@ static int h_discard_until_count(GameState *g, int actor, const AbilityEffect *e
     int to_discard = cur - target;
     const char *ctype = e->card_type_field[0] ? e->card_type_field : NULL;
     rb_emit_choice(g,who,RB_CHOICE_SELECT_CARD,"hand",ctype,to_discard,0,"hand");
+    /* select_cards(...).target_player_id(target): the prompt's zone/target
+       seat (both-split has already rewritten `tgt` to self/opponent). Without
+       it the answer handler re-read the activator's hand for the opponent arm. */
+    strncpy(g->queue.pending.target_player_id, tgt,
+            sizeof(g->queue.pending.target_player_id) - 1);
     rb_queue_pause_for_choice(g, &g->queue.pending);
     rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
     if(g->activating_card>=0)
