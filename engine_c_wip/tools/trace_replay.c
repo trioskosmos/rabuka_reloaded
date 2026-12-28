@@ -356,6 +356,7 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
     rb_si16_free(&tg->state.live_pre_score[1]);
     rb_queue_clear(&tg->state.queue);
     rb_resolver_state_free(&tg->state.inline_resolver);
+    rb_selected_cards_free(&tg->state);
     test_game_new(tg);
     GameState *g = &tg->state;
     if (preserve_live_history) {
@@ -1440,6 +1441,7 @@ static void run_trace_file(const char *path, int resync) {
             rb_si16_free(&tg.state.live_pre_score[1]);
             rb_queue_clear(&tg.state.queue);
             rb_resolver_state_free(&tg.state.inline_resolver);
+            rb_selected_cards_free(&tg.state);
             test_game_new(&tg);
             /* helpers/mod.rs:334-341 — TestGame::new seeds Rust's thread-local
                xorshift32 with TRACE_RNG_SEED (0x5EED_2026) when trace mode is

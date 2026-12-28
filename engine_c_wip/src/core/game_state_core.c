@@ -1488,6 +1488,7 @@ void rb_game_destroy(GameState *g) {
     /* GameState-owned heap buffers. snapshots came from realloc(), so it pairs
        with libc free() even under RB_NO_MALLOC; rule_log came from rb_malloc()
        and pairs with rb_free(). */
+    rb_selected_cards_free(g);
     if (g->snapshots) free(g->snapshots);
     g->snapshots = NULL;
     g->n_snapshots = 0;

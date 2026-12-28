@@ -217,6 +217,10 @@ void rb_resolver_handoff_to_entry(GameState *g, int entry_idx) {
 }
 RbResolverState *rb_cur_resolver(GameState *g) {
     if (!g) return NULL;
+    /* Zero-initialised GameState fixtures may reach resolution without
+       rb_game_init/test_game_new; lazily seed the working selection pool so
+       direct writer paths never dereference a NULL pool. */
+    if (!g->selected_cards) rb_selected_cards_reserve(g, RB_MAX_RECENTLY_MOVED);
     int cur = g->queue.cur;
     if (cur >= 0 && cur < g->queue.n_entries)
         return &g->queue.entries[cur].resolver;

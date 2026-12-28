@@ -635,6 +635,7 @@ static    GameState g;
     {
         GameState h;
         memset(&h, 0, sizeof h);
+        rb_selected_cards_reserve(&h, RB_MAX_RECENTLY_MOVED);
         rb_resolver_state_reset(&h.inline_resolver);
         int idx = rb_queue_enqueue(&h, -1, -1, -1, "p1", NULL);
         CHECK(idx == 0, "queue fixture entry enqueues");
@@ -673,8 +674,24 @@ static    GameState g;
         rb_resolver_moved_clear(&h);
         CHECK(rb_resolver_moved_count(&h) == 0,
               "rb_resolver_moved_clear empties the list");
+        rb_selected_cards_reserve(&h, 300);
+        for (int i = 0; i < 300; i++) h.selected_cards[i] = i + 7;
+        h.n_selected_cards = 300;
+        h.queue.sel_owner = idx;
+        rb_selection_enter(&h, -1);
+        CHECK(h.queue.entries[idx].sel_cards.n == 300 &&
+              h.queue.entries[idx].sel_cards.v[299] == 306 &&
+              h.queue.entries[idx].resolver.selection.cards.n == 300 &&
+              h.queue.entries[idx].resolver.selection.cards.v[299] == 306 &&
+              h.n_selected_cards == 0,
+              "rb_selection_enter stores all 300 selection entries on the owner");
+        rb_selection_enter(&h, idx);
+        CHECK(h.n_selected_cards == 300 && h.selected_cards[0] == 7 &&
+              h.selected_cards[299] == 306 && h.cap_selected_cards >= 512,
+              "rb_selection_enter loads all 300 selection entries without a clamp");
         rb_queue_clear(&h.queue);
         rb_resolver_state_free(&h.inline_resolver);
+        rb_selected_cards_free(&h);
     }
     {
         GameState k;

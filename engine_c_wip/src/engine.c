@@ -506,6 +506,7 @@ static int s_exec_depth = 0;
    and debug logging. */
 void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_cid) {
     if (!e) return;
+    if (g && !g->selected_cards) rb_selected_cards_reserve(g, RB_MAX_RECENTLY_MOVED);
     if (rb_ability_debug_enabled()) {
         if (g->yell_occurred)
             fprintf(stderr, "[YELL_EXEC_ENTER] host=%d action=%s has_cond=%d pending=%d occurred=%d revealed=%d\n",
@@ -2458,6 +2459,7 @@ void rb_setup_game(GameState *g);
 int rb_game_init(GameState *g, const uint32_t *deck0, int n0,
                  const uint32_t *deck1, int n1) {
      memset(g, 0, sizeof(*g));
+     rb_selected_cards_reserve(g, RB_MAX_RECENTLY_MOVED);
      rb_resolver_state_reset(&g->inline_resolver);
      rb_cost_tx_reset(g);
      rb_look_tx_reset(g);

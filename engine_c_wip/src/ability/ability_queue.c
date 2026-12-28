@@ -779,6 +779,36 @@ static int entry_extend_pending_clones(RbQueueEntry *e, AbilityEffect *const *ac
     return added;
 }
 
+/* GameState.selected_cards working-pool storage (Track F). Geometric growth,
+   explicit [ALLOC_FAIL] abort, free is idempotent. Zeroed GameState is valid. */
+void rb_selected_cards_reserve(GameState *g, int need) {
+    if (!g || need <= g->cap_selected_cards) return;
+    int cap = g->cap_selected_cards > 0 ? g->cap_selected_cards : RB_MAX_RECENTLY_MOVED;
+    while (cap < need) {
+        if (cap > (1 << 28)) {
+            fprintf(stderr, "[ALLOC_FAIL] selected_cards need=%d cap=%d\n", need, cap);
+            abort();
+        }
+        cap *= 2;
+    }
+    int *p = (int *)realloc(g->selected_cards, (size_t)cap * sizeof(*p));
+    if (!p) {
+        fprintf(stderr, "[ALLOC_FAIL] selected_cards need=%d cap=%d\n", need, cap);
+        abort();
+    }
+    for (int i = g->cap_selected_cards; i < cap; i++) p[i] = 0;
+    g->selected_cards = p;
+    g->cap_selected_cards = cap;
+}
+
+void rb_selected_cards_free(GameState *g) {
+    if (!g) return;
+    free(g->selected_cards);
+    g->selected_cards = NULL;
+    g->cap_selected_cards = 0;
+    g->n_selected_cards = 0;
+}
+
 /* Resolver-owned Selection: load entry `idx`'s selection into the working pool,
    storing the previously loaded entry's pool first. idx = -1 loads an empty
    pool (the batch-end state). Rust's Selection is a field of the resolver that
@@ -812,17 +842,11 @@ void rb_selection_enter(GameState *g, int idx) {
             n = t->resolver.selection.cards.n;
         }
         if (n < 0) n = 0;
-        if (n > (int)(sizeof(g->selected_cards) / sizeof(g->selected_cards[0]))) {
-            /* The live working pool g->selected_cards is still the fixed
-               per-GameState buffer; refuse to overflow it. This is an explicit
-               invariant failure, never a silent drop: all working-pool writers
-               cap n_selected_cards at RB_MAX_RECENTLY_MOVED. */
-            fprintf(stderr, "[OVERFLOW] game selected pool cap=%zu n=%d\n",
-                    sizeof(g->selected_cards) / sizeof(g->selected_cards[0]), n);
-            abort();
-        }
+        /* Grow the working pool on demand so a resolver selection larger than
+           the old 64-entry pool loads whole with no clamp. */
+        rb_selected_cards_reserve(g, n);
         g->n_selected_cards = n;
-        for (int i = 0; i < n; i++) g->selected_cards[i] = src[i];
+        for (int i = 0; i < n; i++) g->selected_cards[i] = src ? src[i] : 0;
     } else {
         g->n_selected_cards = 0;
     }

@@ -1872,6 +1872,10 @@ void rb_resolver_state_free(RbResolverState *r);
 /* MOVE: releases any owned storage in dst, transfers src into dst and leaves
    src zeroed with its default sentinels (never shares an allocation). */
 void rb_resolver_state_move(RbResolverState *dst, RbResolverState *src);
+/* GameState.selected_cards working-pool ownership (grows on demand, loud
+   [ALLOC_FAIL] on OOM, free releases and zeroes). */
+void rb_selected_cards_reserve(struct GameState *g, int need);
+void rb_selected_cards_free(struct GameState *g);
 /* Move the unqueued inline_resolver into a newly pushed queue entry (Rust
    Option::take); callers use rb_cur_resolver(g), never two live copies. */
 void rb_resolver_handoff_to_entry(struct GameState *g, int entry_idx);
@@ -3005,7 +3009,12 @@ typedef struct GameState {
     int n_batch_movements;
     RbPositionChangeEvent position_change_events[16];
     int      n_position_change_events;
-    int      selected_cards[RB_MAX_RECENTLY_MOVED]; /* cards chosen by a select_cards/select/look_and_select choice */
+    /* Owned dynamic working-pool storage (Track F): grows on demand; capacity
+       in cap_selected_cards. Zeroed GameState is a valid empty pool
+       (selected_cards == NULL, cap == 0); rb_game_init/test_game_new seed the
+       initial RB_MAX_RECENTLY_MOVED capacity and rb_game_destroy frees it. */
+    int     *selected_cards; /* cards chosen by a select_cards/select/look_and_select choice */
+    int      cap_selected_cards;
     int      n_selected_cards;
     /* TOMBSTONE 2026-10-04 (field census): `assignment[]` + `n_assignment` are
    DELETED. 0 writers, 0 readers, and -- unlike the rest of this group -- no

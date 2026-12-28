@@ -604,6 +604,7 @@ static void trace_hanamaru(GameState *g, char *out, size_t cap)
 {
     (void)g; (void)out; (void)cap;
     static TestGame tg;
+    test_game_new(&tg);
     int hanamaru = test_id(&tg, "PL!S-bp6-007-R");
     int friend   = test_id(&tg, "PL!S-pb1-010-PR");
     int outsider = test_id(&tg, "PL!-sd1-010-SD");
