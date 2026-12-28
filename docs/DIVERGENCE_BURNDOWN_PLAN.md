@@ -1,17 +1,19 @@
 # Divergence burndown plan (Stage 3)
 
-Measured snapshot: `traces_pass9` (5,999 traces), C host AST replay `report_trackG`
-on HEAD `c47ca706`. Baseline is unchanged from C387 / all structural tracks:
+Measured snapshot: `traces_pass9` (5,999 traces), C host AST replay `report_wave1_main`
+on HEAD `2292bda7` (Wave 1 landed: `ecb1c02b` + `2292bda7`):
 
 | Status | Traces |
 |---|---:|
-| PASS | 5,068 |
-| DIVERGED | 237 |
+| PASS | 5,102 |
+| DIVERGED | 203 |
 | PARTIAL | 217 |
 | SETUP_ONLY | 477 |
 
-Metric totals: `actions_fail` 372, `ar_mismatch` 18, `sync_bad` 16, `checks_fail` 6,
-`blocked_steps` 440, `resyncs` 814.
+Metric totals: `actions_fail` 296, `ar_mismatch` 17, `sync_bad` 16, `checks_fail` 6,
+`blocked_steps` 440, `resyncs` 738. Wave 1 flipped 34 traces DIVERGED→PASS with
+0 regressions (baseline `report_trackF`: 5,068 / 237 / 217 / 477, `actions_fail`
+372, `ar_mismatch` 18, `resyncs` 814).
 
 This plan joins the 237 DIVERGED traces in
 `.../rb_trace_parity/report_trackD/semantic_analysis.json` (`card_ability_clusters`,
@@ -210,7 +212,7 @@ than adding wave numbers.
 | Wave | Package | Target families | Estimated traces | Main C areas |
 |---|---|---|---:|---|
 | **0** | Attribution + baseline tooling | **Landed in `tools/trace_parity_analysis.py`**: failing-block attribution includes op-line card ids + nearest `# RESOLVE` fallback, and DIVERGED clusters/features use the attributed ability instead of the last trace breadcrumb (`report_wave0`: 235/237 attributed, 153 clusters, 117 unique abilities) | reclassified 53 traces | trace analysis tooling only |
-| **1** | Prompt option/candidate contract | Family A: hand-discard cost + discard fetch filters (`characters`, `need_heart_color`, `cost_limit`/`cost_total`, `max`/`any_number`, `blind`/`picker`) | ~40-60 | `src/ability/choice/**`, `cost.c`, `effects/move.c`, `dynamic_count.c` |
+| **1** | Prompt option/candidate contract | **Landed (`ecb1c02b` + `2292bda7`, `report_wave1_main`)**: 34 traces flipped DIVERGED→PASS, 0 regressions (5,102 PASS / 203 DIVERGED / 217 PARTIAL / 477 SETUP_ONLY). Inline activation hand-cost routing, discard partial-repick matching set, reveal/blind reprompt, any_number hand-cost cap/empty-hand/full card filter, partial selection duplicate exclusion. Left open: `PL!SP-bp5-111-P+` inline activation `energy_zone -> energy_deck` wrapper in `src/engine.c`; `PL!S-bp2-006-R` `cost_total` deploy full-stage/auto-leave; `PL!S-PR-048-PR` select-action max reprompt. | 34 landed (was ~40-60) | `src/ability/choice/**`, `cost.c`, `effects/move.c` |
 | **2** | Look/reveal/order + appearance | Family B: `look_and_select` placement/discard/under-member, reveal continuation, `appearance_source` deck entry, `keep_shuffle_under` | ~25-35 | `effects/look.c`, `effects/draw.c`, `effects/move.c`, `condition.c`, `choice/choice_reveal.c` |
 | **3** | Conditional result/optional chains | Family C: result-condition after move/choice, optional result, nested resume without stale route | ~20-30 | `compound.c`, `choice/choice_resume.c`, `cost.c`, `effects/move.c` |
 | **4** | Modifiers / per-unit / dynamic counts | Family D: `per_unit`/`dynamic_count` count resolution, `sign`, heart recolour, restrictions, modifier recalc/expiry | ~25-40 | `per_unit.c`, `dynamic_count.c`, `modifiers.c`, `condition.c`, `effects/score.c`, `effects/state.c` |
@@ -220,8 +222,9 @@ Sequencing constraints:
 
 - **Track F (dynamic selection/continuation storage) landed at `985a3a5d`**
   (`0e6b98e6` + `985a3a5d`, `report_trackF` parity unchanged, C gate 60/0).
-  Wave 0 attribution tooling landed at `5ab77283`; Wave 1 can start from
-  `985a3a5d`. Keep Wave 1/2 edits incremental and gate each with full parity.
+  Wave 0 attribution tooling landed at `5ab77283`; Wave 1 landed at `2292bda7`
+  (`report_wave1_main`, full C gate 60/0, regen-check PASSED). Wave 2 starts from
+  `2292bda7`. Keep each wave incremental and gate it with full parity.
 - Within a wave, one work package fixes a shared capability and adds
   behavioural tests covering every filter operand in that family. No per-card
   branches, no test weakening, no `SYNC`/queue-import-to-PASS shortcuts.
