@@ -305,6 +305,112 @@ pub fn trace_direct_process_enter(
     _raw_player_id: &str,
 ) {}
 
+/// RAII guard emitting the post-state `S` block for a traced direct main-phase
+/// action. Only constructed when `trace_direct_main_action_enter` actually
+/// emitted an `A` op, so suppressed calls are no-ops on drop.
+///
+/// Holds a raw pointer rather than a `&GameState` borrow so the action body
+/// can keep its `&mut GameState` (the borrow checker cannot prove a Drop
+/// guard's borrow ends before the function returns).
+pub struct DirectMainActionGuard {
+    state: *const crate::core::game_state::GameState,
+}
+
+impl Drop for DirectMainActionGuard {
+    fn drop(&mut self) {
+        // SAFETY: built from the live `game_state: &GameState` argument at the
+        // top of `execute_main_phase_action_with_ability_index`; that borrow is
+        // valid for the whole call and this guard drops before it returns.
+        unsafe { trace_direct_leave(&*self.state); }
+    }
+}
+
+/// Emit `A <op>` around a direct `TurnEngine::execute_main_phase_action*`
+/// call (P3 step 1: close the untraced-direct-call blind spot that left 221
+/// PARTIAL traces with 429 prompt-blocked steps). Tests frequently call
+/// `TurnEngine` directly instead of `TestGame`'s action wrappers; without this
+/// hook the pending choice created by such a call only appeared in a `SYNC`
+/// snapshot, which C cannot turn into a live queue/resolver/choice — so the
+/// following `A select` / `A resume` was counted as blocked. Emitting the
+/// shared-action op lets C derive the same paused state through its own engine.
+///
+/// Returns `None` outside trace mode, while a traced action is already in
+/// flight (`EngineActionGuard` / `since_action`), or for action shapes the C
+/// replayer does not execute. Suppressed calls keep the old `SYNC` behaviour.
+#[inline]
+#[cfg(not(feature = "no_std"))]
+pub fn trace_direct_main_action_enter(
+    state: &crate::core::game_state::GameState,
+    action: &crate::game_setup::ActionType,
+    card_id: Option<i16>,
+    card_indices: Option<&[usize]>,
+    stage_area: Option<crate::core::zones::MemberArea>,
+    use_baton_touch: Option<bool>,
+    ability_index: Option<usize>,
+) -> Option<DirectMainActionGuard> {
+    if !TRACE_DIRECT_ENTER_HOOK.with(|h| h.borrow().is_some()) {
+        return None;
+    }
+    use crate::game_setup::ActionType;
+    // C's replayer resolves a traced Rust card id through `maps=rid:card_no`.
+    // A direct call naming an id absent from the card database (e.g. the bot's
+    // intentional 32000 "card not in hand" refusal probe) has no executable C
+    // counterpart, so leave the old SYNC-only behaviour for that call instead
+    // of emitting an unresolvable `A` op that would be counted as a skip.
+    if let Some(id) = card_id {
+        if state.card_database.get_card(id).is_none() {
+            return None;
+        }
+    }
+    let seat = state.active_player_index();
+    let mut hints: Vec<(i16, String)> = Vec::new();
+    if let Some(id) = card_id {
+        append_id_hint(state, &mut hints, id);
+    }
+    let cid = card_id.map_or(-1, |id| id as i32);
+    let suffix = format_id_hints(&hints);
+    let op = match action {
+        ActionType::UseAbility => match ability_index {
+            Some(idx) => format!("activate_idx {} {} {}{}", cid, idx, seat, suffix),
+            None => format!("activate {} {}{}", cid, seat, suffix),
+        },
+        ActionType::SetLiveCard => format!("setlive {} {}{}", cid, seat, suffix),
+        ActionType::Pass => format!("pass {}{}", seat, suffix),
+        ActionType::PlayMemberToStage => match (card_indices, stage_area) {
+            (Some(ci), Some(area)) if ci.len() == 2 => format!(
+                "play_double {} {} {} {} {}{}",
+                cid, ci[0], ci[1], area.to_index(), seat, suffix
+            ),
+            (None, Some(area)) if use_baton_touch == Some(false) => format!(
+                "play_nb {} {} {}{}",
+                cid,
+                area.to_index(),
+                seat,
+                suffix
+            ),
+            (None, Some(area)) => format!("play {} {} {}{}", cid, area.to_index(), seat, suffix),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    trace_direct_enter(state, &op);
+    Some(DirectMainActionGuard { state })
+}
+
+#[cfg(feature = "no_std")]
+#[inline]
+pub fn trace_direct_main_action_enter(
+    _state: &crate::core::game_state::GameState,
+    _action: &crate::game_setup::ActionType,
+    _card_id: Option<i16>,
+    _card_indices: Option<&[usize]>,
+    _stage_area: Option<crate::core::zones::MemberArea>,
+    _use_baton_touch: Option<bool>,
+    _ability_index: Option<usize>,
+) -> Option<DirectMainActionGuard> {
+    None
+}
+
 /// RAII guard that suppresses action-display formatting and engine logging on
 /// the current thread while a bot runs internal lookahead simulations.
 pub struct SearchQuietGuard(());

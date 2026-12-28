@@ -190,6 +190,15 @@ impl super::TurnEngine {
         use_baton_touch: Option<bool>,
         ability_index: Option<usize>,
     ) -> Result<(), String> {
+        let _direct_guard = crate::core::runtime_flags::trace_direct_main_action_enter(
+            game_state,
+            action,
+            card_id,
+            card_indices.as_deref(),
+            stage_area,
+            use_baton_touch,
+            ability_index,
+        );
         let _action_guard = crate::core::runtime_flags::EngineActionGuard::enter();
         #[cfg(not(feature = "no_std"))]
         let _t = crate::timer::Timer::start("execute_main_phase_action");

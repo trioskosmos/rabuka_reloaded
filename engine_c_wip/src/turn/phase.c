@@ -1781,11 +1781,10 @@ int rb_handle_play_member_to_stage(GameState *g, int card_id, const int *indices
     if (!g) return 0;
     RbPlayer *P = &g->p[g->active];
 
-    /* phases.rs:1139 — `use_baton_touch.unwrap_or(false)`. The C's int carries
-     * the unwrapped value; a negative value is treated as absent so a caller
-     * that forwards Rust's `None` (game_setup.c's `int` from the action struct)
-     * lands on false rather than on "demand a baton". */
-    if (use_baton_touch < 0) use_baton_touch = 0;
+    /* phases.rs:1825-1827 / core/player.rs:488-498 — tri-state request, NOT an
+     * unwrapped bool: -1 = None (auto-detect occupied), 0 = Some(false)
+     * (explicit non-baton play into an occupied area, Q336), 1 = Some(true).
+     * Collapsing <0 to 0 made every Rust `None` play behave as Some(false). */
 
     /* phases.rs:1141-1144 — the FIRST statement of the function, before the card
      * is even resolved. This is Rust's own word: "Clear stale PLAY-scoped baton

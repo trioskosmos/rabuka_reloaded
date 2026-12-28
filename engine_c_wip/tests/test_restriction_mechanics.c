@@ -209,20 +209,14 @@ static    TestGame tg;
     int filler = test_id(&tg, "PL!-sd1-010-SD");
     for (int i = 0; i < 40; i++) test_add_to_deck(&tg, filler);
 
-    int result = test_try_play_to_stage(&tg, sumire, 1);
+    /* Rust handle_play_member_to_stage never raises an inline double_baton_touch
+     * prompt: explicit double baton is carried by `card_indices` of length 2
+     * (phases.rs:1943-1950 -> play_double_baton), and the constant
+     * play_baton_touch ability is offered as separate action buttons. Drive the
+     * same explicit two-area path here via the harness helper. */
+    int result = test_play_to_stage_double_baton(&tg, sumire, 0, 1, 1);
     CHECK(result != 0,
           "double-baton play must be offered when two eligible occupants exist");
-    for (int guard = 0; guard < 100 && test_has_pending_choice(&tg); guard++) {
-        const char *choice_type = test_pending_choice_type(&tg);
-        fprintf(stderr, "[SUMIRE_CHOICE] %s\n", choice_type);
-        if (!strcmp(choice_type, "SelectTarget")) {
-            int option = 1;
-            test_select_indices(&tg, &option, 1);
-        } else if (!strcmp(choice_type, "SelectCard")) {
-            int index = 0;
-            test_select_indices(&tg, &index, 1);
-        } else break;
-    }
 
     CHECK(!test_zone_has_id(&tg, 0, "stage", big_a) &&
               !test_zone_has_id(&tg, 0, "stage", big_b),

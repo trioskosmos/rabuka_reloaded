@@ -1438,7 +1438,9 @@ static void exec_a(TestGame *tg, const char *line, int *handled) {
         a.type = RB_SETUP_ACT_PLAY_MEMBER_TO_STAGE;
         a.has_card_id = 1; a.card_id = cid;
         a.has_stage_area_index = 1; a.stage_area_index = area;
-        a.use_baton_touch = 0;
+        /* `A play` mirrors Rust use_baton_touch: None (auto-detect occupied);
+           `A play_nb` mirrors Some(false) (explicit non-baton, Q336). */
+        a.use_baton_touch = !strcmp(tok[1], "play_nb") ? 0 : -1;
         a.n_card_indices = 0;
         last_c_ok = rb_setup_execute_action(g, &a) ? 1 : 0;
     } else if (!strcmp(tok[1], "play_double")) {

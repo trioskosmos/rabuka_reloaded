@@ -25,10 +25,12 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
                                            int can_skip, int *out_ids, int max);
 /* R6b: explicit move cause, threaded from the effect/cost boundary down to the
  * deck resolvers. Replaces the ambient `s_activation_cost_depth` /
- * `rb_effect_exec_depth` guessing: Rust writes `deck_emptied_by_effect` only
- * from the EFFECT move resolver (move/source.rs:766-770, :852-856), never from
- * a cost or a rule, so the cause is a typed fact of the caller, not a stack
- * depth. */
+ * `rb_effect_exec_depth` guessing: Rust's shared
+ * `resolve_from_deck_top`/`resolve_from_deck_bottom` (move/source.rs:800-817,
+ * :880-883) arms `deck_emptied_by_effect` for BOTH effects and costs when a
+ * deck_top/deck_bottom mill empties the deck; only a RULE-driven move uses a
+ * different resolver without `track_depletion`. The cause is a typed fact of
+ * the caller, not a stack depth. */
 static RbMoveCause mc_effect_move_cause(GameState *g, const AbilityEffect *e) {
     extern int rb_in_cost_payment(GameState *g);
     if (rb_in_cost_payment(g)) return RB_MOVE_CAUSE_COST;
@@ -3276,11 +3278,12 @@ void rb_move_finalize_card_movement(GameState *g, int actor,
  *      constants recalc and stage debut — all via the single
  *      rb_move_finalize_card_movement (Rust move/mod.rs:2490-2572);
  *   3. movement-triggered 自動 watchers over the recorded batch.
- *   4. deck_emptied_by_effect (Rust move/source.rs:766-770, :800-817,
- *      :852-887), armed only for RB_MOVE_CAUSE_EFFECT milling deck_top /
- *      deck / deck_bottom to discard/waitroom. Costs and rules never set it;
- *      the flag triggers the post-enqueue waitroom refresh
- *      (event_bus.rs:854-870) before queued autos resolve. */
+ *   4. deck_emptied_by_effect (Rust move/source.rs:800-817, :880-883),
+ *      armed for RB_MOVE_CAUSE_EFFECT and RB_MOVE_CAUSE_COST milling
+ *      deck_top / deck / deck_bottom to discard/waitroom. The flag triggers
+ *      the post-enqueue waitroom refresh (event_bus.rs:854-870) before queued
+ *      autos resolve; a cost-driven deck_bottom mill additionally refreshes
+ *      immediately at cost/handlers.rs:1436-1447 (Q332). */
 static void rb_move_cards_core(GameState *g, int actor,
                                const int *moved_cards, int n_moved,
                                const char *destination, const char *source,
@@ -3301,7 +3304,16 @@ static void rb_move_cards_core(GameState *g, int actor,
     if (!transient_source)
         for (int i = 0; i < n_moved; i++)
             rb_purge_revealed_snapshot(g, moved_cards[i]);
-    if (cause == RB_MOVE_CAUSE_EFFECT && source && destination &&
+    /* Rust move/source.rs:800-817 / :880-883 sets `deck_emptied_by_effect`
+     * whenever a deck_top/deck_bottom source empties the deck, regardless of
+     * whether the move is an effect or a cost (cost/handlers.rs:1430 calls the
+     * same `execute_move_cards`). The old EFFECT-only guard skipped the
+     * post-enqueue refresh for cost mills such as PL!SP-bp5-005-R＋ ab#0
+     * ("deck top 3 to waitroom"): Rust refreshed the emptied deck from the
+     * waitroom BEFORE the triggered 自動 optional-cost prompt, C left those 3
+     * in the waitroom and the deck empty. */
+    if ((cause == RB_MOVE_CAUSE_EFFECT || cause == RB_MOVE_CAUSE_COST) &&
+        source && destination &&
         (!strcmp(source, "deck") || !strcmp(source, "deck_top") ||
          !strcmp(source, "deck_bottom")) &&
         (!strcmp(destination, "discard") || !strcmp(destination, "waitroom"))) {

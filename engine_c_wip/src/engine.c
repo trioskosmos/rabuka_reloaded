@@ -776,23 +776,6 @@ int rb_card_is_cannot_active(const GameState *g, int card_id) {
     return 0;
 }
 
-static int effect_is_double_baton(const AbilityEffect *e) {
-    if (!e || !rb_effect_action_str(e)) return 0;
-    /* "double_baton_touch" is a legacy C wire alias of play_baton_touch
-       (rb_action_type_from_str), so one typed test covers both. */
-    if (rb_effect_action_type(e) == RB_ACTION_PLAY_BATON_TOUCH && e->count > 1) return 1;
-    for (int i = 0; i < e->n_child; i++)
-        if (effect_is_double_baton(e->child[i])) return 1;
-    if (effect_is_double_baton(e->primary_effect)) return 1;
-    if (effect_is_double_baton(e->alternative_effect)) return 1;
-    if (effect_is_double_baton(e->look_action)) return 1;
-    if (effect_is_double_baton(e->select_action)) return 1;
-    if (effect_is_double_baton(e->followup_action)) return 1;
-    if (effect_is_double_baton(e->optional_action)) return 1;
-    if (effect_is_double_baton(e->conditional_action)) return 1;
-    return 0;
-}
-
 /* Rule 9.6.2.3.3: a baton touch may replace the member in the specified
    area. This auto-detected DOUBLE play does it for two areas, and
    9.6.2.3.3.1 is the resulting baton-touch event. */
@@ -1003,7 +986,7 @@ int rb_ptc_reenter(GameState *g) {
     if (!g || !g->ptc_active) return 0;
     int pl = g->active;
     int card = g->ptc_card, hand = g->ptc_hand, area = g->ptc_area;
-    int use_bt = s_explicit.active ? s_explicit.use_baton_touch : 0;
+    int use_bt = s_explicit.active ? s_explicit.use_baton_touch : -1;
     int pa = s_explicit.active ? s_explicit.pair[0] : -1;
     int pb = s_explicit.active ? s_explicit.pair[1] : -1;
     int hr = rb_play_time_cost_hook(g, pl, card, hand, area, use_bt, pa, pb);
@@ -1030,10 +1013,16 @@ int rb_ptc_reenter(GameState *g) {
 int rb_play_member(GameState *g, int pl, int hand_idx, int stage_pos) {
     /* Rust's caller for an ordinary Main-phase play passes
      * use_baton_touch: None (actions/mod.rs:312-318 forwards the action's own
-     * Option), and None unwraps to false at phases.rs:1139. */
-    return rb_play_member_ex(g, pl, hand_idx, stage_pos, 0);
+     * Option), which auto-detects an occupied area at core/player.rs:494-498. */
+    return rb_play_member_ex(g, pl, hand_idx, stage_pos, -1);
 }
 
+/* Rust core/player.rs:488-498 — a TRI-STATE request:
+ *   -1 = None        -> auto-detect (occupied area => baton touch)
+ *    0 = Some(false) -> explicit NON-baton play (Q336: full cost into an
+ *                       occupied area; old occupant leaves by rule action)
+ *    1 = Some(true)  -> explicit baton touch (requires an occupied area)
+ * Passing a plain bool collapsed Some(false) into baton auto-detection. */
 int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use_baton_touch) {
     /* Rule 9.6.2: the member-play procedure -- specify the card and area
        (9.6.2.1.2), choose (9.6.2.2), determine and pay the cost (9.6.2.3),
@@ -1066,6 +1055,10 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
     Card c;
     if (!rb_decode_card_by_index((uint32_t)P->hand.cards[hand_idx], &c)) { g->play_depth--; return 0; }
     int cid = P->hand.cards[hand_idx];
+    /* core/player.rs:494-498 — tri-state resolution (see header above). */
+    int should_use_baton = (use_baton_touch < 0)
+                               ? (P->stage[stage_pos] >= 0)
+                               : (use_baton_touch != 0);
     /* phases.rs:1931-1939 — play_time_cost_reduction_hook runs after the card
        and area are resolved and BEFORE the double-baton arm. On the first
        entry it raises the Yes/No prompt (or the alternative-cost prompt) and
@@ -1080,46 +1073,14 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
             return hr > 0 ? 1 : 0;
         }
     }
-    int n = rb_card_num_abilities((uint32_t)cid);
-    for (int ai = 0; ai < n; ai++) {
-        Ability ab;
-        if (!rb_decode_card_ability((uint32_t)cid, ai, &ab)) continue;
-        int is_double = effect_is_double_baton(ab.effect);
-        rb_free_ability(&ab);
-        if (is_double) {
-            int ne = 0;
-            for (int q = 0; q < RB_STAGE_SIZE; q++)
-                if (P->stage[q] != RB_EMPTY_SLOT && !g->stage_arrived[pl][q]) ne++;
-            /* A double baton is a baton touch, so it can only be offered when
-               the destination area holds a member (or the request demands it):
-               core/player.rs:394-395 `use_baton_touch || stage.get_area(area)
-               .is_some()`. The old test only counted eligible members, so a
-               play into an EMPTY area still raised the double-baton prompt and
-               replaced two unrelated members (full_round B2). */
-            if (ne >= 2 && (use_baton_touch || P->stage[stage_pos] != RB_EMPTY_SLOT)) {
-                int pairs = ne * (ne - 1) / 2;
-                g->baton_last_vacated_area[pl] = stage_pos;
-                rb_emit_choice(g, pl, RB_CHOICE_SELECT_TARGET, NULL, NULL, pairs, 1, "double_baton_touch");
-                rb_queue_pause_for_choice(g, &g->queue.pending);
-                rb_resolver_set_resume_host(g, cid);
-                rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_TARGET);
-                rb_resolver_set_actor(g, pl);
-                g->play_depth--;
-                return 1;
-            }
-        }
-        break;
-    }
+    /* Rust handle_play_member_to_stage NEVER raises a double_baton_touch prompt:
+     * explicit double baton comes only from `card_indices` of length 2
+     * (phases.rs:1943-1950 routes to play_double_baton), and the constant
+     * `play_baton_touch` ability is presented as separate action buttons and
+     * executed via execute_play_baton_touch. The old inline prompt here fired
+     * on every ordinary play of a play_baton_touch card, pausing C where Rust
+     * completed the play. */
     rb_free_card(&c);
-    /* ── core/player.rs:394-437 — the ONE line the C was missing ──────────────
-         let should_use_baton_touch =
- *             use_baton_touch || self.stage.get_area(stage_area).is_some();
-       `is_some()` is the C's `P->stage[stage_pos] >= 0`; `use_baton_touch` is
-       the explicit request. The C evaluated only the right-hand side, so an
-       explicit flag could not demand a baton and could not be declined — a
-       flag set onto an EMPTY area silently played as an ordinary placement.
-       Both halves are here now. */
-    int should_use_baton = use_baton_touch || (P->stage[stage_pos] >= 0);
     if (should_use_baton && P->stage[stage_pos] < 0) {
         /* player.rs:431-437 — `should_use_baton_touch` is true but the target
          * area holds no member: Rust re-inserts the card it removed at :360 and
@@ -1217,10 +1178,32 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
     rb_recalc_constants(g);
 
     int card = bag_remove_at(&P->hand, hand_idx);
-    if (is_baton) {
-        /* Replace: old member (and its under-cards) → waitroom. */
+    /* core/player.rs:589-605 — an existing occupant leaves the stage UNCONDITIONALLY
+     * (baton or Q336 non-baton play into an occupied area), before the arriver
+     * is placed. Rule 10.5.3-10.5.4 recycles its under-cards. */
+    if (P->stage[stage_pos] != RB_EMPTY_SLOT) {
         int old = P->stage[stage_pos];
         baton_replaced = old;
+        int recycled_member = rb_player_remove_member_from_stage_with_recycling(g, pl, stage_pos);
+        if (recycled_member >= 0) {
+            rb_send_to_waitroom(g, pl, recycled_member);
+            /* modifiers.rs:3226-3236 -- record_card_movement clears a card's
+               gained abilities the moment it leaves the stage (left_stage).
+               This placement removes the member by hand, so it must do the
+               same or the granted 常時 outlives its recipient
+               (parity_live_total J7: "the gained ability dies with the
+               recipient"). */
+            extern int rb_clear_gained_abilities_for_card(GameState *g, int card_id);
+            rb_clear_gained_abilities_for_card(g, recycled_member);
+            rb_recalc_constants(g);
+        }
+        P->stage[stage_pos] = -1;
+    }
+    if (is_baton) {
+        /* phases.rs:2004-2006 / 2048-2074 — baton-only bookkeeping. Q336's
+           non-baton replacement deliberately has NO transient empty-slot
+           window and no baton-touch trigger/recording. */
+        int old = baton_replaced;
         Card old_card;
         int old_cost = -1;
         if (rb_decode_card_by_index((uint32_t)old, &old_card)) {
@@ -1231,29 +1214,6 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
         g->baton_touch_zero_cost = cost == 0;
         g->baton_touch_replaced_member_cost = old_cost;
         g->baton_touch_replaced_member_id = old;
-        /* Rule 10.5.3-10.5.4: when a member leaves the stage, member
-           under-cards go to the waitroom and energy under-cards to the
-           energy deck. */
-        /* player.rs:413-436 remove_member_from_stage_with_recycling: MEMBER
-           under-cards go to the waitroom, ENERGY under-cards return to the
-           energy deck. The old loop sent every under-card (energy included)
-           to the waitroom, so a baton touch lost the owner's under-energy
-           (parity_under_member baton_touch_recycles_owner_under_energy:
-           got 0 expected 2). */
-        int recycled_member = rb_player_remove_member_from_stage_with_recycling(g, pl, stage_pos);
-        if (recycled_member >= 0) {
-            rb_send_to_waitroom(g, pl, recycled_member);
-            /* modifiers.rs:3226-3236 -- record_card_movement clears a card's
-               gained abilities the moment it leaves the stage (left_stage).
-               This baton path removes the member by hand, so it must do the
-               same or the granted 常時 outlives its recipient
-               (parity_live_total J7: "the gained ability dies with the
-               recipient"). */
-            extern int rb_clear_gained_abilities_for_card(GameState *g, int card_id);
-            rb_clear_gained_abilities_for_card(g, recycled_member);
-            rb_recalc_constants(g);
-        }
-        P->stage[stage_pos] = -1;
         g->baton_touch_used[pl] = 1;
         rb_record_baton_touch(g, pl, card);
         g->baton_touch_arriving_card_id = card;
@@ -1303,10 +1263,13 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
        batch for a normal play, so a following per-unit "discard" clause counted
        it (parity_sequential p_discard drew one extra). */
     g->n_recently_moved = 0;
-    if (is_baton && baton_replaced >= 0)
+    /* phases.rs:2055-2064 (baton, cause=arriver) and :2081-2092 (Q336
+       non-baton, cause=None) both push a Stage->Waitroom movement event for
+       the replaced occupant. */
+    if (baton_replaced >= 0) {
         g->recently_moved[g->n_recently_moved++] = baton_replaced;
-    if (is_baton && baton_replaced >= 0)
         rb_moved_this_turn_set(g, baton_replaced);
+    }
     /* A normal hand->stage play is an APPEARANCE, not a movement event in Rust:
        phases.rs:2093 calls record_card_appearance(card_id, "hand"), and neither
        phases.rs nor player.rs calls record_card_movement for the arriving card.
@@ -1694,21 +1657,22 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
     if (final_cost < 0) final_cost = 0;
     final_cost -= combined;
     if (final_cost < 0) final_cost = 0;
-    /* phases.rs:994-1000 */
-    /* Rule 9.6.2.3 / 5.9: pay the determined cost by waiting active energy. */
-    if (final_cost > 0) {
-        if (P->energy_active < final_cost) { rb_free_card(&c); g->play_depth--; return 0; }
-        P->energy_active -= final_cost;
-    }
-    /* phases.rs:1001-1024 — cannot_baton_touch protection on BOTH named areas,
-     * checked AFTER the payment (Rust's ordering; the Err leaves the paid
-     * energy spent, which is what the C now does too). */
+    /* phases.rs:1638-1666 — cannot_baton_touch protection on every named target
+     * is checked BEFORE any energy is paid. Rust hoisted this validation above
+     * pay_energy so a refused double baton charges nothing and leaves BOTH
+     * areas untouched; the old C ordering here paid first and then refused. */
     for (int k = 0; k < 2; k++) {
         int existing = P->stage[pair[k]];
         if (existing == RB_EMPTY_SLOT) continue;
         if (rb_card_has_restriction(g, cid, existing, "cannot_baton_touch")) {
             rb_free_card(&c); g->play_depth--; return 0;
         }
+    }
+    /* phases.rs:1667-1674 / Rule 9.6.2.3 / 5.9: pay the determined cost by
+     * waiting active energy. */
+    if (final_cost > 0) {
+        if (P->energy_active < final_cost) { rb_free_card(&c); g->play_depth--; return 0; }
+        P->energy_active -= final_cost;
     }
     /* phases.rs:1025-1037 — replace BOTH named members, in `db_areas` order, so
      * the LAST one to land is the last card in the waitroom. */
@@ -1754,8 +1718,16 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
     /* phases.rs:1076-1080 — trigger_debut_abilities(..., baton_touch_used = true, ..)
      * is exactly the state published above for rb_trigger_debut to read
      * (src/turn/triggers.c:223), then both auto sweeps and the pending drain. */
-    g->recently_moved[0] = n_replaced > 0 ? replaced[0] : cid;
-    g->n_recently_moved = 1;
+    /* phases.rs:1697-1707 — push_movement_event_typed once for EACH replaced
+     * member (Stage->Waitroom, cause=arriver), so the debut batch's
+     * recently_moved / cards_moved_this_turn carries both replaced Liella!.
+     * The old C published only replaced[0], halving per-unit 「moved」 blade
+     * grants and debut draw counts on double baton (PL!SP-pb2-000-R ab#1). */
+    g->n_recently_moved = 0;
+    for (int k = 0; k < n_replaced && g->n_recently_moved < RB_MAX_RECENTLY_MOVED; k++) {
+        g->recently_moved[g->n_recently_moved++] = replaced[k];
+        rb_moved_this_turn_set(g, replaced[k]);
+    }
     rb_fire_debut(g, pl, cid);
     rb_fire_auto(g, pl);
     rb_fire_auto(g, 1 - pl);
