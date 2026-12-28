@@ -3058,8 +3058,16 @@ void rb_effect_gain_surplus_heart(GameState *g, int actor, const AbilityEffect *
             break;
         }
     }
-    if(sign && !strcmp(sign,"negative") && is_all)
-        g->last_surplus_loss_count[pl]=surplus;
+    if(sign && !strcmp(sign,"negative") && is_all) {
+        /* Rust's last_surplus_loss_count is ONE scalar read by any delta
+           surplus condition; the C condition indexes it by the clause's
+           resolved player, so mirror the value into both seats and consume
+           the target's stored surplus count like Rust (resource.rs:466-471). */
+        g->last_surplus_loss_count[0]=surplus;
+        g->last_surplus_loss_count[1]=surplus;
+        if(pl==0) g->self_live_surplus_count=0;
+        else g->opponent_live_surplus_count=0;
+    }
     if(is_temp){
         /* Store for revert on expiry via prohibition note */
         char buf[32];
