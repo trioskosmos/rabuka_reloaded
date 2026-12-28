@@ -3723,6 +3723,21 @@ int rb_process_current_ability(GameState *g) {
             resolved_pid = 0;
     }
 
+    /* Rust core/game_state/abilities/mod.rs:226-230 clears the resolver's
+       `selection.cards` at the START of every resolve_ability pass (including
+       when the entry's resolver is reused on the cost->effect Reprocess
+       transition), while keeping `selection.moved_cards`. C's global
+       `g->selected_cards` was only cleared on fresh-entry setup
+       (ability_queue.c:2251), so the cost's picks survived into the effect
+       phase: PL!S-pb2-042-L's wait-2 cost left [23490, 23247] in the pool,
+       and the following `activate_ability` with `source_card:
+       "previous_selected"` fired BOTH members' 登場 abilities instead of
+       only the one picked by the activation choice (raising a phantom
+       SelectAutoAbility:0 over two standby entries where Rust had the
+       chosen member's own cost prompt). Clear here, at the shared
+       resolve_ability entry point, so every resolver reuse matches Rust. */
+    g->n_selected_cards = 0;
+
     int res = pca_resolve_entry(g, entry, cid, aidx, &ab, actor);
 
     /* abilities.rs:2293-2316 — the post-resolution each_time arm. It sits in
