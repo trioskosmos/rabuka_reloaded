@@ -580,54 +580,7 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
     }
 
     if (!strcmp(zone, "under_member")) {
-        /* The C's under-member bag is three per-area lists, flattened in area
-           order — the same order the single-index arm reads. */
-#ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_ARRAY(int, flat, RB_MAX_ZONE);
-        if (!flat) return 1;
-#else
-        int flat[RB_MAX_ZONE];
-#endif
-        int n = 0;
-        for (int i = 0; i < RB_STAGE_SIZE; i++)
-            for (int j = 0; j < g->p[actor].under_cards[i].n; j++)
-                flat[n++] = g->p[actor].under_cards[i].cards[j];
-        {
-            /* Same destination/removal fix as the single-index arm above. */
-            const char *dst = rb_entry_destination(g);
-            if (!dst || !*dst)
-                dst = rb_resolver_move_destination(g)[0]
-                          ? rb_resolver_move_destination(g) : "energy_deck";
-            const char *tgt = g->queue.pending.target_player_id[0]
-                          ? g->queue.pending.target_player_id : "self";
-#ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_ARRAY(int, picked, RB_MAX_ZONE);
-            if (!picked) return 1;
-#else
-            int picked[RB_MAX_ZONE];
-#endif
-            int np = 0;
-            for (int i = 0; i < n_sel; i++) {
-                int idx = sel[i];
-                if (idx < 0 || idx >= n) continue;
-                picked[np++] = idx;
-            }
-#ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_ARRAY(int, pick_cid, RB_MAX_ZONE);
-            if (!pick_cid) return 1;
-#else
-            int pick_cid[RB_MAX_ZONE];
-#endif
-            for (int i = 0; i < np; i++) pick_cid[i] = flat[picked[i]];
-            int nm = np > 0 ? rb_move_from_under_member(g, actor, picked, np, NULL, dst, tgt) : 0;
-            for (int i = 0; i < nm && i < np; i++) {
-                if (self->n_moved_cards < RB_MAX_RECENTLY_MOVED)
-                    self->moved_cards[self->n_moved_cards++] = pick_cid[i];
-                if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED)
-                    g->recently_moved[g->n_recently_moved++] = pick_cid[i];
-            }
-        }
-        if (n_sel > 0 && under_member_reprompt(g, actor)) return 1;
+        if (choice_under_member_apply(self, g, actor, sel, n_sel)) return 1;
         rb_resolver_handle_selection_epilogue(self, g);
         return 1;
     }
@@ -1659,57 +1612,10 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         rb_resolver_handle_stage_selection(self,g,&ctx2,was_skip?NULL:idxbuf); return 0;
     }
     if (!strcmp(zone,"under_member")) {
-#ifndef RB_PROFILE_TIGHT
-        RbSelectionContext ctx2; memset(&ctx2,0,sizeof(ctx2));
-#endif
-        ctx2.count = pending_count; ctx2.allow_skip = allow_skip; ctx2.is_reveal = g->queue.pending.is_reveal;
-        if (g->queue.pending.card_type[0]) strncpy(ctx2.card_type, g->queue.pending.card_type, sizeof(ctx2.card_type)-1);
-        if (g->queue.pending.filter_group[0]) strncpy(ctx2.group, g->queue.pending.filter_group, sizeof(ctx2.group)-1);
-        ctx2.cost_limit = g->queue.pending.cost_limit;
-        if (g->queue.pending.cost_limit_op[0]) strncpy(ctx2.cost_limit_op, g->queue.pending.cost_limit_op, sizeof(ctx2.cost_limit_op)-1);
-        ctx2.cost_total = g->queue.pending.cost_total;
-        if (g->queue.pending.cost_total_op[0]) strncpy(ctx2.cost_total_op, g->queue.pending.cost_total_op, sizeof(ctx2.cost_total_op)-1);
-        if (g->queue.pending.target_player_id[0]) strncpy(ctx2.target_player_id, g->queue.pending.target_player_id, sizeof(ctx2.target_player_id)-1);
-        if (!was_skip) {
-#ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
-            if (!ids) return 0;
-#else
-            int ids[RB_MAX_ZONE];
-#endif
-            int n=0; for(int i=0;i<3;i++) for(int j=0;j<g->p[actor].under_cards[i].n;j++) ids[n++]=g->p[actor].under_cards[i].cards[j];
-            if(idx>=0 && idx<n){
-                /* stage_discard.rs:92-161 handle_under_member_zone +
-                   transport.rs:370-447: the card is REMOVED from the under
-                   stack and placed at the PROMPT's destination (default
-                   energy_deck) -- the old arm sent it to the energy ZONE and
-                   left the original under-card in place, so it was duplicated
-                   (parity_under_member awakening_*: under_n stayed 2 and the
-                   energy never reached the energy deck). The moved batch is
-                   also recorded for the following per-unit gain. */
-                int cid = ids[idx];
-                const char *dst = rb_entry_destination(g);
-                if (!dst || !*dst)
-                    dst = rb_resolver_move_destination(g)[0]
-                              ? rb_resolver_move_destination(g) : "energy_deck";
-                const char *tgt = g->queue.pending.target_player_id[0]
-                              ? g->queue.pending.target_player_id : "self";
-                /* rb_move_from_under_member takes INDICES into the flattened
-                   under bag (move.c:2541-2557 resolves idx against the bags),
-                   NOT card ids. Passing the id made every idx out of range and
-                   the helper returned -1 (transport.rs:161-163). */
-                int pick_idx[1] = { idx };
-                int nm = rb_move_from_under_member(g, actor, pick_idx, 1, NULL, dst, tgt);
-                RB_DEBUG_LOG( "[UNDER_ANSWER] idx=%d cid=%d dst=%s tgt=%s nm=%d under0=%d under1=%d under2=%d\n",
-                        idx, cid, dst, tgt, nm, g->p[actor].under_cards[0].n,
-                        g->p[actor].under_cards[1].n, g->p[actor].under_cards[2].n);
-                if (nm > 0) {
-                    if(self->n_moved_cards<RB_MAX_RECENTLY_MOVED) self->moved_cards[self->n_moved_cards++]=cid;
-                    if(g->n_recently_moved<RB_MAX_RECENTLY_MOVED) g->recently_moved[g->n_recently_moved++]=cid;
-                }
-            }
-            if (under_member_reprompt(g, actor)) return 0;
-        }
+        int picked[1];
+        int np = 0;
+        if (!was_skip && idx >= 0) picked[np++] = idx;
+        if (choice_under_member_apply(self, g, actor, picked, np)) return 0;
         rb_resolver_handle_selection_epilogue(self,g); return 0;
     }
     if (!strcmp(zone,"success_live_zone") || !strcmp(zone,"success")) {

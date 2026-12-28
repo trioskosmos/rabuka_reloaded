@@ -457,7 +457,7 @@ int map_choice_index(const RbChoice *choice, int index)
    stranded (parity_under_member awakening_move_all_energy: 1 of 2 moved).
    Returns 1 when a re-prompt was issued (caller returns early, like Rust's
    Ok(true)); 0 when the selection is finished. */
-int under_member_reprompt(GameState *g, int actor)
+int under_member_reprompt(GameState *g, int actor, int scoped_host)
 {
     int gate = (g && g->queue.pending.count == 0 && g->queue.pending.allow_skip);
     if (!gate) {
@@ -465,19 +465,18 @@ int under_member_reprompt(GameState *g, int actor)
                       g->queue.pending.count, g->queue.pending.allow_skip);
         return 0;
     }
-    char ctype[sizeof(g->queue.pending.card_type)];
-    strncpy(ctype, g->queue.pending.card_type, sizeof(ctype) - 1);
-    ctype[sizeof(ctype) - 1] = '\0';
     char tgt[sizeof(g->queue.pending.target_player_id)];
     strncpy(tgt, g->queue.pending.target_player_id, sizeof(tgt) - 1);
     tgt[sizeof(tgt) - 1] = '\0';
     int remaining[RB_MAX_ZONE];
     int nr = 0, gi = 0;
-    for (int i = 0; i < RB_STAGE_SIZE; i++)
+    for (int i = 0; i < RB_STAGE_SIZE; i++) {
+        int hosted = (scoped_host < 0 || g->p[actor].stage[i] == scoped_host);
         for (int j = 0; j < g->p[actor].under_cards[i].n; j++, gi++)
-            if ((!ctype[0] || card_matches_card_type_filter(g->p[actor].under_cards[i].cards[j], ctype))
+            if (hosted && stage_choice_accepts(g, g->p[actor].under_cards[i].cards[j])
                 && nr < RB_MAX_ZONE)
                 remaining[nr++] = gi;
+    }
     if (nr == 0) return 0;
     choice_build_reprompt(g, actor, "under_member", 0,
                           "Select more energy cards (or skip to finish)",
@@ -489,6 +488,82 @@ int under_member_reprompt(GameState *g, int actor)
         strncpy(g->queue.pending.target_player_id, tgt,
                 sizeof(g->queue.pending.target_player_id) - 1);
     return 1;
+}
+
+/* stage_discard.rs:92-204 `handle_under_member_zone` — the shared
+   under-member answer handler. Both the M=1 and M>1 dispatchers funnel here so
+   the shared rules cannot drift:
+     - map/filter the answer through the prompt's offered set;
+     - the FIRST allowed pick fixes the host member, and every remaining pick
+       not under the same host is rejected/scoped out (Rust `scoped_indices`);
+     - validate every card against the choice filter before moving;
+     - `move_from_under_member` moves the whole scoped batch (accumulating
+       `last_under_move_host_ids` across any_number rounds);
+     - accumulate `selection.moved_cards` and `recently_moved`;
+     - any_number (`count==0 && allow_skip`) re-prompts only with what is left
+       under that host and matching the filter.
+   Returns 1 when a re-prompt was issued. */
+int choice_under_member_apply(RbAbilityResolver *self, GameState *g, int actor,
+                              const int *picked, int n_picked)
+{
+    if (!g) return 0;
+    RbPlayer *P = &g->p[actor];
+    const RbChoice *ch = &g->queue.pending;
+    int slot_of[RB_MAX_ZONE];
+    int flat_cid[RB_MAX_ZONE];
+    int nflat = 0;
+    for (int si = 0; si < RB_STAGE_SIZE; si++)
+        for (int j = 0; j < P->under_cards[si].n && nflat < RB_MAX_ZONE; j++) {
+            slot_of[nflat] = si;
+            flat_cid[nflat] = P->under_cards[si].cards[j];
+            nflat++;
+        }
+    int allowed[RB_MAX_ZONE];
+    int na = 0;
+    for (int i = 0; i < n_picked; i++) {
+        int idx = picked[i];
+        if (idx < 0 || idx >= nflat) continue;
+        if (ch->n_filtered_indices > 0) {
+            int offered = 0;
+            for (int j = 0; j < ch->n_filtered_indices; j++)
+                if (ch->filtered_indices[j] == idx) { offered = 1; break; }
+            if (!offered) continue;
+        }
+        allowed[na++] = idx;
+    }
+    int scoped_host = -1;
+    if (na > 0) {
+        int first_slot = slot_of[allowed[0]];
+        int w = 0;
+        for (int i = 0; i < na; i++)
+            if (slot_of[allowed[i]] == first_slot) allowed[w++] = allowed[i];
+        na = w;
+        scoped_host = P->stage[first_slot];
+    }
+    int valid = 1;
+    for (int i = 0; i < na; i++)
+        if (!stage_choice_accepts(g, flat_cid[allowed[i]])) { valid = 0; break; }
+    const char *dst = rb_entry_destination(g);
+    if (!dst || !*dst)
+        dst = rb_resolver_move_destination(g)[0]
+                  ? rb_resolver_move_destination(g) : "energy_deck";
+    const char *tgt = ch->target_player_id[0] ? ch->target_player_id : "self";
+    int moved_cids[RB_MAX_ZONE];
+    int nm = 0;
+    if (valid && na > 0) {
+        for (int i = 0; i < na; i++) moved_cids[i] = flat_cid[allowed[i]];
+        int rc = rb_move_from_under_member(g, actor, allowed, na, NULL, dst, tgt);
+        if (rc > 0) nm = rc < na ? rc : na;
+    }
+    for (int i = 0; i < nm; i++) {
+        if (self && self->n_moved_cards < RB_MAX_RECENTLY_MOVED)
+            self->moved_cards[self->n_moved_cards++] = moved_cids[i];
+        if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED)
+            g->recently_moved[g->n_recently_moved++] = moved_cids[i];
+    }
+    if (n_picked > 0 && g->queue.pending.count == 0 && g->queue.pending.allow_skip)
+        if (under_member_reprompt(g, actor, scoped_host)) return 1;
+    return 0;
 }
 
 /* ── choice_is_reveal_prompt — the reveal arm's gate (choice.rs:981) ────────

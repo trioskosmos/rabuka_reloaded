@@ -120,7 +120,9 @@ int  rb_queue_current_cost_action(GameState *g, char *out_act, int outlen);
 void choice_build_reprompt(GameState *g, int actor, const char *zone, int remaining,
                            const char *en, const char *ja, int allow_skip,
                            const int *filtered, int n_filtered);
-int  under_member_reprompt(GameState *g, int actor);
+int  under_member_reprompt(GameState *g, int actor, int scoped_host);
+int  choice_under_member_apply(RbAbilityResolver *self, GameState *g, int actor,
+                               const int *picked, int n_picked);
 int  choice_is_reveal_prompt(const RbChoice *ch);
 int  choice_reveal_is_legacy_text(const RbChoice *ch);
 int  choice_prompt_cost_limit(const RbChoice *ch);
