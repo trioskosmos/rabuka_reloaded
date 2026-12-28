@@ -1914,15 +1914,13 @@ const int16_t *rb_entry_trigger_moved_cards(const GameState *g, int *out_count) 
     if (out_count) *out_count = 0;
     if (!g || g->queue.cur < 0 || g->queue.cur >= g->queue.n_entries) return NULL;
     const RbQueueEntry *e = &g->queue.entries[g->queue.cur];
-    int n = e->n_trigger_moved_cards;
+    int n = e->trigger_moved_cards.n;
     if (rb_debug_enabled("RB_TRACE_PENDING"))
         fprintf(stderr, "[SNAP_READ] cur=%d cid=%d n=%d started=%d\n", g->queue.cur,
                 e->card_id, n, e->effect_started);
     if (n <= 0) return NULL;
-    int cap = (int)(sizeof(e->trigger_moved_cards) / sizeof(e->trigger_moved_cards[0]));
-    if (n > cap) n = cap;
     if (out_count) *out_count = n;
-    return e->trigger_moved_cards;
+    return e->trigger_moved_cards.v;
 }
 
 /* R3f-2: Rust's `game_state.entry_trigger_moved_cards().is_some()`, including
@@ -1984,7 +1982,7 @@ static void rb_build_ability_queue_entry(GameState *g, int card_id, int ability_
     int idx = g->queue.n_entries;
     if (idx >= RB_QUEUE_DEPTH) return;
     RbQueueEntry *e = &g->queue.entries[idx];
-    memset(e, 0, sizeof(*e));
+    rb_queue_entry_release(e);
     e->card_id = card_id;
     e->ability_idx = ability_idx;
     e->completed = 0;
@@ -2004,36 +2002,24 @@ static void rb_build_ability_queue_entry(GameState *g, int card_id, int ability_
        empty list — including every 「それらのカード」 batch condition. */
     if (trigger_type)
         snprintf(e->trigger, sizeof(e->trigger), "%s", trigger_type);
-    e->n_trigger_moved_cards = 0;
+    rb_i16vec_clear(&e->trigger_moved_cards);
     e->has_trigger_moved_snapshot = (trigger_moved_cards != NULL);
-    if (trigger_moved_cards && n_moved > 0) {
-        int n = n_moved;
-        if (n > (int)(sizeof(e->trigger_moved_cards) / sizeof(e->trigger_moved_cards[0])))
-            n = (int)(sizeof(e->trigger_moved_cards) / sizeof(e->trigger_moved_cards[0]));
-        for (int i = 0; i < n; i++) e->trigger_moved_cards[i] = trigger_moved_cards[i];
-        e->n_trigger_moved_cards = n;
-    }
+    if (trigger_moved_cards && n_moved > 0)
+        rb_i16vec_assign_int(&e->trigger_moved_cards, trigger_moved_cards, n_moved);
     /* trigger.rs:287 -- the appearance batch is snapshotted alongside the
        movement batch: `trigger_appeared_cards: self.recently_appeared_cards
        .clone()`. The live list is cleared after each resolved ability
        (queue.rs:144-162), so the entry is the only place a later effect-time
        condition re-check can still find its own 登場 event. */
-    e->n_trigger_appeared_cards = 0;
-    {
-        int n = g->n_recently_appeared;
-        if (n > (int)(sizeof(e->trigger_appeared_cards) /
-                      sizeof(e->trigger_appeared_cards[0])))
-            n = (int)(sizeof(e->trigger_appeared_cards) /
-                      sizeof(e->trigger_appeared_cards[0]));
-        for (int i = 0; i < n; i++)
-            e->trigger_appeared_cards[i] = g->recently_appeared[i];
-        e->n_trigger_appeared_cards = n;
-    }
+    rb_i16vec_clear(&e->trigger_appeared_cards);
+    if (g->n_recently_appeared > 0)
+        rb_i16vec_assign_int(&e->trigger_appeared_cards, g->recently_appeared,
+                             g->n_recently_appeared);
     if (rb_debug_enabled("RB_TRACE_PENDING"))
         fprintf(stderr, "[SNAP_STAMP] entry=%d cid=%d n=%d first=%d na=%d\n", idx, card_id,
-                e->n_trigger_moved_cards,
-                e->n_trigger_moved_cards > 0 ? e->trigger_moved_cards[0] : -1,
-                e->n_trigger_appeared_cards);
+                e->trigger_moved_cards.n,
+                e->trigger_moved_cards.n > 0 ? e->trigger_moved_cards.v[0] : -1,
+                e->trigger_appeared_cards.n);
     if (player_id) {
         const char *canonical = player_id;
         if (!strcmp(player_id, "player1"))      canonical = "p1";

@@ -660,9 +660,12 @@ int rb_resolve_discard_per_unit_count(const GameState *g, int last_discard_count
     int nm = g ? rb_resolver_moved_count(g) : 0;
     if (nm > 0) {
         const int16_t *moved = rb_resolver_moved_cards(g, NULL);
-        int ids[RB_RESOLVER_SEL_CAP];
+        int *ids = (int *)malloc((size_t)nm * sizeof(*ids));
+        if (!ids) { fprintf(stderr, "[ALLOC_FAIL] per_unit moved ids=%d\n", nm); abort(); }
         for (int i = 0; i < nm; i++) ids[i] = moved[i];
-        return rb_count_matching(ids, nm, card_type, group);
+        int matched = rb_count_matching(ids, nm, card_type, group);
+        free(ids);
+        return matched;
     }
     if (g->n_recently_moved > 0)
         return rb_count_matching(g->recently_moved, g->n_recently_moved, card_type, group);
@@ -1156,9 +1159,11 @@ int rb_gain_per_unit_multiplier(const GameState *g, int who,
         int n = 0;
         if (nm > 0) {
             const int16_t *moved16 = rb_resolver_moved_cards(g, NULL);
-            int moved[RB_RESOLVER_SEL_CAP];
+            int *moved = (int *)malloc((size_t)nm * sizeof(*moved));
+            if (!moved) { fprintf(stderr, "[ALLOC_FAIL] per_unit moved ids=%d\n", nm); abort(); }
             for (int i = 0; i < nm; i++) moved[i] = moved16[i];
             n = rb_count_matching_filter(&pf, moved, nm);
+            free(moved);
         } else if (g) {
             n = g->mods.last_cost_discard_count > 0 ? g->mods.last_cost_discard_count : 0;
         }

@@ -2603,21 +2603,32 @@ int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
     /* Rust source.rs:549-561: entry.trigger_moved_cards, else
        self.selection.moved_cards — both live on their one owner (the queue
        entry / current resolver), never on a GameState side-slot. */
-    int snap_ids[16];
-    int own_ids[RB_RESOLVER_SEL_CAP];
+    int *pool_owned = NULL;
     const int *pool = NULL;
     int n_trigger = 0;
     if (snap && n_snap > 0) {
-        int n = n_snap < 16 ? n_snap : 16;
-        for (int i = 0; i < n; i++) snap_ids[i] = snap[i];
-        pool = snap_ids; n_trigger = n;
+        pool_owned = (int *)malloc((size_t)n_snap * sizeof(*pool_owned));
+        if (!pool_owned) {
+            fprintf(stderr, "[ALLOC_FAIL] those_cards snapshot n=%d\n", n_snap);
+            abort();
+        }
+        for (int i = 0; i < n_snap; i++) pool_owned[i] = snap[i];
+        pool = pool_owned;
+        n_trigger = n_snap;
     }
     else {
         int own_n = 0;
         const int16_t *own = rb_resolver_moved_cards(g, &own_n);
-        n_trigger = own_n < RB_RESOLVER_SEL_CAP ? own_n : RB_RESOLVER_SEL_CAP;
-        for (int i = 0; i < n_trigger; i++) own_ids[i] = own[i];
-        if (n_trigger > 0) pool = own_ids;
+        if (own && own_n > 0) {
+            pool_owned = (int *)malloc((size_t)own_n * sizeof(*pool_owned));
+            if (!pool_owned) {
+                fprintf(stderr, "[ALLOC_FAIL] selection moved_cards n=%d\n", own_n);
+                abort();
+            }
+            for (int i = 0; i < own_n; i++) pool_owned[i] = own[i];
+            pool = pool_owned;
+            n_trigger = own_n;
+        }
     }
     if (!pool && g->play_depth > 0 &&
              (g->queue.cur < 0 || g->queue.cur >= g->queue.n_entries) &&
@@ -2645,7 +2656,7 @@ int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
         RB_DEBUG_LOG( "[THOSE_SRC] snap_n=%d own_n=%d first=%d cur=%d n_entries=%d rm_n=%d\n",
                 n_snap, n_trigger, pool ? pool[0] : -1, g->queue.cur,
                 g->queue.n_entries, g->n_recently_moved);
-    if (!pool) return -1;
+    if (!pool) { free(pool_owned); return -1; }
 
     const char *ctype = cmf_card_type(e);
     const char *gn = rbe_group_names_str(e);
@@ -2655,7 +2666,7 @@ int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_ARRAY(int, all_matching, RB_MAX_ZONE);
     RB_TIGHT_HEAP_ARRAY(int, filtered, RB_MAX_ZONE);
-    if (!all_matching || !filtered) return -1;
+    if (!all_matching || !filtered) { free(pool_owned); return -1; }
 #else
     int all_matching[RB_MAX_ZONE];
     int filtered[RB_MAX_ZONE];
@@ -2676,6 +2687,7 @@ int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
         if (cur >= 0 && cur < RB_QUEUE_DEPTH &&
             g->queue.entries[cur].optional_moves_all_moved >= 1)
             g->queue.entries[cur].optional_moves_all_moved = 2;
+        free(pool_owned);
         return 0;
     }
     /* Few enough match: take them directly, unless this is a plain-destination
@@ -2685,6 +2697,7 @@ int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
         int found = nm < count ? nm : count;
         if (found > max) found = max;
         for (int i = 0; i < found; i++) out_ids[i] = all_matching[i];
+        free(pool_owned);
         return found;
     }
     /* More matching than count: the player chooses. Rust restricts the prompt
@@ -2715,6 +2728,7 @@ int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
         rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
         rb_move_prompt_carry_resume_context(g, actor, "discard", e);
     }
+    free(pool_owned);
     return 0;
 }
 

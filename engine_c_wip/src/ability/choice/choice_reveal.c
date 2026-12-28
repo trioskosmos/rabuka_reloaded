@@ -99,8 +99,8 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
        answer treat every unpicked card as already revealed (chisato cost
        Q129: expected PF 2,3,4 after the second pick, got PF 0). */
     if (rres) {
-        for (int i = 0; i < rres->selection.n_reveal_picked && n_acc < RB_MAX_ZONE; i++)
-            acc[n_acc++] = rres->selection.reveal_picked[i];
+        for (int i = 0; i < rres->selection.reveal_picked.n && n_acc < RB_MAX_ZONE; i++)
+            acc[n_acc++] = rres->selection.reveal_picked.v[i];
     }
 
     /* hand_positions = this answer's hand positions (choice.rs:1520-1531):
@@ -148,9 +148,7 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
         /* select_card.rs:696-704 -- the short-answer arm appends the picked
            positions to `selection.cards` before the remainder prompt. */
         if (rres) {
-            int nr = n_acc < RB_MAX_HAND ? n_acc : RB_MAX_HAND;
-            rres->selection.n_reveal_picked = (int16_t)nr;
-            for (int i = 0; i < nr; i++) rres->selection.reveal_picked[i] = (int16_t)acc[i];
+            rb_i16vec_assign_int(&rres->selection.reveal_picked, acc, n_acc);
         }
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
@@ -238,7 +236,7 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
             g->queue.entries[cur].cost_paid = 1;
             g->queue.entries[cur].optional_cost_result = 0;
         }
-        if (rres) rres->selection.n_reveal_picked = 0;
+        if (rres) rb_i16vec_clear(&rres->selection.reveal_picked);
         rb_resolver_clear_choice_state_and_resume(self);
         return;
     }
@@ -329,9 +327,7 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
                REMAINING offered positions. Persist that split for the next
                answer so the picks are not confused with the offers. */
             if (rres) {
-                int nr = n_all < RB_MAX_HAND ? n_all : RB_MAX_HAND;
-                rres->selection.n_reveal_picked = (int16_t)nr;
-                for (int i = 0; i < nr; i++) rres->selection.reveal_picked[i] = (int16_t)all_pos[i];
+                rb_i16vec_assign_int(&rres->selection.reveal_picked, all_pos, n_all);
             }
             g->queue.pending = ch;
             g->queue.has_pending = 1;
@@ -343,7 +339,7 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
         }
     }
     /* choice.rs:1674-1683 — clear + resume. */
-    if (rres) rres->selection.n_reveal_picked = 0;
+    if (rres) rb_i16vec_clear(&rres->selection.reveal_picked);
     rb_resolver_clear_choice_state_and_resume(self);
 #ifdef RB_PROFILE_TIGHT
 #undef remaining_pos

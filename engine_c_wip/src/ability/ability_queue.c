@@ -162,6 +162,34 @@ static void entry_clear_pending_actions(RbQueueEntry *e) {
     }
 }
 
+/* Release every owned collection of one queue entry. Used by every drop site
+   (queue clear, clear_completed, pop_constant_context) and by enqueue/mint to
+   guarantee a reused slot owns nothing stale. */
+void rb_queue_entry_release(RbQueueEntry *e) {
+    if (!e) return;
+    entry_clear_pending_actions(e);
+    rb_i16vec_free(&e->trigger_moved_cards);
+    rb_i16vec_free(&e->trigger_appeared_cards);
+    rb_i16vec_free(&e->sel_cards);
+    free(e->cond_cache);
+    e->cond_cache = NULL;
+    e->cond_cache_n = 0;
+    e->cond_cache_cap = 0;
+    rb_resolver_state_free(&e->resolver);
+    memset(e, 0, sizeof(*e));
+    e->optional_cost_result = -1;
+    e->triggering_member_id = -1;
+}
+
+void rb_queue_entry_move(RbQueueEntry *dst, RbQueueEntry *src) {
+    if (!dst || !src || dst == src) return;
+    rb_queue_entry_release(dst);
+    *dst = *src;
+    memset(src, 0, sizeof(*src));
+    src->optional_cost_result = -1;
+    src->triggering_member_id = -1;
+}
+
 int rb_effect_vec_reserve(AbilityEffect ***arr, int *cap, int need) {
     if (!arr || !cap || need < 0) return 0;
     if (need <= *cap) return 1;
@@ -195,7 +223,7 @@ void rb_queue_clear(RbAbilityQueue *q) {
                           &q->paused_cmd_keep_cap);
     q->paused_cmd_keep = NULL;
     for (int i = 0; i < RB_QUEUE_DEPTH; i++) {
-        entry_clear_pending_actions(&q->entries[i]);
+        rb_queue_entry_release(&q->entries[i]);
     }
     queue_free_effect_vec(q->pending_repeat_actions,
                           &q->pending_repeat_actions_n,
@@ -307,7 +335,7 @@ int rb_queue_enqueue(GameState *g, int card_id, int ability_idx,
     if (!g || g->queue.n_entries >= RB_QUEUE_DEPTH) return -1;
     int idx = g->queue.n_entries;
     RbQueueEntry *e = &g->queue.entries[idx];
-    memset(e, 0, sizeof(*e));
+    rb_queue_entry_release(e);
     e->card_id = card_id;
     e->ability_idx = ability_idx;
     e->cost_paid = 0;
@@ -319,7 +347,6 @@ int rb_queue_enqueue(GameState *g, int card_id, int ability_idx,
     e->pending_actions_n = 0;
     e->triggering_member_id = -1;
     e->use_limit_recorded = 0;
-    e->n_cond_cache = 0;
     if (player_id) snprintf(e->player_id, sizeof(e->player_id), "%s", player_id);
     if (card_id >= 0 && ability_idx >= 0) {
         /* GAINED-AWARE. ability_idx at or above RB_GAINED_ABILITY_INDEX_BASE
@@ -357,11 +384,9 @@ static void queue_set_entry_trigger(RbAbilityQueue *q, int entry_index,
     RbQueueEntry *e = &q->entries[entry_index];
     snprintf(e->trigger, sizeof(e->trigger), "%s", trigger ? trigger : "");
     if (n_moved < 0) n_moved = 0;
-    if (n_moved > (int)(sizeof(e->trigger_moved_cards) / sizeof(e->trigger_moved_cards[0])))
-        n_moved = (int)(sizeof(e->trigger_moved_cards) / sizeof(e->trigger_moved_cards[0]));
+    rb_i16vec_clear(&e->trigger_moved_cards);
     for (int i = 0; i < n_moved; i++)
-        e->trigger_moved_cards[i] = moved_cards ? moved_cards[i] : -1;
-    e->n_trigger_moved_cards = n_moved;
+        rb_i16vec_push(&e->trigger_moved_cards, moved_cards ? moved_cards[i] : -1);
     e->has_trigger_moved_snapshot = (moved_cards != NULL);
 }
 
@@ -659,7 +684,7 @@ static int queue_mint_dummy_entry(GameState *g, const char *player_id) {
     if (!g || g->queue.n_entries >= RB_QUEUE_DEPTH) return 0;
     int idx = g->queue.n_entries;
     RbQueueEntry *e = &g->queue.entries[idx];
-    memset(e, 0, sizeof(*e));
+    rb_queue_entry_release(e);
     e->card_id = -1;
     e->ability_idx = -1;
     e->optional_cost_result = -1;
@@ -772,37 +797,32 @@ void rb_selection_enter(GameState *g, int idx) {
         RbQueueEntry *o = &g->queue.entries[owner];
         int n = g->n_selected_cards;
         if (n < 0) n = 0;
-        if (n > RB_ENTRY_SEL_CAP) {
-            fprintf(stderr, "[OVERFLOW] entry selection cap=%d n=%d\n", RB_ENTRY_SEL_CAP, n);
-            n = RB_ENTRY_SEL_CAP;
-        }
-        o->n_sel_cards = n;
-        for (int i = 0; i < n; i++) o->sel_cards[i] = g->selected_cards[i];
+        /* Owned dynamic storage: no selection cap, no silent truncation. */
+        rb_i16vec_assign_int(&o->sel_cards, g->selected_cards, n);
         /* R3f: persist into the owner's inline resolver selection.cards too. */
-        int rn = n > RB_RESOLVER_SEL_CAP ? RB_RESOLVER_SEL_CAP : n;
-        if (n > RB_RESOLVER_SEL_CAP)
-            fprintf(stderr, "[OVERFLOW] resolver selection cap=%d n=%d\n", RB_RESOLVER_SEL_CAP, n);
-        o->resolver.selection.n_cards = (int16_t)rn;
-        for (int i = 0; i < rn; i++) o->resolver.selection.cards[i] = g->selected_cards[i];
+        rb_i16vec_assign_int(&o->resolver.selection.cards, g->selected_cards, n);
     }
     if (idx >= 0 && idx < g->queue.n_entries) {
         RbQueueEntry *t = &g->queue.entries[idx];
-        int n = t->n_sel_cards;
+        const int16_t *src = t->sel_cards.v;
+        int n = t->sel_cards.n;
+        /* R3f: load from the target's inline resolver selection when populated. */
+        if (t->resolver.selection.cards.n > 0) {
+            src = t->resolver.selection.cards.v;
+            n = t->resolver.selection.cards.n;
+        }
         if (n < 0) n = 0;
-        if (n > RB_ENTRY_SEL_CAP) {
-            fprintf(stderr, "[OVERFLOW] entry selection load cap=%d n=%d\n", RB_ENTRY_SEL_CAP, n);
-            n = RB_ENTRY_SEL_CAP;
+        if (n > (int)(sizeof(g->selected_cards) / sizeof(g->selected_cards[0]))) {
+            /* The live working pool g->selected_cards is still the fixed
+               per-GameState buffer; refuse to overflow it. This is an explicit
+               invariant failure, never a silent drop: all working-pool writers
+               cap n_selected_cards at RB_MAX_RECENTLY_MOVED. */
+            fprintf(stderr, "[OVERFLOW] game selected pool cap=%zu n=%d\n",
+                    sizeof(g->selected_cards) / sizeof(g->selected_cards[0]), n);
+            abort();
         }
         g->n_selected_cards = n;
-        for (int i = 0; i < n; i++) g->selected_cards[i] = t->sel_cards[i];
-        /* R3f: load from the target's inline resolver selection. */
-        if (t->resolver.selection.n_cards > 0) {
-            int rn = t->resolver.selection.n_cards;
-            if (rn > RB_RESOLVER_SEL_CAP) rn = RB_RESOLVER_SEL_CAP;
-            if (rn > RB_ENTRY_SEL_CAP) rn = RB_ENTRY_SEL_CAP;
-            g->n_selected_cards = rn;
-            for (int i = 0; i < rn; i++) g->selected_cards[i] = t->resolver.selection.cards[i];
-        }
+        for (int i = 0; i < n; i++) g->selected_cards[i] = src[i];
     } else {
         g->n_selected_cards = 0;
     }
@@ -1066,24 +1086,19 @@ void rb_queue_clear_completed(GameState *g) {
             if (i < ce)  ce--;
             else if (i == ce) ce = -1;
             if (i < cur) cur--;
-            entry_clear_pending_actions(e);   /* Rust: the retained-drop frees the Vec */
-            rb_resolver_state_reset(&e->resolver);
+            rb_queue_entry_release(e);
             continue;
         }
         if (write != i) {
             /* MOVE, not copy: transfer the whole struct, then wipe the source so
                the two slots never alias the same owned pointer. */
-            g->queue.entries[write] = *e;
-            memset(e, 0, sizeof(*e));
+            rb_queue_entry_move(&g->queue.entries[write], e);
         }
         write++;
     }
     /* Vacated tail: no entry may remain visible at an index >= n_entries. */
     for (int i = write; i < g->queue.n_entries; i++) {
-        entry_clear_pending_actions(&g->queue.entries[i]);
-        memset(&g->queue.entries[i], 0, sizeof(RbQueueEntry));
-        g->queue.entries[i].optional_cost_result = -1;
-        g->queue.entries[i].triggering_member_id = -1;
+        rb_queue_entry_release(&g->queue.entries[i]);
     }
     g->queue.n_entries = write;
     g->queue.choice_entry = ce >= write ? -1 : ce;
@@ -1103,7 +1118,7 @@ void rb_queue_push_constant_context(GameState *g, const char *player_id) {
     if (!g || g->queue.n_entries >= RB_QUEUE_DEPTH) return;
     int idx = g->queue.n_entries;
     RbQueueEntry *e = &g->queue.entries[idx];
-    memset(e, 0, sizeof(*e));
+    rb_queue_entry_release(e);
     e->card_id = -1;
     e->ability_idx = -1;
     e->optional_cost_result = -1;
@@ -1124,10 +1139,7 @@ void rb_queue_pop_constant_context(GameState *g) {
     if (!g) return;
     if (g->queue.n_entries > 0) {
         g->queue.n_entries--;
-        entry_clear_pending_actions(&g->queue.entries[g->queue.n_entries]);
-        memset(&g->queue.entries[g->queue.n_entries], 0, sizeof(RbQueueEntry));
-        g->queue.entries[g->queue.n_entries].optional_cost_result = -1;
-        g->queue.entries[g->queue.n_entries].triggering_member_id = -1;
+        rb_queue_entry_release(&g->queue.entries[g->queue.n_entries]);
     }
     rb_queue_set_state(&g->queue, RB_QUEUE_IDLE);
 }

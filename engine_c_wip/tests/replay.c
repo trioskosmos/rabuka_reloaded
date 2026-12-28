@@ -753,11 +753,12 @@ static void tr_load(TestGame *tg, char **lines, int lo, int hi) {
     /* Quiescent load = full resync: transient engine state (queue, choice
        routing, selections, movement tracking) must reset too, otherwise
        stale entries from earlier replayed steps pollute the loaded state
-       and cause phantom choices. */
-    memset(&tg->state.queue, 0, sizeof tg->state.queue);
+       and cause phantom choices. rb_queue_clear frees every owned entry list
+       before zeroing the queue. */
+    rb_queue_clear(&tg->state.queue);
     tg->state.n_selected_cards = 0;
     tg->state.n_recently_moved = 0;
-    rb_resolver_state_reset(&tg->state.inline_resolver);
+    rb_resolver_state_free(&tg->state.inline_resolver);
     tg->state.n_recently_appeared = 0;
     tg->state.n_recently_state_changed = 0;
     tg->state.n_batch_movements = 0;

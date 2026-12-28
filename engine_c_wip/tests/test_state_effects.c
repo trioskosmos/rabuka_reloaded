@@ -504,6 +504,198 @@ static    GameState g;
               b.blade.s == NULL && b.constant_heart.s == NULL,
               "rb_mods_free releases every table and is idempotent");
     }
+    /* ── Track F: owned dynamic selection/continuation storage ───────────── */
+    {
+        RbI16Vec a = {0}, b = {0};
+        int ok = 1;
+        for (int i = 0; i < 300; i++) rb_i16vec_push(&a, i * 13 - 100);
+        for (int i = 0; i < 300; i++) if (a.v[i] != (int16_t)(i * 13 - 100)) ok = 0;
+        CHECK(ok && a.n == 300 && a.cap >= 512,
+              "RbI16Vec grows past 256 entries without a drop");
+        rb_i16vec_copy(&b, &a);
+        rb_i16vec_push(&a, 777);
+        CHECK(b.n == 300 && b.v && b.v != a.v && b.v[299] == a.v[299] && a.n == 301,
+              "RbI16Vec copy allocates independent storage");
+        int cap_before = b.cap;
+        rb_i16vec_clear(&b);
+        CHECK(b.n == 0 && b.cap == cap_before && b.v != NULL,
+              "RbI16Vec clear empties in place and keeps capacity");
+        rb_i16vec_free(&b);
+        rb_i16vec_free(&b);
+        CHECK(b.v == NULL && b.n == 0 && b.cap == 0,
+              "RbI16Vec free releases storage, zeroes the handle and is idempotent");
+        rb_i16vec_free(&a);
+    }
+    {
+        RbResolverState rs;
+        memset(&rs, 0, sizeof rs);
+        rb_resolver_state_reset(&rs);
+        for (int i = 0; i < 300; i++) {
+            rb_i16vec_push(&rs.selection.cards, i);
+            rb_i16vec_push(&rs.selection.moved_cards, 1000 + i);
+            rb_i16vec_push(&rs.selection.changed_state_members, 2000 + i);
+            rb_i16vec_push(&rs.selection.reveal_picked, i % 128);
+            rb_i16vec_push(&rs.carried.order_cards, 3000 + i);
+            rb_i16vec_push(&rs.awaiting.deferred_costs, i);
+            rb_i16vec_push(&rs.awaiting.repeat_actions, i);
+        }
+        CHECK(rs.selection.cards.n == 300 && rs.selection.cards.v[299] == 299 &&
+              rs.selection.moved_cards.n == 300 && rs.selection.moved_cards.v[299] == 1299 &&
+              rs.selection.changed_state_members.n == 300 &&
+              rs.selection.changed_state_members.v[299] == 2299 &&
+              rs.selection.reveal_picked.n == 300 &&
+              rs.carried.order_cards.n == 300 &&
+              rs.awaiting.deferred_costs.n == 300 && rs.awaiting.repeat_actions.n == 300,
+              "resolver selection/continuation vectors hold >256 entries without truncation");
+        int cap_cards = rs.selection.cards.cap;
+        rb_resolver_state_reset(&rs);
+        CHECK(rs.selection.cards.n == 0 && rs.selection.cards.cap == cap_cards &&
+              rs.selection.cards.v != NULL && rs.selection.moved_cards.n == 0 &&
+              rs.selection.changed_state_members.n == 0 &&
+              rs.selection.reveal_picked.n == 0 && rs.carried.order_cards.n == 0 &&
+              rs.awaiting.deferred_costs.n == 0 && rs.awaiting.repeat_actions.n == 0,
+              "rb_resolver_state_reset clears every list and reuses capacity");
+
+        for (int i = 0; i < 20; i++) {
+            rb_i16vec_push(&rs.awaiting.deferred_costs, i);
+            rb_i16vec_push(&rs.awaiting.repeat_actions, 40 + i);
+        }
+        CHECK(rs.awaiting.deferred_costs.n == 20 && rs.awaiting.repeat_actions.n == 20 &&
+              rs.awaiting.deferred_costs.v[19] == 19 &&
+              rs.awaiting.repeat_actions.v[19] == 59,
+              "resolver deferred_costs/repeat_actions grow past 16 entries");
+
+        char name[220];
+        for (int i = 0; i < 24; i++) {
+            int len = 80 + i * 5;
+            memset(name, 'a' + (i % 26), (size_t)len);
+            name[len] = '\0';
+            rb_strvec_push_dup(&rs.selection.chosen_names, name);
+        }
+        int names_ok = rs.selection.chosen_names.n == 24;
+        for (int i = 0; i < 24 && names_ok; i++) {
+            int len = 80 + i * 5;
+            if (strlen(rs.selection.chosen_names.v[i]) != (size_t)len) names_ok = 0;
+        }
+        CHECK(names_ok,
+              "resolver chosen_names holds >16 long names without truncation");
+
+        RbResolverState rs2;
+        memset(&rs2, 0, sizeof rs2);
+        rb_resolver_state_reset(&rs2);
+        rb_resolver_state_move(&rs2, &rs);
+        CHECK(rs2.selection.chosen_names.n == 24 &&
+              rs2.selection.cards.v != NULL && rs2.selection.moved_cards.v != NULL &&
+              rs2.awaiting.deferred_costs.n == 20 &&
+              rs.selection.cards.v == NULL && rs.selection.cards.n == 0 &&
+              rs.selection.chosen_names.v == NULL && rs.selection.chosen_names.n == 0 &&
+              rs.awaiting.deferred_costs.v == NULL,
+              "rb_resolver_state_move transfers ownership and zeroes the source");
+        const char *first_name = rs2.selection.chosen_names.v[0];
+        CHECK(first_name && strlen(first_name) == 80 && first_name[0] == 'a',
+              "moved resolver retains its owned chosen-name string");
+        rb_resolver_state_free(&rs2);
+        rb_resolver_state_free(&rs2);
+        CHECK(rs2.selection.cards.v == NULL && rs2.selection.chosen_names.v == NULL &&
+              rs2.selection.moved_cards.v == NULL && rs2.carried.order_cards.v == NULL &&
+              rs2.awaiting.deferred_costs.v == NULL && rs2.awaiting.repeat_actions.v == NULL,
+              "rb_resolver_state_free releases every list and is idempotent");
+        rb_resolver_state_free(&rs);
+    }
+    {
+        RbQueueEntry e1, e2;
+        memset(&e1, 0, sizeof e1);
+        memset(&e2, 0, sizeof e2);
+        int sel[300];
+        for (int i = 0; i < 300; i++) sel[i] = i + 1;
+        rb_i16vec_assign_int(&e1.sel_cards, sel, 300);
+        for (int i = 0; i < 40; i++) {
+            rb_i16vec_push(&e1.trigger_moved_cards, 500 + i);
+            rb_i16vec_push(&e1.trigger_appeared_cards, 700 + i);
+            rb_i16vec_push(&e1.resolver.selection.cards, i);
+        }
+        rb_queue_entry_move(&e2, &e1);
+        CHECK(e2.sel_cards.n == 300 && e2.sel_cards.v[299] == 300 &&
+              e2.trigger_moved_cards.n == 40 && e2.trigger_moved_cards.v[39] == 539 &&
+              e2.trigger_appeared_cards.n == 40 && e2.trigger_appeared_cards.v[39] == 739 &&
+              e2.resolver.selection.cards.n == 40 &&
+              e1.sel_cards.v == NULL && e1.sel_cards.n == 0 &&
+              e1.trigger_moved_cards.v == NULL && e1.trigger_appeared_cards.v == NULL &&
+              e1.resolver.selection.cards.v == NULL,
+              "rb_queue_entry_move transfers owned vectors and zeroes the source");
+        rb_queue_entry_release(&e2);
+        rb_queue_entry_release(&e2);
+        CHECK(e2.sel_cards.v == NULL && e2.sel_cards.n == 0 &&
+              e2.trigger_moved_cards.v == NULL && e2.trigger_moved_cards.n == 0 &&
+              e2.trigger_appeared_cards.v == NULL &&
+              e2.resolver.selection.cards.v == NULL && e2.cond_cache == NULL &&
+              e2.cond_cache_n == 0 && e2.cond_cache_cap == 0,
+              "rb_queue_entry_release frees every owned list and is idempotent");
+    }
+    {
+        GameState h;
+        memset(&h, 0, sizeof h);
+        rb_resolver_state_reset(&h.inline_resolver);
+        int idx = rb_queue_enqueue(&h, -1, -1, -1, "p1", NULL);
+        CHECK(idx == 0, "queue fixture entry enqueues");
+        h.queue.cur = idx;
+        int moved[40];
+        for (int i = 0; i < 40; i++) moved[i] = 100 + i;
+        rb_queue_set_entry_trigger(&h, idx, "Debut", moved, 40);
+        int snap_n = 0;
+        const int16_t *snap = rb_entry_trigger_moved_cards(&h, &snap_n);
+        CHECK(snap && snap_n == 40 && snap[0] == 100 && snap[39] == 139,
+              "entry trigger_moved_cards snapshot holds >16 entries through public accessor");
+        int cond_ok = 1;
+        char keys[40][32];
+        for (int i = 0; i < 40; i++) {
+            snprintf(keys[i], sizeof keys[i], "cond_cache_key_%d", i);
+            rb_resolver_store_condition_verdict(&h, 0, keys[i], i & 1);
+        }
+        for (int i = 0; i < 40; i++) {
+            int got = -1;
+            if (!rb_resolver_cached_condition_verdict(&h, 0, keys[i], &got) ||
+                got != (i & 1)) cond_ok = 0;
+        }
+        CHECK(cond_ok && h.queue.entries[idx].cond_cache_n == 40,
+              "condition cache grows past 16 entries without eviction");
+        for (int i = 0; i < 300; i++) rb_resolver_moved_push(&h, i);
+        int mn = 0;
+        const int16_t *mv = rb_resolver_moved_cards(&h, &mn);
+        CHECK(rb_resolver_moved_count(&h) == 300 && mn == 300 && mv && mv[0] == 0 && mv[299] == 299,
+              "resolver moved_cards grows past 256 through rb_resolver_moved_push");
+        int mids[280];
+        for (int i = 0; i < 280; i++) mids[i] = 500 + i;
+        rb_resolver_moved_assign(&h, mids, 280);
+        CHECK(rb_resolver_moved_count(&h) == 280 &&
+              rb_resolver_moved_cards(&h, NULL)[279] == 779,
+              "rb_resolver_moved_assign replaces with all 280 entries");
+        rb_resolver_moved_clear(&h);
+        CHECK(rb_resolver_moved_count(&h) == 0,
+              "rb_resolver_moved_clear empties the list");
+        rb_queue_clear(&h.queue);
+        rb_resolver_state_free(&h.inline_resolver);
+    }
+    {
+        GameState k;
+        memset(&k, 0, sizeof k);
+        rb_resolver_state_reset(&k.inline_resolver);
+        RbResolverState *ir = rb_cur_resolver(&k);
+        CHECK(ir == &k.inline_resolver && k.inline_resolver_active == 1,
+              "rb_cur_resolver exposes inline resolver when queue has no entries");
+        for (int i = 0; i < 300; i++) rb_i16vec_push(&ir->selection.cards, i);
+        rb_strvec_push_dup(&ir->selection.chosen_names, "a_long_inline_resolver_name");
+        int idx2 = rb_queue_enqueue(&k, -1, -1, -1, "p2", NULL);
+        CHECK(idx2 == 0 && k.queue.entries[0].resolver.selection.cards.n == 300 &&
+              k.queue.entries[0].resolver.selection.cards.v[299] == 299 &&
+              k.queue.entries[0].resolver.selection.chosen_names.n == 1 &&
+              k.inline_resolver.selection.cards.v == NULL &&
+              k.inline_resolver.selection.chosen_names.v == NULL &&
+              k.inline_resolver_active == 0,
+              "handoff moves inline resolver dynamic storage into the entry and zeroes the source");
+        rb_queue_clear(&k.queue);
+        rb_resolver_state_free(&k.inline_resolver);
+    }
     /* Populate pre-score before destroy so rb_game_destroy's free is exercised. */
     rb_si16_set(&g.live_pre_score[0], 1, 9, 0);
     rb_si16_set(&g.live_pre_score[1], 2, 8, 0);

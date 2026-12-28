@@ -347,12 +347,15 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
         perf_nhm_save = tg->state.perf_need_heart_union;
     }
     int n_snap_before = tg->state.n_snapshots;
-    /* The sparse modifier/pre-score tables own heap arrays; release the old
-       allocations before test_game_new's memset orphans them. Saved live
-       history above is an independent deep copy. */
+    /* The sparse modifier/pre-score tables own heap arrays, and the queue /
+       inline resolver own dynamic selection and condition-cache storage;
+       release all old allocations before test_game_new's memset orphans them.
+       Saved live history above is an independent deep copy. */
     rb_mods_free(&tg->state.mods);
     rb_si16_free(&tg->state.live_pre_score[0]);
     rb_si16_free(&tg->state.live_pre_score[1]);
+    rb_queue_clear(&tg->state.queue);
+    rb_resolver_state_free(&tg->state.inline_resolver);
     test_game_new(tg);
     GameState *g = &tg->state;
     if (preserve_live_history) {
@@ -1435,6 +1438,8 @@ static void run_trace_file(const char *path, int resync) {
             rb_mods_free(&tg.state.mods);
             rb_si16_free(&tg.state.live_pre_score[0]);
             rb_si16_free(&tg.state.live_pre_score[1]);
+            rb_queue_clear(&tg.state.queue);
+            rb_resolver_state_free(&tg.state.inline_resolver);
             test_game_new(&tg);
             /* helpers/mod.rs:334-341 — TestGame::new seeds Rust's thread-local
                xorshift32 with TRACE_RNG_SEED (0x5EED_2026) when trace mode is

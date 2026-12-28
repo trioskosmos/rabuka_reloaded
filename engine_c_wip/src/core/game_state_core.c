@@ -1464,8 +1464,11 @@ void rb_game_destroy(GameState *g) {
     }
 
     /* Queue's owned deep-clone arrays (entries[].pending_actions,
-       conditional_choice_effect, pending_repeat_actions, choice_options). */
+       conditional_choice_effect, pending_repeat_actions, choice_options) and
+       the queue entries' owned resolver/selection storage. */
     rb_queue_clear(&g->queue);
+    rb_resolver_state_free(&g->inline_resolver);
+    g->inline_resolver_active = 0;
     rb_cost_tx_reset(g);
     for (int i = 0; i < RB_MAX_DELAYED_GAINED; i++)
         g->delayed_gained_effects[i].effect = NULL;

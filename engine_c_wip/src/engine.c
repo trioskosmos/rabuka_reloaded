@@ -149,9 +149,9 @@ void rb_mem_note_peaks(const GameState *g) {
     peak(&s_peaks.q_depth, g->queue.n_entries);
     for (int i = 0; i < g->queue.n_entries && i < RB_QUEUE_DEPTH; i++) {
         const RbQueueEntry *e = &g->queue.entries[i];
-        peak(&s_peaks.q_sel_cards, e->n_sel_cards);
-        peak(&s_peaks.q_trig_moved, e->n_trigger_moved_cards);
-        peak(&s_peaks.q_trig_appeared, e->n_trigger_appeared_cards);
+        peak(&s_peaks.q_sel_cards, e->sel_cards.n);
+        peak(&s_peaks.q_trig_moved, e->trigger_moved_cards.n);
+        peak(&s_peaks.q_trig_appeared, e->trigger_appeared_cards.n);
         peak(&s_peaks.q_pending_actions, e->pending_actions_n);
     }
     peak(&s_peaks.pend_filtered, g->queue.pending.n_filtered_indices);
@@ -1374,7 +1374,7 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
     int take_queue = (ndebut + pre_autos + post_autos >= 2);
     if (!take_queue) {
         for (int i = probe_entries; i < g->queue.n_entries; i++)
-            memset(&g->queue.entries[i], 0, sizeof(g->queue.entries[i]));
+            rb_queue_entry_release(&g->queue.entries[i]);
         g->queue.n_entries = probe_entries;
         g->n_batch_triggered_keys = probe_keys;
     }

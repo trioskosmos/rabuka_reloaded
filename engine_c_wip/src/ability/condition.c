@@ -1201,8 +1201,7 @@ int rb_cond_eval(const RbCondCtx *ctx, const Condition *c) {
    per-resolution carrier on RbResolverState.selection; selected_cards stays
    the live selection list until R3f retires g->selected_cards too. */
 static RbCondCtx rb_cond_ctx_make(const struct GameState *g, int actor, int host_cid,
-                                  int skip_phase_gate, const char *const *chosen_ptrs,
-                                  int n_chosen) {
+                                  int skip_phase_gate) {
     RbCondCtx ctx;
     memset(&ctx, 0, sizeof(ctx));
     ctx.g = g;
@@ -1211,15 +1210,15 @@ static RbCondCtx rb_cond_ctx_make(const struct GameState *g, int actor, int host
     ctx.skip_phase_gate = skip_phase_gate;
     RbResolverState *res = rb_cur_resolver((GameState *)g);
     if (res) {
-        ctx.moved_cards = res->selection.moved_cards;
-        ctx.moved_n = res->selection.n_moved_cards;
+        ctx.moved_cards = res->selection.moved_cards.v;
+        ctx.moved_n = res->selection.moved_cards.n;
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
             RB_DEBUG_LOG( "[COND_CTX] r=%p host=%d moved_n=%d first=%d\n",
                     (void *)res, host_cid, ctx.moved_n,
                     ctx.moved_n > 0 ? ctx.moved_cards[0] : -1);
-        if (n_chosen > 0 && chosen_ptrs) {
-            ctx.selected_names = chosen_ptrs;
-            ctx.selected_n_names = n_chosen;
+        if (res->selection.chosen_names.n > 0) {
+            ctx.selected_names = (const char *const *)res->selection.chosen_names.v;
+            ctx.selected_n_names = res->selection.chosen_names.n;
         }
     }
     if (g) {
@@ -1229,27 +1228,12 @@ static RbCondCtx rb_cond_ctx_make(const struct GameState *g, int actor, int host
     return ctx;
 }
 
-static RbCondCtx rb_cond_ctx_with_chosen(const struct GameState *g, int actor, int host_cid,
-                                         int skip_phase_gate,
-                                         const char *chosen_buf[RB_RESOLVER_NAMES_CAP],
-                                         int *n_chosen_out) {
-    *n_chosen_out = 0;
-    RbResolverState *res = rb_cur_resolver((GameState *)g);
-    if (res) {
-        for (int i = 0; i < res->selection.n_chosen_names && i < RB_RESOLVER_NAMES_CAP; i++)
-            chosen_buf[(*n_chosen_out)++] = res->selection.chosen_names[i];
-    }
-    return rb_cond_ctx_make(g, actor, host_cid, skip_phase_gate, chosen_buf, *n_chosen_out);
-}
-
 int rb_eval_condition(const struct GameState *g, int actor, const Condition *c) {
-    const char *chosen[RB_RESOLVER_NAMES_CAP]; int n_chosen = 0;
-    RbCondCtx ctx = rb_cond_ctx_with_chosen(g, actor, -1, 0, chosen, &n_chosen);
+    RbCondCtx ctx = rb_cond_ctx_make(g, actor, -1, 0);
     return rb_cond_eval(&ctx, c);
 }
 int rb_eval_condition_for_host(const struct GameState *g, int actor, int host_cid, const Condition *c) {
-    const char *chosen[RB_RESOLVER_NAMES_CAP]; int n_chosen = 0;
-    RbCondCtx ctx = rb_cond_ctx_with_chosen(g, actor, host_cid, 0, chosen, &n_chosen);
+    RbCondCtx ctx = rb_cond_ctx_make(g, actor, host_cid, 0);
     return rb_cond_eval(&ctx, c);
 }
 /* Rust event_bus.rs:617-619 `ConditionContext::with_moved_cards(self, moved_cards)`:
@@ -1258,8 +1242,7 @@ int rb_eval_condition_for_host(const struct GameState *g, int actor, int host_ci
    g->those_cards save/restore relay in queue_zone_abilities. */
 int rb_eval_condition_for_host_moved(const struct GameState *g, int actor, int host_cid,
                                      const Condition *c, const int16_t *moved_cards, int n_moved) {
-    const char *chosen[RB_RESOLVER_NAMES_CAP]; int n_chosen = 0;
-    RbCondCtx ctx = rb_cond_ctx_with_chosen(g, actor, host_cid, 0, chosen, &n_chosen);
+    RbCondCtx ctx = rb_cond_ctx_make(g, actor, host_cid, 0);
     if (moved_cards && n_moved > 0) {
         ctx.moved_cards = moved_cards;
         ctx.moved_n = n_moved;
@@ -1310,8 +1293,7 @@ int rb_game_moved_batch(const struct GameState *g, int *out, int max) {
 /* The same evaluation with skip_phase_gate = true. Used only by the
    constant-ability scans (see the depth counter above). */
 int rb_eval_condition_for_host_skip_phase(const struct GameState *g, int actor, int host_cid, const Condition *c) {
-    const char *chosen[RB_RESOLVER_NAMES_CAP]; int n_chosen = 0;
-    RbCondCtx ctx = rb_cond_ctx_with_chosen(g, actor, host_cid, 1, chosen, &n_chosen);
+    RbCondCtx ctx = rb_cond_ctx_make(g, actor, host_cid, 1);
     return rb_cond_eval(&ctx, c);
 }
 
@@ -1321,10 +1303,8 @@ int rb_eval_condition_for_host_skip_phase(const struct GameState *g, int actor, 
 int rb_condition_allows(const struct GameState *g, int actor, const AbilityEffect *effect, int host_cid) {
     if (!effect || !effect->has_condition || !effect->condition) return 1;
     /* Preserve the ambient skip_phase_gate of an enclosing constant scan. */
-    const char *chosen[RB_RESOLVER_NAMES_CAP]; int n_chosen = 0;
-    RbCondCtx ctx = rb_cond_ctx_with_chosen(g, actor, host_cid,
-                                            rb_cond_skip_phase_gate_depth > 0,
-                                            chosen, &n_chosen);
+    RbCondCtx ctx = rb_cond_ctx_make(g, actor, host_cid,
+                                     rb_cond_skip_phase_gate_depth > 0);
     return eval_condition_inner_host(&ctx, effect->condition);
 }
 

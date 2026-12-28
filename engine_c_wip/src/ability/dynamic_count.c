@@ -442,11 +442,11 @@ int rb_effect_count(const struct GameState *g, int actor, int host_cid, const Ab
            step moved": PL!HS-pb1-003-R's placeholder drew 2 instead of 1. */
         int n_moved_c = g ? rb_resolver_moved_count(g) : 0;
         const int16_t *moved16_c = g ? rb_resolver_moved_cards(g, NULL) : NULL;
-        int moved_c[RB_RESOLVER_SEL_CAP];
-        for (int i = 0; i < n_moved_c; i++) moved_c[i] = moved16_c[i];
+        int moved_c[RB_MAX_RECENTLY_MOVED];
+        if (n_moved_c > RB_MAX_RECENTLY_MOVED) n_moved_c = RB_MAX_RECENTLY_MOVED;
+        for (int i = 0; i < n_moved_c; i++) moved_c[i] = moved16_c ? moved16_c[i] : 0;
         const int *sel_c = g ? g->selected_cards : NULL;
         int n_sel_c = g ? g->n_selected_cards : 0;
-        if (n_moved_c > RB_MAX_RECENTLY_MOVED) n_moved_c = RB_MAX_RECENTLY_MOVED;
         if (n_sel_c > RB_MAX_RECENTLY_MOVED) n_sel_c = RB_MAX_RECENTLY_MOVED;
         dynamic_count = rb_resolve_dynamic_count(
             g, actor, host_cid, reference, base_reference, count_type,

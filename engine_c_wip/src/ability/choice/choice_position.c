@@ -37,7 +37,7 @@ int rb_order_prompt_begin(GameState *g, int actor, const int *cards, int n,
     for (int i = 0; i < n; i++) rb_look_add(g, pl, pool[i]);
     int oa = (actor >= 0 && actor <= 1) ? actor : pl;
     if (r) {
-        r->carried.order_n = 0;
+        rb_i16vec_clear(&r->carried.order_cards);
         r->carried.order_player = (int8_t)pl;
         r->carried.order_actor = (int8_t)oa;
     }
@@ -74,8 +74,7 @@ int rb_move_handle_order_selection(GameState *g, const char *selected)
     char *end = NULL;
     long idx = strtol(selected, &end, 10);
     if (!end || *end || end == selected || idx < 0 || idx >= n) return -1;
-    if (r->carried.order_n < RB_MAX_ZONE)
-        r->carried.order_cards[r->carried.order_n++] = (int16_t)pool[idx];
+    rb_i16vec_push(&r->carried.order_cards, pool[idx]);
     rb_look_remove(g, pl, pool[idx]);
     n = rb_looked_at_pool(g, pl, pool, RB_MAX_ZONE);
     if (n > 1) {
@@ -84,29 +83,29 @@ int rb_move_handle_order_selection(GameState *g, const char *selected)
         order_emit_prompt(g, pl, actor, n);
         return 1;
     }
-    for (int i = 0; i < n && r->carried.order_n < RB_MAX_ZONE; i++)
-        r->carried.order_cards[r->carried.order_n++] = (int16_t)pool[i];
+    for (int i = 0; i < n; i++)
+        rb_i16vec_push(&r->carried.order_cards, pool[i]);
     rb_look_clear(g, pl);
     RbPlayer *P = &g->p[pl];
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[ORDER_ANS] pl=%d idx=%ld pool_n=%d order_n=%d deck_n=%d\n",
-                pl, idx, n, (int)r->carried.order_n, P->deck.n);
+                pl, idx, n, r->carried.order_cards.n, P->deck.n);
     if (r->carried.order_to_bottom) {
-        for (int i = 0; i < r->carried.order_n; i++) {
+        for (int i = 0; i < r->carried.order_cards.n; i++) {
             if (P->deck.n >= RB_MAX_ZONE) break;
-            P->deck.cards[P->deck.n++] = r->carried.order_cards[i];
+            P->deck.cards[P->deck.n++] = r->carried.order_cards.v[i];
         }
     } else {
-        for (int i = r->carried.order_n - 1; i >= 0; i--) {
+        for (int i = r->carried.order_cards.n - 1; i >= 0; i--) {
             if (P->deck.n >= RB_MAX_ZONE) break;
             for (int k = P->deck.n; k >= 1; k--) P->deck.cards[k] = P->deck.cards[k - 1];
-            P->deck.cards[0] = r->carried.order_cards[i];
+            P->deck.cards[0] = r->carried.order_cards.v[i];
             P->deck.n++;
         }
     }
-    for (int i = 0; i < r->carried.order_n; i++)
-        rb_resolver_moved_push(g, r->carried.order_cards[i]);
-    r->carried.order_n = 0;
+    for (int i = 0; i < r->carried.order_cards.n; i++)
+        rb_resolver_moved_push(g, r->carried.order_cards.v[i]);
+    rb_i16vec_clear(&r->carried.order_cards);
     r->carried.order_player = -1;
     r->carried.order_actor = -1;
     r->carried.order_to_bottom = 0;

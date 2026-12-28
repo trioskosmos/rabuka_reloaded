@@ -20,30 +20,197 @@
 #include <stdint.h>
 char *rb_strdup2(const char *s);
 
-/* ── R3f inline per-resolution resolver state ──
-   One storage location per resolution, no heap allocation/free. Rust's
-   `Option<Box<AbilityResolver>>` (turn/actions/mod.rs:1707-1716,1884) is
-   created once per ability resolution and moved into its queue entry; C does
-   the same by embedding RbResolverState in RbQueueEntry and moving
-   g->inline_resolver on the first push (rb_resolver_handoff_to_entry). */
-void rb_resolver_state_reset(RbResolverState *r) {
-    if (!r) return;
-    memset(r, 0, sizeof(*r));
+/* ── Owned dynamic vectors (Track F) ─────────────────────────────────────────
+   See include/rabuka.h. Every zeroed struct is valid. Allocation failure is
+   loud ([ALLOC_FAIL] + abort), never a silent truncation. */
+static void rb_vec_oom(const char *kind, int need, int cap) {
+    fprintf(stderr, "[ALLOC_FAIL] %s need=%d cap=%d\n", kind, need, cap);
+    abort();
+}
+
+void rb_i16vec_reserve(RbI16Vec *a, int need) {
+    if (!a || need <= a->cap) return;
+    int cap = a->cap > 0 ? a->cap : 8;
+    while (cap < need) {
+        if (cap > (1 << 28)) rb_vec_oom("RbI16Vec", need, cap);
+        cap *= 2;
+    }
+    if (cap < 8) cap = 8;
+    int16_t *p = (int16_t *)realloc(a->v, (size_t)cap * sizeof(*p));
+    if (!p) rb_vec_oom("RbI16Vec", need, cap);
+    a->v = p;
+    a->cap = cap;
+}
+
+void rb_i16vec_clear(RbI16Vec *a) {
+    if (a) a->n = 0;
+}
+
+void rb_i16vec_free(RbI16Vec *a) {
+    if (!a) return;
+    free(a->v);
+    a->v = NULL;
+    a->n = 0;
+    a->cap = 0;
+}
+
+void rb_i16vec_push(RbI16Vec *a, int value) {
+    if (!a) return;
+    rb_i16vec_reserve(a, a->n + 1);
+    a->v[a->n++] = (int16_t)value;
+}
+
+void rb_i16vec_assign(RbI16Vec *a, const int16_t *src, int n) {
+    if (!a) return;
+    if (n < 0) n = 0;
+    a->n = 0;
+    if (n == 0 || !src) return;
+    rb_i16vec_reserve(a, n);
+    memcpy(a->v, src, (size_t)n * sizeof(*a->v));
+    a->n = n;
+}
+
+void rb_i16vec_assign_int(RbI16Vec *a, const int *src, int n) {
+    if (!a) return;
+    if (n < 0) n = 0;
+    a->n = 0;
+    if (n == 0 || !src) return;
+    rb_i16vec_reserve(a, n);
+    for (int i = 0; i < n; i++) a->v[i] = (int16_t)src[i];
+    a->n = n;
+}
+
+void rb_i16vec_copy(RbI16Vec *dst, const RbI16Vec *src) {
+    if (!dst || !src || dst == src) return;
+    rb_i16vec_assign(dst, src->v, src->n);
+}
+
+void rb_strvec_reserve(RbStrVec *a, int need) {
+    if (!a || need <= a->cap) return;
+    int cap = a->cap > 0 ? a->cap : 8;
+    while (cap < need) {
+        if (cap > (1 << 28)) rb_vec_oom("RbStrVec", need, cap);
+        cap *= 2;
+    }
+    if (cap < 8) cap = 8;
+    char **p = (char **)realloc(a->v, (size_t)cap * sizeof(*p));
+    if (!p) rb_vec_oom("RbStrVec", need, cap);
+    a->v = p;
+    a->cap = cap;
+}
+
+void rb_strvec_clear(RbStrVec *a) {
+    if (!a) return;
+    for (int i = 0; i < a->n; i++) {
+        free(a->v[i]);
+        a->v[i] = NULL;
+    }
+    a->n = 0;
+}
+
+void rb_strvec_free(RbStrVec *a) {
+    if (!a) return;
+    rb_strvec_clear(a);
+    free(a->v);
+    a->v = NULL;
+    a->cap = 0;
+}
+
+void rb_strvec_push_dup(RbStrVec *a, const char *s) {
+    if (!a) return;
+    if (!s) s = "";
+    size_t len = strlen(s) + 1;
+    char *copy = (char *)malloc(len);
+    if (!copy) rb_vec_oom("RbStrVec string", (int)len, a->cap);
+    memcpy(copy, s, len);
+    rb_strvec_reserve(a, a->n + 1);
+    a->v[a->n++] = copy;
+}
+
+void rb_strvec_copy(RbStrVec *dst, const RbStrVec *src) {
+    if (!dst || !src || dst == src) return;
+    rb_strvec_clear(dst);
+    for (int i = 0; i < src->n; i++) rb_strvec_push_dup(dst, src->v[i]);
+}
+
+/* Resolver scalar defaults (shared by reset/free/move). */
+static void resolver_state_defaults(RbResolverState *r) {
     r->carried.last_move_moved_any = -1;
     r->carried.order_player = -1;
     r->carried.order_actor = -1;
     r->look.look_owner = -1;
     r->draw.self_id = -1;
 }
+
+/* ── R3f inline per-resolution resolver state ──
+   One storage location per resolution; list storage is heap-owned by the
+   resolver (RbI16Vec/RbStrVec). Rust's `Option<Box<AbilityResolver>>`
+   (turn/actions/mod.rs:1707-1716,1884) is created once per ability resolution
+   and moved into its queue entry; C does the same by embedding RbResolverState
+   in RbQueueEntry and moving g->inline_resolver on the first push
+   (rb_resolver_handoff_to_entry). */
+void rb_resolver_state_reset(RbResolverState *r) {
+    if (!r) return;
+    /* Preserve the heap allocations for reuse (Rust clear()), zero the rest
+       of the struct and restore the absence sentinels. */
+    RbI16Vec cards = r->selection.cards;
+    RbStrVec names = r->selection.chosen_names;
+    RbI16Vec moved = r->selection.moved_cards;
+    RbI16Vec changed = r->selection.changed_state_members;
+    RbI16Vec reveal = r->selection.reveal_picked;
+    RbI16Vec order = r->carried.order_cards;
+    RbI16Vec dcosts = r->awaiting.deferred_costs;
+    RbI16Vec rep = r->awaiting.repeat_actions;
+    rb_strvec_clear(&names);
+    memset(r, 0, sizeof(*r));
+    cards.n = 0;
+    moved.n = 0;
+    changed.n = 0;
+    reveal.n = 0;
+    order.n = 0;
+    dcosts.n = 0;
+    rep.n = 0;
+    r->selection.cards = cards;
+    r->selection.chosen_names = names;
+    r->selection.moved_cards = moved;
+    r->selection.changed_state_members = changed;
+    r->selection.reveal_picked = reveal;
+    r->carried.order_cards = order;
+    r->awaiting.deferred_costs = dcosts;
+    r->awaiting.repeat_actions = rep;
+    resolver_state_defaults(r);
+}
+
+void rb_resolver_state_free(RbResolverState *r) {
+    if (!r) return;
+    rb_i16vec_free(&r->selection.cards);
+    rb_strvec_free(&r->selection.chosen_names);
+    rb_i16vec_free(&r->selection.moved_cards);
+    rb_i16vec_free(&r->selection.changed_state_members);
+    rb_i16vec_free(&r->selection.reveal_picked);
+    rb_i16vec_free(&r->carried.order_cards);
+    rb_i16vec_free(&r->awaiting.deferred_costs);
+    rb_i16vec_free(&r->awaiting.repeat_actions);
+    memset(r, 0, sizeof(*r));
+    resolver_state_defaults(r);
+}
+
+void rb_resolver_state_move(RbResolverState *dst, RbResolverState *src) {
+    if (!dst || !src || dst == src) return;
+    rb_resolver_state_free(dst);
+    *dst = *src;
+    memset(src, 0, sizeof(*src));
+    resolver_state_defaults(src);
+}
+
 void rb_resolver_handoff_to_entry(GameState *g, int entry_idx) {
     if (!g || entry_idx < 0 || entry_idx >= RB_QUEUE_DEPTH) return;
     RbQueueEntry *e = &g->queue.entries[entry_idx];
     if (g->inline_resolver_active) {
         /* MOVE, not copy: the unqueued resolution's state becomes this entry's
            state (Rust Option::take), and inline_resolver starts clean again. */
-        e->resolver = g->inline_resolver;
+        rb_resolver_state_move(&e->resolver, &g->inline_resolver);
         g->inline_resolver_active = 0;
-        rb_resolver_state_reset(&g->inline_resolver);
     } else {
         rb_resolver_state_reset(&e->resolver);
     }
@@ -246,12 +413,12 @@ void rb_resolver_set_resume_host(GameState *g, int host) {
    RbResolverState.selection.moved_cards, inheriting the resolver's lifetime. */
 int rb_resolver_moved_count(const struct GameState *g) {
     RbResolverState *r = rb_cur_resolver((GameState *)g);
-    return r ? r->selection.n_moved_cards : 0;
+    return r ? r->selection.moved_cards.n : 0;
 }
 const int16_t *rb_resolver_moved_cards(const struct GameState *g, int *n) {
     RbResolverState *r = rb_cur_resolver((GameState *)g);
-    if (n) *n = r ? r->selection.n_moved_cards : 0;
-    return r ? r->selection.moved_cards : NULL;
+    if (n) *n = r ? r->selection.moved_cards.n : 0;
+    return r ? r->selection.moved_cards.v : NULL;
 }
 void rb_resolver_moved_push(struct GameState *g, int cid) {
     RbResolverState *r = rb_cur_resolver(g);
@@ -260,28 +427,27 @@ void rb_resolver_moved_push(struct GameState *g, int cid) {
        deduplicated set: three copies of the same card_no milled together are
        three entries and grant three blades. The C pushes once per card at
        rb_place_card_in_zone (move.c:3485), so no dedupe here. */
-    if (r->selection.n_moved_cards < RB_RESOLVER_SEL_CAP)
-        r->selection.moved_cards[r->selection.n_moved_cards++] = (int16_t)cid;
+    rb_i16vec_push(&r->selection.moved_cards, cid);
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[RES_MOVED_PUSH] cid=%d n=%d r=%p\n",
-                cid, (int)r->selection.n_moved_cards, (void *)r);
+                cid, r->selection.moved_cards.n, (void *)r);
 }
 void rb_resolver_moved_assign(struct GameState *g, const int *ids, int n) {
     RbResolverState *r = rb_cur_resolver(g);
     if (!r) return;
-    r->selection.n_moved_cards = 0;
-    for (int i = 0; i < n && r->selection.n_moved_cards < RB_RESOLVER_SEL_CAP; i++)
+    rb_i16vec_clear(&r->selection.moved_cards);
+    for (int i = 0; i < n; i++)
         if (ids[i] >= 0 && ids[i] <= 32767)
-            r->selection.moved_cards[r->selection.n_moved_cards++] = (int16_t)ids[i];
+            rb_i16vec_push(&r->selection.moved_cards, ids[i]);
 }
 void rb_resolver_moved_clear(struct GameState *g) {
     RbResolverState *r = rb_cur_resolver(g);
-    if (r) r->selection.n_moved_cards = 0;
+    if (r) rb_i16vec_clear(&r->selection.moved_cards);
 }
 
 void rb_resolver_clear_chosen_names(GameState *g) {
     RbResolverState *res = rb_cur_resolver(g);
-    if (res) res->selection.n_chosen_names = 0;
+    if (res) rb_strvec_clear(&res->selection.chosen_names);
 }
 
 /* R3c: mirror engine/src/ability/choice/select_card.rs:141-188 (Q359).
@@ -296,7 +462,7 @@ void rb_resolver_record_deck_chosen_names(GameState *g, const RbChoice *pd,
     if (g->n_selected_cards <= sel_before) return;
     RbResolverState *res = rb_cur_resolver(g);
     if (!res) return;
-    if (sel_before <= 0) res->selection.n_chosen_names = 0;
+    if (sel_before <= 0) rb_strvec_clear(&res->selection.chosen_names);
     /* select_card.rs:134-136: target = target_player_id.unwrap_or("self");
        try_resolve_target_player(target) -- "self" resolves through the ability
        master (current entry player_id, else activating card owner), and an
@@ -341,11 +507,7 @@ void rb_resolver_record_deck_chosen_names(GameState *g, const RbChoice *pd,
             }
             if (!qualifies) continue;
             if (idx_seen == occ) {
-                if (res->selection.n_chosen_names < RB_RESOLVER_NAMES_CAP) {
-                    snprintf(res->selection.chosen_names[res->selection.n_chosen_names],
-                             RB_RESOLVER_NAME_LEN, "%s", nm);
-                    res->selection.n_chosen_names++;
-                }
+                rb_strvec_push_dup(&res->selection.chosen_names, nm);
                 break;
             }
             idx_seen++;
@@ -592,15 +754,28 @@ static int ability_is_activation(const Ability *ab) {
    exact text; update is `retain` + `push` (replace-and-move-to-end). */
 static int cond_cache_slot_eq(const RbQueueEntry *e, int i,
                               const Condition *cond, const char *text) {
-    if (cond) return e->cond_cache_conds[i] && rb_condition_equal(e->cond_cache_conds[i], cond);
-    if (text) return e->cond_cache_text[i] && strcmp(e->cond_cache_text[i], text) == 0;
+    if (cond) return e->cond_cache[i].cond && rb_condition_equal(e->cond_cache[i].cond, cond);
+    if (text) return e->cond_cache[i].text && strcmp(e->cond_cache[i].text, text) == 0;
     return 0;
 }
 static int cond_cache_find(const RbQueueEntry *e, const Condition *cond, const char *text) {
     if (!e) return -1;
-    for (int i = 0; i < e->n_cond_cache; i++)
+    for (int i = 0; i < e->cond_cache_n; i++)
         if (cond_cache_slot_eq(e, i, cond, text)) return i;
     return -1;
+}
+static void entry_cond_cache_reserve(RbQueueEntry *e, int need) {
+    if (!e || need <= e->cond_cache_cap) return;
+    int cap = e->cond_cache_cap > 0 ? e->cond_cache_cap : 4;
+    while (cap < need) {
+        if (cap > (1 << 28)) rb_vec_oom("cond_cache", need, cap);
+        cap *= 2;
+    }
+    RbCondCacheEntry *p = (RbCondCacheEntry *)realloc(e->cond_cache,
+                                                      (size_t)cap * sizeof(*p));
+    if (!p) rb_vec_oom("cond_cache", need, cap);
+    e->cond_cache = p;
+    e->cond_cache_cap = cap;
 }
 static int cached_condition_verdict_impl(const GameState *g,
                                          const Condition *cond, const char *text, int *out) {
@@ -609,7 +784,7 @@ static int cached_condition_verdict_impl(const GameState *g,
     if (cur < 0 || cur >= g->queue.n_entries) return 0;
     int idx = cond_cache_find(&g->queue.entries[cur], cond, text);
     if (idx < 0) return 0;
-    *out = g->queue.entries[cur].cond_cache_vals[idx];
+    *out = g->queue.entries[cur].cond_cache[idx].val;
     return 1;
 }
 static void store_condition_verdict_impl(GameState *g,
@@ -618,32 +793,19 @@ static void store_condition_verdict_impl(GameState *g,
     int cur = g->queue.cur;
     if (cur < 0 || cur >= g->queue.n_entries) return;
     RbQueueEntry *e = &g->queue.entries[cur];
-    /* entry.condition_cache.retain(|(c, _)| c != condition); */
+    /* entry.condition_cache.retain(|(c, _)| c != condition); then push.
+       Dynamically grown: no fixed cap and no oldest-entry eviction. */
     int w = 0;
-    for (int i = 0; i < e->n_cond_cache; i++) {
+    for (int i = 0; i < e->cond_cache_n; i++) {
         if (cond_cache_slot_eq(e, i, cond, text)) continue;
-        if (w != i) {
-            e->cond_cache_conds[w] = e->cond_cache_conds[i];
-            e->cond_cache_text[w] = e->cond_cache_text[i];
-            e->cond_cache_vals[w] = e->cond_cache_vals[i];
-        }
+        if (w != i) e->cond_cache[w] = e->cond_cache[i];
         w++;
     }
-    /* entry.condition_cache.push((condition.clone(), passed)); SmallVec spills
-       past 2 in Rust; C keeps a bounded 16-slot array and evicts the oldest
-       entry on overflow rather than silently dropping the new verdict. */
-    if (w >= RB_COND_CACHE_CAP) {
-        for (int i = 1; i < RB_COND_CACHE_CAP; i++) {
-            e->cond_cache_conds[i - 1] = e->cond_cache_conds[i];
-            e->cond_cache_text[i - 1] = e->cond_cache_text[i];
-            e->cond_cache_vals[i - 1] = e->cond_cache_vals[i];
-        }
-        w = RB_COND_CACHE_CAP - 1;
-    }
-    e->cond_cache_conds[w] = cond;
-    e->cond_cache_text[w] = text;
-    e->cond_cache_vals[w] = passed ? 1 : 0;
-    e->n_cond_cache = (int16_t)(w + 1);
+    entry_cond_cache_reserve(e, w + 1);
+    e->cond_cache[w].cond = cond;
+    e->cond_cache[w].text = text;
+    e->cond_cache[w].val = passed ? 1 : 0;
+    e->cond_cache_n = w + 1;
 }
 int rb_cached_condition_verdict(const GameState *g, const Condition *cond, int *out) {
     if (!cond || !cond_get_cache(cond)) return 0;

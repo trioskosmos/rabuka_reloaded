@@ -1712,14 +1712,38 @@ const char     *rb_choice_variant_name(RbChoiceVariant v);
 void            rb_choice_set_variant(RbChoice *ch, uint8_t variant);
 
 /* ── Queue entry (mirrors engine/src/ability/ability_queue.rs::AbilityQueueEntry) ── */
-/* Capacity of RbQueueEntry.sel_cards (the per-entry Selection.cards). Matches
-   RB_MAX_RECENTLY_MOVED's value; defined here because the entry precedes it. */
-/* Measured peak n_sel_cards over the full gate + soak corpus (2026-12-23
-   [MEM_PEAK_QUEUE]): 2. 16 keeps 8x headroom; the load/store sites already
-   clamp to this. Rust's Selection.cards is a Vec. Was 64. */
-#ifndef RB_ENTRY_SEL_CAP
-#define RB_ENTRY_SEL_CAP 256
-#endif
+/* ── Owned dynamic int16 vector (Track F) ────────────────────────────────────
+   Used by the resolver selection / continuation lists and per-entry trigger
+   snapshots (Rust Vec<i16>). Every zeroed struct is valid (v == NULL, n == 0,
+   cap == 0). `n` is the number of live elements; capacity grows geometrically
+   and allocation failure prints [ALLOC_FAIL] and aborts — there is no
+   fixed-capacity drop. rb_i16vec_clear keeps the allocation for reuse;
+   rb_i16vec_free releases it and zeroes the handle. A shallow struct copy
+   aliases the array: use rb_i16vec_copy for an independent value copy. */
+typedef struct { int16_t *v; int n; int cap; } RbI16Vec;
+void rb_i16vec_clear(RbI16Vec *a);
+void rb_i16vec_free(RbI16Vec *a);
+void rb_i16vec_reserve(RbI16Vec *a, int need);
+void rb_i16vec_push(RbI16Vec *a, int value);
+void rb_i16vec_assign(RbI16Vec *a, const int16_t *src, int n);
+void rb_i16vec_assign_int(RbI16Vec *a, const int *src, int n);
+void rb_i16vec_copy(RbI16Vec *dst, const RbI16Vec *src);
+
+/* Owned dynamic string vector (Rust Vec<String>), used for
+   RbResolverSelection.chosen_names. Entries are heap copies owned by the
+   vector; clear/free release them. */
+typedef struct { char **v; int n; int cap; } RbStrVec;
+void rb_strvec_clear(RbStrVec *a);
+void rb_strvec_free(RbStrVec *a);
+void rb_strvec_push_dup(RbStrVec *a, const char *s);
+void rb_strvec_copy(RbStrVec *dst, const RbStrVec *src);
+
+/* Named condition-cache entry (Rust condition_cache: Vec<(Condition, bool)>). */
+typedef struct {
+    const Condition *cond;
+    const char      *text;
+    int16_t          val;
+} RbCondCacheEntry;
 
 /* ── R3f inline per-entry resolver state (Option<Box<AbilityResolver>> twin) ──
    EMBEDDED in RbQueueEntry (and GameState.inline_resolver for unqueued host
@@ -1729,13 +1753,10 @@ void            rb_choice_set_variant(RbChoice *ch, uint8_t variant);
    resets inline_resolver -- the C twin of Rust's Option::take at
    turn/actions/mod.rs:1705-1716,1884. rb_cur_resolver(g) is the ONE accessor;
    the resolver survives cost payment, move triggers and prompt round-trips
-   and dies with its queue entry. */
-/* R3f: selection.moved_cards needs RB_MAX_RECENTLY_MOVED (64) slots because
-   it replaces GameState.resolution_moved[64] one-for-one. */
-#define RB_RESOLVER_SEL_CAP   256
-#define RB_RESOLVER_NAMES_CAP 16
-#define RB_RESOLVER_NAME_LEN  64
-#define RB_RESOLVER_LIST_CAP  16
+   and dies with its queue entry. List fields are owned RbI16Vec/RbStrVec /
+   condition-cache storage: rb_resolver_state_reset clears them in place
+   (reusing capacity), rb_resolver_state_free releases them, and
+   rb_resolver_state_move transfers ownership and zeroes the source. */
 /* Worst case choice_offer_sig: "skip=1;" (7) + "[0]" (3) + description
    (char[512], 511 printable) + NUL = 522, rounded up to 544. */
 #define RB_CHOICE_SIG_MAX     544
@@ -1775,29 +1796,22 @@ typedef struct RbResolverInFlight {
 
 typedef struct RbResolverAwaiting {
     int16_t reprompt;
-    int16_t deferred_costs[RB_RESOLVER_LIST_CAP];
-    int16_t n_deferred_costs;
-    int16_t repeat_actions[RB_RESOLVER_LIST_CAP];
-    int16_t n_repeat_actions;
+    RbI16Vec deferred_costs;
+    RbI16Vec repeat_actions;
     RbChoice discard_def_reprompt;
     int8_t   discard_def_reprompt_active;
 } RbResolverAwaiting;
 
 typedef struct RbResolverSelection {
-    int16_t cards[RB_RESOLVER_SEL_CAP];
-    int16_t n_cards;
-    char    chosen_names[RB_RESOLVER_NAMES_CAP][RB_RESOLVER_NAME_LEN];
-    int16_t n_chosen_names;
-    int16_t moved_cards[RB_RESOLVER_SEL_CAP];
-    int16_t n_moved_cards;
-    int16_t changed_state_members[RB_RESOLVER_SEL_CAP];
-    int16_t n_changed_state_members;
+    RbI16Vec cards;
+    RbStrVec chosen_names;
+    RbI16Vec moved_cards;
+    RbI16Vec changed_state_members;
     int     area;
     char    area_name[16];
     int8_t  has_area;
     const AbilityEffect *area_step;
-    int16_t reveal_picked[RB_MAX_HAND];
-    int16_t n_reveal_picked;
+    RbI16Vec reveal_picked;
 } RbResolverSelection;
 
 typedef struct RbResolverCarried {
@@ -1810,8 +1824,7 @@ typedef struct RbResolverCarried {
     RbFormationSlot formation_plan[RB_STAGE_SIZE];
     int16_t same_unit_paid;
     int16_t n_formation_plan;
-    int16_t order_cards[RB_MAX_ZONE];
-    int16_t order_n;
+    RbI16Vec order_cards;
     int8_t  order_player;
     int8_t  order_actor;
     int8_t  order_to_bottom;
@@ -1855,6 +1868,10 @@ typedef struct RbResolverState {
 } RbResolverState;
 
 void rb_resolver_state_reset(RbResolverState *r);
+void rb_resolver_state_free(RbResolverState *r);
+/* MOVE: releases any owned storage in dst, transfers src into dst and leaves
+   src zeroed with its default sentinels (never shares an allocation). */
+void rb_resolver_state_move(RbResolverState *dst, RbResolverState *src);
 /* Move the unqueued inline_resolver into a newly pushed queue entry (Rust
    Option::take); callers use rb_cur_resolver(g), never two live copies. */
 void rb_resolver_handoff_to_entry(struct GameState *g, int entry_idx);
@@ -1982,20 +1999,17 @@ typedef struct {
        the reward (parity_under_member awakening_move_1_of_2). */
     int16_t deferred_gate_consumed;
     char trigger[32];
-    /* Card ids are < RB_MAX_CARD_IDS (4096), so int16_t is exact -- same
-       argument as RbBag. Was int[16]: -32 B per entry, x RB_QUEUE_DEPTH. */
-    int16_t trigger_moved_cards[16];
-    int16_t n_trigger_moved_cards;
-#define RB_COND_CACHE_CAP 16
+    /* Owned dynamic card-id list (Rust entry.trigger_moved_cards Vec<i16>). */
+    RbI16Vec trigger_moved_cards;
     /* Rust: condition_cache: SmallVec<[(Condition, bool); 2]> with structural
        PartialEq equality and `retain` + `push` (replace-and-move-to-end).
        C stores borrowed pointers to decoded conditions (they live in the card
        DB for the whole game); text-keyed callers carry cond == NULL + text.
-       NO pointer-hash key: equality is rb_condition_equal / strcmp on text. */
-    const Condition *cond_cache_conds[RB_COND_CACHE_CAP];
-    const char      *cond_cache_text[RB_COND_CACHE_CAP];
-    int16_t          cond_cache_vals[RB_COND_CACHE_CAP];
-    int16_t          n_cond_cache;
+       NO pointer-hash key: equality is rb_condition_equal / strcmp on text.
+       Dynamically grown list (no fixed cap/eviction), owned by the entry. */
+    RbCondCacheEntry *cond_cache;
+    int               cond_cache_n;
+    int               cond_cache_cap;
     char player_id[16];
     char choice_player_id[16];
     /* Resolver-owned Selection, part 1: the per-entry `selection.cards`
@@ -2003,8 +2017,7 @@ typedef struct {
        continuation running after a nested drain wrote its pick into the next
        entry's pool (parity_sequential T1: change_state's 572 was moved to the
        deck by ab#1). Loaded/stored by rb_selection_enter. APPENDED. */
-    int16_t sel_cards[RB_ENTRY_SEL_CAP]; /* hand/stage slot indices < 512: exact */
-    int16_t n_sel_cards;
+    RbI16Vec sel_cards; /* hand/stage slot indices < 512: exact */
     /* R3f: ONE inline resolver per queue entry, no heap pointer or lazy alloc.
        Grouped by lifetime exactly like Rust's `resolver: Box<AbilityResolver>`
        on AbilityQueueEntry (turn/actions/mod.rs:1884). */
@@ -2027,8 +2040,7 @@ typedef struct {
        appearance batch was consumed, so a self-referential 「このメンバーが登場」
        condition needs this snapshot to still see its own event (appearance.rs:
        81-96 `appeared_in_current_batch`). APPENDED. */
-    int16_t trigger_appeared_cards[16]; /* ids < 4096: int16_t exact, see above */
-    int16_t n_trigger_appeared_cards;
+    RbI16Vec trigger_appeared_cards;
     /* 1 when this entry was enqueued by the generic 自動 scan even though its
        event condition evaluated FALSE at enqueue time. Rust never sees such
        entries: its watch_mask / needs_dispatch_prefilter (card/watch.rs,
@@ -2357,6 +2369,11 @@ typedef struct {
 void rb_queue_set_entry_trigger(struct GameState *g, int entry_index, const char *trigger,
                                 const int *moved_cards, int n_moved);
 void rb_queue_clear(RbAbilityQueue *q);
+/* Releases every owned resource of one queue entry and zeroes it (safe on a
+   zeroed entry; idempotent after release). */
+void rb_queue_entry_release(RbQueueEntry *e);
+/* MOVE: releases dst, transfers src into dst and leaves src zeroed. */
+void rb_queue_entry_move(RbQueueEntry *dst, RbQueueEntry *src);
 int  rb_queue_has_pending(const RbAbilityQueue *q);
 RbQueueState rb_queue_state(const RbAbilityQueue *q);
 void rb_queue_set_state(RbAbilityQueue *q, RbQueueState s);

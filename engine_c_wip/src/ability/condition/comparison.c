@@ -464,9 +464,9 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
         const char *chosen = NULL;
         {
             RbResolverState *res = rb_cur_resolver((GameState *)g);
-            if (res && res->selection.n_chosen_names > 0 &&
-                res->selection.n_chosen_names == g->n_selected_cards) {
-                chosen = res->selection.chosen_names[res->selection.n_chosen_names - 1];
+            if (res && res->selection.chosen_names.n > 0 &&
+                res->selection.chosen_names.n == g->n_selected_cards) {
+                chosen = res->selection.chosen_names.v[res->selection.chosen_names.n - 1];
             }
         }
         char bn[192];

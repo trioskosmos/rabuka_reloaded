@@ -565,8 +565,8 @@ static int appeared_in_current_batch(const RbCondCtx *ctx, int cid) {
         if (moved[i] == cid) return 1;
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
         const RbQueueEntry *e = &g->queue.entries[g->queue.cur];
-        for (int i = 0; i < e->n_trigger_appeared_cards; i++)
-            if (e->trigger_appeared_cards[i] == cid) return 1;
+        for (int i = 0; i < e->trigger_appeared_cards.n; i++)
+            if (e->trigger_appeared_cards.v[i] == cid) return 1;
     }
     return 0;
 }
