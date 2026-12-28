@@ -19,11 +19,11 @@ Canonical, current-state plan for `engine_c_wip/`. **This is the only active wor
 
 ## 2. Current measured state
 
-Last recorded full trace sweep on HEAD `983b0da8` (5,999 traces, host AST-only `-DRB_NO_FLAT_ISA`; re-measured after the choice split + continuation slices + host OBJ_LIB boundary, zero regressions vs `9700e9df`):
+Last recorded full trace sweep on HEAD `06cf4a82` (5,999 traces, host AST-only `-DRB_NO_FLAT_ISA`; trace corpus regenerated after the C387 surplus-snapshot fix):
 
 | Gate | Recorded result |
 |---|---|
-| Full trace parity | **5,033 PASS / 272 DIVERGED / 217 PARTIAL / 477 SETUP_ONLY**, 0 crashes |
+| Full trace parity | **5,068 PASS / 237 DIVERGED / 217 PARTIAL / 477 SETUP_ONLY**, 0 crashes |
 | C host gate | **60 PASSED / 0 RED**, `make regen-check` PASSED |
 | Rust oracle | `cargo test --tests` — 6,531 passed, 0 failed |
 | Ability corpus | 1,143 parsed unique entries = **1,141 real abilities** + 2 `is_null` reminder-text entries; 51 action kinds, 24 condition kinds |

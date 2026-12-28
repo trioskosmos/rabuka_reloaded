@@ -3314,8 +3314,12 @@ static int count_surplus_heart(const RbCondCtx *ctx, const Condition *c, const c
     int n_hc = (hc && hc->tag == RB_TAG_ARRAY) ? (int)hc->arr_n : 0;
     if (g->live_surplus_ready_this_turn) {
         if (n_hc > 0) {
-            for (int si = 0; si < g->n_snapshots; si++) {
-                if (g->snapshots[si].player != pl) continue;
+            /* card_count.rs:1831: newest snapshot for this player in the
+               current turn; the list is the whole game's history. */
+            for (int si = g->n_snapshots - 1; si >= 0; si--) {
+                if (g->snapshots[si].player != pl ||
+                    g->snapshots[si].turn != g->turn)
+                    continue;
                 int total = 0;
                 for (int k = 0; k < n_hc; k++) {
                     if (hc->arr[k].tag != RB_TAG_STR || !hc->arr[k].s) continue;

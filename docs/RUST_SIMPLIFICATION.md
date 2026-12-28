@@ -74,7 +74,10 @@ by the full Rust gate, not by weakening tests.
 - Fix `surplus_heart_count_for` reading the *oldest* performance snapshot for the
   colour-filtered surplus count (tracked as C387 in `COMPLAINTS.md`); this is a
   deliberate behaviour change and needs trace regeneration plus the matching C
-  change.
+  change. **Landed:** `score.rs`, `condition/card_count.rs` and
+  `resource.rs` now take the newest snapshot for the player in the current
+  turn; the C `per_unit.c` / `condition.c` / `misc.c` readers match. Traces
+  regenerated (5,999), Rust 6,531 passed / 0 failed.
 - After the C port consumes the same per-unit resolver, collapse the
   `GainCountRequest` profile layer where it only encodes historical per-caller
   accidents.

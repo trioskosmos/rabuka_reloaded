@@ -443,7 +443,8 @@ pub(crate) fn execute_gain_surplus_heart(
             let v = gs
                 .performance_snapshots
                 .iter()
-                .find(|s| &s.player_id == pid)
+                .rev()
+                .find(|s| &s.player_id == pid && s.turn == gs.turn_number)
                 .map(|s| {
                     // A generated (but legal) deck can hold a live whose
                     // requirement exceeds the hearts in the snapshot; losing

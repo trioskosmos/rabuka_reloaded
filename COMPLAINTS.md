@@ -9412,6 +9412,13 @@ counts the wrong surplus colours from the player's second live onward.
 
 Fix: `.iter().rev().find(|s| s.player_id == player.id && s.turn == gs.turn_number)`.
 
+**RESOLVED (2026-12-28):** fixed in `ability/effects/score.rs` (colour-filtered
+surplus), `ability/condition/card_count.rs` (colour surplus condition) and
+`ability/effects/resource.rs` (`gain_surplus_heart` negative-all); the matching
+C readers in `per_unit.c`, `condition.c`, `misc.c` use the newest current-turn
+snapshot. Rust 6,531 passed / 0 failed; 5,999 traces regenerated; C parity
+unchanged at 5,068 PASS / 237 DIVERGED / 217 PARTIAL / 477 SETUP_ONLY.
+
 ---
 
 ### C388 - Trace-v2 parity exercises the host's flat_isa fast path, not the console AST executor (H)

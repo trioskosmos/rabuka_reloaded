@@ -1828,8 +1828,10 @@ pub(crate) fn card_matches_count_filters(
                     self.try_resolve_condition_player(target).map(|p| p.id.clone())
                 {
                 let player_id = &pid;
-                for snap in &self.game_state.performance_snapshots {
-                    if &snap.player_id == player_id {
+                for snap in self.game_state.performance_snapshots.iter().rev() {
+                    if &snap.player_id == player_id
+                        && snap.turn == self.game_state.turn_number
+                    {
                         let mut total = 0u8;
                         for hc_str in colors {
                             let color = crate::card::parse_heart_color(hc_str);

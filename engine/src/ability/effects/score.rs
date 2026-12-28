@@ -37,7 +37,8 @@ pub(crate) fn surplus_heart_count_for(
         return gs
             .performance_snapshots
             .iter()
-            .find(|snap| snap.player_id == player.id)
+            .rev()
+            .find(|snap| snap.player_id == player.id && snap.turn == gs.turn_number)
             .map(|snap| {
                 colors
                     .iter()

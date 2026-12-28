@@ -3070,8 +3070,9 @@ void rb_effect_gain_surplus_heart(GameState *g, int actor, const AbilityEffect *
            total_hearts minus the sum of its live requirements (not the cached
            scalar surplus_hearts), so fixture-injected total_hearts are seen. */
         int have_snap = 0;
-        for (int i = 0; i < g->n_snapshots; i++) {
-            if (g->snapshots[i].player != pl) continue;
+        for (int i = g->n_snapshots - 1; i >= 0; i--) {
+            if (g->snapshots[i].player != pl || g->snapshots[i].turn != g->turn)
+                continue;
             int total = 0, required = 0;
             for (int c = 0; c < 8; c++) total += g->snapshots[i].total_hearts[c];
             for (int l = 0; l < g->snapshots[i].n_lives && l < RB_MAX_LIVE_CARDS; l++)

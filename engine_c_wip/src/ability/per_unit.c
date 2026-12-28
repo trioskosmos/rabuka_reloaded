@@ -729,8 +729,12 @@ int rb_score_per_unit_count(const GameState *gs, int pl, const RbCardFilter *fil
         int ncol = rb_parse_color_list(per_unit_heart_colors, colors, 8);
         if (ncol > 0) {
             if (!gs->live_surplus_ready_this_turn) return 0;
-            for (int si = 0; si < gs->n_snapshots; si++) {
-                if (gs->snapshots[si].player != pl) continue;
+            /* score.rs:37-56: newest snapshot for this player in the current
+               turn; the list is the whole game's history. */
+            for (int si = gs->n_snapshots - 1; si >= 0; si--) {
+                if (gs->snapshots[si].player != pl ||
+                    gs->snapshots[si].turn != gs->turn)
+                    continue;
                 int total = 0;
                 for (int c = 0; c < ncol; c++)
                     total += gs->snapshots[si].surplus_per_color[colors[c]];
