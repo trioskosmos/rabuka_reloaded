@@ -476,6 +476,19 @@ static int sc_card_base_heart_count(int cid, int col) {
     return r;
 }
 
+/* Printed base-heart colour mask (moved_member_included_colours). */
+static uint32_t sc_card_base_colour_mask(int cid) {
+    Card c;
+    if (!rb_decode_card_by_index((uint32_t)cid, &c)) return 0;
+    uint32_t mask = 0;
+    for (int i = 0; i < c.num_base && i < c.n_hearts; i++) {
+        if (c.heart_count[i] > 0 && c.heart_color[i] < 32)
+            mask |= 1u << c.heart_color[i];
+    }
+    rb_free_card(&c);
+    return mask;
+}
+
 static int sc_card_moved_this_turn(const GameState *g, int cid) {
     return (cid >= 0 && cid < RB_MAX_CARD_IDS) ? rb_moved_this_turn_get(g, cid) : 0;
 }
@@ -648,6 +661,7 @@ int rb_execute_modify_required_hearts(GameState *gs, int actor, AbilityEffect *e
     if (per_unit) {
         int per_unit_base = max_flag ? 1 : value;
         int units;
+        const char *pu_type = rbe_per_unit_type_str(e);
         const char *pu_source = rbe_per_unit_source_str(e);
         if (pu_source && !strcmp(pu_source, "previous_moved_cards")) {
             /* per_unit.rs:621-637 (PreviousMovedCards) read through
@@ -670,6 +684,38 @@ int rb_execute_modify_required_hearts(GameState *gs, int actor, AbilityEffect *e
                     total += sc_card_base_heart_count(cid, pu_colors[j]);
             }
             units = total / (per_unit_count > 0 ? per_unit_count : 1);
+            if (repeat_limit > 0 && units > repeat_limit) units = repeat_limit;
+        } else if (pu_type && !strcmp(pu_type, "included_heart_colors")) {
+            /* required_hearts.rs:99-113 / util::moved_member_included_colours:
+               distinct base-heart colours of the moved member(s) that the
+               target player's stage also covers. */
+            int nm = rb_resolver_moved_count(gs);
+            const int16_t *moved = rb_resolver_moved_cards(gs, NULL);
+            uint32_t moved_mask = 0, stage_mask = 0;
+            if (nm > 0 && moved) {
+                for (int i = 0; i < nm; i++) {
+                    int cid = moved[i];
+                    if (!rb_card_is_member(cid)) continue;
+                    moved_mask |= sc_card_base_colour_mask(cid);
+                }
+            } else {
+                for (int i = 0; i < gs->n_recently_moved; i++) {
+                    int cid = gs->recently_moved[i];
+                    if (!rb_card_is_member(cid)) continue;
+                    moved_mask |= sc_card_base_colour_mask(cid);
+                }
+            }
+            for (int i = 0; i < RB_STAGE_SIZE; i++) {
+                int cid = P->stage[i];
+                if (cid == RB_EMPTY_SLOT || !rb_card_is_member(cid)) continue;
+                stage_mask |= sc_card_base_colour_mask(cid);
+            }
+            uint32_t both = moved_mask & stage_mask;
+            int included = 0;
+            while (both) { included += (int)(both & 1u); both >>= 1; }
+            RB_DEBUG_LOG("[DRESS_CODE_UNIT] included=%d moved_mask=%x stage_mask=%x\n",
+                         included, (unsigned)moved_mask, (unsigned)stage_mask);
+            units = included / (per_unit_count > 0 ? per_unit_count : 1);
             if (repeat_limit > 0 && units > repeat_limit) units = repeat_limit;
         } else if (n_pu > 0) {
             /* required_hearts.rs:76-101 -- the PRINTED BASE heart icon total of
