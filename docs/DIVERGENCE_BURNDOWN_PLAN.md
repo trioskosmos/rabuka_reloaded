@@ -20,15 +20,21 @@ This plan joins the 237 DIVERGED traces in
 
 ## 1. What the 237 divergences are
 
-- **184/237 traces attribute to 106 distinct `abilities.json` unique abilities**
-  across 112 card/ability clusters (2 clusters / 2 traces are unmatched by card
-  number + `ab#`; both are alternate rarities/reminder entries). Average 1.7
-  diverged traces per unique ability; many abilities print on several cards, so
-  fixing one unique ability pays across all its printings.
-- **53/237 traces are not attributed to an active ability** by the trace
-  breadcrumb: 4 pending-choice CHECK failures (`c_actual=none expected=SelectCard`),
-  3 sync round-trip failures, 2 AR mismatches, 5 `R recalc`, and the remainder are
-  state diffs after `A pass` / `A play` / initial setup with no breadcrumb owner.
+- **235/237 traces attribute to 117 distinct `abilities.json` unique abilities**
+  across 153 card/ability clusters after the Wave 0 attribution fix
+  (`report_wave0`: failing-block breadcrumbs, op-line card ids, and nearest
+  `# RESOLVE` fallback). The original `report_trackD` attribution left 53/237
+  traces without an ability because `A select`/`A pass`/`A play` breadcrumbs use
+  `card=-`; those now join through the nearest preceding `# RESOLVE` or the op
+  card id. Average ~2.0 diverged traces per unique ability; many abilities print
+  on several cards, so fixing one unique ability pays across all its printings.
+- **32 clusters / 43 traces still have `ab_idx=None`** (mostly `A play` /
+  `A activate` where only the played card id is available, and the card's
+  ability index cannot be recovered from the op line), and **2/237 traces remain
+  truly unattributed** (a phase-mismatch after `A pass` with no resolve lines,
+  and an `R recalc` cost mismatch with no resolve lines). Remaining recalcs and
+  constant-ability failures now attach to their constant ability (e.g.
+  `PL!N-bp7-007-R＋` ab#1, 3 `R recalc` heart-recolour traces).
 - **Prompt/answer boundary dominates:** first failing op is `A select` (104) or
   `A resume` (31) = 135/237 (57%). Keyed semantic classes are
   `prompt_mismatch` 76 + `prompt_options_mismatch` 41 = 117/237 (49%), followed by
@@ -44,7 +50,8 @@ Highest-impact single unique abilities (attributed diverged traces):
 | uid | Cards / printings | Diverged | Mechanism |
 |---:|---|---:|---|
 | 125 | `PL!N-bp8-009-R＋` ab#1 (4), `PL!N-bp8-009-P` ab#1 (2) | 6 | live-start: optional deck-bottom->discard, conditional live placement/return |
-| 706 | `LL-bp1-001-R＋` ab#1 | 6 | live-start: discard named `characters` hand cards -> `gain_ability` live-total +3 |
+| 706 | `LL-bp1-001-R＋` ab#1 | 7 | live-start: discard named `characters` hand cards -> `gain_ability` live-total +3 |
+| 112 | `PL!N-bp7-007-R＋` ab#1 | 3 | `R recalc`: constant heart-recolour conversion (Q353 family) |
 | 908 | `PL!N-bp3-025-L` ab#0 | 4 | live-start: `place_energy_under_member` any-number -> per-unit heart gain |
 | 306 | `PL!-bp5-111-R` ab#1 | 4 | activate: discard 1 -> `conditional_on_result` on opponent active -> recover live |
 | 568 | `PL!S-bp7-004-P` ab#0 | 4 | debut baton-touch: both players `keep_shuffle_under` select 3 + draw 3 |
@@ -172,12 +179,16 @@ and expiry (`R recalc`), restriction registration/invalidation.
 Shared engine capability: target-candidate filter parity (cost/blade/original value/
 position/distinct/exclude-self) and orientation transition + delayed restrictions.
 
-### F. Unattributed / engine-level (53 traces)
+### F. Residual / engine-level (2 unattributed + 43 `ab#None` + check/sync/AR)
 
-Not assigned to a unique ability by the trace breadcrumb. Must be re-attributed
-before chasing them: 4 pending-choice CHECKs (`c_actual=none expected=SelectCard`),
-3 sync round-trip failures, 2 AR mismatches, 5 `R recalc`, and ~39 state diffs
-after `A pass` / `A play` / `A select` / `A resume` with no breadcrumb owner.
+After Wave 0, 2 traces have no ability attribution at all (phase mismatch after
+`A pass`, `R recalc` cost mismatch), and 32 clusters / 43 traces attach to a played
+or activated card but have no `ab_idx` (mostly `A play`/`A activate` id-token
+fallback, including `PL!-sd1-010-SD` 4, `PL!-pb2-000-DUO` 2, `PL!HS-bp2-004-R` 2,
+`PL!N-bp1-002-P` 2, `PL!SP-bp5-111-P＋` 2, `PL!SP-bp7-010-R` 2). Pending-choice
+CHECKs (`c_actual=none expected=SelectCard`), sync round-trip failures and AR
+mismatches remain represented across these rows and the attributed clusters.
+Triage them in Wave 5 after prompt/answer waves 1-3 and modifier Wave 4.
 
 ## 3. Wave plan
 
@@ -188,7 +199,7 @@ than adding wave numbers.
 
 | Wave | Package | Target families | Estimated traces | Main C areas |
 |---|---|---|---:|---|
-| **0** | Attribution + baseline tooling | Family F; nearest `# RESOLVE`/entry-card fallback for missing breadcrumbs; re-run cluster analysis and freeze a per-wave baseline | reclassifies 53 | trace analysis tooling only |
+| **0** | Attribution + baseline tooling | **Landed in `tools/trace_parity_analysis.py`**: failing-block attribution includes op-line card ids + nearest `# RESOLVE` fallback, and DIVERGED clusters/features use the attributed ability instead of the last trace breadcrumb (`report_wave0`: 235/237 attributed, 153 clusters, 117 unique abilities) | reclassified 53 traces | trace analysis tooling only |
 | **1** | Prompt option/candidate contract | Family A: hand-discard cost + discard fetch filters (`characters`, `need_heart_color`, `cost_limit`/`cost_total`, `max`/`any_number`, `blind`/`picker`) | ~40-60 | `src/ability/choice/**`, `cost.c`, `effects/move.c`, `dynamic_count.c` |
 | **2** | Look/reveal/order + appearance | Family B: `look_and_select` placement/discard/under-member, reveal continuation, `appearance_source` deck entry, `keep_shuffle_under` | ~25-35 | `effects/look.c`, `effects/draw.c`, `effects/move.c`, `condition.c`, `choice/choice_reveal.c` |
 | **3** | Conditional result/optional chains | Family C: result-condition after move/choice, optional result, nested resume without stale route | ~20-30 | `compound.c`, `choice/choice_resume.c`, `cost.c`, `effects/move.c` |

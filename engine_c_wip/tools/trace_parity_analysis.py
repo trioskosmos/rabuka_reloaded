@@ -52,6 +52,7 @@ CARDS_JSON = REPO / "cards" / "cards.json"
 
 CARD_TOKEN_RE = re.compile(r"(PL![^\s,@]+)@(\d+)")
 ABIL_CRUMB_RE = re.compile(r"^#\s*ABIL\s+card=(\S+)\s+id=(\S+)\s+ab=(\S+)\s+action=(.*)$")
+RESOLVE_CRUMB_RE = re.compile(r"^#\s*RESOLVE\s+card=(\S+)\s+id=(\S+)\s+ab=(\S+)")
 AFTER_OP_RE = re.compile(r"after\s+(A\s+[^\n:]+|R\s+[A-Za-z0-9_]+|\(initial\))")
 AFTER_OP_RE_TAIL = re.compile(r"\s+after\s+(A\s+[A-Za-z0-9_]+|R\s+[A-Za-z0-9_]+|\(initial\))")
 DIRECT_CARD_RE = re.compile(r"after\s+A\s+(?:fire_idx|activate_idx)\s+(PL![^\s@]+)@(-?\d+)\s+(\d+)")
@@ -567,6 +568,10 @@ def attribute_op(op: str, diffs: list[str], lines: list[str], id_to_card: dict[i
             break
 
     # Most recent breadcrumb with an identified card preceding the first diff.
+    # `A select`/`A pass`/`A play` breadcrumbs are often emitted with `card=-`
+    # (the action belongs to a queued trigger, not the immediate card); fall
+    # back to the most recent `# RESOLVE card=... ab=...` emitted before the
+    # failing op so those traces still join to their owning ability.
     op_pos = next((i for i, ln in enumerate(lines) if ln.startswith(op + " ")), -1)
     if op_pos >= 0:
         for ln in reversed(lines[:op_pos]):
@@ -579,6 +584,20 @@ def attribute_op(op: str, diffs: list[str], lines: list[str], id_to_card: dict[i
                 p = ln.split()
                 if len(p) >= 4:
                     return p[2].split("@")[0], int(p[3]) if p[3].isdigit() else None, "earlier_fire_idx"
+            if ln.startswith("# RESOLVE "):
+                mm = RESOLVE_CRUMB_RE.match(ln.strip())
+                if mm and mm.group(1) != "-":
+                    ab_s = mm.group(3)
+                    return mm.group(1), int(ab_s) if ab_s.isdigit() else None, "resolve_before_op"
+
+    # Recalc/fixture failures may have no action-op line at all: use the last
+    # resolved ability in the trace (the one whose effect the block mirrors).
+    for ln in reversed(lines):
+        if ln.startswith("# RESOLVE "):
+            mm = RESOLVE_CRUMB_RE.match(ln.strip())
+            if mm and mm.group(1) != "-":
+                ab_s = mm.group(3)
+                return mm.group(1), int(ab_s) if ab_s.isdigit() else None, "last_resolve"
 
     # Test-name hint (e.g. `kokoro_...`, `q359_kanan_...`) as last resort.
     m = CARD_IN_TEST_RE.search(test_name)
@@ -639,6 +658,7 @@ def analyze(summary: dict, trace_reader=read_trace, corpus: AbilityCorpus | None
         test_name = r.get("test", "")
         diffs = r.get("diffs", [])
         blocks = [classify_block(b) for b in parse_diff_blocks(diffs)]
+        first = blocks[0] if blocks else None
 
         # ALL abilities appearing in this trace (used for AST feature fail rates).
         trace_ability_keys: set[tuple[str, int | None]] = set()
@@ -693,6 +713,17 @@ def analyze(summary: dict, trace_reader=read_trace, corpus: AbilityCorpus | None
                     trigger_keys.add((hint_cn, ab))
             else:
                 trigger_keys.add((hint_cn, None))
+        # For a diverged trace the owning ability is the one attached to the
+        # failing block (exact breadcrumb / op / nearest RESOLVE), not simply
+        # the last card breadcrumb or fire_idx anywhere in the trace.
+        div_cn = div_ab = div_src = None
+        if st == "DIVERGED":
+            div_cn, div_ab, div_src = attribute_op(
+                first["op"] if first else "(no-diff-detail)", diffs, lines,
+                id_to_card, crumbs, test_name,
+                first["op_full"] if first else None)
+            if div_cn is not None:
+                trigger_keys = {(div_cn, div_ab)}
         for key in trigger_keys:
             s = card_stats[key]
             if st == "PASS":
@@ -740,7 +771,6 @@ def analyze(summary: dict, trace_reader=read_trace, corpus: AbilityCorpus | None
         if st != "DIVERGED":
             continue
 
-        first = blocks[0] if blocks else None
         op = first["op"] if first else "(no-diff-detail)"
         op_counts[op] += 1
         primary = first["primary_class"] if first else "no_diff_detail"
@@ -754,11 +784,10 @@ def analyze(summary: dict, trace_reader=read_trace, corpus: AbilityCorpus | None
         if first and first["pairs"] and first["shift_pairs"] >= 1:
             first_positional_noise += 1
 
-        cn, ab, src = attribute_op(op, diffs, lines, id_to_card, crumbs, test_name,
-                                   first["op_full"] if first else None)
+        cn, ab, src = div_cn, div_ab, div_src
         if cn is not None:
+            card_stats[(cn, ab if ab is not None else None)]["sources"][src] += 1
             key = (cn, ab if ab is not None else None)
-            card_stats[key]["sources"][src] += 1
             cluster_examples[key].append(test_name)
             cluster_ops[key][op] += 1
             cluster_classes[key][primary] += 1
