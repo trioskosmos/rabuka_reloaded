@@ -1749,6 +1749,7 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
     int card_ids[RB_MAX_ZONE];
     int n_cards = 0;
     int reveal_multi = rbe_multiple_targets_bool(e);
+    int multi_deck_revealed = 0;
     if (!strcmp(source, "hand")) {
         for (int i = 0; i < player->hand.n && n_cards < RB_MAX_ZONE; i++)
             card_ids[n_cards++] = player->hand.cards[i];
@@ -1769,64 +1770,60 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
             const char *clop = NULL;
             if (rbe_cost_limit_has(e)) { cl = rbe_cost_limit_int(e); clop = rbe_cost_limit_operator_str(e); }
             int scanned[RB_MAX_ZONE]; int ns = 0;
-            int match = -1;
-            for (int i = 0; i < player->deck.n && ns < RB_MAX_ZONE; i++) {
-                int cid = player->deck.cards[i];
-                scanned[ns++] = cid;
+            int match_idx = -1;
+            int refreshed = 0;
+            /* look.rs::reveal_until — draw ONE card at a time from the deck
+               top; when the deck empties and the waitroom is not empty, the
+               ONE refresh runs mid-instruction (Rule 10.2.2.1) and the walk
+               continues with the refreshed deck (q166 no_member_in_deck_refresh
+               and q167 deck_exhausted_during_reveal). The old scan only walked
+               the pre-refresh deck and left the discarded cost card (a member)
+               unrevealed. */
+            while (ns < RB_MAX_ZONE) {
+                if (player->deck.n == 0) {
+                    if (refreshed || player->discard.n == 0) break;
+                    rb_player_refresh(g, who);
+                    refreshed = 1;
+                    if (player->deck.n == 0) break;
+                }
+                int cid = look_take_top(&player->deck);
+                scanned[ns] = cid;
                 int ok = (!card_type || card_matches_card_type_filter(cid, card_type));
                 if (rb_ability_debug_enabled())
                     RB_DEBUG_LOG( "[REVEAL_SCAN] i=%d cid=%d type='%s' ok=%d cl=%d clop='%s'\n",
-                            i, cid, card_type ? card_type : "-", ok, cl, clop ? clop : "-");
+                            ns, cid, card_type ? card_type : "-", ok, cl, clop ? clop : "-");
                 /* look.rs:1653-1656 -- cost_limit only applies when the
                    selected card_type is member_card (ability text: "live_card
                    or member_card with cost >= 10"). Applying it to the live
                    branch rejected PL!-sd1-019-SD (cost 0) on a live search. */
                 if (ok && cl >= 0 && card_type && !strcmp(card_type, "member_card")) {
-                    Card c;
-                    if (rb_decode_card_by_index((uint32_t)cid, &c)) {
-                        ok = (clop && !strcmp(clop, "<=")) ? (c.cost <= cl) : (c.cost >= cl);
-                        if (rb_ability_debug_enabled())
-                            RB_DEBUG_LOG( "[REVEAL_COST] cid=%d cost=%d cl=%d clop='%s' ok=%d\n",
-                                    cid, c.cost, cl, clop ? clop : "-", ok);
-                        rb_free_card(&c);
-                    } else ok = 0;
+                    ok = rb_card_matches_cost_limit(cid, cl, clop);
+                    if (rb_ability_debug_enabled())
+                        RB_DEBUG_LOG( "[REVEAL_COST] cid=%d cl=%d clop='%s' ok=%d\n",
+                                cid, cl, clop ? clop : "-", ok);
                 }
-                if (ok) { match = cid; break; }
+                ns++;
+                if (ok) { match_idx = ns - 1; break; }
             }
-            /* Only the MATCHED card enters the looked pool. The skipped
-               reveals are set aside in revealed_cards, never handed to the
-               following looked_at_remaining -> discard step: Rust q166
-               (reveal_from_deck_until_chosen_type_found_test.rs:204-219) says
-               "Revealed cards are in gs.revealed_cards, not moved to discard".
-               Recorded one by one so the final record of `card_ids` below does
-               not duplicate the match. */
+            /* Rust look.rs::reveal_until_check pushes every drawn card into
+               gs.revealed_cards IN DRAW ORDER (one per iteration); only
+               gs.looked_at_cards is reordered (execute_reveal_until_target:
+               matched first, then the rest). */
             n_cards = 0;
-            if (match >= 0) {
-                /* A match was found: the match enters the pool FIRST and the
-                   skipped reveals follow it, so the remainder step still
+            for (int i = 0; i < ns; i++)
+                look_record_revealed(g, who, &scanned[i], 1);
+            multi_deck_revealed = 1;
+            if (match_idx >= 0) {
+                /* A match was found: the match enters the looked_at pool FIRST
+                   and the skipped reveals follow it, so the remainder step still
                    drains them (live_skips_members asserts that). */
-                card_ids[n_cards++] = match;
+                card_ids[n_cards++] = scanned[match_idx];
                 for (int i = 0; i < ns; i++)
-                    if (scanned[i] != match && n_cards < RB_MAX_ZONE)
+                    if (i != match_idx && n_cards < RB_MAX_ZONE)
                         card_ids[n_cards++] = scanned[i];
-            } else {
-                /* No match at all (deck exhausted): set every revealed card
-                   aside in revealed_cards instead of handing it to the
-                   following looked_at_remaining -> discard step. Rust q166
-                   (reveal_from_deck_until_chosen_type_found_test.rs:204-219):
-                   "Revealed cards are in gs.revealed_cards, not moved to
-                   discard". Recorded one by one so the final record of
-                   `card_ids` below does not duplicate the match. */
-                for (int i = 0; i < ns; i++)
-                    look_record_revealed(g, who, &scanned[i], 1);
             }
-            /* The looked pool OWNS the cards it holds (rb_look_resume_indices
-               only removes origin cards when !pool->from_deck), so a deck
-               reveal must TAKE them out of the deck -- peeking left copies
-               behind and every deck-count assertion stayed at the old size. */
-            for (int i = 0; i < player->deck.n - ns; i++)
-                player->deck.cards[i] = player->deck.cards[i + ns];
-            player->deck.n -= ns;
+            /* look_take_top already removed each drawn card from the deck (and
+               a refresh replaced the deck contents), so nothing is shifted. */
         } else {
             /* look.rs:449-456 -- the PLAIN reveal is PEEK ONLY: "don't drain
                from deck here. The card stays in the deck until the conditional
@@ -1850,7 +1847,8 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
     /* Rule 9.6.3.1.4: for a card in a non-public zone, the information needed
        to select it is not guaranteed -- a blind pick is the prompt shape for
        exactly that. */
-    look_record_revealed(g, who, card_ids, n_cards);
+    if (!multi_deck_revealed)
+        look_record_revealed(g, who, card_ids, n_cards);
     /* Only the multiple_targets reveal-until (look.rs execute_reveal_until_*)
        OWNS the revealed cards in gs.looked_at_cards, so only that shape fills
        the C looked pool. A PLAIN deck_top reveal is a PEEK (Rust
@@ -2591,6 +2589,20 @@ void rb_look_resume_or_gate(GameState *g, int actor)
     if (rb_effect_action_type(parent) == RB_ACTION_LOOK_AND_SELECT ||
         parent->look_action || parent->select_action) {
         rb_effect_look_and_select(g, actor, parent);
+    } else if (rb_effect_action_type(parent) == RB_ACTION_SELECT) {
+        /* Rust handle_choice_string_selection (conditional_on.rs:295-303):
+           `existing.push(owner.parent.clone()); set_pending_actions(existing);
+           resume_pending_actions()`. The parent select re-enters AFTER the
+           sequential tail parked when the gate paused (reveal, move_cards,
+           move_cards) and re-prompts with the chosen type (q166 traces:
+           PD none -> SelectCard:1). Appending an owned clone to the entry's
+           pending list mirrors that order; the tail runner executes it. */
+        extern void rb_queue_extend_pending_actions(GameState *g,
+                                                    AbilityEffect *const *actions,
+                                                    int count);
+        AbilityEffect *rest[1];
+        rest[0] = parent;
+        rb_queue_extend_pending_actions(g, rest, 1);
     } else {
         /* Rust handle_choice_string_store only stores the chosen type and
            calls resume_pending_actions; no pending action is parked for a

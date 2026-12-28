@@ -759,6 +759,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
             ch.actor = actor;
             snprintf(ch.description, sizeof(ch.description), "Choose a card type");
             rb_queue_pause_for_choice(g, &ch);
+            g->look_tx.or_parent = e;
             rb_resolver_set_resume_eff(g, e);
             return;
 #ifdef RB_PROFILE_TIGHT
@@ -837,8 +838,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
        scan it here too instead of skipping the whole block: the Dazzling Game
        select had no source field and therefore never narrowed its candidates
        (parity_wave1a E3). */
-    const char *scan_src = src;
-    if (!scan_src && !strcmp(source, "stage")) scan_src = "stage";
+    const char *scan_src = source;
     if (scan_src && (!strcmp(scan_src,"hand") || !strcmp(scan_src,"deck") ||
                 !strcmp(scan_src,"deck_bottom") || !strcmp(scan_src,"discard") ||
                 !strcmp(scan_src,"waitroom") || !strcmp(scan_src,"stage") ||
@@ -876,6 +876,19 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
             RbCardFilter sf;
 #endif
             rb_effect_filter_subset(e, &sf);
+            /* look.rs:729-733 execute_select: `card_type = chosen_card_type
+               .or(ct_binding)` — the or_card_types answer narrows the pool on
+               the re-run (q166: hand holds a cost-4 member and the cost-10
+               match; the chosen member_card keeps both, the chosen live_card
+               keeps none). CardFilter::from_effect carries no card_type here
+               (the node has only or_card_types), so layer the answer on top. */
+            if (!sf.card_type[0]) {
+                const char *or_ans = rb_look_or_answer(g);
+                if (or_ans) {
+                    snprintf(sf.card_type, sizeof sf.card_type, "%s", or_ans);
+                    sf.has_filter = 1;
+                }
+            }
             nm = rb_matching_ids(&sf, zids, zn, out, RB_MAX_ZONE);
             /* look.rs:767-780: distinct-by-card-name dedupes the filtered pool
                by normalized name, keeping the first occurrence. Q359 then
@@ -1018,13 +1031,11 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
            its count, so Just Believe!!!'s 「控え室に置いた枚数に等しい数まで」
            stage select (2 discarded, 1 eligible member) never prompted and the
            following blade gain had no selection. */
-        {
-            const char *dist = rbe_distinct_str(e);
-            int distinct_sel = e->distinct_flag ||
-                (dist && strcmp(dist, "false") != 0 && strcmp(dist, "0") != 0);
-            if (nm < cnt && distinct_sel) return;
-            if (nm < cnt) cnt = nm;
-        }
+        const char *dist = rbe_distinct_str(e);
+        int distinct_sel = e->distinct_flag ||
+            (dist && strcmp(dist, "false") != 0 && strcmp(dist, "0") != 0);
+        if (nm < cnt && distinct_sel) return;
+        if (nm < cnt) cnt = nm;
         /* The Choice's filtered_indices for a STAGE source: the stage SLOTS of
            the candidate pool (look.rs:944-945 select_filtered_indices, whose
            Stage branch maps each pool id to its stage position). Recorded here
@@ -1036,12 +1047,21 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
                         sel_stage[n_sel_stage++] = q;
                         break;
                     }
-        /* selection.rs:44 `.filtered_indices(filtered_indices)` applies to
-           EVERY zone, not only stage: map_choice_index reads the table, and
-           with it empty the answer is a RAW zone position, so offer position 0
-           could take an ineligible card (PL!S-cl1-012-CL answered 0 and took
-           the decoy). */
-        if (strcmp(source, "stage"))
+        /* look.rs:634-669 select_filtered_indices + :947-953 ability_filtered
+           override: Rust returns Some(...) ONLY for Stage, distinct pools, a
+           discard/waitroom pool narrowed by the filter
+           (`looked_at.len() < card_ids.len()`), or a select carrying
+           ability_filter (the override maps the ability-filtered pool back to
+           card_ids positions — live_card_zone traces print PF 0,0 / PF 1);
+           every other source (hand/deck/...) carries filtered_indices None and
+           the answer is the RAW zone index. Building the identity table for
+           hand too made the C dump `PF 0,1` where Rust prints no PF (q166
+           member_skips_live_fillers got PF 1 vs expected none) and needlessly
+           re-mapped answers. */
+        int fi_wanted = distinct_sel ||
+                        ((!strcmp(source, "discard") || !strcmp(source, "waitroom")) && nm < zn) ||
+                        (rbe_ability_filter_str(e) && rbe_ability_filter_str(e)[0]);
+        if (fi_wanted)
             for (int i = 0; i < nm && n_sel_pos < RB_MAX_ZONE; i++)
                 for (int q = 0; q < zn; q++)
                     if (zids[q] == out[i]) { sel_pos[n_sel_pos++] = q; break; }
