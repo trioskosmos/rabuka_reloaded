@@ -76,6 +76,36 @@ typedef struct RbSelectionContext {
 /* Shared helpers across the split choice translation units. */
 int  choice_master_seat(const GameState *g, int fallback);
 int  choice_pending_seat(const GameState *g, int fallback);
+/* Typed decode of closed-set RbChoice.target / target_player_id tags
+   (P2 step 12). Player spellings ("self"/"opponent"/"both"/"either") stay
+   distinct from prompt-routing tags; empty/NULL -> RB_CTK_NONE, unknown ->
+   RB_CTK_OTHER, matching the old strcmp chains exactly. */
+typedef enum {
+    RB_CTK_NONE = 0,          /* NULL or "" */
+    RB_CTK_SELF,
+    RB_CTK_OPPONENT,
+    RB_CTK_BOTH,
+    RB_CTK_EITHER,
+    RB_CTK_CHOICE,
+    RB_CTK_CHOICE_STRING,
+    RB_CTK_POSITION_DESTINATION,
+    RB_CTK_POSITION_DESTINATION_ALIAS, /* "position_destination" */
+    RB_CTK_POSITION,
+    RB_CTK_CONDITIONAL_OPTIONAL,
+    RB_CTK_ORDER,
+    RB_CTK_SELF_OR_OPPONENT,
+    RB_CTK_SELF_OR_OPPONENT_CAMEL,     /* "selfOrOpponent" */
+    RB_CTK_CHANGE_STATE,
+    RB_CTK_CHANGE_STATE_OPTIONAL,
+    RB_CTK_ENERGY_STATE_CHANGE,
+    RB_CTK_UNDER_MEMBER,
+    RB_CTK_SELECT_LIVE_SUCCESS,
+    RB_CTK_OR_CARD_TYPES,
+    RB_CTK_PLAY_TIME_COST_REDUCTION,
+    RB_CTK_SUCCESS_REPLACEMENT,
+    RB_CTK_OTHER,
+} RbChoiceTargetKind;
+RbChoiceTargetKind choice_target_kind(const char *t);
 int  choice_card_matches_group_csv(int card_id, const char *group_csv);
 int  choice_effect_uses_selected_cards(const AbilityEffect *e);
 void stage_build_filtered_slots(GameState *g, int pl);

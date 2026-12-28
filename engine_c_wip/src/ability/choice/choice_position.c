@@ -327,7 +327,7 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
         if (fixed_dest) {
             /* choice/position.rs:97-112: the destination is FIXED, so there is
                no second prompt -- move the picked member there. */
-            int pl = (target_str && !strcmp(target_str, "self") && actor >= 0 && actor <= 1)
+            int pl = (rb_target_player_from_str(target_str) == RB_TARGET_SELF && actor >= 0 && actor <= 1)
                    ? actor : rb_resolve_target_player(g, target_str);
             if (pl < 0 || pl > 1) pl = actor;
             if (pl >= 0 && pl <= 1) {
@@ -412,7 +412,7 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
            "position_change:self:{card_id}" (position.rs:378-383); member
            identifiers are card NUMBERS (non-numeric), so the test is exact. */
         if ((is_formation || tail_numeric) && tail_id >= 0) {
-            int pl = (target_str && !strcmp(target_str, "self") &&
+            int pl = (rb_target_player_from_str(target_str) == RB_TARGET_SELF &&
                       (answerer == 0 || answerer == 1))
                    ? answerer : rb_resolve_target_player(g, target_str);
             if (pl < 0 || pl > 1) pl = answerer;
@@ -535,7 +535,7 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
        for. rb_resolve_target_player("self") hard-codes seat 0, which is wrong
        for the second leg of a `target="both"` step (misc.c emits that leg to
        actor^1), so the prompt's own seat wins whenever the route says "self". */
-    int pl = (target_str && !strcmp(target_str, "self") && actor >= 0 && actor <= 1)
+    int pl = (rb_target_player_from_str(target_str) == RB_TARGET_SELF && actor >= 0 && actor <= 1)
            ? actor
            : rb_resolve_target_player(g, target_str);
     if (pl < 0 || pl > 1) pl = actor;
@@ -1127,8 +1127,8 @@ void rb_clear_pending_choice(GameState *g) {
     if (rb_debug_enabled("RB_MOVE_DEBUG") && g->queue.has_pending)
         RB_DEBUG_LOG( "[CLEAR_PENDING] kind=%d target=%s zone=%s\n",
                 g->queue.pending.kind, g->queue.pending.target, g->queue.pending.zone);
-    if (g->queue.has_pending && g->queue.pending.target[0] &&
-        !strcmp(g->queue.pending.target, "conditional_optional"))
+    if (g->queue.has_pending &&
+        choice_target_kind(g->queue.pending.target) == RB_CTK_CONDITIONAL_OPTIONAL)
     memset(&g->queue.pending, 0, sizeof(g->queue.pending));
     g->queue.pending.resume_route = RB_RESUME_DIRECT;
     g->queue.has_pending = 0;

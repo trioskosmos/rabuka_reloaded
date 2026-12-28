@@ -9,6 +9,7 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
     if (!self || !g) return;
     const char *tgt = target ? target : (g->queue.pending.target[0] ? g->queue.pending.target : "");
     const char *sel = selected ? selected : "";
+    RbChoiceTargetKind tck = choice_target_kind(tgt);
     int answerer = (self->actor == 0 || self->actor == 1) ? self->actor
                                                            : choice_pending_seat(g, g->active);
     if (g->queue.pending.route == RB_ROUTE_CONDITIONAL_CHOICE) {
@@ -125,7 +126,7 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
         return;
     }
     /* target-based routing via typed enum (SelectTargetKind) */
-    if (!strcmp(tgt, "choice") || !strcmp(tgt, "choice_string")) {
+    if (tck == RB_CTK_CHOICE || tck == RB_CTK_CHOICE_STRING) {
         self->has_pending_choice = 0; rb_clear_pending_choice(g); return;
     }
     if (!strcmp(tgt, "pay_optional_cost:skip_optional_cost") || strstr(tgt, "pay_optional") || strstr(tgt, "skip_optional")) {
@@ -182,7 +183,7 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
         rb_resolver_handle_primary_alternative(self, g, sel);
         return;
     }
-    if (!strcmp(tgt, "position|destination") || !strcmp(tgt, "position_destination")) {
+    if (tck == RB_CTK_POSITION_DESTINATION || tck == RB_CTK_POSITION_DESTINATION_ALIAS) {
         /* choice.rs:2819-2826 — `Some(ChoiceRoute::Raw(s)) if
            s.starts_with("position_change") => return self
            .handle_position_change_choice(gs, choice_card_no, selected)`. The
@@ -255,7 +256,7 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
         rb_resolver_handle_choice_condition(self, g, sel);
         return;
     }
-    if (!strcmp(tgt, "conditional_optional")) {
+    if (tck == RB_CTK_CONDITIONAL_OPTIONAL) {
         rb_resolver_handle_conditional_optional(g, sel);
         return;
     }
@@ -263,14 +264,15 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
         rb_resolver_handle_draw_any_number(g, sel);
         return;
     }
-    if (!strcmp(tgt, "order")) {
+    if (tck == RB_CTK_ORDER) {
         rb_resolver_handle_order_selection(g, sel);
         return;
     }
-    if (!strcmp(tgt, "self_or_opponent") || !strcmp(tgt, "selfOrOpponent")) {
+    if (tck == RB_CTK_SELF_OR_OPPONENT || tck == RB_CTK_SELF_OR_OPPONENT_CAMEL) {
         const char *chosen = "self";
-        if (!strcmp(sel, "opponent") || !strcmp(sel, "opponent") || !strcmp(sel, "相手")) chosen="opponent";
-        else if (!strcmp(sel, "self") || !strcmp(sel, "自分")) chosen="self";
+        RbChoiceTargetKind ack = choice_target_kind(sel);
+        if (ack == RB_CTK_OPPONENT || !strcmp(sel, "相手")) chosen="opponent";
+        else if (ack == RB_CTK_SELF || !strcmp(sel, "自分")) chosen="self";
         /* The resume path hands this arm the raw option INDEX as selstr
            (choice.c:1000 snprintf "%d"), never the option string, so the
            two string arms above were unreachable from rb_resume_with_choice
@@ -280,7 +282,7 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
            index 1 is opponent. */
         else if (!strcmp(sel, "1")) chosen = "opponent";
         else if (!strcmp(sel, "0")) chosen = "self";
-        self->spawn_target = (!strcmp(chosen,"opponent"))?1:0;
+        self->spawn_target = (choice_target_kind(chosen) == RB_CTK_OPPONENT)?1:0;
         self->spawn_target_set = 1;
         if (rb_resolver_resume_eff(g)) rb_set_chosen_target(rb_resolver_resume_eff(g), chosen);
         /* push inner effect as pending (Rust effect_steps[0]) */
@@ -318,7 +320,7 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
         rb_resolver_handle_position_change_choice(self, g, tgt, sel);
         return;
     }
-    if (!strcmp(tgt, "or_card_types")) {
+    if (tck == RB_CTK_OR_CARD_TYPES) {
         /* look.rs::handle_or_card_types -- the answer was recorded by the
            caller (choice.c:7314-7320); re-enter the parent look_and_select's
            select half with it. The generic default below only clears, so the

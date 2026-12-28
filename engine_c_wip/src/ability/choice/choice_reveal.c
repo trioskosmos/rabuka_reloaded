@@ -30,7 +30,8 @@ static void choice_reveal_target_label(const GameState *g, const char *tpid, int
                                        char *out, int outsz)
 {
     const char *t = (tpid && *tpid) ? tpid : "self";
-    if (!strcmp(t, "self") || !strcmp(t, "opponent")) {
+    RbChoiceTargetKind tck = choice_target_kind(t);
+    if (tck == RB_CTK_SELF || tck == RB_CTK_OPPONENT) {
         snprintf(out, outsz, "%s", t);
         return;
     }
@@ -479,7 +480,7 @@ void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameSt
        DECLINED optional discard (parity_jidou_move_yell
        daisuki_skip_discard_no_re_yell: got 1 expected 0). */
     if (n_mapped == 0 && ctx && ctx->allow_skip && ctx->count > 0 &&
-        strcmp(ctx->target_player_id, "opponent") != 0) {
+        choice_target_kind(ctx->target_player_id) != RB_CTK_OPPONENT) {
         rb_queue_take_pending_actions(g);
     }
     (void)ctx;
@@ -783,7 +784,8 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
        dropped as if it were a move and the deferred change_state re-ran with
        n_sel=0, re-prompting for ever (measured: rb_engine auto-match stalled at
        turn 6 with mv_dst='discard' left over from another card's move). */
-    int is_change_state_select = !strcmp(g->queue.pending.target, "change_state");
+    int is_change_state_select =
+        choice_target_kind(g->queue.pending.target) == RB_CTK_CHANGE_STATE;
     /* `resume_move_destination` is a STICKY queue slot (move.c:743-747 says so
        outright): an answer that consumed it does not clear it, so the NEXT
        prompt inherits it. Measured on F_q106: kanon's discard-to-hand answer

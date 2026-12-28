@@ -83,8 +83,9 @@ static int choice_effect_target_seat(const GameState *g, int answering_seat)
      * other spelling, including "both" and anything unrecognised, is resolved
      * as Rust's match does, which returns player1 for the relative pair and
      * player1 for the rest. */
-    if (!strcmp(t, "opponent")) return master ^ 1;
-    if (!strcmp(t, "self"))    return master;
+    RbChoiceTargetKind tck = choice_target_kind(t);
+    if (tck == RB_CTK_OPPONENT) return master ^ 1;
+    if (tck == RB_CTK_SELF)     return master;
     int pl = rb_resolve_target_player(g, t);
     return (pl >= 0 && pl <= 1) ? pl : master;
 }

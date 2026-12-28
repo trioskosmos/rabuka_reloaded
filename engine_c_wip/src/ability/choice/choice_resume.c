@@ -127,7 +127,7 @@ static int choice_empty_select_cards_drops_tail(const RbChoice *ch)
     if (!ch || !ch->allow_skip) return 0;
     if (ch->zone[0] && strcmp(ch->zone, "discard") && strcmp(ch->zone, "waitroom"))
         return 1;
-    if (ch->target[0] && !strcmp(ch->target, "opponent")) return 1;
+    if (choice_target_kind(ch->target) == RB_CTK_OPPONENT) return 1;
     return 0;
 }
 
@@ -454,10 +454,11 @@ static void choice_answer_select_target(RbAnswerCtx *c)
     AbilityEffect *def = c->def;
     const AbilityEffect *cont = c->cont;
     int cont_from = c->cont_from;
+    RbChoiceTargetKind tck = choice_target_kind(saved_pending.target);
     /* select_number is Rust's SelectTarget { target: "choice_string" }:
        the chosen number store + clear + resume lives in
        rb_resolver_handle_number_selection. */
-    if (saved_pending.target[0] && !strcmp(saved_pending.target, "choice_string")) {
+    if (tck == RB_CTK_CHOICE_STRING) {
         rb_resolver_handle_number_selection(g, was_skip ? -1 : selected_idx);
         return;
     }
@@ -485,13 +486,12 @@ static void choice_answer_select_target(RbAnswerCtx *c)
         /* or_card_types gate: record the chosen TYPE before the
            continuation runs, so the reveal/select that follow read it
            (look.rs::handle_or_card_types). */
-        if (!was_skip && saved_pending.target[0] &&
-            !strcmp(saved_pending.target, "or_card_types") &&
+        if (!was_skip && tck == RB_CTK_OR_CARD_TYPES &&
             selected_idx >= 0 && selected_idx < saved_pending.n_heart_options)
             rb_look_record_or_answer(g, saved_pending.heart_options[selected_idx]);
-        int restore = (eff != NULL && saved_pending.target[0] &&
-                       (!strcmp(saved_pending.target, "self_or_opponent") ||
-                        !strcmp(saved_pending.target, "selfOrOpponent")));
+        int restore = (eff != NULL &&
+                       (tck == RB_CTK_SELF_OR_OPPONENT ||
+                        tck == RB_CTK_SELF_OR_OPPONENT_CAMEL));
         if (restore) rb_resolver_set_resume_eff(g, eff);
         /* A change_state optional gate (state.c; Rust change_state.rs:
            583 emit_pay_skip_gate with ChoiceRoute::ChangeState): option
@@ -503,8 +503,7 @@ static void choice_answer_select_target(RbAnswerCtx *c)
            either way: a decline still moved the live card (and the
            「そうした場合」 consequence ran), while an accept never
            activated the member. */
-        if (saved_pending.target[0] &&
-            !strcmp(saved_pending.target, "change_state_optional")) {
+        if (tck == RB_CTK_CHANGE_STATE_OPTIONAL) {
             int pay_gate = !was_skip && selected_idx != 0;
             int cur0 = g->queue.cur;
             if (cur0 >= 0 && cur0 < RB_QUEUE_DEPTH)
@@ -551,9 +550,8 @@ static void choice_answer_select_target(RbAnswerCtx *c)
            arm lives in rb_resolver_handle_select_target (the skip of
            an optional COST is not Rust's handle_general_skip shape --
            it goes through the pay/skip handlers). */
-        int is_position_prompt = saved_pending.target[0] &&
-            (!strcmp(saved_pending.target, "position|destination") ||
-             !strcmp(saved_pending.target, "position"));
+        int is_position_prompt = (tck == RB_CTK_POSITION_DESTINATION ||
+                                  tck == RB_CTK_POSITION);
         if (!was_skip || !is_position_prompt) {
             /* The position handler maps the answer through the prompt's
                ordered candidate list (filtered_indices), which the
@@ -1219,8 +1217,7 @@ static int choice_answer_generic(RbResumeCtx *c)
            (draw_card) just like any other skippable SelectCard. */
         int is_opp_act = saved_pending.zone[0] &&
                          !strcmp(saved_pending.zone, "hand") &&
-                         saved_pending.target_player_id[0] &&
-                         !strcmp(saved_pending.target_player_id, "opponent");
+                         choice_target_kind(saved_pending.target_player_id) == RB_CTK_OPPONENT;
         if (saved_pending.allow_skip && !cost_prompt) {
             int oi = (g->queue.choice_entry >= 0 && g->queue.choice_entry < g->queue.n_entries)
                          ? g->queue.choice_entry : g->queue.cur;
@@ -1425,8 +1422,8 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
        1099-1205): the Yes/No SelectTarget and the WaitStage payment SelectCard
        are owned by the paused play, not by an ability entry. Route them to the
        play-time resume handlers before the normal clear/dispatch. */
-    if (kind == RB_CHOICE_SELECT_TARGET && saved_pending.target[0] &&
-        !strcmp(saved_pending.target, "play_time_cost_reduction")) {
+    if (kind == RB_CHOICE_SELECT_TARGET &&
+        choice_target_kind(saved_pending.target) == RB_CTK_PLAY_TIME_COST_REDUCTION) {
         return rb_ptc_answer_target(g, selected_idx);
     }
     if (kind == RB_CHOICE_SELECT_CARD && g->ptc_active && g->ptc_accepted == 1) {
@@ -1635,7 +1632,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         rb_queue_take_pending_actions(g);
         cont = NULL;
     }
-    if (saved_pending.target[0] && !strcmp(saved_pending.target, "success_replacement")) {
+    if (choice_target_kind(saved_pending.target) == RB_CTK_SUCCESS_REPLACEMENT) {
         int pl = (replacement_actor >= 0 && replacement_actor <= 1) ? replacement_actor : actor;
         int physical_index = map_choice_index(&saved_pending, selected_idx);
         /* turn/actions/mod.rs:894 -- `if let Some(replaced_card_id) =
@@ -2216,7 +2213,8 @@ void rb_resolver_execute_selected_cards_from_zone(RbAbilityResolver *self, GameS
        makes finalize_choice preserve it instead of clearing the pending choice
        (a plain drain wiped the "order" prompt in parity_realcard_walkthrough D2).
        "order" is the prompt's own target, so this is exact. */
-    if (g->queue.has_pending && !strcmp(g->queue.pending.target, "order"))
+    if (g->queue.has_pending &&
+        choice_target_kind(g->queue.pending.target) == RB_CTK_ORDER)
         self->sub_choice_created = 1;
 }
 
@@ -2238,7 +2236,7 @@ void rb_resolver_move_non_selected_hand_to_deck_bottom(GameState *g, const char 
     if (!g || !snapshot) return;
     int pl = 0;
     if (target_player) {
-        if (!strcmp(target_player, "opponent")) {
+        if (rb_target_player_from_str(target_player) == RB_TARGET_OPPONENT) {
             int own = choice_master_seat(g, g->active);
             pl = own ^ 1;
         }

@@ -41,7 +41,7 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
      * Rule 4.11.2: the hand is a hidden zone -- only its owner may freely
      * inspect it -- so the seat the prompt names is the hand that is read. */
     int pick_pl = actor;
-    if (ch->target[0] && !strcmp(ch->target, "opponent")) pick_pl = actor ^ 1;
+    if (choice_target_kind(ch->target) == RB_CTK_OPPONENT) pick_pl = actor ^ 1;
     int n_ids = rb_zone_cards(g, pick_pl, "hand", ids, RB_MAX_ZONE);
     /* ctx.mfi already applied by the caller; drop out-of-range and duplicate
        positions the way Rust's `.get(idx)` / `moved_cards.push` pair does. */
@@ -412,8 +412,8 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
            `indices.len()` cards in ONE step, so an answer naming N cards pays
            N; the old per-index `pay = 1` charged one and re-prompted. */
         if (!effect_started &&
-            !(target && !strcmp(target, "energy_state_change")) &&
-            !(target && !strcmp(target, "under_member"))) {
+            !(choice_target_kind(target) == RB_CTK_ENERGY_STATE_CHANGE) &&
+            !(choice_target_kind(target) == RB_CTK_UNDER_MEMBER)) {
             int pay = n_sel;
             g->p[actor].energy_active -= pay;
             if (g->p[actor].energy_active < 0) g->p[actor].energy_active = 0;
@@ -441,7 +441,7 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
         }
         /* energy_state_change: every named card joins the selection and the
            outstanding count drops by the size of the ANSWER, not by one. */
-        if (target && !strcmp(target, "energy_state_change")) {
+        if (choice_target_kind(target) == RB_CTK_ENERGY_STATE_CHANGE) {
 #ifdef RB_PROFILE_TIGHT
             RB_TIGHT_HEAP_ARRAY(int, cids, RB_MAX_ZONE);
             if (!cids) return 1;
@@ -487,7 +487,7 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
            (move.c:2119-2146). The C was handing it a one-element array built
            from indices[0] alone (`int eidx[1] = { idx };`), so a two-card pick
            placed one card and removed one from the zone. */
-        if (target && !strcmp(target, "under_member")) {
+        if (choice_target_kind(target) == RB_CTK_UNDER_MEMBER) {
 #ifdef RB_PROFILE_TIGHT
             RB_TIGHT_HEAP_ARRAY(int, eids, RB_MAX_ZONE);
             RB_TIGHT_HEAP_ARRAY(int, batch, RB_MAX_ZONE);
@@ -755,7 +755,7 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
     if (!strcmp(zone, "live_card_zone")) {
         /* `select_live_success` is a single-seat verdict question, not a card
            pick; leave it to the single-index handler. */
-        if (target && !strcmp(target, "select_live_success")) return 0;
+        if (choice_target_kind(target) == RB_CTK_SELECT_LIVE_SUCCESS) return 0;
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_ARRAY(int, cids, RB_MAX_ZONE);
         if (!cids) return 1;
@@ -1312,7 +1312,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
     int energy_cost_prompt = rb_in_cost_payment(g) ||
         g->queue.pending.route == RB_ROUTE_OPTIONAL_COST;
     if (!strcmp(zone,"energy") && !effect_started && energy_cost_prompt &&
-        !(target && !strcmp(target, "energy_state_change"))) {
+        !(choice_target_kind(target) == RB_CTK_ENERGY_STATE_CHANGE)) {
         const char *dest = g->queue.pending.target[0] ? g->queue.pending.target : NULL;
         if (!dest || strcmp(dest,"under_member")!=0) {
             if (!was_skip) {
@@ -1485,7 +1485,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         return 0;
     }
     if (!strcmp(zone,"energy")) {
-        if (target && !strcmp(target, "energy_state_change")) {
+        if (choice_target_kind(target) == RB_CTK_ENERGY_STATE_CHANGE) {
             if (was_skip) return 0;
 #ifdef RB_PROFILE_TIGHT
             RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
@@ -1529,7 +1529,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
            (rb_resolver_store_pending_choice, the `target` field of the flat
            RbChoice, the same field the `energy_state_change` branch above
            already tests). */
-        if (target && !strcmp(target, "under_member")) {
+        if (choice_target_kind(target) == RB_CTK_UNDER_MEMBER) {
             if (was_skip || idx < 0) {
                 /* move/mod.rs:3337-3344 — an empty selection drops the pending
                    「そうした場合」 actions and records the decline, so the
@@ -1609,7 +1609,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
     }
     if (!strcmp(zone,"live_card_zone")) {
         if (!was_skip) {
-            if (target && !strcmp(target, "select_live_success")) {
+            if (choice_target_kind(target) == RB_CTK_SELECT_LIVE_SUCCESS) {
                 rb_handle_live_success_choice(g, actor, idx);
             } else {
 #ifdef RB_PROFILE_TIGHT
