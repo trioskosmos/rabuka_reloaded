@@ -1878,6 +1878,12 @@ void rb_resolver_state_free(RbResolverState *r);
 /* MOVE: releases any owned storage in dst, transfers src into dst and leaves
    src zeroed with its default sentinels (never shares an allocation). */
 void rb_resolver_state_move(RbResolverState *dst, RbResolverState *src);
+/* Detached debut-tree retirement owned by GameState.detached_trees (engine.c
+   rb_play_member_ex): track a detached cost/effect root, enumerate the pool
+   for rb_game_destroy's alias-containment pass, and release the vector. */
+void rb_detached_trees_track(struct GameState *g, AbilityEffect *e);
+const AbilityEffect *const *rb_detached_trees_data(const struct GameState *g, int *out_n);
+void rb_detached_trees_clear(struct GameState *g);
 /* GameState.selected_cards working-pool ownership (grows on demand, loud
    [ALLOC_FAIL] on OOM, free releases and zeroes). */
 void rb_selected_cards_reserve(struct GameState *g, int need);
@@ -3531,6 +3537,15 @@ typedef struct GameState {
        GameState.pending_opponent_live_start_heart_mods. APPENDED. */
     RbPendingLiveStartHeartMod pending_opp_live_start_heart_mods[RB_PENDING_LIVE_START_HEART_MOD_CAP];
     int n_pending_opp_live_start_heart_mods;
+    /* Detached debut ability trees (engine.c rb_play_member_ex): a debut whose
+       inline cost/effect opened a prompt detaches its decoded cost/effect from
+       the stack Ability so the prompt can still walk raw pointers into them;
+       rb_game_destroy releases the ones no keepalive owner reclaimed. Owned
+       per-match dynamic vector (was a process-global s_detached_trees), so two
+       GameStates never share retirement state. APPENDED, never inserted. */
+    AbilityEffect **detached_trees;
+    int      n_detached_trees;
+    int      cap_detached_trees;
 } GameState;
 
 /* Packed access to GameState.state_change_from/to (1 bit per card). The

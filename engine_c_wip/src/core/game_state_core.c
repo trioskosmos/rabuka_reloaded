@@ -1304,15 +1304,13 @@ void rb_game_destroy(GameState *g) {
     extern void rb_look_reset_all(GameState *g);
     extern void rb_effect_keep_drop_all(GameState *g, RbEffectKeepPool *p, int deep);
     extern int  rb_effect_keep_contains_any(const GameState *g, const AbilityEffect *e);
-    extern const AbilityEffect *const *rb_detached_trees_data(int *out_n);
-    extern void rb_detached_trees_clear(void);
 
     /* Detached debut ability trees (engine.c rb_play_member_ex). They stay
        alive for the duration of the match because a prompt may walk raw
        pointers into them; this destructor releases them at match boundary.
-       The pool is a heap-grown vector (no fixed cap). */
+       The pool is a GameState-owned heap-grown vector (no fixed cap). */
     int n_det = 0;
-    const AbilityEffect *const *det = rb_detached_trees_data(&n_det);
+    const AbilityEffect *const *det = rb_detached_trees_data(g, &n_det);
 
     /* Every owned effect tree root, used ONLY for containment checks while
        everything is still alive. Two kinds of owner: rb_queue_clear owns the
@@ -1476,7 +1474,7 @@ void rb_game_destroy(GameState *g) {
        was still alive; free only those not contained by another owner. */
     for (int i = 0; i < n_det; i++)
         if (det_owned[i]) rb_effect_free((AbilityEffect *)det[i]);
-    rb_detached_trees_clear();
+    rb_detached_trees_clear(g);
 
     /* GameState-owned heap buffers. snapshots came from realloc(), so it pairs
        with libc free() even under RB_NO_MALLOC; rule_log came from rb_malloc()

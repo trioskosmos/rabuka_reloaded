@@ -41,38 +41,34 @@ int rb_deterministic_deck_order(void) { return s_deterministic_deck_order; }
    used for g->queue.deferred, so no continuation is ever dangling and a
    32-match soak no longer grows ~62 KB/match of unreachable effect trees.
 
-   Static (not in GameState) so it costs no GameState bytes: 48 pointers,
-   cleared at every rb_game_destroy. Measured 536 detach events over 32
-   match_soak matches (~17/match), so 48 slots leaves headroom. */
-static AbilityEffect **s_detached_trees = NULL;
-static int s_detached_n = 0;
-static int s_detached_cap = 0;
-
-void rb_detached_trees_track(AbilityEffect *e) {
-    if (!e) return;
-    for (int i = 0; i < s_detached_n; i++)
-        if (s_detached_trees[i] == e) return;
-    if (s_detached_n >= s_detached_cap) {
-        int nc = s_detached_cap > 0 ? s_detached_cap * 2 : 16;
+   Owned per-match by GameState.detached_trees (dynamic vector, no fixed cap)
+   and released by rb_game_destroy; no process-global retirement state. */
+void rb_detached_trees_track(GameState *g, AbilityEffect *e) {
+    if (!g || !e) return;
+    for (int i = 0; i < g->n_detached_trees; i++)
+        if (g->detached_trees[i] == e) return;
+    if (g->n_detached_trees >= g->cap_detached_trees) {
+        int nc = g->cap_detached_trees > 0 ? g->cap_detached_trees * 2 : 16;
         AbilityEffect **p = (AbilityEffect **)realloc(
-            s_detached_trees, (size_t)nc * sizeof(*p));
+            g->detached_trees, (size_t)nc * sizeof(*p));
         if (!p) return;
-        s_detached_trees = p;
-        s_detached_cap = nc;
+        g->detached_trees = p;
+        g->cap_detached_trees = nc;
     }
-    s_detached_trees[s_detached_n++] = e;
+    g->detached_trees[g->n_detached_trees++] = e;
 }
 
-const AbilityEffect *const *rb_detached_trees_data(int *out_n) {
-    if (out_n) *out_n = s_detached_n;
-    return (const AbilityEffect *const *)s_detached_trees;
+const AbilityEffect *const *rb_detached_trees_data(const GameState *g, int *out_n) {
+    if (out_n) *out_n = g ? g->n_detached_trees : 0;
+    return g ? (const AbilityEffect *const *)g->detached_trees : NULL;
 }
 
-void rb_detached_trees_clear(void) {
-    if (s_detached_trees) free(s_detached_trees);
-    s_detached_trees = NULL;
-    s_detached_n = 0;
-    s_detached_cap = 0;
+void rb_detached_trees_clear(GameState *g) {
+    if (!g) return;
+    if (g->detached_trees) free(g->detached_trees);
+    g->detached_trees = NULL;
+    g->n_detached_trees = 0;
+    g->cap_detached_trees = 0;
 }
 
 /* ───────────────────────────── RNG ───────────────────────────── */
@@ -1548,8 +1544,8 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                        the prompt still open and its `!rb_has_pending_choice`
                        gate silently skipped every later ability (measured:
                        parity_condition_and_effect, 果南 ab#1 never ran). */
-                    rb_detached_trees_track(ab.cost);
-                    rb_detached_trees_track(ab.effect);
+                    rb_detached_trees_track(g, ab.cost);
+                    rb_detached_trees_track(g, ab.effect);
                     ab.cost = NULL;
                     ab.effect = NULL;
                     extern int rb_queue_debut_remaining(GameState *g, int pl, int card_id,
