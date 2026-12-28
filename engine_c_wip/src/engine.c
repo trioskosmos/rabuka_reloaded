@@ -2477,7 +2477,6 @@ int rb_game_init(GameState *g, const uint32_t *deck0, int n0,
      rb_selected_cards_reserve(g, RB_MAX_RECENTLY_MOVED);
      rb_resolver_state_reset(&g->inline_resolver);
      rb_cost_tx_reset(g);
-     rb_look_tx_reset(g);
      rb_look_reset_all(g);
      rb_deck_refresh_pending_reset(g);
      rb_mods_init(&g->mods);

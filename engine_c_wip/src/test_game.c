@@ -134,7 +134,6 @@ void test_game_new(TestGame *tg){
     rb_selected_cards_reserve(&tg->state, RB_MAX_RECENTLY_MOVED);
     rb_resolver_state_reset(&tg->state.inline_resolver);
     tg->state.cost_tx.deferred_host = -1;
-    rb_look_tx_reset(&tg->state);
     rb_look_reset_all(&tg->state);
     /* GameState-owned deck-refresh pending flags (modifiers.c): a fresh game
        must not inherit a refresh marker from the previous fixture/trace. */

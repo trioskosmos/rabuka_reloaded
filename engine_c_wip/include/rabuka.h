@@ -3687,11 +3687,11 @@ void rb_look_resume(GameState *g, int actor, int selected_idx, const char *desti
 void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_indices,
                             const char *destination, const char *remainder_destination,
                             int discard_remaining, int is_select);
-void rb_look_tx_reset(GameState *g);
 void rb_look_reset_all(GameState *g);
 /* or_card_types gate answer (look.rs::handle_or_card_types), recorded by the
    SelectTarget answer path. */
 void rb_look_record_or_answer(GameState *g, const char *t);
+void rb_look_clear_or_gate(GameState *g);
 const char *rb_look_or_answer(const GameState *g);
 int rb_look_remove(GameState *g, int pl, int cid);
 void rb_look_add(GameState *g, int pl, int cid);

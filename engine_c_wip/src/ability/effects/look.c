@@ -75,7 +75,7 @@ int rb_look_consume_reveal_taken(GameState *g, int cid)
    file-static initializers (select_discard = {-1,-1}, reveal_cost_limit = -1) so
    a fresh GameState (memset to 0) behaves identically. No heap is owned here:
    pending_select / reprompt_followup / or_parent are aliases, not owners. */
-void rb_look_tx_reset(GameState *g)
+static void rb_look_tx_reset(GameState *g)
 {
     if (!g) return;
     memset(&g->look_tx, 0, sizeof(g->look_tx));
@@ -86,11 +86,14 @@ void rb_look_tx_reset(GameState *g)
 
 void rb_look_reset_all(GameState *g)
 {
+    if (!g) return;
+    /* P2 step 13: ONE no-transaction initializer for every look_tx field,
+       then re-seed the two looked-at pools. Partial resets used to leave
+       parked aliases (pending_select / reprompt_followup / or_parent) and
+       offer flags behind across game resets. */
+    rb_look_tx_reset(g);
     rb_look_clear(g, 0);
     rb_look_clear(g, 1);
-    g->look_tx.or_gate_issued = 0;
-    g->look_tx.or_answer[0] = 0;
-    g->look_tx.n_reveal_ids = 0;
 }
 
 int rb_look_from_deck(const GameState *g, int pl)
@@ -180,6 +183,16 @@ void rb_look_record_or_answer(GameState *g, const char *t) {
 }
 const char *rb_look_or_answer(const GameState *g) {
     return g->look_tx.or_answer[0] ? g->look_tx.or_answer : NULL;
+}
+/* Drain-end lifecycle of the or_card_types carrier (P2 step 13). Rust's
+   entry.conditional_choice dies with the resolved entry; keep the field
+   writes owned by look.c instead of scattering them in game_state_abilities.c. */
+void rb_look_clear_or_gate(GameState *g)
+{
+    if (!g || !g->look_tx.or_answer[0]) return;
+    g->look_tx.or_answer[0] = '\0';
+    g->look_tx.or_parent = NULL;
+    g->look_tx.or_gate_issued = 0;
 }
 
 /* Split the comma-separated `or_card_types` extra (defined after
@@ -308,6 +321,14 @@ static void look_park_select(GameState *g, AbilityEffect *alias)
 static void look_clear_select(GameState *g)
 {
     g->look_tx.pending_select = NULL;
+}
+/* P2 step 13: the offer-lifetime pair (parked select alias + looked_at offer
+   flag) always ends together on the answer/exhaustion paths. ONE helper makes
+   that invariant explicit instead of seven copy-pasted clear pairs. */
+static void look_end_offer(GameState *g)
+{
+    look_clear_select(g);
+    g->look_tx.pool_select_offered = 0;
 }
 
 /* ── READ-ONLY parked-slot diagnostics ─────────────────────────────────────
@@ -481,8 +502,7 @@ void rb_effect_look_at(GameState *g, int actor, AbilityEffect *e)
     if (count <= 0) return;
     look_push_look_log(g, count);
     rb_resolver_set_look_owner(g, who);
-    look_clear_select(g);
-    g->look_tx.pool_select_offered = 0;
+    look_end_offer(g);
 }
 
 void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
@@ -1116,8 +1136,7 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
                 g->selected_cards[g->n_selected_cards++] = cid;
         }
         pool->n = 0;
-        look_clear_select(g);
-        g->look_tx.pool_select_offered = 0;
+        look_end_offer(g);
         return;
     }
     for (int i = 0; i < n_indices; i++) {
@@ -1155,8 +1174,7 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
                 if (rb_ability_debug_enabled())
                     RB_DEBUG_LOG( "[LOOK_PER_GROUP_REJECT] mpg=%d n=%d\n", mpg, n_selected);
                 g->look_tx.answer_rejected = 1;
-                look_clear_select(g);
-                g->look_tx.pool_select_offered = 0;
+                look_end_offer(g);
                 return;
             }
         }
@@ -1208,8 +1226,7 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
             look_append_cards(&player->discard, remainder, n_remainder);
         }
 pool->n = 0;
-           look_clear_select(g);
-           g->look_tx.pool_select_offered = 0;
+           look_end_offer(g);
            return;
     }
     /* move/mod.rs:3120-3157 -- the SECOND deck-order producer, and the only
@@ -1274,8 +1291,7 @@ pool->n = 0;
                 else
                     look_append_cards(&player->deck, &remainder[i], 1);
             }
-look_clear_select(g);
-           g->look_tx.pool_select_offered = 0;
+look_end_offer(g);
            rb_order_prompt_set_to_bottom(g, !strcmp(destination, "deck_bottom"));
            rb_order_prompt_begin(g, owner, selected, n_selected, 0);
             return;
@@ -1430,8 +1446,7 @@ const char *remainder_zone = remainder_destination && *remainder_destination
         if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED)
             g->recently_moved[g->n_recently_moved++] = remainder[i];
 pool->n = 0;
-   look_clear_select(g);
-   g->look_tx.pool_select_offered = 0;
+   look_end_offer(g);
 }
 
 void rb_look_resume(GameState *g, int actor, int selected_idx, const char *destination, int is_select)
@@ -1479,8 +1494,7 @@ void rb_look_resume_move_answer(GameState *g, int owner, const int *indices, int
             g->selected_cards[g->n_selected_cards++] = cid;
     }
     pool->n = 0;
-    look_clear_select(g);
-    g->look_tx.pool_select_offered = 0;
+    look_end_offer(g);
 }
 
 /* Reveal cards from the target's deck top into the looked_at pool until

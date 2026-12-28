@@ -1434,7 +1434,6 @@ void rb_game_destroy(GameState *g) {
        effect copies; it is released at the end of this destructor. */
     rb_rules_forget(g);
     rb_look_reset_all(g);
-    rb_look_tx_reset(g);
     rb_deck_refresh_pending_reset(g);
 
     /* Activation / cont / entry decode trees are released by

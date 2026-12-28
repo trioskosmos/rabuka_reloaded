@@ -4779,12 +4779,9 @@ void rb_batch_end_cleanup(GameState *g) {
     if (!g->queue.has_pending && g->queue.n_entries == 0)
         g->n_recently_state_changed = 0;
     /* Rust's entry.conditional_choice (which carries an or_card_types answer)
-       dies with the resolved entry; clear the C look_tx carrier at drain end. */
-    if (g->look_tx.or_answer[0]) {
-        g->look_tx.or_answer[0] = '\0';
-        g->look_tx.or_parent = NULL;
-        g->look_tx.or_gate_issued = 0;
-    }
+       dies with the resolved entry; clear the C look_tx carrier at drain end
+       through look.c's lifecycle helper. */
+    rb_look_clear_or_gate(g);
 }
 
 /* Explicit-seat twin of Rust queue.rs::process_pending_auto_abilities(raw_player_id).
