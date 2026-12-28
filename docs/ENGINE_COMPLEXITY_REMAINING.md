@@ -36,11 +36,19 @@ trace emits `SYNC`; C can only import what was printed. Verified examples:
   `RbChoice`) is still not serialized either, which is also why prompt-blocked
   checkpoints remain PARTIAL.
 
-This is trace-contract v3 work: export/import every hidden ledger that can
-change future behaviour (temp effects, recolour conversions, snapshots,
-`yell_occurred`, ability invalidations/wait immunity, movement/appearance
-histories, paused resolver/queue state), then regenerate traces. Do not add
-per-card C fallbacks or replay-only heuristics to hide the gap.
+This is trace-contract v3 work, split into two tiers (see
+[C_PORT_MASTER_PLAN.md §2.0](C_PORT_MASTER_PLAN.md)):
+
+- **v3-A (P1, active): hidden ledgers that do not need the queue model** —
+  standing heart-recolour conversions (`RC`), wait-immunity members (`WI`),
+  ability invalidations (`AI`), performance snapshots incl. per-colour surplus
+  (`SN`), temporary-effect revert ledger (`TE`). Export from Rust
+  `canonical_lines_of`, import authoritatively in C `load_block`; excluded
+  from S-block equality like `CL`/`TM`. Do not add per-card C fallbacks or
+  replay-only heuristics to hide the gap.
+- **v3-B (P3, after the continuation rewrite): paused state** — ability queue
+  entries, pending choice, resolver selection/awaiting/carried state. Blocked
+  on the single owned continuation model (item 2 below).
 
 ## 2. Continuation / ownership remains a hybrid of values, scratch fields and raw AST pointers
 

@@ -67,6 +67,22 @@ The engine is being stripped of text and field-shape sniffing: the parser owns p
 - Remaining Stage 1 parser/schema work: move the `energy.rs` under-member→energy/empty_area "special case" shapes to canonical parser output; decide whether the legacy trigger-text position scan in `zones.rs` is still reachable (current corpus triggers contain no position words); continue typed-enum / payload migration for `EffectFilter`.
 - Rust oracle simplification (rules in [RUST_SIMPLIFICATION.md](RUST_SIMPLIFICATION.md)): the per-unit subsystem is documented and started in Rust; follow-ups (typed per-unit descriptor, C387 surplus-snapshot fix, `GainCountRequest` profile collapse) are listed below under "Rust oracle work".
 
+### 2.0 Reprioritized work order (2026-12-28)
+
+The earlier candidate split — "trace v3 hidden-state export" vs "continuation
+rewrite" — is not a binary choice: trace v3 has two separable tiers.
+
+| Priority | Item | Why now | Gate |
+|---|---|---|---|
+| **P1 (active)** | **Trace contract v3-A: hidden-ledger export/import** — `RC` (standing heart recolour conversions), `WI` (wait-immunity members, triggered + constant halves), `AI` (ability invalidations), `SN` (performance snapshots incl. per-colour surplus/total hearts/live requirements), `TE` (temporary-effect revert ledger). Emitted by Rust `canonical_lines_of`, imported authoritatively by C `load_block`, excluded from S-block equality. | Independent of paused state; directly removes the false-DIVERGED class (39 of 199 DIVERGED have a mid-trace `SYNC`; verified cases: q353 x3 recolour, Chisato blade expiry, Circle of Love x4 surplus, wait-immunity x5, Nico invalidation). Also lets `load_block` delete its C-side save/restore heuristics for these ledgers instead of guessing. Format is reused by v3-B. | Full C gate 60/0 + `regen-check` + regenerated trace parity with 0 regressions |
+| **P2** | **Single owned continuation model** — collapse `activation_keepalive`/`s_detached_trees`/`compound.c` pin pool/`queue.resume_*` scratch into one owned, serializable resolver value per queue entry; derive resume route from typed choice result. | The real large rewrite left; correctness debt and the prerequisite for v3-B (paused state cannot be serialized while continuations live in cross-call scratch fields). | C gate + parity unchanged/improved |
+| **P3** | **Trace contract v3-B: paused queue/resolver/choice state** in `SYNC`/`RESYNC` — turns the 217 prompt-blocked `PARTIAL` traces into verified steps and enables comparing `PD`/`PF` + hidden lines on action blocks. | Only possible after P2 makes the resolver value serializable. | Parity + C gate |
+| **P4** | **Per-card divergence burndown (Waves 2–5)** against the cleaned primitives. | Needs a trustworthy parity baseline, which P1 + P3 provide. | Parity ratchet |
+
+Paused/deferred until they block P2: small fixed-cap swaps (e.g. embedded
+`RB_QUEUE_DEPTH`), extra per-trace debug prints, and single-trace ordering
+archaeology. Do not mix them into the P1/P2 commits.
+
 ### 2.1 Code-quality audit and ranked work order (HEAD `9700e9df`)
 
 Code quality is the active work order; trace divergences are secondary signals to re-measure after each structural item. Ranked by expected payoff, evidence measured on HEAD. `ms` = `engine_c_wip/src`.
