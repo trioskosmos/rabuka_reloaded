@@ -218,9 +218,10 @@ static void queue_free_effect_vec(AbilityEffect **arr, int *n, int *cap) {
 void rb_queue_clear(RbAbilityQueue *q) {
     if (!q) return;
     rb_queue_uses_free(q);
-    /* P2 step 5: paused_cmd_keep / pending_repeat_actions /
-       pending_deferred_costs are owned by each entry's RbResolverState and
-       released by rb_queue_entry_release below. */
+    /* P2 step 5/7: paused_cmd_keep / pending_repeat_actions /
+       pending_deferred_costs are non-owning views on each entry's
+       RbResolverState.awaiting; the GameState.effect_arena owns every effect
+       they point at, so rb_queue_entry_release only frees the pointer arrays. */
     for (int i = 0; i < RB_QUEUE_DEPTH; i++) {
         rb_queue_entry_release(&q->entries[i]);
     }
@@ -1505,7 +1506,7 @@ int rb_queue_extend_repeat_actions(GameState *g, const AbilityEffect *const *act
             fprintf(stderr, "[ALLOC_FAIL] pending_repeat_actions need=%d\n", ra->n + 1);
             break;
         }
-        AbilityEffect *c = rb_effect_deep_clone(actions[i]);
+        AbilityEffect *c = rb_effect_arena_clone(g, actions[i]);
         if (!c) continue;
         ra->v[ra->n++] = c;
         added++;
@@ -1581,12 +1582,16 @@ static void queue_keep_paused_cmd(GameState *g, AbilityEffect *cmd) {
     RbResolverState *r = rb_cur_resolver(g);
     if (!r) return;
     RbEffectPtrVec *pk = &r->awaiting.paused_cmd_keep;
-    if (rb_effectptrvec_reserve(pk, pk->n + 1)) {
-        pk->v[pk->n++] = cmd;
+    if (!rb_effectptrvec_reserve(pk, pk->n + 1)) {
+        fprintf(stderr, "[ALLOC_FAIL] paused_cmd_keep need=%d\n", pk->n + 1);
+        /* On allocation failure, prefer a bounded leak over dangling a live prompt. */
         return;
     }
-    fprintf(stderr, "[ALLOC_FAIL] paused_cmd_keep need=%d\n", pk->n + 1);
-    /* On allocation failure, prefer a bounded leak over dangling a live prompt. */
+    /* P2 step 7: the vector is a non-owning view; adopt the command root into
+       the arena so it stays alive for the open prompt and is freed at destroy. */
+    if (!rb_effect_arena_own(g, cmd))
+        fprintf(stderr, "[ALLOC_FAIL] effect_arena paused_cmd_keep\n");
+    pk->v[pk->n++] = cmd;
 }
 
 /* The ONE pending_actions drain — faithful port of
@@ -1601,8 +1606,10 @@ static void queue_keep_paused_cmd(GameState *g, AbilityEffect *cmd) {
        matches the interrupted effect's condition, stamp effect_started = true,
        and return without touching anything else;
      - cancel_remaining_commands after a step drops the rest of the batch;
-     - every consumed command is owned here and freed exactly once (or held in
-       paused_cmd_keep while the prompt it raised is open). */
+     - every consumed command is owned here and freed exactly once, except one
+       parked in paused_cmd_keep while its prompt is open: that root is adopted
+       by the effect arena (freed at rb_game_destroy) and the vector only keeps
+       the pointer. */
 static int queue_resume_pending_actions_at(GameState *g, int req_idx,
                                            int actor_ov, int host_ov) {
     if (!g || rb_has_pending_choice(g)) return 0;

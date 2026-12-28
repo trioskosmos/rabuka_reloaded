@@ -2387,7 +2387,7 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
                 RbResolverState *r = rb_cur_resolver(g);
                 RbEffectPtrVec *dc = r ? &r->awaiting.pending_deferred_costs : NULL;
                 if (!dc || !rb_effectptrvec_reserve(dc, dc->n + 1)) return 0;
-                AbilityEffect *deferred = rb_effect_deep_clone(sub);
+                AbilityEffect *deferred = rb_effect_arena_clone(g, sub);
                 if (!deferred) return 0;
                 deferred->is_optional = 0;
                 dc->v[dc->n++] = deferred;
@@ -2902,8 +2902,8 @@ int rb_pay_deferred_costs(GameState *g, int actor, const AbilityEffect *cost) {
     if (host >= 0) g->activating_card = host;
     int result = 1;
     for (int i = 0; i < n; i++) {
+        /* P2 step 7: deferred entries are arena-owned; paying never frees them. */
         if (result && !rb_pay_cost(g, actor, deferred[i])) result = 0;
-        rb_effect_free(deferred[i]);
     }
     free(deferred);
     g->activating_card = saved_activating;

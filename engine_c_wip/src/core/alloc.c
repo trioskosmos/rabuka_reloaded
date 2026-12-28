@@ -693,3 +693,65 @@ AbilityEffect *rb_effect_deep_clone(const AbilityEffect *src) {
     return e;
 }
 
+/* ── P2 step 7: effect-copy arena ───────────────────────────────────────────
+   ONE owner for every heap-copy AbilityEffect created during a resolution:
+   compound.c sequential step copies, custom.c routed clones, look/move
+   card-type override copies, resolver awaiting continuation vectors and parked
+   paused commands. Append-only for the match lifetime; rb_game_destroy frees
+   every root. All roots are independent deep clones (or independently owned
+   roots adopted once), so freeing a root can never touch another owner's tree
+   and no pin/frame/reachability bookkeeping is needed. */
+static int effect_arena_reserve(GameState *g, int need) {
+    if (!g || need < 0) return 0;
+    if (need <= g->effect_arena.cap) return 1;
+    int c = g->effect_arena.cap > 0 ? g->effect_arena.cap : 16;
+    while (c < need) {
+        if (c > (1 << 29)) return 0;
+        c *= 2;
+    }
+    AbilityEffect **p = (AbilityEffect **)realloc(g->effect_arena.roots,
+                                                  (size_t)c * sizeof(*p));
+    if (!p) return 0;
+    g->effect_arena.roots = p;
+    g->effect_arena.cap = c;
+    return 1;
+}
+
+AbilityEffect *rb_effect_arena_clone(GameState *g, const AbilityEffect *src) {
+    if (!g || !src) return NULL;
+    AbilityEffect *copy = rb_effect_deep_clone(src);
+    if (!copy) return NULL;
+    if (!effect_arena_reserve(g, g->effect_arena.n + 1)) {
+        rb_effect_free(copy);
+        return NULL;
+    }
+    g->effect_arena.roots[g->effect_arena.n++] = copy;
+    return copy;
+}
+
+int rb_effect_arena_own(GameState *g, AbilityEffect *e) {
+    if (!g || !e) return 0;
+    if (!effect_arena_reserve(g, g->effect_arena.n + 1)) return 0;
+    g->effect_arena.roots[g->effect_arena.n++] = e;
+    return 1;
+}
+
+int rb_effect_arena_contains(const GameState *g, const AbilityEffect *e) {
+    if (!g || !e) return 0;
+    for (int i = 0; i < g->effect_arena.n; i++) {
+        const AbilityEffect *root = g->effect_arena.roots[i];
+        if (root == e || rb_effect_tree_contains(root, e)) return 1;
+    }
+    return 0;
+}
+
+void rb_effect_arena_free(GameState *g) {
+    if (!g) return;
+    for (int i = 0; i < g->effect_arena.n; i++)
+        rb_effect_free(g->effect_arena.roots[i]);
+    free(g->effect_arena.roots);
+    g->effect_arena.roots = NULL;
+    g->effect_arena.n = 0;
+    g->effect_arena.cap = 0;
+}
+

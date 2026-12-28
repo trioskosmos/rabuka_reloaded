@@ -8,11 +8,11 @@
  *      target (default "self").
  *   3. otherwise: parser gap, log [[log_custom_effect]].
  *
- * Routed clones live in g->custom_keep while this frame holds them as
- * arguments: the mover parks the pointer in queue.resume_eff and the answer
- * handler reads it back after this frame returns. The pool deep-clones
+ * Routed clones live in g->effect_arena (P2 step 7): the mover parks the
+ * pointer in queue.resume_eff and the answer handler reads it back after this
+ * frame returns, so the arena owns it until rb_game_destroy. The clone is deep
  * because action/source/destination are rewritten on the copy; string fields
- * replaced on a pooled clone must be heap-owned (rb_strdup2).
+ * replaced on the clone must be heap-owned (rb_strdup2).
  */
 #include "rabuka_internal.h"
 
@@ -34,8 +34,8 @@ static const char *custom_player_prefix(const GameState *g, int card_id) {
     return g->active == 0 ? "P1" : "P2";
 }
 
-/* Routed clones live in g->custom_keep: deep-cloned, pinned while this frame
- * holds them, settled on return, reclaimed by rb_game_destroy. */
+/* Routed clones are deep-cloned into g->effect_arena and freed by
+ * rb_game_destroy. */
 static void custom_set_owned(char **slot, const char *value)
 {
     if (!slot) return;
@@ -68,13 +68,12 @@ int rb_execute_custom_effect(GameState *g, int actor, AbilityEffect *effect,
     /* 1) placement_order=any_order: clone, rewrite, execute move_cards. */
     const char *order = rbe_placement_order_str(effect);
     if (order && !strcmp(order, "any_order")) {
-        AbilityEffect *routed = rb_effect_keep_push(g, &g->custom_keep, effect, 1);
+        AbilityEffect *routed = rb_effect_arena_clone(g, effect);
         if (!routed) return 0;
         rb_effect_set_action_str(routed, "move_cards");
         if (!rb_effect_source_str(routed)) rb_effect_set_source_str(routed, "looked_at");
         if (!rb_effect_dest_str(routed)) rb_effect_set_dest_str(routed, "deck_top");
         rb_effect_move_cards(g, actor, routed);
-        rb_effect_keep_settle(g, &g->custom_keep, routed);
         return 1;
     }
 
@@ -83,12 +82,11 @@ int rb_execute_custom_effect(GameState *g, int actor, AbilityEffect *effect,
     if (duration && *duration) {
         const char *text = (effect->text && *effect->text) ? effect->text
                         : (action_str ? action_str : "");
-        AbilityEffect *ge = rb_effect_keep_push(g, &g->custom_keep, effect, 1);
+        AbilityEffect *ge = rb_effect_arena_clone(g, effect);
         if (!ge) return 0;
         custom_set_owned(&ge->text, text);
         if (!ge->target) custom_set_owned(&ge->target, "self");
         rb_gain_ability(g, actor, ge);
-        rb_effect_keep_settle(g, &g->custom_keep, ge);
         return 1;
     }
 

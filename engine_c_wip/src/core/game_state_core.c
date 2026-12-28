@@ -1290,8 +1290,8 @@ void rb_gsc_print_trace_node(const RbAbilityTraceNode *node, int indent) {
 
    OWNERSHIP HAZARD: queue continuation pointers (deferred, resume_eff,
    resume_after_look, target_selection_eff) frequently alias a node INSIDE an
-   activation/entry/cont keep-alive tree, or hold a shallow step-copy from
-   g->seq_keep pool (whose children alias the decoded tree).
+   activation/entry/cont keep-alive tree, a clone owned by the effect arena
+   (P2 step 7), or the queue's owned deep clones.
    Deep-freeing such an alias is a double free; skipping an owned deep clone is
    a small leak. So the destructor FIRST builds the full set of known owned
    roots (for containment checks against the STILL-LIVE trees), decides which
@@ -1306,8 +1306,8 @@ void rb_game_destroy(GameState *g) {
     extern void rb_queue_clear(RbAbilityQueue *q);
     extern void rb_rules_forget(GameState *g);
     extern void rb_look_reset_all(GameState *g);
-    extern void rb_effect_keep_drop_all(GameState *g, RbEffectKeepPool *p, int deep);
-    extern int  rb_effect_keep_contains_any(const GameState *g, const AbilityEffect *e);
+    extern int  rb_effect_arena_contains(const GameState *g, const AbilityEffect *e);
+    extern void rb_effect_arena_free(GameState *g);
 
     /* Detached debut ability trees (engine.c rb_play_member_ex). They stay
        alive for the duration of the match because a prompt may walk raw
@@ -1338,13 +1338,8 @@ void rb_game_destroy(GameState *g) {
         for (int j = 0; en->pending_actions && j < en->pending_actions_n; j++)
             ADD_CHECK(en->pending_actions[j]);
         ADD_CHECK(en->conditional_choice_effect);
-        const RbEffectPtrVec *ev[3] = {
-            &en->resolver.awaiting.pending_repeat_actions,
-            &en->resolver.awaiting.pending_deferred_costs,
-            &en->resolver.awaiting.paused_cmd_keep,
-        };
-        for (int k = 0; k < 3; k++)
-            for (int j = 0; j < ev[k]->n; j++) ADD_CHECK(ev[k]->v[j]);
+        /* P2 step 7: resolver awaiting vectors are non-owning views of
+           GameState.effect_arena roots; arena containment covers them. */
     }
     for (int j = 0; g->queue.choice_options && j < g->queue.choice_options_n; j++)
         ADD_CHECK(g->queue.choice_options[j]);
@@ -1392,7 +1387,7 @@ void rb_game_destroy(GameState *g) {
     int ambig_skip[4] = { 0, 0, 0, 0 };
     for (int i = 0; i < 4; i++) {
         const AbilityEffect *p = ambig[i];
-        if (!p || rb_effect_keep_contains_any(g, p)) { ambig_skip[i] = 1; continue; }
+        if (!p || rb_effect_arena_contains(g, p)) { ambig_skip[i] = 1; continue; }
         for (int k = 0; k < n_check_roots; k++) {
             if (check_roots[k] == p || rb_effect_tree_contains(check_roots[k], p)) {
                 ambig_skip[i] = 1;
@@ -1411,7 +1406,7 @@ void rb_game_destroy(GameState *g) {
     int det_owned[48] = { 0 };
     for (int i = 0; i < n_det; i++) {
         const AbilityEffect *p = det[i];
-        det_owned[i] = (p && !rb_effect_keep_contains_any(g, p));
+        det_owned[i] = (p && !rb_effect_arena_contains(g, p));
         if (!det_owned[i]) continue;
         for (int k = 0; k < n_check_roots; k++)
             if (check_roots[k] != p && rb_effect_tree_contains(check_roots[k], p)) {
@@ -1424,12 +1419,9 @@ void rb_game_destroy(GameState *g) {
     /* ── Release phase ── */
 
     /* GameState-owned side tables: formerly owner-keyed file-static arrays.
-       Both effect-copy pools (shallow sequential steps + deep custom clones)
-       die with the GameState; rb_effect_keep_contains_any above kept the
-       ambiguous/deleted roots from aliasing them. */
+       The arena kept the ambiguous/deleted roots above from aliasing its
+       effect copies; it is released at the end of this destructor. */
     rb_rules_forget(g);
-    rb_effect_keep_drop_all(g, &g->seq_keep, 0);
-    rb_effect_keep_drop_all(g, &g->custom_keep, 1);
     rb_look_reset_all(g);
     rb_look_tx_reset(g);
     rb_deck_refresh_pending_reset(g);
@@ -1466,6 +1458,11 @@ void rb_game_destroy(GameState *g) {
     for (int i = 0; i < n_det; i++)
         if (det_owned[i]) rb_effect_free((AbilityEffect *)det[i]);
     rb_detached_trees_clear(g);
+
+    /* P2 step 7: the effect-copy arena is the single owner of every step /
+       routed / parked-continuation clone. Released last, after the ambiguous
+       and detached pointers above were classified against it. */
+    rb_effect_arena_free(g);
 
     /* GameState-owned heap buffers. snapshots came from realloc(), so it pairs
        with libc free() even under RB_NO_MALLOC; rule_log came from rb_malloc()

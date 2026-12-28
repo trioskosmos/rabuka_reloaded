@@ -662,8 +662,12 @@ int rb_queue_feed_repeat(GameState *g, int actor) {
         rb_queue_clear_repeat_actions(g);
         return 0;
     }
-    if (!ra || ra->n == 0) return 0;
-    AbilityEffect *next = ra->v[0];
+    if (!ra || ra->n == 0 || !ra->v[0]) return 0;
+    /* P2 step 7: pending_repeat_actions is a non-owning view of arena roots.
+       The adopted pending action is an OWNED clone, so clone it out of the
+       arena root before transferring ownership to the queue entry. */
+    AbilityEffect *next = rb_effect_deep_clone(ra->v[0]);
+    if (!next) return 0;
     for (int i = 1; i < ra->n; i++) ra->v[i - 1] = ra->v[i];
     ra->v[--ra->n] = NULL;
     rb_queue_adopt_pending_action(g, next);

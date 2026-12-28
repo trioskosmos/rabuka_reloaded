@@ -133,15 +133,12 @@ void rb_strvec_copy(RbStrVec *dst, const RbStrVec *src) {
     for (int i = 0; i < src->n; i++) rb_strvec_push_dup(dst, src->v[i]);
 }
 
-/* Owned AbilityEffect* clone vectors (resolver.awaiting). */
+/* Non-owning AbilityEffect* view vectors (resolver.awaiting). P2 step 7: the
+   GameState.effect_arena owns every element, so clear/free only drop the
+   pointer list (freeing an element here would double-free against the arena). */
 void rb_effectptrvec_clear(RbEffectPtrVec *a) {
     if (!a) return;
-    for (int i = 0; i < a->n; i++) {
-        if (a->v[i]) {
-            rb_effect_free(a->v[i]);
-            a->v[i] = NULL;
-        }
-    }
+    for (int i = 0; i < a->n; i++) a->v[i] = NULL;
     a->n = 0;
 }
 
@@ -187,7 +184,9 @@ static void resolver_state_defaults(RbResolverState *r) {
    (rb_resolver_handoff_to_entry). */
 /* P2 step 6: single owner for the decoded ability trees a parked continuation
    points into. activation_act is a plain wrapper (free(), never
-   rb_effect_free()); activation and cont own their cost/effect subtrees. */
+   rb_effect_free()); activation and cont own their cost/effect subtrees.
+   P2 step 7: the awaiting pointer vectors are non-owning views into
+   GameState.effect_arena, so reset/free only release their pointer arrays. */
 static void resolver_trees_clear(RbResolverTrees *t) {
     if (!t) return;
     if (t->activation_valid) {

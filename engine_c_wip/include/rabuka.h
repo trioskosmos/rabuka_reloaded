@@ -1744,9 +1744,10 @@ void rb_strvec_free(RbStrVec *a);
 void rb_strvec_push_dup(RbStrVec *a, const char *s);
 void rb_strvec_copy(RbStrVec *dst, const RbStrVec *src);
 
-/* Owned vector of owned AbilityEffect* clones (resolver.awaiting). Each slot is
-   an independent deep clone released with rb_effect_free; the vector itself
-   grows on demand and is freed with the owning resolver. */
+/* Non-owning view of arena-owned AbilityEffect* roots (resolver.awaiting):
+   P2 step 7 moved ownership to GameState.effect_arena, so clear/free drop the
+   pointer list only and never release the effects themselves. The vector
+   storage still grows on demand and is freed with the owning resolver. */
 typedef struct { AbilityEffect **v; int n; int cap; } RbEffectPtrVec;
 void rb_effectptrvec_clear(RbEffectPtrVec *a);
 void rb_effectptrvec_free(RbEffectPtrVec *a);
@@ -1821,10 +1822,11 @@ typedef struct RbResolverAwaiting {
     int16_t reprompt;
     RbI16Vec deferred_costs;
     RbI16Vec repeat_actions;
-    /* Owned effect-clone vectors (P2 step 5): Rust AbilityResolver
-       pending_deferred_costs / pending_repeat_actions plus the C-only
-       paused_cmd_keep lifetime guard, moved off shared RbAbilityQueue scratch
-       so nested prompts cannot overwrite each other's parked clones. */
+    /* Non-owning views of arena-owned effect roots (P2 step 7): Rust
+       AbilityResolver pending_deferred_costs / pending_repeat_actions plus the
+       C-only paused_cmd_keep lifetime guard, per resolver so nested prompts
+       cannot overwrite each other's parked clones. The arena is the single
+       owner; clearing a vector never frees an effect. */
     RbEffectPtrVec pending_deferred_costs;
     RbEffectPtrVec pending_repeat_actions;
     RbEffectPtrVec paused_cmd_keep;
@@ -1893,9 +1895,11 @@ typedef struct RbResolverDraw {
 /* P2 step 6: ONE owner for decoded ability trees that parked continuations
    point into. Rust's resolver owns its ability/Arc effect nodes for the whole
    resolution; the C previously used GameState-level keepalive slots whose
-   pointers had to be tracked by rb_effect_keep_reachable and rb_game_destroy's
-   alias containment pass. Moving the trees onto the resolver gives every
-   resolution a single serializable owner with reset/free/move lifecycle. */
+   pointers had to be tracked in rb_game_destroy's alias containment pass.
+   Moving the trees onto the resolver gives every resolution a single
+   serializable owner with reset/free/move lifecycle. Heap copies derived from
+   those trees (step copies, parked continuations) are owned by
+   GameState.effect_arena (P2 step 7). */
 typedef struct RbResolverTrees {
     Ability        activation;
     int            activation_valid;
@@ -2863,37 +2867,28 @@ typedef struct RbLookTx {
     int  or_resume;
 } RbLookTx;
 
-/* ONE owned effect-copy pool type for the two former file-static pools:
-   compound.c shallow sequential step copies (Rust action.clone()) and
-   custom.c deep routed-clone continuations. Both now live on GameState, so
-   no owner-pointer tagging, no cross-game GC, and rb_game_destroy frees them
-   with the rest of the state. */
-#define RB_EFFECT_KEEP_CAP 64
+/* P2 step 7: ONE owner for every heap-copy AbilityEffect created during a
+   resolution — compound.c sequential step copies, custom.c routed clones,
+   look/move card-type override copies, resolver awaiting continuation vectors
+   and parked paused commands. The arena is append-only for the lifetime of the
+   match and released by rb_game_destroy; every root it holds is an independent
+   deep clone (or an adopted independent root), so no other owner may
+   rb_effect_free it and nothing tracks pins, frames or reachability. */
 typedef struct {
-    AbilityEffect *slot;
-    int8_t pinned;
-    int8_t stale;
-    int8_t frame;
-} RbEffectKeepSlot;
-typedef struct {
-    RbEffectKeepSlot slots[RB_EFFECT_KEEP_CAP];
+    AbilityEffect **roots;
     int n;
-} RbEffectKeepPool;
+    int cap;
+} RbEffectArena;
 
-int            rb_effect_keep_reachable(const struct GameState *g, const AbilityEffect *e);
-int            rb_effect_keep_contains(const RbEffectKeepPool *p, const AbilityEffect *e);
-int            rb_effect_keep_contains_any(const struct GameState *g, const AbilityEffect *e);
-void           rb_effect_keep_drop(struct GameState *g, RbEffectKeepPool *p, int idx, int deep);
-void           rb_effect_keep_gc(struct GameState *g, RbEffectKeepPool *p, int deep);
-void           rb_effect_keep_drop_all(struct GameState *g, RbEffectKeepPool *p, int deep);
-AbilityEffect *rb_effect_keep_push(struct GameState *g, RbEffectKeepPool *p,
-                                   const AbilityEffect *src, int deep);
-void           rb_effect_keep_unpin(RbEffectKeepPool *p, const AbilityEffect *slot);
-void           rb_effect_keep_frame_push(RbEffectKeepPool *p, const AbilityEffect *e);
-void           rb_effect_keep_frame_pop(RbEffectKeepPool *p, const AbilityEffect *e);
-void           rb_effect_keep_release(struct GameState *g, RbEffectKeepPool *p,
-                                      AbilityEffect *slot, int deep);
-void           rb_effect_keep_settle(struct GameState *g, RbEffectKeepPool *p, AbilityEffect *slot);
+/* Deep-clone src into the arena and return the clone (NULL on OOM). */
+AbilityEffect *rb_effect_arena_clone(struct GameState *g, const AbilityEffect *src);
+/* Adopt an independently-owned root (never a node inside another tree). */
+int            rb_effect_arena_own(struct GameState *g, AbilityEffect *e);
+/* 1 when e is an arena root or a node inside one (used by rb_game_destroy to
+   keep ambiguous continuation aliases from being freed twice). */
+int            rb_effect_arena_contains(const struct GameState *g, const AbilityEffect *e);
+/* Release every root and the root vector (rb_game_destroy). */
+void           rb_effect_arena_free(struct GameState *g);
 
 /* Deferred 登場 heart increase dated 「相手のライブ開始時」
    (mirrors Rust PendingOpponentLiveStartHeartMod). */
@@ -3542,11 +3537,11 @@ typedef struct GameState {
        ability's sub-choice round trips; 0 = None (memset-safe, cutoff >= 1).
        APPENDED, never inserted. */
     uint16_t        depth_first_cutoff;
-    /* R4c-keep: owned effect-copy pools, formerly file-static arrays in
-       compound.c (seq_keep) and custom.c (custom_keep). APPENDED, never
-       inserted. */
-    RbEffectKeepPool seq_keep;
-    RbEffectKeepPool custom_keep;
+    /* P2 step 7: append-only effect-copy arena (replaces the former seq_keep /
+       custom_keep pin/GC pools). Owns every heap copy of a step/routed effect
+       and every parked continuation clone for the match lifetime. APPENDED,
+       never inserted. */
+    RbEffectArena effect_arena;
     /* R4c-gsa: Rust GameState fields formerly held in file-static side tables:
        just_completed_moved (core/game_state/mod.rs:521),
        movement_event_counter (mod.rs:421), and process_current_ability's
