@@ -402,6 +402,10 @@ int rb_per_unit_distinct_cost(const GameState *g, int pl, const char *zone,
 #endif
     int n = per_unit_zone_cards(g, pl, zone, NULL, host_card_id, ids, RB_MAX_ZONE);
     int m = rb_matching_ids(f, ids, n, kept, RB_MAX_ZONE);
+    RB_DEBUG_LOG("[PU_DC] pl=%d zone='%s' host=%d ct='%s' group='%s' n=%d m=%d\n",
+                 pl, zone ? zone : "-", host_card_id,
+                 (f && f->card_type[0]) ? f->card_type : "-",
+                 (f && f->group[0]) ? f->group : "-", n, m);
     int n_seen = 0;
     for (int i = 0; i < m; i++) {
         Card c;

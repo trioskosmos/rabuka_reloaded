@@ -1215,7 +1215,8 @@ static int constant_gain_targets(const GameState *g, int pl, const AbilityEffect
    (gain_blade / heart: 9.9.1.5.1). */
 static void apply_constant_effect(GameState *g, int pl, int host_cid,
                                   AbilityEffect *e, RbTempEffect *acc,
-                                  int16_t *total_p1, int16_t *total_p2) {    if (!e || !rb_effect_action_str(e)) return;
+                                  int16_t *total_p1, int16_t *total_p2,
+                                  const AbilityEffect *seq_pu) {    if (!e || !rb_effect_action_str(e)) return;
     extern void rb_rules_record_constant_wait_immune(GameState *g,
                                                      const AbilityEffect *e,
                                                      int host_cid);
@@ -1377,7 +1378,8 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
            choice, so keep it out of the base count. */
         int sign_neg = 0;
         { const char *rb_xv = rbe_sign_str(e); if (rb_xv && !strcmp(rb_xv,"negative")) sign_neg = 1; }
-        int per_unit = ceff_per_unit(e);
+        const AbilityEffect *pu_eff = seq_pu ? seq_pu : e;
+        int per_unit = ceff_per_unit(e) || (seq_pu && ceff_per_unit(seq_pu));
         if (res && (!strcmp(res,"blade")||!strcmp(res,"ブレード"))) {
             /* modifiers.rs:728-782: dynamic_count, else per_unit, else the
                printed icon count.  per_unit is `units * base` with base = 1
@@ -1401,7 +1403,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                     int is_max = rbe_max_int(e) == 1;
                     int base = is_max ? 1 : cnt;
                     if (base < 0) base = 0;
-                    cnt = constant_gain_per_unit_units(g, pl, host_cid, e) * base;
+                    cnt = constant_gain_per_unit_units(g, pl, host_cid, (AbilityEffect *)pu_eff) * base;
                 }
             }
             if (sign_neg) cnt = -cnt;
@@ -1495,7 +1497,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                 if (has_dynamic)
                     cnt = rb_effect_count(g, pl, host_cid, e, 0);
                 else if (per_unit)
-                    cnt = constant_gain_per_unit_units(g, pl, host_cid, e);
+                    cnt = constant_gain_per_unit_units(g, pl, host_cid, (AbilityEffect *)pu_eff);
                 else
                     cnt = (e->count>=0?e->count:1);
             }
@@ -1968,7 +1970,11 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                 rb_effect_append_extra_borrowed(&inherited, "per_unit", "true");
             use = &inherited;
         }
-        apply_constant_effect(g, pl, host_cid, use, acc, total_p1, total_p2);
+        const AbilityEffect *next_pu = seq_pu;
+        if (ceff_per_unit(ch)) next_pu = ch;
+        else if (rb_effect_action_type(e) == RB_ACTION_SEQUENTIAL && ceff_per_unit(e))
+            next_pu = e;
+        apply_constant_effect(g, pl, host_cid, use, acc, total_p1, total_p2, next_pu);
 #ifdef RB_PROFILE_TIGHT
 #undef inherited
 #endif
@@ -2279,7 +2285,7 @@ void rb_recalc_constants(GameState *g) {
                        PL!N-bp1-012-R＋ granted +2 blade and +2 ALL hearts on
                        0/2 live cards and on 3 live cards with no 『虹ヶ咲』). */
                     if (cond_ok) {
-                        apply_constant_effect(g, pl, cid, e, NULL, &total_p1, &total_p2);
+                        apply_constant_effect(g, pl, cid, e, NULL, &total_p1, &total_p2, NULL);
                     }
                 }
                 rb_free_ability(&ab);
@@ -2304,7 +2310,7 @@ void rb_recalc_constants(GameState *g) {
                     /* Same gate as the printed-ability branch above
                        (modifiers.rs:681-689): failure applies NOTHING. */
                     if (cond_ok) {
-                        apply_constant_effect(g, pl, cid, gab->effect, NULL, &total_p1, &total_p2);
+                        apply_constant_effect(g, pl, cid, gab->effect, NULL, &total_p1, &total_p2, NULL);
                     }
                 }
             }
