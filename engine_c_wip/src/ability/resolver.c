@@ -409,6 +409,14 @@ void rb_resolver_set_deferred_eff(GameState *g, AbilityEffect *eff) {
     RbResolverState *r = rb_cur_resolver(g);
     if (r) r->in_flight.deferred_eff = eff;
 }
+AbilityEffect *rb_resolver_target_selection_eff(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->in_flight.target_selection_eff : NULL;
+}
+void rb_resolver_set_target_selection_eff(GameState *g, AbilityEffect *eff) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->in_flight.target_selection_eff = eff;
+}
 int rb_resolver_resume_host(const GameState *g) {
     RbResolverState *r = rb_cur_resolver((GameState *)g);
     return r ? r->in_flight.resume_host : 0;

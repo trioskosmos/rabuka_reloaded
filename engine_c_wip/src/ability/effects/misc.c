@@ -870,9 +870,9 @@ static int try_create_target_selection_choice(GameState *g, int actor,
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[TGT_GUARD] tc=%d self=%d pu=%d kind=%d nsel=%d dist=%d tse=%p\n",
                 tc, is_self_target, per_unit, kind, g->n_selected_cards, distinct,
-                (void *)g->queue.target_selection_eff);
+                (void *)rb_resolver_target_selection_eff(g));
     if(tc<0 || is_self_target || per_unit || kind==RB_RES_OTHER) return 0;
-    if(g->queue.target_selection_eff) return 0;
+    if(rb_resolver_target_selection_eff(g)) return 0;
     /* Rust's guard is `selected_for_current.is_empty() || distinct`
        (target.rs:309-315): the selection made by the CURRENT effect, not the
        whole selection. The C relay that change_state writes into selected_cards
@@ -981,8 +981,8 @@ static int try_create_target_selection_choice(GameState *g, int actor,
     if(group) strncpy(g->queue.pending.filter_group, group, sizeof(g->queue.pending.filter_group)-1);
     g->queue.pending.filter_heart = -1;
     rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
-    g->queue.target_selection_eff = rb_effect_deep_clone(e);
-    if (!g->queue.target_selection_eff) return 0;
+    rb_resolver_set_target_selection_eff(g, rb_effect_deep_clone(e));
+    if (!rb_resolver_target_selection_eff(g)) return 0;
     rb_resolver_set_actor(g, actor);
     rb_resolver_set_resume_host(g, g->activating_card);
     return 1;

@@ -1372,7 +1372,7 @@ void rb_game_destroy(GameState *g) {
         rb_resolver_deferred_eff(g),
         rb_resolver_resume_eff(g),
         rb_resolver_after_look(g),
-        g->queue.target_selection_eff,
+        rb_resolver_target_selection_eff(g),
     };
     int n_def = g->queue.n_pending_deferred_costs;
     AbilityEffect **def_costs = n_def > 0

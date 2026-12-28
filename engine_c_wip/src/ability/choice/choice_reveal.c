@@ -796,14 +796,14 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
        the test that the sticky slot cannot provide. Rust needs neither: the
        flag is a field of the Choice itself (types.rs:122). */
     int is_plain_move_prompt = from_move_prompt && !stage_intent &&
-                               g->queue.target_selection_eff == NULL &&
+                               rb_resolver_target_selection_eff(g) == NULL &&
                                g->queue.pending.route == RB_ROUTE_SELECT_CARDS &&
                                !is_change_state_select;
     int is_select = (g->queue.pending.card_type[0] != '\0') &&
                     !is_plain_move_prompt; /* proxy for is_select_action */
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[STAGE_ANS] intent=%d tse=%p mv_dst='%s' eff=%s ct='%s' is_select=%d target='%s'\n",
-                stage_intent, (void *)g->queue.target_selection_eff,
+                stage_intent, (void *)rb_resolver_target_selection_eff(g),
                 rb_resolver_move_destination(g),
                 (rb_resolver_resume_eff(g) && rb_effect_action_str(rb_resolver_resume_eff(g)))
                     ? rb_effect_action_str(rb_resolver_resume_eff(g)) : "-",

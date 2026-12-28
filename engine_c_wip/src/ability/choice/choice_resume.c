@@ -281,7 +281,7 @@ static void choice_answer_select_card(RbAnswerCtx *c)
            target, not the answerer. */
         rb_execute_effect_ex(g, entry_actor, target_selection_eff, host);
         rb_effect_free(target_selection_eff);
-        g->queue.target_selection_eff = NULL;
+        rb_resolver_set_target_selection_eff(g, NULL);
         /* NOT cleared: Rust's Selection.cards is owned by the
            RESOLUTION and survives the saved effect's re-run
            (ability/choice/mod.rs resume_pending_actions; the pool is
@@ -297,7 +297,7 @@ static void choice_answer_select_card(RbAnswerCtx *c)
            survive to a later answer -- it is a raw deep clone the
            answer arm owns. */
         rb_effect_free(target_selection_eff);
-        g->queue.target_selection_eff = NULL;
+        rb_resolver_set_target_selection_eff(g, NULL);
     }
     /* choice.rs:277-286 finish_sequential_cost — answering the FIRST
        leg of a half-paid SequentialCost (e.g. Eri PL!-PR-023-PR ab#1's
@@ -1404,7 +1404,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
     int replacement_actor = rb_resolver_actor(g);
     /* Capture the deferred effect BEFORE clearing the queue (clearing nulls it). */
     AbilityEffect *def = rb_resolver_deferred_eff(g);
-    AbilityEffect *target_selection_eff = g->queue.target_selection_eff;
+    AbilityEffect *target_selection_eff = rb_resolver_target_selection_eff(g);
     RB_DEBUG_LOG( "[RESUME_CAPTURE] def=%p target=%p eff=%p host=%d rmode=%d cur=%d n=%d state=%d pending=%d\n",
             (void *)def, (void *)target_selection_eff, (void *)eff, host, mode,
             g->queue.cur, g->queue.n_entries, g->queue.state, g->queue.has_pending);

@@ -93,7 +93,7 @@ int rb_effect_keep_reachable(const GameState *g, const AbilityEffect *e) {
     if (!g || !e) return 0;
     if (rb_resolver_resume_eff(g) == e) return 1;
     if (rb_resolver_deferred_eff(g) == e) return 1;
-    if (g->queue.target_selection_eff == e) return 1;
+    if (rb_resolver_target_selection_eff(g) == e) return 1;
     if (rb_resolver_after_look(g) == e) return 1;
     if (g->look_tx.pending_select == e) return 1;
     if (g->look_tx.reprompt_followup == e) return 1;

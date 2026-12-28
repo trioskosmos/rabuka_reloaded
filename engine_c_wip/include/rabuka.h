@@ -1802,6 +1802,10 @@ typedef struct RbResolverInFlight {
        activation path. Lives on the owning resolver like resume_eff so two
        nested prompts cannot overwrite each other. */
     AbilityEffect *deferred_eff;
+    /* Saved effect for a CollectTargets / target-selection prompt (was
+       RbAbilityQueue.target_selection_eff shared queue scratch). Owned by the
+       resolver like deferred_eff so a nested prompt cannot clobber it. */
+    AbilityEffect *target_selection_eff;
     int     resume_host;
 } RbResolverInFlight;
 
@@ -1955,6 +1959,8 @@ AbilityEffect     *rb_resolver_resume_eff(const struct GameState *g);
 void               rb_resolver_set_resume_eff(struct GameState *g, AbilityEffect *eff);
 AbilityEffect     *rb_resolver_deferred_eff(const struct GameState *g);
 void               rb_resolver_set_deferred_eff(struct GameState *g, AbilityEffect *eff);
+AbilityEffect     *rb_resolver_target_selection_eff(const struct GameState *g);
+void               rb_resolver_set_target_selection_eff(struct GameState *g, AbilityEffect *eff);
 int                rb_resolver_resume_host(const struct GameState *g);
 void               rb_resolver_set_resume_host(struct GameState *g, int host);
 
@@ -2290,7 +2296,8 @@ typedef struct {
         Str(color) consumed by execute_gain_resource). Set when a select/choice with a
         heart_color extra is answered; the following gain_resource reads it. -1 = none. */
     int      selected_heart_color;
-    AbilityEffect *target_selection_eff;
+    /* target_selection_eff moved into RbResolverState.in_flight
+       (rb_resolver_target_selection_eff / rb_resolver_set_target_selection_eff). */
     /* optional-draw gate resume (mirror draw.rs:execute_draw_wrapper +
         emit_pay_skip_gate). On resume we perform the draw directly instead of
         re-executing the effect (which would re-emit the gate → infinite loop). */

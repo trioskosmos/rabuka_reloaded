@@ -128,8 +128,8 @@ static void ap_check_slots(const AbilityEffect *root)
         ap_report("look.g_look_pending_select", s, root);
     if ((s = rb_look_slot_reprompt_followup(ap_g)) && subtree_contains(root, s))
         ap_report("look.g_look_reprompt_followup", s, root);
-    if ((s = ap_g->queue.target_selection_eff) && subtree_contains(root, s))
-        ap_report("queue.target_selection_eff", s, root);
+    if ((s = rb_resolver_target_selection_eff(ap_g)) && subtree_contains(root, s))
+        ap_report("resolver.target_selection_eff", s, root);
     for (int i = 0; ap_g && i < ap_g->queue.n_paused_cmd_keep; i++)
         if (ap_g->queue.paused_cmd_keep &&
             (s = ap_g->queue.paused_cmd_keep[i]) && subtree_contains(root, s))
