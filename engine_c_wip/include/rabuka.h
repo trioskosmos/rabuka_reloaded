@@ -1890,6 +1890,20 @@ typedef struct RbResolverDraw {
     int self_id;
 } RbResolverDraw;
 
+/* P2 step 6: ONE owner for decoded ability trees that parked continuations
+   point into. Rust's resolver owns its ability/Arc effect nodes for the whole
+   resolution; the C previously used GameState-level keepalive slots whose
+   pointers had to be tracked by rb_effect_keep_reachable and rb_game_destroy's
+   alias containment pass. Moving the trees onto the resolver gives every
+   resolution a single serializable owner with reset/free/move lifecycle. */
+typedef struct RbResolverTrees {
+    Ability        activation;
+    int            activation_valid;
+    AbilityEffect *activation_act;  /* wrapper: child[0]=cost, child[1]=effect */
+    Ability        cont;            /* post-cost effect-arm decode */
+    int            cont_valid;
+} RbResolverTrees;
+
 typedef struct RbResolverState {
     RbResolverOwner   owner;
     RbResolverSession session;
@@ -1900,6 +1914,7 @@ typedef struct RbResolverState {
     RbResolverLook     look;
     RbResolverDraw     draw;
     RbResolverMove     move;
+    RbResolverTrees    trees;
 } RbResolverState;
 
 void rb_resolver_state_reset(RbResolverState *r);
@@ -1989,6 +2004,19 @@ int                rb_resolver_snapshot_requested(const struct GameState *g);
 void               rb_resolver_set_snapshot_requested(struct GameState *g, int v);
 int                rb_resolver_resume_host(const struct GameState *g);
 void               rb_resolver_set_resume_host(struct GameState *g, int host);
+/* Owned decoded-ability trees (P2 step 6). publish_* takes a struct copy of
+   the caller's decoded Ability; the caller must zero its local copy before
+   rb_free_ability so there is exactly one owner. clear_* frees immediately. */
+int                rb_resolver_activation_valid(const struct GameState *g);
+Ability           *rb_resolver_activation(const struct GameState *g);
+void               rb_resolver_publish_activation(struct GameState *g, const Ability *ab);
+void               rb_resolver_clear_activation(struct GameState *g);
+AbilityEffect     *rb_resolver_activation_act(const struct GameState *g);
+void               rb_resolver_set_activation_act(struct GameState *g, AbilityEffect *act);
+int                rb_resolver_cont_valid(const struct GameState *g);
+Ability           *rb_resolver_cont(const struct GameState *g);
+void               rb_resolver_publish_cont(struct GameState *g, const Ability *ab);
+void               rb_resolver_clear_cont(struct GameState *g);
 
 typedef struct {
     /* int16_t: card ids are < RB_MAX_CARD_IDS (4096), costs/enums/indices are
@@ -2891,14 +2919,9 @@ typedef struct GameState {
      RbMods   mods;
 
     RbAbilityQueue queue;
-    /* Keep-alive for an in-flight activation that pends a choice mid-resolution.
-       rb_activate_card wraps cost+effect into a heap effect tree and stores the
-       decoded ability here so its cost/effect pointers stay valid across the
-       choice round-trip (mirrors Rust's persistent resolver). Freed when the
-       activation's pending choice fully resolves (rb_resume_with_choice). */
-    Ability  activation_keepalive;
-    int      activation_keepalive_valid;
-    AbilityEffect *activation_act;
+    /* P2 step 6: activation_keepalive / activation_keepalive_valid /
+       activation_act moved onto RbResolverState.trees (one owner per
+       resolution, released with rb_resolver_state_free). */
     int      live_set_limit_reduction[2];
     int      yell_count_mod[2];   /* per-player modify_yell_count delta (live.c do_yell) */
     int16_t  activating_card;     /* currently resolving card id (mirrors gs.activating_card) */
@@ -3479,24 +3502,8 @@ typedef struct GameState {
        DELETED. The per-resolution Selection.moved_cards accumulator now lives
        on RbResolverState.selection.moved_cards (rb_resolver_moved_* helpers),
        matching Rust resolver.rs:235 and move/mod.rs:914. */
-    /* ── continuation keepalive for a decoded ability whose tree a parked
-       continuation points into ──
-       handle_optional_cost_payment_body (cost.c:2748) finishes a cost answer by
-       executing the entry's EFFECT out of a locally decoded Ability
-       (rb_entry_ability_copy). That effect can stall on a prompt, and the
-       sequential walk parks raw pointers into this local tree
-       (queue.resume_parent, compound.c:634). Rust never has this problem: the
-       resolver's effect nodes are Arc/owned and the pending actions are owned
-       clones, so the tree lives for the whole resolution. The C's equivalent
-       owner is the activation_keepalive; when that single slot is already held by
-       another activation tree, this second slot keeps the local decode alive
-       until the prompt closes (the choice tail releases it when no choice
-       remains). If BOTH slots are taken the tree is deliberately leaked rather
-       than freed under the continuation -- the same bounded-leak shape
-       ability_queue.c:2135 documents. APPENDED, never inserted: see the
-       field-order note above. */
-    Ability  cont_keepalive;
-    int      cont_keepalive_valid;
+    /* P2 step 6: cont_keepalive / cont_keepalive_valid moved onto
+       RbResolverState.trees (one owner per resolution). */
     /* Rust `deck_emptied_by_effect: Option<String>` (core/game_state/mod.rs:397):
        set by a deck-source move whose destination is the waitroom/discard and
        whose last draw emptied the main deck (move/source.rs:800-817). The next

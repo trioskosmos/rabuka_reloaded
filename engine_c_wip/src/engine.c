@@ -592,7 +592,8 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
                parity_under_member 23 -> 46 (though it fixed two margarete
                cases), so shapes the effect executor already handles keep their
                old route. */
-            if (!rb_effect_action_str(e) && i == 0 && e->n_child >= 2 && g->activation_act == e &&
+            if (!rb_effect_action_str(e) && i == 0 && e->n_child >= 2 &&
+                rb_resolver_activation_act(g) == e &&
                 e->child[i] &&
                 (rb_effect_action_type(e->child[i]) == RB_ACTION_SEQUENTIAL_COST ||
                  rb_effect_action_type(e->child[i]) == RB_ACTION_CHOICE_CONDITION ||
@@ -1768,15 +1769,16 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
     return 1;
 }
 
-/* Activation-tree ownership (DEFECT 4).
+/* Activation-tree ownership (DEFECT 4, P2 step 6).
  *
- * g->activation_act + g->activation_keepalive + g->activation_keepalive_valid
- * are a SINGLE slot carrying one activation's AbilityEffect wrapper tree plus
- * the decoded Ability that owns its cost/effect subtrees, kept alive across the
- * choice round-trip. choice.c:4696-4703 releases the pair when the prompt
- * closes, and the inline teardown at the bottom of rb_activate_card releases it
- * when no prompt is left. g->activation_keepalive is a shallow copy of an owning
- * type, so the pair must have exactly one owner at all times.
+ * RbResolverState.trees (activation_act + activation + activation_valid) is a
+ * SINGLE owner carrying one activation's AbilityEffect wrapper tree plus the
+ * decoded Ability that owns its cost/effect subtrees, kept alive across the
+ * choice round-trip. choice_resume.c releases the pair when the prompt closes,
+ * and the inline teardown at the bottom of activate_resolved_ability releases it
+ * when no prompt is left; rb_resolver_state_free releases any still-owned tree
+ * when the queue entry drops. activation is a shallow copy of an owning type,
+ * so the pair must have exactly one owner at all times.
  *
  * rb_activate_card is RE-ENTRANT: an ability effect can activate another card's
  * ability mid-resolution, and there are two entry points (rb_activate_ability
@@ -1807,7 +1809,7 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
  *
  * OWNERSHIP RULE UNCHANGED: the pair still has exactly one owner, and
  * ability_queue.c's rb_drain_keep_alive keeps its "if the slot is taken, leave
- * the tree detached" contract intact — it tests activation_keepalive_valid
+ * the tree detached" contract intact — it tests rb_resolver_activation_valid
  * before publishing, and this guard only ever adds a restore around that. */
 /* ONE accepted activation: publish activating_card, wrap cost+effect as a single
    resolution tree, run it, tear the keepalive down (or hand it to choice.c when
@@ -1912,8 +1914,9 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
        built its tree from the raw cost, so PL!-pb1-007-R's 「成功ライブカード
        1枚につき、控え室に置く手札の数が1枚減る」 still asked for the full 3.
        In place: `ab` is this activation's own decode, kept alive across the
-       prompt by activation_keepalive, and rb_free_ability releases every extra
-       slot (vm.c:455) -- so no clone/inserted-index bookkeeping is needed. */
+       prompt by RbResolverState.trees.activation, and rb_free_ability releases
+       every extra slot (vm.c:455) -- so no clone/inserted-index bookkeeping is
+       needed. */
     if (ab->cost) {
         extern void rb_resolver_fold_cost_reduction(GameState *g,
                                                     AbilityEffect *cost,
@@ -1929,7 +1932,7 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
         ability resolution. Wrap them in a single heap effect tree so an
         optional cost that emits a pay/skip choice bridges to the effect via
         the resume_parent/resume_child continuation. The decoded ability is
-        kept alive in g->activation_keepalive across the choice round-trip. */
+        owned by the resolver's trees across the choice round-trip. */
     AbilityEffect *act = (AbilityEffect *)malloc(sizeof(AbilityEffect));
     memset(act, 0, sizeof(*act));
     act->n_child = 0;
@@ -1940,52 +1943,43 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
     if (ab->cost)   act->child[act->n_child++] = ab->cost;
     if (ab->effect) act->child[act->n_child++] = ab->effect;
     /* DEFECT 4 re-entrancy guard — see the ownership note above. */
-    AbilityEffect *saved_act_slot = g->activation_act;
-    Ability saved_keepalive = g->activation_keepalive;
-    int saved_keepalive_valid = g->activation_keepalive_valid;
-    g->activation_act = act;
-    g->activation_keepalive = *ab;
-    g->activation_keepalive_valid = 1;
+    RbResolverState *r0 = rb_cur_resolver(g);
+    AbilityEffect *saved_act_slot = r0->trees.activation_act;
+    Ability saved_keepalive = r0->trees.activation;
+    int saved_keepalive_valid = r0->trees.activation_valid;
+    r0->trees.activation_act = act;
+    r0->trees.activation = *ab;
+    r0->trees.activation_valid = 1;
     g->n_recently_moved = 0;
     rb_execute_effect_ex(g, pl, act, card_id);
     rb_drain_ability_queue(g);
-    if (!g->queue.has_pending) {
-        /* DEFECT 4 — teardown. The old body was:
-             act->n_child = 0;
-             g->activation_keepalive.cost = NULL;
-             g->activation_keepalive.effect = NULL;
-             rb_free_ability(&g->activation_keepalive);
-             free(g->activation_act);
-         Nulling cost/effect before rb_free_ability means rb_free_ability
-         (vm.c:1180-1185, which is what actually walks
-         effect_free(a->cost) / effect_free(a->effect)) never sees them:
-         BOTH AbilityEffect subtrees leaked on every activation that did
-         NOT leave a prompt open — the majority path, so this alone was
-         unbounded growth over a game. choice.c:4696-4703 does NOT null
-         them, which is why the interactive path reclaimed them and made
-         the inline path look correct by comparison.
+    if (!g->queue.has_pending && r0->trees.activation_act == act) {
+        /* DEFECT 4 — teardown. act is a plain wrapper released with free(),
+           so it never owned its children; r0->trees.activation owns them.
+           Clearing n_child and letting rb_free_ability walk that tree is the
+           total, single-owner release: each of cost, effect and act is freed
+           exactly once. Raw AST continuation slots are deleted: tails live in
+           pending_actions as owned deep clones.
 
-         act is a plain wrapper that is released with free(), so it never
-         owned its children; ab (the keepalive) owns them. Clearing
-         n_child and letting rb_free_ability walk the keepalive is the
-         total, single-owner release: each of cost, effect and act is
-         freed exactly once. */
-        /* Raw AST continuation slots deleted: tails live in pending_actions
-           as owned deep clones, so freeing keepalive trees cannot dangle them. */
+           The pointer-identity guard is load-bearing: rb_resolver_handoff_to_entry
+           may have MOVED r0 (inline_resolver) and its trees into a queue entry
+           during the drain, or the choice tail may have released them. In either
+           case the entry / tail is the sole owner and this frame must not free
+           or restore anything. */
         act->n_child = 0;
-        rb_free_ability(&g->activation_keepalive);
-        g->activation_keepalive_valid = 0;
+        rb_free_ability(&r0->trees.activation);
+        r0->trees.activation_valid = 0;
         {
             extern void rb_ledger_effect_freed(const AbilityEffect *e, const void *ra);
             rb_ledger_effect_freed(act, __builtin_return_address(0));
         }
         free(act);
-        g->activation_act = NULL;
+        r0->trees.activation_act = NULL;
         /* Restore the slot the caller had published so an enclosing
            activation's teardown still finds its own tree. */
-        g->activation_act = saved_act_slot;
-        g->activation_keepalive = saved_keepalive;
-        g->activation_keepalive_valid = saved_keepalive_valid;
+        r0->trees.activation_act = saved_act_slot;
+        r0->trees.activation = saved_keepalive;
+        r0->trees.activation_valid = saved_keepalive_valid;
     }
     /* Prompt still open: THIS pair stays published and choice.c owns its
        release; the saved (outer) pair is NOT restored, or choice.c's tail

@@ -827,6 +827,49 @@ static    GameState g;
               v.replacement_effects == NULL,
               "rb_game_destroy frees and zeroes all enlarged owned collections");
     }
+    /* P2 step 6: resolver-owned decoded ability trees have ONE owner across
+       publish -> move -> reset/free, with no GameState-level keepalive slot. */
+    {
+        Ability src;
+        memset(&src, 0, sizeof src);
+        int found = 0, cid_found = -1, aidx_found = -1;
+        for (int cid = 1; cid < 40 && !found; cid++)
+            for (int aidx = 0; aidx < 3 && !found; aidx++)
+                if (rb_decode_card_ability((uint32_t)cid, aidx, &src)) {
+                    found = 1; cid_found = cid; aidx_found = aidx;
+                }
+        CHECK(found, "decoded a real ability for resolver-owned tree lifecycle");
+        if (found) {
+            GameState v;
+            memset(&v, 0, sizeof v);
+            CHECK(!rb_resolver_activation_valid(&v), "fresh resolver owns no activation tree");
+            rb_resolver_publish_activation(&v, &src);
+            memset(&src, 0, sizeof src);   /* transfer was total */
+            CHECK(rb_resolver_activation_valid(&v) &&
+                  rb_resolver_activation(&v) == &v.inline_resolver.trees.activation,
+                  "published activation tree is owned by the resolver");
+            Ability src2;
+            memset(&src2, 0, sizeof src2);
+            CHECK(rb_decode_card_ability((uint32_t)cid_found, aidx_found, &src2),
+                  "decoded a second independent ability for cont tree");
+            rb_resolver_publish_cont(&v, &src2);
+            memset(&src2, 0, sizeof src2);
+            CHECK(rb_resolver_cont_valid(&v) &&
+                  rb_resolver_cont(&v) == &v.inline_resolver.trees.cont,
+                  "published cont tree is owned by the resolver");
+            RbResolverState moved;
+            memset(&moved, 0, sizeof moved);
+            rb_resolver_state_move(&moved, &v.inline_resolver);
+            CHECK(!rb_resolver_activation_valid(&v) && !rb_resolver_cont_valid(&v),
+                  "resolver move clears source ownership");
+            CHECK(moved.trees.activation_valid && moved.trees.cont_valid,
+                  "resolver move transfers tree ownership");
+            rb_resolver_state_reset(&moved);
+            CHECK(!moved.trees.activation_valid && !moved.trees.cont_valid,
+                  "resolver reset releases owned trees");
+            rb_resolver_state_free(&moved);
+        }
+    }
     /* Populate pre-score before destroy so rb_game_destroy's free is exercised. */
     rb_si16_set(&g.live_pre_score[0], 1, 9, 0);
     rb_si16_set(&g.live_pre_score[1], 2, 8, 0);

@@ -34,7 +34,7 @@ int main(void)
     OFF(GameState, p);
     OFF(GameState, mods);
     OFF(GameState, queue);
-    OFF(GameState, activation_keepalive);
+    OFF(RbResolverState, trees);
     OFF(GameState, snapshots);
     OFF(GameState, temp_effects);
     OFF(GameState, delayed_gained_effects);
@@ -44,7 +44,6 @@ int main(void)
     OFF(GameState, gained_slots);
     OFF(GameState, ability_invalidations);
     OFF(GameState, entry_keepalive);
-    OFF(GameState, cont_keepalive);
     OFF(GameState, rule_log);
     OFF(GameState, live_pre_score);
     OFF(GameState, cards_activated_this_turn);

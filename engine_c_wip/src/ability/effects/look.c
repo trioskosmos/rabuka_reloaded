@@ -1652,9 +1652,9 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
        same inline-activation detection as move.c's hand-cost prompt is used
        because a plain reveal cost is run as an ordinary effect. */
     extern int rb_in_cost_payment(GameState *g);
+    AbilityEffect *act = rb_resolver_activation_act(g);
     int in_cost = rb_in_cost_payment(g) ||
-                  (g->activation_act && g->activation_act->n_child >= 2 &&
-                   g->activation_act->child[0] == e);
+                  (act && act->n_child >= 2 && act->child[0] == e);
     int any_cost_reveal = in_cost && e->count < 0;
     if ((!strcmp(source, "hand") || !strcmp(source, "looked_at")) && available > 0 &&
         (is_max || is_optional || count == 0 || count < available || any_cost_reveal)) {

@@ -2016,9 +2016,8 @@ static int rb_drain_seen_add(RbDrainSeen *seen, int n, const char *player_id,
    makes rb_free_ability a no-op and leaves a single owner. */
 static void rb_drain_keep_alive(GameState *g, const Ability *ab) {
     if (!g || !ab) return;
-    if (g->activation_keepalive_valid) return;  /* the 登場 path already holds one */
-    g->activation_keepalive = *ab;
-    g->activation_keepalive_valid = 1;
+    if (rb_resolver_activation_valid(g)) return;  /* the 登場 path already holds one */
+    rb_resolver_publish_activation(g, ab);
 }
 
 /* The drain's resolution-time turn-limit record — the C counterpart of the ONE
@@ -2537,7 +2536,7 @@ int rb_drain_ability_queue(GameState *g) {
                 if (cost_already_paid || ce->cost_paid) ce->effect_started = 1;
             }
             rb_queue_set_state(&g->queue, RB_QUEUE_AWAITING_CHOICE);
-            if (g->activation_keepalive_valid) {
+            if (rb_resolver_activation_valid(g)) {
                 ab.cost = NULL;
                 ab.effect = NULL;
             } else {

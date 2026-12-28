@@ -1714,21 +1714,14 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                     g->queue.cur, g->queue.n_entries, g->queue.state);
         if (!rb_has_pending_choice(g))
             rb_queue_reap_paused_keep(g);
-        if (g->activation_keepalive_valid) {
+        if (rb_resolver_activation_valid(g)) {
             RB_DEBUG_LOG( "MARK:free_keepalive pending=%d\n", g->queue.has_pending);
             fflush(stderr);
-            rb_free_ability(&g->activation_keepalive);
-            g->activation_keepalive_valid = 0;
-            free(g->activation_act);
-            g->activation_act = NULL;
+            rb_resolver_clear_activation(g);
         }
-        /* The post-cost effect arm's decode (cost.c, cont_keepalive note in
-           rabuka.h): no choice remains, so every continuation into it has been
-           consumed. Released here for the same reason as the activation pair. */
-        if (g->cont_keepalive_valid) {
-            rb_free_ability(&g->cont_keepalive);
-            g->cont_keepalive_valid = 0;
-        }
+        /* The post-cost effect arm's decode (cost.c): no choice remains, so
+           every continuation into it has been consumed. */
+        rb_resolver_clear_cont(g);
         /* abilities.rs:2293-2316: the each_time arm of finish_paid_ability is
            scoped to a LiveStart/LiveSuccess resolution, and Rust settles it on
            the answered entry BEFORE the process loop advances. For those the

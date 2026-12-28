@@ -1350,13 +1350,23 @@ void rb_game_destroy(GameState *g) {
         ADD_CHECK(g->queue.choice_options[j]);
     for (int i = 0; i < g->n_delayed_gained_effects; i++)
         ADD_CHECK(g->delayed_gained_effects[i].effect);
-    if (g->activation_keepalive_valid) {
-        ADD_CHECK(g->activation_keepalive.cost);
-        ADD_CHECK(g->activation_keepalive.effect);
-    }
-    if (g->cont_keepalive_valid) {
-        ADD_CHECK(g->cont_keepalive.cost);
-        ADD_CHECK(g->cont_keepalive.effect);
+    {
+        const RbResolverTrees *trees[RB_QUEUE_DEPTH + 1];
+        int n_trees = 0;
+        trees[n_trees++] = &g->inline_resolver.trees;
+        for (int i = 0; i < g->queue.n_entries && i < RB_QUEUE_DEPTH; i++)
+            trees[n_trees++] = &g->queue.entries[i].resolver.trees;
+        for (int i = 0; i < n_trees; i++) {
+            if (trees[i]->activation_valid) {
+                ADD_CHECK(trees[i]->activation.cost);
+                ADD_CHECK(trees[i]->activation.effect);
+            }
+            if (trees[i]->cont_valid) {
+                ADD_CHECK(trees[i]->cont.cost);
+                ADD_CHECK(trees[i]->cont.effect);
+            }
+            ADD_CHECK(trees[i]->activation_act);
+        }
     }
     for (int i = 0; i < RB_ENTRY_KEEPALIVE_SLOTS; i++)
         if (g->entry_keepalive_used[i]) {
@@ -1424,12 +1434,8 @@ void rb_game_destroy(GameState *g) {
     rb_look_tx_reset(g);
     rb_deck_refresh_pending_reset(g);
 
-    /* Ability decodes (rb_free_ability is safe on zeroed slots). */
-    if (g->activation_keepalive_valid) rb_free_ability(&g->activation_keepalive);
-    g->activation_keepalive_valid = 0;
-    g->activation_act = NULL;
-    if (g->cont_keepalive_valid) rb_free_ability(&g->cont_keepalive);
-    g->cont_keepalive_valid = 0;
+    /* Activation / cont trees are released by rb_resolver_state_free on
+       inline_resolver and every queue entry below (P2 step 6). */
     for (int i = 0; i < RB_ENTRY_KEEPALIVE_SLOTS; i++) {
         if (g->entry_keepalive_used[i]) rb_free_ability(&g->entry_keepalive[i]);
         g->entry_keepalive_used[i] = 0;

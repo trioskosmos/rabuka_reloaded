@@ -233,10 +233,9 @@ void choice_hand_cost_destination(GameState *g, const RbChoice *ch,
             }
         }
     }
-    if (!out[0] && rb_resolver_resume_host(g) >= 0 && g->activation_keepalive_valid &&
-        g->activation_keepalive.cost) {
-        const AbilityEffect *m = choice_cost_hand_prompt_node(
-            g->activation_keepalive.cost, ch, 0);
+    Ability *ka = rb_resolver_activation(g);
+    if (!out[0] && rb_resolver_resume_host(g) >= 0 && ka && ka->cost) {
+        const AbilityEffect *m = choice_cost_hand_prompt_node(ka->cost, ch, 0);
         if (m) {
             const char *d = (rb_effect_dest_str(m) && rb_effect_dest_str(m)[0])
                                 ? rb_effect_dest_str(m) : "waitroom";
@@ -310,17 +309,15 @@ int rb_queue_cost_action_for_choice(GameState *g, const RbChoice *ch,
                  * parity_integration_extra and parity_cost_and_effect.
 
                  * THE FIX is the landed deferral protocol, not an owning
-                 * clone: hand the decoded pair to g->activation_keepalive while
-                 * a prompt is open and let the existing drains release it
-                 * (choice.c release site on the !rb_has_pending_choice arm;
-                 * engine.c teardown when no prompt is left). Same shape as
-                 * ability_queue.c's drain and pca_resolve_entry. The
-                 * `!activation_keepalive_valid` guard keeps the single-owner
-                 * contract: when the slot is already taken the tree is left
-                 * detached rather than double-owned. */
-                if (rb_has_pending_choice(g) && !g->activation_keepalive_valid) {
-                    g->activation_keepalive = ab;
-                    g->activation_keepalive_valid = 1;
+                 * clone: hand the decoded pair to the resolver's owned trees
+                 * while a prompt is open and let rb_resolver_state_free and
+                 * the choice tail release it. Same shape as ability_queue.c's
+                 * drain and pca_resolve_entry. The `!rb_resolver_activation_valid`
+                 * guard keeps the single-owner contract: when the slot is
+                 * already taken the tree is left detached rather than
+                 * double-owned. */
+                if (rb_has_pending_choice(g) && !rb_resolver_activation_valid(g)) {
+                    rb_resolver_publish_activation(g, &ab);
                     memset(&ab, 0, sizeof(ab));   /* transfer was total */
                 }
                 rb_free_ability(&ab);   /* frees nothing when transferred */
@@ -339,12 +336,13 @@ int rb_queue_cost_action_for_choice(GameState *g, const RbChoice *ch,
         int cur = g->queue.cur;
         int eff_started = (cur >= 0 && cur < g->queue.n_entries)
                               ? g->queue.entries[cur].effect_started : 0;
-        if (!eff_started && g->activation_keepalive_valid && g->activation_keepalive.cost &&
+        Ability *ka = rb_resolver_activation(g);
+        if (!eff_started && ka && ka->cost &&
             ch && ch->kind == RB_CHOICE_SELECT_CARD && ch->zone[0] &&
             !strcmp(ch->zone, "hand") &&
-            choice_cost_opens_hand_prompt(g->activation_keepalive.cost, ch, 0)) {
+            choice_cost_opens_hand_prompt(ka->cost, ch, 0)) {
             if (out_act && outlen > 0) {
-                const char *a = rb_effect_action_str(g->activation_keepalive.cost);
+                const char *a = rb_effect_action_str(ka->cost);
                 strncpy(out_act, a ? a : "", outlen - 1);
                 out_act[outlen - 1] = '\0';
             }

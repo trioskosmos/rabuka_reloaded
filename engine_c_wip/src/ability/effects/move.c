@@ -36,8 +36,8 @@ static RbMoveCause mc_effect_move_cause(GameState *g, const AbilityEffect *e) {
        ordinary effect executor, outside pay_cost_inner's depth. Pointer
        identity is the same test rb_move_take_cards_from_standard_zone uses
        for the hand-cost prompt. */
-    if (g && g->activation_act && g->activation_act->n_child >= 2 &&
-        g->activation_act->child[0] == e) return RB_MOVE_CAUSE_COST;
+    AbilityEffect *act = g ? rb_resolver_activation_act(g) : NULL;
+    if (act && act->n_child >= 2 && act->child[0] == e) return RB_MOVE_CAUSE_COST;
     return RB_MOVE_CAUSE_EFFECT;
 }
 

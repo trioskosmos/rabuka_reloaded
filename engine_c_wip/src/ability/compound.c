@@ -733,11 +733,12 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                     int pool = -1;
                     for (int k = 0; k < g->seq_keep.n; k++)
                         if (g->seq_keep.slots[k].slot == eff) { pool = k; break; }
+                    const Ability *ka = rb_resolver_activation(g);
                     fprintf(stderr, "[PARK_SET] site=compound.c:634 p=%p child=%d of=%d action='%s' keep=%p keepv=%d pool=%d\n",
                             (void *)eff, i, eff->n_child,
                             rb_effect_action_str(eff) ? rb_effect_action_str(eff) : "-",
-                            (void *)g->activation_keepalive.effect,
-                            g->activation_keepalive_valid, pool);
+                            (void *)(ka ? ka->effect : NULL),
+                            rb_resolver_activation_valid(g), pool);
                 }
                 if (rb_resolver_resume_host(g) < 0) rb_resolver_set_resume_host(g, host_cid);
                 return 1;

@@ -4047,12 +4047,11 @@ static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aid
            ability tree alive across the prompt exactly like the pending arm
            below does. */
         if (rb_has_pending_choice(g)) {
-            if (g->activation_keepalive_valid) {
+            if (rb_resolver_activation_valid(g)) {
                 ab->cost = NULL;
                 ab->effect = NULL;
             } else {
-                g->activation_keepalive = *ab;
-                g->activation_keepalive_valid = 1;
+                rb_resolver_publish_activation(g, ab);
             }
             memset(ab, 0, sizeof(*ab));
             rb_free_ability(ab);
@@ -4365,9 +4364,9 @@ static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aid
         equivalent is to DEFER the free until the prompt closes.
 
         The deferral slot already exists and already has a drain:
-        `g->activation_keepalive` + `g->activation_keepalive_valid`, populated by
-        engine.c:1240-1252 and by rb_drain_keep_alive (ability_queue.c:1323) and
-        released by choice.c:5641-5648 on the `!rb_has_pending_choice(g)` arm.
+        `RbResolverState.trees.activation`, populated by
+        rb_resolver_publish_activation (engine.c, ability_queue.c, cost.c) and
+        released by rb_resolver_clear_activation on the choice tail.
         This block is the SAME protocol, byte for byte, applied to the path
         rb_drain_ability_queue already had it on (ability_queue.c:1672-1679) —
         pca_resolve_entry is the sibling that was missing it.
@@ -4386,12 +4385,11 @@ static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aid
         rb_free_ability(ab);
         return 1;
 #endif
-        if (g->activation_keepalive_valid) {
+        if (rb_resolver_activation_valid(g)) {
             ab->cost = NULL;
             ab->effect = NULL;
         } else {
-            g->activation_keepalive = *ab;
-            g->activation_keepalive_valid = 1;
+            rb_resolver_publish_activation(g, ab);
         }
         memset(ab, 0, sizeof(*ab));
         rb_free_ability(ab);   /* the transfer above was total: frees nothing */

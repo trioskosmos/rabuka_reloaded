@@ -1690,12 +1690,12 @@ static int check_zone_cost_availability(GameState *g, int actor,
    activation path (engine.c activate_resolved_ability) creates no entry at
    all -- so every activation cost there was classified as a non-activation
    one: any-number energy opened a selection instead of paying, and optional
-   fixed energy opened a pay/skip gate. `g->activation_act` is published for
-   exactly the duration of that inline activation (engine.c:1244-1274), so it
-   is the explicit frame flag the classification needs. */
+   fixed energy opened a pay/skip gate. `rb_resolver_activation_act(g)` is
+   published for exactly the duration of that inline activation, so it is the
+   explicit frame flag the classification needs. */
 static int cost_is_activation_context(GameState *g) {
     if (!g) return 0;
-    if (g->activation_act) return 1;
+    if (rb_resolver_activation_act(g)) return 1;
     int cur = g->queue.cur;
     if (cur >= 0 && cur < g->queue.n_entries) {
         int cid = g->queue.entries[cur].card_id;
@@ -2707,8 +2707,9 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
                    for that effect on this path are the activation wrapper's
                    second child and the parked resume slots. */
                 const AbilityEffect *follow = NULL;
-                if (g->activation_act && g->activation_act->n_child >= 2)
-                    follow = g->activation_act->child[1];
+                AbilityEffect *act = rb_resolver_activation_act(g);
+                if (act && act->n_child >= 2)
+                    follow = act->child[1];
                 if (!follow) follow = rb_resolver_resume_eff(g);
                 if (!follow) follow = rb_resolver_deferred_eff(g);
                 effect_uses_selected = follow && effect_uses_selected_cards(follow);
@@ -3383,18 +3384,12 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
        continuation pointing INTO this locally decoded tree (compound.c:634
        parks queue.resume_parent = the sequential being walked). Rust keeps the
        tree alive for the resolution (Arc effect_steps + owned pending actions);
-       the C's owner for that lifetime is the keepalive. Hand the decode over
-       instead of freeing it, exactly like ability_queue.c:1982 does for the
-       drain's own tree; with both keepalive slots taken, leak it rather than
-       leave the continuation dangling (the documented bounded-leak shape). */
+       the C's owner for that lifetime is the resolver's owned trees. Publish
+       the decode instead of freeing it, exactly like ability_queue.c's drain
+       hands its tree to rb_resolver_publish_activation. */
     if (rb_has_pending_choice(g)) {
-        if (!g->cont_keepalive_valid) {
-            g->cont_keepalive = entry_ab;
-            g->cont_keepalive_valid = 1;
-            memset(&entry_ab, 0, sizeof(entry_ab));
-        } else {
-            memset(&entry_ab, 0, sizeof(entry_ab));
-        }
+        rb_resolver_publish_cont(g, &entry_ab);
+        memset(&entry_ab, 0, sizeof(entry_ab));
     }
     rb_free_ability(&entry_ab);
     return 1;

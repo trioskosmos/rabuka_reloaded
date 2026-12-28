@@ -185,8 +185,30 @@ static void resolver_state_defaults(RbResolverState *r) {
    and moved into its queue entry; C does the same by embedding RbResolverState
    in RbQueueEntry and moving g->inline_resolver on the first push
    (rb_resolver_handoff_to_entry). */
+/* P2 step 6: single owner for the decoded ability trees a parked continuation
+   points into. activation_act is a plain wrapper (free(), never
+   rb_effect_free()); activation and cont own their cost/effect subtrees. */
+static void resolver_trees_clear(RbResolverTrees *t) {
+    if (!t) return;
+    if (t->activation_valid) {
+        rb_free_ability(&t->activation);
+        t->activation_valid = 0;
+    }
+    if (t->activation_act) {
+        extern void rb_ledger_effect_freed(const AbilityEffect *e, const void *ra);
+        rb_ledger_effect_freed(t->activation_act, __builtin_return_address(0));
+        free(t->activation_act);
+        t->activation_act = NULL;
+    }
+    if (t->cont_valid) {
+        rb_free_ability(&t->cont);
+        t->cont_valid = 0;
+    }
+}
+
 void rb_resolver_state_reset(RbResolverState *r) {
     if (!r) return;
+    resolver_trees_clear(&r->trees);
     /* Preserve the heap allocations for reuse (Rust clear()), zero the rest
        of the struct and restore the absence sentinels. */
     RbI16Vec cards = r->selection.cards;
@@ -231,6 +253,7 @@ void rb_resolver_state_reset(RbResolverState *r) {
 
 void rb_resolver_state_free(RbResolverState *r) {
     if (!r) return;
+    resolver_trees_clear(&r->trees);
     rb_i16vec_free(&r->selection.cards);
     rb_strvec_free(&r->selection.chosen_names);
     rb_i16vec_free(&r->selection.moved_cards);
@@ -278,6 +301,69 @@ RbResolverState *rb_cur_resolver(GameState *g) {
     g->inline_resolver_active = 1;
     return &g->inline_resolver;
 }
+
+/* ── owned decoded-ability tree accessors (P2 step 6) ── */
+int rb_resolver_activation_valid(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->trees.activation_valid : 0;
+}
+Ability *rb_resolver_activation(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return (r && r->trees.activation_valid) ? &r->trees.activation : NULL;
+}
+void rb_resolver_publish_activation(GameState *g, const Ability *ab) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!r || !ab) return;
+    if (r->trees.activation_valid) rb_free_ability(&r->trees.activation);
+    r->trees.activation = *ab;
+    r->trees.activation_valid = 1;
+}
+void rb_resolver_clear_activation(GameState *g) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!r) return;
+    if (r->trees.activation_valid) {
+        rb_free_ability(&r->trees.activation);
+        r->trees.activation_valid = 0;
+    }
+    if (r->trees.activation_act) {
+        extern void rb_ledger_effect_freed(const AbilityEffect *e, const void *ra);
+        rb_ledger_effect_freed(r->trees.activation_act, __builtin_return_address(0));
+        free(r->trees.activation_act);
+        r->trees.activation_act = NULL;
+    }
+}
+AbilityEffect *rb_resolver_activation_act(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->trees.activation_act : NULL;
+}
+void rb_resolver_set_activation_act(GameState *g, AbilityEffect *act) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->trees.activation_act = act;
+}
+int rb_resolver_cont_valid(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->trees.cont_valid : 0;
+}
+Ability *rb_resolver_cont(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return (r && r->trees.cont_valid) ? &r->trees.cont : NULL;
+}
+void rb_resolver_publish_cont(GameState *g, const Ability *ab) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!r || !ab) return;
+    if (r->trees.cont_valid) rb_free_ability(&r->trees.cont);
+    r->trees.cont = *ab;
+    r->trees.cont_valid = 1;
+}
+void rb_resolver_clear_cont(GameState *g) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!r) return;
+    if (r->trees.cont_valid) {
+        rb_free_ability(&r->trees.cont);
+        r->trees.cont_valid = 0;
+    }
+}
+
 int rb_resolver_look_owner(const GameState *g) {
     RbResolverState *r = rb_cur_resolver((GameState *)g);
     return r ? r->look.look_owner : -1;
@@ -1231,7 +1317,7 @@ static void apply_modify_cost_to_ability_cost_into(GameState *g, const AbilityEf
 
 /* In-place twin of apply_modify_cost_to_ability_cost for callers that OWN the
    cost structure (the inline activation path keeps its decode in
-   g->activation_keepalive across the prompt, so the folded extras are released
+   RbResolverState.trees.activation across the prompt, so the folded extras are released
    by rb_free_ability like any other decoded field). Rust folds into a copy
    only because the Ability is Arc-shared and immutable there
    (resolver.rs:1396-1408); the arithmetic is the same
