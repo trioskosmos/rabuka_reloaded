@@ -955,7 +955,14 @@ void rb_resolver_handle_choice_condition(RbAbilityResolver *self, GameState *g, 
         extern int rb_cost_parked_choice_available(GameState *g);
         extern int rb_cost_pay_parked_choice(GameState *g, int idx);
         if (rb_cost_parked_choice_available(g)) {
-            rb_cost_pay_parked_choice(g, pick);
+            int paid = rb_cost_pay_parked_choice(g, pick);
+            /* target.rs:534-545 / resolver.rs:1450: when the chosen branch paid
+               immediately without creating a sub-choice, the whole ability cost
+               is settled (mark cost_paid so the drain executes the effect
+               instead of re-paying the choice_condition). */
+            if (paid && !rb_has_pending_choice(g) &&
+                g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+                g->queue.entries[g->queue.cur].cost_paid = 1;
             /* target.rs:534-545: a sub-choice the paid branch created is
                PRESERVED, never cleared. */
             if (!rb_has_pending_choice(g)) rb_resolver_clear_choice_state(self);

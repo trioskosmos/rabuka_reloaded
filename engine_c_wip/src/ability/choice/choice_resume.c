@@ -408,6 +408,12 @@ static void choice_answer_select_card(RbAnswerCtx *c)
            empty batch cannot change a caller that needs the fallback. */
         if (rb_queue_take_pending_actions(g) > 0)
             cont = NULL;
+        /* A skipped skippable SelectCard drops its parked effect too: the
+           gain_ability / target producer parks the effect in queue.deferred
+           (ability_effects.c), and leaving it there re-entered the effect and
+           re-opened the target prompt after the decline (Q315-style optional
+           stage picks). Rust handle_general_skip clears pending_actions. */
+        g->queue.deferred = NULL;
     }
     /* choice.rs:277-286 finish_sequential_cost — on the FIRST leg of a
        half-paid SequentialCost, pay the remaining sub-costs BEFORE

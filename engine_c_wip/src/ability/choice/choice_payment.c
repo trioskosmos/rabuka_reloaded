@@ -286,7 +286,12 @@ int rb_queue_cost_action_for_choice(GameState *g, const RbChoice *ch,
         if (e->card_id >= 0) {
             Ability ab;
             if (rb_decode_card_ability((uint32_t)e->card_id, e->ability_idx, &ab)) {
-                int has = (ab.cost != NULL);
+                /* A prompt raised during the EFFECT phase (effect_started)
+                   is not a cost prompt even though the ability has a cost:
+                   the cost was already settled. Treating it as a cost prompt
+                   re-ran the effect from the declined prompt instead of
+                   dropping it (hanamaru optional stage pick). */
+                int has = (ab.cost != NULL) && !e->effect_started;
                 if (has && out_act && outlen > 0) {
                     const char *a = rb_effect_action_str(ab.cost) ? rb_effect_action_str(ab.cost) : "";
                     strncpy(out_act, a, outlen - 1); out_act[outlen - 1] = '\0';
