@@ -2125,6 +2125,41 @@ void rb_check_expired_effects(GameState *g, int which) {
    previous ledger and rebuilds every 常時 contribution into those layers;
    Rule 9.3 is the valid/invalid test each ability passes through
    rb_ability_is_invalidated. */
+struct const_withdraw_ctx { GameState *g; };
+
+static void withdraw_constant_blade_cb(int key, int16_t v, void *vctx) {
+    struct const_withdraw_ctx *c = (struct const_withdraw_ctx *)vctx;
+    if (v) rb_mods_add_blade(&c->g->mods, key, -v);
+}
+
+static void withdraw_constant_score_cb(int key, int16_t v, void *vctx) {
+    struct const_withdraw_ctx *c = (struct const_withdraw_ctx *)vctx;
+    if (v) rb_mods_add_score(&c->g->mods, key, -v);
+}
+
+static void withdraw_constant_cost_cb(int key, int16_t v, void *vctx) {
+    struct const_withdraw_ctx *c = (struct const_withdraw_ctx *)vctx;
+    if (v) rb_mods_add_cost(&c->g->mods, key, -v);
+}
+
+static void withdraw_constant_heart_cb(int key, int16_t v, void *vctx) {
+    struct const_withdraw_ctx *c = (struct const_withdraw_ctx *)vctx;
+    if (v) rb_mods_add_heart(&c->g->mods, key / 8, key % 8, -v);
+}
+
+static void withdraw_constant_need_heart_cb(int key, int16_t v, void *vctx) {
+    struct const_withdraw_ctx *c = (struct const_withdraw_ctx *)vctx;
+    if (v) rb_mods_add_need_heart(&c->g->mods, key / 8, key % 8, -v);
+}
+
+struct recolour_sum_ctx { int card_id; int color; int sum; };
+
+static void recolour_sum_heart_cb(int key, int16_t v, void *vctx) {
+    struct recolour_sum_ctx *c = (struct recolour_sum_ctx *)vctx;
+    if (key / 8 != c->card_id || key % 8 != c->color) return;
+    c->sum += v;
+}
+
 void rb_recalc_constants(GameState *g) {
     if (!g) return;
     for (int i = 0; i < g->n_delayed_gained_effects; i++) {
@@ -2147,51 +2182,25 @@ void rb_recalc_constants(GameState *g) {
         extern void rb_rules_constant_wait_immune_clear(GameState *g);
         rb_rules_constant_wait_immune_clear(g);
     }
+    struct const_withdraw_ctx wctx = { g };
     if (g->mods.constant_blade.n) {
-        for (unsigned si = 0; si < RB_SI16_CAP; si++) {
-            uint16_t k1 = g->mods.constant_blade.s[si].k1;
-            if (!k1) continue;
-            int16_t v = g->mods.constant_blade.s[si].val;
-            if (v) rb_mods_add_blade(&g->mods, (int)k1 - 1, -v);
-        }
+        rb_si16_foreach(&g->mods.constant_blade, withdraw_constant_blade_cb, &wctx);
         rb_si16_clear(&g->mods.constant_blade);
     }
     if (g->mods.constant_score.n) {
-        for (unsigned si = 0; si < RB_SI16_CAP; si++) {
-            uint16_t k1 = g->mods.constant_score.s[si].k1;
-            if (!k1) continue;
-            int16_t v = g->mods.constant_score.s[si].val;
-            if (v) rb_mods_add_score(&g->mods, (int)k1 - 1, -v);
-        }
+        rb_si16_foreach(&g->mods.constant_score, withdraw_constant_score_cb, &wctx);
         rb_si16_clear(&g->mods.constant_score);
     }
     if (g->mods.constant_cost.n) {
-        for (unsigned si = 0; si < RB_SI16_CAP; si++) {
-            uint16_t k1 = g->mods.constant_cost.s[si].k1;
-            if (!k1) continue;
-            int16_t v = g->mods.constant_cost.s[si].val;
-            if (v) rb_mods_add_cost(&g->mods, (int)k1 - 1, -v);
-        }
+        rb_si16_foreach(&g->mods.constant_cost, withdraw_constant_cost_cb, &wctx);
         rb_si16_clear(&g->mods.constant_cost);
     }
     if (g->mods.constant_heart.n) {
-        for (unsigned si = 0; si < RB_SI16_CAP; si++) {
-            uint16_t k1 = g->mods.constant_heart.s[si].k1;
-            if (!k1) continue;
-            int16_t v = g->mods.constant_heart.s[si].val;
-            int key = (int)k1 - 1;
-            if (v) rb_mods_add_heart(&g->mods, key / 8, key % 8, -v);
-        }
+        rb_si16_foreach(&g->mods.constant_heart, withdraw_constant_heart_cb, &wctx);
         rb_si16_clear(&g->mods.constant_heart);
     }
     if (g->mods.constant_need_heart.n) {
-        for (unsigned si = 0; si < RB_SI16_CAP; si++) {
-            uint16_t k1 = g->mods.constant_need_heart.s[si].k1;
-            if (!k1) continue;
-            int16_t v = g->mods.constant_need_heart.s[si].val;
-            int key = (int)k1 - 1;
-            if (v) rb_mods_add_need_heart(&g->mods, key / 8, key % 8, -v);
-        }
+        rb_si16_foreach(&g->mods.constant_need_heart, withdraw_constant_need_heart_cb, &wctx);
         rb_si16_clear(&g->mods.constant_need_heart);
     }
 
@@ -2416,14 +2425,9 @@ void rb_recalc_constants(GameState *g) {
     for (int ci = 0; ci < g->mods.n_recolour; ci++) {
         RbHeartRecolour *conv = &g->mods.recolour[ci];
         for (int si = 0; si < conv->n_src; si++) {
-            int cur = 0;
-            for (unsigned q = 0; q < RB_SI16_CAP; q++) {
-                uint16_t k1 = g->mods.constant_heart.s[q].k1;
-                if (!k1) continue;
-                int key = (int)k1 - 1;
-                if (key / 8 != conv->card_id || key % 8 != conv->src[si].color) continue;
-                cur += g->mods.constant_heart.s[q].val;
-            }
+            struct recolour_sum_ctx rsum = { conv->card_id, conv->src[si].color, 0 };
+            rb_si16_foreach(&g->mods.constant_heart, recolour_sum_heart_cb, &rsum);
+            int cur = rsum.sum;
             int want = cur - conv->src[si].snap;
             int delta = want - conv->src[si].shifted;
             conv->src[si].shifted = (int16_t)want;

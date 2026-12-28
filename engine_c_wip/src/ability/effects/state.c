@@ -1551,6 +1551,14 @@ void rb_effect_grant_blade_heart(GameState *g, int actor, AbilityEffect *e, int 
 
    Rule 2.9.1: hearts are what the live success check counts; moving N hearts
    between colours is written as additive heart modifiers, the 9.9.1.5 layer. */
+struct heart_snap_sum_ctx { int card_id; int color; int sum; };
+
+static void heart_snap_sum_visit(int key, int16_t val, void *vctx) {
+    struct heart_snap_sum_ctx *c = (struct heart_snap_sum_ctx *)vctx;
+    if (key / 8 != c->card_id || key % 8 != c->color) return;
+    c->sum += val;
+}
+
 void rb_effect_transform_heart_colors(GameState *g, int actor, AbilityEffect *e, int host_cid){
     (void)actor;
     int sources[8]; int n_sources = 0;
@@ -1634,14 +1642,9 @@ void rb_effect_transform_heart_colors(GameState *g, int actor, AbilityEffect *e,
                 conv->dest = (int16_t)dest;
                 conv->n_src = 0;
                 for (int si = 0; si < n_sources && conv->n_src < RB_MAX_RECOLOUR_SRC; si++) {
-                    int snap = 0;
-                    for (unsigned q = 0; q < RB_SI16_CAP; q++) {
-                        uint16_t k1 = g->mods.constant_heart.s[q].k1;
-                        if (!k1) continue;
-                        int key = (int)k1 - 1;
-                        if (key / 8 != cid || key % 8 != sources[si]) continue;
-                        snap += g->mods.constant_heart.s[q].val;
-                    }
+                    struct heart_snap_sum_ctx hsnap = { cid, sources[si], 0 };
+                    rb_si16_foreach(&g->mods.constant_heart, heart_snap_sum_visit, &hsnap);
+                    int snap = hsnap.sum;
                     conv->src[conv->n_src].color = (int16_t)sources[si];
                     conv->src[conv->n_src].snap = (int16_t)snap;
                     conv->src[conv->n_src].shifted = 0;

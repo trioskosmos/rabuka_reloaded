@@ -36,17 +36,54 @@ static int16_t saturate_modifier(int64_t value) {
 }
 
 /* ── Sparse modifier tables (see include/rabuka.h) ──────────────────────
-   Open addressing with linear probing and backward-shift deletion. Keys are
-   stored as key+1 (0 = empty), so a zeroed RbMods is already a valid empty
-   set of tables. */
+   Dynamic open addressing with linear probing and backward-shift deletion.
+   Keys are stored as key+1 (0 = empty), so a zeroed RbMods is a valid empty
+   set of tables. Capacity is always a power of two (0 or >= 8); `n` never
+   exceeds cap/2 after an insert, so a probe chain always meets an empty slot.
+   Growth rehashes into a fresh calloc'd slot array; allocation failure is
+   reported loudly (never a silent drop). */
+#define RB_MODMAP_INIT_CAP 8u
+#define RB_MODMAP_MAX_CAP  (1u << 30)
+
+static unsigned rb_map_bits(uint32_t cap) {
+    unsigned bits = 0;
+    while (((uint32_t)1 << bits) < cap) bits++;
+    return bits;
+}
+
 static unsigned rb_sparse_hash(int key, unsigned bits) {
     uint32_t x = (uint32_t)(key + 1) * 2654435761u;
     return x >> (32 - bits);
 }
 
+static void rb_map_oom(const char *kind, uint32_t cap, size_t slot_size) {
+    fprintf(stderr, "[ALLOC_FAIL] %s grow slots=%u bytes=%zu\n",
+            kind, (unsigned)cap, (size_t)cap * slot_size);
+    abort();
+}
+
+static void rb_modmap_grow(RbModMap *m, uint32_t newcap) {
+    RbModMapSlot *ns = (RbModMapSlot *)calloc((size_t)newcap, sizeof *ns);
+    if (!ns) rb_map_oom("RbModMap", newcap, sizeof *ns);
+    unsigned nbits = rb_map_bits(newcap);
+    uint32_t mask = newcap - 1;
+    for (uint32_t i = 0; i < m->cap; i++) {
+        uint16_t k1 = m->s[i].k1;
+        if (!k1) continue;
+        unsigned j = rb_sparse_hash((int)k1 - 1, nbits);
+        while (ns[j].k1) j = (j + 1) & mask;
+        ns[j] = m->s[i];
+    }
+    free(m->s);
+    m->s = ns;
+    m->cap = newcap;
+}
+
 static int rb_modmap_index(const RbModMap *m, int key) {
-    unsigned mask = RB_MODMAP_CAP - 1;
-    unsigned i = rb_sparse_hash(key, RB_MODMAP_BITS);
+    if (!m || m->cap == 0 || !m->s) return -1;
+    unsigned mask = m->cap - 1;
+    unsigned nbits = rb_map_bits(m->cap);
+    unsigned i = rb_sparse_hash(key, nbits);
     uint16_t k1 = (uint16_t)(key + 1);
     for (;;) {
         uint16_t s = m->s[i].k1;
@@ -57,27 +94,30 @@ static int rb_modmap_index(const RbModMap *m, int key) {
 }
 
 RbModifierEntry *rb_modmap_ref(RbModMap *m, int key) {
-    if (key < 0 || key >= 32767) return NULL;
-    unsigned mask = RB_MODMAP_CAP - 1;
-    unsigned i = rb_sparse_hash(key, RB_MODMAP_BITS);
-    uint16_t k1 = (uint16_t)(key + 1);
-    for (;;) {
-        uint16_t s = m->s[i].k1;
-        if (s == 0) {
-            if (m->n >= RB_MODMAP_CAP - 1) {
-                fprintf(stderr, "FATAL: RbModMap full (cap %u, key %d)\n",
-                        (unsigned)RB_MODMAP_CAP, key);
-                abort();
-            }
-            m->s[i].k1 = k1;
-            m->s[i].e.set = 0;
-            m->s[i].e.add = 0;
-            m->n++;
-            return &m->s[i].e;
+    if (!m || key < 0 || key >= 32767) return NULL;
+    if (m->cap) {
+        int idx = rb_modmap_index(m, key);
+        if (idx >= 0) return &m->s[idx].e;
+        if ((uint64_t)m->n + 1 > (uint64_t)m->cap / 2) {
+            if (m->cap >= RB_MODMAP_MAX_CAP) rb_map_oom("RbModMap", m->cap, sizeof *m->s);
+            rb_modmap_grow(m, m->cap * 2);
         }
-        if (s == k1) return &m->s[i].e;
+    } else {
+        rb_modmap_grow(m, RB_MODMAP_INIT_CAP);
+    }
+    unsigned mask = m->cap - 1;
+    unsigned nbits = rb_map_bits(m->cap);
+    uint16_t k1 = (uint16_t)(key + 1);
+    unsigned i = rb_sparse_hash(key, nbits);
+    while (m->s[i].k1) {
+        if (m->s[i].k1 == k1) return &m->s[i].e;
         i = (i + 1) & mask;
     }
+    m->s[i].k1 = k1;
+    m->s[i].e.set = 0;
+    m->s[i].e.add = 0;
+    m->n++;
+    return &m->s[i].e;
 }
 
 const RbModifierEntry *rb_modmap_get(const RbModMap *m, int key) {
@@ -87,10 +127,11 @@ const RbModifierEntry *rb_modmap_get(const RbModMap *m, int key) {
 }
 
 void rb_modmap_clear_key(RbModMap *m, int key) {
-    if (key < 0 || key >= 32767) return;
+    if (!m || key < 0 || key >= 32767 || m->cap == 0) return;
     int idx = rb_modmap_index(m, key);
     if (idx < 0) return;
-    unsigned mask = RB_MODMAP_CAP - 1;
+    unsigned mask = m->cap - 1;
+    unsigned nbits = rb_map_bits(m->cap);
     unsigned i = (unsigned)idx;
     for (;;) {
         m->s[i].k1 = 0;
@@ -99,7 +140,7 @@ void rb_modmap_clear_key(RbModMap *m, int key) {
             j = (j + 1) & mask;
             uint16_t k1 = m->s[j].k1;
             if (k1 == 0) { m->n--; return; }
-            unsigned home = rb_sparse_hash((int)k1 - 1, RB_MODMAP_BITS);
+            unsigned home = rb_sparse_hash((int)k1 - 1, nbits);
             if (((j - home) & mask) < ((j - i) & mask)) continue;
             m->s[i] = m->s[j];
             i = j;
@@ -109,12 +150,63 @@ void rb_modmap_clear_key(RbModMap *m, int key) {
 }
 
 void rb_modmap_clear(RbModMap *m) {
-    memset(m, 0, sizeof(*m));
+    if (!m) return;
+    /* Keeps the slot array for reuse; entries become empty. */
+    if (m->s && m->cap) memset(m->s, 0, (size_t)m->cap * sizeof *m->s);
+    m->n = 0;
+}
+
+void rb_modmap_free(RbModMap *m) {
+    if (!m) return;
+    free(m->s);
+    m->s = NULL;
+    m->n = 0;
+    m->cap = 0;
+}
+
+void rb_modmap_foreach(const RbModMap *m, RbModMapVisitFn fn, void *ctx) {
+    if (!m || !m->s || !fn) return;
+    for (uint32_t i = 0; i < m->cap; i++) {
+        uint16_t k1 = m->s[i].k1;
+        if (!k1) continue;
+        fn((int)k1 - 1, &m->s[i].e, ctx);
+    }
+}
+
+void rb_modmap_copy(RbModMap *dst, const RbModMap *src) {
+    if (!dst) return;
+    dst->s = NULL; dst->n = 0; dst->cap = 0;
+    if (!src || !src->s || src->cap == 0) return;
+    RbModMapSlot *ns = (RbModMapSlot *)calloc((size_t)src->cap, sizeof *ns);
+    if (!ns) rb_map_oom("RbModMap(copy)", src->cap, sizeof *ns);
+    memcpy(ns, src->s, (size_t)src->cap * sizeof *ns);
+    dst->s = ns;
+    dst->n = src->n;
+    dst->cap = src->cap;
+}
+
+static void rb_si16_grow(RbSparseI16 *m, uint32_t newcap) {
+    RbSi16Slot *ns = (RbSi16Slot *)calloc((size_t)newcap, sizeof *ns);
+    if (!ns) rb_map_oom("RbSparseI16", newcap, sizeof *ns);
+    unsigned nbits = rb_map_bits(newcap);
+    uint32_t mask = newcap - 1;
+    for (uint32_t i = 0; i < m->cap; i++) {
+        uint16_t k1 = m->s[i].k1;
+        if (!k1) continue;
+        unsigned j = rb_sparse_hash((int)k1 - 1, nbits);
+        while (ns[j].k1) j = (j + 1) & mask;
+        ns[j] = m->s[i];
+    }
+    free(m->s);
+    m->s = ns;
+    m->cap = newcap;
 }
 
 static int rb_si16_index(const RbSparseI16 *m, int key) {
-    unsigned mask = RB_SI16_CAP - 1;
-    unsigned i = rb_sparse_hash(key, RB_SI16_BITS);
+    if (!m || m->cap == 0 || !m->s) return -1;
+    unsigned mask = m->cap - 1;
+    unsigned nbits = rb_map_bits(m->cap);
+    unsigned i = rb_sparse_hash(key, nbits);
     uint16_t k1 = (uint16_t)(key + 1);
     for (;;) {
         uint16_t s = m->s[i].k1;
@@ -131,48 +223,47 @@ int16_t rb_si16_get(const RbSparseI16 *m, int key, int16_t def) {
 }
 
 void rb_si16_set(RbSparseI16 *m, int key, int16_t val, int16_t def) {
-    if (key < 0 || key >= 32767) return;
-    unsigned mask = RB_SI16_CAP - 1;
-    unsigned i = rb_sparse_hash(key, RB_SI16_BITS);
-    uint16_t k1 = (uint16_t)(key + 1);
-    for (;;) {
-        uint16_t s = m->s[i].k1;
-        if (s == 0) {
-            if (val == def) return; /* default is the absent value */
-            if (m->n >= RB_SI16_CAP - 1) {
-                fprintf(stderr, "FATAL: RbSparseI16 full (cap %u, key %d)\n",
-                        (unsigned)RB_SI16_CAP, key);
-                abort();
-            }
-            m->s[i].k1 = k1;
-            m->s[i].val = val;
-            m->n++;
-            return;
-        }
-        if (s == k1) {
-            if (val == def) {
-                /* erase with backward shift */
-                unsigned hole = i;
+    if (!m || key < 0 || key >= 32767) return;
+    int idx = rb_si16_index(m, key);
+    if (idx >= 0) {
+        if (val == def) {
+            /* erase with backward shift */
+            unsigned mask = m->cap - 1;
+            unsigned nbits = rb_map_bits(m->cap);
+            unsigned hole = (unsigned)idx;
+            for (;;) {
+                m->s[hole].k1 = 0;
+                unsigned j = hole;
                 for (;;) {
-                    m->s[hole].k1 = 0;
-                    unsigned j = hole;
-                    for (;;) {
-                        j = (j + 1) & mask;
-                        uint16_t jk = m->s[j].k1;
-                        if (jk == 0) { m->n--; return; }
-                        unsigned home = rb_sparse_hash((int)jk - 1, RB_SI16_BITS);
-                        if (((j - home) & mask) < ((j - hole) & mask)) continue;
-                        m->s[hole] = m->s[j];
-                        hole = j;
-                        break;
-                    }
+                    j = (j + 1) & mask;
+                    uint16_t jk = m->s[j].k1;
+                    if (jk == 0) { m->n--; return; }
+                    unsigned home = rb_sparse_hash((int)jk - 1, nbits);
+                    if (((j - home) & mask) < ((j - hole) & mask)) continue;
+                    m->s[hole] = m->s[j];
+                    hole = j;
+                    break;
                 }
             }
-            m->s[i].val = val;
-            return;
         }
-        i = (i + 1) & mask;
+        m->s[idx].val = val;
+        return;
     }
+    if (val == def) return; /* default is the absent value */
+    if (!m->cap) {
+        rb_si16_grow(m, RB_MODMAP_INIT_CAP);
+    } else if ((uint64_t)m->n + 1 > (uint64_t)m->cap / 2) {
+        if (m->cap >= RB_MODMAP_MAX_CAP) rb_map_oom("RbSparseI16", m->cap, sizeof *m->s);
+        rb_si16_grow(m, m->cap * 2);
+    }
+    unsigned mask = m->cap - 1;
+    unsigned nbits = rb_map_bits(m->cap);
+    uint16_t k1 = (uint16_t)(key + 1);
+    unsigned i = rb_sparse_hash(key, nbits);
+    while (m->s[i].k1) i = (i + 1) & mask;
+    m->s[i].k1 = k1;
+    m->s[i].val = val;
+    m->n++;
 }
 
 void rb_si16_add(RbSparseI16 *m, int key, int delta, int16_t def) {
@@ -181,10 +272,11 @@ void rb_si16_add(RbSparseI16 *m, int key, int delta, int16_t def) {
 }
 
 void rb_si16_clear_key(RbSparseI16 *m, int key) {
-    if (key < 0 || key >= 32767) return;
+    if (!m || key < 0 || key >= 32767 || m->cap == 0) return;
     int idx = rb_si16_index(m, key);
     if (idx < 0) return;
-    unsigned mask = RB_SI16_CAP - 1;
+    unsigned mask = m->cap - 1;
+    unsigned nbits = rb_map_bits(m->cap);
     unsigned i = (unsigned)idx;
     for (;;) {
         m->s[i].k1 = 0;
@@ -193,7 +285,7 @@ void rb_si16_clear_key(RbSparseI16 *m, int key) {
             j = (j + 1) & mask;
             uint16_t k1 = m->s[j].k1;
             if (k1 == 0) { m->n--; return; }
-            unsigned home = rb_sparse_hash((int)k1 - 1, RB_SI16_BITS);
+            unsigned home = rb_sparse_hash((int)k1 - 1, nbits);
             if (((j - home) & mask) < ((j - i) & mask)) continue;
             m->s[i] = m->s[j];
             i = j;
@@ -203,14 +295,47 @@ void rb_si16_clear_key(RbSparseI16 *m, int key) {
 }
 
 void rb_si16_clear(RbSparseI16 *m) {
-    memset(m, 0, sizeof(*m));
+    if (!m) return;
+    if (m->s && m->cap) memset(m->s, 0, (size_t)m->cap * sizeof *m->s);
+    m->n = 0;
+}
+
+void rb_si16_free(RbSparseI16 *m) {
+    if (!m) return;
+    free(m->s);
+    m->s = NULL;
+    m->n = 0;
+    m->cap = 0;
+}
+
+void rb_si16_foreach(const RbSparseI16 *m, RbSi16VisitFn fn, void *ctx) {
+    if (!m || !m->s || !fn) return;
+    for (uint32_t i = 0; i < m->cap; i++) {
+        uint16_t k1 = m->s[i].k1;
+        if (!k1) continue;
+        fn((int)k1 - 1, m->s[i].val, ctx);
+    }
+}
+
+void rb_si16_copy(RbSparseI16 *dst, const RbSparseI16 *src) {
+    if (!dst) return;
+    dst->s = NULL; dst->n = 0; dst->cap = 0;
+    if (!src || !src->s || src->cap == 0) return;
+    RbSi16Slot *ns = (RbSi16Slot *)calloc((size_t)src->cap, sizeof *ns);
+    if (!ns) rb_map_oom("RbSparseI16(copy)", src->cap, sizeof *ns);
+    memcpy(ns, src->s, (size_t)src->cap * sizeof *ns);
+    dst->s = ns;
+    dst->n = src->n;
+    dst->cap = src->cap;
 }
 
 void rb_mods_init(RbMods *m) {
-    /* Sparse tables are empty when zeroed (slot.k1 == 0) and per-map defaults
-       (-1 for heart_copy / heart_multiplier / blade_type / heart_color_override,
-       2 for heart_multiplier_amt) are supplied by rb_si16_get, so a zeroed
-       RbMods is already the initialized state. */
+    /* A zeroed RbMods is the initialized empty state (all sparse tables are
+       empty and per-map defaults -1 for heart_copy / heart_multiplier /
+       blade_type / heart_color_override, 2 for heart_multiplier_amt are
+       supplied by rb_si16_get). Callers re-initialising an existing RbMods
+       must call rb_mods_free first: this zeroes the table pointers without
+       reading them, because callers may pass fresh stack storage. */
     memset(m, 0, sizeof(*m));
     m->last_recolour_target_card = -1;
     m->n_trace = 0;
@@ -218,6 +343,54 @@ void rb_mods_init(RbMods *m) {
     m->p2_constant_total_score_bonus = 0;
     m->p1_success_zone_score_ref_bonus = 0;
     m->p2_success_zone_score_ref_bonus = 0;
+}
+
+void rb_mods_free(RbMods *m) {
+    if (!m) return;
+    rb_modmap_free(&m->blade);
+    rb_modmap_free(&m->heart);
+    rb_modmap_free(&m->need_heart);
+    rb_modmap_free(&m->score);
+    rb_modmap_free(&m->cost);
+    rb_si16_free(&m->constant_blade);
+    rb_si16_free(&m->constant_score);
+    rb_si16_free(&m->constant_cost);
+    rb_si16_free(&m->success_zone_blade_bonuses);
+    rb_si16_free(&m->success_zone_heart_bonuses);
+    rb_si16_free(&m->success_zone_score_bonuses);
+    rb_si16_free(&m->constant_heart);
+    rb_si16_free(&m->constant_need_heart);
+    rb_si16_free(&m->heart_copy);
+    rb_si16_free(&m->heart_multiplier);
+    rb_si16_free(&m->heart_multiplier_amt);
+    rb_si16_free(&m->blade_type);
+    rb_si16_free(&m->heart_color_override);
+    rb_si16_free(&m->heart_override_count);
+}
+
+void rb_mods_copy(RbMods *dst, const RbMods *src) {
+    if (!dst || !src || dst == src) return;
+    *dst = *src;
+    /* Replace the aliased table pointers with independent deep copies. */
+    rb_modmap_copy(&dst->blade, &src->blade);
+    rb_modmap_copy(&dst->heart, &src->heart);
+    rb_modmap_copy(&dst->need_heart, &src->need_heart);
+    rb_modmap_copy(&dst->score, &src->score);
+    rb_modmap_copy(&dst->cost, &src->cost);
+    rb_si16_copy(&dst->constant_blade, &src->constant_blade);
+    rb_si16_copy(&dst->constant_score, &src->constant_score);
+    rb_si16_copy(&dst->constant_cost, &src->constant_cost);
+    rb_si16_copy(&dst->success_zone_blade_bonuses, &src->success_zone_blade_bonuses);
+    rb_si16_copy(&dst->success_zone_heart_bonuses, &src->success_zone_heart_bonuses);
+    rb_si16_copy(&dst->success_zone_score_bonuses, &src->success_zone_score_bonuses);
+    rb_si16_copy(&dst->constant_heart, &src->constant_heart);
+    rb_si16_copy(&dst->constant_need_heart, &src->constant_need_heart);
+    rb_si16_copy(&dst->heart_copy, &src->heart_copy);
+    rb_si16_copy(&dst->heart_multiplier, &src->heart_multiplier);
+    rb_si16_copy(&dst->heart_multiplier_amt, &src->heart_multiplier_amt);
+    rb_si16_copy(&dst->blade_type, &src->blade_type);
+    rb_si16_copy(&dst->heart_color_override, &src->heart_color_override);
+    rb_si16_copy(&dst->heart_override_count, &src->heart_override_count);
 }
 
 void rb_mods_clear_card(RbMods *m, int cid) {
@@ -2221,9 +2394,18 @@ static int cost_scan_board(GameState *g, RbSparseI16 *expected_add,
    so seed that ledger with exactly the constant share the current board
    produces. Seeding from committed totals instead would mistake one-shot cost
    modifiers for constants and erase them on the first recalc. */
+struct seed_cost_ctx { GameState *g; };
+
+static void seed_constant_cost_visit(int cid, int16_t val, void *vctx) {
+    struct seed_cost_ctx *c = (struct seed_cost_ctx *)vctx;
+    if (rb_mods_get_cost(&c->g->mods, cid) != val) return;
+    if (rb_mods_get_cost_set(&c->g->mods, cid) != 0) return;
+    rb_si16_set(&c->g->mods.constant_cost, cid, val, 0);
+}
+
 void rb_seed_constant_cost_ledger(GameState *g) {
     if (!g) return;
-    RbSparseI16 expected_add, expected_set;
+    RbSparseI16 expected_add = {0}, expected_set = {0};
     cost_scan_board(g, &expected_add, &expected_set);
     rb_si16_clear(&g->mods.constant_cost);
     /* Only claim constant ownership where the imported committed total is
@@ -2231,40 +2413,50 @@ void rb_seed_constant_cost_ledger(GameState *g) {
        state also carries a one-shot/temporary cost delta that Rust's
        constant_cost ledger does not own; seeding such a card would make the
        next rb_recalc_constants() withdraw the temporary part with it. */
-    for (unsigned i = 0; i < RB_SI16_CAP; i++) {
-        uint16_t k1 = expected_add.s[i].k1;
-        if (!k1) continue;
-        int cid = (int)(k1 - 1);
-        if (rb_mods_get_cost(&g->mods, cid) != expected_add.s[i].val) continue;
-        if (rb_mods_get_cost_set(&g->mods, cid) != 0) continue;
-        rb_si16_set(&g->mods.constant_cost, cid, expected_add.s[i].val, 0);
-    }
+    struct seed_cost_ctx ctx = { g };
+    rb_si16_foreach(&expected_add, seed_constant_cost_visit, &ctx);
+    rb_si16_free(&expected_add);
+    rb_si16_free(&expected_set);
+}
+
+struct cid_collect_ctx { int16_t *cids; int *nc; };
+
+static void collect_si16_cid(int key, int16_t val, void *vctx) {
+    (void)val;
+    struct cid_collect_ctx *cc = (struct cid_collect_ctx *)vctx;
+    for (int k = 0; k < *cc->nc; k++)
+        if (cc->cids[k] == (int16_t)key) return;
+    cc->cids[(*cc->nc)++] = (int16_t)key;
+}
+
+static void collect_modmap_cid(int key, const RbModifierEntry *e, void *vctx) {
+    (void)e;
+    struct cid_collect_ctx *cc = (struct cid_collect_ctx *)vctx;
+    for (int k = 0; k < *cc->nc; k++)
+        if (cc->cids[k] == (int16_t)key) return;
+    cc->cids[(*cc->nc)++] = (int16_t)key;
 }
 
 void rb_recalculate_constant_cost_modifiers(GameState *g) {
     if (!g) return;
 
-    /* Sparse maps (2 x 132 B = 264 B on stack, 0 B .bss; replaced two 8 KB
-       [RB_MAX_CARD_IDS] arrays and two 4,096-entry scans). */
-    RbSparseI16 expected_add, expected_set;
+    /* Sparse maps on the stack (zero-initialised, heap-grown, freed below). */
+    RbSparseI16 expected_add = {0}, expected_set = {0};
     int has_any_host = cost_scan_board(g, &expected_add, &expected_set);
-    if (!has_any_host && g->mods.constant_cost.n == 0 && g->mods.cost.n == 0)
+    if (!has_any_host && g->mods.constant_cost.n == 0 && g->mods.cost.n == 0) {
+        rb_si16_free(&expected_add);
+        rb_si16_free(&expected_set);
         return;
+    }
 
     if (expected_add.n || g->mods.constant_cost.n) {
-        int16_t cids[RB_SI16_CAP * 2];
+        size_t max_cids = (size_t)g->mods.constant_cost.n + (size_t)expected_add.n;
+        int16_t *cids = max_cids ? (int16_t *)malloc(max_cids * sizeof *cids) : NULL;
+        if (max_cids && !cids) rb_map_oom("cost-cids(add)", 0, max_cids * sizeof *cids);
         int nc = 0;
-        for (unsigned i = 0; i < RB_SI16_CAP; i++) {
-            if (g->mods.constant_cost.s[i].k1)
-                cids[nc++] = (int16_t)(g->mods.constant_cost.s[i].k1 - 1);
-        }
-        for (unsigned i = 0; i < RB_SI16_CAP; i++) {
-            if (!expected_add.s[i].k1) continue;
-            int16_t cid = (int16_t)(expected_add.s[i].k1 - 1);
-            int dup = 0;
-            for (int k = 0; k < nc; k++) if (cids[k] == cid) { dup = 1; break; }
-            if (!dup) cids[nc++] = cid;
-        }
+        struct cid_collect_ctx cc = { cids, &nc };
+        rb_si16_foreach(&g->mods.constant_cost, collect_si16_cid, &cc);
+        rb_si16_foreach(&expected_add, collect_si16_cid, &cc);
         for (int k = 0; k < nc; k++) {
             int cid = cids[k];
             int old_add = rb_si16_get(&g->mods.constant_cost, cid, 0);
@@ -2274,22 +2466,17 @@ void rb_recalculate_constant_cost_modifiers(GameState *g) {
             if (new_add) rb_mods_add_cost(&g->mods, cid, new_add);
             rb_si16_set(&g->mods.constant_cost, cid, (int16_t)new_add, 0);
         }
+        free(cids);
     }
 
     if (expected_set.n || g->mods.cost.n) {
-        int16_t cids[RB_SI16_CAP + RB_MODMAP_CAP];
+        size_t max_cids = (size_t)g->mods.cost.n + (size_t)expected_set.n;
+        int16_t *cids = max_cids ? (int16_t *)malloc(max_cids * sizeof *cids) : NULL;
+        if (max_cids && !cids) rb_map_oom("cost-cids(set)", 0, max_cids * sizeof *cids);
         int nc = 0;
-        for (unsigned i = 0; i < RB_SI16_CAP; i++) {
-            if (expected_set.s[i].k1)
-                cids[nc++] = (int16_t)(expected_set.s[i].k1 - 1);
-        }
-        for (unsigned i = 0; i < RB_MODMAP_CAP; i++) {
-            if (!g->mods.cost.s[i].k1) continue;
-            int16_t cid = (int16_t)(g->mods.cost.s[i].k1 - 1);
-            int dup = 0;
-            for (int k = 0; k < nc; k++) if (cids[k] == cid) { dup = 1; break; }
-            if (!dup) cids[nc++] = cid;
-        }
+        struct cid_collect_ctx cc = { cids, &nc };
+        rb_si16_foreach(&expected_set, collect_si16_cid, &cc);
+        rb_modmap_foreach(&g->mods.cost, collect_modmap_cid, &cc);
         for (int k = 0; k < nc; k++) {
             int cid = cids[k];
             int16_t sv = rb_si16_get(&expected_set, cid, 0);
@@ -2299,7 +2486,10 @@ void rb_recalculate_constant_cost_modifiers(GameState *g) {
                 rb_mods_clear_cost_set(&g->mods, cid);
             }
         }
+        free(cids);
     }
+    rb_si16_free(&expected_add);
+    rb_si16_free(&expected_set);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -2630,6 +2820,23 @@ static void sz_apply_effect(GameState *g, int cid, int player_idx,
  * p1/p2_constant_total_score_bonus (triggers.c:1565-1566), because the live_total
  * arm ADDS to those fields and Rust's equivalent runs after
  * commit_constant_results (modifiers.rs:1375 -> :1398). */
+struct sz_withdraw_ctx { GameState *g; };
+
+static void sz_withdraw_blade(int key, int16_t b, void *vctx) {
+    struct sz_withdraw_ctx *c = (struct sz_withdraw_ctx *)vctx;
+    if (b) rb_mods_remove_blade(&c->g->mods, key, b);
+}
+
+static void sz_withdraw_score(int key, int16_t v, void *vctx) {
+    struct sz_withdraw_ctx *c = (struct sz_withdraw_ctx *)vctx;
+    if (v) rb_mods_remove_score(&c->g->mods, key, v);
+}
+
+static void sz_withdraw_heart(int key, int16_t h, void *vctx) {
+    struct sz_withdraw_ctx *c = (struct sz_withdraw_ctx *)vctx;
+    if (h) rb_mods_remove_heart(&c->g->mods, key / 8, key % 8, h);
+}
+
 void rb_evaluate_success_zone_constant_modifiers(GameState *g) {
     if (!g) return;
 
@@ -2637,27 +2844,12 @@ void rb_evaluate_success_zone_constant_modifiers(GameState *g) {
        Rust core::mem::take's each ledger and withdraws through the matching
        remove_*_modifier. In C, "present in the map" is "the entry is non-zero",
        so a zero entry needs no withdrawal -- add/remove of 0 are no-ops anyway. */
-    for (unsigned si = 0; si < RB_SI16_CAP; si++) {
-        uint16_t k1 = g->mods.success_zone_blade_bonuses.s[si].k1;
-        if (!k1) continue;
-        int16_t b = g->mods.success_zone_blade_bonuses.s[si].val;
-        if (b) rb_mods_remove_blade(&g->mods, (int)k1 - 1, b);
-    }
+    struct sz_withdraw_ctx wctx = { g };
+    rb_si16_foreach(&g->mods.success_zone_blade_bonuses, sz_withdraw_blade, &wctx);
     rb_si16_clear(&g->mods.success_zone_blade_bonuses);
-    for (unsigned si = 0; si < RB_SI16_CAP; si++) {
-        uint16_t k1 = g->mods.success_zone_score_bonuses.s[si].k1;
-        if (!k1) continue;
-        int16_t v = g->mods.success_zone_score_bonuses.s[si].val;
-        if (v) rb_mods_remove_score(&g->mods, (int)k1 - 1, v);
-    }
+    rb_si16_foreach(&g->mods.success_zone_score_bonuses, sz_withdraw_score, &wctx);
     rb_si16_clear(&g->mods.success_zone_score_bonuses);
-    for (unsigned si = 0; si < RB_SI16_CAP; si++) {
-        uint16_t k1 = g->mods.success_zone_heart_bonuses.s[si].k1;
-        if (!k1) continue;
-        int16_t h = g->mods.success_zone_heart_bonuses.s[si].val;
-        int key = (int)k1 - 1;
-        if (h) rb_mods_remove_heart(&g->mods, key / 8, key % 8, h);
-    }
+    rb_si16_foreach(&g->mods.success_zone_heart_bonuses, sz_withdraw_heart, &wctx);
     rb_si16_clear(&g->mods.success_zone_heart_bonuses);
 
     /* ── Collect the entries up front ── modifiers.rs:2231-2257.
@@ -2903,7 +3095,15 @@ void rb_restore_performance_need_heart_modifiers(GameState *g) {
    hold: the modifier tables and g->gained_card_abilities[]. constant_gained_
    abilities, gained_abilities and gained_ability_sources have no C field — see
    the field-addition request in the report. */
-void rb_web_state_created(GameState *g) { rb_mods_init(&g->mods); }
+void rb_web_state_created(GameState *g) {
+    if (!g) return;
+    /* Re-arm may run over a previously used state: release old owned table
+       storage before zeroing (safe on a freshly calloc'd state: s == NULL). */
+    rb_mods_free(&g->mods);
+    rb_si16_free(&g->live_pre_score[0]);
+    rb_si16_free(&g->live_pre_score[1]);
+    rb_mods_init(&g->mods);
+}
 
 void rb_on_cards_left_zones(GameState *g, int card_id) {
     if (!g || card_id < 0 || card_id >= RB_MAX_CARD_IDS) return;

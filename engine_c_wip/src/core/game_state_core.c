@@ -1493,6 +1493,10 @@ void rb_game_destroy(GameState *g) {
                          &g->cap_prohibition);
     prohibition_free_all(&g->prohibition_effects, &g->n_prohibition_effects,
                          &g->cap_prohibition_effects);
+    /* Owned sparse modifier tables. */
+    rb_mods_free(&g->mods);
+    rb_si16_free(&g->live_pre_score[0]);
+    rb_si16_free(&g->live_pre_score[1]);
     if (g->rule_log) rb_free(g->rule_log);
     g->rule_log = NULL;
     g->n_rule_log = 0;

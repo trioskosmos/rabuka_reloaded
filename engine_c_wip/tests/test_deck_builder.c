@@ -64,6 +64,7 @@ static void test_builds_unique_copies_and_fills_energy(void)
     rb_mods_add_score(&mods, deck.main_cards[0], 3);
     CHECK_EQ(rb_mods_get_score(&mods, deck.main_cards[0]), 3, "copy modifier applies to selected copy");
     CHECK_EQ(rb_mods_get_score(&mods, deck.main_cards[1]), 0, "copy modifier does not leak to sibling");
+    rb_mods_free(&mods);
 }
 
 static void test_rejects_invalid_and_non_energy_inputs(void)

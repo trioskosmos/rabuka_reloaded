@@ -393,63 +393,48 @@ static inline int rb_modifier_total(RbModifierEntry e) { return (int)e.set + (in
 
 /* ── Sparse card-keyed modifier tables ──
    Rust's GameModifiers keys every modifier map by card id in a HashMap
-   (game_modifiers.rs:271-288). The C port mirrored that with dense
-   [RB_MAX_CARD_IDS] / [RB_MAX_CARD_IDS][8] arrays, which was 594 KB of
-   GameState (69% of the whole struct) for data that only ever holds the
-   handful of cards currently carrying a modifier. These fixed-capacity
-   open-addressed tables keep O(1) lookup and store only live entries.
+   (game_modifiers.rs:271-288). The C port mirrors that with owned, dynamically
+   grown open-addressed tables (no fixed capacity, no overflow drop).
 
-   Encoding: slot.k1 = key + 1, with 0 meaning EMPTY. Every byte of a
-   zeroed struct is therefore a valid empty table, so GameState's
-   memset-0 initialization and every `RbMods m = {0}` keep working.
-   Key is card_id for scalar maps and card_id*8 + color for per-color
-   maps (max 4095*8+7 = 32767, so key+1 fits uint16_t).
+   Encoding: slot.k1 = key + 1, with 0 meaning EMPTY. Every zeroed struct is a
+   valid empty table (s == NULL, n == 0, cap == 0), so a fresh/zeroed RbMods is
+   already initialized. Key is card_id for scalar maps and card_id*8 + color for
+   per-color maps (valid keys 0..32766, so key+1 fits uint16_t).
 
-   Deletion uses backward-shift (no tombstones), so clear_card never
-   degrades probe chains over a long match. Capacity is a hard bound:
-   overflow aborts loudly in rb_modmap_ref/rb_si16_set rather than
-   silently dropping a modifier.
+   Storage: `s` is heap-owned by the table. Capacity is a power of two and
+   doubles when n + 1 would exceed cap/2 (load factor <= 50%). Deletion uses
+   backward-shift (no tombstones). Allocation failure aborts loudly
+   ([ALLOC_FAIL]); there is no silent or capacity drop.
 
-   Sizing (2026-12-23): measured peak occupancy across the whole gate + soak
-   corpus is 6 entries in any RbModMap and 12 in any RbSparseI16 (a board has
-   at most 3 stage + 3 live + 3 success cards, plus the odd hand/deck watcher),
-   RbSparseI16 uses 32 (2^5, 37.5% load, >2.5x the peak). RbModMap was lowered
-   to 16 slots (2^4) alongside it from 64, based on the short-trace gate + soak
-   corpus (peak 6). Long AI-vs-AI matches (tests/test_match_soak.c, 32 matches)
-   exceed that: a single 始まりは君の空 (PL!SP-sd2-023-P) modify_required_hearts
-   sub-action sets 4 heart colors on 4 cards and drove need_heart to >=15 keys,
-   aborting with `FATAL: RbModMap full (cap 16, key 25062)`. 32 slots (2^5,
-   max 31 keys) restores headroom for full matches at +480 B of GameState;
-   re-measure before lowering it again. (It was 128 slots for both; a later
-   sweep re-measured need_heart at 10 on short traces.) */
-#ifndef RB_MODMAP_BITS
-#define RB_MODMAP_BITS 5
-#endif
-#define RB_MODMAP_CAP (1u << RB_MODMAP_BITS)
-#ifndef RB_SI16_BITS
-#define RB_SI16_BITS 5
-#endif
-#define RB_SI16_CAP (1u << RB_SI16_BITS)
-#if ((RB_MODMAP_CAP & (RB_MODMAP_CAP - 1)) != 0) || (RB_MODMAP_CAP > 32768)
-#error "RB_MODMAP_BITS must give a power-of-two capacity <= 32768"
-#endif
-#if ((RB_SI16_CAP & (RB_SI16_CAP - 1)) != 0) || (RB_SI16_CAP > 32768)
-#error "RB_SI16_BITS must give a power-of-two capacity <= 32768"
-#endif
+   OWNERSHIP: these tables are NOT trivially copyable values. rb_modmap_clear /
+   rb_si16_clear reset entries in place while keeping the allocation for reuse;
+   rb_modmap_free / rb_si16_free (and rb_mods_free / rb_game_destroy) release
+   the heap array and zero the struct. A shallow struct copy would alias the
+   slot array -- use the copy helpers if a value copy is ever needed. */
 typedef struct { uint16_t k1; RbModifierEntry e; } RbModMapSlot;
-typedef struct { RbModMapSlot s[RB_MODMAP_CAP]; uint16_t n; } RbModMap;
+typedef struct { RbModMapSlot *s; uint32_t n; uint32_t cap; } RbModMap;
 typedef struct { uint16_t k1; int16_t val; } RbSi16Slot;
-typedef struct { RbSi16Slot s[RB_SI16_CAP]; uint16_t n; } RbSparseI16;
+typedef struct { RbSi16Slot *s; uint32_t n; uint32_t cap; } RbSparseI16;
 
 RbModifierEntry *rb_modmap_ref(RbModMap *m, int key);
 const RbModifierEntry *rb_modmap_get(const RbModMap *m, int key);
 void rb_modmap_clear_key(RbModMap *m, int key);
 void rb_modmap_clear(RbModMap *m);
+void rb_modmap_free(RbModMap *m);
+/* Visits every live entry in slot order. The callback must not mutate the
+   iterated map itself (mutating other maps / reading is fine). */
+typedef void (*RbModMapVisitFn)(int key, const RbModifierEntry *e, void *ctx);
+void rb_modmap_foreach(const RbModMap *m, RbModMapVisitFn fn, void *ctx);
 int16_t rb_si16_get(const RbSparseI16 *m, int key, int16_t def);
 void rb_si16_set(RbSparseI16 *m, int key, int16_t val, int16_t def);
 void rb_si16_add(RbSparseI16 *m, int key, int delta, int16_t def);
 void rb_si16_clear_key(RbSparseI16 *m, int key);
 void rb_si16_clear(RbSparseI16 *m);
+void rb_si16_free(RbSparseI16 *m);
+typedef void (*RbSi16VisitFn)(int key, int16_t val, void *ctx);
+/* Visits every live entry in slot order. Same no-mutate contract as
+   rb_modmap_foreach. */
+void rb_si16_foreach(const RbSparseI16 *m, RbSi16VisitFn fn, void *ctx);
 static inline int rb_modkey2(int cid, int color) { return cid * 8 + color; }
 static inline RbModifierEntry rb_modmap_val(const RbModMap *m, int key) {
     const RbModifierEntry *e = rb_modmap_get(m, key);
@@ -655,6 +640,11 @@ static inline void rb_mods_delayed_set(RbMods *m, int cid, int v) {
 }
 
 void rb_mods_init(RbMods *m);
+void rb_mods_free(RbMods *m);
+/* Deep copy into a fresh/freed destination. */
+void rb_modmap_copy(RbModMap *dst, const RbModMap *src);
+void rb_si16_copy(RbSparseI16 *dst, const RbSparseI16 *src);
+void rb_mods_copy(RbMods *dst, const RbMods *src);
 void rb_mods_clear_card(RbMods *m, int card_id);
 int  rb_mods_get_blade(RbMods *m, int card_id);
 void rb_mods_add_blade(RbMods *m, int card_id, int delta);

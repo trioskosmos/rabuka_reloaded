@@ -289,7 +289,7 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
     int n_snap_save = tg->state.n_snapshots, cap_snap_save = tg->state.cap_snapshots;
     int stage_hearts_save[2][8], stage_hearts_valid_save[2];
     int live_success_save[2], live_score_save[2], live_pre_valid_save[2];
-    RbSparseI16 live_pre_score_save[2];
+    RbSparseI16 live_pre_score_save[2] = {{0}, {0}};
     int live_surplus_ready_save, live_victory_stage_save, live_victory_pending_save;
     int live_batch_mode_save, p1_live_won_save, p2_live_won_save;
     int p1_no_excess_save, p2_no_excess_save;
@@ -334,7 +334,8 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
         memcpy(live_success_save, tg->state.live_success, sizeof live_success_save);
         memcpy(live_score_save, tg->state.live_score, sizeof live_score_save);
         memcpy(live_pre_valid_save, tg->state.live_pre_valid, sizeof live_pre_valid_save);
-        memcpy(live_pre_score_save, tg->state.live_pre_score, sizeof live_pre_score_save);
+        rb_si16_copy(&live_pre_score_save[0], &tg->state.live_pre_score[0]);
+        rb_si16_copy(&live_pre_score_save[1], &tg->state.live_pre_score[1]);
         live_surplus_ready_save = tg->state.live_surplus_ready_this_turn;
         live_victory_stage_save = tg->state.live_victory_stage;
         live_victory_pending_save = tg->state.live_victory_pending;
@@ -346,6 +347,12 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
         perf_nhm_save = tg->state.perf_need_heart_union;
     }
     int n_snap_before = tg->state.n_snapshots;
+    /* The sparse modifier/pre-score tables own heap arrays; release the old
+       allocations before test_game_new's memset orphans them. Saved live
+       history above is an independent deep copy. */
+    rb_mods_free(&tg->state.mods);
+    rb_si16_free(&tg->state.live_pre_score[0]);
+    rb_si16_free(&tg->state.live_pre_score[1]);
     test_game_new(tg);
     GameState *g = &tg->state;
     if (preserve_live_history) {
@@ -357,7 +364,10 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
         memcpy(g->live_success, live_success_save, sizeof live_success_save);
         memcpy(g->live_score, live_score_save, sizeof live_score_save);
         memcpy(g->live_pre_valid, live_pre_valid_save, sizeof live_pre_valid_save);
-        memcpy(g->live_pre_score, live_pre_score_save, sizeof live_pre_score_save);
+        rb_si16_copy(&g->live_pre_score[0], &live_pre_score_save[0]);
+        rb_si16_copy(&g->live_pre_score[1], &live_pre_score_save[1]);
+        rb_si16_free(&live_pre_score_save[0]);
+        rb_si16_free(&live_pre_score_save[1]);
         g->live_surplus_ready_this_turn = live_surplus_ready_save;
         g->live_victory_stage = live_victory_stage_save;
         g->live_victory_pending = live_victory_pending_save;
@@ -1422,6 +1432,9 @@ static void run_trace_file(const char *path, int resync) {
             test_card_copy_pool_reset();
             reset_maps();
             memset(card_no_cache, 0, sizeof card_no_cache);
+            rb_mods_free(&tg.state.mods);
+            rb_si16_free(&tg.state.live_pre_score[0]);
+            rb_si16_free(&tg.state.live_pre_score[1]);
             test_game_new(&tg);
             /* helpers/mod.rs:334-341 — TestGame::new seeds Rust's thread-local
                xorshift32 with TRACE_RNG_SEED (0x5EED_2026) when trace mode is

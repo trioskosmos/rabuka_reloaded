@@ -49,6 +49,28 @@ static int orientation_is(const GameState *g, int card_id, const char *want) {
     return got && !strcmp(got, want);
 }
 
+struct modmap_probe_ctx {
+    int count;
+    long sum_keys;
+    long sum_set;
+    long sum_add;
+};
+static void modmap_probe_cb(int key, const RbModifierEntry *e, void *vctx) {
+    struct modmap_probe_ctx *c = (struct modmap_probe_ctx *)vctx;
+    c->count++;
+    c->sum_keys += key;
+    c->sum_set += e->set;
+    c->sum_add += e->add;
+}
+
+struct si16_probe_ctx { int count; long sum; };
+static void si16_probe_cb(int key, int16_t val, void *vctx) {
+    struct si16_probe_ctx *c = (struct si16_probe_ctx *)vctx;
+    (void)key;
+    c->count++;
+    c->sum += val;
+}
+
 int main(void) {
     if (rb_load("src") != 0) return 1;
 static    GameState g;
@@ -341,7 +363,158 @@ static    GameState g;
               "removal drops the matching restriction-effect entry");
     }
 
+    /* Dynamic modifier maps: grow far past the retired 32-slot fixed caps,
+       preserve key encoding, copy deeply, clear in place and free cleanly. */
+    {
+        RbModMap m = {0}, mc = {0};
+        {
+            RbModMap empty = {0}, empty_copy = {0};
+            struct modmap_probe_ctx ep = {0};
+            rb_modmap_foreach(&empty, modmap_probe_cb, &ep);
+            rb_modmap_copy(&empty_copy, &empty);
+            rb_modmap_foreach(&empty, NULL, NULL);
+            rb_modmap_free(&empty);
+            CHECK(ep.count == 0 && empty_copy.s == NULL &&
+                  empty_copy.n == 0 && empty_copy.cap == 0 &&
+                  empty.s == NULL,
+                  "RbModMap empty table iterates/clears/frees as a no-op");
+        }
+        int ok = 1;
+        for (int i = 0; i < 300; i++) {
+            int key = 3 + i * 13;
+            RbModifierEntry *ent = rb_modmap_ref(&m, key);
+            if (!ent) { ok = 0; break; }
+            ent->set = (int16_t)(i + 1);
+            ent->add = (int16_t)(i - 150);
+        }
+        CHECK(ok && m.n == 300 && m.cap >= 512,
+              "RbModMap grows past every fixed cap without a drop (300 entries)");
+        int all_ok = 1;
+        for (int i = 0; i < 300; i++) {
+            int key = 3 + i * 13;
+            const RbModifierEntry *ent = rb_modmap_get(&m, key);
+            if (!ent || ent->set != (int16_t)(i + 1) || ent->add != (int16_t)(i - 150))
+                all_ok = 0;
+        }
+        CHECK(all_ok, "RbModMap retains all 300 keyed entries after growth");
+        RbModifierEntry *same = rb_modmap_ref(&m, 16); /* 3 + 1*13, already present */
+        CHECK(same && same == rb_modmap_get(&m, 16) && same->set == 2 &&
+              same->add == -149 && m.n == 300,
+              "RbModMap ref on an existing key returns it without inserting a duplicate");
+        struct modmap_probe_ctx mp = {0};
+        rb_modmap_foreach(&m, modmap_probe_cb, &mp);
+        CHECK(mp.count == 300 && mp.sum_keys == 583950 &&
+              mp.sum_set == 45150 && mp.sum_add == -150,
+              "RbModMap foreach visits every live entry exactly once");
+        RbModifierEntry *hi = rb_modmap_ref(&m, 32766);
+        CHECK(hi && rb_modmap_get(&m, 32766) == hi &&
+              rb_modmap_ref(&m, 32767) == NULL && rb_modmap_ref(&m, -1) == NULL,
+              "RbModMap keeps exact key encoding/range (32766 valid, 32767/-1 rejected)");
+        rb_modmap_clear_key(&m, 32766);
+        rb_modmap_clear_key(&m, 3);
+        CHECK(rb_modmap_get(&m, 32766) == NULL && rb_modmap_get(&m, 3) == NULL &&
+              m.n == 299 && rb_modmap_get(&m, 16) != NULL,
+              "RbModMap clear_key shifts probe chains without losing neighbours");
+
+        rb_modmap_copy(&mc, &m);
+        CHECK(mc.n == m.n && mc.cap == m.cap && mc.s && mc.s != m.s,
+              "RbModMap copy allocates independent storage");
+        rb_modmap_ref(&m, 16)->set = 999; /* 16 == 3 + 1*13 */
+        rb_modmap_clear_key(&m, 16);
+        CHECK(rb_modmap_get(&mc, 16) && rb_modmap_get(&mc, 16)->set == 2 &&
+              rb_modmap_get(&m, 16) == NULL,
+              "RbModMap copy is independent of later source mutations");
+        uint32_t cap_before_clear = m.cap;
+        uint32_t n_before_clear = m.n;
+        rb_modmap_clear(&m);
+        CHECK(m.n == 0 && m.cap == cap_before_clear && n_before_clear == 298 &&
+              m.s != NULL && rb_modmap_get(&m, 16) == NULL && mc.n == 299 &&
+              rb_modmap_get(&mc, 29) != NULL,
+              "RbModMap clear empties in place (keeps capacity) without touching its copy");
+        rb_modmap_free(&m);
+        rb_modmap_free(&m);
+        rb_modmap_free(&mc);
+        CHECK(m.s == NULL && m.n == 0 && m.cap == 0 &&
+              mc.s == NULL && mc.n == 0 && mc.cap == 0,
+              "RbModMap free releases storage, zeroes the handle and is idempotent");
+    }
+    {
+        RbSparseI16 s = {0}, sc = {0};
+        int ok = 1;
+        for (int i = 0; i < 300; i++) {
+            int key = 5 + i * 11;
+            rb_si16_set(&s, key, (int16_t)(i - 300), 0);
+            if (rb_si16_get(&s, key, 0) != (int16_t)(i - 300)) ok = 0;
+        }
+        CHECK(ok && s.n == 300 && s.cap >= 512,
+              "RbSparseI16 grows past every fixed cap without a drop (300 entries)");
+        rb_si16_set(&s, 5 + 10 * 11, 0, 0);
+        CHECK(s.n == 299 && rb_si16_get(&s, 5 + 10 * 11, 0) == 0 &&
+              rb_si16_get(&s, 5 + 11 * 11, 0) == -289,
+              "RbSparseI16 default value erases with backward shift");
+        rb_si16_add(&s, 32766, 7, 0);
+        rb_si16_set(&s, 32767, 9, 0);
+        CHECK(rb_si16_get(&s, 32766, 0) == 7 &&
+              rb_si16_get(&s, 32767, 0) == 0,
+              "RbSparseI16 range handling (32766 valid, 32767 rejected)");
+        rb_si16_clear_key(&s, 32766);
+        rb_si16_copy(&sc, &s);
+        CHECK(sc.n == s.n && sc.cap == s.cap && sc.s && sc.s != s.s,
+              "RbSparseI16 copy allocates independent storage");
+        struct si16_probe_ctx sp = {0};
+        rb_si16_foreach(&sc, si16_probe_cb, &sp);
+        CHECK(sp.count == 299 && sp.sum == -44860,
+              "RbSparseI16 foreach visits every live entry exactly once");
+        rb_si16_clear_key(&s, 5);
+        CHECK(rb_si16_get(&sc, 5, 0) == -300 && rb_si16_get(&s, 5, 0) == 0,
+              "RbSparseI16 copy is independent of later source mutations");
+        uint32_t si16_cap_before_clear = s.cap;
+        rb_si16_clear(&s);
+        CHECK(s.n == 0 && s.cap == si16_cap_before_clear && s.s != NULL &&
+              rb_si16_get(&s, 16, 0) == 0 && sc.n == s.n + 299 &&
+              rb_si16_get(&sc, 16, 0) == -299,
+              "RbSparseI16 clear empties in place (keeps capacity) without touching its copy");
+        rb_si16_free(&s);
+        rb_si16_free(&s);
+        rb_si16_free(&sc);
+        CHECK(s.s == NULL && s.n == 0 && s.cap == 0 &&
+              sc.s == NULL && sc.n == 0 && sc.cap == 0,
+              "RbSparseI16 free releases storage, zeroes the handle and is idempotent");
+    }
+    {
+        static RbMods a, b;
+        rb_mods_init(&a);
+        for (int i = 0; i < 120; i++) rb_mods_add_blade(&a, i, i + 1);
+        for (int i = 0; i < 120; i++) rb_mods_add_score(&a, i, -(i + 1));
+        for (int i = 0; i < 120; i++)
+            rb_mods_add_heart(&a, i, i % 8, i + 1);
+        for (int i = 0; i < 120; i++) rb_si16_set(&a.constant_heart, i * 8, (int16_t)(i + 5), 0);
+        rb_mods_copy(&b, &a);
+        rb_mods_add_blade(&a, 0, 500);
+        rb_si16_clear_key(&a.constant_heart, 0);
+        CHECK(rb_mods_get_blade(&b, 0) == 1 && rb_mods_get_blade(&a, 0) == 501 &&
+              rb_si16_get(&b.constant_heart, 0, 0) == 5 &&
+              rb_si16_get(&a.constant_heart, 0, 0) == 0 &&
+              b.blade.s != a.blade.s && b.constant_heart.s != a.constant_heart.s,
+              "rb_mods_copy deep-copies modifier maps independently");
+        rb_mods_free(&a);
+        rb_mods_free(&a);
+        rb_mods_free(&b);
+        CHECK(a.blade.s == NULL && a.constant_heart.s == NULL &&
+              b.blade.s == NULL && b.constant_heart.s == NULL,
+              "rb_mods_free releases every table and is idempotent");
+    }
+    /* Populate pre-score before destroy so rb_game_destroy's free is exercised. */
+    rb_si16_set(&g.live_pre_score[0], 1, 9, 0);
+    rb_si16_set(&g.live_pre_score[1], 2, 8, 0);
+    CHECK(g.live_pre_score[0].s != NULL && g.mods.blade.s != NULL,
+          "fixture has live owned modifier storage before destroy");
     rb_game_destroy(&g);
+    CHECK(g.mods.blade.s == NULL && g.mods.heart.s == NULL &&
+          g.mods.need_heart.s == NULL && g.mods.cost.s == NULL &&
+          g.mods.constant_heart.s == NULL && g.mods.heart_color_override.s == NULL &&
+          g.live_pre_score[0].s == NULL && g.live_pre_score[1].s == NULL,
+          "rb_game_destroy frees and zeroes every modifier/pre-score table");
     rb_unload();
     printf("%d checks, %d failures\n", checks, failures);
     if (failures) return 1;

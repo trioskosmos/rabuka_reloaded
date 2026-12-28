@@ -53,25 +53,27 @@ static int perf_nhm_n = 0;
 int rb_perf_nhm_count(void) { return perf_nhm_n; }
 const RbPerfNeedHeartMod *rb_perf_nhm_at(int i) { return &perf_nhm[i]; }
 
+struct perf_nhm_ctx { int full; };
+
+static void perf_nhm_visit(int key, const RbModifierEntry *e, void *vctx) {
+    struct perf_nhm_ctx *c = (struct perf_nhm_ctx *)vctx;
+    if (c->full) return;
+    /* Rust iterates the map, so it sees exactly the entries that exist.
+       The sparse table has the same property (zero entries are erased). */
+    if (e->add == 0 && e->set == 0) return;
+    if (perf_nhm_n >= RB_MAX_PERF_NEED_HEART_MODS) { c->full = 1; return; }
+    int cid = key / 8, col = key % 8;
+    RbPerfNeedHeartMod *d = &perf_nhm[perf_nhm_n++];
+    d->card_id = (int16_t)cid;
+    d->color   = (int8_t)col;
+    d->entry    = *e;
+}
+
 static void rb_capture_performance_need_heart(GameState *g) {
     perf_nhm_n = 0;
     if (!g) return;
-    const RbModMap *nhm = &g->mods.need_heart;
-    for (unsigned si = 0; si < RB_MODMAP_CAP; si++) {
-        uint16_t k1 = nhm->s[si].k1;
-        if (!k1) continue;
-        int key = (int)k1 - 1;
-        int cid = key / 8, c = key % 8;
-        const RbModifierEntry *e = &nhm->s[si].e;
-        /* Rust iterates the map, so it sees exactly the entries that exist.
-           The sparse table has the same property (zero entries are erased). */
-        if (e->add == 0 && e->set == 0) continue;
-        if (perf_nhm_n >= RB_MAX_PERF_NEED_HEART_MODS) return;
-        RbPerfNeedHeartMod *d = &perf_nhm[perf_nhm_n++];
-        d->card_id = (int16_t)cid;
-        d->color   = (int8_t)c;
-        d->entry    = *e;
-    }
+    struct perf_nhm_ctx ctx = { 0 };
+    rb_modmap_foreach(&g->mods.need_heart, perf_nhm_visit, &ctx);
 }
 
 /* phases.rs:333 / 339 handle_rps_choice_p1 / _p2 — defined further down this
