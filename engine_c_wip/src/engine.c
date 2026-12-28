@@ -587,6 +587,18 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
                 e->child[i] &&
                 (rb_effect_action_type(e->child[i]) == RB_ACTION_SEQUENTIAL_COST ||
                  rb_effect_action_type(e->child[i]) == RB_ACTION_CHOICE_CONDITION ||
+                 /* An activation cost that moves energy (zone/energy-deck) has
+                    no selection prompt; paying it as an effect bypassed
+                    pay_cost_move_cards, so the energy stayed put and the later
+                    effect ran anyway (PL!SP-bp5-111-P ab#1, PL!SP-bp7-010-R
+                    ab#0: expected E 1 2, got 4). Rust resolves every activation
+                    cost through pay_cost; for deterministic energy moves that
+                    is also what the C cost path implements. */
+                 (rb_effect_action_type(e->child[i]) == RB_ACTION_MOVE_CARDS &&
+                  rb_effect_source_str(e->child[i]) &&
+                  (!strcmp(rb_effect_source_str(e->child[i]), "energy") ||
+                   !strcmp(rb_effect_source_str(e->child[i]), "energy_zone") ||
+                   !strcmp(rb_effect_source_str(e->child[i]), "energy_deck"))) ||
                  /* A reveal cost ("手札のコストが10か20のメンバーカードを1枚公開する")
                     is a COST, not an effect: Rust pays it through pay_cost_reveal
                     (handlers.rs:1952-2042), which selects/filters the candidates

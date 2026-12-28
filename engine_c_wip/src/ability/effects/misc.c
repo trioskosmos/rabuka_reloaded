@@ -1281,8 +1281,10 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
     int kind = resource_kind(res);
     int who  = misc_target_player(actor,e);
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
-        RB_DEBUG_LOG( "[GAIN_WHO] actor=%d target=%s who=%d res=%s count=%d\n",
-                actor, e->target ? e->target : "-", who, res ? res : "-", e->count);
+        RB_DEBUG_LOG( "[GAIN_WHO] actor=%d target=%s who=%d res=%s count=%d dur=%s(%d)\n",
+                actor, e->target ? e->target : "-", who, res ? res : "-", e->count,
+                rbe_duration_str(e) ? rbe_duration_str(e) : "-",
+                duration_is_temporary(e) ? effect_duration(e) : RB_TEMP_PERM);
     RbPlayer *P=&g->p[who];
 
     /* ResourceKind::Other — Rust misc.rs:25-40 classifies every resource that
