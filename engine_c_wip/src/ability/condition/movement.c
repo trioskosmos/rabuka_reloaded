@@ -40,7 +40,8 @@ int cond_group_filter_ok(int card_id, const Condition *src) {
    the replaced member and the filter names the ARRIVING member; otherwise SELF
    is arriving and the filter names the REPLACED member. */
 static int baton_touch_check_card(const struct GameState *g, const char *location) {
-    int loc_discard = location && (!strcmp(location, "discard") || !strcmp(location, "waitroom"));
+    RbCondZoneKind lk = rb_cond_zone_kind(location);
+    int loc_discard = (lk == RB_CZ_DISCARD || lk == RB_CZ_WAITROOM);
     return loc_discard ? g->baton_touch_arriving_card_id
                        : g->baton_touch_replaced_member_id;
 }
@@ -436,7 +437,7 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
            (measured I3: got 6 expected 3). */
         const Condition *bt_cc = bt_te ? rb_cond_obj(bt_te, RB_CF_COST_COMPARISON) : NULL;
         const char *bt_ctype = rb_cond_str(c, RB_CF_COMPARISON_TYPE);
-        if ((bt_ctype && !strcmp(bt_ctype, "cost")) || bt_cc) {
+        if ((bt_ctype && rb_cond_cmp_type(bt_ctype) == RB_CCT_COST) || bt_cc) {
             int replaced_cost = g->baton_touch_replaced_member_cost;
             int act = g->activating_card;
             if (replaced_cost >= 0 && act >= 0) {
@@ -485,7 +486,7 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
         {
             const char *rloc = rb_cond_str(c, RB_CF_LOCATION);
             if (!rloc && te) rloc = rb_cond_str(te, RB_CF_LOCATION);
-            if (rloc && !strcmp(rloc, "revealed_cards")) {
+            if (rb_cond_zone_kind(rloc) == RB_CZ_REVEALED_CARDS) {
                 if (g->n_revealed == 0) return 0;          /* :1189-1192 */
                 int verdict = 0;
                 for (int src = 0; src < 2 && !verdict; src++) {

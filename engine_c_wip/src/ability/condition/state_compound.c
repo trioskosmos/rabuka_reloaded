@@ -55,13 +55,15 @@ int eval_temporal(const RbCondCtx *ctx, const Condition *c) {
             const char *loc1 = rb_cond_str(c, RB_CF_LOCATION);
             int touches_live = 0;
             if (locs && locs->tag == RB_TAG_ARRAY && locs->arr_n > 0) {
-                for (uint32_t i = 0; i < locs->arr_n; i++)
-                    if (locs->arr[i].tag == RB_TAG_STR && locs->arr[i].s &&
-                        (!strcmp(locs->arr[i].s, "live_card_zone") ||
-                         !strcmp(locs->arr[i].s, "success_live_card_zone")))
+                for (uint32_t i = 0; i < locs->arr_n; i++) {
+                    if (locs->arr[i].tag != RB_TAG_STR || !locs->arr[i].s) continue;
+                    RbCondZoneKind lk = rb_cond_zone_kind(locs->arr[i].s);
+                    if (lk == RB_CZ_LIVE_CARD_ZONE || lk == RB_CZ_SUCCESS_LIVE_CARD_ZONE)
                         touches_live = 1;
+                }
             } else if (loc1) {
-                if (!strcmp(loc1, "live_card_zone") || !strcmp(loc1, "success_live_card_zone"))
+                RbCondZoneKind lk = rb_cond_zone_kind(loc1);
+                if (lk == RB_CZ_LIVE_CARD_ZONE || lk == RB_CZ_SUCCESS_LIVE_CARD_ZONE)
                     touches_live = 1;
             } else if (rb_cond_val(c, RB_CF_HEART_COLORS)) {
                 touches_live = 1;   /* default zone is live_card_zone */
@@ -93,11 +95,12 @@ int eval_temporal(const RbCondCtx *ctx, const Condition *c) {
             int count = -1; int has_count = rb_cond_int(c, RB_CF_COUNT, &count);
             const char *loc = rb_cond_str(c, RB_CF_LOCATION);
             const char *ctype = rb_cond_str(c, RB_CF_CARD_TYPE);
-            const char *tgt = rb_cond_str(c, RB_CF_TARGET);
-            int who = (tgt && !strcmp(tgt,"opponent")) ? (actor^1) : actor;
-            if (loc && (!strcmp(loc,"deck") || !strcmp(loc,"main_deck")))
+            int tgt_kind = rb_target_player_from_str(rb_cond_str(c, RB_CF_TARGET));
+            int who = (tgt_kind == RB_TARGET_OPPONENT) ? (actor^1) : actor;
+            RbCondZoneKind lk = rb_cond_zone_kind(loc);
+            if (lk == RB_CZ_DECK || lk == RB_CZ_MAIN_DECK)
                 return g->p[who].deck_refreshed_this_turn;
-            if (has_count && (!loc || !strcmp(loc,"stage")) &&
+            if (has_count && (lk == RB_CZ_NONE || lk == RB_CZ_STAGE) &&
                 (!ctype || !strcmp(ctype,"member_card"))) {
                 const char *group = rb_cond_str(c, RB_CF_GROUP_NAMES);
                 const CondValue *gnv = rb_cond_val(c, RB_CF_GROUP_NAMES);
@@ -290,9 +293,9 @@ int eval_state_change(const RbCondCtx *ctx, const Condition *c, const char *from
     if (!p_cause_gnv) p_cause_gnv = rb_cond_val(c, RB_CF_CAUSE_GROUP_NAMES);
     int p_has_cause_group = p_cause_gnv && p_cause_gnv->tag == RB_TAG_ARRAY &&
                             p_cause_gnv->arr_n > 0;
-    const char *state_target = rb_cond_str(c, RB_CF_TARGET);
-    int either_side = state_target && (!strcmp(state_target, "either") ||
-                                       !strcmp(state_target, "both"));
+    int state_tgt_kind = rb_target_player_from_str(rb_cond_str(c, RB_CF_TARGET));
+    int either_side = (state_tgt_kind == RB_TARGET_EITHER ||
+                       state_tgt_kind == RB_TARGET_BOTH);
     char primary_cf = (fi == 1) ? 'w' : 'a';
     char primary_ct = (ti == 1) ? 'w' : 'a';
     /* state.rs:691-807 -- primary scan is the recently_state_changed WINDOW,

@@ -204,7 +204,7 @@ int eval_cost_total(const RbCondCtx *ctx, const Condition *c) {
     const char *src = rb_cond_str(c, RB_CF_SOURCE);
     const char *loc = rb_cond_str(c, RB_CF_LOCATION);
     int sum = 0;
-    if ((src && (!strcmp(src, "preceding_moved") || !strcmp(src, "previous_moved_cards"))) || !loc) {
+    if (rb_cond_zone_kind(src) == RB_CZ_PRECEDING_MOVED || !loc) {
         /* comparison.rs:349-353 — `self.moved_cards`, read through this file's
            own reader for that key (resolve_moved_cards_source, condition.c:3290).
            The C carries that list in TWO fields: `those_cards` is the batch the
@@ -585,8 +585,7 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
        (same preference as eval_cost_total above, parity_sequential D1). */
     if (cond_truthy_field(c, "same_unit_name")) {
         const char *msrc = rb_cond_str(c, RB_CF_SOURCE);
-        if (msrc && (!strcmp(msrc, "preceding_moved") ||
-                     !strcmp(msrc, "previous_moved_cards"))) {
+        if (rb_cond_zone_kind(msrc) == RB_CZ_PRECEDING_MOVED) {
             int moved[RB_MAX_ZONE];
             int n = rb_cond_moved_batch(ctx, moved, RB_MAX_ZONE);
             const char *units[RB_MAX_ZONE];

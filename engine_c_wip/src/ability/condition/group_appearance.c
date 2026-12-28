@@ -90,11 +90,13 @@ int eval_all_members(const RbCondCtx *ctx, const Condition *c,
     int all_members_val = 0;
     int all_members = rb_cond_int(c, RB_CF_ALL_MEMBERS, &all_members_val) ? all_members_val : 0;
     if (!all_members) return -1;
-    if (rust_zones_only &&
-        (!loc || (strcmp(loc, "stage") && strcmp(loc, "live_card_zone") &&
-                  strcmp(loc, "success_live_card_zone") &&
-                  strcmp(loc, "revealed_cards"))))
-        return -1;
+    if (rust_zones_only) {
+        RbCondZoneKind lk = rb_cond_zone_kind(loc);
+        if (!loc || (lk != RB_CZ_STAGE && lk != RB_CZ_LIVE_CARD_ZONE &&
+                     lk != RB_CZ_SUCCESS_LIVE_CARD_ZONE &&
+                     lk != RB_CZ_REVEALED_CARDS))
+            return -1;
+    }
     const CondValue *gv = rb_cond_val(c, RB_CF_GROUP_NAMES);
     if ((!gv || gv->tag != RB_TAG_ARRAY || gv->arr_n == 0) && empty_group_list_fails) {
         /* no group list with all_members: ambiguous -> treat as no-match */
@@ -105,7 +107,7 @@ int eval_all_members(const RbCondCtx *ctx, const Condition *c,
     /* location.rs:1518-1527 -- in the revealed pool `card_type` selects
        which cards the 「すべて」 is about (a revealed live card must not
        count against a group every revealed member satisfies). */
-    if (!strcmp(loc, "revealed_cards")) {
+    if (rb_cond_zone_kind(loc) == RB_CZ_REVEALED_CARDS) {
         const char *rct = rb_cond_str(c, RB_CF_CARD_TYPE);
         if (rct && *rct) {
             int w = 0;
@@ -207,7 +209,7 @@ int eval_group(const RbCondCtx *ctx, const Condition *c) {
         int nreq = cond_heart_colors(c, req, RB_MAX_HEARTS);
         if (nreq > 0) {
             int ids[RB_MAX_ZONE]; int n = 0;
-            if (!strcmp(loc, "revealed_cards")) { n = g->n_revealed; for (int i=0;i<n;i++) ids[i]=g->revealed_cards[i]; }
+            if (rb_cond_zone_kind(loc) == RB_CZ_REVEALED_CARDS) { n = g->n_revealed; for (int i=0;i<n;i++) ids[i]=g->revealed_cards[i]; }
             else n = zone_ids(g, pl, loc, ids, RB_MAX_ZONE);
             if (n == 0) return 0;
             const CondValue *gnc = rb_cond_val(c, RB_CF_GROUP_NAMES);
@@ -847,20 +849,22 @@ int eval_appearance(const RbCondCtx *ctx, const Condition *c) {
     if (!baton_trigger && !ap) {
         /* 不在 (absence) condition. */
         const char *loc = rb_cond_str(c, RB_CF_LOCATION);
-        if (!loc || !strcmp(loc, "stage")) {
+        RbCondZoneKind lk = rb_cond_zone_kind(loc);
+        if (!loc || lk == RB_CZ_STAGE) {
             for (int i = 0; i < RB_STAGE_SIZE; i++) if (P->stage[i] != RB_EMPTY_SLOT) return 0;
             return 1;
         }
-        if (!strcmp(loc, "hand"))    return P->hand.n == 0;
-        if (!strcmp(loc, "discard") || !strcmp(loc, "waitroom")) return P->discard.n == 0;
+        if (lk == RB_CZ_HAND) return P->hand.n == 0;
+        if (lk == RB_CZ_DISCARD || lk == RB_CZ_WAITROOM) return P->discard.n == 0;
         return 1;   /* other zones: absence is accepted */
     }
 
     /* appearance present condition. */
     const char *loc = rb_cond_str(c, RB_CF_LOCATION);
-    if (!loc || !strcmp(loc, "stage")) return eval_appearance_stage(ctx, c, pl);
-    if (!strcmp(loc, "hand"))    return P->hand.n > 0;
-    if (!strcmp(loc, "discard") || !strcmp(loc, "waitroom")) return P->discard.n > 0;
+    RbCondZoneKind lk = rb_cond_zone_kind(loc);
+    if (!loc || lk == RB_CZ_STAGE) return eval_appearance_stage(ctx, c, pl);
+    if (lk == RB_CZ_HAND) return P->hand.n > 0;
+    if (lk == RB_CZ_DISCARD || lk == RB_CZ_WAITROOM) return P->discard.n > 0;
     return 1;   /* other zones: presence accepted */
 }
 

@@ -104,6 +104,7 @@ int rb_cond_cmp_type(const char *s) {
     if (!strcmp(s, "hearts")) return RB_CCT_HEARTS;
     if (!strcmp(s, "blade")) return RB_CCT_BLADE;
     if (!strcmp(s, "energy_relative")) return RB_CCT_ENERGY_RELATIVE;
+    if (!strcmp(s, "equality")) return RB_CCT_EQUALITY;
     return RB_CCT_OTHER;
 }
 /* Literal spellings stay distinct where the three comparison helpers disagreed
@@ -145,6 +146,8 @@ int rb_cond_zone_kind(const char *loc) {
     if (!strcmp(loc, "discard")) return RB_CZ_DISCARD;
     if (!strcmp(loc, "waitroom")) return RB_CZ_WAITROOM;
     if (!strcmp(loc, "empty_area")) return RB_CZ_EMPTY_AREA;
+    if (!strcmp(loc, "preceding_moved") ||
+        !strcmp(loc, "previous_moved_cards")) return RB_CZ_PRECEDING_MOVED;
     return RB_CZ_OTHER;
 }
 int rb_cond_pos_kind(const char *pos) {

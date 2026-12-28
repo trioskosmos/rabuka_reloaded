@@ -26,6 +26,7 @@ typedef enum {
     RB_CCT_HEARTS,
     RB_CCT_BLADE,
     RB_CCT_ENERGY_RELATIVE,
+    RB_CCT_EQUALITY,          /* "equality" (cross-position / reference arms) */
     RB_CCT_OTHER,             /* present but unknown */
 } RbCondComparisonType;
 int rb_cond_cmp_type(const char *s);
@@ -66,6 +67,7 @@ typedef enum {
     RB_CZ_DISCARD,
     RB_CZ_WAITROOM,
     RB_CZ_EMPTY_AREA,
+    RB_CZ_PRECEDING_MOVED,    /* "preceding_moved", "previous_moved_cards" */
     RB_CZ_OTHER,
 } RbCondZoneKind;
 int rb_cond_zone_kind(const char *loc);

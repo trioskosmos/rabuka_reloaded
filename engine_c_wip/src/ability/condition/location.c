@@ -15,9 +15,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
     if (cs >= 0) return cs;
     const char *movement_source = rb_cond_str(c, RB_CF_SOURCE);
     const char *movement_destination = rb_cond_str(c, RB_CF_DESTINATION);
-    int old_movement = movement_source &&
-        (!strcmp(movement_source, "preceding_moved") ||
-         !strcmp(movement_source, "previous_moved_cards"));
+    int old_movement = rb_cond_zone_kind(movement_source) == RB_CZ_PRECEDING_MOVED;
     int new_movement = movement_destination && !old_movement;
     if (old_movement || new_movement) {
 #ifdef RB_PROFILE_TIGHT
@@ -159,6 +157,8 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
         if (lv && lv->tag == RB_TAG_ARRAY && lv->arr_n>0 && lv->arr[0].tag==RB_TAG_STR) loc = lv->arr[0].s;
     }
     if (!loc) loc = "stage";
+    RbCondZoneKind loc_kind = rb_cond_zone_kind(loc);
+    int cmp_type_kind = rb_cond_cmp_type(rb_cond_str(c, RB_CF_COMPARISON_TYPE));
     /* engine/src/ability/condition/location.rs:952-976 -- comparison_type
        "equality" with BOTH position and position_compare is the CROSS-POSITION
        comparison: the two named areas' printed costs are compared with the
@@ -168,10 +168,9 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
        count and answered ">= 1 member on stage": PL!S-bp5-002-R＋ triggered for
        left-empty / right-empty / both-empty / different costs alike. */
     {
-        const char *eq_ctype = rb_cond_str(c, RB_CF_COMPARISON_TYPE);
         const char *pos_a = rb_cond_str(c, RB_CF_POSITION);
         const char *pos_b = rb_cond_str(c, RB_CF_POSITION_COMPARE);
-        if (eq_ctype && !strcmp(eq_ctype, "equality") && pos_a && pos_b) {
+        if (cmp_type_kind == RB_CCT_EQUALITY && pos_a && pos_b) {
             int pl = resolve_target_player(actor, c);
             int cid_a = rb_card_at_position(g, pl, pos_a);
             int cid_b = rb_card_at_position(g, pl, pos_b);
@@ -356,7 +355,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
            colour override is the fallback for a card without its own. Rust
            cheer.rs:33-44: first non-empty stage slot that carries one. */
         int stage_override = -1;
-        if (!strcmp(loc, "revealed_cards")) {
+        if (loc_kind == RB_CZ_REVEALED_CARDS) {
             const RbPlayer *SP = &g->p[target_player_idx(actor, c)];
             for (int q = 0; q < RB_STAGE_SIZE; q++) {
                 int scid = SP->stage[q];
@@ -395,7 +394,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
                blade colour not to be a concrete recolour (Q192: ALL heart is
                not ALL blade). Per-card override first, then the stage-wide one. */
             if (pok && prop && !strcmp(prop, "has_all_blade") &&
-                !strcmp(loc, "revealed_cards")) {
+                loc_kind == RB_CZ_REVEALED_CARDS) {
                 int ov = rb_mods_get_blade_type((RbMods *)&g->mods, pcid);
                 if (ov < 0) ov = stage_override;
                 if (ov >= RB_HEART_RED && ov <= RB_HEART_ORANGE) pok = 0;
@@ -483,7 +482,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
     /* Rule 10.2.2.1: a refresh happens when the main deck is empty and the
        waitroom holds cards; deck_refreshed_this_turn records it for the turn. */
     if (temporal && !strcmp(temporal, "this_turn") &&
-        (!strcmp(loc, "deck") || !strcmp(loc, "main_deck")))
+        (loc_kind == RB_CZ_DECK || loc_kind == RB_CZ_MAIN_DECK))
         return g->p[pl].deck_refreshed_this_turn;
     /* group_names / group filter (mirrors Rust CardFilter.group_names substring match) */
     const char *group = rb_cond_str(c, RB_CF_GROUP);
@@ -543,7 +542,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
        card_count{unit:"types", location:"revealed_cards"} fell through to the
        plain card count and three blade-only lives read as "3 types". */
     int unit_is_types = (unit && !strcmp(unit, "types")) &&
-                        (!strcmp(loc, "stage") || !strcmp(loc, "revealed_cards"));
+                        (loc_kind == RB_CZ_STAGE || loc_kind == RB_CZ_REVEALED_CARDS);
     /* card_count.rs:139: a named heart colour + heart_source "blade" in the
        revealed pool counts blade-heart HOLDERS (see the helper). */
     const char *heart_source = rb_cond_str(c, RB_CF_HEART_SOURCE);
@@ -577,7 +576,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
                 }
         }
         actual = n;
-    } else if (baton_filter && !strcmp(loc, "stage")) {
+    } else if (baton_filter && loc_kind == RB_CZ_STAGE) {
         int min_baton = 0;
         rb_cond_int(c, RB_CF_MIN_BATON_TOUCH_COUNT, &min_baton);
         int baton_count = pl ? g->baton_touch_count_p2 : g->baton_touch_count_p1;
@@ -606,12 +605,12 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
                      ? g->p[0].hand.n + g->p[1].hand.n
                      : g->p[0].energy.n + g->p[1].energy.n;
     else if (unit_is_types) actual = count_distinct_heart_types_req(g, pl, loc, c);
-    else if (!strcmp(loc ? loc : "", "revealed_cards") && heart_source_blade && n_hc_probe > 0)
+    else if (loc_kind == RB_CZ_REVEALED_CARDS && heart_source_blade && n_hc_probe > 0)
         actual = count_revealed_blade_holders(g, pl, c);
     else if (ctype || group) actual = zone_count_filtered_ex(g, pl, loc, ctype, group, exclude_cid, has_cost_limit, cost_limit, cost_op, state, c);
     else if (distinct) actual = count_distinct_in_zone(g, pl, loc);
     else if (exclude_cid >= 0) actual = zone_count_filtered_ex(g, pl, loc, NULL, NULL, exclude_cid, has_cost_limit, cost_limit, cost_op, state, c);
-    else if (!strcmp(loc ? loc : "", "empty_area")) actual = count_in_zone(g, pl, loc);
+    else if (loc_kind == RB_CZ_EMPTY_AREA) actual = count_in_zone(g, pl, loc);
     else if (has_cost_limit) actual = zone_count_filtered_ex(g, pl, loc, NULL, NULL, -1, has_cost_limit, cost_limit, cost_op, state, c);
     else {
         /* A characters list or card_names is a per-card filter even with no
@@ -650,15 +649,14 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
        old `min` required EACH side to reach the threshold and made
        「6 members across both stages」 fail at 3+3. */
     {
-        const char *tgt = rb_cond_str(c, RB_CF_TARGET);
-        if (tgt && (!strcmp(tgt, "either") || !strcmp(tgt, "both")) &&
+        int tgt_kind = rb_target_player_from_str(rb_cond_str(c, RB_CF_TARGET));
+        if ((tgt_kind == RB_TARGET_EITHER || tgt_kind == RB_TARGET_BOTH) &&
             !resource_both_hand_or_energy(g, c)) {
             /* location.rs:977-981 -- target both + comparison_type equality
                compares the two seats' counts with the given operator, instead
                of counting them as one pool. PL!N-bp5-007: "both success counts
                are 0" is EQUAL and must pass. */
-            const char *ctcy = rb_cond_str(c, RB_CF_COMPARISON_TYPE);
-            if (!strcmp(tgt, "both") && ctcy && !strcmp(ctcy, "equality"))
+            if (tgt_kind == RB_TARGET_BOTH && cmp_type_kind == RB_CCT_EQUALITY)
                 return eval_operator(get_count_for_target(ctx, c, "self"),
                                      rb_cond_str(c, RB_CF_OPERATOR),
                                      get_count_for_target(ctx, c, "opponent"));
@@ -666,8 +664,8 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
                                             has_cost_limit, cost_limit, cost_op, state, c);
             int a1 = zone_count_filtered_ex(g, 1, loc, ctype, group, exclude_cid,
                                             has_cost_limit, cost_limit, cost_op, state, c);
-            if (!strcmp(tgt, "either")) actual = (a0 > a1) ? a0 : a1;
-            else                        actual = a0 + a1;
+            if (tgt_kind == RB_TARGET_EITHER) actual = (a0 > a1) ? a0 : a1;
+            else                              actual = a0 + a1;
         }
     }
 
@@ -683,9 +681,8 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
        full-name_key fallback arm (location.rs:1002-1006). */
     {
         const char *ref  = rb_cond_str(c, RB_CF_REFERENCE_CARD);
-        const char *ctcy = rb_cond_str(c, RB_CF_COMPARISON_TYPE);
         if (ref && !strcmp(ref, "previous_selected") &&
-            ctcy && !strcmp(ctcy, "equality")) {
+            cmp_type_kind == RB_CCT_EQUALITY) {
             if (g->n_selected_cards <= 0) return 0;
             int sel = g->selected_cards[g->n_selected_cards - 1];
             uint16_t want_name;
@@ -726,13 +723,13 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
        "some other member exists", which made the PL!N-bp5-002-R constant fire
        iff anyone else was staged (and never when alone). */
     {
-        const char *raw_loc = rb_cond_str(c, RB_CF_LOCATION);
+        RbCondZoneKind raw_loc_kind = rb_cond_zone_kind(rb_cond_str(c, RB_CF_LOCATION));
         if (cond_truthy_field(c, "all") && !rb_cond_str(c, RB_CF_OPERATOR) && !has_count &&
-            raw_loc && !strcmp(raw_loc, "stage")) {
-            const char *tt = rb_cond_str(c, RB_CF_TARGET);
-            const char *sc = rb_cond_str(c, RB_CF_SCOPE);
-            int is_both = (tt && !strcmp(tt, "both")) ||
-                          ((!tt || !strcmp(tt, "self")) && sc && !strcmp(sc, "both"));
+            raw_loc_kind == RB_CZ_STAGE) {
+            int ttk = rb_cond_target_kind(rb_cond_str(c, RB_CF_TARGET));
+            int sck = rb_target_player_from_str(rb_cond_str(c, RB_CF_SCOPE));
+            int is_both = ttk == RB_TARGET_BOTH ||
+                          (ttk == RB_TARGET_SELF && sck == RB_TARGET_BOTH);
             return eval_heart_greater_than_all(ctx, c, is_both);
         }
     }
@@ -745,7 +742,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
        so VIVID WORLD's 「エールにより公開された自分の『虹ヶ咲』のメンバー
        カードが持つハートの中に heart01..heart06 がある場合」 scored off a
        subset missing heart06, and off a non-虹ヶ咲 card supplying it. */
-    if (!strcmp(loc, "revealed_cards") && !has_count &&
+    if (loc_kind == RB_CZ_REVEALED_CARDS && !has_count &&
         !(unit && !strcmp(unit, "types")) &&
         !(rb_cond_str(c, RB_CF_HEART_SOURCE) && !strcmp(rb_cond_str(c, RB_CF_HEART_SOURCE), "blade"))) {
         int hc[RB_MAX_HEARTS];
@@ -807,12 +804,10 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
            seats actually differ (ct=opponent, or ct=self with target=opponent);
            a same-seat pair like PL!S-PR-040-PR's target=self /
            comparison_target=self is the plain threshold (:793-798). */
-        const char *cmp_tgt = rb_cond_str(c, RB_CF_COMPARISON_TARGET);
-        const char *cnt_tgt = rb_cond_str(c, RB_CF_TARGET);
-        if (!cnt_tgt) cnt_tgt = "self";
-        int seats_differ = cmp_tgt &&
-            (!strcmp(cmp_tgt, "opponent") ||
-             (!strcmp(cmp_tgt, "self") && !strcmp(cnt_tgt, "opponent")));
+        int cmp_tgt_kind = rb_target_player_from_str(rb_cond_str(c, RB_CF_COMPARISON_TARGET));
+        int cnt_tgt_kind = rb_cond_target_kind(rb_cond_str(c, RB_CF_TARGET));
+        int seats_differ = cmp_tgt_kind == RB_TARGET_OPPONENT ||
+            (cmp_tgt_kind == RB_TARGET_SELF && cnt_tgt_kind == RB_TARGET_OPPONENT);
         int rhs = cnt_thr;
         if (seats_differ)
             /* `ctype` here is the clause's CARD TYPE (never "cost"/"score"),
@@ -827,8 +822,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
            (int_extra B_t4/B_t7). */
         if (passed && cond_truthy_field(c, "same_name")) {
             int base_pl = target_player_idx(actor, c);
-            const char *tgt2 = rb_cond_str(c, RB_CF_TARGET);
-            int scan_both = tgt2 && !strcmp(tgt2, "both");
+            int scan_both = rb_target_player_from_str(rb_cond_str(c, RB_CF_TARGET)) == RB_TARGET_BOTH;
             const char *st = rb_cond_str(c, RB_CF_STATE);
             uint32_t seen[18]; int nseen = 0; int dup = 0;
             for (int s = 0; s < RB_STAGE_SIZE * 2 && !dup; s++) {
