@@ -1095,15 +1095,6 @@ int rb_resolve_rps_if_both_chosen(GameState *g) {
 #define RB_PTC_NAME_MAX 64
 
 
-static int ptc_effect_extra_int(const AbilityEffect *e, const char *key, int def) {
-    const char *v = rb_effect_extra(e, key);
-    if (!v || !*v) return def;
-    char *end = NULL;
-    long n = strtol(v, &end, 10);
-    if (end == v) return def;
-    return (int)n;
-}
-
 /* Split a decoded CSV extra ("a,b,\"c,d\"") into slots. Returns the count. */
 static int ptc_split_csv(const char *csv, char out[][RB_PTC_NAME_MAX], int max) {
     if (!csv || !*csv) return 0;
@@ -1336,7 +1327,7 @@ int rb_play_time_plan_get(const GameState *g, int card_id, int *kind, int *amoun
             const char *ptc = rbe_play_time_cost_str(e);
             const char *pay = rbe_play_time_payment_str(e);
             if (op && !strcmp(op, "subtract") && ptc && !strcmp(ptc, "reduction") && pay) {
-                amt = ptc_effect_extra_int(e, "value", 0);
+                amt = rbe_value_atoi(e, 0);
                 if (!strcmp(pay, "shuffle_waitroom")) {
                     k = RB_PTC_PLAN_SHUFFLE_WAITROOM;
                     found = 1;
@@ -1429,7 +1420,7 @@ static int ptc_find_alt_cost_ability(int card_id, char names[][RB_PTC_NAME_MAX],
                 int k = ptc_split_csv(chars, names, RB_PTC_MAX_CHARS);
                 if (k > 0) {
                     *n_names = k;
-                    *set_value = ptc_effect_extra_int(e, "value", 0);
+                    *set_value = rbe_value_atoi(e, 0);
                     keep = 1;
                 }
             }

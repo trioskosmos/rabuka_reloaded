@@ -1308,16 +1308,6 @@ int rb_effect_count_or(const AbilityEffect *e, int default_count) {
     return e && e->count >= 0 ? e->count : default_count;
 }
 
-static int card_extra_int(const AbilityEffect *e, const char *key, int *out) {
-    const char *v = rb_effect_extra(e, key);
-    if (!v || !*v) return 0;
-    char *end;
-    long parsed = strtol(v, &end, 10);
-    if (*end || parsed < 0 || parsed > 255) return 0;
-    *out = (int)parsed;
-    return 1;
-}
-
 static void card_filter_set_text(char *dst, size_t dst_sz, const char *src) {
     if (!src || !*src) return;
     size_t len = strlen(src);
@@ -1366,14 +1356,6 @@ static void card_filter_or_branches(const char *src, char dst[][RB_CF_OR_STR], i
         (*count)++;
         p = end + 1;
     }
-}
-
-/* util.rs:1847 require_all_heart_colors is `Option<bool>`; the wire carries the
-   literal "true"/"false" (or an integer), which is the same decoding
-   card_filter_from_effect already applies to exclude_self and negation. */
-static int card_extra_bool(const AbilityEffect *e, const char *key) {
-    const char *v = rb_effect_extra(e, key);
-    return v && (!strcmp(v, "true") || strtol(v, NULL, 10) != 0);
 }
 
 static void card_filter_cost_values(const char *src, int dst[16], int *count) {
@@ -1505,10 +1487,10 @@ static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out, i
      * MEASURED: 1 node each. They are NOT folded into `cost_limit`: Rust keeps
      * them as separate Option<u8>s and passes the operators literally into the
      * same matcher at util.rs:1744-1752, which util.c already does. */
-    if (card_extra_int(e, "cost_limit_min", &out->cost_limit_min))
-        out->has_cost_limit_min = 1;
-    if (card_extra_int(e, "cost_limit_max", &out->cost_limit_max))
-        out->has_cost_limit_max = 1;
+    { int v = rbe_cost_limit_min_u8(e);
+      if (v >= 0) { out->cost_limit_min = v; out->has_cost_limit_min = 1; } }
+    { int v = rbe_cost_limit_max_u8(e);
+      if (v >= 0) { out->cost_limit_max = v; out->has_cost_limit_max = 1; } }
     /* util.rs:1924-1925 — 「元々拥有一个ハート」 only ever means the printed total,
      * so unlike the blade bounds this is NOT gated on `original_value`. The
      * operator is `.or(Some("<="))`, i.e. it is ALWAYS Some whenever the total
@@ -1517,16 +1499,20 @@ static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out, i
      * the total and all 8 also carry an explicit operator, so the default is
      * belt-and-braces here, but it is written unconditionally to keep the
      * presence flag total. */
-    if (card_extra_int(e, "heart_total_limit", &out->original_heart_total)) {
-        const char *oht_op = rbe_heart_total_operator_str(e);
-        card_filter_set_text(out->original_heart_operator, sizeof(out->original_heart_operator),
-                             (oht_op && *oht_op) ? oht_op : "<=");
-    }
-    if (card_extra_int(e, "cost_limit", &out->cost_limit)) {
-        out->has_cost_limit = 1;
-        card_filter_set_text(out->cost_op, sizeof(out->cost_op), rbe_cost_limit_operator_str(e));
-        if (!out->cost_op[0]) card_filter_set_text(out->cost_op, sizeof(out->cost_op), rbe_operator_str(e));
-    }
+    { int v = rbe_heart_total_limit_u8(e);
+      if (v >= 0) {
+          out->original_heart_total = v;
+          const char *oht_op = rbe_heart_total_operator_str(e);
+          card_filter_set_text(out->original_heart_operator, sizeof(out->original_heart_operator),
+                               (oht_op && *oht_op) ? oht_op : "<=");
+      } }
+    { int v = rbe_cost_limit_u8(e);
+      if (v >= 0) {
+          out->cost_limit = v;
+          out->has_cost_limit = 1;
+          card_filter_set_text(out->cost_op, sizeof(out->cost_op), rbe_cost_limit_operator_str(e));
+          if (!out->cost_op[0]) card_filter_set_text(out->cost_op, sizeof(out->cost_op), rbe_operator_str(e));
+      } }
     const char *characters = rbe_characters_str(e);
     if (characters && *characters) {
         card_filter_set_text(out->characters, sizeof(out->characters), characters);
@@ -1602,8 +1588,9 @@ static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out, i
        per-colour threshold in util.rs:1522-1534. Both were left at 0 here, so a
        card that needed "EVERY listed colour, at least 2 each" was matched with
        the ANY/1-ignoring rule. Both are consumed by util.c:1306-1335. */
-    out->require_all_heart_colors = card_extra_bool(e, "require_all_heart_colors");
-    card_extra_int(e, "heart_color_count", &out->heart_color_count);
+    out->require_all_heart_colors = rbe_require_all_heart_colors_int(e) != 0;
+    { int v = rbe_heart_color_count_u8(e);
+      if (v >= 0) out->heart_color_count = v; }
     /* util.rs:1839-1841 + util.rs:1546-1569. 「元々持つハート」/「必要ハートが
        N個」 — the printed need-heart total, optionally per colour, with its own
        operator (default ">=", util.rs:1567). util.rs:1436-1437 counts both
@@ -1614,8 +1601,8 @@ static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out, i
                          rbe_need_heart_operator_str(e));
     card_filter_set_text(out->need_heart_color, sizeof(out->need_heart_color),
                          rbe_need_heart_color_str(e));
-    if (card_extra_int(e, "need_heart_total", &out->need_heart_total))
-        out->has_need_heart_total = 1;
+    { int v = rbe_need_heart_total_u8(e);
+      if (v >= 0) { out->need_heart_total = v; out->has_need_heart_total = 1; } }
     /* util.rs:1818 / :1882 `card_property: effect.card_property_any()`, read by
        CardFilter::check_card_property (util.rs:1654-1673) and counted by
        util.rs:1444. This used to sit behind #ifdef RB_CARD_FILTER_CARD_PROPERTY
@@ -1630,19 +1617,27 @@ static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out, i
        see that file for the matcher side. */
     card_filter_set_text(out->card_property, sizeof(out->card_property),
                          rbe_card_property_str(e));
-    if (card_extra_int(e, "original_blade_limit", &out->original_blade_limit)) {
-        out->has_original_blade = 1;
-        card_filter_set_text(out->original_blade_op, sizeof(out->original_blade_op), rbe_original_blade_operator_str(e));
-    } else if (card_extra_int(e, "blade_limit", &out->original_blade_limit)) {
-        if (rbe_original_value_int(e) != 0) {
-            out->has_original_blade = 1;
-            card_filter_set_text(out->original_blade_op, sizeof(out->original_blade_op), rbe_blade_limit_operator_str(e));
-        }
-    }
-    if (card_extra_int(e, "cost_total", &out->cost_total)) {
-        out->has_cost_total = 1;
-        card_filter_set_text(out->cost_total_op, sizeof(out->cost_total_op), rbe_cost_total_operator_str(e));
-    }
+    { int v = rbe_original_blade_limit_u8(e);
+      if (v >= 0) {
+          out->original_blade_limit = v;
+          out->has_original_blade = 1;
+          card_filter_set_text(out->original_blade_op, sizeof(out->original_blade_op), rbe_original_blade_operator_str(e));
+      } else {
+          v = rbe_blade_limit_u8(e);
+          if (v >= 0) {
+              out->original_blade_limit = v;
+              if (rbe_original_value_int(e) != 0) {
+                  out->has_original_blade = 1;
+                  card_filter_set_text(out->original_blade_op, sizeof(out->original_blade_op), rbe_blade_limit_operator_str(e));
+              }
+          }
+      } }
+    { int v = rbe_cost_total_u8(e);
+      if (v >= 0) {
+          out->cost_total = v;
+          out->has_cost_total = 1;
+          card_filter_set_text(out->cost_total_op, sizeof(out->cost_total_op), rbe_cost_total_operator_str(e));
+      } }
     if (e->n_filter_cost_values > 0) {
         for (int i = 0; i < e->n_filter_cost_values && i < 16; i++)
             out->cost_values[out->n_cost_values++] = e->filter_cost_values[i];
@@ -1686,7 +1681,9 @@ static void card_filter_from_effect(const AbilityEffect *e, RbCardFilter *out, i
        the resource/target candidate sites. */
     {
         int is_orig = rbe_original_value_int(e) != 0;
-        if (!is_orig && card_extra_int(e, "blade_limit", &out->blade_limit)) {
+        int blade_limit = rbe_blade_limit_u8(e);
+        if (!is_orig && blade_limit >= 0) {
+            out->blade_limit = blade_limit;
             out->has_blade_limit = 1;
             card_filter_set_text(out->blade_op, sizeof(out->blade_op), rbe_blade_limit_operator_str(e));
         }
@@ -1759,8 +1756,8 @@ int rb_effect_filter_from_effect(const AbilityEffect *e, RbCardFilter *out) {
 
 int rb_effect_value_or_count(const AbilityEffect *e, int default_value) {
     if (e) {
-        int value;
-        if (card_extra_int(e, "value", &value)) return value;
+        int value = rbe_value_u8(e);
+        if (value >= 0) return value;
         if (e->count >= 0) return e->count;
     }
     return default_value;

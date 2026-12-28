@@ -2202,17 +2202,7 @@ void rb_materialize_limbo_revealed(GameState *g) {
 /* Rule 2.6 + 9.6.2.3.2: cost-increasing/decreasing effects are applied when
    the total cost to play is determined; 9.9.1.4→9.9.1.5 orders set-to-value
    before add/subtract. */
-/* Typed extra getters (mirror AbilityEffect::{operation,value,location,…}_any) */
-static int cost_extra_int(const AbilityEffect *e, const char *k, int fallback) {
-    const char *v = rb_effect_extra(e, k);
-    if (!v || !*v) return fallback;
-    return atoi(v);
-}
-static int cost_extra_flag(const AbilityEffect *e, const char *k) {
-    const char *v = rb_effect_extra(e, k);
-    return v && !strcmp(v, "true");
-}
-/* per_unit divisor lives in src/ability/per_unit.c (rb_cost_per_unit_units). */
+
 
 /* Is this card a constant-cost host at all? A card that is in neither player's
    stage, hand nor energy zone cannot be the target of any 常時 ModifyCost, so a
@@ -2252,7 +2242,7 @@ static void cost_apply_leaf(GameState *g, int pl, int cid,
        「ステージにいるこのメンバー…」 (source stage) only while on stage. */
     int is_self_target =
         (e->self_target_field[0] && !strcmp(e->self_target_field, "true")) ||
-        cost_extra_flag(e, "self_target");
+        rbe_self_target_bool(e);
     if (is_self_target) {
         const char *esrc = rb_effect_source_str(e) ? rb_effect_source_str(e) : rbe_source_str(e);
         if (esrc && !strcmp(esrc, "hand")) {
@@ -2279,13 +2269,13 @@ static void cost_apply_leaf(GameState *g, int pl, int cid,
                    rb_eval_condition_for_host_skip_phase(g, pl, cid, e->condition);
     if (!cond_met) return;
 
-    int value = cost_extra_int(e, "value", 0);
+    int value = rbe_value_atoi(e, 0);
     const AbilityEffect *pu = NULL;
-    if (e->per_unit > 0 || cost_extra_flag(e, "per_unit")) pu = e;
-    else if (wrapper && (wrapper->per_unit > 0 || cost_extra_flag(wrapper, "per_unit"))) pu = wrapper;
+    if (e->per_unit > 0 || rbe_per_unit_bool(e)) pu = e;
+    else if (wrapper && (wrapper->per_unit > 0 || rbe_per_unit_bool(wrapper))) pu = wrapper;
     if (pu) {
         int count = rb_cost_per_unit_units(g, pl, pu, cid);
-        if (cost_extra_flag(pu, "exclude_self") && count > 0) count--;
+        if (rbe_exclude_self_bool(pu) && count > 0) count--;
         /* modifiers.rs:1569 `effect.per_unit_count_any().unwrap_or(1)`.
          * `per_unit_count_any()` is `filter_u8_getter!` (card.rs:1800-1805) —
          * a TYPED FIELD read, and vm.c:1040 fills only that field (never the
@@ -2651,7 +2641,7 @@ static void sz_apply_effect(GameState *g, int cid, int player_idx,
            member (rabuka.h:92-144), so this extra read is the correct one and
            matches triggers.c:1520-1521, which does exactly this for the
            under-member blade pass. */
-        int amount = cost_extra_int(e, "resource_icon_count", -999);
+        int amount = rbe_resource_icon_count_atoi(e, -999);
         if (amount == -999) amount = (e->count >= 0) ? e->count : 1;
 
         /* player = target_name() { self|自分 => owner, opponent|相手 => other,
@@ -2740,7 +2730,7 @@ static void sz_apply_effect(GameState *g, int cid, int player_idx,
         /* value_or_count(1) (:2498) -- `value.or(count).unwrap_or(1)`. Neither
          * `value` nor `count` is a typed member except `count` (rabuka.h:98,
          * -1 = none), so `value` is the extra and `count` the field. */
-        int value = cost_extra_int(e, "value", -999);
+        int value = rbe_value_atoi(e, -999);
         if (value == -999) value = (e->count >= 0) ? e->count : 1;
         const char *op = rbe_operation_str(e);
         if (!op) op = "add";

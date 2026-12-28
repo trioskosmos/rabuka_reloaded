@@ -3757,22 +3757,20 @@ typedef struct {
    resolver.c:561-576 does, or the reduction is silently dropped. */
 static void pca_set_energy_count(AbilityEffect *cost, PcaCostOverride *ov, int value) {
     snprintf(ov->value, sizeof ov->value, "%d", value);
-    int slot = rb_effect_extra_slot(cost, "energy_count");
-    if (slot >= 0) {
-        rb_effect_set_extra_value_borrowed(cost, slot, ov->value);
-        ov->slot = slot;
+    if (rbe_energy_count_has(cost)) {
+        rbe_energy_count_set_borrowed(cost, ov->value);
+        ov->slot = RB_EX_ENERGY_COUNT;
         return;
     }
     /* "energy" is the OTHER wire spelling (cost.c:84-89); overwrite it rather
        than appending a second key, so exactly one amount is readable. */
-    slot = rb_effect_extra_slot(cost, "energy");
-    if (slot >= 0) {
-        rb_effect_set_extra_value_borrowed(cost, slot, ov->value);
-        ov->slot = slot;
+    if (rbe_energy_has(cost)) {
+        rbe_energy_set_borrowed(cost, ov->value);
+        ov->slot = RB_EX_ENERGY;
         return;
     }
-    if (rb_effect_append_extra_borrowed(cost, "energy_count", ov->value))
-        ov->slot = rb_effect_extra_slot(cost, "energy_count");
+    rbe_energy_count_set_borrowed(cost, ov->value);
+    ov->slot = RB_EX_ENERGY_COUNT;
 }
 
 /* resolver.rs:1430-1487 apply_per_unit_cost_reduction. */

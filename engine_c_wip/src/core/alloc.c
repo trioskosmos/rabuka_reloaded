@@ -291,12 +291,15 @@ int rb_effect_tree_contains(const AbilityEffect *root, const AbilityEffect *node
     return effect_tree_contains_impl(root, node, 0);
 }
 
-/* ── AbilityEffect typed extras seam (R1f/R1g) ─────────────────────────────
-   Single home for every read/write of AbilityEffect.extras. R1g replaced the
-   24-pair string bag with the generated RbEffectExtras struct (one typed field
-   per key, `has` bit for None); the generated descriptor table maps key strings
-   to field offsets/types so the R1f seam API stays unchanged. STR values are
-   rb_strdup2/rb_free-owned; BOOL/INT are int32_t formatted on read. */
+/* ── AbilityEffect typed extras (R1f/R1g) ───────────────────────────────────
+   Single home for the remaining key-driven/reflection access to
+   AbilityEffect.extras. R1g replaced the 24-pair string bag with the generated
+   RbEffectExtras struct (one typed field per key, `has` bit for None); the
+   generated descriptor table maps dynamic wire key strings (vm.c decoder) to
+   field offsets/types and drives the reflection API used by debug output and
+   tests. STR values are rb_strdup2/rb_free-owned; BOOL/INT are int32_t
+   formatted on read. Literal-key reads go through the generated typed
+   accessors in rb_effect_extras.h. */
 static const RbExtraFieldDesc *extra_desc(const char *key) {
     if (!key) return NULL;
     int lo = 0, hi = RB_EX_KEY_COUNT - 1;
@@ -367,21 +370,11 @@ static int extra_assign(AbilityEffect *e, int id, const char *val, int borrowed)
     return 1;
 }
 
-const char *rb_effect_extra(const AbilityEffect *e, const char *key) {
-    if (!e || !key) return NULL;
-    int id = extra_id(key);
-    if (id < 0 || !extra_has_bit(e, id)) return NULL;
-    int type = rb_extra_fields[id].type;
-    if (type == RB_EX_STR) return *(const char * const *)extra_ptr(e, id);
-    return extra_format(type, *(const int32_t *)extra_ptr(e, id));
-}
-
-int rb_effect_has_extra(const AbilityEffect *e, const char *key) {
-    if (!e || !key) return 0;
-    int id = extra_id(key);
-    return id >= 0 && extra_has_bit(e, id);
-}
-
+/* Remaining key-driven entry points: rb_effect_set_extra for the bytecode
+   decoder's dynamic wire keys (vm.c), and the reflection API below
+   (count/key_at/value_at) used by debug output and tests. Literal-key reads
+   in engine code go through the generated typed accessors in
+   rb_effect_extras.h. */
 int rb_effect_extra_count(const AbilityEffect *e) {
     if (!e) return 0;
     int n = 0;
@@ -410,18 +403,8 @@ const char *rb_effect_extra_value_at(const AbilityEffect *e, int i) {
     return extra_format(type, *(const int32_t *)extra_ptr(e, id));
 }
 
-int rb_effect_extra_slot(const AbilityEffect *e, const char *key) {
-    if (!e || !key) return -1;
-    int id = extra_id(key);
-    return (id >= 0 && extra_has_bit(e, id)) ? id : -1;
-}
-
 int rb_effect_append_extra_borrowed(AbilityEffect *e, const char *key, const char *val) {
     return extra_assign(e, extra_id(key), val, 1);
-}
-
-void rb_effect_set_extra_value_borrowed(AbilityEffect *e, int slot, const char *val) {
-    if (e && slot >= 0 && slot < RB_EX_KEY_COUNT) extra_assign(e, slot, val, 1);
 }
 
 void rb_effect_release_extra_slot(AbilityEffect *e, int slot) {

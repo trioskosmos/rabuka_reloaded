@@ -1117,8 +1117,7 @@ static int card_on_stage(const GameState *g, int pl, int card_id) {
    as one comma-joined string (vm.c:1116-1122) and only mirrors a ONE-element
    array onto a singular key for `heart_colors` (vm.c:1120), so every other
    plural field must be split by hand. Caller frees. */
-static char *cextra_first_entry(const AbilityEffect *e, const char *key) {
-    const char *v = rb_effect_extra(e, key);
+static char *cextra_first_entry(const char *v) {
     if (!v || !*v) return NULL;
     const char *comma = strchr(v, ',');
     size_t len = comma ? (size_t)(comma - v) : strlen(v);
@@ -1693,7 +1692,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
         int orig_count = rbe_original_count_int(e);
         const char *oo = rbe_original_operator_str(e);
         if (!is_global) {
-            grp = cextra_first_entry(e, "group_names");
+            grp = cextra_first_entry(rbe_group_names_str(e));
             int self_target = rbe_self_target_int(e) == 1;
 #ifndef RB_PROFILE_TIGHT
             int keep[RB_MAX_ZONE * 2];
@@ -1960,17 +1959,38 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
             inherited = *ch;
             inherited.per_unit = e->per_unit;
             if (e->per_unit_count > 0) inherited.per_unit_count = e->per_unit_count;
-            static const char *const per_keys[] = {
-                "per_unit", "per_unit_type", "location",
-                "per_unit_aggregate", "per_unit_location", "per_unit_source",
-            };
-            for (int k = 0; k < (int)(sizeof per_keys / sizeof per_keys[0]); k++) {
-                if (rb_effect_has_extra(&inherited, per_keys[k])) continue;
-                const char *v = rb_effect_extra(e, per_keys[k]);
-                if (v) rb_effect_append_extra_borrowed(&inherited, per_keys[k], v);
+            if (!rb_ex_has(&inherited.extras, RB_EX_PER_UNIT) && rbe_per_unit_has(e)) {
+                int pv = rbe_per_unit_int(e);
+                if (pv == 1) {
+                    rbe_per_unit_set_borrowed(&inherited, "true");
+                } else if (pv == 0) {
+                    rbe_per_unit_set_borrowed(&inherited, "false");
+                } else {
+                    char pv_buf[16];
+                    snprintf(pv_buf, sizeof pv_buf, "%d", pv);
+                    rbe_per_unit_set_borrowed(&inherited, pv_buf);
+                }
+            }
+            {
+                const char *v;
+                if (!rb_ex_has(&inherited.extras, RB_EX_PER_UNIT_TYPE) &&
+                    (v = rbe_per_unit_type_str(e)) != NULL)
+                    rbe_per_unit_type_set_borrowed(&inherited, v);
+                if (!rb_ex_has(&inherited.extras, RB_EX_LOCATION) &&
+                    (v = rbe_location_str(e)) != NULL)
+                    rbe_location_set_borrowed(&inherited, v);
+                if (!rb_ex_has(&inherited.extras, RB_EX_PER_UNIT_AGGREGATE) &&
+                    (v = rbe_per_unit_aggregate_str(e)) != NULL)
+                    rbe_per_unit_aggregate_set_borrowed(&inherited, v);
+                if (!rb_ex_has(&inherited.extras, RB_EX_PER_UNIT_LOCATION) &&
+                    (v = rbe_per_unit_location_str(e)) != NULL)
+                    rbe_per_unit_location_set_borrowed(&inherited, v);
+                if (!rb_ex_has(&inherited.extras, RB_EX_PER_UNIT_SOURCE) &&
+                    (v = rbe_per_unit_source_str(e)) != NULL)
+                    rbe_per_unit_source_set_borrowed(&inherited, v);
             }
             if (!ceff_per_unit(&inherited))
-                rb_effect_append_extra_borrowed(&inherited, "per_unit", "true");
+                rbe_per_unit_set_borrowed(&inherited, "true");
             use = &inherited;
         }
         const AbilityEffect *next_pu = seq_pu;
