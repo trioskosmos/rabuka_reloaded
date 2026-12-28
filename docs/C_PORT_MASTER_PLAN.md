@@ -19,7 +19,7 @@ Canonical, current-state plan for `engine_c_wip/`. **This is the only active wor
 
 ## 2. Current measured state
 
-Last recorded full trace sweep on HEAD `06cf4a82` (5,999 traces, host AST-only `-DRB_NO_FLAT_ISA`; trace corpus regenerated after the C387 surplus-snapshot fix):
+Last recorded full trace sweep on HEAD `4dc0a7a4` (5,999 traces from `traces_pass9`, host AST-only; `report_pass12`, unchanged from `f05d45d5` / C387):
 
 | Gate | Recorded result |
 |---|---|
@@ -28,7 +28,7 @@ Last recorded full trace sweep on HEAD `06cf4a82` (5,999 traces, host AST-only `
 | Rust oracle | `cargo test --tests` — 6,531 passed, 0 failed |
 | Ability corpus | 1,143 parsed unique entries = **1,141 real abilities** + 2 `is_null` reminder-text entries; 51 action kinds, 24 condition kinds |
 | Ability execution coverage | **1,133 / 1,141 real unique abilities** exercised by `# RESOLVE`/`# ABIL` trace hooks (8 missing; 2 `is_null` excluded); manifest: `engine_c_wip/tools/ability_exec_coverage.py` |
-| Recent structural refactors | `779b2c6b` split `choice.c` (10k LOC) into Rust-aligned `choice/` modules (`resume`/`select`/`reveal`/`position`/`discard`/`payment`/`target`/`misc`/`emit`); `88733fa9`/`7c71b5e4`/`8736c895`/`a833466e`/`69b41198`/`09fb58ed` moved look/filter, draw, move, is_select/active, actor and resume_mode off shared queue scratch into per-entry `RbResolverState`; `779b2c6b` moved host tooling out of `OBJ_LIB`; `ed526489`/`c4713d42` per-unit resolver consolidation (`src/ability/per_unit.c`); `d4b25b4d` single group-name CSV owner (`group_names.h`); `9700e9df` `queue.actor` relay removal; `77355cdf` 3DS/GBA host toolchain build fixes |
+| Recent structural refactors | `4dc0a7a4` prohibition / prohibition_effects are owned dynamic pointer vectors (no fixed count/width cap; `rb_prohibition_remove_text`; 300-entry + 1100-char regression in `test_state_effects`); `779b2c6b` split `choice.c` (10k LOC) into Rust-aligned `choice/` modules (`resume`/`select`/`reveal`/`position`/`discard`/`payment`/`target`/`misc`/`emit`); `88733fa9`/`7c71b5e4`/`8736c895`/`a833466e`/`69b41198`/`09fb58ed` moved look/filter, draw, move, is_select/active, actor and resume_mode off shared queue scratch into per-entry `RbResolverState`; `779b2c6b` moved host tooling out of `OBJ_LIB`; `ed526489`/`c4713d42` per-unit resolver consolidation (`src/ability/per_unit.c`); `d4b25b4d` single group-name CSV owner (`group_names.h`); `9700e9df` `queue.actor` relay removal; `77355cdf` 3DS/GBA host toolchain build fixes |
 
 The C working tree is clean as of `8cdca6e2`/`77355cdf`; the earlier dirty files are now committed and owned by this work order. A draft that briefly added a file-static `s_all_blade_timing[64]` side table keyed by `const GameState*` was removed — do not reintroduce pointer-keyed side tables. All code-level `g->queue.actor` accesses are gone; remaining grep hits are comments only.
 
