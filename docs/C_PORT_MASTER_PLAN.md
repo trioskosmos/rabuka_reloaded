@@ -17,6 +17,73 @@ Canonical, current-state plan for `engine_c_wip/`. **This is the only active wor
   - real internal headers and opaque engine boundaries; test/web/console host code outside the core library.
 - **Anti-goals (never re-propose):** greenfield rewrite of working leaf executors; new global relays; fixed-capacity truncation or pointer-keyed side tables; per-card special cases; `step_results`/`ValueRef`/`RbStepState`; M5 `SYNC` queue-import-for-PASS hacks; piecemeal Flat ISA lowering or Rust-on-Saturn (`wasm2c`); keeping bad code to preserve a green number.
 
+### 1.0 Binding directive (owner, 2026-12-29): REWRITE THE C, DO NOT PATCH ABILITIES
+
+**This overrides every lower-priority item below.** The centre of gravity is a
+big structural rewrite of the C execution core, not card-by-card inspection,
+ability-JSON archaeology, or another round of moving one field at a time.
+Divergence lists and `abilities.json` are *diagnostics*, not a work queue:
+never spend a turn reading individual card abilities to find a local patch,
+never add a card-specific branch to get a green sweep, and never restore
+deleted bad code to preserve a trace count.
+
+**Why — the specific part.** `engine_c_wip/src/ability/compound.c:42-89`
+documents the root cause of the entire continuation mess. Rust executes a
+sequential step as an owned stack value and only *borrows* it, so the borrow
+checker guarantees it cannot outlive the frame. C's `rb_effect_draw_card`
+parks the raw `AbilityEffect *` it was handed in `resume_eff`, and `choice.c`
+mode 4 reads it back after the frame is gone. A stack address was a
+use-after-free that silently disabled the paid branch of every optional draw.
+To survive that, C built a lifetime bureaucracy around raw pointers into
+decoded ability trees:
+
+- `seq_keep` / `custom_keep` effect-copy pools whose shallow copies alias
+  `child[]`, `options[]`, borrowed extras strings and `condition`;
+- `rb_effect_keep_reachable` (`compound.c:92-134`) scanning ~12 scattered
+  root fields, extended by every P2 slice just to stay conservative;
+- **two-pass GC grace** (`compound.c:81-89`, `:168-179`) because
+  `rb_resume_with_choice_indices_internal` NULLs `resume_eff` while still
+  holding a local pointer; `pinned` + `frame` counters, `settle`/`release`/
+  `unpin`;
+- three GameState-level decoded-ability lifelines — `activation_keepalive`,
+  `cont_keepalive`, `entry_keepalive[8]` (a ring whose comment admits a
+  returned pointer is only valid for `SLOTS-1` further accessor calls, and
+  `cont_keepalive` explicitly documents a deliberate bounded leak when both
+  slots are taken);
+- `rb_game_destroy`'s alias-containment pass (`game_state_core.c:1294-1437`)
+  with ambiguity skips, and `tools/alias_probe.c`.
+
+Every shared-mechanism change is therefore non-local: adding Rust's post-loop
+batch-trigger scan to `rb_process_player_abilities` was measured at **net zero**
+(1 DIVERGED→PASS, 1 PASS→DIVERGED on
+`hs_pb1_001_declining_jidou_leaves_live_start_unable_to_pay`) because it
+perturbed prompt ordering and parked-pointer reachability at the same time.
+Paused state is unserializable for v3-B for the same reason: an
+`AbilityEffect *` has no meaning across a trace boundary.
+
+**The rewrite target (big slices, in order):**
+1. **One owned, serializable resolver value per queue entry.** Delete
+   `activation_keepalive`, `cont_keepalive`, `activation_act`, the
+   `entry_keepalive` decode ring, `seq_keep`/`custom_keep`, their pin/frame/
+   two-pass GC/reachability machinery, and `rb_game_destroy`'s alias-containment
+   pass. Each resolution owns its decoded trees and continuation values with
+   `rb_resolver_state_reset/free/move` lifecycle; no raw pointer into a tree
+   that can be freed under a parked continuation.
+2. **Typed resume routes and choice values.** Kill `resume_mode` and answer
+   string round-trips; move `queue.choice_options` onto the resolver (and
+   update host `match_runner`); replace `RbChoice` fixed string/option arrays
+   with owned typed values.
+3. **Split the 10k-line `choice.c`** into the Rust `choice/` module layout with
+   internal headers; delete duplicate executors and loose `extern` prototypes.
+4. **Typed targets/zones in `condition/`** and `look.c` lifecycle cleanup.
+
+**Acceptance per slice:** fewer fields, fewer pools, fewer lifetime
+workarounds, fewer lines — not more helpers around the old ones. Gate: C host
+60/0 + `make regen-check` + full v3-A parity ratchet, with 1–2 root-caused
+PASS regressions allowed under §1's code-quality rule (log as tracked debt;
+fix through the shared mechanism, never with a test-specific branch). 3+
+regressions, a crash, or a host-gate failure blocks the slice.
+
 ## 2. Current measured state
 
 Last recorded full trace sweep on HEAD `74c3fe3f` (5,999 traces from `traces_v3a`, host AST-only; `report_p2e_v3a`, after trace contract v3-A + P2 continuation-ownership steps 1–5):
@@ -80,7 +147,7 @@ but neither is an excuse for a parity regression.
 | Priority | Item | Why now | Gate |
 |---|---|---|---|
 | **P1 (landed `7cb197f5`)** | **Trace contract v3-A: hidden-ledger export/import** — `RC` (standing heart recolour conversions), `WI` (wait-immunity members, triggered + constant halves), `AI` (ability invalidations), `SN` (performance snapshots incl. per-colour surplus/total hearts/live requirements), `TE` (temporary-effect revert ledger). Emitted by Rust `canonical_lines_of`, imported authoritatively by C `load_block`, excluded from S-block equality. | Removed 10 false DIVERGED (q353 x3 recolour, Chisato blade expiry, Circle of Love x4 surplus, area-move expiry x2) and 4 DIVERGED→PARTIAL with 0 regressions; deleted C-side save/restore heuristics. Format reused by v3-B. | Full C gate 60/0 + `regen-check` + regenerated trace parity with 0 regressions |
-| **P2 (active; steps 1–5 landed)** | **Single owned continuation model** — collapse `activation_keepalive`/`cont_keepalive`/`entry_keepalive` + `seq_keep`/`custom_keep` pin pools + `queue.choice_options` into one owned, serializable resolver value per queue entry; derive resume route from typed choice result. Landed: detached trees → `GameState`, `deferred`/`target_selection_eff`/`choice_result`/`snapshot_requested`/`last_action_result` → `RbResolverState`, `pending_success_replacement_card_id` → `GameState`, `pending_deferred_costs`/`pending_repeat_actions`/`paused_cmd_keep` → `RbResolverState.awaiting`. Deliberately kept queue-level: `selected_heart_color` (Rust global channel), `auto_ability` (queue FSM), `last_optional_cost_result` (inline-path fallback). | The real large rewrite left; correctness debt and the prerequisite for v3-B (paused state cannot be serialized while continuations live in cross-call scratch fields). | C gate + `regen-check` + parity ratchet (no regressions; fix divergences as they surface) |
+| **P2 (active; steps 1–5 landed; big rewrite governed by §1.0)** | **REWRITE THE C: single owned continuation model** — delete `activation_keepalive`/`cont_keepalive`/`activation_act`/`entry_keepalive` + `seq_keep`/`custom_keep` pin/GC pools + `rb_game_destroy` alias containment + `queue.choice_options`; replace raw AST-pointer continuations with one owned, serializable resolver value per queue entry; derive resume route from typed choice result. Steps 1–5 landed the field moves; **the actual rewrite is step 6+, not more field moves**. Deliberately kept queue-level: `selected_heart_color` (Rust global channel), `auto_ability` (queue FSM), `last_optional_cost_result` (inline-path fallback). | The real large rewrite left; correctness debt and the prerequisite for v3-B (paused state cannot be serialized while continuations live in cross-call scratch fields). | §1.0: C gate + `regen-check` + parity ratchet; 1–2 root-caused regressions allowed, not per-card patches |
 | **P3** | **Trace contract v3-B: paused queue/resolver/choice state** in `SYNC`/`RESYNC` — turns the 221 prompt-blocked `PARTIAL` traces into verified steps and enables comparing `PD`/`PF` + hidden lines on action blocks. | Only possible after P2 makes the resolver value serializable. | Parity + C gate |
 | **P4** | **Per-card divergence burndown (Waves 2–5)** against the cleaned primitives. | Needs a trustworthy parity baseline, which P1 + P3 provide. | Parity ratchet |
 

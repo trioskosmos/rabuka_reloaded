@@ -1,5 +1,13 @@
 # Divergence burndown plan (Stage 3)
 
+> **Owner directive (2026-12-29):** this file is a **diagnostic atlas**, not a
+> work queue. Do not inspect individual abilities or apply per-card patches
+> from its clusters. [C_PORT_MASTER_PLAN.md §1.0](C_PORT_MASTER_PLAN.md) binds
+> the active work to the big C rewrite (one owned serializable continuation
+> value per resolution; delete the raw-pointer keepalive/pin/GC machinery).
+> Divergences are the ratchet measured *after* each rewrite slice, not the
+> driver of it.
+
 Measured snapshot: `traces_pass9` (5,999 traces), C host AST replay `report_dyn2`
 on HEAD `cc3c6e8c` (dynamic state-ledger refactor `0f4ec81d` + `cc3c6e8c`,
 PR023 yell-gate fix included):

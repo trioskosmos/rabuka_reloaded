@@ -6,9 +6,12 @@ full parity `report_p2e_v3a` on `traces_v3a`: **5,116 PASS / 185 DIVERGED /
 `sync_bad` 15, `checks_fail` 7, `blocked_steps` 442, `resyncs` 709).
 
 This file is the cut list, not a work order duplicate. The canonical plan is
-[C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md); the measured divergence waves
-are in [DIVERGENCE_BURNDOWN_PLAN.md](DIVERGENCE_BURNDOWN_PLAN.md). Every item
-below is structural debt that still shapes the C engine and the trace oracle.
+[C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md) — **§1.0 is the binding directive:
+rewrite the C execution core around one owned serializable resolver value per
+queue entry; do not chase individual abilities or keep moving single fields.**
+The measured divergence waves in [DIVERGENCE_BURNDOWN_PLAN.md](DIVERGENCE_BURNDOWN_PLAN.md)
+are diagnostics, not a patch queue. Every item below is structural debt that
+still shapes the C engine and the trace oracle.
 
 ## 1. The trace oracle still imports only visible state
 
@@ -79,9 +82,16 @@ This is trace-contract v3 work, split into two tiers (see
 - `rb_try_phase4` / `rb_try_all_distribution` remain retired entry points kept
   only for historical reasons.
 
-Cut: collapse inline/queue continuations onto one owned serializable value per
-resolution, delete detached-tree pools and scratch fields, and make paused
-state exportable for trace v3.
+Cut (§1.0 of the master plan): collapse inline/queue continuations onto one
+owned serializable value per resolution. Delete `activation_keepalive`,
+`cont_keepalive`, `activation_act`, the `entry_keepalive` decode ring,
+`seq_keep`/`custom_keep`, `rb_effect_keep_reachable`, the two-pass GC /
+pin / frame counters, and `rb_game_destroy`'s alias-containment pass. The
+root cause is documented at `compound.c:42-89`: C parks raw `AbilityEffect *`
+into `resume_eff` across prompt round-trips, so every decoded-tree owner has
+to be propped up by a separate lifeline. Once the continuation itself is an
+owned value on `RbResolverState`, all of those mechanisms disappear together
+and paused state becomes exportable for trace v3-B.
 
 ## 3. Fixed-capacity arrays still silently bound behaviour
 
