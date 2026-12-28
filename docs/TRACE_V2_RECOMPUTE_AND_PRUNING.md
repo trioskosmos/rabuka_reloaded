@@ -4,7 +4,7 @@ The behavioural oracle for the C port is **the Rust test corpus executed with `R
 
 ## 1. Current measured state
 
-Last recorded sweep: `report_v3a3` (trace contract v3-A) on `2f45d830` + trace-v3 changes, 5,999 trace files, host AST-only:
+Last recorded sweep: `report_p2e_v3a` (`74c3fe3f`, after v3-A + P2 steps 1–5), 5,999 trace files from `%TEMP%/rb_trace_parity/traces_v3a`, host AST-only — identical status/metric totals to `report_v3a3` below (v3-A + `2f45d830`, 0 regressions from the structural P2 steps):
 
 - **5,116 PASS / 185 DIVERGED / 221 PARTIAL / 477 SETUP_ONLY**, 0 crashes
 - `actions_ok=29,417`, `actions_fail=264`, `ar_mismatch=16`, `sync_bad=15`, `checks_ok=117`, `checks_fail=7`, `blocked_steps=442`, `resyncs=709` (totals include `unknown.trace`, which several tests overwrite concurrently and whose content is nondeterministic; excluding it: `actions_ok=22,810`, `actions_fail=263`, `ops=23,516` unchanged vs `report_dyn2`, `resyncs=708`); `te_unsupported` reported per trace

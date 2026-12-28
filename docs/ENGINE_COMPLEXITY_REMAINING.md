@@ -1,9 +1,9 @@
 # Remaining engine complexity to cut out
 
-Measured on `main` at `cc3c6e8c` (full C gate 60/0, `make regen-check` PASSED,
-full parity `report_dyn2`: **5,106 PASS / 199 DIVERGED / 217 PARTIAL / 477
-SETUP_ONLY**, `actions_fail` 288, `ar_mismatch` 16, `sync_bad` 16,
-`checks_fail` 6, `blocked_steps` 440, `resyncs` 730).
+Measured on `main` at `74c3fe3f` (full C gate 60/0, `make regen-check` PASSED,
+full parity `report_p2e_v3a` on `traces_v3a`: **5,116 PASS / 185 DIVERGED /
+221 PARTIAL / 477 SETUP_ONLY**, `actions_fail` 264, `ar_mismatch` 16,
+`sync_bad` 15, `checks_fail` 7, `blocked_steps` 442, `resyncs` 709).
 
 This file is the cut list, not a work order duplicate. The canonical plan is
 [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md); the measured divergence waves
@@ -39,13 +39,14 @@ trace emits `SYNC`; C can only import what was printed. Verified examples:
 This is trace-contract v3 work, split into two tiers (see
 [C_PORT_MASTER_PLAN.md §2.0](C_PORT_MASTER_PLAN.md)):
 
-- **v3-A (P1, active): hidden ledgers that do not need the queue model** —
-  standing heart-recolour conversions (`RC`), wait-immunity members (`WI`),
-  ability invalidations (`AI`), performance snapshots incl. per-colour surplus
-  (`SN`), temporary-effect revert ledger (`TE`). Export from Rust
-  `canonical_lines_of`, import authoritatively in C `load_block`; excluded
-  from S-block equality like `CL`/`TM`. Do not add per-card C fallbacks or
-  replay-only heuristics to hide the gap.
+- **v3-A (P1, landed `7cb197f5`): hidden ledgers that do not need the queue
+  model** — standing heart-recolour conversions (`RC`), wait-immunity members
+  (`WI`), ability invalidations (`AI`), performance snapshots incl. per-colour
+  surplus (`SN`), temporary-effect revert ledger (`TE`). Exported from Rust
+  `canonical_lines_of`, imported authoritatively by C `load_block`, excluded
+  from S-block equality like `CL`/`TM`. Measured `report_v3a3`: DIVERGED→PASS
+  10, DIVERGED→PARTIAL 4, 0 regressions. No per-card C fallbacks or
+  replay-only heuristics were added.
 - **v3-B (P3, after the continuation rewrite): paused state** — ability queue
   entries, pending choice, resolver selection/awaiting/carried state. Blocked
   on the single owned continuation model (item 2 below).
@@ -56,16 +57,25 @@ This is trace-contract v3 work, split into two tiers (see
   `cost`/`effect` and parks raw cells in `activation_act`/
   `activation_keepalive` (`engine.c`), while sequential tails are deep-cloned
   into `RbQueueEntry.pending_actions[]` and resolved through a single drain.
-- `RbResolverState` / `RbQueueEntry` still carry many `resume_*` scratch fields
-  plus selection/awaiting/carried/condition-cache dynamic lists (Track F moved
-  the lists, not the state model itself).
+- P2 steps 1–5 (`6790a08f`/`df9f8a16`/`8b661c45`/`cbbd9789`/`74c3fe3f`) moved
+  detached trees to `GameState`, `deferred`/`target_selection_eff`/
+  `choice_result`/`snapshot_requested`/`last_action_result` and the three
+  `RbEffectPtrVec` continuation vectors (`pending_deferred_costs`,
+  `pending_repeat_actions`, `paused_cmd_keep`) onto `RbResolverState`, and
+  `pending_success_replacement_card_id` onto `GameState`. The remaining
+  `queue.*` scratch is `choice_options` (also read by host `match_runner`),
+  `selected_heart_color` (Rust's global channel via `prohibition_effects`),
+  `auto_ability` (queue FSM), `last_optional_cost_result` (inline-path
+  fallback), `choice_entry`/`sel_owner` (queue coordination).
 - `RbChoice` still has fixed string lists (`heart_options[8][24]`,
   `characters[16][32]`) and fixed option arrays; the answer route is owned by
   `RbChoice.resume_route` but the payload is not a single typed value.
-- Detached debut/activation effect trees live in a process-global
-  `s_detached_trees` vector (`engine.c`, now dynamically grown so it cannot
-  silently overflow), alongside the `compound.c` pin pool. Both are lifetime
-  workarounds that a value-owned continuation would delete.
+- `seq_keep`/`custom_keep` effect-copy pools (`compound.c`, `alloc.c`) are
+  GameState-owned (no longer file-static) with pinning, two-pass GC and a
+  reachability scan across all resolvers, plus `activation_keepalive`/
+  `cont_keepalive`/`entry_keepalive` decode keepalive slots. All of them are
+  lifetime workarounds for raw AST pointers that a value-owned continuation
+  would delete; deleting them is the remaining big P2 rewrite.
 - `rb_try_phase4` / `rb_try_all_distribution` remain retired entry points kept
   only for historical reasons.
 
