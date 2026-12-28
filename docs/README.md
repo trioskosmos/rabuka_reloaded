@@ -8,6 +8,7 @@ Keep this directory lean. **Active C-port work order:** [C_PORT_MASTER_PLAN.md](
 |---|---|
 | **C port master plan (scope, golden path, gates, DoD)** | [C_PORT_MASTER_PLAN.md](C_PORT_MASTER_PLAN.md) |
 | **Stage 3 divergence burndown plan** | [DIVERGENCE_BURNDOWN_PLAN.md](DIVERGENCE_BURNDOWN_PLAN.md) |
+| **Remaining engine complexity cut list** | [ENGINE_COMPLEXITY_REMAINING.md](ENGINE_COMPLEXITY_REMAINING.md) |
 | **Rust/C trace oracle contract & protocol** | [TRACE_V2_RECOMPUTE_AND_PRUNING.md](TRACE_V2_RECOMPUTE_AND_PRUNING.md) |
 | **Rust oracle simplification (oracle-side refactor rules)** | [RUST_SIMPLIFICATION.md](RUST_SIMPLIFICATION.md) |
 | **Open defect ledgers** | [FINDINGS.md](FINDINGS.md) (Rust), [COMPLAINTS.md](../COMPLAINTS.md) (C/architecture) |

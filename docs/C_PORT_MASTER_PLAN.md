@@ -19,11 +19,11 @@ Canonical, current-state plan for `engine_c_wip/`. **This is the only active wor
 
 ## 2. Current measured state
 
-Last recorded full trace sweep on HEAD `2292bda7` (5,999 traces from `traces_pass9`, host AST-only; `report_wave1_main`, Wave 1 landed):
+Last recorded full trace sweep on HEAD `5d7f15ee` (5,999 traces from `traces_pass9`, host AST-only; `report_wrap`, after Wave 1 + activation energy-cost routing):
 
 | Gate | Recorded result |
 |---|---|
-| Full trace parity | **5,102 PASS / 203 DIVERGED / 217 PARTIAL / 477 SETUP_ONLY**, 0 crashes |
+| Full trace parity | **5,105 PASS / 200 DIVERGED / 217 PARTIAL / 477 SETUP_ONLY**, 0 crashes |
 | C host gate | **60 PASSED / 0 RED**, `make regen-check` PASSED |
 | Rust oracle | `cargo test --tests` — 6,531 passed, 0 failed |
 | Ability corpus | 1,143 parsed unique entries = **1,141 real abilities** + 2 `is_null` reminder-text entries; 51 action kinds, 24 condition kinds |
@@ -33,7 +33,7 @@ Last recorded full trace sweep on HEAD `2292bda7` (5,999 traces from `traces_pas
 The C working tree is clean as of `8cdca6e2`/`77355cdf`; the earlier dirty files are now committed and owned by this work order. A draft that briefly added a file-static `s_all_blade_timing[64]` side table keyed by `const GameState*` was removed — do not reintroduce pointer-keyed side tables. All code-level `g->queue.actor` accesses are gone; remaining grep hits are comments only.
 
 **Interpretation of non-PASS buckets:**
-- `DIVERGED` (203) are real behavioural differences in C and must reach zero; they are secondary signals for the structural work order, not the driver.
+- `DIVERGED` (200) are real behavioural differences in C or trace-v2 hidden-state gaps (see [ENGINE_COMPLEXITY_REMAINING.md](ENGINE_COMPLEXITY_REMAINING.md)) and must reach zero; they are secondary signals for the structural work order, not the driver.
 - `PARTIAL` (217) are blocked/unverified steps: untraced high-level direct `TurnEngine::execute_main_phase_action` / trigger-scan test calls and prompts whose source state is not serializable yet. They are not accepted as permanent artifacts.
 - `SETUP_ONLY` (477) execute zero engine transitions (pure helper/fixture tests). They are honest non-coverage and must not be counted toward ability coverage.
 
