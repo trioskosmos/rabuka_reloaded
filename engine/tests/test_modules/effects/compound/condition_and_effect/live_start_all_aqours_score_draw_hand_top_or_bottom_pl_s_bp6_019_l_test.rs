@@ -23,12 +23,6 @@ fn setup(all_aqours: bool) -> (TestGame, i16) {
     (game, live)
 }
 
-fn reveal_live_and_reach_live_start(game: &mut TestGame, live: i16) {
-    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
-    game.set_live_card(live);
-    game.advance_to_phase(Phase::FirstAttackerPerformance);
-}
-
 /// All stage members are 『Aqours』: score +1, draw 1, and the chosen hand card
 /// really lands at the BOTTOM of the deck (not the top).
 #[test]

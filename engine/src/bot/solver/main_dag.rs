@@ -2594,7 +2594,7 @@ fn choose_main_action_with(
             return actions[world0.best_root_idx].clone();
         }
         let mut sums: Vec<(usize, f64, u32)> = Vec::new();
-        let mut fold = |world: &DagWorld, sums: &mut Vec<(usize, f64, u32)>| {
+        let fold = |world: &DagWorld, sums: &mut Vec<(usize, f64, u32)>| {
             for &(idx, total, _, _, _) in &world.root_scores {
                 if let Some(e) = sums.iter_mut().find(|e| e.0 == idx) {
                     e.1 += total;

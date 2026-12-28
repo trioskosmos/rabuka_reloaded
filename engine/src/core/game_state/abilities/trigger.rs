@@ -847,9 +847,9 @@ pub fn trigger_auto_ability(
                 && !self.is_ability_invalidated(cid, trigger_type)
             {
                 // `resolved_ability` is already the `Arc<Ability>`; calling
-                // `ability.to_arc()` here re-ran the decode-slot lookup and a
-                // second `Arc::clone` (an atomic increment) for a value already
-                // in hand. One refcount bump per enqueue, removed.
+                // `ability.resolve()` again here would re-run the decode-slot
+                // lookup and a second `Arc::clone` (an atomic increment) for a
+                // value already in hand. One refcount bump per enqueue, removed.
                 return Some((ability_index, resolved_ability));
             }
         }
@@ -1030,7 +1030,7 @@ pub fn trigger_auto_ability_by_index(
                     let entry = self.build_ability_queue_entry(
                         source_card_id.unwrap_or_default(),
                         ability_index,
-                        ar.to_arc(),
+                        ar.resolve(),
                         Some(card_id),
                         player_id,
                         AbilityTriggerContext {

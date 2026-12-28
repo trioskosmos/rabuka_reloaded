@@ -158,11 +158,6 @@ impl AbilityRef {
             }
         }
     }
-
-    /// Legacy alias: returns `self.resolve()`.
-    pub fn to_arc(&self) -> Arc<Ability> {
-        self.resolve()
-    }
 }
 
 /// Bind a borrowed `Ability` for the current scope, preferring the decoded

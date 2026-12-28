@@ -6,14 +6,14 @@ use crate::HashMap;
 use serde::{Deserialize, Serialize};
 use smallvec::SmallVec;
 
-/// Nesting depth of throwaway simulations on this thread.
-///
-/// A determinized world represents N copies of a card by N entries of one id,
-/// so world code legitimately writes ids its zones already hold. The
-/// conservation probe in [`MainDeck::warn_if_duplicate`] reads this to stay
-/// quiet inside simulations; the REAL game's authority is
-/// `GameState::physical_card_multiset`, which is unaffected.
 thread_local! {
+    /// Nesting depth of throwaway simulations on this thread.
+    ///
+    /// A determinized world represents N copies of a card by N entries of one id,
+    /// so world code legitimately writes ids its zones already hold. The
+    /// conservation probe in [`MainDeck::warn_if_duplicate`] reads this to stay
+    /// quiet inside simulations; the REAL game's authority is
+    /// `GameState::physical_card_multiset`, which is unaffected.
     static SIM_DEPTH: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };
 }
 

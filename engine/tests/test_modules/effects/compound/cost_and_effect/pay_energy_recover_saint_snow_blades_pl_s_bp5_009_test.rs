@@ -11,7 +11,6 @@ use rabuka_engine::core::types::AbilityTrigger;
 use rabuka_engine::zones::MemberArea;
 
 const ME: &str = "PL!S-bp5-009-AR";
-const FILLER: &str = "PL!-sd1-010-SD";
 
 fn saint_snow_card(game: &mut TestGame) -> i16 {
     for (id, card) in game.db.iter_cards() {
