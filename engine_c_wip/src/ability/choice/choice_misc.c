@@ -119,7 +119,6 @@ void rb_resolver_handle_number_selection(GameState *g, int selected)
         }
     }
     rb_clear_pending_choice(g);
-    rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
     g->queue.state = RB_QUEUE_RESOLVING;
     rb_queue_resume_pending_actions(g);
     if (!rb_has_pending_choice(g))

@@ -1496,7 +1496,6 @@ void rb_effect_set_heart_type(GameState *g, int actor, AbilityEffect *e, int hos
             g->queue.deferred = rb_effect_deep_clone(e);
             rb_resolver_set_resume_eff(g, g->queue.deferred);
             rb_resolver_set_resume_host(g, host_cid);
-            rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
             rb_queue_pause_for_choice(g, &g->queue.pending);
             return;
         }
@@ -2158,7 +2157,7 @@ static void rb_pos_change_for_player(GameState *g, int who, AbilityEffect *e, in
         int nc = RB_STAGE_SIZE;
         rb_emit_choice(g, who, RB_CHOICE_SELECT_TARGET, NULL, NULL, nc, 0, "position_change");
     rb_queue_pause_for_choice(g, &g->queue.pending);
-        rb_resolver_set_resume_mode(g, RB_RESUME_POSITION);
+        g->queue.pending.resume_route = RB_RESUME_POSITION;
         rb_resolver_set_resume_eff(g, e);
         rb_resolver_set_actor(g, who);
         rb_resolver_set_resume_host(g, host_cid);

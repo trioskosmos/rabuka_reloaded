@@ -712,7 +712,7 @@ static void choice_answer_default(RbAnswerCtx *c)
 
 /* R4c-4: per-answer resume context + typed mode handlers. The former inline
    `mode` ladder of rb_resume_with_choice_indices_impl lived in one 1,140-line
-   function; each producer's resume_mode arm is now a named handler so the
+   function; each producer's pending-choice route is now a named handler so the
    orchestrator reads as a linear flow (preamble -> clear -> mode -> generic). */
 #define RB_RESUME_FALLTHROUGH (-99)
 typedef struct RbResumeCtx {
@@ -799,7 +799,6 @@ static int choice_mode_look_pool(RbResumeCtx *c)
         /* move/mod.rs:3070-3090 -- the per-group over-pick is an Err out of
            resume_with_choice: the ability terminates and no continuation
            runs. Report it with the C's negative return. */
-        rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
         rb_resolver_set_resume_eff(g, NULL);
         g->queue.state = RB_QUEUE_IDLE;
         return -1;
@@ -1055,14 +1054,10 @@ static int choice_mode_keep_shuffle(RbResumeCtx *c)
     const int *selected_indices = c->selected_indices;
     int n_indices = c->n_indices;
     int host = c->host;
-    /* The phase test is what makes this arm the C6 one: `resume_mode` is a
-       queue field that is NOT reset when a new prompt is raised, so a stale
-       5 from an earlier keep-shuffle prompt used to steal the answer to a
-       later pay_optional_cost SelectTarget (measured:
-       return_energy_deficit_score_pl_s_bp7_023_l: the accepted cost was
-       routed here, the energy never left the zone and the
-       conditional_alternative never ran). draw.c sets the phase before the
-       C6 prompt can be answered. */
+    /* The route is owned by the pending choice (RbChoice.resume_route), so a
+       keep-shuffle prompt can only reach this arm with its own route; no stale
+       scratch value can leak in from an earlier prompt, and the old
+       `keep_shuffle_under_phase > 0` guard is no longer needed. */
     /* `eff` (rb_resolver_resume_eff(g)) is NOT passed on: the node that raised the
        prompt is decoded on the trigger handler's stack and is dead here, so
        forwarding it dereferences freed stack. Phases 1/2 read their keep-N
@@ -1100,7 +1095,7 @@ static int choice_mode_continue_siblings(RbResumeCtx *c)
 }
 
 /* R4c-5: generic answer route (mode 0 or any producer that did not stamp a
-   resume_mode) — routes by choice kind to the typed RbAnswerCtx handlers,
+   pending-choice resume_route) — routes by choice kind to the typed RbAnswerCtx handlers,
    mirroring Rust provide_choice_result's match. Each handler applies the
    selection's mutation, then clears state and resumes the queue.
    Returns RB_RESUME_FALLTHROUGH to continue into the resume tail, or the
@@ -1398,11 +1393,11 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         g->queue.cur = g->queue.n_entries - 1;
     }
     RB_DEBUG_LOG( "[RESUME_ANY] kind=%d zone=%s target=%s route=%d mode=%d idx=%d\n",
-            g->queue.pending.kind, g->queue.pending.zone, g->queue.pending.target, g->queue.pending.route, rb_resolver_resume_mode(g), selected_idx);
+            g->queue.pending.kind, g->queue.pending.zone, g->queue.pending.target, g->queue.pending.route, g->queue.pending.resume_route, selected_idx);
     int actor = (g->queue.pending.actor == 0 || g->queue.pending.actor == 1)
                     ? g->queue.pending.actor
                     : choice_master_seat(g, g->active);
-    RbResumeRoute mode = rb_resolver_resume_mode(g);
+    RbResumeRoute mode = g->queue.pending.resume_route;
     int is_select = rb_resolver_is_select(g);
     AbilityEffect *eff = rb_resolver_resume_eff(g);
     int host = rb_resolver_resume_host(g);
@@ -1499,7 +1494,6 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         if (rb_has_pending_choice(g)) {
             g->queue.state = RB_QUEUE_AWAITING_CHOICE;
         } else {
-            rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
             rb_resolver_set_resume_eff(g, NULL);
             g->queue.state = RB_QUEUE_IDLE;
             rb_drain_ability_queue(g);
@@ -1545,7 +1539,6 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
     if (rb_debug_enabled("RB_POS_DEBUG"))
         RB_DEBUG_LOG( "[POST_CLEAR] kind=%d mode=%d sel=%d route=%d\n",
                 kind, mode, selected_idx, saved_pending.route);
-    rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
     rb_resolver_set_resume_eff(g, NULL);
     g->queue.auto_ability = 0;
     g->queue.state = RB_QUEUE_RESOLVING;   /* resuming / draining an ability */
@@ -1660,7 +1653,6 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         rb_handle_success_replacement_choice(g, pl, replaced_card_id, physical_index, !was_skip);
         if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
             rb_queue_complete_current(g);
-        rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
         rb_resolver_set_resume_eff(g, NULL);
         rb_resolver_set_actor(g, -1);
         rb_resolver_set_resume_host(g, -1);
@@ -1698,7 +1690,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
     else if (mode == RB_RESUME_POSITION) { mode_result = choice_mode_position(&rctx); }
     else if (mode == RB_RESUME_AUTO_ABILITY) { mode_result = choice_mode_auto_ability(&rctx); }
     else if (mode == RB_RESUME_DRAW_GATE) { mode_result = choice_mode_draw_gate(&rctx); }
-    else if (mode == RB_RESUME_KEEP_SHUFFLE && g->keep_shuffle_under_phase > 0) { mode_result = choice_mode_keep_shuffle(&rctx); }
+    else if (mode == RB_RESUME_KEEP_SHUFFLE) { mode_result = choice_mode_keep_shuffle(&rctx); }
     else { mode_result = choice_answer_generic(&rctx); }
     if (mode_result != RB_RESUME_FALLTHROUGH) return mode_result;
     /* ONE guarded pending_actions drain before the keepalive trees are freed:

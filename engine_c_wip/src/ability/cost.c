@@ -3095,10 +3095,10 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
        Rust also resets optional_cost_result to None and re-arms the effect for
        the `!has_cost && is_gated_effect_move` shape (an optional gate opened by
        the EFFECT, not by a cost). That re-arm is NOT reproduced here: the C's
-       `decided` test for the shared gate is `g->queue.resume_mode == RB_RESUME_KEEP_SHUFFLE`
-       (move_missing.c:379), a C-only carrier that the choice-resume tail
-       clears, so there is nowhere in cost.c to leave a durable "already
-       decided" mark. Setting effect_started = 0 without one would re-open the
+       `decided` test for the shared gate is the pending choice's
+       `resume_route == RB_RESUME_KEEP_SHUFFLE` (move_missing.c:379), a C-only
+       carrier that the choice-resume tail clears, so there is nowhere in cost.c
+       to leave a durable "already decided" mark. Setting effect_started = 0 without one would re-open the
        very gate the player just answered. See the KEEP-REPORT note. */
     g->queue.last_optional_cost_result = 1;   /* paid (inline-path fallback) */
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {

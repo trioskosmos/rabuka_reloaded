@@ -699,7 +699,7 @@ int rb_move_looked_at_matches(GameState *g, int cid, AbilityEffect *e) {
     if (chars && !rb_card_matches_characters(cid, &chars, 1)) return 0;
     const char *excluded = rbe_exclude_characters_str(e);
     if (excluded && rb_card_matches_characters(cid, &excluded, 1)) return 0;
-    int limit = rb_resolver_resume_mode(g) == RB_RESUME_CONTINUE_SIBLINGS && rb_resolver_resume_eff(g) == e ?
+    int limit = g->queue.pending.resume_route == RB_RESUME_CONTINUE_SIBLINGS && rb_resolver_resume_eff(g) == e ?
                 g->queue.pending.cost_limit : rb_move_resolve_cost_limit_reference(g, e);
     const char *op = rbe_cost_limit_operator_str(e);
     if (!op) op = rbe_cost_operator_str(e);
@@ -763,7 +763,7 @@ static const char *move_zone_label(const char *zone) {
  *     guard on could never fire, and the producing effect could not be re-read.
  * That is why only the looked_at family ever completed.
  *
- * `resume_mode` deliberately gets NO new value here. The C dispatch in
+ * The pending-choice continuation route deliberately gets NO new value here. The C dispatch in
  * rb_resume_with_choice_indices_internal (choice.c:3205-3336) routes on it, and
  * every existing arm is a DIFFERENT Rust handler (look-resume, position
  * change, deferred body, optional gate, keep-shuffle, looked_at); minting an arm
@@ -864,7 +864,7 @@ static void rb_move_prompt_carry_resume_context(GameState *g, int actor,
        resume_actor / destination parked just above. */
     rb_resolver_set_resume_eff(g, e);
     rb_resolver_set_actor(g, actor);
-    if (!strcmp(zone, "looked_at")) rb_resolver_set_resume_mode(g, RB_RESUME_CONTINUE_SIBLINGS);
+    if (!strcmp(zone, "looked_at")) g->queue.pending.resume_route = RB_RESUME_CONTINUE_SIBLINGS;
 }
 
 /* ── move_build_standard_zone_filter ───────────────────────────────────────
@@ -1708,7 +1708,7 @@ int rb_move_resolve_from_under_member(GameState *g, int actor, AbilityEffect *e,
         for (int i = 0; i < n_cand; i++) g->queue.pending.filtered_indices[i] = candidates[i];
         strncpy(g->queue.pending.target_player_id, target,
                 sizeof(g->queue.pending.target_player_id) - 1);
-        /* NOT resume_mode = 1. That slot is the POSITION-answer arm
+        /* NOT choice route = 1. That slot is the POSITION-answer arm
            (choice.c:7057 reads the answer as a position / deck_top_or_bottom);
            a plain SelectCard host pick sent there is silently dropped: the
            answer never reaches the stage handler, so the selection pool stays
@@ -1718,7 +1718,6 @@ int rb_move_resolve_from_under_member(GameState *g, int actor, AbilityEffect *e,
            routes by choice kind to rb_resolver_handle_select_card, which
            records and publishes the pick -- the same route the sibling
            under-member host prompt uses (move.c:2710-2716). */
-        rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
         rb_resolver_set_actor(g, actor);
         rb_resolver_set_draw_target(g, pl);
         /* The pick has to re-enter this function (source.rs:1841-1865, the
@@ -2893,7 +2892,7 @@ int rb_move_place_card_with_stage_choice(
                from the MoveCardsPosition execution context (abilities/mod.rs:
                350-358), and the C reads it back from target_player_id. */
             rb_queue_restamp_choice_seat(g);
-            rb_resolver_set_resume_mode(g, RB_RESUME_POSITION);
+            g->queue.pending.resume_route = RB_RESUME_POSITION;
             rb_resolver_set_actor(g, actor);
             rb_resolver_set_resume_host(g, card_id);
             if (state_change && *state_change)
@@ -2931,13 +2930,12 @@ int rb_move_place_card_with_stage_choice(
     rb_queue_pause_for_choice(g, &g->queue.pending);
             rb_choice_set_description(&g->queue.pending, desc);
             rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
-            /* NOT resume_mode = 1. That is the POSITION-answer slot (the
+            /* NOT choice route = 1. That is the POSITION-answer slot (the
                SelectPosition prompt above): the resume dispatcher's mode==1
                arm reads the answer as a position name, so a SelectCard host
                pick sent there never reached rb_resolver_handle_select_card's
                stage+under_member arm. The generic arm (mode 0) routes by
                choice kind, which is what Rust's match on the Choice does. */
-            rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
             rb_resolver_set_actor(g, actor);
             rb_resolver_set_resume_host(g, card_id);
             /* The answer arm (choice.c:2391-2405) identifies this prompt by
@@ -3100,7 +3098,7 @@ void rb_move_prompt_deck_top_or_bottom(GameState *g, int actor, int card_id,
        already carried by resume_host below. The overwrite made the answer
        tail record 「ターン1回」 under the MOVED card, so the ability stayed
        re-activatable (measured F3: [USE_REC] cid=<moved live> idx=0). */
-    rb_resolver_set_resume_mode(g, RB_RESUME_POSITION);
+    g->queue.pending.resume_route = RB_RESUME_POSITION;
     rb_resolver_set_actor(g, actor);
     /* The deck this placement edits belongs to the effect's TARGET seat
        ("opponent" for PL!S-pb2-006-PP's 「相手は手札を2枚…」), not to the
@@ -4313,7 +4311,7 @@ void rb_move_handle_select_cards_looked_at(
     const char *ctx_destination, int ctx_discard_remaining) {
     if (!g || n_indices < 0 || (n_indices > 0 && !indices)) return;
     AbilityEffect *e = rb_resolver_resume_eff(g);
-    int mode = rb_resolver_resume_mode(g);
+    int mode = g->queue.pending.resume_route;
     int pl = mode == 6 ? rb_resolver_draw_target(g) : actor;
     if (pl < 0 || pl > 1) return;
     const char *destination = e && rb_effect_dest_str(e) ? rb_effect_dest_str(e) :
@@ -4380,7 +4378,6 @@ void rb_move_handle_select_cards_looked_at(
         }
     }
     rb_clear_pending_choice(g);
-    rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
     rb_resolver_set_resume_eff(g, NULL);
     rb_recalc_constants(g);
 }
@@ -4817,7 +4814,7 @@ int rb_move_resolve_source_looked_at(GameState *g, int actor, AbilityEffect *e, 
         snprintf(g->queue.pending.target_player_id, sizeof(g->queue.pending.target_player_id), "%s", pl ? "p2" : "p1");
         g->n_recently_moved = 0;
         rb_resolver_moved_clear(g);
-        rb_resolver_set_resume_mode(g, RB_RESUME_CONTINUE_SIBLINGS);
+        g->queue.pending.resume_route = RB_RESUME_CONTINUE_SIBLINGS;
         rb_resolver_set_resume_eff(g, e);
         rb_resolver_set_actor(g, actor);
         rb_resolver_set_draw_target(g, pl);

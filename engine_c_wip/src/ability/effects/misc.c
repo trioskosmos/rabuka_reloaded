@@ -984,7 +984,6 @@ static int try_create_target_selection_choice(GameState *g, int actor,
     rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
     g->queue.target_selection_eff = rb_effect_deep_clone(e);
     if (!g->queue.target_selection_eff) return 0;
-    rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
     rb_resolver_set_actor(g, actor);
     rb_resolver_set_resume_host(g, g->activating_card);
     return 1;
@@ -1861,7 +1860,6 @@ static int h_choose_required_hearts(GameState *g, int actor, const AbilityEffect
     rb_emit_choice(g,actor,RB_CHOICE_SELECT_TARGET,NULL,NULL,cnt,
                    e->is_optional?1:0,"choose_required_hearts");
     rb_queue_pause_for_choice(g, &g->queue.pending);
-    rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
     rb_resolver_set_resume_host(g, g->activating_card);
     rb_resolver_set_actor(g, actor);
     return 1;
@@ -1927,7 +1925,6 @@ static int h_choose_target_player(GameState *g, int actor, const AbilityEffect *
         "Choose self or opponent",
         "\xE8\x87\xAA\xE5\x88\x86\xE3\x81\x88\xE3\x81\x9F\xE3\x81\xAF\xE6\x89\x8B\xE3\x82\x92\xE9\x81\xB8\xE6\x8A\x9E");
     rb_queue_pause_for_choice(g, &g->queue.pending);
-    rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
     rb_resolver_set_resume_host(g, g->activating_card);
     rb_resolver_set_actor(g, actor);
     return 1;
@@ -1997,7 +1994,6 @@ static int h_play_baton_touch(GameState *g, int actor, const AbilityEffect *e){
            Routing it through RB_RESUME_DIRECT lets choice_answer_select_target
            reach handle_double_baton_touch; RB_RESUME_POSITION ran the stage-swap
            handler instead and a standalone double baton removed nothing. */
-        rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
         rb_resolver_set_resume_eff(g, (AbilityEffect *)e);
         rb_resolver_set_resume_host(g, -1);
         return 1;
@@ -2944,7 +2940,6 @@ static int h_choice(GameState *g, int actor, const AbilityEffect *e){
         rb_rules_set_choice_repeats(g, rb_rules_per_card_choice_repeats(g, actor, e));
     }
     rb_choice_set_route(&g->queue.pending, RB_ROUTE_CONDITIONAL_CHOICE);
-    rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
     rb_resolver_set_actor(g, who);
     return 1;
 }

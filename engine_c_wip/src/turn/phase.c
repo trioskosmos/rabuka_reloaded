@@ -2191,7 +2191,6 @@ int rb_play_time_cost_hook(GameState *g, int pl, int card_id, int hand_idx,
 /* Resume route for the Yes/No prompt (turn/actions/mod.rs:1099-1118):
    answer 1 = accept, anything else (0 or skip) = decline. */
 static void ptc_close_prompt_queue(GameState *g) {
-    rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
     rb_resolver_set_resume_eff(g, NULL);
     g->queue.auto_ability = 0;
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)

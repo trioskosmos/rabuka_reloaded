@@ -222,14 +222,6 @@ void rb_resolver_set_actor(GameState *g, int actor) {
     RbResolverState *r = rb_cur_resolver(g);
     if (r) r->session.actor = actor;
 }
-RbResumeRoute rb_resolver_resume_mode(const GameState *g) {
-    RbResolverState *r = rb_cur_resolver((GameState *)g);
-    return r ? r->session.mode : RB_RESUME_DIRECT;
-}
-void rb_resolver_set_resume_mode(GameState *g, RbResumeRoute mode) {
-    RbResolverState *r = rb_cur_resolver(g);
-    if (r) r->session.mode = mode;
-}
 AbilityEffect *rb_resolver_resume_eff(const GameState *g) {
     RbResolverState *r = rb_cur_resolver((GameState *)g);
     return r ? r->in_flight.resume_eff : NULL;

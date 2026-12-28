@@ -234,10 +234,14 @@ static void row_b(void) {
     /* W4: a number answer records the value, clears the prompt and leaves the
        queue idle. Called with no prompt open, which is the shape the const
        change cannot alter but which would catch a mangled local. */
+    /* Open an empty prompt slot and stamp a distinctive route; the clear
+       must reset the pending choice's owned route back to DIRECT. */
+    tg.state.queue.pending.resume_route = RB_RESUME_KEEP_SHUFFLE;
     rb_resolver_handle_number_selection(&tg.state, 7);
     ckeq(tg.state.queue.choice_result, 7, "B4 number selection records the answer");
     ck(!rb_has_pending_choice(&tg.state), "B5 number selection leaves no prompt", "");
-    ckeq((int)rb_resolver_resume_mode(&tg.state), 0, "B6 number selection clears resume_mode");
+    ckeq((int)tg.state.queue.pending.resume_route, RB_RESUME_DIRECT,
+         "B6 number selection clears the pending choice resume route");
 }
 
 /* ── C. items 5-7, the data.c scratch layout ────────────────────────────────

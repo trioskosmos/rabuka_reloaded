@@ -647,7 +647,7 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
                                 finalize_choice -> resume_pending_actions.
              UnderMemberMove / PlaceEnergyDeckUnder
                                 move.c:1269 and move.c:1916 both park
-                                resume_mode=1 (move.c:1279 / :1920) and are
+                                choice route=1 (move.c:1279 / :1920) and are
                                 answered by the mode==1 arm at choice.c:4864, so
                                 they cannot reach this dispatcher; Rust likewise
                                 checks resume_under_member_placement BEFORE the

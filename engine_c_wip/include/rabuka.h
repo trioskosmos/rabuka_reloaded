@@ -1713,6 +1713,12 @@ typedef struct {
        so memset-zeroed legacy choices derive cleanly from kind/target;
        producers stamp explicitly via rb_choice_set_variant. APPENDED. */
     uint8_t variant;
+    /* Continuation route owned by THIS pending choice (Track C slice 1).
+       Replaces the old resolver scratch route and its accessors: rb_emit_choice
+       zeroes the choice to RB_RESUME_DIRECT and producers stamp their route
+       onto the prompt they raise, so a route can never go stale across prompts.
+       APPENDED. */
+    RbResumeRoute resume_route;
 } RbChoice;
 RbChoiceVariant rb_choice_variant(const RbChoice *ch);
 const char     *rb_choice_variant_name(RbChoiceVariant v);
@@ -1761,7 +1767,6 @@ typedef struct RbResolverSession {
     int16_t cost_paid;
     int8_t is_select;
     int8_t active;
-    RbResumeRoute mode;
 } RbResolverSession;
 
 typedef struct { int member_id; int dest_area; int from_area; } RbFormationSlot;
@@ -1921,8 +1926,6 @@ int                rb_resolver_active(const struct GameState *g);
 void               rb_resolver_set_active(struct GameState *g, int v);
 int                rb_resolver_actor(const struct GameState *g);
 void               rb_resolver_set_actor(struct GameState *g, int actor);
-RbResumeRoute      rb_resolver_resume_mode(const struct GameState *g);
-void               rb_resolver_set_resume_mode(struct GameState *g, RbResumeRoute mode);
 AbilityEffect     *rb_resolver_resume_eff(const struct GameState *g);
 void               rb_resolver_set_resume_eff(struct GameState *g, AbilityEffect *eff);
 int                rb_resolver_resume_host(const struct GameState *g);
@@ -2251,7 +2254,8 @@ typedef struct {
     /* resume_is_select / resume_active moved into RbResolverState.session
        (per-entry ownership) from these shared queue scratch fields. */
     int      auto_ability;     /* 1 if pending choice is an auto-ability (drainable) */
-    /* resume_mode moved into RbResolverState.session.mode (per-entry ownership). */
+    /* The continuation route lives on RbChoice.resume_route (pending choice
+       ownership); no resolver/queue scratch mode remains. */
     int      choice_result;    /* selected index stored for the resumed node */
     /* R3e: select/active continuation flags live on
        RbResolverState.session (see rb_resolver_is_select/active). */

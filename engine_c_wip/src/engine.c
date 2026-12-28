@@ -1078,7 +1078,6 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                 g->baton_last_vacated_area[pl] = stage_pos;
                 rb_emit_choice(g, pl, RB_CHOICE_SELECT_TARGET, NULL, NULL, pairs, 1, "double_baton_touch");
                 rb_queue_pause_for_choice(g, &g->queue.pending);
-                rb_resolver_set_resume_mode(g, RB_RESUME_DIRECT);
                 rb_resolver_set_resume_host(g, cid);
                 rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_TARGET);
                 rb_resolver_set_actor(g, pl);
