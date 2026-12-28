@@ -822,8 +822,8 @@ void rb_resolver_handle_discard_selection(RbAbilityResolver *self, GameState *g,
 }
 
 void clear_choice_options(GameState *g) {
-    for (int i = 0; i < RB_ENTRY_PENDING_CAP; i++) {
-        if (g->queue.choice_options[i]) {
+    for (int i = 0; i < g->queue.choice_options_n; i++) {
+        if (g->queue.choice_options && g->queue.choice_options[i]) {
             rb_effect_free(g->queue.choice_options[i]);
             g->queue.choice_options[i] = NULL;
         }

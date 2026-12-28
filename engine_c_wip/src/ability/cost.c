@@ -2391,7 +2391,10 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
             if (is_binary && has_choice_ahead) {
                 /* Defer: auto-pay without a prompt (clone + strip optionality,
                    mirrors Rust pending_deferred_costs.push(auto)) */
-                if (g->queue.n_pending_deferred_costs >= RB_MAX_DEFERRED_COSTS) return 0;
+                if (!rb_effect_vec_reserve(&g->queue.pending_deferred_costs,
+                                           &g->queue.pending_deferred_costs_cap,
+                                           g->queue.n_pending_deferred_costs + 1))
+                    return 0;
                 AbilityEffect *deferred = rb_effect_deep_clone(sub);
                 if (!deferred) return 0;
                 deferred->is_optional = 0;
@@ -2872,8 +2875,10 @@ int rb_validate_mandatory_cost(const GameState *g, int actor,
 int rb_pay_deferred_costs(GameState *g, int actor, const AbilityEffect *cost) {
     (void)cost;
     if (!g || actor < 0 || actor > 1) return 0;
-    AbilityEffect *deferred[RB_MAX_CHILD];
     int n = g->queue.n_pending_deferred_costs;
+    AbilityEffect **deferred = n > 0
+        ? (AbilityEffect **)malloc((size_t)n * sizeof(*deferred)) : NULL;
+    if (n > 0 && !deferred) return 0;
     for (int i = 0; i < n; i++) {
         deferred[i] = g->queue.pending_deferred_costs[i];
         g->queue.pending_deferred_costs[i] = NULL;
@@ -2891,6 +2896,7 @@ int rb_pay_deferred_costs(GameState *g, int actor, const AbilityEffect *cost) {
         if (result && !rb_pay_cost(g, actor, deferred[i])) result = 0;
         rb_effect_free(deferred[i]);
     }
+    free(deferred);
     g->activating_card = saved_activating;
     return result;
 }

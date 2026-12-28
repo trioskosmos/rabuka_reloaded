@@ -92,12 +92,15 @@ OBJ     := $(SRC:.c=.o)
 # Host/tool support objects that tests need but that are NOT part of the core
 # engine library: the TestGame shim, the headless match runner, the console
 # shell and the choice renderer. Keeping them out of OBJ_LIB makes the engine
-# boundary honest; test targets link TEST_OBJ_LIB explicitly. web_server.o is
-# host-tool-only and is linked only into $(WEB_TARGET).
+# boundary honest; test targets link TEST_OBJ_LIB explicitly. web_server.o and
+# main.o are host-tool-only: main links only OBJ_LIB + MAIN_OBJ, and web_server.o
+# is linked only into $(WEB_TARGET).
 HOST_SUPPORT_OBJ := src/test_game.o src/game/match_runner.o src/game/console_shell.o src/ability/choice_renderer.o
-OBJ_LIB := $(filter-out $(HOST_SUPPORT_OBJ) src/web_server.o,$(OBJ))
+ENGINE_OBJ := $(filter-out src/main.o $(HOST_SUPPORT_OBJ) src/web_server.o,$(OBJ))
+OBJ_LIB := $(ENGINE_OBJ)
 TEST_OBJ_LIB := $(OBJ_LIB) $(HOST_SUPPORT_OBJ)
 WEB_OBJ := $(OBJ_LIB) src/web_server.o
+MAIN_OBJ := src/main.o src/game/match_runner.o
 TARGET  := rb_engine
 WEB_TARGET := rb_web_server
 GENERATED := tests/test_ported_generated.c
@@ -130,7 +133,7 @@ ABILITY_EFFECTS := tests/test_ability_effects.c
 AUDIT   := tools/audit_actions.c
 
 .PHONY: all web test audit regen clean mechanics live-rules phase-rules performance-rules surplus-heart opponent-live-flow live-movement restrictions condition-eval target-selection max-distinct-names baton-touch member-activation b8-live-timing cross-player draw-phase-fix zone-filter-parity p1-helpers live-allocator look-select move-cards deck-builder deck-parser decode-fallback state-effects ability-effects suites t-run
-all: $(TARGET)
+all: $(TARGET) $(OBJ)
 
 web: $(WEB_TARGET)
 
@@ -647,8 +650,8 @@ run-all-tests: check-suite-names $(TEST_OBJ_LIB) data $(VERDICT)
 suite-count:
 	@ls tests/test_*.c | wc -l
 
-$(TARGET): $(OBJ)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ)
+$(TARGET): $(OBJ_LIB) $(MAIN_OBJ)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJ_LIB) $(MAIN_OBJ)
 
 # R1: the executor dispatches with an exhaustive switch over RbActionType.
 # -Werror=switch makes a new ActionType variant without an arm a build error

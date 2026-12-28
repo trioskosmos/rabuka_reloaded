@@ -12,6 +12,11 @@ void rb_debug_reset_cache(void);
 /* Typed effect-extra setter by generated field id (no key lookup). */
 int  rb_effect_set_extra_id(AbilityEffect *e, int id, const char *val);
 
+/* Owned pointer-vector helpers for queue continuation lists
+   (pending_repeat_actions / choice_options / pending_deferred_costs /
+   paused_cmd_keep); no fixed capacity. */
+int  rb_effect_vec_reserve(AbilityEffect ***arr, int *cap, int need);
+
 /* ── Ability cost payment (engine/src/ability/cost.rs) ── */
 int rb_pay_cost(GameState *g, int actor, const AbilityEffect *cost);
 /* Pay `ab->cost` after the per-unit modify_cost fold (resolver.rs:1090-1112

@@ -2840,8 +2840,10 @@ static int h_choice(GameState *g, int actor, const AbilityEffect *e){
     int cnt   = e->count>=0 ? e->count : 1;
     int allow = e->is_optional ? 1 : 0;
     for (int i = 0; i < g->queue.choice_options_n; i++) {
-        rb_effect_free(g->queue.choice_options[i]);
-        g->queue.choice_options[i] = NULL;
+        if (g->queue.choice_options && g->queue.choice_options[i]) {
+            rb_effect_free(g->queue.choice_options[i]);
+            g->queue.choice_options[i] = NULL;
+        }
     }
     g->queue.choice_options_n = 0;
     g->queue.choice_reprompt_pending = 0;
@@ -2853,13 +2855,15 @@ static int h_choice(GameState *g, int actor, const AbilityEffect *e){
        (`source_index = n_options - 1 - i`), so option 0 reached the player as
        the LAST printed option and every multi-option `choice` ability resolved
        the wrong branch. */
-    for (int i = 0; i < e->n_options; i++) {
-        if (i >= RB_ENTRY_PENDING_CAP) {
-            fprintf(stderr, "[OVERFLOW] choice_options cap=%d n=%d\n", RB_ENTRY_PENDING_CAP, e->n_options);
-            break;
+    if (e->n_options > 0 &&
+        rb_effect_vec_reserve(&g->queue.choice_options,
+                              &g->queue.choice_options_cap, e->n_options)) {
+        for (int i = 0; i < e->n_options; i++) {
+            g->queue.choice_options[i] = rb_effect_deep_clone(e->options[i]);
+            if (g->queue.choice_options[i]) g->queue.choice_options_n++;
         }
-        g->queue.choice_options[i] = rb_effect_deep_clone(e->options[i]);
-        if (g->queue.choice_options[i]) g->queue.choice_options_n++;
+    } else if (e->n_options > 0) {
+        fprintf(stderr, "[ALLOC_FAIL] choice_options need=%d\n", e->n_options);
     }
 
     /* Propagate parent choice's group_names to each child option (unless options

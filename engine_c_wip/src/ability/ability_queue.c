@@ -102,10 +102,10 @@
 /* ── Forward declarations ── */
 
 /* Owned pending-action storage (mirrors Rust entry.pending_actions): deep-clone
-    via rb_effect_data_clone-style copy is effect-tree specific, so we snapshot
-    through the effect tree clone helper if present, else store the pointer
-    ownership transfer. C equivalent of Vec<AbilityEffect>: array of owned
-    pointers with capacity RB_ENTRY_PENDING_CAP. */
+   via rb_effect_data_clone-style copy is effect-tree specific, so we snapshot
+   through the effect tree clone helper if present, else store the pointer
+   ownership transfer. C equivalent of Vec<AbilityEffect>: dynamically grown
+   array of owned pointers, no fixed cap. */
 void rb_effect_free(AbilityEffect *e);
 AbilityEffect *rb_effect_deep_clone(const AbilityEffect *src);
 
@@ -162,33 +162,53 @@ static void entry_clear_pending_actions(RbQueueEntry *e) {
     }
 }
 
+int rb_effect_vec_reserve(AbilityEffect ***arr, int *cap, int need) {
+    if (!arr || !cap || need < 0) return 0;
+    if (need <= *cap) return 1;
+    int c = *cap > 0 ? *cap : 8;
+    while (c < need) {
+        if (c > (1 << 29)) return 0;
+        c *= 2;
+    }
+    AbilityEffect **p = (AbilityEffect **)realloc(*arr, (size_t)c * sizeof(*p));
+    if (!p) return 0;
+    for (int i = *cap; i < c; i++) p[i] = NULL;
+    *arr = p;
+    *cap = c;
+    return 1;
+}
+
+static void queue_free_effect_vec(AbilityEffect **arr, int *n, int *cap) {
+    if (arr) {
+        for (int i = 0; i < *n; i++) {
+            if (arr[i]) rb_effect_free(arr[i]);
+        }
+        free(arr);
+    }
+    if (n) *n = 0;
+    if (cap) *cap = 0;
+}
+
 void rb_queue_clear(RbAbilityQueue *q) {
     if (!q) return;
-    for (int i = 0; i < RB_PAUSED_KEEP_CAP; i++) {
-        if (q->paused_cmd_keep[i]) {
-            rb_effect_free(q->paused_cmd_keep[i]);
-            q->paused_cmd_keep[i] = NULL;
-        }
-    }
-    q->n_paused_cmd_keep = 0;
+    queue_free_effect_vec(q->paused_cmd_keep, &q->n_paused_cmd_keep,
+                          &q->paused_cmd_keep_cap);
+    q->paused_cmd_keep = NULL;
     for (int i = 0; i < RB_QUEUE_DEPTH; i++) {
         entry_clear_pending_actions(&q->entries[i]);
     }
-    for (int i = 0; i < RB_ENTRY_PENDING_CAP; i++) {
-        if (q->pending_repeat_actions[i]) {
-            rb_effect_free(q->pending_repeat_actions[i]);
-            q->pending_repeat_actions[i] = NULL;
-        }
-    }
-    for (int i = 0; i < RB_ENTRY_PENDING_CAP; i++) {
-        if (q->choice_options[i]) {
-            rb_effect_free(q->choice_options[i]);
-            q->choice_options[i] = NULL;
-        }
-    }
-    q->choice_options_n = 0;
+    queue_free_effect_vec(q->pending_repeat_actions,
+                          &q->pending_repeat_actions_n,
+                          &q->pending_repeat_actions_cap);
+    q->pending_repeat_actions = NULL;
+    queue_free_effect_vec(q->choice_options, &q->choice_options_n,
+                          &q->choice_options_cap);
+    q->choice_options = NULL;
+    queue_free_effect_vec(q->pending_deferred_costs,
+                          &q->n_pending_deferred_costs,
+                          &q->pending_deferred_costs_cap);
+    q->pending_deferred_costs = NULL;
     q->choice_reprompt_pending = 0;
-    q->pending_repeat_actions_n = 0;
     /* TOMBSTONE 2026-12-23 (RAM audit): has_pending_reprompt_choice and
        pending_reprompt_choice were deleted from RbAbilityQueue -- they were
        only zeroed here, immediately before the memset below. The live reprompt
@@ -1442,8 +1462,11 @@ void rb_queue_clear_repeat_actions(GameState *g) {
                 (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
                     ? g->queue.entries[g->queue.cur].optional_cost_result : -9);
     for (int i = 0; i < g->queue.pending_repeat_actions_n; i++) {
-        rb_effect_free(g->queue.pending_repeat_actions[i]);
-        g->queue.pending_repeat_actions[i] = NULL;
+        if (g->queue.pending_repeat_actions &&
+            g->queue.pending_repeat_actions[i]) {
+            rb_effect_free(g->queue.pending_repeat_actions[i]);
+            g->queue.pending_repeat_actions[i] = NULL;
+        }
     }
     g->queue.pending_repeat_actions_n = 0;
 }
@@ -1455,8 +1478,11 @@ int rb_queue_extend_repeat_actions(GameState *g, const AbilityEffect *const *act
     int added = 0;
     for (int i = 0; i < n; i++) {
         if (!actions[i]) continue;
-        if (g->queue.pending_repeat_actions_n >= RB_ENTRY_PENDING_CAP) {
-            fprintf(stderr, "[OVERFLOW] pending_repeat_actions cap=%d\n", RB_ENTRY_PENDING_CAP);
+        if (!rb_effect_vec_reserve(&g->queue.pending_repeat_actions,
+                                   &g->queue.pending_repeat_actions_cap,
+                                   g->queue.pending_repeat_actions_n + 1)) {
+            fprintf(stderr, "[ALLOC_FAIL] pending_repeat_actions need=%d\n",
+                    g->queue.pending_repeat_actions_n + 1);
             break;
         }
         AbilityEffect *c = rb_effect_deep_clone(actions[i]);
@@ -1526,8 +1552,8 @@ void rb_queue_repark_pending_actions(GameState *g, AbilityEffect *const *actions
    Call ONLY when no choice is pending. */
 void rb_queue_reap_paused_keep(GameState *g) {
     if (!g) return;
-    for (int i = 0; i < RB_PAUSED_KEEP_CAP; i++) {
-        if (g->queue.paused_cmd_keep[i]) {
+    for (int i = 0; i < g->queue.n_paused_cmd_keep; i++) {
+        if (g->queue.paused_cmd_keep && g->queue.paused_cmd_keep[i]) {
             rb_effect_free(g->queue.paused_cmd_keep[i]);
             g->queue.paused_cmd_keep[i] = NULL;
         }
@@ -1537,12 +1563,15 @@ void rb_queue_reap_paused_keep(GameState *g) {
 
 static void queue_keep_paused_cmd(GameState *g, AbilityEffect *cmd) {
     if (!cmd) return;
-    if (g->queue.n_paused_cmd_keep < RB_PAUSED_KEEP_CAP) {
+    if (rb_effect_vec_reserve(&g->queue.paused_cmd_keep,
+                              &g->queue.paused_cmd_keep_cap,
+                              g->queue.n_paused_cmd_keep + 1)) {
         g->queue.paused_cmd_keep[g->queue.n_paused_cmd_keep++] = cmd;
         return;
     }
-    fprintf(stderr, "[OVERFLOW] paused_cmd_keep cap=%d\n", RB_PAUSED_KEEP_CAP);
-    /* If ever full, prefer a bounded leak over dangling a live prompt. */
+    fprintf(stderr, "[ALLOC_FAIL] paused_cmd_keep need=%d\n",
+            g->queue.n_paused_cmd_keep + 1);
+    /* On allocation failure, prefer a bounded leak over dangling a live prompt. */
 }
 
 /* The ONE pending_actions drain — faithful port of

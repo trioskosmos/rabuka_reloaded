@@ -1719,9 +1719,6 @@ const char     *rb_choice_variant_name(RbChoiceVariant v);
 void            rb_choice_set_variant(RbChoice *ch, uint8_t variant);
 
 /* ── Queue entry (mirrors engine/src/ability/ability_queue.rs::AbilityQueueEntry) ── */
-#ifndef RB_ENTRY_PENDING_CAP
-#define RB_ENTRY_PENDING_CAP 64
-#endif
 /* Capacity of RbQueueEntry.sel_cards (the per-entry Selection.cards). Matches
    RB_MAX_RECENTLY_MOVED's value; defined here because the entry precedes it. */
 /* Measured peak n_sel_cards over the full gate + soak corpus (2026-12-23
@@ -2212,20 +2209,9 @@ typedef struct RbChoiceBuilder {
 #ifndef RB_USE_TRACK
 #define RB_USE_TRACK  32
 #endif
-/* Measured peak n_pending_deferred_costs: 1. 16 keeps 16x headroom. */
-#ifndef RB_MAX_DEFERRED_COSTS
-#define RB_MAX_DEFERRED_COSTS 16
-#endif
-/* Nested continuation stack depth. The C parks a paused sequential's tail in a
-   single `resume_parent`/`resume_child` slot; when an inner sequential pauses
-   while an outer one is still parked, the outer slot would be overwritten and
-   its remaining siblings lost (measured PL!-bp6-006-R+ ab#0: the followup
-   sequential's pause dropped the outer sequential's trailing move_cards).
-   Rust keeps a flat pending_actions list, so nesting is unbounded there; 16
-   covers the deepest nested compound shapes in the corpus with headroom. */
-#ifndef RB_PAUSED_KEEP_CAP
-#define RB_PAUSED_KEEP_CAP 256
-#endif
+/* Nested continuation stack depth: the C parks a paused sequential's tail in a
+   flat owned pending_actions list; Rust does the same, so nesting is unbounded
+   there and the C's paused_cmd_keep is now a dynamic owned vector too. */
 
 typedef struct {
     RbChoice pending;
@@ -2292,9 +2278,10 @@ typedef struct {
     int      just_completed_ability_key; /* (card_id<<16)|ability_idx of last completed ability (prevents re-trigger) */
     /* pending sequential-action storage (ability_queue.rs entry continuations):
        owned deep clones parked across a pause; rb_queue_resume_pending_actions
-       executes and frees them. */
-    AbilityEffect *pending_repeat_actions[RB_ENTRY_PENDING_CAP];
+       executes and frees them. Dynamic owned vector (no fixed capacity). */
+    AbilityEffect **pending_repeat_actions;
     int pending_repeat_actions_n;
+    int pending_repeat_actions_cap;
     /* TOMBSTONE 2026-12-23 (RAM audit): `has_pending_reprompt_choice` and
        `RbChoice pending_reprompt_choice` are DELETED (3 644 B). The only code
        that ever named them was rb_queue_init's explicit zeroing
@@ -2303,8 +2290,9 @@ typedef struct {
        that IS live is RbSelectionContext's own
        `has_pending_reprompt_choice` / `pending_reprompt_choice[16]`
        (src/ability/choice.c), a different struct. */
-    AbilityEffect *choice_options[RB_ENTRY_PENDING_CAP];
+    AbilityEffect **choice_options;
     int choice_options_n;
+    int choice_options_cap;
     int choice_reprompt_pending;
     /* Move-selection continuation moved into RbResolverState.move
        (per-entry ownership) from these shared queue scratch fields. */
@@ -2320,9 +2308,11 @@ typedef struct {
        that harness_self A4 guards. */
     int last_action_result;
     /* deferred sub-costs of a sequential cost (cost.rs pay_deferred_costs):
-       owned deep clones parked until the player confirms the choice gate. */
-    AbilityEffect *pending_deferred_costs[RB_MAX_DEFERRED_COSTS];
+       owned deep clones parked until the player confirms the choice gate.
+       Dynamic owned vector (no fixed capacity). */
+    AbilityEffect **pending_deferred_costs;
     int n_pending_deferred_costs;
+    int pending_deferred_costs_cap;
     /* (resume_move_order_any / resume_move_allow_occupied moved into
        RbResolverState.move; the fields below this comment are unrelated.) */
     /* Fallback for Rust's per-entry `optional_cost_result` when the resolution
@@ -2344,8 +2334,9 @@ typedef struct {
        clones whose subtree a live prompt's resume_eff still references, so
        freeing the local batch cannot dangle them. Freed on prompt close and
        by rb_queue_clear. */
-    AbilityEffect *paused_cmd_keep[RB_PAUSED_KEEP_CAP];
+    AbilityEffect **paused_cmd_keep;
     int n_paused_cmd_keep;
+    int paused_cmd_keep_cap;
 } RbAbilityQueue;
 
 /* rb_queue_push_with_trigger and rb_queue_save_pending_actions: DECLARATIONS

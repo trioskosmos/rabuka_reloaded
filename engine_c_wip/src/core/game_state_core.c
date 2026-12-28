@@ -1273,11 +1273,13 @@ void rb_game_destroy(GameState *g) {
             ADD_CHECK(en->pending_actions[j]);
         ADD_CHECK(en->conditional_choice_effect);
     }
-    for (int j = 0; j < RB_ENTRY_PENDING_CAP; j++) {
+    for (int j = 0; g->queue.pending_repeat_actions &&
+                    j < g->queue.pending_repeat_actions_n; j++)
         ADD_CHECK(g->queue.pending_repeat_actions[j]);
+    for (int j = 0; g->queue.choice_options && j < g->queue.choice_options_n; j++)
         ADD_CHECK(g->queue.choice_options[j]);
-    }
-    for (int j = 0; j < RB_MAX_DEFERRED_COSTS; j++)
+    for (int j = 0; g->queue.pending_deferred_costs &&
+                    j < g->queue.n_pending_deferred_costs; j++)
         ADD_CHECK(g->queue.pending_deferred_costs[j]);
     for (int i = 0; i < RB_MAX_DELAYED_GAINED; i++)
         ADD_CHECK(g->delayed_gained_effects[i].effect);
@@ -1310,12 +1312,18 @@ void rb_game_destroy(GameState *g) {
         rb_resolver_after_look(g),
         g->queue.target_selection_eff,
     };
-    AbilityEffect *def_costs[RB_MAX_DEFERRED_COSTS];
-    for (int i = 0; i < RB_MAX_DEFERRED_COSTS; i++) {
-        def_costs[i] = g->queue.pending_deferred_costs[i];
-        g->queue.pending_deferred_costs[i] = NULL;
+    int n_def = g->queue.n_pending_deferred_costs;
+    AbilityEffect **def_costs = n_def > 0
+        ? (AbilityEffect **)malloc((size_t)n_def * sizeof(*def_costs)) : NULL;
+    int def_captured = 0;
+    if (n_def == 0 || def_costs) {
+        for (int i = 0; i < n_def; i++) {
+            def_costs[i] = g->queue.pending_deferred_costs[i];
+            g->queue.pending_deferred_costs[i] = NULL;
+        }
+        g->queue.n_pending_deferred_costs = 0;
+        def_captured = 1;
     }
-    g->queue.n_pending_deferred_costs = 0;
 
     int ambig_skip[4] = { 0, 0, 0, 0 };
     for (int i = 0; i < 4; i++) {
@@ -1363,8 +1371,11 @@ void rb_game_destroy(GameState *g) {
     rb_deck_refresh_pending_reset(g);
 
     /* Deferred sub-costs: owned deep clones NOT covered by rb_queue_clear. */
-    for (int i = 0; i < RB_MAX_DEFERRED_COSTS; i++)
-        if (def_costs[i]) rb_effect_free(def_costs[i]);
+    if (def_captured) {
+        for (int i = 0; i < n_def; i++)
+            if (def_costs[i]) rb_effect_free(def_costs[i]);
+        free(def_costs);
+    }
 
     /* Ability decodes (rb_free_ability is safe on zeroed slots). */
     if (g->activation_keepalive_valid) rb_free_ability(&g->activation_keepalive);
