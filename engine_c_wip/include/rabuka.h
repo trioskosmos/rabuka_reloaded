@@ -2819,6 +2819,20 @@ void           rb_effect_keep_release(struct GameState *g, RbEffectKeepPool *p,
                                       AbilityEffect *slot, int deep);
 void           rb_effect_keep_settle(struct GameState *g, RbEffectKeepPool *p, AbilityEffect *slot);
 
+/* Deferred 登場 heart increase dated 「相手のライブ開始時」
+   (mirrors Rust PendingOpponentLiveStartHeartMod). */
+#define RB_PENDING_LIVE_START_HEART_MOD_CAP 16
+typedef struct RbPendingLiveStartHeartMod {
+    int player_seat;
+    int has_card_count;
+    int card_count;
+    int value;
+    int n_colors;
+    int colors[8];
+    int source_card_id;
+    char effect_text[128];
+} RbPendingLiveStartHeartMod;
+
 typedef struct GameState {
      RbPlayer p[2];
      int      stage_hearts[2][8];
@@ -3481,6 +3495,12 @@ typedef struct GameState {
        module-static in core/modifiers.c. APPENDED, never inserted. */
     unsigned char revealed_owner_plus1[RB_MAX_REVEALED_CARDS];
     unsigned char deck_refresh_pending[2];
+    /* 登場 abilities dated 「相手のライブ開始時」 (PL!S-bp5-010-N / -011-N)
+       queue their required-heart increase here until the target player's next
+       live-start scan applies it. Mirrors Rust
+       GameState.pending_opponent_live_start_heart_mods. APPENDED. */
+    RbPendingLiveStartHeartMod pending_opp_live_start_heart_mods[RB_PENDING_LIVE_START_HEART_MOD_CAP];
+    int n_pending_opp_live_start_heart_mods;
 } GameState;
 
 /* Packed access to GameState.state_change_from/to (1 bit per card). The

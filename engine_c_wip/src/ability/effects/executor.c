@@ -265,6 +265,11 @@ static int execute_misc(GameState *g, int actor, const AbilityEffect *effect, in
 static int execute_modify_required_hearts_global(GameState *g, int actor,
                                                   const AbilityEffect *effect)
 {
+    const char *timing = rbe_timing_condition_str(effect);
+    if (timing && !strcmp(timing, "opponent_live_start")) {
+        rb_queue_opponent_live_start_heart_mod(g, actor, effect);
+        return 1;
+    }
     const char *colors[8];
     int n_colors = 0;
     const char *csv = rbe_heart_colors_str(effect);

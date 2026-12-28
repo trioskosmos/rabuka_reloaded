@@ -12,6 +12,12 @@ void rb_debug_reset_cache(void);
 /* Typed effect-extra setter by generated field id (no key lookup). */
 int  rb_effect_set_extra_id(AbilityEffect *e, int id, const char *val);
 
+/* Deferred opponent-live-start required-heart modifiers
+   (engine/src/ability/effects/required_hearts.rs). */
+void rb_queue_opponent_live_start_heart_mod(GameState *g, int actor,
+                                             const AbilityEffect *effect);
+void rb_apply_pending_live_start_heart_mods(GameState *g, int pl);
+
 /* Owned pointer-vector helpers for queue continuation lists
    (pending_repeat_actions / choice_options / pending_deferred_costs /
    paused_cmd_keep); no fixed capacity. */

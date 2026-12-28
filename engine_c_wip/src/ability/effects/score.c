@@ -805,6 +805,89 @@ void rb_execute_modify_required_hearts_standard(GameState *gs, int actor,
     (void)effect_text;
 }
 
+/* Queue a 登場 required-heart increase dated 「相手のライブ開始時」 until the
+   target player's next live-start scan (mirrors required_hearts.rs:352-397). */
+void rb_queue_opponent_live_start_heart_mod(GameState *g, int actor,
+                                             const AbilityEffect *effect) {
+    if (!g || !effect) return;
+    const char *op = rbe_operation_str(effect);
+    if (op && strcmp(op, "increase") != 0) return;
+    if (g->n_pending_opp_live_start_heart_mods >= RB_PENDING_LIVE_START_HEART_MOD_CAP) {
+        fprintf(stderr, "[OVERFLOW] pending_opp_live_start_heart_mods cap=%d\n",
+                RB_PENDING_LIVE_START_HEART_MOD_CAP);
+        return;
+    }
+    int target_pl = rb_target_player_index(effect->target ? effect->target : "self",
+                                           actor == 0 ? "p1" : "p2");
+    if (target_pl < 0 || target_pl > 1) target_pl = actor;
+    if (target_pl < 0 || target_pl > 1) target_pl = 0;
+
+    const char *csv = rbe_heart_colors_str(effect);
+    if (!csv || !*csv) csv = rbe_heart_color_str(effect);
+    char buf[128];
+    if (!csv || !*csv) csv = "heart00";
+    snprintf(buf, sizeof buf, "%s", csv);
+
+    RbPendingLiveStartHeartMod *m =
+        &g->pending_opp_live_start_heart_mods[g->n_pending_opp_live_start_heart_mods];
+    memset(m, 0, sizeof *m);
+    m->player_seat = target_pl;
+    int all_cards = rbe_all_int(effect) == 1;
+    if (!all_cards && effect->count >= 0) {
+        m->has_card_count = 1;
+        m->card_count = effect->count;
+    }
+    m->value = rbe_value_has(effect) ? rbe_value_int(effect)
+                                     : (effect->count >= 0 ? effect->count : 1);
+    char *tok = strtok(buf, ",");
+    while (tok && m->n_colors < 8) {
+        while (*tok == ' ' || *tok == '\t') tok++;
+        if (*tok) m->colors[m->n_colors++] = (int)rb_parse_heart_color(tok);
+        tok = strtok(NULL, ",");
+    }
+    if (m->n_colors == 0) m->colors[m->n_colors++] = 0;
+    m->source_card_id = g->activating_card >= 0 ? g->activating_card : -1;
+    if (effect->text)
+        snprintf(m->effect_text, sizeof m->effect_text, "%s", effect->text);
+    g->n_pending_opp_live_start_heart_mods++;
+    RB_DEBUG_LOG("[DEFERRED_HEART_MOD] queued player=%d value=%d colors=%d count=%d\n",
+                 target_pl, m->value, m->n_colors, m->card_count);
+}
+
+/* Apply queued heart increases for `pl` at the top of its live-start scan. */
+void rb_apply_pending_live_start_heart_mods(GameState *g, int pl) {
+    if (!g || pl < 0 || pl > 1 || g->n_pending_opp_live_start_heart_mods <= 0)
+        return;
+    int w = 0;
+    int n = g->n_pending_opp_live_start_heart_mods;
+    for (int i = 0; i < n; i++) {
+        RbPendingLiveStartHeartMod m =
+            g->pending_opp_live_start_heart_mods[i];
+        if (m.player_seat != pl) {
+            if (w != i) g->pending_opp_live_start_heart_mods[w] = m;
+            w++;
+            continue;
+        }
+        RbPlayer *P = &g->p[pl];
+        int take = m.has_card_count ? m.card_count : P->live.n;
+        if (take > P->live.n) take = P->live.n;
+        if (take <= 0) continue;
+        for (int ci = 0; ci < m.n_colors; ci++) {
+            for (int k = 0; k < take; k++) {
+                int cid = P->live.cards[k];
+                rb_mods_add_need_heart(&g->mods, cid, m.colors[ci], (int16_t)m.value);
+                rb_gsc_record_ability_application(g, m.source_card_id, m.effect_text,
+                                                  "need_heart_mod", cid,
+                                                  m.colors[ci], m.value);
+            }
+        }
+        rb_gsc_push_rule_log_fmt(g,
+            "%s: [[log_required_hearts_std:op=increase,value=%d]] (deferred to live start)",
+            pl == 0 ? "p1" : "p2", m.value);
+    }
+    g->n_pending_opp_live_start_heart_mods = w;
+}
+
 /* Faithful port of execute_modify_yell_count (score.rs:736-759).
    Q111: the delta is registered as data and the required count is derived at
    read time, so registration order relative to the base does not matter. */

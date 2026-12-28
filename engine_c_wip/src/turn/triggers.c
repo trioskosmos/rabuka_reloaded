@@ -394,6 +394,9 @@ int rb_trigger_debut(GameState *g, int pl, int card_id) {
    Mirrors engine/src/turn/trigger_scan.rs::trigger_live_start_abilities. */
 int rb_trigger_live_start(GameState *g, int pl) {
     if (!g || pl < 0 || pl > 1) return 0;
+    /* Apply 登場 abilities dated 「相手のライブ開始時」 before scanning any
+       live-start ability, mirroring trigger_scan.rs:272. */
+    rb_apply_pending_live_start_heart_mods(g, pl);
     /* Rust trigger_scan.rs:265-340 (trigger_live_start_abilities) has NO
        cannot_live_players gate: Rust reads `cannot_live_players` later inside
        the yell (live.rs, where C's live.c:646 still reads it) and fires the
