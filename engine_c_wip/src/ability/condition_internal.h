@@ -11,6 +11,80 @@ enum { ZK_NONE = 0, ZK_STAGE, ZK_HAND, ZK_DISCARD, ZK_WAITROOM,
        ZK_LIVE, ZK_SUCCESS_LIVE, ZK_ENERGY };
 const char *rb_rules_get_conditional_choice(GameState *g);
 
+/* ── Typed decode of closed-set condition strings (P2 step 10) ──
+   Every evaluator used to re-run strcmp chains over the same wire spellings
+   (`comparison_type`, `operator`, `location`, `position`, `target`). These
+   parsers are the single place a spelling becomes an enum; each keeps the
+   EXACT alias set its old strcmp chains accepted (aliases honoured at only
+   some sites stay distinct enumerators) so converting a site is
+   behaviour-preserving. */
+typedef enum {
+    RB_CCT_NONE = 0,          /* field absent (NULL) */
+    RB_CCT_COST,
+    RB_CCT_SCORE,
+    RB_CCT_NAME,
+    RB_CCT_HEARTS,
+    RB_CCT_BLADE,
+    RB_CCT_ENERGY_RELATIVE,
+    RB_CCT_OTHER,             /* present but unknown */
+} RbCondComparisonType;
+int rb_cond_cmp_type(const char *s);
+
+typedef enum {
+    RB_COP_DEFAULT = 0,       /* NULL */
+    RB_COP_GE,                /* ">=" */
+    RB_COP_GT,                /* ">" */
+    RB_COP_LTE,               /* "<=" */
+    RB_COP_LT,                /* "<" */
+    RB_COP_EQ,                /* "=", "==" */
+    RB_COP_EXACT,             /* "exact" */
+    RB_COP_NE,                /* "!=" */
+    RB_COP_EQ_ALIAS,          /* "eq" (condition-only alias) */
+    RB_COP_NE_ALIAS,          /* "ne" (condition-only alias) */
+    RB_COP_ANY,               /* "any" */
+    RB_COP_UNKNOWN,
+} RbCondOpKind;
+int rb_cond_op_kind(const char *op);
+
+typedef enum {
+    RB_CZ_NONE = 0,           /* NULL */
+    RB_CZ_STAGE,
+    RB_CZ_HAND,
+    RB_CZ_LIVE,
+    RB_CZ_LIVE_CARD_ZONE,
+    RB_CZ_LIVE_ZONE,
+    RB_CZ_SUCCESS,
+    RB_CZ_SUCCESS_ZONE,
+    RB_CZ_SUCCESS_LIVE_ZONE,
+    RB_CZ_SUCCESS_LIVE_CARD_ZONE,
+    RB_CZ_ACTIVATING_CARD,
+    RB_CZ_REVEALED_CARDS,
+    RB_CZ_DECK,
+    RB_CZ_MAIN_DECK,
+    RB_CZ_ENERGY,
+    RB_CZ_ENERGY_ZONE,
+    RB_CZ_DISCARD,
+    RB_CZ_WAITROOM,
+    RB_CZ_EMPTY_AREA,
+    RB_CZ_OTHER,
+} RbCondZoneKind;
+int rb_cond_zone_kind(const char *loc);
+
+typedef enum {
+    RB_CPOS_NONE = 0,         /* NULL */
+    RB_CPOS_CENTER,
+    RB_CPOS_LEFT_SIDE,
+    RB_CPOS_RIGHT_SIDE,
+    RB_CPOS_FRONT,
+    RB_CPOS_ANY,
+    RB_CPOS_OTHER,
+} RbCondPositionKind;
+int rb_cond_pos_kind(const char *pos);
+
+/* Target spellings: rb_target_player_from_str(s) for a raw string (NULL -> -1);
+   rb_cond_target_kind(s) maps NULL to RB_TARGET_SELF (the condition default). */
+int rb_cond_target_kind(const char *s);
+
 /* Shared core helpers (defined in condition.c) */
 int cond_heart_colors(const Condition *c, int *out, int max);
 int card_base_has_colour(const Card *cc, int colour);
@@ -54,7 +128,7 @@ int eval_heart_greater_than_all(const RbCondCtx *ctx,
 int eval_location(const RbCondCtx *ctx, const Condition *c);
 int eval_multi_location(const RbCondCtx *ctx, const Condition *c);
 int comparison_target_count(const RbCondCtx *ctx, const Condition *c,
-                            const char *ctype);
+                            int ctype_kind);
 int get_count_for_target(const RbCondCtx *ctx, const Condition *c,
                          const char *target);
 int check_card_property(const RbCondCtx *ctx, const Condition *c, const char *loc);
@@ -93,7 +167,7 @@ int eval_position(const RbCondCtx *ctx, const Condition *c);
 int eval_both_condition(const RbCondCtx *ctx, const Condition *c);
 int comparison_default_count(const Condition *c);
 int comparison_self_count(const RbCondCtx *ctx,
-                          const Condition *c, const char *ctype);
+                          const Condition *c, int ctype_kind);
 int cond_ref_compare(int actual, const char *op, int expected);
 int cond_group_names_match(int card_id, const CondValue *gn);
 int baton_touch_count_for(const GameState *g, int pl);

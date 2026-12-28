@@ -96,27 +96,94 @@ int card_moved_this_turn(const GameState *g, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return 0;
     return rb_moved_this_turn_get(g, cid);
 }
+int rb_cond_cmp_type(const char *s) {
+    if (!s) return RB_CCT_NONE;
+    if (!strcmp(s, "cost")) return RB_CCT_COST;
+    if (!strcmp(s, "score")) return RB_CCT_SCORE;
+    if (!strcmp(s, "name")) return RB_CCT_NAME;
+    if (!strcmp(s, "hearts")) return RB_CCT_HEARTS;
+    if (!strcmp(s, "blade")) return RB_CCT_BLADE;
+    if (!strcmp(s, "energy_relative")) return RB_CCT_ENERGY_RELATIVE;
+    return RB_CCT_OTHER;
+}
+/* Literal spellings stay distinct where the three comparison helpers disagreed
+   on them: "exact" is `==` for compare_counts_op/cond_ref_compare but `>=` for
+   eval_operator; "eq"/"ne" are only condition aliases (unknown to the other
+   two). Each helper switches on the kind with its own default, preserving the
+   per-helper behaviour of the old strcmp chains exactly. */
+int rb_cond_op_kind(const char *op) {
+    if (!op) return RB_COP_DEFAULT;
+    if (!strcmp(op, ">=")) return RB_COP_GE;
+    if (!strcmp(op, ">")) return RB_COP_GT;
+    if (!strcmp(op, "<=")) return RB_COP_LTE;
+    if (!strcmp(op, "<")) return RB_COP_LT;
+    if (!strcmp(op, "=") || !strcmp(op, "==")) return RB_COP_EQ;
+    if (!strcmp(op, "exact")) return RB_COP_EXACT;
+    if (!strcmp(op, "!=")) return RB_COP_NE;
+    if (!strcmp(op, "eq")) return RB_COP_EQ_ALIAS;
+    if (!strcmp(op, "ne")) return RB_COP_NE_ALIAS;
+    if (!strcmp(op, "any")) return RB_COP_ANY;
+    return RB_COP_UNKNOWN;
+}
+int rb_cond_zone_kind(const char *loc) {
+    if (!loc) return RB_CZ_NONE;
+    if (!strcmp(loc, "stage")) return RB_CZ_STAGE;
+    if (!strcmp(loc, "hand")) return RB_CZ_HAND;
+    if (!strcmp(loc, "live")) return RB_CZ_LIVE;
+    if (!strcmp(loc, "live_card_zone")) return RB_CZ_LIVE_CARD_ZONE;
+    if (!strcmp(loc, "live_zone")) return RB_CZ_LIVE_ZONE;
+    if (!strcmp(loc, "success")) return RB_CZ_SUCCESS;
+    if (!strcmp(loc, "success_zone")) return RB_CZ_SUCCESS_ZONE;
+    if (!strcmp(loc, "success_live_zone")) return RB_CZ_SUCCESS_LIVE_ZONE;
+    if (!strcmp(loc, "success_live_card_zone")) return RB_CZ_SUCCESS_LIVE_CARD_ZONE;
+    if (!strcmp(loc, "activating_card")) return RB_CZ_ACTIVATING_CARD;
+    if (!strcmp(loc, "revealed_cards")) return RB_CZ_REVEALED_CARDS;
+    if (!strcmp(loc, "deck")) return RB_CZ_DECK;
+    if (!strcmp(loc, "main_deck")) return RB_CZ_MAIN_DECK;
+    if (!strcmp(loc, "energy")) return RB_CZ_ENERGY;
+    if (!strcmp(loc, "energy_zone")) return RB_CZ_ENERGY_ZONE;
+    if (!strcmp(loc, "discard")) return RB_CZ_DISCARD;
+    if (!strcmp(loc, "waitroom")) return RB_CZ_WAITROOM;
+    if (!strcmp(loc, "empty_area")) return RB_CZ_EMPTY_AREA;
+    return RB_CZ_OTHER;
+}
+int rb_cond_pos_kind(const char *pos) {
+    if (!pos) return RB_CPOS_NONE;
+    if (!strcmp(pos, "center")) return RB_CPOS_CENTER;
+    if (!strcmp(pos, "left_side")) return RB_CPOS_LEFT_SIDE;
+    if (!strcmp(pos, "right_side")) return RB_CPOS_RIGHT_SIDE;
+    if (!strcmp(pos, "front")) return RB_CPOS_FRONT;
+    if (!strcmp(pos, "any")) return RB_CPOS_ANY;
+    return RB_CPOS_OTHER;
+}
+int rb_cond_target_kind(const char *s) {
+    if (!s) return RB_TARGET_SELF;
+    return rb_target_player_from_str(s);
+}
 int eval_operator(int actual, const char *op, int threshold) {
-    /* R2d-3: typed Operator parse (core/card/condition.rs:267). */
-    switch (rb_operator_from_str(op)) {
-        case RB_OP_GE:  return actual >= threshold;
-        case RB_OP_GT:  return actual >  threshold;
-        case RB_OP_LTE: return actual <= threshold;
-        case RB_OP_LT:  return actual <  threshold;
-        case RB_OP_EQ:  return actual == threshold;
+    /* R2d-3/P2-10: typed operator parse (core/card/condition.rs:267). */
+    switch (rb_cond_op_kind(op)) {
+        case RB_COP_GE:       return actual >= threshold;
+        case RB_COP_GT:       return actual >  threshold;
+        case RB_COP_LTE:      return actual <= threshold;
+        case RB_COP_LT:       return actual <  threshold;
+        case RB_COP_EQ:       return actual == threshold;
+        case RB_COP_NE:       return actual != threshold;
+        case RB_COP_EQ_ALIAS: return actual == threshold;
+        case RB_COP_NE_ALIAS: return actual != threshold;
         default: break;
     }
-    /* Legacy condition-only aliases outside Rust's Operator::from_str. */
-    if (op && !strcmp(op, "eq")) return actual == threshold;
-    if (op && (!strcmp(op, "!=") || !strcmp(op, "ne"))) return actual != threshold;
+    /* Legacy condition-only aliases outside Rust's Operator::from_str:
+       unknown / "any" / "exact" / NULL fall through to `>=` (the old
+       eval_operator terminal default). */
     return actual >= threshold;
 }
 
 int target_player_idx(int actor, const Condition *c) {
     const char *t = rb_cond_str(c, RB_CF_TARGET);
     if (!t) t = rb_cond_str(c, RB_CF_SCOPE);
-    if (t && !strcmp(t, "opponent")) return actor ^ 1;
-    if (t && (!strcmp(t, "both") || !strcmp(t, "either"))) return actor; /* self pass; both handled by caller */
+    if (rb_target_player_from_str(t) == RB_TARGET_OPPONENT) return actor ^ 1;
+    /* "self", "both", "either", unknown and NULL all resolve to the actor. */
     return actor;
 }
 
@@ -1527,15 +1594,17 @@ int rb_check_heart_colors(const struct GameState *g, int actor, const Condition 
  * ">=" comparison, so this deliberately does NOT reuse eval_operator (whose
  * terminal default is `actual >= threshold`, condition.c:132). */
 int compare_counts_op(const char *op, int actual, int expected) {
-    if (!op) return actual >= expected;
-    if (!strcmp(op, ">=")) return actual >= expected;
-    if (!strcmp(op, ">"))  return actual >  expected;
-    if (!strcmp(op, "<=")) return actual <= expected;
-    if (!strcmp(op, "<"))  return actual <  expected;
-    if (!strcmp(op, "=") || !strcmp(op, "==") || !strcmp(op, "exact"))
-        return actual == expected;
-    if (!strcmp(op, "!=")) return actual != expected;
-    return 1;
+    switch (rb_cond_op_kind(op)) {
+        case RB_COP_DEFAULT:
+        case RB_COP_GE:     return actual >= expected;
+        case RB_COP_GT:     return actual >  expected;
+        case RB_COP_LTE:    return actual <= expected;
+        case RB_COP_LT:     return actual <  expected;
+        case RB_COP_EQ:
+        case RB_COP_EXACT:  return actual == expected;
+        case RB_COP_NE:     return actual != expected;
+        default:            return 1; /* unknown -> MET (Rust unwrap_or(true)) */
+    }
 }
 /* Sum of a card's NEED heart section for one colour (need_heart, the third
  * slice). Rust reads card.need_heart for the LiveCardZone/SuccessLiveZone arms

@@ -61,10 +61,10 @@ int eval_original_score(const RbCondCtx *ctx, const Condition *c) {
     const struct GameState *g = ctx->g;
     int actor = ctx->actor;
     int pl = resolve_target_player(actor, c);
-    const char *loc = rb_cond_str(c, RB_CF_LOCATION);
+    RbCondZoneKind zk = rb_cond_zone_kind(rb_cond_str(c, RB_CF_LOCATION));
     const RbPlayer *P = &g->p[pl];
-    int only_success = loc && (!strcmp(loc, "success_live_card_zone") || !strcmp(loc, "success"));
-    int only_live    = loc && (!strcmp(loc, "live_card_zone") || !strcmp(loc, "live"));
+    int only_success = (zk == RB_CZ_SUCCESS_LIVE_CARD_ZONE || zk == RB_CZ_SUCCESS);
+    int only_live    = (zk == RB_CZ_LIVE_CARD_ZONE || zk == RB_CZ_LIVE);
     const char *op = rb_cond_str(c, RB_CF_OPERATOR);
     for (int zone = 0; zone < 2; zone++) {
         /* comparison.rs:208-226 builds the zone list FROM the location: a
@@ -285,7 +285,7 @@ int eval_highest_cost(const RbCondCtx *ctx, const Condition *c) {
    stage slot for the given position is occupied. */
 int resolve_target_player(int actor, const Condition *c) {
     const char *t = rb_cond_str(c, RB_CF_TARGET);
-    if (t && !strcmp(t, "opponent")) return 1 - actor;
+    if (rb_target_player_from_str(t) == RB_TARGET_OPPONENT) return 1 - actor;
     return actor; /* "self" or default */
 }
 int eval_position(const RbCondCtx *ctx, const Condition *c) {
@@ -295,12 +295,14 @@ int eval_position(const RbCondCtx *ctx, const Condition *c) {
     const RbPlayer *P = &g->p[pl];
     const char *pos = rb_cond_str(c, RB_CF_POSITION);
     if (!pos) return 1;
-    if (!strcmp(pos, "center"))    return P->stage[1] != RB_EMPTY_SLOT;
-    if (!strcmp(pos, "left_side")) return P->stage[0] != RB_EMPTY_SLOT;
-    if (!strcmp(pos, "right_side"))return P->stage[2] != RB_EMPTY_SLOT;
-    if (!strcmp(pos, "any"))
-        return P->stage[0] != RB_EMPTY_SLOT || P->stage[1] != RB_EMPTY_SLOT || P->stage[2] != RB_EMPTY_SLOT;
-    return 1;
+    switch (rb_cond_pos_kind(pos)) {
+        case RB_CPOS_CENTER:     return P->stage[1] != RB_EMPTY_SLOT;
+        case RB_CPOS_LEFT_SIDE:  return P->stage[0] != RB_EMPTY_SLOT;
+        case RB_CPOS_RIGHT_SIDE: return P->stage[2] != RB_EMPTY_SLOT;
+        case RB_CPOS_ANY:
+            return P->stage[0] != RB_EMPTY_SLOT || P->stage[1] != RB_EMPTY_SLOT || P->stage[2] != RB_EMPTY_SLOT;
+        default: return 1;
+    }
 }
 
 /* ── both_condition (variant 2 alias) ──
@@ -319,10 +321,10 @@ int eval_both_condition(const RbCondCtx *ctx, const Condition *c) {
     if (!vv || vv->tag != RB_TAG_ARRAY || vv->arr_n == 0) return 0;
     int pl = target_player_idx(actor, c);
     const RbPlayer *P = &g->p[pl];
-    const char *loc = rb_cond_str(c, RB_CF_LOCATION);
+    RbCondZoneKind zk = rb_cond_zone_kind(rb_cond_str(c, RB_CF_LOCATION));
     int ids[RB_MAX_ZONE]; int n = 0;
-    int only_success = loc && (!strcmp(loc, "success_live_zone") || !strcmp(loc, "success_live_card_zone"));
-    int only_live    = loc && !strcmp(loc, "live_card_zone");
+    int only_success = (zk == RB_CZ_SUCCESS_LIVE_ZONE || zk == RB_CZ_SUCCESS_LIVE_CARD_ZONE);
+    int only_live    = (zk == RB_CZ_LIVE_CARD_ZONE);
     if (!only_live)    for (int j = 0; j < P->success.n && n < RB_MAX_ZONE; j++) ids[n++] = P->success.cards[j];
     if (!only_success) for (int j = 0; j < P->live.n    && n < RB_MAX_ZONE; j++) ids[n++] = P->live.cards[j];
     for (uint32_t i = 0; i < vv->arr_n; i++) {
@@ -350,13 +352,13 @@ int comparison_default_count(const Condition *c) {
    plain target count when there is no activating card, or it is not on the
    named player's stage. */
 int comparison_self_count(const RbCondCtx *ctx,
-                                 const Condition *c, const char *ctype) {
+                                 const Condition *c, int ctype_kind) {
     const struct GameState *g = ctx->g;
     int actor = ctx->actor;
     const char *target = rb_cond_str(c, RB_CF_TARGET);
     if (!target) target = "self";
     int pl = target_player_idx(actor, c);
-    if (target && !strcmp(target, "opponent")) pl = actor ^ 1;
+    if (rb_target_player_from_str(target) == RB_TARGET_OPPONENT) pl = actor ^ 1;
     int act = g->activating_card;
     if (act < 0) return get_count_for_target(ctx, c, target);
     int on_stage = 0;
@@ -364,9 +366,9 @@ int comparison_self_count(const RbCondCtx *ctx,
     if (!on_stage) return get_count_for_target(ctx, c, target);
     Card cc;
     if (!rb_decode_card_by_index((uint32_t)act, &cc)) return get_count_for_target(ctx, c, target);
-    int base = (ctype && !strcmp(ctype, "score")) ? cc.score : cc.cost;
+    int base = (ctype_kind == RB_CCT_SCORE) ? cc.score : cc.cost;
     rb_free_card(&cc);
-    if (ctype && !strcmp(ctype, "cost")) {
+    if (ctype_kind == RB_CCT_COST) {
         int delta = rb_mods_get_cost((RbMods *)&g->mods, act);
         int v = base - delta;
         return v < 0 ? 0 : (v > 255 ? 255 : v);
@@ -391,19 +393,20 @@ int cond_truthy_field(const Condition *c, const char *key) {
 }
 /* Rust comparison.rs:232-263. */
 int comparison_target_count(const RbCondCtx *ctx, const Condition *c,
-                                   const char *ctype) {
+                                   int ctype_kind) {
     const struct GameState *g = ctx->g;
     const char *ct = rb_cond_str(c, RB_CF_COMPARISON_TARGET);
     int count = 0;
     if (ct) {
-        if (!strcmp(ct, "opponent")) return get_count_for_target(ctx, c, "opponent");
-        if (!strcmp(ct, "self") && ctype &&
-            (!strcmp(ctype, "cost") || !strcmp(ctype, "score")))
-            return comparison_self_count(ctx, c, ctype);
+        int ctk = rb_target_player_from_str(ct);
+        if (ctk == RB_TARGET_OPPONENT) return get_count_for_target(ctx, c, "opponent");
+        if (ctk == RB_TARGET_SELF &&
+            (ctype_kind == RB_CCT_COST || ctype_kind == RB_CCT_SCORE))
+            return comparison_self_count(ctx, c, ctype_kind);
         if (rb_cond_str(c, RB_CF_RESOURCE_TYPE)) return get_count_for_target(ctx, c, ct);
         return rb_cond_int(c, RB_CF_COUNT, &count) ? count : comparison_default_count(c);
     }
-    if (ctype && !strcmp(ctype, "cost")) {
+    if (ctype_kind == RB_CCT_COST) {
         int lim = 0;
         if (rb_cond_int(c, RB_CF_COST_LIMIT, &lim)) return lim;
         if (rb_cond_int(c, RB_CF_COUNT, &count)) return count;
@@ -417,7 +420,7 @@ int comparison_target_count(const RbCondCtx *ctx, const Condition *c,
         }
         return 0;
     }
-    if (ctype && !strcmp(ctype, "score")) return rb_cond_int(c, RB_CF_COUNT, &count) ? count : 0;
+    if (ctype_kind == RB_CCT_SCORE) return rb_cond_int(c, RB_CF_COUNT, &count) ? count : 0;
     if (rb_cond_int(c, RB_CF_COUNT, &count)) return count;
     return comparison_default_count(c);
 }
@@ -426,15 +429,18 @@ int comparison_target_count(const RbCondCtx *ctx, const Condition *c,
 int cond_ref_compare(int actual, const char *op, int expected) {
     uint8_t a = (uint8_t)(actual < 0 ? 0 : actual > 255 ? 255 : actual);
     uint8_t e = (uint8_t)(expected < 0 ? 0 : expected > 255 ? 255 : expected);
-    if (!op) op = ">=";
-    if (!strcmp(op, ">=")) return a >= e;
-    if (!strcmp(op, ">"))  return a >  e;
-    if (!strcmp(op, "<=")) return a <= e;
-    if (!strcmp(op, "<"))  return a <  e;
-    if (!strcmp(op, "=") || !strcmp(op, "==") || !strcmp(op, "exact")) return a == e;
-    if (!strcmp(op, "!=")) return a != e;
-    if (!strcmp(op, "any")) return a >= e;
-    return 0;
+    switch (rb_cond_op_kind(op)) {
+        case RB_COP_DEFAULT:
+        case RB_COP_GE:
+        case RB_COP_ANY:    return a >= e;
+        case RB_COP_GT:     return a >  e;
+        case RB_COP_LTE:    return a <= e;
+        case RB_COP_LT:     return a <  e;
+        case RB_COP_EQ:
+        case RB_COP_EXACT:  return a == e;
+        case RB_COP_NE:     return a != e;
+        default:            return 0; /* unknown / condition-only aliases fail closed */
+    }
 }
 int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
     const struct GameState *g = ctx->g;
@@ -449,12 +455,16 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
     const char *comparison_target = rb_cond_str(c, RB_CF_COMPARISON_TARGET);
     const char *position = rb_cond_str(c, RB_CF_POSITION);
     const char *ref_card = rb_cond_str(c, RB_CF_REFERENCE_CARD);
+    int ctype_kind = rb_cond_cmp_type(ctype);
+    RbCondZoneKind loc_kind = rb_cond_zone_kind(loc);
+    int ctgt_kind = rb_target_player_from_str(comparison_target); /* NULL -> -1 */
+    RbCondPositionKind pos_kind = rb_cond_pos_kind(position);
     /* comparison.rs:219-245 name + reference_card "previous_selected"
        (PL!S-pb2-003 Kanan). Reads RbResolverState.selection.chosen_names via
        Rust's PreviousSelected::last_with_chosen lockstep guard (resolver.rs:267-272),
        falling back to constituent-set intersection of picked vs moved names.
        Early return: negation is folded by the outer post-dispatch guard. */
-    if (ctype && !strcmp(ctype, "name") && ref_card && !strcmp(ref_card, "previous_selected")) {
+    if (ctype_kind == RB_CCT_NAME && ref_card && !strcmp(ref_card, "previous_selected")) {
         int sel = (g->n_selected_cards > 0) ? g->selected_cards[g->n_selected_cards - 1] : -1;
         int n_moved = rb_resolver_moved_count(g);
         const int16_t *moved = rb_resolver_moved_cards(g, NULL);
@@ -491,8 +501,8 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
     /* classify_comparison (comparison.rs:51-62): SelectedVsSelfProperty and
        SelectedCostBound precede PaidCostThisTurn and GenericNumeric. */
     if (ref_card && !strcmp(ref_card, "previous_selected") &&
-        comparison_target && !strcmp(comparison_target, "self") &&
-        ctype && (!strcmp(ctype, "hearts") || !strcmp(ctype, "cost") || !strcmp(ctype, "blade"))) {
+        ctgt_kind == RB_TARGET_SELF &&
+        (ctype_kind == RB_CCT_HEARTS || ctype_kind == RB_CCT_COST || ctype_kind == RB_CCT_BLADE)) {
         int sel = (g->n_selected_cards > 0) ? g->selected_cards[g->n_selected_cards - 1] : -1;
         int self_id = g->activating_card;
         if (sel < 0 || self_id < 0) return 0;
@@ -501,7 +511,7 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
         if (!rb_decode_card_by_index((uint32_t)self_id, &mcc)) { rb_free_card(&scc); return 0; }
         int r = 0;
         const char *op = rb_cond_str(c, RB_CF_OPERATOR);
-        if (!strcmp(ctype, "hearts")) {
+        if (ctype_kind == RB_CCT_HEARTS) {
             int theirs[RB_MAX_HEARTS], n_th = 0;
             for (int i = 0; i < scc.num_base && i < scc.n_hearts; i++)
                 if (scc.heart_count[i] > 0 && n_th < RB_MAX_HEARTS)
@@ -512,7 +522,7 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
                         for (int t = 0; t < n_th; t++)
                             if (theirs[t] == (int)mcc.heart_color[j]) { r = 1; break; }
             }
-        } else if (!strcmp(ctype, "cost")) {
+        } else if (ctype_kind == RB_CCT_COST) {
             r = cond_ref_compare(scc.cost, op, mcc.cost);
         } else {
             r = cond_ref_compare(scc.blade, op, mcc.blade);
@@ -521,8 +531,8 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
         return r;
     }
     if (ref_card && !strcmp(ref_card, "previous_selected") &&
-        ctype && !strcmp(ctype, "cost") &&
-        (!comparison_target || strcmp(comparison_target, "self") != 0)) {
+        ctype_kind == RB_CCT_COST &&
+        ctgt_kind != RB_TARGET_SELF) {
         int sel = (g->n_selected_cards > 0) ? g->selected_cards[g->n_selected_cards - 1] : -1;
         if (sel < 0) return 0;
         Card scc;
@@ -548,21 +558,21 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
         return eval_paid_cost_this_turn(g, host_cid) >= need;
     }
     /* :71-73 energy_relative. 2 nodes (card 1853). */
-    if (ctype && !strcmp(ctype, "energy_relative"))
+    if (ctype_kind == RB_CCT_ENERGY_RELATIVE)
         return eval_relative_energy(ctx, c);
     /* :74-80 comparison_type "cost" + location "activating_card". 3 nodes
        (cards 705-707). `game_state.activating_card` is the CARD, not the
        activating id, so a missing activating card falls through to the numeric
        path in Rust - which is what the `if` below reproduces. */
-    if (ctype && !strcmp(ctype, "cost") && loc && !strcmp(loc, "activating_card")) {
+    if (ctype_kind == RB_CCT_COST && loc_kind == RB_CZ_ACTIVATING_CARD) {
         if (g->activating_card >= 0)
             return eval_activating_cost(g, c, g->activating_card);
     }
     /* :81-85 original_value + comparison_type "score". 2 nodes (2469-2470). */
-    if (cond_truthy_field(c, "original_value") && ctype && !strcmp(ctype, "score"))
+    if (cond_truthy_field(c, "original_value") && ctype_kind == RB_CCT_SCORE)
         return eval_original_score(ctx, c);
     /* :86-89 position == "front". 2 nodes (844-845 ab#1). */
-    if (position && !strcmp(position, "front"))
+    if (pos_kind == RB_CPOS_FRONT)
         return eval_front_comparison(ctx, c);
     /* card_count.rs:1542-1577 -- 「それらがすべて同じユニット名を持つカードの
        場合」 (PL!S-pb2-020-N): the compared quantity is the number of DISTINCT
@@ -605,7 +615,7 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
        whose THRESHOLD is `count` and whose subject is the PRINTED cost, which
        the old body got wrong twice - it summed a modifier into the cost and
        hardcoded max_other as the threshold. */
-    if (position && ctype && !strcmp(ctype, "cost") && !comparison_target)
+    if (pos_kind != RB_CPOS_NONE && ctype_kind == RB_CCT_COST && !comparison_target)
         return eval_position_cost_count(ctx, c, position);
     /* condition.rs:456-464 is_all_cost_comparison: comparison_type "cost", no
      * position / count / values, comparison_target absent or "self", and
@@ -616,15 +626,15 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
      * through to the eval_location tail, resolved zero cards, and answered
      * false unconditionally -- PL!S-bp5-016-N could never trigger. */
     { int all_flag = cond_truthy_field(c, "all");
-      if (all_flag && ctype && !strcmp(ctype, "cost") &&
+      if (all_flag && ctype_kind == RB_CCT_COST &&
           !position && !rb_cond_str(c, RB_CF_COUNT) &&
           !(rb_cond_val(c, RB_CF_VALUES) && rb_cond_val(c, RB_CF_VALUES)->tag == RB_TAG_ARRAY &&
             rb_cond_val(c, RB_CF_VALUES)->arr_n > 0) &&
-          (!comparison_target || !strcmp(comparison_target, "self")))
+          (!comparison_target || ctgt_kind == RB_TARGET_SELF))
           return eval_all_cost_comparison(ctx, c);
     }
-    if (ctype && !strcmp(ctype, "cost") && position &&
-        comparison_target && !strcmp(comparison_target, "opponent")) {
+    if (ctype_kind == RB_CCT_COST && pos_kind != RB_CPOS_NONE &&
+        ctgt_kind == RB_TARGET_OPPONENT) {
         /* comparison.rs:459-491 evaluate_position_cost, ported exactly:
            the self card must exist; group_names (ANY of the list) and
            card_type filter the SELF card only; both costs are PRINTED
@@ -679,7 +689,7 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
        comparison_type cost) was routed here instead of the numeric membership
        test and could never match. */
     if (bvals && bvals->tag == RB_TAG_ARRAY && bvals->arr_n > 0 &&
-        !(ctype && !strcmp(ctype, "score")) && !rb_cond_str(c, RB_CF_OPERATOR))
+        ctype_kind != RB_CCT_SCORE && !rb_cond_str(c, RB_CF_OPERATOR))
         return eval_both_condition(ctx, c);
     /* hanayo: location=success_live_card_zone, card_type=live_card, count=6, operator=>=, comparison_type=score, aggregate=total
        ↁEsum of card scores in zone, not count. Mirrors engine/src/ability/condition/card.rs evaluate_comparison. */
@@ -689,17 +699,17 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
        below only covers a NAMED location; with none (「ライブの合計スコアが
        相手より高い場合」, the shape with no dispatch arm of its own) the C
        skipped both and answered from a count of 0. */
-    if (!loc && agg && !strcmp(agg, "total") && ctype && !strcmp(ctype, "score")) {
+    if (!loc && agg && !strcmp(agg, "total") && ctype_kind == RB_CCT_SCORE) {
         const char *tgt = rb_cond_str(c, RB_CF_TARGET);
         int left = get_count_for_target(ctx, c, tgt ? tgt : "self");
-        int right = comparison_target_count(ctx, c, ctype);
+        int right = comparison_target_count(ctx, c, ctype_kind);
         const char *op = rb_cond_str(c, RB_CF_OPERATOR);
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[CMP_TOTAL] left=%d op=%s right=%d\n",
                     left, op ? op : ">=", right);
         return eval_operator(left, op ? op : ">=", right);
     }
-    if (loc && agg && !strcmp(agg,"total") && ctype && !strcmp(ctype,"score")) {
+    if (loc && agg && !strcmp(agg, "total") && ctype_kind == RB_CCT_SCORE) {
         int pl = target_player_idx(actor, c);
         const RbPlayer *P=&g->p[pl];
         const char *ct = rb_cond_str(c, RB_CF_CARD_TYPE);
@@ -713,15 +723,17 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
            (PL!S-pb1-022-L 「スコアが相手と等しい場合」). */
         const char *ctgt = rb_cond_str(c, RB_CF_TARGET);
         const char *cscope = rb_cond_str(c, RB_CF_SCOPE);
-        const char *ctgt_eff = ctgt ? ctgt : "self";
         /* card.rs:82-89 resolve_target_for_scope: "both" only when the target
            IS "both", or it defaults to self AND the scope is "both". */
+        int ctgtk = rb_cond_target_kind(ctgt);
         int both = !rb_cond_str(c, RB_CF_COMPARISON_TARGET) &&
-                   (!strcmp(ctgt_eff,"both") ||
-                    (!strcmp(ctgt_eff,"self") &&
-                     cscope && !strcmp(cscope,"both")));
+                   (ctgtk == RB_TARGET_BOTH ||
+                    (ctgtk == RB_TARGET_SELF &&
+                     rb_target_player_from_str(cscope) == RB_TARGET_BOTH));
         int sum=0;
-        if(!strcmp(loc,"success")||!strcmp(loc,"success_zone")||!strcmp(loc,"success_live_zone")||!strcmp(loc,"success_live_card_zone")){
+        switch (loc_kind) {
+        case RB_CZ_SUCCESS: case RB_CZ_SUCCESS_ZONE:
+        case RB_CZ_SUCCESS_LIVE_ZONE: case RB_CZ_SUCCESS_LIVE_CARD_ZONE:
             for(int q=0;q<(both?2:1);q++){
                 const RbPlayer *PQ=&g->p[both ? (pl ^ q) : pl];
                 for(int i=0;i<PQ->success.n;i++){
@@ -741,21 +753,23 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
                                ? g->mods.p1_success_zone_score_ref_bonus
                                : g->mods.p2_success_zone_score_ref_bonus;
             }
-        } else if(!strcmp(loc,"hand")){
+            break;
+        case RB_CZ_HAND:
             for(int i=0;i<P->hand.n;i++){
                 if(ct && !card_matches_card_type_filter(P->hand.cards[i], ct)) continue;
                 Card cc; if(!rb_decode_card_by_index((uint32_t)P->hand.cards[i],&cc)) continue;
                 sum += cc.score;
                 rb_free_card(&cc);
             }
-        } else if(!strcmp(loc,"live")||!strcmp(loc,"live_card_zone")||
-                  !strcmp(loc,"live_zone")||!strcmp(loc,"stage")){
+            break;
+        case RB_CZ_LIVE: case RB_CZ_LIVE_CARD_ZONE:
+        case RB_CZ_LIVE_ZONE: case RB_CZ_STAGE: {
             /* count_for_player_target's score arm (card.rs:4410-4436 via
                comparison.rs): the live zone's scored cards are SUMMED, not
                counted. Without this a 「ライブカード置き場のスコアの合計が8以上」
                condition counted 3 cards against a threshold of 8 and could
                never pass (measured: PL!-PR-020-PR's Honoka threshold). */
-            const RbBag *bag = !strcmp(loc,"stage") ? NULL : &P->live;
+            const RbBag *bag = (loc_kind == RB_CZ_STAGE) ? NULL : &P->live;
             if (bag) {
                 for(int i=0;i<bag->n;i++){
                     if(ct && !card_matches_card_type_filter(bag->cards[i], ct)) continue;
@@ -766,9 +780,12 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
             } else {
                 sum = count_in_zone(g,pl,loc);
             }
-        } else {
+            break;
+        }
+        default:
             /* fallback: count */
             sum = count_in_zone(g,pl,loc);
+            break;
         }
         int thr=0; rb_cond_int(c, RB_CF_COUNT, &thr);
         const char *op=rb_cond_str(c, RB_CF_OPERATOR);
@@ -780,7 +797,7 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
            card_count.rs:1457-1478 says the same for the left side: it must stay
            MINE alone when comparison_target is set. */
         if (comparison_target)
-            return eval_operator(sum, op, comparison_target_count(ctx, c, ctype));
+            return eval_operator(sum, op, comparison_target_count(ctx, c, ctype_kind));
         return eval_operator(sum, op, thr);
     }
     const char *resource = rb_cond_str(c, RB_CF_RESOURCE_TYPE);
@@ -861,7 +878,7 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
        the clause's `card_type: live_card` to the HAND and counted 0, so the
        <= 7 gate was satisfied at any hand size (measured: 8 hand cards still
        drew). */
-    if (loc && !has_values && !(ctype && !strcmp(ctype, "cost")) && !comparison_target &&
+    if (loc && !has_values && ctype_kind != RB_CCT_COST && !comparison_target &&
         !rb_cond_val(c, RB_CF_CHARACTERS) && !rb_cond_str(c, RB_CF_RESOURCE_TYPE))
         return eval_location(ctx, c);
     /* `comparison_type: "cost"` deliberately does NOT take the eval_location
@@ -873,15 +890,15 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
        count 13 / >=) answered "1 card is not >= 13" and could never pass.
        comparison.rs:47-157 + card.rs:3974-4198. */
     int cnt = get_count_for_condition(ctx, c);
-    if (rb_debug_enabled("RB_MOVE_DEBUG") && !(ctype && !strcmp(ctype, "cost")))
+    if (rb_debug_enabled("RB_MOVE_DEBUG") && ctype_kind != RB_CCT_COST)
         fprintf(stderr, "[CMP_NUM] cnt=%d op=%s thr=%d loc=%s ct=%s agg=%s",
                 cnt, rb_cond_str(c, RB_CF_OPERATOR) ? rb_cond_str(c, RB_CF_OPERATOR) : ">=",
-                comparison_target_count(ctx, c, ctype),
+                comparison_target_count(ctx, c, ctype_kind),
                 loc ? loc : "-", ctype ? ctype : "-", agg ? agg : "-");
-    if (rb_debug_enabled("RB_MOVE_DEBUG") && ctype && !strcmp(ctype, "cost"))
+    if (rb_debug_enabled("RB_MOVE_DEBUG") && ctype_kind == RB_CCT_COST)
         fprintf(stderr, "[CMP_COST] cnt=%d op=%s thr=%d loc=%s ct=%s answer=%s\n",
                 cnt, rb_cond_str(c, RB_CF_OPERATOR) ? rb_cond_str(c, RB_CF_OPERATOR) : ">=",
-                comparison_target_count(ctx, c, ctype),
+                comparison_target_count(ctx, c, ctype_kind),
                 loc ? loc : "-", rb_cond_str(c, RB_CF_CARD_TYPE) ? rb_cond_str(c, RB_CF_CARD_TYPE) : "-",
                 rb_rules_get_conditional_choice((GameState *)g)
                     ? rb_rules_get_conditional_choice((GameState *)g) : "-");
@@ -890,7 +907,7 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
            threshold. For comparison_type "score" it asks whether any live or
            success card carries one of the listed scores; otherwise it asks
            whether the computed count is one of the listed values. */
-        if (ctype && !strcmp(ctype, "score")) {
+        if (ctype_kind == RB_CCT_SCORE) {
             int pl = target_player_idx(actor, c);
             const RbPlayer *P = &g->p[pl];
             /* comparison.rs:322-333: the pool is the zone the condition NAMES
@@ -900,11 +917,9 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
                (saikou: a score-2 card in the success zone still got +1 because
                the score-1 live card itself was in the live zone). */
             const RbBag *bag = NULL;
-            if (loc && (!strcmp(loc, "success_live_card_zone") ||
-                        !strcmp(loc, "success_live_zone")))
+            if (loc_kind == RB_CZ_SUCCESS_LIVE_CARD_ZONE || loc_kind == RB_CZ_SUCCESS_LIVE_ZONE)
                 bag = &P->success;
-            else if (loc && (!strcmp(loc, "live_card_zone") ||
-                             !strcmp(loc, "live_zone")))
+            else if (loc_kind == RB_CZ_LIVE_CARD_ZONE || loc_kind == RB_CZ_LIVE_ZONE)
                 bag = &P->live;
             if (!bag) return 0;
             for (int i = 0; i < bag->n; i++) {
@@ -931,11 +946,11 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
         return 0;
     }
     int res = eval_operator(cnt, rb_cond_str(c, RB_CF_OPERATOR),
-                            comparison_target_count(ctx, c, ctype));
+                            comparison_target_count(ctx, c, ctype_kind));
     if (cond_truthy_field(c, "original_value") && rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[ORIG_CMP] cnt=%d op='%s' thr=%d res=%d ct='%s' loc='%s' grp='%s' host=%d\n",
                 cnt, rb_cond_str(c, RB_CF_OPERATOR) ? rb_cond_str(c, RB_CF_OPERATOR) : ">=",
-                comparison_target_count(ctx, c, ctype), res,
+                comparison_target_count(ctx, c, ctype_kind), res,
                 ctype ? ctype : "-", loc ? loc : "-",
                 rb_cond_str(c, RB_CF_GROUP) ? rb_cond_str(c, RB_CF_GROUP) : "-", host_cid);
     /* comparison.rs:143-152 — the revealed_cards post-check. A card_type'd
@@ -943,7 +958,7 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
        forced to false while anything is actually revealed: "the revealed set
        has no card of this type" is not the same as "the threshold was met by
        an empty set". 6 corpus nodes carry card_type + revealed_cards. */
-    if (res && rb_cond_str(c, RB_CF_CARD_TYPE) && loc && !strcmp(loc, "revealed_cards") &&
+    if (res && rb_cond_str(c, RB_CF_CARD_TYPE) && loc_kind == RB_CZ_REVEALED_CARDS &&
         g->n_revealed > 0 && cnt == 0)
         res = 0;
     /* comparison.rs:153-157 — Rust's OWN second negation, on top of the outer

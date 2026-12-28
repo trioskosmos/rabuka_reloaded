@@ -815,7 +815,10 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
              (!strcmp(cmp_tgt, "self") && !strcmp(cnt_tgt, "opponent")));
         int rhs = cnt_thr;
         if (seats_differ)
-            rhs = comparison_target_count(ctx, c, ctype) + cnt_thr;
+            /* `ctype` here is the clause's CARD TYPE (never "cost"/"score"),
+               so the typed comparison-type decode answers OTHER — the same
+               non-match the old strcmp chain produced. */
+            rhs = comparison_target_count(ctx, c, rb_cond_cmp_type(ctype)) + cnt_thr;
         int passed = eval_operator(actual, op, rhs);
         /* card_count.rs:663-712 -- `same_name: true` requires, ON TOP of the
            count threshold, that at least two counted cards share a constituent
