@@ -3448,7 +3448,12 @@ int rb_position_change_with_destination(GameState *g, int actor,
 static void both_variant_into(const AbilityEffect *e, const char *target, AbilityEffect *out){
     *out = *e;
     out->target = (char *)target;
-    { if (rbe_action_by_has(e)) rbe_action_by_set_borrowed(out, target); }
+    /* Rust target.rs:165 / :204 calls `set_action_by(Some("self"))` and
+       `set_action_by(Some("opponent"))` UNCONDITIONALLY on the two arms, not
+       only when the original effect already carried action_by. Several shared
+       rules read it (change_state.rs:414/769 combined activation budget,
+       change_state.rs:458 wait-immunity), so the C split must stamp it too. */
+    rbe_action_by_set_borrowed(out, target);
 }
 
 /* The player index "self" is measured FROM (Rust's `resolve_target_player`,
@@ -3595,6 +3600,36 @@ int rb_misc_handle_both_targets(GameState *g, int actor, const AbilityEffect *e)
 #endif
     both_variant_into(e, "self", for_self);
     both_variant_into(e, "opponent", for_opponent);
+
+    /* Rust target.rs:145-190 -- combined-pool member activation across both
+       stages is ONE choice, not two independent activations. Reset the carried
+       budget at the head of the split, and force the self half to emit a
+       skippable prompt whenever the opponent also has a waited member: with
+       only one own candidate, auto-applying it would deny the printed
+       cross-stage choice. */
+    const char *bs_state = rbe_state_change_str(e);
+    if (!bs_state) bs_state = rbe_state_str(e);
+    const char *bs_ct = e->card_type_field[0] ? e->card_type_field : rbe_card_type_str(e);
+    int is_both_activation = (rb_effect_action_type(e) == RB_ACTION_CHANGE_STATE
+        && bs_state && !strcmp(bs_state, "active")
+        && bs_ct && !strcmp(bs_ct, "member_card"));
+    if (is_both_activation) {
+        rb_resolver_set_both_activation_pending_self(g, 0);
+        rb_resolver_set_both_activation_spent(g, 0);
+        int opp_has_waited = 0;
+        for (int q = 0; q < RB_STAGE_SIZE && !opp_has_waited; q++) {
+            int cid = g->p[1].stage[q];
+            if (cid != RB_EMPTY_SLOT) {
+                const char *ori = rb_mods_get_orientation((RbMods *)&g->mods, cid);
+                if (ori && !strcmp(ori, "wait")) opp_has_waited = 1;
+            }
+        }
+        if (opp_has_waited) {
+            for_self->extras.x_max = 1;
+            for_self->extras.has[RB_EX_MAX >> 3] |= (uint8_t)(1u << (RB_EX_MAX & 7));
+        }
+    }
+
     /* master FIRST, from whatever entry already exists: that IS
        `ability_master_id()` (abilities.rs:2675-2702), and it is also what
        names the entry minted just below, so the two cannot disagree. */

@@ -1876,6 +1876,13 @@ typedef struct RbResolverCarried {
     int8_t  order_to_bottom;
     int     looked_at_origin;
     int     looked_at_deck_position;
+    /* Rust AbilityResolver::carried (resolver.rs:371-372): combined-pool
+       activation budget for target="both" activate steps. One choice of one
+       member across both stages: the self half's skippable prompt sets
+       pending_self; picking spends the budget and skips the opponent half,
+       while skipping leaves it free for the opponent half. */
+    int8_t  both_activation_pending_self;
+    int8_t  both_activation_spent;
 } RbResolverCarried;
 
 typedef struct RbResolverLook {

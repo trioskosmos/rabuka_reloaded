@@ -702,7 +702,28 @@ int rb_compound_conditional_on_result(GameState *g, int actor, const AbilityEffe
     }
     /* Rule 9.3.2: the followup runs only when the result condition is met. */
     int cond_met = 1;
-    if(saved.result_condition) cond_met = rb_eval_condition_for_host(g,actor,host_cid,saved.result_condition);
+    /* Rust conditional_on.rs:63-90 -- 「…相手のステージにいるメンバーを
+      アクティブにした場合」 binds to the card the primary ChangeState ACTUALLY
+       changed (selection.cards.last()), not to whether any member happens to
+       be on that stage. Without this, activating our own waited member still
+       fired the opponent-scoped recovery follow-up whenever the opponent had
+       an already-active member out. */
+    const Condition *rc = saved.result_condition;
+    int primary_is_change_state = (saved.primary_effect &&
+        rb_effect_action_type(saved.primary_effect) == RB_ACTION_CHANGE_STATE);
+    const char *rc_loc = rc ? rb_cond_str(rc, RB_CF_LOCATION) : NULL;
+    if (rc && (primary_is_change_state || (!saved.primary_effect && g->n_selected_cards > 0))
+        && !rb_cond_str(rc, RB_CF_ACTION_REFERENCE)
+        && rc->variant == RB_COND_LOCATION && rc_loc && !strcmp(rc_loc, "stage")) {
+        int changed = g->n_selected_cards > 0 ? g->selected_cards[g->n_selected_cards - 1] : -1;
+        const char *rc_target = rb_cond_str(rc, RB_CF_TARGET);
+        int pl = rb_resolve_target_player(g, rc_target ? rc_target : "self");
+        cond_met = 0;
+        if (changed >= 0 && pl >= 0 && pl <= 1) {
+            for (int q = 0; q < RB_STAGE_SIZE; q++)
+                if (g->p[pl].stage[q] == changed) { cond_met = 1; break; }
+        }
+    } else if (rc) cond_met = rb_eval_condition_for_host(g,actor,host_cid,rc);
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[COND_ON_RESULT] host=%d cond=%p met=%d followup=%s those=%d recently=%d\n",
                 host_cid, (void *)saved.result_condition, cond_met,

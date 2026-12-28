@@ -159,6 +159,10 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
                                       const int *sel, int n_sel);
 void emit_choice_reprompt(GameState *g);
 void choice_store_area_select(RbAbilityResolver *self, GameState *g, const char *sel);
+/* Rust stage_discard.rs:214-225 and :306-309 -- combined-pool self-half
+   activation answer: a pick spends the shared activation budget; the skip
+   counterpart lives in choice_resume.c's generic decline gate. */
+void choice_both_activation_answer(GameState *g, int picked);
 
 void rb_move_handle_energy_zone_selection(GameState *g, int actor, const int *indices,
     int n_indices, int count, const char *destination, int multiple_targets,

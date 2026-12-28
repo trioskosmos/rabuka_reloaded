@@ -173,6 +173,8 @@ static void resolver_state_defaults(RbResolverState *r) {
     r->carried.order_actor = -1;
     r->look.look_owner = -1;
     r->draw.self_id = -1;
+    r->carried.both_activation_pending_self = 0;
+    r->carried.both_activation_spent = 0;
 }
 
 /* ── R3f inline per-resolution resolver state ──
@@ -677,6 +679,22 @@ int rb_resolver_snapshot_requested(const GameState *g) {
 void rb_resolver_set_snapshot_requested(GameState *g, int v) {
     RbResolverState *r = rb_cur_resolver(g);
     if (r) r->carried.snapshot_requested = v;
+}
+int rb_resolver_both_activation_pending_self(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->carried.both_activation_pending_self : 0;
+}
+void rb_resolver_set_both_activation_pending_self(GameState *g, int v) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->carried.both_activation_pending_self = (int8_t)(v ? 1 : 0);
+}
+int rb_resolver_both_activation_spent(const GameState *g) {
+    RbResolverState *r = rb_cur_resolver((GameState *)g);
+    return r ? r->carried.both_activation_spent : 0;
+}
+void rb_resolver_set_both_activation_spent(GameState *g, int v) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->carried.both_activation_spent = (int8_t)(v ? 1 : 0);
 }
 int rb_resolver_resume_host(const GameState *g) {
     RbResolverState *r = rb_cur_resolver((GameState *)g);

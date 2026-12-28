@@ -1159,6 +1159,23 @@ static int choice_answer_generic(RbResumeCtx *c)
        optional SelectCard cost drops the ability's effect entirely. */
     if (decline && kind == RB_CHOICE_SELECT_CARD &&
         !(saved_pending.count == 0 && saved_pending.allow_skip)) {
+        /* Rust stage_discard.rs:214-225 -- a skip of the combined-pool
+           target="both" self-half prompt drops ONLY pending[0] (the self
+           re-apply); the queued opponent half behind it must still run.
+           Handle it before the generic decline gate below, which takes the
+           whole pending batch. */
+        if (rb_resolver_both_activation_pending_self(g)) {
+            /* Rust stage_discard.rs:214-225 drops pending[0] (the self
+               re-apply) so the queued opponent half still runs. In C the
+               self re-apply lives in the resolver's deferred_eff, NOT in
+               pending_actions[0] -- pending[0] IS the opponent half parked
+               by rb_misc_handle_both_targets. Clearing choice state here
+               (without running the skipped `def` continuation) suppresses
+               the self re-apply and leaves pending[0] for the tail drain. */
+            rb_resolver_set_both_activation_pending_self(g, 0);
+            rb_resolver_clear_choice_state_and_resume(&self);
+            return RB_RESUME_FALLTHROUGH;
+        }
         /* gates.rs:195-213 `optional_cost_skip_gate` — a POST_COST_GATE
            (gates.rs:258) that STOPS resolution with `effect_started = true`
            the moment `entry.optional_cost_result == Some(false)`, so

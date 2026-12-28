@@ -143,6 +143,18 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
     if(!state_change) state_change = "wait";
 
     const char *target = (e->target && *e->target) ? e->target : "self";
+    /* change_state.rs:493-501 -- immediate (non-prompted) self-half
+       application of a combined target="both" activation spends the one
+       activation budget, so the deferred opponent half no-ops. */
+    const char *cs_ab = rbe_action_by_str(e);
+    const char *cs_ct0 = e->card_type_field[0] ? e->card_type_field : NULL;
+    if (!cs_ct0) cs_ct0 = rbe_card_type_str(e);
+    if (rb_resolver_both_activation_spent(g) && !strcmp(target, "opponent")
+        && !strcmp(state_change, "active")
+        && cs_ct0 && !strcmp(cs_ct0, "member_card")) {
+        RB_DEBUG_LOG("DEBUG [EXEC_CHANGE_STATE] both-activation budget already spent by self half; opponent half skipped\n");
+        return;
+    }
     int who = s_who(target, actor);
     int count = e->count >= 0 ? e->count : 0;
     int max = rbe_max_bool(e);
@@ -591,6 +603,12 @@ candidates_ready:
         else if(!change_all && nc > count) needs_prompt = 1;
     }
     if(needs_prompt){
+        /* change_state.rs:764-774 -- mark the self half's skippable prompt so
+           the answer handler can spend the budget on a pick (and skip the
+           opponent half) or leave it free on a skip. */
+        if (cs_ab && !strcmp(cs_ab, "self") && !strcmp(state_change, "active")
+            && card_type_filter && !strcmp(card_type_filter, "member_card"))
+            rb_resolver_set_both_activation_pending_self(g, 1);
         int pick = count > 0 ? count : 1;
         /* queue.rs:311-409 pause_for_choice always has an entry to stamp: Rust
            runs every effect attached to one (the Idle arm mints a dummy). The
@@ -750,6 +768,13 @@ candidates_ready:
            multiple mirakura members: the blade went to the activating card with
            no prompt). */
     }
+
+    /* change_state.rs:408-416 -- immediate self-half application spends the
+       combined activation budget. */
+    if (cs_ab && !strcmp(cs_ab, "self") && !strcmp(state_change, "active")
+        && card_type_filter && !strcmp(card_type_filter, "member_card")
+        && nchange > 0)
+        rb_resolver_set_both_activation_spent(g, 1);
 
     if(!strcmp(state_change, "active"))
         g->last_wait_to_active_count = is_cannot_activate ? 0 : (uint8_t)wait_before;

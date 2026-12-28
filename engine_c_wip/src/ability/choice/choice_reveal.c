@@ -715,6 +715,17 @@ void stage_saved_effect_clear_target_count(AbilityEffect *e) {
     if (rbe_target_count_has(e)) rbe_target_count_set(e, NULL);
 }
 
+/* Combined-pool target="both" activation budget (Rust carried flags). Called
+   once after the change_state self-half prompt is answered. A pick spends the
+   one activation budget so the deferred opponent half no-ops; a skip leaves it
+   free and the generic decline gate (choice_resume.c) suppresses the self
+   re-apply while keeping the parked opponent arm. */
+void choice_both_activation_answer(GameState *g, int picked) {
+    if (!g || !rb_resolver_both_activation_pending_self(g)) return;
+    rb_resolver_set_both_activation_pending_self(g, 0);
+    if (picked) rb_resolver_set_both_activation_spent(g, 1);
+}
+
 void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
                                       const RbSelectionContext *ctx, const char *selected) {
     /* Faithful port of choice.rs:2011 handle_stage_selection, is_select_action branch.
@@ -760,6 +771,12 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
      * arm, since which of the two runs is a property of the ANSWER path and not
      * of the intent: Rust takes at :2174 before the `is_select_action` test. */
     int stage_intent = rb_cost_take_stage_select_intent(g);
+    /* Rust stage_discard.rs:214-225 / :306-309: a combined target="both"
+       activation self-half answer spends the single budget on a pick, or
+       on a skip drops only the self re-apply so the deferred opponent half
+       still runs. */
+    int stage_picked = (selected && *selected) ? 1 : 0;
+    choice_both_activation_answer(g, stage_picked);
     int pl = rb_resolve_target_player(g, g->queue.pending.target_player_id[0] ?
                                       g->queue.pending.target_player_id : "self");
     if (pl < 0 || pl > 1) pl = choice_master_seat(g, g->active);

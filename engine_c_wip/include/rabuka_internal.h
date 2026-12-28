@@ -730,6 +730,14 @@ int  rb_order_prompt_begin(GameState *g, int actor, const int *cards, int n,
                            int reverse_pool);
 void rb_purge_revealed_snapshot(GameState *g, int card_id);
 
+/* Combined-pool target="both" activation budget (Rust carried flags,
+   resolver.rs:371-372, target.rs:147-190, change_state.rs:414/495/769,
+   stage_discard.rs:214-219/306-309). */
+int  rb_resolver_both_activation_pending_self(const GameState *g);
+void rb_resolver_set_both_activation_pending_self(GameState *g, int v);
+int  rb_resolver_both_activation_spent(const GameState *g);
+void rb_resolver_set_both_activation_spent(GameState *g, int v);
+
 /* ── Core GameState impl (engine/src/core/game_state/mod.rs) ────────────────
  * Ported into src/core/game_state_core.c as 40 rb_gsc_* functions. */
 typedef struct { const char *key; int count; } RbGscZoneSnapshot;

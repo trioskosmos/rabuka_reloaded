@@ -672,6 +672,7 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
            waited nobody. Rust takes the intent at :2174, BEFORE any zone arm,
            so the take happens here unconditionally. */
         int cost_intent = rb_cost_take_stage_select_intent(g);
+        choice_both_activation_answer(g, cost_intent == 1 && n_cards > 0);
         if (cost_intent && n_cards > 0) {
             for (int i = 0; i < n_cards; i++) {
                 /* Go through rb_set_orientation (not the bare mods writer):
