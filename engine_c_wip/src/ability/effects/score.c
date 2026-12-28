@@ -435,8 +435,21 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
                 act, self_target, ncand, nr, delta, op, nr > 0 ? recv[0] : -1);
     int has_floor = sc_has_floor(e);
     int is_set = !strcmp(op, "set");
-    for (int i = 0; i < nr; i++)
-        sc_apply_to_card(gs, e, recv[i], delta, has_floor, is_set);
+    const char *dur_s = rbe_duration_str(e);
+    int temp_dur = (dur_s && strcmp(dur_s, "permanent") != 0)
+                       ? rb_parse_duration(dur_s) : RB_TEMP_PERM;
+    for (int i = 0; i < nr; i++) {
+        if (!sc_apply_to_card(gs, e, recv[i], delta, has_floor, is_set))
+            continue;
+        /* score.rs:387-445 + effects.rs:312-325: a temporary score grant is
+           registered with its applied delta so expiry removes it again. */
+        if (temp_dur != RB_TEMP_PERM &&
+            rb_push_temporary_effect(gs, recv[i], temp_dur, 0, delta, 0,
+                                     NULL, NULL)) {
+            RbTempEffect *te = &gs->temp_effects[gs->n_temp_effects - 1];
+            if (is_set) te->revert_kind = RB_REVERT_SCORE_SET;
+        }
+    }
 #ifdef RB_PROFILE_TIGHT
 #undef sf
 #endif

@@ -3058,23 +3058,26 @@ void rb_effect_gain_surplus_heart(GameState *g, int actor, const AbilityEffect *
         if(is_member && (target_is_self||!strcmp(e->target?e->target:"","opponent")) && tc<0)
             is_all=1;
     }
-    /* Rust misc.rs:504-516: `performance_snapshots.iter().find(|s| s.player_id
-       == pid)` — the FIRST snapshot for that player, forward, with
-       `unwrap_or(self_live_surplus_count / opponent_live_surplus_count)` as
-       the fallback when there is none. This used to walk the array BACKWARDS
-       and take the LAST matching snapshot, silently reporting a previous
-       turn's surplus when a player had more than one, and defaulted to 0
-       instead of the recorded surplus. */
     int surplus = (pl==0) ? g->self_live_surplus_count
                           : g->opponent_live_surplus_count;
-    for(int i=0;i<g->n_snapshots;i++){
-        if(g->snapshots[i].player==pl){
-            int s=g->snapshots[i].surplus_hearts;
-            surplus = (s>=0)?s:0;
+    if (sign && !strcmp(sign,"negative") && is_all) {
+        /* resource.rs:442-456: surplus comes from the first matching snapshot's
+           total_hearts minus the sum of its live requirements (not the cached
+           scalar surplus_hearts), so fixture-injected total_hearts are seen. */
+        int have_snap = 0;
+        for (int i = 0; i < g->n_snapshots; i++) {
+            if (g->snapshots[i].player != pl) continue;
+            int total = 0, required = 0;
+            for (int c = 0; c < 8; c++) total += g->snapshots[i].total_hearts[c];
+            for (int l = 0; l < g->snapshots[i].n_lives && l < RB_MAX_LIVE_CARDS; l++)
+                for (int c = 0; c < 8; c++) required += g->snapshots[i].live_required[l][c];
+            int v = total > required ? total - required : 0;
+            if (v > 255) v = 255;
+            surplus = v;
+            have_snap = 1;
             break;
         }
-    }
-    if(sign && !strcmp(sign,"negative") && is_all) {
+        (void)have_snap;
         /* Rust's last_surplus_loss_count is ONE scalar read by any delta
            surplus condition; the C condition indexes it by the clause's
            resolved player, so mirror the value into both seats and consume

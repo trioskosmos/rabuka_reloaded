@@ -2099,7 +2099,8 @@ void rb_check_expired_effects(GameState *g, int which) {
                         g->mods.recolour[j] = g->mods.recolour[j + 1];
                     g->mods.n_recolour--;
                 }
-            }
+            } else if (te->revert_kind == RB_REVERT_SCORE_SET && te->card_id >= 0)
+                rb_mods_clear_score_set(&g->mods, te->card_id);
             rb_mods_add_blade(&g->mods, te->card_id, -te->blade);
             rb_mods_add_score(&g->mods, te->card_id, -te->score);
             rb_mods_add_cost(&g->mods, te->card_id, -te->cost);
