@@ -1304,19 +1304,15 @@ void rb_game_destroy(GameState *g) {
     extern void rb_look_reset_all(GameState *g);
     extern void rb_effect_keep_drop_all(GameState *g, RbEffectKeepPool *p, int deep);
     extern int  rb_effect_keep_contains_any(const GameState *g, const AbilityEffect *e);
-    extern int  rb_detached_trees_snapshot(const AbilityEffect **out, int cap);
+    extern const AbilityEffect *const *rb_detached_trees_data(int *out_n);
     extern void rb_detached_trees_clear(void);
 
     /* Detached debut ability trees (engine.c rb_play_member_ex). They stay
        alive for the duration of the match because a prompt may walk raw
-       pointers into them; this destructor releases them at match boundary. */
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_ARRAY(const AbilityEffect *, det, 48);
-    if (!det) return;
-#else
-    const AbilityEffect *det[48];
-#endif
-    const int n_det = rb_detached_trees_snapshot(det, 48);
+       pointers into them; this destructor releases them at match boundary.
+       The pool is a heap-grown vector (no fixed cap). */
+    int n_det = 0;
+    const AbilityEffect *const *det = rb_detached_trees_data(&n_det);
 
     /* Every owned effect tree root, used ONLY for containment checks while
        everything is still alive. Two kinds of owner: rb_queue_clear owns the
@@ -1349,7 +1345,7 @@ void rb_game_destroy(GameState *g) {
     for (int j = 0; g->queue.pending_deferred_costs &&
                     j < g->queue.n_pending_deferred_costs; j++)
         ADD_CHECK(g->queue.pending_deferred_costs[j]);
-    for (int i = 0; i < RB_MAX_DELAYED_GAINED; i++)
+    for (int i = 0; i < g->n_delayed_gained_effects; i++)
         ADD_CHECK(g->delayed_gained_effects[i].effect);
     if (g->activation_keepalive_valid) {
         ADD_CHECK(g->activation_keepalive.cost);
@@ -1364,10 +1360,10 @@ void rb_game_destroy(GameState *g) {
             ADD_CHECK(g->entry_keepalive[i].cost);
             ADD_CHECK(g->entry_keepalive[i].effect);
         }
-    for (int s = 0; s < RB_GAINED_SLOTS; s++)
-        for (int j = 0; j < RB_GAINED_PER_SLOT; j++) {
-            ADD_CHECK(g->gained_card_abilities[s][j].cost);
-            ADD_CHECK(g->gained_card_abilities[s][j].effect);
+    for (int s = 0; s < g->n_gained_slots; s++)
+        for (int j = 0; j < g->gained_slots[s].n; j++) {
+            ADD_CHECK(g->gained_slots[s].abilities[j].cost);
+            ADD_CHECK(g->gained_slots[s].abilities[j].effect);
         }
     for (int i = 0; i < n_det; i++) ADD_CHECK(det[i]);
 #undef ADD_CHECK
@@ -1456,12 +1452,7 @@ void rb_game_destroy(GameState *g) {
         g->entry_keepalive_used[i] = 0;
     }
     g->entry_keepalive_next = 0;
-    for (int s = 0; s < RB_GAINED_SLOTS; s++) {
-        for (int j = 0; j < RB_GAINED_PER_SLOT; j++)
-            rb_free_ability(&g->gained_card_abilities[s][j]);
-        g->gained_card_n[s] = 0;
-        g->gained_card_ids[s] = -1;
-    }
+    rb_gained_store_free(g);
 
     /* Queue's owned deep-clone arrays (entries[].pending_actions,
        conditional_choice_effect, pending_repeat_actions, choice_options) and
@@ -1470,9 +1461,9 @@ void rb_game_destroy(GameState *g) {
     rb_resolver_state_free(&g->inline_resolver);
     g->inline_resolver_active = 0;
     rb_cost_tx_reset(g);
-    for (int i = 0; i < RB_MAX_DELAYED_GAINED; i++)
-        g->delayed_gained_effects[i].effect = NULL;
-    g->n_delayed_gained_effects = 0;
+    rb_delayed_gained_free(g);
+    rb_temp_effects_free(g);
+    rb_ability_invalidations_free(g);
 
     /* Independent ambiguous continuation roots (deferred / target_selection_eff
        deep clones that did not alias any Ability tree). */

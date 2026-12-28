@@ -281,12 +281,18 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
     rb_cond_bool(c, RB_CF_YELL_TRIGGER, &yell_trigger);
     int yell_negation = 0;
     rb_cond_bool(c, RB_CF_NEGATION, &yell_negation);
-    if (yell_trigger)
+    if (yell_trigger && rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[YELL_COND] host=%d loc=%s occurred=%d revealed=%d property=%s negation=%d\n",
                 host_cid, loc, g->yell_occurred, g->n_revealed,
                 rb_cond_str(c, RB_CF_CARD_PROPERTY) ? rb_cond_str(c, RB_CF_CARD_PROPERTY) : "-",
                 yell_negation);
-    if (yell_trigger && !g->yell_occurred) return 0;
+    /* Rust has this gate only in evaluate_location_condition (plain presence /
+       property scans). A counted `card_count_condition` routes to
+       evaluate_card_count_condition, which ignores yell_trigger entirely (the
+       media-verification cards carry yell_trigger AND count on the same
+       condition and are meant to evaluate the revealed set in a direct
+       context too). Gate only the plain-location arms. */
+    if (yell_trigger && !g->yell_occurred && !has_count && !old_movement && !new_movement) return 0;
     /* Rust card.rs:evaluate_location_condition runs its predicate chain in a
        fixed order (card.rs:758-789) and RETURNS FALSE at the first failure:
          check_heart_type_all -> check_heart_colors -> check_card_property

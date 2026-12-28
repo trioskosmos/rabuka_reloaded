@@ -44,29 +44,35 @@ int rb_deterministic_deck_order(void) { return s_deterministic_deck_order; }
    Static (not in GameState) so it costs no GameState bytes: 48 pointers,
    cleared at every rb_game_destroy. Measured 536 detach events over 32
    match_soak matches (~17/match), so 48 slots leaves headroom. */
-#define RB_MAX_DETACHED_TREES 48
-static AbilityEffect *s_detached_trees[RB_MAX_DETACHED_TREES];
+static AbilityEffect **s_detached_trees = NULL;
 static int s_detached_n = 0;
+static int s_detached_cap = 0;
 
 void rb_detached_trees_track(AbilityEffect *e) {
     if (!e) return;
     for (int i = 0; i < s_detached_n; i++)
         if (s_detached_trees[i] == e) return;
-    if (s_detached_n < RB_MAX_DETACHED_TREES)
-        s_detached_trees[s_detached_n++] = e;
-    /* Ring full: leave this one unreached rather than free a tree that a
-       still-open prompt might walk. rb_game_destroy clears the ring. */
+    if (s_detached_n >= s_detached_cap) {
+        int nc = s_detached_cap > 0 ? s_detached_cap * 2 : 16;
+        AbilityEffect **p = (AbilityEffect **)realloc(
+            s_detached_trees, (size_t)nc * sizeof(*p));
+        if (!p) return;
+        s_detached_trees = p;
+        s_detached_cap = nc;
+    }
+    s_detached_trees[s_detached_n++] = e;
 }
 
-int rb_detached_trees_snapshot(const AbilityEffect **out, int cap) {
-    int n = s_detached_n < cap ? s_detached_n : cap;
-    for (int i = 0; i < n; i++) out[i] = s_detached_trees[i];
-    return n;
+const AbilityEffect *const *rb_detached_trees_data(int *out_n) {
+    if (out_n) *out_n = s_detached_n;
+    return (const AbilityEffect *const *)s_detached_trees;
 }
 
 void rb_detached_trees_clear(void) {
+    if (s_detached_trees) free(s_detached_trees);
+    s_detached_trees = NULL;
     s_detached_n = 0;
-    memset(s_detached_trees, 0, sizeof(s_detached_trees));
+    s_detached_cap = 0;
 }
 
 /* ───────────────────────────── RNG ───────────────────────────── */
@@ -139,10 +145,10 @@ void rb_mem_note_peaks(const GameState *g) {
     peak(&s_peaks.batch_triggered_keys, g->n_batch_triggered_keys);
     peak(&s_peaks.activated, g->n_cards_activated_this_turn);
     int used = 0, per = 0;
-    for (size_t i = 0; i < sizeof(g->gained_card_ids) / sizeof(g->gained_card_ids[0]); i++) {
-        if (g->gained_card_ids[i] == -1) continue;
+    for (int i = 0; i < g->n_gained_slots; i++) {
+        if (g->gained_slots[i].card_id == -1) continue;
         used++;
-        if (g->gained_card_n[i] > per) per = g->gained_card_n[i];
+        if (g->gained_slots[i].n > per) per = g->gained_slots[i].n;
     }
     peak(&s_peaks.gained_slots, used);
     peak(&s_peaks.gained_per, per);
@@ -2491,7 +2497,6 @@ int rb_game_init(GameState *g, const uint32_t *deck0, int n0,
       * game. memset leaves 0, and 0 is a LEGAL card index, so the -1 sentinel
       * has to be written explicitly or every fresh game claims card 0. */
      g->queue.pending_success_replacement_card_id = -1;
-     for (int i = 0; i < RB_GAINED_SLOTS; i++) g->gained_card_ids[i] = -1;
     /* game_setup.rs:555-558 — Player::new("p1", …, true) / Player::new("p2",
        …, false), i.e. P1 is the first attacker until RPS elects otherwise.
        Rust's mulligan_owner_index (game_state/mod.rs:790-791) keys off exactly

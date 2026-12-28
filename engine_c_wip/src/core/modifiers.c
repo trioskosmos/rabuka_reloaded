@@ -345,8 +345,61 @@ void rb_mods_init(RbMods *m) {
     m->p2_success_zone_score_ref_bonus = 0;
 }
 
+RbHeartRecolour *rb_mods_add_recolour(RbMods *m, int card_id, int dest) {
+    if (!m) return NULL;
+    if (m->n_recolour >= m->cap_recolour) {
+        int nc = m->cap_recolour > 0 ? m->cap_recolour * 2 : 4;
+        RbHeartRecolour *p = (RbHeartRecolour *)realloc(
+            m->recolour, (size_t)nc * sizeof(*p));
+        if (!p) return NULL;
+        m->recolour = p;
+        m->cap_recolour = (int16_t)nc;
+    }
+    RbHeartRecolour *conv = &m->recolour[m->n_recolour++];
+    memset(conv, 0, sizeof(*conv));
+    conv->card_id = (int16_t)card_id;
+    conv->dest = (int16_t)dest;
+    return conv;
+}
+
+int rb_mods_recolour_add_src(RbHeartRecolour *conv, int color, int snap) {
+    if (!conv) return 0;
+    if (conv->n_src >= conv->cap_src) {
+        int nc = conv->cap_src > 0 ? conv->cap_src * 2 : 4;
+        RbRecolourSrc *p = (RbRecolourSrc *)realloc(
+            conv->src, (size_t)nc * sizeof(*p));
+        if (!p) return 0;
+        conv->src = p;
+        conv->cap_src = nc;
+    }
+    RbRecolourSrc *s = &conv->src[conv->n_src++];
+    s->color = (int16_t)color;
+    s->snap = (int16_t)snap;
+    s->shifted = 0;
+    return 1;
+}
+
+void rb_mods_remove_recolour(RbMods *m, int index) {
+    if (!m || index < 0 || index >= m->n_recolour) return;
+    if (m->recolour[index].src) free(m->recolour[index].src);
+    for (int j = index; j + 1 < m->n_recolour; j++)
+        m->recolour[j] = m->recolour[j + 1];
+    m->n_recolour--;
+}
+
+void rb_mods_clear_recolour(RbMods *m) {
+    if (!m) return;
+    for (int i = 0; i < m->n_recolour; i++)
+        if (m->recolour[i].src) free(m->recolour[i].src);
+    if (m->recolour) free(m->recolour);
+    m->recolour = NULL;
+    m->n_recolour = 0;
+    m->cap_recolour = 0;
+}
+
 void rb_mods_free(RbMods *m) {
     if (!m) return;
+    rb_mods_clear_recolour(m);
     rb_modmap_free(&m->blade);
     rb_modmap_free(&m->heart);
     rb_modmap_free(&m->need_heart);
@@ -391,6 +444,21 @@ void rb_mods_copy(RbMods *dst, const RbMods *src) {
     rb_si16_copy(&dst->blade_type, &src->blade_type);
     rb_si16_copy(&dst->heart_color_override, &src->heart_color_override);
     rb_si16_copy(&dst->heart_override_count, &src->heart_override_count);
+    /* Recolour conversions own per-entry source arrays: replace the shallow
+       alias from `*dst = *src` with independent deep copies. */
+    dst->recolour = NULL;
+    dst->n_recolour = 0;
+    dst->cap_recolour = 0;
+    for (int i = 0; i < src->n_recolour; i++) {
+        const RbHeartRecolour *sc = &src->recolour[i];
+        RbHeartRecolour *dc = rb_mods_add_recolour(dst, sc->card_id, sc->dest);
+        if (!dc) continue;
+        for (int j = 0; j < sc->n_src; j++)
+            rb_mods_recolour_add_src(dc, sc->src[j].color, sc->src[j].snap);
+        /* copy any already-shifted state too */
+        for (int j = 0; j < sc->n_src && j < dc->n_src; j++)
+            dc->src[j].shifted = sc->src[j].shifted;
+    }
 }
 
 void rb_mods_clear_card(RbMods *m, int cid) {
@@ -3098,16 +3166,6 @@ void rb_web_state_created(GameState *g) {
 void rb_on_cards_left_zones(GameState *g, int card_id) {
     if (!g || card_id < 0 || card_id >= RB_MAX_CARD_IDS) return;
     rb_mods_clear_card(&g->mods, card_id);
-    int gained_changed = 0;
-    for (size_t i = 0; i < sizeof(g->gained_card_ids) / sizeof(g->gained_card_ids[0]); i++) {
-        if (g->gained_card_ids[i] != card_id) continue;
-        for (int j = 0; j < g->gained_card_n[i]; j++) {
-            rb_free_ability(&g->gained_card_abilities[i][j]);
-        }
-        memset(g->gained_card_abilities[i], 0, sizeof(g->gained_card_abilities[i]));
-        g->gained_card_n[i] = 0;
-        g->gained_card_ids[i] = -1;
-        gained_changed = 1;
-    }
+    int gained_changed = rb_clear_gained_abilities_for_card(g, card_id) > 0;
     if (gained_changed) rb_recalc_constants(g);
 }

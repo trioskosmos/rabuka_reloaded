@@ -713,6 +713,45 @@ static    GameState g;
         rb_queue_clear(&k.queue);
         rb_resolver_state_free(&k.inline_resolver);
     }
+    /* Unbounded owned state collections: push past every old fixed cap so the
+       dynamic growth path is exercised, not just the happy small case. */
+    {
+        GameState v;
+        memset(&v, 0, sizeof v);
+        rb_resolver_state_reset(&v.inline_resolver);
+        rb_mods_init(&v.mods);
+        for (int i = 0; i < 48; i++)
+            CHECK(rb_push_temporary_effect(&v, i, RB_TEMP_TURN_END, 0, 0, 0, NULL, NULL),
+                  "temporary effect push beyond old 32 cap");
+        CHECK(v.n_temp_effects == 48 && v.cap_temp_effects >= 48,
+              "temp_effect vector grows to hold 48 entries");
+        Ability ab;
+        memset(&ab, 0, sizeof ab);
+        for (int i = 0; i < 12; i++) {
+            CHECK(rb_register_gained_ability(&v, i, &ab) == 0,
+                  "gained ability registers slot beyond old 8-slot cap");
+            CHECK(rb_register_gained_ability(&v, i, &ab) == 1,
+                  "gained ability registers second ability on same card");
+        }
+        CHECK(v.n_gained_slots >= 12, "gained store grows beyond old 8 slots");
+        CHECK(rb_card_num_gained_abilities(&v, 11) == 2,
+              "per-card gained ability list holds both entries");
+        for (int i = 0; i < 6; i++) {
+            RbHeartRecolour *c = rb_mods_add_recolour(&v.mods, 100 + i, i);
+            CHECK(c != NULL && rb_mods_recolour_add_src(c, i, 1),
+                  "recolour conversion grows beyond old 4-conversion cap");
+        }
+        CHECK(v.mods.n_recolour == 6, "recolour vector holds 6 conversions");
+        for (int i = 0; i < 40; i++)
+            rb_record_use(&v.queue, i, 0, 1);
+        CHECK(v.queue.n_uses == 40 && v.queue.cap_uses >= 40,
+              "turn-limited use ledger grows beyond old 32-entry cap");
+        rb_game_destroy(&v);
+        CHECK(v.temp_effects == NULL && v.gained_slots == NULL &&
+              v.mods.recolour == NULL && v.queue.use_keys == NULL &&
+              v.queue.use_counts == NULL,
+              "rb_game_destroy frees and zeroes all enlarged owned collections");
+    }
     /* Populate pre-score before destroy so rb_game_destroy's free is exercised. */
     rb_si16_set(&g.live_pre_score[0], 1, 9, 0);
     rb_si16_set(&g.live_pre_score[1], 2, 8, 0);

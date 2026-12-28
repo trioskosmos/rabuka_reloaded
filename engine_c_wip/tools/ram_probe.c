@@ -41,9 +41,7 @@ int main(void)
     OFF(GameState, prohibition);
     OFF(GameState, prohibition_effects);
     OFF(GameState, replacement_effects);
-    OFF(GameState, gained_card_abilities);
-    OFF(GameState, gained_card_ids);
-    OFF(GameState, gained_card_n);
+    OFF(GameState, gained_slots);
     OFF(GameState, ability_invalidations);
     OFF(GameState, entry_keepalive);
     OFF(GameState, cont_keepalive);

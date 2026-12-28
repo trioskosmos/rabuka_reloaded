@@ -219,6 +219,7 @@ static void queue_free_effect_vec(AbilityEffect **arr, int *n, int *cap) {
 
 void rb_queue_clear(RbAbilityQueue *q) {
     if (!q) return;
+    rb_queue_uses_free(q);
     queue_free_effect_vec(q->paused_cmd_keep, &q->n_paused_cmd_keep,
                           &q->paused_cmd_keep_cap);
     q->paused_cmd_keep = NULL;
@@ -1871,6 +1872,34 @@ static int rb_use_key(int card_id, int ability_idx) {
     return (card_id << 16) | (ability_idx & 0xFFFF);
 }
 
+int rb_queue_use_push(RbAbilityQueue *q, int key, int count) {
+    if (!q) return 0;
+    if (q->n_uses >= q->cap_uses) {
+        int nc = q->cap_uses > 0 ? q->cap_uses * 2 : 8;
+        int *nk = (int *)realloc(q->use_keys, (size_t)nc * sizeof(*nk));
+        if (!nk) return 0;
+        q->use_keys = nk;
+        int *ncnt = (int *)realloc(q->use_counts, (size_t)nc * sizeof(*ncnt));
+        if (!ncnt) return 0;
+        q->use_counts = ncnt;
+        q->cap_uses = nc;
+    }
+    q->use_keys[q->n_uses] = key;
+    q->use_counts[q->n_uses] = count;
+    q->n_uses++;
+    return 1;
+}
+
+void rb_queue_uses_free(RbAbilityQueue *q) {
+    if (!q) return;
+    if (q->use_keys) free(q->use_keys);
+    if (q->use_counts) free(q->use_counts);
+    q->use_keys = NULL;
+    q->use_counts = NULL;
+    q->n_uses = 0;
+    q->cap_uses = 0;
+}
+
 int rb_use_limit_reached(RbAbilityQueue *q, int card_id, int ability_idx,
                          int limit, int cur_turn) {
     if (!q || limit <= 0) return 0;
@@ -1894,11 +1923,7 @@ void rb_record_use(RbAbilityQueue *q, int card_id, int ability_idx, int cur_turn
     int key = rb_use_key(card_id, ability_idx);
     for (int i = 0; i < q->n_uses; i++)
         if (q->use_keys[i] == key) { q->use_counts[i]++; return; }
-    if (q->n_uses < RB_USE_TRACK) {
-        q->use_keys[q->n_uses] = key;
-        q->use_counts[q->n_uses] = 1;
-        q->n_uses++;
-    }
+    rb_queue_use_push(q, key, 1);
 }
 
 int rb_use_count(RbAbilityQueue *q, int card_id, int ability_idx, int cur_turn) {

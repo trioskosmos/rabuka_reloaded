@@ -496,13 +496,13 @@ typedef struct {
    only the INCREASE above it, so a growing constant source keeps converting
    while a one-shot gained heart keeps its colour (Q333). Colours are the C
    8-bucket heart indices -- the same space constant_heart stores. */
-#define RB_MAX_RECOLOUR_CONV 4
-#define RB_MAX_RECOLOUR_SRC  4
+typedef struct { int16_t color; int16_t snap; int16_t shifted; } RbRecolourSrc;
 typedef struct {
     int16_t card_id;
     int16_t dest;
-    int16_t n_src;
-    struct { int16_t color; int16_t snap; int16_t shifted; } src[RB_MAX_RECOLOUR_SRC];
+    int n_src;
+    int cap_src;
+    RbRecolourSrc *src;
 } RbHeartRecolour;
 
 typedef struct {
@@ -609,9 +609,11 @@ RbSparseI16     success_zone_score_bonuses;
     int             last_recolour_target_card;
     /* Q353 standing recolour conversions (see RbHeartRecolour above):
        registered by transform_heart_colors, shifted by rb_recalc_constants.
-       Appended 2026-12-24. */
-    RbHeartRecolour recolour[RB_MAX_RECOLOUR_CONV];
+       Owned dynamic vector (Rust Vec, unbounded); freed in rb_mods_free and
+       deep-copied by rb_mods_copy. */
+    RbHeartRecolour *recolour;
     int16_t         n_recolour;
+    int16_t         cap_recolour;
 
 } RbMods;
 
@@ -641,6 +643,10 @@ static inline void rb_mods_delayed_set(RbMods *m, int cid, int v) {
 }
 
 void rb_mods_init(RbMods *m);
+RbHeartRecolour *rb_mods_add_recolour(RbMods *m, int card_id, int dest);
+int rb_mods_recolour_add_src(RbHeartRecolour *conv, int color, int snap);
+void rb_mods_remove_recolour(RbMods *m, int index);
+void rb_mods_clear_recolour(RbMods *m);
 void rb_mods_free(RbMods *m);
 /* Deep copy into a fresh/freed destination. */
 void rb_modmap_copy(RbModMap *dst, const RbModMap *src);
@@ -2210,15 +2216,8 @@ typedef struct RbChoiceBuilder {
     RbFullChoice ch;
 } RbChoiceBuilder;
 
-/* Measured peak n_uses over the full gate + soak corpus (2026-12-23
-   [MEM_PEAK_QUEUE]): 9. 32 keeps 3.5x headroom. Was 256. */
-#ifndef RB_USE_TRACK
-#define RB_USE_TRACK  32
-#endif
-/* Nested continuation stack depth: the C parks a paused sequential's tail in a
-   flat owned pending_actions list; Rust does the same, so nesting is unbounded
-   there and the C's paused_cmd_keep is now a dynamic owned vector too. */
-
+/* Turn-limited ability use ledger (Rust HashMap keyed by
+   (card_id, ability_index) and turn): owned dynamic parallel vectors, no cap. */
 typedef struct {
     RbChoice pending;
     int      has_pending;      /* 1 if choice is waiting for player input */
@@ -2229,9 +2228,10 @@ typedef struct {
     int      n_entries;
     int      pending_actions_n;    /* count of pending sequential actions */
     int      cur;              /* index of current entry being resolved */
-    int      use_keys[RB_USE_TRACK];
-    int      use_counts[RB_USE_TRACK];
+    int      *use_keys;
+    int      *use_counts;
     int      n_uses;
+    int      cap_uses;
     int      use_turn;         /* turn number for which use_keys are valid */
     RbQueueState state;        /* QueueState FSM (Idle/Resolving/AwaitingChoice/Draining) */
     /* choice-resume continuation: when an effect node emits a choice it stores
@@ -2382,6 +2382,8 @@ int  rb_queue_has_pending(const RbAbilityQueue *q);
 RbQueueState rb_queue_state(const RbAbilityQueue *q);
 void rb_queue_set_state(RbAbilityQueue *q, RbQueueState s);
 int rb_use_limit_reached(RbAbilityQueue *q, int card_id, int ability_idx, int limit, int cur_turn);
+int rb_queue_use_push(RbAbilityQueue *q, int key, int count);
+void rb_queue_uses_free(RbAbilityQueue *q);
 void rb_record_use(RbAbilityQueue *q, int card_id, int ability_idx, int cur_turn);
 int rb_use_count(RbAbilityQueue *q, int card_id, int ability_idx, int cur_turn);
 void rb_choice_set_route(RbChoice *ch, RbChoiceRoute r);
@@ -2628,18 +2630,18 @@ typedef struct {
     int created_turn;
 } RbAbilityInvalidation;
 
-/* Gained-ability store capacity (GameState.gained_card_*). Rust keys a
-   HashMap<i16, Vec<Ability>> and is unbounded; the C store is fixed. Measured
-   peak over the full gate + soak corpus (2026-12-23): 2 occupied card slots,
-   2 abilities in one slot -- so 16 x 4 is 8x/2x headroom. Was 64 x 4. */
-/* Measured peak over the full gate + soak corpus (2026-12-23 [MEM_PEAK]):
-   2 occupied slots, 2 abilities in one slot -- 8 x 4 is 4x/2x headroom. */
-#ifndef RB_GAINED_SLOTS
-#define RB_GAINED_SLOTS 8
-#endif
-#ifndef RB_GAINED_PER_SLOT
-#define RB_GAINED_PER_SLOT 4
-#endif
+/* Gained-ability store: owned dynamic slots + per-slot dynamic Ability vector
+   (Rust HashMap<i16, Vec<Ability>>, unbounded). The old fixed
+   [RB_GAINED_SLOTS][RB_GAINED_PER_SLOT] store silently refused registrations
+   past 8 cards / 4 abilities. Every slot and its Ability array is heap-owned;
+   rb_gained_store_free releases them at match destruction. A zeroed GameState
+   is a valid empty store. */
+typedef struct {
+    int card_id;
+    Ability *abilities;
+    int n;
+    int cap;
+} RbGainedSlot;
 
 /* GameState.cards_activated_this_turn capacity. Rust is a Vec<i16> per-turn
    membership list; measured peak over the full gate + soak corpus is 3
@@ -3121,10 +3123,15 @@ typedef struct GameState {
     uint8_t  resolution_owners[RB_MAX_ZONE];
     int      n_resolution_owners;
     RbBag    exclusion_zone;         /* cards excluded from the game */
-     RbTempEffect temp_effects[RB_MAX_TEMP_EFFECTS];
+     /* Owned dynamic vector (Rust Vec<TemporaryEffect>, unbounded). Use
+        rb_temp_effect_new(); capacity grows by doubling and rb_game_destroy
+        frees it. Zeroed GameState is a valid empty vector. */
+     RbTempEffect *temp_effects;
      int      n_temp_effects;
-     RbDelayedGainedEffect delayed_gained_effects[RB_MAX_DELAYED_GAINED];
+     int      cap_temp_effects;
+     RbDelayedGainedEffect *delayed_gained_effects;
      int      n_delayed_gained_effects;
+     int      cap_delayed_gained_effects;
 
     int      stage_arrived[2][RB_STAGE_SIZE]; /* set when a member was deployed this turn (baton arrival-ban, Rule 9.6.2.1.2.1) */
     int      baton_touch_used[2];             /* baton used this play-action (once-per-action limit) */
@@ -3300,9 +3307,9 @@ typedef struct GameState {
         keyed by card_id. Stored as a flat array of (card_id, Ability) pairs with
         a count per card, since C has no HashMap. rb_card_gained_ability and
         rb_card_num_gained_abilities read/write this store. */
-    int      gained_card_ids[RB_GAINED_SLOTS];          /* card_id for each gained-ability slot */
-    Ability  gained_card_abilities[RB_GAINED_SLOTS][RB_GAINED_PER_SLOT]; /* up to 4 gained abilities per slot */
-    int      gained_card_n[RB_GAINED_SLOTS];            /* count of gained abilities per slot */
+    RbGainedSlot *gained_slots;
+    int      n_gained_slots;
+    int      cap_gained_slots;
     /* TOMBSTONE 2026-10-04 (field census): `n_gained_cards` is DELETED (0 writers,
    0 readers) and has no Rust member either -- zero occurrences in engine/src or
    engine/tests. The distinct-card count is implicit in both engines and does not
@@ -3313,8 +3320,10 @@ typedef struct GameState {
    src/core/modifiers.c:1670-1677 walks it). `gained_card_n[i]` is the per-slot
    ability count and is live (5 writers / 10 readers). A separate slot count was a
    third, unread, parallel bookkeeping of something the sentinel already answers. */
-    RbAbilityInvalidation ability_invalidations[RB_MAX_ABILITY_INVALIDATIONS];
+    /* Owned dynamic vector (Rust Vec<AbilityInvalidation>, unbounded). */
+    RbAbilityInvalidation *ability_invalidations;
     int      n_ability_invalidations;
+    int      cap_ability_invalidations;
     /* ── entry-accessor keep-alive ring (use-after-free fix) ──
        rb_entry_cost() / rb_entry_effect() / rb_entry_destination() return
        pointers INTO one of these slots instead of into a tree they had already
@@ -3861,6 +3870,8 @@ int rb_process_current_ability(GameState *g);
 int rb_process_pending_auto_abilities(GameState *g);
 void rb_recalc_constants(GameState *g);
 int  rb_register_gained_ability(GameState *g, int card_id, const Ability *ability);
+int  rb_clear_gained_abilities_for_card(GameState *g, int card_id);
+void rb_gained_store_free(GameState *g);
 int  rb_remove_gained_ability(GameState *g, int card_id, int index);
 int  rb_card_has_ability_trigger_for(GameState *g, int card_id, const char *trigger);
 int  rb_ability_is_invalidated(const GameState *g, int card_id, const char *trigger);
@@ -4194,6 +4205,12 @@ void rb_effect_energy_state_change(GameState *g, int actor, AbilityEffect *e);
 /* QA Q167: resolve as much as possible when fewer state-matching candidates
    than requested exist. */
 void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect *e, int count);
+RbAbilityInvalidation *rb_ability_invalidation_new(GameState *g);
+void rb_ability_invalidations_free(GameState *g);
+RbTempEffect *rb_temp_effect_new(GameState *g);
+void rb_temp_effects_free(GameState *g);
+RbDelayedGainedEffect *rb_delayed_gained_new(GameState *g);
+void rb_delayed_gained_free(GameState *g);
 int rb_push_temporary_effect(GameState *g, int card_id, int dur, int blade,
                              int score, int cost, const int *heart,
                              const int *need_heart);

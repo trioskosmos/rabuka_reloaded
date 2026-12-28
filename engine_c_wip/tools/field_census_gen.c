@@ -172,9 +172,8 @@ int main(void) {
   printf("%s\t%zu\t%zu\n", "ptc_area", offsetof(GameState, ptc_area), sizeof(((GameState *)0)->ptc_area));
   printf("%s\t%zu\t%zu\n", "ptc_set", offsetof(GameState, ptc_set), sizeof(((GameState *)0)->ptc_set));
   printf("%s\t%zu\t%zu\n", "ptc_base", offsetof(GameState, ptc_base), sizeof(((GameState *)0)->ptc_base));
-  printf("%s\t%zu\t%zu\n", "gained_card_ids", offsetof(GameState, gained_card_ids), sizeof(((GameState *)0)->gained_card_ids));
-  printf("%s\t%zu\t%zu\n", "gained_card_abilities", offsetof(GameState, gained_card_abilities), sizeof(((GameState *)0)->gained_card_abilities));
-  printf("%s\t%zu\t%zu\n", "gained_card_n", offsetof(GameState, gained_card_n), sizeof(((GameState *)0)->gained_card_n));
+  printf("%s\t%zu\t%zu\n", "gained_slots", offsetof(GameState, gained_slots), sizeof(((GameState *)0)->gained_slots));
+  printf("%s\t%zu\t%zu\n", "n_gained_slots", offsetof(GameState, n_gained_slots), sizeof(((GameState *)0)->n_gained_slots));
   printf("%s\t%zu\t%zu\n", "ability_invalidations", offsetof(GameState, ability_invalidations), sizeof(((GameState *)0)->ability_invalidations));
   printf("%s\t%zu\t%zu\n", "n_ability_invalidations", offsetof(GameState, n_ability_invalidations), sizeof(((GameState *)0)->n_ability_invalidations));
   printf("%s\t%zu\t%zu\n", "entry_keepalive", offsetof(GameState, entry_keepalive), sizeof(((GameState *)0)->entry_keepalive));

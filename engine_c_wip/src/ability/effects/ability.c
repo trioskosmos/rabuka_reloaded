@@ -239,15 +239,15 @@ void rb_gain_ability(GameState *g, int actor, AbilityEffect *e) {
         }
 
         int dur = gain_duration(rbe_duration_str(e));
-        if (dur != RB_TEMP_PERM && g->n_temp_effects < RB_MAX_TEMP_EFFECTS) {
-            RbTempEffect te;
-            memset(&te, 0, sizeof(te));
-            te.card_id = target;
-            te.dur = dur;
-            te.score = is_live_total ? 0 : gain_value(inner);
-            te.gained_card_id = target;
-            te.gained_index = index;
-            g->temp_effects[g->n_temp_effects++] = te;
+        if (dur != RB_TEMP_PERM) {
+            RbTempEffect *te = rb_temp_effect_new(g);
+            if (te) {
+                te->card_id = target;
+                te->dur = dur;
+                te->score = is_live_total ? 0 : gain_value(inner);
+                te->gained_card_id = target;
+                te->gained_index = index;
+            }
         }
         if (trigger && rb_trigger_is(trigger, "常時")) rb_recalc_constants(g);
         return;
@@ -285,18 +285,18 @@ void rb_gain_ability(GameState *g, int actor, AbilityEffect *e) {
     if (heart) rb_mods_add_heart(&g->mods, target, 0, heart);
     if (need)  rb_mods_add_need_heart(&g->mods, target, 0, need);
     int dur = gain_duration(rbe_duration_str(e));
-    if (dur != RB_TEMP_PERM && g->n_temp_effects < RB_MAX_TEMP_EFFECTS) {
-        RbTempEffect te;
-        memset(&te, 0, sizeof(te));
-        te.card_id = target;
-        te.dur = dur;
-        te.score = score;
-        te.blade = blade;
-        te.heart[0] = heart;
-        te.need_heart[0] = need;
-        te.gained_card_id = -1;
-        te.gained_index = -1;
-        g->temp_effects[g->n_temp_effects++] = te;
+    if (dur != RB_TEMP_PERM) {
+        RbTempEffect *te = rb_temp_effect_new(g);
+        if (te) {
+            te->card_id = target;
+            te->dur = dur;
+            te->score = score;
+            te->blade = blade;
+            te->heart[0] = heart;
+            te->need_heart[0] = need;
+            te->gained_card_id = -1;
+            te->gained_index = -1;
+        }
     }
 }
 

@@ -1633,22 +1633,12 @@ void rb_effect_transform_heart_colors(GameState *g, int actor, AbilityEffect *e,
            so a later energy moved under the member keeps converting while a
            one-shot gained heart keeps its colour (Q333). */
         if (n_sources > 0) {
-            if (g->mods.n_recolour >= RB_MAX_RECOLOUR_CONV) {
-                fprintf(stderr, "[Q353] ledger full (%d) -- conversion for card %d dropped\n",
-                        RB_MAX_RECOLOUR_CONV, cid);
-            } else {
-                RbHeartRecolour *conv = &g->mods.recolour[g->mods.n_recolour++];
-                conv->card_id = (int16_t)cid;
-                conv->dest = (int16_t)dest;
-                conv->n_src = 0;
-                for (int si = 0; si < n_sources && conv->n_src < RB_MAX_RECOLOUR_SRC; si++) {
+            RbHeartRecolour *conv = rb_mods_add_recolour(&g->mods, cid, dest);
+            if (conv) {
+                for (int si = 0; si < n_sources; si++) {
                     struct heart_snap_sum_ctx hsnap = { cid, sources[si], 0 };
                     rb_si16_foreach(&g->mods.constant_heart, heart_snap_sum_visit, &hsnap);
-                    int snap = hsnap.sum;
-                    conv->src[conv->n_src].color = (int16_t)sources[si];
-                    conv->src[conv->n_src].snap = (int16_t)snap;
-                    conv->src[conv->n_src].shifted = 0;
-                    conv->n_src++;
+                    rb_mods_recolour_add_src(conv, sources[si], hsnap.sum);
                 }
                 RB_DEBUG_LOG("[Q353] standing recolour card=%d moved=%d dest=%d sources=%d\n",
                         cid, moved, dest, conv->n_src);
@@ -2579,10 +2569,9 @@ static const char *s_player_prefix(GameState *g, int card_id){
 
 static void s_push_revert(GameState *g, int card_id, const char *duration, int kind,
                           int previous, int previous2, const char *text) {
-    if (!g || card_id < 0 || !duration || !strcmp(duration, "permanent") ||
-        g->n_temp_effects >= RB_MAX_TEMP_EFFECTS) return;
-    RbTempEffect *te = &g->temp_effects[g->n_temp_effects++];
-    memset(te, 0, sizeof(*te));
+    if (!g || card_id < 0 || !duration || !strcmp(duration, "permanent")) return;
+    RbTempEffect *te = rb_temp_effect_new(g);
+    if (!te) return;
     te->card_id = card_id;
     te->dur = rb_parse_duration(duration);
     te->gained_card_id = -1;

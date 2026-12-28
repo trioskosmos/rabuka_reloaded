@@ -102,15 +102,16 @@ static int verbose_flag = 0;
  * index. Non-fatal diagnostic on stderr so canonical stdout is untouched and
  * pre-existing traces keep their verdicts while misuse is counted/visible. */
 static int s_ability_slot_oob = 0;
-static void check_declared_ability_slot(int cid, int ab_idx, const char *raw_tok,
+static void check_declared_ability_slot(TestGame *tg, int cid, int ab_idx, const char *raw_tok,
                                         const char *op) {
     if (ab_idx >= RB_GAINED_ABILITY_INDEX_BASE) {
         /* Gained namespace: RB_GAINED_ABILITY_INDEX_BASE + gained_idx. */
         int gidx = ab_idx - RB_GAINED_ABILITY_INDEX_BASE;
-        if (gidx >= RB_GAINED_PER_SLOT) {
+        int ng = rb_card_num_gained_abilities(&tg->state, cid);
+        if (gidx >= ng) {
             s_ability_slot_oob++;
             fprintf(stderr, "[ABILITY_SLOT_OOB] op=%s tok=%s cid=%d ns=gained ab_idx=%d gidx=%d max_gained=%d\n",
-                    op, raw_tok ? raw_tok : "?", cid, ab_idx, gidx, RB_GAINED_PER_SLOT);
+                    op, raw_tok ? raw_tok : "?", cid, ab_idx, gidx, ng);
         }
         return;
     }
@@ -263,11 +264,9 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
      * (e.g. Kanon's 登場 silencing 米女メイ's ライブ開始時, then stage_energy()
      * emitting SYNC at LiveCardSetSecondAttacker) would be lost and the silenced
      * ability would fire. Preserve the invalidation ledger across the import. */
-    RbAbilityInvalidation inv_save[RB_MAX_ABILITY_INVALIDATIONS];
+    RbAbilityInvalidation *inv_save_ptr = tg->state.ability_invalidations;
     int n_inv_save = tg->state.n_ability_invalidations;
-    if (n_inv_save > 0)
-        memcpy(inv_save, tg->state.ability_invalidations,
-               (size_t)n_inv_save * sizeof(inv_save[0]));
+    int cap_inv_save = tg->state.cap_ability_invalidations;
     /* Wait immunity (Rust GameState::wait_immune_members) lives in rules.c's
      * file-static RbRulesState on the C side; test_game_new() would wipe an
      * immunity C recorded in an earlier traced action before a fixture SYNC.
@@ -300,8 +299,9 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
        live-end expiry had no revert arm and the M lines lingered into Active.
        Card ids come from the process-global monotonic copy pool, so they stay
        valid across test_game_new() just like the snapshot card ids above. */
-    RbTempEffect temp_save[RB_MAX_TEMP_EFFECTS];
+    RbTempEffect *temp_save_ptr = tg->state.temp_effects;
     int n_temp_save = preserve_live_history ? tg->state.n_temp_effects : 0;
+    int cap_temp_save = tg->state.cap_temp_effects;
     /* Turn-limited ability use ledger (Rust GameState::turn_limited_abilities_used,
        keyed by (rust_card_id, ability_index, turn_number)). C keeps it in
        g->queue.use_keys/use_counts (see rb_use_key: (card_id << 16) | abidx)
@@ -310,10 +310,15 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
        an already-spent ターン1回 use must survive the import; test_game_new()
        otherwise zeroes g->queue and lets the second activation fire. Translate
        C card ids to rust ids before the reset and back to the new C ids below. */
-    int use_rid[RB_USE_TRACK], use_abidx[RB_USE_TRACK], use_cnt[RB_USE_TRACK];
     int n_use_save = 0, use_turn_save = tg->state.queue.use_turn;
-    if (preserve_live_history) {
-        for (int i = 0; i < tg->state.queue.n_uses && i < RB_USE_TRACK; i++) {
+    int *use_rid = NULL, *use_abidx = NULL, *use_cnt = NULL;
+    if (preserve_live_history && tg->state.queue.n_uses > 0) {
+        use_rid = (int *)malloc((size_t)tg->state.queue.n_uses * sizeof(int));
+        use_abidx = (int *)malloc((size_t)tg->state.queue.n_uses * sizeof(int));
+        use_cnt = (int *)malloc((size_t)tg->state.queue.n_uses * sizeof(int));
+    }
+    if (preserve_live_history && use_rid && use_abidx && use_cnt) {
+        for (int i = 0; i < tg->state.queue.n_uses; i++) {
             int cid = tg->state.queue.use_keys[i] >> 16;
             int abidx = tg->state.queue.use_keys[i] & 0xFFFF;
             if (cid < 0 || cid >= RB_MAX_CARD_IDS) continue;
@@ -326,9 +331,6 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
         }
     }
     if (preserve_live_history) {
-        if (n_temp_save > 0)
-            memcpy(temp_save, tg->state.temp_effects,
-                   (size_t)n_temp_save * sizeof(temp_save[0]));
         memcpy(stage_hearts_save, tg->state.stage_hearts, sizeof stage_hearts_save);
         memcpy(stage_hearts_valid_save, tg->state.stage_hearts_valid, sizeof stage_hearts_valid_save);
         memcpy(live_success_save, tg->state.live_success, sizeof live_success_save);
@@ -357,9 +359,25 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
     rb_queue_clear(&tg->state.queue);
     rb_resolver_state_free(&tg->state.inline_resolver);
     rb_selected_cards_free(&tg->state);
+    rb_gained_store_free(&tg->state);
+    rb_delayed_gained_free(&tg->state);
+    if (!preserve_live_history) {
+        rb_temp_effects_free(&tg->state);
+        rb_ability_invalidations_free(&tg->state);
+        temp_save_ptr = NULL;
+        n_temp_save = 0;
+        cap_temp_save = 0;
+        cap_inv_save = 0;
+    }
     test_game_new(tg);
     GameState *g = &tg->state;
     if (preserve_live_history) {
+        g->temp_effects = temp_save_ptr;
+        g->n_temp_effects = n_temp_save;
+        g->cap_temp_effects = cap_temp_save;
+        g->ability_invalidations = inv_save_ptr;
+        g->n_ability_invalidations = n_inv_save;
+        g->cap_ability_invalidations = cap_inv_save;
         g->snapshots = snap_save;
         g->n_snapshots = n_snap_save;
         g->cap_snapshots = cap_snap_save;
@@ -384,10 +402,10 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
     }
     if (getenv("RB_LIVE_TRACE"))
         fprintf(stderr, "[LOAD_BLOCK] n_snap %d -> %d\n", n_snap_before, g->n_snapshots);
-    if (n_inv_save > 0) {
-        g->n_ability_invalidations = n_inv_save;
-        memcpy(g->ability_invalidations, inv_save,
-               (size_t)n_inv_save * sizeof(inv_save[0]));
+    if (!preserve_live_history) {
+        inv_save_ptr = NULL;
+        n_inv_save = 0;
+        cap_inv_save = 0;
     }
     for (int i = 0; i < n; i++) {
         char buf[TR2_LINE];
@@ -664,9 +682,10 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
             }
         }
     }
-    if (n_temp_save > 0) {
+    if (n_temp_save > 0 && preserve_live_history) {
+        /* Pointer already reattached above; kept for card-id remapping if any
+           future trace block carries temp effects. */
         g->n_temp_effects = n_temp_save;
-        memcpy(g->temp_effects, temp_save, (size_t)n_temp_save * sizeof(temp_save[0]));
     }
     if (n_use_save > 0) {
         g->queue.use_turn = use_turn_save;
@@ -675,11 +694,12 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
             int cid = (use_rid[i] >= 0 && use_rid[i] < TR2_MAX_RUST_ID)
                           ? c_of_rust[use_rid[i]] : -1;
             if (cid < 0 || cid >= RB_MAX_CARD_IDS) continue;
-            g->queue.use_keys[g->queue.n_uses] = (cid << 16) | (use_abidx[i] & 0xFFFF);
-            g->queue.use_counts[g->queue.n_uses] = use_cnt[i];
-            g->queue.n_uses++;
+            rb_queue_use_push(&g->queue,
+                              (cid << 16) | (use_abidx[i] & 0xFFFF),
+                              use_cnt[i]);
         }
     }
+    free(use_rid); free(use_abidx); free(use_cnt);
     /* Restore wait immunity AFTER the canonical block has been imported, so
      * the staged-member check sees the block's actual stage layout. */
     if (n_wi > 0) {
@@ -1116,7 +1136,7 @@ static void exec_a(TestGame *tg, const char *line, int *handled) {
             cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
         }
         if (cid < 0 || ab_idx < 0) { *handled = 0; return; }
-        check_declared_ability_slot(cid, ab_idx, tok[2], "fire_idx");
+        check_declared_ability_slot(tg, cid, ab_idx, tok[2], "fire_idx");
         last_c_ok = test_fire_trigger_at_index(tg, cid, ab_idx) ? 1 : 0;
     } else if (!strcmp(tok[1], "activate_idx")) {
         /* A activate_idx <card_id> <ability_index> <seat> — Rust
@@ -1126,7 +1146,7 @@ static void exec_a(TestGame *tg, const char *line, int *handled) {
         int rid = atoi(tok[2]), ab_idx = atoi(tok[3]), seat = atoi(tok[4]);
         int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
         if (cid < 0 || ab_idx < 0 || seat < 0 || seat > 1) { *handled = 0; return; }
-        check_declared_ability_slot(cid, ab_idx, tok[2], "activate_idx");
+        check_declared_ability_slot(tg, cid, ab_idx, tok[2], "activate_idx");
         g->active = seat;
         RbSetupAction a;
         memset(&a, 0, sizeof a);

@@ -229,11 +229,10 @@ static int duration_is_temporary(const AbilityEffect *e){
 static void push_temporary_effect(GameState *g, int card_id, int dur,
                                   int blade, const int heart[8]){
     if(card_id < 0 || dur == RB_TEMP_PERM) return;
-    if(g->n_temp_effects >= RB_MAX_TEMP_EFFECTS) return;
-    RbTempEffect te; memset(&te,0,sizeof te);
-    te.card_id=card_id; te.dur=dur; te.blade=blade;
-    if(heart) for(int i=0;i<8;i++) te.heart[i]=heart[i];
-    g->temp_effects[g->n_temp_effects++]=te;
+    RbTempEffect *te = rb_temp_effect_new(g);
+    if(!te) return;
+    te->card_id=card_id; te->dur=dur; te->blade=blade;
+    if(heart) for(int i=0;i<8;i++) te->heart[i]=heart[i];
 }
 
 /* Grant `amount` blades to one card.

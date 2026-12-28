@@ -3426,12 +3426,95 @@ void rb_prune_dominated(uint64_t *masks, int *n) {
 
 /* ── Temporary effects ─────────────────────────────────────────────────── */
 
+/* Grow the owned temporary-effect vector to hold one more entry and return a
+   zeroed slot with the -1 absent sentinels. Rust keeps a Vec<TemporaryEffect>
+   with no cap; the old fixed [RB_MAX_TEMP_EFFECTS] silently dropped pushes at
+   32. malloc/realloc pairs with free in rb_temp_effects_free (GameState-owned
+   heap buffers use libc allocation, like snapshots). */
+RbTempEffect *rb_temp_effect_new(GameState *g) {
+    if (!g) return NULL;
+    if (g->n_temp_effects >= g->cap_temp_effects) {
+        int nc = g->cap_temp_effects > 0 ? g->cap_temp_effects * 2 : 8;
+        RbTempEffect *p = (RbTempEffect *)realloc(
+            g->temp_effects, (size_t)nc * sizeof(*p));
+        if (!p) return NULL;
+        g->temp_effects = p;
+        g->cap_temp_effects = nc;
+    }
+    RbTempEffect *e = &g->temp_effects[g->n_temp_effects++];
+    memset(e, 0, sizeof(*e));
+    e->gained_card_id = -1;
+    e->gained_index = -1;
+    return e;
+}
+
+void rb_temp_effects_free(GameState *g) {
+    if (!g) return;
+    if (g->temp_effects) free(g->temp_effects);
+    g->temp_effects = NULL;
+    g->n_temp_effects = 0;
+    g->cap_temp_effects = 0;
+}
+
+/* Delayed gained-effect vector (Rust Vec, unbounded). */
+RbDelayedGainedEffect *rb_delayed_gained_new(GameState *g) {
+    if (!g) return NULL;
+    if (g->n_delayed_gained_effects >= g->cap_delayed_gained_effects) {
+        int nc = g->cap_delayed_gained_effects > 0
+                     ? g->cap_delayed_gained_effects * 2 : 8;
+        RbDelayedGainedEffect *p = (RbDelayedGainedEffect *)realloc(
+            g->delayed_gained_effects, (size_t)nc * sizeof(*p));
+        if (!p) return NULL;
+        g->delayed_gained_effects = p;
+        g->cap_delayed_gained_effects = nc;
+    }
+    RbDelayedGainedEffect *e = &g->delayed_gained_effects[g->n_delayed_gained_effects++];
+    e->card_id = -1;
+    e->effect = NULL;
+    return e;
+}
+
+void rb_delayed_gained_free(GameState *g) {
+    if (!g) return;
+    if (g->delayed_gained_effects) free(g->delayed_gained_effects);
+    g->delayed_gained_effects = NULL;
+    g->n_delayed_gained_effects = 0;
+    g->cap_delayed_gained_effects = 0;
+}
+
+/* Ability-invalidation ledger (Rust Vec, unbounded). */
+RbAbilityInvalidation *rb_ability_invalidation_new(GameState *g) {
+    if (!g) return NULL;
+    if (g->n_ability_invalidations >= g->cap_ability_invalidations) {
+        int nc = g->cap_ability_invalidations > 0
+                     ? g->cap_ability_invalidations * 2 : 8;
+        RbAbilityInvalidation *p = (RbAbilityInvalidation *)realloc(
+            g->ability_invalidations, (size_t)nc * sizeof(*p));
+        if (!p) return NULL;
+        g->ability_invalidations = p;
+        g->cap_ability_invalidations = nc;
+    }
+    RbAbilityInvalidation *e =
+        &g->ability_invalidations[g->n_ability_invalidations++];
+    memset(e, 0, sizeof(*e));
+    return e;
+}
+
+void rb_ability_invalidations_free(GameState *g) {
+    if (!g) return;
+    if (g->ability_invalidations) free(g->ability_invalidations);
+    g->ability_invalidations = NULL;
+    g->n_ability_invalidations = 0;
+    g->cap_ability_invalidations = 0;
+}
+
 /* Low-level: push a pre-parsed temporary effect. */
 int rb_push_temporary_effect(GameState *g, int card_id, int dur, int blade,
                               int score, int cost, const int *heart,
                               const int *need_heart) {
-    if (!g || g->n_temp_effects >= RB_MAX_TEMP_EFFECTS) return 0;
-    RbTempEffect *e = &g->temp_effects[g->n_temp_effects];
+    if (!g) return 0;
+    RbTempEffect *e = rb_temp_effect_new(g);
+    if (!e) return 0;
     e->card_id = card_id;
     e->dur = dur;
     e->blade = blade;
@@ -3447,7 +3530,6 @@ int rb_push_temporary_effect(GameState *g, int card_id, int dur, int blade,
         e->heart[i] = heart ? heart[i] : 0;
         e->need_heart[i] = need_heart ? need_heart[i] : 0;
     }
-    g->n_temp_effects++;
     return 1;
 }
 

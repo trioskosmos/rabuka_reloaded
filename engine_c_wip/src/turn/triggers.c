@@ -1810,10 +1810,10 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
         int inner_total = inner && rb_effect_action_str(inner) && rb_effect_action_type(inner) == RB_ACTION_MODIFY_SCORE &&
                           inner->target && !strcmp(inner->target, "live_total");
         if (inner && rb_effect_action_str(inner) && rb_effect_action_type(inner) == RB_ACTION_CONDITIONAL_ALTERNATIVE) {
-            if (g->n_delayed_gained_effects < RB_MAX_DELAYED_GAINED) {
-                int di = g->n_delayed_gained_effects++;
-                g->delayed_gained_effects[di].card_id = host_cid;
-                g->delayed_gained_effects[di].effect = rb_effect_deep_clone(inner);
+            RbDelayedGainedEffect *delayed = rb_delayed_gained_new(g);
+            if (delayed) {
+                delayed->card_id = host_cid;
+                delayed->effect = rb_effect_deep_clone(inner);
             }
         } else if (inner_total && card_on_stage(g, pl, host_cid)) {
             int cnt = inner->count >= 0 ? inner->count : 0;
@@ -2101,9 +2101,7 @@ void rb_check_expired_effects(GameState *g, int which) {
                         rb_mods_add_heart(&g->mods, conv->card_id, conv->src[si].color, shifted);
                         rb_mods_add_heart(&g->mods, conv->card_id, conv->dest, -shifted);
                     }
-                    for (int j = found; j + 1 < g->mods.n_recolour; j++)
-                        g->mods.recolour[j] = g->mods.recolour[j + 1];
-                    g->mods.n_recolour--;
+                    rb_mods_remove_recolour(&g->mods, found);
                 }
             } else if (te->revert_kind == RB_REVERT_SCORE_SET && te->card_id >= 0)
                 rb_mods_clear_score_set(&g->mods, te->card_id);

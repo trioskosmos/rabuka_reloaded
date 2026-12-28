@@ -201,47 +201,64 @@ static int constant_pair_matches(const Ability *ab) {
  * 10000 index fell into every `>= GAINED_ABILITY_INDEX_BASE` gained test and
  * was read as gained index 32768 -- past the end of the slot. All three
  * spellings now name rabuka.h's single base. */
-/* RB_GAINED_SLOTS / RB_GAINED_PER_SLOT are defined in include/rabuka.h: they
-   size GameState arrays, not just this file's bookkeeping. */
+/* RB_GAINED_SLOTS / RB_GAINED_PER_SLOT are gone: the store is an owned
+   dynamic slot vector, each slot owning a dynamic Ability vector. */
 
 static int find_gained_slot(const GameState *g, uint32_t cid) {
-    for (int i = 0; i < RB_GAINED_SLOTS; i++)
-        if (g->gained_card_ids[i] == (int)cid) return i;
+    for (int i = 0; i < g->n_gained_slots; i++)
+        if (g->gained_slots[i].card_id == (int)cid) return i;
     return -1;
 }
 
 static int alloc_gained_slot(GameState *g, uint32_t cid) {
     int s = find_gained_slot(g, cid);
     if (s >= 0) return s;
-    for (int i = 0; i < RB_GAINED_SLOTS; i++) {
-        if (g->gained_card_ids[i] == -1) {
-            g->gained_card_ids[i] = (int)cid;
-            g->gained_card_n[i] = 0;
+    for (int i = 0; i < g->n_gained_slots; i++) {
+        if (g->gained_slots[i].card_id == -1) {
+            g->gained_slots[i].card_id = (int)cid;
             return i;
         }
     }
-    return -1;
+    if (g->n_gained_slots >= g->cap_gained_slots) {
+        int nc = g->cap_gained_slots > 0 ? g->cap_gained_slots * 2 : 8;
+        RbGainedSlot *p = (RbGainedSlot *)realloc(
+            g->gained_slots, (size_t)nc * sizeof(*p));
+        if (!p) return -1;
+        g->gained_slots = p;
+        g->cap_gained_slots = nc;
+    }
+    s = g->n_gained_slots++;
+    memset(&g->gained_slots[s], 0, sizeof(g->gained_slots[s]));
+    g->gained_slots[s].card_id = (int)cid;
+    return s;
 }
 
 static int rb_card_num_gained_abilities_internal(const GameState *g, uint32_t cid) {
     int s = find_gained_slot(g, cid);
     if (s < 0) return 0;
-    return g->gained_card_n[s];
+    return g->gained_slots[s].n;
 }
 
 static const Ability *rb_card_gained_ability_internal(const GameState *g, uint32_t cid, int idx) {
     int s = find_gained_slot(g, cid);
     if (s < 0) return NULL;
-    if (idx < 0 || idx >= g->gained_card_n[s]) return NULL;
-    return &g->gained_card_abilities[s][idx];
+    if (idx < 0 || idx >= g->gained_slots[s].n) return NULL;
+    return &g->gained_slots[s].abilities[idx];
 }
 
 static int rb_add_gained_ability(GameState *g, uint32_t cid, const Ability *ab) {
     if (!ab) return -1;
     int s = alloc_gained_slot(g, cid);
     if (s < 0) return -1;
-    int idx = g->gained_card_n[s];
-    if (idx >= RB_GAINED_PER_SLOT) return -1;
+    RbGainedSlot *slot = &g->gained_slots[s];
+    int idx = slot->n;
+    if (idx >= slot->cap) {
+        int nc = slot->cap > 0 ? slot->cap * 2 : 4;
+        Ability *p = (Ability *)realloc(slot->abilities, (size_t)nc * sizeof(*p));
+        if (!p) return -1;
+        slot->abilities = p;
+        slot->cap = nc;
+    }
     /* DEEP copy, and the slot OWNS the result.
 
        This is the store's ownership contract and it was being violated. Every
@@ -257,7 +274,7 @@ static int rb_add_gained_ability(GameState *g, uint32_t cid, const Ability *ab) 
        managed to register one (the constant scan never dispatched
        gain_ability_from_source); the moment the scan did, a granted ability
        aborted the process with SIGABRT. */
-    Ability *dst = &g->gained_card_abilities[s][idx];
+    Ability *dst = &slot->abilities[idx];
     memset(dst, 0, sizeof(*dst));
     dst->full_text       = rb_strdup2(ab->full_text);
     dst->triggerless_text = rb_strdup2(ab->triggerless_text);
@@ -270,7 +287,7 @@ static int rb_add_gained_ability(GameState *g, uint32_t cid, const Ability *ab) 
     memcpy(dst->keywords, ab->keywords, sizeof(dst->keywords));
     dst->cost   = ab->cost   ? rb_effect_deep_clone(ab->cost)   : NULL;
     dst->effect = ab->effect ? rb_effect_deep_clone(ab->effect) : NULL;
-    g->gained_card_n[s] = idx + 1;
+    slot->n = idx + 1;
     return idx;
 }
 
@@ -298,12 +315,12 @@ int rb_clear_gained_abilities_for_card(GameState *g, int card_id) {
     if (!g || card_id < 0) return 0;
     int s = find_gained_slot(g, (uint32_t)card_id);
     if (s < 0) return 0;
-    int dropped = g->gained_card_n[s];
-    for (int i = 0; i < g->gained_card_n[s]; i++)
-        rb_free_ability(&g->gained_card_abilities[s][i]);
-    memset(g->gained_card_abilities[s], 0, sizeof(g->gained_card_abilities[s]));
-    g->gained_card_n[s] = 0;
-    g->gained_card_ids[s] = -1;
+    RbGainedSlot *slot = &g->gained_slots[s];
+    int dropped = slot->n;
+    for (int i = 0; i < slot->n; i++)
+        rb_free_ability(&slot->abilities[i]);
+    slot->n = 0;
+    slot->card_id = -1;
     return dropped;
 }
 
@@ -315,15 +332,30 @@ int rb_register_gained_ability(GameState *g, int card_id, const Ability *ability
 int rb_remove_gained_ability(GameState *g, int card_id, int index) {
     if (!g || card_id < 0 || index < 0) return 0;
     int s = find_gained_slot(g, (uint32_t)card_id);
-    if (s < 0 || index >= g->gained_card_n[s]) return 0;
-    rb_free_ability(&g->gained_card_abilities[s][index]);
-    for (int i = index; i + 1 < g->gained_card_n[s]; i++) {
-        g->gained_card_abilities[s][i] = g->gained_card_abilities[s][i + 1];
+    if (s < 0 || index >= g->gained_slots[s].n) return 0;
+    RbGainedSlot *slot = &g->gained_slots[s];
+    rb_free_ability(&slot->abilities[index]);
+    for (int i = index; i + 1 < slot->n; i++) {
+        slot->abilities[i] = slot->abilities[i + 1];
     }
-    g->gained_card_n[s]--;
-    memset(&g->gained_card_abilities[s][g->gained_card_n[s]], 0, sizeof(Ability));
-    if (g->gained_card_n[s] == 0) g->gained_card_ids[s] = -1;
+    slot->n--;
+    memset(&slot->abilities[slot->n], 0, sizeof(Ability));
+    if (slot->n == 0) slot->card_id = -1;
     return 1;
+}
+
+void rb_gained_store_free(GameState *g) {
+    if (!g) return;
+    for (int s = 0; s < g->n_gained_slots; s++) {
+        RbGainedSlot *slot = &g->gained_slots[s];
+        for (int i = 0; i < slot->n; i++)
+            rb_free_ability(&slot->abilities[i]);
+        if (slot->abilities) free(slot->abilities);
+    }
+    if (g->gained_slots) free(g->gained_slots);
+    g->gained_slots = NULL;
+    g->n_gained_slots = 0;
+    g->cap_gained_slots = 0;
 }
 
 int rb_card_num_gained_abilities(const GameState *g, int card_id) {
@@ -358,8 +390,8 @@ const Ability *rb_card_gained_ability(const GameState *g, int card_id, int index
 void rb_consume_gained_ability_triggers(GameState *g, int card_id, int gidx) {
     if (!g || card_id < 0 || gidx < 0) return;
     int s = find_gained_slot(g, (uint32_t)card_id);
-    if (s < 0 || gidx >= g->gained_card_n[s]) return;
-    Ability *ab = &g->gained_card_abilities[s][gidx];
+    if (s < 0 || gidx >= g->gained_slots[s].n) return;
+    Ability *ab = &g->gained_slots[s].abilities[gidx];
     if (ab->triggers) { rb_free(ab->triggers); ab->triggers = NULL; }
 }
 
@@ -368,7 +400,7 @@ int rb_resolve_card_ability_at(const GameState *g, int card_id, int ability_idx,
     if (!g || !out || card_id < 0) return 0;
     if (ability_idx >= RB_GAINED_ABILITY_INDEX_BASE) {
         int gidx = ability_idx - RB_GAINED_ABILITY_INDEX_BASE;
-        if (gidx < 0 || gidx >= RB_GAINED_PER_SLOT) return 0;
+        if (gidx < 0) return 0;
         const Ability *src = rb_card_gained_ability_internal(g, (uint32_t)card_id, gidx);
         if (!src) return 0;
         memset(out, 0, sizeof(*out));
@@ -430,10 +462,10 @@ int rb_try_add_ability_invalidation(GameState *g, int card_id, const char *trigg
 {
     if (!g || card_id < 0 || !trigger) return 0;
     if (rb_ability_is_invalidated(g, card_id, trigger) ||
-        !rb_card_has_ability_trigger_for(g, card_id, trigger) ||
-        g->n_ability_invalidations >= RB_MAX_ABILITY_INVALIDATIONS)
+        !rb_card_has_ability_trigger_for(g, card_id, trigger))
         return 0;
-    RbAbilityInvalidation *entry = &g->ability_invalidations[g->n_ability_invalidations++];
+    RbAbilityInvalidation *entry = rb_ability_invalidation_new(g);
+    if (!entry) return 0;
     entry->card_id = card_id;
     snprintf(entry->trigger, sizeof(entry->trigger), "%s", trigger);
     snprintf(entry->duration, sizeof(entry->duration), "%s", duration ? duration : "permanent");
