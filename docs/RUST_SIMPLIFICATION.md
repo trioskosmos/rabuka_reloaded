@@ -65,6 +65,23 @@ by the full Rust gate, not by weakening tests.
   leftover `let _ = card_db` in the raw-zone count arm; dropped the unused
   `_moved_cards` parameter from `GameState::moved_count_request`.
 
+### Per-unit request collapse (Track E, `826cba37`)
+
+- Removed the profile indirection layer: `PerUnitArm` (13 variants),
+  `PerUnitOverride` (4 variants), `EffectiveTypeMode` (3 modes), `PerUnitProfile`
+  + `GAIN_PROFILE` / `CONSTANT_PROFILE` / `DRAW_PROFILE`, the 20-field
+  `GainCountRequest`, `eval_per_unit_arm` / `eval_per_unit_override` and the
+  profile-driven `resolve_per_unit_matching_count` dispatcher.
+- Replaced with one typed request enum `PerUnitCountRequest<'a>` with three
+  variants carrying only the fields each caller supplies:
+  `GainPerUnitRequest` (resource.rs), `ConstantPerUnitRequest` (hearts.rs),
+  `DrawPerUnitRequest` (deck.rs), dispatched to three explicit resolvers whose
+  branch precedence is written directly in source.
+- Callers construct only their variant fields; `deck.rs`'s always-unused
+  `placeholder_filter` / conditional `tracked_filter` plumbing removed and its
+  discard filter built inside the discard branch. Debug log output unchanged.
+- Full Rust gate: **6,531 passed / 0 failed**, before and after.
+
 ### Follow-ups (planned)
 
 - Parser-emitted typed per-unit descriptor (`kind/source`, divisor, cap, colour
@@ -78,6 +95,9 @@ by the full Rust gate, not by weakening tests.
   `resource.rs` now take the newest snapshot for the player in the current
   turn; the C `per_unit.c` / `condition.c` / `misc.c` readers match. Traces
   regenerated (5,999), Rust 6,531 passed / 0 failed.
-- After the C port consumes the same per-unit resolver, collapse the
-  `GainCountRequest` profile layer where it only encodes historical per-caller
-  accidents.
+- **Landed `826cba37` (Track E):** `GainCountRequest` + the per-unit profile
+  tables were replaced by `PerUnitCountRequest` and explicit per-caller
+  resolvers; the Rust gain path no longer encodes profile tables. The next step
+  was C mirror simplification, now folded into
+  [DIVERGENCE_BURNDOWN_PLAN.md](DIVERGENCE_BURNDOWN_PLAN.md) Wave 4 (per-unit /
+  dynamic-count count resolution).
