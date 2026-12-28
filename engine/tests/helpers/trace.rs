@@ -44,6 +44,7 @@ use std::sync::Arc;
 use rabuka_engine::ability::types::Choice;
 use rabuka_engine::card::{parse_heart_color, BladeColor, CardDatabase, HeartColor};
 use rabuka_engine::core::game_state::GameState;
+use rabuka_engine::core::types::{Duration, EffectData};
 
 use super::TestGame;
 
@@ -230,6 +231,93 @@ fn zone_list(db: &CardDatabase, ids: &[i16]) -> String {
         .map(|id| card_token(db, *id))
         .collect::<Vec<_>>()
         .join(",")
+}
+
+fn seat_of_player_id(state: &GameState, id: &str) -> i32 {
+    if id == state.player1.id.as_str() {
+        0
+    } else if id == state.player2.id.as_str() {
+        1
+    } else {
+        -1
+    }
+}
+
+/// Trace-v3 duration vocabulary: the same strings `rb_parse_duration` accepts.
+fn duration_str(d: Duration) -> &'static str {
+    match d {
+        Duration::LiveEnd => "live_end",
+        Duration::ThisTurn => "this_turn",
+        Duration::Permanent => "permanent",
+        Duration::AsLongAs => "as_long_as",
+        Duration::Unless => "unless",
+    }
+}
+
+fn heart_idx_opt(c: Option<&str>) -> i32 {
+    match c {
+        Some(s) => parse_heart_color(s).index() as i32,
+        None => -1,
+    }
+}
+
+/// Encode one `TemporaryEffect.effect_data` as `<kind>|<payload>` for the
+/// trace-v3 `TE` line. Payload uses no spaces, `|` or `;`.
+fn effect_data_kind_payload(data: Option<&EffectData>) -> (&'static str, String) {
+    match data {
+        None => ("none", "-".to_string()),
+        Some(EffectData::HeartOverride {
+            card_id,
+            color,
+            count,
+        }) => (
+            "heart_override",
+            format!("{}:{}:{}", card_id, parse_heart_color(color).index(), count),
+        ),
+        Some(EffectData::SingleCard {
+            card_id,
+            amount,
+            color,
+        }) => (
+            "single",
+            format!("{}:{}:{}", card_id, amount, heart_idx_opt(color.as_deref())),
+        ),
+        Some(EffectData::MultiCard { items }) => {
+            let parts: Vec<String> = items
+                .iter()
+                .map(|it| {
+                    format!(
+                        "{}:{}:{}",
+                        it.card_id,
+                        it.amount,
+                        heart_idx_opt(it.color.as_deref())
+                    )
+                })
+                .collect();
+            ("multi", parts.join(","))
+        }
+        Some(EffectData::AllCards { amount }) => ("all", format!("{}", amount)),
+        Some(EffectData::SetBladeCount { card_id }) => {
+            ("set_blade_count", format!("{}", card_id))
+        }
+        Some(EffectData::SurplusHeart { is_p1, old_value }) => (
+            "surplus",
+            format!("{}:{}", if *is_p1 { 1 } else { 0 }, old_value),
+        ),
+        Some(EffectData::GainAbility {
+            card_id,
+            amount,
+            is_live_total,
+        }) => (
+            "gain_ability",
+            format!(
+                "{}:{}:{}",
+                card_id,
+                amount,
+                if *is_live_total { 1 } else { 0 }
+            ),
+        ),
+    }
 }
 
 /// Canonical state block body (lines after `S`, ending with `PD` / `FA`).
@@ -568,6 +656,128 @@ pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
             state.player1.deck_refreshed_this_turn as u8,
             state.player2.deck_refreshed_this_turn as u8
         ));
+    }
+    // Trace-v3 hidden ledgers. These live in GameState but are not derivable
+    // from the visible board; a fixture mutation followed by SYNC would
+    // otherwise reset C's copy and turn a genuine parity check into a false
+    // DIVERGED. Imported authoritatively by C `load_block`, excluded from
+    // S-block equality (like CL/TM/AH/AP/PC).
+    {
+        // RC — standing heart-recolour conversions (Q353).
+        let mut rc: Vec<String> = Vec::new();
+        for conv in &state.mods.heart_recolour_conversions {
+            let mut s = format!(
+                "{}:{}:{}",
+                conv.card_id,
+                conv.dest.index(),
+                conv.per_source.len()
+            );
+            for (src, snap, shifted) in &conv.per_source {
+                s.push_str(&format!(":{}:{}:{}", src.index(), snap, shifted));
+            }
+            rc.push(s);
+        }
+        if rc.is_empty() {
+            out.push("RC -".to_string());
+        } else {
+            out.push(format!("RC {}", rc.join(";")));
+        }
+        // WI — wait-immunity members, triggered (T) and constant (C) halves.
+        let emit_wi = |tag: &str, list: &[(i16, String)]| -> String {
+            let entries: Vec<String> = list
+                .iter()
+                .map(|(cid, owner)| {
+                    format!("{}:{}", cid, seat_of_player_id(state, owner.as_str()))
+                })
+                .collect();
+            if entries.is_empty() {
+                format!("WI {} -", tag)
+            } else {
+                format!("WI {} {}", tag, entries.join(","))
+            }
+        };
+        out.push(emit_wi("T", &state.wait_immune_members));
+        out.push(emit_wi("C", &state.constant_wait_immune_members));
+        // AI — ability invalidations.
+        let ai: Vec<String> = state
+            .ability_invalidations
+            .iter()
+            .map(|inv| {
+                format!(
+                    "{}:{}:{}:{}",
+                    inv.card_id,
+                    inv.trigger.canonical_key(),
+                    duration_str(inv.duration),
+                    inv.created_turn
+                )
+            })
+            .collect();
+        if ai.is_empty() {
+            out.push("AI -".to_string());
+        } else {
+            out.push(format!("AI {}", ai.join(";")));
+        }
+        // SN — performance snapshots (per-colour surplus, total hearts, lives).
+        let sn: Vec<String> = state
+            .performance_snapshots
+            .iter()
+            .map(|snap| {
+                let seat = seat_of_player_id(state, snap.player_id.as_str());
+                let th: Vec<String> = snap.total_hearts.iter().map(|v| v.to_string()).collect();
+                let su: Vec<String> = snap.surplus_hearts.iter().map(|v| v.to_string()).collect();
+                let mut s = format!(
+                    "{}:{}:{}:{}:{}:{}:{}:{}",
+                    seat,
+                    snap.turn,
+                    th.join(","),
+                    su.join(","),
+                    snap.total_score,
+                    if snap.success { 1 } else { 0 },
+                    snap.note_icons,
+                    snap.lives.len()
+                );
+                for live in &snap.lives {
+                    let req: Vec<String> = live.required.iter().map(|v| v.to_string()).collect();
+                    let fill: Vec<String> = live.filled.iter().map(|v| v.to_string()).collect();
+                    s.push_str(&format!(
+                        ":{}:{}:{}:{}:{}",
+                        live.card_id,
+                        live.score,
+                        if live.passed { 1 } else { 0 },
+                        req.join(","),
+                        fill.join(",")
+                    ));
+                }
+                s
+            })
+            .collect();
+        if sn.is_empty() {
+            out.push("SN -".to_string());
+        } else {
+            out.push(format!("SN {}", sn.join(";")));
+        }
+        // TE — temporary-effect revert ledger.
+        let te: Vec<String> = state
+            .temporary_effects
+            .iter()
+            .map(|eff| {
+                let tseat = seat_of_player_id(state, eff.target_player_id.as_str());
+                let (kind, payload) = effect_data_kind_payload(eff.effect_data.as_ref());
+                format!(
+                    "{}|{}|{}|{}|{}",
+                    eff.effect_type,
+                    duration_str(eff.duration),
+                    tseat,
+                    kind,
+                    payload
+                )
+            })
+            .collect();
+        if te.is_empty() {
+            out.push("TE -".to_string());
+        } else {
+            out.push(format!("TE {}", te.join(";")));
+        }
     }
     out.push(format!(
         "PH {} {}",

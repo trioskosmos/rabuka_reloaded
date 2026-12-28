@@ -4,12 +4,14 @@ The behavioural oracle for the C port is **the Rust test corpus executed with `R
 
 ## 1. Current measured state
 
-Last recorded sweep: `report_direct_ops4` on the current working tree, 5,999 trace files, host AST-only (`-DRB_NO_FLAT_ISA`):
+Last recorded sweep: `report_v3a3` (trace contract v3-A) on `2f45d830` + trace-v3 changes, 5,999 trace files, host AST-only:
 
-- **4,875 PASS / 419 DIVERGED / 228 PARTIAL / 477 SETUP_ONLY**, 0 crashes
-- `actions_ok=30,476`, `actions_fail=785`, `ar_mismatch=25`, `sync_bad=16`, `checks_ok=115`, `checks_fail=9`, `blocked_steps=492`, `resyncs=1,282`
-- Rust corpus: `6,532 passed, 0 failed` (full gate green after Stage 1 hooks)
-- Prior baseline (`report_r4c_misc`): 4,668 PASS / 326 DIVERGED / 411 PARTIAL / 594 SETUP_ONLY
+- **5,116 PASS / 185 DIVERGED / 221 PARTIAL / 477 SETUP_ONLY**, 0 crashes
+- `actions_ok=29,417`, `actions_fail=264`, `ar_mismatch=16`, `sync_bad=15`, `checks_ok=117`, `checks_fail=7`, `blocked_steps=442`, `resyncs=709` (totals include `unknown.trace`, which several tests overwrite concurrently and whose content is nondeterministic; excluding it: `actions_ok=22,810`, `actions_fail=263`, `ops=23,516` unchanged vs `report_dyn2`, `resyncs=708`); `te_unsupported` reported per trace
+- vs `report_dyn2` (5,106 / 199 / 217 / 477): **DIVERGED→PASS 10** (q353 recolour x3, Chisato blade expiry, area-move expiry x2, Circle of Love surplus x4), **DIVERGED→PARTIAL 4** (wait-immunity prompt-blocked fixtures), **0 status regressions**
+- Tracked debt for v3-B: `erena_…_a_wait_immune_opponent_member_is_offered_but_not_actually_waited` (already DIVERGED) now has `CHECK 2 pending` fail — a fixture mutates `wait_immune_members` while a `SelectTarget` prompt is open, so the canonical dirty check now emits `SYNC`, and C cannot import the open prompt (`load_block` resets it) → subsequent steps are `prompt_blocked`. Fixed by P3 (paused queue/choice serialization).
+- Rust corpus: `6,531 passed, 0 failed` (full gate green after Stage 1 hooks)
+- Prior baseline (`report_trackF`): 5,068 PASS / 237 DIVERGED / 217 PARTIAL / 477 SETUP_ONLY
 
 Statuses:
 
@@ -51,6 +53,19 @@ Canonical `S` block lines (Rust `canonical_lines_of` / C `dump_live_lines`):
 - `TM <0|1> <ids>` — turn movement ledger (imported, currently excluded from equality)
 - `AH|AP|PC <ids>` — per-turn activated/appeared/paid-cost histories (imported, currently excluded from equality)
 - `REV <tokens>` — revealed cards
+- Trace-v3 hidden-state lines (emitted on every canonical block, imported
+  authoritatively on `SYNC`/`RESYNC`, excluded from S-block equality):
+  - `RC <rid>:<dest>:<n_src>[:<color>:<snap>:<shifted>...];...` — standing
+    heart-recolour conversions (`mods.heart_recolour_conversions`), `-` empty
+  - `WI T|C <rid>:<owner_seat>,...` — triggered / constant wait-immunity
+    members (`wait_immune_members`, `constant_wait_immune_members`), `-` empty
+  - `AI <rid>:<trigger>:<duration>:<created_turn>;...` — ability invalidations,
+    `-` empty
+  - `SN <seat>:<turn>:<total_hearts8>:<surplus8>:<score>:<success>:<notes>:<n_lives>[:<rid>:<score>:<passed>:<req8>:<fill8>...];...`
+    — performance snapshots (per-colour surplus, total hearts, live verdicts),
+    `-` empty
+  - `TE <effect_type>|<duration>|<target_seat>|<data_kind>|<payload>;...` —
+    temporary-effect revert ledger (`temporary_effects`), `-` empty
 - `PH <display phase> <turn>` and `FA <0|1>`
 - `PD <choice_type>:<count>` and `PF <filtered indices csv>` — pending prompt summary
 

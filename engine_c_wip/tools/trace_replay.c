@@ -87,6 +87,7 @@ typedef struct {
     int prompt_blocked;
     int resyncs;
     int load_missing;
+    int te_unsupported;
     int diffs_printed;
 } Tr2Stats;
 
@@ -240,6 +241,287 @@ static void import_cl_line(GameState *g, const char *tag, const char *s) {
             }
         }
         q = strtok(NULL, ",");
+    }
+}
+
+/* ---- Trace-v3 hidden-ledger import helpers ------------------------------
+ * Rust emits these on every canonical block; C imports them authoritatively
+ * on SYNC/RESYNC (clearing its own copy first) and excludes them from S-block
+ * equality in normalize_line. All card ids are rust_ids mapped through
+ * c_of_rust, which pass 1 (Z/ST/U/REV) has already populated. */
+static int tr_rid_to_cid(int rid) {
+    if (rid < 0 || rid >= TR2_MAX_RUST_ID) return -1;
+    int cid = c_of_rust[rid];
+    if (cid < 0 || cid >= RB_MAX_CARD_IDS) return -1;
+    return cid;
+}
+
+/* RC — standing heart-recolour conversions (Q353):
+ * <rid>:<dest>:<n_src>[:<color>:<snap>:<shifted>...];...  or "-". */
+static void import_rc_line(GameState *g, const char *s) {
+    rb_mods_clear_recolour(&g->mods);
+    if (!s || !*s || !strcmp(s, "-")) return;
+    char buf[TR2_LINE];
+    snprintf(buf, sizeof buf, "%s", s);
+    char *ent = buf;
+    while (ent && *ent) {
+        char *semi = strchr(ent, ';');
+        if (semi) *semi = 0;
+        int rid = -1, dest = -1, nsrc = 0;
+        if (sscanf(ent, "%d:%d:%d", &rid, &dest, &nsrc) == 3) {
+            int cid = tr_rid_to_cid(rid);
+            if (cid >= 0) {
+                RbHeartRecolour *conv = rb_mods_add_recolour(&g->mods, cid, dest);
+                const char *p = ent;
+                for (int k = 0; k < 3 && p; k++) {
+                    const char *c = strchr(p, ':');
+                    p = c ? c + 1 : NULL;
+                }
+                for (int i = 0; i < nsrc && p && *p; i++) {
+                    int col = 0, snap = 0, shifted = 0;
+                    if (sscanf(p, "%d:%d:%d", &col, &snap, &shifted) != 3) break;
+                    if (conv && rb_mods_recolour_add_src(conv, col, snap) && conv->n_src > 0)
+                        conv->src[conv->n_src - 1].shifted = (int16_t)shifted;
+                    const char *c1 = strchr(p, ':');
+                    const char *c2 = c1 ? strchr(c1 + 1, ':') : NULL;
+                    const char *c3 = c2 ? strchr(c2 + 1, ':') : NULL;
+                    p = c3 ? c3 + 1 : NULL;
+                }
+            }
+        }
+        ent = semi ? semi + 1 : NULL;
+    }
+}
+
+/* Rust's AbilityTrigger::canonical_key() English vocabulary -> the wire token
+ * C's rb_trigger_is/trigger_text_matches actually match against (rabuka.h
+ * RB_TSTR_*). Without this, an imported "live_start" invalidation never
+ * matched the C check for "ライブ開始時" and silenced abilities fired anyway. */
+static const char *tr_trigger_wire_token(const char *key) {
+    if (!strcmp(key, "activation")) return RB_TSTR_ACTIVATION;
+    if (!strcmp(key, "auto")) return RB_TSTR_AUTO;
+    if (!strcmp(key, "constant")) return RB_TSTR_CONSTANT;
+    if (!strcmp(key, "debut")) return RB_TSTR_DEBUT;
+    if (!strcmp(key, "live_start")) return RB_TSTR_LIVE_START;
+    if (!strcmp(key, "live_success")) return RB_TSTR_LIVE_SUCCESS;
+    return key;
+}
+
+/* AI — ability invalidations: <rid>:<trigger>:<duration>:<created_turn>;... */
+static void import_ai_line(GameState *g, const char *s, int first) {
+    if (first) g->n_ability_invalidations = 0;
+    if (!s || !*s || !strcmp(s, "-")) return;
+    char buf[TR2_LINE];
+    snprintf(buf, sizeof buf, "%s", s);
+    char *ent = buf;
+    while (ent && *ent) {
+        char *semi = strchr(ent, ';');
+        if (semi) *semi = 0;
+        char *c1 = strchr(ent, ':');
+        char *c2 = c1 ? strchr(c1 + 1, ':') : NULL;
+        char *c3 = c2 ? strchr(c2 + 1, ':') : NULL;
+        if (c1 && c2 && c3) {
+            *c1 = *c2 = *c3 = 0;
+            int cid = tr_rid_to_cid(atoi(ent));
+            if (cid >= 0) {
+                RbAbilityInvalidation *e = rb_ability_invalidation_new(g);
+                if (e) {
+                    e->card_id = cid;
+                    snprintf(e->trigger, sizeof e->trigger, "%s",
+                             tr_trigger_wire_token(c1 + 1));
+                    snprintf(e->duration, sizeof e->duration, "%s", c2 + 1);
+                    e->created_turn = atoi(c3 + 1);
+                }
+            }
+        }
+        ent = semi ? semi + 1 : NULL;
+    }
+}
+
+/* SN — performance snapshots:
+ * <seat>:<turn>:<th8>:<surplus8>:<score>:<success>:<notes>:<n_lives>
+ *   [: <rid>,<score>,<passed>,<req8>,<fill8> ...]  ;  ...   or "-". */
+static void import_sn_line(GameState *g, const char *s, int first, int skip) {
+    /* `skip` = snapshots C already produced itself in traced actions and kept
+     * across this SYNC (preserve_live_history). Rust's snapshot at a mid-live
+     * SYNC still carries pre-verdict lives[].passed/success (finalized later in
+     * the live-result phase), while C's own snapshot ring already holds the
+     * verdict its live flow consumes; overwriting it would flip a won live to
+     * a loss. Only entries beyond C's own ring are fixture-injected snapshots
+     * C cannot derive, so import those. */
+    if (first) g->n_snapshots = skip;
+    if (!s || !*s || !strcmp(s, "-")) return;
+    char buf[TR2_LINE];
+    snprintf(buf, sizeof buf, "%s", s);
+    char *ent = buf;
+    int idx = 0;
+    while (ent && *ent) {
+        char *semi = strchr(ent, ';');
+        if (semi) *semi = 0;
+        if (idx++ < skip) {
+            ent = semi ? semi + 1 : NULL;
+            continue;
+        }
+        char *f[64];
+        int nf = 0;
+        char *p = ent;
+        while (p && nf < 64) {
+            f[nf++] = p;
+            char *c = strchr(p, ':');
+            if (c) { *c = 0; p = c + 1; } else p = NULL;
+        }
+        if (nf >= 8) {
+            int seat = atoi(f[0]);
+            int turn = atoi(f[1]);
+            int th[8] = {0}, su[8] = {0};
+            parse_int_csv(f[2], th, 8);
+            parse_int_csv(f[3], su, 8);
+            int score = atoi(f[4]);
+            int success = atoi(f[5]);
+            int notes = atoi(f[6]);
+            int nl = atoi(f[7]);
+            if (nl < 0) nl = 0;
+            if (nl > RB_MAX_LIVE_CARDS) nl = RB_MAX_LIVE_CARDS;
+            if (nf >= 8 + nl * 5 && rb_gsc_snapshot_reserve(g, g->n_snapshots + 1)) {
+                RbLiveSnapshot *sn = &g->snapshots[g->n_snapshots++];
+                memset(sn, 0, sizeof *sn);
+                sn->player = (int8_t)seat;
+                sn->turn = (uint8_t)turn;
+                int sum = 0;
+                for (int c = 0; c < 8; c++) {
+                    sn->total_hearts[c] = (uint8_t)th[c];
+                    sn->surplus_per_color[c] = (int16_t)su[c];
+                    sum += su[c];
+                }
+                sn->surplus_hearts = (int16_t)sum;
+                sn->total_score = (uint8_t)score;
+                sn->success = (uint8_t)success;
+                sn->note_icons = (int16_t)notes;
+                sn->n_lives = (uint8_t)nl;
+                for (int i = 0; i < nl; i++) {
+                    int cid = tr_rid_to_cid(atoi(f[8 + i * 5]));
+                    sn->lives[i] = (int16_t)(cid >= 0 ? cid : -1);
+                    sn->live_score_detail[i] = (uint8_t)atoi(f[8 + i * 5 + 1]);
+                    sn->live_passed[i] = (uint8_t)atoi(f[8 + i * 5 + 2]);
+                    int req[8] = {0}, fill[8] = {0};
+                    parse_int_csv(f[8 + i * 5 + 3], req, 8);
+                    parse_int_csv(f[8 + i * 5 + 4], fill, 8);
+                    for (int c = 0; c < 8; c++) {
+                        sn->live_required[i][c] = (uint8_t)req[c];
+                        sn->live_filled[i][c] = (uint8_t)fill[c];
+                    }
+                }
+            }
+        }
+        ent = semi ? semi + 1 : NULL;
+    }
+}
+
+typedef struct { int card_rid; int amount; int color; } TrTeItem;
+
+static int tr_parse_te_items(const char *payload, TrTeItem *out, int max) {
+    int n = 0;
+    if (!payload || !*payload || !strcmp(payload, "-")) return 0;
+    char buf[4096];
+    snprintf(buf, sizeof buf, "%s", payload);
+    char *p = buf;
+    while (p && *p && n < max) {
+        char *comma = strchr(p, ',');
+        if (comma) *comma = 0;
+        int card = -1, amt = 0, col = -1;
+        int nf = sscanf(p, "%d:%d:%d", &card, &amt, &col);
+        if (nf >= 2) {
+            out[n].card_rid = card;
+            out[n].amount = amt;
+            out[n].color = (nf >= 3) ? col : -1;
+            n++;
+        }
+        p = comma ? comma + 1 : NULL;
+    }
+    return n;
+}
+
+static void tr_push_te(GameState *g, int card_cid, int dur, int blade, int score,
+                       int cost, int heart_col, int heart_amt, int revert_kind,
+                       int prev, int prev2) {
+    RbTempEffect *te = rb_temp_effect_new(g);
+    if (!te) return;
+    te->card_id = (int16_t)card_cid;
+    te->dur = (int16_t)dur;
+    te->blade = (int16_t)blade;
+    te->score = (int16_t)score;
+    te->cost = (int16_t)cost;
+    if (heart_col >= 0 && heart_col < 8) te->heart[heart_col] = (int16_t)heart_amt;
+    te->revert_kind = (int16_t)revert_kind;
+    te->previous_value = (int16_t)prev;
+    te->previous_value2 = (int16_t)prev2;
+    te->gained_card_id = -1;
+    te->gained_index = -1;
+}
+
+/* TE — temporary effects: <effect_type>|<duration>|<target_seat>|<kind>|<payload>;...
+ * Additive revert records map 1:1 onto C's RbTempEffect. Set/override/gained
+ * kinds are counted as unsupported rather than silently mis-mapped. */
+static void import_te_line(GameState *g, const char *s, Tr2Stats *st) {
+    g->n_temp_effects = 0;
+    if (!s || !*s || !strcmp(s, "-")) return;
+    char buf[TR2_LINE];
+    snprintf(buf, sizeof buf, "%s", s);
+    char *ent = buf;
+    while (ent && *ent) {
+        char *semi = strchr(ent, ';');
+        if (semi) *semi = 0;
+        char *f[5] = {0};
+        char *p = ent;
+        for (int i = 0; i < 4 && p; i++) {
+            f[i] = p;
+            char *bar = strchr(p, '|');
+            if (bar) { *bar = 0; p = bar + 1; } else p = NULL;
+        }
+        if (p) f[4] = p;
+        if (f[0] && f[1] && f[2] && f[3] && f[4]) {
+            const char *etype = f[0];
+            int dur = rb_parse_duration(f[1]);
+            int tseat = atoi(f[2]);
+            const char *kind = f[3];
+            const char *payload = f[4];
+            int is_gain_blade = !strncmp(etype, "gain_blade", 10);
+            int is_gain_heart = !strncmp(etype, "gain_heart", 10);
+            int is_mod_cost = !strcmp(etype, "modify_cost");
+            int is_mod_score = !strncmp(etype, "modify_score_", 13) &&
+                               strcmp(etype, "modify_score_set") != 0;
+            if (!strcmp(etype, "grant_blade_heart")) {
+                tr_push_te(g, -1, dur, 0, 0, 0, -1, 0, RB_REVERT_ORANGE_GRANT, tseat, 0);
+            } else if (is_gain_blade || is_gain_heart || is_mod_cost || is_mod_score) {
+                if (!strcmp(kind, "all")) {
+                    if (st) st->te_unsupported++;
+                } else {
+                    TrTeItem items[16];
+                    int ni = tr_parse_te_items(payload, items, 16);
+                    for (int i = 0; i < ni; i++) {
+                        int cid = tr_rid_to_cid(items[i].card_rid);
+                        if (cid < 0) continue;
+                        int col = items[i].color;
+                        if (is_gain_heart && (col < 0 || col >= 8)) col = 1; /* heart01 */
+                        if (is_gain_blade)
+                            tr_push_te(g, cid, dur, items[i].amount, 0, 0, -1, 0,
+                                       RB_REVERT_NONE, 0, 0);
+                        else if (is_gain_heart)
+                            tr_push_te(g, cid, dur, 0, 0, 0, col, items[i].amount,
+                                       RB_REVERT_NONE, 0, 0);
+                        else if (is_mod_cost)
+                            tr_push_te(g, cid, dur, 0, 0, items[i].amount, -1, 0,
+                                       RB_REVERT_NONE, 0, 0);
+                        else
+                            tr_push_te(g, cid, dur, 0, items[i].amount, 0, -1, 0,
+                                       RB_REVERT_NONE, 0, 0);
+                    }
+                }
+            } else if (st) {
+                st->te_unsupported++;
+            }
+        }
+        ent = semi ? semi + 1 : NULL;
     }
 }
 
@@ -510,6 +792,9 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
 
     /* Pass 2: orientations and modifiers (mods were zeroed by test_game_new,
      * and M lines carry absolute totals). */
+    int wi_imp_ids[128], wi_imp_owner[128], n_wi_imp = 0;
+    int wi_from_block = 0, ai_seen = 0, sn_seen = 0, te_seen = 0;
+    int sn_skip = preserve_live_history ? n_snap_save : 0;
     for (int i = 0; i < n; i++) {
         char buf[TR2_LINE];
         snprintf(buf, sizeof buf, "%s", lines[i]);
@@ -687,11 +972,46 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
                 else if (!strcmp(tok[0], "PC") && g->n_cards_paid_cost_this_turn < RB_MAX_ZONE)
                     g->cards_paid_cost_this_turn[g->n_cards_paid_cost_this_turn++] = cid;
             }
+        } else if (!strcmp(tok[0], "RC") && nt >= 2) {
+            import_rc_line(g, tok[1]);
+        } else if (!strcmp(tok[0], "WI") && nt >= 3) {
+            /* Wait-immunity members: tok[1] = T (triggered) | C (constant),
+               tok[2] = rid:seat,... or "-". */
+            wi_from_block = 1;
+            int is_const = !strcmp(tok[1], "C");
+            if (strcmp(tok[2], "-")) {
+                char wbuf[4096];
+                snprintf(wbuf, sizeof wbuf, "%s", tok[2]);
+                char *q = strtok(wbuf, ",");
+                while (q && n_wi_imp < 128) {
+                    int rid = -1, seat = -1;
+                    if (sscanf(q, "%d:%d", &rid, &seat) == 2) {
+                        int cid = tr_rid_to_cid(rid);
+                        if (cid >= 0 && seat >= 0 && seat <= 1) {
+                            wi_imp_ids[n_wi_imp] = cid;
+                            wi_imp_owner[n_wi_imp] = seat | (is_const ? 0x100 : 0);
+                            n_wi_imp++;
+                        }
+                    }
+                    q = strtok(NULL, ",");
+                }
+            }
+        } else if (!strcmp(tok[0], "AI") && nt >= 2) {
+            import_ai_line(g, tok[1], !ai_seen);
+            ai_seen = 1;
+        } else if (!strcmp(tok[0], "SN") && nt >= 2) {
+            import_sn_line(g, tok[1], !sn_seen, sn_skip);
+            sn_seen = 1;
+        } else if (!strcmp(tok[0], "TE") && nt >= 2) {
+            import_te_line(g, tok[1], st);
+            te_seen = 1;
         }
     }
-    if (n_temp_save > 0 && preserve_live_history) {
-        /* Pointer already reattached above; kept for card-id remapping if any
-           future trace block carries temp effects. */
+    if (!te_seen && n_temp_save > 0 && preserve_live_history) {
+        /* Legacy traces without a TE line: keep C's saved ledger. With TE the
+         * block is authoritative (import_te_line rebuilt the count from 0), so
+         * resurrecting the saved count would retain effects Rust already
+         * reverted. */
         g->n_temp_effects = n_temp_save;
     }
     if (n_use_save > 0) {
@@ -708,8 +1028,12 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
     }
     free(use_rid); free(use_abidx); free(use_cnt);
     /* Restore wait immunity AFTER the canonical block has been imported, so
-     * the staged-member check sees the block's actual stage layout. */
-    if (n_wi > 0) {
+     * the staged-member check sees the block's actual stage layout. A trace-v3
+     * block carries the authoritative WI lines; the saved C copy is only the
+     * fallback for older traces without them. */
+    if (wi_from_block) {
+        rb_rules_wait_immune_restore(g, wi_imp_ids, wi_imp_owner, n_wi_imp);
+    } else if (n_wi > 0) {
         for (int i = 0; i < n_wi; i++) {
             int rid = wi_ids[i];
             wi_ids[i] = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
@@ -739,7 +1063,10 @@ static void normalize_line(const char *src, char *dst, size_t cap, int drop_pd) 
         !strncmp(src, "PC ", 3) || !strncmp(src, "TS ", 3) ||
         !strncmp(src, "RS ", 3) || !strncmp(src, "YC ", 3) ||
         !strncmp(src, "DR ", 3) || !strncmp(src, "RM ", 3) ||
-        !strncmp(src, "RV ", 3) || !strncmp(src, "SU ", 3)) { dst[0] = 0; return; }
+        !strncmp(src, "RV ", 3) || !strncmp(src, "SU ", 3) ||
+        !strncmp(src, "RC ", 3) || !strncmp(src, "WI ", 3) ||
+        !strncmp(src, "AI ", 3) || !strncmp(src, "SN ", 3) ||
+        !strncmp(src, "TE ", 3)) { dst[0] = 0; return; }
     if (drop_pd && (!strncmp(src, "PD", 2) || !strncmp(src, "PF", 2))) { dst[0] = 0; return; }
     size_t w = 0;
     int is_zone = (!strncmp(src, "Z ", 2) || !strncmp(src, "ST ", 3) ||
@@ -1516,6 +1843,10 @@ static void run_trace_file(const char *path, int resync) {
                 load_block(&tg, blk, nb, &st, 1);
                 compare_s_block(&tg, blk, nb, 1, 0, &st);
                 prompt_missing = !prompt_matches_live(&tg, blk, nb);
+                if (getenv("RB_LIVE_TRACE")) {
+                    char lv[256]; tr2_pd_body(&tg, lv, sizeof lv);
+                    fprintf(stderr, "[SYNC-PROMPT] line=%d missing=%d live=%s\n", i + 1, prompt_missing, lv);
+                }
                 sync_next_block = 0;
                 expect_block = 0;
                 poison_since_s = 0;
@@ -1528,6 +1859,10 @@ static void run_trace_file(const char *path, int resync) {
                     /* Rust's prompt came from an untraced fixture action imported
                      * via SYNC; C has no matching open prompt to answer. Count
                      * honestly as blocked (PARTIAL), never as C pass or C fail. */
+                    if (getenv("RB_LIVE_TRACE")) {
+                        char lv[256]; tr2_pd_body(&tg, lv, sizeof lv);
+                        fprintf(stderr, "[BLOCKED-PROMPT] line=%d after=%s live=%s\n", i + 1, last_a, lv);
+                    }
                     st.blocked_steps++;
                     st.prompt_blocked++;
                     if (resync) { load_block(&tg, blk, nb, &st, 0); st.resyncs++; prompt_missing = !prompt_matches_live(&tg, blk, nb); }
@@ -1609,9 +1944,9 @@ static void run_trace_file(const char *path, int resync) {
     else status = "PASS";
 
     printf("RESULT\t%s\t%s\tactions_ok=%d actions_fail=%d ar_mismatch=%d sync_ok=%d sync_bad=%d "
-           "checks_ok=%d checks_fail=%d ops=%d ops_skipped=%d blocked_steps=%d resyncs=%d load_missing=%d prompt_blocked=%d\n",
+           "checks_ok=%d checks_fail=%d ops=%d ops_skipped=%d blocked_steps=%d resyncs=%d load_missing=%d prompt_blocked=%d te_unsupported=%d\n",
            path, status, st.actions_ok, st.actions_fail, st.ar_mismatch, st.sync_ok, st.sync_bad,
-           st.checks_ok, st.checks_fail, st.ops, st.ops_skipped, st.blocked_steps, st.resyncs, st.load_missing, st.prompt_blocked);
+           st.checks_ok, st.checks_fail, st.ops, st.ops_skipped, st.blocked_steps, st.resyncs, st.load_missing, st.prompt_blocked, st.te_unsupported);
     fflush(stdout);
 }
 
