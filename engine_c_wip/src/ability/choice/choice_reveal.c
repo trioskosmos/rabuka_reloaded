@@ -176,9 +176,12 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
            noted at the empty-reveal exit below. */
         snprintf(ch.description, sizeof(ch.description),
                  "Select %d more card(s) from hand%s", remaining, blind ? " (blind)" : "");
-        for (int i = 0; i < n_acc && i < RB_MAX_ZONE; i++)
-            ch.filtered_indices[i] = acc[i];
-        ch.n_filtered_indices = n_acc;
+        /* Rust select_card.rs rebuilds the re-prompt with `.filtered_indices` unset:
+           the accumulated picks live in `selection.cards` (the C resolver's
+           reveal_picked vec) and the timer positions the player names next are
+           RAW hand positions, not the earlier picks. Writing the accumulator
+           into filtered_indices emitted a spurious PF line and made the offered
+           set collapse onto already-picked cards (umi PR-014 5-card hand). */
         g->queue.pending = ch;
         g->queue.has_pending = 1;
         g->queue.state = RB_QUEUE_AWAITING_CHOICE;

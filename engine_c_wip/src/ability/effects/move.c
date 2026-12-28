@@ -992,9 +992,48 @@ static void move_build_standard_zone_filter(GameState *g, const char *zone_name,
     if (nho) strncpy(f->need_heart_operator, nho, sizeof f->need_heart_operator - 1);
     const char *nhc = e ? rbe_need_heart_color_str(e) : NULL;
     if (nhc) strncpy(f->need_heart_color, nhc, sizeof f->need_heart_color - 1);
+    /* source.rs:1292-1293 (filter_from_parts_full + heart_colors assignment):
+       Rust copies the effect's heart_colors/require_all_heart_colors/
+       heart_color_count into the standard-zone filter. The C builder omitted
+       them, so 「heart03 を含む member_card」 (bp6-005's two sequential picks)
+       offered a member with no heart03 at all (PF 0,2,3,4 vs 0,3,4). */
+    {
+        const char *hcs = e ? rbe_heart_colors_str(e) : NULL;
+        if (e && e->filter_heart_colors.n > 0) {
+            for (int i = 0; i < e->filter_heart_colors.n && f->n_heart_colors < 8; i++) {
+                const char *hc = rb_get_string(e->filter_heart_colors.idx[i]);
+                if (hc && *hc) {
+                    strncpy(f->heart_colors[f->n_heart_colors], hc,
+                            sizeof f->heart_colors[0] - 1);
+                    f->n_heart_colors++;
+                }
+            }
+        } else if (hcs && *hcs) {
+            const char *cursor = hcs;
+            while (*cursor && f->n_heart_colors < 8) {
+                while (*cursor == ',' || *cursor == ' ' || *cursor == '[' ||
+                       *cursor == ']' || *cursor == '"') cursor++;
+                const char *start = cursor;
+                while (*cursor && *cursor != ',' && *cursor != ']' &&
+                       *cursor != ' ') cursor++;
+                size_t len = (size_t)(cursor - start);
+                if (len && len < sizeof f->heart_colors[0]) {
+                    memcpy(f->heart_colors[f->n_heart_colors], start, len);
+                    f->heart_colors[f->n_heart_colors][len] = 0;
+                    f->n_heart_colors++;
+                }
+            }
+        }
+        if (e) {
+            f->require_all_heart_colors = rbe_require_all_heart_colors_int(e) != 0;
+            int hcc = rbe_heart_color_count_u8(e);
+            if (hcc >= 0) f->heart_color_count = hcc;
+        }
+    }
     f->has_filter = f->card_type[0] || f->has_group || f->has_cost_limit || f->has_cost_total ||
                     f->has_characters || f->has_exclude_characters || f->ability_filter[0] ||
-                    f->n_name_fragments || f->has_need_heart_total || f->need_heart_color[0];
+                    f->n_name_fragments || f->has_need_heart_total || f->need_heart_color[0] ||
+                    f->n_heart_colors || f->heart_color_count > 0;
 }
 
 /* ── move_exclude_stage_groups ─────────────────────────────────────────────

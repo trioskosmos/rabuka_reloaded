@@ -510,6 +510,33 @@ static int choice_filter_discard_by_budget(RbAbilityResolver *self, GameState *g
     return out_n;
 }
 
+/* stage_discard.rs:734-790: the partial-pick re-prompt's candidate list stays
+ * within the ORIGINAL prompt's matching set. Rust snapshots matching_ids from
+ * ctx.filtered_indices BEFORE the move and then retains only post-move
+ * waitroom positions whose card id is in that snapshot; the C's
+ * filter_discard_by_budget-only list re-offered every remaining waitroom card
+ * (HS-bp2-002 offered pricey/live as PF 0,1,2 instead of PF 2; bp6-005 added a
+ * non-matching index too). */
+static int choice_filter_reprompt_by_matching(GameState *g, int seat,
+                                              const int *matching_ids, int n_matching,
+                                              int had_filter, int *out, int out_n)
+{
+    if (!had_filter) return out_n;
+    int ids[RB_MAX_ZONE];
+    int n = rb_zone_cards(g, seat, "waitroom", ids, RB_MAX_ZONE);
+    int w = 0;
+    for (int i = 0; i < out_n; i++) {
+        int idx = out[i];
+        if (idx < 0 || idx >= n) continue;
+        int cid = ids[idx];
+        int keep = 0;
+        for (int j = 0; j < n_matching; j++)
+            if (matching_ids[j] == cid) { keep = 1; break; }
+        if (keep) out[w++] = idx;
+    }
+    return w;
+}
+
 /* ── handle_discard_selection (choice.rs:2331) — faithful ──
    is_select_action = collect IDs into selected_cards and reprompt;
    otherwise move from discard/waitroom to dst with budget filtering and
@@ -642,6 +669,14 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
         int ids[RB_MAX_ZONE];
 #endif
         int n = rb_zone_cards(g, seat, "waitroom", ids, RB_MAX_ZONE);
+        int matching_ids[RB_MAX_ZONE];
+        int n_matching_ids = 0;
+        if (ctx.n_filtered_indices > 0) {
+            for (int i = 0; i < ctx.n_filtered_indices && i < RB_MAX_ZONE; i++) {
+                int fi = ctx.filtered_indices[i];
+                if (fi >= 0 && fi < n) matching_ids[n_matching_ids++] = ids[fi];
+            }
+        }
 
         /* choice.rs:2401-2431 — an empty pick must NEVER satisfy a MANDATORY
          * selection: re-offer the SAME choice (count, filters, seat and budget
@@ -740,6 +775,9 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
                     int rem = -1;
                     int out_n = choice_filter_discard_by_budget(self, g, seat,
                                     ctx.cost_total, ctx.cost_total_op, out, RB_MAX_ZONE, &rem);
+                    out_n = choice_filter_reprompt_by_matching(g, seat, matching_ids,
+                                    n_matching_ids, ctx.n_filtered_indices > 0,
+                                    out, out_n);
                     if (out_n > 0 || allow_skip) {
 #ifdef RB_PROFILE_TIGHT
                         RB_TIGHT_HEAP_ARRAY(char, en, 96);
@@ -770,6 +808,9 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
                 int rem = -1;
                 int out_n = choice_filter_discard_by_budget(self, g, seat,
                                 ctx.cost_total, ctx.cost_total_op, out, RB_MAX_ZONE, &rem);
+                out_n = choice_filter_reprompt_by_matching(g, seat, matching_ids,
+                                n_matching_ids, ctx.n_filtered_indices > 0,
+                                out, out_n);
 #ifdef RB_PROFILE_TIGHT
                 RB_TIGHT_HEAP_ARRAY(char, en, 96);
                 if (!en) return;

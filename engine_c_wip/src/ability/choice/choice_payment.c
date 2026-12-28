@@ -233,6 +233,17 @@ void choice_hand_cost_destination(GameState *g, const RbChoice *ch,
             }
         }
     }
+    if (!out[0] && rb_resolver_resume_host(g) >= 0 && g->activation_keepalive_valid &&
+        g->activation_keepalive.cost) {
+        const AbilityEffect *m = choice_cost_hand_prompt_node(
+            g->activation_keepalive.cost, ch, 0);
+        if (m) {
+            const char *d = (rb_effect_dest_str(m) && rb_effect_dest_str(m)[0])
+                                ? rb_effect_dest_str(m) : "waitroom";
+            strncpy(out, d, (size_t)outlen - 1);
+            out[outlen - 1] = '\0';
+        }
+    }
     if (!out[0] && rb_resolver_resume_host(g) >= 0) {
         int host = rb_resolver_resume_host(g);
         int n = rb_card_num_abilities((uint32_t)host);
@@ -317,6 +328,29 @@ int rb_queue_cost_action_for_choice(GameState *g, const RbChoice *ch,
             }
         }
     }
+    /* Inline activation (rb_activate_card_ex) resolves the cost+effect wrapper
+       without pushing a queue entry, exactly like the inline 登場 loop. Rust's
+       handle_select_card routes a hand cost on `gs.entry_cost().is_some()`
+       (choice/select_card.rs) and every Rust resolution owns an entry, so the
+       C must reconstruct the cost node from the activation keepalive or the
+       cost prompt falls through to plain effect selection: PR-004's discard-2
+       cost was held as a selection and never moved card-by-card. */
+    {
+        int cur = g->queue.cur;
+        int eff_started = (cur >= 0 && cur < g->queue.n_entries)
+                              ? g->queue.entries[cur].effect_started : 0;
+        if (!eff_started && g->activation_keepalive_valid && g->activation_keepalive.cost &&
+            ch && ch->kind == RB_CHOICE_SELECT_CARD && ch->zone[0] &&
+            !strcmp(ch->zone, "hand") &&
+            choice_cost_opens_hand_prompt(g->activation_keepalive.cost, ch, 0)) {
+            if (out_act && outlen > 0) {
+                const char *a = rb_effect_action_str(g->activation_keepalive.cost);
+                strncpy(out_act, a ? a : "", outlen - 1);
+                out_act[outlen - 1] = '\0';
+            }
+            return 1;
+        }
+    }
     int from_debut = choice_debut_cost_action(g, ch, out_act, outlen);
     if (out_from_debut) *out_from_debut = from_debut;
     return from_debut;
@@ -345,9 +379,40 @@ void choice_build_reprompt(GameState *g, int actor, const char *zone, int remain
     /* A reprompt belongs to the same answered prompt: preserve its target
        player (Rust build_reprompt clones the Choice context). Losing it made
        the opponent arm of discard_until_count re-read the activator's hand. */
-    if (g->queue.has_pending && g->queue.pending.target_player_id[0])
-        strncpy(ch.target_player_id, g->queue.pending.target_player_id,
-                sizeof(ch.target_player_id) - 1);
+    if (g->queue.has_pending) {
+        RbChoice *old = &g->queue.pending;
+        if (old->target_player_id[0])
+            strncpy(ch.target_player_id, old->target_player_id,
+                    sizeof(ch.target_player_id) - 1);
+        /* Rust build_reprompt (choice.rs:1168-1190) carries the whole
+           SelectionContext: card_type, cost_limit/op, cost_total/op, group and
+           characters. The C used to drop them here, so after a partial
+           any_number hand cost the re-prompt lost the character/type filter
+           even when its candidate list was computed correctly. */
+        if (old->card_type[0])
+            strncpy(ch.card_type, old->card_type, sizeof(ch.card_type) - 1);
+        if (old->filter_group[0])
+            strncpy(ch.filter_group, old->filter_group, sizeof(ch.filter_group) - 1);
+        if (old->cost_limit_op[0] || old->cost_limit > 0) {
+            ch.cost_limit = old->cost_limit;
+            if (old->cost_limit_op[0])
+                strncpy(ch.cost_limit_op, old->cost_limit_op,
+                        sizeof(ch.cost_limit_op) - 1);
+        }
+        if (old->cost_total_op[0] || old->cost_total > 0) {
+            ch.cost_total = old->cost_total;
+            if (old->cost_total_op[0])
+                strncpy(ch.cost_total_op, old->cost_total_op,
+                        sizeof(ch.cost_total_op) - 1);
+        }
+        if (old->n_characters > 0) {
+            int nc = old->n_characters > 16 ? 16 : old->n_characters;
+            for (int i = 0; i < nc; i++)
+                memcpy(ch.characters[i], old->characters[i],
+                       sizeof(ch.characters[i]));
+            ch.n_characters = nc;
+        }
+    }
     ch.count = remaining > 0 ? remaining : 0;
     ch.allow_skip = allow_skip;
     /* The any_number cost cap is prompt-carried (RbChoice.max_count): a

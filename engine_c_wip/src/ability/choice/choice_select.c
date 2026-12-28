@@ -1145,7 +1145,33 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                     snprintf(en,sizeof(en),"Select more card(s) from hand for cost (or skip to finish)");
                     snprintf(ja,sizeof(ja),"コストとして手札からさらに選択（スキップで終了）");
 #endif
-                    choice_build_reprompt(g, actor, "hand", 0, en, ja, 1, NULL, 0);
+                    /* Rust payment.rs:420-441 `fi`: the re-prompt offers the
+                       still-legal positions in the POST-MOVE hand
+                       (`hand_matching_indices(hand_now, validate_card, ..)`).
+                       The C passed NULL, so the prompt had no filtered list
+                       (dropped as identity) while Rust emitted the matching
+                       subset (LL-bp1-001 any_number characters cost: PF 0,1). */
+#ifdef RB_PROFILE_TIGHT
+                    RB_TIGHT_HEAP_ARRAY(int, av, RB_MAX_ZONE);
+                    if (!av) return 1;
+#else
+                    int av[RB_MAX_ZONE];
+#endif
+                    int avn = 0;
+                    {
+#ifdef RB_PROFILE_TIGHT
+                        RB_TIGHT_HEAP_ARRAY(int, hand_ids, RB_MAX_ZONE);
+                        if (!hand_ids) return 1;
+#else
+                        int hand_ids[RB_MAX_ZONE];
+#endif
+                        int hn = rb_zone_cards(g, actor, "hand", hand_ids, RB_MAX_ZONE);
+                        for (int i = 0; i < hn && avn < RB_MAX_ZONE; i++) {
+                            if (choice_discard_pick_legal(&g->queue.pending, hand_ids[i]))
+                                av[avn++] = i;
+                        }
+                    }
+                    choice_build_reprompt(g, actor, "hand", 0, en, ja, 1, av, avn);
                     return 0;
                 }
             }
