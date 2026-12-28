@@ -2448,11 +2448,9 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
 
     /* ChoiceCondition */
     if (rb_effect_action_type(cost) == RB_ACTION_CHOICE_CONDITION) {
-        /* Park the cost so the ANSWER can pay the chosen option. Rust reads it
-           back from gs.entry_cost() (target.rs pending_choice_cost_options);
-           the inline activation path has no queue entry, so the parked clone
-           is the C carrier (same keepalive purpose as the gate parks above). */
-        { cost_park(g, cost); g->cost_tx.choice_armed = 1; }
+        /* handlers.rs:1711-1733: offer only the branches payable right now, and
+           refuse payment when none is (auto abilities reach payment without the
+           activation-time validation). */
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_2D(char, opts, 8, 128);
         if (!opts) return 0;
@@ -2461,12 +2459,25 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
 #endif
         int n_opts = 0;
         for (int i = 0; i < cost->n_child && n_opts < 8; i++) {
-            if (cost->child[i] && cost->child[i]->text) {
-                strncpy(opts[n_opts], cost->child[i]->text, sizeof(opts[0]) - 1);
+            AbilityEffect *branch = cost->child[i];
+            if (!branch) continue;
+            if (!choice_cost_branch_payable(g, branch, g->activating_card, 0))
+                continue;
+            if (branch->text) {
+                strncpy(opts[n_opts], branch->text, sizeof(opts[0]) - 1);
                 opts[n_opts][sizeof(opts[0]) - 1] = '\0';
                 n_opts++;
             }
         }
+        if (n_opts == 0) {
+            RB_DEBUG_LOG("[CHOICE_COST] no payable branch — refusing payment\n");
+            return 0;
+        }
+        /* Park the cost so the ANSWER can pay the chosen option. Rust reads it
+           back from gs.entry_cost() (target.rs pending_choice_cost_options);
+           the inline activation path has no queue entry, so the parked clone
+           is the C carrier (same keepalive purpose as the gate parks above). */
+        { cost_park(g, cost); g->cost_tx.choice_armed = 1; }
         char desc[256] = "Choose cost option: ";
         for (int i = 0; i < n_opts; i++) {
             if (i > 0) strncat(desc, " OR ", sizeof(desc) - strlen(desc) - 1);
