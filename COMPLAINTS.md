@@ -780,6 +780,17 @@ Verified by search:
 behavioural divergence (a recoloured heart that should persist through the
 constant pass does not), not just a missing test.
 
+**RESOLVED (2026-12-28, verified on `985a3a5d`):** C now implements Q353 end-to-end:
+`RbMods.recolour` (`RbHeartRecolour`, `rabuka.h:499-506`) is registered in
+`state.c::rb_effect_transform_heart_colors`, shifted by the constant pass in
+`triggers.c::rb_recalc_constants` (snapshot/shifted per source colour, negative
+unshift below snapshot included), and unwound + dropped on expiry through
+`RB_REVERT_HEART_RECOLOUR` in `triggers.c::rb_check_expired_effects`. The
+`state.c` comment claiming the unwind half was missing is stale. The three
+remaining `q353` trace divergences are a **trace-v2 hidden-state gap** (the
+`mods.recolour` ledger is not exported/imported on `SYNC`, see
+`docs/DIVERGENCE_BURNDOWN_PLAN.md` §F), not a missing C implementation.
+
 ### C47 - The C port's "honest audit" overstates stubs, so its 17 is not a parity metric (L)
 
 `engine_c_wip/tools/dep_audit.py` reports:
@@ -9554,6 +9565,18 @@ resets, causing cross-trace bleed (`C_PORT_MASTER_PLAN.md §2 R3`).
 `entry.pending_actions` with ONE drain. Remaining from this complaint: raw
 sibling-tail cloning skips `pause.rs`/`post_step.rs` transforms (→ R5), stack-local
 `memset` `RbAbilityResolver` + `queue.resume_*` scratch fields (→ R3), and statics (→ R3).
+
+**Update (2026-12-28, `8ae982e6`, `0e6b98e6`, `985a3a5d`):** further continuation
+ownership landed: `RbChoice.resume_route` owns the answer route and
+`RbResolverState.session.mode` + `rb_resolver_{set_,}resume_mode` are deleted
+(`8ae982e6`); queue-level `resume_*` fields are gone from `rabuka.h` (per-entry
+`RbResolverState` owns them); resolver/queue selection, awaiting, carried and
+cond-cache lists are owned dynamic `RbI16Vec`/`RbStrVec` storage with explicit
+reset/free/move helpers and no fixed-cap `[OVERFLOW]` clamps (`0e6b98e6`), and
+`GameState.selected_cards` is an owned dynamic pool (`985a3a5d`). Still open from
+this complaint: `RbResolverState`/queue paused state is not yet serialized into
+trace v2 `SYNC` (trace contract v3 item), and `RbChoice` fixed string lists
+(`heart_options`, `characters`) remain value-copied arrays.
 
 ### C394 - Filtering is re-implemented via 26 `extra_k` string scanners and C-only tests pin a known bug (H)
 
