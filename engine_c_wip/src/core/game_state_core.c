@@ -1341,8 +1341,20 @@ void rb_game_destroy(GameState *g) {
         /* P2 step 7: resolver awaiting vectors are non-owning views of
            GameState.effect_arena roots; arena containment covers them. */
     }
-    for (int j = 0; g->queue.choice_options && j < g->queue.choice_options_n; j++)
-        ADD_CHECK(g->queue.choice_options[j]);
+    /* P2 step 9: conditional-choice options are owned by the current resolver
+       (RbResolverAwaiting.choice_options), released by rb_resolver_state_free
+       for inline_resolver and every queue entry below. */
+    {
+        const RbResolverState *rs_list[RB_QUEUE_DEPTH + 1];
+        int n_rs = 0;
+        rs_list[n_rs++] = &g->inline_resolver;
+        for (int i = 0; i < g->queue.n_entries && i < RB_QUEUE_DEPTH; i++)
+            rs_list[n_rs++] = &g->queue.entries[i].resolver;
+        for (int r = 0; r < n_rs; r++)
+            for (int j = 0; j < rs_list[r]->awaiting.choice_options_n; j++)
+                ADD_CHECK(rs_list[r]->awaiting.choice_options
+                              ? rs_list[r]->awaiting.choice_options[j] : NULL);
+    }
     for (int i = 0; i < g->n_delayed_gained_effects; i++)
         ADD_CHECK(g->delayed_gained_effects[i].effect);
     {
@@ -1431,8 +1443,8 @@ void rb_game_destroy(GameState *g) {
     rb_gained_store_free(g);
 
     /* Queue's owned deep-clone arrays (entries[].pending_actions,
-       conditional_choice_effect, pending_repeat_actions, choice_options) and
-       the queue entries' owned resolver/selection storage. */
+       conditional_choice_effect) and the queue entries' owned
+       resolver/selection storage (including awaiting.choice_options). */
     rb_queue_clear(&g->queue);
     rb_resolver_state_free(&g->inline_resolver);
     g->inline_resolver_active = 0;

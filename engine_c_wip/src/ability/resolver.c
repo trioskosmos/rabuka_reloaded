@@ -227,10 +227,17 @@ void rb_resolver_state_reset(RbResolverState *r) {
     RbEffectPtrVec pdc = r->awaiting.pending_deferred_costs;
     RbEffectPtrVec pra = r->awaiting.pending_repeat_actions;
     RbEffectPtrVec pck = r->awaiting.paused_cmd_keep;
+    AbilityEffect **copt = r->awaiting.choice_options;
+    int copt_cap = r->awaiting.choice_options_cap;
+    int copt_n = r->awaiting.choice_options_n;
     rb_strvec_clear(&names);
     rb_effectptrvec_clear(&pdc);
     rb_effectptrvec_clear(&pra);
     rb_effectptrvec_clear(&pck);
+    for (int i = 0; i < copt_n; i++)
+        if (copt && copt[i]) rb_effect_free(copt[i]);
+    if (copt && copt_cap > 0)
+        memset(copt, 0, (size_t)copt_cap * sizeof(*copt));
     memset(r, 0, sizeof(*r));
     cards.n = 0;
     moved.n = 0;
@@ -253,6 +260,10 @@ void rb_resolver_state_reset(RbResolverState *r) {
     r->awaiting.pending_deferred_costs = pdc;
     r->awaiting.pending_repeat_actions = pra;
     r->awaiting.paused_cmd_keep = pck;
+    r->awaiting.choice_options = copt;
+    r->awaiting.choice_options_n = 0;
+    r->awaiting.choice_options_cap = copt_cap;
+    r->awaiting.choice_reprompt_pending = 0;
     resolver_state_defaults(r);
 }
 
@@ -270,6 +281,14 @@ void rb_resolver_state_free(RbResolverState *r) {
     rb_effectptrvec_free(&r->awaiting.pending_deferred_costs);
     rb_effectptrvec_free(&r->awaiting.pending_repeat_actions);
     rb_effectptrvec_free(&r->awaiting.paused_cmd_keep);
+    for (int i = 0; i < r->awaiting.choice_options_n; i++)
+        if (r->awaiting.choice_options && r->awaiting.choice_options[i])
+            rb_effect_free(r->awaiting.choice_options[i]);
+    free(r->awaiting.choice_options);
+    r->awaiting.choice_options = NULL;
+    r->awaiting.choice_options_n = 0;
+    r->awaiting.choice_options_cap = 0;
+    r->awaiting.choice_reprompt_pending = 0;
     memset(r, 0, sizeof(*r));
     resolver_state_defaults(r);
 }
@@ -367,6 +386,82 @@ void rb_resolver_clear_cont(GameState *g) {
         rb_free_ability(&r->trees.cont);
         r->trees.cont_valid = 0;
     }
+}
+
+/* ── P2 step 9: resolver-owned conditional-choice options ──
+   Rust's resolver.awaiting.choice carries ConditionalChoice::Effects(opts) and
+   the reprompt flag for the whole resolution. The C keeps the same ownership
+   on RbResolverAwaiting so a nested prompt cannot clobber another resolution's
+   option list (the old queue.choice_options was shared queue scratch). */
+static const RbResolverState *resolver_ro(const GameState *g) {
+    if (!g) return NULL;
+    int cur = g->queue.cur;
+    if (cur >= 0 && cur < g->queue.n_entries)
+        return &g->queue.entries[cur].resolver;
+    return &g->inline_resolver;
+}
+int rb_resolver_choice_options_count(const GameState *g) {
+    const RbResolverState *r = resolver_ro(g);
+    return r ? r->awaiting.choice_options_n : 0;
+}
+const AbilityEffect *rb_resolver_choice_option(const GameState *g, int idx) {
+    const RbResolverState *r = resolver_ro(g);
+    if (!r || !r->awaiting.choice_options ||
+        idx < 0 || idx >= r->awaiting.choice_options_n)
+        return NULL;
+    return r->awaiting.choice_options[idx];
+}
+AbilityEffect *rb_resolver_choice_option_mut(GameState *g, int idx) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!r || !r->awaiting.choice_options ||
+        idx < 0 || idx >= r->awaiting.choice_options_n)
+        return NULL;
+    return r->awaiting.choice_options[idx];
+}
+void rb_resolver_choice_options_clear(GameState *g) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!r) return;
+    for (int i = 0; i < r->awaiting.choice_options_n; i++) {
+        if (r->awaiting.choice_options && r->awaiting.choice_options[i]) {
+            rb_effect_free(r->awaiting.choice_options[i]);
+            r->awaiting.choice_options[i] = NULL;
+        }
+    }
+    r->awaiting.choice_options_n = 0;
+    r->awaiting.choice_reprompt_pending = 0;
+}
+int rb_resolver_choice_options_build(GameState *g, const AbilityEffect *e) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!r || !e) return 0;
+    rb_resolver_choice_options_clear(g);
+    if (e->n_options <= 0) return 0;
+    if (!rb_effect_vec_reserve(&r->awaiting.choice_options,
+                               &r->awaiting.choice_options_cap, e->n_options)) {
+        fprintf(stderr, "[ALLOC_FAIL] choice_options need=%d\n", e->n_options);
+        return 0;
+    }
+    for (int i = 0; i < e->n_options; i++) {
+        r->awaiting.choice_options[i] = rb_effect_deep_clone(e->options[i]);
+        if (r->awaiting.choice_options[i]) r->awaiting.choice_options_n++;
+    }
+    return r->awaiting.choice_options_n;
+}
+void rb_resolver_choice_options_remove(GameState *g, int idx) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (!r || !r->awaiting.choice_options) return;
+    if (idx < 0 || idx >= r->awaiting.choice_options_n) return;
+    for (int i = idx; i + 1 < r->awaiting.choice_options_n; i++)
+        r->awaiting.choice_options[i] = r->awaiting.choice_options[i + 1];
+    r->awaiting.choice_options_n--;
+    r->awaiting.choice_options[r->awaiting.choice_options_n] = NULL;
+}
+int rb_resolver_choice_reprompt_pending(const GameState *g) {
+    const RbResolverState *r = resolver_ro(g);
+    return r ? r->awaiting.choice_reprompt_pending : 0;
+}
+void rb_resolver_set_choice_reprompt_pending(GameState *g, int v) {
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r) r->awaiting.choice_reprompt_pending = v ? 1 : 0;
 }
 
 int rb_resolver_look_owner(const GameState *g) {

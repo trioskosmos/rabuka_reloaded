@@ -559,7 +559,7 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
     else selbuf[0] = '\0';
     RB_DEBUG_LOG( "[DISCARD_RESULT] selected=%s n=%d count=%d reprompt=%d pz='%s' pt='%s' ptp='%s' pdesc='%s' nf=%d cl=%d clo='%s' ctot=%d ctoto='%s' grp='%s' ct='%s' route=%d\n",
             n_sel > 0 ? selbuf : "skip", n_sel,
-            g->queue.pending.count, g->queue.choice_reprompt_pending,
+            g->queue.pending.count, rb_resolver_choice_reprompt_pending(g),
             g->queue.pending.zone, g->queue.pending.target, g->queue.pending.target_player_id,
             g->queue.pending.description, g->queue.pending.n_filtered_indices,
             g->queue.pending.cost_limit, g->queue.pending.cost_limit_op,
@@ -863,40 +863,36 @@ void rb_resolver_handle_discard_selection(RbAbilityResolver *self, GameState *g,
 }
 
 void clear_choice_options(GameState *g) {
-    for (int i = 0; i < g->queue.choice_options_n; i++) {
-        if (g->queue.choice_options && g->queue.choice_options[i]) {
-            rb_effect_free(g->queue.choice_options[i]);
-            g->queue.choice_options[i] = NULL;
-        }
-    }
-    g->queue.choice_options_n = 0;
-    g->queue.choice_reprompt_pending = 0;
+    rb_resolver_choice_options_clear(g);
 }
 
 void emit_choice_reprompt(GameState *g) {
-    if (!g || g->queue.choice_options_n <= 0) return;
+    int n_opts = rb_resolver_choice_options_count(g);
+    if (!g || n_opts <= 0) return;
     int actor = choice_master_seat(g, g->active);
     rb_emit_choice(g, actor, RB_CHOICE_SELECT_TARGET, NULL, NULL,
-                   g->queue.choice_options_n, 1, "choice");
+                   n_opts, 1, "choice");
     rb_choice_set_description(&g->queue.pending, "Choose another effect, or skip to finish");
     rb_choice_set_route(&g->queue.pending, RB_ROUTE_CONDITIONAL_CHOICE);
     g->queue.state = RB_QUEUE_AWAITING_CHOICE;
     rb_resolver_store_pending_choice(g);
     RB_DEBUG_LOG( "[CHOICE_REPROMPT_STORED] pending=%d actor=%d options=%d\n",
-            rb_has_pending_choice(g), g->queue.pending.actor, g->queue.choice_options_n);
+            rb_has_pending_choice(g), g->queue.pending.actor, n_opts);
 }
 
 void rb_resolver_handle_selection_epilogue(RbAbilityResolver *self, GameState *g) {
     if (!self || !g) return;
+    int n_opts = rb_resolver_choice_options_count(g);
+    int reprompt_pending = rb_resolver_choice_reprompt_pending(g);
     RB_DEBUG_LOG( "[CHOICE_EPILOGUE] pending=%d options=%d reprompt=%d queue_actions=%d resolver_pending=%d\n",
-            rb_has_pending_choice(g), g->queue.choice_options_n, g->queue.choice_reprompt_pending,
+            rb_has_pending_choice(g), n_opts, reprompt_pending,
             rb_queue_has_pending_actions(g), self->has_pending_choice);
-    if (g->queue.choice_reprompt_pending)
+    if (reprompt_pending)
         RB_DEBUG_LOG( "[CHOICE_EPILOGUE] pending=%d options=%d\n",
-                rb_has_pending_choice(g), g->queue.choice_options_n);
-    if (g->queue.choice_reprompt_pending) {
+                rb_has_pending_choice(g), n_opts);
+    if (reprompt_pending) {
         rb_clear_pending_choice(g);
-        if (g->queue.choice_options_n > 0) {
+        if (n_opts > 0) {
             emit_choice_reprompt(g);
             return;
         }

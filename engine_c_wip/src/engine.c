@@ -169,7 +169,7 @@ void rb_mem_note_peaks(const GameState *g) {
             n_rep += g->queue.entries[i].resolver.awaiting.pending_repeat_actions.n;
         }
         peak(&s_peaks.q_deferred_costs, n_def);
-        peak(&s_peaks.q_choice_options, g->queue.choice_options_n);
+        peak(&s_peaks.q_choice_options, rb_resolver_choice_options_count(g));
         peak(&s_peaks.q_repeat_actions, n_rep);
     }
     peak(&s_peaks.pend_desc_len, (int)strlen(g->queue.pending.description));

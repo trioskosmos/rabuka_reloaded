@@ -2849,14 +2849,9 @@ static int h_choice(GameState *g, int actor, const AbilityEffect *e){
 
     int cnt   = e->count>=0 ? e->count : 1;
     int allow = e->is_optional ? 1 : 0;
-    for (int i = 0; i < g->queue.choice_options_n; i++) {
-        if (g->queue.choice_options && g->queue.choice_options[i]) {
-            rb_effect_free(g->queue.choice_options[i]);
-            g->queue.choice_options[i] = NULL;
-        }
-    }
-    g->queue.choice_options_n = 0;
-    g->queue.choice_reprompt_pending = 0;
+    /* P2 step 9: options live on the current resolver (RbResolverAwaiting);
+       clear any previous list and reprompt flag before rebuilding. */
+    rb_resolver_choice_options_clear(g);
     /* Options are stored in PRINTED order, exactly as Rust does:
        misc.rs:3738-3743 builds `ConditionalChoice::Effects(opts.to_vec())`
        from the decoded `options` slice in wire order, and choice.rs:2606-2612
@@ -2865,16 +2860,7 @@ static int h_choice(GameState *g, int actor, const AbilityEffect *e){
        (`source_index = n_options - 1 - i`), so option 0 reached the player as
        the LAST printed option and every multi-option `choice` ability resolved
        the wrong branch. */
-    if (e->n_options > 0 &&
-        rb_effect_vec_reserve(&g->queue.choice_options,
-                              &g->queue.choice_options_cap, e->n_options)) {
-        for (int i = 0; i < e->n_options; i++) {
-            g->queue.choice_options[i] = rb_effect_deep_clone(e->options[i]);
-            if (g->queue.choice_options[i]) g->queue.choice_options_n++;
-        }
-    } else if (e->n_options > 0) {
-        fprintf(stderr, "[ALLOC_FAIL] choice_options need=%d\n", e->n_options);
-    }
+    rb_resolver_choice_options_build(g, e);
 
     /* Propagate parent choice's group_names to each child option (unless options
        define their own groups). */
@@ -2895,19 +2881,22 @@ static int h_choice(GameState *g, int actor, const AbilityEffect *e){
         !options_have_own_groups &&
         !((e->per_unit > 0) || rbe_per_unit_bool(e));
     if (propagate_group) {
-        for (int i = 0; i < g->queue.choice_options_n; i++) {
-            AbilityEffect *opt = g->queue.choice_options[i];
+        int n_opts = rb_resolver_choice_options_count(g);
+        for (int i = 0; i < n_opts; i++) {
+            AbilityEffect *opt = rb_resolver_choice_option_mut(g, i);
             if (!opt || rbe_group_names_str(opt)) continue;
             rbe_group_names_set(opt, group_names);
         }
     }
-    g->queue.choice_reprompt_pending = e->alternative_condition &&
+    rb_resolver_set_choice_reprompt_pending(g,
+        e->alternative_condition &&
         alternative_count_type && !strcmp(alternative_count_type,"any_number") &&
-        rb_eval_condition_for_host(g, actor, rb_resolver_resume_host(g), e->alternative_condition);
+        rb_eval_condition_for_host(g, actor, rb_resolver_resume_host(g), e->alternative_condition));
     char choice_debug[128];
     snprintf(choice_debug, sizeof(choice_debug),
              "[CHOICE_C] options=%d any_number=%d pending_options=%d",
-             e->n_options, g->queue.choice_reprompt_pending, g->queue.choice_options_n);
+             e->n_options, rb_resolver_choice_reprompt_pending(g),
+             rb_resolver_choice_options_count(g));
     rb_log_push_verdict(choice_debug, "debug", 1);
     RB_DEBUG_LOG( "%s\n", choice_debug);
 

@@ -18,9 +18,10 @@ void rb_queue_opponent_live_start_heart_mod(GameState *g, int actor,
                                              const AbilityEffect *effect);
 void rb_apply_pending_live_start_heart_mods(GameState *g, int pl);
 
-/* Owned pointer-vector helpers for queue continuation lists
-   (pending_repeat_actions / choice_options / pending_deferred_costs /
-   paused_cmd_keep); no fixed capacity. */
+/* Owned pointer-vector helper for the resolver continuation lists
+   (pending_repeat_actions / pending_deferred_costs / paused_cmd_keep and
+   awaiting.choice_options live on RbResolverState.awaiting; P2 steps 5-9);
+   no fixed capacity. */
 int  rb_effect_vec_reserve(AbilityEffect ***arr, int *cap, int need);
 
 /* ── Ability cost payment (engine/src/ability/cost.rs) ── */

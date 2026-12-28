@@ -342,10 +342,11 @@ static int match_target_option_count(const GameState *g, const RbChoice *ch) {
      * the real answer count; the C mirror is choice_options_n. Without this,
      * a 3-answer choice fell through to the 2-item yes/no fallback, so only
      * options 0 and 1 were offered/answered and option 2 was unreachable. */
-    if (g->queue.choice_options_n > 0 &&
+    int n_choice_opts = rb_resolver_choice_options_count(g);
+    if (n_choice_opts > 0 &&
         (ch->route == RB_ROUTE_CONDITIONAL_CHOICE ||
          (ch->target[0] && !strcmp(ch->target, "choice"))))
-        return g->queue.choice_options_n;
+        return n_choice_opts;
     if (ch->target[0] && !strcmp(ch->target, "choice_string"))
         return ch->count >= 0 ? ch->count + 1 : 1;
     if (ch->n_filtered_indices > 0) return ch->n_filtered_indices;
@@ -698,9 +699,9 @@ static int match_target_label(const GameState *g, const RbChoice *ch, int stk,
            option effects carry the exact English description Rust's
            act.display_desc_for(lang) / menu_select_detailed renders. This is
            what turns the bare "Option 0" / "Option 1" pair into real choices. */
-        if (g && g->queue.choice_options_n > 0 && i < g->queue.choice_options_n &&
-            g->queue.choice_options[i]) {
-            AbilityEffect *opt = g->queue.choice_options[i];
+        if (g && i < rb_resolver_choice_options_count(g) &&
+            rb_resolver_choice_option(g, i)) {
+            AbilityEffect *opt = (AbilityEffect *)rb_resolver_choice_option(g, i);
             char *en = rb_desc_effect_en(opt);
             const char *src = (en && en[0]) ? en : opt->text;
             if (src && src[0]) {
@@ -1070,7 +1071,7 @@ const char *rb_match_prompt(const GameState *g) {
                header is not a bare "Choice" above descriptive option rows. */
             if (ch->kind == RB_CHOICE_SELECT_TARGET &&
                 ch->target[0] && !strcmp(ch->target, "choice") &&
-                g && g->queue.choice_options_n > 0)
+                g && rb_resolver_choice_options_count(g) > 0)
                 return "Choose an effect";
             if (ch->kind == RB_CHOICE_SELECT_TARGET &&
                 ch->target[0] && !strcmp(ch->target, "choice_string"))

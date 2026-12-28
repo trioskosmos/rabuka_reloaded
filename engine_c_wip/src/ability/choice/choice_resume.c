@@ -1703,8 +1703,9 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
     if (!rb_has_pending_choice(g))
         rb_queue_reap_paused_keep(g);
     RB_DEBUG_LOG( "[CHOICE_RESUME_END] pending=%d state=%d options=%d reprompt=%d pend_act=%d\n",
-            rb_has_pending_choice(g), g->queue.state, g->queue.choice_options_n,
-            g->queue.choice_reprompt_pending, rb_queue_has_pending_actions(g));
+            rb_has_pending_choice(g), g->queue.state,
+            rb_resolver_choice_options_count(g),
+            rb_resolver_choice_reprompt_pending(g), rb_queue_has_pending_actions(g));
     if (rb_has_pending_choice(g)) {
         g->queue.state = RB_QUEUE_AWAITING_CHOICE;
     } else {

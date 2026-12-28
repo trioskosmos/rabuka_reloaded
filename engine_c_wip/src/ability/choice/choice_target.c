@@ -13,13 +13,15 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
                                                            : choice_pending_seat(g, g->active);
     if (g->queue.pending.route == RB_ROUTE_CONDITIONAL_CHOICE) {
         int idx = atoi(sel);
+        int n_opts = rb_resolver_choice_options_count(g);
+        int reprompt = rb_resolver_choice_reprompt_pending(g);
         char choice_debug[128];
         snprintf(choice_debug, sizeof(choice_debug),
                  "[CHOICE_RESULT] selected=%s available=%d reprompt=%d",
-                 sel, g->queue.choice_options_n, g->queue.choice_reprompt_pending);
+                 sel, n_opts, reprompt);
         rb_log_push_verdict(choice_debug, "debug", 1);
         RB_DEBUG_LOG( "%s\n", choice_debug);
-        if (idx < 0 || idx >= g->queue.choice_options_n) {
+        if (idx < 0 || idx >= n_opts) {
             clear_choice_options(g);
             rb_resolver_clear_choice_state(self);
             return;
@@ -30,25 +32,16 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
            2回以上選んでもよい」), so the picked option is NOT removed here. */
         extern int rb_rules_consume_choice_repeat(GameState *g);
         int per_card_repeat = rb_rules_consume_choice_repeat(g);
-        AbilityEffect *selected = g->queue.choice_options[idx];
-        if (!per_card_repeat) {
-            for (int i = idx; i + 1 < g->queue.choice_options_n; i++)
-                g->queue.choice_options[i] = g->queue.choice_options[i + 1];
-            g->queue.choice_options_n--;
-            g->queue.choice_options[g->queue.choice_options_n] = NULL;
-        }
+        AbilityEffect *selected = rb_resolver_choice_option_mut(g, idx);
+        if (!per_card_repeat) rb_resolver_choice_options_remove(g, idx);
         self->conditional_choice = idx;
         self->has_pending_choice = 0;
         rb_clear_pending_choice(g);
         if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
             g->queue.entries[g->queue.cur].effect_started = 1;
-        int reprompt = g->queue.choice_reprompt_pending;
         if (!reprompt && !per_card_repeat) {
-            for (int i = 0; i < g->queue.choice_options_n; i++) {
-                rb_effect_free(g->queue.choice_options[i]);
-                g->queue.choice_options[i] = NULL;
-            }
-            g->queue.choice_options_n = 0;
+            /* Detach the remaining options; `selected` was already removed. */
+            rb_resolver_choice_options_clear(g);
         }
         if (!selected) return;
         /* The branch belongs to the ABILITY, so 「自分」/「相手」 are relative to
@@ -97,7 +90,7 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
             /* The selected branch opened a sub-choice (e.g. 手札を1枚控え室に
                置く): when that answer resolves, the epilogue must re-offer the
                full per-card option list for the next qualifying card. */
-            if (per_card_repeat) g->queue.choice_reprompt_pending = 1;
+            if (per_card_repeat) rb_resolver_set_choice_reprompt_pending(g, 1);
             if (rb_effect_dest_str(selected))
                 rb_resolver_set_move_destination(g, rb_effect_dest_str(selected));
             { if (rbe_state_change_has(selected)) rb_resolver_set_move_state(g, rbe_state_change_str(selected)); }
@@ -115,7 +108,7 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
         if (!rb_has_pending_choice(g) && per_card_repeat) {
             /* choice/target.rs:95-106 — re-offer the FULL option list for the
                next qualifying card, once the selected branch has resolved. */
-            if (g->queue.choice_options_n > 0) {
+            if (rb_resolver_choice_options_count(g) > 0) {
                 emit_choice_reprompt(g);
             } else {
                 clear_choice_options(g);
@@ -123,7 +116,7 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
             return;
         }
         if (!rb_has_pending_choice(g) && reprompt) {
-            if (g->queue.choice_options_n > 0) {
+            if (rb_resolver_choice_options_count(g) > 0) {
                 emit_choice_reprompt(g);
             } else {
                 clear_choice_options(g);

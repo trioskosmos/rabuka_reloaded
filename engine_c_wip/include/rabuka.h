@@ -1830,6 +1830,15 @@ typedef struct RbResolverAwaiting {
     RbEffectPtrVec pending_deferred_costs;
     RbEffectPtrVec pending_repeat_actions;
     RbEffectPtrVec paused_cmd_keep;
+    /* P2 step 9: ConditionalChoice::Effects option list and the per-card
+       reprompt flag (Rust resolver.awaiting.choice), moved off RbAbilityQueue
+       so a prompt's option effects are owned by the resolution that raised it.
+       Each option is an independent deep clone freed by the resolver's
+       reset/free/move lifecycle. */
+    AbilityEffect **choice_options;
+    int            choice_options_n;
+    int            choice_options_cap;
+    int            choice_reprompt_pending;
     RbChoice discard_def_reprompt;
     int8_t   discard_def_reprompt_active;
 } RbResolverAwaiting;
@@ -2016,6 +2025,23 @@ int                rb_resolver_snapshot_requested(const struct GameState *g);
 void               rb_resolver_set_snapshot_requested(struct GameState *g, int v);
 int                rb_resolver_resume_host(const struct GameState *g);
 void               rb_resolver_set_resume_host(struct GameState *g, int host);
+/* P2 step 9: ConditionalChoice::Effects option list + per-card reprompt flag,
+   owned by the current resolution's resolver (RbResolverAwaiting). The const
+   accessors are side-effect free (safe from host/report code); the mutating
+   helpers operate on the current resolver (rb_cur_resolver). */
+int                rb_resolver_choice_options_count(const struct GameState *g);
+const AbilityEffect *rb_resolver_choice_option(const struct GameState *g, int idx);
+AbilityEffect     *rb_resolver_choice_option_mut(struct GameState *g, int idx);
+/* Deep-clone e->options[0..n_options) into the awaiting option list (clearing
+   any previous list first); returns the number of options cloned. */
+int                rb_resolver_choice_options_build(struct GameState *g,
+                                                    const AbilityEffect *e);
+/* Free every option and reset count + reprompt flag. */
+void               rb_resolver_choice_options_clear(struct GameState *g);
+/* Shift the list left past idx (no free: the caller keeps the detached option). */
+void               rb_resolver_choice_options_remove(struct GameState *g, int idx);
+int                rb_resolver_choice_reprompt_pending(const struct GameState *g);
+void               rb_resolver_set_choice_reprompt_pending(struct GameState *g, int v);
 /* Owned decoded-ability trees (P2 step 6). publish_* takes a struct copy of
    the caller's decoded Ability; the caller must zero its local copy before
    rb_free_ability so there is exactly one owner. clear_* frees immediately. */
@@ -2371,10 +2397,9 @@ typedef struct {
        that IS live is RbSelectionContext's own
        `has_pending_reprompt_choice` / `pending_reprompt_choice[16]`
        (src/ability/choice.c), a different struct. */
-    AbilityEffect **choice_options;
-    int choice_options_n;
-    int choice_options_cap;
-    int choice_reprompt_pending;
+    /* choice_options / choice_options_n / choice_options_cap /
+       choice_reprompt_pending moved into RbResolverState.awaiting (P2 step 9):
+       the option effects belong to the resolution that raised the prompt. */
     /* Move-selection continuation moved into RbResolverState.move
        (per-entry ownership) from these shared queue scratch fields. */
     /* R3d tombstone: `cancel_remaining_commands` moved to

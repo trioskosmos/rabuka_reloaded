@@ -204,31 +204,18 @@ int rb_effect_vec_reserve(AbilityEffect ***arr, int *cap, int need) {
     return 1;
 }
 
-static void queue_free_effect_vec(AbilityEffect **arr, int *n, int *cap) {
-    if (arr) {
-        for (int i = 0; i < *n; i++) {
-            if (arr[i]) rb_effect_free(arr[i]);
-        }
-        free(arr);
-    }
-    if (n) *n = 0;
-    if (cap) *cap = 0;
-}
-
 void rb_queue_clear(RbAbilityQueue *q) {
     if (!q) return;
     rb_queue_uses_free(q);
     /* P2 step 5/7: paused_cmd_keep / pending_repeat_actions /
        pending_deferred_costs are non-owning views on each entry's
        RbResolverState.awaiting; the GameState.effect_arena owns every effect
-       they point at, so rb_queue_entry_release only frees the pointer arrays. */
+       they point at, so rb_queue_entry_release only frees the pointer arrays.
+       P2 step 9: choice_options / choice_reprompt_pending also live on the
+       resolver and are freed by rb_resolver_state_free in the loop below. */
     for (int i = 0; i < RB_QUEUE_DEPTH; i++) {
         rb_queue_entry_release(&q->entries[i]);
     }
-    queue_free_effect_vec(q->choice_options, &q->choice_options_n,
-                          &q->choice_options_cap);
-    q->choice_options = NULL;
-    q->choice_reprompt_pending = 0;
     /* TOMBSTONE 2026-12-23 (RAM audit): has_pending_reprompt_choice and
        pending_reprompt_choice were deleted from RbAbilityQueue -- they were
        only zeroed here, immediately before the memset below. The live reprompt
