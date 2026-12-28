@@ -2756,6 +2756,9 @@ typedef struct RbCostTx {
     AbilityEffect *parked;      /* owned deep clone */
     int choice_armed;
     int depth;
+    /* choice_condition prompt index -> original cost->child index (filtered branches). */
+    int choice_indices[8];
+    int n_choice_indices;
 } RbCostTx;
 
 #define RB_LOOK_POOL_CAP 64

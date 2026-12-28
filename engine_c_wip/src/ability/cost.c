@@ -2458,6 +2458,7 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
         char opts[8][128];
 #endif
         int n_opts = 0;
+        g->cost_tx.n_choice_indices = 0;
         for (int i = 0; i < cost->n_child && n_opts < 8; i++) {
             AbilityEffect *branch = cost->child[i];
             if (!branch) continue;
@@ -2466,9 +2467,11 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
             if (branch->text) {
                 strncpy(opts[n_opts], branch->text, sizeof(opts[0]) - 1);
                 opts[n_opts][sizeof(opts[0]) - 1] = '\0';
+                g->cost_tx.choice_indices[n_opts] = i;
                 n_opts++;
             }
         }
+        g->cost_tx.n_choice_indices = n_opts;
         if (n_opts == 0) {
             RB_DEBUG_LOG("[CHOICE_COST] no payable branch — refusing payment\n");
             return 0;
@@ -3865,6 +3868,14 @@ int rb_cost_pay_parked_choice(GameState *g, int idx)
     if (!g || !rb_cost_parked_choice_available(g)) return 0;
     const AbilityEffect *cost = g->cost_tx.parked;
     if (idx < 0 || idx >= cost->n_child) idx = 0;
+    /* The prompt listed only payable branches; map its index back to the
+       original branch slot. */
+    if (g->cost_tx.n_choice_indices > 0 &&
+        idx < g->cost_tx.n_choice_indices &&
+        g->cost_tx.choice_indices[idx] >= 0 &&
+        g->cost_tx.choice_indices[idx] < cost->n_child)
+        idx = g->cost_tx.choice_indices[idx];
+    g->cost_tx.n_choice_indices = 0;
     int actor = rb_resolve_master_id(g);
     if (actor < 0 || actor > 1) actor = g->active;
     if (actor < 0 || actor > 1) actor = 0;
