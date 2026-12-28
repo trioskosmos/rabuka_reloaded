@@ -197,8 +197,9 @@ typedef struct AbilityEffect {
     struct AbilityEffect *child[RB_MAX_CHILD];
     struct AbilityEffect *options[RB_MAX_CHILD];
     /* R1g typed extras: one field per corpus/synthetic key (see
-       rb_effect_extras.h). The rb_effect_extra* seam in alloc.c is the ONLY
-       reader/writer; no string key/value bag remains on AbilityEffect. */
+       rb_effect_extras.h); all static-key reads/writes go through the generated
+       typed accessors. Only the dynamic wire-key decoder and debug reflection
+       still use the string seam in alloc.c. */
     RbEffectExtras extras;
     /* compound sub-effects — mirror AbilityEffect::compound (ability/types.rs).
        These are decoded from their own wire keys (primary_effect / alternative_effect
@@ -814,8 +815,6 @@ void rb_free_condition(Condition *c);
    typed fields selected by a generated key->offset descriptor table, so no
    call site changed. STR values are heap copies (rb_strdup2/rb_free); BOOL and
    INT values are int32_t with a `has` bit, formatted back on read. */
-const char *rb_effect_extra(const AbilityEffect *e, const char *key);
-int  rb_effect_has_extra(const AbilityEffect *e, const char *key);
 int  rb_effect_set_extra(AbilityEffect *e, const char *key, const char *val);
 void rb_effect_free_extras(AbilityEffect *e);
 int  rb_effect_clone_extras(const AbilityEffect *src, AbilityEffect *dst);
@@ -825,9 +824,7 @@ const char *rb_effect_extra_value_at(const AbilityEffect *e, int i);
 /* Shallow-stack-clone primitives (resolver.c cost fold, pca fold, triggers.c
    inherited wrapper, move.c filter view, literal `view` structs): a stack copy
    whose extras BORROW the original effect's strings and is never freed. */
-int  rb_effect_extra_slot(const AbilityEffect *e, const char *key);
 int  rb_effect_append_extra_borrowed(AbilityEffect *e, const char *key, const char *val);
-void rb_effect_set_extra_value_borrowed(AbilityEffect *e, int slot, const char *val);
 void rb_effect_release_extra_slot(AbilityEffect *e, int slot);
 void rb_effect_clear_extras_shallow(AbilityEffect *e);
 
