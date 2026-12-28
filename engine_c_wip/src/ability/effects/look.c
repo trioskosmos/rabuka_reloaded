@@ -566,7 +566,7 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
     /* Heart-color selection (C-port prompt shape: "pick a heart colour", not a
        card pick). Rust's execute_select_cards has no such branch, so the
        looked_at matching / clamping below deliberately does not apply here. */
-    int has_heart_color = rb_effect_has_extra_any(e, (const char *const[]){"heart_color", "heart_colors"}, 2);
+    int has_heart_color = RBE_ANY_HAS_2(e, heart_color, heart_colors);
     if (!has_heart_color) {
         /* look.rs:753-820 — keep every looked-at card, but restrict the
            selectable indices to those passing the filter, and clamp the
@@ -646,7 +646,7 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
         siblings (the gain) run after the choice resolves — NOT the card-select
         look/keep path (mode 2). */
     g->queue.selected_heart_color = -1;
-    { const char *rb_xv = rb_effect_extra_any(e, (const char *const[]){"heart_color", "heart_colors"}, 2); if (rb_effect_has_extra_any(e, (const char *const[]){"heart_color", "heart_colors"}, 2) && rb_xv) {
+    { const char *rb_xv = RBE_ANY_STR_2(e, heart_color, heart_colors); if (RBE_ANY_HAS_2(e, heart_color, heart_colors) && rb_xv) {
             int col = -1;
             if (!strcmp(rb_xv, "pink") || !strcmp(rb_xv, "heart00")) col = 0;
             else if (!strcmp(rb_xv, "red") || !strcmp(rb_xv, "heart01")) col = 1;

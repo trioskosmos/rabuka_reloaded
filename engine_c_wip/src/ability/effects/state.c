@@ -139,9 +139,9 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
     RB_DEBUG_LOG("DEBUG [EXEC_CHANGE_STATE] entry: actor=%d host_cid=%d target=%s count=%d\n", actor, host_cid, e->target ? e->target : "self", e->count);
     /* ── Read effect fields ── */
     const char *state_change = NULL;
-    { const char *rb_xv = rbe_state_change_str(e); if (rb_effect_has_extra(e, "state_change") && rb_xv) { state_change=rb_xv; } }
+    { const char *rb_xv = rbe_state_change_str(e); if (rb_xv) { state_change=rb_xv; } }
     if(!state_change)
-        { const char *rb_xv = rbe_state_str(e); if (rb_effect_has_extra(e, "state") && rb_xv) { state_change=rb_xv; } }
+        { const char *rb_xv = rbe_state_str(e); if (rb_xv) { state_change=rb_xv; } }
     if(!state_change) state_change = "wait";
 
     const char *target = (e->target && *e->target) ? e->target : "self";
@@ -153,7 +153,7 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
 
     const char *card_type_filter = e->card_type_field[0] ? e->card_type_field : NULL;
     if(!card_type_filter)
-        { const char *rb_xv = rbe_card_type_str(e); if (rb_effect_has_extra(e, "card_type") && rb_xv) { card_type_filter=rb_xv; } }
+        { const char *rb_xv = rbe_card_type_str(e); if (rb_xv) { card_type_filter=rb_xv; } }
 
     const char *grp = NULL; s_has_group(e, &grp);
     const char *chars = NULL; s_has_chars(e, &chars);
@@ -165,7 +165,7 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
     int cost_limit = -1;
     if (rbe_cost_limit_has(e)) cost_limit = rbe_cost_limit_int(e);
     const char *cost_limit_op = NULL;
-    { const char *rb_xv = rbe_cost_limit_operator_str(e); if (rb_effect_has_extra(e, "cost_limit_operator") && rb_xv) cost_limit_op = rb_xv; }
+    { const char *rb_xv = rbe_cost_limit_operator_str(e); if (rb_xv) cost_limit_op = rb_xv; }
 
     /* cost_from_revealed — if set, cost_limit comes from first revealed card */
     if(s_eff_extra_true(e, "cost_from_revealed")){
@@ -893,9 +893,9 @@ candidates_ready:
 void rb_effect_energy_placement(GameState *g, int actor, AbilityEffect *e){
     RB_DEBUG_LOG("DEBUG [ENERGY_PLACEMENT] actor=%d target=%s count=%d\n", actor, e->target ? e->target : "self", e->count);
     const char *st = NULL;
-    { const char *rb_xv = rbe_state_change_str(e); if (rb_effect_has_extra(e, "state_change") && rb_xv) { st=rb_xv; } }
+    { const char *rb_xv = rbe_state_change_str(e); if (rb_xv) { st=rb_xv; } }
     if(!st)
-        { const char *rb_xv = rbe_state_str(e); if (rb_effect_has_extra(e, "state") && rb_xv) { st=rb_xv; } }
+        { const char *rb_xv = rbe_state_str(e); if (rb_xv) { st=rb_xv; } }
     int who = actor;
     if(e->target && (!strcmp(e->target,"opponent")||!strcmp(e->target,"p2"))) who = actor ^ 1;
     RbPlayer *P = &g->p[who];
@@ -1195,7 +1195,7 @@ void rb_effect_set_cost(GameState *g, int actor, AbilityEffect *e, int host_cid)
 void rb_effect_set_blade_type(GameState *g, int actor, AbilityEffect *e, int host_cid){
     (void)host_cid;
     const char *bt = NULL;
-    { const char *rb_xv = rb_effect_extra_any(e, (const char *const[]){"blade_type", "blade_color"}, 2); if (rb_effect_has_extra_any(e, (const char *const[]){"blade_type", "blade_color"}, 2) && rb_xv) bt = rb_xv; }
+    { const char *rb_xv = rbe_blade_type_str(e); if (rb_xv) bt = rb_xv; }
     int col = s_blade_color_idx(bt);
     if(col < 0) return;
     int who = s_who(e->target, actor);
@@ -1255,7 +1255,7 @@ void rb_effect_set_blade_count(GameState *g, int actor, AbilityEffect *e, int ho
         for(int i=0;i<n;i++) ids[i] = f[i];
     }
     const char *pos = NULL;
-    { const char *rb_xv = rbe_position_str(e); if (rb_effect_has_extra(e, "position") && rb_xv) pos = rb_xv; }
+    { const char *rb_xv = rbe_position_str(e); if (rb_xv) pos = rb_xv; }
     if(pos){
         int area = rb_pos_to_area(pos);
         if(area >= 0){
@@ -1401,11 +1401,11 @@ void rb_effect_set_heart_type(GameState *g, int actor, AbilityEffect *e, int hos
         || (e->card_type_field[0] && !strcmp(e->card_type_field, "member_card")));
 
     const char *ht = NULL;
-    { const char *rb_xv = rb_effect_extra_any(e, (const char *const[]){"heart_type", "heart_color"}, 2); if (rb_effect_has_extra_any(e, (const char *const[]){"heart_type", "heart_color"}, 2) && rb_xv) {
+    { const char *rb_xv = RBE_ANY_STR_2(e, heart_type, heart_color); if (RBE_ANY_HAS_2(e, heart_type, heart_color) && rb_xv) {
             ht = rb_xv;
             } }
     if(!ht)
-        { const char *rb_xv = rbe_heart_colors_str(e); if (rb_effect_has_extra(e, "heart_colors") && rb_xv) {
+        { const char *rb_xv = rbe_heart_colors_str(e); if (rb_xv) {
                 static char first_heart[64];
                 snprintf(first_heart, sizeof(first_heart), "%s", rb_xv);
                 char *comma = strpbrk(first_heart, ",、 [");
@@ -1685,7 +1685,7 @@ void rb_effect_transform_heart_colors(GameState *g, int actor, AbilityEffect *e,
 void rb_effect_activation_cost(GameState *g, int actor, AbilityEffect *e, int host_cid){
     (void)host_cid;
     const char *op = "increase";
-    { const char *rb_xv = rbe_operation_str(e); if (rb_effect_has_extra(e, "operation") && rb_xv) op = rb_xv; }
+    { const char *rb_xv = rbe_operation_str(e); if (rb_xv) op = rb_xv; }
     int value = s_value(e, 0);
     const char *target = e->target ? e->target : "self";
     char note[64];
@@ -1720,7 +1720,7 @@ void rb_effect_activation_cost(GameState *g, int actor, AbilityEffect *e, int ho
 void rb_effect_set_card_identity(GameState *g, int actor, AbilityEffect *e, int host_cid){
     (void)actor; (void)host_cid;
     const char *id = NULL;
-    { const char *rb_xv = rb_effect_extra_any(e, (const char *const[]){"identities", "identity"}, 2); if (rb_effect_has_extra_any(e, (const char *const[]){"identities", "identity"}, 2) && rb_xv) {
+    { const char *rb_xv = RBE_ANY_STR_2(e, identities, identity); if (RBE_ANY_HAS_2(e, identities, identity) && rb_xv) {
             id = rb_xv;
             } }
     if(id && *id) {
@@ -1749,7 +1749,7 @@ void rb_effect_set_card_identity_all_regions(GameState *g, int actor, AbilityEff
     (void)actor;
     int cid = g->activating_card >= 0 ? g->activating_card : host_cid;
     const char *id = NULL;
-    { const char *rb_xv = rb_effect_extra_any(e, (const char *const[]){"identities", "identity"}, 2); if (rb_effect_has_extra_any(e, (const char *const[]){"identities", "identity"}, 2) && rb_xv) {
+    { const char *rb_xv = RBE_ANY_STR_2(e, identities, identity); if (RBE_ANY_HAS_2(e, identities, identity) && rb_xv) {
             id = rb_xv;
             } }
     if(id && cid >= 0) {
@@ -1915,7 +1915,7 @@ void rb_effect_all_blade_timing(GameState *g, int actor, AbilityEffect *e, int h
 void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_cid){
     RB_DEBUG_LOG("DEBUG [MOD_COST_ENTRY] op=%s value=%d target=%s\n", rbe_operation_str(e)?rbe_operation_str(e):"add", s_value(e,0), e->target?e->target:"self");
     const char *op = "add";
-    { const char *rb_xv = rbe_operation_str(e); if (rb_effect_has_extra(e, "operation") && rb_xv) op = rb_xv; }
+    { const char *rb_xv = rbe_operation_str(e); if (rb_xv) op = rb_xv; }
     int value = s_value(e, 0);
     const char *duration = rbe_duration_str(e);
 
@@ -1947,7 +1947,7 @@ void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_c
     RbPlayer *P = &g->p[who];
 
     int is_hand_cost = 0;
-    { const char *rb_xv = rb_effect_extra_any(e, (const char *const[]){"source", "location"}, 2); if (rb_effect_has_extra_any(e, (const char *const[]){"source", "location"}, 2) && rb_xv) {
+    { const char *rb_xv = RBE_ANY_STR_2(e, source, location); if (RBE_ANY_HAS_2(e, source, location) && rb_xv) {
             if(!strcmp(rb_xv,"hand")) is_hand_cost = 1;
         } }
 
@@ -2145,12 +2145,10 @@ void rb_record_movement(GameState *g, int cid){
    Rule 4.5.5.3: under-cards move with their member (see the swap helper). */
 static void rb_pos_change_for_player(GameState *g, int who, AbilityEffect *e, int host_cid){
     const char *src_pos = NULL, *dst_pos = NULL, *target_member = NULL;
-    if (rb_effect_has_extra(e, "source_position"))
-        src_pos = rbe_source_position_str(e);
-    { const char *v = rb_effect_extra_any(e, (const char *const[]){"destination", "dest_position"}, 2);
-      if (rb_effect_has_extra_any(e, (const char *const[]){"destination", "dest_position"}, 2)) dst_pos = v; }
-    if (rb_effect_has_extra(e, "target_member"))
-        target_member = rbe_target_member_str(e);
+    src_pos = rbe_source_position_str(e);
+    { const char *v = rbe_destination_str(e);
+      if (rbe_destination_has(e)) dst_pos = v; }
+    target_member = rbe_target_member_str(e);
     if(!dst_pos && rb_effect_dest_str(e) && *rb_effect_dest_str(e)) dst_pos = rb_effect_dest_str(e);
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[POS_CHANGE] who=%d host=%d src_pos=%s dst_pos=%s target_member=%s resume_active=%d target=%s\n",
@@ -2416,14 +2414,14 @@ static int s_eff_extra_int(const AbilityEffect *e, const char *k, int dflt){
 }
 
 static int s_has_group(const AbilityEffect *e, const char **out){
-    { const char *rb_xv = rb_effect_extra_any(e, (const char *const[]){"group_names", "group_name"}, 2); if (rb_effect_has_extra_any(e, (const char *const[]){"group_names", "group_name"}, 2) && rb_xv) {
+    { const char *rb_xv = RBE_ANY_STR_2(e, group_names, group_name); if (RBE_ANY_HAS_2(e, group_names, group_name) && rb_xv) {
             *out = rb_xv; return 1;
         } }
     return 0;
 }
 
 static int s_has_chars(const AbilityEffect *e, const char **out){
-    { const char *rb_xv = rbe_characters_str(e); if (rb_effect_has_extra(e, "characters") && rb_xv) {
+    { const char *rb_xv = rbe_characters_str(e); if (rb_xv) {
             *out = rb_xv; return 1;
         } }
     return 0;

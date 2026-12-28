@@ -504,7 +504,7 @@ int rb_can_place_card_in_zone(const GameState *g, int cid, const char *zone) {
             const AbilityEffect *e = ab.effect;
             const char *rtype = rbe_restriction_type_has(e) ? rbe_restriction_type_str(e) : NULL;
             const char *dest = rb_effect_dest_str(e);
-            { const char *rb_xv = rb_effect_extra_any(e, (const char *const[]){"destination", "restricted_destination"}, 2); if (rb_effect_has_extra_any(e, (const char *const[]){"destination", "restricted_destination"}, 2)) dest = rb_xv; }
+            { const char *rb_xv = RBE_ANY_STR_2(e, destination, restricted_destination); if (RBE_ANY_HAS_2(e, destination, restricted_destination)) dest = rb_xv; }
             if (rb_effect_action_type(e) == RB_ACTION_RESTRICTION && rtype && !strcmp(rtype, "cannot_place") &&
                 dest && zone_eq(dest, zone)) {
                 if (rb_ability_debug_enabled())
@@ -1111,8 +1111,8 @@ static int rb_trigger_instance_count(const int *moved_cards, int n_moved,
     /* trigger.rs:545-562 -- location branch: preceding_moved, or an each_time
        effect whose condition names a concrete source zone (per-card). */
     int is_each_time = 0;
-    { const char *rb_xv = rbe_trigger_type_str(effect); if (rb_effect_has_extra(effect, "trigger_type") &&
-            rb_xv && !strcmp(rb_xv, "each_time")) is_each_time = 1; }
+    { const char *rb_xv = rbe_trigger_type_str(effect); if (rb_xv &&
+            !strcmp(rb_xv, "each_time")) is_each_time = 1; }
     const char *src = rb_cond_get_str(condition, "source");
     if (!src || !*src) {
         const Condition *te = rb_cond_nested(condition, "trigger_event");
@@ -2914,8 +2914,7 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                 }
                 /* Heuristic guard: each_time + energy_zone comparison */
                 if (rb_effect_extra_count(ab.effect) > 0) {
-                    const char *tt = NULL;
-                    { const char *rb_xv = rbe_trigger_type_str(ab.effect); if (rb_effect_has_extra(ab.effect, "trigger_type")) tt = rb_xv; }
+                    const char *tt = rbe_trigger_type_str(ab.effect);
                     if (tt && !strcmp(tt, "each_time")) {
                         const char *loc = rb_cond_get_str(ab.effect->condition, "location");
                         if (loc && !strcmp(loc, "energy_zone") && !energy_placed)

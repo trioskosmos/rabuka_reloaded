@@ -11,10 +11,6 @@
 /* Comma/space separated heart-colour names -> indices; returns count. */
 int rb_parse_color_list(const char *s, int *out, int max);
 
-/* Rust AbilityEffect::group_name() = group_names.first() over the flattened
-   comma-joined extra. */
-const char *rb_group_name_first(const char *group_names, char *buf, size_t bufsz);
-
 /* Cards under one stage member (host scoped when the host is on stage, every
    member otherwise). */
 int rb_under_member_zone_cards(const RbPlayer *P, int host_card_id, int *ids, int max);

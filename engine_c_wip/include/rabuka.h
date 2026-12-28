@@ -825,11 +825,7 @@ void rb_free_condition(Condition *c);
    call site changed. STR values are heap copies (rb_strdup2/rb_free); BOOL and
    INT values are int32_t with a `has` bit, formatted back on read. */
 const char *rb_effect_extra(const AbilityEffect *e, const char *key);
-const char *rb_effect_extra_any(const AbilityEffect *e,
-                                const char *const *keys, int nkeys);
 int  rb_effect_has_extra(const AbilityEffect *e, const char *key);
-int  rb_effect_has_extra_any(const AbilityEffect *e,
-                             const char *const *keys, int nkeys);
 int  rb_effect_set_extra(AbilityEffect *e, const char *key, const char *val);
 void rb_effect_free_extras(AbilityEffect *e);
 int  rb_effect_clone_extras(const AbilityEffect *src, AbilityEffect *dst);

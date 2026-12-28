@@ -2073,7 +2073,7 @@ static void cost_apply_leaf(GameState *g, int pl, int cid,
     /* modifiers.rs:2562-2567: play-time costs (reductions and alternate
        set-costs) belong to the pre-play payment hook, never to the passive
        constant cost map. The parser stamps play_time_cost on them. */
-    if (rb_effect_has_extra(e, "play_time_cost")) return;
+    if (rbe_play_time_cost_has(e)) return;
     /* Owner-zone gate for self-referential text (modifiers.rs:2619-2632):
        「手札にあるこのメンバーカード…」 (source hand) only while `cid` is in hand,
        「ステージにいるこのメンバー…」 (source stage) only while on stage. */

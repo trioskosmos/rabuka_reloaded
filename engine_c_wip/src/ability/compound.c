@@ -552,7 +552,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                    read as 1, 0 read as 1). Rust reads the typed
                    `per_unit_any()` (sequential.rs:163-165). */
                 if((!pu||!*pu) && ((eff_pu && *eff_pu) || eff->per_unit)){
-                    if(eff_pu && *eff_pu) rb_effect_set_extra(action_to_execute,"per_unit",eff_pu);
+                    if(eff_pu && *eff_pu) rbe_per_unit_set(action_to_execute, eff_pu);
                     if(eff->per_unit) action_to_execute->per_unit = eff->per_unit;
                     if(rb_debug_enabled("RB_MOVE_DEBUG"))
                         fprintf(stderr, "[PU_INH] act=%s pu_in=%s eff_pu=%s eff_field=%d -> %d\n",
@@ -561,13 +561,13 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                 }
                 const char *puc = rbe_per_unit_count_str(action_to_execute);
                 const char *eff_puc = rbe_per_unit_count_str(eff);
-                if((!puc||!*puc) && eff_puc && *eff_puc) rb_effect_set_extra(action_to_execute,"per_unit_count",eff_puc);
+                if((!puc||!*puc) && eff_puc && *eff_puc) rbe_per_unit_count_set(action_to_execute, eff_puc);
                 if(!action_to_execute->per_unit_count && eff->per_unit_count) action_to_execute->per_unit_count = eff->per_unit_count;
                 const char *put = eff_per_unit_type_any(action_to_execute);
                 const char *eff_put = eff_per_unit_type_any(eff);
-                if((!put||!*put) && eff_put && *eff_put) rb_effect_set_extra(action_to_execute,"per_unit_type",eff_put);
+                if((!put||!*put) && eff_put && *eff_put) rbe_per_unit_type_set(action_to_execute, eff_put);
                 if(rb_effect_action_type(action)==RB_ACTION_MODIFY_REQUIRED_HEARTS && !eff_distinct_any(action_to_execute)){
-                    if(eff_distinct_any(eff)) rb_effect_set_extra(action_to_execute,"distinct","true");
+                    if(eff_distinct_any(eff)) rbe_distinct_set(action_to_execute, "true");
                     /* `distinct` is decoded into the STRUCT FIELD (vm.c:1178-
                        1200); the handler reads the field first (score.c:is_
                        distinct), so the extra alone left the dedupe off and a
@@ -596,17 +596,17 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                 }
                 if(inheritable && supports_self(action)){
                     const char *eff_st = eff_self_target_any(eff);
-                    if(eff_st && *eff_st) rb_effect_set_extra(action_to_execute,"self_target",eff_st);
+                    if(eff_st && *eff_st) rbe_self_target_set(action_to_execute, eff_st);
                     else if(i>0){
                         const char *first_st = eff_self_target_any(repeat_actions[0]);
-                        if(first_st && *first_st) rb_effect_set_extra(action_to_execute,"self_target",first_st);
+                        if(first_st && *first_st) rbe_self_target_set(action_to_execute, first_st);
                     }
                 }
             }
             /* card_names inheritance */
             const char *a_cn = eff_card_names_any(action_to_execute);
             const char *e_cn = eff_card_names_any(eff);
-            if((!a_cn||!*a_cn) && e_cn && *e_cn) rb_effect_set_extra(action_to_execute,"card_names",e_cn);
+            if((!a_cn||!*a_cn) && e_cn && *e_cn) rbe_card_names_set(action_to_execute, e_cn);
             /* sequential.rs:300-323 — the parent's group_names names the
                PER-UNIT DRAW clause's unit group (「ほかの『CYaRon！』のメンバー
                1人につき、カードを引く」). DrawCard steps ONLY: the draw
@@ -625,7 +625,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                 const char *a_gn = rbe_group_names_str(action_to_execute);
                 const char *e_gn = rbe_group_names_str(eff);
                 if(pu_on && (!a_gn || !*a_gn) && e_gn && *e_gn)
-                    rb_effect_set_extra(action_to_execute,"group_names",e_gn);
+                    rbe_group_names_set(action_to_execute, e_gn);
             }
             /* opponent spawn context */
             if(rb_effect_action_type(action)==RB_ACTION_OPPONENT_ACTION || (rbe_action_by_str(action) && !strcmp(rbe_action_by_str(action),"opponent"))){

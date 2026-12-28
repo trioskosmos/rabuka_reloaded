@@ -552,7 +552,7 @@ static int read_named_object(Rdr *r, uint8_t tag,
          * without it the Option<String> field decoded in Rust is unreachable
          * in C even once the tag matches. */
         if (rename_key && !strcmp(k, rename_key))
-            rb_effect_set_extra(e, "count_type", value);
+            rbe_count_type_set(e, value);
     }
     return 1;
 }
@@ -587,7 +587,7 @@ static int effect_decode_placement_order(AbilityEffect *e, Rdr *r, uint8_t tag)
     if (tag != RB_TAG_STR) return skip_value(r, tag);
     uint32_t idx;
     if (!rd_idx(r, &idx)) return 0;
-    rb_effect_set_extra(e, "placement_order", rb_get_string(idx));
+    rbe_placement_order_set(e, rb_get_string(idx));
     return 1;
 }
 
@@ -612,10 +612,10 @@ static int effect_decode_position_object(AbilityEffect *e, Rdr *r, uint8_t tag)
         const char *k = rb_get_string(kidx);
         if (k && !strcmp(k, "position") && vtag == RB_TAG_STR) {
             uint32_t sidx; if (!rd_idx(r, &sidx)) return 0;
-            rb_effect_set_extra(e, "position", rb_get_string(sidx));
+            rbe_position_set(e, rb_get_string(sidx));
         } else if (k && !strcmp(k, "target") && vtag == RB_TAG_STR) {
             uint32_t sidx; if (!rd_idx(r, &sidx)) return 0;
-            rb_effect_set_extra(e, "position_target", rb_get_string(sidx));
+            rbe_position_target_set(e, rb_get_string(sidx));
         } else if (!skip_value(r, vtag)) {
             return 0;
         }
@@ -1165,7 +1165,7 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
                struct field first and only then the extra "repeat_limit" -- sees
                the limit whichever name the card used. */
             if (buf[0]) {
-                if (!rb_effect_set_extra(e, "repeat_limit", buf)) goto fail;
+                if (!rbe_repeat_limit_set(e, buf)) goto fail;
                 if (strcmp(key, "repeat_limit") &&
                     !rb_effect_set_extra(e, key, buf)) goto fail;
                 probe_keep();
@@ -1217,7 +1217,7 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
             }
             if (buf[0]) {
                 /* Canonical name first: it is what every reader asks for. */
-                int ok = rb_effect_set_extra(e, "energy_count", buf);
+                int ok = rbe_energy_count_set(e, buf);
                 /* Mirror onto the wire spelling when it is a different name. The
                    mirror is best-effort: if the key has no typed descriptor in
                    rb_effect_extras.h, rb_effect_set_extra returns 0 and MUST NOT
@@ -1383,7 +1383,7 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
                key as well, because some readers ask for `heart_color`. */
             int ok = rb_effect_set_extra(e, key, value);
             if (ok && key && !strcmp(key, "heart_colors") && !strchr(value, ',')) {
-                ok = rb_effect_set_extra(e, "heart_color", value);
+                ok = rbe_heart_color_set(e, value);
             }
             free(value);
             if (ok) probe_keep(); else probe_drop(key, tag);

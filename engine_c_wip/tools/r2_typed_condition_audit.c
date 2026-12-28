@@ -2,7 +2,7 @@
  * Decode all 1,143 abilities, project every Condition node into RbCondCommon,
  * and compare EVERY typed slot against its decoded CondField using the
  * generated descriptor table. Compile with:
- *   cc -std=c11 -O2 -Iinclude -Isrc -Isrc/core/generated -DRB_NO_FLAT_ISA \
+ *   cc -std=c11 -O2 -Iinclude -Isrc -Isrc/core/generated \
  *      -o /tmp/r2_cond_audit tools/r2_typed_condition_audit.c $(OBJ_LIB)
  */
 #define RB_CONDITION_TYPES_TABLE

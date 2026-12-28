@@ -1327,7 +1327,7 @@ int rb_play_time_plan_get(const GameState *g, int card_id, int *kind, int *amoun
         int k = RB_PTC_PLAN_NONE, amt = 0, cnt = 0, dist = 0;
         char grp[RB_PTC_NAME_MAX] = "";
         if (rb_ability_has_trigger(&ab, RB_TK_CONSTANT) && ab.effect &&
-            rb_effect_has_extra(ab.effect, "value") &&
+            rbe_value_has(ab.effect) &&
             rb_effect_action_type(ab.effect) == RB_ACTION_MODIFY_COST) {
             const AbilityEffect *e = ab.effect;
             const char *op = rbe_operation_str(e);
@@ -1418,7 +1418,7 @@ static int ptc_find_alt_cost_ability(int card_id, char names[][RB_PTC_NAME_MAX],
         if (!rb_decode_card_ability((uint32_t)card_id, i, &ab)) continue;
         int keep = 0;
         if (rb_ability_has_trigger(&ab, RB_TK_CONSTANT) && ab.effect &&
-            rb_effect_has_extra(ab.effect, "value") &&
+            rbe_value_has(ab.effect) &&
             rb_effect_action_type(ab.effect) == RB_ACTION_MODIFY_COST) {
             const AbilityEffect *e = ab.effect;
             const char *ptc = rbe_play_time_cost_str(e);

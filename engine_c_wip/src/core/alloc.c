@@ -382,24 +382,6 @@ int rb_effect_has_extra(const AbilityEffect *e, const char *key) {
     return id >= 0 && extra_has_bit(e, id);
 }
 
-const char *rb_effect_extra_any(const AbilityEffect *e,
-                                const char *const *keys, int nkeys) {
-    if (!e || !keys) return NULL;
-    for (int k = 0; k < nkeys; k++) {
-        const char *v = rb_effect_extra(e, keys[k]);
-        if (rb_effect_has_extra(e, keys[k])) return v;
-    }
-    return NULL;
-}
-
-int rb_effect_has_extra_any(const AbilityEffect *e,
-                            const char *const *keys, int nkeys) {
-    if (!e || !keys) return 0;
-    for (int k = 0; k < nkeys; k++)
-        if (rb_effect_has_extra(e, keys[k])) return 1;
-    return 0;
-}
-
 int rb_effect_extra_count(const AbilityEffect *e) {
     if (!e) return 0;
     int n = 0;
@@ -456,8 +438,12 @@ void rb_effect_clear_extras_shallow(AbilityEffect *e) {
     if (e) memset(&e->extras, 0, sizeof(e->extras));
 }
 
+int rb_effect_set_extra_id(AbilityEffect *e, int id, const char *val) {
+    return extra_assign(e, id, val, 0);
+}
+
 int rb_effect_set_extra(AbilityEffect *e, const char *key, const char *val) {
-    return extra_assign(e, extra_id(key), val, 0);
+    return rb_effect_set_extra_id(e, extra_id(key), val);
 }
 
 void rb_effect_free_extras(AbilityEffect *e) {

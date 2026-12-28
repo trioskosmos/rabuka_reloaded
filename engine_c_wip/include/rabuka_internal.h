@@ -9,6 +9,9 @@ int  rb_debug_enabled(const char *name);
 void rb_debug_reset_cache(void);
 #define RB_DEBUG_LOG(...) do { if (rb_debug_enabled("RB_MOVE_DEBUG")) fprintf(stderr, __VA_ARGS__); } while (0)
 
+/* Typed effect-extra setter by generated field id (no key lookup). */
+int  rb_effect_set_extra_id(AbilityEffect *e, int id, const char *val);
+
 /* ── Ability cost payment (engine/src/ability/cost.rs) ── */
 int rb_pay_cost(GameState *g, int actor, const AbilityEffect *cost);
 /* Pay `ab->cost` after the per-unit modify_cost fold (resolver.rs:1090-1112
@@ -234,7 +237,6 @@ void rb_resolver_apply_effect_modification(RbAbilityResolver *self, GameState *g
 void rb_resolver_clear_choice_meta(RbAbilityResolver *self);
 void rb_resolver_clear_choice_state(RbAbilityResolver *self);
 int  rb_resolver_clear_choice_state_and_resume2(RbAbilityResolver *self);
-void rb_resolver_store_pending_choice(GameState *g);
 void rb_resolver_reschedule_pending_choice(GameState *g);
 void rb_set_chosen_target(AbilityEffect *e, const char *target);
 void rb_choice_set_bilingual_descriptions(RbChoice *ch, const char *en, const char *ja);
@@ -262,7 +264,6 @@ void rb_selection_enter(GameState *g, int idx);
 /* Mirror live.rs::determine_winners — who placed a live this turn (score-tie → both). */
 void rb_determine_live_winners(const GameState *g, int *p1_won, int *p2_won);
 int  rb_process_player_abilities(GameState *g, int pl);
-int  rb_drain_ability_queue(GameState *g);
 int  rb_apply_ability_effects(GameState *g, int actor, const Ability *ab, int host_cid);
 int  rb_opponent_id(int pl);
 int  rb_distinct_stage_groups(const GameState *g, int pl);

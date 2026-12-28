@@ -1069,9 +1069,7 @@ static int effect_is_live_end(const AbilityEffect *e) {
 static int effect_position_matches(const GameState *g, int pl, int card_id,
                                    const AbilityEffect *e) {
     if (!e) return 1;
-    const char *required = NULL;
-    if (rb_effect_has_extra(e, "activation_position"))
-        required = rbe_activation_position_str(e);
+    const char *required = rbe_activation_position_str(e);
     if (!required || !*required) return 1;
     /* modifiers.rs:718-722: split the comma list and match each trimmed token
        through activation_position_index; a token outside the vocabulary names
@@ -1234,9 +1232,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
        recipient. */
     int tgt_cid = host_cid;
     int tgt_pl  = pl;
-    const char *pos = NULL, *act_pos = NULL;
-    if (rb_effect_has_extra(e, "position")) pos = rbe_position_str(e);
-    if (rb_effect_has_extra(e, "activation_position")) act_pos = rbe_activation_position_str(e);
+    const char *pos = rbe_position_str(e), *act_pos = rbe_activation_position_str(e);
     if (pos) {
         if (act_pos) {            /* front mechanic: affects OPPONENT at mirrored pos */
             tgt_pl = 1 - pl;
@@ -1375,12 +1371,12 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
         if(acc) acc->blade+=(int16_t)delta;
     } else if (rb_effect_action_type(e)==RB_ACTION_GAIN_RESOURCE) {
         const char *res=NULL;
-        { const char *rb_xv = rbe_resource_str(e); if (rb_effect_has_extra(e, "resource")) res=rb_xv; }
+        { const char *rb_xv = rbe_resource_str(e); if (rb_xv) res=rb_xv; }
         /* "失う" (lose) is sign:negative -- modifiers.rs:785-797 applies the sign
            to the RESOLVED amount, after the dynamic_count / per_unit / plain
            choice, so keep it out of the base count. */
         int sign_neg = 0;
-        { const char *rb_xv = rbe_sign_str(e); if (rb_effect_has_extra(e, "sign") && rb_xv && !strcmp(rb_xv,"negative")) sign_neg = 1; }
+        { const char *rb_xv = rbe_sign_str(e); if (rb_xv && !strcmp(rb_xv,"negative")) sign_neg = 1; }
         int per_unit = ceff_per_unit(e);
         if (res && (!strcmp(res,"blade")||!strcmp(res,"ブレード"))) {
             /* modifiers.rs:728-782: dynamic_count, else per_unit, else the
@@ -1417,9 +1413,8 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                 int dest_idx = RB_STAGE_SIZE - 1 - source_idx;
                 tgt_pl = 1 - pl;
                 tgt_cid = g->p[tgt_pl].stage[dest_idx];
-                const char *cost_op = NULL;
+                const char *cost_op = rbe_cost_limit_operator_str(e);
                 int cost_limit = -1;
-                if (rb_effect_has_extra(e, "cost_limit_operator")) cost_op = rbe_cost_limit_operator_str(e);
                 if (rbe_cost_limit_has(e)) cost_limit = rbe_cost_limit_int(e);
                 if (tgt_cid == RB_EMPTY_SLOT) return;
                 Card target_card;
@@ -1770,7 +1765,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
         /* Constant blade-color recolor — mirrors engine.c:set_blade_type field write.
             Re-applied idempotently each recalc (no additive tracking needed). */
         const char *bc=NULL;
-        { const char *rb_xv = rb_effect_extra_any(e, (const char *const[]){"blade_color", "blade_type"}, 2); if (rb_effect_has_extra_any(e, (const char *const[]){"blade_color", "blade_type"}, 2)) bc=rb_xv; }
+        { const char *rb_xv = rbe_blade_type_str(e); if (rbe_blade_type_has(e)) bc=rb_xv; }
         int col=-1;
         if(bc){
             if(!strcmp(bc,"pink")||!strcmp(bc,"heart00")) col=0;
@@ -1786,7 +1781,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
     } else if (rb_effect_action_type(e)==RB_ACTION_SET_HEART_TYPE) {
         /* Constant heart recolor — mirrors engine.c:set_heart_type field write. */
         const char *ref=NULL;
-        { const char *rb_xv = rbe_ref_value_str(e); if (rb_effect_has_extra(e, "ref_value")) ref=rb_xv; }
+        { const char *rb_xv = rbe_ref_value_str(e); if (rb_xv) ref=rb_xv; }
         if(ref && !strcmp(ref,"placed_under")){
             for(int s=0;s<RB_STAGE_SIZE;s++){ if(g->p[tgt_pl].stage[s]==tgt_cid && g->p[tgt_pl].under_cards[s].n>0){ rb_mods_set_heart_copy(&g->mods, tgt_cid, g->p[tgt_pl].under_cards[s].cards[0]); break; } }
         } else {
@@ -1806,7 +1801,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
         }
     } else if (rb_effect_action_type(e)==RB_ACTION_GAIN_ABILITY) {
         const char *ag=NULL;
-        { const char *rb_xv = rbe_ability_gain_str(e); if (rb_effect_has_extra(e, "ability_gain")) ag=rb_xv; }
+        { const char *rb_xv = rbe_ability_gain_str(e); if (rb_xv) ag=rb_xv; }
         AbilityEffect *inner = e->gained_effect;
         int inner_total = inner && rb_effect_action_str(inner) && rb_effect_action_type(inner) == RB_ACTION_MODIFY_SCORE &&
                           inner->target && !strcmp(inner->target, "live_total");
@@ -2478,8 +2473,8 @@ void rb_recalc_constants(GameState *g) {
 static int effect_suppresses_trigger(const AbilityEffect *effect, const char *trigger_name) {
     if (!effect || !rb_effect_action_str(effect)) return 0;
     if (rb_effect_action_type(effect) == RB_ACTION_SUPPRESS_ABILITY_TRIGGER) {
-        { const char *rb_xv = rbe_suppressed_trigger_str(effect); if (rb_effect_has_extra(effect, "suppressed_trigger") &&
-                rb_xv && strcmp(rb_xv, trigger_name) == 0) return 1; }
+        { const char *rb_xv = rbe_suppressed_trigger_str(effect); if (rb_xv &&
+                strcmp(rb_xv, trigger_name) == 0) return 1; }
     }
     for (int k = 0; k < effect->n_child; k++)
         if (effect_suppresses_trigger(effect->child[k], trigger_name)) return 1;

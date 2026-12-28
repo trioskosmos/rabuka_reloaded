@@ -700,12 +700,10 @@ int rb_card_arrived_this_turn(const GameState *g, int pl, int card_id) {
 static int effect_has_restriction(const AbilityEffect *e, const char *restriction, int incoming_cid) {
     if (!e) return 0;
     /* Direct restriction effect on this node. */
-    const char *rt = NULL;
-    { const char *rb_xv = rbe_restriction_type_str(e); if (rb_effect_has_extra(e, "restriction_type")) { rt = rb_xv; } }
+    const char *rt = rbe_restriction_type_str(e);
     if (rt && !strcmp(rt, restriction)) {
         /* exclude_group_names: a member of any excluded group is NOT protected. */
-        const char *ex = NULL;
-        { const char *rb_xv = rbe_exclude_group_names_str(e); if (rb_effect_has_extra(e, "exclude_group_names")) { ex = rb_xv; } }
+        const char *ex = rbe_exclude_group_names_str(e);
         if (ex && *ex) {
             if (ex && *ex && rb_card_matches_group_str(incoming_cid, ex)) return 0;
         }

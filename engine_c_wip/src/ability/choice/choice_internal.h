@@ -107,9 +107,6 @@ int  choice_deferred_conditional_gate(GameState *g, const RbChoice *ch,
                                       const AbilityEffect *cont, int n_indices);
 int  choice_declined_cost_stop(GameState *g, const RbChoice *ch);
 extern int  rb_queue_drop_pending_action_like(GameState *g, const AbilityEffect *like);
-extern int  rb_queue_take_pending_actions_owned(GameState *g, AbilityEffect **out, int max_out);
-extern void rb_queue_repark_pending_actions(GameState *g, AbilityEffect *const *actions,
-                                            int count, int from);
 void rb_resolver_handle_number_selection(GameState *g, int selected);
 void rb_resolver_handle_auto_ability_selection(GameState *g, int selected);
 void rb_move_handle_select_cards_looked_at(GameState *g, int actor, const int *indices,

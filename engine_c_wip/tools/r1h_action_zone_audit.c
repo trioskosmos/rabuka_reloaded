@@ -1,6 +1,6 @@
 /* R1h typed-invariant audit: verify the decoded corpus's action/zone ordinals
  * round-trip cleanly through their canonical string views. Compile with:
- *   cc -std=c11 -O2 -Iinclude -Isrc -Isrc/core/generated -DRB_NO_FLAT_ISA \
+ *   cc -std=c11 -O2 -Iinclude -Isrc -Isrc/core/generated \
  *      -o /tmp/r1h_audit tools/r1h_action_zone_audit.c $(OBJ_LIB)
  * Pre-migration (R1g) this measured 2,665 effects, 0 unknown actions and 0
  * zone aliases, proving `char *action/source/destination` could be deleted. */

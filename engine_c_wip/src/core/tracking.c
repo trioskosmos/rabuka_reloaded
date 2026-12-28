@@ -258,10 +258,7 @@ void rb_refresh_yell_sources(GameState *g){
                 if (ab.triggers && strstr(ab.triggers, RB_TSTR_CONSTANT) && ab.effect) {
                     AbilityEffect *e = ab.effect;
                     if (rb_effect_action_str(e) && rb_effect_action_type(e) == RB_ACTION_MODIFY_YELL_SOURCE) {
-                        const char *src = NULL;
-                        { const char *rb_xv = rbe_yell_source_str(e); if (rb_effect_has_extra(e, "yell_source")) {
-                                src = rb_xv;
-                                } }
+                        const char *src = rbe_yell_source_str(e);
                         if (src && !strcmp(src, "deck_bottom")) found = 1;
                     }
                 }

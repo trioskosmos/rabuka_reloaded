@@ -712,7 +712,7 @@ int stage_publish_selected(GameState *g, int cid) {
    faithful C equivalent of `saved.set_target_count(None)`. */
 void stage_saved_effect_clear_target_count(AbilityEffect *e) {
     if (!e) return;
-    if (rb_effect_has_extra(e, "target_count")) rb_effect_set_extra(e, "target_count", NULL);
+    if (rbe_target_count_has(e)) rbe_target_count_set(e, NULL);
 }
 
 void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,

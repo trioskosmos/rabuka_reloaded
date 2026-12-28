@@ -15,9 +15,6 @@ extern int  rb_queue_resume_pending_actions_for(GameState *g, int entry_idx);
 #include <stdlib.h>
 /* Owned pending-action plumbing (ability_queue.c:525 / :555). They are
    deliberately absent from rabuka.h, so the consumer spells them out here. */
-extern int  rb_queue_take_pending_actions_owned(GameState *g, AbilityEffect **out, int max_out);
-extern void rb_queue_repark_pending_actions(GameState *g, AbilityEffect *const *actions,
-                                             int count, int from);
 extern int  rb_queue_drop_pending_action_like(GameState *g, const AbilityEffect *like);
 /* Defined in src/core/game_state_abilities.c (engine/src/core/game_state/
  * abilities.rs:2900-2916): the queue entry's player_id, with

@@ -39,15 +39,12 @@ cp -f "$W/src/abilities_strings.bin" "$OUT/romdisk/abilities_strings.bin"
 
 # Dreamcast has 16 MB RAM + a 2x CD-ROM: keep the playable profile (English
 # ability descriptions + compact in-match rule log), not the 64 KB WRAM diet.
-# The single native AST engine only: no flat_isa interpreter is linked (same
-# as CD-i / Genesis) so the dual-engine strings in choice.c stay compiled out.
+# The single native AST engine only (CD-i / Genesis / Dreamcast).
 CFLAGS="-std=gnu11 -O2 -Wall -I$W/include -I$W/src -I$W/src/core/generated $KOS_CFLAGS $KOS_INCLUDES -DRB_FEAT_DESC_JA=0 -DRB_FREED_EFFECT_RING=0"
 
 # The engine source list: the host library set (Makefile OBJ_LIB) minus the
 # interactive entry points a console shell replaces (main.c) and the test
-# harness / web server, which are not part of a game build. flat_isa.c and
-# flat_isa_gen.c are deliberately absent: the console profile runs the single
-# native AST engine (the same as the CD-i/Genesis console builds).
+# harness / web server, which are not part of a game build.
 SRC="src/ability/enums.c src/ability/types.c src/ability/vm.c src/ability/condition.c src/ability/condition/location.c src/ability/condition/comparison.c src/ability/condition/movement.c src/ability/condition/group_appearance.c src/ability/condition/state_compound.c src/ability/choice.c src/ability/choice/choice_emit.c src/ability/choice/choice_misc.c src/ability/choice/choice_reveal.c src/ability/choice/choice_payment.c src/ability/choice/choice_select.c src/ability/choice/choice_discard.c src/ability/choice/choice_target.c src/ability/choice/choice_position.c src/ability/choice/choice_resume.c src/ability/ability_queue.c src/ability/dynamic_count.c src/ability/util.c src/ability/per_unit.c src/ability/cost.c src/ability/compound.c src/ability/resolver.c src/ability/effects/executor.c src/ability/effects/ability_effects.c src/ability/effects/custom.c src/ability/effects/move.c src/ability/effects/rules.c src/ability/effects/look.c src/ability/effects/state.c src/ability/effects/ability.c src/ability/effects/misc.c src/ability/effects/draw.c src/ability/effects/score.c src/ability/log.c src/ability/debug.c src/ability/abilities_gen.c src/ability/describe.c src/ability/choice_renderer.c src/game/deck_parser.c src/game/deck_builder.c src/game/game_setup.c src/game/match_runner.c src/game/console_shell.c src/core/card.c src/core/data.c src/core/alloc.c src/core/game_state_core.c src/core/modifiers.c src/core/stats_pipeline.c src/core/game_state_abilities.c src/core/tracking.c src/core/zones.c src/bytecode_data.c src/core/generated/bytecode_blob.c src/core/generated/gen_data.c src/core/gen_data_rom.c src/turn/phase.c src/turn/live.c src/turn/triggers.c src/engine.c"
 
 OBJ=""

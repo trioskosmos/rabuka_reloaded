@@ -2884,7 +2884,7 @@ static int h_choice(GameState *g, int actor, const AbilityEffect *e){
         for (int i = 0; i < g->queue.choice_options_n; i++) {
             AbilityEffect *opt = g->queue.choice_options[i];
             if (!opt || rbe_group_names_str(opt)) continue;
-            rb_effect_set_extra(opt, "group_names", group_names);
+            rbe_group_names_set(opt, group_names);
         }
     }
     g->queue.choice_reprompt_pending = e->alternative_condition &&

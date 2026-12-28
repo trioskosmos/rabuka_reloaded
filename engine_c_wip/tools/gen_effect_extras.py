@@ -57,6 +57,12 @@ for k in names:
         w("#define %s_str(e) (%s_has(e) ? (e)->extras.x_%s : NULL)" % (fn, fn, k))
     else:
         w("#define %s_int(e) (%s_has(e) ? (e)->extras.x_%s : 0)" % (fn, fn, k))
+    w("#define %s_set(e, v) rb_effect_set_extra_id((e), RB_EX_%s, (v))" % (fn, k.upper()))
+w("")
+w("/* First-present lookup over two typed keys (replaces the string-key")
+w(" * rb_effect_extra_any / has_extra_any literal arrays). */")
+w("#define RBE_ANY_STR_2(e, a, b) (rbe_##a##_has(e) ? rbe_##a##_str(e) : rbe_##b##_str(e))")
+w("#define RBE_ANY_HAS_2(e, a, b) (rbe_##a##_has(e) || rbe_##b##_has(e))")
 w("")
 w("typedef struct {")
 w("    const char *key;")
