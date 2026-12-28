@@ -252,11 +252,6 @@ static int rb_yell_refresh_deck_collect(GameState *g, int pl,
     return count > 0;
 }
 
-static int rb_yell_refresh_deck(GameState *g, int pl)
-{
-    return rb_yell_refresh_deck_collect(g, pl, NULL, NULL, 0);
-}
-
 static int rb_yell_count_delta(const GameState *g, int pl)
 {
     if (!g || pl < 0 || pl > 1) return 0;
@@ -521,7 +516,8 @@ int rb_backtrack_allocate(const int pool[8], const int card_needs[8], int n_card
 static int allocate_and_verdict(const GameState *g, int pl, const int total_hearts[8],
                                 int score_bonus, int *out_passed, int *out_score,
                                 int *out_surplus, int *out_per_live,
-                                const RbSparseI16 *pre_score){
+                                const RbSparseI16 *pre_score,
+                                RbLiveSnapshot *sn){
     RbPlayer *P=(RbPlayer*)&g->p[pl];
     int total_score=0;
     int pool[8]; memcpy(pool,total_hearts,8*sizeof(int));
@@ -584,11 +580,6 @@ static int allocate_and_verdict(const GameState *g, int pl, const int total_hear
     int total_required_all=0;
     int total_pool=0; for(int k=0;k<8;k++) total_pool+=total_hearts[k];
     for(int i=0;i<n;i++) for(int k=0;k<8;k++) total_required_all+=needs[i*8+k];
-
-    /* snapshot detail consumed by rb_populate_live_verdicts / rb_compute_surplus_and_flags.
-       Reserve BEFORE taking the pointer: the history is heap-grown. */
-    RbLiveSnapshot *sn = rb_gsc_snapshot_reserve(g, g->n_snapshots + 1)
-        ? (RbLiveSnapshot*)&g->snapshots[g->n_snapshots] : NULL;
 
     for(int li=0; li<P->live.n; li++){
         int need[8]; memcpy(need, needs+li*8, 8*sizeof(int));
@@ -1016,10 +1007,15 @@ int rb_perform_live(GameState *g, int pl){
 
     int passed=0, live_score=0, surplus=-1;
     int live_passed[RB_MAX_LIVE_CARDS]={0};
-    if (rb_gsc_snapshot_reserve(g, g->n_snapshots + 1))
-        memset(&g->snapshots[g->n_snapshots], 0, sizeof(g->snapshots[g->n_snapshots]));
+    /* snapshot detail consumed by rb_populate_live_verdicts / rb_compute_surplus_and_flags.
+       Reserve BEFORE taking the pointer: the history is heap-grown. */
+    RbLiveSnapshot *sn = NULL;
+    if (rb_gsc_snapshot_reserve(g, g->n_snapshots + 1)) {
+        sn = &g->snapshots[g->n_snapshots];
+        memset(sn, 0, sizeof *sn);
+    }
     allocate_and_verdict(g, pl, total_hearts, note_icons,
-                         &passed, &live_score, &surplus, live_passed, NULL);
+                         &passed, &live_score, &surplus, live_passed, NULL, sn);
     g->live_success[pl] = passed; /* record this turn's live result for opponent_live_success */
     /* push snapshot for parity diff (trace_game oracle) — surplus feeds
        NoExcessHeart condition (engine/src/turn/live.rs compute_surplus_and_flags) */
@@ -1199,7 +1195,7 @@ int rb_perform_live(GameState *g, int pl){
         int passed2=0, score2=0, surplus2=-1;
         int live_passed2[RB_MAX_LIVE_CARDS]={0};
         allocate_and_verdict(g, pl, total2, note_icons + g->re_yell_note_icons,
-                             &passed2, &score2, &surplus2, live_passed2, NULL);
+                             &passed2, &score2, &surplus2, live_passed2, NULL, NULL);
         passed = passed2; live_score = score2; surplus = surplus2;
         g->live_success[pl] = passed;
         g->live_score[pl] = live_score;
@@ -1703,7 +1699,7 @@ void rb_compute_pregame_scores(const GameState *g, int p1_extra, int p2_extra,
         int passed = 0, score = 0, surplus = -1;
         const RbSparseI16 *pre = g->live_pre_valid[pl] ? &g->live_pre_score[pl] : NULL;
         allocate_and_verdict(g, pl, total, rb_latest_snapshot_note_icons(g, pl),
-                             &passed, &score, &surplus, NULL, pre);
+                             &passed, &score, &surplus, NULL, pre, NULL);
         int extra = (pl == 0) ? p1_extra : p2_extra;
         int s = score + extra;
         if (s < 0) s = 0;
