@@ -1142,163 +1142,176 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
    Rule 5.5.1: the non-kept cards are shuffled as a card group before they are
    placed under their owner's deck (both players' halves do this). */
 
+/* Rust effects/selection.rs:358-397 `move_non_selected_hand_to_deck_bottom`:
+   `kept_positions` are snapshots positions, not card ids (duplicate copies of
+   the same card are common in a hand). Remove every non-kept snapshot card from
+   the hand once, shuffle the moved cards as a group, append to deck bottom. */
+static void keep_shuffle_move_non_selected(GameState *g, int pl, int snap_idx)
+{
+    if (!g || pl < 0 || pl > 1 || snap_idx < 0 || snap_idx > 1) return;
+    RbPlayer *P = &g->p[pl];
+    int ns = g->keep_shuffle_under_snapshot_n[snap_idx];
+    if (ns > RB_MAX_HAND) ns = RB_MAX_HAND;
+    int snap[RB_MAX_HAND];
+    for (int i = 0; i < ns; i++) snap[i] = g->keep_shuffle_under_snapshot[snap_idx][i];
+    int16_t to_move[RB_MAX_HAND];
+    int nm = 0;
+    for (int i = 0; i < ns; i++) {
+        int kept = 0;
+        for (int k = 0; k < g->keep_shuffle_under_selected_n; k++)
+            if (g->keep_shuffle_under_selected[k] == i) { kept = 1; break; }
+        if (kept) continue;
+        int cid = snap[i];
+        to_move[nm++] = cid;
+        for (int j = 0; j < P->hand.n; j++)
+            if (P->hand.cards[j] == cid) {
+                for (int q = j; q < P->hand.n - 1; q++)
+                    P->hand.cards[q] = P->hand.cards[q + 1];
+                P->hand.n--;
+                break;
+            }
+    }
+    rb_shuffle(to_move, nm);
+    for (int i = 0; i < nm; i++)
+        if (P->deck.n < RB_MAX_ZONE)
+            P->deck.cards[P->deck.n++] = to_move[i];
+}
+
+/* Phase 0 entry (selection.rs:255-283): snapshot the ability owner's hand and
+   raise the keep-N prompt with target_player_id "self". */
 void rb_effect_both_hand_keep_shuffle_under(GameState *g, int actor,
                                              AbilityEffect *e, int host_cid) {
+    extern void rb_queue_restamp_choice_seat(GameState *g);
     (void)host_cid;
     if (!g) return;
-    int phase = g->keep_shuffle_under_phase;
-    /* Phases >= 1 are RE-ENTERED from choice.c:5393 with NO effect node: the
-       node that opened the prompt is decoded on the trigger handler STACK and is
-       dead by the time the prompt is answered, so forwarding it dereferences
-       freed stack. The keep-N count is the only thing phases 1/2 read off it and
-       the GameState has a home for that. */
-    int count = (phase == 0)
-                  ? ((e && e->count >= 0) ? e->count : 1)
-                  : (g->keep_shuffle_under_count > 0 ? g->keep_shuffle_under_count : 1);
-
-    if (phase == 0) {
-        int pl = actor;
-        RbPlayer *P = &g->p[pl];
-        int ns = 0;
-        for (int i = 0; i < P->hand.n && ns < RB_MAX_HAND; i++)
-            g->keep_shuffle_under_snapshot[0][ns++] = P->hand.cards[i];
-        g->keep_shuffle_under_snapshot_n[0] = ns;
-        int pick = count < P->hand.n ? count : P->hand.n;
-        rb_emit_choice(g, pl, RB_CHOICE_SELECT_CARD, "hand", NULL,
-                       pick > 0 ? pick : 1, 1, "keep_shuffle_under");
+    int count = (e && e->count >= 0) ? e->count : 1;
+    int pl = actor;
+    RbPlayer *P = &g->p[pl];
+    int ns = P->hand.n;
+    if (ns > RB_MAX_HAND) ns = RB_MAX_HAND;
+    for (int i = 0; i < ns; i++)
+        g->keep_shuffle_under_snapshot[0][i] = P->hand.cards[i];
+    g->keep_shuffle_under_snapshot_n[0] = ns;
+    g->keep_shuffle_under_selected_n = 0;
+    g->keep_shuffle_under_count = count;
+    int pick = count < ns ? count : ns;
+    rb_emit_choice(g, pl, RB_CHOICE_SELECT_CARD, "hand", NULL, pick, 1,
+                   "keep_shuffle_under");
     rb_queue_pause_for_choice(g, &g->queue.pending);
-        g->queue.pending.resume_route = RB_RESUME_KEEP_SHUFFLE;
-        /* NOT `rb_resolver_resume_eff(g) = e`. `e` is the node inside the ability
-           tree this prompt was raised from, and for a trigger-driven activation
-           that tree is decoded onto the STACK of the trigger handler and is dead
-           by the time the prompt is answered (measured: RESUME_CAPTURE printed
-           eff=0x7ffff9d20, and choice.c:5393 then dereferenced it). The keep-N
-           count is the only thing phases 1/2 read off the node, and the
-           GameState already has a home for it. */
-        g->keep_shuffle_under_count = count;
-        rb_resolver_set_actor(g, actor);
-        if (rb_resolver_resume_host(g) < 0) rb_resolver_set_resume_host(g, actor);
-        g->keep_shuffle_under_phase = 1;
+    g->queue.pending.resume_route = RB_RESUME_KEEP_SHUFFLE;
+    strncpy(g->queue.pending.target_player_id, "self",
+            sizeof(g->queue.pending.target_player_id) - 1);
+    char desc[96];
+    snprintf(desc, sizeof(desc), "Select up to %d card(s) to keep", count);
+    rb_choice_set_description(&g->queue.pending, desc);
+    rb_queue_restamp_choice_seat(g);
+    g->keep_shuffle_under_phase = 1;
+}
+
+/* Answer handler mirroring choice/select_card.rs:316-445 keep_shuffle branch.
+   `mapped` is ctx.mfi(answer indices): physical hand positions. Returns nothing;
+   emits the next prompt (reprompt / opponent) or finishes the phase. */
+void rb_keep_shuffle_answer(GameState *g, int actor, const int *mapped, int n_mapped)
+{
+    extern void rb_queue_restamp_choice_seat(GameState *g);
+    if (!g) return;
+    int phase = g->keep_shuffle_under_phase;
+    if (phase != 1 && phase != 2) return;
+    int count = g->keep_shuffle_under_count > 0 ? g->keep_shuffle_under_count : 1;
+    RbPlayer *P = &g->p[actor];
+    int hand_len = P->hand.n;
+    for (int i = 0; i < n_mapped; i++) {
+        int idx = mapped ? mapped[i] : -1;
+        if (idx < 0) continue;
+        int already = 0;
+        for (int k = 0; k < g->keep_shuffle_under_selected_n; k++)
+            if (g->keep_shuffle_under_selected[k] == idx) { already = 1; break; }
+        if (!already && g->keep_shuffle_under_selected_n < RB_MAX_HAND)
+            g->keep_shuffle_under_selected[g->keep_shuffle_under_selected_n++] = idx;
+    }
+    int available[RB_MAX_HAND];
+    int nav = 0;
+    for (int i = 0; i < hand_len && nav < RB_MAX_HAND; i++) {
+        int kept = 0;
+        for (int k = 0; k < g->keep_shuffle_under_selected_n; k++)
+            if (g->keep_shuffle_under_selected[k] == i) { kept = 1; break; }
+        if (!kept) available[nav++] = i;
+    }
+    if (n_mapped < count && n_mapped > 0 && nav > 0) {
+        int remaining = count - (g->keep_shuffle_under_selected_n < count
+                                    ? g->keep_shuffle_under_selected_n : count);
+        char tgt[sizeof(g->queue.pending.target_player_id)];
+        strncpy(tgt, g->queue.pending.target_player_id, sizeof(tgt) - 1);
+        tgt[sizeof(tgt) - 1] = '\0';
+        if (!tgt[0]) strncpy(tgt, phase == 1 ? "self" : "opponent", sizeof(tgt) - 1);
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+        if (!ch_heap) return;
+#define ch (*ch_heap)
+#else
+        RbChoice ch;
+#endif
+        memset(&ch, 0, sizeof(ch));
+        ch.kind = RB_CHOICE_SELECT_CARD;
+        strncpy(ch.zone, "hand", sizeof(ch.zone) - 1);
+        ch.count = remaining;
+        ch.allow_skip = 1;
+        char desc[96];
+        snprintf(desc, sizeof(desc),
+                 "Select up to %d more card(s) from hand to keep", remaining);
+        strncpy(ch.description, desc, sizeof(ch.description) - 1);
+        strncpy(ch.target_player_id, tgt, sizeof(ch.target_player_id) - 1);
+        ch.actor = actor;
+        ch.route = RB_ROUTE_SELECT_CARDS;
+        ch.resume_route = RB_RESUME_KEEP_SHUFFLE;
+        for (int i = 0; i < nav; i++) ch.filtered_indices[i] = available[i];
+        ch.n_filtered_indices = nav;
+        g->queue.pending = ch;
+        g->queue.has_pending = 1;
+        g->queue.state = RB_QUEUE_AWAITING_CHOICE;
+#ifdef RB_PROFILE_TIGHT
+#undef ch
+#endif
         return;
     }
     if (phase == 1) {
-        RbPlayer *Ps = &g->p[actor];
-        int *snap = g->keep_shuffle_under_snapshot[0];
-        int ns = g->keep_shuffle_under_snapshot_n[0];
-        int kept[RB_MAX_HAND];
-        int nk = 0;
-        for (int i = 0; i < g->n_selected_cards && nk < RB_MAX_HAND; i++)
-            kept[nk++] = g->selected_cards[i];
-        /* Remove non-kept cards from hand (hand equals snapshot at selection time) */
-        for (int i = 0; i < ns; i++) {
-            int is_kept = 0;
-            for (int k = 0; k < nk; k++)
-                if (kept[k] == snap[i]) { is_kept = 1; break; }
-            if (!is_kept) {
-                for (int p = 0; p < Ps->hand.n; p++)
-                    if (Ps->hand.cards[p] == snap[i]) {
-                        for (int q = p; q < Ps->hand.n - 1; q++)
-                            Ps->hand.cards[q] = Ps->hand.cards[q + 1];
-                        Ps->hand.n--;
-                        break;
-                    }
-            }
-        }
-        int16_t to_move[RB_MAX_HAND];
-        int nm = 0;
-        for (int i = 0; i < ns; i++) {
-            int is_kept = 0;
-            for (int k = 0; k < nk; k++)
-                if (kept[k] == snap[i]) { is_kept = 1; break; }
-            if (!is_kept && nm < RB_MAX_HAND) to_move[nm++] = snap[i];
-        }
-        rb_shuffle(to_move, nm);
-        for (int i = 0; i < nm; i++)
-            if (Ps->deck.n < RB_MAX_ZONE)
-                Ps->deck.cards[Ps->deck.n++] = to_move[i];
-        /* Snapshot opponent and prompt */
+        keep_shuffle_move_non_selected(g, actor, 0);
+        g->keep_shuffle_under_selected_n = 0;
         int opp = actor ^ 1;
         RbPlayer *Po = &g->p[opp];
-        int ns2 = 0;
-        for (int i = 0; i < Po->hand.n && ns2 < RB_MAX_HAND; i++)
-            g->keep_shuffle_under_snapshot[1][ns2++] = Po->hand.cards[i];
-        g->keep_shuffle_under_snapshot_n[1] = ns2;
-        int pick2 = count < Po->hand.n ? count : Po->hand.n;
-        rb_emit_choice(g, opp, RB_CHOICE_SELECT_CARD, "hand", NULL,
-                       pick2 > 0 ? pick2 : 1, 1, "keep_shuffle_under");
-    rb_queue_pause_for_choice(g, &g->queue.pending);
+        int ns = Po->hand.n;
+        if (ns > RB_MAX_HAND) ns = RB_MAX_HAND;
+        for (int i = 0; i < ns; i++)
+            g->keep_shuffle_under_snapshot[1][i] = Po->hand.cards[i];
+        g->keep_shuffle_under_snapshot_n[1] = ns;
+        int pick = count < ns ? count : ns;
+        rb_emit_choice(g, opp, RB_CHOICE_SELECT_CARD, "hand", NULL, pick, 1,
+                       "keep_shuffle_under");
+        rb_queue_pause_for_choice(g, &g->queue.pending);
         g->queue.pending.resume_route = RB_RESUME_KEEP_SHUFFLE;
-        /* NOT `rb_resolver_resume_eff(g) = e`. `e` is the node inside the ability
-           tree this prompt was raised from, and for a trigger-driven activation
-           that tree is decoded onto the STACK of the trigger handler and is dead
-           by the time the prompt is answered (measured: RESUME_CAPTURE printed
-           eff=0x7ffff9d20, and choice.c:5393 then dereferenced it). The keep-N
-           count is the only thing phases 1/2 read off the node, and the
-           GameState already has a home for it. */
-        g->keep_shuffle_under_count = count;
-        rb_resolver_set_actor(g, actor);
-        if (rb_resolver_resume_host(g) < 0) rb_resolver_set_resume_host(g, actor);
+        strncpy(g->queue.pending.target_player_id, "opponent",
+                sizeof(g->queue.pending.target_player_id) - 1);
+        char desc[96];
+        snprintf(desc, sizeof(desc), "Select up to %d card(s) to keep", count);
+        rb_choice_set_description(&g->queue.pending, desc);
+        rb_queue_restamp_choice_seat(g);
+        rb_resolver_set_actor(g, opp);
         g->keep_shuffle_under_phase = 2;
-        g->n_selected_cards = 0;
         return;
     }
-    /* phase == 2: opponent's selection resolved */
-    {
-        /* `actor` IS the opponent here: phase 1 raised the prompt with
-           rb_emit_choice(g, opp, ...) and pause_for_choice publishes that seat
-           as g->queue.actor, so the mode-5 answer arrives with actor == the
-           seat phase 1 called `opp`. The old `actor ^ 1` therefore moved
-           non-kept cards out of the ACTIVATOR's hand (and pushed them under
-           the ACTIVATOR's deck) -- measured J1: P2 kept all 4 and drew 3
-           (7 vs 6) while P1 lost a card that was never selected. */
-        int opp = actor;
-        RbPlayer *Po = &g->p[opp];
-        int *snap = g->keep_shuffle_under_snapshot[1];
-        int ns = g->keep_shuffle_under_snapshot_n[1];
-        int kept[RB_MAX_HAND];
-        int nk = 0;
-        for (int i = 0; i < g->n_selected_cards && nk < RB_MAX_HAND; i++)
-            kept[nk++] = g->selected_cards[i];
-        for (int i = 0; i < ns; i++) {
-            int is_kept = 0;
-            for (int k = 0; k < nk; k++)
-                if (kept[k] == snap[i]) { is_kept = 1; break; }
-            if (!is_kept) {
-                for (int p = 0; p < Po->hand.n; p++)
-                    if (Po->hand.cards[p] == snap[i]) {
-                        for (int q = p; q < Po->hand.n - 1; q++)
-                            Po->hand.cards[q] = Po->hand.cards[q + 1];
-                        Po->hand.n--;
-                        break;
-                    }
-            }
-        }
-        int16_t to_move[RB_MAX_HAND];
-        int nm = 0;
-        for (int i = 0; i < ns; i++) {
-            int is_kept = 0;
-            for (int k = 0; k < nk; k++)
-                if (kept[k] == snap[i]) { is_kept = 1; break; }
-            if (!is_kept && nm < RB_MAX_HAND) to_move[nm++] = snap[i];
-        }
-        rb_shuffle(to_move, nm);
-        for (int i = 0; i < nm; i++)
-            if (Po->deck.n < RB_MAX_ZONE)
-                Po->deck.cards[Po->deck.n++] = to_move[i];
-    }
-    /* select_card.rs:415-443 -- the sequential's second action is "draw 3 for
-       both"; the pending queue may be corrupted (observed [select, draw]), so
-       Rust draws directly here and clears the pending draw to avoid a double
-       draw. The C only reset the phase, so the draw half was lost (J). */
-    for (int d = 0; d < 3; d++) rb_draw(g, 0);
-    for (int d = 0; d < 3; d++) rb_draw(g, 1);
-    rb_queue_take_pending_actions(g);
+    /* phase 2: opponent's selection resolved. */
+    keep_shuffle_move_non_selected(g, actor, 1);
     g->keep_shuffle_under_phase = 0;
     g->keep_shuffle_under_count = 0;
     g->keep_shuffle_under_snapshot_n[0] = 0;
     g->keep_shuffle_under_snapshot_n[1] = 0;
     g->keep_shuffle_under_selected_n = 0;
     g->n_selected_cards = 0;
+    /* Rust select_card.rs:415-443 draws 3 for both directly and clears the
+       pending draw so a stale [select,draw] tail cannot double-draw. */
+    for (int pl = 0; pl < 2; pl++)
+        for (int i = 0; i < 3; i++) rb_draw(g, pl);
+    rb_queue_take_pending_actions(g);
 }
 
 /* ── execute_draw_until_count (mirrors draw.rs::execute_draw_until_count) ────

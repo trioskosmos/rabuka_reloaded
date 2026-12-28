@@ -1044,43 +1044,32 @@ static int choice_mode_draw_gate(RbResumeCtx *c)
     return RB_RESUME_FALLTHROUGH;
 }
 
-/* R4c-4: mode 5 — C6 keep-shuffle-under re-entry (guarded by phase > 0). */
+/* R4c-4: mode 5 — C6 keep-shuffle-under answer. Mirrors Rust
+   choice/select_card.rs:316-445: mapped hand positions (ctx.mfi) are recorded
+   in keep_shuffle_selected, partial selections re-prompt, and
+   rb_keep_shuffle_answer advances phase 1 -> opponent phase 2 -> both-draw. */
 static int choice_mode_keep_shuffle(RbResumeCtx *c)
 {
     GameState *g = c->g;
 #define saved_pending (*c->saved_pending)
     const int *selected_indices = c->selected_indices;
     int n_indices = c->n_indices;
-    int host = c->host;
-    /* The route is owned by the pending choice (RbChoice.resume_route), so a
-       keep-shuffle prompt can only reach this arm with its own route; no stale
-       scratch value can leak in from an earlier prompt, and the old
-       `keep_shuffle_under_phase > 0` guard is no longer needed. */
-    /* `eff` (rb_resolver_resume_eff(g)) is NOT passed on: the node that raised the
-       prompt is decoded on the trigger handler's stack and is dead here, so
-       forwarding it dereferences freed stack. Phases 1/2 read their keep-N
-       count from g->keep_shuffle_under_count instead (draw.c). */
+    int pl = (c->actor == 0 || c->actor == 1) ? c->actor
+                                              : choice_pending_seat(g, g->active);
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(int, mapped, RB_MAX_ZONE);
+    if (!mapped) return RB_RESUME_FALLTHROUGH;
+#else
+    int mapped[RB_MAX_ZONE];
+#endif
+    int nm = 0;
     if (!c->was_skip) {
-        /* capture the chosen card ids (indices into the answerer's hand) so
-           the re-entered keep-shuffle phase can tell kept from moved. ALL
-           mapped indices, not just the first: Rust records every index of
-           the answer into keep_shuffle_selected (select_card.rs:338-343),
-           and a single-index capture kept 1 card where the answer named 3
-           (measured J1/J4). */
-        int pl = (c->actor == 0 || c->actor == 1) ? c->actor : choice_pending_seat(g, g->active);
-        RbPlayer *P = &g->p[pl];
-        for (int i = 0; i < n_indices; i++) {
+        for (int i = 0; i < n_indices && nm < RB_MAX_ZONE; i++) {
             int mi = map_choice_index(&saved_pending, selected_indices[i]);
-            if (mi < 0 || mi >= P->hand.n) continue;
-            int cid = P->hand.cards[mi];
-            int dup = 0;
-            for (int k = 0; k < g->n_selected_cards; k++)
-                if (g->selected_cards[k] == cid) { dup = 1; break; }
-            if (!dup && g->n_selected_cards < RB_MAX_RECENTLY_MOVED)
-                g->selected_cards[g->n_selected_cards++] = cid;
+            if (mi >= 0) mapped[nm++] = mi;
         }
-        rb_effect_both_hand_keep_shuffle_under(g, pl, NULL, host);
     }
+    rb_keep_shuffle_answer(g, pl, mapped, nm);
 #undef saved_pending
     return RB_RESUME_FALLTHROUGH;
 }

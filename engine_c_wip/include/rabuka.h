@@ -3807,6 +3807,7 @@ void rb_effect_area_select(GameState *g, int actor, AbilityEffect *e, int host_c
 /* draw.rs:execute_both_hand_keep_shuffle_under + make_hand_selection_choice +
     move_non_selected_hand_to_deck_bottom — C6 keep-N-shuffle-rest. */
 void rb_effect_both_hand_keep_shuffle_under(GameState *g, int actor, AbilityEffect *e, int host_cid);
+void rb_keep_shuffle_answer(GameState *g, int actor, const int *mapped, int n_mapped);
 /* draw.rs:execute_draw_until_count — draw until hand reaches target_count */
 void rb_effect_draw_until_count(GameState *g, int actor, AbilityEffect *e);
 /* draw.rs:make_card_effect_data — build single-card effect data for resource grant */
