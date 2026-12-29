@@ -1809,7 +1809,14 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                         g->queue.cur, g->queue.n_entries, ce->card_id, ce->ability_idx,
                         ce->effect_started, ce->completed, rb_queue_has_pending_actions(g),
                         ce->optional_cost_result, ce->trigger);
-            if (ce->effect_started && !ce->completed &&
+            /* Rust turn/actions/mod.rs:2018-2029 resume_queue_with_choice
+               returns early when resume_auto_ability_choice handled the
+               SelectAutoAbility answer: finish_paid_ability (and its
+               complete_current + complete_and_scan) NEVER runs for that
+               answer. Running it here on the still-started dummy/activation
+               entry re-ran the post-resolution event scan and re-enqueued
+               the same state-change watchers a second time. */
+            if (!answered_auto_order && ce->effect_started && !ce->completed &&
                 !rb_queue_has_pending_actions(g)) {
                 /* abilities.rs:2293-2316 -- after a LiveStart/LiveSuccess
                    resolution, notify the each_time watchers on the resolving
