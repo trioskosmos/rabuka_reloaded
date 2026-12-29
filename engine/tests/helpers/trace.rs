@@ -571,6 +571,32 @@ pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
             v.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",")
         ));
     }
+    // Appearance provenance: the zone a card arrived FROM. `AP` only carries
+    // the card ids; fixtures that call record_card_appearance(card, "discard")
+    // before a direct trigger need this for appearance_source conditions
+    // (「控え室から登場したとき」). Hidden-on-SYNC like AP/AH/PC: imported by C,
+    // excluded from canonical S-block equality. Order is preserved (the reader
+    // takes the first entry per card).
+    if !state.card_appearance_source.is_empty() {
+        let rows: Vec<String> = state
+            .card_appearance_source
+            .iter()
+            .map(|(cid, src)| format!("{}:{}", cid, src))
+            .collect();
+        out.push(format!("AS {}", rows.join(",")));
+    }
+    // Recently-appeared window: the current-batch identity that
+    // appeared_in_current_batch reads. Fixtures push directly via
+    // record_card_appearance; hidden on SYNC like AP.
+    if !state.recently_appeared_cards.is_empty() {
+        let mut v: Vec<i16> = state.recently_appeared_cards.to_vec();
+        v.sort_unstable();
+        v.dedup();
+        out.push(format!(
+            "RA {}",
+            v.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",")
+        ));
+    }
     // Turn-scoped attributed state-change log (cause card, target card,
     // from, to). Fixtures that force a transition push here directly; without
     // it C's state_change_condition fallback sees no matching transition on

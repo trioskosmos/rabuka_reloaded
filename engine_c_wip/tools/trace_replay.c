@@ -973,6 +973,44 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
                 else if (!strcmp(tok[0], "PC") && g->n_cards_paid_cost_this_turn < RB_MAX_ZONE)
                     g->cards_paid_cost_this_turn[g->n_cards_paid_cost_this_turn++] = cid;
             }
+        } else if (!strcmp(tok[0], "RA") && nt >= 2) {
+            /* Hidden recently-appeared batch (fixtures push here directly).
+               Map rust ids through c_of_rust into g->recently_appeared. */
+            int rids[256], nr = parse_int_csv(tok[1], rids, 256);
+            g->n_recently_appeared = 0;
+            for (int i = 0; i < nr && g->n_recently_appeared < RB_MAX_RECENTLY_MOVED; i++) {
+                int cid = (rids[i] >= 0 && rids[i] < TR2_MAX_RUST_ID)
+                              ? c_of_rust[rids[i]] : -1;
+                if (cid >= 0) g->recently_appeared[g->n_recently_appeared++] = (int16_t)cid;
+            }
+        } else if (!strcmp(tok[0], "AS") && nt >= 2) {
+            /* Hidden appearance provenance: rid:source,... in Rust's push
+               order (first entry per card wins). Imported into
+               card_appearance_source without touching the AP list. */
+            char sbody[4096];
+            snprintf(sbody, sizeof sbody, "%s", tok[1]);
+            char *row = sbody;
+            while (row && *row) {
+                char *comma = strchr(row, ',');
+                if (comma) *comma = 0;
+                char *colon = strchr(row, ':');
+                if (colon) {
+                    *colon = 0;
+                    int rid = atoi(row);
+                    int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
+                    RbZoneId zid = rb_zone_id_from_str(colon + 1);
+                    int z = rb_zone_id_to_movement_zone(zid);
+                    int cap = (int)(sizeof(g->card_appearance_source_card) /
+                                    sizeof(g->card_appearance_source_card[0]));
+                    if (cid >= 0 && cid < RB_MAX_CARD_IDS && z >= 0 &&
+                        g->n_card_appearance_source < cap) {
+                        g->card_appearance_source_card[g->n_card_appearance_source] = (int16_t)cid;
+                        g->card_appearance_source_zone[g->n_card_appearance_source] = (uint8_t)z;
+                        g->n_card_appearance_source++;
+                    }
+                }
+                row = comma ? comma + 1 : NULL;
+            }
         } else if (!strcmp(tok[0], "RC") && nt >= 2) {
             import_rc_line(g, tok[1]);
         } else if (!strcmp(tok[0], "WI") && nt >= 3) {
@@ -1061,7 +1099,7 @@ static void normalize_line(const char *src, char *dst, size_t cap, int drop_pd) 
     /* AH/AP/PC carry hidden turn-scoped per-card histories (imported in
        load_block pass 2), excluded from S-block equality like TM/CL. */
     if (!strncmp(src, "AH ", 3) || !strncmp(src, "AP ", 3) ||
-        !strncmp(src, "PC ", 3) || !strncmp(src, "TS ", 3) ||
+        !strncmp(src, "AS ", 3) || !strncmp(src, "RA ", 3) || !strncmp(src, "PC ", 3) || !strncmp(src, "TS ", 3) ||
         !strncmp(src, "RS ", 3) || !strncmp(src, "YC ", 3) ||
         !strncmp(src, "DR ", 3) || !strncmp(src, "RM ", 3) ||
         !strncmp(src, "RV ", 3) || !strncmp(src, "SU ", 3) ||
