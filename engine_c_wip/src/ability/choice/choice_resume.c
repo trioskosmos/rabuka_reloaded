@@ -873,10 +873,21 @@ static int choice_mode_position(RbResumeCtx *c)
            prompt's filtered_indices (move.c fills it), because the C Choice
            has no list field of its own. The cards are still in their source
            zone -- position.rs:469-527 removes each one as it places it. */
-        int seat = (replacement_actor >= 0) ? replacement_actor : actor;
-        if (seat < 0 || seat > 1) seat = 0;
-        const char *src = rb_cstr(g->queue.pending.draw_source)[0]
-                              ? rb_cstr(g->queue.pending.draw_source) : "hand";
+        /* Derive the deck owner from the prompt's stored target (Rust
+           position.rs:451-453 `try_resolve_target_player_mut(&target)`), not
+           from the answering seat: a "puts opponent's hand cards on deck"
+           prompt is answered by the ability owner but moves the opponent's
+           deck. Fall back to the legacy actor only when the target is absent. */
+        {
+            const char *tgt = rb_cstr(saved_pending.target_player_id);
+            int resolved = rb_resolve_target_player(g, tgt[0] ? tgt : "self");
+            int seat = (resolved >= 0 && resolved <= 1) ? resolved
+                     : (replacement_actor >= 0 && replacement_actor <= 1)
+                           ? replacement_actor : actor;
+            if (seat < 0 || seat > 1) seat = 0;
+
+            const char *src = rb_cstr(saved_pending.draw_source)[0]
+                              ? rb_cstr(saved_pending.draw_source) : "hand";
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_ARRAY(int, batch_heap, RB_MAX_ZONE);
         if (!batch_heap) return -1;
@@ -933,6 +944,7 @@ static int choice_mode_position(RbResumeCtx *c)
                 rb_record_ability_use(g, ce->card_id, ce->ability_idx);
                 ce->use_limit_recorded = 1;
             }
+        }
         }
     } else if (kind == RB_CHOICE_SELECT_POSITION) {
         if (!was_skip)

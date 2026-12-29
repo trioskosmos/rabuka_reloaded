@@ -3147,14 +3147,7 @@ void rb_move_prompt_deck_top_or_bottom(GameState *g, int actor, int card_id,
        re-activatable (measured F3: [USE_REC] cid=<moved live> idx=0). */
     g->queue.pending.resume_route = RB_RESUME_POSITION;
     
-    /* The deck this placement edits belongs to the effect's TARGET seat
-       ("opponent" for PL!S-pb2-006-PP's 「相手は手札を2枚…」), not to the
-       ability's owner. mode==1 reads resume_actor as that seat
-       (choice.c:6958). */
-    {
-        int seat = rb_resolve_target_player(g, target && *target ? target : "self");
-        if (seat >= 0 && seat <= 1) { /* actor carried on RbChoice.actor */ }
-    }
+
     rb_resolver_set_resume_host(g, card_id);
     /* The routing key is the is_deck_placement flag set above (read by the
        mode==1 answer arm); `target` carries Rust's own label. The seat goes to

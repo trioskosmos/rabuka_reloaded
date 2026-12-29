@@ -7,20 +7,18 @@
 > ranked clusters: master plan §3 P3). Divergences are the ratchet measured
 > after each structural slice, not the driver of it.
 
-Current measured snapshot (2026-12-29, HEAD `ddbcd67d`, corpus `traces_p313`,
-`report_draw_look_prompt` == `report_actor_clean2` `summary.json`):
+Current measured snapshot (2026-12-29, HEAD `893a5a8a` + deck-seat fix, corpus
+`traces_p313`, `report_deck_seat` == `report_hygiene1` `summary.json`):
 
 | Status | Traces |
 |---|---:|
-| PASS | 5,250 |
-| DIVERGED | 136 |
+| PASS | 5,254 |
+| DIVERGED | 132 |
 | PARTIAL | 146 |
 | SETUP_ONLY | 467 |
 
-- `DIVERGED` 136 = genuine C behavioural differences; includes **4 tracked
-  PASS→DIVERGED regressions** accepted when removing
-  `RbResolverSession.actor` (`eb35653d`), to fix through the shared seat
-  mechanism, never per-card branches.
+- `DIVERGED` 132 = genuine C behavioural differences; fix shared mechanisms
+  only, never per-card branches.
 - `PARTIAL` 146 = **all trace v3-B harness gaps** (trace v3-A hidden ledgers are
   already exported/imported): `SYNC` does not serialize paused ability queue /
   open prompt / resolver state. Not card bugs. See

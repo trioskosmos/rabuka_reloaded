@@ -5,8 +5,8 @@ Structural-debt inventory for the C port, aligned to
 reference inventory, not a second work order: the master plan owns sequencing
 and acceptance.
 
-Current measured baseline (2026-12-29, HEAD `ddbcd67d`):
-full trace parity (`traces_p313`, `report_draw_look_prompt`) **5,250 PASS / 136
+Current measured baseline (2026-12-29, HEAD `893a5a8a` + deck-seat fix):
+full trace parity (`traces_p313`, `report_deck_seat`) **5,254 PASS / 132
 DIVERGED / 146 PARTIAL / 467 SETUP_ONLY**, 0 crashes; C host gate **60/0**;
 `make regen-check` PASS; `sizeof(GameState) = 56,008 B`; `match_soak` 32/32 and
 `multi_match_soak` 20/20; Rust oracle gate **6,531/0**.
@@ -16,7 +16,7 @@ DIVERGED / 146 PARTIAL / 467 SETUP_ONLY**, 0 crashes; C host gate **60/0**;
 | P0 | Prompt/resolver structural cleanup | Partly landed, remainder in progress |
 | P1 | Immutable effect-tree arena | Outstanding |
 | P2 | Trace v3-B paused-state export/import | Outstanding (all 146 PARTIAL are this gap) |
-| P3 | Shared-mechanism divergence burndown | Ongoing (136 DIVERGED incl. 4 tracked debt) |
+| P3 | Shared-mechanism divergence burndown | Ongoing (132 DIVERGED) |
 | P4 | Parser-owned typed schema + stringly dispatch | Outstanding |
 | P5 | Completion gates | Outstanding |
 

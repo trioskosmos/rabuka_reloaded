@@ -26,20 +26,18 @@
   truncation, per-card special cases, `step_results`/`ValueRef`/`RbStepState`,
   piecemeal Flat ISA lowering, restoring deleted code.
 
-## 2. Current measured state (2026-12-29, HEAD `ddbcd67d`)
+## 2. Current measured state (2026-12-29, HEAD `893a5a8a` + deck-seat fix)
 
 | Gate | Result |
 |---|---|
-| Full trace parity (`traces_p313`, `report_draw_look_prompt`) | **5,250 PASS / 136 DIVERGED / 146 PARTIAL / 467 SETUP_ONLY**, 0 crashes, same as `report_actor_clean2` |
+| Full trace parity (`traces_p313`, `report_deck_seat`) | **5,254 PASS / 132 DIVERGED / 146 PARTIAL / 467 SETUP_ONLY**, 0 crashes (byte-identical to pre-actor baseline `report_hygiene1`) |
 | C host gate (`bash tools/run_all_parallel.sh 4`) | **60 PASSED / 0 RED** |
 | `make regen-check` | **PASSED**, `sizeof(GameState) = 56,008 B` (was 83,864) |
 | Soak | `match_soak` **32/32 PASS**, `multi_match_soak` **20/20 PASS**, 0 crashes |
 | Rust oracle gate | 6,531 passed / 0 failed (last run before C-only slices) |
 
 Trace buckets:
-- `DIVERGED` 136 = genuine C behaviour differences, grouped under §3 P3 below.
-  Includes **4 tracked PASS→DIVERGED regressions** accepted when removing
-  `RbResolverSession.actor`; all 4 were restored as known debt, not per-card fixes.
+- `DIVERGED` 132 = genuine C behaviour differences, grouped under §3 P3 below.
 - `PARTIAL` 146 = **100% trace v3-B harness gaps**: `SYNC` does not serialize the
   paused ability queue / open prompt / resolver state.
 - `SETUP_ONLY` 467 = setup-only fixtures with zero engine transitions (non-coverage).
@@ -61,16 +59,15 @@ Trace buckets:
   `look_owner`/`after_look` live on `RbChoice` (`b6890146`, `ddbcd67d`);
   `RbResolverDraw`/`RbResolverLook` structs deleted; dead resolver
   owner/session/in-flight fields deleted; `session.actor` deleted (answering
-  seat is `RbChoice.actor`; 4 tracked regressions).
+  seat is `RbChoice.actor`; deck-placement seat now derives from
+  `RbChoice.target_player_id` like Rust `position.rs:451-453`).
 - **Hygiene:** dead public/static functions, file-local `extern rb_*`, direct
   `RB_TRACE_CARD` getenvs, stale platform source lists, tombstones and stale
   `choice.c` comments are eliminated/being eliminated. `gen_data_cdi.c` is LIVE on
   CD-i/Amiga — never delete.
 
-### Known tracked debt / gotchas
+### Known gotchas
 
-- 4 DIVERGED traces from `eb35653d` (resolver actor flag removal): tracked debt to
-  fix via the shared seat mechanism; do not add card branches.
 - P2/P3 historical rejected experiments: `SYNC` queue/event-log preservation
   variants and per-card patches were measured and rejected; do not re-propose.
 - `condition_decoder_gen.rs` / `effect_decoder_gen.rs` are generated; never hand-edit.
