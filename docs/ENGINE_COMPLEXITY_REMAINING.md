@@ -6,9 +6,9 @@ reference inventory, not a second work order: the master plan owns sequencing
 and acceptance.
 
 Current measured baseline (2026-12-30, `traces_id1` / `report_id1`):
-full trace parity **5,563 PASS / 178 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**,
+full trace parity **5,564 PASS / 177 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**,
 0 crashes; C host gate **60/0**; `make regen-check` PASS;
-`sizeof(GameState) = 56,016 B`; `match_soak` 32/32 and
+`sizeof(GameState) = 53,064 B`; `match_soak` 32/32 and
 `multi_match_soak` 20/20; Rust oracle gate **6,531/0**.
 
 | Priority | Area | Status |
@@ -16,7 +16,7 @@ full trace parity **5,563 PASS / 178 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**,
 | P0 | Prompt/resolver structural cleanup | Partly landed, remainder in progress |
 | P1 | Immutable effect-tree arena | Outstanding |
 | P2 | Trace v3-B paused-state export/import | Delta `SYNC` + direct hooks landed; PARTIAL/SETUP_ONLY 0 |
-| P3 | Shared-mechanism divergence burndown | Ongoing (178 DIVERGED) |
+| P3 | Shared-mechanism divergence burndown | Ongoing (177 DIVERGED) |
 | P4 | Parser-owned typed schema + stringly dispatch | Outstanding |
 | P5 | Completion gates | Outstanding |
 
@@ -55,23 +55,14 @@ full trace parity **5,563 PASS / 178 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**,
 
 ## P1 — Immutable effect-tree arena
 
-**Outstanding; this is the largest structural debt.**
-
-- Card ability effects/conditions are still decoded/cloned per activation and
-  per parked continuation. `GameState.effect_arena` is a growing copy path
-  (`rb_effect_arena_clone` in `engine.c`, `cost.c`, `compound.c`, `move.c`,
-  `choice_*.c`, `custom.c`, …), backed by `detached_trees` and per-resolution
-  `RbResolverTrees` keepalive decodes (`activation`, `cont`, `entry`,
-  `activation_act` wrapper).
-- Goal: load effects/conditions once per match into an immutable arena; queue
-  entries and pending actions hold stable handles/pointers instead of
-  deep-cloning trees per step/prompt. Then delete the `effect_arena` copy path,
-  `detached_trees`, the `activation_act` lifetime workaround, and the duplicated
-  deep-clone/free bodies between `vm.c` and `alloc.c`.
-- Keep `tools/trace_replay.c` `SYNC` preservation intact and watch soak
-  leak/UAF detectors. Single-owner rule for the arena: any non-owning vector
-  (`pending_deferred_costs`, `pending_repeat_actions`, `paused_cmd_keep`) must
-  clear/free views only, never arena-owned effect roots.
+**Partly landed (2026-12-30):** immutable per-match `RbAbilityStore` decodes each
+printed bytecode ability once; borrowed `const Ability *` views replace decode/free
+loops across GameState-aware call-sites; gained abilities are stable heap objects
+retired on clear/remove; `RbResolverTrees` holds borrowed pointers; entry decode
+cache and `detached_trees` deleted; inline activation folds modify_cost into a
+shallow clone. Remaining scope: no-GameState card queries still one-shot decode;
+`effect_arena` still deep-clones parked continuations/overrides; split mega-files;
+remove vm.c TEMPORARY PROBE instrumentation; consolidate ungated stderr prints.
 
 ## P2 — Trace v3-B paused-state export/import
 

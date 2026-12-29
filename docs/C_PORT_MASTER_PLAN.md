@@ -32,7 +32,7 @@
 |---|---|
 | Full trace parity (`traces_id1`, `report_su_clean`, 5,741 files) | **5,564 PASS / 177 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes |
 | C host gate (`bash tools/run_all_parallel.sh 4`) | **60 PASSED / 0 RED** |
-| `make regen-check` | **PASSED**, `sizeof(GameState) = 56,016 B` (pinned ceiling 2,097,152) |
+| `make regen-check` | **PASSED**, `sizeof(GameState) = 53,064 B` (pinned ceiling 2,097,152) |
 | Soak | `match_soak` **32/32 PASS**, `multi_match_soak` **20/20 PASS**, 0 crashes |
 | Rust oracle gate | 6,531 passed / 0 failed |
 
@@ -103,16 +103,33 @@ Trace buckets:
 4. Keep the dead-code/comment hygiene ratchet: no zero-caller helpers, no stale
    deleted-file references, no tombstone essays.
 
-### P1 — Immutable effect-tree arena (Stage 2 #2)
+### P1 — Immutable effect-tree arena (Stage 2 #2) — **PARTLY LANDED**
 
-- Load card ability effects/conditions once per match into an immutable arena;
-  queue entries and pending actions hold stable handles/pointers instead of
-  deep-cloning trees per step/prompt.
-- Delete the growing `effect_arena` copy path, `detached_trees`, `activation_act`
-  lifetime workaround, and the duplicated deep-clone/free bodies between `vm.c`
-  and `alloc.c`.
-- Keep `tools/trace_replay.c` `SYNC` preservation intact and watch soak leak/UAF
-  detectors.
+- Landed `ac0312c7` / `f3bb5634` / `98f0f7d2`: immutable per-match `RbAbilityStore`
+  (`rb_ability_store_get` / `rb_card_ability_get`) decodes each printed bytecode
+  ability once and lends `const Ability *` for the match; gained abilities are
+  stable heap objects retired (not freed) on clear/remove so borrowed views
+  survive (Rust `Arc<Ability>` semantics). `RbResolverTrees` now holds borrowed
+  activation/cont pointers; entry decode cache and `detached_trees` are gone.
+  GameState-aware decode/free call-sites across engine, live, phase, triggers,
+  modifiers, tracking, condition, look, move, cost, choice, renderer, util and
+  game_state_abilities borrow from the store; inline activation folds
+  modify_cost into a shallow clone instead of mutating the shared decode.
+  Gate 60/0, regen-check PASS (`sizeof(GameState) = 53,064`), soaks PASS,
+  parity 5,564 / 177 unchanged.
+- Remaining:
+  - No-GameState card queries still one-shot decode (`card_identity_ability_matches`,
+    `local_any_trigger_prefix`, `rb_card_fires_on_opponent_effects`,
+    `rb_has_cannot_baton_touch_protection`, `test_ability_index_for_trigger`, and
+    `card.c` flag/flag-cache decodes) — thread a `const GameState *` or cache.
+  - `effect_arena` still deep-clones per parked continuation / override; convert
+    read-only continuations to borrowed views and keep copies only at the few
+    genuine mutation sites (compound/custom/look/move/state/misc).
+  - Split mega-files (game_state_abilities.c ~4.7k, move.c ~4.7k, misc.c ~3.6k,
+    cost.c ~3.5k, condition.c ~3.5k, util.c ~3.3k, live.c ~3.3k, vm.c ~3.3k).
+  - Remove TEMPORARY PROBE instrumentation from `src/ability/vm.c` (decode hot
+    path) and consolidate remaining ungated `fprintf(stderr, ...)` behind the
+    debug facility.
 
 ### P2 — Trace v3-B paused-state export/import — **PARTIAL/SETUP_ONLY cleared**
 
