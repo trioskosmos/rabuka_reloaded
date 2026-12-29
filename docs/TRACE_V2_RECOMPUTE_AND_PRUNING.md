@@ -4,14 +4,17 @@ The behavioural oracle for the C port is **the Rust test corpus executed with `R
 
 ## 1. Current measured state
 
-Last recorded sweep: `report_p2e_v3a` (`74c3fe3f`, after v3-A + P2 steps 1–5), 5,999 trace files from `%TEMP%/rb_trace_parity/traces_v3a`, host AST-only — identical status/metric totals to `report_v3a3` below (v3-A + `2f45d830`, 0 regressions from the structural P2 steps):
+See [C_PORT_MASTER_PLAN.md §2](C_PORT_MASTER_PLAN.md) for the authoritative
+baseline. Last recorded sweep: `report_draw_look_prompt` (`ddbcd67d`) on corpus
+`traces_p313` (5,999 traces) — same status totals as `report_actor_clean2`:
 
-- **5,116 PASS / 185 DIVERGED / 221 PARTIAL / 477 SETUP_ONLY**, 0 crashes
-- `actions_ok=29,417`, `actions_fail=264`, `ar_mismatch=16`, `sync_bad=15`, `checks_ok=117`, `checks_fail=7`, `blocked_steps=442`, `resyncs=709` (totals include `unknown.trace`, which several tests overwrite concurrently and whose content is nondeterministic; excluding it: `actions_ok=22,810`, `actions_fail=263`, `ops=23,516` unchanged vs `report_dyn2`, `resyncs=708`); `te_unsupported` reported per trace
-- vs `report_dyn2` (5,106 / 199 / 217 / 477): **DIVERGED→PASS 10** (q353 recolour x3, Chisato blade expiry, area-move expiry x2, Circle of Love surplus x4), **DIVERGED→PARTIAL 4** (wait-immunity prompt-blocked fixtures), **0 status regressions**
-- Tracked debt for v3-B: `erena_…_a_wait_immune_opponent_member_is_offered_but_not_actually_waited` (already DIVERGED) now has `CHECK 2 pending` fail — a fixture mutates `wait_immune_members` while a `SelectTarget` prompt is open, so the canonical dirty check now emits `SYNC`, and C cannot import the open prompt (`load_block` resets it) → subsequent steps are `prompt_blocked`. Fixed by P3 (paused queue/choice serialization).
-- Rust corpus: `6,531 passed, 0 failed` (full gate green after Stage 1 hooks)
-- Prior baseline (`report_trackF`): 5,068 PASS / 237 DIVERGED / 217 PARTIAL / 477 SETUP_ONLY
+- **5,250 PASS / 136 DIVERGED / 146 PARTIAL / 467 SETUP_ONLY**, 0 crashes
+- `DIVERGED` 136 = genuine C behaviour differences (includes 4 tracked
+  PASS→DIVERGED regressions from `eb35653d` removing `session.actor`)
+- `PARTIAL` 146 = trace v3-B paused-state harness gaps (`SYNC` does not carry
+  the open queue/prompt/resolver state); trace v3-A hidden ledgers are landed
+- `SETUP_ONLY` 467 = setup-only fixtures, non-coverage
+- Rust corpus: `6,531 passed, 0 failed`
 
 Statuses:
 
@@ -73,7 +76,7 @@ The harness sorts canonical lines before comparison; intra-block ordering is irr
 
 ## 3. Known blind spots to close in Stage 1 (trace v3)
 
-1. **Queue / paused state is not serialized.** `SYNC` does not carry ability-queue entries, `pending_actions`, resolver selection/awaiting/in-flight/carried state or queue state/current index. This is why 411 traces block on prompt-context before `A select`/`A resume`. Rust-side `AbilityQueue.entries` is private and `AbilityQueueEntry.resolver` is `serde(skip)`; Stage 1 adds a behaviour-preserving snapshot accessor/serializer in the trace path (not gameplay changes) and C imports it on `SYNC`/`RESYNC`.
+1. **Queue / paused state is not serialized.** `SYNC` does not carry ability-queue entries, `pending_actions`, resolver selection/awaiting/in-flight/carried state or queue state/current index. This is why 146 PARTIAL traces block on prompt-context before `A select`/`A resume`. Rust-side `AbilityQueue.entries` is private and `AbilityQueueEntry.resolver` is `serde(skip)`; trace v3-B adds a behaviour-preserving snapshot accessor/serializer in the trace path (not gameplay changes) and C imports it on `SYNC`/`RESYNC` (master plan §3 P2).
 2. **Hidden state is excluded from equality.** `CL`, `TM`, `AH`, `AP`, `PC` are imported but dropped by `normalize_line`; `PD`/`PF` are dropped on `SYNC`. Once C represents them cleanly, compare them so hidden divergence cannot accumulate.
 3. **Partial/diff detail truncation.** `TR2_MAX_DIFF_PER_FILE` and default diff budget truncate reports; use verbose/large reports when diagnosing.
 4. **Ability identity spans namespaces** (`abilities.json` index, Rust `card_no`+`ability_index`, C `rust_id`+`aidx`, flat-ISA global index). Trace breadcrumbs carry `card_no@rust_id` and ability index; the coverage manifest must join these to `cards/abilities.json`/`cards/cards.json` explicitly.

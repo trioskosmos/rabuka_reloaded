@@ -26,18 +26,18 @@
   truncation, per-card special cases, `step_results`/`ValueRef`/`RbStepState`,
   piecemeal Flat ISA lowering, restoring deleted code.
 
-## 2. Current measured state (2026-12-29, HEAD `b6890146`)
+## 2. Current measured state (2026-12-29, HEAD `ddbcd67d`)
 
 | Gate | Result |
 |---|---|
-| Full trace parity (`traces_p313`, `report_move_prompt`) | **5,250 PASS / 136 DIVERGED / 146 PARTIAL / 467 SETUP_ONLY**, 0 crashes |
+| Full trace parity (`traces_p313`, `report_draw_look_prompt`) | **5,250 PASS / 136 DIVERGED / 146 PARTIAL / 467 SETUP_ONLY**, 0 crashes, same as `report_actor_clean2` |
 | C host gate (`bash tools/run_all_parallel.sh 4`) | **60 PASSED / 0 RED** |
-| `make regen-check` | **PASSED**, `sizeof(GameState) = 57,000 B` (was 83,864) |
+| `make regen-check` | **PASSED**, `sizeof(GameState) = 56,008 B` (was 83,864) |
 | Soak | `match_soak` **32/32 PASS**, `multi_match_soak` **20/20 PASS**, 0 crashes |
 | Rust oracle gate | 6,531 passed / 0 failed (last run before C-only slices) |
 
 Trace buckets:
-- `DIVERGED` 136 = genuine C behaviour differences, grouped in §2.2 below.
+- `DIVERGED` 136 = genuine C behaviour differences, grouped under §3 P3 below.
   Includes **4 tracked PASS→DIVERGED regressions** accepted when removing
   `RbResolverSession.actor`; all 4 were restored as known debt, not per-card fixes.
 - `PARTIAL` 146 = **100% trace v3-B harness gaps**: `SYNC` does not serialize the
@@ -56,9 +56,12 @@ Trace buckets:
 - **Soak green:** inline activation wrapper arena-owned (fixed UAF); stale
   `queue.cur` clamped before prompts; plain `select` over `live_card_zone` peeks.
 - **Prompt-owned payload cleanup:** `is_select_action`, `discard_order_any`,
-  filter group/heart, move destination/state/order/allow_occupied live on
-  `RbChoice`; dead resolver owner/session/in-flight fields deleted; `session.actor`
-  deleted (answering seat is `RbChoice.actor`; 4 tracked regressions).
+  filter group/heart, move destination/state/order/allow_occupied, draw payload
+  (`draw_count`/`target`/`source`/`dest`/`ctype`/`self_id`) and
+  `look_owner`/`after_look` live on `RbChoice` (`b6890146`, `ddbcd67d`);
+  `RbResolverDraw`/`RbResolverLook` structs deleted; dead resolver
+  owner/session/in-flight fields deleted; `session.actor` deleted (answering
+  seat is `RbChoice.actor`; 4 tracked regressions).
 - **Hygiene:** dead public/static functions, file-local `extern rb_*`, direct
   `RB_TRACE_CARD` getenvs, stale platform source lists, tombstones and stale
   `choice.c` comments are eliminated/being eliminated. `gen_data_cdi.c` is LIVE on
@@ -75,13 +78,10 @@ Trace buckets:
 
 ## 3. Active work order (prioritized)
 
-### P0 — Finish §1.0 prompt/resolver structural cleanup
+### P0 — Finish prompt/resolver structural cleanup
 
-1. Move remaining prompt-owned resolver scratch onto `RbChoice` (or an owned
-   typed prompt payload):
-   - `RbResolverDraw` fields (`count`, `target`, `source`, `dest`, `ctype`, `self_id`)
-   - `look.look_owner`, `look.after_look`
-   - then delete duplicate accessors and stale comments.
+1. Delete duplicate draw/look/move prompt accessors and stale comments left
+   after the payload move onto `RbChoice`.
 2. Retire the legacy stack-local `RbAbilityResolver` struct in
    `choice_internal.h` / `choice_resume.c` where it duplicates GameState/resolver
    state; keep only genuinely per-call context.
@@ -112,7 +112,7 @@ Trace buckets:
 
 ### P3 — Shared-mechanism divergence burndown (≥3 traces per cause)
 
-Ranked clusters (see §2.2 and `DIVERGENCE_BURNDOWN_PLAN.md`):
+Ranked clusters (see `DIVERGENCE_BURNDOWN_PLAN.md`):
 1. **Prompt / phase / resume boundary** — largest (preceded by `A select` 44,
    `A play` 24, `A resume` 17, `A pass` 14). Target Rust `choice/` / `resolver.rs`
    prompt construction and resume routes.

@@ -1,46 +1,39 @@
-# Divergence burndown plan (Stage 3)
+# Divergence diagnostic atlas
 
-> **Owner directive (2026-12-29):** this file is a **diagnostic atlas**, not a
-> work queue. Do not inspect individual abilities or apply per-card patches
-> from its clusters. [C_PORT_MASTER_PLAN.md §1.0](C_PORT_MASTER_PLAN.md) binds
-> the active work to the big C rewrite (one owned serializable continuation
-> value per resolution; delete the raw-pointer keepalive/pin/GC machinery).
-> Divergences are the ratchet measured *after* each rewrite slice, not the
-> driver of it.
+> **Diagnostic atlas only — NOT a card work queue.** Do not inspect individual
+> abilities or apply per-card patches from these clusters. The active work
+> order is [C_PORT_MASTER_PLAN.md §3](C_PORT_MASTER_PLAN.md); behavioural work
+> targets only shared root causes hitting **≥3 DIVERGED traces** (current
+> ranked clusters: master plan §3 P3). Divergences are the ratchet measured
+> after each structural slice, not the driver of it.
 
-Measured snapshot: `traces_pass9` (5,999 traces), C host AST replay `report_dyn2`
-on HEAD `cc3c6e8c` (dynamic state-ledger refactor `0f4ec81d` + `cc3c6e8c`,
-PR023 yell-gate fix included):
+Current measured snapshot (2026-12-29, HEAD `ddbcd67d`, corpus `traces_p313`,
+`report_draw_look_prompt` == `report_actor_clean2` `summary.json`):
 
 | Status | Traces |
 |---|---:|
-| PASS | 5,106 |
-| DIVERGED | 199 |
-| PARTIAL | 217 |
-| SETUP_ONLY | 477 |
+| PASS | 5,250 |
+| DIVERGED | 136 |
+| PARTIAL | 146 |
+| SETUP_ONLY | 467 |
 
-Metric totals: `actions_fail` 288, `ar_mismatch` 16, `sync_bad` 16,
-`checks_fail` 6, `blocked_steps` 440, `resyncs` 730. Wave 1 flipped 34 traces
-DIVERGED→PASS with 0 regressions (`report_wave1_main`: 5,102 / 203 / 217 / 477);
-`5d7f15ee` flipped 3 more (two `kidou_bp5_111_sunny...`, one
-`tomari_sp_bp7_022...`); `0f4ec81d` flipped PR023, all with 0 regressions.
-Baseline `report_trackF`: 5,068 / 237 / 217 / 477, `actions_fail` 372,
-`ar_mismatch` 18, `resyncs` 814.
+- `DIVERGED` 136 = genuine C behavioural differences; includes **4 tracked
+  PASS→DIVERGED regressions** accepted when removing
+  `RbResolverSession.actor` (`eb35653d`), to fix through the shared seat
+  mechanism, never per-card branches.
+- `PARTIAL` 146 = **all trace v3-B harness gaps** (trace v3-A hidden ledgers are
+  already exported/imported): `SYNC` does not serialize paused ability queue /
+  open prompt / resolver state. Not card bugs. See
+  [ENGINE_COMPLEXITY_REMAINING.md](ENGINE_COMPLEXITY_REMAINING.md) P2.
+- `SETUP_ONLY` 467 = setup-only fixtures with zero engine transitions
+  (non-coverage).
 
-**Hidden-state gap in trace v2:** 40 of the 199 DIVERGED traces contain a
-`SYNC` after a traced action. Several are not engine bugs: `SYNC` imports
-visible state but not hidden ledgers (`temp_effects`, `mods.recolour`,
-per-colour performance snapshots, `yell_occurred`), so expiry/recolour/surplus
-effects cannot be replayed (q353 x3, Chisato blade expiry, Circle of Love x4).
-These belong to trace-contract v3 export/import, not per-card C branches. See
-[ENGINE_COMPLEXITY_REMAINING.md](ENGINE_COMPLEXITY_REMAINING.md).
-
-This plan joins the 237 DIVERGED traces in
-`.../rb_trace_parity/report_trackD/semantic_analysis.json` (`card_ability_clusters`,
-`top_problems`, `feature_fail_rates`) with `cards/abilities.json`
-(`unique_abilities[*].cards` -> `card_no` + `ab#N` -> unique ability `uid`).
-
-## 1. What the 237 divergences are
+The cluster tables below (`#1`, `#2`) are a **historical attribution snapshot**
+taken when `DIVERGED` was 237 (`report_trackD` / `report_wave0` on
+`traces_pass9`). They are kept for cluster shape and shared-mechanism
+vocabulary, **not** as current counts or a priority ordering. Current block
+notation and ranked families are in master plan §3 P3; do not derive work
+priorities from the old wave table.
 
 - **235/237 traces attribute to 117 distinct `abilities.json` unique abilities**
   across 153 card/ability clusters after the Wave 0 attribution fix
@@ -210,68 +203,21 @@ fallback, including `PL!-sd1-010-SD` 4, `PL!-pb2-000-DUO` 2, `PL!HS-bp2-004-R` 2
 `PL!N-bp1-002-P` 2, `PL!SP-bp5-111-P＋` 2, `PL!SP-bp7-010-R` 2). Pending-choice
 CHECKs (`c_actual=none expected=SelectCard`), sync round-trip failures and AR
 mismatches remain represented across these rows and the attributed clusters.
-Triage them in Wave 5 after prompt/answer waves 1-3 and modifier Wave 4.
+These are diagnostic buckets, not a card work queue; classify them against the
+shared mechanisms in master plan §3 P3.
 
-**Known trace-protocol gap (not a card bug):** the 3 `R recalc` traces in
-`q353_solitude_rain_constant_hearts_recolour_test` (`q353_later_constant_increase_*`,
-`q353_live_end_unwinds_*`, `q353_zero_hearts_at_resolution_*`) fail because the
-trace SYNC carries visible `M heart`/`CL` lines but not the hidden
-`mods.recolour` conversion ledger (snapshot/shifted source colours). C replay
-starts with `n_recolour = 0`, so after the fixture's `add_energy_under` +
-`R recalc` the constant-pass shift cannot convert the new `heart02` into
-`heart06`. This belongs to the trace-contract v3 hidden/paused-state export and
-import (Stage 1/DoD), not a per-card C branch.
+## 3. How to use this atlas
 
-## 3. Wave plan
-
-Expected trace counts are **upper-bound estimates and overlap** (one trace may
-exercise several families). Recompute the semantic breakdown after each landed
-wave; drive on measured `DIVERGED`, `actions_fail`, and `PARTIAL` deltas rather
-than adding wave numbers.
-
-| Wave | Package | Target families | Estimated traces | Main C areas |
-|---|---|---|---:|---|
-| **0** | Attribution + baseline tooling | **Landed in `tools/trace_parity_analysis.py`**: failing-block attribution includes op-line card ids + nearest `# RESOLVE` fallback, and DIVERGED clusters/features use the attributed ability instead of the last trace breadcrumb (`report_wave0`: 235/237 attributed, 153 clusters, 117 unique abilities) | reclassified 53 traces | trace analysis tooling only |
-| **1** | Prompt option/candidate contract | **Landed (`ecb1c02b` + `2292bda7`, `report_wave1_main`)**: 34 traces flipped DIVERGED→PASS, 0 regressions (5,102 PASS / 203 DIVERGED / 217 PARTIAL / 477 SETUP_ONLY). Inline activation hand-cost routing, discard partial-repick matching set, reveal/blind reprompt, any_number hand-cost cap/empty-hand/full card filter, partial selection duplicate exclusion. Left open after `5d7f15ee` (which landed the activation energy-cost routing): `PL!S-bp2-006-R` `cost_total` deploy full-stage/auto-leave; `PL!S-PR-048-PR` select-action max reprompt. | 34 landed (was ~40-60) | `src/ability/choice/**`, `cost.c`, `effects/move.c` |
-| **2** | Look/reveal/order + appearance | Family B: `look_and_select` placement/discard/under-member, reveal continuation, `appearance_source` deck entry, `keep_shuffle_under` | ~25-35 | `effects/look.c`, `effects/draw.c`, `effects/move.c`, `condition.c`, `choice/choice_reveal.c` |
-| **3** | Conditional result/optional chains | Family C: result-condition after move/choice, optional result, nested resume without stale route | ~20-30 | `compound.c`, `choice/choice_resume.c`, `cost.c`, `effects/move.c` |
-| **4** | Modifiers / per-unit / dynamic counts | Family D: `per_unit`/`dynamic_count` count resolution, `sign`, heart recolour, restrictions, modifier recalc/expiry | ~25-40 | `per_unit.c`, `dynamic_count.c`, `modifiers.c`, `condition.c`, `effects/score.c`, `effects/state.c` |
-| **5** | Change-state/target filters + residual engine | Family E plus remaining `R recalc`/CHECK/sync/AR | remainder | `choice/choice_position.c`, `effects/state.c`, `turn/live.c`, `core/game_state_abilities.c` |
-
-Sequencing constraints:
-
-- **Track F (dynamic selection/continuation storage) landed at `985a3a5d`**
-  (`0e6b98e6` + `985a3a5d`, `report_trackF` parity unchanged, C gate 60/0).
-  Wave 0 attribution tooling landed at `5ab77283`; Wave 1 landed at `2292bda7`
-  (`report_wave1_main`, full C gate 60/0, regen-check PASSED). Wave 2 starts from
-  `2292bda7`. Keep each wave incremental and gate it with full parity.
-- Within a wave, one work package fixes a shared capability and adds
-  behavioural tests covering every filter operand in that family. No per-card
-  branches, no test weakening, no `SYNC`/queue-import-to-PASS shortcuts.
-- Files overlap across waves (`choice/**`, `effects/move.c`, `condition.c`);
-  land waves sequentially or split a wave into a subagent track with a disjoint
-  file footprint (for example Wave 4's `per_unit.c`/`modifiers.c`/`condition.c`
-  can run separately from Wave 1's `choice/**`/`cost.c` once shared header edits
-  are settled).
-
-## 4. Verification protocol per package
-
-1. Run the failing package tests first (targeted trace replay/test subset is for
-   diagnosis only); read the full diff before changing code.
-2. Fix the shared Rust-aligned rule in C; port branch order from the owning Rust
-   module; delete any superseded C approximation.
-3. Full C host gate in devkitPro MSYS2 with 4 workers (fresh cache after header
-   edits), **60 PASSED / 0 RED**, then `make regen-check` PASSED.
-4. Full parity sweep against `traces_pass9`; compare `PASS / DIVERGED / PARTIAL /
-   SETUP_ONLY` and every metric (`actions_fail`, `ar_mismatch`, `sync_bad`,
-   `checks_fail`, `blocked_steps`). No regressions; record the delta.
-5. If Rust changed: full `cargo test --tests` (`6,531/0` baseline), regenerate
-   traces only when Rust trace output changed.
-6. Commit each verified milestone; update this plan and the baseline in
-   `docs/C_PORT_MASTER_PLAN.md` with the measured `report_*` name.
-
-Target progression (ratchet, not a promise): first remove prompt/answer and
-look/reveal families (Waves 1-2), then conditional and modifier families
-(Waves 3-4), then clear residual/attributed traces to reach Stage 4's
-0 `DIVERGED`, 0 real-step `PARTIAL`, 0 `actions_fail`, 0 `ar_mismatch`, 0
-`sync_bad`, 0 `checks_fail`.
+- The active sequencing and acceptance criteria are in
+  [C_PORT_MASTER_PLAN.md §3](C_PORT_MASTER_PLAN.md); the ranked current clusters
+  there (prompt/phase/resume, modifier windows, zone-transfer ledger, reveal
+  provenance) supersede the old wave ordering.
+- Use the similarity families A–F as **shared-capability vocabulary**: when a
+  new divergence appears, find its family and check whether it belongs to an
+  existing shared-mechanism cluster rather than fixing the card.
+- Only root causes shared by **≥3 DIVERGED traces** are eligible for
+  behavioural work. No per-card branches, no restored deleted bad code, no
+  `SYNC` queue-import-for-PASS shortcuts.
+- After each landed structural slice, rerun the full parity sweep and update the
+  measured baseline in `docs/C_PORT_MASTER_PLAN.md` §2 (and the snapshot table
+  at the top of this file). Verification recipe: master plan §4.
