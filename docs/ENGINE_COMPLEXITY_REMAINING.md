@@ -5,18 +5,18 @@ Structural-debt inventory for the C port, aligned to
 reference inventory, not a second work order: the master plan owns sequencing
 and acceptance.
 
-Current measured baseline (2026-12-29, HEAD `893a5a8a` + deck-seat fix):
-full trace parity (`traces_p313`, `report_deck_seat`) **5,254 PASS / 132
-DIVERGED / 146 PARTIAL / 467 SETUP_ONLY**, 0 crashes; C host gate **60/0**;
-`make regen-check` PASS; `sizeof(GameState) = 56,008 B`; `match_soak` 32/32 and
+Current measured baseline (2026-12-30, `traces_id1` / `report_id1`):
+full trace parity **5,563 PASS / 178 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**,
+0 crashes; C host gate **60/0**; `make regen-check` PASS;
+`sizeof(GameState) = 56,016 B`; `match_soak` 32/32 and
 `multi_match_soak` 20/20; Rust oracle gate **6,531/0**.
 
 | Priority | Area | Status |
 |---|---|---|
 | P0 | Prompt/resolver structural cleanup | Partly landed, remainder in progress |
 | P1 | Immutable effect-tree arena | Outstanding |
-| P2 | Trace v3-B paused-state export/import | Outstanding (all 146 PARTIAL are this gap) |
-| P3 | Shared-mechanism divergence burndown | Ongoing (132 DIVERGED) |
+| P2 | Trace v3-B paused-state export/import | Delta `SYNC` + direct hooks landed; PARTIAL/SETUP_ONLY 0 |
+| P3 | Shared-mechanism divergence burndown | Ongoing (178 DIVERGED) |
 | P4 | Parser-owned typed schema + stringly dispatch | Outstanding |
 | P5 | Completion gates | Outstanding |
 
@@ -80,17 +80,16 @@ wait-immunity members, `AI` ability invalidations, `SN` performance snapshots
 including per-colour surplus, `TE` temporary-effect revert ledger) are exported
 from Rust and imported authoritatively by C.
 
-**Outstanding (clears all 146 PARTIAL):** `SYNC` still does not serialize paused
-state:
+**Landed (`b348beb0` + current):** delta `SYNC` import preserves C's live
+prompt / queue / resolver when the live `PD` matches Rust's, direct Rust entry
+hooks cover the previously untraced `GameState`/`TurnEngine` calls, Rule 12-1
+loop protocol is ported, `Trace::flush` suppresses no-op traces, and `ID` /
+`ME` / `SH` imports close identity and anonymous-energy gaps. Result:
+`PARTIAL 146 → 0`, `SETUP_ONLY 467 → 0`.
 
-- ability queue entries (identity, flags, `pending_actions`, conditional
-  choices, snapshots, choice repeats, condition cache);
-- pending choice and variant/options;
-- resolver selection / awaiting / in-flight / carried state;
-- queue state and current index.
-
-Rust side needs a public snapshot accessor or dedicated trace serializer; C
-`trace_replay.c` imports it. No per-trace hacks.
+**Remaining optional hardening:** a full paused-state serializer (`SYNC` carrying
+ability queue entries, `pending_actions`, resolver state, queue index) so C can
+resync without a matching live `PD`. Not blocking parity.
 
 ## P3 — Shared-mechanism divergence burndown (≥3 traces per cause)
 

@@ -2372,12 +2372,13 @@ static int rb_cond_child_prefilters(const Condition *ch) {
     if (!ch) return 0;
     if (ch->variant == RB_COND_STATE) return 1;
     if (ch->variant == RB_COND_LOCATION) {
-        /* Require an explicit `location` key: pure source/destination
-           placement conditions (no `location`, e.g. DIVE! PL!N-bp4-026-L's
-           discard->hand child) fail prefilter eval mid-chain in C when an
-           inner draw scan has already replaced recently_moved. */
+        /* event_bus.rs:464-465: matches!(c, Condition::Location { .. }) &&
+           c.get_location() != Some("revealed_cards"). The variant alone is the
+           gate; requiring an explicit `location` key let source/destination
+           placement watchers (DIVE! PL!N-bp4-026-L ab#0) bypass the prefilter
+           and enqueue with a false condition. */
         const char *cl = rb_cond_get_str(ch, "location");
-        if (cl && strcmp(cl, "revealed_cards") != 0) return 1;
+        if (!cl || strcmp(cl, "revealed_cards") != 0) return 1;
     }
     const char *mv = rb_cond_get_str(ch, "movement");
     if (mv && (!strcmp(mv, "moved") || !strcmp(mv, "moves") ||

@@ -391,6 +391,13 @@ impl TestGame {
             .and_then(|v| v.get(*pos).copied())
             .unwrap_or_else(|| fallback(template_id));
         *pos += 1;
+        /* A rust_id can be visible to the engine (recently_moved_cards,
+           turn_movements, pending choice snapshots) without ever appearing in
+           a zone @id token. Bind id -> card_no explicitly so the C replay
+           can resolve those IDs instead of silently dropping the batch. */
+        if self.trace.live() {
+            self.trace.emit(format!("ID {} {}", id, card_no));
+        }
         id
     }
 

@@ -5,13 +5,12 @@ The behavioural oracle for the C port is **the Rust test corpus executed with `R
 ## 1. Current measured state
 
 See [C_PORT_MASTER_PLAN.md §2](C_PORT_MASTER_PLAN.md) for the authoritative
-baseline. Last recorded sweep: `report_deck_seat` (HEAD `893a5a8a` + deck-seat
-fix) on corpus `traces_p313` (5,999 traces), byte-identical to `report_hygiene1`:
+baseline. Last recorded sweep: `report_id1` on corpus `traces_id1` (5,741
+traces):
 
-- **5,254 PASS / 132 DIVERGED / 146 PARTIAL / 467 SETUP_ONLY**, 0 crashes
-- `PARTIAL` 146 = trace v3-B paused-state harness gaps (`SYNC` does not carry
-  the open queue/prompt/resolver state); trace v3-A hidden ledgers are landed
-- `SETUP_ONLY` 467 = setup-only fixtures, non-coverage
+- **5,563 PASS / 178 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes
+- `PARTIAL` / `SETUP_ONLY` cleared via delta `SYNC` import, direct Rust entry
+  hooks, Rule 12-1 loop protocol, no-op trace suppression, explicit `ID` bindings
 - Rust corpus: `6,531 passed, 0 failed`
 
 Statuses:
@@ -32,7 +31,8 @@ A trace file is Rust's own test run recorded by `engine/tests/helpers/trace.rs`:
 
 - `V 2` — format marker
 - `SYNC` + `S <block>` — fixture/untracked state mutation. C **imports** the block, dumps its own state, and checks round-trip (`sync_ok`/`sync_bad`); never counted as a verified transition.
-- `A <op> ...` — an engine action executed by Rust on its live state. C executes the op on its live state and compares its own canonical dump against the following `S` block without importing it.
+- `A <op> ...` — an engine action executed by Rust on its live state. C executes the op on its live state and compares its own canonical dump against the following `S` block without importing it. Direct-hook ops beyond the wrapper set: `scan_auto`, `scan_live_start`, `scan_live_success`, `check_timing`, `move_live_success`, `advance_phase`, `record_boundary`, plus `process_pending` / `trigger_auto_idx`.
+- `ID <rust_id> <card_no>` — explicit identity binding emitted by `TestGame::consume_id`, so a Rust card ID that never appears in a zone `@id` token (e.g. a synthetic `recently_moved_cards` batch) is still resolvable in C.
 - Direct fixture ops (emitted when a test calls `GameState` methods outside a traced `TestGame` wrapper; enter emits `SYNC` pre-state if dirty, leave emits the post-state `S` block):
   - `A trigger_auto_idx <card_rid> <ability_index> <seat> <trigger_key> <moved_csv|-> <member_rid|-> <activating_card_rid|->`
   - `A process_pending <seat> <activating_card_rid|->`
@@ -52,6 +52,7 @@ Canonical `S` block lines (Rust `canonical_lines_of` / C `dump_live_lines`):
 - `CL B|C|X|S|ZB|ZS|H|ZH|N|T|R ...` — hidden constant-ownership ledgers (imported on `SYNC`, currently excluded from equality)
 - `DA <card_id> <turns>` — delayed cannot-active counters
 - `TM <0|1> <ids>` — turn movement ledger (imported, currently excluded from equality)
+- `RM <ids>` — typed current moved batch (`recently_moved_typed`); `ME <batch_start> <rows>` — turn-wide typed movement log (`moved_id:src:dst:cause_card:cause_player:effect_only`), including `-1` for anonymous energy pseudo-cards; `SH <seat> <hearts8>` — pre-computed stage hearts (all imported, excluded from equality)
 - `AH|AP|PC <ids>` — per-turn activated/appeared/paid-cost histories (imported, currently excluded from equality)
 - `REV <tokens>` — revealed cards
 - Trace-v3 hidden-state lines (emitted on every canonical block, imported
@@ -72,13 +73,29 @@ Canonical `S` block lines (Rust `canonical_lines_of` / C `dump_live_lines`):
 
 The harness sorts canonical lines before comparison; intra-block ordering is irrelevant.
 
-## 3. Known blind spots to close in Stage 1 (trace v3)
+## 3. Known blind spots still open
 
-1. **Queue / paused state is not serialized.** `SYNC` does not carry ability-queue entries, `pending_actions`, resolver selection/awaiting/in-flight/carried state or queue state/current index. This is why 146 PARTIAL traces block on prompt-context before `A select`/`A resume`. Rust-side `AbilityQueue.entries` is private and `AbilityQueueEntry.resolver` is `serde(skip)`; trace v3-B adds a behaviour-preserving snapshot accessor/serializer in the trace path (not gameplay changes) and C imports it on `SYNC`/`RESYNC` (master plan §3 P2).
-2. **Hidden state is excluded from equality.** `CL`, `TM`, `AH`, `AP`, `PC` are imported but dropped by `normalize_line`; `PD`/`PF` are dropped on `SYNC`. Once C represents them cleanly, compare them so hidden divergence cannot accumulate.
-3. **Partial/diff detail truncation.** `TR2_MAX_DIFF_PER_FILE` and default diff budget truncate reports; use verbose/large reports when diagnosing.
-4. **Ability identity spans namespaces** (`abilities.json` index, Rust `card_no`+`ability_index`, C `rust_id`+`aidx`, flat-ISA global index). Trace breadcrumbs carry `card_no@rust_id` and ability index; the coverage manifest must join these to `cards/abilities.json`/`cards/cards.json` explicitly.
-5. **The oracle proves C ≡ Rust, not C ≡ printed card text.** Parser/Rust defects are shared; keep parser round-trip/wire-contract checks and add text/FAQ-derived cases where possible. Bad Rust should be refactored/rewritten using git and the 6,000+ tests: behaviour-preserving cleanups stay legal at any time; gameplay changes require trace regeneration and the matching C change.
+1. **Hidden ledgers are excluded from S-block equality.** `normalize_line` strips
+   `TM`, `CL`, `TE`, `WI`, `RC`, `AI`, `SN`, `AH`, `AP`, `AS`, `RA`, `LS`, `PC`,
+   `TS`, `RS`, `YC`, `DR`, `RM`, `RV`, `SU`, `ME`, `SH` (imported on `SYNC` only).
+   A wrong ledger can still `PASS` if no later step in that test reads it. Measured
+   probe: enabling `TM` comparison dropped `PASS` 5,511 → 5,103 and raised
+   `DIVERGED` 205 → 613 (all TM bookkeeping). Gameplay-critical ledgers
+   (`WI`, `RC`, `TE`, `AI`, `TM`) need comparison once C's bookkeeping matches.
+2. **`PD` compares only `<variant>:<count>` and `PF` indices**, not answering
+   seat, `allow_skip`, or option order/targets on `SelectTarget` /
+   `SelectAutoAbility`. `SYNC` drops `PD`/`PF` from equality.
+3. **Full paused-state serializer is not implemented.** Delta `SYNC` preserves
+   C's live queue/choice/resolver when `PD` matches, and direct hooks cover the
+   untraced entry points (`0 PARTIAL` today); but if a resync is needed while a
+   prompt is open and `PD` does not match, C reloads without queue/resolver
+   state. `blocked_steps=4` remains inside already-DIVERGED traces.
+4. **Not all entry points are hooked.** Every `TestGame` wrapper action and the
+   direct `GameState`/`TurnEngine` calls named in §2 are traced; any new direct
+   fixture call into the engine bypasses tracing until a hook is added.
+5. **Partial/diff detail truncation.** `TR2_MAX_DIFF_PER_FILE` and default diff budget truncate reports; use verbose/large reports when diagnosing.
+6. **Ability identity spans namespaces** (`abilities.json` index, Rust `card_no`+`ability_index`, C `rust_id`+`aidx`, flat-ISA global index). Trace breadcrumbs carry `card_no@rust_id` and ability index; the coverage manifest must join these to `cards/abilities.json`/`cards/cards.json` explicitly.
+7. **The oracle proves C ≡ Rust, not C ≡ printed card text.** Parser/Rust defects are shared; keep parser round-trip/wire-contract checks and add text/FAQ-derived cases where possible. Bad Rust should be refactored/rewritten using git and the 6,000+ tests: behaviour-preserving cleanups stay legal at any time; gameplay changes require trace regeneration and the matching C change.
 
 ## 4. How to run
 

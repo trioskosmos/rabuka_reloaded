@@ -26,21 +26,22 @@
   truncation, per-card special cases, `step_results`/`ValueRef`/`RbStepState`,
   piecemeal Flat ISA lowering, restoring deleted code.
 
-## 2. Current measured state (2026-12-29, HEAD `893a5a8a` + deck-seat fix)
+## 2. Current measured state (2026-12-30, `traces_id1` / `report_id1`)
 
 | Gate | Result |
 |---|---|
-| Full trace parity (`traces_p313`, `report_deck_seat`) | **5,254 PASS / 132 DIVERGED / 146 PARTIAL / 467 SETUP_ONLY**, 0 crashes (byte-identical to pre-actor baseline `report_hygiene1`) |
+| Full trace parity (`traces_id1`, `report_id1`, 5,741 files) | **5,563 PASS / 178 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes |
 | C host gate (`bash tools/run_all_parallel.sh 4`) | **60 PASSED / 0 RED** |
-| `make regen-check` | **PASSED**, `sizeof(GameState) = 56,008 B` (was 83,864) |
+| `make regen-check` | **PASSED**, `sizeof(GameState) = 56,016 B` (pinned ceiling 2,097,152) |
 | Soak | `match_soak` **32/32 PASS**, `multi_match_soak` **20/20 PASS**, 0 crashes |
-| Rust oracle gate | 6,531 passed / 0 failed (last run before C-only slices) |
+| Rust oracle gate | 6,531 passed / 0 failed |
 
 Trace buckets:
-- `DIVERGED` 132 = genuine C behaviour differences, grouped under §3 P3 below.
-- `PARTIAL` 146 = **100% trace v3-B harness gaps**: `SYNC` does not serialize the
-  paused ability queue / open prompt / resolver state.
-- `SETUP_ONLY` 467 = setup-only fixtures with zero engine transitions (non-coverage).
+- `DIVERGED` 178 = genuine C behaviour differences, grouped under §3 P3 below.
+- `PARTIAL` **0** / `SETUP_ONLY` **0** — cleared by delta `SYNC` import, direct
+  Rust entry-point hooks, Rule 12-1 loop protocol, no-op trace suppression, and
+  explicit `ID <rust_id> <card_no>` bindings. `blocked_steps=4` remains inside
+  already-DIVERGED traces.
 
 ### Recently landed structural foundation (do not redo)
 
@@ -65,6 +66,14 @@ Trace buckets:
   `RB_TRACE_CARD` getenvs, stale platform source lists, tombstones and stale
   `choice.c` comments are eliminated/being eliminated. `gen_data_cdi.c` is LIVE on
   CD-i/Amiga — never delete.
+- **Trace parity harness (`9eb869a6`, `b348beb0`, and current):** direct Rust
+  entry hooks (`scan_auto`, `scan_live_start`, `scan_live_success`, `check_timing`,
+  `resume_with_choice`, `move_live_success`, `advance_phase`, `record_boundary`),
+  typed `ME` movement events + `SH` stage hearts, delta `SYNC` import preserving
+  live prompt/queue on matching `PD`, Rule 12-1 loop protocol, `ID` identity
+  bindings, anonymous (`-1`) `ME` energy events, and Rust-faithful
+  `needs_dispatch_prefilter` alignment. 31 root-caused DIVERGED traces cleared
+  with 0 regressions.
 
 ### Known gotchas
 
@@ -98,14 +107,12 @@ Trace buckets:
 - Keep `tools/trace_replay.c` `SYNC` preservation intact and watch soak leak/UAF
   detectors.
 
-### P2 — Trace v3-B paused-state export/import (clears 146 PARTIAL)
+### P2 — Trace v3-B paused-state export/import — **PARTIAL/SETUP_ONLY cleared**
 
-- Export/import ability queue entries (identity, flags, `pending_actions`,
-  conditional choices, snapshots, choice repeats, condition cache), pending choice
-  and variant/options, resolver selection/awaiting/in-flight/carried state, queue
-  state/current index in `SYNC`.
-- Rust side: public snapshot accessor or dedicated trace serializer; then C
-  `trace_replay.c` import. No per-trace hacks.
+- Delta `SYNC` import + direct entry hooks + Rule 12-1 loop protocol brought
+  `PARTIAL` 146 → 0 and `SETUP_ONLY` 467 → 0 (`b348beb0`, `traces_delta3`).
+- Optional remaining hardening: full ability-queue / resolver serialization in
+  `SYNC` so resyncs do not depend on a matching live `PD`. Not blocking parity.
 
 ### P3 — Shared-mechanism divergence burndown (≥3 traces per cause)
 

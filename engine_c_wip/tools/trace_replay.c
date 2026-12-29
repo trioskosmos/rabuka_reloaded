@@ -971,14 +971,19 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                 if (p1 && p2 && p3 && p4 && p5) {
                     *p1 = *p2 = *p3 = *p4 = *p5 = 0;
                     int rid = atoi(row);
-                    int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
+                    /* -1 is Rust's anonymous energy pseudo-card id, not a
+                       missing card: push_movement_event(-1, "energy_deck",
+                       "energy_zone", ...) is real typed evidence that arms
+                       energy_placed watchers. Keep it as -1 instead of
+                       dropping the whole movement event. */
+                    int cid = rid < 0 ? -1 : (rid < TR2_MAX_RUST_ID ? c_of_rust[rid] : -2);
                     int fz = (int)rb_zone_id_from_str(p1 + 1);
                     int tz = (int)rb_zone_id_from_str(p2 + 1);
                     int crid = atoi(p3 + 1);
                     int ccid = (crid >= 0 && crid < TR2_MAX_RUST_ID) ? c_of_rust[crid] : -1;
                     int cpl = atoi(p4 + 1);
                     int eff = atoi(p5 + 1);
-                    if (cid >= 0 && cid < RB_MAX_CARD_IDS) {
+                    if (rid == -1 || (cid >= 0 && cid < RB_MAX_CARD_IDS)) {
                         RbBatchMovement ev;
                         memset(&ev, 0, sizeof ev);
                         ev.moved_card_id = cid;
@@ -2077,6 +2082,14 @@ static void run_trace_file(const char *path, int resync) {
             sync_next_block = 1;
             continue;
         }
+        if (!strncmp(s, "ID ", 3)) {
+            /* Explicit rust_id -> card_no binding from TestGame::consume_id. */
+            int rid = -1;
+            char cno[128] = {0};
+            if (sscanf(s + 3, "%d %127s", &rid, cno) == 2)
+                ensure_cid(&tg, rid, cno);
+            continue;
+        }
         if (s[0] == 'S' && (s[1] == 0 || s[1] == ' ' || s[1] == '\t')) {
             int lo = i + 1, hi = lo;
             while (hi < nlines) {
@@ -2088,6 +2101,7 @@ static void run_trace_file(const char *path, int resync) {
                     || !strcmp(t, "R recalc")
                     || !strcmp(t, "SYNC") || !strcmp(t, "V 2")
                     || !strncmp(t, "AR ", 3)
+                    || !strncmp(t, "ID ", 3)
                     || !strncmp(t, "X ", 2) || !strncmp(t, "CHECK ", 6)) break;
                 hi++;
             }
