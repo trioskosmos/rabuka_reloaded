@@ -10,12 +10,6 @@ int rb_member_area_to_index(const char *area){
     if(!strcmp(area,"right")||!strcmp(area,"right_side")||!strcmp(area,"RightSide")) return 2;
     return -1;
 }
-const char *rb_member_area_to_str(int idx){
-    if(idx==0) return "left";
-    if(idx==1) return "center";
-    if(idx==2) return "right";
-    return "?";
-}
 int rb_member_area_front(int area){
     if(area==0) return 2;
     if(area==1) return 1;
@@ -166,14 +160,6 @@ uint8_t rb_member_area_to_tag(int idx){
     if(idx==1) return 2;
     if(idx==2) return 3;
     return 0;
-}
-
-/* Mirror MemberArea::from_tag — inverse of rb_member_area_to_tag. */
-int rb_member_area_from_tag(uint8_t tag){
-    if(tag==1) return 0;
-    if(tag==2) return 1;
-    if(tag==3) return 2;
-    return -1;
 }
 
 /* zones.rs:301 check_effect_position. The parser-owned `activation_position`
@@ -391,14 +377,6 @@ void rb_stage_place_under_card(RbPlayer *player, int area, int card_id){
     if(b->n < RB_MAX_ZONE) b->cards[b->n++] = card_id;
 }
 
-int rb_stage_get_under_cards(const RbPlayer *player, int area, int *out, int max){
-    if(!player || area<0 || area>=RB_STAGE_SIZE || !out) return 0;
-    const RbBag *b = &player->under_cards[area];
-    int n = 0;
-    for(int i=0;i<b->n && n<max;i++) out[n++] = b->cards[i];
-    return n;
-}
-
 /* Mirror Stage::under_cards_with_hosts — emit (under_card, host_member) pairs.
    out_under[k] = tucked card id, out_host[k] = the stage member above it. */
 int rb_stage_under_cards_with_hosts(const RbPlayer *player, int *out_under, int *out_host, int max){
@@ -440,188 +418,12 @@ int rb_stage_recycle_under_cards(GameState *g, int pl, int area,
     return *n_wait + *n_energy;
 }
 
-/* Mirror Stage::can_place_card (Rule 8.2.2): only non-live cards may occupy the
-   stage. Unknown card ids place nowhere. */
-int rb_stage_can_place_card(const GameState *g, int pl, int card_id){
-    (void)g; (void)pl;
-    if(!rb_card_record((uint32_t)card_id)) return 0;
-    return rb_card_is_live(card_id) ? 0 : 1;
-}
-
-/* ── Formation change (Rule 11.11) ──────────────────────────────────────
-   THE RUST TWIN IS NOT IN zones.rs. `Stage` has no `formation_change`
-   method (zones.rs:368-415 goes straight from position_change to
-   total_blades); the whole-formation reorder lives in
-   engine/src/ability/effects/position.rs:778-925
-   `AbilityResolver::finalize_formation_change`, called from
-   ability/choice.rs:3244 and :3276 once every planned member has been
-   assigned a destination.
-
-   WHY THE OLD BODY WAS WRONG IN BOTH HALVES. It walked the (from,to) list
-   and applied ONE `position_change`-shaped move at a time, swapping
-   `stage[f]`/`stage[t]` and `uc[f]`/`uc[t]`. A formation change is a
-   PERMUTATION, not a sequence of pairwise swaps, so any cycle of length >= 2
-   was applied twice and returned the board to where it started: for the
-   two-member swap a->b, b->a both the members and the under-card stacks came
-   back to their original areas. (Red proof:
-   tests/test_parity_zones_position.c:427-438 — the swap is accepted and the
-   two members do exchange, but LeftSide kept n=2 under-cards when the right
-   member's single stack should have travelled with it.)
-
-   Rust does not walk the moves at all. It takes the whole under-card array
-   ONCE (`let old_under = core::mem::take(&mut player.stage.under_cards);`
-   position.rs:797), computes each member's DESTINATION INDEX, and writes
-   `new_under[dest_idx] = old_under[from_idx].clone()` (position.rs:833) in a
-   single pass. A 2-cycle therefore exchanges the stacks, because each stack
-   is read from its source slot and written straight to its final slot.
-
-   So the member movement was ALSO per-move-wrong, not just the under-card
-   half, and both halves are replaced here by the same direct-permutation
-   shape. Rust's three phases are reproduced one-for-one; the only additions
-   are the validations this entry point owns (see PREFLIGHT below).
-
-   Rust's Phase 1 also maintains an `occupant` array, but its only reader is
-   the `let _evicted = ...` binding at position.rs:827-831, which is prefixed
-   with `_` and never used (Phase 2 recomputes the evicted occupant from
-   `old_stage[dest_idx]` at :871). It is provably dead, so it is not ported. */
-int rb_stage_formation_change(GameState *g, int pl,
-                              const int *from_areas, const int *to_areas, int n){
-    if(!g || pl<0 || pl>1 || !from_areas || !to_areas) return -1;
-    /* position.rs:779-781 -- an empty plan is a successful no-op. */
-    if(n<=0) return 0;
-    RbPlayer *P = &g->p[pl];
-    int16_t *stage = P->stage;
-    int   *swait = P->stage_wait;
-    RbBag *uc    = P->under_cards;
-
-    /* PREFLIGHT -- every refusal happens before any mutation, so a rejected
-       formation leaves the board EXACTLY as it was. Two of these are C-side
-       validations with no Rust counterpart, kept because they are the entry
-       point's contract:
-         * two members targeting one area -- Rust makes this unreachable
-           upstream (compute_valid_position_destinations skips a zone another
-           planned member already claimed, position.rs:702-707), and the C
-           signature is a flat array with no such guard;
-         * a plan in which NO member changes area. Rust accepts it and
-           changes nothing, but the C surface is a mutation call: reporting
-           success for a plan that cannot move anything would let a caller
-           record a formation change that never happened. A stay-in-place
-           entry INSIDE a real formation is legitimate and is honoured --
-           Rust's own formation_change_test::stay_in_place_no_new_move and
-           the three-member rotation
-           (live_start_subunit_threshold_formation_test.rs:74-86, which
-           answers "right, center, left" and asserts the result [c, b, a],
-           i.e. the center member keeping its own area) both rely on it, so
-           the old blanket `if(f==t) return -1` also rejected two cases Rust
-           performs. The empty-source check is hoisted here out of the apply
-           loop, where it could refuse AFTER earlier moves had already
-           mutated the board. */
-    int changed = 0;
-    for(int i=0;i<n;i++){
-        if(from_areas[i]<0 || from_areas[i]>=RB_STAGE_SIZE) return -1;
-        if(to_areas[i]<0   || to_areas[i]  >=RB_STAGE_SIZE) return -1;
-        for(int j=i+1;j<n;j++) if(to_areas[i]==to_areas[j]) return -1;
-        if(stage[from_areas[i]]==RB_EMPTY_SLOT) return -1;
-        if(from_areas[i]!=to_areas[i]) changed++;
-    }
-    if(changed==0) return -1;
-
-    int   old_stage[RB_STAGE_SIZE];
-    int   old_wait[RB_STAGE_SIZE];
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_ARRAY(RbBag, old_under, RB_STAGE_SIZE);
-    if (!old_under) return -1;
-#else
-    RbBag old_under[RB_STAGE_SIZE];
-#endif
-    int   new_stage[RB_STAGE_SIZE];
-    int   new_wait[RB_STAGE_SIZE];
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_ARRAY(RbBag, new_under, RB_STAGE_SIZE);
-    if (!new_under) return -1;
-#else
-    RbBag new_under[RB_STAGE_SIZE];
-#endif
-    for(int a=0;a<RB_STAGE_SIZE;a++){
-        old_stage[a] = stage[a];
-        old_wait[a]  = swait[a];
-        old_under[a] = uc[a];
-        new_stage[a] = RB_EMPTY_SLOT;
-        new_wait[a]  = 0;
-        new_under[a].n = 0;
-    }
-
-    /* Phase 1 (position.rs:806-840): place every planned member at its
-       destination, carrying its under-cards across in the SAME write. */
-    for(int i=0;i<n;i++){
-        int from = from_areas[i], to = to_areas[i];
-        if(from==to) continue;            /* stay-in-place is Phase 2's job */
-        new_stage[to] = old_stage[from];
-        new_under[to] = old_under[from];  /* position.rs:833 */
-        new_wait[to]  = old_wait[from];
-    }
-
-    /* Phase 2 (position.rs:842-890): the evicted occupant goes to the
-       mover's vacated position; an occupant that is itself a planned member
-       was already relocated in Phase 1 and must not be re-inserted (that
-       would duplicate one member across two areas). */
-    for(int i=0;i<n;i++){
-        int from = from_areas[i], to = to_areas[i];
-        if(new_stage[from]!=RB_EMPTY_SLOT) continue;   /* slot already filled */
-        if(from==to){                                   /* stayed in place */
-            new_stage[from] = old_stage[from];
-            new_under[from] = old_under[from];
-            new_wait[from]  = old_wait[from];
-            continue;
-        }
-        int evicted = old_stage[to];
-        int evicted_is_planned = 0;
-        for(int j=0;j<n;j++)
-            if(old_stage[from_areas[j]]==evicted){ evicted_is_planned = 1; break; }
-        if(evicted!=RB_EMPTY_SLOT && evicted!=old_stage[from] && !evicted_is_planned){
-            new_stage[from] = evicted;
-            new_under[from] = old_under[to];  /* position.rs:882 */
-            new_wait[from]  = old_wait[to];
-        }
-    }
-
-    /* Phase 3 (position.rs:892-901): unplanned members keep their own slot if
-       it is still free, with their own under-cards. */
-    for(int a=0;a<RB_STAGE_SIZE;a++){
-        if(new_stage[a]!=RB_EMPTY_SLOT || old_stage[a]==RB_EMPTY_SLOT) continue;
-        int is_planned = 0;
-        for(int j=0;j<n;j++)
-            if(old_stage[from_areas[j]]==old_stage[a]){ is_planned = 1; break; }
-        if(!is_planned){
-            new_stage[a] = old_stage[a];
-            new_under[a] = old_under[a];
-            new_wait[a]  = old_wait[a];
-        }
-    }
-
-    /* Atomic update (position.rs:903-905). `stage_wait` rides along for the
-       same reason the under-cards do: Rust keys the waited flag PER CARD in
-       `orientation_modifiers`, so it follows the member for free, while the
-       C parallel array is per AREA. Same reasoning as the crossed
-       `stage_wait` swap in rb_stage_position_change_core (zones.c:229-240);
-       without it a rotation leaves each member weighed by whatever area it
-       used to occupy (Q136). */
-    for(int a=0;a<RB_STAGE_SIZE;a++){
-        stage[a] = new_stage[a];
-        swait[a]  = new_wait[a];
-        uc[a]     = new_under[a];
-    }
-    return 0;
-}
+/* TOMBSTONE (2026-12-29): rb_stage_can_place_card and rb_stage_formation_change
+   had zero callers. Live formation reordering is owned by the position-choice
+   answer path, mirroring Rust AbilityResolver::finalize_formation_change. */
 
 /* ── EnergyZone helpers (mirror EnergyZone; backed by RbPlayer::energy /
    energy_active) ── */
-
-int rb_energy_can_place_card(const RbPlayer *player, int card_id){
-    (void)player;
-    if(!rb_card_record((uint32_t)card_id)) return 0;
-    return rb_card_is_energy(card_id) ? 1 : 0;
-}
 
 int rb_energy_add_card(RbPlayer *player, int card_id){
     if(!player) return -1;
@@ -657,14 +459,6 @@ int rb_energy_remove_at(RbPlayer *player, int idx){
     return cid;
 }
 
-int rb_energy_remove_card(RbPlayer *player, int card_id){
-    if(!player) return -1;
-    for (int i = 0; i < player->energy.n; i++)
-        if (player->energy.cards[i] == card_id)
-            return rb_energy_remove_at(player, i);
-    return -1;
-}
-
 /* Rust EnergyZone::pop_back (core/zones.rs:992-999). */
 int rb_energy_pop_back(RbPlayer *player){
     if(!player || player->energy.n <= 0) return -1;
@@ -687,37 +481,6 @@ void rb_energy_set_active_count(RbPlayer *player, int count){
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[ACT_MUT] set_active_count %d->%d\n", player->energy_active, count);
     player->energy_active = count;
-}
-
-/* Mirror EnergyZone::add_active — saturating increment of active energy.
- *
- * core/zones.rs:682-684:
- *     pub fn add_active(&mut self, delta: u8) {
- *         self.active_energy_count = self.active_energy_count.saturating_add(delta);
- *     }
- *
- * WAS DEAD-WRONG ON THE UPPER BOUND. Rust saturates on a `u8`, so
- * `saturating_add` clamps at 255. The C clamped only the lower bound (a
- * `delta <= 0` guard plus a post-hoc `< 0` fixup, and `delta` is a signed
- * `int` here where Rust's is a `u8`), and `RbPlayer.energy_active` is `int`
- * (include/rabuka.h:800) — so a large `delta` ran the count straight past 255
- * and every later reader that compared it against a Rust-shaped `u8` total
- * would disagree. Upper clamp added; both bounds now match.
- */
-void rb_energy_add_active(RbPlayer *player, int delta){
-    if(!player || delta <= 0) return;
-    if (rb_debug_enabled("RB_MOVE_DEBUG"))
-        fprintf(stderr, "[ACT_MUT] add_active delta=%d %d->%d\n", delta, player->energy_active, player->energy_active + delta);
-    player->energy_active += delta;
-    if(player->energy_active < 0) player->energy_active = 0;
-    if(player->energy_active > 255) player->energy_active = 255;
-}
-
-/* Mirror EnergyZone::sub_active — saturating decrement of active energy. */
-void rb_energy_sub_active(RbPlayer *player, int delta){
-    if(!player || delta <= 0) return;
-    player->energy_active -= delta;
-    if(player->energy_active < 0) player->energy_active = 0;
 }
 
 /* ── LiveCardZone helpers (mirror LiveCardZone; backed by RbPlayer::live) ── */
@@ -750,14 +513,6 @@ int rb_live_add_card(RbPlayer *player, int card_id){
     return 0;
 }
 
-int rb_live_clear(RbPlayer *player, int *out, int max){
-    if(!player || !out) return 0;
-    int n = 0;
-    for(int i=0;i<player->live.n && n<max;i++) out[n++] = player->live.cards[i];
-    player->live.n = 0;
-    return n;
-}
-
 int rb_live_len(const RbPlayer *player){
     return player ? player->live.n : 0;
 }
@@ -780,14 +535,6 @@ int rb_hand_remove_card(RbPlayer *player, int index){
     return c;
 }
 
-int rb_hand_len(const RbPlayer *player){
-    return player ? player->hand.n : 0;
-}
-
-int rb_hand_is_empty(const RbPlayer *player){
-    return player ? player->hand.n==0 : 1;
-}
-
 /* ── Waitroom helpers (mirror Waitroom; backed by RbPlayer::discard) ── */
 
 void rb_waitroom_add(RbPlayer *player, int card_id){
@@ -797,23 +544,6 @@ void rb_waitroom_add(RbPlayer *player, int card_id){
                 card_id, player ? player->discard.n : -1);
     if(!player) return;
     if(player->discard.n < RB_MAX_ZONE) player->discard.cards[player->discard.n++] = card_id;
-}
-
-int rb_waitroom_take_all(RbPlayer *player, int *out, int max){
-    if(!player || !out) return 0;
-    int n = 0;
-    for(int i=0;i<player->discard.n && n<max;i++) out[n++] = player->discard.cards[i];
-    player->discard.n = 0;
-    return n;
-}
-
-void rb_waitroom_shuffle(GameState *g, int pl){
-    if(!g || pl<0 || pl>1) return;
-    rb_shuffle(g->p[pl].discard.cards, g->p[pl].discard.n);
-}
-
-int rb_waitroom_len(const RbPlayer *player){
-    return player ? player->discard.n : 0;
 }
 
 void rb_waitroom_remove_card(RbPlayer *player, int card_id){
@@ -847,10 +577,6 @@ void rb_waitroom_remove_card(RbPlayer *player, int card_id){
 void rb_success_add(RbPlayer *player, int card_id){
     if(!player) return;
     if(player->success.n < RB_MAX_ZONE) player->success.cards[player->success.n++] = card_id;
-}
-
-int rb_success_len(const RbPlayer *player){
-    return player ? player->success.n : 0;
 }
 
 /* ── ResolutionZone helpers (mirror ResolutionZone; GameState::resolution) ────
@@ -910,10 +636,6 @@ int rb_resolution_clear(GameState *g, int *out, int max){
     g->resolution.n = 0;
     g->n_resolution_owners = 0;   /* zones.rs:1095 `self.owners.clear()` */
     return n;
-}
-
-int rb_resolution_len(const GameState *g){
-    return g ? g->resolution.n : 0;
 }
 
 /* Mirror ResolutionZone::swap_slots (engine/src/core/zones.rs:1072-1092) --
@@ -986,12 +708,6 @@ int rb_energy_deck_draw(GameState *g, int pl){
     for(int i=0;i<d->n-1;i++) d->cards[i] = d->cards[i+1];
     d->n--;
     return cid;
-}
-
-/* Mirror EnergyDeck::is_empty. */
-int rb_energy_deck_is_empty(const GameState *g, int pl){
-    if(!g || pl<0 || pl>1) return 1;
-    return g->p[pl].energy_deck.n == 0;
 }
 
 /* Mirror LiveCardZone::calculate_live_score's heart gate (zones.rs:577-597)

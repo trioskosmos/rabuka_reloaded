@@ -78,7 +78,6 @@ const char *rb_cond_str(const Condition *c, int field_id);
 int  rb_cond_int(const Condition *c, int field_id, int *out);
 int  rb_cond_bool(const Condition *c, int field_id, int *out);
 const struct Condition *rb_cond_obj(const Condition *c, int field_id);
-RbCondVec rb_cond_vec(const Condition *c, int field_id);
 /* Drop-in CondValue* view for legacy tag-based readers (no key strcmp). */
 const CondValue *rb_cond_val(const Condition *c, int field_id);
 
@@ -872,7 +871,6 @@ const char *rb_trigger_zone_label(int is_stage);
  * where the Rust citation (triggers.rs:139-149) is recorded. */
 int rb_ability_has_trigger(const Ability *a, RbTriggerKind kind);
 const char *rb_ability_triggerless_text(const Ability *a);
-const char *rb_card_short_label(int card_id);
 /* Rule 11 (キーワードとキーワード能力): TURN1 11.2, TURN2 11.3, DEBUT 11.5,
    LIVE_START 11.6, LIVE_SUCCESS 11.7, CENTER 11.8, LEFT_SIDE 11.9, RIGHT_SIDE
    11.10, POSITION_CHANGE 11.11, FORMATION_CHANGE 11.12. */
@@ -887,7 +885,6 @@ int rb_decode_card_by_index(uint32_t i, Card *out);    /* 0..num_cards-1 */
 void rb_free_card(Card *c);
 int rb_card_get_card_by_id(int card_id, Card *out);
 int rb_card_get_card_by_no(const char *card_no, Card *out);
-int rb_card_get_card(const char *card_no);
 int rb_card_get_card_names(int card_id, char *out, size_t out_sz);
 int rb_card_database_create_copy(int template_id);
 uint16_t rb_card_ability_idx(uint32_t i);   /* 0xFFFF if none  Efirst ability only (legacy) */
@@ -1269,29 +1266,23 @@ typedef enum {
 /* TargetPlayer helpers */
 int rb_target_player_from_str(const char *s);
 const char *rb_target_player_to_str(int tp);
-const char *rb_target_player_as_str(int tp);
 
 /* ActionType helpers */
 const char *rb_action_type_label(int at);
-int rb_action_type_default(void);
 
-/* ConditionType helpers */
-int rb_condition_type_from_str(const char *s);
-const char *rb_condition_type_to_str(int ct);
+/* TOMBSTONE (2026-12-29): dead enum<->string/default helpers (target_player_as_str,
+   action_type_default, condition_type_{from,to}_str, select_target_kind_to_str,
+   effect_card_type_default, effect_state_{from_str,default}) removed. */
 
 /* SelectTargetKind helpers */
 int rb_select_target_kind_from_str(const char *s);
-const char *rb_select_target_kind_to_str(int stk);
 
 /* EffectCardType helpers */
 int rb_effect_card_type_from_str(const char *s);
 const char *rb_effect_card_type_as_str(int ect);
-RbEffectCardType rb_effect_card_type_default(void);
 
 /* EffectState helpers */
-int rb_effect_state_from_str(const char *s);
 const char *rb_effect_state_as_str(int es);
-RbEffectState rb_effect_state_default(void);
 
 /* AbilityZone helpers (RbAbilityZone enum declared above) */
 int rb_ability_zone_from_str(const char *s);
@@ -2195,43 +2186,11 @@ typedef struct {
     uint8_t has_trigger_moved_snapshot;
 } RbQueueEntry;
 
-/* ── TriggerEvent (engine/src/ability/types.rs::TriggerEvent) ────────── */
-#define RB_TE_MAX_MOVED        16
-#define RB_TE_MAX_APPEARED     16
-#define RB_TE_ZONE_SZ          32
-#define RB_TE_PLAYER_SZ        16
-typedef struct {
-    int   moved_cards[RB_TE_MAX_MOVED];
-    int   n_moved_cards;
-    char  moved_from_zone[RB_TE_ZONE_SZ];
-    int   has_moved_from_zone;
-    int   position_change_occurred;
-    struct { int card_id; char source_zone[RB_TE_ZONE_SZ]; } appeared_cards[RB_TE_MAX_APPEARED];
-    int   n_appeared_cards;
-    int   energy_placed_by_effect;
-    char  energy_placed_by_player[RB_TE_PLAYER_SZ];
-    int   has_energy_placed_by_player;
-} RbTriggerEvent;
+/* Zone-name width shared by GameState.recently_moved_from_zone. */
+#define RB_TE_ZONE_SZ 32
 
-/* ── EffectSpawnContext (engine/src/ability/types.rs::EffectSpawnContext) */
-#define RB_ESC_SZ 64
-typedef struct {
-    char target[RB_ESC_SZ];
-    char destination[RB_ESC_SZ];
-    char source[RB_ESC_SZ];
-    int  position;
-} RbEffectSpawnContext;
-
-/* ── StepOutput (engine/src/ability/types.rs::StepOutput) ───────────── */
-#define RB_SO_MAX_CARDS 128
-typedef struct {
-    int  cards[RB_SO_MAX_CARDS];
-    int  n_cards;
-    int  has_value;
-    int  value;
-    int  has_accepted;
-    int  accepted;
-} RbStepOutput;
+/* TOMBSTONE (2026-12-29): RbTriggerEvent, RbEffectSpawnContext and
+   RbStepOutput (and their helpers) had zero live callers and were deleted. */
 
 /* ── ValueRef (engine/src/ability/types.rs::ValueRef) ───────────────── */
 typedef enum {
@@ -2271,9 +2230,6 @@ struct RbAbilityTraceNode {
     RbAbilityTraceNode *children[RB_TRACE_MAX_CHILDREN];
     int  n_children;
 };
-
-/* ── EffectPipeline (engine/src/ability/types.rs::EffectPipeline) ────── */
-typedef struct { RbAbilityTraceNode *trace; } RbEffectPipeline;
 
 /* R7 tombstone: `RbStepState` / `RbStepResultEntry` / `rb_step_state_*`
    (~155 KB struct, 0 callers in C and write-only/dead in Rust) DELETED. */
@@ -2321,18 +2277,8 @@ typedef struct {
     int   auto_ability_queue_index; int live_success_card_index;
 } RbChoiceResult;
 
-/* ── LookAndSelectStep (engine/src/ability/types.rs::LookAndSelectStep) ── */
-typedef struct {
-    RbLookAndSelectStepKind kind;
-    int  look_count; char look_source[32];
-    int  select_count; int select_max_per_group; int has_select_max_per_group;
-    char finalize_destination[32]; char finalize_source_zone[32];
-} RbLookAndSelectStep;
-
-/* ── ChoiceBuilder (engine/src/ability/types.rs::ChoiceBuilder) ──────── */
-typedef struct RbChoiceBuilder {
-    RbFullChoice ch;
-} RbChoiceBuilder;
+/* TOMBSTONE (2026-12-29): RbLookAndSelectStep and RbChoiceBuilder had zero
+   live callers and were deleted with their dead constructors. */
 
 /* Turn-limited ability use ledger (Rust HashMap keyed by
    (card_id, ability_index) and turn): owned dynamic parallel vectors, no cap. */
@@ -3873,7 +3819,6 @@ int  rb_resolve_gain_heart_color(GameState *g, int actor, AbilityEffect *e,
 void rb_shuffle(int16_t *a, int n);
 int  rb_zone_of_str(const char *s, RbZone *out);    /* map zone wire name */
 int  rb_member_area_to_index(const char *area);
-const char *rb_member_area_to_str(int idx);
 
 /* Main phase action execution (mirrors TurnEngine::execute_main_phase_action).
    Dispatches UseAbility → activate ability, Pass → advance phase, etc. */
@@ -4065,10 +4010,8 @@ int rb_card_is_member(int card_id);
 /* ── Card string/classification helpers (mirror engine/src/core/card.rs) ── */
 int  rb_card_type_from_str(const char *s);   /* "member_card"→0, "live_card"→1,
                                                  "energy_card"→2, else -1 */
-const char *rb_card_type_str(int t);         /* inverse of rb_card_type_from_str */
 void rb_card_normalize_no(const char *src, char *out, size_t out_sz);   /* CardDatabase::normalize_card_no */
 void rb_card_normalize_name(const char *src, char *out, size_t out_sz); /* CardDatabase::normalize_name */
-void rb_map_series_to_group(const char *series, char *out, size_t out_sz); /* map_series_to_group */
 int  rb_card_equivalent_rarity(const char *rarity, char *out, size_t out_sz);
 
 /* ── Card impl methods (mirror engine/src/core/card.rs Card impl block) ── */
@@ -4113,34 +4056,12 @@ RbHeartColor rb_parse_heart_color(const char *s);
 /* ── CardDatabase methods ──────────────────────────────────────────────── */
 
 /* ── card.rs enum string classification helpers ──
-   Mirror the Rust `as_str` / `from_str` impls on the enums defined in
-   engine/src/core/card.rs. The int encodings follow the Rust enum discriminant
-   order (Active=0/Wait=1; Self=0/Opponent=1; HasBladeHeart=0/HasScoreIcon=1/
-   HasAllBlade=2; Score=0/Cost=1/Count=2/Equality=3/EnergyRelative=4;
-   NoAbility=0/HasAbility=1/HasAbilityType=2/NoAbilityType=3; Self=0/Opponent=1/
-   Both=2/Either=3; MemberCard=0/LiveCard=1/EnergyCard=2; Stage=0/Hand=1/…
-   DeckTop=3/Discard=4/EnergyZone=5/LiveCardZone=6/SuccessLiveZone=7/
-   UnderMember=8/RevealedCards=9). */
-const char *rb_card_state_str(int s);          /* CardState */
-int         rb_card_state_from_str(const char *s);
-const char *rb_comparison_target_str(int s);   /* ComparisonTarget */
-int         rb_comparison_target_from_str(const char *s);
-const char *rb_card_property_str(int s);       /* CardProperty */
-int         rb_card_property_from_str(const char *s);
-const char *rb_placement_order_str(int s);     /* PlacementOrder (any_order) */
-const char *rb_distinct_type_str(int s);       /* DistinctType */
-const char *rb_comparison_type_str(int s);     /* ComparisonType */
-int         rb_comparison_type_from_str(const char *s);
-const char *rb_ability_filter_str(int s);      /* AbilityFilter */
-int         rb_ability_filter_from_str(const char *s);
-const char *rb_condition_target_str(int s);    /* ConditionTarget */
-const char *rb_condition_card_type_str(int s); /* ConditionCardType */
-int         rb_condition_card_type_from_str(const char *s);
-const char *rb_location_str(int s);            /* Location */
-/* Free functions mirroring card.rs parse_operator / parse_operation.
-   Return the Rust enum discriminant, or -1 for an unknown string. */
+/* TOMBSTONE (2026-12-29): 17 dead enum<->string table functions deleted;
+   only rb_condition_card_type_from_str survives as a live typed helper. */
+int rb_condition_card_type_from_str(const char *s);
+/* Free function mirroring card.rs parse_operator.
+   Returns the Rust enum discriminant, or -1 for an unknown string. */
 int rb_parse_operator(const char *s);
-int rb_parse_operation(const char *s);
 /* Mirror DistinctInfo::is_distinct — string-form branch (the flat C decode
    stores `distinct` as a string; the Boolean branch is not represented). */
 int rb_distinct_info_is_distinct(const char *s);
@@ -4528,7 +4449,6 @@ int  rb_stage_first_empty(const int16_t stage[RB_STAGE_SIZE]);
 
 /* ── MemberArea wire helpers (engine/src/core/zones.rs:MemberArea) ── */
 uint8_t rb_member_area_to_tag(int idx);    /* 0→1,1→2,2→3; 0 if invalid */
-int     rb_member_area_from_tag(uint8_t tag); /* 1→0,2→1,3→2; -1 if invalid */
 
 #define RB_MAX_MATCH_OUT 512
 
@@ -4774,22 +4694,17 @@ void rb_log_turn_start(GameState *g);
 
 /* ── Stage under-card / placement helpers (engine/src/core/zones.rs:Stage) ── */
 void rb_stage_place_under_card(RbPlayer *player, int area, int card_id);
-int  rb_stage_get_under_cards(const RbPlayer *player, int area, int *out, int max);
 int  rb_stage_under_cards_with_hosts(const RbPlayer *player, int *out_under, int *out_host, int max);
 int  rb_stage_recycle_under_cards(GameState *g, int pl, int area,
                                   int *out_wait, int *n_wait,
                                   int *out_energy, int *n_energy, int max);
-int  rb_stage_can_place_card(const GameState *g, int pl, int card_id);
-/* Rule 11.12: formation change moves every stage member to an area of choice
-   (11.12.1), at most one member per area (11.12.2). */
-int  rb_stage_formation_change(GameState *g, int pl,
-                                const int *from_areas, const int *to_areas, int n);
+/* TOMBSTONE (2026-12-29): 18 declared-only dead zone helpers deleted, including
+   rb_stage_formation_change (live formation reordering is in choice_position.c). */
 /* Rule 6.2.1.4: the pre-game step that decides the first attacker. */
 int  rb_resolve_rps_if_both_chosen(GameState *g);
 
 /* ── Zone bag helpers (engine/src/core/zones.rs: Energy/Live/Hand/Waitroom/...) ── */
 int  rb_has_cannot_baton_touch_protection(int incoming_card_id, int existing_card_id);
-int  rb_energy_can_place_card(const RbPlayer *player, int card_id);
 int  rb_energy_add_card(RbPlayer *player, int card_id);
 /* Rule 5.9.1: paying energy turns that many active energy cards in the energy
    zone to wait. */
@@ -4798,38 +4713,26 @@ int  rb_energy_pay(RbPlayer *player, int amount);
    removing an energy card decrements active_energy_count iff the removed index
    sits inside the active prefix [0, energy_active), checked BEFORE removal. */
 int  rb_energy_remove_at(RbPlayer *player, int idx);
-int  rb_energy_remove_card(RbPlayer *player, int card_id);
 int  rb_energy_pop_back(RbPlayer *player);
 /* Rule 7.4.1: the active phase activates all wait cards in the energy zone and
    member areas. */
 void rb_energy_activate_all(RbPlayer *player);
 int  rb_energy_active_count(const RbPlayer *player);
 int  rb_energy_deck_draw(GameState *g, int pl);
-int  rb_energy_deck_is_empty(const GameState *g, int pl);
 void rb_energy_set_active_count(RbPlayer *player, int count); /* EnergyZone::set_active_count */
-void rb_energy_add_active(RbPlayer *player, int delta);       /* EnergyZone::add_active (saturating) */
-void rb_energy_sub_active(RbPlayer *player, int delta);       /* EnergyZone::sub_active (saturating) */
 int  rb_live_can_place_card(const RbPlayer *player, int card_id);
 int  rb_live_add_card(RbPlayer *player, int card_id);
-int  rb_live_clear(RbPlayer *player, int *out, int max);
 int  rb_live_len(const RbPlayer *player);
 void rb_hand_add(RbPlayer *player, int card_id);
 int  rb_hand_remove_card(RbPlayer *player, int index);
-int  rb_hand_len(const RbPlayer *player);
-int  rb_hand_is_empty(const RbPlayer *player);
 void rb_waitroom_add(RbPlayer *player, int card_id);
-int  rb_waitroom_take_all(RbPlayer *player, int *out, int max);
-void rb_waitroom_shuffle(GameState *g, int pl);
-int  rb_waitroom_len(const RbPlayer *player);
 void rb_waitroom_remove_card(RbPlayer *player, int card_id);
 void rb_success_add(RbPlayer *player, int card_id);
-int  rb_success_len(const RbPlayer *player);
 void rb_resolution_add(GameState *g, int card_id);
 /* Owner-recording form. `rb_resolution_add` keeps calling this with owner = the
  * active seat so existing behaviour is unchanged until an owner is threaded. */
 void rb_resolution_add_for_owner(GameState *g, int card_id, int owner);
 int  rb_resolution_clear(GameState *g, int *out, int max);
-int  rb_resolution_len(const GameState *g);
 void rb_record_card_movement(GameState *g, int card_id, int from_zone, int to_zone, int causer, int target);
 /* Rust GameState::last_energy_placed_by_effect() (core/game_state/mod.rs:1369):
    derived from the movement batch, never latched. Defined in modifiers.c;

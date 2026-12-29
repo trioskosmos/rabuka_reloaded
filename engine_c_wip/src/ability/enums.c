@@ -49,9 +49,8 @@ const char *rb_target_player_to_str(int tp) {
     }
 }
 
-const char *rb_target_player_as_str(int tp) {
-    return rb_target_player_to_str(tp);
-}
+/* TOMBSTONE (2026-12-29): rb_target_player_as_str was a pure alias of
+   rb_target_player_to_str with zero callers. */
 
 /* ── Operator helpers (core/card/condition.rs:267-302) ── */
 int rb_operator_from_str(const char *s) {
@@ -429,96 +428,8 @@ const char *rb_action_type_label(int at) {
     }
 }
 
-int rb_action_type_default(void) {
-    return RB_ACTION_CUSTOM;
-}
-
-/* ── ConditionType helpers ── */
-/* ConditionType is the engine's condition vocabulary. The variants that name
- * a rule concept:
- *   appearance_condition = 登場 (11.5)
- *   opponent_live_success = ライブ成功 (8.4.4, 11.7)
- *   energy_state_condition = 向き (active/wait) of energy cards (4.3.2, 4.7.3)
- *   score_threshold_condition = live score total and comparison (8.4.2, 8.4.6)
- * The rest are engine grouping (and/or/not, complex, otherwise) or
- * card-specific filters with no single rulebook section.
- */
-int rb_condition_type_from_str(const char *s) {
-    if (!s) return -1;
-    if (!strcmp(s, "compound")) return RB_CONDTYPE_COMPOUND;
-    if (!strcmp(s, "comparison_condition")) return RB_CONDTYPE_COMPARISON;
-    if (!strcmp(s, "location_condition")) return RB_CONDTYPE_LOCATION;
-    if (!strcmp(s, "card_count_condition")) return RB_CONDTYPE_CARD_COUNT;
-    if (!strcmp(s, "card_blade_condition")) return RB_CONDTYPE_CARD_BLADE;
-    if (!strcmp(s, "group_condition")) return RB_CONDTYPE_GROUP;
-    if (!strcmp(s, "position_condition")) return RB_CONDTYPE_POSITION;
-    if (!strcmp(s, "appearance_condition")) return RB_CONDTYPE_APPEARANCE;
-    if (!strcmp(s, "temporal_condition")) return RB_CONDTYPE_TEMPORAL;
-    if (!strcmp(s, "state_condition")) return RB_CONDTYPE_STATE;
-    if (!strcmp(s, "energy_state_condition")) return RB_CONDTYPE_ENERGY_STATE;
-    if (!strcmp(s, "movement_condition")) return RB_CONDTYPE_MOVEMENT;
-    if (!strcmp(s, "ability_filter_condition")) return RB_CONDTYPE_ABILITY_FILTER;
-    if (!strcmp(s, "or_condition")) return RB_CONDTYPE_OR;
-    if (!strcmp(s, "any_of_condition")) return RB_CONDTYPE_ANY_OF;
-    if (!strcmp(s, "score_threshold_condition")) return RB_CONDTYPE_SCORE_THRESHOLD;
-    if (!strcmp(s, "choice_condition")) return RB_CONDTYPE_CHOICE;
-    if (!strcmp(s, "position_change_condition")) return RB_CONDTYPE_POSITION_CHANGE;
-    if (!strcmp(s, "state_change_condition")) return RB_CONDTYPE_STATE_CHANGE;
-    if (!strcmp(s, "opponent_choice_condition")) return RB_CONDTYPE_OPPONENT_CHOICE;
-    if (!strcmp(s, "opponent_live_success")) return RB_CONDTYPE_OPPONENT_LIVE_SUCCESS;
-    if (!strcmp(s, "complex_condition")) return RB_CONDTYPE_COMPLEX;
-    if (!strcmp(s, "no_excess_heart")) return RB_CONDTYPE_NO_EXCESS_HEART;
-    if (!strcmp(s, "otherwise_condition")) return RB_CONDTYPE_OTHERWISE;
-    if (!strcmp(s, "both_condition")) return RB_CONDTYPE_BOTH;
-    if (!strcmp(s, "not_moved")) return RB_CONDTYPE_NOT_MOVED;
-    if (!strcmp(s, "has_moved")) return RB_CONDTYPE_HAS_MOVED;
-    if (!strcmp(s, "resource_condition")) return RB_CONDTYPE_RESOURCE;
-    if (!strcmp(s, "action_success_condition")) return RB_CONDTYPE_ACTION_SUCCESS;
-    if (!strcmp(s, "all_cost_comparison_condition")) return RB_CONDTYPE_ALL_COST_COMPARISON;
-    if (!strcmp(s, "highest_cost_on_stage_condition")) return RB_CONDTYPE_HIGHEST_COST_ON_STAGE;
-    if (!strcmp(s, "all_revealed_match_heart_color")) return RB_CONDTYPE_ALL_REVEALED_MATCH_HEART_COLOR;
-    if (!strcmp(s, "custom")) return RB_CONDTYPE_CUSTOM;
-    return -1;
-}
-
-const char *rb_condition_type_to_str(int ct) {
-    switch (ct) {
-        case RB_CONDTYPE_COMPOUND:                     return "compound";
-        case RB_CONDTYPE_COMPARISON:                   return "comparison_condition";
-        case RB_CONDTYPE_LOCATION:                     return "location_condition";
-        case RB_CONDTYPE_CARD_COUNT:                   return "card_count_condition";
-        case RB_CONDTYPE_CARD_BLADE:                   return "card_blade_condition";
-        case RB_CONDTYPE_GROUP:                        return "group_condition";
-        case RB_CONDTYPE_POSITION:                     return "position_condition";
-        case RB_CONDTYPE_APPEARANCE:                   return "appearance_condition";
-        case RB_CONDTYPE_TEMPORAL:                     return "temporal_condition";
-        case RB_CONDTYPE_STATE:                        return "state_condition";
-        case RB_CONDTYPE_ENERGY_STATE:                 return "energy_state_condition";
-        case RB_CONDTYPE_MOVEMENT:                     return "movement_condition";
-        case RB_CONDTYPE_ABILITY_FILTER:               return "ability_filter_condition";
-        case RB_CONDTYPE_OR:                           return "or_condition";
-        case RB_CONDTYPE_ANY_OF:                       return "any_of_condition";
-        case RB_CONDTYPE_SCORE_THRESHOLD:              return "score_threshold_condition";
-        case RB_CONDTYPE_CHOICE:                       return "choice_condition";
-        case RB_CONDTYPE_POSITION_CHANGE:              return "position_change_condition";
-        case RB_CONDTYPE_STATE_CHANGE:                 return "state_change_condition";
-        case RB_CONDTYPE_OPPONENT_CHOICE:              return "opponent_choice_condition";
-        case RB_CONDTYPE_OPPONENT_LIVE_SUCCESS:        return "opponent_live_success";
-        case RB_CONDTYPE_COMPLEX:                      return "complex_condition";
-        case RB_CONDTYPE_NO_EXCESS_HEART:              return "no_excess_heart";
-        case RB_CONDTYPE_OTHERWISE:                    return "otherwise_condition";
-        case RB_CONDTYPE_BOTH:                         return "both_condition";
-        case RB_CONDTYPE_NOT_MOVED:                    return "not_moved";
-        case RB_CONDTYPE_HAS_MOVED:                    return "has_moved";
-        case RB_CONDTYPE_RESOURCE:                     return "resource_condition";
-        case RB_CONDTYPE_ACTION_SUCCESS:               return "action_success_condition";
-        case RB_CONDTYPE_ALL_COST_COMPARISON:           return "all_cost_comparison_condition";
-        case RB_CONDTYPE_HIGHEST_COST_ON_STAGE:         return "highest_cost_on_stage_condition";
-        case RB_CONDTYPE_ALL_REVEALED_MATCH_HEART_COLOR: return "all_revealed_match_heart_color";
-        case RB_CONDTYPE_CUSTOM:                       return "custom";
-        default:                                       return NULL;
-    }
-}
+/* TOMBSTONE (2026-12-29): dead rb_action_type_default and the parallel
+   rb_condition_type_{from,to}_str tables had zero callers. */
 
 /* ── SelectTargetKind helpers ── */
 /* SelectTargetKind names what a SelectTarget choice asks for. The rulebook
@@ -552,27 +463,7 @@ int rb_select_target_kind_from_str(const char *s) {
     return -1;
 }
 
-const char *rb_select_target_kind_to_str(int stk) {
-    switch (stk) {
-        case RB_STK_CHOICE:                       return "choice";
-        case RB_STK_CHOICE_STRING:                return "choice_string";
-        case RB_STK_PAY_OPTIONAL_COST_SKIP_OPTIONAL_COST: return RB_PAY_SKIP_TARGET;
-        case RB_STK_DOUBLE_BATON_TOUCH:           return "double_baton_touch";
-        case RB_STK_PRIMARY_ALTERNATIVE:          return "primary|alternative";
-        case RB_STK_APPLY_REPLACEMENT:            return "apply_replacement";
-        case RB_STK_CHOOSE_REQUIRED_HEARTS:       return "choose_required_hearts";
-        case RB_STK_POSITION_DESTINATION:         return "position|destination";
-        case RB_STK_HEART_COLOR:                  return "heart_color";
-        case RB_STK_CHOICE_TYPE:                  return "choice_type";
-        case RB_STK_CHOICE_CONDITION:             return "choice_condition";
-        case RB_STK_CONDITIONAL_OPTIONAL:         return "conditional_optional";
-        case RB_STK_DRAW_ANY_NUMBER:              return "draw_any_number";
-        case RB_STK_ORDER:                        return "order";
-        case RB_STK_SELF_OR_OPPONENT:             return "self_or_opponent";
-        case RB_STK_PAY_COST_ALL_DISCARD:         return "pay_cost_all:discard_all";
-        default:                                  return NULL;
-    }
-}
+/* TOMBSTONE (2026-12-29): rb_select_target_kind_to_str had zero callers. */
 
 /* ── EffectCardType helpers ── */
 /* The three known values are the card types of 2.2.2 -- member_card /
@@ -597,21 +488,14 @@ const char *rb_effect_card_type_as_str(int ect) {
     }
 }
 
-RbEffectCardType rb_effect_card_type_default(void) {
-    return RB_ECT_OTHER;
-}
+/* TOMBSTONE (2026-12-29): rb_effect_card_type_default had zero callers. */
 
 /* ── EffectState helpers ── */
 /* "active" and "wait" are the two 向きを表す状態 of 4.3.2: アクティブ状態
  * (4.3.2.1) and ウェイト状態 (4.3.2.2). RB_ES_OTHER is the catch-all for
  * spellings that name neither.
  */
-int rb_effect_state_from_str(const char *s) {
-    if (!s) return -1;
-    if (!strcmp(s, "active")) return RB_ES_ACTIVE;
-    if (!strcmp(s, "wait")) return RB_ES_WAIT;
-    return RB_ES_OTHER;
-}
+/* TOMBSTONE (2026-12-29): rb_effect_state_from_str had zero callers. */
 
 const char *rb_effect_state_as_str(int es) {
     switch (es) {
@@ -622,9 +506,7 @@ const char *rb_effect_state_as_str(int es) {
     }
 }
 
-RbEffectState rb_effect_state_default(void) {
-    return RB_ES_OTHER;
-}
+/* TOMBSTONE (2026-12-29): rb_effect_state_default had zero callers. */
 
 /* ── AbilityZone helpers (RbAbilityZone enum declared in rabuka.h) ── */
 /* AbilityZone is the zone vocabulary card text uses. Entries that name a

@@ -229,10 +229,6 @@ void rb_resolver_clear_choice_meta(RbAbilityResolver *self);
 void rb_resolver_clear_choice_state(RbAbilityResolver *self);
 void rb_set_chosen_target(AbilityEffect *e, const char *target);
 void rb_choice_set_bilingual_descriptions(RbChoice *ch, const char *en, const char *ja);
-int  rb_gained_ability_index(int ability_idx);
-const char *rb_choice_description_ja(const RbChoice *ch);
-int  rb_choice_allow_skip(const RbChoice *ch);
-const char *rb_ability_error_to_string(int err);
 
 /* ── Auto-trigger engine + ability use tracking (core/game_state/abilities.rs) ── */
 int  rb_ability_matches_trigger(const Ability *ab, const char *trigger);
@@ -387,11 +383,6 @@ const AbilityEffect *rb_selection_area_step(GameState *g);
 void rb_choice_set_discard_order_any(GameState *g, int v);
 void rb_order_prompt_set_to_bottom(GameState *g, int v);
 
-/* ── types.rs: ArcStr serialize/deserialize ──
-     Mirrors ArcStr serde impl (C strings are already owned heap values). */
-char *rb_arcstr_serialize(const char *s);
-void rb_arcstr_deserialize(char *s);
-
 /* ── types.rs: Phase::label_jp ──
      Japanese phase labels for bilingual frontend rendering. */
 const char *rb_phase_label_jp(int phase);
@@ -470,89 +461,13 @@ extern const char *RB_PAY_SKIP_TARGET;
  * below it), which is what makes the `>= base` gained test unambiguous. */
 #define RB_GAINED_ABILITY_INDEX_BASE 10000
 
-/* ── types.rs: ChoiceRoute helpers ───────────────────────────────────── */
-
-/* ── types.rs: RbFullChoice constructors / accessors ─────────────────── */
-RbFullChoice *rb_full_choice_new_select_card(const char *zone, const char *description,
-                                              int count, int allow_skip);
-RbFullChoice *rb_full_choice_new_select_target(const char *target, const char *description,
-                                                int allow_skip);
-RbFullChoice *rb_full_choice_new_select_position(const char *position, const char *description,
-                                                  int allow_skip);
-RbFullChoice *rb_full_choice_new_select_heart_color(int count, const char *const *options,
-                                                     int n_options, const char *description);
-RbFullChoice *rb_repeat_prompt_choice(void);
-const char *rb_full_choice_description_ja(const RbFullChoice *ch);
-int rb_full_choice_allow_skip(const RbFullChoice *ch);
+/* ── types.rs: live Choice/ValueRef surface ──────────────────────────── */
+/* TOMBSTONE (2026-12-29): the dead Rust-shape emulation layer (ChoiceBuilder,
+   StepOutput, EffectPipeline, TriggerEvent, EffectSpawnContext, ArcStr,
+   LookAndSelectStep, ZoneSnapshot/AbilityTraceNode, AbilityError formatting,
+   repeat prompt) was deleted. ValueRef survives only for unit tests. */
 void rb_full_choice_set_description(RbFullChoice *ch, const char *desc);
 void rb_full_choice_set_bilingual(RbFullChoice *ch, const char *en, const char *ja);
-void rb_full_choice_set_options(RbFullChoice *ch, const char *const *opts, int n);
-void rb_full_choice_set_hc_options(RbFullChoice *ch, const char *const *opts, int n);
-void rb_full_choice_set_aa_options(RbFullChoice *ch, const char *const *opts, int n);
-void rb_full_choice_set_ls_options(RbFullChoice *ch, const char *const *opts, int n);
-void rb_full_choice_to_header(const RbFullChoice *src, RbChoice *dst);
-const char *rb_full_choice_to_json(const RbFullChoice *ch, char *buf, size_t buf_sz);
-void rb_full_choice_free(RbFullChoice *ch);
-
-/* ── types.rs: ChoiceBuilder ─────────────────────────────────────────── */
-RbChoiceBuilder *rb_choice_builder_new(const char *zone, const char *description,
-                                        int count, int allow_skip);
-RbFullChoice *rb_choice_builder_build(RbChoiceBuilder *b);
-void rb_choice_builder_free(RbChoiceBuilder *b);
-RbChoiceBuilder *rb_choice_builder_card_type(RbChoiceBuilder *b, const char *v);
-RbChoiceBuilder *rb_choice_builder_cost_limit(RbChoiceBuilder *b, int v, const char *op);
-RbChoiceBuilder *rb_choice_builder_cost_total(RbChoiceBuilder *b, int v, const char *op);
-RbChoiceBuilder *rb_choice_builder_cost_values(RbChoiceBuilder *b, const uint8_t *vals, int n);
-RbChoiceBuilder *rb_choice_builder_group(RbChoiceBuilder *b, const char *v);
-RbChoiceBuilder *rb_choice_builder_characters(RbChoiceBuilder *b, const char *const *names, int n);
-RbChoiceBuilder *rb_choice_builder_heart_colors(RbChoiceBuilder *b, const char *const *colors, int n);
-RbChoiceBuilder *rb_choice_builder_require_all_heart_colors(RbChoiceBuilder *b, int v);
-RbChoiceBuilder *rb_choice_builder_name_fragments(RbChoiceBuilder *b, const char *const *frags, int n);
-RbChoiceBuilder *rb_choice_builder_destination(RbChoiceBuilder *b, const char *v);
-RbChoiceBuilder *rb_choice_builder_discard_remaining(RbChoiceBuilder *b, int v);
-RbChoiceBuilder *rb_choice_builder_is_select_action(RbChoiceBuilder *b, int v);
-RbChoiceBuilder *rb_choice_builder_target_player_id(RbChoiceBuilder *b, const char *v);
-RbChoiceBuilder *rb_choice_builder_blind(RbChoiceBuilder *b, int v);
-RbChoiceBuilder *rb_choice_builder_is_reveal(RbChoiceBuilder *b, int v);
-RbChoiceBuilder *rb_choice_builder_picker(RbChoiceBuilder *b, const char *v);
-RbChoiceBuilder *rb_choice_builder_description_en(RbChoiceBuilder *b, const char *v);
-RbChoiceBuilder *rb_choice_builder_description_ja(RbChoiceBuilder *b, const char *v);
-RbChoiceBuilder *rb_choice_builder_filtered_indices(RbChoiceBuilder *b, const int *indices, int n);
-
-/* ── types.rs: ChoiceResult helpers ──────────────────────────────────── */
-RbChoiceResultKind rb_choice_result_kind(const RbChoiceResult *r);
-int rb_choice_result_is_skip(const RbChoiceResult *r);
-const char *rb_choice_result_kind_to_str(RbChoiceResultKind k);
-int rb_choice_result_kind_from_str(const char *s, RbChoiceResultKind *out);
-RbChoiceResult *rb_choice_result_new_card_selected(const int *indices, int n);
-RbChoiceResult *rb_choice_result_new_skip(void);
-RbChoiceResult *rb_choice_result_new_target(const char *target);
-void rb_choice_result_free(RbChoiceResult *r);
-
-/* ── types.rs: TriggerEvent ──────────────────────────────────────────── */
-void rb_trigger_event_init(RbTriggerEvent *e);
-void rb_trigger_event_add_moved(RbTriggerEvent *e, int card_id);
-void rb_trigger_event_add_appeared(RbTriggerEvent *e, int card_id, const char *source_zone);
-int rb_trigger_event_has_moved(const RbTriggerEvent *e);
-int rb_trigger_event_has_appeared(const RbTriggerEvent *e);
-int rb_trigger_event_has_position_change(const RbTriggerEvent *e);
-int rb_trigger_event_has_energy_placed(const RbTriggerEvent *e);
-void rb_trigger_event_copy(RbTriggerEvent *dst, const RbTriggerEvent *src);
-
-/* ── types.rs: EffectSpawnContext ────────────────────────────────────── */
-void rb_effect_spawn_context_init(RbEffectSpawnContext *ctx);
-
-/* ── types.rs: StepOutput ────────────────────────────────────────────── */
-void rb_step_output_init(RbStepOutput *out);
-RbStepOutput *rb_step_output_from_value(int value);
-void rb_step_output_merge(RbStepOutput *self, const RbStepOutput *other);
-void rb_step_output_add_card(RbStepOutput *out, int card_id);
-int rb_step_output_has_cards(const RbStepOutput *out);
-int rb_step_output_value(const RbStepOutput *out);
-int rb_step_output_accepted(const RbStepOutput *out);
-const char *rb_step_output_to_json(const RbStepOutput *out, char *buf, size_t buf_sz);
-
-/* ── types.rs: ValueRef ──────────────────────────────────────────────── */
 void rb_value_ref_init_literal(RbValueRef *ref, int value);
 void rb_value_ref_init_step(RbValueRef *ref, const char *step_id);
 void rb_value_ref_init_accepted(RbValueRef *ref, const char *step_id);
@@ -562,42 +477,7 @@ const char *rb_value_ref_kind_to_str(RbValueRefKind k);
 int rb_value_ref_kind_from_str(const char *s, RbValueRefKind *out);
 int rb_value_ref_resolve(const RbValueRef *ref, int (*lookup)(const char *, int *, int *, void *),
                           void *lookup_ctx, int fallback);
-void rb_value_ref_merge(RbValueRef *self, const RbValueRef *other);
 int rb_value_ref_is_literal(const RbValueRef *ref);
-
-/* ── types.rs: ZoneSnapshot ──────────────────────────────────────────── */
-RbZoneSnapshot rb_zone_snapshot_make(int hand, int stage, int waitroom,
-                                     int energy, int active_energy, int deck);
-RbZoneSnapshot rb_zone_snapshot_from_game_state(const GameState *g);
-
-/* ── types.rs: AbilityTraceNode ──────────────────────────────────────── */
-RbAbilityTraceNode *rb_trace_node_new(const char *label);
-RbAbilityTraceNode *rb_trace_node_with_card(RbAbilityTraceNode *node, const char *card);
-RbAbilityTraceNode *rb_trace_node_with_before(RbAbilityTraceNode *node, RbZoneSnapshot before);
-RbAbilityTraceNode *rb_trace_node_with_after(RbAbilityTraceNode *node, RbZoneSnapshot after);
-RbAbilityTraceNode *rb_trace_node_from_game_state(const char *label, const GameState *g);
-int rb_trace_node_add_child(RbAbilityTraceNode *parent, RbAbilityTraceNode *child);
-void rb_trace_node_free(RbAbilityTraceNode *node);
-
-/* ── types.rs: EffectPipeline ────────────────────────────────────────── */
-RbEffectPipeline *rb_effect_pipeline_new(void);
-void rb_effect_pipeline_free(RbEffectPipeline *p);
-
-/* ── types.rs: StepState ─────────────────────────────────────────────── */
-/* R7 tombstone: rb_step_state_* (dead, 0 callers) deleted. */
-
-/* ── types.rs: AbilityError ──────────────────────────────────────────── */
-void rb_ability_error_format(int err, char *out, size_t out_sz,
-                             int p1, int p2, int p3, const char *detail);
-
-/* ── types.rs: ExecutionContext / LookAndSelectStep helpers ──────────── */
-const char *rb_exec_context_kind_to_str(RbExecutionContextKind k);
-int rb_exec_context_kind_from_str(const char *s, RbExecutionContextKind *out);
-const char *rb_las_kind_to_str(RbLookAndSelectStepKind k);
-int rb_las_kind_from_str(const char *s, RbLookAndSelectStepKind *out);
-RbLookAndSelectStep rb_look_and_select_step_look(int count, const char *source);
-RbLookAndSelectStep rb_look_and_select_step_select(int count, int max_per_group);
-RbLookAndSelectStep rb_look_and_select_step_finalize(const char *destination, const char *source_zone);
 
 int rb_executor_has_executor(const char *action);
 int rb_executor_is_structural(const char *action);

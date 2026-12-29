@@ -32,15 +32,6 @@ int rb_card_type_from_str(const char *s) {
     return -1;
 }
 
-const char *rb_card_type_str(int t) {
-    switch (t) {
-        case 0: return "member_card";
-        case 1: return "live_card";
-        case 2: return "energy_card";
-        default: return "";
-    }
-}
-
 /* Rule 2.2.2: a card type is exactly one of ライブ (2.2.2.1), メンバー
    (2.2.2.2) or エネルギー (2.2.2.3) -- these three predicates are that split. */
 int rb_card_is_live(int card_id) {
@@ -622,14 +613,6 @@ const char *rb_card_series_to_group(const char *series) {
     return "";
 }
 
-void rb_map_series_to_group(const char *series, char *out, size_t out_sz) {
-    if (!out || !out_sz) return;
-    const char *group = rb_card_series_to_group(series);
-    size_t len = strlen(group);
-    if (len >= out_sz) { out[0] = 0; return; }
-    memcpy(out, group, len + 1);
-}
-
 /* ── Card::group (card_binary.rs:153-174). The blob stores an explicit group
     string; cards.bin leaves it empty for every record, so the group is derived
     from the series exactly as Card::deserialize does. Callers that want the
@@ -669,201 +652,21 @@ int rb_parse_operator(const char *s) {
     return rb_operator_from_str(s);
 }
 
-int rb_parse_operation(const char *s) {
-    static const char *const names[] = {
-        "add", "decrease", "increase", "remove", "set", "subtract", "set_from_reference"
-    };
-    if (!s) return -1;
-    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++)
-        if (!strcmp(s, names[i])) return (int)i;
-    return -1;
-}
-
 int rb_distinct_info_is_distinct(const char *s) {
     return s && *s && strcmp(s, "false") != 0;
 }
 
-/* ── card.rs enum string tables (card.rs:2544-2933). Int encodings follow the
-   Rust discriminant order documented in rabuka.h (Active=0/Wait=1; Self=0/
-   Opponent=1; MemberCard=0/LiveCard=1/EnergyCard=2; Stage=0/Hand=1/Deck=2/
-   DeckTop=3/Discard=4/EnergyZone=5/LiveCardZone=6/SuccessLiveZone=7/
-   UnderMember=8/RevealedCards=9). ── */
+/* TOMBSTONE (2026-12-29): 16 declared-only enum<->string conversion tables
+   (including the dead CardProperty tables whose own comment admitted "Neither
+   table has a caller") deleted. Live paths read typed fields directly. */
 
-const char *rb_card_state_str(int s) {
-    switch (s) {
-        case 0: return "active";
-        case 1: return "wait";
-        default: return "";
-    }
-}
-
-int rb_card_state_from_str(const char *s) {
-    if (s && !strcmp(s, "active")) return 0;
-    return 1;
-}
-
-const char *rb_comparison_target_str(int s) {
-    switch (s) {
-        case 0: return "self";
-        case 1: return "opponent";
-        default: return "";
-    }
-}
-
-int rb_comparison_target_from_str(const char *s) {
-    if (s && !strcmp(s, "opponent")) return 1;
-    return 0;
-}
-
-/* DEAD-WRONG, FIXED 2026-10-04. Rust's CardProperty has FOUR variants
-   (core/card.rs:2750-2765): HasBladeHeart, HasScoreIcon, HasAllBlade and
-   HasDrawIcon, the last added with `PL!-pb2-001-PP` and carrying the comment
-   that its clause 「…ドローを持つカードがある場合」 had no property phrase to
-   match and so parsed as a bare location filter. Both of these tables carried
-   only three arms, so index 3 round-tripped to index 0 -- a card printed with
-   the ドロー icon read back as has_blade_heart, and `from_str("has_draw_icon")`
-   silently answered HasBladeHeart. Neither table has a caller (both are dead),
-   which is why nothing fires today and why this was a latent bug rather than a
-   live one; the arms are added anyway so the twin is correct before anyone
-   wires it.
-
-   REACHABILITY, measured over cards/abilities.json: the `card_property` key
-   carries 49 nodes -- has_blade_heart 34, has_score_icon 12, has_all_blade 2,
-   **has_draw_icon 1** (abilities.json:13305). So one real card-ability pair
-   depends on this variant existing. The LIVE C path does not go through these
-   tables: `rb_check_card_property` (src/ability/util.c:3263) matches the
-   raw string and calls `rb_card_has_draw_icon` (card.rs:4406) directly, which
-   is why the suite corpus does not move. The tables are the enum-level twin
-   and were the only place the variant was missing. */
-const char *rb_card_property_str(int s) {
-    switch (s) {
-        case 0: return "has_blade_heart";
-        case 1: return "has_score_icon";
-        case 2: return "has_all_blade";
-        case 3: return "has_draw_icon";
-        default: return "";
-    }
-}
-
-/* Mirror CardProperty::from_str (card.rs:2778-2785) -- a wire decode table
-   returning a value, not a fallible parser: "has_score_icon" -> 1,
-   "has_all_blade" -> 2, "has_draw_icon" -> 3, EVERYTHING ELSE -> 0. The
-   has_draw_icon arm was missing here too; see rb_card_property_str above. */
-int rb_card_property_from_str(const char *s) {
-    if (!s) return 0;
-    if (!strcmp(s, "has_score_icon")) return 1;
-    if (!strcmp(s, "has_all_blade")) return 2;
-    if (!strcmp(s, "has_draw_icon")) return 3;
-    return 0;
-}
-
-const char *rb_placement_order_str(int s) {
-    return s == 0 ? "any_order" : "";
-}
-
-const char *rb_distinct_type_str(int s) {
-    switch (s) {
-        case 0: return "card_name";
-        case 1: return "true";
-        case 2: return "distinct";
-        default: return "";
-    }
-}
-
-const char *rb_comparison_type_str(int s) {
-    switch (s) {
-        case 0: return "score";
-        case 1: return "cost";
-        case 2: return "count";
-        case 3: return "equality";
-        case 4: return "energy_relative";
-        default: return "";
-    }
-}
-
-int rb_comparison_type_from_str(const char *s) {
-    if (!s) return 0;
-    if (!strcmp(s, "cost")) return 1;
-    if (!strcmp(s, "count")) return 2;
-    if (!strcmp(s, "equality")) return 3;
-    if (!strcmp(s, "energy_relative")) return 4;
-    return 0;
-}
-
-const char *rb_ability_filter_str(int s) {
-    switch (s) {
-        case 0: return "no_ability";
-        case 1: return "has_ability";
-        case 2: return "has_ability_type";
-        case 3: return "no_ability_type";
-        default: return "";
-    }
-}
-
-int rb_ability_filter_from_str(const char *s) {
-    if (!s) return 0;
-    if (!strcmp(s, "has_ability")) return 1;
-    if (!strcmp(s, "has_ability_type")) return 2;
-    if (!strcmp(s, "no_ability_type")) return 3;
-    return 0;
-}
-
-const char *rb_condition_target_str(int s) {
-    switch (s) {
-        case 0: return "self";
-        case 1: return "opponent";
-        case 2: return "both";
-        case 3: return "either";
-        default: return "";
-    }
-}
-
-const char *rb_condition_card_type_str(int s) {
-    switch (s) {
-        case 0: return "member_card";
-        case 1: return "live_card";
-        case 2: return "energy_card";
-        default: return "";
-    }
-}
-
+/* Mirror ConditionCardType::from_str (card.rs:3028-3040): TOTAL, only
+   "live_card" and "energy_card" are special, everything else is MemberCard.
+   describe.c:2187 is a live consumer. */
 int rb_condition_card_type_from_str(const char *s) {
     if (s && !strcmp(s, "live_card")) return 1;
     if (s && !strcmp(s, "energy_card")) return 2;
     return 0;
-}
-
-const char *rb_location_str(int s) {
-    switch (s) {
-        case 0: return "stage";
-        case 1: return "hand";
-        case 2: return "deck";
-        case 3: return "deck_top";
-        case 4: return "discard";
-        case 5: return "energy_zone";
-        case 6: return "live_card_zone";
-        case 7: return "success_live_card_zone";
-        case 8: return "under_member";
-        case 9: return "revealed_cards";
-        default: return "";
-    }
-}
-
-/* ── Short display label for a card: its name run through
-   CardDatabase::normalize_name (card.rs:675, `rb_card_normalize_name` below).
-   Rust has no `Card::short_label` — `short_label` in card.rs:4494 is
-   HeartColor's, and strips whitespace from a COLOUR NAME — but this is what the
-   Rust display paths compute for a card label (`Card.name` normalized), so the
-   name above used to cite a method that does not exist. ── */
-const char *rb_card_short_label(int card_id) {
-    /* Rule 2.3.1: the card name is the card's own identifier. */
-    static char label[64];
-    Card c;
-    if (!rb_decode_card_by_index((uint32_t)card_id, &c)) return "";
-    const char *name = rb_card_string(c.name_idx);
-    rb_card_normalize_name(name ? name : "", label, sizeof(label));
-    rb_free_card(&c);
-    return label;
 }
 
 /* ── Ability::has_trigger (card.rs:834): parse triggers text, match kind ── */
@@ -1061,16 +864,6 @@ const struct Condition *rb_cond_obj(const Condition *c, int field_id) {
     const CondValue *v = rb_cond_val(c, field_id);
     return (v && v->tag == RB_TAG_OBJVAR) ? v->cond : NULL;
 }
-RbCondVec rb_cond_vec(const Condition *c, int field_id) {
-    RbCondVec empty = { NULL, 0 };
-    const CondValue *v = rb_cond_val(c, field_id);
-    if (v && v->tag == RB_TAG_ARRAY && v->arr && v->arr_n > 0) {
-        empty.v = v->arr;
-        empty.n = v->arr_n;
-    }
-    return empty;
-}
-
 /* R2 structural equality — the Rust `Condition: PartialEq` twin used by
    condition_cache (resolver.rs:563-590). Field ORDER is not significant:
    Rust compares named struct fields, whereas C's decoded node is a flat
@@ -1245,10 +1038,6 @@ int rb_card_get_card_names(int card_id, char *out, size_t out_sz) {
     }
     out[w] = 0;
     return count;
-}
-int rb_card_get_card(const char *card_no) {
-    if (!card_no) return 0;
-    return rb_find_card_by_no(card_no) >= 0 ? 1 : 0;
 }
 int rb_card_has_trigger(int card_id, int kind) {
     int n = rb_card_num_abilities((uint32_t)card_id);
