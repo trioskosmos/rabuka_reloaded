@@ -165,6 +165,11 @@ static void entry_clear_pending_actions(RbQueueEntry *e) {
    guarantee a reused slot owns nothing stale. */
 void rb_queue_entry_release(RbQueueEntry *e) {
     if (!e) return;
+    if (e->resolver.trees.activation_act &&
+        rb_debug_enabled("RB_SOAK_DBG"))
+        fprintf(stderr, "[ENTRY_RELEASE] entry=%p act=%p ret=%p\n",
+                (void *)e, (void *)e->resolver.trees.activation_act,
+                __builtin_return_address(0));
     entry_clear_pending_actions(e);
     rb_i16vec_free(&e->trigger_moved_cards);
     rb_i16vec_free(&e->trigger_appeared_cards);

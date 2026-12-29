@@ -179,21 +179,19 @@ static void resolver_state_defaults(RbResolverState *r) {
    in RbQueueEntry and moving g->inline_resolver on the first push
    (rb_resolver_handoff_to_entry). */
 /* P2 step 6: single owner for the decoded ability trees a parked continuation
-   points into. activation_act is a plain wrapper (free(), never
-   rb_effect_free()); activation and cont own their cost/effect subtrees.
-   P2 step 7: the awaiting pointer vectors are non-owning views into
-   GameState.effect_arena, so reset/free only release their pointer arrays. */
+   points into. activation_act is a NON-OWNING view of an arena-owned wrapper
+   (rb_effect_arena_clone in engine.c activate_resolved_ability); activation
+   and cont own their cost/effect subtrees. P2 step 7: the awaiting pointer
+   vectors are non-owning views into GameState.effect_arena, so reset/free
+   only release their pointer arrays. */
 static void resolver_trees_clear(RbResolverTrees *t) {
     if (!t) return;
     if (t->activation_valid) {
         rb_free_ability(&t->activation);
         t->activation_valid = 0;
     }
-    if (t->activation_act) {
-        rb_ledger_effect_freed(t->activation_act, __builtin_return_address(0));
-        free(t->activation_act);
-        t->activation_act = NULL;
-    }
+    /* activation_act: arena owns it; drop the view only. */
+    t->activation_act = NULL;
     if (t->cont_valid) {
         rb_free_ability(&t->cont);
         t->cont_valid = 0;
@@ -344,11 +342,8 @@ void rb_resolver_clear_activation(GameState *g) {
         rb_free_ability(&r->trees.activation);
         r->trees.activation_valid = 0;
     }
-    if (r->trees.activation_act) {
-        rb_ledger_effect_freed(r->trees.activation_act, __builtin_return_address(0));
-        free(r->trees.activation_act);
-        r->trees.activation_act = NULL;
-    }
+    /* activation_act is an arena-owned wrapper; clear only the view. */
+    r->trees.activation_act = NULL;
 }
 AbilityEffect *rb_resolver_activation_act(const GameState *g) {
     RbResolverState *r = rb_cur_resolver((GameState *)g);

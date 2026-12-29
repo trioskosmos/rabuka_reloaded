@@ -1885,12 +1885,28 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
         optional cost that emits a pay/skip choice bridges to the effect via
         the resume_parent/resume_child continuation. The decoded ability is
         owned by the resolver's trees across the choice round-trip. */
-    AbilityEffect *act = (AbilityEffect *)malloc(sizeof(AbilityEffect));
-    memset(act, 0, sizeof(*act));
-    act->n_child = 0;
-    rb_ledger_effect_alloc(act);
-    if (ab->cost)   act->child[act->n_child++] = ab->cost;
-    if (ab->effect) act->child[act->n_child++] = ab->effect;
+    /* The wrapper and its children live in GameState.effect_arena for the
+       match lifetime. A synchronous nested queue drain can hand off and then
+       release the resolver into which inline_resolver was moved; when that
+       entry owned activation_act, the wrapper (and children) were freed while
+       this frame was still walking them (soak seed 1353449473 decks=1/0
+       first=1: UAF in rb_execute_effect_ex). The arena gives the executing
+       frame a stable owner independent of resolver/queue-entry lifetime; the
+       resolver slot is a non-owning view. */
+    const AbilityEffect *wrapper_children[2];
+    int n_wrapper_children = 0;
+    if (ab->cost)   wrapper_children[n_wrapper_children++] = ab->cost;
+    if (ab->effect) wrapper_children[n_wrapper_children++] = ab->effect;
+    AbilityEffect *act = NULL;
+    {
+        AbilityEffect wrapper;
+        memset(&wrapper, 0, sizeof(wrapper));
+        wrapper.n_child = n_wrapper_children;
+        for (int wi = 0; wi < n_wrapper_children; wi++)
+            wrapper.child[wi] = (AbilityEffect *)wrapper_children[wi];
+        act = rb_effect_arena_clone(g, &wrapper);
+    }
+    if (!act) { g->activating_card = saved_act; return 0; }
     /* DEFECT 4 re-entrancy guard — see the ownership note above. */
     RbResolverState *r0 = rb_cur_resolver(g);
     AbilityEffect *saved_act_slot = r0->trees.activation_act;
@@ -1899,27 +1915,28 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
     r0->trees.activation_act = act;
     r0->trees.activation = *ab;
     r0->trees.activation_valid = 1;
+    if (rb_debug_enabled("RB_SOAK_DBG"))
+        fprintf(stderr, "[ACT_ENTER] card=%d pl=%d r0=%p inline=%p cur=%d n=%d act=%p children=%d,%d\n",
+                card_id, pl, (void *)r0, (void *)&g->inline_resolver,
+                g->queue.cur, g->queue.n_entries, (void *)act,
+                act->n_child > 0 ? 1 : 0, act->n_child);
     g->n_recently_moved = 0;
     rb_execute_effect_ex(g, pl, act, card_id);
     rb_drain_ability_queue(g);
     if (!g->queue.has_pending && r0->trees.activation_act == act) {
-        /* DEFECT 4 — teardown. act is a plain wrapper released with free(),
-           so it never owned its children; r0->trees.activation owns them.
-           Clearing n_child and letting rb_free_ability walk that tree is the
-           total, single-owner release: each of cost, effect and act is freed
-           exactly once. Raw AST continuation slots are deleted: tails live in
-           pending_actions as owned deep clones.
+        /* DEFECT 4 — teardown. act is an arena-owned wrapper (its cloned
+           children are arena-owned too), so this frame only releases the
+           resolver's decoded-ability copy (r0->trees.activation) and clears
+           the non-owning wrapper view; the arena frees the wrapper at match
+           destruction.
 
            The pointer-identity guard is load-bearing: rb_resolver_handoff_to_entry
            may have MOVED r0 (inline_resolver) and its trees into a queue entry
            during the drain, or the choice tail may have released them. In either
            case the entry / tail is the sole owner and this frame must not free
            or restore anything. */
-        act->n_child = 0;
         rb_free_ability(&r0->trees.activation);
         r0->trees.activation_valid = 0;
-        rb_ledger_effect_freed(act, __builtin_return_address(0));
-        free(act);
         r0->trees.activation_act = NULL;
         /* Restore the slot the caller had published so an enclosing
            activation's teardown still finds its own tree. */
