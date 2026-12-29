@@ -108,6 +108,7 @@ typedef enum {
 RbChoiceTargetKind choice_target_kind(const char *t);
 int  choice_card_matches_group_csv(int card_id, const char *group_csv);
 int  choice_effect_uses_selected_cards(const AbilityEffect *e);
+const AbilityEffect *choice_answering_effect(GameState *g);
 void stage_build_filtered_slots(GameState *g, int pl);
 int  stage_choice_accepts(const GameState *g, int cid);
 int  stage_publish_selected(GameState *g, int cid);

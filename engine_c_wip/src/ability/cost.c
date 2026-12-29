@@ -1478,40 +1478,77 @@ static int check_zone_cost_availability(GameState *g, int actor,
         }
     }
     int is_deck_top = !strcmp(source, "deck_top");
-    /* handlers.rs:730-734 — a deck_top cost is COUNTED against the deck. */
-    const char *zone_name = is_deck_top ? "deck" : source;
-    int n_cards = 0;
-    const int16_t *cards = cost_zone_cards(P, zone_name, &n_cards);
-    /* Rust util.rs:2218 — `Some(Zone::Deck) | Some(Zone::DeckTop) |
-       Some(Zone::DeckBottom) => &player.main_deck.cards`, so
-       handlers.rs:735's `count_in_zone(player, zone_name, ..)` COUNTS THE DECK.
-       cost_zone_cards deliberately has no deck arm because its OTHER caller,
-       validate_leaf_cost_for, must return Ok(()) for a deck-sourced cost
-       (handlers.rs:209-214 gates that arm to Hand|Stage|Waitroom|Energy only) —
-       widening the shared helper would make that path validate deck costs Rust
-       never validates. So the deck is resolved HERE, at the one site that
-       counts it, exactly as Rust's zone_cards does.
+    int is_deck_bottom = !strcmp(source, "deck_bottom");
+    int is_revealed_src = !strcmp(source, "revealed_cards");
+    int matching = 0;
+    if (is_revealed_src) {
+        /* handlers.rs:1274-1281 — cost legs chained after a reveal
+           (「公開し、〜に置いてもよい」) draw from the GameState revealed
+           pool, owner-scoped by util::revealed_cards_of(gs, target): an
+           unresolvable self/opponent scopes to nobody (fail closed). */
+        int wanted_seat = -2;   /* unscoped */
+        if (target && *target) {
+            if (!strcmp(target, "self") || !strcmp(target, "opponent")) {
+                int resolved = rb_resolve_target_player(g, target);
+                if (resolved < 0 || resolved > 1) return 0;
+                wanted_seat = resolved;
+            } else {
+                int explicit_seat = rb_resolve_target_player(g, target);
+                wanted_seat = (explicit_seat >= 0 && explicit_seat <= 1)
+                                  ? explicit_seat : -2;
+            }
+        }
+        for (int i = 0; i < g->n_revealed; i++) {
+            int cid = g->revealed_cards[i];
+            if (cid == RB_EMPTY_SLOT) continue;
+            if (wanted_seat >= 0 && wanted_seat <= 1) {
+                int owner = rb_revealed_owner_at(g, i);
+                if (owner != wanted_seat) continue;
+            }
+            int16_t one = (int16_t)cid;
+            if (cost_count_matching(&filter, &one, 1) > 0) matching++;
+        }
+    } else {
+        /* handlers.rs:730-734 — a deck_top cost is COUNTED against the deck. */
+        const char *zone_name = is_deck_top ? "deck" : source;
+        int n_cards = 0;
+        const int16_t *cards = cost_zone_cards(P, zone_name, &n_cards);
+        /* Rust util.rs:2218 — `Some(Zone::Deck) | Some(Zone::DeckTop) |
+           Some(Zone::DeckBottom) => &player.main_deck.cards`, so
+           handlers.rs:735's `count_in_zone(player, zone_name, ..)` COUNTS THE DECK.
+           cost_zone_cards deliberately has no deck arm because its OTHER caller,
+           validate_leaf_cost_for, must return Ok(()) for a deck-sourced cost
+           (handlers.rs:209-214 gates that arm to Hand|Stage|Waitroom|Energy only) —
+           widening the shared helper would make that path validate deck costs Rust
+           never validates. So the deck is resolved HERE, at the one site that
+           counts it, exactly as Rust's zone_cards does.
 
-       Without this, a `count: 3` mill against a 8-card deck read
-       matching == 0 and the gate REFUSED, so nothing was milled at all:
-       G_cost_mills_three read "the cost mills exactly the top 3 deck cards
-       (got 8 expected 5)" and "the 3 milled cards are in the waitroom
-       (got 0 expected 3)" — both lines of ONE case, PL!N-bp7-006-R＋ ab#1
-       (cards/abilities.json:4241-4248, source deck_top / count 3 /
-       destination discard), whose printed text is 「デッキの上からカードを3枚
-       控え室に置く」. */
-    if (!cards && (!strcmp(zone_name, "deck") || !strcmp(zone_name, "deck_top") ||
-                   !strcmp(zone_name, "deck_bottom") || !strcmp(zone_name, "main_deck"))) {
-        cards = P->deck.cards;
-        n_cards = P->deck.n;
+           Without this, a `count: 3` mill against a 8-card deck read
+           matching == 0 and the gate REFUSED, so nothing was milled at all:
+           G_cost_mills_three read "the cost mills exactly the top 3 deck cards
+           (got 8 expected 5)" and "the 3 milled cards are in the waitroom
+           (got 0 expected 3)" — both lines of ONE case, PL!N-bp7-006-R＋ ab#1
+           (cards/abilities.json:4241-4248, source deck_top / count 3 /
+           destination discard), whose printed text is 「デッキの上からカードを3枚
+           控え室に置く」. */
+        if (!cards && (!strcmp(zone_name, "deck") || !strcmp(zone_name, "deck_top") ||
+                       !strcmp(zone_name, "deck_bottom") || !strcmp(zone_name, "main_deck"))) {
+            cards = P->deck.cards;
+            n_cards = P->deck.n;
+        }
+        matching = cards ? cost_count_matching(&filter, cards, n_cards) : 0;
     }
-    int matching = cards ? cost_count_matching(&filter, cards, n_cards) : 0;
-    if (matching >= count) return 1;
-    if (!is_deck_top) return 0;
-    n_cards = 0;
-    cards = cost_zone_cards(P, "waitroom", &n_cards);
-    int waitroom_matching = cards ? cost_count_matching(&filter, cards, n_cards) : 0;
-    return matching + waitroom_matching >= count;
+    /* handlers.rs:1290-1300 — deck draws (top OR bottom) may make up a
+       shortfall from the waitroom (refresh mid-draw), and any_number/max
+       costs are payable with FEWER than N (the printed count is a ceiling). */
+    int is_deck_draw = is_deck_top || is_deck_bottom;
+    int required = (rbe_any_number_bool(cost) || rbe_max_bool(cost)) ? 1 : count;
+    if (matching >= required) return 1;
+    if (!is_deck_draw) return 0;
+    int n_cards2 = 0;
+    const int16_t *cards2 = cost_zone_cards(P, "waitroom", &n_cards2);
+    int waitroom_matching = cards2 ? cost_count_matching(&filter, cards2, n_cards2) : 0;
+    return matching + waitroom_matching >= required;
 #ifdef RB_PROFILE_TIGHT
 #undef filter
 #endif

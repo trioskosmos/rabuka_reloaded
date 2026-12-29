@@ -237,7 +237,17 @@ static void choice_answer_select_card(RbAnswerCtx *c)
         }
     }
     if (!multi) {
+        /* Rust answering_effect -> owner.of_pending_choice: the handler runs
+           after the answer wrapper already cleared resume_eff/deferred_eff, so
+           hand it the captured answering effect for the duration of the call. */
+        RbResolverState *ans_r = rb_cur_resolver(g);
+        const AbilityEffect *prev_answering = ans_r ? ans_r->in_flight.answering_eff : NULL;
+        if (ans_r && !prev_answering) {
+            const AbilityEffect *answer_eff = c->eff ? c->eff : def;
+            if (answer_eff) ans_r->in_flight.answering_eff = answer_eff;
+        }
         int rc = rb_resolver_handle_select_card(&self, g, selected);
+        if (ans_r && !prev_answering) ans_r->in_flight.answering_eff = NULL;
         /* choice.rs:1205-1207 — `handle_hand_selection` returns Err for a
            MANDATORY pick answered with NO cards, before any re-prompt, and
            that Err propagates out of `resume_queue_with_choice`, so the

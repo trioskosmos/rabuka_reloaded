@@ -5,6 +5,9 @@
 
 #include "choice_internal.h"
 
+/* cost.c:2653 — shared sequential-cost epilogue (choice/mod.rs:189). */
+extern int rb_finish_sequential_cost(GameState *g);
+
 /* ── effect_uses_selected_cards (cost.c:150, mirroring util.rs) ────────────
    cost.c keeps a file-static copy; this one is needed because Rust's
    handle_reveal_selection filters its `selected_effect` on the same predicate
@@ -17,6 +20,34 @@ int choice_effect_uses_selected_cards(const AbilityEffect *e)
     for (int i = 0; i < e->n_child; i++)
         if (choice_effect_uses_selected_cards(e->child[i])) return 1;
     return 0;
+}
+
+/* The effect that consumes the answer, mirroring Rust's
+   AbilityResolver::answering_effect(gs) across the C's three carriers: the
+   parked resume_eff, the current entry's decoded effect, else the owned clone
+   parked in the entry's pending_actions (inline / dummy-entry paths, e.g. a
+   wrapper [cost, effect] or sequential tail). */
+const AbilityEffect *choice_answering_effect(GameState *g)
+{
+    if (!g) return NULL;
+    RbResolverState *r = rb_cur_resolver(g);
+    if (r && r->in_flight.answering_eff) return r->in_flight.answering_eff;
+    const AbilityEffect *eff = rb_resolver_resume_eff(g);
+    if (eff) return eff;
+    eff = rb_entry_effect(g);
+    if (eff) return eff;
+    int pe = (g->queue.choice_entry >= 0 && g->queue.choice_entry < g->queue.n_entries)
+                 ? g->queue.choice_entry : g->queue.cur;
+    if (pe < 0 || pe >= g->queue.n_entries) return NULL;
+    const RbQueueEntry *en = &g->queue.entries[pe];
+    const AbilityEffect *first = NULL;
+    for (int k = 0; k < en->pending_actions_n; k++) {
+        const AbilityEffect *pa = en->pending_actions[k];
+        if (!pa) continue;
+        if (!first) first = pa;
+        if (choice_effect_uses_selected_cards(pa)) return pa;
+    }
+    return first;
 }
 
 /* ── choice_reveal_target_label (choice.rs:1515-1518 + 1563) ────────────────
@@ -227,9 +258,26 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
         int cid = g->p[who].hand.cards[pos];
         if (n_revealed < RB_MAX_ZONE) revealed[n_revealed++] = cid;
     }
-    /* choice.rs:1602-1604 — push_revealed_card for every revealed id. */
-    for (int i = 0; i < n_revealed; i++)
-        rb_revealed_push(g, revealed[i], RB_REVEAL_COST);
+    /* select_card.rs:763-773 — push_revealed_card(Ability) for every revealed
+       id, attributed to the target player (target_player_index(target,
+       ability_master_id)); the raw target string rides the prompt. */
+    {
+        const char *raw_target = g->queue.pending.target_player_id[0]
+                                     ? g->queue.pending.target_player_id
+                                     : "self";
+        int owner = rb_resolve_target_player(g, raw_target);
+        if (owner < 0 || owner > 1) owner = -1;
+        for (int i = 0; i < n_revealed; i++)
+            rb_revealed_push_owner(g, revealed[i], RB_REVEAL_ABILITY, owner);
+        /* select_card.rs:800-812 — a reveal that is still paying the COST also
+           records the revealed_cost_cards ledger (RevealType::Cost). The
+           ledger gates remove_from_source_hands and selected_cards moves. */
+        if (!effect_started) {
+            for (int i = 0; i < n_revealed; i++)
+                if (g->n_revealed_cost_cards < RB_MAX_ZONE)
+                    g->revealed_cost_cards[g->n_revealed_cost_cards++] = revealed[i];
+        }
+    }
     /* choice.rs:1605-1612 — an empty skippable reveal closes the cost.
        Rule 9.6.3.1.4 / 4.11.2: a choice needing card information over the
        hidden hand is never guaranteed a matching card -- the player may treat
@@ -248,36 +296,14 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
        log sink for it, exactly as the looked_at reveal above. */
     /* choice.rs:1624-1628 + 1636-1638 — the revealed ids become the resolver's
        selected_cards only when the effect actually reads that zone. */
-    const AbilityEffect *selected_effect = rb_resolver_resume_eff(g);
-    if (!selected_effect) selected_effect = rb_entry_effect(g);
-    if (!selected_effect) {
-        /* No resume_eff / entry effect (inline or dummy-entry path): the effect
-           that consumes the reveal is parked as an owned clone in
-           pending_actions (e.g. wrapper [cost, effect] or sequential tail).
-           Those clones stay owned by the entry until the drain below runs. */
-        int pe = (g->queue.choice_entry >= 0 && g->queue.choice_entry < g->queue.n_entries)
-                     ? g->queue.choice_entry : g->queue.cur;
-        if (pe >= 0 && pe < g->queue.n_entries) {
-            RbQueueEntry *en = &g->queue.entries[pe];
-            const AbilityEffect *first = NULL;
-            for (int k = 0; k < en->pending_actions_n; k++) {
-                AbilityEffect *pa = en->pending_actions[k];
-                if (!pa) continue;
-                if (!first) first = pa;
-                if (choice_effect_uses_selected_cards(pa)) {
-                    selected_effect = pa;
-                    break;
-                }
-            }
-            if (!selected_effect) selected_effect = first;
-        }
-    }
+    const AbilityEffect *selected_effect = choice_answering_effect(g);
+    int selected_uses = choice_effect_uses_selected_cards(selected_effect);
     RB_DEBUG_LOG( "[REVEAL_PUB] eff=%p action=%s src=%s uses=%d n_revealed=%d\n",
             (void *)selected_effect,
             (selected_effect && rb_effect_action_str(selected_effect)) ? rb_effect_action_str(selected_effect) : "-",
             (selected_effect && rb_effect_source_str(selected_effect)) ? rb_effect_source_str(selected_effect) : "-",
-            choice_effect_uses_selected_cards(selected_effect), n_revealed);
-    if (choice_effect_uses_selected_cards(selected_effect)) {
+            selected_uses, n_revealed);
+    if (selected_uses) {
         self->n_selected_cards = 0;
         for (int i = 0; i < n_revealed; i++)
             if (self->n_selected_cards < RB_MAX_RECENTLY_MOVED)
@@ -342,9 +368,41 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
 #endif
         }
     }
-    /* choice.rs:1674-1683 — clear + resume. */
+    /* select_card.rs:851-858 — shared cost epilogue: a sequential cost may
+       yield MID-cost here (reveal leg 1 of 2); pay the outstanding sub-costs
+       before resuming the effect. A resumed sub-cost that pauses on its own
+       prompt stops here and lets the outer resume store that choice. */
+    /* The answered prompt is still stamped on g->queue (the answer wrapper
+       restores it so this handler can read zone/target); it is NOT a live
+       choice. Drop the flag before paying the sequential tail so the test
+       below sees only a prompt a resumed sub-cost actually raised. */
+    g->queue.has_pending = 0;
+    rb_finish_sequential_cost(g);
+    if (rb_has_pending_choice(g)) {
+        publish_selected_cards(self);
+        if (rres) rb_i16vec_clear(&rres->selection.reveal_picked);
+        return;
+    }
+    /* select_card.rs:864-873 — when the answering effect reads selected_cards
+       and the entry has not started yet, start it and re-queue that effect so
+       the parked resolver executes it (C's pending-actions twin of Rust's
+       set_pending_actions(vec![effect.clone()])). Cloned while the decoded
+       effect pointer is still live. */
+    int requeue_effect = (!effect_started && selected_uses && selected_effect);
+    if (requeue_effect) {
+        AbilityEffect *store_eff = (AbilityEffect *)selected_effect;
+        rb_queue_store_pending_actions(g, &store_eff, 1);
+    }
+    /* select_card.rs:859-863 — settle deferred binaries by explicit pay
+       verdict (reveal confirmed), then clear the answered choice state. */
+    rb_pay_deferred_costs(g, choice_master_seat(g, g->active), NULL);
+    publish_selected_cards(self);
+    rb_resolver_clear_choice_state(self);
     if (rres) rb_i16vec_clear(&rres->selection.reveal_picked);
-    rb_resolver_clear_choice_state_and_resume(self);
+    if (requeue_effect && cur >= 0 && cur < g->queue.n_entries)
+        g->queue.entries[cur].effect_started = 1;
+    /* choice.rs:1674-1683 — resume_pending_actions. */
+    rb_resolver_resume_pending_actions(self);
 #ifdef RB_PROFILE_TIGHT
 #undef remaining_pos
 #undef acc

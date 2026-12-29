@@ -1815,6 +1815,12 @@ typedef struct RbResolverInFlight {
        RbAbilityQueue.target_selection_eff shared queue scratch). Owned by the
        resolver like deferred_eff so a nested prompt cannot clobber it. */
     AbilityEffect *target_selection_eff;
+    /* Non-owning: the effect that owns the SelectCard answer currently being
+       dispatched (Rust AbilityResolver::answering_effect -> of_pending_choice).
+       Set by the answer dispatcher for the handler call only; the C answer
+       wrapper clears resume_eff/deferred_eff before dispatch, so the handler
+       would otherwise lose the effect the reveal epilogue must inspect. */
+    const AbilityEffect *answering_eff;
     int     resume_host;
 } RbResolverInFlight;
 

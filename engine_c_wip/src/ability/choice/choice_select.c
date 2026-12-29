@@ -4,6 +4,9 @@
 
 #include "choice_internal.h"
 
+/* cost.c:2653 — shared sequential-cost epilogue (choice/mod.rs:189). */
+extern int rb_finish_sequential_cost(GameState *g);
+
 static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
                                       const RbChoice *ch,
                                       const int *indices, int n_indices)
@@ -840,6 +843,18 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
     int is_cost_values_prompt = (!was_skip && !strcmp(zone, "hand") &&
                                  g->queue.pending.n_cost_values > 0);
     if (is_reveal_text || is_cost_reveal || is_cost_values_prompt) {
+        /* select_card.rs:668-875 handle_reveal_selection epilogue: reveal the
+           picked hand card with Ability provenance, record the cost ledger
+           while the cost is still unpaid, then pay any remaining sequential
+           sub-costs and resume the answering effect when it reads
+           selected_cards. */
+        const AbilityEffect *sel_eff = choice_answering_effect(g);
+        int uses_selected = choice_effect_uses_selected_cards(sel_eff);
+        RB_DEBUG_LOG( "[REVEAL_COST_ANS] eff=%p action=%s uses=%d cur=%d started=%d\n",
+                (void *)sel_eff,
+                (sel_eff && rb_effect_action_str(sel_eff)) ? rb_effect_action_str(sel_eff) : "-",
+                uses_selected, cur, effect_started);
+        int revealed_ok = 0;
         if (!was_skip) {
 #ifdef RB_PROFILE_TIGHT
             RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
@@ -871,12 +886,53 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                         return 1;
                     }
                 }
-                rb_revealed_push(g, cid, RB_REVEAL_COST);
-                if (self->n_selected_cards < RB_MAX_RECENTLY_MOVED) self->selected_cards[self->n_selected_cards++] = cid;
-                if (rb_resolver_resume_eff(g)) rb_set_chosen_target(rb_resolver_resume_eff(g), target ? target : "reveal");
+                const char *raw_target = g->queue.pending.target_player_id[0]
+                                             ? g->queue.pending.target_player_id
+                                             : (target ? target : "self");
+                int owner = rb_resolve_target_player(g, raw_target);
+                if (owner < 0 || owner > 1) owner = -1;
+                rb_revealed_push_owner(g, cid, RB_REVEAL_ABILITY, owner);
+                if (!effect_started && g->n_revealed_cost_cards < RB_MAX_ZONE)
+                    g->revealed_cost_cards[g->n_revealed_cost_cards++] = cid;
+                if (uses_selected) {
+                    self->n_selected_cards = 0;
+                    self->selected_cards[self->n_selected_cards++] = cid;
+                }
+                if (rb_resolver_resume_eff(g))
+                    rb_set_chosen_target(rb_resolver_resume_eff(g), target ? target : "reveal");
+                revealed_ok = 1;
             }
         }
-        return rb_resolver_clear_choice_state_and_resume(self);
+        /* select_card.rs:851-858 — shared cost epilogue (sequential cost may
+           yield mid-cost here; a resumed sub-cost pausing on its own prompt
+           stops and lets the outer resume store that choice). */
+        /* The answered prompt is still stamped on g->queue (the answer wrapper
+           restores it so this handler can read zone/target); it is NOT a live
+           choice. Drop the flag before paying the sequential tail so the test
+           below sees only a prompt a resumed sub-cost actually raised. */
+        g->queue.has_pending = 0;
+        rb_finish_sequential_cost(g);
+        if (rb_has_pending_choice(g)) {
+            publish_selected_cards(self);
+            return 1;
+        }
+        int requeue_effect = (!effect_started && revealed_ok && uses_selected && sel_eff);
+        if (requeue_effect) {
+            AbilityEffect *store_eff = (AbilityEffect *)sel_eff;
+            rb_queue_store_pending_actions(g, &store_eff, 1);
+        }
+        /* select_card.rs:859-863 — settle deferred binaries by explicit pay
+           verdict, then clear the answered choice state. */
+        rb_pay_deferred_costs(g, choice_master_seat(g, g->active), NULL);
+        publish_selected_cards(self);
+        rb_resolver_clear_choice_state(self);
+        if (requeue_effect && cur >= 0 && cur < g->queue.n_entries)
+            g->queue.entries[cur].effect_started = 1;
+        RB_DEBUG_LOG( "[REVEAL_COST_TAIL] ok=%d requeue=%d n_sel=%d g_sel=%d cur=%d\n",
+                revealed_ok, requeue_effect, self->n_selected_cards,
+                g->n_selected_cards, cur);
+        rb_resolver_resume_pending_actions(self);
+        return 1;
     }
 
     /* Hand-cost payment — faithfully mirrors choice.rs handle_select_card hand-cost block.

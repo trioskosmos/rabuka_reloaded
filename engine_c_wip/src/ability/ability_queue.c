@@ -1326,14 +1326,28 @@ void rb_queue_store_pending_actions(GameState *g, AbilityEffect *const *actions,
     int cur = g->queue.cur;
     if (cur < 0 || cur >= g->queue.n_entries) return;
     RbQueueEntry *e = &g->queue.entries[cur];
+    if (count <= 0 || !actions) {
+        entry_clear_pending_actions(e);
+        return;
+    }
+    /* Clone BEFORE clearing: a caller may hand over the answering effect it
+       recovered from this very entry's pending_actions (inline / dummy-entry
+       paths), which entry_clear_pending_actions would free first. Rust's
+       set_pending_actions(vec![effect.clone()]) clones before replacing. */
+    AbilityEffect **clones = (AbilityEffect **)calloc((size_t)count, sizeof(*clones));
+    if (!clones) return;
+    for (int i = 0; i < count; i++)
+        if (actions[i]) clones[i] = rb_effect_deep_clone(actions[i]);
     entry_clear_pending_actions(e);
     for (int i = 0; i < count; i++) {
-        if (!actions[i]) continue;
-        if (!entry_pending_reserve(e, e->pending_actions_n + 1)) break;
-        AbilityEffect *owned = rb_effect_deep_clone(actions[i]);
-        if (!owned) continue;              /* OOM: keep the count honest */
-        e->pending_actions[e->pending_actions_n++] = owned;
+        if (!clones[i]) continue;
+        if (!entry_pending_reserve(e, e->pending_actions_n + 1)) {
+            rb_effect_free(clones[i]);
+            continue;
+        }
+        e->pending_actions[e->pending_actions_n++] = clones[i];
     }
+    free(clones);
 }
 
 /* Real effects to satisfy a count-only set/save request.
