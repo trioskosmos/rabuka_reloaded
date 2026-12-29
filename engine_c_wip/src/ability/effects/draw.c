@@ -1117,10 +1117,10 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
     rb_resolver_set_filter_heart(g, g->queue.pending.filter_heart);
     if (n_hc) {
         g->queue.pending.resume_route = RB_RESUME_DIRECT;
-        rb_resolver_set_is_select(g, 0);
+        g->queue.pending.is_select_action = 0;
     } else {
         g->queue.pending.resume_route = RB_RESUME_LOOK_POOL;
-        rb_resolver_set_is_select(g, 1);
+        g->queue.pending.is_select_action = 1;
     }
     rb_resolver_set_resume_eff(g, e);
     rb_resolver_set_actor(g, actor);

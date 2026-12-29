@@ -1406,7 +1406,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                     ? g->queue.pending.actor
                     : choice_master_seat(g, g->active);
     RbResumeRoute mode = g->queue.pending.resume_route;
-    int is_select = rb_resolver_is_select(g);
+    int is_select = g->queue.pending.is_select_action;
     AbilityEffect *eff = rb_resolver_resume_eff(g);
     int host = rb_resolver_resume_host(g);
     int replacement_actor = rb_resolver_actor(g);

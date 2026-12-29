@@ -1630,6 +1630,10 @@ typedef struct {
     char *target_player_id;
     int  blind;
     int  is_reveal;
+    /* Rust Choice::SelectCard.is_select_action (types.rs:122): true for the
+       plain `select` action (peek/record the pick) vs a moving select. Carried
+       on the prompt itself so re-prompts copy it with the choice. */
+    int  is_select_action;
     int  actor;  /* 0=p1, 1=p2 - which player made the choice */
     /* Rule 9.5.3 ordering options (types.rs:216 `options: Vec<AutoAbilityOption>`).
        APPENDED after `actor` — see the append rule above this file's header.
@@ -1757,7 +1761,6 @@ typedef struct RbResolverSession {
     int player;
     int actor;
     int16_t cost_paid;
-    int8_t is_select;
     int8_t active;
 } RbResolverSession;
 
@@ -1989,8 +1992,6 @@ void               rb_resolver_set_move_order_any(struct GameState *g, int v);
 int                rb_resolver_move_allow_occupied(const struct GameState *g);
 void               rb_resolver_set_move_allow_occupied(struct GameState *g, int v);
 void               rb_resolver_move_reset(struct GameState *g);
-int                rb_resolver_is_select(const struct GameState *g);
-void               rb_resolver_set_is_select(struct GameState *g, int v);
 int                rb_resolver_active(const struct GameState *g);
 void               rb_resolver_set_active(struct GameState *g, int v);
 int                rb_resolver_actor(const struct GameState *g);
@@ -2293,8 +2294,7 @@ typedef struct {
     /* DEDICATED slot for the success-zone replacement card (added 2026-10-05
        as a queue field) MOVED to GameState.pending_success_replacement_card_id:
        it mirrors a Rust GameState field, not queue scratch. */
-    /* resume_is_select / resume_active moved into RbResolverState.session
-       (per-entry ownership) from these shared queue scratch fields. */
+    /* resume_active moved into RbResolverState.session (per-entry). */
     int      auto_ability;     /* 1 if pending choice is an auto-ability (drainable) */
     /* The continuation route lives on RbChoice.resume_route (pending choice
        ownership); no resolver/queue scratch mode remains. */
