@@ -1642,6 +1642,16 @@ typedef struct {
     char *move_state;
     int  move_order_any;
     int  move_allow_occupied;
+    /* Draw-selection prompt payload. */
+    int  draw_count;
+    int  draw_target;
+    char *draw_source;
+    char *draw_dest;
+    char *draw_ctype;
+    int  draw_self_id;
+    /* Look prompt payload. */
+    int  look_owner;
+    AbilityEffect *after_look;  /* non-owning view of arena clone */
     int  actor;  /* 0=p1, 1=p2 - which player made the choice */
     /* Rule 9.5.3 ordering options (types.rs:216 `options: Vec<AutoAbilityOption>`).
        APPENDED after `actor` — see the append rule above this file's header.
@@ -1856,20 +1866,6 @@ typedef struct RbResolverCarried {
     int8_t  both_activation_spent;
 } RbResolverCarried;
 
-typedef struct RbResolverLook {
-    int look_owner;
-    AbilityEffect *after_look;
-} RbResolverLook;
-
-typedef struct RbResolverDraw {
-    int count;
-    int target;
-    char source[32];
-    char dest[32];
-    char ctype[32];
-    int self_id;
-} RbResolverDraw;
-
 /* P2 step 6: ONE owner for decoded ability trees that parked continuations
    point into. Rust's resolver owns its ability/Arc effect nodes for the whole
    resolution; the C previously used GameState-level keepalive slots whose
@@ -1900,8 +1896,6 @@ typedef struct RbResolverState {
     RbResolverAwaiting awaiting;
     RbResolverSelection selection;
     RbResolverCarried  carried;
-    RbResolverLook     look;
-    RbResolverDraw     draw;
     RbResolverTrees    trees;
 } RbResolverState;
 

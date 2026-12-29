@@ -239,6 +239,8 @@ void rb_emit_choice(GameState *g, int actor, RbChoiceKind kind,
        reaches rb_queue_pause_for_choice, so the answer path never has to
        guess the seat from mutable queue state. */
     g->queue.pending.actor = actor;
+    g->queue.pending.look_owner = -1;
+    g->queue.pending.draw_self_id = -1;
     g->queue.pending.kind = kind;
     rb_choice_set_str(&g->queue.pending.zone, zone);
     rb_choice_set_str(&g->queue.pending.card_type, card_type);
