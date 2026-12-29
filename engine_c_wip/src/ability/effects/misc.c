@@ -3028,6 +3028,7 @@ void rb_effect_gain_surplus_heart(GameState *g, int actor, const AbilityEffect *
     }
     int surplus = (pl==0) ? g->self_live_surplus_count
                           : g->opponent_live_surplus_count;
+    int has_old = 0;
     if (sign && !strcmp(sign,"negative") && is_all) {
         /* resource.rs:442-456: surplus comes from the first matching snapshot's
            total_hearts minus the sum of its live requirements (not the cached
@@ -3053,14 +3054,27 @@ void rb_effect_gain_surplus_heart(GameState *g, int actor, const AbilityEffect *
            the target's stored surplus count like Rust (resource.rs:466-471). */
         g->last_surplus_loss_count[0]=surplus;
         g->last_surplus_loss_count[1]=surplus;
+        if (rb_debug_enabled("RB_SU_DEBUG"))
+            fprintf(stderr, "[SU] gain_surplus_heart pl=%d old=%d temp=%d\n", pl, surplus, is_temp);
         if(pl==0) g->self_live_surplus_count=0;
         else g->opponent_live_surplus_count=0;
+        has_old = 1;
     }
-    if(is_temp){
-        /* Store for revert on expiry via prohibition note */
-        char buf[32];
-        snprintf(buf,sizeof buf,"%d",surplus);
-        push_prohibition(g,"surplus_heart_temp",buf);
+    /* Rust resource.rs:477-497 pushes "gain_surplus_heart" with
+       EffectData::SurplusHeart { is_p1, old_value: v } ONLY in the
+       sign=="negative" && is_all case (old = Some(v)); effects.rs:160-183 then
+       restores self/opponent_live_surplus_count on expiry. The old
+       push_prohibition("surplus_heart_temp", buf) had no expiry handler and
+       polluted the prohibition ledger, so the typed temp effect replaces it. */
+    if(is_temp && has_old){
+        RbTempEffect *te = rb_temp_effect_new(g);
+        if(te){
+            te->card_id = -1;
+            te->dur = rb_parse_duration(dur);
+            te->revert_kind = RB_REVERT_SURPLUS;
+            te->previous_value = surplus;
+            te->previous_value2 = (pl==0) ? 1 : 0; /* is_p1 */
+        }
     }
 }
 

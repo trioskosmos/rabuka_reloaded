@@ -1459,6 +1459,12 @@ void rb_reset_replacement_effect_flags(GameState *g) {
 
 /* ── Turn/live state reset ──────────────────────────────────────────── */
 
+/* Mirror GameState::reset_change_flags (core/game_state/abilities/loop_detect.rs:16-40).
+   The three live-surplus fields are deliberately NOT cleared here: Rust clears
+   none of them in reset_change_flags (nor anywhere else after GameState::new) —
+   live_surplus_ready_this_turn is sticky once compute_snapshot_surplus or
+   compute_surplus_and_flags has run, and the per-seat surplus counts are only
+   overwritten by those two live-success passes or by surplus-consuming effects. */
 void rb_reset_change_flags(GameState *g) {
     if (!g) return;
     g->position_change_occurred_this_turn = 0;
@@ -1466,9 +1472,6 @@ void rb_reset_change_flags(GameState *g) {
     g->opponent_live_success_this_turn = 0;
     g->p1_live_success_no_excess = 0;
     g->p2_live_success_no_excess = 0;
-    g->self_live_surplus_count = 0;
-    g->opponent_live_surplus_count = 0;
-    g->live_surplus_ready_this_turn = 0;
     g->last_wait_to_active_count = 0;
     g->n_recently_state_changed = 0;
 }

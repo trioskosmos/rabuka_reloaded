@@ -2098,6 +2098,18 @@ void rb_check_expired_effects(GameState *g, int which) {
                 }
             } else if (te->revert_kind == RB_REVERT_SCORE_SET && te->card_id >= 0)
                 rb_mods_clear_score_set(&g->mods, te->card_id);
+            else if (te->revert_kind == RB_REVERT_SURPLUS) {
+                /* Rust effects.rs:160-183 "gain_surplus_heart" revert arm:
+                   restore the seat's cached surplus count from the typed
+                   EffectData::SurplusHeart { is_p1, old_value } payload. */
+                if (rb_debug_enabled("RB_SU_DEBUG"))
+                    fprintf(stderr, "[SU] revert_surplus is_p1=%d old=%d\n",
+                            te->previous_value2, te->previous_value);
+                if (te->previous_value2 == 1)
+                    g->self_live_surplus_count = te->previous_value;
+                else if (te->previous_value2 == 0)
+                    g->opponent_live_surplus_count = te->previous_value;
+            }
             rb_mods_add_blade(&g->mods, te->card_id, -te->blade);
             rb_mods_add_score(&g->mods, te->card_id, -te->score);
             rb_mods_add_cost(&g->mods, te->card_id, -te->cost);

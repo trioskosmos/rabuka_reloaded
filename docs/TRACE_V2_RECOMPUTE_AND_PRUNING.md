@@ -99,9 +99,28 @@ The harness sorts canonical lines before comparison; intra-block ordering is irr
    **Still excluded (C emitters exist but bookkeeping differs on the corpus):**
    `TM`, `CL`, `SN`, `PC`, `RA`, `LS`, `TS`, `RM`, `SU`. Measured
    per-ledger impact on the baseline (new DIVERGED traces beyond the 178):
-   `SU 60`, `CL 37`, `TS 124`, `LS 270`, `SN 388`, `PC 745`, `RM 1951`,
-   `RA 1230`, `TM 417`; `AP`/`AS` are otherwise clean in isolation except for
-   the `AH`/`SH` cascade. `TE`, `RV`, `RS`, `ME` and `CL X` have no C-side
+   `SU 4` (down from 60), `CL 37`, `TS 124`, `LS 270`, `SN 388`, `PC 745`,
+   `RM 1951`, `RA 1230`, `TM 417`; `AP`/`AS` are otherwise clean in isolation
+   except for the `AH`/`SH` cascade. `SU` was reduced by copying Rust's surplus
+   lifecycle and typed temporary-effect revert into C:
+   - `rb_reset_change_flags` no longer clears Rust's sticky
+     `live_surplus_ready_this_turn` / `self_live_surplus_count` /
+     `opponent_live_surplus_count`; `rb_rebuild_stage_hearts_with_yell` no
+     longer sets the ready flag; `rb_compute_pregame_scores` gates on
+     `stage_hearts_valid` (the `Option<stage_hearts>` twin).
+   - `rb_perform_live` publishes the same snapshot slot `allocate_and_verdict`
+     filled (formerly a second zeroed snapshot discarded `live_filled`,
+     inflating cached surplus counts); `rb_finalize_snapshot_fields` filters to
+     the current turn and uses Rust's `!zone_empty && all_passed` success rule.
+   - `rb_effect_gain_surplus_heart` pushes a typed `RB_REVERT_SURPLUS` temp
+     effect carrying `old_value` + `is_p1` (mirroring Rust's
+     `EffectData::SurplusHeart`) and `rb_check_expired_effects` restores the
+     seat's surplus count on expiry, replacing the inert
+     `push_prohibition("surplus_heart_temp", ...)` note.
+   The 4 remaining `SU`-exposed rows are downstream of visible heart-pool /
+   live-zone-selection differences (`SN`/`SH`, Kowareyasuki and tie/ab1 cases),
+   not hidden-ledger defects; enabling `RB_TR2_COMPARE=SU` gives
+   `5,559 PASS / 182 DIVERGED` on `traces_id1`. `TE`, `RV`, `RS`, `ME` and `CL X` have no C-side
    emitter yet (C does not retain the original Rust descriptor for `ME`/`TE`,
    or the recently-state-changed rows for `RS`). Enabling `TM` alone historically
    dropped `PASS` 5,511 → 5,103 and raised `DIVERGED` 205 → 613.

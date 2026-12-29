@@ -1032,10 +1032,15 @@ int rb_perform_live(GameState *g, int pl){
     allocate_and_verdict(g, pl, total_hearts, note_icons,
                          &passed, &live_score, &surplus, live_passed, NULL, sn);
     g->live_success[pl] = passed; /* record this turn's live result for opponent_live_success */
-    /* push snapshot for parity diff (trace_game oracle) — surplus feeds
-       NoExcessHeart condition (engine/src/turn/live.rs compute_surplus_and_flags) */
-    if(rb_gsc_snapshot_reserve(g, g->n_snapshots + 1)){
-        RbLiveSnapshot *s=&g->snapshots[g->n_snapshots++];
+    /* Publish the SAME snapshot slot allocate_and_verdict already filled.
+       Formerly a second zeroed snapshot was pushed here while sn's per-live
+       live_required/live_filled/live_score_detail were thrown away; then
+       rb_compute_surplus_and_flags summed s->live_filled (= 0) and inflated
+       self/opponent_live_surplus_count (SU ledger: Rust 3 vs C 9 in
+       bp5_025_real_walk_test). One slot, one reserve, all verdict detail kept. */
+    if (sn) {
+        RbLiveSnapshot *s = sn;
+        g->n_snapshots++;
         s->player=pl; s->turn=g->turn; s->n_lives=P->live.n;
         for(int i=0;i<P->live.n && i<RB_MAX_LIVE_CARDS;i++) s->lives[i]=P->live.cards[i];
         s->n_yell_cards = n_yell;
@@ -1219,7 +1224,14 @@ int rb_perform_live(GameState *g, int pl){
             RbLiveSnapshot *s = &g->snapshots[g->n_snapshots - 1];
             s->success = passed; s->surplus_hearts = surplus;
             s->total_score = live_score; s->note_icons = note_icons;
-            for(int i=0;i<8;i++) s->total_hearts[i]=total2[i];
+            /* Rust's build_snapshot (live/mod.rs:318) writes snap.total_hearts
+               ONCE from perf.total_hearts, and check_live_success /
+               compute_surplus_and_flags never overwrite it afterwards — the
+               post-trigger recompute only changes allocations and score. The C
+               used to copy total2[] into s->total_hearts here, so post-live
+               ability hearts retroactively inflated the snapshot's stored
+               heart pool (and self/opponent_live_surplus_count on the next
+               SU pass). Keep the snapshot's original pool verbatim. */
             for(int i=0;i<P->live.n && i<RB_MAX_LIVE_CARDS;i++) s->live_passed[i]=live_passed2[i];
         }
         /* Mirror live.rs::populate_live_verdicts — finalize per-live pass/fail on
@@ -1482,13 +1494,23 @@ void rb_finalize_snapshot_fields(GameState *g, int p1_won, int p2_won,
     (void)p1_won; (void)p2_won;
     for(int si=0;si<g->n_snapshots;si++){
         RbLiveSnapshot *s=&g->snapshots[si];
+        /* Mirror resolution.rs:378-433: only the current turn's snapshots are
+           still open; writing a past turn's verdict overwrote the history. */
+        if ((int)s->turn != g->turn) continue;
         int is_first = (s->player == 0);
         s->total_score = is_first ? p1_score : p2_score;
         int zone_empty = is_first ? (g->p[0].live.n == 0) : (g->p[1].live.n == 0);
         if (zone_empty) s->total_score = 0;
         int all_passed=1;
         for(int i=0;i<s->n_lives && i<RB_MAX_LIVE_CARDS;i++) if(!s->live_passed[i]) all_passed=0;
-        s->success = all_passed && s->total_score>0;
+        /* Rust resolution.rs:429-433: the `> 0` here used to double as the
+           "no live was performed" guard, conflating a passed live that scored
+           0 with a seat that never performed. Key on the empty zone instead:
+           success is passing the check, and the score only feeds comparison.
+           C's old `all_passed && s->total_score > 0` flipped success to 0 on
+           zero-score passed lives, which made rb_compute_surplus_and_flags
+           overwrite self_live_surplus_count with 0 (SU ledger). */
+        s->success = !zone_empty && all_passed;
     }
 }
 
@@ -1557,6 +1579,19 @@ void rb_compute_surplus_and_flags(GameState *g, int p1_won, int p2_won){
     g->opponent_live_surplus_count = p2_surplus;
     g->self_live_surplus_count = p1_surplus;
     g->live_surplus_ready_this_turn = 1;
+    if (rb_debug_enabled("RB_SU_DEBUG")) {
+        fprintf(stderr, "[SU] compute_surplus_and_flags p1=%d p2=%d n_snapshots=%d\n",
+                p1_surplus, p2_surplus, g->n_snapshots);
+        for (int si = 0; si < g->n_snapshots; si++) {
+            const RbLiveSnapshot *s = &g->snapshots[si];
+            int ta = 0, tf = 0;
+            for (int c = 0; c < 8; c++) ta += s->total_hearts[c];
+            for (int i = 0; i < s->n_lives && i < RB_MAX_LIVE_CARDS; i++)
+                for (int c = 0; c < 8; c++) tf += s->live_filled[i][c];
+            fprintf(stderr, "[SU]   snap[%d] player=%d turn=%d success=%d total=%d filled=%d\n",
+                    si, s->player, s->turn, s->success, ta, tf);
+        }
+    }
     /* set_opponent_live_success(no_excess) / self_no_excess_heart_this_turn.
        The C GameState only carries the seat-relative pair
        (p1_live_success_no_excess / p2_live_success_no_excess) plus
@@ -1630,6 +1665,9 @@ static void rb_compute_snapshot_surplus(GameState *g) {
         }
         int surplus = total_hearts - required;
         if (surplus < 0) surplus = 0;              /* saturating_sub */
+        if (rb_debug_enabled("RB_SU_DEBUG"))
+            fprintf(stderr, "[SU] compute_snapshot_surplus pl=%d total=%d required=%d surplus=%d n_lives=%d\n",
+                    pl, total_hearts, required, surplus, P->live.n);
         if (pl == 1) g->opponent_live_surplus_count = surplus;
         else          g->self_live_surplus_count = surplus;
 
@@ -1704,7 +1742,12 @@ void rb_compute_pregame_scores(const GameState *g, int p1_extra, int p2_extra,
                                int *p1_score, int *p2_score){
     for (int pl = 0; pl < 2; pl++){
         int stage[8] = {0};
-        if (g->live_surplus_ready_this_turn) {
+        /* Rust compute_pregame_scores (resolution.rs:53-68) feeds
+           player{1,2}.stage_hearts.as_ref() directly: Some after
+           rebuild_stage_hearts_with_yell, otherwise the base pipeline. Use
+           stage_hearts_valid as that Option's C twin — the surplus-ready flag
+           is a different (sticky) hidden ledger and must not stand in for it. */
+        if (g->stage_hearts_valid[pl]) {
             for (int i = 0; i < 8; i++) stage[i] = g->stage_hearts[pl][i];
         } else {
             rb_stage_hearts_pipeline(g, pl, stage);
@@ -2243,7 +2286,10 @@ void rb_rebuild_stage_hearts_with_yell(GameState *g) {
         for (int c = 0; c < 8; c++) g->stage_hearts[pl][c] = stage[pl][c];
         g->stage_hearts_valid[pl] = 1;
     }
-    g->live_surplus_ready_this_turn = 1;
+    /* Rust's rebuild_stage_hearts_with_yell (resolution.rs:903-959) sets
+       player{1,2}.stage_hearts but does NOT set live_surplus_ready_this_turn;
+       that flag is owned solely by compute_snapshot_surplus (:1050) and
+       compute_surplus_and_flags (:810). */
 }
 
 /* Mirror live.rs::record_pretrigger_live_results (live.rs:213-384) — BUG#5

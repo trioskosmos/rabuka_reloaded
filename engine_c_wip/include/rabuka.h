@@ -2558,6 +2558,9 @@ typedef struct {
    heart subtraction still reverts the one-shot items recorded on the temp. */
 #define RB_REVERT_HEART_RECOLOUR  8
 #define RB_REVERT_SCORE_SET       9
+/* Rust EffectData::SurplusHeart { is_p1, old_value }: previous_value = old
+   surplus count, previous_value2 = 1 for self (P1) / 0 for opponent (P2). */
+#define RB_REVERT_SURPLUS        10
 /* Measured peak 1 over the full gate + soak corpus (2026-12-23 [MEM_PEAK]). */
 #define RB_MAX_DELAYED_GAINED 8
 typedef struct {
