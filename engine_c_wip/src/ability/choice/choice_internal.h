@@ -23,19 +23,15 @@ typedef struct RbAbilityResolver {
     RbChoice pending_choice;
     int choice_card_no;
     int conditional_choice;
-    int entry_choice_card_no;
     AbilityEffect *current_effect;
-    AbilityEffect *entry_effect;
     void *exec_ctx;
     void *execution_context;
-    int formation_plan[RB_STAGE_SIZE];
     int n_formation_plan;
     int selected_area;
     int selected_cards[RB_MAX_RECENTLY_MOVED];
     int n_selected_cards;
     int moved_cards[RB_MAX_RECENTLY_MOVED];
     int n_moved_cards;
-    int activating_card;
     int sub_choice_created;
     int has_pending_choice;
     int has_pending_reprompt;
@@ -49,8 +45,6 @@ typedef struct RbAbilityResolver {
     int answer_indices[RB_MAX_CC_CARDS];
     int n_answer_indices;
 } RbAbilityResolver;
-typedef RbAbilityResolver RbResolver;
-typedef RbAbilityResolver AbilityResolver;
 
 typedef struct RbSelectionContext {
     int indices[RB_MAX_ZONE]; int n;
