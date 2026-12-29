@@ -742,9 +742,8 @@ static void look_remove_origin_card(RbPlayer *player, const char *origin, int ci
 
 static void look_append_cards(RbBag *bag, const int *cards, int n)
 {
-    const char *trace_card = getenv("RB_TRACE_CARD");
-    if (trace_card) {
-        int want = atoi(trace_card);
+    int want = rb_trace_card_id();
+    if (want >= 0) {
         for (int i = 0; i < n; i++)
             if (cards[i] == want)
                 RB_DEBUG_LOG( "[TRACE_CARD] look_append cid=%d bag_n=%d\n",

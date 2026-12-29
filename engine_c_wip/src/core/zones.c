@@ -531,8 +531,7 @@ int rb_hand_remove_card(RbPlayer *player, int index){
 /* ── Waitroom helpers (mirror Waitroom; backed by RbPlayer::discard) ── */
 
 void rb_waitroom_add(RbPlayer *player, int card_id){
-    const char *trace_card = getenv("RB_TRACE_CARD");
-    if (trace_card && atoi(trace_card) == card_id)
+    if (rb_trace_card_id() == card_id)
         fprintf(stderr, "[TRACE_CARD] waitroom_add cid=%d (waitroom now %d)\n",
                 card_id, player ? player->discard.n : -1);
     if(!player) return;

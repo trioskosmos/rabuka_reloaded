@@ -413,8 +413,7 @@ void rb_set_chosen_target(AbilityEffect *e, const char *target) {
     instead: placement.rs:208-219 for the host area and util.rs:2341-2358 for
     the place itself. */
 int rb_choice_send_to_dst(GameState *g, int pl, int cid, const char *dst) {
-    const char *trace_card = getenv("RB_TRACE_CARD");
-    if (trace_card && atoi(trace_card) == cid)
+    if (rb_trace_card_id() == cid)
         RB_DEBUG_LOG( "[TRACE_CARD] choice_send cid=%d pl=%d dst='%s'\n",
                 cid, pl, dst ? dst : "-");
     /* Returns a verdict because every caller has already lifted the card out of

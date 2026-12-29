@@ -18,6 +18,7 @@ typedef struct {
 
 static RbDebugTag s_debug_tags[RB_DEBUG_TAG_MAX];
 static int s_debug_tag_count;
+static int s_trace_card_id = -2; /* -2 = uncached, -1 = unset */
 
 int rb_debug_enabled(const char *name)
 {
@@ -36,7 +37,17 @@ int rb_debug_enabled(const char *name)
     return on;
 }
 
+int rb_trace_card_id(void)
+{
+    if (s_trace_card_id == -2) {
+        const char *v = getenv("RB_TRACE_CARD");
+        s_trace_card_id = v ? atoi(v) : -1;
+    }
+    return s_trace_card_id;
+}
+
 void rb_debug_reset_cache(void)
 {
     s_debug_tag_count = 0;
+    s_trace_card_id = -2;
 }

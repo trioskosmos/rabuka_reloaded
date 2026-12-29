@@ -36,10 +36,7 @@
 static int sc_count_extra(const AbilityEffect *e) {
     const char *v = rbe_count_str(e); return v ? atoi(v) : 0;
 }
-static int sc_is_true(const char *v) {
-    return v && (!strcmp(v, "true") || !strcmp(v, "1"));
-}
-
+/* TOMBSTONE (2026-12-29): sc_is_true had zero callers. */
 /* The host card currently resolving: score.rs reads gs.activating_card for the
    per-unit count pool and self.activating_card_id for the self_target
    recipient test. Both are the same card in the C queue model. */

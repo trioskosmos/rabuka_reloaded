@@ -1500,8 +1500,7 @@ int rb_place_card_in_zone(GameState *g, int pl, int card_id, const char *zone,
                      card_id, zone, pl);
         return 0;
     }
-    const char *trace_card = getenv("RB_TRACE_CARD");
-    if (trace_card && atoi(trace_card) == card_id)
+    if (rb_trace_card_id() == card_id)
         fprintf(stderr, "[TRACE_CARD] place_in_zone cid=%d pl=%d zone='%s'\n",
                 card_id, pl, zone ? zone : "-");
     RbPlayer *P = &g->p[pl];
