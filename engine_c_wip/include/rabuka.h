@@ -1637,6 +1637,11 @@ typedef struct {
     /* DeckOrderHint::of(effect) placement_order=any_order for this prompt's
        discard-selection answer (move/mod.rs:25-30). */
     int  discard_order_any;
+    /* Move-selection answer payload (mirrors Rust ExecutionContext move fields). */
+    char *move_destination;
+    char *move_state;
+    int  move_order_any;
+    int  move_allow_occupied;
     int  actor;  /* 0=p1, 1=p2 - which player made the choice */
     /* Rule 9.5.3 ordering options (types.rs:216 `options: Vec<AutoAbilityOption>`).
        APPENDED after `actor` — see the append rule above this file's header.
@@ -1856,13 +1861,6 @@ typedef struct RbResolverLook {
     AbilityEffect *after_look;
 } RbResolverLook;
 
-typedef struct RbResolverMove {
-    char destination[32];
-    char state[16];
-    int order_any;
-    int allow_occupied;
-} RbResolverMove;
-
 typedef struct RbResolverDraw {
     int count;
     int target;
@@ -1904,7 +1902,6 @@ typedef struct RbResolverState {
     RbResolverCarried  carried;
     RbResolverLook     look;
     RbResolverDraw     draw;
-    RbResolverMove     move;
     RbResolverTrees    trees;
 } RbResolverState;
 

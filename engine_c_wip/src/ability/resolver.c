@@ -554,49 +554,37 @@ void rb_resolver_set_draw_self_id(GameState *g, int self_id) {
     RbResolverState *r = rb_cur_resolver(g);
     if (r) r->draw.self_id = self_id;
 }
+/* Move-selection payload lives on RbChoice (the pending prompt). */
 const char *rb_resolver_move_destination(const GameState *g) {
-    RbResolverState *r = rb_cur_resolver((GameState *)g);
-    return r ? r->move.destination : "";
+    return g ? rb_cstr(g->queue.pending.move_destination) : "";
 }
 void rb_resolver_set_move_destination(GameState *g, const char *dest) {
-    RbResolverState *r = rb_cur_resolver(g);
-    if (!r) return;
-    r->move.destination[0] = '\0';
-    if (dest && *dest)
-        snprintf(r->move.destination, sizeof(r->move.destination), "%s", dest);
+    if (g) rb_choice_set_str(&g->queue.pending.move_destination, dest);
 }
 const char *rb_resolver_move_state(const GameState *g) {
-    RbResolverState *r = rb_cur_resolver((GameState *)g);
-    return r ? r->move.state : "";
+    return g ? rb_cstr(g->queue.pending.move_state) : "";
 }
 void rb_resolver_set_move_state(GameState *g, const char *state) {
-    RbResolverState *r = rb_cur_resolver(g);
-    if (!r) return;
-    r->move.state[0] = '\0';
-    if (state && *state)
-        snprintf(r->move.state, sizeof(r->move.state), "%s", state);
+    if (g) rb_choice_set_str(&g->queue.pending.move_state, state);
 }
 int rb_resolver_move_order_any(const GameState *g) {
-    RbResolverState *r = rb_cur_resolver((GameState *)g);
-    return r ? r->move.order_any : 0;
+    return g ? g->queue.pending.move_order_any : 0;
 }
 void rb_resolver_set_move_order_any(GameState *g, int v) {
-    RbResolverState *r = rb_cur_resolver(g);
-    if (r) r->move.order_any = v;
+    if (g) g->queue.pending.move_order_any = v ? 1 : 0;
 }
 int rb_resolver_move_allow_occupied(const GameState *g) {
-    RbResolverState *r = rb_cur_resolver((GameState *)g);
-    return r ? r->move.allow_occupied : 0;
+    return g ? g->queue.pending.move_allow_occupied : 0;
 }
 void rb_resolver_set_move_allow_occupied(GameState *g, int v) {
-    RbResolverState *r = rb_cur_resolver(g);
-    if (r) r->move.allow_occupied = v;
+    if (g) g->queue.pending.move_allow_occupied = v ? 1 : 0;
 }
 void rb_resolver_move_reset(GameState *g) {
-    RbResolverState *r = rb_cur_resolver(g);
-    if (!r) return;
-    r->move.destination[0] = '\0';
-    r->move.state[0] = '\0';
+    if (!g) return;
+    rb_choice_set_str(&g->queue.pending.move_destination, NULL);
+    rb_choice_set_str(&g->queue.pending.move_state, NULL);
+    g->queue.pending.move_order_any = 0;
+    g->queue.pending.move_allow_occupied = 0;
 }
 int rb_resolver_active(const GameState *g) {
     RbResolverState *r = rb_cur_resolver((GameState *)g);

@@ -36,6 +36,8 @@ void rb_choice_free(RbChoice *ch) {
     rb_free(ch->cost_total_op);
     rb_free(ch->target_player_id);
     rb_free(ch->picker);
+    rb_free(ch->move_destination);
+    rb_free(ch->move_state);
     rb_i16vec_free(&ch->filtered_indices);
     rb_strvec_free(&ch->heart_options);
     rb_strvec_free(&ch->characters);
@@ -63,6 +65,8 @@ void rb_choice_copy(RbChoice *dst, const RbChoice *src) {
     tmp.cost_total_op = NULL;
     tmp.target_player_id = NULL;
     tmp.picker = NULL;
+    tmp.move_destination = NULL;
+    tmp.move_state = NULL;
     memset(&tmp.filtered_indices, 0, sizeof(tmp.filtered_indices));
     memset(&tmp.heart_options, 0, sizeof(tmp.heart_options));
     memset(&tmp.characters, 0, sizeof(tmp.characters));
@@ -80,6 +84,8 @@ void rb_choice_copy(RbChoice *dst, const RbChoice *src) {
     rb_choice_set_str(&tmp.cost_total_op, src->cost_total_op);
     rb_choice_set_str(&tmp.target_player_id, src->target_player_id);
     rb_choice_set_str(&tmp.picker, src->picker);
+    rb_choice_set_str(&tmp.move_destination, src->move_destination);
+    rb_choice_set_str(&tmp.move_state, src->move_state);
     rb_i16vec_copy(&tmp.filtered_indices, &src->filtered_indices);
     for (int i = 0; i < src->heart_options.n; i++)
         rb_strvec_push_dup(&tmp.heart_options, src->heart_options.v[i]);
