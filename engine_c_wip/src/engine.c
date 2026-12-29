@@ -2050,6 +2050,46 @@ static int find_gained_activation_index(const GameState *g, int pl, int card_id)
     return -1;
 }
 
+/* Rust turn/actions/mod.rs:315-330 activation_location + :352-378
+   can_activate_at_location. An 起動 whose printed activation_condition_parsed
+   names `hand` or `discard` plays from that zone (and ONLY that zone); every
+   other 起動 plays from stage, subject to activation_position. The C offer
+   scan (game_setup.c:1221 activates_from_discard) already honoured this, but
+   the direct activation path did not: PL!N-bp1-002-P's waitroom self-deploy
+   was accepted from hand/stage, paying 2E and opening a SelectCard prompt
+   where Rust refused the activation outright. */
+static int activation_location_zone(const Ability *ab) {
+    const Condition *c = ab && ab->effect ? ab->effect->activation_condition : NULL;
+    if (!c) return 2;   /* 2 = stage (default) */
+    if (c->variant == RB_COND_LOCATION || c->variant == RB_COND_COMPARISON) {
+        const char *loc = rb_cond_get_str(c, "location");
+        if (loc && !strcmp(loc, "hand")) return 0;
+        if (loc && (!strcmp(loc, "discard") || !strcmp(loc, "waitroom"))) return 1;
+    }
+    return 2;
+}
+
+static int can_activate_at_location(GameState *g, int pl, int card_id,
+                                    const Ability *ab, int zone) {
+    RbPlayer *P = &g->p[pl];
+    if (zone == 0) {
+        for (int i = 0; i < P->hand.n; i++)
+            if (P->hand.cards[i] == card_id) return 1;
+        return 0;
+    }
+    if (zone == 1) {
+        for (int i = 0; i < P->discard.n; i++)
+            if (P->discard.cards[i] == card_id) return 1;
+        return 0;
+    }
+    int area = -1;
+    for (int s = 0; s < RB_STAGE_SIZE; s++)
+        if (P->stage[s] == card_id) { area = s; break; }
+    if (area < 0) return 0;
+    const char *ap = rbe_activation_position_str(ab->effect);
+    return !ap || rb_check_effect_position(ap, area);
+}
+
 /* Activate a card's ability by card id. Mirrors Rust's `GameState::activate_ability`:
     the card may expose several abilities (RAKA_CARD_ABILITY_PAIRS); the manual
     "activate" action runs the one(s) whose trigger is 起動 (Activate). Apply each
@@ -2076,18 +2116,13 @@ int rb_activate_card_ex(GameState *g, int pl, int card_id, int ability_index) {
         int is_activate = rb_ability_has_trigger(&ab, RB_TK_ACTIVATION);
         if (is_activate) {
             has_activate = 1;
-            /* activation_position gate (zones::check_effect_position -- the
-               same helper the offer sites use at game_setup.c:1258 and
-               triggers.c:279). The DIRECT activation path had no such check,
-               so a center-only 起動 was accepted from another area. Rust never
-               offers it there in the first place. */
-            {
-                int area = -1;
-                for (int s = 0; s < RB_STAGE_SIZE; s++)
-                    if (g->p[pl].stage[s] == card_id) { area = s; break; }
-                const char *ap = rbe_activation_position_str(ab.effect);
-                if (ap && area >= 0 && !rb_check_effect_position(ap, area)) continue;
-            }
+            /* activation_location + activation_position gate (Rust
+               actions/mod.rs:315-378). Including the location gate makes the
+               direct path agree with the offer scan (game_setup.c:1221)
+               instead of letting a waitroom-only 起動 fire from hand/stage. */
+            if (!can_activate_at_location(g, pl, card_id, &ab,
+                                          activation_location_zone(&ab)))
+                continue;
             /* USE LIMIT — turn/actions/mod.rs:519-528 (handle_use_ability) with
                ability/util.rs:78-89 (ability_under_use_limit). A 起動 that
                carries 「{{ターン1回}}」 whose use is already spent THIS turn is
