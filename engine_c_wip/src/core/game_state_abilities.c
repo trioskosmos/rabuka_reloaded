@@ -226,6 +226,20 @@ static const Ability *rb_card_gained_ability_internal(const GameState *g, uint32
     return g->gained_slots[s].abilities[idx];
 }
 
+static void retain_retired_gained_ability(GameState *g, Ability *ab) {
+    if (!g || !ab) return;
+    if (g->n_retired_gained_abilities >= g->cap_retired_gained_abilities) {
+        int nc = g->cap_retired_gained_abilities > 0
+                     ? g->cap_retired_gained_abilities * 2 : 8;
+        Ability **p = (Ability **)realloc(g->retired_gained_abilities,
+                                          (size_t)nc * sizeof(*p));
+        if (!p) { rb_free_ability(ab); free(ab); return; }
+        g->retired_gained_abilities = p;
+        g->cap_retired_gained_abilities = nc;
+    }
+    g->retired_gained_abilities[g->n_retired_gained_abilities++] = ab;
+}
+
 static int rb_add_gained_ability(GameState *g, uint32_t cid, const Ability *ab) {
     if (!ab) return -1;
     int s = alloc_gained_slot(g, cid);
@@ -287,8 +301,7 @@ int rb_clear_gained_abilities_for_card(GameState *g, int card_id) {
     int dropped = slot->n;
     for (int i = 0; i < slot->n; i++) {
         if (slot->abilities[i]) {
-            rb_free_ability(slot->abilities[i]);
-            free(slot->abilities[i]);
+            retain_retired_gained_ability(g, slot->abilities[i]);
             slot->abilities[i] = NULL;
         }
     }
@@ -307,10 +320,8 @@ int rb_remove_gained_ability(GameState *g, int card_id, int index) {
     int s = find_gained_slot(g, (uint32_t)card_id);
     if (s < 0 || index >= g->gained_slots[s].n) return 0;
     RbGainedSlot *slot = &g->gained_slots[s];
-    if (slot->abilities[index]) {
-        rb_free_ability(slot->abilities[index]);
-        free(slot->abilities[index]);
-    }
+    if (slot->abilities[index])
+        retain_retired_gained_ability(g, slot->abilities[index]);
     for (int i = index; i + 1 < slot->n; i++) {
         slot->abilities[i] = slot->abilities[i + 1];
     }
@@ -332,6 +343,16 @@ void rb_gained_store_free(GameState *g) {
         }
         if (slot->abilities) free(slot->abilities);
     }
+    for (int i = 0; i < g->n_retired_gained_abilities; i++) {
+        if (g->retired_gained_abilities[i]) {
+            rb_free_ability(g->retired_gained_abilities[i]);
+            free(g->retired_gained_abilities[i]);
+        }
+    }
+    free(g->retired_gained_abilities);
+    g->retired_gained_abilities = NULL;
+    g->n_retired_gained_abilities = 0;
+    g->cap_retired_gained_abilities = 0;
     if (g->gained_slots) free(g->gained_slots);
     g->gained_slots = NULL;
     g->n_gained_slots = 0;

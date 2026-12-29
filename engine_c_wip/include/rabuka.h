@@ -3504,6 +3504,12 @@ typedef struct GameState {
     int      performance_resume_total_hearts[8];
     /* P1 immutable decoded-ability cache, lazily filled per match. APPENDED. */
     RbAbilityStore ability_store;
+    /* Gained abilities retired by clear/remove/overwrite stay allocated until
+       match destruction so a resolution that borrowed one keeps a valid view
+       (Rust's Arc<Ability> refcount semantics). APPENDED. */
+    Ability **retired_gained_abilities;
+    int      n_retired_gained_abilities;
+    int      cap_retired_gained_abilities;
 } GameState;
 
 /* Packed access to GameState.state_change_from/to (1 bit per card). The
