@@ -2876,7 +2876,7 @@ int get_count_for_target(const RbCondCtx *ctx, const Condition *c, const char *t
    moved" - g->recently_moved (:3290) and the queue entry's moved_cards via
    rb_entry_trigger_moved_cards - and neither satisfies BOTH clauses of
    PL!S-bp3-008-R: the 2 corpus nodes flipped a live activation that
-   tests/test_parity_recover_live.c pins. BLOCKED-ON the moved-cards reader. */
+   tests/test_parity_recover_live.c pins. */
 /* heart_count_at_or_all (card.rs:3942-3972): a NAMED position counts only that
    slot and an EMPTY slot counts 0, rather than falling through to the whole
    stage. `idx < 0` means "no position, or a name that is not a slot", which is

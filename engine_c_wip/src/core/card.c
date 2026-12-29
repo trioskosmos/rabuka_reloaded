@@ -648,10 +648,6 @@ int rb_distinct_info_is_distinct(const char *s) {
     return s && *s && strcmp(s, "false") != 0;
 }
 
-/* TOMBSTONE (2026-12-29): 16 declared-only enum<->string conversion tables
-   (including the dead CardProperty tables whose own comment admitted "Neither
-   table has a caller") deleted. Live paths read typed fields directly. */
-
 /* Mirror ConditionCardType::from_str (card.rs:3028-3040): TOTAL, only
    "live_card" and "energy_card" are special, everything else is MemberCard.
    describe.c:2187 is a live consumer. */

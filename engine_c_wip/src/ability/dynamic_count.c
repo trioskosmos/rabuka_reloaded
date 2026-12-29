@@ -275,7 +275,7 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
            places: the orientation modifier (set by every ウェイト / 常時
            orientation effect through rb_mods_set_orientation) and the per-slot
            `stage_wait` flag (the ONLY writer for an effect-driven
-           state_change, choice.c:3233-3237 — and the field live.c:128,
+           state_change, and the field live.c:128,
            zones.c:60, condition.c:1710-1714 and phase.c:51-56 already read).
            Reading only `stage_wait` reported a member made waited by an
            orientation-modifier effect as ACTIVE, so 「相手のステージにいる

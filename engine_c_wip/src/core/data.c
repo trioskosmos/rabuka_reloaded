@@ -140,7 +140,7 @@ uint32_t rb_num_abilities(void){ return RBKA_NUM_ABILITIES; }
    stay resident. Card records (88.5 KB total, max 41 B each) are fetched on
    demand into a 64-slot LRU cache (64 * 64 B = 4 KB), and strings into a
    12-slot string ring. String slots are 768 B (>= max card string 759 B and
-   max ability string 635 B) so no string is ever truncated -- choice.c uses
+   max ability string 635 B) so no string is ever truncated -- choice prompts read
    strstr() on descriptions. */
 #define CDI_STR_SLOTS   12
 #define CDI_STR_CAP     768
@@ -1392,9 +1392,6 @@ const char *rb_phase_display(RbPhase phase) {
     }
 }
 
-/* TOMBSTONE (2026-12-29): 8 declared-only RbEffectData / phase-label
-   conversion helpers deleted; live paths read typed fields directly. */
-
 /* AbilityZone <-> core ZoneId. Both vocabularies name the zones of section 4;
  * the reverse lookup below first folds waitroom to discard (4.12),
  * energy_zone to energy (4.7) and success_zone to success_live_zone (4.10).
@@ -1633,8 +1630,6 @@ int rb_phase_is_live_phase(int phase) {
             return 0;
     }
 }
-
-/* TOMBSTONE (2026-12-29): rb_effect_data_amount had zero callers. */
 
 /* ══════════════════════════════════════════════════════════════════════════
    engine/src/core/constants.rs — the numeric helpers that did NOT survive the

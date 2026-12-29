@@ -202,7 +202,7 @@
 * STILL 128 bytes in the current tree:
 *   rabuka.h:937-939  RbChoice.description / _en / _ja          char[128]
 *   rabuka.h:1114     RbFullChoice.description / _en / _ja     char[128]
-* Every write path is `strncpy(..., sizeof(x) - 1)` (choice.c:252, 1081, 1321,
+* Every write path is `strncpy(..., sizeof(x) - 1)` (choice_emit.c and the
 * 2415, 3364, 5316-5333), so a 272/290-byte describe truncates to 127 bytes
 * whenever it lands in one of those fields. Widen both to >= 512. The clip is
 * LATENT, not live: nothing in engine_c_wip calls any rb_desc_* entry point yet

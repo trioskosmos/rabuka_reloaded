@@ -11,7 +11,7 @@
 /* Defined in src/core/game_state_abilities.c; folds Rust
    GameState::fire_opponent_cause_watchers_for_move (abilities.rs:1049-1149).
    include/rabuka.h does not export it, so it is declared with the same extern
-   pattern already used at src/ability/choice.c:6. */
+   pattern already used at the choice modules' headers. */
 
 /* src/ability/ability_queue.c:717. include/rabuka.h exports
  * rb_queue_pop_constant_context (rabuka.h:2069) but NOT its push partner, so the
@@ -902,7 +902,7 @@ void rb_mods_trace_push(RbMods *m, int source_card_id, const char *ability_text,
          * continuation byte and would never back up.
          *
          * MEASURED EFFECT: parity_sequential ^FAIL: lines 141 -> 127 under the
-         * concurrent choice.c state, counterfactual-verified by deleting only
+         * concurrent choice state, counterfactual-verified by deleting only
          * the two lines below and rebuilding. The per-case count is unchanged,
          * so this removes assertion noise inside already-failing cases rather
          * than turning a red case green.

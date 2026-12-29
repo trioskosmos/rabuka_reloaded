@@ -411,10 +411,6 @@ int rb_stage_recycle_under_cards(GameState *g, int pl, int area,
     return *n_wait + *n_energy;
 }
 
-/* TOMBSTONE (2026-12-29): rb_stage_can_place_card and rb_stage_formation_change
-   had zero callers. Live formation reordering is owned by the position-choice
-   answer path, mirroring Rust AbilityResolver::finalize_formation_change. */
-
 /* ── EnergyZone helpers (mirror EnergyZone; backed by RbPlayer::energy /
    energy_active) ── */
 

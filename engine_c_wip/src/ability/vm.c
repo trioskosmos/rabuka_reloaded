@@ -621,36 +621,6 @@ static int effect_decode_position_object(AbilityEffect *e, Rdr *r, uint8_t tag)
     return 1;
 }
 
-/* ── TOMBSTONE (2026-10-04). `effect_decode_extra` REMOVED.
- *
- * A census classified this DEAD-WRONG and drew a serious consequence: "a
- * bytecode decoder arm with no caller: the `extra` tag it decodes has no C
- * consumer, so any effect `extra` the generator emits through this arm is
- * dropped rather than stored." That consequence is FALSE, and the danger of
- * believing it was that it invites someone to "fix" a decoder that is already
- * working.
- *
- * Extras are stored. Measured, not asserted: decoding all 2116 card-ability
- * pairs and walking all 3223 effects stores 6902 extras across 2352 of those
- * effects (max 12 on a single effect). A dropped-extras tree would report ~0.
- *
- * The live producer is the main decoder's generic scalar-extras arm at
- * vm.c:1168-1190, which handles every tag this function's
- * `decode_extra_value` handled and MORE:
- *     TAG_STR  (vm.c:1169-1170) -> rb_effect_set_extra(e, key, rb_get_string(idx))
- *     TAG_I64  (vm.c:1171-1172) -> stringified into a 24-byte buffer
- *     TAG_TRUE (vm.c:1173-1174) / TAG_FALSE (vm.c:1175-1176) -> "true"/"false"
- *     TAG_ARRAY(vm.c:1177-1186) -> decode_extra_value + effect_set_extra,
- *                                 PLUS the heart_colors -> heart_color mirror
- *                                 at vm.c:1181-1183
- *     anything else (vm.c:1187-1190) -> skip_value
- * So the live arm is a strict SUPERSET of the deleted function: it had the same
- * ARRAY body and one extra rule this function never had. `effect_decode_extra`
- * was a dead duplicate of that arm, not a missing producer.
- *
- * Deadness proved by gcc -Wunused-function: "'effect_decode_extra' defined but
- * not used"; its only occurrence in the file was its own definition. */
-
 /* decode a single effect from current cursor (assumes TAG_OBJVAR already read).
     Rust: TAG_OBJECT_VARIANT (0x09) + variant u8 + len + fields.
     The variant selects EffectKind but C stores only action string; we consume
@@ -1263,7 +1233,7 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
          *     `has_filter` -> an all-else-empty effect becomes "filtered",
          *     and util.c:1547 then rejects EVERY card (`card_type == "card"`
          *     matches none) -> empty candidate set, silent no-op.
-         *   ability/choice.c:251 puts it straight into RbChoice.card_type;
+         *   ability/choice/choice_emit.c puts it straight into RbChoice.card_type;
          *     Rust can only ever place one of the three names there
          *     (`card_type_any().map(CardType::as_card_str)`).
          *   ability/compound.c:467-469 has a `!strcmp(ct,"member")` arm that

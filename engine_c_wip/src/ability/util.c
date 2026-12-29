@@ -172,32 +172,6 @@ static char *norm_str(const char *s) {
     return out;
 }
 
-/* ── TOMBSTONE (2026-10-04). `rb_norm_group_name` REMOVED.
- *
- * A census classified this DEAD-WRONG: "Rust normalises FULLWIDTH '!' (U+FF01)
- * and micro (U+00B5). A C norm_group_name that the group gate needs;
- * unreferenced, so the group gate cannot use it." The second sentence is FALSE
- * and the whole DEAD-WRONG verdict falls with it.
- *
- * This function was a one-line alias: `return norm_str(s);`. `norm_str`
- * (util.c:150) is LIVE with six call sites -- util.c:425, :494, :514, :541,
- * :3132, :3137 -- and util.c:494 is inside `rb_card_matches_group_str`
- * (util.c:491), which IS the group gate. So the U+FF01 / U+00B5 normalisation
- * the gate needs is implemented AND reached, today, on the live path.
- *
- * What was actually dead is the NAME, not the capability. Deleted so the tree
- * stops carrying a second spelling of norm_str that no one calls.
- *
- * Kept deliberately: `norm_str` itself, which does the byte work --
- *   EF BC 81 -> '!'        (U+FF01 FULLWIDTH EXCLAMATION MARK)
- *   C2 B5    -> CE BC      (U+00B5 MICRO SIGN -> U+03BC GREEK SMALL MU)
- * Both are spelled as explicit byte values, never as literal characters, so a
- * legacy-codepage rewrite of this file cannot silently turn the filter into a
- * no-op.
- *
- * Deadness proved by gcc -Wunused-function: "'rb_norm_group_name' defined but
- * not used". */
-
 /* Strip ASCII whitespace, mirroring CardDatabase::normalize_name. */
 static void rb_norm_ws(const char *s, char *out, size_t outsz) {
     size_t j = 0;
@@ -501,39 +475,6 @@ static int rb_card_series_matches_group(const char *series, const char *group) {
     return 0;
 }
 
-/* ── TOMBSTONE (2026-10-04). `rb_debug_group_match` REMOVED.
- *
- * A census classified this DEAD-WRONG: "the C body is empty; Rust
- * util.rs:652 debug_group_match performs unit/group/name/series checks under
- * RABUKA_DEBUG_GROUP=1 + trace level; the C comment calls it a 'Mirror' and
- * then says 'no-op in the C port'; the word Mirror is false." That much is
- * right, but the prescribed reading -- "implement the checker" -- is not, and
- * implementing it would have been wrong three ways:
- *
- *  (1) RUST HAS TWO OF THESE, AND ONE IS ALSO EMPTY. util.rs:642-649 is
- *      `#[cfg(feature = "no_std")] fn debug_group_match(...) {}` -- an empty
- *      body, with the same signature. Only util.rs:651-651's
- *      `#[cfg(not(feature = "no_std"))]` twin has the real body. So "the Rust
- *      twin has a real checker" is true of exactly one of the two definitions
- *      that share the name.
- *  (2) The real Rust body is PURELY DIAGNOSTIC. It computes four booleans,
- *      formats them into a debug string, and RETURNS NOTHING. It does not
- *      mutate state and does not influence `result` -- `result` is an input it
- *      only prints. There is no parity-visible behaviour for a C port to have
- *      or lack, so it cannot be a DEAD-WRONG engine function at all.
- *  (3) It is gated on `log::log_enabled!(Level::Trace)` AND an environment
- *      variable (`RABUKA_DEBUG_GROUP=1`). This C tree has neither a trace log
- *      level nor an env-var reader in that path, so a port would be code that
- *      can never fire in any build that exists here.
- *
- * The real defect was the false word "Mirror" in the comment: it read as
- * "implemented, deliberately" when it was "not implemented, and Rust's real
- * version needs facilities this port does not have". Deleting the empty body
- * removes the lie; the reasoning above is the replacement record.
- *
- * Deadness proved by gcc -Wunused-function: "'rb_debug_group_match' defined but
- * not used". */
-
 /* Mirror the constant set_card_identity term of util.rs:628-635: a card whose
    ROOT ability effect has action "set_card_identity" carries every entry of its
    `identities` list as an extra group membership. The C decoder flattens a
@@ -736,19 +677,8 @@ int rb_card_matches_any_group(int card_id, const char **groups, int n) {
 
    This is deliberately NOT rb_card_matches_any_group: `any_group` is a
    DIFFERENT Rust function (util.rs:799) and is only correct where the Rust
-   source spells it out (choice.c / move.c already port that one). Every site
-   routed through here corresponds to a `.first()`.
-
-   NOT static: cost.c / score.c / misc.c / ability_effects.c each carry a local
-   twin of this trio because the helpers were file-private and undeclared.
-   Declare all three in include/rabuka.h (signatures below) and delete the
-   twins; a local twin is a second place for `.first()` to go wrong.
-
-   NOTE resolver.c:31 forward-declares
-       const char *rb_effect_group_name(const AbilityEffect *e);
-   which is NOT this signature (it drops the `buf`/`bufsz` scratch pair). It is
-   currently never called there, so it links but is a wrong-type declaration
-   waiting to be used; it must be deleted, not satisfied. */
+   source spells it out. Every site routed through here corresponds to a
+   `.first()`. */
 const char *rb_group_name_first(const char *group_names, char *buf, size_t bufsz) {
     if (!group_names || !*group_names) return NULL;
     const char *comma = strchr(group_names, ',');
@@ -1025,9 +955,6 @@ int rb_card_matches_name_fragments(int card_id, const char **fragments, int n) {
     return r;
 }
 
-/* TOMBSTONE (2026-12-29): rb_card_matches_name_constraint had zero callers;
-   live name matching goes through rb_card_matches_type / rb_check_card_property. */
-
 /* ── HeartColor / duration / target helpers ───────────────────────────── */
 
 /* Mirror util.rs::heart_gain_per_entry. */
@@ -1217,7 +1144,7 @@ int rb_card_in_any_physical_zone(const struct GameState *g, int card_id) {
    from whichever physical zone holds it (first match wins, p1 before p2):
    waitroom first, then — for a non-yell reveal, i.e. include_deck_and_hand —
    main_deck, hand, stage, energy, live, success. The old ad-hoc copies in
-   choice.c/move.c each scanned a different subset, which is how a deck-top
+   choice/effects modules previously scanned different subsets, which is how a deck-top
    PEEK reveal got copied into hand while its deck copy stayed behind.
    Returns 1 when a copy was removed. */
 int rb_remove_card_from_physical_zones(GameState *g, int card_id,
@@ -1515,9 +1442,8 @@ int rb_place_card_in_zone(GameState *g, int pl, int card_id, const char *zone,
              * Returning 0 here is the second card-destroying defect of the day
              * (the first was zone_cards_bag() below missing deck_top/deck_bottom):
              * EVERY caller of this function has already lifted the card out of
-             * its source zone — rb_move_card at util.c:976 removes first, and
-             * the three choice.c call sites (choice.c:962 send_to_dst, :1732
-             * hand-cost, :4276 energy-zone) all call rb_waitroom_remove_card
+             * its source zone — rb_move_card removes first, and
+             * the choice producers all call rb_waitroom_remove_card
              * first — so a "not placed" verdict leaves the card in no zone at
              * all. Measured on the nico family: board census 12 -> 11 and
              * 14 -> 13 with an `empty_area` destination onto a full stage.
@@ -1593,10 +1519,8 @@ int rb_place_card_in_zone(GameState *g, int pl, int card_id, const char *zone,
     }
     /* util.rs:2423-2441 `Some(Zone::UnderMember)`, Rule 4.5.5. "under" is the
      * same variant (enums.rs:108 aliases it). Corpus: destination=under_member
-     * on 21 effect + 5 cost records. move.c:1333 and choice.c:966 intercept the
-     * stage-choice and choice routes for this name, but the plain move routes
-     * (move.c:1542/1575/1767/1915, move_missing.c:250, choice.c:1738/4584) all
-     * arrive here, so the arm has to exist.
+     * on 21 effect + 5 cost records. Stage-choice and choice routes intercept
+     * this name, but the plain move routes all arrive here, so the arm has to exist.
      *
      * Rust's fallback prefers an OCCUPIED slot, center then left then right, and
      * sends the card to the WAITROOM when the stage is entirely empty --
@@ -1638,10 +1562,9 @@ int rb_place_card_in_zone(GameState *g, int pl, int card_id, const char *zone,
          *
          * Returning 0 here is a DELETION, and this is the narrowest place that
          * fact is visible. Every caller has already lifted the card out of its
-         * source -- rb_move_card below removes first, and the choice.c call
-         * sites (send_to_dst, hand cost, energy zone) all drain the source
-         * bag before calling -- so a "not placed" verdict leaves the card in
-         * NO zone at all. Measured on this file's own probe: whole-board
+         * source -- rb_move_card below removes first, and the choice/effect call
+         * sites drain the source bag before calling -- so a "not placed" verdict
+         * leaves the card in NO zone at all. Measured on this file's own probe: whole-board
          * census 1 -> 0 for each of same_area, deck_top_or_bottom, front,
          * under_member and "". A per-zone count cannot tell "moved nowhere"
          * from "destroyed"; only the census can.
@@ -2921,10 +2844,6 @@ int rb_get_selection_indices_filter(const int *cards, int n, const RbCardFilter 
     return r;
 }
 
-/* TOMBSTONE (2026-12-29): rb_resolve_selection and its RbCardFilter wrapper
-   rb_resolve_selection_filter had zero callers; rb_get_selection_indices_filter
-   + rb_classify_selection are the live typed primitives. */
-
 /* Mirror util.rs::zone_remove_at_indices — remove from zone by indices (descending). */
 int rb_zone_remove_at_indices(GameState *g, int pl, const char *zone,
                               const int *indices, int n_indices) {
@@ -3275,40 +3194,6 @@ int rb_max_distinct_names(const int *cards, int n) {
     }
     return nseen;
 }
-
-/* ── TOMBSTONE (2026-10-04). `rb_max_distinct_names_greedy` REMOVED.
- *
- * A census classified this DEAD-WRONG: "Rust returns
- * DistinctNamesResult{distinct, collision}; the C returns only the count and
- * silently DROPS had_collision. The C comment says 'delegates to greedy',
- * which is true and is exactly the problem - the delegate has two outputs."
- * The mechanical observation is correct and is why this function is gone. But
- * the interesting part is what it points at, and it is NOT here.
- *
- * This function delegated to `rb_max_distinct_names` (util.c:2917). That is
- * DEAD-ADJACENT but NOT dead and NOT production: it has no caller anywhere under
- * src/ -- its only callers are tests/test_game.c:1276, reached through a
- * hand-written `extern` at test_game.c:1273. So the dropped `had_collision` was
- * unobservable in production even in principle.
- *
- * THE REAL GAP, reported rather than fixed here: Rust READS that flag on a live
- * path, and the C tree has no port of it at all. engine/src/core/card.rs:680-687:
- *
- *     let best = util::max_distinct_names(&name_sets);
- *     if let Some(n) = distinct_only { best.distinct >= n }
- *     else                          { !best.collision }
- *
- * The `else` arm -- "does a collision-free assignment exist" -- has NO C
- * counterpart, because `rb_max_distinct_names` returns a bare int and its only
- * callers are tests. This is a missing port on a live Rust path, not a latent
- * bug in a dead wrapper, and it is worth more attention than the wrapper was.
- * It is NOT fixed here: giving `rb_max_distinct_names` a second output means
- * changing a function tests already hand-declare, and the caller that needs the
- * `else` arm does not exist yet. Wiring it belongs with whoever ports the
- * card.rs distinct-name filter.
- *
- * Deadness proved by gcc -Wunused-function: "'rb_max_distinct_names_greedy'
- * defined but not used". */
 
 /* Mirror util.rs::prune_dominated (util.rs:1003-1018) — sort, dedup, then for
    each candidate skip it when some already kept mask is a superset (m ⊆ k),

@@ -49,9 +49,6 @@ const char *rb_target_player_to_str(int tp) {
     }
 }
 
-/* TOMBSTONE (2026-12-29): rb_target_player_as_str was a pure alias of
-   rb_target_player_to_str with zero callers. */
-
 /* ── Operator helpers (core/card/condition.rs:267-302) ── */
 int rb_operator_from_str(const char *s) {
     if (!s) return -1;
@@ -428,9 +425,6 @@ const char *rb_action_type_label(int at) {
     }
 }
 
-/* TOMBSTONE (2026-12-29): dead rb_action_type_default and the parallel
-   rb_condition_type_{from,to}_str tables had zero callers. */
-
 /* ── SelectTargetKind helpers ── */
 /* SelectTargetKind names what a SelectTarget choice asks for. The rulebook
  * procedures among them:
@@ -463,8 +457,6 @@ int rb_select_target_kind_from_str(const char *s) {
     return -1;
 }
 
-/* TOMBSTONE (2026-12-29): rb_select_target_kind_to_str had zero callers. */
-
 /* ── EffectCardType helpers ── */
 /* The three known values are the card types of 2.2.2 -- member_card /
  * live_card / energy_card (メンバー / ライブ / エネルギー). RB_ECT_OTHER is
@@ -488,15 +480,11 @@ const char *rb_effect_card_type_as_str(int ect) {
     }
 }
 
-/* TOMBSTONE (2026-12-29): rb_effect_card_type_default had zero callers. */
-
 /* ── EffectState helpers ── */
 /* "active" and "wait" are the two 向きを表す状態 of 4.3.2: アクティブ状態
  * (4.3.2.1) and ウェイト状態 (4.3.2.2). RB_ES_OTHER is the catch-all for
  * spellings that name neither.
  */
-/* TOMBSTONE (2026-12-29): rb_effect_state_from_str had zero callers. */
-
 const char *rb_effect_state_as_str(int es) {
     switch (es) {
         case RB_ES_ACTIVE: return "active";
@@ -505,8 +493,6 @@ const char *rb_effect_state_as_str(int es) {
         default:           return NULL;
     }
 }
-
-/* TOMBSTONE (2026-12-29): rb_effect_state_default had zero callers. */
 
 /* ── AbilityZone helpers (RbAbilityZone enum declared in rabuka.h) ── */
 /* AbilityZone is the zone vocabulary card text uses. Entries that name a
