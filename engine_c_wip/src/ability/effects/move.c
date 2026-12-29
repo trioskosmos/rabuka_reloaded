@@ -1767,7 +1767,7 @@ int rb_move_resolve_from_under_member(GameState *g, int actor, AbilityEffect *e,
            slot and its answer arm runs only on a NON-empty answer
            (choice.c:7515), which is the same shape as a Rust skip dropping
            the parked action. */
-        rb_resolver_set_target_selection_eff(g, rb_effect_deep_clone(e));
+        rb_resolver_set_target_selection_eff(g, rb_effect_arena_clone(g, e));
         return 0;
     }
     if (chosen < 0) return 0;

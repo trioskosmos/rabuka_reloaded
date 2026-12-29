@@ -942,7 +942,6 @@ int rb_cost_parked_choice_available(GameState *g);
 int rb_cost_pay_parked_choice(GameState *g, int idx);
 int rb_count_debut_abilities(GameState *g, int pl, int card_id);
 const char *rb_effect_position_any(const AbilityEffect *e);
-int rb_effect_tree_contains(const AbilityEffect *root, const AbilityEffect *node);
 void rb_execute_performance_phase(GameState *g, int is_first);
 const AbilityEffect *rb_find_modify_cost(const AbilityEffect *effect, const char *op, const char *loc);
 int rb_finish_sequential_cost(GameState *g);

@@ -243,54 +243,6 @@ typedef struct {
    bodies are kept identical by hand. Adding a heap-owning field to
    AbilityEffect (include/rabuka.h) requires adding it to BOTH, plus
    rb_effect_deep_clone below. */
-/* Is `node` inside the effect tree rooted at `root`?
- *
- * WHY: a continuation can be parked as a raw AbilityEffect* (queue.resume_parent)
- * into a tree that is later released -- the answer tail frees the activation
- * keepalive (choice.c:8000-8007) and the inline teardown frees it too
- * (engine.c:1676-1684), and neither retires the slot. The next prompt's answer
- * then reads cont->action, which is a use-after-free (measured: SIGSEGV inside
- * strcmp at choice.c:6682). Rust cannot have this: the continuation there is an
- * owned Arc. Before releasing a tree, the owner of the slot asks THIS function
- * whether the parked node lives inside it, and clears the slot when it does.
- *
- * The walk mirrors rb_effect_free's exact child list below -- if a heap-owning
- * AbilityEffect field is added there, it must be added here too, or a
- * continuation into it would be reported as "outside" and left dangling. */
-static int effect_tree_contains_impl(const AbilityEffect *root,
-                                     const AbilityEffect *node, int depth) {
-    if (!root || depth > 64) return 0;
-    if (root == node) return 1;
-    for (int i = 0; i < root->n_child; i++)
-        if (effect_tree_contains_impl(root->child[i], node, depth + 1)) return 1;
-    for (int i = 0; i < root->n_options; i++)
-        if (effect_tree_contains_impl(root->options[i], node, depth + 1)) return 1;
-    return effect_tree_contains_impl(root->primary_effect, node, depth + 1) ||
-           effect_tree_contains_impl(root->alternative_effect, node, depth + 1) ||
-           effect_tree_contains_impl(root->look_action, node, depth + 1) ||
-           effect_tree_contains_impl(root->select_action, node, depth + 1) ||
-           effect_tree_contains_impl(root->followup_action, node, depth + 1) ||
-           effect_tree_contains_impl(root->optional_action, node, depth + 1) ||
-           effect_tree_contains_impl(root->conditional_action, node, depth + 1) ||
-           effect_tree_contains_impl(root->gained_effect, node, depth + 1) ||
-           effect_tree_contains_impl(root->resource_on_select, node, depth + 1) ||
-           effect_tree_contains_impl(root->opponent_action, node, depth + 1);
-}
-
-/* Public entry: NULL node is "not inside" (an empty slot owns nothing). */
-int rb_effect_tree_contains(const AbilityEffect *root, const AbilityEffect *node) {
-    if (!node) return 0;
-    /* Diagnostic: rb_game_destroy walks check_roots[] to decide ownership; a
-     * stale root here means a slot was freed without clearing its owner. */
-    if (rb_ledger_enabled()) {
-        const RbFreedEffectRec *r = rb_ledger_find(root);
-        if (r && r->kind == 1)
-            fprintf(stderr, "[UAF] rb_effect_tree_contains stale root=%p node=%p freed_at=%p\n",
-                    (void *)root, (void *)node, r->ra);
-    }
-    return effect_tree_contains_impl(root, node, 0);
-}
-
 /* ── AbilityEffect typed extras (R1f/R1g) ───────────────────────────────────
    Single home for the remaining key-driven/reflection access to
    AbilityEffect.extras. R1g replaced the 24-pair string bag with the generated
@@ -730,15 +682,6 @@ int rb_effect_arena_own(GameState *g, AbilityEffect *e) {
     if (!effect_arena_reserve(g, g->effect_arena.n + 1)) return 0;
     g->effect_arena.roots[g->effect_arena.n++] = e;
     return 1;
-}
-
-int rb_effect_arena_contains(const GameState *g, const AbilityEffect *e) {
-    if (!g || !e) return 0;
-    for (int i = 0; i < g->effect_arena.n; i++) {
-        const AbilityEffect *root = g->effect_arena.roots[i];
-        if (root == e || rb_effect_tree_contains(root, e)) return 1;
-    }
-    return 0;
 }
 
 void rb_effect_arena_free(GameState *g) {

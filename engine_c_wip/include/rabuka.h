@@ -1785,6 +1785,10 @@ typedef struct RbResolverInFlight {
     int16_t sub_choice_created;
     int     spawn_target;
     int8_t  discard_order_any;
+    /* Continuation fields are NON-OWNING views: they point either into a
+       decoded ability tree owned by the resolver/queue/gained store/detached
+       vector, or at an independent clone owned by GameState.effect_arena
+       (created with rb_effect_arena_clone). They are never freed here. */
     AbilityEffect *resume_eff;
     /* Pending effect continuation (was RbAbilityQueue.deferred, shared queue
        scratch): the effect re-run when the open prompt closes on the inline
@@ -1792,7 +1796,7 @@ typedef struct RbResolverInFlight {
        nested prompts cannot overwrite each other. */
     AbilityEffect *deferred_eff;
     /* Saved effect for a CollectTargets / target-selection prompt (was
-       RbAbilityQueue.target_selection_eff shared queue scratch). Owned by the
+       RbAbilityQueue.target_selection_eff shared queue scratch). Lives on the
        resolver like deferred_eff so a nested prompt cannot clobber it. */
     AbilityEffect *target_selection_eff;
     /* Non-owning: the effect that owns the SelectCard answer currently being
@@ -2860,9 +2864,6 @@ typedef struct {
 AbilityEffect *rb_effect_arena_clone(struct GameState *g, const AbilityEffect *src);
 /* Adopt an independently-owned root (never a node inside another tree). */
 int            rb_effect_arena_own(struct GameState *g, AbilityEffect *e);
-/* 1 when e is an arena root or a node inside one (used by rb_game_destroy to
-   keep ambiguous continuation aliases from being freed twice). */
-int            rb_effect_arena_contains(const struct GameState *g, const AbilityEffect *e);
 /* Release every root and the root vector (rb_game_destroy). */
 void           rb_effect_arena_free(struct GameState *g);
 

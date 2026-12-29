@@ -977,7 +977,7 @@ static int try_create_target_selection_choice(GameState *g, int actor,
     if(group) strncpy(g->queue.pending.filter_group, group, sizeof(g->queue.pending.filter_group)-1);
     g->queue.pending.filter_heart = -1;
     rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
-    rb_resolver_set_target_selection_eff(g, rb_effect_deep_clone(e));
+    rb_resolver_set_target_selection_eff(g, rb_effect_arena_clone(g, e));
     if (!rb_resolver_target_selection_eff(g)) return 0;
     rb_resolver_set_actor(g, actor);
     rb_resolver_set_resume_host(g, g->activating_card);
@@ -1914,7 +1914,7 @@ static int h_choose_target_player(GameState *g, int actor, const AbilityEffect *
        Without it the steps (PL!N-bp3-010-P's discard->deck_bottom move)
        were unreachable: resume found no continuation effect. */
     {
-        AbilityEffect *def = rb_effect_deep_clone(e);
+        AbilityEffect *def = rb_effect_arena_clone(g, e);
         rb_resolver_set_deferred_eff(g, def);
         rb_resolver_set_resume_eff(g, def);
     }

@@ -100,18 +100,9 @@ static void choice_apply_move_cards_position(GameState *g, int actor, int host,
 /* The fully-drained trigger-batch tail (game_state_abilities.c). Not in
    include/rabuka.h; declared here the same way. */
 
-/* Retire the single-slot continuation when it points INTO a keepalive tree that
- * is about to be released. The slot is a raw AbilityEffect* (Rust's counterpart
- * is an owned Arc in the resolver's in-flight state), so releasing the tree
- * without retiring the slot leaves a dangling pointer that a later answer reads
- * (choice_deferred_gate_armed reads cont->action). See the note at the call
- * site in the resume tail, and rb_effect_tree_contains (core/alloc.c) for the
- * containment walk that mirrors the tree's own free list.
- *
- * Declared locally in engine.c, which has the second release site (the inline
- * activation teardown), the way this tree declares cross-TU helpers. */
-/* rb_retire_dangling_continuation DELETED: no raw resume_parent slot remains;
-   pending_actions holds owned deep clones independent of keepalive trees. */
+/* Retire-continuation note (historical): the single-slot continuation
+ * retirement helper was deleted with the raw resume_parent slot; pending_actions
+ * holds owned deep clones independent of keepalive trees. */
 
 /* Rust stage_discard.rs:677 / choice/mod.rs:263-274 vs select_card.rs:651-664.
    An empty answer to a skippable SelectCard in discard/waitroom OR a
@@ -294,7 +285,8 @@ static void choice_answer_select_card(RbAnswerCtx *c)
            census grew by 2). Rust's spawn_context is the effect's own
            target, not the answerer. */
         rb_execute_effect_ex(g, entry_actor, target_selection_eff, host);
-        rb_effect_free(target_selection_eff);
+        /* The saved effect is an arena-owned clone (rb_effect_arena_clone);
+           clear the resolver's view without freeing it here. */
         rb_resolver_set_target_selection_eff(g, NULL);
         /* NOT cleared: Rust's Selection.cards is owned by the
            RESOLUTION and survives the saved effect's re-run
@@ -308,9 +300,8 @@ static void choice_answer_select_card(RbAnswerCtx *c)
         /* A skip DROPS the parked action in Rust: handle_general_skip
            takes and drops the entry's pending actions
            (result_handlers.rs:93-101), so the saved effect must not
-           survive to a later answer -- it is a raw deep clone the
-           answer arm owns. */
-        rb_effect_free(target_selection_eff);
+           survive to a later answer. The arena owns the clone; only the
+           resolver's view is cleared. */
         rb_resolver_set_target_selection_eff(g, NULL);
     }
     /* choice.rs:277-286 finish_sequential_cost — answering the FIRST
