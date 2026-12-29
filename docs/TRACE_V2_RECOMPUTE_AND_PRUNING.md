@@ -49,14 +49,14 @@ Canonical `S` block lines (Rust `canonical_lines_of` / C `dump_live_lines`):
 - `ST <seat> <slot card token|x3>` and `U <seat> <slot> <under-card tokens>`
 - `O <card_id> <orientation>`
 - `M blade|score|cost|btype|heart|need ...` — absolute committed modifier totals, sorted
-- `CL B|C|X|S|ZB|ZS|H|ZH|N|T|R ...` — hidden constant-ownership ledgers (imported on `SYNC`, currently excluded from equality)
+- `CL B|C|X|S|ZB|ZS|H|ZH|N|T|R ...` — hidden constant-ownership ledgers (imported on `SYNC`, excluded unless enabled via `RB_TR2_COMPARE`)
 - `DA <card_id> <turns>` — delayed cannot-active counters
-- `TM <0|1> <ids>` — turn movement ledger (imported, currently excluded from equality)
-- `RM <ids>` — typed current moved batch (`recently_moved_typed`); `ME <batch_start> <rows>` — turn-wide typed movement log (`moved_id:src:dst:cause_card:cause_player:effect_only`), including `-1` for anonymous energy pseudo-cards; `SH <seat> <hearts8>` — pre-computed stage hearts (all imported, excluded from equality)
-- `AH|AP|PC <ids>` — per-turn activated/appeared/paid-cost histories (imported, currently excluded from equality)
+- `TM <0|1> <ids>` — turn movement ledger (imported, excluded unless enabled via `RB_TR2_COMPARE`)
+- `RM <ids>` — typed current moved batch (`recently_moved_typed`); `ME <batch_start> <rows>` — turn-wide typed movement log (`moved_id:src:dst:cause_card:cause_player:effect_only`), including `-1` for anonymous energy pseudo-cards; `SH <seat> <hearts8>` — pre-computed stage hearts (`SH` is compared by default)
+- `AH|AP|PC <ids>` — per-turn activated/appeared/paid-cost histories (`AH` is compared by default; `AP`/`PC` excluded unless enabled)
 - `REV <tokens>` — revealed cards
 - Trace-v3 hidden-state lines (emitted on every canonical block, imported
-  authoritatively on `SYNC`/`RESYNC`, excluded from S-block equality):
+  authoritatively on `SYNC`/`RESYNC`; `RC`, `WI`, `AI` are compared by default):
   - `RC <rid>:<dest>:<n_src>[:<color>:<snap>:<shifted>...];...` — standing
     heart-recolour conversions (`mods.heart_recolour_conversions`), `-` empty
   - `WI T|C <rid>:<owner_seat>,...` — triggered / constant wait-immunity
@@ -75,13 +75,36 @@ The harness sorts canonical lines before comparison; intra-block ordering is irr
 
 ## 3. Known blind spots still open
 
-1. **Hidden ledgers are excluded from S-block equality.** `normalize_line` strips
-   `TM`, `CL`, `TE`, `WI`, `RC`, `AI`, `SN`, `AH`, `AP`, `AS`, `RA`, `LS`, `PC`,
-   `TS`, `RS`, `YC`, `DR`, `RM`, `RV`, `SU`, `ME`, `SH` (imported on `SYNC` only).
-   A wrong ledger can still `PASS` if no later step in that test reads it. Measured
-   probe: enabling `TM` comparison dropped `PASS` 5,511 → 5,103 and raised
-   `DIVERGED` 205 → 613 (all TM bookkeeping). Gameplay-critical ledgers
-   (`WI`, `RC`, `TE`, `AI`, `TM`) need comparison once C's bookkeeping matches.
+1. **Part of the hidden ledgers is still excluded from S-block equality.**
+   `normalize_line` blanks hidden-ledger lines whose bit is clear in
+   `tr2_compare_mask` (imported on `SYNC` only). The 22 prefixes are
+   `TM CL TE WI RC AI SN AH AP AS RA LS PC TS RS YC DR RM RV SU ME SH`.
+   `RB_TR2_COMPARE` takes a comma-separated prefix list (or `all` to enable
+   every implemented emitter, `none` to restore the historical all-hidden
+   baseline); it is additive on top of the default.
+   **Verified-clean and ON BY DEFAULT (2026-12-30, traces_id1, 5,741 traces,
+   5,563 PASS / 178 DIVERGED with zero new diffs): `RC WI AI AP AS DR AH SH YC`.**
+   All 9 emitters were fixed to reach that state:
+   - `YC`: C cleared `yell_occurred` while a non-`SelectAutoAbility` prompt was
+     pending (`live.c`); Rust keeps it until the resume branch.
+   - `AH`: `rb_clear_card_movement_tracking` never cleared
+     `n_cards_activated_this_turn`, and `phase.c`'s turn rollover hand-rolled
+     its clears instead of calling it; the rollover now calls the Rust-equivalent
+     single function (which also clears `n_turn_movements` and baton touch).
+   - `SH`: `rb_rebuild_stage_hearts_with_yell` summed every historical
+     snapshot's yell blade hearts (Rust filters `s.turn == turn`), and full
+     `SYNC` reset `test_game_new()` dropped hidden `mods` state that `M` lines
+     cannot reconstruct (`heart_override`, `heart_copy`, `heart_multiplier`,
+     recolour) — `load_block` now detaches/preserves it across the reset.
+   **Still excluded (C emitters exist but bookkeeping differs on the corpus):**
+   `TM`, `CL`, `SN`, `PC`, `RA`, `LS`, `TS`, `RM`, `SU`. Measured
+   per-ledger impact on the baseline (new DIVERGED traces beyond the 178):
+   `SU 60`, `CL 37`, `TS 124`, `LS 270`, `SN 388`, `PC 745`, `RM 1951`,
+   `RA 1230`, `TM 417`; `AP`/`AS` are otherwise clean in isolation except for
+   the `AH`/`SH` cascade. `TE`, `RV`, `RS`, `ME` and `CL X` have no C-side
+   emitter yet (C does not retain the original Rust descriptor for `ME`/`TE`,
+   or the recently-state-changed rows for `RS`). Enabling `TM` alone historically
+   dropped `PASS` 5,511 → 5,103 and raised `DIVERGED` 205 → 613.
 2. **`PD` compares only `<variant>:<count>` and `PF` indices**, not answering
    seat, `allow_skip`, or option order/targets on `SelectTarget` /
    `SelectAutoAbility`. `SYNC` drops `PD`/`PF` from equality.

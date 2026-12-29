@@ -991,8 +991,12 @@ int rb_perform_live(GameState *g, int pl){
             rb_process_pending_auto_abilities(g);
         }
         if (rb_has_pending_choice(g)) {
-            if (g->queue.pending.kind != RB_CHOICE_SELECT_AUTO_ABILITY)
-                g->yell_occurred = 0;
+            /* phases.rs:1055 sets yell_occurred = !revealed_ids.is_empty()
+               BEFORE trigger/process autos and the 8.3.14 pause. Rust does NOT
+               clear it while a choice is pending (the clear happens in the
+               resume branch, phases.rs:876, after the re-yell auto scan); the
+               C-only clear here made every yell that paused on a prompt
+               (re-yell SelectCard etc.) lose YC on the post-yell block. */
             g->performance_resume_player = pl;
             g->performance_resume_n_yell_cards = n_yell;
             for (int i = 0; i < n_yell && i < RB_MAX_ZONE; i++)
@@ -2220,6 +2224,12 @@ void rb_rebuild_stage_hearts_with_yell(GameState *g) {
         for (int i = 0; i < g->n_snapshots; i++) {
             RbLiveSnapshot *s = &g->snapshots[i];
             if (s->player != pl) continue;
+            /* resolution.rs:917 filters `.filter(|s| s.turn == turn)`: only
+               THIS live's yell contributes to this live's hearts. Without the
+               filter every previous live's yell blade hearts were re-added at
+               each check (mebius_restriction_expires_next_live: colour 3 was
+               24 instead of 12, and seat 2 inherited seat 1's old yell). */
+            if ((int)s->turn != g->turn) continue;
             if (rb_debug_enabled("RB_LIVE_TRACE"))
                 fprintf(stderr, "[REBUILD_STAGE_HEARTS] pl=%d snap=%d turn=%d yb=[%d,%d,%d,%d,%d,%d,%d,%d]\n",
                         pl, i, s->turn, s->yell_blade_hearts[0], s->yell_blade_hearts[1],

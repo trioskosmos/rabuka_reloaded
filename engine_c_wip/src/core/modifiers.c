@@ -1406,16 +1406,15 @@ void rb_record_card_movement(GameState *g, int card_id, int from_zone, int to_zo
    field.
 
      :1995 cards_moved_this_turn   -> g->moved_this_turn[]        HELD
-     :1996 turn_movements          -> g->batch_movements[]        HELD (the C
-                                      folds push_movement_event into
-                                      rb_record_card_movement, so the event
-                                      log and the per-card flag share one
-                                      entry point)
+     :1996 turn_movements          -> g->turn_movements[]        HELD (the
+                                      typed turn-wide log; batch_movements is
+                                      a separate per-batch view cleared in
+                                      clear_effect_tracking, NOT here)
      :1997 cards_appeared_this_turn -> g->cards_appeared_this_turn[] HELD
-     :2001 cards_activated_this_turn -> STILL NO C FIELD. Requested shape is
-                                      in the handover report; nothing writes it
-                                      either, so this is a whole missing
-                                      feature, not a missing clear line.
+     :2001 cards_activated_this_turn -> g->cards_activated_this_turn[] / n_cards_activated_this_turn
+                                      HELD + CLEARED HERE (the clear was added
+                                      when the AH ledger comparison exposed its
+                                      absence across the turn rollover)
      :2004 cards_paid_cost_this_turn -> LANDED. The field was RELOCATED onto
                                       GameState (rabuka.h:1418-1419) by a peer,
                                       so the premise of the old note here — that
@@ -1447,8 +1446,11 @@ void rb_record_card_movement(GameState *g, int card_id, int from_zone, int to_zo
 void rb_clear_card_movement_tracking(GameState *g) {
     if (!g) return;
     rb_moved_this_turn_clear(g);
-    g->n_batch_movements = 0;
-    g->n_turn_movements = 0; /* modifiers.rs:3472 turn_movements.clear() */
+    /* modifiers.rs:3441 `self.turn_movements.clear()` — the turn-wide typed
+       log, NOT `batch_movements`: Rust clears the per-batch view separately in
+       clear_effect_tracking (mod.rs:978-984), so clearing it here would drop
+       an in-flight batch one turn early. */
+    g->n_turn_movements = 0;
     g->n_cards_appeared_this_turn = 0;
     /* modifiers.rs:2014 — `self.card_appearance_source.clear();`
 
@@ -1467,7 +1469,10 @@ void rb_clear_card_movement_tracking(GameState *g) {
          :2024 `self.cards_activated_this_turn.clear();`
               「このターン中に…」 is a per-turn history; left uncleared, an
               activation from a previous turn keeps satisfying PL!-pb2-010-P＋
-              and PL!-pb2-040-L forever. (NO C FIELD — see the table above.)
+              and PL!-pb2-040-L forever. (The field landed later at
+              rabuka.h cards_activated_this_turn / n_cards_activated_this_turn;
+              this clear was not added with it, so the AH ledger kept the
+              previous turn's activations across the rollover.)
          :2027 `self.cards_paid_cost_this_turn.clear();`
               Same turnover for PL!-pb2-021-N: 「コストを支払う」 is a per-turn
               event, and a cost paid on a previous turn must not keep firing
@@ -1477,9 +1482,13 @@ void rb_clear_card_movement_tracking(GameState *g) {
               Opponent-cause watcher dedupe is turn-scoped: a given move can
               arm a marked watcher once, and the set resets with the movement
               data. */
+    g->n_cards_activated_this_turn = 0;
     g->n_cards_paid_cost_this_turn = 0;
     g->n_turn_area_movements = 0;
     g->mods.n_opp_cause_fired_keys = 0;
+    /* modifiers.rs:3468 `self.clear_baton_touch_tracking();` — the round-scoped
+       baton-touch history turns over only here, not at each Active phase. */
+    rb_clear_baton_touch_tracking(g);
 }
 
 /* ── revealed-pool provenance (Rust RevealedCardMeta.reveal_type) ───────────

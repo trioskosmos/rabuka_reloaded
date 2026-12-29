@@ -640,74 +640,27 @@ g->active = g->first_attacker;
         if(g->p[0].success.n>=RB_VICTORY_CARD_COUNT && g->p[1].success.n>=RB_VICTORY_CARD_COUNT) g->winner=2;
         if(g->winner!=-1){ g->phase=RB_PHASE_DONE; return; }
         g->turn++;
-        /* Mirror engine/src/turn/phases.rs:309 — the last statement of the
-           victory / turn-rollover arm of advance_phase:
+        /* Mirror engine/src/turn/phases.rs:773 (the turn-rollover arm of
+           advance_phase):
 
                game_state.clear_card_movement_tracking();
 
-           Rust's clear_card_movement_tracking (modifiers.rs:1920-1942) is what
-           turns the whole 「このターン中に…」 family over, and its appearance
-           half is exactly the two lists this block left alone:
-           `self.cards_appeared_this_turn.clear();`  (:1923) and
-           `self.card_appearance_source.clear();`    (:1937).
-           rb_clear_card_appearance_tracking is the C fold of precisely that
-           pair, so calling it here is the same clear at the same point.
-
-           The call was MISSING, which left every turn-scoped appearance fact
-           alive across the rollover: the hand-rolled memset below cleared
-           moved_this_turn and the debut counters, but never
-           cards_appeared_this_turn or card_appearance_source.
-
-           That was invisible while rb_record_card_appearance had no callers;
-           it became a real, silent, cross-turn leak the moment the play choke
-           point started recording debuts. A 「このターン中に登場した場合」 gate
-           stayed satisfiable from the turn the card debuted, forever, and —
-           because rb_get_card_appearance_source takes the FIRST match — a
-           控え室から登場 gate could never again be answered by a genuinely
-           different later debut.
-
-           NOTE: this rollover is DUPLICATED in the C. The other one lives in
-           rb_end_turn (engine.c:1510-1528) and already made this exact call;
-           the tests reach THIS one.
-
-           FAITHFULNESS NOTE for the rabuka.h owner: Rust's single call here
-           also drops cards_activated_this_turn, turn_movements and
-           mods.opp_cause_fired_keys. The C's single fold of all four is
-           rb_clear_card_movement_tracking (modifiers.c:548), which ALSO drops
-           n_batch_movements — so calling THAT here would be the exact Rust
-           line. It has no prototype in include/rabuka.h, hence the narrower
-           call. See the field-addition request in the handover report. */
-        rb_clear_card_appearance_tracking(g);
-        /* The OTHER THREE fields Rust's single `clear_card_movement_tracking`
-           call drops, so `phases.rs:309` is now fully ported at this site.
-           `rb_clear_card_movement_tracking` (modifiers.c:932) does clear all
-           three -- but it ALSO zeroes `n_batch_movements`, which Rust does not
-           do here: `batch_movements` is per-ABILITY state that Rust turns over
-           in `clear_effect_tracking` (mod.rs:978-984) and only there. Calling
-           the broad function from the rollover would clear it a turn early, so
-           the three field clears are written out instead. That is why this is
-           not BLOCKED-ON `include/rabuka.h` after all: the prototype
-           (`void rb_clear_card_movement_tracking(GameState *g);`, to sit beside
-           `rb_clear_card_appearance_tracking` at rabuka.h:2842) is still worth
-           landing, but nothing here waits for it.
-
-             modifiers.rs:2027  cards_paid_cost_this_turn.clear()
-                 「コストを支払う」 is per-turn; uncleared, a cost paid on turn N
-                 keeps firing PL!S-bp3-021-N on turn N+1, forever.
-             modifiers.rs:2038  turn_area_movements.clear()
-             modifiers.rs:2041  mods.opp_cause_fired_keys.clear()
-                 The opponent-cause watcher dedupe is turn-scoped by Rust's own
-                 comment: "a given move can arm a marked watcher once, and the
-                 set resets with the movement data". This clear is the lifetime
-                 of the live dedupe set (game_state_abilities.c's
-                 rb_opp_cause_fired_{contains,add} on this field), replacing
-                 the former per-(GameState*, turn) side table. */
-        g->n_cards_paid_cost_this_turn = 0;
-        g->n_turn_area_movements = 0;
-        g->mods.n_opp_cause_fired_keys = 0;
-        /* Clear per-turn temporal-condition tracking (mirrors GameState reset of
-            moved_this_turn / debut_count_this_turn / position_change_occurred_this_turn). */
-        rb_moved_this_turn_clear(g);
+           Rust's clear_card_movement_tracking (modifiers.rs:3439-3472) is the
+           single reset that turns the whole 「このターン中に…」 family over:
+           moved_this_turn, turn_movements, cards_appeared_this_turn,
+           cards_activated_this_turn, cards_paid_cost_this_turn,
+           card_appearance_source, baton-touch tracking and
+           mods.opp_cause_fired_keys.  The C fold is
+           rb_clear_card_movement_tracking (modifiers.c), which now matches that
+           field set exactly — it no longer zeroes batch_movements (Rust clears
+           that in clear_effect_tracking only).  Hand-writing the individual
+           clears here had already drifted: cards_activated_this_turn and
+           turn_movements were never dropped, so the AH ledger carried the
+           previous turn's activations across the rollover. */
+        rb_clear_card_movement_tracking(g);
+        /* Clear per-turn temporal-condition tracking (debut_count_this_turn /
+           position_change_occurred_this_turn are not part of Rust's
+           clear_card_movement_tracking). */
         g->debut_count_this_turn[0]=g->debut_count_this_turn[1]=0;
         g->position_change_occurred_this_turn=0;
         /* Clear stage_arrived tracking (mirrors rb_turn's reset of baton arrival-ban).

@@ -98,6 +98,64 @@ static char last_a[TR2_LINE] = "(initial)";
 static char last_xspec[TR2_LINE] = "";
 static int last_c_ok = 1;
 static int verbose_flag = 0;
+/* ── Hidden-ledger comparison mask (RB_TR2_COMPARE) ──────────────────────
+ * The hidden ledgers (TM/CL/RC/WI/AI/SN/TE/AH/AP/AS/RA/LS/PC/TS/RS/YC/DR/
+ * RM/RV/SU/ME/SH) are imported on SYNC and compared on S-block equality when
+ * their bit is set. The ledgers whose C bookkeeping matches Rust across the
+ * whole corpus (measured 2026-12-30 on traces_id1, 5,741 traces: 5,563 PASS /
+ * 178 DIVERGED with zero new diffs) are ON BY DEFAULT so any regression in
+ * them fails the parity gate:
+ *     RC WI AI AP AS DR AH SH YC
+ * RB_TR2_COMPARE adds more prefixes on top of that default (comma-separated,
+ * or "all" for every ledger); RB_TR2_COMPARE=none restores the historical
+ * all-hidden baseline. */
+enum {
+    TR2_HID_TM = 1u << 0,  TR2_HID_CL = 1u << 1,  TR2_HID_TE = 1u << 2,
+    TR2_HID_WI = 1u << 3,  TR2_HID_RC = 1u << 4,  TR2_HID_AI = 1u << 5,
+    TR2_HID_SN = 1u << 6,  TR2_HID_AH = 1u << 7,  TR2_HID_AP = 1u << 8,
+    TR2_HID_AS = 1u << 9,  TR2_HID_RA = 1u << 10, TR2_HID_LS = 1u << 11,
+    TR2_HID_PC = 1u << 12, TR2_HID_TS = 1u << 13, TR2_HID_RS = 1u << 14,
+    TR2_HID_YC = 1u << 15, TR2_HID_DR = 1u << 16, TR2_HID_RM = 1u << 17,
+    TR2_HID_RV = 1u << 18, TR2_HID_SU = 1u << 19, TR2_HID_ME = 1u << 20,
+    TR2_HID_SH = 1u << 21,
+};
+#define TR2_HID_COUNT 22
+static const char *const tr2_hid_names[TR2_HID_COUNT] = {
+    "TM", "CL", "TE", "WI", "RC", "AI", "SN", "AH", "AP", "AS", "RA",
+    "LS", "PC", "TS", "RS", "YC", "DR", "RM", "RV", "SU", "ME", "SH"
+};
+/* Clean ledgers — compared by default (see the header comment). */
+#define TR2_HID_CLEAN_DEFAULT \
+    (TR2_HID_RC | TR2_HID_WI | TR2_HID_AI | TR2_HID_AP | TR2_HID_AS | \
+     TR2_HID_DR | TR2_HID_AH | TR2_HID_SH | TR2_HID_YC)
+static unsigned tr2_compare_mask = TR2_HID_CLEAN_DEFAULT;
+
+static unsigned tr2_hid_bit_of(const char *src) {
+    if (!src || !src[0] || !src[1] || src[2] != ' ') return 0;
+    for (int i = 0; i < TR2_HID_COUNT; i++)
+        if (src[0] == tr2_hid_names[i][0] && src[1] == tr2_hid_names[i][1])
+            return 1u << i;
+    return 0;
+}
+
+static void tr2_compare_mask_init(void) {
+    const char *e = getenv("RB_TR2_COMPARE");
+    if (!e || !*e) return;
+    if (!strcmp(e, "none")) { tr2_compare_mask = 0; return; }
+    if (!strcmp(e, "all")) { tr2_compare_mask = (1u << TR2_HID_COUNT) - 1u; return; }
+    char buf[256];
+    snprintf(buf, sizeof buf, "%s", e);
+    for (char *t = strtok(buf, ","); t; t = strtok(NULL, ",")) {
+        while (*t == ' ') t++;
+        for (int i = 0; i < TR2_HID_COUNT; i++) {
+            if (t[0] == tr2_hid_names[i][0] && t[1] == tr2_hid_names[i][1] &&
+                (t[2] == 0 || t[2] == ' ')) {
+                tr2_compare_mask |= 1u << i;
+                break;
+            }
+        }
+    }
+}
 /* C392 / R0 cross-check: trace ab_idx is the card's LOCAL declared ability index
  * (0..rb_card_num_abilities-1), never a rust_id, global_aidx, or unique_abilities
  * index. Non-fatal diagnostic on stderr so canonical stdout is untouched and
@@ -246,9 +304,10 @@ static void import_cl_line(GameState *g, const char *tag, const char *s) {
 
 /* ---- Trace-v3 hidden-ledger import helpers ------------------------------
  * Rust emits these on every canonical block; C imports them authoritatively
- * on SYNC/RESYNC (clearing its own copy first) and excludes them from S-block
- * equality in normalize_line. All card ids are rust_ids mapped through
- * c_of_rust, which pass 1 (Z/ST/U/REV) has already populated. */
+ * on SYNC/RESYNC (clearing its own copy first). normalize_line excludes the
+ * prefixes whose bit is clear in tr2_compare_mask; the verified-clean ledgers
+ * are ON by default (see TR2_HID_CLEAN_DEFAULT). All card ids are rust_ids
+ * mapped through c_of_rust, which pass 1 (Z/ST/U/REV) has already populated. */
 static int tr_rid_to_cid(int rid) {
     if (rid < 0 || rid >= TR2_MAX_RUST_ID) return -1;
     int cid = c_of_rust[rid];
@@ -1143,6 +1202,30 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
         p2_no_excess_save = g->p2_live_success_no_excess;
     }
     int n_snap_before = g->n_snapshots;
+    /* Hidden mod state the M lines cannot reconstruct: heart_override (a
+       set-type effect), heart_copy, heart_multiplier(+amt) and the recolour
+       list. Rust's fixture SYNC never rebuilds GameState, so these survive it;
+       test_game_new() would wipe them. Measured on
+       live_each_time_victory_road_late_test::no_live_success_no_trigger: the
+       live_start SelectHeartColor override on PL!-bp3-012-N was dropped at the
+       fixture SYNC that pokes stage_hearts, so C's SH ledger lost heart01:1.
+       Detach the pointers so rb_mods_free() does not release them. */
+    RbSparseI16 sv_heart_copy = g->mods.heart_copy;
+    RbSparseI16 sv_heart_mult = g->mods.heart_multiplier;
+    RbSparseI16 sv_heart_mult_amt = g->mods.heart_multiplier_amt;
+    RbSparseI16 sv_heart_ovr_color = g->mods.heart_color_override;
+    RbSparseI16 sv_heart_ovr_count = g->mods.heart_override_count;
+    RbHeartRecolour *sv_recolour = g->mods.recolour;
+    int sv_n_recolour = g->mods.n_recolour;
+    int sv_cap_recolour = g->mods.cap_recolour;
+    memset(&g->mods.heart_copy, 0, sizeof g->mods.heart_copy);
+    memset(&g->mods.heart_multiplier, 0, sizeof g->mods.heart_multiplier);
+    memset(&g->mods.heart_multiplier_amt, 0, sizeof g->mods.heart_multiplier_amt);
+    memset(&g->mods.heart_color_override, 0, sizeof g->mods.heart_color_override);
+    memset(&g->mods.heart_override_count, 0, sizeof g->mods.heart_override_count);
+    g->mods.recolour = NULL;
+    g->mods.n_recolour = 0;
+    g->mods.cap_recolour = 0;
     rb_mods_free(&g->mods);
     rb_si16_free(&g->live_pre_score[0]);
     rb_si16_free(&g->live_pre_score[1]);
@@ -1200,6 +1283,15 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
         n_inv_save = 0;
         cap_inv_save = 0;
     }
+    /* Re-attach the hidden mod state detached above (fresh, zeroed mods). */
+    g->mods.heart_copy = sv_heart_copy;
+    g->mods.heart_multiplier = sv_heart_mult;
+    g->mods.heart_multiplier_amt = sv_heart_mult_amt;
+    g->mods.heart_color_override = sv_heart_ovr_color;
+    g->mods.heart_override_count = sv_heart_ovr_count;
+    g->mods.recolour = sv_recolour;
+    g->mods.n_recolour = sv_n_recolour;
+    g->mods.cap_recolour = sv_cap_recolour;
     if (getenv("RB_LIVE_TRACE"))
         fprintf(stderr, "[LOAD_BLOCK] n_snap %d -> %d\n", n_snap_before, g->n_snapshots);
     import_block_lines(tg, lines, n, st, &sv);
@@ -1256,27 +1348,12 @@ static void apply_delta_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
 
 /* Strip @rust_id suffixes from Z/ST/U/REV tokens, and (optionally) drop PD/PF lines. */
 static void normalize_line(const char *src, char *dst, size_t cap, int drop_pd) {
-    /* TM carries Rust's hidden turn-movement ledger for fixture SYNC import
-       (load_block pass 2). C's `moved_this_turn` bitset does not yet match
-       Rust's `cards_moved_this_turn` event log on every action, so comparing
-       TM on action blocks would turn a pure bookkeeping difference into a
-       false state divergence. Imported, but excluded from S-block equality. */
-    if (!strncmp(src, "TM ", 3)) { dst[0] = 0; return; }
-    /* CL carries Rust's hidden constant-ownership ledgers for SYNC import
-       (import_cl_line). C's ledger shapes are not 1:1 with Rust's, so CL is
-       excluded from S-block equality just like TM. */
-    if (!strncmp(src, "CL ", 3)) { dst[0] = 0; return; }
-    /* AH/AP/PC carry hidden turn-scoped per-card histories (imported in
-       load_block pass 2), excluded from S-block equality like TM/CL. */
-    if (!strncmp(src, "AH ", 3) || !strncmp(src, "AP ", 3) ||
-        !strncmp(src, "AS ", 3) || !strncmp(src, "RA ", 3) || !strncmp(src, "LS ", 3) || !strncmp(src, "PC ", 3) || !strncmp(src, "TS ", 3) ||
-        !strncmp(src, "RS ", 3) || !strncmp(src, "YC ", 3) ||
-        !strncmp(src, "DR ", 3) || !strncmp(src, "RM ", 3) ||
-        !strncmp(src, "RV ", 3) || !strncmp(src, "SU ", 3) ||
-        !strncmp(src, "RC ", 3) || !strncmp(src, "WI ", 3) ||
-        !strncmp(src, "AI ", 3) || !strncmp(src, "SN ", 3) ||
-        !strncmp(src, "TE ", 3) || !strncmp(src, "ME ", 3) ||
-        !strncmp(src, "SH ", 3)) { dst[0] = 0; return; }
+    /* Hidden ledgers are excluded from S-block equality unless enabled via
+       RB_TR2_COMPARE (see tr2_compare_mask_init). Imported on SYNC, but C's
+       bookkeeping is not yet 1:1 with Rust's for most of them; enabling a
+       prefix compares C's own emission (dump_hidden_lines) against Rust's. */
+    unsigned hb = tr2_hid_bit_of(src);
+    if (hb && !(tr2_compare_mask & hb)) { dst[0] = 0; return; }
     if (drop_pd && (!strncmp(src, "PD", 2) || !strncmp(src, "PF", 2))) { dst[0] = 0; return; }
     size_t w = 0;
     int is_zone = (!strncmp(src, "Z ", 2) || !strncmp(src, "ST ", 3) ||
@@ -1332,6 +1409,346 @@ static int prompt_matches_live(TestGame *tg, char **blk, int nb) {
     char live[256];
     tr2_pd_body(tg, live, sizeof live);
     return strcmp(live, exp_pd) == 0;
+}
+
+/* ── Hidden-ledger emitters (RB_TR2_COMPARE) ─────────────────────────────
+ * Each emitter mirrors the corresponding Rust canonical_lines_of branch
+ * exactly (field order, separators, "-" when empty, presence condition), so
+ * the normalized strings compare 1:1. Only emitted for prefixes enabled in
+ * tr2_compare_mask; the default sweep emits none of them, keeping the
+ * historical baseline byte-identical. TE/RV/RS/ME/X are not emitted yet:
+ * C does not retain the original Rust descriptor for them (see the blind
+ * spot register in docs/TRACE_V2_RECOMPUTE_AND_PRUNING.md). */
+
+static int tr2_emit_rid_csv(const int *cids, int n, char *out, size_t cap) {
+    int rids[256], nr = 0;
+    for (int i = 0; i < n && nr < 256; i++) {
+        int cid = cids[i];
+        int rid = (cid >= 0 && cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
+        if (rid >= 0) rids[nr++] = rid;
+    }
+    qsort(rids, (size_t)nr, sizeof rids[0], cmp_int);
+    int u = 0;
+    for (int i = 0; i < nr; i++)
+        if (i == 0 || rids[i] != rids[i - 1]) rids[u++] = rids[i];
+    int w = 0;
+    for (int i = 0; i < u; i++)
+        w += snprintf(out + w, (w < (int)cap) ? cap - (size_t)w : 0,
+                      "%s%d", i ? "," : "", rids[i]);
+    return u;
+}
+
+static const char *tr2_trigger_canonical(const char *wire) {
+    if (!wire) return "";
+    if (!strcmp(wire, RB_TSTR_ACTIVATION)) return "activation";
+    if (!strcmp(wire, RB_TSTR_AUTO)) return "auto";
+    if (!strcmp(wire, RB_TSTR_CONSTANT)) return "constant";
+    if (!strcmp(wire, RB_TSTR_DEBUT)) return "debut";
+    if (!strcmp(wire, RB_TSTR_LIVE_START)) return "live_start";
+    if (!strcmp(wire, RB_TSTR_LIVE_SUCCESS)) return "live_success";
+    return wire;
+}
+
+static const char *tr2_rbzone_name(int z) {
+    switch (z) {
+        case RB_ZONE_HAND: return "hand";
+        case RB_ZONE_DECK: return "deck";
+        case RB_ZONE_STAGE: return "stage";
+        case RB_ZONE_DISCARD: return "discard";
+        case RB_ZONE_ENERGY: return "energy";
+        case RB_ZONE_LIVE: return "live_card_zone";
+        case RB_ZONE_SUCCESS: return "success_live_zone";
+        case RB_ZONE_RESOLUTION: return "resolution";
+        default: return "";
+    }
+}
+
+static int tr2_append_csv(char *dst, size_t cap, int w, const int *v, int n) {
+    for (int i = 0; i < n; i++)
+        w += snprintf(dst + w, (w < (int)cap) ? cap - (size_t)w : 0,
+                      "%s%d", i ? "," : "", v[i]);
+    return w;
+}
+
+typedef struct {
+    char (*ent)[48];
+    int ne;
+    int per_color;
+} Tr2ClCtx;
+
+static void tr2_cl_visit(int key, int16_t val, void *vp) {
+    Tr2ClCtx *c = (Tr2ClCtx *)vp;
+    if (!val || c->ne >= 512) return;
+    int cid = c->per_color ? key / 8 : key;
+    int col = c->per_color ? key % 8 : 0;
+    int rid = (cid >= 0 && cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
+    if (rid < 0) return;
+    if (c->per_color)
+        snprintf(c->ent[c->ne], sizeof c->ent[0], "%d:%d:%d", rid, col, val);
+    else
+        snprintf(c->ent[c->ne], sizeof c->ent[0], "%d:%d", rid, val);
+    c->ne++;
+}
+
+static void tr2_emit_cl_tag(const RbSparseI16 *m, const char *tag, int per_color,
+                            char out[][TR2_LINE], int *np, int max_out) {
+    if (*np >= max_out) return;
+    static char ent[512][48];
+    Tr2ClCtx ctx = { ent, 0, per_color };
+    rb_si16_foreach(m, tr2_cl_visit, &ctx);
+    if (ctx.ne == 0) return;
+    qsort(ent, (size_t)ctx.ne, sizeof ent[0], cmp_str);
+    int w = snprintf(out[*np], TR2_LINE, "CL %s ", tag);
+    for (int i = 0; i < ctx.ne && w < TR2_LINE; i++)
+        w += snprintf(out[*np] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0,
+                      "%s%s", i ? "," : "", ent[i]);
+    (*np)++;
+}
+
+static int dump_hidden_lines(TestGame *tg, char out[][TR2_LINE], int n, int max_out) {
+    GameState *g = &tg->state;
+    unsigned mask = tr2_compare_mask;
+    if (!mask) return n;
+
+    /* CL — constant-ownership ledgers (X has no C counterpart). */
+    if (mask & TR2_HID_CL) {
+        tr2_emit_cl_tag(&g->mods.constant_blade, "B", 0, out, &n, max_out);
+        tr2_emit_cl_tag(&g->mods.constant_cost, "C", 0, out, &n, max_out);
+        tr2_emit_cl_tag(&g->mods.constant_score, "S", 0, out, &n, max_out);
+        tr2_emit_cl_tag(&g->mods.success_zone_blade_bonuses, "ZB", 0, out, &n, max_out);
+        tr2_emit_cl_tag(&g->mods.success_zone_score_bonuses, "ZS", 0, out, &n, max_out);
+        tr2_emit_cl_tag(&g->mods.constant_heart, "H", 1, out, &n, max_out);
+        tr2_emit_cl_tag(&g->mods.success_zone_heart_bonuses, "ZH", 1, out, &n, max_out);
+        tr2_emit_cl_tag(&g->mods.constant_need_heart, "N", 1, out, &n, max_out);
+        if (n < max_out && (g->mods.p1_constant_total_score_bonus != 0 ||
+                            g->mods.p2_constant_total_score_bonus != 0))
+            snprintf(out[n++], TR2_LINE, "CL T %d %d",
+                     g->mods.p1_constant_total_score_bonus,
+                     g->mods.p2_constant_total_score_bonus);
+        if (n < max_out && (g->mods.p1_success_zone_score_ref_bonus != 0 ||
+                            g->mods.p2_success_zone_score_ref_bonus != 0))
+            snprintf(out[n++], TR2_LINE, "CL R %d %d",
+                     g->mods.p1_success_zone_score_ref_bonus,
+                     g->mods.p2_success_zone_score_ref_bonus);
+    }
+    /* RC — standing heart-recolour conversions. */
+    if ((mask & TR2_HID_RC) && n < max_out) {
+        RbMods *m = &g->mods;
+        if (m->n_recolour <= 0) {
+            snprintf(out[n++], TR2_LINE, "RC -");
+        } else {
+            int w = snprintf(out[n], TR2_LINE, "RC ");
+            for (int i = 0; i < m->n_recolour && i < 64 && w < TR2_LINE; i++) {
+                RbHeartRecolour *c = &m->recolour[i];
+                int rid = (c->card_id >= 0 && c->card_id < RB_MAX_CARD_IDS)
+                              ? rust_of_c[c->card_id] : -1;
+                w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0,
+                              "%s%d:%d:%d", i ? ";" : "", rid, c->dest, c->n_src);
+                for (int j = 0; j < c->n_src && w < TR2_LINE; j++)
+                    w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0,
+                                  ":%d:%d:%d", c->src[j].color, c->src[j].snap,
+                                  c->src[j].shifted);
+            }
+            n++;
+        }
+    }
+    /* WI — wait-immunity members, triggered (T) and constant (C). */
+    if ((mask & TR2_HID_WI) && n < max_out) {
+        int ids[128], own[128];
+        int cnt = rb_rules_wait_immune_save(g, ids, own, 128);
+        for (int half = 0; half < 2 && n < max_out; half++) {
+            int w = snprintf(out[n], TR2_LINE, "WI %s ", half ? "C" : "T");
+            int first = 1;
+            for (int i = 0; i < cnt; i++) {
+                int is_const = (own[i] & 0x100) != 0;
+                if (is_const != half) continue;
+                int rid = (ids[i] >= 0 && ids[i] < RB_MAX_CARD_IDS) ? rust_of_c[ids[i]] : -1;
+                if (rid < 0) continue;
+                w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0,
+                              "%s%d:%d", first ? "" : ",", rid, own[i] & 0xFF);
+                first = 0;
+            }
+            if (first) snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0, "-");
+            n++;
+        }
+    }
+    /* AI — ability invalidations. */
+    if ((mask & TR2_HID_AI) && n < max_out) {
+        if (g->n_ability_invalidations <= 0) {
+            snprintf(out[n++], TR2_LINE, "AI -");
+        } else {
+            int w = snprintf(out[n], TR2_LINE, "AI ");
+            for (int i = 0; i < g->n_ability_invalidations && w < TR2_LINE; i++) {
+                RbAbilityInvalidation *e = &g->ability_invalidations[i];
+                int rid = (e->card_id >= 0 && e->card_id < RB_MAX_CARD_IDS)
+                              ? rust_of_c[e->card_id] : -1;
+                w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0,
+                              "%s%d:%s:%s:%d", i ? ";" : "", rid,
+                              tr2_trigger_canonical(e->trigger), e->duration,
+                              e->created_turn);
+            }
+            n++;
+        }
+    }
+    /* SN — performance snapshots. */
+    if ((mask & TR2_HID_SN) && n < max_out) {
+        if (g->n_snapshots <= 0) {
+            snprintf(out[n++], TR2_LINE, "SN -");
+        } else {
+            int w = snprintf(out[n], TR2_LINE, "SN ");
+            for (int i = 0; i < g->n_snapshots && w < TR2_LINE; i++) {
+                RbLiveSnapshot *sn = &g->snapshots[i];
+                w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0,
+                              "%s%d:%d:", i ? ";" : "", (int)sn->player, (int)sn->turn);
+                int th[8], su[8];
+                for (int c = 0; c < 8; c++) {
+                    th[c] = sn->total_hearts[c];
+                    su[c] = sn->surplus_per_color[c];
+                }
+                w = tr2_append_csv(out[n], TR2_LINE, w, th, 8);
+                w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0, ":");
+                w = tr2_append_csv(out[n], TR2_LINE, w, su, 8);
+                w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0,
+                              ":%d:%d:%d:%d", (int)sn->total_score, (int)sn->success,
+                              (int)sn->note_icons, (int)sn->n_lives);
+                for (int l = 0; l < sn->n_lives && w < TR2_LINE; l++) {
+                    int cid = sn->lives[l];
+                    int lrid = (cid >= 0 && cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
+                    int req[8], fill[8];
+                    for (int c = 0; c < 8; c++) {
+                        req[c] = sn->live_required[l][c];
+                        fill[c] = sn->live_filled[l][c];
+                    }
+                    w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0,
+                                  ":%d:%d:%d:", lrid, (int)sn->live_score_detail[l],
+                                  (int)sn->live_passed[l]);
+                    w = tr2_append_csv(out[n], TR2_LINE, w, req, 8);
+                    w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0, ":");
+                    w = tr2_append_csv(out[n], TR2_LINE, w, fill, 8);
+                }
+            }
+            n++;
+        }
+    }
+    /* AH/AP/PC — turn-scoped per-card histories (sorted unique rids). */
+    if ((mask & TR2_HID_AH) && n < max_out && g->n_cards_activated_this_turn > 0) {
+        char buf[TR2_LINE];
+        int tmp[256];
+        int nt = g->n_cards_activated_this_turn;
+        if (nt > 256) nt = 256;
+        for (int i = 0; i < nt; i++) tmp[i] = g->cards_activated_this_turn[i];
+        if (tr2_emit_rid_csv(tmp, nt, buf, sizeof buf) > 0) {
+            snprintf(out[n], TR2_LINE, "AH %.*s", TR2_LINE - 4, buf);
+            n++;
+        }
+    }
+    if ((mask & TR2_HID_AP) && n < max_out && g->n_cards_appeared_this_turn > 0) {
+        char buf[TR2_LINE];
+        if (tr2_emit_rid_csv(g->cards_appeared_this_turn, g->n_cards_appeared_this_turn,
+                             buf, sizeof buf) > 0) {
+            snprintf(out[n], TR2_LINE, "AP %.*s", TR2_LINE - 4, buf);
+            n++;
+        }
+    }
+    if ((mask & TR2_HID_PC) && n < max_out && g->n_cards_paid_cost_this_turn > 0) {
+        char buf[TR2_LINE];
+        if (tr2_emit_rid_csv(g->cards_paid_cost_this_turn, g->n_cards_paid_cost_this_turn,
+                             buf, sizeof buf) > 0) {
+            snprintf(out[n], TR2_LINE, "PC %.*s", TR2_LINE - 4, buf);
+            n++;
+        }
+    }
+    /* AS — appearance provenance (order preserved, first per card). */
+    if ((mask & TR2_HID_AS) && n < max_out && g->n_card_appearance_source > 0) {
+        int w = snprintf(out[n], TR2_LINE, "AS ");
+        for (int i = 0; i < g->n_card_appearance_source && w < TR2_LINE; i++) {
+            int cid = g->card_appearance_source_card[i];
+            int rid = (cid >= 0 && cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
+            w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0,
+                          "%s%d:%s", i ? "," : "", rid,
+                          tr2_rbzone_name(g->card_appearance_source_zone[i]));
+        }
+        n++;
+    }
+    /* RA — recently-appeared batch (sorted unique rids). */
+    if ((mask & TR2_HID_RA) && n < max_out && g->n_recently_appeared > 0) {
+        char buf[TR2_LINE];
+        if (tr2_emit_rid_csv(g->recently_appeared, g->n_recently_appeared, buf, sizeof buf) > 0) {
+            snprintf(out[n], TR2_LINE, "RA %.*s", TR2_LINE - 4, buf);
+            n++;
+        }
+    }
+    /* LS — live-success result flags. */
+    if ((mask & TR2_HID_LS) && n < max_out &&
+        (g->opponent_live_success_this_turn || g->live_success[0] ||
+         g->p1_live_success_no_excess || g->live_success[1] ||
+         g->p2_live_success_no_excess)) {
+        snprintf(out[n++], TR2_LINE, "LS %d %d %d %d %d",
+                 g->opponent_live_success_this_turn ? 1 : 0,
+                 g->live_success[0] ? 1 : 0,
+                 g->p1_live_success_no_excess ? 1 : 0,
+                 g->live_success[1] ? 1 : 0,
+                 g->p2_live_success_no_excess ? 1 : 0);
+    }
+    /* TS — turn-scoped attributed state-change rows (sorted strings). */
+    if ((mask & TR2_HID_TS) && n < max_out && g->n_turn_state_changes > 0) {
+        static char rows[64][48];
+        int nr = 0;
+        for (int i = 0; i < g->n_turn_state_changes && nr < 64; i++) {
+            int scid = g->turn_state_changes[i][0];
+            int tcid = g->turn_state_changes[i][1];
+            int srid = (scid >= 0 && scid < RB_MAX_CARD_IDS) ? rust_of_c[scid] : -1;
+            int trid = (tcid >= 0 && tcid < RB_MAX_CARD_IDS) ? rust_of_c[tcid] : -1;
+            int fc = g->turn_state_changes[i][2];
+            int tc = g->turn_state_changes[i][3];
+            snprintf(rows[nr], sizeof rows[0], "%d:%d:%c:%c", srid, trid,
+                     fc ? fc : 'o', tc ? tc : 'o');
+            nr++;
+        }
+        qsort(rows, (size_t)nr, sizeof rows[0], cmp_str);
+        int w = snprintf(out[n], TR2_LINE, "TS ");
+        for (int i = 0; i < nr && w < TR2_LINE; i++)
+            w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0,
+                          "%s%s", i ? "," : "", rows[i]);
+        n++;
+    }
+    /* YC — yell flag. */
+    if ((mask & TR2_HID_YC) && n < max_out && g->yell_occurred)
+        snprintf(out[n++], TR2_LINE, "YC 1");
+    /* DR — deck-refreshed flags. */
+    if ((mask & TR2_HID_DR) && n < max_out &&
+        (g->p[0].deck_refreshed_this_turn || g->p[1].deck_refreshed_this_turn))
+        snprintf(out[n++], TR2_LINE, "DR %d %d",
+                 g->p[0].deck_refreshed_this_turn ? 1 : 0,
+                 g->p[1].deck_refreshed_this_turn ? 1 : 0);
+    /* RM — recently-moved batch (order preserved). */
+    if ((mask & TR2_HID_RM) && n < max_out && g->n_recently_moved > 0) {
+        int w = snprintf(out[n], TR2_LINE, "RM ");
+        for (int i = 0; i < g->n_recently_moved && w < TR2_LINE; i++) {
+            int cid = g->recently_moved[i];
+            int rid = (cid >= 0 && cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
+            w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0,
+                          "%s%d", i ? "," : "", rid);
+        }
+        n++;
+    }
+    /* SU — live-surplus flags. */
+    if ((mask & TR2_HID_SU) && n < max_out &&
+        (g->live_surplus_ready_this_turn || g->self_live_surplus_count != 0 ||
+         g->opponent_live_surplus_count != 0))
+        snprintf(out[n++], TR2_LINE, "SU %d %d %d",
+                 g->live_surplus_ready_this_turn ? 1 : 0,
+                 g->self_live_surplus_count, g->opponent_live_surplus_count);
+    /* SH — pre-computed stage hearts. */
+    if (mask & TR2_HID_SH) {
+        for (int pl = 0; pl < 2 && n < max_out; pl++) {
+            if (!g->stage_hearts_valid[pl]) continue;
+            int w = snprintf(out[n], TR2_LINE, "SH %d ", pl + 1);
+            w = tr2_append_csv(out[n], TR2_LINE, w, g->stage_hearts[pl], 8);
+            n++;
+        }
+    }
+    return n;
 }
 
 static int dump_live_lines(TestGame *tg, char out[][TR2_LINE], int max_out) {
@@ -1512,6 +1929,7 @@ static int dump_live_lines(TestGame *tg, char out[][TR2_LINE], int max_out) {
             n++;
         }
     }
+    n = dump_hidden_lines(tg, out, n, max_out);
     return n;
 }
 
@@ -1976,24 +2394,26 @@ static int compare_s_block(TestGame *tg, char **exp, int n_exp, int is_sync,
     else if (since_action) st->actions_fail++;
     else st->idle_bad++;
 
-    int budget = verbose_flag ? 50 : 8;
+    int budget = verbose_flag ? 50 : 12;
     if ((st->diffs_printed < TR2_MAX_DIFF_PER_FILE || verbose_flag) && budget > 0) {
         printf("DIFF\t%s\t%s block (exp_lines=%d got_lines=%d) after %s\n",
                st->path, is_sync ? "SYNC round-trip FAIL" : "state MISMATCH", ne, na, last_a);
+        /* Print the SET difference of the two sorted line arrays (expected
+           only / got only), not positional pairs: one extra line shifts every
+           later pair and makes unrelated lines look like they disagree. */
         int shown = 0;
-        int i = (first_diff >= 0) ? (first_diff - 3) : 0;
-        if (i < 0) i = 0;
-        for (; i < m && shown < budget; i++) {
-            if (strcmp(exp_norm[i], act_norm[i])) {
-                printf("DIFF\t%s\t  expected: %s\nDIFF\t%s\t  got:      %s\n", st->path, exp_norm[i], st->path, act_norm[i]);
-                shown++;
+        int i = 0, j = 0;
+        while ((i < ne || j < na) && shown < budget) {
+            int c = (i < ne && j < na) ? strcmp(exp_norm[i], act_norm[j])
+                                       : (i < ne ? -1 : 1);
+            if (c == 0) { i++; j++; continue; }
+            if (c < 0) {
+                printf("DIFF\t%s\t  expected only: %s\n", st->path, exp_norm[i]);
+                i++;
+            } else {
+                printf("DIFF\t%s\t  got only:      %s\n", st->path, act_norm[j]);
+                j++;
             }
-        }
-        /* Also show the tail excess when one side has extra lines. */
-        int mx = (ne > na) ? ne : na;
-        for (int k = m; k < mx && shown < budget; k++) {
-            if (k < ne) printf("DIFF\t%s\t  expected only: %s\n", st->path, exp_norm[k]);
-            else printf("DIFF\t%s\t  got only:      %s\n", st->path, act_norm[k]);
             shown++;
         }
         st->diffs_printed += shown + 1;
@@ -2234,6 +2654,7 @@ static void run_trace_file(const char *path, int resync) {
 
 int main(int argc, char **argv) {
     if (getenv("RB_ABILITY_DEBUG")) rb_ability_debug_set(1);
+    tr2_compare_mask_init();
     int resync = 1;
     const char *manifest = NULL;
     const char *data_dir = NULL;

@@ -4678,6 +4678,12 @@ int  rb_batch_has_effect_energy_placement(const GameState *g);
 void rb_record_card_appearance(GameState *g, int card_id, int source);
 int  rb_has_card_appeared_this_turn(GameState *g, int card_id);
 void rb_clear_card_appearance_tracking(GameState *g);
+/* Full turn-rollover reset: Rust GameState::clear_card_movement_tracking
+   (modifiers.rs:3439-3472) called from phases.rs:773. Clears moved_this_turn,
+   turn_movements, cards_appeared_this_turn, cards_activated_this_turn,
+   cards_paid_cost_this_turn, card_appearance_source, baton-touch tracking and
+   mods.opp_cause_fired_keys. Defined in modifiers.c. */
+void rb_clear_card_movement_tracking(GameState *g);
 /* First recorded source zone for `card_id` (Rust get_card_appearance_source,
    which finds the FIRST match and does not dedupe on push). Returns 0 and
    leaves *out untouched when the card has no recorded source. */
