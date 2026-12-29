@@ -2032,6 +2032,17 @@ static int find_gained_activation_index(const GameState *g, int pl, int card_id)
         if (!rb_resolve_card_ability_at(g, card_id,
                                         RB_GAINED_ABILITY_INDEX_BASE + i, &ab))
             continue;
+        /* Rust turn/actions/mod.rs:429-441 (find_gained_activation, Q311):
+           each gained copy carries its OWN ターン1回 budget keyed by
+           (card_id, GAINED_ABILITY_INDEX_BASE + i, turn_number). Without this
+           gate the single copy under 葉月恋 ran on every activation of the
+           turn, while two distinct copies would still have shared one slot. */
+        if (ab.use_limit > 0 &&
+            rb_use_count(&g->queue, card_id,
+                         RB_GAINED_ABILITY_INDEX_BASE + i, g->turn) >= ab.use_limit) {
+            rb_free_ability(&ab);
+            continue;
+        }
         int is_activate = rb_ability_has_trigger(&ab, RB_TK_ACTIVATION);
         rb_free_ability(&ab);   /* the deep copy is ours; this probe does not keep it */
         if (is_activate) return i;
@@ -2123,6 +2134,17 @@ int rb_activate_card_ex(GameState *g, int pl, int card_id, int ability_index) {
            index past GAINED_ABILITY_INDEX_BASE selects exactly that gained slot. */
         if (ability_index >= RB_GAINED_ABILITY_INDEX_BASE &&
             gidx != ability_index - RB_GAINED_ABILITY_INDEX_BASE) gidx = -1;
+        if (rb_ability_debug_enabled()) {
+            Ability probe;
+            int ok = gidx >= 0 && rb_resolve_card_ability_at(
+                g, card_id, RB_GAINED_ABILITY_INDEX_BASE + gidx, &probe);
+            fprintf(stderr, "[GAIN_ACT] card=%d req=%d gidx=%d n_gained=%d limit=%d uses=%d\n",
+                    card_id, ability_index, gidx, rb_card_num_gained_abilities(g, card_id),
+                    ok ? probe.use_limit : -1,
+                    ok ? rb_use_count(&g->queue, card_id,
+                                      RB_GAINED_ABILITY_INDEX_BASE + gidx, g->turn) : -1);
+            if (ok) rb_free_ability(&probe);
+        }
         if (gidx >= 0) {
             Ability gab;
             if (rb_resolve_card_ability_at(g, card_id,

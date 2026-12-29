@@ -465,6 +465,7 @@ int rb_ability_gain_from_source_core(GameState *g, int actor,
     if (!g || !effect) return 0;
     int target_card = g->activating_card >= 0 ? g->activating_card : host_cid;
     if (target_card < 0) return 0;
+    int before = rb_card_num_gained_abilities(g, target_card);
     while (rb_card_num_gained_abilities(g, target_card) > 0)
         rb_remove_gained_ability(g, target_card, 0);
 
@@ -503,6 +504,10 @@ int rb_ability_gain_from_source_core(GameState *g, int actor,
             rb_free_ability(&source);
         }
     }
+    if (rb_ability_debug_enabled())
+        fprintf(stderr, "[GAIN_SRC] target=%d owner=%d area=%d before=%d copied=%d after=%d\n",
+                target_card, owner, area, before, copied,
+                rb_card_num_gained_abilities(g, target_card));
     return copied;
 }
 
