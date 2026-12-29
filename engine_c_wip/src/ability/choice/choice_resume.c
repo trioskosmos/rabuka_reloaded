@@ -116,16 +116,22 @@ extern void rb_batch_end_cleanup(GameState *g);
    pending_actions holds owned deep clones independent of keepalive trees. */
 
 /* Rust stage_discard.rs:677 / choice/mod.rs:263-274 vs select_card.rs:651-664.
-   An empty answer to a skippable SelectCard in discard/waitroom goes through
-   finalize_choice -> resume_pending_actions, so a sequential's remaining steps
-   still run: Ruby PL!S-pb2-018-P＋ "recover up to 2 own CYaRon! lives, then
-   opponent's" must still offer the opponent's prompt when the first is declined.
-   Hand, looked_at, revealed_cards and energy prompts keep the existing
-   drop-the-tail behavior (handle_hand_selection / handle_general_skip). */
+   An empty answer to a skippable SelectCard in discard/waitroom OR a
+   looked_at (look_and_select) pool goes through finalize_choice ->
+   resume_pending_actions, so a sequential's remaining steps still run:
+   Ruby PL!S-pb2-018-P＋ "recover up to 2 own CYaRon! lives, then
+   opponent's" must still offer the opponent's prompt when the first is
+   declined, and PL!N-bp3-028-L's look-1/keep-or-discard followed by
+   "reveal deck top, score +1 if live" must still reveal on a skip.
+   Rust handle_looked_at_selection (select_card.rs:1150-1290) never calls
+   take_pending_actions on an empty answer; only handle_hand_selection
+   (:655-665) and handle_general_skip (result_handlers.rs:98) do. Hand,
+   revealed_cards and energy prompts keep the drop-the-tail behavior. */
 static int choice_empty_select_cards_drops_tail(const RbChoice *ch)
 {
     if (!ch || !ch->allow_skip) return 0;
-    if (ch->zone[0] && strcmp(ch->zone, "discard") && strcmp(ch->zone, "waitroom"))
+    if (ch->zone[0] && strcmp(ch->zone, "discard") &&
+        strcmp(ch->zone, "waitroom") && strcmp(ch->zone, "looked_at"))
         return 1;
     if (choice_target_kind(ch->target) == RB_CTK_OPPONENT) return 1;
     return 0;
