@@ -1852,8 +1852,6 @@ typedef struct RbResolverCarried {
 } RbResolverCarried;
 
 typedef struct RbResolverLook {
-    char filter_group[32];
-    int filter_heart;
     int look_owner;
     AbilityEffect *after_look;
 } RbResolverLook;

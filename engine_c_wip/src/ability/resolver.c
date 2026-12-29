@@ -475,24 +475,21 @@ void rb_resolver_set_after_look(GameState *g, AbilityEffect *e) {
     RbResolverState *r = rb_cur_resolver(g);
     if (r) r->look.after_look = e;
 }
+/* The prompt filter is owned by RbChoice (the pending prompt), not duplicated
+   on the resolver. */
 const char *rb_resolver_filter_group(const GameState *g) {
-    RbResolverState *r = rb_cur_resolver((GameState *)g);
-    return r ? r->look.filter_group : "";
+    return g ? rb_cstr(g->queue.pending.filter_group) : "";
 }
 void rb_resolver_set_filter_group(GameState *g, const char *group) {
-    RbResolverState *r = rb_cur_resolver(g);
-    if (!r) return;
-    r->look.filter_group[0] = '\0';
-    if (group && *group)
-        snprintf(r->look.filter_group, sizeof(r->look.filter_group), "%s", group);
+    if (g) rb_choice_set_str(&g->queue.pending.filter_group, group);
 }
 int rb_resolver_filter_heart(const GameState *g) {
     RbResolverState *r = rb_cur_resolver((GameState *)g);
-    return r ? r->look.filter_heart : -1;
+    (void)r;
+    return g ? g->queue.pending.filter_heart : -1;
 }
 void rb_resolver_set_filter_heart(GameState *g, int heart) {
-    RbResolverState *r = rb_cur_resolver(g);
-    if (r) r->look.filter_heart = heart;
+    if (g) g->queue.pending.filter_heart = heart;
 }
 void rb_resolver_look_reset(GameState *g) {
     RbResolverState *r = rb_cur_resolver(g);
