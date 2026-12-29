@@ -1368,6 +1368,44 @@ int rb_is_loop_detected(const GameState *g) {
     return g ? g->loop_detected : 0;
 }
 
+/* Rule 12-1 (loop_detect.rs:52-102): three identical states at the same action
+ * boundary open a Stop/Continue protocol offered to the non-active seat. */
+void rb_record_action_boundary(GameState *g, int action_type) {
+    if (!g) return;
+    if (g->loop_last_action != action_type) {
+        g->n_game_state_history = 0;
+        g->pending_loop_protocol = 0;
+        g->loop_detected = 0;
+        g->loop_last_action = action_type;
+    }
+    if (g->pending_loop_protocol) return;
+    uint64_t h = rb_generate_state_hash(g);
+    int rep = 0;
+    for (int i = 0; i < g->n_game_state_history; i++)
+        if (g->game_state_history[i] == h) rep++;
+    int cap = (int)(sizeof(g->game_state_history) / sizeof(g->game_state_history[0]));
+    if (g->n_game_state_history < cap)
+        g->game_state_history[g->n_game_state_history++] = h;
+    /* Rust counts occurrences AFTER pushing the new hash (>= 3). */
+    if (rep + 1 < 3) return;
+    g->pending_loop_protocol = 1;
+    g->loop_detected = 1;
+    rb_emit_choice(g, g->active ^ 1, RB_CHOICE_SELECT_TARGET, NULL, NULL, 0, 0, "rule_12_1");
+    g->queue.state = RB_QUEUE_AWAITING_CHOICE;
+}
+
+void rb_resolve_loop_protocol(GameState *g, int continue_loop) {
+    if (!g || !g->pending_loop_protocol) return;
+    g->pending_loop_protocol = 0;
+    rb_clear_pending_choice(g);
+    if (!continue_loop) {
+        g->winner = 2;   /* GameResult::Draw */
+        return;
+    }
+    g->n_game_state_history = 0;
+    g->loop_detected = 0;
+}
+
 /* ── Replacement effects ────────────────────────────────────────────── */
 
 void rb_add_replacement_effect(GameState *g, int card_id, int player_id,

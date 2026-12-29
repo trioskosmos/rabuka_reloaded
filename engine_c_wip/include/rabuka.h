@@ -3485,6 +3485,10 @@ typedef struct GameState {
        auto scan deferred its drain behind an in-flight answer prompt, so the
        answer tail can run the one complete_and_scan that Rust runs. APPENDED. */
     uint8_t  debut_scan_deferred;
+    /* Rule 12-1 permanent-loop protocol (Rust loop_last_action /
+       pending_loop_protocol). APPENDED. */
+    int      loop_last_action;
+    int      pending_loop_protocol;
 } GameState;
 
 /* Packed access to GameState.state_change_from/to (1 bit per card). The
@@ -3921,6 +3925,10 @@ void rb_check_invalid_resolution_zone(GameState *g);
 /* Rule 12.1: an infinite loop; 12.1.1.2 forbids repeating the loop action and
    12.1.1.3 ends the game in a draw when it cannot be stopped. */
 int  rb_check_permanent_loop(GameState *g);
+/* Rule 12-1 loop protocol: record an action boundary (Rust
+   GameState::record_action_boundary) and resolve the Stop/Continue offer. */
+void rb_record_action_boundary(GameState *g, int action_type);
+void rb_resolve_loop_protocol(GameState *g, int continue_loop);
 /* Rule 10.2: refresh -- the waitroom is shuffled under the main deck when the
    deck is empty (10.2.2.1), even mid-effect (10.2.1). */
 /* QA Q53/Q85/Q86/Q100/Q101/Q104/Q122: look/mill/draw procedures continue across

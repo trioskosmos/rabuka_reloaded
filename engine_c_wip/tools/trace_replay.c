@@ -525,8 +525,37 @@ static void import_te_line(GameState *g, const char *s, Tr2Stats *st) {
     }
 }
 
+/* Hidden C-side history saved across a full SYNC reset. A delta SYNC (Rust's
+ * open prompt matches C's live prompt) uses a zeroed ImportSaved and leaves
+ * the paused ability queue / choice untouched. */
+typedef struct {
+    int preserve_live_history;
+    int sn_skip;
+    int n_temp_save;
+    int n_use_save;
+    int use_turn_save;
+    int *use_rid, *use_abidx, *use_cnt;
+    int n_wi;
+    int wi_ids[64], wi_owner[64];
+} ImportSaved;
+
 static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
-                       int preserve_live_history) {
+                       int preserve_live_history);
+
+/* Import a canonical state block into the CURRENT GameState (no reset). */
+static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
+                               const ImportSaved *sv) {
+    int preserve_live_history = sv->preserve_live_history;
+    int sn_skip = sv->sn_skip;
+    int n_temp_save = sv->n_temp_save;
+    int n_use_save = sv->n_use_save;
+    int use_turn_save = sv->use_turn_save;
+    int *use_rid = sv->use_rid, *use_abidx = sv->use_abidx, *use_cnt = sv->use_cnt;
+    int n_wi = sv->n_wi;
+    int wi_ids[64], wi_owner[64];
+    memcpy(wi_ids, sv->wi_ids, sizeof wi_ids);
+    memcpy(wi_owner, sv->wi_owner, sizeof wi_owner);
+    GameState *g = &tg->state;
     /* Full per-state reset (including ability queue, choice routing, mods and
      * rules side tables) WITHOUT touching the monotonic card-copy pool: all
      * rust_id -> C id assignments stay valid and distinct.
@@ -546,157 +575,6 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
      * (e.g. Kanon's 登場 silencing 米女メイ's ライブ開始時, then stage_energy()
      * emitting SYNC at LiveCardSetSecondAttacker) would be lost and the silenced
      * ability would fire. Preserve the invalidation ledger across the import. */
-    RbAbilityInvalidation *inv_save_ptr = tg->state.ability_invalidations;
-    int n_inv_save = tg->state.n_ability_invalidations;
-    int cap_inv_save = tg->state.cap_ability_invalidations;
-    /* Wait immunity (Rust GameState::wait_immune_members) lives in rules.c's
-     * file-static RbRulesState on the C side; test_game_new() would wipe an
-     * immunity C recorded in an earlier traced action before a fixture SYNC.
-     * Save and restore it alongside ability_invalidations. */
-    int wi_ids[64], wi_owner[64];
-    int n_wi = rb_rules_wait_immune_save(&tg->state, wi_ids, wi_owner, 64);
-    /* The card-copy pool is monotonic across load_block(): a SYNC re-import
-     * gives the same rust_id a NEW C id. Translate to rust_id before the reset
-     * and back to the new C id afterwards, so immunity survives on the right
-     * card instance rather than a stale C slot. */
-    for (int i = 0; i < n_wi; i++) {
-        int cid = wi_ids[i];
-        wi_ids[i] = (cid >= 0 && cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
-    }
-    /* Hidden live history that Rust keeps across fixture SYNCs. All card ids
-       inside snapshots are C ids from the monotonic pool, so they stay valid
-       across load_block's state reset. */
-    RbLiveSnapshot *snap_save = tg->state.snapshots;
-    int n_snap_save = tg->state.n_snapshots, cap_snap_save = tg->state.cap_snapshots;
-    int stage_hearts_save[2][8], stage_hearts_valid_save[2];
-    int live_success_save[2], live_score_save[2], live_pre_valid_save[2];
-    RbSparseI16 live_pre_score_save[2] = {{0}, {0}};
-    int live_surplus_ready_save, live_victory_stage_save, live_victory_pending_save;
-    int live_batch_mode_save, p1_live_won_save, p2_live_won_save;
-    int p1_no_excess_save, p2_no_excess_save;
-    RbPerfNeedHeartMod *perf_nhm_ptr_save = tg->state.perf_need_heart_union.e;
-    int perf_nhm_n_save = tg->state.perf_need_heart_union.n;
-    int perf_nhm_cap_save = tg->state.perf_need_heart_union.cap;
-    /* TemporaryEffect ledger (Rust GameState::temporary_effects) also survives
-       fixture SYNCs. Wiping it here silently dropped live_end grants registered
-       before the SYNC (e.g. 鬼塚夏美's live-start blade/heart grant), so the
-       live-end expiry had no revert arm and the M lines lingered into Active.
-       Card ids come from the process-global monotonic copy pool, so they stay
-       valid across test_game_new() just like the snapshot card ids above. */
-    RbTempEffect *temp_save_ptr = tg->state.temp_effects;
-    int n_temp_save = preserve_live_history ? tg->state.n_temp_effects : 0;
-    int cap_temp_save = tg->state.cap_temp_effects;
-    /* Turn-limited ability use ledger (Rust GameState::turn_limited_abilities_used,
-       keyed by (rust_card_id, ability_index, turn_number)). C keeps it in
-       g->queue.use_keys/use_counts (see rb_use_key: (card_id << 16) | abidx)
-       with use_turn as the turn number. Rust's fixture SYNCs (e.g. the
-       set_energy_active poke in a turn-limit test) never rebuild GameState, so
-       an already-spent ターン1回 use must survive the import; test_game_new()
-       otherwise zeroes g->queue and lets the second activation fire. Translate
-       C card ids to rust ids before the reset and back to the new C ids below. */
-    int n_use_save = 0, use_turn_save = tg->state.queue.use_turn;
-    int *use_rid = NULL, *use_abidx = NULL, *use_cnt = NULL;
-    if (preserve_live_history && tg->state.queue.n_uses > 0) {
-        use_rid = (int *)malloc((size_t)tg->state.queue.n_uses * sizeof(int));
-        use_abidx = (int *)malloc((size_t)tg->state.queue.n_uses * sizeof(int));
-        use_cnt = (int *)malloc((size_t)tg->state.queue.n_uses * sizeof(int));
-    }
-    if (preserve_live_history && use_rid && use_abidx && use_cnt) {
-        for (int i = 0; i < tg->state.queue.n_uses; i++) {
-            int cid = tg->state.queue.use_keys[i] >> 16;
-            int abidx = tg->state.queue.use_keys[i] & 0xFFFF;
-            if (cid < 0 || cid >= RB_MAX_CARD_IDS) continue;
-            int rid = rust_of_c[cid];
-            if (rid < 0 || rid >= TR2_MAX_RUST_ID) continue;
-            use_rid[n_use_save] = rid;
-            use_abidx[n_use_save] = abidx;
-            use_cnt[n_use_save] = tg->state.queue.use_counts[i];
-            n_use_save++;
-        }
-    }
-    if (preserve_live_history) {
-        memcpy(stage_hearts_save, tg->state.stage_hearts, sizeof stage_hearts_save);
-        memcpy(stage_hearts_valid_save, tg->state.stage_hearts_valid, sizeof stage_hearts_valid_save);
-        memcpy(live_success_save, tg->state.live_success, sizeof live_success_save);
-        memcpy(live_score_save, tg->state.live_score, sizeof live_score_save);
-        memcpy(live_pre_valid_save, tg->state.live_pre_valid, sizeof live_pre_valid_save);
-        rb_si16_copy(&live_pre_score_save[0], &tg->state.live_pre_score[0]);
-        rb_si16_copy(&live_pre_score_save[1], &tg->state.live_pre_score[1]);
-        live_surplus_ready_save = tg->state.live_surplus_ready_this_turn;
-        live_victory_stage_save = tg->state.live_victory_stage;
-        live_victory_pending_save = tg->state.live_victory_pending;
-        live_batch_mode_save = tg->state.live_batch_mode;
-        p1_live_won_save = tg->state.p1_live_won;
-        p2_live_won_save = tg->state.p2_live_won;
-        p1_no_excess_save = tg->state.p1_live_success_no_excess;
-        p2_no_excess_save = tg->state.p2_live_success_no_excess;
-    }
-    int n_snap_before = tg->state.n_snapshots;
-    /* The sparse modifier/pre-score tables own heap arrays, and the queue /
-       inline resolver own dynamic selection and condition-cache storage;
-       release all old allocations before test_game_new's memset orphans them.
-       Saved live history above is an independent deep copy. */
-    rb_mods_free(&tg->state.mods);
-    rb_si16_free(&tg->state.live_pre_score[0]);
-    rb_si16_free(&tg->state.live_pre_score[1]);
-    rb_queue_clear(&tg->state.queue);
-    rb_resolver_state_free(&tg->state.inline_resolver);
-    rb_selected_cards_free(&tg->state);
-    rb_gained_store_free(&tg->state);
-    rb_delayed_gained_free(&tg->state);
-    rb_detached_trees_clear(&tg->state);
-    if (!preserve_live_history) {
-        rb_temp_effects_free(&tg->state);
-        rb_ability_invalidations_free(&tg->state);
-        rb_perf_need_heart_union_free(&tg->state);
-        temp_save_ptr = NULL;
-        n_temp_save = 0;
-        cap_temp_save = 0;
-        cap_inv_save = 0;
-        perf_nhm_ptr_save = NULL;
-        perf_nhm_n_save = 0;
-        perf_nhm_cap_save = 0;
-    }
-    test_game_new(tg);
-    GameState *g = &tg->state;
-    if (preserve_live_history) {
-        g->temp_effects = temp_save_ptr;
-        g->n_temp_effects = n_temp_save;
-        g->cap_temp_effects = cap_temp_save;
-        g->ability_invalidations = inv_save_ptr;
-        g->n_ability_invalidations = n_inv_save;
-        g->cap_ability_invalidations = cap_inv_save;
-        g->perf_need_heart_union.e = perf_nhm_ptr_save;
-        g->perf_need_heart_union.n = perf_nhm_n_save;
-        g->perf_need_heart_union.cap = perf_nhm_cap_save;
-        g->snapshots = snap_save;
-        g->n_snapshots = n_snap_save;
-        g->cap_snapshots = cap_snap_save;
-        memcpy(g->stage_hearts, stage_hearts_save, sizeof stage_hearts_save);
-        memcpy(g->stage_hearts_valid, stage_hearts_valid_save, sizeof stage_hearts_valid_save);
-        memcpy(g->live_success, live_success_save, sizeof live_success_save);
-        memcpy(g->live_score, live_score_save, sizeof live_score_save);
-        memcpy(g->live_pre_valid, live_pre_valid_save, sizeof live_pre_valid_save);
-        rb_si16_copy(&g->live_pre_score[0], &live_pre_score_save[0]);
-        rb_si16_copy(&g->live_pre_score[1], &live_pre_score_save[1]);
-        rb_si16_free(&live_pre_score_save[0]);
-        rb_si16_free(&live_pre_score_save[1]);
-        g->live_surplus_ready_this_turn = live_surplus_ready_save;
-        g->live_victory_stage = live_victory_stage_save;
-        g->live_victory_pending = live_victory_pending_save;
-        g->live_batch_mode = live_batch_mode_save;
-        g->p1_live_won = p1_live_won_save;
-        g->p2_live_won = p2_live_won_save;
-        g->p1_live_success_no_excess = p1_no_excess_save;
-        g->p2_live_success_no_excess = p2_no_excess_save;
-    }
-    if (getenv("RB_LIVE_TRACE"))
-        fprintf(stderr, "[LOAD_BLOCK] n_snap %d -> %d\n", n_snap_before, g->n_snapshots);
-    if (!preserve_live_history) {
-        inv_save_ptr = NULL;
-        n_inv_save = 0;
-        cap_inv_save = 0;
-    }
     for (int i = 0; i < n; i++) {
         char buf[TR2_LINE];
         snprintf(buf, sizeof buf, "%s", lines[i]);
@@ -795,7 +673,6 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
      * and M lines carry absolute totals). */
     int wi_imp_ids[128], wi_imp_owner[128], n_wi_imp = 0;
     int wi_from_block = 0, ai_seen = 0, sn_seen = 0, te_seen = 0;
-    int sn_skip = preserve_live_history ? n_snap_save : 0;
     /* Rust's `M heart` lines are EFFECTIVE totals per colour:
        get_heart_modifier adds the Heart00 (index 0) wildcard bucket to every
        non-zero colour query. Importing those totals verbatim doubled the
@@ -1171,7 +1048,6 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
                               use_cnt[i]);
         }
     }
-    free(use_rid); free(use_abidx); free(use_cnt);
     /* Restore wait immunity AFTER the canonical block has been imported, so
      * the staged-member check sees the block's actual stage layout. A trace-v3
      * block carries the authoritative WI lines; the saved C copy is only the
@@ -1188,6 +1064,189 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
     /* Hidden constant-ownership ledgers (`CL` lines) were imported above.
      * No heuristic seeding from committed M totals: that cannot distinguish
      * constant-owned modifiers from live_end/one-shot grants. */
+}
+
+/* Full per-state reset + canonical import. Rust fixture pokes emit SYNC but
+ * never rebuild GameState, so hidden C history that Rust keeps (snapshots,
+ * temp effects, invalidations, wait immunity, turn-limited uses) is saved and
+ * restored across the reset. */
+static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
+                       int preserve_live_history) {
+    ImportSaved sv;
+    memset(&sv, 0, sizeof sv);
+    sv.preserve_live_history = preserve_live_history;
+    GameState *g = &tg->state;
+    RbAbilityInvalidation *inv_save_ptr = g->ability_invalidations;
+    int n_inv_save = g->n_ability_invalidations;
+    int cap_inv_save = g->cap_ability_invalidations;
+    sv.n_wi = rb_rules_wait_immune_save(g, sv.wi_ids, sv.wi_owner, 64);
+    /* The card-copy pool is monotonic across load_block(): translate to rust_id
+     * before the reset and back to the new C id afterwards. */
+    for (int i = 0; i < sv.n_wi; i++) {
+        int cid = sv.wi_ids[i];
+        sv.wi_ids[i] = (cid >= 0 && cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
+    }
+    RbLiveSnapshot *snap_save = g->snapshots;
+    int n_snap_save = g->n_snapshots, cap_snap_save = g->cap_snapshots;
+    sv.sn_skip = preserve_live_history ? n_snap_save : 0;
+    int stage_hearts_save[2][8], stage_hearts_valid_save[2];
+    int live_success_save[2], live_score_save[2], live_pre_valid_save[2];
+    RbSparseI16 live_pre_score_save[2] = {{0}, {0}};
+    int live_surplus_ready_save, live_victory_stage_save, live_victory_pending_save;
+    int live_batch_mode_save, p1_live_won_save, p2_live_won_save;
+    int p1_no_excess_save, p2_no_excess_save;
+    RbPerfNeedHeartMod *perf_nhm_ptr_save = g->perf_need_heart_union.e;
+    int perf_nhm_n_save = g->perf_need_heart_union.n;
+    int perf_nhm_cap_save = g->perf_need_heart_union.cap;
+    RbTempEffect *temp_save_ptr = g->temp_effects;
+    sv.n_temp_save = preserve_live_history ? g->n_temp_effects : 0;
+    int cap_temp_save = g->cap_temp_effects;
+    sv.use_turn_save = g->queue.use_turn;
+    if (preserve_live_history && g->queue.n_uses > 0) {
+        sv.use_rid = (int *)malloc((size_t)g->queue.n_uses * sizeof(int));
+        sv.use_abidx = (int *)malloc((size_t)g->queue.n_uses * sizeof(int));
+        sv.use_cnt = (int *)malloc((size_t)g->queue.n_uses * sizeof(int));
+        if (sv.use_rid && sv.use_abidx && sv.use_cnt) {
+            for (int i = 0; i < g->queue.n_uses; i++) {
+                int cid = g->queue.use_keys[i] >> 16;
+                int abidx = g->queue.use_keys[i] & 0xFFFF;
+                if (cid < 0 || cid >= RB_MAX_CARD_IDS) continue;
+                int rid = rust_of_c[cid];
+                if (rid < 0 || rid >= TR2_MAX_RUST_ID) continue;
+                sv.use_rid[sv.n_use_save] = rid;
+                sv.use_abidx[sv.n_use_save] = abidx;
+                sv.use_cnt[sv.n_use_save] = g->queue.use_counts[i];
+                sv.n_use_save++;
+            }
+        }
+    }
+    if (preserve_live_history) {
+        memcpy(stage_hearts_save, g->stage_hearts, sizeof stage_hearts_save);
+        memcpy(stage_hearts_valid_save, g->stage_hearts_valid, sizeof stage_hearts_valid_save);
+        memcpy(live_success_save, g->live_success, sizeof live_success_save);
+        memcpy(live_score_save, g->live_score, sizeof live_score_save);
+        memcpy(live_pre_valid_save, g->live_pre_valid, sizeof live_pre_valid_save);
+        rb_si16_copy(&live_pre_score_save[0], &g->live_pre_score[0]);
+        rb_si16_copy(&live_pre_score_save[1], &g->live_pre_score[1]);
+        live_surplus_ready_save = g->live_surplus_ready_this_turn;
+        live_victory_stage_save = g->live_victory_stage;
+        live_victory_pending_save = g->live_victory_pending;
+        live_batch_mode_save = g->live_batch_mode;
+        p1_live_won_save = g->p1_live_won;
+        p2_live_won_save = g->p2_live_won;
+        p1_no_excess_save = g->p1_live_success_no_excess;
+        p2_no_excess_save = g->p2_live_success_no_excess;
+    }
+    int n_snap_before = g->n_snapshots;
+    rb_mods_free(&g->mods);
+    rb_si16_free(&g->live_pre_score[0]);
+    rb_si16_free(&g->live_pre_score[1]);
+    rb_queue_clear(&g->queue);
+    rb_resolver_state_free(&g->inline_resolver);
+    rb_selected_cards_free(g);
+    rb_gained_store_free(g);
+    rb_delayed_gained_free(g);
+    rb_detached_trees_clear(g);
+    if (!preserve_live_history) {
+        rb_temp_effects_free(g);
+        rb_ability_invalidations_free(g);
+        rb_perf_need_heart_union_free(g);
+        temp_save_ptr = NULL;
+        cap_temp_save = 0;
+        cap_inv_save = 0;
+        perf_nhm_ptr_save = NULL;
+        perf_nhm_n_save = 0;
+        perf_nhm_cap_save = 0;
+    }
+    test_game_new(tg);
+    g = &tg->state;
+    if (preserve_live_history) {
+        g->temp_effects = temp_save_ptr;
+        g->n_temp_effects = sv.n_temp_save;
+        g->cap_temp_effects = cap_temp_save;
+        g->ability_invalidations = inv_save_ptr;
+        g->n_ability_invalidations = n_inv_save;
+        g->cap_ability_invalidations = cap_inv_save;
+        g->perf_need_heart_union.e = perf_nhm_ptr_save;
+        g->perf_need_heart_union.n = perf_nhm_n_save;
+        g->perf_need_heart_union.cap = perf_nhm_cap_save;
+        g->snapshots = snap_save;
+        g->n_snapshots = n_snap_save;
+        g->cap_snapshots = cap_snap_save;
+        memcpy(g->stage_hearts, stage_hearts_save, sizeof stage_hearts_save);
+        memcpy(g->stage_hearts_valid, stage_hearts_valid_save, sizeof stage_hearts_valid_save);
+        memcpy(g->live_success, live_success_save, sizeof live_success_save);
+        memcpy(g->live_score, live_score_save, sizeof live_score_save);
+        memcpy(g->live_pre_valid, live_pre_valid_save, sizeof live_pre_valid_save);
+        rb_si16_copy(&g->live_pre_score[0], &live_pre_score_save[0]);
+        rb_si16_copy(&g->live_pre_score[1], &live_pre_score_save[1]);
+        rb_si16_free(&live_pre_score_save[0]);
+        rb_si16_free(&live_pre_score_save[1]);
+        g->live_surplus_ready_this_turn = live_surplus_ready_save;
+        g->live_victory_stage = live_victory_stage_save;
+        g->live_victory_pending = live_victory_pending_save;
+        g->live_batch_mode = live_batch_mode_save;
+        g->p1_live_won = p1_live_won_save;
+        g->p2_live_won = p2_live_won_save;
+        g->p1_live_success_no_excess = p1_no_excess_save;
+        g->p2_live_success_no_excess = p2_no_excess_save;
+    } else {
+        inv_save_ptr = NULL;
+        n_inv_save = 0;
+        cap_inv_save = 0;
+    }
+    if (getenv("RB_LIVE_TRACE"))
+        fprintf(stderr, "[LOAD_BLOCK] n_snap %d -> %d\n", n_snap_before, g->n_snapshots);
+    import_block_lines(tg, lines, n, st, &sv);
+    free(sv.use_rid); free(sv.use_abidx); free(sv.use_cnt);
+}
+
+/* Delta SYNC: a fixture mutated observable state while C's paused ability
+ * context matches Rust's open prompt. Re-import only the canonical-owned
+ * fields so the pending choice / queue / resolver survive the mutation. */
+static void apply_delta_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
+    GameState *g = &tg->state;
+    rb_mods_free(&g->mods);
+    rb_mods_init(&g->mods);
+    static const char *zn[7] = {"hand", "deck", "waitroom", "live", "success", "energy", "energy_deck"};
+    for (int pl = 0; pl < 2; pl++) {
+        for (int z = 0; z < 7; z++) {
+            RbBag *b = zone_bag(g, pl, zn[z]);
+            if (b) b->n = 0;
+        }
+        for (int a = 0; a < RB_STAGE_SIZE; a++) {
+            g->p[pl].stage[a] = RB_EMPTY_SLOT;
+            g->p[pl].stage_wait[a] = 0;
+            g->p[pl].under_cards[a].n = 0;
+        }
+        g->p[pl].energy_active = 0;
+        g->p[pl].deck_refreshed_this_turn = 0;
+    }
+    g->n_revealed = 0;
+    g->n_snapshots = 0;
+    g->n_ability_invalidations = 0;
+    g->n_temp_effects = 0;
+    g->n_turn_movements = 0;
+    g->n_batch_movements = 0;
+    g->n_turn_area_movements = 0;
+    g->last_energy_placed_by_effect = 0;
+    g->last_energy_placed_by_player = -1;
+    g->n_turn_state_changes = 0;
+    g->n_recently_state_changed = 0;
+    g->n_cards_activated_this_turn = 0;
+    g->n_cards_appeared_this_turn = 0;
+    g->n_cards_paid_cost_this_turn = 0;
+    g->n_recently_appeared = 0;
+    g->n_card_appearance_source = 0;
+    g->position_change_occurred_this_turn = 0;
+    g->yell_occurred = 0;
+    memset(g->stage_hearts, 0, sizeof g->stage_hearts);
+    memset(g->stage_hearts_valid, 0, sizeof g->stage_hearts_valid);
+    memset(g->live_success, 0, sizeof g->live_success);
+    memset(g->live_score, 0, sizeof g->live_score);
+    ImportSaved sv;
+    memset(&sv, 0, sizeof sv);
+    import_block_lines(tg, lines, n, st, &sv);
 }
 
 /* Strip @rust_id suffixes from Z/ST/U/REV tokens, and (optionally) drop PD/PF lines. */
@@ -1241,6 +1300,10 @@ static int cmp_int(const void *a, const void *b) {
 /* Canonical PD body matching Rust's choice_type() + pending_choice_count()
  * (engine/tests/helpers/choices.rs) via R4's exact 7-variant RbChoiceVariant. */
 static void tr2_pd_body(TestGame *tg, char *live, size_t cap) {
+    if (tg->state.pending_loop_protocol) {
+        snprintf(live, cap, "Unknown:0");
+        return;
+    }
     if (!rb_has_pending_choice(&tg->state)) {
         snprintf(live, cap, "none");
         return;
@@ -1671,10 +1734,16 @@ static void exec_a(TestGame *tg, const char *line, int *handled) {
         int idx[64];
         int n = parse_int_csv(csv, idx, 64);
         int has_sel = strcmp(sel, "-") != 0;
-        RbChoiceResult cr;
-        rb_build_choice_result(rb_get_pending_choice(g), has_sel,
-                               has_sel ? atoi(sel) : 0, idx, n, &cr);
-        last_c_ok = (rb_provide_choice_result(g, &cr) >= 0) ? 1 : 0;
+        if (g->pending_loop_protocol) {
+            /* Rule 12-1 protocol: 0 = Stop (draw), 1 = Continue. */
+            rb_resolve_loop_protocol(g, has_sel ? atoi(sel) : 0);
+            last_c_ok = 1;
+        } else {
+            RbChoiceResult cr;
+            rb_build_choice_result(rb_get_pending_choice(g), has_sel,
+                                   has_sel ? atoi(sel) : 0, idx, n, &cr);
+            last_c_ok = (rb_provide_choice_result(g, &cr) >= 0) ? 1 : 0;
+        }
     } else if (!strcmp(tok[1], "trigger_auto_idx")) {
         /* Rust: direct GameState::trigger_auto_ability (test fixture calls not
            wrapped in a TestGame action). Tokens:
@@ -1757,6 +1826,11 @@ static void exec_a(TestGame *tg, const char *line, int *handled) {
         g->p1_live_won = atoi(tok[2]) != 0;
         g->p2_live_won = atoi(tok[3]) != 0;
         rb_move_live_to_success_and_handle_wins(g);
+    } else if (!strcmp(tok[1], "record_boundary")) {
+        if (nt < 3) { *handled = 0; return; }
+        rb_record_action_boundary(g, atoi(tok[2]));
+    } else if (!strcmp(tok[1], "advance_phase")) {
+        rb_advance_phase(g);
     } else if (!strcmp(tok[1], "drain")) {
         /* Mirror Rust drain_auto_ability_choices: while SelectAutoAbility,
          * answer Skip. */
@@ -2025,7 +2099,16 @@ static void run_trace_file(const char *path, int resync) {
                 if (*t && *t != '#') blk[nb++] = (char *)t;
             }
             if (sync_next_block) {
-                load_block(&tg, blk, nb, &st, 1);
+                /* A fixture that pokes state while a prompt is open emits SYNC
+                 * before the answer. If C's live prompt already matches Rust's,
+                 * import the canonical state as a delta so the paused ability
+                 * queue/choice/resolver survive the mutation; the following
+                 * action block still verifies C's answer against Rust. */
+                if (rb_has_pending_choice(&tg.state) && prompt_matches_live(&tg, blk, nb)) {
+                    apply_delta_block(&tg, blk, nb, &st);
+                } else {
+                    load_block(&tg, blk, nb, &st, 1);
+                }
                 compare_s_block(&tg, blk, nb, 1, 0, &st);
                 prompt_missing = !prompt_matches_live(&tg, blk, nb);
                 if (getenv("RB_LIVE_TRACE")) {

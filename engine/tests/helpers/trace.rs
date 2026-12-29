@@ -135,10 +135,17 @@ impl Trace {
 
     pub fn flush(&self) {
         if let Some(p) = &self.path {
-            let lines = self.buf.borrow().join("\n");
-            if lines.is_empty() {
-                return;
-            }
+            /* Differential replay verifies C engine transitions (`A ...` /
+             * `R recalc`). Pure Rust unit tests that never reach an engine
+             * action emit only SYNC + S fixture snapshots with zero ops;
+             * writing those files produced vacuous SETUP_ONLY traces. */
+            let lines = {
+                let buf = self.buf.borrow();
+                if !buf.iter().any(|l| l.starts_with("A ") || l == "R recalc") {
+                    return;
+                }
+                buf.join("\n")
+            };
             use std::io::Write;
             // One block per write, serialised process-wide. Tests that run
             // TestGames on UNNAMED worker threads (corpus_smoke_test's

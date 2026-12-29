@@ -498,6 +498,30 @@ pub fn trace_direct_scan_enter(
     Some(DirectMainActionGuard { state })
 }
 
+/// Emit `A record_boundary <action_ordinal>` around a direct
+/// `GameState::record_action_boundary` call (Rule 12-1 loop protocol).
+#[inline]
+#[cfg(not(feature = "no_std"))]
+pub fn trace_direct_boundary_enter(
+    state: &crate::core::game_state::GameState,
+    action_ordinal: u8,
+) -> Option<DirectMainActionGuard> {
+    if !TRACE_DIRECT_ENTER_HOOK.with(|h| h.borrow().is_some()) {
+        return None;
+    }
+    trace_direct_enter(state, &format!("record_boundary {}", action_ordinal));
+    Some(DirectMainActionGuard { state })
+}
+
+#[cfg(feature = "no_std")]
+#[inline]
+pub fn trace_direct_boundary_enter(
+    _state: &crate::core::game_state::GameState,
+    _action_ordinal: u8,
+) -> Option<DirectMainActionGuard> {
+    None
+}
+
 #[cfg(feature = "no_std")]
 #[inline]
 pub fn trace_direct_scan_enter(

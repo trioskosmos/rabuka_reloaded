@@ -50,6 +50,10 @@ impl GameState {
     }
 
     pub fn record_action_boundary(&mut self, action: crate::game_setup::ActionType) {
+        let _trace_guard = crate::core::runtime_flags::trace_direct_boundary_enter(
+            self,
+            action as u8,
+        );
         // This is the only caller-visible cost of the Rule 12-1 loop protocol
         // (full-board state hash + O(n) history scan) and it is invisible in
         // profile_target, which calls execute_main_phase_action directly and
