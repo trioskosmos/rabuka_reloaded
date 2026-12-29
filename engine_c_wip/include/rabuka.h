@@ -1749,34 +1749,17 @@ typedef struct {
    (char[512], 511 printable) + NUL = 522, rounded up to 544. */
 #define RB_CHOICE_SIG_MAX     544
 
-typedef struct RbResolverOwner {
-    int root_effect_id;
-    int current_effect_id;
-    int host_cid;
-} RbResolverOwner;
-
 typedef struct RbResolverSession {
-    int activating_card_id;
-    int master_id;
-    int player;
-    int actor;
-    int16_t cost_paid;
-    int8_t active;
+    int actor;              /* answering seat for the live resolution */
+    int8_t active;          /* in-flight activation marker (rb_resolver_active) */
 } RbResolverSession;
 
 typedef struct { int member_id; int dest_area; int from_area; } RbFormationSlot;
 
 typedef struct RbResolverInFlight {
-    uint8_t context_tag; /* 0 None, 1 SingleEffect, 2 LookAndSelect, 3 MoveCardsPosition */
-    int16_t card_id;
-    int8_t  state_change;
-    int8_t  source_zone;
-    int     target;
     int16_t deferred_conditional_gate;
     int16_t cancel_remaining_commands;
-    int16_t sub_choice_created;
-    int     spawn_target;
-    int8_t  discard_order_any;
+    int     discard_order_any;
     /* Continuation fields are NON-OWNING views: they point either into a
        decoded ability tree owned by the resolver/queue/gained store/detached
        vector, or at an independent clone owned by GameState.effect_arena
@@ -1915,7 +1898,6 @@ typedef struct RbResolverTrees {
 } RbResolverTrees;
 
 typedef struct RbResolverState {
-    RbResolverOwner   owner;
     RbResolverSession session;
     RbResolverInFlight in_flight;
     RbResolverAwaiting awaiting;
