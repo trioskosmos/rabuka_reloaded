@@ -1289,7 +1289,8 @@ static int dump_live_lines(TestGame *tg, char out[][TR2_LINE], int max_out) {
     }
     if (n < max_out && rb_has_pending_choice(g)) {
         const RbChoice *ch = rb_get_pending_choice(g);
-        if (ch && ch->kind == RB_CHOICE_SELECT_CARD && ch->n_filtered_indices > 0) {
+        if (ch && rb_choice_variant(ch) == RB_CHOICE_VAR_SELECT_CARD &&
+            ch->n_filtered_indices > 0) {
             int w = snprintf(out[n], TR2_LINE, "PF ");
             for (int i = 0; i < ch->n_filtered_indices; i++) {
                 w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0,

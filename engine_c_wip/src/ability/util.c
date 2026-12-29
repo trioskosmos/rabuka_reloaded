@@ -1537,6 +1537,19 @@ static int rb_park_overflow(RbPlayer *P, int card_id) {
 
 int rb_place_card_in_zone(GameState *g, int pl, int card_id, const char *zone,
                           int vacated_area) {
+    /* Rust util/utility.rs::place_card_in_zone_checked — the shared choke
+       point: a card barred from the success live card zone (printed 常時
+       cannot_place restriction or a runtime prohibition, Rule 8.4.7/Q125) is
+       never written there by ANY ability route; it goes to the waitroom. */
+    if (zone && (!strcmp(zone, "success") || !strcmp(zone, "success_live_zone") ||
+                 !strcmp(zone, "success_live_card_zone")) &&
+        !rb_can_place_card_in_zone(g, card_id, "success_live_zone")) {
+        RbPlayer *PP = &g->p[pl];
+        if (PP->discard.n < RB_MAX_ZONE) PP->discard.cards[PP->discard.n++] = card_id;
+        RB_DEBUG_LOG("[PLACE_BLOCKED] card=%d dest=%s pl=%d cannot_place -> waitroom\n",
+                     card_id, zone, pl);
+        return 0;
+    }
     const char *trace_card = getenv("RB_TRACE_CARD");
     if (trace_card && atoi(trace_card) == card_id)
         fprintf(stderr, "[TRACE_CARD] place_in_zone cid=%d pl=%d zone='%s'\n",

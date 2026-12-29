@@ -52,11 +52,22 @@ void rb_build_choice_result(const RbChoice *ch, int has_card_id, int card_id,
         out->kind = RB_CR_AUTO_ABILITY;
         out->auto_ability_queue_index = has_card_id ? card_id : 0;
         return;
-    case RB_CHOICE_VAR_SELECT_LIVE_SUCCESS:
+    case RB_CHOICE_VAR_SELECT_LIVE_SUCCESS: {
+        /* Rust turn/actions/mod.rs::build_choice_result_select_live_success:
+           the answer is an OPTION index into Choice::SelectLiveSuccess.options,
+           and the result carries `options[idx].card_index` (the index into
+           live_card_zone.cards). C stores the option->zone-index map in
+           filtered_indices (the same list rb_try_take_success_zone_choice
+           built the options from). */
+        int opt = has_card_id ? card_id
+                              : (n_clamped > 0 ? indices[0] : -1);
+        int zone_idx = opt;
+        if (opt >= 0 && opt < ch->n_filtered_indices)
+            zone_idx = ch->filtered_indices[opt];
         out->kind = RB_CR_LIVE_SUCCESS;
-        out->live_success_card_index = has_card_id ? card_id
-                                     : (n_clamped > 0 ? indices[0] : 0);
+        out->live_success_card_index = zone_idx;
         return;
+    }
     case RB_CHOICE_VAR_SELECT_POSITION:
         if (n_clamped > 0) {
             out->kind = RB_CR_POSITION_SELECTED;
