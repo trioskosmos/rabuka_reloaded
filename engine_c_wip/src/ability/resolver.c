@@ -457,18 +457,6 @@ void rb_resolver_set_choice_reprompt_pending(GameState *g, int v) {
     if (r) r->awaiting.choice_reprompt_pending = v ? 1 : 0;
 }
 
-int rb_resolver_look_owner(const GameState *g) {
-    return g ? g->queue.pending.look_owner : -1;
-}
-void rb_resolver_set_look_owner(GameState *g, int owner) {
-    if (g) g->queue.pending.look_owner = owner;
-}
-AbilityEffect *rb_resolver_after_look(const GameState *g) {
-    return g ? g->queue.pending.after_look : NULL;
-}
-void rb_resolver_set_after_look(GameState *g, AbilityEffect *e) {
-    if (g) g->queue.pending.after_look = e;
-}
 /* The prompt filter is owned by RbChoice (the pending prompt), not duplicated
    on the resolver. */
 const char *rb_resolver_filter_group(const GameState *g) {
@@ -489,43 +477,6 @@ void rb_resolver_look_reset(GameState *g) {
     if (!g) return;
     g->queue.pending.look_owner = -1;
     g->queue.pending.after_look = NULL;
-}
-/* Draw/look prompt fields live on RbChoice (the pending prompt). */
-int rb_resolver_draw_count(const GameState *g) {
-    return g ? g->queue.pending.draw_count : 0;
-}
-void rb_resolver_set_draw_count(GameState *g, int count) {
-    if (g) g->queue.pending.draw_count = count;
-}
-int rb_resolver_draw_target(const GameState *g) {
-    return g ? g->queue.pending.draw_target : 0;
-}
-void rb_resolver_set_draw_target(GameState *g, int target) {
-    if (g) g->queue.pending.draw_target = target;
-}
-const char *rb_resolver_draw_source(const GameState *g) {
-    return g ? rb_cstr(g->queue.pending.draw_source) : "";
-}
-void rb_resolver_set_draw_source(GameState *g, const char *source) {
-    if (g) rb_choice_set_str(&g->queue.pending.draw_source, source);
-}
-const char *rb_resolver_draw_dest(const GameState *g) {
-    return g ? rb_cstr(g->queue.pending.draw_dest) : "";
-}
-void rb_resolver_set_draw_dest(GameState *g, const char *dest) {
-    if (g) rb_choice_set_str(&g->queue.pending.draw_dest, dest);
-}
-const char *rb_resolver_draw_ctype(const GameState *g) {
-    return g ? rb_cstr(g->queue.pending.draw_ctype) : "";
-}
-void rb_resolver_set_draw_ctype(GameState *g, const char *ctype) {
-    if (g) rb_choice_set_str(&g->queue.pending.draw_ctype, ctype);
-}
-int rb_resolver_draw_self_id(const GameState *g) {
-    return g ? g->queue.pending.draw_self_id : -1;
-}
-void rb_resolver_set_draw_self_id(GameState *g, int self_id) {
-    if (g) g->queue.pending.draw_self_id = self_id;
 }
 /* Move-selection payload lives on RbChoice (the pending prompt). */
 const char *rb_resolver_move_destination(const GameState *g) {

@@ -226,7 +226,7 @@ static void test_followup_shares_one_node_with_resume_after_look(void)
           "resume_eff holds that same arena clone");
     CHECK(follow != NULL && follow != &followup,
           "the follow-up is parked as an owned clone");
-    CHECK(rb_resolver_after_look(&tg.state) == follow,
+    CHECK(tg.state.queue.pending.after_look == follow,
           "resume_after_look shares the SAME follow-up clone");
     CHECK(follow && rb_effect_action_str(follow) &&
           !strcmp(rb_effect_action_str(follow), "modify_score"),

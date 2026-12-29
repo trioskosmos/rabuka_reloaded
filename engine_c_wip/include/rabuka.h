@@ -1927,29 +1927,12 @@ void               rb_resolver_moved_push(struct GameState *g, int cid);
 void               rb_resolver_moved_assign(struct GameState *g, const int *ids, int n);
 void               rb_resolver_moved_clear(struct GameState *g);
 /* Per-entry look/select filter + after-look continuation (Rust resolver
-   awaiting/selection state). Moved off the shared queue scratch. */
-int                rb_resolver_look_owner(const struct GameState *g);
-void               rb_resolver_set_look_owner(struct GameState *g, int owner);
-AbilityEffect     *rb_resolver_after_look(const struct GameState *g);
-void               rb_resolver_set_after_look(struct GameState *g, AbilityEffect *e);
+   awaiting/selection state). The filter is single-sourced on RbChoice. */
 const char        *rb_resolver_filter_group(const struct GameState *g);
 void               rb_resolver_set_filter_group(struct GameState *g, const char *group);
 int                rb_resolver_filter_heart(const struct GameState *g);
 void               rb_resolver_set_filter_heart(struct GameState *g, int heart);
 void               rb_resolver_look_reset(struct GameState *g);
-/* Optional-draw gate continuation (moved off shared queue scratch). */
-int                rb_resolver_draw_count(const struct GameState *g);
-void               rb_resolver_set_draw_count(struct GameState *g, int count);
-int                rb_resolver_draw_target(const struct GameState *g);
-void               rb_resolver_set_draw_target(struct GameState *g, int target);
-const char        *rb_resolver_draw_source(const struct GameState *g);
-void               rb_resolver_set_draw_source(struct GameState *g, const char *source);
-const char        *rb_resolver_draw_dest(const struct GameState *g);
-void               rb_resolver_set_draw_dest(struct GameState *g, const char *dest);
-const char        *rb_resolver_draw_ctype(const struct GameState *g);
-void               rb_resolver_set_draw_ctype(struct GameState *g, const char *ctype);
-int                rb_resolver_draw_self_id(const struct GameState *g);
-void               rb_resolver_set_draw_self_id(struct GameState *g, int self_id);
 /* Move-selection continuation (destination/state_change/order flags). */
 const char        *rb_resolver_move_destination(const struct GameState *g);
 void               rb_resolver_set_move_destination(struct GameState *g, const char *dest);

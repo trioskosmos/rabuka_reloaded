@@ -352,7 +352,7 @@ static int match_target_option_count(const GameState *g, const RbChoice *ch) {
     if (ch->filtered_indices.n > 0) return ch->filtered_indices.n;
     if (ch->target && ch->target[0] && !strcmp(ch->target, "order")) {
         int ids[RB_MAX_ZONE];
-        int seat = rb_resolver_look_owner(g);
+        int seat = g->queue.pending.look_owner;
         if (seat < 0 || seat > 1) seat = g->active;
         int n = rb_looked_at_pool(g, seat, ids, RB_MAX_ZONE);
         if (n > 0) return n;

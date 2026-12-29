@@ -1403,8 +1403,8 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                 const char *sc = rb_resolver_move_state(g)[0] ? rb_resolver_move_state(g) : NULL;
                 if (sc && !strcmp(sc, "wait"))
                     rb_mods_set_orientation(&g->mods, cid, "wait");
-                const char *src_zone = rb_resolver_draw_source(g)[0]
-                                           ? rb_resolver_draw_source(g) : "stage";
+                const char *src_zone = rb_cstr(g->queue.pending.draw_source)[0]
+                                           ? rb_cstr(g->queue.pending.draw_source) : "stage";
                 int cause_seat = -1;
                 if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
                     const char *pid = g->queue.entries[g->queue.cur].player_id;

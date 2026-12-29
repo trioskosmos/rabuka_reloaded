@@ -463,7 +463,7 @@ void rb_effect_look_at(GameState *g, int actor, AbilityEffect *e)
     int count = look_at_fetch(g, actor, e);
     if (count <= 0) return;
     look_push_look_log(g, count);
-    rb_resolver_set_look_owner(g, who);
+    g->queue.pending.look_owner = who;
     look_end_offer(g);
 }
 
@@ -759,7 +759,7 @@ static int look_select_wants_more(GameState *g, const AbilityEffect *sel,
                                   int n_selected, int n_remainder)
 {
     if (!sel) return 0;
-    if (g) g->look_tx.reprompt_followup = rb_resolver_after_look(g);
+    if (g) g->look_tx.reprompt_followup = g->queue.pending.after_look;
     int json_count = sel->count >= 0 ? sel->count : 1;
     int any_number = rbe_any_number_bool(sel);
     int is_max = rbe_max_bool(sel);
@@ -802,7 +802,7 @@ static void look_emit_pool_choice(GameState *g, int owner, const AbilityEffect *
     }
     { char tpidbuf[16]; snprintf(tpidbuf, sizeof tpidbuf, "p%d", owner + 1);
       rb_choice_set_str(&g->queue.pending.target_player_id, tpidbuf); }
-    rb_resolver_set_look_owner(g, owner);
+    g->queue.pending.look_owner = owner;
     rb_queue_pause_for_choice(g, &g->queue.pending);
     g->queue.pending.resume_route = RB_RESUME_LOOK_POOL;
     {
@@ -1366,7 +1366,7 @@ const char *remainder_zone = remainder_destination && *remainder_destination
             pool->n = 0;
             for (int i = 0; i < n_remainder; i++) look_append(pool, remainder[i]);
             look_emit_pool_choice(g, owner, sel, filtered, n_filtered, offer, 1);
-            rb_resolver_set_after_look(g, g->look_tx.reprompt_followup);
+            g->queue.pending.after_look = g->look_tx.reprompt_followup;
             return;
         }
     }
@@ -1402,7 +1402,7 @@ pool->n = 0;
 }
 
 void rb_look_resume(GameState *g, int actor, int selected_idx, const char *destination, int is_select)
-{    int lo = rb_resolver_look_owner(g);
+{    int lo = g->queue.pending.look_owner;
     int owner = g && lo >= 0 && lo < 2
                     ? lo
                     : (actor >= 0 && actor < 2 ? actor : 0);
@@ -1639,7 +1639,7 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
         rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, source, card_type,
                        any_number ? available : (any_cost_reveal ? 0 : count),
                        any_number || is_optional || is_max || any_cost_reveal, NULL);
-    rb_resolver_set_look_owner(g, who);
+    g->queue.pending.look_owner = who;
     rb_queue_pause_for_choice(g, &g->queue.pending);
         g->queue.pending.is_reveal = 1;
         g->queue.pending.blind = blind;
@@ -2505,10 +2505,10 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
     g->queue.pending.is_reveal = rbe_reveal_bool(select_action);
     { char tpidbuf[16]; snprintf(tpidbuf, sizeof tpidbuf, "p%d", who + 1);
       rb_choice_set_str(&g->queue.pending.target_player_id, tpidbuf); }
-    rb_resolver_set_look_owner(g, who);
+    g->queue.pending.look_owner = who;
     {
         AbilityEffect *parked_followup = look_park_followup(g, e->followup_action);
-        rb_resolver_set_after_look(g, parked_followup);
+        g->queue.pending.after_look = parked_followup;
     }
     rb_queue_pause_for_choice(g, &g->queue.pending);
     g->queue.pending.resume_route = RB_RESUME_LOOK_POOL;

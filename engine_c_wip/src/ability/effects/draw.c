@@ -537,12 +537,12 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
     if (e->is_optional) {
         rb_resolver_set_resume_eff(g, e);
         int tgt = draw_effect_target_player(e, actor);
-        rb_resolver_set_draw_count(g, final_count);
-        rb_resolver_set_draw_target(g, (e->target && !strcmp(e->target, "both")) ? 2 : tgt);
-        rb_resolver_set_draw_source(g, source ? source : "deck_top");
-        rb_resolver_set_draw_dest(g, destination ? destination : "hand");
-        rb_resolver_set_draw_ctype(g, card_type ? card_type : "");
-        rb_resolver_set_draw_self_id(g, is_self_target ? host_cid : -1);
+        g->queue.pending.draw_count = final_count;
+        g->queue.pending.draw_target = (e->target && !strcmp(e->target, "both")) ? 2 : tgt;
+        rb_choice_set_str(&g->queue.pending.draw_source, source ? source : "deck_top");
+        rb_choice_set_str(&g->queue.pending.draw_dest, destination ? destination : "hand");
+        rb_choice_set_str(&g->queue.pending.draw_ctype, card_type ? card_type : "");
+        g->queue.pending.draw_self_id = is_self_target ? host_cid : -1;
         rb_emit_choice(g, actor, RB_CHOICE_SELECT_TARGET, NULL, NULL,
                        final_count, 1, "draw:skip");
         g->queue.pending.resume_route = RB_RESUME_DRAW_GATE;

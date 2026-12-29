@@ -61,7 +61,7 @@ static void choice_apply_move_cards_position(GameState *g, int actor, int host,
        resume_move_state (rb_move_place_card_with_stage_choice, move.c). */
     const char *target = (saved && saved->target_player_id && saved->target_player_id[0])
                              ? saved->target_player_id : "self";
-    const char *src_zone = rb_resolver_draw_source(g)[0] ? rb_resolver_draw_source(g) : "stage";
+    const char *src_zone = rb_cstr(g->queue.pending.draw_source)[0] ? rb_cstr(g->queue.pending.draw_source) : "stage";
     char sc_buf[16];
     {
         const char *sc0 = rb_resolver_move_state(g)[0] ? rb_resolver_move_state(g) : NULL;
@@ -777,7 +777,7 @@ static int choice_mode_look_pool(RbResumeCtx *c)
             mapped[n_mapped++] = mapped_index;
         }
     }
-    int look_owner = rb_resolver_look_owner(g);
+    int look_owner = g->queue.pending.look_owner;
     if (look_owner < 0 || look_owner > 1) look_owner = actor;
     int sel_before_arm = g->n_selected_cards;
     /* The MOVER's take prompt has its own continuation shape: record the
@@ -816,8 +816,8 @@ static int choice_mode_look_pool(RbResumeCtx *c)
     int skip_drops_tail = c->was_skip && choice_empty_select_cards_drops_tail(&saved_pending);
     if (skip_drops_tail)
         rb_queue_take_pending_actions(g);
-    AbilityEffect *after_look = rb_resolver_after_look(g);
-    rb_resolver_set_after_look(g, NULL);
+    AbilityEffect *after_look = g->queue.pending.after_look;
+    g->queue.pending.after_look = NULL;
     if (after_look && !rb_has_pending_choice(g) && !skip_drops_tail)
         rb_execute_effect_ex(g, actor, after_look, host);
     /* ONE consumer for the parked tail (choice/mod.rs:125-179): this arm
@@ -875,8 +875,8 @@ static int choice_mode_position(RbResumeCtx *c)
            zone -- position.rs:469-527 removes each one as it places it. */
         int seat = (replacement_actor >= 0) ? replacement_actor : actor;
         if (seat < 0 || seat > 1) seat = 0;
-        const char *src = rb_resolver_draw_source(g)[0]
-                              ? rb_resolver_draw_source(g) : "hand";
+        const char *src = rb_cstr(g->queue.pending.draw_source)[0]
+                              ? rb_cstr(g->queue.pending.draw_source) : "hand";
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_ARRAY(int, batch_heap, RB_MAX_ZONE);
         if (!batch_heap) return -1;
@@ -1006,19 +1006,19 @@ static int choice_mode_draw_gate(RbResumeCtx *c)
 #endif
     } else if (paid) {
         int n = 0;
-        int t = rb_resolver_draw_target(g);
-        int self_id = rb_resolver_draw_self_id(g);
+        int t = g->queue.pending.draw_target;
+        int self_id = g->queue.pending.draw_self_id;
         if (t == 2) { /* both */
-            n += rb_draw_cards_for_player(g, &g->p[0], 0, (uint8_t)rb_resolver_draw_count(g),
-                    rb_resolver_draw_source(g), rb_resolver_draw_dest(g),
-                    rb_resolver_draw_ctype(g), 0, NULL, NULL, -1);
-            n += rb_draw_cards_for_player(g, &g->p[1], 1, (uint8_t)rb_resolver_draw_count(g),
-                    rb_resolver_draw_source(g), rb_resolver_draw_dest(g),
-                    rb_resolver_draw_ctype(g), 0, NULL, NULL, -1);
+            n += rb_draw_cards_for_player(g, &g->p[0], 0, (uint8_t)g->queue.pending.draw_count,
+                    rb_cstr(g->queue.pending.draw_source), rb_cstr(g->queue.pending.draw_dest),
+                    rb_cstr(g->queue.pending.draw_ctype), 0, NULL, NULL, -1);
+            n += rb_draw_cards_for_player(g, &g->p[1], 1, (uint8_t)g->queue.pending.draw_count,
+                    rb_cstr(g->queue.pending.draw_source), rb_cstr(g->queue.pending.draw_dest),
+                    rb_cstr(g->queue.pending.draw_ctype), 0, NULL, NULL, -1);
         } else {
-            n += rb_draw_cards_for_player(g, &g->p[t], t, (uint8_t)rb_resolver_draw_count(g),
-                    rb_resolver_draw_source(g), rb_resolver_draw_dest(g),
-                    rb_resolver_draw_ctype(g), 0, NULL, NULL, self_id);
+            n += rb_draw_cards_for_player(g, &g->p[t], t, (uint8_t)g->queue.pending.draw_count,
+                    rb_cstr(g->queue.pending.draw_source), rb_cstr(g->queue.pending.draw_dest),
+                    rb_cstr(g->queue.pending.draw_ctype), 0, NULL, NULL, self_id);
         }
         g->last_draw_count = n;
     }
