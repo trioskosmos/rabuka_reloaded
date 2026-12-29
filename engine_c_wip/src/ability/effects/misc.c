@@ -504,8 +504,6 @@ static int collect_stage_candidates(const GameState *g, int who,
 
 /* Rust's entry.conditional_choice (Option<ConditionalChoice>) home (rules.c).
    Declared before resolve_gain_resource_targets, which reads it. */
-extern const char *rb_rules_get_conditional_choice(GameState *g);
-extern void rb_rules_set_conditional_choice(GameState *g, const char *value);
 
 /* Target sets for gain_resource. */
 typedef struct {
@@ -1780,8 +1778,7 @@ static int h_perform_yell(GameState *g, int actor, const AbilityEffect *e){
        Rule 8.3.12: a yell reveals `blade` cards; 8.3.13 processes their blade
        hearts; 8.3.15.1.1: each wildcard heart icon may be used as one heart of
        any colour. */
-    extern void rb_rules_execute_perform_yell(GameState *g, int actor, const AbilityEffect *e);
-    rb_rules_execute_perform_yell(g, actor, e);
+        rb_rules_execute_perform_yell(g, actor, e);
     return 1;
 }
 
@@ -2840,8 +2837,6 @@ static int h_choice(GameState *g, int actor, const AbilityEffect *e){
     /* choice.rs:84-101 -- a per-unit choice with ZERO qualifying cards is a
        multiplier of 0: no prompt is raised at all. */
     if (e->n_options > 0 && (e->per_unit || rbe_per_unit_bool(e))) {
-        extern int rb_rules_per_card_choice_qualifying(GameState *g, int actor,
-                                                       const AbilityEffect *e);
         if (rb_rules_per_card_choice_qualifying(g, actor, e) <= 0) return 1;
     }
 
@@ -2926,8 +2921,6 @@ static int h_choice(GameState *g, int actor, const AbilityEffect *e){
        entry before the first prompt resolves, so the per-card choice repeats
        once per qualifying card (「同じ選択肢を2回以上選んでもよい」). */
     {
-        extern int rb_rules_per_card_choice_repeats(GameState *g, int actor, const AbilityEffect *e);
-        extern void rb_rules_set_choice_repeats(GameState *g, int n);
         rb_rules_set_choice_repeats(g, rb_rules_per_card_choice_repeats(g, actor, e));
     }
     rb_choice_set_route(&g->queue.pending, RB_ROUTE_CONDITIONAL_CHOICE);

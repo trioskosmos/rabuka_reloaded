@@ -4349,7 +4349,7 @@ int  rb_card_matches_cost_limit(int card_id, int cost_limit, const char *compari
 int  rb_card_matches_heart_colors(int card_id, const char **heart_colors, int n);
 int  rb_card_matches_all_heart_colors(int card_id, const char **heart_colors, int n);
 int  rb_card_matches_name_fragments(int card_id, const char **fragments, int n);
-int  rb_card_matches_characters(int card_id, const char **names, int n);
+int  rb_card_matches_characters(int card_id, const char *const *names, int n);
 int  rb_stage_position_index(const char *pos);
 int  rb_count_in_zone(const GameState *g, int pl, const char *zone);
 int  rb_remove_card_from_zone(GameState *g, int pl, int card_id, const char *zone);

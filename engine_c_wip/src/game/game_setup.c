@@ -190,19 +190,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* ── Local externs: real functions that exist in the C port but are not yet
- *    declared in include/rabuka.h. XREQ: declare these in rabuka.h. ──────── */
-extern int rb_handle_rps_choice_p1(GameState *g, int choice);      /* phase.c */
-extern int rb_handle_rps_choice_p2(GameState *g, int choice);      /* phase.c */
-extern int rb_handle_set_live_card(GameState *g, int card_id);     /* phase.c */
-extern int rb_handle_live_card_selection(GameState *g, int card_id,
-                                         const int *indices, int n_indices);
-extern int rb_handle_live_card_confirmation(GameState *g, const int *indices,
-                                            int n_indices);
-extern int rb_handle_live_card_skip(GameState *g);
-extern int rb_handle_play_member_to_stage(GameState *g, int card_id,
-                                          const int *indices, int n_indices,
-                                          int stage_area, int use_baton_touch);
+/* The cross-module phase/play entry points above are declared canonically in
+   include/rabuka_internal.h (P4 hoist). */
 /* rb_check_effect_position and rb_gsc_concede are declared in
    include/rabuka_internal.h. */
 

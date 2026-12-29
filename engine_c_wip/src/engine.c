@@ -1032,8 +1032,7 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
        and by effect-driven re-entrant plays did not, so the second play of a
        turn inherited the first one's replaced/arriving identity. The clear is
        idempotent, so doing it here as well cannot lose the action layer's. */
-    extern void rb_clear_play_scoped_baton_touch(GameState *g);
-    rb_clear_play_scoped_baton_touch(g);
+        rb_clear_play_scoped_baton_touch(g);
     RbPlayer *P=&g->p[pl];
     if (hand_idx < 0 || hand_idx >= P->hand.n) return 0;
     if (stage_pos < 0 || stage_pos >= RB_STAGE_SIZE) return 0;
@@ -1191,8 +1190,7 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                same or the granted 常時 outlives its recipient
                (parity_live_total J7: "the gained ability dies with the
                recipient"). */
-            extern int rb_clear_gained_abilities_for_card(GameState *g, int card_id);
-            rb_clear_gained_abilities_for_card(g, recycled_member);
+                        rb_clear_gained_abilities_for_card(g, recycled_member);
             rb_recalc_constants(g);
         }
         P->stage[stage_pos] = -1;
@@ -1312,8 +1310,7 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
        very first action after play. Route the 2+ case (multi-debut, or baton
        movement-auto + debut) through the real queue; single-entry plays keep
        the inline path that the C suites cover. */
-    extern int rb_count_debut_abilities(GameState *g, int pl, int card_id);
-    int ndebut = rb_count_debut_abilities(g, pl, card);
+        int ndebut = rb_count_debut_abilities(g, pl, card);
     /* phases.rs:2047-2121 — on a BATON play Rust FIRST queues the movement-
        triggered 自動 abilities of this seat (2076 trigger_auto_abilities_for_player,
        which is what picks up a displaced member's バトンタッチ watcher such as
@@ -1448,9 +1445,7 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                 }
                 /* resolver.rs:695-734 -- the activation condition gates the
                    whole ability (cost AND effect) before anything is paid. */
-                extern int rb_activation_condition_ok(GameState *g, int actor,
-                                                      const AbilityEffect *e, int host_cid);
-                int act_ok = rb_activation_condition_ok(g, pl, ab.effect, card);
+                                int act_ok = rb_activation_condition_ok(g, pl, ab.effect, card);
                 int cost_ok = 1;
                 int cost_skipped = 0;
                 if (act_ok && ab.cost && !rb_has_pending_choice(g)) {
@@ -1469,8 +1464,7 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                            does (cost.c:1409-1417, move.c:1232-1241). Only for
                            the gate itself: a child prompt owns its own data. */
                         if (strstr(g->queue.pending.target, "pay_optional")) {
-                            extern void rb_park_optional_cost(GameState *g, const AbilityEffect *cost);
-                            rb_park_optional_cost(g, ab.cost);
+                                                        rb_park_optional_cost(g, ab.cost);
                         }
                         if (rb_ability_debug_enabled())
                             fprintf(stderr, "[DEBUT_COST_PENDING] card=%d deferred=%p eff=%p cur=%d n=%d state=%d\n",
@@ -1517,9 +1511,7 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                     rb_detached_trees_track(g, ab.effect);
                     ab.cost = NULL;
                     ab.effect = NULL;
-                    extern int rb_queue_debut_remaining(GameState *g, int pl, int card_id,
-                                                        int first_idx, int is_baton);
-                    rb_queue_debut_remaining(g, pl, card, ai + 1, is_baton);
+                                        rb_queue_debut_remaining(g, pl, card, ai + 1, is_baton);
                     rb_free_ability(&ab);
                     break;
                 }
@@ -1863,9 +1855,7 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
     {
         /* handlers.rs check_mandatory_activation_cost -- the energy half of the
            activation gate, absent C-side until now. */
-        extern int rb_check_mandatory_activation_cost(const GameState *g, int actor,
-                                                      const AbilityEffect *cost);
-        if (ab->cost && !rb_check_mandatory_activation_cost(g, pl, ab->cost)) {
+                if (ab->cost && !rb_check_mandatory_activation_cost(g, pl, ab->cost)) {
             if (rb_ability_debug_enabled())
                 fprintf(stderr, "[ACT_VALIDATE] card=%d cost_action=%s REFUSED (energy)\n",
                         card_id, rb_effect_action_str(ab->cost) ? rb_effect_action_str(ab->cost) : "-");
@@ -1888,9 +1878,6 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
        every extra slot (vm.c:455) -- so no clone/inserted-index bookkeeping is
        needed. */
     if (ab->cost) {
-        extern void rb_resolver_fold_cost_reduction(GameState *g,
-                                                    AbilityEffect *cost,
-                                                    const Ability *ability);
         rb_resolver_fold_cost_reduction(g, ab->cost, ab);
     }
     /* rb_cost_optional_skipped() (cost.c:47) is a STICKY latch: a
@@ -1906,10 +1893,7 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
     AbilityEffect *act = (AbilityEffect *)malloc(sizeof(AbilityEffect));
     memset(act, 0, sizeof(*act));
     act->n_child = 0;
-    {
-        extern void rb_ledger_effect_alloc(const AbilityEffect *e);
-        rb_ledger_effect_alloc(act);
-    }
+    rb_ledger_effect_alloc(act);
     if (ab->cost)   act->child[act->n_child++] = ab->cost;
     if (ab->effect) act->child[act->n_child++] = ab->effect;
     /* DEFECT 4 re-entrancy guard — see the ownership note above. */
@@ -1939,10 +1923,7 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
         act->n_child = 0;
         rb_free_ability(&r0->trees.activation);
         r0->trees.activation_valid = 0;
-        {
-            extern void rb_ledger_effect_freed(const AbilityEffect *e, const void *ra);
-            rb_ledger_effect_freed(act, __builtin_return_address(0));
-        }
+        rb_ledger_effect_freed(act, __builtin_return_address(0));
         free(act);
         r0->trees.activation_act = NULL;
         /* Restore the slot the caller had published so an enclosing

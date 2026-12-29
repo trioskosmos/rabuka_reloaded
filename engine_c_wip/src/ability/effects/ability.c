@@ -304,8 +304,6 @@ void rb_tick_gained(GameState *g){
 /* ability_ops.rs:593-700 execute_gain_ability_from_source for the constant
    scan in turn/triggers.c. Delegates to the shared core and deliberately does
    NOT recalculate constants (the scan runs inside rb_recalc_constants). */
-extern int rb_ability_gain_from_source_core(GameState *g, int actor,
-                                            AbilityEffect *e, int host_cid);
 
 void rb_gain_ability_from_source(GameState *g, int actor, AbilityEffect *e, int host_cid){
     (void)rb_ability_gain_from_source_core(g, actor, e, host_cid);

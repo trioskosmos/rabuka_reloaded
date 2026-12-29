@@ -283,9 +283,6 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
     /* The repeat list is owned by the current resolver's awaiting state now
        (Rust AbilityResolver.awaiting.repeat_actions): the old file-static
        g_pending_repeat_buf was written and never read. */
-    extern void rb_queue_clear_repeat_actions(GameState *g);
-    extern int  rb_queue_extend_repeat_actions(GameState *g, const AbilityEffect *const *actions, int n);
-    extern int  rb_queue_feed_repeat(GameState *g, int actor);
     if(has_repeat) rb_queue_clear_repeat_actions(g);
     if(rb_ability_debug_enabled()){
         /* log sequential actions/repeat_max */

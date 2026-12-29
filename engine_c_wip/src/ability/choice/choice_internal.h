@@ -138,7 +138,6 @@ int  choice_is_committed_cost_reprompt(const RbChoice *ch);
 int  choice_deferred_conditional_gate(GameState *g, const RbChoice *ch,
                                       const AbilityEffect *cont, int n_indices);
 int  choice_declined_cost_stop(GameState *g, const RbChoice *ch);
-extern int  rb_queue_drop_pending_action_like(GameState *g, const AbilityEffect *like);
 void rb_resolver_handle_number_selection(GameState *g, int selected);
 void rb_resolver_handle_auto_ability_selection(GameState *g, int selected);
 void rb_move_handle_select_cards_looked_at(GameState *g, int actor, const int *indices,
@@ -148,10 +147,7 @@ void rb_resolver_continue_siblings(GameState *g, int actor, int host,
 void rb_resolver_continue_siblings_cf(GameState *g, int actor, int host,
     const AbilityEffect *cont, int cont_from, int child);
 int  rb_queue_feed_repeat(GameState *g, int actor);
-extern int rb_complete_double_baton(GameState *g, int selected_pair);
 int  rb_stage_position_change_with_bags(RbPlayer *P, int from_area, int to_area);
-extern void rb_queue_set_choice_route_raw_for(GameState *g, int entry_idx, const char *raw);
-extern int  rb_queue_resume_pending_actions_for(GameState *g, int entry_idx);
 int  choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
                                  const RbChoice *ch, const int *sel, int n_sel);
 void publish_selected_cards(RbAbilityResolver *self);

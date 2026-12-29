@@ -5,7 +5,6 @@
 #include "choice_internal.h"
 
 /* cost.c:2653 — shared sequential-cost epilogue (choice/mod.rs:189). */
-extern int rb_finish_sequential_cost(GameState *g);
 
 static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
                                       const RbChoice *ch,
@@ -1308,7 +1307,6 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
        they were misrouted as a cost payment -- paying ACTIVE energy and
        re-prompting until the zone drained (parity_bp7 wien: zone 3->3, edeck
        0->0). */
-    extern int rb_in_cost_payment(GameState *g);
     /* Rust's energy cost arm (choice/select_card.rs:95-107) is gated on
        `!effect_started && zone == Energy && destination != under_member`; it
        does NOT require a "currently inside pay_cost" flag. The C added
@@ -1339,7 +1337,6 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
             /* payment.rs:383-394: an 「EをNつまで」 cap bounds the TOTAL across
                re-prompts (printed energy_count - already paid). No cap when the
                cost does not carry `max`. */
-            extern int rb_cost_energy_count_any(const AbilityEffect *e);
             const AbilityEffect *ecap = rb_entry_cost(g);
             int cap_left = 0x7fffffff;
             int maxv = ecap ? rbe_max_int(ecap) : 0;

@@ -30,7 +30,6 @@ extern const unsigned char _binary_rom_card_recs_bin_start[];
 
 #ifdef CDI_DISC_DATA
 extern void *cdi_sysram_alloc(size_t n);
-extern int rb_load_gen_data_cdi_fd(int fd, long len);
 #else
 /* combined bytecode blob defined in bytecode_blob.c */
 extern const unsigned char RBKA_BYTECODE[];
@@ -173,7 +172,6 @@ static uint32_t cdi_tab_at(const uint32_t *tab, uint32_t count, uint32_t i) {
     const uint16_t *d = (const uint16_t *)(tab + nb);
     return tab[i >> 6] + d[i];
 }
-extern uint32_t rb_gen_string_off(uint32_t i);
 static RB_REMOTE char s_str_cache[CDI_STR_SLOTS][CDI_STR_CAP];
 static uint32_t  s_str_tag[CDI_STR_SLOTS];   /* 0 = empty; CDI_CARD_TAG|idx or idx */
 static uint32_t  s_str_clk[CDI_STR_SLOTS];   /* last-use clock for LRU eviction */

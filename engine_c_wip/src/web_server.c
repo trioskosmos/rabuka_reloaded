@@ -1,7 +1,6 @@
 #include "web_server.h"
 #include "deck_parser.h"
 #include "deck_builder.h"
-extern void rb_web_state_created(GameState *g);
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -510,7 +509,6 @@ static int parse_deck_content_ids(const char *body, int *ids, int max_ids, int *
  * DECLARED HERE, NOT IN include/rabuka.h: the prototype is not in any header
  * (game_setup.c's own scope table at :113 marks it "WIRE?"), and rabuka.h is not
  * this file's to edit. A file-local extern is the minimal correct wiring. */
-extern void rb_setup_settle_single_player_state(GameState *g);
 
 /* ── THE RbMods ABSENCE-SENTINEL INVARIANT FOR THIS FILE ─────────────────────
  *

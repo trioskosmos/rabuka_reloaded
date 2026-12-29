@@ -223,8 +223,7 @@ int rb_translated_execute_activate_ability(GameState *g, int actor,
                                     actor == 0 ? "p1" : "p2", NULL);
         if (qidx < 0) return 0;
         g->queue.entries[qidx].cost_waived = 1;
-        extern void rb_consume_gained_ability_triggers(GameState *g, int card_id, int gidx);
-        rb_consume_gained_ability_triggers(g, gainer, gidx);
+                rb_consume_gained_ability_triggers(g, gainer, gidx);
         translated_log(g, actor, "[[log_activated_ability]]");
         return 1;
     }

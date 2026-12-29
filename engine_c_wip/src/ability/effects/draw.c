@@ -1181,8 +1181,7 @@ static void keep_shuffle_move_non_selected(GameState *g, int pl, int snap_idx)
    raise the keep-N prompt with target_player_id "self". */
 void rb_effect_both_hand_keep_shuffle_under(GameState *g, int actor,
                                              AbilityEffect *e, int host_cid) {
-    extern void rb_queue_restamp_choice_seat(GameState *g);
-    (void)host_cid;
+        (void)host_cid;
     if (!g) return;
     int count = (e && e->count >= 0) ? e->count : 1;
     int pl = actor;
@@ -1213,8 +1212,7 @@ void rb_effect_both_hand_keep_shuffle_under(GameState *g, int actor,
    emits the next prompt (reprompt / opponent) or finishes the phase. */
 void rb_keep_shuffle_answer(GameState *g, int actor, const int *mapped, int n_mapped)
 {
-    extern void rb_queue_restamp_choice_seat(GameState *g);
-    if (!g) return;
+        if (!g) return;
     int phase = g->keep_shuffle_under_phase;
     if (phase != 1 && phase != 2) return;
     int count = g->keep_shuffle_under_count > 0 ? g->keep_shuffle_under_count : 1;

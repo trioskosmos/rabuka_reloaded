@@ -1215,10 +1215,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                                   AbilityEffect *e, RbTempEffect *acc,
                                   int16_t *total_p1, int16_t *total_p2,
                                   const AbilityEffect *seq_pu) {    if (!e || !rb_effect_action_str(e)) return;
-    extern void rb_rules_record_constant_wait_immune(GameState *g,
-                                                     const AbilityEffect *e,
-                                                     int host_cid);
-    /* acc != NULL means "record the deltas into this temporary effect" (the
+        /* acc != NULL means "record the deltas into this temporary effect" (the
        Duration::LiveEnd branch of modifiers.rs:recalculate_constants). The
        recorded duration comes from the effect's own `duration` field so
        rb_check_expired_effects reverts it at the right phase. */
@@ -2193,8 +2190,7 @@ void rb_recalc_constants(GameState *g) {
        every constant pass, so the 常時 half lapses the moment its source or its
        「…がいるかぎり」 partner leaves. */
     {
-        extern void rb_rules_constant_wait_immune_clear(GameState *g);
-        rb_rules_constant_wait_immune_clear(g);
+                rb_rules_constant_wait_immune_clear(g);
     }
     struct const_withdraw_ctx wctx = { g };
     if (g->mods.constant_blade.n) {

@@ -6,7 +6,6 @@
 #include "choice_internal.h"
 
 /* cost.c:2653 — shared sequential-cost epilogue (choice/mod.rs:189). */
-extern int rb_finish_sequential_cost(GameState *g);
 
 /* ── effect_uses_selected_cards (cost.c:150, mirroring util.rs) ────────────
    cost.c keeps a file-static copy; this one is needed because Rust's

@@ -122,8 +122,6 @@ int rb_opponent_id(int pl) { return pl ? 0 : 1; }
 /* Defined in src/core/zones.c / src/core/card.c; rb_check_effect_position and
    rb_process_pending_auto_abilities_for_player are declared in
    include/rabuka_internal.h. These two remain file-local: */
-extern const char *rb_effect_position_any(const AbilityEffect *e);
-extern int rb_card_fires_on_opponent_effects(int card_id);
 
 /* abilities.rs:471-479 (and the shared trigger_scan.rs:51-69
    `activation_position_allows`) gates a stage-scan candidate on its printed
@@ -1126,7 +1124,6 @@ int rb_distinct_stage_groups(const GameState *g, int pl) {
    from BOTH wire spellings ("energy_count" and "energy"). Defined in
    src/ability/cost.c and absent from include/rabuka.h, so it is declared with
    the same extern pattern resolver.c:47 already uses. */
-extern int rb_cost_energy_count_any(const AbilityEffect *e);
 
 /* card.rs:1467 AbilityEffect::effective_energy_cost_total — the SINGLE source
    of truth for affordability AND display (abilities.rs:2842-2854 routes
@@ -3568,8 +3565,6 @@ int rb_process_current_ability(GameState *g) {
    (util.c:2027) and rb_cost_energy_count_any is cost.c's port of
    energy_count_any() (cost.c:90). Neither is exported by include/rabuka.h, so
    both are declared with the extern pattern resolver.c:47 already uses. */
-extern const AbilityEffect *rb_find_modify_cost(const AbilityEffect *effect,
-                                                const char *op, const char *loc);
 
 /* resolver.rs:1425 per_unit_reduction — (units / per_unit_count.max(1)) * amount. */
 static int pca_per_unit_reduction(int total_units, int per_unit_count, int unit_amount) {

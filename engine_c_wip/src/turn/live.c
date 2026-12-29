@@ -34,7 +34,6 @@ int rb_dispatch_placed_in_success_zone(GameState *g, int cid, int pl);
  * file-scope extern pattern is used rather than editing main's header. Rust's
  * counterpart is AbilityQueue::current_entry_mut (queue.rs:234-242), and
  * rb_try_take_success_zone_choice below needs it to reproduce live.rs:1576-1578. */
-extern RbQueueEntry *rb_queue_current_entry_mut(GameState *g);
 
 /* E4's PRODUCER side. Rust captures the flattening at the head of
  * execute_performance_phase (phases.rs:320-333) and hands it to build_snapshot
@@ -154,10 +153,7 @@ typedef struct {
    and phase.c:1369 ptc_yell_had_draw_icon) become one.
 
    CROSS-FILE REQUEST to the owner of src/ability/effects/rules.c: add
-       extern int rb_process_yell_revealed_card_icons(const GameState *, int, int,
-           int total_hearts[8], int *cheer_count, int blade_hearts_out[8],
-           int *note_icons_out, int *draw_icons_out);
-   and delete r_yell_icons (rules.c:1992-2031) plus its call at rules.c:2129.
+          and delete r_yell_icons (rules.c:1992-2031) plus its call at rules.c:2129.
    Adding it to include/rabuka.h is the header owner's call, not this file's. */
 /* Rule anchors (cheer.rs:46-54): 8.3.13 tallies the yell-revealed blade
    hearts, 8.3.13.1 gives one draw per draw icon, 8.3.16.1.1 lets an ALL icon

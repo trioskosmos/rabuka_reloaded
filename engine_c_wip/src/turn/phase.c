@@ -455,8 +455,7 @@ if(g->phase==RB_PHASE_ACTIVE){
            g->revealed_cards lets a following move_cards(source="revealed_cards")
            drain them a second time and duplicate the card (measured: seed
            1353449473 decks=1/1 first=1 step=324, card 3025 twice in p1.discard). */
-        extern void rb_clear_revealed_cards(GameState *g);
-        /* phases.rs:581/:592 — materialize_limbo_revealed() before clear. */
+            /* phases.rs:581/:592 — materialize_limbo_revealed() before clear. */
         rb_materialize_limbo_revealed(g);
         rb_clear_revealed_cards(g);
         if(g->active==g->first_attacker){

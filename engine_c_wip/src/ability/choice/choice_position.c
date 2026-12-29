@@ -735,8 +735,6 @@ void rb_resolver_handle_double_baton_touch(GameState *g, const char *selected) {
      4. route the branch and set it as the pending action, then resume.
    The branch is available again through rb_entry_effect(): the entry is still
    current and the decode is kept alive in the entry keepalive slots. */
-extern const AbilityEffect *rb_route_conditional_branch(const AbilityEffect *effect,
-                                                        int chose_yes, int is_negation);
 void rb_resolver_handle_conditional_optional(GameState *g, const char *selected) {
     if (!g) return;
     int chose_yes = (selected && (!strcmp(selected, "1") || !strcmp(selected, "yes")
@@ -808,9 +806,6 @@ void rb_resolver_handle_conditional_optional(GameState *g, const char *selected)
            cost (measured: parity_bp7 back to 29 lines). */
         const AbilityEffect *cmd = rb_route_conditional_branch(effect, chose_yes, is_neg);
         if (cmd && chose_yes && rb_has_pending_choice(g)) {
-            extern void rb_queue_extend_pending_actions(GameState *g,
-                                                       AbilityEffect *const *actions,
-                                                       int count);
             AbilityEffect *rest[1];
             rest[0] = (AbilityEffect *)cmd;
             rb_queue_extend_pending_actions(g, rest, 1);
@@ -831,7 +826,6 @@ void rb_resolver_handle_conditional_optional(GameState *g, const char *selected)
 
 /* ── handle_heart_color_selection (choice.rs:3278) — faithful: select heart color from palette, record in queue.selected_heart_color ── */
 void rb_resolver_handle_heart_color_selection(RbAbilityResolver *self, GameState *g, const char *selected) {
-    extern void rb_rules_set_conditional_choice(GameState *g, const char *value);
     if (!g) { rb_resolver_clear_choice_state_and_resume(self); return; }
     int idx = selected ? atoi(selected) : -1;
     if (idx >=0 && g->queue.pending.n_heart_options > 0) {
@@ -898,8 +892,6 @@ void rb_resolver_handle_choice_condition(RbAbilityResolver *self, GameState *g, 
        sub-choice). The cost was parked by pay_cost_inner because the inline
        activation path has no queue entry. */
     {
-        extern int rb_cost_parked_choice_available(GameState *g);
-        extern int rb_cost_pay_parked_choice(GameState *g, int idx);
         if (rb_cost_parked_choice_available(g)) {
             int paid = rb_cost_pay_parked_choice(g, pick);
             /* target.rs:534-545 / resolver.rs:1450: when the chosen branch paid
@@ -1125,8 +1117,6 @@ void rb_resolver_continue_siblings_cf(GameState *g, int actor, int host,
                                       int initial_condition_failed);
 /* Ownership ledger (core/alloc.c): lets the fallback walk name a node that was
    already released instead of dereferencing recycled bytes. */
-extern const void *rb_ledger_freed_site(const AbilityEffect *e, int *out_n_child);
-extern const void *rb_ledger_freed_owner(const AbilityEffect *e);
 void rb_resolver_continue_siblings(GameState *g, int actor, int host,
                                    const AbilityEffect *cont, int cont_from) {
     rb_resolver_continue_siblings_cf(g, actor, host, cont, cont_from, -1);

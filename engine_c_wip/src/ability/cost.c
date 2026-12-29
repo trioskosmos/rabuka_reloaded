@@ -880,7 +880,6 @@ static int execute_move_cards(GameState *g, int actor, const AbilityEffect *cost
        every other move. The C's private cost-only move ladder duplicated the
        destination/source handling and missed shared sources (e.g. deck_bottom),
        so route it through the one shared executor. */
-    extern void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e);
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_COPY(AbilityEffect, eff_heap, cost);
     if (!eff_heap) return 0;
@@ -1737,10 +1736,6 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
        The accepted answer re-enters through the pay path below with
        optionality stripped (handlers.rs:2101-2115). */
     if (optional && !is_activation && !is_from_hand) {
-        extern int rb_move_optional_gate_source(const char *zone_str);
-        extern int rb_move_gate_optional_source(GameState *g, int actor,
-                                               const AbilityEffect *e,
-                                               const char *zone_str, int count);
         if (rb_move_optional_gate_source(source)) {
             cost_park(g, cost);
             rb_move_gate_optional_source(g, actor, cost, source, count);

@@ -9,7 +9,6 @@
 /* Not in rabuka.h (same cross-TU pattern as the other helpers this tree
    declares locally). Re-applies pause_for_choice's seat stamping after a
    producer copies routing fields onto an already-paused choice. */
-extern void rb_queue_restamp_choice_seat(GameState *g);
 
 /* Forward declarations for functions added during move.rs port */
 void rb_move_prompt_card_selection(GameState *g, int actor, const char *zone,
@@ -28,8 +27,7 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
  * different resolver without `track_depletion`. The cause is a typed fact of
  * the caller, not a stack depth. */
 static RbMoveCause mc_effect_move_cause(GameState *g, const AbilityEffect *e) {
-    extern int rb_in_cost_payment(GameState *g);
-    if (rb_in_cost_payment(g)) return RB_MOVE_CAUSE_COST;
+        if (rb_in_cost_payment(g)) return RB_MOVE_CAUSE_COST;
     /* The inline activation wrapper runs child[0] (its COST) through the
        ordinary effect executor, outside pay_cost_inner's depth. Pointer
        identity is the same test rb_move_take_cards_from_standard_zone uses
@@ -73,7 +71,7 @@ void rb_move_execute_selected_cards_from_zone(GameState *g, int actor, const cha
                                                int cost_limit, const char *cost_limit_op,
                                                int cost_total, const char *cost_total_op,
                                                const char *group,
-                                               const char **characters, int n_characters,
+                                               const char *const *characters, int n_characters,
                                                const char *target_player_id);
 void rb_move_handle_select_cards_looked_at(GameState *g, int actor, const int *indices,
                                             int n_indices, const char *ctx_destination,
@@ -1319,8 +1317,7 @@ void rb_move_prompt_card_selection(GameState *g, int actor, const char *zone,
            opponent-arm discard of a target="both" move must be answered by the
            opponent (real_card_phase_walkthrough_and_ability_suite_test.rs:
            150-178 asserts p1 then p2). */
-        extern void rb_queue_restamp_choice_seat(GameState *g);
-        rb_queue_restamp_choice_seat(g);
+                rb_queue_restamp_choice_seat(g);
     }
     rb_move_prompt_carry_resume_context(g, actor, zone, e);
     rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
@@ -1373,8 +1370,7 @@ int rb_move_gate_optional_source(GameState *g, int actor, const AbilityEffect *e
        [OPT_PAY] action=(null) and the move never ran (PL!HS-pb1-027-L milled 0
        where Rust mills 4). */
     {
-        extern void rb_park_optional_cost(GameState *g, const AbilityEffect *cost);
-#ifdef RB_PROFILE_TIGHT
+        #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_COPY(AbilityEffect, committed_heap, e);
         if (!committed_heap) return 0;
 #define committed (*committed_heap)
@@ -1962,8 +1958,7 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
         RB_DEBUG_LOG( "\n");
     }
     int outcome = rb_classify_selection(filtered, nf, count, is_all);
-    extern int rb_in_cost_payment(GameState *g);
-    if (rb_debug_enabled("RB_MOVE_DEBUG"))
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[TAKE_ZONE] zone='%s' count=%d can_skip=%d is_all=%d n=%d nf=%d outcome=%d act=%d self_tgt=%d in_cost=%d f{ct='%s' grp='%s'(%d) cl=%d/%s(%d) excl=%d(%d) dist=%d any=%d}\n",
                 zone_name, count, can_skip, is_all, n, nf, outcome, g->activating_card,
                 cmf_is_self_target(e), rb_in_cost_payment(g),
@@ -4050,10 +4045,8 @@ void rb_move_execute_selected_cards_from_zone(
     GameState *g, int actor, const char *zone, const int *indices, int n_indices,
     const char *card_type_filter, int cost_limit, const char *cost_limit_op,
     int cost_total, const char *cost_total_op,
-    const char *group, const char **characters, int n_characters,
+    const char *group, const char *const *characters, int n_characters,
     const char *target_player_id) {
-    extern int rb_move_maybe_prompt_deck_order(GameState *g, int actor, const AbilityEffect *e,
-                                              const int *taken, int n_taken);
     if (!g || !zone || !indices || n_indices <= 0) return;
 
     /* mod.rs:2666-2676 — the destination is a THREE-link chain:
@@ -4440,8 +4433,7 @@ void rb_move_handle_select_cards_looked_at(
     int total_selected = mode == 6 ? rb_resolver_draw_self_id(g) : ns;
     if (!rem_dest) {
         if (!total_selected && !explicit_discard) {
-            extern int rb_look_from_deck(const GameState *g, int pl);
-            rem_dest = rb_look_from_deck(g, pl) ? "deck_top" : "hand";
+                rem_dest = rb_look_from_deck(g, pl) ? "deck_top" : "hand";
         } else rem_dest = discard_remaining ? "discard" : "deck_top";
     }
     if (strcmp(rem_dest, "looked_at")) {
@@ -4872,8 +4864,7 @@ int rb_move_resolve_source_looked_at(GameState *g, int actor, AbilityEffect *e, 
     if (take > max) take = max;
     if (take <= 0) return 0;
     if (e->is_optional) {
-        extern int rb_queue_ensure_current_entry(GameState *g, const char *player_id);
-        rb_queue_ensure_current_entry(g, actor == 0 ? "p1" : "p2");
+            rb_queue_ensure_current_entry(g, actor == 0 ? "p1" : "p2");
         rb_move_prompt_card_selection(g, actor, "looked_at", take, 1, e);
         const char *dest = rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "discard";
         char desc[128];

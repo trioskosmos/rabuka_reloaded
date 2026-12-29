@@ -817,7 +817,7 @@ int rb_card_matches_effect_group(const AbilityEffect *e, int card_id,
    whitespace-normalized and must be CONTAINED IN one of the card's '&'-separated
    names. The C port used to strstr the card's raw unsplit name, which also
    matched a query spanning the separator (「A&B」 matched a joint card 「A&B&C」). */
-int rb_card_matches_characters(int card_id, const char **names, int n) {
+int rb_card_matches_characters(int card_id, const char *const *names, int n) {
     if (n <= 0) return 1;
     char card_names[UT_NM_BUF];
     card_names[0] = '\0';

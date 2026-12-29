@@ -190,7 +190,6 @@ static void resolver_trees_clear(RbResolverTrees *t) {
         t->activation_valid = 0;
     }
     if (t->activation_act) {
-        extern void rb_ledger_effect_freed(const AbilityEffect *e, const void *ra);
         rb_ledger_effect_freed(t->activation_act, __builtin_return_address(0));
         free(t->activation_act);
         t->activation_act = NULL;
@@ -346,7 +345,6 @@ void rb_resolver_clear_activation(GameState *g) {
         r->trees.activation_valid = 0;
     }
     if (r->trees.activation_act) {
-        extern void rb_ledger_effect_freed(const AbilityEffect *e, const void *ra);
         rb_ledger_effect_freed(r->trees.activation_act, __builtin_return_address(0));
         free(r->trees.activation_act);
         r->trees.activation_act = NULL;

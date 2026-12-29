@@ -414,7 +414,6 @@ int comparison_target_count(const RbCondCtx *ctx, const Condition *c,
            the last term is the entry's conditional_choice, i.e. the number the
            player just chose at a select_number prompt. */
         {
-            extern const char *rb_rules_get_conditional_choice(GameState *g);
             const char *cc = rb_rules_get_conditional_choice((struct GameState *)g);
             if (cc && *cc) return atoi(cc);
         }

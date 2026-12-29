@@ -31,8 +31,7 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
            (PL!-pb2-016-P＋/R) owes one further offering per qualifying card.
            On those repeats Rust restores the FULL option list (「同じ選択肢を
            2回以上選んでもよい」), so the picked option is NOT removed here. */
-        extern int rb_rules_consume_choice_repeat(GameState *g);
-        int per_card_repeat = rb_rules_consume_choice_repeat(g);
+                int per_card_repeat = rb_rules_consume_choice_repeat(g);
         AbilityEffect *selected = rb_resolver_choice_option_mut(g, idx);
         if (!per_card_repeat) rb_resolver_choice_options_remove(g, idx);
         self->conditional_choice = idx;
@@ -325,7 +324,6 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
            caller (choice.c:7314-7320); re-enter the parent look_and_select's
            select half with it. The generic default below only clears, so the
            select never ran again and the chosen type was dropped. */
-        extern void rb_look_resume_or_gate(GameState *g, int actor);
         int who = answerer;
         rb_resolver_clear_choice_state(self);
         rb_look_resume_or_gate(g, who);

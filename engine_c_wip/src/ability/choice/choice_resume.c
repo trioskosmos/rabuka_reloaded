@@ -97,10 +97,8 @@ static void choice_apply_move_cards_position(GameState *g, int actor, int host,
 
 /* The mover-answer continuation lives in look.c (it owns the looked-at pool
    state); declared here the way this tree declares cross-TU helpers. */
-extern void rb_look_resume_move_answer(GameState *g, int owner, const int *indices, int n_indices);
 /* The fully-drained trigger-batch tail (game_state_abilities.c). Not in
    include/rabuka.h; declared here the same way. */
-extern void rb_batch_end_cleanup(GameState *g);
 
 /* Retire the single-slot continuation when it points INTO a keepalive tree that
  * is about to be released. The slot is a raw AbilityEffect* (Rust's counterpart
@@ -321,7 +319,6 @@ static void choice_answer_select_card(RbAnswerCtx *c)
        the remaining legs BEFORE the deferred effect runs. Without
        this the trailing hand-discard leg was skipped (3 kidou tests). */
     if (!was_skip) {
-        extern int rb_finish_sequential_cost(GameState *g);
         rb_finish_sequential_cost(g);
         if (rb_has_pending_choice(g) && def) rb_resolver_set_deferred_eff(g, def);
     }
@@ -437,7 +434,6 @@ static void choice_answer_select_card(RbAnswerCtx *c)
        PL!-PR-023-PR ab#1's trailing hand discard). A leg that opens
        its own prompt sets has_pending and suppresses cont below. */
     if (!was_skip) {
-        extern int rb_finish_sequential_cost(GameState *g);
         rb_finish_sequential_cost(g);
     }
     if (!rb_has_pending_choice(g)) {
@@ -796,7 +792,6 @@ static int choice_mode_look_pool(RbResumeCtx *c)
        look finalize below is the look_and_select one (see
        rb_look_resume_move_answer). `eff` was captured before the pending
        choice was cleared, so its action is still readable here. */
-    extern int rb_look_take_answer_rejected(GameState *g);
     if (eff && rb_effect_action_str(eff) && rb_effect_action_type(eff) == RB_ACTION_MOVE_CARDS)
         rb_look_resume_move_answer(g, look_owner, mapped, n_mapped);
     else {
@@ -1540,7 +1535,6 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
     /* Heart-color choice (draw.rs::execute_select_heart_color): map the picked
         option index back to a color so the following gain_resource consumes it. */
     if (g->queue.pending.kind == RB_CHOICE_SELECT_HEART_COLOR && !was_skip) {
-        extern void rb_rules_set_conditional_choice(GameState *g, const char *value);
         if (selected_idx >= 0 && selected_idx < g->queue.pending.n_heart_options) {
             g->queue.selected_heart_color =
                 (int)rb_parse_heart_color(g->queue.pending.heart_options[selected_idx]);
@@ -2157,7 +2151,6 @@ static int rb_resume_with_choice_indices_internal(GameState *g, const int *selec
        PH Perform (1st) with its revealed yell cards still in the reveal pool
        and never advanced to Perform (2nd) (PH Perform (2nd) vs (1st) bucket). */
     if (g && !rb_has_pending_choice(g) && g->performance_resume_pending) {
-        extern void rb_execute_performance_phase(GameState *g, int is_first);
         rb_execute_performance_phase(g, g->phase == RB_PHASE_PERFORMANCE);
     }
     return r;
@@ -2180,11 +2173,6 @@ int rb_resume_with_choice_indices(GameState *g, const int *indices, int n_indice
 /* ── resolver base lifecycle + pending-action resume (moved out of choice.c,
    P2 step 11) ─────────────────────────────────────────────────────────────── */
 
-extern void rb_move_execute_selected_cards_from_zone(GameState *g, int actor, const char *zone,
-    const int *indices, int n_indices, const char *card_type, int cost_limit,
-    const char *cost_limit_op, int cost_total, const char *cost_total_op,
-    const char *group, const char *const *characters, int n_characters,
-    const char *target_player_id);
 
 void rb_resolver_clear_choice_meta(RbAbilityResolver *self) {
     if (!self) return;
@@ -2250,11 +2238,8 @@ void rb_resolver_execute_selected_cards_from_zone(RbAbilityResolver *self, GameS
     /* The prompted move completes here, after compound.c's step loop already
        returned; refresh its carried 「last move moved」 verdict so the gated
        consequence after the move (compound.rs:405-423) still runs. */
-    {
-        extern void rb_compound_note_last_move_moved(GameState *g, int moved_any);
-        rb_compound_note_last_move_moved(g, g->n_recently_moved > 0 ||
-                                            self->n_moved_cards > 0);
-    }
+    rb_compound_note_last_move_moved(g, g->n_recently_moved > 0 ||
+                                        self->n_moved_cards > 0);
     /* handlers.rs:485 -- the order prompt is a SUB-CHOICE: `sub_choice_created`
        makes finalize_choice preserve it instead of clearing the pending choice
        (a plain drain wiped the "order" prompt in parity_realcard_walkthrough D2).
@@ -2293,8 +2278,6 @@ typedef enum { RB_CONT_IMMEDIATE=0, RB_CONT_DEFERRED_SELECT_CARD=1, RB_CONT_DEFE
    prompt; a Stop (optional_cost_result == Some(false)) clears the list instead.
    The list is owned by the current resolver (RbResolverState.awaiting.pending_repeat_actions).
    Non-static: compound.c calls it right after extending the list. */
-extern void rb_queue_clear_repeat_actions(GameState *g);
-extern void rb_queue_adopt_pending_action(GameState *g, AbilityEffect *next);
 int rb_queue_feed_repeat(GameState *g, int actor) {
     if (!g) return 0;
     RbResolverState *r = rb_cur_resolver(g);
@@ -2482,7 +2465,6 @@ int rb_resolver_finalize_choice(RbAbilityResolver *self) {
        (cost_paid_index < n_child) must pay its remaining sub-costs BEFORE
        the entry is marked cost_paid. */
     if (!sub_choice && !rb_has_pending_choice(gs) && !self->has_pending_choice) {
-        extern int rb_finish_sequential_cost(GameState *g);
         rb_finish_sequential_cost(gs);
     }
     if (!sub_choice && !rb_has_pending_choice(gs) && !self->has_pending_choice) {

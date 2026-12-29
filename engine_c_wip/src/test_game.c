@@ -505,8 +505,6 @@ int test_try_play_to_stage(TestGame *tg, int card_id, int area){
    test helpers were missing: the seam existed and was unreachable. Local externs
    here, following the convention already used below (test_max_distinct_names,
    hb_arena_token_crc). REPORTED as a rabuka.h gap, not fixed here. */
-extern int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use_baton_touch);
-extern int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, int place);
 
 /* Mirror Rust TestGame::play_to_stage_baton(card_id, area) (mod.rs:404-407) —
    "play a member into an area that MAY already be occupied, for tests that
@@ -1491,7 +1489,6 @@ int test_queue_entry_choice_owned_by_seat(TestGame *tg, int idx, int pl){
    settle for the declared sibling rb_count_distinct_member_name_units and
    measure something else. The header is not this file's to edit, so declare
    the symbol here and expose it through the test header instead. */
-extern int rb_max_distinct_names(const int *cards, int n);
 int test_max_distinct_names(const int *cards, int n){
     if(!cards || n<=0) return 0;
     return rb_max_distinct_names(cards, n);
@@ -1570,12 +1567,6 @@ int test_ability_index_for_trigger(int cid, const char *trig, int nth)
 
 /* rb_trigger_auto_ability is defined in src/core/game_state_abilities.c but is
    not declared in include/rabuka.h, which is not this file's to edit. */
-extern void rb_trigger_auto_ability(GameState *g, const char *ability_id,
-                                    const char *trigger_type, int player_id,
-                                    const char *source_card_no,
-                                    int explicit_card_id,
-                                    const int *trigger_moved_cards, int n_moved,
-                                    int triggering_member_id);
 
 /* One core, three entry points. `_nth` selects the Nth PRINTED ability carrying
    the trigger (Rust fire_trigger_nth); `_at_index` addresses an ABSOLUTE

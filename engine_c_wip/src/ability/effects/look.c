@@ -556,8 +556,7 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
                           sizeof(g->queue.pending.filter_group), "%s", grp);
         rb_resolver_set_filter_group(g, g->queue.pending.filter_group);
         rb_resolver_set_filter_heart(g, g->queue.pending.filter_heart);
-        { extern int rb_queue_ensure_current_entry(GameState *g, const char *player_id);
-          rb_queue_ensure_current_entry(g, actor == 0 ? "p1" : "p2"); }
+        {           rb_queue_ensure_current_entry(g, actor == 0 ? "p1" : "p2"); }
         /* mode 0: the generic SelectCard dispatch in rb_resume_with_choice_indices_impl
            reaches rb_resolver_handle_select_card's zone=="revealed_cards" arm
            (choice.c:2899), which calls handle_revealed_cards_selection. Mode 2
@@ -623,8 +622,7 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
            (queue.rs:311-409); the skip-chain test reaches this park with
            n_entries == 0, and then the resumed entry cannot be marked
            effect_started (choice/mod.rs:133-136). */
-        { extern int rb_queue_ensure_current_entry(GameState *g, const char *player_id);
-          rb_queue_ensure_current_entry(g, actor == 0 ? "p1" : "p2"); }
+        {           rb_queue_ensure_current_entry(g, actor == 0 ? "p1" : "p2"); }
         g->queue.pending.resume_route = RB_RESUME_LOOK_POOL; rb_resolver_set_resume_eff(g, e); rb_resolver_set_is_select(g, 1);
         look_park_select(g, e);
         g->look_tx.pool_select_offered = 0;
@@ -1663,7 +1661,6 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
        A1: no prompt from the one-card hand, then the cost total read 0). The
        same inline-activation detection as move.c's hand-cost prompt is used
        because a plain reveal cost is run as an ordinary effect. */
-    extern int rb_in_cost_payment(GameState *g);
     AbilityEffect *act = rb_resolver_activation_act(g);
     int in_cost = rb_in_cost_payment(g) ||
                   (act && act->n_child >= 2 && act->child[0] == e);
@@ -2595,9 +2592,6 @@ void rb_look_resume_or_gate(GameState *g, int actor)
            move_cards) and re-prompts with the chosen type (q166 traces:
            PD none -> SelectCard:1). Appending an owned clone to the entry's
            pending list mirrors that order; the tail runner executes it. */
-        extern void rb_queue_extend_pending_actions(GameState *g,
-                                                    AbilityEffect *const *actions,
-                                                    int count);
         AbilityEffect *rest[1];
         rest[0] = parent;
         rb_queue_extend_pending_actions(g, rest, 1);

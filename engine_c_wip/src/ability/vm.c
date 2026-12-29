@@ -13,8 +13,6 @@ void rb_free_ability(Ability *a);
 int rb_zone_from_source_str(const char *s);
 /* Ownership ledger (core/alloc.c): records effect allocations/frees so a
    dangling continuation can be named. See the note there. */
-extern void rb_ledger_effect_freed(const AbilityEffect *e, const void *ra);
-extern void rb_ledger_effect_alloc(const AbilityEffect *e);
 
 static char *rb_strdup(const char *s) {
     if (!s) return NULL;

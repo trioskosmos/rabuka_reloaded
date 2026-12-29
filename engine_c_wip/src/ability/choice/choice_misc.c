@@ -31,8 +31,7 @@ void rb_resolver_handle_number_selection(GameState *g, int selected)
        through comparison_entry_choice (comparison.rs:527-535), e.g. 小鈴's
        「コストが選んだ数以上/以下」. */
     {
-        extern void rb_rules_set_conditional_choice(GameState *g, const char *value);
-        int max_cost = g->queue.pending.count;
+                int max_cost = g->queue.pending.count;
         if (selected >= 0) {
             int chosen_number = (selected >= max_cost) ? 67 : selected + 1;
             char num[8];

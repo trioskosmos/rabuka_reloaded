@@ -923,15 +923,6 @@ void rb_gsc_print_trace_node(const RbAbilityTraceNode *node, int indent) {
 void rb_game_destroy(GameState *g) {
     if (!g) return;
 
-    extern void rb_free_ability(Ability *a);
-    extern void rb_effect_free(AbilityEffect *e);
-    extern int  rb_effect_tree_contains(const AbilityEffect *root, const AbilityEffect *node);
-    extern void rb_queue_clear(RbAbilityQueue *q);
-    extern void rb_rules_forget(GameState *g);
-    extern void rb_look_reset_all(GameState *g);
-    extern int  rb_effect_arena_contains(const GameState *g, const AbilityEffect *e);
-    extern void rb_effect_arena_free(GameState *g);
-
     /* Detached debut ability trees (engine.c rb_play_member_ex). They stay
        alive for the duration of the match because a prompt may walk raw
        pointers into them; this destructor releases them at match boundary.

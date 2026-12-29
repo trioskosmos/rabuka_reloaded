@@ -202,9 +202,6 @@ static int choice_discard_maybe_prompt_deck_order(RbAbilityResolver *self,
                                                   const char *dst) {
     RbResolverState *r = rb_cur_resolver(g);
     if (!g || !dst || n_picked <= 1 || !r || !r->in_flight.discard_order_any) return 0;
-    extern int rb_move_maybe_prompt_deck_order(GameState *g, int actor,
-                                               const AbilityEffect *e,
-                                               const int *taken, int n_taken);
     AbilityEffect order_view;
     memset(&order_view, 0, sizeof(order_view));
     rb_effect_set_source_str(&order_view, "discard");
@@ -271,8 +268,6 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
        measured F2/F6, deck 20 expected 21, the card in neither waitroom nor
        deck. */
     if (dst && !strcmp(dst, "deck_top_or_bottom")) {
-        extern void rb_move_prompt_deck_top_or_bottom(GameState *g, int actor, int card_id,
-                const char *target, const char *source_zone, int allow_skip);
         rb_move_prompt_deck_top_or_bottom(g, seat, cid, NULL, "discard", 0);
         g->queue.pending.n_filtered_indices = 1;
         g->queue.pending.filtered_indices[0] = cid;
@@ -282,11 +277,6 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
     rb_waitroom_remove_card(&g->p[seat], cid);
     int stage_placed = 0;
     if (is_stage_dst) {
-        extern int rb_move_place_card_with_stage_choice(GameState *g, int actor,
-                int host_cid, const char *player_target, int card_id,
-                const char *destination, int vacated_area, int is_max, int count,
-                const char *state_change, int deck_position,
-                const char *source_zone, int allow_occupied_stage, int under_self);
         int vac = g->baton_last_vacated_area[seat];
         int r = rb_move_place_card_with_stage_choice(
                     g, seat, -1, target, cid, dst, vac, 0, 1,
@@ -422,8 +412,6 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
      * the debut resolve may run synchronously, so fire after the clear to keep
      * the debut's own modifier grants alive. */
     if (stage_placed) {
-        extern void rb_move_fire_debut_side_effects(GameState *g, int actor, int card_id,
-                                                    const char *target, const char *source);
         rb_move_fire_debut_side_effects(g, seat, cid, target ? target : "self", "discard");
     }
     return 1;

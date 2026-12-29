@@ -37,10 +37,8 @@
 #include <string.h>
 #include <stdlib.h>
 
-/* src/web_server.c -- not in any header (include/rabuka.h is not that file's to
- * edit), declared here exactly as web_server.c declares its other local externs
- * (e.g. rb_setup_settle_single_player_state at src/web_server.c:513). */
-extern void rb_web_state_created(GameState *g);
+/* rb_web_state_created is declared once in include/rabuka_internal.h (P4 hoist,
+   2026-12-29) and defined non-static in src/core/modifiers.c; no local extern. */
 
 static int failures = 0;
 static int assertions = 0;
@@ -301,11 +299,36 @@ static void test_site_calls_the_helper(void) {
               "serialising whatever make_test_deck left behind");
     }
 
-    /* (4) the helper is reachable, i.e. not made static -- the whole point of
-     * pinning it is that a test can assert against web_server.c's own code. */
-    CHECK(strstr(src, "void rb_web_state_created(GameState *g)") != NULL,
-          "site: rb_web_state_created stays non-static so this file can reach it");
+    /* (4) the helper is reachable, i.e. not made static and declared once in
+     * the canonical internal header (P4 hoist). The definition lives in
+     * src/core/modifiers.c, not in web_server.c. */
+    static const char *DEF_PATHS[] = {
+        "src/core/modifiers.c",
+        "../engine_c_wip/src/core/modifiers.c",
+        "../../engine_c_wip/src/core/modifiers.c",
+    };
+    static const char *HDR_PATHS[] = {
+        "include/rabuka_internal.h",
+        "../engine_c_wip/include/rabuka_internal.h",
+        "../../engine_c_wip/include/rabuka_internal.h",
+    };
+    char *def = NULL;
+    for (size_t i = 0; i < sizeof(DEF_PATHS) / sizeof(DEF_PATHS[0]); i++) {
+        def = slurp(DEF_PATHS[i]);
+        if (def) break;
+    }
+    CHECK(def && strstr(def, "\nvoid rb_web_state_created(GameState *g)") != NULL,
+          "site: rb_web_state_created stays non-static in src/core/modifiers.c");
+    char *hdr = NULL;
+    for (size_t i = 0; i < sizeof(HDR_PATHS) / sizeof(HDR_PATHS[0]); i++) {
+        hdr = slurp(HDR_PATHS[i]);
+        if (hdr) break;
+    }
+    CHECK(hdr && strstr(hdr, "void rb_web_state_created(GameState *g);") != NULL,
+          "site: rb_web_state_created has one canonical prototype in rabuka_internal.h");
 
+    free(hdr);
+    free(def);
     free(src);
 }
 

@@ -12,14 +12,11 @@
    GameState::fire_opponent_cause_watchers_for_move (abilities.rs:1049-1149).
    include/rabuka.h does not export it, so it is declared with the same extern
    pattern already used at src/ability/choice.c:6. */
-extern void rb_fire_opponent_cause_watchers_for_move(GameState *g, int moved_card_id,
-                                                      int causer_player);
 
 /* src/ability/ability_queue.c:717. include/rabuka.h exports
  * rb_queue_pop_constant_context (rabuka.h:2069) but NOT its push partner, so the
  * same local-extern pattern as above is used rather than editing main's header.
  * Rust's counterpart is AbilityQueue::push_constant_context (queue.rs:466). */
-extern void rb_queue_push_constant_context(GameState *g, const char *player_id);
 
 /* src/ability/condition.c: host evaluation with
    ConditionContext::skip_phase_gate = true, the flag every constant-ability
@@ -1833,8 +1830,7 @@ static void mods_push_movement_event(GameState *g, int moved_card_id,
        taken. Owner stays as the last resort for callers with no ability
        context at all. */
     if (seat < 0) {
-        extern int rb_resolve_master_id(const GameState *g);
-        int master = rb_resolve_master_id(g);
+                int master = rb_resolve_master_id(g);
         if (master >= 0 && master <= 1) seat = master;
     }
     if (seat < 0) seat = rb_owner_of_card(g, moved_card_id);
