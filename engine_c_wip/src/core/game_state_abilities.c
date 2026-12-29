@@ -3975,11 +3975,12 @@ static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aid
                              Ability *abp, int actor) {
     Ability *ab = abp;
     if (rb_debug_enabled("RB_DRAIN_TRACE"))
-        fprintf(stderr, "[PCA_ENTRY] cid=%d ab=%d started=%d cost_paid=%d optres=%d pending=%d cur=%d n=%d uses=%d limit=%d\n",
+        fprintf(stderr, "[PCA_ENTRY] cid=%d ab=%d started=%d cost_paid=%d optres=%d pending=%d cur=%d n=%d uses=%d limit=%d cost_act=%d\n",
                 cid, aidx, entry->effect_started, entry->cost_paid,
                 entry->optional_cost_result, g->queue.has_pending,
                 g->queue.cur, g->queue.n_entries,
-                rb_ability_uses_used(g, cid, aidx), ab->use_limit);
+                rb_ability_uses_used(g, cid, aidx), ab->use_limit,
+                ab->cost ? (int)rb_effect_action_type(ab->cost) : -1);
 
     /* Resolution-time turn-limit gate (Rust ability/gates.rs:89-102, via
        GameState::ability_uses_used). Rust records the use at resolution and
@@ -4770,6 +4771,17 @@ void rb_batch_end_cleanup(GameState *g) {
                 g->n_batch_triggered_keys, g->queue.n_entries, __builtin_return_address(0));
     rb_queue_clear_completed(g);
     rb_clear_just_completed(g);
+    /* Rust turn/actions/mod.rs:1966 clear_tracking_preserving_queued_triggers
+       -> clear_movement_tracking (abilities/mod.rs:972-976) empties
+       recently_appeared_cards once the batch is fully drained. The C left the
+       `[-1]` appearance marker in g->recently_appeared forever, so every later
+       rb_post_completion_event_scan passed its `n_recently_appeared <= 0` guard
+       and re-scanned turn-scoped appearance watchers off a stale batch (PL!HS-
+       pb1-001-R ab#0 re-activating 2 waited energy after ab#1 paid, E 1 2 vs
+       expected E 1 0). Clearing the marker here ends the batch exactly as Rust
+       does; the -1 marker still survives until this cleanup inside the
+       process loop's post-loop TAS scan. */
+    g->n_recently_appeared = 0;
     g->n_batch_triggered_keys = 0;
     /* queue.rs:318-323 clear_state_change_window_deferred: keep the window
        while a choice is open or any entry remains after clear_completed. */

@@ -583,6 +583,11 @@ impl GameState {
         let active_mask = self.active_event_mask(moved_cards) | pushed_mask;
         let skip_key = self.just_completed_ability_key;
         let same_batch = self.just_completed_batch_matches(moved_cards);
+        log::debug!(
+            "[DISPATCH_SCAN] player={} moved={:?} active_mask={:?} pushed_mask={:?} skip_key={:?} same_batch={} claimed={:?}",
+            player_id, moved_cards, active_mask, pushed_mask, skip_key, same_batch,
+            self.this_batch_triggered_ability_ids
+        );
         let mut to_enqueue: SmallVec<[(i16, usize); 4]> = SmallVec::new();
         // ライブ成功時 claims found this scan, recorded after the scan ends
         // (recording mutates `self`, which cannot run while
