@@ -788,7 +788,8 @@ static void same_unit_paid_reset(GameState *g)
     if (r) r->carried.same_unit_paid = 0;
 }
 
-int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const char *selected) {
+int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const char *selected,
+                                    int is_select_action) {
     if (!g || !g->queue.has_pending) return -1;
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_VAR(RbSelectionContext, sel_ctx_heap);
@@ -1646,7 +1647,22 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                 int ids[RB_MAX_ZONE];
 #endif
                 int n=rb_zone_cards(g, actor,"live",ids,RB_MAX_ZONE);
-                if(idx>=0 && idx<n){ int cid=ids[idx]; if(self->n_selected_cards<RB_MAX_RECENTLY_MOVED) self->selected_cards[self->n_selected_cards++]=cid; /* remove from live zone */ for(int i=idx;i<g->p[actor].live.n-1;i++) g->p[actor].live.cards[i]=g->p[actor].live.cards[i+1]; if(g->p[actor].live.n>0) g->p[actor].live.n--; }
+                if(idx>=0 && idx<n){
+                    int cid=ids[idx];
+                    if(self->n_selected_cards<RB_MAX_RECENTLY_MOVED)
+                        self->selected_cards[self->n_selected_cards++]=cid;
+                    /* Rust select_card.rs:249-255: a plain `select` action PEEKS
+                       (take_live_card_zone_selection, card left in place); only
+                       the non-select move_live_card_zone_cards path removes it.
+                       Removing unconditionally lost the selected live card from
+                       every zone during plain-select re-prompts (soak cards
+                       3055/3130/3127). */
+                    if (!is_select_action) {
+                        for(int i=idx;i<g->p[actor].live.n-1;i++)
+                            g->p[actor].live.cards[i]=g->p[actor].live.cards[i+1];
+                        if(g->p[actor].live.n>0) g->p[actor].live.n--;
+                    }
+                }
             }
         }
         rb_resolver_handle_selection_epilogue(self,g); return 0;

@@ -153,7 +153,8 @@ void rb_resolver_push_verdict(GameState *g, const char *text, const char *kind, 
 int  rb_resolver_resume_execution(RbAbilityResolver *self);
 int  rb_resolver_resume_pending_actions(RbAbilityResolver *self);
 int  rb_resolver_finalize_choice(RbAbilityResolver *self);
-int  rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const char *selected);
+int  rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const char *selected,
+                                     int is_select_action);
 int  rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, const char *selected);
 void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
                                           const RbSelectionContext *ctx, const char *selected);

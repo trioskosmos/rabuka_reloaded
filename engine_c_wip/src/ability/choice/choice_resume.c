@@ -151,6 +151,7 @@ typedef struct RbAnswerCtx {
     const int *sel_multi;
     int n_sel_multi;
     int resume_tail;
+    int is_select;   /* typed action is a plain `select` (peek, not move) */
 } RbAnswerCtx;
 
 /* R4c-3: typed SelectCard answer handler (mirrors Rust result_handlers.rs
@@ -241,7 +242,7 @@ static void choice_answer_select_card(RbAnswerCtx *c)
             const AbilityEffect *answer_eff = c->eff ? c->eff : def;
             if (answer_eff) ans_r->in_flight.answering_eff = answer_eff;
         }
-        int rc = rb_resolver_handle_select_card(&self, g, selected);
+        int rc = rb_resolver_handle_select_card(&self, g, selected, c->is_select);
         if (ans_r && !prev_answering) ans_r->in_flight.answering_eff = NULL;
         /* choice.rs:1205-1207 — `handle_hand_selection` returns Err for a
            MANDATORY pick answered with NO cards, before any re-prompt, and
@@ -1355,6 +1356,7 @@ static int choice_answer_generic(RbResumeCtx *c)
     actx.is_cost = is_cost;
     actx.sel_multi = sel_multi;
     actx.n_sel_multi = n_sel_multi;
+    actx.is_select = c->is_select;
     switch (kind) {
     case RB_CHOICE_SELECT_CARD:
         choice_answer_select_card(&actx);

@@ -218,6 +218,18 @@ void rb_emit_choice(GameState *g, int actor, RbChoiceKind kind,
        hold the combination: its state IS the choice, and resume_with_choice
        closes it before the next pause. A genuinely pending choice keeps
        has_pending == 1 and is left alone. */
+    /* Re-seat a stale current index BEFORE emitting/pausing. A caller that just
+       finished an entry can leave cur == n_entries (e.g. rb_process_player_ability
+       increments cur past the last entry, then the live-phase success-replacement
+       / success-zone prompt is raised). Without this clamp rb_queue_pause_for_choice
+       is skipped (range check), choice_entry stays -1, and the rb_resolver_set_actor
+       below stamps inline_resolver instead of the entry the answer path will read
+       (measured soak card 3137 in p1.success + p2.live). */
+    if (g->queue.n_entries > 0 && g->queue.cur >= g->queue.n_entries) {
+        RB_DEBUG_LOG( "[EMIT_CUR_CLAMP] cur=%d n=%d -> %d\n",
+                g->queue.cur, g->queue.n_entries, g->queue.n_entries - 1);
+        g->queue.cur = g->queue.n_entries - 1;
+    }
     if (g->queue.state == RB_QUEUE_AWAITING_CHOICE && !g->queue.has_pending)
         g->queue.state = RB_QUEUE_IDLE;
     memset(&g->queue.pending, 0, sizeof(g->queue.pending));

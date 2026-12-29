@@ -1056,6 +1056,11 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
                 rb_choice_set_route(np, RB_ROUTE_SELECT_CARDS);
                 np->n_filtered_indices = n_rem;
                 for (int i = 0; i < n_rem; i++) np->filtered_indices[i] = rem[i];
+                /* The re-prompt is still the same plain-select action: keep
+                   is_select armed so the next answer's zone handlers (e.g.
+                   live_card_zone) take the peek branch and never remove the
+                   picked card from its zone. rb_clear_pending_choice reset it. */
+                rb_resolver_set_is_select(g, 1);
                 return;
 #ifdef RB_PROFILE_TIGHT
 #undef saved
