@@ -210,25 +210,24 @@ int rb_setup_live_card_candidates(const GameState *g, RbSetupHandCandidate *out,
  * (both corpus abilities carry a temporal_condition on phase=active_phase) is
  * deliberately NOT evaluated, because modifiers.rs:1081-1092 never evaluates it
  * either. */
-static int has_constant_cannot_activate(int card_id) {
+static int has_constant_cannot_activate(const GameState *g, int card_id) {
     if (card_id < 0) return 0;
     int n = rb_card_num_abilities((uint32_t)card_id);
     for (int i = 0; i < n; i++) {
-        Ability ab;
-        if (!rb_decode_card_ability((uint32_t)card_id, i, &ab)) continue;
+        const Ability *ab = rb_card_ability_get(g, (uint32_t)card_id, i);
+        if (!ab) continue;
         int keep = 0;
-        if (rb_ability_has_trigger(&ab, RB_TK_CONSTANT) && ab.effect &&
-            rb_effect_action_str(ab.effect) && rb_effect_action_type(ab.effect) == RB_ACTION_RESTRICTION) {
-            const char *rt = rbe_restriction_type_str(ab.effect);
-            if (!rt) rt = rbe_type_str(ab.effect);
-            const char *tg = ab.effect->target;
-            if (!tg) tg = rbe_target_str(ab.effect);
+        if (rb_ability_has_trigger(ab, RB_TK_CONSTANT) && ab->effect &&
+            rb_effect_action_str(ab->effect) && rb_effect_action_type(ab->effect) == RB_ACTION_RESTRICTION) {
+            const char *rt = rbe_restriction_type_str(ab->effect);
+            if (!rt) rt = rbe_type_str(ab->effect);
+            const char *tg = ab->effect->target;
+            if (!tg) tg = rbe_target_str(ab->effect);
             if (rt && !strcmp(rt, "cannot_activate") &&
                 (!tg || !strcmp(tg, "self")))
                 keep = 1;
         }
-        if (keep) { rb_free_ability(&ab); return 1; }
-        rb_free_ability(&ab);
+        if (keep) return 1;
     }
     return 0;
 }
@@ -250,7 +249,7 @@ static void activate_wait_members(GameState *g, int pl) {
         /* phases.rs:125-131 — a card the constant scan put in
            constant_cannot_activate_members keeps its wait orientation. See
            has_constant_cannot_activate above for why this is computed here. */
-        if(has_constant_cannot_activate(P->stage[q])) continue;
+        if(has_constant_cannot_activate(g, P->stage[q])) continue;
         P->stage_wait[q]=0;
         rb_mods_set_orientation(&g->mods, P->stage[q], "active");
     }
@@ -1261,7 +1260,6 @@ static int ptc_cond_group_first(const Condition *c, char *out, size_t cap) {
    those fields and classifies the payment without re-parsing printed text. */
 int rb_play_time_plan_get(const GameState *g, int card_id, int *kind, int *amount,
                           int *count, int *distinct_name, char *group, int group_cap) {
-    (void)g; /* Rust reads only the card database here too. */
     if (kind) *kind = RB_PTC_PLAN_NONE;
     if (amount) *amount = 0;
     if (count) *count = 0;
@@ -1270,15 +1268,15 @@ int rb_play_time_plan_get(const GameState *g, int card_id, int *kind, int *amoun
     if (card_id < 0) return 0;
     int n = rb_card_num_abilities((uint32_t)card_id);
     for (int i = 0; i < n; i++) {
-        Ability ab;
-        if (!rb_decode_card_ability((uint32_t)card_id, i, &ab)) continue;
+        const Ability *ab = rb_card_ability_get(g, (uint32_t)card_id, i);
+        if (!ab) continue;
         int found = 0;
         int k = RB_PTC_PLAN_NONE, amt = 0, cnt = 0, dist = 0;
         char grp[RB_PTC_NAME_MAX] = "";
-        if (rb_ability_has_trigger(&ab, RB_TK_CONSTANT) && ab.effect &&
-            rbe_value_has(ab.effect) &&
-            rb_effect_action_type(ab.effect) == RB_ACTION_MODIFY_COST) {
-            const AbilityEffect *e = ab.effect;
+        if (rb_ability_has_trigger(ab, RB_TK_CONSTANT) && ab->effect &&
+            rbe_value_has(ab->effect) &&
+            rb_effect_action_type(ab->effect) == RB_ACTION_MODIFY_COST) {
+            const AbilityEffect *e = ab->effect;
             const char *op = rbe_operation_str(e);
             const char *ptc = rbe_play_time_cost_str(e);
             const char *pay = rbe_play_time_payment_str(e);
@@ -1299,7 +1297,6 @@ int rb_play_time_plan_get(const GameState *g, int card_id, int *kind, int *amoun
                 }
             }
         }
-        rb_free_ability(&ab);
         if (found) {
             if (kind) *kind = k;
             if (amount) *amount = amt;
@@ -1349,18 +1346,19 @@ int rb_play_time_wait_stage_candidates(const GameState *g, int pl, int distinct_
 /* Locate the generic play-time alternative cost on `card_id`
    (phases.rs:2548-2577): 常時 ModifyCost with play_time_cost = "alternate_cost",
    a value and a non-empty named-character list. */
-static int ptc_find_alt_cost_ability(int card_id, char names[][RB_PTC_NAME_MAX],
+static int ptc_find_alt_cost_ability(const GameState *g, int card_id,
+                                     char names[][RB_PTC_NAME_MAX],
                                      int *n_names, int *set_value) {
     if (card_id < 0) return 0;
     int n = rb_card_num_abilities((uint32_t)card_id);
     for (int i = 0; i < n; i++) {
-        Ability ab;
-        if (!rb_decode_card_ability((uint32_t)card_id, i, &ab)) continue;
+        const Ability *ab = rb_card_ability_get(g, (uint32_t)card_id, i);
+        if (!ab) continue;
         int keep = 0;
-        if (rb_ability_has_trigger(&ab, RB_TK_CONSTANT) && ab.effect &&
-            rbe_value_has(ab.effect) &&
-            rb_effect_action_type(ab.effect) == RB_ACTION_MODIFY_COST) {
-            const AbilityEffect *e = ab.effect;
+        if (rb_ability_has_trigger(ab, RB_TK_CONSTANT) && ab->effect &&
+            rbe_value_has(ab->effect) &&
+            rb_effect_action_type(ab->effect) == RB_ACTION_MODIFY_COST) {
+            const AbilityEffect *e = ab->effect;
             const char *ptc = rbe_play_time_cost_str(e);
             const char *chars = rbe_characters_str(e);
             if (ptc && !strcmp(ptc, "alternate_cost") && chars) {
@@ -1372,7 +1370,6 @@ static int ptc_find_alt_cost_ability(int card_id, char names[][RB_PTC_NAME_MAX],
                 }
             }
         }
-        rb_free_ability(&ab);
         if (keep) return 1;
     }
     return 0;
@@ -1388,7 +1385,7 @@ int rb_play_time_alt_cost_chars(const GameState *g, int card_id, char *chars,
     chars[0] = '\0';
     char names[RB_PTC_MAX_CHARS][RB_PTC_NAME_MAX];
     int n_names = 0, set_value = 0;
-    if (!ptc_find_alt_cost_ability(card_id, names, &n_names, &set_value))
+    if (!ptc_find_alt_cost_ability(g, card_id, names, &n_names, &set_value))
         return RB_PTC_NONE;
     int w = 0;
     for (int i = 0; i < n_names; i++) {
@@ -1406,7 +1403,7 @@ int rb_has_play_time_alt_cost_hand_cards(const GameState *g, int card_id) {
     if (!g) return 0;
     char names[RB_PTC_MAX_CHARS][RB_PTC_NAME_MAX];
     int n_names = 0, set_value = 0;
-    if (!ptc_find_alt_cost_ability(card_id, names, &n_names, &set_value)) return 0;
+    if (!ptc_find_alt_cost_ability(g, card_id, names, &n_names, &set_value)) return 0;
     const char *chars[RB_PTC_MAX_CHARS];
     for (int i = 0; i < n_names; i++) chars[i] = names[i];
     return rb_can_assign_hand_for_alt_cost(g, g->active, card_id, chars, n_names);
@@ -1419,7 +1416,7 @@ int rb_discard_play_time_alt_cost(GameState *g, int pl, int played_card_id) {
     if (!g || pl < 0 || pl > 1) return 0;
     char names[RB_PTC_MAX_CHARS][RB_PTC_NAME_MAX];
     int n_names = 0, set_value = 0;
-    if (!ptc_find_alt_cost_ability(played_card_id, names, &n_names, &set_value))
+    if (!ptc_find_alt_cost_ability(g, played_card_id, names, &n_names, &set_value))
         return 0;
     const char *chars[RB_PTC_MAX_CHARS];
     for (int i = 0; i < n_names; i++) chars[i] = names[i];

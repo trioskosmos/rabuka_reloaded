@@ -2924,38 +2924,26 @@ static int rb_scan_abilities_for_cost_reduction(uint32_t card_idx,
     int n_abilities = rb_card_num_abilities(card_idx);
     for (int i = 0; i < n_abilities; i++) {
         if (!(rb_card_ability_flags(card_idx, i) & RB_ABFLAG_MOD_COST)) continue;
-        Ability ab;
-        if (!rb_decode_card_ability(card_idx, i, &ab)) continue;
+        const Ability *ab = rb_card_ability_get(g, card_idx, i);
+        if (!ab) continue;
         int r = -1;
-        if (ab.effect) {
-            const AbilityEffect *mc = rb_find_modify_cost(ab.effect, "subtract", "hand");
+        if (ab->effect) {
+            const AbilityEffect *mc = rb_find_modify_cost(ab->effect, "subtract", "hand");
             if (mc && rb_play_cost_reduction_matches(mc, target_id, target_card)) {
                 /* util/cost.rs:117-128 self_effect_zone_ok -- a self-targeting
-                   effect acts only in the zone it names. §2 (hand_condition_guard)
-                   scans STAGE cards, §3 the SUCCESS zone; a
-                   「手札にあるこのメンバーカード」 self-reduction on either must
-                   not discount another card being played. Without this a staged
-                   渡辺 曜 triple discounted an unrelated hand card by the whole
-                   hand size (parity_cost_discount
-                   h_on_stage_card_ignores_hand_for_other_card_cost). */
+                   effect acts only in the zone it names. */
                 int self_t = (mc->self_target_field[0] &&
                               !strcmp(mc->self_target_field, "true"));
                 if (self_t && rb_effect_source_str(mc)) {
                     const char *owner_zone =
                         hand_condition_guard ? "stage" : "success_live_card_zone";
                     if (strcmp(rb_effect_source_str(mc), owner_zone) != 0) {
-                        rb_free_ability(&ab);
                         continue;
                     }
                 }
                 if (hand_condition_guard && mc->condition) {
                     /* util/cost.rs:420-427 -- skip if the effect requires the
-                       aura-source to be in hand (the scanned card is on stage,
-                       so that condition cannot be met). This used to be an
-                       empty `(void)cond_eff;` so the staged 渡辺 曜 triple kept
-                       discounting another hand card by the whole hand size
-                       (parity_cost_discount
-                       h_on_stage_card_ignores_hand_for_other_card_cost). */
+                       aura-source to be in hand. */
                     const Condition *cond = mc->condition;
                     int requires_hand = 0;
                     for (uint32_t k = 0; k < cond->n_fields; k++) {
@@ -2968,7 +2956,7 @@ static int rb_scan_abilities_for_cost_reduction(uint32_t card_idx,
                             break;
                         }
                     }
-                    if (requires_hand) { rb_free_ability(&ab); continue; }
+                    if (requires_hand) continue;
                 }
                 if (mc->per_unit)
                     r = rb_per_unit_cost_reduction(mc, &g->p[pl], hand_count);
@@ -2977,7 +2965,6 @@ static int rb_scan_abilities_for_cost_reduction(uint32_t card_idx,
                 }
             }
         }
-        rb_free_ability(&ab);
         if (r >= 0) return r;
     }
     return 0;
@@ -2994,10 +2981,10 @@ int rb_calculate_play_cost_reduction(const GameState *g, int pl, int hand_count,
         int n_abilities = rb_card_num_abilities((uint32_t)card_id);
         for (int i = 0; i < n_abilities; i++) {
             if (!(rb_card_ability_flags((uint32_t)card_id, i) & RB_ABFLAG_MOD_COST)) continue;
-            Ability ab;
-            if (!rb_decode_card_ability((uint32_t)card_id, i, &ab)) continue;
-            if (ab.effect) {
-                const AbilityEffect *mc = rb_find_modify_cost(ab.effect, "subtract", "hand");
+            const Ability *ab = rb_card_ability_get(g, (uint32_t)card_id, i);
+            if (!ab) continue;
+            if (ab->effect) {
+                const AbilityEffect *mc = rb_find_modify_cost(ab->effect, "subtract", "hand");
                 if (mc && rb_play_cost_reduction_matches(mc, card_id, &card)) {
                     if (mc->per_unit)
                         reduction = rb_per_unit_cost_reduction(mc, &g->p[pl], hand_count);
@@ -3006,7 +2993,6 @@ int rb_calculate_play_cost_reduction(const GameState *g, int pl, int hand_count,
                     }
                 }
             }
-            rb_free_ability(&ab);
         }
     }
     /* 2. Stage card auras */

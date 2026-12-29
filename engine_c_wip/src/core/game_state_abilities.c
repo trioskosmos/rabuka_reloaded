@@ -81,11 +81,9 @@ int rb_ability_has_remaining_uses(const GameState *g, int cid, int idx) {
     if (idx >= RB_GAINED_ABILITY_INDEX_BASE) return 1;
     int nab = rb_card_num_abilities((uint32_t)cid);
     if (idx < 0 || idx >= nab) return 1;
-    Ability ab;
-    if (!rb_decode_card_ability((uint32_t)cid, idx, &ab)) return 1;
-    int limit = ab.use_limit < 0 ? 99 : ab.use_limit;
+    const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, idx);
+    int limit = (!ab || ab->use_limit < 0) ? 99 : ab->use_limit;
     int used = rb_ability_uses_used(g, cid, idx);
-    rb_free_ability(&ab);
     return used < limit;
 }
 
@@ -225,7 +223,7 @@ static const Ability *rb_card_gained_ability_internal(const GameState *g, uint32
     int s = find_gained_slot(g, cid);
     if (s < 0) return NULL;
     if (idx < 0 || idx >= g->gained_slots[s].n) return NULL;
-    return &g->gained_slots[s].abilities[idx];
+    return g->gained_slots[s].abilities[idx];
 }
 
 static int rb_add_gained_ability(GameState *g, uint32_t cid, const Ability *ab) {
@@ -236,28 +234,15 @@ static int rb_add_gained_ability(GameState *g, uint32_t cid, const Ability *ab) 
     int idx = slot->n;
     if (idx >= slot->cap) {
         int nc = slot->cap > 0 ? slot->cap * 2 : 4;
-        Ability *p = (Ability *)realloc(slot->abilities, (size_t)nc * sizeof(*p));
+        Ability **p = (Ability **)realloc(slot->abilities, (size_t)nc * sizeof(*p));
         if (!p) return -1;
         slot->abilities = p;
         slot->cap = nc;
     }
-    /* DEEP copy, and the slot OWNS the result.
-
-       This is the store's ownership contract and it was being violated. Every
-       producer treats a successful rb_register_gained_ability as a TRANSFER:
-       src/ability/effects/ability.c:284-287 and :448-450 free the source
-       struct only on FAILURE, and s_gain_ability_from_source (ability.c:503)
-       does `rb_register_gained_ability(...); rb_free_ability(&ability);`
-       unconditionally. The consumers agree -- rb_remove_gained_ability and
-       rb_clear_gained_abilities below call rb_free_ability on the STORED copy.
-       A shallow `= *ab` therefore left the slot pointing at strings and effect
-       trees the caller had already freed: the first read of a registered gained
-       ability was a use-after-free. It stayed hidden only because nothing ever
-       managed to register one (the constant scan never dispatched
-       gain_ability_from_source); the moment the scan did, a granted ability
-       aborted the process with SIGABRT. */
-    Ability *dst = &slot->abilities[idx];
-    memset(dst, 0, sizeof(*dst));
+    /* DEEP copy into its own stable heap object; the slot OWNS the result and
+       every slot element keeps the same address across vector growth. */
+    Ability *dst = (Ability *)calloc(1, sizeof(*dst));
+    if (!dst) return -1;
     dst->full_text       = rb_strdup2(ab->full_text);
     dst->triggerless_text = rb_strdup2(ab->triggerless_text);
     dst->triggers        = rb_strdup2(ab->triggers);
@@ -269,6 +254,7 @@ static int rb_add_gained_ability(GameState *g, uint32_t cid, const Ability *ab) 
     memcpy(dst->keywords, ab->keywords, sizeof(dst->keywords));
     dst->cost   = ab->cost   ? rb_effect_deep_clone(ab->cost)   : NULL;
     dst->effect = ab->effect ? rb_effect_deep_clone(ab->effect) : NULL;
+    slot->abilities[idx] = dst;
     slot->n = idx + 1;
     return idx;
 }
@@ -299,8 +285,13 @@ int rb_clear_gained_abilities_for_card(GameState *g, int card_id) {
     if (s < 0) return 0;
     RbGainedSlot *slot = &g->gained_slots[s];
     int dropped = slot->n;
-    for (int i = 0; i < slot->n; i++)
-        rb_free_ability(&slot->abilities[i]);
+    for (int i = 0; i < slot->n; i++) {
+        if (slot->abilities[i]) {
+            rb_free_ability(slot->abilities[i]);
+            free(slot->abilities[i]);
+            slot->abilities[i] = NULL;
+        }
+    }
     slot->n = 0;
     slot->card_id = -1;
     return dropped;
@@ -316,12 +307,15 @@ int rb_remove_gained_ability(GameState *g, int card_id, int index) {
     int s = find_gained_slot(g, (uint32_t)card_id);
     if (s < 0 || index >= g->gained_slots[s].n) return 0;
     RbGainedSlot *slot = &g->gained_slots[s];
-    rb_free_ability(&slot->abilities[index]);
+    if (slot->abilities[index]) {
+        rb_free_ability(slot->abilities[index]);
+        free(slot->abilities[index]);
+    }
     for (int i = index; i + 1 < slot->n; i++) {
         slot->abilities[i] = slot->abilities[i + 1];
     }
     slot->n--;
-    memset(&slot->abilities[slot->n], 0, sizeof(Ability));
+    slot->abilities[slot->n] = NULL;
     if (slot->n == 0) slot->card_id = -1;
     return 1;
 }
@@ -330,8 +324,12 @@ void rb_gained_store_free(GameState *g) {
     if (!g) return;
     for (int s = 0; s < g->n_gained_slots; s++) {
         RbGainedSlot *slot = &g->gained_slots[s];
-        for (int i = 0; i < slot->n; i++)
-            rb_free_ability(&slot->abilities[i]);
+        for (int i = 0; i < slot->n; i++) {
+            if (slot->abilities[i]) {
+                rb_free_ability(slot->abilities[i]);
+                free(slot->abilities[i]);
+            }
+        }
         if (slot->abilities) free(slot->abilities);
     }
     if (g->gained_slots) free(g->gained_slots);
@@ -373,32 +371,18 @@ void rb_consume_gained_ability_triggers(GameState *g, int card_id, int gidx) {
     if (!g || card_id < 0 || gidx < 0) return;
     int s = find_gained_slot(g, (uint32_t)card_id);
     if (s < 0 || gidx >= g->gained_slots[s].n) return;
-    Ability *ab = &g->gained_slots[s].abilities[gidx];
-    if (ab->triggers) { rb_free(ab->triggers); ab->triggers = NULL; }
+    Ability *ab = g->gained_slots[s].abilities[gidx];
+    if (ab && ab->triggers) { rb_free(ab->triggers); ab->triggers = NULL; }
 }
 
-int rb_resolve_card_ability_at(const GameState *g, int card_id, int ability_idx,
-                               Ability *out) {
-    if (!g || !out || card_id < 0) return 0;
+const Ability *rb_card_ability_ref(const GameState *g, int card_id, int ability_idx) {
+    if (!g || card_id < 0) return NULL;
     if (ability_idx >= RB_GAINED_ABILITY_INDEX_BASE) {
         int gidx = ability_idx - RB_GAINED_ABILITY_INDEX_BASE;
-        if (gidx < 0) return 0;
-        const Ability *src = rb_card_gained_ability_internal(g, (uint32_t)card_id, gidx);
-        if (!src) return 0;
-        memset(out, 0, sizeof(*out));
-        out->full_text       = rb_strdup2(src->full_text);
-        out->triggerless_text = rb_strdup2(src->triggerless_text);
-        out->triggers        = rb_strdup2(src->triggers);
-        out->use_limit       = src->use_limit;
-        out->is_null         = src->is_null;
-        out->has_keywords    = src->has_keywords;
-        out->n_keywords      = src->n_keywords;
-        memcpy(out->keywords, src->keywords, sizeof(out->keywords));
-        out->cost   = src->cost   ? rb_effect_deep_clone(src->cost)   : NULL;
-        out->effect = src->effect ? rb_effect_deep_clone(src->effect) : NULL;
-        return 1;
+        if (gidx < 0) return NULL;
+        return rb_card_gained_ability_internal(g, (uint32_t)card_id, gidx);
     }
-    return rb_decode_card_ability((uint32_t)card_id, ability_idx, out);
+    return rb_card_ability_get(g, (uint32_t)card_id, ability_idx);
 }
 
 static int trigger_text_matches(const char *a, const char *b)
@@ -414,11 +398,9 @@ int rb_card_has_ability_trigger_for(GameState *g, int card_id, const char *trigg
     if (!g || card_id < 0 || !trigger) return 0;
     int count = rb_card_num_abilities((uint32_t)card_id);
     for (int i = 0; i < count; i++) {
-        Ability ability;
-        if (!rb_decode_card_ability((uint32_t)card_id, i, &ability)) continue;
-        int match = trigger_text_matches(ability.triggers, trigger);
-        rb_free_ability(&ability);
-        if (match) return 1;
+        const Ability *ability = rb_card_ability_get(g, (uint32_t)card_id, i);
+        if (!ability) continue;
+        if (trigger_text_matches(ability->triggers, trigger)) return 1;
     }
     int gained_count = rb_card_num_gained_abilities(g, card_id);
     for (int i = 0; i < gained_count; i++) {
@@ -469,11 +451,9 @@ const AbilityEffect *rb_resolve_constant_ability(const GameState *g, int card_id
     }
     int nab = rb_card_num_abilities((uint32_t)card_id);
     if (ability_idx < 0 || ability_idx >= nab) return NULL;
-    Ability ab;
-    if (!rb_decode_card_ability((uint32_t)card_id, ability_idx, &ab)) return NULL;
-    const AbilityEffect *eff = (constant_pair_matches(&ab) && ab.effect) ? ab.effect : NULL;
-    rb_free_ability(&ab);
-    return eff;
+    const Ability *ab = rb_card_ability_get(g, (uint32_t)card_id, ability_idx);
+    if (!ab) return NULL;
+    return (constant_pair_matches(ab) && ab->effect) ? ab->effect : NULL;
 }
 
 /* ── Zone helpers ───────────────────────────────────────────────────── */
@@ -506,16 +486,16 @@ static int prohibition_blocks_zone(const char *p, const char *zone) {
 int rb_can_place_card_in_zone(const GameState *g, int cid, const char *zone) {
     int nab = rb_card_num_abilities((uint32_t)cid);
     for (int a = 0; a < nab; a++) {
-        Ability ab;
-        if (!rb_decode_card_ability((uint32_t)cid, a, &ab)) continue;
-        int is_constant = constant_pair_matches(&ab);
+        const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, a);
+        if (!ab) continue;
+        int is_constant = constant_pair_matches(ab);
         if (rb_ability_debug_enabled() && zone && strstr(zone, "success"))
             fprintf(stderr, "[CAN_PLACE_DECODE] cid=%d ability=%d constant=%d trigger=%s action=%s dest=%s\n",
-                    cid, a, is_constant, ab.triggers ? ab.triggers : "-",
-                    ab.effect && rb_effect_action_str(ab.effect) ? rb_effect_action_str(ab.effect) : "-",
-                    ab.effect && rb_effect_dest_str(ab.effect) ? rb_effect_dest_str(ab.effect) : "-");
-        if (is_constant && ab.effect) {
-            const AbilityEffect *e = ab.effect;
+                    cid, a, is_constant, ab->triggers ? ab->triggers : "-",
+                    ab->effect && rb_effect_action_str(ab->effect) ? rb_effect_action_str(ab->effect) : "-",
+                    ab->effect && rb_effect_dest_str(ab->effect) ? rb_effect_dest_str(ab->effect) : "-");
+        if (is_constant && ab->effect) {
+            const AbilityEffect *e = ab->effect;
             const char *rtype = rbe_restriction_type_has(e) ? rbe_restriction_type_str(e) : NULL;
             const char *dest = rb_effect_dest_str(e);
             { const char *rb_xv = RBE_ANY_STR_2(e, destination, restricted_destination); if (RBE_ANY_HAS_2(e, destination, restricted_destination)) dest = rb_xv; }
@@ -524,11 +504,9 @@ int rb_can_place_card_in_zone(const GameState *g, int cid, const char *zone) {
                 if (rb_ability_debug_enabled())
                     fprintf(stderr, "[CAN_PLACE] cid=%d zone=%s result=0 reason=cannot_place\n",
                             cid, zone ? zone : "-");
-                rb_free_ability(&ab);
                 return 0;
             }
         }
-        rb_free_ability(&ab);
     }
     if (rb_debug_enabled("RB_MOVE_DEBUG")) {
         fprintf(stderr, "[CAN_PLACE_LEDGER] cid=%d zone=%s np=%d npe=%d\n",
@@ -1702,31 +1680,12 @@ static int rb_entry_current_target(const GameState *g, int *out_cid, int *out_ai
     return 1;
 }
 
-/* Decode (cid, aidx) once into the current entry resolver's RbResolverTrees.
-   entry and reuse it for the rest of that resolution. Returns NULL when the
-   ability cannot be decoded. */
-static Ability *rb_entry_resolver_decode(const GameState *cg, int cid, int aidx) {
-    GameState *g = (GameState *)cg;
-    if (!g || g->queue.cur < 0 || g->queue.cur >= g->queue.n_entries) return NULL;
-    RbResolverTrees *t = &g->queue.entries[g->queue.cur].resolver.trees;
-    if (t->entry_valid && (t->entry_cid != cid || t->entry_aidx != aidx)) {
-        rb_free_ability(&t->entry);
-        t->entry_valid = 0;
-    }
-    if (!t->entry_valid) {
-        memset(&t->entry, 0, sizeof(t->entry));
-        t->entry.use_limit = -1;
-        if (!rb_decode_card_ability((uint32_t)cid, aidx, &t->entry)) {
-            rb_free_ability(&t->entry);
-            t->entry_cid = -1;
-            t->entry_aidx = -1;
-            return NULL;
-        }
-        t->entry_valid = 1;
-        t->entry_cid = cid;
-        t->entry_aidx = aidx;
-    }
-    return &t->entry;
+/* Borrow the current entry's decoded ability (P1): printed abilities come from
+   the immutable store, gained abilities from the gained store. Stable for the
+   resolution; never freed by callers. */
+static const Ability *rb_entry_resolver_decode(const GameState *g, int cid, int aidx) {
+    if (!g || cid < 0 || aidx < 0) return NULL;
+    return rb_card_ability_ref(g, cid, aidx);
 }
 
 const AbilityEffect *rb_entry_cost(const GameState *g) {
@@ -1754,35 +1713,6 @@ const char *rb_entry_destination(const GameState *g) {
     if (!e->effect_started && ab->cost && rb_effect_dest_str(ab->cost))
         return rb_effect_dest_str(ab->cost);
     return ab->effect ? rb_effect_dest_str(ab->effect) : NULL;
-}
-
-/* ── Copy-out accessors (preferred; caller frees with rb_free_ability) ── */
-
-int rb_entry_ability_copy(const GameState *g, Ability *out) {
-    if (!out) return 0;
-    memset(out, 0, sizeof(*out));
-    out->use_limit = -1;
-    int cid, aidx;
-    if (!rb_entry_current_target(g, &cid, &aidx)) return 0;
-    return rb_decode_card_ability((uint32_t)cid, aidx, out);
-}
-
-int rb_entry_destination_copy(const GameState *g, char *buf, size_t buf_len) {
-    if (!buf || buf_len == 0) return 0;
-    buf[0] = '\0';
-    int cid, aidx;
-    if (!rb_entry_current_target(g, &cid, &aidx)) return 0;
-    const RbQueueEntry *e = &g->queue.entries[g->queue.cur];
-    Ability ab;
-    memset(&ab, 0, sizeof(ab));
-    ab.use_limit = -1;
-    if (!rb_decode_card_ability((uint32_t)cid, aidx, &ab)) return 0;
-    const char *src = NULL;
-    if (!e->effect_started && ab.cost && rb_effect_dest_str(ab.cost)) src = rb_effect_dest_str(ab.cost);
-    else if (ab.effect) src = rb_effect_dest_str(ab.effect);
-    if (src) snprintf(buf, buf_len, "%s", src);
-    rb_free_ability(&ab);
-    return src ? 1 : 0;
 }
 
 
@@ -1973,34 +1903,21 @@ void rb_trigger_auto_ability(GameState *g, const char *ability_id,
     const char *pid_str = (player_id == 0) ? "p1" : "p2";
     int nab = rb_card_num_abilities((uint32_t)cid);
     for (int a = 0; a < nab; a++) {
-        Ability ab;
-        if (!rb_decode_card_ability((uint32_t)cid, a, &ab)) continue;
+        const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, a);
+        if (!ab) continue;
         /* abilities.rs:1088-1090 -- the ability must carry the requested
            trigger AND the card must not be invalidated for it. */
-        if (!rb_ability_matches_trigger(&ab, trigger_type ? trigger_type : "自動") ||
+        if (!rb_ability_matches_trigger(ab, trigger_type ? trigger_type : "自動") ||
             rb_ability_is_invalidated(g, cid, trigger_type ? trigger_type : "自動")) {
-            rb_free_ability(&ab);
             continue;
         }
-        if (par_ability_id_matches(ability_id, card_no, ab.full_text)) {
-            /* No rb_record_use here, and no entry marking either. Rust's
-               enqueue_printed_ability (abilities.rs:1282-1326) records
-               NOTHING: the use is spent at resolution by the very same
-               record_ability_use call every other path uses, and
-               pca_resolve_entry's use-limit gate sees the use still unspent so
-               the entry resolves normally and spends its own use in
-               pca_resolve_entry (the Early record, gates.rs:301-310).
-               The other five scans in this file used to deviate from that by
-               spending at enqueue; they no longer do, so this path is no
-               longer the odd one out. Marking an entry here without recording
-               a use would suppress the resolution record and make
-               「{{ターン1回}}」 silently unenforced through this path. */
+        if (par_ability_id_matches(ability_id, card_no, ab->full_text)) {
+            /* abilities.rs:1282-1326 records NOTHING at enqueue; the use is
+               spent at resolution. */
             rb_build_ability_queue_entry(g, cid, a, pid_str,
                                         trigger_type, trigger_moved_cards, n_moved, triggering_member_id);
-            rb_free_ability(&ab);
             return;
         }
-        rb_free_ability(&ab);
     }
     /* Check gained card abilities (ability_id format: "card_no_gained_{idx}") */
     if (strstr(ability_id, "_gained_") != NULL) {
@@ -2056,10 +1973,8 @@ void rb_trigger_auto_ability_by_index(GameState *g, int trigger_type,
     }
     int nab = rb_card_num_abilities((uint32_t)explicit_card_id);
     if (ability_index < 0 || ability_index >= nab) return;
-    Ability ab;
-    if (!rb_decode_card_ability((uint32_t)explicit_card_id, ability_index, &ab)) return;
-    if (!rb_ability_matches_trigger(&ab, tt_str)) { rb_free_ability(&ab); return; }
-    rb_free_ability(&ab);
+    const Ability *ab = rb_card_ability_get(g, (uint32_t)explicit_card_id, ability_index);
+    if (!ab || !rb_ability_matches_trigger(ab, tt_str)) return;
     const char *pid_str = (player_id == 0) ? "p1" : "p2";
     /* Same as the printed arm above: Rust's trigger_auto_ability_by_index_refs
        (abilities.rs:1419-1445) records no use, so neither does this. The entry
@@ -2132,27 +2047,22 @@ int rb_dispatch_placed_in_success_zone(GameState *g, int cid, int pl) {
     int nab = rb_card_num_abilities((uint32_t)cid);
     int queued = 0;
     for (int a = 0; a < nab; a++) {
-        Ability ab;
-        if (!rb_decode_card_ability((uint32_t)cid, a, &ab)) continue;
-        if (!rb_ability_matches_trigger(&ab, "自動") ||
-            !ab.effect || !ab.effect->condition ||
-            !rb_cond_success_zone_pure_push(ab.effect->condition)) {
-            rb_free_ability(&ab);
+        const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, a);
+        if (!ab) continue;
+        if (!rb_ability_matches_trigger(ab, "自動") ||
+            !ab->effect || !ab->effect->condition ||
+            !rb_cond_success_zone_pure_push(ab->effect->condition)) {
             continue;
         }
-        int limit = ab.use_limit < 0 ? 99 : ab.use_limit;
+        int limit = ab->use_limit < 0 ? 99 : ab->use_limit;
         if (rb_use_limit_reached(&g->queue, cid, a, limit, g->turn)) {
-            rb_free_ability(&ab);
             continue;
         }
         int saved_act = g->activating_card;
         int16_t appeared_moved[1] = { (int16_t)cid };
         g->activating_card = cid;
-        /* Rust event_bus.rs:617-619 passes the event's moved batch DIRECTLY
-           as ConditionContext evidence; R3f-4 deletes the global save/restore
-           relay that used to publish `cid` into g->those_cards here. */
         int passes = rb_eval_condition_for_host_moved(g, pl, cid,
-                                                      ab.effect->condition,
+                                                      ab->effect->condition,
                                                       appeared_moved, 1);
         g->activating_card = saved_act;
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
@@ -2164,7 +2074,6 @@ int rb_dispatch_placed_in_success_zone(GameState *g, int cid, int pl) {
                                          "自動", moved, 1, -1);
             queued++;
         }
-        rb_free_ability(&ab);
     }
     return queued;
 }
@@ -2462,18 +2371,17 @@ int rb_dispatch_deck_refreshed(GameState *g, int owner_seat) {
         if (cid < 0) continue;
         int nab = rb_card_num_abilities((uint32_t)cid);
         for (int a = 0; a < nab; a++) {
-            Ability ab;
-            if (!rb_decode_card_ability((uint32_t)cid, a, &ab)) continue;
-            if (!rb_ability_matches_trigger(&ab, "自動") ||
-                !ab.effect || !ab.effect->condition) {
-                rb_free_ability(&ab);
+            const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, a);
+            if (!ab) continue;
+            if (!rb_ability_matches_trigger(ab, "自動") ||
+                !ab->effect || !ab->effect->condition) {
                 continue;
             }
-            unsigned mask = rb_cond_watch_mask(ab.effect->condition);
+            unsigned mask = rb_cond_watch_mask(ab->effect->condition);
             int is_refresh_watcher = (mask == RB_WATCH_DECK_REFRESHED);
             int is_placement_watcher = 0;
             if (!batch_already_set && mask == RB_WATCH_ZONE_CHANGE) {
-                const Condition *c = ab.effect->condition;
+                const Condition *c = ab->effect->condition;
                 const char *from = rb_cond_source_any(c);
                 if (!from) from = rb_cond_locations_at(c, 0);
                 const char *to = rb_cond_dest_any(c);
@@ -2482,22 +2390,18 @@ int rb_dispatch_deck_refreshed(GameState *g, int owner_seat) {
                     is_placement_watcher = 1;
             }
             if (!is_refresh_watcher && !is_placement_watcher) {
-                rb_free_ability(&ab);
                 continue;
             }
-            if (!rb_check_effect_position(qz_activation_position(ab.effect), slot)) {
-                rb_free_ability(&ab);
+            if (!rb_check_effect_position(qz_activation_position(ab->effect), slot)) {
                 continue;
             }
-            int limit = ab.use_limit < 0 ? 99 : ab.use_limit;
+            int limit = ab->use_limit < 0 ? 99 : ab->use_limit;
             if (rb_use_limit_reached(&g->queue, cid, a, limit, g->turn)) {
-                rb_free_ability(&ab);
                 continue;
             }
             if (is_placement_watcher) {
                 int num_key = (cid << 16) | a;
                 if (!rb_claim_batch_slot(g, num_key, -1, 0)) {
-                    rb_free_ability(&ab);
                     continue;
                 }
             }
@@ -2511,7 +2415,6 @@ int rb_dispatch_deck_refreshed(GameState *g, int owner_seat) {
                 rb_build_ability_queue_entry(g, cid, a, player_id, "自動", moved, nm, -1);
                 queued++;
             }
-            rb_free_ability(&ab);
         }
     }
     return queued;
@@ -3439,7 +3342,7 @@ int rb_fire_recorded_auto(GameState *g, int pl) {
    closed on EVERY exit path: the wrapper is the only place that touches the
    field, so a future early return added to the body cannot leak it. */
 static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aidx,
-                             Ability *ab, int actor);
+                             const Ability *ab, int actor);
 
 int rb_process_current_ability(GameState *g) {
     if (!g || g->queue.cur < 0 || g->queue.cur >= g->queue.n_entries) return 0;
@@ -3466,14 +3369,8 @@ int rb_process_current_ability(GameState *g) {
         return 0;
     }
 
-    Ability ab;
-    /* GAINED-AWARE. rb_decode_card_ability answers 0 for an index at or above
-       RB_GAINED_ABILITY_INDEX_BASE, which is indistinguishable from "no such
-       printed ability" -- so a queued GAINED ability (a ライブ成功時 draw gained
-       at runtime, parity_per_card2 e2) silently resolved to nothing here while
-       the queue drain (ability_queue.c:1637) already used the gained-aware
-       entry point. `out` is zeroed and owned by this frame either way. */
-    if (!rb_resolve_card_ability_at(g, cid, aidx, &ab)) {
+    const Ability *ab = rb_card_ability_ref(g, cid, aidx);
+    if (!ab) {
         g->queue.cur++;
         return 0;
     }
@@ -3500,7 +3397,7 @@ int rb_process_current_ability(GameState *g) {
     if (actor < 0) actor = g->active;
     if (rb_ability_debug_enabled())
         fprintf(stderr, "[PROCESS_CURRENT] cid=%d ab=%d owner=%d pid='%s' use=%d\n",
-                cid, aidx, actor, entry->player_id, ab.use_limit);
+                cid, aidx, actor, entry->player_id, ab->use_limit);
 
     /* abilities.rs:1996-1997 — `self.activating_card = card_id` is published
        on ENTRY to process_current_ability, and resolver.rs:1161 re-publishes
@@ -3563,7 +3460,7 @@ int rb_process_current_ability(GameState *g) {
        resolve_ability entry point, so every resolver reuse matches Rust. */
     g->n_selected_cards = 0;
 
-    int res = pca_resolve_entry(g, entry, cid, aidx, &ab, actor);
+    int res = pca_resolve_entry(g, entry, cid, aidx, ab, actor);
 
     /* abilities.rs:2293-2316 — the post-resolution each_time arm. It sits in
        the `else` of "did the resolution open a prompt", so a resolution that
@@ -3778,8 +3675,7 @@ int rb_pay_cost_with_modify(GameState *g, int actor, const AbilityEffect *cost,
    on every path). Returns 1 when the ability ran (or left a prompt open), 0
    when the entry was dropped without running its effect. */
 static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aidx,
-                             Ability *abp, int actor) {
-    Ability *ab = abp;
+                             const Ability *ab, int actor) {
     if (rb_debug_enabled("RB_DRAIN_TRACE"))
         fprintf(stderr, "[PCA_ENTRY] cid=%d ab=%d started=%d cost_paid=%d optres=%d pending=%d cur=%d n=%d uses=%d limit=%d cost_act=%d\n",
                 cid, aidx, entry->effect_started, entry->cost_paid,
@@ -3801,7 +3697,6 @@ static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aid
        rb_mark_entries_use_limit_recorded used to be defined). */
     if (ab->use_limit > 0 && !entry->use_limit_recorded) {
         if (rb_resolver_use_limit_reached(g, cid, aidx, ab->use_limit)) {
-            rb_free_ability(ab);
             g->queue.cur++;
             return 0;
         }
@@ -3847,7 +3742,6 @@ static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aid
         int has_fold = 0;
         AbilityEffect folded = pca_adjusted_cost_after_modify(g, ab->cost, ab, &cost_ov, &has_fold);
         if (!rb_pay_cost(g, actor, has_fold ? &folded : ab->cost)) {
-            rb_free_ability(ab);
             g->queue.cur++;
             return 0;
         }
@@ -3871,14 +3765,7 @@ static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aid
            ability tree alive across the prompt exactly like the pending arm
            below does. */
         if (rb_has_pending_choice(g)) {
-            if (rb_resolver_activation_valid(g)) {
-                ab->cost = NULL;
-                ab->effect = NULL;
-            } else {
-                rb_resolver_publish_activation(g, ab);
-            }
-            memset(ab, 0, sizeof(*ab));
-            rb_free_ability(ab);
+            rb_resolver_publish_activation(g, ab);
             return 1;
         }
     }
@@ -3979,7 +3866,6 @@ static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aid
            rb_drain_ability_queue re-running it but would leave the entry
            "available" to the owner-scoped drain. */
         entry->completed = 1;
-        rb_free_ability(ab);
         g->queue.cur++;
         return 0;
     }
@@ -4050,7 +3936,6 @@ static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aid
 
     if (ab->effect) {
         if (!rb_can_activate_effect(g, actor, ab->effect, cid)) {
-            rb_free_ability(ab);
             g->queue.cur++;
             return 0;
         }
@@ -4206,17 +4091,10 @@ static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aid
            free the ability on the pass that opened the prompt -- so the probe
            can be shown to go NON-ZERO. See ALIAS_PROBE.md. */
 #ifdef RB_ALIAS_PROBE_NEGATIVE_CONTROL
-        rb_free_ability(ab);
+        rb_free_ability((Ability *)ab);
         return 1;
 #endif
-        if (rb_resolver_activation_valid(g)) {
-            ab->cost = NULL;
-            ab->effect = NULL;
-        } else {
-            rb_resolver_publish_activation(g, ab);
-        }
-        memset(ab, 0, sizeof(*ab));
-        rb_free_ability(ab);   /* the transfer above was total: frees nothing */
+        rb_resolver_publish_activation(g, ab);
         return 1;
     }
 
@@ -4226,8 +4104,6 @@ static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aid
         rb_record_ability_use(g, cid, aidx);
         entry->use_limit_recorded = 1;
     }
-
-    rb_free_ability(ab);
 
     g->queue.cur++;
     return 1;

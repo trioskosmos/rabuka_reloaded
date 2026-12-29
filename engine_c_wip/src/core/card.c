@@ -516,6 +516,55 @@ int rb_decode_card_ability(uint32_t card_idx, int n, Ability *out) {
     return rb_decode_ability(aidx, out);
 }
 
+/* ── P1: immutable per-match ability store ────────────────────────────────
+   Printed abilities are static bytecode data. Decode each bytecode ability
+   index at most once per GameState and borrow the result for the match
+   lifetime. Callers never free a store pointer. */
+const Ability *rb_ability_store_get(const GameState *cg, uint32_t ability_idx) {
+    GameState *g = (GameState *)cg;
+    if (!g || ability_idx >= (uint32_t)RBKA_NUM_ABILITIES_C) return NULL;
+    RbAbilityStore *s = &g->ability_store;
+    if (s->n_slots == 0) {
+        s->abilities = (Ability *)calloc((size_t)RBKA_NUM_ABILITIES_C, sizeof(Ability));
+        s->state = (uint8_t *)calloc((size_t)RBKA_NUM_ABILITIES_C, 1);
+        if (!s->abilities || !s->state) {
+            free(s->abilities);
+            free(s->state);
+            s->abilities = NULL;
+            s->state = NULL;
+            return NULL;
+        }
+        s->n_slots = (uint32_t)RBKA_NUM_ABILITIES_C;
+    }
+    if (s->state[ability_idx] == 0) {
+        if (rb_decode_ability(ability_idx, &s->abilities[ability_idx]))
+            s->state[ability_idx] = 1;
+        else {
+            rb_free_ability(&s->abilities[ability_idx]);
+            s->state[ability_idx] = 2;
+        }
+    }
+    return s->state[ability_idx] == 1 ? &s->abilities[ability_idx] : NULL;
+}
+
+const Ability *rb_card_ability_get(const GameState *g, uint32_t card_idx, int n) {
+    uint32_t aidx = 0;
+    if (!g || !rb_card_get_ability_idx(card_idx, n, &aidx)) return NULL;
+    return rb_ability_store_get(g, aidx);
+}
+
+void rb_ability_store_free(GameState *g) {
+    if (!g) return;
+    RbAbilityStore *s = &g->ability_store;
+    if (s->abilities && s->state) {
+        for (uint32_t i = 0; i < s->n_slots; i++)
+            if (s->state[i] == 1) rb_free_ability(&s->abilities[i]);
+    }
+    free(s->abilities);
+    free(s->state);
+    memset(s, 0, sizeof(*s));
+}
+
 /* ── CardDatabase::normalize_name (card.rs:675): strip all whitespace.
    Covers ASCII whitespace plus U+3000 (ideographic space, E3 80 80). ── */
 static size_t card_utf8_char(const char *s, uint32_t *cp) {

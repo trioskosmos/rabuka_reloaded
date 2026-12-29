@@ -28,42 +28,6 @@ static int s_deterministic_deck_order = 0;
 void rb_set_deterministic_deck_order(int on) { s_deterministic_deck_order = on ? 1 : 0; }
 int rb_deterministic_deck_order(void) { return s_deterministic_deck_order; }
 
-/* ── Detached debut ability trees: match-boundary retirement ──
-   When a debut ability's inline cost opens a prompt (rb_play_member_ex), its
-   decoded cost/effect trees cannot be released immediately: the queue parks
-   raw continuation pointers (g->queue.deferred / resume_eff) into them until
-   the answer walks them. Releasing on the next 登場 was measured to SEGFAULT
-   tests/test_baton_touch.c, so the trees are detached from the stack Ability
-   and parked here instead of being freed mid-match. rb_game_destroy frees
-   each detached root exactly once (the resolver's continuation fields are
-   non-owning views), so no continuation is ever dangling and a 32-match soak
-   no longer grows ~62 KB/match of unreachable effect trees.
-
-   Owned per-match by GameState.detached_trees (dynamic vector, no fixed cap)
-   and released by rb_game_destroy; no process-global retirement state. */
-void rb_detached_trees_track(GameState *g, AbilityEffect *e) {
-    if (!g || !e) return;
-    for (int i = 0; i < g->n_detached_trees; i++)
-        if (g->detached_trees[i] == e) return;
-    if (g->n_detached_trees >= g->cap_detached_trees) {
-        int nc = g->cap_detached_trees > 0 ? g->cap_detached_trees * 2 : 16;
-        AbilityEffect **p = (AbilityEffect **)realloc(
-            g->detached_trees, (size_t)nc * sizeof(*p));
-        if (!p) return;
-        g->detached_trees = p;
-        g->cap_detached_trees = nc;
-    }
-    g->detached_trees[g->n_detached_trees++] = e;
-}
-
-void rb_detached_trees_clear(GameState *g) {
-    if (!g) return;
-    if (g->detached_trees) free(g->detached_trees);
-    g->detached_trees = NULL;
-    g->n_detached_trees = 0;
-    g->cap_detached_trees = 0;
-}
-
 /* ───────────────────────────── RNG ───────────────────────────── */
 static uint32_t rng_state = 0;
 void rb_seed(uint32_t s) { rng_state = s; }
@@ -743,11 +707,10 @@ int rb_card_has_restriction(const GameState *g, int incoming_cid, int card_id, c
     if (rb_card_is_cannot_active(g, card_id)) return 1;
     int n = rb_card_num_abilities((uint32_t)card_id);
     for (int i = 0; i < n; i++) {
-        Ability ab;
-        if (!rb_decode_card_ability((uint32_t)card_id, i, &ab)) continue;
-        if (effect_has_restriction(ab.effect, restriction, incoming_cid)) { rb_free_ability(&ab); return 1; }
-        if (effect_has_restriction(ab.cost, restriction, incoming_cid))   { rb_free_ability(&ab); return 1; }
-        rb_free_ability(&ab);
+        const Ability *ab = rb_card_ability_get(g, (uint32_t)card_id, i);
+        if (!ab) continue;
+        if (effect_has_restriction(ab->effect, restriction, incoming_cid)) return 1;
+        if (effect_has_restriction(ab->cost, restriction, incoming_cid)) return 1;
     }
     return 0;
 }
@@ -1020,18 +983,17 @@ static int rb_member_cannot_play(const GameState *g, int pl, int cid) {
     /* predicates.rs:465-512 is_member_cannot_play: printed 常時 restriction_type=="cannot_play" */
     int n_ab = rb_card_num_abilities((uint32_t)cid);
     for (int ai = 0; ai < n_ab; ai++) {
-        Ability ab;
-        if (!rb_decode_card_ability((uint32_t)cid, ai, &ab)) continue;
+        const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, ai);
+        if (!ab) continue;
         int holds = 0;
-        if (ab.effect && ab.triggers && strstr(ab.triggers, "常時")) {
-            const char *rt = rbe_restriction_type_str(ab.effect);
+        if (ab->effect && ab->triggers && strstr(ab->triggers, "常時")) {
+            const char *rt = rbe_restriction_type_str(ab->effect);
             if (rt && !strcmp(rt, "cannot_play")) {
-                holds = ab.effect->condition
-                    ? rb_eval_condition_for_host(g, pl, cid, ab.effect->condition)
+                holds = ab->effect->condition
+                    ? rb_eval_condition_for_host(g, pl, cid, ab->effect->condition)
                     : 1;
             }
         }
-        rb_free_ability(&ab);
         if (holds) return 1;
     }
     return 0;
@@ -1408,10 +1370,10 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
     {
         int n = rb_card_num_abilities((uint32_t)card);
         for (int ai = 0; ai < n; ai++) {
-            Ability ab;
-            if (!rb_decode_card_ability((uint32_t)card, ai, &ab)) continue;
-            int is_debut = rb_ability_has_trigger(&ab, RB_TK_DEBUT);
-            int is_baton_tr = is_baton && rb_ability_has_trigger(&ab, RB_TK_BATON_TOUCH);
+            const Ability *ab = rb_card_ability_get(g, (uint32_t)card, ai);
+            if (!ab) continue;
+            int is_debut = rb_ability_has_trigger(ab, RB_TK_DEBUT);
+            int is_baton_tr = is_baton && rb_ability_has_trigger(ab, RB_TK_BATON_TOUCH);
             if (is_debut || is_baton_tr) {
                 /* resolver.rs:1182 pays the cost with `?`, so a cost that
                    fails validation aborts the resolution and run_ability_effect
@@ -1448,28 +1410,27 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                    (engine.c rb_activate_card), but this inline 登場 loop did
                    not: PL!SP-bp5-015-N prints 「センター…+2ブレード」 and gained
                    it from Left/Right too. */
-                if (ab.effect) {
+                if (ab->effect) {
                     int area = -1;
                     for (int s = 0; s < RB_STAGE_SIZE; s++)
                         if (P->stage[s] == card) { area = s; break; }
-                    const char *ap = rbe_activation_position_str(ab.effect);
+                    const char *ap = rbe_activation_position_str(ab->effect);
                     if (ap && area >= 0 && !rb_check_effect_position(ap, area)) {
-                        rb_free_ability(&ab);
                         continue;
                     }
                 }
                 /* resolver.rs:695-734 -- the activation condition gates the
                    whole ability (cost AND effect) before anything is paid. */
-                                int act_ok = rb_activation_condition_ok(g, pl, ab.effect, card);
+                                int act_ok = rb_activation_condition_ok(g, pl, ab->effect, card);
                 int cost_ok = 1;
                 int cost_skipped = 0;
-                if (act_ok && ab.cost && !rb_has_pending_choice(g)) {
-                    cost_ok = rb_pay_cost(g, pl, ab.cost);
+                if (act_ok && ab->cost && !rb_has_pending_choice(g)) {
+                    cost_ok = rb_pay_cost(g, pl, ab->cost);
                     cost_skipped = rb_cost_optional_skipped(g);
-                    if (rb_has_pending_choice(g) && ab.effect) {
-                        rb_resolver_set_deferred_eff(g, ab.effect);
+                    if (rb_has_pending_choice(g) && ab->effect) {
+                        rb_resolver_set_deferred_eff(g, ab->effect);
                         rb_resolver_set_resume_host(g, card);
-                        rb_resolver_set_resume_eff(g, ab.effect);
+                        rb_resolver_set_resume_eff(g, ab->effect);
                         /* This inline resolution has NO queue entry, so
                            rb_entry_cost() is NULL when the pay/skip gate is
                            answered and rb_handle_optional_cost_payment would
@@ -1479,11 +1440,11 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                            does (cost.c:1409-1417, move.c:1232-1241). Only for
                            the gate itself: a child prompt owns its own data. */
                         if (g->queue.pending.target && strstr(g->queue.pending.target, "pay_optional")) {
-                                                        rb_park_optional_cost(g, ab.cost);
+                                                        rb_park_optional_cost(g, ab->cost);
                         }
                         if (rb_ability_debug_enabled())
                             fprintf(stderr, "[DEBUT_COST_PENDING] card=%d deferred=%p eff=%p cur=%d n=%d state=%d\n",
-                                    card, (void *)rb_resolver_deferred_eff(g), (void *)ab.effect,
+                                    card, (void *)rb_resolver_deferred_eff(g), (void *)ab->effect,
                                     g->queue.cur, g->queue.n_entries, g->queue.state);
                     }
                 }
@@ -1493,8 +1454,8 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                    (optional_cost_result == Some(false)) stops the resolution
                    before the effect. The C has no gate table here, so the same
                    verdict arrives through rb_cost_optional_skipped(). */
-                if (act_ok && cost_ok && !cost_skipped && ab.effect && !rb_has_pending_choice(g))
-                    rb_execute_effect_ex(g, pl, ab.effect, card);
+                if (act_ok && cost_ok && !cost_skipped && ab->effect && !rb_has_pending_choice(g))
+                    rb_execute_effect_ex(g, pl, ab->effect, card);
                 rb_drain_ability_queue(g);
                 if (rb_has_pending_choice(g)) {
                     /* A child effect deferred a pending choice; its resume parks
@@ -1522,12 +1483,7 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                        the prompt still open and its `!rb_has_pending_choice`
                        gate silently skipped every later ability (measured:
                        parity_condition_and_effect, 果南 ab#1 never ran). */
-                    rb_detached_trees_track(g, ab.cost);
-                    rb_detached_trees_track(g, ab.effect);
-                    ab.cost = NULL;
-                    ab.effect = NULL;
                                         rb_queue_debut_remaining(g, pl, card, ai + 1, is_baton);
-                    rb_free_ability(&ab);
                     break;
                 }
                 /* Only restore when this resolution left nothing parked: a
@@ -1535,7 +1491,6 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                    answered (the resume path reads it). */
                 if (!rb_has_pending_choice(g)) g->n_selected_cards = saved_n_selected;
             }
-            rb_free_ability(&ab);
         }
     }
     /* resolver.rs:1161 publishes activating_card for the WHOLE resolution and
@@ -1896,8 +1851,12 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
        prompt by RbResolverState.trees.activation, and rb_free_ability releases
        every extra slot (vm.c:455) -- so no clone/inserted-index bookkeeping is
        needed. */
+    AbilityEffect folded_cost;
+    int folded_inserted = -1;
+    const AbilityEffect *cost_eff = ab->cost;
     if (ab->cost) {
-        rb_resolver_fold_cost_reduction(g, ab->cost, ab);
+        rb_resolver_clone_adjusted_cost(g, ab, &folded_cost, &folded_inserted);
+        cost_eff = &folded_cost;
     }
     /* rb_cost_optional_skipped() (cost.c:47) is a STICKY latch: a
        decline sets it, the next cost PAYMENT clears it. Sample it before
@@ -1919,7 +1878,7 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
        resolver slot is a non-owning view. */
     const AbilityEffect *wrapper_children[2];
     int n_wrapper_children = 0;
-    if (ab->cost)   wrapper_children[n_wrapper_children++] = ab->cost;
+    if (cost_eff)   wrapper_children[n_wrapper_children++] = cost_eff;
     if (ab->effect) wrapper_children[n_wrapper_children++] = ab->effect;
     AbilityEffect *act = NULL;
     {
@@ -1930,14 +1889,15 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
             wrapper.child[wi] = (AbilityEffect *)wrapper_children[wi];
         act = rb_effect_arena_clone(g, &wrapper);
     }
+    if (cost_eff) rb_resolver_release_cost_clone(&folded_cost, folded_inserted);
     if (!act) { g->activating_card = saved_act; return 0; }
     /* DEFECT 4 re-entrancy guard — see the ownership note above. */
     RbResolverState *r0 = rb_cur_resolver(g);
     AbilityEffect *saved_act_slot = r0->trees.activation_act;
-    Ability saved_keepalive = r0->trees.activation;
+    const Ability *saved_keepalive = r0->trees.activation;
     int saved_keepalive_valid = r0->trees.activation_valid;
     r0->trees.activation_act = act;
-    r0->trees.activation = *ab;
+    r0->trees.activation = ab;
     r0->trees.activation_valid = 1;
     if (rb_debug_enabled("RB_SOAK_DBG"))
         fprintf(stderr, "[ACT_ENTER] card=%d pl=%d r0=%p inline=%p cur=%d n=%d act=%p children=%d,%d\n",
@@ -1959,11 +1919,6 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
            during the drain, or the choice tail may have released them. In either
            case the entry / tail is the sole owner and this frame must not free
            or restore anything. */
-        rb_free_ability(&r0->trees.activation);
-        r0->trees.activation_valid = 0;
-        r0->trees.activation_act = NULL;
-        /* Restore the slot the caller had published so an enclosing
-           activation's teardown still finds its own tree. */
         r0->trees.activation_act = saved_act_slot;
         r0->trees.activation = saved_keepalive;
         r0->trees.activation_valid = saved_keepalive_valid;
@@ -2045,24 +2000,17 @@ static int find_gained_activation_index(const GameState *g, int pl, int card_id)
     if (!on_stage) return -1;
     int n = rb_card_num_gained_abilities(g, card_id);
     for (int i = 0; i < n; i++) {
-        Ability ab;
-        if (!rb_resolve_card_ability_at(g, card_id,
-                                        RB_GAINED_ABILITY_INDEX_BASE + i, &ab))
-            continue;
+        const Ability *ab = rb_card_ability_ref(g, card_id,
+                                                RB_GAINED_ABILITY_INDEX_BASE + i);
+        if (!ab) continue;
         /* Rust turn/actions/mod.rs:429-441 (find_gained_activation, Q311):
            each gained copy carries its OWN ターン1回 budget keyed by
-           (card_id, GAINED_ABILITY_INDEX_BASE + i, turn_number). Without this
-           gate the single copy under 葉月恋 ran on every activation of the
-           turn, while two distinct copies would still have shared one slot. */
-        if (ab.use_limit > 0 &&
+           (card_id, GAINED_ABILITY_INDEX_BASE + i, turn_number). */
+        if (ab->use_limit > 0 &&
             rb_use_count(&g->queue, card_id,
-                         RB_GAINED_ABILITY_INDEX_BASE + i, g->turn) >= ab.use_limit) {
-            rb_free_ability(&ab);
+                         RB_GAINED_ABILITY_INDEX_BASE + i, g->turn) >= ab->use_limit)
             continue;
-        }
-        int is_activate = rb_ability_has_trigger(&ab, RB_TK_ACTIVATION);
-        rb_free_ability(&ab);   /* the deep copy is ours; this probe does not keep it */
-        if (is_activate) return i;
+        if (rb_ability_has_trigger(ab, RB_TK_ACTIVATION)) return i;
     }
     return -1;
 }
@@ -2128,28 +2076,16 @@ int rb_activate_card_ex(GameState *g, int pl, int card_id, int ability_index) {
         if (ability_index >= 0 && a != ability_index) continue;
         uint32_t aidx;
         if (!rb_card_get_ability_idx((uint32_t)card_id, a, &aidx)) continue;
-        Ability ab;
-        if (!rb_decode_card_ability((uint32_t)card_id, a, &ab)) continue;
-        int is_activate = rb_ability_has_trigger(&ab, RB_TK_ACTIVATION);
+        const Ability *ab = rb_ability_store_get(g, aidx);
+        if (!ab) continue;
+        int is_activate = rb_ability_has_trigger(ab, RB_TK_ACTIVATION);
         if (is_activate) {
             has_activate = 1;
-            /* activation_location + activation_position gate (Rust
-               actions/mod.rs:315-378). Including the location gate makes the
-               direct path agree with the offer scan (game_setup.c:1221)
-               instead of letting a waitroom-only 起動 fire from hand/stage. */
-            if (!can_activate_at_location(g, pl, card_id, &ab,
-                                          activation_location_zone(&ab)))
+            if (!can_activate_at_location(g, pl, card_id, ab,
+                                          activation_location_zone(ab)))
                 continue;
-            /* USE LIMIT — turn/actions/mod.rs:519-528 (handle_use_ability) with
-               ability/util.rs:78-89 (ability_under_use_limit). A 起動 that
-               carries 「{{ターン1回}}」 whose use is already spent THIS turn is
-               not a candidate: Rust `continue`s to the next ability, so no cost
-               is paid and no effect runs. Without this the C accepted a second
-               起動 every turn — PL!SP-bp1-003-P and PL!S-bp3-001-R＋ both
-               granted their live-total-score +1 twice, and rb_use_count stayed 0
-               after the first activation. */
-            if (ab.use_limit > 0 &&
-                rb_use_limit_reached(&g->queue, card_id, a, ab.use_limit, g->turn))
+            if (ab->use_limit > 0 &&
+                rb_use_limit_reached(&g->queue, card_id, a, ab->use_limit, g->turn))
                 continue;
             /* Rust actions/mod.rs:559-563 `?` -- a mandatory-unpayable 起動 is
              * REFUSED, so it is not a match and contributes nothing. The
@@ -2166,13 +2102,11 @@ int rb_activate_card_ex(GameState *g, int pl, int card_id, int ability_index) {
                parity_state_per_card N, where 近江彼方's 2E-draw AND the
                discard->activate leg both fired and the second leg's prompt
                hijacked the first leg's outcome. */
-            if (!activate_resolved_ability(g, pl, card_id, a, &ab)) continue;
+            if (!activate_resolved_ability(g, pl, card_id, a, ab)) continue;
             any = 1;
             matched++;
             break;
         }
-        /* Don't free ab.cost/ab.effect here - the keepalive inside
-           activate_resolved_ability owns them, not this decode. */
     }
     /* turn/actions/mod.rs:544-547 — no printed 起動 was accepted, so try the
        gained store before the default-ability fallback below. The gained scan
@@ -2187,31 +2121,22 @@ int rb_activate_card_ex(GameState *g, int pl, int card_id, int ability_index) {
         if (ability_index >= RB_GAINED_ABILITY_INDEX_BASE &&
             gidx != ability_index - RB_GAINED_ABILITY_INDEX_BASE) gidx = -1;
         if (rb_ability_debug_enabled()) {
-            Ability probe;
-            int ok = gidx >= 0 && rb_resolve_card_ability_at(
-                g, card_id, RB_GAINED_ABILITY_INDEX_BASE + gidx, &probe);
+            const Ability *probe = gidx >= 0
+                ? rb_card_ability_ref(g, card_id, RB_GAINED_ABILITY_INDEX_BASE + gidx)
+                : NULL;
             fprintf(stderr, "[GAIN_ACT] card=%d req=%d gidx=%d n_gained=%d limit=%d uses=%d\n",
                     card_id, ability_index, gidx, rb_card_num_gained_abilities(g, card_id),
-                    ok ? probe.use_limit : -1,
-                    ok ? rb_use_count(&g->queue, card_id,
-                                      RB_GAINED_ABILITY_INDEX_BASE + gidx, g->turn) : -1);
-            if (ok) rb_free_ability(&probe);
+                    probe ? probe->use_limit : -1,
+                    probe ? rb_use_count(&g->queue, card_id,
+                                         RB_GAINED_ABILITY_INDEX_BASE + gidx, g->turn) : -1);
         }
         if (gidx >= 0) {
-            Ability gab;
-            if (rb_resolve_card_ability_at(g, card_id,
-                                           RB_GAINED_ABILITY_INDEX_BASE + gidx, &gab)) {
-                /* Deliberately NOT rb_free_ability'd: on the prompt-open path
-                   choice.c has already released the keepalive copy, and on the
-                   closed path the copy is released and this probe's own deep
-                   clone is the same shape the printed loop above leaves. */
-                /* Same refusal rule as the printed arm (actions/mod.rs:559-563).
-                 * `continue` is unavailable here because this is not a loop, so a
-                 * refusal simply leaves any = 0 / matched = 0, which is exactly
-                 * what the printed arm's `continue` achieves. */
+            const Ability *gab = rb_card_ability_ref(g, card_id,
+                                                     RB_GAINED_ABILITY_INDEX_BASE + gidx);
+            if (gab) {
                 if (activate_resolved_ability(g, pl, card_id,
-                                               RB_GAINED_ABILITY_INDEX_BASE + gidx,
-                                               &gab)) {
+                                              RB_GAINED_ABILITY_INDEX_BASE + gidx,
+                                              gab)) {
                     any = 1;
                     matched++;
                 }

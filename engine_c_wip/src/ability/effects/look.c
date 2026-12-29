@@ -1978,17 +1978,15 @@ static int look_group_list_matches(int cid, const char *group_list)
 
 /* util.rs:1310-1321 any_trigger — the resolved trigger text STARTS WITH the
    wanted label (「常時」 is a prefix of 「常時:...」). */
-static int look_ability_has_trigger(int cid, const char *wanted)
+static int look_ability_has_trigger(const GameState *g, int cid, const char *wanted)
 {
     size_t len = wanted ? strlen(wanted) : 0;
     if (!len) return 0;
     int n = rb_card_num_abilities((uint32_t)cid);
     for (int i = 0; i < n; i++) {
-        Ability ab;
-        if (!rb_decode_card_ability((uint32_t)cid, i, &ab)) continue;
-int hit = ab.triggers && !strncmp(ab.triggers, wanted, len);
-            rb_free_ability(&ab);
-        if (hit) return 1;
+        const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, i);
+        if (!ab) continue;
+        if (ab->triggers && !strncmp(ab->triggers, wanted, len)) return 1;
     }
     return 0;
 }
@@ -1996,7 +1994,8 @@ int hit = ab.triggers && !strncmp(ab.triggers, wanted, len);
 /* util.rs:1290-1318 card_passes_ability_filter. `require_ability` selects
    Unconstrained::RequireAbility (the or_ability_filters branch shape): a filter
    name with no trigger list then resolves to "has an ability at all". */
-static int look_ability_filter_passes(int cid, const char *ability_filter,
+static int look_ability_filter_passes(const GameState *g, int cid,
+                                      const char *ability_filter,
                                       const char *const *triggers, int n_triggers,
                                       int require_ability)
 {
@@ -2008,7 +2007,7 @@ static int look_ability_filter_passes(int cid, const char *ability_filter,
     if (!strcmp(af, "no_ability_type")) {
         if (n_triggers > 0) {
             for (int i = 0; i < n_triggers; i++)
-                if (look_ability_has_trigger(cid, triggers[i])) return 0;
+                if (look_ability_has_trigger(g, cid, triggers[i])) return 0;
             return 1;
         }
         return unconstrained;
@@ -2016,7 +2015,7 @@ static int look_ability_filter_passes(int cid, const char *ability_filter,
     if (!strcmp(af, "has_ability_type")) {
         if (n_triggers > 0) {
             for (int i = 0; i < n_triggers; i++)
-                if (look_ability_has_trigger(cid, triggers[i])) return 1;
+                if (look_ability_has_trigger(g, cid, triggers[i])) return 1;
             return 0;
         }
         return unconstrained;
@@ -2278,7 +2277,7 @@ static int look_filter_matches(const GameState *g, const AbilityEffect *effect, 
                 }
             }
         }
-        if (!look_ability_filter_passes(cid, ability_filter, triggers, n_triggers, 0)) return 0;
+        if (!look_ability_filter_passes(g, cid, ability_filter, triggers, n_triggers, 0)) return 0;
     }
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_ARRAY(LookAbilityBranch, branches, 8);
@@ -2291,7 +2290,7 @@ static int look_filter_matches(const GameState *g, const AbilityEffect *effect, 
     if (n_branches > 0) {
         int passes = 0;
         for (int i = 0; i < n_branches; i++)
-            if (look_ability_filter_passes(cid, branches[i].ability_filter,
+            if (look_ability_filter_passes(g, cid, branches[i].ability_filter,
                                            branches[i].triggers,
                                            branches[i].n_triggers, 1)) { passes = 1; break; }
         if (!passes) return 0;

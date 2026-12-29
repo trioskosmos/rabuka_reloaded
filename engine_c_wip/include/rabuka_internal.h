@@ -228,13 +228,6 @@ int  rb_resolve_target_player(const GameState *g, const char *target);
 const AbilityEffect *rb_entry_effect(const GameState *g);
 const AbilityEffect *rb_entry_cost(const GameState *g);
 const char *rb_entry_destination(const GameState *g);
-/* Copy-out: `out` receives a freshly decoded Ability the CALLER owns; release it
-   with rb_free_ability(out) (safe on a zeroed/failed result). Returns 1 when
-   the current entry decoded. No shared state, no lifetime limit. */
-int rb_entry_ability_copy(const GameState *g, Ability *out);
-/* Copy-out for the destination string; writes "" and returns 0 when the current
-   entry has no destination (or no current entry). */
-int rb_entry_destination_copy(const GameState *g, char *buf, size_t buf_len);
 int rb_get_pending_choice_player_id(const GameState *g);
 const int16_t *rb_entry_trigger_moved_cards(const GameState *g, int *out_count);
 int  rb_entry_has_trigger_moved_snapshot(const GameState *g);
@@ -990,7 +983,9 @@ void rb_queue_push_constant_context(GameState *g, const char *player_id);
 void rb_queue_restamp_choice_seat(GameState *g);
 int rb_queue_resume_pending_actions_for(GameState *g, int entry_idx);
 void rb_queue_set_choice_route_raw_for(GameState *g, int entry_idx, const char *raw);
-void rb_resolver_fold_cost_reduction(GameState *g, AbilityEffect *cost, const Ability *ability);
+void rb_resolver_clone_adjusted_cost(GameState *g, const Ability *ability,
+                                     AbilityEffect *out, int *inserted_index);
+void rb_resolver_release_cost_clone(AbilityEffect *out, int inserted_index);
 const AbilityEffect *rb_route_conditional_branch(const AbilityEffect *effect, int chose_yes, int is_negation);
 void rb_rules_constant_wait_immune_clear(GameState *g);
 int rb_rules_consume_choice_repeat(GameState *g);

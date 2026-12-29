@@ -904,7 +904,7 @@ static char *rb_rend_card_detail_title(const Card *c) {
  * with "\n" (platform_ui.rs:474). "" when the card has no abilities.
  * The C Card leaves `ability` NULL until lazily decoded, so the abilities are
  * resolved through the by-index decoder here. Free with rb_free. */
-static char *rb_rend_card_ability_text(const Card *c) {
+static char *rb_rend_card_ability_text(const GameState *gs, const Card *c) {
     RbRendBuf b;
     int id, i, n, first = 1;
 
@@ -915,12 +915,10 @@ static char *rb_rend_card_ability_text(const Card *c) {
     rb_rend_buf_init(&b);
     n = rb_card_num_abilities((uint32_t)id);
     for (i = 0; i < n; i++) {
-        Ability ab;
+        const Ability *ab = rb_card_ability_get(gs, (uint32_t)id, i);
         char *trimmed;
-        memset(&ab, 0, sizeof(ab));
-        if (!rb_decode_card_ability((uint32_t)id, i, &ab)) continue;
-        trimmed = rb_rend_trim_dup(ab.full_text);
-        rb_free_ability(&ab);
+        if (!ab) continue;
+        trimmed = rb_rend_trim_dup(ab->full_text);
         if (!trimmed) continue;
         if (trimmed[0]) {
             if (!first) rb_rend_buf_putc(&b, '\n');
@@ -953,7 +951,8 @@ typedef struct {
  * take its ability text, defaulting to "" when the card_no is unknown
  * (`.map(card_ability_text).unwrap_or_default()`).
  * Returns the number of entries written into `out`. */
-static int rb_rend_card_info_build(const char *const *items, int n_items,
+static int rb_rend_card_info_build(const GameState *gs,
+                                   const char *const *items, int n_items,
                                    const char *const *card_nos, int n_card_nos,
                                    RbRendCardInfo *out, int cap) {
     int n = n_items < n_card_nos ? n_items : n_card_nos;   /* items.iter().zip() */
@@ -966,7 +965,7 @@ static int rb_rend_card_info_build(const char *const *items, int n_items,
         out[i].name = items[i];
         out[i].ability_text = NULL;
         if (rb_card_get_card_by_no(card_nos[i], &c)) {
-            out[i].ability_text = rb_rend_card_ability_text(&c);
+            out[i].ability_text = rb_rend_card_ability_text(gs, &c);
             rb_free_card(&c);
         } else {
             out[i].ability_text = rb_rend_empty_string();
@@ -1185,7 +1184,7 @@ int rb_rend_render_card_choice_grid_ex(const RbRendUi *ui, const RbRendUiExt *ex
     if (n_cards > 0) {
         cards = (RbRendCardInfo *)rb_malloc(sizeof(RbRendCardInfo) * (size_t)n_cards);
         if (!cards) return -1;
-        n_cards = rb_rend_card_info_build(items, n_items, card_nos, n_card_nos,
+        n_cards = rb_rend_card_info_build(gs, items, n_items, card_nos, n_card_nos,
                                           cards, n_cards);
     }
 
@@ -1273,7 +1272,7 @@ int rb_rend_render_card_choice_grid_ex(const RbRendUi *ui, const RbRendUiExt *ex
             if (have_card) {
                 const char *header[1];
                 char *detail_title = rb_rend_card_detail_title(&c);
-                char *ability = rb_rend_card_ability_text(&c);
+                char *ability = rb_rend_card_ability_text(gs, &c);
                 header[0] = detail_title;
                 if (rb_rend_trim_is_empty(ability)) {
                     /* ab.trim().is_empty() -> body is the bare title. */
@@ -1305,7 +1304,7 @@ int rb_rend_render_card_choice_grid_ex(const RbRendUi *ui, const RbRendUiExt *ex
                     const char *header[2];
                     char *detail_title = rb_rend_card_detail_title(&c);
                     char *stat_text = rb_rend_card_stat_text(&c);
-                    char *ability = rb_rend_card_ability_text(&c);
+                    char *ability = rb_rend_card_ability_text(gs, &c);
                     header[0] = detail_title;
                     header[1] = stat_text;
                     rb_rend_show_detail_screen(&ops, gs, cards[sel].card_no,

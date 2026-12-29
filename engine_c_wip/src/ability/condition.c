@@ -2035,15 +2035,14 @@ static int eval_ability_filter_with_card_check(const RbCondCtx *ctx,
                that STARTS WITH one of the excluded tokens. */
             int excluded_match = 0;
             for (int a = 0; a < na && !excluded_match; a++) {
-                Ability ab;
-                if (!rb_decode_card_ability((uint32_t)cid, a, &ab)) continue;
-                if (ab.triggers && etv && etv->tag == RB_TAG_ARRAY) {
+                const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, a);
+                if (!ab) continue;
+                if (ab->triggers && etv && etv->tag == RB_TAG_ARRAY) {
                     for (uint32_t gi = 0; gi < etv->arr_n && !excluded_match; gi++) {
                         const char *et = (etv->arr[gi].tag == RB_TAG_STR) ? etv->arr[gi].s : NULL;
-                        if (et && *et && !strncmp(ab.triggers, et, strlen(et))) excluded_match = 1;
+                        if (et && *et && !strncmp(ab->triggers, et, strlen(et))) excluded_match = 1;
                     }
                 }
-                rb_free_ability(&ab);
             }
             m = !excluded_match;
         } else m = 1;   /* card.rs:3457 `_ => true` */

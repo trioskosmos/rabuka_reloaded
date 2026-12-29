@@ -736,16 +736,15 @@ int eval_ability_filter(const RbCondCtx *ctx, const Condition *c) {
             int excluded_match = 0;
             int na = rb_card_num_abilities((uint32_t)cid);
             for (int a = 0; a < na && !excluded_match; a++) {
-                Ability ab;
-                if (!rb_decode_card_ability((uint32_t)cid, a, &ab)) continue;
-                if (ab.triggers) {
+                const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, a);
+                if (!ab) continue;
+                if (ab->triggers) {
                     for (uint32_t t = 0; t < tv->arr_n && !excluded_match; t++) {
                         const char *et = tv->arr[t].tag == RB_TAG_STR ? tv->arr[t].s : NULL;
-                        if (et && *et && !strncmp(ab.triggers, et, strlen(et)))
+                        if (et && *et && !strncmp(ab->triggers, et, strlen(et)))
                             excluded_match = 1;
                     }
                 }
-                rb_free_ability(&ab);
             }
             if (!excluded_match) return 1;
         }

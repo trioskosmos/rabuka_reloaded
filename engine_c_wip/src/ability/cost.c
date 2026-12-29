@@ -1571,12 +1571,8 @@ static int cost_is_activation_context(GameState *g) {
     if (cur >= 0 && cur < g->queue.n_entries) {
         int cid = g->queue.entries[cur].card_id;
         int aidx = g->queue.entries[cur].ability_idx;
-        Ability ab;
-        if (rb_decode_card_ability((uint32_t)cid, aidx, &ab)) {
-            int r = rb_resolver_current_ability_is_activation(&ab);
-            rb_free_ability(&ab);
-            return r;
-        }
+        const Ability *ab = rb_card_ability_ref(g, cid, aidx);
+        if (ab) return rb_resolver_current_ability_is_activation(ab);
     }
     return 0;
 }
@@ -3179,20 +3175,16 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
         effect_started = g->queue.entries[g->queue.cur].effect_started;
 
-    /* ONE owned copy for cost AND effect. rb_entry_cost / rb_entry_effect are
-       ring-backed: their pointer stays valid for only a few further entry
-       accessor calls, and rb_execute_effect_ex re-enters those accessors.
-       MEASURED on PL!-pb1-003-R (parity_wait_activation, the paid self-wait):
-       the pointer handed to rb_execute_effect_ex read back as the COST --
-       member_card, self_cost=true -- instead of the energy-activation effect,
-       so the payoff never ran. rb_entry_ability_copy is the documented
-       preferred, alias-free shape (game_state_abilities.c:1912-1915). */
-    Ability entry_ab;
-    memset(&entry_ab, 0, sizeof(entry_ab));
-    int have_entry_ab = rb_entry_ability_copy(g, &entry_ab);
-    const AbilityEffect *entry_cost = have_entry_ab ? entry_ab.cost : NULL;
+    /* Borrow the immutable entry ability (store/gained store); stable for the
+       resolution and unaffected by nested entry accessor calls. */
+    const Ability *entry_ab = NULL;
+    if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
+        const RbQueueEntry *ce = &g->queue.entries[g->queue.cur];
+        entry_ab = rb_card_ability_ref(g, ce->card_id, ce->ability_idx);
+    }
+    const AbilityEffect *entry_cost = entry_ab ? entry_ab->cost : NULL;
     if (entry_cost && !effect_started) {
-        const AbilityEffect *entry_eff = entry_ab.effect;
+        const AbilityEffect *entry_eff = entry_ab->effect;
         if (entry_eff) {
             if (rb_effect_action_str(entry_eff) && rb_effect_action_type(entry_eff) == RB_ACTION_PLACE_ENERGY_UNDER_MEMBER) {
                 execute_place_energy_under_member_non_optional(g, actor, entry_eff);
@@ -3236,22 +3228,12 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
            execute_place_energy_under_member_non_optional — the same
            non-optional call the two arms above use, which is what keeps an
            optional place-energy effect from re-opening this very gate. */
-        const AbilityEffect *entry_eff = entry_ab.effect;
+        const AbilityEffect *entry_eff = entry_ab ? entry_ab->effect : NULL;
         if (entry_eff)
             execute_place_energy_under_member_non_optional(g, actor, entry_eff);
     }
-    /* The effect executed above may have stalled on a prompt with a parked
-       continuation pointing INTO this locally decoded tree (compound.c:634
-       parks queue.resume_parent = the sequential being walked). Rust keeps the
-       tree alive for the resolution (Arc effect_steps + owned pending actions);
-       the C's owner for that lifetime is the resolver's owned trees. Publish
-       the decode instead of freeing it, exactly like ability_queue.c's drain
-       hands its tree to rb_resolver_publish_activation. */
-    if (rb_has_pending_choice(g)) {
-        rb_resolver_publish_cont(g, &entry_ab);
-        memset(&entry_ab, 0, sizeof(entry_ab));
-    }
-    rb_free_ability(&entry_ab);
+    if (rb_has_pending_choice(g) && entry_ab)
+        rb_resolver_publish_cont(g, entry_ab);
     return 1;
 }
 
@@ -3585,22 +3567,18 @@ static int cr_calc_reduction(const GameState *g, int actor, int card_id,
     int hand_count = g->p[actor].hand.n;
     int n = rb_card_num_abilities((uint32_t)card_id);
     for (int ai = 0; ai < n; ai++) {
-        Ability ab;
-        if (!rb_decode_card_ability((uint32_t)card_id, ai, &ab)) continue;
-        if (ab.effect) {
-            const AbilityEffect *mc = cr_find_modify_cost(ab.effect, "subtract", "hand");
+        const Ability *ab = rb_card_ability_get(g, (uint32_t)card_id, ai);
+        if (!ab) continue;
+        if (ab->effect) {
+            const AbilityEffect *mc = cr_find_modify_cost(ab->effect, "subtract", "hand");
             if (mc && cr_reduction_matches(g, actor, mc, card_id, card)) {
                 /* util/cost.rs:194-196 -- `ctx.allows(mod_cost)` evaluates the
-                   WHOLE condition, not just the field filters. The C only ran
-                   cr_reduction_matches, so エマ PL!N-pb1-008-P's
-                   「ウェイト状態のエマがいる場合、コスト-2」 applied with no
-                   waited member and a 17-cost card was playable on 15 energy
-                   (parity_parser_e2e_extra Q206 negative arm). */
+                   whole condition, not just the field filters. */
                 int cond_ok = 1;
                 if (mc->condition)
                     cond_ok = rb_eval_condition_for_host(g, actor, card_id,
                                                          mc->condition);
-                if (!cond_ok) { rb_free_ability(&ab); continue; }
+                if (!cond_ok) continue;
                 if (cr_per_unit(mc))
                     cost_reduction = cr_per_unit_reduction(mc, g, actor, hand_count);
                 else {
@@ -3609,7 +3587,6 @@ static int cr_calc_reduction(const GameState *g, int actor, int card_id,
                 }
             }
         }
-        rb_free_ability(&ab);
     }
     {
         const RbPlayer *P = &g->p[actor];
@@ -3643,13 +3620,12 @@ static int cr_scan_one_effect_source(int src_card_id, int target_id,
                                      int actor, int hand_count, int hand_guard) {
     int n = rb_card_num_abilities((uint32_t)src_card_id);
     for (int ai = 0; ai < n; ai++) {
-        Ability ab;
-        if (!rb_decode_card_ability((uint32_t)src_card_id, ai, &ab)) continue;
+        const Ability *ab = rb_card_ability_get(g, (uint32_t)src_card_id, ai);
+        if (!ab) continue;
         int r = -1;
-        if (ab.effect)
-            r = cr_scan_one_effect(src_card_id, ab.effect, target_id, target_card, g,
+        if (ab->effect)
+            r = cr_scan_one_effect(src_card_id, ab->effect, target_id, target_card, g,
                                    actor, hand_count, hand_guard);
-        rb_free_ability(&ab);
         if (r >= 0) return r;
     }
     return -1;

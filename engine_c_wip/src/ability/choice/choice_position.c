@@ -584,13 +584,13 @@ void rb_resolver_handle_primary_alternative(RbAbilityResolver *self, GameState *
     /* Rust also evaluates the alternative_condition if present */
     int cur = g->queue.cur;
     if (cur >=0 && cur < g->queue.n_entries) {
-        Ability ab; 
-        if (rb_decode_card_ability((uint32_t)g->queue.entries[cur].card_id, g->queue.entries[cur].ability_idx, &ab)==1) {
-            if (ab.effect && ab.effect->alternative_condition) {
-                int passed = rb_eval_condition_for_host(g, choice_master_seat(g, g->active), rb_resolver_resume_host(g), ab.effect->alternative_condition);
+        const Ability *ab = rb_card_ability_ref(g, g->queue.entries[cur].card_id,
+                                                g->queue.entries[cur].ability_idx);
+        if (ab) {
+            if (ab->effect && ab->effect->alternative_condition) {
+                int passed = rb_eval_condition_for_host(g, choice_master_seat(g, g->active), rb_resolver_resume_host(g), ab->effect->alternative_condition);
                 self->conditional_choice = passed ? 0 : 1;
             }
-            rb_free_ability(&ab);
         }
     }
     /* if pending_choice was primary/alternative, clear and resume */
@@ -882,17 +882,17 @@ void rb_resolver_handle_choice_condition(RbAbilityResolver *self, GameState *g, 
     /* Rust re-evaluates the condition that guarded this choice */
     int cur = g->queue.cur;
     if (cur >=0 && cur < g->queue.n_entries) {
-        Ability ab;
-        if (rb_decode_card_ability((uint32_t)g->queue.entries[cur].card_id, g->queue.entries[cur].ability_idx, &ab)==1) {
-            if (ab.effect && ab.effect->condition) {
-                int passed = rb_eval_condition_for_host(g, choice_master_seat(g, g->active), rb_resolver_resume_host(g), ab.effect->condition);
+        const Ability *ab = rb_card_ability_ref(g, g->queue.entries[cur].card_id,
+                                                g->queue.entries[cur].ability_idx);
+        if (ab) {
+            if (ab->effect && ab->effect->condition) {
+                int passed = rb_eval_condition_for_host(g, choice_master_seat(g, g->active), rb_resolver_resume_host(g), ab->effect->condition);
                 /* if condition now fails, drop pending actions */
                 if (!passed) {
                     g->queue.has_pending=0;
                     rb_choice_free(&g->queue.pending);
                 }
             }
-            rb_free_ability(&ab);
         }
     }
     /* continue with selected branch */

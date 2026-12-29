@@ -929,9 +929,8 @@ void rb_game_destroy(GameState *g) {
     rb_look_reset_all(g);
     rb_deck_refresh_pending_reset(g);
 
-    /* Activation / cont / entry decode trees are released by
-       rb_resolver_state_free on inline_resolver and every queue entry below
-       (P2 steps 6 and 8); gained slots own their decoded abilities. */
+    /* Borrowed resolution views drop here; the immutable decoded-ability store
+       and gained slots own the underlying trees. */
     rb_gained_store_free(g);
 
     /* Queue's owned deep-clone arrays (entries[].pending_actions,
@@ -940,19 +939,13 @@ void rb_game_destroy(GameState *g) {
     rb_queue_clear(&g->queue);
     rb_resolver_state_free(&g->inline_resolver);
     g->inline_resolver_active = 0;
+    rb_ability_store_free(g);
     rb_cost_tx_reset(g);
     rb_delayed_gained_free(g);
     rb_temp_effects_free(g);
     rb_ability_invalidations_free(g);
     rb_perf_need_heart_union_free(g);
     rb_replacement_effects_free(g);
-
-    /* Detached debut ability trees: independent decode roots parked by
-       engine.c's inline 登場 loop; no other owner holds them. The resolver's
-       continuation fields are non-owning views, so nothing needs classifying. */
-    for (int i = 0; i < g->n_detached_trees; i++)
-        if (g->detached_trees[i]) rb_effect_free(g->detached_trees[i]);
-    rb_detached_trees_clear(g);
 
     /* P2 step 7: the effect-copy arena is the single owner of every step /
        routed / parked-continuation clone. Released last so the tree owners

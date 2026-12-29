@@ -247,15 +247,15 @@ void rb_refresh_yell_sources(GameState *g){
             int n = rb_card_num_abilities((uint32_t)cid);
             int found = 0;
             for (int ai = 0; ai < n && !found; ai++) {
-                Ability ab; if (!rb_decode_card_ability((uint32_t)cid, ai, &ab)) continue;
-                if (ab.triggers && strstr(ab.triggers, RB_TSTR_CONSTANT) && ab.effect) {
-                    AbilityEffect *e = ab.effect;
+                const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, ai);
+                if (!ab) continue;
+                if (ab->triggers && strstr(ab->triggers, RB_TSTR_CONSTANT) && ab->effect) {
+                    AbilityEffect *e = ab->effect;
                     if (rb_effect_action_str(e) && rb_effect_action_type(e) == RB_ACTION_MODIFY_YELL_SOURCE) {
                         const char *src = rbe_yell_source_str(e);
                         if (src && !strcmp(src, "deck_bottom")) found = 1;
                     }
                 }
-                rb_free_ability(&ab);
             }
             if (found) { g->p[pl].yell_from_bottom = 1; break; }
         }

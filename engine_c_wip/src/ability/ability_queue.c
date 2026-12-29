@@ -314,11 +314,9 @@ int rb_queue_enqueue(GameState *g, int card_id, int ability_idx,
            the stamped trigger. rabuka.h:2230-2236 names
            rb_resolve_card_ability_at as the entry point for this; the enqueue
            is one of its callers. */
-        Ability ab;
-        if (rb_resolve_card_ability_at(g, card_id, ability_idx, &ab)) {
-            snprintf(e->trigger, sizeof(e->trigger), "%s", ab.triggers ? ab.triggers : "");
-            rb_free_ability(&ab);
-        }
+        const Ability *ab = rb_card_ability_ref(g, card_id, ability_idx);
+        if (ab)
+            snprintf(e->trigger, sizeof(e->trigger), "%s", ab->triggers ? ab->triggers : "");
     }
     if (card_no) {
         /* card_no is stored only in Rust; C port looks it up from the card db */
@@ -2119,14 +2117,8 @@ int rb_drain_ability_queue(GameState *g) {
            that was not the one the suite's own path had published, which
            silenced 自動 watchers in cross_player_interaction,
            parity_deploy_multi and ported_generated. */
-        Ability ab;
-        /* GAINED-AWARE, per include/rabuka.h:2230-2236: "The queue processor
-           (src/ability/ability_queue.c) must use this, not
-           rb_decode_card_ability, or a queued GAINED ability silently resolves
-           to nothing." rb_decode_card_ability answers 0 for any index at or
-           above RB_GAINED_ABILITY_INDEX_BASE, which is indistinguishable from
-           "no such printed ability" -- the exact failure this replaces. */
-        if (!rb_resolve_card_ability_at(g, e->card_id, e->ability_idx, &ab)) {
+        const Ability *ab = rb_card_ability_ref(g, e->card_id, e->ability_idx);
+        if (!ab) {
             if (rb_debug_enabled("RB_DRAIN_TRACE"))
                 fprintf(stderr, "[QUEUE_DECODE_FAIL] idx=%d cid=%d ab=%d\n",
                         i, e->card_id, e->ability_idx);
@@ -2170,8 +2162,8 @@ int rb_drain_ability_queue(GameState *g) {
            stopped mid-way is not paid. */
         /* resolver.rs:1279-1285 — cost_waived returns Ok(()) BEFORE pay_cost,
            leaving cost_paid false so conditional_on (Q343) sees no payment. */
-        if (ab.cost && !e->cost_paid && !e->cost_waived && !rb_has_pending_choice(g))
-            rb_pay_cost(g, actor, ab.cost);
+        if (ab->cost && !e->cost_paid && !e->cost_waived && !rb_has_pending_choice(g))
+            rb_pay_cost(g, actor, ab->cost);
 
         /* resolver.rs:1341-1344 `let cost_already_paid = gs.ability_queue
            .current_entry().is_some_and(|e| e.cost_paid);` -- Rust reads the
@@ -2204,12 +2196,12 @@ int rb_drain_ability_queue(GameState *g) {
            i.e. one whose use an ENQUEUE-time site spent (the interim shape) --
            is left alone, so this is a no-op for those and only adds the record
            where there was none. */
-        if (ab.use_limit > 0 && !cost_already_paid && !rb_has_pending_choice(g)) {
+        if (ab->use_limit > 0 && !cost_already_paid && !rb_has_pending_choice(g)) {
             int is_conditional_optional =
-                ab.effect && rb_effect_action_type(ab.effect) == RB_ACTION_CONDITIONAL_ON_OPTIONAL;
-            int is_optional_effect = ab.effect && ab.effect->is_optional;
-            int can_activate = !ab.effect ||
-                               rb_can_activate_effect(g, actor, ab.effect, e->card_id);
+                ab->effect && rb_effect_action_type(ab->effect) == RB_ACTION_CONDITIONAL_ON_OPTIONAL;
+            int is_optional_effect = ab->effect && ab->effect->is_optional;
+            int can_activate = !ab->effect ||
+                               rb_can_activate_effect(g, actor, ab->effect, e->card_id);
             if (!is_conditional_optional && !is_optional_effect && can_activate)
                 drain_record_ability_use(g, e, i);
         }
@@ -2250,9 +2242,9 @@ int rb_drain_ability_queue(GameState *g) {
                the COST prompt?". */
             e->cost_paid = 1;
             /* The prompt's answer path may still dereference this tree (the
-               resume_parent continuation a cost's own sequential parked), so
-               the tree moves to the keep-alive until the prompt closes. */
-            rb_drain_keep_alive(g, &ab);
+               resume_parent continuation a cost's own sequential parked); the
+               borrowed store pointer stays valid for the match. */
+            rb_drain_keep_alive(g, ab);
             /* resolver.rs:1317 publishes `gs.activating_card = activating_card`
                for the WHOLE cost-then-effect resolution and clears it only in
                finish_ability_resolution (:1247). A cost prompt does NOT finish
@@ -2261,8 +2253,6 @@ int rb_drain_ability_queue(GameState *g) {
                `self_cost` and stage-swap cause attribution. Restoring the prior
                entry's id made Yoshiko's stage move exclude its target instead
                of itself. */
-            memset(&ab, 0, sizeof(ab));
-            rb_free_ability(&ab);   /* local owns nothing: the transfer above was total */
             g->queue.cur = i;
             rb_queue_set_state(&g->queue, RB_QUEUE_AWAITING_CHOICE);
             ran++;
@@ -2294,13 +2284,12 @@ int rb_drain_ability_queue(GameState *g) {
             e->completed = 1;
             g->just_completed_ability_key = (e->card_id << 16) | (e->ability_idx & 0xFFFF);
             ran++;
-            rb_free_ability(&ab);
             g->activating_card = saved_activating;
             continue;
         }
         /* resolver.rs:1357-1362: mark the cost paid when it auto-resolved
            WITHOUT opening a prompt. */
-        if (!e->cost_paid && ab.cost && !e->cost_waived) e->cost_paid = 1;
+        if (!e->cost_paid && ab->cost && !e->cost_waived) e->cost_paid = 1;
 
         /* ── EFFECT ──────────────────────────────────────────────────────────
            resolver.rs:1370 `self.run_ability_effect(...)`.
@@ -2319,7 +2308,7 @@ int rb_drain_ability_queue(GameState *g) {
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[QUEUE_EXEC] idx=%d n=%d cid=%d ab=%d actor=%d action=%s\n",
                     i, g->queue.n_entries, e->card_id, e->ability_idx, actor,
-                    ab.effect && rb_effect_action_str(ab.effect) ? rb_effect_action_str(ab.effect) : "-");
+                    ab->effect && rb_effect_action_str(ab->effect) ? rb_effect_action_str(ab->effect) : "-");
         /* Rust publishes the entry it is resolving (queue.rs current_entry()),
            so every entry-scoped lookup inside the effect reads THIS entry. The
            C drain used to walk `i` without touching `cur`, which meant an
@@ -2334,27 +2323,26 @@ int rb_drain_ability_queue(GameState *g) {
         int prev_cur = g->queue.cur;
         g->queue.cur = i;
         rb_selection_enter(g, i);
-        if (ab.effect) {
-            if (!drain_position_allows(g, ab.effect, e->card_id)) {
+        if (ab->effect) {
+            if (!drain_position_allows(g, ab->effect, e->card_id)) {
                 if (rb_debug_enabled("RB_DRAIN_TRACE"))
                     fprintf(stderr, "[QUEUE_POS_BLOCK] idx=%d cid=%d ab=%d action=%s\n",
                             i, e->card_id, e->ability_idx,
-                            rb_effect_action_str(ab.effect) ? rb_effect_action_str(ab.effect) : "-");
+                            rb_effect_action_str(ab->effect) ? rb_effect_action_str(ab->effect) : "-");
                 /* Rust's resolve_ability turns the failed can_activate into
                    Err(reason); process_current_ability answers that with
                    complete_current() + clear_effect_tracking()
                    (abilities.rs:2043-2052). */
                 e->completed = 1;
-                rb_free_ability(&ab);
                 g->activating_card = saved_activating;
                 continue;
             }
             if (rb_debug_enabled("RB_MOVE_DEBUG") && g->yell_occurred)
                 fprintf(stderr, "[YELL_DRAIN] cid=%d action=%s has_cond=%d cond=%p pending=%d\n",
-                        e->card_id, rb_effect_action_str(ab.effect) ? rb_effect_action_str(ab.effect) : "-",
-                        ab.effect->has_condition, (void *)ab.effect->condition,
+                        e->card_id, rb_effect_action_str(ab->effect) ? rb_effect_action_str(ab->effect) : "-",
+                        ab->effect->has_condition, (void *)ab->effect->condition,
                         rb_has_pending_choice(g));
-            rb_execute_effect_ex(g, actor, ab.effect, e->card_id);
+            rb_execute_effect_ex(g, actor, ab->effect, e->card_id);
             /* queue.rs:144-162 -- after EACH resolved ability Rust clears the
                per-batch lists and, when appearances were in the batch, leaves
                only a `-1` marker so the post-loop scan still knows something
@@ -2441,14 +2429,7 @@ int rb_drain_ability_queue(GameState *g) {
                 if (cost_already_paid || ce->cost_paid) ce->effect_started = 1;
             }
             rb_queue_set_state(&g->queue, RB_QUEUE_AWAITING_CHOICE);
-            if (rb_resolver_activation_valid(g)) {
-                ab.cost = NULL;
-                ab.effect = NULL;
-            } else {
-                rb_drain_keep_alive(g, &ab);
-            }
-            memset(&ab, 0, sizeof(ab));
-            rb_free_ability(&ab);   /* the transfer above was total: frees nothing */
+            rb_drain_keep_alive(g, ab);
             break;
         }
         /* -- FINAL USE-LIMIT RECORD ------------------------------------------
@@ -2468,16 +2449,15 @@ int rb_drain_ability_queue(GameState *g) {
            execution. On an activation the Early record already spent, `e`'s
            flag makes this a no-op, which is how one activation spends exactly
            one use. */
-        if (ab.use_limit > 0 && i < g->queue.n_entries) {
+        if (ab->use_limit > 0 && i < g->queue.n_entries) {
             int is_conditional_optional =
-                ab.effect && rb_effect_action_type(ab.effect) == RB_ACTION_CONDITIONAL_ON_OPTIONAL;
-            int can_activate = !ab.effect ||
-                               rb_can_activate_effect(g, actor, ab.effect,
+                ab->effect && rb_effect_action_type(ab->effect) == RB_ACTION_CONDITIONAL_ON_OPTIONAL;
+            int can_activate = !ab->effect ||
+                               rb_can_activate_effect(g, actor, ab->effect,
                                                       g->queue.entries[i].card_id);
             if ((cost_already_paid && is_conditional_optional) || can_activate)
                 drain_record_ability_use(g, &g->queue.entries[i], i);
         }
-        rb_free_ability(&ab);
         g->activating_card = saved_activating;
         /* queue.rs:437-451 complete_current(): a resolution that ran to its
            end (nothing pending, no parked tail) retires its entry. The drain

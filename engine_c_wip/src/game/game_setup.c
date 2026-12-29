@@ -1289,22 +1289,21 @@ int rb_setup_ability_candidates(const GameState *g, RbSetupAbilityCandidate *out
             if (i < n_printed &&
                 !(rb_card_ability_flags((uint32_t)card_id, i) & RB_ABFLAG_CAN_ACTIVATE))
                 continue;
-            Ability ab;
-            memset(&ab, 0, sizeof(ab));
-            if (!rb_resolve_card_ability_at(g, card_id, ability_index, &ab)) continue;
+            const Ability *ab = rb_card_ability_ref(g, card_id, ability_index);
+            if (!ab) continue;
 
             int offer = 1;
             int base = 0, effective = 0;
             const char *reject = NULL;
-            if (!setup_ability_trigger_can_activate(&ab)) { offer = 0; reject = "trigger"; }
-            else if (!setup_ability_activation_gate_holds(g, pl, &ab, card_id)) { offer = 0; reject = "gate"; }
+            if (!setup_ability_trigger_can_activate(ab)) { offer = 0; reject = "trigger"; }
+            else if (!setup_ability_activation_gate_holds(g, pl, ab, card_id)) { offer = 0; reject = "gate"; }
             else if (!rb_check_effect_position(
-                         rbe_activation_position_str(ab.effect), slot)) { offer = 0; reject = "effect_position"; }
-            else if (setup_ability_activates_from_discard(&ab)) { offer = 0; reject = "from_discard"; }
-            else if (ab.use_limit >= 0 &&
-                     rb_resolver_use_limit_reached(g, card_id, ability_index, ab.use_limit))
+                         rbe_activation_position_str(ab->effect), slot)) { offer = 0; reject = "effect_position"; }
+            else if (setup_ability_activates_from_discard(ab)) { offer = 0; reject = "from_discard"; }
+            else if (ab->use_limit >= 0 &&
+                     rb_resolver_use_limit_reached(g, card_id, ability_index, ab->use_limit))
                 { offer = 0; reject = "use_limit"; }
-            else if (!setup_ability_cost_offered(g, pl, &ab, card_id, stage_groups,
+            else if (!setup_ability_cost_offered(g, pl, ab, card_id, stage_groups,
                                                  active_energy_count, &base, &effective))
                 { offer = 0; reject = "cost"; }
             if (rb_debug_enabled("RB_OFFER_DEBUG"))
@@ -1320,10 +1319,9 @@ int rb_setup_ability_candidates(const GameState *g, RbSetupAbilityCandidate *out
                 out[n].base_cost = base;
                 out[n].effective_cost = effective;
                 out[n].groups_on_stage = stage_groups;
-                out[n].has_optional_payment = ab.cost ? setup_cost_has_optional_payment(ab.cost) : 0;
+                out[n].has_optional_payment = ab->cost ? setup_cost_has_optional_payment(ab->cost) : 0;
                 n++;
             }
-            rb_free_ability(&ab);
         }
     }
 
@@ -1334,19 +1332,18 @@ int rb_setup_ability_candidates(const GameState *g, RbSetupAbilityCandidate *out
         for (int a = 0; a < n_printed && n < max; a++) {
             if (!(rb_card_ability_flags((uint32_t)card_id, a) & RB_ABFLAG_FROM_DISCARD))
                 continue;
-            Ability ab;
-            memset(&ab, 0, sizeof(ab));
-            if (!rb_resolve_card_ability_at(g, card_id, a, &ab)) continue;
+            const Ability *ab = rb_card_ability_ref(g, card_id, a);
+            if (!ab) continue;
 
             int offer = 1;
             int base = 0, effective = 0;
-            if (!setup_ability_activates_from_discard(&ab)) offer = 0;
-            else if (!setup_ability_trigger_can_activate(&ab)) offer = 0;
-            else if (!setup_ability_activation_gate_holds(g, pl, &ab, card_id)) offer = 0;
-            else if (ab.use_limit >= 0 &&
-                     rb_resolver_use_limit_reached(g, card_id, a, ab.use_limit))
+            if (!setup_ability_activates_from_discard(ab)) offer = 0;
+            else if (!setup_ability_trigger_can_activate(ab)) offer = 0;
+            else if (!setup_ability_activation_gate_holds(g, pl, ab, card_id)) offer = 0;
+            else if (ab->use_limit >= 0 &&
+                     rb_resolver_use_limit_reached(g, card_id, a, ab->use_limit))
                 offer = 0;
-            else if (!setup_ability_cost_offered(g, pl, &ab, card_id, stage_groups,
+            else if (!setup_ability_cost_offered(g, pl, ab, card_id, stage_groups,
                                                  active_energy_count, &base, &effective))
                 offer = 0;
 
@@ -1358,10 +1355,9 @@ int rb_setup_ability_candidates(const GameState *g, RbSetupAbilityCandidate *out
                 out[n].base_cost = base;
                 out[n].effective_cost = effective;
                 out[n].groups_on_stage = stage_groups;
-                out[n].has_optional_payment = ab.cost ? setup_cost_has_optional_payment(ab.cost) : 0;
+                out[n].has_optional_payment = ab->cost ? setup_cost_has_optional_payment(ab->cost) : 0;
                 n++;
             }
-            rb_free_ability(&ab);
         }
     }
     return n;

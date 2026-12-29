@@ -3376,12 +3376,10 @@ void rb_move_fire_debut_side_effects(GameState *g, int actor, int card_id,
     if (g) {
         int cur = rb_queue_current_entry(g);
         if (cur >= 0 && cur < g->queue.n_entries) {
-            Ability ab;
-            if (rb_decode_card_ability((uint32_t)g->queue.entries[cur].card_id,
-                                       g->queue.entries[cur].ability_idx, &ab) == 1) {
-                suppress_debut = rbe_suppress_debut_ability_bool(ab.effect);
-                rb_free_ability(&ab);
-            }
+            const Ability *ab = rb_card_ability_ref(g, g->queue.entries[cur].card_id,
+                                                    g->queue.entries[cur].ability_idx);
+            if (ab)
+                suppress_debut = rbe_suppress_debut_ability_bool(ab->effect);
         }
     }
     if (!suppress_debut)

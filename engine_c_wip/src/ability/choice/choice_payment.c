@@ -182,19 +182,17 @@ static int choice_debut_cost_action(GameState *g, const RbChoice *ch, char *out_
     if (!ch->zone || !ch->zone[0] || strcmp(ch->zone, "hand") != 0) return 0;
     int n = rb_card_num_abilities((uint32_t)host);
     for (int i = 0; i < n; i++) {
-        Ability ab;
-        if (!rb_decode_card_ability((uint32_t)host, i, &ab)) continue;
-        int is_debut = ab.triggers && (strstr(ab.triggers, "登場") ||
-                                       strstr(ab.triggers, "バトンタッチ"));
-        if (is_debut && ab.cost && choice_cost_opens_hand_prompt(ab.cost, ch, 0)) {
+        const Ability *ab = rb_card_ability_get(g, (uint32_t)host, i);
+        if (!ab) continue;
+        int is_debut = ab->triggers && (strstr(ab->triggers, "登場") ||
+                                        strstr(ab->triggers, "バトンタッチ"));
+        if (is_debut && ab->cost && choice_cost_opens_hand_prompt(ab->cost, ch, 0)) {
             if (out_act && outlen > 0) {
-                const char *a = rb_effect_action_str(ab.cost) ? rb_effect_action_str(ab.cost) : "";
+                const char *a = rb_effect_action_str(ab->cost) ? rb_effect_action_str(ab->cost) : "";
                 strncpy(out_act, a, outlen - 1); out_act[outlen - 1] = '\0';
             }
-            rb_free_ability(&ab);
             return 1;
         }
-        rb_free_ability(&ab);
     }
     return 0;
 }
@@ -219,21 +217,20 @@ void choice_hand_cost_destination(GameState *g, const RbChoice *ch,
         if (cur >= 0 && cur < RB_QUEUE_DEPTH) {
             RbQueueEntry *e = &g->queue.entries[cur];
             if (e->card_id >= 0) {
-                Ability ab;
-                if (rb_decode_card_ability((uint32_t)e->card_id, e->ability_idx, &ab)) {
-                    const AbilityEffect *m = choice_cost_hand_prompt_node(ab.cost, ch, 0);
+                const Ability *ab = rb_card_ability_ref(g, e->card_id, e->ability_idx);
+                if (ab) {
+                    const AbilityEffect *m = choice_cost_hand_prompt_node(ab->cost, ch, 0);
                     if (m) {
                         const char *d = (rb_effect_dest_str(m) && rb_effect_dest_str(m)[0])
                                             ? rb_effect_dest_str(m) : "waitroom";
                         strncpy(out, d, (size_t)outlen - 1);
                         out[outlen - 1] = '\0';
                     }
-                    rb_free_ability(&ab);
                 }
             }
         }
     }
-    Ability *ka = rb_resolver_activation(g);
+    const Ability *ka = rb_resolver_activation(g);
     if (!out[0] && rb_resolver_resume_host(g) >= 0 && ka && ka->cost) {
         const AbilityEffect *m = choice_cost_hand_prompt_node(ka->cost, ch, 0);
         if (m) {
@@ -247,12 +244,12 @@ void choice_hand_cost_destination(GameState *g, const RbChoice *ch,
         int host = rb_resolver_resume_host(g);
         int n = rb_card_num_abilities((uint32_t)host);
         for (int i = 0; i < n && !out[0]; i++) {
-            Ability ab;
-            if (!rb_decode_card_ability((uint32_t)host, i, &ab)) continue;
-            int is_debut = ab.triggers && (strstr(ab.triggers, "登場") ||
-                                           strstr(ab.triggers, "バトンタッチ"));
-            if (is_debut && ab.cost) {
-                const AbilityEffect *m = choice_cost_hand_prompt_node(ab.cost, ch, 0);
+            const Ability *ab = rb_card_ability_get(g, (uint32_t)host, i);
+            if (!ab) continue;
+            int is_debut = ab->triggers && (strstr(ab->triggers, "登場") ||
+                                            strstr(ab->triggers, "バトンタッチ"));
+            if (is_debut && ab->cost) {
+                const AbilityEffect *m = choice_cost_hand_prompt_node(ab->cost, ch, 0);
                 if (m) {
                     const char *d = (rb_effect_dest_str(m) && rb_effect_dest_str(m)[0])
                                         ? rb_effect_dest_str(m) : "waitroom";
@@ -260,7 +257,6 @@ void choice_hand_cost_destination(GameState *g, const RbChoice *ch,
                     out[outlen - 1] = '\0';
                 }
             }
-            rb_free_ability(&ab);
         }
     }
 dflt:
@@ -287,40 +283,16 @@ int rb_queue_cost_action_for_choice(GameState *g, const RbChoice *ch,
     if (cur >= 0 && cur < RB_QUEUE_DEPTH) {
         RbQueueEntry *e = &g->queue.entries[cur];
         if (e->card_id >= 0) {
-            Ability ab;
-            if (rb_decode_card_ability((uint32_t)e->card_id, e->ability_idx, &ab)) {
+            const Ability *ab = rb_card_ability_ref(g, e->card_id, e->ability_idx);
+            if (ab) {
                 /* A prompt raised during the EFFECT phase (effect_started)
                    is not a cost prompt even though the ability has a cost:
-                   the cost was already settled. Treating it as a cost prompt
-                   re-ran the effect from the declined prompt instead of
-                   dropping it (hanamaru optional stage pick). */
-                int has = (ab.cost != NULL) && !e->effect_started;
+                   the cost was already settled. */
+                int has = (ab->cost != NULL) && !e->effect_started;
                 if (has && out_act && outlen > 0) {
-                    const char *a = rb_effect_action_str(ab.cost) ? rb_effect_action_str(ab.cost) : "";
+                    const char *a = rb_effect_action_str(ab->cost) ? rb_effect_action_str(ab->cost) : "";
                     strncpy(out_act, a, outlen - 1); out_act[outlen - 1] = '\0';
                 }
-                /* DEFECT (alias class). This decodes the WHOLE card ability
-                 * only to read `ab.cost->action` into out_act (copied by
-                 * strncpy above, so out_act is already safe), then frees it --
-                 * while `g->queue.resume_parent` can still point INTO
-                 * ab.effect. The alias probe measures this exact free
-                 * (FREED_VIA=rb_free_ability.effect) firing on slot
-                 * queue.resume_parent, slot_value == freed_root, in
-                 * parity_integration_extra and parity_cost_and_effect.
-
-                 * THE FIX is the landed deferral protocol, not an owning
-                 * clone: hand the decoded pair to the resolver's owned trees
-                 * while a prompt is open and let rb_resolver_state_free and
-                 * the choice tail release it. Same shape as ability_queue.c's
-                 * drain and pca_resolve_entry. The `!rb_resolver_activation_valid`
-                 * guard keeps the single-owner contract: when the slot is
-                 * already taken the tree is left detached rather than
-                 * double-owned. */
-                if (rb_has_pending_choice(g) && !rb_resolver_activation_valid(g)) {
-                    rb_resolver_publish_activation(g, &ab);
-                    memset(&ab, 0, sizeof(ab));   /* transfer was total */
-                }
-                rb_free_ability(&ab);   /* frees nothing when transferred */
                 if (has) return 1;
             }
         }
@@ -336,7 +308,7 @@ int rb_queue_cost_action_for_choice(GameState *g, const RbChoice *ch,
         int cur = g->queue.cur;
         int eff_started = (cur >= 0 && cur < g->queue.n_entries)
                               ? g->queue.entries[cur].effect_started : 0;
-        Ability *ka = rb_resolver_activation(g);
+        const Ability *ka = rb_resolver_activation(g);
         if (!eff_started && ka && ka->cost &&
             ch && ch->kind == RB_CHOICE_SELECT_CARD && ch->zone && ch->zone[0] &&
             !strcmp(ch->zone, "hand") &&

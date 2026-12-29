@@ -177,37 +177,15 @@ static void resolver_state_defaults(RbResolverState *r) {
     r->active = 0;
 }
 
-/* ── R3f inline per-resolution resolver state ──
-   One storage location per resolution; list storage is heap-owned by the
-   resolver (RbI16Vec/RbStrVec). Rust's `Option<Box<AbilityResolver>>`
-   (turn/actions/mod.rs:1707-1716,1884) is created once per ability resolution
-   and moved into its queue entry; C does the same by embedding RbResolverState
-   in RbQueueEntry and moving g->inline_resolver on the first push
-   (rb_resolver_handoff_to_entry). */
-/* P2 step 6: single owner for the decoded ability trees a parked continuation
-   points into. activation_act is a NON-OWNING view of an arena-owned wrapper
-   (rb_effect_arena_clone in engine.c activate_resolved_ability); activation
-   and cont own their cost/effect subtrees. P2 step 7: the awaiting pointer
-   vectors are non-owning views into GameState.effect_arena, so reset/free
-   only release their pointer arrays. */
+/* P1: resolution tree views borrow from the immutable ability store / gained
+   store; nothing here owns or frees the pointee. */
 static void resolver_trees_clear(RbResolverTrees *t) {
     if (!t) return;
-    if (t->activation_valid) {
-        rb_free_ability(&t->activation);
-        t->activation_valid = 0;
-    }
-    /* activation_act: arena owns it; drop the view only. */
+    t->activation = NULL;
+    t->activation_valid = 0;
     t->activation_act = NULL;
-    if (t->cont_valid) {
-        rb_free_ability(&t->cont);
-        t->cont_valid = 0;
-    }
-    if (t->entry_valid) {
-        rb_free_ability(&t->entry);
-        t->entry_valid = 0;
-        t->entry_cid = -1;
-        t->entry_aidx = -1;
-    }
+    t->cont = NULL;
+    t->cont_valid = 0;
 }
 
 void rb_resolver_state_reset(RbResolverState *r) {
@@ -327,30 +305,26 @@ RbResolverState *rb_cur_resolver(GameState *g) {
     return &g->inline_resolver;
 }
 
-/* ── owned decoded-ability tree accessors (P2 step 6) ── */
+/* ── borrowed decoded-ability views (P1) ── */
 int rb_resolver_activation_valid(const GameState *g) {
     RbResolverState *r = rb_cur_resolver((GameState *)g);
     return r ? r->trees.activation_valid : 0;
 }
-Ability *rb_resolver_activation(const GameState *g) {
+const Ability *rb_resolver_activation(const GameState *g) {
     RbResolverState *r = rb_cur_resolver((GameState *)g);
-    return (r && r->trees.activation_valid) ? &r->trees.activation : NULL;
+    return (r && r->trees.activation_valid) ? r->trees.activation : NULL;
 }
 void rb_resolver_publish_activation(GameState *g, const Ability *ab) {
     RbResolverState *r = rb_cur_resolver(g);
-    if (!r || !ab) return;
-    if (r->trees.activation_valid) rb_free_ability(&r->trees.activation);
-    r->trees.activation = *ab;
-    r->trees.activation_valid = 1;
+    if (!r) return;
+    r->trees.activation = ab;
+    r->trees.activation_valid = ab ? 1 : 0;
 }
 void rb_resolver_clear_activation(GameState *g) {
     RbResolverState *r = rb_cur_resolver(g);
     if (!r) return;
-    if (r->trees.activation_valid) {
-        rb_free_ability(&r->trees.activation);
-        r->trees.activation_valid = 0;
-    }
-    /* activation_act is an arena-owned wrapper; clear only the view. */
+    r->trees.activation = NULL;
+    r->trees.activation_valid = 0;
     r->trees.activation_act = NULL;
 }
 AbilityEffect *rb_resolver_activation_act(const GameState *g) {
@@ -361,24 +335,21 @@ int rb_resolver_cont_valid(const GameState *g) {
     RbResolverState *r = rb_cur_resolver((GameState *)g);
     return r ? r->trees.cont_valid : 0;
 }
-Ability *rb_resolver_cont(const GameState *g) {
+const Ability *rb_resolver_cont(const GameState *g) {
     RbResolverState *r = rb_cur_resolver((GameState *)g);
-    return (r && r->trees.cont_valid) ? &r->trees.cont : NULL;
+    return (r && r->trees.cont_valid) ? r->trees.cont : NULL;
 }
 void rb_resolver_publish_cont(GameState *g, const Ability *ab) {
     RbResolverState *r = rb_cur_resolver(g);
-    if (!r || !ab) return;
-    if (r->trees.cont_valid) rb_free_ability(&r->trees.cont);
-    r->trees.cont = *ab;
-    r->trees.cont_valid = 1;
+    if (!r) return;
+    r->trees.cont = ab;
+    r->trees.cont_valid = ab ? 1 : 0;
 }
 void rb_resolver_clear_cont(GameState *g) {
     RbResolverState *r = rb_cur_resolver(g);
     if (!r) return;
-    if (r->trees.cont_valid) {
-        rb_free_ability(&r->trees.cont);
-        r->trees.cont_valid = 0;
-    }
+    r->trees.cont = NULL;
+    r->trees.cont_valid = 0;
 }
 
 /* ── P2 step 9: resolver-owned conditional-choice options ──
@@ -1294,24 +1265,22 @@ static void apply_modify_cost_to_ability_cost_into(GameState *g, const AbilityEf
     apply_per_unit_cost_reduction(g, out, mod, inserted_index);
 }
 
-/* In-place twin of apply_modify_cost_to_ability_cost for callers that OWN the
-   cost structure (the inline activation path keeps its decode in
-   RbResolverState.trees.activation across the prompt, so the folded extras are released
-   by rb_free_ability like any other decoded field). Rust folds into a copy
-   only because the Ability is Arc-shared and immutable there
-   (resolver.rs:1396-1408); the arithmetic is the same
-   `apply_per_unit_cost_reduction`. */
-void rb_resolver_fold_cost_reduction(GameState *g, AbilityEffect *cost,
-                                     const Ability *ability) {
-    if (!g || !cost || !ability || !ability->effect) return;
-    const AbilityEffect *mod = find_modify_cost_in_effect(ability->effect);
-    if (!mod) return;
-    const char *op = rbe_operation_str(mod);
-    int per_unit = rbe_per_unit_int(mod) == 1;
-    if (!op || strcmp(op, "subtract") != 0) return;
-    if (!per_unit) return;
-    int inserted_index = -1;
-    apply_per_unit_cost_reduction(g, cost, mod, &inserted_index);
+/* P1: the decoded ability is immutable, so the inline activation path folds a
+   per-unit modify_cost into a shallow clone instead of mutating cost->count in
+   the store. Mirrors Rust's adjusted_cost_after_modify: fold a copy, pay/run
+   the copy, release only the extras slot the fold inserted. */
+void rb_resolver_clone_adjusted_cost(GameState *g, const Ability *ability,
+                                     AbilityEffect *out, int *inserted_index) {
+    if (inserted_index) *inserted_index = -1;
+    if (!out) return;
+    memset(out, 0, sizeof(*out));
+    if (!ability || !ability->cost) return;
+    apply_modify_cost_to_ability_cost_into(g, ability->cost, ability, inserted_index, out);
+}
+
+void rb_resolver_release_cost_clone(AbilityEffect *out, int inserted_index) {
+    if (!out) return;
+    cost_clone_release(out, inserted_index);
 }
 
 /* ── can_activate_effect (faithful, resolver.rs:278) ──

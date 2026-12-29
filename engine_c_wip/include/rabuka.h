@@ -810,6 +810,24 @@ void rb_effect_free(AbilityEffect *e);
 AbilityEffect *rb_effect_deep_clone(const AbilityEffect *e);
 void rb_free_condition(Condition *c);
 
+/* ── P1: immutable per-match ability store ──
+ * Every printed card ability (bytecode ability index) is decoded ONCE per
+ * GameState into this store and borrowed as `const Ability *` for the rest of
+ * the match. Nothing mutates a stored tree: producers that need an altered
+ * copy deep-clone the subtree they change into their own storage. */
+typedef struct RbAbilityStore {
+    Ability *abilities;     /* decoded roots, indexed by bytecode ability idx */
+    uint8_t *state;         /* 0 = undecoded, 1 = decoded, 2 = decode failed */
+    uint32_t n_slots;
+} RbAbilityStore;
+
+/* Borrow the decoded ability for bytecode ability index `ability_idx`
+ * (NULL if out of range or undecodable). Stable for the match lifetime. */
+const Ability *rb_ability_store_get(const struct GameState *g, uint32_t ability_idx);
+/* Borrow the decoded ability for (card index, ability slot n). */
+const Ability *rb_card_ability_get(const struct GameState *g, uint32_t card_idx, int n);
+void rb_ability_store_free(struct GameState *g);
+
 /* ── AbilityEffect extras seam (R1f/R1g) ───────────────────────────────────
    The ONLY readers/writers of AbilityEffect.extras (typed RbEffectExtras,
    rb_effect_extras.h). R1f collapsed 27 duplicated static *_extra scanners and
@@ -1860,28 +1878,17 @@ typedef struct RbResolverCarried {
     int8_t  both_activation_spent;
 } RbResolverCarried;
 
-/* P2 step 6: ONE owner for decoded ability trees that parked continuations
-   point into. Rust's resolver owns its ability/Arc effect nodes for the whole
-   resolution; the C previously used GameState-level keepalive slots whose
-   pointers had to be tracked in rb_game_destroy's alias containment pass.
-   Moving the trees onto the resolver gives every resolution a single
-   serializable owner with reset/free/move lifecycle. Heap copies derived from
-   those trees (step copies, parked continuations) are owned by
-   GameState.effect_arena (P2 step 7). */
+/* P1: decoded ability trees are borrowed from GameState.ability_store (or, for
+   gained abilities, from the gained store's stable per-ability allocation).
+   Both outlive the resolution and are never freed by the resolver. This struct
+   keeps only the borrowed views the answer path reads plus the arena-owned
+   cost+effect wrapper an inline activation executes. */
 typedef struct RbResolverTrees {
-    Ability        activation;
+    const Ability *activation;      /* borrowed immutable ability */
     int            activation_valid;
-    AbilityEffect *activation_act;  /* wrapper: child[0]=cost, child[1]=effect */
-    Ability        cont;            /* post-cost effect-arm decode */
+    AbilityEffect *activation_act;  /* arena wrapper: child[0]=cost, child[1]=effect */
+    const Ability *cont;            /* borrowed post-cost ability */
     int            cont_valid;
-    /* P2 step 8: the current entry's cost/effect decode (backs rb_entry_cost /
-       rb_entry_effect / rb_entry_destination). One cached decode per
-       resolution, keyed by (entry_cid, entry_aidx), owned for the resolver's
-       lifetime instead of the old GameState-wide keep-alive ring. */
-    Ability        entry;
-    int            entry_valid;
-    int            entry_cid;
-    int            entry_aidx;
 } RbResolverTrees;
 
 typedef struct RbResolverState {
@@ -1898,11 +1905,6 @@ void rb_resolver_state_free(RbResolverState *r);
 /* MOVE: releases any owned storage in dst, transfers src into dst and leaves
    src zeroed with its default sentinels (never shares an allocation). */
 void rb_resolver_state_move(RbResolverState *dst, RbResolverState *src);
-/* Detached debut-tree retirement owned by GameState.detached_trees (engine.c
-   rb_play_member_ex): track a detached cost/effect root, enumerate the pool
-   for rb_game_destroy's alias-containment pass, and release the vector. */
-void rb_detached_trees_track(struct GameState *g, AbilityEffect *e);
-void rb_detached_trees_clear(struct GameState *g);
 /* GameState.selected_cards working-pool ownership (grows on demand, loud
    [ALLOC_FAIL] on OOM, free releases and zeroes). */
 void rb_selected_cards_reserve(struct GameState *g, int need);
@@ -1974,16 +1976,15 @@ void               rb_resolver_choice_options_clear(struct GameState *g);
 void               rb_resolver_choice_options_remove(struct GameState *g, int idx);
 int                rb_resolver_choice_reprompt_pending(const struct GameState *g);
 void               rb_resolver_set_choice_reprompt_pending(struct GameState *g, int v);
-/* Owned decoded-ability trees (P2 step 6). publish_* takes a struct copy of
-   the caller's decoded Ability; the caller must zero its local copy before
-   rb_free_ability so there is exactly one owner. clear_* frees immediately. */
+/* Borrowed decoded-ability views (P1). publish_* stores a borrowed pointer into
+   the immutable ability store / gained store; nothing is freed by clear_*. */
 int                rb_resolver_activation_valid(const struct GameState *g);
-Ability           *rb_resolver_activation(const struct GameState *g);
+const Ability     *rb_resolver_activation(const struct GameState *g);
 void               rb_resolver_publish_activation(struct GameState *g, const Ability *ab);
 void               rb_resolver_clear_activation(struct GameState *g);
 AbilityEffect     *rb_resolver_activation_act(const struct GameState *g);
 int                rb_resolver_cont_valid(const struct GameState *g);
-Ability           *rb_resolver_cont(const struct GameState *g);
+const Ability     *rb_resolver_cont(const struct GameState *g);
 void               rb_resolver_publish_cont(struct GameState *g, const Ability *ab);
 void               rb_resolver_clear_cont(struct GameState *g);
 
@@ -2624,7 +2625,7 @@ typedef struct {
    is a valid empty store. */
 typedef struct {
     int card_id;
-    Ability *abilities;
+    Ability **abilities;    /* stable heap-owned Ability objects */
     int n;
     int cap;
 } RbGainedSlot;
@@ -3473,15 +3474,6 @@ typedef struct GameState {
        GameState.pending_opponent_live_start_heart_mods. APPENDED. */
     RbPendingLiveStartHeartMod pending_opp_live_start_heart_mods[RB_PENDING_LIVE_START_HEART_MOD_CAP];
     int n_pending_opp_live_start_heart_mods;
-    /* Detached debut ability trees (engine.c rb_play_member_ex): a debut whose
-       inline cost/effect opened a prompt detaches its decoded cost/effect from
-       the stack Ability so the prompt can still walk raw pointers into them;
-       rb_game_destroy releases the ones no keepalive owner reclaimed. Owned
-       per-match dynamic vector (was a process-global s_detached_trees), so two
-       GameStates never share retirement state. APPENDED, never inserted. */
-    AbilityEffect **detached_trees;
-    int      n_detached_trees;
-    int      cap_detached_trees;
     /* Rust GameState.pending_success_replacement_card_id: Option<i16>, -1 =
        None. Moved off RbAbilityQueue (it is match state, not queue scratch). */
     int      pending_success_replacement_card_id;
@@ -3510,6 +3502,8 @@ typedef struct GameState {
        pool captured before the 8.3.13 auto scan, restored when a choice
        resumes the performance window. APPENDED, never inserted. */
     int      performance_resume_total_hearts[8];
+    /* P1 immutable decoded-ability cache, lazily filled per match. APPENDED. */
+    RbAbilityStore ability_store;
 } GameState;
 
 /* Packed access to GameState.state_change_from/to (1 bit per card). The
@@ -3862,13 +3856,10 @@ const Ability *rb_card_gained_ability(const GameState *g, int card_id, int index
 const char *rb_cond_get_str(const Condition *c, const char *key);
 int  rb_condition_tree_group_names(const Condition *c, const char **out, int max);
 
-/* Gained-aware (card_id, ability_idx) resolution. Printed index below
-   RB_GAINED_ABILITY_INDEX_BASE, gained index at or above it. `out` is a
-   caller-owned Ability (release with rb_free_ability). The queue processor
-   (src/ability/ability_queue.c) must use this, not rb_decode_card_ability,
-   or a queued GAINED ability silently resolves to nothing. */
-int  rb_resolve_card_ability_at(const GameState *g, int card_id, int ability_idx,
-                                Ability *out);
+/* Borrowed (card_id, ability_idx) resolution: printed indices resolve into the
+   immutable ability store, gained indices into the gained store's stable heap
+   objects. Never free the result. */
+const Ability *rb_card_ability_ref(const GameState *g, int card_id, int ability_idx);
 void rb_check_expired_effects(GameState *g, int which);
 void rb_advance_phase(GameState *g);
 
