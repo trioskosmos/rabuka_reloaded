@@ -24,17 +24,8 @@ _Static_assert(RBKA_NUM_ABILITIES_C > 0,
 _Static_assert(RBKA_NUM_ABILITIES_C <= 0xFFFFu,
                "generated ability count exceeds the u16 range RbAbilityRef.idx can address");
 
-/* ── RbAbilityRef constructors / accessors (ability_store.rs) ─────────── */
-
-RbAbilityRef rb_ability_ref_index(uint16_t idx) {
-    RbAbilityRef r;
-    r.idx = idx;
-    return r;
-}
-
-uint16_t rb_ability_ref_idx(const RbAbilityRef *ref) {
-    return ref ? ref->idx : 0;
-}
+/* TOMBSTONE (2026-12-29): dead RbAbilityRef constructor/accessor pair;
+   callers use the struct's idx field or rb_ability_ref_resolve directly. */
 
 /* No peek(): resolve() already returns a borrowed const Ability pointer. */
 
@@ -108,26 +99,8 @@ const Ability *rb_ability_ref_resolve(const RbAbilityRef *ref) {
     return decoded;
 }
 
-/* AbilityRef::decode(): cache-free, writes an owned Ability into `out`.
-   Returns 1 on success; 0 leaves a zeroed default (use_limit = -1). */
-int rb_ability_ref_decode(const RbAbilityRef *ref, Ability *out) {
-    if (!ref || !out) return 0;
-    uint16_t idx = ref->idx;
-    ability_cache_ensure_init();
-    if (!ability_index_in_range(idx)) {
-        memset(out, 0, sizeof(*out));
-        out->use_limit = -1;
-        return 0;
-    }
-    memset(out, 0, sizeof(*out));
-    out->use_limit = -1;
-    return rb_decode_ability((uint32_t)idx, out);
-}
-
-/* Legacy alias of resolve(). */
-const Ability *rb_ability_ref_to_arc(const RbAbilityRef *ref) {
-    return rb_ability_ref_resolve(ref);
-}
+/* TOMBSTONE (2026-12-29): rb_ability_ref_decode and the rb_ability_ref_to_arc
+   legacy alias had zero callers; rb_ability_ref_resolve is the live decoder. */
 
 /* ── Cache management ─────────────────────────────────────────────────── */
 

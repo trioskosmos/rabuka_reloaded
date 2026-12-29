@@ -155,13 +155,6 @@ int rb_zone_refresh(GameState *g, int pl) {
     return 1;
 }
 /* Mirror MemberArea::to_tag (Rule 4.5.7 wire protocol: 1=left, 2=center, 3=right). */
-uint8_t rb_member_area_to_tag(int idx){
-    if(idx==0) return 1;
-    if(idx==1) return 2;
-    if(idx==2) return 3;
-    return 0;
-}
-
 /* zones.rs:301 check_effect_position. The parser-owned `activation_position`
    field is the only source: the old printed-trigger-text position scan was
    removed from Rust (matched zero corpus triggers). Comma-separated lists

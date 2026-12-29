@@ -1025,48 +1025,8 @@ int rb_card_matches_name_fragments(int card_id, const char **fragments, int n) {
     return r;
 }
 
-/* Mirror util.rs::card_matches_name_constraint — exact normalized match. */
-int rb_card_matches_name_constraint(int card_id, const char *name_constraint) {
-    if (!name_constraint) return 1;
-    Card c;
-    if (!rb_decode_card_by_index((uint32_t)card_id, &c)) return 0;
-#ifdef RB_PROFILE_TIGHT
-    char cons[128];
-#else
-    char cons[256];
-#endif
-    rb_norm_ws(name_constraint, cons, sizeof cons);
-    int r = 0;
-    if (c.name) {
-#ifdef RB_PROFILE_TIGHT
-        char nm[128];
-#else
-        char nm[256];
-#endif
-        rb_norm_ws(c.name, nm, sizeof nm);
-        const char *p = nm;
-        while (*p) {
-            const char *sep = NULL;
-            for (const char *q = p; *q; q++) {
-                if (*q == '&') { sep = q; break; }
-                if ((unsigned char)q[0] == 0xEF && (unsigned char)q[1] == 0xBC &&
-                    (unsigned char)q[2] == 0x86) { sep = q; break; }
-            }
-            size_t len = sep ? (size_t)(sep - p) : strlen(p);
-#ifdef RB_PROFILE_TIGHT
-            char tok[128];
-#else
-            char tok[256];
-#endif
-            if (len >= sizeof tok) len = sizeof tok - 1;
-            memcpy(tok, p, len); tok[len] = '\0';
-            if (!strcmp(tok, cons)) { r = 1; break; }
-            p = sep ? sep + (sep[0] == '&' ? 1 : 3) : p + strlen(p);
-        }
-    }
-    rb_free_card(&c);
-    return r;
-}
+/* TOMBSTONE (2026-12-29): rb_card_matches_name_constraint had zero callers;
+   live name matching goes through rb_card_matches_type / rb_check_card_property. */
 
 /* ── HeartColor / duration / target helpers ───────────────────────────── */
 
@@ -1100,16 +1060,6 @@ int rb_target_player_index(const char *target, const char *master) {
     if (str_ieq(target, "player1") || !strcmp(target, "p1")) return 0;
     if (str_ieq(target, "player2") || !strcmp(target, "p2")) return 1;
     return -1;
-}
-
-/* Mirror util.rs::target_player_label. */
-const char *rb_target_player_label(const char *target, const char *master) {
-    if (target) {
-        int master_p2 = master && (!strcmp(master, "player2") || !strcmp(master, "p2"));
-        if (!strcmp(target, "self"))     return master_p2 ? "P2" : "P1";
-        if (!strcmp(target, "opponent")) return master_p2 ? "P1" : "P2";
-    }
-    return "P1";
 }
 
 /* Mirror util.rs::parse_duration. */
@@ -1758,14 +1708,6 @@ int rb_move_card(GameState *g, int pl, int card_id, const char *src,
         return rb_place_card_in_zone(g, pl, card_id, dst, vacated_area);
     }
     return 0;
-}
-
-int rb_move_cards(GameState *g, int pl, const int *card_ids, int n,
-                  const char *src, const char *dst, int vacated_area) {
-    int c = 0;
-    for (int i = 0; i < n; i++)
-        if (rb_move_card(g, pl, card_ids[i], src, dst, vacated_area)) c++;
-    return c;
 }
 
 int rb_resolve_indices_to_ids(const GameState *g, int pl, const char *zone,
@@ -2980,37 +2922,9 @@ int rb_get_selection_indices_filter(const int *cards, int n, const RbCardFilter 
     return r;
 }
 
-/* Mirror util.rs::resolve_selection — backward-compatible card_type+group version. */
-int rb_resolve_selection(const int *cards, int n, const char *card_type,
-                         const char *group, int count, int is_all,
-                         int self_target_only, int activating_card) {
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
-    if (!f_heap) return 0;
-#define f (*f_heap)
-#else
-    RbCardFilter f;
-#endif
-    memset(&f, 0, sizeof f);
-    if (card_type) strncpy(f.card_type, card_type, sizeof f.card_type - 1);
-    if (group)     strncpy(f.group, group, sizeof f.group - 1);
-    f.has_filter = (card_type && card_type[0]) || (group && group[0]);
-    return rb_resolve_selection_filter(cards, n, &f, count, is_all,
-                                        self_target_only, activating_card);
-#ifdef RB_PROFILE_TIGHT
-#undef f
-#endif
-}
-
-/* New: RbCardFilter-based resolve_selection (full filter support). */
-int rb_resolve_selection_filter(const int *cards, int n, const RbCardFilter *filter,
-                                 int count, int is_all, int self_target_only,
-                                 int activating_card) {
-    int idxs[RB_MAX_ZONE];
-    int mn = rb_get_selection_indices_filter(cards, n, filter, self_target_only,
-                                               activating_card, idxs, RB_MAX_ZONE);
-    return rb_classify_selection(idxs, mn, count, is_all);
-}
+/* TOMBSTONE (2026-12-29): rb_resolve_selection and its RbCardFilter wrapper
+   rb_resolve_selection_filter had zero callers; rb_get_selection_indices_filter
+   + rb_classify_selection are the live typed primitives. */
 
 /* Mirror util.rs::zone_remove_at_indices — remove from zone by indices (descending). */
 int rb_zone_remove_at_indices(GameState *g, int pl, const char *zone,

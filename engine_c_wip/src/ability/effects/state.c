@@ -2715,11 +2715,6 @@ int rb_card_get_score(const Card *c) {
 }
 
 /* Mirror Card::need_heart_satisfied — delegates to check_heart_requirement. */
-int rb_card_need_heart_satisfied(const Card *c, const int *need, const int *provided) {
-    (void)c;
-    return rb_check_heart_requirement(need, provided);
-}
-
 /* Mirror check_heart_requirement (engine/src/core/card.rs).
    Rule 2.11.3: need hearts are satisfied when every non-wildcard note has at
    least its colour count and the total provided is at least the sum of all
@@ -2777,13 +2772,6 @@ int rb_heart_color_index(int color) {
         case 11: return 8;   /* Orange */
         default: return 0;
     }
-}
-int rb_heart_color_from_index(int i) {
-    /* HeartColor::from_index (data.rs:160-173): 7 is All and 8 is Orange. */
-    if (i >= 0 && i <= 6) return i;
-    if (i == 7) return 10;   /* All    */
-    if (i == 8) return 11;   /* Orange */
-    return 0;
 }
 const char *rb_heart_color_short_label(int color) {
     switch (color) {

@@ -217,13 +217,6 @@ int rb_perform_cheer_check(GameState *g, const char *player_id, uint8_t blade_co
 
 /* Rules 8.3.15-8.3.16.1 + 2.11: the live succeeds only when the ライブ所有ハート
    satisfy each live card's 必要ハート; -1 means "not satisfied yet". */
-int rb_check_required_hearts(const GameState *g){
-    if(g->cheer_checks_done < g->cheer_checks_required){
-        return -1;
-    }
-    return 0;
-}
-
 /* Rules 1.3.3: when an effect prohibits an action at the same time another
    effect instructs it, the prohibition always wins. */
 int rb_is_action_prohibited(const GameState *g, const char *action){

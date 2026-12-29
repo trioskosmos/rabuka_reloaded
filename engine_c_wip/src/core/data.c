@@ -1349,18 +1349,6 @@ int rb_effect_data_clone(const RbEffectData *source, RbEffectData *out) {
     return 0;
 }
 
-/* The top-level turn split of Rule 7.1.2: 先攻通常フェイズ / 後攻通常フェイズ
- * (7.3.2.1) and then the live phase (7.8).
- */
-const char *rb_turn_phase_display(RbTurnPhase phase) {
-    switch (phase) {
-        case RB_TURNP_NORMAL_FIRST: return "FirstAttackerNormal";
-        case RB_TURNP_NORMAL_SECOND: return "SecondAttackerNormal";
-        case RB_TURNP_LIVE: return "Live";
-        default: return "";
-    }
-}
-
 /* ── RB_PHASE_DONE: A C-ONLY RbPhase VARIANT. DO NOT "FIX" IT AWAY ────────
  * Rust's `Phase` has 13 variants and NO "done": game-over is not a phase
  * there, it is `GameResult != Ongoing` (types.rs:137-151 vs the GameResult enum
@@ -1406,132 +1394,8 @@ const char *rb_phase_display(RbPhase phase) {
     }
 }
 
-int rb_effect_data_card_id(const RbEffectData *d, int16_t *out_card_id) {
-    if (!d || !out_card_id) return 0;
-    switch (d->kind) {
-        case RB_EFFECT_DATA_HEART_OVERRIDE:
-            *out_card_id = d->value.heart_override.card_id;
-            return 1;
-        case RB_EFFECT_DATA_SINGLE_CARD:
-            *out_card_id = d->value.single_card.card_id;
-            return 1;
-        case RB_EFFECT_DATA_SET_BLADE_COUNT:
-            *out_card_id = d->value.set_blade_count.card_id;
-            return 1;
-        case RB_EFFECT_DATA_GAIN_ABILITY:
-            *out_card_id = d->value.gain_ability.card_id;
-            return 1;
-        default:
-            return 0;
-    }
-}
-
-int rb_effect_data_items(const RbEffectData *d, RbCardEffectItemRef **out_items, size_t *out_n) {
-    const RbCardEffectItem *items;
-    size_t n;
-    RbCardEffectItemRef *refs;
-    if (!out_items || !out_n) return -1;
-    *out_items = NULL;
-    *out_n = 0;
-    if (!d) return -1;
-    switch (d->kind) {
-        case RB_EFFECT_DATA_SINGLE_CARD:
-            items = &d->value.single_card;
-            n = 1;
-            break;
-        case RB_EFFECT_DATA_MULTI_CARD:
-            items = d->value.multi_card.items;
-            n = d->value.multi_card.count;
-            break;
-        default:
-            return 0;
-    }
-    if (!n) return 0;
-    if (!items || n > SIZE_MAX / sizeof(*refs)) return -1;
-    refs = rb_malloc(n * sizeof(*refs));
-    if (!refs) return -1;
-    for (size_t i = 0; i < n; ++i) {
-        refs[i].card_id = items[i].card_id;
-        refs[i].amount = items[i].amount;
-        refs[i].color = items[i].color;
-    }
-    *out_items = refs;
-    *out_n = n;
-    return 0;
-}
-
-int rb_effect_data_is_p1(const RbEffectData *d, bool *out_is_p1) {
-    if (!d || !out_is_p1 || d->kind != RB_EFFECT_DATA_SURPLUS_HEART) return 0;
-    *out_is_p1 = d->value.surplus_heart.is_p1;
-    return 1;
-}
-
-int rb_effect_data_old_value(const RbEffectData *d, uint8_t *out_old_value) {
-    if (!d || !out_old_value || d->kind != RB_EFFECT_DATA_SURPLUS_HEART) return 0;
-    *out_old_value = d->value.surplus_heart.old_value;
-    return 1;
-}
-
-int rb_effect_data_count(const RbEffectData *d, uint8_t *out_count) {
-    if (!d || !out_count || d->kind != RB_EFFECT_DATA_HEART_OVERRIDE) return 0;
-    *out_count = d->value.heart_override.count;
-    return 1;
-}
-
-int rb_effect_data_color(const RbEffectData *d, const char **out_color) {
-    if (!d || !out_color) return 0;
-    switch (d->kind) {
-        case RB_EFFECT_DATA_HEART_OVERRIDE:
-            *out_color = d->value.heart_override.color;
-            return *out_color != NULL;
-        case RB_EFFECT_DATA_SINGLE_CARD:
-            *out_color = d->value.single_card.color;
-            return *out_color != NULL;
-        default:
-            return 0;
-    }
-}
-
-const char *rb_phase_label_jp(int phase) {
-    switch (phase) {
-        case RB_PHASE_RPS: return "ジャンケン";
-        case RB_PHASE_OPENING: return "先攻選択";
-        case RB_PHASE_MULLIGAN_FIRST: return "マリガン（先攻）";
-        case RB_PHASE_MULLIGAN_SECOND: return "マリガン（後攻）";
-        case RB_PHASE_ACTIVE: return "アクティブ";
-        case RB_PHASE_ENERGY: return "エネルギー";
-        case RB_PHASE_DRAW: return "ドロー";
-        case RB_PHASE_MAIN: return "メイン";
-        case RB_PHASE_LIVE_SET: return "ライブセット（先攻）";
-        case RB_PHASE_LIVE_SET_SECOND: return "ライブセット（後攻）";
-        case RB_PHASE_PERFORMANCE: return "パフォーマンス（先攻）";
-        case RB_PHASE_PERFORMANCE_SECOND: return "パフォーマンス（後攻）";
-        case RB_PHASE_VICTORY: return "ライブ勝敗判定";
-        case RB_PHASE_DONE: return "終了";   /* C-only; see the note above */
-        default: return "不明";
-    }
-}
-
-/* The *_bonus variants are the additive layer of Rule 9.9.1 (9.9.1.5, with
- * 9.9.1.5.1 for heart and blade counts); the *_set variants that set a number
- * and heart_override are the SET layer (9.9.1.4, with 9.9.1.4.1).
- */
-const char *rb_effect_type_as_str(RbEffectType t) {
-    switch (t) {
-        case RB_EFFECT_HEART_BONUS: return "heart_bonus";
-        case RB_EFFECT_BLADE_BONUS: return "blade_bonus";
-        case RB_EFFECT_SCORE_BONUS: return "score_bonus";
-        case RB_EFFECT_SCORE_SET: return "score_set";
-        case RB_EFFECT_TRANSFORM: return "transform";
-        case RB_EFFECT_NEED_HEART_MOD: return "need_heart_mod";
-        case RB_EFFECT_HEART_OVERRIDE: return "heart_override";
-        case RB_EFFECT_COST_BONUS: return "cost_bonus";
-        case RB_EFFECT_COST_SET: return "cost_set";
-        case RB_EFFECT_BLADE_SET: return "blade_set";
-        case RB_EFFECT_BLADE_TYPE_SET: return "blade_type_set";
-        default: return "";
-    }
-}
+/* TOMBSTONE (2026-12-29): 8 declared-only RbEffectData / phase-label
+   conversion helpers deleted; live paths read typed fields directly. */
 
 /* AbilityZone <-> core ZoneId. Both vocabularies name the zones of section 4;
  * the reverse lookup below first folds waitroom to discard (4.12),
@@ -1772,19 +1636,7 @@ int rb_phase_is_live_phase(int phase) {
     }
 }
 
-int rb_effect_data_amount(const RbEffectData *d, int16_t *out_amount) {
-    if (!d || !out_amount) return 0;
-    switch (d->kind) {
-        case RB_EFFECT_DATA_SINGLE_CARD:
-            *out_amount = d->value.single_card.amount;
-            return 1;
-        case RB_EFFECT_DATA_ALL_CARDS:
-            *out_amount = d->value.all_cards.amount;
-            return 1;
-        default:
-            return 0;
-    }
-}
+/* TOMBSTONE (2026-12-29): rb_effect_data_amount had zero callers. */
 
 /* ══════════════════════════════════════════════════════════════════════════
    engine/src/core/constants.rs — the numeric helpers that did NOT survive the

@@ -1499,11 +1499,6 @@ int rb_match_run_ai_seat(GameState *g, int seat, int max_steps) {
     return steps;
 }
 
-int rb_match_run_ai_until_human(GameState *g, int max_steps) {
-    /* The human is seat 0 (player 1); the AI answers everything else. */
-    return rb_match_run_ai_seat(g, 1, max_steps);
-}
-
 int rb_match_option_card_id(const GameState *g, const RbMatchOption *opt) {
     if (!g || !opt) return -1;
     /* Phase rows (Play / Use ability / mulligan / live set) carry card_id. */

@@ -26,14 +26,7 @@ int  rb_effect_vec_reserve(AbilityEffect ***arr, int *cap, int need);
 
 /* ── Ability cost payment (engine/src/ability/cost.rs) ── */
 int rb_pay_cost(GameState *g, int actor, const AbilityEffect *cost);
-/* Pay `ab->cost` after the per-unit modify_cost fold (resolver.rs:1090-1112
-   pay_ability_cost -> adjusted_cost_after_modify). The inline activation path
-   (engine.c) used the raw cost, so 「成功ライブカード1枚につき…コストを1減らす」
-   never reduced anything there. Same fold as pca_resolve_entry. */
 /* QA Q228: the per-group energy reduction is part of the activation cost. */
-int rb_pay_cost_adjusted(GameState *g, int actor, Ability *ab);
-/* Whether the ability's effect tree carries a modify_cost node. */
-int rb_effect_has_modify_cost(const AbilityEffect *effect);
 /* Pay `cost` after folding the per-unit modify_cost found in `effect_tree`. */
 int rb_pay_cost_with_modify(GameState *g, int actor, const AbilityEffect *cost,
                             const AbilityEffect *effect_tree);
@@ -111,9 +104,6 @@ void rb_move_execute_move_cards(GameState *g, int actor, AbilityEffect *e);
    children are the action list (the Rust `compound.actions`). A trailing
    repeat_procedure child is treated as the repeat marker (repeat_max = repeat_limit+1). */
 int rb_compound_sequential(GameState *g, int actor, const AbilityEffect *eff, int host_cid);
-/* Mirror compound.rs::route_conditional_branch — pick the branch index (0/1) for a
-   conditional_alternative whose condition has been evaluated. */
-int rb_compound_route_branch(const GameState *g, int actor, const AbilityEffect *eff);
 /* Mirror compound.rs::execute_conditional_alternative. branch<0 → route via the
    effect's own condition; branch 0 = consequent (alternative_effect), 1 = alternate. */
 int rb_compound_conditional_alternative(GameState *g, int actor,
@@ -129,45 +119,16 @@ int rb_compound_conditional_on_result(GameState *g, int actor,
    cost paid with 0 cards still counts as paid. */
 int rb_compound_conditional_on_optional(GameState *g, int actor,
                                           const AbilityEffect *eff, int taken, int host_cid);
-int rb_compound_choice_string(const AbilityEffect *eff, const char *choice);
-int rb_compound_choice_action(GameState *g, int actor, const AbilityEffect *eff,
-                              int choice_idx, int host_cid);
-void rb_compound_save_remaining(GameState *g, int remaining_count);
-/* handle_choice_string_selection (compound.rs) — picks a string option;
-   if it names a heart color the choice is recorded as a prohibition. */
-int rb_compound_handle_choice_string_selection(GameState *g, int actor,
-                                               const char *selected,
-                                               const char **options, int n_options);
-/* handle_choice_string_store (compound.rs) — stores the chosen string value
-   in the queue entry (choice_result / resume_draw_ctype) for later use
-   (mirrors ConditionalChoice::Str in the Rust port). */
-int rb_compound_handle_choice_string_store(GameState *g, int actor,
-                                           const char *selected,
-                                           const char **options, int n_options);
 
 /* ── Ability resolver frontend (engine/src/ability/resolver.rs) ── */
-typedef struct AbilityInfo {
-    int cid;            /* card id */
-    int ability_idx;    /* index within card's abilities */
-    const char *trigger;
-} AbilityInfo;
-const RbChoice *rb_resolver_get_pending_choice(const GameState *g);
-int  rb_resolver_pending_choice(const GameState *g);
 int  rb_resolver_current_ability_is_activation(const Ability *ab);
-const char *rb_resolver_zone_for_card(const GameState *g, int card_id);
 int  rb_resolver_use_limit_reached(const GameState *g, int card_id,
                                     int ability_index, int use_limit);
 int  rb_can_activate_effect(const GameState *g, int actor,
                              const AbilityEffect *eff, int host_cid);
-int  rb_resolver_trigger_infos(const GameState *g, int actor, const char *trigger,
-                                AbilityInfo *out, int max);
 int  rb_resolve_ability(GameState *g, int actor, const Ability *ab,
                         int ability_idx, int host_cid, int *resolved);
-int  rb_resolver_card_matches_type(int cid, const char *filter);
-int  rb_resolver_card_matches_cost_limit(int card_id, int cost_limit, const char *op);
 void rb_resolver_store_pending_choice(GameState *g);
-void rb_resolver_fmt_card(int cid, char *out, size_t out_sz);
-const char *rb_resolver_fmt_ids(const int *ids, int n);
 
 /* ── resolver.rs: condition-verdict cache + verdict-buffer drains ──
    The string-keyed entry points. resolver.rs caches a condition's boolean
@@ -233,13 +194,10 @@ void rb_choice_set_bilingual_descriptions(RbChoice *ch, const char *en, const ch
 /* ── Auto-trigger engine + ability use tracking (core/game_state/abilities.rs) ── */
 int  rb_ability_matches_trigger(const Ability *ab, const char *trigger);
 void rb_record_ability_use(GameState *g, int cid, int idx);
-int  rb_collect_constant_hand(const GameState *g, int actor, AbilityEffect *out, int max);
-int  rb_collect_live_modifiers(const GameState *g, int actor, AbilityEffect *out, int max);
 int  rb_trigger_auto_abilities(GameState *g, int actor, const char *trigger);
 int  rb_trigger_auto_abilities_for_movement(GameState *g, int pl);
 int  rb_trigger_auto_abilities_for_player_with_event(GameState *g, int pl, const int *moved_cards, int n_moved, int position_change, int energy_placed);
 int  rb_trigger_auto_abilities_for_player(GameState *g, int pl);
-int  rb_queue_yell_auto_abilities(GameState *g, int pl);
 void rb_trigger_each_time_for_member(GameState *g, int pl, const char *trigger_substring, int member_card_id);
 void rb_trigger_auto_abilities_for_movement_current(GameState *g);
 int  rb_post_completion_event_scan(GameState *g, int pl, int completed_key,
@@ -248,13 +206,11 @@ void rb_selection_enter(GameState *g, int idx);
 /* Mirror live.rs::determine_winners — who placed a live this turn (score-tie → both). */
 void rb_determine_live_winners(const GameState *g, int *p1_won, int *p2_won);
 int  rb_process_player_abilities(GameState *g, int pl);
-int  rb_apply_ability_effects(GameState *g, int actor, const Ability *ab, int host_cid);
 int  rb_opponent_id(int pl);
 int  rb_distinct_stage_groups(const GameState *g, int pl);
 uint64_t rb_opp_cause_key(uint32_t num_key, int moved_card_id, uint16_t seq);
 int  rb_can_place_card_in_zone(const GameState *g, int cid, const char *zone);
 void rb_clear_movement_tracking(GameState *g);
-void rb_process_with_completed_key(GameState *g, int key);
 int  rb_ability_uses_used(const GameState *g, int cid, int idx);
 int  rb_ability_has_remaining_uses(const GameState *g, int cid, int idx);
 int  rb_resolve_target_player(const GameState *g, const char *target);
@@ -277,20 +233,15 @@ int rb_entry_ability_copy(const GameState *g, Ability *out);
 /* Copy-out for the destination string; writes "" and returns 0 when the current
    entry has no destination (or no current entry). */
 int rb_entry_destination_copy(const GameState *g, char *buf, size_t buf_len);
-int rb_entry_has_pending_choice(const GameState *g);
 int rb_get_pending_choice_player_id(const GameState *g);
 const int16_t *rb_entry_trigger_moved_cards(const GameState *g, int *out_count);
 int  rb_entry_has_trigger_moved_snapshot(const GameState *g);
-int rb_entry_snapshot_last_energy_placed_by_effect(const GameState *g);
-const char *rb_entry_snapshot_last_energy_placed_by_player(const GameState *g);
 int rb_entry_snapshot_last_area_move_card_id(const GameState *g);
-const char *rb_entry_snapshot_last_area_move_by_player(const GameState *g);
 
 /* ── Constant ability lookup ── */
 const AbilityEffect *rb_resolve_constant_ability(const GameState *g, int card_id, int ability_idx);
 
 /* ── Cost reduction ── */
-int rb_effective_activation_cost(const GameState *g, int actor, const AbilityEffect *cost);
 int rb_effective_activation_cost_for(const GameState *g, int actor, const AbilityEffect *cost, int groups_on_stage);
 
 /* ── Loop detection ── */
@@ -309,7 +260,6 @@ void rb_handle_success_replacement_choice(GameState *g, int player_pl,
 /* ── Replacement effects (stubs) ── */
 void rb_add_replacement_effect(GameState *g, int card_id, int player_id, const char *original_event, const AbilityEffect *replacement_effects, int n_replacement, int is_choice_based);
 void rb_reset_replacement_effect_flags(GameState *g);
-void rb_mark_replacement_effect_applied(GameState *g, int card_id);
 /* rules.c: the body table behind RbReplacementEffect.body_index and the two
    halves of replacement.rs (run before dispatch, register on effect_type). */
 int rb_rules_park_replacement_body(GameState *g, const AbilityEffect *body);
@@ -318,7 +268,6 @@ int rb_rules_register_replacement_effect(GameState *g, const AbilityEffect *e);
 int rb_rules_apply_pending_replacement(GameState *g, int accept, int actor);
 
 /* ── Turn/live state reset ── */
-void rb_set_opponent_live_success(GameState *g, int no_excess_heart);
 void rb_reset_change_flags(GameState *g);
 
 /* ── Choice context injection (stub) ── */
@@ -334,11 +283,7 @@ typedef struct {
     uint16_t idx;
 } RbAbilityRef;
 
-RbAbilityRef rb_ability_ref_index(uint16_t idx);
-uint16_t      rb_ability_ref_idx(const RbAbilityRef *ref);
 const Ability *rb_ability_ref_resolve(const RbAbilityRef *ref); /* cached decode */
-int           rb_ability_ref_decode(const RbAbilityRef *ref, Ability *out); /* write to out */
-const Ability *rb_ability_ref_to_arc(const RbAbilityRef *ref); /* legacy alias for resolve */
 /* rb_ability_ref_flush / rb_ability_ref_flush_slot were REMOVED 2026-10-02
  * (definitions deleted from src/ability/ability.c; Rust's AbilityStore has no
  * release step because its OnceLock<Arc<Ability>> entries live for the process
@@ -383,22 +328,10 @@ const AbilityEffect *rb_selection_area_step(GameState *g);
 void rb_choice_set_discard_order_any(GameState *g, int v);
 void rb_order_prompt_set_to_bottom(GameState *g, int v);
 
-/* ── types.rs: Phase::label_jp ──
-     Japanese phase labels for bilingual frontend rendering. */
-const char *rb_phase_label_jp(int phase);
-
 /* ── types.rs: EffectData accessors ──
-     Mirrors EffectData enum methods on the full RbEffectData tagged union. */
-int rb_effect_data_items(const RbEffectData *d, RbCardEffectItemRef **out_items, size_t *out_n);
-int rb_effect_data_is_p1(const RbEffectData *d, bool *out_is_p1);
-int rb_effect_data_old_value(const RbEffectData *d, uint8_t *out_old_value);
-int rb_effect_data_count(const RbEffectData *d, uint8_t *out_count);
-int rb_effect_data_color(const RbEffectData *d, const char **out_color);
-int rb_effect_data_amount(const RbEffectData *d, int16_t *out_amount);
-int rb_effect_data_card_id(const RbEffectData *d, int16_t *out_card_id);
+   TOMBSTONE (2026-12-29): 8 declared-only EffectData/label helpers deleted. */
 int rb_effect_data_clone(const RbEffectData *source, RbEffectData *out);
 void rb_effect_data_free(RbEffectData *d);
-const char *rb_turn_phase_display(RbTurnPhase phase);
 const char *rb_phase_display(RbPhase phase);
 
 /* ── types.rs: ZoneId::equivalent / matches_source ──
@@ -424,10 +357,6 @@ int rb_zone_id_to_movement_zone(RbZoneId zid);
      to_ability_zone returns 0 on success, -1 if no mapping exists (Option::None). */
 RbZoneId rb_zone_id_from_ability_zone(RbAbilityZone ability_zone);
 int rb_zone_id_to_ability_zone(RbZoneId z, RbAbilityZone *out_ability_zone);
-
-/* ── types.rs: EffectType::as_str ──
-     Converts an RbEffectType enum to its wire string. */
-const char *rb_effect_type_as_str(RbEffectType t);
 
 /* ── card.rs: Card::get (score accessor) ──
      Mirrors Card::get_score — returns the printed score for a card. */
@@ -899,9 +828,6 @@ const char *rb_gsc_player_prefix_id(const GameState *g);
 int  rb_gsc_zone_is_private(const char *zone);
 int  rb_gsc_resolve_index_any_player(const GameState *g, const char *zone, int idx,
                                      char *out, size_t out_sz);
-int  rb_gsc_choice_offered_labels(const GameState *g, const RbChoice *ch,
-                                  char *out, size_t out_sz);
-int  rb_gsc_choice_option_count(const RbChoice *ch);
 
 /* ── Ability queue (ability_queue.c) ──────────────────────────────────────────
  * These two had file-scope `extern` declarations in their callers, so the file

@@ -739,13 +739,6 @@ int rb_mods_get_blade_set(RbMods *m, int cid) {
     const RbModifierEntry *e = rb_modmap_get(&m->blade, cid);
     return e ? e->set : 0;
 }
-void rb_mods_clear_blade_set(RbMods *m, int cid) {
-    if (cid < 0 || cid >= RB_MAX_CARD_IDS) return;
-    RbModifierEntry *e = rb_modmap_ref(&m->blade, cid);
-    if (!e) return;
-    e->set = 0;
-    if (e->add == 0) rb_modmap_clear_key(&m->blade, cid);
-}
 int rb_mods_get_score_set(RbMods *m, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return 0;
     const RbModifierEntry *e = rb_modmap_get(&m->score, cid);
@@ -828,14 +821,6 @@ void rb_mods_remove_heart_override(RbMods *m, int cid) {
     rb_si16_set(&m->heart_color_override, cid, -1, -1);
     rb_si16_set(&m->heart_override_count, cid, 0, 0);
 }
-int rb_mods_get_heart_override(RbMods *m, int cid, int *out_count) {
-    if (!m || cid < 0 || cid >= RB_MAX_CARD_IDS) return -1;
-    int color = rb_si16_get(&m->heart_color_override, cid, -1);
-    if (color < 0) return -1;
-    if (out_count) *out_count = rb_si16_get(&m->heart_override_count, cid, 0);
-    return color;
-}
-
 /* ── heart_copy (mirror set_heart_copy / get_heart_copy) ── */
 /* Rule 9.9.1.3: heart_copy re-defines the base hearts, which stats_pipeline.rs
    :11 classes as the 9.9.1.3 layer. */
@@ -852,10 +837,6 @@ int rb_mods_get_heart_copy(RbMods *m, int target_cid) {
 void rb_mods_set_blade_type(RbMods *m, int cid, int color) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return;
     rb_si16_set(&m->blade_type, cid, (int16_t)color, -1);
-}
-void rb_mods_clear_blade_type(RbMods *m, int cid) {
-    if (cid < 0 || cid >= RB_MAX_CARD_IDS) return;
-    rb_si16_set(&m->blade_type, cid, -1, -1);
 }
 int rb_mods_get_blade_type(RbMods *m, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return -1;
@@ -1587,15 +1568,6 @@ void rb_revealed_remove(GameState *g, int card_id) {
     if (!g) return;
     for (int i = 0; i < g->n_revealed; i++) {
         if (g->revealed_cards[i] == card_id) { rb_revealed_remove_at(g, i); return; }
-    }
-}
-
-void rb_revealed_remove_all(GameState *g, int card_id) {
-    if (!g) return;
-    int i = 0;
-    while (i < g->n_revealed) {
-        if (g->revealed_cards[i] == card_id) rb_revealed_remove_at(g, i);
-        else i++;
     }
 }
 
@@ -2444,37 +2416,6 @@ static int cost_scan_board(GameState *g, RbSparseI16 *expected_add,
         }
     }
     return 1;
-}
-
-/* Trace-replay import helper: when a canonical block is loaded, committed M
-   totals are imported directly while `constant_cost` is zeroed by the reset.
-   rb_recalc_constants() withdraws `constant_cost` before reapplying its scan,
-   so seed that ledger with exactly the constant share the current board
-   produces. Seeding from committed totals instead would mistake one-shot cost
-   modifiers for constants and erase them on the first recalc. */
-struct seed_cost_ctx { GameState *g; };
-
-static void seed_constant_cost_visit(int cid, int16_t val, void *vctx) {
-    struct seed_cost_ctx *c = (struct seed_cost_ctx *)vctx;
-    if (rb_mods_get_cost(&c->g->mods, cid) != val) return;
-    if (rb_mods_get_cost_set(&c->g->mods, cid) != 0) return;
-    rb_si16_set(&c->g->mods.constant_cost, cid, val, 0);
-}
-
-void rb_seed_constant_cost_ledger(GameState *g) {
-    if (!g) return;
-    RbSparseI16 expected_add = {0}, expected_set = {0};
-    cost_scan_board(g, &expected_add, &expected_set);
-    rb_si16_clear(&g->mods.constant_cost);
-    /* Only claim constant ownership where the imported committed total is
-       EXACTLY the stage/hand constant scan. A mismatch means the imported
-       state also carries a one-shot/temporary cost delta that Rust's
-       constant_cost ledger does not own; seeding such a card would make the
-       next rb_recalc_constants() withdraw the temporary part with it. */
-    struct seed_cost_ctx ctx = { g };
-    rb_si16_foreach(&expected_add, seed_constant_cost_visit, &ctx);
-    rb_si16_free(&expected_add);
-    rb_si16_free(&expected_set);
 }
 
 struct cid_collect_ctx { int16_t *cids; int *nc; };

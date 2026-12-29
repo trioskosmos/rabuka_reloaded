@@ -1570,10 +1570,6 @@ void _3ds_tdbg(const unsigned char *msg) {
 /* ───────────────────────────── log_turn_start (phases.rs) ─────────────────────────────
     Log the start of a new turn. Uses [[turn_start:turn=N]] translatable marker.
     No-op in the C port (logging infrastructure not available). */
-void rb_log_turn_start(GameState *g) {
-    (void)g;
-}
-
 /* ───────────────────────────── handle_set_live_card (phases.rs) ─────────────────────────────
    Move a card from the active player's hand to the live card zone.
    Rule 8.2.2 / 8.2.4: each player sets up to three hand cards FACE DOWN in
@@ -1880,10 +1876,6 @@ void rb_setup_initial_energy(GameState *g) {
    available without the 3DS platform feature). ── */
 
 /* Mirror _3ds_tdbg — 3DS debug output. No-op in the portable C build. */
-void rb_3ds_tdbg(const char *msg) {
-    (void)msg;
-}
-
 
 /* ── execute_performance_phase (phases.rs:353-697) ─────────────────────────────────
    The C port splits this Rust function: the yell reveal, the 8.3.14-8.3.16 heart

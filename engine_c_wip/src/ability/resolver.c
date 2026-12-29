@@ -127,12 +127,6 @@ void rb_strvec_push_dup(RbStrVec *a, const char *s) {
     a->v[a->n++] = copy;
 }
 
-void rb_strvec_copy(RbStrVec *dst, const RbStrVec *src) {
-    if (!dst || !src || dst == src) return;
-    rb_strvec_clear(dst);
-    for (int i = 0; i < src->n; i++) rb_strvec_push_dup(dst, src->v[i]);
-}
-
 /* Non-owning AbilityEffect* view vectors (resolver.awaiting). P2 step 7: the
    GameState.effect_arena owns every element, so clear/free only drop the
    pointer list (freeing an element here would double-free against the arena). */
@@ -361,10 +355,6 @@ void rb_resolver_clear_activation(GameState *g) {
 AbilityEffect *rb_resolver_activation_act(const GameState *g) {
     RbResolverState *r = rb_cur_resolver((GameState *)g);
     return r ? r->trees.activation_act : NULL;
-}
-void rb_resolver_set_activation_act(GameState *g, AbilityEffect *act) {
-    RbResolverState *r = rb_cur_resolver(g);
-    if (r) r->trees.activation_act = act;
 }
 int rb_resolver_cont_valid(const GameState *g) {
     RbResolverState *r = rb_cur_resolver((GameState *)g);
@@ -744,11 +734,6 @@ void rb_resolver_moved_clear(struct GameState *g) {
     if (r) rb_i16vec_clear(&r->selection.moved_cards);
 }
 
-void rb_resolver_clear_chosen_names(GameState *g) {
-    RbResolverState *res = rb_cur_resolver(g);
-    if (res) rb_strvec_clear(&res->selection.chosen_names);
-}
-
 /* R3c: mirror engine/src/ability/choice/select_card.rs:141-188 (Q359).
    Records the chosen constituent name(s) on RbResolverState.selection.chosen_names
    at deck name-pick time so condition.c reads PreviousSelected::last_with_chosen
@@ -1003,21 +988,6 @@ static void choice_offer_sig(const RbChoice *ch, char *out, size_t sz) {
     snprintf(out + pos, sz - pos, "[0]%s", ch->description);
 }
 
-/* ── resolver.rs::zone_for_card ── */
-const char *rb_resolver_zone_for_card(const GameState *g, int card_id) {
-    if (!g) return "?";
-    for (int pl = 0; pl < 2; pl++) {
-        const RbPlayer *P = &g->p[pl];
-        for (int s = 0; s < RB_STAGE_SIZE; s++) if (P->stage[s] == card_id) return "stage";
-        for (int i = 0; i < P->live.n; i++) if (P->live.cards[i] == card_id) return "live_card_zone";
-        for (int i = 0; i < P->success.n; i++) if (P->success.cards[i] == card_id) return "success_live_card_zone";
-        for (int i = 0; i < P->hand.n; i++) if (P->hand.cards[i] == card_id) return "hand";
-        for (int i = 0; i < P->discard.n; i++) if (P->discard.cards[i] == card_id) return "waitroom";
-        for (int i = 0; i < P->energy.n; i++) if (P->energy.cards[i] == card_id) return "energy_zone";
-    }
-    return "?";
-}
-
 /* ── resolver.rs::check_use_limit_reached ── */
 int rb_resolver_use_limit_reached(const GameState *g, int card_id, int ability_index, int use_limit) {
     if (!g || use_limit <= 0) return 0;
@@ -1027,16 +997,6 @@ int rb_resolver_use_limit_reached(const GameState *g, int card_id, int ability_i
 /* ── resolver.rs internal: check_use_limit_reached (self) ── */
 static int check_use_limit_reached_self(const GameState *g, int card_id, int ability_index, int use_limit) {
     return rb_resolver_use_limit_reached(g, card_id, ability_index, use_limit);
-}
-
-/* ── resolver.rs::get_pending_choice / pending_choice index ── */
-const RbChoice *rb_resolver_get_pending_choice(const GameState *g) {
-    if (!g || !g->queue.has_pending) return NULL;
-    return &g->queue.pending;
-}
-int rb_resolver_pending_choice(const GameState *g) {
-    if (!g || !g->queue.has_pending) return -1;
-    return (int)g->queue.pending.route;
 }
 
 /* ── resolver.rs::current_ability_is_activation ── */
@@ -1453,33 +1413,8 @@ void rb_resolver_fold_cost_reduction(GameState *g, AbilityEffect *cost,
     apply_per_unit_cost_reduction(g, cost, mod, &inserted_index);
 }
 
-/* ── Card helpers delegation ── */
-int rb_resolver_card_matches_type(int cid, const char *filter) {
-    return rb_card_matches_type(cid, filter);
-}
-int rb_resolver_card_matches_cost_limit(int card_id, int cost_limit, const char *op) {
-    if (cost_limit < 0) return 1;
-    return rb_card_matches_cost_limit(card_id, cost_limit, op);
-}
-void rb_resolver_fmt_card(int cid, char *out, size_t out_sz) {
-    if (!out || out_sz == 0) return;
-    out[0] = '\0';
-    Card c;
-    if (rb_decode_card_by_index((uint32_t)cid, &c)) {
-        if (c.name) { strncpy(out, c.name, out_sz - 1); out[out_sz - 1] = '\0'; }
-        rb_free_card(&c);
-    }
-}
-const char *rb_resolver_fmt_ids(const int *ids, int n) {
-    static char buf[1024];
-    buf[0] = '\0';
-    int pos = 0;
-    for (int i = 0; i < n && pos < (int)sizeof(buf) - 4; i++) {
-        if (i > 0) buf[pos++] = ',';
-        pos += snprintf(buf + pos, sizeof(buf) - pos, "%d", ids[i]);
-    }
-    return buf;
-}
+/* TOMBSTONE (2026-12-29): dead card/pending-choice/trigger-info delegation
+   helpers, including the static char[1024] rb_resolver_fmt_ids string bag. */
 const char *rb_resolver_merge_group_names(const char **groups, int n) {
     static char buf[1024];
     buf[0] = '\0';
@@ -1633,31 +1568,6 @@ int rb_can_activate_effect(const GameState *g, int actor, const AbilityEffect *e
     return 1;
 }
 
-/* ── get_trigger_ability_infos (resolver.rs::get_trigger_ability_infos) ── */
-int rb_resolver_trigger_infos(const GameState *g, int actor, const char *trigger, AbilityInfo *out, int max) {
-    if (!g || !trigger || !out || max <= 0) return 0;
-    int n = 0;
-    const RbPlayer *P = &g->p[actor];
-    int zone[RB_STAGE_SIZE + 32];
-    int zn = 0;
-    for (int s = 0; s < RB_STAGE_SIZE; s++) if (P->stage[s] >= 0) zone[zn++] = P->stage[s];
-    for (int i = 0; i < P->success.n && zn < (int)(sizeof(zone)/sizeof(zone[0])); i++) zone[zn++] = P->success.cards[i];
-    for (int i = 0; i < P->live.n && zn < (int)(sizeof(zone)/sizeof(zone[0])); i++) zone[zn++] = P->live.cards[i];
-    for (int i = 0; i < P->hand.n && zn < (int)(sizeof(zone)/sizeof(zone[0])); i++) zone[zn++] = P->hand.cards[i];
-    for (int i = 0; i < P->energy.n && zn < (int)(sizeof(zone)/sizeof(zone[0])); i++) zone[zn++] = P->energy.cards[i];
-    for (int z = 0; z < zn && n < max; z++) {
-        int cid = zone[z];
-        int nab = rb_card_num_abilities((uint32_t)cid);
-        for (int a = 0; a < nab && n < max; a++) {
-            Ability ab; if (!rb_decode_card_ability((uint32_t)cid, a, &ab)) continue;
-            if (rb_ability_matches_trigger(&ab, trigger)) {
-                out[n].cid = cid; out[n].ability_idx = a; out[n].trigger = trigger; n++;
-            }
-            rb_free_ability(&ab);
-        }
-    }
-    return n;
-}
 
 /* ── player_prefix (resolver.rs:1512) ──
    The Rust resolver carries its OWN player_prefix, and it is NOT the one in

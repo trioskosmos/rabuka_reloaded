@@ -209,14 +209,6 @@ static void save_remaining(GameState *g, AbilityEffect **remaining, int n_remain
     rb_queue_park_sequential_tail(g, remaining, n_remaining);
 }
 
-/* public save_remaining by count (header ABI) */
-void rb_compound_save_remaining(GameState *g, int remaining_count){
-    if(!g) return;
-    int cur=g->queue.cur;
-    if(cur<0||cur>=g->queue.n_entries) return;
-    g->queue.entries[cur].pending_actions_n = remaining_count;
-}
-
 /* ── route_conditional_branch (public matrix, mirrors compound.rs:route_conditional_branch) ── */
 static const AbilityEffect *route_conditional_branch_ptr(const AbilityEffect *effect, int chose_yes, int is_negation){
     if(!effect) return NULL;
@@ -229,11 +221,8 @@ static const AbilityEffect *route_conditional_branch_ptr(const AbilityEffect *ef
 const AbilityEffect *rb_route_conditional_branch(const AbilityEffect *effect, int chose_yes, int is_negation){
     return route_conditional_branch_ptr(effect,chose_yes,is_negation);
 }
-/* legacy int branch helper (header) — 0 alternative,1 primary */
-int rb_compound_route_branch(const GameState *g, int actor, const AbilityEffect *eff){
-    if(!eff||!eff->condition) return 1;
-    return rb_eval_condition(g,actor,eff->condition) ? 0 : 1;
-}
+/* TOMBSTONE (2026-12-29): rb_compound_route_branch had zero callers;
+   rb_route_conditional_branch is the live branch dispatcher. */
 __attribute__((unused)) static const AbilityEffect *rb_on_optional_branch(const AbilityEffect *eff, int chose_yes){
     int neg = eff ? eff->conditional_negation : 0;
     return route_conditional_branch_ptr(eff,chose_yes,neg);
@@ -858,79 +847,5 @@ int rb_compound_conditional_on_optional(GameState *g, int actor, const AbilityEf
     return 1;
 }
 
-/* ── choice helpers ── */
-int rb_compound_choice_string(const AbilityEffect *eff, const char *choice){
-    if(!eff||!choice) return -1;
-    for(int i=0;i<eff->n_child;i++) if(eff->child[i]&&rb_effect_action_str(eff->child[i])&&!strcmp(rb_effect_action_str(eff->child[i]),choice)) return i;
-    return -1;
-}
-int rb_compound_choice_action(GameState *g, int actor, const AbilityEffect *eff, int choice_idx, int host_cid){
-    if(!eff||choice_idx<0||choice_idx>=eff->n_child) return 0;
-    rb_execute_effect_ex(g,actor,eff->child[choice_idx],host_cid);
-    return 1;
-}
-
-/* ── handle_choice_string_selection: faithful (compound.rs:964-987) ──
-   Rust: if val starts with "heart" or is a Japanese heart-color name, push
-   "selected_heart_color:<val>" to gs.prohibition_effects. Then clear the
-   pending choice and resume pending actions (drains one pending slot). */
-/* Rule 9.6.2.2: a selection the ability requires (here a heart colour) is made
-   by the player and recorded for later steps. */
-int rb_compound_handle_choice_string_selection(GameState *g, int actor, const char *selected, const char **options, int n_options){
-    (void)actor;
-    if(!g || !selected) return 0;
-    int idx = atoi(selected);
-    if(idx > 0 && idx <= n_options && options){
-        const char *val = options[idx - 1];
-        if(val){
-            if(val[0] && !strncmp(val, "heart", 5)) {
-                char note[RB_PROHIBITION_WIDTH];
-                snprintf(note, sizeof note, "selected_heart_color:%s", val);
-                rb_prohibition_add(g, note);
-            } else if(!strcmp(val, "赤") || !strcmp(val, "桃") ||
-                      !strcmp(val, "緑") || !strcmp(val, "青") ||
-                      !strcmp(val, "黄") || !strcmp(val, "紫")) {
-                char note[RB_PROHIBITION_WIDTH];
-                snprintf(note, sizeof note, "selected_heart_color:%s", val);
-                rb_prohibition_add(g, note);
-            }
-        }
-    }
-    rb_clear_pending_choice(g);
-    if(g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries
-       && g->queue.entries[g->queue.cur].pending_actions_n > 0){
-        g->queue.entries[g->queue.cur].pending_actions_n--;
-    }
-    return 1;
-}
-/* ── handle_choice_string_store: faithful (compound.rs:989-1016) ──
-   Rust: parse selected index, look up options[idx-1], store it as
-   entry.conditional_choice = ConditionalChoice::Str(s). Then clear
-   pending choice and resume pending actions. In C we record the result
-   in entry.choice_result and resume_draw_ctype (the closest analogue
-   to ConditionalChoice::Str — the gain_resource handler reads it from
-   selected_heart_color or the effect's own field). */
-/* Rule 9.6.2.2: the value picked by a preceding select step is stored so later
-   comparison conditions can read it. */
-int rb_compound_handle_choice_string_store(GameState *g, int actor, const char *selected, const char **options, int n_options){
-    (void)actor;
-    if(!g || !selected) return 0;
-    int idx = atoi(selected);
-    if(idx > 0 && idx <= n_options && options){
-        const char *val = options[idx - 1];
-        if(val){
-            rb_resolver_set_choice_result(g, idx - 1);
-            rb_resolver_set_draw_ctype(g, val);
-            if(g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries){
-                /* choice_result already stores the index; the value string
-                   is in resume_draw_ctype for the resume handler to read. */
-            }
-        }
-    }
-    rb_clear_pending_choice(g);
-    if(g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries
-       && g->queue.entries[g->queue.cur].pending_actions_n > 0){
-        g->queue.entries[g->queue.cur].pending_actions_n--;
-    }
-    return 1;
-}
+/* TOMBSTONE (2026-12-29): 4 declared-only compound choice helpers deleted;
+   choice/ modules own the live selection answer paths. */

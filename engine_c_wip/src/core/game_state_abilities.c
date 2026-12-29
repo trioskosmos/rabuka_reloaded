@@ -159,20 +159,8 @@ static int rb_intern_card_no(const char *card_no) {
 }
 
 /* ── Constant-modifier application ─────────────────────────────────── */
-
-static void apply_constant_node(RbMods *m, int cid, const AbilityEffect *e) {
-    if (!e) return;
-    int delta = e->count != 0 ? e->count : 1;
-    const char *kind = rb_effect_source_str(e) ? rb_effect_source_str(e) : (rb_effect_dest_str(e) ? rb_effect_dest_str(e) : rb_effect_action_str(e));
-    if (!kind) return;
-    if (strstr(kind, "score"))            rb_mods_add_score(m, cid, delta);
-    else if (strstr(kind, "blade"))       rb_mods_add_blade(m, cid, delta);
-    else if (strstr(kind, "heart"))       rb_mods_add_heart(m, cid, 0, delta);
-    else if (strstr(kind, "need_heart"))  rb_mods_add_need_heart(m, cid, 0, delta);
-    else if (strstr(kind, "cost"))        rb_mods_add_cost(m, cid, delta);
-    for (int i = 0; i < e->n_child; i++) apply_constant_node(m, cid, e->child[i]);
-}
-
+/* TOMBSTONE (2026-12-29): apply_constant_node became dead with the duplicate
+   rb_collect_constant_hand / rb_collect_live_modifiers executors. */
 static int constant_pair_matches(const Ability *ab) {
     if (!ab) return 0;
     return rb_ability_has_trigger(ab, RB_TK_CONSTANT)
@@ -593,13 +581,6 @@ static void rb_clear_just_completed(GameState *g);
  * precisely the state the twin exists to remove: a key with no batch, so
  * `just_completed_batch_matches` can never tell a stale re-scan from a fresh
  * event. Routed through the setter/clearer so the snapshot exists. */
-void rb_process_with_completed_key(GameState *g, int key) {
-    if (!g) return;
-    rb_set_just_completed(g, key);
-    rb_drain_ability_queue(g);
-    rb_clear_just_completed(g);
-}
-
 /* ── Condition helpers ──────────────────────────────────────────────── */
 
 /* Integer-valued condition field (wire tag I64), with a fallback for the
@@ -854,149 +835,9 @@ static int rb_claim_batch_slot(GameState *g, int num_key, int skip_key,
    g->queue.cur around the one call so the entry-scoped guard points at the
    entry actually being resolved. */
 
-static int rb_condition_requires_yell(const Condition *c) {
-    if (!c) return 0;
-    for (uint32_t i = 0; i < c->n_fields; i++) {
-        const CondField *f = &c->fields[i];
-        if (f->key && !strcmp(f->key, "yell_trigger") &&
-            f->v.tag == RB_TAG_TRUE) return 1;
-        if (f->v.tag == RB_TAG_OBJVAR && f->v.cond &&
-            rb_condition_requires_yell(f->v.cond)) return 1;
-        if (f->v.tag == RB_TAG_ARRAY) {
-            for (uint32_t j = 0; j < f->v.arr_n; j++)
-                if (f->v.arr[j].tag == RB_TAG_OBJVAR && f->v.arr[j].cond &&
-                    rb_condition_requires_yell(f->v.arr[j].cond)) return 1;
-        }
-    }
-    return 0;
-}
-
-/* Is this condition (recursively) a clause over the reveal pool? Rust's
-   event dispatch never pre-filters a Location condition whose location is
-   revealed_cards (event_bus.rs:443-473 needs_dispatch_prefilter): the clause
-   is evaluated when the queued ability RESOLVES, not when it is scanned, so
-   an ability like DIA's 「公開されたカードの中にライブカードがないとき」 or
-   DAISUKI's 「ブレードハートを持つカードが2枚以下の場合」 is enqueued even
-   when the condition is false at scan time (the re-yell can make it true).
-   The C required a literal `yell_trigger` field to enqueue at all
-   (rb_condition_requires_yell), which neither of those conditions carries,
-   so both were silently dropped and the SelectAutoAbility ordering prompt
-   never appeared. */
-static int rb_condition_mentions_revealed(const Condition *c) {
-    if (!c) return 0;
-    for (uint32_t i = 0; i < c->n_fields; i++) {
-        const CondField *f = &c->fields[i];
-        if (f->key && !strcmp(f->key, "location") &&
-            f->v.tag == RB_TAG_STR && f->v.s && !strcmp(f->v.s, "revealed_cards"))
-            return 1;
-        if (f->v.tag == RB_TAG_OBJVAR && f->v.cond &&
-            rb_condition_mentions_revealed(f->v.cond)) return 1;
-        if (f->v.tag == RB_TAG_ARRAY) {
-            for (uint32_t j = 0; j < f->v.arr_n; j++)
-                if (f->v.arr[j].tag == RB_TAG_OBJVAR && f->v.arr[j].cond &&
-                    rb_condition_mentions_revealed(f->v.arr[j].cond)) return 1;
-        }
-    }
-    return 0;
-}
-
-static int rb_queue_yell_ability(GameState *g, int pl, int cid, int ability_idx) {
-    if (!g || pl < 0 || pl > 1 || cid < 0) return 0;
-    Ability ab;
-    if (!rb_decode_card_ability((uint32_t)cid, ability_idx, &ab)) return 0;
-    int mentions_revealed = ab.effect && ab.effect->condition
-                          && rb_condition_mentions_revealed(ab.effect->condition);
-    if (!rb_ability_matches_trigger(&ab, "自動") || !ab.effect || !ab.effect->condition ||
-        (!rb_condition_requires_yell(ab.effect->condition) && !mentions_revealed) ||
-        rb_ability_is_invalidated(g, cid, "自動") ||
-        rb_effect_is_ability_resolution_watcher(ab.effect)) {
-        rb_free_ability(&ab);
-        return 0;
-    }
-    int saved = g->activating_card;
-    g->activating_card = cid;
-    /* event_bus.rs:611-639 scan_cond_skip! -- a revealed_cards clause is NOT
-       evaluated on the scan; the resolution evaluates it. */
-    int passes = mentions_revealed ? 1 : rb_can_activate_effect(g, pl, ab.effect, cid);
-    g->activating_card = saved;
-    if (rb_debug_enabled("RB_MOVE_DEBUG"))
-        fprintf(stderr, "[YELL_QUEUE] cid=%d ability=%d passes=%d occurred=%d revealed=%d\n",
-                cid, ability_idx, passes, g->yell_occurred, g->n_revealed);
-    if (!passes) {
-        rb_free_ability(&ab);
-        return 0;
-    }
-    int key = rb_queue_key(cid, ability_idx);
-    int limit = ab.use_limit < 0 ? 99 : ab.use_limit;
-    /* Rust abilities.rs:582-584 -- `skip_key == Some(num_key) &&
-       same_batch_as_completed`. The batch half is NOT `key == just_completed_
-       ability_key`: a DIFFERENT non-empty movement batch is a fresh event and
-       may re-fire the ability (the turn-2+ budget case, abilities.rs:253-259).
-       rb_just_completed_batch_matches returns TRUE when it holds no trusted
-       snapshot — which is the pre-port behaviour — so this is a strict
-       generalisation, not a swap. The scan batch for a yell is the current
-       recently-moved list (abilities.rs:516-517). */
-    if (key == g->just_completed_ability_key &&
-        rb_just_completed_batch_matches(g, g->recently_moved, g->n_recently_moved)) {
-        rb_free_ability(&ab);
-        return 0;
-    }
-    if (rb_use_limit_reached(&g->queue, cid, ability_idx, limit, g->turn)) {
-        rb_free_ability(&ab);
-        return 0;
-    }
-    if (rb_batch_key_seen(g, key)) {
-        rb_free_ability(&ab);
-        return 0;
-    }
-    /* Queue depth is a REAL bound (RB_QUEUE_DEPTH entries cannot be exceeded and
-       Rust has no equivalent queue either), so it still refuses. The batch-key
-       capacity is NOT a bound and no longer refuses: see rb_batch_key_record. */
-    if (g->queue.n_entries >= RB_QUEUE_DEPTH) {
-        rb_free_ability(&ab);
-        return 0;
-    }
-    rb_batch_key_record(g, key);
-    rb_build_ability_queue_entry(g, cid, ability_idx,
-                                  pl == 0 ? "p1" : "p2", "yell", NULL, 0, -1);
-    /* MIGRATED (site 1 of 5). The enqueue-time `rb_record_use` +
-       `rb_mark_entries_use_limit_recorded` pair that used to sit here is gone,
-       both halves together. Rust never spends a use at enqueue:
-       enqueue_printed_ability (abilities.rs:1282-1326) builds the entry with
-       use_limit_recorded: false (abilities.rs:270) and records nothing, and the
-       only writer of turn_limited_abilities_used is record_ability_use
-       (abilities.rs:216-231), reached from resolution. This entry is now spent
-       by the UseLimitPhase::Early record in pca_resolve_entry, at
-       resolver.rs:1353's position (gates.rs:301-310) — which is BEFORE the
-       effect, so the post-resolution re-scan can no longer re-enqueue it. */
-    rb_free_ability(&ab);
-    return 1;
-}
-
-int rb_queue_yell_auto_abilities(GameState *g, int pl) {
-    if (!g || pl < 0 || pl > 1 || !g->yell_occurred) return 0;
-    g->n_batch_triggered_keys = 0;
-    const RbPlayer *P = &g->p[pl];
-    int queued = 0;
-    for (int i = 0; i < RB_STAGE_SIZE; i++) {
-        if (P->stage[i] < 0) continue;
-        for (int a = 0; a < rb_card_num_abilities((uint32_t)P->stage[i]); a++)
-            queued += rb_queue_yell_ability(g, pl, P->stage[i], a);
-    }
-    for (int i = 0; i < P->success.n; i++)
-        for (int a = 0; a < rb_card_num_abilities((uint32_t)P->success.cards[i]); a++)
-            queued += rb_queue_yell_ability(g, pl, P->success.cards[i], a);
-    for (int i = 0; i < P->live.n; i++)
-        for (int a = 0; a < rb_card_num_abilities((uint32_t)P->live.cards[i]); a++)
-            queued += rb_queue_yell_ability(g, pl, P->live.cards[i], a);
-    for (int i = 0; i < P->hand.n; i++)
-        for (int a = 0; a < rb_card_num_abilities((uint32_t)P->hand.cards[i]); a++)
-            queued += rb_queue_yell_ability(g, pl, P->hand.cards[i], a);
-    for (int i = 0; i < P->energy.n; i++)
-        for (int a = 0; a < rb_card_num_abilities((uint32_t)P->energy.cards[i]); a++)
-            queued += rb_queue_yell_ability(g, pl, P->energy.cards[i], a);
-    return queued;
-}
+/* TOMBSTONE (2026-12-29): rb_queue_yell_ability and its two condition
+   prefilters became dead when the unused rb_queue_yell_auto_abilities
+   approximation was deleted. Live yell dispatch is event-bus driven. */
 
 /* Mirror abilities.rs::condition_tree_group_names — first non-empty group
    filter. `group_names` arrives on the wire as an ARRAY of strings, so the
@@ -1357,11 +1198,6 @@ int rb_effective_activation_cost_for(const GameState *g, int actor,
     return effective_energy_cost_total(cost, groups_on_stage);
 }
 
-int rb_effective_activation_cost(const GameState *g, int actor, const AbilityEffect *cost) {
-    int groups = rb_distinct_stage_groups(g, actor);
-    return rb_effective_activation_cost_for(g, actor, cost, groups);
-}
-
 /* ── Target resolution ──────────────────────────────────────────────── */
 
 /* Mirror GameState::resolve_master_id (engine/src/core/game_state/
@@ -1586,23 +1422,7 @@ void rb_reset_replacement_effect_flags(GameState *g) {
         g->replacement_effects[i].applied_this_event = 0;
 }
 
-void rb_mark_replacement_effect_applied(GameState *g, int card_id) {
-    if (!g) return;
-    for (int i = 0; i < g->n_replacement_effects; i++)
-        if (g->replacement_effects[i].card_id == card_id)
-            g->replacement_effects[i].applied_this_event = 1;
-}
-
 /* ── Turn/live state reset ──────────────────────────────────────────── */
-
-void rb_set_opponent_live_success(GameState *g, int no_excess_heart) {
-    if (!g) return;
-    int pl = g->active;
-    int opp = rb_opponent_id(pl);
-    g->live_success[opp] = 1;
-    if (opp == 0) g->p1_live_success_no_excess = no_excess_heart;
-    else g->p2_live_success_no_excess = no_excess_heart;
-}
 
 void rb_reset_change_flags(GameState *g) {
     if (!g) return;
@@ -1800,10 +1620,6 @@ const char *rb_wire_pending_choice_player_id(const GameState *g)
 
 /* ── Ability Queue Entry Accessors ──────────────────────────────────── */
 
-int rb_entry_has_pending_choice(const GameState *g) {
-    return g ? g->queue.has_pending : 0;
-}
-
 /* NOTE: rb_get_pending_choice lives in src/ability/choice.c (single owner;
    deleted duplicate here 2026-09-14). */
 
@@ -1982,28 +1798,9 @@ int rb_entry_has_trigger_moved_snapshot(const GameState *g) {
     return g->queue.entries[g->queue.cur].has_trigger_moved_snapshot ? 1 : 0;
 }
 
-int rb_entry_snapshot_last_energy_placed_by_effect(const GameState *g) {
-    /* Rust reads the entry's snapshot_movements (core/game_state/abilities/mod.rs
-       entry_snapshot_last_energy_placed_by_effect); RbQueueEntry carries no
-       movement snapshot in the C, so the live batch -- the same predicate
-       GameState::last_energy_placed_by_effect derives -- is the representable
-       half. The field it used to read had no writer. */
-    return rb_batch_has_effect_energy_placement(g);
-}
-
-const char *rb_entry_snapshot_last_energy_placed_by_player(const GameState *g) {
-    if (!g) return NULL;
-    return g->last_energy_placed_by_player ? "self" : NULL;
-}
-
 int rb_entry_snapshot_last_area_move_card_id(const GameState *g) {
     if (!g || g->last_area_move_card_id < 0) return -1;
     return g->last_area_move_card_id;
-}
-
-const char *rb_entry_snapshot_last_area_move_by_player(const GameState *g) {
-    if (!g) return NULL;
-    return g->last_area_move_by_player ? "self" : NULL;
 }
 
 /* ── Build ability queue entry ──────────────────────────────────────── */
@@ -3555,20 +3352,6 @@ int rb_fire_auto(GameState *g, int pl) {
     return rb_trigger_auto_abilities(g, pl, "自動");
 }
 
-int rb_fire_all_auto(GameState *g, int pl) {
-    if (!g) return 0;
-    rb_trigger_auto_abilities(g, pl, "自動");
-    rb_drain_ability_queue(g);
-    return 0;
-}
-
-int rb_fire_auto_and_pending(GameState *g, int pl) {
-    if (!g) return 0;
-    rb_fire_auto(g, pl);
-    rb_process_pending_auto_abilities_for_player(g, pl);
-    return 0;
-}
-
 /* ── Event recording ────────────────────────────────────────────────── */
 
 static const struct { int bit; const char *trig; } RB_EV[] = {
@@ -3917,27 +3700,6 @@ static AbilityEffect pca_adjusted_cost_after_modify(GameState *g,
     pca_apply_per_unit_cost_reduction(g, &adjusted, mod_cost, ov);
     *folded = 1;
     return adjusted;
-}
-
-/* Public entry for callers outside this file (engine.c's inline activation).
-   Keeps the override buffer on THIS frame so the folded clone never outlives
-   the string it points at. Returns rb_pay_cost's result; 1 when there is no
-   cost to pay (Rust `Option::None => Ok(())`). */
-int rb_pay_cost_adjusted(GameState *g, int actor, Ability *ab) {
-    if (!g || !ab || !ab->cost) return 1;
-    PcaCostOverride ov;
-    ov.slot = -1;
-    int has_fold = 0;
-    AbilityEffect folded = pca_adjusted_cost_after_modify(g, ab->cost, ab, &ov, &has_fold);
-    return rb_pay_cost(g, actor, has_fold ? &folded : ab->cost);
-}
-
-/* Whether an effect tree carries a modify_cost node (util.rs::find_modify_cost
-   over the ability's effect). engine.c uses it to route ONLY the costs that
-   actually need the per-unit fold through rb_pay_cost_with_modify; every other
-   activation cost keeps the executor route it has always had. */
-int rb_effect_has_modify_cost(const AbilityEffect *effect) {
-    return rb_find_modify_cost(effect, NULL, NULL) != NULL;
 }
 
 /* Pay a cost after folding the per-unit modify_cost carried by `effect_tree`
@@ -4929,14 +4691,6 @@ int rb_process_pending_auto_abilities(GameState *g) {
 
 
 
-/* ── apply_ability_effects ──────────────────────────────────────────── */
-
-int rb_apply_ability_effects(GameState *g, int actor, const Ability *ab, int host_cid) {
-    if (!g || !ab || !ab->effect) return 0;
-    rb_compound_sequential(g, actor, ab->effect, host_cid);
-    return 1;
-}
-
 /* ─- trigger_instance_count ────────────────────────────────────────── */
 
 static const char *rb_trigger_kind_to_token(int kind) {
@@ -4953,60 +4707,9 @@ static const char *rb_trigger_kind_to_token(int kind) {
     }
 }
 
-/* ─- collect_constant_hand / collect_live_modifiers ─────────────────── */
-
-int rb_collect_constant_hand(const GameState *g, int actor, AbilityEffect *out, int max) {
-    (void)out; (void)max;
-    if (!g) return 0;
-    int found = 0;
-    const RbPlayer *P = &g->p[actor];
-    for (int s = 0; s < RB_STAGE_SIZE; s++) {
-        int cid = P->stage[s];
-        if (cid < 0) continue;
-        int nab = rb_card_num_abilities((uint32_t)cid);
-        for (int a = 0; a < nab; a++) {
-            if (!(rb_card_ability_flags((uint32_t)cid, a) & RB_ABFLAG_CONSTANT)) continue;
-            Ability ab;
-            if (!rb_decode_card_ability((uint32_t)cid, a, &ab)) continue;
-            if (constant_pair_matches(&ab) && ab.effect) {
-                apply_constant_node((RbMods *)&g->mods, cid, ab.effect);
-                found++;
-            }
-            rb_free_ability(&ab);
-        }
-    }
-    return found;
-}
-
-int rb_collect_live_modifiers(const GameState *g, int actor, AbilityEffect *out, int max) {
-    (void)out; (void)max;
-    if (!g || actor < 0 || actor > 1) return 0;
-    int found = 0;
-    const RbPlayer *P = &g->p[actor];
-    int ids[RB_MAX_ZONE * 2];
-    int n = 0;
-    for (int i = 0; i < P->live.n && n < (int)(sizeof(ids)/sizeof(ids[0])); i++)
-        ids[n++] = P->live.cards[i];
-    for (int i = 0; i < P->success.n && n < (int)(sizeof(ids)/sizeof(ids[0])); i++)
-        ids[n++] = P->success.cards[i];
-    for (int i = 0; i < n; i++) {
-        int cid = ids[i];
-        if (cid < 0) continue;
-        int nab = rb_card_num_abilities((uint32_t)cid);
-        for (int a = 0; a < nab; a++) {
-            if (!(rb_card_ability_flags((uint32_t)cid, a) & RB_ABFLAG_CONSTANT)) continue;
-            Ability ab;
-            if (!rb_decode_card_ability((uint32_t)cid, a, &ab)) continue;
-            if (constant_pair_matches(&ab) && ab.effect) {
-                apply_constant_node((RbMods *)&g->mods, cid, ab.effect);
-                found++;
-            }
-            rb_free_ability(&ab);
-        }
-    }
-    return found;
-}
-
+/* TOMBSTONE (2026-12-29): rb_collect_constant_hand and
+   rb_collect_live_modifiers were duplicate constant-node executors with zero
+   callers; the live collect path owns that work. */
 
 
 

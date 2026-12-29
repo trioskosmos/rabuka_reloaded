@@ -131,9 +131,6 @@ int rb_match_run_ai_seat(GameState *g, int seat, int max_steps);
  * the prompt's zone just as match_choice_options does. */
 int rb_match_option_card_id(const GameState *g, const RbMatchOption *opt);
 
-/* Convenience: rb_match_run_ai_seat(g, 1, max_steps) -- the human is seat 0. */
-int rb_match_run_ai_until_human(GameState *g, int max_steps);
-
 /* Drive a whole match with the AI on both seats until it ends.
  * Returns the steps taken; *finished is set to rb_match_finished's value. */
 int rb_match_run_ai(GameState *g, int max_steps, int *finished);

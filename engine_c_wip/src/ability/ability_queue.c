@@ -290,10 +290,6 @@ int rb_queue_is_empty(const GameState *g) {
     return !g || g->queue.n_entries == 0;
 }
 
-int rb_queue_has_pending(const RbAbilityQueue *q) {
-    return q && q->n_entries > 0;
-}
-
 void rb_queue_iter(const GameState *g, void (*fn)(const RbQueueEntry *, void *), void *ctx) {
     if (!g || !fn) return;
     for (int i = 0; i < g->queue.n_entries; i++) {
@@ -465,23 +461,8 @@ int rb_queue_make_entry(GameState *g, int card_id, int ability_idx) {
    Ability processing
    ========================================================================== */
 
-int rb_queue_start_next(GameState *g) {
-    if (!g) return 0;
-    if (g->queue.state != RB_QUEUE_IDLE) return 0;
-    while (g->queue.cur < g->queue.n_entries) {
-        if (!g->queue.entries[g->queue.cur].completed) {
-            g->queue.state = RB_QUEUE_PAYING_COST;
-            return 1;
-        }
-        if (rb_debug_enabled("RB_MOVE_DEBUG"))
-            fprintf(stderr, "[START_NEXT_SKIP] cur=%d n=%d pending=%d card=%d ab=%d\n",
-                    g->queue.cur, g->queue.n_entries, g->queue.has_pending,
-                    g->queue.entries[g->queue.cur].card_id,
-                    g->queue.entries[g->queue.cur].ability_idx);
-        g->queue.cur++;
-    }
-    return 0;
-}
+/* TOMBSTONE (2026-12-29): rb_queue_start_next had zero callers; the live
+   drain owns the queue state machine. */
 
 /* Retire the entry that just resolved: Rule 9.7.3 cancels one standby of the
    played auto ability after its resolution, so a completed entry must never be
@@ -1148,29 +1129,8 @@ void rb_queue_pop_constant_context(GameState *g) {
    Promotion / reordering
    ========================================================================== */
 
-/* queue.rs:566-578 `promote_entry` — same MOVE discipline as
-   promote_entry_by_abs: shift the tail up, wipe the vacated slot at `absolute`
-   (it held `entry`'s old position, and copying the neighbour over it aliased the
-   neighbour's owned pending_actions into two slots), then seat `entry` at 0. */
-void rb_queue_promote_entry(GameState *g, int from_index) {
-    if (!g) return;
-    int absolute = (int)g->queue.cur + from_index;
-    if (absolute >= g->queue.n_entries || from_index == 0) return;
-    RbQueueEntry tmp = g->queue.entries[absolute];
-    /* NO wipe after the shift: the shift loop already fills the vacated slot
-       with its neighbour, and memset-ing `absolute` afterwards destroyed that
-       neighbour (measured: the tail lost entry 102 -- the queue became
-       [103, 101, <zeroed>]). Ownership of tmp's pointers moved with the copy,
-       and after the full shift every original entry exists in exactly one
-       slot, so there is no aliasing left to clean up. */
-    for (int i = absolute; i > 0; i--)
-        g->queue.entries[i] = g->queue.entries[i - 1];
-    g->queue.entries[0] = tmp;
-    if ((int)g->queue.cur > absolute)
-        g->queue.cur--;
-    else
-        g->queue.cur = 0;
-}
+/* TOMBSTONE (2026-12-29): rb_queue_promote_entry had zero callers; only
+   rb_queue_promote_entry_by_abs is live. */
 
 /* queue.rs:592-602 `promote_entry_by_abs`.
 
@@ -1201,11 +1161,6 @@ void rb_queue_promote_entry_by_abs(GameState *g, int absolute) {
         g->queue.entries[i] = g->queue.entries[i - 1];
     g->queue.entries[0] = tmp;
     g->queue.cur = 0;
-}
-
-void rb_queue_set_current_entry(GameState *g, int absolute) {
-    if (!g || absolute >= g->queue.n_entries) return;
-    g->queue.cur = (uint8_t)absolute;
 }
 
 /* ==========================================================================
@@ -1762,16 +1717,6 @@ int rb_queue_has_resolver(const GameState *g) {
 int rb_queue_is_entry_available(const GameState *g, int idx) {
     if (!g || idx < 0 || idx >= g->queue.n_entries) return 0;
     return !g->queue.entries[idx].completed;
-}
-
-int rb_queue_has_entry_with_id(const GameState *g, int card_id, int ability_idx) {
-    if (!g) return 0;
-    for (int i = 0; i < g->queue.n_entries; i++) {
-        if (g->queue.entries[i].card_id == card_id &&
-            g->queue.entries[i].ability_idx == ability_idx)
-            return 1;
-    }
-    return 0;
 }
 
 int rb_queue_pending_entries(const GameState *g, int *indices, int max_indices) {

@@ -24,14 +24,6 @@ static int card_type_of(const unsigned char *r) {
     return type == 3 ? 0 : type;
 }
 
-int rb_card_type_from_str(const char *s) {
-    if (!s) return -1;
-    if (!strcmp(s, "member_card")) return 0;
-    if (!strcmp(s, "live_card")) return 1;
-    if (!strcmp(s, "energy_card")) return 2;
-    return -1;
-}
-
 /* Rule 2.2.2: a card type is exactly one of ライブ (2.2.2.1), メンバー
    (2.2.2.2) or エネルギー (2.2.2.3) -- these three predicates are that split. */
 int rb_card_is_live(int card_id) {

@@ -417,10 +417,6 @@ void rb_effect_release_extra_slot(AbilityEffect *e, int slot) {
     extra_set_bit(e, slot, 0);
 }
 
-void rb_effect_clear_extras_shallow(AbilityEffect *e) {
-    if (e) memset(&e->extras, 0, sizeof(e->extras));
-}
-
 int rb_effect_set_extra_id(AbilityEffect *e, int id, const char *val) {
     return extra_assign(e, id, val, 0);
 }
