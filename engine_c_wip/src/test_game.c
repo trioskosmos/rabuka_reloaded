@@ -1645,20 +1645,19 @@ int test_fire_trigger_core_seat(TestGame *tg, int cid, const char *trig,
     /* `ab.full_text` is already a heap string owned by the decoded Ability, so
        it is used in place rather than copied through another fixed buffer. */
     char *ability_id = NULL;
-    Ability ab;
-    if (!rb_decode_card_ability((uint32_t)cid, a, &ab)) { free(card_no); return 0; }
-    int print_trig = rb_trigger_is(ab.triggers, trig);
-    if (ab.full_text) {
+    const Ability *ab = rb_card_ability_get(&tg->state, (uint32_t)cid, a);
+    if (!ab) { free(card_no); return 0; }
+    int print_trig = rb_trigger_is(ab->triggers, trig);
+    if (ab->full_text) {
         size_t n_cn = strlen(card_no);
-        size_t n_ft = strlen(ab.full_text);
+        size_t n_ft = strlen(ab->full_text);
         ability_id = (char *)malloc(n_cn + 1 + n_ft + 1);
         if (ability_id) {
             memcpy(ability_id, card_no, n_cn);
             ability_id[n_cn] = '_';
-            memcpy(ability_id + n_cn + 1, ab.full_text, n_ft + 1);
+            memcpy(ability_id + n_cn + 1, ab->full_text, n_ft + 1);
         }
     }
-    rb_free_ability(&ab);
     /* The direct-index form still refuses an ability that does not print the
        trigger: enqueuing one would fire something Rust could not have fired. */
     if (!print_trig || !ability_id) { free(ability_id); free(card_no); return 0; }
@@ -1758,12 +1757,10 @@ int test_fire_trigger_at_index(TestGame *tg, int cid, int ability_idx)
     if (!tg || cid < 0 || ability_idx < 0) return 0;
     int nab = rb_card_num_abilities((uint32_t)cid);
     if (ability_idx >= nab) return 0;
-    Ability ab;
-    memset(&ab, 0, sizeof ab);
-    if (!rb_decode_card_ability((uint32_t)cid, ability_idx, &ab)) return 0;
+    const Ability *ab = rb_card_ability_get(&tg->state, (uint32_t)cid, ability_idx);
+    if (!ab) return 0;
     char trig[64];
-    snprintf(trig, sizeof(trig), "%s", ab.triggers ? ab.triggers : "");
-    rb_free_ability(&ab);
+    snprintf(trig, sizeof(trig), "%s", ab->triggers ? ab->triggers : "");
     if (!trig[0]) return 0;
     /* Address the index directly, but keep the "does it print the trigger"
        gate the nth path applies, by asking for the FIRST match first. */

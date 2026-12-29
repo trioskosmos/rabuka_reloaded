@@ -164,16 +164,14 @@ int rb_translated_execute_gain_ability_effect(GameState *g, int actor,
 static int enqueue_matching_ability(GameState *g, int actor, int card_id,
                                    const char *trigger)
 {
-    int count = rb_card_num_abilities((uint32_t)card_id);
+    int nab = rb_card_num_abilities((uint32_t)card_id);
     int queued = 0;
-    for (int i = 0; i < count; i++) {
-        Ability ability;
-        if (!rb_decode_card_ability((uint32_t)card_id, i, &ability)) continue;
+    for (int i = 0; i < nab; i++) {
+        const Ability *ability = rb_card_ability_get(g, (uint32_t)card_id, i);
+        if (!ability) continue;
         int match = !trigger || !*trigger ||
-                    (ability.triggers && strstr(ability.triggers, trigger));
+                    (ability->triggers && strstr(ability->triggers, trigger));
         if (match) {
-            /* Q273: fire through the normal ability queue so the ability's
-               own cost is paid before its effect resolves. */
             int index = rb_queue_make_entry(g, card_id, i);
             if (index >= 0) {
                 snprintf(g->queue.entries[index].player_id,
@@ -183,7 +181,6 @@ static int enqueue_matching_ability(GameState *g, int actor, int card_id,
                 queued++;
             }
         }
-        rb_free_ability(&ability);
         if (queued) break;
     }
     return queued;
@@ -483,13 +480,12 @@ int rb_ability_gain_from_source_core(GameState *g, int actor,
         if (card_type && !rb_card_matches_type(source_card, card_type)) continue;
         if (cost_limit >= 0 && !rb_card_matches_cost_limit(source_card, cost_limit, cost_op)) continue;
         if (group && !ae_group_matches_csv_any(source_card, group)) continue;
-        int count = rb_card_num_abilities((uint32_t)source_card);
-        for (int a = 0; a < count; a++) {
-            Ability source;
-            if (!rb_decode_card_ability((uint32_t)source_card, a, &source)) continue;
-            if (trigger_filter_matches(&source, trigger_filter))
-                copied += copy_source_ability(g, target_card, &source);
-            rb_free_ability(&source);
+        int n_abilities = rb_card_num_abilities((uint32_t)source_card);
+        for (int a = 0; a < n_abilities; a++) {
+            const Ability *source = rb_card_ability_get(g, (uint32_t)source_card, a);
+            if (!source) continue;
+            if (trigger_filter_matches(source, trigger_filter))
+                copied += copy_source_ability(g, target_card, source);
         }
     }
     if (rb_ability_debug_enabled())

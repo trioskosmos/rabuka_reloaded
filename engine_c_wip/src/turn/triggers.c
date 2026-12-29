@@ -214,17 +214,16 @@ int rb_queue_debut_remaining(GameState *g, int pl, int card_id, int first_idx,
     int n = rb_card_num_abilities((uint32_t)card_id);
     int queued = 0;
     for (int i = first_idx; i < n; i++) {
-        Ability ab;
-        if (!rb_decode_card_ability((uint32_t)card_id, i, &ab)) continue;
+        const Ability *ab = rb_card_ability_get(g, (uint32_t)card_id, i);
+        if (!ab) continue;
         const char *trig = NULL;
-        if (rb_ability_has_trigger(&ab, RB_TK_DEBUT)) trig = RB_TSTR_DEBUT;
-        else if (is_baton && rb_ability_has_trigger(&ab, RB_TK_BATON_TOUCH))
+        if (rb_ability_has_trigger(ab, RB_TK_DEBUT)) trig = RB_TSTR_DEBUT;
+        else if (is_baton && rb_ability_has_trigger(ab, RB_TK_BATON_TOUCH))
             trig = RB_TSTR_BATON_TOUCH;
         if (trig && !rb_ability_is_invalidated(g, card_id, trig) &&
             !rb_use_limit_reached(&g->queue, card_id, i,
-                                  ab.use_limit < 0 ? 99 : ab.use_limit, g->turn))
+                                  ab->use_limit < 0 ? 99 : ab->use_limit, g->turn))
             queued += rb_push_owned_entry(g, pl, card_id, i, trig, moved, n_moved);
-        rb_free_ability(&ab);
     }
     return queued;
 }
@@ -310,24 +309,21 @@ int rb_count_debut_abilities(GameState *g, int pl, int card_id) {
     int n = rb_card_num_abilities((uint32_t)card_id);
     int count = 0;
     for (int i = 0; i < n; i++) {
-        Ability ab;
-        if (!rb_decode_card_ability((uint32_t)card_id, i, &ab)) continue;
-        if (rb_ability_has_trigger(&ab, RB_TK_DEBUT) &&
+        const Ability *ab = rb_card_ability_get(g, (uint32_t)card_id, i);
+        if (!ab) continue;
+        if (rb_ability_has_trigger(ab, RB_TK_DEBUT) &&
             !rb_ability_is_invalidated(g, card_id, "登場")) {
             if (area >= 0 &&
-                !rb_check_effect_position(effect_activation_position_any(ab.effect), area)) {
-                rb_free_ability(&ab);
+                !rb_check_effect_position(effect_activation_position_any(ab->effect), area)) {
                 continue;
             }
-            if (!baton_touch_used && effect_condition_baton_touch_trigger(ab.effect)) {
-                rb_free_ability(&ab);
+            if (!baton_touch_used && effect_condition_baton_touch_trigger(ab->effect)) {
                 continue;
             }
             if (!rb_use_limit_reached(&g->queue, card_id, i,
-                                      ab.use_limit < 0 ? 99 : ab.use_limit, g->turn))
+                                      ab->use_limit < 0 ? 99 : ab->use_limit, g->turn))
                 count++;
         }
-        rb_free_ability(&ab);
     }
     return count;
 }
@@ -347,8 +343,9 @@ int rb_trigger_debut(GameState *g, int pl, int card_id) {
     int n = rb_card_num_abilities((uint32_t)card_id);
     int queued = 0;
     for(int i=0;i<n;i++){
-        Ability ab; if(!rb_decode_card_ability((uint32_t)card_id,i,&ab)) continue;
-        if(rb_ability_has_trigger(&ab, RB_TK_DEBUT) &&
+        const Ability *ab = rb_card_ability_get(g, (uint32_t)card_id, i);
+        if(!ab) continue;
+        if(rb_ability_has_trigger(ab, RB_TK_DEBUT) &&
            !rb_ability_is_invalidated(g, card_id, "登場")){
              /* Both gates are Rust `continue`s on the SAME ability, applied
                 AFTER the trigger match and BEFORE the use-limit test, so an
@@ -361,15 +358,13 @@ int rb_trigger_debut(GameState *g, int pl, int card_id) {
                 The use-limit test that follows is Rule 11.2 (ターン1回), with
                 11.3 / 11.4 for ターン2回 / ターン3回. */
              if (area >= 0 &&
-                 !rb_check_effect_position(effect_activation_position_any(ab.effect), area)) {
-                 rb_free_ability(&ab);
-                 continue;
+                 !rb_check_effect_position(effect_activation_position_any(ab->effect), area)) {
+                  continue;
              }
-             if (!baton_touch_used && effect_condition_baton_touch_trigger(ab.effect)) {
-                 rb_free_ability(&ab);
-                 continue;
+             if (!baton_touch_used && effect_condition_baton_touch_trigger(ab->effect)) {
+                  continue;
              }
-             if (!rb_use_limit_reached(&g->queue, card_id, i, ab.use_limit < 0 ? 99 : ab.use_limit, g->turn)) {
+             if (!rb_use_limit_reached(&g->queue, card_id, i, ab->use_limit < 0 ? 99 : ab->use_limit, g->turn)) {
                  /* Owner-stamped: `pl` is the player who just played `card_id`
                     (engine.c:944 / ability.c:424 / move.c:1230 all pass the actor
                     as `pl`), which is the seat Rust's
@@ -380,7 +375,6 @@ int rb_trigger_debut(GameState *g, int pl, int card_id) {
                      queued++;
              }
         }
-        rb_free_ability(&ab);
     }
     return queued;
 }
@@ -459,7 +453,8 @@ int rb_trigger_live_start(GameState *g, int pl) {
         if (cid == RB_EMPTY_SLOT) continue;
         int n = rb_card_num_abilities((uint32_t)cid);
         for (int ai = 0; ai < n; ai++) {
-            Ability ab; if(!rb_decode_card_ability((uint32_t)cid, ai, &ab)) continue;
+            const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, ai);
+            if (!ab) continue;
             /* Rust trigger_scan.rs:259-286. The `position` gate
                  if position.is_some_and(|area| !check_effect_position(..)) { continue; }
                is NOT reached for a live-card-zone card (position == None), and the
@@ -469,10 +464,10 @@ int rb_trigger_live_start(GameState *g, int pl) {
                classifier, so the English spellings Rust accepts ("Debut" /
                "live_success") are accepted here too instead of only the Japanese
                needle. */
-            if (rb_ability_has_trigger(&ab, RB_TK_LIVE_START) &&
+            if (rb_ability_has_trigger(ab, RB_TK_LIVE_START) &&
                 !rb_ability_is_invalidated(g, cid, "ライブ開始時")) {
                 if (rb_trigger_seen_add(seen, &n_seen, cid, ai) &&
-                    !rb_use_limit_reached(&g->queue, cid, ai, ab.use_limit<0?99:ab.use_limit, g->turn)) {
+                    !rb_use_limit_reached(&g->queue, cid, ai, ab->use_limit<0?99:ab->use_limit, g->turn)) {
                      /* MEASURE, THEN PRINT. The push is above the fprintf, not
                         below it. It used to be below: the line printed a literal
                         `queued=1` while the real counter `queued` (declared at
@@ -503,16 +498,15 @@ int rb_trigger_live_start(GameState *g, int pl) {
                      if (pushed) queued++;
                     if (rb_ability_debug_enabled())
                         fprintf(stderr, "[LIVE_START_SCAN] pl=%d trigger=%s zone=%s label=%s cid=%d ab=%d queued=%d\n",
-                                pl, rb_canonical_trigger(ab.triggers), rb_trigger_zone_id(0),
+                                pl, rb_canonical_trigger(ab->triggers), rb_trigger_zone_id(0),
                                 rb_trigger_zone_label(0), cid, ai, pushed);
                 } else {
                     if (rb_ability_debug_enabled())
                         fprintf(stderr, "[LIVE_START_SCAN] pl=%d trigger=%s zone=%s label=%s cid=%d ab=%d queued=0 use_limit\n",
-                                pl, rb_canonical_trigger(ab.triggers), rb_trigger_zone_id(0),
+                                pl, rb_canonical_trigger(ab->triggers), rb_trigger_zone_id(0),
                                 rb_trigger_zone_label(0), cid, ai);
                 }
             }
-            rb_free_ability(&ab);
         }
         /* No gained arm for the live-card zone either -- see the note after the stage
    loop below. */
@@ -524,7 +518,8 @@ int rb_trigger_live_start(GameState *g, int pl) {
         if(cid==RB_EMPTY_SLOT) continue;
         int n = rb_card_num_abilities((uint32_t)cid);
         for(int i=0;i<n;i++){
-            Ability ab; if(!rb_decode_card_ability((uint32_t)cid,i,&ab)) continue;
+            const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, i);
+            if(!ab) continue;
             /* Rust trigger_scan.rs:259-286 again. Here `position` IS `Some(area)`,
                so the activation-position gate is LIVE -- and it runs BEFORE the
                trigger match and before `seen.insert(..)`, exactly as in Rust, so
@@ -539,11 +534,11 @@ int rb_trigger_live_start(GameState *g, int pl) {
                `activation_position` fired from every stage area instead of only
                the printed one -- the exact asymmetry that let a
                left/right-only ability go live from the centre. */
-            int pos_ok = rb_check_effect_position(effect_activation_position_any(ab.effect), s);
-            if (pos_ok && rb_ability_has_trigger(&ab, RB_TK_LIVE_START) &&
+            int pos_ok = rb_check_effect_position(effect_activation_position_any(ab->effect), s);
+            if (pos_ok && rb_ability_has_trigger(ab, RB_TK_LIVE_START) &&
                !rb_ability_is_invalidated(g, cid, "ライブ開始時")){
                 if(rb_trigger_seen_add(seen, &n_seen, cid, i) &&
-                   !rb_use_limit_reached(&g->queue, cid, i, ab.use_limit<0?99:ab.use_limit,g->turn)){
+                   !rb_use_limit_reached(&g->queue, cid, i, ab->use_limit<0?99:ab->use_limit,g->turn)){
                     /* MEASURE, THEN PRINT -- second site, same defect as the
                        live-card loop above. The push is above the fprintf so
                        `queued=%d` reports the RETURN VALUE of the push instead
@@ -563,16 +558,15 @@ int rb_trigger_live_start(GameState *g, int pl) {
                      if (pushed) queued++;
                     if (rb_ability_debug_enabled())
                         fprintf(stderr, "[LIVE_START_SCAN] pl=%d trigger=%s zone=%s label=%s cid=%d ab=%d queued=%d\n",
-                                pl, rb_canonical_trigger(ab.triggers), rb_trigger_zone_id(1),
+                                pl, rb_canonical_trigger(ab->triggers), rb_trigger_zone_id(1),
                                 rb_trigger_zone_label(1), cid, i, pushed);
                 } else {
                     if (rb_ability_debug_enabled())
                         fprintf(stderr, "[LIVE_START_SCAN] pl=%d trigger=%s zone=%s label=%s cid=%d ab=%d queued=0 use_limit\n",
-                                pl, rb_canonical_trigger(ab.triggers), rb_trigger_zone_id(1),
+                                pl, rb_canonical_trigger(ab->triggers), rb_trigger_zone_id(1),
                                 rb_trigger_zone_label(1), cid, i);
                 }
             }
-            rb_free_ability(&ab);
         }
     }
 /* NO gained-ability arm here, and that is now faithful.
@@ -932,21 +926,19 @@ int rb_trigger_live_success(GameState *g, int pl) {
 
             int nab = rb_card_num_abilities((uint32_t)cid);
             for (int a = 0; a < nab; a++) {
-                Ability ab;
-                if (!rb_decode_card_ability((uint32_t)cid, a, &ab)) continue;
+                const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, a);
+                if (!ab) continue;
                 if (area >= 0 &&
-                    !rb_check_effect_position(effect_activation_position_any(ab.effect), area)) {
-                    rb_free_ability(&ab);
+                    !rb_check_effect_position(effect_activation_position_any(ab->effect), area)) {
                     continue;
                 }
-                if (rb_ability_has_trigger(&ab, RB_TK_LIVE_SUCCESS) &&
+                if (rb_ability_has_trigger(ab, RB_TK_LIVE_SUCCESS) &&
                     rb_trigger_seen_add(seen, &n_seen, cid, a) &&
                     n_pending < RBLSS_PENDING_MAX) {
                     pending[n_pending].card_id = cid;
                     pending[n_pending].ability_idx = a;
                     n_pending++;
                 }
-                rb_free_ability(&ab);
             }
 
             /* gained abilities on the same card (Rust: the gained_card_abilities
@@ -994,9 +986,9 @@ int rb_trigger_live_success(GameState *g, int pl) {
 if (rb_push_owned_entry(g, pl, cid, idx, RB_TSTR_LIVE_SUCCESS, NULL, 0)) queued++;
             continue;
         }
-        Ability ab;
-        if (!rb_decode_card_ability((uint32_t)cid, idx, &ab)) continue;
-        int limit = ab.use_limit < 0 ? 99 : ab.use_limit;
+        const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, idx);
+        if (!ab) continue;
+        int limit = ab->use_limit < 0 ? 99 : ab->use_limit;
         /* `occurrence` used to be the index of this copy among the live-zone /
            stage duplicates of the same card id; it existed only to compensate
            for the double visit that `seen` now removes, so it is gone. */
@@ -1004,13 +996,12 @@ if (rb_push_owned_entry(g, pl, cid, idx, RB_TSTR_LIVE_SUCCESS, NULL, 0)) queued+
         int reached = rb_use_limit_reached(&g->queue, cid, idx, limit, g->turn);
         if (rb_ability_debug_enabled()) {
             fprintf(stderr, "[LIVE_SUCCESS_TRIGGER] pl=%d owner=%d cid=%d ab=%d occurrence=%d use_limit=%d effect=%s options=%d\n",
-                    pl, rb_owner_of_card(g, cid), cid, idx, 0, ab.use_limit,
-                    ab.effect && rb_effect_action_str(ab.effect) ? rb_effect_action_str(ab.effect) : "none",
-                    ab.effect ? ab.effect->n_options : -1);
+                    pl, rb_owner_of_card(g, cid), cid, idx, 0, ab->use_limit,
+                    ab->effect && rb_effect_action_str(ab->effect) ? rb_effect_action_str(ab->effect) : "none",
+                    ab->effect ? ab->effect->n_options : -1);
             fprintf(stderr, "[LIVE_SUCCESS_QUEUE] cid=%d ab=%d occurrence=%d limit=%d reached=%d completed=%d\n",
                     cid, idx, 0, limit, reached, key == g->just_completed_ability_key);
         }
-        rb_free_ability(&ab);
         if (key == g->just_completed_ability_key || reached) continue;
         if (rb_push_owned_entry(g, pl, cid, idx, RB_TSTR_LIVE_SUCCESS, NULL, 0)) queued++;
     }
@@ -2277,11 +2268,11 @@ void rb_recalc_constants(GameState *g) {
             int n = rb_card_num_abilities((uint32_t)cid);
             for (int ai = 0; ai < n; ai++) {
                 if (!(rb_card_ability_flags((uint32_t)cid, ai) & RB_ABFLAG_CONSTANT)) continue;
-                Ability ab;
-                if (!rb_decode_card_ability((uint32_t)cid, ai, &ab)) continue;
-                if (rb_ability_has_trigger(&ab, RB_TK_CONSTANT) && ab.effect &&
+                const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, ai);
+                if (!ab) continue;
+                if (rb_ability_has_trigger(ab, RB_TK_CONSTANT) && ab->effect &&
                     !rb_ability_is_invalidated(g, cid, "常時")) {
-                    AbilityEffect *e = ab.effect;
+                    AbilityEffect *e = ab->effect;
                     int cond_ok = effect_position_matches(g, pl, cid, e) &&
                                   (!e->has_condition || !e->condition ||
                                    rb_eval_condition_for_host_skip_phase(g, pl, cid, e->condition));
@@ -2309,7 +2300,6 @@ void rb_recalc_constants(GameState *g) {
                         apply_constant_effect(g, pl, cid, e, NULL, &total_p1, &total_p2, NULL);
                     }
                 }
-                rb_free_ability(&ab);
             }
 
             if (is_stage[z]) {
@@ -2372,10 +2362,10 @@ void rb_recalc_constants(GameState *g) {
                 int nab = rb_card_num_abilities((uint32_t)under_cid);
                 for (int a = 0; a < nab; a++) {
                     if (!(rb_card_ability_flags((uint32_t)under_cid, a) & RB_ABFLAG_CONSTANT)) continue;
-                    Ability ab;
-                    if (!rb_decode_card_ability((uint32_t)under_cid, a, &ab)) continue;
-                    const AbilityEffect *e = ab.effect;
-                    if (e && rb_effect_action_str(e) && rb_ability_has_trigger(&ab, RB_TK_CONSTANT) &&
+                    const Ability *ab = rb_card_ability_get(g, (uint32_t)under_cid, a);
+                    if (!ab) continue;
+                    const AbilityEffect *e = ab->effect;
+                    if (e && rb_effect_action_str(e) && rb_ability_has_trigger(ab, RB_TK_CONSTANT) &&
                         !rb_ability_is_invalidated(g, under_cid, "常時") &&
                         rb_effect_action_type(e) == RB_ACTION_GAIN_RESOURCE) {
                         const char *res = rbe_resource_str(e);
@@ -2401,8 +2391,7 @@ void rb_recalc_constants(GameState *g) {
                             }
                         }
                     }
-                    rb_free_ability(&ab);
-                }
+                    }
             }
         }
     }
@@ -2517,10 +2506,9 @@ int rb_is_trigger_suppressed(GameState *g, int pl, const char *trigger_name) {
             if (cid < 0) continue;
             int nab = rb_card_num_abilities((uint32_t)cid);
             for (int a = 0; a < nab; a++) {
-                Ability ab;
-                if (!rb_decode_card_ability((uint32_t)cid, a, &ab)) continue;
-                int suppressed = effect_suppresses_trigger(ab.effect, trigger_name);
-                rb_free_ability(&ab);
+                const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, a);
+                if (!ab) continue;
+                int suppressed = effect_suppresses_trigger(ab->effect, trigger_name);
                 if (suppressed) return 1;
             }
         }

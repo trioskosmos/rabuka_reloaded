@@ -296,11 +296,10 @@ static void draw_option_preview(const RbConsolePlatform *plat, const GameState *
     if (cid < 0) return;
     int ab_idx = (o[sel].kind == 0 && o[sel].has_ability_index &&
                   o[sel].ability_index >= 0) ? o[sel].ability_index : 0;
-    Ability ab;
-    memset(&ab, 0, sizeof(ab));
-    if (!rb_decode_card_ability((uint32_t)cid, ab_idx, &ab)) return;
-    char *en = ab.effect ? rb_desc_effect_en(ab.effect) : NULL;
-    const char *src = (en && en[0]) ? en : ab.full_text;
+    const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, ab_idx);
+    if (!ab) return;
+    char *en = ab->effect ? rb_desc_effect_en(ab->effect) : NULL;
+    const char *src = (en && en[0]) ? en : ab->full_text;
     if (src && src[0]) {
         int cols = plat->cols > 0 ? plat->cols : 40;
         if (cols > 80) cols = 80;
@@ -309,7 +308,6 @@ static void draw_option_preview(const RbConsolePlatform *plat, const GameState *
         if (line[0]) draw_band(plat, RB_BAND_MSG, line, 0);
     }
     rb_desc_free(en);
-    rb_free_ability(&ab);
 #else
     (void)plat; (void)g; (void)o; (void)n_opts; (void)sel;
 #endif

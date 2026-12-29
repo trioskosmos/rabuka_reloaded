@@ -161,15 +161,12 @@ static void rb_copy_cost_card_ability(GameState *g, int actor, AbilityEffect *e)
     if (target < 0) return;
     int n = rb_card_num_abilities((uint32_t)source_id);
     for (int ai = 0; ai < n; ai++) {
-        Ability ab;
-        memset(&ab, 0, sizeof(ab));
-        if (!rb_decode_card_ability((uint32_t)source_id, ai, &ab)) continue;
-        if (rb_ability_matches_trigger(&ab, trigger)) {
-            rb_register_gained_ability(g, target, &ab);
-            rb_free_ability(&ab);
+        const Ability *ab = rb_card_ability_get(g, (uint32_t)source_id, ai);
+        if (!ab) continue;
+        if (rb_ability_matches_trigger(ab, trigger)) {
+            rb_register_gained_ability(g, target, ab);
             return;
         }
-        rb_free_ability(&ab);
     }
 }
 

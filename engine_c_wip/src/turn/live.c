@@ -1926,17 +1926,11 @@ static const char* get_success_replacement_info(const GameState *g, int card_id)
     static char group_buf[64];
     int nab = rb_card_num_abilities((uint32_t)card_id);
     for(int a=0;a<nab;a++){
-        Ability ab;
-        if(!rb_decode_card_ability((uint32_t)card_id, a, &ab)) continue;
-        if(!rb_ability_has_trigger(&ab, RB_TK_CONSTANT)) {
-            rb_free_ability(&ab);
-            continue;
-        }
-        AbilityEffect *e = ab.effect;
-        if(!e || !rb_effect_action_str(e) || rb_effect_action_type(e) != RB_ACTION_CONDITIONAL_ALTERNATIVE) {
-            rb_free_ability(&ab);
-            continue;
-        }
+        const Ability *ab = rb_card_ability_get(g, (uint32_t)card_id, a);
+        if(!ab) continue;
+        if(!rb_ability_has_trigger(ab, RB_TK_CONSTANT)) continue;
+        AbilityEffect *e = ab->effect;
+        if(!e || !rb_effect_action_str(e) || rb_effect_action_type(e) != RB_ACTION_CONDITIONAL_ALTERNATIVE) continue;
         int success_condition = 0;
         if(e->condition) {
             for(int i=0;i<(int)e->condition->n_fields;i++) {
@@ -1949,29 +1943,20 @@ static const char* get_success_replacement_info(const GameState *g, int card_id)
                 }
             }
         }
-        if(!success_condition) {
-            rb_free_ability(&ab);
-            continue;
-        }
+        if(!success_condition) continue;
         AbilityEffect *alt = e->alternative_effect;
         if(!alt || !rb_effect_action_str(alt) || rb_effect_action_type(alt) != RB_ACTION_MOVE_CARDS ||
-           !rb_effect_source_str(alt) || strcmp(rb_effect_source_str(alt),"discard")) {
-            rb_free_ability(&ab);
-            continue;
-        }
+           !rb_effect_source_str(alt) || strcmp(rb_effect_source_str(alt),"discard")) continue;
         { const char *rb_xv = rbe_group_names_str(e); if (rb_xv && rb_xv[0]) {
                 strncpy(group_buf, rb_xv, sizeof(group_buf)-1);
                 group_buf[sizeof(group_buf)-1]=0;
-                rb_free_ability(&ab);
                 return group_buf;
             } }
         { const char *rb_xv = rbe_group_names_str(alt); if (rb_xv && rb_xv[0]) {
                 strncpy(group_buf, rb_xv, sizeof(group_buf)-1);
                 group_buf[sizeof(group_buf)-1]=0;
-                rb_free_ability(&ab);
                 return group_buf;
             } }
-        rb_free_ability(&ab);
     }
     return NULL;
 }

@@ -1648,7 +1648,7 @@ const char *rb_wire_pending_choice_player_id(const GameState *g)
 /* ── Entry ability accessors: memory safety (was: use-after-free) ──────
  *
  * These three accessors used to decode the current entry's Ability, stash
- * `ab.cost` / `ab.effect` (or a `->destination` string), call rb_free_ability()
+ * `ab.cost` / `ab->effect` (or a `->destination` string), call rb_free_ability()
  * on the whole tree and then RETURN A POINTER INTO THE FREED TREE. Every
  * dereference by the callers was undefined behaviour on freed heap, not a
  * cosmetic bug.
@@ -2452,20 +2452,19 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
         int nab = rb_card_num_abilities((uint32_t)cid);
         for (int a = 0; a < nab; a++) {
             if (want_auto && !(rb_card_ability_flags((uint32_t)cid, a) & RB_ABFLAG_AUTO)) continue;
-            Ability ab;
-            if (!rb_decode_card_ability((uint32_t)cid, a, &ab)) continue;
+            const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, a);
+            if (!ab) continue;
             int cond_failed = 0;
             /* abilities.rs:471-479 -- the stage scan gates every ability on the
                card's activation position ("position" on the effect, e.g. a
                centre-only watcher). `is_stage` mirrors the fact that Rust only
                performs this check in the stage loop (live/moved scans have no
                card position). */
-            if (is_stage && ab.effect &&
-                !rb_check_effect_position(qz_activation_position(ab.effect), i)) {
+            if (is_stage && ab->effect &&
+                !rb_check_effect_position(qz_activation_position(ab->effect), i)) {
                 if (rb_debug_enabled("RB_MOVE_DEBUG"))
                     fprintf(stderr, "[QZ_POS_REJECT] cid=%d ab=%d pos='%s' slot=%d\n", cid, a,
-                            qz_activation_position(ab.effect) ? qz_activation_position(ab.effect) : "-", i);
-                rb_free_ability(&ab);
+                            qz_activation_position(ab->effect) ? qz_activation_position(ab->effect) : "-", i);
                 continue;
             }
             if (rb_debug_enabled("RB_MOVE_DEBUG")) {
@@ -2474,33 +2473,30 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                                     ? rb_card_string(qz_card.card_no_idx) : "?";
                 if (qz_card.card_no_idx) rb_free_card(&qz_card);
                 fprintf(stderr, "[QZ_CARD] cid=%d no=%s ab=%d trig='%s' want='%s' match=%d\n",
-                        cid, qz_no ? qz_no : "?", a, ab.triggers ? ab.triggers : "-", trigger,
-                        rb_ability_matches_trigger(&ab, trigger));
+                        cid, qz_no ? qz_no : "?", a, ab->triggers ? ab->triggers : "-", trigger,
+                        rb_ability_matches_trigger(ab, trigger));
             }
-            if (!rb_ability_matches_trigger(&ab, trigger) ||
+            if (!rb_ability_matches_trigger(ab, trigger) ||
                 rb_ability_is_invalidated(g, cid, trigger)) {
-                rb_free_ability(&ab);
                 continue;
             }
             /* event_bus.rs:661/:737 -- a 自動 ability whose watch family is not
                live in this batch is skipped outright (see rb_active_event_mask). */
-            if (want_auto && ab.effect && ab.effect->condition) {
-                unsigned wmask = rb_cond_watch_mask(ab.effect->condition);
+            if (want_auto && ab->effect && ab->effect->condition) {
+                unsigned wmask = rb_cond_watch_mask(ab->effect->condition);
                 if ((wmask & active_mask) == 0) {
                     if (rb_debug_enabled("RB_MOVE_DEBUG"))
                         fprintf(stderr, "[QZ_MASK] cid=%d ab=%d wmask=0x%x active=0x%x skip\n",
                                 cid, a, wmask, active_mask);
-                    rb_free_ability(&ab);
-                    continue;
+                        continue;
                 }
             }
-            if (ab.effect && rb_effect_is_ability_resolution_watcher(ab.effect))
-                { rb_free_ability(&ab); continue; }
-            if (ab.effect && ab.effect->condition) {
-                const char *loc = rb_cond_get_str(ab.effect->condition, "location");
+            if (ab->effect && rb_effect_is_ability_resolution_watcher(ab->effect))
+                { continue; }
+            if (ab->effect && ab->effect->condition) {
+                const char *loc = rb_cond_get_str(ab->effect->condition, "location");
                 if (loc && !strcmp(loc, "revealed_cards") && !g->yell_occurred) {
-                    rb_free_ability(&ab);
-                    continue;
+                        continue;
                 }
             }
             /* W8. Discard-location guard for stage cards: skip discard-location
@@ -2555,8 +2551,8 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                entered the queue on a baton play, so the Rust trace's
                Rule 9.5.3.2 SelectAutoAbility prompt over it + the arriving
                debut never appeared in C). */
-            if (check_discard_guard && ab.effect && ab.effect->condition) {
-                const Condition *dc = ab.effect->condition;
+            if (check_discard_guard && ab->effect && ab->effect->condition) {
+                const Condition *dc = ab->effect->condition;
                 const char *dmv = rb_cond_get_str(dc, "movement");
                 if (dmv && !strcmp(dmv, "baton_touch")) {
                     /* not a stale-discard shape — see above */
@@ -2588,13 +2584,13 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                                 if (P->discard.cards[d] == cid) { in_discard = 1; break; }
                             if (in_discard) break;
                         }
-                        if (!in_discard) { rb_free_ability(&ab); continue; }
+                        if (!in_discard) { continue; }
                     }
                 }
                 } /* end non-baton_touch discard guard */
             }
-            if (ab.effect && ab.effect->has_condition && ab.effect->condition
-                && rb_condition_is_event_based(ab.effect->condition)) {
+            if (ab->effect && ab->effect->has_condition && ab->effect->condition
+                && rb_condition_is_event_based(ab->effect->condition)) {
                 int saved = g->activating_card;
                 g->activating_card = cid;
                 /* NOTE: exposing the trigger's moved batch here was measured
@@ -2620,7 +2616,7 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                 for (int mv = 0; mv < n_i16; mv++)
                     moved_i16[mv] = (int16_t)moved_cards[mv];
                 int passes = rb_eval_condition_for_host_moved(g, actor, cid,
-                                                              ab.effect->condition,
+                                                              ab->effect->condition,
                                                               moved_i16, n_i16);
                 cond_failed = !passes;
                 g->activating_card = saved;
@@ -2671,19 +2667,17 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                    and the real state-change scan then saw dup=1 and dropped
                    the draw (parity_jidou_state B_real_swap...). */
                 int prefilter = rb_needs_dispatch_prefilter(
-                    rb_cond_watch_mask(ab.effect->condition),
-                    ab.effect->condition);
+                    rb_cond_watch_mask(ab->effect->condition),
+                    ab->effect->condition);
                 if (!passes && prefilter) {
-                    rb_free_ability(&ab);
-                    continue;
+                        continue;
                 }
                 /* event_bus.rs:161-168: a deck-refresh watcher is a PURE-PUSH
                    event that an ordinary area-move scan can never arm. */
-                if (rb_cond_te_type(ab.effect->condition) &&
-                    !strcmp(rb_cond_te_type(ab.effect->condition), "deck_refresh") &&
+                if (rb_cond_te_type(ab->effect->condition) &&
+                    !strcmp(rb_cond_te_type(ab->effect->condition), "deck_refresh") &&
                     !g->p[actor].deck_refreshed_this_turn) {
-                    rb_free_ability(&ab);
-                    continue;
+                        continue;
                 }
                 /* event_bus.rs:183-250 + :395-397 — a success_live_card_zone
                    condition is a PURE-PUSH PlacedInSuccessZone watcher, absent
@@ -2691,31 +2685,30 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                    at phases.rs:1050 enqueued 奇跡 while the card was still in
                    the live zone (success count 0), raising its look-4 prompt
                    before the live verdict existed (Q330: 4 traces). */
-                if (rb_cond_success_zone_pure_push(ab.effect->condition)) {
-                    rb_free_ability(&ab);
-                    continue;
+                if (rb_cond_success_zone_pure_push(ab->effect->condition)) {
+                        continue;
                 }
                 /* Heuristic guard: each_time + energy_zone comparison */
-                if (rb_effect_extra_count(ab.effect) > 0) {
-                    const char *tt = rbe_trigger_type_str(ab.effect);
+                if (rb_effect_extra_count(ab->effect) > 0) {
+                    const char *tt = rbe_trigger_type_str(ab->effect);
                     if (tt && !strcmp(tt, "each_time")) {
-                        const char *loc = rb_cond_get_str(ab.effect->condition, "location");
+                        const char *loc = rb_cond_get_str(ab->effect->condition, "location");
                         if (loc && !strcmp(loc, "energy_zone") && !energy_placed)
-                            { rb_free_ability(&ab); continue; }
+                            { continue; }
                     }
                 }
             }
             /* Movement gate: "moved" self_target + single-location requires card in
                moved_cards (abilities.rs:612-622). `self_target` is a wire BOOLEAN,
                not a string, so it must be read as one. */
-            if (ab.effect && ab.effect->condition) {
-                const char *mov = rb_cond_get_str(ab.effect->condition, "movement");
+            if (ab->effect && ab->effect->condition) {
+                const char *mov = rb_cond_get_str(ab->effect->condition, "movement");
                 if (mov && !strcmp(mov, "moved") &&
-                    rb_cond_get_bool(ab.effect->condition, "self_target", 0)) {
+                    rb_cond_get_bool(ab->effect->condition, "self_target", 0)) {
                     int in_batch = 0;
                     for (int m = 0; m < n_moved; m++)
                         if (moved_cards && moved_cards[m] == cid) { in_batch = 1; break; }
-                    if (!in_batch) { rb_free_ability(&ab); continue; }
+                    if (!in_batch) { continue; }
                 }
             }
             /* abilities.rs:728-744 (hooked_by_foreign_cause) — a marker-
@@ -2723,23 +2716,22 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                the other player belongs to the push_movement_event hook; the
                generic scan must not enqueue it a second time. Stage cards
                only, matching the Rust loop the guard lives in. */
-            if (is_stage && rb_hooked_by_foreign_cause(g, ab.effect, cid, actor)) {
-                rb_free_ability(&ab);
+            if (is_stage && rb_hooked_by_foreign_cause(g, ab->effect, cid, actor)) {
                 continue;
             }
             int key = rb_queue_key(cid, a);
-            int limit = ab.use_limit < 0 ? 99 : ab.use_limit;
+            int limit = ab->use_limit < 0 ? 99 : ab->use_limit;
             /* abilities.rs:582-584 -- key AND batch, not key alone. */
             if (key == g->just_completed_ability_key &&
                 rb_just_completed_batch_matches(g, moved_cards, n_moved))
-                { rb_free_ability(&ab); continue; }
-            if (rb_use_limit_reached(&g->queue, cid, a, limit, g->turn)) { rb_free_ability(&ab); continue; }
+                { continue; }
+            if (rb_use_limit_reached(&g->queue, cid, a, limit, g->turn)) { continue; }
             int dup = rb_batch_key_seen(g, key);
             /* abilities.rs:594-598 + :676-678 -- §9.7.2.1: a `preceding_moved`
                card_count condition creates one standby entry PER matching moved
                card; every other shape creates a single entry. */
-            int mult = (is_stage && ab.effect)
-                ? rb_trigger_instance_count(moved_cards, n_moved, ab.effect, g)
+            int mult = (is_stage && ab->effect)
+                ? rb_trigger_instance_count(moved_cards, n_moved, ab->effect, g)
                 : 1;
             if (mult < 0) mult = 0;
             if (rb_debug_enabled("RB_MOVE_DEBUG"))
@@ -2775,7 +2767,6 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                    for why the record and the flag have to leave together, and
                    where the use is now spent instead. */
             }
-            rb_free_ability(&ab);
         }
     }
     return queued;
@@ -2802,30 +2793,29 @@ static int queue_moved_cards_abilities(GameState *g, const int *moved_cards, int
             continue;
         int nab = rb_card_num_abilities((uint32_t)moved_card_id);
         for (int a = 0; a < nab; a++) {
-            Ability ab;
-            if (!rb_decode_card_ability((uint32_t)moved_card_id, a, &ab)) continue;
-            if (!rb_ability_matches_trigger(&ab, trigger) ||
+            const Ability *ab = rb_card_ability_get(g, (uint32_t)moved_card_id, a);
+            if (!ab) continue;
+            if (!rb_ability_matches_trigger(ab, trigger) ||
                 rb_ability_is_invalidated(g, moved_card_id, trigger)) {
-                rb_free_ability(&ab);
                 continue;
             }
-            if (ab.effect && rb_effect_is_ability_resolution_watcher(ab.effect))
-                { rb_free_ability(&ab); continue; }
+            if (ab->effect && rb_effect_is_ability_resolution_watcher(ab->effect))
+                { continue; }
             /* event_bus.rs:395-397 — PURE_PUSH bits (PlacedInSuccessZone,
                DeckRefreshed) are excluded from active_event_mask, so a moved-
                cards scan can never enqueue them. Without this, milling
                PL!-bp8-021-L from deck to discard armed its look-4 prompt
                (nozomi_mills_exactly_four_and_gains_a_blade_for_a_muse_live). */
-            if (ab.effect && rb_cond_success_zone_pure_push(ab.effect->condition))
-                { rb_free_ability(&ab); continue; }
-            if (ab.effect && ab.effect->has_condition && ab.effect->condition) {
-                if (ab.effect->condition->variant == RB_COND_APPEARANCE)
-                    { rb_free_ability(&ab); continue; }
+            if (ab->effect && rb_cond_success_zone_pure_push(ab->effect->condition))
+                { continue; }
+            if (ab->effect && ab->effect->has_condition && ab->effect->condition) {
+                if (ab->effect->condition->variant == RB_COND_APPEARANCE)
+                    { continue; }
                 int saved = g->activating_card;
                 g->activating_card = moved_card_id;
-                int passes = rb_eval_condition(g, rb_owner_of_card(g, moved_card_id), ab.effect->condition);
+                int passes = rb_eval_condition(g, rb_owner_of_card(g, moved_card_id), ab->effect->condition);
                 g->activating_card = saved;
-                if (!passes) { rb_free_ability(&ab); continue; }
+                if (!passes) { continue; }
             }
             int key = rb_queue_key(moved_card_id, a);
             /* abilities.rs:582-584 -- key AND batch. A re-scan showing a
@@ -2834,7 +2824,7 @@ static int queue_moved_cards_abilities(GameState *g, const int *moved_cards, int
                turn (abilities.rs:255-259). */
             if (key == g->just_completed_ability_key &&
                 rb_just_completed_batch_matches(g, moved_cards, n_moved))
-                { rb_free_ability(&ab); continue; }
+                { continue; }
             int dup = rb_batch_key_seen(g, key);
             if (!dup) {
                 rb_batch_key_record(g, key);
@@ -2845,7 +2835,6 @@ static int queue_moved_cards_abilities(GameState *g, const int *moved_cards, int
                    where the use is now spent instead. */
                 queued++;
             }
-            rb_free_ability(&ab);
         }
     }
     return queued;
@@ -2953,17 +2942,17 @@ void rb_fire_opponent_cause_watchers_for_move(GameState *g, int moved_card_id,
         int nab = rb_card_num_abilities((uint32_t)watcher_id);
         for (int a = 0; a < nab; a++) {
             if (!(rb_card_ability_flags((uint32_t)watcher_id, a) & RB_ABFLAG_AUTO)) continue;
-            Ability ab;
-            if (!rb_decode_card_ability((uint32_t)watcher_id, a, &ab)) continue;
+            const Ability *ab = rb_card_ability_get(g, (uint32_t)watcher_id, a);
+            if (!ab) continue;
             /* abilities.rs:1120-1125 -- 自動 only. */
-            if (!rb_ability_matches_trigger(&ab, "自動")) { rb_free_ability(&ab); continue; }
-            if (!ab.effect) { rb_free_ability(&ab); continue; }
+            if (!rb_ability_matches_trigger(ab, "自動")) continue;
+            if (!ab->effect) continue;
             /* abilities.rs:1130-1134 -- only effects carrying the explicit
                「(対戦相手のカードの効果でも発動する。)」 parenthetical. */
-            if (!rb_effect_fires_on_opponent_effects(ab.effect, watcher_id)) {
-                rb_free_ability(&ab); continue;
+            if (!rb_effect_fires_on_opponent_effects(ab->effect, watcher_id)) {
+                continue;
             }
-            if (!ab.effect->condition) { rb_free_ability(&ab); continue; }
+            if (!ab->effect->condition) { continue; }
             /* abilities.rs:1135-1150 -- evaluate the condition under the
                watcher as the activating card and with a moved-card context of
                EXACTLY [moved_card_id] (ConditionContext::with_moved_cards).
@@ -2977,18 +2966,18 @@ void rb_fire_opponent_cause_watchers_for_move(GameState *g, int moved_card_id,
             g->recently_moved[0] = moved_card_id;
             g->n_recently_moved = 1;
             int passes = rb_eval_condition_for_host(g, owner, watcher_id,
-                                                    ab.effect->condition);
+                                                    ab->effect->condition);
             memcpy(g->recently_moved, saved_recent,
                    sizeof(int) * (size_t)saved_n_recent);
             g->n_recently_moved = saved_n_recent;
-            if (!passes) { rb_free_ability(&ab); continue; }
+            if (!passes) { continue; }
             /* abilities.rs:1151-1168 -- per-MOVE dedupe identity, then claim
                the plain batch key so an empty-batch rescan pass (which
                bypasses movement gating for composites) cannot re-fire this
                watcher after the hook already did. */
             int num_key = rb_queue_key(watcher_id, a);
             uint64_t ekey = rb_opp_cause_key((uint32_t)num_key, moved_card_id, seq);
-            if (rb_opp_cause_fired_contains(g, ekey)) { rb_free_ability(&ab); continue; }
+            if (rb_opp_cause_fired_contains(g, ekey)) { continue; }
             rb_opp_cause_fired_add(g, ekey);
             /* abilities.rs:1163-1168 ADDS the plain batch key; it does not
                TEST it. The only gate on this arm is opp_cause_fired_keys, which
@@ -3014,7 +3003,6 @@ void rb_fire_opponent_cause_watchers_for_move(GameState *g, int moved_card_id,
                    for why the record and the flag have to leave together, and
                    where the use is now spent instead. */
             }
-            rb_free_ability(&ab);
         }
     }
 }
@@ -3086,25 +3074,24 @@ void rb_trigger_each_time_for_member(GameState *g, int pl,
         int nab = rb_card_num_abilities((uint32_t)cid);
         for (int a = 0; a < nab; a++) {
             if (!(rb_card_ability_flags((uint32_t)cid, a) & RB_ABFLAG_AUTO)) continue;
-            Ability ab;
-            if (!rb_decode_card_ability((uint32_t)cid, a, &ab)) continue;
-            if (!rb_ability_matches_trigger(&ab, "自動")) { rb_free_ability(&ab); continue; }
-            if (!ab.effect) { rb_free_ability(&ab); continue; }
+            const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, a);
+            if (!ab) continue;
+            if (!rb_ability_matches_trigger(ab, "自動")) continue;
+            if (!ab->effect) continue;
             const char *tt = NULL;
-            { const char *rb_xv = rbe_trigger_type_str(ab.effect); if (rbe_trigger_type_has(ab.effect)) tt = rb_xv; }
-            if (!tt || strcmp(tt, "each_time") != 0) { rb_free_ability(&ab); continue; }
-            const char *watched = rbe_watched_trigger_str(ab.effect);
+            { const char *rb_xv = rbe_trigger_type_str(ab->effect); if (rbe_trigger_type_has(ab->effect)) tt = rb_xv; }
+            if (!tt || strcmp(tt, "each_time") != 0) continue;
+            const char *watched = rbe_watched_trigger_str(ab->effect);
             if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[EACH_TIME]   live=%d ab=%d watched_trigger='%s'\n",
                         cid, a, watched ? watched : "(null)");
             if (!watched || strcmp(watched, trigger_substring) != 0) {
-                rb_free_ability(&ab);
                 continue;
             }
             /* abilities.rs:1393-1400 -- the triggering member must satisfy the
                watcher's GROUP filter; Rust accepts ANY of the listed groups. */
             const char *groups[RB_MAX_GROUP_NAMES];
-            int n_groups = rb_condition_tree_group_names(ab.effect->condition,
+            int n_groups = rb_condition_tree_group_names(ab->effect->condition,
                                                          groups, RB_MAX_GROUP_NAMES);
             if (n_groups > 0) {
                 int member_matches = 0;
@@ -3113,7 +3100,7 @@ void rb_trigger_each_time_for_member(GameState *g, int pl,
                         member_matches = 1;
                         break;
                     }
-                if (!member_matches) { rb_free_ability(&ab); continue; }
+                if (!member_matches) { continue; }
             }
             /* abilities.rs:1616-1631 routes every collected pair through
                trigger_auto_ability_by_index_refs, which lands in
@@ -3123,9 +3110,8 @@ void rb_trigger_each_time_for_member(GameState *g, int pl,
                and then recorded a use unconditionally, so a spent once-per-turn
                each_time watcher was re-queued (and re-burned) on every call
                instead of being gated. Mirror the gate. */
-            int limit = ab.use_limit < 0 ? 99 : ab.use_limit;
+            int limit = ab->use_limit < 0 ? 99 : ab->use_limit;
             if (rb_use_limit_reached(&g->queue, cid, a, limit, g->turn)) {
-                rb_free_ability(&ab);
                 continue;
             }
             int each_time_entry_base = g->queue.n_entries;
@@ -3133,7 +3119,7 @@ void rb_trigger_each_time_for_member(GameState *g, int pl,
             if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[EACH_TIME]   queued cid=%d ab=%d entries=%d->%d\n",
                         cid, a, each_time_entry_base, g->queue.n_entries);
-            if (g->queue.n_entries <= each_time_entry_base) { rb_free_ability(&ab); continue; }
+            if (g->queue.n_entries <= each_time_entry_base) { continue; }
             /* MIGRATED (site 5 of 5) — the gate above is Rust's
                ability_has_remaining_uses, which abilities.rs:971 reads
                inside enqueue_printed_ability; the use itself is NOT spent here.
@@ -3146,7 +3132,6 @@ void rb_trigger_each_time_for_member(GameState *g, int pl,
                re-queued on the post-resolution scan would otherwise be
                admitted, because the use was still unspent while its effect
                executed. */
-            rb_free_ability(&ab);
         }
     }
 }
@@ -4841,12 +4826,9 @@ static void rb_emit_auto_ability_choice(GameState *g, const char *player_id,
            rb_process_current_ability uses (:2926) so the option text and the
            resolved text cannot come from two different decoders. */
         if (cid >= 0) {
-            Ability ab;
-            if (rb_decode_card_ability((uint32_t)cid, e->ability_idx, &ab)) {
-                if (ab.full_text)
-                    snprintf(o->ability_text, sizeof o->ability_text, "%s", ab.full_text);
-                rb_free_ability(&ab);
-            }
+            const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, e->ability_idx);
+            if (ab && ab->full_text)
+                snprintf(o->ability_text, sizeof o->ability_text, "%s", ab->full_text);
         }
 
         /* The one-line option label. game_setup.rs:1458 renders

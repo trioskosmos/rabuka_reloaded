@@ -639,30 +639,28 @@ int rb_baton_grant_adjustment(GameState *g, int source_id, int arriver_id) {
         if (owner_cid < 0) continue;
         int n_ab = rb_card_num_abilities((uint32_t)owner_cid);
         for (int ai = 0; ai < n_ab; ai++) {
-            Ability ab;
-            if (!rb_decode_card_ability((uint32_t)owner_cid, ai, &ab)) continue;
-            int ok = rb_ability_has_trigger(&ab, RB_TK_CONSTANT) &&
-                     !rb_ability_is_invalidated(g, owner_cid, "常時") && ab.effect &&
-                     rb_effect_action_type(ab.effect) == RB_ACTION_GAIN_ABILITY &&
-                     ab.effect->gained_effect &&
-                     rb_effect_action_type(ab.effect->gained_effect) == RB_ACTION_PLAY_BATON_TOUCH;
-            if (ok && ab.effect->has_condition && ab.effect->condition)
+            const Ability *ab = rb_card_ability_get(g, (uint32_t)owner_cid, ai);
+            if (!ab) continue;
+            int ok = rb_ability_has_trigger(ab, RB_TK_CONSTANT) &&
+                     !rb_ability_is_invalidated(g, owner_cid, "常時") && ab->effect &&
+                     rb_effect_action_type(ab->effect) == RB_ACTION_GAIN_ABILITY &&
+                     ab->effect->gained_effect &&
+                     rb_effect_action_type(ab->effect->gained_effect) == RB_ACTION_PLAY_BATON_TOUCH;
+            if (ok && ab->effect->has_condition && ab->effect->condition)
                 ok = rb_eval_condition_for_host_skip_phase(g, pl, owner_cid,
-                                                          ab.effect->condition) != 0;
+                                                          ab->effect->condition) != 0;
             if (ok) {
-                const AbilityEffect *ge = ab.effect->gained_effect;
+                const AbilityEffect *ge = ab->effect->gained_effect;
                 const char *groups_s = rbe_group_names_str(ge);
                 int has_bonus = rbe_baton_discount_bonus_has(ge);
                 int bonus_found_val = rbe_baton_discount_bonus_int(ge);
                 if (has_bonus && baton_grant_groups_match(groups_s, source_id)) {
                     bonus_found = bonus_found_val;
                     if (!groups_s || !*groups_s || baton_grant_groups_match(groups_s, arriver_id)) {
-                        rb_free_ability(&ab);
-                        return bonus_found;
+                                return bonus_found;
                     }
                 }
             }
-            rb_free_ability(&ab);
         }
     }
     return 0;
@@ -1975,14 +1973,12 @@ unsigned rb_mods_count_as_multiple_weight(const GameState *g, int counted, int c
 
     int n = rb_card_num_abilities((uint32_t)counted);
     for (int ai = 0; ai < n; ai++) {
-        Ability ab;
-        memset(&ab, 0, sizeof(ab));
-        if (!rb_decode_card_ability((uint32_t)counted, ai, &ab)) continue;
+        const Ability *ab = rb_card_ability_get(g, (uint32_t)counted, ai);
+        if (!ab) continue;
         /* modifiers.rs:249-255 — the effect must live on a 常時 ability. */
-        int constant = ab.triggers && strstr(ab.triggers, "\xe5\xb8\xb8\xe6\x99\x82") != NULL;
-        const AbilityEffect *e = constant ? ab.effect : NULL;
+        int constant = ab->triggers && strstr(ab->triggers, "\xe5\xb8\xb8\xe6\x99\x82") != NULL;
+        const AbilityEffect *e = constant ? ab->effect : NULL;
         if (!e || rb_effect_action_type(e) != RB_ACTION_COUNT_AS_MULTIPLE) {
-            rb_free_ability(&ab);
             continue;
         }
         /* modifiers.rs:265-276 — the rule's OWN condition, evaluated with the
@@ -1991,7 +1987,7 @@ unsigned rb_mods_count_as_multiple_weight(const GameState *g, int counted, int c
         int cond_met = !e->has_condition || !e->condition ||
                        rb_eval_condition_for_host(g, mods_owner_of_card(g, counted),
                                                   counted, e->condition);
-        if (!cond_met) { rb_free_ability(&ab); continue; }
+        if (!cond_met) { continue; }
 
         /* modifiers.rs:282-297 — `counted_by` is the list of groups whose effects
            SEE the weight; an empty list means any effect sees it. The extra
@@ -2012,12 +2008,11 @@ unsigned rb_mods_count_as_multiple_weight(const GameState *g, int counted, int c
                 if (!comma) break;
                 p = comma + 1;
             }
-            if (!ok) { rb_free_ability(&ab); continue; }
+            if (!ok) { continue; }
         }
         /* modifiers.rs:298 — `count_as_any().unwrap_or(2).max(1)`. */
         int weight = mods_effect_count_as(e);
         if (weight <= 0) weight = 2;
-        rb_free_ability(&ab);
         return (unsigned)weight;
     }
     return 1;                                        /* modifiers.rs:300 */
@@ -2119,33 +2114,31 @@ int rb_mods_replacement_appear_wait_applies(const GameState *g, int incoming, in
             if (!mods_card_exists(stage_id)) continue;
             int n = rb_card_num_abilities((uint32_t)stage_id);
             for (int ai = 0; ai < n; ai++) {
-                Ability ab;
-                memset(&ab, 0, sizeof(ab));
-                if (!rb_decode_card_ability((uint32_t)stage_id, ai, &ab)) continue;
-                int constant = ab.triggers && strstr(ab.triggers, "\xe5\xb8\xb8\xe6\x99\x82") != NULL;
-                const AbilityEffect *e = constant ? ab.effect : NULL;
+                const Ability *ab = rb_card_ability_get(g, (uint32_t)stage_id, ai);
+                if (!ab) continue;
+                int constant = ab->triggers && strstr(ab->triggers, "\xe5\xb8\xb8\xe6\x99\x82") != NULL;
+                const AbilityEffect *e = constant ? ab->effect : NULL;
                 if (!e || rb_effect_action_type(e) != RB_ACTION_REPLACEMENT_APPEAR_WAIT) {
-                    rb_free_ability(&ab);
-                    continue;
+                        continue;
                 }
                 if (rb_debug_enabled("RB_MOVE_DEBUG"))
                     fprintf(stderr, "[E12] replacer host=%d ab=%d incoming=%d area=%d printed=%d\n",
                             stage_id, ai, incoming, area_idx, printed);
                 /* modifiers.rs:409-412 — a waited HOST's rule does not apply. */
                 const char *orient = rb_mods_get_orientation((RbMods *)&g->mods, stage_id);
-                if (orient && !strcmp(orient, "wait")) { rb_free_ability(&ab); continue; }
+                if (orient && !strcmp(orient, "wait")) { continue; }
                 /* modifiers.rs:413-426 — the rule governs the AREA the incoming
                    member is entering, so it is compared against `area_idx` and
                    NOT against the host's own slot. */
                 const char *pos = rbe_position_has(e) ? rbe_position_str(e) : NULL;
                 if (pos) {
                     int want = rb_stage_position_index(pos);
-                    if (want < 0) { rb_free_ability(&ab); continue; }
-                    if (want != area_idx) { rb_free_ability(&ab); continue; }
+                    if (want < 0) { continue; }
+                    if (want != area_idx) { continue; }
                 }
                 /* modifiers.rs:427-431 — card_type must be Member when present. */
                 const char *ect = rbe_card_type_has(e) ? rbe_card_type_str(e) : NULL;
-                if (ect && strcmp(ect, "member_card")) { rb_free_ability(&ab); continue; }
+                if (ect && strcmp(ect, "member_card")) { continue; }
 
                 int has_limit = rbe_heart_total_limit_has(e);
                 const char *op_s = rbe_heart_total_operator_has(e) ? rbe_heart_total_operator_str(e) : NULL;
@@ -2155,17 +2148,14 @@ int rb_mods_replacement_appear_wait_applies(const GameState *g, int incoming, in
                        compare_counts default (util.rs:1907 `.or(Some("<="))`). */
                     if (!op_s) op_s = "<=";
                     if (!rb_compare_counts(op_s, printed, rbe_heart_total_limit_int(e))) {
-                        rb_free_ability(&ab);
-                        continue;
+                                continue;
                     }
                 } else if (has_blade) {
                     /* modifiers.rs:442-445 — a blade-bounded variant is not
                        modelled in Rust, and guessing one would be worse than
                        declining, so this is the same decline. */
-                    rb_free_ability(&ab);
-                    continue;
+                        continue;
                 }
-                rb_free_ability(&ab);
                 return 1;                            /* modifiers.rs:446 */
             }
         }
@@ -2410,13 +2400,11 @@ static int cost_scan_board(GameState *g, RbSparseI16 *expected_add,
             int n_abilities = rb_card_num_abilities((uint32_t)cid);
             for (int ai = 0; ai < n_abilities; ai++) {
                 if ((rb_card_ability_flags((uint32_t)cid, ai) & NEED) != NEED) continue;
-                Ability ab;
-                memset(&ab, 0, sizeof(ab));
-                if (!rb_decode_card_ability((uint32_t)cid, ai, &ab)) continue;
-                if (rb_ability_matches_trigger(&ab, "常時"))
-                    cost_scan_effect(g, pl, cid, ab.effect, NULL,
+                const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, ai);
+                if (!ab) continue;
+                if (rb_ability_matches_trigger(ab, "常時"))
+                    cost_scan_effect(g, pl, cid, ab->effect, NULL,
                                      expected_add, expected_set);
-                rb_free_ability(&ab);
             }
         }
     }
@@ -2891,16 +2879,15 @@ void rb_evaluate_success_zone_constant_modifiers(GameState *g) {
                 if (cid < 0 || cid >= RB_MAX_CARD_IDS) continue;  /* :2239-2242 */
                 int n_ab = rb_card_num_abilities((uint32_t)cid);
                 for (int ai = 0; ai < n_ab; ai++) {
-                    Ability probe;
+                    const Ability *probe = rb_card_ability_get(g, (uint32_t)cid, ai);
                     int ok = 0;
-                    if (rb_decode_card_ability((uint32_t)cid, ai, &probe)) {
+                    if (probe) {
                         /* :2245-2254 -- the trigger must contain CONSTANT
                          * (triggers.rs:21 `pub const CONSTANT: &str = "常時";`)
                          * and the ability must carry an effect. */
-                        ok = probe.triggers &&
-                             strstr(probe.triggers, "\xe5\xb8\xb8\xe6\x99\x82") &&
-                             probe.effect != NULL;
-                        rb_free_ability(&probe);
+                        ok = probe->triggers &&
+                             strstr(probe->triggers, "\xe5\xb8\xb8\xe6\x99\x82") &&
+                             probe->effect != NULL;
                     }
                     if (ok && n_ent < SZ_MAX_ENTRIES) {
                         ent_cid[n_ent] = cid;
@@ -2951,10 +2938,10 @@ void rb_evaluate_success_zone_constant_modifiers(GameState *g) {
     for (int i = 0; i < n_ent; i++) {
         int cid = ent_cid[i];
         int pl  = ent_pl[i];
-        Ability ab;
-        if (!rb_decode_card_ability((uint32_t)cid, ent_ai[i], &ab)) continue;
-        AbilityEffect *e = ab.effect;
-        if (!e) { rb_free_ability(&ab); continue; }
+        const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, ent_ai[i]);
+        if (!ab) continue;
+        AbilityEffect *e = ab->effect;
+        if (!e) continue;
 
         /* :2260-2261 -- activating_card is published for the whole entry and
          * restored on every exit path, because rb_recalc_constants re-enters. */
@@ -3000,7 +2987,6 @@ void rb_evaluate_success_zone_constant_modifiers(GameState *g) {
         if (apply) sz_apply_effect(g, cid, pl, e);          /* :2289 */
 
         g->activating_card = prev_activating;
-        rb_free_ability(&ab);
     }
     for (int k = 0; k < n_ns; k++) free(ns_keys[k]);
     free(ns_keys);
