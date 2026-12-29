@@ -6,9 +6,9 @@ reference inventory, not a second work order: the master plan owns sequencing
 and acceptance.
 
 Current measured baseline (2026-12-30, `traces_id1` / `report_id1`):
-full trace parity **5,564 PASS / 177 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**,
+full trace parity **5,571 PASS / 170 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**,
 0 crashes; C host gate **60/0**; `make regen-check` PASS;
-`sizeof(GameState) = 53,064 B`; `match_soak` 32/32 and
+`sizeof(GameState) = 53,080 B`; `match_soak` 32/32 and
 `multi_match_soak` 20/20; Rust oracle gate **6,531/0**.
 
 | Priority | Area | Status |
@@ -16,7 +16,7 @@ full trace parity **5,564 PASS / 177 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**,
 | P0 | Prompt/resolver structural cleanup | Partly landed, remainder in progress |
 | P1 | Immutable effect-tree arena | Outstanding |
 | P2 | Trace v3-B paused-state export/import | Delta `SYNC` + direct hooks landed; PARTIAL/SETUP_ONLY 0 |
-| P3 | Shared-mechanism divergence burndown | Ongoing (177 DIVERGED) |
+| P3 | Shared-mechanism divergence burndown | Ongoing (170 DIVERGED) |
 | P4 | Parser-owned typed schema + stringly dispatch | Outstanding |
 | P5 | Completion gates | Outstanding |
 

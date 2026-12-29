@@ -2077,6 +2077,11 @@ void rb_handle_success_replacement_choice(GameState *g, int player_pl,
                                           int accepted) {
     if (!g || player_pl < 0 || player_pl > 1) return;
     RbPlayer *P = &g->p[player_pl];
+    /* Q301: a card revealed from hand returns concealed to hand when its
+       replacement is accepted; clear the flag with the answer (actions/mod.rs
+       :1027-1028). */
+    int returns_to_hand = g->pending_success_replacement_return_to_hand;
+    g->pending_success_replacement_return_to_hand = 0;
     int replacement_id = -1;
     if (accepted && selected_discard_index >= 0 && selected_discard_index < P->discard.n) {
         replacement_id = P->discard.cards[selected_discard_index];
@@ -2104,7 +2109,10 @@ void rb_handle_success_replacement_choice(GameState *g, int player_pl,
     }
 
     if (replacement_id >= 0) {
-        if (original_card_id >= 0) rb_waitroom_add(P, original_card_id);
+        if (original_card_id >= 0) {
+            if (returns_to_hand) rb_hand_add(P, original_card_id);
+            else rb_waitroom_add(P, original_card_id);
+        }
         if (P->success.n < RB_MAX_ZONE) rb_success_add(P, replacement_id);
         else rb_waitroom_add(P, replacement_id);
     } else if (original_card_id >= 0) {
@@ -2569,9 +2577,14 @@ void rb_move_live_to_success_and_handle_wins(GameState *g) {
         int won = pl == 0 ? g->p1_live_won : g->p2_live_won;
         int must_skip = pl == 0 ? p1_must_skip : p2_must_skip;
         int card_id = g->p[pl].live.n == 1 ? g->p[pl].live.cards[0] : -1;
-        if (won && !must_skip && card_id >= 0 &&
-            rb_try_create_success_replacement_choice(g, card_id, pl))
-            return;
+        if (won && !must_skip && card_id >= 0) {
+            /* live.rs:1929 — the live-victory path always uses the waitroom
+               for the replaced card, not the effect path's revealed-from-hand
+               return (placement.rs:318). */
+            g->pending_success_replacement_return_to_hand = 0;
+            if (rb_try_create_success_replacement_choice(g, card_id, pl))
+                return;
+        }
     }
     for (int pl = 0; pl < 2; pl++) {
         int won = pl == 0 ? g->p1_live_won : g->p2_live_won;

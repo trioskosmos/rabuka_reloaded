@@ -3477,6 +3477,10 @@ typedef struct GameState {
     /* Rust GameState.pending_success_replacement_card_id: Option<i16>, -1 =
        None. Moved off RbAbilityQueue (it is match state, not queue scratch). */
     int      pending_success_replacement_card_id;
+    /* Rust GameState.pending_success_replacement_return_to_hand (Q301): a card
+       revealed from hand whose success-zone replacement is accepted returns
+       concealed to hand instead of the waitroom. APPENDED. */
+    int      pending_success_replacement_return_to_hand;
     /* Rust process_pending_auto_abilities -> process_player_abilities_depth
        runs its post-loop TAS scan and clears this_batch_triggered_ability_ids
        even when the activating entry keeps the queue non-idle; C's early

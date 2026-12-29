@@ -3107,8 +3107,12 @@ int rb_move_execute_stage_placement_choices(GameState *g, int actor,
 
 /* ── maybe_prompt_success_replacement ── */
 int rb_move_maybe_prompt_success_replacement(GameState *g, int actor, int card_id,
-                                              const char *dest, const char *target) {
+                                              const char *dest, const char *target,
+                                              int from_hand) {
     if (!g || !dest) return 0;
+    /* Rust placement.rs:310-322 sets the Q301 "revealed from hand" flag BEFORE
+       the destination check: a later replacement prompt reads it. */
+    g->pending_success_replacement_return_to_hand = from_hand ? 1 : 0;
     /* Rust placement.rs:256 — `Zone::from_str(dest) != Some(Zone::SuccessLiveZone)`
        gates the whole check. "success_zone" is a DIFFERENT variant
        (Zone::SuccessZone, engine/src/ability/enums.rs:48/92) and must not
@@ -4218,9 +4222,15 @@ void rb_move_execute_selected_cards_from_zone(
            (錯覚CROSSROADS and friends) is the FIRST thing the `_` arm does,
            before the cards leave `zone`. This is the second of the two
            construction points named at placement.rs:246-248. */
-        if (!dest_is_deck && n_ids > 0 &&
-            rb_move_maybe_prompt_success_replacement(g, pl, card_ids[0], destination, target))
-            return;
+        if (!dest_is_deck && n_ids > 0) {
+            const AbilityEffect *oe = rb_resolver_resume_eff(g);
+            if (!oe) oe = rb_entry_effect(g);
+            int from_hand = !strcmp(zone, "hand") || !strcmp(zone, "revealed_cards") ||
+                            (oe && rbe_revealed_from_hand_bool(oe));
+            if (rb_move_maybe_prompt_success_replacement(g, pl, card_ids[0],
+                                                         destination, target, from_hand))
+                return;
+        }
         rb_zone_remove_at_indices(g, pl, zone, filtered, nf);
         /* move/mod.rs:1954-1960 -- see place_taken_drop_reveal_provenance. */
         place_taken_drop_reveal_provenance(g, card_ids, n_ids);
@@ -4766,7 +4776,15 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
         int cid = ids[i];
         if (source_is_relay && strcmp(source, "revealed_cards") != 0)
             move_port_remove_any(g, pl, cid);
-        if (rb_move_maybe_prompt_success_replacement(g, pl, cid, destination, e->target)) return;
+        {
+            int from_hand = !strcmp(source, "hand") || !strcmp(source, "revealed_cards") ||
+                            (e && rbe_revealed_from_hand_bool(e));
+            RB_DEBUG_LOG("[SR_FH] cid=%d source='%s' rh=%d from_hand=%d dest='%s'\n",
+                         cid, source ? source : "-", e ? rbe_revealed_from_hand_int(e) : -1,
+                         from_hand, destination ? destination : "-");
+            if (rb_move_maybe_prompt_success_replacement(g, pl, cid, destination,
+                                                         e->target, from_hand)) return;
+        }
         int placed = 0;
         if (!strcmp(destination, "same_area")) {
             placed = move_port_same_area(g, pl, cid, vacated);

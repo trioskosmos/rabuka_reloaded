@@ -30,9 +30,9 @@
 
 | Gate | Result |
 |---|---|
-| Full trace parity (`traces_id1`, `report_su_clean`, 5,741 files) | **5,564 PASS / 177 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes |
+| Full trace parity (`traces_id1`, `report_sr_q301`, 5,741 files) | **5,571 PASS / 170 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes |
 | C host gate (`bash tools/run_all_parallel.sh 4`) | **60 PASSED / 0 RED** |
-| `make regen-check` | **PASSED**, `sizeof(GameState) = 53,064 B` (pinned ceiling 2,097,152) |
+| `make regen-check` | **PASSED**, `sizeof(GameState) = 53,080 B` (pinned ceiling 2,097,152) |
 | Soak | `match_soak` **32/32 PASS**, `multi_match_soak` **20/20 PASS**, 0 crashes |
 | Rust oracle gate | 6,531 passed / 0 failed |
 
@@ -80,7 +80,20 @@ Trace buckets:
   one-shot live-success flags + stored verdict reuse, and authoritative SN
   import preserving only non-serialized C carriers. SU promoted into the default
   compare mask (zero new diffs); `SN` new divergences 388 → 17. Baseline
-  5,564 PASS / 177 DIVERGED; C gate 60/0, regen-check PASS, both soaks PASS.
+  5,571 PASS / 170 DIVERGED; C gate 60/0, regen-check PASS, both soaks PASS.
+- **Shared-mechanism fixes (`2026-12-30`, twice):**
+  - `misc.c try_create_target_selection_choice`: restored Rust's
+    `self_incoherent_member_target` exception (`!activating_is_member &&
+    card_type == member_card`), so a live card's 「メンバー1人」 with
+    `target:self`/per_unit now opens the stage SelectCard prompt instead of
+    auto-picking; 177 → 176.
+  - Q301 success-zone replacement (`live.c` / `move.c`): new
+    `pending_success_replacement_return_to_hand` flag set from
+    `revealed_from_hand` / hand / revealed_cards source in
+    `rb_move_maybe_prompt_success_replacement`; an accepted replacement
+    returns the replaced card concealed to hand instead of the waitroom
+    (live-victory path still waitrooms); 176 → 170. `move_cards` test updated
+    to Rust's Q301 expectation.
 
 ### Known gotchas
 
@@ -115,8 +128,8 @@ Trace buckets:
   modifiers, tracking, condition, look, move, cost, choice, renderer, util and
   game_state_abilities borrow from the store; inline activation folds
   modify_cost into a shallow clone instead of mutating the shared decode.
-  Gate 60/0, regen-check PASS (`sizeof(GameState) = 53,064`), soaks PASS,
-  parity 5,564 / 177 unchanged.
+  Gate 60/0, regen-check PASS (`sizeof(GameState) = 53,080`), soaks PASS,
+  parity 5,571 / 170 (172/177 cleared via shared mechanisms).
 - Remaining:
   - No-GameState card queries still one-shot decode (`card_identity_ability_matches`,
     `local_any_trigger_prefix`, `rb_card_fires_on_opponent_effects`,

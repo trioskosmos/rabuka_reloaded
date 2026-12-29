@@ -246,7 +246,8 @@ int rb_is_loop_detected(const GameState *g);
 void rb_exclusion_add(GameState *g, int card_id);
 int rb_try_create_success_replacement_choice(GameState *g, int card_id, int player_pl);
 int rb_move_maybe_prompt_success_replacement(GameState *g, int actor, int card_id,
-                                              const char *dest, const char *target);
+                                              const char *dest, const char *target,
+                                              int from_hand);
 void rb_handle_success_replacement_choice(GameState *g, int player_pl,
                                           int original_card_id,
                                           int selected_discard_index,

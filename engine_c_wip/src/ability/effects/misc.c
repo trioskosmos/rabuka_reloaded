@@ -867,36 +867,43 @@ static int try_create_target_selection_choice(GameState *g, int actor,
         RB_DEBUG_LOG( "[TGT_GUARD] tc=%d self=%d pu=%d kind=%d nsel=%d dist=%d tse=%p\n",
                 tc, is_self_target, per_unit, kind, g->n_selected_cards, distinct,
                 (void *)rb_resolver_target_selection_eff(g));
-    if(tc<0 || is_self_target || per_unit || kind==RB_RES_OTHER) return 0;
-    if(rb_resolver_target_selection_eff(g)) return 0;
-    /* Rust's guard is `selected_for_current.is_empty() || distinct`
-       (target.rs:309-315): the selection made by the CURRENT effect, not the
-       whole selection. The C relay that change_state writes into selected_cards
-       (state.c, for target_from_selection consumers) is not the current
-       effect's selection, and it made this guard refuse to prompt -- the
-       activating member was then used as the only target. The latch that
-       records those change_state members identifies the relay exactly. */
+    /* Rust target.rs:307-315: a singular member recipient on a NON-member
+       source (a Live card's 「メンバー1人は…」 with target=self,
+       card_type=member_card, target_count=1) cannot coherently target the
+       activating card itself, so the is_self_target/per_unit veto does NOT
+       apply and the player is offered a choice among stage members. */
     int nsel_eff = g->n_selected_cards;
-    if (nsel_eff > 0) {
+    {
+        const char *ctype = e && e->card_type_field[0] ? e->card_type_field : NULL;
+        int activating_is_member =
+            g->activating_card >= 0 && rb_card_is_member(g->activating_card);
+        int self_incoherent_member_target =
+            !activating_is_member && ctype && !strcmp(ctype, "member_card");
+        if (tc < 0 || kind == RB_RES_OTHER) return 0;
+        if (rb_resolver_target_selection_eff(g)) return 0;
+        if (nsel_eff > 0) {
 #ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_ARRAY(int, changed, 64);
-        if (!changed) return 0;
+            RB_TIGHT_HEAP_ARRAY(int, changed, 64);
+            if (!changed) return 0;
 #else
-        int changed[64];
+            int changed[64];
 #endif
-        int nch = rb_rules_peek_changed_state_members(g, changed, 64);
-        if (nch > 0) {
-            int all_relay = 1;
-            for (int i = 0; i < g->n_selected_cards; i++) {
-                int hit = 0;
-                for (int k = 0; k < nch; k++)
-                    if (changed[k] == g->selected_cards[i]) { hit = 1; break; }
-                if (!hit) { all_relay = 0; break; }
+            int nch = rb_rules_peek_changed_state_members(g, changed, 64);
+            if (nch > 0) {
+                int all_relay = 1;
+                for (int i = 0; i < g->n_selected_cards; i++) {
+                    int hit = 0;
+                    for (int k = 0; k < nch; k++)
+                        if (changed[k] == g->selected_cards[i]) { hit = 1; break; }
+                    if (!hit) { all_relay = 0; break; }
+                }
+                if (all_relay) nsel_eff = 0;
             }
-            if (all_relay) nsel_eff = 0;
         }
+        if (!(nsel_eff == 0 || distinct)) return 0;
+        if ((is_self_target || per_unit) && !self_incoherent_member_target)
+            return 0;
     }
-    if(!(nsel_eff==0 || distinct)) return 0;
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_ARRAY(int, cand, RB_MISC_MAX_TARGETS);
     if (!cand) return 0;

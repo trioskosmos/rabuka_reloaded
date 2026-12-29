@@ -108,8 +108,8 @@ static    TestGame game;
     test_resume_choice(&game, 0);
     CHECK(test_zone_has_id(&game, 0, "success", replacement),
           "selected replacement reaches success zone");
-    CHECK(test_zone_has_id(&game, 0, "discard", original),
-          "replaced original returns to waitroom");
+    CHECK(test_zone_has_id(&game, 0, "hand", original),
+          "Q301: original moved from hand returns concealed to hand");
 }
 
 static void test_looked_at_remainder(void) {
