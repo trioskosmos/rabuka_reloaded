@@ -597,6 +597,24 @@ pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
             v.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",")
         ));
     }
+    // Live-success result flags (this-turn): conditions such as
+    // opponent_live_success read these; fixtures set them directly before a
+    // SYNC. Hidden like AP/AH/PC.
+    if state.opponent_live_success_this_turn
+        || state.p1_live_success_this_turn
+        || state.p1_live_success_no_excess
+        || state.p2_live_success_this_turn
+        || state.p2_live_success_no_excess
+    {
+        out.push(format!(
+            "LS {} {} {} {} {}",
+            state.opponent_live_success_this_turn as u8,
+            state.p1_live_success_this_turn as u8,
+            state.p1_live_success_no_excess as u8,
+            state.p2_live_success_this_turn as u8,
+            state.p2_live_success_no_excess as u8
+        ));
+    }
     // Turn-scoped attributed state-change log (cause card, target card,
     // from, to). Fixtures that force a transition push here directly; without
     // it C's state_change_condition fallback sees no matching transition on

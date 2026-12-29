@@ -796,6 +796,13 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
     int wi_imp_ids[128], wi_imp_owner[128], n_wi_imp = 0;
     int wi_from_block = 0, ai_seen = 0, sn_seen = 0, te_seen = 0;
     int sn_skip = preserve_live_history ? n_snap_save : 0;
+    /* Rust's `M heart` lines are EFFECTIVE totals per colour:
+       get_heart_modifier adds the Heart00 (index 0) wildcard bucket to every
+       non-zero colour query. Importing those totals verbatim doubled the
+       wildcard (bucket 0 = 2, buckets 1..7 = 2 -> effective 4). Collect the 8
+       effective values per card and reconstruct the raw buckets after the
+       loop: bucket0 = v[0], specific[c] = v[c] - v[0]. */
+    int heart_imp_card[256], heart_imp_val[256][8], n_heart_imp = 0;
     for (int i = 0; i < n; i++) {
         char buf[TR2_LINE];
         snprintf(buf, sizeof buf, "%s", lines[i]);
@@ -822,7 +829,20 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
             else if (!strcmp(tok[1], "score")) rb_mods_add_score(&g->mods, cid, atoi(tok[3]));
             else if (!strcmp(tok[1], "cost")) rb_mods_add_cost(&g->mods, cid, atoi(tok[3]));
             else if (!strcmp(tok[1], "btype")) rb_mods_set_blade_type(&g->mods, cid, atoi(tok[3]));
-            else if (!strcmp(tok[1], "heart") && nt >= 5) rb_mods_add_heart(&g->mods, cid, atoi(tok[3]), atoi(tok[4]));
+            else if (!strcmp(tok[1], "heart") && nt >= 5) {
+                int color = atoi(tok[3]);
+                if (color >= 0 && color < 8) {
+                    int hi = -1;
+                    for (int k = 0; k < n_heart_imp; k++)
+                        if (heart_imp_card[k] == cid) { hi = k; break; }
+                    if (hi < 0 && n_heart_imp < 256) {
+                        hi = n_heart_imp++;
+                        heart_imp_card[hi] = cid;
+                        for (int c = 0; c < 8; c++) heart_imp_val[hi][c] = 0;
+                    }
+                    if (hi >= 0) heart_imp_val[hi][color] = atoi(tok[4]);
+                }
+            }
             else if (!strcmp(tok[1], "need") && nt >= 5) rb_mods_add_need_heart(&g->mods, cid, atoi(tok[3]), atoi(tok[4]));
         } else if (!strcmp(tok[0], "DA") && nt >= 3) {
             /* Delayed cannot-active counters (mods.delayed_cannot_active). */
@@ -983,6 +1003,13 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
                               ? c_of_rust[rids[i]] : -1;
                 if (cid >= 0) g->recently_appeared[g->n_recently_appeared++] = (int16_t)cid;
             }
+        } else if (!strcmp(tok[0], "LS") && nt >= 6) {
+            /* Hidden live-success result flags: opp p1won p1noex p2won p2noex */
+            g->opponent_live_success_this_turn = atoi(tok[1]);
+            g->live_success[0] = atoi(tok[2]);
+            g->p1_live_success_no_excess = atoi(tok[3]);
+            g->live_success[1] = atoi(tok[4]);
+            g->p2_live_success_no_excess = atoi(tok[5]);
         } else if (!strcmp(tok[0], "AS") && nt >= 2) {
             /* Hidden appearance provenance: rid:source,... in Rust's push
                order (first entry per card wins). Imported into
@@ -1046,6 +1073,15 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
             te_seen = 1;
         }
     }
+    for (int k = 0; k < n_heart_imp; k++) {
+        int cid = heart_imp_card[k];
+        int wild = heart_imp_val[k][0];
+        if (wild) rb_mods_add_heart(&g->mods, cid, 0, wild);
+        for (int c = 1; c < 8; c++) {
+            int spec = heart_imp_val[k][c] - wild;
+            if (spec) rb_mods_add_heart(&g->mods, cid, c, spec);
+        }
+    }
     if (!te_seen && n_temp_save > 0 && preserve_live_history) {
         /* Legacy traces without a TE line: keep C's saved ledger. With TE the
          * block is authoritative (import_te_line rebuilt the count from 0), so
@@ -1099,7 +1135,7 @@ static void normalize_line(const char *src, char *dst, size_t cap, int drop_pd) 
     /* AH/AP/PC carry hidden turn-scoped per-card histories (imported in
        load_block pass 2), excluded from S-block equality like TM/CL. */
     if (!strncmp(src, "AH ", 3) || !strncmp(src, "AP ", 3) ||
-        !strncmp(src, "AS ", 3) || !strncmp(src, "RA ", 3) || !strncmp(src, "PC ", 3) || !strncmp(src, "TS ", 3) ||
+        !strncmp(src, "AS ", 3) || !strncmp(src, "RA ", 3) || !strncmp(src, "LS ", 3) || !strncmp(src, "PC ", 3) || !strncmp(src, "TS ", 3) ||
         !strncmp(src, "RS ", 3) || !strncmp(src, "YC ", 3) ||
         !strncmp(src, "DR ", 3) || !strncmp(src, "RM ", 3) ||
         !strncmp(src, "RV ", 3) || !strncmp(src, "SU ", 3) ||
