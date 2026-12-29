@@ -189,11 +189,8 @@ void rb_resolver_push_verdict(GameState *g, const char *text, const char *kind, 
 
 /* ── choice.rs public API (complete translation, engine_c/src/ability/choice.c) ── */
 int  rb_resolver_resume_execution(RbAbilityResolver *self);
-int  rb_resolver_resume_execution_with_ctx(RbAbilityResolver *self, void *ctx);
 int  rb_resolver_resume_pending_actions(RbAbilityResolver *self);
 int  rb_resolver_finalize_choice(RbAbilityResolver *self);
-int  rb_resolver_finalize_choice_with_ctx(RbAbilityResolver *self, void *ctx);
-void rb_resolver_reveal_selected_looked_at(GameState *g, const int *indices, int n_indices);
 int  rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const char *selected);
 int  rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, const char *selected);
 void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
@@ -202,7 +199,6 @@ void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameSt
                                                   const RbSelectionContext *ctx, const char *selected);
 void rb_resolver_handle_success_live_zone_selection(RbAbilityResolver *self, GameState *g,
                                                   const RbSelectionContext *ctx, const char *selected);
-void rb_resolver_handle_entry_cost_reveal(RbAbilityResolver *self, GameState *g, const char *selected);
 void rb_resolver_handle_looked_at_selection(RbAbilityResolver *self, GameState *g, const char *selected);
 void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
                                       const RbSelectionContext *ctx, const char *selected);
@@ -213,12 +209,9 @@ void rb_resolver_handle_conditional_optional(GameState *g, const char *selected)
 void rb_resolver_handle_draw_any_number(GameState *g, const char *selected);
 void rb_resolver_handle_order_selection(GameState *g, const char *selected);
 void rb_resolver_handle_primary_alternative(RbAbilityResolver *self, GameState *g, const char *selected);
-void rb_resolver_handle_position_destination(RbAbilityResolver *self, GameState *g, const char *selected);
 void rb_resolver_handle_double_baton_touch(GameState *g, const char *selected);
 int  rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState *g,
                                                const char *choice_card_no, const char *selected);
-void rb_resolver_handle_heart_selection(RbAbilityResolver *self, GameState *g, int count,
-                                         const char *const *colors, int n_colors);
 void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
                                       const char *target, const char *selected);
 void rb_resolver_execute_selected_cards_from_zone(RbAbilityResolver *self, GameState *g,
@@ -228,28 +221,12 @@ void rb_resolver_execute_selected_cards_from_zone(RbAbilityResolver *self, GameS
                                                    const char *cost_total_op, const char *group,
                                                    const char *const *characters, int n_characters,
                                                    const char *target_player_id);
-void rb_resolver_handle_energy_zone_selection(GameState *g, int actor, const int *indices, int n_indices, const char *destination);
-void rb_resolver_handle_select_cards_looked_at(RbAbilityResolver *self, GameState *g,
-                                                const int *indices, int n_indices,
-                                                const char *destination, int discard_remaining);
-void rb_resolver_move_non_selected_hand_to_deck_bottom(GameState *g, const char *target_player,
-                                                        const int *snapshot, int snapshot_n);
-void rb_resolver_build_reprompt(RbAbilityResolver *self, GameState *g);
-int  rb_resolver_build_reprompt_full(RbAbilityResolver *self, GameState *g, const RbSelectionContext *ctx,
-                                      const char *zone, int count, const char *en, const char *ja,
-                                      int allow_skip, const int *filtered, int n_filtered,
-                                      const char *tpid, int cost_total, const char *cost_total_op);
-int  rb_resolver_filter_discard_by_budget(RbAbilityResolver *self, GameState *g, int budget);
 int  rb_resolver_filter_discard_by_budget_full(RbAbilityResolver *self, GameState *g,
                                                 int cost_total, const char *cost_total_op,
                                                 int *out_remaining, int *out_indices, int max_out);
 void rb_resolver_handle_selection_epilogue(RbAbilityResolver *self, GameState *g);
-void rb_resolver_apply_effect_modification(RbAbilityResolver *self, GameState *g,
-                                            void (*modifier)(AbilityEffect *));
 void rb_resolver_clear_choice_meta(RbAbilityResolver *self);
 void rb_resolver_clear_choice_state(RbAbilityResolver *self);
-int  rb_resolver_clear_choice_state_and_resume2(RbAbilityResolver *self);
-void rb_resolver_reschedule_pending_choice(GameState *g);
 void rb_set_chosen_target(AbilityEffect *e, const char *target);
 void rb_choice_set_bilingual_descriptions(RbChoice *ch, const char *en, const char *ja);
 int  rb_gained_ability_index(int ability_idx);
@@ -494,11 +471,6 @@ extern const char *RB_PAY_SKIP_TARGET;
 #define RB_GAINED_ABILITY_INDEX_BASE 10000
 
 /* ── types.rs: ChoiceRoute helpers ───────────────────────────────────── */
-const char *rb_choice_route_to_str(RbChoiceRouteKind r);
-int rb_choice_route_from_str(const char *s, RbChoiceRouteKind *out);
-RbChoiceRouteKind rb_choice_route_new(const char *s);
-RbChoiceRoute rb_choice_route_from_kind(RbChoiceRouteKind k);
-RbChoiceRouteKind rb_choice_route_kind_from_header(RbChoiceRoute r);
 
 /* ── types.rs: RbFullChoice constructors / accessors ─────────────────── */
 RbFullChoice *rb_full_choice_new_select_card(const char *zone, const char *description,

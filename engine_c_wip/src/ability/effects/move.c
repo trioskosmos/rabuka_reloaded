@@ -2946,9 +2946,8 @@ int rb_move_place_card_with_stage_choice(
                state_change rides in resume_move_state, the queue's own copy of it
                (rabuka.h:1214, read by choice_effect_state_change); resume_draw_dest
                is the DRAW destination and must never carry it. Rust's
-               SelectPosition variant has no route (types.rs:1005-1023), and
-               RB_ROUTE_NONE resolves to the same RB_ROUTEK_CHOICE
-               (types.c:651). */
+               SelectPosition variant has no route (types.rs:1005-1023), so
+               RB_ROUTE_NONE is stamped. */
             rb_emit_choice(g, actor, RB_CHOICE_SELECT_POSITION, NULL, NULL, 1, 0, pos_str);
             if (player_target && *player_target)
                 strncpy(g->queue.pending.target_player_id, player_target,

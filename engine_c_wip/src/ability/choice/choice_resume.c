@@ -2226,23 +2226,9 @@ int rb_resolver_clear_choice_state_and_resume(RbAbilityResolver *self) {
     return 0;
 }
 
-/* Alias of clear_choice_state_and_resume (choice.rs:3446-3449): clear state
-    then resume pending actions. Kept as a separate symbol for callers that
-    mirror the Rust `…_and_resume2` dispatch site. */
-int rb_resolver_clear_choice_state_and_resume2(RbAbilityResolver *self) {
-    if (!self || !self->gs) return -1;
-    publish_selected_cards(self);
-    rb_resolver_clear_choice_state(self);
-    rb_drain_ability_queue(self->gs);
-    return 0;
-}
-
-/* mirror choice.rs:reschedule_pending_choice — re-store the pending choice so
-    the host sees an outstanding prompt after a handler consumed it mid-flight. */
-void rb_resolver_reschedule_pending_choice(GameState *g) {
-    if (!g) return;
-    rb_resolver_store_pending_choice(g);
-}
+/* TOMBSTONE (2026-12-29): rb_resolver_clear_choice_state_and_resume2 was an
+   exact duplicate alias of rb_resolver_clear_choice_state_and_resume with zero
+   callers; rb_resolver_reschedule_pending_choice was a trivial dead wrapper. */
 
 /* mirror choice.rs:execute_selected_cards_from_zone — validate + apply a
     zone-card selection through the move executor (filters, cost limits,
@@ -2278,55 +2264,10 @@ void rb_resolver_execute_selected_cards_from_zone(RbAbilityResolver *self, GameS
         self->sub_choice_created = 1;
 }
 
-/* mirror choice.rs:handle_select_cards_looked_at — delegate to the move-side
-    handler (owns pool removal, destination, discard-remaining). */
-void rb_resolver_handle_select_cards_looked_at(RbAbilityResolver *self, GameState *g,
-                                               const int *indices, int n_indices,
-                                               const char *destination, int discard_remaining) {
-    if (!self || !g) return;
-    int actor = self->actor >= 0 ? self->actor : choice_pending_seat(g, g->active);
-    rb_move_handle_select_cards_looked_at(g, actor, indices, n_indices,
-                                          destination, discard_remaining);
-}
-
-/* mirror draw.rs:move_non_selected_hand_to_deck_bottom — cards in the hand at
-    prompt time that were NOT selected return to the deck bottom. */
-void rb_resolver_move_non_selected_hand_to_deck_bottom(GameState *g, const char *target_player,
-                                                       const int *snapshot, int snapshot_n) {
-    if (!g || !snapshot) return;
-    int pl = 0;
-    if (target_player) {
-        if (rb_target_player_from_str(target_player) == RB_TARGET_OPPONENT) {
-            int own = choice_master_seat(g, g->active);
-            pl = own ^ 1;
-        }
-        else if (!strcmp(target_player, "player2")) pl = 1;
-    }
-    RbPlayer *P = &g->p[pl];
-    for (int i = 0; i < snapshot_n; i++) {
-        int cid = snapshot[i];
-        int found = -1;
-        for (int h = 0; h < P->hand.n; h++)
-            if (P->hand.cards[h] == cid) { found = h; break; }
-        if (found < 0) continue;
-        for (int k = found; k < P->hand.n - 1; k++) P->hand.cards[k] = P->hand.cards[k+1];
-        P->hand.n--;
-        if (P->deck.n < RB_MAX_ZONE) {
-            for (int d = P->deck.n; d > 0; d--) P->deck.cards[d] = P->deck.cards[d-1];
-            P->deck.cards[0] = cid;
-            P->deck.n++;
-        }
-    }
-}
-
-/* --- resolver source card id --- */
-int rb_resolver_source_card_id(const GameState *g) {
-    if (!g) return -1;
-    int cur = g->queue.cur;
-    if (cur >= 0 && cur < g->queue.n_entries && g->queue.entries[cur].card_id >= 0)
-        return g->queue.entries[cur].card_id;
-    return g->activating_card >= 0 ? g->activating_card : -1;
-}
+/* TOMBSTONE (2026-12-29): rb_resolver_handle_select_cards_looked_at,
+   rb_resolver_move_non_selected_hand_to_deck_bottom and
+   rb_resolver_source_card_id were declared-only dead wrappers; the live paths
+   call the move-side handlers directly. */
 
 /* --- resume_execution (choice.rs:58) --- */
 typedef struct RbExecutionContext { int kind; int step; char destination[32]; } RbExecutionContext;
@@ -2343,13 +2284,7 @@ int rb_resolver_resume_execution(RbAbilityResolver *self) {
     if (self->gs) rb_drain_ability_queue(self->gs);
     return 0;
 }
-int rb_resolver_resume_execution_with_ctx(RbAbilityResolver *self, void *ctx) {
-    if (!self) return -1;
-    if (ctx && ((RbExecutionContext *)ctx)->kind == 1 && !self->has_pending_choice && self->gs && !rb_has_pending_choice(self->gs)) {
-        self->execution_context = NULL;
-    }
-    return rb_resolver_resume_execution(self);
-}
+/* TOMBSTONE (2026-12-29): rb_resolver_resume_execution_with_ctx had zero callers. */
 /* Continuation enum mirrors Rust Continuation (choice.rs:22) */
 typedef enum { RB_CONT_IMMEDIATE=0, RB_CONT_DEFERRED_SELECT_CARD=1, RB_CONT_DEFERRED_OTHER=2 } RbContinuation;
 
@@ -2571,33 +2506,9 @@ int rb_resolver_finalize_choice(RbAbilityResolver *self) {
     }
     return 0;
 }
-int rb_resolver_finalize_choice_with_ctx(RbAbilityResolver *self, void *ctx) {
-    if (self) self->execution_context = ctx;
-    return rb_resolver_finalize_choice(self);
-}
-
-/* --- reveal_selected_looked_at (choice.rs:230) --- */
-void rb_resolver_reveal_selected_looked_at(GameState *g, const int *indices, int n_indices) {
-    if (!g || !indices || n_indices <= 0) return;
-    int source = rb_resolver_resume_host(g) >= 0 ? rb_resolver_resume_host(g) : rb_resolver_source_card_id(g);
-    int looked_owner = choice_pending_seat(g, 0);
-    for (int i = 0; i < n_indices; i++) {
-        int idx = indices[i];
-        /* Rust: idx < looked_at_cards.len(), then cid = looked_at[idx] */
-        int cid = -1;
-        if (idx >= 0) {
-            int pool[RB_MAX_ZONE]; int n = rb_looked_at_pool(g, looked_owner, pool, RB_MAX_ZONE);
-            if (idx < n) cid = pool[idx];
-        }
-        if (cid < 0) continue;
-        rb_revealed_push(g, cid, RB_REVEAL_ABILITY);
-        /* In Rust push_revealed_card also records source, owner, cause "ability" — mirrored via g->revealed_cards */
-        (void)source; (void)looked_owner;
-    }
-    if (g->n_revealed > 0) {
-        /* Rust logs [Turn N] P1 [[log_reveal_looked:n=X]] — C log via rule log if available */
-    }
-}
+/* TOMBSTONE (2026-12-29): rb_resolver_finalize_choice_with_ctx and
+   rb_resolver_reveal_selected_looked_at were declared-only dead wrappers
+   (the latter was an incomplete approximation that ignored reveal provenance). */
 
 /* ── 「そうした場合」 gate (Rust choice.rs:307-321 `consume_deferred_gate`) ──
    Rust arms `in_flight.deferred_conditional_gate` when a parent-CONDITIONAL

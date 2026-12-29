@@ -1518,15 +1518,9 @@ typedef enum {
     RB_ROUTE_CONDITIONAL_CHOICE
 } RbChoiceRoute;
 
-/* ── Full ChoiceRoute with all Rust variants (including Raw) ─────────── */
-typedef enum {
-    RB_ROUTEK_CHOICE      = 0,
-    RB_ROUTEK_CHOICE_STRING,
-    RB_ROUTEK_CHOICE_COST,
-    RB_ROUTEK_OPTIONAL_COST,
-    RB_ROUTEK_CHANGE_STATE,
-    RB_ROUTEK_RAW
-} RbChoiceRouteKind;
+/* TOMBSTONE (2026-12-29): the parallel RbChoiceRouteKind enum and its 5
+   conversion helpers were dead — RbChoiceRoute + RbResumeRoute are the two
+   live route representations. Do not reintroduce a third route enum. */
 
 /* ── StageSelectIntent (mirrors engine/src/ability/types.rs::StageSelectIntent) */
 typedef enum {

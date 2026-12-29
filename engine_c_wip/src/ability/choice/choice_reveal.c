@@ -582,63 +582,9 @@ void rb_resolver_handle_success_live_zone_selection(RbAbilityResolver *self, Gam
     rb_resolver_clear_choice_state_and_resume(self);
 }
 
-/* ── handle_entry_cost_reveal (choice.rs:1651) — faithful: reveal hand card for cost, handle filtered_indices, any_number ── */
-void rb_resolver_handle_entry_cost_reveal(RbAbilityResolver *self, GameState *g, const char *selected) {
-    if (!g) { rb_resolver_clear_choice_state_and_resume(self); return; }
-    int actor = choice_pending_seat(g, g->active);
-    int idx = selected ? atoi(selected) : -1;
-    int cur = g->queue.cur;
-    int cost_count = g->queue.pending.count;
-    int is_any = (cost_count==0 && g->queue.pending.allow_skip);
-    int ids[RB_MAX_ZONE];
-    int n = rb_zone_cards(g, actor, "hand", ids, RB_MAX_ZONE);
-    if (idx >=0 && idx < n) {
-        int cid = ids[idx];
-        rb_revealed_push(g, cid, RB_REVEAL_COST);
-        if (self->n_selected_cards < RB_MAX_RECENTLY_MOVED) self->selected_cards[self->n_selected_cards++] = cid;
-        /* cost reveal also counts toward cost tracking */
-        if (cur>=0) g->queue.entries[cur].optional_cost_result=1;
-        if (is_any && g->n_revealed < n) {
-            /* any_number re-prompt for reveal */
-#ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
-            if (!ch_heap) return;
-#define ch (*ch_heap)
-#else
-            RbChoice ch;
-#endif
-            memset(&ch,0,sizeof(ch));
-            ch.kind=RB_CHOICE_SELECT_CARD; strncpy(ch.zone,"hand",sizeof(ch.zone)-1);
-            ch.count=0; ch.allow_skip=1; strncpy(ch.target,"reveal",sizeof(ch.target)-1);
-            ch.actor=actor;
-            g->queue.pending=ch; g->queue.has_pending=1; return;
-#ifdef RB_PROFILE_TIGHT
-#undef ch
-#endif
-        }
-        if (!is_any && self->n_selected_cards < cost_count) {
-            int rem = cost_count - self->n_selected_cards;
-#ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_VAR(RbChoice, ch2_heap);
-            if (!ch2_heap) return;
-#define ch (*ch2_heap)
-#else
-            RbChoice ch;
-#endif
-            memset(&ch,0,sizeof(ch));
-            ch.kind=RB_CHOICE_SELECT_CARD; strncpy(ch.zone,"hand",sizeof(ch.zone)-1);
-            ch.count=rem; ch.allow_skip=0; strncpy(ch.target,"reveal",sizeof(ch.target)-1);
-            ch.actor=actor;
-            g->queue.pending=ch; g->queue.has_pending=1; return;
-#ifdef RB_PROFILE_TIGHT
-#undef ch
-#endif
-        }
-    } else if (idx < 0 && g->queue.pending.allow_skip) {
-        if (cur>=0) g->queue.entries[cur].optional_cost_result=0;
-    }
-    rb_resolver_clear_choice_state_and_resume(self);
-}
+/* TOMBSTONE (2026-12-29): rb_resolver_handle_entry_cost_reveal was a declared-only
+   approximation with zero callers; the live reveal-cost path is
+   rb_resolver_handle_reveal_selection (step14 Rust select_card.rs epilogue). */
 
 /* ── handle_looked_at_selection (choice.rs:1749) — faithful: select from looked_at pool, handle is_select_action, any_number ── */
 /* Q86 / Q122 (select_card.rs:1136-1149): once the taken cards leave the

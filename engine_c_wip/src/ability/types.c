@@ -680,57 +680,10 @@ void rb_choice_result_free(RbChoiceResult *r) {
 
 const char *RB_PAY_SKIP_TARGET = "pay_optional_cost:skip_optional_cost";
 
-const char *rb_choice_route_to_str(RbChoiceRouteKind r) {
-    switch (r) {
-    case RB_ROUTEK_CHOICE:        return "choice";
-    case RB_ROUTEK_CHOICE_STRING: return "choice_string";
-    case RB_ROUTEK_CHOICE_COST:   return "choice_cost";
-    case RB_ROUTEK_OPTIONAL_COST: return "optional_cost";
-    case RB_ROUTEK_CHANGE_STATE:  return "change_state";
-    case RB_ROUTEK_RAW:           return "raw";
-    }
-    return "choice";
-}
+/* TOMBSTONE (2026-12-29): parallel RbChoiceRouteKind enum + converters had zero callers. */
 
-int rb_choice_route_from_str(const char *s, RbChoiceRouteKind *out) {
-    if (!s || !out) return 0;
-    if (!strcmp(s, "choice"))        { *out = RB_ROUTEK_CHOICE; return 1; }
-    if (!strcmp(s, "choice_string")) { *out = RB_ROUTEK_CHOICE_STRING; return 1; }
-    if (!strcmp(s, "choice_cost"))   { *out = RB_ROUTEK_CHOICE_COST; return 1; }
-    if (!strcmp(s, "optional_cost")) { *out = RB_ROUTEK_OPTIONAL_COST; return 1; }
-    if (!strcmp(s, "change_state"))  { *out = RB_ROUTEK_CHANGE_STATE; return 1; }
-    return 0;
-}
 
-RbChoiceRouteKind rb_choice_route_new(const char *s) {
-    RbChoiceRouteKind k = RB_ROUTEK_CHOICE;
-    if (rb_choice_route_from_str(s, &k)) return k;
-    return RB_ROUTEK_RAW;
-}
 
-RbChoiceRoute rb_choice_route_from_kind(RbChoiceRouteKind k) {
-    switch (k) {
-    case RB_ROUTEK_CHOICE:        return RB_ROUTE_NONE;
-    case RB_ROUTEK_CHOICE_COST:   return RB_ROUTE_CHOICE_COST;
-    case RB_ROUTEK_OPTIONAL_COST: return RB_ROUTE_OPTIONAL_COST;
-    case RB_ROUTEK_CHANGE_STATE:  return RB_ROUTE_CONDITIONAL_CHOICE;
-    case RB_ROUTEK_CHOICE_STRING: return RB_ROUTE_CONDITIONAL_CHOICE;
-    case RB_ROUTEK_RAW:           return RB_ROUTE_NONE;
-    }
-    return RB_ROUTE_NONE;
-}
-
-RbChoiceRouteKind rb_choice_route_kind_from_header(RbChoiceRoute r) {
-    switch (r) {
-    case RB_ROUTE_OPTIONAL_COST:       return RB_ROUTEK_OPTIONAL_COST;
-    case RB_ROUTE_CHOICE_COST:         return RB_ROUTEK_CHOICE_COST;
-    case RB_ROUTE_SELECT_CARDS:        return RB_ROUTEK_CHOICE;
-    case RB_ROUTE_SELECT_TARGET:       return RB_ROUTEK_CHOICE;
-    case RB_ROUTE_CONDITIONAL_CHOICE:  return RB_ROUTEK_CHOICE_STRING;
-    case RB_ROUTE_NONE:                return RB_ROUTEK_CHOICE;
-    }
-    return RB_ROUTEK_CHOICE;
-}
 
 /* ── Repeat prompt (types.rs:39-48) ─────────────────────────────────── */
 

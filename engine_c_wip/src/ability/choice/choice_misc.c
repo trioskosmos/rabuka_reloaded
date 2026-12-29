@@ -6,83 +6,9 @@
 
 #include "choice_internal.h"
 
-/* ── handle_energy_zone_selection (engine/src/ability/effects/move/mod.rs:3349) ── */
-void rb_resolver_handle_energy_zone_selection(GameState *g, int actor, const int *indices, int n_indices, const char *destination) {
-    if (!g || !indices || n_indices <= 0) return;
-    RbPlayer *P = &g->p[actor];
-    int removed[RB_MAX_ZONE];
-    int n_removed = 0;
-    for (int i = n_indices - 1; i >= 0 && n_removed < RB_MAX_ZONE; i--) {
-        int idx = indices[i];
-        if (idx >= 0 && idx < P->energy.n) {
-            removed[n_removed++] = P->energy.cards[idx];
-        }
-    }
-    if (destination && !strcmp(destination, "under_member")) {
-        if (n_removed == 0) {
-            rb_queue_take_pending_actions(g);
-            if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
-                g->queue.entries[g->queue.cur].optional_cost_result = 0;
-        } else {
-            int activating_pos = -1;
-            if (rb_resolver_resume_host(g) >= 0) {
-                for (int i = 0; i < RB_STAGE_SIZE; i++) {
-                    if (P->stage[i] == rb_resolver_resume_host(g)) { activating_pos = i; break; }
-                }
-            }
-            int target_index = -1;
-            if (activating_pos >= 0 && P->stage[activating_pos] >= 0) {
-                target_index = activating_pos;
-            } else if (P->stage[1] >= 0) {
-                target_index = 1;
-            } else if (P->stage[0] >= 0) {
-                target_index = 0;
-            } else if (P->stage[2] >= 0) {
-                target_index = 2;
-            }
-            if (target_index >= 0 && P->stage[target_index] >= 0) {
-                for (int i = 0; i < n_removed; i++) {
-                    rb_stage_place_under_card(P, target_index, removed[i]);
-                    rb_mods_clear_card(&g->mods, removed[i]);
-                    /* move/mod.rs:3475 — the only push_movement_event in
-                       handle_energy_zone_selection, and it names both zones:
-                       "energy_zone" -> "under_member". Spelled out here because
-                       RB_ZONEID_STAGE == 0, so a bare 0,0 would be read as a
-                       stage->stage area move by the choke point's hook
-                       (modifiers.c:417-420) and spuriously set
-                       position_change_occurred_this_turn and arm the
-                       opponent-cause watchers. */
-                    rb_record_card_movement(g, removed[i], RB_ZONEID_ENERGY_ZONE,
-                                            RB_ZONEID_UNDER_MEMBER, 0, 0);
-                }
-            } else {
-                for (int i = 0; i < n_removed; i++) {
-                    if (P->energy_deck.n < RB_MAX_DECK)
-                        P->energy_deck.cards[P->energy_deck.n++] = removed[i];
-                }
-            }
-        }
-    } else if (destination) {
-        /* Arbitrary destination (hand / deck / discard / ...). The source is the
-           energy zone, so the from-zone is never RB_ZONEID_STAGE and this pair
-           can never be mistaken for the stage->stage area move the choke point
-           keys on. rb_zone_id_from_str mirrors Rust's ZoneId::from_str: an
-           unrecognised wire name yields RB_ZONEID_UNKNOWN, which is Rust's own
-           alias-drift value (modifiers.rs:1492-1502) and is likewise not a
-           stage zone. */
-        int dest_zone = rb_zone_id_from_str(destination);
-        for (int i = 0; i < n_removed; i++) {
-            rb_place_card_in_zone(g, actor, removed[i], destination, -1);
-            rb_mods_clear_card(&g->mods, removed[i]);
-            rb_record_card_movement(g, removed[i], RB_ZONEID_ENERGY_ZONE, dest_zone, 0, 0);
-        }
-    } else {
-        for (int i = 0; i < n_removed; i++) {
-            rb_mods_clear_card(&g->mods, removed[i]);
-            rb_set_orientation(g, removed[i], "wait");
-        }
-    }
-}
+/* TOMBSTONE (2026-12-29): rb_resolver_handle_energy_zone_selection was a
+   declared-only duplicate of the shared energy-zone move executor and had
+   zero callers across src/, tools/ and tests/. Deleted with its prototype. */
 
 /* rb_resolver_handle_select_position used to live here as a SECOND copy of
    handle_select_position (mod.rs:2372-2426). Rust has exactly one
@@ -513,61 +439,8 @@ int rb_choice_send_to_dst(GameState *g, int pl, int cid, const char *dst) {
     return rb_place_card_in_zone(g, pl, cid, dst, vac);
 }
 
-void rb_resolver_build_reprompt(RbAbilityResolver *self, GameState *g) {
-    if (!self || !g) return;
-    self->has_pending_reprompt = 1;
-    self->has_pending_reprompt_choice = 1;
-    memset(&g->queue.pending, 0, sizeof(g->queue.pending));
-    g->queue.pending.kind = RB_CHOICE_SELECT_CARD;
-    g->queue.pending.count = 1;
-    g->queue.pending.allow_skip = 1;
-    g->queue.pending.actor = self->actor;
-    g->queue.has_pending = 1;
-}
-int rb_resolver_build_reprompt_full(RbAbilityResolver *self, GameState *g, const RbSelectionContext *ctx,
-                                     const char *zone, int count, const char *en, const char *ja,
-                                     int allow_skip, const int *filtered, int n_filtered,
-                                     const char *tpid, int cost_total, const char *cost_total_op) {
-    if (!self || !g) return -1;
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
-    if (!ch_heap) return -1;
-#define ch (*ch_heap)
-#else
-    RbChoice ch;
-#endif
-    memset(&ch,0,sizeof(ch));
-    ch.kind=RB_CHOICE_SELECT_CARD;
-    strncpy(ch.zone, zone?zone:"hand", sizeof(ch.zone)-1);
-    ch.count=count; ch.allow_skip=allow_skip;
-    if (en) strncpy(ch.description,en,sizeof(ch.description)-1);
-    if (tpid) strncpy(ch.target,tpid,sizeof(ch.target)-1);
-    /* W1 (-Waddress). `ctx->card_type` is `char card_type[32]`, so `ctx->card_type`
-       in a boolean context is `char *` and the old `if (ctx && ctx->card_type)`
-       could NEVER be false -- it was a null check written where an
-       `is_some()` was meant. Rust's twin is `SelectionContext::card_type:
-       Option<String>` (choice.rs:34) fed straight into
-       `ChoiceBuilder::card_type(Option<String>)` (types.rs:479, :97) by
-       `build_reprompt` (choice.rs:1188), so the guard is `card_type.is_some()`.
-       The C's `RbSelectionContext` has no `has_card_type` flag, so `None` is not
-       representable and `[0]` is the faithful test -- and it is the test the very
-       NEXT line already uses for `group` (also `Option<String>` in Rust, also a
-       bare `char[32]` here). Behaviour is provably unchanged either way: `ch` was
-       memset at :1077, so `strncpy` of an empty string re-writes the NUL that is
-       already there. The check is kept, not deleted, because it is the only thing
-       standing between a future `ctx->card_type` and an unconditional copy. */
-    if (ctx && ctx->card_type[0]) strncpy(ch.card_type,ctx->card_type,sizeof(ch.card_type)-1);
-    if (ctx && ctx->group[0]) strncpy(ch.filter_group,ctx->group,sizeof(ch.filter_group)-1);
-    (void)ja; (void)filtered; (void)n_filtered; (void)cost_total; (void)cost_total_op;
-    ch.route=RB_ROUTE_SELECT_CARDS;
-    ch.actor=self->actor;
-    g->queue.pending=ch; g->queue.has_pending=1;
-    self->has_pending_reprompt=1; self->has_pending_reprompt_choice=1;
-    return 0;
-#ifdef RB_PROFILE_TIGHT
-#undef ch
-#endif
-}
+/* TOMBSTONE (2026-12-29): rb_resolver_build_reprompt{,_full} were superseded by
+   the live reprompt producer in choice_resume.c and had zero callers. */
 
 /* ── handle_draw_any_number (choice.rs:2585) — faithful: draw_n for any_number with validation ── */
 void rb_resolver_handle_draw_any_number(GameState *g, const char *selected) {

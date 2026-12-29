@@ -582,15 +582,7 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
     return 0;
 }
 
-void rb_resolver_apply_effect_modification(RbAbilityResolver *self, GameState *g,
-                                            void (*modifier)(AbilityEffect *)) {
-    if (!self || !g) return;
-    rb_resolver_clear_choice_state(self);
-    if (rb_resolver_resume_eff(g) && modifier) {
-        modifier(rb_resolver_resume_eff(g));
-    }
-    rb_resolver_resume_pending_actions(self);
-}
+/* TOMBSTONE (2026-12-29): rb_resolver_apply_effect_modification had zero callers. */
 
 /* ── handle_primary_alternative (choice.rs:2966) — faithful: conditional_alternative branch selection with condition evaluation ── */
 void rb_resolver_handle_primary_alternative(RbAbilityResolver *self, GameState *g, const char *selected) {
@@ -623,47 +615,9 @@ void rb_resolver_handle_primary_alternative(RbAbilityResolver *self, GameState *
     rb_resolver_clear_choice_state_and_resume(self);
 }
 
-/* ── handle_position_destination (choice.rs:2988) — faithful: position_change with destination validation and formation plan ── */
-void rb_resolver_handle_position_destination(RbAbilityResolver *self, GameState *g, const char *selected) {
-    if (!g) { rb_resolver_clear_choice_state_and_resume(self); return; }
-    int actor = (self->actor == 0 || self->actor == 1) ? self->actor
-                                                       : choice_pending_seat(g, choice_master_seat(g, g->active));
-    int idx = selected ? atoi(selected) : -1;
-    /* validate destination area 0..2 */
-    if (idx < 0 || idx >= RB_STAGE_SIZE) {
-        /* invalid destination: skip */
-#ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_VAR(RbAbilityResolver, tmp_heap);
-        if (tmp_heap) { tmp_heap->gs = g; rb_resolver_clear_choice_state(tmp_heap); }
-#else
-        RbAbilityResolver tmp; memset(&tmp,0,sizeof(tmp)); tmp.gs=g;
-        rb_resolver_clear_choice_state(&tmp);
-#endif
-        rb_drain_ability_queue(g);
-        return;
-    }
-    /* apply via resume_position_change which handles baton/formation logic */
-    if (rb_resolver_resume_eff(g)) {
-        /* record formation plan for sequential position changes */
-        if (self->n_formation_plan < RB_STAGE_SIZE) self->formation_plan[self->n_formation_plan++] = idx;
-        rb_resume_position_change(g, actor, rb_resolver_resume_eff(g), rb_resolver_resume_host(g), idx);
-        /* if more position changes remain, keep pending */
-        if (g->queue.has_pending) return;
-    } else {
-        /* The parked effect is gone: rb_resume_with_choice_indices_internal
-           NULLs queue.resume_eff (choice.c:3297) BEFORE dispatching the answer,
-           so the `if` above is false on EVERY prompt that arrives here, and the
-           move was skipped while the prompt was re-raised. Rust has no such
-           dead branch — choice.rs:2710-2717 sends this answer to
-           handle_position_change_choice, which resolves it through
-           execute_position_change_with_destination. Fall back to the same
-           move, with the resolver's host standing in for
-           `session.activating_card_id` (position.rs:1074-1079). */
-        if (self->n_formation_plan < RB_STAGE_SIZE) self->formation_plan[self->n_formation_plan++] = idx;
-        choice_apply_position_destination(g, actor, rb_resolver_resume_host(g), idx);
-    }
-    rb_resolver_clear_choice_state_and_resume(self);
-}
+/* TOMBSTONE (2026-12-29): rb_resolver_handle_position_destination had zero
+   callers; the live position-destination route goes through
+   choice_apply_position_destination / rb_resume_position_change. */
 
 /* ── handle_double_baton_touch (choice.rs / position.rs:573) ──
    Faithful standalone double-baton answer: the choice option is one of the
@@ -995,44 +949,9 @@ void rb_resolver_handle_choice_condition(RbAbilityResolver *self, GameState *g, 
     rb_resolver_clear_choice_state_and_resume(self);
 }
 
-/* ── handle_heart_selection (choice.rs:3354) — faithful: multi-color heart selection with count validation ── */
-void rb_resolver_handle_heart_selection(RbAbilityResolver *self, GameState *g, int count,
-                                         const char *const *colors, int n_colors) {
-    if (!g) { rb_resolver_clear_choice_state_and_resume(self); return; }
-    if (count <=0) count = n_colors;
-    int to_apply = count < n_colors ? count : n_colors;
-    for (int i=0;i<to_apply;i++) {
-        if (colors[i]) {
-            int col = (int)rb_parse_heart_color(colors[i]);
-            g->queue.selected_heart_color = col;
-            if (self->n_selected_cards < RB_MAX_RECENTLY_MOVED) self->selected_cards[self->n_selected_cards++] = col;
-            /* record each color as heart modifier for later gain_resource */
-            if (i==0) continue; /* first is primary */
-        }
-    }
-    /* if more colors remain and re-prompt needed (count > applied), set pending */
-    if (to_apply < count) {
-        int rem = count - to_apply;
-        int answerer = choice_pending_seat(g, choice_master_seat(g, g->active));
-#ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
-        if (!ch_heap) return;
-#define ch (*ch_heap)
-#else
-        RbChoice ch;
-#endif
-        memset(&ch,0,sizeof(ch));
-        ch.kind=RB_CHOICE_SELECT_HEART_COLOR; ch.count=rem; ch.allow_skip=0;
-        for(int i=to_apply;i<n_colors && i<8;i++) strncpy(ch.heart_options[i-to_apply], colors[i], sizeof(ch.heart_options[0])-1);
-        ch.n_heart_options = n_colors - to_apply;
-        ch.actor = answerer;
-        g->queue.pending=ch; g->queue.has_pending=1; return;
-#ifdef RB_PROFILE_TIGHT
-#undef ch
-#endif
-    }
-    rb_resolver_clear_choice_state_and_resume(self);
-}
+/* TOMBSTONE (2026-12-29): rb_resolver_handle_heart_selection was a declared-only
+   approximation with zero callers; heart-color answers go through the live
+   RB_CR_HEART_COLOR dispatch in choice_resume.c. */
 
 int rb_has_pending_choice(const GameState *g) { return g ? g->queue.has_pending : 0; }
 const RbChoice *rb_get_pending_choice(const GameState *g) {
