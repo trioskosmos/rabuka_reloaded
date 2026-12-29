@@ -1071,6 +1071,76 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
         } else if (!strcmp(tok[0], "TE") && nt >= 2) {
             import_te_line(g, tok[1], st);
             te_seen = 1;
+        } else if (!strcmp(tok[0], "ME") && nt >= 3) {
+            /* Turn-wide typed movement log + batch_start (Rust turn_movements). */
+            int bstart = atoi(tok[1]);
+            g->n_turn_movements = 0;
+            g->n_batch_movements = 0;
+            g->n_turn_area_movements = 0;
+            g->last_energy_placed_by_effect = 0;
+            g->last_energy_placed_by_player = -1;
+            char mbuf[TR2_LINE];
+            snprintf(mbuf, sizeof mbuf, "%s", tok[2]);
+            char *row = mbuf;
+            int idx = 0;
+            while (row && *row) {
+                char *comma = strchr(row, ',');
+                if (comma) *comma = 0;
+                char *p1 = strchr(row, ':');
+                char *p2 = p1 ? strchr(p1 + 1, ':') : NULL;
+                char *p3 = p2 ? strchr(p2 + 1, ':') : NULL;
+                char *p4 = p3 ? strchr(p3 + 1, ':') : NULL;
+                char *p5 = p4 ? strchr(p4 + 1, ':') : NULL;
+                if (p1 && p2 && p3 && p4 && p5) {
+                    *p1 = *p2 = *p3 = *p4 = *p5 = 0;
+                    int rid = atoi(row);
+                    int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
+                    int fz = (int)rb_zone_id_from_str(p1 + 1);
+                    int tz = (int)rb_zone_id_from_str(p2 + 1);
+                    int crid = atoi(p3 + 1);
+                    int ccid = (crid >= 0 && crid < TR2_MAX_RUST_ID) ? c_of_rust[crid] : -1;
+                    int cpl = atoi(p4 + 1);
+                    int eff = atoi(p5 + 1);
+                    if (cid >= 0 && cid < RB_MAX_CARD_IDS) {
+                        RbBatchMovement ev;
+                        memset(&ev, 0, sizeof ev);
+                        ev.moved_card_id = cid;
+                        ev.source_zone = fz;
+                        ev.dest_zone = tz;
+                        ev.cause_player_id = cpl;
+                        ev.cause_card_id = ccid;
+                        ev.effect_only = eff;
+                        if (g->n_turn_movements < RB_MAX_TURN_MOVEMENTS)
+                            g->turn_movements[g->n_turn_movements++] = ev;
+                        if (fz == RB_ZONEID_STAGE && tz == RB_ZONEID_STAGE) {
+                            if (g->n_turn_area_movements < RB_MAX_RECENTLY_MOVED)
+                                g->turn_area_movements[g->n_turn_area_movements++] = ev;
+                            g->position_change_occurred_this_turn = 1;
+                        }
+                        if (idx >= bstart) {
+                            if (g->n_batch_movements < (int)(sizeof(g->batch_movements) / sizeof(g->batch_movements[0])))
+                                g->batch_movements[g->n_batch_movements++] = ev;
+                            if ((tz == RB_ZONEID_ENERGY || tz == RB_ZONEID_UNDER_MEMBER) && eff) {
+                                g->last_energy_placed_by_effect = 1;
+                                g->last_energy_placed_by_player = cpl;
+                            }
+                            if (fz == RB_ZONEID_STAGE && tz == RB_ZONEID_STAGE && eff) {
+                                rb_fire_opponent_cause_watchers_for_move(g, cid, cpl);
+                            }
+                        }
+                    }
+                }
+                idx++;
+                row = comma ? comma + 1 : NULL;
+            }
+        } else if (!strcmp(tok[0], "SH") && nt >= 3) {
+            int pl = atoi(tok[1]) - 1;
+            if (pl == 0 || pl == 1) {
+                int hv[8] = {0};
+                int nh = parse_int_csv(tok[2], hv, 8);
+                for (int c = 0; c < 8; c++) g->stage_hearts[pl][c] = (c < nh) ? hv[c] : 0;
+                g->stage_hearts_valid[pl] = 1;
+            }
         }
     }
     for (int k = 0; k < n_heart_imp; k++) {
@@ -1141,7 +1211,8 @@ static void normalize_line(const char *src, char *dst, size_t cap, int drop_pd) 
         !strncmp(src, "RV ", 3) || !strncmp(src, "SU ", 3) ||
         !strncmp(src, "RC ", 3) || !strncmp(src, "WI ", 3) ||
         !strncmp(src, "AI ", 3) || !strncmp(src, "SN ", 3) ||
-        !strncmp(src, "TE ", 3)) { dst[0] = 0; return; }
+        !strncmp(src, "TE ", 3) || !strncmp(src, "ME ", 3) ||
+        !strncmp(src, "SH ", 3)) { dst[0] = 0; return; }
     if (drop_pd && (!strncmp(src, "PD", 2) || !strncmp(src, "PF", 2))) { dst[0] = 0; return; }
     size_t w = 0;
     int is_zone = (!strncmp(src, "Z ", 2) || !strncmp(src, "ST ", 3) ||
@@ -1667,6 +1738,25 @@ static void exec_a(TestGame *tg, const char *line, int *handled) {
                                      ? c_of_rust[ac_rid] : -1;
         }
         rb_process_pending_auto_abilities_for_player(g, seat);
+    } else if (!strcmp(tok[1], "scan_auto")) {
+        if (nt < 3) { *handled = 0; return; }
+        int seat = atoi(tok[2]);
+        rb_trigger_auto_abilities_for_player(g, seat);
+    } else if (!strcmp(tok[1], "scan_live_start")) {
+        if (nt < 3) { *handled = 0; return; }
+        int seat = atoi(tok[2]);
+        rb_trigger_live_start(g, seat);
+    } else if (!strcmp(tok[1], "scan_live_success")) {
+        if (nt < 3) { *handled = 0; return; }
+        int seat = atoi(tok[2]);
+        rb_trigger_live_success(g, seat);
+    } else if (!strcmp(tok[1], "check_timing")) {
+        rb_check_timing(g);
+    } else if (!strcmp(tok[1], "move_live_success")) {
+        if (nt < 4) { *handled = 0; return; }
+        g->p1_live_won = atoi(tok[2]) != 0;
+        g->p2_live_won = atoi(tok[3]) != 0;
+        rb_move_live_to_success_and_handle_wins(g);
     } else if (!strcmp(tok[1], "drain")) {
         /* Mirror Rust drain_auto_ability_choices: while SelectAutoAbility,
          * answer Skip. */

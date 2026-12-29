@@ -1427,6 +1427,17 @@ int rb_place_card_in_zone(GameState *g, int pl, int card_id, const char *zone,
                      card_id, zone, pl);
         return 0;
     }
+    /* Rule 7.2 (util/utility.rs:353-398): only energy cards may enter the
+       Energy Zone. Non-energy cards routed to energy/energy_zone go to the
+       waitroom and return 0. */
+    if (zone && (!strcmp(zone, "energy") || !strcmp(zone, "energy_zone")) &&
+        !rb_card_is_energy(card_id)) {
+        RbPlayer *PP = &g->p[pl];
+        if (PP->discard.n < RB_MAX_ZONE) PP->discard.cards[PP->discard.n++] = card_id;
+        RB_DEBUG_LOG("[PLACE] card=%d dest=%s pl=%d non-energy refused -> waitroom\n",
+                     card_id, zone, pl);
+        return 0;
+    }
     if (rb_trace_card_id() == card_id)
         fprintf(stderr, "[TRACE_CARD] place_in_zone cid=%d pl=%d zone='%s'\n",
                 card_id, pl, zone ? zone : "-");

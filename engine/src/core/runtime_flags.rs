@@ -411,6 +411,103 @@ pub fn trace_direct_main_action_enter(
     Some(DirectMainActionGuard { state })
 }
 
+/// Emit `A resume <card_id_or_-> <indices_csv_or_->` around a direct
+/// `TurnEngine::resume_with_choice` call (closes mid-prompt SYNC PARTIALs).
+#[inline]
+#[cfg(not(feature = "no_std"))]
+pub fn trace_direct_resume_enter(
+    state: &crate::core::game_state::GameState,
+    card_id: Option<i16>,
+    card_indices: Option<&[usize]>,
+) -> Option<DirectMainActionGuard> {
+    if !TRACE_DIRECT_ENTER_HOOK.with(|h| h.borrow().is_some()) {
+        return None;
+    }
+    let sel = card_id.map_or_else(|| "-".to_string(), |v| v.to_string());
+    let csv = match card_indices {
+        Some(ix) if !ix.is_empty() => ix.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(","),
+        _ => "-".to_string(),
+    };
+    let op = format!("resume {} {}", sel, csv);
+    trace_direct_enter(state, &op);
+    Some(DirectMainActionGuard { state })
+}
+
+/// Emit `A move_live_success <p1_won> <p2_won>` around a direct
+/// `TurnEngine::move_live_to_success_and_handle_wins` call.
+#[inline]
+#[cfg(not(feature = "no_std"))]
+pub fn trace_direct_move_live_success_enter(
+    state: &crate::core::game_state::GameState,
+    player1_won: bool,
+    player2_won: bool,
+) -> Option<DirectMainActionGuard> {
+    if !TRACE_DIRECT_ENTER_HOOK.with(|h| h.borrow().is_some()) {
+        return None;
+    }
+    let op = format!("move_live_success {} {}", player1_won as u8, player2_won as u8);
+    trace_direct_enter(state, &op);
+    Some(DirectMainActionGuard { state })
+}
+
+#[cfg(feature = "no_std")]
+#[inline]
+pub fn trace_direct_resume_enter(
+    _state: &crate::core::game_state::GameState,
+    _card_id: Option<i16>,
+    _card_indices: Option<&[usize]>,
+) -> Option<DirectMainActionGuard> {
+    None
+}
+
+#[cfg(feature = "no_std")]
+#[inline]
+pub fn trace_direct_move_live_success_enter(
+    _state: &crate::core::game_state::GameState,
+    _player1_won: bool,
+    _player2_won: bool,
+) -> Option<DirectMainActionGuard> {
+    None
+}
+
+/// Emit `A <op_name> [<seat>]` around a direct trigger-scan or check_timing
+/// call (closes PARTIAL prompt-blocked traces and SETUP_ONLY direct-scan tests).
+/// Suppressed outside trace mode or while another engine action is in flight.
+#[inline]
+#[cfg(not(feature = "no_std"))]
+pub fn trace_direct_scan_enter(
+    state: &crate::core::game_state::GameState,
+    op_name: &str,
+    player_id: Option<&str>,
+) -> Option<DirectMainActionGuard> {
+    if !TRACE_DIRECT_ENTER_HOOK.with(|h| h.borrow().is_some()) {
+        return None;
+    }
+    let op = match player_id {
+        Some(pid) => {
+            let seat = if pid == state.player2.id || pid == "p2" || pid == "player2" {
+                1
+            } else {
+                0
+            };
+            format!("{} {}", op_name, seat)
+        }
+        None => op_name.to_string(),
+    };
+    trace_direct_enter(state, &op);
+    Some(DirectMainActionGuard { state })
+}
+
+#[cfg(feature = "no_std")]
+#[inline]
+pub fn trace_direct_scan_enter(
+    _state: &crate::core::game_state::GameState,
+    _op_name: &str,
+    _player_id: Option<&str>,
+) -> Option<DirectMainActionGuard> {
+    None
+}
+
 #[cfg(feature = "no_std")]
 #[inline]
 pub fn trace_direct_main_action_enter(

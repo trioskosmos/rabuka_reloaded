@@ -2066,11 +2066,14 @@ static int place_energy_deck_under_member(GameState *g, int who,
     return 1;
 }
 
-static int h_place_energy_under_member(GameState *g, int actor, const AbilityEffect *e){
+static int h_place_energy_under_member_impl(GameState *g, int actor,
+                                            const AbilityEffect *e,
+                                            int force_non_optional){
     if (rb_debug_enabled("RB_STATE_DEBUG"))
-        RB_DEBUG_LOG( "[PLACE_UNDER] h_place src='%s' dst='%s' target='%s' count=%d\n",
+        RB_DEBUG_LOG( "[PLACE_UNDER] h_place src='%s' dst='%s' target='%s' count=%d force_non_opt=%d\n",
                 rb_effect_source_str(e) ? rb_effect_source_str(e) : "-", rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "-",
-                e->target ? e->target : "-", e->count);
+                e->target ? e->target : "-", e->count, force_non_optional);
+    int is_opt = !force_non_optional && (e->is_optional || rbe_optional_bool(e));
     int count = e->count>0 ? e->count : 1;
     /* rb_effect_count is the shared dynamic-count reader (Rust
        dynamic_count_any().map(resolve).unwrap_or(count)): the dynamic fields
@@ -2151,7 +2154,7 @@ static int h_place_energy_under_member(GameState *g, int actor, const AbilityEff
     }
     /* energy_deck → under_member */
     if(source && !strcmp(source,"energy_deck")){
-        if(e->is_optional || rbe_optional_bool(e)){
+        if(is_opt){
             rb_emit_choice(g,who,RB_CHOICE_SELECT_TARGET,NULL,NULL,1,1,"pay_optional_cost");
     rb_queue_pause_for_choice(g, &g->queue.pending);
             rb_choice_set_route(&g->queue.pending, RB_ROUTE_OPTIONAL_COST);
@@ -2175,7 +2178,7 @@ static int h_place_energy_under_member(GameState *g, int actor, const AbilityEff
         int need = any_number ? 0 : count;
         rb_emit_choice(g,who,RB_CHOICE_SELECT_CARD,"under_member",
                        e->card_type_field[0] ? e->card_type_field : NULL,need,
-                       e->is_optional?1:0,"under_member");
+                       is_opt?1:0,"under_member");
         /* rb_emit_choice floors count to 1 (choice.c:6120), but Rust keeps 0
            for an any_number Choice -- and stage_discard.rs:126 keys the
            any-number re-prompt on ctx.count == 0. Without this the awakening
@@ -2200,7 +2203,7 @@ static int h_place_energy_under_member(GameState *g, int actor, const AbilityEff
            prompt whenever the member had just debuted into the VACATED area
            -- parity_cce_gaps i1/i2/i4. */
         rb_emit_choice(g,who,RB_CHOICE_SELECT_CARD,"energy","energy_card",
-                       count,e->is_optional?1:0,"under_member");
+                       count,is_opt?1:0,"under_member");
         /* Carry multiple_targets to the answer: the distribution rule
            (handlers.rs:1368-1385) reads the effect, which the resolver has
            already released by then. */
@@ -3688,62 +3691,14 @@ int rb_execute_misc_effect_ex(GameState *g, int actor, const RbPlayer *self,
    Rule 5.10.1: an energy card placed under a member moves into that member's
    area and is stacked there (4.5.5); Rule 4.9.3: several cards leave the
    energy deck one at a time, as the loops below do. */
+static int h_place_energy_under_member(GameState *g, int actor, const AbilityEffect *e){
+    return h_place_energy_under_member_impl(g, actor, e, 0);
+}
+
 int rb_effect_place_energy_under_member_non_optional(GameState *g, int actor,
                                                       const AbilityEffect *e){
     if(!g||!e) return 0;
-    if (rb_debug_enabled("RB_STATE_DEBUG"))
-        RB_DEBUG_LOG( "[PLACE_UNDER] non_optional src='%s' dst='%s' target='%s' count=%d\n",
-                rb_effect_source_str(e) ? rb_effect_source_str(e) : "-", rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "-",
-                e->target ? e->target : "-", e->count);
-    RbPlayer *P=&g->p[actor];
-    int area=1;
-    const char *dest=rb_effect_dest_str(e) && *rb_effect_dest_str(e) ? rb_effect_dest_str(e) : e->target;
-    if(dest && *dest) area=rb_pos_to_area(dest);
-    if(area<0||area>=RB_STAGE_SIZE) area=1;
-    const char *source=rb_effect_source_str(e);
-    int n=e->count>0 ? e->count : 1;
-    /* Rust energy.rs:345-358 handles the wait-energy-to-zone shapes BEFORE any
-       under-member placement; the old order tested energy_deck first, so a
-       (source=energy_deck, destination=energy) wait placement was routed to the
-       under-member branch instead. */
-    int wants_wait_to_zone = source && !strcmp(source,"under_member")
-                           && rb_effect_dest_str(e)
-                           && (!strcmp(rb_effect_dest_str(e),"energy_zone") || !strcmp(rb_effect_dest_str(e),"energy"));
-    int canonical_to_zone = source && !strcmp(source,"energy_deck")
-                          && rb_effect_dest_str(e)
-                          && (!strcmp(rb_effect_dest_str(e),"energy_zone") || !strcmp(rb_effect_dest_str(e),"energy"))
-                          && rbe_state_change_str(e)
-                          && !strcmp(rbe_state_change_str(e),"wait");
-    if(wants_wait_to_zone || canonical_to_zone){
-        int moved=0;
-        while(moved<n && P->energy_deck.n>0){
-            /* Bag::draw is index 0 (core/zones.rs:1196-1206). */
-            int cid=P->energy_deck.cards[0];
-            for(int j=0;j<P->energy_deck.n-1;j++)
-                P->energy_deck.cards[j]=P->energy_deck.cards[j+1];
-            P->energy_deck.n--;
-            if(P->energy.n<RB_MAX_ZONE)
-                P->energy.cards[P->energy.n++]=cid;   /* appended past the active prefix = WAIT */
-            moved++;
-        }
-        return 1;
-    }
-    if(source && !strcmp(source,"energy_deck")){
-        /* Rust energy.rs:406-478: single eligible member auto-takes, several
-           ask WHICH member (StageSelectIntent::PlaceEnergyDeckUnder). */
-        return place_energy_deck_under_member(g, actor, e, n);
-    }
-    int moved=0;
-    if(P->stage[area]<0) return 0;
-    while(moved<n && P->energy.n>0){
-        int cid=rb_energy_pop_back(P);
-        if(cid<0) break;
-        if(P->under_cards[area].n<RB_MAX_ZONE)
-            P->under_cards[area].cards[P->under_cards[area].n++]=cid;
-        moved++;
-    }
-    rb_recalc_constants(g);
-    return 1;
+    return h_place_energy_under_member_impl(g, actor, e, 1);
 }
 
 /* ─────────────────────── dispatch ───────────────────────────────────────────── */

@@ -319,8 +319,15 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
         /* movement.rs:706-710 -- `if baton_touch_count == 0 return false`.
            Without this a plain play with NO baton touch still satisfied Q229
            (measured I4: the ability drew 3). */
-        if (baton_touch_count_for(g, target_player_idx(actor, c)) == 0) return 0;
+        int bt_cnt = baton_touch_count_for(g, target_player_idx(actor, c));
+        if (bt_cnt == 0) return 0;
         const Condition *bt_te = rb_cond_obj(c, RB_CF_TRIGGER_EVENT);
+        /* movement.rs:861-868: min_baton_touch_count / trigger_event.min_count */
+        int bt_min = 0;
+        int has_bt_min = rb_cond_int(c, RB_CF_MIN_BATON_TOUCH_COUNT, &bt_min);
+        if (!has_bt_min && bt_te)
+            has_bt_min = rb_cond_int(bt_te, RB_CF_MIN_COUNT, &bt_min);
+        if (has_bt_min && bt_cnt < bt_min) return 0;
         /* movement.rs:1238-1241 -- `location` is the condition field OR the
            trigger_event fallback (`.or_else(|| te.location)`). The C read only
            the top-level field, so PL!-pb2-009-PP (location lives in

@@ -493,7 +493,17 @@ void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameSt
             rb_remove_card_from_physical_zones(g, moved_ids[k], !moved_yell[k]);
         for (int k = 0; k < n_moved; k++) {
             int cid = moved_ids[k];
-            rb_choice_send_to_dst(g, actor, cid, dst);
+            /* placement.rs:262-273: a card revealed from hand is still in hand,
+               so moving it from revealed_cards to hand must not duplicate it. */
+            int already_in_hand = 0;
+            if (dst && !strcmp(dst, "hand")) {
+                RbPlayer *HP = &g->p[actor];
+                for (int hi = 0; hi < HP->hand.n; hi++) {
+                    if (HP->hand.cards[hi] == cid) { already_in_hand = 1; break; }
+                }
+            }
+            if (!already_in_hand)
+                rb_choice_send_to_dst(g, actor, cid, dst);
             if (self->n_moved_cards < RB_MAX_RECENTLY_MOVED) self->moved_cards[self->n_moved_cards++] = cid;
             if (self->n_selected_cards < RB_MAX_RECENTLY_MOVED) self->selected_cards[self->n_selected_cards++] = cid;
             /* select_card.rs:895-897 -- `self.selection.moved_cards.extend(moved)`.

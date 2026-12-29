@@ -833,6 +833,11 @@ impl super::TurnEngine {
         card_id: Option<i16>,
         card_indices: Option<smallvec::SmallVec<[usize; 2]>>,
     ) -> Result<(), String> {
+        let _trace_direct = crate::core::runtime_flags::trace_direct_resume_enter(
+            game_state,
+            card_id,
+            card_indices.as_deref(),
+        );
         let _action_guard = crate::core::runtime_flags::EngineActionGuard::enter();
         if game_state.pending_loop_protocol.is_some() {
             let choice = game_state
@@ -2185,6 +2190,11 @@ impl super::TurnEngine {
     }
 
     pub fn check_timing(game_state: &mut GameState) {
+        let _trace_guard = crate::core::runtime_flags::trace_direct_scan_enter(
+            game_state,
+            "check_timing",
+            None,
+        );
         let _action_guard = crate::core::runtime_flags::EngineActionGuard::enter();
         #[cfg(not(feature = "no_std"))]
         let _t = crate::timer::Timer::start("check_timing");

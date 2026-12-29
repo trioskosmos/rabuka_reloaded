@@ -3256,7 +3256,8 @@ int rb_trigger_auto_abilities_for_movement(GameState *g, int pl) {
     int batch[RB_MAX_RECENTLY_MOVED];
     for (int i = 0; i < n; i++) batch[i] = g->recently_moved[i];
     int q = rb_trigger_auto_abilities_for_player_with_event(g, pl, batch, n,
-                                                           g->position_change_occurred_this_turn, 0);
+                                                           g->position_change_occurred_this_turn,
+                                                           rb_batch_has_effect_energy_placement(g));
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[MOVE_TRIGGER] pl=%d queued=%d n_moved=%d pce_flag=%d entries=%d\n",
                 pl, q, n, g->position_change_occurred_this_turn, g->queue.n_entries);

@@ -455,6 +455,11 @@ impl GameState {
     /// Wrapper: dispatches event-driven `自動` triggers for `player_id` using
     /// the current `recently_moved_cards` batch.
     pub fn trigger_auto_abilities_for_player(&mut self, player_id: &str) {
+        let _trace_guard = crate::core::runtime_flags::trace_direct_scan_enter(
+            self,
+            "scan_auto",
+            Some(player_id),
+        );
         let _action_guard = crate::core::runtime_flags::EngineActionGuard::enter();
         let moved = self.recently_moved_cards().unwrap_or_default();
         self.dispatch_event_scan(player_id, &moved);

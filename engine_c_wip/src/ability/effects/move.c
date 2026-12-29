@@ -3060,6 +3060,16 @@ int rb_move_place_card_with_stage_choice(
            first-non-empty shortcut was the only thing that used to supply one
            (move_cards test_under_member_single_host). */
         rb_move_place_card_under_member(g, pl, card_id, pos_to_use);
+    } else if (source_zone && !strcmp(source_zone, "revealed_cards") &&
+               !strcmp(destination, "hand")) {
+        /* placement.rs:262-273: a card revealed from hand is still in hand,
+           so moving it from revealed_cards to hand is a no-op. */
+        int already_in_hand = 0;
+        for (int hi = 0; hi < P->hand.n; hi++) {
+            if (P->hand.cards[hi] == card_id) { already_in_hand = 1; break; }
+        }
+        if (!already_in_hand)
+            rb_place_card_in_zone(g, pl, card_id, destination, pos_to_use);
     } else {
         rb_place_card_in_zone(g, pl, card_id, destination, pos_to_use);
     }

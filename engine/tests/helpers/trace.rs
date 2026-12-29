@@ -656,6 +656,50 @@ pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
             out.push(format!("RM {}", ids.join(",")));
         }
     }
+    // Turn-wide typed movement log + batch_start (fixtures call
+    // push_movement_event directly before trigger_auto_abilities_for_player).
+    // Imported by C on SYNC into turn_movements / batch_movements /
+    // turn_area_movements / last_energy_placed_by_*. Hidden like TM/RM.
+    if !state.turn_movements.is_empty() {
+        let rows: Vec<String> = state
+            .turn_movements
+            .iter()
+            .map(|m| {
+                let cpl = if m.cause_player_id == "p2" || m.cause_player_id == "player2" {
+                    1
+                } else if m.cause_player_id == "p1" || m.cause_player_id == "player1" {
+                    0
+                } else {
+                    -1
+                };
+                format!(
+                    "{}:{}:{}:{}:{}:{}",
+                    m.moved_card_id,
+                    m.source_zone.as_str(),
+                    m.dest_zone.as_str(),
+                    m.cause_card_id.unwrap_or(-1),
+                    cpl,
+                    m.effect_only as u8
+                )
+            })
+            .collect();
+        out.push(format!("ME {} {}", state.batch_start, rows.join(",")));
+    }
+    // Pre-computed stage hearts (fixtures inject player.stage_hearts directly
+    // before calling trigger_live_success_abilities). Hidden on SYNC like CL.
+    for (idx, p) in [(1, &state.player1), (2, &state.player2)] {
+        if let Some(ref sh) = p.stage_hearts {
+            let mut arr = [0u8; 8];
+            for &(hc, cnt) in &sh.hearts {
+                let ci = hc.index();
+                if ci < 8 {
+                    arr[ci] = cnt;
+                }
+            }
+            let csv = arr.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(",");
+            out.push(format!("SH {} {}", idx, csv));
+        }
+    }
     if !state.revealed_cards.is_empty() {
         out.push(format!("REV {}", zone_list(db, &state.revealed_cards)));
         // Per-reveal metadata: owner+1 (0 none, 1 p1, 2 p2) and kind code
@@ -1066,7 +1110,7 @@ pub fn direct_op_enter(state: &GameState, op: &str) {
             return;
         }
         tr.direct_trigger_armed.set(false);
-    } else if op.starts_with("trigger_auto") {
+    } else if op.starts_with("trigger_auto") || op.starts_with("scan_") {
         tr.direct_trigger_armed.set(true);
     }
     let lines = canonical_lines_of(&state.card_database, state);

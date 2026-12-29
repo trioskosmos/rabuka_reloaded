@@ -342,8 +342,8 @@ int eval_state_change(const RbCondCtx *ctx, const Condition *c, const char *from
             if(!rb_compare_counts(op, card_cost, cl)) continue;
         }
         /* state.rs:791-801 -- group_names filters the transitioned card itself. */
-        const char *gn = rb_cond_str(c, RB_CF_GROUP_NAMES);
-        if(gn && *gn && !rb_card_matches_group_str(cid, gn)) continue;
+        const CondValue *gnv = cond_group_names(c);
+        if (gnv && !cond_group_names_match(cid, gnv)) continue;
         if (p_self_only || p_has_cause_group) {
             int self_pl = g->activating_card >= 0
                               ? rb_owner_of_card(g, g->activating_card) : actor;
@@ -567,11 +567,11 @@ int eval_state(const RbCondCtx *ctx, const Condition *c) {
         rb_cond_bool(c, RB_CF_CHECK_SELF, &check_self);
         int is_self = self_target || check_self || (is_self_text && !cs);
         const char *ctype = rb_cond_str(c, RB_CF_CARD_TYPE);
-        const char *group = rb_cond_str(c, RB_CF_GROUP_NAMES);
+        const CondValue *gns = cond_group_names(c);
         const CondValue *chars = rb_cond_val(c, RB_CF_CHARACTERS);
         int has_filter;
         if (is_self) has_filter = 0;
-        else has_filter = (group != NULL) || (ctype != NULL) ||
+        else has_filter = (gns != NULL) || (ctype != NULL) ||
                           (chars && chars->tag == RB_TAG_ARRAY && chars->arr_n > 0);
         if (has_filter) {
             for (int i = 0; i < RB_STAGE_SIZE; i++) {
@@ -579,7 +579,7 @@ int eval_state(const RbCondCtx *ctx, const Condition *c) {
                 if (cid == RB_EMPTY_SLOT) continue;
                 if (!orientation_matches_state(g, pl, i, st)) continue;
                 if (ctype && !card_matches_card_type_filter(cid, ctype)) continue;
-                if (group && !rb_card_matches_group_str(cid, group)) continue;
+                if (gns && !cond_group_names_match(cid, gns)) continue;
                 if (chars && chars->tag == RB_TAG_ARRAY && chars->arr_n > 0) {
                     int ok = 0;
                     for (uint32_t k = 0; k < chars->arr_n && !ok; k++)

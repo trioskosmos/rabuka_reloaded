@@ -1016,6 +1016,27 @@ int rb_play_member(GameState *g, int pl, int hand_idx, int stage_pos) {
  *                       occupied area; old occupant leaves by rule action)
  *    1 = Some(true)  -> explicit baton touch (requires an occupied area)
  * Passing a plain bool collapsed Some(false) into baton auto-detection. */
+static int rb_member_cannot_play(const GameState *g, int pl, int cid) {
+    /* predicates.rs:465-512 is_member_cannot_play: printed 常時 restriction_type=="cannot_play" */
+    int n_ab = rb_card_num_abilities((uint32_t)cid);
+    for (int ai = 0; ai < n_ab; ai++) {
+        Ability ab;
+        if (!rb_decode_card_ability((uint32_t)cid, ai, &ab)) continue;
+        int holds = 0;
+        if (ab.effect && ab.triggers && strstr(ab.triggers, "常時")) {
+            const char *rt = rbe_restriction_type_str(ab.effect);
+            if (rt && !strcmp(rt, "cannot_play")) {
+                holds = ab.effect->condition
+                    ? rb_eval_condition_for_host(g, pl, cid, ab.effect->condition)
+                    : 1;
+            }
+        }
+        rb_free_ability(&ab);
+        if (holds) return 1;
+    }
+    return 0;
+}
+
 int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use_baton_touch) {
     /* Rule 9.6.2: the member-play procedure -- specify the card and area
        (9.6.2.1.2), choose (9.6.2.2), determine and pay the cost (9.6.2.3),
@@ -1047,6 +1068,11 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
     Card c;
     if (!rb_decode_card_by_index((uint32_t)P->hand.cards[hand_idx], &c)) { g->play_depth--; return 0; }
     int cid = P->hand.cards[hand_idx];
+    if (rb_member_cannot_play(g, pl, cid)) {
+        rb_free_card(&c);
+        g->play_depth--;
+        return 0;
+    }
     /* core/player.rs:494-498 — tri-state resolution (see header above). */
     int should_use_baton = (use_baton_touch < 0)
                                ? (P->stage[stage_pos] >= 0)
@@ -1093,20 +1119,14 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
     int baton_replaced = RB_EMPTY_SLOT;
 
 
-    /* Baton-touch legality gates (Rule 9.6.2.1.2.1): cannot replace a member that
-       arrived THIS turn, and a member with cannot_baton_touch restriction is
-       immovable. Also enforce one baton per play-action. */
-    if (is_baton) {
+    /* Rule 9.6.2.1.2.1: cannot play onto a member that arrived THIS turn (baton
+       or non-baton, player.rs:388-389 is_area_locked), and a member with
+       cannot_baton_touch restriction cannot be baton-touched. */
+    if (P->stage[stage_pos] >= 0) {
         int old = P->stage[stage_pos];
-        /* `g->baton_touch_used` is deliberately NOT consulted: Rust's
-           baton_touch_used is a LOCAL computed for ONE play action
-           (player.rs:520-565, passed through phases.rs:1979-2126); there is no
-           persistent per-turn flag, and the Rust twins perform two baton plays
-           in one turn (baton_arrivals_required_hearts_reduction_test.rs:42-44).
-           arrived-this-turn and cannot_baton_touch remain the real gates. */
         if (rb_card_arrived_this_turn(g, pl, old) ||
-            rb_card_has_restriction(g, cid, old, "cannot_baton_touch")) {
-            rb_free_card(&c); g->play_depth--; return 0;
+            (is_baton && rb_card_has_restriction(g, cid, old, "cannot_baton_touch"))) {
+            g->play_depth--; return 0;
         }
     }
 
@@ -1599,6 +1619,10 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
     if (g->play_depth == 0) g->n_batch_triggered_keys = 0;
     g->play_depth++;
     int cid = P->hand.cards[hand_idx];
+    if (rb_member_cannot_play(g, pl, cid)) {
+        g->play_depth--;
+        return 0;
+    }
 
     /* phases.rs:948 card_cost — base cost, no play-time reduction yet. */
     Card c;

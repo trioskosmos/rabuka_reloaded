@@ -3499,7 +3499,7 @@ static int cr_scan_one_effect(int src_card_id, const AbilityEffect *eff, int tar
                       !strcmp(eff->self_target_field, "true"));
         if (!eff->self_target_field[0] && rbe_self_target_int(eff) == 1) self_t = 1;
         if (self_t) {
-            const char *src = rbe_source_str(eff);
+            const char *src = rb_effect_source_str(eff);
             const char *owner_zone = hand_guard ? "stage" : "success_live_card_zone";
             if (src && strcmp(src, owner_zone)) return -1;
         }

@@ -1284,7 +1284,8 @@ look_end_offer(g);
             for (int i = 0; i < n_selected; i++)
                 rb_stage_place_under_card(player, slot, selected[i]);
         } else {
-            look_append_cards(&player->hand, selected, n_selected);
+            for (int i = 0; i < n_selected; i++)
+                rb_place_card_in_zone(g, owner, selected[i], "under_member", -1);
         }
     } else {
         look_append_cards(&player->hand, selected, n_selected);

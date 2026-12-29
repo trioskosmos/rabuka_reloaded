@@ -810,10 +810,11 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
             (cmp_tgt_kind == RB_TARGET_SELF && cnt_tgt_kind == RB_TARGET_OPPONENT);
         int rhs = cnt_thr;
         if (seats_differ)
-            /* `ctype` here is the clause's CARD TYPE (never "cost"/"score"),
-               so the typed comparison-type decode answers OTHER — the same
-               non-match the old strcmp chain produced. */
-            rhs = comparison_target_count(ctx, c, rb_cond_cmp_type(ctype)) + cnt_thr;
+            /* card_count.rs:763-790: count the comparison target's cards in the
+               same location + offset, not comparison_target_count (which falls
+               back to RB_CF_COUNT when comparison_target=="self" with no
+               resource_type). */
+            rhs = get_count_for_target(ctx, c, rb_cond_str(c, RB_CF_COMPARISON_TARGET)) + cnt_thr;
         int passed = eval_operator(actual, op, rhs);
         /* card_count.rs:663-712 -- `same_name: true` requires, ON TOP of the
            count threshold, that at least two counted cards share a constituent

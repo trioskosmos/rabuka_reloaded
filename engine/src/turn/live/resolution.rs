@@ -1669,6 +1669,11 @@ impl TurnEngine {
         player1_won: bool,
         player2_won: bool,
     ) {
+        let _trace_direct = crate::core::runtime_flags::trace_direct_move_live_success_enter(
+            game_state,
+            player1_won,
+            player2_won,
+        );
         let _action_guard = crate::core::runtime_flags::EngineActionGuard::enter();
         let p1_id = game_state.player1.id.clone();
         let p2_id = game_state.player2.id.clone();

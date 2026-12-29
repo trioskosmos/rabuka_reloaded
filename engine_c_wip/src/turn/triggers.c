@@ -2545,7 +2545,8 @@ int rb_trigger_auto_abilities_for_player(GameState *g, int pl) {
     int n = g->n_recently_moved > RB_MAX_RECENTLY_MOVED ? RB_MAX_RECENTLY_MOVED : g->n_recently_moved;
     int batch[RB_MAX_RECENTLY_MOVED];
     for (int i = 0; i < n; i++) batch[i] = g->recently_moved[i];
-    return rb_trigger_auto_abilities_for_player_with_event(g, pl, batch, n, 0, 0);
+    return rb_trigger_auto_abilities_for_player_with_event(
+        g, pl, batch, n, 0, rb_batch_has_effect_energy_placement(g));
 }
 
 /* Map a raw trigger text to its canonical English key.

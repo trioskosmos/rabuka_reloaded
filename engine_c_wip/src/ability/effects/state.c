@@ -325,6 +325,20 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
         int signed_lim = cost_blade - off;
         if(signed_lim < 0){ blade_limit = 0; blade_limit_op = "<"; }
         else blade_limit = signed_lim;
+    } else if(rbe_blade_limit_from_activating_member_bool(e)){
+        /* change_state.rs:124-146: limit = (activating member's printed blade) - offset */
+        int off = rbe_blade_limit_offset_atoi(e, 0);
+        int act_blade = 0;
+        if(g->activating_card >= 0){
+            Card c;
+            if(rb_decode_card_by_index((uint32_t)g->activating_card, &c)){
+                act_blade = c.blade;
+                rb_free_card(&c);
+            }
+        }
+        int signed_lim = act_blade - off;
+        if(signed_lim < 0){ blade_limit = 0; blade_limit_op = "<"; }
+        else blade_limit = signed_lim;
     } else if(rbe_blade_limit_from_energy_under_bool(e)){
         int off = rbe_blade_limit_offset_atoi(e, 0);
         int under = 0;
@@ -467,9 +481,19 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
     }
 
     /* Stage scan */
+    /* change_state.rs:691-705: a position + position_compare pair on the effect
+       filters the TARGET areas (e.g. left_side or right_side). */
+    const char *pos_cmp = rbe_position_compare_str(e);
+    int pos_a = -1, pos_b = -1;
+    if (pos_cmp) {
+        const char *pos1 = rbe_position_str(e);
+        if (pos1) pos_a = rb_pos_to_area(pos1);
+        pos_b = rb_pos_to_area(pos_cmp);
+    }
     for(int q=0; q<RB_STAGE_SIZE; q++){
         int cid = P->stage[q];
         if(cid == RB_EMPTY_SLOT) continue;
+        if(pos_cmp && (pos_a >= 0 || pos_b >= 0) && q != pos_a && q != pos_b) continue;
         if(exclude_self_id >= 0 && cid == exclude_self_id) continue;
         if(!s_state_filter_matches(g, e, cid, card_type_filter, group_filter,
                                    cost_limit, cost_limit_op, blade_limit,

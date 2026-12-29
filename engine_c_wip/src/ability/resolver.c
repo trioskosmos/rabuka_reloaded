@@ -832,6 +832,10 @@ static const Condition *position_overlay(const AbilityEffect *eff, const Conditi
     if (!cond) return cond;
     if (cond_get_position(cond) || cond_get_positions_characters(cond)) return cond;
     const char *eff_pos = rb_effect_position_any(eff);
+    /* change_state.rs:685-691: a position + position_compare PAIR on the effect
+       is a filter on TARGETS (e.g. left_side or right_side), never a self-area
+       gate on the activating card's condition. */
+    if (rbe_position_compare_str(eff)) eff_pos = NULL;
     const char *eff_act_pos = rb_effect_activation_position(eff);
     if (!eff_pos && !eff_act_pos) return cond;
     if (cond->n_fields >= RB_MAX_COND_FIELD) return cond;
