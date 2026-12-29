@@ -176,7 +176,7 @@ static void resolver_state_defaults(RbResolverState *r) {
     r->draw.self_id = -1;
     r->carried.both_activation_pending_self = 0;
     r->carried.both_activation_spent = 0;
-    r->session.actor = -1;  /* -1 = unstamped; seat 0 is a valid actor */
+    r->session.active = 0;
 }
 
 /* ── R3f inline per-resolution resolver state ──
@@ -608,14 +608,6 @@ int rb_resolver_active(const GameState *g) {
 void rb_resolver_set_active(GameState *g, int v) {
     RbResolverState *r = rb_cur_resolver(g);
     if (r) r->session.active = (int8_t)(v ? 1 : 0);
-}
-int rb_resolver_actor(const GameState *g) {
-    RbResolverState *r = rb_cur_resolver((GameState *)g);
-    return r ? r->session.actor : -1;
-}
-void rb_resolver_set_actor(GameState *g, int actor) {
-    RbResolverState *r = rb_cur_resolver(g);
-    if (r) r->session.actor = actor;
 }
 AbilityEffect *rb_resolver_resume_eff(const GameState *g) {
     RbResolverState *r = rb_cur_resolver((GameState *)g);

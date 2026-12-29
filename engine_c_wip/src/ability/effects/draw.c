@@ -1123,7 +1123,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
         g->queue.pending.is_select_action = 1;
     }
     rb_resolver_set_resume_eff(g, e);
-    rb_resolver_set_actor(g, actor);
+    
     if (rb_resolver_resume_host(g) < 0) rb_resolver_set_resume_host(g, actor);
 #ifdef RB_PROFILE_TIGHT
 #undef sel_pos
@@ -1280,7 +1280,7 @@ void rb_keep_shuffle_answer(GameState *g, int actor, const int *mapped, int n_ma
         snprintf(desc, sizeof(desc), "Select up to %d card(s) to keep", count);
         rb_choice_set_description(&g->queue.pending, desc);
         rb_queue_restamp_choice_seat(g);
-        rb_resolver_set_actor(g, opp);
+        
         g->keep_shuffle_under_phase = 2;
         return;
     }
@@ -1450,7 +1450,7 @@ void rb_effect_select_number(GameState *g, int actor, AbilityEffect *e) {
                    max_cost, allow, "choice_string");
     rb_queue_pause_for_choice(g, &g->queue.pending);
     rb_resolver_set_resume_eff(g, e);
-    rb_resolver_set_actor(g, actor);
+    
     rb_resolver_set_resume_host(g, g->activating_card >= 0 ? g->activating_card : rb_resolver_resume_host(g));
     const char *hc = rbe_heart_color_str(e);
     if (!hc) hc = rbe_heart_colors_str(e);

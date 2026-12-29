@@ -1750,7 +1750,6 @@ typedef struct {
 #define RB_CHOICE_SIG_MAX     544
 
 typedef struct RbResolverSession {
-    int actor;              /* answering seat for the live resolution */
     int8_t active;          /* in-flight activation marker (rb_resolver_active) */
 } RbResolverSession;
 
@@ -1976,8 +1975,6 @@ void               rb_resolver_set_move_allow_occupied(struct GameState *g, int 
 void               rb_resolver_move_reset(struct GameState *g);
 int                rb_resolver_active(const struct GameState *g);
 void               rb_resolver_set_active(struct GameState *g, int v);
-int                rb_resolver_actor(const struct GameState *g);
-void               rb_resolver_set_actor(struct GameState *g, int actor);
 AbilityEffect     *rb_resolver_resume_eff(const struct GameState *g);
 void               rb_resolver_set_resume_eff(struct GameState *g, AbilityEffect *eff);
 AbilityEffect     *rb_resolver_deferred_eff(const struct GameState *g);
@@ -2272,7 +2269,7 @@ typedef struct {
        node (applying the selection) instead of re-traversing its children. */
     /* resume_eff / resume_host moved into RbResolverState.in_flight
        (per-entry ownership) from these shared queue scratch fields. */
-    /* resume_actor moved into RbResolverState.session.actor (per-entry). */
+    /* resume_actor is carried on RbChoice.actor (the pending prompt). */
     /* DEDICATED slot for the success-zone replacement card (added 2026-10-05
        as a queue field) MOVED to GameState.pending_success_replacement_card_id:
        it mirrors a Rust GameState field, not queue scratch. */

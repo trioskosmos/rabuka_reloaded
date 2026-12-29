@@ -368,7 +368,6 @@ int rb_resolver_spawn_target(RbAbilityResolver *self, GameState *g, int target){
     if (!self || !g || target < 0 || target > 1) return -1;
     self->spawn_target = target;
     self->spawn_target_set = 1;
-    rb_resolver_set_actor(g, target);
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
         RbQueueEntry *entry = &g->queue.entries[g->queue.cur];
         snprintf(entry->choice_player_id, sizeof(entry->choice_player_id),

@@ -536,7 +536,7 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
         else
             rb_resolver_set_move_destination(g, NULL);
         g->look_tx.pool_select_offered = 0;
-        rb_resolver_set_actor(g, actor);
+        
         if (rb_resolver_resume_host(g) < 0) rb_resolver_set_resume_host(g, actor);
         return;
     }
@@ -586,7 +586,7 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
         rb_resolver_set_resume_eff(g, parked);
         g->queue.pending.is_select_action = 1;
         g->look_tx.pool_select_offered = 0;
-        rb_resolver_set_actor(g, actor);
+        
         if (rb_resolver_resume_host(g) < 0) rb_resolver_set_resume_host(g, actor);
         return;
     }
@@ -631,7 +631,7 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
             if (col >= 0) g->queue.selected_heart_color = col;
         } }
     g->queue.pending.is_select_action = 0;
-    rb_resolver_set_resume_eff(g, e); rb_resolver_set_actor(g, actor); if (rb_resolver_resume_host(g) < 0) rb_resolver_set_resume_host(g, actor);
+    rb_resolver_set_resume_eff(g, e);  if (rb_resolver_resume_host(g) < 0) rb_resolver_set_resume_host(g, actor);
 }
 
 /* Called when host resumes SELECT_CARD — move chosen card to destination.
@@ -1690,7 +1690,7 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
         }
         rb_resolver_set_resume_eff(g, e);
         g->queue.pending.is_select_action = 0;
-        rb_resolver_set_actor(g, actor);
+        
         if (rb_resolver_resume_host(g) < 0) rb_resolver_set_resume_host(g, actor);
         return;
     }
@@ -1932,7 +1932,7 @@ void rb_effect_select(GameState *g, int actor, AbilityEffect *e) {
     }
     g->queue.pending.is_select_action = 1;
     g->look_tx.pool_select_offered = 0;
-    rb_resolver_set_actor(g, actor); if (rb_resolver_resume_host(g) < 0) rb_resolver_set_resume_host(g, actor);
+     if (rb_resolver_resume_host(g) < 0) rb_resolver_set_resume_host(g, actor);
 }
 
 /* -- execute_look_and_select -- */
@@ -2518,7 +2518,7 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
     }
     g->queue.pending.is_select_action = 1;
     g->look_tx.pool_select_offered = 1;
-    rb_resolver_set_actor(g, actor);
+    
     if (rb_resolver_resume_host(g) < 0) rb_resolver_set_resume_host(g, -1);
 }
 

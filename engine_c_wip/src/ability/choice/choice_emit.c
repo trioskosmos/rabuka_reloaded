@@ -222,9 +222,8 @@ void rb_emit_choice(GameState *g, int actor, RbChoiceKind kind,
        finished an entry can leave cur == n_entries (e.g. rb_process_player_ability
        increments cur past the last entry, then the live-phase success-replacement
        / success-zone prompt is raised). Without this clamp rb_queue_pause_for_choice
-       is skipped (range check), choice_entry stays -1, and the rb_resolver_set_actor
-       below stamps inline_resolver instead of the entry the answer path will read
-       (measured soak card 3137 in p1.success + p2.live). */
+       is skipped (range check) and choice_entry stays -1 (measured soak card
+       3137 in p1.success + p2.live). */
     if (g->queue.n_entries > 0 && g->queue.cur >= g->queue.n_entries) {
         RB_DEBUG_LOG( "[EMIT_CUR_CLAMP] cur=%d n=%d -> %d\n",
                 g->queue.cur, g->queue.n_entries, g->queue.n_entries - 1);

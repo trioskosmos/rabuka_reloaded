@@ -2014,7 +2014,6 @@ int rb_try_create_success_replacement_choice(GameState *g, int card_id, int play
         }
     }
     g->queue.pending.actor = player_pl;
-    rb_resolver_set_actor(g, player_pl);
     /* The entry stamp above is the Rust carrier, but when no entry is
        current (the queue is Idle at a live-phase replacement) there is
        nothing to stamp and the getter had no seat at all. Keep the same seat
