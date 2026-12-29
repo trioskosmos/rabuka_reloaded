@@ -3180,4 +3180,4 @@ out:
     if (!b.s) return NULL;              /* Rust's None */
     return dbuf_take(&b);
 }
-#endif /* RB_FEAT_DESC_TEXT */ESC_TEXT */
+#endif /* RB_FEAT_DESC_TEXT */

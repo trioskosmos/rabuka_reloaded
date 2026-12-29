@@ -100,11 +100,8 @@ rb_find_card_stage_position  (ability/resolver.c)
        #define RB_GSC_ZONE_SNAPSHOT_KEYS 16
        int rb_gsc_zone_snapshot(const GameState *g, RbGscZoneSnapshot *out);
 
-   plus declarations for every rb_gsc_* symbol below.
-
-   ── Helpers this file declares locally (already in the tree, NOT in
-      rabuka.h — wire them in or keep the local externs):
-       int rb_phase_is_live_phase(int phase);   (core/data.c)
+   plus declarations for the live rb_gsc_* symbols below. The dead relay
+   layer was deleted 2026-12-29.
    ───────────────────────────────────────────────────────────────────────── */
 
 /* ── Rust: Phase (engine/src/core/types.rs::Phase) ──────────────────────────
@@ -121,26 +118,8 @@ rb_find_card_stage_position  (ability/resolver.c)
 /* RbGscZoneSnapshot and RB_GSC_ZONE_SNAPSHOT_KEYS now live in include/rabuka.h;
    the local copy that used to sit here was removed once the header landed. */
 
-int rb_phase_is_live_phase(int phase); /* core/data.c — defined there, not in rabuka.h */
-
-/* Mirrors Phase::is_live_phase (types.rs:1310-1314). Kept as a thin wrapper so
-   the mapping is stated once; rb_phase_is_live_phase already encodes exactly
-   this set, so this is a translation of the match, not a second source.
-
-   Rules 8: the live-phase variants are exactly the phases that run the
-   live phase (live card set 8.2, performance 8.3, live result 8.4). */
-static int gsc_phase_is_live(int phase) {
-    switch (phase) {
-    case RB_PHASE_LIVE_SET:
-    case RB_PHASE_LIVE_SET_SECOND:
-    case RB_PHASE_PERFORMANCE:
-    case RB_PHASE_PERFORMANCE_SECOND:
-    case RB_PHASE_VICTORY:
-        return 1;
-    default:
-        return rb_phase_is_live_phase(phase) ? 1 : 0;
-    }
-}
+/* TOMBSTONE (2026-12-29): gsc_phase_is_live wrapper became dead when
+   rb_gsc_phase_invariant was deleted. */
 
 /* ── player ids ────────────────────────────────────────────────────────────
    Rust stores `Player.id` ("p1"/"p2") on the player and every
@@ -208,14 +187,6 @@ int rb_gsc_active_player_index(const GameState *g) {
     }
 }
 
-RbPlayer *rb_gsc_active_player(GameState *g) { return g ? &g->p[rb_gsc_active_player_index(g)] : NULL; }
-
-/* ── is_first_turn ──────────────────────────────────────────────────────────
-   Rust: mod.rs:491-493 — DERIVED from turn_number, never a stored bool
-   (it used to be a field initialised true and never written, so it read true
-   for the whole game). */
-int rb_gsc_is_first_turn(const GameState *g) { return g && g->turn == 1; }
-
 /* ── phase_invariant ────────────────────────────────────────────────────────
    Rust: mod.rs:575-594. The C GameState has no `current_turn_phase` field,
    so it is derived (RB_PHASE_ACTIVE/ENERGY/DRAW/MAIN => normal; the live set
@@ -243,28 +214,6 @@ RbGscTurnPhase rb_gsc_current_turn_phase(const GameState *g) {
                                                       : RB_GSC_TP_FIRST_ATTACKER_NORMAL;
     default:
         return RB_GSC_TP_FIRST_ATTACKER_NORMAL;
-    }
-}
-
-int rb_gsc_phase_invariant(const GameState *g) {
-    if (!g) return 0;
-    switch (g->phase) {
-    case RB_PHASE_RPS:                 /* RockPaperScissors */
-    case RB_PHASE_OPENING:             /* ChooseFirstAttacker — a distinct C phase; Rust mod.rs:577-582 lists it in this same early-true group */
-    case RB_PHASE_MULLIGAN_FIRST:      /* MulliganFirstAttacker */
-    case RB_PHASE_MULLIGAN_SECOND:     /* MulliganSecondAttacker */
-        return 1;
-    default:
-        break;
-    }
-    switch (rb_gsc_current_turn_phase(g)) {
-    case RB_GSC_TP_FIRST_ATTACKER_NORMAL:
-    case RB_GSC_TP_SECOND_ATTACKER_NORMAL:
-        return g->phase == RB_PHASE_ACTIVE || g->phase == RB_PHASE_ENERGY ||
-               g->phase == RB_PHASE_DRAW  || g->phase == RB_PHASE_MAIN;
-    case RB_GSC_TP_LIVE:
-    default:
-        return gsc_phase_is_live(g->phase);
     }
 }
 
@@ -352,62 +301,10 @@ int rb_gsc_can_player_act(const GameState *g, int player_id) {
     }
 }
 
-/* ── opponent_has_performed ────────────────────────────────────────────────
-   Rust: mod.rs:459-470. True once the OPPONENT's live is done, so their live
-   zone / need-hearts may be revealed.
-
-   Rules 8.1.2: the live phase runs the 先攻パフォーマンスフェイズ and then the
-   後攻パフォーマンスフェイズ (8.3.2.1), followed by the live result phase (8.4). */
-int rb_gsc_opponent_has_performed(const GameState *g, int my_player_idx) {
-    if (!g || (my_player_idx != 0 && my_player_idx != 1)) return 0;
-    int opp_idx  = 1 - my_player_idx;
-    int opp_first = (opp_idx == 0) ? (g->first_attacker == 0) : (g->first_attacker == 1);
-    if (g->phase == RB_PHASE_PERFORMANCE_SECOND || g->phase == RB_PHASE_VICTORY) return 1;
-    if (g->phase == RB_PHASE_PERFORMANCE && opp_first) return 1;
-    return 0;
-}
-
 /* ── mulligan_owner_index ───────────────────────────────────────────────────
-   Rust: mod.rs:788-794. NOTE the phase is advanced BEFORE the mulligan is
-   applied, so active_player() is already the other seat — this is the
-   separate owner query that avoids the observed "mulliganed the opponent's
-   hand" bug.
-
-   THE INVERSION THAT WAS HERE (fixed 2026-10-02). The previous body was
-
-       int p1_is_first = (g->first_attacker == 0);
-       MULLIGAN_FIRST  -> p1_is_first ? 1 : 0;
-       MULLIGAN_SECOND -> p1_is_first ? 0 : 1;
-
-   which returns 1 when player 1 IS the first attacker. Rust says
-
-       MulliganFirstAttacker  => Some(usize::from(!player1.is_first_attacker))
-       MulliganSecondAttacker => Some(usize::from( player1.is_first_attacker))
-
-   and `usize::from(true) == 1`, so the two Rust arms expand to exactly the
-   same table this function now implements:
-
-       p1 is first | MulliganFirst | MulliganSecond
-       ------------+---------------+----------------
-       true        | 0             | 1
-       false       | 1             | 0
-
-   which is the four regression vectors at engine/src/turn/mulligan_tests.rs
-   :137-140. The old body reproduced the DIAGONAL of that table instead
-   (true -> 1 / 0), failing vectors :137 and :139.
-
-   `g->first_attacker` / `g->second_attacker` ARE the seat indices
-   (game_setup.c:504-505 `= p1_first ? 0 : 1` / `? 1 : 0`), so returning
-   them directly is the faithful translation — not "the opposite seats".
-
-   This was inert (zero callers tree-wide) so it could never have failed a
-   suite; it was a landmine for whoever wired the shorter name. It remains a
-   DUPLICATE of the live, correct twin rb_setup_mulligan_owner_index
-   (game_setup.c:583-588), which is what the mulligan path actually calls.
-   Do not create a third copy.
-
-   Rules 6.2.1.6: the mulligan is performed 先攻プレイヤーから順に, one player at
-   a time. */
+   Rust: mod.rs:788-794. Retained because tests/test_prototype_closure.c pins
+   its declaration and behaviour; rb_setup_mulligan_owner_index is the live
+   twin used by the mulligan path. */
 int rb_gsc_mulligan_owner_index(const GameState *g) {
     if (!g) return -1;
     if (g->phase == RB_PHASE_MULLIGAN_FIRST)  return g->first_attacker;
@@ -418,13 +315,7 @@ int rb_gsc_mulligan_owner_index(const GameState *g) {
 /* ── concede / concede_both ────────────────────────────────────────────────
    Rust: mod.rs:416-454. The C GameState has no `game_result` /
    `game_ended` pair; it has `winner` (-1 = ongoing, 0/1 = that seat won,
-   2 = draw), which the engine already treats as "game over" when != -1.
-   FirstAttackerWins therefore means winner = the first attacker's seat.
-
-   Rules 1.2.3: a player may declare 投了 at any time, loses immediately
-   without waiting for a check timing (9.5.1), and the game ends; 1.2.3.1:
-   no card effect can influence or replace a concession. Rules 1.2.2: when
-   all players lose simultaneously the game is a draw (concede_both). */
+   2 = draw), which the engine already treats as "game over" when != -1. */
 int rb_gsc_game_has_ended(const GameState *g) { return g && g->winner != -1; }
 
 int rb_gsc_reject_if_ended(const GameState *g) {
@@ -433,8 +324,8 @@ int rb_gsc_reject_if_ended(const GameState *g) {
 
 int rb_gsc_concede(GameState *g, int player_id) {
     if (!g) return 0;
-    if (player_id < 0 || player_id > 1) return 0;      /* "Invalid player seat" */
-    if (!rb_gsc_reject_if_ended(g)) return 0;            /* "Game has already ended" */
+    if (player_id < 0 || player_id > 1) return 0;
+    if (!rb_gsc_reject_if_ended(g)) return 0;
     int opponent_is_first = (player_id == 0) ? (g->first_attacker != 0)
                                              : (g->first_attacker == 0);
     g->winner = opponent_is_first ? g->first_attacker : g->second_attacker;
@@ -455,105 +346,30 @@ int rb_gsc_concede_both(GameState *g) {
 }
 
 /* ── seat / id accessors ────────────────────────────────────────────────────
-   Rust: mod.rs:832-959. All of these are the "one definition replaces the
-   per-file `if me == 0` chains" family. */
-RbPlayer       *rb_gsc_seat_player_mut(GameState *g, int seat) { return g ? &g->p[seat ? 1 : 0] : NULL; }
-const RbPlayer *rb_gsc_seat_player(const GameState *g, int seat) { return g ? &g->p[seat ? 1 : 0] : NULL; }
-const RbPlayer *rb_gsc_const_active_player(const GameState *g) {
-    return g ? &g->p[rb_gsc_active_player_index(g)] : NULL;
-}
+   Rust: mod.rs:832-959. */
 
-/* seated_pair(me) -> (me, opp). Returns `me` through *out_me. */
-const RbPlayer *rb_gsc_seated_pair(const GameState *g, int me, const RbPlayer **out_opp) {
-    if (!g) { if (out_opp) *out_opp = NULL; return NULL; }
-    int a = me ? 1 : 0, b = me ? 0 : 1;
-    if (out_opp) *out_opp = &g->p[b];
-    return &g->p[a];
-}
-
-/* Rust: try_player_by_id — "p1"/"p2", plus the "player1"/"player2" spelling
-   Rust's can_player_act normalises. Returns NULL for an unknown id. */
-static RbPlayer *gsc_player_by_id(GameState *g, const char *id) {
-    if (!g || !id) return NULL;
-    if (gsc_id_is(0, id)) return &g->p[0];
-    if (gsc_id_is(1, id)) return &g->p[1];
-    return NULL;
-}
-RbPlayer       *rb_gsc_try_player_by_id_mut(GameState *g, const char *id) { return gsc_player_by_id(g, id); }
-const RbPlayer *rb_gsc_try_player_by_id(const GameState *g, const char *id) {
-    return gsc_player_by_id((GameState *)g, id);
-}
-
-/* seat_index_by_id: 0 for p1, else 1 (the legacy `else` arm, deliberately). */
-int rb_gsc_seat_index_by_id(const char *player_id) { return gsc_id_is(0, player_id) ? 0 : 1; }
+/* TOMBSTONE (2026-12-29): dead seat_player{,_mut}, const_active_player,
+   seated_pair, try_player_by_id{,_mut}, seat_index_by_id,
+   cheer_count_by_id, seat_cheer_count, score_bonus_by_id, seat_score_bonus,
+   clear_effect_tracking, last_area_move_{card_id,by_player},
+   last_cost_wait_member removed. */
 
 /* cheer_count_by_id / set — Rust mod.rs:895-909, 944-947. Unknown ids read
    / write player2, matching the legacy else arms.
 
    Rules 8.4.2.1: each yell icon a player has adds 1 to that player's live
    score, so this tally feeds the score. */
-int rb_gsc_cheer_count_by_id(const GameState *g, const char *player_id) {
-    return gsc_id_is(0, player_id) ? g->player1_cheer_blade_heart_count
-                                   : g->player2_cheer_blade_heart_count;
-}
 void rb_gsc_set_cheer_count_by_id(GameState *g, const char *player_id, int count) {
     if (gsc_id_is(0, player_id)) g->player1_cheer_blade_heart_count = count;
     else                        g->player2_cheer_blade_heart_count = count;
-}
-int rb_gsc_seat_cheer_count(const GameState *g, int seat) {
-    return seat == 0 ? g->player1_cheer_blade_heart_count
-                     : g->player2_cheer_blade_heart_count;
-}
-
-/* score_bonus_by_id / seat_score_bonus — Rust mod.rs:912-918, 953-958.
-
-   Rules 8.4.2: the live score is the sum of the live cards' scores (2.10),
-   which these constant bonuses modify. */
-int rb_gsc_score_bonus_by_id(const GameState *g, const char *player_id) {
-    return gsc_id_is(0, player_id) ? g->mods.p1_constant_total_score_bonus
-                                   : g->mods.p2_constant_total_score_bonus;
-}
-int rb_gsc_seat_score_bonus(const GameState *g, int seat) {
-    return seat == 0 ? g->mods.p1_constant_total_score_bonus
-                     : g->mods.p2_constant_total_score_bonus;
-}
-
-/* ── clear_effect_tracking ──────────────────────────────────────────────────
-   Rust: mod.rs:978-984. Must run whenever an ability completes (success or
-   failure) and when a post-choice state machine exits.
-   The last-cost batch is Rust's clear_last_cost_tracking
-   (game_modifiers.rs:912-917): discards, moved ids AND the energy count. */
-void rb_gsc_clear_effect_tracking(GameState *g) {
-    if (!g) return;
-    g->n_batch_movements = 0;
-    g->mods.last_cost_discard_count = 0;
-    g->mods.last_cost_energy_count = 0;
-    g->mods.n_last_cost_moved_card_ids = 0;
-    g->mods.n_last_under_move_host_ids = 0;
 }
 
 /* ── tracking accessors ─────────────────────────────────────────────────────
    Rust: mod.rs:987-1035.
 
    Rules 4.1.4: a card that moves between zones is a new card in the new
-   zone, so the last-area-move / recently-moved trackers record the move
-   itself rather than relying on the card's old zone state. */
-/* Rust: mod.rs:987-991 — `Option<i16>`, and -1 is the C field's own "no area
-   move yet" sentinel (game_state_abilities.c:1544 reads it the same way).
-   Returning 0 here would hand a caller card id 0, which is a real card. */
-int rb_gsc_last_area_move_card_id(const GameState *g) {
-    return g ? g->last_area_move_card_id : -1;
-}
-int rb_gsc_last_area_move_by_player(const GameState *g) {
-    return g ? g->last_area_move_by_player : -1;
-}
-/* last_cost_wait_member: the FINAL member waited by the current cost
-   (Q266 dynamic blade-limit reference member). Rust mod.rs:993-995 returns
-   Option<i16>, so "nobody was waited on" is -1, not 0. */
-int rb_gsc_last_cost_wait_member(const GameState *g) {
-    if (!g || g->n_last_cost_waited_members <= 0) return -1;
-    return g->last_cost_waited_members[g->n_last_cost_waited_members - 1];
-}
+   zone, so the recently-moved tracker records the move itself rather than
+   relying on the card's old zone state. */
 
 /* recently_moved_cards() -> Option<&SmallVec>: n == 0 is the None case. */
 int rb_gsc_recently_moved_cards(const GameState *g, int *out, int max) {
@@ -635,17 +451,8 @@ void rb_set_orientation(GameState *g, int card_id, const char *to) {
     }
 }
 
-/* Rules 4.7: the energy zone holds energy cards; 7.5.2 is the energy phase's
-   placement. These accessors report the last energy placement (by effect /
-   by player). */
-int rb_gsc_last_energy_placed_by_effect(const GameState *g) {
-    /* Rust mod.rs:1369-1373 derives this from the movement batch; the C field
-       rabuka.h:1896 was never assigned. Derive it here the same way. */
-    return rb_batch_has_effect_energy_placement(g);
-}
-int rb_gsc_last_energy_placed_by_player(const GameState *g) {
-    return g ? g->last_energy_placed_by_player : -1;
-}
+/* TOMBSTONE (2026-12-29): rb_gsc_last_energy_placed_by_{effect,player} had
+   zero callers. */
 
 /* ── current_ability_source_card_id ─────────────────────────────────────────
    Rust: mod.rs:1112-1114. */
@@ -656,22 +463,8 @@ int rb_gsc_current_ability_source_card_id(const GameState *g) {
     return g->queue.entries[cur].card_id;
 }
 
-/* ── push_revealed_card ─────────────────────────────────────────────────────
-   Rust: mod.rs:1070-1088 (+ private push_revealed_internal:1046-1067).
-   The C GameState has `revealed_cards` but no `revealed_card_meta`, so the
-   side-by-side meta push is reported rather than faked. NOTE: Rust's push
-   does NOT clear first — callers that need a fresh list clear it themselves
-   (rb_clear_revealed_cards, core/modifiers.c:591).
-
-   Rules 4.2: a revealed card's information becomes 公開状態 (4.2.2); in a
-   private zone the contents are otherwise hidden (4.2.3, 4.1.2.3). */
-void rb_gsc_push_revealed_card(GameState *g, int card_id) {
-    if (!g) return;
-    /* Raw push (Rust callers pass an explicit RevealType; this helper has no
-       kind parameter). UNTRACKED falls back to yell_occurred in
-       rb_revealed_kind_at, matching Rust's synthetic-fixture fallback. */
-    rb_revealed_push(g, card_id, RB_REVEAL_UNTRACKED);
-}
+/* TOMBSTONE (2026-12-29): rb_gsc_push_revealed_card had zero callers; live
+   reveal paths call rb_revealed_push with an explicit RevealType. */
 
 /* ── player_prefix / player_prefix_id ───────────────────────────────────────
    Rust: mod.rs:1164-1195. Owning card on p1's stage (or under it) -> p1;
@@ -1001,84 +794,9 @@ void rb_gsc_push_rule_log_fmt(GameState *g, const char *fmt, ...) {
 }
 #endif
 
-/* ── log_entry ─────────────────────────────────────────────────────────────
-    Rust: mod.rs:1117-1161. Gated on logging_enabled (gsc_rule_log_push's gate);
-    `player_label` / `source_card_name` feed the structured entry, which has no
-    C field, so only the rule-log text half lands (reported).
-
-    Rust's SIBLING `log_ability` (mod.rs:1154-1162) is deliberately NOT ported:
-    it has ZERO callers in engine/src and ZERO in engine/tests, so it is not a
-    port of anything and was dead weight here. It was the only reason
-    rb_gsc_player_prefix_id had a (discarded) caller. */
-void rb_gsc_log_entry(GameState *g, const char *text, const char *player_label, int source_card_id,
-                      const char *source_card_name, const char *category) {
-    if (!g || !text) return;
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_ARRAY(char, line, 768);
-    if (!line) return;
-    const size_t line_sz = 768;
-#else
-    char line[768];
-    const size_t line_sz = sizeof(line);
-#endif
-    snprintf(line, line_sz, "[T%d %s] %s | event=%s source=%d card=%s",
-             g->turn, rb_phase_name(g->phase), text,
-             category ? category : "", source_card_id,
-             source_card_name ? source_card_name : "None");
-    gsc_rule_log_push(g, line);
-    (void)player_label;   /* only feeds the structured entry, which has no C field */
-}
-
-/* ── push_choice_offered / push_choice_resolved ─────────────────────────────
-   Rust: mod.rs:1415-1522. Both push a structured entry AND (for resolved) a
-   plain-text rule-log line; only the text half is expressible without the
-   structured_log field, and that is what the 3DS game-log history reads. */
-void rb_gsc_push_choice_offered(const GameState *g, const RbChoice *ch) {
-    if (!g || !ch) return;
-    int opts = rb_gsc_choice_option_count(ch);
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_ARRAY(char, labels, 1024);
-    RB_TIGHT_HEAP_ARRAY(char, line, 1792);
-    if (!labels || !line) return;
-#else
-    char labels[1024];
-    char line[1792];
-#endif
-    rb_gsc_choice_offered_labels(g, ch, labels, 1024);
-    /* Sized to the worst case the format can produce, so this intermediate is never
-   the bottleneck: "[T" + int (11) + " " + phase_name + "] Choice offered: " +
-   description (char[512], so 511) + " | options=" + int (11) + " skip_allowed="
-   + int (11) + " source=" + int (11) + "\n" + labels (1023) + NUL = 1665 worst
-   case. `line[1400]` was short of that, which is the -Wformat-truncation at
-   :844. It was harmless -- gsc_rule_log_push copies into
-   `rule_log[...][RB_GSC_RULE_LOG_LINE_MAX]`, so everything past that was dropped
-   anyway -- but "harmless because a later buffer is smaller" is not a reason to
-   leave a truncating intermediate in the middle of a formatter. */
-    snprintf(line, 1792,
-             "[T%d %s] Choice offered: %s | options=%d skip_allowed=%d source=%d\n%s",
-             g->turn, rb_phase_name(g->phase),
-             ch->description[0] ? ch->description : labels, opts,
-             ch->allow_skip ? 1 : 0, g->activating_card, labels);
-    gsc_rule_log_push(g, line);
-}
-
-void rb_gsc_push_choice_resolved(const GameState *g, const RbChoice *ch,
-                                 const char *chosen, int skipped) {
-    if (!g || !ch) return;
-    int offered = rb_gsc_choice_option_count(ch);
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_ARRAY(char, line, 768);
-    if (!line) return;
-    const size_t line_sz = 768;
-#else
-    char line[768];
-    const size_t line_sz = sizeof(line);
-#endif
-    snprintf(line, line_sz,
-             "[choice] resolved: offered %d option(s), picked %s",
-             offered, skipped ? "skip" : (chosen ? chosen : ""));
-    gsc_rule_log_push(g, line);
-}
+/* TOMBSTONE (2026-12-29): rb_gsc_log_entry, rb_gsc_push_choice_offered and
+   rb_gsc_push_choice_resolved had zero callers; rule logging goes through
+   rb_gsc_push_rule_log_fmt. */
 
 /* ── snapshot history storage ───────────────────────────────────────────────
    Rust's performance_snapshots is a Vec that grows on demand; this is the

@@ -862,25 +862,14 @@ typedef enum {
     RB_GSC_TP_LIVE
 } RbGscTurnPhase;
 
-/* ---- seat identity (game_state_core.c:144-180) ---- */
+/* ---- seat identity (game_state_core.c) ---- */
 int         rb_gsc_first_attacker_index(const GameState *g);
 int         rb_gsc_second_attacker_index(const GameState *g);
 int         rb_gsc_active_player_index(const GameState *g);
-RbPlayer   *rb_gsc_active_player(GameState *g);
-const RbPlayer *rb_gsc_const_active_player(const GameState *g);
-const RbPlayer *rb_gsc_seat_player(const GameState *g, int seat);
-RbPlayer   *rb_gsc_seat_player_mut(GameState *g, int seat);
-const RbPlayer *rb_gsc_seated_pair(const GameState *g, int me, const RbPlayer **out_opp);
-const RbPlayer *rb_gsc_try_player_by_id(const GameState *g, const char *id);
-RbPlayer   *rb_gsc_try_player_by_id_mut(GameState *g, const char *id);
-int         rb_gsc_seat_index_by_id(const char *player_id);
 
-/* ---- turn / phase (game_state_core.c:185-238) ---- */
-int         rb_gsc_is_first_turn(const GameState *g);
+/* ---- turn / phase (game_state_core.c) ---- */
 RbGscTurnPhase rb_gsc_current_turn_phase(const GameState *g);
-int         rb_gsc_phase_invariant(const GameState *g);
 int         rb_gsc_can_player_act(const GameState *g, int player_id);
-int         rb_gsc_opponent_has_performed(const GameState *g, int my_player_idx);
 int         rb_gsc_game_has_ended(const GameState *g);
 int         rb_gsc_reject_if_ended(const GameState *g);
 
@@ -888,22 +877,15 @@ int         rb_gsc_reject_if_ended(const GameState *g);
 int  rb_gsc_concede(GameState *g, int player_id);
 int  rb_gsc_concede_both(GameState *g);
 
-/* ---- scoring / cheer by id (game_state_core.c:413-438) ---- */
-int  rb_gsc_cheer_count_by_id(const GameState *g, const char *player_id);
-void rb_gsc_set_cheer_count_by_id(GameState *g, const char *player_id, int count);
-int  rb_gsc_seat_cheer_count(const GameState *g, int seat);
-int  rb_gsc_score_bonus_by_id(const GameState *g, const char *player_id);
-int  rb_gsc_seat_score_bonus(const GameState *g, int seat);
-
-/* ---- per-turn effect tracking (game_state_core.c:440-503) ---- */
-void rb_gsc_clear_effect_tracking(GameState *g);
-int  rb_gsc_last_area_move_card_id(const GameState *g);
-int  rb_gsc_last_area_move_by_player(const GameState *g);
-int  rb_gsc_last_cost_wait_member(const GameState *g);
-int  rb_gsc_last_energy_placed_by_effect(const GameState *g);
-int  rb_gsc_last_energy_placed_by_player(const GameState *g);
-int  rb_gsc_current_ability_source_card_id(const GameState *g);
+/* TOMBSTONE (2026-12-29): 25 declared-only rb_gsc_* relay/accessor duplicates
+   deleted. Live players read GameState fields directly; no third accessor
+   layer is needed. rb_gsc_mulligan_owner_index is test-visible and retained. */
 int  rb_gsc_mulligan_owner_index(const GameState *g);
+
+/* ---- scoring / cheer by id ---- */
+void rb_gsc_set_cheer_count_by_id(GameState *g, const char *player_id, int count);
+
+/* ---- per-turn effect tracking ---- */
 int  rb_gsc_recently_moved_cards(const GameState *g, int *out, int max);
 void rb_gsc_set_recently_moved_cards(GameState *g, const int *cards, int n);
 /* The sanctioned orientation WRITE: modifier + the two state-change logs.
@@ -945,12 +927,6 @@ int        rb_queue_try_auto_order_prompt(GameState *g, int pl);
 #else
 void rb_gsc_push_rule_log_fmt(GameState *g, const char *fmt, ...);
 #endif
-void rb_gsc_log_entry(GameState *g, const char *text, const char *player_label,
-                      int source_card_id, const char *source_card_name,
-                      const char *category);
-void rb_gsc_push_choice_offered(const GameState *g, const RbChoice *ch);
-void rb_gsc_push_choice_resolved(const GameState *g, const RbChoice *ch,
-                                 const char *chosen, int skipped);
 
 /* ---- snapshots / traces (game_state_core.c:778-848) ---- */
 /* Ensure snapshots[] can hold `need` entries (grows by doubling from

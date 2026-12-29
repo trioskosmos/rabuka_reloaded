@@ -4056,7 +4056,7 @@ RbHeartColor rb_parse_heart_color(const char *s);
 /* ── CardDatabase methods ──────────────────────────────────────────────── */
 
 /* ── card.rs enum string classification helpers ──
-/* TOMBSTONE (2026-12-29): 17 dead enum<->string table functions deleted;
+   TOMBSTONE (2026-12-29): 16 dead enum<->string table functions deleted;
    only rb_condition_card_type_from_str survives as a live typed helper. */
 int rb_condition_card_type_from_str(const char *s);
 /* Free function mirroring card.rs parse_operator.
