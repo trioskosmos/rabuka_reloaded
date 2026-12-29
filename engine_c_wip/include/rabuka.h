@@ -1944,7 +1944,6 @@ void rb_resolver_state_move(RbResolverState *dst, RbResolverState *src);
    rb_play_member_ex): track a detached cost/effect root, enumerate the pool
    for rb_game_destroy's alias-containment pass, and release the vector. */
 void rb_detached_trees_track(struct GameState *g, AbilityEffect *e);
-const AbilityEffect *const *rb_detached_trees_data(const struct GameState *g, int *out_n);
 void rb_detached_trees_clear(struct GameState *g);
 /* GameState.selected_cards working-pool ownership (grows on demand, loud
    [ALLOC_FAIL] on OOM, free releases and zeroes). */

@@ -34,10 +34,10 @@ int rb_deterministic_deck_order(void) { return s_deterministic_deck_order; }
    raw continuation pointers (g->queue.deferred / resume_eff) into them until
    the answer walks them. Releasing on the next 登場 was measured to SEGFAULT
    tests/test_baton_touch.c, so the trees are detached from the stack Ability
-   and parked here instead of being freed mid-match. rb_game_destroy releases
-   them AFTER all GameState-owned trees, with the same alias-containment checks
-   used for g->queue.deferred, so no continuation is ever dangling and a
-   32-match soak no longer grows ~62 KB/match of unreachable effect trees.
+   and parked here instead of being freed mid-match. rb_game_destroy frees
+   each detached root exactly once (the resolver's continuation fields are
+   non-owning views), so no continuation is ever dangling and a 32-match soak
+   no longer grows ~62 KB/match of unreachable effect trees.
 
    Owned per-match by GameState.detached_trees (dynamic vector, no fixed cap)
    and released by rb_game_destroy; no process-global retirement state. */
@@ -54,11 +54,6 @@ void rb_detached_trees_track(GameState *g, AbilityEffect *e) {
         g->cap_detached_trees = nc;
     }
     g->detached_trees[g->n_detached_trees++] = e;
-}
-
-const AbilityEffect *const *rb_detached_trees_data(const GameState *g, int *out_n) {
-    if (out_n) *out_n = g ? g->n_detached_trees : 0;
-    return g ? (const AbilityEffect *const *)g->detached_trees : NULL;
 }
 
 void rb_detached_trees_clear(GameState *g) {

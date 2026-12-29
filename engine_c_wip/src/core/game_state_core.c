@@ -950,12 +950,8 @@ void rb_game_destroy(GameState *g) {
     /* Detached debut ability trees: independent decode roots parked by
        engine.c's inline 登場 loop; no other owner holds them. The resolver's
        continuation fields are non-owning views, so nothing needs classifying. */
-    {
-        int n_det = 0;
-        const AbilityEffect *const *det = rb_detached_trees_data(g, &n_det);
-        for (int i = 0; i < n_det; i++)
-            if (det[i]) rb_effect_free((AbilityEffect *)det[i]);
-    }
+    for (int i = 0; i < g->n_detached_trees; i++)
+        if (g->detached_trees[i]) rb_effect_free(g->detached_trees[i]);
     rb_detached_trees_clear(g);
 
     /* P2 step 7: the effect-copy arena is the single owner of every step /
