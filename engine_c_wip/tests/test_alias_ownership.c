@@ -3,19 +3,17 @@
 #include <stdio.h>
 #include <string.h>
 
-/* tests/test_alias_ownership.c -- the OWNERSHIP TOPOLOGY of the seven parked
+/* tests/test_alias_ownership.c -- the OWNERSHIP TOPOLOGY of the look.c parked
  * continuation slots, asserted rather than assumed.
  *
- * WHY THIS SUITE EXISTS
- * ---------------------
- * The alias-class defect was fixed three times by DEFERRING a free (the
- * pca_resolve_entry keep-alive, rb_queue_resume_pending_actions' transfer, and
- * the choice.c:5131 arm). Each deferral was correct only as long as no later
- * producer freed its own tree on a prompt-open pass, so the architectural fix is
- * to make the slots OWN their value. That conversion was ATTEMPTED on
- * g_look_pending_select on 2026-10-05, MEASURED, and REVERTED, because the slot
- * is not an independent owner: on the multi-pick re-prompt path it and
- * g->queue.resume_eff hold THE SAME NODE.
+ * HISTORY: these slots used to be raw aliases into the producer's ability tree
+ * (and were measured to need a JOINT conversion, not a slot-by-slot one). The
+ * joint conversion has now landed: look_park_select / look_park_followup /
+ * rb_look_set_or_parent deep-clone into GameState.effect_arena, and the slots
+ * plus resume_eff / resume_after_look share that single arena-owned clone.
+ * This suite now pins the OWNED topology (no alias into the caller's stack
+ * tree, still one shared node between the paired slots). The historical notes
+ * below record the failed single-slot attempt that motivated this design.
  *
  * This suite is the artifact that attempt produced. It pins the property that
  * makes the conversion unsafe to do one slot at a time, so the next attempt
@@ -107,9 +105,14 @@ static void test_fresh_offer_shares_one_node(void)
     rb_effect_select(&tg.state, 0, &select);
     CHECK(rb_has_pending_choice(&tg.state), "select opens its prompt");
     const AbilityEffect *parked = rb_look_slot_pending_select(&tg.state);
-    CHECK(parked == &select, "the parked select is the executed node itself");
-    CHECK(rb_resolver_resume_eff(&tg.state) == &select,
-          "queue.resume_eff holds the SAME node: one owner, not two");
+    CHECK(parked != NULL, "select parks an owned clone");
+    CHECK(parked != &select,
+          "the parked select is an arena clone, not an alias into the caller tree");
+    CHECK(rb_resolver_resume_eff(&tg.state) == parked,
+          "resume_eff shares the SAME arena clone: one owner, one node");
+    CHECK(parked && rb_effect_action_str(parked) &&
+          !strcmp(rb_effect_action_str(parked), "select"),
+          "the parked clone carries the executed node's fields");
     CHECK(rb_look_slot_pending_select(&tg.state) == rb_look_slot_reprompt_followup(&tg.state) ||
           rb_look_slot_reprompt_followup(&tg.state) == NULL,
           "a plain select parks no follow-up");
@@ -163,8 +166,9 @@ static void test_repark_shares_one_node_with_resume_eff(void)
 
     rb_execute_effect_ex(&tg.state, 0, &parent, -1);
     CHECK(rb_has_pending_choice(&tg.state), "the looked-at max select opens");
-    CHECK(rb_look_slot_pending_select(&tg.state) == &select,
-          "first offer parks the select node as-is");
+    CHECK(rb_look_slot_pending_select(&tg.state) != NULL &&
+          rb_look_slot_pending_select(&tg.state) != &select,
+          "first offer parks an owned clone of the select node");
 
     int one[1] = {0};                       /* take 1 of 3; max wants more */
     rb_resume_with_choice_indices(&tg.state, one, 1);
@@ -173,8 +177,7 @@ static void test_repark_shares_one_node_with_resume_eff(void)
     CHECK(rb_look_slot_pending_select(&tg.state) != NULL,
           "the re-prompt parks the select again");
     CHECK(rb_look_slot_pending_select(&tg.state) == rb_resolver_resume_eff(&tg.state),
-          "after the re-park the slot and resume_eff are ONE node -- this is the "
-          "identity that makes an owning clone of the slot alone a use-after-free");
+          "after the re-park the slot and resume_eff share ONE arena clone");
 
     rb_clear_pending_choice(&tg.state);
 }
@@ -215,15 +218,19 @@ static void test_followup_shares_one_node_with_resume_after_look(void)
 
     rb_execute_effect_ex(&tg.state, 0, &parent, -1);
     CHECK(rb_has_pending_choice(&tg.state), "look-and-select opens its prompt");
-    CHECK(rb_look_slot_pending_select(&tg.state) == &select,
-          "the select action is parked as-is (an alias into the parent tree)");
-    CHECK(rb_resolver_resume_eff(&tg.state) == &select,
-          "resume_eff holds that same node");
-    CHECK(rb_look_slot_reprompt_followup(&tg.state) == &followup,
-          "the follow-up is parked as-is");
-    CHECK(rb_resolver_after_look(&tg.state) == &followup,
-          "resume_after_look holds the SAME follow-up node -- an owning clone of "
-          "either slot alone would again be a second owner of one tree");
+    const AbilityEffect *parked = rb_look_slot_pending_select(&tg.state);
+    const AbilityEffect *follow = rb_look_slot_reprompt_followup(&tg.state);
+    CHECK(parked != NULL && parked != &select,
+          "the select action is parked as an owned clone");
+    CHECK(rb_resolver_resume_eff(&tg.state) == parked,
+          "resume_eff holds that same arena clone");
+    CHECK(follow != NULL && follow != &followup,
+          "the follow-up is parked as an owned clone");
+    CHECK(rb_resolver_after_look(&tg.state) == follow,
+          "resume_after_look shares the SAME follow-up clone");
+    CHECK(follow && rb_effect_action_str(follow) &&
+          !strcmp(rb_effect_action_str(follow), "modify_score"),
+          "the parked follow-up copy carries the source action");
     CHECK(extra_of(rb_look_slot_reprompt_followup(&tg.state), "nothing_here") == NULL,
           "the parked follow-up is readable");
 

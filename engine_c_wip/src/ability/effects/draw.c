@@ -759,7 +759,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
             ch.actor = actor;
             snprintf(ch.description, sizeof(ch.description), "Choose a card type");
             rb_queue_pause_for_choice(g, &ch);
-            g->look_tx.or_parent = e;
+            rb_look_set_or_parent(g, e);
             rb_resolver_set_resume_eff(g, e);
             return;
 #ifdef RB_PROFILE_TIGHT

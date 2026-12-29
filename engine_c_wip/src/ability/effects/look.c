@@ -71,8 +71,10 @@ int rb_look_consume_reveal_taken(GameState *g, int cid)
 
 /* R3e-3: put every look_tx field into its no-transaction value. Mirrors the old
    file-static initializers (select_discard = {-1,-1}, reveal_cost_limit = -1) so
-   a fresh GameState (memset to 0) behaves identically. No heap is owned here:
-   pending_select / reprompt_followup / or_parent are aliases, not owners. */
+   a fresh GameState (memset to 0) behaves identically. The parked effect slots
+   (pending_select / reprompt_followup / or_parent) are non-owning views of
+   arena-owned clones created by look_park_select / look_park_followup /
+   rb_look_set_or_parent, so reset only drops the pointers. */
 static void rb_look_tx_reset(GameState *g)
 {
     if (!g) return;
@@ -206,41 +208,26 @@ static int look_select_matches(GameState *g, const AbilityEffect *select, int ci
    are parked at OFFER time because choice.c clears queue.resume_eff and
    consumes queue.resume_after_look on the first resume.
 
-   ── OWNERSHIP: STILL AN ALIAS, AND MEASURED TO BE ────────────────────────
-   Both slots park the node they were handed (`e`, `sel`, `select_action`,
-   `e->followup_action`) -- a pointer INTO a tree some other owner frees. That
-   is the alias-defect shape, and it is why the three landed fixes were
-   deferrals rather than ownership: a producer that frees its own tree on a
-   prompt-open pass leaves these slots dangling, and the answer path, which runs
-   after that free, reads them again (rb_look_resume_indices, the
-   per_group_count / placement_order / re-prompt lookups).
-
-   Converting them to OWNING `rb_effect_deep_clone` copies -- Rust's model, where
-   `effect.target.clone()` (choice.rs:120) is an owned String and the parked tail
-   is COPIED back by requeue_remaining_after_choice (choice.rs:87-105) -- was
-   ATTEMPTED on 2026-10-05, MEASURED, and REVERTED. The reason is not the clone;
-   it is that these slots are NOT INDEPENDENT OWNERS. See the note on
-   look_park_select below for the measurement and the mechanism.
-
-   What did land is that the slots are now MEASURABLE (rb_look_slot_* below) and
-   that the property blocking the conversion is pinned by
-   tests/test_alias_ownership.c, so the attempt is not repeated from scratch. */
+   OWNERSHIP (slice 3, 2026-12-29): both slots hold OWNED arena clones created
+   by look_park_select / look_park_followup. The producer's tree may be freed at
+   any time; the parked slot and resume_eff / resume_after_look share the ONE
+   arena-owned clone (the joint conversion; single-slot conversion was measured
+   unsafe in 2026-10-05). tests/test_alias_ownership.c pins this topology. */
 /* R3e-3: parked slots live on GameState.look_tx.pending_select /
    reprompt_followup. */
 /* select_action facts CAPTURED when the looked-at prompt is offered.
 
-   The parked select node is an ALIAS into a tree the answer path may outlive
-   (see the ownership note above), so re-reading its extras at answer time is
-   not reliable: measured on PL!S-pb1-008-P＋ the key "discard_remaining" read
-   back as "discard_remainin\xd0" on the all-but-one-declined answer, and the
-   unkept remainder went back to the deck instead of the waitroom (rust twin
+   The answer path may outlive the producer's tree, so re-reading the parked
+   node's extras at answer time is not reliable: measured on PL!S-pb1-008-P＋
+   the key "discard_remaining" read back as "discard_remainin\xd0" on the
+   all-but-one-declined answer, and the unkept remainder went back to the deck
+   instead of the waitroom (rust twin
    engine/tests/test_modules/effects/choice/target_player/
    chosen_player_look_two_reorder_discard_test.rs expects the waitroom to keep
    it). Rust's handle_select_cards_looked_at reads `select_action` from the
    resolver's OWNED executing context for the whole resolution
-   (handlers.rs:817-835), so the C captures the same two values at OFFER time,
-   while the node is still intact. Tri-state -1 = absent, matching Rust's
-   Option<bool>. */
+   (handlers.rs:817-835), so the C captures the same two values at OFFER time.
+   Tri-state -1 = absent, matching Rust's Option<bool>. */
 /* R3e-3: select facts live on GameState.look_tx.select_discard/remainder. */
 static void look_capture_select_facts(GameState *g, int owner, const AbilityEffect *sel)
 {
@@ -259,68 +246,45 @@ static void look_capture_select_facts(GameState *g, int owner, const AbilityEffe
 static void look_discard_unmatched(GameState *g, int owner, AbilityEffect *parent);
 static const char *look_filter_card_type(const AbilityEffect *effect);
 
-/* ── the two parked slots: STILL ALIASED, and measured to be (see the note at
-   the decls -- the joint ownership conversion is the open unit, and converting
-   any one slot alone was measured to introduce a use-after-free) ── */
-
-/* Park an OWNED DEEP CLONE of `alias`, releasing whatever the slot held.
-   The caller keeps ownership of `alias` and may free its tree at any time --
-   including on the pass that opens the prompt, which is the case the alias
-   form could not survive. A failed clone parks NULL rather than the alias:
-   degrading to "no re-prompt state" is correct, degrading back to the alias
-   would reintroduce the defect exactly when memory is short. */
-/* Park the select effect behind the currently-offered looked_at pool.
- *
- * ⛔ THIS SLOT CANNOT BE CONVERTED TO AN OWNING CLONE ON ITS OWN. The attempt
- * was measured and reverted on 2026-10-05, and the reason is ownership, not the
- * clone: `g->look_tx.pending_select` and `rb_resolver_resume_eff(g)` hold THE SAME NODE on
- * the multi-pick re-prompt path.
- *
- * rb_look_resume_indices reads the parked value into `sel` and hands it to
- * look_emit_pool_choice, whose body is, in this order:
- *
- *     795:  rb_resolver_resume_eff(g) = (AbilityEffect *)sel;
- *     797:  look_park_select(g, (AbilityEffect *)sel);
- *
- * So on that path `sel` IS the previously parked value. A park that clones and
- * then RELEASES the old value releases the node `resume_eff` published one line
- * earlier. That is not a subtle degradation:
- *
- *   MEASURED (same-snapshot A/B -- tools/alias_probe.sh --prechange versus the
- *   converted arm, ONE tree state, three suites, no rebuild between):
- *     pre-change  alias        : 0 alias hits; FAIL 37 / 65 / 44
- *     converted   own+release  : 32 alias hits, ALL on queue.resume_eff with
- *                                 slot_value == freed_root; FAIL 41 / 73 / 44
- *
- *   The owning clone did not merely fail to help. It REMOVED the node that
- *   `resume_eff` was aliasing, i.e. it turned a two-slot alias into a live
- *   use-after-free, and it cost 10 previously-passing assertions.
- *
- * The correct conversion is therefore a JOINT one: `resume_eff`,
- * `resume_after_look` and this file-static become owning copies IN THE SAME
- * PASS, with `resume_eff` taking ownership of a clone that the other slots then
- * either share or clone from. Converting any one of them alone produces the
- * numbers above. That is the concrete demonstration of why a half-converted
- * ownership scheme is worse than either end state -- it is a third state with
- * the alias's fragility and none of the target's safety.
- *
- * The slot therefore stays an alias, exactly as before 2026-10-05. What changed
- * is that it is now MEASURABLE and its blocking property is pinned:
- * rb_look_slot_pending_select below, and tests/test_alias_ownership.c asserts
- * the sharing, so the conversion cannot be rediscovered by accident. */
-static void look_park_select(GameState *g, AbilityEffect *alias)
+/* ── the parked slots: arena-owned clones (see ownership note above) ── */
+/* Park an OWNED arena clone of `src` and return it. The producer's tree may be
+   released at any time; the parked slot and resume_eff both point at this
+   arena-owned clone. On allocation failure the slot becomes NULL (never an
+   alias). (A single-slot clone that FREED the old node was measured unsafe in
+   the 2026-10-05 attempt; the joint conversion stores the clone in the arena
+   and never frees a node still reachable from resume_eff.) */
+static AbilityEffect *look_park_select(GameState *g, const AbilityEffect *src)
 {
-    g->look_tx.pending_select = alias;
+    if (!g) return NULL;
+    AbilityEffect *copy = src ? rb_effect_arena_clone(g, src) : NULL;
+    g->look_tx.pending_select = copy;
+    return copy;
 }
 
-/* The consumer's half. Clears the pointer; it must NOT free, because the value
-   is still reachable from rb_resolver_resume_eff(g) (see above) and from the ability
-   tree that produced it. */
+/* Park an OWNED arena clone of the look_and_select follow-up. */
+static AbilityEffect *look_park_followup(GameState *g, const AbilityEffect *src)
+{
+    if (!g) return NULL;
+    AbilityEffect *copy = src ? rb_effect_arena_clone(g, src) : NULL;
+    g->look_tx.reprompt_followup = copy;
+    return copy;
+}
+
+/* Park an OWNED arena clone of the look_and_select parent for the
+   or_card_types gate answer (shared with draw.c / move.c select producers). */
+void rb_look_set_or_parent(GameState *g, const AbilityEffect *e)
+{
+    if (!g) return;
+    g->look_tx.or_parent = e ? rb_effect_arena_clone(g, e) : NULL;
+}
+
+/* The consumer's half. Clears the view; the arena owns the clone (and
+   resume_eff may still share it), so this never frees. */
 static void look_clear_select(GameState *g)
 {
     g->look_tx.pending_select = NULL;
 }
-/* P2 step 13: the offer-lifetime pair (parked select alias + looked_at offer
+/* P2 step 13: the offer-lifetime pair (parked select view + looked_at offer
    flag) always ends together on the answer/exhaustion paths. ONE helper makes
    that invariant explicit instead of seven copy-pasted clear pairs. */
 static void look_end_offer(GameState *g)
@@ -623,8 +587,10 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
            n_entries == 0, and then the resumed entry cannot be marked
            effect_started (choice/mod.rs:133-136). */
         {           rb_queue_ensure_current_entry(g, actor == 0 ? "p1" : "p2"); }
-        g->queue.pending.resume_route = RB_RESUME_LOOK_POOL; rb_resolver_set_resume_eff(g, e); rb_resolver_set_is_select(g, 1);
-        look_park_select(g, e);
+        g->queue.pending.resume_route = RB_RESUME_LOOK_POOL;
+        AbilityEffect *parked = look_park_select(g, e);
+        rb_resolver_set_resume_eff(g, parked);
+        rb_resolver_set_is_select(g, 1);
         g->look_tx.pool_select_offered = 0;
         rb_resolver_set_actor(g, actor);
         if (rb_resolver_resume_host(g) < 0) rb_resolver_set_resume_host(g, actor);
@@ -851,9 +817,11 @@ static void look_emit_pool_choice(GameState *g, int owner, const AbilityEffect *
     rb_resolver_set_look_owner(g, owner);
     rb_queue_pause_for_choice(g, &g->queue.pending);
     g->queue.pending.resume_route = RB_RESUME_LOOK_POOL;
-    rb_resolver_set_resume_eff(g, (AbilityEffect *)sel);
+    {
+        AbilityEffect *parked = look_park_select(g, sel);
+        rb_resolver_set_resume_eff(g, parked);
+    }
     rb_resolver_set_is_select(g, 1);
-    look_park_select(g, (AbilityEffect *)sel);
     g->look_tx.pool_select_offered = 1;
 }
 
@@ -1974,9 +1942,12 @@ void rb_effect_select(GameState *g, int actor, AbilityEffect *e) {
                       sizeof(g->queue.pending.filter_group), "%s", grp);
     rb_resolver_set_filter_group(g, g->queue.pending.filter_group);
     rb_resolver_set_filter_heart(g, g->queue.pending.filter_heart);
-    g->queue.pending.resume_route = RB_RESUME_LOOK_POOL; rb_resolver_set_resume_eff(g, e);
+    g->queue.pending.resume_route = RB_RESUME_LOOK_POOL;
+    {
+        AbilityEffect *parked = look_park_select(g, e);
+        rb_resolver_set_resume_eff(g, parked);
+    }
     rb_resolver_set_is_select(g, 1);
-    look_park_select(g, e);
     g->look_tx.pool_select_offered = 0;
     rb_resolver_set_actor(g, actor); if (rb_resolver_resume_host(g) < 0) rb_resolver_set_resume_host(g, actor);
 }
@@ -2462,7 +2433,7 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
             ch.actor = actor;
             snprintf(ch.description, sizeof(ch.description), "Choose a card type");
             rb_queue_pause_for_choice(g, &ch);
-            g->look_tx.or_parent = e;
+            rb_look_set_or_parent(g, e);
             rb_resolver_set_resume_eff(g, e);
             return;
 #ifdef RB_PROFILE_TIGHT
@@ -2557,13 +2528,17 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
     snprintf(g->queue.pending.target_player_id,
              sizeof(g->queue.pending.target_player_id), "p%d", who + 1);
     rb_resolver_set_look_owner(g, who);
-    rb_resolver_set_after_look(g, e->followup_action);
-    g->look_tx.reprompt_followup = e->followup_action;
+    {
+        AbilityEffect *parked_followup = look_park_followup(g, e->followup_action);
+        rb_resolver_set_after_look(g, parked_followup);
+    }
     rb_queue_pause_for_choice(g, &g->queue.pending);
     g->queue.pending.resume_route = RB_RESUME_LOOK_POOL;
-    rb_resolver_set_resume_eff(g, select_action);
+    {
+        AbilityEffect *parked_select = look_park_select(g, select_action);
+        rb_resolver_set_resume_eff(g, parked_select);
+    }
     rb_resolver_set_is_select(g, 1);
-    look_park_select(g, select_action);
     g->look_tx.pool_select_offered = 1;
     rb_resolver_set_actor(g, actor);
     if (rb_resolver_resume_host(g) < 0) rb_resolver_set_resume_host(g, -1);

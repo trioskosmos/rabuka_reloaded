@@ -4629,7 +4629,7 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
             ch.actor = actor;
             snprintf(ch.description, sizeof ch.description, "Choose a card type");
             rb_queue_pause_for_choice(g, &ch);
-            g->look_tx.or_parent = e;
+            rb_look_set_or_parent(g, e);
             g->look_tx.or_gate_issued = 1;
             rb_resolver_set_resume_eff(g, e);
             rb_resolver_set_actor(g, actor);

@@ -2834,8 +2834,8 @@ typedef struct RbLookTx {
     char or_answer[32];
     int  reveal_ids[RB_MAX_ZONE];
     int  n_reveal_ids;
-    const AbilityEffect *pending_select;    /* alias, not owned */
-    const AbilityEffect *reprompt_followup; /* alias, not owned */
+    const AbilityEffect *pending_select;    /* view of arena-owned clone */
+    const AbilityEffect *reprompt_followup; /* view of arena-owned clone */
     int  select_discard[2];                 /* -1 init */
     char select_remainder[2][32];
     int  pool_select_offered;
@@ -2843,7 +2843,7 @@ typedef struct RbLookTx {
     const char *reveal_ctype;               /* points at effect string */
     int  reveal_cost_limit;                 /* -1 init */
     const char *reveal_cost_op;
-    const AbilityEffect *or_parent;         /* alias, not owned */
+    const AbilityEffect *or_parent;         /* view of arena-owned clone */
     int  or_resume;
 } RbLookTx;
 
@@ -3644,6 +3644,9 @@ void rb_look_reset_all(GameState *g);
    SelectTarget answer path. */
 void rb_look_record_or_answer(GameState *g, const char *t);
 void rb_look_clear_or_gate(GameState *g);
+/* Park an arena-owned clone of the look_and_select parent for the
+   or_card_types gate answer (look.c; shared by draw.c / move.c). */
+void rb_look_set_or_parent(GameState *g, const AbilityEffect *e);
 const char *rb_look_or_answer(const GameState *g);
 int rb_look_remove(GameState *g, int pl, int cid);
 void rb_look_add(GameState *g, int pl, int cid);
