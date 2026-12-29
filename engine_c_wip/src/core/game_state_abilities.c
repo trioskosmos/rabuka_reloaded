@@ -4803,7 +4803,22 @@ int rb_process_pending_auto_abilities_for_player(GameState *g, int active_seat) 
     if (rb_ability_debug_enabled())
         fprintf(stderr, "[AUTO_PROCESS_ENTER] pl=%d state=%d pending=%d cur=%d n=%d\n",
                 active_seat, g->queue.state, g->queue.has_pending, g->queue.cur, g->queue.n_entries);
-    if (g->queue.has_pending) return 0;
+    if (g->queue.has_pending) {
+        /* Rust queue.rs:215-250: process_player_abilities_depth's post-loop
+           TAS scan still runs when the inner loop broke on `!is_idle()`
+           (the activating entry is in flight), and clears
+           this_batch_triggered_ability_ids (:243) after enqueuing this
+           batch's watchers. process_pending_auto_abilities then returns
+           early on has_pending_choice (:294-297), so the clear belongs to
+           the post-loop TAS scan, NOT the batch-end cleanup that this early
+           return skips. Without it the debut watcher's key survives into
+           the answer's complete_and_scan and vetoes the second appearance
+           entry (PL!N-PR-033-PR's Rule 9.5.3.2 SelectAutoAbility ordering
+           prompt after a discard revival). */
+        g->n_batch_triggered_keys = 0;
+        g->debut_scan_deferred = 1;
+        return 0;
+    }
     int total = 0;
     /* abilities.rs:1885 / queue.rs:299-301 — the requested (active) seat
        resolves all of its standby abilities first, one at a time. */

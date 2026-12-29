@@ -1795,6 +1795,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
            maki_debut_pay_cost_opponent_waits_one). Rust completes before
            process_pending_auto_abilities for every answer, not only the
            LiveStart tail. */
+        int post_scan_ran = 0;
         if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
             RbQueueEntry *ce = &g->queue.entries[g->queue.cur];
             if (rb_debug_enabled("RB_MOVE_TRACE"))
@@ -1865,6 +1866,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                 rb_queue_complete_current(g);
                 rb_post_completion_event_scan(g, post_pl, post_key,
                                               post_moved, post_moved_n);
+                post_scan_ran = 1;
             }
         }
         /* turn/actions/mod.rs:1883-1935 `reprocess_ability` — the Rust
@@ -1902,6 +1904,35 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                     }
                 }
             }
+        }
+        /* Rust turn/actions/mod.rs:1941-1956 `complete_and_scan` runs ONE
+           post-resolution event-bus scan for EVERY choice-resumed ability,
+           keyed by the completing ability and carrying that resolution's own
+           `Selection.moved_cards`. The block above performs it when the
+           answered ability owns a started queue entry. An inline activation
+           (no queue entry at all) left `cur` naming a standby 自動 watcher
+           with effect_started=0, so the scan never ran: the second appearance
+           watcher was never queued and the Rule 9.5.3.2 SelectAutoAbility
+           ordering prompt disappeared (measured: PL!N-PR-033-PR's 自動 after
+           PL!S-bp6-008-R's revival).
+           The debut-side post-loop TAS scan clears batch_triggered_keys
+           (move.c), mirroring Rust queue.rs:243, so the second scan sees a
+           fresh event batch. */
+        int deferred_debut_scan = g->debut_scan_deferred;
+        g->debut_scan_deferred = 0;
+        if (!post_scan_ran && !rb_has_pending_choice(g) &&
+            saved_pending.kind != RB_CHOICE_SELECT_AUTO_ABILITY &&
+            deferred_debut_scan) {
+            int post_moved_n = 0;
+            const int16_t *post_moved_src = rb_resolver_moved_cards(g, &post_moved_n);
+            int16_t post_moved[RB_MAX_RECENTLY_MOVED];
+            if (post_moved_n > RB_MAX_RECENTLY_MOVED)
+                post_moved_n = RB_MAX_RECENTLY_MOVED;
+            for (int pm = 0; pm < post_moved_n; pm++)
+                post_moved[pm] = post_moved_src[pm];
+            int post_key = host >= 0 ? (host << 16) : -1;
+            rb_post_completion_event_scan(g, actor, post_key,
+                                          post_moved, post_moved_n);
         }
         if (!tail_first) {
             /* Rust complete_and_scan (turn/actions/mod.rs:1941-1956) re-enters

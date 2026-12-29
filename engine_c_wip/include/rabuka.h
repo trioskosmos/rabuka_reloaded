@@ -3608,6 +3608,13 @@ typedef struct GameState {
     /* Rust GameState.pending_success_replacement_card_id: Option<i16>, -1 =
        None. Moved off RbAbilityQueue (it is match state, not queue scratch). */
     int      pending_success_replacement_card_id;
+    /* Rust process_pending_auto_abilities -> process_player_abilities_depth
+       runs its post-loop TAS scan and clears this_batch_triggered_ability_ids
+       even when the activating entry keeps the queue non-idle; C's early
+       return on an open prompt skipped that cleanup. Set when a debut-side
+       auto scan deferred its drain behind an in-flight answer prompt, so the
+       answer tail can run the one complete_and_scan that Rust runs. APPENDED. */
+    uint8_t  debut_scan_deferred;
 } GameState;
 
 /* Packed access to GameState.state_change_from/to (1 bit per card). The
