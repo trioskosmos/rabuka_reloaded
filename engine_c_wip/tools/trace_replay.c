@@ -102,10 +102,10 @@ static int verbose_flag = 0;
  * The hidden ledgers (TM/CL/RC/WI/AI/SN/TE/AH/AP/AS/RA/LS/PC/TS/RS/YC/DR/
  * RM/RV/SU/ME/SH) are imported on SYNC and compared on S-block equality when
  * their bit is set. The ledgers whose C bookkeeping matches Rust across the
- * whole corpus (measured 2026-12-30 on traces_id1, 5,741 traces: 5,563 PASS /
- * 178 DIVERGED with zero new diffs) are ON BY DEFAULT so any regression in
+ * whole corpus (measured 2026-12-30 on traces_id1, 5,741 traces: 5,564 PASS /
+ * 177 DIVERGED with zero new diffs) are ON BY DEFAULT so any regression in
  * them fails the parity gate:
- *     RC WI AI AP AS DR AH SH YC
+ *     RC WI AI AP AS DR AH SH YC SU
  * RB_TR2_COMPARE adds more prefixes on top of that default (comma-separated,
  * or "all" for every ledger); RB_TR2_COMPARE=none restores the historical
  * all-hidden baseline. */
@@ -127,7 +127,7 @@ static const char *const tr2_hid_names[TR2_HID_COUNT] = {
 /* Clean ledgers — compared by default (see the header comment). */
 #define TR2_HID_CLEAN_DEFAULT \
     (TR2_HID_RC | TR2_HID_WI | TR2_HID_AI | TR2_HID_AP | TR2_HID_AS | \
-     TR2_HID_DR | TR2_HID_AH | TR2_HID_SH | TR2_HID_YC)
+     TR2_HID_DR | TR2_HID_AH | TR2_HID_SH | TR2_HID_YC | TR2_HID_SU)
 static unsigned tr2_compare_mask = TR2_HID_CLEAN_DEFAULT;
 
 static unsigned tr2_hid_bit_of(const char *src) {
@@ -399,17 +399,24 @@ static void import_ai_line(GameState *g, const char *s, int first) {
 
 /* SN — performance snapshots:
  * <seat>:<turn>:<th8>:<surplus8>:<score>:<success>:<notes>:<n_lives>
- *   [: <rid>,<score>,<passed>,<req8>,<fill8> ...]  ;  ...   or "-". */
-static void import_sn_line(GameState *g, const char *s, int first, int skip) {
-    /* `skip` = snapshots C already produced itself in traced actions and kept
-     * across this SYNC (preserve_live_history). Rust's snapshot at a mid-live
-     * SYNC still carries pre-verdict lives[].passed/success (finalized later in
-     * the live-result phase), while C's own snapshot ring already holds the
-     * verdict its live flow consumes; overwriting it would flip a won live to
-     * a loss. Only entries beyond C's own ring are fixture-injected snapshots
-     * C cannot derive, so import those. */
-    if (first) g->n_snapshots = skip;
-    if (!s || !*s || !strcmp(s, "-")) return;
+ *   [: <rid>,<score>,<passed>,<req8>,<fill8> ...]  ;  ...   or "-".
+ *
+ * Authoritative on SYNC: Rust's canonical SN is the hidden state a fixture
+ * poke may have mutated (tests inject snapshot.total_hearts directly), and
+ * Rust's GameState is not rebuilt by a fixture poke. C-only carriers that the
+ * SN line does not serialize (raw allocations, yell cards/blade hearts,
+ * p0_wins/p1_wins) are preserved from the matching pre-SYNC snapshot entry so
+ * the live-success pass can still rerun after the fixture mutation. */
+static void import_sn_line(GameState *g, const char *s, int preserve_live_history) {
+    int n_old = preserve_live_history ? g->n_snapshots : 0;
+    RbLiveSnapshot *old = NULL;
+    if (n_old > 0) {
+        old = (RbLiveSnapshot *)malloc((size_t)n_old * sizeof(*old));
+        if (old) memcpy(old, g->snapshots, (size_t)n_old * sizeof(*old));
+        else n_old = 0;
+    }
+    g->n_snapshots = 0;
+    if (!s || !*s || !strcmp(s, "-")) { free(old); return; }
     char buf[TR2_LINE];
     snprintf(buf, sizeof buf, "%s", s);
     char *ent = buf;
@@ -417,10 +424,6 @@ static void import_sn_line(GameState *g, const char *s, int first, int skip) {
     while (ent && *ent) {
         char *semi = strchr(ent, ';');
         if (semi) *semi = 0;
-        if (idx++ < skip) {
-            ent = semi ? semi + 1 : NULL;
-            continue;
-        }
         char *f[64];
         int nf = 0;
         char *p = ent;
@@ -441,39 +444,63 @@ static void import_sn_line(GameState *g, const char *s, int first, int skip) {
             int nl = atoi(f[7]);
             if (nl < 0) nl = 0;
             if (nl > RB_MAX_LIVE_CARDS) nl = RB_MAX_LIVE_CARDS;
-            if (nf >= 8 + nl * 5 && rb_gsc_snapshot_reserve(g, g->n_snapshots + 1)) {
-                RbLiveSnapshot *sn = &g->snapshots[g->n_snapshots++];
-                memset(sn, 0, sizeof *sn);
-                sn->player = (int8_t)seat;
-                sn->turn = (uint8_t)turn;
+            if (nf >= 8 + nl * 5) {
+                RbLiveSnapshot tmp;
+                memset(&tmp, 0, sizeof tmp);
+                tmp.player = (int8_t)seat;
+                tmp.turn = (uint8_t)turn;
                 int sum = 0;
                 for (int c = 0; c < 8; c++) {
-                    sn->total_hearts[c] = (uint8_t)th[c];
-                    sn->surplus_per_color[c] = (int16_t)su[c];
+                    tmp.total_hearts[c] = (uint8_t)th[c];
+                    tmp.surplus_per_color[c] = (int16_t)su[c];
                     sum += su[c];
                 }
-                sn->surplus_hearts = (int16_t)sum;
-                sn->total_score = (uint8_t)score;
-                sn->success = (uint8_t)success;
-                sn->note_icons = (int16_t)notes;
-                sn->n_lives = (uint8_t)nl;
+                tmp.surplus_hearts = (int16_t)sum;
+                tmp.total_score = (uint8_t)score;
+                tmp.success = (uint8_t)success;
+                tmp.note_icons = (int16_t)notes;
+                tmp.n_lives = (uint8_t)nl;
+                const RbLiveSnapshot *oldp = NULL;
+                if (idx < n_old && old && old[idx].player == (int8_t)seat &&
+                    (int)old[idx].turn == turn) {
+                    oldp = &old[idx];
+                    tmp.p0_wins = oldp->p0_wins;
+                    tmp.p1_wins = oldp->p1_wins;
+                    tmp.n_yell_cards = oldp->n_yell_cards;
+                    memcpy(tmp.yell_cards, oldp->yell_cards, sizeof tmp.yell_cards);
+                    memcpy(tmp.yell_blade_hearts, oldp->yell_blade_hearts,
+                           sizeof tmp.yell_blade_hearts);
+                }
                 for (int i = 0; i < nl; i++) {
                     int cid = tr_rid_to_cid(atoi(f[8 + i * 5]));
-                    sn->lives[i] = (int16_t)(cid >= 0 ? cid : -1);
-                    sn->live_score_detail[i] = (uint8_t)atoi(f[8 + i * 5 + 1]);
-                    sn->live_passed[i] = (uint8_t)atoi(f[8 + i * 5 + 2]);
+                    tmp.lives[i] = (int16_t)(cid >= 0 ? cid : -1);
+                    tmp.live_score_detail[i] = (uint8_t)atoi(f[8 + i * 5 + 1]);
+                    tmp.live_passed[i] = (uint8_t)atoi(f[8 + i * 5 + 2]);
                     int req[8] = {0}, fill[8] = {0};
                     parse_int_csv(f[8 + i * 5 + 3], req, 8);
                     parse_int_csv(f[8 + i * 5 + 4], fill, 8);
                     for (int c = 0; c < 8; c++) {
-                        sn->live_required[i][c] = (uint8_t)req[c];
-                        sn->live_filled[i][c] = (uint8_t)fill[c];
+                        tmp.live_required[i][c] = (uint8_t)req[c];
+                        tmp.live_filled[i][c] = (uint8_t)fill[c];
                     }
+                    if (oldp && i < oldp->n_lives && oldp->lives[i] == tmp.lives[i]) {
+                        memcpy(tmp.alloc_filled[i], oldp->alloc_filled[i], 8);
+                    } else {
+                        /* No preserved raw allocation: reconstruct from the
+                           serialized filled buckets when Rust already populated. */
+                        for (int c = 0; c < 8; c++)
+                            tmp.alloc_filled[i][c] = (uint8_t)fill[c];
+                    }
+                }
+                if (rb_gsc_snapshot_reserve(g, g->n_snapshots + 1)) {
+                    g->snapshots[g->n_snapshots++] = tmp;
                 }
             }
         }
         ent = semi ? semi + 1 : NULL;
+        idx++;
     }
+    free(old);
 }
 
 typedef struct { int card_rid; int amount; int color; } TrTeItem;
@@ -589,7 +616,6 @@ static void import_te_line(GameState *g, const char *s, Tr2Stats *st) {
  * the paused ability queue / choice untouched. */
 typedef struct {
     int preserve_live_history;
-    int sn_skip;
     int n_temp_save;
     int n_use_save;
     int use_turn_save;
@@ -605,7 +631,6 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
 static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                                const ImportSaved *sv) {
     int preserve_live_history = sv->preserve_live_history;
-    int sn_skip = sv->sn_skip;
     int n_temp_save = sv->n_temp_save;
     int n_use_save = sv->n_use_save;
     int use_turn_save = sv->use_turn_save;
@@ -731,7 +756,7 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
     /* Pass 2: orientations and modifiers (mods were zeroed by test_game_new,
      * and M lines carry absolute totals). */
     int wi_imp_ids[128], wi_imp_owner[128], n_wi_imp = 0;
-    int wi_from_block = 0, ai_seen = 0, sn_seen = 0, te_seen = 0;
+    int wi_from_block = 0, ai_seen = 0, te_seen = 0;
     /* Rust's `M heart` lines are EFFECTIVE totals per colour:
        get_heart_modifier adds the Heart00 (index 0) wildcard bucket to every
        non-zero colour query. Importing those totals verbatim doubled the
@@ -1002,8 +1027,7 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
             import_ai_line(g, tok[1], !ai_seen);
             ai_seen = 1;
         } else if (!strcmp(tok[0], "SN") && nt >= 2) {
-            import_sn_line(g, tok[1], !sn_seen, sn_skip);
-            sn_seen = 1;
+            import_sn_line(g, tok[1], preserve_live_history);
         } else if (!strcmp(tok[0], "TE") && nt >= 2) {
             import_te_line(g, tok[1], st);
             te_seen = 1;
@@ -1152,13 +1176,14 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
     }
     RbLiveSnapshot *snap_save = g->snapshots;
     int n_snap_save = g->n_snapshots, cap_snap_save = g->cap_snapshots;
-    sv.sn_skip = preserve_live_history ? n_snap_save : 0;
     int stage_hearts_save[2][8], stage_hearts_valid_save[2];
     int live_success_save[2], live_score_save[2], live_pre_valid_save[2];
     RbSparseI16 live_pre_score_save[2] = {{0}, {0}};
     int live_surplus_ready_save, live_victory_stage_save, live_victory_pending_save;
     int live_batch_mode_save, p1_live_won_save, p2_live_won_save;
     int p1_no_excess_save, p2_no_excess_save;
+    int ls_triggered_save, ls_p1_fired_save, ls_p2_fired_save;
+    int ls_p1_extra_save, ls_p2_extra_save;
     RbPerfNeedHeartMod *perf_nhm_ptr_save = g->perf_need_heart_union.e;
     int perf_nhm_n_save = g->perf_need_heart_union.n;
     int perf_nhm_cap_save = g->perf_need_heart_union.cap;
@@ -1200,6 +1225,11 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
         p2_live_won_save = g->p2_live_won;
         p1_no_excess_save = g->p1_live_success_no_excess;
         p2_no_excess_save = g->p2_live_success_no_excess;
+        ls_triggered_save = g->live_success_triggered_this_turn;
+        ls_p1_fired_save = g->live_success_p1_fired;
+        ls_p2_fired_save = g->live_success_p2_fired;
+        ls_p1_extra_save = g->live_success_p1_extra;
+        ls_p2_extra_save = g->live_success_p2_extra;
     }
     int n_snap_before = g->n_snapshots;
     /* Hidden mod state the M lines cannot reconstruct: heart_override (a
@@ -1278,6 +1308,11 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
         g->p2_live_won = p2_live_won_save;
         g->p1_live_success_no_excess = p1_no_excess_save;
         g->p2_live_success_no_excess = p2_no_excess_save;
+        g->live_success_triggered_this_turn = ls_triggered_save;
+        g->live_success_p1_fired = ls_p1_fired_save;
+        g->live_success_p2_fired = ls_p2_fired_save;
+        g->live_success_p1_extra = ls_p1_extra_save;
+        g->live_success_p2_extra = ls_p2_extra_save;
     } else {
         inv_save_ptr = NULL;
         n_inv_save = 0;

@@ -2440,6 +2440,12 @@ typedef struct {
     uint8_t  n_lives;
     uint8_t  total_score;
     uint8_t  success; /* 1 if all_pass */
+    uint8_t  p0_wins; /* Rust PerformanceSnapshot.p0_wins (stored verdict reuse) */
+    uint8_t  p1_wins; /* Rust PerformanceSnapshot.p1_wins */
+    /* Raw allocation buckets for this live until populate_live_verdicts copies
+       them into live_filled/live_required. Rust keeps them in
+       breakdown.allocations; C had been writing the verdict fields eagerly. */
+    uint8_t  alloc_filled[RB_MAX_LIVE_CARDS][8];
     int16_t  surplus_hearts; /* total_pool - total_required, -1 on fail */
     int16_t  note_icons;
     uint8_t  live_passed[RB_MAX_LIVE_CARDS]; /* per-live verdict (populate_live_verdicts) */
@@ -3492,6 +3498,20 @@ typedef struct GameState {
        pending_loop_protocol). APPENDED. */
     int      loop_last_action;
     int      pending_loop_protocol;
+    /* Rust live-success trigger flags and per-seat score extras
+       (core/game_state/mod.rs:564-566,581-582). Rust re-enters
+       execute_live_victory_determination from the top after a paused
+       success-zone choice; these flags keep the triggers one-shot while the
+       populate/finalize/surplus passes rerun. APPENDED, never inserted. */
+    int      live_success_triggered_this_turn;
+    int      live_success_p1_fired;
+    int      live_success_p2_fired;
+    int      live_success_p1_extra;
+    int      live_success_p2_extra;
+    /* Rust PendingPerformance.yell_data.total_hearts: the performance heart
+       pool captured before the 8.3.13 auto scan, restored when a choice
+       resumes the performance window. APPENDED, never inserted. */
+    int      performance_resume_total_hearts[8];
 } GameState;
 
 /* Packed access to GameState.state_change_from/to (1 bit per card). The

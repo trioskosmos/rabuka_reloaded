@@ -8,7 +8,7 @@ See [C_PORT_MASTER_PLAN.md §2](C_PORT_MASTER_PLAN.md) for the authoritative
 baseline. Last recorded sweep: `report_id1` on corpus `traces_id1` (5,741
 traces):
 
-- **5,563 PASS / 178 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes
+- **5,564 PASS / 177 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes
 - `PARTIAL` / `SETUP_ONLY` cleared via delta `SYNC` import, direct Rust entry
   hooks, Rule 12-1 loop protocol, no-op trace suppression, explicit `ID` bindings
 - Rust corpus: `6,531 passed, 0 failed`
@@ -83,8 +83,8 @@ The harness sorts canonical lines before comparison; intra-block ordering is irr
    every implemented emitter, `none` to restore the historical all-hidden
    baseline); it is additive on top of the default.
    **Verified-clean and ON BY DEFAULT (2026-12-30, traces_id1, 5,741 traces,
-   5,563 PASS / 178 DIVERGED with zero new diffs): `RC WI AI AP AS DR AH SH YC`.**
-   All 9 emitters were fixed to reach that state:
+   5,564 PASS / 177 DIVERGED with zero new diffs): `RC WI AI AP AS DR AH SH YC SU`.**
+   The original 9 emitters plus SU reach that state:
    - `YC`: C cleared `yell_occurred` while a non-`SelectAutoAbility` prompt was
      pending (`live.c`); Rust keeps it until the resume branch.
    - `AH`: `rb_clear_card_movement_tracking` never cleared
@@ -97,33 +97,39 @@ The harness sorts canonical lines before comparison; intra-block ordering is irr
      cannot reconstruct (`heart_override`, `heart_copy`, `heart_multiplier`,
      recolour) — `load_block` now detaches/preserves it across the reset.
    **Still excluded (C emitters exist but bookkeeping differs on the corpus):**
-   `TM`, `CL`, `SN`, `PC`, `RA`, `LS`, `TS`, `RM`, `SU`. Measured
-   per-ledger impact on the baseline (new DIVERGED traces beyond the 178):
-   `SU 4` (down from 60), `CL 37`, `TS 124`, `LS 270`, `SN 388`, `PC 745`,
-   `RM 1951`, `RA 1230`, `TM 417`; `AP`/`AS` are otherwise clean in isolation
-   except for the `AH`/`SH` cascade. `SU` was reduced by copying Rust's surplus
-   lifecycle and typed temporary-effect revert into C:
-   - `rb_reset_change_flags` no longer clears Rust's sticky
-     `live_surplus_ready_this_turn` / `self_live_surplus_count` /
-     `opponent_live_surplus_count`; `rb_rebuild_stage_hearts_with_yell` no
-     longer sets the ready flag; `rb_compute_pregame_scores` gates on
-     `stage_hearts_valid` (the `Option<stage_hearts>` twin).
-   - `rb_perform_live` publishes the same snapshot slot `allocate_and_verdict`
-     filled (formerly a second zeroed snapshot discarded `live_filled`,
-     inflating cached surplus counts); `rb_finalize_snapshot_fields` filters to
-     the current turn and uses Rust's `!zone_empty && all_passed` success rule.
-   - `rb_effect_gain_surplus_heart` pushes a typed `RB_REVERT_SURPLUS` temp
-     effect carrying `old_value` + `is_p1` (mirroring Rust's
-     `EffectData::SurplusHeart`) and `rb_check_expired_effects` restores the
-     seat's surplus count on expiry, replacing the inert
-     `push_prohibition("surplus_heart_temp", ...)` note.
-   The 4 remaining `SU`-exposed rows are downstream of visible heart-pool /
-   live-zone-selection differences (`SN`/`SH`, Kowareyasuki and tie/ab1 cases),
-   not hidden-ledger defects; enabling `RB_TR2_COMPARE=SU` gives
-   `5,559 PASS / 182 DIVERGED` on `traces_id1`. `TE`, `RV`, `RS`, `ME` and `CL X` have no C-side
-   emitter yet (C does not retain the original Rust descriptor for `ME`/`TE`,
-   or the recently-state-changed rows for `RS`). Enabling `TM` alone historically
-   dropped `PASS` 5,511 → 5,103 and raised `DIVERGED` 205 → 613.
+   `TM`, `CL`, `SN`, `PC`, `RA`, `LS`, `TS`, `RM`. Updates after the
+   2026-12-30 live-victory/snapshot alignment: `SN` measured 17 new DIVERGED
+   beyond the 177 default (`5,547 PASS / 194 DIVERGED`, down from 388); the other
+   per-ledger figures below are from the pre-slice baseline and should be
+   re-measured as their root causes land: `CL 37`, `TS 124`, `LS 270`, `PC 745`,
+   `RM 1951`, `RA 1230`, `TM 417`. The SU ledger reached zero new divergences
+   and was moved into the default compare mask by aligning shared mechanisms
+   with Rust:
+   - **Snapshot heart pool timing** (`live.c`): `rb_perform_live` captures the
+     pre-8.3.13 stage+yell pool into `perf_total_hearts` (and restores it across
+     a Rule 8.3.14 choice pause); the allocation path may use later hearts but
+     `snap.total_hearts` stays verbatim. Empty-live snapshots use
+     `member_contributions` base+bonus like Rust `empty_live_performance`.
+   - **Snapshot lifecycle**: build_snapshot carries printed base live scores and
+     zero verdict/required/filled fields; raw allocations live in
+     `alloc_filled` until `rb_populate_live_verdicts` derives required/filled/
+     passed/score, and `rb_finalize_snapshot_fields` stamps p0_wins/p1_wins.
+   - **Full LVD re-entry**: `rb_execute_live_victory_determination` reruns from
+     the top on every entry, gated by Rust's `live_success_triggered_this_turn`
+     / `live_success_p1_fired` / `live_success_p2_fired` flags with
+     `rb_stored_live_verdict` reuse, instead of the old `stage == 3` move-only
+     shortcut that left snapshot success/surplus stale after a success-zone
+     choice.
+   - **Authoritative SN import**: `import_sn_line` replaces the preserved
+     snapshot list from Rust's canonical SN lines, carrying forward only the
+     non-serialized C-side fields (raw allocations, yell cards/blade hearts,
+     p0_wins/p1_wins) so fixture-injected snapshot mutations survive while
+     engine-produced values are compared. Surplus lifecycle/typed temp revert
+     from `04d09bdf` completes SU.
+   `TE`, `RV`, `RS`, `ME` and `CL X` have no C-side emitter yet (C does not
+   retain the original Rust descriptor for `ME`/`TE`, or the recently-state-
+   changed rows for `RS`). Enabling `TM` alone historically dropped `PASS`
+   5,511 → 5,103 and raised `DIVERGED` 205 → 613.
 2. **`PD` compares only `<variant>:<count>` and `PF` indices**, not answering
    seat, `allow_skip`, or option order/targets on `SelectTarget` /
    `SelectAutoAbility`. `SYNC` drops `PD`/`PF` from equality.

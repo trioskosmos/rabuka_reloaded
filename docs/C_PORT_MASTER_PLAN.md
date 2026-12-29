@@ -30,14 +30,14 @@
 
 | Gate | Result |
 |---|---|
-| Full trace parity (`traces_id1`, `report_id1`, 5,741 files) | **5,563 PASS / 178 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes |
+| Full trace parity (`traces_id1`, `report_su_clean`, 5,741 files) | **5,564 PASS / 177 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes |
 | C host gate (`bash tools/run_all_parallel.sh 4`) | **60 PASSED / 0 RED** |
 | `make regen-check` | **PASSED**, `sizeof(GameState) = 56,016 B` (pinned ceiling 2,097,152) |
 | Soak | `match_soak` **32/32 PASS**, `multi_match_soak` **20/20 PASS**, 0 crashes |
 | Rust oracle gate | 6,531 passed / 0 failed |
 
 Trace buckets:
-- `DIVERGED` 178 = genuine C behaviour differences, grouped under §3 P3 below.
+- `DIVERGED` 177 = genuine C behaviour differences, grouped under §3 P3 below.
 - `PARTIAL` **0** / `SETUP_ONLY` **0** — cleared by delta `SYNC` import, direct
   Rust entry-point hooks, Rule 12-1 loop protocol, no-op trace suppression, and
   explicit `ID <rust_id> <card_no>` bindings. `blocked_steps=4` remains inside
@@ -74,6 +74,13 @@ Trace buckets:
   bindings, anonymous (`-1`) `ME` energy events, and Rust-faithful
   `needs_dispatch_prefilter` alignment. 31 root-caused DIVERGED traces cleared
   with 0 regressions.
+- **Live victory / snapshot alignment (`2026-12-30`):** pre-8.3.13
+  `perf_total_hearts` capture, Rust snapshot-lifecycle defaults with raw
+  allocations carried until populate/finalize, full LVD re-entry via Rust's
+  one-shot live-success flags + stored verdict reuse, and authoritative SN
+  import preserving only non-serialized C carriers. SU promoted into the default
+  compare mask (zero new diffs); `SN` new divergences 388 → 17. Baseline
+  5,564 PASS / 177 DIVERGED; C gate 60/0, regen-check PASS, both soaks PASS.
 
 ### Known gotchas
 

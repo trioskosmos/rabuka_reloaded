@@ -334,7 +334,10 @@ static void scenario_yell_draw_icons(void){
         test_add_to_stage(&tg,0,stage_member);
         test_add_to_deck(&tg,below_reveal);
         test_add_to_deck(&tg,draw_card);
-        if(success) for(int c=0;c<8;c++) tg.state.p[0].hearts[c]=30;
+        if(success) {
+            int sid = tg.state.p[0].stage.stage[0];
+            for(int c=0;c<8;c++) rb_mods_add_heart(&tg.state.mods,sid,c,30);
+        }
         else rb_mods_add_need_heart(&tg.state.mods,live,1,100);
         int passed=rb_perform_live(&tg.state,0);
         CHECK(passed==success,"yell draw tested with both live verdicts");

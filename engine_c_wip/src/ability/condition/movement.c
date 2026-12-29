@@ -306,7 +306,7 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
        parity_int_gaps c1's live-success arm failed while the area-move arm of
        the same OR condition passed). */
     if (mv && !strcmp(mv, "live_success"))
-        return g->live_success[target_player_idx(actor, c)] ? 1 : 0;
+        return g->live_success_triggered_this_turn ? 1 : 0;
 
     /* movement=="baton_touch" routes to state.rs::evaluate_baton_touch_condition,
        whose group_names gate is the discriminator on PL!SP-bp4-005-R＋ (Ren):

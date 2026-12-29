@@ -1474,6 +1474,12 @@ void rb_reset_change_flags(GameState *g) {
     g->p2_live_success_no_excess = 0;
     g->last_wait_to_active_count = 0;
     g->n_recently_state_changed = 0;
+    /* loop_detect.rs:25-32: live-success window flags reset with the change flags. */
+    g->live_success_triggered_this_turn = 0;
+    g->live_success_p1_fired = 0;
+    g->live_success_p2_fired = 0;
+    g->live_success_p1_extra = 0;
+    g->live_success_p2_extra = 0;
 }
 
 /* ── Choice context injection ────────────────────────────────────────── */
@@ -2366,7 +2372,7 @@ static unsigned rb_active_event_mask(const GameState *g, int n_moved) {
     if (g->n_turn_area_movements > 0 || rb_moved_this_turn_any(g) || n_moved > 0)
         mask |= RB_WATCH_AREA_MOVED;
     if (g->n_batch_movements > 0 || n_moved > 0) mask |= RB_WATCH_ENERGY_PLACED;
-    if (g->live_success[0] || g->live_success[1]) mask |= RB_WATCH_LIVE_SUCCESS;
+    if (g->live_success_triggered_this_turn) mask |= RB_WATCH_LIVE_SUCCESS;
     return mask;
 }
 

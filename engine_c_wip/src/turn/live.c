@@ -593,7 +593,6 @@ static int allocate_and_verdict(const GameState *g, int pl, const int total_hear
     for(int i=0;i<n;i++) for(int k=0;k<8;k++) total_required_all+=needs[i*8+k];
 
     for(int li=0; li<P->live.n; li++){
-        int need[8]; memcpy(need, needs+li*8, 8*sizeof(int));
         /* The per-card acceptance must be the SAME rule rb_allocations_pass
            applies to the whole set (total coverage, heart00 bucket, per-colour
            deficits coverable by icon_all) -- a bare `got >= reqt` sum test
@@ -621,15 +620,16 @@ static int allocate_and_verdict(const GameState *g, int pl, const int total_hear
                                 : rb_mods_get_score((RbMods*)&g->mods, cid);
             score=base + mod;
             if(score<0) score=0;
-        }
-        if(ok) total_score+=score; else all_pass=0;
-        if(sn && li<RB_MAX_LIVE_CARDS){
-            sn->live_score_detail[li] = (uint8_t)rb_saturate_u8(score);
-            for (int k = 0; k < 8; k++) {
-                sn->live_required[li][k] = (uint8_t)rb_saturate_u8(need[k]);
-                sn->live_filled[li][k] = (uint8_t)rb_saturate_u8(filled[li*8 + k]);
+            /* Mirror build_snapshot: before populate_live_verdicts the snapshot
+               live carries the printed base score and zero required/filled;
+               the raw allocation lives in the C-only alloc_filled carrier. */
+            if(sn && li<RB_MAX_LIVE_CARDS){
+                sn->live_score_detail[li] = (uint8_t)rb_saturate_u8(base);
+                for (int k = 0; k < 8; k++)
+                    sn->alloc_filled[li][k] = (uint8_t)rb_saturate_u8(filled[li*8 + k]);
             }
         }
+        if(ok) total_score+=score; else all_pass=0;
     }
     int lt_bonus = (pl == 0) ? (int)g->mods.p1_constant_total_score_bonus
                              : (int)g->mods.p2_constant_total_score_bonus;
@@ -838,6 +838,11 @@ int rb_perform_live(GameState *g, int pl){
                                                            RB_STAGE_SIZE);
     int yell_cards[RB_MAX_ZONE]; int n_yell=0;
     int blade_hearts[8]={0}; int note_icons=0;
+    /* Rust LivePerformanceData.total_hearts: the stage+yell blade-heart pool
+       captured by player_perform_live BEFORE the 8.3.13 auto scan. Snapshot
+       build copies this verbatim; check_live_success may recompute allocations
+       from later hearts but never rewrites the snapshot pool. */
+    int perf_total_hearts[8]={0};
     if (g->performance_resume_pending) {
         if (rb_debug_enabled("RB_LIVE_TRACE"))
             fprintf(stderr, "[PERF_RESUME] pl=%d saved_player=%d pending=%d entries=%d\n",
@@ -849,6 +854,8 @@ int rb_perform_live(GameState *g, int pl){
         for (int i = 0; i < n_yell; i++) yell_cards[i] = g->performance_resume_yell_cards[i];
         memcpy(blade_hearts, g->performance_resume_blade_hearts, sizeof(blade_hearts));
         note_icons = g->performance_resume_note_icons;
+        memcpy(perf_total_hearts, g->performance_resume_total_hearts,
+               sizeof(perf_total_hearts));
         g->performance_resume_pending = 0;
         g->yell_occurred = g->performance_resume_yell_flag;
         if (g->queue.n_entries > 0 && !rb_has_pending_choice(g)) {
@@ -878,19 +885,17 @@ int rb_perform_live(GameState *g, int pl){
                 s->turn = g->turn;
                 s->success = 0;
                 s->total_score = 0;
-                /* total_hearts is NOT 0: Rust's caller still runs
-                   build_snapshot for this performer (phases.rs:621-632), and
-                   the snapshot carries the stage heart pool (measured:
-                   live_hearts [0,1,0,...] with one heart01 member and no live
-                   card). The C pushed a zeroed snapshot here, which the parity
-                   dump read as 0 vs Rust's 1. Same pool formula as the main
-                   path below (stage + P->hearts; no yell happened). */
-                int stage_hearts[8] = {0};
-                rb_stage_hearts_pipeline(g, pl, stage_hearts);
-                for (int i = 0; i < 8; i++) {
-                    int c = stage_hearts[i] + (i < RB_MAX_HEARTS ? P->hearts[i] : 0);
-                    s->total_hearts[i] = (uint8_t)rb_saturate_u8(c);
+                /* Rust empty_live_performance(member_contributions): the
+                   snapshot still carries the stage heart pool, summed from the
+                   member contributions this frame already built (base+bonus). */
+                int empty_hearts[8] = {0};
+                for (int m = 0; m < n_member_contrib[pl]; m++) {
+                    const RbMemberContribution *mc = &member_contrib[pl][m];
+                    for (int c = 0; c < 8; c++)
+                        empty_hearts[c] += mc->base_hearts[c] + mc->bonus_hearts[c];
                 }
+                for (int i = 0; i < 8; i++)
+                    s->total_hearts[i] = (uint8_t)rb_saturate_u8(empty_hearts[i]);
             }
             return 0;
         }
@@ -907,6 +912,16 @@ int rb_perform_live(GameState *g, int pl){
         int n_yell_refreshed = 0;
         do_yell(g, pl, yell_cards, &n_yell, blade_hearts, &note_icons,
                 yell_refreshed, &n_yell_refreshed);
+        /* Rust player_perform_live: total_hearts_arr = pre-8.3.13 stage
+           hearts + yell blade hearts. Captured here, BEFORE the auto scan
+           below, so ability-granted hearts during 8.3.13 change the
+           allocation but never the snapshot's stored pool. */
+        {
+            int perf_stage[8] = {0};
+            rb_stage_hearts_pipeline(g, pl, perf_stage);
+            for (int i = 0; i < 8; i++)
+                perf_total_hearts[i] = perf_stage[i] + blade_hearts[i];
+        }
         for (int i = 0; i < n_yell && i < RB_MAX_REVEALED_CARDS; i++)
             rb_revealed_push_owner(g, yell_cards[i], RB_REVEAL_YELL, pl);
         /* phases.rs:405-408 -- the PERFORMER's cheer buffer, a second list
@@ -1002,6 +1017,8 @@ int rb_perform_live(GameState *g, int pl){
             for (int i = 0; i < n_yell && i < RB_MAX_ZONE; i++)
                 g->performance_resume_yell_cards[i] = yell_cards[i];
             memcpy(g->performance_resume_blade_hearts, blade_hearts, sizeof(blade_hearts));
+            memcpy(g->performance_resume_total_hearts, perf_total_hearts,
+                   sizeof(perf_total_hearts));
             g->performance_resume_note_icons = note_icons;
             g->performance_resume_yell_flag = g->yell_occurred;
             g->performance_resume_pending = 1;
@@ -1017,8 +1034,6 @@ int rb_perform_live(GameState *g, int pl){
 
     int total_hearts[8]={0};
     for(int i=0;i<8;i++) total_hearts[i]=stage_hearts[i]+blade_hearts[i];
-    /* add ability-granted hearts pool (P->hearts flat = pink etc.) — map to col 0..7 */
-    for(int col=0;col<8 && col<RB_MAX_HEARTS;col++) total_hearts[col]+=P->hearts[col];
 
     int passed=0, live_score=0, surplus=-1;
     int live_passed[RB_MAX_LIVE_CARDS]={0};
@@ -1044,21 +1059,21 @@ int rb_perform_live(GameState *g, int pl){
         s->player=pl; s->turn=g->turn; s->n_lives=P->live.n;
         for(int i=0;i<P->live.n && i<RB_MAX_LIVE_CARDS;i++) s->lives[i]=P->live.cards[i];
         s->n_yell_cards = n_yell;
-        for (int i = 0; i < P->live.n && i < RB_MAX_LIVE_CARDS; i++) {
-            int required[8] = {0};
-            rb_effective_need_heart(g, P->live.cards[i], required);
-            for (int k = 0; k < 8; k++)
-                s->live_required[i][k] = (uint8_t)rb_saturate_u8(required[k]);
-        }
         for (int i = 0; i < n_yell && i < RB_MAX_LIVE_CARDS * 3; i++) {
             s->yell_cards[i] = yell_cards[i];
         }
         for (int i = 0; i < 8; i++) {
             s->yell_blade_hearts[i] = (int16_t)blade_hearts[i];
-            s->total_hearts[i] = (uint8_t)rb_saturate_u8(total_hearts[i]);
+            s->total_hearts[i] = (uint8_t)rb_saturate_u8(perf_total_hearts[i]);
         }
-        s->total_score=live_score; s->success=passed;
-        s->surplus_hearts = surplus;
+        /* Rust build_snapshot leaves the verdict/score fields at their empty
+           defaults; populate_live_verdicts / finalize_snapshot_fields fill
+           them at LiveVictoryDetermination. */
+        s->total_score = 0;
+        s->success = 0;
+        s->surplus_hearts = 0;
+        s->p0_wins = 0;
+        s->p1_wins = 0;
         s->note_icons = note_icons;
         if (rb_debug_enabled("RB_LIVE_TRACE"))
             fprintf(stderr, "[SNAP_STORE] idx=%d pl=%d lives=%d total=[%d,%d,%d,%d,%d,%d,%d,%d]\n",
@@ -1100,7 +1115,6 @@ int rb_perform_live(GameState *g, int pl){
            failed performance was invisible while the lives stayed in the zone
            (populate recomputed them); it became observable once a failed set
            moved to the waitroom first. */
-        for(int i=0;i<P->live.n && i<RB_MAX_LIVE_CARDS;i++) s->live_passed[i]=live_passed[i];
         /* phases.rs:583 — enrich_from_applications runs after check_live_success
            and BEFORE build_snapshot / push_performance_snapshot, which is exactly
            here: the allocation verdict is in, the snapshot slot is taken, and the
@@ -1210,43 +1224,34 @@ int rb_perform_live(GameState *g, int pl){
         rb_stage_hearts_pipeline(g, pl, stage_hearts2);
         int total2[8]={0};
         for(int i=0;i<8;i++) total2[i]=stage_hearts2[i]+blade_hearts[i];
-        for(int col=0;col<8 && col<RB_MAX_HEARTS;col++) total2[col]+=P->hearts[col];
         for(int i=0;i<8;i++) total2[i]+=g->re_yell_blade_hearts[i];
         int passed2=0, score2=0, surplus2=-1;
         int live_passed2[RB_MAX_LIVE_CARDS]={0};
+        RbLiveSnapshot *s2 = g->n_snapshots > 0
+                                 ? &g->snapshots[g->n_snapshots - 1] : NULL;
         allocate_and_verdict(g, pl, total2, note_icons + g->re_yell_note_icons,
-                             &passed2, &score2, &surplus2, live_passed2, NULL, NULL);
+                             &passed2, &score2, &surplus2, live_passed2, NULL, s2);
         passed = passed2; live_score = score2; surplus = surplus2;
         g->live_success[pl] = passed;
         g->live_score[pl] = live_score;
         note_icons += g->re_yell_note_icons;
-        if (g->n_snapshots > 0) {
-            RbLiveSnapshot *s = &g->snapshots[g->n_snapshots - 1];
-            s->success = passed; s->surplus_hearts = surplus;
-            s->total_score = live_score; s->note_icons = note_icons;
-            /* Rust's build_snapshot (live/mod.rs:318) writes snap.total_hearts
-               ONCE from perf.total_hearts, and check_live_success /
-               compute_surplus_and_flags never overwrite it afterwards — the
-               post-trigger recompute only changes allocations and score. The C
-               used to copy total2[] into s->total_hearts here, so post-live
-               ability hearts retroactively inflated the snapshot's stored
-               heart pool (and self/opponent_live_surplus_count on the next
-               SU pass). Keep the snapshot's original pool verbatim. */
-            for(int i=0;i<P->live.n && i<RB_MAX_LIVE_CARDS;i++) s->live_passed[i]=live_passed2[i];
-        }
-        /* Mirror live.rs::populate_live_verdicts — finalize per-live pass/fail on
-            the now-current allocation (post LiveSuccess/Auto/re_yell modifiers). */
+        /* Rust populate_live_verdicts recomputes the per-live verdict and score
+           from the current allocation/requirements (populate now consumes the
+           raw alloc_filled carrier). */
         rb_populate_live_verdicts(g);
         passed = 1;
         for (int i = 0; i < P->live.n && i < RB_MAX_LIVE_CARDS; i++) {
             if (!g->snapshots[g->n_snapshots - 1].live_passed[i]) passed = 0;
         }
+        if (s2) {
+            s2->note_icons = note_icons;
+            s2->success = passed ? 1 : 0;
+            s2->total_score = passed ? (uint8_t)rb_saturate_u8(live_score) : 0;
+            s2->surplus_hearts = surplus;
+        }
         if (!passed) {
             passed = 0;
             live_score = 0;
-            g->snapshots[g->n_snapshots - 1].total_score = 0;
-            g->snapshots[g->n_snapshots - 1].success = 0;
-            g->snapshots[g->n_snapshots - 1].live_passed[0] = 0;
         }
     }
     /* revert_live_success_score_modifiers (live.rs): the score grants from the
@@ -1378,31 +1383,18 @@ void rb_populate_live_verdicts(GameState *g){
     if (!g) return;
     for(int si=0; si<g->n_snapshots; si++){
         RbLiveSnapshot *s=&g->snapshots[si];
+        /* Rust resolution.rs populate_live_verdicts filters snap.turn == turn. */
+        if ((int)s->turn != g->turn) continue;
         for(int i=0;i<s->n_lives && i<RB_MAX_LIVE_CARDS;i++){
-            /* Rust populates ONCE per determination, while every live card is
-               still in the live zone: resolution.rs:1370 populate_live_verdicts
-               runs BEFORE :1415 revert_live_success_score_modifiers and BEFORE
-               :1446 move_to_success_and_update_attacker. A live already moved
-               out of the zone (a direct rb_perform_live call finalized it, the
-               C-only non-batch path at live.c:954-1002) must NOT have its
-               snapshot line rewritten later: the ライブ成功時 score grant has
-               been reverted by then, so a rewrite would replace the pre-revert
-               score with the post-revert one. Rust keeps the pre-revert value
-               (zero_tested_action_types_test.rs vitamin_summer asserts
-               l.score - l.base_score == 1 after the live). */
-            int still_in_zone = 0;
-            if (s->player >= 0 && s->player <= 1) {
-                for (int k = 0; k < g->p[s->player].live.n; k++)
-                    if (g->p[s->player].live.cards[k] == s->lives[i]) { still_in_zone = 1; break; }
-            }
-            if (!still_in_zone) {
-                if (rb_debug_enabled("RB_MOVE_DEBUG"))
-                    fprintf(stderr, "[POPULATE_KEEP] si=%d i=%d card=%d score=%d (already moved out of the live zone)\n",
-                            si, i, s->lives[i], s->live_score_detail[i]);
-                continue;
-            }
             int filled[8], req[8];
-            for (int c = 0; c < 8; c++) { filled[c] = s->live_filled[i][c]; req[c] = s->live_required[i][c]; }
+            for (int c = 0; c < 8; c++) {
+                filled[c] = s->alloc_filled[i][c];
+                req[c] = 0;
+            }
+            /* Rust recomputes effective required at populate time from the
+               current need-heart modifiers; filled comes from the allocation
+               captured by check_live_success (C's alloc_filled carrier). */
+            rb_effective_need_heart(g, s->lives[i], req);
             int icon_all=filled[7];
             int total_filled=0, total_req=0;
             for(int c=0;c<8;c++){ total_filled+=filled[c]; total_req+=req[c]; }
@@ -1421,6 +1413,10 @@ void rb_populate_live_verdicts(GameState *g){
                 }
             }
             s->live_passed[i]=ok?1:0;
+            for (int c = 0; c < 8; c++) {
+                s->live_required[i][c] = (uint8_t)rb_saturate_u8(req[c]);
+                s->live_filled[i][c] = (uint8_t)rb_saturate_u8(filled[c]);
+            }
             /* live.rs:646-654 — the score line is recomputed here, AFTER the
                ライブ成功時 triggers have granted their (still-unreverted)
                score modifiers. */
@@ -1491,13 +1487,14 @@ void rb_populate_live_verdicts(GameState *g){
 void rb_finalize_snapshot_fields(GameState *g, int p1_won, int p2_won,
                                  int p1_score, int p2_score){
     if (!g) return;
-    (void)p1_won; (void)p2_won;
     for(int si=0;si<g->n_snapshots;si++){
         RbLiveSnapshot *s=&g->snapshots[si];
         /* Mirror resolution.rs:378-433: only the current turn's snapshots are
            still open; writing a past turn's verdict overwrote the history. */
         if ((int)s->turn != g->turn) continue;
         int is_first = (s->player == 0);
+        s->p0_wins = p1_won ? 1 : 0;
+        s->p1_wins = p2_won ? 1 : 0;
         s->total_score = is_first ? p1_score : p2_score;
         int zone_empty = is_first ? (g->p[0].live.n == 0) : (g->p[1].live.n == 0);
         if (zone_empty) s->total_score = 0;
@@ -1673,7 +1670,7 @@ static void rb_compute_snapshot_surplus(GameState *g) {
 
         int filled_per_color[8] = {0};
         for (int i = 0; i < s->n_lives && i < RB_MAX_LIVE_CARDS; i++)
-            for (int c = 0; c < 8; c++) filled_per_color[c] += s->live_filled[i][c];
+            for (int c = 0; c < 8; c++) filled_per_color[c] += s->alloc_filled[i][c];
         for (int c = 0; c < 8; c++) {
             int per_color = s->total_hearts[c] - filled_per_color[c];
             if (per_color < 0) per_color = 0;      /* saturating_sub */
@@ -1753,7 +1750,7 @@ void rb_compute_pregame_scores(const GameState *g, int p1_extra, int p2_extra,
             rb_stage_hearts_pipeline(g, pl, stage);
         }
         int total[8];
-        for (int i = 0; i < 8; i++) total[i] = stage[i] + g->p[pl].hearts[i];
+        for (int i = 0; i < 8; i++) total[i] = stage[i];
         int passed = 0, score = 0, surplus = -1;
         const RbSparseI16 *pre = g->live_pre_valid[pl] ? &g->live_pre_score[pl] : NULL;
         allocate_and_verdict(g, pl, total, rb_latest_snapshot_note_icons(g, pl),
@@ -2323,31 +2320,58 @@ void rb_rebuild_stage_hearts_with_yell(GameState *g) {
        every path that reaches here. */
 void rb_record_pretrigger_live_results(GameState *g) {
     if (!g) return;
-    for (int i = 0; i < g->n_snapshots; i++) {
-        RbLiveSnapshot *s = &g->snapshots[i];
-        if (s->turn != g->turn || s->player < 0 || s->player > 1) continue;
-        /* live.rs:240-242 / cheer.rs:210-212: a seat with no lives is SKIPPED --
-           Rust leaves its success flags untouched ("Seats that performed no
-           lives are LEFT untouched", cheer.rs:299-300). Overwriting them with 0
-           clobbered a pre-armed value that Strawberry Trapper's
-           「相手が…成功していた場合」 then read as "the opponent failed"
-           (parity_jidou_state F1/F5). */
-        if (s->n_lives == 0) continue;
-        int passed = s->n_lives > 0;
-        for (int live = 0; live < s->n_lives && live < RB_MAX_LIVE_CARDS; live++)
-            if (!s->live_passed[live]) passed = 0;
-        int no_excess = passed;
-        for (int color = 0; color < 8 && no_excess; color++) {
-            int filled = 0;
-            for (int live = 0; live < s->n_lives && live < RB_MAX_LIVE_CARDS; live++)
-                filled += s->live_filled[live][color];
-            if (s->total_hearts[color] != filled) no_excess = 0;
+    /* Mirror cheer.rs:187-303: compute each seat's verdict from the snapshot's
+       RAW allocations (breakdown.allocations, C's alloc_filled) because
+       populate_live_verdicts runs later in Rust's order. */
+    for (int pl = 0; pl < 2; pl++) {
+        const RbLiveSnapshot *s = NULL;
+        for (int i = g->n_snapshots - 1; i >= 0; i--)
+            if (g->snapshots[i].player == pl) { s = &g->snapshots[i]; break; }
+        if (!s || s->n_lives == 0 || g->p[pl].live.n == 0) continue;
+        int all_passed = 1;
+        int filled_total[8] = {0};
+        for (int li = 0; li < s->n_lives && li < RB_MAX_LIVE_CARDS; li++) {
+            int cid = s->lives[li];
+            int filled[8], req[8];
+            for (int c = 0; c < 8; c++) {
+                filled[c] = s->alloc_filled[li][c];
+                filled_total[c] += filled[c];
+            }
+            memset(req, 0, sizeof req);
+            rb_effective_need_heart(g, cid, req);
+            int icon_all = filled[7];
+            int total_filled = 0, total_req = 0;
+            for (int c = 0; c < 8; c++) { total_filled += filled[c]; total_req += req[c]; }
+            int ok = total_filled >= total_req;
+            if (ok && req[0] > 0) {
+                int any = filled[0];
+                for (int c = 1; c < 7; c++) any += filled[c];
+                if (any + icon_all < req[0]) ok = 0;
+                else {
+                    int used = req[0] - any; if (used < 0) used = 0;
+                    icon_all -= used; if (icon_all < 0) icon_all = 0;
+                }
+            }
+            if (ok) {
+                for (int c = 1; c < 7; c++) {
+                    if (filled[c] < req[c]) {
+                        int deficit = req[c] - filled[c];
+                        if (icon_all >= deficit) icon_all -= deficit;
+                        else { ok = 0; break; }
+                    }
+                }
+            }
+            if (!ok) all_passed = 0;
         }
-        g->live_success[s->player] = passed;
-        if (s->player == 0) g->p1_live_success_no_excess = no_excess;
+        int no_excess = all_passed;
+        for (int c = 0; c < 8 && no_excess; c++) {
+            if ((int)s->total_hearts[c] != filled_total[c]) no_excess = 0;
+        }
+        g->live_success[pl] = all_passed;
+        if (pl == 0) g->p1_live_success_no_excess = no_excess;
         else g->p2_live_success_no_excess = no_excess;
         RB_DEBUG_LOG("[EARLY_SEAT] pl=%d won=%d no_excess=%d surplus=%d\n",
-                s->player, passed, no_excess, s->surplus_hearts);
+                pl, all_passed, no_excess, s->surplus_hearts);
     }
 }
 
@@ -2844,8 +2868,68 @@ static void rb_move_to_success_and_update_attacker(GameState *g, int p1_won, int
     if (p2_added) *p2_added = p2_got;
 }
 
+/* Mirror resolution.rs::stored_live_verdict (live.rs:91-119): a re-entry after
+   a success-zone choice pause reuses the verdict/scores stamped on the current
+   turn's snapshots instead of recomputing from the partially swept zones. */
+static int rb_stored_live_verdict(const GameState *g, int *p1_won, int *p2_won,
+                                  int *p1_score, int *p2_score) {
+    const RbLiveSnapshot *s1 = NULL, *s2 = NULL;
+    for (int i = g->n_snapshots - 1; i >= 0; i--) {
+        const RbLiveSnapshot *s = &g->snapshots[i];
+        if ((int)s->turn != g->turn) continue;
+        if (!s1 && s->player == 0) s1 = s;
+        if (!s2 && s->player == 1) s2 = s;
+        if (s1 && s2) break;
+    }
+    if (!s1 || !s2) return 0;
+    if (s1->p0_wins || s1->p1_wins) {
+        *p1_won = s1->p0_wins;
+        *p2_won = s1->p1_wins;
+        *p1_score = s1->total_score;
+        *p2_score = s2->total_score;
+        return 1;
+    }
+    return 0;
+}
+
+/* Mirror resolution.rs::resolve_live_success_extras (live.c:1148-1214):
+   one-shot per-turn trigger gating. On a re-entry after a choice pause the
+   fired flags skip the already-resolved side while the rest of the LVD pass
+   (populate/finalize/surplus/move) runs again from the top, exactly as Rust
+   re-executes execute_live_victory_determination. */
+static int rb_resolve_live_success_extras(GameState *g, int *p1_extra, int *p2_extra) {
+    if (!g->live_success_triggered_this_turn) {
+        g->live_success_triggered_this_turn = 1;
+        g->live_success_p1_fired = 0;
+        g->live_success_p2_fired = 0;
+        rb_compute_snapshot_surplus(g);
+        if (rb_has_pending_choice(g)) return 1;
+    }
+    int p1_is_first = (g->first_attacker == 0);
+    if (!p1_is_first && !g->live_success_p2_fired) {
+        g->live_success_p2_fired = 1;
+        if (rb_resolve_live_success_side(g, 1)) return 1;
+        g->live_success_p2_extra = live_score_extra_for_side(g, 1);
+    }
+    if (!g->live_success_p1_fired) {
+        g->live_success_p1_fired = 1;
+        if (rb_resolve_live_success_side(g, 0)) return 1;
+        g->live_success_p1_extra = live_score_extra_for_side(g, 0);
+    }
+    if (!g->live_success_p2_fired) {
+        g->live_success_p2_fired = 1;
+        if (rb_resolve_live_success_side(g, 1)) return 1;
+        g->live_success_p2_extra = live_score_extra_for_side(g, 1);
+    }
+    *p1_extra = g->live_success_p1_extra;
+    *p2_extra = g->live_success_p2_extra;
+    return 0;
+}
+
 /* Mirror live.rs::execute_live_victory_determination — main orchestration for
-   live victory determination. */
+   live victory determination. Runs from the top on every entry (including
+   re-entries after a success-zone choice), with the live-success fire flags
+   keeping the trigger sides one-shot. */
 /* Rule 8.4: the live victory determination phase. 8.4.2 sums each seat's live
    scores (8.4.2.1 adds one per cheer icon), 8.4.6 compares them, 8.4.7 moves
    the winning card to the success zone, 8.4.8 clears the rest, and 8.4.13
@@ -2856,65 +2940,16 @@ void rb_execute_live_victory_determination(GameState *g) {
         fprintf(stderr, "[LVD_ENTER] stage=%d p1_live=%d p2_live=%d p1_won=%d p2_won=%d live_success=%d,%d\n",
                 g->live_victory_stage, g->p[0].live.n, g->p[1].live.n,
                 g->p1_live_won, g->p2_live_won, g->live_success[0], g->live_success[1]);
-    if (g->live_victory_stage == 3) {
-        RB_DEBUG_LOG("[LIVE_VICTORY_RESUME] stage=3 p1_live=%d p2_live=%d\n",
-                g->p[0].live.n, g->p[1].live.n);
-        int rn = 0, ra = 0;
-        rb_move_to_success_and_update_attacker(g, g->p1_live_won, g->p2_live_won,
-                                               &rn, &ra, &rn, &ra);
-        if (rb_has_pending_choice(g)) return;
-        g->live_victory_stage = 0;
-        /* phases.rs:730 clears the reveal pool after
-           execute_live_victory_determination returns without a pending choice.
-           The stage-3 resume path is the completion of a paused LVD and used to
-           return here without the clear, so the yell snapshot survived the turn
-           boundary and a later revealed_cards move copied the card (measured:
-           seed 1353449473 decks=1/1 first=0 step=577, card 3096 in p2.hand and
-           p2.discard[3]). */
-        rb_clear_revealed_cards(g);
-        return;
-    }
-    rb_apply_deferred_reyell(g);
 
-    /* E3 + E4 -- engine/src/turn/live.rs:1323-1329, the head of Rust's
-     * execute_live_victory_determination:
-     *
-     *     pub fn execute_live_victory_determination(game_state: &mut GameState) {
-     *         Self::apply_deferred_reyell(game_state);
-     *         game_state.evaluate_success_zone_constant_abilities();
-     *         game_state.restore_performance_need_heart_modifiers();
-     *
-     *         Self::rebuild_stage_hearts_with_yell(game_state);
-     *
-     * So the pair sits BETWEEN apply_deferred_reyell and rebuild_stage_hearts_
-     * with_yell, and it is unconditional -- Rust reaches it on every
-     * determination, before anything reads the need_heart table.
-     *
-     * E3's clear is what makes 「…自分の成功ライブカード置き場にあるかぎり」 a
-     * real as-long-as: it withdraws the whole need_heart table, including the
-     * grant E1 made for a success-zone card that has since left the success zone
-     * (no other site can withdraw it -- see triggers.c for why), and E4 then puts
-     * back only what the performance snapshots recorded, so a ライブ開始時-sourced
-     * requirement survives the clear. Both facts are required together; neither
-     * half is correct alone. */
+    rb_apply_deferred_reyell(g);
     rb_evaluate_success_zone_constant_abilities(g);
     rb_restore_performance_need_heart_modifiers(g);
-
     rb_rebuild_stage_hearts_with_yell(g);
-    /* Q36: ライブ成功時 abilities resolve at determination timing and must see
-       BOTH performances' results -- record each seat's outcome before the
-       trigger block. */
+
+    /* Q36: live-success abilities see BOTH performances' pre-trigger outcomes. */
     rb_record_pretrigger_live_results(g);
 
-    /* live/resolution.rs:1303 re-snapshots the score baseline on EVERY entry
-       of execute_live_victory_determination (including re-entries after a
-       choice pause) before the live-success triggers run; the revert at :1372
-       subtracts only post - pre. The C captured live_pre_score once per
-       performance in rb_perform_live (batch mode, live.c:838-840), so a
-       modifier applied in an earlier, incomplete entry was reverted against
-       the stale baseline at :2411 -- Q253 case 3 measured [LIVE_SCORE] p1=5
-       at verdict time and a final GALAXY modifier of 0. Re-baselining here
-       absorbs earlier entries exactly as Rust does. */
+    /* Re-baseline the score snapshot on every entry (resolution.rs:1347). */
     for (int pl = 0; pl < 2; pl++) {
         rb_si16_clear(&g->live_pre_score[pl]);
         for (int i = 0; i < g->p[pl].live.n; i++) {
@@ -2925,70 +2960,45 @@ void rb_execute_live_victory_determination(GameState *g) {
         g->live_pre_valid[pl] = 1;
     }
 
-    if (g->live_victory_stage == 0) {
-        /* live.rs:1202-1206 — `if !live_success_triggered_this_turn { set it;
-           compute_snapshot_surplus(game_state, player2_id); }`, i.e. exactly once
-           per victory determination, BEFORE the first ライブ成功時 block. The C
-           guard is `live_victory_stage == 0`, which IS this determination's first
-           entry: the field is only reset to 0 after move_to_success_and_update_
-           attacker completes (below) and on the resume-from-stage-3 entry. */
-        rb_compute_snapshot_surplus(g);
-        if (rb_resolve_live_success_side(g, 0)) {
-            g->live_victory_stage = 1;
-            return;
-        }
-    }
+    int p1_extra = 0, p2_extra = 0;
+    if (rb_resolve_live_success_extras(g, &p1_extra, &p2_extra)) return;
 
-    if (g->live_victory_stage <= 1) {
-        if (rb_resolve_live_success_side(g, 1)) {
-            g->live_victory_stage = 2;
-            return;
-        }
-    }
-
-    g->live_victory_stage = 2;
     rb_drain_pending_live_success_choices(g);
     if (rb_has_pending_choice(g)) return;
 
     rb_populate_live_verdicts(g);
-    /* Q36: delayed ライブ成功時 gains resolve BEFORE the winner is decided, so
-       they land in the owner accumulator compute_pregame_scores reads. */
-    rb_process_delayed_gained_effects(g);
 
-    int p1_extra = live_score_extra_for_side(g, 0);
-    int p2_extra = live_score_extra_for_side(g, 1);
-    int p1_score = 0;
-    int p2_score = 0;
-    rb_compute_pregame_scores(g, p1_extra, p2_extra, &p1_score, &p2_score);
+    int p1_won = 0, p2_won = 0;
+    int p1_score = 0, p2_score = 0;
+    if (!rb_stored_live_verdict(g, &p1_won, &p2_won, &p1_score, &p2_score)) {
+        /* Q36: delayed live-success gains resolve before the winner is decided. */
+        rb_process_delayed_gained_effects(g);
+        rb_compute_pregame_scores(g, p1_extra, p2_extra, &p1_score, &p2_score);
+        /* rb_determine_live_winners reads g->live_score (the C carrier for the
+           seat scores); publish them before the comparison. */
+        g->live_score[0] = p1_score;
+        g->live_score[1] = p2_score;
+        rb_determine_live_winners(g, &p1_won, &p2_won);
+    }
     g->live_score[0] = p1_score;
     g->live_score[1] = p2_score;
-    RB_DEBUG_LOG("[LIVE_SCORE] p1=%d p2=%d\n", p1_score, p2_score);
-
-    int p1_won = 0;
-    int p2_won = 0;
-    rb_determine_live_winners(g, &p1_won, &p2_won);
     g->p1_live_won = p1_won;
     g->p2_live_won = p2_won;
+    RB_DEBUG_LOG("[LIVE_SCORE] p1=%d p2=%d\n", p1_score, p2_score);
+
     rb_finalize_snapshot_fields(g, p1_won, p2_won, p1_score, p2_score);
     rb_revert_live_success_score_modifiers(g);
     rb_merge_late_score_apps(g);
     rb_compute_surplus_and_flags(g, p1_won, p2_won);
-    /* live.rs:1415 — `Self::log_performance_summary(game_state)` sits between
-       compute_surplus_and_flags and move_to_success_and_update_attacker. */
     live_log_performance_summary(g);
-    g->live_victory_stage = 3;
+
     int p1_now = 0, p1_added = 0, p2_now = 0, p2_added = 0;
     rb_move_to_success_and_update_attacker(g, p1_won, p2_won,
                                            &p1_now, &p1_added, &p2_now, &p2_added);
     if (rb_has_pending_choice(g)) return;
+
     g->live_victory_stage = 0;
-    /* Rust clears the reveal pool in the post-LVD cleanup
-       (resolution.rs cleanup_and_trigger_post_live_placement_autos ->
-       clear_revealed_cards, and phases.rs:730). The C twin
-       rb_clear_revealed_cards existed with NO caller anywhere, so the pool
-       leaked into later conditions and the post-live census still held 11
-       leftover cards. Cleared only once LVD has COMPLETED -- a paused LVD
-       returns above and keeps its pool for the re-entry. */
+    /* Post-LVD cleanup clears the reveal pool (phases.rs:730 / resolution.rs). */
     rb_clear_revealed_cards(g);
 }
 

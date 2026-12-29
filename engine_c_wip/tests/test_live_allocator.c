@@ -66,6 +66,15 @@ static RbLiveSnapshot *perform_batch(TestGame *tg, int pl)
     tg->state.live_batch_mode = 1;
     rb_perform_live(&tg->state, pl);
     tg->state.live_batch_mode = 0;
+    /* Finish the same verdict pass Rust runs at LiveVictoryDetermination:
+       build_snapshot leaves verdict/score defaults and populate/finalize fill
+       them from the captured allocation. */
+    rb_populate_live_verdicts(&tg->state);
+    int p1s = 0, p2s = 0;
+    rb_compute_pregame_scores(&tg->state, 0, 0, &p1s, &p2s);
+    int p1won = 0, p2won = 0;
+    rb_determine_live_winners(&tg->state, &p1won, &p2won);
+    rb_finalize_snapshot_fields(&tg->state, p1won, p2won, p1s, p2s);
     return latest_snapshot(tg, pl);
 }
 
