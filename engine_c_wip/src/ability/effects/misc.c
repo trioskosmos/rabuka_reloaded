@@ -959,8 +959,8 @@ static int try_create_target_selection_choice(GameState *g, int actor,
         for (int i = 0; i < nc; i++)
             for (int q = 0; q < RB_STAGE_SIZE; q++)
                 if (P->stage[q] == cand[i] &&
-                    g->queue.pending.n_filtered_indices < RB_STAGE_SIZE)
-                    g->queue.pending.filtered_indices[g->queue.pending.n_filtered_indices++] = q;
+                    g->queue.pending.filtered_indices.n < RB_STAGE_SIZE)
+                    rb_i16vec_push(&g->queue.pending.filtered_indices, q);
     }
     rb_queue_pause_for_choice(g, &g->queue.pending);
     /* target.rs:364 `.group(effect.group_name().map(|s| s.to_string()))` — ONE
@@ -974,7 +974,7 @@ static int try_create_target_selection_choice(GameState *g, int actor,
 #endif
     const char *group = misc_group_name_first(rbe_group_names_str(e),
                                               grpbuf, 128);
-    if(group) strncpy(g->queue.pending.filter_group, group, sizeof(g->queue.pending.filter_group)-1);
+    if(group) rb_choice_set_str(&g->queue.pending.filter_group, group);
     g->queue.pending.filter_heart = -1;
     rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
     rb_resolver_set_target_selection_eff(g, rb_effect_arena_clone(g, e));
@@ -1530,8 +1530,7 @@ static int h_discard_until_count(GameState *g, int actor, const AbilityEffect *e
     /* select_cards(...).target_player_id(target): the prompt's zone/target
        seat (both-split has already rewritten `tgt` to self/opponent). Without
        it the answer handler re-read the activator's hand for the opponent arm. */
-    strncpy(g->queue.pending.target_player_id, tgt,
-            sizeof(g->queue.pending.target_player_id) - 1);
+    rb_choice_set_str(&g->queue.pending.target_player_id, tgt);
     rb_queue_pause_for_choice(g, &g->queue.pending);
     rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
     if(g->activating_card>=0)
@@ -2044,10 +2043,8 @@ static int place_energy_deck_under_member(GameState *g, int who,
         rb_emit_choice(g, who, RB_CHOICE_SELECT_CARD, "stage", "member_card",
                        1, 0, NULL);
         if (grp && *grp)
-            strncpy(g->queue.pending.filter_group, grp,
-                    sizeof(g->queue.pending.filter_group) - 1);
-        snprintf(g->queue.pending.target_player_id,
-                 sizeof(g->queue.pending.target_player_id), "%s",
+            rb_choice_set_str(&g->queue.pending.filter_group, grp);
+        rb_choice_set_str(&g->queue.pending.target_player_id,
                  e->target ? e->target : "self");
         rb_choice_set_description(&g->queue.pending,
                                   "Select a member to place energy underneath");
@@ -2136,19 +2133,16 @@ static int h_place_energy_under_member(GameState *g, int actor, const AbilityEff
         rb_emit_choice(g,who,RB_CHOICE_SELECT_CARD,"under_member",
                        e->card_type_field[0] ? e->card_type_field : NULL,need,
                        e->is_optional?1:0,"under_member");
-        snprintf(g->queue.pending.target_player_id,
-                 sizeof(g->queue.pending.target_player_id), "%s", tgt);
+        rb_choice_set_str(&g->queue.pending.target_player_id, tgt);
         {
             const char *grp = rbe_group_names_str(e);
             if (grp && *grp)
-                snprintf(g->queue.pending.filter_group,
-                         sizeof(g->queue.pending.filter_group), "%s", grp);
+                rb_choice_set_str(&g->queue.pending.filter_group, grp);
             if (rbe_cost_limit_has(e)) {
                 g->queue.pending.cost_limit = rbe_cost_limit_int(e);
                 const char *clop = rbe_cost_limit_operator_str(e);
                 if (clop && *clop)
-                    snprintf(g->queue.pending.cost_limit_op,
-                             sizeof(g->queue.pending.cost_limit_op), "%s", clop);
+                    rb_choice_set_str(&g->queue.pending.cost_limit_op, clop);
             }
         }
     rb_queue_pause_for_choice(g, &g->queue.pending);
@@ -2228,9 +2222,9 @@ static int h_place_energy_under_member(GameState *g, int actor, const AbilityEff
                     other = i; break;
                 }
             }
-            g->queue.pending.under_hosts[0] = this_idx;
-            g->queue.pending.under_hosts[1] = other;
-            g->queue.pending.n_under_hosts = 2;
+            rb_i16vec_clear(&g->queue.pending.under_hosts);
+            rb_i16vec_push(&g->queue.pending.under_hosts, this_idx);
+            rb_i16vec_push(&g->queue.pending.under_hosts, other);
         }
     rb_queue_pause_for_choice(g, &g->queue.pending);
         rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
@@ -2249,8 +2243,7 @@ static int h_place_energy_under_member(GameState *g, int actor, const AbilityEff
                      "このメンバーの下に置くエネルギーカードを%d枚選択（アクティブ：%d、ウェイト：%d）",
                      count, active_n, waited_n);
             rb_choice_set_description(&g->queue.pending, desc_en);
-            strncpy(g->queue.pending.description_ja, desc_ja,
-                    sizeof(g->queue.pending.description_ja) - 1);
+            rb_choice_set_description_ja(&g->queue.pending, desc_ja);
         }
         return 1;
     }
@@ -2327,12 +2320,12 @@ static int position_destination_prompt(GameState *g, int actor, const AbilityEff
        INDEX INTO THIS LIST -- the area_select convention in choice.c -- and the
        answer handler maps it back (choice.c, rb_resolver_handle_position_change_
        choice). Without it a caller can only use the raw slot number. */
-    g->queue.pending.n_filtered_indices = 0;
+    rb_i16vec_clear(&g->queue.pending.filtered_indices);
     {
         int src = (route_tail && *route_tail) ? rb_stage_position_index(route_tail) : -1;
-        for (int i = 0; i < RB_STAGE_SIZE && g->queue.pending.n_filtered_indices < RB_MAX_ZONE; i++) {
+        for (int i = 0; i < RB_STAGE_SIZE; i++) {
             if (i == src) continue;
-            g->queue.pending.filtered_indices[g->queue.pending.n_filtered_indices++] = i;
+            rb_i16vec_push(&g->queue.pending.filtered_indices, i);
         }
     }
     rb_queue_pause_for_choice(g, &g->queue.pending);
@@ -2525,9 +2518,9 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
         /* The generic emitter fills the list with every area except the route
            tail; the Rust list is exactly valid_sources (position.rs:222-266),
            so replace it (and the count) with the encoded one. */
-        g->queue.pending.n_filtered_indices = 0;
+        rb_i16vec_clear(&g->queue.pending.filtered_indices);
         for (int v = 0; v < nv; v++)
-            g->queue.pending.filtered_indices[g->queue.pending.n_filtered_indices++] = enc[v];
+            rb_i16vec_push(&g->queue.pending.filtered_indices, enc[v]);
         g->queue.pending.count = nv;
         return r;
     }
@@ -2653,9 +2646,9 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
            exactly compute_valid_position_destinations (position.rs:372-373),
            which KEEPS it when multiple_targets is set (:779-787). Replace the
            list and the count with the computed one. */
-        g->queue.pending.n_filtered_indices = 0;
+        rb_i16vec_clear(&g->queue.pending.filtered_indices);
         for (int v = 0; v < na; v++)
-            g->queue.pending.filtered_indices[g->queue.pending.n_filtered_indices++] = areas[v];
+            rb_i16vec_push(&g->queue.pending.filtered_indices, areas[v]);
         g->queue.pending.count = na;
         return r;
     }
@@ -2895,8 +2888,7 @@ static int h_choice(GameState *g, int actor, const AbilityEffect *e){
 
     rb_emit_choice(g, who, RB_CHOICE_SELECT_TARGET, NULL, NULL, cnt, allow, "choice");
     if(group_names && *group_names)
-        strncpy(g->queue.pending.filter_group, group_names,
-                sizeof(g->queue.pending.filter_group)-1);
+        rb_choice_set_str(&g->queue.pending.filter_group, group_names);
     /* choice.rs:143-153 — the seat, written BEFORE the pause so it is the
        `is_some()` value queue.rs:329 tests and the universal default skips it.
        Measured from the entry's player_id (the ability master), per

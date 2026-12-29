@@ -146,17 +146,17 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
 #endif
     int n_hand = 0;
     memset(hand_pos, 0, RB_MAX_ZONE * sizeof(int));
-    if (count == 0 && g->queue.pending.n_filtered_indices > 0) {
+    if (count == 0 && g->queue.pending.filtered_indices.n > 0) {
         if (ans) {
             /* Every index of the answer, each mapped through the prompt's
                filtered list -- Rust reads the whole ctx.indices here. */
             for (int i = 0; i < n_ans; i++) {
                 int a = ans[i];
-                if (a >= 0 && a < g->queue.pending.n_filtered_indices && n_hand < RB_MAX_ZONE)
-                    hand_pos[n_hand++] = g->queue.pending.filtered_indices[a];
+                if (a >= 0 && a < g->queue.pending.filtered_indices.n && n_hand < RB_MAX_ZONE)
+                    hand_pos[n_hand++] = g->queue.pending.filtered_indices.v[a];
             }
-        } else if (raw >= 0 && raw < g->queue.pending.n_filtered_indices) {
-            hand_pos[n_hand++] = g->queue.pending.filtered_indices[raw];
+        } else if (raw >= 0 && raw < g->queue.pending.filtered_indices.n) {
+            hand_pos[n_hand++] = g->queue.pending.filtered_indices.v[raw];
         }
     } else if (ans) {
         for (int i = 0; i < n_ans; i++)
@@ -182,13 +182,12 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
             rb_i16vec_assign_int(&rres->selection.reveal_picked, acc, n_acc);
         }
 #ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+        RB_TIGHT_HEAP_CHOICE_VAR(ch_heap);
         if (!ch_heap) return;
 #define ch (*ch_heap)
 #else
-        RbChoice ch;
+        RbChoice ch __attribute__((cleanup(rb_choice_cleanup))) = {0};
 #endif
-        memset(&ch, 0, sizeof(ch));
         ch.kind = RB_CHOICE_SELECT_CARD;
         ch.count = remaining;
         ch.allow_skip = 0;
@@ -196,24 +195,26 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
         ch.is_reveal = 1;
         ch.route = RB_ROUTE_SELECT_CARDS;
         ch.actor = actor;
-        strncpy(ch.zone, "hand", sizeof(ch.zone) - 1);
-        strncpy(ch.target_player_id, tpid, sizeof(ch.target_player_id) - 1);
-        if (g->queue.pending.card_type[0])
-            strncpy(ch.card_type, g->queue.pending.card_type, sizeof(ch.card_type) - 1);
+        rb_choice_set_str(&ch.zone, "hand");
+        rb_choice_set_str(&ch.target_player_id, tpid);
+        if (g->queue.pending.card_type && g->queue.pending.card_type[0])
+            rb_choice_set_str(&ch.card_type, g->queue.pending.card_type);
         /* Rule 4.1.2.3 / 4.11.2 (the hand instance): Rust's audit note at
            select_card.rs:494 says `blind` is prompt text only, and the C is the
            same -- it labels the prompt and does not hide a matching card from
            the engine. The hidden-information allowance itself is 9.6.3.1.4,
            noted at the empty-reveal exit below. */
-        snprintf(ch.description, sizeof(ch.description),
+        char descbuf[256];
+        snprintf(descbuf, sizeof descbuf,
                  "Select %d more card(s) from hand%s", remaining, blind ? " (blind)" : "");
+        rb_choice_set_description(&ch, descbuf);
         /* Rust select_card.rs rebuilds the re-prompt with `.filtered_indices` unset:
            the accumulated picks live in `selection.cards` (the C resolver's
            reveal_picked vec) and the timer positions the player names next are
            RAW hand positions, not the earlier picks. Writing the accumulator
            into filtered_indices emitted a spurious PF line and made the offered
            set collapse onto already-picked cards (umi PR-014 5-card hand). */
-        g->queue.pending = ch;
+        rb_choice_move(&g->queue.pending, &ch);
         g->queue.has_pending = 1;
         g->queue.state = RB_QUEUE_AWAITING_CHOICE;
         return;
@@ -261,7 +262,8 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
        id, attributed to the target player (target_player_index(target,
        ability_master_id)); the raw target string rides the prompt. */
     {
-        const char *raw_target = g->queue.pending.target_player_id[0]
+        const char *raw_target = (g->queue.pending.target_player_id &&
+                                  g->queue.pending.target_player_id[0])
                                      ? g->queue.pending.target_player_id
                                      : "self";
         int owner = rb_resolve_target_player(g, raw_target);
@@ -330,27 +332,24 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
         }
         if (n_remaining > 0) {
 #ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+            RB_TIGHT_HEAP_CHOICE_VAR(ch_heap);
             if (!ch_heap) return;
 #define ch (*ch_heap)
 #else
-            RbChoice ch;
+            RbChoice ch __attribute__((cleanup(rb_choice_cleanup))) = {0};
 #endif
-            memset(&ch, 0, sizeof(ch));
             ch.kind = RB_CHOICE_SELECT_CARD;
             ch.count = 0;
             ch.allow_skip = 1;
             ch.is_reveal = 1;
             ch.route = RB_ROUTE_SELECT_CARDS;
             ch.actor = actor;
-            strncpy(ch.zone, "hand", sizeof(ch.zone) - 1);
-            strncpy(ch.target_player_id, tpid, sizeof(ch.target_player_id) - 1);
-            if (g->queue.pending.card_type[0])
-                strncpy(ch.card_type, g->queue.pending.card_type, sizeof(ch.card_type) - 1);
-            strncpy(ch.description, "Select more cards to reveal from hand (or skip to finish)",
-                    sizeof(ch.description) - 1);
-            for (int i = 0; i < n_remaining; i++) ch.filtered_indices[i] = remaining_pos[i];
-            ch.n_filtered_indices = n_remaining;
+            rb_choice_set_str(&ch.zone, "hand");
+            rb_choice_set_str(&ch.target_player_id, tpid);
+            if (g->queue.pending.card_type && g->queue.pending.card_type[0])
+                rb_choice_set_str(&ch.card_type, g->queue.pending.card_type);
+            rb_choice_set_description(&ch, "Select more cards to reveal from hand (or skip to finish)");
+            rb_i16vec_assign_int(&ch.filtered_indices, remaining_pos, n_remaining);
             /* select_card.rs:817-821 -- `selection.cards` becomes all_pos
                (the accumulated picks) while `filtered_indices` carries the
                REMAINING offered positions. Persist that split for the next
@@ -358,7 +357,7 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
             if (rres) {
                 rb_i16vec_assign_int(&rres->selection.reveal_picked, all_pos, n_all);
             }
-            g->queue.pending = ch;
+            rb_choice_move(&g->queue.pending, &ch);
             g->queue.has_pending = 1;
             g->queue.state = RB_QUEUE_AWAITING_CHOICE;
             return;
@@ -454,11 +453,11 @@ void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameSt
        destination, never the player field. */
     if (rb_resolver_resume_eff(g) && rb_effect_dest_str(rb_resolver_resume_eff(g))) dst = rb_effect_dest_str(rb_resolver_resume_eff(g));
     else if (rb_resolver_move_destination(g)[0]) dst = rb_resolver_move_destination(g);
-    else if (g->queue.pending.target[0]) dst = g->queue.pending.target;
+    else if (g->queue.pending.target && g->queue.pending.target[0]) dst = g->queue.pending.target;
     if (!dst) dst = "waitroom";
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[REVEAL_SEL] idx=%d n_revealed=%d dst=%s select_action=%d\n",
-                idx, g->n_revealed, dst, g->queue.pending.card_type[0] != '\0');
+                idx, g->n_revealed, dst, (g->queue.pending.card_type && g->queue.pending.card_type[0]) ? 1 : 0);
     /* select_card.rs:907-946 -- discard the remaining revealed cards only
        when the EFFECT says discard_remaining (move/selection.rs:46 parks it
        on the Choice; the C reads it off the still-parked resume effect). The
@@ -594,7 +593,7 @@ void rb_resolver_handle_looked_at_selection(RbAbilityResolver *self, GameState *
     if (!g) { rb_resolver_clear_choice_state_and_resume(self); return; }
     int actor = choice_pending_seat(g, g->active);
     int idx = selected ? atoi(selected) : -1;
-    int is_select = (g->queue.pending.card_type[0] != '\0');
+    int is_select = (g->queue.pending.card_type && g->queue.pending.card_type[0] != '\0');
     int ids[RB_MAX_ZONE];
     int n = rb_looked_at_pool(g, actor, ids, RB_MAX_ZONE);
     if (idx >=0 && idx < n) {
@@ -608,16 +607,15 @@ void rb_resolver_handle_looked_at_selection(RbAbilityResolver *self, GameState *
                 /* re-prompt if more cards remain */
                 if ((int)self->n_selected_cards < n) {
 #ifdef RB_PROFILE_TIGHT
-                    RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+                    RB_TIGHT_HEAP_CHOICE_VAR(ch_heap);
                     if (!ch_heap) return;
 #define ch (*ch_heap)
 #else
-                    RbChoice ch;
+                    RbChoice ch __attribute__((cleanup(rb_choice_cleanup))) = {0};
 #endif
-                    memset(&ch,0,sizeof(ch));
-                    ch.kind=RB_CHOICE_SELECT_CARD; strncpy(ch.zone,"looked_at",sizeof(ch.zone)-1);
+                    ch.kind=RB_CHOICE_SELECT_CARD; rb_choice_set_str(&ch.zone,"looked_at");
                     ch.count=0; ch.allow_skip=1; ch.actor=actor;
-                    g->queue.pending=ch; g->queue.has_pending=1; return;
+                    rb_choice_move(&g->queue.pending, &ch); g->queue.has_pending=1; return;
 #ifdef RB_PROFILE_TIGHT
 #undef ch
 #endif
@@ -625,16 +623,15 @@ void rb_resolver_handle_looked_at_selection(RbAbilityResolver *self, GameState *
             } else if (total > 0 && (int)self->n_selected_cards < total) {
                 int rem = total - self->n_selected_cards;
 #ifdef RB_PROFILE_TIGHT
-                RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+                RB_TIGHT_HEAP_CHOICE_VAR(ch_heap);
                 if (!ch_heap) return;
 #define ch (*ch_heap)
 #else
-                RbChoice ch;
+                RbChoice ch __attribute__((cleanup(rb_choice_cleanup))) = {0};
 #endif
-                memset(&ch,0,sizeof(ch));
-                ch.kind=RB_CHOICE_SELECT_CARD; strncpy(ch.zone,"looked_at",sizeof(ch.zone)-1);
+                ch.kind=RB_CHOICE_SELECT_CARD; rb_choice_set_str(&ch.zone,"looked_at");
                 ch.count=rem; ch.allow_skip=0; ch.actor=actor;
-                g->queue.pending=ch; g->queue.has_pending=1; return;
+                rb_choice_move(&g->queue.pending, &ch); g->queue.has_pending=1; return;
 #ifdef RB_PROFILE_TIGHT
 #undef ch
 #endif
@@ -643,7 +640,8 @@ void rb_resolver_handle_looked_at_selection(RbAbilityResolver *self, GameState *
             for (int i=0;i<self->n_selected_cards;i++) rb_revealed_push(g, self->selected_cards[i], RB_REVEAL_ABILITY);
         } else {
             /* move directly to discard/energy etc. */
-            const char *dst = g->queue.pending.target[0] ? g->queue.pending.target : "waitroom";
+            const char *dst = (g->queue.pending.target && g->queue.pending.target[0])
+                                  ? g->queue.pending.target : "waitroom";
             rb_choice_send_to_dst(g, actor, cid, dst);
             if (self->n_moved_cards < RB_MAX_RECENTLY_MOVED) self->moved_cards[self->n_moved_cards++] = cid;
         }
@@ -663,17 +661,19 @@ void rb_resolver_handle_looked_at_selection(RbAbilityResolver *self, GameState *
    against below. A choice that already carries filtered_indices is left untouched. */
 void stage_build_filtered_slots(GameState *g, int pl) {
     RbChoice *ch = &g->queue.pending;
-    if (ch->n_filtered_indices > 0) return;                 /* producer narrowed it */
-    if (!ch->card_type[0] && !ch->filter_group[0]) return;  /* nothing declared to filter on */
+    if (ch->filtered_indices.n > 0) return;                 /* producer narrowed it */
+    if (!(ch->card_type && ch->card_type[0]) &&
+        !(ch->filter_group && ch->filter_group[0])) return;  /* nothing declared to filter on */
     int n = 0;
     for (int slot = 0; slot < RB_STAGE_SIZE && n < RB_MAX_ZONE; slot++) {
         int cid = g->p[pl].stage[slot];
         if (cid == RB_EMPTY_SLOT || cid < 0) continue;
-        if (ch->card_type[0] && !rb_card_matches_type(cid, ch->card_type)) continue;
-        if (ch->filter_group[0] && !choice_card_matches_group_csv(cid, ch->filter_group)) continue;
-        ch->filtered_indices[n++] = slot;
+        if (ch->card_type && ch->card_type[0] && !rb_card_matches_type(cid, ch->card_type)) continue;
+        if (ch->filter_group && ch->filter_group[0] && !choice_card_matches_group_csv(cid, ch->filter_group)) continue;
+        rb_i16vec_push(&ch->filtered_indices, slot);
+        n++;
     }
-    if (n > 0) ch->n_filtered_indices = n;
+    (void)n;
 }
 
 /* Rust choice.rs:1006-1008 — `validate_card` is `choice.as_filter().matches`, i.e. the
@@ -684,12 +684,13 @@ void stage_build_filtered_slots(GameState *g, int pl) {
    util::matching_indices (util.rs:1274) on the same filter. */
 int stage_choice_accepts(const GameState *g, int cid) {
     const RbChoice *ch = &g->queue.pending;
-    if (ch->card_type[0] && !rb_card_matches_type(cid, ch->card_type)) return 0;
-    if (ch->filter_group[0] && !choice_card_matches_group_csv(cid, ch->filter_group)) return 0;
-    if (ch->n_characters > 0) {
+    if (ch->card_type && ch->card_type[0] && !rb_card_matches_type(cid, ch->card_type)) return 0;
+    if (ch->filter_group && ch->filter_group[0] && !choice_card_matches_group_csv(cid, ch->filter_group)) return 0;
+    if (ch->characters.n > 0) {
         const char *names[16];
-        for (int i = 0; i < ch->n_characters && i < 16; i++) names[i] = ch->characters[i];
-        if (!rb_card_matches_characters(cid, names, ch->n_characters)) return 0;
+        int nch = ch->characters.n < 16 ? ch->characters.n : 16;
+        for (int i = 0; i < nch; i++) names[i] = ch->characters.v[i];
+        if (!rb_card_matches_characters(cid, names, nch)) return 0;
     }
     return 1;
 }
@@ -780,7 +781,8 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
        still runs. */
     int stage_picked = (selected && *selected) ? 1 : 0;
     choice_both_activation_answer(g, stage_picked);
-    int pl = rb_resolve_target_player(g, g->queue.pending.target_player_id[0] ?
+    int pl = rb_resolve_target_player(g,
+                    (g->queue.pending.target_player_id && g->queue.pending.target_player_id[0]) ?
                                       g->queue.pending.target_player_id : "self");
     if (pl < 0 || pl > 1) pl = choice_master_seat(g, g->active);
     /* choice.rs:2011 `if ctx.is_select_action {` -- a property of the CHOICE,
@@ -821,7 +823,7 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
                                rb_resolver_target_selection_eff(g) == NULL &&
                                g->queue.pending.route == RB_ROUTE_SELECT_CARDS &&
                                !is_change_state_select;
-    int is_select = (g->queue.pending.card_type[0] != '\0') &&
+    int is_select = (g->queue.pending.card_type && g->queue.pending.card_type[0] != '\0') &&
                     !is_plain_move_prompt; /* proxy for is_select_action */
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[STAGE_ANS] intent=%d tse=%p mv_dst='%s' eff=%s ct='%s' is_select=%d target='%s'\n",

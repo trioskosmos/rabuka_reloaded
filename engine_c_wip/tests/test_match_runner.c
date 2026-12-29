@@ -341,7 +341,7 @@ static void test_choice_labels_are_descriptive(void) {
             prompts++;
             if (!strcmp(prompt, "Choice") &&
                 ch && ch->kind == RB_CHOICE_SELECT_CARD &&
-                ch->description_en[0] == '\0' && ch->description[0] == '\0')
+                !ch->description_en && !ch->description)
                 prompt_fallbacks++;
             for (int i = 0; i < nr; i++) {
                 rows++;

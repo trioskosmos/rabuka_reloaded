@@ -129,7 +129,31 @@ int test_utf8_roundtrip(const char *path, const char *s)
     return n == want && memcmp(buf, s, want) == 0;
 }
 
+/* Slice 2: a reusable TestGame owns heap strings/vectors now. Track the
+   fixtures this process has initialised so a second test_game_new() on the
+   SAME object releases the previous match (rb_game_destroy) before the memset,
+   while a never-seen (possibly uninitialised stack) object is only zeroed. */
+static TestGame *s_tg_seen[4096];
+static int s_tg_seen_n;
+static int tg_seen(const TestGame *tg) {
+    for (int i = 0; i < s_tg_seen_n; i++)
+        if (s_tg_seen[i] == tg) return 1;
+    return 0;
+}
+
 void test_game_new(TestGame *tg){
+    if (tg && tg_seen(tg)) {
+        /* Release only the heap payloads this slice made RbChoice own; the
+           surrounding fixture reset intentionally zeroes the rest (and
+           trace_replay already cleared queue/resolver itself before this
+           call, so these frees are idempotent on zeroed choices). */
+        rb_choice_free(&tg->state.queue.pending);
+        for (int i = 0; i < RB_QUEUE_DEPTH; i++)
+            rb_choice_free(&tg->state.queue.entries[i].resolver.awaiting.discard_def_reprompt);
+        rb_choice_free(&tg->state.inline_resolver.awaiting.discard_def_reprompt);
+    } else if (tg && s_tg_seen_n < (int)(sizeof(s_tg_seen) / sizeof(s_tg_seen[0]))) {
+        s_tg_seen[s_tg_seen_n++] = tg;
+    }
     memset(tg,0,sizeof(*tg));
     rb_selected_cards_reserve(&tg->state, RB_MAX_RECENTLY_MOVED);
     rb_resolver_state_reset(&tg->state.inline_resolver);
@@ -835,7 +859,7 @@ void test_answer_play_cost_choice(TestGame *tg, int accept){
                 int sel[8];
                 int n = ch->count;
                 if (!accept) n = 0;
-                if (n > ch->n_filtered_indices) n = ch->n_filtered_indices;
+                if (n > ch->filtered_indices.n) n = ch->filtered_indices.n;
                 if (n > 8) n = 8;
                 for (int i = 0; i < n; i++) sel[i] = i;
                 rb_resume_with_choice_indices(&tg->state, sel, n);

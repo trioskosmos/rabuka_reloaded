@@ -127,6 +127,13 @@ void rb_strvec_push_dup(RbStrVec *a, const char *s) {
     a->v[a->n++] = copy;
 }
 
+void rb_strvec_assign(RbStrVec *a, const char *const *src, int n) {
+    if (!a) return;
+    rb_strvec_clear(a);
+    if (!src || n <= 0) return;
+    for (int i = 0; i < n; i++) rb_strvec_push_dup(a, src[i]);
+}
+
 /* Non-owning AbilityEffect* view vectors (resolver.awaiting). P2 step 7: the
    GameState.effect_arena owns every element, so clear/free only drop the
    pointer list (freeing an element here would double-free against the arena). */
@@ -225,6 +232,7 @@ void rb_resolver_state_reset(RbResolverState *r) {
     int copt_cap = r->awaiting.choice_options_cap;
     int copt_n = r->awaiting.choice_options_n;
     rb_strvec_clear(&names);
+    rb_choice_free(&r->awaiting.discard_def_reprompt);
     rb_effectptrvec_clear(&pdc);
     rb_effectptrvec_clear(&pra);
     rb_effectptrvec_clear(&pck);
@@ -275,6 +283,7 @@ void rb_resolver_state_free(RbResolverState *r) {
     rb_effectptrvec_free(&r->awaiting.pending_deferred_costs);
     rb_effectptrvec_free(&r->awaiting.pending_repeat_actions);
     rb_effectptrvec_free(&r->awaiting.paused_cmd_keep);
+    rb_choice_free(&r->awaiting.discard_def_reprompt);
     for (int i = 0; i < r->awaiting.choice_options_n; i++)
         if (r->awaiting.choice_options && r->awaiting.choice_options[i])
             rb_effect_free(r->awaiting.choice_options[i]);
@@ -736,7 +745,7 @@ void rb_resolver_record_deck_chosen_names(GameState *g, const RbChoice *pd,
                                           const int *prompt_ords, const int *mapped_pos,
                                           int n_picks, int sel_before) {
     if (!g || !pd || !prompt_ords || !mapped_pos || n_picks <= 0) return;
-    if (strcmp(pd->zone, "deck") != 0) return;
+    if (strcmp(rb_cstr(pd->zone), "deck") != 0) return;
     if (g->n_selected_cards <= sel_before) return;
     RbResolverState *res = rb_cur_resolver(g);
     if (!res) return;
@@ -745,13 +754,14 @@ void rb_resolver_record_deck_chosen_names(GameState *g, const RbChoice *pd,
        try_resolve_target_player(target) -- "self" resolves through the ability
        master (current entry player_id, else activating card owner), and an
        unresolvable target refuses the whole answer. */
-    const char *target = pd->target_player_id[0] ? pd->target_player_id : "self";
+    const char *target = (pd->target_player_id && pd->target_player_id[0])
+                             ? pd->target_player_id : "self";
     int seat = rb_resolve_target_player(g, target);
     if (seat < 0 || seat > 1) return;
     int ids_now[RB_MAX_ZONE];
     int zn_now = rb_zone_cards(g, seat, "deck", ids_now, RB_MAX_ZONE);
-    int nfi = pd->n_filtered_indices > RB_MAX_ZONE ? RB_MAX_ZONE : pd->n_filtered_indices;
-    const char *grp = pd->filter_group;
+    int nfi = pd->filtered_indices.n > RB_MAX_ZONE ? RB_MAX_ZONE : pd->filtered_indices.n;
+    const char *grp = rb_cstr(pd->filter_group);
     uint32_t total_db = rb_num_cards();
     for (int ord = 0; ord < n_picks; ord++) {
         int deck_pos = mapped_pos[ord];
@@ -767,7 +777,7 @@ void rb_resolver_record_deck_chosen_names(GameState *g, const RbChoice *pd,
         if (nfi > 0 && prompt_ord >= 0) {
             int lim = prompt_ord < nfi ? prompt_ord : nfi;
             for (int q = 0; q < lim; q++) {
-                if (pd->filtered_indices[q] == deck_pos) occ++;
+                if (pd->filtered_indices.v[q] == deck_pos) occ++;
             }
         }
         char snames[192];
@@ -979,7 +989,7 @@ static void choice_offer_sig(const RbChoice *ch, char *out, size_t sz) {
     /* in Rust: for (i, o) in offered.iter().enumerate() write!(sig, "[{i}]{o}") .
        In C the offered labels are not materialized at store_pending_choice time except
        via description; use description + target as proxy. */
-    snprintf(out + pos, sz - pos, "[0]%s", ch->description);
+    snprintf(out + pos, sz - pos, "[0]%s", rb_cstr(ch->description));
 }
 
 /* ── resolver.rs::check_use_limit_reached ── */
@@ -1895,7 +1905,8 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
             if (!cost_already_paid && cur >= 0 && cur < g->queue.n_entries) g->queue.entries[cur].cost_paid = 1;
             /* defer use_limit for conditional_optional / optional position choice */
             int skip_use = 0;
-            if (g->queue.pending.kind == RB_CHOICE_SELECT_TARGET && g->queue.pending.target[0]) {
+            if (g->queue.pending.kind == RB_CHOICE_SELECT_TARGET &&
+                g->queue.pending.target && g->queue.pending.target[0]) {
                 if (!strcmp(g->queue.pending.target, "conditional_optional")) skip_use = 1;
                 if (!strcmp(g->queue.pending.target, "position|destination") && is_optional_effect) skip_use = 1;
             }

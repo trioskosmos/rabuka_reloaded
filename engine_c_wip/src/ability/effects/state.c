@@ -624,24 +624,21 @@ candidates_ready:
             rb_queue_ensure_current_entry(g, actor == 0 ? "p1" : "p2");
         rb_emit_choice(g, who, RB_CHOICE_SELECT_CARD, "stage", NULL,
                        pick > 0 ? pick : 1, max, "change_state");
-        strncpy(g->queue.pending.card_type, card_type_filter ? card_type_filter : "member_card",
-                sizeof(g->queue.pending.card_type) - 1);
-        if(group_filter) strncpy(g->queue.pending.filter_group, group_filter,
-                                  sizeof(g->queue.pending.filter_group) - 1);
+        rb_choice_set_str(&g->queue.pending.card_type,
+                card_type_filter ? card_type_filter : "member_card");
+        if(group_filter) rb_choice_set_str(&g->queue.pending.filter_group, group_filter);
         if(cost_limit >= 0) {
             g->queue.pending.cost_limit = cost_limit;
-            if(cost_limit_op) strncpy(g->queue.pending.cost_limit_op, cost_limit_op,
-                                       sizeof(g->queue.pending.cost_limit_op) - 1);
+            if(cost_limit_op) rb_choice_set_str(&g->queue.pending.cost_limit_op, cost_limit_op);
         }
-        g->queue.pending.n_filtered_indices = 0;
+        rb_i16vec_clear(&g->queue.pending.filtered_indices);
         for(int i=0;i<nc && i<RB_STAGE_SIZE;i++)
             for(int q=0;q<RB_STAGE_SIZE;q++)
                 if(P->stage[q] == cands[i]) {
-                    g->queue.pending.filtered_indices[g->queue.pending.n_filtered_indices++] = q;
+                    rb_i16vec_push(&g->queue.pending.filtered_indices, q);
                     break;
                 }
-        strncpy(g->queue.pending.target_player_id, target,
-                sizeof(g->queue.pending.target_player_id) - 1);
+        rb_choice_set_str(&g->queue.pending.target_player_id, target);
         /* queue.rs:333 `entry.spawn_context.target == "opponent"`: an
            opponent-targeted wait/activate is ANSWERED by the opponent.
            rb_emit_choice above ALREADY paused (its internal
@@ -1050,11 +1047,10 @@ void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect 
     if(!max && !is_active && nstate > eff && eff > 0 && !has_selected_energy) {
         rb_emit_choice(g, who, RB_CHOICE_SELECT_CARD, "energy", "energy_card",
                        eff, 0, "energy_state_change");
-        g->queue.pending.n_filtered_indices = 0;
+        rb_i16vec_clear(&g->queue.pending.filtered_indices);
         for(int i=0;i<nstate && i<RB_MAX_ZONE;i++)
-            g->queue.pending.filtered_indices[g->queue.pending.n_filtered_indices++] = state_idx[i];
-        strncpy(g->queue.pending.target_player_id, e->target ? e->target : "self",
-                sizeof(g->queue.pending.target_player_id)-1);
+            rb_i16vec_push(&g->queue.pending.filtered_indices, state_idx[i]);
+        rb_choice_set_str(&g->queue.pending.target_player_id, e->target ? e->target : "self");
         rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
         rb_resolver_set_deferred_eff(g, rb_effect_arena_clone(g, e));
         rb_resolver_set_resume_eff(g, rb_resolver_deferred_eff(g));
@@ -1497,25 +1493,24 @@ void rb_effect_set_heart_type(GameState *g, int actor, AbilityEffect *e, int hos
             rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, "stage",
                            e->card_type_field[0] ? e->card_type_field : NULL,
                            tc, 0, "heart_type");
-            if(grp) strncpy(g->queue.pending.filter_group, grp, sizeof(g->queue.pending.filter_group)-1);
+            if(grp) rb_choice_set_str(&g->queue.pending.filter_group, grp);
             if(cost_limit >= 0) {
                 g->queue.pending.cost_limit = cost_limit;
-                if(cost_op) strncpy(g->queue.pending.cost_limit_op, cost_op,
-                                    sizeof(g->queue.pending.cost_limit_op)-1);
+                if(cost_op) rb_choice_set_str(&g->queue.pending.cost_limit_op, cost_op);
             }
-            g->queue.pending.n_filtered_indices = 0;
+            rb_i16vec_clear(&g->queue.pending.filtered_indices);
             for(int i=0;i<nc2;i++)
                 for(int q=0;q<RB_STAGE_SIZE;q++)
                     if(P2->stage[q] == cand[i]) {
-                        g->queue.pending.filtered_indices[g->queue.pending.n_filtered_indices++] = q;
+                        rb_i16vec_push(&g->queue.pending.filtered_indices, q);
                         break;
                     }
             if (rb_debug_enabled("RB_MOVE_DEBUG")) {
                 fprintf(stderr, "[HEART_TYPE_OFFER] tc=%d nc=%d cand=", tc, nc2);
                 for (int i = 0; i < nc2; i++) fprintf(stderr, "%d,", cand[i]);
                 fprintf(stderr, " fi=");
-                for (int i = 0; i < g->queue.pending.n_filtered_indices; i++)
-                    fprintf(stderr, "%d,", g->queue.pending.filtered_indices[i]);
+                for (int i = 0; i < g->queue.pending.filtered_indices.n; i++)
+                    fprintf(stderr, "%d,", g->queue.pending.filtered_indices.v[i]);
                 fprintf(stderr, "\n");
             }
             rb_resolver_set_deferred_eff(g, rb_effect_arena_clone(g, e));
@@ -1834,14 +1829,14 @@ void rb_effect_specify_heart_color(GameState *g, int actor, AbilityEffect *e, in
         rb_choice_set_variant(ch, RB_CHOICE_VAR_SELECT_HEART_COLOR);
         ch->count = 1;
         ch->allow_skip = 0;
-        ch->n_heart_options = 6;
-        strncpy(ch->heart_options[0], "heart01", sizeof(ch->heart_options[0])-1);
-        strncpy(ch->heart_options[1], "heart02", sizeof(ch->heart_options[1])-1);
-        strncpy(ch->heart_options[2], "heart03", sizeof(ch->heart_options[2])-1);
-        strncpy(ch->heart_options[3], "heart04", sizeof(ch->heart_options[3])-1);
-        strncpy(ch->heart_options[4], "heart05", sizeof(ch->heart_options[4])-1);
-        strncpy(ch->heart_options[5], "heart06", sizeof(ch->heart_options[5])-1);
-        strncpy(ch->description, "Choose a heart color", sizeof(ch->description)-1);
+        rb_strvec_clear(&ch->heart_options);
+        rb_strvec_push_dup(&ch->heart_options, "heart01");
+        rb_strvec_push_dup(&ch->heart_options, "heart02");
+        rb_strvec_push_dup(&ch->heart_options, "heart03");
+        rb_strvec_push_dup(&ch->heart_options, "heart04");
+        rb_strvec_push_dup(&ch->heart_options, "heart05");
+        rb_strvec_push_dup(&ch->heart_options, "heart06");
+        rb_choice_set_description(ch, "Choose a heart color");
         rb_choice_set_route(ch, RB_ROUTE_SELECT_TARGET);
         ch->actor = actor;
         g->queue.has_pending = 1;

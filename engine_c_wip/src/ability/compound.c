@@ -450,7 +450,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                 }
                 int completes_in_handler = 0;
                 if(g->queue.pending.kind==RB_CHOICE_SELECT_CARD) completes_in_handler=1;
-                if(g->queue.pending.kind==RB_CHOICE_SELECT_TARGET && !strcmp(g->queue.pending.target,"position|destination")) completes_in_handler=1;
+                if(g->queue.pending.kind==RB_CHOICE_SELECT_TARGET && g->queue.pending.target && !strcmp(g->queue.pending.target,"position|destination")) completes_in_handler=1;
                 /* pause.rs:70-102 — shallow stack copies of repeat_actions so
                    optional and AllRevealedMatchHeartColor condition edits NEVER
                    touch the decoded AST; save_remaining deep-clones into the

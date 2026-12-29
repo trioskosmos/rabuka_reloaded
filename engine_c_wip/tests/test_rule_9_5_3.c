@@ -228,22 +228,22 @@ static void test_option_list_is_this_seats_available_entries(void)
     /* The interleaved p2 entry is the load-bearing part: the old scan counted it
        (`available`) but offered nothing, so the tie it created was an artifact
        of a filter that was wider than the one Rust filters with. */
-    CHECK_EQ(ch->n_auto_options, 2,
+    CHECK_EQ(ch->auto_option_queue_index.n, 2,
              "RULE 9.5.3: only p1's entries are offered -- the interleaved p2 "
              "entry is not an option (abilities.rs:1734-1737)");
-    CHECK_EQ(ch->n_characters, 2,
+    CHECK_EQ(ch->characters.n, 2,
              "RULE 9.5.3: one rendered label per option (game_setup.rs:1458)");
-    if (ch->n_auto_options < 2) return;
+    if (ch->auto_option_queue_index.n < 2) return;
 
-    CHECK_EQ(ch->auto_option_queue_index[0], 0,
+    CHECK_EQ(ch->auto_option_queue_index.v[0], 0,
              "RULE 9.5.3: option 0 is queue entry 0");
-    CHECK_EQ(ch->auto_option_queue_index[1], 2,
+    CHECK_EQ(ch->auto_option_queue_index.v[1], 2,
              "RULE 9.5.3: option 1 is queue entry 2 -- ABSOLUTE indices, not "
              "positions in the option list");
 
     /* The head of the list is `first`, i.e. the entry Rust would have promoted
        at abilities.rs:1789 had there been no tie. */
-    CHECK_EQ(ch->auto_option_queue_index[0], 0,
+    CHECK_EQ(ch->auto_option_queue_index.v[0], 0,
              "RULE 9.5.3: the head of the option list is the entry that WOULD "
              "have been promoted (abilities.rs:1738, :1789)");
 
@@ -256,7 +256,7 @@ static void test_option_list_is_this_seats_available_entries(void)
        the prompt, not of the card name. */
     char want[32];
     snprintf(want, sizeof want, "%.12s: %.16s", "", RB9_JA);
-    CHECK(strcmp(ch->characters[0], want) == 0,
+    CHECK(strcmp(ch->characters.v[0], want) == 0,
           "RULE 9.5.3: option labels are the Rust `card_name: description` shape, "
           "bounded to the C carrier (game_setup.rs:1458)");
 
@@ -293,16 +293,16 @@ static void test_three_way_tie_lists_every_available_entry(void)
     CHECK(ch != NULL, "RULE 9.5.3: p2's three entries park a prompt for p2");
     if (!ch) return;
 
-    CHECK_EQ(ch->n_auto_options, 3,
+    CHECK_EQ(ch->auto_option_queue_index.n, 3,
              "RULE 9.5.3: all three of p2's entries are offered "
              "(abilities.rs:1756-1758 chains first + second + the rest)");
     CHECK(strcmp(ch->target_player_id, "p2") == 0,
           "RULE 9.5.3: the prompt is addressed to the seat being scanned");
     CHECK_EQ(ch->actor, 1, "RULE 9.5.3: actor is seat 1 for the p2 scan");
-    if (ch->n_auto_options < 3) return;
-    CHECK_EQ(ch->auto_option_queue_index[0], 1, "RULE 9.5.3: option 0 -> entry 1");
-    CHECK_EQ(ch->auto_option_queue_index[1], 2, "RULE 9.5.3: option 1 -> entry 2");
-    CHECK_EQ(ch->auto_option_queue_index[2], 3, "RULE 9.5.3: option 2 -> entry 3");
+    if (ch->auto_option_queue_index.n < 3) return;
+    CHECK_EQ(ch->auto_option_queue_index.v[0], 1, "RULE 9.5.3: option 0 -> entry 1");
+    CHECK_EQ(ch->auto_option_queue_index.v[1], 2, "RULE 9.5.3: option 1 -> entry 2");
+    CHECK_EQ(ch->auto_option_queue_index.v[2], 3, "RULE 9.5.3: option 2 -> entry 3");
     CHECK_EQ(g.queue.cur, 0,
              "RULE 9.5.3: queue.cur is 0 while the prompt is open, which is what "
              "makes the answer path's `cur + selected` resolve to the absolute "
@@ -320,11 +320,11 @@ static void test_answer_moves_the_chosen_entry_to_the_head(void)
     rb_process_player_abilities(&g, 0);
     const RbChoice *ch = pending(&g);
     CHECK(ch != NULL, "RULE 9.5.3: two p1 entries park the ordering prompt");
-    if (!ch || ch->n_auto_options < 2) return;
+    if (!ch || ch->auto_option_queue_index.n < 2) return;
 
-    CHECK_EQ(ch->auto_option_queue_index[0], 0,
+    CHECK_EQ(ch->auto_option_queue_index.v[0], 0,
              "RULE 9.5.3: option 0 is queue entry 0");
-    CHECK_EQ(ch->auto_option_queue_index[1], 1,
+    CHECK_EQ(ch->auto_option_queue_index.v[1], 1,
              "RULE 9.5.3: the second option is queue entry 1");
 
     rb_resolver_handle_auto_ability_selection(&g, 1);

@@ -510,15 +510,12 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
         rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, "revealed_cards", ctype, cnt,
                        allow_skip, NULL);
         rb_queue_pause_for_choice(g, &g->queue.pending);
-        g->queue.pending.n_filtered_indices = n_matching;
-        for (int i = 0; i < n_matching; i++)
-            g->queue.pending.filtered_indices[i] = matching[i];
-        g->queue.pending.filter_group[0] = 0;
+        rb_i16vec_assign_int(&g->queue.pending.filtered_indices, matching, n_matching);
+        rb_choice_set_str(&g->queue.pending.filter_group, NULL);
         g->queue.pending.filter_heart = -1;
         const char *grp = rbe_group_names_str(e);
-        if (grp) snprintf(g->queue.pending.filter_group,
-                          sizeof(g->queue.pending.filter_group), "%s", grp);
-        rb_resolver_set_filter_group(g, g->queue.pending.filter_group);
+        if (grp) rb_choice_set_str(&g->queue.pending.filter_group, grp);
+        rb_resolver_set_filter_group(g, rb_cstr(g->queue.pending.filter_group));
         rb_resolver_set_filter_heart(g, g->queue.pending.filter_heart);
         {           rb_queue_ensure_current_entry(g, actor == 0 ? "p1" : "p2"); }
         /* mode 0: the generic SelectCard dispatch in rb_resume_with_choice_indices_impl
@@ -568,19 +565,16 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
         rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, zone, ctype, cnt,
                        e->is_optional?1:0, NULL);
         rb_queue_pause_for_choice(g, &g->queue.pending);
-        g->queue.pending.n_filtered_indices = n_matching;
-        for (int i = 0; i < n_matching; i++)
-            g->queue.pending.filtered_indices[i] = matching[i];
+        rb_i16vec_assign_int(&g->queue.pending.filtered_indices, matching, n_matching);
         /* Snapshot the SelectionContext so rb_look_resume can re-validate the
            pick after the pending choice is cleared. Without this the resume
            would inherit a stale resume_filter_heart (0 = heart00) and reject
            every card. */
-        g->queue.pending.filter_group[0] = 0;
+        rb_choice_set_str(&g->queue.pending.filter_group, NULL);
         g->queue.pending.filter_heart = -1;
         const char *grp = rbe_group_names_str(e);
-        if (grp) snprintf(g->queue.pending.filter_group,
-                          sizeof(g->queue.pending.filter_group), "%s", grp);
-        rb_resolver_set_filter_group(g, g->queue.pending.filter_group);
+        if (grp) rb_choice_set_str(&g->queue.pending.filter_group, grp);
+        rb_resolver_set_filter_group(g, rb_cstr(g->queue.pending.filter_group));
         rb_resolver_set_filter_heart(g, g->queue.pending.filter_heart);
         /* Rust's execute_effect always runs attached to a queue entry
            (queue.rs:311-409); the skip-chain test reaches this park with
@@ -600,11 +594,10 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
     rb_queue_pause_for_choice(g, &g->queue.pending);
     /* SelectionContext filter (ability/choice.rs): narrow the valid pool to a
         group and/or heart color so a host UI / test picks a legal card. */
-    g->queue.pending.filter_group[0] = 0;
+    rb_choice_set_str(&g->queue.pending.filter_group, NULL);
     g->queue.pending.filter_heart = -1;
     { const char *v = rbe_group_names_str(e);
-      if (v) snprintf(g->queue.pending.filter_group,
-                      sizeof(g->queue.pending.filter_group), "%s", v); }
+      if (v) rb_choice_set_str(&g->queue.pending.filter_group, v); }
     { const char *hc = rbe_heart_colors_str(e);
       if (hc) {
           int col=-1;
@@ -616,9 +609,7 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
           g->queue.pending.filter_heart = col;
       } }
     /* snapshot the filter so rb_look_resume can validate after the pending choice is cleared */
-    snprintf(g->queue.pending.filter_group, sizeof(g->queue.pending.filter_group),
-             "%s", g->queue.pending.filter_group);
-    rb_resolver_set_filter_group(g, g->queue.pending.filter_group);
+    rb_resolver_set_filter_group(g, rb_cstr(g->queue.pending.filter_group));
     rb_resolver_set_filter_heart(g, g->queue.pending.filter_heart);
     /* Heart-color selection (mirrors Rust execute_choice → conditional_choice =
         Str(color)). A select with a heart_color extra is a "pick a heart color"
@@ -789,15 +780,13 @@ static void look_emit_pool_choice(GameState *g, int owner, const AbilityEffect *
     const char *card_type = look_filter_card_type(sel);
     rb_emit_choice(g, owner, RB_CHOICE_SELECT_CARD, "looked_at", card_type,
                    offer, allow_skip, NULL);
-    g->queue.pending.n_filtered_indices = n_filtered;
-    for (int i = 0; i < n_filtered; i++)
-        g->queue.pending.filtered_indices[i] = filtered[i];
+    rb_i16vec_assign_int(&g->queue.pending.filtered_indices, filtered, n_filtered);
     const char *group = rbe_group_names_str(sel);
     if (!group) group = rbe_group_str(sel);
-    g->queue.pending.filter_group[0] = 0;
+    rb_choice_set_str(&g->queue.pending.filter_group, NULL);
     rb_resolver_set_filter_group(g, group);
     if (group)
-        snprintf(g->queue.pending.filter_group, sizeof(g->queue.pending.filter_group), "%s", group);
+        rb_choice_set_str(&g->queue.pending.filter_group, group);
     const char *heart = rbe_heart_colors_str(sel);
     if (!heart) heart = rbe_heart_color_str(sel);
     int heart_color = -1;
@@ -809,11 +798,10 @@ static void look_emit_pool_choice(GameState *g, int owner, const AbilityEffect *
         const char *operator_text = rbe_cost_limit_operator_str(sel);
         if (!operator_text) operator_text = rbe_operation_str(sel);
         if (operator_text)
-            snprintf(g->queue.pending.cost_limit_op,
-                     sizeof(g->queue.pending.cost_limit_op), "%s", operator_text);
+            rb_choice_set_str(&g->queue.pending.cost_limit_op, operator_text);
     }
-    snprintf(g->queue.pending.target_player_id,
-             sizeof(g->queue.pending.target_player_id), "p%d", owner + 1);
+    { char tpidbuf[16]; snprintf(tpidbuf, sizeof tpidbuf, "p%d", owner + 1);
+      rb_choice_set_str(&g->queue.pending.target_player_id, tpidbuf); }
     rb_resolver_set_look_owner(g, owner);
     rb_queue_pause_for_choice(g, &g->queue.pending);
     g->queue.pending.resume_route = RB_RESUME_LOOK_POOL;
@@ -908,7 +896,7 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
            chosen indices, in the order named. The generic append below left
            the whole pool intact (Q118 opponent pick of one of two cards then
            moved BOTH to hand). */
-        if (!strcmp(g->queue.pending.zone, "selected_cards")) {
+        if (!strcmp(rb_cstr(g->queue.pending.zone), "selected_cards")) {
 #ifdef RB_PROFILE_TIGHT
             RB_TIGHT_HEAP_ARRAY(int, keep_sel, RB_MAX_ZONE);
             if (!keep_sel) return;
@@ -941,15 +929,15 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
         /* Same seat the producer scanned: the prompt's target_player_id when it
            names one (stamped by rb_effect_select_effect), else the owner. */
         int seat = owner;
-        if (g->queue.pending.target_player_id[0]) {
+        if (g->queue.pending.target_player_id && g->queue.pending.target_player_id[0]) {
             int t = rb_resolve_target_player(g, g->queue.pending.target_player_id);
             if (t >= 0) seat = t;
         }
-        int zn = rb_zone_cards(g, seat, g->queue.pending.zone, ids, RB_MAX_ZONE);
+        int zn = rb_zone_cards(g, seat, rb_cstr(g->queue.pending.zone), ids, RB_MAX_ZONE);
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
             RB_DEBUG_LOG( "[PLAIN_SEL] zone='%s' zn=%d n_idx=%d sel_before=%d ct='%s' allow_skip=%d\n",
-                    g->queue.pending.zone, zn, n_indices, g->n_selected_cards,
-                    g->queue.pending.card_type, g->queue.pending.allow_skip);
+                    rb_cstr(g->queue.pending.zone), zn, n_indices, g->n_selected_cards,
+                    rb_cstr(g->queue.pending.card_type), g->queue.pending.allow_skip);
         for (int i = 0; i < n_indices; i++) {
             int index = indices ? indices[i] : -1;
             if (index < 0 || index >= zn) {
@@ -962,13 +950,13 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
                discarded by the COST was recorded as a live-card pick
                (measured Q214: the recovery leg then ran its pay gate on a
                non-live selection). */
-            if (g->queue.pending.card_type[0] &&
+            if (g->queue.pending.card_type && g->queue.pending.card_type[0] &&
                 !rb_card_matches_type(cid, g->queue.pending.card_type)) {
                 RB_DEBUG_LOG("[PLAIN_SEL_SKIP_TYPE] cid=%d ct='%s'\n",
                              cid, g->queue.pending.card_type);
                 continue;
             }
-            if (g->queue.pending.filter_group[0] &&
+            if (g->queue.pending.filter_group && g->queue.pending.filter_group[0] &&
                 !rb_card_matches_group_str(cid, g->queue.pending.filter_group)) {
                 RB_DEBUG_LOG("[PLAIN_SEL_SKIP_GROUP] cid=%d group='%s'\n",
                              cid, g->queue.pending.filter_group);
@@ -1018,9 +1006,9 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
             int n_rem = 0;
             for (int i = 0; i < zn && n_rem < RB_MAX_ZONE; i++) {
                 int cid = ids[i];
-                if (g->queue.pending.card_type[0] &&
+                if (g->queue.pending.card_type && g->queue.pending.card_type[0] &&
                     !rb_card_matches_type(cid, g->queue.pending.card_type)) continue;
-                if (g->queue.pending.filter_group[0] &&
+                if (g->queue.pending.filter_group && g->queue.pending.filter_group[0] &&
                     !rb_card_matches_group_str(cid, g->queue.pending.filter_group)) continue;
                 int dup = 0;
                 for (int k = 0; k < g->n_selected_cards; k++)
@@ -1029,33 +1017,32 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
             }
             if (n_rem > 0) {
 #ifdef RB_PROFILE_TIGHT
-                RB_TIGHT_HEAP_COPY(RbChoice, saved_heap, &g->queue.pending);
+                RB_TIGHT_HEAP_CHOICE_COPY(saved_heap, &g->queue.pending);
                 if (!saved_heap) return;
 #define saved (*saved_heap)
 #else
-                RbChoice saved = g->queue.pending;
+                RbChoice saved __attribute__((cleanup(rb_choice_cleanup))) = {0};
+                rb_choice_copy(&saved, &g->queue.pending);
 #endif
                 rb_emit_choice(g, owner, RB_CHOICE_SELECT_CARD, saved.zone,
-                               saved.card_type[0] ? saved.card_type : NULL,
+                               (saved.card_type && saved.card_type[0]) ? saved.card_type : NULL,
                                want - g->n_selected_cards, saved.allow_skip, NULL);
                 RbChoice *np = &g->queue.pending;
-                snprintf(np->description, sizeof np->description, "%s", saved.description);
-                if (saved.filter_group[0])
-                    snprintf(np->filter_group, sizeof np->filter_group, "%s", saved.filter_group);
+                rb_choice_set_description(np, saved.description);
+                if (saved.filter_group && saved.filter_group[0])
+                    rb_choice_set_str(&np->filter_group, saved.filter_group);
                 np->cost_limit    = saved.cost_limit;
                 np->cost_total    = saved.cost_total;
-                if (saved.cost_limit_op[0])
-                    snprintf(np->cost_limit_op, sizeof np->cost_limit_op, "%s", saved.cost_limit_op);
-                if (saved.cost_total_op[0])
-                    snprintf(np->cost_total_op, sizeof np->cost_total_op, "%s", saved.cost_total_op);
-                if (saved.target_player_id[0])
-                    snprintf(np->target_player_id, sizeof np->target_player_id,
-                             "%s", saved.target_player_id);
-                if (saved.target[0])
-                    snprintf(np->target, sizeof np->target, "%s", saved.target);
+                if (saved.cost_limit_op && saved.cost_limit_op[0])
+                    rb_choice_set_str(&np->cost_limit_op, saved.cost_limit_op);
+                if (saved.cost_total_op && saved.cost_total_op[0])
+                    rb_choice_set_str(&np->cost_total_op, saved.cost_total_op);
+                if (saved.target_player_id && saved.target_player_id[0])
+                    rb_choice_set_str(&np->target_player_id, saved.target_player_id);
+                if (saved.target && saved.target[0])
+                    rb_choice_set_str(&np->target, saved.target);
                 rb_choice_set_route(np, RB_ROUTE_SELECT_CARDS);
-                np->n_filtered_indices = n_rem;
-                for (int i = 0; i < n_rem; i++) np->filtered_indices[i] = rem[i];
+                rb_i16vec_assign_int(&np->filtered_indices, rem, n_rem);
                 /* The re-prompt is still the same plain-select action: keep
                    is_select armed so the next answer's zone handlers (e.g.
                    live_card_zone) take the peek branch and never remove the
@@ -1093,7 +1080,7 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
                                          ? g->look_tx.pending_select
                                          : rb_resolver_resume_eff(g);
     (void)plain_sel;
-    int prompt_is_look_pool = !strcmp(g->queue.pending.zone, "looked_at");
+    int prompt_is_look_pool = !strcmp(rb_cstr(g->queue.pending.zone), "looked_at");
     if (is_select && !prompt_is_look_pool) {
         for (int i = 0; i < n_indices; i++) {
             int index = indices ? indices[i] : -1;
@@ -1659,8 +1646,8 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
     rb_queue_pause_for_choice(g, &g->queue.pending);
         g->queue.pending.is_reveal = 1;
         g->queue.pending.blind = blind;
-        snprintf(g->queue.pending.target_player_id,
-                 sizeof(g->queue.pending.target_player_id), "p%d", who + 1);
+        { char tpidbuf[16]; snprintf(tpidbuf, sizeof tpidbuf, "p%d", who + 1);
+          rb_choice_set_str(&g->queue.pending.target_player_id, tpidbuf); }
         /* Rust routes the ANSWER seat on Choice.picker FIRST
            (core/game_state/abilities/mod.rs:369-390): "opponent" -> the other
            seat, otherwise the entry owner. The pause above stamped from the
@@ -1676,8 +1663,8 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
                    anything else -> the owner. Stored as a seat token because the
                    C getter (rb_get_pending_choice_player_id) reads seat ids. */
                 int seat = !strcmp(picker, "opponent") ? (actor ^ 1) : actor;
-                snprintf(g->queue.pending.picker, sizeof(g->queue.pending.picker),
-                         "p%d", seat + 1);
+                { char pkbuf[16]; snprintf(pkbuf, sizeof pkbuf, "p%d", seat + 1);
+                  rb_choice_set_str(&g->queue.pending.picker, pkbuf); }
                 if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
                     snprintf(g->queue.entries[g->queue.cur].choice_player_id,
                              sizeof(g->queue.entries[g->queue.cur].choice_player_id),
@@ -1691,21 +1678,18 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
             g->queue.pending.cost_limit = rbe_cost_limit_int(e);
             const char *op = rbe_cost_limit_operator_str(e);
             if (!op) op = rbe_operation_str(e);
-            if (op) snprintf(g->queue.pending.cost_limit_op,
-                             sizeof(g->queue.pending.cost_limit_op), "%s", op);
+            if (op) rb_choice_set_str(&g->queue.pending.cost_limit_op, op);
         }
         const char *group = rbe_group_names_str(e);
-        if (group) snprintf(g->queue.pending.filter_group,
-                            sizeof(g->queue.pending.filter_group), "%s", group);
+        if (group) rb_choice_set_str(&g->queue.pending.filter_group, group);
         const char *characters = rbe_characters_str(e);
         if (characters) {
             const char *names[8];
             char buffer[256];
-            g->queue.pending.n_characters =
-                look_split_list(characters, names, 8, buffer, sizeof(buffer));
-            for (int i = 0; i < g->queue.pending.n_characters && i < 16; i++)
-                snprintf(g->queue.pending.characters[i],
-                         sizeof(g->queue.pending.characters[i]), "%s", names[i]);
+            int nch = look_split_list(characters, names, 8, buffer, sizeof(buffer));
+            rb_strvec_clear(&g->queue.pending.characters);
+            for (int i = 0; i < nch; i++)
+                rb_strvec_push_dup(&g->queue.pending.characters, names[i]);
         }
         rb_resolver_set_resume_eff(g, e);
         rb_resolver_set_is_select(g, 0);
@@ -1859,21 +1843,19 @@ void rb_effect_select(GameState *g, int actor, AbilityEffect *e) {
                     rbe_or_card_types_str(e) ? rbe_or_card_types_str(e) : "-");
         if (nt > 0) {
 #ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+            RB_TIGHT_HEAP_CHOICE_VAR(ch_heap);
             if (!ch_heap) return;
 #define ch (*ch_heap)
 #else
-            RbChoice ch;
+            RbChoice ch __attribute__((cleanup(rb_choice_cleanup))) = {0};
 #endif
-            memset(&ch, 0, sizeof(ch));
             ch.kind = RB_CHOICE_SELECT_TARGET;
-            snprintf(ch.target, sizeof(ch.target), "or_card_types");
+            rb_choice_set_str(&ch.target, "or_card_types");
             ch.count = 1;
             for (int i = 0; i < nt && i < 8; i++)
-                snprintf(ch.heart_options[i], sizeof ch.heart_options[i], "%s", types[i]);
-            ch.n_heart_options = nt;
+                rb_strvec_push_dup(&ch.heart_options, types[i]);
             ch.actor = actor;
-            snprintf(ch.description, sizeof(ch.description), "Choose a card type");
+            rb_choice_set_description(&ch, "Choose a card type");
             rb_queue_pause_for_choice(g, &ch);
             rb_resolver_set_resume_eff(g, e);
             g->look_tx.or_gate_issued = 1;
@@ -1934,18 +1916,17 @@ void rb_effect_select(GameState *g, int actor, AbilityEffect *e) {
     if (count > lp->n) count = lp->n;
     rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, source, NULL, count, is_optional, NULL);
     rb_queue_pause_for_choice(g, &g->queue.pending);
-    g->queue.pending.n_filtered_indices = lp->n;
-    for (int i = 0; i < lp->n; i++) g->queue.pending.filtered_indices[i] = i;
+    rb_i16vec_reserve(&g->queue.pending.filtered_indices, lp->n);
+    for (int i = 0; i < lp->n; i++) rb_i16vec_push(&g->queue.pending.filtered_indices, i);
     /* Snapshot the SelectionContext so rb_look_resume re-validates the pick
        against this effect's own filter rather than whatever the previous
        choice left behind (a stale resume_filter_heart of 0 reads as
        "heart00 only" and rejects every card). */
-    g->queue.pending.filter_group[0] = 0;
+    rb_choice_set_str(&g->queue.pending.filter_group, NULL);
     g->queue.pending.filter_heart = -1;
     const char *grp = rbe_group_names_str(e);
-    if (grp) snprintf(g->queue.pending.filter_group,
-                      sizeof(g->queue.pending.filter_group), "%s", grp);
-    rb_resolver_set_filter_group(g, g->queue.pending.filter_group);
+    if (grp) rb_choice_set_str(&g->queue.pending.filter_group, grp);
+    rb_resolver_set_filter_group(g, rb_cstr(g->queue.pending.filter_group));
     rb_resolver_set_filter_heart(g, g->queue.pending.filter_heart);
     g->queue.pending.resume_route = RB_RESUME_LOOK_POOL;
     {
@@ -2422,21 +2403,19 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
         int nt = look_or_card_types(select_action, types, 8, tbuf, sizeof tbuf);
         if (nt > 0) {
 #ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+            RB_TIGHT_HEAP_CHOICE_VAR(ch_heap);
             if (!ch_heap) return;
 #define ch (*ch_heap)
 #else
-            RbChoice ch;
+            RbChoice ch __attribute__((cleanup(rb_choice_cleanup))) = {0};
 #endif
-            memset(&ch, 0, sizeof(ch));
             ch.kind = RB_CHOICE_SELECT_TARGET;
-            snprintf(ch.target, sizeof(ch.target), "or_card_types");
+            rb_choice_set_str(&ch.target, "or_card_types");
             ch.count = 1;
             for (int i = 0; i < nt && i < 8; i++)
-                snprintf(ch.heart_options[i], sizeof(ch.heart_options[i]), "%s", types[i]);
-            ch.n_heart_options = nt;
+                rb_strvec_push_dup(&ch.heart_options, types[i]);
             ch.actor = actor;
-            snprintf(ch.description, sizeof(ch.description), "Choose a card type");
+            rb_choice_set_description(&ch, "Choose a card type");
             rb_queue_pause_for_choice(g, &ch);
             rb_look_set_or_parent(g, e);
             rb_resolver_set_resume_eff(g, e);
@@ -2501,14 +2480,12 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
     look_capture_select_facts(g, who, select_action);
     rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, "looked_at", card_type,
                    max_select, is_optional || is_max || any_number, NULL);
-    g->queue.pending.n_filtered_indices = n_filtered;
-    for (int i = 0; i < n_filtered; i++)
-        g->queue.pending.filtered_indices[i] = filtered[i];
+    rb_i16vec_assign_int(&g->queue.pending.filtered_indices, filtered, n_filtered);
     const char *group = rbe_group_names_str(select_action);
     if (!group) group = rbe_group_str(select_action);
     rb_resolver_set_filter_group(g, group);
     if (group)
-        snprintf(g->queue.pending.filter_group, sizeof(g->queue.pending.filter_group), "%s", group);
+        rb_choice_set_str(&g->queue.pending.filter_group, group);
     const char *heart = rbe_heart_colors_str(select_action);
     if (!heart) heart = rbe_heart_color_str(select_action);
     /* A flat RbChoice can only carry ONE heart colour. `heart_colors` on the
@@ -2526,12 +2503,11 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
         const char *operator_text = rbe_cost_limit_operator_str(select_action);
         if (!operator_text) operator_text = rbe_operation_str(select_action);
         if (operator_text)
-            snprintf(g->queue.pending.cost_limit_op,
-                     sizeof(g->queue.pending.cost_limit_op), "%s", operator_text);
+            rb_choice_set_str(&g->queue.pending.cost_limit_op, operator_text);
     }
     g->queue.pending.is_reveal = rbe_reveal_bool(select_action);
-    snprintf(g->queue.pending.target_player_id,
-             sizeof(g->queue.pending.target_player_id), "p%d", who + 1);
+    { char tpidbuf[16]; snprintf(tpidbuf, sizeof tpidbuf, "p%d", who + 1);
+      rb_choice_set_str(&g->queue.pending.target_player_id, tpidbuf); }
     rb_resolver_set_look_owner(g, who);
     {
         AbilityEffect *parked_followup = look_park_followup(g, e->followup_action);

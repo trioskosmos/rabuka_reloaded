@@ -10,26 +10,143 @@
 /* ── Type helpers (ported from engine/src/ability/types.rs) ── */
 /* TOMBSTONE (2026-12-29): rb_gained_ability_index had zero callers. */
 
+/* ── Choice lifecycle (Slice 2: owned dynamic typed values) ───────────────
+   Every RbChoice string/list field is an owned heap value; NULL == absent. */
+void rb_choice_set_str(char **slot, const char *val) {
+    if (!slot) return;
+    char *dup = (val && val[0]) ? rb_strdup2(val) : NULL;
+    if (*slot) rb_free(*slot);
+    *slot = dup;
+}
+
+void rb_choice_init(RbChoice *ch) {
+    if (ch) memset(ch, 0, sizeof(*ch));
+}
+
+void rb_choice_free(RbChoice *ch) {
+    if (!ch) return;
+    rb_free(ch->zone);
+    rb_free(ch->card_type);
+    rb_free(ch->target);
+    rb_free(ch->description);
+    rb_free(ch->description_en);
+    rb_free(ch->description_ja);
+    rb_free(ch->filter_group);
+    rb_free(ch->cost_limit_op);
+    rb_free(ch->cost_total_op);
+    rb_free(ch->target_player_id);
+    rb_free(ch->picker);
+    rb_i16vec_free(&ch->filtered_indices);
+    rb_strvec_free(&ch->heart_options);
+    rb_strvec_free(&ch->characters);
+    rb_i16vec_free(&ch->auto_option_queue_index);
+    rb_i16vec_free(&ch->cost_values);
+    rb_i16vec_free(&ch->under_hosts);
+    memset(ch, 0, sizeof(*ch));
+}
+
+void rb_choice_reset(RbChoice *ch) {
+    rb_choice_free(ch);
+}
+
+void rb_choice_copy(RbChoice *dst, const RbChoice *src) {
+    if (!dst || !src || dst == src) return;
+    RbChoice tmp = *src; /* scalar fields; owning fields overwritten below */
+    tmp.zone = NULL;
+    tmp.card_type = NULL;
+    tmp.target = NULL;
+    tmp.description = NULL;
+    tmp.description_en = NULL;
+    tmp.description_ja = NULL;
+    tmp.filter_group = NULL;
+    tmp.cost_limit_op = NULL;
+    tmp.cost_total_op = NULL;
+    tmp.target_player_id = NULL;
+    tmp.picker = NULL;
+    memset(&tmp.filtered_indices, 0, sizeof(tmp.filtered_indices));
+    memset(&tmp.heart_options, 0, sizeof(tmp.heart_options));
+    memset(&tmp.characters, 0, sizeof(tmp.characters));
+    memset(&tmp.auto_option_queue_index, 0, sizeof(tmp.auto_option_queue_index));
+    memset(&tmp.cost_values, 0, sizeof(tmp.cost_values));
+    memset(&tmp.under_hosts, 0, sizeof(tmp.under_hosts));
+    rb_choice_set_str(&tmp.zone, src->zone);
+    rb_choice_set_str(&tmp.card_type, src->card_type);
+    rb_choice_set_str(&tmp.target, src->target);
+    rb_choice_set_str(&tmp.description, src->description);
+    rb_choice_set_str(&tmp.description_en, src->description_en);
+    rb_choice_set_str(&tmp.description_ja, src->description_ja);
+    rb_choice_set_str(&tmp.filter_group, src->filter_group);
+    rb_choice_set_str(&tmp.cost_limit_op, src->cost_limit_op);
+    rb_choice_set_str(&tmp.cost_total_op, src->cost_total_op);
+    rb_choice_set_str(&tmp.target_player_id, src->target_player_id);
+    rb_choice_set_str(&tmp.picker, src->picker);
+    rb_i16vec_copy(&tmp.filtered_indices, &src->filtered_indices);
+    for (int i = 0; i < src->heart_options.n; i++)
+        rb_strvec_push_dup(&tmp.heart_options, src->heart_options.v[i]);
+    for (int i = 0; i < src->characters.n; i++)
+        rb_strvec_push_dup(&tmp.characters, src->characters.v[i]);
+    rb_i16vec_copy(&tmp.auto_option_queue_index, &src->auto_option_queue_index);
+    rb_i16vec_copy(&tmp.cost_values, &src->cost_values);
+    rb_i16vec_copy(&tmp.under_hosts, &src->under_hosts);
+    rb_choice_free(dst);
+    *dst = tmp;
+}
+
+void rb_choice_move(RbChoice *dst, RbChoice *src) {
+    if (!dst || !src || dst == src) return;
+    rb_choice_free(dst);
+    *dst = *src;
+    memset(src, 0, sizeof(*src));
+}
+
+RbChoice *rb_choice_alloc_copy(const RbChoice *src) {
+    RbChoice *p = (RbChoice *)malloc(sizeof(*p));
+    if (!p) return NULL;
+    memset(p, 0, sizeof(*p));
+    if (src) rb_choice_copy(p, src);
+    return p;
+}
+
 /* Choice::set_description — replace the description field. */
 void rb_choice_set_description(RbChoice *ch, const char *desc) {
     if (!ch || !desc) return;
-    strncpy(ch->description, desc, sizeof(ch->description) - 1);
-    ch->description[sizeof(ch->description) - 1] = '\0';
+#if RB_FEAT_DESC_TEXT
+    rb_choice_set_str(&ch->description, desc);
+#else
+    (void)ch; (void)desc;
+#endif
+}
+
+void rb_choice_set_description_en(RbChoice *ch, const char *desc) {
+    if (!ch || !desc) return;
+#if RB_FEAT_DESC_TEXT
+    rb_choice_set_str(&ch->description_en, desc);
+#else
+    (void)ch; (void)desc;
+#endif
+}
+
+void rb_choice_set_description_ja(RbChoice *ch, const char *desc) {
+    if (!ch || !desc) return;
+#if RB_FEAT_DESC_TEXT
+    rb_choice_set_str(&ch->description_ja, desc);
+#else
+    (void)ch; (void)desc;
+#endif
 }
 
 /* Choice::set_bilingual_descriptions — replace both prompt fields. */
 void rb_choice_set_bilingual_descriptions(RbChoice *ch, const char *en, const char *ja) {
     if (!ch) return;
+#if RB_FEAT_DESC_TEXT
     if (en) {
-        strncpy(ch->description, en, sizeof(ch->description) - 1);
-        ch->description[sizeof(ch->description) - 1] = '\0';
-        strncpy(ch->description_en, en, sizeof(ch->description_en) - 1);
-        ch->description_en[sizeof(ch->description_en) - 1] = '\0';
+        rb_choice_set_str(&ch->description, en);
+        rb_choice_set_str(&ch->description_en, en);
     }
-    if (ja) {
-        strncpy(ch->description_ja, ja, sizeof(ch->description_ja) - 1);
-        ch->description_ja[sizeof(ch->description_ja) - 1] = '\0';
-    }
+    if (ja) rb_choice_set_str(&ch->description_ja, ja);
+#else
+    (void)en; (void)ja;
+#endif
 }
 
 /* TOMBSTONE (2026-12-29): the dead StepOutput / AbilityError-to_string layer
@@ -139,7 +256,7 @@ RbChoiceVariant rb_choice_variant(const RbChoice *ch) {
     switch (ch->kind) {
     case RB_CHOICE_SELECT_CARD:
         if (ch->variant == RB_CHOICE_VAR_SELECT_LIVE_SUCCESS ||
-            !strcmp(ch->target, "select_live_success"))
+            !strcmp(rb_cstr(ch->target), "select_live_success"))
             return RB_CHOICE_VAR_SELECT_LIVE_SUCCESS;
         return RB_CHOICE_VAR_SELECT_CARD;
     case RB_CHOICE_SELECT_POSITION:
@@ -150,7 +267,7 @@ RbChoiceVariant rb_choice_variant(const RbChoice *ch) {
         return RB_CHOICE_VAR_SELECT_HEART_COLOR;
     case RB_CHOICE_SELECT_AUTO_ABILITY:
         if (ch->variant == RB_CHOICE_VAR_SELECT_LIVE_SUCCESS ||
-            ch->n_auto_options == 0)
+            ch->auto_option_queue_index.n == 0)
             return RB_CHOICE_VAR_SELECT_LIVE_SUCCESS;
         return RB_CHOICE_VAR_SELECT_AUTO_ABILITY;
     case RB_CHOICE_SELECT_TARGET:

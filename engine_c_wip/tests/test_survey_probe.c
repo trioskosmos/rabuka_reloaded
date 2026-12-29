@@ -241,11 +241,11 @@ static int drain_traced(TestGame *tg, int guard_max)
             fprintf(stderr,
                     "  [drain %d] kind=%s zone=%s count=%d skip=%d "
                     "group=%s card_type=%s n_filtered=%d hand=%d deck=%d\n",
-                    guard, kind ? kind : "(null)", ch ? ch->zone : "?",
+                    guard, kind ? kind : "(null)", ch ? rb_cstr(ch->zone) : "?",
                     ch ? ch->count : -1, ch ? ch->allow_skip : -1,
-                    (ch && ch->filter_group[0]) ? ch->filter_group : "-",
-                    (ch && ch->card_type[0]) ? ch->card_type : "-",
-                    ch ? ch->n_filtered_indices : -1,
+                    (ch && ch->filter_group && ch->filter_group[0]) ? ch->filter_group : "-",
+                    (ch && ch->card_type && ch->card_type[0]) ? ch->card_type : "-",
+                    ch ? ch->filtered_indices.n : -1,
                     tg->state.p[0].hand.n, tg->state.p[0].deck.n);
         }
         if (kind && !strcmp(kind, "SelectAutoAbility")) answer(tg, -1);

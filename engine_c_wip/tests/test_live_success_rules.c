@@ -252,11 +252,11 @@ static    TestGame tg;
     const RbChoice *choice = rb_get_pending_choice(&tg.state);
     CHECK(choice != NULL, "success replacement prompts for a waitroom live");
     CHECK(choice && choice->kind == RB_CHOICE_SELECT_CARD &&
-          !strcmp(choice->zone, "discard") &&
-          !strcmp(choice->target, "success_replacement") && choice->allow_skip,
+          !strcmp(rb_cstr(choice->zone), "discard") &&
+          !strcmp(rb_cstr(choice->target), "success_replacement") && choice->allow_skip,
           "success replacement exposes an optional waitroom choice");
-    CHECK(choice && choice->n_filtered_indices == 1 &&
-          choice->filtered_indices[0] == 1,
+    CHECK(choice && choice->filtered_indices.n == 1 &&
+          choice->filtered_indices.v[0] == 1,
           "success replacement filters and maps the physical waitroom index");
     if (choice) test_resume_choice(&tg, accept ? 0 : -1);
 

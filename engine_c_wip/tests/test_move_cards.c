@@ -103,7 +103,7 @@ static    TestGame game;
     rb_execute_effect_ex(&game.state, 0, &effect, -1);
     CHECK(test_has_pending_choice(&game), "success-zone move prompts for replacement");
     CHECK(rb_get_pending_choice(&game.state) &&
-              rb_get_pending_choice(&game.state)->n_filtered_indices == 1,
+              rb_get_pending_choice(&game.state)->filtered_indices.n == 1,
           "success replacement filters legal waitroom lives");
     test_resume_choice(&game, 0);
     CHECK(test_zone_has_id(&game, 0, "success", replacement),

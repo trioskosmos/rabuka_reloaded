@@ -513,16 +513,15 @@ int rb_rules_run_replacement_effects(GameState *g, int actor, const AbilityEffec
             if (st->replacement_source) rb_effect_free(st->replacement_source);
             st->replacement_source = rb_effect_deep_clone(e);
 #ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+            RB_TIGHT_HEAP_CHOICE_VAR(ch_heap);
             if (!ch_heap) return -1;
 #define ch (*ch_heap)
 #else
-            RbChoice ch;
+            RbChoice ch __attribute__((cleanup(rb_choice_cleanup))) = {0};
 #endif
-            memset(&ch, 0, sizeof(ch));
             ch.kind = RB_CHOICE_SELECT_TARGET;
             ch.actor = actor;
-            snprintf(ch.target, sizeof(ch.target), "apply_replacement");
+            rb_choice_set_str(&ch.target, "apply_replacement");
             ch.allow_skip = 0;
             char en_desc[192], ja_desc[192];
             snprintf(en_desc, sizeof(en_desc),

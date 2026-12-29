@@ -94,14 +94,10 @@ int rb_translated_execute_gain_ability_effect(GameState *g, int actor,
                 rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, "stage",
                                effect->card_type_field[0] ? effect->card_type_field : "member_card",
                                pick, 1, "gain_ability_targets");
-                strncpy(g->queue.pending.filter_group, group,
-                        sizeof(g->queue.pending.filter_group) - 1);
-                g->queue.pending.n_filtered_indices = count;
-                for (int i = 0; i < count; i++)
-                    g->queue.pending.filtered_indices[i] = candidate_positions[i];
-                strncpy(g->queue.pending.target_player_id,
-                        effect->target ? effect->target : "self",
-                        sizeof(g->queue.pending.target_player_id) - 1);
+                rb_choice_set_str(&g->queue.pending.filter_group, group);
+                rb_i16vec_assign_int(&g->queue.pending.filtered_indices, candidate_positions, count);
+                rb_choice_set_str(&g->queue.pending.target_player_id,
+                        effect->target ? effect->target : "self");
                 rb_queue_pause_for_choice(g, &g->queue.pending);
                 /* Re-apply this effect after the pick: generic SelectCard
                    resume publishes selected_cards and re-runs queue.deferred. */
@@ -332,21 +328,14 @@ int rb_translated_execute_invalidate_ability(GameState *g, int actor,
         rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, "stage",
                        card_type ? card_type : "member_card", pick,
                        effect->is_optional, "invalidate_ability");
-        g->queue.pending.n_filtered_indices = count;
-        for (int i = 0; i < count; i++)
-            g->queue.pending.filtered_indices[i] = positions[i];
+        rb_i16vec_assign_int(&g->queue.pending.filtered_indices, positions, count);
         /* ability_ops.rs:357 `.group(effect.group_names_any().and_then(|g| g.first()
            .cloned()))` — ONE name, `group_names.first()`. Unlike the candidate
            scan above, this is the value stamped onto the Choice. */
         char grpbuf[128];
         const char *grp = rb_group_name_first(group, grpbuf, sizeof grpbuf);
-        size_t glen = grp ? strlen(grp) : 0;
-        if (glen >= sizeof(g->queue.pending.filter_group))
-            glen = sizeof(g->queue.pending.filter_group) - 1;
-        if (glen) memcpy(g->queue.pending.filter_group, grp, glen);
-        g->queue.pending.filter_group[glen] = '\0';
-        snprintf(g->queue.pending.target_player_id,
-                 sizeof(g->queue.pending.target_player_id), "%s", target);
+        rb_choice_set_str(&g->queue.pending.filter_group, grp);
+        rb_choice_set_str(&g->queue.pending.target_player_id, target);
         rb_queue_pause_for_choice(g, &g->queue.pending);
         /* Re-apply this effect after the pick (generic SelectCard resume
            publishes the pick and re-runs queue.deferred). */

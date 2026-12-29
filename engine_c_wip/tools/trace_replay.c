@@ -1364,11 +1364,11 @@ static int dump_live_lines(TestGame *tg, char out[][TR2_LINE], int max_out) {
     if (n < max_out && rb_has_pending_choice(g)) {
         const RbChoice *ch = rb_get_pending_choice(g);
         if (ch && rb_choice_variant(ch) == RB_CHOICE_VAR_SELECT_CARD &&
-            ch->n_filtered_indices > 0) {
+            ch->filtered_indices.n > 0) {
             int w = snprintf(out[n], TR2_LINE, "PF ");
-            for (int i = 0; i < ch->n_filtered_indices; i++) {
+            for (int i = 0; i < ch->filtered_indices.n; i++) {
                 w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0,
-                              "%s%d", i ? "," : "", ch->filtered_indices[i]);
+                              "%s%d", i ? "," : "", ch->filtered_indices.v[i]);
             }
             n++;
         }
@@ -1743,8 +1743,8 @@ static int is_identity_pf_for_choice(GameState *g, const RbChoice *ch, const cha
     if (!g || !ch || ch->kind != RB_CHOICE_SELECT_CARD || !pf_csv) return 0;
     int zlen = -1;
     int pl = (ch->actor == 0 || ch->actor == 1) ? ch->actor : g->active;
-    if (ch->target_player_id[0] && !strcmp(ch->target_player_id, "opponent")) pl ^= 1;
-    const char *z = ch->zone;
+    if (ch->target_player_id && ch->target_player_id[0] && !strcmp(ch->target_player_id, "opponent")) pl ^= 1;
+    const char *z = rb_cstr(ch->zone);
     if (!strcmp(z, "revealed_cards")) zlen = g->n_revealed;
     else if (!strcmp(z, "live_card_zone")) zlen = g->p[pl].live.n;
     else if (!strcmp(z, "energy_zone")) zlen = g->p[pl].energy.n;

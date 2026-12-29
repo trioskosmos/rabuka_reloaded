@@ -827,28 +827,24 @@ static void rb_move_prompt_carry_resume_context(GameState *g, int actor,
             const char *clo = rbe_cost_limit_operator_str(e);
             if (!clo) clo = rbe_cost_operator_str(e);
             if (clo)
-                strncpy(g->queue.pending.cost_limit_op, clo,
-                        sizeof(g->queue.pending.cost_limit_op) - 1);
+                rb_choice_set_str(&g->queue.pending.cost_limit_op, clo);
         }
         if (rbe_cost_total_has(e)) {
             g->queue.pending.cost_total = rbe_cost_total_int(e);
             const char *cto = rbe_cost_total_operator_str(e);
             if (cto)
-                strncpy(g->queue.pending.cost_total_op, cto,
-                        sizeof(g->queue.pending.cost_total_op) - 1);
+                rb_choice_set_str(&g->queue.pending.cost_total_op, cto);
         }
         /* `.characters(filter.characters)` (selection.rs:38) — same
            comma-splitting idiom as cost.c:660-668. */
         const char *chars = rbe_characters_str(e);
-        if (chars && chars[0] && g->queue.pending.n_characters == 0) {
+        if (chars && chars[0] && g->queue.pending.characters.n == 0) {
             char cbuf[256];
             strncpy(cbuf, chars, sizeof(cbuf) - 1);
             cbuf[sizeof(cbuf) - 1] = '\0';
             char *tok = strtok(cbuf, ",");
-            while (tok && g->queue.pending.n_characters < 16) {
-                strncpy(g->queue.pending.characters[g->queue.pending.n_characters], tok,
-                        sizeof(g->queue.pending.characters[0]) - 1);
-                g->queue.pending.n_characters++;
+            while (tok) {
+                rb_strvec_push_dup(&g->queue.pending.characters, tok);
                 tok = strtok(NULL, ",");
             }
         }
@@ -1252,8 +1248,7 @@ static void rb_move_prompt_fill_filtered(GameState *g, int actor, const char *zo
     { const char *gn = rbe_group_names_str(e);
       if (gn && gn[0]) nf = move_apply_effect_groups(cards, idxs, nf, gn); }
     if (nf <= 0) return;
-    g->queue.pending.n_filtered_indices = nf;
-    for (int i = 0; i < nf; i++) g->queue.pending.filtered_indices[i] = idxs[i];
+    rb_i16vec_assign_int(&g->queue.pending.filtered_indices, idxs, nf);
 #ifdef RB_PROFILE_TIGHT
 #undef f
 #endif
@@ -1290,11 +1285,12 @@ void rb_move_prompt_card_selection(GameState *g, int actor, const char *zone,
            take matched the Aqours live, and the answered pick was thrown
            away as "fails the prompt's filter". */
         const char *comma = strchr(group, ',');
+        char gbuf[64];
         size_t glen = comma ? (size_t)(comma - group) : strlen(group);
-        if (glen >= sizeof(g->queue.pending.filter_group))
-            glen = sizeof(g->queue.pending.filter_group) - 1;
-        memcpy(g->queue.pending.filter_group, group, glen);
-        g->queue.pending.filter_group[glen] = '\0';
+        if (glen >= sizeof gbuf) glen = sizeof gbuf - 1;
+        memcpy(gbuf, group, glen);
+        gbuf[glen] = '\0';
+        rb_choice_set_str(&g->queue.pending.filter_group, gbuf);
     }
     /* The `e &&` here is the same NULL contract as cmf_extra's, and this is the
      * SECOND way a NULL effect faulted on this path. `rb_move_take_cards_from_
@@ -1307,8 +1303,8 @@ void rb_move_prompt_card_selection(GameState *g, int actor, const char *zone,
      * (rb_move_prompt_carry_resume_context, rb_move_prompt_fill_filtered)
      * already guard, which is why the defect sits here and not there. */
     if (e && e->target) {
-        strncpy(g->queue.pending.target, e->target, sizeof(g->queue.pending.target) - 1);
-        strncpy(g->queue.pending.target_player_id, e->target, sizeof(g->queue.pending.target_player_id) - 1);
+        rb_choice_set_str(&g->queue.pending.target, e->target);
+        rb_choice_set_str(&g->queue.pending.target_player_id, e->target);
         /* rb_emit_choice paused (and stamped the seat) BEFORE the target was
            copied onto the choice, so the pause saw no target and defaulted the
            seat to the ability's master. Rust builds the whole choice first --
@@ -1604,9 +1600,8 @@ int rb_move_resolve_from_stage(GameState *g, int actor, AbilityEffect *e, int us
          * just raised the prompt, so the condition was always false and the
          * stage prompt advertised no candidates at all. */
         if (rb_has_pending_choice(g) && mn > 0) {
-            g->queue.pending.n_filtered_indices = mn > RB_STAGE_SIZE ? RB_STAGE_SIZE : mn;
-            for (int i = 0; i < g->queue.pending.n_filtered_indices; i++)
-                g->queue.pending.filtered_indices[i] = idxs[i];
+            int lim = mn > RB_STAGE_SIZE ? RB_STAGE_SIZE : mn;
+            rb_i16vec_assign_int(&g->queue.pending.filtered_indices, idxs, lim);
         }
         return 0;
     }
@@ -1737,10 +1732,8 @@ int rb_move_resolve_from_under_member(GameState *g, int actor, AbilityEffect *e,
         rb_choice_set_description(&g->queue.pending,
                                   "Choose a member whose under energies to move");
         rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
-        g->queue.pending.n_filtered_indices = n_cand;
-        for (int i = 0; i < n_cand; i++) g->queue.pending.filtered_indices[i] = candidates[i];
-        strncpy(g->queue.pending.target_player_id, target,
-                sizeof(g->queue.pending.target_player_id) - 1);
+        rb_i16vec_assign_int(&g->queue.pending.filtered_indices, candidates, n_cand);
+        rb_choice_set_str(&g->queue.pending.target_player_id, target);
         /* NOT choice route = 1. That slot is the POSITION-answer arm
            (choice.c:7057 reads the answer as a position / deck_top_or_bottom);
            a plain SelectCard host pick sent there is silently dropped: the
@@ -2033,9 +2026,8 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
      * effect, filter, Some(filtered_indices)) and Ok(None). */
     rb_move_prompt_card_selection(g, actor, zone_name, prompt_count, can_skip, e);
     if (nf > 0) {
-        g->queue.pending.n_filtered_indices = nf > RB_MAX_ZONE ? RB_MAX_ZONE : nf;
-        for (int i = 0; i < g->queue.pending.n_filtered_indices; i++)
-            g->queue.pending.filtered_indices[i] = filtered[i];
+        int lim = nf > RB_MAX_ZONE ? RB_MAX_ZONE : nf;
+        rb_i16vec_assign_int(&g->queue.pending.filtered_indices, filtered, lim);
     }
     return -1;
 }
@@ -2525,9 +2517,8 @@ int rb_move_resolve_from_revealed_cards(GameState *g, int actor, AbilityEffect *
            filtered candidate INDICES, so a display pick maps back to a pool
            position. Without it the answer is read as a raw revealed index and
            can land on an ineligible card (or out of range). */
-        if (g->queue.pending.n_filtered_indices == 0) {
-            g->queue.pending.n_filtered_indices = nm;
-            for (int i = 0; i < nm; i++) g->queue.pending.filtered_indices[i] = matched_idx[i];
+        if (g->queue.pending.filtered_indices.n == 0) {
+            rb_i16vec_assign_int(&g->queue.pending.filtered_indices, matched_idx, nm);
         }
         return 0;
     }
@@ -2768,12 +2759,9 @@ int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
         else             snprintf(desc, sizeof desc, "Select %d card(s)", ask);
         rb_choice_set_description(&g->queue.pending, desc);
         if (gn) {
-            strncpy(g->queue.pending.filter_group, gn,
-                    sizeof(g->queue.pending.filter_group) - 1);
+            rb_choice_set_str(&g->queue.pending.filter_group, gn);
         }
-        g->queue.pending.n_filtered_indices = nf;
-        for (int i = 0; i < nf; i++)
-            g->queue.pending.filtered_indices[i] = filtered[i];
+        rb_i16vec_assign_int(&g->queue.pending.filtered_indices, filtered, nf);
         rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
         rb_move_prompt_carry_resume_context(g, actor, "discard", e);
     }
@@ -2945,8 +2933,7 @@ int rb_move_place_card_with_stage_choice(
                RB_ROUTE_NONE is stamped. */
             rb_emit_choice(g, actor, RB_CHOICE_SELECT_POSITION, NULL, NULL, 1, 0, pos_str);
             if (player_target && *player_target)
-                strncpy(g->queue.pending.target_player_id, player_target,
-                        sizeof(g->queue.pending.target_player_id) - 1);
+                rb_choice_set_str(&g->queue.pending.target_player_id, player_target);
             rb_choice_set_description(&g->queue.pending, desc);
             rb_choice_set_route(&g->queue.pending, RB_ROUTE_NONE);
             /* The target was copied onto the choice AFTER rb_emit_choice paused,
@@ -3005,11 +2992,9 @@ int rb_move_place_card_with_stage_choice(
                target_player_id. Parking only the seat in `target` made that arm
                unreachable, so the picked host was discarded and the waitroom
                card was never placed (parity_blade_under B8/B9). */
-            strncpy(g->queue.pending.target, "under_member",
-                    sizeof(g->queue.pending.target) - 1);
+            rb_choice_set_str(&g->queue.pending.target, "under_member");
             if (player_target && *player_target)
-                strncpy(g->queue.pending.target_player_id, player_target,
-                        sizeof(g->queue.pending.target_player_id) - 1);
+                rb_choice_set_str(&g->queue.pending.target_player_id, player_target);
             /* The same field the SelectPosition prompt above uses, and for the
              * same reason (choice.c:4523, `choice_effect_state_change`, reads
              * ONLY resume_move_state). resume_draw_dest is the DRAW destination
@@ -3175,8 +3160,7 @@ void rb_move_prompt_deck_top_or_bottom(GameState *g, int actor, int card_id,
        mode==1 answer arm); `target` carries Rust's own label. The seat goes to
        target_player_id, where every other prompt keeps it. */
     if (target && *target)
-        strncpy(g->queue.pending.target_player_id, target,
-                sizeof(g->queue.pending.target_player_id) - 1);
+        rb_choice_set_str(&g->queue.pending.target_player_id, target);
     if (source_zone && *source_zone)
         rb_resolver_set_draw_source(g, source_zone);
 }
@@ -4232,9 +4216,8 @@ void rb_move_execute_selected_cards_from_zone(
                batch rides the prompt's filtered_indices. The cards are NOT
                removed here: position.rs:469-527 removes each from its source
                zone when the placement answer arrives. */
-            g->queue.pending.n_filtered_indices = n_ids < RB_MAX_ZONE ? n_ids : RB_MAX_ZONE;
-            for (int i = 0; i < g->queue.pending.n_filtered_indices; i++)
-                g->queue.pending.filtered_indices[i] = card_ids[i];
+            { int lim = n_ids < RB_MAX_ZONE ? n_ids : RB_MAX_ZONE;
+              rb_i16vec_assign_int(&g->queue.pending.filtered_indices, card_ids, lim); }
             return;
         }
     } else {
@@ -4613,21 +4596,19 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
         int nt = move_split_csv(tbuf, types, 8);
         if (nt > 0) {
 #ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+            RB_TIGHT_HEAP_CHOICE_VAR(ch_heap);
             if (!ch_heap) return;
 #define ch (*ch_heap)
 #else
-            RbChoice ch;
+            RbChoice ch __attribute__((cleanup(rb_choice_cleanup))) = {0};
 #endif
-            memset(&ch, 0, sizeof ch);
             ch.kind = RB_CHOICE_SELECT_TARGET;
-            snprintf(ch.target, sizeof ch.target, "or_card_types");
+            rb_choice_set_str(&ch.target, "or_card_types");
             ch.count = 1;
             for (int i = 0; i < nt && i < 8; i++)
-                snprintf(ch.heart_options[i], sizeof ch.heart_options[i], "%s", types[i]);
-            ch.n_heart_options = nt;
+                rb_strvec_push_dup(&ch.heart_options, types[i]);
             ch.actor = actor;
-            snprintf(ch.description, sizeof ch.description, "Choose a card type");
+            rb_choice_set_description(&ch, "Choose a card type");
             rb_queue_pause_for_choice(g, &ch);
             rb_look_set_or_parent(g, e);
             g->look_tx.or_gate_issued = 1;
@@ -4871,11 +4852,11 @@ int rb_move_resolve_source_looked_at(GameState *g, int actor, AbilityEffect *e, 
         snprintf(desc, sizeof(desc), "Move up to %d looked-at card(s) to %s?", take, dest);
         rb_choice_set_description(&g->queue.pending, desc);
         if (e->card_type_field[0])
-            snprintf(g->queue.pending.card_type, sizeof(g->queue.pending.card_type), "%s", e->card_type_field);
+            rb_choice_set_str(&g->queue.pending.card_type, e->card_type_field);
         g->queue.pending.cost_limit = rb_move_resolve_cost_limit_reference(g, e);
-        snprintf(g->queue.pending.cost_limit_op, sizeof(g->queue.pending.cost_limit_op), "<=");
-        { const char *rb_xv = RBE_ANY_STR_2(e, cost_limit_operator, cost_operator); if ((rb_xv != NULL)) snprintf(g->queue.pending.cost_limit_op, sizeof(g->queue.pending.cost_limit_op), "%s", rb_xv); }
-        snprintf(g->queue.pending.target_player_id, sizeof(g->queue.pending.target_player_id), "%s", pl ? "p2" : "p1");
+        rb_choice_set_str(&g->queue.pending.cost_limit_op, "<=");
+        { const char *rb_xv = RBE_ANY_STR_2(e, cost_limit_operator, cost_operator); if ((rb_xv != NULL)) rb_choice_set_str(&g->queue.pending.cost_limit_op, rb_xv); }
+        rb_choice_set_str(&g->queue.pending.target_player_id, pl ? "p2" : "p1");
         g->n_recently_moved = 0;
         rb_resolver_moved_clear(g);
         g->queue.pending.resume_route = RB_RESUME_CONTINUE_SIBLINGS;

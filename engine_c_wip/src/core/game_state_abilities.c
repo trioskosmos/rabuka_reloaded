@@ -4715,7 +4715,7 @@ static const char *rb_trigger_kind_to_token(int kind) {
 
 void rb_queue_set_pending_choice(GameState *g, const RbChoice *choice) {
     if (!g || !choice) return;
-    g->queue.pending = *choice;
+    rb_choice_copy(&g->queue.pending, choice);
     g->queue.has_pending = 1;
     g->queue.state = RB_QUEUE_AWAITING_CHOICE;
 }
@@ -4851,21 +4851,20 @@ static void rb_emit_auto_ability_choice(GameState *g, const char *player_id,
 #endif
 
 #ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+    RB_TIGHT_HEAP_CHOICE_VAR(ch_heap);
     if (!ch_heap) return;
 #define ch (*ch_heap)
 #else
-    RbChoice ch;
+    RbChoice ch __attribute__((cleanup(rb_choice_cleanup))) = {0};
 #endif
-    memset(&ch, 0, sizeof ch);
     ch.kind       = RB_CHOICE_SELECT_AUTO_ABILITY;
     ch.actor      = (player_id[1] == '2') ? 1 : 0;
-    snprintf(ch.target_player_id, sizeof ch.target_player_id, "%s", player_id);
-    snprintf(ch.description, sizeof ch.description, "%s",
+    rb_choice_set_str(&ch.target_player_id, player_id);
+    rb_choice_set_description(&ch,
              "複数の自動能力が同時に発動しました。使用する順番を選択してください。");
-    snprintf(ch.description_en, sizeof ch.description_en, "%s",
+    rb_choice_set_description_en(&ch,
              "Multiple auto abilities triggered simultaneously. Choose the order to use them.");
-    snprintf(ch.description_ja, sizeof ch.description_ja, "%s",
+    rb_choice_set_description_ja(&ch,
              "複数の自動能力が同時に発動しました。使用する順番を選択してください。");
 
     int n_opts = 0;
@@ -4935,13 +4934,16 @@ static void rb_emit_auto_ability_choice(GameState *g, const char *player_id,
            truncated. What is dropped is the tail of a 512-byte prompt; what is
            kept is the card name, which is the part the player is actually
            choosing between. */
-        snprintf(ch.characters[n_opts], sizeof ch.characters[n_opts], "%.12s: %.16s",
-                 o->card_name, ch.description);
-        ch.auto_option_queue_index[n_opts] = o->queue_index;
+        {
+            char lbl[64];
+            snprintf(lbl, sizeof lbl, "%.12s: %.16s",
+                     o->card_name, rb_cstr(ch.description));
+            rb_strvec_push_dup(&ch.characters, lbl);
+        }
+        rb_i16vec_push(&ch.auto_option_queue_index, o->queue_index);
         n_opts++;
     }
-    ch.n_characters   = n_opts;
-    ch.n_auto_options = n_opts;
+    (void)n_opts;
 
     g->queue.cur = 0;
     rb_queue_pause_for_auto_ability_choice(g, &ch);

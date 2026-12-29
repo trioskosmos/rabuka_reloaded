@@ -376,9 +376,9 @@ static int soak_check_state(const GameState *g, const SoakCtx *ctx,
     if (g->queue.has_pending) {
         const RbChoice *pc = &g->queue.pending;
         if (pc->kind == RB_CHOICE_SELECT_CARD && pc->count == 0 &&
-            !pc->allow_skip && !pc->target[0])
+            !pc->allow_skip && !(pc->target && pc->target[0]))
             SOAK_REFUSE("pending mandatory SelectCard with count=0 and no target/skip (zone='%s' desc='%s' actor=%d)",
-                        pc->zone, pc->description, pc->actor);
+                        rb_cstr(pc->zone), rb_cstr(pc->description), pc->actor);
     }
 #undef SOAK_REFUSE
     (void)total;

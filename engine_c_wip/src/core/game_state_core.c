@@ -238,13 +238,13 @@ int rb_gsc_can_player_act(const GameState *g, int player_id) {
              * embedded player_id directly; SelectCard => compare
              * target_player_id (picker is the same field in C). */
             if (ch->kind == RB_CHOICE_SELECT_AUTO_ABILITY) {
-                const char *cpid = ch->target_player_id[0] ? ch->target_player_id : NULL;
+                const char *cpid = (ch->target_player_id && ch->target_player_id[0]) ? ch->target_player_id : NULL;
                 if (cpid) return gsc_id_is(player_id, cpid);
             } else if (ch->kind == RB_CHOICE_SELECT_CARD ||
                        ch->kind == RB_CHOICE_SELECT_TARGET ||
                        ch->kind == RB_CHOICE_SELECT_POSITION ||
                        ch->kind == RB_CHOICE_SELECT_HEART_COLOR) {
-                const char *cpid = ch->target_player_id[0] ? ch->target_player_id : NULL;
+                const char *cpid = (ch->target_player_id && ch->target_player_id[0]) ? ch->target_player_id : NULL;
                 /* Only an ABSOLUTE seat identifies a player here.
                    Rust choice.rs:74-76: "`self` / `opponent` are relative and
                    resolve against the owning entry, so they identify nobody".

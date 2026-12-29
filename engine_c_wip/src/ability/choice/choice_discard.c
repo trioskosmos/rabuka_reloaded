@@ -64,8 +64,10 @@ static int choice_effect_target_seat(const GameState *g, int answering_seat)
 {
     const char *t = NULL;
     if (g) {
-        if (g->queue.pending.target_player_id[0]) t = g->queue.pending.target_player_id;
-        else if (g->queue.pending.target[0])     t = g->queue.pending.target;
+        if (g->queue.pending.target_player_id && g->queue.pending.target_player_id[0])
+            t = g->queue.pending.target_player_id;
+        else if (g->queue.pending.target && g->queue.pending.target[0])
+            t = g->queue.pending.target;
     }
     int master = g ? rb_resolve_master_id(g) : 0;
     if (master < 0 || master > 1)
@@ -127,7 +129,7 @@ static const char *choice_effect_state_change(GameState *g)
  * ability is not allowed to touch. */
 int choice_discard_pick_legal(const RbChoice *ch, int cid)
 {
-    if (ch->card_type[0] && !rb_card_matches_type(cid, ch->card_type)) return 0;
+    if (ch->card_type && ch->card_type[0] && !rb_card_matches_type(cid, ch->card_type)) return 0;
     /* Rust's `ctx.cost_limit` is an `Option<u8>` and the C's RbChoice cannot
      * represent None distinctly from Some(0): rb_emit_choice zeroes the struct
      * and the producer only writes the field when the ability carries the extra
@@ -136,9 +138,9 @@ int choice_discard_pick_legal(const RbChoice *ch, int cid)
      * turns a perfectly good answer into "no legal pick" and silently drops the
      * move — measured as 3 bp7 cases (wien x2, kanon_one_per_group) going from
      * ok to FAILED. */
-    if (ch->cost_limit > 0 || ch->cost_limit_op[0]) {
+    if (ch->cost_limit > 0 || (ch->cost_limit_op && ch->cost_limit_op[0])) {
         if (!rb_card_matches_cost_limit(cid, ch->cost_limit,
-                                        ch->cost_limit_op[0] ? ch->cost_limit_op : "<="))
+                                        (ch->cost_limit_op && ch->cost_limit_op[0]) ? ch->cost_limit_op : "<="))
             return 0;
     }
     /* cost_total is a BUDGET applied when building the candidate list and
@@ -150,11 +152,12 @@ int choice_discard_pick_legal(const RbChoice *ch, int cid)
        only the operator's FIRST char ('<' from "<=") rejected a cost-4 card
        under "合計が4以下" (deploy_single_cost4_ok: [DISCARD_PICK_REJECTED]
        cid=3009 idx=1), so the deploy never happened. */
-    if (ch->filter_group[0] && !rb_card_matches_group_str(cid, ch->filter_group)) return 0;
-    if (ch->n_characters > 0) {
+    if (ch->filter_group && ch->filter_group[0] && !rb_card_matches_group_str(cid, ch->filter_group)) return 0;
+    if (ch->characters.n > 0) {
         const char *names[16];
-        for (int i = 0; i < ch->n_characters && i < 16; i++) names[i] = ch->characters[i];
-        if (!rb_card_matches_characters(cid, names, ch->n_characters)) return 0;
+        int nch = ch->characters.n < 16 ? ch->characters.n : 16;
+        for (int i = 0; i < nch; i++) names[i] = ch->characters.v[i];
+        if (!rb_card_matches_characters(cid, names, nch)) return 0;
     }
     return 1;
 }
@@ -235,10 +238,11 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
                                     const char *target)
 {
 #ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_COPY(RbChoice, orig_p, &g->queue.pending);
+    RB_TIGHT_HEAP_CHOICE_COPY(orig_p, &g->queue.pending);
     if (!orig_p) return 0;
 #else
-    RbChoice orig_local = g->queue.pending;
+    RbChoice orig_local __attribute__((cleanup(rb_choice_cleanup))) = {0};
+    rb_choice_copy(&orig_local, &g->queue.pending);
     RbChoice *orig_p = &orig_local;
 #endif
     /* Rust: execute_selected_cards_from_zone dispatches a Stage / EmptyArea /
@@ -258,7 +262,7 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
        SelectPosition entirely for 2枚まで (deploy_single_cost4_ok); the
        deferred reprompt slot above carries the remaining budget instead. */
     int budgeted = (orig_p->cost_total > 0 ||
-                    orig_p->cost_total_op[0]);
+                    (orig_p->cost_total_op && orig_p->cost_total_op[0]));
     /* move/handlers.rs:614-631: a deck_top_or_bottom destination does NOT
        place the card -- it parks it in the taken state and raises the
        top-or-bottom choice, marking the resolver's sub-choice so the answer
@@ -269,8 +273,7 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
        deck. */
     if (dst && !strcmp(dst, "deck_top_or_bottom")) {
         rb_move_prompt_deck_top_or_bottom(g, seat, cid, NULL, "discard", 0);
-        g->queue.pending.n_filtered_indices = 1;
-        g->queue.pending.filtered_indices[0] = cid;
+        rb_i16vec_assign_int(&g->queue.pending.filtered_indices, &cid, 1);
         if (self) self->sub_choice_created = 1;
         return 1;
     }
@@ -307,11 +310,12 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
                 if (out_n > 0 || allow_skip) {
 #ifdef RB_PROFILE_TIGHT
                     RB_TIGHT_HEAP_ARRAY(char, en, 96);
-                    RB_TIGHT_HEAP_COPY(RbChoice, pos_p, &g->queue.pending);
+                    RB_TIGHT_HEAP_CHOICE_COPY(pos_p, &g->queue.pending);
                     if (!en || !pos_p) return 1;
 #else
                     char en[96];
-                    RbChoice pos_local = g->queue.pending;
+                    RbChoice pos_local __attribute__((cleanup(rb_choice_cleanup))) = {0};
+                    rb_choice_copy(&pos_local, &g->queue.pending);
                     RbChoice *pos_p = &pos_local;
 #endif
                     snprintf(en, 96, "Select %d more card(s) from discard%s",
@@ -321,16 +325,15 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
                     {
                         RbResolverState *dr = rb_cur_resolver(g);
                         if (dr) {
-                            dr->awaiting.discard_def_reprompt = g->queue.pending;
+                            rb_choice_copy(&dr->awaiting.discard_def_reprompt, &g->queue.pending);
                             if (rem >= 0) {
                                 dr->awaiting.discard_def_reprompt.cost_total = rem;
-                                strncpy(dr->awaiting.discard_def_reprompt.cost_total_op, "<=",
-                                        sizeof(dr->awaiting.discard_def_reprompt.cost_total_op) - 1);
+                                rb_choice_set_str(&dr->awaiting.discard_def_reprompt.cost_total_op, "<=");
                             }
                             dr->awaiting.discard_def_reprompt_active = 1;
                         }
                     }
-                    g->queue.pending = *pos_p;
+                    rb_choice_copy(&g->queue.pending, pos_p);
                     g->queue.has_pending = 1;
                     g->queue.state = RB_QUEUE_AWAITING_CHOICE;
                     if (rb_debug_enabled("RB_MOVE_DEBUG"))
@@ -429,35 +432,34 @@ static void choice_build_discard_reprompt(GameState *g, const RbChoice *ctx, int
                                           const int *fi, int n_fi)
 {
 #ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_COPY(RbChoice, ch_heap, ctx);
+    RB_TIGHT_HEAP_CHOICE_COPY(ch_heap, ctx);
     if (!ch_heap) return;
 #define ch (*ch_heap)
 #else
-    RbChoice ch = *ctx;                 /* keep zone / description / filters / cost_total */
+    RbChoice ch_local __attribute__((cleanup(rb_choice_cleanup))) = {0};
+    rb_choice_copy(&ch_local, ctx);     /* keep zone / description / filters / cost_total */
+#define ch ch_local
 #endif
     ch.kind = RB_CHOICE_SELECT_CARD;
-    if (!ch.zone[0]) strncpy(ch.zone, "discard", sizeof(ch.zone) - 1);
+    if (!ch.zone || !ch.zone[0]) rb_choice_set_str(&ch.zone, "discard");
     ch.count = remaining > 0 ? remaining : 0;
     ch.allow_skip = allow_skip;
-    if (en) strncpy(ch.description, en, sizeof(ch.description) - 1);
+    if (en) rb_choice_set_description(&ch, en);
     ch.route = RB_ROUTE_SELECT_CARDS;
-    ch.n_filtered_indices = 0;
+    rb_i16vec_clear(&ch.filtered_indices);
     if (fi && n_fi > 0) {
         if (n_fi > RB_MAX_ZONE) n_fi = RB_MAX_ZONE;
-        ch.n_filtered_indices = n_fi;
-        for (int i = 0; i < n_fi; i++) ch.filtered_indices[i] = fi[i];
+        rb_i16vec_assign_int(&ch.filtered_indices, fi, n_fi);
     }
-    if (ctx->target_player_id[0]) strncpy(ch.target_player_id, ctx->target_player_id,
-                                          sizeof(ch.target_player_id) - 1);
-    if (ctx->target_player_id[0]) strncpy(ch.target, ctx->target_player_id,
-                                          sizeof(ch.target) - 1);
+    if (ctx->target_player_id && ctx->target_player_id[0]) {
+        rb_choice_set_str(&ch.target_player_id, ctx->target_player_id);
+        rb_choice_set_str(&ch.target, ctx->target_player_id);
+    }
     ch.actor = seat;
-    g->queue.pending = ch;
+    rb_choice_move(&g->queue.pending, &ch);
     g->queue.has_pending = 1;
     g->queue.state = RB_QUEUE_AWAITING_CHOICE;
-#ifdef RB_PROFILE_TIGHT
 #undef ch
-#endif
 }
 
 /* choice.rs:2290-2324 `filter_discard_by_budget` — the re-prompt's candidate
@@ -565,11 +567,11 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
     RB_DEBUG_LOG( "[DISCARD_RESULT] selected=%s n=%d count=%d reprompt=%d pz='%s' pt='%s' ptp='%s' pdesc='%s' nf=%d cl=%d clo='%s' ctot=%d ctoto='%s' grp='%s' ct='%s' route=%d\n",
             n_sel > 0 ? selbuf : "skip", n_sel,
             g->queue.pending.count, rb_resolver_choice_reprompt_pending(g),
-            g->queue.pending.zone, g->queue.pending.target, g->queue.pending.target_player_id,
-            g->queue.pending.description, g->queue.pending.n_filtered_indices,
-            g->queue.pending.cost_limit, g->queue.pending.cost_limit_op,
-            g->queue.pending.cost_total, g->queue.pending.cost_total_op,
-            g->queue.pending.filter_group, g->queue.pending.card_type, (int)g->queue.pending.route);
+            rb_cstr(g->queue.pending.zone), rb_cstr(g->queue.pending.target), rb_cstr(g->queue.pending.target_player_id),
+            rb_cstr(g->queue.pending.description), g->queue.pending.filtered_indices.n,
+            g->queue.pending.cost_limit, rb_cstr(g->queue.pending.cost_limit_op),
+            g->queue.pending.cost_total, rb_cstr(g->queue.pending.cost_total_op),
+            rb_cstr(g->queue.pending.filter_group), rb_cstr(g->queue.pending.card_type), (int)g->queue.pending.route);
     int actor = choice_pending_seat(g, g->active);
     int is_skip = (n_sel <= 0);
     int pending_count = g->queue.pending.count;
@@ -628,12 +630,13 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
                    is the same builder the non-select_action arm below uses and it
                    copies `*ctx`, so the filters survive with the list. */
 #ifdef RB_PROFILE_TIGHT
-                RB_TIGHT_HEAP_COPY(RbChoice, ctx_heap, &g->queue.pending);
+                RB_TIGHT_HEAP_CHOICE_COPY(ctx_heap, &g->queue.pending);
                 if (!ctx_heap) return;
                 choice_build_discard_reprompt(g, ctx_heap, choice_effect_target_seat(g, actor),
                                               remaining, en, 0, out, out_n);
 #else
-                RbChoice ctx = g->queue.pending;
+                RbChoice ctx __attribute__((cleanup(rb_choice_cleanup))) = {0};
+                rb_choice_copy(&ctx, &g->queue.pending);
                 choice_build_discard_reprompt(g, &ctx, choice_effect_target_seat(g, actor),
                                               remaining, en, 0, out, out_n);
 #endif
@@ -647,11 +650,13 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
          * FINALIZER are all threaded the way Rust threads them; see the block
          * comment above the helpers. */
 #ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_COPY(RbChoice, ctx_heap, &g->queue.pending);
+        RB_TIGHT_HEAP_CHOICE_COPY(ctx_heap, &g->queue.pending);
         if (!ctx_heap) return;
 #define ctx (*ctx_heap)
 #else
-        RbChoice ctx = g->queue.pending;          /* the prompt as it was answered */
+        RbChoice ctx_local __attribute__((cleanup(rb_choice_cleanup))) = {0};
+        rb_choice_copy(&ctx_local, &g->queue.pending);    /* the prompt as it was answered */
+#define ctx ctx_local
 #endif
         int seat    = choice_effect_target_seat(g, actor);   /* G6 */
         /* Snapshot both values: they may live in the per-entry resolver state,
@@ -665,8 +670,8 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
         }
         const char *dst  = dst_buf;
         const char *sc   = sc_buf;
-        const char *tpid = ctx.target_player_id[0] ? ctx.target_player_id
-                       : (ctx.target[0] ? ctx.target : "self");
+        const char *tpid = (ctx.target_player_id && ctx.target_player_id[0]) ? ctx.target_player_id
+                       : ((ctx.target && ctx.target[0]) ? ctx.target : "self");
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
         if (!ids) return;
@@ -676,9 +681,9 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
         int n = rb_zone_cards(g, seat, "waitroom", ids, RB_MAX_ZONE);
         int matching_ids[RB_MAX_ZONE];
         int n_matching_ids = 0;
-        if (ctx.n_filtered_indices > 0) {
-            for (int i = 0; i < ctx.n_filtered_indices && i < RB_MAX_ZONE; i++) {
-                int fi = ctx.filtered_indices[i];
+        if (ctx.filtered_indices.n > 0) {
+            for (int i = 0; i < ctx.filtered_indices.n && i < RB_MAX_ZONE; i++) {
+                int fi = ctx.filtered_indices.v[i];
                 if (fi >= 0 && fi < n) matching_ids[n_matching_ids++] = ids[fi];
             }
         }
@@ -779,9 +784,9 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
 #endif
                     int rem = -1;
                     int out_n = choice_filter_discard_by_budget(self, g, seat,
-                                    ctx.cost_total, ctx.cost_total_op, out, RB_MAX_ZONE, &rem);
+                                    ctx.cost_total, rb_cstr(ctx.cost_total_op), out, RB_MAX_ZONE, &rem);
                     out_n = choice_filter_reprompt_by_matching(g, seat, matching_ids,
-                                    n_matching_ids, ctx.n_filtered_indices > 0,
+                                    n_matching_ids, ctx.filtered_indices.n > 0,
                                     out, out_n);
                     if (out_n > 0 || allow_skip) {
 #ifdef RB_PROFILE_TIGHT
@@ -812,9 +817,9 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
 #endif
                 int rem = -1;
                 int out_n = choice_filter_discard_by_budget(self, g, seat,
-                                ctx.cost_total, ctx.cost_total_op, out, RB_MAX_ZONE, &rem);
+                                ctx.cost_total, rb_cstr(ctx.cost_total_op), out, RB_MAX_ZONE, &rem);
                 out_n = choice_filter_reprompt_by_matching(g, seat, matching_ids,
-                                n_matching_ids, ctx.n_filtered_indices > 0,
+                                n_matching_ids, ctx.filtered_indices.n > 0,
                                 out, out_n);
 #ifdef RB_PROFILE_TIGHT
                 RB_TIGHT_HEAP_ARRAY(char, en, 96);
@@ -850,9 +855,7 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
             if (self->sub_choice_created) return;
         }
         rb_resolver_handle_selection_epilogue(self, g);
-#ifdef RB_PROFILE_TIGHT
 #undef ctx
-#endif
     }
 }
 
@@ -908,7 +911,7 @@ void rb_resolver_handle_selection_epilogue(RbAbilityResolver *self, GameState *g
         /* Rust clear_choice_state without dropping pending_choice (but epilogue only when none) */
         self->has_pending_choice = 0;
         self->has_pending_reprompt = 0;
-        memset(&self->pending_choice,0,sizeof(self->pending_choice));
+        rb_choice_free(&self->pending_choice);
         rb_resolver_resume_pending_actions(self);
         return;
     }

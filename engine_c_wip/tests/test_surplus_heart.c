@@ -56,8 +56,8 @@ static int drain_prompts(TestGame *tg) {
         }
         const RbChoice *choice = rb_get_pending_choice(&tg->state);
         if (strcmp(type, "SelectCard") == 0 && choice &&
-            !strcmp(choice->zone, "live_card_zone") &&
-            !strcmp(choice->target, "select_live_success")) {
+            !strcmp(rb_cstr(choice->zone), "live_card_zone") &&
+            !strcmp(rb_cstr(choice->target), "select_live_success")) {
             guard++;
             test_resume_choice(tg, 0);
             continue;

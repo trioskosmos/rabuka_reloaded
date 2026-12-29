@@ -1869,8 +1869,7 @@ int rb_try_take_success_zone_choice(GameState *g, int won, int must_skip,
                      "%s", player_pl == 1 ? "p2" : "p1");
     }
     g->queue.pending.actor = player_pl;
-    g->queue.pending.n_filtered_indices = n_filtered;
-    for(int i=0;i<n_filtered;i++) g->queue.pending.filtered_indices[i] = filtered[i];
+    rb_i16vec_assign_int(&g->queue.pending.filtered_indices, filtered, n_filtered);
     RB_DEBUG_LOG("[LIVE_SUCCESS_PROMPT] pl=%d live=%d legal=%d\n",
             player_pl, cards_count, n_filtered);
     return 1;
@@ -2021,8 +2020,7 @@ int rb_try_create_success_replacement_choice(GameState *g, int card_id, int play
        nothing to stamp and the getter had no seat at all. Keep the same seat
        on the PROMPT: rb_get_pending_choice_player_id reads it as the
        explicit-picker fallback (core/game_state/abilities/mod.rs:369-390). */
-    snprintf(g->queue.pending.picker, sizeof(g->queue.pending.picker),
-             "%s", player_pl == 1 ? "p2" : "p1");
+    rb_choice_set_str(&g->queue.pending.picker, player_pl == 1 ? "p2" : "p1");
     /* live.rs:1761 `game_state.pending_success_replacement_card_id = Some(card_id)`.
      *
      * The replaced card is carried in the DEDICATED field, exactly as Rust does,
@@ -2036,11 +2034,8 @@ int rb_try_create_success_replacement_choice(GameState *g, int card_id, int play
      * LEGAL card index, so presence is tested with `>= 0`, never `!= 0`. */
     g->pending_success_replacement_card_id = card_id;
     rb_resolver_set_resume_host(g, card_id);
-    g->queue.pending.n_filtered_indices = n_filtered;
-    for(int i=0;i<n_filtered;i++) g->queue.pending.filtered_indices[i] = filtered[i];
-    strncpy(g->queue.pending.filter_group, group_name,
-            sizeof(g->queue.pending.filter_group) - 1);
-    g->queue.pending.filter_group[sizeof(g->queue.pending.filter_group) - 1] = 0;
+    rb_i16vec_assign_int(&g->queue.pending.filtered_indices, filtered, n_filtered);
+    rb_choice_set_str(&g->queue.pending.filter_group, group_name);
     rb_resolver_set_move_destination(g, "success_live_zone");
     RB_DEBUG_LOG("[SUCCESS_REPLACEMENT_PROMPT] pl=%d original=%d legal=%d group=%s\n",
             player_pl, card_id, n_filtered, group_name);

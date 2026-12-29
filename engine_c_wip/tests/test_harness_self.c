@@ -1220,10 +1220,11 @@ static void stage_choice(TestGame *tg, RbChoiceKind kind, int count)
     RbChoice ch;
     memset(&ch, 0, sizeof ch);
     ch.kind = kind;
-    ch.zone[0] = 'h'; ch.zone[1] = 'a'; ch.zone[2] = 'n'; ch.zone[3] = 'd';
+    rb_choice_set_str(&ch.zone, "hand");
     ch.count = count;
     ch.allow_skip = 1;
     rb_queue_set_pending_choice(&tg->state, &ch);
+    rb_choice_free(&ch);
 }
 
 static void section_k_count_shaped(TestGame *tg)

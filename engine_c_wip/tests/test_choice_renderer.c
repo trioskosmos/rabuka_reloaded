@@ -520,10 +520,9 @@ static void section_g_caller_layer(GameState *g)
     RbChoice ch;
     memset(&ch, 0, sizeof ch);
     ch.kind = RB_CHOICE_SELECT_HEART_COLOR;
-    ch.n_heart_options = 3;
-    snprintf(ch.heart_options[0], sizeof ch.heart_options[0], "heart01");
-    snprintf(ch.heart_options[1], sizeof ch.heart_options[1], "heart03");
-    snprintf(ch.heart_options[2], sizeof ch.heart_options[2], "heart04");
+    rb_strvec_push_dup(&ch.heart_options, "heart01");
+    rb_strvec_push_dup(&ch.heart_options, "heart03");
+    rb_strvec_push_dup(&ch.heart_options, "heart04");
     rb_rend_items_init(&it);
     n = rb_rend_items_from_choice(&it, &ch, g, 8);
     CHECK(n == 3, "G1 a heart-colour prompt yields its 3 options");
@@ -537,10 +536,10 @@ static void section_g_caller_layer(GameState *g)
     rb_rend_items_free(&it);
 
     /* SELECT_CARD over a zone, unfiltered. */
-    memset(&ch, 0, sizeof ch);
+    rb_choice_free(&ch);
     ch.kind = RB_CHOICE_SELECT_CARD;
     ch.actor = 0;
-    snprintf(ch.zone, sizeof ch.zone, "hand");
+    rb_choice_set_str(&ch.zone, "hand");
     rb_rend_items_init(&it);
     n = rb_rend_items_from_choice(&it, &ch, g, 16);
     CHECK(n == g->p[0].hand.n, "G4 an unfiltered hand prompt yields the whole zone");
@@ -555,9 +554,8 @@ static void section_g_caller_layer(GameState *g)
     int hand[RB_MAX_ZONE];
     int n_zone = rb_zone_cards(g, 0, "hand", hand, RB_MAX_ZONE);
     if (n_zone >= 3) {
-        ch.n_filtered_indices = 2;
-        ch.filtered_indices[0] = 2;
-        ch.filtered_indices[1] = 0;
+        int fi[2] = { 2, 0 };
+        rb_i16vec_assign_int(&ch.filtered_indices, fi, 2);
         rb_rend_items_init(&it);
         n = rb_rend_items_from_choice(&it, &ch, g, 16);
         CHECK(n == 2, "G6 filtered_indices narrows the option list");
@@ -572,7 +570,7 @@ static void section_g_caller_layer(GameState *g)
                   "G7 ...in the order filtered_indices gives, not zone order");
         }
         rb_rend_items_free(&it);
-        ch.n_filtered_indices = 0;
+        rb_i16vec_clear(&ch.filtered_indices);
     }
 
     /* Refusals: an empty zone, an unknown zone, an inexpressible kind. */
@@ -580,12 +578,12 @@ static void section_g_caller_layer(GameState *g)
     CHECK(rb_rend_items_from_choice(&it, &ch, g, 0) == -1,
           "G8 max_items <= 0 is refused rather than guessed");
     rb_rend_items_free(&it);
-    snprintf(ch.zone, sizeof ch.zone, "no_such_zone");
+    rb_choice_set_str(&ch.zone, "no_such_zone");
     rb_rend_items_init(&it);
     CHECK(rb_rend_items_from_choice(&it, &ch, g, 8) == -1,
           "G9 an unknown zone is -1, not an empty grid");
     rb_rend_items_free(&it);
-    memset(&ch, 0, sizeof ch);
+    rb_choice_free(&ch);
     ch.kind = RB_CHOICE_SELECT_TARGET;
     rb_rend_items_init(&it);
     CHECK(rb_rend_items_from_choice(&it, &ch, g, 8) == -1,
@@ -597,12 +595,11 @@ static void section_g_caller_layer(GameState *g)
     rb_rend_items_free(&it);
 
     /* One-call consumer. */
-    memset(&ch, 0, sizeof ch);
+    rb_choice_free(&ch);
     ch.kind = RB_CHOICE_SELECT_HEART_COLOR;
-    ch.n_heart_options = 2;
-    snprintf(ch.heart_options[0], sizeof ch.heart_options[0], "heart00");
-    snprintf(ch.heart_options[1], sizeof ch.heart_options[1], "heart02");
-    snprintf(ch.description, sizeof ch.description, "Choose a heart");
+    rb_strvec_push_dup(&ch.heart_options, "heart00");
+    rb_strvec_push_dup(&ch.heart_options, "heart02");
+    rb_choice_set_description(&ch, "Choose a heart");
     ch.allow_skip = 1;
     {
         const char *press[1] = { "a" };
@@ -623,6 +620,7 @@ static void section_g_caller_layer(GameState *g)
         CHECK(rb_rend_render_choice(NULL, &ch, g, 8) == -2,
               "G16 an inexpressible prompt kind is -2, not a wrong selection");
     }
+    rb_choice_free(&ch);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════

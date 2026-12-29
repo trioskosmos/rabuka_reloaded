@@ -1574,131 +1574,6 @@ typedef enum {
 typedef struct RbAbilityResolver RbAbilityResolver;
 typedef struct RbSelectionContext RbSelectionContext;
 
-/* ── Flat pending-choice struct (used by RbAbilityQueue.pending) ─────── */
-typedef struct {
-    RbChoiceKind kind;
-    char zone[32];
-    char card_type[32];
-    int  count;
-    int  allow_skip;
-    char target[64];
-    /* 256, not 512: measured longest pending descriptions over the full gate +
-       soak corpus are 118 (base), 79 (en), 114 (ja), so 256 is >2x headroom
-       (2026-12-23 [MEM_PEAK_QUEUE]). */
-#if RB_FEAT_DESC_TEXT
-    char description[256];
-    char description_en[256];
-    char description_ja[256];
-#else
-    /* Display text stripped on low-RAM console builds: [1] keeps member names
-       compiling (all writers bound via sizeof) with 3 B instead of 768 B. */
-    char description[1];
-    char description_en[1];
-    char description_ja[1];
-#endif
-    RbChoiceRoute route;
-    char filter_group[32];
-    /* Candidate SLOT indices, each < RB_MAX_ZONE (128), so int16 is exact.
-       Was `int` (2026-12-23 RAM audit): halving the element width halved this
-       member. RbChoice is embedded ONCE in GameState (queue.pending); the
-       per-queue-entry pending_choice copy measured 0W/0R and was removed
-       (RAM audit addendum 3). */
-    int16_t filtered_indices[RB_MAX_ZONE];
-    int  n_filtered_indices;
-    int  filter_heart;
-    char heart_options[8][24];
-    int  n_heart_options;
-    int  cost_limit;
-    char cost_limit_op[8];
-    int  cost_total;
-    char cost_total_op[8];
-    char characters[16][32];
-    int  n_characters;
-    char target_player_id[16];
-    int  blind;
-    int  is_reveal;
-    int  actor;  /* 0=p1, 1=p2 - which player made the choice */
-    /* Rule 9.5.3 ordering options (types.rs:216 `options: Vec<AutoAbilityOption>`).
-       APPENDED after `actor` — see the append rule above this file's header.
-
-       What is retained here is deliberately NOT a copy of the AutoAbilityOption
-       values. The answer path is rb_resolver_handle_auto_ability_selection
-       (src/ability/choice.c), which resolves a selection as `queue.cur +
-       selected` with a fallback to `selected` as an ABSOLUTE index; the emitter
-       therefore sets `queue.cur = 0` before parking (see
-       rb_emit_auto_ability_choice in src/core/game_state_abilities.c), which
-       makes `selected` the absolute queue index and lands the chosen entry at
-       the head of the queue — exactly Rust's outcome, where the following scan
-       re-derives `first` over the reordered queue. So the ABSOLUTE indices are
-       all that has to survive the pause, and 16 ints instead of 16 full structs
-       keeps this struct ~3.4 KB smaller. It is the single active prompt
-       (queue.pending), so this is the only copy left.
-
-       `n_auto_options == 0` for the OTHER producer of
-       RB_CHOICE_SELECT_AUTO_ABILITY (the Rule 8.4.7 live-success list), which
-       does not use this field. */
-    int16_t auto_option_queue_index[RB_MAX_AUTO_ABILITY_OPTIONS];
-    int  n_auto_options;
-    /* Rust Choice::SelectCard carries `cost_values: Option<Vec<u8>>`
-       (cost/handlers.rs:1306 `.cost_values(cost.cost_values_any().cloned())`):
-       the printed 「コスト10か20」 filter the ANSWER side enforces. The C had
-       no member, so a reveal cost accepted any hand card. */
-    int16_t cost_values[16];
-    int  n_cost_values;
-    /* Rust Choice::SelectCard carries `picker: Option<String>` and the queue's
-       seat routing reads it FIRST (core/game_state/abilities/mod.rs:369-390):
-       picker "opponent" answers at the other seat, "self" at the entry owner,
-       and only without a picker does the target-based `targets_opponent`
-       heuristic apply. The C routed purely on the ZONE OWNER
-       (target_player_id), which is inverted for both reveal shapes: Q176
-       reveals YOUR hand and the OPPONENT picks, PR-014 reveals the OPPONENT's
-       hand and YOU pick. APPENDED. */
-    char picker[32];
-    /* The effect's `multiple_targets` flag, carried to the ANSWER: the energy
-     * -> under_member placement distributes one card per host when set
-     * (move/handlers.rs:1368-1385 reads the entry effect, which is gone by
-     * answer time). Appended; 0 elsewhere. */
-    int  multiple_targets;
-    /* The host plan of a multiple_targets energy placement, resolved at
-     * PROMPT time (when the effect and activating card are still in scope):
-     * this member first, then one other stage member matching the printed
-     * group filter. -1 = no host (surplus returns to the energy deck). */
-    int  under_hosts[RB_STAGE_SIZE];
-    int  n_under_hosts;
-    /* Any-number cap carried to the ANSWER. Rust re-asks an any_number hand
-       COST only while `selection.moved_cards.len() < cost_max_cap`, where
-       cost_max_cap is read from the current queue entry's cost
-       (choice/payment.rs:311-316). The C inline-activation path has no queue
-       entry (measured: n=0 at the prompt), so the cost is unreachable when the
-       answer runs; the producer copies its count here and the re-prompt reads
-       it. 0 = no cap (memset-safe: a zero cap is meaningless, the prompt would
-       not be raised). APPENDED. */
-    int  max_count;
-    /* APPENDED. This SelectTarget is MoveCardsPosition's deck top/bottom
-       placement: Rust raises it as `Choice::SelectTarget { target:
-       "position|destination", options: [deck_top, deck_bottom] }`
-       (move/position.rs:428-528), so `target` carries Rust's label and THIS
-       flag is what routes the answer to the deck-placement arm
-       (choice.c rb_resume_with_choice_indices_impl mode==1). Before it, the C
-       used the literal target "deck_top_or_bottom" as both the label and the
-       routing key, which contradicted Rust's label. */
-    int  is_deck_placement;
-    /* R4: exact 7-variant Rust Choice discriminant. 0 = RB_CHOICE_VAR_UNSET
-       so memset-zeroed legacy choices derive cleanly from kind/target;
-       producers stamp explicitly via rb_choice_set_variant. APPENDED. */
-    uint8_t variant;
-    /* Continuation route owned by THIS pending choice (Track C slice 1).
-       Replaces the old resolver scratch route and its accessors: rb_emit_choice
-       zeroes the choice to RB_RESUME_DIRECT and producers stamp their route
-       onto the prompt they raise, so a route can never go stale across prompts.
-       APPENDED. */
-    RbResumeRoute resume_route;
-} RbChoice;
-RbChoiceVariant rb_choice_variant(const RbChoice *ch);
-const char     *rb_choice_variant_name(RbChoiceVariant v);
-void            rb_choice_set_variant(RbChoice *ch, uint8_t variant);
-
-/* ── Queue entry (mirrors engine/src/ability/ability_queue.rs::AbilityQueueEntry) ── */
 /* ── Owned dynamic int16 vector (Track F) ────────────────────────────────────
    Used by the resolver selection / continuation lists and per-entry trigger
    snapshots (Rust Vec<i16>). Every zeroed struct is valid (v == NULL, n == 0,
@@ -1716,13 +1591,127 @@ void rb_i16vec_assign(RbI16Vec *a, const int16_t *src, int n);
 void rb_i16vec_assign_int(RbI16Vec *a, const int *src, int n);
 void rb_i16vec_copy(RbI16Vec *dst, const RbI16Vec *src);
 
-/* Owned dynamic string vector (Rust Vec<String>), used for
-   RbResolverSelection.chosen_names. Entries are heap copies owned by the
-   vector; clear/free release them. */
+/* Owned dynamic string vector (Rust Vec<String>). Entries are heap copies
+   owned by the vector; clear/free release them. */
 typedef struct { char **v; int n; int cap; } RbStrVec;
 void rb_strvec_clear(RbStrVec *a);
 void rb_strvec_free(RbStrVec *a);
 void rb_strvec_push_dup(RbStrVec *a, const char *s);
+void rb_strvec_assign(RbStrVec *a, const char *const *src, int n);
+
+/* ── Flat pending-choice struct (used by RbAbilityQueue.pending) ───────
+   Slice 2 ownership: single strings are nullable heap-owned (NULL ==
+   absent/empty, freed with rb_free); lists are owned dynamic vectors. A
+   zeroed RbChoice is valid and owns nothing. Use rb_choice_copy/move/free
+   rather than raw struct assignment/memset on a live choice. */
+typedef struct {
+    RbChoiceKind kind;
+    char *zone;
+    char *card_type;
+    int  count;
+    int  allow_skip;
+    char *target;
+    /* Description text; NULL when unset. Under RB_FEAT_DESC_TEXT=0 the
+       setters are no-ops and the pointers stay NULL (empty). */
+    char *description;
+    char *description_en;
+    char *description_ja;
+    RbChoiceRoute route;
+    char *filter_group;
+    /* Candidate SLOT indices, each < RB_MAX_ZONE (128), so int16 is exact. */
+    RbI16Vec filtered_indices;
+    int  filter_heart;
+    RbStrVec heart_options;
+    int  cost_limit;
+    char *cost_limit_op;
+    int  cost_total;
+    char *cost_total_op;
+    RbStrVec characters;
+    char *target_player_id;
+    int  blind;
+    int  is_reveal;
+    int  actor;  /* 0=p1, 1=p2 - which player made the choice */
+    /* Rule 9.5.3 ordering options (types.rs:216 `options: Vec<AutoAbilityOption>`).
+       APPENDED after `actor` — see the append rule above this file's header.
+
+       What is retained here is deliberately NOT a copy of the AutoAbilityOption
+       values. The answer path is rb_resolver_handle_auto_ability_selection
+       (src/ability/choice.c), which resolves a selection as `queue.cur +
+       selected` with a fallback to `selected` as an ABSOLUTE index; the emitter
+       therefore sets `queue.cur = 0` before parking (see
+       rb_emit_auto_ability_choice in src/core/game_state_abilities.c), which
+       makes `selected` the absolute queue index and lands the chosen entry at
+       the head of the queue — exactly Rust's outcome, where the following scan
+       re-derives `first` over the reordered queue. So the ABSOLUTE indices are
+       all that has to survive the pause.
+
+       `auto_option_queue_index.n == 0` for the OTHER producer of
+       RB_CHOICE_SELECT_AUTO_ABILITY (the Rule 8.4.7 live-success list), which
+       does not use this field. */
+    RbI16Vec auto_option_queue_index;
+    /* Rust Choice::SelectCard carries `cost_values: Option<Vec<u8>>`
+       (cost/handlers.rs:1306 `.cost_values(cost.cost_values_any().cloned())`):
+       the printed 「コスト10か20」 filter the ANSWER side enforces. */
+    RbI16Vec cost_values;
+    /* Rust Choice::SelectCard carries `picker: Option<String>` and the queue's
+       seat routing reads it FIRST (core/game_state/abilities/mod.rs:369-390):
+       picker "opponent" answers at the other seat, "self" at the entry owner,
+       and only without a picker does the target-based `targets_opponent`
+       heuristic apply. */
+    char *picker;
+    /* The effect's `multiple_targets` flag, carried to the ANSWER: the energy
+     * -> under_member placement distributes one card per host when set
+     * (move/handlers.rs:1368-1385 reads the entry effect, which is gone by
+     * answer time). Appended; 0 elsewhere. */
+    int  multiple_targets;
+    /* The host plan of a multiple_targets energy placement, resolved at
+     * PROMPT time (when the effect and activating card are still in scope):
+     * this member first, then one other stage member matching the printed
+     * group filter. -1 = no host (surplus returns to the energy deck). */
+    RbI16Vec under_hosts;
+    /* Any-number cap carried to the ANSWER. Rust re-asks an any_number hand
+       COST only while `selection.moved_cards.len() < cost_max_cap`, where
+       cost_max_cap is read from the current queue entry's cost
+       (choice/payment.rs:311-316). 0 = no cap. APPENDED. */
+    int  max_count;
+    /* APPENDED. This SelectTarget is MoveCardsPosition's deck top/bottom
+       placement: Rust raises it as `Choice::SelectTarget { target:
+       "position|destination", options: [deck_top, deck_bottom] }`
+       (move/position.rs:428-528). */
+    int  is_deck_placement;
+    /* R4: exact 7-variant Rust Choice discriminant. 0 = RB_CHOICE_VAR_UNSET
+       so memset-zeroed legacy choices derive cleanly from kind/target;
+       producers stamp explicitly via rb_choice_set_variant. APPENDED. */
+    uint8_t variant;
+    /* Continuation route owned by THIS pending choice (Track C slice 1).
+       Replaces the old resolver scratch route and its accessors: rb_emit_choice
+       zeroes the choice to RB_RESUME_DIRECT and producers stamp their route
+       onto the prompt they raise, so a route can never go stale across prompts.
+       APPENDED. */
+    RbResumeRoute resume_route;
+} RbChoice;
+RbChoiceVariant rb_choice_variant(const RbChoice *ch);
+const char     *rb_choice_variant_name(RbChoiceVariant v);
+void            rb_choice_set_variant(RbChoice *ch, uint8_t variant);
+
+/* Choice lifecycle (src/ability/types.c). All functions are safe on a
+   zeroed RbChoice. rb_choice_free/reset release owned strings and vectors and
+   zero the struct. rb_choice_copy is a deep, alias-safe value copy. */
+void  rb_choice_init(RbChoice *ch);
+void  rb_choice_reset(RbChoice *ch);
+void  rb_choice_free(RbChoice *ch);
+void  rb_choice_copy(RbChoice *dst, const RbChoice *src);
+void  rb_choice_move(RbChoice *dst, RbChoice *src);
+RbChoice *rb_choice_alloc_copy(const RbChoice *src);
+/* Set a nullable heap-owned string slot. Duplicates val before freeing the
+   old value (self-reference safe); NULL/empty stores NULL. */
+void rb_choice_set_str(char **slot, const char *val);
+void rb_choice_set_description_en(RbChoice *ch, const char *desc);
+void rb_choice_set_description_ja(RbChoice *ch, const char *desc);
+static inline const char *rb_cstr(const char *s) { return s ? s : ""; }
+static inline void rb_choice_cleanup(RbChoice *ch) { if (ch) rb_choice_free(ch); }
+
+/* ── Queue entry (mirrors engine/src/ability/ability_queue.rs::AbilityQueueEntry) ── */
 
 /* Non-owning view of arena-owned AbilityEffect* roots (resolver.awaiting):
    P2 step 7 moved ownership to GameState.effect_arena, so clear/free drop the
@@ -4576,6 +4565,19 @@ static inline void *rb_tight_copy_buf(size_t n, const void *src) {
 #define RB_TIGHT_HEAP_2D(TYPE, name, rows_expr, cols) \
     TYPE (*name)[cols] __attribute__((cleanup(rb_tight_cleanup_free_ptr))) = \
         (TYPE (*)[cols])rb_tight_alloc_zeroed((size_t)(rows_expr) * (size_t)(cols) * sizeof(TYPE))
+/* RbChoice owns heap strings/vectors: tight heap variants release the owned
+   payload before freeing the outer block. */
+static inline void rb_tight_cleanup_choice_free(void *var_addr) {
+    RbChoice **pp = (RbChoice **)var_addr;
+    if (*pp) { rb_choice_free(*pp); free(*pp); }
+    *pp = NULL;
+}
+#define RB_TIGHT_HEAP_CHOICE_VAR(name) \
+    RbChoice *name __attribute__((cleanup(rb_tight_cleanup_choice_free))) = \
+        (RbChoice *)rb_tight_alloc_zeroed(sizeof(RbChoice))
+#define RB_TIGHT_HEAP_CHOICE_COPY(name, src) \
+    RbChoice *name __attribute__((cleanup(rb_tight_cleanup_choice_free))) = \
+        rb_choice_alloc_copy((src))
 #endif
 
 int rb_effect_filter_subset(const AbilityEffect *e, RbCardFilter *out);

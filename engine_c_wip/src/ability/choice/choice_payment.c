@@ -75,7 +75,7 @@ static int choice_is_pay_skip_prompt(const RbChoice *ch)
 {
     if (!ch || ch->kind != RB_CHOICE_SELECT_TARGET) return 0;
     const char *t = ch->target;
-    if (!t[0]) return 0;
+    if (!t || !t[0]) return 0;
     return !strcmp(t, RB_PAY_SKIP_TARGET) ||
            strstr(t, "pay_optional") != NULL ||
            strstr(t, "skip_optional") != NULL ||
@@ -179,7 +179,7 @@ static int choice_debut_cost_action(GameState *g, const RbChoice *ch, char *out_
     int host = rb_resolver_resume_host(g);
     if (host < 0 || !ch) return 0;
     if (ch->kind != RB_CHOICE_SELECT_CARD) return 0;
-    if (!ch->zone[0] || strcmp(ch->zone, "hand") != 0) return 0;
+    if (!ch->zone || !ch->zone[0] || strcmp(ch->zone, "hand") != 0) return 0;
     int n = rb_card_num_abilities((uint32_t)host);
     for (int i = 0; i < n; i++) {
         Ability ab;
@@ -338,7 +338,7 @@ int rb_queue_cost_action_for_choice(GameState *g, const RbChoice *ch,
                               ? g->queue.entries[cur].effect_started : 0;
         Ability *ka = rb_resolver_activation(g);
         if (!eff_started && ka && ka->cost &&
-            ch && ch->kind == RB_CHOICE_SELECT_CARD && ch->zone[0] &&
+            ch && ch->kind == RB_CHOICE_SELECT_CARD && ch->zone && ch->zone[0] &&
             !strcmp(ch->zone, "hand") &&
             choice_cost_opens_hand_prompt(ka->cost, ch, 0)) {
             if (out_act && outlen > 0) {
@@ -365,51 +365,42 @@ void choice_build_reprompt(GameState *g, int actor, const char *zone, int remain
                                    const char *en, const char *ja, int allow_skip,
                                    const int *filtered, int n_filtered) {
 #ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+    RB_TIGHT_HEAP_CHOICE_VAR(ch_heap);
     if (!ch_heap) return;
 #define ch (*ch_heap)
 #else
-    RbChoice ch;
+    RbChoice ch __attribute__((cleanup(rb_choice_cleanup))) = {0};
 #endif
-    memset(&ch, 0, sizeof(ch));
     ch.kind = RB_CHOICE_SELECT_CARD;
-    strncpy(ch.zone, zone ? zone : "hand", sizeof(ch.zone)-1);
+    rb_choice_set_str(&ch.zone, zone ? zone : "hand");
     /* A reprompt belongs to the same answered prompt: preserve its target
        player (Rust build_reprompt clones the Choice context). Losing it made
        the opponent arm of discard_until_count re-read the activator's hand. */
     if (g->queue.has_pending) {
         RbChoice *old = &g->queue.pending;
-        if (old->target_player_id[0])
-            strncpy(ch.target_player_id, old->target_player_id,
-                    sizeof(ch.target_player_id) - 1);
+        if (old->target_player_id && old->target_player_id[0])
+            rb_choice_set_str(&ch.target_player_id, old->target_player_id);
         /* Rust build_reprompt (choice.rs:1168-1190) carries the whole
            SelectionContext: card_type, cost_limit/op, cost_total/op, group and
            characters. The C used to drop them here, so after a partial
            any_number hand cost the re-prompt lost the character/type filter
            even when its candidate list was computed correctly. */
-        if (old->card_type[0])
-            strncpy(ch.card_type, old->card_type, sizeof(ch.card_type) - 1);
-        if (old->filter_group[0])
-            strncpy(ch.filter_group, old->filter_group, sizeof(ch.filter_group) - 1);
-        if (old->cost_limit_op[0] || old->cost_limit > 0) {
+        if (old->card_type && old->card_type[0])
+            rb_choice_set_str(&ch.card_type, old->card_type);
+        if (old->filter_group && old->filter_group[0])
+            rb_choice_set_str(&ch.filter_group, old->filter_group);
+        if ((old->cost_limit_op && old->cost_limit_op[0]) || old->cost_limit > 0) {
             ch.cost_limit = old->cost_limit;
-            if (old->cost_limit_op[0])
-                strncpy(ch.cost_limit_op, old->cost_limit_op,
-                        sizeof(ch.cost_limit_op) - 1);
+            if (old->cost_limit_op && old->cost_limit_op[0])
+                rb_choice_set_str(&ch.cost_limit_op, old->cost_limit_op);
         }
-        if (old->cost_total_op[0] || old->cost_total > 0) {
+        if ((old->cost_total_op && old->cost_total_op[0]) || old->cost_total > 0) {
             ch.cost_total = old->cost_total;
-            if (old->cost_total_op[0])
-                strncpy(ch.cost_total_op, old->cost_total_op,
-                        sizeof(ch.cost_total_op) - 1);
+            if (old->cost_total_op && old->cost_total_op[0])
+                rb_choice_set_str(&ch.cost_total_op, old->cost_total_op);
         }
-        if (old->n_characters > 0) {
-            int nc = old->n_characters > 16 ? 16 : old->n_characters;
-            for (int i = 0; i < nc; i++)
-                memcpy(ch.characters[i], old->characters[i],
-                       sizeof(ch.characters[i]));
-            ch.n_characters = nc;
-        }
+        for (int i = 0; i < old->characters.n; i++)
+            rb_strvec_push_dup(&ch.characters, old->characters.v[i]);
     }
     ch.count = remaining > 0 ? remaining : 0;
     ch.allow_skip = allow_skip;
@@ -417,7 +408,7 @@ void choice_build_reprompt(GameState *g, int actor, const char *zone, int remain
        re-prompt must keep it or the next answer loses the cap and re-asks
        forever (payment.rs:311-316). */
     ch.max_count = g->queue.pending.max_count;
-    strncpy(ch.description, en ? en : "", sizeof(ch.description)-1);
+    if (en) rb_choice_set_description(&ch, en);
     ch.route = RB_ROUTE_SELECT_CARDS;
     /* Rust build_reprompt (choice.rs:1168-1190) passes the caller's `fi` — the
        still-legal candidate indices — straight into Choice.filtered_indices, and
@@ -428,12 +419,11 @@ void choice_build_reprompt(GameState *g, int actor, const char *zone, int remain
        an any_number loop that never terminates. */
     if (filtered && n_filtered > 0) {
         int n = n_filtered > RB_MAX_ZONE ? RB_MAX_ZONE : n_filtered;
-        for (int i = 0; i < n; i++) ch.filtered_indices[i] = filtered[i];
-        ch.n_filtered_indices = n;
+        rb_i16vec_assign_int(&ch.filtered_indices, filtered, n);
     }
     (void)ja;
     ch.actor = actor;
-    g->queue.pending = ch;
+    rb_choice_move(&g->queue.pending, &ch);
     g->queue.has_pending = 1;
     g->queue.state = RB_QUEUE_AWAITING_CHOICE;
 #ifdef RB_PROFILE_TIGHT
@@ -444,8 +434,8 @@ void choice_build_reprompt(GameState *g, int actor, const char *zone, int remain
 int map_choice_index(const RbChoice *choice, int index)
 {
     if (!choice || index < 0) return index;
-    if (choice->n_filtered_indices > 0 && index < choice->n_filtered_indices)
-        return choice->filtered_indices[index];
+    if (choice->filtered_indices.n > 0 && index < choice->filtered_indices.n)
+        return choice->filtered_indices.v[index];
     return index;
 }
 
@@ -465,9 +455,8 @@ int under_member_reprompt(GameState *g, int actor, int scoped_host)
                       g->queue.pending.count, g->queue.pending.allow_skip);
         return 0;
     }
-    char tgt[sizeof(g->queue.pending.target_player_id)];
-    strncpy(tgt, g->queue.pending.target_player_id, sizeof(tgt) - 1);
-    tgt[sizeof(tgt) - 1] = '\0';
+    char tgt[64];
+    snprintf(tgt, sizeof tgt, "%s", rb_cstr(g->queue.pending.target_player_id));
     int remaining[RB_MAX_ZONE];
     int nr = 0, gi = 0;
     for (int i = 0; i < RB_STAGE_SIZE; i++) {
@@ -483,10 +472,9 @@ int under_member_reprompt(GameState *g, int actor, int scoped_host)
                           "エネルギーカードをさらに選択（スキップで終了）", 1,
                           remaining, nr);
     /* Rust's re-prompt hard-codes card_type energy_card and carries tgt. */
-    strncpy(g->queue.pending.card_type, "energy_card", sizeof(g->queue.pending.card_type) - 1);
+    rb_choice_set_str(&g->queue.pending.card_type, "energy_card");
     if (tgt[0])
-        strncpy(g->queue.pending.target_player_id, tgt,
-                sizeof(g->queue.pending.target_player_id) - 1);
+        rb_choice_set_str(&g->queue.pending.target_player_id, tgt);
     return 1;
 }
 
@@ -523,10 +511,10 @@ int choice_under_member_apply(RbAbilityResolver *self, GameState *g, int actor,
     for (int i = 0; i < n_picked; i++) {
         int idx = picked[i];
         if (idx < 0 || idx >= nflat) continue;
-        if (ch->n_filtered_indices > 0) {
+        if (ch->filtered_indices.n > 0) {
             int offered = 0;
-            for (int j = 0; j < ch->n_filtered_indices; j++)
-                if (ch->filtered_indices[j] == idx) { offered = 1; break; }
+            for (int j = 0; j < ch->filtered_indices.n; j++)
+                if (ch->filtered_indices.v[j] == idx) { offered = 1; break; }
             if (!offered) continue;
         }
         allowed[na++] = idx;
@@ -547,7 +535,7 @@ int choice_under_member_apply(RbAbilityResolver *self, GameState *g, int actor,
     if (!dst || !*dst)
         dst = rb_resolver_move_destination(g)[0]
                   ? rb_resolver_move_destination(g) : "energy_deck";
-    const char *tgt = ch->target_player_id[0] ? ch->target_player_id : "self";
+    const char *tgt = (ch->target_player_id && ch->target_player_id[0]) ? ch->target_player_id : "self";
     int moved_cids[RB_MAX_ZONE];
     int nm = 0;
     if (valid && na > 0) {
@@ -588,7 +576,7 @@ int choice_under_member_apply(RbAbilityResolver *self, GameState *g, int actor,
 int choice_is_reveal_prompt(const RbChoice *ch)
 {
     if (!ch) return 0;
-    const char *zone = (ch->zone[0]) ? ch->zone : "hand";
+    const char *zone = (ch->zone && ch->zone[0]) ? ch->zone : "hand";
     return ch->is_reveal && !strcmp(zone, "hand");
 }
 
@@ -610,8 +598,8 @@ int choice_is_reveal_prompt(const RbChoice *ch)
 int choice_reveal_is_legacy_text(const RbChoice *ch)
 {
     if (!ch) return 0;
-    const char *zone = ch->zone[0] ? ch->zone : "hand";
-    const char *target = ch->target[0] ? ch->target : NULL;
+    const char *zone = (ch->zone && ch->zone[0]) ? ch->zone : "hand";
+    const char *target = (ch->target && ch->target[0]) ? ch->target : NULL;
     /* "revealed_cards" is NOT a reveal prompt: it is the normal SelectCard over
        the yell pool, answered by handle_select_card (Rust's reveal handler is
        gated to zone Hand). Treating it as one re-pushed the picked card into
@@ -663,7 +651,7 @@ int choice_declined_cost_stop(GameState *g, const RbChoice *ch)
            executed). Restricted to the ENERGY re-prompt: a hand-discard cost
            that was partially paid still refuses the rest on a skip
            (payment.rs:189-198 handles that case through n_resolution_moved). */
-        if (e->optional_cost_result == 1 && ch && !strcmp(ch->zone, "energy"))
+        if (e->optional_cost_result == 1 && ch && ch->zone && !strcmp(ch->zone, "energy"))
             return 0;
     }
     char act[48]; act[0] = '\0';

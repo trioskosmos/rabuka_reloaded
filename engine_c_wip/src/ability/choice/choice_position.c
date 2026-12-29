@@ -216,9 +216,9 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
         int pick = atoi(sel);
         sel_area = pick;
         const RbChoice *pend = &g->queue.pending;
-        if (pend->n_filtered_indices > 0) {
-            if (pick >= 0 && pick < pend->n_filtered_indices)
-                sel_area = pend->filtered_indices[pick];
+        if (pend->filtered_indices.n > 0) {
+            if (pick >= 0 && pick < pend->filtered_indices.n)
+                sel_area = pend->filtered_indices.v[pick];
         }
     }
     int sel_seat = (sel_area >= RB_STAGE_SIZE) ? 1 : 0;
@@ -363,24 +363,23 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
             return 0;
         }
 #ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+        RB_TIGHT_HEAP_CHOICE_VAR(ch_heap);
         if (!ch_heap) return 0;
 #define ch (*ch_heap)
 #else
-        RbChoice ch;
+        RbChoice ch __attribute__((cleanup(rb_choice_cleanup))) = {0};
 #endif
-        memset(&ch, 0, sizeof(ch));
         ch.kind = RB_CHOICE_SELECT_TARGET;
         ch.count = n_cands;
         ch.allow_skip = 0;
-        snprintf(ch.description, sizeof(ch.description),
+        { char descbuf[256]; snprintf(descbuf, sizeof descbuf,
                  "Choose destination for position change (currently at %s)", src_pos_name);
+          rb_choice_set_description(&ch, descbuf); }
         ch.route = RB_ROUTE_SELECT_TARGET;
-        strncpy(ch.target, "position|destination", sizeof(ch.target) - 1);
-        for (int i = 0; i < n_cands; i++) ch.filtered_indices[i] = cands[i];
-        ch.n_filtered_indices = n_cands;
+        rb_choice_set_str(&ch.target, "position|destination");
+        rb_i16vec_assign_int(&ch.filtered_indices, cands, n_cands);
         ch.actor = actor;
-        g->queue.pending = ch;
+        rb_choice_move(&g->queue.pending, &ch);
         g->queue.has_pending = 1;
         return 0;
 #ifdef RB_PROFILE_TIGHT
@@ -423,7 +422,7 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
                destination computation reads. */
             AbilityEffect eff_tmp;
             memset(&eff_tmp, 0, sizeof eff_tmp);
-            if (g->queue.pending.filter_group[0])
+            if (g->queue.pending.filter_group && g->queue.pending.filter_group[0])
                 rbe_group_names_set_borrowed(&eff_tmp,
                                              g->queue.pending.filter_group);
             const AbilityEffect *plan_eff = entry_eff ? entry_eff : &eff_tmp;
@@ -472,29 +471,27 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
                              target_str, pos_plan[next].member_id);
                     pos_set_route(g, raw2);
 #ifdef RB_PROFILE_TIGHT
-                    RB_TIGHT_HEAP_VAR(RbChoice, ch2_heap);
+                    RB_TIGHT_HEAP_CHOICE_VAR(ch2_heap);
                     if (!ch2_heap) return 0;
 #define ch (*ch2_heap)
 #else
-                    RbChoice ch;
+                    RbChoice ch __attribute__((cleanup(rb_choice_cleanup))) = {0};
 #endif
-                    memset(&ch, 0, sizeof(ch));
                     ch.kind = RB_CHOICE_SELECT_TARGET;
                     ch.count = na;
                     ch.allow_skip = plan_eff->is_optional ? 1 : 0;
                     /* Keep the group filter on the chain: the effect handle is
                        gone by the next answer, so the prompt is the carrier. */
-                    strncpy(ch.filter_group, g->queue.pending.filter_group,
-                            sizeof(ch.filter_group) - 1);
-                    snprintf(ch.description, sizeof(ch.description),
+                    rb_choice_set_str(&ch.filter_group, g->queue.pending.filter_group);
+                    { char descbuf[256]; snprintf(descbuf, sizeof descbuf,
                              "Choose destination for member (currently at %s)",
                              next == 0 ? "Left" : (next == 1 ? "Center" : "Right"));
+                      rb_choice_set_description(&ch, descbuf); }
                     ch.route = RB_ROUTE_SELECT_TARGET;
-                    strncpy(ch.target, "position|destination", sizeof(ch.target) - 1);
-                    for (int i = 0; i < na; i++) ch.filtered_indices[i] = areas[i];
-                    ch.n_filtered_indices = na;
+                    rb_choice_set_str(&ch.target, "position|destination");
+                    rb_i16vec_assign_int(&ch.filtered_indices, areas, na);
                     ch.actor = pl;
-                    g->queue.pending = ch;
+                    rb_choice_move(&g->queue.pending, &ch);
                     g->queue.has_pending = 1;
                     return 0;
 #ifdef RB_PROFILE_TIGHT
@@ -551,7 +548,7 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
     if (rb_debug_enabled("RB_POS_DEBUG"))
         RB_DEBUG_LOG( "[POS_TAIL] pl=%d explicit=%s dst=%d sel_area=%d filt_n=%d\n",
                 pl, explicit_source_pos ? explicit_source_pos : "-", dst_idx, sel_area,
-                g->queue.pending.n_filtered_indices);
+                g->queue.pending.filtered_indices.n);
     if (explicit_source_pos) {
         RbPlayer *P = &g->p[pl];
         int src_idx = rb_stage_position_index(explicit_source_pos);
@@ -828,9 +825,9 @@ void rb_resolver_handle_conditional_optional(GameState *g, const char *selected)
 void rb_resolver_handle_heart_color_selection(RbAbilityResolver *self, GameState *g, const char *selected) {
     if (!g) { rb_resolver_clear_choice_state_and_resume(self); return; }
     int idx = selected ? atoi(selected) : -1;
-    if (idx >=0 && g->queue.pending.n_heart_options > 0) {
-        if (idx >=0 && idx < g->queue.pending.n_heart_options) {
-            const char *col = g->queue.pending.heart_options[idx];
+    if (idx >=0 && g->queue.pending.heart_options.n > 0) {
+        if (idx >=0 && idx < g->queue.pending.heart_options.n) {
+            const char *col = g->queue.pending.heart_options.v[idx];
             g->queue.selected_heart_color = (int)rb_parse_heart_color(col);
             /* target.rs:579-581 -- the answer is also recorded as the entry's
                conditional_choice, which the following gain_resource reads as
@@ -861,18 +858,17 @@ void rb_resolver_handle_heart_color_selection(RbAbilityResolver *self, GameState
             int rem = total - self->n_selected_cards;
             int answerer = choice_pending_seat(g, choice_master_seat(g, g->active));
 #ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+            RB_TIGHT_HEAP_CHOICE_VAR(ch_heap);
             if (!ch_heap) return;
 #define ch (*ch_heap)
 #else
-            RbChoice ch;
+            RbChoice ch __attribute__((cleanup(rb_choice_cleanup))) = {0};
 #endif
-            memset(&ch,0,sizeof(ch));
             ch.kind=RB_CHOICE_SELECT_HEART_COLOR; ch.count=rem; ch.allow_skip=g->queue.pending.allow_skip;
-            for(int i=0;i<g->queue.pending.n_heart_options && i<8;i++) strncpy(ch.heart_options[i], g->queue.pending.heart_options[i], sizeof(ch.heart_options[i])-1);
-            ch.n_heart_options=g->queue.pending.n_heart_options;
+            for(int i=0;i<g->queue.pending.heart_options.n;i++)
+                rb_strvec_push_dup(&ch.heart_options, g->queue.pending.heart_options.v[i]);
             ch.actor=answerer;
-            g->queue.pending=ch; g->queue.has_pending=1; return;
+            rb_choice_move(&g->queue.pending, &ch); g->queue.has_pending=1; return;
 #ifdef RB_PROFILE_TIGHT
 #undef ch
 #endif
@@ -918,7 +914,7 @@ void rb_resolver_handle_choice_condition(RbAbilityResolver *self, GameState *g, 
                 /* if condition now fails, drop pending actions */
                 if (!passed) {
                     g->queue.has_pending=0;
-                    memset(&g->queue.pending,0,sizeof(g->queue.pending));
+                    rb_choice_free(&g->queue.pending);
                 }
             }
             rb_free_ability(&ab);
@@ -1016,7 +1012,7 @@ int rb_get_pending_choice_player_id(const GameState *g) {
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
             RB_DEBUG_LOG( "[PEND_SEAT] state=%d cur=%d n=%d pid='%s' picker='%s'\n",
                     (int)g->queue.state, g->queue.cur, g->queue.n_entries, pid,
-                    g->queue.pending.picker);
+                    rb_cstr(g->queue.pending.picker));
         if (pid[0]) {
             if (!strcmp(pid, "p1") || !strcmp(pid, "player1")) return 0;  // mod.rs:506-511
             if (!strcmp(pid, "p2") || !strcmp(pid, "player2")) return 1;
@@ -1028,7 +1024,7 @@ int rb_get_pending_choice_player_id(const GameState *g) {
        prompt was raised with no live entry to stamp (the inline activation and
        live-phase replacement paths). */
     {
-        const char *pk = g->queue.pending.picker;
+        const char *pk = rb_cstr(g->queue.pending.picker);
         if (pk[0] == 'p' && (pk[1] == '1' || pk[1] == '2')) return pk[1] - '1';
     }
     return -1;                                                            // Rust: None
@@ -1037,10 +1033,10 @@ void rb_clear_pending_choice(GameState *g) {
     if (!g) return;
     if (rb_debug_enabled("RB_MOVE_DEBUG") && g->queue.has_pending)
         RB_DEBUG_LOG( "[CLEAR_PENDING] kind=%d target=%s zone=%s\n",
-                g->queue.pending.kind, g->queue.pending.target, g->queue.pending.zone);
+                g->queue.pending.kind, rb_cstr(g->queue.pending.target), rb_cstr(g->queue.pending.zone));
     if (g->queue.has_pending &&
-        choice_target_kind(g->queue.pending.target) == RB_CTK_CONDITIONAL_OPTIONAL)
-    memset(&g->queue.pending, 0, sizeof(g->queue.pending));
+        choice_target_kind(rb_cstr(g->queue.pending.target)) == RB_CTK_CONDITIONAL_OPTIONAL)
+        rb_choice_free(&g->queue.pending);
     g->queue.pending.resume_route = RB_RESUME_DIRECT;
     g->queue.has_pending = 0;
     rb_resolver_set_deferred_eff(g, NULL);

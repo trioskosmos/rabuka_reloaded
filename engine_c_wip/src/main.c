@@ -34,7 +34,9 @@ static int interactive_match(GameState *g) {
             const RbChoice *choice = rb_get_pending_choice(g);
             printf("pending choice kind=%d zone=%s target=%s count=%d\n",
                    choice ? (int)choice->kind : -1,
-                   choice ? choice->zone : "?", choice ? choice->target : "?", choice ? choice->count : 0);
+                   choice ? rb_cstr(choice->zone) : "?",
+                   choice ? rb_cstr(choice->target) : "?",
+                   choice ? choice->count : 0);
             rb_resume_with_choice(g, read_choice(g));
             continue;
         }

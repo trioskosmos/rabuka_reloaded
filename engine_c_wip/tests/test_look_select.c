@@ -230,9 +230,9 @@ static    TestGame tg;
     test_add_to_deck(&tg, member_b);
     rb_execute_effect_ex(&tg.state, 0, &parent, -1);
     const RbChoice *choice = rb_get_pending_choice(&tg.state);
-    CHECK(choice && choice->n_filtered_indices == 2,
+    CHECK(choice && choice->filtered_indices.n == 2,
           "type filter exposes only matching looked-at indices");
-    CHECK(choice && choice->filtered_indices[0] == 1 && choice->filtered_indices[1] == 3,
+    CHECK(choice && choice->filtered_indices.v[0] == 1 && choice->filtered_indices.v[1] == 3,
           "filtered indices retain original looked-at positions");
     rb_resume_with_choice(&tg.state, 0);
     CHECK(tg.state.p[0].hand.n == 1 && tg.state.p[0].hand.cards[0] == member_a,

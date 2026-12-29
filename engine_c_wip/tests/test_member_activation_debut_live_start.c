@@ -142,10 +142,11 @@ static    TestGame game;
             test_select_indices(&game, selected, 1);
         } else if (strcmp(choice_type, "SelectCard") == 0) {
             const RbChoice *choice = rb_get_pending_choice(&game.state);
-            if (!choice || strcmp(choice->zone, "stage") != 0 || !choice->allow_skip) {
+            if (!choice || !choice->zone || strcmp(choice->zone, "stage") != 0 || !choice->allow_skip) {
                 if (choice) {
                     fprintf(stderr, "expected skippable stage SelectCard, got kind=%d zone=%s allow_skip=%d description=%s\n",
-                            choice->kind, choice->zone, choice->allow_skip, choice->description);
+                            choice->kind, rb_cstr(choice->zone), choice->allow_skip,
+                            rb_cstr(choice->description));
                 } else {
                     fprintf(stderr, "expected skippable stage SelectCard, got no choice\n");
                 }

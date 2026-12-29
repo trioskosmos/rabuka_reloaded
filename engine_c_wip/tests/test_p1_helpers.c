@@ -439,7 +439,7 @@ static    TestGame tg;
     RbChoice ch;
     memset(&ch, 0, sizeof(ch));
     ch.kind = RB_CHOICE_SELECT_CARD;
-    ch.zone[0] = 'h'; ch.zone[1] = 'a'; ch.zone[2] = 'n'; ch.zone[3] = 'd'; ch.zone[4] = '\0';
+    rb_choice_set_str(&ch.zone, "hand");
     ch.count = 1;
     ch.allow_skip = 1;
     rb_queue_set_pending_choice(&tg.state, &ch);
@@ -450,6 +450,7 @@ static    TestGame tg;
     CHECK(!test_has_pending_choice(&tg), "n == 0 declines: the prompt is consumed");
 
     rb_queue_set_pending_choice(&tg.state, &ch);
+    rb_choice_free(&ch);
     CHECK(test_has_pending_choice(&tg), "a second prompt can be staged");
     /* A hand prompt needs a hand to pick from: the old fixture staged the
        choice over an empty hand, so the single-index answer had nothing to
@@ -712,9 +713,10 @@ static void test_queue_helpers(void)
        SelectCard { target_player_id: Some("opponent") }. Stamping only the
        ability's routing string `target` is the pre-parity fixture shape and
        would not route under Rust either. */
-    strcpy(choice.target, "target_player_id:opponent");
-    strcpy(choice.target_player_id, "opponent");
+    rb_choice_set_str(&choice.target, "target_player_id:opponent");
+    rb_choice_set_str(&choice.target_player_id, "opponent");
     rb_queue_pause_for_choice(&g, &choice);
+    rb_choice_free(&choice);
     CHECK(strcmp(g.queue.entries[0].choice_player_id, "p2") == 0, "opponent spawn routes choice to opponent");
 }
 

@@ -149,11 +149,11 @@ void rb_mem_note_peaks(const GameState *g) {
         peak(&s_peaks.q_trig_appeared, e->trigger_appeared_cards.n);
         peak(&s_peaks.q_pending_actions, e->pending_actions_n);
     }
-    peak(&s_peaks.pend_filtered, g->queue.pending.n_filtered_indices);
-    peak(&s_peaks.pend_characters, g->queue.pending.n_characters);
-    peak(&s_peaks.pend_heart_options, g->queue.pending.n_heart_options);
-    peak(&s_peaks.pend_auto, g->queue.pending.n_auto_options);
-    peak(&s_peaks.pend_cost_values, g->queue.pending.n_cost_values);
+    peak(&s_peaks.pend_filtered, g->queue.pending.filtered_indices.n);
+    peak(&s_peaks.pend_characters, g->queue.pending.characters.n);
+    peak(&s_peaks.pend_heart_options, g->queue.pending.heart_options.n);
+    peak(&s_peaks.pend_auto, g->queue.pending.auto_option_queue_index.n);
+    peak(&s_peaks.pend_cost_values, g->queue.pending.cost_values.n);
     peak(&s_peaks.q_uses, g->queue.n_uses);
     {
         int n_def = 0, n_rep = 0;
@@ -165,9 +165,9 @@ void rb_mem_note_peaks(const GameState *g) {
         peak(&s_peaks.q_choice_options, rb_resolver_choice_options_count(g));
         peak(&s_peaks.q_repeat_actions, n_rep);
     }
-    peak(&s_peaks.pend_desc_len, (int)strlen(g->queue.pending.description));
-    peak(&s_peaks.pend_desc_en_len, (int)strlen(g->queue.pending.description_en));
-    peak(&s_peaks.pend_desc_ja_len, (int)strlen(g->queue.pending.description_ja));
+    peak(&s_peaks.pend_desc_len, (int)strlen(rb_cstr(g->queue.pending.description)));
+    peak(&s_peaks.pend_desc_en_len, (int)strlen(rb_cstr(g->queue.pending.description_en)));
+    peak(&s_peaks.pend_desc_ja_len, (int)strlen(rb_cstr(g->queue.pending.description_ja)));
     /* Sparse modifier-map occupancy: the capacity constants (64 slots) were
        sized from these peaks, so keep measuring them. */
     peak(&s_peaks.need_heart_map, g->mods.need_heart.n);
@@ -1458,7 +1458,7 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
                            gated cost the same way the effect-driven move gate
                            does (cost.c:1409-1417, move.c:1232-1241). Only for
                            the gate itself: a child prompt owns its own data. */
-                        if (strstr(g->queue.pending.target, "pay_optional")) {
+                        if (g->queue.pending.target && strstr(g->queue.pending.target, "pay_optional")) {
                                                         rb_park_optional_cost(g, ab.cost);
                         }
                         if (rb_ability_debug_enabled())
@@ -2237,7 +2237,7 @@ int rb_complete_play_with_cost(GameState *g, int pl, int accept) {
         if (ch->kind == RB_CHOICE_SELECT_CARD) {
             int sel[8];
             int n = ch->count;
-            if (n > ch->n_filtered_indices) n = ch->n_filtered_indices;
+            if (n > ch->filtered_indices.n) n = ch->filtered_indices.n;
             if (n > 8) n = 8;
             if (!accept) n = 0;
             for (int i = 0; i < n; i++) sel[i] = i;

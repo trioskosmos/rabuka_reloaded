@@ -743,21 +743,19 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
         while (tok && nt < 8) { types[nt++] = tok; tok = strtok(NULL, ","); }
         if (nt > 0) {
 #ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+            RB_TIGHT_HEAP_CHOICE_VAR(ch_heap);
             if (!ch_heap) return;
 #define ch (*ch_heap)
 #else
-            RbChoice ch;
+            RbChoice ch __attribute__((cleanup(rb_choice_cleanup))) = {0};
 #endif
-            memset(&ch, 0, sizeof(ch));
             ch.kind = RB_CHOICE_SELECT_TARGET;
-            snprintf(ch.target, sizeof(ch.target), "or_card_types");
+            rb_choice_set_str(&ch.target, "or_card_types");
             ch.count = 1;
             for (int i = 0; i < nt; i++)
-                snprintf(ch.heart_options[i], 24, "%s", types[i]);
-            ch.n_heart_options = nt;
+                rb_strvec_push_dup(&ch.heart_options, types[i]);
             ch.actor = actor;
-            snprintf(ch.description, sizeof(ch.description), "Choose a card type");
+            rb_choice_set_description(&ch, "Choose a card type");
             rb_queue_pause_for_choice(g, &ch);
             rb_look_set_or_parent(g, e);
             rb_resolver_set_resume_eff(g, e);
@@ -1093,13 +1091,9 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
        leaving the table empty made the answer address the raw stage slot: the
        second Dazzling pick re-picked the first member (parity_wave1a E3). */
     if (!strcmp(source, "stage")) {
-        g->queue.pending.n_filtered_indices = n_sel_stage;
-        for (int i = 0; i < n_sel_stage; i++)
-            g->queue.pending.filtered_indices[i] = sel_stage[i];
+        rb_i16vec_assign_int(&g->queue.pending.filtered_indices, sel_stage, n_sel_stage);
     } else if (n_sel_pos > 0) {
-        g->queue.pending.n_filtered_indices = n_sel_pos;
-        for (int i = 0; i < n_sel_pos; i++)
-            g->queue.pending.filtered_indices[i] = sel_pos[i];
+        rb_i16vec_assign_int(&g->queue.pending.filtered_indices, sel_pos, n_sel_pos);
     }
     /* The pause's stamp ran inside rb_emit_choice, before this write, so the
        routed seat is written on the entry directly. */
@@ -1110,18 +1104,16 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
     /* Stamp the seat the candidates come from so the answer resolves the same
        zone the producer scanned (Rust's Choice carries target_player_id,
        selection.rs:39-43). */
-    snprintf(g->queue.pending.target_player_id,
-             sizeof g->queue.pending.target_player_id, "%s",
+    rb_choice_set_str(&g->queue.pending.target_player_id,
              e->target ? e->target : "self");
     rb_queue_pause_for_choice(g, &g->queue.pending);
-    g->queue.pending.filter_group[0] = 0;
+    rb_choice_set_str(&g->queue.pending.filter_group, NULL);
     if (group)
-        snprintf(g->queue.pending.filter_group,
-                 sizeof(g->queue.pending.filter_group), "%s", group);
+        rb_choice_set_str(&g->queue.pending.filter_group, group);
     g->queue.pending.filter_heart = -1;
     if (n_hc)
         g->queue.pending.filter_heart = (int)rb_parse_heart_color(heart_colors_arr[0]);
-    rb_resolver_set_filter_group(g, g->queue.pending.filter_group);
+    rb_resolver_set_filter_group(g, rb_cstr(g->queue.pending.filter_group));
     rb_resolver_set_filter_heart(g, g->queue.pending.filter_heart);
     if (n_hc) {
         g->queue.pending.resume_route = RB_RESUME_DIRECT;
@@ -1198,8 +1190,7 @@ void rb_effect_both_hand_keep_shuffle_under(GameState *g, int actor,
                    "keep_shuffle_under");
     rb_queue_pause_for_choice(g, &g->queue.pending);
     g->queue.pending.resume_route = RB_RESUME_KEEP_SHUFFLE;
-    strncpy(g->queue.pending.target_player_id, "self",
-            sizeof(g->queue.pending.target_player_id) - 1);
+    rb_choice_set_str(&g->queue.pending.target_player_id, "self");
     char desc[96];
     snprintf(desc, sizeof(desc), "Select up to %d card(s) to keep", count);
     rb_choice_set_description(&g->queue.pending, desc);
@@ -1238,33 +1229,30 @@ void rb_keep_shuffle_answer(GameState *g, int actor, const int *mapped, int n_ma
     if (n_mapped < count && n_mapped > 0 && nav > 0) {
         int remaining = count - (g->keep_shuffle_under_selected_n < count
                                     ? g->keep_shuffle_under_selected_n : count);
-        char tgt[sizeof(g->queue.pending.target_player_id)];
-        strncpy(tgt, g->queue.pending.target_player_id, sizeof(tgt) - 1);
-        tgt[sizeof(tgt) - 1] = '\0';
+        char tgt[64];
+        snprintf(tgt, sizeof tgt, "%s", rb_cstr(g->queue.pending.target_player_id));
         if (!tgt[0]) strncpy(tgt, phase == 1 ? "self" : "opponent", sizeof(tgt) - 1);
 #ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+        RB_TIGHT_HEAP_CHOICE_VAR(ch_heap);
         if (!ch_heap) return;
 #define ch (*ch_heap)
 #else
-        RbChoice ch;
+        RbChoice ch __attribute__((cleanup(rb_choice_cleanup))) = {0};
 #endif
-        memset(&ch, 0, sizeof(ch));
         ch.kind = RB_CHOICE_SELECT_CARD;
-        strncpy(ch.zone, "hand", sizeof(ch.zone) - 1);
+        rb_choice_set_str(&ch.zone, "hand");
         ch.count = remaining;
         ch.allow_skip = 1;
         char desc[96];
         snprintf(desc, sizeof(desc),
                  "Select up to %d more card(s) from hand to keep", remaining);
-        strncpy(ch.description, desc, sizeof(ch.description) - 1);
-        strncpy(ch.target_player_id, tgt, sizeof(ch.target_player_id) - 1);
+        rb_choice_set_description(&ch, desc);
+        rb_choice_set_str(&ch.target_player_id, tgt);
         ch.actor = actor;
         ch.route = RB_ROUTE_SELECT_CARDS;
         ch.resume_route = RB_RESUME_KEEP_SHUFFLE;
-        for (int i = 0; i < nav; i++) ch.filtered_indices[i] = available[i];
-        ch.n_filtered_indices = nav;
-        g->queue.pending = ch;
+        rb_i16vec_assign_int(&ch.filtered_indices, available, nav);
+        rb_choice_move(&g->queue.pending, &ch);
         g->queue.has_pending = 1;
         g->queue.state = RB_QUEUE_AWAITING_CHOICE;
 #ifdef RB_PROFILE_TIGHT
@@ -1287,8 +1275,7 @@ void rb_keep_shuffle_answer(GameState *g, int actor, const int *mapped, int n_ma
                        "keep_shuffle_under");
         rb_queue_pause_for_choice(g, &g->queue.pending);
         g->queue.pending.resume_route = RB_RESUME_KEEP_SHUFFLE;
-        strncpy(g->queue.pending.target_player_id, "opponent",
-                sizeof(g->queue.pending.target_player_id) - 1);
+        rb_choice_set_str(&g->queue.pending.target_player_id, "opponent");
         char desc[96];
         snprintf(desc, sizeof(desc), "Select up to %d card(s) to keep", count);
         rb_choice_set_description(&g->queue.pending, desc);
@@ -1430,17 +1417,14 @@ void rb_effect_select_heart_color(GameState *g, int actor, int count,
     rb_emit_choice(g, actor, RB_CHOICE_SELECT_HEART_COLOR, NULL, NULL,
                    count > 0 ? count : 1, 0, "select_heart_color");
     rb_queue_pause_for_choice(g, &g->queue.pending);
-    g->queue.pending.n_heart_options = 0;
-    for (int i = 0; i < nu && i < 8; i++) {
-        strncpy(g->queue.pending.heart_options[i], unique[i],
-                sizeof(g->queue.pending.heart_options[i]) - 1);
-        g->queue.pending.heart_options[i][sizeof(g->queue.pending.heart_options[i]) - 1] = '\0';
-        g->queue.pending.n_heart_options++;
+    rb_strvec_clear(&g->queue.pending.heart_options);
+    for (int i = 0; i < nu; i++) {
+        rb_strvec_push_dup(&g->queue.pending.heart_options, unique[i]);
     }
     if (rb_debug_enabled("RB_MOVE_DEBUG")) {
-        fprintf(stderr, "[HEART_OPTS] n=%d:", g->queue.pending.n_heart_options);
-        for (int i = 0; i < g->queue.pending.n_heart_options; i++)
-            fprintf(stderr, " %s", g->queue.pending.heart_options[i]);
+        fprintf(stderr, "[HEART_OPTS] n=%d:", g->queue.pending.heart_options.n);
+        for (int i = 0; i < g->queue.pending.heart_options.n; i++)
+            fprintf(stderr, " %s", g->queue.pending.heart_options.v[i]);
         fprintf(stderr, "\n");
     }
     rb_resolver_set_resume_eff(g, NULL);
@@ -1473,8 +1457,7 @@ void rb_effect_select_number(GameState *g, int actor, AbilityEffect *e) {
     g->queue.selected_heart_color = (int)rb_parse_heart_color(hc ? hc : "pink");
     char desc[160];
     snprintf(desc, sizeof(desc), "Choose a number: 1..%d, 67", max_cost);
-    strncpy(g->queue.pending.description, desc, sizeof(g->queue.pending.description) - 1);
-    g->queue.pending.description[sizeof(g->queue.pending.description) - 1] = '\0';
+    rb_choice_set_description(&g->queue.pending, desc);
 }
 
 /* ── execute_area_select (mirrors draw.rs::execute_area_select) ──────────────
@@ -1504,15 +1487,16 @@ void rb_effect_area_select(GameState *g, int actor, AbilityEffect *e, int host_c
     int allow = e->is_optional ? 1 : 0;
     rb_emit_choice(g, actor, RB_CHOICE_SELECT_TARGET, NULL, NULL, nv, allow, "area_select");
     rb_queue_pause_for_choice(g, &g->queue.pending);
-    snprintf(g->queue.pending.description, sizeof(g->queue.pending.description),
+    { char desc[128]; snprintf(desc, sizeof(desc),
              "Choose an area: %s", opts);
+      rb_choice_set_description(&g->queue.pending, desc); }
     /* The offered list, in the SAME order choice_store_area_select resolves the
        answer against (choice.c:946-963 / selection.rs:182-193). Without it the
        answer is a bare index and a harness can only guess which area it names. */
-    g->queue.pending.n_filtered_indices = 0;
-    for (int i = 0; i < 3 && g->queue.pending.n_filtered_indices < RB_MAX_ZONE; i++) {
+    rb_i16vec_clear(&g->queue.pending.filtered_indices);
+    for (int i = 0; i < 3; i++) {
         if (host_cid >= 0 && g->p[actor].stage[i] == host_cid) continue;
-        g->queue.pending.filtered_indices[g->queue.pending.n_filtered_indices++] = i;
+        rb_i16vec_push(&g->queue.pending.filtered_indices, i);
     }
 }
 
@@ -1551,17 +1535,14 @@ int rb_resolve_gain_heart_color(GameState *g, int actor, AbilityEffect *e,
     rb_emit_choice(g, actor, RB_CHOICE_SELECT_HEART_COLOR, NULL, NULL,
                    count > 0 ? count : 1, 0, "select_heart_color");
     rb_queue_pause_for_choice(g, &g->queue.pending);
-    g->queue.pending.n_heart_options = 0;
-    for (int i = 0; i < nu && i < 8; i++) {
-        strncpy(g->queue.pending.heart_options[i], unique[i],
-                sizeof(g->queue.pending.heart_options[i]) - 1);
-        g->queue.pending.heart_options[i][sizeof(g->queue.pending.heart_options[i]) - 1] = '\0';
-        g->queue.pending.n_heart_options++;
+    rb_strvec_clear(&g->queue.pending.heart_options);
+    for (int i = 0; i < nu; i++) {
+        rb_strvec_push_dup(&g->queue.pending.heart_options, unique[i]);
     }
     if (rb_debug_enabled("RB_MOVE_DEBUG")) {
-        fprintf(stderr, "[HEART_OPTS] n=%d:", g->queue.pending.n_heart_options);
-        for (int i = 0; i < g->queue.pending.n_heart_options; i++)
-            fprintf(stderr, " %s", g->queue.pending.heart_options[i]);
+        fprintf(stderr, "[HEART_OPTS] n=%d:", g->queue.pending.heart_options.n);
+        for (int i = 0; i < g->queue.pending.heart_options.n; i++)
+            fprintf(stderr, " %s", g->queue.pending.heart_options.v[i]);
         fprintf(stderr, "\n");
     }
     rb_resolver_set_resume_eff(g, NULL);

@@ -11,7 +11,7 @@
    ordinal in ch->target's offered position CSV (turn/actions/mod.rs:1443).
    Lives ONCE here instead of being duplicated in harnesses/trace_replay.c. */
 static int rb_choice_position_slot_to_ordinal(const RbChoice *ch, int global_slot) {
-    if (!ch || global_slot < 0 || global_slot > 2 || !ch->target[0]) return global_slot;
+    if (!ch || global_slot < 0 || global_slot > 2 || !ch->target || !ch->target[0]) return global_slot;
     const char *want = global_slot == 0 ? "left" : (global_slot == 1 ? "center" : "right");
     const char *p = ch->target;
     for (int k = 0; p && *p; k++) {
@@ -62,8 +62,8 @@ void rb_build_choice_result(const RbChoice *ch, int has_card_id, int card_id,
         int opt = has_card_id ? card_id
                               : (n_clamped > 0 ? indices[0] : -1);
         int zone_idx = opt;
-        if (opt >= 0 && opt < ch->n_filtered_indices)
-            zone_idx = ch->filtered_indices[opt];
+        if (opt >= 0 && opt < ch->filtered_indices.n)
+            zone_idx = ch->filtered_indices.v[opt];
         out->kind = RB_CR_LIVE_SUCCESS;
         out->live_success_card_index = zone_idx;
         return;
@@ -139,7 +139,7 @@ static int rb_dispatch_choice_result(GameState *g, const RbChoice *ch,
     }
     /* Arm 2: (SelectTarget { target: Order, allow_skip: false }, Skip) */
     if (v == RB_CHOICE_VAR_SELECT_TARGET && !ch->allow_skip &&
-        rb_select_target_kind_from_str(ch->target) == RB_STK_ORDER &&
+        rb_select_target_kind_from_str(rb_cstr(ch->target)) == RB_STK_ORDER &&
         cr->kind == RB_CR_SKIP) {
         return rb_resume_with_choice(g, -1);
     }
@@ -232,7 +232,7 @@ void rb_emit_choice(GameState *g, int actor, RbChoiceKind kind,
     }
     if (g->queue.state == RB_QUEUE_AWAITING_CHOICE && !g->queue.has_pending)
         g->queue.state = RB_QUEUE_IDLE;
-    memset(&g->queue.pending, 0, sizeof(g->queue.pending));
+    rb_choice_free(&g->queue.pending);
     /* RbChoice.actor is the C carrier of Rust's choice owner (the seat that
        answers this prompt; Choice::{SelectAutoAbility,SelectLiveSuccess}
        player_id and the entry's choice_player_id in queue.rs). Set it here for
@@ -242,8 +242,8 @@ void rb_emit_choice(GameState *g, int actor, RbChoiceKind kind,
     g->queue.pending.actor = actor;
     rb_choice_set_discard_order_any(g, 0);
     g->queue.pending.kind = kind;
-    if (zone) strncpy(g->queue.pending.zone, zone, sizeof(g->queue.pending.zone)-1);
-    if (card_type) strncpy(g->queue.pending.card_type, card_type, sizeof(g->queue.pending.card_type)-1);
+    rb_choice_set_str(&g->queue.pending.zone, zone);
+    rb_choice_set_str(&g->queue.pending.card_type, card_type);
     /* Rust's Choice::SelectCard carries the EXACT count: 0 WITH allow_skip is
        the any_number shape (select_card.rs:527 `ctx.count == 0 && ctx.allow_skip`),
        not "one". Flooring to 1 made every `is_any_number` arm in the answer path
@@ -258,7 +258,7 @@ void rb_emit_choice(GameState *g, int actor, RbChoiceKind kind,
        0-inclusive range, which is the shape allow_skip + count 0 stands for. */
     g->queue.pending.count = count > 0 ? count : 0;
     g->queue.pending.allow_skip = allow_skip;
-    if (target) strncpy(g->queue.pending.target, target, sizeof(g->queue.pending.target)-1);
+    rb_choice_set_str(&g->queue.pending.target, target);
     g->queue.pending.variant = (uint8_t)rb_choice_variant(&g->queue.pending);
     g->queue.has_pending = 1;
     rb_resolver_set_deferred_eff(g, NULL);
@@ -289,11 +289,13 @@ void rb_emit_choice(GameState *g, int actor, RbChoiceKind kind,
        by pause_for_choice; there is no queue.actor relay to restore. */
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
 #ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_COPY(RbChoice, ch_heap, &g->queue.pending);
+        RB_TIGHT_HEAP_CHOICE_COPY(ch_heap, &g->queue.pending);
+        if (!ch_heap) return;
         ch_heap->actor = actor;
         rb_queue_pause_for_choice(g, ch_heap);
 #else
-        RbChoice ch = g->queue.pending;
+        RbChoice ch __attribute__((cleanup(rb_choice_cleanup))) = {0};
+        rb_choice_copy(&ch, &g->queue.pending);
         ch.actor = actor;  /* ensure actor is set for queue entry routing */
         rb_queue_pause_for_choice(g, &ch);
 #endif
@@ -301,8 +303,8 @@ void rb_emit_choice(GameState *g, int actor, RbChoiceKind kind,
     g->queue.state = RB_QUEUE_AWAITING_CHOICE;   /* QueueState FSM (engine/src/ability/queue.rs) */
     if (rb_debug_enabled("RB_CHOICE_DEBUG") && rb_debug_enabled("RB_MOVE_DEBUG")) {
         fprintf(stderr, "[EMIT_CHOICE] kind=%d zone='%s' ct='%s' target='%s' count=%d nf=%d actor=%d\n",
-                (int)g->queue.pending.kind, g->queue.pending.zone,
-                g->queue.pending.card_type, g->queue.pending.target,
-                g->queue.pending.count, g->queue.pending.n_filtered_indices, actor);
+                (int)g->queue.pending.kind, rb_cstr(g->queue.pending.zone),
+                rb_cstr(g->queue.pending.card_type), rb_cstr(g->queue.pending.target),
+                g->queue.pending.count, g->queue.pending.filtered_indices.n, actor);
     }
 }

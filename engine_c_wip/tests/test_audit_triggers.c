@@ -1041,7 +1041,7 @@ static void test_a7_reveal_cost_values(void)
          * closed), so the row is re-pointed at the ANSWER-SIDE rejection, as
          * its own comment required. */
         { const RbChoice *pc = rb_get_pending_choice(&tg.state);
-          CHECK_EQ(pc ? pc->n_cost_values : -1, 2,
+          CHECK_EQ(pc ? pc->cost_values.n : -1, 2,
                    "the prompt carries the two printed cost values [10,20]"); }
         int revealed_before = tg.state.n_revealed;
         int cheap_idx = -1;

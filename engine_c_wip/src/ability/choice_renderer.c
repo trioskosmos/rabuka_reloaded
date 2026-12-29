@@ -1839,13 +1839,13 @@ int rb_rend_items_from_choice(RbRendItems *it, const RbChoice *ch,
         /* Rule 2.1.1.4: a heart-colour choice offers pink, red, yellow,
            green, blue and purple -- never orange. The options are the
            caller's; this layer only displays them. */
-        int nh = ch->n_heart_options;
+        int nh = ch->heart_options.n;
         if (nh < 0) nh = 0;
         if (nh > max_items) nh = max_items;
         if (nh <= 0) return -1;
         if (!rb_rend_items_alloc(it, nh)) return -1;
         for (i = 0; i < nh; i++) {
-            it->items[i]    = rb_rend_strdup(ch->heart_options[i]);
+            it->items[i]    = rb_rend_strdup(ch->heart_options.v[i]);
             it->card_nos[i] = rb_rend_empty_string();
             it->dimmed[i]   = 0;
             it->card_ids[i] = -1;
@@ -1857,14 +1857,14 @@ int rb_rend_items_from_choice(RbRendItems *it, const RbChoice *ch,
     /* Rule 9.6.3: the target list is the caller's already-made filter
        decision (filtered_indices); Rule 4.1.1 makes the zone a per-player
        zone of the choice's actor. */
-    if (ch->kind != RB_CHOICE_SELECT_CARD || !gs || !ch->zone[0]) return -1;
+    if (ch->kind != RB_CHOICE_SELECT_CARD || !gs || !ch->zone || !ch->zone[0]) return -1;
     n_zone = rb_zone_cards(gs, ch->actor, ch->zone, ids, RB_MAX_ZONE);
     if (n_zone <= 0) return -1;
     if (!rb_rend_items_alloc(it, n_zone)) return -1;
 
-    if (ch->n_filtered_indices > 0) {
-        for (i = 0; i < ch->n_filtered_indices && n < max_items; i++) {
-            int k = ch->filtered_indices[i];
+    if (ch->filtered_indices.n > 0) {
+        for (i = 0; i < ch->filtered_indices.n && n < max_items; i++) {
+            int k = ch->filtered_indices.v[i];
             if (k < 0 || k >= n_zone) continue;
             it->card_ids[n] = ids[k];
             n++;
@@ -1905,7 +1905,7 @@ int rb_rend_render_choice(RbRendText *text, const RbChoice *ch,
     if (n < 0) return -2;
     sel = rb_rend_render_card_choice_grid_ex(
               rb_rend_text_ui(text), rb_rend_text_ext(text), gs,
-              ch->description, rb_rend_items(&it), n,
+              rb_cstr(ch->description), rb_rend_items(&it), n,
               rb_rend_card_nos(&it), n,
               ch->allow_skip, it.dimmed, n);
     rb_rend_items_free(&it);

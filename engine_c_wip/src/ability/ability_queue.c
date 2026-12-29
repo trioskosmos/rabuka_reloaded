@@ -221,6 +221,7 @@ void rb_queue_clear(RbAbilityQueue *q) {
     for (int i = 0; i < RB_QUEUE_DEPTH; i++) {
         rb_queue_entry_release(&q->entries[i]);
     }
+    rb_choice_free(&q->pending);
     /* TOMBSTONE 2026-12-23 (RAM audit): has_pending_reprompt_choice and
        pending_reprompt_choice were deleted from RbAbilityQueue -- they were
        only zeroed here, immediately before the memset below. The live reprompt
@@ -587,11 +588,11 @@ static int queue_route_targets_opponent(const RbQueueEntry *e) {
 static int choice_routes_to_opponent(const RbChoice *ch) {
     if (!ch) return 0;
     if (ch->kind == RB_CHOICE_SELECT_CARD)
-        return strcmp(ch->target_player_id, "opponent") == 0;
+        return strcmp(rb_cstr(ch->target_player_id), "opponent") == 0;
     if (ch->kind == RB_CHOICE_SELECT_TARGET)
-        return strcmp(ch->target, "position|destination") == 0;
+        return strcmp(rb_cstr(ch->target), "position|destination") == 0;
     if (ch->kind == RB_CHOICE_SELECT_POSITION)
-        return strcmp(ch->target_player_id, "opponent") == 0;
+        return strcmp(rb_cstr(ch->target_player_id), "opponent") == 0;
     return 0;
 }
 
@@ -894,7 +895,7 @@ void rb_queue_pause_for_choice(GameState *g, const RbChoice *choice) {
                the entry owner. Only without a picker does `targets_opponent`
                decide. */
             int is_opp;
-            if (choice->picker[0])
+            if (choice->picker && choice->picker[0])
                 is_opp = !strcmp(choice->picker, "opponent");
             else
                 is_opp = choice_routes_to_opponent(choice) &&
@@ -904,7 +905,7 @@ void rb_queue_pause_for_choice(GameState *g, const RbChoice *choice) {
                         "[PAUSE_SEAT] cur=%d n=%d pid='%s' cpid='%s' is_opp=%d kind=%d "
                         "choice_tgt='%s' choice_tpid='%s' spawn='%s'\n",
                         cur, g->queue.n_entries, e->player_id, e->choice_player_id, is_opp,
-                        (int)choice->kind, choice->target, choice->target_player_id,
+                        (int)choice->kind, rb_cstr(choice->target), rb_cstr(choice->target_player_id),
                         e->spawn_target);
             if (is_opp) {
                 snprintf(e->choice_player_id, sizeof(e->choice_player_id),
@@ -917,7 +918,7 @@ void rb_queue_pause_for_choice(GameState *g, const RbChoice *choice) {
             }
         }
 
-        g->queue.pending = *choice;
+        rb_choice_copy(&g->queue.pending, choice);
         g->queue.has_pending = 1;
         /* The answerer rides on Choice.actor (copied above), which every
            emitter stamps; there is no queue.actor relay. */
@@ -932,7 +933,7 @@ void rb_queue_pause_for_choice(GameState *g, const RbChoice *choice) {
        empty player_id Rust gives it — this dummy exists to hold the choice, and
        nothing routes on its owner. */
     if (queue_mint_dummy_entry(g, NULL)) {
-        g->queue.pending = *choice;
+        rb_choice_copy(&g->queue.pending, choice);
         g->queue.has_pending = 1;
         if (g->queue.pending.actor != 0 && g->queue.pending.actor != 1)
             g->queue.pending.actor = g->active;
@@ -965,7 +966,7 @@ void rb_queue_pause_for_choice(GameState *g, const RbChoice *choice) {
 void rb_queue_pause_for_auto_ability_choice(GameState *g, const RbChoice *choice) {
     if (!g || !choice) return;
     rb_resolver_set_snapshot_requested(g, 1);
-    g->queue.pending = *choice;
+    rb_choice_copy(&g->queue.pending, choice);
     g->queue.has_pending = 1;
     g->queue.auto_ability = 1;
     /* Rule 9.5.3.2 / queue.rs:783-786 `pause_for_auto_ability_choice`: Rust

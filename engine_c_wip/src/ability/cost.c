@@ -734,8 +734,8 @@ static void emit_pay_skip_gate(GameState *g, int actor, const AbilityEffect *e,
     rb_emit_choice(g, actor, RB_CHOICE_SELECT_TARGET, NULL, NULL, 1, optional,
                    "pay_optional_cost:skip");
     RbChoice *pending = &g->queue.pending;
-    if (pending->description[0] == '\0')
-        strncpy(pending->description, description, sizeof(pending->description) - 1);
+    if (!pending->description || pending->description[0] == '\0')
+        rb_choice_set_description(pending, description);
     pending->route = r;
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
         int amount = (e && rb_effect_action_type(e) == RB_ACTION_PAY_ENERGY)
@@ -777,13 +777,14 @@ static void cost_publish_pending(GameState *g, int actor) {
     g->queue.pending.actor = actor;
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
 #ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_COPY(RbChoice, ch_heap, &g->queue.pending);
+        RB_TIGHT_HEAP_CHOICE_COPY(ch_heap, &g->queue.pending);
         if (ch_heap) {
             ch_heap->actor = actor;
             rb_queue_pause_for_choice(g, ch_heap);
         }
 #else
-        RbChoice ch = g->queue.pending;
+        RbChoice ch __attribute__((cleanup(rb_choice_cleanup))) = {0};
+        rb_choice_copy(&ch, &g->queue.pending);
         ch.actor = actor;
         rb_queue_pause_for_choice(g, &ch);
 #endif
@@ -1404,23 +1405,24 @@ static int offer_same_unit_cost(GameState *g, int actor, const AbilityEffect *co
     }
     int is_optional = optional && !is_activation;
     RbChoice *pending = &g->queue.pending;
-    memset(pending, 0, sizeof(*pending));
+    rb_choice_free(pending);
     pending->kind = RB_CHOICE_SELECT_CARD;
-    strncpy(pending->zone, "hand", sizeof(pending->zone) - 1);
+    rb_choice_set_str(&pending->zone, "hand");
     pending->count = 1;
     pending->allow_skip = is_optional;
     pending->route = RB_ROUTE_SELECT_CARDS;
-    snprintf(pending->description, sizeof(pending->description),
+    { char descbuf[256]; snprintf(descbuf, sizeof descbuf,
              "Select 1 card (need %d with the same unit name)", count);
-    snprintf(pending->description_ja, sizeof(pending->description_ja),
+      rb_choice_set_description(pending, descbuf); }
+    { char descbuf[256]; snprintf(descbuf, sizeof descbuf,
              "同名ユニットが%d枚必要なカードを1枚選択", count);
+      rb_choice_set_description_ja(pending, descbuf); }
     if (card_type && *card_type)
-        strncpy(pending->card_type, card_type, sizeof(pending->card_type) - 1);
-    snprintf(pending->target_player_id, sizeof(pending->target_player_id),
-             "p%d", tpl + 1);
-    for (int i = 0; i < n_eligible && i < RB_MAX_ZONE; i++)
-        pending->filtered_indices[i] = eligible[i];
-    pending->n_filtered_indices = n_eligible;
+        rb_choice_set_str(&pending->card_type, card_type);
+    { char tpidbuf[16]; snprintf(tpidbuf, sizeof tpidbuf, "p%d", tpl + 1);
+      rb_choice_set_str(&pending->target_player_id, tpidbuf); }
+    { int n_el = n_eligible > RB_MAX_ZONE ? RB_MAX_ZONE : n_eligible;
+      rb_i16vec_assign_int(&pending->filtered_indices, eligible, n_el); }
     g->queue.has_pending = 1;
     cost_publish_pending(g, actor);
     return 1;
@@ -1754,10 +1756,11 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
             return cost_auto_decline(g);
         }
         RbChoice *pending = &g->queue.pending;
-        memset(pending, 0, sizeof(*pending));
+        rb_choice_free(pending);
         pending->kind = RB_CHOICE_SELECT_TARGET;
-        snprintf(pending->description, sizeof(pending->description),
+        { char descbuf[256]; snprintf(descbuf, sizeof descbuf,
                  "Discard entire hand (%d cards)?", hand_len);
+          rb_choice_set_description(pending, descbuf); }
         /* W2b. This prompt IS Rust's `Choice::SelectTarget { target:
            "pay_cost_all:discard_all" }` (cost/handlers.rs:378-388) and the target IS
            the routing key: choice.rs:2816-2818 dispatches on
@@ -1772,8 +1775,7 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
            land with them or the routing fix stays inert.
            `pending` was memset two lines above, so this writes into a known-empty
            64-byte field; `sizeof(pending->target)` is the correct bound. */
-        snprintf(pending->target, sizeof(pending->target), "%s",
-                 "pay_cost_all:discard_all");
+        rb_choice_set_str(&pending->target, "pay_cost_all:discard_all");
         pending->allow_skip = is_optional;
         pending->route = RB_ROUTE_OPTIONAL_COST;
         g->queue.has_pending = 1;
@@ -1961,9 +1963,9 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
                      is_optional ? "（スキップ可）" : "");
 
         RbChoice *pending = &g->queue.pending;
-        memset(pending, 0, sizeof(*pending));
+        rb_choice_free(pending);
         pending->kind = RB_CHOICE_SELECT_CARD;
-        strncpy(pending->zone, "hand", sizeof(pending->zone) - 1);
+        rb_choice_set_str(&pending->zone, "hand");
         pending->count = effective_count;
         pending->allow_skip = is_optional;
         /* The answer re-asks while moved < the cost's count
@@ -1984,13 +1986,13 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
            answer indices map to the wrong hand card when non-matching cards
            preceded a match. The is_same_group_name arm below is the sole
            publisher, exactly as in Rust. */
-        strncpy(pending->description, desc, sizeof(pending->description) - 1);
+        rb_choice_set_description(pending, desc);
         /* handlers.rs:614-626 builds the JA prompt from the SAME
            cost_filter_desc_ja whose twin this file previously lacked, and
            attaches it with `.description_ja(Some(..))`. */
-        strncpy(pending->description_ja, desc_ja, sizeof(pending->description_ja) - 1);
+        rb_choice_set_description_ja(pending, desc_ja);
         if (card_type && *card_type)
-            strncpy(pending->card_type, card_type, sizeof(pending->card_type) - 1);
+            rb_choice_set_str(&pending->card_type, card_type);
         /* handlers.rs:1134-1138 + :1170 -- a same_group_name cost carries its
            matched hand positions as the prompt's filtered_indices
            (`.filtered_indices(if is_same_group_name { Some(matching_indices) }
@@ -1998,13 +2000,12 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
            list the prompt's index space was the RAW hand, so every card in
            hand was selectable and the answer could name an ineligible one. */
         if (is_same_group_name) {
-            for (int i = 0; i < n_matching && i < RB_MAX_ZONE; i++)
-                pending->filtered_indices[i] = matching_indices[i];
-            pending->n_filtered_indices = n_matching;
+            int n_m = n_matching > RB_MAX_ZONE ? RB_MAX_ZONE : n_matching;
+            rb_i16vec_assign_int(&pending->filtered_indices, matching_indices, n_m);
         }
         const char *group_names_cost = rbe_group_names_str(cost);
         if (group_names_cost && *group_names_cost)
-            strncpy(pending->filter_group, group_names_cost, sizeof(pending->filter_group) - 1);
+            rb_choice_set_str(&pending->filter_group, group_names_cost);
         /* handlers.rs:596-613 hands the cost's own filter to the choice. The
            C prompt carried only card_type + group_names, so the answer side
            (choice.c rb_resolver_handle_select_card →
@@ -2018,7 +2019,7 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
                 const char *op = rbe_cost_limit_operator_str(cost);
                 if (!op) op = rbe_operation_str(cost);
                 if (op && *op)
-                    strncpy(pending->cost_limit_op, op, sizeof(pending->cost_limit_op) - 1);
+                    rb_choice_set_str(&pending->cost_limit_op, op);
             }
             const char *chars = rbe_characters_str(cost);
             if (chars && *chars) {
@@ -2031,15 +2032,13 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
                 strncpy(cbuf, chars, 256 - 1);
                 cbuf[256 - 1] = '\0';
                 char *tok = strtok(cbuf, ",");
-                while (tok && pending->n_characters < 16) {
-                    strncpy(pending->characters[pending->n_characters], tok,
-                            sizeof(pending->characters[0]) - 1);
-                    pending->n_characters++;
+                while (tok) {
+                    rb_strvec_push_dup(&pending->characters, tok);
                     tok = strtok(NULL, ",");
                 }
             }
-            snprintf(pending->target_player_id, sizeof(pending->target_player_id),
-                     "p%d", tpl + 1);
+            { char tpidbuf[16]; snprintf(tpidbuf, sizeof tpidbuf, "p%d", tpl + 1);
+              rb_choice_set_str(&pending->target_player_id, tpidbuf); }
         }
         g->queue.has_pending = 1;
         g->queue.pending.route = RB_ROUTE_SELECT_CARDS;
@@ -2179,17 +2178,17 @@ static int pay_cost_change_state(GameState *g, int actor, const AbilityEffect *c
                  "ウェイトにするステージメンバーを%d体選択", count);
 
         RbChoice *pending = &g->queue.pending;
-        memset(pending, 0, sizeof(*pending));
+        rb_choice_free(pending);
         pending->kind = RB_CHOICE_SELECT_CARD;
-        strncpy(pending->zone, "stage", sizeof(pending->zone) - 1);
+        rb_choice_set_str(&pending->zone, "stage");
         pending->count = count;
         pending->allow_skip = 0;
         pending->route = RB_ROUTE_SELECT_CARDS;
-        strncpy(pending->description, desc, sizeof(pending->description) - 1);
+        rb_choice_set_description(pending, desc);
         if (card_type && *card_type)
-            strncpy(pending->card_type, card_type, sizeof(pending->card_type) - 1);
+            rb_choice_set_str(&pending->card_type, card_type);
         if (group_names && *group_names)
-            strncpy(pending->filter_group, group_names, sizeof(pending->filter_group) - 1);
+            rb_choice_set_str(&pending->filter_group, group_names);
         g->queue.has_pending = 1;
         g->cost_tx.stage_select_intent = 1;
     }
@@ -2345,21 +2344,17 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
         }
 
         RbChoice *pending = &g->queue.pending;
-        memset(pending, 0, sizeof(*pending));
+        rb_choice_free(pending);
         pending->kind = RB_CHOICE_SELECT_TARGET;
-        strncpy(pending->target, "choice_condition", sizeof(pending->target) - 1);
-        strncpy(pending->description, desc, sizeof(pending->description) - 1);
+        rb_choice_set_str(&pending->target, "choice_condition");
+        rb_choice_set_description(pending, desc);
         /* The option TEXTS ride the generic string-option slot (the same one
            or_card_types uses), because the pending-choice action generator
            (game_setup.rs:1250-1541 choice_option_actions) offers one row per
            option and the C has nowhere else to keep them. Rust keeps them in
            Choice::SelectTarget.options. */
-        pending->n_heart_options = 0;
-        for (int i = 0; i < n_opts && i < 8; i++) {
-            strncpy(pending->heart_options[i], opts[i],
-                    sizeof(pending->heart_options[i]) - 1);
-            pending->n_heart_options++;
-        }
+        for (int i = 0; i < n_opts; i++)
+            rb_strvec_push_dup(&pending->heart_options, opts[i]);
         pending->allow_skip = 0;
         pending->route = RB_ROUTE_CHOICE_COST;
         g->queue.has_pending = 1;
@@ -2410,26 +2405,27 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
                 return cost_auto_decline(g);
             }
             RbChoice *pending = &g->queue.pending;
-            memset(pending, 0, sizeof(*pending));
+            rb_choice_free(pending);
             pending->kind = RB_CHOICE_SELECT_CARD;
-            strncpy(pending->zone, "energy", sizeof(pending->zone) - 1);
+            rb_choice_set_str(&pending->zone, "energy");
             pending->count = 0;
             pending->allow_skip = 1;
             pending->route = RB_ROUTE_OPTIONAL_COST;
             /* handlers.rs:1781,1796 — util::active_energy_indices(player) is
                the active prefix 0..active_count; waited tail is never offerable. */
             if (active_count > RB_MAX_ZONE) active_count = RB_MAX_ZONE;
+            rb_i16vec_reserve(&pending->filtered_indices, active_count);
             for (int i = 0; i < active_count; i++)
-                pending->filtered_indices[i] = (int16_t)i;
-            pending->n_filtered_indices = active_count;
+                rb_i16vec_push(&pending->filtered_indices, i);
             char desc[128];
             snprintf(desc, sizeof(desc),
                      "Select energy card to pay (active: %d). Skip when done",
                      active_count);
-        strncpy(pending->description, desc, sizeof(pending->description) - 1);
-        /* handlers.rs:1133-1136 attaches this arm's JA prompt. */
-        snprintf(pending->description_ja, sizeof(pending->description_ja),
-                 "エネルギーカードを選択（アクティブ: %d）完了でスキップ", active_count);
+            rb_choice_set_description(pending, desc);
+            /* handlers.rs:1133-1136 attaches this arm's JA prompt. */
+            { char jbuf[256]; snprintf(jbuf, sizeof jbuf,
+                     "エネルギーカードを選択（アクティブ: %d）完了でスキップ", active_count);
+              rb_choice_set_description_ja(pending, jbuf); }
             g->queue.has_pending = 1;
             g->queue.pending.route = RB_ROUTE_OPTIONAL_COST;
             g->cost_tx.pending_energy_payment = 0;
@@ -2624,9 +2620,9 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
         }
 
         RbChoice *pending = &g->queue.pending;
-        memset(pending, 0, sizeof(*pending));
+        rb_choice_free(pending);
         pending->kind = RB_CHOICE_SELECT_CARD;
-        strncpy(pending->zone, source, sizeof(pending->zone) - 1);
+        rb_choice_set_str(&pending->zone, source);
         pending->count = has_explicit_count ? explicit_count : 0;
         pending->allow_skip = 1;
         pending->route = RB_ROUTE_SELECT_CARDS;
@@ -2641,19 +2637,18 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
            the one that rejects cards outside those values; route those there
            by leaving is_reveal clear. */
         pending->is_reveal = ((!optional || g->queue.n_entries > 0) && nvals == 0) ? 1 : 0;
-        snprintf(pending->target_player_id, sizeof(pending->target_player_id), "%s", target);
-        strncpy(pending->description, "Select cards to reveal from hand",
-                sizeof(pending->description) - 1);
+        rb_choice_set_str(&pending->target_player_id, target);
+        rb_choice_set_description(pending, "Select cards to reveal from hand");
         if (card_type && *card_type)
-            strncpy(pending->card_type, card_type, sizeof(pending->card_type) - 1);
+            rb_choice_set_str(&pending->card_type, card_type);
         const char *group_names_cost = rbe_group_names_str(cost);
         if (group_names_cost && *group_names_cost)
-            strncpy(pending->filter_group, group_names_cost, sizeof(pending->filter_group) - 1);
+            rb_choice_set_str(&pending->filter_group, group_names_cost);
         /* handlers.rs:1306 -- the printed 「コスト10か20」 values ride the choice
            so the answer side can reject anything else. */
-        pending->n_cost_values = 0;
-        for (int i = 0; i < nvals && pending->n_cost_values < 16; i++)
-            pending->cost_values[pending->n_cost_values++] = vals[i];
+        rb_i16vec_clear(&pending->cost_values);
+        for (int i = 0; i < nvals; i++)
+            rb_i16vec_push(&pending->cost_values, vals[i]);
         g->queue.has_pending = 1;
         cost_publish_pending(g, actor);
         return 1;
@@ -3088,25 +3083,25 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
                 } else {
                     /* handlers.rs:1548-1574 — ask which member(s) to wait. */
                     RbChoice *pending = &g->queue.pending;
-                    memset(pending, 0, sizeof(*pending));
+                    rb_choice_free(pending);
                     pending->kind = RB_CHOICE_SELECT_CARD;
-                    strncpy(pending->zone, "stage", sizeof(pending->zone) - 1);
+                    rb_choice_set_str(&pending->zone, "stage");
                     pending->count = ccount;
                     pending->allow_skip = 0;
                     pending->route = RB_ROUTE_SELECT_CARDS;
-                    snprintf(pending->description, sizeof(pending->description),
+                    { char descbuf[256]; snprintf(descbuf, sizeof descbuf,
                              "Select %d stage member(s) to %s", ccount, cs_state);
-                    snprintf(pending->description_ja, sizeof(pending->description_ja),
+                      rb_choice_set_description(pending, descbuf); }
+                    { char descbuf[256]; snprintf(descbuf, sizeof descbuf,
                              "ステージのメンバーを%d人を%sにする", ccount,
                              rb_desc_state_verb_ja(cs_state));
+                      rb_choice_set_description_ja(pending, descbuf); }
                     if (c_card_type && *c_card_type)
-                        strncpy(pending->card_type, c_card_type,
-                                sizeof(pending->card_type) - 1);
+                        rb_choice_set_str(&pending->card_type, c_card_type);
                     if (c_groups && *c_groups)
-                        strncpy(pending->filter_group, c_groups,
-                                sizeof(pending->filter_group) - 1);
-                    snprintf(pending->target_player_id,
-                             sizeof(pending->target_player_id), "p%d", tpl + 1);
+                        rb_choice_set_str(&pending->filter_group, c_groups);
+                    { char tpidbuf[16]; snprintf(tpidbuf, sizeof tpidbuf, "p%d", tpl + 1);
+                      rb_choice_set_str(&pending->target_player_id, tpidbuf); }
                     g->queue.has_pending = 1;
                     g->cost_tx.stage_select_intent = 1;
                     cost_publish_pending(g, actor);

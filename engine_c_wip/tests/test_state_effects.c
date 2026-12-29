@@ -126,9 +126,10 @@ static    GameState g;
     snprintf(e.card_type_field, sizeof(e.card_type_field), "energy_card");
     rb_effect_append_extra_borrowed(&e, (char *)"state_change", (char *)"wait");
     rb_effect_energy_state_change(&g, 0, &e);
-    CHECK(g.queue.has_pending && !strcmp(g.queue.pending.target, "energy_state_change"),
+    CHECK(g.queue.has_pending && g.queue.pending.target &&
+              !strcmp(g.queue.pending.target, "energy_state_change"),
           "ambiguous energy deactivation prompts instead of auto-picking");
-    CHECK(g.queue.pending.n_filtered_indices == 2,
+    CHECK(g.queue.pending.filtered_indices.n == 2,
           "energy state prompt exposes only state-matching cards");
     g.n_selected_cards = 0;
     rb_resume_with_choice(&g, 0);

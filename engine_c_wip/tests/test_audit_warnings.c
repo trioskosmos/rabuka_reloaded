@@ -477,7 +477,7 @@ static void row_e(void) {
                  "(got %s)", cases[ci], ch ? "one" : "NONE");
         ck(ch && ch->kind == RB_CHOICE_SELECT_TARGET, "E2", what);
         if (!ch || ch->kind != RB_CHOICE_SELECT_TARGET) continue;
-        ck(!strcmp(ch->target, "pay_cost_all:discard_all"),
+        ck(ch->target && !strcmp(ch->target, "pay_cost_all:discard_all"),
            "E3 pending.target carries Rust's EXACT literal",
            "the routing key is the target; an empty or differently-spelled one "
            "leaves the prompt unanswerable");

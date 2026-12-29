@@ -64,14 +64,14 @@ void rb_resolver_handle_auto_ability_selection(GameState *g, int selected)
        answer (selected < 0) or an option whose entry already completed falls
        through to the first non-completed option, so every round retires at
        least one entry and the prompt cannot repeat forever. */
-    int n_opt = g->queue.pending.n_auto_options;
+    int n_opt = g->queue.pending.auto_option_queue_index.n;
     int target = -1;
     if (selected >= 0 && selected < n_opt)
-        target = g->queue.pending.auto_option_queue_index[selected];
+        target = g->queue.pending.auto_option_queue_index.v[selected];
     if (target < 0 || target >= g->queue.n_entries || g->queue.entries[target].completed) {
         target = -1;
         for (int oi = 0; oi < n_opt; oi++) {
-            int qi = g->queue.pending.auto_option_queue_index[oi];
+            int qi = g->queue.pending.auto_option_queue_index.v[oi];
             if (qi >= 0 && qi < g->queue.n_entries && !g->queue.entries[qi].completed) {
                 target = qi;
                 break;
@@ -87,7 +87,7 @@ void rb_resolver_handle_auto_ability_selection(GameState *g, int selected)
         return;
     }
     char player_id[32];
-    snprintf(player_id, sizeof player_id, "%s", g->queue.pending.target_player_id);
+    snprintf(player_id, sizeof player_id, "%s", rb_cstr(g->queue.pending.target_player_id));
     /* turn/actions/mod.rs:1628-1641 `promote_entry_by_abs(queue_index)`: Rust
        removes the chosen entry and re-inserts it at position 0, shifting the
        preceding entries down (queue.rs:933-943). The C used a plain swap of
@@ -308,13 +308,13 @@ int choice_card_matches_group_csv(int card_id, const char *group_csv)
 int choice_prompt_cost_limit(const RbChoice *ch)
 {
     if (!ch) return -1;
-    if (ch->cost_limit > 0 || ch->cost_limit_op[0]) return ch->cost_limit;
+    if (ch->cost_limit > 0 || (ch->cost_limit_op && ch->cost_limit_op[0])) return ch->cost_limit;
     return -1;
 }
 int choice_prompt_cost_total(const RbChoice *ch)
 {
     if (!ch) return -1;
-    if (ch->cost_total > 0 || ch->cost_total_op[0]) return ch->cost_total;
+    if (ch->cost_total > 0 || (ch->cost_total_op && ch->cost_total_op[0])) return ch->cost_total;
     return -1;
 }
 
@@ -329,8 +329,8 @@ int choice_prompt_cost_total(const RbChoice *ch)
 int choice_characters_arg(const RbChoice *ch, const char **names, int max) {
     int n = 0;
     if (!ch) return 0;
-    for (int i = 0; i < ch->n_characters && n < max; i++)
-        if (ch->characters[i][0]) names[n++] = ch->characters[i];
+    for (int i = 0; i < ch->characters.n && n < max; i++)
+        if (ch->characters.v[i] && ch->characters.v[i][0]) names[n++] = ch->characters.v[i];
     return n;
 }
 

@@ -11,12 +11,12 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
                                       const int *indices, int n_indices)
 {
     if (!self || !g || !ch || !indices || n_indices <= 0) return 0;
-    const char *zone = ch->zone[0] ? ch->zone : "hand";
+    const char *zone = (ch->zone && ch->zone[0]) ? ch->zone : "hand";
     if (strcmp(zone, "hand") != 0) return 0;
     /* Reveal arm (choice.rs:981-991) and the C6 keep-N-shuffle-under phase
        keep their own bookkeeping in the single-index handlers; not ported. */
     if (ch->is_reveal) return 0;
-    if (ch->target[0] && strstr(ch->target, "reveal")) return 0;
+    if (ch->target && ch->target[0] && strstr(ch->target, "reveal")) return 0;
     if (g->keep_shuffle_under_phase > 0) return 0;
 
     int actor = (ch->actor == 0 || ch->actor == 1) ? ch->actor
@@ -43,7 +43,7 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
      * Rule 4.11.2: the hand is a hidden zone -- only its owner may freely
      * inspect it -- so the seat the prompt names is the hand that is read. */
     int pick_pl = actor;
-    if (choice_target_kind(ch->target) == RB_CTK_OPPONENT) pick_pl = actor ^ 1;
+    if (choice_target_kind(rb_cstr(ch->target)) == RB_CTK_OPPONENT) pick_pl = actor ^ 1;
     int n_ids = rb_zone_cards(g, pick_pl, "hand", ids, RB_MAX_ZONE);
     /* ctx.mfi already applied by the caller; drop out-of-range and duplicate
        positions the way Rust's `.get(idx)` / `moved_cards.push` pair does. */
@@ -248,12 +248,12 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
                (choice.rs:1369-1430). */
             const char *ch_chars[16]; int n_ch_chars = choice_characters_arg(ch, ch_chars, 16);
             rb_resolver_execute_selected_cards_from_zone(self, g, "hand", picked, n_picked,
-                ch->card_type[0] ? ch->card_type : NULL, choice_prompt_cost_limit(ch),
-                ch->cost_limit_op[0] ? ch->cost_limit_op : NULL, choice_prompt_cost_total(ch),
-                ch->cost_total_op[0] ? ch->cost_total_op : NULL,
-                ch->filter_group[0] ? ch->filter_group : NULL,
+                (ch->card_type && ch->card_type[0]) ? ch->card_type : NULL, choice_prompt_cost_limit(ch),
+                (ch->cost_limit_op && ch->cost_limit_op[0]) ? ch->cost_limit_op : NULL, choice_prompt_cost_total(ch),
+                (ch->cost_total_op && ch->cost_total_op[0]) ? ch->cost_total_op : NULL,
+                (ch->filter_group && ch->filter_group[0]) ? ch->filter_group : NULL,
                 n_ch_chars ? ch_chars : NULL, n_ch_chars,
-                ch->target_player_id[0] ? ch->target_player_id : NULL);
+                (ch->target_player_id && ch->target_player_id[0]) ? ch->target_player_id : NULL);
             if (rb_has_pending_choice(g)) return 1;   /* a sub-choice took over */
 #ifdef RB_PROFILE_TIGHT
             RB_TIGHT_HEAP_ARRAY(char, en, 96);
@@ -292,12 +292,12 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
                the effect consumes them. */
             const char *ch_chars[16]; int n_ch_chars = choice_characters_arg(ch, ch_chars, 16);
             rb_resolver_execute_selected_cards_from_zone(self, g, "hand", picked, n_picked,
-                ch->card_type[0] ? ch->card_type : NULL, choice_prompt_cost_limit(ch),
-                ch->cost_limit_op[0] ? ch->cost_limit_op : NULL, choice_prompt_cost_total(ch),
-                ch->cost_total_op[0] ? ch->cost_total_op : NULL,
-                ch->filter_group[0] ? ch->filter_group : NULL,
+                (ch->card_type && ch->card_type[0]) ? ch->card_type : NULL, choice_prompt_cost_limit(ch),
+                (ch->cost_limit_op && ch->cost_limit_op[0]) ? ch->cost_limit_op : NULL, choice_prompt_cost_total(ch),
+                (ch->cost_total_op && ch->cost_total_op[0]) ? ch->cost_total_op : NULL,
+                (ch->filter_group && ch->filter_group[0]) ? ch->filter_group : NULL,
                 n_ch_chars ? ch_chars : NULL, n_ch_chars,
-                ch->target_player_id[0] ? ch->target_player_id : NULL);
+                (ch->target_player_id && ch->target_player_id[0]) ? ch->target_player_id : NULL);
             self->n_selected_cards = 0;
         }
     }
@@ -307,7 +307,7 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
             g->queue.entries[cur2].optional_cost_result =
                 (n_picked > 0 || self->n_moved_cards > 0) ? 1 : 0;
             if (n_picked == 0 && count > 0 && self->n_moved_cards == 0) {
-                int is_opp = (ch->target_player_id[0] &&
+                int is_opp = (ch->target_player_id && ch->target_player_id[0] &&
                               strstr(ch->target_player_id, "opponent"));
                 if (!is_opp) rb_queue_take_pending_actions(g);
             }
@@ -368,8 +368,8 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
     if (!self || !g || !ch || !sel || n_sel <= 0) return 0;
     int actor = (ch->actor == 0 || ch->actor == 1) ? ch->actor
                                                    : choice_pending_seat(g, 0);
-    const char *zone = ch->zone[0] ? ch->zone : "hand";
-    const char *target = ch->target[0] ? ch->target : NULL;
+    const char *zone = (ch->zone && ch->zone[0]) ? ch->zone : "hand";
+    const char *target = (ch->target && ch->target[0]) ? ch->target : NULL;
     int cur = g->queue.cur;
     int count = ch->count > 0 ? ch->count : 1;
     int effect_started = (cur >= 0 && cur < RB_QUEUE_DEPTH)
@@ -468,13 +468,13 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
             if (left > 0) {
                 g->queue.pending.count = left;
                 int w = 0;
-                for (int i = 0; i < g->queue.pending.n_filtered_indices; i++) {
+                for (int i = 0; i < g->queue.pending.filtered_indices.n; i++) {
                     int drop = 0;
                     for (int j = 0; j < n_sel; j++)
-                        if (g->queue.pending.filtered_indices[i] == sel[j]) { drop = 1; break; }
-                    if (!drop) g->queue.pending.filtered_indices[w++] = g->queue.pending.filtered_indices[i];
+                        if (g->queue.pending.filtered_indices.v[i] == sel[j]) { drop = 1; break; }
+                    if (!drop) g->queue.pending.filtered_indices.v[w++] = g->queue.pending.filtered_indices.v[i];
                 }
-                g->queue.pending.n_filtered_indices = w;
+                g->queue.pending.filtered_indices.n = w;
                 return 1;
             }
             g->queue.has_pending = 0;
@@ -509,9 +509,13 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
             for (int i = 0; i < n_sel && nb < RB_MAX_ZONE; i++)
                 if (sel[i] >= 0 && sel[i] < en) batch[nb++] = eids[sel[i]];
             if (nb == 0) { rb_resolver_handle_selection_epilogue(self, g); return 1; }
+            int uh[RB_STAGE_SIZE];
+            int nuh = g->queue.pending.under_hosts.n < RB_STAGE_SIZE
+                          ? g->queue.pending.under_hosts.n : RB_STAGE_SIZE;
+            for (int hi = 0; hi < nuh; hi++) uh[hi] = g->queue.pending.under_hosts.v[hi];
             rb_move_handle_energy_zone_selection(g, actor, sel, n_sel, count,
                                                 "under_member", ch->multiple_targets,
-                                                ch->under_hosts, NULL);
+                                                nuh > 0 ? uh : NULL, NULL);
             for (int i = 0; i < nb; i++)
                 if (self->n_moved_cards < RB_MAX_RECENTLY_MOVED)
                     self->moved_cards[self->n_moved_cards++] = batch[i];
@@ -604,12 +608,13 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
            producer that shipped no filtered_indices needs the slot table built
            first -- stage_build_filtered_slots is the C's twin of misc.rs:1408-1411
            filling filtered_indices with slot positions. */
-        int pl = rb_resolve_target_player(g, ch->target_player_id[0] ? ch->target_player_id : "self");
+        int pl = rb_resolve_target_player(g, (ch->target_player_id && ch->target_player_id[0])
+                                                    ? ch->target_player_id : "self");
         if (pl < 0 || pl > 1) pl = actor;
         /* If the producer shipped its own table the caller's ctx.mfi already ran
            it and `sel` holds physical slots; otherwise `sel` still holds answer
            positions that the table built below has to be applied to. */
-        int table_preexisting = (g->queue.pending.n_filtered_indices > 0);
+        int table_preexisting = (g->queue.pending.filtered_indices.n > 0);
         stage_build_filtered_slots(g, pl);
         int cards[RB_STAGE_SIZE];
         int n_cards = 0;
@@ -649,7 +654,7 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
                                 zone dispatch (choice.rs:1091-1093). Decline them
                                 here so the single-index path keeps owning them
                                 byte for byte. */
-        if (ch->target[0] && strstr(ch->target, "under_member")) return 0;
+        if (ch->target && ch->target[0] && strstr(ch->target, "under_member")) return 0;
 
         /* choice.rs:2129-2133 — the whole `cards` vec joins selection.cards. */
         for (int i = 0; i < n_cards; i++) {
@@ -688,7 +693,7 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
             }
         }
         RB_DEBUG_LOG( "[STAGE_SELECT_MULTI] n=%d cards=%d target=%s\n", n_sel, n_cards,
-                ch->target[0] ? ch->target : "(none)");
+                (ch->target && ch->target[0]) ? ch->target : "(none)");
         /* choice.rs:277-286 — this stage pick can be only the FIRST leg of a
            SequentialCost (e.g. Eri PL!-PR-023-PR ab#1's 「メンバー1人を
            ウェイトにし、手札を1枚控え室に置く」). Pay the remaining legs
@@ -801,8 +806,10 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
     int idx = selected ? atoi(selected) : -1;
     idx = map_choice_index(&g->queue.pending, idx);
     int was_skip = (idx < 0);
-    const char *zone = g->queue.pending.zone[0] ? g->queue.pending.zone : "hand";
-    const char *target = g->queue.pending.target[0] ? g->queue.pending.target : NULL;
+    const char *zone = (g->queue.pending.zone && g->queue.pending.zone[0])
+                           ? g->queue.pending.zone : "hand";
+    const char *target = (g->queue.pending.target && g->queue.pending.target[0])
+                             ? g->queue.pending.target : NULL;
     int allow_skip = g->queue.pending.allow_skip;
     int pending_count = g->queue.pending.count > 0 ? g->queue.pending.count : 1;
 
@@ -828,9 +835,9 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         rctx.allow_skip = allow_skip;
         rctx.is_reveal = g->queue.pending.is_reveal;
         rctx.blind = g->queue.pending.blind;
-        if (g->queue.pending.card_type[0])
+        if (g->queue.pending.card_type && g->queue.pending.card_type[0])
             strncpy(rctx.card_type, g->queue.pending.card_type, sizeof(rctx.card_type) - 1);
-        if (g->queue.pending.target_player_id[0])
+        if (g->queue.pending.target_player_id && g->queue.pending.target_player_id[0])
             strncpy(rctx.target_player_id, g->queue.pending.target_player_id,
                     sizeof(rctx.target_player_id) - 1);
         rb_resolver_handle_reveal_selection(self, g, &rctx, selected);
@@ -841,7 +848,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
        entry cost is reachable (the inline activation path), which is what
        `is_cost_reveal` requires (handlers.rs:1289-1314). */
     int is_cost_values_prompt = (!was_skip && !strcmp(zone, "hand") &&
-                                 g->queue.pending.n_cost_values > 0);
+                                 g->queue.pending.cost_values.n > 0);
     if (is_reveal_text || is_cost_reveal || is_cost_values_prompt) {
         /* select_card.rs:668-875 handle_reveal_selection epilogue: reveal the
            picked hand card with Ability provenance, record the cost ledger
@@ -870,15 +877,15 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                    fields survive rb_clear_pending_choice (it only clears the
                    has_pending flag for a non-conditional prompt), so re-offer
                    the SAME choice instead of revealing. */
-                if (g->queue.pending.n_cost_values > 0) {
+                if (g->queue.pending.cost_values.n > 0) {
                     Card cc; int face = -1;
                     if (rb_decode_card_by_index((uint32_t)cid, &cc)) {
                         face = cc.cost ? (int)cc.cost : rb_card_get_score(&cc);
                         rb_free_card(&cc);
                     }
                     int ok = 0;
-                    for (int v = 0; v < g->queue.pending.n_cost_values; v++)
-                        if (face == g->queue.pending.cost_values[v]) { ok = 1; break; }
+                    for (int v = 0; v < g->queue.pending.cost_values.n; v++)
+                        if (face == g->queue.pending.cost_values.v[v]) { ok = 1; break; }
                     if (!ok) {
                         RB_DEBUG_LOG( "[COST_VALUES_REJECT] cid=%d face=%d\n", cid, face);
                         g->queue.has_pending = 1;
@@ -886,7 +893,8 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                         return 1;
                     }
                 }
-                const char *raw_target = g->queue.pending.target_player_id[0]
+                const char *raw_target = (g->queue.pending.target_player_id &&
+                                          g->queue.pending.target_player_id[0])
                                              ? g->queue.pending.target_player_id
                                              : (target ? target : "self");
                 int owner = rb_resolve_target_player(g, raw_target);
@@ -1068,7 +1076,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                     g->queue.entries[cur].optional_cost_result = 0;
                 }
             }
-            self->pending_choice = (RbChoice){0};
+            rb_choice_free(&self->pending_choice);
             same_unit_paid_reset(g);
             return rb_resolver_clear_choice_state_and_resume(self);
         }
@@ -1114,14 +1122,14 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
 #endif
                     int n_hand = rb_zone_cards(g, actor, "hand", hand_ids, RB_MAX_ZONE);
                     int n_same = 0;
-                    int had_filter = (g->queue.pending.n_filtered_indices > 0);
+                    int had_filter = (g->queue.pending.filtered_indices.n > 0);
                     for (int i = 0; i < n_hand && n_same < RB_MAX_ZONE; i++) {
                         const char *u = rb_card_unit_name(hand_ids[i]);
                         if (!unit_name || !u || strcmp(u, unit_name) != 0) continue;
                         if (had_filter) {
                             int keep = 0;
-                            for (int k = 0; k < g->queue.pending.n_filtered_indices; k++)
-                                if (g->queue.pending.filtered_indices[k] == i) { keep = 1; break; }
+                            for (int k = 0; k < g->queue.pending.filtered_indices.n; k++)
+                                if (g->queue.pending.filtered_indices.v[k] == i) { keep = 1; break; }
                             if (!keep) continue;
                         }
                         same_unit_idxs[n_same++] = i;
@@ -1164,7 +1172,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                 for (int i=0;i<self->n_moved_cards;i++) g->mods.last_cost_moved_card_ids[i]=self->moved_cards[i];
                 g->mods.n_last_cost_moved_card_ids=self->n_moved_cards;
                 if (cur>=0) g->queue.entries[cur].cost_paid=1;
-                memset(&g->queue.pending,0,sizeof(g->queue.pending));
+                rb_choice_free(&g->queue.pending);
                 g->queue.has_pending=0;
                 same_unit_paid_reset(g);
                 return rb_resolver_clear_choice_state_and_resume(self);
@@ -1322,7 +1330,8 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         g->queue.pending.route == RB_ROUTE_OPTIONAL_COST;
     if (!strcmp(zone,"energy") && !effect_started && energy_cost_prompt &&
         !(choice_target_kind(target) == RB_CTK_ENERGY_STATE_CHANGE)) {
-        const char *dest = g->queue.pending.target[0] ? g->queue.pending.target : NULL;
+        const char *dest = (g->queue.pending.target && g->queue.pending.target[0])
+                               ? g->queue.pending.target : NULL;
         if (!dest || strcmp(dest,"under_member")!=0) {
             if (!was_skip) {
                 int pay = 1;
@@ -1374,7 +1383,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         }
     }
     /* under_member via stage selection (choice.rs:812-862): MoveCardsPosition context */
-    if (!strcmp(zone,"stage") && g->queue.pending.target[0] && strstr(g->queue.pending.target,"under_member")) {
+    if (!strcmp(zone,"stage") && g->queue.pending.target && g->queue.pending.target[0] && strstr(g->queue.pending.target,"under_member")) {
         /* resume_host is the card to place and the whole context this arm
            reads; the old resume_eff test was a liveness gate that the host
            prompt does not set (it parks only the card), so every answer was
@@ -1418,13 +1427,13 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         RbSelectionContext ctx2; memset(&ctx2,0,sizeof(ctx2));
 #endif
         ctx2.count = pending_count; ctx2.allow_skip = allow_skip; ctx2.is_reveal = g->queue.pending.is_reveal;
-        if (g->queue.pending.card_type[0]) strncpy(ctx2.card_type, g->queue.pending.card_type, sizeof(ctx2.card_type)-1);
-        if (g->queue.pending.filter_group[0]) strncpy(ctx2.group, g->queue.pending.filter_group, sizeof(ctx2.group)-1);
+        if (g->queue.pending.card_type && g->queue.pending.card_type[0]) strncpy(ctx2.card_type, g->queue.pending.card_type, sizeof(ctx2.card_type)-1);
+        if (g->queue.pending.filter_group && g->queue.pending.filter_group[0]) strncpy(ctx2.group, g->queue.pending.filter_group, sizeof(ctx2.group)-1);
         ctx2.cost_limit = g->queue.pending.cost_limit;
-        if (g->queue.pending.cost_limit_op[0]) strncpy(ctx2.cost_limit_op, g->queue.pending.cost_limit_op, sizeof(ctx2.cost_limit_op)-1);
+        if (g->queue.pending.cost_limit_op && g->queue.pending.cost_limit_op[0]) strncpy(ctx2.cost_limit_op, g->queue.pending.cost_limit_op, sizeof(ctx2.cost_limit_op)-1);
         ctx2.cost_total = g->queue.pending.cost_total;
-        if (g->queue.pending.cost_total_op[0]) strncpy(ctx2.cost_total_op, g->queue.pending.cost_total_op, sizeof(ctx2.cost_total_op)-1);
-        if (g->queue.pending.target_player_id[0]) strncpy(ctx2.target_player_id, g->queue.pending.target_player_id, sizeof(ctx2.target_player_id)-1);
+        if (g->queue.pending.cost_total_op && g->queue.pending.cost_total_op[0]) strncpy(ctx2.cost_total_op, g->queue.pending.cost_total_op, sizeof(ctx2.cost_total_op)-1);
+        if (g->queue.pending.target_player_id && g->queue.pending.target_player_id[0]) strncpy(ctx2.target_player_id, g->queue.pending.target_player_id, sizeof(ctx2.target_player_id)-1);
         ctx2.blind = g->queue.pending.blind;
         char idxbuf[32]; snprintf(idxbuf,sizeof(idxbuf),"%d",idx);
         return rb_resolver_handle_hand_selection(self, g, was_skip?NULL:idxbuf);
@@ -1438,7 +1447,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
             int ids[RB_MAX_ZONE];
 #endif
             int n=rb_zone_cards(g, actor,"deck",ids,RB_MAX_ZONE);
-            if(idx>=0 && idx<n){ int cid=ids[idx]; rb_choice_send_to_dst(g, actor,cid, g->queue.pending.target[0]?g->queue.pending.target:"hand"); if(self->n_moved_cards<RB_MAX_RECENTLY_MOVED) self->moved_cards[self->n_moved_cards++]=cid; }
+            if(idx>=0 && idx<n){ int cid=ids[idx]; rb_choice_send_to_dst(g, actor,cid, (g->queue.pending.target && g->queue.pending.target[0])?g->queue.pending.target:"hand"); if(self->n_moved_cards<RB_MAX_RECENTLY_MOVED) self->moved_cards[self->n_moved_cards++]=cid; }
         }
         rb_resolver_handle_selection_epilogue(self, g); return 0;
     }
@@ -1447,13 +1456,13 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         RbSelectionContext ctx2; memset(&ctx2,0,sizeof(ctx2));
 #endif
         ctx2.count = pending_count; ctx2.allow_skip = allow_skip;
-        if (g->queue.pending.card_type[0]) strncpy(ctx2.card_type, g->queue.pending.card_type, sizeof(ctx2.card_type)-1);
-        if (g->queue.pending.filter_group[0]) strncpy(ctx2.group, g->queue.pending.filter_group, sizeof(ctx2.group)-1);
+        if (g->queue.pending.card_type && g->queue.pending.card_type[0]) strncpy(ctx2.card_type, g->queue.pending.card_type, sizeof(ctx2.card_type)-1);
+        if (g->queue.pending.filter_group && g->queue.pending.filter_group[0]) strncpy(ctx2.group, g->queue.pending.filter_group, sizeof(ctx2.group)-1);
         ctx2.cost_limit = g->queue.pending.cost_limit;
-        if (g->queue.pending.cost_limit_op[0]) strncpy(ctx2.cost_limit_op, g->queue.pending.cost_limit_op, sizeof(ctx2.cost_limit_op)-1);
+        if (g->queue.pending.cost_limit_op && g->queue.pending.cost_limit_op[0]) strncpy(ctx2.cost_limit_op, g->queue.pending.cost_limit_op, sizeof(ctx2.cost_limit_op)-1);
         ctx2.cost_total = g->queue.pending.cost_total;
-        if (g->queue.pending.cost_total_op[0]) strncpy(ctx2.cost_total_op, g->queue.pending.cost_total_op, sizeof(ctx2.cost_total_op)-1);
-        if (g->queue.pending.target_player_id[0]) strncpy(ctx2.target_player_id, g->queue.pending.target_player_id, sizeof(ctx2.target_player_id)-1);
+        if (g->queue.pending.cost_total_op && g->queue.pending.cost_total_op[0]) strncpy(ctx2.cost_total_op, g->queue.pending.cost_total_op, sizeof(ctx2.cost_total_op)-1);
+        if (g->queue.pending.target_player_id && g->queue.pending.target_player_id[0]) strncpy(ctx2.target_player_id, g->queue.pending.target_player_id, sizeof(ctx2.target_player_id)-1);
         char idxbuf[32]; snprintf(idxbuf,sizeof(idxbuf),"%d",idx);
         rb_resolver_handle_discard_selection(self,g,was_skip?NULL:idxbuf); return 0;
     }
@@ -1462,12 +1471,12 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         RbSelectionContext ctx2; memset(&ctx2,0,sizeof(ctx2));
 #endif
         ctx2.count = pending_count; ctx2.allow_skip = allow_skip; ctx2.is_reveal = g->queue.pending.is_reveal;
-        if (g->queue.pending.card_type[0]) strncpy(ctx2.card_type, g->queue.pending.card_type, sizeof(ctx2.card_type)-1);
-        if (g->queue.pending.filter_group[0]) strncpy(ctx2.group, g->queue.pending.filter_group, sizeof(ctx2.group)-1);
+        if (g->queue.pending.card_type && g->queue.pending.card_type[0]) strncpy(ctx2.card_type, g->queue.pending.card_type, sizeof(ctx2.card_type)-1);
+        if (g->queue.pending.filter_group && g->queue.pending.filter_group[0]) strncpy(ctx2.group, g->queue.pending.filter_group, sizeof(ctx2.group)-1);
         ctx2.cost_limit = g->queue.pending.cost_limit;
-        if (g->queue.pending.cost_limit_op[0]) strncpy(ctx2.cost_limit_op, g->queue.pending.cost_limit_op, sizeof(ctx2.cost_limit_op)-1);
+        if (g->queue.pending.cost_limit_op && g->queue.pending.cost_limit_op[0]) strncpy(ctx2.cost_limit_op, g->queue.pending.cost_limit_op, sizeof(ctx2.cost_limit_op)-1);
         ctx2.cost_total = g->queue.pending.cost_total;
-        if (g->queue.pending.cost_total_op[0]) strncpy(ctx2.cost_total_op, g->queue.pending.cost_total_op, sizeof(ctx2.cost_total_op)-1);
+        if (g->queue.pending.cost_total_op && g->queue.pending.cost_total_op[0]) strncpy(ctx2.cost_total_op, g->queue.pending.cost_total_op, sizeof(ctx2.cost_total_op)-1);
         char idxbuf[32]; snprintf(idxbuf,sizeof(idxbuf),"%d",idx);
         rb_resolver_handle_looked_at_selection(self,g,was_skip?NULL:idxbuf); return 0;
     }
@@ -1476,13 +1485,13 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         RbSelectionContext ctx2; memset(&ctx2,0,sizeof(ctx2));
 #endif
         ctx2.count = pending_count; ctx2.allow_skip = allow_skip;
-        if (g->queue.pending.card_type[0]) strncpy(ctx2.card_type, g->queue.pending.card_type, sizeof(ctx2.card_type)-1);
-        if (g->queue.pending.filter_group[0]) strncpy(ctx2.group, g->queue.pending.filter_group, sizeof(ctx2.group)-1);
+        if (g->queue.pending.card_type && g->queue.pending.card_type[0]) strncpy(ctx2.card_type, g->queue.pending.card_type, sizeof(ctx2.card_type)-1);
+        if (g->queue.pending.filter_group && g->queue.pending.filter_group[0]) strncpy(ctx2.group, g->queue.pending.filter_group, sizeof(ctx2.group)-1);
         ctx2.cost_limit = g->queue.pending.cost_limit;
-        if (g->queue.pending.cost_limit_op[0]) strncpy(ctx2.cost_limit_op, g->queue.pending.cost_limit_op, sizeof(ctx2.cost_limit_op)-1);
+        if (g->queue.pending.cost_limit_op && g->queue.pending.cost_limit_op[0]) strncpy(ctx2.cost_limit_op, g->queue.pending.cost_limit_op, sizeof(ctx2.cost_limit_op)-1);
         ctx2.cost_total = g->queue.pending.cost_total;
-        if (g->queue.pending.cost_total_op[0]) strncpy(ctx2.cost_total_op, g->queue.pending.cost_total_op, sizeof(ctx2.cost_total_op)-1);
-        if (g->queue.pending.target_player_id[0]) strncpy(ctx2.target_player_id, g->queue.pending.target_player_id, sizeof(ctx2.target_player_id)-1);
+        if (g->queue.pending.cost_total_op && g->queue.pending.cost_total_op[0]) strncpy(ctx2.cost_total_op, g->queue.pending.cost_total_op, sizeof(ctx2.cost_total_op)-1);
+        if (g->queue.pending.target_player_id && g->queue.pending.target_player_id[0]) strncpy(ctx2.target_player_id, g->queue.pending.target_player_id, sizeof(ctx2.target_player_id)-1);
         char idxbuf[32]; snprintf(idxbuf,sizeof(idxbuf),"%d",idx);
         rb_resolver_handle_revealed_cards_selection(self,g,&ctx2,was_skip?NULL:idxbuf); return 0;
     }
@@ -1537,10 +1546,10 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
             if (g->queue.pending.count > 1) {
                 g->queue.pending.count--;
                 int w = 0;
-                for (int i = 0; i < g->queue.pending.n_filtered_indices; i++)
-                    if (g->queue.pending.filtered_indices[i] != idx)
-                        g->queue.pending.filtered_indices[w++] = g->queue.pending.filtered_indices[i];
-                g->queue.pending.n_filtered_indices = w;
+                for (int i = 0; i < g->queue.pending.filtered_indices.n; i++)
+                    if (g->queue.pending.filtered_indices.v[i] != idx)
+                        g->queue.pending.filtered_indices.v[w++] = g->queue.pending.filtered_indices.v[i];
+                g->queue.pending.filtered_indices.n = w;
                 return 0;
             }
             g->queue.has_pending = 0;
@@ -1588,10 +1597,14 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                stage position instead of the moved member's. */
             int saved_act_under = g->activating_card;
             if (rb_resolver_resume_host(g) >= 0) g->activating_card = rb_resolver_resume_host(g);
+            int uh[RB_STAGE_SIZE];
+            int nuh = g->queue.pending.under_hosts.n < RB_STAGE_SIZE
+                          ? g->queue.pending.under_hosts.n : RB_STAGE_SIZE;
+            for (int hi = 0; hi < nuh; hi++) uh[hi] = g->queue.pending.under_hosts.v[hi];
             rb_move_handle_energy_zone_selection(g, actor, eidx, 1, pending_count,
                                                 "under_member",
                                                 g->queue.pending.multiple_targets,
-                                                g->queue.pending.under_hosts, NULL);
+                                                nuh > 0 ? uh : NULL, NULL);
             g->activating_card = saved_act_under;
             /* move/mod.rs:3358 — self.selection.moved_cards = cids. */
             if (idx < en && self->n_moved_cards < RB_MAX_RECENTLY_MOVED)
@@ -1672,12 +1685,12 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         RbSelectionContext ctx2; memset(&ctx2,0,sizeof(ctx2));
 #endif
         ctx2.count = pending_count; ctx2.allow_skip = allow_skip;
-        if (g->queue.pending.card_type[0]) strncpy(ctx2.card_type, g->queue.pending.card_type, sizeof(ctx2.card_type)-1);
-        if (g->queue.pending.filter_group[0]) strncpy(ctx2.group, g->queue.pending.filter_group, sizeof(ctx2.group)-1);
+        if (g->queue.pending.card_type && g->queue.pending.card_type[0]) strncpy(ctx2.card_type, g->queue.pending.card_type, sizeof(ctx2.card_type)-1);
+        if (g->queue.pending.filter_group && g->queue.pending.filter_group[0]) strncpy(ctx2.group, g->queue.pending.filter_group, sizeof(ctx2.group)-1);
         ctx2.cost_limit = g->queue.pending.cost_limit;
-        if (g->queue.pending.cost_limit_op[0]) strncpy(ctx2.cost_limit_op, g->queue.pending.cost_limit_op, sizeof(ctx2.cost_limit_op)-1);
+        if (g->queue.pending.cost_limit_op && g->queue.pending.cost_limit_op[0]) strncpy(ctx2.cost_limit_op, g->queue.pending.cost_limit_op, sizeof(ctx2.cost_limit_op)-1);
         ctx2.cost_total = g->queue.pending.cost_total;
-        if (g->queue.pending.cost_total_op[0]) strncpy(ctx2.cost_total_op, g->queue.pending.cost_total_op, sizeof(ctx2.cost_total_op)-1);
+        if (g->queue.pending.cost_total_op && g->queue.pending.cost_total_op[0]) strncpy(ctx2.cost_total_op, g->queue.pending.cost_total_op, sizeof(ctx2.cost_total_op)-1);
         char idxbuf[32]; snprintf(idxbuf,sizeof(idxbuf),"%d",idx);
         rb_resolver_handle_stage_selection(self,g,&ctx2,was_skip?NULL:idxbuf); return 0;
     }
@@ -1693,13 +1706,13 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         RbSelectionContext ctx2; memset(&ctx2,0,sizeof(ctx2));
 #endif
         ctx2.count = pending_count; ctx2.allow_skip = allow_skip;
-        if (g->queue.pending.card_type[0]) strncpy(ctx2.card_type, g->queue.pending.card_type, sizeof(ctx2.card_type)-1);
-        if (g->queue.pending.filter_group[0]) strncpy(ctx2.group, g->queue.pending.filter_group, sizeof(ctx2.group)-1);
+        if (g->queue.pending.card_type && g->queue.pending.card_type[0]) strncpy(ctx2.card_type, g->queue.pending.card_type, sizeof(ctx2.card_type)-1);
+        if (g->queue.pending.filter_group && g->queue.pending.filter_group[0]) strncpy(ctx2.group, g->queue.pending.filter_group, sizeof(ctx2.group)-1);
         ctx2.cost_limit = g->queue.pending.cost_limit;
-        if (g->queue.pending.cost_limit_op[0]) strncpy(ctx2.cost_limit_op, g->queue.pending.cost_limit_op, sizeof(ctx2.cost_limit_op)-1);
+        if (g->queue.pending.cost_limit_op && g->queue.pending.cost_limit_op[0]) strncpy(ctx2.cost_limit_op, g->queue.pending.cost_limit_op, sizeof(ctx2.cost_limit_op)-1);
         ctx2.cost_total = g->queue.pending.cost_total;
-        if (g->queue.pending.cost_total_op[0]) strncpy(ctx2.cost_total_op, g->queue.pending.cost_total_op, sizeof(ctx2.cost_total_op)-1);
-        if (g->queue.pending.target_player_id[0]) strncpy(ctx2.target_player_id, g->queue.pending.target_player_id, sizeof(ctx2.target_player_id)-1);
+        if (g->queue.pending.cost_total_op && g->queue.pending.cost_total_op[0]) strncpy(ctx2.cost_total_op, g->queue.pending.cost_total_op, sizeof(ctx2.cost_total_op)-1);
+        if (g->queue.pending.target_player_id && g->queue.pending.target_player_id[0]) strncpy(ctx2.target_player_id, g->queue.pending.target_player_id, sizeof(ctx2.target_player_id)-1);
         rb_resolver_handle_success_live_zone_selection(self,g,&ctx2,was_skip?NULL:selected); return 0;
     }
     /* fallback */
@@ -1731,7 +1744,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
 int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, const char *selected) {
     if (!g || !g->queue.has_pending) return -1;
     int actor_pending = choice_pending_seat(g, g->active);
-    const char *cur_zone = g->queue.pending.zone;
+    const char *cur_zone = rb_cstr(g->queue.pending.zone);
     int is_c6 = (g->keep_shuffle_under_phase > 0);
     /* Rust: mapped_indices = ctx.mfi(ctx.indices) — filtered_indices mapping */
     int sel_idx = selected ? atoi(selected) : -1;
@@ -1755,17 +1768,16 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
             if (!is_skip && need>0 && available>0) {
                 char en[64]; snprintf(en,sizeof(en),"Select up to %d more card(s) from hand to keep", need);
 #ifdef RB_PROFILE_TIGHT
-                RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+                RB_TIGHT_HEAP_CHOICE_VAR(ch_heap);
                 if (!ch_heap) return 0;
 #define ch (*ch_heap)
 #else
-                RbChoice ch;
+                RbChoice ch __attribute__((cleanup(rb_choice_cleanup))) = {0};
 #endif
-                memset(&ch,0,sizeof(ch));
-                ch.kind=RB_CHOICE_SELECT_CARD; strncpy(ch.zone,"hand",sizeof(ch.zone)-1);
-                ch.count=need; ch.allow_skip=1; strncpy(ch.description,en,sizeof(ch.description)-1);
+                ch.kind=RB_CHOICE_SELECT_CARD; rb_choice_set_str(&ch.zone,"hand");
+                ch.count=need; ch.allow_skip=1; rb_choice_set_description(&ch,en);
                 ch.actor=actor_pending;
-                g->queue.pending=ch; g->queue.has_pending=1;
+                rb_choice_move(&g->queue.pending, &ch); g->queue.has_pending=1;
                 return 0;
 #ifdef RB_PROFILE_TIGHT
 #undef ch
@@ -1798,17 +1810,18 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
             g->keep_shuffle_under_phase=2;
             self->spawn_target = 1; self->spawn_target_set=1;
 #ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_VAR(RbChoice, ch_heap);
+            RB_TIGHT_HEAP_CHOICE_VAR(ch_heap);
             if (!ch_heap) return 0;
 #define ch (*ch_heap)
 #else
-            RbChoice ch;
+            RbChoice ch __attribute__((cleanup(rb_choice_cleanup))) = {0};
 #endif
-            memset(&ch,0,sizeof(ch));
-            ch.kind=RB_CHOICE_SELECT_CARD; strncpy(ch.zone,"hand",sizeof(ch.zone)-1);
-            ch.count=pick; ch.allow_skip=1; snprintf(ch.description,sizeof(ch.description),"Select up to %d card(s) to keep", count_needed);
+            ch.kind=RB_CHOICE_SELECT_CARD; rb_choice_set_str(&ch.zone,"hand");
+            { char descbuf[128]; snprintf(descbuf,sizeof descbuf,"Select up to %d card(s) to keep", count_needed);
+              rb_choice_set_description(&ch,descbuf); }
+            ch.count=pick; ch.allow_skip=1;
             ch.actor=actor_pending ^ 1;
-            g->queue.pending=ch; g->queue.has_pending=1;
+            rb_choice_move(&g->queue.pending, &ch); g->queue.has_pending=1;
             return 0;
 #ifdef RB_PROFILE_TIGHT
 #undef ch
@@ -1900,7 +1913,7 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
        (PL!S-pb1-002-R accept: [HAND_ARM] n=0, nothing discarded, the
        conditional then took the negation branch). */
     int hand_seat = actor_pending;
-    if (g->queue.pending.target_player_id[0]) {
+    if (g->queue.pending.target_player_id && g->queue.pending.target_player_id[0]) {
         int t = rb_resolve_target_player(g, g->queue.pending.target_player_id);
         if (t >= 0) hand_seat = t;
     }
@@ -1962,7 +1975,7 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
             self->selected_cards[self->n_selected_cards++] = cid;
         publish_selected_cards(self);
         RB_DEBUG_LOG("[HAND_PARTIAL] mapped=%d picked_cid=%d n=%d fi_in=%d acc=%d avail0=%d\n",
-                     mapped, cid, n, g->queue.pending.n_filtered_indices,
+                     mapped, cid, n, g->queue.pending.filtered_indices.n,
                      self->n_selected_cards, avail_n > 0 ? avail[0] : -1);
         choice_build_reprompt(g, actor_pending, "hand", remaining, en, ja, 0, avail, avail_n);
 #ifdef RB_PROFILE_TIGHT
@@ -1979,14 +1992,14 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
         const char *chars[16];
         int n_chars = choice_characters_arg(&g->queue.pending, chars, 16);
         rb_resolver_execute_selected_cards_from_zone(self, g, "hand", hand_idx, 1,
-            g->queue.pending.card_type[0] ? g->queue.pending.card_type : NULL,
+            (g->queue.pending.card_type && g->queue.pending.card_type[0]) ? g->queue.pending.card_type : NULL,
             choice_prompt_cost_limit(&g->queue.pending),
-            g->queue.pending.cost_limit_op[0] ? g->queue.pending.cost_limit_op : NULL,
+            (g->queue.pending.cost_limit_op && g->queue.pending.cost_limit_op[0]) ? g->queue.pending.cost_limit_op : NULL,
             choice_prompt_cost_total(&g->queue.pending),
-            g->queue.pending.cost_total_op[0] ? g->queue.pending.cost_total_op : NULL,
-            g->queue.pending.filter_group[0] ? g->queue.pending.filter_group : NULL,
+            (g->queue.pending.cost_total_op && g->queue.pending.cost_total_op[0]) ? g->queue.pending.cost_total_op : NULL,
+            (g->queue.pending.filter_group && g->queue.pending.filter_group[0]) ? g->queue.pending.filter_group : NULL,
             n_chars ? chars : NULL, n_chars,
-            g->queue.pending.target_player_id[0] ? g->queue.pending.target_player_id : NULL);
+            (g->queue.pending.target_player_id && g->queue.pending.target_player_id[0]) ? g->queue.pending.target_player_id : NULL);
         if (rb_has_pending_choice(g)) return 0;   /* a sub-choice took over */
         int moved_here = ids[mapped];
         int already = 0;
@@ -2096,7 +2109,7 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
 #endif
         RB_DEBUG_LOG( "[HAND_ARM] mapped=%d picked_here=%d skip=%d pending_count=%d raw_count=%d n=%d n_all=%d acc=%d zone='%s'\n",
                 mapped, picked_here, is_skip, pending_count, g->queue.pending.count, n, n_all,
-                g->n_selected_cards, g->queue.pending.zone);
+                g->n_selected_cards, rb_cstr(g->queue.pending.zone));
         if (n_all > 0) {
             /* choice.rs:1475-1482 `selected_hand_ids` is snapshotted BEFORE the
                move, so the keep_selected assignment below names the cards this
@@ -2125,14 +2138,14 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
                     g->n_recently_moved = 0;
             }
             rb_resolver_execute_selected_cards_from_zone(self, g, "hand", all_idxs, n_all,
-                g->queue.pending.card_type[0] ? g->queue.pending.card_type : NULL,
+                (g->queue.pending.card_type && g->queue.pending.card_type[0]) ? g->queue.pending.card_type : NULL,
                 choice_prompt_cost_limit(&g->queue.pending),
-                g->queue.pending.cost_limit_op[0] ? g->queue.pending.cost_limit_op : NULL,
+                (g->queue.pending.cost_limit_op && g->queue.pending.cost_limit_op[0]) ? g->queue.pending.cost_limit_op : NULL,
                 choice_prompt_cost_total(&g->queue.pending),
-                g->queue.pending.cost_total_op[0] ? g->queue.pending.cost_total_op : NULL,
-                g->queue.pending.filter_group[0] ? g->queue.pending.filter_group : NULL,
+                (g->queue.pending.cost_total_op && g->queue.pending.cost_total_op[0]) ? g->queue.pending.cost_total_op : NULL,
+                (g->queue.pending.filter_group && g->queue.pending.filter_group[0]) ? g->queue.pending.filter_group : NULL,
                 n_chars ? chars : NULL, n_chars,
-                g->queue.pending.target_player_id[0] ? g->queue.pending.target_player_id : NULL);
+                (g->queue.pending.target_player_id && g->queue.pending.target_player_id[0]) ? g->queue.pending.target_player_id : NULL);
             if (rb_has_pending_choice(g)) return 0;   /* a sub-choice took over */
             /* choice.rs:1486-1525 keep_selected: the accumulator survives only
                when the effect that asked CONSUMES `selected_cards`. */
@@ -2167,7 +2180,7 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
             g->queue.entries[cur].optional_cost_result = has_move ? 1 : 0;
             if (is_skip && pending_count>0 && self->n_moved_cards==0 && strcmp(cur_zone,"")!=0) {
                 /* opponent action exception: don't clear if target opponent */
-                int is_opp = (g->queue.pending.target[0] && strstr(g->queue.pending.target,"opponent"));
+                int is_opp = (g->queue.pending.target && g->queue.pending.target[0] && strstr(g->queue.pending.target,"opponent"));
                 if (!is_opp) rb_queue_take_pending_actions(g);
             }
         } else {

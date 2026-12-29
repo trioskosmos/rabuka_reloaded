@@ -2077,19 +2077,17 @@ int rb_play_time_cost_hook(GameState *g, int pl, int card_id, int hand_idx,
                                       group[0] ? group : NULL, cands, RB_STAGE_SIZE);
                     rb_emit_choice(g, pl, RB_CHOICE_SELECT_CARD, "stage", "member_card",
                                    count, 0, "");
-                    snprintf(g->queue.pending.description,
-                             sizeof(g->queue.pending.description),
+                    { char descbuf[256]; snprintf(descbuf, sizeof descbuf,
                              "Select %d member(s) to wait as the play cost", count);
-                    snprintf(g->queue.pending.description_ja,
-                             sizeof(g->queue.pending.description_ja),
+                      rb_choice_set_description(&g->queue.pending, descbuf); }
+                    { char descbuf[256]; snprintf(descbuf, sizeof descbuf,
                              "プレイ時コストとしてウェイトにするメンバーを%d人選んでください",
                              count);
-                    g->queue.pending.n_filtered_indices = nc;
-                    for (int k = 0; k < nc && k < RB_MAX_ZONE; k++)
-                        g->queue.pending.filtered_indices[k] = (int16_t)cands[k];
+                      rb_choice_set_description_ja(&g->queue.pending, descbuf); }
+                    { int ncp = nc < RB_MAX_ZONE ? nc : RB_MAX_ZONE;
+                      rb_i16vec_assign_int(&g->queue.pending.filtered_indices, cands, ncp); }
                     if (group[0])
-                        snprintf(g->queue.pending.filter_group,
-                                 sizeof(g->queue.pending.filter_group), "%s", group);
+                        rb_choice_set_str(&g->queue.pending.filter_group, group);
                     g->queue.pending.actor = pl;
                     /* Re-arm the paused play (phases.rs:2238 Ok(Some(play))). */
                     g->ptc_active = 1;
@@ -2202,9 +2200,9 @@ int rb_ptc_answer_select_card(GameState *g, const int *indices, int n_indices) {
     RbChoice *ch = &g->queue.pending;
     int required = ch->count;
     int filtered[RB_MAX_ZONE];
-    int nf = ch->n_filtered_indices;
+    int nf = ch->filtered_indices.n;
     if (nf > RB_MAX_ZONE) nf = RB_MAX_ZONE;
-    for (int i = 0; i < nf; i++) filtered[i] = ch->filtered_indices[i];
+    for (int i = 0; i < nf; i++) filtered[i] = ch->filtered_indices.v[i];
     int before = g->ptc_sel_n;
     for (int k = 0; k < n_indices && k < 64; k++) {
         int a = indices[k];
@@ -2221,11 +2219,13 @@ int rb_ptc_answer_select_card(GameState *g, const int *indices, int n_indices) {
     if (added < required) {
         int remaining = required - added;
         ch->count = remaining;
-        snprintf(ch->description, sizeof(ch->description),
+        { char descbuf[256]; snprintf(descbuf, sizeof descbuf,
                  "Select %d member(s) to wait as the play cost", remaining);
-        snprintf(ch->description_ja, sizeof(ch->description_ja),
+          rb_choice_set_description(ch, descbuf); }
+        { char descbuf[256]; snprintf(descbuf, sizeof descbuf,
                  "プレイ時コストとしてウェイトにするメンバーを%d人選んでください",
                  remaining);
+          rb_choice_set_description_ja(ch, descbuf); }
         if (nf > 0) {
             int w = 0;
             for (int i = 0; i < nf; i++) {
@@ -2234,9 +2234,9 @@ int rb_ptc_answer_select_card(GameState *g, const int *indices, int n_indices) {
                 for (int j = 0; j < g->ptc_sel_n; j++)
                     if (g->ptc_sel[j] == phys) { used = 1; break; }
                 if (!used && w < RB_MAX_ZONE)
-                    ch->filtered_indices[w++] = (int16_t)phys;
+                    ch->filtered_indices.v[w++] = (int16_t)phys;
             }
-            ch->n_filtered_indices = w;
+            ch->filtered_indices.n = w;
         }
         return 1;   /* restore_waiting_choice: prompt stays open */
     }
@@ -2400,13 +2400,13 @@ RbGeneratedActionList rb_generate_action_candidates(const GameState *state) {
        still fall through to the phase list -- a documented gap, not a claim. */
     if (state->queue.has_pending) {
         const RbChoice *ch = &state->queue.pending;
-        if (ch->kind == RB_CHOICE_SELECT_TARGET && ch->n_heart_options > 0) {
-            int cap = ch->n_heart_options + (ch->allow_skip ? 1 : 0);
+        if (ch->kind == RB_CHOICE_SELECT_TARGET && ch->heart_options.n > 0) {
+            int cap = ch->heart_options.n + (ch->allow_skip ? 1 : 0);
             RbGeneratedAction *rows =
                 (RbGeneratedAction *)rb_malloc((size_t)cap * sizeof(*rows));
             if (!rows) return result;
             int n = 0;
-            for (int i = 0; i < ch->n_heart_options; i++) {
+            for (int i = 0; i < ch->heart_options.n; i++) {
                 memset(&rows[n], 0, sizeof(rows[n]));
                 rows[n].action_type = RB_SETUP_ACT_CHOICE_OPTION;
                 rows[n].has_parameters = 1;

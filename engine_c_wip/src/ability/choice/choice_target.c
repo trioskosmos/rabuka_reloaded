@@ -7,7 +7,7 @@
 void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
                                       const char *target, const char *selected) {
     if (!self || !g) return;
-    const char *tgt = target ? target : (g->queue.pending.target[0] ? g->queue.pending.target : "");
+    const char *tgt = target ? target : (g->queue.pending.target && g->queue.pending.target[0] ? g->queue.pending.target : "");
     const char *sel = selected ? selected : "";
     RbChoiceTargetKind tck = choice_target_kind(tgt);
     int answerer = (self->actor == 0 || self->actor == 1) ? self->actor
