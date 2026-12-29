@@ -5,12 +5,10 @@ The behavioural oracle for the C port is **the Rust test corpus executed with `R
 ## 1. Current measured state
 
 See [C_PORT_MASTER_PLAN.md §2](C_PORT_MASTER_PLAN.md) for the authoritative
-baseline. Last recorded sweep: `report_draw_look_prompt` (`ddbcd67d`) on corpus
-`traces_p313` (5,999 traces) — same status totals as `report_actor_clean2`:
+baseline. Last recorded sweep: `report_deck_seat` (HEAD `893a5a8a` + deck-seat
+fix) on corpus `traces_p313` (5,999 traces), byte-identical to `report_hygiene1`:
 
-- **5,250 PASS / 136 DIVERGED / 146 PARTIAL / 467 SETUP_ONLY**, 0 crashes
-- `DIVERGED` 136 = genuine C behaviour differences (includes 4 tracked
-  PASS→DIVERGED regressions from `eb35653d` removing `session.actor`)
+- **5,254 PASS / 132 DIVERGED / 146 PARTIAL / 467 SETUP_ONLY**, 0 crashes
 - `PARTIAL` 146 = trace v3-B paused-state harness gaps (`SYNC` does not carry
   the open queue/prompt/resolver state); trace v3-A hidden ledgers are landed
 - `SETUP_ONLY` 467 = setup-only fixtures, non-coverage
