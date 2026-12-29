@@ -193,18 +193,16 @@ int choice_discard_pick_legal(const RbChoice *ch, int cid)
    the is_select_action cost path (riko pb2-002), where Rust accumulates picks
    and writes them one at a time, so taken.len() never exceeds 1 and no order
    prompt is raised even though the cost carries placement_order=any_order. */
-/* R3d: discard_order_any lives in RbResolverState.in_flight. */
+/* The bit lives on RbChoice itself (pending prompt state), not the resolver. */
 void rb_choice_set_discard_order_any(GameState *g, int v) {
-    RbResolverState *r = rb_cur_resolver(g);
-    if (r) r->in_flight.discard_order_any = v ? 1 : 0;
+    if (g) g->queue.pending.discard_order_any = v ? 1 : 0;
 }
 
 static int choice_discard_maybe_prompt_deck_order(RbAbilityResolver *self,
                                                   GameState *g, int seat,
                                                   const int *picked, int n_picked,
                                                   const char *dst) {
-    RbResolverState *r = rb_cur_resolver(g);
-    if (!g || !dst || n_picked <= 1 || !r || !r->in_flight.discard_order_any) return 0;
+    if (!g || !dst || n_picked <= 1 || !g->queue.pending.discard_order_any) return 0;
     AbilityEffect order_view;
     memset(&order_view, 0, sizeof(order_view));
     rb_effect_set_source_str(&order_view, "discard");

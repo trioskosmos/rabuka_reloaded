@@ -1634,6 +1634,9 @@ typedef struct {
        plain `select` action (peek/record the pick) vs a moving select. Carried
        on the prompt itself so re-prompts copy it with the choice. */
     int  is_select_action;
+    /* DeckOrderHint::of(effect) placement_order=any_order for this prompt's
+       discard-selection answer (move/mod.rs:25-30). */
+    int  discard_order_any;
     int  actor;  /* 0=p1, 1=p2 - which player made the choice */
     /* Rule 9.5.3 ordering options (types.rs:216 `options: Vec<AutoAbilityOption>`).
        APPENDED after `actor` — see the append rule above this file's header.
@@ -1758,7 +1761,6 @@ typedef struct { int member_id; int dest_area; int from_area; } RbFormationSlot;
 typedef struct RbResolverInFlight {
     int16_t deferred_conditional_gate;
     int16_t cancel_remaining_commands;
-    int     discard_order_any;
     /* Continuation fields are NON-OWNING views: they point either into a
        decoded ability tree owned by the resolver/queue/gained store/detached
        vector, or at an independent clone owned by GameState.effect_arena
