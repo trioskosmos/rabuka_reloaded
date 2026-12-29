@@ -174,7 +174,7 @@ static void resolver_state_defaults(RbResolverState *r) {
     r->carried.order_actor = -1;
     r->carried.both_activation_pending_self = 0;
     r->carried.both_activation_spent = 0;
-    r->session.active = 0;
+    r->active = 0;
 }
 
 /* ── R3f inline per-resolution resolver state ──
@@ -561,11 +561,11 @@ void rb_resolver_move_reset(GameState *g) {
 }
 int rb_resolver_active(const GameState *g) {
     RbResolverState *r = rb_cur_resolver((GameState *)g);
-    return r ? r->session.active : 0;
+    return r ? r->active : 0;
 }
 void rb_resolver_set_active(GameState *g, int v) {
     RbResolverState *r = rb_cur_resolver(g);
-    if (r) r->session.active = (int8_t)(v ? 1 : 0);
+    if (r) r->active = (int8_t)(v ? 1 : 0);
 }
 AbilityEffect *rb_resolver_resume_eff(const GameState *g) {
     RbResolverState *r = rb_cur_resolver((GameState *)g);

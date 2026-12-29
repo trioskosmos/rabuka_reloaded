@@ -1767,10 +1767,6 @@ typedef struct {
    (char[512], 511 printable) + NUL = 522, rounded up to 544. */
 #define RB_CHOICE_SIG_MAX     544
 
-typedef struct RbResolverSession {
-    int8_t active;          /* in-flight activation marker (rb_resolver_active) */
-} RbResolverSession;
-
 typedef struct { int member_id; int dest_area; int from_area; } RbFormationSlot;
 
 typedef struct RbResolverInFlight {
@@ -1891,7 +1887,7 @@ typedef struct RbResolverTrees {
 } RbResolverTrees;
 
 typedef struct RbResolverState {
-    RbResolverSession session;
+    int8_t active;          /* in-flight activation marker (rb_resolver_active) */
     RbResolverInFlight in_flight;
     RbResolverAwaiting awaiting;
     RbResolverSelection selection;
