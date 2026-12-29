@@ -1346,15 +1346,6 @@ int rb_play_time_wait_stage_candidates(const GameState *g, int pl, int distinct_
     return n;
 }
 
-/* Rust: play_time_cost_reduction_amount (phases.rs:1521-1547). Returns the
-   reduction amount, or RB_PTC_NONE when the card has no play-time reduction. */
-int rb_play_time_cost_reduction_amount(const GameState *g, int card_id) {
-    int kind = RB_PTC_PLAN_NONE, amount = 0;
-    if (!rb_play_time_plan_get(g, card_id, &kind, &amount, NULL, NULL, NULL, 0))
-        return RB_PTC_NONE;
-    return amount;
-}
-
 /* Locate the generic play-time alternative cost on `card_id`
    (phases.rs:2548-2577): 常時 ModifyCost with play_time_cost = "alternate_cost",
    a value and a non-empty named-character list. */
@@ -1502,14 +1493,6 @@ const char *rb_phase_name(int phase) {
         case RB_PHASE_MULLIGAN_SECOND: return "MulliganSecond";
         default:                      return "Unknown";
     }
-}
-
-/* ───────────────────────────── log_phase (phases.rs) ─────────────────────────────
-   Log a phase transition to both rule_log and structured_log. Uses [[key]]
-   translatable markers for bilingual frontend rendering. No-op in the C port
-   (logging infrastructure not available). */
-void rb_log_phase(GameState *g, const char *marker_key) {
-    (void)g; (void)marker_key;
 }
 
 /* ───────────────────────────── _3ds_tdbg (phases.rs) ─────────────────────────────

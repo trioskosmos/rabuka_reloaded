@@ -135,13 +135,8 @@ void rb_resolver_handle_order_selection(GameState *g, const char *selected) {
      * (choice.rs:2994-2998). */
     if (r < 0) return;
     if (r == 1) return;                 /* re-armed over the shrunken pool */
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_VAR(RbAbilityResolver, tmp_heap);
-    if (tmp_heap) { tmp_heap->gs = g; rb_resolver_clear_choice_state_and_resume(tmp_heap); }
-#else
-    RbAbilityResolver tmp; memset(&tmp,0,sizeof(tmp)); tmp.gs=g;
-    rb_resolver_clear_choice_state_and_resume(&tmp);
-#endif
+    rb_clear_pending_choice(g);
+    rb_drain_ability_queue(g);
 }
 
 /* ── handle_position_change_choice (choice.rs:2652) — faithful: skip, ChoiceRoute::Raw parsing, formation plan, position_change execution ── */
@@ -643,13 +638,7 @@ void rb_resolver_handle_double_baton_touch(GameState *g, const char *selected) {
         } else {
             rb_complete_double_baton(g, pair);
         }
-#ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_VAR(RbAbilityResolver, tmp_heap);
-        if (tmp_heap) { tmp_heap->gs = g; rb_resolver_clear_choice_state(tmp_heap); }
-#else
-        RbAbilityResolver tmp; memset(&tmp, 0, sizeof(tmp)); tmp.gs = g;
-        rb_resolver_clear_choice_state(&tmp);
-#endif
+        rb_clear_pending_choice(g);
         if (!rb_has_pending_choice(g)) rb_drain_ability_queue(g);
         return;
     }
@@ -707,13 +696,7 @@ void rb_resolver_handle_double_baton_touch(GameState *g, const char *selected) {
             rb_record_baton_touch(g, seat, arriving);
         }
     }
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_VAR(RbAbilityResolver, tmp_heap);
-    if (tmp_heap) { tmp_heap->gs = g; rb_resolver_clear_choice_state(tmp_heap); }
-#else
-    RbAbilityResolver tmp; memset(&tmp, 0, sizeof(tmp)); tmp.gs = g;
-    rb_resolver_clear_choice_state(&tmp);
-#endif
+    rb_clear_pending_choice(g);
     rb_drain_ability_queue(g);
 }
 
@@ -738,15 +721,7 @@ void rb_resolver_handle_conditional_optional(GameState *g, const char *selected)
                                  || atoi(selected) != 0)) ? 1 : 0;
     int cur = g->queue.cur;
     /* 1. Rust clear_choice_state: prompt + conditional_choice, then (2) stamps. */
-    {
-#ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_VAR(RbAbilityResolver, tmp_heap);
-        if (tmp_heap) { tmp_heap->gs = g; rb_resolver_clear_choice_state(tmp_heap); }
-#else
-        RbAbilityResolver tmp; memset(&tmp, 0, sizeof(tmp)); tmp.gs = g;
-        rb_resolver_clear_choice_state(&tmp);
-#endif
-    }
+    rb_clear_pending_choice(g);
     if (cur < 0 || cur >= g->queue.n_entries) {
         rb_drain_ability_queue(g);
         return;

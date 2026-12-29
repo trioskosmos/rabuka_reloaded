@@ -10,12 +10,6 @@ int rb_member_area_to_index(const char *area){
     if(!strcmp(area,"right")||!strcmp(area,"right_side")||!strcmp(area,"RightSide")) return 2;
     return -1;
 }
-int rb_member_area_front(int area){
-    if(area==0) return 2;
-    if(area==1) return 1;
-    if(area==2) return 0;
-    return -1;
-}
 
 /* Mirror zones.rs: total_blades, draw, draw_bottom, draw_multiple, refresh.
    The old group banner also claimed "invariant"; see rb_zone_invariant below
@@ -43,49 +37,6 @@ int rb_zone_invariant(const GameState *g) {
     }
     return 1;
 }
-/* DELETED 2026-10-05: rb_zone_total_blades.
- *
- * ZERO CALLERS. Verified by name across src/ (all 54 .c), tests/ (all .c and
- * .h) and include/rabuka.h: the only occurrence in the tree was this
- * definition. It was never declared in the header, so it was not reachable
- * from outside the translation unit either. Deleting it removes a divergent
- * dead function without changing one reachable behaviour.
- *
- * WHY IT WAS DIVERGENT (not merely dead)
- * --------------------------------------
- * It skipped a member when EITHER of two sources said "waited":
- *
- *     if (P->stage_wait[s] || (orientation && !strcmp(orientation, "wait")))
- *
- * Rust's Stage::total_blades (engine/src/core/zones.rs:424-456) has ONE source:
- * `orientation_modifiers: HashMap<i16, CardOrientation>`, read per CARD at
- * zones.rs:434-441:
- *
- *     if !include_waited
- *         && orientation_modifiers.get(&card_id)
- *            .map(|o| *o == CardOrientation::Wait)
- *            .unwrap_or(false)
- *     { continue; }
- *
- * Rust has no per-AREA waited array at all -- `stage_wait` is a C-only
- * representation, the same one that forces rb_stage_position_change_core
- * (zones.c:246-257) to cross the flag explicitly. So a member that is weighed
- * in the C's P->stage_wait but absent from orientation_modifiers is EXCLUDED
- * here and COUNTED by Rust: the two engines disagree for exactly that card.
- *
- * That disagreement is real but UNREACHABLE, because nothing calls this
- * function. Had it stayed live it would have been a latent parity bug that no
- * test could see and no later caller could inherit safely.
- *
- * What a future caller must do instead: use the per-CARD orientation map, the
- * same way zones.rs:434-441 does. Re-deriving a total-blades helper on top of
- * P->stage_wait reintroduces this exact divergence, because the two sources are
- * not equivalent in the C.
- *
- * Rust cite: engine/src/core/zones.rs:424-456 (Stage::total_blades).
- * Regression coverage for the tombstone and for the helpers that DID stay:
- * tests/test_parity_zones_helpers.c (57 assertions, all green).
- */
 int rb_zone_draw(GameState *g, int pl) {
     if (!g) return -1;
     RbBag *deck = &g->p[pl].deck;
@@ -94,21 +45,6 @@ int rb_zone_draw(GameState *g, int pl) {
     for (int i = 0; i < deck->n - 1; i++) deck->cards[i] = deck->cards[i+1];
     deck->n--;
     return cid;
-}
-int rb_zone_draw_bottom(GameState *g, int pl) {
-    if (!g) return -1;
-    RbBag *deck = &g->p[pl].deck;
-    if (deck->n == 0) return -1;
-    return deck->cards[--deck->n];
-}
-int rb_zone_draw_multiple(GameState *g, int pl, int n) {
-    if (!g) return 0;
-    int drawn = 0;
-    for (int i = 0; i < n; i++) {
-        if (rb_zone_draw(g, pl) < 0) break;
-        drawn++;
-    }
-    return drawn;
 }
 /* Mirror Player::refresh (player.rs:634-648) -- shuffle the waitroom back into the
     main deck. Rust's main_deck.cards is a SmallVec with no bound, so the whole
@@ -192,14 +128,6 @@ int rb_check_effect_position(const char *effect_pos, int card_position){
     return 1;
 }
 
-int rb_stage_get_area(const int16_t stage[RB_STAGE_SIZE], int area){
-    if(area<0||area>=RB_STAGE_SIZE) return RB_EMPTY_SLOT;
-    return stage[area];
-}
-void rb_stage_set_area(int16_t stage[RB_STAGE_SIZE], int area, int card_id){
-    if(area<0||area>=RB_STAGE_SIZE) return;
-    stage[area]=card_id;
-}
 /* ── Stage::position_change (zones.rs:368-415), Rule 11.10 / 4.5.5.3 ─────────
    Rust's `Stage` is ONE struct holding BOTH `stage[3]` and `under_cards[3]`,
    so `position_change` can and does carry the under-card stacks across with
@@ -299,41 +227,6 @@ int rb_stage_position_change_with_bags(RbPlayer *P, int from_area, int to_area){
                 from_area, to_area, P->stage[from_area], P->stage[to_area],
                 P->under_cards[from_area].n, P->under_cards[to_area].n);
     return r;
-}
-
-/* Rule 10.4 / 10.5.3-4: recycle a member that was displaced out of an area,
-   together with the cards stacked under it.
-
-   This is the per-pending body of TurnEngine::check_duplicate_members
-   (engine/src/turn/actions/mod.rs:2426-2443):
-       player.waitroom.add_card(member_id);
-       for card_id in under_cards {
-           if card_db.is_energy_card(card_id) { player.energy_deck.add_card(card_id); }
-           else                               { player.waitroom.add_card(card_id); }
-       }
-   In Rust the pending list is `Stage::pending_duplicate_members`, filled only
-   by the TEST-ONLY `Stage::stage_member_for_check_timing` (core/zones.rs:527-542;
-   it has no production caller). The C RbPlayer has no such field, so the caller
-   hands the displaced pair in -- see tests/test_parity_rules.c, which carries
-   the parking list locally and calls this rule. */
-int rb_stage_recycle_displaced_member(GameState *g, int pl, int member_id,
-                                      const int16_t *under_cards, int n_under) {
-    if (!g || pl < 0 || pl > 1 || member_id < 0) return 0;
-    RbPlayer *P = &g->p[pl];
-    rb_waitroom_add(P, member_id);
-    int moved = 1;
-    for (int i = 0; i < n_under; i++) {
-        int cid = under_cards ? under_cards[i] : -1;
-        if (cid < 0) continue;
-        if (rb_card_is_energy(cid)) {
-            if (P->energy_deck.n < RB_MAX_ZONE)
-                P->energy_deck.cards[P->energy_deck.n++] = cid;
-        } else {
-            rb_waitroom_add(P, cid);
-        }
-        moved++;
-    }
-    return moved;
 }
 
 /* Mirror util::stage_first_empty (ability/util.rs:2541-2551). The probe order is
@@ -626,67 +519,6 @@ int rb_resolution_clear(GameState *g, int *out, int max){
     return n;
 }
 
-/* Mirror ResolutionZone::swap_slots (engine/src/core/zones.rs:1072-1092) --
-   Rule 5.8, the two-card exchange inside the resolution zone. Returns 0 on
-   success, -1 on any of Rust's four refusals.
-
-   Rust's preflight, in order, and the C collapse of each:
-     1. left == right            -> Err "Cannot swap the same ... slot"
-     2. cards[left]  out of range-> Err "Left ... out of bounds"
-     3. cards[right] out of range-> Err "Right ... out of bounds"
-     4. owners[left]/[right] absent -> Err "... has no owner"
-   Checks 1-3 map one-for-one onto the RbBag. Check 4 now has a counterpart too:
-   the owners vector is parallel by construction (rb_resolution_add_for_owner
-   extends both, rb_resolution_clear clears both), so `owners[left]` is absent
-   exactly when `left >= g->n_resolution_owners` -- an entry written straight
-   into g->resolution.cards[] rather than through the zone API. That refusal is
-   reachable, so it is enforced rather than described.
-
-   The MUTATION is no longer just the ids: Rust swaps cards AND owners
-   (zones.rs:1089-1090), and with a real owners vector the second swap is
-   load-bearing -- without it a Rule 5.8 exchange would hand each card to the
-   other seat's waitroom. */
-int rb_resolution_swap_slots(GameState *g, int left_slot, int right_slot){
-    if(!g) return -1;
-    if(left_slot == right_slot) return -1;
-    if(left_slot < 0 || left_slot >= g->resolution.n) return -1;
-    if(right_slot < 0 || right_slot >= g->resolution.n) return -1;
-    if(left_slot >= g->n_resolution_owners || right_slot >= g->n_resolution_owners) return -1;
-    int tmp = g->resolution.cards[left_slot];
-    g->resolution.cards[left_slot] = g->resolution.cards[right_slot];
-    g->resolution.cards[right_slot] = tmp;
-    uint8_t otmp = g->resolution_owners[left_slot];
-    g->resolution_owners[left_slot] = g->resolution_owners[right_slot];
-    g->resolution_owners[right_slot] = otmp;
-    return 0;
-}
-
-/* Mirror MemberArea::from_index — inverse of rb_member_area_to_index. */
-int rb_member_area_from_index(int idx){
-    if(idx==0) return 0;
-    if(idx==1) return 1;
-    if(idx==2) return 2;
-    return -1;
-}
-
-/* Mirror MainDeck::shuffle (Rule: index 0 = top). */
-void rb_deck_shuffle(GameState *g, int pl){
-    if(!g || pl<0 || pl>1) return;
-    rb_shuffle(g->p[pl].deck.cards, g->p[pl].deck.n);
-}
-
-/* Mirror MainDeck::is_empty. */
-int rb_deck_is_empty(const GameState *g, int pl){
-    if(!g || pl<0 || pl>1) return 1;
-    return g->p[pl].deck.n == 0;
-}
-
-/* Mirror MainDeck::len. */
-int rb_deck_len(const GameState *g, int pl){
-    if(!g || pl<0 || pl>1) return 0;
-    return g->p[pl].deck.n;
-}
-
 /* Mirror EnergyDeck::draw — draw the top energy card. */
 int rb_energy_deck_draw(GameState *g, int pl){
     if(!g || pl<0 || pl>1) return -1;
@@ -766,43 +598,6 @@ int rb_live_calculate_score(const GameState *g, int pl, int cheer_blade_heart_co
     return total_score;
 }
 
-/* ── Ported from zones.rs (Stage) ── */
-
-/* Mirror Stage::get_available_hearts — delegates to stats_pipeline::stage_hearts.
- * out must point to an 8-element int array (one per heart color). */
-void rb_stage_get_available_hearts(const GameState *g, int pl, int out[8]){
-    if(!g || pl<0 || pl>1 || !out) return;
-    rb_stage_hearts_pipeline(g, pl, out);
-}
-
-/* Mirror Stage::get_available_hearts_i32 — legacy adapter that converts i32
- * heart modifiers to ModifierEntry and delegates. The C engine stores heart
- * modifiers as RbModifierEntry, so this applies the i32 deltas additively on
- * top of the existing mods, computes stage hearts, then restores them. */
-void rb_stage_get_available_hearts_i32(const GameState *g, int pl, int out[8],
-                                       const int *card_ids, const int *deltas,
-                                       int n_mods){
-    if(!g || pl<0 || pl>1 || !out) return;
-    RbMods *m = (RbMods *)&g->mods;
-    /* apply i32 deltas additively */
-    for(int i=0;i<n_mods && card_ids && deltas;i++){
-        int cid = card_ids[i];
-        if(cid<0||cid>=RB_MAX_CARD_IDS) continue;
-        for(int c=0;c<8;c++){
-            rb_mods_add_heart(m, cid, c, deltas[i]);
-        }
-    }
-    rb_stage_hearts_pipeline(g, pl, out);
-    /* restore: remove the deltas we added */
-    for(int i=0;i<n_mods && card_ids && deltas;i++){
-        int cid = card_ids[i];
-        if(cid<0||cid>=RB_MAX_CARD_IDS) continue;
-        for(int c=0;c<8;c++){
-            rb_mods_add_heart(m, cid, c, -deltas[i]);
-        }
-    }
-}
-
 /* Mirror ExclusionZone::add_card (zones.rs:1038-1041) -- a bare
    `cards.push(card_id)`. The previous body opened with a membership scan and
    returned early if the id was already present; Rust has no such guard, so the
@@ -818,16 +613,6 @@ void rb_exclusion_add(GameState *g, int card_id){
 
 /* ── Ported from player.rs (Player) ── */
 
-/* Mirror Player::set_main_deck — replaces the main deck with the given cards. */
-void rb_player_set_main_deck(GameState *g, int pl, const int *cards, int n){
-    if(!g || pl<0 || pl>1) return;
-    RbBag *deck = &g->p[pl].deck;
-    deck->n = 0;
-    for(int i=0;i<n && deck->n<RB_MAX_ZONE;i++){
-        deck->cards[deck->n++] = cards[i];
-    }
-}
-
 /* Mirror Player::set_energy_deck — replaces the energy deck with the given cards. */
 void rb_player_set_energy_deck(GameState *g, int pl, const int *cards, int n){
     if(!g || pl<0 || pl>1) return;
@@ -836,24 +621,6 @@ void rb_player_set_energy_deck(GameState *g, int pl, const int *cards, int n){
     for(int i=0;i<n && deck->n<RB_MAX_ZONE;i++){
         deck->cards[deck->n++] = cards[i];
     }
-}
-
-/* Mirror Player::get_card_index_by_id — returns the index of card_id in hand,
- * or -1 if not found. */
-int rb_player_get_card_index_by_id(const RbPlayer *player, int card_id){
-    if(!player) return -1;
-    for(int i=0;i<player->hand.n;i++){
-        if(player->hand.cards[i]==card_id) return i;
-    }
-    return -1;
-}
-
-/* Mirror Player::is_area_locked — checks if the given stage area currently
- * holds a member deployed this turn (Rule 9.6.2.1.2.1). The C engine tracks
- * this via stage_arrived[pl][area]. */
-int rb_player_is_area_locked(const GameState *g, int pl, int area){
-    if(!g || pl<0 || pl>1 || area<0 || area>=RB_STAGE_SIZE) return 0;
-    return g->stage_arrived[pl][area];
 }
 
 /* Mirror Player::remove_member_from_stage_with_recycling — removes the member
@@ -882,91 +649,6 @@ int rb_player_remove_member_from_stage_with_recycling(GameState *g, int pl, int 
     /* clear deployment tracking for this area */
     g->stage_arrived[pl][index] = 0;
     return card_id;
-}
-
-/* Mirror Player::move_card_from_hand_to_stage — plays a member card from hand
- * to the given stage area. Handles baton touch (swapping with existing member),
- * energy cost payment, and deployment tracking.
- * Returns 0 on success, -1 on failure. */
-int rb_player_move_card_from_hand_to_stage(GameState *g, int pl, int hand_index,
-                                            int stage_area, int use_baton_touch){
-    if(!g || pl<0 || pl>1) return -1;
-    RbPlayer *P = &g->p[pl];
-    if(hand_index<0 || hand_index>=P->hand.n) return -1;
-    int card_id = P->hand.cards[hand_index];
-    if(!rb_card_is_member(card_id)){
-        return -1;
-    }
-    /* compute cost via the ability util (mirrors compute_play_cost) */
-    int cost_to_pay = rb_compute_play_cost(g, pl, card_id, 0);
-    if(cost_to_pay < 0) cost_to_pay = 0;
-    /* check for existing member in target area (baton touch scenario) */
-    int existing = P->stage[stage_area];
-    int replaced_member_cost = 0;
-    int replaced_id = -1;
-    if(existing != RB_EMPTY_SLOT){
-        /* baton touch: check if area is locked */
-        if(g->stage_arrived[pl][stage_area]) return -1;
-        /* check baton touch protection */
-        if(rb_has_cannot_baton_touch_protection(card_id, existing)) return -1;
-        /* get replaced member's cost for reduction */
-        Card ec;
-        if(rb_decode_card_by_index((uint32_t)existing, &ec)){
-            int base_cost = ec.cost;
-            int cost_mod = rb_mods_get_cost((RbMods*)&g->mods, existing);
-            replaced_member_cost = (int)base_cost + cost_mod;
-            if(replaced_member_cost < 1) replaced_member_cost = 1;
-            rb_free_card(&ec);
-        }
-        cost_to_pay = cost_to_pay - replaced_member_cost;
-        if(cost_to_pay < 0) cost_to_pay = 0;
-    } else if(use_baton_touch){
-        /* no member to baton touch */
-        return -1;
-    }
-    /* check energy */
-    if(cost_to_pay > 0 && P->energy_active < cost_to_pay) return -1;
-    /* pay energy */
-    if(cost_to_pay > 0){
-        if(rb_energy_pay(P, cost_to_pay) != 0) return -1;
-    }
-    /* remove card from hand */
-    rb_hand_remove_card(P, hand_index);
-    /* handle existing member (send to waitroom) */
-    if(existing != RB_EMPTY_SLOT){
-        replaced_id = rb_player_remove_member_from_stage_with_recycling(g, pl, stage_area);
-        rb_waitroom_add(P, replaced_id);
-    }
-    /* place new member on stage */
-    P->stage[stage_area] = card_id;
-    P->stage_wait[stage_area] = 0;
-    /* track deployment */
-    g->stage_arrived[pl][stage_area] = 1;
-    return 0;
-}
-
-/* Mirror Player::calculate_stage_hearts — delegates to
- * stats_pipeline::stage_hearts (same as Stage::get_available_hearts). */
-void rb_player_calculate_stage_hearts(const GameState *g, int pl, int out[8]){
-    if(!g || pl<0 || pl>1 || !out) return;
-    rb_stage_hearts_pipeline(g, pl, out);
-}
-
-/* Mirror Player::activate_all_energy — activates all energy cards. */
-void rb_player_activate_all_energy(RbPlayer *player){
-    if(!player) return;
-    rb_energy_activate_all(player);
-}
-
-/* Mirror Player::activate_all_energy_exclude — activates all energy cards
- * except `excluded` cards that carry a do-not-activate flag. The C engine
- * tracks this as an aggregate count, so we subtract the excluded count. */
-void rb_player_activate_all_energy_exclude(RbPlayer *player, int excluded){
-    if(!player) return;
-    int total = player->energy.n;
-    int active = total - excluded;
-    if(active < 0) active = 0;
-    player->energy_active = active;
 }
 
 /* Mirror Player::all_card_ids — collects every card ID this player owns
@@ -1014,83 +696,6 @@ int rb_player_draw_card(GameState *g, int pl){
     if(cid < 0) return -1;
     rb_hand_add(P, cid);
     return cid;
-}
-
-/* Mirror Player::draw_energy (core/player.rs:585-591):
- *
- *     pub fn draw_energy(&mut self) -> Option<i16> {
- *         self.energy_deck.draw().inspect(|&card_id| {
- *             // Insert at the active boundary (not append): the drawn card is
- *             // active, and appending past waited cards would corrupt the
- *             // active-prefix convention.
- *             self.energy_zone.push_active(card_id);
- *         })
- *     }
- *
- * and EnergyZone::push_active (core/zones.rs:718-722):
- *
- *     let at = (self.active_energy_count as usize).min(self.cards.len());
- *     self.cards.insert(at, card_id);
- *     self.active_energy_count = self.active_energy_count.saturating_add(1);
- *
- * WAS DEAD-WRONG ON THREE COUNTS, and this is the class that matters: a dead
- * twin whose body diverges fires the moment somebody wires it.
- *   1. POSITION. The old body appended at `energy.n`. With waited energy in
- *      the zone (`energy_active < energy.n`) that lands the freshly drawn
- *      card AFTER a waited card, so it becomes waited — precisely what Rust's
- *      own comment above forbids. Now inserted at
- *      `min(energy_active, energy.n)`.
- *   2. CAPACITY. The old body drew from the energy deck FIRST and only then
- *      tested `energy.n < RB_MAX_ZONE`; on a full zone the card was already
- *      out of the deck and was then DROPPED ON THE FLOOR. Rust's `Vec::insert`
- *      always succeeds. The capacity test now precedes the draw, so the card
- *      stays in the energy deck instead of ceasing to exist.
- *   3. SATURATION. `saturating_add` is on a `u8`; the C's `energy_active` is
- *      `int` (include/rabuka.h:800) and would run past 255. Clamped.
- *
- * The capacity branch is unreachable on the real corpus (an energy zone never
- * approaches RB_MAX_ZONE == 512), which is exactly why it is stated here
- * rather than left to chance.
- */
-int rb_player_draw_energy(GameState *g, int pl){
-    if(!g || pl<0 || pl>1) return -1;
-    RbPlayer *P = &g->p[pl];
-    if(P->energy.n >= RB_MAX_ZONE) return -1;
-    int cid = rb_energy_deck_draw(g, pl);
-    if(cid < 0) return -1;
-    {
-        int at = P->energy_active;
-        if(at < 0) at = 0;
-        if(at > P->energy.n) at = P->energy.n;
-        for(int i = P->energy.n; i > at; i--) P->energy.cards[i] = P->energy.cards[i-1];
-        P->energy.cards[at] = cid;
-        P->energy.n++;
-        if (rb_debug_enabled("RB_MOVE_DEBUG"))
-            fprintf(stderr, "[ACT_MUT] draw_energy cid=%d active %d->%d\n", cid, P->energy_active, P->energy_active + 1);
-        P->energy_active++;
-        if(P->energy_active > 255) P->energy_active = 255;
-    }
-    return cid;
-}
-
-/* Mirror Player::contains_card — returns 1 if the given card ID exists in
- * any of this player's zones. */
-int rb_player_contains_card(const GameState *g, int pl, int cid){
-    if(!g || pl<0 || pl>1) return 0;
-    const RbPlayer *P = &g->p[pl];
-    for(int i=0;i<P->deck.n;i++) if(P->deck.cards[i]==cid) return 1;
-    for(int i=0;i<P->hand.n;i++) if(P->hand.cards[i]==cid) return 1;
-    for(int i=0;i<P->energy.n;i++) if(P->energy.cards[i]==cid) return 1;
-    for(int i=0;i<P->energy_deck.n;i++) if(P->energy_deck.cards[i]==cid) return 1;
-    for(int i=0;i<P->discard.n;i++) if(P->discard.cards[i]==cid) return 1;
-    for(int i=0;i<P->live.n;i++) if(P->live.cards[i]==cid) return 1;
-    for(int i=0;i<P->success.n;i++) if(P->success.cards[i]==cid) return 1;
-    for(int s=0;s<RB_STAGE_SIZE;s++) if(P->stage[s]==cid) return 1;
-    for(int s=0;s<RB_STAGE_SIZE;s++){
-        const RbBag *uc = &P->under_cards[s];
-        for(int i=0;i<uc->n;i++) if(uc->cards[i]==cid) return 1;
-    }
-    return 0;
 }
 
 /* Mirror Player::track_deployment — marks a card as deployed this turn so

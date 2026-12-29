@@ -262,14 +262,15 @@ static void draw_player(const RbConsolePlatform *plat, RbConsoleBand stat_band,
     for (int i = 0; i < RB_STAGE_SIZE; i++)
         if (P->stage[i] >= 0) onstage++;
 
+    int stage_hearts[8] = {0};
+    rb_stage_hearts_pipeline(gs, pl, stage_hearts);
+    int heart_total = 0;
+    for (int c = 0; c < 6; c++) heart_total += stage_hearts[c];
     snprintf(line, sizeof(line),
              "P%d E%-2d H%-2d D%-2d S%d L%-2d W%-2d HE%-2d SC%-3d LF%d",
              pl + 1, P->energy_active, P->hand.n, P->deck.n, onstage,
              P->live.n, P->discard.n,
-             P->hearts[RB_HEART_PINK] + P->hearts[RB_HEART_YELLOW] +
-             P->hearts[RB_HEART_BLUE] + P->hearts[RB_HEART_RED] +
-             P->hearts[RB_HEART_GREEN] + P->hearts[RB_HEART_PURPLE],
-             P->score, P->life);
+             heart_total, P->score, P->life);
     draw_band(plat, stat_band, line, 0);
 
     snprintf(st, sizeof(st), "ST:");

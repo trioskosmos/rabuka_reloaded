@@ -664,14 +664,6 @@ static void probe_seen(const char *k) {
     (void)k;
 #endif
 }
-uint32_t rb_probe_nkeys(void) { return g_probe_nkeys; }
-#if RB_PROBE_KEYS_CAP > 0
-const char *rb_probe_key(uint32_t i) { return i < g_probe_nkeys ? g_probe_keys[i] : NULL; }
-uint32_t rb_probe_keycount(uint32_t i) { return i < g_probe_nkeys ? g_probe_keycount[i] : 0; }
-#else
-const char *rb_probe_key(uint32_t i) { (void)i; return NULL; }
-uint32_t rb_probe_keycount(uint32_t i) { (void)i; return 0; }
-#endif
 static void probe_keep(void) { g_probe_retained++; }
 static void probe_drop(const char *k, uint8_t t) {
 #if RB_PROBE_DROPPED_CAP > 0
@@ -684,16 +676,6 @@ static void probe_drop(const char *k, uint8_t t) {
     (void)k; (void)t;
 #endif
 }
-void rb_probe_reset(void) { g_probe_seen = g_probe_retained = g_probe_effects =
-    g_probe_ndropped = 0; g_probe_nkeys = 0; }
-uint32_t rb_probe_ndropped_keys(void) { return g_probe_ndropped; }
-#if RB_PROBE_DROPPED_CAP > 0
-const char *rb_probe_dropped_key(uint32_t i) { return i < g_probe_ndropped ? g_probe_dropped[i] : NULL; }
-uint8_t rb_probe_dropped_tag(uint32_t i) { return i < g_probe_ndropped ? g_probe_dropped_tag[i] : 0; }
-#else
-const char *rb_probe_dropped_key(uint32_t i) { (void)i; return NULL; }
-uint8_t rb_probe_dropped_tag(uint32_t i) { (void)i; return 0; }
-#endif
 /* ---- END TEMPORARY PROBE ---- */
 
 /* Name of a decoded Condition variant (RB_COND_*). Used to label the
@@ -3003,29 +2985,6 @@ uint32_t offset_of(uint32_t idx) {
     return off;
 }
 
-/* ── i64 (stub) ──
-   Reads a full 8-byte little-endian i64 from the reader.
-   Mirrors BcReader::i64 in vm.rs. The C engine uses rd_int for the
-   variable-width encoding; this is the fixed-width fallback. */
-int rd_i64(Rdr *r, int64_t *out) {
-    if (r->p + 8 > r->end) return 0;
-    *out = (int64_t)r->p[0] | ((int64_t)r->p[1] << 8) | ((int64_t)r->p[2] << 16) |
-           ((int64_t)r->p[3] << 24) | ((int64_t)r->p[4] << 32) | ((int64_t)r->p[5] << 40) |
-           ((int64_t)r->p[6] << 48) | ((int64_t)r->p[7] << 56);
-    r->p += 8;
-    return 1;
-}
-
-/* ── key (stub) ──
-   Reads a string-table key from the reader.
-   Mirrors BcReader::key in vm.rs: reads a string index and returns the
-   interned string pointer. Returns NULL on failure. */
-const char *rd_key(Rdr *r) {
-    uint32_t idx;
-    if (!rd_idx(r, &idx)) return NULL;
-    return rb_get_string(idx);
-}
-
 /* ── populate_from_json (stub) ──
     JSON-path decode; used only by the deep-compare oracle (feature
     json_path_test). The C engine has no JSON path, so this is a no-op.
@@ -3051,11 +3010,6 @@ const char *rb_zone_to_str(int z) {
 /* Zone::from_source_str — always-succeed conversion. Unknown → RB_ZONEID_UNKNOWN. */
 int rb_zone_from_source_str(const char *s) {
     return rb_zone_id_from_str(s);
-}
-
-/* Zone::as_str — alias for to_str. */
-const char *rb_zone_as_str(int z) {
-    return rb_zone_to_str(z);
 }
 
 /* Type enums moved to enums.c. */

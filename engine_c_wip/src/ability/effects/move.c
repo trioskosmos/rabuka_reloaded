@@ -2363,14 +2363,6 @@ int rb_move_resolve_from_zone(GameState *g, int actor, const char *effective_sou
     return 0;
 }
 
-/* ── resolve_from_standard_zone ── */
-int rb_move_resolve_from_standard_zone(GameState *g, int actor, AbilityEffect *e,
-                                        int use_p2, int count, int *out_ids, int max) {
-    if (!g || !out_ids) return 0;
-    const char *source = rb_effect_source_str(e) ? rb_effect_source_str(e) : "hand";
-    return rb_move_resolve_from_zone(g, actor, source, e, use_p2, count, out_ids, max);
-}
-
 /* ── resolve_from_revealed_cards ── */
 int rb_move_resolve_from_revealed_cards(GameState *g, int actor, AbilityEffect *e,
                                          int count, int is_all, int is_max,

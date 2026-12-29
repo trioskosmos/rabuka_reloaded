@@ -849,9 +849,6 @@ int rb_card_matches_cost_limit(int card_id, int cost_limit, const char *comparis
     rb_free_card(&c);
     return r;
 }
-int rb_card_matches_cost_limit_op(int card_id, int cost_limit, const char *comparison) {
-    return rb_card_matches_cost_limit(card_id, cost_limit, comparison);
-}
 
 static int card_has_heart_in_range(const Card *c, int hc, int start, int end) {
     for (int i = start; i < end && i < c->n_hearts; i++)
@@ -1061,9 +1058,6 @@ static RbBag *zone_cards_bag(RbPlayer *P, const char *zone);
 int rb_get_selection_indices_filter(const int *cards, int n, const RbCardFilter *filter,
                                     int self_target_only, int activating_card,
                                     int *out_idx, int max);
-static int rb_resolve_selection_filter(const int *cards, int n, const RbCardFilter *filter,
-                                        int count, int is_all, int self_target_only,
-                                        int activating_card);
 
 /* ── Zone card access ──────────────────────────────────────────────────── */
 
@@ -1224,49 +1218,6 @@ int rb_count_in_zone(const GameState *g, int pl, const char *zone) {
     RbBag *b = zone_cards_bag(P, zone);
     return b ? b->n : 0;
 }
-int rb_count_in_zone_filtered(const GameState *g, int pl, const char *zone,
-                              const char *card_type, const char *group) {
-    if (!zone) return 0;
-    const RbPlayer *P = &g->p[pl];
-    /* util.rs count_in_zone takes a CardFilter, whose `group` is
-       `group_names.first()` (card.rs:2397) — never the whole CSV list. */
-    char gbuf[128];
-    const char *g1 = rb_group_name_first(group, gbuf, sizeof gbuf);
-    if (!strcmp(zone, "stage")) {
-        int n = 0;
-        for (int i = 0; i < RB_STAGE_SIZE; i++) {
-            int cid = P->stage[i];
-            if (cid == RB_EMPTY_SLOT) continue;
-            if (card_type && !rb_card_matches_type(cid, card_type)) continue;
-            if (g1 && *g1 && !rb_card_matches_group_str(cid, g1)) continue;
-            n++;
-        }
-        return n;
-    }
-    if (!strcmp(zone, "under_member") || !strcmp(zone, "under")) {
-        int n = 0;
-        for (int s = 0; s < RB_STAGE_SIZE; s++) {
-            const RbBag *u = &P->under_cards[s];
-            for (int i = 0; i < u->n; i++) {
-                int cid = u->cards[i];
-                if (card_type && !rb_card_matches_type(cid, card_type)) continue;
-                if (g1 && *g1 && !rb_card_matches_group_str(cid, g1)) continue;
-                n++;
-            }
-        }
-        return n;
-    }
-    int ids[RB_MAX_ZONE];
-    int n = rb_zone_cards(g, pl, zone, ids, RB_MAX_ZONE);
-    int count = 0;
-    for (int i = 0; i < n; i++) {
-        if (card_type && !rb_card_matches_type(ids[i], card_type)) continue;
-        if (g1 && *g1 && !rb_card_matches_group_str(ids[i], g1)) continue;
-        count++;
-    }
-    return count;
-}
-
 /* ── Zone move / place helpers ─────────────────────────────────────────── */
 
 /* Resolve a zone STRING to the bag that physically holds it.
@@ -2320,26 +2271,6 @@ int rb_count_matching_filter(const RbCardFilter *f, const int *cards, int n) {
     return m;
 }
 
-/* Legacy matching_indices (card_type + group only, backward compatible). */
-int rb_matching_indices(const int *cards, int n, const char *card_type,
-                        const char *group, int *out_idx, int max) {
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
-    if (!f_heap) return 0;
-#define f (*f_heap)
-#else
-    RbCardFilter f;
-#endif
-    memset(&f, 0, sizeof f);
-    if (card_type) strncpy(f.card_type, card_type, sizeof f.card_type - 1);
-    if (group)     strncpy(f.group, group, sizeof f.group - 1);
-    f.has_filter = (card_type && card_type[0]) || (group && group[0]);
-    return rb_matching_indices_filter(&f, cards, n, out_idx, max);
-#ifdef RB_PROFILE_TIGHT
-#undef f
-#endif
-}
-
 /* Legacy count_matching (card_type + group only). */
 int rb_count_matching(const int *cards, int n, const char *card_type, const char *group) {
 #ifdef RB_PROFILE_TIGHT
@@ -2606,48 +2537,6 @@ int rb_filter_distinct(const int *cards, int n, const char *card_type,
 #undef f
 #endif
     return m;
-}
-
-/* Mirror util.rs::count_matching_distinct. The CardName variant is joint-aware
-   (Q278/Q279): a multi-name card contributes one unit only when it introduces a
-   name not already present as a single-name card. */
-int rb_count_matching_distinct(const int *cards, int n, const char *card_type,
-                               const char *group, RbDistinctType distinct) {
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
-    if (!f_heap) return 0;
-#define f (*f_heap)
-#else
-    RbCardFilter f;
-#endif
-    memset(&f, 0, sizeof f);
-    if (card_type) strncpy(f.card_type, card_type, sizeof f.card_type - 1);
-    if (group)     strncpy(f.group, group, sizeof f.group - 1);
-    f.has_filter = (card_type && card_type[0]) || (group && group[0]);
-    if (!rb_distinct_should_dedupe(distinct))
-        return rb_count_matching_filter(&f, cards, n);
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_ARRAY(int, matching, RB_MAX_ZONE);
-    RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
-    RB_TIGHT_HEAP_ARRAY(int, deduped, RB_MAX_ZONE);
-    if (!matching || !ids || !deduped) return 0;
-#else
-    int matching[RB_MAX_ZONE];
-    int ids[RB_MAX_ZONE];
-    int deduped[RB_MAX_ZONE];
-#endif
-    int mn = rb_matching_indices_filter(&f, cards, n, matching, RB_MAX_ZONE);
-    for (int i = 0; i < mn; i++) ids[i] = cards[matching[i]];
-    int r;
-    if (distinct == RB_DISTINCT_CARDNAME) {
-        r = rb_count_distinct_member_name_units(ids, mn);
-    } else {
-        r = rb_apply_distinct_filter(ids, mn, distinct, deduped, RB_MAX_ZONE);
-    }
-#ifdef RB_PROFILE_TIGHT
-#undef f
-#endif
-    return r;
 }
 
 /* ── Candidate pool / selection helpers ────────────────────────────────── */
@@ -3206,46 +3095,6 @@ int rb_max_distinct_names(const int *cards, int n) {
     return nseen;
 }
 
-/* Mirror util.rs::prune_dominated (util.rs:1003-1018) — sort, dedup, then for
-   each candidate skip it when some already kept mask is a superset (m ⊆ k),
-   otherwise drop every kept mask that m subsumes and push m.
-   Divergence from Rust, structural: the Rust twin operates on u128 and the C
-   header declares uint64_t, so the C form can only reason about the low 64 bits.
-   `kept` is heap-sized from the deduped count so a long input cannot overflow a
-   fixed array; the input array itself is used for the sort, so it is the
-   caller's buffer and is not clamped to RB_MAX_ZONE. */
-static int cmp_u64(const void *a, const void *b) {
-    uint64_t va = *(const uint64_t *)a, vb = *(const uint64_t *)b;
-    return (va > vb) - (va < vb);
-}
-void rb_prune_dominated(uint64_t *masks, int *n) {
-    if (!masks || !n || *n <= 1) return;
-    int total = *n;
-    qsort(masks, (size_t)total, sizeof(uint64_t), cmp_u64);
-    int m = 1;
-    for (int i = 1; i < total; i++)
-        if (masks[i] != masks[m - 1]) masks[m++] = masks[i];
-    *n = m;
-    uint64_t *kept = (uint64_t *)rb_malloc(sizeof(uint64_t) * (size_t)m);
-    if (!kept) return;
-    int nk = 0;
-    for (int i = 0; i < *n; i++) {
-        uint64_t mi = masks[i];
-        int dominated = 0;
-        for (int j = 0; j < nk; j++)
-            if ((kept[j] & mi) == mi) { dominated = 1; break; }
-        if (dominated) continue;
-        int w = 0;
-        for (int j = 0; j < nk; j++)
-            if ((mi & kept[j]) != kept[j]) kept[w++] = kept[j];
-        nk = w;
-        kept[nk++] = mi;
-    }
-    memcpy(masks, kept, sizeof(uint64_t) * (size_t)nk);
-    rb_free(kept);
-    *n = nk;
-}
-
 /* ── Temporary effects ─────────────────────────────────────────────────── */
 
 /* Grow the owned temporary-effect vector to hold one more entry and return a
@@ -3422,52 +3271,6 @@ int rb_card_matches_identity_str(int card_id, const char *group_name) {
     (void)card_id;
     (void)group_name;
     return 0;
-}
-
-/* ── Filter construction helpers ───────────────────────────────────────── */
-
-/* Mirror util.rs::filter_from_parts. */
-int rb_filter_from_parts(const char *card_type, const char *group, int cost_limit,
-                          const char *cost_op, RbCardFilter *out) {
-    if (!out) return 0;
-    memset(out, 0, sizeof(RbCardFilter));
-    if (card_type) strncpy(out->card_type, card_type, sizeof out->card_type - 1);
-    if (group) strncpy(out->group, group, sizeof out->group - 1);
-    out->cost_limit = cost_limit;
-    if (cost_op) strncpy(out->cost_op, cost_op, sizeof out->cost_op - 1);
-    out->has_filter = (card_type && card_type[0]) || (group && group[0]) || cost_limit >= 0;
-    return 1;
-}
-
-/* Mirror util.rs::filter_from_parts_full. */
-int rb_filter_from_parts_full(const char *card_type, const char *group, int cost_limit,
-                               const char *cost_op, int cost_total, const char *cost_total_op,
-                               RbCardFilter *out) {
-    if (!out) return 0;
-    memset(out, 0, sizeof(RbCardFilter));
-    if (card_type) strncpy(out->card_type, card_type, sizeof out->card_type - 1);
-    if (group) strncpy(out->group, group, sizeof out->group - 1);
-    out->cost_limit = cost_limit;
-    if (cost_op) strncpy(out->cost_op, cost_op, sizeof out->cost_op - 1);
-    out->cost_total = cost_total;
-    if (cost_total_op) strncpy(out->cost_total_op, cost_total_op, sizeof out->cost_total_op - 1);
-    out->has_filter = (card_type && card_type[0]) || (group && group[0]) || cost_limit >= 0;
-    return 1;
-}
-
-/* ── Cannot-baton-touch helper ─────────────────────────────────────────── */
-
-int rb_has_cannot_baton_touch_protection_util(int incoming, int existing) {
-    return rb_has_cannot_baton_touch_protection(incoming, existing);
-}
-
-/* ── exclude-self helper ───────────────────────────────────────────────── */
-
-int rb_exclude_self(const int *ids, int n, int self_id) {
-    if (!ids) return 0;
-    int kept = 0;
-    for (int i = 0; i < n; i++) if (ids[i] != self_id) kept++;
-    return kept;
 }
 
 /* ── HeartColor helpers ────────────────────────────────────────────────── */

@@ -459,12 +459,6 @@ void rb_resolver_handle_draw_any_number(GameState *g, const char *selected) {
         }
     }
     /* continue pending sequential actions (choice.rs:2610 resume_pending_actions) */
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_VAR(RbAbilityResolver, tmp_heap);
-    if (tmp_heap) { tmp_heap->gs = g; tmp_heap->actor = pl; rb_resolver_clear_choice_state(tmp_heap); }
-#else
-    RbAbilityResolver tmp; memset(&tmp,0,sizeof(tmp)); tmp.gs=g; tmp.actor=pl;
-    rb_resolver_clear_choice_state(&tmp);
-#endif
+    rb_clear_pending_choice(g);
     rb_drain_ability_queue(g);
 }

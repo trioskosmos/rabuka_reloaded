@@ -1314,23 +1314,6 @@ void rb_resolver_fold_cost_reduction(GameState *g, AbilityEffect *cost,
     apply_per_unit_cost_reduction(g, cost, mod, &inserted_index);
 }
 
-/* TOMBSTONE (2026-12-29): dead card/pending-choice/trigger-info delegation
-   helpers, including the static char[1024] rb_resolver_fmt_ids string bag. */
-const char *rb_resolver_merge_group_names(const char **groups, int n) {
-    static char buf[1024];
-    buf[0] = '\0';
-    int pos = 0;
-    for (int i = 0; i < n && pos < 1000; i++) {
-        if (groups[i]) {
-            int len = strlen(groups[i]);
-            if (pos > 0) buf[pos++] = ',';
-            if (pos + len < 1000) { memcpy(buf + pos, groups[i], len); pos += len; }
-        }
-    }
-    buf[pos] = '\0';
-    return buf;
-}
-
 /* ── can_activate_effect (faithful, resolver.rs:278) ──
    Rule 9.6.2: ability play/resolution procedure; the activation condition and
    the effect condition decide whether 9.6.2.4 executes the effect.

@@ -2582,10 +2582,12 @@ int rb_game_init(GameState *g, const uint32_t *deck0, int n0,
 void rb_print_state(const GameState *g) {
     for (int pl = 0; pl < 2; pl++) {
         const RbPlayer *P = &g->p[pl];
+        int stage_hearts[8] = {0};
+        rb_stage_hearts_pipeline(g, pl, stage_hearts);
         int onstage = (P->stage[0] >= 0) + (P->stage[1] >= 0) + (P->stage[2] >= 0);
         printf("P%d  energy=%d score=%d hand=%d deck=%d stage=%d live=%d success=%d hearts[pink]=%d\n",
                pl, P->energy_active, P->score, P->hand.n,
-               P->deck.n, onstage, P->live.n, P->success.n, P->hearts[RB_HEART_PINK]);
+               P->deck.n, onstage, P->live.n, P->success.n, stage_hearts[RB_HEART_PINK]);
     }
     printf("turn=%d active=%d first=%d winner=%d\n",
            g->turn, g->active, g->first_attacker, g->winner);
@@ -2616,29 +2618,6 @@ void rb_print_state(const GameState *g) {
 /* describe.rs:1070-1127 translate_choice_prompt_en_to_ja lives in
    ability/describe.c (rb_desc_translate_choice_prompt_en_to_ja); this file
    used to carry a second copy of the same table and parser. */
-
-/* main.rs:294-316, guarded by #[cfg(feature = "server")] and called ONCE at
-   boot from main.rs:65, immediately before run_web_server. Uses the single
-   describe.c template table and translator. */
-void i18n_self_check(void) {
-#if RB_FEAT_DESC_TEXT
-    int missing = 0;
-    for (int i = 0; i < rb_desc_choice_prompt_templates_en_count; i++) {
-        const char *tpl = rb_desc_choice_prompt_templates_en[i];
-        char *ja = rb_desc_translate_choice_prompt_en_to_ja(tpl);
-        if (!ja) {
-            fprintf(stderr, "[i18n] missing Japanese translation for choice prompt template: %s\n", tpl);
-            missing++;
-        }
-        rb_desc_free(ja);
-    }
-    if (missing > 0)
-        fprintf(stderr, "[i18n] %d choice-prompt template(s) lack Japanese — "
-                        "JA mode will show English for these\n", missing);
-    else
-        fprintf(stderr, "[i18n] all canonical choice-prompt templates have Japanese translations\n");
-#endif
-}
 
 /* ── web server (main.rs::run_web_server) — REMOVED ────────────────────────────
  * Rust main.rs:318-330, #[cfg(feature = "server")], called once from

@@ -1321,8 +1321,6 @@ typedef struct {
     int       deck_refreshed_this_turn; /* Rule 10.2.2.1 mid-effect refresh flag */
     int       score;
     int       life;                   /* life points (HP)  Etracked for parity with Rust engine */
-    int       hearts[RB_MAX_HEARTS]; /* hearts-by-color on this player */
-    int       yell_note_icons;        /* hearts produced during performance */
     int       yell_from_bottom;       /* G8: yell reveal from deck bottom (tracking.rs) */
 } RbPlayer;
 

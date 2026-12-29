@@ -458,12 +458,6 @@ void rb_effect_free(AbilityEffect *e) {
     rb_free(e);
 }
 
-/* put: write val into slot idx (mirrors Pool::put) */
-void rb_put(RbPool *pool, int idx, AbilityEffect *val) {
-    if (!pool || idx < 0 || idx >= RB_POOL_CAPACITY) return;
-    pool->slots[idx] = val;
-}
-
 /* drop_value: drop the value at slot idx (mirrors Pool::drop_value) */
 void rb_drop_value(RbPool *pool, int idx) {
     if (!pool || idx < 0 || idx >= RB_POOL_CAPACITY) return;

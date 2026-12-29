@@ -1284,7 +1284,6 @@ int rb_perform_live(GameState *g, int pl){
             else rb_waitroom_add(P, cid);
         }
         P->score+=live_score;
-        P->yell_note_icons+=note_icons;
     } else {
         for(int i=0;i<lives_to_move;i++){
             int cid=P->live.cards[0];

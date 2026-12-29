@@ -1027,17 +1027,6 @@ int rb_card_get_card_names(int card_id, char *out, size_t out_sz) {
     out[w] = 0;
     return count;
 }
-int rb_card_has_trigger(int card_id, int kind) {
-    int n = rb_card_num_abilities((uint32_t)card_id);
-    for (int i = 0; i < n; i++) {
-        Ability ab;
-        if (!rb_decode_card_ability((uint32_t)card_id, i, &ab)) continue;
-        int r = rb_ability_has_trigger(&ab, (RbTriggerKind)kind);
-        rb_free_ability(&ab);
-        if (r) return 1;
-    }
-    return 0;
-}
 const char *rb_ability_triggerless_text(const Ability *a) {
     if (!a) return "";
     if (a->triggerless_text) return a->triggerless_text;
@@ -1056,18 +1045,6 @@ const char *rb_ability_triggerless_text(const Ability *a) {
     return text;
 }
 
-int rb_card_triggerless_text(int card_id, char *out, size_t out_sz) {
-    if (!out || !out_sz) return 0;
-    out[0] = 0;
-    Ability ab = {0};
-    if (!rb_decode_card_ability((uint32_t)card_id, 0, &ab)) return 0;
-    const char *text = rb_ability_triggerless_text(&ab);
-    size_t len = strlen(text);
-    if (len >= out_sz) { rb_free_ability(&ab); return 0; }
-    memcpy(out, text, len + 1);
-    rb_free_ability(&ab);
-    return 1;
-}
 const char *rb_effect_target_name(const AbilityEffect *e) {
     return e && e->target ? e->target : "self";
 }
@@ -1576,58 +1553,6 @@ int rb_card_fires_on_opponent_effects(int card_id) {
     }
     return 0;
 }
-/* Q228: a per-group reduction is subtracted per pay_energy step, clamped at
-   zero -- 海未 bp5-004 pays 4E - groups x 1, down to 0
-   (core/card/effect.rs:752 effective_energy_cost_total). */
-static int effect_energy_total(const AbilityEffect *e, int groups_on_stage) {
-    if (!e) return 0;
-    if (rb_effect_action_type(e) == RB_ACTION_PAY_ENERGY) {
-        int printed = e->count < 0 ? 0 : rb_saturate_u8(e->count);
-        if (rbe_energy_count_has(e)) {
-            int value = rbe_energy_count_int(e);
-            if (value >= 0 && value <= 255) printed = value;
-        } else if (rbe_energy_has(e)) {
-            int value = rbe_energy_int(e);
-            if (value >= 0 && value <= 255) printed = value;
-        }
-        int reduction = rb_saturate_u8(e->cost_reduction_per_group)
-                      * rb_saturate_u8(groups_on_stage);
-        return rb_saturate_u8(printed - rb_saturate_u8(reduction));
-    }
-    int total = 0;
-    for (int i = 0; i < e->n_child; i++)
-        total = rb_saturate_u8(total + effect_energy_total(e->child[i], groups_on_stage));
-    return total;
-}
-static int effect_optional_payment(const AbilityEffect *e) {
-    if (!e) return 0;
-    if (rb_effect_action_type(e) == RB_ACTION_PAY_ENERGY && e->is_optional) return 1;
-    for (int i = 0; i < e->n_child; i++)
-        if (effect_optional_payment(e->child[i])) return 1;
-    return 0;
-}
-int rb_card_energy_cost_total(int card_id) {
-    Ability ab = {0};
-    if (!rb_decode_card_ability((uint32_t)card_id, 0, &ab)) return 0;
-    int total = effect_energy_total(ab.cost, 0);
-    rb_free_ability(&ab);
-    return total;
-}
-int rb_card_has_optional_payment(int card_id) {
-    Ability ab = {0};
-    if (!rb_decode_card_ability((uint32_t)card_id, 0, &ab)) return 0;
-    int optional = effect_optional_payment(ab.cost);
-    rb_free_ability(&ab);
-    return optional;
-}
-int rb_card_effective_energy_cost_total(int card_id, int groups_on_stage) {
-    Ability ab = {0};
-    if (!rb_decode_card_ability((uint32_t)card_id, 0, &ab)) return 0;
-    int total = effect_energy_total(ab.cost, groups_on_stage);
-    rb_free_ability(&ab);
-    return total;
-}
-
 /* ── HeartMap (card.rs:170-223) over a Card's heart slice.
     A Card stores base | blade | need | special back to back in
     heart_color[]/heart_count[], so a HeartMap is the half-open slice
@@ -1643,17 +1568,6 @@ int rb_heartmap_len(const Card *c, int from, int len) {
     return card_slice_ok(c, from, len) ? len : 0;
 }
 
-int rb_heartmap_is_empty(const Card *c, int from, int len) {
-    return rb_heartmap_len(c, from, len) == 0;
-}
-
-int rb_heartmap_values_sum(const Card *c, int from, int len) {
-    if (!card_slice_ok(c, from, len)) return 0;
-    int sum = 0;
-    for (int i = 0; i < len; i++) sum += c->heart_count[from + i];
-    return sum;
-}
-
 int rb_heartmap_get(const Card *c, int from, int len, int color, int *out) {
     if (!card_slice_ok(c, from, len)) return 0;
     for (int i = 0; i < len; i++) {
@@ -1663,10 +1577,6 @@ int rb_heartmap_get(const Card *c, int from, int len, int color, int *out) {
         }
     }
     return 0;
-}
-
-int rb_heartmap_contains_key(const Card *c, int from, int len, int color) {
-    return rb_heartmap_get(c, from, len, color, NULL);
 }
 
 /* keys()/values() indexed over the entries in insertion order. */
@@ -1700,42 +1610,3 @@ int rb_heartmap_insert(Card *c, int from, int *len, int color, int val) {
     return 1;
 }
 
-/* remove(): retain every entry whose color differs, shrinking the map. */
-void rb_heartmap_remove(Card *c, int from, int *len, int color) {
-    if (!c || !len || *len < 0 || from < 0 || from + *len > c->n_hearts) return;
-    int w = from;
-    for (int i = 0; i < *len; i++) {
-        int idx = from + i;
-        if (c->heart_color[idx] == (uint8_t)color) continue;
-        if (w != idx) {
-            c->heart_color[w] = c->heart_color[idx];
-            c->heart_count[w] = c->heart_count[idx];
-        }
-        w++;
-    }
-    int old = *len;
-    for (int i = w; i < from + old; i++) {
-        c->heart_color[i] = 0;
-        c->heart_count[i] = 0;
-    }
-    *len = w - from;
-}
-
-/* clear(): drop every entry; the map is empty afterwards. */
-void rb_heartmap_clear(Card *c, int from, int *len) {
-    if (!c || !len || *len < 0 || from < 0 || from + *len > c->n_hearts) return;
-    for (int i = from; i < from + *len; i++) {
-        c->heart_color[i] = 0;
-        c->heart_count[i] = 0;
-    }
-    *len = 0;
-}
-
-/* entry_or_default(): the current value for the color, inserting a 0 entry
-   when absent. Returns the value the caller would mutate. */
-int rb_heartmap_entry_or_default(Card *c, int from, int *len, int color) {
-    int value = 0;
-    if (rb_heartmap_get(c, from, len ? *len : 0, color, &value)) return value;
-    rb_heartmap_insert(c, from, len, color, 0);
-    return 0;
-}

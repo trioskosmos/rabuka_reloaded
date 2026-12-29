@@ -246,18 +246,6 @@ int rb_queue_is_idle(const GameState *g) {
     return g && g->queue.state == RB_QUEUE_IDLE;
 }
 
-/* queue.rs:200-206 `is_waiting_for_choice`.
-
-   Rust returns `Some(&choice)` for WaitingForAutoAbilityChoice (which always
-   carries one) and `choice.as_ref()` for WaitingForChoice — i.e. None when that
-   variant's `choice` is None. The C models "a choice is stored" with the
-   `has_pending` flag rather than an Option inside the state, so both waiting
-   variants must test it; testing only the state reported a waiting choice for a
-   queue that had already handed its choice out. */
-int rb_queue_is_waiting_for_choice(const GameState *g) {
-    return g && g->queue.state == RB_QUEUE_AWAITING_CHOICE && g->queue.has_pending;
-}
-
 RbQueueState rb_queue_state(const RbAbilityQueue *q) {
     return q ? q->state : RB_QUEUE_IDLE;
 }
@@ -290,17 +278,6 @@ const RbQueueEntry *rb_queue_get_entry(const GameState *g, int index) {
 
 int rb_queue_len(const GameState *g) {
     return g ? g->queue.n_entries : 0;
-}
-
-int rb_queue_is_empty(const GameState *g) {
-    return !g || g->queue.n_entries == 0;
-}
-
-void rb_queue_iter(const GameState *g, void (*fn)(const RbQueueEntry *, void *), void *ctx) {
-    if (!g || !fn) return;
-    for (int i = 0; i < g->queue.n_entries; i++) {
-        fn(&g->queue.entries[i], ctx);
-    }
 }
 
 /* ==========================================================================
@@ -1725,40 +1702,9 @@ int rb_queue_is_entry_available(const GameState *g, int idx) {
     return !g->queue.entries[idx].completed;
 }
 
-int rb_queue_pending_entries(const GameState *g, int *indices, int max_indices) {
-    if (!g || !indices) return 0;
-    int count = 0;
-    for (int i = 0; i < g->queue.n_entries && count < max_indices; i++) {
-        if (!g->queue.entries[i].completed)
-            indices[count++] = i;
-    }
-    return count;
-}
-
 const char *rb_queue_entry_player_id(const GameState *g, int index) {
     if (!g || index < 0 || index >= g->queue.n_entries) return NULL;
     return g->queue.entries[index].player_id[0] ? g->queue.entries[index].player_id : NULL;
-}
-
-/* ==========================================================================
-   Debug / dump
-   ========================================================================== */
-
-void rb_queue_dump_state(const GameState *g, char *buf, size_t buf_sz) {
-    if (!g || !buf || buf_sz == 0) return;
-    int pos = 0;
-    pos += snprintf(buf + pos, buf_sz - pos, "state=%d\n", g->queue.state);
-    pos += snprintf(buf + pos, buf_sz - pos, "cur=%d\n", g->queue.cur);
-    pos += snprintf(buf + pos, buf_sz - pos, "n_entries=%d\n", g->queue.n_entries);
-    for (int i = 0; i < g->queue.n_entries && pos < (int)buf_sz; i++) {
-        const RbQueueEntry *e = &g->queue.entries[i];
-        pos += snprintf(buf + pos, buf_sz - pos,
-            "  [%d] card=%d ab#%d player=%s completed=%d cost_paid=%d "
-            "effect_started=%d optional_cost_result=%d pending_actions=%d\n",
-            i, e->card_id, e->ability_idx, e->player_id,
-            e->completed, e->cost_paid, e->effect_started,
-            e->optional_cost_result, e->pending_actions_n);
-    }
 }
 
 /* ==========================================================================

@@ -614,12 +614,6 @@ static int pu_raw_per_unit_multiplier(const GameState *g, int pl, const char *pe
     return 1;
 }
 
-/* Mirror util.rs::calculate_per_unit_multiplier. */
-int rb_calculate_per_unit_multiplier(const GameState *g, int pl, const char *per_unit_type,
-                                     const char *state_filter) {
-    return pu_raw_per_unit_multiplier(g, pl, per_unit_type, state_filter, NULL);
-}
-
 /* Mirror util.rs::resolve_per_unit_count (card_type, group pair contract). */
 int rb_resolve_per_unit_count(const GameState *g, int pl, const char *per_unit_type,
                               const char *card_type, const char *group,
