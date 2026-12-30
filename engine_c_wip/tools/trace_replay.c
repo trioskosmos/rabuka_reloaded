@@ -118,13 +118,13 @@ enum {
     TR2_HID_YC = 1u << 15, TR2_HID_DR = 1u << 16, TR2_HID_RM = 1u << 17,
     TR2_HID_RV = 1u << 18, TR2_HID_SU = 1u << 19, TR2_HID_ME = 1u << 20,
     TR2_HID_SH = 1u << 21, TR2_HID_PE = 1u << 22, TR2_HID_FU = 1u << 23,
-    TR2_HID_BT = 1u << 24,
+    TR2_HID_BT = 1u << 24, TR2_HID_CR = 1u << 25,
 };
-#define TR2_HID_COUNT 25
+#define TR2_HID_COUNT 26
 static const char *const tr2_hid_names[TR2_HID_COUNT] = {
     "TM", "CL", "TE", "WI", "RC", "AI", "SN", "AH", "AP", "AS", "RA",
     "LS", "PC", "TS", "RS", "YC", "DR", "RM", "RV", "SU", "ME", "SH", "PE",
-    "FU", "BT"
+    "FU", "BT", "CR"
 };
 /* Clean ledgers — compared by default (see the header comment). */
 #define TR2_HID_CLEAN_DEFAULT \
@@ -1159,6 +1159,12 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                 for (int c = 0; c < 8; c++) g->stage_hearts[pl][c] = (c < nh) ? hv[c] : 0;
                 g->stage_hearts_valid[pl] = 1;
             }
+        } else if (!strcmp(tok[0], "CR") && nt >= 3) {
+            /* Per-seat yell-revealed card counts (Rust
+               player{1,2}_cheer_revealed_cards.len()). Authoritative on SYNC:
+               hidden like BT, needed by the two-sided location differential. */
+            g->n_player1_cheer_revealed_cards = atoi(tok[1]);
+            g->n_player2_cheer_revealed_cards = atoi(tok[2]);
         }
     }
     for (int k = 0; k < n_heart_imp; k++) {

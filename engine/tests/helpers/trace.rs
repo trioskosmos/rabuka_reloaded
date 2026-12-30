@@ -917,6 +917,16 @@ pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
             ));
         }
     }
+    // CR — per-seat yell-revealed card counts (player1 / player2). Fixtures
+    // push directly into these buffers (e.g. 渡辺曜 PL!S-bp3-005-R's two-sided
+    // differential), so C needs them on SYNC. Hidden like BT: imported by C on
+    // SYNC, excluded from S-block equality; emitted unconditionally so a
+    // cleared buffer is authoritative too.
+    out.push(format!(
+        "CR {} {}",
+        state.player1_cheer_revealed_cards.len(),
+        state.player2_cheer_revealed_cards.len()
+    ));
     out.push(format!(
         "PH {} {}",
         state.current_phase.to_string(),

@@ -781,6 +781,27 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
         }
     }
 
+    /* location.rs:880-908 -- two-sided count differential: 「エールにより公開された
+       自分のカードの枚数が、相手がエールによって公開したカードの枚数より少ない場合」
+       (渡辺曜 PL!S-bp3-005-R, ruling Q153). Both operands are the two seats'
+       yell-reveal buffers, NOT the shared revealed_cards pool; comparison_target
+       =opponent with no count is the signal. Rust resolves "self" from the ctx
+       self player (C: actor) and "opponent" as the other seat, independent of
+       the condition's `target` field. */
+    if (!has_count &&
+        rb_target_player_from_str(rb_cond_str(c, RB_CF_COMPARISON_TARGET)) == RB_TARGET_OPPONENT) {
+        int self_count = (actor == 1) ? g->n_player2_cheer_revealed_cards
+                                      : g->n_player1_cheer_revealed_cards;
+        int opp_count  = (actor == 1) ? g->n_player1_cheer_revealed_cards
+                                      : g->n_player2_cheer_revealed_cards;
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
+            fprintf(stderr, "[LOC_COND] two-sided differential self=%d opponent=%d op='%s' loc='%s'\n",
+                    self_count, opp_count,
+                    rb_cond_str(c, RB_CF_OPERATOR) ? rb_cond_str(c, RB_CF_OPERATOR) : "(null)",
+                    loc ? loc : "-");
+        return eval_operator(self_count, rb_cond_str(c, RB_CF_OPERATOR), opp_count);
+    }
+
     /* 'all' flag means require all slots filled etc. For now treat as count check */
     if (has_count) {
         /* location.rs:1098-1106 / predicates.rs:167-174 member_count_operator:
