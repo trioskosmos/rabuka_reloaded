@@ -1040,7 +1040,7 @@ int rb_draw_per_unit_matching_count(const GameState *g, int pl,
             if (state) {
                 const char *o = rb_mods_get_orientation((RbMods *)&g->mods, cid);
                 if (o) { if (strcmp(o, state) != 0) continue; }
-                else if (strcmp(state, "active") != 0) continue;
+                else if (!rb_effect_state_is(state, RB_ES_ACTIVE)) continue;
             }
             if (!rb_card_matches_any_group(cid, names, nnames)) continue;
             n++;

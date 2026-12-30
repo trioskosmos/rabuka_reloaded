@@ -419,7 +419,7 @@ int rb_card_matches_type(int card_id, const char *filter) {
 
 /* Mirror util::orientation_matches_state. */
 int rb_orientation_matches_state(const char *orientation, const char *state) {
-    if (!orientation) return state && !strcmp(state, "active");
+    if (!orientation) return rb_effect_state_is(state, RB_ES_ACTIVE);
     return !strcmp(orientation, state);
 }
 

@@ -252,7 +252,7 @@ int eval_temporal(const RbCondCtx *ctx, const Condition *c) {
    member orientation (stage_wait flag + orientation modifier) is matched. */
 int state_idx(const char *s){
     if(!s) return 0;
-    if(!strcmp(s,"wait")||!strcmp(s,"WAIT_JA")) return 1;
+    if(rb_effect_state_is(s, RB_ES_WAIT)||!strcmp(s,"WAIT_JA")) return 1;
     return 0; /* active / none */
 }
 /* state_change_condition: a member transitioned from_state -> to_state this turn.
@@ -548,15 +548,15 @@ int eval_state(const RbCondCtx *ctx, const Condition *c) {
     /* Rule 4.7.3: energy-zone cards carry the active/wait placement state. */
     /* energy_state_condition: "active" when active energy count > 0.
        (abilities emit "state":"active" in some dumps; accept both.) */
-    if (es && !strcmp(es, "active")) return P->energy_active > 0;
+    if (rb_effect_state_is(es, RB_ES_ACTIVE)) return P->energy_active > 0;
     if (res && !strcmp(res, "energy")) {
         if (!st) st = "active";
         int is_all = 0; rb_cond_bool(c, RB_CF_ALL, &is_all);
-        if (!strcmp(st, "active")) {
+        if (rb_effect_state_is(st, RB_ES_ACTIVE)) {
             if (is_all) return P->energy.n > 0 && P->energy_active == P->energy.n;
             return P->energy_active > 0;
         }
-        if (!strcmp(st, "wait")) {
+        if (rb_effect_state_is(st, RB_ES_WAIT)) {
             if (is_all) return P->energy_active == 0;
             return P->energy_active < P->energy.n;
         }
@@ -565,7 +565,7 @@ int eval_state(const RbCondCtx *ctx, const Condition *c) {
 
     /* member active/wait state  Efaithful port of
        state.rs:evaluate_state_condition's non-energy branch. */
-    if (st && (!strcmp(st, "active") || !strcmp(st, "wait"))) {
+    if (st && (rb_effect_state_is(st, RB_ES_ACTIVE) || rb_effect_state_is(st, RB_ES_WAIT))) {
         int occupied = 0;
         for (int i = 0; i < RB_STAGE_SIZE; i++) if (P->stage[i] != RB_EMPTY_SLOT) occupied++;
         if (occupied == 0) return 0;   /* Rust: stage_cards.is_empty() => false */

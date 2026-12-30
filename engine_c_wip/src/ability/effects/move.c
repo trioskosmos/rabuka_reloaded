@@ -3164,10 +3164,10 @@ void rb_move_finalize_card_movement(GameState *g, int actor,
     for (int i = 0; i < n_moved; i++)
         rb_on_cards_left_zones(g, moved_cards[i]);
     if (state_change && *state_change) {
-        if (!strcmp(state_change, "wait")) {
+        if (rb_effect_state_is(state_change, RB_ES_WAIT)) {
             for (int i = 0; i < n_moved; i++)
                 rb_mods_set_orientation(&g->mods, moved_cards[i], "wait");
-        } else if (!strcmp(state_change, "active")) {
+        } else if (rb_effect_state_is(state_change, RB_ES_ACTIVE)) {
             for (int i = 0; i < n_moved; i++)
                 rb_mods_set_orientation(&g->mods, moved_cards[i], "active");
             if (move_zone_is(destination, "energy")) {
@@ -3410,7 +3410,7 @@ void rb_move_handle_select_position(GameState *g, int actor, const char *positio
     /* mod.rs:2417-2419 — selection.moved_cards, which `preceding_moved` /
        `those_cards` sources read. */
     mc_sel_moved_push(g, card_id);
-    if (state_change && !strcmp(state_change, "wait"))
+    if (state_change && rb_effect_state_is(state_change, RB_ES_WAIT))
         rb_mods_set_orientation(&g->mods, card_id, "wait");
     /* mod.rs:2420-2422 — the orientation modifier is the ONE place Rust records
        the appeared-state change. The C mirrors an orientation in TWO places
@@ -3419,7 +3419,7 @@ void rb_move_handle_select_position(GameState *g, int actor, const char *positio
        placement emitters read back, so it is stamped here too. rb_place_card_in_zone
        hard-codes stage_wait[area]=0 (util.c:1019), which is why this path cannot
        go through it. */
-    if (placed && state_change && !strcmp(state_change, "wait"))
+    if (placed && state_change && rb_effect_state_is(state_change, RB_ES_WAIT))
         P->stage_wait[pos_idx] = 1;
     rb_move_fire_debut_side_effects(g, actor, card_id, target ? target : "self", source_zone);
     /* Q200/Q201/Q202: a card placed by an effect may use its own debut

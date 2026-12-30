@@ -2104,7 +2104,7 @@ static int h_place_energy_under_member_impl(GameState *g, int actor,
     const char *sc_wait = rbe_state_change_str(e);
     int canonical_to_zone = source && rb_core_zone_is(source, RB_CORE_ZONE_ENERGY_DECK)
                           && dest_is_energy
-                          && sc_wait && !strcmp(sc_wait,"wait");
+                          && sc_wait && rb_effect_state_is(sc_wait, RB_ES_WAIT);
     if(wants_wait_to_zone || canonical_to_zone){
         for(int i=0;i<count;i++){
             if(P->energy_deck.n==0) break;
@@ -3620,7 +3620,7 @@ int rb_misc_handle_both_targets(GameState *g, int actor, const AbilityEffect *e)
     if (!bs_state) bs_state = rbe_state_str(e);
     const char *bs_ct = e->card_type_field[0] ? e->card_type_field : rbe_card_type_str(e);
     int is_both_activation = (rb_effect_action_type(e) == RB_ACTION_CHANGE_STATE
-        && bs_state && !strcmp(bs_state, "active")
+        && bs_state && rb_effect_state_is(bs_state, RB_ES_ACTIVE)
         && bs_ct && rb_effect_card_type_is(bs_ct, RB_ECT_MEMBER_CARD));
     if (is_both_activation) {
         rb_resolver_set_both_activation_pending_self(g, 0);
@@ -3630,7 +3630,7 @@ int rb_misc_handle_both_targets(GameState *g, int actor, const AbilityEffect *e)
             int cid = g->p[1].stage[q];
             if (cid != RB_EMPTY_SLOT) {
                 const char *ori = rb_mods_get_orientation((RbMods *)&g->mods, cid);
-                if (ori && !strcmp(ori, "wait")) opp_has_waited = 1;
+                if (ori && rb_effect_state_is(ori, RB_ES_WAIT)) opp_has_waited = 1;
             }
         }
         if (opp_has_waited) {

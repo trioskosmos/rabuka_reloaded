@@ -1226,6 +1226,8 @@ int rb_effect_card_type_from_str(const char *s);
 const char *rb_effect_card_type_as_str(int ect);
 
 /* EffectState helpers */
+int rb_effect_state_from_str(const char *s);
+int rb_effect_state_is(const char *s, int es);
 const char *rb_effect_state_as_str(int es);
 
 /* Rule 4 (領域): a zone is a pile of cards (4.1); section 4 defines the ones

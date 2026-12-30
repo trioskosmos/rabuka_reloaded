@@ -367,7 +367,7 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
      * (placement.rs:478). */
     const char *fin_dst = (rb_core_zone_is(dst, RB_CORE_ZONE_EMPTY_AREA) || rb_core_zone_is(dst, RB_CORE_ZONE_SAME_AREA)) ? "stage" : dst;
     rb_mods_clear_card(&g->mods, cid);
-    if (state_change && !strcmp(state_change, "wait")) {
+    if (rb_effect_state_is(state_change, RB_ES_WAIT)) {
         rb_mods_set_orientation(&g->mods, cid, "wait");
         /* `stage_wait` is the C-only mirror of the orientation modifier
          * (condition.c:1520-1531 documents that the two are the same fact in Rust).

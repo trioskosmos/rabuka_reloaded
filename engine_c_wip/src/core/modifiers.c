@@ -621,7 +621,7 @@ static int baton_grant_groups_match(const char *csv, int target_cid) {
 int rb_baton_grant_adjustment(GameState *g, int source_id, int arriver_id) {
     if (!g || source_id < 0 || arriver_id < 0) return 0;
     const char *orient = rb_mods_get_orientation(&g->mods, source_id);
-    if (!orient || strcmp(orient, "wait")) return 0;
+    if (!rb_effect_state_is(orient, RB_ES_WAIT)) return 0;
 
     int pl = -1;
     for (int s = 0; s < RB_STAGE_SIZE; s++)
@@ -693,8 +693,8 @@ const char *rb_mods_get_orientation(RbMods *m, int cid) {
 }
 void rb_mods_set_orientation(RbMods *m, int cid, const char *s) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS || !s) return;
-    if (!strcmp(s, "active")) rb_mods_orientation_set(m, cid, 1);
-    else if (!strcmp(s, "wait")) rb_mods_orientation_set(m, cid, 2);
+    if (rb_effect_state_is(s, RB_ES_ACTIVE)) rb_mods_orientation_set(m, cid, 1);
+    else if (rb_effect_state_is(s, RB_ES_WAIT)) rb_mods_orientation_set(m, cid, 2);
 }
 
 /* ── delayed cannot_active ── */
@@ -2158,7 +2158,7 @@ int rb_mods_replacement_appear_wait_applies(const GameState *g, int incoming, in
                             stage_id, ai, incoming, area_idx, printed);
                 /* modifiers.rs:409-412 — a waited HOST's rule does not apply. */
                 const char *orient = rb_mods_get_orientation((RbMods *)&g->mods, stage_id);
-                if (orient && !strcmp(orient, "wait")) { continue; }
+                if (rb_effect_state_is(orient, RB_ES_WAIT)) { continue; }
                 /* modifiers.rs:413-426 — the rule governs the AREA the incoming
                    member is entering, so it is compared against `area_idx` and
                    NOT against the host's own slot. */

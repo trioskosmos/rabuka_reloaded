@@ -148,7 +148,7 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
     const char *cs_ct0 = e->card_type_field[0] ? e->card_type_field : NULL;
     if (!cs_ct0) cs_ct0 = rbe_card_type_str(e);
     if (rb_resolver_both_activation_spent(g) && rb_target_player_is(target, RB_TARGET_OPPONENT)
-        && !strcmp(state_change, "active")
+        && rb_effect_state_is(state_change, RB_ES_ACTIVE)
         && cs_ct0 && rb_effect_card_type_is(cs_ct0, RB_ECT_MEMBER_CARD)) {
         RB_DEBUG_LOG("DEBUG [EXEC_CHANGE_STATE] both-activation budget already spent by self half; opponent half skipped\n");
         return;
@@ -378,7 +378,7 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
     const char *state_filter = rbe_state_str(e);
 
     int is_cannot_activate = 0;
-    if(!strcmp(state_change, "active") && g->player_cannot_activate[who]) is_cannot_activate = 1;
+    if(rb_effect_state_is(state_change, RB_ES_ACTIVE) && g->player_cannot_activate[who]) is_cannot_activate = 1;
 
     int is_self_target_flag = (e->self_target_field[0] && !strcmp(e->self_target_field, "true"));
 
@@ -410,12 +410,12 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
                 if(cid == RB_EMPTY_SLOT) continue;
                 if(exclude_self_id >= 0 && cid == exclude_self_id) continue;
                 const char *ori = rb_mods_get_orientation((RbMods*)&g->mods, cid);
-                int is_wait = (ori && !strcmp(ori, "wait"));
-                if(!strcmp(state_change, "active")){
+                int is_wait = (ori && rb_effect_state_is(ori, RB_ES_WAIT));
+                if(rb_effect_state_is(state_change, RB_ES_ACTIVE)){
                     if(!is_wait) continue;
-                } else if(state_filter && !strcmp(state_filter, "active")){
+                } else if(state_filter && rb_effect_state_is(state_filter, RB_ES_ACTIVE)){
                     if(is_wait) continue;
-                } else if(!strcmp(state_change, "wait")){
+                } else if(rb_effect_state_is(state_change, RB_ES_WAIT)){
                     if(is_wait) continue;
                 }
                 if(!s_state_filter_matches(g, e, cid, card_type_filter, group_filter,
@@ -458,10 +458,10 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
                 int cid = cands[i];
                 if(exclude_self_id >= 0 && cid == exclude_self_id) continue;
                 const char *ori = rb_mods_get_orientation((RbMods*)&g->mods, cid);
-                int is_wait = (ori && !strcmp(ori, "wait"));
-                if(!strcmp(state_change,"active")){ if(!is_wait) continue; }
-                else if(state_filter && !strcmp(state_filter,"active")){ if(is_wait) continue; }
-                else if(!strcmp(state_change,"wait")){ if(is_wait) continue; }
+                int is_wait = (ori && rb_effect_state_is(ori, RB_ES_WAIT));
+                if(rb_effect_state_is(state_change, RB_ES_ACTIVE)){ if(!is_wait) continue; }
+                else if(state_filter && rb_effect_state_is(state_filter, RB_ES_ACTIVE)){ if(is_wait) continue; }
+                else if(rb_effect_state_is(state_change, RB_ES_WAIT)){ if(is_wait) continue; }
                 if(!s_state_filter_matches(g, e, cid, card_type_filter, group_filter,
                                           cost_limit, cost_limit_op, blade_limit,
                                           blade_limit_op, exclude_self_id)) continue;
@@ -499,11 +499,11 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
         /* Q137: 「ウェイトにする」 only targets ACTIVE members (and
            「アクティブにする」 only wait ones). */
         const char *ori = rb_mods_get_orientation((RbMods*)&g->mods, cid);
-        int is_wait = (ori && !strcmp(ori, "wait"));
+        int is_wait = (ori && rb_effect_state_is(ori, RB_ES_WAIT));
         int matches_state = 1;
-        if(!strcmp(state_change, "active")) matches_state = is_wait;
-        else if(state_filter && !strcmp(state_filter, "active")) matches_state = !is_wait;
-        else if(!strcmp(state_change, "wait")) matches_state = !is_wait;
+        if(rb_effect_state_is(state_change, RB_ES_ACTIVE)) matches_state = is_wait;
+        else if(state_filter && rb_effect_state_is(state_filter, RB_ES_ACTIVE)) matches_state = !is_wait;
+        else if(rb_effect_state_is(state_change, RB_ES_WAIT)) matches_state = !is_wait;
         if(!matches_state) continue;
         cands[nc++] = cid;
     }
@@ -542,8 +542,8 @@ candidates_ready:
                 return;
             }
             const char *ori = rb_mods_get_orientation((RbMods*)&g->mods, self_cid);
-            int already = (!strcmp(state_change,"wait") && ori && !strcmp(ori,"wait"))
-                       || (!strcmp(state_change,"active") && (!ori || strcmp(ori,"wait")));
+            int already = (rb_effect_state_is(state_change, RB_ES_WAIT) && ori && rb_effect_state_is(ori, RB_ES_WAIT))
+                       || (rb_effect_state_is(state_change, RB_ES_ACTIVE) && (!ori || !rb_effect_state_is(ori, RB_ES_WAIT)));
             if(already){
                 RB_DEBUG_LOG("DEBUG [EXEC_CHANGE_STATE] self_cost: already %s, skipping host_cid=%d\n", state_change, self_cid);
                 return;
@@ -573,7 +573,7 @@ candidates_ready:
      * MEASURED: `action_by` = "opponent" on 3 of the 96 effect-side `change_state`
      * nodes, all three also carrying `state` = "active" — so the branch that
      * reaches this filter is live. */
-    if(!strcmp(state_change,"wait")){
+    if(rb_effect_state_is(state_change, RB_ES_WAIT)){
         const char *action_by = rbe_action_by_str(e);
         if(rb_target_player_is(action_by, RB_TARGET_OPPONENT)){
             int controller = s_ability_controller_pl(g);
@@ -628,7 +628,7 @@ candidates_ready:
         /* change_state.rs:764-774 -- mark the self half's skippable prompt so
            the answer handler can spend the budget on a pick (and skip the
            opponent half) or leave it free on a skip. */
-        if (cs_ab && rb_target_player_is(cs_ab, RB_TARGET_SELF) && !strcmp(state_change, "active")
+        if (cs_ab && rb_target_player_is(cs_ab, RB_TARGET_SELF) && rb_effect_state_is(state_change, RB_ES_ACTIVE)
             && card_type_filter && rb_effect_card_type_is(card_type_filter, RB_ECT_MEMBER_CARD))
             rb_resolver_set_both_activation_pending_self(g, 1);
         int pick = count > 0 ? count : 1;
@@ -707,7 +707,7 @@ candidates_ready:
      * the wait. Rust applies this filter unconditionally for every `state_change ==
      * "wait"` step, independently of `action_by`, because the immunity is about
      * WHO is doing the waiting rather than about who chooses. */
-    if(!strcmp(state_change,"wait")){
+    if(rb_effect_state_is(state_change, RB_ES_WAIT)){
         int controller = s_ability_controller_pl(g);
         int keep = 0;
         for(int i=0;i<nchange;i++)
@@ -726,7 +726,7 @@ candidates_ready:
     }
     int wait_before = 0;
     for(int i=0;i<nsnap;i++)
-        if(snap_ori[i] && !strcmp(snap_ori[i], "wait")) wait_before++;
+        if(snap_ori[i] && rb_effect_state_is(snap_ori[i], RB_ES_WAIT)) wait_before++;
 
     RB_DEBUG_LOG("DEBUG [EXEC_CHANGE_STATE] targets nc=%d nchange=%d state_change=%s cannot_activate=%d\n", nc, nchange, state_change, is_cannot_activate);
     /* Apply state changes */
@@ -738,8 +738,8 @@ candidates_ready:
         }
         RB_DEBUG_LOG("DEBUG [EXEC_CHANGE_STATE] applying: card_id=%d state=%s before_ori=%s\n", cid, state_change, rb_mods_get_orientation((RbMods*)&g->mods, cid) ? rb_mods_get_orientation((RbMods*)&g->mods, cid) : "active");
         const char *old_ori = rb_mods_get_orientation((RbMods*)&g->mods, cid);
-        int was_wait = (old_ori && !strcmp(old_ori, "wait"));
-        int will_wait = (!strcmp(state_change, "wait"));
+        int was_wait = (old_ori && rb_effect_state_is(old_ori, RB_ES_WAIT));
+        int will_wait = (rb_effect_state_is(state_change, RB_ES_WAIT));
         if(was_wait != will_wait){
             rb_state_change_set(g, cid, was_wait ? 1 : 0, will_wait ? 1 : 0);
         }
@@ -770,7 +770,7 @@ candidates_ready:
          * CONDITION (3 nodes in the corpus, condition/card.rs:2417-2424). The C
          * reader for that condition is condition.c's half and is still open; the
          * writer is this file's half. */
-        if(!strcmp(state_change, "active")){
+        if(rb_effect_state_is(state_change, RB_ES_ACTIVE)){
             int seen = 0;
             for(int s=0;s<g->n_cards_activated_this_turn;s++)
                 if(g->cards_activated_this_turn[s] == cid){ seen = 1; break; }
@@ -790,12 +790,12 @@ candidates_ready:
 
     /* change_state.rs:408-416 -- immediate self-half application spends the
        combined activation budget. */
-    if (cs_ab && rb_target_player_is(cs_ab, RB_TARGET_SELF) && !strcmp(state_change, "active")
+    if (cs_ab && rb_target_player_is(cs_ab, RB_TARGET_SELF) && rb_effect_state_is(state_change, RB_ES_ACTIVE)
         && card_type_filter && rb_effect_card_type_is(card_type_filter, RB_ECT_MEMBER_CARD)
         && nchange > 0)
         rb_resolver_set_both_activation_spent(g, 1);
 
-    if(!strcmp(state_change, "active"))
+    if(rb_effect_state_is(state_change, RB_ES_ACTIVE))
         g->last_wait_to_active_count = is_cannot_activate ? 0 : (uint8_t)wait_before;
     RB_DEBUG_LOG("DEBUG [EXEC_CHANGE_STATE] wait_before=%d last_wait_to_active=%d\n", wait_before, g->last_wait_to_active_count);
 
@@ -836,10 +836,10 @@ candidates_ready:
         int cid = snap_ids[i];
         const char *after_ori = rb_mods_get_orientation((RbMods*)&g->mods, cid);
         if(snap_ori[i] != after_ori
-           && !((!snap_ori[i] || !strcmp(snap_ori[i],"active"))
-                && (!after_ori  || !strcmp(after_ori,"active")))){
-            const char *from_str = (!snap_ori[i] || !strcmp(snap_ori[i],"active")) ? "active" : snap_ori[i];
-            const char *to_str   = (!after_ori  || !strcmp(after_ori,"active"))  ? "active" : after_ori;
+           && !((!snap_ori[i] || rb_effect_state_is(snap_ori[i], RB_ES_ACTIVE))
+                && (!after_ori  || rb_effect_state_is(after_ori, RB_ES_ACTIVE)))){
+            const char *from_str = (!snap_ori[i] || rb_effect_state_is(snap_ori[i], RB_ES_ACTIVE)) ? "active" : snap_ori[i];
+            const char *to_str   = (!after_ori  || rb_effect_state_is(after_ori, RB_ES_ACTIVE))  ? "active" : after_ori;
             RB_DEBUG_LOG("DEBUG [STATE_CHANGE] detected: card=%d %s->%s\n", cid, from_str, to_str);
             if(g->n_recently_state_changed < RB_MAX_RECENTLY_MOVED) {
                 int wi = g->n_recently_state_changed++;
@@ -945,7 +945,7 @@ void rb_effect_energy_placement(GameState *g, int actor, AbilityEffect *e){
     if(rb_target_player_is(e->target, RB_TARGET_OPPONENT)||rb_seat_from_label(e->target)==1) who = actor ^ 1;
     RbPlayer *P = &g->p[who];
     int n = e->count > 0 ? e->count : 1;
-    int active = (st && (!strcmp(st,"active") || !strcmp(st,"アクティブ")));
+    int active = (st && (rb_effect_state_is(st, RB_ES_ACTIVE) || !strcmp(st,"アクティブ")));
     for(int k=0;k<n;k++){
         if(P->energy_deck.n == 0) break;
         int eid = P->energy_deck.cards[0];
@@ -984,8 +984,8 @@ void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect 
     const char *st = rbe_state_change_str(e);
     if(!st) st = rbe_state_str(e);
     if(!st) st = "active";
-    int is_active = !strcmp(st, "active") || !strcmp(st, "アクティブ");
-    int is_wait = !strcmp(st, "wait") || !strcmp(st, "ウェイト");
+    int is_active = rb_effect_state_is(st, RB_ES_ACTIVE) || !strcmp(st, "アクティブ");
+    int is_wait = rb_effect_state_is(st, RB_ES_WAIT) || !strcmp(st, "ウェイト");
     if(!is_active && !is_wait) return;
 
     int max = rbe_max_bool(e);

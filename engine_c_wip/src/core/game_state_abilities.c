@@ -927,8 +927,8 @@ static int rb_effect_is_ability_resolution_watcher(const AbilityEffect *e) {
    3. Everything else: 1. */
 static char rb_tstate_char(const char *s) {
     if (!s) return 'o';
-    if (!strcmp(s, "active")) return 'a';
-    if (!strcmp(s, "wait")) return 'w';
+    if (rb_effect_state_is(s, RB_ES_ACTIVE)) return 'a';
+    if (rb_effect_state_is(s, RB_ES_WAIT)) return 'w';
     if (!strcmp(s, "rest")) return 'r';
     return 'o';
 }

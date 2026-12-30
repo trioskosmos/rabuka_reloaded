@@ -578,4 +578,17 @@ int rb_heart_name_to_index(const char *s) {
     return (int)rb_wire_lookup(s, rb_wire_heart_name_to_index, 24, -1);
 }
 
+/* rb_effect_state_from_str / _is: generated from Rust EffectState::from_str;
+ * any other string (including NULL) maps to RB_ES_OTHER. */
+static const RbWirePair rb_wire_effect_state_from_str[] = {
+    { "active", RB_ES_ACTIVE },
+    { "wait", RB_ES_WAIT },
+};
+int rb_effect_state_from_str(const char *s) {
+    return (int)rb_wire_lookup(s, rb_wire_effect_state_from_str, 2, (int)RB_ES_OTHER);
+}
+int rb_effect_state_is(const char *s, int es) {
+    return rb_effect_state_from_str(s) == es;
+}
+
 #endif /* RB_WIRE_SCHEMA_GEN_H */

@@ -1392,7 +1392,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                 rb_mods_clear_card(&g->mods, cid);
                 choice_moved_push(self, cid);
                 const char *sc = rb_resolver_move_state(g)[0] ? rb_resolver_move_state(g) : NULL;
-                if (sc && !strcmp(sc, "wait"))
+                if (rb_effect_state_is(sc, RB_ES_WAIT))
                     rb_mods_set_orientation(&g->mods, cid, "wait");
                 const char *src_zone = rb_cstr(g->queue.pending.draw_source)[0]
                                            ? rb_cstr(g->queue.pending.draw_source) : "stage";

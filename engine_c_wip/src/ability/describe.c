@@ -613,13 +613,13 @@ static const char *d_card_type_label(const char *ct, int ja) {
 static const char *d_state_verb(const char *state, int ja) {
     if (ja) {
         if (!state) return "状態変更";
-        if (!strcmp(state, "wait"))   return "ウェイト";
-        if (!strcmp(state, "active")) return "アクティブ";
+        if (rb_effect_state_is(state, RB_ES_WAIT))   return "ウェイト";
+        if (rb_effect_state_is(state, RB_ES_ACTIVE)) return "アクティブ";
         return state;
     }
     if (!state) return "Change state of";
-    if (!strcmp(state, "wait"))   return "Rest";
-    if (!strcmp(state, "active")) return "Activate";
+    if (rb_effect_state_is(state, RB_ES_WAIT))   return "Rest";
+    if (rb_effect_state_is(state, RB_ES_ACTIVE)) return "Activate";
     return state;
 }
 
@@ -825,7 +825,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
                 dbuf_puts(b, " to ");
                 dbuf_puts(b, dest);
             }
-            if (s_change && !strcmp(s_change, "wait"))
+            if (s_change && rb_effect_state_is(s_change, RB_ES_WAIT))
                 dbuf_puts(b, ja ? "（レスト）" : " (rest)");
         }
         goto done;
@@ -1779,14 +1779,14 @@ static void d_cost_into(RbDescBuf *b, const AbilityEffect *cost, int ja)
             const char *state = d_state_change(cost);
             if (!state) state = "wait";
             if (ja) {
-                if (!strcmp(state, "wait")) dbuf_puts(b, "このメンバーをウェイト");
+                if (rb_effect_state_is(state, RB_ES_WAIT)) dbuf_puts(b, "このメンバーをウェイト");
                 else {
                     dbuf_puts(b, "このメンバーを");
                     dbuf_puts(b, state);
                     dbuf_puts(b, "にする");
                 }
             } else {
-                if (!strcmp(state, "wait")) dbuf_puts(b, "Rest this member");
+                if (rb_effect_state_is(state, RB_ES_WAIT)) dbuf_puts(b, "Rest this member");
                 else {
                     dbuf_puts(b, "Change this member to ");
                     dbuf_puts(b, state);
@@ -2154,8 +2154,8 @@ static const char *d_operator_str(int op) {
 static const char *d_cond_state(const Condition *c) {
     const char *s = d_cond_str(c, "state");
     if (!s) return NULL;
-    if (!strcmp(s, "active")) return "active";
-    if (!strcmp(s, "wait")) return "wait";
+    if (rb_effect_state_is(s, RB_ES_ACTIVE)) return "active";
+    if (rb_effect_state_is(s, RB_ES_WAIT)) return "wait";
     /* Condition::Location types the field, and CardState::from_str's default
        arm is Wait; Condition::State matches on the two names and yields None
        for anything else. */

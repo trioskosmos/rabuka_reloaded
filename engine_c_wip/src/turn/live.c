@@ -282,7 +282,7 @@ static int rb_stage_member_waited(const GameState *g, int pl, int slot)
     if (card_id == RB_EMPTY_SLOT || card_id < 0) return 0;
     if (g->p[pl].stage_wait[slot]) return 1;
     const char *orientation = rb_mods_get_orientation((RbMods *)&g->mods, card_id);
-    return orientation && !strcmp(orientation, "wait");
+    return rb_effect_state_is(orientation, RB_ES_WAIT);
 }
 
 /* Rule 8.3.11-8.3.13: the yell. 8.3.11 sums the blades of this player's
@@ -682,7 +682,7 @@ static int allocate_and_verdict(const GameState *g, int pl, const int total_hear
    rb_stage_member_waited reads at :130). */
 static int live_member_is_wait(const GameState *g, int cid) {
     const char *o = rb_mods_get_orientation((RbMods *)&g->mods, cid);
-    return (o && !strcmp(o, "wait")) ? 1 : 0;
+    return rb_effect_state_is(o, RB_ES_WAIT) ? 1 : 0;
 }
 
 /* Rule 8.3.15: the live-owned hearts are every member's heart icons plus the

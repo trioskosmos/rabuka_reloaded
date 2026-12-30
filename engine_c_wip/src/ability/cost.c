@@ -656,10 +656,10 @@ static int get_change_state_candidates_for(const GameState *g, int actor,
         if (state && *state) {
             const char *ori = rb_mods_get_orientation((RbMods *)&g->mods, id);
             int matches;
-            if (!strcmp(state, "active")) {
-                matches = !ori || strcmp(ori, "wait") != 0;
-            } else if (!strcmp(state, "wait")) {
-                matches = ori && !strcmp(ori, "wait");
+            if (rb_effect_state_is(state, RB_ES_ACTIVE)) {
+                matches = !ori || !rb_effect_state_is(ori, RB_ES_WAIT);
+            } else if (rb_effect_state_is(state, RB_ES_WAIT)) {
+                matches = ori && rb_effect_state_is(ori, RB_ES_WAIT);
             } else {
                 matches = ori && !strcmp(ori, state);
             }
@@ -1090,7 +1090,7 @@ static int validate_leaf_cost_for(const GameState *g, int actor,
     }
     if (cost_is_change_state(cost)) {
         const char *sc = rbe_state_change_str(cost);
-        if (sc && !strcmp(sc, "wait")) {
+        if (sc && rb_effect_state_is(sc, RB_ES_WAIT)) {
             const char *target = cost->target ? cost->target : "self";
             int exclude_self = rbe_exclude_self_bool(cost);
             const char *card_type = cost_card_type_any(cost);
@@ -1179,11 +1179,11 @@ static int choice_cost_branch_payable(const GameState *g,
     const char *a = rb_effect_action_str(branch);
     if (a && !strcmp(a, "change_state")) {
         const char *sc = rbe_state_change_str(branch);
-        if (sc && !strcmp(sc, "wait")) {
+        if (sc && rb_effect_state_is(sc, RB_ES_WAIT)) {
             if (rbe_self_cost_bool(branch)) {
                 if (activating_card < 0 || activating_card >= RB_MAX_CARD_IDS) return 0;
                 const char *ori = rb_mods_get_orientation((RbMods *)&g->mods, activating_card);
-                return !(ori && !strcmp(ori, "wait"));
+                return !(ori && rb_effect_state_is(ori, RB_ES_WAIT));
             }
             const char *target = branch->target ? branch->target : "self";
             int ctpl = cost_resolve_player_seat(g, target, activating_card, -1);
@@ -1239,7 +1239,7 @@ static int validate_mandatory_cost_inner(const GameState *g, int actor,
                 return 0;
             if (sub && rb_effect_action_str(sub) && rb_effect_action_type(sub) == RB_ACTION_CHANGE_STATE) {
                 const char *sc = rbe_state_change_str(sub);
-                if (sc && !strcmp(sc, "wait") && rbe_self_cost_bool(sub))
+                if (sc && rb_effect_state_is(sc, RB_ES_WAIT) && rbe_self_cost_bool(sub))
                     pre_waited = 1;
             }
         }
@@ -2102,7 +2102,7 @@ static int pay_cost_change_state(GameState *g, int actor, const AbilityEffect *c
     int is_activation = cost_is_activation_context(g);
 
     /* Optional gate for wait-state costs — emit pay/skip prompt and return */
-    if (optional && !is_activation && !strcmp(state_change, "wait")) {
+    if (optional && !is_activation && rb_effect_state_is(state_change, RB_ES_WAIT)) {
         int pos[RB_STAGE_SIZE];
         int n = get_change_state_candidates(g, tpl, target, card_type,
                                             group_names, exclude_self,
@@ -2130,7 +2130,7 @@ static int pay_cost_change_state(GameState *g, int actor, const AbilityEffect *c
      * corpus carry "rest" or "rested". So VERIFIED-NOOP: 0 -- the arms were
      * dead, not merely rare. The guard is still Rust's, so a regenerated corpus
      * cannot make the C write a state Rust cannot. */
-    if (strcmp(state_change, "wait") != 0) return 1;
+    if (!rb_effect_state_is(state_change, RB_ES_WAIT)) return 1;
 
     /* Rule 9.4.2.3: the wait cost is payable only in full -- no active
        candidate means it cannot be paid at all (Rust returns Err here). */
@@ -3040,7 +3040,7 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
             fprintf(stderr, "[OPT_WAIT] cs_state='%s' self_cost=%d activating=%d\n",
                     cs_state ? cs_state : "-", rbe_self_cost_bool(cost),
                     g->activating_card);
-        if (cs_state && !strcmp(cs_state, "wait")) {
+        if (cs_state && rb_effect_state_is(cs_state, RB_ES_WAIT)) {
             if (rbe_self_cost_bool(cost)) {
                 /* handlers.rs:1492-1514 — Q159: the member must be on stage;
                    Q137 / Rule 1.3.2.1: an already-waited member is left alone
@@ -3053,7 +3053,7 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
                 }
                 if (on_stage) {
                     const char *ori = rb_mods_get_orientation(&g->mods, self_id);
-                    if (!ori || strcmp(ori, "wait") != 0)
+                    if (!ori || !rb_effect_state_is(ori, RB_ES_WAIT))
                         rb_set_orientation(g, self_id, "wait");
                 } else {
                     /* activating_card is not trustworthy on the continuation
@@ -3172,7 +3172,7 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
             for (int i = 0; i < cost->n_child; i++) {
                 const AbilityEffect *sub = cost->child[i];
                 const char *sc = sub ? rbe_state_change_str(sub) : NULL;
-                if (sub && sc && !strcmp(sc, "wait") && rbe_self_cost_bool(sub)) {
+                if (sub && sc && rb_effect_state_is(sc, RB_ES_WAIT) && rbe_self_cost_bool(sub)) {
                     int self_id = g->activating_card;
                     if (self_id >= 0)
                         rb_set_orientation(g, self_id, "wait");
@@ -3488,7 +3488,7 @@ static int cr_scan_one_effect(int src_card_id, const AbilityEffect *eff, int tar
        state. Dropping this branch made wait-gated cost auras permanent. */
     {
         const char *st = cond_get_state(eff->condition);
-        if (st && !strcmp(st, "wait")) {
+        if (st && rb_effect_state_is(st, RB_ES_WAIT)) {
             const char *groups = rbe_group_names_str(eff);
             const RbPlayer *St = &g->p[actor];
             int met = 0;
@@ -3496,7 +3496,7 @@ static int cr_scan_one_effect(int src_card_id, const AbilityEffect *eff, int tar
                 int id = St->stage[s];
                 if (id == RB_EMPTY_SLOT) continue;
                 const char *ori = rb_mods_get_orientation((RbMods *)&g->mods, id);
-                if (!ori || strcmp(ori, "wait") != 0) continue;
+                if (!ori || !rb_effect_state_is(ori, RB_ES_WAIT)) continue;
                 if (groups && *groups) {
 #ifdef RB_PROFILE_TIGHT
                     RB_TIGHT_HEAP_2D(char, buf, 16, 64);

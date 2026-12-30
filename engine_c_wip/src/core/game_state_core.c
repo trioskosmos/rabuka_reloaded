@@ -429,8 +429,8 @@ void rb_set_orientation(GameState *g, int card_id, const char *to) {
     const char *from = cur ? cur : "active";
     rb_mods_set_orientation(&g->mods, card_id, to);
     if (!strcmp(from, to)) return;
-    int from_wait = !strcmp(from, "wait");
-    int to_wait = !strcmp(to, "wait");
+    int from_wait = rb_effect_state_is(from, RB_ES_WAIT);
+    int to_wait = rb_effect_state_is(to, RB_ES_WAIT);
     rb_state_change_set(g, card_id, from_wait, to_wait);
     /* The C-only per-slot mirror several readers still consult; same sync as
        effects/state.c:640-643. */

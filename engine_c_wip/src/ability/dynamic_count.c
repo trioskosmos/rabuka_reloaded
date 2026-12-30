@@ -292,7 +292,7 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
         for (int i = 0; i < RB_STAGE_SIZE; i++) {
             if (P->stage[i] == RB_EMPTY_SLOT) continue;
             const char *om = rb_mods_get_orientation((RbMods *)&g->mods, P->stage[i]);
-            if (P->stage_wait[i] || (om && !strcmp(om, "wait"))) count++;
+            if (P->stage_wait[i] || (om && rb_effect_state_is(om, RB_ES_WAIT))) count++;
         }
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[DYN_OPP_WAIT] self=%d opp=%d stage=[%d %d %d] swait=[%d %d %d] count=%d active=%d\n",
@@ -322,7 +322,7 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
             int cid = P->stage[a];
             if (cid == RB_EMPTY_SLOT) continue;
             const char *om = rb_mods_get_orientation((RbMods *)&g->mods, cid);
-            if (!P->stage_wait[a] && !(om && !strcmp(om, "wait"))) continue;
+            if (!P->stage_wait[a] && !(om && rb_effect_state_is(om, RB_ES_WAIT))) continue;
             if (group && *group && !rb_card_matches_group_str(cid, group)) continue;
             total += rb_effective_blade(cid, rb_modmap_val(&g->mods.blade, cid));
         }
