@@ -829,8 +829,8 @@ void rb_resolver_handle_heart_color_selection(RbAbilityResolver *self, GameState
         }
         /* if count >1 and more picks needed, re-prompt */
         int total = g->queue.pending.count;
-        if (total > 1 && self->selected_cards.n < total) {
-            int rem = total - self->selected_cards.n;
+        if (total > 1 && choice_sel_n(self) < total) {
+            int rem = total - choice_sel_n(self);
             int answerer = choice_pending_seat(g, choice_master_seat(g, g->active));
 #ifdef RB_PROFILE_TIGHT
             RB_TIGHT_HEAP_CHOICE_VAR(ch_heap);

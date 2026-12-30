@@ -760,7 +760,9 @@ void rb_selection_enter(GameState *g, int idx) {
     int owner = g->queue.sel_owner;
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[SEL_ENTER] owner=%d -> idx=%d n_now=%d\n", owner, idx, g->n_selected_cards);
-    if (owner == idx) return;
+    /* With one shared working pool (no per-answer shadow copy), the pool can
+       have been appended to since the last entry swap even when owner == idx;
+       persist it first so a later entry swap restores this entry's picks. */
     if (owner >= 0 && owner < g->queue.n_entries) {
         RbQueueEntry *o = &g->queue.entries[owner];
         int n = g->n_selected_cards;
@@ -770,6 +772,7 @@ void rb_selection_enter(GameState *g, int idx) {
         /* R3f: persist into the owner's inline resolver selection.cards too. */
         rb_i16vec_assign_int(&o->resolver.selection.cards, g->selected_cards, n);
     }
+    if (owner == idx) return;
     if (idx >= 0 && idx < g->queue.n_entries) {
         RbQueueEntry *t = &g->queue.entries[idx];
         const int16_t *src = t->sel_cards.v;
@@ -2148,7 +2151,13 @@ int rb_drain_ability_queue(GameState *g) {
            still in the pool when ab#1's move step read it). A RESUMED entry
            keeps its selection across the prompt round trip, hence the
            not-started/not-paid guard. */
-        if (!e->cost_paid && !e->effect_started) { g->n_selected_cards = 0; rb_resolver_moved_clear(g); }
+        if (!e->cost_paid && !e->effect_started) {
+            if (g->n_selected_cards > 0)
+                RB_DEBUG_LOG("[SEL_RESET] idx=%d n_sel=%d sel_owner=%d cur=%d\n",
+                             i, g->n_selected_cards, g->queue.sel_owner, g->queue.cur);
+            g->n_selected_cards = 0;
+            rb_resolver_moved_clear(g);
+        }
 
         /* ── COST ────────────────────────────────────────────────────────────
            resolver.rs:1338 `self.pay_ability_cost(gs, &ability,

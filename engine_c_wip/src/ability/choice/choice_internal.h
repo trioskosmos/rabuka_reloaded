@@ -16,16 +16,17 @@
 
 typedef RbSelectionContext SelectionContext;
 
-/* Per-answer scratch context. Owns only dynamic vectors (no fixed-capacity
-   arrays) and a pending-choice copy; the outer resume wrapper frees them on
-   every exit path. GameState/resolver state is read through `gs`. */
+/* Per-answer scratch context. `selected_cards` is NOT a copy: it aliases the
+   GameState working selection pool (choice_sel_n / choice_sel_at / push) so
+   Rust's single Selection.cards has a single C owner. The remaining owned
+   vectors and pending-choice copy are released by choice_resolver_cleanup on
+   every exit path of the resume wrapper. */
 typedef struct RbAbilityResolver {
     GameState *gs;
     int actor;
     RbChoice pending_choice;
     int conditional_choice;
     void *execution_context;
-    RbI16Vec selected_cards;
     RbI16Vec moved_cards;
     int sub_choice_created;
     int has_pending_choice;
@@ -39,7 +40,11 @@ typedef struct RbAbilityResolver {
     RbI16Vec answer_indices;
 } RbAbilityResolver;
 
+#define choice_sel_n(self)  ((self)->gs->n_selected_cards)
+#define choice_sel_at(self, i) ((self)->gs->selected_cards[(i)])
+
 void choice_selected_push(RbAbilityResolver *self, int cid);
+void choice_selected_assign_int(RbAbilityResolver *self, const int *ids, int n);
 void choice_moved_push(RbAbilityResolver *self, int cid);
 void choice_answer_set(RbAbilityResolver *self, const int *ids, int n);
 void choice_resolver_cleanup(RbAbilityResolver *self);
@@ -142,7 +147,6 @@ int  rb_queue_feed_repeat(GameState *g, int actor);
 int  rb_stage_position_change_with_bags(RbPlayer *P, int from_area, int to_area);
 int  choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
                                  const RbChoice *ch, const int *sel, int n_sel);
-void publish_selected_cards(RbAbilityResolver *self);
 void clear_choice_options(GameState *g);
 void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
                                       const int *sel, int n_sel);

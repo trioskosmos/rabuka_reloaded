@@ -5,7 +5,24 @@
 #include "choice_internal.h"
 
 void choice_selected_push(RbAbilityResolver *self, int cid) {
-    if (self) rb_i16vec_push(&self->selected_cards, cid);
+    if (!self || !self->gs) return;
+    GameState *g = self->gs;
+    /* The former publish_selected_cards deduplicated by card id when merging
+       the per-answer copy into g->selected_cards. With one shared pool this
+       invariant belongs at the single write boundary (Rust select_card.rs:
+       `if !self.selection.cards.contains(&cid)`). */
+    for (int i = 0; i < g->n_selected_cards; i++)
+        if (g->selected_cards[i] == cid) return;
+    rb_selected_cards_reserve(g, g->n_selected_cards + 1);
+    g->selected_cards[g->n_selected_cards++] = cid;
+}
+void choice_selected_assign_int(RbAbilityResolver *self, const int *ids, int n) {
+    if (!self || !self->gs) return;
+    GameState *g = self->gs;
+    if (n < 0) n = 0;
+    rb_selected_cards_reserve(g, n);
+    for (int i = 0; i < n; i++) g->selected_cards[i] = ids[i];
+    g->n_selected_cards = n;
 }
 void choice_moved_push(RbAbilityResolver *self, int cid) {
     if (self) rb_i16vec_push(&self->moved_cards, cid);
@@ -20,7 +37,6 @@ void choice_answer_set(RbAbilityResolver *self, const int *ids, int n) {
 void choice_resolver_cleanup(RbAbilityResolver *self) {
     if (!self) return;
     rb_choice_free(&self->pending_choice);
-    rb_i16vec_free(&self->selected_cards);
     rb_i16vec_free(&self->moved_cards);
     rb_i16vec_free(&self->answer_indices);
 }
@@ -1295,7 +1311,6 @@ static int choice_answer_generic(RbResumeCtx *c)
            freshly emitted follow-up prompt (kanan_bp5_003_debut_discard_
            recover_aqours_lives: expected PD SelectCard:1 / PF 0,1, got
            PD none). */
-        publish_selected_cards(&self);
         rb_resolver_clear_choice_state(&self);
         if (!stop_dbg)
             choice_run_skipped_continuation(g, def, is_cost, actor, host, cont, cont_from, 1);
@@ -1433,8 +1448,8 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                 g->queue.cur, g->queue.n_entries, g->queue.n_entries - 1);
         g->queue.cur = g->queue.n_entries - 1;
     }
-    RB_DEBUG_LOG( "[RESUME_ANY] kind=%d zone=%s target=%s route=%d mode=%d idx=%d\n",
-            g->queue.pending.kind, rb_cstr(g->queue.pending.zone), rb_cstr(g->queue.pending.target), g->queue.pending.route, g->queue.pending.resume_route, selected_idx);
+    RB_DEBUG_LOG( "[RESUME_ANY] kind=%d zone=%s target=%s route=%d mode=%d idx=%d n_sel=%d owner=%d\n",
+            g->queue.pending.kind, rb_cstr(g->queue.pending.zone), rb_cstr(g->queue.pending.target), g->queue.pending.route, g->queue.pending.resume_route, selected_idx, g->n_selected_cards, g->queue.sel_owner);
     int actor = (g->queue.pending.actor == 0 || g->queue.pending.actor == 1)
                     ? g->queue.pending.actor
                     : choice_master_seat(g, g->active);
@@ -2216,27 +2231,12 @@ void rb_resolver_clear_choice_meta(RbAbilityResolver *self) {
 void rb_resolver_clear_choice_state(RbAbilityResolver *self) {
     if (!self) return;
     rb_choice_free(&self->pending_choice);
-    rb_i16vec_clear(&self->selected_cards);
     rb_i16vec_clear(&self->moved_cards);
     rb_resolver_clear_choice_meta(self);
-}
-void publish_selected_cards(RbAbilityResolver *self)
-{
-    if (!self || !self->gs || self->selected_cards.n <= 0) return;
-    GameState *g = self->gs;
-    for (int i = 0; i < self->selected_cards.n; i++) {
-        int cid = self->selected_cards.v[i];
-        int exists = 0;
-        for (int j = 0; j < g->n_selected_cards; j++)
-            if (g->selected_cards[j] == cid) { exists = 1; break; }
-        if (!exists && g->n_selected_cards < RB_MAX_RECENTLY_MOVED)
-            g->selected_cards[g->n_selected_cards++] = cid;
-    }
 }
 
 int rb_resolver_clear_choice_state_and_resume(RbAbilityResolver *self) {
     if (!self || !self->gs) return -1;
-    publish_selected_cards(self);
     rb_resolver_clear_choice_state(self);
     rb_drain_ability_queue(self->gs);
     return 0;

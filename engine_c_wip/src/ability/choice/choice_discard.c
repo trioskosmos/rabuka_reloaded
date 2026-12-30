@@ -475,9 +475,10 @@ static int choice_filter_discard_by_budget(RbAbilityResolver *self, GameState *g
 {
     int spent = 0;
     /* The cards already paid for this cost live in the ENTRY's selection
-       (g->selected_cards, resolver-owned), not in this answer's ephemeral
-       resolver copy: self->selected_cards is empty on the second prompt, so the
-       re-prompt used to keep the ORIGINAL budget (4) instead of the remaining 2
+       (g->selected_cards, resolver-owned), which choice_sel_n(self) reads
+       directly: when selection lived in a per-answer copy it was empty on the
+       second prompt, so the re-prompt used to keep the ORIGINAL budget (4)
+       instead of the remaining 2
        (Rust optional_energy_deploy_two_total_cost_four_test.rs:164-190). The
        cost is read tolerantly because the full decode can reject a copy id
        whose alias-resolved record fails the heart-length check. */
@@ -590,10 +591,10 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
                 int mapped = sel[a];
                 if (mapped < 0 || mapped >= n) continue;
                 int cid = ids[mapped];
-                int dup=0; for(int i=0;i<self->selected_cards.n;i++) if(self->selected_cards.v[i]==cid) dup=1;
+                int dup=0; for(int i=0;i<choice_sel_n(self);i++) if(choice_sel_at(self, i)==cid) dup=1;
                 if(!dup) choice_selected_push(self, cid);
             }
-            int selected_so_far = self->selected_cards.n;
+            int selected_so_far = choice_sel_n(self);
             if (pending_count>0 && selected_so_far < pending_count) {
                 int remaining = pending_count - selected_so_far;
                 int wait_n = rb_zone_cards(g, actor, "waitroom", ids, RB_MAX_ZONE);
@@ -605,7 +606,7 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
 #endif
                 int out_n=0;
                 for(int i=0;i<wait_n && out_n<RB_MAX_ZONE;i++){
-                    int dup=0; for(int j=0;j<self->selected_cards.n;j++) if(self->selected_cards.v[j]==ids[i]) dup=1;
+                    int dup=0; for(int j=0;j<choice_sel_n(self);j++) if(choice_sel_at(self, j)==ids[i]) dup=1;
                     if(!dup) out[out_n++]=i;
                 }
 #ifdef RB_PROFILE_TIGHT

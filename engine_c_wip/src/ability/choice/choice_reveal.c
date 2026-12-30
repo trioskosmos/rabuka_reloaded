@@ -305,7 +305,7 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
             (selected_effect && rb_effect_source_str(selected_effect)) ? rb_effect_source_str(selected_effect) : "-",
             selected_uses, n_revealed);
     if (selected_uses) {
-        self->selected_cards.n = 0;
+        choice_sel_n(self) = 0;
         for (int i = 0; i < n_revealed; i++)
             choice_selected_push(self, revealed[i]);
     }
@@ -376,7 +376,6 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
     g->queue.has_pending = 0;
     rb_finish_sequential_cost(g);
     if (rb_has_pending_choice(g)) {
-        publish_selected_cards(self);
         if (rres) rb_i16vec_clear(&rres->selection.reveal_picked);
         return;
     }
@@ -393,7 +392,6 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
     /* select_card.rs:859-863 — settle deferred binaries by explicit pay
        verdict (reveal confirmed), then clear the answered choice state. */
     rb_pay_deferred_costs(g, choice_master_seat(g, g->active), NULL);
-    publish_selected_cards(self);
     rb_resolver_clear_choice_state(self);
     if (rres) rb_i16vec_clear(&rres->selection.reveal_picked);
     if (requeue_effect && cur >= 0 && cur < g->queue.n_entries)
@@ -614,7 +612,7 @@ void rb_resolver_handle_looked_at_selection(RbAbilityResolver *self, GameState *
             int is_any = (total==0 && g->queue.pending.allow_skip);
             if (is_any) {
                 /* re-prompt if more cards remain */
-                if ((int)self->selected_cards.n < n) {
+                if ((int)choice_sel_n(self) < n) {
 #ifdef RB_PROFILE_TIGHT
                     RB_TIGHT_HEAP_CHOICE_VAR(ch_heap);
                     if (!ch_heap) return;
@@ -629,8 +627,8 @@ void rb_resolver_handle_looked_at_selection(RbAbilityResolver *self, GameState *
 #undef ch
 #endif
                 }
-            } else if (total > 0 && (int)self->selected_cards.n < total) {
-                int rem = total - self->selected_cards.n;
+            } else if (total > 0 && (int)choice_sel_n(self) < total) {
+                int rem = total - choice_sel_n(self);
 #ifdef RB_PROFILE_TIGHT
                 RB_TIGHT_HEAP_CHOICE_VAR(ch_heap);
                 if (!ch_heap) return;
@@ -646,7 +644,7 @@ void rb_resolver_handle_looked_at_selection(RbAbilityResolver *self, GameState *
 #endif
             }
             /* move looked_at cards to revealed for later handling */
-            for (int i=0;i<self->selected_cards.n;i++) rb_revealed_push(g, self->selected_cards.v[i], RB_REVEAL_ABILITY);
+            for (int i=0;i<choice_sel_n(self);i++) rb_revealed_push(g, choice_sel_at(self, i), RB_REVEAL_ABILITY);
         } else {
             /* move directly to discard/energy etc. */
             const char *dst = (g->queue.pending.target && g->queue.pending.target[0])
@@ -656,7 +654,7 @@ void rb_resolver_handle_looked_at_selection(RbAbilityResolver *self, GameState *
         }
     } else if (idx < 0 && g->queue.pending.allow_skip) {
         /* skip for any_number: finalize */
-        if (self->selected_cards.n>0) for(int i=0;i<self->selected_cards.n;i++) rb_revealed_push(g, self->selected_cards.v[i], RB_REVEAL_ABILITY);
+        if (choice_sel_n(self)>0) for(int i=0;i<choice_sel_n(self);i++) rb_revealed_push(g, choice_sel_at(self, i), RB_REVEAL_ABILITY);
     }
     rb_resolver_clear_choice_state_and_resume(self);
 }
@@ -894,8 +892,8 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
                      * single-answer path holds at most one card here, so this is
                      * the same test with a one-element vec. */
                     int dup = 0;
-                    for (int k = 0; k < self->selected_cards.n; k++)
-                        if (self->selected_cards.v[k] == cid) dup = 1;
+                    for (int k = 0; k < choice_sel_n(self); k++)
+                        if (choice_sel_at(self, k) == cid) dup = 1;
                     if (!dup) waited[n_waited++] = cid;
                 }
             }
@@ -961,8 +959,8 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
                         g->queue.pending.target, (void *)rb_resolver_deferred_eff(g),
                         (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
                             ? g->queue.entries[g->queue.cur].pending_actions_n : -1,
-                        self->selected_cards.n);
-            self->selected_cards.n = 0;
+                        choice_sel_n(self));
+            choice_sel_n(self) = 0;
         } else {
             /* ctx.mfi(&ctx.indices): the answer indexes filtered_indices, which hold
                stage SLOT positions — read player.stage.stage[slot], not a compacted list. */
