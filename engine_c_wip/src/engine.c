@@ -1646,10 +1646,16 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
         g->recently_moved[g->n_recently_moved++] = replaced[k];
         rb_moved_this_turn_set(g, replaced[k]);
     }
-    rb_fire_debut(g, pl, cid);
+    /* Rust phases.rs:1750-1765: trigger_debut_abilities, both auto scans,
+       then process_pending_auto_abilities(player_id) -- which raises the
+       Rule 9.5.3.2 SelectAutoAbility ordering prompt when 2+ entries are
+       available for the active seat. rb_fire_debut used to drain the debut
+       inline BEFORE the auto scans enqueued, so the ordering prompt never
+       saw the combined batch (pb2_double_baton divergences). */
+    rb_trigger_debut(g, pl, cid);
     rb_fire_auto(g, pl);
     rb_fire_auto(g, 1 - pl);
-    rb_drain_ability_queue(g);
+    rb_process_pending_auto_abilities_for_player(g, pl);
     /* phases.rs:1082 */
     rb_recalc_constants(g);
     g->current_is_baton = 0;
