@@ -2526,12 +2526,14 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
             }
             if (ab->effect && rb_effect_is_ability_resolution_watcher(ab->effect))
                 { continue; }
-            if (ab->effect && ab->effect->condition) {
-                const char *loc = rb_cond_get_str(ab->effect->condition, "location");
-                if (loc && rb_core_zone_is(loc, RB_CORE_ZONE_REVEALED_CARDS) && !g->yell_occurred) {
-                        continue;
-                }
-            }
+            /* Rust's active_event_mask (event_bus.rs:403-405) sets
+               YELL_REVEALED when yell_occurred || re_yell_occurred ||
+               !revealed_cards.is_empty(), and needs_dispatch_prefilter
+               (:453) lets revealed_cards Location conditions skip the
+               prefilter. rb_active_event_mask above mirrors that bit, so
+               this scan must not impose the old C-only `!yell_occurred`
+               gate: a revealed batch imported without a yell action still
+               has live YELL_REVEALED watchers. */
             /* W8. Discard-location guard for stage cards: skip discard-location
                abilities when the card is on stage (not in discard).
 
@@ -4489,7 +4491,13 @@ void rb_batch_end_cleanup(GameState *g) {
        does; the -1 marker still survives until this cleanup inside the
        process loop's post-loop TAS scan. */
     g->n_recently_appeared = 0;
-    g->n_batch_triggered_keys = 0;
+    /* Rust clears `this_batch_triggered_ability_ids` ONLY at queue.rs:239
+       inside the post-loop TAS scan (when moved_marker ||
+       last_energy_placed_by_effect || appeared_marker). Neither
+       `process_pending_auto_abilities` nor `clear_tracking_preserving_queued_triggers`
+       clears it, so keys claimed by a yell scan survive across a
+       SelectAutoAbility prompt and its answer: otherwise the next scan
+       re-enqueues the same watchers Rust considers already claimed. */
     /* queue.rs:318-323 clear_state_change_window_deferred: keep the window
        while a choice is open or any entry remains after clear_completed. */
     if (!g->queue.has_pending && g->queue.n_entries == 0)
