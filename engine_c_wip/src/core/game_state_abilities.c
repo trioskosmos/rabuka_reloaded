@@ -2787,6 +2787,27 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                 /* NOT an admission gate: an unremembered key still enqueues, as
                    Rust's SmallVec push does. See rb_batch_key_record. */
                 rb_batch_key_record(g, key);
+                /* A directly-triggered ability (no batch snapshot) already
+                   sitting pending in the queue absorbs this scan's copy: the
+                   ordering pool would otherwise see the same (card, ability)
+                   twice and raise a spurious SelectAutoAbility (q318: 3006
+                   ab=1 from trigger_auto_ability + the post-answer yell scan).
+                   Scan-created entries keep their own multiplicity: two scan
+                   passes may legitimately enqueue the same watcher twice and
+                   Rust then DOES raise the ordering prompt. */
+                int already_pending = 0;
+                for (int qi = 0; qi < g->queue.n_entries; qi++) {
+                    const RbQueueEntry *qe = &g->queue.entries[qi];
+                    if (qe->completed || qe->effect_started || qe->cost_paid) continue;
+                    if (qe->has_trigger_moved_snapshot ||
+                        qe->trigger_moved_cards.n > 0 ||
+                        qe->trigger_appeared_cards.n > 0) continue;
+                    if (qe->card_id == cid && (int)qe->ability_idx == a) {
+                        already_pending = 1;
+                        break;
+                    }
+                }
+                if (!already_pending)
                 for (int rep = 0; rep < mult; rep++) {
                     if (rb_debug_enabled("RB_TRACE_PENDING"))
                         fprintf(stderr, "[QZ_ENQ] cid=%d ab=%d moved=%p n_moved=%d first=%d\n",

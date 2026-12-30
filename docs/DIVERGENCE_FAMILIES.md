@@ -1,6 +1,6 @@
 # Divergence family board
 
-Generated 2026-12-31 01:06:34 from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_b6` (5741 traces, **101 DIVERGED**).
+Generated 2026-12-31 01:14:07 from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_b8` (5741 traces, **99 DIVERGED**).
 
 Work queue: families ranked by shared mechanism, not by card. Only buckets/families touching >= 3 traces are eligible work items (master plan §1). Replay one family fast with:
 
@@ -12,7 +12,7 @@ py -3 engine_c_wip/tools/run_rust_trace_parity.py --skip-cargo --trace-dir <trac
 
 | Family | Traces | Share | Top classes | C handler hints |
 |---|---:|---:|---|---|
-| `prompt_resume_boundary` | 39 | 39% | prompt_mismatch (34), prompt_options_mismatch (5) | src/ability/choice.c, src/ability/ability_queue.c |
+| `prompt_resume_boundary` | 37 | 37% | prompt_mismatch (32), prompt_options_mismatch (5) | src/ability/choice.c, src/ability/ability_queue.c |
 | `modifier_windows` | 20 | 20% | mod_need_mismatch (6), mod_heart_mismatch (5), mod_score_mismatch (4), mod_blade_mismatch (3) | src/core/modifiers.c, src/ability/choice.c, src/ability/ability_queue.c |
 | `zone_transfer_ledger` | 25 | 25% | zone_order_diff (4), zone_transfer:missing_draw (3), under_cards_mismatch (3), zone_transfer:missing_live_discard (3) | src/ability/effects/move.c, src/ability/effects/draw.c, src/ability/choice.c, src/ability/ability_queue.c |
 | `reveal_provenance` | 6 | 6% | reveal_mismatch (6) | src/ability/choice.c, src/ability/ability_queue.c, src/ability/effects/look.c, src/ability/util.c |
@@ -20,11 +20,11 @@ py -3 engine_c_wip/tools/run_rust_trace_parity.py --skip-cargo --trace-dir <trac
 | `phase_flow` | 3 | 3% | phase_mismatch (3) | src/ability/effects/state.c, src/turn/phase.c |
 | `other` | 3 | 3% | other_delta (2), sync_roundtrip_fail (1) | src/ability/choice.c, src/ability/ability_queue.c |
 
-## `prompt_resume_boundary` — 39 traces
+## `prompt_resume_boundary` — 37 traces
 
 PD/PF prompt choice, options or resume route differs (Rust choice/ + resolver)
 
-- Ops: A select (13), A resume (8), A play (4), A activate (3), A process_pending (3), A fire_idx (3), A record_boundary (2), A move_live_success (1), A pass (1), A drain (1)
+- Ops: A select (11), A resume (8), A play (4), A activate (3), A process_pending (3), A fire_idx (3), A record_boundary (2), A move_live_success (1), A pass (1), A drain (1)
 - Trace list: `trace_lists/prompt_resume_boundary.txt`
 
 | # | Count | Class | Symptom | Ops | Handler hints | Tests |
@@ -33,16 +33,16 @@ PD/PF prompt choice, options or resume route differs (Rust choice/ + resolver)
 | 2 | 3 | `prompt_mismatch` | `M heart N N N -> (absent)` | A select (1), A play (1), A fire_idx (1) | src/ability/choice.c, src/ability/ability_queue.c | test_one_live_start_each_time_drains_no_choice<br>hazuki_debut_energy_placement_triggers_energy_watchers<br>n_sd2_026_blade_four_member_gains_two_heart02 |
 | 3 | 3 | `prompt_mismatch` | `PD SelectAutoAbility:N -> none` | A play (1), A select (1), A resume (1) | src/ability/choice.c, src/ability/ability_queue.c | kosuzu_with_a_two_card_deck_mills_what_there_is_and_draws_nothing<br>hazuki_ren_bp5_005_optional_pay_recovery_triggers_once_from_look_and_select_discard<br>position_change_triggered_grant_blade_to_moved_members |
 | 4 | 3 | `prompt_mismatch` | `PD SelectCard:N -> none` | A select (2), A process_pending (1) | src/ability/choice.c, src/ability/ability_queue.c | live_recovery_is_mandatory_and_excludes_members_pl_s_bp3_008_r<br>ab0_triggers_for_p2_during_p2_main_phase<br>jimo_ai_draw_0_no_discard |
-| 5 | 3 | `prompt_mismatch` | `PD none -> SelectAutoAbility:N` | A select (3) | src/ability/choice.c, src/ability/ability_queue.c | pb2_018_live_start_discards_three_distinct_bibi_names_and_waits_a_foe<br>q318_both_orders_are_legal_and_produce_different_eligible_sets<br>q318_mitsuki_first_discards_the_two_seeded_cards |
-| 6 | 2 | `prompt_mismatch` | `PD SelectTarget:N -> SelectAutoAbility:N` | A activate (2) | src/ability/choice.c, src/ability/ability_queue.c | hazuki_ren_bp5_005_optional_pay_recovery_two_copies_both_trigger<br>hazuki_ren_bp5_005_optional_pay_recovery_two_copies_one_pays_one_declines |
-| 7 | 2 | `prompt_mismatch` | `PD SelectTarget:N -> none` | A play (1), A process_pending (1) | src/ability/choice.c, src/ability/ability_queue.c | zero_match_look_discard_arms_the_any_zone_waitroom_watcher<br>own_live_zone_discard_optional_deck_optional_skip_does_not_consume_turn_limit |
-| 8 | 2 | `prompt_mismatch` | `PD none -> Unknown:N` | A record_boundary (2) | src/ability/choice.c, src/ability/ability_queue.c | the_bot_declines_when_no_complete_block_is_reachable<br>the_bot_pays_for_blocks_that_decide_the_live |
-| 9 | 1 | `prompt_mismatch` | `AI -` | A drain (1) | src/ability/choice.c, src/ability/ability_queue.c | unknown |
-| 10 | 1 | `prompt_mismatch` | `DR N N` | A resume (1) | src/ability/choice.c, src/ability/ability_queue.c | optional_two_energy_named_member_deploy_tracks_deployed_this_turn_q199 |
-| 11 | 1 | `prompt_mismatch` | `M cost N -N -> (absent)` | A resume (1) | src/ability/choice.c, src/ability/ability_queue.c | q351_with_another_miracula_her_cost_is_18_and_no_redeploy |
-| 12 | 1 | `prompt_mismatch` | `O:N` | A play (1) | src/ability/choice.c, src/ability/ability_queue.c | ayumu_waits_opp_low_blade_when_stage_only_nijigasaki |
-| 13 | 1 | `prompt_mismatch` | `PD SelectCard:N -> SelectCard:N` | A fire_idx (1) | src/ability/choice.c, src/ability/ability_queue.c | pb2_017_live_start_moves_an_under_card_out_and_waits_a_printemps |
-| 14 | 1 | `prompt_mismatch` | `PD SelectHeartColor:N -> SelectAutoAbility:N` | A resume (1) | src/ability/choice.c, src/ability/ability_queue.c | test_each_time_drains_between_live_starts_no_mix |
+| 5 | 2 | `prompt_mismatch` | `PD SelectTarget:N -> SelectAutoAbility:N` | A activate (2) | src/ability/choice.c, src/ability/ability_queue.c | hazuki_ren_bp5_005_optional_pay_recovery_two_copies_both_trigger<br>hazuki_ren_bp5_005_optional_pay_recovery_two_copies_one_pays_one_declines |
+| 6 | 2 | `prompt_mismatch` | `PD SelectTarget:N -> none` | A play (1), A process_pending (1) | src/ability/choice.c, src/ability/ability_queue.c | zero_match_look_discard_arms_the_any_zone_waitroom_watcher<br>own_live_zone_discard_optional_deck_optional_skip_does_not_consume_turn_limit |
+| 7 | 2 | `prompt_mismatch` | `PD none -> Unknown:N` | A record_boundary (2) | src/ability/choice.c, src/ability/ability_queue.c | the_bot_declines_when_no_complete_block_is_reachable<br>the_bot_pays_for_blocks_that_decide_the_live |
+| 8 | 1 | `prompt_mismatch` | `AI -` | A drain (1) | src/ability/choice.c, src/ability/ability_queue.c | unknown |
+| 9 | 1 | `prompt_mismatch` | `DR N N` | A resume (1) | src/ability/choice.c, src/ability/ability_queue.c | optional_two_energy_named_member_deploy_tracks_deployed_this_turn_q199 |
+| 10 | 1 | `prompt_mismatch` | `M cost N -N -> (absent)` | A resume (1) | src/ability/choice.c, src/ability/ability_queue.c | q351_with_another_miracula_her_cost_is_18_and_no_redeploy |
+| 11 | 1 | `prompt_mismatch` | `O:N` | A play (1) | src/ability/choice.c, src/ability/ability_queue.c | ayumu_waits_opp_low_blade_when_stage_only_nijigasaki |
+| 12 | 1 | `prompt_mismatch` | `PD SelectCard:N -> SelectCard:N` | A fire_idx (1) | src/ability/choice.c, src/ability/ability_queue.c | pb2_017_live_start_moves_an_under_card_out_and_waits_a_printemps |
+| 13 | 1 | `prompt_mismatch` | `PD SelectHeartColor:N -> SelectAutoAbility:N` | A resume (1) | src/ability/choice.c, src/ability/ability_queue.c | test_each_time_drains_between_live_starts_no_mix |
+| 14 | 1 | `prompt_mismatch` | `PD none -> SelectAutoAbility:N` | A select (1) | src/ability/choice.c, src/ability/ability_queue.c | pb2_018_live_start_discards_three_distinct_bibi_names_and_waits_a_foe |
 | 15 | 1 | `prompt_mismatch` | `PD none -> SelectPosition:N` | A select (1) | src/ability/choice.c, src/ability/ability_queue.c | kasumi_q76_cannot_target_locked_area |
 | 16 | 1 | `prompt_mismatch` | `PD none -> SelectTarget:N` | A fire_idx (1) | src/ability/choice.c, src/ability/ability_queue.c | aiishi_the_wait_cost_needs_two_members |
 | 17 | 1 | `prompt_options_mismatch` | `PF - -> N` | A activate (1) | src/ability/choice.c, src/ability/ability_queue.c | discard_low_cost_group_member_trigger_debut_activate_discards_matching_card |
@@ -93,7 +93,7 @@ zone membership/order/transfer ledger (Rust position_change_events + move)
 | 11 | 1 | `under_cards_mismatch` | `M cost N N -> (absent)` | A pass (1) | - | discard_group_member_placed_under_self_on_live_success |
 | 12 | 1 | `zone_transfer:energy->energy_deck` | `pN:energy->pN:energy_deck (N card delta)` | A select (1) | src/ability/choice.c, src/ability/ability_queue.c, src/ability/effects/move.c | ayumu_energy_under_member_triggers_energy_deck_move |
 | 13 | 1 | `zone_transfer:missing_discard` | `pN:hand->pN:waitroom (N card delta)` | A resume (1) | src/ability/choice.c, src/ability/ability_queue.c, src/ability/effects/move.c | debut_declined_discard_two_preserves_hand_count_q209 |
-| 14 | 1 | `zone_transfer:multi_zone_transfer` | `pN:deck->pN:waitroom,pN:hand (N card delta)` | A resume (1) | src/ability/choice.c, src/ability/ability_queue.c, src/ability/effects/move.c | pl_hs_pb1_004_r_declined_discard_skips_mill_and_live_recovery |
+| 14 | 1 | `zone_transfer:multi_zone_transfer` | `pN:deck->pN:hand,pN:waitroom (N card delta)` | A resume (1) | src/ability/choice.c, src/ability/ability_queue.c, src/ability/effects/move.c | pl_hs_pb1_004_r_declined_discard_skips_mill_and_live_recovery |
 | 15 | 1 | `zone_transfer:zone_presence_only` | `pN:waitroom,pN:energy_deck->? (N card delta)` | A check_timing (1) | src/ability/effects/move.c, src/ability/effects/draw.c, src/core/zones.c | rule_10_4_keeps_newest_member_and_routes_older_stacks |
 | 16 | 1 | `zone_transfer:zone_presence_only` | `pN:waitroom->? (N card delta)` | A check_timing (1) | src/ability/effects/move.c, src/ability/effects/draw.c, src/core/zones.c | invalid_resolution_card_returns_to_its_owner |
 
