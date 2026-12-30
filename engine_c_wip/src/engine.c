@@ -1079,7 +1079,10 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
            replaced member's cost. */
         /* Baton: pay only the difference vs the replaced member's cost. */
         Card oldc; rb_decode_card_by_index((uint32_t)P->stage[stage_pos], &oldc);
-        int old_cost = (int)oldc.cost + rb_mods_get_cost(&g->mods, P->stage[stage_pos])
+        /* core/player.rs:545 `c.cost.unwrap_or(1)` — a cost-0 member (e.g.
+           PL!HS-bp8-005-R) has cost=None in Rust and defaults to 1 on baton. */
+        int old_base = (oldc.cost == 0) ? 1 : (int)oldc.cost;
+        int old_cost = old_base + rb_mods_get_cost(&g->mods, P->stage[stage_pos])
                      + rb_baton_grant_adjustment(g, P->stage[stage_pos], cid);
         if (old_cost < 0) old_cost = 0;
         cost = cost - old_cost;

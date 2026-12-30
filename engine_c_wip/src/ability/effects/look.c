@@ -1281,6 +1281,11 @@ look_end_offer(g);
     } else {
         look_append_cards(&player->hand, selected, n_selected);
     }
+    /* move/handlers.rs:1084 — update resolver's Selection.moved_cards with the
+       cards moved by this look_and_select so a following conditional_on_result
+       inspects these cards instead of earlier hand-cost cards. */
+    if (n_selected > 0)
+        rb_resolver_moved_assign(g, selected, n_selected);
     /* Do NOT purge revealed_cards here. Rust's handle_select_cards_looked_at
        (move/handlers.rs:1048-1056) takes the picked cards from looked_at_cards
        and places them with place_card_in_zone_checked (NOT the batch move_cards

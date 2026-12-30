@@ -894,6 +894,27 @@ static int try_create_target_selection_choice(GameState *g, int actor,
                 }
                 if (all_relay) nsel_eff = 0;
             }
+            /* If the previously selected cards include stage members (from a
+               prior stage-targeting step, e.g. Tiny Stars buffing Kanon then
+               Keke) and NONE of them match THIS step's stage filter, treat
+               the prior selection as empty so a multi-candidate prompt opens
+               for the new filter. Leave non-stage selections (e.g. waitroom/
+               deck look_and_select picks) untouched. */
+            if (nsel_eff > 0) {
+                int any_on_stage = 0;
+                for (int i = 0; i < g->n_selected_cards && !any_on_stage; i++)
+                    for (int s = 0; s < RB_STAGE_SIZE; s++)
+                        if (g->p[who].stage[s] == g->selected_cards[i]) { any_on_stage = 1; break; }
+                if (any_on_stage) {
+                    int probe[RB_STAGE_SIZE];
+                    int np = collect_stage_candidates(g, who, e, exclude_self_id, 0, probe);
+                    int any_hit = 0;
+                    for (int i = 0; i < g->n_selected_cards && !any_hit; i++)
+                        for (int k = 0; k < np; k++)
+                            if (probe[k] == g->selected_cards[i]) { any_hit = 1; break; }
+                    if (!any_hit) nsel_eff = 0;
+                }
+            }
         }
         if (!(nsel_eff == 0 || distinct)) return 0;
         if ((is_self_target || per_unit) && !self_incoherent_member_target)
@@ -1675,6 +1696,18 @@ static int h_restriction(GameState *g, int actor, const AbilityEffect *e){
                 for(int i=0;i<n_changed;i++)
                     if(changed[i]>=0)
                         rb_i16vec_push(&g->cannot_active_cards, changed[i]);
+                return 1;
+            }
+            /* ver.1.09 (PL!HS-bp8-020-L): wait-cost members also feed delayed
+               cannot_activate restrictions when changed_state_members is empty. */
+            if(g->n_last_cost_waited_members>0){
+                for(int i=0;i<g->n_last_cost_waited_members;i++){
+                    int cid=g->last_cost_waited_members[i];
+                    if(cid>=0){
+                        rb_mods_add_delayed_cannot_active(&g->mods,cid,1);
+                        rb_i16vec_push(&g->cannot_active_cards, cid);
+                    }
+                }
                 return 1;
             }
             int keyed=0;

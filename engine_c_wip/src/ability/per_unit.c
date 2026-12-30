@@ -997,6 +997,14 @@ int rb_draw_per_unit_matching_count(const GameState *g, int pl,
     }
 
     const char *pu_group = rbe_group_names_str(e);
+    /* util/per_unit.rs:661-666 — draw per changed-state member (e.g.
+       PL!-pb2-018-P+ 「これによりアクティブにしたメンバー1人につき、カードを1枚引く」). */
+    if (put && !strcmp(put, "member") && (!pu_group || !pu_group[0])) {
+        extern int rb_rules_peek_changed_state_members(GameState *g, int *out, int cap);
+        int changed[64];
+        int nch = rb_rules_peek_changed_state_members((GameState *)g, changed, 64);
+        if (nch > 0) return nch;
+    }
     if (put && (!strcmp(put, "member") || !strcmp(put, "members")) &&
         pu_group && pu_group[0]) {
         /* util/per_unit.rs GroupedStageMembers (DRAW_PROFILE). */

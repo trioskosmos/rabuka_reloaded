@@ -2072,16 +2072,17 @@ int check_distinct_names(const RbCondCtx *ctx, const Condition *c, const char *l
 #else
         int seen[256] = {0};
 #endif
-        int nd = 0;
+        int nd = 0, nf = 0;
         for (int i = 0; i < n; i++) {
             if (group && !rb_card_matches_group_str(ids[i], group)) continue;
+            nf++;
             Card cc; if (!rb_decode_card_by_index((uint32_t)ids[i], &cc)) continue;
             int cost = rb_saturate_u8((int)cc.cost + rb_mods_get_cost((RbMods*)&g->mods, ids[i]));
             rb_free_card(&cc);
             if (!seen[cost]) { seen[cost] = 1; nd++; }
         }
         if (has_thr) return eval_operator(nd, rb_cond_str(c, RB_CF_OPERATOR), thr);
-        return nd == n;
+        return nd == nf;
     }
     if (!strcmp(dtype, "group_name")) {
         /* card.rs:630-644 — DISTINCT `card.group` values over the pool. The C
@@ -2098,10 +2099,11 @@ int check_distinct_names(const RbCondCtx *ctx, const Condition *c, const char *l
 #else
         const char *seen[64];
 #endif
-        int nseen = 0;
+        int nseen = 0, nf = 0;
         for (int i = 0; i < n; i++) {
             if (ids[i] < 0) continue;
             if (group && !rb_card_matches_group_str(ids[i], group)) continue;
+            nf++;
             const char *gn = rb_card_group_name(ids[i]);
             if (!gn || !*gn) continue;
             int dup = 0;
@@ -2109,7 +2111,7 @@ int check_distinct_names(const RbCondCtx *ctx, const Condition *c, const char *l
             if (!dup && nseen < 64) seen[nseen++] = gn;
         }
         if (has_thr) return eval_operator(nseen, rb_cond_str(c, RB_CF_OPERATOR), thr);
-        return nseen == n;
+        return nseen == nf;
     }
     /* card_name distinct: DISTINCT card names. Rust card.rs:600-603 first
        narrows the pool to the named group, then card.rs:640-658 dedupes; the
