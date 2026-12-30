@@ -10,13 +10,15 @@
    goes to destination (usually discard or deck). Full keep_shuffle_under
    2-phase lands with the 20-fixture harness. */
 
-#define MAX_LOOKED RB_LOOK_POOL_CAP
+/* Local scratch bound for look.c's per-call index arrays; the pool itself
+   lives in an owned growable RbI16Vec and is not capped. */
+#define MAX_LOOKED RB_MAX_ZONE
 typedef RbLookPool LookPool;
 /* R3e-3: all look.c transients now live on GameState.look_tx. */
 
 static void look_pool_reset(LookPool *pool, int owner, const char *origin)
 {
-    pool->n = 0;
+    rb_i16vec_clear(&pool->cards);
     pool->from_deck = 0;
     pool->owner = owner;
     pool->taken = 0;
@@ -78,6 +80,8 @@ int rb_look_consume_reveal_taken(GameState *g, int cid)
 static void rb_look_tx_reset(GameState *g)
 {
     if (!g) return;
+    rb_i16vec_free(&g->look_tx.pool[0].cards);
+    rb_i16vec_free(&g->look_tx.pool[1].cards);
     memset(&g->look_tx, 0, sizeof(g->look_tx));
     g->look_tx.select_discard[0] = -1;
     g->look_tx.select_discard[1] = -1;
@@ -105,10 +109,10 @@ int rb_look_remove(GameState *g, int pl, int cid)
 {
     if (pl < 0 || pl >= 2) return 0;
     LookPool *pool = &g->look_tx.pool[pl];
-    for (int i = 0; i < pool->n; i++) {
-        if (pool->cards[i] != cid) continue;
-        for (int k = i; k < pool->n - 1; k++) pool->cards[k] = pool->cards[k + 1];
-        pool->n--;
+    for (int i = 0; i < pool->cards.n; i++) {
+        if (pool->cards.v[i] != cid) continue;
+        for (int k = i; k < pool->cards.n - 1; k++) pool->cards.v[k] = pool->cards.v[k + 1];
+        pool->cards.n--;
         return 1;
     }
     return 0;
@@ -118,15 +122,15 @@ void rb_look_add(GameState *g, int pl, int cid)
 {
     if (pl < 0 || pl >= 2) return;
     LookPool *pool = &g->look_tx.pool[pl];
-    if (pool->n < MAX_LOOKED) pool->cards[pool->n++] = cid;
+    rb_i16vec_push(&pool->cards, cid);
 }
 
 int rb_looked_at_pool(const GameState *g, int pl, int *out_ids, int max)
 {
     if (pl < 0 || pl >= 2 || max < 0 || (!out_ids && max > 0)) return 0;
     const LookPool *pool = &g->look_tx.pool[pl];
-    int n = pool->n < max ? pool->n : max;
-    for (int i = 0; i < n; i++) out_ids[i] = pool->cards[i];
+    int n = pool->cards.n < max ? pool->cards.n : max;
+    for (int i = 0; i < n; i++) out_ids[i] = pool->cards.v[i];
     return n;
 }
 
@@ -342,7 +346,7 @@ static int look_take_bottom(RbBag *bag)
 
 static void look_append(LookPool *pool, int cid)
 {
-    if (pool->n < MAX_LOOKED) pool->cards[pool->n++] = cid;
+    rb_i16vec_push(&pool->cards, cid);
 }
 
 /* Split a comma-separated wire list ("heart04,heart05" / "Aqours,Liella!")
@@ -414,7 +418,7 @@ static int look_at_fetch(GameState *g, int actor, AbilityEffect *effect)
         int initial = player->deck.n;
         int take = initial < count ? initial : count;
         for (int i = 0; i < take; i++) look_append(pool, look_take_top(&player->deck));
-        if (pool->n < count && player->deck.n == 0 && player->discard.n > 0) {
+        if (pool->cards.n < count && player->deck.n == 0 && player->discard.n > 0) {
             /* Rule 10.2.2.2: a "look at N" instruction with fewer than N cards
                in the main deck triggers a refresh (Rule 10.2.1: it interrupts
                the instruction, which then continues with the remaining
@@ -422,7 +426,7 @@ static int look_at_fetch(GameState *g, int actor, AbilityEffect *effect)
                Q85: the official procedure is look at what is there, refresh,
                then look at the rest. */
             rb_player_refresh(g, who);
-            int remaining = count - pool->n;
+            int remaining = count - pool->cards.n;
             take = player->deck.n < remaining ? player->deck.n : remaining;
             for (int i = 0; i < take; i++) look_append(pool, look_take_top(&player->deck));
         }
@@ -439,7 +443,7 @@ static int look_at_fetch(GameState *g, int actor, AbilityEffect *effect)
         for (int i = 0; i < RB_STAGE_SIZE && i < count; i++)
             if (player->stage[i] != RB_EMPTY_SLOT) look_append(pool, player->stage[i]);
     }
-    return pool->n;
+    return pool->cards.n;
 }
 
 /* look.rs:1055-1096 — execute_look_at FILLS gs.looked_at_cards, records
@@ -472,7 +476,7 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
     int who = actor;
     if(e->target && rb_target_player_is(e->target, RB_TARGET_OPPONENT)) who=actor^1;
     LookPool *lp=&g->look_tx.pool[who];
-    const char *zone = lp->n>0 ? "looked_at" : (rb_effect_source_str(e) ? rb_effect_source_str(e) : "hand");
+    const char *zone = lp->cards.n>0 ? "looked_at" : (rb_effect_source_str(e) ? rb_effect_source_str(e) : "hand");
     const char *ctype=NULL;
     { const char *rb_xv = rbe_card_type_str(e); if (rbe_card_type_has(e)) ctype=rb_xv; }
     int cnt=e->count>=0?e->count:1;
@@ -550,8 +554,8 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
            offered count to the matching count. */
         int matching[MAX_LOOKED];
         int n_matching = 0;
-        for (int i = 0; i < lp->n; i++)
-            if (look_select_matches(g, e, lp->cards[i])) matching[n_matching++] = i;
+        for (int i = 0; i < lp->cards.n; i++)
+            if (look_select_matches(g, e, lp->cards.v[i])) matching[n_matching++] = i;
         if (n_matching == 0) {
             /* look.rs:804-812 — nothing matched: discard the pool, offer
                nothing, and return. */
@@ -875,7 +879,7 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
 
     LookPool *pool = &g->look_tx.pool[owner];
     RbPlayer *player = &g->p[owner];
-    if (pool->n == 0 && is_select) {
+    if (pool->cards.n == 0 && is_select) {
         /* selection.rs `narrow_selected_pool` — a select over the
            SelectedCards zone narrows the resolver's selection pool to the
            chosen indices, in the order named. The generic append below left
@@ -1066,20 +1070,20 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
     if (is_select && !prompt_is_look_pool) {
         for (int i = 0; i < n_indices; i++) {
             int index = indices ? indices[i] : -1;
-            if (index < 0 || index >= pool->n) continue;
-            int cid = pool->cards[index];
+            if (index < 0 || index >= pool->cards.n) continue;
+            int cid = pool->cards.v[index];
             if (!look_card_allowed(g, cid)) continue;
             if (g->n_selected_cards < RB_MAX_RECENTLY_MOVED)
                 g->selected_cards[g->n_selected_cards++] = cid;
         }
-        pool->n = 0;
+        rb_i16vec_clear(&pool->cards);
         look_end_offer(g);
         return;
     }
     for (int i = 0; i < n_indices; i++) {
         int index = indices ? indices[i] : -1;
-        if (index < 0 || index >= pool->n || selected_flags[index]) continue;
-        int cid = pool->cards[index];
+        if (index < 0 || index >= pool->cards.n || selected_flags[index]) continue;
+        int cid = pool->cards.v[index];
         if (is_select && !look_card_allowed(g, cid)) continue;
         selected_flags[index] = 1;
         selected[n_selected++] = cid;
@@ -1136,8 +1140,8 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
     int remainder[MAX_LOOKED];
 #endif
     int n_remainder = 0;
-    for (int i = 0; i < pool->n; i++)
-        if (!selected_flags[i]) remainder[n_remainder++] = pool->cards[i];
+    for (int i = 0; i < pool->cards.n; i++)
+        if (!selected_flags[i]) remainder[n_remainder++] = pool->cards.v[i];
     if (!pool->from_deck) {
         for (int i = 0; i < n_selected; i++) look_remove_origin_card(player, pool->origin, selected[i]);
         for (int i = 0; i < n_remainder; i++) look_remove_origin_card(player, pool->origin, remainder[i]);
@@ -1162,7 +1166,7 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
         } else {
             look_append_cards(&player->discard, remainder, n_remainder);
         }
-pool->n = 0;
+rb_i16vec_clear(&pool->cards);
            look_end_offer(g);
            return;
     }
@@ -1349,7 +1353,7 @@ const char *remainder_zone = remainder_destination && *remainder_destination
         if (offer > n_filtered) offer = n_filtered;
         if (n_filtered > 0 && offer > 0) {
             pool->taken = cumulative;
-            pool->n = 0;
+            rb_i16vec_clear(&pool->cards);
             for (int i = 0; i < n_remainder; i++) look_append(pool, remainder[i]);
             look_emit_pool_choice(g, owner, sel, filtered, n_filtered, offer, 1);
             g->queue.pending.after_look = g->look_tx.reprompt_followup;
@@ -1358,7 +1362,7 @@ const char *remainder_zone = remainder_destination && *remainder_destination
     }
     if (is_select) pool->taken = cumulative;
     if (rb_core_zone_is(remainder_zone, RB_CORE_ZONE_LOOKED_AT)) {
-        pool->n = 0;
+        rb_i16vec_clear(&pool->cards);
         for (int i = 0; i < n_remainder; i++) look_append(pool, remainder[i]);
         return;
     }
@@ -1383,7 +1387,7 @@ const char *remainder_zone = remainder_destination && *remainder_destination
     for (int i = 0; i < n_remainder; i++)
         if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED)
             g->recently_moved[g->n_recently_moved++] = remainder[i];
-pool->n = 0;
+rb_i16vec_clear(&pool->cards);
    look_end_offer(g);
 }
 
@@ -1424,14 +1428,14 @@ void rb_look_resume_move_answer(GameState *g, int owner, const int *indices, int
                           ? rb_resolver_move_destination(g) : "waitroom";
     for (int i = 0; i < n_indices; i++) {
         int index = indices ? indices[i] : -1;
-        if (index < 0 || index >= pool->n) continue;
-        int cid = pool->cards[index];
+        if (index < 0 || index >= pool->cards.n) continue;
+        int cid = pool->cards.v[index];
         rb_revealed_remove(g, cid);
         rb_place_card_in_zone(g, owner, cid, dst, -1);
         if (g->n_selected_cards < RB_MAX_RECENTLY_MOVED)
             g->selected_cards[g->n_selected_cards++] = cid;
     }
-    pool->n = 0;
+    rb_i16vec_clear(&pool->cards);
     look_end_offer(g);
 }
 
@@ -1448,7 +1452,7 @@ static int reveal_until(GameState *g, int who, int (*pred)(const GameState*, int
     look_pool_reset(pool, who, "deck_top");
     pool->from_deck = 1;
     int refreshed = 0;
-    while (pool->n < MAX_LOOKED) {
+    for (;;) {   /* terminates when deck + one refresh are exhausted */
         if (player->deck.n == 0) {
             if (refreshed || player->discard.n == 0) break;
             /* Rule 10.2.2.1: the main deck is empty and the waitroom is not,
@@ -1534,12 +1538,12 @@ void rb_effect_reveal_until_target(GameState *g, int actor, AbilityEffect *e)
     g->look_tx.reveal_cost_op = cost_operator;
     LookPool *pool = &g->look_tx.pool[who];
     int matched = reveal_until(g, who, card_type_cost_pred);
-    if (matched && pool->n > 1) {
-        int matched_card = pool->cards[pool->n - 1];
-        for (int i = pool->n - 1; i > 0; i--) pool->cards[i] = pool->cards[i - 1];
-        pool->cards[0] = matched_card;
+    if (matched && pool->cards.n > 1) {
+        int matched_card = pool->cards.v[pool->cards.n - 1];
+        for (int i = pool->cards.n - 1; i > 0; i--) pool->cards.v[i] = pool->cards.v[i - 1];
+        pool->cards.v[0] = matched_card;
     } else if (!matched) {
-        pool->n = 0;
+        rb_i16vec_clear(&pool->cards);
     }
 }
 
@@ -1564,8 +1568,8 @@ void rb_effect_reveal_per_group(GameState *g, int actor, AbilityEffect *e) {
             card_ids[n_cards++] = player->discard.cards[i];
     } else if (rb_core_zone_is(source, RB_CORE_ZONE_LOOKED_AT)) {
         LookPool *pool = &g->look_tx.pool[who];
-        for (int i = 0; i < pool->n && n_cards < RB_MAX_ZONE; i++)
-            card_ids[n_cards++] = pool->cards[i];
+        for (int i = 0; i < pool->cards.n && n_cards < RB_MAX_ZONE; i++)
+            card_ids[n_cards++] = pool->cards.v[i];
     }
     look_record_revealed(g, who, card_ids, n_cards);
 }
@@ -1592,7 +1596,7 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
     int is_optional = e->is_optional ? 1 : 0;
     int available = 0;
     if (rb_core_zone_is(source, RB_CORE_ZONE_HAND)) available = player->hand.n;
-    else if (rb_core_zone_is(source, RB_CORE_ZONE_LOOKED_AT)) available = g->look_tx.pool[who].n;
+    else if (rb_core_zone_is(source, RB_CORE_ZONE_LOOKED_AT)) available = g->look_tx.pool[who].cards.n;
     else if (rb_core_zone_is(source, RB_CORE_ZONE_DECK) || rb_core_zone_is(source, RB_CORE_ZONE_DECK_TOP)) available = player->deck.n;
     /* cost/handlers.rs:1988-2010 pay_cost_reveal: a reveal COST with no
        explicit count is "any number" and ALWAYS opens the SelectCard
@@ -1772,9 +1776,9 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
     } else if (rb_core_zone_is(source, RB_CORE_ZONE_LOOKED_AT)) {
         /* look.rs:364-370 — the looked_at arm runs the type/heart filter. */
         LookPool *pool = &g->look_tx.pool[who];
-        for (int i = 0; i < pool->n && n_cards < RB_MAX_ZONE; i++)
-            if (look_reveal_candidate_ok(e, pool->cards[i], card_type))
-                card_ids[n_cards++] = pool->cards[i];
+        for (int i = 0; i < pool->cards.n && n_cards < RB_MAX_ZONE; i++)
+            if (look_reveal_candidate_ok(e, pool->cards.v[i], card_type))
+                card_ids[n_cards++] = pool->cards.v[i];
     }
     /* look.rs:375-379 — `blind` only decorates the prompt; the revealed pool
        is recorded either way. */
@@ -1796,15 +1800,15 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
        cards out of the deck itself. */
     if (reveal_multi && (rb_core_zone_is(source, RB_CORE_ZONE_DECK) || rb_core_zone_is(source, RB_CORE_ZONE_DECK_TOP))) {
         LookPool *lp = &g->look_tx.pool[who];
-        lp->n = 0;
+        rb_i16vec_clear(&lp->cards);
         lp->from_deck = 0;
         lp->owner = who;
         snprintf(lp->origin, sizeof lp->origin, "deck_top");
-        for (int i = 0; i < n_cards && lp->n < MAX_LOOKED; i++)
+        for (int i = 0; i < n_cards; i++)
             look_append(lp, card_ids[i]);
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
             RB_DEBUG_LOG( "[POOL_APPEND] who=%d n_cards=%d lp_n=%d\n",
-                    who, n_cards, lp->n);
+                    who, n_cards, lp->cards.n);
     }
 }
 
@@ -1872,8 +1876,8 @@ void rb_effect_select(GameState *g, int actor, AbilityEffect *e) {
                 card_ids[n_cards++] = P->stage[i];
     } else if (rb_core_zone_is(source, RB_CORE_ZONE_LOOKED_AT)) {
         LookPool *lp = &g->look_tx.pool[who];
-        for (int i = 0; i < lp->n && n_cards < RB_MAX_ZONE; i++)
-            card_ids[n_cards++] = lp->cards[i];
+        for (int i = 0; i < lp->cards.n && n_cards < RB_MAX_ZONE; i++)
+            card_ids[n_cards++] = lp->cards.v[i];
     } else if (rb_core_zone_is(source, RB_CORE_ZONE_SELECTED_CARDS)) {
         for (int i = 0; i < g->n_selected_cards && n_cards < RB_MAX_ZONE; i++)
             card_ids[n_cards++] = g->selected_cards[i];
@@ -1888,19 +1892,19 @@ void rb_effect_select(GameState *g, int actor, AbilityEffect *e) {
     LookPool *lp = &g->look_tx.pool[who];
     if (rb_ability_debug_enabled())
         RB_DEBUG_LOG( "[SELECT_POOL] source='%s' who=%d lp_n_before=%d n_cards=%d n_filtered=%d\n",
-                source, who, lp->n, n_cards, n_filtered);
-    lp->n = 0; lp->from_deck = 0; lp->owner = who;
-    for (int i = 0; i < n_filtered && lp->n < MAX_LOOKED; i++)
-        lp->cards[lp->n++] = filtered[i];
+                source, who, lp->cards.n, n_cards, n_filtered);
+    rb_i16vec_clear(&lp->cards); lp->from_deck = 0; lp->owner = who;
+    for (int i = 0; i < n_filtered; i++)
+        rb_i16vec_push(&lp->cards, filtered[i]);
     /* look.rs::clamp_select_count (look.rs:471-483) — an empty pool, a zero
        count, or a distinct shortfall offers nothing at all (Q118). */
-    if (count == 0 || lp->n == 0) return;
-    if (e->distinct_flag && lp->n < count) return;
-    if (count > lp->n) count = lp->n;
+    if (count == 0 || lp->cards.n == 0) return;
+    if (e->distinct_flag && lp->cards.n < count) return;
+    if (count > lp->cards.n) count = lp->cards.n;
     rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, source, NULL, count, is_optional, NULL);
     rb_queue_pause_for_choice(g, &g->queue.pending);
-    rb_i16vec_reserve(&g->queue.pending.filtered_indices, lp->n);
-    for (int i = 0; i < lp->n; i++) rb_i16vec_push(&g->queue.pending.filtered_indices, i);
+    rb_i16vec_reserve(&g->queue.pending.filtered_indices, lp->cards.n);
+    for (int i = 0; i < lp->cards.n; i++) rb_i16vec_push(&g->queue.pending.filtered_indices, i);
     /* Snapshot the SelectionContext so rb_look_resume re-validates the pick
        against this effect's own filter rather than whatever the previous
        choice left behind (a stale resume_filter_heart of 0 reads as
@@ -2347,10 +2351,10 @@ static void look_discard_unmatched(GameState *g, int owner, AbilityEffect *paren
     if (!g || owner < 0 || owner >= 2) return;
     LookPool *pool = &g->look_tx.pool[owner];
     RbPlayer *player = &g->p[owner];
-    for (int i = 0; i < pool->n; i++)
+    for (int i = 0; i < pool->cards.n; i++)
         if (player->discard.n < RB_MAX_ZONE)
-            player->discard.cards[player->discard.n++] = pool->cards[i];
-    pool->n = 0;
+            player->discard.cards[player->discard.n++] = pool->cards.v[i];
+    rb_i16vec_clear(&pool->cards);
     if (parent && parent->followup_action)
         rb_execute_effect_ex(g, owner, parent->followup_action,
                              rb_resolver_resume_host(g) >= 0 ? rb_resolver_resume_host(g) : -1);
@@ -2431,20 +2435,20 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
     LookPool *pool = &g->look_tx.pool[who];
     int filtered[MAX_LOOKED];
     int n_filtered = 0;
-    for (int i = 0; i < pool->n; i++)
-        if (look_select_matches(g, select_action, pool->cards[i]))
+    for (int i = 0; i < pool->cards.n; i++)
+        if (look_select_matches(g, select_action, pool->cards.v[i]))
             filtered[n_filtered++] = i;
     if (rb_debug_enabled("RB_MOVE_DEBUG")) {
         RB_DEBUG_LOG( "[LOOK_SELECT] host=%d who=%d pool_n=%d n_filtered=%d opt=%d count=%d\n",
-                g->activating_card, who, pool->n, n_filtered,
+                g->activating_card, who, pool->cards.n, n_filtered,
                 select_action->is_optional, select_action->count);
-        for (int i = 0; i < pool->n; i++) {
+        for (int i = 0; i < pool->cards.n; i++) {
             Card cc; const char *no = "?";
-            if (rb_decode_card_by_index((uint32_t)pool->cards[i], &cc)) {
+            if (rb_decode_card_by_index((uint32_t)pool->cards.v[i], &cc)) {
                 no = rb_card_string(cc.card_no_idx); rb_free_card(&cc);
             }
-            RB_DEBUG_LOG( "  [LOOK_POOL] i=%d cid=%d no=%s match=%d\n", i, pool->cards[i], no,
-                    look_select_matches(g, select_action, pool->cards[i]));
+            RB_DEBUG_LOG( "  [LOOK_POOL] i=%d cid=%d no=%s match=%d\n", i, pool->cards.v[i], no,
+                    look_select_matches(g, select_action, pool->cards.v[i]));
         }
     }
     if (n_filtered == 0) {

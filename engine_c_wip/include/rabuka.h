@@ -2592,11 +2592,9 @@ typedef struct RbCostTx {
     int n_choice_indices;
 } RbCostTx;
 
-#define RB_LOOK_POOL_CAP 64
-
+/* Looked-at pool: owned growable RbI16Vec (Rust Vec<i16>), no fixed cap. */
 typedef struct RbLookPool {
-    int cards[RB_LOOK_POOL_CAP];
-    int n;
+    RbI16Vec cards;
     int from_deck;
     int owner;
     char origin[32];
