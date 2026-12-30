@@ -885,6 +885,15 @@ pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
                 .collect();
             out.push(format!("PE {}", pe.join(",")));
         }
+        // FU — live_card_zone.face_up flags. Fixtures set these directly before
+        // check_timing (rule 10.5.1); hidden like PE, imported on SYNC.
+        if state.player1.live_card_zone.face_up || state.player2.live_card_zone.face_up {
+            out.push(format!(
+                "FU {} {}",
+                state.player1.live_card_zone.face_up as u8,
+                state.player2.live_card_zone.face_up as u8
+            ));
+        }
     }
     out.push(format!(
         "PH {} {}",

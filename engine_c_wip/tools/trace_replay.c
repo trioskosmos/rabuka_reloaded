@@ -100,7 +100,7 @@ static int last_c_ok = 1;
 static int verbose_flag = 0;
 /* ── Hidden-ledger comparison mask (RB_TR2_COMPARE) ──────────────────────
  * The hidden ledgers (TM/CL/RC/WI/AI/SN/TE/AH/AP/AS/RA/LS/PC/TS/RS/YC/DR/
- * RM/RV/SU/ME/SH/PE) are imported on SYNC and compared on S-block equality when
+ * RM/RV/SU/ME/SH/PE/FU) are imported on SYNC and compared on S-block equality when
  * their bit is set. The ledgers whose C bookkeeping matches Rust across the
  * whole corpus (measured 2026-12-30 on traces_id1, 5,741 traces: 5,564 PASS /
  * 177 DIVERGED with zero new diffs) are ON BY DEFAULT so any regression in
@@ -117,12 +117,13 @@ enum {
     TR2_HID_PC = 1u << 12, TR2_HID_TS = 1u << 13, TR2_HID_RS = 1u << 14,
     TR2_HID_YC = 1u << 15, TR2_HID_DR = 1u << 16, TR2_HID_RM = 1u << 17,
     TR2_HID_RV = 1u << 18, TR2_HID_SU = 1u << 19, TR2_HID_ME = 1u << 20,
-    TR2_HID_SH = 1u << 21, TR2_HID_PE = 1u << 22,
+    TR2_HID_SH = 1u << 21, TR2_HID_PE = 1u << 22, TR2_HID_FU = 1u << 23,
 };
-#define TR2_HID_COUNT 23
+#define TR2_HID_COUNT 24
 static const char *const tr2_hid_names[TR2_HID_COUNT] = {
     "TM", "CL", "TE", "WI", "RC", "AI", "SN", "AH", "AP", "AS", "RA",
-    "LS", "PC", "TS", "RS", "YC", "DR", "RM", "RV", "SU", "ME", "SH", "PE"
+    "LS", "PC", "TS", "RS", "YC", "DR", "RM", "RV", "SU", "ME", "SH", "PE",
+    "FU"
 };
 /* Clean ledgers — compared by default (see the header comment). */
 #define TR2_HID_CLEAN_DEFAULT \
@@ -848,6 +849,12 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                 }
                 row = comma ? comma + 1 : NULL;
             }
+        } else if (!strcmp(tok[0], "FU") && nt >= 3) {
+            /* Hidden live_card_zone.face_up flags (fixture-set before
+               check_timing, rule 10.5.1). C stores the seat flags at
+               live_face_up[0] and [1]. */
+            g->live_face_up[0] = atoi(tok[1]) ? 1 : 0;
+            g->live_face_up[1] = atoi(tok[2]) ? 1 : 0;
         } else if (!strcmp(tok[0], "CL") && nt >= 3) {
             import_cl_line(g, tok[1], tok[2]);
         } else if (!strcmp(tok[0], "RV") && nt >= 2) {
@@ -1399,6 +1406,8 @@ static void apply_delta_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
     g->n_recently_appeared = 0;
     g->n_card_appearance_source = 0;
     g->n_position_change_events = 0;
+    g->live_face_up[0] = 0;
+    g->live_face_up[1] = 0;
     g->position_change_occurred_this_turn = 0;
     g->yell_occurred = 0;
     memset(g->stage_hearts, 0, sizeof g->stage_hearts);
@@ -1825,6 +1834,11 @@ static int dump_hidden_lines(TestGame *tg, char out[][TR2_LINE], int n, int max_
         }
         n++;
     }
+    /* FU — live_card_zone.face_up flags. */
+    if ((mask & TR2_HID_FU) && n < max_out &&
+        (g->live_face_up[0] || g->live_face_up[1]))
+        snprintf(out[n++], TR2_LINE, "FU %d %d",
+                 g->live_face_up[0] ? 1 : 0, g->live_face_up[1] ? 1 : 0);
     return n;
 }
 
