@@ -8,7 +8,8 @@ and acceptance.
 Current measured baseline (2026-12-30, `traces_cr1` / `report_sc1`):
 full trace parity **5,605 PASS / 136 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**,
 0 crashes; C host gate **60/0**; `make regen-check` PASS;
-`sizeof(GameState) = 55,056 B`; `match_soak` 32/32 and
+`sizeof(GameState) = 34,616 B` after `92d92c19` (was 55,056 B);
+`match_soak` 32/32 and
 `multi_match_soak` 20/20; Rust oracle gate **6,531/0**.
 
 | Priority | Area | Status |
@@ -255,11 +256,22 @@ canonical parity identical in status, metrics and DIVERGED set.
   dispatch remains; keep strings at presentation boundaries only.
 
 **Outstanding fixed-capacity storage** (corpus-measured limits, not rules
-bounds): `RB_QUEUE_DEPTH 12` / `RB_MAX_AUTO_ABILITY_OPTIONS` (embedded queue
-entries), `RB_LOOK_POOL_CAP 64` (the look-pool cards array),
-`RB_MAX_ZONE 128` / `RB_MAX_RECENTLY_MOVED 64` history arrays,
-`RB_MISC_MAX_TARGETS` (`effects/misc.c`). True rules
-bounds (stage 3, live 3, deck 60, energy 12) are not debt.
+bounds): `RB_MAX_ZONE 128` / `RB_MAX_RECENTLY_MOVED 64` history arrays.
+True rules bounds (stage 3, live 3, deck 60, energy 12) are not debt.
+
+**Landed (2026-12-30, `582c1dc1`, `8fb953b5`, `32b7e709`, `92d92c19`):** all
+four earlier corpus-measured caps are retired in favour of owned growable
+storage: `GainTargets.blade/heart` (`RbI16Vec`, `misc.c`), `RB_MISC_MAX_TARGETS`
+scratch arrays, `RB_LOOK_POOL_CAP 64` (`RbLookPool.cards` `RbI16Vec`), and
+`RB_QUEUE_DEPTH 12` / `RB_MAX_AUTO_ABILITY_OPTIONS` (the ability queue entry
+stack is now `rb_queue_reserve_entries`-grown, auto-ability option arrays are
+sized by `g->queue.n_entries`). Because `realloc` moves the entry stack, entry
+pointers are re-derived by index after every enqueue-capable call in the drain
+loop, `pca_resolve_entry`, and the choice-resume completion tail; those three
+sites were use-after-realloc bugs that caused a non-deterministic single-trace
+parity regression before the fix. C gate 60/0, regen-check PASS
+(`sizeof(GameState)` 34,616 B), both soaks PASS, two consecutive full parity
+runs at 5,605 PASS / 136 DIVERGED with identical metrics and DIVERGED set.
 
 **Landed (2026-12-30, `24fc1b6f` + current):** two corpus-measured caps retired
 in favour of owned growable storage: `RB_TRIGGER_SEEN_MAX 64` (the per-scan

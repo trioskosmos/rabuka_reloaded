@@ -26,13 +26,13 @@
   truncation, per-card special cases, `step_results`/`ValueRef`/`RbStepState`,
   piecemeal Flat ISA lowering, restoring deleted code.
 
-## 2. Current measured state (2026-12-30, `traces_cr1` / `report_sc1`)
+## 2. Current measured state (2026-12-30, `traces_cr1` / `report_uaf2`)
 
 | Gate | Result |
 |---|---|
-| Full trace parity (`traces_cr1`, `report_sc1`, 5,741 files) | **5,605 PASS / 136 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes |
+| Full trace parity (`traces_cr1`, `report_uaf2`, 5,741 files) | **5,605 PASS / 136 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes |
 | C host gate (`bash tools/run_all_parallel.sh 4`) | **60 PASSED / 0 RED** |
-| `make regen-check` | **PASSED**, `sizeof(GameState) = 55,056 B` (pinned ceiling 2,097,152) |
+| `make regen-check` | **PASSED**, `sizeof(GameState) = 34,616 B` (pinned ceiling 2,097,152) |
 | Soak | `match_soak` **32/32 PASS**, `multi_match_soak` **20/20 PASS**, 0 crashes |
 | Rust oracle gate | 6,531 passed / 0 failed |
 
