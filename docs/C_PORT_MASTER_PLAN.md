@@ -263,6 +263,27 @@ Ranked clusters (see `DIVERGENCE_BURNDOWN_PLAN.md`):
   (`rb_queue_try_auto_order_prompt`) also honours `depth_first_cutoff`, matching
   Rust's single producer (`queue.rs:43-52`) and `rb_process_player_abilities_depth`
   (`report_cut1`: identical parity status/metrics).
+- **Rust-owned seat vocabulary (`d434fd4f`, `report_seat1`):**
+  `engine/src/core/player.rs::Seat` now owns the TWO seat-string rules:
+  `Seat::from_label` (exact `"p1"`/`"p2"` or ASCII-case-insensitive
+  `"player1"`/`"player2"`, else `None`) and the narrower exact wire-id
+  normaliser `Seat::normalize_wire_id` (`"player1"`->`"p1"`,
+  `"player2"`->`"p2"`, everything else untouched). Rust call sites in
+  `core/game_state`, `abilities/{mod,choice,queue}`, `ability/util/cost.rs`,
+  `core/runtime_flags.rs` and `bot/observation.rs` were collapsed onto them.
+  `tools/gen_wire_schema.py` mirrors both into `rb_seat_from_label` and
+  `rb_seat_normalize_wire_id`, collapsing 38 C `strcmp` seat-dispatch sites
+  across 10 files to 0; `make regen-check` guards drift. Rust gate 6,531/0,
+  C gate 60/0, both soaks, canonical parity 5,605 PASS / 136 DIVERGED with
+  identical metrics and DIVERGED set to `report_cut1`.
+- **Single card-type wire table (`e6bf9abb`, `report_ct1`):**
+  `core/card/data.rs::CARD_TYPE_WIRE` is now the one owner of the
+  `"member_card"` / `"live_card"` / `"energy_card"` spellings for both
+  `CardType` and `EffectCardType` in Rust. `tools/gen_wire_schema.py` derives
+  `rb_effect_card_type_from_str`, `rb_effect_card_type_as_str` and
+  `rb_effect_card_type_is` from it, replacing 70 C `strcmp` card-type dispatch
+  sites across 19 files. Rust gate 6,531/0, C gate 60/0, both soaks, canonical
+  parity 5,605 PASS / 136 DIVERGED identical to `report_seat1`.
 - **Shallow arena roots (`01e9ce3e`):** `or_card_types` overrides in `look.c`
   and `move.c` now use `rb_effect_arena_borrow` (class-1 shallow root) instead
   of deep-cloning the immutable source tree.

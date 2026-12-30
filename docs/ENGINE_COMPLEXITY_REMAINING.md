@@ -209,6 +209,27 @@ string table and switched all six zone→pool dispatchers to typed zone codes
 families / 177 names. Parity status, metric totals and the exact 136-trace
 DIVERGED set unchanged (`report_pu2_can` vs `report_cmp5`).
 
+**Landed (2026-12-30, `d434fd4f`, `report_seat1`):** seat-string dispatch is
+now Rust-owned. `core/player.rs::Seat` gained the two canonical rules
+`Seat::from_label` (exact `"p1"`/`"p2"` + ASCII-case-insensitive `"player1"`/`"player2"`,
+else `None`) and `Seat::normalize_wire_id` (exact `"player1"`->`"p1"`,
+`"player2"`->`"p2"`, else pass-through). All duplicated Rust parsers in
+`core/game_state`, `abilities/{mod,choice,queue}`, `ability/util/cost.rs`,
+`core/runtime_flags.rs` and `bot/observation.rs` now delegate to them.
+`tools/gen_wire_schema.py` generates `rb_seat_from_label` and
+`rb_seat_normalize_wire_id` into `rb_wire_schema_gen.h`, collapsing 38 C
+`strcmp` seat-dispatch sites across 10 files to 0. Rust gate 6,531/0; C gate
+60/0; both soaks; canonical parity `report_seat1` identical in status, metrics
+and 136-trace DIVERGED set to `report_cut1`.
+
+**Landed (2026-12-30, `e6bf9abb`, `report_ct1`):** card-type spelling is
+Rust-owned via `core/card/data.rs::CARD_TYPE_WIRE`; `CardType` and
+`EffectCardType` both derive their `from_str`/`as_str` from it. C's generated
+`rb_effect_card_type_from_str` / `rb_effect_card_type_as_str` /
+`rb_effect_card_type_is` replace 70 `strcmp` card-type dispatch sites across
+19 C files. Rust gate 6,531/0, C gate 60/0, both soaks, canonical parity
+identical to `report_seat1`.
+
 **Outstanding schema work:**
 
 - Move `energy.rs` under-member→energy / empty_area special-case shapes to
