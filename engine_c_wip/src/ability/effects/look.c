@@ -53,19 +53,20 @@ void rb_look_clear(GameState *g, int pl)
 
 void rb_look_note_reveal_taken(GameState *g, int cid)
 {
-    if (cid < 0 || g->look_tx.n_reveal_ids >= RB_MAX_ZONE) return;
-    for (int i = 0; i < g->look_tx.n_reveal_ids; i++)
-        if (g->look_tx.reveal_ids[i] == cid) return;
-    g->look_tx.reveal_ids[g->look_tx.n_reveal_ids++] = cid;
+    if (!g || cid < 0) return;
+    for (int i = 0; i < g->look_tx.reveal_ids.n; i++)
+        if (g->look_tx.reveal_ids.v[i] == cid) return;
+    rb_i16vec_push(&g->look_tx.reveal_ids, cid);
 }
 
 int rb_look_consume_reveal_taken(GameState *g, int cid)
 {
-    for (int i = 0; i < g->look_tx.n_reveal_ids; i++) {
-        if (g->look_tx.reveal_ids[i] != cid) continue;
-        for (int j = i; j + 1 < g->look_tx.n_reveal_ids; j++)
-            g->look_tx.reveal_ids[j] = g->look_tx.reveal_ids[j + 1];
-        g->look_tx.n_reveal_ids--;
+    if (!g) return 0;
+    for (int i = 0; i < g->look_tx.reveal_ids.n; i++) {
+        if (g->look_tx.reveal_ids.v[i] != cid) continue;
+        for (int j = i; j + 1 < g->look_tx.reveal_ids.n; j++)
+            g->look_tx.reveal_ids.v[j] = g->look_tx.reveal_ids.v[j + 1];
+        g->look_tx.reveal_ids.n--;
         return 1;
     }
     return 0;
@@ -82,6 +83,7 @@ static void rb_look_tx_reset(GameState *g)
     if (!g) return;
     rb_i16vec_free(&g->look_tx.pool[0].cards);
     rb_i16vec_free(&g->look_tx.pool[1].cards);
+    rb_i16vec_free(&g->look_tx.reveal_ids);
     memset(&g->look_tx, 0, sizeof(g->look_tx));
     g->look_tx.select_discard[0] = -1;
     g->look_tx.select_discard[1] = -1;

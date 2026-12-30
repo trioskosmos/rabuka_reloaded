@@ -669,7 +669,7 @@ g->active = g->first_attacker;
            action) and rules.c's wait/activate turn state. */
         g->player_cannot_activate[0] = 0;
         g->player_cannot_activate[1] = 0;
-        g->n_cannot_active_cards = 0;
+        rb_i16vec_clear(&g->cannot_active_cards);
         rb_rules_clear_turn_state(g);
         /* Rust clear_live_only_state (abilities.rs:3201-3209): prohibition_effects
            is the one set it clears here that no other rollover site does. */

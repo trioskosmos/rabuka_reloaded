@@ -104,7 +104,21 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
         /* On a per-card repeat the FULL option list (including `selected`)
            stays live for the next offering, so `selected` must NOT be freed
            here; it is freed once the final offering removes it above. */
-        if (!per_card_repeat) rb_effect_free(selected);
+        if (!per_card_repeat) {
+            if (rb_has_pending_choice(g)) {
+                /* Executing `selected` raised a sub-choice that parked a
+                   non-owning view (target_selection_eff / resume_eff) onto
+                   this same tree. Transfer ownership to the arena so the
+                   answer path can still read it and the match destructor
+                   frees it once; freeing it here was a use-after-free whose
+                   symptom depended on heap reuse (corrupted resource strings
+                   on the follow-up gain_resource). */
+                if (!rb_effect_arena_own(g, selected))
+                    rb_effect_free(selected);
+            } else {
+                rb_effect_free(selected);
+            }
+        }
         if (!rb_has_pending_choice(g) && per_card_repeat) {
             /* choice/target.rs:95-106 — re-offer the FULL option list for the
                next qualifying card, once the selected branch has resolved. */

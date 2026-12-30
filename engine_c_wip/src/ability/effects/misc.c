@@ -1672,9 +1672,9 @@ static int h_restriction(GameState *g, int actor, const AbilityEffect *e){
                     if(changed[i]>=0)
                         rb_mods_add_delayed_cannot_active(&g->mods,changed[i],1);
                 }
-                for(int i=0;i<n_changed && g->n_cannot_active_cards<RB_MAX_ZONE;i++)
+                for(int i=0;i<n_changed;i++)
                     if(changed[i]>=0)
-                        g->cannot_active_cards[g->n_cannot_active_cards++]=changed[i];
+                        rb_i16vec_push(&g->cannot_active_cards, changed[i]);
                 return 1;
             }
             int keyed=0;
@@ -1684,12 +1684,12 @@ static int h_restriction(GameState *g, int actor, const AbilityEffect *e){
             }
             if(!keyed && g->activating_card>=0)
                 rb_mods_add_delayed_cannot_active(&g->mods,g->activating_card,1);
-            for(int i=0;i<g->n_recently_moved && g->n_cannot_active_cards<RB_MAX_ZONE;i++)
-                g->cannot_active_cards[g->n_cannot_active_cards++]=g->recently_moved[i];
-            if(g->n_cannot_active_cards==0)
+            for(int i=0;i<g->n_recently_moved;i++)
+                rb_i16vec_push(&g->cannot_active_cards, g->recently_moved[i]);
+            if(g->cannot_active_cards.n==0)
                 for(int q=0;q<RB_STAGE_SIZE;q++)
-                    if(g->p[tgt].stage[q]>=0 && g->n_cannot_active_cards<RB_MAX_ZONE)
-                        g->cannot_active_cards[g->n_cannot_active_cards++]=g->p[tgt].stage[q];
+                    if(g->p[tgt].stage[q]>=0)
+                        rb_i16vec_push(&g->cannot_active_cards, g->p[tgt].stage[q]);
         } else {
             g->player_cannot_activate[tgt] = 1;
         }

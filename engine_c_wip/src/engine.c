@@ -179,7 +179,7 @@ void rb_mem_note_peaks(const GameState *g) {
     peak_bag(&s_peaks.bag_last_res, &g->last_resolution_cards_p2);
     peak(&s_peaks.zone_resolution_owners, g->n_resolution_owners);
     peak(&s_peaks.zone_resume_yell, g->performance_resume_n_yell_cards);
-    peak(&s_peaks.zone_cannot_active, g->n_cannot_active_cards);
+    peak(&s_peaks.zone_cannot_active, g->cannot_active_cards.n);
     peak(&s_peaks.zone_revealed_cost, g->n_revealed_cost_cards);
     peak(&s_peaks.zone_paid_cost, g->n_cards_paid_cost_this_turn);
     peak(&s_peaks.zone_appearance, g->n_card_appearance_source);
@@ -677,8 +677,8 @@ int rb_card_is_cannot_active(const GameState *g, int card_id) {
            We can't cheaply know ownership here, so rb_activate_ability checks
            the actor's player flag directly. This helper covers the per-card set. */
     }
-    for (int i = 0; i < g->n_cannot_active_cards; i++)
-        if (g->cannot_active_cards[i] == card_id) return 1;
+    for (int i = 0; i < g->cannot_active_cards.n; i++)
+        if (g->cannot_active_cards.v[i] == card_id) return 1;
     return 0;
 }
 

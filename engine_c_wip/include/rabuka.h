@@ -2598,8 +2598,7 @@ typedef struct RbLookTx {
     RbLookPool pool[2];
     int  or_gate_issued;
     char or_answer[32];
-    int  reveal_ids[RB_MAX_ZONE];
-    int  n_reveal_ids;
+    RbI16Vec reveal_ids;            /* owned taken-id ledger (no fixed cap) */
     const AbilityEffect *pending_select;    /* view of arena-owned clone */
     const AbilityEffect *reprompt_followup; /* view of arena-owned clone */
     int  select_discard[2];                 /* -1 init */
@@ -2927,8 +2926,7 @@ typedef struct GameState {
     int      baton_last_vacated_area[2];      /* stage area vacated by the most recent baton (mirrors Rust last_vacated_stage_area) */
     int      current_is_baton;                /* context flag threaded to effect/trigger evaluation */
     int      player_cannot_activate[2];      /* restriction: that player may not activate abilities */
-    int      cannot_active_cards[RB_MAX_ZONE]; /* restriction: per-card cannot-activate (delayed/next-turn) */
-    int      n_cannot_active_cards;
+    RbI16Vec cannot_active_cards;   /* restriction: per-card cannot-activate (delayed/next-turn) */
     /* Restriction lists: owned dynamic vectors of owned heap strings (no fixed
        count or width cap). `prohibition[i]` still yields `char *` for readers.
        cap_* is the allocated slot count. n_* may be reset to 0 by turn/phase
