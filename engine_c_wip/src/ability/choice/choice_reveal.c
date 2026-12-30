@@ -462,9 +462,11 @@ void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameSt
        old code used "card_type present" as the proxy, so a filtered move
        whose card_type was empty discarded the non-matching cards the effect
        wanted to keep (Q251 mixed pool: the [Score] live left the pool). */
-    int discard_remaining = rb_resolver_resume_eff(g)
-                              ? (rbe_discard_remaining_int(rb_resolver_resume_eff(g)) != 0)
-                              : 0;
+    int discard_remaining = 0;
+    if (g->queue.pending.reveal_discard_remaining > 0)
+        discard_remaining = (g->queue.pending.reveal_discard_remaining == 2);
+    else if (rb_resolver_resume_eff(g))
+        discard_remaining = (rbe_discard_remaining_int(rb_resolver_resume_eff(g)) != 0);
     if (n_mapped > 0) {
         /* transport.rs:305-331 -- take the picks out of revealed_cards in
            DESCENDING index order, keeping each card's reveal kind (Yell vs

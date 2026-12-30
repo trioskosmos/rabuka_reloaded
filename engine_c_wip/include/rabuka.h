@@ -1659,6 +1659,12 @@ typedef struct {
        the effect context is gone by answer time. 0 = no numeric insert;
        otherwise the selected card lands at (n-1).min(deck.len()). APPENDED. */
     int  move_deck_pos;
+    /* select_card.rs:907-946 discards remaining revealed_cards when the
+       executing ability carries `discard_remaining: true`.  By answer time the
+       parked effect is gone, so capture the flag on the prompt while the
+       effect is still live (same lifetime rule as move_deck_pos). 0 = no flag,
+       1 = false, 2 = true. APPENDED. */
+    int  reveal_discard_remaining;
 } RbChoice;
 RbChoiceVariant rb_choice_variant(const RbChoice *ch);
 const char     *rb_choice_variant_name(RbChoiceVariant v);

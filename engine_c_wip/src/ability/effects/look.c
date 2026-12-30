@@ -543,6 +543,11 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
             rb_resolver_set_move_destination(g, rb_effect_dest_str(e));
         else
             rb_resolver_set_move_destination(g, NULL);
+        /* Rust's handle_revealed_cards_selection reads `executing` (the select
+           action) for `discard_remaining`; the parked resume_eff is gone by
+           answer time, so carry it on the prompt (0=absent, 1=false, 2=true). */
+        g->queue.pending.reveal_discard_remaining =
+            rbe_discard_remaining_has(e) ? (rbe_discard_remaining_int(e) ? 2 : 1) : 0;
         g->look_tx.pool_select_offered = 0;
         
         if (rb_resolver_resume_host(g) < 0) rb_resolver_set_resume_host(g, actor);

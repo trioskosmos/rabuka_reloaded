@@ -838,6 +838,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
        select had no source field and therefore never narrowed its candidates
        (parity_wave1a E3). */
     const char *scan_src = source;
+    int nm_avail = 0;
     if (scan_src && (rb_core_zone_is(scan_src, RB_CORE_ZONE_HAND) || rb_core_zone_is(scan_src, RB_CORE_ZONE_DECK) ||
                 rb_core_zone_is(scan_src, RB_CORE_ZONE_DECK_BOTTOM) || rb_core_zone_is(scan_src, RB_CORE_ZONE_DISCARD) ||
                 rb_core_zone_is(scan_src, RB_CORE_ZONE_WAITROOM) || rb_core_zone_is(scan_src, RB_CORE_ZONE_STAGE) ||
@@ -1010,6 +1011,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
 #endif
             nm = w;
         }
+        nm_avail = nm;
         if (nm == 0) {
             if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[SEL_EMPTY] src=%s cnt=%d zn=%d group=%s ct=%s distinct=%s\n",
@@ -1081,9 +1083,16 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
         const char *ab_by = rb_effect_action_by_any(e);
         ab_by_opp = (rb_target_player_is(ab_by, RB_TARGET_OPPONENT));
     }
+    int revealed_select = rb_core_zone_is(source, RB_CORE_ZONE_REVEALED_CARDS);
+    /* look.rs:1006-1015 -- for source="revealed_cards" the offered count is
+       `available` when optional/any_number, else `count.min(available)`; the
+       prompt is skippable when optional || any_number || available == 0. */
+    int revealed_optional = revealed_select &&
+                            (e->is_optional || rbe_any_number_bool(e) || cnt == 0);
+    if (revealed_select && (e->is_optional || rbe_any_number_bool(e))) cnt = nm_avail;
     rb_emit_choice(g, ab_by_opp ? (actor ^ 1) : actor,
                    RB_CHOICE_SELECT_CARD, source, ctype, cnt,
-                   e->is_optional ? 1 : 0, NULL);
+                   (e->is_optional || revealed_optional) ? 1 : 0, NULL);
     /* look.rs:944-945 `select_filtered_indices` -- for a STAGE source the
        Choice's filtered_indices are the STAGE SLOTS of the candidate pool and
        the answer is an INDEX into that list (`ctx.mfi`, choice.rs:2044). The
@@ -1116,7 +1125,27 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
         g->queue.pending.filter_heart = (int)rb_parse_heart_color(heart_colors_arr[0]);
     rb_resolver_set_filter_group(g, rb_cstr(g->queue.pending.filter_group));
     rb_resolver_set_filter_heart(g, g->queue.pending.filter_heart);
-    if (n_hc) {
+    if (revealed_select) {
+        /* look.rs:989-1035 / select_card.rs:877-959 -- source="revealed_cards"
+           bypasses the looked_at pool pipeline entirely. The answer must reach
+           rb_resolver_handle_revealed_cards_selection (mode 0), which removes
+           the pick from g->revealed_cards BEFORE the following move_cards leg
+           drains the remaining cards. Routing it through RB_RESUME_LOOK_POOL
+           ran the looked_at finalize instead: the pick stayed in revealed_cards
+           and the later move-all placed it a second time, reversing the
+           waitroom order (mute_kibiriver_multiple_kasumi_in_revealed_select_one).
+           By answer time resume_eff is cleared, so park the destination and
+           discard_remaining on prompt-owned carriers while e is still live. */
+        if (rb_effect_dest_str(e) && rb_effect_dest_str(e)[0])
+            rb_resolver_set_move_destination(g, rb_effect_dest_str(e));
+        else
+            rb_resolver_set_move_destination(g, NULL);
+        g->queue.pending.reveal_discard_remaining =
+            rbe_discard_remaining_has(e) ? (rbe_discard_remaining_int(e) ? 2 : 1) : 0;
+        g->look_tx.pool_select_offered = 0;
+        g->queue.pending.resume_route = RB_RESUME_DIRECT;
+        g->queue.pending.is_select_action = 1;
+    } else if (n_hc) {
         g->queue.pending.resume_route = RB_RESUME_DIRECT;
         g->queue.pending.is_select_action = 0;
     } else {
