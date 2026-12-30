@@ -1217,10 +1217,6 @@ const char *rb_target_player_to_str(int tp);
 /* ActionType helpers */
 const char *rb_action_type_label(int at);
 
-/* TOMBSTONE (2026-12-29): dead enum<->string/default helpers (target_player_as_str,
-   action_type_default, condition_type_{from,to}_str, select_target_kind_to_str,
-   effect_card_type_default, effect_state_{from_str,default}) removed. */
-
 /* SelectTargetKind helpers */
 int rb_select_target_kind_from_str(const char *s);
 
@@ -1447,10 +1443,6 @@ typedef enum {
     RB_ROUTE_SELECT_TARGET,   /* select_target (position/destination) */
     RB_ROUTE_CONDITIONAL_CHOICE
 } RbChoiceRoute;
-
-/* TOMBSTONE (2026-12-29): the parallel RbChoiceRouteKind enum and its 5
-   conversion helpers were dead — RbChoiceRoute + RbResumeRoute are the two
-   live route representations. Do not reintroduce a third route enum. */
 
 /* ── StageSelectIntent (mirrors engine/src/ability/types.rs::StageSelectIntent) */
 typedef enum {
@@ -1943,23 +1935,13 @@ typedef struct {
     int16_t has_choice_route_raw;
     /* owned pending-action list (mirrors Rust entry.pending_actions):
        UNEXECUTED deep-cloned AbilityEffect values parked on a sequential pause,
-       consumed ONLY by rb_queue_resume_pending_actions (choice/mod.rs:125).
-       TOMBSTONE (2026-12-26 single-runner convergence): `pending_actions_ran`
-       deleted — parked clones ARE the continuation now, never mirror copies of
-       a parallel tree walk, so an anti-double-run flag is meaningless. */
+       consumed ONLY by rb_queue_resume_pending_actions (choice/mod.rs:125). */
     /* Item #4: dynamic owned Vec<AbilityEffect> (Rust entry.pending_actions);
        no fixed RB_ENTRY_PENDING_CAP truncation. */
     AbilityEffect **pending_actions;
     int16_t pending_actions_n;
     int16_t pending_actions_cap;
     int16_t has_pending_choice;
-    /* TOMBSTONE (2026-12-23 RAM audit): `RbChoice pending_choice` (Rust's
-       entry.pending_choice) lived here and was 0W/0R in the C tree — the only
-       parked choice is `RbAbilityQueue.pending` + `has_pending`, and no site
-       ever read or wrote this copy (tree-wide grep for `.pending_choice` /
-       `->pending_choice`). 12 x 3 632 B = 43 584 B removed from GameState.
-       Do NOT re-add a parked RbChoice here without first proving a second
-       concurrent prompt needs it; `RbChoice` itself belongs on the queue. */
     char spawn_target[64];     /* resolver spawn_context.target for this entry */
     int16_t has_resolver;      /* persistent resolver is attached to this entry */
     int16_t triggering_member_id;
@@ -2050,9 +2032,6 @@ typedef struct {
 /* Zone-name width shared by GameState.recently_moved_from_zone. */
 #define RB_TE_ZONE_SZ 32
 
-/* TOMBSTONE (2026-12-29): RbTriggerEvent, RbEffectSpawnContext and
-   RbStepOutput (and their helpers) had zero live callers and were deleted. */
-
 /* ── ValueRef (engine/src/ability/types.rs::ValueRef) ───────────────── */
 typedef enum {
     RB_VR_LITERAL       = 0,
@@ -2138,9 +2117,6 @@ typedef struct {
     int   auto_ability_queue_index; int live_success_card_index;
 } RbChoiceResult;
 
-/* TOMBSTONE (2026-12-29): RbLookAndSelectStep and RbChoiceBuilder had zero
-   live callers and were deleted with their dead constructors. */
-
 /* Turn-limited ability use ledger (Rust HashMap keyed by
    (card_id, ability_index) and turn): owned dynamic parallel vectors, no cap. */
 typedef struct {
@@ -2183,10 +2159,6 @@ typedef struct {
     /* R3e moved the look/select filter + after-look continuation into
        RbResolverState.look (per-entry resolver ownership); these four shared
        queue scratch fields are gone. */
-    /* TOMBSTONE (2026-12-26 single-runner convergence): raw AST pointer
-       continuation `resume_parent` / `resume_child` DELETED. Sequential and
-       wrapper tails park as owned values in entry.pending_actions and resume
-       through rb_queue_resume_pending_actions alone. */
     /* heart-color choice result (mirrors Rust execute_choice → conditional_choice =
         Str(color) consumed by execute_gain_resource). Set when a select/choice with a
         heart_color extra is answered; the following gain_resource reads it. -1 = none. */
@@ -2202,14 +2174,6 @@ typedef struct {
        GameState.just_completed_ability_key; this one had 0 readers.) */
     /* pending_repeat_actions moved into RbResolverState.awaiting
        (P2 step 5; Rust AbilityResolver.pending_repeat_actions). */
-    /* TOMBSTONE 2026-12-23 (RAM audit): `has_pending_reprompt_choice` and
-       `RbChoice pending_reprompt_choice` are DELETED (3 644 B). The only code
-       that ever named them was rb_queue_init's explicit zeroing
-       (ability_queue.c), immediately followed by `memset(q, 0, sizeof(*q))` --
-       so they had 0 writers and 0 readers by construction. The reprompt state
-       that IS live is RbSelectionContext's own
-       `has_pending_reprompt_choice` / `pending_reprompt_choice[16]`
-       (src/ability/choice.c), a different struct. */
     /* choice_options / choice_options_n / choice_options_cap /
        choice_reprompt_pending moved into RbResolverState.awaiting (P2 step 9):
        the option effects belong to the resolution that raised the prompt. */
@@ -2253,30 +2217,6 @@ typedef struct {
        the owning resolver. */
 } RbAbilityQueue;
 
-/* rb_queue_push_with_trigger and rb_queue_save_pending_actions: DECLARATIONS
- * REMOVED 2026-10-05.
- *
- * Both DEFINITIONS were already gone -- ability_queue.c:322 and :363 carry full
- * TOMBSTONEs for them dated 2026-10-05 -- and both prototypes survived here. The
- * first tombstone says so in as many words ("removing it would mean editing a
- * header this change does not own"), which is exactly the trap this header is in:
- * a prototype that outlives its definition is a documented API that is a LINK
- * ERROR. `bash tools/zz_proto.py` reported both by name.
- *
- * The tombstones' Rust arguments stand, and they are worth keeping next to the
- * declarations they refer to:
- *   - push_with_trigger: no Rust free function has this shape. Every Rust
- *     enqueue goes through trigger_auto_ability (core/game_state/abilities.rs:
- *     1239-1293) into enqueue_printed_ability (:1282-1326) or
- *     enqueue_gained_ability (:1331-1376), and BOTH take `player_id: String` and
- *     BOTH write it. "Push an entry and stamp a trigger on it" is not a
- *     capability Rust left behind.
- *   - save_pending_actions: its Rust twin IS live
- *     (queue.rs:544, called from compound/conditional_on.rs:43) and the C site is
- *     live too (compound.c:693-699, rb_compound_conditional_on_result), but the C
- *     counterpart there is rb_queue_extend_pending_actions, Rust's
- *     `pending_actions.extend(actions)` at queue.rs:546. The count-only signature
- *     cannot name WHICH effects to append, so no site needs it. */
 void rb_queue_set_entry_trigger(struct GameState *g, int entry_index, const char *trigger,
                                 const int *moved_cards, int n_moved);
 void rb_queue_clear(RbAbilityQueue *q);
@@ -2413,52 +2353,10 @@ typedef struct {
      * field is the missing restore SIDE only; the granting side still has to be
      * ported or restoring is a no-op.
      *
-     * TOMBSTONE 2026-12-23 (RAM audit, snapshot split): the per-snapshot array
-     * and counter are DELETED. The restore dedupes (card_id, colour) across ALL
-     * snapshots, so only the first occurrence per pair is ever applied -- a
-     * single first-occurrence union (RbPerfNeedHeartUnion on GameState,
-     * rb_perf_need_heart_union_add) is behaviourally identical and costs 128
-     * entries once instead of 32 entries x 64 snapshots. It also no longer
-     * loses history when the snapshot ring wraps. */
-    /* TOMBSTONE 2026-10-04 (field census): `base_score_total`, `card_bonus_total`
-   and `live_spare[RB_MAX_LIVE_CARDS][8]` are DELETED. All three were 0 writers
-   and 0 readers, and the note they carried was RIGHT about Rust and was still
-   the wrong reason to keep them: they are WRITE-ONLY IN RUST, so a C producer
-   would have had nothing to feed.
-     `PerformanceSnapshot.base_score_total` (core/types.rs:498) and
-     `.card_bonus_total` (:500) are written once, in `finalize_snapshot_fields`
-     (turn/live.rs:771-782), and read NOWHERE in engine/src -- not by the
-     condition evaluator, not by the live-success check, not by the display
-     projection. The only readers anywhere are the characterisation test
-     tests/test_modules/characterization/performance_snapshot_audit_test.rs:82/144.
-     `LiveCardResult.spare` (types.rs:512) is written at live.rs:733-741 and
-     initialised empty at live.rs:3153; a search of all of engine/src finds the
-     identifier `spare` only in those two places and in unrelated bot-local
-     variables. Nothing consumes it.
-   So all three existed "for the web/JSON surface" (the old comment's words) while
-   the web surface in the C reads `live_score_detail` / `surplus_per_color`, which
-   are live. The superseded note asked src/turn/live.c for the three bodies "three
-   lines each"; those three lines would have written values no consumer in either
-   engine can observe, which is precisely the "producer for something nobody
-   consumes" defect this census set out to remove. `member_contributions` below is a
-   DIFFERENT case and is live -- see its own comment. */
-    /* Rust LivePerformanceData.member_contributions (types.rs:515-531), built by
-     * build_member_contributions (live.rs:1844-1915) which returns a Vec that
-     * .iter_mut().find(|m| m.source_id == app.target_card_id) walks in
-     * enrich_from_applications (live.rs:1329). ADDED 2026-10-02: without this
-     * field live.c parked the same data in a file-static, so nothing outside
-     * live.c could reach it and rb_enrich_from_applications was empty. */
-    /* TOMBSTONE 2026-12-23 (RAM audit, snapshot split): `member_contributions`
-       and `n_member_contributions` are DELETED from the snapshot ring. Rust
-       keeps them per PerformanceSnapshot, but the C has NO consumer of the
-       historical copies: the only accesses were live.c's enrich loop, which
-       wrote the entry for the snapshot's own seat and then computed
-       transform_delta in place. Nothing read the result (grep over src/ and
-       tests/). R4c-live removed the per-seat mirror static too: the vector is
-       now owned by the single rb_perform_live frame, matching Rust's
-       LivePerformanceData.member_contributions lifetime, so the 144 B per
-       snapshot (x64 = 9216 B) is no longer paid for history nobody reads. If
-       a real consumer appears, give it the per-live buffer, not 64 copies. */
+     * The restore dedupes (card_id, colour) across all snapshots via the single
+     * first-occurrence union (RbPerfNeedHeartUnion on GameState). */
+    /* Rust LivePerformanceData.member_contributions (types.rs:515-531) is owned
+       by the single rb_perform_live frame, matching its Rust lifetime. */
 } RbLiveSnapshot;
 
 
@@ -2785,16 +2683,6 @@ typedef struct GameState {
     int      live_set_limit_reduction[2];
     int      yell_count_mod[2];   /* per-player modify_yell_count delta (live.c do_yell) */
     int16_t  activating_card;     /* currently resolving card id (mirrors gs.activating_card) */
-    /* TOMBSTONE 2026-10-04 (field census): `pending_energy_payment` is DELETED.
-   It had 0 writers and 0 readers tree-wide. The behaviour it claimed to hold
-   is ALREADY LIVE and lives somewhere else: Rust's twin is NOT on GameState at
-   all but on the resolver -- `AbilityResolver.awaiting.energy_payment: Option<u8>`
-   (engine/src/ability/resolver.rs:198), written at effects/energy.rs:568 and
-   cleared at ability/cost/handlers.rs:1404 / :1427 / :1676. The C carries that
-   state as the file-static `s_pending_energy_payment` in src/ability/cost.c
-   (:25 declared, :2083 read, :1774 / :2053 cleared), which is LIVE. A GameState
-   member was therefore never a twin of anything: it was a second, unwritten
-   copy of a resolver-local that already exists. */
     int16_t  last_cost_waited_members[RB_STAGE_SIZE]; /* members put to wait by last cost */
     int      n_last_cost_waited_members;
     char     yell_source[2][16];   /* per-player modify_yell_source override (live.c do_yell) */
@@ -2899,13 +2787,6 @@ typedef struct GameState {
     RbPerfNeedHeartUnion perf_need_heart_union;
     int      recently_moved[RB_MAX_RECENTLY_MOVED];
     int      n_recently_moved;
-    /* TOMBSTONE (R3f-4): `those_cards` / `n_those_cards` DELETED. It was a
-       global duplicate of RbResolverState.selection.moved_cards, which
-       already owns the "cards moved by this resolution" list with the
-       resolver's lifetime. Readers use RbCondCtx.moved_cards,
-       rb_entry_trigger_moved_cards, or rb_resolver_moved_*; writers use
-       rb_resolver_moved_assign / rb_resolver_moved_push. Rust has no
-       GameState.those_cards field. */
     int      recently_appeared[RB_MAX_RECENTLY_MOVED]; /* cards that appeared this turn */
     int      n_recently_appeared;
     int      recently_state_changed[RB_MAX_RECENTLY_MOVED]; /* cards whose state changed this turn */
@@ -2936,18 +2817,6 @@ typedef struct GameState {
     int     *selected_cards; /* cards chosen by a select_cards/select/look_and_select choice */
     int      cap_selected_cards;
     int      n_selected_cards;
-    /* TOMBSTONE 2026-10-04 (field census): `assignment[]` + `n_assignment` are
-   DELETED. 0 writers, 0 readers, and -- unlike the rest of this group -- no
-   Rust member either: a whole-tree search of engine/src + engine/tests finds
-   ZERO occurrences of an `assignment` field or accessor. Rust's alt-cost solver
-   never puts the chosen assignment on the state either: `find_distinct_assignment_k`
-   (turn/phases.rs:1603-1629) returns `Option<Vec<i16>>` by value, and the C's
-   faithful twin `rb_find_distinct_assignment_k` (src/turn/phase.c:1090-1105)
-   writes into a CALLER-SUPPLIED `out[]` and returns the count. So the value
-   never lives on GameState in either engine and the member was reading as
-   coverage for a buffer that provably cannot be filled from anywhere.
-   NB `n_assignment` is distinct from `ptc_card`/`ptc_hand`/`ptc_area`, which are
-   the live play-time-alt-cost context and DO have readers. */
      int      live_success[2];
      int      live_score[2];
      int      live_batch_mode;
@@ -3089,19 +2958,6 @@ typedef struct GameState {
     int      cap_replacement_effects;
     /* ── tracking.rs (ported) ── */
     int      turn1_abilities_played[64]; int n_turn1_abilities_played;
-    /* TOMBSTONE 2026-10-04 (field census): `turn2_abilities_played[64]` is DELETED
-   (0 writers, 0 readers). Rust does not have a live turn-2 ledger either:
-   `GameState.turn2_abilities_played` (core/game_state/mod.rs:132) is only
-   initialised (:609) and cleared (core/game_state/tracking.rs:8) -- there is NO
-   push site in engine/src -- and its only reader is the display projection
-   `game/display.rs:1928-1929`, i.e. T8 Q2 read-only projection, OUT OF SCOPE.
-   So this is WRITE-ONLY in Rust as well as in C: a twin of nothing.
-   `n_turn2_abilities_played` is KEPT because src/core/tracking.c:41 still
-   writes it and that file is another agent's; it remains 1 writer / 0 readers.
-   BLOCKED-ON: src/core/tracking.c:41 -- delete `g->n_turn2_abilities_played = 0;`
-   once this array deletion has landed everywhere. Keeping the counter is
-   harmless (it is never read) but it is the shape the census warns about: a
-   writer maintaining a length for a buffer nothing fills. */
     int      n_turn2_abilities_played;
     int      player1_cheer_blade_heart_count;
     int      player2_cheer_blade_heart_count;
@@ -3127,26 +2983,8 @@ typedef struct GameState {
     int      baton_touch_arrival_replaced[16][4];
     int      baton_touch_arrival_replaced_n[16];
     int      n_baton_touch_arrivals;
-    /* TOMBSTONE 2026-10-04 (field census): `areas_placed_this_turn[16]` is DELETED
-   (0 writers, 0 readers). Rust's twin is `GameState.areas_placed_this_turn:
-   SmallVec<[String; 8]>` (mod.rs:156), initialised at :622 and cleared by
-   `clear_area_placement_tracking` (core/game_state/modifiers.rs:1701-1703) --
-   and nothing else in engine/src touches it: no push site, no condition or
-   effect reads it. Its ONLY reader is `game/display.rs:1849` (T8 Q2, OUT OF
-   SCOPE). So the C member was a 0W/0R twin of a Rust field that is itself
-   write-nothing/read-for-display.
-   `n_areas_placed_this_turn` is KEPT (src/core/tracking.c:21 writes it, that
-   file is another agent's); it stays 1 writer / 0 readers.
-   BLOCKED-ON: src/core/tracking.c:21 -- delete the line. */
     int      n_areas_placed_this_turn;
     int      cards_appeared_this_turn[64]; int n_cards_appeared_this_turn;
-    /* TOMBSTONE 2026-10-04 (field census): `auto_ability_trigger_counts[32]` is
-   DELETED (0 writers, 0 readers). Rust's twin (mod.rs:154 `HashMap<CardId, u8>`)
-   is initialised at :621 and cleared by `clear_auto_ability_trigger_tracking`
-   (modifiers.rs:1729-1731) and nothing else: no push site in engine/src, no
-   gameplay reader. Sole reader is `game/display.rs:1885-1886` (T8 Q2, OUT OF
-   SCOPE). `n_auto_ability_trigger_counts` is KEPT (src/core/tracking.c:10
-   writes it). BLOCKED-ON: src/core/tracking.c:10 -- delete the line. */
     int      n_auto_ability_trigger_counts;
     int      position_change_occurred_this_turn;
     int      formation_change_occurred_this_turn;
@@ -3183,17 +3021,6 @@ typedef struct GameState {
        2026-12-23 RAM audit). Read/write it through rb_moved_this_turn_get /
        _set / _clear_one / _clear below, never by indexing. */
     uint8_t  moved_this_turn[(RB_MAX_CARD_IDS + 7) / 8]; /* per-card: moved during current turn */
-    /* TOMBSTONE 2026-10-04 (field census): `energy_placed_this_turn[2]` is DELETED
-   (0 writers, 0 readers) and has NO Rust member at all -- zero occurrences of
-   the identifier anywhere in engine/src or engine/tests. The per-player energy
-   fact Rust actually keeps is not an array but a pair of accessors on GameState:
-   `last_energy_placed_by_effect()` / `last_energy_placed_by_player()`
-   (core/game_state/mod.rs:1015 / :1024), consumed at turn/actions/mod.rs:1504
-   and at the each_time scan (game_state/abilities.rs:1842, :2268). Those have
-   their own C members and are tracked separately -- note they are currently
-   0-WRITER/10-reader and 0-WRITER/2-reader in the C, which is the NEXT defect in
-   this family and is reported, not fixed here, because their writers live under
-   src/ability/effects/ and that directory is another agent's. */
     int      debut_count_this_turn[2];         /* members debuted this turn per player */
     /* auto_event_mask[pl] — bitmask of auto/event triggers that occurred since the
         last trigger_auto_abilities_for_player scan (mirrors Rust's per-event
@@ -3247,16 +3074,6 @@ typedef struct GameState {
     RbGainedSlot *gained_slots;
     int      n_gained_slots;
     int      cap_gained_slots;
-    /* TOMBSTONE 2026-10-04 (field census): `n_gained_cards` is DELETED (0 writers,
-   0 readers) and has no Rust member either -- zero occurrences in engine/src or
-   engine/tests. The distinct-card count is implicit in both engines and does not
-   need a counter: Rust keys `gained_card_abilities` by CardId in a HashMap and
-   keeps `gained_card_ids` index-aligned with it (mod.rs:183-184); the C uses the
-   `-1` EMPTY-SLOT SENTINEL in `gained_card_ids[64]` and scans the whole array
-   (src/core/game_state_abilities.c:165, :173-175 find/claim the slot;
-   src/core/modifiers.c:1670-1677 walks it). `gained_card_n[i]` is the per-slot
-   ability count and is live (5 writers / 10 readers). A separate slot count was a
-   third, unread, parallel bookkeeping of something the sentinel already answers. */
     /* Owned dynamic vector (Rust Vec<AbilityInvalidation>, unbounded). */
     RbAbilityInvalidation *ability_invalidations;
     int      n_ability_invalidations;
@@ -3347,38 +3164,6 @@ typedef struct GameState {
      * afterwards silently does nothing. */
     uint8_t  live_face_up[2];   /* per SEAT */
 
-    /* TOMBSTONE 2026-10-04 (field census): `constant_need_heart_global[4096][8]`
-   and `constant_need_heart_global_set[4096][8]` are DELETED -- 98 304 bytes, the
-   single largest dead allocation in GameState. Both were 0 writers and 0 readers,
-   and the claim in the old comment above them was FALSE on two counts, both
-   hand-proven:
-     (1) "consumed by modify_required_hearts_global which is reachable from 3
-         abilities" -- there are NO consumers. The C's
-         `modify_required_hearts_global` (src/turn/triggers.c:954 CONSTANT arm,
-         src/ability/effects/executor.c:222 effect arm) applies the amount DIRECTLY
-         to each live card and never reads a ledger; Rust's does the same and does
-         not read `constant_global_need_heart` either.
-     (2) the member was on the WRONG STRUCT. Rust's twin is
-         `GameModifiers.constant_global_need_heart` (core/game_modifiers.rs:194),
-         i.e. on `mods`, not on GameState.
-   Rust's gameplay life for the ledger is a take/compare/reapply inside
-   `recalculate_constants` (core/game_state/modifiers.rs:613-626) whose only net
-   effect is to re-establish `mods.need_heart_modifiers`, which the C already
-   tracks through `mods.constant_need_heart` (the Per-player live TOTAL block
-   below) -- that member is live and untouched. Rust's only READER of the field is
-   the display projection `game/display.rs:1984-1986` (T8 Q2, OUT OF SCOPE), so
-   the field is WRITE-ONLY in Rust too.
-   Offset note: these were the LAST two members, so deleting them changes
-   `sizeof(GameState)` and nothing else -- no later field shifts. The pin in
-   tests/test_harness_self.c section A4 and the Makefile:3 figure moved in the
-   same change (measured, not estimated). */
-    /* TOMBSTONE (2026-12-26 single-runner convergence): `activation_next_child`
-       DELETED. Inline activation tails now park as owned deep clones in
-       entry.pending_actions just like queue-driven abilities. */
-    /* TOMBSTONE (2026-12-27 R3f): `resolution_moved` / `n_resolution_moved`
-       DELETED. The per-resolution Selection.moved_cards accumulator now lives
-       on RbResolverState.selection.moved_cards (rb_resolver_moved_* helpers),
-       matching Rust resolver.rs:235 and move/mod.rs:914. */
     /* P2 step 6: cont_keepalive / cont_keepalive_valid moved onto
        RbResolverState.trees (one owner per resolution). */
     /* Rust `deck_emptied_by_effect: Option<String>` (core/game_state/mod.rs:397):
@@ -3771,25 +3556,6 @@ int  rb_member_area_to_index(const char *area);
    Dispatches UseAbility → activate ability, Pass → advance phase, etc. */
 int rb_execute_main_phase_action(GameState *g, int action_type, int card_id,
                                  int target_player, int target_idx, int target_zone);
-/* rb_play_card and heart_color_of: DECLARATIONS REMOVED 2026-10-05.
- *
- * Both DEFINITIONS were already gone -- engine.c:1488 and engine.c:223 carry
- * full TOMBSTONEs for them dated 2026-10-04, naming them as dead globals with
- * no Rust twin. What survived was their PROTOTYPE, here, which is the exact
- * shape the C5 warning describes: a documented API whose definition no longer
- * exists, i.e. a LINK ERROR waiting for the first caller. MEASURED with
- * `bash tools/zz_nm.sh rb_play_card heart_color_of`: "NOT DEFINED in any .o"
- * across all 52 objects in the tree; `bash tools/zz_refs.sh` finds 0
- * references outside those two tombstones; and Rust has no twin of either
- * (`grep -rn 'fn heart_color_of\|fn play_card' ../engine/src` -> 0 hits;
- * Rust parses an effect's heart_color through HeartColor::from_str,
- * core/card.rs:4554, and has no play_card at all).
- *
- * heart_color_of is the sharper of the two: its removed body mapped the
- * string "b_all" to RB_HEART_ALL (index 7), while Rust's heart_color_table!
- * (core/card.rs:4460-4476) spells "b_all" as HeartColor::BAll, index 0, and
- * index 7 is All/"all". engine.c:223-262 documents the whole table skew. A
- * declaration that outlives that body is a way back to it. */
 int  rb_play_member(GameState *g, int pl, int hand_idx, int stage_pos); /* to stage */
 int  rb_complete_play_with_cost(GameState *g, int pl, int accept); /* answer a paused play-time alt-cost */
 /* Play-time cost reduction prompt flow (phases.rs:2143-2399):
@@ -3999,9 +3765,7 @@ RbHeartColor rb_parse_heart_color(const char *s);
 
 /* ── CardDatabase methods ──────────────────────────────────────────────── */
 
-/* ── card.rs enum string classification helpers ──
-   TOMBSTONE (2026-12-29): 16 dead enum<->string table functions deleted;
-   only rb_condition_card_type_from_str survives as a live typed helper. */
+/* ── card.rs enum string classification helpers ── */
 int rb_condition_card_type_from_str(const char *s);
 /* Free function mirroring card.rs parse_operator.
    Returns the Rust enum discriminant, or -1 for an unknown string. */
@@ -4390,8 +4154,6 @@ int  rb_zone_remove_at_indices(GameState *g, int pl, const char *zone,
                                 const int *indices, int n_indices);
 int  rb_stage_first_empty(const int16_t stage[RB_STAGE_SIZE]);
 
-/* TOMBSTONE (2026-12-29): rb_member_area_to_tag had zero callers. */
-
 #define RB_MAX_MATCH_OUT 512
 
 #ifdef RB_PROFILE_TIGHT
@@ -4651,8 +4413,6 @@ int  rb_stage_under_cards_with_hosts(const RbPlayer *player, int *out_under, int
 int  rb_stage_recycle_under_cards(GameState *g, int pl, int area,
                                   int *out_wait, int *n_wait,
                                   int *out_energy, int *n_energy, int max);
-/* TOMBSTONE (2026-12-29): 18 declared-only dead zone helpers deleted, including
-   rb_stage_formation_change (live formation reordering is in choice_position.c). */
 /* Rule 6.2.1.4: the pre-game step that decides the first attacker. */
 int  rb_resolve_rps_if_both_chosen(GameState *g);
 

@@ -2239,10 +2239,6 @@ int rb_resolver_clear_choice_state_and_resume(RbAbilityResolver *self) {
     return 0;
 }
 
-/* TOMBSTONE (2026-12-29): rb_resolver_clear_choice_state_and_resume2 was an
-   exact duplicate alias of rb_resolver_clear_choice_state_and_resume with zero
-   callers; rb_resolver_reschedule_pending_choice was a trivial dead wrapper. */
-
 /* mirror choice.rs:execute_selected_cards_from_zone — validate + apply a
     zone-card selection through the move executor (filters, cost limits,
     group/character restrictions all live in the move executor). */
@@ -2274,11 +2270,6 @@ void rb_resolver_execute_selected_cards_from_zone(RbAbilityResolver *self, GameS
         self->sub_choice_created = 1;
 }
 
-/* TOMBSTONE (2026-12-29): rb_resolver_handle_select_cards_looked_at,
-   rb_resolver_move_non_selected_hand_to_deck_bottom and
-   rb_resolver_source_card_id were declared-only dead wrappers; the live paths
-   call the move-side handlers directly. */
-
 /* --- resume_execution (choice.rs:58) --- */
 typedef struct RbExecutionContext { int kind; int step; char destination[32]; } RbExecutionContext;
 int rb_resolver_resume_execution(RbAbilityResolver *self) {
@@ -2293,7 +2284,6 @@ int rb_resolver_resume_execution(RbAbilityResolver *self) {
     if (self->gs) rb_drain_ability_queue(self->gs);
     return 0;
 }
-/* TOMBSTONE (2026-12-29): rb_resolver_resume_execution_with_ctx had zero callers. */
 /* Continuation enum mirrors Rust Continuation (choice.rs:22) */
 typedef enum { RB_CONT_IMMEDIATE=0, RB_CONT_DEFERRED_SELECT_CARD=1, RB_CONT_DEFERRED_OTHER=2 } RbContinuation;
 
@@ -2516,10 +2506,6 @@ int rb_resolver_finalize_choice(RbAbilityResolver *self) {
     }
     return 0;
 }
-/* TOMBSTONE (2026-12-29): rb_resolver_finalize_choice_with_ctx and
-   rb_resolver_reveal_selected_looked_at were declared-only dead wrappers
-   (the latter was an incomplete approximation that ignored reveal provenance). */
-
 /* ── 「そうした場合」 gate (Rust choice.rs:307-321 `consume_deferred_gate`) ──
    Rust arms `in_flight.deferred_conditional_gate` when a parent-CONDITIONAL
    sequential pauses on a step that carries no condition of its own — the

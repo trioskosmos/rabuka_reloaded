@@ -179,35 +179,6 @@ static const int16_t *mc_sel_moved(const GameState *g) {
     return rb_resolver_moved_cards(g, &n);
 }
 static void mc_sel_moved_push(GameState *g, int cid) { rb_resolver_moved_push(g, cid); }
-/* ── TOMBSTONE (2026-10-04). `mc_set_recently_moved_batch` REMOVED.
- *
- * A census classified this DEAD-WRONG: "comments claim it REPLACES the batch;
- * being unreferenced, no live path performs that replacement; g->those_cards is
- * therefore only ever APPENDED to". Checked, and BOTH halves of that are wrong:
- *
- *  (1) The replace idiom is not missing. `g->n_recently_moved = 0` followed by
- *      a bounded append is implemented on ~20 LIVE paths in this tree --
- *      effects/look.c:822+827, effects/misc.c:172, effects/move_missing.c:416,
- *      effects/state.c:1613, ability/ability_queue.c:1420+1569,
- *      ability/choice.c:2299, core/game_state_core.c:485
- *      (rb_gsc_set_recently_moved_cards), turn/live.c:1875-1876, engine.c
- *      (several). This function was a dead DUPLICATE of that idiom, not its
- *      only implementation.
- *  (2) `those_cards` is NOT only ever appended. It is reset to 0 at
- *      move.c:2525 and move_missing.c:417. The census compared two different
- *      fields: `recently_moved` (what this function wrote) and `those_cards`
- *      (the resolver-local accumulator that mc_sel_moved_push above appends to
- *      BY DESIGN, with an intentional dedupe). mc_sel_moved_push is not Rust's
- *      set_recently_moved_batch and is not meant to be.
- *
- * The body was faithful to Rust mod.rs:1683; it was simply the 21st copy of an
- * idiom the tree already had 20 live copies of, with no callers. Deleted so the
- * next reader does not wire it "to activate the code" and get a 21st
- * implementation of something already correct.
- *
- * Deadness was proved by the compiler, not by grep: gcc -Wunused-function on
- * this file reports "'mc_set_recently_moved_batch' defined but not used". It
- * was `static`, so no other translation unit could have been calling it. */
 /* mod.rs:2527-2533 — the CURRENT entry's player id ("p1"/"p2") as an index. */
 static int mc_cause_player(const GameState *g) {
     if (!g) return 0;
@@ -2827,13 +2798,6 @@ int rb_move_resolve_from_selected_cards(GameState *g, int actor,
     }
     return kept;
 }
-
-/* TOMBSTONE (2026-12-27): rb_move_resolve_source_revealed_cards was a
-   zero-caller duplicate of the revealed-cards resolver. Rust dispatches
-   source="revealed_cards" exclusively to resolve_from_revealed_cards
-   (move/source.rs:225), which rb_move_resolve_from_revealed_cards ports above;
-   this second copy ignored its filter when draining the cheer buffer (it took
-   cheer[i] instead of the matched card) and was never called. Removed. */
 
 /* ── place_card_with_stage_choice ── */
 int rb_move_place_card_with_stage_choice(

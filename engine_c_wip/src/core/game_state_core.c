@@ -118,9 +118,6 @@ rb_find_card_stage_position  (ability/resolver.c)
 /* RbGscZoneSnapshot and RB_GSC_ZONE_SNAPSHOT_KEYS now live in include/rabuka.h;
    the local copy that used to sit here was removed once the header landed. */
 
-/* TOMBSTONE (2026-12-29): gsc_phase_is_live wrapper became dead when
-   rb_gsc_phase_invariant was deleted. */
-
 /* ── player ids ────────────────────────────────────────────────────────────
    Rust stores `Player.id` ("p1"/"p2") on the player and every
    by-id accessor compares against it. The C RbPlayer has no id field; the
@@ -345,12 +342,6 @@ int rb_gsc_concede_both(GameState *g) {
 /* ── seat / id accessors ────────────────────────────────────────────────────
    Rust: mod.rs:832-959. */
 
-/* TOMBSTONE (2026-12-29): dead seat_player{,_mut}, const_active_player,
-   seated_pair, try_player_by_id{,_mut}, seat_index_by_id,
-   cheer_count_by_id, seat_cheer_count, score_bonus_by_id, seat_score_bonus,
-   clear_effect_tracking, last_area_move_{card_id,by_player},
-   last_cost_wait_member removed. */
-
 /* cheer_count_by_id / set — Rust mod.rs:895-909, 944-947. Unknown ids read
    / write player2, matching the legacy else arms.
 
@@ -464,9 +455,6 @@ void rb_set_orientation(GameState *g, int card_id, const char *to) {
     }
 }
 
-/* TOMBSTONE (2026-12-29): rb_gsc_last_energy_placed_by_{effect,player} had
-   zero callers. */
-
 /* ── current_ability_source_card_id ─────────────────────────────────────────
    Rust: mod.rs:1112-1114. */
 int rb_gsc_current_ability_source_card_id(const GameState *g) {
@@ -475,9 +463,6 @@ int rb_gsc_current_ability_source_card_id(const GameState *g) {
     if (cur < 0 || cur >= g->queue.n_entries) return -1;
     return g->queue.entries[cur].card_id;
 }
-
-/* TOMBSTONE (2026-12-29): rb_gsc_push_revealed_card had zero callers; live
-   reveal paths call rb_revealed_push with an explicit RevealType. */
 
 /* ── player_prefix / player_prefix_id ───────────────────────────────────────
    Rust: mod.rs:1164-1195. Owning card on p1's stage (or under it) -> p1;
@@ -590,10 +575,6 @@ int rb_gsc_resolve_index_any_player(const GameState *g, const char *zone, int id
     snprintf(out, out_sz, "%s", p2);
     return 1;
 }
-
-/* TOMBSTONE (2026-12-29): rb_gsc_choice_offered_labels and
-   rb_gsc_choice_option_count became dead when push_choice_{offered,resolved}
-   were deleted; choice_renderer.c owns the live option rendering. */
 
 /* ── rule-log writers ───────────────────────────────────────────────────────
    Rust: mod.rs:1526-1539 (push_rule_log / push_rule_log_fmt) landing in
@@ -711,10 +692,6 @@ void rb_gsc_push_rule_log_fmt(GameState *g, const char *fmt, ...) {
     gsc_rule_log_push(g, line);
 }
 #endif
-
-/* TOMBSTONE (2026-12-29): rb_gsc_log_entry, rb_gsc_push_choice_offered and
-   rb_gsc_push_choice_resolved had zero callers; rule logging goes through
-   rb_gsc_push_rule_log_fmt. */
 
 /* ── snapshot history storage ───────────────────────────────────────────────
    Rust's performance_snapshots is a Vec that grows on demand; this is the

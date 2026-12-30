@@ -574,8 +574,6 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
     return 0;
 }
 
-/* TOMBSTONE (2026-12-29): rb_resolver_apply_effect_modification had zero callers. */
-
 /* ── handle_primary_alternative (choice.rs:2966) — faithful: conditional_alternative branch selection with condition evaluation ── */
 void rb_resolver_handle_primary_alternative(RbAbilityResolver *self, GameState *g, const char *selected) {
     if (!self || !g) { rb_resolver_clear_choice_state_and_resume(self); return; }
@@ -606,10 +604,6 @@ void rb_resolver_handle_primary_alternative(RbAbilityResolver *self, GameState *
     }
     rb_resolver_clear_choice_state_and_resume(self);
 }
-
-/* TOMBSTONE (2026-12-29): rb_resolver_handle_position_destination had zero
-   callers; the live position-destination route goes through
-   choice_apply_position_destination / rb_resume_position_change. */
 
 /* ── handle_double_baton_touch (choice.rs / position.rs:573) ──
    Faithful standalone double-baton answer: the choice option is one of the
@@ -916,10 +910,6 @@ void rb_resolver_handle_choice_condition(RbAbilityResolver *self, GameState *g, 
     }
     rb_resolver_clear_choice_state_and_resume(self);
 }
-
-/* TOMBSTONE (2026-12-29): rb_resolver_handle_heart_selection was a declared-only
-   approximation with zero callers; heart-color answers go through the live
-   RB_CR_HEART_COLOR dispatch in choice_resume.c. */
 
 int rb_has_pending_choice(const GameState *g) { return g ? g->queue.has_pending : 0; }
 const RbChoice *rb_get_pending_choice(const GameState *g) {

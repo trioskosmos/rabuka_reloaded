@@ -2203,5 +2203,3 @@ int rb_resolver_filter_discard_by_budget_full(RbAbilityResolver *self, GameState
     }
     return out_n;
 }
-/* TOMBSTONE (2026-12-29): rb_resolver_filter_discard_by_budget had zero
-   callers; callers use rb_resolver_filter_discard_by_budget_full directly. */

@@ -221,13 +221,6 @@ static const AbilityEffect *route_conditional_branch_ptr(const AbilityEffect *ef
 const AbilityEffect *rb_route_conditional_branch(const AbilityEffect *effect, int chose_yes, int is_negation){
     return route_conditional_branch_ptr(effect,chose_yes,is_negation);
 }
-/* TOMBSTONE (2026-12-29): rb_compound_route_branch had zero callers;
-   rb_route_conditional_branch is the live branch dispatcher. */
-__attribute__((unused)) static const AbilityEffect *rb_on_optional_branch(const AbilityEffect *eff, int chose_yes){
-    int neg = eff ? eff->conditional_negation : 0;
-    return route_conditional_branch_ptr(eff,chose_yes,neg);
-}
-
 
 /* ── compound_sequential: faithful port of execute_sequential_effect (compound.rs:66-655) ── */
 /* Rule 9.2.1.1: a single-shot effect executes its instruction during
@@ -843,6 +836,3 @@ int rb_compound_conditional_on_optional(GameState *g, int actor, const AbilityEf
     if(conditional_action && !is_negation) rb_execute_effect_ex(g,actor,(AbilityEffect*)conditional_action,host_cid);
     return 1;
 }
-
-/* TOMBSTONE (2026-12-29): 4 declared-only compound choice helpers deleted;
-   choice/ modules own the live selection answer paths. */

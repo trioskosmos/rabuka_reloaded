@@ -1,14 +1,9 @@
-/* types.rs port — StepOutput, ValueRef, ZoneSnapshot, AbilityTraceNode,
-   EffectPipeline, StepState, ChoiceResult, FullChoice, AbilityError,
-   ExecutionContext/LookAndSelectStep helpers.
+/* types.rs port — RbChoice lifecycle, ValueRef, FullChoice and ChoiceResult.
    Mirrors engine/src/ability/types.rs. */
 #include "rabuka_internal.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-/* ── Type helpers (ported from engine/src/ability/types.rs) ── */
-/* TOMBSTONE (2026-12-29): rb_gained_ability_index had zero callers. */
 
 /* ── Choice lifecycle (Slice 2: owned dynamic typed values) ───────────────
    Every RbChoice string/list field is an owned heap value; NULL == absent. */
@@ -164,10 +159,6 @@ void rb_choice_set_bilingual_descriptions(RbChoice *ch, const char *en, const ch
 #endif
 }
 
-/* TOMBSTONE (2026-12-29): the dead StepOutput / AbilityError-to_string layer
-   (9 functions + json_append) had zero callers; StepOutput/ValueRef/RbStepState
-   are explicitly never wired into the C engine. */
-
 /* ── ValueRef (types.rs:934-970) ────────────────────────────────────── */
 
 void rb_value_ref_init_literal(RbValueRef *ref, int value) {
@@ -243,12 +234,6 @@ int rb_value_ref_is_literal(const RbValueRef *ref) {
     return ref && ref->kind == RB_VR_LITERAL;
 }
 
-/* TOMBSTONE (2026-12-29): ZoneSnapshot + AbilityTraceNode cluster was a
-   self-referential dead island (only internal calls, zero external callers). */
-
-/* TOMBSTONE (2026-12-29): dead EffectPipeline / AbilityError-format /
-   ExecutionContext+LookAndSelectStep string converters deleted (0 callers). */
-
 /* ── FullChoice (types.rs::Choice) ──────────────────────────────────── */
 
 void rb_full_choice_set_description(RbFullChoice *ch, const char *desc) {
@@ -308,20 +293,7 @@ void rb_choice_set_variant(RbChoice *ch, uint8_t variant) {
                    variant <= RB_CHOICE_VAR_SELECT_LIVE_SUCCESS) ? variant : 0;
 }
 
-/* TOMBSTONE (2026-12-29): rb_full_choice_to_header and rb_choice_result_is_skip
-   had zero callers; live prompts go through rb_emit_choice directly. */
-
 /* ── ChoiceRoute (types.rs:58-80) ───────────────────────────────────── */
 
 const char *RB_PAY_SKIP_TARGET = "pay_optional_cost:skip_optional_cost";
 
-/* TOMBSTONE (2026-12-29): parallel RbChoiceRouteKind enum + converters had zero callers. */
-
-
-
-
-/* TOMBSTONE (2026-12-29): dead Rust-shape emulation layer deleted —
-   Repeat prompt, TriggerEvent, EffectSpawnContext, ChoiceBuilder (21 methods),
-   ArcStr serde, and LookAndSelectStep constructors all had zero callers.
-   Live types.c surface is now 27 functions: value refs, zone snapshots,
-   ability trace node, variant/choice-header conversion, and choice result. */

@@ -24,9 +24,6 @@ _Static_assert(RBKA_NUM_ABILITIES_C > 0,
 _Static_assert(RBKA_NUM_ABILITIES_C <= 0xFFFFu,
                "generated ability count exceeds the u16 range RbAbilityRef.idx can address");
 
-/* TOMBSTONE (2026-12-29): dead RbAbilityRef constructor/accessor pair;
-   callers use the struct's idx field or rb_ability_ref_resolve directly. */
-
 /* No peek(): resolve() already returns a borrowed const Ability pointer. */
 
 /* ── Internal helpers ─────────────────────────────────────────────────── */
@@ -98,9 +95,6 @@ const Ability *rb_ability_ref_resolve(const RbAbilityRef *ref) {
     }
     return decoded;
 }
-
-/* TOMBSTONE (2026-12-29): rb_ability_ref_decode and the rb_ability_ref_to_arc
-   legacy alias had zero callers; rb_ability_ref_resolve is the live decoder. */
 
 /* Release the cached trees when the loaded card/bytecode dataset is swapped.
    No live GameState may hold a borrowed view across rb_unload(). */

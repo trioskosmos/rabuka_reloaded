@@ -588,10 +588,6 @@ void rb_resolver_handle_success_live_zone_selection(RbAbilityResolver *self, Gam
     rb_resolver_clear_choice_state_and_resume(self);
 }
 
-/* TOMBSTONE (2026-12-29): rb_resolver_handle_entry_cost_reveal was a declared-only
-   approximation with zero callers; the live reveal-cost path is
-   rb_resolver_handle_reveal_selection (step14 Rust select_card.rs epilogue). */
-
 /* ── handle_looked_at_selection (choice.rs:1749) — faithful: select from looked_at pool, handle is_select_action, any_number ── */
 /* Q86 / Q122 (select_card.rs:1136-1149): once the taken cards leave the
    looked-at pool and the source deck is empty, the refresh happens at the

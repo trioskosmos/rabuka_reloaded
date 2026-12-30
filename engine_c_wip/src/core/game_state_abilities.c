@@ -155,8 +155,6 @@ static int rb_intern_card_no(const char *card_no) {
 }
 
 /* ── Constant-modifier application ─────────────────────────────────── */
-/* TOMBSTONE (2026-12-29): apply_constant_node became dead with the duplicate
-   rb_collect_constant_hand / rb_collect_live_modifiers executors. */
 static int constant_pair_matches(const Ability *ab) {
     if (!ab) return 0;
     return rb_ability_has_trigger(ab, RB_TK_CONSTANT)
@@ -852,10 +850,6 @@ static int rb_claim_batch_slot(GameState *g, int num_key, int skip_key,
    `drain_record_ability_use` in src/ability/ability_queue.c, which publishes
    g->queue.cur around the one call so the entry-scoped guard points at the
    entry actually being resolved. */
-
-/* TOMBSTONE (2026-12-29): rb_queue_yell_ability and its two condition
-   prefilters became dead when the unused rb_queue_yell_auto_abilities
-   approximation was deleted. Live yell dispatch is event-bus driven. */
 
 /* Mirror abilities.rs::condition_tree_group_names — first non-empty group
    filter. `group_names` arrives on the wire as an ARRAY of strings, so the
@@ -4628,13 +4622,6 @@ int rb_process_pending_auto_abilities(GameState *g) {
 
 /* ── process_player_abilities_depth (bounded recursion) ─────────────── */
 
-/* TOMBSTONE (2026-12-27): rb_process_player_abilities_depth was a zero-caller
-   legacy wrapper that accepted max_depth and ignored it, forwarding directly to
-   rb_process_player_abilities (the live port of queue.rs::process_player_abilities_depth,
-   which carries Rust's own reprocess guard). Not declared in any header and not
-   referenced by any translation unit, so it was removed rather than left as a
-   misleading second entry point. */
-
 /* ─- Pending-choice helpers ─────────────────────────────────────────── */
 
 
@@ -4656,13 +4643,6 @@ static const char *rb_trigger_kind_to_token(int kind) {
         default:               return "自動";
     }
 }
-
-/* TOMBSTONE (2026-12-29): rb_collect_constant_hand and
-   rb_collect_live_modifiers were duplicate constant-node executors with zero
-   callers; the live collect path owns that work. */
-
-
-
 
 /* ── Misc ───────────────────────────────────────────────────────────── */
 
@@ -4691,20 +4671,6 @@ void rb_queue_set_pending_choice(GameState *g, const RbChoice *choice) {
 
 
 
-
-/* TOMBSTONE (2026-12-28): rb_get_pending_choice_json, rb_entry_choice_card_no
-   and rb_entry_conditional_choice were zero-caller non-header helpers; the live
-   pending-choice JSON is rb_inject_choice_ability_context and the live entry
-   accessors read queue.entries[queue.cur] / rb_queue_current_entry directly.
-   The old rb_queue_reset was also deleted (zero callers; rb_queue_clear owns
-   the Rust AbilityQueue::clear drop). */
-
-/* TOMBSTONE (2026-12-27): rb_build_ability_queue_entry_public_full was a
-   zero-caller exported wrapper that ignored its card_no and trigger_type
-   parameters and built a bare entry missing the trigger, trigger snapshot and
-   owner normalisation the live builder applies. All enqueues go through
-   rb_build_ability_queue_entry above (or rb_trigger_auto_ability), so it is
-   removed rather than left as a second, drifting builder. */
 
 /* ─- queue_trigger_abilities (internal) ─────────────────────────────── */
 
@@ -4986,12 +4952,4 @@ int rb_queue_try_auto_order_prompt(GameState *g, int pl) {
     g->queue.state = RB_QUEUE_AWAITING_CHOICE;
     return 1;
 }
-
-/* TOMBSTONE (2026-12-27): rb_process_player_abilities_depth_full was a stale
-   second copy of the pre-Rule-9.5.3 scan with zero callers in the tree and no
-   declaration in any header. Its body duplicated the drain with an older
-   unscoped queue walk and a dead "would emit a choice" arm; the live port of
-   queue.rs::process_player_abilities_depth is rb_process_player_abilities
-   above, which all production and test paths use. Removed so the two cannot
-   drift apart or be wired in by mistake. */
 

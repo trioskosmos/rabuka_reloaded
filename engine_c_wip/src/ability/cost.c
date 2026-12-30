@@ -3319,40 +3319,6 @@ int rb_handle_pay_cost_all_discard(GameState *g, int actor, const char *selected
     return 1;
 }
 
-/* ── DEAD TOMBSTONE (2026-10-04). `rb_cost_has_skip_prompt` — DEAD-CORRECT.
- *
- * Adjudication: engine_c_wip/CENSUS_dupes2.md §9 row 5. Rust item
- * `has_skip_prompt`, engine/src/ability/cost/handlers.rs:45-51.
- *
- *   Rust: match cost.action {
- *           ActionType::PayEnergy   => !cost.any_number_any().unwrap_or(false),
- *           ActionType::ChangeState => cost.self_cost_any() == Some(true),
- *           _                        => false,
- *         }
- *
- * This body is `return has_skip_prompt(cost);` — a one-line forwarder to the
- * file-local static at cost.c:292, which is itself a faithful port of that Rust
- * match. So there are two names for one predicate and no divergence to fix: the
- * exported name is dead, the file-local one is LIVE with two call sites
- * (cost.c:1647 and :1650, inside the compound-cost sibling scan that mirrors
- * handlers.rs:1005/:1007).
- *
- * Reachability, re-measured on this tree at the moment of landing: the name
- * occurs at this definition and nowhere else in src/ or tests/. include/rabuka.h
- * does not declare it.
- *
- * KEPT, not deleted: deleting it would remove a header-visible spelling of a
- * live Rust predicate and change nothing else. Do not wire it, and do not
- * re-adjudicate it.
- *
- * ── DELETED 2026-10-05. The definition below was removed together with its
- * include/rabuka.h declaration in the same edit. MEASURED 0 references outside
- * cost.c with `bash tools/zz_refs.sh rb_cost_has_skip_prompt`, and 0 in Rust
- * beyond the file-private `has_skip_prompt` at handlers.rs:45, which the C keeps
- * as a static with two live call sites (cost.c:1684 and :1687). Removing the
- * exported spelling loses nothing; removing it alone would have left a
- * documented API whose definition is gone, i.e. a link error. */
-
 /* ── Public: rb_pay_cost_change_state ──
  *
  * NOT a dead wrapper, unlike its three siblings removed in the same change.

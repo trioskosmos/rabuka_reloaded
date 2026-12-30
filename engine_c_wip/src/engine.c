@@ -398,56 +398,6 @@ int rb_draw_energy(GameState *g, int pl) {
 }
 
 /* ───────────────────────────── extra-field lookup ───────────────────────────── */
-/* ── TOMBSTONE (2026-10-04). `heart_color_of` REMOVED.
- *
- * A dead, GLOBAL (no `static`, so it was a real defined symbol in every object
- * and showed up in `nm -g --defined-only`) helper with no Rust twin.
- * Reachability, measured: 0 callers in src/, 0 in tests/, and the only textual
- * mention outside its own definition is a comment at
- * src/ability/effects/state.c:1779. Its Rust counterpart does not exist because
- * Rust parses effect `heart_color` through `HeartColor::from_str`
- * (core/card.rs:4554) rather than through a per-effect lookup helper.
- *
- * WHY IT WAS DEAD-WRONG, and why the wrongness is worth naming in the
- * tombstone rather than just deleting: it mapped the string "b_all" to
- * RB_HEART_ALL, which is index 7. In Rust's `heart_color_table!`
- * (core/card.rs:4460-4476) "b_all" is `HeartColor::BAll`, index 0 --
- * `BAll => "b_all", "b_all", 0` -- and index 7 is `All => "all", "all", 7`.
- * So the C collapsed the BLADE-heart wildcard into the COLOURLESS-everything
- * wildcard. `RB_HEART_PINK` is also a colour name Rust has no counterpart for
- * (Rust's index 0 is Heart00), so the whole table is a C-local dialect.
- *
- * Measured corpus reachability of the wrong arm: "b_all" occurs 0 times as a
- * quoted JSON value in cards/abilities.json (the 28 raw `b_all` occurrences are
- * heart-colour KEYS inside cards.json heart_count maps, which this function
- * never sees, and 3 more are in cards/qa_data.json). So the arm is wrong and
- * unreachable at the same time -- which is exactly the profile that hides a bug
- * until the day someone adds a card.
- *
- * The removed body, for the record (it read `rb_effect_extra(e, "heart_color")`, then
- * `rb_effect_extra(e, "target")`, then fell back to the caller's default, and mapped
- * pink/heart00..orange/heart06, all/heart07/b_all, draw, score, plus a
- * generic "heartNN" arm for NN = 00..07 that was already unreachable because
- * every NN had an explicit arm above it):
- *
- *     int heart_color_of(AbilityEffect *e, int dflt) {
- *         const char *h = rb_effect_extra(e, "heart_color");
- *         if (!h) h = rb_effect_extra(e, "target");
- *         if (!h) return dflt;
- *         if (!strcmp(h, "pink")    || !strcmp(h, "heart00")) return RB_HEART_PINK;
- *         ...
- *         if (!strcmp(h, "all")     || !strcmp(h, "heart07") ||
- *             !strcmp(h, "b_all"))                              return RB_HEART_ALL;
- *         if (!strcmp(h, "draw"))                              return RB_HEART_DRAW;
- *         if (!strcmp(h, "score"))                             return RB_HEART_SCORE;
- *         if (!strncmp(h, "heart", 5) && h[5] >= '0' && h[5] <= '9') {
- *             int idx = atoi(h + 5);
- *             if (idx >= 0 && idx <= 7) return idx;
- *         }
- *         return dflt;
- *     }
- */
-
 /* Move `count` cards from one of actor's zones to another.
    Delegates to rb_card_matches_type (src/ability/util.c) which mirrors
    engine/src/ability/util.rs:card_matches_type. */
@@ -2246,164 +2196,17 @@ int rb_activate_ability(GameState *g, int pl, int hand_idx) {
     return rb_activate_card(g, pl, (int)P->hand.cards[hand_idx]);
 }
 
-/* ── TOMBSTONE (2026-10-04). `rb_play_card` REMOVED.
- *
- * A dead global with NO Rust twin and a body that cannot be made faithful
- * against the signature it has. It is removed rather than kept as a stub
- * because it is a trap with a plausible name: it is the only function in the
- * tree that takes (game, player, hand index) and "plays a card", which is
- * exactly the call shape somebody would reach for.
- *
- * WHY IT WAS DEAD-WRONG, in the three ways that matter:
- *
- *  1. ENERGY CARDS WERE PLAYED INTO THE LIVE ZONE. The branch is
- *     `card_is_member(c) ? play member : move to live`, so any non-member went
- *     into `P->live`. An energy card is a non-member. Rule 7.2 sends energy to
- *     the energy zone; there is no energy branch here at all.
- *  2. THE LIVE-CARD PATH SKIPS EVERY LIVE-CARD RULE. `bag_remove_at` +
- *     `bag_push(&P->live, card)` and nothing else: no need-heart check, no
- *     `LiveCardZone::add_card` validation (zones.rs:523), no face-up flag, no
- *     auto-ability registration, no capacity check, and no phase check — the
- *     comment says "during live set" but nothing verifies the phase.
- *  3. IT PICKED THE FIRST FREE STAGE SLOT. Rust's member placement is
- *     `move_card_from_hand_to_stage(idx, area, use_baton_touch, ...)` with an
- *     explicit `area` (phases.rs:1260-1271); "first empty slot" is a policy the
- *     engine does not have.
- *
- * The live C route for a hand play is
- * rb_handle_play / rb_execute_play -> rb_play_member_ex
- * (src/turn/phase.c:1739-1746, which decodes the card first and refuses an
- * undecodable one before the request is latched). Do not reintroduce a
- * convenience wrapper in its place.
- */
-
 /* ───────────────────────────── phases ─────────────────────────────
- *
- * THE TURN MACHINE IS rb_advance_phase (src/turn/phase.c:66), the C twin of
- * engine/src/turn/phases.rs:75 `TurnEngine::advance_phase`. Every test in the
- * tree drives it; rb_advance_phase is the only path a test reaches.
- *
- * This file used to carry a SECOND, parallel turn machine —
- * activate_wait_members / main_phase / live_phase / check_victory / rollover,
- * reachable only from rb_turn and therefore only from src/main.c:134's default
- * 200-turn batch loop. It is deleted. The five statics were not a second
- * implementation of the same rules; they were a different, much weaker set of
- * rules, and the CLI batch mode was the only thing that ever played by them:
- *
- *   activate_wait_members  4 lines, clearing stage_wait only. phase.c:45 is
- *                          the faithful twenty-line port: it also flips the
- *                          ORIENTATION modifier wait->active, honours
- *                          constant cannot_activate, respects
- *                          rb_mods_is_delayed_cannot_active, ticks the delayed
- *                          flags for this player's own cards, and recomputes
- *                          P->energy_active excluding delayed-cannot-active
- *                          energy (phases.rs:109-175). The 4-line copy did none
- *                          of that, so under the CLI a ウェイト member never
- *                          became アクティブ through the modifier and energy
- *                          activation never happened at all.
- *   main_phase             A greedy auto-player: play every affordable hand
- *                          card into the first free area, then run every staged
- *                          member's DEFAULT ability effect unconditionally
- *                          (the old lines 1513-1525). Rust has no such
- *                          sweep — the Main phase is host-driven
- *                          (game_setup.rs generate_main_phase_actions), and
- *                          firing a 登場 effect every single turn is not what
- *                          登場 means.
- *   live_phase             Auto-set live cards for BOTH seats from hand and
- *                          draw replacements, bypassing the
- *                          LiveCardSetFirstAttacker/SecondAttacker windows
- *                          (phases.rs:224-254) and rb_handle_set_live_card.
- *   check_victory          A deck-out rule with no Rust counterpart, racing the
- *                          real check. phase.c:244-249 is the faithful one and
- *                          is the branch the tests reach.
- *   rollover               Duplicates phase.c's VICTORY rollover — which
- *                          phase.c:277-279 already says in as many words
- *                          ("the other one lives in rb_end_turn ... the tests
- *                          reach THIS one"). Rust has exactly one rollover:
- *                          phases.rs:265-311.
- *
- * So rb_turn is now a THIN HEADLESS DRIVER over the tested machine, not a
- * second one: it advances rb_advance_phase until the turn counter moves, which
- * is exactly Rust's one round (first attacker's Active/Energy/Draw/Main, second
- * attacker's, then the live — phases.rs:90-314). The public name and signature
- * declared in include/rabuka.h:1709 are unchanged, so src/main.c:134 keeps
- * compiling and the CLI still plays whole rounds.
- *
- * PER-TURN RESETS, and why none of them stay here any more.
- * Rust clears its turn-scoped state in the rollover arm (phases.rs:277-311) and
- * phase.c's RB_PHASE_VICTORY arm is the C fold of that. The fields that used to
- * be re-zeroed here have ALL moved into that rollover, which is the only place
- * the turn counter moves and therefore the only place a rollover can be missed:
- *
- *   stage_arrived          Rust's deployed_this_turn (phases.rs:286-287); already
- *                          cleared by the rollover.
- *   baton_touch_used       Rust passes this per PLAY ACTION as an argument
- *                          (phases.rs:1076 -> trigger_scan.rs:73-83), so the C's
- *                          per-player latch is C-local. The rollover clears it.
- *   player_cannot_activate C twin of Rust's cannot_activate_members, which
- *   n_cannot_active_cards  phases.rs:279 DOES clear; the rollover does too.
- *   CORRECTION to the earlier claim here that tests/test_parity_restriction.c
- *   :947-948 "no longer has to zero the field by hand": it still zeroes it, at
- *   test_parity_restriction.c:465-466 / :923-924 / :1006-1007, and :947-948 is a
- *   `board_begin` call. Those are per-sub-test isolation on a fresh board, not
- *   the rollover, so the rollover clear at src/turn/phase.c:427-429 is still
- *   needed and still correct. RESIDUE: tests/ is not this task's to edit.
- *   n_prohibition          C-local prohibition notes (state.c/rules.c/misc.c
- *                          writers), no Rust analogue. Cleared by the rollover.
- *   n_selected_cards       C-local cross-effect selection buffer; choice.c clears
- *                          it on consume and the rollover now clears it too, so a
- *                          stale selection cannot leak into the next round on the
- *                          interactive or web path either.
- *
- * One round == until the turn counter moves (the rollover is the only writer, in
- * the VICTORY branch). RPS + mulligan + both attackers' normal phases + both
- * performance windows is ~16 advance steps; the cap is a runaway guard only.
- *
- * KNOWN AND DELIBERATE: this host PASSES the Main phase and the live-card-set
- * windows, so `rb_engine.exe <deck-dir>` in its default 200-turn mode now plays
- * an empty game (stage=0 live=0 score=0 at turn 201). That is not a regression:
- * the deleted main_phase/live_phase pair was ALSO reaching an empty board at the
- * same sample point (stage=0 live=0 score=0), it just got there through rules
- * that did not exist in Rust. Neither mode is a meaningful game, because neither
- * has a host with a policy — Rust's engine core has no auto-player either
- * (engine/src/bin/bot_p1.rs is where a policy lives, and it has no C twin).
- *
- * The correct follow-up is a host policy over rb_generate_action_candidates
- * (src/turn/phase.c:1351) plus a real answer for every prompt it opens; that is
- * NEW work on a surface no test covers, and an attempted first cut of it here
- * faulted inside the live-performance choice chain when it drained a mandatory
- * SelectCard with the skip answer. So it is deliberately NOT shipped here: the
- * ask was to remove the second turn machine and make the tested path the only
- * path, and that is done without adding an untested auto-player. */
+ * The single turn machine is rb_advance_phase (src/turn/phase.c), the C twin
+ * of Rust's TurnEngine::advance_phase. rb_turn is a thin headless driver over
+ * it; turn-scoped state is cleared by phase.c's RB_PHASE_VICTORY rollover,
+ * the only place the turn counter moves. */
 /* Rule 7.1.2: a turn is the first attacker's normal phase, the second
    attacker's normal phase (7.3), then the live phase (7.8). A normal phase
    runs Active (7.4), Energy (7.5), Draw (7.6) and Main (7.7) in that order
    (7.3.3). This driver advances one such round. */
 void rb_turn(GameState *g) {
     if (!g || g->winner != -1) return;
-
-    /* See the table above: C-local turn-scoped state with no Rust clear site.
-     *
-     * These five clears are now REDUNDANT and are gone. rb_advance_phase's
-     * turn rollover (src/turn/phase.c, the RB_PHASE_VICTORY arm) clears
-     * player_cannot_activate, n_cannot_active_cards, baton_touch_used,
-     * n_turn_state_changes and — since the n_prohibition / n_selected_cards fix —
-     * n_prohibition and n_selected_cards, and it is the only place the turn
-     * counter moves. Every exit from the loop below is therefore downstream of
-     * that rollover having already run (`g->turn != start_turn`), or a finished
-     * game (`g->winner != -1` / `g->phase == RB_PHASE_DONE`), so re-zeroing the
-     * same fields at the top of the NEXT round is a no-op.
-     *
-     * Verified against the one caller: src/main.c:132-138 loops rb_turn, so
-     * round N+1's prologue ran immediately after round N's rollover with nothing
-     * in between to write those fields. The interactive path
-     * (src/main.c:29-105) never calls rb_turn at all and reaches the rollover
-     * through rb_advance_phase directly, which is the path that needed the
-     * clear in the first place.
-     *
-     * NOT removed: explicit_play_clear(). That latch is per PLAY ACTION, not per
-     * turn, so a round boundary is not its lifetime — rb_play_member_ex clears
-     * it on every completed or refused play. */
 
     const int start_turn = g->turn;
     for (int step = 0; step < 256; step++) {

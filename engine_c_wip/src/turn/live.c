@@ -1449,43 +1449,9 @@ void rb_populate_live_verdicts(GameState *g){
     as p0_wins/p1_wins upstream (no C field); they are accepted for signature
     parity.
 
-    THE THREE REMAINING WRITES OF THIS FUNCTION ARE NOW TOMBSTONED, NOT
-    BLOCKED-ON. Rust writes, after the arms above:
-
-        snap.lives[i].spare          = spare;                       // live.rs:741
-        snap.base_score_total       = Σ passed l.score;            // live.rs:771
-        snap.card_bonus_total       = Σ passed (l.score - l.base_score); // :777
-        mc.transform_delta[i]       = bonus_hearts[i] - ability_per_color[i]; // :798
-
-    `transform_delta` IS landed — it is an RbMemberContribution field
-    (rabuka.h:1283) and rb_enrich_from_applications above computes it from the
-    ability-application trace, exactly as live.rs:783-800 does.
-
-    ⛔ The other three were DELETED from RbLiveSnapshot on 2026-10-04 (field
-    census), and this paragraph is the reason that was the right call rather than a
-    loss. The old text here asked the header for
-        int base_score_total; int card_bonus_total; int live_spare[RB_MAX_LIVE_CARDS][8];
-    on the grounds that "with those three fields the bodies are three lines each".
-    The premise was never checked, and it is false: in RUST all three are
-    WRITE-ONLY. `base_score_total` / `card_bonus_total` (types.rs:498 / :500) are
-    written at live.rs:771 / :777 and read NOWHERE in engine/src — not by the
-    condition evaluator, not by the live-success check, not by the display
-    projection; the only readers anywhere are the characterisation test
-    tests/test_modules/characterization/performance_snapshot_audit_test.rs:82/144.
-    `LiveCardResult.spare` (types.rs:512) is written at live.rs:733-741 and
-    initialised empty at live.rs:3153; `spare` appears nowhere else in engine/src
-    outside unrelated bot-local variables. So the C bodies would have written three
-    values that nothing on either side can observe — three lines each, producing
-    nothing, which is precisely the "producer for something nobody consumes" defect
-    the census set out to remove. The `AllocPhase` difficulty described below is
-    real but it was difficulty in service of a dead value.
-
-    MEASURED: all three are WRITE-ONLY in Rust. A repo-wide search of
-    engine/src finds `spare` at types.rs:512 (declaration), live.rs:741 (this
-    write) and live.rs:3153 (build_snapshot's EMPTY_H8 initialiser) — no reader.
-    `base_score_total` / `card_bonus_total` likewise appear only at types.rs:498/500,
-    live.rs:771/777 and live.rs:3180-3181. So landing them changes no engine
-    behaviour; they are display fields for the web/JSON surface. */
+    `transform_delta` is landed on RbMemberContribution; the other Rust
+    snapshot writes (spare, base_score_total, card_bonus_total) are write-only
+    display fields with no engine consumer, so they are intentionally absent. */
 void rb_finalize_snapshot_fields(GameState *g, int p1_won, int p2_won,
                                  int p1_score, int p2_score){
     if (!g) return;

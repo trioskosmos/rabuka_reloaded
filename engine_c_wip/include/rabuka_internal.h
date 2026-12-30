@@ -346,8 +346,7 @@ const AbilityEffect *rb_selection_area_step(GameState *g);
 void rb_choice_set_discard_order_any(GameState *g, int v);
 void rb_order_prompt_set_to_bottom(GameState *g, int v);
 
-/* ── types.rs: EffectData accessors ──
-   TOMBSTONE (2026-12-29): 8 declared-only EffectData/label helpers deleted. */
+/* ── types.rs: EffectData accessors ── */
 int rb_effect_data_clone(const RbEffectData *source, RbEffectData *out);
 void rb_effect_data_free(RbEffectData *d);
 const char *rb_phase_display(RbPhase phase);
@@ -418,10 +417,6 @@ extern const char *RB_PAY_SKIP_TARGET;
 #define RB_GAINED_ABILITY_INDEX_BASE 10000
 
 /* ── types.rs: live Choice/ValueRef surface ──────────────────────────── */
-/* TOMBSTONE (2026-12-29): the dead Rust-shape emulation layer (ChoiceBuilder,
-   StepOutput, EffectPipeline, TriggerEvent, EffectSpawnContext, ArcStr,
-   LookAndSelectStep, ZoneSnapshot/AbilityTraceNode, AbilityError formatting,
-   repeat prompt) was deleted. ValueRef survives only for unit tests. */
 void rb_full_choice_set_description(RbFullChoice *ch, const char *desc);
 void rb_full_choice_set_bilingual(RbFullChoice *ch, const char *en, const char *ja);
 void rb_value_ref_init_literal(RbValueRef *ref, int value);
@@ -833,9 +828,6 @@ int         rb_gsc_reject_if_ended(const GameState *g);
 int  rb_gsc_concede(GameState *g, int player_id);
 int  rb_gsc_concede_both(GameState *g);
 
-/* TOMBSTONE (2026-12-29): 25 declared-only rb_gsc_* relay/accessor duplicates
-   deleted. Live players read GameState fields directly; no third accessor
-   layer is needed. rb_gsc_mulligan_owner_index is test-visible and retained. */
 int  rb_gsc_mulligan_owner_index(const GameState *g);
 
 /* ---- scoring / cheer by id ---- */

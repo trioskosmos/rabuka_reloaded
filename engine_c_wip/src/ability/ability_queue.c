@@ -222,10 +222,6 @@ void rb_queue_clear(RbAbilityQueue *q) {
         rb_queue_entry_release(&q->entries[i]);
     }
     rb_choice_free(&q->pending);
-    /* TOMBSTONE 2026-12-23 (RAM audit): has_pending_reprompt_choice and
-       pending_reprompt_choice were deleted from RbAbilityQueue -- they were
-       only zeroed here, immediately before the memset below. The live reprompt
-       state is RbSelectionContext's own fields in src/ability/choice.c. */
     memset(q, 0, sizeof(*q));
     q->state = RB_QUEUE_IDLE;
     q->selected_heart_color = -1;
@@ -499,9 +495,6 @@ int rb_queue_make_entry(GameState *g, int card_id, int ability_idx) {
    Ability processing
    ========================================================================== */
 
-/* TOMBSTONE (2026-12-29): rb_queue_start_next had zero callers; the live
-   drain owns the queue state machine. */
-
 /* Retire the entry that just resolved: Rule 9.7.3 cancels one standby of the
    played auto ability after its resolution, so a completed entry must never be
    offered again. */
@@ -739,12 +732,6 @@ int rb_queue_ensure_current_entry(GameState *g, const char *player_id) {
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) return 1;
     return queue_mint_dummy_entry(g, player_id);
 }
-
-/* TOMBSTONE (2026-12-26 single-runner convergence): rb_queue_park_continuation
-   and rb_queue_pop_continuation DELETED. The raw AST parent/child pointer slot,
-   its nested pointer stack, and the flag-guarded tree walk are gone; the sole
-   continuation value list is entry.pending_actions, drained by
-   rb_queue_resume_pending_actions. */
 
 /* The entry whose owned pending_actions list a resume must drain and extend.
    The open (or just-answered) prompt's owner entry wins over a moved `cur`. */
@@ -1169,9 +1156,6 @@ void rb_queue_pop_constant_context(GameState *g) {
 /* ==========================================================================
    Promotion / reordering
    ========================================================================== */
-
-/* TOMBSTONE (2026-12-29): rb_queue_promote_entry had zero callers; only
-   rb_queue_promote_entry_by_abs is live. */
 
 /* queue.rs:592-602 `promote_entry_by_abs`.
 

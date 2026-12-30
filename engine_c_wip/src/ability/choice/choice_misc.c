@@ -6,10 +6,6 @@
 
 #include "choice_internal.h"
 
-/* TOMBSTONE (2026-12-29): rb_resolver_handle_energy_zone_selection was a
-   declared-only duplicate of the shared energy-zone move executor and had
-   zero callers across src/, tools/ and tests/. Deleted with its prototype. */
-
 /* rb_resolver_handle_select_position used to live here as a SECOND copy of
    handle_select_position (mod.rs:2372-2426). Rust has exactly one
    handle_select_position, selected by the (Choice, ChoiceResult) pair at
@@ -435,9 +431,6 @@ int rb_choice_send_to_dst(GameState *g, int pl, int cid, const char *dst) {
                   ? g->baton_last_vacated_area[pl] : -1;
     return rb_place_card_in_zone(g, pl, cid, dst, vac);
 }
-
-/* TOMBSTONE (2026-12-29): rb_resolver_build_reprompt{,_full} were superseded by
-   the live reprompt producer in choice_resume.c and had zero callers. */
 
 /* ── handle_draw_any_number (choice.rs:2585) — faithful: draw_n for any_number with validation ── */
 void rb_resolver_handle_draw_any_number(GameState *g, const char *selected) {
