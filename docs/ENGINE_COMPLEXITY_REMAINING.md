@@ -176,6 +176,15 @@ inferring a player from the cause card's zone (standalone synthetic
 `activating_card` ids have no zone). 4 `DIVERGED -> PASS`, 0 regressions
 (5,605 PASS / 136 DIVERGED, `report_sc1`).
 
+**Landed (2026-12-30, `a75bb916`):** deleted the duplicate `RbCondZoneKind`
+enum (24 enumerators) and its 28-rule `rb_cond_zone_kind` decoder. One
+`rb_cond_zone_from_str` runs the generated `RbCoreZone` table plus the 7 legacy
+condition spellings outside Rust's `ZoneId::from_str`, folding each onto the
+exact canonical zone it already shared. All 139 `RB_CZ_*` sites migrated; two
+now-dead fallback branches in `count_in_zone`/`zone_ids` and ~20 redundant zone
+OR clauses deleted. Net −51 lines; identical parity status and metric totals
+(`report_zk2` vs `report_sc1`).
+
 **Outstanding schema work:**
 
 - Move `energy.rs` under-member→energy / empty_area special-case shapes to

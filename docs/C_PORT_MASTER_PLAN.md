@@ -226,6 +226,14 @@ Ranked clusters (see `DIVERGENCE_BURNDOWN_PLAN.md`):
   instead of inferring the player from `rb_owner_of_card(cause_card)` (which
   fails for standalone synthetic activating cards). 4 `DIVERGED -> PASS`, 0
   regressions: **5,605 PASS / 136 DIVERGED** (`report_sc1`).
+- **Single condition-zone vocabulary (`a75bb916`):** deleted `RbCondZoneKind`
+  (24 enumerators) and its 28-rule hand-written decoder. One
+  `rb_cond_zone_from_str` now runs the generated `RbCoreZone` (Rust `ZoneId`)
+  table plus 7 legacy condition spellings outside `ZoneId::from_str`, folding
+  each alias onto the canonical zone it already shared. All 139 `RB_CZ_*`
+  references migrated; two dead legacy fallback branches and ~20 redundant
+  zone OR clauses removed. Net −51 lines; zero parity status/metric changes
+  (`report_zk2` vs `report_sc1`).
 - **Shallow arena roots (`01e9ce3e`):** `or_card_types` overrides in `look.c`
   and `move.c` now use `rb_effect_arena_borrow` (class-1 shallow root) instead
   of deep-cloning the immutable source tree.
