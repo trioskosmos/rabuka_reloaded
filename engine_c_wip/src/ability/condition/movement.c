@@ -370,11 +370,6 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
                             break;
                         }
                 }
-                if (rb_debug_enabled("RB_MOVE_DEBUG"))
-                    fprintf(stderr,
-                            "[BATON_ARRIVAL] activating=%d replaced_n=%d min=%d count_ok=%d group_ok=%d\n",
-                            g->activating_card, bt_nr, bt_min, bt_count_ok,
-                            bt_group_ok);
                 if (!bt_count_ok || !bt_group_ok) return 0;
             }
         }
@@ -395,19 +390,8 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
         int check_id = baton_touch_check_card(g, bt_loc);
         if (bt_groups) {
             if (check_id < 0) return 0;               /* state.rs:722 -- no such card → fail */
-            if (!cond_group_names_match(check_id, bt_groups)) {
-                if (rb_debug_enabled("RB_MOVE_DEBUG")) {
-                    const char *bt_want =
-                        (bt_groups->tag == RB_TAG_STR && bt_groups->s) ? bt_groups->s
-                        : (bt_groups->tag == RB_TAG_ARRAY && bt_groups->arr_n > 0 &&
-                           bt_groups->arr[0].tag == RB_TAG_STR && bt_groups->arr[0].s)
-                            ? bt_groups->arr[0].s : "(group_names)";
-                    fprintf(stderr, "[BT_ARM] group gate FAILED for %d; want '%s' (card unit '%s' group '%s')\n",
-                            check_id, bt_want, rb_card_unit_name(check_id),
-                            rb_card_group_name(check_id));
-                }
+            if (!cond_group_names_match(check_id, bt_groups))
                 return 0;  /* state.rs:718 */
-            }
         }
         /* movement.rs:1107-1131 -- cost_limit applies to the SAME card, with
            the operator defaulting to ">=" and the EFFECTIVE cost compared
@@ -419,9 +403,6 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
             if (!cl_op || !*cl_op) cl_op = ">=";
             int eff = rb_effective_stat((uint8_t)cond_card_printed_cost(g, check_id),
                                         (int16_t)rb_mods_get_cost((RbMods *)&g->mods, check_id));
-            if (rb_debug_enabled("RB_MOVE_DEBUG"))
-                fprintf(stderr, "[BT_ARM] check=%d eff_cost=%d op=%s limit=%d\n",
-                        check_id, eff, cl_op, bt_cost_limit);
             if (!compare_counts_op(cl_op, eff, bt_cost_limit)) return 0;
         }
         /* movement.rs:1132-1146 -- card_property, evaluated on the SAME card

@@ -1285,6 +1285,33 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
         ls_p2_extra_save = g->live_success_p2_extra;
     }
     int n_snap_before = g->n_snapshots;
+    /* Rust GameState keeps the turn-scoped baton-touch arrival ledger and the
+       yell reveal snapshots across fixture SYNCs (SYNC never rebuilds
+       GameState). test_game_new() below would wipe them, so save/restore the
+       same way as the other hidden ledgers. */
+    int sv_bt_card[16], sv_bt_repl[16][4], sv_bt_repl_n[16], sv_n_bt_arr;
+    int sv_init_rev_cards[RB_MAX_REVEALED_CARDS], sv_n_init_rev;
+    unsigned char sv_init_rev_owner[RB_MAX_REVEALED_CARDS];
+    int sv_reyell_cards[RB_MAX_REVEALED_CARDS], sv_n_reyell, sv_reyell_replace;
+    unsigned char sv_reyell_owner[RB_MAX_REVEALED_CARDS];
+    if (preserve_live_history) {
+        sv_n_bt_arr = g->n_baton_touch_arrivals;
+        memcpy(sv_bt_card, g->baton_touch_arrival_card, sizeof sv_bt_card);
+        memcpy(sv_bt_repl, g->baton_touch_arrival_replaced, sizeof sv_bt_repl);
+        memcpy(sv_bt_repl_n, g->baton_touch_arrival_replaced_n, sizeof sv_bt_repl_n);
+        sv_n_init_rev = g->n_initial_yell_revealed_cards;
+        memcpy(sv_init_rev_cards, g->initial_yell_revealed_cards, sizeof sv_init_rev_cards);
+        memcpy(sv_init_rev_owner, g->initial_yell_revealed_owner_plus1, sizeof sv_init_rev_owner);
+        sv_n_reyell = g->n_re_yell_revealed_cards;
+        memcpy(sv_reyell_cards, g->re_yell_revealed_cards, sizeof sv_reyell_cards);
+        memcpy(sv_reyell_owner, g->re_yell_revealed_owner_plus1, sizeof sv_reyell_owner);
+        sv_reyell_replace = g->re_yell_replace;
+    } else {
+        memset(&sv_n_bt_arr, 0, sizeof sv_n_bt_arr);
+        memset(&sv_n_init_rev, 0, sizeof sv_n_init_rev);
+        memset(&sv_n_reyell, 0, sizeof sv_n_reyell);
+        sv_reyell_replace = 0;
+    }
     /* Hidden mod state the M lines cannot reconstruct: heart_override (a
        set-type effect), heart_copy, heart_multiplier(+amt) and the recolour
        list. Rust's fixture SYNC never rebuilds GameState, so these survive it;
@@ -1365,6 +1392,17 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
         g->live_success_p2_fired = ls_p2_fired_save;
         g->live_success_p1_extra = ls_p1_extra_save;
         g->live_success_p2_extra = ls_p2_extra_save;
+        g->n_baton_touch_arrivals = sv_n_bt_arr;
+        memcpy(g->baton_touch_arrival_card, sv_bt_card, sizeof sv_bt_card);
+        memcpy(g->baton_touch_arrival_replaced, sv_bt_repl, sizeof sv_bt_repl);
+        memcpy(g->baton_touch_arrival_replaced_n, sv_bt_repl_n, sizeof sv_bt_repl_n);
+        g->n_initial_yell_revealed_cards = sv_n_init_rev;
+        memcpy(g->initial_yell_revealed_cards, sv_init_rev_cards, sizeof sv_init_rev_cards);
+        memcpy(g->initial_yell_revealed_owner_plus1, sv_init_rev_owner, sizeof sv_init_rev_owner);
+        g->n_re_yell_revealed_cards = sv_n_reyell;
+        memcpy(g->re_yell_revealed_cards, sv_reyell_cards, sizeof sv_reyell_cards);
+        memcpy(g->re_yell_revealed_owner_plus1, sv_reyell_owner, sizeof sv_reyell_owner);
+        g->re_yell_replace = sv_reyell_replace;
     } else {
         inv_save_ptr = NULL;
         n_inv_save = 0;

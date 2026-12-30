@@ -63,10 +63,11 @@ void rb_reset_keyword_tracking(GameState *g){
     g->live_success[1] = 0;
     g->cheer_check_completed = 0;
     rb_reset_loop_detection(g);
-    /* Baton-touch tracking (tracking.rs:28-34). Rust clears the same seven
-       fields in clear_baton_touch_tracking; delegate so the two entry points
-       can never drift. */
-    rb_clear_baton_touch_tracking(g);
+    /* Rust tracking.rs:28-36 does NOT clear baton-touch history here: this
+       runs on every Active-phase entry (twice per round), while
+       「このターン中にバトンタッチして登場したメンバー」 conditions read the
+       turn-scoped history at live start. The full clear happens at the turn
+       rollover via rb_clear_card_movement_tracking. */
     rb_clear_area_placement_tracking(g);
 }
 
