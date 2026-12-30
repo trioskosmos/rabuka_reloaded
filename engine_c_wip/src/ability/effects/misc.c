@@ -397,13 +397,12 @@ static int misc_name_is_selected(const GameState *g, int cid){
     return 0;
 }
 
-#define RB_MISC_MAX_TARGETS (RB_STAGE_SIZE + RB_MAX_RECENTLY_MOVED)
-
-/* util::matching_ids_filtered over the target's stage. */
+/* util::matching_ids_filtered over the target's stage. At most RB_STAGE_SIZE
+   members can be on stage, so `out` is bounded by the stage size itself. */
 static int collect_stage_candidates(const GameState *g, int who,
                                     const AbilityEffect *e,
                                     int exclude_self_id, int exclude_selected,
-                                    int *out, int max){
+                                    int *out){
     const RbPlayer *P=&g->p[who];
     const char *pos    = rbe_position_str(e);
     const char *timing = rbe_timing_condition_str(e);
@@ -456,7 +455,7 @@ static int collect_stage_candidates(const GameState *g, int who,
     /* modifiers.rs:1814-1833 requires_under_card: keep only members that have
        a MEMBER card underneath (slot-level post-filter, not in CardFilter). */
     int need_under = rbe_requires_under_card_int(e) == 1;
-    for(int q=0;q<RB_STAGE_SIZE && n<max;q++){
+    for(int q=0;q<RB_STAGE_SIZE && n<RB_STAGE_SIZE;q++){
         int cid=P->stage[q];
         if(cid==RB_EMPTY_SLOT) continue;
         if(exclude_self_id>=0 && cid==exclude_self_id) continue;
@@ -507,9 +506,8 @@ static int collect_stage_candidates(const GameState *g, int who,
 
 /* Target sets for gain_resource. Rust's GainTargets is
      blade_targets: SmallVec<[i16; 8]>, heart_targets: Vec<i16>
-   (resource.rs:50-55): unbounded Vec. The C used int[RB_MISC_MAX_TARGETS]
-   (128) and silently dropped surplus targets; now each list is an owned
-   RbI16Vec with the same growth contract as the other resolver lists. */
+   (resource.rs:50-55): unbounded Vec. Each list is an owned RbI16Vec with the
+   same growth contract as the other resolver lists. */
 typedef struct {
     RbI16Vec blade;
     RbI16Vec heart;
@@ -566,17 +564,11 @@ static void resolve_gain_resource_targets(GameState *g, int who,
     if (kind == RB_RES_BLADE && e && e->condition) {
         const char *mv = rb_cond_get_str(e->condition, "movement");
         if (mv && !strcmp(mv, "baton_touch")) {
-#ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_ARRAY(int, only, RB_MISC_MAX_TARGETS);
-            if (!only) return;
-#else
-            int only[RB_MISC_MAX_TARGETS];
-#endif
             int n_only = 0;
             if (misc_cond_bool(e->condition, "baton_touch_trigger", 0)) {
-                for (int i = 0; i < g->n_baton_touch_arriving_card_ids &&
-                                n_only < RB_MISC_MAX_TARGETS; i++)
-                    only[n_only++] = g->baton_touch_arriving_card_ids[i];
+                for (int i = 0; i < g->n_baton_touch_arriving_card_ids; i++)
+                    rb_i16vec_push(&out->blade, g->baton_touch_arriving_card_ids[i]);
+                n_only = g->n_baton_touch_arriving_card_ids;
             } else {
                 const char *loc = rb_cond_get_str(e->condition, "location");
                 if (!loc) {
@@ -585,13 +577,12 @@ static void resolve_gain_resource_targets(GameState *g, int who,
                 }
                 int self_replaced = loc && (rb_core_zone_is(loc, RB_CORE_ZONE_DISCARD) ||
                                             rb_core_zone_is(loc, RB_CORE_ZONE_WAITROOM));
-                if (self_replaced && g->baton_touch_arriving_card_id >= 0)
-                    only[n_only++] = g->baton_touch_arriving_card_id;
+                if (self_replaced && g->baton_touch_arriving_card_id >= 0) {
+                    rb_i16vec_push(&out->blade, g->baton_touch_arriving_card_id);
+                    n_only = 1;
+                }
             }
-            if (n_only > 0) {
-                for (int i = 0; i < n_only; i++) rb_i16vec_push(&out->blade, only[i]);
-                return;
-            }
+            if (n_only > 0) return;
         }
     }
     if (per_unit || rbe_same_name_bool(e))
@@ -611,10 +602,10 @@ static void resolve_gain_resource_targets(GameState *g, int who,
        keke. Keep `nsel_all` for the candidate-exclusion flag (Rust's `exclude`
        uses all_selected), and `sel_ids`/`nsel` for recipient shortcuts. */
     const char *sel_chars = rbe_characters_str(e);
-    int sel_ids[RB_MISC_MAX_TARGETS];
+    int sel_ids[RB_MAX_RECENTLY_MOVED];
     int nsel_all = g->n_selected_cards;
     int nsel = 0;
-    for (int i = 0; i < nsel_all && nsel < RB_MISC_MAX_TARGETS; i++) {
+    for (int i = 0; i < nsel_all && nsel < RB_MAX_RECENTLY_MOVED; i++) {
         int cid = g->selected_cards[i];
         if (sel_chars && *sel_chars && !rb_card_matches_characters(cid, &sel_chars, 1)) continue;
         sel_ids[nsel++] = cid;
@@ -650,10 +641,10 @@ static void resolve_gain_resource_targets(GameState *g, int who,
     }
 
 #ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_ARRAY(int, cand, RB_MISC_MAX_TARGETS);
+    RB_TIGHT_HEAP_ARRAY(int, cand, RB_STAGE_SIZE);
     if (!cand) return;
 #else
-    int cand[RB_MISC_MAX_TARGETS];
+    int cand[RB_STAGE_SIZE];
 #endif
     /* resource.rs:2304-2319 -- all_candidates is collected ONLY when the effect
        carries a blade filter (card_type / group / characters) or is_all;
@@ -668,7 +659,7 @@ static void resolve_gain_resource_targets(GameState *g, int who,
     if (has_blade_filter || is_all)
         nc = collect_stage_candidates(g,who,e,exclude_self_id,
                                       (has_sel && nsel_all>0) && !rbe_same_name_bool(e),
-                                      cand, RB_MISC_MAX_TARGETS);
+                                      cand);
     /* resource.rs:1655-1680, 1916-1926, 2062-2072: the TOP-LEVEL effect
        field `baton_touch_trigger` intersects the candidate set with the
        members that arrived by baton touch this turn (for BOTH blade and
@@ -909,14 +900,14 @@ static int try_create_target_selection_choice(GameState *g, int actor,
             return 0;
     }
 #ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_ARRAY(int, cand, RB_MISC_MAX_TARGETS);
+    RB_TIGHT_HEAP_ARRAY(int, cand, RB_STAGE_SIZE);
     if (!cand) return 0;
 #else
-    int cand[RB_MISC_MAX_TARGETS];
+    int cand[RB_STAGE_SIZE];
 #endif
     int nc = collect_stage_candidates(g,who,e,exclude_self_id,
                                       nsel_eff>0 && !rbe_same_name_bool(e),
-                                      cand, RB_MISC_MAX_TARGETS);
+                                      cand);
     /* The prompt's pool is the same CardFilter the effect resolves against, so
        the heart-colour narrowing must apply HERE too (target.rs candidate
        collection). Without it Izumi's 「heart06 を持つメンバー1人」 offered
