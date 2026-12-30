@@ -415,7 +415,7 @@ int rb_state_change_cause_player(const GameState *g) {
         int pl = rb_owner_of_card(g, g->activating_card);
         if (pl >= 0) return pl;
     }
-    if (g->queue.cur >= 0 && g->queue.cur < RB_QUEUE_DEPTH) {
+    if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
         const RbQueueEntry *e = &g->queue.entries[g->queue.cur];
         int seat = rb_seat_from_label(e->player_id);
         if (seat >= 0) return seat;

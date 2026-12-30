@@ -360,9 +360,6 @@ static void test_auto_ability_option_shape(void)
              "AutoAbilityOption models Rust's Option<i16> with an explicit "
              "discriminant, so a gained ability with no card id is "
              "representable (types.rs:317)");
-    CHECK_EQ(RB_MAX_AUTO_ABILITY_OPTIONS, RB_QUEUE_DEPTH,
-             "RB_MAX_AUTO_ABILITY_OPTIONS == RB_QUEUE_DEPTH: the option list can "
-             "never be longer than the queue it is built from (types.rs:216)");
     CHECK(sizeof(RbChoice) > sizeof(AutoAbilityOption),
           "RbChoice does not embed a full copy of AutoAbilityOption -- only the "
           "absolute indices, because RbChoice is embedded 17x in GameState");
@@ -374,7 +371,9 @@ static void test_auto_ability_option_shape(void)
     rb_process_player_abilities(&g, 0);
     const RbChoice *ch = pending(&g);
     CHECK(ch != NULL, "RULE 9.5.3: two p1 entries park the ordering prompt");
-    (void)ch;
+    if (ch) CHECK(ch->auto_option_queue_index.n == g.queue.n_entries,
+                  "one ordering option per live queue entry (Rust "
+                  "Vec<AutoAbilityOption>, types.rs:216)");
 }
 
 /* ── driver ──────────────────────────────────────────────────────────────── */

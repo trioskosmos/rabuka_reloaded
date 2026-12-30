@@ -56,7 +56,7 @@ static int s_ability_controller_pl(const GameState *g) {
                 (cur >= 0 && cur < g->queue.n_entries) ? g->queue.entries[cur].player_id : "-",
                 (cur >= 0 && cur < g->queue.n_entries) ? g->queue.entries[cur].card_id : -1,
                 g->activating_card);
-    if (cur < 0 || cur >= g->queue.n_entries || cur >= RB_QUEUE_DEPTH)
+    if (cur < 0 || cur >= g->queue.n_entries)
         return rb_owner_of_card(g, g->activating_card);
     /* A placeholder entry (card_id < 0, minted by rb_queue_ensure_current_entry
        for a both-split bookkeeping seat) is not a resolved ability master: Rust
@@ -396,8 +396,7 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
            result, 1 paid / 2 declined -- the same fallback compound.c:886-888
            consumes for conditional_on_optional). Read and CONSUME it here, once,
            so a stale value cannot decide a later gate. */
-        if(g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries &&
-           g->queue.cur < RB_QUEUE_DEPTH)
+        if(g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
             decided = g->queue.entries[g->queue.cur].optional_cost_result;
         else if(g->queue.last_optional_cost_result != 0){
             decided = (g->queue.last_optional_cost_result == 1) ? 1 : 0;

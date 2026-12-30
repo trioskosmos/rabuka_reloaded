@@ -2688,7 +2688,7 @@ int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
            an unrelated draw would be suppressed by a move with no candidates.
            Armed-and-incomplete records 2 (Some(false)); see draw.c. */
         int cur = g->queue.cur;
-        if (cur >= 0 && cur < RB_QUEUE_DEPTH &&
+        if (cur >= 0 && cur < g->queue.n_entries &&
             g->queue.entries[cur].optional_moves_all_moved >= 1)
             g->queue.entries[cur].optional_moves_all_moved = 2;
         free(pool_owned);

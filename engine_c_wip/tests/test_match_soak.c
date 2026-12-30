@@ -365,8 +365,8 @@ static int soak_check_state(const GameState *g, const SoakCtx *ctx,
                     g->first_attacker, g->second_attacker);
     if (g->phase < 0 || g->phase > RB_PHASE_PERFORMANCE_SECOND)
         SOAK_REFUSE("phase=%d out of range", (int)g->phase);
-    if (g->queue.n_entries < 0 || g->queue.n_entries > RB_QUEUE_DEPTH)
-        SOAK_REFUSE("queue.n_entries=%d out of [0,%d]", g->queue.n_entries, RB_QUEUE_DEPTH);
+    if (g->queue.n_entries < 0 || g->queue.n_entries > g->queue.cap_entries)
+        SOAK_REFUSE("queue.n_entries=%d out of [0,%d]", g->queue.n_entries, g->queue.cap_entries);
     /* A mandatory SelectCard that asks for nothing and names no target/zone is
        unanswerable: there is no skip row and no card the answer path can name,
        so the runner can only re-raise it forever. Rust's SelectCard always has

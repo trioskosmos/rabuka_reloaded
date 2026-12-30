@@ -281,7 +281,7 @@ void rb_resolver_state_move(RbResolverState *dst, RbResolverState *src) {
 }
 
 void rb_resolver_handoff_to_entry(GameState *g, int entry_idx) {
-    if (!g || entry_idx < 0 || entry_idx >= RB_QUEUE_DEPTH) return;
+    if (!g || entry_idx < 0 || entry_idx >= g->queue.n_entries) return;
     RbQueueEntry *e = &g->queue.entries[entry_idx];
     if (g->inline_resolver_active) {
         /* MOVE, not copy: the unqueued resolution's state becomes this entry's
@@ -1314,7 +1314,7 @@ int rb_can_activate_effect(const GameState *g, int actor, const AbilityEffect *e
        ability was never actually gated. */
     int cost_already_paid = 0;
     int cur = g->queue.cur;
-    if (cur >= 0 && cur < RB_QUEUE_DEPTH && g->queue.entries[cur].cost_paid) cost_already_paid = 1;
+    if (cur >= 0 && cur < g->queue.n_entries && g->queue.entries[cur].cost_paid) cost_already_paid = 1;
 
     if (!cost_already_paid && eff->activation_condition) {
         /* resolver.rs:461-482 — the patched copy is only made when the position
@@ -1598,7 +1598,7 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
 
     int cost_already_paid = 0;
     int cur = g->queue.cur;
-    if (cur >= 0 && cur < RB_QUEUE_DEPTH && g->queue.entries[cur].cost_paid) cost_already_paid = 1;
+    if (cur >= 0 && cur < g->queue.n_entries && g->queue.entries[cur].cost_paid) cost_already_paid = 1;
 
     /* ── pay cost (Rust line 899-926) ── */
     if (!cost_already_paid && ab->cost) {
@@ -1636,7 +1636,7 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
         /* check if cost emitted a pending choice */
         if (g->queue.has_pending) {
             /* mark cost_paid on entry */
-            if (cur >= 0 && cur < RB_QUEUE_DEPTH) rb_queue_mark_entry_cost_paid(g, cur);
+            if (cur >= 0 && cur < g->queue.n_entries) rb_queue_mark_entry_cost_paid(g, cur);
             /* INLINE resolution (no queue entry owns this ability): the
                effect must survive the cost prompt. Rust resumes it from the
                ENTRY after the cost answer (resolver.rs:1344-1346 stores the

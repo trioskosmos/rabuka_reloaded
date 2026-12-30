@@ -148,13 +148,14 @@ void test_game_new(TestGame *tg){
            trace_replay already cleared queue/resolver itself before this
            call, so these frees are idempotent on zeroed choices). */
         rb_choice_free(&tg->state.queue.pending);
-        for (int i = 0; i < RB_QUEUE_DEPTH; i++)
+        for (int i = 0; i < tg->state.queue.cap_entries && tg->state.queue.entries; i++)
             rb_choice_free(&tg->state.queue.entries[i].resolver.awaiting.discard_def_reprompt);
         rb_choice_free(&tg->state.inline_resolver.awaiting.discard_def_reprompt);
     } else if (tg && s_tg_seen_n < (int)(sizeof(s_tg_seen) / sizeof(s_tg_seen[0]))) {
         s_tg_seen[s_tg_seen_n++] = tg;
     }
     memset(tg,0,sizeof(*tg));
+    rb_queue_reserve_entries(&tg->state.queue, 1);
     rb_selected_cards_reserve(&tg->state, RB_MAX_RECENTLY_MOVED);
     rb_resolver_state_reset(&tg->state.inline_resolver);
     tg->state.cost_tx.deferred_host = -1;

@@ -106,7 +106,7 @@ void rb_mem_note_peaks(const GameState *g) {
     peak(&s_peaks.gained_slots, used);
     peak(&s_peaks.gained_per, per);
     peak(&s_peaks.q_depth, g->queue.n_entries);
-    for (int i = 0; i < g->queue.n_entries && i < RB_QUEUE_DEPTH; i++) {
+    for (int i = 0; i < g->queue.n_entries; i++) {
         const RbQueueEntry *e = &g->queue.entries[i];
         peak(&s_peaks.q_sel_cards, e->sel_cards.n);
         peak(&s_peaks.q_trig_moved, e->trigger_moved_cards.n);
@@ -121,7 +121,7 @@ void rb_mem_note_peaks(const GameState *g) {
     peak(&s_peaks.q_uses, g->queue.n_uses);
     {
         int n_def = 0, n_rep = 0;
-        for (int i = 0; i < g->queue.n_entries && i < RB_QUEUE_DEPTH; i++) {
+        for (int i = 0; i < g->queue.n_entries; i++) {
             n_def += g->queue.entries[i].resolver.awaiting.pending_deferred_costs.n;
             n_rep += g->queue.entries[i].resolver.awaiting.pending_repeat_actions.n;
         }

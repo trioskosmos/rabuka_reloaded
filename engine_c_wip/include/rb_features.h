@@ -105,9 +105,6 @@
 #  ifndef RB_MAX_ZONE
 #    define RB_MAX_ZONE 80          /* measured largest bag 55, deck 60 */
 #  endif
-#  ifndef RB_QUEUE_DEPTH
-#    define RB_QUEUE_DEPTH 10       /* measured max 8 live entries */
-#  endif
 #  ifndef RB_USE_TRACK
 #    define RB_USE_TRACK 12         /* measured n_uses peak 9 */
 #  endif

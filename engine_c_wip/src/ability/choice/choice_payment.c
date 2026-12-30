@@ -214,7 +214,7 @@ void choice_hand_cost_destination(GameState *g, const RbChoice *ch,
     if (!g || !ch) goto dflt;
     {
         int cur = g->queue.cur;
-        if (cur >= 0 && cur < RB_QUEUE_DEPTH) {
+        if (cur >= 0 && cur < g->queue.n_entries) {
             RbQueueEntry *e = &g->queue.entries[cur];
             if (e->card_id >= 0) {
                 const Ability *ab = rb_card_ability_ref(g, e->card_id, e->ability_idx);
@@ -280,7 +280,7 @@ int rb_queue_cost_action_for_choice(GameState *g, const RbChoice *ch,
     if (out_from_debut) *out_from_debut = 0;
     if (!g) return 0;
     int cur = g->queue.cur;
-    if (cur >= 0 && cur < RB_QUEUE_DEPTH) {
+    if (cur >= 0 && cur < g->queue.n_entries) {
         RbQueueEntry *e = &g->queue.entries[cur];
         if (e->card_id >= 0) {
             const Ability *ab = rb_card_ability_ref(g, e->card_id, e->ability_idx);
@@ -604,7 +604,7 @@ int choice_declined_cost_stop(GameState *g, const RbChoice *ch)
     if (!g) return 0;
     if (choice_is_committed_cost_reprompt(ch)) return 0;
     int cur = g->queue.cur;
-    if (cur >= 0 && cur < RB_QUEUE_DEPTH) {
+    if (cur >= 0 && cur < g->queue.n_entries) {
         RbQueueEntry *e = &g->queue.entries[cur];
         /* choice.rs:985-1034 only treats a SelectCard answer as a COST answer
            while `!effect_started && gs.entry_cost().is_some()`: the effect cannot
@@ -632,7 +632,7 @@ int choice_declined_cost_stop(GameState *g, const RbChoice *ch)
        records optional_cost_result = Some(true), so the effect still runs.
        Y3: discard one named copy, decline the rest, blade is granted. */
     if (rb_resolver_moved_count(g) > 0) {
-        if (cur >= 0 && cur < RB_QUEUE_DEPTH) {
+        if (cur >= 0 && cur < g->queue.n_entries) {
             RbQueueEntry *e = &g->queue.entries[cur];
             rb_queue_mark_entry_cost_paid(g, cur);
             e->optional_cost_result = 1;
@@ -640,7 +640,7 @@ int choice_declined_cost_stop(GameState *g, const RbChoice *ch)
         g->queue.last_optional_cost_result = 1;   /* paid */
         return 0;
     }
-    if (cur >= 0 && cur < RB_QUEUE_DEPTH) {
+    if (cur >= 0 && cur < g->queue.n_entries) {
         RbQueueEntry *e = &g->queue.entries[cur];
         /* choice.rs:728-733: handle_hand_cost_payment records the refusal on
            the entry as cost_paid = true / optional_cost_result = false.

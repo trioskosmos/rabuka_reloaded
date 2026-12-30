@@ -215,7 +215,7 @@ static void choice_answer_select_card(RbAnswerCtx *c)
         deferred re-execution rather than the handler doing the move. */
     const char *pzone = (g->queue.pending.zone && g->queue.pending.zone[0]) ? g->queue.pending.zone : "hand";
     int cur = g->queue.cur;
-    int eff_started = (cur >= 0 && cur < RB_QUEUE_DEPTH) ? g->queue.entries[cur].effect_started : 0;
+    int eff_started = (cur >= 0 && cur < g->queue.n_entries) ? g->queue.entries[cur].effect_started : 0;
     char ca[48]; ca[0] = '\0';
     int from_debut = 0;
     int hc = rb_queue_cost_action_for_choice(g, &saved_pending, ca, sizeof(ca), &from_debut);
@@ -541,7 +541,7 @@ static void choice_answer_select_target(RbAnswerCtx *c)
         if (tck == RB_CTK_CHANGE_STATE_OPTIONAL) {
             int pay_gate = !was_skip && selected_idx != 0;
             int cur0 = g->queue.cur;
-            if (cur0 >= 0 && cur0 < RB_QUEUE_DEPTH)
+            if (cur0 >= 0 && cur0 < g->queue.n_entries)
                 g->queue.entries[cur0].optional_cost_result = pay_gate ? 1 : 0;
             /* No entry on the inline path: the queue latch is its
                carrier, consumed by the gate in state.c. */
@@ -1437,6 +1437,7 @@ static int choice_answer_generic(RbResumeCtx *c)
 
 static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_indices,
                                                    int n_indices) {    if (!g || !g->queue.has_pending) return 0;
+    rb_queue_reserve_entries(&g->queue, 1);
     int selected_idx = n_indices > 0 && selected_indices ? selected_indices[0] : -1;
     /* Rust can never hold current_index past the last entry while a choice is
        open: the prompt belongs to an entry that is not completed yet. The C can
@@ -1841,13 +1842,29 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
            process_pending_auto_abilities for every answer, not only the
            LiveStart tail. */
         int post_scan_ran = 0;
+        /* Snapshot the entry's scalars before anything can enqueue. The entry
+           stack is an owned realloc-grown array: rb_trigger_each_time_for_member
+           below calls rb_build_ability_queue_entry -> rb_queue_reserve_entries,
+           so holding a RbQueueEntry* across it is a use-after-realloc. */
+        int ce_card_id = -1, ce_ability_idx = -1, ce_effect_started = 0;
+        int ce_completed = 0, ce_optional_cost_result = 0, ce_use_limit_recorded = 0;
+        int ce_pl = 0;
+        char ce_trigger[64] = {0};
         if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
-            RbQueueEntry *ce = &g->queue.entries[g->queue.cur];
+            const RbQueueEntry *ce = &g->queue.entries[g->queue.cur];
+            ce_card_id = ce->card_id;
+            ce_ability_idx = ce->ability_idx;
+            ce_effect_started = ce->effect_started;
+            ce_completed = ce->completed;
+            ce_optional_cost_result = ce->optional_cost_result;
+            ce_use_limit_recorded = ce->use_limit_recorded;
+            ce_pl = (ce->player_id[1] == '2') ? 1 : 0;
+            snprintf(ce_trigger, sizeof(ce_trigger), "%s", ce->trigger);
             if (rb_debug_enabled("RB_MOVE_TRACE"))
                 RB_DEBUG_LOG( "[RESUME_COMPLETE] cur=%d n=%d cid=%d ab=%d started=%d completed=%d pend_act=%d opt=%d trig='%s'\n",
-                        g->queue.cur, g->queue.n_entries, ce->card_id, ce->ability_idx,
-                        ce->effect_started, ce->completed, rb_queue_has_pending_actions(g),
-                        ce->optional_cost_result, ce->trigger);
+                        g->queue.cur, g->queue.n_entries, ce_card_id, ce_ability_idx,
+                        ce_effect_started, ce_completed, rb_queue_has_pending_actions(g),
+                        ce_optional_cost_result, ce_trigger);
             /* Rust turn/actions/mod.rs:2018-2029 resume_queue_with_choice
                returns early when resume_auto_ability_choice handled the
                SelectAutoAbility answer: finish_paid_ability (and its
@@ -1855,20 +1872,19 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                answer. Running it here on the still-started dummy/activation
                entry re-ran the post-resolution event scan and re-enqueued
                the same state-change watchers a second time. */
-            if (!answered_auto_order && ce->effect_started && !ce->completed &&
+            if (!answered_auto_order && ce_effect_started && !ce_completed &&
                 !rb_queue_has_pending_actions(g)) {
                 /* abilities.rs:2293-2316 -- after a LiveStart/LiveSuccess
                    resolution, notify the each_time watchers on the resolving
                    member (skipped when the optional cost was declined). The
                    arm in rb_process_current_ability only runs on a resolution's
                    FIRST pass, so a prompted one never armed them. */
-                if (ce->optional_cost_result != 0 && ce->card_id >= 0) {
+                if (ce_optional_cost_result != 0 && ce_card_id >= 0) {
                     const char *watch = NULL;
-                    if (rb_trigger_is(ce->trigger, RB_TSTR_LIVE_START)) watch = RB_TSTR_LIVE_START;
-                    else if (rb_trigger_is(ce->trigger, RB_TSTR_LIVE_SUCCESS)) watch = RB_TSTR_LIVE_SUCCESS;
+                    if (rb_trigger_is(ce_trigger, RB_TSTR_LIVE_START)) watch = RB_TSTR_LIVE_START;
+                    else if (rb_trigger_is(ce_trigger, RB_TSTR_LIVE_SUCCESS)) watch = RB_TSTR_LIVE_SUCCESS;
                     if (watch) {
-                        int seat = (ce->player_id[1] == '2') ? 1 : 0;
-                        rb_trigger_each_time_for_member(g, seat, watch, ce->card_id);
+                        rb_trigger_each_time_for_member(g, ce_pl, watch, ce_card_id);
                     }
                 }
                 /* The use is spent at RESOLUTION, and this tail IS the
@@ -1893,11 +1909,11 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                    block the continuation still referenced and turned a latent
                    dangling read into SIGSEGV. Gained indices are left to the
                    drain's own records. */
-                if (ce->optional_cost_result != 0 && ce->card_id >= 0 &&
-                    ce->ability_idx >= 0 &&
-                    ce->ability_idx < RB_GAINED_ABILITY_INDEX_BASE &&
-                    !ce->use_limit_recorded) {
-                    rb_record_ability_use(g, ce->card_id, ce->ability_idx);
+                if (ce_optional_cost_result != 0 && ce_card_id >= 0 &&
+                    ce_ability_idx >= 0 &&
+                    ce_ability_idx < RB_GAINED_ABILITY_INDEX_BASE &&
+                    !ce_use_limit_recorded) {
+                    rb_record_ability_use(g, ce_card_id, ce_ability_idx);
                 }
                 /* Rust turn/actions/mod.rs:1941-1953 complete_and_scan: the
                    movement event scan for THIS resolution runs right after
@@ -1913,10 +1929,9 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                     post_moved_n = RB_MAX_RECENTLY_MOVED;
                 for (int pm = 0; pm < post_moved_n; pm++)
                     post_moved[pm] = post_moved_src[pm];
-                int post_key = ((int)ce->card_id << 16) | (ce->ability_idx & 0xFFFF);
-                int post_pl = (ce->player_id[1] == '2') ? 1 : 0;
+                int post_key = ((int)ce_card_id << 16) | (ce_ability_idx & 0xFFFF);
                 rb_queue_complete_current(g);
-                rb_post_completion_event_scan(g, post_pl, post_key,
+                rb_post_completion_event_scan(g, ce_pl, post_key,
                                               post_moved, post_moved_n);
                 post_scan_ran = 1;
             }

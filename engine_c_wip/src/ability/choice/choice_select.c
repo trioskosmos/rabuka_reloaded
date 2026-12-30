@@ -24,7 +24,7 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
     int count = ch->count;
     int allow_skip = ch->allow_skip;
     int cur = g->queue.cur;
-    int effect_started = (cur >= 0 && cur < RB_QUEUE_DEPTH)
+    int effect_started = (cur >= 0 && cur < g->queue.n_entries)
                             ? g->queue.entries[cur].effect_started : 0;
     char cost_act[48]; cost_act[0] = '\0';
     int has_cost = rb_queue_current_cost_action(g, cost_act, sizeof(cost_act));
@@ -372,7 +372,7 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
     const char *target = (ch->target && ch->target[0]) ? ch->target : NULL;
     int cur = g->queue.cur;
     int count = ch->count > 0 ? ch->count : 1;
-    int effect_started = (cur >= 0 && cur < RB_QUEUE_DEPTH)
+    int effect_started = (cur >= 0 && cur < g->queue.n_entries)
                             ? g->queue.entries[cur].effect_started : 0;
 
     if (rb_core_zone_is(zone, RB_CORE_ZONE_HAND))
@@ -808,7 +808,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
     int pending_count = g->queue.pending.count > 0 ? g->queue.pending.count : 1;
 
     int cur = g->queue.cur;
-    int effect_started = (cur >= 0 && cur < RB_QUEUE_DEPTH) ? g->queue.entries[cur].effect_started : 0;
+    int effect_started = (cur >= 0 && cur < g->queue.n_entries) ? g->queue.entries[cur].effect_started : 0;
     char cost_act[48]; cost_act[0] = '\0';
     int has_cost = rb_queue_current_cost_action(g, cost_act, sizeof(cost_act));
     int is_reveal = choice_is_reveal_prompt(&g->queue.pending);
@@ -1561,7 +1561,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                    「そうした場合」 actions and records the decline, so the
                    chained effect does not still fire. */
                 rb_queue_take_pending_actions(g);
-                if (cur >= 0 && cur < RB_QUEUE_DEPTH)
+                if (cur >= 0 && cur < g->queue.n_entries)
                     g->queue.entries[cur].optional_cost_result = 0;
                 rb_resolver_clear_choice_state_and_resume(self);
                 return 0;

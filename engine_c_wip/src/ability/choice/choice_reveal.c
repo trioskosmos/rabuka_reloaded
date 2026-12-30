@@ -100,7 +100,7 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
 #endif
     int actor = choice_pending_seat(g, g->active);
     int cur = g->queue.cur;
-    int effect_started = (cur >= 0 && cur < RB_QUEUE_DEPTH)
+    int effect_started = (cur >= 0 && cur < g->queue.n_entries)
                             ? g->queue.entries[cur].effect_started : 0;
     int raw = selected ? atoi(selected) : -1;      /* ctx.indices[0], unmapped */
     const int *ans = answer_ids;

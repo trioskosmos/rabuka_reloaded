@@ -209,6 +209,21 @@ int rb_effect_vec_reserve(AbilityEffect ***arr, int *cap, int need) {
     return 1;
 }
 
+/* Grow the owned entry stack. Rust's AbilityQueue::entries is a Vec; new
+   slots are zeroed so rb_queue_entry_release is safe on every allocated slot. */
+int rb_queue_reserve_entries(RbAbilityQueue *q, int need) {
+    if (!q || need < 0) return 0;
+    if (need <= q->cap_entries) return 1;
+    int c = q->cap_entries > 0 ? q->cap_entries : 16;
+    while (c < need) c *= 2;
+    RbQueueEntry *p = (RbQueueEntry *)realloc(q->entries, (size_t)c * sizeof(*p));
+    if (!p) return 0;
+    memset(p + q->cap_entries, 0, (size_t)(c - q->cap_entries) * sizeof(*p));
+    q->entries = p;
+    q->cap_entries = c;
+    return 1;
+}
+
 void rb_queue_clear(RbAbilityQueue *q) {
     if (!q) return;
     rb_queue_uses_free(q);
@@ -218,11 +233,15 @@ void rb_queue_clear(RbAbilityQueue *q) {
        they point at, so rb_queue_entry_release only frees the pointer arrays.
        P2 step 9: choice_options / choice_reprompt_pending also live on the
        resolver and are freed by rb_resolver_state_free in the loop below. */
-    for (int i = 0; i < RB_QUEUE_DEPTH; i++) {
+    for (int i = 0; i < q->cap_entries; i++) {
         rb_queue_entry_release(&q->entries[i]);
     }
+    free(q->entries);
     rb_choice_free(&q->pending);
     memset(q, 0, sizeof(*q));
+    /* Keep at least one zeroed slot: several C-only paths read entries[0]
+       while n_entries == 0 (the old inline array always had slot 0). */
+    rb_queue_reserve_entries(q, 1);
     q->state = RB_QUEUE_IDLE;
     q->selected_heart_color = -1;
     /* 0 is a REAL entry index, so the "none" sentinel must be written after the
@@ -340,7 +359,7 @@ int rb_queue_len(const GameState *g) {
 int rb_queue_enqueue(GameState *g, int card_id, int ability_idx,
                      int ability_index, const char *player_id,
                      const char *card_no) {
-    if (!g || g->queue.n_entries >= RB_QUEUE_DEPTH) return -1;
+    if (!g || !rb_queue_reserve_entries(&g->queue, g->queue.n_entries + 1)) return -1;
     int idx = g->queue.n_entries;
     RbQueueEntry *e = &g->queue.entries[idx];
     rb_queue_entry_release(e);
@@ -487,7 +506,7 @@ void rb_queue_set_entry_trigger(GameState *g, int entry_index, const char *trigg
  * above: no translation unit references it, and rabuka.h is not this change's. */
 
 int rb_queue_make_entry(GameState *g, int card_id, int ability_idx) {
-    if (!g || g->queue.n_entries >= RB_QUEUE_DEPTH) return -1;
+    if (!g || !rb_queue_reserve_entries(&g->queue, g->queue.n_entries + 1)) return -1;
     return rb_queue_enqueue(g, card_id, ability_idx, ability_idx, "p1", NULL);
 }
 
@@ -669,7 +688,7 @@ void rb_queue_set_choice_route_raw(GameState *g, const char *raw) {
    passes the ability's master instead, because pause_for_choice's dummy has
    nothing to route and this one's `player_id` is read by the routing code. */
 static int queue_mint_dummy_entry(GameState *g, const char *player_id) {
-    if (!g || g->queue.n_entries >= RB_QUEUE_DEPTH) return 0;
+    if (!g || !rb_queue_reserve_entries(&g->queue, g->queue.n_entries + 1)) return 0;
     int idx = g->queue.n_entries;
     RbQueueEntry *e = &g->queue.entries[idx];
     rb_queue_entry_release(e);
@@ -1124,7 +1143,7 @@ void rb_queue_clear_completed(GameState *g) {
    against -- 3.1.2.1: a constant ability's master is the master of the card
    that has it -- and carries no standby to consume. */
 void rb_queue_push_constant_context(GameState *g, const char *player_id) {
-    if (!g || g->queue.n_entries >= RB_QUEUE_DEPTH) return;
+    if (!g || !rb_queue_reserve_entries(&g->queue, g->queue.n_entries + 1)) return;
     int idx = g->queue.n_entries;
     RbQueueEntry *e = &g->queue.entries[idx];
     rb_queue_entry_release(e);
@@ -1921,7 +1940,7 @@ int rb_owner_of_card(const GameState *g, int cid) {
    both; a seat-blind key resolves only the first and silently drops the
    other player's activation.
 
-   Capacity: the loop below runs at most RB_QUEUE_DEPTH (16) iterations, so
+   Capacity: the loop below runs at most n_entries iterations, so
    n_seen can never approach RB_DRAIN_SEEN_CAP. The overflow branch therefore
    ALLOWS the entry rather than refusing it — a memory bound must never be able
    to drop a first-time trigger.
@@ -2210,6 +2229,10 @@ int rb_drain_ability_queue(GameState *g) {
            leaving cost_paid false so conditional_on (Q343) sees no payment. */
         if (ab->cost && !e->cost_paid && !e->cost_waived && !rb_has_pending_choice(g))
             rb_pay_cost(g, actor, ab->cost);
+        /* The entry stack is an owned realloc-grown array: paying a cost can
+           enqueue watchers and move it. Re-derive by index before any further
+           `e->` access. */
+        if (i < g->queue.n_entries) e = &g->queue.entries[i];
 
         /* resolver.rs:1341-1344 `let cost_already_paid = gs.ability_queue
            .current_entry().is_some_and(|e| e.cost_paid);` -- Rust reads the
@@ -2388,7 +2411,11 @@ int rb_drain_ability_queue(GameState *g) {
                         e->card_id, rb_effect_action_str(ab->effect) ? rb_effect_action_str(ab->effect) : "-",
                         ab->effect->has_condition, (void *)ab->effect->condition,
                         rb_has_pending_choice(g));
-            rb_execute_effect_ex(g, actor, ab->effect, e->card_id);
+            int e_card_id = e->card_id;
+            rb_execute_effect_ex(g, actor, ab->effect, e_card_id);
+            /* rb_execute_effect_ex may enqueue watchers and realloc the entry
+               stack; re-derive `e` before reading it below. */
+            if (i < g->queue.n_entries) e = &g->queue.entries[i];
             /* queue.rs:144-162 -- after EACH resolved ability Rust clears the
                per-batch lists and, when appearances were in the batch, leaves
                only a `-1` marker so the post-loop scan still knows something

@@ -1837,8 +1837,8 @@ static void rb_build_ability_queue_entry(GameState *g, int card_id, int ability_
                                          const int *trigger_moved_cards, int n_moved,
                                          int triggering_member_id) {
     if (!g || card_id < 0) return;
+    if (!rb_queue_reserve_entries(&g->queue, g->queue.n_entries + 1)) return;
     int idx = g->queue.n_entries;
-    if (idx >= RB_QUEUE_DEPTH) return;
     RbQueueEntry *e = &g->queue.entries[idx];
     rb_queue_entry_release(e);
     e->card_id = card_id;
@@ -2785,7 +2785,6 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                    Rust's SmallVec push does. See rb_batch_key_record. */
                 rb_batch_key_record(g, key);
                 for (int rep = 0; rep < mult; rep++) {
-                    if (g->queue.n_entries >= RB_QUEUE_DEPTH) break;
                     if (rb_debug_enabled("RB_TRACE_PENDING"))
                         fprintf(stderr, "[QZ_ENQ] cid=%d ab=%d moved=%p n_moved=%d first=%d\n",
                                 cid, a, (const void *)moved_cards, n_moved,
@@ -3762,6 +3761,10 @@ static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aid
             g->queue.cur++;
             return 0;
         }
+        /* The queue's entry stack is realloc-grown; paying a cost can enqueue
+           watchers and move it. Re-derive `entry` before writing to it below. */
+        if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+            entry = &g->queue.entries[g->queue.cur];
         /* resolver.rs:1615-1617 -- `if handle_pending_choice(...) { return Ok(()) }`
            sits between pay_ability_cost and run_ability_effect. When the COST
            itself opened a prompt (a wait-cost member selection, an optional
@@ -3958,6 +3961,10 @@ static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aid
         }
         /* Single native AST body executor. */
         rb_execute_effect_ex(g, actor, ab->effect, cid);
+        /* Effect execution can enqueue watchers and realloc the entry stack;
+           re-derive `entry` before the writes below. */
+        if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+            entry = &g->queue.entries[g->queue.cur];
     }
 
     /* resolver.rs:1201-1233 — run_ability_effect's two exits, and they are NOT
@@ -4281,8 +4288,9 @@ int rb_process_player_abilities(GameState *g, int pl) {
         int pre_len = g->depth_first_cutoff ? (int)g->depth_first_cutoff
                                             : g->queue.n_entries;
         g->depth_first_cutoff = 0;
-        int avail[RB_QUEUE_DEPTH];
-        int n_avail = par_available_for(g, pl, pre_len, avail, RB_QUEUE_DEPTH);
+        RB_AUTO_HEAP_ARRAY(int, avail, pre_len);
+        if (!avail) break;
+        int n_avail = par_available_for(g, pl, pre_len, avail, pre_len);
         if (rb_ability_debug_enabled())
             fprintf(stderr, "[PCA_AVAIL] pl=%d pre_len=%d n_avail=%d state=%d\n",
                     pl, pre_len, n_avail, g->queue.state);
@@ -4764,12 +4772,9 @@ int rb_queue_trigger_abilities(GameState *g, int pl, const char *trigger) {
 static void rb_emit_auto_ability_choice(GameState *g, const char *player_id,
                                         const int *idxs, int n) {
     if (!g || !idxs || n < 2) return;
-    if (n > RB_MAX_AUTO_ABILITY_OPTIONS) n = RB_MAX_AUTO_ABILITY_OPTIONS;
-
-#ifndef RB_PROFILE_TIGHT
-    AutoAbilityOption opts[RB_MAX_AUTO_ABILITY_OPTIONS];
-    memset(opts, 0, sizeof opts);
-#endif
+    /* One option per live queue entry; no fixed cap. */
+    RB_AUTO_HEAP_ARRAY(AutoAbilityOption, opts, n);
+    if (!opts) return;
 
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_CHOICE_VAR(ch_heap);
@@ -4900,9 +4905,10 @@ int rb_queue_try_auto_order_prompt(GameState *g, int pl) {
        honour the same cutoff as rb_process_player_abilities_depth above. */
     int pre_len = g->depth_first_cutoff ? (int)g->depth_first_cutoff
                                         : g->queue.n_entries;
-    int avail[RB_QUEUE_DEPTH];
+    RB_AUTO_HEAP_ARRAY(int, avail, pre_len);
+    if (!avail) return 0;
     int n = 0;
-    for (int i = 0; i < pre_len && i < g->queue.n_entries && n < RB_QUEUE_DEPTH; i++) {
+    for (int i = 0; i < pre_len && i < g->queue.n_entries; i++) {
         const RbQueueEntry *e = &g->queue.entries[i];
         if (e->completed || e->effect_started) continue;
         if (e->is_dummy) continue;

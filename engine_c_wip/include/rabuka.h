@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
+#include <stdlib.h>
 #include "rb_features.h"
 #include "rb_effect_extras.h"
 #include "rb_condition_types.h"
@@ -1412,20 +1413,9 @@ typedef enum {
    with no card id (the `Option` is None), so `has_card_id` carries the
    discriminant and `card_id` is meaningless when `has_card_id` is 0.
 
-   The capacity is RB_MAX_AUTO_ABILITY_OPTIONS, exactly RB_QUEUE_DEPTH because
-   the list can never be longer than the queue it is built from (rule_9_5_3
-   pins their equality); that is why the emitter can bound it without a dynamic
-   allocation and why the answer path can index it directly. */
-#ifndef RB_QUEUE_DEPTH
-/* Capacity of the entry stack. Rust's AbilityQueue is a Vec (unbounded); this
-   is a C-only bound. MEASURED 2026-12-23 across the full suite (high-water
-   probe at every n_entries increment): max 8 live entries, in
-   condition_evaluation; the full-match runner peaked at 4. 16 was 2x the
-   measured maximum; 12 keeps 50% headroom and costs 4 x sizeof(RbQueueEntry)
-   less per GameState. */
-#define RB_QUEUE_DEPTH 12
-#endif
-#define RB_MAX_AUTO_ABILITY_OPTIONS RB_QUEUE_DEPTH
+   The option list is built from the queue's live entries, so its length is
+   bounded by g->queue.n_entries (Rust's Vec<AutoAbilityOption> has no fixed
+   cap). */
 #define RB_AUTO_ABILITY_NAME_SZ     48
 #define RB_AUTO_ABILITY_TEXT_SZ     192
 typedef struct {
@@ -2130,7 +2120,9 @@ typedef struct {
     int      actor;            /* player who must answer (0/1) */
     /* deferred effect continuation moved into RbResolverState.in_flight
        (rb_resolver_deferred_eff / rb_resolver_set_deferred_eff). */
-    RbQueueEntry entries[RB_QUEUE_DEPTH];
+    /* Owned growable entry stack (Rust AbilityQueue::entries: Vec; no cap). */
+    RbQueueEntry *entries;
+    int      cap_entries;
     int      n_entries;
     int      cur;              /* index of current entry being resolved */
     int      *use_keys;
@@ -2223,6 +2215,7 @@ typedef struct {
 void rb_queue_set_entry_trigger(struct GameState *g, int entry_index, const char *trigger,
                                 const int *moved_cards, int n_moved);
 void rb_queue_clear(RbAbilityQueue *q);
+int  rb_queue_reserve_entries(RbAbilityQueue *q, int need);
 /* Releases every owned resource of one queue entry and zeroes it (safe on a
    zeroed entry; idempotent after release). */
 void rb_queue_entry_release(RbQueueEntry *e);
@@ -4313,6 +4306,17 @@ static inline void rb_tight_cleanup_choice_free(void *var_addr) {
     RbChoice *name __attribute__((cleanup(rb_tight_cleanup_choice_free))) = \
         rb_choice_alloc_copy((src))
 #endif
+
+/* Zeroed, auto-freed scratch array for both host and tight profiles. Used where
+   a temporary list is sized by live GameState state (e.g. queue length). */
+static inline void rb_auto_cleanup_free_ptr(void *var_addr) {
+    void **pp = (void **)var_addr;
+    if (*pp) free(*pp);
+    *pp = NULL;
+}
+#define RB_AUTO_HEAP_ARRAY(TYPE, name, count_expr) \
+    TYPE *name __attribute__((cleanup(rb_auto_cleanup_free_ptr))) = \
+        (TYPE *)calloc(((size_t)(count_expr) > 0) ? (size_t)(count_expr) : 1, sizeof(TYPE))
 
 int rb_effect_filter_subset(const AbilityEffect *e, RbCardFilter *out);
 int rb_effect_filter_from_effect(const AbilityEffect *e, RbCardFilter *out);

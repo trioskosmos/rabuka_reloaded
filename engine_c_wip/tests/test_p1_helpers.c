@@ -333,6 +333,7 @@ static    TestGame tg;
 
     /* Stamp two entries the way rb_queue_enqueue does, plus the long form that
        Rust's build_ability_queue_entry normalises (abilities.rs:240-246). */
+    CHECK(rb_queue_reserve_entries(&tg.state.queue, 2), "queue entry storage grows");
     RbQueueEntry *e = &tg.state.queue.entries[0];
     memset(e, 0, sizeof(*e));
     e->card_id = 5;
@@ -692,6 +693,7 @@ static void test_queue_helpers(void)
     g.queue.n_entries = 0;
 
     CHECK(!rb_queue_has_resolver(&g), "idle queue has no resolver");
+    CHECK(rb_queue_reserve_entries(&g.queue, 1), "queue entry storage grows");
     g.queue.n_entries = 1;
     g.queue.state = RB_QUEUE_PAYING_COST;
     CHECK(!rb_queue_has_resolver(&g), "fresh entry has no resolver");
