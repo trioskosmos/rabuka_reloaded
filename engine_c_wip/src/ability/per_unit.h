@@ -46,8 +46,9 @@ int rb_draw_per_unit_matching_count(const GameState *g, int pl,
                                     const AbilityEffect *e,
                                     int last_discard_count);
 
-/* Distinct-cost aggregate (per_unit_aggregate == "distinct_cost"). */
-int rb_per_unit_distinct_cost(const GameState *g, int pl, const char *zone,
+/* Distinct-cost aggregate (per_unit_aggregate == "distinct_cost").
+   `zone` is an RbCoreZone code (or -1). */
+int rb_per_unit_distinct_cost(const GameState *g, int pl, int zone,
                               const RbCardFilter *filter, int host_card_id);
 
 /* Constant ModifyCost per-unit unit count (modifiers.rs:1194-1259): zone is

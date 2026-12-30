@@ -196,33 +196,27 @@ static int pu_filter_matches(const RbCardFilter *f, int cid) {
 
 /* ── Per-unit zone table and card pools ─────────────────────────────────── */
 
-/* util.rs::per_unit_zone — the ONE zone spelling table for every per-unit
-   clause. NULL means the clause names no zone this engine can count; the tally
-   caller then reads the count as 1 and the score-sum caller as 0. `枚` is the
-   hand unless the clause is restricted to member cards, in which case it is
-   the under-member zone. */
-static const char *pu_unit_zone(const char *per_unit_type, const char *card_type) {
-    if (!per_unit_type) return NULL;
-    if (!strcmp(per_unit_type, "stage") || !strcmp(per_unit_type, "member") ||
-        !strcmp(per_unit_type, "人") || !strcmp(per_unit_type, "members"))
-        return "stage";
-    if (!strcmp(per_unit_type, "hand") || !strcmp(per_unit_type, "card")) return "hand";
-    if (!strcmp(per_unit_type, "under_member") || !strcmp(per_unit_type, "下"))
-        return "under_member";
-    if (!strcmp(per_unit_type, "枚"))
+/* util.rs::per_unit_zone — the ONE generated zone spelling table for every
+   per-unit clause, returning RbCoreZone (never a second zone vocabulary).
+   -1 means the clause names no zone this engine can count; the tally caller
+   then reads the count as 1 and the score-sum caller as 0. `枚` is the only
+   contextual legacy spelling: the hand unless the clause is restricted to
+   member cards, in which case it is the under-member zone. */
+static int pu_unit_zone_code(const char *per_unit_type, const char *card_type) {
+    int z = rb_per_unit_zone_from_str(per_unit_type);
+    if (z >= 0) return z;
+    if (per_unit_type && !strcmp(per_unit_type, "枚"))
         return (card_type && !strcmp(card_type, "member_card"))
-                   ? "under_member" : "hand";
-    if (!strcmp(per_unit_type, "discard") || !strcmp(per_unit_type, "waitroom"))
-        return "discard";
-    if (!strcmp(per_unit_type, "revealed_cards")) return "revealed_cards";
-    if (!strcmp(per_unit_type, "live_card_zone") || !strcmp(per_unit_type, "live") ||
-        !strcmp(per_unit_type, "live_zone"))
-        return "live";
-    if (!strcmp(per_unit_type, "success_live_zone") ||
-        !strcmp(per_unit_type, "success_live_card_zone") ||
-        !strcmp(per_unit_type, "success"))
-        return "success";
-    return NULL;
+                   ? RB_CORE_ZONE_UNDER_MEMBER : RB_CORE_ZONE_HAND;
+    return -1;
+}
+
+/* Effect location / per_unit_location fields use the broader effect vocabulary
+   (rb_constant_per_unit_zone), so after the per-unit table try the engine-wide
+   legacy condition-zone decoder — still the ONE RbCoreZone enum. */
+static int pu_effect_zone_code(const char *zone, const char *card_type) {
+    int z = pu_unit_zone_code(zone, card_type);
+    return z >= 0 ? z : rb_cond_zone_from_str(zone);
 }
 
 /* util.rs under_member_cards: ONE member's under-cards when the host is known
@@ -245,13 +239,13 @@ int rb_under_member_zone_cards(const RbPlayer *P, int host_card_id, int *ids, in
 /* The cards a per-unit clause ranges over, in Rust's order and scoping. The
    wait/active state filter is STAGE-only. revealed_cards is owner-scoped to
    the target seat and drops unrecorded owners fail-closed. */
-static int per_unit_zone_cards(const GameState *g, int pl, const char *zone,
+static int per_unit_zone_cards(const GameState *g, int pl, int zone,
                                const char *state_filter, int host_card_id,
                                int *ids, int max) {
     const RbPlayer *P = &g->p[pl];
-    if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER))
+    if (zone == RB_CORE_ZONE_UNDER_MEMBER)
         return rb_under_member_zone_cards(P, host_card_id, ids, max);
-    if (rb_core_zone_is(zone, RB_CORE_ZONE_STAGE)) {
+    if (zone == RB_CORE_ZONE_STAGE) {
         int n = 0;
         for (int i = 0; i < RB_STAGE_SIZE && n < max; i++) {
             int cid = P->stage[i];
@@ -264,7 +258,7 @@ static int per_unit_zone_cards(const GameState *g, int pl, const char *zone,
         }
         return n;
     }
-    if (rb_core_zone_is(zone, RB_CORE_ZONE_REVEALED_CARDS)) {
+    if (zone == RB_CORE_ZONE_REVEALED_CARDS) {
         int n = 0;
         for (int i = 0; i < g->n_revealed && n < max; i++) {
             if (rb_revealed_owner_at(g, i) != pl) continue;
@@ -272,7 +266,16 @@ static int per_unit_zone_cards(const GameState *g, int pl, const char *zone,
         }
         return n;
     }
-    return rb_zone_cards(g, pl, zone, ids, max);
+    /* Rust zone_cards(ZoneId::EnergyDeck): the energy draw pile is a real
+       per-unit zone (PL!N-bp8-005-*). */
+    if (zone == RB_CORE_ZONE_ENERGY_DECK) {
+        int n = 0;
+        for (int i = 0; i < P->energy_deck.n && n < max; i++)
+            ids[n++] = P->energy_deck.cards[i];
+        return n;
+    }
+    const char *zstr = rb_core_zone_to_str(zone);
+    return zstr ? rb_zone_cards(g, pl, zstr, ids, max) : 0;
 }
 
 /* ── Filtered tally / heart colours / MemberWithEnergyUnder / score sum ─── */
@@ -351,8 +354,8 @@ int rb_per_unit_count_full(const GameState *g, int pl, const char *per_unit_type
     if (!strcmp(per_unit_type, "member_with_energy_under") ||
         !strcmp(per_unit_type, "energy_under_member"))
         return per_unit_member_with_energy_under(g, pl, filter);
-    const char *zone = pu_unit_zone(per_unit_type, filter ? filter->card_type : NULL);
-    if (!zone) return 1;
+    int zone = pu_unit_zone_code(per_unit_type, filter ? filter->card_type : NULL);
+    if (zone < 0) return 1;
     int ids[RB_MAX_ZONE];
     int n = per_unit_zone_cards(g, pl, zone, state_filter, host_card_id, ids, RB_MAX_ZONE);
     return per_unit_count_filtered_pool(ids, n, filter, heart_colors);
@@ -363,8 +366,8 @@ int rb_per_unit_count_full(const GameState *g, int pl, const char *per_unit_type
 static int per_unit_score_sum(const GameState *g, int pl, const char *per_unit_type,
                               const RbCardFilter *f, const char *state_filter,
                               int host_card_id) {
-    const char *zone = pu_unit_zone(per_unit_type, f ? f->card_type : NULL);
-    if (!zone) return 0;
+    int zone = pu_unit_zone_code(per_unit_type, f ? f->card_type : NULL);
+    if (zone < 0) return 0;
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
     RB_TIGHT_HEAP_ARRAY(int, kept, RB_MAX_ZONE);
@@ -388,7 +391,7 @@ static int per_unit_score_sum(const GameState *g, int pl, const char *per_unit_t
 
 /* util.rs::distinct_cost_units -- `per_unit_aggregate: "distinct_cost"` counts
    DISTINCT EFFECTIVE COSTS, not cards. */
-int rb_per_unit_distinct_cost(const GameState *g, int pl, const char *zone,
+int rb_per_unit_distinct_cost(const GameState *g, int pl, int zone,
                               const RbCardFilter *f, int host_card_id) {
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
@@ -402,8 +405,8 @@ int rb_per_unit_distinct_cost(const GameState *g, int pl, const char *zone,
 #endif
     int n = per_unit_zone_cards(g, pl, zone, NULL, host_card_id, ids, RB_MAX_ZONE);
     int m = rb_matching_ids(f, ids, n, kept, RB_MAX_ZONE);
-    RB_DEBUG_LOG("[PU_DC] pl=%d zone='%s' host=%d ct='%s' group='%s' n=%d m=%d\n",
-                 pl, zone ? zone : "-", host_card_id,
+    RB_DEBUG_LOG("[PU_DC] pl=%d zone=%d host=%d ct='%s' group='%s' n=%d m=%d\n",
+                 pl, zone, host_card_id,
                  (f && f->card_type[0]) ? f->card_type : "-",
                  (f && f->group[0]) ? f->group : "-", n, m);
     int n_seen = 0;
@@ -428,7 +431,8 @@ int rb_per_unit_distinct_cost(const GameState *g, int pl, const char *zone,
 
 int rb_constant_per_unit_units(const AbilityEffect *effect, const GameState *g, int pl,
                                int host_card_id) {
-    const char *zone = rb_constant_per_unit_zone(effect);
+    const char *zone_str = rb_constant_per_unit_zone(effect);
+    int zone = pu_effect_zone_code(zone_str, NULL);
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
     if (!f_heap) return 0;
@@ -537,9 +541,9 @@ int rb_constant_per_unit_units(const AbilityEffect *effect, const GameState *g, 
     } else if (aggregate && !strcmp(aggregate, "distinct_cost")) {
         per_count = rb_per_unit_distinct_cost(g, pl, zone, &f, host_card_id);
     } else if (aggregate && !strcmp(aggregate, "score")) {
-        per_count = per_unit_score_sum(g, pl, zone, &f, state, host_card_id);
+        per_count = per_unit_score_sum(g, pl, zone_str, &f, state, host_card_id);
     } else {
-        per_count = rb_per_unit_count_full(g, pl, zone, &f, NULL, state, host_card_id);
+        per_count = rb_per_unit_count_full(g, pl, zone_str, &f, NULL, state, host_card_id);
     }
 
     int per_unit_count = effect->per_unit_count > 0 ? effect->per_unit_count : 1;
@@ -623,9 +627,9 @@ int rb_resolve_per_unit_count(const GameState *g, int pl, const char *per_unit_t
        most recent cost step (GameModifiers::last_cost_energy_count). */
     if (!strcmp(per_unit_type, "つ"))
         return ((RbMods *)&g->mods)->last_cost_energy_count;
-    if (!strcmp(per_unit_type, "waitroom"))      per_unit_type = "discard";
-    else if (!strcmp(per_unit_type, "under"))    per_unit_type = "under_member";
-    else if (!strcmp(per_unit_type, "live"))     per_unit_type = "live_card_zone";
+    /* "waitroom" and "live" are already in the generated per-unit table;
+       "under" is the one legacy spelling that still needs normalising. */
+    if (!strcmp(per_unit_type, "under")) per_unit_type = "under_member";
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
     if (!f_heap) return 0;
@@ -670,40 +674,34 @@ int rb_resolve_discard_per_unit_count(const GameState *g, int last_discard_count
 
 /* score.rs per-unit zones. Returns -1 for an unknown zone so the caller can
    reproduce util.rs's `_ => return 1`. */
-static int pu_score_zone_cards(const RbPlayer *P, const char *zone, int *out, int max) {
-    if (!zone) return -1;
+static int pu_score_zone_cards(const RbPlayer *P, int zone, int *out, int max) {
     int n = 0;
-    if (rb_core_zone_is(zone, RB_CORE_ZONE_STAGE) || !strcmp(zone, "member") ||
-        !strcmp(zone, "人") || !strcmp(zone, "members")) {
+    switch (zone) {
+    case RB_CORE_ZONE_STAGE:
         for (int i = 0; i < RB_STAGE_SIZE && n < max; i++)
             if (P->stage[i] != RB_EMPTY_SLOT) out[n++] = P->stage[i];
         return n;
-    }
-    if (rb_core_zone_is(zone, RB_CORE_ZONE_HAND) || !strcmp(zone, "card")) {
+    case RB_CORE_ZONE_HAND:
         for (int i = 0; i < P->hand.n && n < max; i++) out[n++] = P->hand.cards[i];
         return n;
-    }
-    if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER) || !strcmp(zone, "下")) {
+    case RB_CORE_ZONE_UNDER_MEMBER:
         for (int s = 0; s < RB_STAGE_SIZE; s++)
             for (int i = 0; i < P->under_cards[s].n && n < max; i++)
                 out[n++] = P->under_cards[s].cards[i];
         return n;
-    }
-    if (rb_core_zone_is(zone, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(zone, RB_CORE_ZONE_WAITROOM)) {
+    case RB_CORE_ZONE_DISCARD:
+    case RB_CORE_ZONE_WAITROOM:
         for (int i = 0; i < P->discard.n && n < max; i++) out[n++] = P->discard.cards[i];
         return n;
-    }
-    if (rb_core_zone_is(zone, RB_CORE_ZONE_LIVE_CARD_ZONE) || !strcmp(zone, "live") ||
-        !strcmp(zone, "live_zone")) {
+    case RB_CORE_ZONE_LIVE_CARD_ZONE:
         for (int i = 0; i < P->live.n && n < max; i++) out[n++] = P->live.cards[i];
         return n;
-    }
-    if (!strcmp(zone, "success_live_zone") || !strcmp(zone, "success_live_card_zone") ||
-        !strcmp(zone, "success")) {
+    case RB_CORE_ZONE_SUCCESS_LIVE_ZONE:
         for (int i = 0; i < P->success.n && n < max; i++) out[n++] = P->success.cards[i];
         return n;
+    default:
+        return -1;
     }
-    return -1;
 }
 
 int rb_score_per_unit_count(const GameState *gs, int pl, const RbCardFilter *filter,
@@ -799,10 +797,11 @@ int rb_score_per_unit_count(const GameState *gs, int pl, const RbCardFilter *fil
 
     /* util.rs:2350-2357 — "枚" is under_member only when the filter already
        pins card_type to member_card, otherwise it counts hand cards. */
-    const char *eff_zone = zone;
+    const char *eff_zone_str = zone;
     if (zone && !strcmp(zone, "枚"))
-        eff_zone = (filter->card_type[0] && !strcmp(filter->card_type, "member_card"))
-                 ? "under_member" : "hand";
+        eff_zone_str = (filter->card_type[0] && !strcmp(filter->card_type, "member_card"))
+                     ? "under_member" : "hand";
+    int eff_zone = pu_effect_zone_code(eff_zone_str, filter->card_type);
 
     /* score.rs:151-153 -- revealed buffer through the same filter. */
     if (zone && rb_core_zone_is(zone, RB_CORE_ZONE_REVEALED_CARDS)) {
@@ -824,8 +823,9 @@ int rb_score_per_unit_count(const GameState *gs, int pl, const RbCardFilter *fil
     if (n < 0) return 1;
     if (n == 0) return 0;
 
-    /* util.rs:2404-2413 — the state filter only applies to stage cards. */
-    if (state_filter && eff_zone && !strcmp(eff_zone, "stage")) {
+    /* util.rs:2404-2413 — the state filter only applies to the literal stage
+       zone (preserve the pre-existing C gate for "member"/"人" aliases). */
+    if (state_filter && eff_zone_str && !strcmp(eff_zone_str, "stage")) {
         int kept = 0;
         for (int i = 0; i < n; i++) {
             const char *ori = rb_mods_get_orientation((RbMods *)&gs->mods, ids[i]);
@@ -920,8 +920,8 @@ int rb_dynamic_per_unit_units(const GameState *g, int pl, int host_cid,
         return r;
     }
 
-    const char *zone = pu_unit_zone(loc ? loc : put, card_type);
-    if (!zone) {
+    int zone = pu_unit_zone_code(loc ? loc : put, card_type);
+    if (zone < 0) {
 #ifdef RB_PROFILE_TIGHT
 #undef f
 #endif
@@ -931,7 +931,7 @@ int rb_dynamic_per_unit_units(const GameState *g, int pl, int host_cid,
     const RbPlayer *P = &g->p[pl];
     int ids[RB_MAX_ZONE];
     int n = 0;
-    if (rb_core_zone_is(zone, RB_CORE_ZONE_STAGE)) {
+    if (zone == RB_CORE_ZONE_STAGE) {
         for (int i = 0; i < RB_STAGE_SIZE; i++)
             if (P->stage[i] != RB_EMPTY_SLOT) ids[n++] = P->stage[i];
         if (state_filter && *state_filter) {
@@ -956,18 +956,18 @@ int rb_dynamic_per_unit_units(const GameState *g, int pl, int host_cid,
                 n = kept;
             }
         }
-    } else if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER)) {
+    } else if (zone == RB_CORE_ZONE_UNDER_MEMBER) {
         n = rb_under_member_zone_cards(P, host_cid, ids, RB_MAX_ZONE);
-    } else if (rb_core_zone_is(zone, RB_CORE_ZONE_DISCARD)) {
+    } else if (zone == RB_CORE_ZONE_DISCARD || zone == RB_CORE_ZONE_WAITROOM) {
         for (int i = 0; i < P->discard.n && n < RB_MAX_ZONE; i++)
             ids[n++] = P->discard.cards[i];
-    } else if (!strcmp(zone, "live")) {
+    } else if (zone == RB_CORE_ZONE_LIVE_CARD_ZONE) {
         for (int i = 0; i < P->live.n && n < RB_MAX_ZONE; i++)
             ids[n++] = P->live.cards[i];
-    } else if (!strcmp(zone, "success")) {
+    } else if (zone == RB_CORE_ZONE_SUCCESS_LIVE_ZONE) {
         for (int i = 0; i < P->success.n && n < RB_MAX_ZONE; i++)
             ids[n++] = P->success.cards[i];
-    } else if (rb_core_zone_is(zone, RB_CORE_ZONE_HAND)) {
+    } else if (zone == RB_CORE_ZONE_HAND) {
         for (int i = 0; i < P->hand.n && n < RB_MAX_ZONE; i++)
             ids[n++] = P->hand.cards[i];
     } else {
@@ -1061,7 +1061,7 @@ int rb_cost_per_unit_units(const GameState *g, int pl, const AbilityEffect *e,
        HOST-SCOPED under-member stack, filtered by the effect's filter. */
     const char *agg = rbe_per_unit_aggregate_str(e);
     if (agg && !strcmp(agg, "distinct_cost")) {
-        const char *zone = rb_constant_per_unit_zone(e);
+        int zone = pu_effect_zone_code(rb_constant_per_unit_zone(e), NULL);
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
         if (!f_heap) return 0;
@@ -1178,15 +1178,18 @@ int rb_gain_per_unit_multiplier(const GameState *g, int who,
 #undef pf
 #endif
     }
+    /* One zone vocabulary: decode once onto RbCoreZone instead of repeating
+       rb_core_zone_is string lookups at every branch. */
+    int z = rb_cond_zone_from_str(zone);
     /* per_unit.rs:845-858 `per_unit_zone`: "card" and "hand" are the HAND zone. */
-    if (zone && (!strcmp(zone, "card") || rb_core_zone_is(zone, RB_CORE_ZONE_HAND))) zone = "hand";
+    if (zone && !strcmp(zone, "card")) z = RB_CORE_ZONE_HAND;
     int matching = 0;
     int helper_units = -1;   /* >= 0: matching already went through the divisor */
     if (zone && !strcmp(zone, "paid_energy")) matching = g->mods.last_cost_energy_count;
     else if (zone && !strcmp(zone, "つ")) matching = g->p[who].energy_active;
-    else if (zone && !rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER) && !rb_core_zone_is(zone, RB_CORE_ZONE_DISCARD) &&
-             !rb_core_zone_is(zone, RB_CORE_ZONE_WAITROOM) && strcmp(zone, "waitroom_card") &&
-             !rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_DECK)) {
+    else if (zone && z != RB_CORE_ZONE_UNDER_MEMBER && z != RB_CORE_ZONE_DISCARD &&
+             z != RB_CORE_ZONE_WAITROOM && strcmp(zone, "waitroom_card") &&
+             z != RB_CORE_ZONE_ENERGY_DECK) {
         /* The generic zone tally is Rust resolve_per_unit_count with the FULL
            CardFilter, already ported as rb_constant_per_unit_units. The helper
            applies per_unit_count and the `max` cap itself. */

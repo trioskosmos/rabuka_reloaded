@@ -104,6 +104,31 @@ int rb_core_zone_from_str(const char *s) {
     return (int)rb_wire_lookup(s, rb_wire_core_zone_from_str, 37, -1);
 }
 
+/* rb_per_unit_zone_from_str: 18 wire names; miss -> -1 */
+static const RbWirePair rb_wire_per_unit_zone_from_str[] = {
+    { "card", RB_CORE_ZONE_HAND },
+    { "discard", RB_CORE_ZONE_WAITROOM },
+    { "energy_deck", RB_CORE_ZONE_ENERGY_DECK },
+    { "hand", RB_CORE_ZONE_HAND },
+    { "live", RB_CORE_ZONE_LIVE_CARD_ZONE },
+    { "live_card_zone", RB_CORE_ZONE_LIVE_CARD_ZONE },
+    { "live_zone", RB_CORE_ZONE_LIVE_CARD_ZONE },
+    { "member", RB_CORE_ZONE_STAGE },
+    { "members", RB_CORE_ZONE_STAGE },
+    { "revealed_cards", RB_CORE_ZONE_REVEALED_CARDS },
+    { "stage", RB_CORE_ZONE_STAGE },
+    { "success", RB_CORE_ZONE_SUCCESS_LIVE_ZONE },
+    { "success_live_card_zone", RB_CORE_ZONE_SUCCESS_LIVE_ZONE },
+    { "success_live_zone", RB_CORE_ZONE_SUCCESS_LIVE_ZONE },
+    { "under_member", RB_CORE_ZONE_UNDER_MEMBER },
+    { "waitroom", RB_CORE_ZONE_DISCARD },
+    { "下", RB_CORE_ZONE_UNDER_MEMBER },
+    { "人", RB_CORE_ZONE_STAGE },
+};
+int rb_per_unit_zone_from_str(const char *s) {
+    return (int)rb_wire_lookup(s, rb_wire_per_unit_zone_from_str, 18, -1);
+}
+
 /* rb_action_type_from_str: 76 wire names; miss -> -1 */
 static const RbWirePair rb_wire_action_type_from_str[] = {
     { "action_by", RB_ACTION_ACTION_BY },

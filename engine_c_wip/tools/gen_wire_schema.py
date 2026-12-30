@@ -27,6 +27,7 @@ RUST_ABILITY = REPO / "engine/src/ability/enums.rs"
 RUST_TYPES = REPO / "engine/src/core/types.rs"
 RUST_COND = REPO / "engine/src/core/card/condition.rs"
 RUST_UTIL = REPO / "engine/src/ability/util/utility.rs"
+RUST_PER_UNIT = REPO / "engine/src/ability/util/per_unit.rs"
 C_HEADER = EC / "include/rabuka.h"
 C_INTERNAL_HEADER = EC / "include/rabuka_internal.h"
 OUT = EC / "include/rb_wire_schema_gen.h"
@@ -60,6 +61,17 @@ C_COMPAT_ALIASES = {
     ],
     "rb_comparison_type_from_str": [
         ("energy", "RB_CCT_ENERGY"),
+    ],
+    # C-only per-unit zone spellings kept outside Rust's per_unit_zone table.
+    # They normalise onto the SAME RbCoreZone vocabulary, never a second enum.
+    "rb_per_unit_zone_from_str": [
+        ("人", "RB_CORE_ZONE_STAGE"),
+        ("下", "RB_CORE_ZONE_UNDER_MEMBER"),
+        ("waitroom", "RB_CORE_ZONE_DISCARD"),
+        ("revealed_cards", "RB_CORE_ZONE_REVEALED_CARDS"),
+        ("live", "RB_CORE_ZONE_LIVE_CARD_ZONE"),
+        ("live_zone", "RB_CORE_ZONE_LIVE_CARD_ZONE"),
+        ("success", "RB_CORE_ZONE_SUCCESS_LIVE_ZONE"),
     ],
 }
 
@@ -198,11 +210,26 @@ def parse_alias_match_arms(body, enum_name):
     return out
 
 
+def parse_per_unit_zone_arms(body):
+    """Parse `Some("a") | Some("b") => ZoneId::Variant.to_str()` arms."""
+    out = []
+    for line in body.splitlines():
+        line = re.sub(r"//.*$", "", line)
+        m = re.match(r'\s*((?:Some\("[^"]+"\)(?:\s*\|\s*Some\("[^"]+"\))*))\s*=>\s*'
+                     r'ZoneId::([A-Za-z_][A-Za-z0-9_]*)\.to_str\(\)', line)
+        if m:
+            variant = m.group(2)
+            for lit in re.findall(r'"([^"]+)"', m.group(1)):
+                out.append((lit, variant))
+    return out
+
+
 def build_families():
     ability = RUST_ABILITY.read_text(encoding="utf-8")
     types = RUST_TYPES.read_text(encoding="utf-8")
     cond = RUST_COND.read_text(encoding="utf-8")
     util = RUST_UTIL.read_text(encoding="utf-8")
+    per_unit = RUST_PER_UNIT.read_text(encoding="utf-8")
     c_decls = C_HEADER.read_text(encoding="utf-8") + C_INTERNAL_HEADER.read_text(encoding="utf-8")
     c_symbols = set(re.findall(r"\b(RB_[A-Z][A-Z0-9_]*)\b", c_decls))
 
@@ -282,6 +309,18 @@ def build_families():
     zone_pairs = parse_from_str_arms(extract_block(
         zone_impl, r"pub fn from_str\(s: &str\).*?\n    \}"))
     add("rb_core_zone_from_str", "ZoneId", "RB_CORE_ZONE_", zone_pairs, "-1")
+
+    # per_unit.rs::per_unit_zone is the ONE Rust per-unit zone decoder. Its
+    # ZoneId output maps onto the same RbCoreZone enum; C-only legacy per-unit
+    # spellings stay listed explicitly in C_COMPAT_ALIASES above.
+    pu_zone_body = extract_block(per_unit, r"fn per_unit_zone\(.*?\n\}")
+    pu_zone_pairs = parse_per_unit_zone_arms(pu_zone_body)
+    if len(pu_zone_pairs) != 11:
+        raise SystemExit("wire schema: Rust per_unit_zone changed: %r" % pu_zone_pairs)
+    add("rb_per_unit_zone_from_str", "ZoneId", "RB_CORE_ZONE_", pu_zone_pairs, "-1")
+    if families[-1][3]:
+        raise SystemExit("wire schema: Rust per_unit_zone ZoneId missing in C: %s"
+                         % families[-1][3])
 
     # Stage-area index decoders derive from ONE Rust-owned table,
     # core/types.rs::STAGE_AREA_WIRE, shared by Rust's stage_position_index and

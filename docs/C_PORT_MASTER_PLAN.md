@@ -249,6 +249,17 @@ Ranked clusters (see `DIVERGENCE_BURNDOWN_PLAN.md`):
   `rb_cond_zone_from_str`-backed `cannot_place_zone_eq`. Nine generated wire
   families / 159 names; `make regen-check` fails on Rust/C drift. Zero parity
   status/metric changes (`report_cmp3` vs `report_sc1`).
+- **Generated per-unit zone decoder (`report_pu2_can`):**
+  `rb_per_unit_zone_from_str` is generated from Rust
+  `ability/util/per_unit.rs::per_unit_zone` (+ explicit C-only legacy
+  spellings) and returns `RbCoreZone`, never a third zone enum. `per_unit.c`
+  deleted its ad-hoc `pu_unit_zone` string table and converted
+  `per_unit_zone_cards`, `per_unit_score_sum`, `rb_per_unit_distinct_cost`,
+  `pu_score_zone_cards`, `rb_dynamic_per_unit_units` and
+  `rb_gain_per_unit_multiplier` to typed zone codes (−21 `strcmp`, −15
+  `rb_core_zone_is` lookups). 9 generated wire families / 177 names; parity
+  status, metric totals and the 136-trace DIVERGED set are identical to
+  `report_cmp5`.
 - **Shallow arena roots (`01e9ce3e`):** `or_card_types` overrides in `look.c`
   and `move.c` now use `rb_effect_arena_borrow` (class-1 shallow root) instead
   of deep-cloning the immutable source tree.
@@ -297,7 +308,7 @@ C:/devkitPro/msys2/usr/bin/bash.exe -lc "cd /c/Users/trios/OneDrive/Documents/ra
 C:/devkitPro/msys2/usr/bin/bash.exe -lc "cd /c/Users/trios/OneDrive/Documents/rabuka_reloaded/engine_c_wip && RB_TEST_CACHE=/tmp/rb_test_cache RB_SOAK_TIMEOUT=120 bash tools/run_one_suite.sh tests/test_match_soak.c && RB_TEST_CACHE=/tmp/rb_test_cache RB_SOAK_TIMEOUT=120 bash tools/run_one_suite.sh tests/test_multi_match_soak.c"
 
 # Full trace parity (run ALONE; do not race the build/cache)
-py -3 engine_c_wip/tools/run_rust_trace_parity.py --skip-cargo --trace-dir C:/Users/trios/AppData/Local/Temp/rb_trace_parity/traces_p313 --limit 0 --out C:/Users/trios/AppData/Local/Temp/rb_trace_parity/report_NNN --threads 4
+py -3 engine_c_wip/tools/run_rust_trace_parity.py --skip-cargo --trace-dir C:/Users/trios/AppData/Local/Temp/rb_trace_parity/traces_cr1 --limit 0 --out C:/Users/trios/AppData/Local/Temp/rb_trace_parity/report_NNN --threads 4
 ```
 
 Compare `summary.json` status counts and all metric totals against the current

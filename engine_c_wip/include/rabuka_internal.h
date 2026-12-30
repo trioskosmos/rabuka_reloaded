@@ -362,6 +362,11 @@ int rb_zone_matches_source(RbCoreZone zone, const char *source);
    Returns -1 for NULL / unrecognised strings. Defined in ability/condition.c. */
 int rb_cond_zone_from_str(const char *loc);
 
+/* Rust-owned per-unit zone decoder (ability/util/per_unit.rs::per_unit_zone),
+   generated into rb_wire_schema_gen.h. Returns RbCoreZone or -1; C-only legacy
+   per-unit spellings are an explicit list in tools/gen_wire_schema.py. */
+int rb_per_unit_zone_from_str(const char *per_unit_type);
+
 /* ── modifiers.rs: record_card_appearance source conversion ──
      RbCoreZone -> the movement-side RbZone used by rb_record_card_appearance,
      the inverse of the table rb_get_card_appearance_source is read through.

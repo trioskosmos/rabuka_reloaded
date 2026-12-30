@@ -200,15 +200,24 @@ generated `rb_comparison_type_from_str` from Rust `ComparisonType::from_str`;
 generated wire families / 159 names; zero parity status/metric changes
 (`report_cmp3` vs `report_sc1`).
 
+**Landed (2026-12-30, `report_pu2_can`):** `rb_per_unit_zone_from_str` is
+generated from Rust `ability/util/per_unit.rs::per_unit_zone` with C-only
+legacy per-unit spellings in one explicit generator table, returning the same
+`RbCoreZone` vocabulary. `per_unit.c` deleted its ad-hoc `pu_unit_zone`
+string table and switched all six zone→pool dispatchers to typed zone codes
+(−21 `strcmp`, −15 `rb_core_zone_is` string lookups). Now 9 generated wire
+families / 177 names. Parity status, metric totals and the exact 136-trace
+DIVERGED set unchanged (`report_pu2_can` vs `report_cmp5`).
+
 **Outstanding schema work:**
 
 - Move `energy.rs` under-member→energy / empty_area special-case shapes to
   canonical parser output.
 - Decide legitimate use of legacy trigger position scan (corpus has no
   position words currently).
-- Migrate remaining typed `EffectFilter` payloads and emit a typed per-unit
-  descriptor so C stops re-deriving `per_unit_type` / `location` /
-  `per_unit_heart_colors` strings.
+- Emit a typed per-unit descriptor so C stops re-deriving `per_unit_type` /
+  `location` / `per_unit_heart_colors` strings (the zone half is now typed;
+  pseudo-zones and effect-filter strings remain).
 - Migrate C zones/actions/conditions/choices to typed enums where `strcmp`
   dispatch remains; keep strings at presentation boundaries only.
 
