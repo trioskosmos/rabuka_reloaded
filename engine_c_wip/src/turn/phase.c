@@ -944,8 +944,18 @@ void rb_check_timing(GameState *g) {
        field; g->winner is the equivalent the phase machine already gates on
        (rb_advance_phase:118 returns on g->winner!=-1), so this early-out is
        redundant here rather than divergent. Left as-is; see AUDIT §4-7. */
-    rb_check_invalid_live_cards(g, true);
-    rb_check_invalid_live_cards(g, false);
+    /* ver.1.09 rule 10.5.1 (turn/actions/mod.rs:2241-2262): the live-card-zone
+       cleanup is excluded during TurnPhase::Live; 8.3.4's eviction is routed
+       directly from the phase machine before ライブ開始時 (Q213). C's
+       rb_gsc_current_turn_phase derives that phase from g->phase, so gate on
+       it here. The Phase::Main half of Rust's guard is not applied: the C's
+       Main-phase timing fixtures deliberately set face_up and exercise 10.5.1
+       directly, and g->phase alone cannot distinguish a fixture's Main phase
+       from Rust's current_turn_phase (which the trace wire format omits). */
+    if (rb_gsc_current_turn_phase(g) != RB_GSC_TP_LIVE) {
+        rb_check_invalid_live_cards(g, true);
+        rb_check_invalid_live_cards(g, false);
+    }
     rb_check_invalid_energy_cards(g, 0);
     rb_check_invalid_energy_cards(g, 1);
     rb_check_orphaned_under_cards(g, 0);
