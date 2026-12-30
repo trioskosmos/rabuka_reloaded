@@ -475,7 +475,7 @@ impl<'a> ConditionContext<'a> {
         // PL!-pb2-040-L. Without this the clause degenerated to "some member is in
         // wait", which is a different set and made the reduction unconditional.
         if condition.get_activated_this_turn() == Some(true) {
-            let group_names = condition.get_group_names();
+            let group_names = self.group_names(condition);
             let n = self
                 .game_state
                 .cards_activated_this_turn
@@ -504,7 +504,7 @@ impl<'a> ConditionContext<'a> {
 
         let location = condition.get_location().unwrap_or("");
         let group_names_owned: Option<Vec<String>> =
-            condition.get_group_names().map(|g| g.to_vec()).or_else(|| {
+            self.group_names(condition).map(|g| g.to_vec()).or_else(|| {
                 if condition.get_group_reference() == Some("same_group_name") {
                     self.activating_card_id
                         .and_then(|cid| self.game_state.card_database.get_card(cid))
@@ -522,7 +522,7 @@ impl<'a> ConditionContext<'a> {
         // when position AND position_compare are both set, EACH named area
         // must hold a member matching the per-card filters (blade limit etc.).
         if let (Some(pos), Some(pos_cmp)) = (
-            condition.get_position().and_then(|p| p.get_position()),
+            self.position(condition).and_then(|p| p.get_position()),
             condition.get_position_compare(),
         ) {
             return player.is_some_and(|p| {
@@ -1363,7 +1363,7 @@ pub(crate) fn card_matches_count_filters(
             if id == -1 {
                 continue;
             }
-            if let Some(groups) = condition.get_group_names() {
+            if let Some(groups) = self.group_names(condition) {
                 if !groups.is_empty()
                     && !groups
                         .iter()
@@ -1406,7 +1406,7 @@ pub(crate) fn card_matches_count_filters(
             if id == -1 {
                 continue;
             }
-            if let Some(groups) = condition.get_group_names() {
+            if let Some(groups) = self.group_names(condition) {
                 if !groups.is_empty()
                     && !groups
                         .iter()
@@ -1499,14 +1499,14 @@ pub(crate) fn card_matches_count_filters(
                 let clean: String = rt.chars().filter(|&c| c != '_').collect();
                 let color = crate::card::parse_heart_color(&clean);
                 let card_db = &self.game_state.card_database;
-                let position = condition.get_position().and_then(|p| p.get_position());
+                let position = self.position(condition).and_then(|p| p.get_position());
                 return self.try_resolve_condition_player(target).map_or(0, |p| {
                     Self::heart_count_at_or_all(
                         p,
                         card_db,
                         color,
                         position,
-                        condition.get_group_names(),
+                        self.group_names(condition),
                     )
                 });
             }
@@ -1751,7 +1751,7 @@ pub(crate) fn card_matches_count_filters(
             };
             let mut filter = condition.filter_subset();
             filter.exclude_self = exclude_id;
-            let groups_vec = condition.get_group_names().map(|v| v.to_vec());
+            let groups_vec = self.group_names(condition).map(|v| v.to_vec());
             filter.groups = groups_vec.as_deref();
             let mut max_cost: u8 = 0;
             for id in util::zone_cards_occupied(player, location) {
@@ -1779,7 +1779,7 @@ pub(crate) fn card_matches_count_filters(
                 let card_db = &self.game_state.card_database;
                 let total: u8 = util::zone_cards_occupied(player, loc)
                     .filter(|&id| {
-                        if let Some(groups) = condition.get_group_names() {
+                        if let Some(groups) = self.group_names(condition) {
                             if !groups.is_empty()
                                 && !groups
                                     .iter()
@@ -1975,7 +1975,7 @@ pub(crate) fn card_matches_count_filters(
     }
 
     pub(crate) fn get_group_card_count(&self, condition: &Condition) -> u8 {
-        let group_filter = condition.get_group_names();
+        let group_filter = self.group_names(condition);
         let target = condition.get_target().unwrap_or("self");
         let player = self.try_resolve_condition_player(target);
         let group_name = group_filter.and_then(|g| g.first().map(|s| s.as_str()));
@@ -2061,7 +2061,7 @@ pub(crate) fn card_matches_count_filters(
         let location = condition.get_location().unwrap_or("");
         // Default to stage when location is empty but position is set
         // (e.g. "センターエリアにμ'sのメンバーがいる場合" → position=center, location is inferred as stage).
-        let location = if location.is_empty() && condition.get_position().is_some() {
+        let location = if location.is_empty() && self.position(condition).is_some() {
             "stage"
         } else {
             location

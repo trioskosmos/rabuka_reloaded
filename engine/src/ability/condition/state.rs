@@ -42,7 +42,7 @@ impl<'a> ConditionContext<'a> {
                         let Some(player) = self.try_resolve_condition_player(target) else {
                             return false;
                         };
-                        if let Some(groups) = condition.get_group_names() {
+                        if let Some(groups) = self.group_names(condition) {
                             if !groups.is_empty() {
                                 let card_db = &self.game_state.card_database;
                                 let debut_count_matching = player
@@ -97,7 +97,7 @@ impl<'a> ConditionContext<'a> {
                                     .current_entry()
                                     .and_then(|entry| entry.triggering_member_id)
                                     .or_else(|| {
-                                        condition.get_position().and_then(|pos| {
+                                        self.position(condition).and_then(|pos| {
                                             pos.get_position().and_then(|pos_str| {
                                                 let target =
                                                     condition.get_target().unwrap_or("self");
@@ -129,11 +129,10 @@ impl<'a> ConditionContext<'a> {
                                     // Positioned subject (「センターエリアにいる…メン
                                     // バー」): the member CURRENTLY at the named slot
                                     // must match the group filter and have moved.
-                                    let groups = nested_condition
-                                        .get_group_names()
+                                    let groups = self.group_names(nested_condition)
                                         .map(|g| g.to_vec())
                                         .or_else(|| {
-                                            condition.get_group_names().map(|g| g.to_vec())
+                                            self.group_names(condition).map(|g| g.to_vec())
                                         });
                                     let card_db = &self.game_state.card_database;
                                     let in_group = groups.as_ref().is_none_or(|g| {
@@ -154,7 +153,7 @@ impl<'a> ConditionContext<'a> {
                                         && moved
                                         && !(exclude_self
                                             && Some(card_id) == self.activating_card_id)
-                                } else if condition.get_position().is_some() {
+                                } else if self.position(condition).is_some() {
                                     // Position named but the slot is empty: nobody
                                     // currently satisfies 「<position>にいる」 — never
                                     // widen to a whole-stage scan (Special Color's
@@ -184,11 +183,10 @@ impl<'a> ConditionContext<'a> {
                                     // 「ほかのメンバーが…移動」: any OTHER stage
                                     // member (activating card excluded).
                                     let target = condition.get_target().unwrap_or("self");
-                                    let groups = nested_condition
-                                        .get_group_names()
+                                    let groups = self.group_names(nested_condition)
                                         .map(|g| g.to_vec())
                                         .or_else(|| {
-                                            condition.get_group_names().map(|g| g.to_vec())
+                                            self.group_names(condition).map(|g| g.to_vec())
                                         });
                                     let card_db = &self.game_state.card_database;
                                     self.try_resolve_condition_player(target)
@@ -213,11 +211,10 @@ impl<'a> ConditionContext<'a> {
                                     // Group restriction (「『Liella!』のメンバーが…移動し
                                     // ているかぎり」): only members matching the nested/
                                     // outer group filter count as satisfying the gate.
-                                    let groups = nested_condition
-                                        .get_group_names()
+                                    let groups = self.group_names(nested_condition)
                                         .map(|g| g.to_vec())
                                         .or_else(|| {
-                                            condition.get_group_names().map(|g| g.to_vec())
+                                            self.group_names(condition).map(|g| g.to_vec())
                                         });
                                     let card_db = &self.game_state.card_database;
                                     self.try_resolve_condition_player(target)
@@ -411,7 +408,7 @@ impl<'a> ConditionContext<'a> {
                 }
                 for &cid in &cards {
                     if let Some(card) = self.game_state.card_database.get_card(cid) {
-                        let group_ok = condition.get_group_names().is_none_or(|groups| {
+                        let group_ok = self.group_names(condition).is_none_or(|groups| {
                             groups.iter().any(|g| {
                                 crate::ability::util::card_matches_group_str(
                                     &self.game_state.card_database,
@@ -550,7 +547,7 @@ impl<'a> ConditionContext<'a> {
                         // Force self-branch for このメンバー self-state regardless of generic card_type.
                         false
                     } else {
-                        condition.get_group_names().is_some()
+                        self.group_names(condition).is_some()
                             || condition.get_card_type().is_some()
                             || condition.get_characters().is_some_and(|c| !c.is_empty())
                     };
@@ -585,7 +582,7 @@ impl<'a> ConditionContext<'a> {
                                 && self.card_matches_count_filters(
                                     cid,
                                     condition.get_card_type().map(|ct| ct.as_str()),
-                                    condition.get_group_names(),
+                                    self.group_names(condition),
                                     &[],
                                     condition.get_cost_limit(),
                                     condition.get_cost_limit_operator().map(|o| o.as_str()),
@@ -783,7 +780,7 @@ impl<'a> ConditionContext<'a> {
                 // Apply group filter to the transitioned card itself (e.g. a
                 // Niji member became wait — not just any wait while a group
                 // member stands around). Mirrors the cost filter above.
-                if let Some(groups) = condition.get_group_names() {
+                if let Some(groups) = self.group_names(condition) {
                     if !groups.is_empty() {
                         let card_db = &self.game_state.card_database;
                         let group_ok = groups.iter().any(|g| {
@@ -838,7 +835,7 @@ impl<'a> ConditionContext<'a> {
                     owned.extend(tp.energy_zone.cards.iter().copied());
                     owned.extend(tp.hand.cards.iter().copied());
                 }
-                let groups = condition.get_group_names();
+                let groups = self.group_names(condition);
                 let groups_nonempty = groups.is_some_and(|g| !g.is_empty());
                 for (source, cid, cfrom, cto) in &self.game_state.turn_state_changes {
                     if *cfrom != from_state || *cto != to_state {

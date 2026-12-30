@@ -588,89 +588,6 @@ impl AbilityResolver {
         }
     }
 
-    /// Merge effect-level group_names into conditions that need group
-    /// filtering: AppearanceCondition (group appeared check) and conditions
-    /// with distinct (name distinctness within group). Recurses into compound
-    /// sub-conditions with the same logic.
-    fn merge_group_names(cond: &mut Condition, group_names: Option<&[String]>) {
-        if Self::condition_node_needs_group_merge(cond, group_names) {
-            if let Some(gns) = group_names {
-                cond.set_group_names(gns.to_vec());
-            }
-        }
-        if let Some(ref mut sub_conds) = cond.get_conditions_mut() {
-            for sub in sub_conds.iter_mut() {
-                Self::merge_group_names(sub, group_names);
-            }
-        }
-    }
-
-    /// True when `merge_group_names` would write into this exact node.
-    fn condition_node_needs_group_merge(
-        cond: &Condition,
-        group_names: Option<&[String]>,
-    ) -> bool {
-        if group_names.is_none_or(|g| g.is_empty()) {
-            return false;
-        }
-        let needs_group = cond.condition_type()
-            == Some(crate::ability::enums::ConditionType::AppearanceCondition)
-            || cond.get_distinct().is_some_and(|d| d.is_distinct());
-        needs_group
-            && (cond.get_group_names().is_none()
-                || cond.get_group_names().is_some_and(|v| v.is_empty()))
-    }
-
-    /// Whether the activation-position overlay would write anything.
-    ///
-    /// The two overlay rules are separate: this one is top-level only, and
-    /// applies to both the activation-condition pre-check and the main
-    /// condition gate.
-    /// `pub(crate)` so the offer path in `game::game_setup` can apply the SAME rule when
-    /// it gates a 「…のみ起動できる」 ability. Duplicating this predicate there would let
-    /// the two paths drift and silently disagree about which abilities are legal.
-    pub(crate) fn condition_needs_position_overlay(cond: &Condition, effect: &AbilityEffect) -> bool {
-        // A position PAIR on one effect (「右サイドエリアか左サイドエリア」) is a
-        // filter on the effect's TARGETS, never a constraint on the activating
-        // card. Overlaying it onto an appearance condition made 千歌's own
-        // position decide whether her waitroom-debut wait resolved
-        // (PL!S-bp6-001: at centre nothing happened; at left the target-area
-        // filter was dropped instead). Single-position effects keep the overlay.
-        cond.get_position().is_none()
-            && cond.get_positions_characters().is_none()
-            && effect.position_compare_any().is_none()
-            && (effect.position_any().is_some() || effect.activation_position_any().is_some())
-    }
-
-    /// Whether evaluating `condition` requires a patched copy first.
-    ///
-    /// Mirrors the two overlay rules `can_activate_effect` applies — the
-    /// activation-position patch (top level only) and the group-names merge
-    /// (recursive) — exactly, so a `false` here means the copy would have been
-    /// value-identical to the original and the clone was pure waste. A
-    /// `Condition` is a recursive tree with a `Box<ConditionCommon>` per node,
-    /// so that clone is 10-30 allocations for a typical 3-level compound, paid
-    /// on every single ability resolution.
-    fn condition_needs_overlay(
-        cond: &Condition,
-        effect: &AbilityEffect,
-        group_names: Option<&[String]>,
-    ) -> bool {
-        if Self::condition_needs_position_overlay(cond, effect) {
-            return true;
-        }
-        fn any_needs_merge(cond: &Condition, group_names: Option<&[String]>) -> bool {
-            if AbilityResolver::condition_node_needs_group_merge(cond, group_names) {
-                return true;
-            }
-            if let Some(sub_conds) = cond.get_conditions() {
-                return sub_conds.iter().any(|s| any_needs_merge(s, group_names));
-            }
-            false
-        }
-        any_needs_merge(cond, group_names)
-    }
-
     pub fn can_activate_effect(&self, gs: &mut GameState, effect: &AbilityEffect) -> bool {
         log::trace!(
             "[EFFECT] activation check: source={:?} action={} has_condition={}",
@@ -678,7 +595,7 @@ impl AbilityResolver {
             effect.action,
             effect.condition.is_some()
         );
-        let ctx = super::condition::ConditionContext::with_moved_selected_names(
+        let base_ctx = super::condition::ConditionContext::with_moved_selected_names(
             gs,
             &self.selection.moved_cards,
             &self.selection.cards,
@@ -692,46 +609,18 @@ impl AbilityResolver {
         // branch below must not re-enter as if the cost were still owed.
         let cost_already_paid = gs.ability_queue.current_cost_settled();
 
-        let mut activation_condition_passed = true;
         if !cost_already_paid {
             if let Some(activation_condition) = effect.activation_condition_parsed_any() {
-                // Same deal as the main condition gate below: the clone is
-                // only needed if the position patch would actually write.
-                let result = if Self::condition_needs_position_overlay(activation_condition, effect) {
-                    let mut merged_cond = crate::Arc::new(activation_condition.clone());
-                    // Merge the effect's position info into the condition so it's checked.
-                    let merged_cond = crate::Arc::make_mut(&mut merged_cond);
-                    if let Some(pos) = effect.position_any() {
-                        merged_cond.set_position(pos.clone());
-                    } else if let Some(act_pos) = effect.activation_position_any() {
-                        merged_cond.set_activation_position(act_pos.to_string());
-                    }
-                    #[cfg(not(feature = "no_std"))]
-                    let snapshot = crate::ability::log::buffer_len();
-                    let passed = ctx.evaluate_condition(merged_cond);
-                    // On success: drain pre-check verdicts (condition will be re-evaluated
-                    // during effect execution, avoiding duplicates).
-                    // On failure: keep verdicts (they're the only info for the failure path).
-                    #[cfg(not(feature = "no_std"))]
-                    if passed {
-                        crate::ability::log::drain_verdicts_since(snapshot);
-                    }
-                    passed
-                } else {
-                    ctx.evaluate_condition(activation_condition)
-                };
+                let ctx = base_ctx.with_effect_context(activation_condition, effect);
                 // Fall through to the main condition gate as well — abilities with
                 // BOTH a parenthetical activation-position restriction and a real
                 // condition (e.g. 「このターン、このメンバーがエリアを移動している場合」)
-                // must satisfy both. Early-returning here skipped the has_moved
-                // gate entirely and granted resources unconditionally.
-                if !result {
+                // must satisfy both.
+                if !ctx.evaluate_condition(activation_condition) {
                     return false;
                 }
-                activation_condition_passed = true;
             }
         }
-        let _ = activation_condition_passed;
         if let Some(ref condition) = effect.condition {
             if effect.action == crate::ability::enums::ActionType::ConditionalAlternative {
                 // skip — condition is a branch selector, not a gate
@@ -742,41 +631,8 @@ impl AbilityResolver {
                     log::debug!("[CONDITION] source={:?} action={} passed={} verdict=cached type={:?}", self.session.activating_card_id, effect.action, cached, condition.condition_type());
                     return cached;
                 }
-                // The code below used to deep-clone the condition on EVERY
-                // resolution just so it could patch two things into the copy:
-                // an activation position, and merged group names. A
-                // `Condition` is a recursive tree with a `Box<ConditionCommon>`
-                // per node, so that clone is 10-30 allocations for a typical
-                // 3-level compound — paid even when nothing needed patching,
-                // which is the overwhelmingly common case. Ask first instead.
-                let gns = effect.group_names_any().map(|v| v.as_slice());
-                let passed = if Self::condition_needs_overlay(condition, effect, gns) {
-                    let mut cond = condition.clone();
-                    let cond = crate::Arc::make_mut(&mut cond);
-                    if cond.get_position().is_none()
-                        && cond.get_positions_characters().is_none()
-                    {
-                        if let Some(pos) = effect.position_any() {
-                            cond.set_position(pos.clone());
-                        } else if let Some(act_pos) = effect.activation_position_any() {
-                            cond.set_activation_position(act_pos.to_string());
-                        }
-                    }
-                    Self::merge_group_names(cond, gns);
-                    let cond = &*cond;
-                    #[cfg(not(feature = "no_std"))]
-                    let cond_snapshot = crate::ability::log::buffer_len();
-                    let passed = ctx.evaluate_condition(cond);
-                    // On success: drain (will be re-evaluated during execution).
-                    // On failure: keep verdicts.
-                    #[cfg(not(feature = "no_std"))]
-                    if passed {
-                        crate::ability::log::drain_verdicts_since(cond_snapshot);
-                    }
-                    passed
-                } else {
-                    ctx.evaluate_condition(condition)
-                };
+                let ctx = base_ctx.with_effect_context(condition, effect);
+                let passed = ctx.evaluate_condition(condition);
                 // Cache the result if the condition asks for it
                 self.store_condition_verdict(gs, condition, passed);
                 // Performance review: log every ability that reached
@@ -838,20 +694,11 @@ impl AbilityResolver {
             }
         }
         // Q240: Standalone activation_position check for effects with no condition.
-        // When an effect has activation_position but no condition field, the merge
-        // paths above never fire. Check the position directly here.
         if effect.condition.is_none() {
             if let Some(ref act_pos) = effect.activation_position_any() {
                 let card_id = gs.activating_card;
                 let passes = gs.try_resolve_target_player("self").is_some_and(|player| {
-                    act_pos.split(',').any(|p| {
-                        let Some(idx) = crate::ability::util::stage_position_index(p) else {
-                            return false;
-                        };
-                        idx < player.stage.stage.len()
-                            && card_id.is_some()
-                            && player.stage.stage[idx] == card_id.unwrap()
-                    })
+                    super::condition::activation_position_gate_holds(player, card_id, act_pos)
                 });
                 if !passes {
                     log::debug!(

@@ -211,8 +211,7 @@ impl<'a> ConditionContext<'a> {
         let moved_source = self.apply_moved_owner_gate(condition, moved_source);
         // Determine destination zone for zone-transition filtering.
         let dest_zone: Option<String> = Self::moved_dest_zone(condition);
-        let moved_group_name = condition
-            .get_group_names()
+        let moved_group_name = self.group_names(condition)
             .and_then(|g| g.first().map(|s| s.as_str()));
         // 「〜に置かれる」 placement-only zone (full rationale in
         // `placement_only_zone_of`).
@@ -761,7 +760,7 @@ impl<'a> ConditionContext<'a> {
             {
                 return false;
             }
-            if let Some(groups) = condition.get_group_names() {
+            if let Some(groups) = self.group_names(condition) {
                 if !groups.is_empty()
                     && !groups.iter().any(|g| {
                         crate::ability::util::card_matches_group_str(
@@ -774,7 +773,7 @@ impl<'a> ConditionContext<'a> {
                     return false;
                 }
             }
-            if let Some(req_pos) = condition.get_position().and_then(|p| p.get_position()) {
+            if let Some(req_pos) = self.position(condition).and_then(|p| p.get_position()) {
                 let check_pos = if is_from {
                     event.old_position
                 } else {
@@ -889,7 +888,7 @@ impl<'a> ConditionContext<'a> {
                             .find(|(arr, _)| self.game_state.activating_card == Some(*arr))
                         {
                             let count_ok = replaced.len() >= min2 as usize;
-                            let group_ok = match condition.get_group_names() {
+                            let group_ok = match self.group_names(condition) {
                                 Some(groups) if !groups.is_empty() => {
                                     replaced.iter().all(|&r| {
                                         groups.iter().any(|g| {
@@ -977,7 +976,7 @@ impl<'a> ConditionContext<'a> {
                 // Self is arriving: group/cost describe the replaced member
                 Some(replaced_id)
             };
-            if let Some(groups) = condition.get_group_names() {
+            if let Some(groups) = self.group_names(condition) {
                 if !groups.is_empty() {
                     if let Some(check_card) = check_id_for_group {
                         let group_ok = groups.iter().any(|g| {
@@ -1224,7 +1223,7 @@ impl<'a> ConditionContext<'a> {
                 // check — a move INTO center must not arm a move-OUT of center
                 // condition (PL!SP-pb2-011). Without a position filter the
                 // fallback keeps its full role.
-                let fallback_can_judge = condition.get_position().is_none()
+                let fallback_can_judge = self.position(condition).is_none()
                     && condition.get_area_direction().is_none();
                 let tm_match = if !pce_match && self.activating_card_id.is_some() && fallback_can_judge {
                     // Cross-player watcher entries (「対戦相手のカードの効果でも
@@ -1539,7 +1538,7 @@ impl<'a> ConditionContext<'a> {
     ) -> bool {
         let gs = self.game_state;
         let exclude_self = condition.get_exclude_self().unwrap_or(false);
-        let groups = condition.get_group_names().map(|g| g.to_vec());
+        let groups = self.group_names(condition).map(|g| g.to_vec());
         let card_db = &gs.card_database;
         let in_group = |cid: i16| {
             groups.as_ref().is_none_or(|g| {
@@ -1558,8 +1557,7 @@ impl<'a> ConditionContext<'a> {
                 })
             });
         }
-        if let Some(idx) = condition
-            .get_position()
+        if let Some(idx) = self.position(condition)
             .and_then(|p| p.get_position())
             .and_then(crate::ability::util::stage_position_index)
         {

@@ -27,7 +27,7 @@ impl<'a> ConditionContext<'a> {
             && ZoneId::from_str(g_location) == Some(ZoneId::Stage)
         {
             let card_db = &self.game_state.card_database;
-            let groups = condition.get_group_names().unwrap_or(&[]);
+            let groups = self.group_names(condition).unwrap_or(&[]);
             let card_type = condition.get_card_type().map(|ct| ct.as_str());
             let excluded = condition.get_exclude_characters().unwrap_or(&[]);
             let result = g_player.is_some_and(|gp| gp.stage.stage.iter().all(|&card_id| {
@@ -76,8 +76,7 @@ impl<'a> ConditionContext<'a> {
         if !hc.is_empty() {
             let target = condition.get_target().unwrap_or("self");
             let player = self.try_resolve_condition_player(target);
-            let group_name = condition
-                .get_group_names()
+            let group_name = self.group_names(condition)
                 .and_then(|gn| gn.first().map(|s| s.as_str()));
             let location = condition.get_location().unwrap_or("");
             let source_cards: Vec<i16> = match ZoneId::from_str(location) {
@@ -108,7 +107,7 @@ impl<'a> ConditionContext<'a> {
             return present >= required_colors.len();
         }
         // When multiple group_names are specified, check EACH group has at least `count` members
-        if let Some(groups) = condition.get_group_names() {
+        if let Some(groups) = self.group_names(condition) {
             if groups.len() > 1 && condition.get_aggregate() != Some("total") {
                 let target_count = condition.get_count().unwrap_or(1);
                 let ct = condition.get_card_type().map(|ct| ct.as_str());
@@ -139,7 +138,7 @@ impl<'a> ConditionContext<'a> {
         }
         if condition.get_temporal() == Some("this_turn")
             && condition.get_self_target().unwrap_or(false)
-            && condition.get_group_names().is_some_and(|g| !g.is_empty())
+            && self.group_names(condition).is_some_and(|g| !g.is_empty())
             && condition.get_card_type().map(|ct| ct.as_str()) == Some("member_card")
         {
             if let Some(activating_card_id) = self.activating_card_id {
@@ -148,7 +147,7 @@ impl<'a> ConditionContext<'a> {
                     return false;
                 };
                 let card_db = &self.game_state.card_database;
-                let groups = condition.get_group_names().unwrap();
+                let groups = self.group_names(condition).unwrap();
                 return self.game_state.turn_area_movements().any(|m| {
                     m.moved_card_id == activating_card_id
                         && m.effect_only
@@ -182,9 +181,9 @@ impl<'a> ConditionContext<'a> {
                 return false;
             };
             let card_db = &self.game_state.card_database;
-            let groups = condition.get_group_names().unwrap_or(&[]);
+            let groups = self.group_names(condition).unwrap_or(&[]);
             let ct = condition.get_card_type().map(|c| c.as_str());
-            let pos = condition.get_position().and_then(|p| p.get_position());
+            let pos = self.position(condition).and_then(|p| p.get_position());
             let blade_op = condition
                 .get_blade_limit_operator()
                 .map(|o| o.as_str())
@@ -247,7 +246,7 @@ impl<'a> ConditionContext<'a> {
                 return false;
             };
             let card_db = &self.game_state.card_database;
-            let groups = condition.get_group_names().unwrap_or(&[]);
+            let groups = self.group_names(condition).unwrap_or(&[]);
             let ct = condition.get_card_type().map(|c| c.as_str());
             let distinct_names = condition
                 .get_distinct()

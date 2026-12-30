@@ -14,7 +14,7 @@ use crate::ability::log::push_cond_verdict;
 use crate::core::constants::CountCast;
 #[cfg(feature = "serde_support")]
 use crate::card::CardState;
-use crate::card::Condition;
+use crate::card::{Condition, PositionInfo};
 use crate::game_state::Phase;
 // `String` is used by ungated describe helpers, so it is imported for every
 // `no_std` target. `ToString`/`Vec` here are only reached from the serde-gated
@@ -39,6 +39,24 @@ pub(crate) fn stage_has_any_member(player: &crate::player::Player) -> bool {
     player.stage.stage.iter().any(|&id| id != -1)
 }
 
+/// One definition of the 「{{center.png|センター}}」 activation-position gate:
+/// is `activating_card_id` sitting in one of the comma-separated slots on
+/// `player`'s stage? Used both by the condition gate and by the standalone
+/// effect-level check (effects with `activation_position` but no condition).
+pub(crate) fn activation_position_gate_holds(
+    player: &crate::player::Player,
+    activating_card_id: Option<i16>,
+    act_pos: &str,
+) -> bool {
+    act_pos.split(',').any(|p| {
+        let Some(idx) = crate::ability::util::stage_position_index(p) else {
+            return false;
+        };
+        idx < player.stage.stage.len()
+            && activating_card_id.is_some_and(|cid| player.stage.stage[idx] == cid)
+    })
+}
+
 /// Whether a condition's `source` marker means "the cards in question are the
 /// ones the preceding effect just moved", rather than naming a zone.
 ///
@@ -52,6 +70,30 @@ pub(crate) fn stage_has_any_member(player: &crate::player::Player) -> bool {
 /// narrow check there is left alone.
 pub(crate) fn is_moved_source(source: &str) -> bool {
     source == "preceding_moved" || source == "previous_moved_cards"
+}
+
+/// Effect-owned context that a condition needs to evaluate, supplied by the
+/// executor instead of deep-cloning and patching the `Condition` tree.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ConditionEffectContext<'a> {
+    pub position: Option<&'a PositionInfo>,
+    pub activation_position: Option<&'a str>,
+    pub group_names: Option<&'a [String]>,
+    /// When the effect carries a position comparison, it must not be overlaid
+    /// onto the condition (that comparison is a target filter, not a gate on
+    /// the activating card).
+    pub position_compare: bool,
+}
+
+impl<'a> ConditionEffectContext<'a> {
+    pub fn from_effect(effect: &'a crate::card::AbilityEffect) -> Self {
+        Self {
+            position: effect.position_any(),
+            activation_position: effect.activation_position_any(),
+            group_names: effect.group_names_any().map(|v| v.as_slice()),
+            position_compare: effect.position_compare_any().is_some(),
+        }
+    }
 }
 
 /// Read-only context for evaluating ability conditions.
@@ -73,6 +115,83 @@ pub struct ConditionContext<'a> {
     /// Used by `recalculate_constants` so constant abilities with phase
     /// restrictions (e.g. "during active phase") are always tracked.
     pub skip_phase_gate: bool,
+    /// Effect-owned context for the condition being evaluated.
+    pub(crate) effect_context: Option<ConditionEffectContext<'a>>,
+    /// Identity of the root condition; only the root receives the position
+    /// overlay (sub-conditions were never patched in the cloned-tree form).
+    /// Never dereferenced — only compared with `core::ptr::eq`.
+    pub(crate) overlay_root: Option<*const Condition>,
+}
+
+impl<'a> ConditionContext<'a> {
+    /// Attach the executing effect's context to this evaluation. The position
+    /// overlay applies to `root` only; group names merge recursively.
+    pub fn with_effect_context(
+        &self,
+        root: &Condition,
+        effect: &'a crate::card::AbilityEffect,
+    ) -> Self {
+        Self {
+            effect_context: Some(ConditionEffectContext::from_effect(effect)),
+            overlay_root: Some(root as *const Condition),
+            ..*self
+        }
+    }
+
+    fn root_overlay(&self, condition: &Condition) -> Option<ConditionEffectContext<'a>> {
+        self.effect_context.filter(|ctx| {
+            !ctx.position_compare
+                && self
+                    .overlay_root
+                    .is_some_and(|root| core::ptr::eq(root, condition))
+        })
+    }
+
+    /// Effective position for `condition`: its own position, or the effect's
+    /// position overlaid on an unpositioned root condition.
+    pub fn position<'c>(&'c self, condition: &'c Condition) -> Option<&'c PositionInfo> {
+        if let Some(pos) = condition.get_position() {
+            return Some(pos);
+        }
+        if condition.get_positions_characters().is_some() {
+            return None;
+        }
+        self.root_overlay(condition).and_then(|ctx| ctx.position)
+    }
+
+    /// Effective activation-position gate for `condition`.
+    pub fn activation_position<'c>(&'c self, condition: &'c Condition) -> Option<&'c str> {
+        if let Some(pos) = condition.get_activation_position() {
+            return Some(pos);
+        }
+        if condition.get_position().is_some() || condition.get_positions_characters().is_some() {
+            return None;
+        }
+        self.root_overlay(condition).and_then(|ctx| {
+            if ctx.position.is_some() {
+                None
+            } else {
+                ctx.activation_position
+            }
+        })
+    }
+
+    /// Effective group names for `condition`: its own names, or the effect's
+    /// names merged into nodes that filter by appearance or distinctness.
+    pub fn group_names<'c>(&'c self, condition: &'c Condition) -> Option<&'c [String]> {
+        let own = condition.get_group_names().filter(|g| !g.is_empty());
+        if own.is_some() {
+            return own;
+        }
+        let needs_merge =
+            condition.condition_type() == Some(crate::ability::enums::ConditionType::AppearanceCondition)
+                || condition.get_distinct().is_some_and(|d| d.is_distinct());
+        if needs_merge {
+            self.effect_context.and_then(|ctx| ctx.group_names)
+        } else {
+            None
+        }
+    }
 }
 
 impl<'a> ConditionContext<'a> {
@@ -119,6 +238,8 @@ impl<'a> ConditionContext<'a> {
             position_change_occurred: game_state.position_change_occurred_this_turn,
             self_player,
             skip_phase_gate: false,
+            effect_context: None,
+            overlay_root: None,
         }
     }
 
@@ -289,9 +410,9 @@ impl<'a> ConditionContext<'a> {
         }
         if Self::is_both_condition(condition) {
             self.evaluate_both_condition(condition)
-        } else if Self::is_highest_cost_on_stage(condition) {
+        } else         if self.is_highest_cost_on_stage(condition) {
             self.evaluate_highest_cost_on_stage_condition(condition)
-        } else if Self::is_all_cost_comparison(condition) {
+        } else if self.is_all_cost_comparison(condition) {
             self.evaluate_all_cost_comparison_condition(condition)
         } else {
             self.evaluate_comparison_condition(condition)
@@ -306,8 +427,8 @@ impl<'a> ConditionContext<'a> {
     /// highest_cost_on_stage_condition: position set, no count, no
     /// position_compare, and NO comparison_target (a set comparison_target,
     /// e.g. "opponent", means cross-player comparison instead).
-    fn is_highest_cost_on_stage(condition: &Condition) -> bool {
-        condition.get_position().is_some()
+    fn is_highest_cost_on_stage(&self, condition: &Condition) -> bool {
+        self.position(condition).is_some()
             && condition.get_count().is_none()
             && condition.get_position_compare().is_none()
             && condition.get_comparison_target().is_none()
@@ -315,9 +436,9 @@ impl<'a> ConditionContext<'a> {
 
     /// all_cost_comparison_condition: cost comparison, no position/count/values,
     /// comparison_target is either None or Self_, AND all=true.
-    fn is_all_cost_comparison(condition: &Condition) -> bool {
+    fn is_all_cost_comparison(&self, condition: &Condition) -> bool {
         condition.get_comparison_type() == Some("cost")
-            && condition.get_position().is_none()
+            && self.position(condition).is_none()
             && condition.get_count().is_none()
             && condition.get_values().is_none()
             && (condition.get_comparison_target().is_none()
@@ -426,7 +547,7 @@ impl<'a> ConditionContext<'a> {
                 overrides.remove(&cid);
             }
         }
-        let groups = condition.get_group_names();
+        let groups = self.group_names(condition);
         let mut members = 0usize;
         let mut has_color = false;
         for &id in player.stage.stage.iter() {
@@ -605,21 +726,15 @@ impl<'a> ConditionContext<'a> {
         // `target`: the activating card is by definition on the activating player's
         // stage, so a condition with `target: "opponent"` would otherwise test the
         // activating card against the opponent's slots and always fail.
-        if let Some(act_pos) = condition.get_activation_position() {
+        if let Some(act_pos) = self.activation_position(condition) {
             let passes = self
                 .try_resolve_condition_player("self")
                 .is_some_and(|player| {
-                    act_pos.split(',').any(|p| {
-                        let Some(idx) =
-                            crate::ability::util::stage_position_index(p)
-                        else {
-                            return false;
-                        };
-                        idx < player.stage.stage.len()
-                            && self
-                                .activating_card_id
-                                .is_some_and(|cid| player.stage.stage[idx] == cid)
-                    })
+                    activation_position_gate_holds(
+                        player,
+                        self.activating_card_id,
+                        act_pos,
+                    )
                 });
             if !passes {
                 return false;
@@ -798,7 +913,7 @@ impl<'a> ConditionContext<'a> {
         let Some(player) = self.try_resolve_condition_player(target) else {
             return false;
         };
-        let groups = condition.get_group_names().unwrap_or(&[]);
+        let groups = self.group_names(condition).unwrap_or(&[]);
         let card_db = &self.game_state.card_database;
         let members: Vec<i16> = player
             .stage

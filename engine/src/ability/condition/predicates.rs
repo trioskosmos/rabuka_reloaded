@@ -133,7 +133,7 @@ impl<'a> ConditionContext<'a> {
         card_id: i16,
     ) -> bool {
         let card_db = &self.game_state.card_database;
-        if let Some(groups) = condition.get_group_names() {
+        if let Some(groups) = self.group_names(condition) {
             if !groups.is_empty()
                 && !groups.iter().any(|g| {
                     crate::ability::util::card_matches_group_str(card_db, card_id, Some(g))

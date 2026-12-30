@@ -225,7 +225,7 @@ impl<'a> ConditionContext<'a> {
 
         // A group qualifier describes the member that was replaced, so a
         // condition with no observed replacement cannot satisfy it.
-        if let Some(groups) = condition.get_group_names().filter(|g| !g.is_empty()) {
+        if let Some(groups) = self.group_names(condition).filter(|g| !g.is_empty()) {
             let Some(replaced_id) = self.game_state.baton_touch_replaced_member_id else {
                 return false;
             };
@@ -361,8 +361,7 @@ impl<'a> ConditionContext<'a> {
                 .get_card_type()
                 .map(|ct| ct.as_str())
                 .unwrap_or("");
-            let group_name: Option<&str> = condition
-                .get_group_names()
+            let group_name: Option<&str> = self.group_names(condition)
                 .and_then(|gn| gn.first().map(|s| s.as_str()));
             match ZoneId::from_str(location) {
                 Some(ZoneId::Stage) => {
@@ -520,15 +519,14 @@ impl<'a> ConditionContext<'a> {
                 condition.get_count().unwrap_or(0),
             ))
         } else if ZoneId::from_str(location) == Some(ZoneId::Stage)
-            && condition.get_group_names().is_some()
+            && self.group_names(condition).is_some()
             && condition.get_card_type() == Some(crate::card::ConditionCardType::MemberCard)
         {
             // 「メンバーが持つハートの総数がN以上」 — aggregate=total with
             // group_names but NO specific heart_colors on Stage: sum ALL
             // base_heart values of matching members and compare.
             let card_db = &self.game_state.card_database;
-            let group = condition
-                .get_group_names()
+            let group = self.group_names(condition)
                 .and_then(|gn| gn.first().map(|s| s.as_str()));
             let total: u8 = player
                 .stage
@@ -592,8 +590,7 @@ impl<'a> ConditionContext<'a> {
         }
         let card_db = &self.game_state.card_database;
 
-        let group = condition
-            .get_group_names()
+        let group = self.group_names(condition)
             .and_then(|g| g.first().map(|s| s.as_str()));
         let mut cards: Vec<i16> = match ZoneId::from_str(location) {
             Some(ZoneId::Stage) => player
@@ -952,7 +949,7 @@ impl<'a> ConditionContext<'a> {
         if condition.get_comparison_type() == Some("equality") {
             // Cross-position equality: compare cost/count at position vs position_compare
             if let (Some(pos_a), Some(pos_b)) =
-                (&condition.get_position(), &condition.get_position_compare())
+                (&self.position(condition), &condition.get_position_compare())
             {
                 let pos_a_str = pos_a.get_position().unwrap_or("");
                 let card_a = util::card_at_position(player, pos_a_str);
@@ -1059,8 +1056,7 @@ impl<'a> ConditionContext<'a> {
         };
 
         let effective_group = group_override.or_else(|| {
-            condition
-                .get_group_names()
+            self.group_names(condition)
                 .and_then(|g| g.first().map(|s| s.as_str()))
         });
 
@@ -1254,7 +1250,7 @@ impl<'a> ConditionContext<'a> {
         let player = self.try_resolve_condition_player(target);
         let card_db = &self.game_state.card_database;
         let card_type_filter = condition.get_card_type().map(|ct| ct.as_str());
-        let group_names = condition.get_group_names();
+        let group_names = self.group_names(condition);
         let operator = condition.get_operator();
         let count_threshold = condition.get_count().unwrap_or(1);
         let Some(locs) = condition.get_locations() else {
@@ -1399,8 +1395,7 @@ impl<'a> ConditionContext<'a> {
 
     pub(crate) fn evaluate_position_condition(&self, condition: &Condition) -> bool {
         let target = condition.get_target().unwrap_or("self");
-        let position = condition
-            .get_position()
+        let position = self.position(condition)
             .and_then(|p| p.get_position())
             .unwrap_or("");
         let player = self.try_resolve_condition_player(target);
@@ -1444,8 +1439,7 @@ impl<'a> ConditionContext<'a> {
         // "…のみがいる" — every card in the zone must belong to ONE of the listed
         // groups (e.g. 『Aqours』か『SaintSnow』). The group list is an OR: a card
         // matches if it is in ANY listed group, not just the first.
-        let groups: Vec<String> = condition
-            .get_group_names()
+        let groups: Vec<String> = self.group_names(condition)
             .map(|g| g.to_vec())
             .unwrap_or_default();
         let card_db = &self.game_state.card_database;

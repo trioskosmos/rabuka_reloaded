@@ -43,7 +43,10 @@ enum ComparisonKind<'a> {
     GenericNumeric,
 }
 
-fn classify_comparison(condition: &Condition) -> ComparisonKind<'_> {
+fn classify_comparison<'a>(
+    condition: &'a Condition,
+    position: Option<&'a crate::card::PositionInfo>,
+) -> ComparisonKind<'a> {
     let ref_card = condition.get_reference_card();
     let cmp_type = condition.get_comparison_type();
     let cmp_target = condition.get_comparison_target();
@@ -72,7 +75,7 @@ fn classify_comparison(condition: &Condition) -> ComparisonKind<'_> {
     if condition.get_original_value() == Some(true) && cmp_type == Some("score") {
         return ComparisonKind::OriginalScore;
     }
-    if let Some(pos) = condition.get_position() {
+    if let Some(pos) = position {
         if pos.get_position() == Some("front") {
             return ComparisonKind::FrontPosition;
         }
@@ -243,7 +246,7 @@ impl<'a> ConditionContext<'a> {
             );
             return met;
         }
-        let kind = classify_comparison(condition);
+        let kind = classify_comparison(condition, self.position(condition));
         log::debug!(
             target: "rabuka_engine::ability::condition::comparison",
             "[CMP_DISPATCH] kind={:?} type={:?} loc={:?} op={:?} count={:?}",
@@ -465,7 +468,7 @@ impl<'a> ConditionContext<'a> {
         let Some(card_id) = util::card_at_position(player, position) else {
             return false;
         };
-        if let Some(groups) = condition.get_group_names() {
+        if let Some(groups) = self.group_names(condition) {
             if !util::card_matches_any_group(card_db, card_id, groups) {
                 return false;
             }

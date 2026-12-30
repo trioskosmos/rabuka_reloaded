@@ -36,9 +36,9 @@ pub(crate) enum Unconstrained {
 ///
 /// Returns true when the ability has no activation gate, or when it has one and it holds.
 ///
-/// The position overlay is merged exactly as the resolver does it, via the shared
-/// `condition_needs_position_overlay` predicate, so the offer path and the resolve path
-/// cannot drift into disagreeing about which abilities are legal.
+/// The offer path and the resolve path both evaluate through
+/// `ConditionContext::with_effect_context`, so they cannot disagree about which
+/// abilities are legal.
 pub fn ability_activation_gate_holds(
     game_state: &crate::game_state::GameState,
     ability: &Ability,
@@ -93,32 +93,10 @@ fn gate_holds_with_subject(
     let mut ctx =
         crate::ability::condition::ConditionContext::new_with_self(game_state, subject_player);
     ctx.activating_card_id = Some(subject_card);
-    // The position overlay is a pure function of the ability's
-    // own data (activation condition + effect position), so the
-    // merged tree is cached on the `Ability` (see
-    // `activation_overlay`) instead of being deep-cloned here on
-    // every action-generation pass — a `Condition` is a recursive
-    // tree with a `Box<ConditionCommon>` per node, so the clone
-    // was 10-30 allocations per activatable ability per pass.
-    #[cfg(not(feature = "no_std"))]
-    if let Some(merged) = ability.activation_overlay_condition() {
-        return ctx.evaluate_condition(merged.as_ref());
-    }
-    #[cfg(feature = "no_std")]
-    if crate::ability::resolver::AbilityResolver::condition_needs_position_overlay(
-        activation_condition,
-        effect,
-    ) {
-        let mut merged_cond = crate::Arc::new(activation_condition.clone());
-        let merged_cond = crate::Arc::make_mut(&mut merged_cond);
-        if let Some(pos) = effect.position_any() {
-            merged_cond.set_position(pos.clone());
-        } else if let Some(act_pos) = effect.activation_position_any() {
-            merged_cond.set_activation_position(act_pos.to_string());
-        }
-        return ctx.evaluate_condition(merged_cond);
-    }
-    ctx.evaluate_condition(activation_condition)
+    // The executing effect supplies position/group context directly to the
+    // evaluator; no cloned or cached condition tree is needed.
+    ctx.with_effect_context(activation_condition, effect)
+        .evaluate_condition(activation_condition)
 }
 
 /// Main/Activation/Auto-with-cost/BatonTouch triggers make an ability

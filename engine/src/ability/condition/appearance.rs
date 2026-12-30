@@ -52,8 +52,8 @@ impl<'a> ConditionContext<'a> {
     /// With no card-targeting filter the condition can only be 「このメンバーが
     /// 登場」, so the activating card must genuinely have appeared. With one, the
     /// condition describes a set and any appearance among them counts.
-    fn has_card_targeting_filters(condition: &Condition) -> bool {
-        condition.get_group_names().is_some_and(|g| !g.is_empty())
+    fn has_card_targeting_filters(&self, condition: &Condition) -> bool {
+        self.group_names(condition).is_some_and(|g| !g.is_empty())
             || condition.get_cost_limit().is_some()
             || condition.get_card_type().is_some()
             || condition.get_characters().is_some_and(|c| !c.is_empty())
@@ -182,7 +182,7 @@ impl<'a> ConditionContext<'a> {
         stage_ids: &[i16],
         baton_touch_trigger: bool,
     ) -> bool {
-        let Some(groups) = condition.get_group_names() else {
+        let Some(groups) = self.group_names(condition) else {
             return true;
         };
         if groups.is_empty() {
@@ -413,7 +413,7 @@ impl<'a> ConditionContext<'a> {
             Self::push_rich_str(condition, "ステージ空", false);
             return false;
         }
-        let has_card_filters = Self::has_card_targeting_filters(condition);
+        let has_card_filters = self.has_card_targeting_filters(condition);
         let baton_touch_trigger = condition.get_baton_touch_trigger().unwrap_or(false);
         if !baton_touch_trigger && !has_card_filters {
             if self.game_state.cards_appeared_this_turn.is_empty() {
@@ -510,7 +510,7 @@ impl<'a> ConditionContext<'a> {
         // activating card itself (e.g. "center" means ability only works
         // when the card is at center).  This is distinct from the `position`
         // field, which may be a cross-comparison reference (with position_compare).
-        if let Some(ref act_pos) = condition.get_activation_position() {
+        if let Some(ref act_pos) = self.activation_position(condition) {
             let card_id = self.activating_card_id;
             let passes = act_pos.split(',').any(|p| {
                 let Some(idx) = crate::ability::util::stage_position_index(p) else {
@@ -526,7 +526,7 @@ impl<'a> ConditionContext<'a> {
             }
         }
 
-        if let Some(ref pos) = condition.get_position() {
+        if let Some(ref pos) = self.position(condition) {
             // When position_compare is set, `position` is a cross-comparison
             // reference (e.g. compare cost at left_side vs right_side), not
             // a requirement that the activating card be at that position.
@@ -567,7 +567,7 @@ impl<'a> ConditionContext<'a> {
         }
         log::debug!(
             "[PCOND] position={:?} pc_some={} chars={:?} type={:?}",
-            condition.get_position(),
+            self.position(condition),
             condition.get_positions_characters().is_some(),
             condition.get_characters().map(|v| v.len()),
             condition.condition_type()
