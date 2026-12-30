@@ -716,9 +716,10 @@ impl AbilityQueue {
                         .as_ref()
                         .and_then(|r| r.in_flight.spawn_context.target.as_deref())
                         == Some("opponent");
-                    let is_route_opponent = entry.choice_card_no.as_ref().is_some_and(|route| {
-                        matches!(route, crate::ability::types::ChoiceRoute::Raw(raw) if raw.starts_with("position_change:opponent:"))
-                    });
+                    let is_route_opponent = entry
+                        .choice_card_no
+                        .as_ref()
+                        .is_some_and(|route| route.is_position_change_opponent());
                     if !is_spawn_opponent && !is_route_opponent {
                         return None;
                     }

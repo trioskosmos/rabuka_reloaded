@@ -1365,9 +1365,8 @@ impl super::TurnEngine {
                 // For position_change:opponent choices, use card_id as option index
                 // to look up the actual option string instead of the raw index.
                 if choice_card_no
-                    == Some(&ChoiceRoute::Raw(
-                        "position_change:opponent:front".to_string(),
-                    ))
+                    .as_ref()
+                    .is_some_and(|route| route.is_position_change_front())
                 {
                     if let Some(found) =
                         Self::lookup_option_target(options, card_id, &None)
@@ -1815,15 +1814,7 @@ impl super::TurnEngine {
             .ability_queue
             .current_entry()
             .and_then(|entry| entry.choice_card_no.as_ref());
-        // Borrow the route instead of materialising a String to run one
-        // `starts_with`: only `Raw` carries text at all, and Display of every
-        // other variant is a fixed literal that cannot hold the prefix. The
-        // `to_string` now lives inside the lazy `log::debug!` below, so it
-        // costs nothing when the level is off.
-        let self_position_route = route.is_some_and(|raw| {
-            matches!(raw, crate::ability::types::ChoiceRoute::Raw(s)
-                if s.starts_with("position_change:self"))
-        });
+        let self_position_route = route.is_some_and(|r| r.is_position_change_self());
         let self_targeted = matches!(sub_choice, crate::ability::types::Choice::SelectCard { target_player_id: Some(tpid), .. } if tpid == "self")
             || self_position_route;
         log::debug!(

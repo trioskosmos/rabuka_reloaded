@@ -326,9 +326,7 @@ impl GameState {
                 .ability_queue
                 .current_entry()
                 .and_then(|entry| entry.choice_card_no.as_ref())
-                .is_some_and(|route| {
-                    matches!(route, crate::ability::types::ChoiceRoute::Raw(raw) if raw.starts_with("position_change:opponent:"))
-                });
+                .is_some_and(|route| route.is_position_change_opponent());
             let targets_opponent = match c {
                 crate::ability::types::Choice::SelectCard {
                     target_player_id: Some(tpid),

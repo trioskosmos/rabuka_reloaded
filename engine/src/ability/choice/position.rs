@@ -36,26 +36,25 @@ impl super::resolver::AbilityResolver {
                     .unwrap_or(selected),
             };
             let mut explicit_source_pos: Option<String> = None;
-            if let Some(ChoiceRoute::Raw(ref raw)) = choice_card_no {
-                if let Some(tgt) = raw.strip_prefix("position_change:") {
-                    if tgt == "opponent:front" {
-                        if let Some(f) = modified.kind.as_mut().map(crate::Arc::make_mut) {
-                            f.source_position = Some(selected.into());
-                        }
-                        let pc_ok =
-                            self.execute_position_change_with_destination(gs, &modified, "front");
-                        if let Err(ref e) = pc_ok {
-                            log::debug!("Failed to execute position change: {}", e);
-                        }
-                        if pc_ok.is_ok() {
-                            gs.trigger_auto_abilities_for_movement_current();
-                        }
-                        self.clear_choice_state_and_resume(gs)?;
-                        return Ok(());
-                    } else if tgt.contains(':') {
-                        let parts: Vec<&str> = tgt.splitn(2, ':').collect();
-                        modified.target = Some(parts[0].into());
-                        if parts[1] == "select" {
+            if let Some(ChoiceRoute::PositionChange { target: route_target, source }) = choice_card_no.as_ref() {
+                if route_target == "opponent" && source.as_deref() == Some("front") {
+                    if let Some(f) = modified.kind.as_mut().map(crate::Arc::make_mut) {
+                        f.source_position = Some(selected.into());
+                    }
+                    let pc_ok =
+                        self.execute_position_change_with_destination(gs, &modified, "front");
+                    if let Err(ref e) = pc_ok {
+                        log::debug!("Failed to execute position change: {}", e);
+                    }
+                    if pc_ok.is_ok() {
+                        gs.trigger_auto_abilities_for_movement_current();
+                    }
+                    self.clear_choice_state_and_resume(gs)?;
+                    return Ok(());
+                } else {
+                    modified.target = Some(route_target.clone().into());
+                    if let Some(src) = source.as_deref() {
+                        if src == "select" {
                             // Check if the selected option encodes player info (e.g. "self:left",
                             // "opponent:center") — used when effect.target was null (any member).
                             if let Some((player_prefix, position)) = selected.split_once(':') {
@@ -64,20 +63,15 @@ impl super::resolver::AbilityResolver {
                             } else {
                                 explicit_source_pos = Some(dest.to_string());
                             }
-                        } else if super::util::stage_position_index(parts[1]).is_some() {
-                            explicit_source_pos = Some(parts[1].to_string());
+                        } else if super::util::stage_position_index(src).is_some() {
+                            explicit_source_pos = Some(src.to_string());
                         } else {
-                            modified.set_target_member(Some(parts[1].into()));
+                            modified.set_target_member(Some(src.into()));
                         }
-                    } else {
-                        modified.target = Some(tgt.into());
                     }
                 }
             }
-            let was_select = choice_card_no.as_ref().is_some_and(|ccn| match ccn {
-                ChoiceRoute::Raw(s) => s.contains(":select"),
-                _ => false,
-            });
+            let was_select = choice_card_no.as_ref().is_some_and(|ccn| ccn.is_position_change_select());
             if was_select {
                 // The user just chose WHICH member to move (the source position).
                 let target_str = modified
@@ -98,10 +92,10 @@ impl super::resolver::AbilityResolver {
                     // The selected source is `dest` (from the source-selection choice);
                     // move that member to the fixed destination.
                     if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                        entry.choice_card_no = Some(ChoiceRoute::Raw(format!(
-                            "position_change:{}:{}",
-                            target_str, dest
-                        )));
+                        entry.choice_card_no = Some(ChoiceRoute::position_change(
+                            target_str.clone(),
+                            Some(dest.to_string()),
+                        ));
                     }
 modified.destination = Some(ZoneId::from_source_str(dest));
                     if let Some(ref src_pos) = explicit_source_pos {
@@ -123,10 +117,10 @@ modified.destination = Some(ZoneId::from_source_str(dest));
                     return Ok(());
                 }
                 if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                    entry.choice_card_no = Some(ChoiceRoute::Raw(format!(
-                        "position_change:{}:{}",
-                        target_str, dest
-                    )));
+                    entry.choice_card_no = Some(ChoiceRoute::position_change(
+                        target_str.clone(),
+                        Some(dest.to_string()),
+                    ));
                 }
                 let from_label = match dest {
                     "left" | "left_side" => "Left",
@@ -155,12 +149,9 @@ modified.destination = Some(ZoneId::from_source_str(dest));
             // Formation change: store the assignment and either present the next
             // destination choice or finalize the batch once all members are set.
             if !self.carried.formation_plan.is_empty() {
-                let target_card_id = choice_card_no.as_ref().and_then(|ccn| match ccn {
-                    ChoiceRoute::Raw(s) => s
-                        .strip_prefix("position_change:self:")
-                        .and_then(|id_str| id_str.parse::<i16>().ok()),
-                    _ => None,
-                });
+                let target_card_id = choice_card_no
+                    .as_ref()
+                    .and_then(|ccn| ccn.position_change_card_id());
                 // Resolve the plan slot THIS prompt belongs to. Prompts are
                 // only issued for the first entry with an empty destination, and
                 // the handler resolves back the same way (first EMPTY entry
@@ -212,10 +203,10 @@ modified.destination = Some(ZoneId::from_source_str(dest));
                             return Ok(());
                         }
                         if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                            entry.choice_card_no = Some(ChoiceRoute::Raw(format!(
-                                "position_change:self:{}",
-                                next_cid
-                            )));
+                            entry.choice_card_no = Some(ChoiceRoute::position_change(
+                                "self",
+                                Some(next_cid.to_string()),
+                            ));
                         }
                         self.awaiting.choice = Some(Choice::SelectTarget {
                             target: "position|destination".to_string(),

@@ -151,10 +151,10 @@ impl super::resolver::AbilityResolver {
             Some(ChoiceRoute::ChoiceString) => {
                 return self.handle_choice_string_selection(gs, selected, conditional_choice);
             }
-            Some(ChoiceRoute::Raw(s)) if s.starts_with("position_change") => {
+            Some(route) if route.is_position_change() => {
                 log::debug!(
                     "[HPCC_MATCH] routing to handle_position_change_choice: s={} selected={}",
-                    s,
+                    route,
                     selected
                 );
                 return self.handle_position_change_choice(gs, choice_card_no, selected);

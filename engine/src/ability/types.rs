@@ -45,8 +45,11 @@ pub fn repeat_prompt_choice() -> Choice {
 }
 
 /// Discriminator for routing choice results to the correct handler.
-/// Statically known routes are enum variants; dynamic routes (e.g. position_change
-/// with card_no) use `Raw`.
+///
+/// `ChoiceRoute` used to carry a `Raw(String)` variant that executors built
+/// with `format!` and the answer path re-parsed with `starts_with`/`contains`.
+/// Every route is now a typed variant carrying its payload; `Display` renders
+/// the canonical string for the legacy logs and trace export.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(
     feature = "serde_support",
@@ -58,11 +61,57 @@ pub enum ChoiceRoute {
     ChoiceCost,
     OptionalCost,
     ChangeState,
-    Raw(String),
+    PayOptionalCost,
+    /// A position-change prompt. `target` is the seat qualifier ("self" /
+    /// "opponent" / "both"), `source` is the fixed source position, "select",
+    /// "front", or a card id/no for formation-change prompts.
+    PositionChange {
+        target: String,
+        source: Option<String>,
+    },
 }
 
-/// Actions queued for sequential execution after a choice resolves.
-/// Plain AbilityEffect list — no Command enum wrapper needed.
+impl ChoiceRoute {
+    pub fn position_change(target: impl Into<String>, source: Option<String>) -> Self {
+        Self::PositionChange {
+            target: target.into(),
+            source,
+        }
+    }
+
+    pub fn is_position_change(&self) -> bool {
+        matches!(self, Self::PositionChange { .. })
+    }
+
+    pub fn is_position_change_self(&self) -> bool {
+        matches!(self, Self::PositionChange { target, .. } if target == "self")
+    }
+
+    pub fn is_position_change_opponent(&self) -> bool {
+        matches!(self, Self::PositionChange { target, .. } if target == "opponent")
+    }
+
+    pub fn is_position_change_select(&self) -> bool {
+        matches!(self, Self::PositionChange { source: Some(s), .. } if s == "select")
+    }
+
+    pub fn is_position_change_front(&self) -> bool {
+        matches!(self, Self::PositionChange { target, source } if target == "opponent" && source.as_deref() == Some("front"))
+    }
+
+    pub fn position_change_source(&self) -> Option<&str> {
+        match self {
+            Self::PositionChange { source, .. } => source.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// The card id embedded by formation-change prompts (`position_change:self:<id>`).
+    pub fn position_change_card_id(&self) -> Option<i16> {
+        self.position_change_source()?.parse::<i16>().ok()
+    }
+}
+
 impl fmt::Display for ChoiceRoute {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -71,7 +120,11 @@ impl fmt::Display for ChoiceRoute {
             ChoiceRoute::ChoiceCost => write!(f, "choice_cost"),
             ChoiceRoute::OptionalCost => write!(f, "optional_cost"),
             ChoiceRoute::ChangeState => write!(f, "change_state"),
-            ChoiceRoute::Raw(s) => write!(f, "{}", s),
+            ChoiceRoute::PayOptionalCost => write!(f, "pay_optional_cost"),
+            ChoiceRoute::PositionChange { target, source } => match source {
+                Some(s) => write!(f, "position_change:{}:{}", target, s),
+                None => write!(f, "position_change:{}", target),
+            },
         }
     }
 }

@@ -12,21 +12,67 @@ use alloc::{
     string::{String, ToString},
 };
 
-/// Result of a gate check — either continue or stop with a reason.
+/// Typed reason a gate stopped ability resolution.
+///
+/// Previously `GateResult::Stop` carried two English prose strings and the
+/// resolver compared them by equality (`result_type == "skipped"`,
+/// `reason == "optional cost not paid"`) to decide control flow. Enum variants
+/// make that decision exhaustive; `result_type()` / `reason()` only render the
+/// canonical strings for the rule log.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GateOutcome {
+    UseLimit { used: u8, limit: u8 },
+    ActivationKeywords,
+    PostCostPosition,
+    OptionalCostNotPaid,
+    NonStackable,
+    IncompletePlacement,
+}
+
+impl GateOutcome {
+    pub fn result_type(self) -> &'static str {
+        match self {
+            Self::ActivationKeywords | Self::PostCostPosition => "position_fail",
+            Self::UseLimit { .. }
+            | Self::OptionalCostNotPaid
+            | Self::NonStackable
+            | Self::IncompletePlacement => "skipped",
+        }
+    }
+
+    pub fn is_skipped(self) -> bool {
+        self.result_type() == "skipped"
+    }
+
+    pub fn reason(self) -> String {
+        match self {
+            Self::UseLimit { used, limit } => {
+                format!("Ability already used {} of {} times this turn", used, limit)
+            }
+            Self::ActivationKeywords => "Activation keywords not satisfied".to_string(),
+            Self::PostCostPosition => "position requirement not met".to_string(),
+            Self::OptionalCostNotPaid => "optional cost not paid".to_string(),
+            Self::NonStackable => "non-stackable effect already active".to_string(),
+            Self::IncompletePlacement => "placement incomplete (Q118)".to_string(),
+        }
+    }
+}
+
+/// Result of a gate check — either continue or stop with a typed outcome.
 #[derive(Debug, Clone, PartialEq)]
 pub enum GateResult {
     Continue,
-    Stop { reason: String, result_type: String },
+    Stop(GateOutcome),
 }
 
 impl GateResult {
     #[inline]
-    pub fn stop(reason: impl Into<String>, result_type: impl Into<String>) -> Self {
-        Self::Stop { reason: reason.into(), result_type: result_type.into() }
+    pub fn stop(outcome: GateOutcome) -> Self {
+        Self::Stop(outcome)
     }
 
     #[inline]
-    pub fn is_stop(&self) -> bool { matches!(self, Self::Stop { .. }) }
+    pub fn is_stop(&self) -> bool { matches!(self, Self::Stop(_)) }
 }
 
 /// Gate function signatures, as plain `fn` pointers rather than `dyn Fn`.
@@ -88,12 +134,9 @@ pub fn use_limit_gate(
     let Some(use_limit) = ability.use_limit else { return GateResult::Continue };
     let ability_index = resolver.session.current_ability_index.unwrap_or(0);
     
-    if gs.ability_uses_used(card_id, ability_index) >= use_limit {
-        let used = gs.ability_uses_used(card_id, ability_index);
-        GateResult::stop(
-            format!("Ability already used {} of {} times this turn", used, use_limit),
-            "skipped"
-        )
+    let used = gs.ability_uses_used(card_id, ability_index);
+    if used >= use_limit {
+        GateResult::stop(GateOutcome::UseLimit { used, limit: use_limit })
     } else {
         GateResult::Continue
     }
@@ -114,7 +157,7 @@ pub fn activation_keywords_gate(
     if resolver.check_keywords(gs, keywords, position) {
         GateResult::Continue
     } else {
-        GateResult::stop("Activation keywords not satisfied", "position_fail")
+        GateResult::stop(GateOutcome::ActivationKeywords)
     }
 }
 
@@ -154,7 +197,7 @@ pub fn post_cost_position_gate(
     if !position_keywords.is_empty()
         && !resolver.check_keywords(gs, &position_keywords, position)
     {
-        GateResult::stop("position requirement not met", "position_fail")
+        GateResult::stop(GateOutcome::PostCostPosition)
     } else {
         GateResult::Continue
     }
@@ -176,7 +219,7 @@ pub fn optional_cost_skip_gate(
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
             entry.effect_started = true;
         }
-        GateResult::stop("optional cost not paid", "skipped")
+        GateResult::stop(GateOutcome::OptionalCostNotPaid)
     } else {
         GateResult::Continue
     }
@@ -194,7 +237,7 @@ pub fn non_stackable_gate(
     }
     let effect_key = format!("{}:{}", effect.action, effect.text);
     if gs.non_stackable_effects.iter().any(|x| x == &effect_key) {
-        GateResult::stop("non-stackable effect already active", "skipped")
+        GateResult::stop(GateOutcome::NonStackable)
     } else {
         gs.non_stackable_effects.push(effect_key);
         GateResult::Continue
@@ -215,7 +258,7 @@ pub fn incomplete_placement_gate(
         == Some(false);
     
     if placement_incomplete && matches!(effect.action, crate::ability::enums::ActionType::DrawCard | crate::ability::enums::ActionType::DrawUntilCount) {
-        GateResult::stop("placement incomplete (Q118)", "skipped")
+        GateResult::stop(GateOutcome::IncompletePlacement)
     } else {
         GateResult::Continue
     }

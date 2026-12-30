@@ -1241,9 +1241,9 @@ impl AbilityResolver {
         
         // Effect-level gates
         let gate_result = check_effect_gates(EFFECT_GATES, self, gs, effect);
-        if let GateResult::Stop { reason, result_type } = gate_result {
+        if let GateResult::Stop(outcome) = gate_result {
             let items = drain_verdicts();
-            self.push_ability_result(gs, &result_type, items, Some(&reason));
+            self.push_ability_result(gs, outcome.result_type(), items, Some(&outcome.reason()));
             return Ok(true);
         }
         
@@ -1415,9 +1415,9 @@ impl AbilityResolver {
         let pre_gate_result = check_ability_gates(PRE_COST_GATES, self, gs, &ability);
         #[cfg(not(feature = "no_std"))]
         drop(_t);
-        if let GateResult::Stop { reason, result_type } = pre_gate_result {
+        if let GateResult::Stop(outcome) = pre_gate_result {
             let items = drain_verdicts();
-            self.push_ability_result(gs, &result_type, items, Some(&reason));
+            self.push_ability_result(gs, outcome.result_type(), items, Some(&outcome.reason()));
             // A standby (自動) entry can legitimately be a no-op:
             // trigger_instance_count counts EVERY matching from→to transition
             // in the event batch and defers the scope filters (target /
@@ -1429,14 +1429,14 @@ impl AbilityResolver {
             // a failed activation — complete the entry normally instead of
             // reporting `resolve FAIL ... Ability already used` (audit_b29
             // audit_401K3 g2 d89, 西木野真姫 PL!-pb1-015-P＋ ab#1).
-            if result_type == "skipped"
+            if outcome.is_skipped()
                 && gs.ability_queue.current_entry().is_some_and(|e| {
                     matches!(e.trigger_type, crate::core::types::AbilityTrigger::Auto)
                 })
             {
                 return Ok(());
             }
-            return Err(reason);
+            return Err(outcome.reason());
         }
 
         // Settled covers paid, declined and waived. `pay_ability_cost` then
@@ -1465,9 +1465,9 @@ impl AbilityResolver {
 
         // Post-cost gates
         let post_gate_result = check_ability_gates(POST_COST_GATES, self, gs, &ability);
-        if let GateResult::Stop { reason, result_type } = post_gate_result {
+        if let GateResult::Stop(outcome) = post_gate_result {
             let items = drain_verdicts();
-            self.push_ability_result(gs, &result_type, items, Some(&reason));
+            self.push_ability_result(gs, outcome.result_type(), items, Some(&outcome.reason()));
             // An optional cost the engine settles itself (e.g. insufficient
             // energy in `pay_cost`) marks the entry declined and then hits this
             // gate with no prompt ever offered. That is a clean no-op, not a
@@ -1476,7 +1476,7 @@ impl AbilityResolver {
             // gate stop here identifies the auto-decline case. Return Ok and
             // let process_current_ability complete the entry normally instead
             // of logging `resolve FAIL ... optional cost not paid`.
-            let auto_declined = reason == "optional cost not paid"
+            let auto_declined = outcome == crate::ability::gates::GateOutcome::OptionalCostNotPaid
                 && gs
                     .ability_queue
                     .current_entry()
@@ -1486,11 +1486,11 @@ impl AbilityResolver {
                     "[ABILITY_RESOLUTION] card={:?} ability={} optional cost auto-declined ({}) -- clean no-op",
                     activating_card,
                     ability_index,
-                    reason
+                    outcome.reason()
                 );
                 return Ok(());
             }
-            return Err(reason);
+            return Err(outcome.reason());
         }
 
         // Mark cost as paid when it auto-resolved without creating a pending choice.

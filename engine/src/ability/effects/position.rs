@@ -151,10 +151,10 @@ impl AbilityResolver {
                     .map(|p| p.to_string())
                     .collect();
                 if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                    entry.choice_card_no = Some(ChoiceRoute::Raw(format!(
-                        "position_change:{}:{}",
-                        target, cur_area
-                    )));
+                    entry.choice_card_no = Some(ChoiceRoute::position_change(
+                        target.clone(),
+                        Some(cur_area.clone()),
+                    ));
                 }
                 let member_name = self.card_name(triggering_member);
                 self.emit_position_destination_choice(
@@ -198,8 +198,9 @@ impl AbilityResolver {
             return Ok(());
         }
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
-            entry.choice_card_no = Some(ChoiceRoute::Raw(
-                "position_change:opponent:front".to_string(),
+            entry.choice_card_no = Some(ChoiceRoute::position_change(
+                "opponent",
+                Some("front".to_string()),
             ));
         }
         self.emit_position_destination_choice(
@@ -268,10 +269,10 @@ impl AbilityResolver {
             return Ok(());
         }
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
-            entry.choice_card_no = Some(ChoiceRoute::Raw(format!(
-                "position_change:{}:select",
-                target
-            )));
+            entry.choice_card_no = Some(ChoiceRoute::position_change(
+                target.clone(),
+                Some("select".to_string()),
+            ));
         }
         self.emit_position_destination_choice(
             effect.optional.unwrap_or(false),
@@ -376,10 +377,10 @@ impl AbilityResolver {
                 return Ok(());
             }
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                entry.choice_card_no = Some(ChoiceRoute::Raw(format!(
-                    "position_change:self:{}",
-                    first_card_id
-                )));
+                entry.choice_card_no = Some(ChoiceRoute::position_change(
+                    "self",
+                    Some(first_card_id.to_string()),
+                ));
             }
             self.emit_position_destination_choice(
                 effect.optional.unwrap_or(false),
@@ -419,10 +420,10 @@ impl AbilityResolver {
                 return Ok(());
             }
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                entry.choice_card_no = Some(ChoiceRoute::Raw(format!(
-                    "position_change:{}:{}",
-                    target, position_str
-                )));
+                entry.choice_card_no = Some(ChoiceRoute::position_change(
+                    target.clone(),
+                    Some(position_str.to_string()),
+                ));
             }
             let from_label = match position_str.to_lowercase().as_str() {
                 "center" => "Center",
@@ -475,7 +476,7 @@ impl AbilityResolver {
             }
         };
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
-            entry.choice_card_no = Some(ChoiceRoute::Raw("position_change:self".to_string()));
+            entry.choice_card_no = Some(ChoiceRoute::position_change("self", None));
         }
         self.emit_position_destination_choice(
             effect.optional.unwrap_or(false),
@@ -537,10 +538,10 @@ impl AbilityResolver {
                 return Ok(());
             }
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                entry.choice_card_no = Some(ChoiceRoute::Raw(format!(
-                    "position_change:self:{}",
-                    card_no
-                )));
+                entry.choice_card_no = Some(ChoiceRoute::position_change(
+                    "self",
+                    Some(card_no.clone()),
+                ));
             }
             self.emit_position_destination_choice(
                 optional,

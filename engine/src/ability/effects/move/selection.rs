@@ -257,7 +257,7 @@ pub(crate) fn take_cards_from_standard_zone(
         }
         self.emit_pay_skip_gate(
             gs,
-            Some(crate::ability::types::ChoiceRoute::Raw("pay_optional_cost".to_string())),
+            Some(crate::ability::types::ChoiceRoute::PayOptionalCost),
             description_en.to_string(),
             description_ja.to_string(),
             true,

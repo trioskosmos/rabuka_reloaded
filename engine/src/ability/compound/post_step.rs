@@ -126,9 +126,7 @@ pub(crate) fn maybe_prompt_repeat_continue(
                 Some(crate::ability::types::repeat_prompt_choice());
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
                 entry.choice_card_no =
-                    Some(crate::ability::types::ChoiceRoute::Raw(
-                        "pay_optional_cost".to_string(),
-                    ));
+                    Some(crate::ability::types::ChoiceRoute::PayOptionalCost);
             }
             return true;
         }
