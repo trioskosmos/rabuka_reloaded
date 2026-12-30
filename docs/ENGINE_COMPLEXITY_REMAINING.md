@@ -5,10 +5,10 @@ Structural-debt inventory for the C port, aligned to
 reference inventory, not a second work order: the master plan owns sequencing
 and acceptance.
 
-Current measured baseline (2026-12-30, `traces_cr1` / `report_cr1`):
-full trace parity **5,601 PASS / 140 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**,
+Current measured baseline (2026-12-30, `traces_cr1` / `report_sc1`):
+full trace parity **5,605 PASS / 136 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**,
 0 crashes; C host gate **60/0**; `make regen-check` PASS;
-`sizeof(GameState) = 54,736 B`; `match_soak` 32/32 and
+`sizeof(GameState) = 55,056 B`; `match_soak` 32/32 and
 `multi_match_soak` 20/20; Rust oracle gate **6,531/0**.
 
 | Priority | Area | Status |
@@ -16,7 +16,7 @@ full trace parity **5,601 PASS / 140 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**,
 | P0 | Prompt/resolver structural cleanup | Struct retired to per-call scratch; hygiene ratchet remains |
 | P1 | Immutable effect-tree arena | Partly landed |
 | P2 | Trace v3-B paused-state export/import | Delta `SYNC` + direct hooks landed; PARTIAL/SETUP_ONLY 0 |
-| P3 | Shared-mechanism divergence burndown | Ongoing (140 DIVERGED) |
+| P3 | Shared-mechanism divergence burndown | Ongoing (136 DIVERGED) |
 | P4 | Parser-owned typed schema + stringly dispatch | Outstanding |
 | P5 | Completion gates | Outstanding |
 
@@ -166,6 +166,15 @@ collapsed onto Rust's single `ZoneId` -> `RbCoreZone` with generated
 `rb_zone_id_from_ability_zone`, `rb_zone_id_to_ability_zone`, and duplicate
 `rb_zone_equivalent`; one `rb_core_zone_equivalent` mirrors
 `ZoneId::equivalent`. Net −346 lines; zero parity status/metric changes.
+
+**Landed (2026-12-30, `a04c7d0f`):** `GameState.recently_state_changed` now
+carries Rust's `(cause_player, cause_card)` pair beside each `(cid, from, to)`
+window entry (`state_changes.rs:160-199`), written through one shared
+`rb_state_change_cause_player` helper and imported from hidden `RS` on `SYNC`.
+`eval_state_change`'s primary scan reads the recorded cause directly instead of
+inferring a player from the cause card's zone (standalone synthetic
+`activating_card` ids have no zone). 4 `DIVERGED -> PASS`, 0 regressions
+(5,605 PASS / 136 DIVERGED, `report_sc1`).
 
 **Outstanding schema work:**
 

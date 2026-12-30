@@ -26,18 +26,18 @@
   truncation, per-card special cases, `step_results`/`ValueRef`/`RbStepState`,
   piecemeal Flat ISA lowering, restoring deleted code.
 
-## 2. Current measured state (2026-12-30, `traces_cr1` / `report_cr1`)
+## 2. Current measured state (2026-12-30, `traces_cr1` / `report_sc1`)
 
 | Gate | Result |
 |---|---|
-| Full trace parity (`traces_cr1`, `report_cr1`, 5,741 files) | **5,601 PASS / 140 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes |
+| Full trace parity (`traces_cr1`, `report_sc1`, 5,741 files) | **5,605 PASS / 136 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes |
 | C host gate (`bash tools/run_all_parallel.sh 4`) | **60 PASSED / 0 RED** |
-| `make regen-check` | **PASSED**, `sizeof(GameState) = 54,736 B` (pinned ceiling 2,097,152) |
+| `make regen-check` | **PASSED**, `sizeof(GameState) = 55,056 B` (pinned ceiling 2,097,152) |
 | Soak | `match_soak` **32/32 PASS**, `multi_match_soak` **20/20 PASS**, 0 crashes |
 | Rust oracle gate | 6,531 passed / 0 failed |
 
 Trace buckets:
-- `DIVERGED` 170 = genuine C behaviour differences, grouped under §3 P3 below.
+- `DIVERGED` 136 = genuine C behaviour differences, grouped under §3 P3 below.
 - `PARTIAL` **0** / `SETUP_ONLY` **0** — cleared by delta `SYNC` import, direct
   Rust entry-point hooks, Rule 12-1 loop protocol, no-op trace suppression, and
   explicit `ID <rust_id> <card_no>` bindings. `blocked_steps=4` remains inside
@@ -218,6 +218,14 @@ Ranked clusters (see `DIVERGENCE_BURNDOWN_PLAN.md`):
   `cheer_revealed_cards` counts) to the Rust trace exporter and C replayer.
   Cleared the top 3-trace cluster (渡辺 曜 `PL!S-bp3-005-R`) with 0 regressions:
   **5,601 PASS / 140 DIVERGED** (`report_cr1`).
+- **State-change cause attribution (`a04c7d0f`):** C's
+  `recently_state_changed` window now carries Rust's `(cause_player, cause_card)`
+  pair beside each `(cid, from, to)` entry (`state_changes.rs:160-199`), written
+  by one shared `rb_state_change_cause_player` helper and imported from `RS` on
+  `SYNC`. `eval_state_change`'s primary scan reads the recorded cause directly
+  instead of inferring the player from `rb_owner_of_card(cause_card)` (which
+  fails for standalone synthetic activating cards). 4 `DIVERGED -> PASS`, 0
+  regressions: **5,605 PASS / 136 DIVERGED** (`report_sc1`).
 - **Shallow arena roots (`01e9ce3e`):** `or_card_types` overrides in `look.c`
   and `move.c` now use `rb_effect_arena_borrow` (class-1 shallow root) instead
   of deep-cloning the immutable source tree.
