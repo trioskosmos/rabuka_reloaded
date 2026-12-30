@@ -505,12 +505,14 @@ static int collect_stage_candidates(const GameState *g, int who,
 /* Rust's entry.conditional_choice (Option<ConditionalChoice>) home (rules.c).
    Declared before resolve_gain_resource_targets, which reads it. */
 
-/* Target sets for gain_resource. */
+/* Target sets for gain_resource. Rust's GainTargets is
+     blade_targets: SmallVec<[i16; 8]>, heart_targets: Vec<i16>
+   (resource.rs:50-55): unbounded Vec. The C used int[RB_MISC_MAX_TARGETS]
+   (128) and silently dropped surplus targets; now each list is an owned
+   RbI16Vec with the same growth contract as the other resolver lists. */
 typedef struct {
-    int  blade[RB_MISC_MAX_TARGETS];
-    int  n_blade;
-    int  heart[RB_MISC_MAX_TARGETS];
-    int  n_heart;
+    RbI16Vec blade;
+    RbI16Vec heart;
     int  heart_color;   /* -1 = unspecified → RB_HEART_ALL at apply time */
     int  final_count;
 } GainTargets;
@@ -544,7 +546,11 @@ static void resolve_gain_resource_targets(GameState *g, int who,
         int per_unit, const char *per_unit_type,
         int is_all, int is_self_target, int exclude_self_id,
         int activating, GainTargets *out){
-    memset(out,0,sizeof *out);
+    /* out is reused only across the two lists of ONE call; free both before
+       filling so a previous call's buffers are not leaked (rb_i16vec_* is
+       idempotent on a freshly zeroed vector). */
+    rb_i16vec_free(&out->blade);
+    rb_i16vec_free(&out->heart);
     out->heart_color = -1;
     out->final_count = rb_gain_per_unit_multiplier(g, who, e, per_unit, count, per_unit_type);
     /* resource.rs:1660-1699 resolve_special_targets: a BATON-TOUCH condition
@@ -583,7 +589,7 @@ static void resolve_gain_resource_targets(GameState *g, int who,
                     only[n_only++] = g->baton_touch_arriving_card_id;
             }
             if (n_only > 0) {
-                for (int i = 0; i < n_only; i++) out->blade[out->n_blade++] = only[i];
+                for (int i = 0; i < n_only; i++) rb_i16vec_push(&out->blade, only[i]);
                 return;
             }
         }
@@ -682,18 +688,18 @@ static void resolve_gain_resource_targets(GameState *g, int who,
 
     /* blade targets */
     if(from_sel){
-        for(int i=0;i<nsel && out->n_blade<RB_MISC_MAX_TARGETS;i++)
-            out->blade[out->n_blade++]=sel_ids[i];
+        for(int i=0;i<nsel;i++)
+            rb_i16vec_push(&out->blade, sel_ids[i]);
     } else if(tc>=0){
         if(nsel>0 && nc==0)
-            for(int i=0;i<nsel && out->n_blade<tc;i++)
-                out->blade[out->n_blade++]=sel_ids[i];
+            for(int i=0;i<nsel && out->blade.n<tc;i++)
+                rb_i16vec_push(&out->blade, sel_ids[i]);
         else
-            for(int i=0;i<nc && out->n_blade<tc;i++)
-                out->blade[out->n_blade++]=cand[i];
+            for(int i=0;i<nc && out->blade.n<tc;i++)
+                rb_i16vec_push(&out->blade, cand[i]);
     } else if(nsel>0 && !distinct && sel_valid){
-        for(int i=0;i<nsel && out->n_blade<RB_MISC_MAX_TARGETS;i++)
-            out->blade[out->n_blade++]=sel_ids[i];
+        for(int i=0;i<nsel;i++)
+            rb_i16vec_push(&out->blade, sel_ids[i]);
     } else if(nc==0 && tc<0 && !is_all && exclude_self_id<0){
         /* resource.rs:1602-1621 -- blade_targets EMPTY, no target_count and not
            exclude_self: the SELF fallback, i.e. this member only. Deliberately
@@ -710,7 +716,7 @@ static void resolve_gain_resource_targets(GameState *g, int who,
            activating=-1 and activating_card unset. */
         if(self_id < 0 && g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
             self_id = g->queue.entries[g->queue.cur].card_id;
-        if(self_id>=0) out->blade[out->n_blade++]=self_id;
+        if(self_id>=0) rb_i16vec_push(&out->blade, self_id);
     } else {
         /* resource.rs:1627-1636 -- the final else: `let targets = if is_all {
            blade_targets.iter().copied().collect() } else {
@@ -719,11 +725,10 @@ static void resolve_gain_resource_targets(GameState *g, int who,
            applied its full value to EVERY candidate (parity_blade_under EXTRA:
            activating=3006 spread +1 to both しずく instances, lim=2 with
            final=1). */
-        int lim = is_all ? RB_MISC_MAX_TARGETS : out->final_count;
+        int lim = is_all ? nc : out->final_count;
         if (lim < 0) lim = 0;
-        if (lim > RB_MISC_MAX_TARGETS) lim = RB_MISC_MAX_TARGETS;
-        for(int i=0;i<nc && out->n_blade<lim;i++)
-            out->blade[out->n_blade++]=cand[i];
+        for(int i=0;i<nc && out->blade.n<lim;i++)
+            rb_i16vec_push(&out->blade, cand[i]);
     }
 
     /* heart color — Rust resolve_gain_resource_targets (misc.rs:1811-1814):
@@ -766,14 +771,14 @@ static void resolve_gain_resource_targets(GameState *g, int who,
 
     if (rbe_same_name_bool(e))
         RB_DEBUG_LOG( "[GAIN_TGT2] kind=%d nc=%d n_blade=%d nsel=%d has_sel=%d blade0=%d\n",
-                kind, nc, out->n_blade, nsel, has_sel, out->n_blade > 0 ? out->blade[0] : -1);
+                kind, nc, out->blade.n, nsel, has_sel, out->blade.n > 0 ? out->blade.v[0] : -1);
     /* heart targets -- ctype/group/chars are declared above the blade block
        (they decide all_candidates there too, resource.rs:2304-2319). */
     if(kind==RB_RES_HEART && per_unit && per_unit_type &&
        !strcmp(per_unit_type,"energy_deck") &&
        g->mods.n_last_under_move_host_ids > 0){
-        for(int i=0;i<g->mods.n_last_under_move_host_ids && out->n_heart<RB_MISC_MAX_TARGETS;i++)
-            out->heart[out->n_heart++]=g->mods.last_under_move_host_ids[i];
+        for(int i=0;i<g->mods.n_last_under_move_host_ids;i++)
+            rb_i16vec_push(&out->heart, g->mods.last_under_move_host_ids[i]);
     } else if(kind==RB_RES_HEART && per_unit && per_unit_type &&
               !strcmp(per_unit_type,"under_member") &&
               !(rbe_per_unit_source_str(e) &&
@@ -789,10 +794,10 @@ static void resolve_gain_resource_targets(GameState *g, int who,
            accumulated the other's grant. The counted set here is the host's
            own under-cards (per_unit.rs under_member), so the host is the
            recipient. */
-        out->heart[out->n_heart++]=activating;
+        rb_i16vec_push(&out->heart, activating);
     } else if(from_sel){
-        for(int i=0;i<nsel && out->n_heart<RB_MISC_MAX_TARGETS;i++)
-            out->heart[out->n_heart++]=sel_ids[i];
+        for(int i=0;i<nsel;i++)
+            rb_i16vec_push(&out->heart, sel_ids[i]);
     } else if(nsel>0 && !distinct && sel_valid && !per_unit){
         /* The preceding step's pick IS the heart target -- Rust's heart branch
            (resource.rs:2011-2024) takes `selected_for_current` whenever the
@@ -807,11 +812,10 @@ static void resolve_gain_resource_targets(GameState *g, int who,
            `per_unit` stands in for Rust's selection_is_count_source.
            `multi` adds the activating member only in Rust's use_raw arm
            (resource.rs:1997-2008), i.e. when no selection filter is set. */
-        for(int i=0;i<nsel && out->n_heart<RB_MISC_MAX_TARGETS;i++)
-            out->heart[out->n_heart++]=sel_ids[i];
-        if(multi && !has_sel && activating>=0 && !is_selected_card(g,activating) &&
-           out->n_heart < RB_MISC_MAX_TARGETS)
-            out->heart[out->n_heart++]=activating;
+        for(int i=0;i<nsel;i++)
+            rb_i16vec_push(&out->heart, sel_ids[i]);
+        if(multi && !has_sel && activating>=0 && !is_selected_card(g,activating))
+            rb_i16vec_push(&out->heart, activating);
     } else if(kind==RB_RES_HEART){
         if(!ctype && !group && !chars && tc<0 && !distinct && !is_all){
             /* The same SELF fallback chain as the blade leg above
@@ -824,11 +828,11 @@ static void resolve_gain_resource_targets(GameState *g, int who,
             int self_id = activating >= 0 ? activating : g->activating_card;
             if(self_id < 0 && g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
                 self_id = g->queue.entries[g->queue.cur].card_id;
-            if(self_id >= 0) out->heart[out->n_heart++]=self_id;
+            if(self_id >= 0) rb_i16vec_push(&out->heart, self_id);
         } else {
-            int lim = (tc>=0 && !is_self_target && tc<RB_MISC_MAX_TARGETS) ? tc : RB_MISC_MAX_TARGETS;
-            for(int i=0;i<nc && out->n_heart<lim;i++)
-                out->heart[out->n_heart++]=cand[i];
+            int lim = (tc>=0 && !is_self_target) ? tc : nc;
+            for(int i=0;i<nc && out->heart.n<lim;i++)
+                rb_i16vec_push(&out->heart, cand[i]);
         }
     }
 
@@ -838,14 +842,14 @@ static void resolve_gain_resource_targets(GameState *g, int who,
         if(hc){
             const char *cols[1]={hc};
             int keep=0;
-            for(int i=0;i<out->n_heart;i++){
-                int cid=out->heart[i];
+            for(int i=0;i<out->heart.n;i++){
+                int cid=out->heart.v[i];
                 int ok = rbe_require_all_heart_colors_bool(e)
                        ? rb_card_matches_all_heart_colors(cid,cols,1)
                        : rb_card_matches_heart_colors(cid,cols,1);
-                if(ok) out->heart[keep++]=cid;
+                if(ok) out->heart.v[keep++]=cid;
             }
-            out->n_heart=keep;
+            out->heart.n=keep;
         }
     }
 }
@@ -993,7 +997,7 @@ static int try_create_target_selection_choice(GameState *g, int actor,
 
 /* Apply blade modifiers to resolved targets; register revert data if temporary. */
 static void apply_blade_resource(GameState *g, const AbilityEffect *e, int kind,
-        int who, const int *targets, int n_targets,
+        int who, const int16_t *targets, int n_targets,
         int activating, int is_all, int dur, int final_count, int blades_to_add,
         const char *ability_text){
     if(kind != RB_RES_BLADE) return;
@@ -1038,7 +1042,7 @@ static void apply_blade_resource(GameState *g, const AbilityEffect *e, int kind,
 
 /* Apply heart modifiers to resolved targets; return effect_data for temp cleanup. */
 static void apply_heart_resource(GameState *g, const AbilityEffect *e, int kind,
-        int who, const int *targets, int n_targets,
+        int who, const int16_t *targets, int n_targets,
         int activating, int is_self_target, int is_all,
         int dur, int is_negative,
         const int *colors, const int *counts, int n_dist, int final_count,
@@ -1335,6 +1339,7 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
 #define t (*t_heap)
 #else
     GainTargets t;
+    memset(&t, 0, sizeof t);
 #endif
     resolve_gain_resource_targets(g,who,e,kind,count,per_unit,per_unit_type,
                                   is_all,is_self_target,exclude_self_id,
@@ -1342,8 +1347,8 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
 
     /* Store picked ids when target_count/distinct is set. */
     if(tc>=0 || distinct){
-        const int *picked = (kind==RB_RES_BLADE)?t.blade:t.heart;
-        int np = (kind==RB_RES_BLADE)?t.n_blade:t.n_heart;
+        const int16_t *picked = (kind==RB_RES_BLADE)?t.blade.v:t.heart.v;
+        int np = (kind==RB_RES_BLADE)?t.blade.n:t.heart.n;
         for(int i=0;i<np;i++)
             if(!is_selected_card(g,picked[i]) && g->n_selected_cards<RB_MAX_RECENTLY_MOVED)
                 g->selected_cards[g->n_selected_cards++]=picked[i];
@@ -1383,7 +1388,7 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
     if(is_self_target && activating>=0){
         int on_stage=0;
         for(int q=0;q<RB_STAGE_SIZE;q++) if(P->stage[q]==activating){on_stage=1;break;}
-        if(!on_stage) return 0;
+        if(!on_stage){ rb_i16vec_free(&t.blade); rb_i16vec_free(&t.heart); return 0; }
         if(kind==RB_RES_BLADE){
             grant_blade(g,activating,blades_to_add,e->text);
             push_temporary_effect(g,activating,dur,blades_to_add,NULL);
@@ -1393,6 +1398,7 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
         g->queue.selected_heart_color=-1;
         rb_rules_set_conditional_choice(g, NULL);
         rule_log_activated(g,activating,"[[log_gain_resource]]");
+        rb_i16vec_free(&t.blade); rb_i16vec_free(&t.heart);
         return 1;
     }
 
@@ -1408,25 +1414,26 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
             if(gs && *gs) strncpy(ref_group,gs,sizeof ref_group-1);
             if(ref_group[0]){
                 int keep=0;
-                for(int i=0;i<t.n_heart;i++)
-                    if(rb_card_matches_group_str(t.heart[i],ref_group))
-                        t.heart[keep++]=t.heart[i];
-                t.n_heart=keep;
+                for(int i=0;i<t.heart.n;i++)
+                    if(rb_card_matches_group_str(t.heart.v[i],ref_group))
+                        t.heart.v[keep++]=t.heart.v[i];
+                t.heart.n=keep;
             }
         }
     }
 
     if (rbe_same_name_bool(e))
         RB_DEBUG_LOG( "[GAIN_APPLY] kind=%d n_blade=%d blade0=%d n_heart=%d heart0=%d sel0=%d nsel=%d\n",
-                kind, t.n_blade, t.n_blade > 0 ? t.blade[0] : -1,
-                t.n_heart, t.n_heart > 0 ? t.heart[0] : -1,
+                kind, t.blade.n, t.blade.n > 0 ? t.blade.v[0] : -1,
+                t.heart.n, t.heart.n > 0 ? t.heart.v[0] : -1,
                 g->n_selected_cards > 0 ? g->selected_cards[0] : -1, g->n_selected_cards);
-    apply_blade_resource(g,e,kind,who,t.blade,t.n_blade,activating,is_all,dur,
+    apply_blade_resource(g,e,kind,who,t.blade.v,t.blade.n,activating,is_all,dur,
                           final_count,blades_to_add,e->text);
 
-    apply_heart_resource(g,e,kind,who,t.heart,t.n_heart,activating,is_self_target,
+    apply_heart_resource(g,e,kind,who,t.heart.v,t.heart.n,activating,is_self_target,
                          is_all,dur,is_negative,colors,counts,n_dist,final_count,e->text);
 
+    rb_i16vec_free(&t.blade); rb_i16vec_free(&t.heart);
     g->queue.selected_heart_color=-1;
     rb_rules_set_conditional_choice(g, NULL);
     if(dur==RB_TEMP_PERM) rb_recalc_constants(g);
