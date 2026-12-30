@@ -1,4 +1,5 @@
 #include "rabuka_internal.h"
+#include "rb_wire_schema_gen.h"
 #include <string.h>
 
 /* ====================================================================
@@ -29,16 +30,7 @@
  *  and was RED until now.
  * ==================================================================== */
 
-/* ── TargetPlayer helpers ── */
-int rb_target_player_from_str(const char *s) {
-    if (!s) return -1;
-    if (!strcmp(s, "self")) return RB_TARGET_SELF;
-    if (!strcmp(s, "opponent")) return RB_TARGET_OPPONENT;
-    if (!strcmp(s, "both")) return RB_TARGET_BOTH;
-    if (!strcmp(s, "either")) return RB_TARGET_EITHER;
-    return -1;
-}
-
+/* ── TargetPlayer helpers (from_str generated in rb_wire_schema_gen.h) ── */
 const char *rb_target_player_to_str(int tp) {
     switch (tp) {
         case RB_TARGET_SELF:      return "self";
@@ -49,17 +41,7 @@ const char *rb_target_player_to_str(int tp) {
     }
 }
 
-/* ── Operator helpers (core/card/condition.rs:267-302) ── */
-int rb_operator_from_str(const char *s) {
-    if (!s) return -1;
-    if (!strcmp(s, ">=")) return RB_OP_GE;
-    if (!strcmp(s, "<=")) return RB_OP_LTE;
-    if (!strcmp(s, ">")) return RB_OP_GT;
-    if (!strcmp(s, "<")) return RB_OP_LT;
-    if (!strcmp(s, "=") || !strcmp(s, "==")) return RB_OP_EQ;
-    return -1;
-}
-
+/* ── Operator helpers (core/card/condition.rs:267-302; from_str generated) ── */
 const char *rb_operator_to_str(int op) {
     switch (op) {
         case RB_OP_GE:  return ">=";
@@ -71,43 +53,7 @@ const char *rb_operator_to_str(int op) {
     }
 }
 
-/* ── ZoneId helpers (core/types.rs:810-953) ── */
-int rb_core_zone_from_str(const char *s) {
-    if (!s) return -1;
-    if (!strcmp(s, "stage") || !strcmp(s, "ステージ")) return RB_CORE_ZONE_STAGE;
-    if (!strcmp(s, "center")) return RB_CORE_ZONE_STAGE_CENTER;
-    if (!strcmp(s, "left") || !strcmp(s, "left_side")) return RB_CORE_ZONE_STAGE_LEFT;
-    if (!strcmp(s, "right") || !strcmp(s, "right_side")) return RB_CORE_ZONE_STAGE_RIGHT;
-    if (!strcmp(s, "hand")) return RB_CORE_ZONE_HAND;
-    if (!strcmp(s, "deck")) return RB_CORE_ZONE_DECK;
-    if (!strcmp(s, "deck_top")) return RB_CORE_ZONE_DECK_TOP;
-    if (!strcmp(s, "deck_bottom")) return RB_CORE_ZONE_DECK_BOTTOM;
-    if (!strcmp(s, "deck_top_or_bottom")) return RB_CORE_ZONE_DECK_TOP_OR_BOTTOM;
-    if (!strcmp(s, "discard")) return RB_CORE_ZONE_DISCARD;
-    if (!strcmp(s, "waitroom")) return RB_CORE_ZONE_WAITROOM;
-    if (!strcmp(s, "energy")) return RB_CORE_ZONE_ENERGY;
-    if (!strcmp(s, "energy_zone")) return RB_CORE_ZONE_ENERGY_ZONE;
-    if (!strcmp(s, "energy_deck")) return RB_CORE_ZONE_ENERGY_DECK;
-    if (!strcmp(s, "success_zone")) return RB_CORE_ZONE_SUCCESS_ZONE;
-    if (!strcmp(s, "live_card_zone")) return RB_CORE_ZONE_LIVE_CARD_ZONE;
-    if (!strcmp(s, "success_live_zone") || !strcmp(s, "success_live_card_zone")) return RB_CORE_ZONE_SUCCESS_LIVE_ZONE;
-    if (!strcmp(s, "empty_area")) return RB_CORE_ZONE_EMPTY_AREA;
-    if (!strcmp(s, "same_area")) return RB_CORE_ZONE_SAME_AREA;
-    if (!strcmp(s, "under_member") || !strcmp(s, "under")) return RB_CORE_ZONE_UNDER_MEMBER;
-    if (!strcmp(s, "looked_at")) return RB_CORE_ZONE_LOOKED_AT;
-    if (!strcmp(s, "looked_at_remaining")) return RB_CORE_ZONE_LOOKED_AT_REMAINING;
-    if (!strcmp(s, "revealed_cards")) return RB_CORE_ZONE_REVEALED_CARDS;
-    if (!strcmp(s, "selected_cards")) return RB_CORE_ZONE_SELECTED_CARDS;
-    if (!strcmp(s, "those_cards")) return RB_CORE_ZONE_THOSE_CARDS;
-    if (!strcmp(s, "preceding_moved")) return RB_CORE_ZONE_PRECEDING_MOVED;
-    if (!strcmp(s, "recently_moved")) return RB_CORE_ZONE_RECENTLY_MOVED;
-    if (!strcmp(s, "front")) return RB_CORE_ZONE_FRONT;
-    if (!strcmp(s, "live_total")) return RB_CORE_ZONE_LIVE_TOTAL;
-    if (!strcmp(s, "resolution") || !strcmp(s, "resolution_zone")) return RB_CORE_ZONE_RESOLUTION;
-    if (!strcmp(s, "exclusion_zone")) return RB_CORE_ZONE_EXCLUSION_ZONE;
-    return -1;
-}
-
+/* ── ZoneId helpers (core/types.rs:810-953; from_str generated) ── */
 int rb_core_zone_from_source_str(const char *s) {
     int z = rb_core_zone_from_str(s);
     return z >= 0 ? z : RB_CORE_ZONE_UNKNOWN;
@@ -176,98 +122,8 @@ int rb_core_zone_equivalent(int a, int b) {
  * the continuous-effect layers of 9.9.1. Everything else (compound and
  * conditional execution, restrictions, choice plumbing) is engine structure
  * with no rulebook counterpart.
- */
-int rb_action_type_from_str(const char *s) {
-    if (!s) return -1;
-    if (!strcmp(s, "draw_card")) return RB_ACTION_DRAW_CARD;
-    if (!strcmp(s, "draw_until_count")) return RB_ACTION_DRAW_UNTIL_COUNT;
-    if (!strcmp(s, "move_cards")) return RB_ACTION_MOVE_CARDS;
-    if (!strcmp(s, "discard_card")) return RB_ACTION_DISCARD_CARD;
-    if (!strcmp(s, "select")) return RB_ACTION_SELECT;
-    if (!strcmp(s, "select_number")) return RB_ACTION_SELECT_NUMBER;
-    if (!strcmp(s, "select_cards")) return RB_ACTION_SELECT_CARDS;
-    if (!strcmp(s, "look_and_select")) return RB_ACTION_LOOK_AND_SELECT;
-    if (!strcmp(s, "look_at")) return RB_ACTION_LOOK_AT;
-    if (!strcmp(s, "reveal")) return RB_ACTION_REVEAL;
-    if (!strcmp(s, "reveal_per_group")) return RB_ACTION_REVEAL_PER_GROUP;
-    if (!strcmp(s, "reveal_until_live_card")) return RB_ACTION_REVEAL_UNTIL_LIVE_CARD;
-    if (!strcmp(s, "reveal_until_chosen_card")) return RB_ACTION_REVEAL_UNTIL_CHOSEN_CARD;
-    if (!strcmp(s, "change_state")) return RB_ACTION_CHANGE_STATE;
-    if (!strcmp(s, "position_change")) return RB_ACTION_POSITION_CHANGE;
-    if (!strcmp(s, "rotation")) return RB_ACTION_ROTATION;
-    if (!strcmp(s, "place_energy_under_member")) return RB_ACTION_PLACE_ENERGY_UNDER_MEMBER;
-    if (!strcmp(s, "modify_required_hearts_success")) return RB_ACTION_MODIFY_REQUIRED_HEARTS_SUCCESS;
-    if (!strcmp(s, "gain_resource")) return RB_ACTION_GAIN_RESOURCE;
-    if (!strcmp(s, "pay_energy")) return RB_ACTION_PAY_ENERGY;
-    if (!strcmp(s, "gain_ability")) return RB_ACTION_GAIN_ABILITY;
-    if (!strcmp(s, "gain_ability_from_source")) return RB_ACTION_GAIN_ABILITY_FROM_SOURCE;
-    if (!strcmp(s, "invalidate_ability")) return RB_ACTION_INVALIDATE_ABILITY;
-    /* enums.rs:439-440, sitting between InvalidateAbility and
-     * SuppressAbilityTrigger there too. Both constants were APPENDED to
-     * RbActionType in rabuka.h (see the note at rabuka.h:625) AFTER this table
-     * was written, so the two wire strings describe.rs:191/206 dispatch on had
-     * no row here and `rb_action_type_from_str` answered -1 for them. Position
-     * in this chain is irrelevant to the answer -- what mattered was their
-     * absence. Placed at Rust's position so the three tables below stay
-     * diffable against enums.rs line for line. */
-    if (!strcmp(s, "replacement_appear_wait")) return RB_ACTION_REPLACEMENT_APPEAR_WAIT;
-    if (!strcmp(s, "count_as_multiple")) return RB_ACTION_COUNT_AS_MULTIPLE;
-    if (!strcmp(s, "grant_blade_heart")) return RB_ACTION_GRANT_BLADE_HEART;
-    if (!strcmp(s, "transform_heart_colors")) return RB_ACTION_TRANSFORM_HEART_COLORS;
-    if (!strcmp(s, "suppress_ability_trigger")) return RB_ACTION_SUPPRESS_ABILITY_TRIGGER;
-    if (!strcmp(s, "activate_ability")) return RB_ACTION_ACTIVATE_ABILITY;
-    if (!strcmp(s, "modify_cost")) return RB_ACTION_MODIFY_COST;
-    if (!strcmp(s, "modify_yell_source")) return RB_ACTION_MODIFY_YELL_SOURCE;
-    if (!strcmp(s, "set_cost")) return RB_ACTION_SET_COST;
-    if (!strcmp(s, "set_card_identity")) return RB_ACTION_SET_CARD_IDENTITY;
-    if (!strcmp(s, "set_cost_to_use")) return RB_ACTION_SET_COST_TO_USE;
-    if (!strcmp(s, "modify_score")) return RB_ACTION_MODIFY_SCORE;
-    if (!strcmp(s, "modify_required_hearts")) return RB_ACTION_MODIFY_REQUIRED_HEARTS;
-    if (!strcmp(s, "set_blade_type")) return RB_ACTION_SET_BLADE_TYPE;
-    if (!strcmp(s, "set_blade_count")) return RB_ACTION_SET_BLADE_COUNT;
-    if (!strcmp(s, "set_heart_type")) return RB_ACTION_SET_HEART_TYPE;
-    if (!strcmp(s, "specify_heart_color")) return RB_ACTION_SPECIFY_HEART_COLOR;
-    if (!strcmp(s, "choose_required_hearts")) return RB_ACTION_CHOOSE_REQUIRED_HEARTS;
-    if (!strcmp(s, "sequential")) return RB_ACTION_SEQUENTIAL;
-    if (!strcmp(s, "conditional_alternative")) return RB_ACTION_CONDITIONAL_ALTERNATIVE;
-    if (!strcmp(s, "conditional_on_result")) return RB_ACTION_CONDITIONAL_ON_RESULT;
-    if (!strcmp(s, "conditional_on_optional")) return RB_ACTION_CONDITIONAL_ON_OPTIONAL;
-    if (!strcmp(s, "restriction")) return RB_ACTION_RESTRICTION;
-    if (!strcmp(s, "activation_restriction")) return RB_ACTION_ACTIVATION_RESTRICTION;
-    if (!strcmp(s, "modify_limit")) return RB_ACTION_MODIFY_LIMIT;
-    if (!strcmp(s, "shuffle")) return RB_ACTION_SHUFFLE;
-    if (!strcmp(s, "re_yell")) return RB_ACTION_RE_YELL;
-    if (!strcmp(s, "custom")) return RB_ACTION_CUSTOM;
-    if (!strcmp(s, "do_nothing")) return RB_ACTION_DO_NOTHING;
-    if (!strcmp(s, "choice")) return RB_ACTION_CHOICE;
-    if (!strcmp(s, "repeat_procedure")) return RB_ACTION_REPEAT_PROCEDURE;
-    if (!strcmp(s, "discard_until_count")) return RB_ACTION_DISCARD_UNTIL_COUNT;
-    if (!strcmp(s, "all_blade_timing")) return RB_ACTION_ALL_BLADE_TIMING;
-    if (!strcmp(s, "reduce_live_card_set_limit")) return RB_ACTION_REDUCE_LIVE_CARD_SET_LIMIT;
-    if (!strcmp(s, "choose_target_player")) return RB_ACTION_CHOOSE_TARGET_PLAYER;
-    if (!strcmp(s, "play_baton_touch")) return RB_ACTION_PLAY_BATON_TOUCH;
-    if (!strcmp(s, "modify_required_hearts_global")) return RB_ACTION_MODIFY_REQUIRED_HEARTS_GLOBAL;
-    if (!strcmp(s, "modify_yell_count")) return RB_ACTION_MODIFY_YELL_COUNT;
-    if (!strcmp(s, "activation_cost")) return RB_ACTION_ACTIVATION_COST;
-    if (!strcmp(s, "perform_yell")) return RB_ACTION_PERFORM_YELL;
-    if (!strcmp(s, "conditional_optional")) return RB_ACTION_CONDITIONAL_OPTIONAL;
-    if (!strcmp(s, "compound_action")) return RB_ACTION_COMPOUND_ACTION;
-    if (!strcmp(s, "opponent_action")) return RB_ACTION_OPPONENT_ACTION;
-    if (!strcmp(s, "action_by")) return RB_ACTION_ACTION_BY;
-    if (!strcmp(s, "sequential_cost")) return RB_ACTION_SEQUENTIAL_COST;
-    if (!strcmp(s, "choice_condition")) return RB_ACTION_CHOICE_CONDITION;
-    if (!strcmp(s, "energy_condition")) return RB_ACTION_ENERGY_CONDITION;
-    /* C-only wire aliases (no Rust ActionType; see rabuka.h RbActionType). */
-    if (!strcmp(s, "energy_placement")) return RB_ACTION_ENERGY_PLACEMENT;
-    if (!strcmp(s, "energy_state_change")) return RB_ACTION_ENERGY_STATE_CHANGE;
-    /* Legacy C spellings of real variants kept for stack-built effects and
-       old traces: "draw" == draw_card, "pay_cost"/"pay_any_cost" == pay_energy,
-       "double_baton_touch" == play_baton_touch. */
-    if (!strcmp(s, "draw")) return RB_ACTION_DRAW_CARD;
-    if (!strcmp(s, "pay_cost") || !strcmp(s, "pay_any_cost")) return RB_ACTION_PAY_ENERGY;
-    if (!strcmp(s, "double_baton_touch")) return RB_ACTION_PLAY_BATON_TOUCH;
-    return -1;
-}
+ * rb_action_type_from_str is generated from Rust's wire_tables! in
+ * rb_wire_schema_gen.h; drift is now a generator failure, not a silent -1. */
 
 const char *rb_action_type_to_str(int at) {
     switch (at) {
@@ -436,39 +292,14 @@ const char *rb_action_type_label(int at) {
  *   pay_cost_all:discard_all = コストの支払い (9.4)
  * The remaining values route engine state and have no rulebook counterpart.
  */
-int rb_select_target_kind_from_str(const char *s) {
-    if (!s) return -1;
-    if (!strcmp(s, "choice")) return RB_STK_CHOICE;
-    if (!strcmp(s, "choice_string")) return RB_STK_CHOICE_STRING;
-    if (!strcmp(s, RB_PAY_SKIP_TARGET)) return RB_STK_PAY_OPTIONAL_COST_SKIP_OPTIONAL_COST;
-    if (!strcmp(s, "double_baton_touch")) return RB_STK_DOUBLE_BATON_TOUCH;
-    if (!strcmp(s, "primary|alternative")) return RB_STK_PRIMARY_ALTERNATIVE;
-    if (!strcmp(s, "apply_replacement")) return RB_STK_APPLY_REPLACEMENT;
-    if (!strcmp(s, "choose_required_hearts")) return RB_STK_CHOOSE_REQUIRED_HEARTS;
-    if (!strcmp(s, "position|destination")) return RB_STK_POSITION_DESTINATION;
-    if (!strcmp(s, "heart_color")) return RB_STK_HEART_COLOR;
-    if (!strcmp(s, "choice_type")) return RB_STK_CHOICE_TYPE;
-    if (!strcmp(s, "choice_condition")) return RB_STK_CHOICE_CONDITION;
-    if (!strcmp(s, "conditional_optional")) return RB_STK_CONDITIONAL_OPTIONAL;
-    if (!strcmp(s, "draw_any_number")) return RB_STK_DRAW_ANY_NUMBER;
-    if (!strcmp(s, "order")) return RB_STK_ORDER;
-    if (!strcmp(s, "self_or_opponent")) return RB_STK_SELF_OR_OPPONENT;
-    if (!strcmp(s, "pay_cost_all:discard_all")) return RB_STK_PAY_COST_ALL_DISCARD;
-    return -1;
-}
+/* rb_select_target_kind_from_str is generated in rb_wire_schema_gen.h. */
 
 /* ── EffectCardType helpers ── */
 /* The three known values are the card types of 2.2.2 -- member_card /
  * live_card / energy_card (メンバー / ライブ / エネルギー). RB_ECT_OTHER is
  * the catch-all for any other spelling, which names no card type.
  */
-int rb_effect_card_type_from_str(const char *s) {
-    if (!s) return -1;
-    if (!strcmp(s, "member_card")) return RB_ECT_MEMBER_CARD;
-    if (!strcmp(s, "live_card")) return RB_ECT_LIVE_CARD;
-    if (!strcmp(s, "energy_card")) return RB_ECT_ENERGY_CARD;
-    return RB_ECT_OTHER;
-}
+/* rb_effect_card_type_from_str is generated in rb_wire_schema_gen.h. */
 
 const char *rb_effect_card_type_as_str(int ect) {
     switch (ect) {
@@ -507,45 +338,10 @@ const char *rb_effect_state_as_str(int es) {
  * same_area, unknown) are engine bookkeeping, not zones the rules define.
  */
 
-int rb_ability_zone_from_str(const char *s) {
-    if (!s) return -1;
-    if (!strcmp(s, "hand")) return RB_ABILITY_ZONE_HAND;
-    if (!strcmp(s, "stage")) return RB_ABILITY_ZONE_STAGE;
-    if (!strcmp(s, "center")) return RB_ABILITY_ZONE_STAGE_CENTER;
-    if (!strcmp(s, "left") || !strcmp(s, "left_side")) return RB_ABILITY_ZONE_STAGE_LEFT;
-    if (!strcmp(s, "right") || !strcmp(s, "right_side")) return RB_ABILITY_ZONE_STAGE_RIGHT;
-    if (!strcmp(s, "discard")) return RB_ABILITY_ZONE_DISCARD;
-    if (!strcmp(s, "waitroom")) return RB_ABILITY_ZONE_WAITROOM;
-    /* core/types.rs:907 -- ZoneId::EnergyZone's as_str is "energy_zone", a
-       DIFFERENT variant from ZoneId::Energy ("energy"). Collapsing the two made
-       describe render 「エネルギー」 where Rust renders 「エネルギーゾーン」
-       (11 abilities in the 2026-12-20 dump: 17, 96, 118, 164, 182, 187, 199,
-       247, 270, 465, 473, 514). */
-    if (!strcmp(s, "energy")) return RB_ABILITY_ZONE_ENERGY;
-    if (!strcmp(s, "energy_zone")) return RB_ABILITY_ZONE_ENERGY_ZONE;
-    if (!strcmp(s, "deck")) return RB_ABILITY_ZONE_DECK;
-    if (!strcmp(s, "deck_top")) return RB_ABILITY_ZONE_DECK_TOP;
-    if (!strcmp(s, "deck_bottom")) return RB_ABILITY_ZONE_DECK_BOTTOM;
-    if (!strcmp(s, "success_zone")) return RB_ABILITY_ZONE_SUCCESS_ZONE;
-    if (!strcmp(s, "live_card_zone")) return RB_ABILITY_ZONE_LIVE_CARD_ZONE;
-    if (!strcmp(s, "success_live_zone") || !strcmp(s, "success_live_card_zone")) return RB_ABILITY_ZONE_SUCCESS_LIVE_ZONE;
-    if (!strcmp(s, "energy_deck")) return RB_ABILITY_ZONE_ENERGY_DECK;
-    if (!strcmp(s, "empty_area")) return RB_ABILITY_ZONE_EMPTY_AREA;
-    if (!strcmp(s, "same_area")) return RB_ABILITY_ZONE_SAME_AREA;
-    if (!strcmp(s, "under_member") || !strcmp(s, "under")) return RB_ABILITY_ZONE_UNDER_MEMBER;
-    if (!strcmp(s, "looked_at")) return RB_ABILITY_ZONE_LOOKED_AT;
-    if (!strcmp(s, "revealed_cards")) return RB_ABILITY_ZONE_REVEALED_CARDS;
-    if (!strcmp(s, "selected_cards")) return RB_ABILITY_ZONE_SELECTED_CARDS;
-    if (!strcmp(s, "resolution") || !strcmp(s, "resolution_zone")) return RB_ABILITY_ZONE_RESOLUTION;
-    if (!strcmp(s, "exclusion_zone")) return RB_ABILITY_ZONE_EXCLUSION_ZONE;
-    if (!strcmp(s, "preceding_moved")) return RB_ABILITY_ZONE_PRECEDING_MOVED;
-    if (!strcmp(s, "recently_moved")) return RB_ABILITY_ZONE_RECENTLY_MOVED;
-    if (!strcmp(s, "those_cards")) return RB_ABILITY_ZONE_THOSE_CARDS;
-    if (!strcmp(s, "looked_at_remaining")) return RB_ABILITY_ZONE_LOOKED_AT_REMAINING;
-    if (!strcmp(s, "deck_top_or_bottom")) return RB_ABILITY_ZONE_DECK_TOP_OR_BOTTOM;
-    if (!strcmp(s, "front")) return RB_ABILITY_ZONE_FRONT;
-    return RB_ABILITY_ZONE_UNKNOWN;
-}
+/* rb_ability_zone_from_str is generated from Rust ZoneId in
+   rb_wire_schema_gen.h. Note that ZoneId::Energy ("energy") and
+   ZoneId::EnergyZone ("energy_zone") are DISTINCT variants, matching Rust's
+   describe rendering (core/types.rs:907); never collapse them. */
 
 const char *rb_ability_zone_to_str(int z) {
     switch (z) {

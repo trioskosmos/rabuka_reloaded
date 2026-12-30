@@ -174,6 +174,7 @@ regen: data
 regen-check:
 	@python3 tools/regen_check.py --root . --makefile Makefile \
 	    --harness tests/test_harness_self.c
+	@python3 tools/gen_wire_schema.py --verify
 
 # Card data blobs the test binaries load via rb_load("src"). Produced by the
 # pure-Python generators in cards/; regenerated here so a clean checkout can

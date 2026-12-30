@@ -1,0 +1,260 @@
+#!/usr/bin/env python3
+"""Generate include/rb_wire_schema_gen.h from the Rust wire vocabularies.
+
+The C engine used to hand-transcribe Rust's `from_str` tables as chains of
+`strcmp` in src/ability/enums.c. That drifted twice (see the ACTION-TYPE TABLE
+INVARIANT comment in enums.c): appending a Rust variant or alias left C
+answering -1 for valid wire strings, with no compile error.
+
+This generator makes Rust the single owner of closed-set wire vocabularies.
+It parses the Rust enum/impl blocks, maps each Rust variant onto the matching
+C enum constant, verifies every mapped constant exists in include/rabuka.h,
+and emits sorted binary-search lookup tables plus the exact existing C
+`*_from_str` entry points. Run `--verify` to fail loudly on drift.
+
+usage:
+  python3 tools/gen_wire_schema.py            # write include/rb_wire_schema_gen.h
+  python3 tools/gen_wire_schema.py --verify   # check committed header is current
+"""
+import pathlib
+import re
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+EC = HERE.parent
+REPO = EC.parent
+RUST_ABILITY = REPO / "engine/src/ability/enums.rs"
+RUST_TYPES = REPO / "engine/src/core/types.rs"
+RUST_COND = REPO / "engine/src/core/card/condition.rs"
+C_HEADER = EC / "include/rabuka.h"
+OUT = EC / "include/rb_wire_schema_gen.h"
+
+# C-only legacy spellings kept for stack-built effects and old traces. They are
+# explicitly listed here (not scattered through enums.c) so a Rust change can
+# never silently hide behind a C alias.
+C_COMPAT_ALIASES = {
+    "rb_action_type_from_str": [
+        ("draw", "RB_ACTION_DRAW_CARD"),
+        ("pay_cost", "RB_ACTION_PAY_ENERGY"),
+        ("pay_any_cost", "RB_ACTION_PAY_ENERGY"),
+        ("double_baton_touch", "RB_ACTION_PLAY_BATON_TOUCH"),
+        ("energy_placement", "RB_ACTION_ENERGY_PLACEMENT"),
+        ("energy_state_change", "RB_ACTION_ENERGY_STATE_CHANGE"),
+    ],
+    "rb_select_target_kind_from_str": [
+        ("heart_color", "RB_STK_HEART_COLOR"),
+    ],
+}
+
+# Rust variant spelling -> C constant suffix, where the upper-snake rule alone
+# does not match the C declaration.
+VARIANT_SUFFIX_OVERRIDES = {
+    ("TargetPlayer", "Self_"): "SELF",
+    ("Operator", "Gte"): "GE",
+    ("Operator", "Lte"): "LTE",
+    ("Operator", "Eq"): "EQ",
+    ("SelectTargetKind", "PayOptionalCostSkipOptionalCost"): "PAY_OPTIONAL_COST_SKIP_OPTIONAL_COST",
+    ("SelectTargetKind", "PayCostAllDiscard"): "PAY_COST_ALL_DISCARD",
+    ("ZoneId", "StageCenter"): "STAGE_CENTER",
+    ("ZoneId", "StageLeft"): "STAGE_LEFT",
+    ("ZoneId", "StageRight"): "STAGE_RIGHT",
+    ("ZoneId", "SuccessLiveZone"): "SUCCESS_LIVE_ZONE",
+    ("ZoneId", "LiveCardZone"): "LIVE_CARD_ZONE",
+    ("ZoneId", "UnderMember"): "UNDER_MEMBER",
+    ("ZoneId", "LookedAtRemaining"): "LOOKED_AT_REMAINING",
+    ("ZoneId", "RevealedCards"): "REVEALED_CARDS",
+    ("ZoneId", "SelectedCards"): "SELECTED_CARDS",
+    ("ZoneId", "ThoseCards"): "THOSE_CARDS",
+    ("ZoneId", "PrecedingMoved"): "PRECEDING_MOVED",
+    ("ZoneId", "RecentlyMoved"): "RECENTLY_MOVED",
+    ("ZoneId", "DeckTopOrBottom"): "DECK_TOP_OR_BOTTOM",
+    ("ZoneId", "LiveTotal"): "LIVE_TOTAL",
+    ("ZoneId", "EmptyArea"): "EMPTY_AREA",
+    ("ZoneId", "SameArea"): "SAME_AREA",
+    ("ZoneId", "EnergyZone"): "ENERGY_ZONE",
+    ("ZoneId", "EnergyDeck"): "ENERGY_DECK",
+    ("ZoneId", "SuccessZone"): "SUCCESS_ZONE",
+    ("ZoneId", "ExclusionZone"): "EXCLUSION_ZONE",
+}
+
+
+def upper_snake(name):
+    s = re.sub(r"(.)([A-Z][a-z]+)", r"\1_\2", name)
+    s = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", s)
+    return s.upper().replace("__", "_")
+
+
+def extract_block(text, start_pat):
+    m = re.search(start_pat, text, re.S)
+    if not m:
+        raise SystemExit("wire schema: could not locate %r" % start_pat)
+    return m.group(0)
+
+
+def parse_wire_tables(text):
+    """Parse `wire_tables! { Variant => "wire" | "alias", ... }`."""
+    body = extract_block(text, r"wire_tables!\s*\{(.*?)\n\s*\}")
+    out = []
+    for m in re.finditer(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=>\s*((?:\"[^\"]+\"(?:\s*\|\s*\"[^\"]+\")*))",
+                         body, re.M):
+        variant = m.group(1)
+        for lit in re.findall(r'"([^"]+)"', m.group(2)):
+            out.append((lit, variant))
+    return out
+
+
+def parse_from_str_arms(body):
+    """Parse `"wire" | ... => Some(Enum::Variant)` arms."""
+    out = []
+    for line in body.splitlines():
+        line = re.sub(r"//.*$", "", line)
+        m = re.match(r'\s*((?:"[^"]+"(?:\s*\|\s*"[^"]+")*)|crate::ability::types::PAY_SKIP_TARGET)\s*=>\s*Some\((?:Self::|([A-Za-z_][A-Za-z0-9_]*)::)([A-Za-z_][A-Za-z0-9_]*)\)', line)
+        if not m:
+            continue
+        variant = m.group(3)
+        raw = m.group(1)
+        if "PAY_SKIP_TARGET" in raw:
+            lits = ["pay_optional_cost:skip_optional_cost"]
+        else:
+            lits = re.findall(r'"([^"]+)"', raw)
+        for lit in lits:
+            out.append((lit, variant))
+    return out
+
+
+def parse_total_from_str(body, enum_name):
+    """Parse `"wire" => Enum::Variant` arms (total from_str with catch-all)."""
+    out = []
+    for line in body.splitlines():
+        line = re.sub(r"//.*$", "", line)
+        m = re.match(r'\s*"([^"]+)"\s*=>\s*' + re.escape(enum_name) + r'::([A-Za-z_][A-Za-z0-9_]*)', line)
+        if m:
+            out.append((m.group(1), m.group(2)))
+    return out
+
+
+def build_families():
+    ability = RUST_ABILITY.read_text(encoding="utf-8")
+    types = RUST_TYPES.read_text(encoding="utf-8")
+    cond = RUST_COND.read_text(encoding="utf-8")
+    c_decls = C_HEADER.read_text(encoding="utf-8")
+    c_symbols = set(re.findall(r"\b(RB_[A-Z][A-Z0-9_]*)\b", c_decls))
+
+    families = []
+
+    def add(fn, rust_enum, prefix, pairs, miss):
+        mapped = []
+        skipped = set()
+        for wire, variant in pairs:
+            suffix = VARIANT_SUFFIX_OVERRIDES.get((rust_enum, variant), upper_snake(variant))
+            sym = prefix + suffix
+            if sym not in c_symbols:
+                skipped.add(variant)
+                continue
+            mapped.append((wire, sym))
+        # C-only legacy spellings (verified against the C header too).
+        for wire, sym in C_COMPAT_ALIASES.get(fn, []):
+            if sym not in c_symbols:
+                raise SystemExit("wire schema: C compat alias %s -> unknown %s" % (wire, sym))
+            mapped.append((wire, sym))
+        # Canonical sorted lookup: first wire wins on duplicates.
+        table = {}
+        for wire, sym in mapped:
+            table.setdefault(wire, sym)
+        entries = sorted(table.items(), key=lambda kv: kv[0])
+        for a, b in zip(entries, entries[1:]):
+            if a[0] == b[0] and a[1] != b[1]:
+                raise SystemExit("wire schema: conflicting mapping for %r in %s" % (a[0], fn))
+        families.append((fn, entries, miss, sorted(skipped)))
+
+    # TargetPlayer (ability/enums.rs)
+    add("rb_target_player_from_str", "TargetPlayer", "RB_TARGET_",
+        parse_from_str_arms(extract_block(ability, r"pub enum TargetPlayer \{.*?\n\}\s*\nimpl TargetPlayer \{.*?\n\}\n")),
+        "-1")
+
+    # Operator (core/card/condition.rs): serde rename = canonical, alias = extra.
+    op_pairs = []
+    opblock = extract_block(cond, r"pub enum Operator \{.*?\n\}\s*\nimpl Operator \{")
+    for m in re.finditer(r'serde\(rename\s*=\s*"([^"]+)"(?:,\s*alias\s*=\s*"([^"]+)")?\)\s*\)\]\s*\n\s*([A-Za-z_][A-Za-z0-9_]*)', opblock):
+        op_pairs.append((m.group(1), m.group(3)))
+        if m.group(2):
+            op_pairs.append((m.group(2), m.group(3)))
+    add("rb_operator_from_str", "Operator", "RB_OP_", op_pairs, "-1")
+
+    # ZoneId (core/types.rs) drives BOTH C zone vocabularies.
+    zone_pairs = parse_from_str_arms(extract_block(types, r"pub enum ZoneId \{.*?\n\}\s*\nimpl ZoneId \{.*?pub fn from_str\(s: &str\).*?\n    \}"))
+    add("rb_core_zone_from_str", "ZoneId", "RB_CORE_ZONE_", zone_pairs, "-1")
+    add("rb_ability_zone_from_str", "ZoneId", "RB_ABILITY_ZONE_", zone_pairs,
+        "RB_ABILITY_ZONE_UNKNOWN")
+
+    # ActionType and ConditionType (ability/enums.rs wire_tables!).
+    add("rb_action_type_from_str", "ActionType", "RB_ACTION_",
+        parse_wire_tables(extract_block(ability, r"impl ActionType \{.*?wire_tables!\s*\{.*?\n\s*\}")),
+        "-1")
+    add("rb_select_target_kind_from_str", "SelectTargetKind", "RB_STK_",
+        parse_from_str_arms(extract_block(ability, r"pub enum SelectTargetKind \{.*?\n\}\s*\nimpl SelectTargetKind \{.*?\n    \}")),
+        "-1")
+    add("rb_effect_card_type_from_str", "EffectCardType", "RB_ECT_",
+        parse_total_from_str(extract_block(ability, r"pub enum EffectCardType \{.*?\n\}\s*\nimpl EffectCardType \{.*?\n    \}"),
+                             "EffectCardType"),
+        "RB_ECT_OTHER")
+    return families
+
+
+def emit(families):
+    out = []
+    w = out.append
+    w("/* AUTO-GENERATED by tools/gen_wire_schema.py from the Rust wire")
+    w(" * vocabularies (engine/src/ability/enums.rs, core/types.rs,")
+    w(" * core/card/condition.rs). Do not edit by hand; re-run the generator.")
+    w(" * Rust owns closed-set wire names; C mirrors them as sorted lookup tables")
+    w(" * instead of hand-transcribed strcmp chains. */")
+    w("#ifndef RB_WIRE_SCHEMA_GEN_H")
+    w("#define RB_WIRE_SCHEMA_GEN_H")
+    w("#include <string.h>")
+    w("")
+    w("typedef struct { const char *wire; int value; } RbWirePair;")
+    w("static inline int rb_wire_lookup(const char *s, const RbWirePair *t, int n, int miss) {")
+    w("    if (!s) return miss;")
+    w("    int lo = 0, hi = n - 1;")
+    w("    while (lo <= hi) {")
+    w("        int mid = lo + (hi - lo) / 2;")
+    w("        int cmp = strcmp(s, t[mid].wire);")
+    w("        if (cmp == 0) return t[mid].value;")
+    w("        if (cmp < 0) hi = mid - 1; else lo = mid + 1;")
+    w("    }")
+    w("    return miss;")
+    w("}")
+    w("")
+    for fn, entries, miss, skipped in families:
+        w("/* %s: %d wire names; miss -> %s */" % (fn, len(entries), miss))
+        if skipped:
+            w("/* Rust-only variants absent from the C enum (no C constant): %s */"
+              % ", ".join(skipped))
+        w("static const RbWirePair rb_wire_%s[] = {" % fn[3:])
+        for wire, sym in entries:
+            w('    { "%s", %s },' % (wire, sym))
+        w("};")
+        w("int %s(const char *s) {" % fn)
+        w("    return rb_wire_lookup(s, rb_wire_%s, %d, %s);" % (fn[3:], len(entries), miss))
+        w("}")
+        w("")
+    w("#endif /* RB_WIRE_SCHEMA_GEN_H */")
+    return "\n".join(out) + "\n"
+
+
+def main():
+    families = build_families()
+    total = sum(len(e) for _, e, _, _ in families)
+    text = emit(families)
+    if "--verify" in sys.argv:
+        if not OUT.exists() or OUT.read_text(encoding="utf-8") != text:
+            raise SystemExit("wire schema drift: run tools/gen_wire_schema.py")
+        print("wire schema: up to date (%d families, %d wire names)" % (len(families), total))
+        return
+    OUT.write_text(text, encoding="utf-8")
+    print("wrote %s (%d families, %d wire names)" % (OUT, len(families), total))
+
+
+if __name__ == "__main__":
+    main()
