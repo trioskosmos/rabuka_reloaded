@@ -2697,10 +2697,6 @@ void rb_handle_live_success_choice(GameState *g, int pl, int selected_index) {
         rb_waitroom_add(P, cid);
         if (n_moved < RB_MAX_ZONE) moved_cards[n_moved++] = cid;
     }
-    /* actions/mod.rs:963-972 + resolution.rs:1786 — cleanup_and_trigger_post_live_
-       placement_autos clears the reveal pool BEFORE flushing the pure-push event
-       and draining the post-placement autos. */
-    rb_clear_revealed_cards(g);
     /* live/resolution.rs:2014 — GameEvent::PlacedInSuccessZone is pushed only
        when the card actually reached success_live_card_zone (`placeable`). */
     if (can_place) rb_dispatch_placed_in_success_zone(g, card_id, pl);
@@ -2719,9 +2715,11 @@ void rb_handle_live_success_choice(GameState *g, int pl, int selected_index) {
         }
     }
     /* actions/mod.rs:963-972 — cleanup_and_trigger_post_live_placement_autos
-       records the typed moved batch, scans triggers for both seats and drains
-       the pure-push event before the answer returns. */
+       clears revealed_cards, records the typed moved batch, scans triggers for
+       both seats and drains the pure-push event — skipped when the placement
+       ended the game (resolution.rs:2027-2051). */
     if (!rb_gsc_game_has_ended(g)) {
+        rb_clear_revealed_cards(g);
         rb_set_recently_moved_batch(g, moved_cards, n_moved);
         rb_trigger_auto_abilities_for_player(g, 0);
         rb_trigger_auto_abilities_for_player(g, 1);

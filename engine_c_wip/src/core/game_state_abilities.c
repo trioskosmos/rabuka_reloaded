@@ -1332,6 +1332,7 @@ static uint64_t rb_generate_state_hash(const GameState *g) {
         h = rb_hash_bag(h, &P->deck);
         h = rb_hash_bag(h, &P->energy_deck);
         h = rb_hash_bag(h, &P->energy);
+        h = rb_hash_mix(h, (uint64_t)P->energy_active);
         h = rb_hash_bag(h, &P->discard);
         h = rb_hash_bag(h, &P->live);
         h = rb_hash_bag(h, &P->success);

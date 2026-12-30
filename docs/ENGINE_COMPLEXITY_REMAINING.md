@@ -5,8 +5,8 @@ Structural-debt inventory for the C port, aligned to
 reference inventory, not a second work order: the master plan owns sequencing
 and acceptance.
 
-Current measured baseline (2026-12-30, `traces_cr1` / `report_sc1`):
-full trace parity **5,605 PASS / 136 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**,
+Current measured baseline (2026-12-31, `traces_cr1` / `report_b5`):
+full trace parity **5,639 PASS / 102 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**,
 0 crashes; C host gate **60/0**; `make regen-check` PASS;
 `sizeof(GameState) = 33,008 B` after `cc5db761` (was 55,056 B);
 `match_soak` 32/32 and
@@ -17,7 +17,7 @@ full trace parity **5,605 PASS / 136 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**,
 | P0 | Prompt/resolver structural cleanup | Struct retired to per-call scratch; hygiene ratchet remains |
 | P1 | Immutable effect-tree arena | Partly landed |
 | P2 | Trace v3-B paused-state export/import | Delta `SYNC` + direct hooks landed; PARTIAL/SETUP_ONLY 0 |
-| P3 | Shared-mechanism divergence burndown | Ongoing (136 DIVERGED) |
+| P3 | Shared-mechanism divergence burndown | Ongoing (102 DIVERGED) |
 | P4 | Parser-owned typed schema + stringly dispatch | Outstanding |
 | P5 | Completion gates | Outstanding |
 

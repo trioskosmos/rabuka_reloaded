@@ -924,7 +924,12 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
             int t = rb_resolve_target_player(g, g->queue.pending.target_player_id);
             if (t >= 0) seat = t;
         }
-        int zn = rb_zone_cards(g, seat, rb_cstr(g->queue.pending.zone), ids, RB_MAX_ZONE);
+        int is_stage_zone = rb_core_zone_is(rb_cstr(g->queue.pending.zone), RB_CORE_ZONE_STAGE);
+        int zn = is_stage_zone ? RB_STAGE_SIZE
+                               : rb_zone_cards(g, seat, rb_cstr(g->queue.pending.zone), ids, RB_MAX_ZONE);
+        if (is_stage_zone) {
+            for (int s = 0; s < RB_STAGE_SIZE; s++) ids[s] = g->p[seat].stage[s];
+        }
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
             RB_DEBUG_LOG( "[PLAIN_SEL] zone='%s' zn=%d n_idx=%d sel_before=%d ct='%s' allow_skip=%d\n",
                     rb_cstr(g->queue.pending.zone), zn, n_indices, g->n_selected_cards,
@@ -936,6 +941,7 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
                 continue;
             }
             int cid = ids[index];
+            if (cid < 0) continue;
             /* The prompt's own filter applies to the answer (Rust
                handle_select_card checks it): without this the waitroom card
                discarded by the COST was recorded as a live-card pick
