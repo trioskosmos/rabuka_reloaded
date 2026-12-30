@@ -250,9 +250,9 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
        ANSWER (placement.rs:417-478). The C shortcut rb_choice_send_to_dst ->
        rb_place_card_in_zone placed straight into the first empty slot and never
        asked (full_round2 N3/N8/N9). */
-    int is_stage_dst = dst && (!strcmp(dst, "stage") ||
-                               !strcmp(dst, "empty_area") ||
-                               !strcmp(dst, "same_area"));
+    int is_stage_dst = dst && (rb_core_zone_is(dst, RB_CORE_ZONE_STAGE) ||
+                               rb_core_zone_is(dst, RB_CORE_ZONE_EMPTY_AREA) ||
+                               rb_core_zone_is(dst, RB_CORE_ZONE_SAME_AREA));
     /* Rust does NOT exempt budgeted placements from SelectPosition: the
        remainder reprompt is parked in `self.awaiting.reprompt`
        (stage_discard.rs:770-828) and only surfaces AFTER the SelectPosition
@@ -269,7 +269,7 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
        in HAND, and then finalize_choice cleared the never-answered prompt:
        measured F2/F6, deck 20 expected 21, the card in neither waitroom nor
        deck. */
-    if (dst && !strcmp(dst, "deck_top_or_bottom")) {
+    if (dst && rb_core_zone_is(dst, RB_CORE_ZONE_DECK_TOP_OR_BOTTOM)) {
         rb_move_prompt_deck_top_or_bottom(g, seat, cid, NULL, "discard", 0);
         rb_i16vec_assign_int(&g->queue.pending.filtered_indices, &cid, 1);
         if (self) self->sub_choice_created = 1;
@@ -365,7 +365,7 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
      * requires_under_card constant must not be re-applied mid-answer; stage
      * destinations fire their debut inside place_card_with_stage_choice
      * (placement.rs:478). */
-    const char *fin_dst = (!strcmp(dst, "empty_area") || !strcmp(dst, "same_area")) ? "stage" : dst;
+    const char *fin_dst = (rb_core_zone_is(dst, RB_CORE_ZONE_EMPTY_AREA) || rb_core_zone_is(dst, RB_CORE_ZONE_SAME_AREA)) ? "stage" : dst;
     rb_mods_clear_card(&g->mods, cid);
     if (state_change && !strcmp(state_change, "wait")) {
         rb_mods_set_orientation(&g->mods, cid, "wait");

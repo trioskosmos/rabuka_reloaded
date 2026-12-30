@@ -383,7 +383,7 @@ static int has_skip_prompt(const AbilityEffect *cost) {
    children. Determines whether a cost reveal must populate selected_cards. */
 static int effect_uses_selected_cards(const AbilityEffect *e) {
     if (!e) return 0;
-    if (rb_effect_source_str(e) && !strcmp(rb_effect_source_str(e), "selected_cards")) return 1;
+    if (rb_effect_source_str(e) && rb_core_zone_is(rb_effect_source_str(e), RB_CORE_ZONE_SELECTED_CARDS)) return 1;
     for (int i = 0; i < e->n_child; i++)
         if (effect_uses_selected_cards(e->child[i])) return 1;
     return 0;
@@ -1003,7 +1003,7 @@ static int validate_leaf_cost_for(const GameState *g, int actor,
         int self_cost = rbe_self_cost_bool(cost);
         const char *source = rb_effect_source_str(cost);
         if (optional || is_max || any_number || self_cost || cost->count < 0 ||
-            !source || strcmp(source, "hand") != 0)
+            !source || !rb_core_zone_is(source, RB_CORE_ZONE_HAND))
             return 1;
         int aid = (activating_card == RB_ACTIVATING_DERIVED)
                       ? cost_self_activating_card(g) : activating_card;
@@ -1478,9 +1478,9 @@ static int check_zone_cost_availability(GameState *g, int actor,
             filter.cost_op[sizeof(filter.cost_op) - 1] = '\0';
         }
     }
-    int is_deck_top = !strcmp(source, "deck_top");
-    int is_deck_bottom = !strcmp(source, "deck_bottom");
-    int is_revealed_src = !strcmp(source, "revealed_cards");
+    int is_deck_top = rb_core_zone_is(source, RB_CORE_ZONE_DECK_TOP);
+    int is_deck_bottom = rb_core_zone_is(source, RB_CORE_ZONE_DECK_BOTTOM);
+    int is_revealed_src = rb_core_zone_is(source, RB_CORE_ZONE_REVEALED_CARDS);
     int matching = 0;
     if (is_revealed_src) {
         /* handlers.rs:1274-1281 — cost legs chained after a reveal
@@ -1532,8 +1532,8 @@ static int check_zone_cost_availability(GameState *g, int actor,
            (cards/abilities.json:4241-4248, source deck_top / count 3 /
            destination discard), whose printed text is 「デッキの上からカードを3枚
            控え室に置く」. */
-        if (!cards && (!strcmp(zone_name, "deck") || !strcmp(zone_name, "deck_top") ||
-                       !strcmp(zone_name, "deck_bottom") || !strcmp(zone_name, "main_deck"))) {
+        if (!cards && (rb_core_zone_is(zone_name, RB_CORE_ZONE_DECK) || rb_core_zone_is(zone_name, RB_CORE_ZONE_DECK_TOP) ||
+                       rb_core_zone_is(zone_name, RB_CORE_ZONE_DECK_BOTTOM) || !strcmp(zone_name, "main_deck"))) {
             cards = P->deck.cards;
             n_cards = P->deck.n;
         }
@@ -1629,7 +1629,7 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
     int tpl = (tp >= 0) ? tp : actor;
     RbPlayer *P = &g->p[tpl];
     int same_unit = rbe_same_unit_name_bool(cost);
-    int is_from_hand = !strcmp(source, "hand") && !same_unit;
+    int is_from_hand = rb_core_zone_is(source, RB_CORE_ZONE_HAND) && !same_unit;
     int is_all = rbe_all_bool(cost);
     /* 「このカードを手札から控え室に置く」 — a mandatory, fixed-count
        self-discard. Rust handlers.rs:776-780 computes exactly this and
@@ -1658,14 +1658,14 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
        (the same card plus a non-excluded Liella! member, and Wonderful Rush's
        group-filtered gate) are unaffected -- see tests/test_audit_triggers.c A5. */
     if (optional && !is_activation && !is_from_hand &&
-        (!strcmp(source, "stage") || !strcmp(source, "discard"))) {
+        (rb_core_zone_is(source, RB_CORE_ZONE_STAGE) || rb_core_zone_is(source, RB_CORE_ZONE_DISCARD))) {
         /* handlers.rs:740-817 gate_optional_zone_cost: the pay/skip gate
            exists for BOTH Stage and Discard sources. The C had the Stage arm
            only, so a 「控え室にある…2枚を好きな順番でデッキの下に置いてもよい」
            cost (PL!N-bp3-009-R＋, PL!-bp8-014-N, …) executed with no gate at
            all: the player was never offered the choice and the gated reward
            fired whether or not anything was paid. */
-        int is_stage = !strcmp(source, "stage");
+        int is_stage = rb_core_zone_is(source, RB_CORE_ZONE_STAGE);
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
         if (!ids) return 0;
@@ -1930,8 +1930,8 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
         /* handlers.rs:575-578 — only a hand->waitroom/discard cost announces
            the destination; every other shape prints no suffix. */
         const char *dest_opt = rb_effect_dest_str(cost);
-        int is_hand_to_waitroom = !strcmp(source, "hand") && dest_opt &&
-            (!strcmp(dest_opt, "discard") || !strcmp(dest_opt, "waitroom"));
+        int is_hand_to_waitroom = rb_core_zone_is(source, RB_CORE_ZONE_HAND) && dest_opt &&
+            (rb_core_zone_is(dest_opt, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(dest_opt, RB_CORE_ZONE_WAITROOM));
         const char *dest_str = is_hand_to_waitroom ? " to waitroom" : "";
         if (is_any_number) {
             snprintf(desc, 256,
@@ -2061,15 +2061,15 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
         for (int i = pos; i + 1 < from->n; i++) from->cards[i] = from->cards[i + 1];
         from->n--;
         const char *dst = rb_effect_dest_str(cost) ? rb_effect_dest_str(cost) : "discard";
-        if (!strcmp(dst, "discard") || !strcmp(dst, "waitroom"))
+        if (rb_core_zone_is(dst, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(dst, RB_CORE_ZONE_WAITROOM))
             bag_push(&P->discard, card_id);
-        else if (!strcmp(dst, "energy_deck"))
+        else if (rb_core_zone_is(dst, RB_CORE_ZONE_ENERGY_DECK))
             bag_push(&P->energy_deck, card_id);
-        else if (!strcmp(dst, "energy"))
+        else if (rb_core_zone_is(dst, RB_CORE_ZONE_ENERGY))
             bag_push(&P->energy, card_id);
-        else if (!strcmp(dst, "hand"))
+        else if (rb_core_zone_is(dst, RB_CORE_ZONE_HAND))
             bag_push(&P->hand, card_id);
-        else if (!strcmp(dst, "deck"))
+        else if (rb_core_zone_is(dst, RB_CORE_ZONE_DECK))
             bag_push(&P->deck, card_id);
         g->mods.last_cost_discard_count = 1;
         return 1;
@@ -2507,7 +2507,7 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
             int self_card = cost_self_activating_card(g);
             for (int i = 0; self_card >= 0 && i < P->hand.n; i++)
                 if (P->hand.cards[i] == self_card) { card_ids[n_ids++] = self_card; break; }
-        } else if (!strcmp(source, "hand")) {
+        } else if (rb_core_zone_is(source, RB_CORE_ZONE_HAND)) {
             const char *group_names_cost = rbe_group_names_str(cost);
             nvals = cost_values_any(cost, vals, 16);
             has_cost_values = nvals > 0;
@@ -3430,7 +3430,7 @@ static int cr_per_unit_reduction(const AbilityEffect *e, const GameState *g,
        test on the whole list (`group_names_any().is_some()`), but the stage
        scan that follows is filtered by `effect.group_name()` = `.first()`. The
        C passed the joined CSV to the single-token matcher. */
-    if (!strcmp(zone, "stage") && rbe_group_names_str(e)) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_STAGE) && rbe_group_names_str(e)) {
         const char *gn = rbe_group_names_str(e);
         const RbPlayer *P = &g->p[actor];
         int n = 0;
@@ -3467,7 +3467,7 @@ static int cr_scan_one_effect(int src_card_id, const AbilityEffect *eff, int tar
     const char *op  = rbe_operation_str(eff);
     const char *loc = rbe_location_str(eff);
     if (!(op && !strcmp(op, "subtract"))) return -1;
-    if (!(loc && !strcmp(loc, "hand"))) return -1;
+    if (!(loc && rb_core_zone_is(loc, RB_CORE_ZONE_HAND))) return -1;
     /* util/cost.rs:117-128 self_effect_zone_ok -- a self-targeting effect acts
        only in the zone it names: `self_target_any() == Some(true)` then
        `source_any() == owner_zone`. §2 scans STAGE cards and §3 the SUCCESS

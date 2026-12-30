@@ -33,25 +33,25 @@ RbPlayer *rb_resolve_target_player_mut(GameState *g, const char *target);
    aliases below name that one zone (deck_top/deck_bottom are its two ends). */
 static int draw_is_deck_source(const char *source) {
     return source &&
-        (!strcmp(source, "deck") || !strcmp(source, "deck_top") ||
-         !strcmp(source, "deck_bottom") || !strcmp(source, "main_deck"));
+        (rb_core_zone_is(source, RB_CORE_ZONE_DECK) || rb_core_zone_is(source, RB_CORE_ZONE_DECK_TOP) ||
+         rb_core_zone_is(source, RB_CORE_ZONE_DECK_BOTTOM) || !strcmp(source, "main_deck"));
 }
 
 static int draw_count_zone_cards(const RbPlayer *player, const char *source) {
     if (!source) return player->deck.n;
-    if (!strcmp(source, "deck") || !strcmp(source, "deck_top") ||
-        !strcmp(source, "main_deck") || !strcmp(source, "deck_bottom"))
+    if (rb_core_zone_is(source, RB_CORE_ZONE_DECK) || rb_core_zone_is(source, RB_CORE_ZONE_DECK_TOP) ||
+        !strcmp(source, "main_deck") || rb_core_zone_is(source, RB_CORE_ZONE_DECK_BOTTOM))
         return player->deck.n;
-    if (!strcmp(source, "discard") || !strcmp(source, "waitroom"))
+    if (rb_core_zone_is(source, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(source, RB_CORE_ZONE_WAITROOM))
         return player->discard.n;
-    if (!strcmp(source, "hand"))
+    if (rb_core_zone_is(source, RB_CORE_ZONE_HAND))
         return player->hand.n;
-    if (!strcmp(source, "energy") || !strcmp(source, "energy_zone"))
+    if (rb_core_zone_is(source, RB_CORE_ZONE_ENERGY) || rb_core_zone_is(source, RB_CORE_ZONE_ENERGY_ZONE))
         return player->energy.n;
     if (!strcmp(source, "success") || !strcmp(source, "success_zone") ||
         !strcmp(source, "success_live_zone") || !strcmp(source, "success_live_card_zone"))
         return player->success.n;
-    if (!strcmp(source, "stage") || !strcmp(source, "staged")) {
+    if (rb_core_zone_is(source, RB_CORE_ZONE_STAGE) || !strcmp(source, "staged")) {
         int n = 0;
         for (int i = 0; i < RB_STAGE_SIZE; i++)
             if (player->stage[i] != RB_EMPTY_SLOT) n++;
@@ -80,14 +80,14 @@ static int draw_count_zone_cards(const RbPlayer *player, const char *source) {
    every destination arm below is that zone move. */
 static int draw_place_in_zone_g(GameState *g_of_player, RbPlayer *player, int card,
                                 const char *destination) {
-    if (destination && !strcmp(destination, "deck_bottom")) {
+    if (destination && rb_core_zone_is(destination, RB_CORE_ZONE_DECK_BOTTOM)) {
         /* util.rs:2433-2436 `Some(Zone::DeckBottom)` — push, i.e. the END of the
            bag, which is the BOTTOM of the deck. */
         if (player->deck.n < RB_MAX_ZONE)
             player->deck.cards[player->deck.n++] = card;
         return 1;
     }
-    if (destination && !strcmp(destination, "energy_deck")) {
+    if (destination && rb_core_zone_is(destination, RB_CORE_ZONE_ENERGY_DECK)) {
         /* util.rs:2441-2444 `Some(Zone::EnergyDeck)` — push onto the energy deck. */
         if (player->energy_deck.n < RB_MAX_ZONE)
             player->energy_deck.cards[player->energy_deck.n++] = card;
@@ -267,15 +267,15 @@ int rb_draw_cards_for_player(GameState *g, RbPlayer *player, int seat, uint8_t c
     (void)distinct; (void)card_db;
     if (is_any_number) return 0;
 
-    int deck_bottom = draw_is_deck_source(source) && source && !strcmp(source, "deck_bottom");
+    int deck_bottom = draw_is_deck_source(source) && source && rb_core_zone_is(source, RB_CORE_ZONE_DECK_BOTTOM);
     int from_deck   = draw_is_deck_source(source);
-    int from_discard = source && (!strcmp(source, "discard") || !strcmp(source, "waitroom"));
-    int from_hand    = source && !strcmp(source, "hand");
-    int from_energy  = source && !strcmp(source, "energy");
+    int from_discard = source && (rb_core_zone_is(source, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(source, RB_CORE_ZONE_WAITROOM));
+    int from_hand    = source && rb_core_zone_is(source, RB_CORE_ZONE_HAND);
+    int from_energy  = source && rb_core_zone_is(source, RB_CORE_ZONE_ENERGY);
     int from_success = source && (!strcmp(source, "success") || !strcmp(source, "success_zone") ||
                                   !strcmp(source, "success_live_zone") ||
                                   !strcmp(source, "success_live_card_zone"));
-    int from_stage   = source && (!strcmp(source, "staged") || !strcmp(source, "stage"));
+    int from_stage   = source && (!strcmp(source, "staged") || rb_core_zone_is(source, RB_CORE_ZONE_STAGE));
 
     int drawn = 0;
     /* Unbounded-loop guard (mirrors draw.rs:60-68): counting consecutive
@@ -587,8 +587,8 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
     int dedupe = e->distinct_flag || (distinct &&
         (!strcmp(distinct, "card_name") || !strcmp(distinct, "true") ||
          !strcmp(distinct, "distinct")));
-    int from_discard = !strcmp(source, "discard");
-    int from_top = !strcmp(source, "deck") || !strcmp(source, "deck_top");
+    int from_discard = rb_core_zone_is(source, RB_CORE_ZONE_DISCARD);
+    int from_top = rb_core_zone_is(source, RB_CORE_ZONE_DECK) || rb_core_zone_is(source, RB_CORE_ZONE_DECK_TOP);
     if (from_discard || (from_top && dedupe)) {
         RbPlayer *player = &g->p[target];
         RbBag *pile = from_discard ? &player->discard : &player->deck;
@@ -837,12 +837,12 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
        select had no source field and therefore never narrowed its candidates
        (parity_wave1a E3). */
     const char *scan_src = source;
-    if (scan_src && (!strcmp(scan_src,"hand") || !strcmp(scan_src,"deck") ||
-                !strcmp(scan_src,"deck_bottom") || !strcmp(scan_src,"discard") ||
-                !strcmp(scan_src,"waitroom") || !strcmp(scan_src,"stage") ||
-                !strcmp(scan_src,"energy") || !strcmp(scan_src,"live") ||
-                !strcmp(scan_src,"live_card_zone") || !strcmp(scan_src,"success") ||
-                !strcmp(scan_src,"success_live_zone") || !strcmp(scan_src,"revealed_cards"))) {
+    if (scan_src && (rb_core_zone_is(scan_src, RB_CORE_ZONE_HAND) || rb_core_zone_is(scan_src, RB_CORE_ZONE_DECK) ||
+                rb_core_zone_is(scan_src, RB_CORE_ZONE_DECK_BOTTOM) || rb_core_zone_is(scan_src, RB_CORE_ZONE_DISCARD) ||
+                rb_core_zone_is(scan_src, RB_CORE_ZONE_WAITROOM) || rb_core_zone_is(scan_src, RB_CORE_ZONE_STAGE) ||
+                rb_core_zone_is(scan_src, RB_CORE_ZONE_ENERGY) || !strcmp(scan_src,"live") ||
+                rb_core_zone_is(scan_src, RB_CORE_ZONE_LIVE_CARD_ZONE) || !strcmp(scan_src,"success") ||
+                !strcmp(scan_src,"success_live_zone") || rb_core_zone_is(scan_src, RB_CORE_ZONE_REVEALED_CARDS))) {
         /* The cards come from the EFFECT's target seat, not the answering
            actor: Rust resolves try_resolve_target_player(effect.target_name())
            before scanning (look.rs:758-759). Reading the actor's zone made an
@@ -900,7 +900,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
 #else
                 int qbuf[RB_MAX_ZONE];
 #endif
-                if (scan_src && !strcmp(scan_src, "deck") &&
+                if (scan_src && rb_core_zone_is(scan_src, RB_CORE_ZONE_DECK) &&
                     distinct_str && !strcmp(distinct_str, "card_name"))
                     nm = rb_q359_expand_constituents(out, nm, group, qbuf, RB_MAX_ZONE);
                 else
@@ -1038,7 +1038,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
            the candidate pool (look.rs:944-945 select_filtered_indices, whose
            Stage branch maps each pool id to its stage position). Recorded here
            and written into `pending` after rb_emit_choice, which memsets it. */
-        if (!strcmp(source, "stage"))
+        if (rb_core_zone_is(source, RB_CORE_ZONE_STAGE))
             for (int i = 0; i < nm && n_sel_stage < RB_STAGE_SIZE; i++)
                 for (int q = 0; q < RB_STAGE_SIZE; q++)
                     if (g->p[sel_seat].stage[q] == out[i]) {
@@ -1057,7 +1057,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
            member_skips_live_fillers got PF 1 vs expected none) and needlessly
            re-mapped answers. */
         int fi_wanted = distinct_sel ||
-                        ((!strcmp(source, "discard") || !strcmp(source, "waitroom")) && nm < zn) ||
+                        ((rb_core_zone_is(source, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(source, RB_CORE_ZONE_WAITROOM)) && nm < zn) ||
                         (rbe_ability_filter_str(e) && rbe_ability_filter_str(e)[0]);
         if (fi_wanted)
             for (int i = 0; i < nm && n_sel_pos < RB_MAX_ZONE; i++)
@@ -1090,7 +1090,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
        (choice.c rb_resolver_handle_stage_selection -> map_choice_index), so
        leaving the table empty made the answer address the raw stage slot: the
        second Dazzling pick re-picked the first member (parity_wave1a E3). */
-    if (!strcmp(source, "stage")) {
+    if (rb_core_zone_is(source, RB_CORE_ZONE_STAGE)) {
         rb_i16vec_assign_int(&g->queue.pending.filtered_indices, sel_stage, n_sel_stage);
     } else if (n_sel_pos > 0) {
         rb_i16vec_assign_int(&g->queue.pending.filtered_indices, sel_pos, n_sel_pos);

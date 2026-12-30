@@ -98,27 +98,27 @@ static int sc_matches(const RbCardFilter *f, int cid) {
 static int sc_zone_cards(const RbPlayer *P, const char *zone, int *out, int max) {
     if (!zone) return -1;
     int n = 0;
-    if (!strcmp(zone, "stage") || !strcmp(zone, "member") ||
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_STAGE) || !strcmp(zone, "member") ||
         !strcmp(zone, "人") || !strcmp(zone, "members")) {
         for (int i = 0; i < RB_STAGE_SIZE && n < max; i++)
             if (P->stage[i] != RB_EMPTY_SLOT) out[n++] = P->stage[i];
         return n;
     }
-    if (!strcmp(zone, "hand") || !strcmp(zone, "card")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_HAND) || !strcmp(zone, "card")) {
         for (int i = 0; i < P->hand.n && n < max; i++) out[n++] = P->hand.cards[i];
         return n;
     }
-    if (!strcmp(zone, "under_member") || !strcmp(zone, "下")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER) || !strcmp(zone, "下")) {
         for (int s = 0; s < RB_STAGE_SIZE; s++)
             for (int i = 0; i < P->under_cards[s].n && n < max; i++)
                 out[n++] = P->under_cards[s].cards[i];
         return n;
     }
-    if (!strcmp(zone, "discard") || !strcmp(zone, "waitroom")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(zone, RB_CORE_ZONE_WAITROOM)) {
         for (int i = 0; i < P->discard.n && n < max; i++) out[n++] = P->discard.cards[i];
         return n;
     }
-    if (!strcmp(zone, "live_card_zone") || !strcmp(zone, "live") ||
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_LIVE_CARD_ZONE) || !strcmp(zone, "live") ||
         !strcmp(zone, "live_zone")) {
         for (int i = 0; i < P->live.n && n < max; i++) out[n++] = P->live.cards[i];
         return n;
@@ -749,7 +749,7 @@ int rb_execute_modify_required_hearts(GameState *gs, int actor, AbilityEffect *e
             int nz = 0;
             if (location && (!strcmp(location, "success_live_zone") || !strcmp(location, "success_live_card_zone"))) {
                 for (int i = 0; i < P->success.n; i++) zone_cards[nz++] = P->success.cards[i];
-            } else if (location && (!strcmp(location, "live_card_zone") || !strcmp(location, "live_zone"))) {
+            } else if (location && (rb_core_zone_is(location, RB_CORE_ZONE_LIVE_CARD_ZONE) || !strcmp(location, "live_zone"))) {
                 for (int i = 0; i < P->live.n; i++) zone_cards[nz++] = P->live.cards[i];
             } else {
                 for (int i = 0; i < RB_STAGE_SIZE; i++)

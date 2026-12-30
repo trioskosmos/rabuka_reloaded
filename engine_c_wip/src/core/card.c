@@ -476,7 +476,7 @@ uint8_t rb_ability_flags(uint32_t ability_idx) {
         if (ab->effect) {
             if (ab->effect->activation_condition) {
                 const char *loc = rb_cond_get_str(ab->effect->activation_condition, "location");
-                if (loc && (!strcmp(loc, "discard") || !strcmp(loc, "waitroom")))
+                if (loc && (rb_core_zone_is(loc, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(loc, RB_CORE_ZONE_WAITROOM)))
                     f |= RB_ABFLAG_FROM_DISCARD;
             }
             if (rb_effect_action_type(ab->effect) == RB_ACTION_PLAY_BATON_TOUCH) {

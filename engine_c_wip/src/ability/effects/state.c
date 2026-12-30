@@ -362,7 +362,7 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
     /* ── Energy placement short-circuit: deck → energy zone ── */
     const char *src = rb_effect_source_str(e);
     const char *dst = rb_effect_dest_str(e);
-    if(src && dst && !strcmp(src,"deck") && !strcmp(dst,"energy")){
+    if(src && dst && !strcmp(src,"deck") && rb_core_zone_is(dst, RB_CORE_ZONE_ENERGY)){
         rb_effect_energy_placement(g, actor, e);
         return;
     }

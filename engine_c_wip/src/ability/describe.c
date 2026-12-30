@@ -548,39 +548,39 @@ static void d_maybe_plural(RbDescBuf *b, int c, const char *word) {
 static const char *d_zone_label(const char *zone, int ja) {
     if (ja) {
         if (!zone) return "不明";
-        if (!strcmp(zone, "hand"))             return "手札";
-        if (!strcmp(zone, "discard") || !strcmp(zone, "waitroom")) return "控え室";
-        if (!strcmp(zone, "deck"))             return "デッキ";
-        if (!strcmp(zone, "deck_top"))         return "デッキの上";
-        if (!strcmp(zone, "deck_bottom"))      return "デッキの下";
-        if (!strcmp(zone, "stage"))            return "ステージ";
-        if (!strcmp(zone, "energy"))           return "エネルギー";
-        if (!strcmp(zone, "energy_deck"))      return "エネルギーデッキ";
-        if (!strcmp(zone, "energy_zone"))      return "エネルギーゾーン";
+        if (rb_core_zone_is(zone, RB_CORE_ZONE_HAND))             return "手札";
+        if (rb_core_zone_is(zone, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(zone, RB_CORE_ZONE_WAITROOM)) return "控え室";
+        if (rb_core_zone_is(zone, RB_CORE_ZONE_DECK))             return "デッキ";
+        if (rb_core_zone_is(zone, RB_CORE_ZONE_DECK_TOP))         return "デッキの上";
+        if (rb_core_zone_is(zone, RB_CORE_ZONE_DECK_BOTTOM))      return "デッキの下";
+        if (rb_core_zone_is(zone, RB_CORE_ZONE_STAGE))            return "ステージ";
+        if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY))           return "エネルギー";
+        if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_DECK))      return "エネルギーデッキ";
+        if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_ZONE))      return "エネルギーゾーン";
         if (!strcmp(zone, "success_zone"))     return "成功ライブカード置き場";
-        if (!strcmp(zone, "live_card_zone"))   return "ライブカードゾーン";
-        if (!strcmp(zone, "under_member"))     return "このメンバーの下";
-        if (!strcmp(zone, "revealed_cards"))   return "公開されたカード";
-        if (!strcmp(zone, "those_cards"))      return "それらのカード";
+        if (rb_core_zone_is(zone, RB_CORE_ZONE_LIVE_CARD_ZONE))   return "ライブカードゾーン";
+        if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER))     return "このメンバーの下";
+        if (rb_core_zone_is(zone, RB_CORE_ZONE_REVEALED_CARDS))   return "公開されたカード";
+        if (rb_core_zone_is(zone, RB_CORE_ZONE_THOSE_CARDS))      return "それらのカード";
         if (!strcmp(zone, "all_selected"))     return "選択したカード";
         return zone;
     }
     if (!zone) return "unknown";
-    if (!strcmp(zone, "hand"))           return "hand";
-    if (!strcmp(zone, "discard"))         return "the waiting room";
-    if (!strcmp(zone, "deck"))            return "deck";
-    if (!strcmp(zone, "deck_top"))        return "top of deck";
-    if (!strcmp(zone, "deck_bottom"))     return "bottom of deck";
-    if (!strcmp(zone, "stage"))           return "stage";
-    if (!strcmp(zone, "energy"))          return "energy";
-    if (!strcmp(zone, "energy_deck"))     return "energy deck";
-    if (!strcmp(zone, "energy_zone"))     return "energy zone";
-    if (!strcmp(zone, "waitroom"))        return "wait room";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_HAND))           return "hand";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_DISCARD))         return "the waiting room";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_DECK))            return "deck";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_DECK_TOP))        return "top of deck";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_DECK_BOTTOM))     return "bottom of deck";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_STAGE))           return "stage";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY))          return "energy";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_DECK))     return "energy deck";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_ZONE))     return "energy zone";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_WAITROOM))        return "wait room";
     if (!strcmp(zone, "success_zone"))    return "success zone";
-    if (!strcmp(zone, "live_card_zone"))  return "live card zone";
-    if (!strcmp(zone, "under_member"))    return "under this member";
-    if (!strcmp(zone, "revealed_cards"))  return "revealed cards";
-    if (!strcmp(zone, "those_cards"))     return "those cards";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_LIVE_CARD_ZONE))  return "live card zone";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER))    return "under this member";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_REVEALED_CARDS))  return "revealed cards";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_THOSE_CARDS))     return "those cards";
     if (!strcmp(zone, "all_selected"))    return "selected cards";
     return zone;
 }
@@ -2192,19 +2192,19 @@ static const char *d_cond_card_type(const Condition *c) {
    strings. Unknown zone names pass through unchanged (the `_ => zone` arm). */
 static const char *d_cond_zone_label(const char *zone) {
     if (!zone) return "";
-    if (!strcmp(zone, "hand")) return "[[zone_hand]]";
-    if (!strcmp(zone, "discard") || !strcmp(zone, "waitroom")) return "[[zone_discard]]";
-    if (!strcmp(zone, "deck")) return "[[zone_deck]]";
-    if (!strcmp(zone, "deck_top")) return "[[zone_deck_top]]";
-    if (!strcmp(zone, "deck_bottom")) return "[[zone_deck_bottom]]";
-    if (!strcmp(zone, "stage")) return "[[zone_stage]]";
-    if (!strcmp(zone, "energy") || !strcmp(zone, "energy_zone")) return "[[zone_energy]]";
-    if (!strcmp(zone, "live_card_zone")) return "[[zone_live_card]]";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_HAND)) return "[[zone_hand]]";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(zone, RB_CORE_ZONE_WAITROOM)) return "[[zone_discard]]";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_DECK)) return "[[zone_deck]]";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_DECK_TOP)) return "[[zone_deck_top]]";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_DECK_BOTTOM)) return "[[zone_deck_bottom]]";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_STAGE)) return "[[zone_stage]]";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY) || rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_ZONE)) return "[[zone_energy]]";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_LIVE_CARD_ZONE)) return "[[zone_live_card]]";
     if (!strcmp(zone, "success_zone") || !strcmp(zone, "success_live_zone")) return "[[zone_success_live]]";
-    if (!strcmp(zone, "revealed_cards")) return "[[zone_revealed]]";
-    if (!strcmp(zone, "those_cards")) return "[[zone_those_cards]]";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_REVEALED_CARDS)) return "[[zone_revealed]]";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_THOSE_CARDS)) return "[[zone_those_cards]]";
     if (!strcmp(zone, "all_selected")) return "[[zone_selected]]";
-    if (!strcmp(zone, "under_member")) return "[[zone_under_member]]";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER)) return "[[zone_under_member]]";
     return zone;
 }
 

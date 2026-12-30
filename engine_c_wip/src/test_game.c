@@ -961,13 +961,13 @@ static RbBag *zone_bag(TestGame *tg, int pl, const char *zone){
     /* `pl` is validated HERE so no caller can index p[] out of range. */
     if(!tg || !zone || pl<0 || pl>1) return NULL;
     RbPlayer *P=&tg->state.p[pl];
-    if(!strcmp(zone,"hand")) return &P->hand;
-    if(!strcmp(zone,"deck")||!strcmp(zone,"main_deck")) return &P->deck;
-    if(!strcmp(zone,"discard")||!strcmp(zone,"waitroom")) return &P->discard;
-    if(!strcmp(zone,"live")||!strcmp(zone,"live_card_zone")) return &P->live;
+    if(rb_core_zone_is(zone, RB_CORE_ZONE_HAND)) return &P->hand;
+    if(rb_core_zone_is(zone, RB_CORE_ZONE_DECK)||!strcmp(zone,"main_deck")) return &P->deck;
+    if(rb_core_zone_is(zone, RB_CORE_ZONE_DISCARD)||rb_core_zone_is(zone, RB_CORE_ZONE_WAITROOM)) return &P->discard;
+    if(!strcmp(zone,"live")||rb_core_zone_is(zone, RB_CORE_ZONE_LIVE_CARD_ZONE)) return &P->live;
     if(!strcmp(zone,"success")||!strcmp(zone,"success_live_card_zone")) return &P->success;
-    if(!strcmp(zone,"energy")||!strcmp(zone,"energy_zone")) return &P->energy;
-    if(!strcmp(zone,"energy_deck")) return &P->energy_deck;
+    if(rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY)||rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_ZONE)) return &P->energy;
+    if(rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_DECK)) return &P->energy_deck;
     return NULL;
 }
 /* The i-th card of `zone` for seat `pl`, or -1 when out of range / unknown
@@ -978,7 +978,7 @@ static RbBag *zone_bag(TestGame *tg, int pl, const char *zone){
 static int zone_card_at(TestGame *tg, int pl, const char *zone, int i){
     if(!tg || !zone || pl<0 || pl>1 || i<0) return -1;
     RbPlayer *P=&tg->state.p[pl];
-    if(!strcmp(zone,"stage")){
+    if(rb_core_zone_is(zone, RB_CORE_ZONE_STAGE)){
         int seen=0;
         for(int a=0;a<RB_STAGE_SIZE;a++){
             if(P->stage[a]==RB_EMPTY_SLOT) continue;

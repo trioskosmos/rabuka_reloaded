@@ -129,10 +129,10 @@ int rb_cond_op_kind(const char *op) {
 }
 int rb_cond_zone_kind(const char *loc) {
     if (!loc) return RB_CZ_NONE;
-    if (!strcmp(loc, "stage")) return RB_CZ_STAGE;
-    if (!strcmp(loc, "hand")) return RB_CZ_HAND;
+    if (rb_core_zone_is(loc, RB_CORE_ZONE_STAGE)) return RB_CZ_STAGE;
+    if (rb_core_zone_is(loc, RB_CORE_ZONE_HAND)) return RB_CZ_HAND;
     if (!strcmp(loc, "live")) return RB_CZ_LIVE;
-    if (!strcmp(loc, "live_card_zone")) return RB_CZ_LIVE_CARD_ZONE;
+    if (rb_core_zone_is(loc, RB_CORE_ZONE_LIVE_CARD_ZONE)) return RB_CZ_LIVE_CARD_ZONE;
     if (!strcmp(loc, "live_zone")) return RB_CZ_LIVE_ZONE;
     if (!strcmp(loc, "success")) return RB_CZ_SUCCESS;
     if (!strcmp(loc, "success_zone")) return RB_CZ_SUCCESS_ZONE;
@@ -140,19 +140,19 @@ int rb_cond_zone_kind(const char *loc) {
     if (!strcmp(loc, "success_live_card_zone")) return RB_CZ_SUCCESS_LIVE_CARD_ZONE;
     if (!strcmp(loc, "activating_card")) return RB_CZ_ACTIVATING_CARD;
     if (!strcmp(loc, "revealed")) return RB_CZ_REVEALED;
-    if (!strcmp(loc, "revealed_cards")) return RB_CZ_REVEALED_CARDS;
-    if (!strcmp(loc, "deck")) return RB_CZ_DECK;
-    if (!strcmp(loc, "deck_top")) return RB_CZ_DECK_TOP;
-    if (!strcmp(loc, "deck_bottom")) return RB_CZ_DECK_BOTTOM;
+    if (rb_core_zone_is(loc, RB_CORE_ZONE_REVEALED_CARDS)) return RB_CZ_REVEALED_CARDS;
+    if (rb_core_zone_is(loc, RB_CORE_ZONE_DECK)) return RB_CZ_DECK;
+    if (rb_core_zone_is(loc, RB_CORE_ZONE_DECK_TOP)) return RB_CZ_DECK_TOP;
+    if (rb_core_zone_is(loc, RB_CORE_ZONE_DECK_BOTTOM)) return RB_CZ_DECK_BOTTOM;
     if (!strcmp(loc, "main_deck")) return RB_CZ_MAIN_DECK;
-    if (!strcmp(loc, "energy")) return RB_CZ_ENERGY;
-    if (!strcmp(loc, "energy_zone")) return RB_CZ_ENERGY_ZONE;
-    if (!strcmp(loc, "discard")) return RB_CZ_DISCARD;
-    if (!strcmp(loc, "waitroom")) return RB_CZ_WAITROOM;
-    if (!strcmp(loc, "empty_area")) return RB_CZ_EMPTY_AREA;
-    if (!strcmp(loc, "preceding_moved") ||
+    if (rb_core_zone_is(loc, RB_CORE_ZONE_ENERGY)) return RB_CZ_ENERGY;
+    if (rb_core_zone_is(loc, RB_CORE_ZONE_ENERGY_ZONE)) return RB_CZ_ENERGY_ZONE;
+    if (rb_core_zone_is(loc, RB_CORE_ZONE_DISCARD)) return RB_CZ_DISCARD;
+    if (rb_core_zone_is(loc, RB_CORE_ZONE_WAITROOM)) return RB_CZ_WAITROOM;
+    if (rb_core_zone_is(loc, RB_CORE_ZONE_EMPTY_AREA)) return RB_CZ_EMPTY_AREA;
+    if (rb_core_zone_is(loc, RB_CORE_ZONE_PRECEDING_MOVED) ||
         !strcmp(loc, "previous_moved_cards")) return RB_CZ_PRECEDING_MOVED;
-    if (!strcmp(loc, "those_cards")) return RB_CZ_THOSE_CARDS;
+    if (rb_core_zone_is(loc, RB_CORE_ZONE_THOSE_CARDS)) return RB_CZ_THOSE_CARDS;
     return RB_CZ_OTHER;
 }
 int rb_cond_pos_kind(const char *pos) {
@@ -1660,7 +1660,7 @@ int check_aggregate_total_at(const RbCondCtx *ctx, const Condition *c,
     int total = 0;
     RbCondZoneKind agg_loc_kind = rb_cond_zone_kind(loc);
     if (nc > 0) {
-        if (loc && (agg_loc_kind == RB_CZ_STAGE || !strcmp(loc, "ステージ"))) {
+        if (loc && (agg_loc_kind == RB_CZ_STAGE || rb_core_zone_is(loc, RB_CORE_ZONE_STAGE))) {
             /* card.rs:474-505: sum BASE hearts of the named colours over the
              * eligible stage members, each with its heart modifier applied. */
             for (int q = 0; q < RB_STAGE_SIZE; q++) {
@@ -1760,7 +1760,7 @@ int check_aggregate_total_at(const RbCondCtx *ctx, const Condition *c,
     }
     /* card.rs:537-546: no heart_colors on the stage + a group list + members
      * means sum the base heart COUNT of each matching member. */
-    if (loc && (agg_loc_kind == RB_CZ_STAGE || !strcmp(loc, "ステージ")) &&
+    if (loc && (agg_loc_kind == RB_CZ_STAGE || rb_core_zone_is(loc, RB_CORE_ZONE_STAGE)) &&
         grp && !strcmp(ct, "member_card")) {
         for (int q = 0; q < RB_STAGE_SIZE; q++) {
             int cid = P->stage[q];
@@ -1776,7 +1776,7 @@ int check_aggregate_total_at(const RbCondCtx *ctx, const Condition *c,
     }
     /* card.rs:549-566: stage + no colour/group refinement = the stage's blade
      * total, target "both" excluded (that is resolve_zone_card_count's job). */
-    if (loc && (agg_loc_kind == RB_CZ_STAGE || !strcmp(loc, "ステージ"))) {
+    if (loc && (agg_loc_kind == RB_CZ_STAGE || rb_core_zone_is(loc, RB_CORE_ZONE_STAGE))) {
         int tgt_kind = rb_target_player_from_str(rb_cond_str(c, RB_CF_TARGET));
         if (tgt_kind != RB_TARGET_BOTH) {
             /* player.stage.total_blades(.., include_waited = true) (card.rs:588). */

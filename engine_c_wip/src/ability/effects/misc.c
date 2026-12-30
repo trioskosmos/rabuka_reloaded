@@ -577,8 +577,8 @@ static void resolve_gain_resource_targets(GameState *g, int who,
                     const Condition *te = misc_cond_obj(e->condition, "trigger_event");
                     loc = rb_cond_get_str(te, "location");
                 }
-                int self_replaced = loc && (!strcmp(loc, "discard") ||
-                                            !strcmp(loc, "waitroom"));
+                int self_replaced = loc && (rb_core_zone_is(loc, RB_CORE_ZONE_DISCARD) ||
+                                            rb_core_zone_is(loc, RB_CORE_ZONE_WAITROOM));
                 if (self_replaced && g->baton_touch_arriving_card_id >= 0)
                     only[n_only++] = g->baton_touch_arriving_card_id;
             }
@@ -1795,10 +1795,10 @@ static int h_perform_yell(GameState *g, int actor, const AbilityEffect *e){
 static int h_shuffle(GameState *g, int actor, const AbilityEffect *e){
     const char *zone = e->target && *e->target ? e->target : "deck";
     RbBag *b=NULL;
-    if(!strcmp(zone,"hand"))    b=&g->p[actor].hand;
-    else if(!strcmp(zone,"deck"))   b=&g->p[actor].deck;
-    else if(!strcmp(zone,"energy")) b=&g->p[actor].energy;
-    else if(!strcmp(zone,"discard")) b=&g->p[actor].discard;
+    if(rb_core_zone_is(zone, RB_CORE_ZONE_HAND))    b=&g->p[actor].hand;
+    else if(rb_core_zone_is(zone, RB_CORE_ZONE_DECK))   b=&g->p[actor].deck;
+    else if(rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY)) b=&g->p[actor].energy;
+    else if(rb_core_zone_is(zone, RB_CORE_ZONE_DISCARD)) b=&g->p[actor].discard;
     if(!b || b->n<2) return 1;
     for(int i=b->n-1;i>0;i--){
         int j=rand()%(i+1);
@@ -1815,7 +1815,7 @@ static int h_shuffle(GameState *g, int actor, const AbilityEffect *e){
    a time -- the pop loop below. */
 static int h_reveal(GameState *g, int actor, const AbilityEffect *e){
     /* multiple_targets_any + source=deck_top → reveal_until_chosen_card path */
-    if(rbe_multiple_targets_bool(e) && rb_effect_source_str(e) && !strcmp(rb_effect_source_str(e),"deck_top")){
+    if(rbe_multiple_targets_bool(e) && rb_effect_source_str(e) && rb_core_zone_is(rb_effect_source_str(e), RB_CORE_ZONE_DECK_TOP)){
         if(e->is_optional){
             rb_emit_choice(g,actor,RB_CHOICE_SELECT_TARGET,NULL,NULL,1,1,"pay_optional_cost");
     rb_queue_pause_for_choice(g, &g->queue.pending);
@@ -2098,11 +2098,11 @@ static int h_place_energy_under_member_impl(GameState *g, int actor,
     /* wants_wait_energy_to_zone: source under_member + destination energy.
        ZoneId equivalence: "energy" and "energy_zone" are the same zone
        (energy.rs:340-344 uses `z.equivalent(&ZoneId::Energy)`). */
-    int dest_is_energy = dest && (!strcmp(dest,"energy") || !strcmp(dest,"energy_zone"));
-    int wants_wait_to_zone = source && !strcmp(source,"under_member")
+    int dest_is_energy = dest && (rb_core_zone_is(dest, RB_CORE_ZONE_ENERGY) || rb_core_zone_is(dest, RB_CORE_ZONE_ENERGY_ZONE));
+    int wants_wait_to_zone = source && rb_core_zone_is(source, RB_CORE_ZONE_UNDER_MEMBER)
                            && dest_is_energy;
     const char *sc_wait = rbe_state_change_str(e);
-    int canonical_to_zone = source && !strcmp(source,"energy_deck")
+    int canonical_to_zone = source && rb_core_zone_is(source, RB_CORE_ZONE_ENERGY_DECK)
                           && dest_is_energy
                           && sc_wait && !strcmp(sc_wait,"wait");
     if(wants_wait_to_zone || canonical_to_zone){
@@ -2121,7 +2121,7 @@ static int h_place_energy_under_member_impl(GameState *g, int actor,
         return 1;
     }
     /* under_member → empty_area */
-    if(source && !strcmp(source,"under_member") && dest && !strcmp(dest,"empty_area")){
+    if(source && rb_core_zone_is(source, RB_CORE_ZONE_UNDER_MEMBER) && dest && rb_core_zone_is(dest, RB_CORE_ZONE_EMPTY_AREA)){
         const char *tgt = (e->target && *e->target) ? e->target : "self";
         int tp = rb_resolve_target_player(g, tgt);
         if (tp < 0 || tp > 1) return 1;
@@ -2160,7 +2160,7 @@ static int h_place_energy_under_member_impl(GameState *g, int actor,
         return 1;
     }
     /* energy_deck → under_member */
-    if(source && !strcmp(source,"energy_deck")){
+    if(source && rb_core_zone_is(source, RB_CORE_ZONE_ENERGY_DECK)){
         if(is_opt){
             rb_emit_choice(g,who,RB_CHOICE_SELECT_TARGET,NULL,NULL,1,1,"pay_optional_cost");
     rb_queue_pause_for_choice(g, &g->queue.pending);
@@ -2177,7 +2177,7 @@ static int h_place_energy_under_member_impl(GameState *g, int actor,
         return place_energy_deck_under_member(g, who, e, count);
     }
     /* under_member (general) */
-    if(source && !strcmp(source,"under_member")){
+    if(source && rb_core_zone_is(source, RB_CORE_ZONE_UNDER_MEMBER)){
         int all_under = 0;
         for (int i = 0; i < RB_STAGE_SIZE; i++)
             all_under += P->under_cards[i].n;
@@ -2425,7 +2425,7 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
            queue.rs:341 / abilities.rs:2159 match to route the prompt's seat.
            Collapsing the C onto the entry's route is a choice.c change, reported
            as a cross-file request rather than made here. */
-        if(!strcmp(dest,"front") && !strcmp(target,"opponent")){
+        if(rb_core_zone_is(dest, RB_CORE_ZONE_FRONT) && !strcmp(target,"opponent")){
             /* position.rs:270-272 -- the source list is built FIRST and an
                empty one returns Ok(()) with NO choice. The front source list is
                the target stage's occupied areas, so an empty opponent stage
@@ -3313,7 +3313,7 @@ int rb_misc_finalize_formation_change(GameState *g, int actor,
 int rb_position_change_with_destination(GameState *g, int actor,
                                          const AbilityEffect *e,
                                          const char *destination, int host_cid){
-    if(!destination || !strcmp(destination,"same_area")) return 1;
+    if(!destination || rb_core_zone_is(destination, RB_CORE_ZONE_SAME_AREA)) return 1;
     int tgt = actor;
     if(e->target && !strcmp(e->target,"opponent")) tgt=actor;
     else if(e->target && !strcmp(e->target,"both"))  tgt=actor;
@@ -3338,7 +3338,7 @@ int rb_position_change_with_destination(GameState *g, int actor,
      * mirror index computed below. */
     char front_buf[16];
     const char *dest_use = destination;
-    if(!strcmp(destination,"front")){
+    if(rb_core_zone_is(destination, RB_CORE_ZONE_FRONT)){
         int src_front=-1;
         int act = (g->activating_card >= 0) ? g->activating_card : host_cid;
         int self_pl = misc_target_player(actor, e);

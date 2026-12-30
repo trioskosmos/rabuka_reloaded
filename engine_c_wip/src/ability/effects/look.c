@@ -401,11 +401,11 @@ static int look_at_fetch(GameState *g, int actor, AbilityEffect *effect)
     if (count < 0) count = 0;
     if (rbe_all_bool(effect)) count = RB_MAX_ZONE;
     LookPool *pool = &g->look_tx.pool[who];
-    int deck_source = !strcmp(source, "deck") || !strcmp(source, "deck_top") ||
-                      !strcmp(source, "deck_bottom");
+    int deck_source = rb_core_zone_is(source, RB_CORE_ZONE_DECK) || rb_core_zone_is(source, RB_CORE_ZONE_DECK_TOP) ||
+                      rb_core_zone_is(source, RB_CORE_ZONE_DECK_BOTTOM);
     look_pool_reset(pool, who, source);
     pool->from_deck = deck_source;
-    if (!strcmp(source, "deck") || !strcmp(source, "deck_top")) {
+    if (rb_core_zone_is(source, RB_CORE_ZONE_DECK) || rb_core_zone_is(source, RB_CORE_ZONE_DECK_TOP)) {
         /* Rule 5.7.1: 「メインデッキ置き場を上から（数値）枚見る」 lets the
            player know the information of those cards; it does not move them
            to another zone by itself -- the pool is consumed by whatever the
@@ -426,16 +426,16 @@ static int look_at_fetch(GameState *g, int actor, AbilityEffect *effect)
             take = player->deck.n < remaining ? player->deck.n : remaining;
             for (int i = 0; i < take; i++) look_append(pool, look_take_top(&player->deck));
         }
-    } else if (!strcmp(source, "deck_bottom")) {
+    } else if (rb_core_zone_is(source, RB_CORE_ZONE_DECK_BOTTOM)) {
         int take = player->deck.n < count ? player->deck.n : count;
         int taken[MAX_LOOKED];
         for (int i = 0; i < take; i++) taken[i] = look_take_bottom(&player->deck);
         for (int i = take - 1; i >= 0; i--) look_append(pool, taken[i]);
-    } else if (!strcmp(source, "hand")) {
+    } else if (rb_core_zone_is(source, RB_CORE_ZONE_HAND)) {
         for (int i = 0; i < player->hand.n && i < count; i++) look_append(pool, player->hand.cards[i]);
-    } else if (!strcmp(source, "discard") || !strcmp(source, "waitroom")) {
+    } else if (rb_core_zone_is(source, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(source, RB_CORE_ZONE_WAITROOM)) {
         for (int i = 0; i < player->discard.n && i < count; i++) look_append(pool, player->discard.cards[i]);
-    } else if (!strcmp(source, "stage")) {
+    } else if (rb_core_zone_is(source, RB_CORE_ZONE_STAGE)) {
         for (int i = 0; i < RB_STAGE_SIZE && i < count; i++)
             if (player->stage[i] != RB_EMPTY_SLOT) look_append(pool, player->stage[i]);
     }
@@ -491,7 +491,7 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
        Q300: never filter revealed_cards IN PLACE -- the matching indices are
        computed and handed to the Choice as filtered_indices, so a later
        「公開した残りのカードを控え室に置く」 leg still sees every card. */
-    if (rb_effect_source_str(e) && !strcmp(rb_effect_source_str(e), "revealed_cards")) {
+    if (rb_effect_source_str(e) && rb_core_zone_is(rb_effect_source_str(e), RB_CORE_ZONE_REVEALED_CARDS)) {
         int matching[RB_MAX_ZONE];
         int n_matching = 0;
         for (int i = 0; i < g->n_revealed && n_matching < RB_MAX_ZONE; i++)
@@ -674,11 +674,11 @@ static void look_remove_origin_card(RbPlayer *player, const char *origin, int ci
        seed 1353449473 decks=1/1 first=1 step=819, card 3096 in p2.hand and
        p2.deck[0]). look_at_fetch pools set from_deck=1 and already drained
        the deck, so they skip origin removal entirely. */
-    if (!strcmp(origin, "deck") || !strcmp(origin, "deck_top") ||
-        !strcmp(origin, "deck_bottom")) bag = &player->deck;
-    else if (!strcmp(origin, "hand")) bag = &player->hand;
-    else if (!strcmp(origin, "discard") || !strcmp(origin, "waitroom")) bag = &player->discard;
-    else if (!strcmp(origin, "live_card_zone") || !strcmp(origin, "live")) bag = &player->live;
+    if (rb_core_zone_is(origin, RB_CORE_ZONE_DECK) || rb_core_zone_is(origin, RB_CORE_ZONE_DECK_TOP) ||
+        rb_core_zone_is(origin, RB_CORE_ZONE_DECK_BOTTOM)) bag = &player->deck;
+    else if (rb_core_zone_is(origin, RB_CORE_ZONE_HAND)) bag = &player->hand;
+    else if (rb_core_zone_is(origin, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(origin, RB_CORE_ZONE_WAITROOM)) bag = &player->discard;
+    else if (rb_core_zone_is(origin, RB_CORE_ZONE_LIVE_CARD_ZONE) || !strcmp(origin, "live")) bag = &player->live;
     else if (!strcmp(origin, "success_live_zone") || !strcmp(origin, "success")) bag = &player->success;
     if (bag) {
         for (int i = 0; i < bag->n; i++) {
@@ -687,7 +687,7 @@ static void look_remove_origin_card(RbPlayer *player, const char *origin, int ci
             bag->n--;
             return;
         }
-    } else if (!strcmp(origin, "stage")) {
+    } else if (rb_core_zone_is(origin, RB_CORE_ZONE_STAGE)) {
         for (int i = 0; i < RB_STAGE_SIZE; i++) {
             if (player->stage[i] != cid) continue;
             player->stage[i] = RB_EMPTY_SLOT;
@@ -1159,9 +1159,9 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
     }
     if (n_selected == 0 && discard_remaining < 0 &&
         (!remainder_destination || !*remainder_destination)) {
-        if (!strcmp(pool->origin, "deck_bottom")) {
+        if (rb_core_zone_is(pool->origin, RB_CORE_ZONE_DECK_BOTTOM)) {
             look_append_cards(&player->deck, remainder, n_remainder);
-        } else if (!strcmp(pool->origin, "deck") || !strcmp(pool->origin, "deck_top")) {
+        } else if (rb_core_zone_is(pool->origin, RB_CORE_ZONE_DECK) || rb_core_zone_is(pool->origin, RB_CORE_ZONE_DECK_TOP)) {
 #ifdef RB_PROFILE_TIGHT
             RB_TIGHT_HEAP_ARRAY(int, ordered, MAX_LOOKED);
             if (!ordered) return;
@@ -1170,9 +1170,9 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
 #endif
             for (int i = 0; i < n_remainder; i++) ordered[i] = remainder[n_remainder - 1 - i];
             look_prepend_cards(&player->deck, ordered, n_remainder);
-        } else if (!strcmp(pool->origin, "hand")) {
+        } else if (rb_core_zone_is(pool->origin, RB_CORE_ZONE_HAND)) {
             look_append_cards(&player->hand, remainder, n_remainder);
-        } else if (!strcmp(pool->origin, "discard") || !strcmp(pool->origin, "waitroom")) {
+        } else if (rb_core_zone_is(pool->origin, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(pool->origin, RB_CORE_ZONE_WAITROOM)) {
             look_append_cards(&player->discard, remainder, n_remainder);
         } else {
             look_append_cards(&player->discard, remainder, n_remainder);
@@ -1228,9 +1228,9 @@ pool->n = 0;
         const char *po = ord_sel ? rbe_placement_order_str(ord_sel) : NULL;
         if (!po && rb_resolver_resume_eff(g)) po = rbe_placement_order_str(rb_resolver_resume_eff(g));
         int is_deck_dest = destination &&
-                           (!strcmp(destination, "deck_top") ||
-                            !strcmp(destination, "deck") ||
-                            !strcmp(destination, "deck_bottom"));
+                           (rb_core_zone_is(destination, RB_CORE_ZONE_DECK_TOP) ||
+                            rb_core_zone_is(destination, RB_CORE_ZONE_DECK) ||
+                            rb_core_zone_is(destination, RB_CORE_ZONE_DECK_BOTTOM));
         if (is_deck_dest && po && !strcmp(po, "any_order") && n_selected > 1) {
             /* mod.rs:3130-3137: the remainder goes to discard, or deck_bottom
              * when discard_remaining is false. `discard_remaining == -1` means the
@@ -1244,7 +1244,7 @@ pool->n = 0;
                     look_append_cards(&player->deck, &remainder[i], 1);
             }
 look_end_offer(g);
-           rb_order_prompt_set_to_bottom(g, !strcmp(destination, "deck_bottom"));
+           rb_order_prompt_set_to_bottom(g, rb_core_zone_is(destination, RB_CORE_ZONE_DECK_BOTTOM));
            rb_order_prompt_begin(g, owner, selected, n_selected, 0);
             return;
         }
@@ -1253,7 +1253,7 @@ look_end_offer(g);
     /* Rule 5.4.1: 「置く」 moves each card into the named zone -- the
        destination and remainder dispatches below are that move. */
     const char *destination_zone = destination && *destination ? destination : "hand";
-    if (!strcmp(destination_zone, "deck") || !strcmp(destination_zone, "deck_top")) {
+    if (rb_core_zone_is(destination_zone, RB_CORE_ZONE_DECK) || rb_core_zone_is(destination_zone, RB_CORE_ZONE_DECK_TOP)) {
         /* Rule 4.8.2: the main deck's order is managed, so putting cards back
            on top is order-sensitive (the reversal leaves ordered[0] topmost). */
 #ifdef RB_PROFILE_TIGHT
@@ -1264,13 +1264,13 @@ look_end_offer(g);
 #endif
         for (int i = 0; i < n_selected; i++) ordered[i] = selected[n_selected - 1 - i];
         look_prepend_cards(&player->deck, ordered, n_selected);
-    } else if (!strcmp(destination_zone, "deck_bottom")) {
+    } else if (rb_core_zone_is(destination_zone, RB_CORE_ZONE_DECK_BOTTOM)) {
         look_append_cards(&player->deck, selected, n_selected);
-    } else if (!strcmp(destination_zone, "discard") || !strcmp(destination_zone, "waitroom")) {
+    } else if (rb_core_zone_is(destination_zone, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(destination_zone, RB_CORE_ZONE_WAITROOM)) {
         look_append_cards(&player->discard, selected, n_selected);
-    } else if (!strcmp(destination_zone, "stage")) {
+    } else if (rb_core_zone_is(destination_zone, RB_CORE_ZONE_STAGE)) {
         look_place_stage(player, selected, n_selected);
-    } else if (!strcmp(destination_zone, "under_member")) {
+    } else if (rb_core_zone_is(destination_zone, RB_CORE_ZONE_UNDER_MEMBER)) {
         /* Rust puts a revealed pick UNDER the host member (the select action's
            destination under_member; the host is the activating card carried by
            resume_host). The C had no arm, so LL-bp8-001-R＋'s
@@ -1372,12 +1372,12 @@ const char *remainder_zone = remainder_destination && *remainder_destination
         }
     }
     if (is_select) pool->taken = cumulative;
-    if (!strcmp(remainder_zone, "looked_at")) {
+    if (rb_core_zone_is(remainder_zone, RB_CORE_ZONE_LOOKED_AT)) {
         pool->n = 0;
         for (int i = 0; i < n_remainder; i++) look_append(pool, remainder[i]);
         return;
     }
-    if (!strcmp(remainder_zone, "deck") || !strcmp(remainder_zone, "deck_top")) {
+    if (rb_core_zone_is(remainder_zone, RB_CORE_ZONE_DECK) || rb_core_zone_is(remainder_zone, RB_CORE_ZONE_DECK_TOP)) {
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_ARRAY(int, ordered, MAX_LOOKED);
         if (!ordered) return;
@@ -1386,11 +1386,11 @@ const char *remainder_zone = remainder_destination && *remainder_destination
 #endif
         for (int i = 0; i < n_remainder; i++) ordered[i] = remainder[n_remainder - 1 - i];
         look_prepend_cards(&player->deck, ordered, n_remainder);
-    } else if (!strcmp(remainder_zone, "deck_bottom")) {
+    } else if (rb_core_zone_is(remainder_zone, RB_CORE_ZONE_DECK_BOTTOM)) {
         look_append_cards(&player->deck, remainder, n_remainder);
-    } else if (!strcmp(remainder_zone, "hand")) {
+    } else if (rb_core_zone_is(remainder_zone, RB_CORE_ZONE_HAND)) {
         look_append_cards(&player->hand, remainder, n_remainder);
-    } else if (!strcmp(remainder_zone, "stage")) {
+    } else if (rb_core_zone_is(remainder_zone, RB_CORE_ZONE_STAGE)) {
         look_place_stage(player, remainder, n_remainder);
     } else {
         look_append_cards(&player->discard, remainder, n_remainder);
@@ -1567,17 +1567,17 @@ void rb_effect_reveal_per_group(GameState *g, int actor, AbilityEffect *e) {
     const char *source = rb_effect_source_str(e) && *rb_effect_source_str(e) ? rb_effect_source_str(e) : "hand";
     int card_ids[RB_MAX_ZONE];
     int n_cards = 0;
-    if (!strcmp(source, "hand")) {
+    if (rb_core_zone_is(source, RB_CORE_ZONE_HAND)) {
         for (int i = 0; i < player->hand.n && n_cards < RB_MAX_ZONE; i++)
             card_ids[n_cards++] = player->hand.cards[i];
-    } else if (!strcmp(source, "deck") || !strcmp(source, "deck_top")) {
+    } else if (rb_core_zone_is(source, RB_CORE_ZONE_DECK) || rb_core_zone_is(source, RB_CORE_ZONE_DECK_TOP)) {
         int take = count < player->deck.n ? count : player->deck.n;
         for (int i = 0; i < take && n_cards < RB_MAX_ZONE; i++)
             card_ids[n_cards++] = player->deck.cards[i];
-    } else if (!strcmp(source, "discard") || !strcmp(source, "waitroom")) {
+    } else if (rb_core_zone_is(source, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(source, RB_CORE_ZONE_WAITROOM)) {
         for (int i = 0; i < player->discard.n && n_cards < RB_MAX_ZONE; i++)
             card_ids[n_cards++] = player->discard.cards[i];
-    } else if (!strcmp(source, "looked_at")) {
+    } else if (rb_core_zone_is(source, RB_CORE_ZONE_LOOKED_AT)) {
         LookPool *pool = &g->look_tx.pool[who];
         for (int i = 0; i < pool->n && n_cards < RB_MAX_ZONE; i++)
             card_ids[n_cards++] = pool->cards[i];
@@ -1606,9 +1606,9 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
     int blind = rbe_blind_bool(e);
     int is_optional = e->is_optional ? 1 : 0;
     int available = 0;
-    if (!strcmp(source, "hand")) available = player->hand.n;
-    else if (!strcmp(source, "looked_at")) available = g->look_tx.pool[who].n;
-    else if (!strcmp(source, "deck") || !strcmp(source, "deck_top")) available = player->deck.n;
+    if (rb_core_zone_is(source, RB_CORE_ZONE_HAND)) available = player->hand.n;
+    else if (rb_core_zone_is(source, RB_CORE_ZONE_LOOKED_AT)) available = g->look_tx.pool[who].n;
+    else if (rb_core_zone_is(source, RB_CORE_ZONE_DECK) || rb_core_zone_is(source, RB_CORE_ZONE_DECK_TOP)) available = player->deck.n;
     /* cost/handlers.rs:1988-2010 pay_cost_reveal: a reveal COST with no
        explicit count is "any number" and ALWAYS opens the SelectCard
        (has_explicit_count is false, so the auto-reveal branch is skipped even
@@ -1622,7 +1622,7 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
     int in_cost = rb_in_cost_payment(g) ||
                   (act && act->n_child >= 2 && act->child[0] == e);
     int any_cost_reveal = in_cost && e->count < 0;
-    if ((!strcmp(source, "hand") || !strcmp(source, "looked_at")) && available > 0 &&
+    if ((rb_core_zone_is(source, RB_CORE_ZONE_HAND) || rb_core_zone_is(source, RB_CORE_ZONE_LOOKED_AT)) && available > 0 &&
         (is_max || is_optional || count == 0 || count < available || any_cost_reveal)) {
         /* look.rs::offer_reveal_choice (look.rs:222-277) */
         /* Rule 4.11.2: the hand is a non-public zone that only its owner may
@@ -1699,10 +1699,10 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
     int n_cards = 0;
     int reveal_multi = rbe_multiple_targets_bool(e);
     int multi_deck_revealed = 0;
-    if (!strcmp(source, "hand")) {
+    if (rb_core_zone_is(source, RB_CORE_ZONE_HAND)) {
         for (int i = 0; i < player->hand.n && n_cards < RB_MAX_ZONE; i++)
             card_ids[n_cards++] = player->hand.cards[i];
-    } else if (!strcmp(source, "deck") || !strcmp(source, "deck_top")) {
+    } else if (rb_core_zone_is(source, RB_CORE_ZONE_DECK) || rb_core_zone_is(source, RB_CORE_ZONE_DECK_TOP)) {
         /* Peek only — the cards stay on the deck for the conditional
            move_cards to consume (look.rs:356-362).
            Rule 4.8.2: the main deck is a non-public zone, so showing its top
@@ -1784,7 +1784,7 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
             for (int i = 0; i < take && n_cards < RB_MAX_ZONE; i++)
                 card_ids[n_cards++] = player->deck.cards[i];
         }
-    } else if (!strcmp(source, "looked_at")) {
+    } else if (rb_core_zone_is(source, RB_CORE_ZONE_LOOKED_AT)) {
         /* look.rs:364-370 — the looked_at arm runs the type/heart filter. */
         LookPool *pool = &g->look_tx.pool[who];
         for (int i = 0; i < pool->n && n_cards < RB_MAX_ZONE; i++)
@@ -1809,7 +1809,7 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
        card 3011 duplicated into hand+deck). The pool is still marked
        from_deck=0/origin="deck_top" because the reveal-until drained those
        cards out of the deck itself. */
-    if (reveal_multi && (!strcmp(source, "deck") || !strcmp(source, "deck_top"))) {
+    if (reveal_multi && (rb_core_zone_is(source, RB_CORE_ZONE_DECK) || rb_core_zone_is(source, RB_CORE_ZONE_DECK_TOP))) {
         LookPool *lp = &g->look_tx.pool[who];
         lp->n = 0;
         lp->from_deck = 0;
@@ -1871,25 +1871,25 @@ void rb_effect_select(GameState *g, int actor, AbilityEffect *e) {
     int is_optional = e->is_optional ? 1 : 0;
     int card_ids[RB_MAX_ZONE];
     int n_cards = 0;
-    if (!strcmp(source, "hand")) {
+    if (rb_core_zone_is(source, RB_CORE_ZONE_HAND)) {
         for (int i = 0; i < P->hand.n && n_cards < RB_MAX_ZONE; i++)
             card_ids[n_cards++] = P->hand.cards[i];
-    } else if (!strcmp(source, "deck")) {
+    } else if (rb_core_zone_is(source, RB_CORE_ZONE_DECK)) {
         int take = count < P->deck.n ? count : P->deck.n;
         for (int i = 0; i < take && n_cards < RB_MAX_ZONE; i++)
             card_ids[n_cards++] = P->deck.cards[P->deck.n - 1 - i];
-    } else if (!strcmp(source, "discard") || !strcmp(source, "waitroom")) {
+    } else if (rb_core_zone_is(source, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(source, RB_CORE_ZONE_WAITROOM)) {
         for (int i = 0; i < P->discard.n && n_cards < RB_MAX_ZONE; i++)
             card_ids[n_cards++] = P->discard.cards[i];
-    } else if (!strcmp(source, "stage")) {
+    } else if (rb_core_zone_is(source, RB_CORE_ZONE_STAGE)) {
         for (int i = 0; i < RB_STAGE_SIZE; i++)
             if (P->stage[i] != RB_EMPTY_SLOT && n_cards < RB_MAX_ZONE)
                 card_ids[n_cards++] = P->stage[i];
-    } else if (!strcmp(source, "looked_at")) {
+    } else if (rb_core_zone_is(source, RB_CORE_ZONE_LOOKED_AT)) {
         LookPool *lp = &g->look_tx.pool[who];
         for (int i = 0; i < lp->n && n_cards < RB_MAX_ZONE; i++)
             card_ids[n_cards++] = lp->cards[i];
-    } else if (!strcmp(source, "selected_cards")) {
+    } else if (rb_core_zone_is(source, RB_CORE_ZONE_SELECTED_CARDS)) {
         for (int i = 0; i < g->n_selected_cards && n_cards < RB_MAX_ZONE; i++)
             card_ids[n_cards++] = g->selected_cards[i];
     }

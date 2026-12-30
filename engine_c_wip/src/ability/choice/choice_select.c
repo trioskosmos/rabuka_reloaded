@@ -12,7 +12,7 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
 {
     if (!self || !g || !ch || !indices || n_indices <= 0) return 0;
     const char *zone = (ch->zone && ch->zone[0]) ? ch->zone : "hand";
-    if (strcmp(zone, "hand") != 0) return 0;
+    if (!rb_core_zone_is(zone, RB_CORE_ZONE_HAND)) return 0;
     /* Reveal arm (choice.rs:981-991) and the C6 keep-N-shuffle-under phase
        keep their own bookkeeping in the single-index handlers; not ported. */
     if (ch->is_reveal) return 0;
@@ -375,15 +375,15 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
     int effect_started = (cur >= 0 && cur < RB_QUEUE_DEPTH)
                             ? g->queue.entries[cur].effect_started : 0;
 
-    if (!strcmp(zone, "hand"))
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_HAND))
         return choice_handle_hand_indices(self, g, ch, sel, n_sel);
 
-    if (!strcmp(zone, "discard") || !strcmp(zone, "waitroom")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(zone, RB_CORE_ZONE_WAITROOM)) {
         choice_discard_selection_indices(self, g, sel, n_sel);
         return 1;
     }
 
-    if (!strcmp(zone, "revealed_cards")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_REVEALED_CARDS)) {
         /* select_card.rs:877-959 handle_revealed_cards_selection moves EVERY
            mapped index (`ctx.mfi(&ctx.indices)`); the single-index fallback
            only ever applied one. `sel` is already mfi-mapped by the caller. */
@@ -406,7 +406,7 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
         return 1;
     }
 
-    if (!strcmp(zone, "energy")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY)) {
         /* choice.rs:1073-1085 — the ENERGY COST arm. `destination` ==
            "under_member" is excluded upstream (that is a placement, not a
            payment) and so is the energy_state_change form, exactly as the
@@ -542,7 +542,7 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
         }
     }
 
-    if (!strcmp(zone, "deck")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_DECK)) {
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_ARRAY(int, cids, RB_MAX_ZONE);
         if (!cids) return 1;
@@ -560,7 +560,7 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
         return 1;
     }
 
-    if (!strcmp(zone, "energy_deck")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_DECK)) {
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_ARRAY(int, cids, RB_MAX_ZONE);
         if (!cids) return 1;
@@ -585,13 +585,13 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
         return 1;
     }
 
-    if (!strcmp(zone, "under_member")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER)) {
         if (choice_under_member_apply(self, g, actor, sel, n_sel)) return 1;
         rb_resolver_handle_selection_epilogue(self, g);
         return 1;
     }
 
-    if (!strcmp(zone, "stage")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_STAGE)) {
         /* Rust handle_stage_selection (choice.rs:2071-2293) reads EVERY index of
            the answer. This dispatcher had NO stage arm, so a stage prompt
            answered with two indices fell through to the single-index path
@@ -713,7 +713,7 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
         return 1;
     }
 
-    if (!strcmp(zone, "live_card_zone")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_LIVE_CARD_ZONE)) {
         /* `select_live_success` is a single-seat verdict question, not a card
            pick; leave it to the single-index handler. */
         if (choice_target_kind(target) == RB_CTK_SELECT_LIVE_SUCCESS) return 0;
@@ -742,7 +742,7 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
         return 1;
     }
 
-    if (!strcmp(zone, "selected_cards")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_SELECTED_CARDS)) {
         /* choice.rs:1134-1136 `narrow_selected_pool(indices)` — keep exactly
            the named cards, in the order they were named. */
 #ifdef RB_PROFILE_TIGHT
@@ -847,7 +847,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
     /* A hand prompt carrying cost_values IS a reveal-cost answer even when no
        entry cost is reachable (the inline activation path), which is what
        `is_cost_reveal` requires (handlers.rs:1289-1314). */
-    int is_cost_values_prompt = (!was_skip && !strcmp(zone, "hand") &&
+    int is_cost_values_prompt = (!was_skip && rb_core_zone_is(zone, RB_CORE_ZONE_HAND) &&
                                  g->queue.pending.cost_values.n > 0);
     if (is_reveal_text || is_cost_reveal || is_cost_values_prompt) {
         /* select_card.rs:668-875 handle_reveal_selection epilogue: reveal the
@@ -946,7 +946,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
     /* Hand-cost payment — faithfully mirrors choice.rs handle_select_card hand-cost block.
        Validates against filtered pool, handles same_unit_name, fixed-count commitment (Rule 9.4.2.3),
        and any_number re-prompt. See choice.rs:476-744. log::debug! kept as comments for parity. */
-    if (!effect_started && has_cost && !strcmp(zone, "hand")) {
+    if (!effect_started && has_cost && rb_core_zone_is(zone, RB_CORE_ZONE_HAND)) {
         /* B2 / choice.rs:772 and :855 — both arms below read `count`, which is
            ctx.count, the PROMPT count, and it is NOT floored to 1. The C took
            `pending_count`, which the line above floors (`count > 0 ? count : 1`),
@@ -1328,11 +1328,11 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
        cost itself parked (route RB_ROUTE_OPTIONAL_COST, cost.c:2133-2160). */
     int energy_cost_prompt = rb_in_cost_payment(g) ||
         g->queue.pending.route == RB_ROUTE_OPTIONAL_COST;
-    if (!strcmp(zone,"energy") && !effect_started && energy_cost_prompt &&
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY) && !effect_started && energy_cost_prompt &&
         !(choice_target_kind(target) == RB_CTK_ENERGY_STATE_CHANGE)) {
         const char *dest = (g->queue.pending.target && g->queue.pending.target[0])
                                ? g->queue.pending.target : NULL;
-        if (!dest || strcmp(dest,"under_member")!=0) {
+        if (!dest || !rb_core_zone_is(dest, RB_CORE_ZONE_UNDER_MEMBER)) {
             if (!was_skip) {
                 int pay = 1;
                 g->p[actor].energy_active -= pay; if (g->p[actor].energy_active<0) g->p[actor].energy_active=0;
@@ -1383,7 +1383,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         }
     }
     /* under_member via stage selection (choice.rs:812-862): MoveCardsPosition context */
-    if (!strcmp(zone,"stage") && g->queue.pending.target && g->queue.pending.target[0] && strstr(g->queue.pending.target,"under_member")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_STAGE) && g->queue.pending.target && g->queue.pending.target[0] && strstr(g->queue.pending.target,"under_member")) {
         /* resume_host is the card to place and the whole context this arm
            reads; the old resume_eff test was a liveness gate that the host
            prompt does not set (it parks only the card), so every answer was
@@ -1422,7 +1422,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         }
     }
     /* zone dispatch — mirrors choice.rs:863-1049 match Zone::from_str */
-    if (!strcmp(zone,"hand")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_HAND)) {
 #ifndef RB_PROFILE_TIGHT
         RbSelectionContext ctx2; memset(&ctx2,0,sizeof(ctx2));
 #endif
@@ -1438,7 +1438,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         char idxbuf[32]; snprintf(idxbuf,sizeof(idxbuf),"%d",idx);
         return rb_resolver_handle_hand_selection(self, g, was_skip?NULL:idxbuf);
     }
-    if (!strcmp(zone,"deck")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_DECK)) {
         if (!was_skip) {
 #ifdef RB_PROFILE_TIGHT
             RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
@@ -1451,7 +1451,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         }
         rb_resolver_handle_selection_epilogue(self, g); return 0;
     }
-    if (!strcmp(zone,"discard") || !strcmp(zone,"waitroom")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(zone, RB_CORE_ZONE_WAITROOM)) {
 #ifndef RB_PROFILE_TIGHT
         RbSelectionContext ctx2; memset(&ctx2,0,sizeof(ctx2));
 #endif
@@ -1466,7 +1466,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         char idxbuf[32]; snprintf(idxbuf,sizeof(idxbuf),"%d",idx);
         rb_resolver_handle_discard_selection(self,g,was_skip?NULL:idxbuf); return 0;
     }
-    if (!strcmp(zone,"looked_at")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_LOOKED_AT)) {
 #ifndef RB_PROFILE_TIGHT
         RbSelectionContext ctx2; memset(&ctx2,0,sizeof(ctx2));
 #endif
@@ -1480,7 +1480,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         char idxbuf[32]; snprintf(idxbuf,sizeof(idxbuf),"%d",idx);
         rb_resolver_handle_looked_at_selection(self,g,was_skip?NULL:idxbuf); return 0;
     }
-    if (!strcmp(zone,"revealed_cards")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_REVEALED_CARDS)) {
 #ifndef RB_PROFILE_TIGHT
         RbSelectionContext ctx2; memset(&ctx2,0,sizeof(ctx2));
 #endif
@@ -1495,7 +1495,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         char idxbuf[32]; snprintf(idxbuf,sizeof(idxbuf),"%d",idx);
         rb_resolver_handle_revealed_cards_selection(self,g,&ctx2,was_skip?NULL:idxbuf); return 0;
     }
-    if (!strcmp(zone,"energy_deck")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_DECK)) {
         if (!was_skip) {
 #ifdef RB_PROFILE_TIGHT
             RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
@@ -1521,7 +1521,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         rb_resolver_handle_selection_epilogue(self, g);
         return 0;
     }
-    if (!strcmp(zone,"energy")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY)) {
         if (choice_target_kind(target) == RB_CTK_ENERGY_STATE_CHANGE) {
             if (was_skip) return 0;
 #ifdef RB_PROFILE_TIGHT
@@ -1641,14 +1641,14 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         }
         rb_resolver_handle_selection_epilogue(self,g); return 0;
     }
-    if (!strcmp(zone,"selected_cards")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_SELECTED_CARDS)) {
         if (!was_skip && idx>=0 && idx<self->n_selected_cards) {
             int keep = self->selected_cards[idx];
             self->n_selected_cards=1; self->selected_cards[0]=keep;
         } else if (was_skip) self->n_selected_cards=0;
         rb_resolver_handle_selection_epilogue(self,g); return 0;
     }
-    if (!strcmp(zone,"live_card_zone")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_LIVE_CARD_ZONE)) {
         if (!was_skip) {
             if (choice_target_kind(target) == RB_CTK_SELECT_LIVE_SUCCESS) {
                 rb_handle_live_success_choice(g, actor, idx);
@@ -1680,7 +1680,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         }
         rb_resolver_handle_selection_epilogue(self,g); return 0;
     }
-    if (!strcmp(zone,"stage")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_STAGE)) {
 #ifndef RB_PROFILE_TIGHT
         RbSelectionContext ctx2; memset(&ctx2,0,sizeof(ctx2));
 #endif
@@ -1694,7 +1694,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         char idxbuf[32]; snprintf(idxbuf,sizeof(idxbuf),"%d",idx);
         rb_resolver_handle_stage_selection(self,g,&ctx2,was_skip?NULL:idxbuf); return 0;
     }
-    if (!strcmp(zone,"under_member")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER)) {
         int picked[1];
         int np = 0;
         if (!was_skip && idx >= 0) picked[np++] = idx;

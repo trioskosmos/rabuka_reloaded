@@ -1211,7 +1211,7 @@ static int setup_ability_activates_from_discard(const Ability *ab) {
     if (!ab || !ab->effect || !ab->effect->activation_condition) return 0;
     const char *loc = rb_cond_get_str(ab->effect->activation_condition, "location");
     if (!loc) return 0;
-    return !strcmp(loc, "discard") || !strcmp(loc, "waitroom");
+    return rb_core_zone_is(loc, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(loc, RB_CORE_ZONE_WAITROOM);
 }
 
 /* The cost gates shared by both scans (game_setup.rs:2164-2197 / 2277-2304):

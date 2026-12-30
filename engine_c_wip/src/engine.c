@@ -563,9 +563,9 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
                     is also what the C cost path implements. */
                  (rb_effect_action_type(e->child[i]) == RB_ACTION_MOVE_CARDS &&
                   rb_effect_source_str(e->child[i]) &&
-                  (!strcmp(rb_effect_source_str(e->child[i]), "energy") ||
-                   !strcmp(rb_effect_source_str(e->child[i]), "energy_zone") ||
-                   !strcmp(rb_effect_source_str(e->child[i]), "energy_deck"))) ||
+                  (rb_core_zone_is(rb_effect_source_str(e->child[i]), RB_CORE_ZONE_ENERGY) ||
+                   rb_core_zone_is(rb_effect_source_str(e->child[i]), RB_CORE_ZONE_ENERGY_ZONE) ||
+                   rb_core_zone_is(rb_effect_source_str(e->child[i]), RB_CORE_ZONE_ENERGY_DECK))) ||
                  /* A reveal cost ("手札のコストが10か20のメンバーカードを1枚公開する")
                     is a COST, not an effect: Rust pays it through pay_cost_reveal
                     (handlers.rs:1952-2042), which selects/filters the candidates
@@ -2028,8 +2028,8 @@ static int activation_location_zone(const Ability *ab) {
     if (!c) return 2;   /* 2 = stage (default) */
     if (c->variant == RB_COND_LOCATION || c->variant == RB_COND_COMPARISON) {
         const char *loc = rb_cond_get_str(c, "location");
-        if (loc && !strcmp(loc, "hand")) return 0;
-        if (loc && (!strcmp(loc, "discard") || !strcmp(loc, "waitroom"))) return 1;
+        if (loc && rb_core_zone_is(loc, RB_CORE_ZONE_HAND)) return 0;
+        if (loc && (rb_core_zone_is(loc, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(loc, RB_CORE_ZONE_WAITROOM))) return 1;
     }
     return 2;
 }

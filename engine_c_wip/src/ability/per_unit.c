@@ -249,9 +249,9 @@ static int per_unit_zone_cards(const GameState *g, int pl, const char *zone,
                                const char *state_filter, int host_card_id,
                                int *ids, int max) {
     const RbPlayer *P = &g->p[pl];
-    if (!strcmp(zone, "under_member"))
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER))
         return rb_under_member_zone_cards(P, host_card_id, ids, max);
-    if (!strcmp(zone, "stage")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_STAGE)) {
         int n = 0;
         for (int i = 0; i < RB_STAGE_SIZE && n < max; i++) {
             int cid = P->stage[i];
@@ -264,7 +264,7 @@ static int per_unit_zone_cards(const GameState *g, int pl, const char *zone,
         }
         return n;
     }
-    if (!strcmp(zone, "revealed_cards")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_REVEALED_CARDS)) {
         int n = 0;
         for (int i = 0; i < g->n_revealed && n < max; i++) {
             if (rb_revealed_owner_at(g, i) != pl) continue;
@@ -673,27 +673,27 @@ int rb_resolve_discard_per_unit_count(const GameState *g, int last_discard_count
 static int pu_score_zone_cards(const RbPlayer *P, const char *zone, int *out, int max) {
     if (!zone) return -1;
     int n = 0;
-    if (!strcmp(zone, "stage") || !strcmp(zone, "member") ||
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_STAGE) || !strcmp(zone, "member") ||
         !strcmp(zone, "人") || !strcmp(zone, "members")) {
         for (int i = 0; i < RB_STAGE_SIZE && n < max; i++)
             if (P->stage[i] != RB_EMPTY_SLOT) out[n++] = P->stage[i];
         return n;
     }
-    if (!strcmp(zone, "hand") || !strcmp(zone, "card")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_HAND) || !strcmp(zone, "card")) {
         for (int i = 0; i < P->hand.n && n < max; i++) out[n++] = P->hand.cards[i];
         return n;
     }
-    if (!strcmp(zone, "under_member") || !strcmp(zone, "下")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER) || !strcmp(zone, "下")) {
         for (int s = 0; s < RB_STAGE_SIZE; s++)
             for (int i = 0; i < P->under_cards[s].n && n < max; i++)
                 out[n++] = P->under_cards[s].cards[i];
         return n;
     }
-    if (!strcmp(zone, "discard") || !strcmp(zone, "waitroom")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(zone, RB_CORE_ZONE_WAITROOM)) {
         for (int i = 0; i < P->discard.n && n < max; i++) out[n++] = P->discard.cards[i];
         return n;
     }
-    if (!strcmp(zone, "live_card_zone") || !strcmp(zone, "live") ||
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_LIVE_CARD_ZONE) || !strcmp(zone, "live") ||
         !strcmp(zone, "live_zone")) {
         for (int i = 0; i < P->live.n && n < max; i++) out[n++] = P->live.cards[i];
         return n;
@@ -805,7 +805,7 @@ int rb_score_per_unit_count(const GameState *gs, int pl, const RbCardFilter *fil
                  ? "under_member" : "hand";
 
     /* score.rs:151-153 -- revealed buffer through the same filter. */
-    if (zone && !strcmp(zone, "revealed_cards")) {
+    if (zone && rb_core_zone_is(zone, RB_CORE_ZONE_REVEALED_CARDS)) {
         int keep[RB_MAX_ZONE]; int nk = 0;
         for (int i = 0; i < gs->n_revealed && nk < RB_MAX_ZONE; i++) {
             if (rb_revealed_owner_at(gs, i) != pl) continue;
@@ -911,7 +911,7 @@ int rb_dynamic_per_unit_units(const GameState *g, int pl, int host_cid,
     /* util.rs:2560-2575 / deck.rs:258-269 — per_unit_type "discard" counts the
        cards MOVED BY THE CURRENT COST/EFFECT BATCH through the effect filter,
        with last_cost_discard_count as fallback. */
-    if (put && !strcmp(put, "discard")) {
+    if (put && rb_core_zone_is(put, RB_CORE_ZONE_DISCARD)) {
         int r = rb_resolve_discard_per_unit_count(g, g->mods.last_cost_discard_count,
                                                   card_type, f.has_group ? f.group : NULL);
 #ifdef RB_PROFILE_TIGHT
@@ -931,7 +931,7 @@ int rb_dynamic_per_unit_units(const GameState *g, int pl, int host_cid,
     const RbPlayer *P = &g->p[pl];
     int ids[RB_MAX_ZONE];
     int n = 0;
-    if (!strcmp(zone, "stage")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_STAGE)) {
         for (int i = 0; i < RB_STAGE_SIZE; i++)
             if (P->stage[i] != RB_EMPTY_SLOT) ids[n++] = P->stage[i];
         if (state_filter && *state_filter) {
@@ -956,9 +956,9 @@ int rb_dynamic_per_unit_units(const GameState *g, int pl, int host_cid,
                 n = kept;
             }
         }
-    } else if (!strcmp(zone, "under_member")) {
+    } else if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER)) {
         n = rb_under_member_zone_cards(P, host_cid, ids, RB_MAX_ZONE);
-    } else if (!strcmp(zone, "discard")) {
+    } else if (rb_core_zone_is(zone, RB_CORE_ZONE_DISCARD)) {
         for (int i = 0; i < P->discard.n && n < RB_MAX_ZONE; i++)
             ids[n++] = P->discard.cards[i];
     } else if (!strcmp(zone, "live")) {
@@ -967,7 +967,7 @@ int rb_dynamic_per_unit_units(const GameState *g, int pl, int host_cid,
     } else if (!strcmp(zone, "success")) {
         for (int i = 0; i < P->success.n && n < RB_MAX_ZONE; i++)
             ids[n++] = P->success.cards[i];
-    } else if (!strcmp(zone, "hand")) {
+    } else if (rb_core_zone_is(zone, RB_CORE_ZONE_HAND)) {
         for (int i = 0; i < P->hand.n && n < RB_MAX_ZONE; i++)
             ids[n++] = P->hand.cards[i];
     } else {
@@ -994,7 +994,7 @@ int rb_draw_per_unit_matching_count(const GameState *g, int pl,
     if (per_unit_source && !strcmp(per_unit_source, "this_cost_waited"))
         return g->n_last_cost_waited_members;
 
-    if (put && !strcmp(put, "discard")) {
+    if (put && rb_core_zone_is(put, RB_CORE_ZONE_DISCARD)) {
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_VAR(RbCardFilter, pf_heap);
         if (!pf_heap) return 0;
@@ -1086,7 +1086,7 @@ int rb_cost_per_unit_units(const GameState *g, int pl, const AbilityEffect *e,
     const char *group_csv = rbe_group_names_str(e);
     char group_buf[128];
     const char *group = rb_group_name_first(group_csv, group_buf, sizeof group_buf);
-    if (group && *group && !strcmp(count_zone, "stage")) {
+    if (group && *group && rb_core_zone_is(count_zone, RB_CORE_ZONE_STAGE)) {
         int n = 0;
         for (int s = 0; s < RB_STAGE_SIZE; s++) {
             int id = g->p[pl].stage[s];
@@ -1095,7 +1095,7 @@ int rb_cost_per_unit_units(const GameState *g, int pl, const AbilityEffect *e,
         }
         return n;
     }
-    if (!strcmp(count_zone, "under_member")) {
+    if (rb_core_zone_is(count_zone, RB_CORE_ZONE_UNDER_MEMBER)) {
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_ARRAY(int, under, RB_STAGE_SIZE * 16);
         RB_TIGHT_HEAP_ARRAY(int, host, RB_STAGE_SIZE * 16);
@@ -1179,14 +1179,14 @@ int rb_gain_per_unit_multiplier(const GameState *g, int who,
 #endif
     }
     /* per_unit.rs:845-858 `per_unit_zone`: "card" and "hand" are the HAND zone. */
-    if (zone && (!strcmp(zone, "card") || !strcmp(zone, "hand"))) zone = "hand";
+    if (zone && (!strcmp(zone, "card") || rb_core_zone_is(zone, RB_CORE_ZONE_HAND))) zone = "hand";
     int matching = 0;
     int helper_units = -1;   /* >= 0: matching already went through the divisor */
     if (zone && !strcmp(zone, "paid_energy")) matching = g->mods.last_cost_energy_count;
     else if (zone && !strcmp(zone, "つ")) matching = g->p[who].energy_active;
-    else if (zone && strcmp(zone, "under_member") && strcmp(zone, "discard") &&
-             strcmp(zone, "waitroom") && strcmp(zone, "waitroom_card") &&
-             strcmp(zone, "energy_deck")) {
+    else if (zone && !rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER) && !rb_core_zone_is(zone, RB_CORE_ZONE_DISCARD) &&
+             !rb_core_zone_is(zone, RB_CORE_ZONE_WAITROOM) && strcmp(zone, "waitroom_card") &&
+             !rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_DECK)) {
         /* The generic zone tally is Rust resolve_per_unit_count with the FULL
            CardFilter, already ported as rb_constant_per_unit_units. The helper
            applies per_unit_count and the `max` cap itself. */
@@ -1195,7 +1195,7 @@ int rb_gain_per_unit_multiplier(const GameState *g, int who,
 
     /* under_member is not a plain zone count: scope to the HOST's under-cards,
        apply the effect's filter terms, then the distinct-name rule. */
-    if (zone && !strcmp(zone, "under_member")) {
+    if (zone && rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER)) {
         int host = g->activating_card;
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_ARRAY(int, pool, RB_MAX_ZONE);

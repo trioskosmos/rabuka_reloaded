@@ -708,23 +708,23 @@ int rb_move_looked_at_matches(GameState *g, int cid, AbilityEffect *e) {
 /* ── zone_label helper ── */
 static const char *move_zone_label(const char *zone) {
     if (!zone) return "unknown";
-    if (!strcmp(zone, "hand")) return "hand";
-    if (!strcmp(zone, "discard")) return "the waiting room";
-    if (!strcmp(zone, "deck")) return "deck";
-    if (!strcmp(zone, "deck_top")) return "top of deck";
-    if (!strcmp(zone, "deck_bottom")) return "bottom of deck";
-    if (!strcmp(zone, "stage")) return "stage";
-    if (!strcmp(zone, "energy")) return "energy";
-    if (!strcmp(zone, "energy_deck")) return "energy deck";
-    if (!strcmp(zone, "energy_zone")) return "energy zone";
-    if (!strcmp(zone, "waitroom")) return "wait room";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_HAND)) return "hand";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_DISCARD)) return "the waiting room";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_DECK)) return "deck";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_DECK_TOP)) return "top of deck";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_DECK_BOTTOM)) return "bottom of deck";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_STAGE)) return "stage";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY)) return "energy";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_DECK)) return "energy deck";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_ZONE)) return "energy zone";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_WAITROOM)) return "wait room";
     if (!strcmp(zone, "success_zone")) return "success zone";
-    if (!strcmp(zone, "live_card_zone")) return "live card zone";
-    if (!strcmp(zone, "under_member")) return "under this member";
-    if (!strcmp(zone, "revealed_cards")) return "revealed cards";
-    if (!strcmp(zone, "those_cards")) return "those cards";
-    if (!strcmp(zone, "recently_moved")) return "recently moved";
-    if (!strcmp(zone, "looked_at")) return "looked at";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_LIVE_CARD_ZONE)) return "live card zone";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER)) return "under this member";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_REVEALED_CARDS)) return "revealed cards";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_THOSE_CARDS)) return "those cards";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_RECENTLY_MOVED)) return "recently moved";
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_LOOKED_AT)) return "looked at";
     if (!strcmp(zone, "all_selected")) return "selected cards";
     return zone;
 }
@@ -809,7 +809,7 @@ static void rb_move_prompt_carry_resume_context(GameState *g, int actor,
                picks accumulate and are written one at a time, so
                maybe_prompt_deck_order never sees taken.len() > 1. */
             rb_choice_set_discard_order_any(g,
-                !strcmp(zone, "discard") && rb_resolver_move_order_any(g) &&
+                rb_core_zone_is(zone, RB_CORE_ZONE_DISCARD) && rb_resolver_move_order_any(g) &&
                 !rbe_any_number_bool(e));
         }
         /* allow_occupied_stage (「既にメンバーがいるエリアにも登場できる」)
@@ -856,7 +856,7 @@ static void rb_move_prompt_carry_resume_context(GameState *g, int actor,
        resume_actor / destination parked just above. */
     rb_resolver_set_resume_eff(g, e);
     
-    if (!strcmp(zone, "looked_at")) g->queue.pending.resume_route = RB_RESUME_CONTINUE_SIBLINGS;
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_LOOKED_AT)) g->queue.pending.resume_route = RB_RESUME_CONTINUE_SIBLINGS;
 }
 
 /* ── move_build_standard_zone_filter ───────────────────────────────────────
@@ -1263,7 +1263,7 @@ void rb_move_prompt_card_selection(GameState *g, int actor, const char *zone,
        "energy_zone" (e.g. a cost whose source is the energy zone), and then
        the answer had no matching arm and the selected cards were dropped.
        Normalise at the one funnel that raises the prompt. */
-    if (zone && !strcmp(zone, "energy_zone")) zone = "energy";
+    if (zone && rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_ZONE)) zone = "energy";
     const char *zlabel = move_zone_label(zone);
     int any_number = rbe_any_number_int(e) == 1;
     char desc[128];
@@ -1328,9 +1328,9 @@ int rb_move_optional_gate_source(const char *zone_str) {
        `"energy" | "energy_zone" => Energy`. The C compared raw strings and had
        only "energy", so every cost written as `energy_zone` took the ungated
        payment path: the player was never offered the 「〜してもよい」 choice. */
-    return (!strcmp(zone_str, "deck") || !strcmp(zone_str, "deck_top") ||
-            !strcmp(zone_str, "deck_bottom") || !strcmp(zone_str, "energy_deck") ||
-            !strcmp(zone_str, "energy") || !strcmp(zone_str, "energy_zone")) ? 1 : 0;
+    return (rb_core_zone_is(zone_str, RB_CORE_ZONE_DECK) || rb_core_zone_is(zone_str, RB_CORE_ZONE_DECK_TOP) ||
+            rb_core_zone_is(zone_str, RB_CORE_ZONE_DECK_BOTTOM) || rb_core_zone_is(zone_str, RB_CORE_ZONE_ENERGY_DECK) ||
+            rb_core_zone_is(zone_str, RB_CORE_ZONE_ENERGY) || rb_core_zone_is(zone_str, RB_CORE_ZONE_ENERGY_ZONE)) ? 1 : 0;
 }
 
 /* ── gate_optional_source ── */
@@ -1348,10 +1348,10 @@ int rb_move_gate_optional_source(GameState *g, int actor, const AbilityEffect *e
         if (pl < 0 || pl > 1) return 0;
         const RbPlayer *P = &g->p[pl];
         int available = 1;
-        if (!strcmp(zone_str, "energy_deck")) available = P->energy_deck.n;
-        else if (!strcmp(zone_str, "deck") || !strcmp(zone_str, "deck_top") ||
-                 !strcmp(zone_str, "deck_bottom")) available = P->deck.n;
-        else if (!strcmp(zone_str, "energy") || !strcmp(zone_str, "energy_zone"))
+        if (rb_core_zone_is(zone_str, RB_CORE_ZONE_ENERGY_DECK)) available = P->energy_deck.n;
+        else if (rb_core_zone_is(zone_str, RB_CORE_ZONE_DECK) || rb_core_zone_is(zone_str, RB_CORE_ZONE_DECK_TOP) ||
+                 rb_core_zone_is(zone_str, RB_CORE_ZONE_DECK_BOTTOM)) available = P->deck.n;
+        else if (rb_core_zone_is(zone_str, RB_CORE_ZONE_ENERGY) || rb_core_zone_is(zone_str, RB_CORE_ZONE_ENERGY_ZONE))
             available = P->energy.n;
         if (available == 0) return 0;
     }
@@ -1533,7 +1533,7 @@ int rb_move_resolve_from_stage(GameState *g, int actor, AbilityEffect *e, int us
                     act, idx, P->stage[0], P->stage[1], P->stage[2], destination);
         if (idx < 0) return -1;  /* Err("Activating card not found at stage") */
         g->baton_last_vacated_area[pl] = idx;
-        if (strcmp(destination, "same_area") != 0) {
+        if (!rb_core_zone_is(destination, RB_CORE_ZONE_SAME_AREA)) {
             int cid = rb_player_remove_member_from_stage_with_recycling(g, pl, idx);
             if (cid >= 0 && max > 0) out_ids[0] = cid;
             return cid >= 0 ? 1 : 0;
@@ -2119,7 +2119,7 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
      * raw "" to place_taken_cards, and util.rs:2499-2504 turns an empty
      * destination into the waitroom too, so the two spellings agree. */
     const char *source = (rb_effect_source_str(e) && rb_effect_source_str(e)[0]) ? rb_effect_source_str(e) : "discard";
-    if (!strcmp(source, "energy_zone")) source = "energy";
+    if (rb_core_zone_is(source, RB_CORE_ZONE_ENERGY_ZONE)) source = "energy";
     const char *destination = rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "discard";
 
     /* move/selection.rs:269-283 gate_optional_source -- ONE shared
@@ -2128,25 +2128,25 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
        (rb_move_ask_optional_move_gate) with drifting checks; route it through
        the one implementation. */
     if (e->is_optional &&
-        (!strcmp(source, "energy") || !strcmp(source, "energy_zone"))) {
+        (rb_core_zone_is(source, RB_CORE_ZONE_ENERGY) || rb_core_zone_is(source, RB_CORE_ZONE_ENERGY_ZONE))) {
         if (rb_move_gate_optional_source(g, actor, e, "energy", count)) return 0;
     }
 
-    if (!strcmp(source, "recently_moved")) {
+    if (rb_core_zone_is(source, RB_CORE_ZONE_RECENTLY_MOVED)) {
         const char *ctype = cmf_card_type(e);
         const char *gn = rbe_group_names_str(e);
         return rb_move_resolve_from_recently_moved(g, 0, ctype, gn, out_ids, max);
     }
     int pl = actor;
     if (e->target && !strcmp(e->target, "opponent")) pl ^= 1;
-    if (!strcmp(source, "looked_at"))
+    if (rb_core_zone_is(source, RB_CORE_ZONE_LOOKED_AT))
         return rb_move_resolve_source_looked_at(g, actor, e, pl, count, out_ids, max);
-    if (!strcmp(source, "looked_at_remaining")) {
+    if (rb_core_zone_is(source, RB_CORE_ZONE_LOOKED_AT_REMAINING)) {
         int n = 0;
         rb_move_resolve_from_looked_at(g, pl, out_ids, max, &n);
         return n;
     }
-    if (!strcmp(source, "revealed_cards")) {
+    if (rb_core_zone_is(source, RB_CORE_ZONE_REVEALED_CARDS)) {
         /* move/source.rs:224-225 dispatches revealed_cards from
            resolve_cards_from_source to resolve_from_revealed_cards (the
            FILTERED resolver), not to resolve_source_revealed_cards. The C had
@@ -2161,7 +2161,7 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
         return rb_move_resolve_from_revealed_cards(g, actor, e, count < 0 ? 0 : count,
                                                    is_all, is_max, out_ids, max);
     }
-    if (!strcmp(source, "under_member")) {
+    if (rb_core_zone_is(source, RB_CORE_ZONE_UNDER_MEMBER)) {
         /* source.rs:746 dispatches EVERY under_member source to
            resolve_from_under_member, which owns the optional Skip prompt
            (「〜してもよい」) and the printed count cap. This inline drain did
@@ -2169,7 +2169,7 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
            decline and could take more than the printed 「1枚」. The dedicated
            resolver is the C twin; keep the inline arm for non-energy
            destinations it does not cover. */
-        if (!strcmp(destination, "energy_zone") || !strcmp(destination, "energy"))
+        if (rb_core_zone_is(destination, RB_CORE_ZONE_ENERGY_ZONE) || rb_core_zone_is(destination, RB_CORE_ZONE_ENERGY))
             return rb_move_resolve_from_under_member(g, actor, e, pl == 1, out_ids, max);
         int n = 0;
         int wanted = count < 0 ? RB_MAX_ZONE : count;
@@ -2189,14 +2189,14 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
         }
         return n;
     }
-    if (!strcmp(source, "selected_cards")) {
+    if (rb_core_zone_is(source, RB_CORE_ZONE_SELECTED_CARDS)) {
         /* source.rs:139-173 -- the normal move path takes EVERY selected card
            (source selected_cards in resolve_cards_from_source); the printed
            `count` does not cap it. resolve_from_zone's count-classified arm
            is unreachable for this source. */
         return rb_move_resolve_from_selected_cards(g, pl, 0, 1, out_ids, max);
     }
-    if (!strcmp(source, "those_cards")) {
+    if (rb_core_zone_is(source, RB_CORE_ZONE_THOSE_CARDS)) {
         /* move/source.rs:227-250 / :532-693. "Those cards" means the batch that
            triggered this each_time, FILTERED and COUNT-LIMITED -- when more
            match than `count` the player chooses, and the prompt is restricted
@@ -2211,7 +2211,7 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
         if (r >= 0) return r;
         source = "discard";
     }
-    if (!strcmp(source, "preceding_moved")) {
+    if (rb_core_zone_is(source, RB_CORE_ZONE_PRECEDING_MOVED)) {
         /* source.rs:188-220 -- the candidates are selection.moved_cards (the
            C fold: recently_moved) FILTERED by THIS effect's own CardFilter
            (matching_ids_filtered). The filter is what separates "the card I
@@ -2235,10 +2235,10 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
 #endif
         return n;
     }
-    if (!strcmp(source, "deck") || !strcmp(source, "deck_top") ||
-        !strcmp(source, "deck_bottom") || !strcmp(source, "energy_deck") ||
-        !strcmp(source, "energy") || !strcmp(source, "stage") ||
-        !strcmp(source, "live_card_zone")) {
+    if (rb_core_zone_is(source, RB_CORE_ZONE_DECK) || rb_core_zone_is(source, RB_CORE_ZONE_DECK_TOP) ||
+        rb_core_zone_is(source, RB_CORE_ZONE_DECK_BOTTOM) || rb_core_zone_is(source, RB_CORE_ZONE_ENERGY_DECK) ||
+        rb_core_zone_is(source, RB_CORE_ZONE_ENERGY) || rb_core_zone_is(source, RB_CORE_ZONE_STAGE) ||
+        rb_core_zone_is(source, RB_CORE_ZONE_LIVE_CARD_ZONE)) {
         /* `use_p2` downstream means the ABSOLUTE seat (mc_player_mut is
            `use_p2 ? &p[1] : &p[0]`, move.c:568), so pass the resolved seat.
            It used to pass `pl != actor`, which is relative: for a p2-owned
@@ -2270,9 +2270,9 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
        them directly and never offered the (up to 4) selection the Rust twin
        asserts (parity_wave1c A1/A6/A7). */
     int can_skip;
-    if (!strcmp(source, "discard") || !strcmp(source, "waitroom"))
+    if (rb_core_zone_is(source, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(source, RB_CORE_ZONE_WAITROOM))
         can_skip = is_max || (e && e->is_optional);
-    else if (!strcmp(source, "hand"))
+    else if (rb_core_zone_is(source, RB_CORE_ZONE_HAND))
         can_skip = (e && e->is_optional) || any_number;
     else if (!strcmp(source, "success") || !strcmp(source, "success_live_zone"))
         can_skip = e && e->is_optional;
@@ -2288,7 +2288,7 @@ int rb_move_resolve_from_zone(GameState *g, int actor, const char *effective_sou
                                 int *out_ids, int max) {
     if (!g || !out_ids) return 0;
     /* `energy_zone` is ZoneId::Energy's wire alias (enums.rs:98). */
-    if (effective_source && !strcmp(effective_source, "energy_zone"))
+    if (effective_source && rb_core_zone_is(effective_source, RB_CORE_ZONE_ENERGY_ZONE))
         effective_source = "energy";
     /* `use_p2` is the ABSOLUTE seat flag (see mc_player_mut, move.c:568): the
        relative `use_p2 ? 1 : actor` read a p2-owned ability's self-target as
@@ -2299,26 +2299,26 @@ int rb_move_resolve_from_zone(GameState *g, int actor, const char *effective_sou
     const char *gn = rbe_group_names_str(e);
     const char *dst = rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "";
 
-    if (!strcmp(effective_source, "deck") || !strcmp(effective_source, "deck_top"))
+    if (rb_core_zone_is(effective_source, RB_CORE_ZONE_DECK) || rb_core_zone_is(effective_source, RB_CORE_ZONE_DECK_TOP))
         return rb_move_resolve_from_deck(g, actor, e, use_p2, count, ctype, gn, out_ids, max);
-    if (!strcmp(effective_source, "deck_bottom"))
+    if (rb_core_zone_is(effective_source, RB_CORE_ZONE_DECK_BOTTOM))
         return rb_move_resolve_from_deck_bottom(g, actor, e, use_p2, count, ctype, gn, out_ids, max);
-    if (!strcmp(effective_source, "energy_deck")) {
+    if (rb_core_zone_is(effective_source, RB_CORE_ZONE_ENERGY_DECK)) {
         /* source.rs:891-905 resolve_from_energy_deck -- the shared optional
            gate runs for every destination except under_member (that shape owns
            its own conditional_optional machinery). Without it an optional
            energy-deck placement executed immediately: HOT PASSION!! placed the
            energy and drew the opponent a card with no prompt, so decline could
            not stop either (parity_cost_and_effect G1/G2). */
-        if (strcmp(dst, "under_member") != 0 &&
+        if (!rb_core_zone_is(dst, RB_CORE_ZONE_UNDER_MEMBER) &&
             rb_move_gate_optional_source(g, actor, e, "energy_deck", count))
             return 0;
         return rb_move_resolve_from_energy_deck(g, pl, count, out_ids, max);
     }
-    if (!strcmp(effective_source, "stage"))
+    if (rb_core_zone_is(effective_source, RB_CORE_ZONE_STAGE))
         return rb_move_resolve_from_stage(g, actor, e, use_p2, count, out_ids, max);
-    if (!strcmp(effective_source, "energy")) {
-        if (!strcmp(dst, "energy_deck")) {
+    if (rb_core_zone_is(effective_source, RB_CORE_ZONE_ENERGY)) {
+        if (rb_core_zone_is(dst, RB_CORE_ZONE_ENERGY_DECK)) {
             int n = 0;
             while (n < count && P->energy.n > 0) {
                 int card = rb_energy_pop_back(P);
@@ -2329,18 +2329,18 @@ int rb_move_resolve_from_zone(GameState *g, int actor, const char *effective_sou
         }
         return rb_move_take_cards_from_standard_zone(g, actor, "energy", e, count, 0, 1, out_ids, max);
     }
-    if (!strcmp(effective_source, "hand") || !strcmp(effective_source, "discard") ||
-        !strcmp(effective_source, "live_card_zone") || !strcmp(effective_source, "success_live_zone"))
+    if (rb_core_zone_is(effective_source, RB_CORE_ZONE_HAND) || rb_core_zone_is(effective_source, RB_CORE_ZONE_DISCARD) ||
+        rb_core_zone_is(effective_source, RB_CORE_ZONE_LIVE_CARD_ZONE) || !strcmp(effective_source, "success_live_zone"))
         return rb_move_take_cards_from_standard_zone(g, actor, effective_source, e, count, 0, 1, out_ids, max);
-    if (!strcmp(effective_source, "looked_at"))
+    if (rb_core_zone_is(effective_source, RB_CORE_ZONE_LOOKED_AT))
         return rb_move_resolve_source_looked_at(g, actor, e, use_p2, count, out_ids, max);
-    if (!strcmp(effective_source, "selected_cards")) {
+    if (rb_core_zone_is(effective_source, RB_CORE_ZONE_SELECTED_CARDS)) {
         int n = 0;
         for (int i = 0; i < g->n_selected_cards && n < max; i++)
             out_ids[n++] = g->selected_cards[i];
         return n;
     }
-    if (!strcmp(effective_source, "revealed_cards")) {
+    if (rb_core_zone_is(effective_source, RB_CORE_ZONE_REVEALED_CARDS)) {
         int n = 0;
         for (int i = 0; i < g->n_revealed && n < max; i++) {
             if (ctype && !rb_card_matches_type(g->revealed_cards[i], ctype)) continue;
@@ -2358,7 +2358,7 @@ int rb_move_resolve_from_zone(GameState *g, int actor, const char *effective_sou
         for (int i = 0; i < n; i++) rb_revealed_remove(g, out_ids[i]);
         return n;
     }
-    if (!strcmp(effective_source, "under_member"))
+    if (rb_core_zone_is(effective_source, RB_CORE_ZONE_UNDER_MEMBER))
         return rb_move_resolve_from_under_member(g, actor, e, use_p2, out_ids, max);
     return 0;
 }
@@ -2725,7 +2725,7 @@ int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
     /* Few enough match: take them directly, unless this is a plain-destination
        OPTIONAL move (「〜してもよい」 must stay declinable) or the Q252
        deck_top_or_bottom pick. */
-    if (nm <= count && (!strcmp(dst, "deck_top_or_bottom") || !optional)) {
+    if (nm <= count && (rb_core_zone_is(dst, RB_CORE_ZONE_DECK_TOP_OR_BOTTOM) || !optional)) {
         int found = nm < count ? nm : count;
         if (found > max) found = max;
         for (int i = 0; i < found; i++) out_ids[i] = all_matching[i];
@@ -2741,9 +2741,9 @@ int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
     for (int i = 0; i < P->discard.n && nf < RB_MAX_ZONE; i++)
         for (int k = 0; k < nm; k++)
             if (P->discard.cards[i] == all_matching[k]) { filtered[nf++] = i; break; }
-    int ask = !strcmp(dst, "deck_top_or_bottom") ? 1 : count;
+    int ask = rb_core_zone_is(dst, RB_CORE_ZONE_DECK_TOP_OR_BOTTOM) ? 1 : count;
     rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, "discard", ctype, ask,
-                   !strcmp(dst, "deck_top_or_bottom") ? 0 : optional, NULL);
+                   rb_core_zone_is(dst, RB_CORE_ZONE_DECK_TOP_OR_BOTTOM) ? 0 : optional, NULL);
     rb_queue_pause_for_choice(g, &g->queue.pending);
     {
         char desc[128];
@@ -2857,7 +2857,7 @@ int rb_move_place_card_with_stage_choice(
        9.6.2.4.2.1 applies the same choice when an ability's resolution places
        a member, and 9.6.2.1.2.1 forbids an area holding a member that arrived
        from a non-stage zone this turn (stage_arrived). */
-    if (!strcmp(destination, "empty_area") || !strcmp(destination, "stage")) {
+    if (rb_core_zone_is(destination, RB_CORE_ZONE_EMPTY_AREA) || rb_core_zone_is(destination, RB_CORE_ZONE_STAGE)) {
         int empty_slots[RB_STAGE_SIZE], n_empty = 0;
         for (int i = 0; i < RB_STAGE_SIZE; i++)
             if (P->stage[i] == RB_EMPTY_SLOT) empty_slots[n_empty++] = i;
@@ -2883,7 +2883,7 @@ int rb_move_place_card_with_stage_choice(
             if (vacated_area >= 0 && vacated_area < RB_STAGE_SIZE && P->stage[vacated_area] == RB_EMPTY_SLOT) {
                 P->stage[vacated_area] = card_id;
                 P->stage_wait[vacated_area] = 0;
-                if (!source_zone || strcmp(source_zone, "stage") != 0) g->stage_arrived[pl][vacated_area] = 1;
+                if (!source_zone || !rb_core_zone_is(source_zone, RB_CORE_ZONE_STAGE)) g->stage_arrived[pl][vacated_area] = 1;
                 return 0;
             }
             char pos_str[128]; pos_str[0] = '\0';
@@ -2946,15 +2946,15 @@ int rb_move_place_card_with_stage_choice(
             if (P->stage[slot] != RB_EMPTY_SLOT) rb_waitroom_add(P, P->stage[slot]);
             P->stage[slot] = card_id;
             P->stage_wait[slot] = 0;
-            if (!source_zone || strcmp(source_zone, "stage") != 0) g->stage_arrived[pl][slot] = 1;
+            if (!source_zone || !rb_core_zone_is(source_zone, RB_CORE_ZONE_STAGE)) g->stage_arrived[pl][slot] = 1;
             return 0;
         }
     }
     int pos_to_use = -1;
     /* Rule 4.5.5: a card placed "under a member" is stacked beneath that
        member card; the host choice below picks the member. */
-    if (!strcmp(destination, "under_member")) {
-        int from_self_displacement = (!source_zone || !strcmp(source_zone, "stage") || source_zone[0] == '\0');
+    if (rb_core_zone_is(destination, RB_CORE_ZONE_UNDER_MEMBER)) {
+        int from_self_displacement = (!source_zone || rb_core_zone_is(source_zone, RB_CORE_ZONE_STAGE) || source_zone[0] == '\0');
         int n_members = 0;
         for (int i = 0; i < RB_STAGE_SIZE; i++) if (P->stage[i] != RB_EMPTY_SLOT) n_members++;
         if (!from_self_displacement && !under_self && n_members > 1 && vacated_area < 0) {
@@ -3030,12 +3030,12 @@ int rb_move_place_card_with_stage_choice(
                 if (pos_to_use >= 0) break;
             }
         }
-    } else if (!strcmp(destination, "deck") || !strcmp(destination, "deck_top")) {
+    } else if (rb_core_zone_is(destination, RB_CORE_ZONE_DECK) || rb_core_zone_is(destination, RB_CORE_ZONE_DECK_TOP)) {
         pos_to_use = (deck_position >= 0) ? deck_position : vacated_area;
     } else {
         pos_to_use = vacated_area;
     }
-    if (!strcmp(destination, "deck") || !strcmp(destination, "deck_top")) {
+    if (rb_core_zone_is(destination, RB_CORE_ZONE_DECK) || rb_core_zone_is(destination, RB_CORE_ZONE_DECK_TOP)) {
         int idx = pos_to_use >= 0 ? pos_to_use : 0;
         if (idx > P->deck.n) idx = P->deck.n;
         if (P->deck.n < RB_MAX_ZONE) {
@@ -3043,17 +3043,17 @@ int rb_move_place_card_with_stage_choice(
             P->deck.cards[idx] = card_id;
             P->deck.n++;
         }
-    } else if (!strcmp(destination, "deck_bottom")) {
+    } else if (rb_core_zone_is(destination, RB_CORE_ZONE_DECK_BOTTOM)) {
         if (P->deck.n < RB_MAX_ZONE) P->deck.cards[P->deck.n++] = card_id;
-    } else if (!strcmp(destination, "under_member")) {
+    } else if (rb_core_zone_is(destination, RB_CORE_ZONE_UNDER_MEMBER)) {
         /* util.rs:2341-2358 place_card_in_zone(UnderMember, pos):
            pos_to_use if Some, else center -> left -> right -> waitroom. The
            C skipped the fallback when no area was resolved, and the removed
            first-non-empty shortcut was the only thing that used to supply one
            (move_cards test_under_member_single_host). */
         rb_move_place_card_under_member(g, pl, card_id, pos_to_use);
-    } else if (source_zone && !strcmp(source_zone, "revealed_cards") &&
-               !strcmp(destination, "hand")) {
+    } else if (source_zone && rb_core_zone_is(source_zone, RB_CORE_ZONE_REVEALED_CARDS) &&
+               rb_core_zone_is(destination, RB_CORE_ZONE_HAND)) {
         /* placement.rs:262-273: a card revealed from hand is still in hand,
            so moving it from revealed_cards to hand is a no-op. */
         int already_in_hand = 0;
@@ -3288,9 +3288,9 @@ static void rb_move_cards_core(GameState *g, int actor,
        source=looked_at keeps the live card in revealed_cards. */
     int transient_source =
         source &&
-        (!strcmp(source, "revealed_cards") ||
-         !strcmp(source, "looked_at") ||
-         !strcmp(source, "looked_at_remaining"));
+        (rb_core_zone_is(source, RB_CORE_ZONE_REVEALED_CARDS) ||
+         rb_core_zone_is(source, RB_CORE_ZONE_LOOKED_AT) ||
+         rb_core_zone_is(source, RB_CORE_ZONE_LOOKED_AT_REMAINING));
     if (!transient_source)
         for (int i = 0; i < n_moved; i++)
             rb_purge_revealed_snapshot(g, moved_cards[i]);
@@ -3304,9 +3304,9 @@ static void rb_move_cards_core(GameState *g, int actor,
      * in the waitroom and the deck empty. */
     if ((cause == RB_MOVE_CAUSE_EFFECT || cause == RB_MOVE_CAUSE_COST) &&
         source && destination &&
-        (!strcmp(source, "deck") || !strcmp(source, "deck_top") ||
-         !strcmp(source, "deck_bottom")) &&
-        (!strcmp(destination, "discard") || !strcmp(destination, "waitroom"))) {
+        (rb_core_zone_is(source, RB_CORE_ZONE_DECK) || rb_core_zone_is(source, RB_CORE_ZONE_DECK_TOP) ||
+         rb_core_zone_is(source, RB_CORE_ZONE_DECK_BOTTOM)) &&
+        (rb_core_zone_is(destination, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(destination, RB_CORE_ZONE_WAITROOM))) {
         int deck_pl = actor;
         if (target && !strcmp(target, "opponent")) deck_pl = actor ^ 1;
         if (deck_pl >= 0 && deck_pl <= 1 && g->p[deck_pl].deck.n == 0)
@@ -3333,7 +3333,7 @@ static int rb_move_cards_core_transfer(GameState *g, int actor, int pl,
 #else
     int moved[RB_MAX_ZONE];
 #endif
-    int dest_under = !strcmp(destination, "under_member");
+    int dest_under = rb_core_zone_is(destination, RB_CORE_ZONE_UNDER_MEMBER);
     int um_pos = dest_under ? rb_move_under_member_pos(g, pl) : -1;
     int nm = 0;
     for (int i = 0; i < n && nm < RB_MAX_ZONE; i++) {
@@ -3419,7 +3419,7 @@ void rb_move_handle_select_position(GameState *g, int actor, const char *positio
        track_deployment is the Rust spelling of stage_arrived. */
     /* Rule 9.6.2.1.2.1: the tracked deployment keeps this area from being
        chosen again this turn. */
-    int should_lock = (!source_zone || strcmp(source_zone, "stage") != 0);
+    int should_lock = (!source_zone || !rb_core_zone_is(source_zone, RB_CORE_ZONE_STAGE));
     int placed = 0;
     if (pos_idx >= 0 && pos_idx < RB_STAGE_SIZE) {
         /* mod.rs:2394-2400 — an occupied slot displaces its member to the
@@ -4150,7 +4150,7 @@ void rb_move_execute_selected_cards_from_zone(
         rbe_placement_order_set_borrowed(&order_view, "any_order");
         int n_order = nf < RB_MAX_RECENTLY_MOVED ? nf : RB_MAX_RECENTLY_MOVED;
         for (int i = 0; i < n_order; i++) order_idx[i] = filtered[i];
-        if (!strcmp(zone, "hand")) {
+        if (rb_core_zone_is(zone, RB_CORE_ZONE_HAND)) {
             for (int i = 0; i < n_order; i++)
                 for (int k = i + 1; k < n_order; k++)
                     if (order_idx[k] > order_idx[i]) {
@@ -4167,16 +4167,16 @@ void rb_move_execute_selected_cards_from_zone(
 #endif
     }
 
-    int dest_is_stage = !strcmp(destination, "stage") || !strcmp(destination, "empty_area") || !strcmp(destination, "same_area");
-    int dest_is_deck_top_or_bottom = !strcmp(destination, "deck_top_or_bottom");
+    int dest_is_stage = rb_core_zone_is(destination, RB_CORE_ZONE_STAGE) || rb_core_zone_is(destination, RB_CORE_ZONE_EMPTY_AREA) || rb_core_zone_is(destination, RB_CORE_ZONE_SAME_AREA);
+    int dest_is_deck_top_or_bottom = rb_core_zone_is(destination, RB_CORE_ZONE_DECK_TOP_OR_BOTTOM);
     /* Rust move_cards.rs:2607-2688 dispatches on `Zone::from_str(dest)`:
        2607-2619 Stage/EmptyArea/SameArea (guarded by `zone_enum != Some(Zone::Deck)`),
        2620-2649 Deck, 2650-2662 deck_top_or_bottom, 2663-2688 the `_` fallback
        that owns the success-zone replacement check. "deck"/"main_deck" therefore
        never reaches the `_` arm, and a `deck` SOURCE never reaches the stage arm. */
-    int source_is_deck = !strcmp(zone, "deck") || !strcmp(zone, "main_deck");
-    int dest_is_deck = !strcmp(destination, "deck") || !strcmp(destination, "main_deck");
-    int dest_is_under_member = !strcmp(destination, "under_member");
+    int source_is_deck = rb_core_zone_is(zone, RB_CORE_ZONE_DECK) || !strcmp(zone, "main_deck");
+    int dest_is_deck = rb_core_zone_is(destination, RB_CORE_ZONE_DECK) || !strcmp(destination, "main_deck");
+    int dest_is_under_member = rb_core_zone_is(destination, RB_CORE_ZONE_UNDER_MEMBER);
     /* move_cards.rs:2023 — pos_to_use is resolved once for the batch. */
     int um_pos = dest_is_under_member ? rb_move_under_member_pos(g, pl) : -1;
 
@@ -4225,7 +4225,7 @@ void rb_move_execute_selected_cards_from_zone(
         if (!dest_is_deck && n_ids > 0) {
             const AbilityEffect *oe = rb_resolver_resume_eff(g);
             if (!oe) oe = rb_entry_effect(g);
-            int from_hand = !strcmp(zone, "hand") || !strcmp(zone, "revealed_cards") ||
+            int from_hand = rb_core_zone_is(zone, RB_CORE_ZONE_HAND) || rb_core_zone_is(zone, RB_CORE_ZONE_REVEALED_CARDS) ||
                             (oe && rbe_revealed_from_hand_bool(oe));
             if (rb_move_maybe_prompt_success_replacement(g, pl, card_ids[0],
                                                          destination, target, from_hand))
@@ -4272,7 +4272,7 @@ void rb_move_execute_selected_cards_from_zone(
            saw a card moved by an ANSWERED selection: the per-move watcher on
            the debut's own discard armed nothing (parity_trigger_paths
            hs_pb1_003_debut_discards_feed_auto_gain). */
-        if (!strcmp(destination, "same_area")) {
+        if (rb_core_zone_is(destination, RB_CORE_ZONE_SAME_AREA)) {
             mc_record_movement(g, moved[i]);
             /* full record skipped for same_area (mod.rs:922-924): keep the
                two bookkeeping writes the partial record does not do. */
@@ -4317,15 +4317,15 @@ void rb_move_execute_selected_cards_from_zone(
 
 static int move_place_looked_at(GameState *g, int pl, int cid, const char *destination,
                                 const AbilityEffect *e) {
-    if (!strcmp(destination, "looked_at")) {
+    if (rb_core_zone_is(destination, RB_CORE_ZONE_LOOKED_AT)) {
         rb_look_add(g, pl, cid);
         return 1;
     }
-    if (!strcmp(destination, "deck") || !strcmp(destination, "deck_top") ||
-        !strcmp(destination, "deck_bottom")) {
+    if (rb_core_zone_is(destination, RB_CORE_ZONE_DECK) || rb_core_zone_is(destination, RB_CORE_ZONE_DECK_TOP) ||
+        rb_core_zone_is(destination, RB_CORE_ZONE_DECK_BOTTOM)) {
         RbBag *deck = &g->p[pl].deck;
         if (deck->n >= RB_MAX_ZONE) return 0;
-        if (!strcmp(destination, "deck_bottom")) {
+        if (rb_core_zone_is(destination, RB_CORE_ZONE_DECK_BOTTOM)) {
             deck->cards[deck->n++] = cid;
             return 1;
         }
@@ -4422,12 +4422,12 @@ void rb_move_handle_select_cards_looked_at(
                 rem_dest = rb_look_from_deck(g, pl) ? "deck_top" : "hand";
         } else rem_dest = discard_remaining ? "discard" : "deck_top";
     }
-    if (strcmp(rem_dest, "looked_at")) {
+    if (!rb_core_zone_is(rem_dest, RB_CORE_ZONE_LOOKED_AT)) {
         for (int i = 0; i < n; i++) {
             int cid = cards[i];
             if (!rb_look_remove(g, pl, cid)) continue;
             if (move_place_looked_at(g, pl, cid, rem_dest, NULL)) {
-                if (!strcmp(rem_dest, "discard") || !strcmp(rem_dest, "waitroom"))
+                if (rb_core_zone_is(rem_dest, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(rem_dest, RB_CORE_ZONE_WAITROOM))
                     move_track_looked_at(g, cid, NULL);
             } else rb_look_add(g, pl, cid);
         }
@@ -4543,19 +4543,19 @@ int rb_dedupe_by_normalized_name(const int *items, int n, int *out, int max);
 
 static int cmf_zone_is_deck_dest(const char *destination) {
     if (!destination) return 0;
-    return !strcmp(destination, "deck") ||
-           !strcmp(destination, "deck_top") ||
-           !strcmp(destination, "deck_bottom");
+    return rb_core_zone_is(destination, RB_CORE_ZONE_DECK) ||
+           rb_core_zone_is(destination, RB_CORE_ZONE_DECK_TOP) ||
+           rb_core_zone_is(destination, RB_CORE_ZONE_DECK_BOTTOM);
 }
 
 static int cmf_zone_is_order_eligible_source(const char *source,
                                              const AbilityEffect *e) {
     if (!source || !*source) return 0;
-    if (!strcmp(source, "discard") ||
-        !strcmp(source, "selected_cards") ||
-        !strcmp(source, "hand") ||
-        !strcmp(source, "under_member")) return 1;
-    if (!strcmp(source, "looked_at")) return rbe_all_bool(e);
+    if (rb_core_zone_is(source, RB_CORE_ZONE_DISCARD) ||
+        rb_core_zone_is(source, RB_CORE_ZONE_SELECTED_CARDS) ||
+        rb_core_zone_is(source, RB_CORE_ZONE_HAND) ||
+        rb_core_zone_is(source, RB_CORE_ZONE_UNDER_MEMBER)) return 1;
+    if (rb_core_zone_is(source, RB_CORE_ZONE_LOOKED_AT)) return rbe_all_bool(e);
     return 0;
 }
 
@@ -4574,11 +4574,11 @@ int rb_move_maybe_prompt_deck_order(GameState *g, int actor, const AbilityEffect
     if (!po || strcmp(po, "any_order") != 0) return 0;
     rb_order_prompt_set_to_bottom(g, !strcmp(rb_effect_dest_str(e), "deck_bottom"));
     if (rb_order_prompt_begin(g, actor, taken, n_taken,
-                             !strcmp(source, "hand") ? 1 : 0)) {
-        int relay = !strcmp(source, "selected_cards") ||
-                    !strcmp(source, "those_cards") ||
-                    !strcmp(source, "recently_moved") ||
-                    !strcmp(source, "preceding_moved");
+                             rb_core_zone_is(source, RB_CORE_ZONE_HAND) ? 1 : 0)) {
+        int relay = rb_core_zone_is(source, RB_CORE_ZONE_SELECTED_CARDS) ||
+                    rb_core_zone_is(source, RB_CORE_ZONE_THOSE_CARDS) ||
+                    rb_core_zone_is(source, RB_CORE_ZONE_RECENTLY_MOVED) ||
+                    rb_core_zone_is(source, RB_CORE_ZONE_PRECEDING_MOVED);
         if (relay)
             for (int i = 0; i < n_taken; i++) move_port_remove_any(g, actor, taken[i]);
         return 1;
@@ -4660,7 +4660,7 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
     if (pl < 0 || pl > 1) pl = actor;
     int vacated_at_entry = g->baton_last_vacated_area[pl];
 
-    if (!strcmp(destination, "empty_area")) {
+    if (rb_core_zone_is(destination, RB_CORE_ZONE_EMPTY_AREA)) {
         int tp = rb_resolve_target_player(g, e->target ? e->target : "self");
         if (tp < 0 || tp > 1) tp = actor;
         int any_empty = 0;
@@ -4714,11 +4714,11 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
         n = dn;
     }
 
-    int source_is_relay = !strcmp(source, "selected_cards") ||
-                          !strcmp(source, "those_cards") ||
-                          !strcmp(source, "recently_moved") ||
-                          !strcmp(source, "preceding_moved") ||
-                          !strcmp(source, "revealed_cards");
+    int source_is_relay = rb_core_zone_is(source, RB_CORE_ZONE_SELECTED_CARDS) ||
+                          rb_core_zone_is(source, RB_CORE_ZONE_THOSE_CARDS) ||
+                          rb_core_zone_is(source, RB_CORE_ZONE_RECENTLY_MOVED) ||
+                          rb_core_zone_is(source, RB_CORE_ZONE_PRECEDING_MOVED) ||
+                          rb_core_zone_is(source, RB_CORE_ZONE_REVEALED_CARDS);
     const char *state = rbe_state_change_str(e);
     int is_max = rbe_max_bool(e);
     int allow_occupied = rbe_allow_occupied_stage_bool(e);
@@ -4732,8 +4732,8 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
     int baton_self_tgt = rbe_self_target_bool(e) ||
                          (e->self_target_field[0] &&
                           !strcmp(e->self_target_field, "true"));
-    if (vacated < 0 && !strcmp(destination, "under_member") &&
-        !strcmp(source, "discard") && baton_self_tgt && e->condition) {
+    if (vacated < 0 && rb_core_zone_is(destination, RB_CORE_ZONE_UNDER_MEMBER) &&
+        rb_core_zone_is(source, RB_CORE_ZONE_DISCARD) && baton_self_tgt && e->condition) {
         int baton_cond = 0;
         for (uint32_t ci = 0; ci < e->condition->n_fields; ci++)
             if (!strcmp(e->condition->fields[ci].key, "baton_touch_trigger") &&
@@ -4747,7 +4747,7 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
         }
     }
 
-    if (!strcmp(destination, "stage") && !allow_occupied) {
+    if (rb_core_zone_is(destination, RB_CORE_ZONE_STAGE) && !allow_occupied) {
         int any_empty = 0;
         for (int i = 0; i < RB_STAGE_SIZE; i++)
             if (g->p[pl].stage[i] == RB_EMPTY_SLOT) { any_empty = 1; break; }
@@ -4774,10 +4774,10 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
     int nm = 0;
     for (int i = 0; i < n; i++) {
         int cid = ids[i];
-        if (source_is_relay && strcmp(source, "revealed_cards") != 0)
+        if (source_is_relay && !rb_core_zone_is(source, RB_CORE_ZONE_REVEALED_CARDS))
             move_port_remove_any(g, pl, cid);
         {
-            int from_hand = !strcmp(source, "hand") || !strcmp(source, "revealed_cards") ||
+            int from_hand = rb_core_zone_is(source, RB_CORE_ZONE_HAND) || rb_core_zone_is(source, RB_CORE_ZONE_REVEALED_CARDS) ||
                             (e && rbe_revealed_from_hand_bool(e));
             RB_DEBUG_LOG("[SR_FH] cid=%d source='%s' rh=%d from_hand=%d dest='%s'\n",
                          cid, source ? source : "-", e ? rbe_revealed_from_hand_int(e) : -1,
@@ -4786,7 +4786,7 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
                                                          e->target, from_hand)) return;
         }
         int placed = 0;
-        if (!strcmp(destination, "same_area")) {
+        if (rb_core_zone_is(destination, RB_CORE_ZONE_SAME_AREA)) {
             placed = move_port_same_area(g, pl, cid, vacated);
         } else if (cmf_zone_is_deck_dest(destination) && deck_pos >= 0 && !is_max) {
             RbBag *deck = &g->p[pl].deck;
@@ -4797,7 +4797,7 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
                 deck->n++;
                 placed = 1;
             }
-        } else if (!strcmp(destination, "deck_top_or_bottom")) {
+        } else if (rb_core_zone_is(destination, RB_CORE_ZONE_DECK_TOP_OR_BOTTOM)) {
             if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 RB_DEBUG_LOG( "[MOVE_TB] i=%d n=%d cid=%d source='%s' dest='%s' optional=%d target='%s' raw_count=%d\n",
                         i, n, cid, source ? source : "-", destination,
@@ -4806,8 +4806,8 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
             rb_resolver_set_resume_eff(g, e);
             
             return;
-        } else if (!strcmp(destination, "energy_zone") &&
-                   !strcmp(source, "under_member")) {
+        } else if (rb_core_zone_is(destination, RB_CORE_ZONE_ENERGY_ZONE) &&
+                   rb_core_zone_is(source, RB_CORE_ZONE_UNDER_MEMBER)) {
             moved[nm++] = cid;
             continue;
         } else {
@@ -4819,7 +4819,7 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
         }
         if (!placed) {
             rb_place_card_in_zone(g, pl, cid,
-                                  !strcmp(source, "those_cards") ? "discard" : source, -1);
+                                  rb_core_zone_is(source, RB_CORE_ZONE_THOSE_CARDS) ? "discard" : source, -1);
             continue;
         }
         moved[nm++] = cid;

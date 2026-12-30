@@ -420,18 +420,18 @@ int rb_choice_send_to_dst(GameState *g, int pl, int cid, const char *dst) {
      * `place_card_in_zone` (util.rs:2337) returns true for every destination it
      * can name and parks an unplaceable stage card in the WAITROOM rather than
      * dropping it, so a caller that cannot place must put the card back itself. */
-    if (!dst || !strcmp(dst, "waitroom") || !strcmp(dst, "discard")) {
+    if (!dst || rb_core_zone_is(dst, RB_CORE_ZONE_WAITROOM) || rb_core_zone_is(dst, RB_CORE_ZONE_DISCARD)) {
         rb_waitroom_add(&g->p[pl], cid);
         return 1;
     }
-    if (!strcmp(dst, "under_member"))
+    if (rb_core_zone_is(dst, RB_CORE_ZONE_UNDER_MEMBER))
         return rb_move_place_card_under_member(g, pl, cid, rb_move_under_member_pos(g, pl)) ? 1 : 0;
     /* util.rs:2396-2437 -- the SameArea and UnderMember arms read
        vacated_stage_area. The answer path has no position argument, so hand it
        the game state's recorded area instead of -1 (parity_wave1c B1: the card
        went to the first empty slot -- the centre -- instead of the vacated
        LeftSide). */
-    int vac = (!strcmp(dst, "same_area") || !strcmp(dst, "under_member"))
+    int vac = (rb_core_zone_is(dst, RB_CORE_ZONE_SAME_AREA) || rb_core_zone_is(dst, RB_CORE_ZONE_UNDER_MEMBER))
                   ? g->baton_last_vacated_area[pl] : -1;
     return rb_place_card_in_zone(g, pl, cid, dst, vac);
 }

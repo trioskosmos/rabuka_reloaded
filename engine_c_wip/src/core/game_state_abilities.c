@@ -618,7 +618,7 @@ static int rb_condition_is_event_based(const Condition *c) {
         case RB_COND_STATE:    return 1;
         case RB_COND_LOCATION: {
             const char *loc = rb_cond_get_str(c, "location");
-            return !(loc && !strcmp(loc, "revealed_cards"));
+            return !(loc && rb_core_zone_is(loc, RB_CORE_ZONE_REVEALED_CARDS));
         }
         case RB_COND_COMPOUND:
             /* Rust recurses through `Condition::get_conditions()`, which yields
@@ -2221,12 +2221,12 @@ static unsigned rb_cond_watch_mask(const Condition *cond) {
     if (variant == RB_COND_GROUP &&
         rb_cond_get_bool(cond, "negation", 0) &&
         rb_cond_get_bool(cond, "exclude_self", 0) &&
-        loc && !strcmp(loc, "stage"))
+        loc && rb_core_zone_is(loc, RB_CORE_ZONE_STAGE))
         return mask | RB_WATCH_STATE_INVARIANT;
     /* 4. Yell revealed. */
-    if (mov && !strcmp(mov, "moves") && loc && !strcmp(loc, "revealed_cards"))
+    if (mov && !strcmp(mov, "moves") && loc && rb_core_zone_is(loc, RB_CORE_ZONE_REVEALED_CARDS))
         mask |= RB_WATCH_ZONE_CHANGE;
-    else if ((loc && !strcmp(loc, "revealed_cards")) || rb_cond_get_bool(cond, "yell_trigger", 0))
+    else if ((loc && rb_core_zone_is(loc, RB_CORE_ZONE_REVEALED_CARDS)) || rb_cond_get_bool(cond, "yell_trigger", 0))
         mask |= RB_WATCH_YELL_REVEALED;
     /* 5. Baton touch. */
     if ((te_type && !strcmp(te_type, "baton_touch")) || (mov && !strcmp(mov, "baton_touch")))
@@ -2236,7 +2236,7 @@ static unsigned rb_cond_watch_mask(const Condition *cond) {
         mask |= RB_WATCH_ENERGY_PLACED;
     /* 7. Area move. */
     if ((te_type && !strcmp(te_type, "area_move") &&
-         !(loc && !strcmp(loc, "revealed_cards"))) ||
+         !(loc && rb_core_zone_is(loc, RB_CORE_ZONE_REVEALED_CARDS))) ||
         (mov && !strcmp(mov, "position_change")))
         mask |= RB_WATCH_AREA_MOVED;
     /* 8. State change. */
@@ -2255,8 +2255,8 @@ static unsigned rb_cond_watch_mask(const Condition *cond) {
     if ((te_type && !strcmp(te_type, "zone_change")) ||
         rb_cond_locations_len(cond) >= 2 ||
         (src && !strcmp(src, "preceding_moved")) ||
-        (loc && !strcmp(loc, "live_card_zone") && mov && !strcmp(mov, "moved")) ||
-        (loc && !strcmp(loc, "energy_zone") && mov && !strcmp(mov, "moves") &&
+        (loc && rb_core_zone_is(loc, RB_CORE_ZONE_LIVE_CARD_ZONE) && mov && !strcmp(mov, "moved")) ||
+        (loc && rb_core_zone_is(loc, RB_CORE_ZONE_ENERGY_ZONE) && mov && !strcmp(mov, "moves") &&
          !(te_type && !strcmp(te_type, "energy_placed"))))
         mask |= RB_WATCH_ZONE_CHANGE;
     return mask;
@@ -2344,7 +2344,7 @@ static int rb_needs_dispatch_prefilter(unsigned wmask, const Condition *cond) {
         return 1;
     if (cond && cond->variant == RB_COND_LOCATION) {
         const char *loc = rb_cond_get_str(cond, "location");
-        if (!loc || strcmp(loc, "revealed_cards") != 0) return 1;
+        if (!loc || !rb_core_zone_is(loc, RB_CORE_ZONE_REVEALED_CARDS)) return 1;
     }
     if (cond && cond->variant == RB_COND_COMPOUND) {
         for (uint32_t i = 0; i < cond->n_fields; i++) {
@@ -2516,7 +2516,7 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                 { continue; }
             if (ab->effect && ab->effect->condition) {
                 const char *loc = rb_cond_get_str(ab->effect->condition, "location");
-                if (loc && !strcmp(loc, "revealed_cards") && !g->yell_occurred) {
+                if (loc && rb_core_zone_is(loc, RB_CORE_ZONE_REVEALED_CARDS) && !g->yell_occurred) {
                         continue;
                 }
             }
@@ -2552,7 +2552,7 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                      explicit is that the next reader cannot silently re-group it.
 
                Zone::from_str("discard") == Some(Zone::Discard) and the C's
-               !strcmp(loc, "discard") are the same test: rb_ability_zone_from_str
+               rb_core_zone_is(loc, RB_CORE_ZONE_DISCARD) are the same test: rb_ability_zone_from_str
                (enums.c) is a 32/32 twin of Zone::from_str (enums.rs:89-122) and
                only the exact literal "discard" maps to Discard ("waitroom" maps to
                its own variant), so no term is gained or lost by keeping strcmp.
@@ -2581,7 +2581,7 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                 const char *dloc = rb_cond_get_str(dc, "location");
                 if (!dloc) dloc = rb_cond_get_str(rb_cond_get_obj(dc, "trigger_event"), "location");
                 const char *dsrc = rb_cond_get_str(dc, "source");
-                if (dloc && !strcmp(dloc, "discard") && dsrc && !strcmp(dsrc, "preceding_moved"))
+                if (dloc && rb_core_zone_is(dloc, RB_CORE_ZONE_DISCARD) && dsrc && !strcmp(dsrc, "preceding_moved"))
                     dloc = NULL;   /* abilities.rs:487 -- never stale */
                 /* trigger.rs (removed is_stale_discard_condition): a TWO-ZONE
                    clause is a placement watcher, not a state check on this
@@ -2594,7 +2594,7 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                    it as stale and it never entered the queue at all. */
                 if (rb_cond_locations_len(dc) >= 2)
                     dloc = NULL;
-                if (dloc && !strcmp(dloc, "discard")) {
+                if (dloc && rb_core_zone_is(dloc, RB_CORE_ZONE_DISCARD)) {
                     const char *ct = rb_cond_get_str(dc, "card_type");
                     const char *target = rb_cond_get_str(dc, "target");
                     if ((ct && !strcmp(ct, "member_card")) || (target && !strcmp(target, "self"))) {
@@ -2714,7 +2714,7 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                     const char *tt = rbe_trigger_type_str(ab->effect);
                     if (tt && !strcmp(tt, "each_time")) {
                         const char *loc = rb_cond_get_str(ab->effect->condition, "location");
-                        if (loc && !strcmp(loc, "energy_zone") && !energy_placed)
+                        if (loc && rb_core_zone_is(loc, RB_CORE_ZONE_ENERGY_ZONE) && !energy_placed)
                             { continue; }
                     }
                 }

@@ -179,7 +179,7 @@ static int choice_debut_cost_action(GameState *g, const RbChoice *ch, char *out_
     int host = rb_resolver_resume_host(g);
     if (host < 0 || !ch) return 0;
     if (ch->kind != RB_CHOICE_SELECT_CARD) return 0;
-    if (!ch->zone || !ch->zone[0] || strcmp(ch->zone, "hand") != 0) return 0;
+    if (!ch->zone || !ch->zone[0] || !rb_core_zone_is(ch->zone, RB_CORE_ZONE_HAND)) return 0;
     int n = rb_card_num_abilities((uint32_t)host);
     for (int i = 0; i < n; i++) {
         const Ability *ab = rb_card_ability_get((uint32_t)host, i);
@@ -311,7 +311,7 @@ int rb_queue_cost_action_for_choice(GameState *g, const RbChoice *ch,
         const Ability *ka = rb_resolver_activation(g);
         if (!eff_started && ka && ka->cost &&
             ch && ch->kind == RB_CHOICE_SELECT_CARD && ch->zone && ch->zone[0] &&
-            !strcmp(ch->zone, "hand") &&
+            rb_core_zone_is(ch->zone, RB_CORE_ZONE_HAND) &&
             choice_cost_opens_hand_prompt(ka->cost, ch, 0)) {
             if (out_act && outlen > 0) {
                 const char *a = rb_effect_action_str(ka->cost);
@@ -549,7 +549,7 @@ int choice_is_reveal_prompt(const RbChoice *ch)
 {
     if (!ch) return 0;
     const char *zone = (ch->zone && ch->zone[0]) ? ch->zone : "hand";
-    return ch->is_reveal && !strcmp(zone, "hand");
+    return ch->is_reveal && rb_core_zone_is(zone, RB_CORE_ZONE_HAND);
 }
 
 /* Legacy fallback: a SelectCard that announces reveal-ness through its target
@@ -578,7 +578,7 @@ int choice_reveal_is_legacy_text(const RbChoice *ch)
        revealed_cards and never removed it (parity_score_per_card2 Q253 case 2:
        Kanan took the only revealed live, GALAXY still counted it). */
     return (target && strstr(target, "reveal")) ||
-           (zone && strstr(zone, "reveal") && strcmp(zone, "revealed_cards") != 0);
+           (zone && strstr(zone, "reveal") && !rb_core_zone_is(zone, RB_CORE_ZONE_REVEALED_CARDS));
 }
 
 /* ── SelectCard answered with MORE THAN ONE index ───────────────────────────
@@ -623,7 +623,7 @@ int choice_declined_cost_stop(GameState *g, const RbChoice *ch)
            executed). Restricted to the ENERGY re-prompt: a hand-discard cost
            that was partially paid still refuses the rest on a skip
            (payment.rs:189-198 handles that case through n_resolution_moved). */
-        if (e->optional_cost_result == 1 && ch && ch->zone && !strcmp(ch->zone, "energy"))
+        if (e->optional_cost_result == 1 && ch && ch->zone && rb_core_zone_is(ch->zone, RB_CORE_ZONE_ENERGY))
             return 0;
     }
     char act[48]; act[0] = '\0';

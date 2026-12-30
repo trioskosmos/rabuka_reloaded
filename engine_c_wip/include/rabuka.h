@@ -1144,6 +1144,8 @@ const char *rb_operator_to_str(int op);
 /* ZoneId helpers (core/types.rs:851-953). from_str is strict (returns -1 for
    None, incl. "unknown"); from_source_str maps misses to RB_CORE_ZONE_UNKNOWN. */
 int rb_core_zone_from_str(const char *s);
+/* Typed zone predicate backed by the generated Rust ZoneId table. */
+int rb_core_zone_is(const char *s, int zone);
 int rb_core_zone_from_source_str(const char *s);
 const char *rb_core_zone_to_str(int z);
 int rb_core_zone_equivalent(int a, int b);

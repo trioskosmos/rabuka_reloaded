@@ -120,8 +120,8 @@ static void choice_apply_move_cards_position(GameState *g, int actor, int host,
 static int choice_empty_select_cards_drops_tail(const RbChoice *ch)
 {
     if (!ch || !ch->allow_skip) return 0;
-    if (ch->zone && ch->zone[0] && strcmp(ch->zone, "discard") &&
-        strcmp(ch->zone, "waitroom") && strcmp(ch->zone, "looked_at"))
+    if (ch->zone && ch->zone[0] && !rb_core_zone_is(ch->zone, RB_CORE_ZONE_DISCARD) &&
+        !rb_core_zone_is(ch->zone, RB_CORE_ZONE_WAITROOM) && !rb_core_zone_is(ch->zone, RB_CORE_ZONE_LOOKED_AT))
         return 1;
     if (choice_target_kind(rb_cstr(ch->target)) == RB_CTK_OPPONENT) return 1;
     return 0;

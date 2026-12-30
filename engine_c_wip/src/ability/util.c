@@ -1067,28 +1067,28 @@ int rb_zone_cards(const struct GameState *g, int pl, const char *zone, int *out_
     int n = 0;
     #define PUSH(cid) do { if (n < max) out_ids[n++] = (cid); } while(0)
     if (!zone) return 0;
-    if (!strcmp(zone, "stage")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_STAGE)) {
         for (int i = 0; i < RB_STAGE_SIZE; i++) if (P->stage[i] != RB_EMPTY_SLOT) PUSH(P->stage[i]);
-    } else if (!strcmp(zone, "hand")) {
+    } else if (rb_core_zone_is(zone, RB_CORE_ZONE_HAND)) {
         for (int i = 0; i < P->hand.n; i++) PUSH(P->hand.cards[i]);
-    } else if (!strcmp(zone, "deck") || !strcmp(zone, "deck_top") || !strcmp(zone, "deck_bottom")) {
+    } else if (rb_core_zone_is(zone, RB_CORE_ZONE_DECK) || rb_core_zone_is(zone, RB_CORE_ZONE_DECK_TOP) || rb_core_zone_is(zone, RB_CORE_ZONE_DECK_BOTTOM)) {
         for (int i = 0; i < P->deck.n; i++) PUSH(P->deck.cards[i]);
-    } else if (!strcmp(zone, "discard") || !strcmp(zone, "waitroom")) {
+    } else if (rb_core_zone_is(zone, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(zone, RB_CORE_ZONE_WAITROOM)) {
         for (int i = 0; i < P->discard.n; i++) PUSH(P->discard.cards[i]);
-    } else if (!strcmp(zone, "energy") || !strcmp(zone, "energy_zone")) {
+    } else if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY) || rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_ZONE)) {
         for (int i = 0; i < P->energy.n; i++) PUSH(P->energy.cards[i]);
-    } else if (!strcmp(zone, "live") || !strcmp(zone, "live_card_zone")) {
+    } else if (!strcmp(zone, "live") || rb_core_zone_is(zone, RB_CORE_ZONE_LIVE_CARD_ZONE)) {
         for (int i = 0; i < P->live.n; i++) PUSH(P->live.cards[i]);
     } else if (!strcmp(zone, "success") || !strcmp(zone, "success_live_zone") ||
                !strcmp(zone, "success_live_card_zone")) {
         for (int i = 0; i < P->success.n; i++) PUSH(P->success.cards[i]);
-    } else if (!strcmp(zone, "selected_cards")) {
+    } else if (rb_core_zone_is(zone, RB_CORE_ZONE_SELECTED_CARDS)) {
         /* Not a player zone: the relay lives on the GameState (Rust maps
            Zone::SelectedCards to gs.selected_cards()). Without this arm a
            prompt over selected_cards resolved zn=0 and the answer recorded
            nothing. */
         for (int i = 0; i < g->n_selected_cards; i++) PUSH(g->selected_cards[i]);
-    } else if (!strcmp(zone, "revealed_cards")) {
+    } else if (rb_core_zone_is(zone, RB_CORE_ZONE_REVEALED_CARDS)) {
         /* Not a player zone: the yell/reveal pool is global (Rust
            zone_card_ids reads gs.revealed_cards). `pl` is irrelevant here. */
         for (int i = 0; i < g->n_revealed; i++) PUSH(g->revealed_cards[i]);
@@ -1188,12 +1188,12 @@ int rb_zone_card_ids(const GameState *g, int pl, const char *zone, int *out_ids,
 int rb_get_zone_card_count(const GameState *g, int pl, const char *zone) {
     if (!zone) return 0;
     const RbPlayer *P = &g->p[pl];
-    if (!strcmp(zone, "stage")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_STAGE)) {
         int n = 0;
         for (int i = 0; i < RB_STAGE_SIZE; i++) if (P->stage[i] != RB_EMPTY_SLOT) n++;
         return n;
     }
-    if (!strcmp(zone, "under_member") || !strcmp(zone, "under")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER) || rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER)) {
         int n = 0;
         for (int s = 0; s < RB_STAGE_SIZE; s++) n += P->under_cards[s].n;
         return n;
@@ -1204,12 +1204,12 @@ int rb_get_zone_card_count(const GameState *g, int pl, const char *zone) {
 /* Mirror util.rs::count_in_zone (with optional card_type/group filter). */
 int rb_count_in_zone(const GameState *g, int pl, const char *zone) {
     RbPlayer *P = (RbPlayer *)&g->p[pl];
-    if (!strcmp(zone, "stage")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_STAGE)) {
         int n = 0;
         for (int i = 0; i < RB_STAGE_SIZE; i++) if (P->stage[i] != RB_EMPTY_SLOT) n++;
         return n;
     }
-    if (!strcmp(zone, "under_member") || !strcmp(zone, "under")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER) || rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER)) {
         int n = 0;
         for (int s = 0; s < RB_STAGE_SIZE; s++) n += P->under_cards[s].n;
         return n;
@@ -1272,12 +1272,12 @@ int rb_count_in_zone(const GameState *g, int pl, const char *zone) {
  * test_zone_len/test_zone_ids than the Rust reference would give. That is a
  * measurement hazard in the test harness, not an engine bug. */
 static RbBag *zone_cards_bag(RbPlayer *P, const char *zone) {
-    if (!strcmp(zone, "hand")) return &P->hand;
-    if (!strcmp(zone, "deck") || !strcmp(zone, "main_deck") ||
-        !strcmp(zone, "deck_top") || !strcmp(zone, "deck_bottom")) return &P->deck;
-    if (!strcmp(zone, "waitroom") || !strcmp(zone, "discard")) return &P->discard;
-    if (!strcmp(zone, "energy") || !strcmp(zone, "energy_zone")) return &P->energy;
-    if (!strcmp(zone, "live") || !strcmp(zone, "live_card_zone")) return &P->live;
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_HAND)) return &P->hand;
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_DECK) || !strcmp(zone, "main_deck") ||
+        rb_core_zone_is(zone, RB_CORE_ZONE_DECK_TOP) || rb_core_zone_is(zone, RB_CORE_ZONE_DECK_BOTTOM)) return &P->deck;
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_WAITROOM) || rb_core_zone_is(zone, RB_CORE_ZONE_DISCARD)) return &P->discard;
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY) || rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_ZONE)) return &P->energy;
+    if (!strcmp(zone, "live") || rb_core_zone_is(zone, RB_CORE_ZONE_LIVE_CARD_ZONE)) return &P->live;
     if (!strcmp(zone, "success") || !strcmp(zone, "success_live_zone") ||
         !strcmp(zone, "success_live_card_zone")) return &P->success;
     return NULL;
@@ -1285,12 +1285,12 @@ static RbBag *zone_cards_bag(RbPlayer *P, const char *zone) {
 
 int rb_remove_card_from_zone(GameState *g, int pl, int card_id, const char *zone) {
     RbPlayer *P = &g->p[pl];
-    if (!strcmp(zone, "stage")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_STAGE)) {
         for (int i = 0; i < RB_STAGE_SIZE; i++)
             if (P->stage[i] == card_id) { P->stage[i] = RB_EMPTY_SLOT; P->stage_wait[i] = 0; return 1; }
         return 0;
     }
-    if (!strcmp(zone, "under_member") || !strcmp(zone, "under")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER) || rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER)) {
         for (int s = 0; s < RB_STAGE_SIZE; s++) {
             RbBag *u = &P->under_cards[s];
             for (int i = 0; i < u->n; i++)
@@ -1309,10 +1309,10 @@ int rb_remove_card_from_zone(GameState *g, int pl, int card_id, const char *zone
      * this guard is what keeps the two Rust functions' differing scopes from
      * being merged into one. Without it a src of "deck_bottom" would start
      * removing cards the Rust engine leaves in the deck. */
-    if (!strcmp(zone, "deck_top") || !strcmp(zone, "deck_bottom") ||
-        !strcmp(zone, "energy_deck"))
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_DECK_TOP) || rb_core_zone_is(zone, RB_CORE_ZONE_DECK_BOTTOM) ||
+        rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_DECK))
         return 0;
-    if (!strcmp(zone, "energy") || !strcmp(zone, "energy_zone")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY) || rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_ZONE)) {
         for (int i = 0; i < P->energy.n; i++)
             if (P->energy.cards[i] == card_id) { rb_energy_remove_at(P, i); return 1; }
         return 0;
@@ -1380,7 +1380,7 @@ int rb_place_card_in_zone(GameState *g, int pl, int card_id, const char *zone,
     /* Rule 7.2 (util/utility.rs:353-398): only energy cards may enter the
        Energy Zone. Non-energy cards routed to energy/energy_zone go to the
        waitroom and return 0. */
-    if (zone && (!strcmp(zone, "energy") || !strcmp(zone, "energy_zone")) &&
+    if (zone && (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY) || rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_ZONE)) &&
         !rb_card_is_energy(card_id)) {
         RbPlayer *PP = &g->p[pl];
         if (PP->discard.n < RB_MAX_ZONE) PP->discard.cards[PP->discard.n++] = card_id;
@@ -1392,7 +1392,7 @@ int rb_place_card_in_zone(GameState *g, int pl, int card_id, const char *zone,
         fprintf(stderr, "[TRACE_CARD] place_in_zone cid=%d pl=%d zone='%s'\n",
                 card_id, pl, zone ? zone : "-");
     RbPlayer *P = &g->p[pl];
-    if (!strcmp(zone, "stage") || !strcmp(zone, "empty_area")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_STAGE) || rb_core_zone_is(zone, RB_CORE_ZONE_EMPTY_AREA)) {
         int area = vacated_area >= 0 ? vacated_area : rb_stage_first_empty(P->stage);
         if (area < 0 || area >= RB_STAGE_SIZE) {
             /* util.rs:2354-2368 — a FULL stage is NOT a failure. Rust's
@@ -1428,7 +1428,7 @@ int rb_place_card_in_zone(GameState *g, int pl, int card_id, const char *zone,
      * source zone got a 0 back and the card ended up in no zone at all. The
      * CHOICE-driven path is the one that measured it (CENSUS 44->41 in
      * test_parity_bp7); move.c's plain path already appended for deck_bottom. */
-    if (!strcmp(zone, "deck") || !strcmp(zone, "deck_top")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_DECK) || rb_core_zone_is(zone, RB_CORE_ZONE_DECK_TOP)) {
         int idx = vacated_area >= 0 ? vacated_area : 0;
         if (idx > P->deck.n) idx = P->deck.n;
         if (P->deck.n < RB_MAX_ZONE) {
@@ -1440,12 +1440,12 @@ int rb_place_card_in_zone(GameState *g, int pl, int card_id, const char *zone,
         }
         return 1;
     }
-    if (!strcmp(zone, "deck_bottom")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_DECK_BOTTOM)) {
         if (P->deck.n < RB_MAX_ZONE) P->deck.cards[P->deck.n++] = card_id;
         else return rb_park_overflow(P, card_id);
         return 1;
     }
-    if (!strcmp(zone, "energy_deck")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_DECK)) {
         if (P->energy_deck.n < RB_MAX_ZONE)
             P->energy_deck.cards[P->energy_deck.n++] = card_id;
         else return rb_park_overflow(P, card_id);
@@ -1460,7 +1460,7 @@ int rb_place_card_in_zone(GameState *g, int pl, int card_id, const char *zone,
      *
      * Rust's order is vacated_area if that slot is empty, else first empty,
      * else the HAND. It never returns false, so the hand is the floor. */
-    if (!strcmp(zone, "same_area")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_SAME_AREA)) {
         if (vacated_area >= 0 && vacated_area < RB_STAGE_SIZE &&
             P->stage[vacated_area] == RB_EMPTY_SLOT) {
             P->stage[vacated_area] = card_id;
@@ -1486,7 +1486,7 @@ int rb_place_card_in_zone(GameState *g, int pl, int card_id, const char *zone,
      * Rust's fallback prefers an OCCUPIED slot, center then left then right, and
      * sends the card to the WAITROOM when the stage is entirely empty --
      * it returns true in every one of those cases. */
-    if (!strcmp(zone, "under_member") || !strcmp(zone, "under")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER) || rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER)) {
         /* util.rs:2426-2437: `vacated_stage_area` is Option<usize>, so Rust
          * only consults it when it is Some. vacated_area < 0 is the C's None. */
         int target_idx = -1;
@@ -2756,17 +2756,17 @@ int rb_zone_remove_at_indices(GameState *g, int pl, const char *zone,
     RbPlayer *P = &g->p[pl];
     for (int i = 0; i < sn; i++) {
         int idx = sorted[i];
-        if (!strcmp(zone, "hand")) {
+        if (rb_core_zone_is(zone, RB_CORE_ZONE_HAND)) {
             if (idx >= 0 && idx < P->hand.n) {
                 for (int k = idx; k < P->hand.n - 1; k++) P->hand.cards[k] = P->hand.cards[k + 1];
                 P->hand.n--; removed++;
             }
-        } else if (!strcmp(zone, "discard") || !strcmp(zone, "waitroom")) {
+        } else if (rb_core_zone_is(zone, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(zone, RB_CORE_ZONE_WAITROOM)) {
             if (idx >= 0 && idx < P->discard.n) {
                 for (int k = idx; k < P->discard.n - 1; k++) P->discard.cards[k] = P->discard.cards[k + 1];
                 P->discard.n--; removed++;
             }
-        } else if (!strcmp(zone, "energy") || !strcmp(zone, "energy_zone")) {
+        } else if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY) || rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_ZONE)) {
             if (idx >= 0 && idx < P->energy.n) {
                 /* zones.rs:1110-1122 EnergyZone::remove_at -- the counter drops
                    only when an ACTIVE card (the active prefix) leaves, checked
@@ -2781,7 +2781,7 @@ int rb_zone_remove_at_indices(GameState *g, int pl, const char *zone,
                 for (int k = idx; k < P->energy.n - 1; k++) P->energy.cards[k] = P->energy.cards[k + 1];
                 P->energy.n--; removed++;
             }
-        } else if (!strcmp(zone, "live") || !strcmp(zone, "live_card_zone")) {
+        } else if (!strcmp(zone, "live") || rb_core_zone_is(zone, RB_CORE_ZONE_LIVE_CARD_ZONE)) {
             if (idx >= 0 && idx < P->live.n) {
                 for (int k = idx; k < P->live.n - 1; k++) P->live.cards[k] = P->live.cards[k + 1];
                 P->live.n--; removed++;
@@ -2894,7 +2894,7 @@ static int rb_per_unit_cost_reduction(const AbilityEffect *effect,
        every stage+group per-unit cost reduction counted the whole stage. */
     const char *group_names = rbe_group_names_str(effect);
     if (!group_names || !*group_names) group_names = rbe_group_str(effect);
-    if (!strcmp(count_zone, "stage") && group_names && *group_names) {
+    if (rb_core_zone_is(count_zone, RB_CORE_ZONE_STAGE) && group_names && *group_names) {
         raw_count = rb_stage_count_group(P, group_names);
     } else {
         raw_count = hand_count;

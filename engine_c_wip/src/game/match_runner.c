@@ -316,11 +316,11 @@ static int match_select_card_candidate_count(const GameState *g, const RbChoice 
     if (seat < 0) seat = g->active;
     if (seat < 0 || seat > 1) return 0;
     const char *zone = (ch->zone && ch->zone[0]) ? ch->zone : "hand";
-    if (!strcmp(zone, "looked_at")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_LOOKED_AT)) {
         int ids[RB_MAX_ZONE];
         return rb_looked_at_pool(g, seat, ids, RB_MAX_ZONE);
     }
-    if (!strcmp(zone, "under_member") || !strcmp(zone, "under")) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER) || rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER)) {
         int n = 0;
         for (int s = 0; s < RB_STAGE_SIZE; s++) n += g->p[seat].under_cards[s].n;
         return n;
@@ -817,7 +817,7 @@ static void match_choice_options(const GameState *g, const RbChoice *ch, MatchRo
             int pl = match_select_card_seat(g, ch);
             int zone_ids[RB_MAX_ZONE];
             int n_zone = 0;
-            if (ch->zone && ch->zone[0] && strcmp(ch->zone, "looked_at"))
+            if (ch->zone && ch->zone[0] && !rb_core_zone_is(ch->zone, RB_CORE_ZONE_LOOKED_AT))
                 n_zone = rb_zone_card_ids(g, pl, ch->zone, zone_ids, RB_MAX_ZONE);
             for (int i = 0; i < shown; i++) {
                 int pos = i < ch->filtered_indices.n ? ch->filtered_indices.v[i] : -1;
@@ -1518,7 +1518,7 @@ int rb_match_option_card_id(const GameState *g, const RbMatchOption *opt) {
                 int pl = match_select_card_seat(g, ch);
                 int zone_ids[RB_MAX_ZONE];
                 int n_zone = 0;
-                if (ch->zone && ch->zone[0] && strcmp(ch->zone, "looked_at"))
+                if (ch->zone && ch->zone[0] && !rb_core_zone_is(ch->zone, RB_CORE_ZONE_LOOKED_AT))
                     n_zone = rb_zone_card_ids(g, pl, ch->zone, zone_ids, RB_MAX_ZONE);
                 if (pos >= 0) {
                     if (pos < n_zone)     return zone_ids[pos];

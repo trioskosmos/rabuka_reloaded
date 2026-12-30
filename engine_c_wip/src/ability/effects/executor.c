@@ -609,7 +609,7 @@ int rb_executor_execute(GameState *g, int actor, AbilityEffect *effect, int host
         if (target < 0) target = actor;
         if (target >= 0 && target < 2 && source) {
             snprintf(g->yell_source[target], sizeof(g->yell_source[target]), "%s", source);
-            g->p[target].yell_from_bottom = !strcmp(source, "deck_bottom") ||
+            g->p[target].yell_from_bottom = rb_core_zone_is(source, RB_CORE_ZONE_DECK_BOTTOM) ||
                                            !strcmp(source, "bottom");
         }
         result = 1;

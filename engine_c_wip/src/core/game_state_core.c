@@ -529,9 +529,9 @@ int rb_gsc_zone_snapshot(const GameState *g, RbGscZoneSnapshot *out) {
    4.11 (hand): card IDENTITIES must never appear in a shared log. */
 int rb_gsc_zone_is_private(const char *zone) {
     if (!zone) return 0;
-    return !strcmp(zone, "hand") || !strcmp(zone, "deck") ||
-           !strcmp(zone, "deck_top") || !strcmp(zone, "deck_bottom") ||
-           !strcmp(zone, "main_deck") || !strcmp(zone, "energy_deck");
+    return rb_core_zone_is(zone, RB_CORE_ZONE_HAND) || rb_core_zone_is(zone, RB_CORE_ZONE_DECK) ||
+           rb_core_zone_is(zone, RB_CORE_ZONE_DECK_TOP) || rb_core_zone_is(zone, RB_CORE_ZONE_DECK_BOTTOM) ||
+           !strcmp(zone, "main_deck") || rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_DECK);
 }
 
 /* ── resolve_card / resolve_index_any_player ────────────────────────────────

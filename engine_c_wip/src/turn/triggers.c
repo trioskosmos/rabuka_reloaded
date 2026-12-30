@@ -2372,7 +2372,7 @@ void rb_recalc_constants(GameState *g) {
                         if (res && (!strcmp(res, "blade") || !strcmp(res, "ブレード")) &&
                             e->condition) {
                             const char *loc = rb_cond_get_str(e->condition, "location");
-                            if (loc && !strcmp(loc, "under_member")) {
+                            if (loc && rb_core_zone_is(loc, RB_CORE_ZONE_UNDER_MEMBER)) {
                                 const char *groups[8];
                                 int n_groups = rb_condition_tree_group_names(e->condition, groups, 8);
                                 if (n_groups > 0) {

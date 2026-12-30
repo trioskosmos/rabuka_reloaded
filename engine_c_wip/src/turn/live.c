@@ -314,10 +314,10 @@ static int do_yell(GameState *g, int pl, int yell_cards[RB_MAX_ZONE], int *n_yel
     if (total_needed > RB_MAX_ZONE) total_needed = RB_MAX_ZONE;
 
     const char *source = g->yell_source[pl][0] ? g->yell_source[pl] : "deck_top";
-    int from_bottom = player->yell_from_bottom || !strcmp(source, "deck_bottom") ||
+    int from_bottom = player->yell_from_bottom || rb_core_zone_is(source, RB_CORE_ZONE_DECK_BOTTOM) ||
                       !strcmp(source, "bottom");
-    int from_discard = !strcmp(source, "discard") || !strcmp(source, "waitroom");
-    int from_hand = !strcmp(source, "hand");
+    int from_discard = rb_core_zone_is(source, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(source, RB_CORE_ZONE_WAITROOM);
+    int from_hand = rb_core_zone_is(source, RB_CORE_ZONE_HAND);
     int override_color = -1;
     for (int slot = 0; slot < RB_STAGE_SIZE; slot++) {
         int card_id = player->stage[slot];

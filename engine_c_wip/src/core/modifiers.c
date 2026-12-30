@@ -2280,12 +2280,12 @@ static void cost_apply_leaf(GameState *g, int pl, int cid,
         rbe_self_target_bool(e);
     if (is_self_target) {
         const char *esrc = rb_effect_source_str(e) ? rb_effect_source_str(e) : rbe_source_str(e);
-        if (esrc && !strcmp(esrc, "hand")) {
+        if (esrc && rb_core_zone_is(esrc, RB_CORE_ZONE_HAND)) {
             int in_hand = 0;
             for (int h = 0; h < g->p[pl].hand.n; h++)
                 if (g->p[pl].hand.cards[h] == cid) { in_hand = 1; break; }
             if (!in_hand) return;
-        } else if (esrc && !strcmp(esrc, "stage")) {
+        } else if (esrc && rb_core_zone_is(esrc, RB_CORE_ZONE_STAGE)) {
             int on_stage = 0;
             for (int s = 0; s < RB_STAGE_SIZE; s++)
                 if (g->p[pl].stage[s] == cid) { on_stage = 1; break; }

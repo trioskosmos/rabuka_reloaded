@@ -15,7 +15,7 @@
 int choice_effect_uses_selected_cards(const AbilityEffect *e)
 {
     if (!e) return 0;
-    if (rb_effect_source_str(e) && !strcmp(rb_effect_source_str(e), "selected_cards")) return 1;
+    if (rb_effect_source_str(e) && rb_core_zone_is(rb_effect_source_str(e), RB_CORE_ZONE_SELECTED_CARDS)) return 1;
     for (int i = 0; i < e->n_child; i++)
         if (choice_effect_uses_selected_cards(e->child[i])) return 1;
     return 0;
@@ -496,7 +496,7 @@ void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameSt
             /* placement.rs:262-273: a card revealed from hand is still in hand,
                so moving it from revealed_cards to hand must not duplicate it. */
             int already_in_hand = 0;
-            if (dst && !strcmp(dst, "hand")) {
+            if (dst && rb_core_zone_is(dst, RB_CORE_ZONE_HAND)) {
                 RbPlayer *HP = &g->p[actor];
                 for (int hi = 0; hi < HP->hand.n; hi++) {
                     if (HP->hand.cards[hi] == cid) { already_in_hand = 1; break; }

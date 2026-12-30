@@ -389,3 +389,7 @@ int rb_ability_zone_from_source_str(const char *s) {
     int z = rb_ability_zone_from_str(s);
     return (z < 0) ? RB_ABILITY_ZONE_UNKNOWN : z;
 }
+
+int rb_core_zone_is(const char *s, int zone) {
+    return zone >= 0 && rb_core_zone_from_str(s) == zone;
+}
