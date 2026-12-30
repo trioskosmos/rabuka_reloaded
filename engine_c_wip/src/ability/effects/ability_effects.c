@@ -203,14 +203,39 @@ int rb_translated_execute_activate_ability(GameState *g, int actor,
         if (gainer < 0) return 0;
         int ng = rb_card_num_gained_abilities(g, gainer);
         int gidx = -1;
+        const Ability *ga = NULL;
         for (int k = ng - 1; k >= 0; k--) {
-            const Ability *ga = rb_card_gained_ability(g, gainer, k);
-            if (ga && (!target_trigger || !*target_trigger ||
-                       (ga->triggers && strstr(ga->triggers, target_trigger)))) {
-                gidx = k; break;
+            const Ability *cand = rb_card_gained_ability(g, gainer, k);
+            if (cand && (!target_trigger || !*target_trigger ||
+                         (cand->triggers && strstr(cand->triggers, target_trigger)))) {
+                gidx = k; ga = cand; break;
             }
         }
-        if (gidx < 0) return 0;
+        if (gidx < 0 || !ga) return 0;
+        /* Q344 (ability_ops.rs:522-559): a copied 登場 whose printed condition
+           is a baton-touch debut gate (「『X』以外の…からバトンタッチして
+           登場した場合」) belongs to the card the ability was COPIED FROM,
+           not to the gainer. Compare gained_ability_sources[gainer][gidx]
+           against the recorded baton_touch_arriving_card_id; if they differ
+           the printed condition is false and the copy must not be enqueued.
+           Rust gates this in fire_self_gained_ability; without it C fires the
+           copied 登場 during 吟子's 起動 and fetches a live card into hand. */
+        if (ga->effect && ga->effect->condition) {
+            const Condition *c = ga->effect->condition;
+            int baton_debut_gate = 0;
+            for (uint32_t k = 0; k < c->n_fields; k++) {
+                const CondField *f = &c->fields[k];
+                if (!f->key || strcmp(f->key, "baton_touch_trigger")) continue;
+                if (f->v.tag == RB_TAG_TRUE ||
+                    (f->v.tag == RB_TAG_STR && f->v.s && !strcmp(f->v.s, "true")))
+                    baton_debut_gate = 1;
+                break;
+            }
+            if (baton_debut_gate) {
+                int copied_from = rb_card_gained_ability_source(g, gainer, gidx);
+                if (copied_from != g->baton_touch_arriving_card_id) return 0;
+            }
+        }
         int aidx = RB_GAINED_ABILITY_INDEX_BASE + gidx;
         int qidx = rb_queue_enqueue(g, gainer, aidx, aidx,
                                     actor == 0 ? "p1" : "p2", NULL);

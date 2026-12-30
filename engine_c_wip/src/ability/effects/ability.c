@@ -176,7 +176,7 @@ static void rb_copy_cost_card_ability(GameState *g, int actor, AbilityEffect *e)
         const Ability *ab = rb_card_ability_get((uint32_t)source_id, ai);
         if (!ab) continue;
         if (rb_ability_matches_trigger(ab, trigger)) {
-            rb_register_gained_ability(g, target, ab);
+            rb_register_gained_ability_from(g, target, ab, source_id);
             return;
         }
     }

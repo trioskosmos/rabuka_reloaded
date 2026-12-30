@@ -894,6 +894,28 @@ pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
                 state.player2.live_card_zone.face_up as u8
             ));
         }
+        // BT — fixture-pushed baton_touch facts + recently_moved_from_zone.
+        // Without these on SYNC C's baton_touch conditions see count=0 and no
+        // partner id (PL!N-bp5-005-R+ cost/heart gate, 3 traces).
+        if state.baton_touch_count_p1 != 0
+            || state.baton_touch_count_p2 != 0
+            || state.baton_touch_replaced_member_id.is_some()
+            || state.baton_touch_arriving_card_id.is_some()
+            || state.recently_moved_from_zone.is_some()
+        {
+            out.push(format!(
+                "BT {} {} {} {} {}",
+                state.baton_touch_count_p1,
+                state.baton_touch_count_p2,
+                state.baton_touch_replaced_member_id.unwrap_or(-1),
+                state.baton_touch_arriving_card_id.unwrap_or(-1),
+                state
+                    .recently_moved_from_zone
+                    .as_deref()
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("-")
+            ));
+        }
     }
     out.push(format!(
         "PH {} {}",

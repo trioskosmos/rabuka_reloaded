@@ -240,7 +240,8 @@ static void retain_retired_gained_ability(GameState *g, Ability *ab) {
     g->retired_gained_abilities[g->n_retired_gained_abilities++] = ab;
 }
 
-static int rb_add_gained_ability(GameState *g, uint32_t cid, const Ability *ab) {
+static int rb_add_gained_ability(GameState *g, uint32_t cid, const Ability *ab,
+                                 int source_id) {
     if (!ab) return -1;
     int s = alloc_gained_slot(g, cid);
     if (s < 0) return -1;
@@ -250,7 +251,10 @@ static int rb_add_gained_ability(GameState *g, uint32_t cid, const Ability *ab) 
         int nc = slot->cap > 0 ? slot->cap * 2 : 4;
         Ability **p = (Ability **)realloc(slot->abilities, (size_t)nc * sizeof(*p));
         if (!p) return -1;
+        int *sp = (int *)realloc(slot->sources, (size_t)nc * sizeof(*sp));
+        if (!sp) return -1;
         slot->abilities = p;
+        slot->sources = sp;
         slot->cap = nc;
     }
     /* DEEP copy into its own stable heap object; the slot OWNS the result and
@@ -269,6 +273,7 @@ static int rb_add_gained_ability(GameState *g, uint32_t cid, const Ability *ab) 
     dst->cost   = ab->cost   ? rb_effect_deep_clone(ab->cost)   : NULL;
     dst->effect = ab->effect ? rb_effect_deep_clone(ab->effect) : NULL;
     slot->abilities[idx] = dst;
+    slot->sources[idx] = source_id;
     slot->n = idx + 1;
     return idx;
 }
@@ -311,8 +316,20 @@ int rb_clear_gained_abilities_for_card(GameState *g, int card_id) {
 }
 
 int rb_register_gained_ability(GameState *g, int card_id, const Ability *ability) {
+    return rb_register_gained_ability_from(g, card_id, ability, -1);
+}
+
+int rb_register_gained_ability_from(GameState *g, int card_id, const Ability *ability,
+                                    int source_id) {
     if (!g || card_id < 0) return -1;
-    return rb_add_gained_ability(g, (uint32_t)card_id, ability);
+    return rb_add_gained_ability(g, (uint32_t)card_id, ability, source_id);
+}
+
+int rb_card_gained_ability_source(const GameState *g, int card_id, int index) {
+    if (!g || card_id < 0 || index < 0) return -1;
+    int s = find_gained_slot(g, (uint32_t)card_id);
+    if (s < 0 || index >= g->gained_slots[s].n) return -1;
+    return g->gained_slots[s].sources[index];
 }
 
 int rb_remove_gained_ability(GameState *g, int card_id, int index) {
@@ -324,9 +341,11 @@ int rb_remove_gained_ability(GameState *g, int card_id, int index) {
         retain_retired_gained_ability(g, slot->abilities[index]);
     for (int i = index; i + 1 < slot->n; i++) {
         slot->abilities[i] = slot->abilities[i + 1];
+        slot->sources[i] = slot->sources[i + 1];
     }
     slot->n--;
     slot->abilities[slot->n] = NULL;
+    slot->sources[slot->n] = -1;
     if (slot->n == 0) slot->card_id = -1;
     return 1;
 }
@@ -342,6 +361,7 @@ void rb_gained_store_free(GameState *g) {
             }
         }
         if (slot->abilities) free(slot->abilities);
+        if (slot->sources) free(slot->sources);
     }
     for (int i = 0; i < g->n_retired_gained_abilities; i++) {
         if (g->retired_gained_abilities[i]) {

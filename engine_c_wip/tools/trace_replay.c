@@ -100,7 +100,7 @@ static int last_c_ok = 1;
 static int verbose_flag = 0;
 /* ── Hidden-ledger comparison mask (RB_TR2_COMPARE) ──────────────────────
  * The hidden ledgers (TM/CL/RC/WI/AI/SN/TE/AH/AP/AS/RA/LS/PC/TS/RS/YC/DR/
- * RM/RV/SU/ME/SH/PE/FU) are imported on SYNC and compared on S-block equality when
+ * RM/RV/SU/ME/SH/PE/FU/BT) are imported on SYNC and compared on S-block equality when
  * their bit is set. The ledgers whose C bookkeeping matches Rust across the
  * whole corpus (measured 2026-12-30 on traces_id1, 5,741 traces: 5,564 PASS /
  * 177 DIVERGED with zero new diffs) are ON BY DEFAULT so any regression in
@@ -118,12 +118,13 @@ enum {
     TR2_HID_YC = 1u << 15, TR2_HID_DR = 1u << 16, TR2_HID_RM = 1u << 17,
     TR2_HID_RV = 1u << 18, TR2_HID_SU = 1u << 19, TR2_HID_ME = 1u << 20,
     TR2_HID_SH = 1u << 21, TR2_HID_PE = 1u << 22, TR2_HID_FU = 1u << 23,
+    TR2_HID_BT = 1u << 24,
 };
-#define TR2_HID_COUNT 24
+#define TR2_HID_COUNT 25
 static const char *const tr2_hid_names[TR2_HID_COUNT] = {
     "TM", "CL", "TE", "WI", "RC", "AI", "SN", "AH", "AP", "AS", "RA",
     "LS", "PC", "TS", "RS", "YC", "DR", "RM", "RV", "SU", "ME", "SH", "PE",
-    "FU"
+    "FU", "BT"
 };
 /* Clean ledgers — compared by default (see the header comment). */
 #define TR2_HID_CLEAN_DEFAULT \
@@ -855,6 +856,22 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                live_face_up[0] and [1]. */
             g->live_face_up[0] = atoi(tok[1]) ? 1 : 0;
             g->live_face_up[1] = atoi(tok[2]) ? 1 : 0;
+        } else if (!strcmp(tok[0], "BT") && nt >= 6) {
+            /* Hidden fixture-pushed baton touch facts + recently_moved_from_zone.
+               Rust ids are mapped through c_of_rust; "-" / -1 mean None. */
+            int rep_rid = atoi(tok[3]), arr_rid = atoi(tok[4]);
+            g->baton_touch_count_p1 = atoi(tok[1]);
+            g->baton_touch_count_p2 = atoi(tok[2]);
+            if (rep_rid >= 0 && rep_rid < TR2_MAX_RUST_ID)
+                g->baton_touch_replaced_member_id = c_of_rust[rep_rid];
+            if (arr_rid >= 0 && arr_rid < TR2_MAX_RUST_ID)
+                g->baton_touch_arriving_card_id = c_of_rust[arr_rid];
+            /* "-" (None) leaves C's live label alone: C's own movement
+               tracking may carry an engine-written value that Rust's
+               fixture-side field does not mirror. */
+            if (strcmp(tok[5], "-"))
+                snprintf(g->recently_moved_from_zone, sizeof g->recently_moved_from_zone,
+                         "%s", tok[5]);
         } else if (!strcmp(tok[0], "CL") && nt >= 3) {
             import_cl_line(g, tok[1], tok[2]);
         } else if (!strcmp(tok[0], "RV") && nt >= 2) {
@@ -1839,6 +1856,19 @@ static int dump_hidden_lines(TestGame *tg, char out[][TR2_LINE], int n, int max_
         (g->live_face_up[0] || g->live_face_up[1]))
         snprintf(out[n++], TR2_LINE, "FU %d %d",
                  g->live_face_up[0] ? 1 : 0, g->live_face_up[1] ? 1 : 0);
+    /* BT — fixture-pushed baton touch facts + recently_moved_from_zone. */
+    if ((mask & TR2_HID_BT) && n < max_out &&
+        (g->baton_touch_count_p1 || g->baton_touch_count_p2 ||
+         g->baton_touch_replaced_member_id >= 0 ||
+         g->baton_touch_arriving_card_id >= 0 || g->recently_moved_from_zone[0])) {
+        int rep = g->baton_touch_replaced_member_id;
+        int arr = g->baton_touch_arriving_card_id;
+        int rrep = (rep >= 0 && rep < RB_MAX_CARD_IDS) ? rust_of_c[rep] : -1;
+        int rarr = (arr >= 0 && arr < RB_MAX_CARD_IDS) ? rust_of_c[arr] : -1;
+        snprintf(out[n++], TR2_LINE, "BT %d %d %d %d %s",
+                 g->baton_touch_count_p1, g->baton_touch_count_p2, rrep, rarr,
+                 g->recently_moved_from_zone[0] ? g->recently_moved_from_zone : "-");
+    }
     return n;
 }
 

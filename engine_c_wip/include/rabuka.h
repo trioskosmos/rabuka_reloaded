@@ -2618,6 +2618,7 @@ typedef struct {
 typedef struct {
     int card_id;
     Ability **abilities;    /* stable heap-owned Ability objects */
+    int *sources;           /* parallel to abilities: Rust gained_ability_sources, -1 = none */
     int n;
     int cap;
 } RbGainedSlot;
@@ -3862,6 +3863,9 @@ int  rb_try_add_ability_invalidation(GameState *g, int card_id, const char *trig
                                      const char *duration);
 int  rb_card_num_gained_abilities(const GameState *g, int card_id);
 const Ability *rb_card_gained_ability(const GameState *g, int card_id, int index);
+int  rb_card_gained_ability_source(const GameState *g, int card_id, int index);
+int  rb_register_gained_ability_from(GameState *g, int card_id, const Ability *ability,
+                                     int source_id);
 
 /* Condition-scalar / group-filter readers used by the constant scans. Both   live in src/core/game_state_abilities.c and are declared here so the
    under-card constant pass in src/turn/triggers.c reads the same fields the
