@@ -1556,6 +1556,16 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
             was_skip ? NULL : &selected_idx, was_skip ? 0 : 1, NULL, -1);
         if (rb_has_pending_choice(g)) { rb_choice_free(&self.pending_choice); return 1; }
     }
+    /* Rule 9.5.3.2 ordering prompt: Rust handles this in
+       resume_auto_ability_choice BEFORE the generic choice resume clears queue
+       state (turn/actions/mod.rs:2056-2064). The handler needs the pending
+       choice's option list (auto_option_queue_index) and player_id, so calling
+       it after rb_clear_pending_choice destroyed both and the answer silently
+       dropped the promoted entry. Handle it here, while pending is intact. */
+    if (kind == RB_CHOICE_SELECT_AUTO_ABILITY) {
+        rb_resolver_handle_auto_ability_selection(g, was_skip ? -1 : selected_idx);
+        return 1;
+    }
     rb_clear_pending_choice(g);
     if (rb_debug_enabled("RB_POS_DEBUG"))
         RB_DEBUG_LOG( "[POST_CLEAR] kind=%d mode=%d sel=%d route=%d\n",
