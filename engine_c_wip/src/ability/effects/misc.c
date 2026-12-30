@@ -3024,10 +3024,14 @@ int rb_effect_pay_cost_all_discard(GameState *g, int actor, const AbilityEffect 
     int ids[RB_MAX_HAND];
     if (n_moved > RB_MAX_HAND) n_moved = RB_MAX_HAND;
     for (int i = 0; i < n_moved; i++) ids[i] = P->hand.cards[i];
-    while(P->hand.n>0){
-        int cid=P->hand.cards[--P->hand.n];
-        rb_waitroom_add(P,cid);
-    }
+    /* cost/handlers.rs:2584-2585 `player.hand.take_all()` then
+       `player.waitroom.add_cards(hand_ids)`: the waitroom receives the hand
+       in hand order, NOT the reverse. Popping from the tail here inverted the
+       waitroom for every discard-all hand cost (tomari's 3 discarded cards
+       landed 013,012,011 where Rust leaves 011,012,013). */
+    for (int i = 0; i < n_moved; i++)
+        rb_waitroom_add(P, ids[i]);
+    P->hand.n = 0;
     for (int i = 0; i < n_moved; i++)
         rb_record_card_movement(g, ids[i], src_zone, RB_CORE_ZONE_DISCARD, who, 0);
     return 1;
