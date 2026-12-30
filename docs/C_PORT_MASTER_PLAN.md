@@ -111,6 +111,17 @@ Trace buckets:
 2. Retire the legacy stack-local `RbAbilityResolver` struct in
    `choice_internal.h` / `choice_resume.c` where it duplicates GameState/resolver
    state; keep only genuinely per-call context.
+   - **Landed (`ce954e24`, `af7105d7`):** deleted 7 dead fields and the three
+     64-entry scratch arrays (`selected_cards`, `moved_cards`, `answer_indices`),
+     replacing them with `RbI16Vec` owned by `choice_resolver_cleanup` on every
+     exit path (struct 1,216 B -> 424 B; `RB_TIGHT_HEAP_VAR` workaround gone).
+     Then collapsed `selected_cards` onto the single dynamic
+     `GameState.selected_cards` working pool via `choice_sel_n` /
+     `choice_sel_at` / `choice_selected_push` (dedup at the write boundary) and
+     deleted `publish_selected_cards` + its 7 call sites + the shadow-copy carry
+     loop. `rb_selection_enter` now persists the working pool even when
+     `owner == idx`. Remaining shadow state on the struct: `moved_cards`,
+     `answer_indices`, `pending_choice`.
 3. Kill remaining answer string round-trips / route flags where a typed
    `ChoiceResult` / route payload can replace `strcmp` dispatch.
 4. Keep the dead-code/comment hygiene ratchet: no zero-caller helpers, no stale

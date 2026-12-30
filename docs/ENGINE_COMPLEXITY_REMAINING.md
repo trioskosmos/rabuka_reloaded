@@ -45,9 +45,15 @@ full trace parity **5,571 PASS / 170 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**,
 
 - Retire the duplicate draw/look accessors and stale comments left after moving
   the prompt payload onto `RbChoice`; keep only genuinely needed call surface.
-- Retire the legacy stack-local `RbAbilityResolver` in
-  `choice_internal.h` / `choice_misc.c` / `choice_position.c` where it
-  duplicates GameState/resolver state; keep only genuinely per-call context.
+- Retire the remaining shadow state on `RbAbilityResolver` (`moved_cards`,
+  `answer_indices`, `pending_choice`) in `choice_internal.h` / `choice_resume.c`
+  where it duplicates `RbResolverState` / `RbChoice`. **Landed so far**
+  (`ce954e24`, `af7105d7`): 7 dead fields and three 64-entry arrays deleted,
+  struct 1,216 B -> 424 B with `choice_resolver_cleanup` on every exit path
+  (tight-heap workaround gone); `selected_cards` collapsed onto the single
+  dynamic `GameState.selected_cards` pool, deleting `publish_selected_cards` and
+  its 7 call sites; `rb_selection_enter` persists the working pool even when
+  `owner == idx`.
 - Kill remaining answer string round-trips and route flags where a typed
   `ChoiceResult` / route payload can replace `strcmp` dispatch.
 - Hygiene ratchet: no zero-caller helpers, no stale deleted-file references
