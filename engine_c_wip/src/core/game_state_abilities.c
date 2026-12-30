@@ -4932,9 +4932,16 @@ int rb_queue_try_auto_order_prompt(GameState *g, int pl) {
     if (g->queue.has_pending || g->queue.state == RB_QUEUE_AWAITING_CHOICE) return 0;
     const char *short_id = (pl == 0) ? "p1" : "p2";
     const char *long_id  = (pl == 0) ? "player1" : "player2";
+    /* Rust has ONE Rule 9.5.3.2 producer (core/game_state/abilities/queue.rs:43-52)
+       whose available pool is bounded by `depth_first_cutoff.unwrap_or(len)`:
+       entries freshly enqueued by the promoted ability are drained depth-first
+       and never join the ordering prompt. The generic drain's producer must
+       honour the same cutoff as rb_process_player_abilities_depth above. */
+    int pre_len = g->depth_first_cutoff ? (int)g->depth_first_cutoff
+                                        : g->queue.n_entries;
     int avail[RB_QUEUE_DEPTH];
     int n = 0;
-    for (int i = 0; i < g->queue.n_entries && n < RB_QUEUE_DEPTH; i++) {
+    for (int i = 0; i < pre_len && i < g->queue.n_entries && n < RB_QUEUE_DEPTH; i++) {
         const RbQueueEntry *e = &g->queue.entries[i];
         if (e->completed || e->effect_started) continue;
         if (e->is_dummy) continue;
@@ -4967,8 +4974,9 @@ int rb_queue_try_auto_order_prompt(GameState *g, int pl) {
         avail[n++] = i;
     }
     if (n < 2) return 0;
+    g->depth_first_cutoff = 0;
     if (rb_debug_enabled("RB_DRAIN_TRACE")) {
-        fprintf(stderr, "[AUTO_ORDER_PROMPT] pl=%d n=%d", pl, n);
+        fprintf(stderr, "[AUTO_ORDER_PROMPT] pl=%d n=%d pre_len=%d", pl, n, pre_len);
         for (int k = 0; k < n; k++) {
             const RbQueueEntry *e = &g->queue.entries[avail[k]];
             const char *ow = rb_queue_entry_player_id(g, avail[k]);

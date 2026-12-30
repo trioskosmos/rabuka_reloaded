@@ -259,7 +259,10 @@ Ranked clusters (see `DIVERGENCE_BURNDOWN_PLAN.md`):
   `rb_gain_per_unit_multiplier` to typed zone codes (−21 `strcmp`, −15
   `rb_core_zone_is` lookups). 9 generated wire families / 177 names; parity
   status, metric totals and the 136-trace DIVERGED set are identical to
-  `report_cmp5`.
+  `report_cmp5`. The generic drain's Rule 9.5.3.2 ordering-prompt producer
+  (`rb_queue_try_auto_order_prompt`) also honours `depth_first_cutoff`, matching
+  Rust's single producer (`queue.rs:43-52`) and `rb_process_player_abilities_depth`
+  (`report_cut1`: identical parity status/metrics).
 - **Shallow arena roots (`01e9ce3e`):** `or_card_types` overrides in `look.c`
   and `move.c` now use `rb_effect_arena_borrow` (class-1 shallow root) instead
   of deep-cloning the immutable source tree.
