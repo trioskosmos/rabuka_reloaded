@@ -30,6 +30,7 @@ parity (5741 traces, 0 crashes), with no parity regression.
 |---|---|---|
 | §2.3 Context-aware condition evaluation; delete condition-tree overlay clones | DONE | `0accd689` |
 | §3.2 `TemporaryEffectKind` enum replaces dual string allow-lists | DONE | `0f5142c1` |
+| §3.2 dead `TemporaryEffect.creation_order` field deleted | DONE | `6a30595c` |
 | §3.3 `Prohibition` enum replaces `SmallVec<[String;4]>` | DONE | `188401e4` |
 | §4.4 `GateResult` → typed `GateOutcome` (no prose-string control flow) | DONE | `7e221a82` |
 | §4.2 `ChoiceRoute::Raw` deleted; typed `PositionChange` / `PayOptionalCost` | DONE | `7e221a82` |
