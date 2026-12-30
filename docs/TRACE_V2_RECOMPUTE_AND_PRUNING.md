@@ -5,10 +5,10 @@ The behavioural oracle for the C port is **the Rust test corpus executed with `R
 ## 1. Current measured state
 
 See [C_PORT_MASTER_PLAN.md §2](C_PORT_MASTER_PLAN.md) for the authoritative
-baseline. Last recorded sweep: `report_b5` on corpus `traces_cr1` (5,741
+baseline. Last recorded sweep: `report_b6` on corpus `traces_cr1` (5,741
 traces):
 
-- **5,639 PASS / 102 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes
+- **5,640 PASS / 101 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes
 - `PARTIAL` / `SETUP_ONLY` cleared via delta `SYNC` import, direct Rust entry
   hooks, Rule 12-1 loop protocol, no-op trace suppression, explicit `ID` bindings
 - Rust corpus: `6,531 passed, 0 failed`

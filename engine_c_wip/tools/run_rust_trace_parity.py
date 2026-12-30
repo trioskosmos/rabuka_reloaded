@@ -177,6 +177,9 @@ def main() -> int:
     ap.add_argument("--filter", action="append", dest="filters", default=[],
                     help="cargo test filter substring (repeatable). Default: none (whole suite -- can be slow).")
     ap.add_argument("--limit", type=int, default=0, help="Max trace files to replay (0 = all).")
+    ap.add_argument("--trace-list", default="",
+                    help="Replay only traces whose stem matches a line/glob in this file (one per line, "
+                         "# comments allowed). Use with --skip-cargo for fast family iteration.")
     ap.add_argument("--threads", type=int, default=8, help="Rust libtest --test-threads value.")
     ap.add_argument("--trace-dir", default="", help="Directory for .trace files (fresh by default).")
     ap.add_argument("--out", default="", help="Directory for summary.json and report.md.")
@@ -252,6 +255,17 @@ def main() -> int:
     # 3. Replay traces in C.
     files = sorted(trace_dir.glob("*.trace"))
     total_files = len(files)
+    if args.trace_list:
+        import fnmatch
+        pats = []
+        for ln in Path(args.trace_list).read_text(encoding="utf-8").splitlines():
+            ln = ln.strip()
+            if ln and not ln.startswith("#"):
+                pats.append(ln[:-6] if ln.endswith(".trace") else ln)
+        if not pats:
+            raise SystemExit(f"--trace-list {args.trace_list} has no entries")
+        files = [p for p in files if any(fnmatch.fnmatch(p.stem, pat) for pat in pats)]
+        print(f"Trace list {args.trace_list}: {len(files)} matching trace files of {total_files}", flush=True)
     if args.limit > 0:
         files = files[: args.limit]
     print(f"Replaying {len(files)} trace files (of {total_files} produced) in C...", flush=True)

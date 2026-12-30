@@ -26,18 +26,18 @@
   truncation, per-card special cases, `step_results`/`ValueRef`/`RbStepState`,
   piecemeal Flat ISA lowering, restoring deleted code.
 
-## 2. Current measured state (2026-12-31, `traces_cr1` / `report_b5`)
+## 2. Current measured state (2026-12-31, `traces_cr1` / `report_b6`)
 
 | Gate | Result |
 |---|---|
-| Full trace parity (`traces_cr1`, `report_b5`, 5,741 files) | **5,639 PASS / 102 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes |
+| Full trace parity (`traces_cr1`, `report_b6`, 5,741 files) | **5,640 PASS / 101 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes |
 | C host gate (`bash tools/run_all_parallel.sh 4`) | **60 PASSED / 0 RED** |
 | `make regen-check` | **PASSED**, `sizeof(GameState) = 33,008 B` (pinned ceiling 2,097,152) |
 | Soak | `match_soak` **32/32 PASS**, `multi_match_soak` **20/20 PASS**, 0 crashes |
 | Rust oracle gate | 6,531 passed / 0 failed |
 
 Trace buckets:
-- `DIVERGED` 102 = genuine C behaviour differences, grouped under §3 P3 below.
+- `DIVERGED` 101 = genuine C behaviour differences, grouped under §3 P3 below.
 - `PARTIAL` **0** / `SETUP_ONLY` **0** — cleared by delta `SYNC` import, direct
   Rust entry-point hooks, Rule 12-1 loop protocol, no-op trace suppression, and
   explicit `ID <rust_id> <card_no>` bindings. `blocked_steps=4` remains inside
@@ -348,7 +348,13 @@ C:/devkitPro/msys2/usr/bin/bash.exe -lc "cd /c/Users/trios/OneDrive/Documents/ra
 # Soak (same shell, after gate cache exists)
 C:/devkitPro/msys2/usr/bin/bash.exe -lc "cd /c/Users/trios/OneDrive/Documents/rabuka_reloaded/engine_c_wip && RB_TEST_CACHE=/tmp/rb_test_cache RB_SOAK_TIMEOUT=120 bash tools/run_one_suite.sh tests/test_match_soak.c && RB_TEST_CACHE=/tmp/rb_test_cache RB_SOAK_TIMEOUT=120 bash tools/run_one_suite.sh tests/test_multi_match_soak.c"
 
-# Full trace parity (run ALONE; do not race the build/cache)
+# Fast family iteration (subset replay, seconds; use while developing a fix)
+py -3 engine_c_wip/tools/run_rust_trace_parity.py --skip-cargo --trace-dir C:/Users/trios/AppData/Local/Temp/rb_trace_parity/traces_cr1 --trace-list <report>/families/trace_lists/<family>.txt --out C:/Users/trios/AppData/Local/Temp/rb_trace_parity/subset_x --threads 4
+
+# Family board (P3 work queue)
+py -3 engine_c_wip/tools/trace_family_board.py --report <report_dir> --out <report_dir>/families --doc docs/DIVERGENCE_FAMILIES.md
+
+# Full trace parity (run ALONE; do not race the build/cache; ~40 s)
 py -3 engine_c_wip/tools/run_rust_trace_parity.py --skip-cargo --trace-dir C:/Users/trios/AppData/Local/Temp/rb_trace_parity/traces_cr1 --limit 0 --out C:/Users/trios/AppData/Local/Temp/rb_trace_parity/report_NNN --threads 4
 ```
 
@@ -376,6 +382,9 @@ must stay green (baseline 6,531/0).
 
 - [DIVERGENCE_BURNDOWN_PLAN.md](DIVERGENCE_BURNDOWN_PLAN.md) — measured clusters and
   wave plan (diagnostic atlas, not a card patch queue).
+- [DIVERGENCE_FAMILIES.md](DIVERGENCE_FAMILIES.md) — generated mechanism-family
+  board (the P3 work queue, ranked by shared root cause; regenerate with
+  `engine_c_wip/tools/trace_family_board.py`).
 - [ENGINE_COMPLEXITY_REMAINING.md](ENGINE_COMPLEXITY_REMAINING.md) — structural debt
   inventory.
 - [RUST_SIMPLIFICATION.md](RUST_SIMPLIFICATION.md) — Rust oracle cleanup rules.

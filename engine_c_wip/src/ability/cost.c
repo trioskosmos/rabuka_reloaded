@@ -2238,6 +2238,27 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
             for (int j = i + 1; j < cost->n_child; j++)
                 if (!has_skip_prompt(cost->child[j])) { has_choice_ahead = 1; break; }
             if (is_binary && has_choice_ahead) {
+                /* handlers.rs:1647-1675 — a deferred optional PayEnergy leg
+                   that cannot be paid (e.g. E2 + discard 1 with <2 active
+                   energy) auto-declines the WHOLE optional cost before the
+                   choice prompt opens. Without this the choice leg (MoveCards)
+                   opened a doomed hand SelectCard and only the deferred epilogue
+                   discovered the energy shortfall (q: PL!HS-pb1-007-R). */
+                if (sub->is_optional && cost_is_energy(sub)) {
+                    int need = eff_energy_count(sub, 0);
+                    const char *tgt = sub->target ? sub->target : "self";
+                    int tp = rb_resolve_target_player(g, tgt);
+                    if (tp < 0) return 0;
+                    int active = rb_energy_active_count(&g->p[tp]);
+                    if (need > 0 && active < need) {
+                        if (rb_debug_enabled("RB_MOVE_DEBUG"))
+                            fprintf(stderr,
+                                    "[COST_AUTO_DECLINE] deferred optional PayEnergy unpayable: need=%d have=%d\n",
+                                    need, active);
+                        rb_discard_deferred_costs(g);
+                        return cost_auto_decline(g);
+                    }
+                }
                 /* Defer: auto-pay without a prompt (clone + strip optionality,
                    mirrors Rust pending_deferred_costs.push(auto)) */
                 RbResolverState *r = rb_cur_resolver(g);
