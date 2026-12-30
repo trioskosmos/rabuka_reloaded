@@ -1433,7 +1433,7 @@ typedef struct {
     int  has_card_id;
 } AutoAbilityOption;
 
-/* ChoiceRoute  Emirrors engine/src/ability/types.rs::ChoiceRoute. Tags which
+/* ChoiceRoute — mirrors engine/src/ability/types.rs::ChoiceRoute. Tags which
    cost/choice gate produced a pending choice so resume can route correctly. */
 typedef enum {
     RB_ROUTE_NONE = 0,
@@ -2957,8 +2957,6 @@ typedef struct GameState {
     int      n_replacement_effects;
     int      cap_replacement_effects;
     /* ── tracking.rs (ported) ── */
-    int      turn1_abilities_played[64]; int n_turn1_abilities_played;
-    int      n_turn2_abilities_played;
     int      player1_cheer_blade_heart_count;
     int      player2_cheer_blade_heart_count;
     RbBag    last_resolution_cards_p1;
@@ -2983,9 +2981,7 @@ typedef struct GameState {
     int      baton_touch_arrival_replaced[16][4];
     int      baton_touch_arrival_replaced_n[16];
     int      n_baton_touch_arrivals;
-    int      n_areas_placed_this_turn;
     int      cards_appeared_this_turn[64]; int n_cards_appeared_this_turn;
-    int      n_auto_ability_trigger_counts;
     int      position_change_occurred_this_turn;
     int      formation_change_occurred_this_turn;
     int      opponent_live_success_this_turn;

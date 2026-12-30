@@ -382,9 +382,6 @@ if(g->phase==RB_PHASE_ACTIVE){
              player1/2_cheer_blade_heart_count      -> condition.c:2566
              live_success[0..1]                     -> condition.c:2676/:2681,
                                                        triggers.c:462
-             n_turn1/2_abilities_played             -> no producer anywhere
-             n_auto_ability_trigger_counts          -> no producer anywhere
-             n_areas_placed_this_turn               -> no producer anywhere
              last_resolution_cards_p1/p2            -> no producer anywhere
            plus, through rb_reset_change_flags / rb_reset_loop_detection /
            rb_clear_baton_touch_tracking, the change-of-state flags, the

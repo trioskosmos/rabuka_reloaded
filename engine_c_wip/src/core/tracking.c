@@ -6,21 +6,9 @@
 /* Helpers ported from modifiers.rs / abilities.rs — minimal stubs that mirror
    the Rust clear/reset helpers so tracking.rs can call them. */
 
-/* Rules 9.7.2-9.7.2.1: every satisfied auto-ability trigger puts the ability
-   in standby once per occurrence; this drops those counts. */
-static void rb_clear_auto_ability_trigger_tracking(GameState *g){
-    g->n_auto_ability_trigger_counts = 0;
-}
-
-
-
 void rb_reset_loop_detection(GameState *g){
     g->n_game_state_history = 0;
     g->loop_detected = 0;
-}
-
-static void rb_clear_area_placement_tracking(GameState *g){
-    g->n_areas_placed_this_turn = 0;
 }
 
 /* Mirror GameState::reset_keyword_tracking —
@@ -43,15 +31,12 @@ static void rb_clear_area_placement_tracking(GameState *g){
    「このターン」 trackers must survive the mid-round Active-phase reset. */
 void rb_reset_keyword_tracking(GameState *g){
     if(!g) return;
-    g->n_turn1_abilities_played = 0;
-    g->n_turn2_abilities_played = 0;
     g->player1_cheer_blade_heart_count = 0;
     g->player2_cheer_blade_heart_count = 0;
     g->p[0].deck_refreshed_this_turn = 0;
     g->p[1].deck_refreshed_this_turn = 0;
     g->last_resolution_cards_p1.n = 0;
     g->last_resolution_cards_p2.n = 0;
-    rb_clear_auto_ability_trigger_tracking(g);
     /* reset_change_flags (abilities.rs:3152-3173) owns the live-success /
        change-of-state "this turn" flags. C keeps a two-slot mirror in
        g->live_success[]; clearing it here matches Rust semantics (Rust clears
@@ -68,7 +53,6 @@ void rb_reset_keyword_tracking(GameState *g){
        「このターン中にバトンタッチして登場したメンバー」 conditions read the
        turn-scoped history at live start. The full clear happens at the turn
        rollover via rb_clear_card_movement_tracking. */
-    rb_clear_area_placement_tracking(g);
 }
 
 /* Mirror GameState::clear_play_scoped_baton_touch —

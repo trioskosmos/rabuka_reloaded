@@ -727,21 +727,18 @@ static const char *player_prefix(const GameState *g, int card_id) {
    Only an energy gate gets a non-zero amount: `e->action` is the gate's own
    cost, and a non-energy gate charges nothing on acceptance, so 0 is right. */
 static void emit_pay_skip_gate(GameState *g, int actor, const AbilityEffect *e,
-                               const char *description, int optional,
-                               const char *route) {
-    RbChoiceRoute r = RB_ROUTE_OPTIONAL_COST;
-    if (route && !strcmp(route, "ChoiceCost")) r = RB_ROUTE_CHOICE_COST;
+                               const char *description, int optional) {
     rb_emit_choice(g, actor, RB_CHOICE_SELECT_TARGET, NULL, NULL, 1, optional,
                    "pay_optional_cost:skip");
     RbChoice *pending = &g->queue.pending;
     if (!pending->description || pending->description[0] == '\0')
         rb_choice_set_description(pending, description);
-    pending->route = r;
+    pending->route = RB_ROUTE_OPTIONAL_COST;
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
         int amount = (e && rb_effect_action_type(e) == RB_ACTION_PAY_ENERGY)
                          ? eff_energy_count(e, 0) : 0;
         g->queue.entries[g->queue.cur].cost = amount > 0 ? amount : 0;
-        g->queue.entries[g->queue.cur].choice_card_no = r;
+        g->queue.entries[g->queue.cur].choice_card_no = RB_ROUTE_OPTIONAL_COST;
     }
 }
 
@@ -1708,8 +1705,7 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
                chosen stage member never left the stage). */
             cost_park(g, cost);
             emit_pay_skip_gate(g, actor, cost,
-                               "Put members from stage to waitroom (or skip)?",
-                               1, "OptionalCost");
+                               "Put members from stage to waitroom (or skip)?", 1);
         } else {
 #ifdef RB_PROFILE_TIGHT
             RB_TIGHT_HEAP_ARRAY(char, desc, 128);
@@ -1720,7 +1716,7 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
             snprintf(desc, 128,
                      "Put %d card(s) from the waiting room to %s (or skip)?",
                      count, rb_effect_dest_str(cost) ? rb_effect_dest_str(cost) : "discard");
-            emit_pay_skip_gate(g, actor, cost, desc, 1, "OptionalCost");
+            emit_pay_skip_gate(g, actor, cost, desc, 1);
         }
         return 1;
     }
@@ -2113,8 +2109,7 @@ static int pay_cost_change_state(GameState *g, int actor, const AbilityEffect *c
                                             pos, RB_STAGE_SIZE);
         if (n == 0) return cost_auto_decline(g);   /* no eligible active target -> optional skip (Q315) */
         cost_park(g, cost);
-        emit_pay_skip_gate(g, actor, cost,
-                           "Put this member to wait state", 1, "OptionalCost");
+        emit_pay_skip_gate(g, actor, cost, "Put this member to wait state", 1);
         return 1;
     }
 
@@ -2446,8 +2441,7 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
                optional E never tapped energy (recover_live h_cl1002_accept:
                5 -> 5). */
             cost_park(g, cost);
-            emit_pay_skip_gate(g, actor, cost,
-                               "Pay energy (or skip)?", 1, "OptionalCost");
+            emit_pay_skip_gate(g, actor, cost, "Pay energy (or skip)?", 1);
             return 1;
         }
 

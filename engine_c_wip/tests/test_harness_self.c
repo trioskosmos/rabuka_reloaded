@@ -122,9 +122,8 @@ static int failures;
  * and tombstoned in place in include/rabuka.h (-105456 B from the previous
  * 1195720; `constant_need_heart_global` + `_set` were 98304 B of it). The three
  * orphan counters `n_turn2_abilities_played` / `n_areas_placed_this_turn` /
- * `n_auto_ability_trigger_counts` are KEPT because src/core/tracking.c still
- * resets them and that file is another agent's; each is named in its own
- * tombstone as BLOCKED-ON there.
+ * `n_auto_ability_trigger_counts` and the `turn1_abilities_played[64]` ledger
+ * have since been DELETED together with their tracking.c resets.
  * Both numbers are printed by a throwaway `sizeof` TU against this header, not
  * estimated. The previous revision of this comment read 1195656 while the pin
  * below read 1195720, so the two had already drifted apart.
