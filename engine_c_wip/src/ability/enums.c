@@ -8,26 +8,10 @@
  *  ActionType, ConditionType, SelectTargetKind, EffectCardType,
  *  EffectState, plus their wire-string helpers.
  *
- *  ACTION-TYPE TABLE INVARIANT (the drift that was here until 2026-10-02).
- *  RbActionType in rabuka.h ends at RB_ACTION_COUNT_AS_MULTIPLE, so the three
- *  ActionType tables below must each have exactly one row per declared
- *  ordinal, and `to_str`/`label`/`from_str` must agree on every string:
- *
- *      n_rows(to_str) == n_rows(label) == RB_ACTION_COUNT_AS_MULTIPLE + 1
- *
- *  It held for 66 of 68 ordinals. RB_ACTION_REPLACEMENT_APPEAR_WAIT and
- *  RB_ACTION_COUNT_AS_MULTIPLE were APPENDED to the enum in rabuka.h (see the
- *  note at rabuka.h:625) after this file was written, and nobody re-opened
- *  these tables, so `rb_action_type_from_str` answered -1 for the two wire
- *  strings describe.rs:191 and :206 dispatch on. Nothing warned: a decode
- *  table with a default arm is BUILT to swallow exactly that omission.
- *
- *  When a variant is appended to RbActionType, these three tables have to be
- *  extended in the same edit. The mechanical sweep (walk ordinals 0..last,
- *  require all three tables to answer, require from_str(to_str(x)) == x) is
- *  what a test should own; tests/test_audit_actions.c
- *  (`action_type_from_str_knows_both`) pins these two literals specifically
- *  and was RED until now.
+ *  ActionType wire decode/encode (`rb_action_type_from_str` /
+ *  `rb_action_type_to_str`) is generated from Rust's single `wire_tables!`
+ *  list into rb_wire_schema_gen.h; `make regen-check` fails on drift. The
+ *  human-facing `rb_action_type_label` switch below stays hand-written.
  * ==================================================================== */
 
 /* ── TargetPlayer helpers (from_str generated in rb_wire_schema_gen.h) ── */
@@ -84,86 +68,10 @@ int rb_core_zone_equivalent(int a, int b) {
  * the continuous-effect layers of 9.9.1. Everything else (compound and
  * conditional execution, restrictions, choice plumbing) is engine structure
  * with no rulebook counterpart.
- * rb_action_type_from_str is generated from Rust's wire_tables! in
- * rb_wire_schema_gen.h; drift is now a generator failure, not a silent -1. */
-
-const char *rb_action_type_to_str(int at) {
-    switch (at) {
-        case RB_ACTION_DRAW_CARD:                  return "draw_card";
-        case RB_ACTION_DRAW_UNTIL_COUNT:            return "draw_until_count";
-        case RB_ACTION_MOVE_CARDS:                  return "move_cards";
-        case RB_ACTION_DISCARD_CARD:                return "discard_card";
-        case RB_ACTION_SELECT:                      return "select";
-        case RB_ACTION_SELECT_NUMBER:               return "select_number";
-        case RB_ACTION_SELECT_CARDS:                return "select_cards";
-        case RB_ACTION_LOOK_AND_SELECT:             return "look_and_select";
-        case RB_ACTION_LOOK_AT:                     return "look_at";
-        case RB_ACTION_REVEAL:                      return "reveal";
-        case RB_ACTION_REVEAL_PER_GROUP:            return "reveal_per_group";
-        case RB_ACTION_REVEAL_UNTIL_LIVE_CARD:      return "reveal_until_live_card";
-        case RB_ACTION_REVEAL_UNTIL_CHOSEN_CARD:    return "reveal_until_chosen_card";
-        case RB_ACTION_CHANGE_STATE:                return "change_state";
-        case RB_ACTION_POSITION_CHANGE:             return "position_change";
-        case RB_ACTION_ROTATION:                    return "rotation";
-        case RB_ACTION_PLACE_ENERGY_UNDER_MEMBER:   return "place_energy_under_member";
-        case RB_ACTION_MODIFY_REQUIRED_HEARTS_SUCCESS: return "modify_required_hearts_success";
-        case RB_ACTION_GAIN_RESOURCE:               return "gain_resource";
-        case RB_ACTION_PAY_ENERGY:                  return "pay_energy";
-        case RB_ACTION_GAIN_ABILITY:                return "gain_ability";
-        case RB_ACTION_GAIN_ABILITY_FROM_SOURCE:    return "gain_ability_from_source";
-        case RB_ACTION_INVALIDATE_ABILITY:          return "invalidate_ability";
-        case RB_ACTION_REPLACEMENT_APPEAR_WAIT:      return "replacement_appear_wait";
-        case RB_ACTION_COUNT_AS_MULTIPLE:            return "count_as_multiple";
-        case RB_ACTION_GRANT_BLADE_HEART:            return "grant_blade_heart";
-        case RB_ACTION_TRANSFORM_HEART_COLORS:       return "transform_heart_colors";
-        case RB_ACTION_SUPPRESS_ABILITY_TRIGGER:    return "suppress_ability_trigger";
-        case RB_ACTION_ACTIVATE_ABILITY:            return "activate_ability";
-        case RB_ACTION_MODIFY_COST:                 return "modify_cost";
-        case RB_ACTION_MODIFY_YELL_SOURCE:          return "modify_yell_source";
-        case RB_ACTION_SET_COST:                    return "set_cost";
-        case RB_ACTION_SET_CARD_IDENTITY:           return "set_card_identity";
-        case RB_ACTION_SET_COST_TO_USE:             return "set_cost_to_use";
-        case RB_ACTION_MODIFY_SCORE:                return "modify_score";
-        case RB_ACTION_MODIFY_REQUIRED_HEARTS:      return "modify_required_hearts";
-        case RB_ACTION_SET_BLADE_TYPE:              return "set_blade_type";
-        case RB_ACTION_SET_BLADE_COUNT:             return "set_blade_count";
-        case RB_ACTION_SET_HEART_TYPE:              return "set_heart_type";
-        case RB_ACTION_SPECIFY_HEART_COLOR:         return "specify_heart_color";
-        case RB_ACTION_CHOOSE_REQUIRED_HEARTS:      return "choose_required_hearts";
-        case RB_ACTION_SEQUENTIAL:                  return "sequential";
-        case RB_ACTION_CONDITIONAL_ALTERNATIVE:     return "conditional_alternative";
-        case RB_ACTION_CONDITIONAL_ON_RESULT:       return "conditional_on_result";
-        case RB_ACTION_CONDITIONAL_ON_OPTIONAL:     return "conditional_on_optional";
-        case RB_ACTION_RESTRICTION:                 return "restriction";
-        case RB_ACTION_ACTIVATION_RESTRICTION:      return "activation_restriction";
-        case RB_ACTION_MODIFY_LIMIT:                return "modify_limit";
-        case RB_ACTION_SHUFFLE:                     return "shuffle";
-        case RB_ACTION_RE_YELL:                     return "re_yell";
-        case RB_ACTION_CUSTOM:                      return "custom";
-        case RB_ACTION_DO_NOTHING:                  return "do_nothing";
-        case RB_ACTION_CHOICE:                      return "choice";
-        case RB_ACTION_REPEAT_PROCEDURE:            return "repeat_procedure";
-        case RB_ACTION_DISCARD_UNTIL_COUNT:         return "discard_until_count";
-        case RB_ACTION_ALL_BLADE_TIMING:            return "all_blade_timing";
-        case RB_ACTION_REDUCE_LIVE_CARD_SET_LIMIT:  return "reduce_live_card_set_limit";
-        case RB_ACTION_CHOOSE_TARGET_PLAYER:        return "choose_target_player";
-        case RB_ACTION_PLAY_BATON_TOUCH:            return "play_baton_touch";
-        case RB_ACTION_MODIFY_REQUIRED_HEARTS_GLOBAL: return "modify_required_hearts_global";
-        case RB_ACTION_MODIFY_YELL_COUNT:           return "modify_yell_count";
-        case RB_ACTION_ACTIVATION_COST:             return "activation_cost";
-        case RB_ACTION_PERFORM_YELL:                return "perform_yell";
-        case RB_ACTION_CONDITIONAL_OPTIONAL:        return "conditional_optional";
-        case RB_ACTION_COMPOUND_ACTION:             return "compound_action";
-        case RB_ACTION_OPPONENT_ACTION:             return "opponent_action";
-        case RB_ACTION_ACTION_BY:                   return "action_by";
-        case RB_ACTION_SEQUENTIAL_COST:             return "sequential_cost";
-        case RB_ACTION_CHOICE_CONDITION:            return "choice_condition";
-        case RB_ACTION_ENERGY_CONDITION:            return "energy_condition";
-        case RB_ACTION_ENERGY_PLACEMENT:            return "energy_placement";
-        case RB_ACTION_ENERGY_STATE_CHANGE:         return "energy_state_change";
-        default:                                    return NULL;
-    }
-}
+ * rb_action_type_from_str AND rb_action_type_to_str are generated from Rust's
+ * single wire_tables! list in rb_wire_schema_gen.h; C-only aliases/extras live
+ * in tools/gen_wire_schema.py. Only the human-facing label table below stays
+ * hand-written (Rust's phrasing is intentionally irregular). */
 
 const char *rb_action_type_label(int at) {
     switch (at) {

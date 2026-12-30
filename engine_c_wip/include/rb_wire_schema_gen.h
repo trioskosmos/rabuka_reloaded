@@ -284,4 +284,83 @@ const char *rb_core_zone_to_str(int z) {
     }
 }
 
+/* rb_action_type_to_str: 72 canonical ActionType::to_str names (plus C-only extras) */
+const char *rb_action_type_to_str(int at) {
+    switch (at) {
+    case RB_ACTION_ACTION_BY: return "action_by";
+    case RB_ACTION_ACTIVATE_ABILITY: return "activate_ability";
+    case RB_ACTION_ACTIVATION_COST: return "activation_cost";
+    case RB_ACTION_ACTIVATION_RESTRICTION: return "activation_restriction";
+    case RB_ACTION_ALL_BLADE_TIMING: return "all_blade_timing";
+    case RB_ACTION_CHANGE_STATE: return "change_state";
+    case RB_ACTION_CHOICE: return "choice";
+    case RB_ACTION_CHOICE_CONDITION: return "choice_condition";
+    case RB_ACTION_CHOOSE_REQUIRED_HEARTS: return "choose_required_hearts";
+    case RB_ACTION_CHOOSE_TARGET_PLAYER: return "choose_target_player";
+    case RB_ACTION_COMPOUND_ACTION: return "compound_action";
+    case RB_ACTION_CONDITIONAL_ALTERNATIVE: return "conditional_alternative";
+    case RB_ACTION_CONDITIONAL_ON_OPTIONAL: return "conditional_on_optional";
+    case RB_ACTION_CONDITIONAL_ON_RESULT: return "conditional_on_result";
+    case RB_ACTION_CONDITIONAL_OPTIONAL: return "conditional_optional";
+    case RB_ACTION_COUNT_AS_MULTIPLE: return "count_as_multiple";
+    case RB_ACTION_CUSTOM: return "custom";
+    case RB_ACTION_DISCARD_CARD: return "discard_card";
+    case RB_ACTION_DISCARD_UNTIL_COUNT: return "discard_until_count";
+    case RB_ACTION_DO_NOTHING: return "do_nothing";
+    case RB_ACTION_DRAW_CARD: return "draw_card";
+    case RB_ACTION_DRAW_UNTIL_COUNT: return "draw_until_count";
+    case RB_ACTION_ENERGY_CONDITION: return "energy_condition";
+    case RB_ACTION_ENERGY_PLACEMENT: return "energy_placement";
+    case RB_ACTION_ENERGY_STATE_CHANGE: return "energy_state_change";
+    case RB_ACTION_GAIN_ABILITY: return "gain_ability";
+    case RB_ACTION_GAIN_ABILITY_FROM_SOURCE: return "gain_ability_from_source";
+    case RB_ACTION_GAIN_RESOURCE: return "gain_resource";
+    case RB_ACTION_GRANT_BLADE_HEART: return "grant_blade_heart";
+    case RB_ACTION_INVALIDATE_ABILITY: return "invalidate_ability";
+    case RB_ACTION_LOOK_AND_SELECT: return "look_and_select";
+    case RB_ACTION_LOOK_AT: return "look_at";
+    case RB_ACTION_MODIFY_COST: return "modify_cost";
+    case RB_ACTION_MODIFY_LIMIT: return "modify_limit";
+    case RB_ACTION_MODIFY_REQUIRED_HEARTS: return "modify_required_hearts";
+    case RB_ACTION_MODIFY_REQUIRED_HEARTS_GLOBAL: return "modify_required_hearts_global";
+    case RB_ACTION_MODIFY_REQUIRED_HEARTS_SUCCESS: return "modify_required_hearts_success";
+    case RB_ACTION_MODIFY_SCORE: return "modify_score";
+    case RB_ACTION_MODIFY_YELL_COUNT: return "modify_yell_count";
+    case RB_ACTION_MODIFY_YELL_SOURCE: return "modify_yell_source";
+    case RB_ACTION_MOVE_CARDS: return "move_cards";
+    case RB_ACTION_OPPONENT_ACTION: return "opponent_action";
+    case RB_ACTION_PAY_ENERGY: return "pay_energy";
+    case RB_ACTION_PERFORM_YELL: return "perform_yell";
+    case RB_ACTION_PLACE_ENERGY_UNDER_MEMBER: return "place_energy_under_member";
+    case RB_ACTION_PLAY_BATON_TOUCH: return "play_baton_touch";
+    case RB_ACTION_POSITION_CHANGE: return "position_change";
+    case RB_ACTION_REDUCE_LIVE_CARD_SET_LIMIT: return "reduce_live_card_set_limit";
+    case RB_ACTION_REPEAT_PROCEDURE: return "repeat_procedure";
+    case RB_ACTION_REPLACEMENT_APPEAR_WAIT: return "replacement_appear_wait";
+    case RB_ACTION_RESTRICTION: return "restriction";
+    case RB_ACTION_REVEAL: return "reveal";
+    case RB_ACTION_REVEAL_PER_GROUP: return "reveal_per_group";
+    case RB_ACTION_REVEAL_UNTIL_CHOSEN_CARD: return "reveal_until_chosen_card";
+    case RB_ACTION_REVEAL_UNTIL_LIVE_CARD: return "reveal_until_live_card";
+    case RB_ACTION_RE_YELL: return "re_yell";
+    case RB_ACTION_ROTATION: return "rotation";
+    case RB_ACTION_SELECT: return "select";
+    case RB_ACTION_SELECT_CARDS: return "select_cards";
+    case RB_ACTION_SELECT_NUMBER: return "select_number";
+    case RB_ACTION_SEQUENTIAL: return "sequential";
+    case RB_ACTION_SEQUENTIAL_COST: return "sequential_cost";
+    case RB_ACTION_SET_BLADE_COUNT: return "set_blade_count";
+    case RB_ACTION_SET_BLADE_TYPE: return "set_blade_type";
+    case RB_ACTION_SET_CARD_IDENTITY: return "set_card_identity";
+    case RB_ACTION_SET_COST: return "set_cost";
+    case RB_ACTION_SET_COST_TO_USE: return "set_cost_to_use";
+    case RB_ACTION_SET_HEART_TYPE: return "set_heart_type";
+    case RB_ACTION_SHUFFLE: return "shuffle";
+    case RB_ACTION_SPECIFY_HEART_COLOR: return "specify_heart_color";
+    case RB_ACTION_SUPPRESS_ABILITY_TRIGGER: return "suppress_ability_trigger";
+    case RB_ACTION_TRANSFORM_HEART_COLORS: return "transform_heart_colors";
+    default: return NULL;
+    }
+}
+
 #endif /* RB_WIRE_SCHEMA_GEN_H */
