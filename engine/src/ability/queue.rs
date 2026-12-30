@@ -41,10 +41,6 @@ pub enum ConditionalChoice {
 pub struct AbilityId(pub String);
 
 impl AbilityId {
-    pub fn new(card_no: &str, ability_index: usize, trigger_type: &str) -> Self {
-        AbilityId(format!("{}_{}_{}", card_no, ability_index, trigger_type))
-    }
-
     /// The canonical string form, rebuilt from an entry's own fields.
     pub fn from_parts(
         card_no: &str,

@@ -503,15 +503,14 @@ fn cost_threshold_met(
 /// owners permissively-but-logged, which beats silently attributing a
 /// P2 reveal/cost to P1.
 pub fn target_player_index(target: &str, master: Option<&str>) -> Option<u8> {
-    // Master's P2-ness goes through the ONE seat-label decoder; a present but
-    // unrecognised master still takes the legacy "not P2" branch (seat 0 for
-    // "self", seat 1 for "opponent"), so this is behaviour-preserving.
-    let master_is_p2 = master.and_then(Seat::from_label) == Some(Seat::P2);
-    match (target, master) {
-        ("self", Some(_)) => Some(if master_is_p2 { 1 } else { 0 }),
-        ("self", None) => None,
-        ("opponent", Some(_)) => Some(if master_is_p2 { 0 } else { 1 }),
-        ("opponent", None) => None,
+    // Both the master and the target go through the ONE seat-label decoder; an
+    // unrecognised master fails closed instead of silently taking the "not P2"
+    // branch and attributing a P2 cost/reveal to P1.
+    let master_seat = master.and_then(Seat::from_label);
+    match (target, master_seat) {
+        ("self", Some(seat)) => Some(seat.index()),
+        ("opponent", Some(seat)) => Some(seat.opponent().index()),
+        ("self", None) | ("opponent", None) => None,
         (t, _) => Seat::from_label(t).map(|s| s.index()),
     }
 }
