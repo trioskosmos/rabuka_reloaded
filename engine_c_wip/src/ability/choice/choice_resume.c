@@ -1935,8 +1935,11 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                     post_moved[pm] = post_moved_src[pm];
                 int post_key = ((int)ce_card_id << 16) | (ce_ability_idx & 0xFFFF);
                 rb_queue_complete_current(g);
-                rb_post_completion_event_scan(g, ce_pl, post_key,
-                                              post_moved, post_moved_n);
+                if (g->n_recently_moved > 0 || rb_batch_has_effect_energy_placement(g) ||
+                    g->n_recently_appeared > 0) {
+                    rb_post_completion_event_scan(g, ce_pl, post_key,
+                                                  post_moved, post_moved_n);
+                }
                 post_scan_ran = 1;
             }
         }

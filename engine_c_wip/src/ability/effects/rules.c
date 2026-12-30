@@ -318,7 +318,8 @@ void rb_rules_execute_perform_yell(GameState *g, int actor, const AbilityEffect 
         int cap = rb_effect_repeat_limit_any(e);
         if (cap >= 0 && units > cap) units = cap;
         count = units;
-    } else if (rbe_dynamic_count_str(e)) {
+    } else if (rbe_dynamic_count_str(e) || rbe_reference_str(e) ||
+               rbe_base_reference_str(e) || rbe_count_type_str(e)) {
         count = rb_effect_count(g, actor, g->activating_card, e, 0);
     } else {
         count = rb_effect_count_or(e, 1);

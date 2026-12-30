@@ -920,8 +920,12 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
             }
             rb_gsc_set_recently_moved_cards(g, cids, nc);
         } else if (!strcmp(tok[0], "DR") && nt >= 3) {
-            g->p[0].deck_refreshed_this_turn = atoi(tok[1]) ? 1 : 0;
-            g->p[1].deck_refreshed_this_turn = atoi(tok[2]) ? 1 : 0;
+            int dr0 = atoi(tok[1]) ? 1 : 0;
+            int dr1 = atoi(tok[2]) ? 1 : 0;
+            if (dr0 && !g->p[0].deck_refreshed_this_turn) rb_deck_refresh_mark_pending(g, 0);
+            if (dr1 && !g->p[1].deck_refreshed_this_turn) rb_deck_refresh_mark_pending(g, 1);
+            g->p[0].deck_refreshed_this_turn = dr0;
+            g->p[1].deck_refreshed_this_turn = dr1;
         } else if (!strcmp(tok[0], "RS") && nt >= 2) {
             /* Recently-changed window rows: cid:fromc:toc:cause_pid:cause_card.
                Import into the window lists, the from/to bitsets, and a

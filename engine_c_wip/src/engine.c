@@ -1125,9 +1125,10 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
         P->stage[stage_pos] = -1;
     }
     if (is_baton) {
-        /* phases.rs:2004-2006 / 2048-2074 — baton-only bookkeeping. Q336's
-           non-baton replacement deliberately has NO transient empty-slot
-           window and no baton-touch trigger/recording. */
+        /* phases.rs:2009-2028 — baton-only bookkeeping + Q335 transient window
+           (old member gone, arriver not yet on stage) BEFORE record_baton_touch
+           so state-based 自動 watchers (e.g. 徒町小鈴) observe the empty slot
+           while baton_touch watchers still wait for the post-placement scan. */
         int old = baton_replaced;
         Card old_card;
         int old_cost = -1;
@@ -1139,6 +1140,10 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
         g->baton_touch_zero_cost = cost == 0;
         g->baton_touch_replaced_member_cost = old_cost;
         g->baton_touch_replaced_member_id = old;
+        if (old >= 0) {
+            rb_trigger_auto_abilities_for_player(g, pl);
+            rb_process_pending_auto_abilities_for_player(g, pl);
+        }
         g->baton_touch_used[pl] = 1;
         rb_record_baton_touch(g, pl, card);
         rb_record_baton_touch_arrival(g, card, &old, old >= 0 ? 1 : 0);

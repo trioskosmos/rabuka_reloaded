@@ -1679,8 +1679,10 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         if (g->queue.pending.cost_limit_op && g->queue.pending.cost_limit_op[0]) strncpy(ctx2.cost_limit_op, g->queue.pending.cost_limit_op, sizeof(ctx2.cost_limit_op)-1);
         ctx2.cost_total = g->queue.pending.cost_total;
         if (g->queue.pending.cost_total_op && g->queue.pending.cost_total_op[0]) strncpy(ctx2.cost_total_op, g->queue.pending.cost_total_op, sizeof(ctx2.cost_total_op)-1);
-        char idxbuf[32]; snprintf(idxbuf,sizeof(idxbuf),"%d",idx);
-        rb_resolver_handle_stage_selection(self,g,&ctx2,was_skip?NULL:idxbuf); return 0;
+        /* rb_resolver_handle_stage_selection calls map_choice_index() itself
+           (choice_reveal.c:850, :884, :964); passing the already-mapped `idx`
+           double-mapped every non-identity filtered_indices stage pick. */
+        rb_resolver_handle_stage_selection(self,g,&ctx2,was_skip?NULL:selected); return 0;
     }
     if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER)) {
         int picked[1];
