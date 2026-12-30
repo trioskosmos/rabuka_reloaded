@@ -984,7 +984,7 @@ static int try_create_target_selection_choice(GameState *g, int actor,
     if(group) rb_choice_set_str(&g->queue.pending.filter_group, group);
     g->queue.pending.filter_heart = -1;
     rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
-    rb_resolver_set_target_selection_eff(g, rb_effect_arena_clone(g, e));
+    rb_resolver_set_target_selection_eff(g, rb_effect_arena_borrow(g, e));
     if (!rb_resolver_target_selection_eff(g)) return 0;
     
     rb_resolver_set_resume_host(g, g->activating_card);

@@ -707,6 +707,18 @@ int rb_effect_arena_own_shallow(GameState *g, AbilityEffect *e, int owns_extras)
     return 1;
 }
 
+AbilityEffect *rb_effect_arena_borrow(GameState *g, const AbilityEffect *src) {
+    if (!g || !src) return NULL;
+    AbilityEffect *copy = (AbilityEffect *)rb_malloc(sizeof(*copy));
+    if (!copy) return NULL;
+    *copy = *src;   /* shallow: every string/sub-tree stays owned by src */
+    if (!rb_effect_arena_own_shallow(g, copy, 0)) {
+        rb_free(copy);
+        return NULL;
+    }
+    return copy;
+}
+
 void rb_effect_arena_free(GameState *g) {
     if (!g) return;
     for (int i = 0; i < g->effect_arena.n; i++) {

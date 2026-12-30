@@ -680,7 +680,7 @@ candidates_ready:
                      (who == 1) ? "p2" : "p1");
         }
         rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
-        rb_resolver_set_deferred_eff(g, rb_effect_arena_clone(g, e));
+        rb_resolver_set_deferred_eff(g, rb_effect_arena_borrow(g, e));
         rb_resolver_set_resume_eff(g, rb_resolver_deferred_eff(g));
         
         rb_resolver_set_resume_host(g, host_cid);
@@ -1076,7 +1076,7 @@ void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect 
             rb_i16vec_push(&g->queue.pending.filtered_indices, state_idx[i]);
         rb_choice_set_str(&g->queue.pending.target_player_id, e->target ? e->target : "self");
         rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
-        rb_resolver_set_deferred_eff(g, rb_effect_arena_clone(g, e));
+        rb_resolver_set_deferred_eff(g, rb_effect_arena_borrow(g, e));
         rb_resolver_set_resume_eff(g, rb_resolver_deferred_eff(g));
         
         rb_resolver_set_resume_host(g, -1);
@@ -1537,7 +1537,7 @@ void rb_effect_set_heart_type(GameState *g, int actor, AbilityEffect *e, int hos
                     fprintf(stderr, "%d,", g->queue.pending.filtered_indices.v[i]);
                 fprintf(stderr, "\n");
             }
-            rb_resolver_set_deferred_eff(g, rb_effect_arena_clone(g, e));
+            rb_resolver_set_deferred_eff(g, rb_effect_arena_borrow(g, e));
             rb_resolver_set_resume_eff(g, rb_resolver_deferred_eff(g));
             rb_resolver_set_resume_host(g, host_cid);
             rb_queue_pause_for_choice(g, &g->queue.pending);

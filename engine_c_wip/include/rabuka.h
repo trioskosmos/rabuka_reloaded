@@ -2812,6 +2812,10 @@ int            rb_effect_arena_own(struct GameState *g, AbilityEffect *e);
 /* Adopt a shallow node (class 1: no owned fields; class 2: owns extras only). */
 int            rb_effect_arena_own_shallow(struct GameState *g, AbilityEffect *e,
                                            int owns_extras);
+/* Allocate a single shallow copy of `src` in the arena (class 1). Use for
+   read-only parked continuations whose source tree is immutable (printed
+   ability cache or another arena root); avoids a full recursive clone. */
+AbilityEffect *rb_effect_arena_borrow(struct GameState *g, const AbilityEffect *src);
 /* Release every root and the root vector (rb_game_destroy). */
 void           rb_effect_arena_free(struct GameState *g);
 
