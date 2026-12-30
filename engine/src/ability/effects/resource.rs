@@ -404,7 +404,7 @@ impl AbilityResolver {
                 .collect();
             util::push_temporary_effect(
                 gs,
-                "gain_heart",
+                crate::core::types::TemporaryEffectKind::GainHeart,
                 duration,
                 &target,
                 &format!("Gain 1 heart of each color: {}", color_names.join(", ")),
@@ -489,8 +489,8 @@ pub(crate) fn execute_gain_surplus_heart(
             });
             util::push_temporary_effect(
                 gs,
-                "gain_surplus_heart",
-                duration,
+            crate::core::types::TemporaryEffectKind::GainSurplusHeart,
+            duration,
                 target,
                 &desc,
                 effect_data,
@@ -657,7 +657,7 @@ pub(crate) fn execute_gain_surplus_heart(
                                 };
                                 crate::ability::util::push_temporary_effect(
                                     gs,
-                                    "gain_heart",
+                                    crate::core::types::TemporaryEffectKind::GainHeart,
                                     Some("live_end"),
                                     "self",
                                     &format!("Gain +1 {:?} from selected card", color),
@@ -723,7 +723,7 @@ pub(crate) fn execute_gain_surplus_heart(
                 };
                 crate::ability::util::push_temporary_effect(
                     gs,
-                    "gain_heart",
+                    crate::core::types::TemporaryEffectKind::GainHeart,
                     Some("live_end"),
                     "self",
                     &format!("Gain {} all-heart", amount),
@@ -1058,7 +1058,11 @@ pub(crate) fn execute_gain_surplus_heart(
         if is_temporary {
             util::push_temporary_effect(
                 gs,
-                &format!("gain_{}", resource),
+                if kind == ResourceKind::Blade {
+                    crate::core::types::TemporaryEffectKind::GainBlade
+                } else {
+                    crate::core::types::TemporaryEffectKind::GainHeart
+                },
                 duration,
                 target,
                 &format!("Gain {} {}", final_count, resource),
@@ -1124,6 +1128,7 @@ pub(crate) fn execute_gain_surplus_heart(
         &self,
         gs: &mut GameState,
         effect: &AbilityEffect,
+        kind: ResourceKind,
         resource: &str,
         duration: Option<&str>,
         target: &str,
@@ -1135,7 +1140,11 @@ pub(crate) fn execute_gain_surplus_heart(
         if is_temporary {
             util::push_temporary_effect(
                 gs,
-                &format!("gain_{}", resource),
+                if kind == ResourceKind::Blade {
+                    crate::core::types::TemporaryEffectKind::GainBlade
+                } else {
+                    crate::core::types::TemporaryEffectKind::GainHeart
+                },
                 duration,
                 target,
                 &format!("Gain {} {}", final_count, resource),
@@ -1405,6 +1414,7 @@ pub(crate) fn execute_gain_surplus_heart(
         self.finish_gain_resource_log(
             gs,
             effect,
+            kind,
             &resource,
             duration,
             &target,

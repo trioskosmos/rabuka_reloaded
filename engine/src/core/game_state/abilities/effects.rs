@@ -101,12 +101,13 @@ impl GameState {
     /// `recalculate_constants` afterwards — a gained ability, or a flag the
     /// constant landscape feeds into (`yell_source`).
     fn revert_expired_effect(&mut self, effect: &crate::core::types::TemporaryEffect) -> bool {
-        match effect.effect_type.as_str() {
-            "activation_cost_increase" | "activation_cost_decrease" => {
+        use crate::core::types::TemporaryEffectKind as Kind;
+        match effect.effect_type {
+            Kind::ActivationCostIncrease | Kind::ActivationCostDecrease => {
                 self.prohibition_effects
-                    .retain(|p| !p.contains(&effect.effect_type));
+                    .retain(|p| !p.contains(effect.effect_type.as_str()));
             }
-            "yell_source" => {
+            Kind::YellSource => {
                 // A live-scoped modify_yell_source expired: drop the timed flag so
                 // the yell returns to the top. Return TRUE — removing the flag
                 // invalidates the cached `yell_from_bottom` exactly like a gained
@@ -123,7 +124,7 @@ impl GameState {
                 log::debug!("[YELL_SOURCE] expired for {} — yell back to the deck top", target);
                 return true;
             }
-            "set_blade_count" => {
+            Kind::SetBladeCount => {
                 if let Some(ref data) = effect.effect_data {
                     if let Some(card_id) = data.card_id() {
                         self.mods.clear_blade_set_modifier(card_id);
@@ -131,7 +132,7 @@ impl GameState {
                     }
                 }
             }
-            "grant_blade_heart" => {
+            Kind::GrantBladeHeart => {
                 // PL!-bp8-023-L's ライブ終了時まで orange-blade grant: drop the
                 // owner marker so the yell pools and the
                 // `has_orange_blade_heart` predicate stop treating qualifying
@@ -145,7 +146,7 @@ impl GameState {
                     seat
                 );
             }
-            s if s.starts_with("gain_blade") => {
+            Kind::GainBlade => {
                 if let Some(ref data) = effect.effect_data {
                     for item in data.items() {
                         self.mods.remove_blade_modifier(item.card_id, item.amount);
@@ -157,7 +158,7 @@ impl GameState {
                     }
                 }
             }
-            "gain_surplus_heart" => {
+            Kind::GainSurplusHeart => {
                 if let Some(ref data) = effect.effect_data {
                     if let Some(old) = data.old_value() {
                         // The producing variant always sets is_p1; a
@@ -181,7 +182,7 @@ impl GameState {
                     }
                 }
             }
-            s if s.starts_with("gain_heart") => {
+            Kind::GainHeart => {
                 if let Some(ref data) = effect.effect_data {
                     // Q353: a recolour effect's snapshot items expire here;
                     // first unwind any standing-conversion shifts written
@@ -247,7 +248,7 @@ impl GameState {
                     }
                 }
             }
-            "heart_override" => {
+            Kind::HeartOverride => {
                 if let Some(ref data) = effect.effect_data {
                     if let Some(card_id) = data.card_id() {
                         self.mods.remove_heart_override(card_id);
@@ -255,7 +256,7 @@ impl GameState {
                     }
                 }
             }
-            "modify_cost" => {
+            Kind::ModifyCost => {
                 if let Some(ref data) = effect.effect_data {
                     for item in data.items() {
                         self.mods.remove_cost_modifier(item.card_id, item.amount);
@@ -267,7 +268,7 @@ impl GameState {
                     }
                 }
             }
-            s if s.starts_with("gain_ability:") => {
+            Kind::GainAbility => {
                 // Structured path: the registration stashed the owning
                 // card + immediate-application info in effect_data, so
                 // revert exactly what was applied. Only per-card score
@@ -293,7 +294,7 @@ impl GameState {
                 }
                 return true;
             }
-            "set_heart_type" => {
+            Kind::SetHeartType => {
                 if let Some(ref data) = effect.effect_data {
                     if let Some(card_id) = data.card_id() {
                         self.mods.remove_heart_color_multiplier(card_id);
@@ -301,7 +302,7 @@ impl GameState {
                     }
                 }
             }
-            s if s.starts_with("set_blade_type:") => {
+            Kind::SetBladeType => {
                 if let Some(ref data) = effect.effect_data {
                     if let Some(card_id) = data.card_id() {
                         self.mods.clear_blade_type_modifier(card_id);
@@ -309,10 +310,10 @@ impl GameState {
                     }
                 }
             }
-            s if s.starts_with("modify_score_") => {
+            Kind::ModifyScore(operation) => {
                 if let Some(ref data) = effect.effect_data {
                     for item in data.items() {
-                        if s == "modify_score_set" {
+                        if operation == crate::card::Operation::Set {
                             self.mods.clear_score_set_modifier(item.card_id);
                             log::debug!("Cleared score set modifier for card {}", item.card_id);
                         } else {
@@ -325,16 +326,6 @@ impl GameState {
                         }
                     }
                 }
-            }
-            _ => {
-                // An effect kind with no revert arm means its modifiers
-                // LEAK past expiry. Loud on purpose -- extend this match.
-                log::warn!(
-                    "expired temporary effect '{}' has no revert handler; \
-                     its modifiers were NOT reverted. description={}",
-                    effect.effect_type,
-                    effect.description
-                );
             }
         }
         false

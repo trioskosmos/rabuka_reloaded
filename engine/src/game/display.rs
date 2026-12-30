@@ -1646,7 +1646,7 @@ pub fn game_state_to_display(game_state: &GameState) -> GameStateDisplay {
         .temporary_effects
         .iter()
         .map(|te| TempEffectDisplay {
-            effect_type: te.effect_type.clone(),
+            effect_type: te.effect_type.as_str().to_string(),
             duration: format!("{:?}", te.duration),
             created_turn: te.created_turn,
             target_player_id: te.target_player_id.clone(),

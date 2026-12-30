@@ -2836,7 +2836,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
             data.insert("count".to_string(), serde_json::Value::Number(count.into()));
         }
         self.temporary_effects.push(TemporaryEffect {
-            effect_type: "heart_override".to_string(),
+            effect_type: crate::core::types::TemporaryEffectKind::HeartOverride,
             duration,
             created_turn: self.turn_number,
             created_phase: self.current_phase,

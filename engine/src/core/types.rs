@@ -1,4 +1,4 @@
-use crate::card::{AbilityEffect, HeartColor};
+use crate::card::{AbilityEffect, HeartColor, Operation};
 use crate::core::game_modifiers::ModifierEntry;
 use crate::Arc;
 #[cfg(feature = "no_std")]
@@ -454,13 +454,73 @@ pub struct CardEffectItemRef<'a> {
     pub color: Option<&'a str>,
 }
 
+/// The kind of a temporary (duration-scoped) effect. Every variant has a
+/// revert arm in `GameState::revert_expired_effect`, so registration and expiry
+/// are exhaustive by construction instead of two hand-maintained string lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde_support",
+    derive(serde::Serialize, serde::Deserialize)
+)]
+pub enum TemporaryEffectKind {
+    ActivationCostIncrease,
+    ActivationCostDecrease,
+    SetBladeCount,
+    GainSurplusHeart,
+    HeartOverride,
+    ModifyCost,
+    SetHeartType,
+    YellSource,
+    GrantBladeHeart,
+    GainBlade,
+    GainHeart,
+    GainAbility,
+    SetBladeType,
+    /// Score modifier; the operation is retained so the canonical TE ledger
+    /// string stays `modify_score_<op>` (the C replayer keys its revert on it).
+    ModifyScore(Operation),
+}
+
+impl TemporaryEffectKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ActivationCostIncrease => "activation_cost_increase",
+            Self::ActivationCostDecrease => "activation_cost_decrease",
+            Self::SetBladeCount => "set_blade_count",
+            Self::GainSurplusHeart => "gain_surplus_heart",
+            Self::HeartOverride => "heart_override",
+            Self::ModifyCost => "modify_cost",
+            Self::SetHeartType => "set_heart_type",
+            Self::YellSource => "yell_source",
+            Self::GrantBladeHeart => "grant_blade_heart",
+            Self::GainBlade => "gain_blade",
+            Self::GainHeart => "gain_heart",
+            Self::GainAbility => "gain_ability",
+            Self::SetBladeType => "set_blade_type",
+            Self::ModifyScore(Operation::Add) => "modify_score_add",
+            Self::ModifyScore(Operation::Decrease) => "modify_score_decrease",
+            Self::ModifyScore(Operation::Increase) => "modify_score_increase",
+            Self::ModifyScore(Operation::Remove) => "modify_score_remove",
+            Self::ModifyScore(Operation::Set) => "modify_score_set",
+            Self::ModifyScore(Operation::Subtract) => "modify_score_subtract",
+            Self::ModifyScore(Operation::SetFromReference) => "modify_score_set_from_reference",
+        }
+    }
+}
+
+impl core::fmt::Display for TemporaryEffectKind {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 #[derive(Debug, Clone)]
 #[cfg_attr(
     feature = "serde_support",
     derive(serde::Serialize, serde::Deserialize)
 )]
 pub struct TemporaryEffect {
-    pub effect_type: String,
+    pub effect_type: TemporaryEffectKind,
     pub duration: Duration,
     pub created_turn: u8,
     pub created_phase: Phase,

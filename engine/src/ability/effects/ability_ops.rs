@@ -339,7 +339,7 @@ impl AbilityResolver {
         if effect.duration_any().is_some() {
             crate::ability::util::push_temporary_effect(
                 gs,
-                "yell_source",
+                crate::core::types::TemporaryEffectKind::YellSource,
                 effect.duration_any(),
                 &target,
                 "Yell from the bottom of the deck",
@@ -952,7 +952,7 @@ pub(crate) fn execute_gain_ability(
 
         util::push_temporary_effect(
             gs,
-            &format!("gain_ability:{}", ability_text),
+            crate::core::types::TemporaryEffectKind::GainAbility,
             duration,
             target,
             &format!("Gained ability: {}", ability_text),

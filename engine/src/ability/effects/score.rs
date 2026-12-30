@@ -438,7 +438,7 @@ impl AbilityResolver {
         };
         util::push_temporary_effect(
             gs,
-            &format!("modify_score_{}", operation.as_str()),
+            crate::core::types::TemporaryEffectKind::ModifyScore(operation),
             duration.as_deref(),
             &target,
             &format!(
@@ -642,7 +642,7 @@ impl AbilityResolver {
         });
         util::push_temporary_effect(
             gs,
-            &format!("modify_score_{}", operation.as_str()),
+            crate::core::types::TemporaryEffectKind::ModifyScore(operation),
             duration.as_deref(),
             &target,
             &format!("Modify live_total by {} (clamped delta {})", effective_value, clamped_delta),

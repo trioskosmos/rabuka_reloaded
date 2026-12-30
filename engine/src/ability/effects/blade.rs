@@ -119,7 +119,7 @@ impl AbilityResolver {
             let ed = crate::core::types::EffectData::SetBladeCount { card_id };
             util::push_temporary_effect(
                 gs,
-                &format!("set_blade_type:{}", blade_type.unwrap_or("")),
+                crate::core::types::TemporaryEffectKind::SetBladeType,
                 duration,
                 &pid,
                 &format!(
@@ -177,7 +177,7 @@ impl AbilityResolver {
         if duration.is_some() {
             util::push_temporary_effect(
                 gs,
-                "grant_blade_heart",
+                crate::core::types::TemporaryEffectKind::GrantBladeHeart,
                 duration,
                 &owner_id,
                 "Grant orange blade heart (b_heart08) to qualifying yell-revealed members",
@@ -261,7 +261,7 @@ impl AbilityResolver {
             if effect.duration_any().is_some() {
                 util::push_temporary_effect(
                     gs,
-                    "set_blade_count",
+                    crate::core::types::TemporaryEffectKind::SetBladeCount,
                     effect.duration_any(),
                     target,
                     &format!("set blade count to {} for card {}", value, card_id),

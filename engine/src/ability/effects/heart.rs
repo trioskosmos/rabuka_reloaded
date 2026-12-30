@@ -225,7 +225,7 @@ impl AbilityResolver {
             let ed = crate::core::types::EffectData::SetBladeCount { card_id };
             util::push_temporary_effect(
                 gs,
-                "set_heart_type",
+                crate::core::types::TemporaryEffectKind::SetHeartType,
                 duration,
                 "self",
                 &format!("Set heart type to {} for card {}", ht, card_id),
@@ -303,7 +303,7 @@ impl AbilityResolver {
         };
         util::push_temporary_effect(
             gs,
-            "set_heart_type",
+            crate::core::types::TemporaryEffectKind::SetHeartType,
             duration,
             "self",
             &format!("Copy hearts from card {} onto card {}", source, member_card),
@@ -456,7 +456,7 @@ impl AbilityResolver {
         if !items.is_empty() {
             util::push_temporary_effect(
                 gs,
-                "gain_heart",
+                crate::core::types::TemporaryEffectKind::GainHeart,
                 effect.duration_any(),
                 "self",
                 &format!("Recolour {:?} hearts to {:?} until live end", sources, dest),
