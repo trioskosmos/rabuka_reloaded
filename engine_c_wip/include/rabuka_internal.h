@@ -339,6 +339,11 @@ const char *rb_phase_display(RbPhase phase);
      generated ZoneId::from_str / to_str tables are declared in rabuka.h. */
 int rb_zone_matches_source(RbCoreZone zone, const char *source);
 
+/* Engine-wide condition/legacy zone decoder: generated ZoneId table plus the
+   few legacy spellings outside ZoneId::from_str, normalised onto RbCoreZone.
+   Returns -1 for NULL / unrecognised strings. Defined in ability/condition.c. */
+int rb_cond_zone_from_str(const char *loc);
+
 /* ── modifiers.rs: record_card_appearance source conversion ──
      RbCoreZone -> the movement-side RbZone used by rb_record_card_appearance,
      the inverse of the table rb_get_card_appearance_source is read through.

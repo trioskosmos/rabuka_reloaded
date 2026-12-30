@@ -48,13 +48,6 @@ typedef enum {
 } RbCondOpKind;
 int rb_cond_op_kind(const char *op);
 
-/* Condition-side zone decoder. Returns the ONE canonical RbCoreZone
-   vocabulary (rabuka.h, mirroring Rust core/types.rs:837 ZoneId), or -1 for
-   NULL / unrecognised strings. The legacy condition spellings outside Rust's
-   ZoneId table are normalised once in rb_cond_zone_from_str, so no evaluator
-   carries a second zone enum. */
-int rb_cond_zone_from_str(const char *loc);
-
 typedef enum {
     RB_CPOS_NONE = 0,         /* NULL */
     RB_CPOS_CENTER,

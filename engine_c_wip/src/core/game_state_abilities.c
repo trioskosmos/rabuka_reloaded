@@ -499,18 +499,19 @@ const AbilityEffect *rb_resolve_constant_ability(const GameState *g, int card_id
 
 /* ── Zone helpers ───────────────────────────────────────────────────── */
 
-static int zone_eq(const char *a, const char *b) {
+/* Mirror Rust's cannot_place destination match in
+   core/game_state/abilities/mod.rs:21-35 and ability/util/utility.rs:283-296:
+   ZoneId::from_str on BOTH sides plus the LiveCardZone <-> SuccessLiveZone
+   equivalence. One shared zone decoder replaces the hand-written strcmp alias
+   chain; non-zone strings keep exact equality as a C-only legacy fallback. */
+static int cannot_place_zone_eq(const char *a, const char *b) {
     if (!a || !b) return 0;
-    int a_live = (!strcmp(a, "live") || !strcmp(a, "live_card_zone"));
-    int b_live = (!strcmp(b, "live") || !strcmp(b, "live_card_zone"));
-    int a_succ = (!strcmp(a, "success") || !strcmp(a, "success_live_zone") ||
-                  !strcmp(a, "success_live_card_zone"));
-    int b_succ = (!strcmp(b, "success") || !strcmp(b, "success_live_zone") ||
-                  !strcmp(b, "success_live_card_zone"));
-    if (a_live && b_live) return 1;
-    if (a_succ && b_succ) return 1;
-    if (a_live && b_succ) return 1;
-    if (a_succ && b_live) return 1;
+    int za = rb_cond_zone_from_str(a);
+    int zb = rb_cond_zone_from_str(b);
+    if (za >= 0 && zb >= 0)
+        return za == zb ||
+               (za == RB_CORE_ZONE_LIVE_CARD_ZONE && zb == RB_CORE_ZONE_SUCCESS_LIVE_ZONE) ||
+               (za == RB_CORE_ZONE_SUCCESS_LIVE_ZONE && zb == RB_CORE_ZONE_LIVE_CARD_ZONE);
     return !strcmp(a, b);
 }
 
@@ -519,7 +520,7 @@ static int prohibition_blocks_zone(const char *p, const char *zone) {
     size_t plen = strlen(prefix);
     if (strncmp(p, prefix, plen) != 0) return 0;
     const char *block = p + plen;
-    return zone_eq(block, zone);
+    return cannot_place_zone_eq(block, zone);
 }
 
 /* ── Can-place check ────────────────────────────────────────────────── */
@@ -541,7 +542,7 @@ int rb_can_place_card_in_zone(const GameState *g, int cid, const char *zone) {
             const char *dest = rb_effect_dest_str(e);
             { const char *rb_xv = RBE_ANY_STR_2(e, destination, restricted_destination); if (RBE_ANY_HAS_2(e, destination, restricted_destination)) dest = rb_xv; }
             if (rb_effect_action_type(e) == RB_ACTION_RESTRICTION && rtype && !strcmp(rtype, "cannot_place") &&
-                dest && zone_eq(dest, zone)) {
+                dest && cannot_place_zone_eq(dest, zone)) {
                 if (rb_ability_debug_enabled())
                     fprintf(stderr, "[CAN_PLACE] cid=%d zone=%s result=0 reason=cannot_place\n",
                             cid, zone ? zone : "-");
