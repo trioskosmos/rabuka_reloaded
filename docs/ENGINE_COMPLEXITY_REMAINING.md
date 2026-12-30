@@ -126,6 +126,11 @@ The `state_effects` suite pushes past the old caps (temp effects 48, gained
 slots 12, recolour conversions 6, use ledger 40, need-heart union 160,
 replacement effects 20) and asserts `rb_game_destroy` frees/zeroes them.
 
+**Landed (2026-12-30):** `tools/gen_wire_schema.py` generates the 7 closed-set
+`*_from_str` tables (179 wire names) from the Rust wire vocabularies into
+`include/rb_wire_schema_gen.h`; `enums.c` dropped all 164 hand-transcribed
+`strcmp` arms and `regen-check` verifies the generated header.
+
 **Outstanding schema work:**
 
 - Move `energy.rs` under-member→energy / empty_area special-case shapes to

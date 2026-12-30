@@ -175,6 +175,14 @@ Ranked clusters (see `DIVERGENCE_BURNDOWN_PLAN.md`):
 
 ### P4 — Parser-owned typed schema (Stage 1/2 #4/#7)
 
+- **Wave 3.1 (2026-12-30, `afca8976`):** `tools/gen_wire_schema.py` now derives
+  the 7 closed-set `*_from_str` tables (179 wire names: TargetPlayer, Operator,
+  ZoneId, ActionType, SelectTargetKind, EffectCardType) directly from the Rust
+  wire vocabularies into `include/rb_wire_schema_gen.h`; `enums.c` lost all 164
+  hand-transcribed `strcmp` arms (−203 lines), and `make regen-check` runs
+  `--verify` so Rust variant/alias drift fails the gate. C-only legacy aliases
+  are an explicit list in the generator. Next: convert the ~530 zone-family
+  `strcmp` sites onto generated `rb_core_zone_is` / interned tokens.
 - Move `energy.rs` under-member→energy / empty_area special-case shapes to
   canonical parser output.
 - Decide legitimate use of legacy trigger position scan (corpus has no position
