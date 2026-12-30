@@ -284,6 +284,50 @@ const char *rb_core_zone_to_str(int z) {
     }
 }
 
+/* rb_target_player_to_str: 4 arms derived from Rust */
+const char *rb_target_player_to_str(int tp) {
+    switch (tp) {
+    case RB_TARGET_BOTH: return "both";
+    case RB_TARGET_EITHER: return "either";
+    case RB_TARGET_OPPONENT: return "opponent";
+    case RB_TARGET_SELF: return "self";
+    default: return NULL;
+    }
+}
+
+/* rb_operator_to_str: 5 arms derived from Rust */
+const char *rb_operator_to_str(int op) {
+    switch (op) {
+    case RB_OP_EQ: return "=";
+    case RB_OP_GE: return ">=";
+    case RB_OP_GT: return ">";
+    case RB_OP_LT: return "<";
+    case RB_OP_LTE: return "<=";
+    default: return NULL;
+    }
+}
+
+/* rb_effect_card_type_as_str: 4 arms derived from Rust */
+const char *rb_effect_card_type_as_str(int ect) {
+    switch (ect) {
+    case RB_ECT_ENERGY_CARD: return "energy_card";
+    case RB_ECT_LIVE_CARD: return "live_card";
+    case RB_ECT_MEMBER_CARD: return "member_card";
+    case RB_ECT_OTHER: return "";
+    default: return NULL;
+    }
+}
+
+/* rb_effect_state_as_str: 3 arms derived from Rust */
+const char *rb_effect_state_as_str(int es) {
+    switch (es) {
+    case RB_ES_ACTIVE: return "active";
+    case RB_ES_OTHER: return "";
+    case RB_ES_WAIT: return "wait";
+    default: return NULL;
+    }
+}
+
 /* rb_action_type_to_str: 72 canonical ActionType::to_str names (plus C-only extras) */
 const char *rb_action_type_to_str(int at) {
     switch (at) {

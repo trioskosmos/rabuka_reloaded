@@ -8,34 +8,12 @@
  *  ActionType, ConditionType, SelectTargetKind, EffectCardType,
  *  EffectState, plus their wire-string helpers.
  *
- *  ActionType wire decode/encode (`rb_action_type_from_str` /
- *  `rb_action_type_to_str`) is generated from Rust's single `wire_tables!`
- *  list into rb_wire_schema_gen.h; `make regen-check` fails on drift. The
- *  human-facing `rb_action_type_label` switch below stays hand-written.
+ *  Every closed-set wire decoder AND encoder (`*_from_str`, `*_to_str`,
+ *  `*_as_str`) is generated from the Rust vocabularies into
+ *  rb_wire_schema_gen.h; `make regen-check` fails on drift. Only the
+ *  human-facing `rb_action_type_label` switch below stays hand-written
+ *  (Rust's phrasing is intentionally irregular).
  * ==================================================================== */
-
-/* ── TargetPlayer helpers (from_str generated in rb_wire_schema_gen.h) ── */
-const char *rb_target_player_to_str(int tp) {
-    switch (tp) {
-        case RB_TARGET_SELF:      return "self";
-        case RB_TARGET_OPPONENT:  return "opponent";
-        case RB_TARGET_BOTH:      return "both";
-        case RB_TARGET_EITHER:    return "either";
-        default:                  return NULL;
-    }
-}
-
-/* ── Operator helpers (core/card/condition.rs:267-302; from_str generated) ── */
-const char *rb_operator_to_str(int op) {
-    switch (op) {
-        case RB_OP_GE:  return ">=";
-        case RB_OP_LTE: return "<=";
-        case RB_OP_GT:  return ">";
-        case RB_OP_LT:  return "<";
-        case RB_OP_EQ:  return "=";
-        default:        return NULL;
-    }
-}
 
 /* ── ZoneId helpers (core/types.rs:810-953; from_str generated) ── */
 int rb_core_zone_from_source_str(const char *s) {
@@ -164,36 +142,10 @@ const char *rb_action_type_label(int at) {
  */
 /* rb_select_target_kind_from_str is generated in rb_wire_schema_gen.h. */
 
-/* ── EffectCardType helpers ── */
-/* The three known values are the card types of 2.2.2 -- member_card /
- * live_card / energy_card (メンバー / ライブ / エネルギー). RB_ECT_OTHER is
- * the catch-all for any other spelling, which names no card type.
- */
-/* rb_effect_card_type_from_str is generated in rb_wire_schema_gen.h. */
-
-const char *rb_effect_card_type_as_str(int ect) {
-    switch (ect) {
-        case RB_ECT_MEMBER_CARD: return "member_card";
-        case RB_ECT_LIVE_CARD:   return "live_card";
-        case RB_ECT_ENERGY_CARD: return "energy_card";
-        case RB_ECT_OTHER:       return "";
-        default:                 return NULL;
-    }
-}
-
-/* ── EffectState helpers ── */
-/* "active" and "wait" are the two 向きを表す状態 of 4.3.2: アクティブ状態
- * (4.3.2.1) and ウェイト状態 (4.3.2.2). RB_ES_OTHER is the catch-all for
- * spellings that name neither.
- */
-const char *rb_effect_state_as_str(int es) {
-    switch (es) {
-        case RB_ES_ACTIVE: return "active";
-        case RB_ES_WAIT:   return "wait";
-        case RB_ES_OTHER:  return "";
-        default:           return NULL;
-    }
-}
+/* EffectCardType (2.2.2: member_card / live_card / energy_card) and EffectState
+ * (4.3.2: active / wait) wire decoders and encoders are generated in
+ * rb_wire_schema_gen.h. RB_ECT_OTHER / RB_ES_OTHER encode as "" (C's compact
+ * enums carry no Rust Other(ArcStr) payload). */
 
 /* ── ZoneId helpers (RbCoreZone enum declared in rabuka.h) ── */
 /* ZoneId is the single zone vocabulary used by card text and engine state.
