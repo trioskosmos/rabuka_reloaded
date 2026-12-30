@@ -232,21 +232,33 @@ int rb_queue_debut_remaining(GameState *g, int pl, int card_id, int first_idx,
    starts false and is set only at resolution time (record_ability_use). */
 
 /* Per-scan (card_id, ability_idx) dedupe set (Rust HashSet scoped to one
-   seat's one scan). */
-#define RB_TRIGGER_SEEN_MAX 64
+   seat's one scan). Owned growable vector: no corpus-measured fixed cap. */
 typedef struct { int card_id; int ability_idx; } RbTriggerSeen;
+typedef struct { RbTriggerSeen *v; int n; int cap; } RbTriggerSeenSet;
 
 /* Returns 1 when the pair was NOT already present (and records it), 0 when it
    was a duplicate. Mirrors `seen.insert(pair)` — 0 means "already there". */
-static int rb_trigger_seen_add(RbTriggerSeen *seen, int *n, int card_id, int ability_idx) {
-    if (!seen || !n) return 1;
-    for (int i = 0; i < *n; i++)
-        if (seen[i].card_id == card_id && seen[i].ability_idx == ability_idx) return 0;
-    if (*n >= RB_TRIGGER_SEEN_MAX) return 0;
-    seen[*n].card_id = card_id;
-    seen[*n].ability_idx = ability_idx;
-    (*n)++;
+static int rb_trigger_seen_add(RbTriggerSeenSet *s, int card_id, int ability_idx) {
+    if (!s) return 1;
+    for (int i = 0; i < s->n; i++)
+        if (s->v[i].card_id == card_id && s->v[i].ability_idx == ability_idx) return 0;
+    if (s->n == s->cap) {
+        int cap = s->cap ? s->cap * 2 : 16;
+        RbTriggerSeen *nv = (RbTriggerSeen *)realloc(s->v, (size_t)cap * sizeof(*nv));
+        if (!nv) return 0;
+        s->v = nv;
+        s->cap = cap;
+    }
+    s->v[s->n].card_id = card_id;
+    s->v[s->n].ability_idx = ability_idx;
+    s->n++;
     return 1;
+}
+static void rb_trigger_seen_free(RbTriggerSeenSet *s) {
+    free(s->v);
+    s->v = NULL;
+    s->n = 0;
+    s->cap = 0;
 }
 
 
@@ -443,8 +455,7 @@ int rb_trigger_live_start(GameState *g, int pl) {
        its ライブ開始時 twice -- a printed +1 became 2, a +2 became 4.
        `seen.insert` happens only when the trigger actually matches, so the set
        records FIRED pairs, not visited cards, exactly as in Rust. */
-    RbTriggerSeen seen[RB_TRIGGER_SEEN_MAX];
-    int n_seen = 0;
+    RbTriggerSeenSet seen = {0};
     /* Live cards in the live-card zone — mirrors Rust's scan of
        player.live_card_zone.cards before the stage scan. Many LiveStart
        autos (e.g. sd1-022) live on the live card, not on a stage member. */
@@ -466,7 +477,7 @@ int rb_trigger_live_start(GameState *g, int pl) {
                needle. */
             if (rb_ability_has_trigger(ab, RB_TK_LIVE_START) &&
                 !rb_ability_is_invalidated(g, cid, "ライブ開始時")) {
-                if (rb_trigger_seen_add(seen, &n_seen, cid, ai) &&
+                if (rb_trigger_seen_add(&seen, cid, ai) &&
                     !rb_use_limit_reached(&g->queue, cid, ai, ab->use_limit<0?99:ab->use_limit, g->turn)) {
                      /* MEASURE, THEN PRINT. The push is above the fprintf, not
                         below it. It used to be below: the line printed a literal
@@ -537,7 +548,7 @@ int rb_trigger_live_start(GameState *g, int pl) {
             int pos_ok = rb_check_effect_position(effect_activation_position_any(ab->effect), s);
             if (pos_ok && rb_ability_has_trigger(ab, RB_TK_LIVE_START) &&
                !rb_ability_is_invalidated(g, cid, "ライブ開始時")){
-                if(rb_trigger_seen_add(seen, &n_seen, cid, i) &&
+                if(rb_trigger_seen_add(&seen, cid, i) &&
                    !rb_use_limit_reached(&g->queue, cid, i, ab->use_limit<0?99:ab->use_limit,g->turn)){
                     /* MEASURE, THEN PRINT -- second site, same defect as the
                        live-card loop above. The push is above the fprintf so
@@ -626,6 +637,7 @@ int rb_trigger_live_start(GameState *g, int pl) {
  * `queued` is still returned unchanged: it counts what the scan produced, which
  * is what bot/v8_live.rs:1507-1508 measures and what the [LIVE_START_SCAN]
  * queued= field prints. */
+    rb_trigger_seen_free(&seen);
     return queued;
 }
 
@@ -900,15 +912,11 @@ int rb_trigger_live_success(GameState *g, int pl) {
                 g->p[pl].live.n);
 
     const RbPlayer *P = &g->p[pl];
+    RbTriggerSeenSet seen = {0};
 #ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_ARRAY(RbTriggerSeen, seen, RB_TRIGGER_SEEN_MAX);
     RB_TIGHT_HEAP_ARRAY(RbLssPending, pending, RBLSS_PENDING_MAX);
-    if (!seen || !pending) return 0;
+    if (!pending) { rb_trigger_seen_free(&seen); return 0; }
 #else
-    RbTriggerSeen seen[RB_TRIGGER_SEEN_MAX];
-#endif
-    int n_seen = 0;
-#ifndef RB_PROFILE_TIGHT
     RbLssPending pending[RBLSS_PENDING_MAX];
 #endif
     int n_pending = 0;
@@ -933,7 +941,7 @@ int rb_trigger_live_success(GameState *g, int pl) {
                     continue;
                 }
                 if (rb_ability_has_trigger(ab, RB_TK_LIVE_SUCCESS) &&
-                    rb_trigger_seen_add(seen, &n_seen, cid, a) &&
+                    rb_trigger_seen_add(&seen, cid, a) &&
                     n_pending < RBLSS_PENDING_MAX) {
                     pending[n_pending].card_id = cid;
                     pending[n_pending].ability_idx = a;
@@ -961,7 +969,7 @@ int rb_trigger_live_success(GameState *g, int pl) {
                     continue;
                 int ability_idx = RB_GAINED_ABILITY_INDEX_BASE + gi;
                 if (rb_ability_has_trigger(gab, RB_TK_LIVE_SUCCESS) &&
-                    rb_trigger_seen_add(seen, &n_seen, cid, ability_idx) &&
+                    rb_trigger_seen_add(&seen, cid, ability_idx) &&
                     n_pending < RBLSS_PENDING_MAX) {
                     pending[n_pending].card_id = cid;
                     pending[n_pending].ability_idx = ability_idx;
@@ -1005,6 +1013,7 @@ if (rb_push_owned_entry(g, pl, cid, idx, RB_TSTR_LIVE_SUCCESS, NULL, 0)) queued+
         if (key == g->just_completed_ability_key || reached) continue;
         if (rb_push_owned_entry(g, pl, cid, idx, RB_TSTR_LIVE_SUCCESS, NULL, 0)) queued++;
     }
+    rb_trigger_seen_free(&seen);
     return queued;
 }
 
