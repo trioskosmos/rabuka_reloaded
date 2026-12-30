@@ -24,7 +24,7 @@ use crate::ability::queue::AbilityQueue;
 use crate::card::{CardDatabase, CardId};
 use crate::core::constants::CountCast;
 use crate::core::game_modifiers::GameModifiers;
-use crate::player::{Player, PlayerId};
+use crate::player::{Player, PlayerId, Seat};
 pub use self::state_changes::RecordedState;
 use crate::zones::{MemberArea, ResolutionZone};
 use crate::Arc;
@@ -714,12 +714,7 @@ impl GameState {
             // target (DC wasm, 3DS, GBA) share the same contract without
             // per-platform re-routing.
             if let Some(cpid) = self.get_pending_choice_player_id() {
-                let norm = match cpid.as_str() {
-                    "player1" => "p1",
-                    "player2" => "p2",
-                    other => other,
-                };
-                return norm == pid_str();
+                return Seat::normalize_wire_id(cpid.as_str()) == pid_str();
             }
             // Fallback when the queue entry hasn't been stamped yet (older
             // abilities / tests that construct Choice directly). Prefer the
@@ -741,12 +736,7 @@ impl GameState {
                     | Choice::SelectCard {
                         picker: Some(cpid), ..
                     } => {
-                        let norm = match cpid.as_str() {
-                            "player1" => "p1",
-                            "player2" => "p2",
-                            other => other,
-                        };
-                        return norm == pid_str();
+                        return Seat::normalize_wire_id(cpid.as_str()) == pid_str();
                     }
                     _ => {}
                 }
@@ -1163,15 +1153,9 @@ impl GameState {
     /// the fail-closed replacement for the old `else { 1 }` default:
     /// unknown ids no longer silently read as seat 1.
     pub fn try_seat_index_by_id(&self, player_id: &str) -> Option<u8> {
-        if player_id == self.player1.id
-            || player_id == "p1"
-            || player_id.eq_ignore_ascii_case("player1")
-        {
+        if player_id == self.player1.id || Seat::from_label(player_id) == Some(Seat::P1) {
             Some(0)
-        } else if player_id == self.player2.id
-            || player_id == "p2"
-            || player_id.eq_ignore_ascii_case("player2")
-        {
+        } else if player_id == self.player2.id || Seat::from_label(player_id) == Some(Seat::P2) {
             Some(1)
         } else {
             None

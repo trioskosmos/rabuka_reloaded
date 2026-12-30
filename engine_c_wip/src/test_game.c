@@ -1459,10 +1459,7 @@ const char *test_seat_id(int pl){
 /* Map a queue-entry player token onto a seat index. Returns -1 for NULL, "" and
    anything unrecognised, so "unstamped" and "seat 0" are never confused. */
 static int seat_of_token(const char *tok){
-    if(!tok) return -1;
-    if(!strcmp(tok,"p1")||!strcmp(tok,"player1")) return 0;
-    if(!strcmp(tok,"p2")||!strcmp(tok,"player2")) return 1;
-    return -1;
+    return rb_seat_from_label(tok);
 }
 int test_queue_n_entries(TestGame *tg){ return tg ? tg->state.queue.n_entries : 0; }
 int test_queue_entry_seat(TestGame *tg, int idx){

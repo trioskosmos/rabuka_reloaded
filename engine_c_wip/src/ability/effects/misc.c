@@ -1978,7 +1978,7 @@ static int h_choose_target_player(GameState *g, int actor, const AbilityEffect *
 static int h_play_baton_touch(GameState *g, int actor, const AbilityEffect *e){
     int count = e->count>=1 ? e->count : 1;
     int who = actor;
-    if(e->target && (!strcmp(e->target,"opponent")||!strcmp(e->target,"p2"))) who=actor^1;
+    if(e->target && (!strcmp(e->target,"opponent")||rb_seat_from_label(e->target)==1)) who=actor^1;
 
     int bt_count = (who==0) ? g->baton_touch_count_p1 : g->baton_touch_count_p2;
     if(bt_count > 0) return 1;
@@ -2969,7 +2969,7 @@ int rb_effect_pay_cost_all_discard(GameState *g, int actor, const AbilityEffect 
      * table (and the same table entry, misc.c:2301, that routes the named
      * effect here). `e &&` costs one compare and reproduces Rust's
      * `unwrap_or("self")` exactly: with no cost the actor's own hand goes. */
-    if(e && e->target && (!strcmp(e->target,"opponent")||!strcmp(e->target,"p2")))
+    if(e && e->target && (!strcmp(e->target,"opponent")||rb_seat_from_label(e->target)==1))
         who = actor^1;
     /* handlers.rs:1691-1694 --
      *     let source = cost.as_ref().and_then(|c| c.source_str()).unwrap_or("hand");
@@ -3018,7 +3018,7 @@ int rb_effect_pay_cost_all_discard(GameState *g, int actor, const AbilityEffect 
 void rb_effect_gain_surplus_heart(GameState *g, int actor, const AbilityEffect *e){
     if(!g||!e) return;
     int pl = actor;
-    if(e->target && (!strcmp(e->target,"opponent")||!strcmp(e->target,"p2")))
+    if(e->target && (!strcmp(e->target,"opponent")||rb_seat_from_label(e->target)==1))
         pl = actor^1;
     const char *sign = rbe_sign_str(e);
     int is_all = rbe_all_bool(e);
@@ -3478,9 +3478,8 @@ static void both_variant_into(const AbilityEffect *e, const char *target, Abilit
 static int both_master(const GameState *g, int actor){
     int cur = g->queue.cur;
     if(cur >= 0 && cur < g->queue.n_entries){
-        const char *pid = g->queue.entries[cur].player_id;
-        if(pid && !strcmp(pid,"p1")) return 0;
-        if(pid && !strcmp(pid,"p2")) return 1;
+        int seat = rb_seat_from_label(g->queue.entries[cur].player_id);
+        if (seat >= 0) return seat;
     }
     return actor;
 }

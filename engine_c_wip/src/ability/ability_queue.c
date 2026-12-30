@@ -2158,11 +2158,7 @@ int rb_drain_ability_queue(GameState *g) {
            tests available_for(player).len() >= 2 before resolving). Without
            this the drain resolved tied entries silently in queue order. */
         {
-            int seat = -1;
-            if (e->player_id[0]) {
-                if (!strcmp(e->player_id, "p1") || !strcmp(e->player_id, "player1")) seat = 0;
-                else if (!strcmp(e->player_id, "p2") || !strcmp(e->player_id, "player2")) seat = 1;
-            }
+            int seat = e->player_id[0] ? rb_seat_from_label(e->player_id) : -1;
             if (seat >= 0 && rb_queue_try_auto_order_prompt(g, seat)) {
                 break;
             }

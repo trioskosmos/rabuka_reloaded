@@ -963,12 +963,10 @@ const char *rb_constant_per_unit_zone(const AbilityEffect *e) {
 /* Mirror util.rs::target_player_index — returns -1 when unresolvable. */
 int rb_target_player_index(const char *target, const char *master) {
     if (!target) return -1;
-    int master_p2 = master && (!strcmp(master, "player2") || !strcmp(master, "p2"));
+    int master_p2 = rb_seat_from_label(master) == 1;
     if (!strcmp(target, "self"))     return master_p2 ? 1 : 0;
     if (!strcmp(target, "opponent")) return master_p2 ? 0 : 1;
-    if (str_ieq(target, "player1") || !strcmp(target, "p1")) return 0;
-    if (str_ieq(target, "player2") || !strcmp(target, "p2")) return 1;
-    return -1;
+    return rb_seat_from_label(target);
 }
 
 /* Mirror util.rs::parse_duration. */

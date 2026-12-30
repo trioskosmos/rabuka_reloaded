@@ -994,9 +994,7 @@ int rb_get_pending_choice_player_id(const GameState *g) {
                     (int)g->queue.state, g->queue.cur, g->queue.n_entries, pid,
                     rb_cstr(g->queue.pending.picker));
         if (pid[0]) {
-            if (!strcmp(pid, "p1") || !strcmp(pid, "player1")) return 0;  // mod.rs:506-511
-            if (!strcmp(pid, "p2") || !strcmp(pid, "player2")) return 1;
-            return -1;
+            return rb_seat_from_label(pid);  // mod.rs:506-511 via Seat::from_label
         }
     }
     /* No current entry (or no stamp on it). mod.rs:378-383 reads Choice.picker

@@ -220,10 +220,8 @@ pub fn trace_direct_trigger_enter(
     if !active {
         return;
     }
-    let seat = match player_id {
-        "p2" | "player2" => 1i32,
-        _ => 0i32,
-    };
+    let seat = crate::core::player::Seat::from_label(player_id)
+        .map_or(0i32, |s| s.index() as i32);
     let mut moved_s = String::new();
     if moved.is_empty() {
         moved_s.push('-');

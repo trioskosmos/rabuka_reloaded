@@ -134,9 +134,7 @@ static const char *gsc_player_id(int seat) { return seat == 0 ? "p1" : "p2"; }
    untouched. */
 static int gsc_id_is(int seat, const char *id) {
     if (!id) return 0;
-    if (!strcmp(id, "player1")) id = "p1";
-    else if (!strcmp(id, "player2")) id = "p2";
-    return strcmp(id, gsc_player_id(seat)) == 0;
+    return strcmp(rb_seat_normalize_wire_id(id), gsc_player_id(seat)) == 0;
 }
 
 /* ── first / second attacker ───────────────────────────────────────────────
@@ -256,8 +254,7 @@ int rb_gsc_can_player_act(const GameState *g, int player_id) {
                    name the seat exactly as Rust's dummy-entry arm does
                    (choice.rs:99: the owner of a choice raised outside the
                    queue is the active player). */
-                if (cpid && (!strcmp(cpid, "p1") || !strcmp(cpid, "p2") ||
-                             !strcmp(cpid, "player1") || !strcmp(cpid, "player2")))
+                if (cpid && rb_seat_from_label(cpid) >= 0)
                     return gsc_id_is(player_id, cpid);
             }
         }
@@ -429,8 +426,8 @@ int rb_state_change_cause_player(const GameState *g) {
     }
     if (g->queue.cur >= 0 && g->queue.cur < RB_QUEUE_DEPTH) {
         const RbQueueEntry *e = &g->queue.entries[g->queue.cur];
-        if (!strcmp(e->player_id, "player1")) return 0;
-        if (!strcmp(e->player_id, "player2")) return 1;
+        int seat = rb_seat_from_label(e->player_id);
+        if (seat >= 0) return seat;
     }
     return -1;
 }

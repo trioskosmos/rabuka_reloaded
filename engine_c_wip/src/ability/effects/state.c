@@ -83,9 +83,7 @@ static int s_ability_controller_pl(const GameState *g) {
         return rb_owner_of_card(g, g->activating_card);
     const char *pid = g->queue.entries[cur].player_id;
     if (!pid || !*pid) return -1;
-    if (!strcmp(pid, "p1") || !strcmp(pid, "player1")) return 0;
-    if (!strcmp(pid, "p2") || !strcmp(pid, "player2")) return 1;
-    return -1;
+    return rb_seat_from_label(pid);
 }
 
 /* Forward declarations of static helpers defined later in this file */
@@ -944,7 +942,7 @@ void rb_effect_energy_placement(GameState *g, int actor, AbilityEffect *e){
     if(!st)
         { const char *rb_xv = rbe_state_str(e); if (rb_xv) { st=rb_xv; } }
     int who = actor;
-    if(e->target && (!strcmp(e->target,"opponent")||!strcmp(e->target,"p2"))) who = actor ^ 1;
+    if(e->target && (!strcmp(e->target,"opponent")||rb_seat_from_label(e->target)==1)) who = actor ^ 1;
     RbPlayer *P = &g->p[who];
     int n = e->count > 0 ? e->count : 1;
     int active = (st && (!strcmp(st,"active") || !strcmp(st,"アクティブ")));
@@ -2429,7 +2427,7 @@ void rb_effect_rotation(GameState *g, int actor, AbilityEffect *e){
    ═══════════════════════════════════════════════════════════════════════════ */
 
 static int s_who(const char *target, int actor){
-    if(target && (!strcmp(target,"opponent")||!strcmp(target,"p2"))) return actor ^ 1;
+    if(target && (!strcmp(target,"opponent")||rb_seat_from_label(target)==1)) return actor ^ 1;
     return actor;
 }
 

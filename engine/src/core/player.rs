@@ -49,6 +49,37 @@ impl Seat {
             Seat::P2 => "p2",
         }
     }
+
+    /// The ONE seat-label decoder for wire and ability strings: exact `"p1"`/`"p2"`
+    /// or ASCII-case-insensitive `"player1"`/`"player2"`. Everything else —
+    /// relative target words, custom `PlayerId`s, empty sentinels — yields `None`
+    /// so callers fail closed instead of defaulting to a seat.
+    ///
+    /// C mirrors this rule through the generated `rb_seat_from_label` in
+    /// `engine_c_wip/include/rb_wire_schema_gen.h`.
+    pub fn from_label(s: &str) -> Option<Seat> {
+        if s == "p1" || s.eq_ignore_ascii_case("player1") {
+            Some(Seat::P1)
+        } else if s == "p2" || s.eq_ignore_ascii_case("player2") {
+            Some(Seat::P2)
+        } else {
+            None
+        }
+    }
+
+    /// Exact wire-id normalisation of `"player1"`/`"player2"` -> `"p1"`/`"p2"`,
+    /// passing every other string (including `""`) through untouched. Deliberately
+    /// narrower than [`Seat::from_label`]: queue/choice JSON normalisation keeps
+    /// unknown ids byte-for-byte, while seat resolution accepts ASCII case folds.
+    ///
+    /// C mirrors this through the generated `rb_seat_normalize_wire_id`.
+    pub fn normalize_wire_id(s: &str) -> &str {
+        match s {
+            "player1" => Seat::P1.as_str(),
+            "player2" => Seat::P2.as_str(),
+            _ => s,
+        }
+    }
 }
 
 /// A player id — in practice always "p1" or "p2", i.e. two bytes.

@@ -75,7 +75,7 @@ impl GameState {
                 // and resolve against the owning entry, so they identify
                 // nobody.
                 if let Some(c) = self.get_pending_choice() {
-                    let absolute = |s: &str| matches!(s, "p1" | "p2" | "player1" | "player2");
+                    let absolute = |s: &str| crate::player::Seat::from_label(s).is_some();
                     let named = match c {
                         crate::ability::types::Choice::SelectCard {
                             picker,
@@ -346,11 +346,7 @@ impl GameState {
             // This is also what gives the Rule 12.1 loop offer a player field
             // at all - `to_frontend_json` has none for its `SelectTarget`.
             if let Some(owner) = self.get_pending_choice_player_id() {
-                let normalized = match owner.as_str() {
-                    "player1" => "p1",
-                    "player2" => "p2",
-                    other => other,
-                };
+                let normalized = crate::player::Seat::normalize_wire_id(owner.as_str());
                 obj.insert(
                     "choice_player_id".into(),
                     serde_json::Value::String(normalized.to_string()),

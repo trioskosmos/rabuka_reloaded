@@ -21,11 +21,7 @@ impl GameState {
     /// the stack. `max_auto_recursion` caps the depth as a last-resort safety
     /// net; well-formed games resolve in a handful of levels.
     fn process_player_abilities_depth(&mut self, raw_player_id: &str) {
-        let player_id = match raw_player_id {
-            "player1" => "p1",
-            "player2" => "p2",
-            other => other,
-        };
+        let player_id = crate::player::Seat::normalize_wire_id(raw_player_id);
         // §4.14: the guard's key space is the abilities
         // in one drain pass — a handful — so a SmallVec
         // with a linear scan beats a HashMap (and its
@@ -290,11 +286,7 @@ impl GameState {
         crate::core::runtime_flags::trace_direct_process_enter(self, raw_player_id);
         // A fresh settle is a fresh runaway-loop budget. See `process_current_ability`.
         self.pca_calls_in_chain = 0;
-        let active_player_id = match raw_player_id {
-            "player1" => "p1",
-            "player2" => "p2",
-            other => other,
-        };
+        let active_player_id = crate::player::Seat::normalize_wire_id(raw_player_id);
         log::trace!("[QUEUE_SCAN] raw={} active={} queue_len_before={}", raw_player_id, active_player_id, self.ability_queue.len());
         // Rule 9.5.3.2: Active player resolves ALL their standby abilities first
         // (one at a time, back to rule processing between each)

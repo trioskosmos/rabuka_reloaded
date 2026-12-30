@@ -109,7 +109,7 @@ void rb_add_yell_count_modifier(GameState *g, uint8_t player_slot, int32_t delta
    modify_yell_count deltas registered above are summed here on read. */
 uint8_t rb_effective_cheer_checks_required(const GameState *g, const char *player_id, uint8_t base){
     uint8_t slot = 2;
-    if(player_id && !strcmp(player_id, "p1")) slot = 1;
+    if (rb_seat_from_label(player_id) == 0) slot = 1;
     int eff_base = (g->cheer_check_base >= 0) ? g->cheer_check_base : (int)base;
     int64_t sum = 0;
     for(int i=0;i<g->n_yell_count_modifiers;i++){
@@ -131,7 +131,7 @@ int rb_perform_cheer_check(GameState *g, const char *player_id, uint8_t blade_co
     }
     g->cheer_checks_required = rb_effective_cheer_checks_required(g, player_id, blade_count);
 
-    int pl = (player_id && !strcmp(player_id, "p1")) ? 0 : 1;
+    int pl = (rb_seat_from_label(player_id) == 0) ? 0 : 1;
     RbPlayer *player = &g->p[pl];
     int from_bottom = player->yell_from_bottom;
 

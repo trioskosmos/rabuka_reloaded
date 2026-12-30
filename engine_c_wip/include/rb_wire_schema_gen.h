@@ -464,4 +464,37 @@ const char *rb_action_type_to_str(int at) {
     }
 }
 
+/* rb_seat_from_label: generated from Rust Seat::from_label (2 exact + 2 * ASCII-case-insensitive arms; every other string -> -1, never a default seat) */
+static const RbWirePair rb_wire_seat_exact[] = {
+    { "p1", 0 },
+    { "p2", 1 },
+};
+static const RbWirePair rb_wire_seat_ci[] = {
+    { "player1", 0 },
+    { "player2", 1 },
+};
+int rb_seat_from_label(const char *s) {
+    int v = rb_wire_lookup(s, rb_wire_seat_exact, 2, -1);
+    if (v >= 0 || !s) return v;
+    size_t n = strlen(s);
+    if (n >= 32) return -1;
+    char folded[32];
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)s[i];
+        folded[i] = (c >= 'A' && c <= 'Z') ? (char)(c + 32) : (char)c;
+    }
+    folded[n] = '\0';
+    return rb_wire_lookup(folded, rb_wire_seat_ci, 2, -1);
+}
+
+/* rb_seat_normalize_wire_id: generated from Rust Seat::normalize_wire_id.
+ * Exact legacy wire spellings only; every other string (including "")
+ * passes through untouched. */
+const char *rb_seat_normalize_wire_id(const char *s) {
+    if (!s) return NULL;
+    if (!strcmp(s, "player1")) return "p1";
+    if (!strcmp(s, "player2")) return "p2";
+    return s;
+}
+
 #endif /* RB_WIRE_SCHEMA_GEN_H */

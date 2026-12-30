@@ -8,7 +8,7 @@ pub mod loop_detect;
 use crate::core::constants::CountCast;
 use crate::core::game_state::GameState;
 use crate::core::types::Phase;
-use crate::player::Player;
+use crate::player::{Player, Seat};
 use smallvec::SmallVec;
 use crate::ability::enums::ZoneId;
 // `Vec`/`ToString` are in the std prelude but not the `no_std`
@@ -647,11 +647,8 @@ impl GameState {
     /// no default seat, because defaulting is exactly how an ability
     /// choice ended up offered to the wrong player.
     pub fn resolve_target_seat(&self, target: &str) -> Option<u8> {
-        if target == "p1" || target.eq_ignore_ascii_case("player1") {
-            return Some(0);
-        }
-        if target == "p2" || target.eq_ignore_ascii_case("player2") {
-            return Some(1);
+        if let Some(seat) = Seat::from_label(target) {
+            return Some(seat.index());
         }
         match target {
             "self" => self

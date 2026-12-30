@@ -569,21 +569,19 @@ fn pending_choice_features(state: &GameState) -> (Option<&'static str>, usize, b
     }
 }
 
+/// The ONE seat-label rule (`Seat::from_label`) as a seat index; used by every
+/// observation-side player-id decoder so no local `"p1" | "player1"` tables remain.
+fn seat_index(s: &str) -> Option<u8> {
+    crate::core::player::Seat::from_label(s).map(|seat| seat.index())
+}
+
 fn pending_choice_player_index(state: &GameState) -> Option<u8> {
     state
         .get_pending_choice_player_id()
-        .and_then(|id| match id.as_str() {
-            "p1" | "player1" => Some(0),
-            "p2" | "player2" => Some(1),
-            _ => None,
-        })
+        .and_then(|id| seat_index(id.as_str()))
         .or_else(|| match state.get_pending_choice() {
             Some(Choice::SelectAutoAbility { player_id, .. })
-            | Some(Choice::SelectLiveSuccess { player_id, .. }) => match player_id.as_str() {
-                "p1" | "player1" => Some(0),
-                "p2" | "player2" => Some(1),
-                _ => None,
-            },
+            | Some(Choice::SelectLiveSuccess { player_id, .. }) => seat_index(player_id.as_str()),
             Some(Choice::SelectCard {
                 target_player_id,
                 picker,
@@ -591,11 +589,7 @@ fn pending_choice_player_index(state: &GameState) -> Option<u8> {
             }) => target_player_id
                 .as_deref()
                 .or(picker.as_deref())
-                .and_then(|id| match id {
-                    "p1" | "player1" => Some(0),
-                    "p2" | "player2" => Some(1),
-                    _ => None,
-                }),
+                .and_then(seat_index),
             _ => None,
         })
 }
@@ -612,11 +606,7 @@ fn ability_trigger_index(trigger: &crate::core::types::AbilityTrigger) -> u8 {
 }
 
 fn queue_owner_index(player_id: &str) -> Option<u8> {
-    match player_id {
-        "p1" | "player1" => Some(0),
-        "p2" | "player2" => Some(1),
-        _ => None,
-    }
+    seat_index(player_id)
 }
 
 fn public_card_id(state: &GameState, card_id: Option<i16>, perspective_player: u8) -> bool {

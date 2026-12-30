@@ -367,6 +367,14 @@ int rb_cond_zone_from_str(const char *loc);
    per-unit spellings are an explicit list in tools/gen_wire_schema.py. */
 int rb_per_unit_zone_from_str(const char *per_unit_type);
 
+/* Rust-owned seat vocabulary (core/player.rs::Seat), generated into
+   rb_wire_schema_gen.h. `rb_seat_from_label` is the ONE seat-label decoder
+   (exact "p1"/"p2" + ASCII-case-insensitive "player1"/"player2", else -1);
+   `rb_seat_normalize_wire_id` is the narrower exact wire-id normaliser
+   ("player1"->"p1", "player2"->"p2", every other string untouched). */
+int rb_seat_from_label(const char *s);
+const char *rb_seat_normalize_wire_id(const char *s);
+
 /* ── modifiers.rs: record_card_appearance source conversion ──
      RbCoreZone -> the movement-side RbZone used by rb_record_card_appearance,
      the inverse of the table rb_get_card_appearance_source is read through.

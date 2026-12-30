@@ -3490,9 +3490,8 @@ int rb_move_from_revealed(GameState *g, int actor, const int *indices, int n_ind
     {
         int cur = rb_queue_current_entry(g);
         if (cur >= 0 && cur < g->queue.n_entries) {
-            const char *pid = g->queue.entries[cur].player_id;
-            if (pid && !strcmp(pid, "p2")) pl = 1;
-            else if (pid && !strcmp(pid, "p1")) pl = 0;
+            int seat = rb_seat_from_label(g->queue.entries[cur].player_id);
+            if (seat >= 0) pl = seat;
         }
     }
     int moved_ids[RB_MAX_RECENTLY_MOVED];

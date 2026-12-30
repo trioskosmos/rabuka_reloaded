@@ -1261,8 +1261,8 @@ static int rb_master_seat(const GameState *g) {
         cur = g->queue.choice_entry;
     if (cur >= 0 && cur < g->queue.n_entries) {
         const char *pid = g->queue.entries[cur].player_id;
-        if (pid && !strcmp(pid, "p1")) return 0;
-        if (pid && !strcmp(pid, "p2")) return 1;
+        int seat = rb_seat_from_label(pid);
+        if (seat >= 0) return seat;
     }
     return rb_owner_of_card(g, g->activating_card);
 }
@@ -1517,9 +1517,8 @@ void rb_reset_change_flags(GameState *g) {
 static const char *choice_seat_wire(const char *pid, char *buf, size_t n)
 {
     if (n == 0) return "";
-    if (!strcmp(pid, "player1"))      snprintf(buf, n, "p1");
-    else if (!strcmp(pid, "player2")) snprintf(buf, n, "p2");
-    else                             snprintf(buf, n, "%s", pid);
+    const char *norm = rb_seat_normalize_wire_id(pid);
+    snprintf(buf, n, "%s", norm ? norm : "");
     return buf;
 }
 
@@ -1886,10 +1885,8 @@ static void rb_build_ability_queue_entry(GameState *g, int card_id, int ability_
                 e->trigger_moved_cards.n > 0 ? e->trigger_moved_cards.v[0] : -1,
                 e->trigger_appeared_cards.n);
     if (player_id) {
-        const char *canonical = player_id;
-        if (!strcmp(player_id, "player1"))      canonical = "p1";
-        else if (!strcmp(player_id, "player2")) canonical = "p2";
-        snprintf(e->player_id, sizeof(e->player_id), "%s", canonical);
+        const char *canonical = rb_seat_normalize_wire_id(player_id);
+        snprintf(e->player_id, sizeof(e->player_id), "%s", canonical ? canonical : "");
         if (strcmp(player_id, canonical) != 0 && rb_debug_enabled("RB_TRACE_PENDING"))
             fprintf(stderr, "[QUEUE_PID_NORMALIZE] entry=%d card=%d ab=%d '%s' -> '%s'\n",
                     idx, card_id, ability_idx, player_id, canonical);
@@ -3467,8 +3464,7 @@ int rb_process_current_ability(GameState *g) {
        as player 2 (trigger.rs:1174-1177). */
     int resolved_pid = 1;
     {
-        const char *pid = entry->player_id;
-        if (pid && (!strcmp(pid, "p1") || !strcmp(pid, "player1")))
+        if (rb_seat_from_label(entry->player_id) == 0)
             resolved_pid = 0;
     }
 
@@ -4563,9 +4559,8 @@ int rb_process_pending_auto_abilities_for_player(GameState *g, int active_seat) 
         const char *owner = rb_queue_entry_player_id(g, i);
         if (!owner || !owner[0]) continue;   /* Rust's empty default id skips the pass */
         if (!strcmp(owner, active_pid)) continue;
-        if (!strcmp(owner, "p1") || !strcmp(owner, "player1")) non_active_seat = 0;
-        else if (!strcmp(owner, "p2") || !strcmp(owner, "player2")) non_active_seat = 1;
-        else non_active_seat = active_seat ^ 1;
+        int owner_seat = rb_seat_from_label(owner);
+        non_active_seat = owner_seat >= 0 ? owner_seat : (active_seat ^ 1);
         break;
     }
     if (rb_ability_debug_enabled())
