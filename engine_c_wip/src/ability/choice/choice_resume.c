@@ -4,6 +4,27 @@
 
 #include "choice_internal.h"
 
+void choice_selected_push(RbAbilityResolver *self, int cid) {
+    if (self) rb_i16vec_push(&self->selected_cards, cid);
+}
+void choice_moved_push(RbAbilityResolver *self, int cid) {
+    if (self) rb_i16vec_push(&self->moved_cards, cid);
+}
+void choice_answer_set(RbAbilityResolver *self, const int *ids, int n) {
+    if (!self) return;
+    rb_i16vec_clear(&self->answer_indices);
+    if (!ids || n <= 0) return;
+    rb_i16vec_reserve(&self->answer_indices, n);
+    for (int i = 0; i < n; i++) rb_i16vec_push(&self->answer_indices, ids[i]);
+}
+void choice_resolver_cleanup(RbAbilityResolver *self) {
+    if (!self) return;
+    rb_choice_free(&self->pending_choice);
+    rb_i16vec_free(&self->selected_cards);
+    rb_i16vec_free(&self->moved_cards);
+    rb_i16vec_free(&self->answer_indices);
+}
+
 /* ── the MoveCardsPosition answer ────────────────────────────────────────────
    Rust dispatches a position answer on the CHOICE KIND, never on a resume mode
    (result_handlers.rs:233-238 matches
@@ -1482,21 +1503,9 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
        the entry). Set before the continuation runs so the conditional reads it. */
     if (decline && kind == RB_CHOICE_SELECT_CARD && saved_pending.allow_skip)
         g->queue.last_optional_cost_result = 2;
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_VAR(RbAbilityResolver, self_heap);
-    if (!self_heap) return 0;
-#define self (*self_heap)
-#else
-    RbAbilityResolver self;
-#endif
-    memset(&self, 0, sizeof(self));
-    self.gs = g; self.actor = actor; self.host_cid = host;
-    {
-        int n_ans = (selected_indices && n_indices > 0) ? n_indices : 0;
-        if (n_ans > RB_MAX_CC_CARDS) n_ans = RB_MAX_CC_CARDS;
-        for (int i = 0; i < n_ans; i++) self.answer_indices[i] = selected_indices[i];
-        self.n_answer_indices = n_ans;
-    }
+    RbAbilityResolver self __attribute__((cleanup(choice_resolver_cleanup))) = {0};
+    self.gs = g; self.actor = actor;
+    choice_answer_set(&self, selected_indices, n_indices);
     if (g->queue.pending.route == RB_ROUTE_CONDITIONAL_CHOICE) {
         rb_choice_copy(&self.pending_choice, &g->queue.pending);
         self.has_pending_choice = 1;
@@ -2092,7 +2101,6 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
     }
     return 1;
 #ifdef RB_PROFILE_TIGHT
-#undef self
 #undef saved_pending
 #undef sel_multi
 #endif
@@ -2199,28 +2207,25 @@ int rb_resume_with_choice_indices(GameState *g, const int *indices, int n_indice
 
 void rb_resolver_clear_choice_meta(RbAbilityResolver *self) {
     if (!self) return;
-    self->choice_card_no = 0;
     self->conditional_choice = 0;
     self->sub_choice_created = 0;
     self->has_pending_choice = 0;
-    self->has_pending_reprompt = 0;
     self->has_pending_reprompt_choice = 0;
     if (self->gs) rb_clear_pending_choice(self->gs);
 }
 void rb_resolver_clear_choice_state(RbAbilityResolver *self) {
     if (!self) return;
     rb_choice_free(&self->pending_choice);
-    self->n_selected_cards = 0;
-    self->n_moved_cards = 0;
-    self->n_formation_plan = 0;
+    rb_i16vec_clear(&self->selected_cards);
+    rb_i16vec_clear(&self->moved_cards);
     rb_resolver_clear_choice_meta(self);
 }
 void publish_selected_cards(RbAbilityResolver *self)
 {
-    if (!self || !self->gs || self->n_selected_cards <= 0) return;
+    if (!self || !self->gs || self->selected_cards.n <= 0) return;
     GameState *g = self->gs;
-    for (int i = 0; i < self->n_selected_cards; i++) {
-        int cid = self->selected_cards[i];
+    for (int i = 0; i < self->selected_cards.n; i++) {
+        int cid = self->selected_cards.v[i];
         int exists = 0;
         for (int j = 0; j < g->n_selected_cards; j++)
             if (g->selected_cards[j] == cid) { exists = 1; break; }
@@ -2262,7 +2267,7 @@ void rb_resolver_execute_selected_cards_from_zone(RbAbilityResolver *self, GameS
        returned; refresh its carried 「last move moved」 verdict so the gated
        consequence after the move (compound.rs:405-423) still runs. */
     rb_compound_note_last_move_moved(g, g->n_recently_moved > 0 ||
-                                        self->n_moved_cards > 0);
+                                        self->moved_cards.n > 0);
     /* handlers.rs:485 -- the order prompt is a SUB-CHOICE: `sub_choice_created`
        makes finalize_choice preserve it instead of clearing the pending choice
        (a plain drain wiped the "order" prompt in parity_realcard_walkthrough D2).
@@ -2286,7 +2291,6 @@ int rb_resolver_resume_execution(RbAbilityResolver *self) {
         RbExecutionContext *ec = (RbExecutionContext*)self->execution_context;
         if (ec->kind == 1 && !self->has_pending_choice && !rb_has_pending_choice(self->gs)) {
             self->execution_context = NULL;
-            if (self->exec_ctx) self->exec_ctx = NULL;
         }
     }
     if (self->gs) rb_drain_ability_queue(self->gs);

@@ -516,8 +516,7 @@ int choice_under_member_apply(RbAbilityResolver *self, GameState *g, int actor,
         if (rc > 0) nm = rc < na ? rc : na;
     }
     for (int i = 0; i < nm; i++) {
-        if (self && self->n_moved_cards < RB_MAX_RECENTLY_MOVED)
-            self->moved_cards[self->n_moved_cards++] = moved_cids[i];
+        choice_moved_push(self, moved_cids[i]);
         if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED)
             g->recently_moved[g->n_recently_moved++] = moved_cids[i];
     }

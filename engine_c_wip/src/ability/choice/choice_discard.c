@@ -377,10 +377,8 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
         for (int i = 0; i < RB_STAGE_SIZE; i++)
             if (P->stage[i] == cid) P->stage_wait[i] = 1;
     }
-    if (self) {
-        if (self->n_moved_cards < RB_MAX_RECENTLY_MOVED) self->moved_cards[self->n_moved_cards++] = cid;
-        if (self->n_selected_cards < RB_MAX_RECENTLY_MOVED) self->selected_cards[self->n_selected_cards++] = cid;
-    }
+    choice_moved_push(self, cid);
+    choice_selected_push(self, cid);
     /* Also publish into the ENTRY-owned Selection: the resolver copy above dies
        with this answer, while Rust's resolver (and its selection.cards) lives on
        the queue entry across the prompt round trip. The re-prompt's budget
@@ -592,10 +590,10 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
                 int mapped = sel[a];
                 if (mapped < 0 || mapped >= n) continue;
                 int cid = ids[mapped];
-                int dup=0; for(int i=0;i<self->n_selected_cards;i++) if(self->selected_cards[i]==cid) dup=1;
-                if(!dup && self->n_selected_cards < RB_MAX_RECENTLY_MOVED) self->selected_cards[self->n_selected_cards++]=cid;
+                int dup=0; for(int i=0;i<self->selected_cards.n;i++) if(self->selected_cards.v[i]==cid) dup=1;
+                if(!dup) choice_selected_push(self, cid);
             }
-            int selected_so_far = self->n_selected_cards;
+            int selected_so_far = self->selected_cards.n;
             if (pending_count>0 && selected_so_far < pending_count) {
                 int remaining = pending_count - selected_so_far;
                 int wait_n = rb_zone_cards(g, actor, "waitroom", ids, RB_MAX_ZONE);
@@ -607,7 +605,7 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
 #endif
                 int out_n=0;
                 for(int i=0;i<wait_n && out_n<RB_MAX_ZONE;i++){
-                    int dup=0; for(int j=0;j<self->n_selected_cards;j++) if(self->selected_cards[j]==ids[i]) dup=1;
+                    int dup=0; for(int j=0;j<self->selected_cards.n;j++) if(self->selected_cards.v[j]==ids[i]) dup=1;
                     if(!dup) out[out_n++]=i;
                 }
 #ifdef RB_PROFILE_TIGHT
@@ -908,7 +906,6 @@ void rb_resolver_handle_selection_epilogue(RbAbilityResolver *self, GameState *g
         rb_resolver_clear_choice_meta(self);
         /* Rust clear_choice_state without dropping pending_choice (but epilogue only when none) */
         self->has_pending_choice = 0;
-        self->has_pending_reprompt = 0;
         rb_choice_free(&self->pending_choice);
         rb_resolver_resume_pending_actions(self);
         return;

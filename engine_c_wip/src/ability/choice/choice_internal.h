@@ -16,25 +16,19 @@
 
 typedef RbSelectionContext SelectionContext;
 
+/* Per-answer scratch context. Owns only dynamic vectors (no fixed-capacity
+   arrays) and a pending-choice copy; the outer resume wrapper frees them on
+   every exit path. GameState/resolver state is read through `gs`. */
 typedef struct RbAbilityResolver {
     GameState *gs;
     int actor;
-    int host_cid;
     RbChoice pending_choice;
-    int choice_card_no;
     int conditional_choice;
-    AbilityEffect *current_effect;
-    void *exec_ctx;
     void *execution_context;
-    int n_formation_plan;
-    int selected_area;
-    int selected_cards[RB_MAX_RECENTLY_MOVED];
-    int n_selected_cards;
-    int moved_cards[RB_MAX_RECENTLY_MOVED];
-    int n_moved_cards;
+    RbI16Vec selected_cards;
+    RbI16Vec moved_cards;
     int sub_choice_created;
     int has_pending_choice;
-    int has_pending_reprompt;
     int has_pending_reprompt_choice;
     int spawn_target;
     int spawn_target_set;
@@ -42,9 +36,13 @@ typedef struct RbAbilityResolver {
        WHOLE Vec; the C dispatcher also keeps a single first-index string for the
        legacy arms). A multi-card reveal answer needs all of them
        (choice.rs:1520-1531 reads ctx.indices), not just indices[0]. */
-    int answer_indices[RB_MAX_CC_CARDS];
-    int n_answer_indices;
+    RbI16Vec answer_indices;
 } RbAbilityResolver;
+
+void choice_selected_push(RbAbilityResolver *self, int cid);
+void choice_moved_push(RbAbilityResolver *self, int cid);
+void choice_answer_set(RbAbilityResolver *self, const int *ids, int n);
+void choice_resolver_cleanup(RbAbilityResolver *self);
 
 typedef struct RbSelectionContext {
     int indices[RB_MAX_ZONE]; int n;

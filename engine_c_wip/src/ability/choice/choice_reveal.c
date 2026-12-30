@@ -102,8 +102,8 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
     int effect_started = (cur >= 0 && cur < RB_QUEUE_DEPTH)
                             ? g->queue.entries[cur].effect_started : 0;
     int raw = selected ? atoi(selected) : -1;      /* ctx.indices[0], unmapped */
-    const int *ans = self->n_answer_indices > 0 ? self->answer_indices : NULL;
-    int n_ans = self->n_answer_indices;
+    const int16_t *ans = self && self->answer_indices.n > 0 ? self->answer_indices.v : NULL;
+    int n_ans = self->answer_indices.n;
     int count = g->queue.pending.count;
     int allow_skip = g->queue.pending.allow_skip;
     int blind = g->queue.pending.blind;
@@ -305,10 +305,9 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
             (selected_effect && rb_effect_source_str(selected_effect)) ? rb_effect_source_str(selected_effect) : "-",
             selected_uses, n_revealed);
     if (selected_uses) {
-        self->n_selected_cards = 0;
+        self->selected_cards.n = 0;
         for (int i = 0; i < n_revealed; i++)
-            if (self->n_selected_cards < RB_MAX_RECENTLY_MOVED)
-                self->selected_cards[self->n_selected_cards++] = revealed[i];
+            choice_selected_push(self, revealed[i]);
     }
 
     /* choice.rs:1640-1671 — the any_number arm keeps prompting while hand
@@ -504,8 +503,8 @@ void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameSt
             }
             if (!already_in_hand)
                 rb_choice_send_to_dst(g, actor, cid, dst);
-            if (self->n_moved_cards < RB_MAX_RECENTLY_MOVED) self->moved_cards[self->n_moved_cards++] = cid;
-            if (self->n_selected_cards < RB_MAX_RECENTLY_MOVED) self->selected_cards[self->n_selected_cards++] = cid;
+            choice_moved_push(self, cid);
+            choice_selected_push(self, cid);
             /* select_card.rs:895-897 -- `self.selection.moved_cards.extend(moved)`.
                The C Selection relay is g->resolution_moved (read first by
                resolve_moved_cards_source, condition.c), so a following
@@ -585,7 +584,7 @@ void rb_resolver_handle_success_live_zone_selection(RbAbilityResolver *self, Gam
         else
             dst = "waitroom";
         rb_move_card(g, pl, cid, "success", dst, -1);
-        if (self->n_moved_cards < RB_MAX_RECENTLY_MOVED) self->moved_cards[self->n_moved_cards++] = cid;
+        choice_moved_push(self, cid);
     }
     rb_resolver_clear_choice_state_and_resume(self);
 }
@@ -609,13 +608,13 @@ void rb_resolver_handle_looked_at_selection(RbAbilityResolver *self, GameState *
     if (idx >=0 && idx < n) {
         int cid = ids[idx];
         if (is_select) {
-            if (self->n_selected_cards < RB_MAX_RECENTLY_MOVED) self->selected_cards[self->n_selected_cards++] = cid;
+            choice_selected_push(self, cid);
             /* any_number handling for looked_at */
             int total = g->queue.pending.count;
             int is_any = (total==0 && g->queue.pending.allow_skip);
             if (is_any) {
                 /* re-prompt if more cards remain */
-                if ((int)self->n_selected_cards < n) {
+                if ((int)self->selected_cards.n < n) {
 #ifdef RB_PROFILE_TIGHT
                     RB_TIGHT_HEAP_CHOICE_VAR(ch_heap);
                     if (!ch_heap) return;
@@ -630,8 +629,8 @@ void rb_resolver_handle_looked_at_selection(RbAbilityResolver *self, GameState *
 #undef ch
 #endif
                 }
-            } else if (total > 0 && (int)self->n_selected_cards < total) {
-                int rem = total - self->n_selected_cards;
+            } else if (total > 0 && (int)self->selected_cards.n < total) {
+                int rem = total - self->selected_cards.n;
 #ifdef RB_PROFILE_TIGHT
                 RB_TIGHT_HEAP_CHOICE_VAR(ch_heap);
                 if (!ch_heap) return;
@@ -647,17 +646,17 @@ void rb_resolver_handle_looked_at_selection(RbAbilityResolver *self, GameState *
 #endif
             }
             /* move looked_at cards to revealed for later handling */
-            for (int i=0;i<self->n_selected_cards;i++) rb_revealed_push(g, self->selected_cards[i], RB_REVEAL_ABILITY);
+            for (int i=0;i<self->selected_cards.n;i++) rb_revealed_push(g, self->selected_cards.v[i], RB_REVEAL_ABILITY);
         } else {
             /* move directly to discard/energy etc. */
             const char *dst = (g->queue.pending.target && g->queue.pending.target[0])
                                   ? g->queue.pending.target : "waitroom";
             rb_choice_send_to_dst(g, actor, cid, dst);
-            if (self->n_moved_cards < RB_MAX_RECENTLY_MOVED) self->moved_cards[self->n_moved_cards++] = cid;
+            choice_moved_push(self, cid);
         }
     } else if (idx < 0 && g->queue.pending.allow_skip) {
         /* skip for any_number: finalize */
-        if (self->n_selected_cards>0) for(int i=0;i<self->n_selected_cards;i++) rb_revealed_push(g, self->selected_cards[i], RB_REVEAL_ABILITY);
+        if (self->selected_cards.n>0) for(int i=0;i<self->selected_cards.n;i++) rb_revealed_push(g, self->selected_cards.v[i], RB_REVEAL_ABILITY);
     }
     rb_resolver_clear_choice_state_and_resume(self);
 }
@@ -871,8 +870,8 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
                     rb_record_card_movement(g, placed[k], RB_ZONEID_ENERGY_DECK,
                                             RB_ZONEID_UNDER_MEMBER, pl, 0);
                 if (np > 0) {
-                    for (int k = 0; k < np && self->n_moved_cards < RB_MAX_RECENTLY_MOVED; k++)
-                        self->moved_cards[self->n_moved_cards++] = placed[k];
+                    for (int k = 0; k < np; k++)
+                        choice_moved_push(self, placed[k]);
                     rb_recalc_constants(g);
                 }
             }
@@ -895,8 +894,8 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
                      * single-answer path holds at most one card here, so this is
                      * the same test with a one-element vec. */
                     int dup = 0;
-                    for (int k = 0; k < self->n_selected_cards; k++)
-                        if (self->selected_cards[k] == cid) dup = 1;
+                    for (int k = 0; k < self->selected_cards.n; k++)
+                        if (self->selected_cards.v[k] == cid) dup = 1;
                     if (!dup) waited[n_waited++] = cid;
                 }
             }
@@ -962,8 +961,8 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
                         g->queue.pending.target, (void *)rb_resolver_deferred_eff(g),
                         (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
                             ? g->queue.entries[g->queue.cur].pending_actions_n : -1,
-                        self->n_selected_cards);
-            self->n_selected_cards = 0;
+                        self->selected_cards.n);
+            self->selected_cards.n = 0;
         } else {
             /* ctx.mfi(&ctx.indices): the answer indexes filtered_indices, which hold
                stage SLOT positions — read player.stage.stage[slot], not a compacted list. */
@@ -973,8 +972,7 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
                 if (cid != RB_EMPTY_SLOT && cid >= 0 && stage_choice_accepts(g, cid)) {
                     RB_DEBUG_LOG( "[STAGE_TARGET_RESULT] pick=%d slot=%d cid=%d target=%s\n",
                             idx, slot, cid, g->queue.pending.target);
-                    if (self->n_selected_cards < RB_MAX_RECENTLY_MOVED)
-                        self->selected_cards[self->n_selected_cards++] = cid;
+                    choice_selected_push(self, cid);
                     /* Publish to the GameState pool so the saved target-selection effect
                        re-executed by the resume consumes THIS pick. */
                     stage_publish_selected(g, cid);
@@ -993,7 +991,7 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
         const char *dst = (rb_resolver_resume_eff(g) && rb_effect_dest_str(rb_resolver_resume_eff(g)))
                               ? rb_effect_dest_str(rb_resolver_resume_eff(g)) : "waitroom";
         rb_move_card(g, pl, cid, "stage", dst, idx);
-        if (self->n_moved_cards < RB_MAX_RECENTLY_MOVED) self->moved_cards[self->n_moved_cards++] = cid;
+        choice_moved_push(self, cid);
         /* stage_discard.rs:503 -- gs.set_recently_moved_batch(valid_ids,
            Some("stage")). The following step's cost_reference:
            previous_moved_card prices against THIS batch, so without it the

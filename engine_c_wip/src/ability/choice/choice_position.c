@@ -829,8 +829,8 @@ void rb_resolver_handle_heart_color_selection(RbAbilityResolver *self, GameState
         }
         /* if count >1 and more picks needed, re-prompt */
         int total = g->queue.pending.count;
-        if (total > 1 && self->n_selected_cards < total) {
-            int rem = total - self->n_selected_cards;
+        if (total > 1 && self->selected_cards.n < total) {
+            int rem = total - self->selected_cards.n;
             int answerer = choice_pending_seat(g, choice_master_seat(g, g->active));
 #ifdef RB_PROFILE_TIGHT
             RB_TIGHT_HEAP_CHOICE_VAR(ch_heap);
@@ -1268,9 +1268,6 @@ void choice_store_area_select(RbAbilityResolver *self, GameState *g,
        the first offered area, and an empty list falls back to "left". */
     if (nv > 0) idx = (idx >= 0 && idx < nv) ? idx : 0;
     const char *area = (nv > 0) ? valid[idx] : "left";
-    if (self) {
-        self->selected_area = (!strcmp(area, "center") ? 1 : (!strcmp(area, "right") ? 2 : 0));
-    }
     choice_set_selection_area(g, area);
     /* result_handlers.rs:124-126 stores the area and resumes. Rust's
        consuming half is position.rs:446-452 INSIDE the next destination-less
