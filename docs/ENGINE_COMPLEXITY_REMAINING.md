@@ -230,6 +230,18 @@ Rust-owned via `core/card/data.rs::CARD_TYPE_WIRE`; `CardType` and
 19 C files. Rust gate 6,531/0, C gate 60/0, both soaks, canonical parity
 identical to `report_seat1`.
 
+**Landed (2026-12-30, `72392837`, `04788975`, `6ae001b3`, `94fa3851`,
+`05bdf4f0`, `2953c10c`):** P0 tombstone archaeology removed (76 blocks, ~730
+lines, plus one stale prototype restored for a live call site); pay/skip gate
+route typed; four dead reset-only tracking ledgers deleted (−272 B
+`sizeof(GameState)`). `tools/gen_wire_schema.py` now generates
+`rb_target_player_is`, `rb_heart_color_from_str`, `rb_heart_name_to_index`,
+`rb_effect_state_from_str` and `rb_effect_state_is` from Rust's
+`TargetPlayer`, `heart_color_table!` and `EffectState`; ~220 `strcmp` dispatch
+sites migrated across 25 C files (`strcmp(` total ~2,100 → 1,224). Rust gate
+untouched (no Rust changes); C gate 60/0, regen-check PASS, both soaks PASS,
+canonical parity identical in status, metrics and DIVERGED set.
+
 **Outstanding schema work:**
 
 - Move `energy.rs` under-member→energy / empty_area special-case shapes to
@@ -251,12 +263,12 @@ bounds (stage 3, live 3, deck 60, energy 12) are not debt.
 
 **Code-size/dispatch measurements** (current tree): 75 C/H files under `src/`
 plus 11 headers under `include/`; ~104k lines in `src/`; `include/rabuka.h`
-4,479 lines; `include/rabuka_internal.h` 933 lines; generated
+4,180 lines; `include/rabuka_internal.h` 930 lines; generated
 `include/rb_effect_extras.h` 2,481 lines. Largest C units include
 `src/core/game_state_abilities.c` 4,672, `src/ability/effects/move.c` 4,721,
 `src/core/bytecode_blob.c` 7,004, `src/ability/effects/misc.c` 3,629,
 `src/ability/cost.c` 3,545, `src/ability/condition.c` 3,491,
-`src/ability/vm.c` 3,277, `src/turn/live.c` 3,254. Still ~2,100 `strcmp(` call
+`src/ability/vm.c` 3,277, `src/turn/live.c` 3,254. 1,224 `strcmp(` call
 sites in `src/`. Shrink `rabuka.h` to the external surface only.
 
 ## Observability and diagnostics

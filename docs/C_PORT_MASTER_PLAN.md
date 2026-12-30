@@ -284,6 +284,23 @@ Ranked clusters (see `DIVERGENCE_BURNDOWN_PLAN.md`):
   `rb_effect_card_type_is` from it, replacing 70 C `strcmp` card-type dispatch
   sites across 19 files. Rust gate 6,531/0, C gate 60/0, both soaks, canonical
   parity 5,605 PASS / 136 DIVERGED identical to `report_seat1`.
+- **P0 hygiene + typed gate route (`72392837`, `04788975`):** all 76
+  `TOMBSTONE` archaeology blocks (~730 lines) retired with no zero-caller
+  helpers left behind; `emit_pay_skip_gate`'s stringly `route` parameter
+  replaced by typed `RB_ROUTE_OPTIONAL_COST`; dead tracking ledgers
+  (`turn1_abilities_played[64]`, `n_turn2_abilities_played`,
+  `n_areas_placed_this_turn`, `n_auto_ability_trigger_counts`) and their
+  reset-only `tracking.c` helpers deleted (`sizeof(GameState)` 55,056 →
+  54,784 B). All gates and parity unchanged.
+- **Generated vocabulary waves (`6ae001b3`, `94fa3851`, `05bdf4f0`,
+  `2953c10c`):** `tools/gen_wire_schema.py` now derives
+  `rb_target_player_is`, `rb_heart_color_from_str` / `rb_heart_name_to_index`
+  (from Rust `heart_color_table!` + one explicit C-friendly alias list) and
+  `rb_effect_state_from_str` / `_is` from Rust `EffectState::from_str`.
+  Collapsed ~220 scattered `strcmp` sites (TargetPlayer, HeartColor,
+  active/wait) onto those generated predicates; `strcmp(` count in `src/`
+  fell from ~2,100 to 1,224. `make regen-check` guards Rust/C drift; all
+  gates and canonical parity (5,605 PASS / 136 DIVERGED) unchanged.
 - **Shallow arena roots (`01e9ce3e`):** `or_card_types` overrides in `look.c`
   and `move.c` now use `rb_effect_arena_borrow` (class-1 shallow root) instead
   of deep-cloning the immutable source tree.
