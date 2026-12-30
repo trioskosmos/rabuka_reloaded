@@ -3505,14 +3505,11 @@ static int eval_card_blade(const RbCondCtx *ctx, const Condition *c) {
     for (int i = 0; i < n; i++) total += effective_blade(g, ids[i]);
     int needed = 1;
     if (!rb_cond_int(c, RB_CF_COUNT, &needed)) needed = 1;    /* Rust unwrap_or(1) */
+    /* Mirror card_count.rs:940: saturating u8 blade total through
+       util::compare_counts (generated operator vocabulary + shared core). */
     const char *op = rb_cond_str(c, RB_CF_OPERATOR);
-    if (!op) op = ">=";
-    if (!strcmp(op, ">=")) return total >= needed;
-    if (!strcmp(op, ">"))  return total > needed;
-    if (!strcmp(op, "<=")) return total <= needed;
-    if (!strcmp(op, "<"))  return total < needed;
-    if (!strcmp(op, "==")) return total == needed;
-    return total >= needed;
+    int total_u8 = total < 0 ? 0 : total > 255 ? 255 : total;
+    return compare_counts_op(op, total_u8, needed);
 }
 
 

@@ -1046,12 +1046,9 @@ void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect 
             Card c;
             int cost = 0;
             if(rb_decode_card_by_index((uint32_t)cid, &c)){ cost = c.cost; rb_free_card(&c); }
-            int ok = 1;
-            if(cost_op && !strcmp(cost_op, "<=")) ok = cost <= cost_limit;
-            else if(cost_op && !strcmp(cost_op, "<")) ok = cost < cost_limit;
-            else if(cost_op && !strcmp(cost_op, ">=")) ok = cost >= cost_limit;
-            else if(cost_op && !strcmp(cost_op, ">")) ok = cost > cost_limit;
-            else ok = cost == cost_limit;
+            int cmp = rb_compare_op(cost_op ? rb_compare_op_from_str(cost_op) : -1,
+                                    cost, cost_limit);
+            int ok = cmp < 0 ? (cost == cost_limit) : cmp;
             if(!ok) continue;
         }
         state_idx[nstate++] = i;

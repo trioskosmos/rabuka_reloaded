@@ -820,18 +820,17 @@ int rb_card_matches_cost_limit(int card_id, int cost_limit, const char *comparis
     if (c.has_cost)       { value = (int)c.cost;  has_value = 1; }
     else if (c.has_score) { value = (int)c.score; has_value = 1; }
     if (!has_value) { rb_free_card(&c); return 0; }
+    /* Mirror util/util/predicates.rs:877-883: compare_with_operator with
+       "min" as a card-text spelling of ">=" and "<=" as the ceiling fallback. */
     int r;
-    if (!comparison || !*comparison)            r = value <= cost_limit;
-    else if (!strcmp(comparison, ">="))         r = value >= cost_limit;
-    else if (!strcmp(comparison, ">"))          r = value >  cost_limit;
-    else if (!strcmp(comparison, "<="))         r = value <= cost_limit;
-    else if (!strcmp(comparison, "<"))          r = value <  cost_limit;
-    else if (!strcmp(comparison, "exact") ||
-             !strcmp(comparison, "=")     ||
-             !strcmp(comparison, "=="))        r = value == cost_limit;
-    else if (!strcmp(comparison, "!="))         r = value != cost_limit;
-    else if (!strcmp(comparison, "min"))        r = value >= cost_limit;
-    else                                        r = value <= cost_limit;
+    if (comparison && !strcmp(comparison, "min")) {
+        r = value >= cost_limit;
+    } else {
+        int kind = (!comparison || !*comparison) ? RB_CMP_LTE
+                                                : rb_compare_op_from_str(comparison);
+        int cmp = rb_compare_op(kind, value, cost_limit);
+        r = cmp < 0 ? (value <= cost_limit) : cmp;
+    }
     rb_free_card(&c);
     return r;
 }
