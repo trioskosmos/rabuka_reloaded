@@ -803,15 +803,39 @@ pub struct ScoreLine {
     pub value: u8,
 }
 
+/// The ONE stage-area wire vocabulary (sorted by byte order for binary search).
+/// (wire spelling, physical slot index: 0=left, 1=center, 2=right).
+/// Rust's position decoders and `MemberArea::from_str` use this table, and
+/// `engine_c_wip/tools/gen_wire_schema.py` generates the C `rb_stage_*_from_str`
+/// decoders from it — no parallel string tables on either side.
+pub const STAGE_AREA_WIRE: &[(&str, usize)] = &[
+    ("center", 1),
+    ("left", 0),
+    ("left_side", 0),
+    ("right", 2),
+    ("right_side", 2),
+    ("センターエリア", 1),
+    ("右サイドエリア", 2),
+    ("左サイドエリア", 0),
+];
+
+/// Decode a stage-area string into its physical slot index, or `None` when the
+/// string does not name a stage area. Trims whitespace so comma-separated
+/// activation positions and raw condition positions share one decoder.
+pub fn stage_position_index(pos: &str) -> Option<usize> {
+    let key = pos.trim();
+    STAGE_AREA_WIRE
+        .binary_search_by(|(wire, _)| (*wire).cmp(key))
+        .ok()
+        .map(|i| STAGE_AREA_WIRE[i].1)
+}
+
 /// The single zone vocabulary shared by abilities, movement events and
 /// conditions. (C2 slice 2: the former `ability::enums::Zone` alias is
 /// deleted; all code names this type `ZoneId`.)
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ZoneId {
     Stage,
-    StageCenter,
-    StageLeft,
-    StageRight,
     Hand,
     Deck,
     DeckTop,
@@ -850,10 +874,9 @@ impl ZoneId {
     #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Option<Self> {
         match s {
-            "stage" | "ステージ" => Some(ZoneId::Stage),
-            "center" => Some(ZoneId::StageCenter),
-            "left" | "left_side" => Some(ZoneId::StageLeft),
-            "right" | "right_side" => Some(ZoneId::StageRight),
+            // Stage-area spellings are positions, not distinct zones; they all
+            // name the single physical stage (see STAGE_AREA_WIRE below).
+            "stage" | "ステージ" | "center" | "left" | "left_side" | "right" | "right_side" => Some(ZoneId::Stage),
             "hand" => Some(ZoneId::Hand),
             "deck" => Some(ZoneId::Deck),
             "deck_top" => Some(ZoneId::DeckTop),
@@ -893,9 +916,6 @@ impl ZoneId {
     pub fn to_str(&self) -> &'static str {
         match self {
             ZoneId::Stage => "stage",
-            ZoneId::StageCenter => "center",
-            ZoneId::StageLeft => "left",
-            ZoneId::StageRight => "right",
             ZoneId::Hand => "hand",
             ZoneId::Deck => "deck",
             ZoneId::DeckTop => "deck_top",

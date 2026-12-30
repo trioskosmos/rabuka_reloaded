@@ -2744,9 +2744,8 @@ static void sz_apply_effect(GameState *g, int cid, int player_idx,
             if (pos_req) {
                 /* :2380-2392 -- "center" is index 1, left/left_side 0,
                  * right/right_side 2, anything else matches everything. */
-                if (!strcmp(pos_req, "center")) { if (pos != 1) continue; }
-                else if (!strcmp(pos_req, "left") || !strcmp(pos_req, "left_side")) { if (pos != 0) continue; }
-                else if (!strcmp(pos_req, "right") || !strcmp(pos_req, "right_side")) { if (pos != 2) continue; }
+                int want_area = rb_stage_area_from_str(pos_req);
+                if (want_area >= 0 && pos != want_area) continue;
             }
             if (n_groups > 0) {
                 int ok = 0;

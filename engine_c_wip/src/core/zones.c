@@ -4,11 +4,7 @@
 #include <stdlib.h>
 
 int rb_member_area_to_index(const char *area){
-    if(!area) return -1;
-    if(!strcmp(area,"left")||!strcmp(area,"left_side")||!strcmp(area,"LeftSide")) return 0;
-    if(!strcmp(area,"center")||!strcmp(area,"Center")) return 1;
-    if(!strcmp(area,"right")||!strcmp(area,"right_side")||!strcmp(area,"RightSide")) return 2;
-    return -1;
+    return rb_stage_area_compat_from_str(area);
 }
 
 /* Mirror zones.rs: total_blades, draw, draw_bottom, draw_multiple, refresh.
@@ -120,10 +116,7 @@ int rb_check_effect_position(const char *effect_pos, int card_position){
         }
         return 0;
     }
-    int pos = -1;
-    if (!strcmp(effect_pos, "center")) pos = 1;
-    else if (!strcmp(effect_pos, "left") || !strcmp(effect_pos, "left_side")) pos = 0;
-    else if (!strcmp(effect_pos, "right") || !strcmp(effect_pos, "right_side")) pos = 2;
+    int pos = rb_stage_area_from_str(effect_pos);
     if (pos >= 0) return pos == card_position;
     return 1;
 }

@@ -138,9 +138,6 @@ typedef enum {
    Left/Right) and RbAbilityZone; new typed fields use RbCoreZone only. */
 typedef enum {
     RB_CORE_ZONE_STAGE = 0,
-    RB_CORE_ZONE_STAGE_CENTER,
-    RB_CORE_ZONE_STAGE_LEFT,
-    RB_CORE_ZONE_STAGE_RIGHT,
     RB_CORE_ZONE_HAND,
     RB_CORE_ZONE_DECK,
     RB_CORE_ZONE_DECK_TOP,
@@ -982,18 +979,12 @@ typedef enum {
     RB_ZONEID_UNKNOWN
 } RbZoneId;
 
-/* Ability zone identifier (mirrors engine/src/core/ability/enums.rs::Zone).
+/* Ability zone identifier (mirrors Rust core/types.rs::ZoneId).
    Used only for the from_ability_zone / to_ability_zone conversion functions.
-   Discriminant order matches the Rust enum exactly. */
-/* Rule 4.5.2.1: the STAGE_CENTER/LEFT/RIGHT values are the three member areas
-   左サイドエリア / センターエリア / 右サイドエリア; the rest are the same zone
-   names listed above RbZoneId (section 4 areas plus engine pseudo-zones). */
+   Stage-area spellings are positions (rb_stage_*_from_str), not zone variants. */
 typedef enum {
     RB_ABILITY_ZONE_HAND = 0,
     RB_ABILITY_ZONE_STAGE,
-    RB_ABILITY_ZONE_STAGE_CENTER,
-    RB_ABILITY_ZONE_STAGE_LEFT,
-    RB_ABILITY_ZONE_STAGE_RIGHT,
     RB_ABILITY_ZONE_DISCARD,
     RB_ABILITY_ZONE_WAITROOM,
     RB_ABILITY_ZONE_ENERGY,
@@ -1149,6 +1140,15 @@ int rb_core_zone_is(const char *s, int zone);
 int rb_core_zone_from_source_str(const char *s);
 const char *rb_core_zone_to_str(int z);
 int rb_core_zone_equivalent(int a, int b);
+/* Stage-area index decoders generated from Rust ZoneId::from_str's
+   StageLeft/StageCenter/StageRight arms: 0=left, 1=center, 2=right, -1=miss.
+   The compat form additionally accepts the explicit C legacy spellings listed
+   in tools/gen_wire_schema.py (Japanese area names, CamelCase tokens).
+   The side form accepts only left_side / center / right_side for call sites
+   that intentionally exclude the short spellings. */
+int rb_stage_area_from_str(const char *s);
+int rb_stage_area_compat_from_str(const char *s);
+int rb_stage_side_from_str(const char *s);
 
 int rb_action_type_from_str(const char *s);
 const char *rb_action_type_to_str(int at);

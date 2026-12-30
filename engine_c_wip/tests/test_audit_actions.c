@@ -532,16 +532,37 @@ static void test_typed_effect_enums_round_trip(TestGame *tg_in)
             CHECK(rb_core_zone_from_str(s) == z, "core_zone strict round-trip %d (%s)", z, s);
         CHECK(rb_core_zone_from_source_str(s) == z, "core_zone from_source round-trip %d (%s)", z, s);
     }
-    CHECK(RB_CORE_ZONE_UNKNOWN == 31 && RB_CORE_ZONE_COUNT == 32,
-          "RbCoreZone matches ZoneId 32-variant discriminants");
-    CHECK(rb_core_zone_from_str("center") == RB_CORE_ZONE_STAGE_CENTER &&
-          rb_core_zone_from_str("left_side") == RB_CORE_ZONE_STAGE_LEFT &&
-          rb_core_zone_from_str("right") == RB_CORE_ZONE_STAGE_RIGHT &&
+    CHECK(RB_CORE_ZONE_UNKNOWN == 28 && RB_CORE_ZONE_COUNT == 29,
+          "RbCoreZone matches ZoneId 29-variant discriminants");
+    CHECK(rb_core_zone_from_str("center") == RB_CORE_ZONE_STAGE &&
+          rb_core_zone_from_str("left_side") == RB_CORE_ZONE_STAGE &&
+          rb_core_zone_from_str("right") == RB_CORE_ZONE_STAGE &&
           rb_core_zone_from_str("ステージ") == RB_CORE_ZONE_STAGE &&
           rb_core_zone_from_str("under") == RB_CORE_ZONE_UNDER_MEMBER &&
           rb_core_zone_from_str("resolution_zone") == RB_CORE_ZONE_RESOLUTION &&
           rb_core_zone_from_str("success_live_card_zone") == RB_CORE_ZONE_SUCCESS_LIVE_ZONE,
-          "ZoneId::from_str aliases match types.rs:853-887");
+          "ZoneId::from_str aliases match types.rs");
+    /* Stage-area spellings have ONE Rust-owned table (STAGE_AREA_WIRE) and
+       three generated C views of it: full aliases, legacy-only compat, and
+       the strict *_side subset used by condition/position gates. */
+    CHECK(rb_stage_area_from_str("left") == 0 &&
+          rb_stage_area_from_str("left_side") == 0 &&
+          rb_stage_area_from_str("左サイドエリア") == 0 &&
+          rb_stage_area_from_str("center") == 1 &&
+          rb_stage_area_from_str("センターエリア") == 1 &&
+          rb_stage_area_from_str("right") == 2 &&
+          rb_stage_area_from_str("right_side") == 2 &&
+          rb_stage_area_from_str("右サイドエリア") == 2 &&
+          rb_stage_area_from_str("bogus") == -1,
+          "rb_stage_area_from_str matches Rust STAGE_AREA_WIRE");
+    CHECK(rb_stage_area_compat_from_str("LeftSide") == 0 &&
+          rb_stage_area_compat_from_str("Center") == 1 &&
+          rb_stage_area_compat_from_str("RightSide") == 2 &&
+          rb_stage_side_from_str("left_side") == 0 &&
+          rb_stage_side_from_str("center") == 1 &&
+          rb_stage_side_from_str("right_side") == 2 &&
+          rb_stage_side_from_str("left") == -1,
+          "generated C compat/side views keep legacy spellings explicit");
     CHECK(rb_core_zone_from_str("unknown") == -1 &&
           rb_core_zone_from_source_str("unknown") == RB_CORE_ZONE_UNKNOWN &&
           rb_core_zone_from_source_str("bogus_zone") == RB_CORE_ZONE_UNKNOWN,

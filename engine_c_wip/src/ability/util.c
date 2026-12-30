@@ -1000,38 +1000,23 @@ int rb_parse_duration(const char *s) {
 int rb_activation_position_index(const char *p) {
     if (!p) return -1;
     while (*p == ' ' || *p == '\t') p++;
-    if (!strcmp(p, "left") || !strcmp(p, "left_side")) return 0;
-    if (!strcmp(p, "center")) return 1;
-    if (!strcmp(p, "right") || !strcmp(p, "right_side")) return 2;
-    return -1;
+    return rb_stage_area_from_str(p);
 }
 
 /* Mirror util.rs::stage_position_index. */
 int rb_stage_position_index(const char *pos) {
-    if (!pos) return -1;
-    if (!strcmp(pos, "center") || !strcmp(pos, "センターエリア")) return 1;
-    if (!strcmp(pos, "left_side") || !strcmp(pos, "左サイドエリア") || !strcmp(pos, "left")) return 0;
-    if (!strcmp(pos, "right_side") || !strcmp(pos, "右サイドエリア") || !strcmp(pos, "right")) return 2;
-    return -1;
+    return rb_stage_area_compat_from_str(pos);
 }
 
 /* Mirror util.rs::pos_to_area — delegates to stage index, RightSide fallback. */
 int rb_pos_to_area(const char *pos) {
-    if (!pos) return 1;
-    if (!strcmp(pos, "left_side"))  return 0;
-    if (!strcmp(pos, "center"))     return 1;
-    if (!strcmp(pos, "right_side")) return 2;
-    return 1;
+    int idx = rb_stage_side_from_str(pos);
+    return idx < 0 ? 1 : idx;
 }
 
 /* Mirror util.rs::card_at_position. */
 int rb_card_at_position(const struct GameState *g, int pl, const char *pos) {
-    int idx = -1;
-    if (!pos) return -1;
-    if (!strcmp(pos, "left_side")) idx = 0;
-    else if (!strcmp(pos, "center")) idx = 1;
-    else if (!strcmp(pos, "right_side")) idx = 2;
-    else return -1;
+    int idx = rb_stage_side_from_str(pos);
     if (idx < 0 || idx >= RB_STAGE_SIZE) return -1;
     int cid = g->p[pl].stage[idx];
     return cid == RB_EMPTY_SLOT ? -1 : cid;

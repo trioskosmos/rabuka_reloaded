@@ -62,9 +62,6 @@ int rb_core_zone_from_source_str(const char *s) {
 const char *rb_core_zone_to_str(int z) {
     switch (z) {
         case RB_CORE_ZONE_STAGE: return "stage";
-        case RB_CORE_ZONE_STAGE_CENTER: return "center";
-        case RB_CORE_ZONE_STAGE_LEFT: return "left";
-        case RB_CORE_ZONE_STAGE_RIGHT: return "right";
         case RB_CORE_ZONE_HAND: return "hand";
         case RB_CORE_ZONE_DECK: return "deck";
         case RB_CORE_ZONE_DECK_TOP: return "deck_top";
@@ -347,9 +344,6 @@ const char *rb_ability_zone_to_str(int z) {
     switch (z) {
         case RB_ABILITY_ZONE_HAND:                return "hand";
         case RB_ABILITY_ZONE_STAGE:               return "stage";
-        case RB_ABILITY_ZONE_STAGE_CENTER:        return "center";
-        case RB_ABILITY_ZONE_STAGE_LEFT:          return "left";
-        case RB_ABILITY_ZONE_STAGE_RIGHT:         return "right";
         case RB_ABILITY_ZONE_DISCARD:             return "discard";
         case RB_ABILITY_ZONE_WAITROOM:            return "waitroom";
         case RB_ABILITY_ZONE_ENERGY:              return "energy";

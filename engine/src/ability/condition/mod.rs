@@ -611,7 +611,7 @@ impl<'a> ConditionContext<'a> {
                 .is_some_and(|player| {
                     act_pos.split(',').any(|p| {
                         let Some(idx) =
-                            crate::ability::util::activation_position_index(p)
+                            crate::ability::util::stage_position_index(p)
                         else {
                             return false;
                         };
@@ -1105,7 +1105,7 @@ impl<'a> ConditionContext<'a> {
             let card_id = self.activating_card_id;
             let ok = player.is_some_and(|pl| {
                 act_pos.split(',').any(|p| {
-                    let Some(idx) = crate::ability::util::activation_position_index(p) else {
+                    let Some(idx) = crate::ability::util::stage_position_index(p) else {
                         return true;
                     };
                     idx < pl.stage.stage.len()

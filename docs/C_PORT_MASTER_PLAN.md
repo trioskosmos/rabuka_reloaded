@@ -30,9 +30,9 @@
 
 | Gate | Result |
 |---|---|
-| Full trace parity (`traces_id1`, `report_sr_q301`, 5,741 files) | **5,571 PASS / 170 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes |
+| Full trace parity (`traces_bt1`, `report_unify1`, 5,741 files) | **5,598 PASS / 143 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes |
 | C host gate (`bash tools/run_all_parallel.sh 4`) | **60 PASSED / 0 RED** |
-| `make regen-check` | **PASSED**, `sizeof(GameState) = 53,056 B` (pinned ceiling 2,097,152) |
+| `make regen-check` | **PASSED**, `sizeof(GameState) = 54,736 B` (pinned ceiling 2,097,152) |
 | Soak | `match_soak` **32/32 PASS**, `multi_match_soak` **20/20 PASS**, 0 crashes |
 | Rust oracle gate | 6,531 passed / 0 failed |
 
@@ -200,6 +200,18 @@ Ranked clusters (see `DIVERGENCE_BURNDOWN_PLAN.md`):
 
 ### P4 — Parser-owned typed schema (Stage 1/2 #4/#7)
 
+- **Stage-area vocabulary unification (2026-12-30):** Rust collapsed
+  `ZoneId::StageCenter/StageLeft/StageRight` into `ZoneId::Stage` and made
+  `core/types.rs::STAGE_AREA_WIRE` + `stage_position_index` the ONE decoder for
+  stage-area strings. Deleted duplicate `activation_position_index`, the
+  hand-rolled `check_effect_position` match, and `MemberArea::from_str`'s own
+  string table (all delegate to the single table). C removed the matching
+  `RB_CORE_ZONE_STAGE_*` / `RB_ABILITY_ZONE_STAGE_*` variants and ~40 scattered
+  `strcmp` position chains in favour of generated `rb_stage_area_from_str`,
+  `rb_stage_area_compat_from_str` (explicit C-only aliases) and
+  `rb_stage_side_from_str`, produced by `tools/gen_wire_schema.py` from Rust's
+  `STAGE_AREA_WIRE`. All vocabulary widths stay Rust-owned; C-only legacy
+  spellings live in one explicit generator table.
 - **Wave 3.1 (2026-12-30, `afca8976`):** `tools/gen_wire_schema.py` now derives
   the 7 closed-set `*_from_str` tables (179 wire names: TargetPlayer, Operator,
   ZoneId, ActionType, SelectTargetKind, EffectCardType) directly from the Rust

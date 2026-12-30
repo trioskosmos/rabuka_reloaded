@@ -845,7 +845,7 @@ impl AbilityResolver {
                 let card_id = gs.activating_card;
                 let passes = gs.try_resolve_target_player("self").is_some_and(|player| {
                     act_pos.split(',').any(|p| {
-                        let Some(idx) = crate::ability::util::activation_position_index(p) else {
+                        let Some(idx) = crate::ability::util::stage_position_index(p) else {
                             return false;
                         };
                         idx < player.stage.stage.len()

@@ -1033,18 +1033,15 @@ int rb_drain_live_success_choices(GameState *g) {
 /* Mirror a stage position across the center line: left<->right, center stays. */
 static const char *mirror_position(const char *pos) {
     if (!pos) return NULL;
-    if (!strcmp(pos,"left_side"))  return "right_side";
-    if (!strcmp(pos,"right_side")) return "left_side";
+    int area = rb_stage_side_from_str(pos);
+    if (area == 0) return "right_side";
+    if (area == 2) return "left_side";
     return pos; /* center / other */
 }
 /* Return the card id occupying `pos` on player `pl`, or RB_EMPTY_SLOT. */
 static int card_at_position(const GameState *g, int pl, const char *pos) {
-    int idx = -1;
-    if (!pos) return RB_EMPTY_SLOT;
-    if (!strcmp(pos,"center")) idx = 1;
-    else if (!strcmp(pos,"left_side")) idx = 0;
-    else if (!strcmp(pos,"right_side")) idx = 2;
-    else return RB_EMPTY_SLOT;
+    int idx = rb_stage_side_from_str(pos);
+    if (idx < 0 || idx >= RB_STAGE_SIZE) return RB_EMPTY_SLOT;
     return g->p[pl].stage[idx];
 }
 

@@ -358,18 +358,6 @@ pub fn card_matches_any_group(card_db: &CardDatabase, card_id: i16, groups: &[St
             .any(|g| card_matches_group_str(card_db, card_id, Some(g)))
 }
 
-/// Map an `activation_position` token ("left"/"left_side"/"center"/
-/// "right"/"right_side") to the stage slot index. Single source of truth;
-/// callers decide their own policy for unknown tokens.
-pub fn activation_position_index(p: &str) -> Option<usize> {
-    match p.trim() {
-        "left" | "left_side" => Some(0),
-        "center" => Some(1),
-        "right" | "right_side" => Some(2),
-        _ => None,
-    }
-}
-
 /// A stage member's `cannot_baton_touch` restrictions, resolved once.
 ///
 /// `has_cannot_baton_touch_protection` walks `resolved_abilities()`, which on

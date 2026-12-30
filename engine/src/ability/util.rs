@@ -37,7 +37,7 @@ pub use cost::{
 pub(crate) use cost::is_play_time_cost;
 
 pub use predicates::{
-    activation_position_index, BatonTouchProtection, CANONICAL_GROUPS, card_group_bits,
+    BatonTouchProtection, CANONICAL_GROUPS, card_group_bits,
     card_group_options, card_has_group_outside, card_has_orange_blade_heart,
     card_holds_blade_heart_color, card_matches_all_heart_colors,
     card_matches_all_heart_colors_for, card_matches_any_group, card_matches_characters,

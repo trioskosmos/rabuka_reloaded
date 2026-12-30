@@ -5,10 +5,10 @@ Structural-debt inventory for the C port, aligned to
 reference inventory, not a second work order: the master plan owns sequencing
 and acceptance.
 
-Current measured baseline (2026-12-30, `traces_id1` / `report_id1`):
-full trace parity **5,571 PASS / 170 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**,
+Current measured baseline (2026-12-30, `traces_bt1` / `report_unify1`):
+full trace parity **5,598 PASS / 143 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**,
 0 crashes; C host gate **60/0**; `make regen-check` PASS;
-`sizeof(GameState) = 53,056 B`; `match_soak` 32/32 and
+`sizeof(GameState) = 54,736 B`; `match_soak` 32/32 and
 `multi_match_soak` 20/20; Rust oracle gate **6,531/0**.
 
 | Priority | Area | Status |
@@ -133,8 +133,19 @@ The `state_effects` suite pushes past the old caps (temp effects 48, gained
 slots 12, recolour conversions 6, use ledger 40, need-heart union 160,
 replacement effects 20) and asserts `rb_game_destroy` frees/zeroes them.
 
+**Landed (2026-12-30, stage-area unification):** one Rust-owned
+`STAGE_AREA_WIRE` / `stage_position_index` in `engine/src/core/types.rs` now
+serves every Rust stage-area decoder (`MemberArea::from_str`,
+`check_effect_position`, condition/activation position gates) and replaces the
+redundant `ZoneId::StageCenter/StageLeft/StageRight` variants with
+`ZoneId::Stage`. `tools/gen_wire_schema.py` generates the three C views
+(`rb_stage_area_from_str`, `rb_stage_area_compat_from_str`,
+`rb_stage_side_from_str`) from that same table, replacing ~40 scattered C
+`strcmp` position chains; C-only legacy spellings stay in one explicit
+generator list. Zero parity status/metric changes.
+
 **Landed (2026-12-30):** `tools/gen_wire_schema.py` generates 8 closed-set
-`*_from_str` tables (213 wire names) plus the canonical `rb_zone_id_as_str`
+`*_from_str` tables (216 wire names) plus the canonical `rb_zone_id_as_str`
 switch from the Rust wire vocabularies into `include/rb_wire_schema_gen.h`;
 `enums.c` dropped all 164 hand-transcribed `strcmp` arms and `src/core/data.c`
 lost its 29-row `rb_zone_names` + 4-row alias table and linear scans

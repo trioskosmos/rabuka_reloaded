@@ -7,9 +7,11 @@ use rabuka_engine::core::types::ZoneId;
 fn ability_zone_is_the_engine_zone() {
     let as_engine: ZoneId = AbilityZone::Stage;
     assert_eq!(as_engine, ZoneId::Stage);
-    assert_eq!(AbilityZone::from_str("center"), Some(ZoneId::StageCenter));
-    assert_eq!(AbilityZone::from_str("left"), Some(ZoneId::StageLeft));
-    assert_eq!(AbilityZone::from_str("right"), Some(ZoneId::StageRight));
+    // Stage-area spellings are positions (core::types::STAGE_AREA_WIRE), not
+    // separate ZoneId variants; they all name the one physical stage.
+    assert_eq!(AbilityZone::from_str("center"), Some(ZoneId::Stage));
+    assert_eq!(AbilityZone::from_str("left"), Some(ZoneId::Stage));
+    assert_eq!(AbilityZone::from_str("right"), Some(ZoneId::Stage));
 }
 
 #[test]

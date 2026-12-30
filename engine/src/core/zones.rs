@@ -284,12 +284,9 @@ impl core::str::FromStr for MemberArea {
     type Err = String;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "left" => Ok(MemberArea::LeftSide),
-            "center" => Ok(MemberArea::Center),
-            "right" => Ok(MemberArea::RightSide),
-            _ => Err(format!("Invalid area: {}", s)),
-        }
+        crate::types::stage_position_index(s)
+            .and_then(MemberArea::from_index)
+            .ok_or_else(|| format!("Invalid area: {}", s))
     }
 }
 
@@ -299,33 +296,18 @@ impl core::str::FromStr for MemberArea {
 /// Check if a card matches the required stage position from a parsed
 /// `activation_position` field (e.g. "center", "left", "right", or comma-separated "left_side,right_side").
 pub fn check_effect_position(effect_pos: Option<&str>, card_position: MemberArea) -> bool {
-    let pos = match effect_pos {
-        Some(p) => p,
-        None => return true,
-    };
-    // Support comma-separated multiple positions (e.g. "left_side,right_side")
+    let Some(pos) = effect_pos else { return true };
+    let slot = card_position.to_index();
+    // Support comma-separated multiple positions (e.g. "left_side,right_side").
     if pos.contains(',') {
-        return pos.split(',').any(|p| {
-            let trimmed = p.trim();
-            matches!(
-                (trimmed, card_position),
-                ("center", MemberArea::Center)
-                    | ("left" | "left_side", MemberArea::LeftSide)
-                    | ("right" | "right_side", MemberArea::RightSide)
-            )
-        });
+        return pos
+            .split(',')
+            .any(|p| crate::types::stage_position_index(p) == Some(slot));
     }
-    match (pos, card_position) {
-        ("center", MemberArea::Center) => true,
-        ("left" | "left_side", MemberArea::LeftSide) => true,
-        ("right" | "right_side", MemberArea::RightSide) => true,
-        _ => {
-            !(pos == "center"
-                || pos == "left"
-                || pos == "right"
-                || pos == "left_side"
-                || pos == "right_side")
-        }
+    match crate::types::stage_position_index(pos) {
+        Some(idx) => idx == slot,
+        // An unrecognised single requirement does not restrict placement.
+        None => true,
     }
 }
 

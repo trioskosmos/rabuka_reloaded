@@ -46,7 +46,7 @@ int rb_operator_from_str(const char *s) {
 
 /* rb_core_zone_from_str: 37 wire names; miss -> -1 */
 static const RbWirePair rb_wire_core_zone_from_str[] = {
-    { "center", RB_CORE_ZONE_STAGE_CENTER },
+    { "center", RB_CORE_ZONE_STAGE },
     { "deck", RB_CORE_ZONE_DECK },
     { "deck_bottom", RB_CORE_ZONE_DECK_BOTTOM },
     { "deck_top", RB_CORE_ZONE_DECK_TOP },
@@ -59,8 +59,8 @@ static const RbWirePair rb_wire_core_zone_from_str[] = {
     { "exclusion_zone", RB_CORE_ZONE_EXCLUSION_ZONE },
     { "front", RB_CORE_ZONE_FRONT },
     { "hand", RB_CORE_ZONE_HAND },
-    { "left", RB_CORE_ZONE_STAGE_LEFT },
-    { "left_side", RB_CORE_ZONE_STAGE_LEFT },
+    { "left", RB_CORE_ZONE_STAGE },
+    { "left_side", RB_CORE_ZONE_STAGE },
     { "live_card_zone", RB_CORE_ZONE_LIVE_CARD_ZONE },
     { "live_total", RB_CORE_ZONE_LIVE_TOTAL },
     { "looked_at", RB_CORE_ZONE_LOOKED_AT },
@@ -70,8 +70,8 @@ static const RbWirePair rb_wire_core_zone_from_str[] = {
     { "resolution", RB_CORE_ZONE_RESOLUTION },
     { "resolution_zone", RB_CORE_ZONE_RESOLUTION },
     { "revealed_cards", RB_CORE_ZONE_REVEALED_CARDS },
-    { "right", RB_CORE_ZONE_STAGE_RIGHT },
-    { "right_side", RB_CORE_ZONE_STAGE_RIGHT },
+    { "right", RB_CORE_ZONE_STAGE },
+    { "right_side", RB_CORE_ZONE_STAGE },
     { "same_area", RB_CORE_ZONE_SAME_AREA },
     { "selected_cards", RB_CORE_ZONE_SELECTED_CARDS },
     { "stage", RB_CORE_ZONE_STAGE },
@@ -90,7 +90,7 @@ int rb_core_zone_from_str(const char *s) {
 
 /* rb_ability_zone_from_str: 37 wire names; miss -> RB_ABILITY_ZONE_UNKNOWN */
 static const RbWirePair rb_wire_ability_zone_from_str[] = {
-    { "center", RB_ABILITY_ZONE_STAGE_CENTER },
+    { "center", RB_ABILITY_ZONE_STAGE },
     { "deck", RB_ABILITY_ZONE_DECK },
     { "deck_bottom", RB_ABILITY_ZONE_DECK_BOTTOM },
     { "deck_top", RB_ABILITY_ZONE_DECK_TOP },
@@ -103,8 +103,8 @@ static const RbWirePair rb_wire_ability_zone_from_str[] = {
     { "exclusion_zone", RB_ABILITY_ZONE_EXCLUSION_ZONE },
     { "front", RB_ABILITY_ZONE_FRONT },
     { "hand", RB_ABILITY_ZONE_HAND },
-    { "left", RB_ABILITY_ZONE_STAGE_LEFT },
-    { "left_side", RB_ABILITY_ZONE_STAGE_LEFT },
+    { "left", RB_ABILITY_ZONE_STAGE },
+    { "left_side", RB_ABILITY_ZONE_STAGE },
     { "live_card_zone", RB_ABILITY_ZONE_LIVE_CARD_ZONE },
     { "live_total", RB_ABILITY_ZONE_LIVE_TOTAL },
     { "looked_at", RB_ABILITY_ZONE_LOOKED_AT },
@@ -114,8 +114,8 @@ static const RbWirePair rb_wire_ability_zone_from_str[] = {
     { "resolution", RB_ABILITY_ZONE_RESOLUTION },
     { "resolution_zone", RB_ABILITY_ZONE_RESOLUTION },
     { "revealed_cards", RB_ABILITY_ZONE_REVEALED_CARDS },
-    { "right", RB_ABILITY_ZONE_STAGE_RIGHT },
-    { "right_side", RB_ABILITY_ZONE_STAGE_RIGHT },
+    { "right", RB_ABILITY_ZONE_STAGE },
+    { "right_side", RB_ABILITY_ZONE_STAGE },
     { "same_area", RB_ABILITY_ZONE_SAME_AREA },
     { "selected_cards", RB_ABILITY_ZONE_SELECTED_CARDS },
     { "stage", RB_ABILITY_ZONE_STAGE },
@@ -132,9 +132,9 @@ int rb_ability_zone_from_str(const char *s) {
     return (int)rb_wire_lookup(s, rb_wire_ability_zone_from_str, 37, RB_ABILITY_ZONE_UNKNOWN);
 }
 
-/* rb_zone_id_from_str: 34 wire names; miss -> RB_ZONEID_UNKNOWN */
-/* Rust-only variants absent from the C enum (no C constant): StageCenter, StageLeft, StageRight */
+/* rb_zone_id_from_str: 37 wire names; miss -> RB_ZONEID_UNKNOWN */
 static const RbWirePair rb_wire_zone_id_from_str[] = {
+    { "center", RB_ZONEID_STAGE },
     { "deck", RB_ZONEID_DECK },
     { "deck_bottom", RB_ZONEID_DECK_BOTTOM },
     { "deck_top", RB_ZONEID_DECK_TOP },
@@ -147,7 +147,8 @@ static const RbWirePair rb_wire_zone_id_from_str[] = {
     { "exclusion_zone", RB_ZONEID_EXCLUSION_ZONE },
     { "front", RB_ZONEID_FRONT },
     { "hand", RB_ZONEID_HAND },
-    { "left_side", RB_ZONEID_UNKNOWN },
+    { "left", RB_ZONEID_STAGE },
+    { "left_side", RB_ZONEID_STAGE },
     { "live_card_zone", RB_ZONEID_LIVE_CARD_ZONE },
     { "live_total", RB_ZONEID_LIVE_TOTAL },
     { "looked_at", RB_ZONEID_LOOKED_AT },
@@ -157,7 +158,8 @@ static const RbWirePair rb_wire_zone_id_from_str[] = {
     { "resolution", RB_ZONEID_RESOLUTION },
     { "resolution_zone", RB_ZONEID_RESOLUTION },
     { "revealed_cards", RB_ZONEID_REVEALED_CARDS },
-    { "right_side", RB_ZONEID_UNKNOWN },
+    { "right", RB_ZONEID_STAGE },
+    { "right_side", RB_ZONEID_STAGE },
     { "same_area", RB_ZONEID_SAME_AREA },
     { "selected_cards", RB_ZONEID_SELECTED_CARDS },
     { "stage", RB_ZONEID_STAGE },
@@ -171,7 +173,7 @@ static const RbWirePair rb_wire_zone_id_from_str[] = {
     { "ステージ", RB_ZONEID_STAGE },
 };
 RbZoneId rb_zone_id_from_str(const char *s) {
-    return (RbZoneId)rb_wire_lookup(s, rb_wire_zone_id_from_str, 34, RB_ZONEID_UNKNOWN);
+    return (RbZoneId)rb_wire_lookup(s, rb_wire_zone_id_from_str, 37, RB_ZONEID_UNKNOWN);
 }
 
 /* rb_action_type_from_str: 76 wire names; miss -> -1 */
@@ -289,6 +291,49 @@ static const RbWirePair rb_wire_effect_card_type_from_str[] = {
 };
 int rb_effect_card_type_from_str(const char *s) {
     return (int)rb_wire_lookup(s, rb_wire_effect_card_type_from_str, 3, RB_ECT_OTHER);
+}
+
+/* rb_stage_area_from_str: 8 stage-area names; miss -> -1 */
+static const RbWirePair rb_wire_stage_area_from_str[] = {
+    { "center", 1 },
+    { "left", 0 },
+    { "left_side", 0 },
+    { "right", 2 },
+    { "right_side", 2 },
+    { "センターエリア", 1 },
+    { "右サイドエリア", 2 },
+    { "左サイドエリア", 0 },
+};
+int rb_stage_area_from_str(const char *s) {
+    return (int)rb_wire_lookup(s, rb_wire_stage_area_from_str, 8, -1);
+}
+
+/* rb_stage_area_compat_from_str: 11 stage-area names; miss -> -1 */
+static const RbWirePair rb_wire_stage_area_compat_from_str[] = {
+    { "Center", 1 },
+    { "LeftSide", 0 },
+    { "RightSide", 2 },
+    { "center", 1 },
+    { "left", 0 },
+    { "left_side", 0 },
+    { "right", 2 },
+    { "right_side", 2 },
+    { "センターエリア", 1 },
+    { "右サイドエリア", 2 },
+    { "左サイドエリア", 0 },
+};
+int rb_stage_area_compat_from_str(const char *s) {
+    return (int)rb_wire_lookup(s, rb_wire_stage_area_compat_from_str, 11, -1);
+}
+
+/* rb_stage_side_from_str: 3 stage-area names; miss -> -1 */
+static const RbWirePair rb_wire_stage_side_from_str[] = {
+    { "center", 1 },
+    { "left_side", 0 },
+    { "right_side", 2 },
+};
+int rb_stage_side_from_str(const char *s) {
+    return (int)rb_wire_lookup(s, rb_wire_stage_side_from_str, 3, -1);
 }
 
 /* rb_zone_id_as_str: 29 canonical ZoneId::to_str names */

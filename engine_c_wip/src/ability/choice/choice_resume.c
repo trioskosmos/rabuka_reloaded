@@ -63,8 +63,9 @@ static const char *choice_stage_position_name(const RbChoice *saved, int answer_
                 if (len > (int)sizeof(out) - 1) len = (int)sizeof(out) - 1;
                 memcpy(out, p, (size_t)len);
                 out[len] = '\0';
-                if (!strcmp(out, "left_side")) strcpy(out, "left");
-                else if (!strcmp(out, "right_side")) strcpy(out, "right");
+                int area = rb_stage_area_from_str(out);
+                if (area == 0) strcpy(out, "left");
+                else if (area == 2) strcpy(out, "right");
                 return out;
             }
             k++;

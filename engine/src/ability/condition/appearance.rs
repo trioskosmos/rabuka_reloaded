@@ -513,7 +513,7 @@ impl<'a> ConditionContext<'a> {
         if let Some(ref act_pos) = condition.get_activation_position() {
             let card_id = self.activating_card_id;
             let passes = act_pos.split(',').any(|p| {
-                let Some(idx) = crate::ability::util::activation_position_index(p) else {
+                let Some(idx) = crate::ability::util::stage_position_index(p) else {
                     return false;
                 };
                 idx < player.stage.stage.len()

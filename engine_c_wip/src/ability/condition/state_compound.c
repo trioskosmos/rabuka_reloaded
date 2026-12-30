@@ -638,11 +638,7 @@ int collect_stage_costs(const struct GameState *g, int pl, int out[RB_STAGE_SIZE
 /* Rule 4.5.2.1: the three member areas are left side, center, right side, in
    that physical order (4.5.2.2). */
 int stage_index_of_position(const char *pos) {
-    if (!pos) return -1;
-    if (!strcmp(pos, "center"))    return 1;
-    if (!strcmp(pos, "left_side")) return 0;
-    if (!strcmp(pos, "right_side"))return 2;
-    return -1;
+    return rb_stage_side_from_str(pos);
 }
 
 /* Rule 8.3.16.1.2: once a live's need hearts are met, the matching hearts are

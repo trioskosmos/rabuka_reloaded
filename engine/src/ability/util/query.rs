@@ -188,16 +188,8 @@ pub fn count_matching_distinct_with_mods(
     }
 }
 
-/// Map a stage position string to its array index (0=left, 1=center, 2=right).
-/// Accepts English, Japanese, and shorthand forms.
-pub fn stage_position_index(pos: &str) -> Option<usize> {
-    match pos {
-        "center" | "センターエリア" => Some(1),
-        "left_side" | "左サイドエリア" | "left" => Some(0),
-        "right_side" | "右サイドエリア" | "right" => Some(2),
-        _ => None,
-    }
-}
+/// Single stage-position decoder, owned by `core/types.rs` (`STAGE_AREA_WIRE`).
+pub use crate::types::stage_position_index;
 
 pub fn card_at_position(player: &crate::player::Player, pos: &str) -> Option<i16> {
     let idx = stage_position_index(pos)?;

@@ -106,12 +106,12 @@ fn ui_kind(s: &str) -> String {
 
 /// Does `requirement` name `slot`? This is only the comparison — the
 /// position vocabulary itself lives in
-/// `ability::util::activation_position_index`, which is its single source of
-/// truth. "front", an unstated position and a card that is not on stage all
+/// `core::types::stage_position_index` (`STAGE_AREA_WIRE`), its single source
+/// of truth. "front", an unstated position and a card that is not on stage all
 /// read as "does not name this slot"; callers decide whether that means pass.
 fn slot_named(requirement: &str, slot: Option<u8>) -> bool {
     slot.is_some_and(|s| {
-            crate::ability::util::activation_position_index(requirement) == Some(usize::from(s))
+            crate::types::stage_position_index(requirement) == Some(usize::from(s))
     })
 }
 
@@ -3172,9 +3172,6 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                 ZoneId::Waitroom
                     | ZoneId::Discard
                     | ZoneId::Stage
-                    | ZoneId::StageCenter
-                    | ZoneId::StageLeft
-                    | ZoneId::StageRight
                     | ZoneId::SuccessLiveZone
                     | ZoneId::SuccessZone
                     | ZoneId::LiveCardZone

@@ -157,9 +157,11 @@ int rb_cond_zone_kind(const char *loc) {
 }
 int rb_cond_pos_kind(const char *pos) {
     if (!pos) return RB_CPOS_NONE;
-    if (!strcmp(pos, "center")) return RB_CPOS_CENTER;
-    if (!strcmp(pos, "left_side")) return RB_CPOS_LEFT_SIDE;
-    if (!strcmp(pos, "right_side")) return RB_CPOS_RIGHT_SIDE;
+    static const int area_kinds[3] = {
+        RB_CPOS_LEFT_SIDE, RB_CPOS_CENTER, RB_CPOS_RIGHT_SIDE
+    };
+    int area = rb_stage_side_from_str(pos);
+    if (area >= 0) return area_kinds[area];
     if (!strcmp(pos, "front")) return RB_CPOS_FRONT;
     if (!strcmp(pos, "any")) return RB_CPOS_ANY;
     return RB_CPOS_OTHER;
@@ -254,15 +256,6 @@ int zone_ids(const struct GameState *g, int pl, const char *loc, int *out, int m
     switch (rb_core_zone_from_str(loc)) {
         case RB_CORE_ZONE_STAGE:
             for (int i=0;i<RB_STAGE_SIZE;i++) RB_ZPUSH(P->stage[i]);
-            break;
-        case RB_CORE_ZONE_STAGE_CENTER:
-            RB_ZPUSH(P->stage[1]);
-            break;
-        case RB_CORE_ZONE_STAGE_LEFT:
-            RB_ZPUSH(P->stage[0]);
-            break;
-        case RB_CORE_ZONE_STAGE_RIGHT:
-            RB_ZPUSH(P->stage[2]);
             break;
         case RB_CORE_ZONE_HAND:
             for (int i=0;i<P->hand.n;i++) RB_ZPUSH(P->hand.cards[i]);

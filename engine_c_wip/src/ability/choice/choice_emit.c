@@ -12,7 +12,6 @@
    Lives ONCE here instead of being duplicated in harnesses/trace_replay.c. */
 static int rb_choice_position_slot_to_ordinal(const RbChoice *ch, int global_slot) {
     if (!ch || global_slot < 0 || global_slot > 2 || !ch->target || !ch->target[0]) return global_slot;
-    const char *want = global_slot == 0 ? "left" : (global_slot == 1 ? "center" : "right");
     const char *p = ch->target;
     for (int k = 0; p && *p; k++) {
         const char *comma = strchr(p, ',');
@@ -23,9 +22,7 @@ static int rb_choice_position_slot_to_ordinal(const RbChoice *ch, int global_slo
         if (len >= (int)sizeof tokname) len = (int)sizeof tokname - 1;
         memcpy(tokname, p, (size_t)len);
         tokname[len] = '\0';
-        if (!strcmp(tokname, "left_side")) strcpy(tokname, "left");
-        else if (!strcmp(tokname, "right_side")) strcpy(tokname, "right");
-        if (!strcmp(tokname, want)) return k;
+        if (rb_stage_area_from_str(tokname) == global_slot) return k;
         if (!comma) break;
         p = comma + 1;
     }
@@ -166,12 +163,9 @@ static int rb_dispatch_choice_result(GameState *g, const RbChoice *ch,
             return rb_resume_with_choice_indices(g, cr->card_indices, cr->n_card_indices);
         int pos = cr->n_card_indices > 0 ? cr->card_indices[0] : -1;
         if (pos < 0) {
-            if (!strcmp(cr->position, "left") || !strcmp(cr->position, "left_side"))
-                pos = rb_choice_position_slot_to_ordinal(ch, 0);
-            else if (!strcmp(cr->position, "center"))
-                pos = rb_choice_position_slot_to_ordinal(ch, 1);
-            else if (!strcmp(cr->position, "right") || !strcmp(cr->position, "right_side"))
-                pos = rb_choice_position_slot_to_ordinal(ch, 2);
+            int area = rb_stage_area_from_str(cr->position);
+            if (area >= 0)
+                pos = rb_choice_position_slot_to_ordinal(ch, area);
             else
                 pos = atoi(cr->position);
         }
