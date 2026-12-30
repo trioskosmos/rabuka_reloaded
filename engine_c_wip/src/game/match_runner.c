@@ -1489,15 +1489,25 @@ int rb_match_run_ai_seat(GameState *g, int seat, int max_steps) {
         if (seat >= 0 && who != seat) break;
         uint64_t sig = match_progress_signature(g);
         if (have_sig && sig == last_sig) {
-            if (++stuck > 64) break;
+            if (++stuck > 64) {
+                MATCH_DEBUG("run_ai_seat: no progress after %d steps at phase=%d turn=%d seat=%d\n",
+                            steps, g->phase, g->turn, seat);
+                break;
+            }
         } else {
             stuck = 0;
         }
         last_sig = sig;
         have_sig = 1;
-        if (!rb_match_ai_step(g)) break;
+        if (!rb_match_ai_step(g)) {
+            MATCH_DEBUG("run_ai_seat: ai_step stopped after %d steps at phase=%d turn=%d seat=%d\n",
+                        steps, g->phase, g->turn, seat);
+            break;
+        }
         steps++;
     }
+    MATCH_DEBUG("run_ai_seat: seat=%d steps=%d finished=%d phase=%d turn=%d\n",
+                seat, steps, rb_match_finished(g), g->phase, g->turn);
     return steps;
 }
 
