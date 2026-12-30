@@ -3056,6 +3056,18 @@ typedef struct GameState {
     int      last_wait_to_active_count; /* count of wait→active flips this turn */
     int      revealed_cards[RB_MAX_REVEALED_CARDS]; /* cards revealed by yell/re_yell */
      int      n_revealed;
+    /* Rust GameState.initial_yell_revealed_cards / re_yell_revealed_cards and
+       their owner vectors (mod.rs:345-351). The initial snapshot survives a
+       re-yell that clears revealed_cards, so "revealed by this player's yell"
+       conditions still see the original yell cards (revealed.rs
+       revealed_history_for_seat). */
+    int      initial_yell_revealed_cards[RB_MAX_REVEALED_CARDS];
+    unsigned char initial_yell_revealed_owner_plus1[RB_MAX_REVEALED_CARDS];
+    int      n_initial_yell_revealed_cards;
+    int      re_yell_revealed_cards[RB_MAX_REVEALED_CARDS];
+    unsigned char re_yell_revealed_owner_plus1[RB_MAX_REVEALED_CARDS];
+    int      n_re_yell_revealed_cards;
+    int      re_yell_replace; /* PendingReyellRebuild.replace */
      unsigned char revealed_kind[RB_REVEAL_KIND_BYTES]; /* RB_REVEAL_* per card, lockstep */
      int      yell_occurred;
      int      performance_resume_pending;
@@ -3165,6 +3177,14 @@ typedef struct GameState {
     int      baton_touch_replaced_member_cost; /* -1 = None */
     int      baton_touch_replaced_member_id;  /* -1 = None */
     int      baton_touch_arriving_card_id; /* -1 = None */
+    /* Rust GameState.baton_touch_arrivals: (arriving_card_id, replaced set),
+       turn-scoped like baton_touch_arriving_card_ids. Multi-member baton gates
+       (min_baton_touch_count >= 2 + group_names) read the displaced set, which
+       the singular baton_touch_replaced_member_id cannot express. */
+    int      baton_touch_arrival_card[16];
+    int      baton_touch_arrival_replaced[16][4];
+    int      baton_touch_arrival_replaced_n[16];
+    int      n_baton_touch_arrivals;
     /* TOMBSTONE 2026-10-04 (field census): `areas_placed_this_turn[16]` is DELETED
    (0 writers, 0 readers). Rust's twin is `GameState.areas_placed_this_turn:
    SmallVec<[String; 8]>` (mod.rs:156), initialised at :622 and cleared by
@@ -3570,6 +3590,14 @@ void rb_prohibition_remove_text(GameState *g, const char *text);
 /* ── Tracking (engine/src/core/game_state/tracking.rs) ── */
 void rb_reset_keyword_tracking(GameState *g);
 void rb_record_baton_touch(GameState *g, int player, int arriving_card_id);
+/* Rust record_baton_touch_arrival (core/game_state/modifiers.rs:2901): record
+   the displaced set for one baton arrival. */
+void rb_record_baton_touch_arrival(GameState *g, int arriving_card_id,
+                                   const int *replaced, int n_replaced);
+/* Return the displaced set recorded for `arriving_card_id`; -1 when no arrival
+   was recorded for that card, otherwise the replaced count (0..max). */
+int  rb_baton_touch_arrival_replaced(const GameState *g, int arriving_card_id,
+                                     int *out, int max);
 int  rb_get_baton_touch_count(const GameState *g, int player);
 void rb_clear_baton_touch_tracking(GameState *g);
 void rb_add_yell_count_modifier(GameState *g, uint8_t player_slot, int32_t delta);
@@ -4392,6 +4420,12 @@ int  rb_revealed_is_yell_at(const GameState *g, int idx);
 int  rb_revealed_remove_at(GameState *g, int idx);
 void rb_revealed_remove(GameState *g, int card_id);
 void rb_clear_revealed_cards(GameState *g);
+/* Rust phases.rs:139-162 snapshot_initial_yell_reveals: no-op once taken. */
+void rb_snapshot_initial_yell_reveals(GameState *g);
+/* Rust util/revealed.rs:124-163 revealed_history_for_seat for one seat:
+   initial-yell + re-yell snapshots + live reveals + that seat's cheer buffer,
+   owner-filtered. Returns the number of cards written to out. */
+int  rb_revealed_history_for_seat(const GameState *g, int seat, int *out, int max);
 /* Rust Player::refresh() sets `deck_refresh_pending_event` (player.rs:799);
    GameState::collect_pending_player_events (event_bus.rs:65-76) harvests it at
    the next flush and calls prune_yell_reveals_after_deck_refresh (event_bus.rs:

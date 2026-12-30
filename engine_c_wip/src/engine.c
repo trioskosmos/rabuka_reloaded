@@ -832,6 +832,8 @@ int rb_complete_double_baton(GameState *g, int selected_pair) {
     g->baton_touch_used[actor] = 1;
     rb_record_baton_touch(g, actor, card);
     rb_record_baton_touch(g, actor, card);
+    { int repl[2] = { old1, old2 };
+      rb_record_baton_touch_arrival(g, card, repl, 2); }
     g->baton_touch_replaced_member_id = old2;
     g->baton_touch_arriving_card_id = card;
     /* Rust play_double_baton pushes a movement event for EACH replaced member
@@ -1189,6 +1191,7 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
         g->baton_touch_replaced_member_id = old;
         g->baton_touch_used[pl] = 1;
         rb_record_baton_touch(g, pl, card);
+        rb_record_baton_touch_arrival(g, card, &old, old >= 0 ? 1 : 0);
         g->baton_touch_arriving_card_id = card;
     }
     /* Rule 9.6.2.4.1: the played member card is placed in the specified
@@ -1669,6 +1672,7 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
     /* phases.rs:1064-1067 — TWO baton touches, both naming the arriving card. */
     rb_record_baton_touch(g, pl, cid);
     rb_record_baton_touch(g, pl, cid);
+    rb_record_baton_touch_arrival(g, cid, replaced, n_replaced);
     /* phases.rs:1068-1071 — the replaced identity is the LAST waitroom card. */
     g->baton_touch_replaced_member_id = n_replaced > 0 ? replaced[n_replaced - 1] : -1;
     g->baton_touch_replaced_member_cost = combined;

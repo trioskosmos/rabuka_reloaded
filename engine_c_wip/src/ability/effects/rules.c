@@ -417,9 +417,37 @@ void rb_rules_execute_perform_yell(GameState *g, int actor, const AbilityEffect 
         rb_draw(g, pl);
     }
 
-    for (int i = 0; i < 8; i++) g->re_yell_blade_hearts[i] = total_hearts[i];
-    g->re_yell_note_icons = cheer;
-    g->re_yell_owner = pl;
+    /* reyell.rs:226-234 — the re-yell reveal snapshot, replace vs append. */
+    if (is_replace) g->n_re_yell_revealed_cards = 0;
+    for (int i = 0; i < n_all; i++) {
+        if (g->n_re_yell_revealed_cards >= RB_MAX_REVEALED_CARDS) break;
+        int idx = g->n_re_yell_revealed_cards++;
+        g->re_yell_revealed_cards[idx] = all_drawn[i];
+        g->re_yell_revealed_owner_plus1[idx] = (unsigned char)(pl + 1);
+    }
+    /* reyell.rs:303-328 — merge multiple yell abilities in the same 8.3.14
+       window into one pending rebuild. */
+    {
+        int same_owner = g->re_yell_pending && g->re_yell_owner == pl;
+        if (same_owner) {
+            if (is_replace && !g->re_yell_replace) {
+                g->re_yell_replace = 1;
+                for (int i = 0; i < 8; i++) g->re_yell_blade_hearts[i] = total_hearts[i];
+                g->re_yell_note_icons = cheer;
+            } else {
+                for (int i = 0; i < 8; i++)
+                    g->re_yell_blade_hearts[i] = (int)rb_saturate_u8(
+                        (int)g->re_yell_blade_hearts[i] + total_hearts[i]);
+                g->re_yell_note_icons = (int)rb_saturate_u8(
+                    g->re_yell_note_icons + cheer);
+            }
+        } else {
+            for (int i = 0; i < 8; i++) g->re_yell_blade_hearts[i] = total_hearts[i];
+            g->re_yell_note_icons = cheer;
+            g->re_yell_owner = pl;
+            g->re_yell_replace = is_replace;
+        }
+    }
     g->re_yell_pending = 1;
 
     r_log_effect(g, actor, "log_yell_execute", "n=%d", count);

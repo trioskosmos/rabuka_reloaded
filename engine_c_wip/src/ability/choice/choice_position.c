@@ -683,17 +683,22 @@ void rb_resolver_handle_double_baton_touch(GameState *g, const char *selected) {
             RbPlayer *P = &g->p[seat];
             int arriving = g->activating_card;
             int slots[2] = { i1, i2 };
+            int replaced[2];
+            int n_replaced = 0;
             for (int k = 0; k < 2; k++) {
                 int idx = slots[k];
                 int old = P->stage[idx];
                 if (old == RB_EMPTY_SLOT) continue;
                 if (P->discard.n < RB_MAX_ZONE) P->discard.cards[P->discard.n++] = old;
+                replaced[n_replaced++] = old;
                 P->stage[idx] = RB_EMPTY_SLOT;
                 P->stage_wait[idx] = 0;
                 g->stage_arrived[seat][idx] = 0;
             }
             rb_record_baton_touch(g, seat, arriving);
             rb_record_baton_touch(g, seat, arriving);
+            if (arriving >= 0)
+                rb_record_baton_touch_arrival(g, arriving, replaced, n_replaced);
         }
     }
     rb_clear_pending_choice(g);

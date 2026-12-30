@@ -924,6 +924,9 @@ int rb_perform_live(GameState *g, int pl){
         }
         for (int i = 0; i < n_yell && i < RB_MAX_REVEALED_CARDS; i++)
             rb_revealed_push_owner(g, yell_cards[i], RB_REVEAL_YELL, pl);
+        /* phases.rs:1038 snapshot_initial_yell_reveals: before autos can
+           re-yell and clear revealed_cards. */
+        rb_snapshot_initial_yell_reveals(g);
         /* phases.rs:405-408 -- the PERFORMER's cheer buffer, a second list
          * holding the same ids:
          *

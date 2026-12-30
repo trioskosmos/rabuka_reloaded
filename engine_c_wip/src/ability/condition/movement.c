@@ -323,6 +323,14 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
        name a group. */
     const CondValue *bt_groups = cond_group_names(c);
     if (mv && !strcmp(mv, "baton_touch")) {
+        /* movement.rs:840-849 — evaluate_baton_touch_condition starts with
+           `if !condition.get_baton_touch_trigger().unwrap_or(false) return false`.
+           The C arm only required a recorded baton touch, so a condition that
+           names movement=baton_touch without the trigger flag passed on any
+           baton touch. */
+        int bt_trig = 0;
+        if (!rb_cond_bool(c, RB_CF_BATON_TOUCH_TRIGGER, &bt_trig) || !bt_trig)
+            return 0;
         /* movement.rs:706-710 -- `if baton_touch_count == 0 return false`.
            Without this a plain play with NO baton touch still satisfied Q229
            (measured I4: the ability drew 3). */
@@ -342,6 +350,45 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
            arriving one and a cost-9 non-μ's baton touch passed the gate. */
         const char *bt_loc = rb_cond_str(c, RB_CF_LOCATION);
         if (!bt_loc && bt_te) bt_loc = rb_cond_str(bt_te, RB_CF_LOCATION);
+        /* movement.rs:868-908 — multi-member gates (「メンバー2人からバトン
+           タッチして登場」): when this arrival recorded its displaced set, that
+           set is authoritative for the count and group checks; the singular
+           replaced-member check below only ever sees the LAST replaced member. */
+        int bt_loc_discard = bt_loc &&
+            (!strcmp(bt_loc, "discard") || !strcmp(bt_loc, "waitroom"));
+        if (!bt_loc_discard && has_bt_min && bt_min >= 2) {
+            int bt_repl[4];
+            int bt_nr = rb_baton_touch_arrival_replaced(g, g->activating_card,
+                                                        bt_repl, 4);
+            if (bt_nr >= 0) {
+                int bt_count_ok = bt_nr >= bt_min;
+                int bt_group_ok = 1;
+                if (bt_groups) {
+                    for (int i = 0; i < bt_nr; i++)
+                        if (!cond_group_names_match(bt_repl[i], bt_groups)) {
+                            bt_group_ok = 0;
+                            break;
+                        }
+                }
+                if (rb_debug_enabled("RB_MOVE_DEBUG"))
+                    fprintf(stderr,
+                            "[BATON_ARRIVAL] activating=%d replaced_n=%d min=%d count_ok=%d group_ok=%d\n",
+                            g->activating_card, bt_nr, bt_min, bt_count_ok,
+                            bt_group_ok);
+                if (!bt_count_ok || !bt_group_ok) return 0;
+            }
+        }
+        /* movement.rs:908-925 — a baton touch always moves the replaced member
+           to the owner's waitroom; missing/unowned replaced id fails closed. */
+        int bt_replaced_id = g->baton_touch_replaced_member_id;
+        if (bt_replaced_id < 0) return 0;
+        {
+            const RbPlayer *bt_pl = &g->p[target_player_idx(actor, c)];
+            int bt_owned = 0;
+            for (int i = 0; i < bt_pl->discard.n; i++)
+                if (bt_pl->discard.cards[i] == bt_replaced_id) { bt_owned = 1; break; }
+            if (!bt_owned) return 0;
+        }
         /* movement.rs:1001-1012 -- discard/waitroom means SELF was replaced, so
            group/cost describe the ARRIVING member; otherwise they describe the
            REPLACED one. */
@@ -501,7 +548,10 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
             const char *rloc = rb_cond_str(c, RB_CF_LOCATION);
             if (!rloc && te) rloc = rb_cond_str(te, RB_CF_LOCATION);
             if (rb_cond_zone_kind(rloc) == RB_CZ_REVEALED_CARDS) {
-                if (g->n_revealed == 0) return 0;          /* :1189-1192 */
+                int hist[RB_MAX_REVEALED_CARDS * 4];
+                int n_hist = rb_revealed_history_for_seat(
+                    g, pl, hist, (int)(sizeof(hist) / sizeof(hist[0])));
+                if (n_hist == 0) return 0;                 /* :1189-1192 */
                 int verdict = 0;
                 for (int src = 0; src < 2 && !verdict; src++) {
                     const RbBatchMovement *arr =
@@ -512,8 +562,8 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
                         if (!m->effect_only) continue;             /* :1204 */
                         if (m->source_zone == m->dest_zone) continue; /* :1205 */
                         int is_revealed = 0;
-                        for (int k = 0; k < g->n_revealed; k++)
-                            if (g->revealed_cards[k] == m->moved_card_id) { is_revealed = 1; break; }
+                        for (int k = 0; k < n_hist; k++)
+                            if (hist[k] == m->moved_card_id) { is_revealed = 1; break; }
                         if (!is_revealed) continue;                /* :1206 */
                         if (m->cause_player_id != pl) continue;    /* :1207 */
                         /* in_current_batch (:1193-1202). */
@@ -530,7 +580,7 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
                 }
                 if (rb_debug_enabled("RB_MOVE_DEBUG"))
                     fprintf(stderr, "[REVEALED_MOVE] pl=%d revealed=%d verdict=%d "
-                            "n_batch=%d n_turn=%d\n", pl, g->n_revealed, verdict,
+                            "n_batch=%d n_turn=%d\n", pl, n_hist, verdict,
                             g->n_batch_movements, g->n_turn_area_movements);
                 return verdict;                                   /* :1222 */
             }

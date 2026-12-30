@@ -1166,6 +1166,37 @@ void rb_record_baton_touch(GameState *g, int pl, int arriving_card_id) {
     }
 }
 
+/* -- record_baton_touch_arrival -- */
+/* Mirror GameState::record_baton_touch_arrival (modifiers.rs:2901): one
+   arrival plus the members it displaced (1 for a single touch, 2 for a
+   double). Turn-scoped, cleared with the rest of the baton history. */
+void rb_record_baton_touch_arrival(GameState *g, int arriving_card_id,
+                                   const int *replaced, int n_replaced) {
+    if (!g || arriving_card_id < 0) return;
+    if (g->n_baton_touch_arrivals >= 16) return;
+    int slot = g->n_baton_touch_arrivals++;
+    g->baton_touch_arrival_card[slot] = arriving_card_id;
+    if (n_replaced < 0) n_replaced = 0;
+    if (n_replaced > 4) n_replaced = 4;
+    g->baton_touch_arrival_replaced_n[slot] = n_replaced;
+    for (int i = 0; i < n_replaced; i++)
+        g->baton_touch_arrival_replaced[slot][i] =
+            replaced ? replaced[i] : RB_EMPTY_SLOT;
+}
+
+int rb_baton_touch_arrival_replaced(const GameState *g, int arriving_card_id,
+                                    int *out, int max) {
+    if (!g || arriving_card_id < 0) return -1;
+    for (int i = 0; i < g->n_baton_touch_arrivals; i++) {
+        if (g->baton_touch_arrival_card[i] != arriving_card_id) continue;
+        int n = g->baton_touch_arrival_replaced_n[i];
+        if (n > max) n = max;
+        for (int k = 0; k < n; k++) out[k] = g->baton_touch_arrival_replaced[i][k];
+        return n;
+    }
+    return -1;
+}
+
 /* -- get_baton_touch_count -- */
 int rb_get_baton_touch_count(const GameState *g, int pl) {
     if (!g || pl < 0 || pl >= 2) return 0;
@@ -1184,6 +1215,7 @@ void rb_clear_baton_touch_tracking(GameState *g) {
     g->baton_touch_count_p1 = 0;
     g->baton_touch_count_p2 = 0;
     g->n_baton_touch_arriving_card_ids = 0;
+    g->n_baton_touch_arrivals = 0;
     g->baton_touch_zero_cost = 0;
     g->baton_touch_replaced_member_cost = -1;
     g->baton_touch_replaced_member_id = -1;
@@ -2175,6 +2207,49 @@ void rb_clear_revealed_cards(GameState *g) {
     g->n_revealed = 0;
     memset(g->revealed_kind, 0, sizeof g->revealed_kind);
     memset(g->revealed_owner_plus1, 0, sizeof g->revealed_owner_plus1);
+}
+
+/* -- snapshot_initial_yell_reveals (phases.rs:139-162) --
+   Snapshot the initial yell reveals and owners BEFORE auto abilities fire,
+   since a re-yell may clear revealed_cards. No-op once a snapshot exists. */
+void rb_snapshot_initial_yell_reveals(GameState *g) {
+    if (!g || g->n_initial_yell_revealed_cards > 0) return;
+    int n = g->n_revealed;
+    if (n > RB_MAX_REVEALED_CARDS) n = RB_MAX_REVEALED_CARDS;
+    g->n_initial_yell_revealed_cards = n;
+    for (int i = 0; i < n; i++) {
+        g->initial_yell_revealed_cards[i] = g->revealed_cards[i];
+        g->initial_yell_revealed_owner_plus1[i] = g->revealed_owner_plus1[i];
+    }
+}
+
+/* -- revealed_history_for_seat (util/revealed.rs:124-163) --
+   For a concrete seat: initial-yell snapshot + re-yell snapshot + live
+   reveals (all owner-filtered) + that seat's cheer buffer. An unrecorded
+   owner is dropped (fail-closed), matching extend_owned_segment. */
+int rb_revealed_history_for_seat(const GameState *g, int seat, int *out, int max) {
+    if (!g || !out || max <= 0 || (seat != 0 && seat != 1)) return 0;
+    int n = 0;
+    unsigned char want = (unsigned char)(seat + 1);
+    for (int i = 0; i < g->n_initial_yell_revealed_cards && i < RB_MAX_REVEALED_CARDS; i++) {
+        if (g->initial_yell_revealed_owner_plus1[i] != want) continue;
+        if (n < max) out[n++] = g->initial_yell_revealed_cards[i];
+    }
+    for (int i = 0; i < g->n_re_yell_revealed_cards && i < RB_MAX_REVEALED_CARDS; i++) {
+        if (g->re_yell_revealed_owner_plus1[i] != want) continue;
+        if (n < max) out[n++] = g->re_yell_revealed_cards[i];
+    }
+    for (int i = 0; i < g->n_revealed && i < RB_MAX_REVEALED_CARDS; i++) {
+        if (g->revealed_owner_plus1[i] != want) continue;
+        if (n < max) out[n++] = g->revealed_cards[i];
+    }
+    const int *cbuf = (seat == 1) ? g->player2_cheer_revealed_cards
+                                  : g->player1_cheer_revealed_cards;
+    int ncbuf = (seat == 1) ? g->n_player2_cheer_revealed_cards
+                            : g->n_player1_cheer_revealed_cards;
+    for (int i = 0; i < ncbuf && i < 8; i++)
+        if (n < max) out[n++] = cbuf[i];
+    return n;
 }
 
 /* Mirror modifiers.rs:3598 materialize_limbo_revealed: non-in-place revealed
