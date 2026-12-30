@@ -4772,9 +4772,18 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
     int moved[RB_MAX_ZONE];
 #endif
     int nm = 0;
+    /* Rust's MoveCardsPosition prompt (choice/position.rs:469-517) removes the
+       card from its source zone ONLY once the top/bottom answer arrives; a
+       declined optional placement leaves it in place. Port `those_cards` /
+       `selected_cards` relay cards therefore must stay put while the prompt is
+       open, and choice_mode_position removes them on the answer. Removing here
+       made C's waitroom diverge at the prompt and left the card stranded on a
+       skip (measured: PL!S-bp6-002-SEC Q252 cluster, 5 traces). */
+    int defer_src_removal = rb_core_zone_is(destination, RB_CORE_ZONE_DECK_TOP_OR_BOTTOM);
     for (int i = 0; i < n; i++) {
         int cid = ids[i];
-        if (source_is_relay && !rb_core_zone_is(source, RB_CORE_ZONE_REVEALED_CARDS))
+        if (source_is_relay && !defer_src_removal &&
+            !rb_core_zone_is(source, RB_CORE_ZONE_REVEALED_CARDS))
             move_port_remove_any(g, pl, cid);
         {
             int from_hand = rb_core_zone_is(source, RB_CORE_ZONE_HAND) || rb_core_zone_is(source, RB_CORE_ZONE_REVEALED_CARDS) ||

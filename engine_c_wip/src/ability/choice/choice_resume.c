@@ -928,6 +928,10 @@ static int choice_mode_position(RbResumeCtx *c)
         for (int i = 0; i < saved_pending.filtered_indices.n && nb < RB_MAX_ZONE; i++)
             batch[nb++] = saved_pending.filtered_indices.v[i];
         if (nb == 0 && host >= 0) batch[nb++] = host;
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
+            RB_DEBUG_LOG( "[DECK_PLACE] skip=%d idx=%d host=%d seat=%d tgt='%s' src='%s' nb=%d first=%d deck_n=%d\n",
+                    was_skip, selected_idx, host, seat, tgt, src, nb, nb > 0 ? batch[0] : -1,
+                    g->p[seat].deck.n);
         RbPlayer *PP = &g->p[seat];
         RbBag *deck = &PP->deck;
         if (!was_skip) {
@@ -940,7 +944,11 @@ static int choice_mode_position(RbResumeCtx *c)
                         if (PP->hand.cards[h] == cid) {
                             rb_hand_remove_card(PP, h); break;
                         }
-                } else if (!strcmp(src, "discard") || !strcmp(src, "waitroom")) {
+                } else if (!strcmp(src, "discard") || !strcmp(src, "waitroom") ||
+                           rb_core_zone_is(src, RB_CORE_ZONE_THOSE_CARDS)) {
+                    /* position.rs:487-499 — a deck_top_or_bottom card sourced
+                       from those_cards is physically sitting in the waitroom
+                       until this answer; remove it as it is placed. */
                     int w = 0;
                     for (int h = 0; h < PP->discard.n; h++)
                         if (PP->discard.cards[h] != cid)
