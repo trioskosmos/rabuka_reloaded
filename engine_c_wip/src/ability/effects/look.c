@@ -599,15 +599,7 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
     { const char *v = rbe_group_names_str(e);
       if (v) rb_choice_set_str(&g->queue.pending.filter_group, v); }
     { const char *hc = rbe_heart_colors_str(e);
-      if (hc) {
-          int col=-1;
-          if(!strcmp(hc,"pink")||!strcmp(hc,"heart00")) col=0;
-          else if(!strcmp(hc,"red")) col=1; else if(!strcmp(hc,"yellow")) col=2;
-          else if(!strcmp(hc,"green")) col=3; else if(!strcmp(hc,"blue")) col=4;
-          else if(!strcmp(hc,"purple")) col=5; else if(!strcmp(hc,"orange")) col=6;
-          else if(!strcmp(hc,"all")) col=7;
-          g->queue.pending.filter_heart = col;
-      } }
+      if (hc) g->queue.pending.filter_heart = rb_heart_name_to_index(hc); }
     /* snapshot the filter so rb_look_resume can validate after the pending choice is cleared */
     rb_resolver_set_filter_group(g, rb_cstr(g->queue.pending.filter_group));
     rb_resolver_set_filter_heart(g, g->queue.pending.filter_heart);
@@ -618,16 +610,9 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
         siblings (the gain) run after the choice resolves — NOT the card-select
         look/keep path (mode 2). */
     g->queue.selected_heart_color = -1;
-    { const char *rb_xv = RBE_ANY_STR_2(e, heart_color, heart_colors); if (RBE_ANY_HAS_2(e, heart_color, heart_colors) && rb_xv) {
-            int col = -1;
-            if (!strcmp(rb_xv, "pink") || !strcmp(rb_xv, "heart00")) col = 0;
-            else if (!strcmp(rb_xv, "red") || !strcmp(rb_xv, "heart01")) col = 1;
-            else if (!strcmp(rb_xv, "yellow") || !strcmp(rb_xv, "heart02")) col = 2;
-            else if (!strcmp(rb_xv, "green") || !strcmp(rb_xv, "heart03")) col = 3;
-            else if (!strcmp(rb_xv, "blue") || !strcmp(rb_xv, "heart04")) col = 4;
-            else if (!strcmp(rb_xv, "purple") || !strcmp(rb_xv, "heart05")) col = 5;
-            else if (!strcmp(rb_xv, "orange") || !strcmp(rb_xv, "heart06")) col = 6;
-            else if (!strcmp(rb_xv, "all") || !strcmp(rb_xv, "heart07") || !strcmp(rb_xv, "b_all")) col = 7;
+    { const char *rb_xv = RBE_ANY_STR_2(e, heart_color, heart_colors);
+      if (RBE_ANY_HAS_2(e, heart_color, heart_colors) && rb_xv) {
+            int col = rb_heart_name_to_index(rb_xv);
             if (col >= 0) g->queue.selected_heart_color = col;
         } }
     g->queue.pending.is_select_action = 0;

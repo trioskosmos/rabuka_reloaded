@@ -545,4 +545,37 @@ int rb_heart_color_from_str(const char *s) {
     return (int)RB_HEART_PINK;
 }
 
+/* rb_heart_name_to_index: single decoder for the 8-bucket heart index space
+ * used by look/trigger/state prompts (24 wire names from Rust's
+ * heart_color_table! plus one explicit C-friendly alias list); miss -> -1. */
+static const RbWirePair rb_wire_heart_name_to_index[] = {
+    { "all", 7 },
+    { "b_all", 7 },
+    { "blue", 4 },
+    { "green", 3 },
+    { "h00", 0 },
+    { "h01", 1 },
+    { "h02", 2 },
+    { "h03", 3 },
+    { "h04", 4 },
+    { "h05", 5 },
+    { "h06", 6 },
+    { "heart00", 0 },
+    { "heart01", 1 },
+    { "heart02", 2 },
+    { "heart03", 3 },
+    { "heart04", 4 },
+    { "heart05", 5 },
+    { "heart06", 6 },
+    { "heart07", 7 },
+    { "orange", 6 },
+    { "pink", 0 },
+    { "purple", 5 },
+    { "red", 1 },
+    { "yellow", 2 },
+};
+int rb_heart_name_to_index(const char *s) {
+    return (int)rb_wire_lookup(s, rb_wire_heart_name_to_index, 24, -1);
+}
+
 #endif /* RB_WIRE_SCHEMA_GEN_H */

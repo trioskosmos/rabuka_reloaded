@@ -2554,13 +2554,9 @@ static int s_heart_idx(const char *h){
        heart (Orange, 11) -- NOT heart06, which the C enum unfortunately also
        calls RB_HEART_ORANGE. */
     if(!h) return RB_HEART_PINK;
-    if(!strcmp(h,"pink"))   return RB_HEART_PINK;
-    if(!strcmp(h,"red"))    return RB_HEART_RED;
-    if(!strcmp(h,"yellow")) return RB_HEART_YELLOW;
-    if(!strcmp(h,"green"))  return RB_HEART_GREEN;
-    if(!strcmp(h,"blue"))   return RB_HEART_BLUE;
-    if(!strcmp(h,"purple")) return RB_HEART_PURPLE;
-    if(!strcmp(h,"orange")) return 11;
+    int idx = rb_heart_name_to_index(h);
+    if (idx == 6 && !strcmp(h, "orange")) return 11; /* 橙 heart, not heart06 */
+    if (idx >= 0 && idx <= 6) return idx;
     if(!strncmp(h,"heart",5) || !strncmp(h,"b_",2) ||
        !strcmp(h,"all") || !strcmp(h,"draw") || !strcmp(h,"score"))
         return (int)rb_parse_heart_color(h);

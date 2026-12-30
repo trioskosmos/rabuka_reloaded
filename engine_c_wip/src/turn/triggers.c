@@ -1751,17 +1751,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
             Re-applied idempotently each recalc (no additive tracking needed). */
         const char *bc=NULL;
         { const char *rb_xv = rbe_blade_type_str(e); if (rbe_blade_type_has(e)) bc=rb_xv; }
-        int col=-1;
-        if(bc){
-            if(!strcmp(bc,"pink")||!strcmp(bc,"heart00")) col=0;
-            else if(!strcmp(bc,"red")) col=1;
-            else if(!strcmp(bc,"yellow")) col=2;
-            else if(!strcmp(bc,"green")) col=3;
-            else if(!strcmp(bc,"blue")) col=4;
-            else if(!strcmp(bc,"purple")) col=5;
-            else if(!strcmp(bc,"orange")) col=6;
-            else if(!strcmp(bc,"all")) col=7;
-        }
+        int col = rb_heart_name_to_index(bc);
         rb_si16_set(&g->mods.blade_type, tgt_cid, (int16_t)col, -1);
     } else if (rb_effect_action_type(e)==RB_ACTION_SET_HEART_TYPE) {
         /* Constant heart recolor — mirrors engine.c:set_heart_type field write. */
@@ -1772,16 +1762,8 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
         } else {
             int hcol=7;
             { const char *hc = rbe_heart_color_str(e);
-              if (hc) {
-                  if(!strcmp(hc,"pink")||!strcmp(hc,"heart00")) hcol=0;
-                  else if(!strcmp(hc,"red")) hcol=1;
-                  else if(!strcmp(hc,"yellow")) hcol=2;
-                  else if(!strcmp(hc,"green")) hcol=3;
-                  else if(!strcmp(hc,"blue")) hcol=4;
-                  else if(!strcmp(hc,"purple")) hcol=5;
-                  else if(!strcmp(hc,"orange")) hcol=6;
-                  else if(!strcmp(hc,"all")) hcol=7;
-              } }
+              int idx = rb_heart_name_to_index(hc);
+              if (idx >= 0) hcol = idx; }
             rb_mods_set_heart_color_multiplier(&g->mods, tgt_cid, hcol);
         }
     } else if (rb_effect_action_type(e)==RB_ACTION_GAIN_ABILITY) {

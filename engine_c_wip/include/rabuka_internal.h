@@ -346,6 +346,10 @@ const AbilityEffect *rb_selection_area_step(GameState *g);
 void rb_choice_set_discard_order_any(GameState *g, int v);
 void rb_order_prompt_set_to_bottom(GameState *g, int v);
 
+/* Shared 8-bucket heart-name decoder (generated from Rust heart_color_table!
+   plus one explicit C-friendly alias list); miss -> -1. */
+int rb_heart_name_to_index(const char *s);
+
 /* ── types.rs: EffectData accessors ── */
 int rb_effect_data_clone(const RbEffectData *source, RbEffectData *out);
 void rb_effect_data_free(RbEffectData *d);
