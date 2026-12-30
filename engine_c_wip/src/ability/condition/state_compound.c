@@ -57,13 +57,13 @@ int eval_temporal(const RbCondCtx *ctx, const Condition *c) {
             if (locs && locs->tag == RB_TAG_ARRAY && locs->arr_n > 0) {
                 for (uint32_t i = 0; i < locs->arr_n; i++) {
                     if (locs->arr[i].tag != RB_TAG_STR || !locs->arr[i].s) continue;
-                    RbCondZoneKind lk = rb_cond_zone_kind(locs->arr[i].s);
-                    if (lk == RB_CZ_LIVE_CARD_ZONE || lk == RB_CZ_SUCCESS_LIVE_CARD_ZONE)
+                    int lk = rb_cond_zone_from_str(locs->arr[i].s);
+                    if (lk == RB_CORE_ZONE_LIVE_CARD_ZONE || lk == RB_CORE_ZONE_SUCCESS_LIVE_ZONE)
                         touches_live = 1;
                 }
             } else if (loc1) {
-                RbCondZoneKind lk = rb_cond_zone_kind(loc1);
-                if (lk == RB_CZ_LIVE_CARD_ZONE || lk == RB_CZ_SUCCESS_LIVE_CARD_ZONE)
+                int lk = rb_cond_zone_from_str(loc1);
+                if (lk == RB_CORE_ZONE_LIVE_CARD_ZONE || lk == RB_CORE_ZONE_SUCCESS_LIVE_ZONE)
                     touches_live = 1;
             } else if (rb_cond_val(c, RB_CF_HEART_COLORS)) {
                 touches_live = 1;   /* default zone is live_card_zone */
@@ -97,10 +97,10 @@ int eval_temporal(const RbCondCtx *ctx, const Condition *c) {
             const char *ctype = rb_cond_str(c, RB_CF_CARD_TYPE);
             int tgt_kind = rb_target_player_from_str(rb_cond_str(c, RB_CF_TARGET));
             int who = (tgt_kind == RB_TARGET_OPPONENT) ? (actor^1) : actor;
-            RbCondZoneKind lk = rb_cond_zone_kind(loc);
-            if (lk == RB_CZ_DECK || lk == RB_CZ_MAIN_DECK)
+            int lk = rb_cond_zone_from_str(loc);
+            if (lk == RB_CORE_ZONE_DECK)
                 return g->p[who].deck_refreshed_this_turn;
-            if (has_count && (lk == RB_CZ_NONE || lk == RB_CZ_STAGE) &&
+            if (has_count && (!loc || lk == RB_CORE_ZONE_STAGE) &&
                 (!ctype || !strcmp(ctype,"member_card"))) {
                 const char *group = rb_cond_str(c, RB_CF_GROUP_NAMES);
                 const CondValue *gnv = rb_cond_val(c, RB_CF_GROUP_NAMES);

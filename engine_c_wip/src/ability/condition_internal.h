@@ -28,9 +28,6 @@ typedef enum {
     RB_CCT_ENERGY_RELATIVE,
     RB_CCT_EQUALITY,          /* "equality" (cross-position / reference arms) */
     RB_CCT_OTHER,             /* present but unknown */
-    /* Append-only: new kinds go AFTER OTHER so existing numeric values never
-       shift (the Makefile has no header-dependency tracking, and movement.c
-       compares these values against rb_cond_zone_kind()'s return). */
     RB_CCT_ENERGY,            /* "energy" (count_for_player_target total) */
 } RbCondComparisonType;
 int rb_cond_cmp_type(const char *s);
@@ -51,37 +48,12 @@ typedef enum {
 } RbCondOpKind;
 int rb_cond_op_kind(const char *op);
 
-typedef enum {
-    RB_CZ_NONE = 0,           /* NULL */
-    RB_CZ_STAGE,
-    RB_CZ_HAND,
-    RB_CZ_LIVE,
-    RB_CZ_LIVE_CARD_ZONE,
-    RB_CZ_LIVE_ZONE,
-    RB_CZ_SUCCESS,
-    RB_CZ_SUCCESS_ZONE,
-    RB_CZ_SUCCESS_LIVE_ZONE,
-    RB_CZ_SUCCESS_LIVE_CARD_ZONE,
-    RB_CZ_ACTIVATING_CARD,
-    RB_CZ_REVEALED_CARDS,
-    RB_CZ_DECK,
-    RB_CZ_MAIN_DECK,
-    RB_CZ_ENERGY,
-    RB_CZ_ENERGY_ZONE,
-    RB_CZ_DISCARD,
-    RB_CZ_WAITROOM,
-    RB_CZ_EMPTY_AREA,
-    RB_CZ_PRECEDING_MOVED,    /* "preceding_moved", "previous_moved_cards" */
-    RB_CZ_OTHER,
-    /* Append-only: new kinds go AFTER OTHER so existing numeric values never
-       shift (the Makefile has no header-dependency tracking, and movement.c
-       compares these values against rb_cond_zone_kind()'s return). */
-    RB_CZ_REVEALED,           /* "revealed" (zone_len_impl alias) */
-    RB_CZ_DECK_TOP,
-    RB_CZ_DECK_BOTTOM,
-    RB_CZ_THOSE_CARDS,        /* "those_cards" */
-} RbCondZoneKind;
-int rb_cond_zone_kind(const char *loc);
+/* Condition-side zone decoder. Returns the ONE canonical RbCoreZone
+   vocabulary (rabuka.h, mirroring Rust core/types.rs:837 ZoneId), or -1 for
+   NULL / unrecognised strings. The legacy condition spellings outside Rust's
+   ZoneId table are normalised once in rb_cond_zone_from_str, so no evaluator
+   carries a second zone enum. */
+int rb_cond_zone_from_str(const char *loc);
 
 typedef enum {
     RB_CPOS_NONE = 0,         /* NULL */

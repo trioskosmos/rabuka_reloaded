@@ -15,7 +15,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
     if (cs >= 0) return cs;
     const char *movement_source = rb_cond_str(c, RB_CF_SOURCE);
     const char *movement_destination = rb_cond_str(c, RB_CF_DESTINATION);
-    int old_movement = rb_cond_zone_kind(movement_source) == RB_CZ_PRECEDING_MOVED;
+    int old_movement = rb_cond_zone_from_str(movement_source) == RB_CORE_ZONE_PRECEDING_MOVED;
     int new_movement = movement_destination && !old_movement;
     if (old_movement || new_movement) {
 #ifdef RB_PROFILE_TIGHT
@@ -157,7 +157,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
         if (lv && lv->tag == RB_TAG_ARRAY && lv->arr_n>0 && lv->arr[0].tag==RB_TAG_STR) loc = lv->arr[0].s;
     }
     if (!loc) loc = "stage";
-    RbCondZoneKind loc_kind = rb_cond_zone_kind(loc);
+    int loc_kind = rb_cond_zone_from_str(loc);
     int cmp_type_kind = rb_cond_cmp_type(rb_cond_str(c, RB_CF_COMPARISON_TYPE));
     /* engine/src/ability/condition/location.rs:952-976 -- comparison_type
        "equality" with BOTH position and position_compare is the CROSS-POSITION
@@ -355,7 +355,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
            colour override is the fallback for a card without its own. Rust
            cheer.rs:33-44: first non-empty stage slot that carries one. */
         int stage_override = -1;
-        if (loc_kind == RB_CZ_REVEALED_CARDS) {
+        if (loc_kind == RB_CORE_ZONE_REVEALED_CARDS) {
             const RbPlayer *SP = &g->p[target_player_idx(actor, c)];
             for (int q = 0; q < RB_STAGE_SIZE; q++) {
                 int scid = SP->stage[q];
@@ -394,7 +394,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
                blade colour not to be a concrete recolour (Q192: ALL heart is
                not ALL blade). Per-card override first, then the stage-wide one. */
             if (pok && prop && !strcmp(prop, "has_all_blade") &&
-                loc_kind == RB_CZ_REVEALED_CARDS) {
+                loc_kind == RB_CORE_ZONE_REVEALED_CARDS) {
                 int ov = rb_mods_get_blade_type((RbMods *)&g->mods, pcid);
                 if (ov < 0) ov = stage_override;
                 if (ov >= RB_HEART_RED && ov <= RB_HEART_ORANGE) pok = 0;
@@ -482,7 +482,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
     /* Rule 10.2.2.1: a refresh happens when the main deck is empty and the
        waitroom holds cards; deck_refreshed_this_turn records it for the turn. */
     if (temporal && !strcmp(temporal, "this_turn") &&
-        (loc_kind == RB_CZ_DECK || loc_kind == RB_CZ_MAIN_DECK))
+        (loc_kind == RB_CORE_ZONE_DECK))
         return g->p[pl].deck_refreshed_this_turn;
     /* group_names / group filter (mirrors Rust CardFilter.group_names substring match) */
     const char *group = rb_cond_str(c, RB_CF_GROUP);
@@ -542,7 +542,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
        card_count{unit:"types", location:"revealed_cards"} fell through to the
        plain card count and three blade-only lives read as "3 types". */
     int unit_is_types = (unit && !strcmp(unit, "types")) &&
-                        (loc_kind == RB_CZ_STAGE || loc_kind == RB_CZ_REVEALED_CARDS);
+                        (loc_kind == RB_CORE_ZONE_STAGE || loc_kind == RB_CORE_ZONE_REVEALED_CARDS);
     /* card_count.rs:139: a named heart colour + heart_source "blade" in the
        revealed pool counts blade-heart HOLDERS (see the helper). */
     const char *heart_source = rb_cond_str(c, RB_CF_HEART_SOURCE);
@@ -576,7 +576,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
                 }
         }
         actual = n;
-    } else if (baton_filter && loc_kind == RB_CZ_STAGE) {
+    } else if (baton_filter && loc_kind == RB_CORE_ZONE_STAGE) {
         int min_baton = 0;
         rb_cond_int(c, RB_CF_MIN_BATON_TOUCH_COUNT, &min_baton);
         int baton_count = pl ? g->baton_touch_count_p2 : g->baton_touch_count_p1;
@@ -605,12 +605,12 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
                      ? g->p[0].hand.n + g->p[1].hand.n
                      : g->p[0].energy.n + g->p[1].energy.n;
     else if (unit_is_types) actual = count_distinct_heart_types_req(g, pl, loc, c);
-    else if (loc_kind == RB_CZ_REVEALED_CARDS && heart_source_blade && n_hc_probe > 0)
+    else if (loc_kind == RB_CORE_ZONE_REVEALED_CARDS && heart_source_blade && n_hc_probe > 0)
         actual = count_revealed_blade_holders(g, pl, c);
     else if (ctype || group) actual = zone_count_filtered_ex(g, pl, loc, ctype, group, exclude_cid, has_cost_limit, cost_limit, cost_op, state, c);
     else if (distinct) actual = count_distinct_in_zone(g, pl, loc);
     else if (exclude_cid >= 0) actual = zone_count_filtered_ex(g, pl, loc, NULL, NULL, exclude_cid, has_cost_limit, cost_limit, cost_op, state, c);
-    else if (loc_kind == RB_CZ_EMPTY_AREA) actual = count_in_zone(g, pl, loc);
+    else if (loc_kind == RB_CORE_ZONE_EMPTY_AREA) actual = count_in_zone(g, pl, loc);
     else if (has_cost_limit) actual = zone_count_filtered_ex(g, pl, loc, NULL, NULL, -1, has_cost_limit, cost_limit, cost_op, state, c);
     else {
         /* A characters list or card_names is a per-card filter even with no
@@ -723,9 +723,9 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
        "some other member exists", which made the PL!N-bp5-002-R constant fire
        iff anyone else was staged (and never when alone). */
     {
-        RbCondZoneKind raw_loc_kind = rb_cond_zone_kind(rb_cond_str(c, RB_CF_LOCATION));
+        int raw_loc_kind = rb_cond_zone_from_str(rb_cond_str(c, RB_CF_LOCATION));
         if (cond_truthy_field(c, "all") && !rb_cond_str(c, RB_CF_OPERATOR) && !has_count &&
-            raw_loc_kind == RB_CZ_STAGE) {
+            raw_loc_kind == RB_CORE_ZONE_STAGE) {
             int ttk = rb_cond_target_kind(rb_cond_str(c, RB_CF_TARGET));
             int sck = rb_target_player_from_str(rb_cond_str(c, RB_CF_SCOPE));
             int is_both = ttk == RB_TARGET_BOTH ||
@@ -742,7 +742,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
        so VIVID WORLD's 「エールにより公開された自分の『虹ヶ咲』のメンバー
        カードが持つハートの中に heart01..heart06 がある場合」 scored off a
        subset missing heart06, and off a non-虹ヶ咲 card supplying it. */
-    if (loc_kind == RB_CZ_REVEALED_CARDS && !has_count &&
+    if (loc_kind == RB_CORE_ZONE_REVEALED_CARDS && !has_count &&
         !(unit && !strcmp(unit, "types")) &&
         !(rb_cond_str(c, RB_CF_HEART_SOURCE) && !strcmp(rb_cond_str(c, RB_CF_HEART_SOURCE), "blade"))) {
         int hc[RB_MAX_HEARTS];

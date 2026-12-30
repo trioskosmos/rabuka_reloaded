@@ -40,8 +40,8 @@ int cond_group_filter_ok(int card_id, const Condition *src) {
    the replaced member and the filter names the ARRIVING member; otherwise SELF
    is arriving and the filter names the REPLACED member. */
 static int baton_touch_check_card(const struct GameState *g, const char *location) {
-    RbCondZoneKind lk = rb_cond_zone_kind(location);
-    int loc_discard = (lk == RB_CZ_DISCARD || lk == RB_CZ_WAITROOM);
+    int lk = rb_cond_zone_from_str(location);
+    int loc_discard = (lk == RB_CORE_ZONE_DISCARD || lk == RB_CORE_ZONE_WAITROOM);
     return loc_discard ? g->baton_touch_arriving_card_id
                        : g->baton_touch_replaced_member_id;
 }
@@ -528,7 +528,7 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
         {
             const char *rloc = rb_cond_str(c, RB_CF_LOCATION);
             if (!rloc && te) rloc = rb_cond_str(te, RB_CF_LOCATION);
-            if (rb_cond_zone_kind(rloc) == RB_CZ_REVEALED_CARDS) {
+            if (rb_cond_zone_from_str(rloc) == RB_CORE_ZONE_REVEALED_CARDS) {
                 int hist[RB_MAX_REVEALED_CARDS * 4];
                 int n_hist = rb_revealed_history_for_seat(
                     g, pl, hist, (int)(sizeof(hist) / sizeof(hist[0])));

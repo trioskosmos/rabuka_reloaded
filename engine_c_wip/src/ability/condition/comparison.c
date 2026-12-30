@@ -61,10 +61,10 @@ int eval_original_score(const RbCondCtx *ctx, const Condition *c) {
     const struct GameState *g = ctx->g;
     int actor = ctx->actor;
     int pl = resolve_target_player(actor, c);
-    RbCondZoneKind zk = rb_cond_zone_kind(rb_cond_str(c, RB_CF_LOCATION));
+    int zk = rb_cond_zone_from_str(rb_cond_str(c, RB_CF_LOCATION));
     const RbPlayer *P = &g->p[pl];
-    int only_success = (zk == RB_CZ_SUCCESS_LIVE_CARD_ZONE || zk == RB_CZ_SUCCESS);
-    int only_live    = (zk == RB_CZ_LIVE_CARD_ZONE || zk == RB_CZ_LIVE);
+    int only_success = (zk == RB_CORE_ZONE_SUCCESS_LIVE_ZONE);
+    int only_live    = (zk == RB_CORE_ZONE_LIVE_CARD_ZONE);
     const char *op = rb_cond_str(c, RB_CF_OPERATOR);
     for (int zone = 0; zone < 2; zone++) {
         /* comparison.rs:208-226 builds the zone list FROM the location: a
@@ -204,7 +204,7 @@ int eval_cost_total(const RbCondCtx *ctx, const Condition *c) {
     const char *src = rb_cond_str(c, RB_CF_SOURCE);
     const char *loc = rb_cond_str(c, RB_CF_LOCATION);
     int sum = 0;
-    if (rb_cond_zone_kind(src) == RB_CZ_PRECEDING_MOVED || !loc) {
+    if (rb_cond_zone_from_str(src) == RB_CORE_ZONE_PRECEDING_MOVED || !loc) {
         /* comparison.rs:349-353 — `self.moved_cards`, read through this file's
            own reader for that key (resolve_moved_cards_source, condition.c:3290).
            The C carries that list in TWO fields: `those_cards` is the batch the
@@ -321,10 +321,10 @@ int eval_both_condition(const RbCondCtx *ctx, const Condition *c) {
     if (!vv || vv->tag != RB_TAG_ARRAY || vv->arr_n == 0) return 0;
     int pl = target_player_idx(actor, c);
     const RbPlayer *P = &g->p[pl];
-    RbCondZoneKind zk = rb_cond_zone_kind(rb_cond_str(c, RB_CF_LOCATION));
+    int zk = rb_cond_zone_from_str(rb_cond_str(c, RB_CF_LOCATION));
     int ids[RB_MAX_ZONE]; int n = 0;
-    int only_success = (zk == RB_CZ_SUCCESS_LIVE_ZONE || zk == RB_CZ_SUCCESS_LIVE_CARD_ZONE);
-    int only_live    = (zk == RB_CZ_LIVE_CARD_ZONE);
+    int only_success = (zk == RB_CORE_ZONE_SUCCESS_LIVE_ZONE);
+    int only_live    = (zk == RB_CORE_ZONE_LIVE_CARD_ZONE);
     if (!only_live)    for (int j = 0; j < P->success.n && n < RB_MAX_ZONE; j++) ids[n++] = P->success.cards[j];
     if (!only_success) for (int j = 0; j < P->live.n    && n < RB_MAX_ZONE; j++) ids[n++] = P->live.cards[j];
     for (uint32_t i = 0; i < vv->arr_n; i++) {
@@ -455,7 +455,7 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
     const char *position = rb_cond_str(c, RB_CF_POSITION);
     const char *ref_card = rb_cond_str(c, RB_CF_REFERENCE_CARD);
     int ctype_kind = rb_cond_cmp_type(ctype);
-    RbCondZoneKind loc_kind = rb_cond_zone_kind(loc);
+    int loc_kind = rb_cond_zone_from_str(loc);
     int ctgt_kind = rb_target_player_from_str(comparison_target); /* NULL -> -1 */
     RbCondPositionKind pos_kind = rb_cond_pos_kind(position);
     /* comparison.rs:219-245 name + reference_card "previous_selected"
@@ -563,7 +563,8 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
        (cards 705-707). `game_state.activating_card` is the CARD, not the
        activating id, so a missing activating card falls through to the numeric
        path in Rust - which is what the `if` below reproduces. */
-    if (ctype_kind == RB_CCT_COST && loc_kind == RB_CZ_ACTIVATING_CARD) {
+    if (ctype_kind == RB_CCT_COST && rb_cond_str(c, RB_CF_LOCATION) &&
+        !strcmp(rb_cond_str(c, RB_CF_LOCATION), "activating_card")) {
         if (g->activating_card >= 0)
             return eval_activating_cost(g, c, g->activating_card);
     }
@@ -584,7 +585,7 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
        (same preference as eval_cost_total above, parity_sequential D1). */
     if (cond_truthy_field(c, "same_unit_name")) {
         const char *msrc = rb_cond_str(c, RB_CF_SOURCE);
-        if (rb_cond_zone_kind(msrc) == RB_CZ_PRECEDING_MOVED) {
+        if (rb_cond_zone_from_str(msrc) == RB_CORE_ZONE_PRECEDING_MOVED) {
             int moved[RB_MAX_ZONE];
             int n = rb_cond_moved_batch(ctx, moved, RB_MAX_ZONE);
             const char *units[RB_MAX_ZONE];
@@ -730,8 +731,7 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
                      rb_target_player_from_str(cscope) == RB_TARGET_BOTH));
         int sum=0;
         switch (loc_kind) {
-        case RB_CZ_SUCCESS: case RB_CZ_SUCCESS_ZONE:
-        case RB_CZ_SUCCESS_LIVE_ZONE: case RB_CZ_SUCCESS_LIVE_CARD_ZONE:
+        case RB_CORE_ZONE_SUCCESS_LIVE_ZONE: case RB_CORE_ZONE_SUCCESS_ZONE:
             for(int q=0;q<(both?2:1);q++){
                 const RbPlayer *PQ=&g->p[both ? (pl ^ q) : pl];
                 for(int i=0;i<PQ->success.n;i++){
@@ -752,7 +752,7 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
                                : g->mods.p2_success_zone_score_ref_bonus;
             }
             break;
-        case RB_CZ_HAND:
+        case RB_CORE_ZONE_HAND:
             for(int i=0;i<P->hand.n;i++){
                 if(ct && !card_matches_card_type_filter(P->hand.cards[i], ct)) continue;
                 Card cc; if(!rb_decode_card_by_index((uint32_t)P->hand.cards[i],&cc)) continue;
@@ -760,14 +760,13 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
                 rb_free_card(&cc);
             }
             break;
-        case RB_CZ_LIVE: case RB_CZ_LIVE_CARD_ZONE:
-        case RB_CZ_LIVE_ZONE: case RB_CZ_STAGE: {
+        case RB_CORE_ZONE_LIVE_CARD_ZONE: case RB_CORE_ZONE_STAGE: {
             /* count_for_player_target's score arm (card.rs:4410-4436 via
                comparison.rs): the live zone's scored cards are SUMMED, not
                counted. Without this a 「ライブカード置き場のスコアの合計が8以上」
                condition counted 3 cards against a threshold of 8 and could
                never pass (measured: PL!-PR-020-PR's Honoka threshold). */
-            const RbBag *bag = (loc_kind == RB_CZ_STAGE) ? NULL : &P->live;
+            const RbBag *bag = (loc_kind == RB_CORE_ZONE_STAGE) ? NULL : &P->live;
             if (bag) {
                 for(int i=0;i<bag->n;i++){
                     if(ct && !card_matches_card_type_filter(bag->cards[i], ct)) continue;
@@ -915,9 +914,9 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
                (saikou: a score-2 card in the success zone still got +1 because
                the score-1 live card itself was in the live zone). */
             const RbBag *bag = NULL;
-            if (loc_kind == RB_CZ_SUCCESS_LIVE_CARD_ZONE || loc_kind == RB_CZ_SUCCESS_LIVE_ZONE)
+            if (loc_kind == RB_CORE_ZONE_SUCCESS_LIVE_ZONE)
                 bag = &P->success;
-            else if (loc_kind == RB_CZ_LIVE_CARD_ZONE || loc_kind == RB_CZ_LIVE_ZONE)
+            else if (loc_kind == RB_CORE_ZONE_LIVE_CARD_ZONE)
                 bag = &P->live;
             if (!bag) return 0;
             for (int i = 0; i < bag->n; i++) {
@@ -956,7 +955,7 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
        forced to false while anything is actually revealed: "the revealed set
        has no card of this type" is not the same as "the threshold was met by
        an empty set". 6 corpus nodes carry card_type + revealed_cards. */
-    if (res && rb_cond_str(c, RB_CF_CARD_TYPE) && loc_kind == RB_CZ_REVEALED_CARDS &&
+    if (res && rb_cond_str(c, RB_CF_CARD_TYPE) && loc_kind == RB_CORE_ZONE_REVEALED_CARDS &&
         g->n_revealed > 0 && cnt == 0)
         res = 0;
     /* comparison.rs:153-157 — Rust's OWN second negation, on top of the outer
