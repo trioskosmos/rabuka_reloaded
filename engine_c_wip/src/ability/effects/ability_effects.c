@@ -167,7 +167,7 @@ static int enqueue_matching_ability(GameState *g, int actor, int card_id,
     int nab = rb_card_num_abilities((uint32_t)card_id);
     int queued = 0;
     for (int i = 0; i < nab; i++) {
-        const Ability *ability = rb_card_ability_get(g, (uint32_t)card_id, i);
+        const Ability *ability = rb_card_ability_get((uint32_t)card_id, i);
         if (!ability) continue;
         int match = !trigger || !*trigger ||
                     (ability->triggers && strstr(ability->triggers, trigger));
@@ -482,7 +482,7 @@ int rb_ability_gain_from_source_core(GameState *g, int actor,
         if (group && !ae_group_matches_csv_any(source_card, group)) continue;
         int n_abilities = rb_card_num_abilities((uint32_t)source_card);
         for (int a = 0; a < n_abilities; a++) {
-            const Ability *source = rb_card_ability_get(g, (uint32_t)source_card, a);
+            const Ability *source = rb_card_ability_get((uint32_t)source_card, a);
             if (!source) continue;
             if (trigger_filter_matches(source, trigger_filter))
                 copied += copy_source_ability(g, target_card, source);

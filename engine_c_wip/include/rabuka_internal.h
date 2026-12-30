@@ -273,17 +273,16 @@ void rb_inject_choice_ability_context(GameState *g, char *json_buf, size_t buf_s
     A lightweight handle to an ability stored in the bytecode blob.
     RbAbilityRef carries a uint16_t bytecode index. Call rb_ability_ref_resolve()
     to decode (with a per-slot lazy cache mirroring Rust's OnceLock<Arc<Ability>>).
-    The returned pointer is static-storage; do NOT free it. There is no flush
-    step: the cache lives for the process lifetime, mirroring Rust. */
+    The returned pointer is static-storage; do NOT free it. */
 typedef struct {
     uint16_t idx;
 } RbAbilityRef;
 
 const Ability *rb_ability_ref_resolve(const RbAbilityRef *ref); /* cached decode */
-/* rb_ability_ref_flush / rb_ability_ref_flush_slot were REMOVED 2026-10-02
- * (definitions deleted from src/ability/ability.c; Rust's AbilityStore has no
- * release step because its OnceLock<Arc<Ability>> entries live for the process
- * lifetime). Do NOT re-add their declarations. */
+/* C-only reload hook: rb_unload/rb_load can swap the underlying bytecode blob,
+   so the cache is released when the loaded dataset changes. No per-match flush
+   exists: Rust's OnceLock<Arc<Ability>> entries live for the process lifetime. */
+void          rb_ability_cache_clear(void);
 int           rb_ability_ref_cache_size(void);                  /* populated slots (diagnostic) */
 
 /* ── Misc effect handlers (engine/src/ability/effects/misc.rs) ── */

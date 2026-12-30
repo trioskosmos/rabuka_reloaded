@@ -410,6 +410,7 @@ static int load_bytecode(void) {
 
 int rb_load_mem(const unsigned char *cards_blob, long cards_len,
                 const unsigned char *abstr_blob, long abstr_len) {
+    rb_ability_cache_clear();
     if (!cards_blob || cards_len <= 0 || !abstr_blob || abstr_len <= 0) return -1;
     if (parse_cards(cards_blob, cards_len) != 0) return -2;
     if (parse_strings(abstr_blob, abstr_len) != 0) return -3;
@@ -565,6 +566,8 @@ int rb_load_cdi(const char *data_dir) {
 #endif
 
 int rb_load(const char *data_dir) {
+    /* A reload may swap the bytecode/string blobs; drop cached decoded trees. */
+    rb_ability_cache_clear();
     if (load_cards(data_dir) != 0) { fprintf(stderr, "load_cards failed\n"); return -1; }
 #ifdef RB_HEAP_METER
     /* Only in an RB_HEAP_METER build (see src/core/alloc.c): where the peak is. */
@@ -628,6 +631,8 @@ int rb_load_streaming(const char *dir,
 }
 
 void rb_unload(void) {
+    /* Cached trees borrow data from the blobs freed below; release them first. */
+    rb_ability_cache_clear();
     /* minimal: free top-level blobs; per-card/ability freed by callers */
     free(g_cards_blob); g_cards_blob = NULL;
     free(g_abstr_blob); g_abstr_blob = NULL;

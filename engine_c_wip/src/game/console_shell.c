@@ -296,7 +296,7 @@ static void draw_option_preview(const RbConsolePlatform *plat, const GameState *
     if (cid < 0) return;
     int ab_idx = (o[sel].kind == 0 && o[sel].has_ability_index &&
                   o[sel].ability_index >= 0) ? o[sel].ability_index : 0;
-    const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, ab_idx);
+    const Ability *ab = rb_card_ability_get((uint32_t)cid, ab_idx);
     if (!ab) return;
     char *en = ab->effect ? rb_desc_effect_en(ab->effect) : NULL;
     const char *src = (en && en[0]) ? en : ab->full_text;

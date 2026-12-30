@@ -915,7 +915,7 @@ static char *rb_rend_card_ability_text(const GameState *gs, const Card *c) {
     rb_rend_buf_init(&b);
     n = rb_card_num_abilities((uint32_t)id);
     for (i = 0; i < n; i++) {
-        const Ability *ab = rb_card_ability_get(gs, (uint32_t)id, i);
+        const Ability *ab = rb_card_ability_get((uint32_t)id, i);
         char *trimmed;
         if (!ab) continue;
         trimmed = rb_rend_trim_dup(ab->full_text);

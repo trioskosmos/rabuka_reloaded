@@ -1926,7 +1926,7 @@ static const char* get_success_replacement_info(const GameState *g, int card_id)
     static char group_buf[64];
     int nab = rb_card_num_abilities((uint32_t)card_id);
     for(int a=0;a<nab;a++){
-        const Ability *ab = rb_card_ability_get(g, (uint32_t)card_id, a);
+        const Ability *ab = rb_card_ability_get((uint32_t)card_id, a);
         if(!ab) continue;
         if(!rb_ability_has_trigger(ab, RB_TK_CONSTANT)) continue;
         AbilityEffect *e = ab->effect;

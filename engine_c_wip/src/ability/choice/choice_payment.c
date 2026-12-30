@@ -182,7 +182,7 @@ static int choice_debut_cost_action(GameState *g, const RbChoice *ch, char *out_
     if (!ch->zone || !ch->zone[0] || strcmp(ch->zone, "hand") != 0) return 0;
     int n = rb_card_num_abilities((uint32_t)host);
     for (int i = 0; i < n; i++) {
-        const Ability *ab = rb_card_ability_get(g, (uint32_t)host, i);
+        const Ability *ab = rb_card_ability_get((uint32_t)host, i);
         if (!ab) continue;
         int is_debut = ab->triggers && (strstr(ab->triggers, "登場") ||
                                         strstr(ab->triggers, "バトンタッチ"));
@@ -244,7 +244,7 @@ void choice_hand_cost_destination(GameState *g, const RbChoice *ch,
         int host = rb_resolver_resume_host(g);
         int n = rb_card_num_abilities((uint32_t)host);
         for (int i = 0; i < n && !out[0]; i++) {
-            const Ability *ab = rb_card_ability_get(g, (uint32_t)host, i);
+            const Ability *ab = rb_card_ability_get((uint32_t)host, i);
             if (!ab) continue;
             int is_debut = ab->triggers && (strstr(ab->triggers, "登場") ||
                                             strstr(ab->triggers, "バトンタッチ"));

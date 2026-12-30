@@ -829,8 +829,8 @@ static    GameState g;
               v.replacement_effects == NULL,
               "rb_game_destroy frees and zeroes all enlarged owned collections");
     }
-    /* P1: decoded-ability views are borrowed from the immutable per-match
-       store; publish -> move -> reset/free never frees the pointee, and the
+    /* P1: decoded-ability views are borrowed from the immutable process-lifetime
+       cache; publish -> move -> reset/free never frees the pointee, and the
        borrowed pointers stay valid for the match. */
     {
         GameState v;
@@ -839,7 +839,7 @@ static    GameState g;
         const Ability *src = NULL;
         for (int cid = 1; cid < 40 && !src; cid++)
             for (int aidx = 0; aidx < 3 && !src; aidx++) {
-                src = rb_card_ability_get(&v, (uint32_t)cid, aidx);
+                src = rb_card_ability_get((uint32_t)cid, aidx);
                 if (src) { cid_found = cid; aidx_found = aidx; }
             }
         CHECK(src != NULL, "borrowed a real ability from the immutable store");
@@ -851,7 +851,7 @@ static    GameState g;
                   "published activation view borrows the store tree");
             const Ability *src2 = NULL;
             for (int cid = cid_found + 1; cid < cid_found + 40 && !src2; cid++)
-                src2 = rb_card_ability_get(&v, (uint32_t)cid, 0);
+                src2 = rb_card_ability_get((uint32_t)cid, 0);
             CHECK(src2 != NULL, "borrowed a second immutable ability for cont view");
             if (src2) rb_resolver_publish_cont(&v, src2);
             CHECK(rb_resolver_cont_valid(&v) &&
@@ -868,7 +868,7 @@ static    GameState g;
             CHECK(!moved.trees.activation_valid && !moved.trees.cont_valid,
                   "resolver reset drops views");
             rb_resolver_state_free(&moved);
-            CHECK(rb_card_ability_get(&v, (uint32_t)cid_found, aidx_found) == src,
+            CHECK(rb_card_ability_get((uint32_t)cid_found, aidx_found) == src,
                   "store still owns the borrowed ability after resolver reset");
         }
         rb_game_destroy(&v);

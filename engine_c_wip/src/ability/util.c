@@ -485,10 +485,10 @@ static int rb_card_series_matches_group(const char *series, const char *group) {
 static int card_identity_ability_matches(int card_id, const char *gn) {
     int n_abilities = rb_card_num_abilities((uint32_t)card_id);
     for (int i = 0; i < n_abilities; i++) {
-        Ability ab;
-        if (!rb_decode_card_ability((uint32_t)card_id, i, &ab)) continue;
+        const Ability *ab = rb_card_ability_get((uint32_t)card_id, i);
+        if (!ab) continue;
         int match = 0;
-        const AbilityEffect *eff = ab.effect;
+        const AbilityEffect *eff = ab->effect;
         if (eff && rb_effect_action_str(eff) && rb_effect_action_type(eff) == RB_ACTION_SET_CARD_IDENTITY) {
             const char *ids = NULL;
             { if (rbe_identities_has(eff)) ids = rbe_identities_str(eff); }
@@ -518,7 +518,6 @@ static int card_identity_ability_matches(int card_id, const char *gn) {
                 cur = comma + 1;
             }
         }
-        rb_free_ability(&ab);
         if (match) return 1;
     }
     return 0;
@@ -1617,16 +1616,15 @@ static int local_any_trigger_prefix(int card_id, const char (*wanted)[32], int n
 {
     int n = rb_card_num_abilities((uint32_t)card_id);
     for (int i = 0; i < n; i++) {
-        Ability ab;
-        if (!rb_decode_card_ability((uint32_t)card_id, i, &ab)) continue;
+        const Ability *ab = rb_card_ability_get((uint32_t)card_id, i);
+        if (!ab) continue;
         int hit = 0;
-        if (ab.triggers) {
+        if (ab->triggers) {
             for (int j = 0; j < n_wanted && !hit; j++) {
                 size_t len = strlen(wanted[j]);
-                if (len && !strncmp(ab.triggers, wanted[j], len)) hit = 1;
+                if (len && !strncmp(ab->triggers, wanted[j], len)) hit = 1;
             }
         }
-        rb_free_ability(&ab);
         if (hit) return 1;
     }
     return 0;
@@ -2924,7 +2922,7 @@ static int rb_scan_abilities_for_cost_reduction(uint32_t card_idx,
     int n_abilities = rb_card_num_abilities(card_idx);
     for (int i = 0; i < n_abilities; i++) {
         if (!(rb_card_ability_flags(card_idx, i) & RB_ABFLAG_MOD_COST)) continue;
-        const Ability *ab = rb_card_ability_get(g, card_idx, i);
+        const Ability *ab = rb_card_ability_get(card_idx, i);
         if (!ab) continue;
         int r = -1;
         if (ab->effect) {
@@ -2981,7 +2979,7 @@ int rb_calculate_play_cost_reduction(const GameState *g, int pl, int hand_count,
         int n_abilities = rb_card_num_abilities((uint32_t)card_id);
         for (int i = 0; i < n_abilities; i++) {
             if (!(rb_card_ability_flags((uint32_t)card_id, i) & RB_ABFLAG_MOD_COST)) continue;
-            const Ability *ab = rb_card_ability_get(g, (uint32_t)card_id, i);
+            const Ability *ab = rb_card_ability_get((uint32_t)card_id, i);
             if (!ab) continue;
             if (ab->effect) {
                 const AbilityEffect *mc = rb_find_modify_cost(ab->effect, "subtract", "hand");

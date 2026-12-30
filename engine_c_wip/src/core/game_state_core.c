@@ -929,8 +929,8 @@ void rb_game_destroy(GameState *g) {
     rb_look_reset_all(g);
     rb_deck_refresh_pending_reset(g);
 
-    /* Borrowed resolution views drop here; the immutable decoded-ability store
-       and gained slots own the underlying trees. */
+    /* Borrowed resolution views drop here; the process-lifetime printed-ability
+       cache and gained slots own the underlying trees. */
     rb_gained_store_free(g);
 
     /* Queue's owned deep-clone arrays (entries[].pending_actions,
@@ -939,7 +939,6 @@ void rb_game_destroy(GameState *g) {
     rb_queue_clear(&g->queue);
     rb_resolver_state_free(&g->inline_resolver);
     g->inline_resolver_active = 0;
-    rb_ability_store_free(g);
     rb_cost_tx_reset(g);
     rb_delayed_gained_free(g);
     rb_temp_effects_free(g);

@@ -1579,12 +1579,9 @@ int test_ability_index_for_trigger(int cid, const char *trig, int nth)
     int nab = rb_card_num_abilities((uint32_t)cid);
     int seen = 0;
     for (int a = 0; a < nab; a++) {
-        Ability ab;
-        memset(&ab, 0, sizeof ab);
-        if (!rb_decode_card_ability((uint32_t)cid, a, &ab)) continue;
-        int hit = rb_trigger_is(ab.triggers, trig);
-        rb_free_ability(&ab);
-        if (hit && seen++ == nth) return a;
+        const Ability *ab = rb_card_ability_get((uint32_t)cid, a);
+        if (!ab) continue;
+        if (rb_trigger_is(ab->triggers, trig) && seen++ == nth) return a;
     }
     return -1;
 }
@@ -1645,7 +1642,7 @@ int test_fire_trigger_core_seat(TestGame *tg, int cid, const char *trig,
     /* `ab.full_text` is already a heap string owned by the decoded Ability, so
        it is used in place rather than copied through another fixed buffer. */
     char *ability_id = NULL;
-    const Ability *ab = rb_card_ability_get(&tg->state, (uint32_t)cid, a);
+    const Ability *ab = rb_card_ability_get((uint32_t)cid, a);
     if (!ab) { free(card_no); return 0; }
     int print_trig = rb_trigger_is(ab->triggers, trig);
     if (ab->full_text) {
@@ -1757,7 +1754,7 @@ int test_fire_trigger_at_index(TestGame *tg, int cid, int ability_idx)
     if (!tg || cid < 0 || ability_idx < 0) return 0;
     int nab = rb_card_num_abilities((uint32_t)cid);
     if (ability_idx >= nab) return 0;
-    const Ability *ab = rb_card_ability_get(&tg->state, (uint32_t)cid, ability_idx);
+    const Ability *ab = rb_card_ability_get((uint32_t)cid, ability_idx);
     if (!ab) return 0;
     char trig[64];
     snprintf(trig, sizeof(trig), "%s", ab->triggers ? ab->triggers : "");

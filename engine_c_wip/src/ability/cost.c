@@ -3567,7 +3567,7 @@ static int cr_calc_reduction(const GameState *g, int actor, int card_id,
     int hand_count = g->p[actor].hand.n;
     int n = rb_card_num_abilities((uint32_t)card_id);
     for (int ai = 0; ai < n; ai++) {
-        const Ability *ab = rb_card_ability_get(g, (uint32_t)card_id, ai);
+        const Ability *ab = rb_card_ability_get((uint32_t)card_id, ai);
         if (!ab) continue;
         if (ab->effect) {
             const AbilityEffect *mc = cr_find_modify_cost(ab->effect, "subtract", "hand");
@@ -3620,7 +3620,7 @@ static int cr_scan_one_effect_source(int src_card_id, int target_id,
                                      int actor, int hand_count, int hand_guard) {
     int n = rb_card_num_abilities((uint32_t)src_card_id);
     for (int ai = 0; ai < n; ai++) {
-        const Ability *ab = rb_card_ability_get(g, (uint32_t)src_card_id, ai);
+        const Ability *ab = rb_card_ability_get((uint32_t)src_card_id, ai);
         if (!ab) continue;
         int r = -1;
         if (ab->effect)

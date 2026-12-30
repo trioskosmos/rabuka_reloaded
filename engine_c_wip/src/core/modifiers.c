@@ -639,7 +639,7 @@ int rb_baton_grant_adjustment(GameState *g, int source_id, int arriver_id) {
         if (owner_cid < 0) continue;
         int n_ab = rb_card_num_abilities((uint32_t)owner_cid);
         for (int ai = 0; ai < n_ab; ai++) {
-            const Ability *ab = rb_card_ability_get(g, (uint32_t)owner_cid, ai);
+            const Ability *ab = rb_card_ability_get((uint32_t)owner_cid, ai);
             if (!ab) continue;
             int ok = rb_ability_has_trigger(ab, RB_TK_CONSTANT) &&
                      !rb_ability_is_invalidated(g, owner_cid, "常時") && ab->effect &&
@@ -1973,7 +1973,7 @@ unsigned rb_mods_count_as_multiple_weight(const GameState *g, int counted, int c
 
     int n = rb_card_num_abilities((uint32_t)counted);
     for (int ai = 0; ai < n; ai++) {
-        const Ability *ab = rb_card_ability_get(g, (uint32_t)counted, ai);
+        const Ability *ab = rb_card_ability_get((uint32_t)counted, ai);
         if (!ab) continue;
         /* modifiers.rs:249-255 — the effect must live on a 常時 ability. */
         int constant = ab->triggers && strstr(ab->triggers, "\xe5\xb8\xb8\xe6\x99\x82") != NULL;
@@ -2114,7 +2114,7 @@ int rb_mods_replacement_appear_wait_applies(const GameState *g, int incoming, in
             if (!mods_card_exists(stage_id)) continue;
             int n = rb_card_num_abilities((uint32_t)stage_id);
             for (int ai = 0; ai < n; ai++) {
-                const Ability *ab = rb_card_ability_get(g, (uint32_t)stage_id, ai);
+                const Ability *ab = rb_card_ability_get((uint32_t)stage_id, ai);
                 if (!ab) continue;
                 int constant = ab->triggers && strstr(ab->triggers, "\xe5\xb8\xb8\xe6\x99\x82") != NULL;
                 const AbilityEffect *e = constant ? ab->effect : NULL;
@@ -2400,7 +2400,7 @@ static int cost_scan_board(GameState *g, RbSparseI16 *expected_add,
             int n_abilities = rb_card_num_abilities((uint32_t)cid);
             for (int ai = 0; ai < n_abilities; ai++) {
                 if ((rb_card_ability_flags((uint32_t)cid, ai) & NEED) != NEED) continue;
-                const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, ai);
+                const Ability *ab = rb_card_ability_get((uint32_t)cid, ai);
                 if (!ab) continue;
                 if (rb_ability_matches_trigger(ab, "常時"))
                     cost_scan_effect(g, pl, cid, ab->effect, NULL,
@@ -2879,7 +2879,7 @@ void rb_evaluate_success_zone_constant_modifiers(GameState *g) {
                 if (cid < 0 || cid >= RB_MAX_CARD_IDS) continue;  /* :2239-2242 */
                 int n_ab = rb_card_num_abilities((uint32_t)cid);
                 for (int ai = 0; ai < n_ab; ai++) {
-                    const Ability *probe = rb_card_ability_get(g, (uint32_t)cid, ai);
+                    const Ability *probe = rb_card_ability_get((uint32_t)cid, ai);
                     int ok = 0;
                     if (probe) {
                         /* :2245-2254 -- the trigger must contain CONSTANT
@@ -2938,7 +2938,7 @@ void rb_evaluate_success_zone_constant_modifiers(GameState *g) {
     for (int i = 0; i < n_ent; i++) {
         int cid = ent_cid[i];
         int pl  = ent_pl[i];
-        const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, ent_ai[i]);
+        const Ability *ab = rb_card_ability_get((uint32_t)cid, ent_ai[i]);
         if (!ab) continue;
         AbilityEffect *e = ab->effect;
         if (!e) continue;

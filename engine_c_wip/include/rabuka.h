@@ -810,23 +810,13 @@ void rb_effect_free(AbilityEffect *e);
 AbilityEffect *rb_effect_deep_clone(const AbilityEffect *e);
 void rb_free_condition(Condition *c);
 
-/* ── P1: immutable per-match ability store ──
- * Every printed card ability (bytecode ability index) is decoded ONCE per
- * GameState into this store and borrowed as `const Ability *` for the rest of
- * the match. Nothing mutates a stored tree: producers that need an altered
- * copy deep-clone the subtree they change into their own storage. */
-typedef struct RbAbilityStore {
-    Ability *abilities;     /* decoded roots, indexed by bytecode ability idx */
-    uint8_t *state;         /* 0 = undecoded, 1 = decoded, 2 = decode failed */
-    uint32_t n_slots;
-} RbAbilityStore;
-
-/* Borrow the decoded ability for bytecode ability index `ability_idx`
- * (NULL if out of range or undecodable). Stable for the match lifetime. */
-const Ability *rb_ability_store_get(const struct GameState *g, uint32_t ability_idx);
+/* ── P1: immutable process-lifetime printed-ability cache ──
+ * Every printed card ability (bytecode ability index) is decoded at most once
+ * per process and borrowed as `const Ability *` (Rust's
+ * OnceLock<Arc<Ability>>). Nothing mutates a cached tree: producers that need
+ * an altered copy deep-clone the subtree they change into their own storage. */
 /* Borrow the decoded ability for (card index, ability slot n). */
-const Ability *rb_card_ability_get(const struct GameState *g, uint32_t card_idx, int n);
-void rb_ability_store_free(struct GameState *g);
+const Ability *rb_card_ability_get(uint32_t card_idx, int n);
 
 /* ── AbilityEffect extras seam (R1f/R1g) ───────────────────────────────────
    The ONLY readers/writers of AbilityEffect.extras (typed RbEffectExtras,
@@ -1878,11 +1868,11 @@ typedef struct RbResolverCarried {
     int8_t  both_activation_spent;
 } RbResolverCarried;
 
-/* P1: decoded ability trees are borrowed from GameState.ability_store (or, for
-   gained abilities, from the gained store's stable per-ability allocation).
-   Both outlive the resolution and are never freed by the resolver. This struct
-   keeps only the borrowed views the answer path reads plus the arena-owned
-   cost+effect wrapper an inline activation executes. */
+/* P1: decoded ability trees are borrowed from the process-lifetime printed
+   ability cache (or, for gained abilities, from the gained store's stable
+   per-ability allocation). Both outlive the resolution and are never freed by
+   the resolver. This struct keeps only the borrowed views the answer path
+   reads plus the arena-owned cost+effect wrapper an inline activation executes. */
 typedef struct RbResolverTrees {
     const Ability *activation;      /* borrowed immutable ability */
     int            activation_valid;
@@ -3506,8 +3496,6 @@ typedef struct GameState {
        pool captured before the 8.3.13 auto scan, restored when a choice
        resumes the performance window. APPENDED, never inserted. */
     int      performance_resume_total_hearts[8];
-    /* P1 immutable decoded-ability cache, lazily filled per match. APPENDED. */
-    RbAbilityStore ability_store;
     /* Gained abilities retired by clear/remove/overwrite stay allocated until
        match destruction so a resolution that borrowed one keeps a valid view
        (Rust's Arc<Ability> refcount semantics). APPENDED. */

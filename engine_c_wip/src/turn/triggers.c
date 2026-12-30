@@ -214,7 +214,7 @@ int rb_queue_debut_remaining(GameState *g, int pl, int card_id, int first_idx,
     int n = rb_card_num_abilities((uint32_t)card_id);
     int queued = 0;
     for (int i = first_idx; i < n; i++) {
-        const Ability *ab = rb_card_ability_get(g, (uint32_t)card_id, i);
+        const Ability *ab = rb_card_ability_get((uint32_t)card_id, i);
         if (!ab) continue;
         const char *trig = NULL;
         if (rb_ability_has_trigger(ab, RB_TK_DEBUT)) trig = RB_TSTR_DEBUT;
@@ -309,7 +309,7 @@ int rb_count_debut_abilities(GameState *g, int pl, int card_id) {
     int n = rb_card_num_abilities((uint32_t)card_id);
     int count = 0;
     for (int i = 0; i < n; i++) {
-        const Ability *ab = rb_card_ability_get(g, (uint32_t)card_id, i);
+        const Ability *ab = rb_card_ability_get((uint32_t)card_id, i);
         if (!ab) continue;
         if (rb_ability_has_trigger(ab, RB_TK_DEBUT) &&
             !rb_ability_is_invalidated(g, card_id, "登場")) {
@@ -343,7 +343,7 @@ int rb_trigger_debut(GameState *g, int pl, int card_id) {
     int n = rb_card_num_abilities((uint32_t)card_id);
     int queued = 0;
     for(int i=0;i<n;i++){
-        const Ability *ab = rb_card_ability_get(g, (uint32_t)card_id, i);
+        const Ability *ab = rb_card_ability_get((uint32_t)card_id, i);
         if(!ab) continue;
         if(rb_ability_has_trigger(ab, RB_TK_DEBUT) &&
            !rb_ability_is_invalidated(g, card_id, "登場")){
@@ -453,7 +453,7 @@ int rb_trigger_live_start(GameState *g, int pl) {
         if (cid == RB_EMPTY_SLOT) continue;
         int n = rb_card_num_abilities((uint32_t)cid);
         for (int ai = 0; ai < n; ai++) {
-            const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, ai);
+            const Ability *ab = rb_card_ability_get((uint32_t)cid, ai);
             if (!ab) continue;
             /* Rust trigger_scan.rs:259-286. The `position` gate
                  if position.is_some_and(|area| !check_effect_position(..)) { continue; }
@@ -518,7 +518,7 @@ int rb_trigger_live_start(GameState *g, int pl) {
         if(cid==RB_EMPTY_SLOT) continue;
         int n = rb_card_num_abilities((uint32_t)cid);
         for(int i=0;i<n;i++){
-            const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, i);
+            const Ability *ab = rb_card_ability_get((uint32_t)cid, i);
             if(!ab) continue;
             /* Rust trigger_scan.rs:259-286 again. Here `position` IS `Some(area)`,
                so the activation-position gate is LIVE -- and it runs BEFORE the
@@ -926,7 +926,7 @@ int rb_trigger_live_success(GameState *g, int pl) {
 
             int nab = rb_card_num_abilities((uint32_t)cid);
             for (int a = 0; a < nab; a++) {
-                const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, a);
+                const Ability *ab = rb_card_ability_get((uint32_t)cid, a);
                 if (!ab) continue;
                 if (area >= 0 &&
                     !rb_check_effect_position(effect_activation_position_any(ab->effect), area)) {
@@ -986,7 +986,7 @@ int rb_trigger_live_success(GameState *g, int pl) {
 if (rb_push_owned_entry(g, pl, cid, idx, RB_TSTR_LIVE_SUCCESS, NULL, 0)) queued++;
             continue;
         }
-        const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, idx);
+        const Ability *ab = rb_card_ability_get((uint32_t)cid, idx);
         if (!ab) continue;
         int limit = ab->use_limit < 0 ? 99 : ab->use_limit;
         /* `occurrence` used to be the index of this copy among the live-zone /
@@ -2268,7 +2268,7 @@ void rb_recalc_constants(GameState *g) {
             int n = rb_card_num_abilities((uint32_t)cid);
             for (int ai = 0; ai < n; ai++) {
                 if (!(rb_card_ability_flags((uint32_t)cid, ai) & RB_ABFLAG_CONSTANT)) continue;
-                const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, ai);
+                const Ability *ab = rb_card_ability_get((uint32_t)cid, ai);
                 if (!ab) continue;
                 if (rb_ability_has_trigger(ab, RB_TK_CONSTANT) && ab->effect &&
                     !rb_ability_is_invalidated(g, cid, "常時")) {
@@ -2362,7 +2362,7 @@ void rb_recalc_constants(GameState *g) {
                 int nab = rb_card_num_abilities((uint32_t)under_cid);
                 for (int a = 0; a < nab; a++) {
                     if (!(rb_card_ability_flags((uint32_t)under_cid, a) & RB_ABFLAG_CONSTANT)) continue;
-                    const Ability *ab = rb_card_ability_get(g, (uint32_t)under_cid, a);
+                    const Ability *ab = rb_card_ability_get((uint32_t)under_cid, a);
                     if (!ab) continue;
                     const AbilityEffect *e = ab->effect;
                     if (e && rb_effect_action_str(e) && rb_ability_has_trigger(ab, RB_TK_CONSTANT) &&
@@ -2506,7 +2506,7 @@ int rb_is_trigger_suppressed(GameState *g, int pl, const char *trigger_name) {
             if (cid < 0) continue;
             int nab = rb_card_num_abilities((uint32_t)cid);
             for (int a = 0; a < nab; a++) {
-                const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, a);
+                const Ability *ab = rb_card_ability_get((uint32_t)cid, a);
                 if (!ab) continue;
                 int suppressed = effect_suppresses_trigger(ab->effect, trigger_name);
                 if (suppressed) return 1;

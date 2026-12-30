@@ -1984,7 +1984,7 @@ static int look_ability_has_trigger(const GameState *g, int cid, const char *wan
     if (!len) return 0;
     int n = rb_card_num_abilities((uint32_t)cid);
     for (int i = 0; i < n; i++) {
-        const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, i);
+        const Ability *ab = rb_card_ability_get((uint32_t)cid, i);
         if (!ab) continue;
         if (ab->triggers && !strncmp(ab->triggers, wanted, len)) return 1;
     }

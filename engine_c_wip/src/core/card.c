@@ -460,31 +460,31 @@ uint8_t rb_ability_flags(uint32_t ability_idx) {
     uint8_t f = g_ab_flags[ability_idx];
     if (f & RB_ABFLAG_KNOWN) return f;
     f = RB_ABFLAG_KNOWN;
-    Ability ab;
-    if (rb_decode_ability(ability_idx, &ab)) {
-        if (rb_ability_has_trigger(&ab, RB_TK_CONSTANT) ||
-            !ab.triggers || !ab.triggers[0])
+    RbAbilityRef ref = { (uint16_t)ability_idx };
+    const Ability *ab = rb_ability_ref_resolve(&ref);
+    if (ab) {
+        if (rb_ability_has_trigger(ab, RB_TK_CONSTANT) ||
+            !ab->triggers || !ab->triggers[0])
             f |= RB_ABFLAG_CONSTANT;
-        if (rb_ability_has_trigger(&ab, RB_TK_AUTO))
+        if (rb_ability_has_trigger(ab, RB_TK_AUTO))
             f |= RB_ABFLAG_AUTO;
-        if (rb_ability_has_trigger(&ab, RB_TK_MAIN) ||
-            rb_ability_has_trigger(&ab, RB_TK_ACTIVATION) ||
-            (rb_ability_has_trigger(&ab, RB_TK_AUTO) && ab.cost != NULL) ||
-            rb_ability_has_trigger(&ab, RB_TK_BATON_TOUCH))
+        if (rb_ability_has_trigger(ab, RB_TK_MAIN) ||
+            rb_ability_has_trigger(ab, RB_TK_ACTIVATION) ||
+            (rb_ability_has_trigger(ab, RB_TK_AUTO) && ab->cost != NULL) ||
+            rb_ability_has_trigger(ab, RB_TK_BATON_TOUCH))
             f |= RB_ABFLAG_CAN_ACTIVATE;
-        if (ab.effect) {
-            if (ab.effect->activation_condition) {
-                const char *loc = rb_cond_get_str(ab.effect->activation_condition, "location");
+        if (ab->effect) {
+            if (ab->effect->activation_condition) {
+                const char *loc = rb_cond_get_str(ab->effect->activation_condition, "location");
                 if (loc && (!strcmp(loc, "discard") || !strcmp(loc, "waitroom")))
                     f |= RB_ABFLAG_FROM_DISCARD;
             }
-            if (rb_effect_action_type(ab.effect) == RB_ACTION_PLAY_BATON_TOUCH) {
-                int count = ab.effect->count < 0 ? 1 : ab.effect->count;
+            if (rb_effect_action_type(ab->effect) == RB_ACTION_PLAY_BATON_TOUCH) {
+                int count = ab->effect->count < 0 ? 1 : ab->effect->count;
                 if (count > 1) f |= RB_ABFLAG_DOUBLE_BATON;
             }
-            scan_effect_flags(ab.effect, &f);
+            scan_effect_flags(ab->effect, &f);
         }
-        rb_free_ability(&ab);
     }
     g_ab_flags[ability_idx] = f;
     return f;
@@ -516,53 +516,15 @@ int rb_decode_card_ability(uint32_t card_idx, int n, Ability *out) {
     return rb_decode_ability(aidx, out);
 }
 
-/* ── P1: immutable per-match ability store ────────────────────────────────
-   Printed abilities are static bytecode data. Decode each bytecode ability
-   index at most once per GameState and borrow the result for the match
-   lifetime. Callers never free a store pointer. */
-const Ability *rb_ability_store_get(const GameState *cg, uint32_t ability_idx) {
-    GameState *g = (GameState *)cg;
-    if (!g || ability_idx >= (uint32_t)RBKA_NUM_ABILITIES_C) return NULL;
-    RbAbilityStore *s = &g->ability_store;
-    if (s->n_slots == 0) {
-        s->abilities = (Ability *)calloc((size_t)RBKA_NUM_ABILITIES_C, sizeof(Ability));
-        s->state = (uint8_t *)calloc((size_t)RBKA_NUM_ABILITIES_C, 1);
-        if (!s->abilities || !s->state) {
-            free(s->abilities);
-            free(s->state);
-            s->abilities = NULL;
-            s->state = NULL;
-            return NULL;
-        }
-        s->n_slots = (uint32_t)RBKA_NUM_ABILITIES_C;
-    }
-    if (s->state[ability_idx] == 0) {
-        if (rb_decode_ability(ability_idx, &s->abilities[ability_idx]))
-            s->state[ability_idx] = 1;
-        else {
-            rb_free_ability(&s->abilities[ability_idx]);
-            s->state[ability_idx] = 2;
-        }
-    }
-    return s->state[ability_idx] == 1 ? &s->abilities[ability_idx] : NULL;
-}
-
-const Ability *rb_card_ability_get(const GameState *g, uint32_t card_idx, int n) {
+/* ── P1: immutable process-lifetime ability cache ─────────────────────────
+   Printed abilities are static bytecode data. Resolve through the ONE cache
+   (rb_ability_ref_resolve) shared with AbilityRef; callers borrow the returned
+   tree and never free it. */
+const Ability *rb_card_ability_get(uint32_t card_idx, int n) {
     uint32_t aidx = 0;
-    if (!g || !rb_card_get_ability_idx(card_idx, n, &aidx)) return NULL;
-    return rb_ability_store_get(g, aidx);
-}
-
-void rb_ability_store_free(GameState *g) {
-    if (!g) return;
-    RbAbilityStore *s = &g->ability_store;
-    if (s->abilities && s->state) {
-        for (uint32_t i = 0; i < s->n_slots; i++)
-            if (s->state[i] == 1) rb_free_ability(&s->abilities[i]);
-    }
-    free(s->abilities);
-    free(s->state);
-    memset(s, 0, sizeof(*s));
+    if (!rb_card_get_ability_idx(card_idx, n, &aidx)) return NULL;
+    RbAbilityRef ref = { (uint16_t)aidx };
+    return rb_ability_ref_resolve(&ref);
 }
 
 /* ── CardDatabase::normalize_name (card.rs:675): strip all whitespace.
@@ -766,13 +728,10 @@ static int fx_blocks_baton(const AbilityEffect *e, int incoming) {
 int rb_has_cannot_baton_touch_protection(int incoming_card_id, int existing_card_id) {
     int n = rb_card_num_abilities((uint32_t)existing_card_id);
     for (int i = 0; i < n; i++) {
-        Ability ab;
-        memset(&ab, 0, sizeof(ab));
-        if (!rb_decode_card_ability((uint32_t)existing_card_id, i, &ab)) continue;
-        int hit = fx_blocks_baton(ab.effect, incoming_card_id)
-               || fx_blocks_baton(ab.cost, incoming_card_id);
-        rb_free_ability(&ab);
-        if (hit) return 1;
+        const Ability *ab = rb_card_ability_get((uint32_t)existing_card_id, i);
+        if (!ab) continue;
+        if (fx_blocks_baton(ab->effect, incoming_card_id)
+         || fx_blocks_baton(ab->cost, incoming_card_id)) return 1;
     }
     return 0;
 }
@@ -1588,17 +1547,14 @@ int rb_effect_value_or_count(const AbilityEffect *e, int default_value) {
 int rb_card_fires_on_opponent_effects(int card_id) {
     int n = rb_card_num_abilities((uint32_t)card_id);
     for (int i = 0; i < n; i++) {
-        Ability ab = {0};
-        if (!rb_decode_card_ability((uint32_t)card_id, i, &ab)) continue;
-        int fires = 0;
-        for (int e = 0; e < 2 && !fires; e++) {
-            const AbilityEffect *fx = e == 0 ? ab.effect : ab.cost;
+        const Ability *ab = rb_card_ability_get((uint32_t)card_id, i);
+        if (!ab) continue;
+        for (int e = 0; e < 2; e++) {
+            const AbilityEffect *fx = e == 0 ? ab->effect : ab->cost;
             if (!fx) continue;
             if (rbe_fires_on_opponent_effects_has(fx)
-                && rbe_fires_on_opponent_effects_int(fx) == 1) fires = 1;
+                && rbe_fires_on_opponent_effects_int(fx) == 1) return 1;
         }
-        rb_free_ability(&ab);
-        if (fires) return 1;
     }
     return 0;
 }

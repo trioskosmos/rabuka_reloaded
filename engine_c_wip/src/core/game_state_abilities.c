@@ -81,7 +81,7 @@ int rb_ability_has_remaining_uses(const GameState *g, int cid, int idx) {
     if (idx >= RB_GAINED_ABILITY_INDEX_BASE) return 1;
     int nab = rb_card_num_abilities((uint32_t)cid);
     if (idx < 0 || idx >= nab) return 1;
-    const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, idx);
+    const Ability *ab = rb_card_ability_get((uint32_t)cid, idx);
     int limit = (!ab || ab->use_limit < 0) ? 99 : ab->use_limit;
     int used = rb_ability_uses_used(g, cid, idx);
     return used < limit;
@@ -403,7 +403,7 @@ const Ability *rb_card_ability_ref(const GameState *g, int card_id, int ability_
         if (gidx < 0) return NULL;
         return rb_card_gained_ability_internal(g, (uint32_t)card_id, gidx);
     }
-    return rb_card_ability_get(g, (uint32_t)card_id, ability_idx);
+    return rb_card_ability_get((uint32_t)card_id, ability_idx);
 }
 
 static int trigger_text_matches(const char *a, const char *b)
@@ -419,7 +419,7 @@ int rb_card_has_ability_trigger_for(GameState *g, int card_id, const char *trigg
     if (!g || card_id < 0 || !trigger) return 0;
     int count = rb_card_num_abilities((uint32_t)card_id);
     for (int i = 0; i < count; i++) {
-        const Ability *ability = rb_card_ability_get(g, (uint32_t)card_id, i);
+        const Ability *ability = rb_card_ability_get((uint32_t)card_id, i);
         if (!ability) continue;
         if (trigger_text_matches(ability->triggers, trigger)) return 1;
     }
@@ -472,7 +472,7 @@ const AbilityEffect *rb_resolve_constant_ability(const GameState *g, int card_id
     }
     int nab = rb_card_num_abilities((uint32_t)card_id);
     if (ability_idx < 0 || ability_idx >= nab) return NULL;
-    const Ability *ab = rb_card_ability_get(g, (uint32_t)card_id, ability_idx);
+    const Ability *ab = rb_card_ability_get((uint32_t)card_id, ability_idx);
     if (!ab) return NULL;
     return (constant_pair_matches(ab) && ab->effect) ? ab->effect : NULL;
 }
@@ -507,7 +507,7 @@ static int prohibition_blocks_zone(const char *p, const char *zone) {
 int rb_can_place_card_in_zone(const GameState *g, int cid, const char *zone) {
     int nab = rb_card_num_abilities((uint32_t)cid);
     for (int a = 0; a < nab; a++) {
-        const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, a);
+        const Ability *ab = rb_card_ability_get((uint32_t)cid, a);
         if (!ab) continue;
         int is_constant = constant_pair_matches(ab);
         if (rb_ability_debug_enabled() && zone && strstr(zone, "success"))
@@ -1924,7 +1924,7 @@ void rb_trigger_auto_ability(GameState *g, const char *ability_id,
     const char *pid_str = (player_id == 0) ? "p1" : "p2";
     int nab = rb_card_num_abilities((uint32_t)cid);
     for (int a = 0; a < nab; a++) {
-        const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, a);
+        const Ability *ab = rb_card_ability_get((uint32_t)cid, a);
         if (!ab) continue;
         /* abilities.rs:1088-1090 -- the ability must carry the requested
            trigger AND the card must not be invalidated for it. */
@@ -1994,7 +1994,7 @@ void rb_trigger_auto_ability_by_index(GameState *g, int trigger_type,
     }
     int nab = rb_card_num_abilities((uint32_t)explicit_card_id);
     if (ability_index < 0 || ability_index >= nab) return;
-    const Ability *ab = rb_card_ability_get(g, (uint32_t)explicit_card_id, ability_index);
+    const Ability *ab = rb_card_ability_get((uint32_t)explicit_card_id, ability_index);
     if (!ab || !rb_ability_matches_trigger(ab, tt_str)) return;
     const char *pid_str = (player_id == 0) ? "p1" : "p2";
     /* Same as the printed arm above: Rust's trigger_auto_ability_by_index_refs
@@ -2068,7 +2068,7 @@ int rb_dispatch_placed_in_success_zone(GameState *g, int cid, int pl) {
     int nab = rb_card_num_abilities((uint32_t)cid);
     int queued = 0;
     for (int a = 0; a < nab; a++) {
-        const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, a);
+        const Ability *ab = rb_card_ability_get((uint32_t)cid, a);
         if (!ab) continue;
         if (!rb_ability_matches_trigger(ab, "自動") ||
             !ab->effect || !ab->effect->condition ||
@@ -2392,7 +2392,7 @@ int rb_dispatch_deck_refreshed(GameState *g, int owner_seat) {
         if (cid < 0) continue;
         int nab = rb_card_num_abilities((uint32_t)cid);
         for (int a = 0; a < nab; a++) {
-            const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, a);
+            const Ability *ab = rb_card_ability_get((uint32_t)cid, a);
             if (!ab) continue;
             if (!rb_ability_matches_trigger(ab, "自動") ||
                 !ab->effect || !ab->effect->condition) {
@@ -2473,7 +2473,7 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
         int nab = rb_card_num_abilities((uint32_t)cid);
         for (int a = 0; a < nab; a++) {
             if (want_auto && !(rb_card_ability_flags((uint32_t)cid, a) & RB_ABFLAG_AUTO)) continue;
-            const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, a);
+            const Ability *ab = rb_card_ability_get((uint32_t)cid, a);
             if (!ab) continue;
             int cond_failed = 0;
             /* abilities.rs:471-479 -- the stage scan gates every ability on the
@@ -2814,7 +2814,7 @@ static int queue_moved_cards_abilities(GameState *g, const int *moved_cards, int
             continue;
         int nab = rb_card_num_abilities((uint32_t)moved_card_id);
         for (int a = 0; a < nab; a++) {
-            const Ability *ab = rb_card_ability_get(g, (uint32_t)moved_card_id, a);
+            const Ability *ab = rb_card_ability_get((uint32_t)moved_card_id, a);
             if (!ab) continue;
             if (!rb_ability_matches_trigger(ab, trigger) ||
                 rb_ability_is_invalidated(g, moved_card_id, trigger)) {
@@ -2963,7 +2963,7 @@ void rb_fire_opponent_cause_watchers_for_move(GameState *g, int moved_card_id,
         int nab = rb_card_num_abilities((uint32_t)watcher_id);
         for (int a = 0; a < nab; a++) {
             if (!(rb_card_ability_flags((uint32_t)watcher_id, a) & RB_ABFLAG_AUTO)) continue;
-            const Ability *ab = rb_card_ability_get(g, (uint32_t)watcher_id, a);
+            const Ability *ab = rb_card_ability_get((uint32_t)watcher_id, a);
             if (!ab) continue;
             /* abilities.rs:1120-1125 -- 自動 only. */
             if (!rb_ability_matches_trigger(ab, "自動")) continue;
@@ -3095,7 +3095,7 @@ void rb_trigger_each_time_for_member(GameState *g, int pl,
         int nab = rb_card_num_abilities((uint32_t)cid);
         for (int a = 0; a < nab; a++) {
             if (!(rb_card_ability_flags((uint32_t)cid, a) & RB_ABFLAG_AUTO)) continue;
-            const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, a);
+            const Ability *ab = rb_card_ability_get((uint32_t)cid, a);
             if (!ab) continue;
             if (!rb_ability_matches_trigger(ab, "自動")) continue;
             if (!ab->effect) continue;
@@ -4553,6 +4553,14 @@ int rb_process_pending_auto_abilities_for_player(GameState *g, int active_seat) 
     if (non_active_seat >= 0 && non_active_seat <= 1 &&
         non_active_seat != active_seat)
         total += rb_process_player_abilities(g, non_active_seat);
+    /* A SelectAutoAbility prompt records absolute queue indices in
+       auto_option_queue_index. Compacting completed entries under that open
+       prompt shifts every remaining entry down, so the recorded indices name
+       the wrong entries (or fall past the shortened queue) when the answer
+       arrives. Rust's Choice indices stay valid because the queue is not
+       compacted while the ordering choice is pending; keep the queue intact
+       until the prompt is answered. */
+    if (g->queue.has_pending) return total;
     /* abilities.rs:1901 `self.ability_queue.clear_completed()` — the ONLY
        queue-shape transition in this whole call chain:
          entries.retain(|e| !e.completed);
@@ -4847,7 +4855,7 @@ static void rb_emit_auto_ability_choice(GameState *g, const char *player_id,
            rb_process_current_ability uses (:2926) so the option text and the
            resolved text cannot come from two different decoders. */
         if (cid >= 0) {
-            const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, e->ability_idx);
+            const Ability *ab = rb_card_ability_get((uint32_t)cid, e->ability_idx);
             if (ab && ab->full_text)
                 snprintf(o->ability_text, sizeof o->ability_text, "%s", ab->full_text);
         }

@@ -707,7 +707,7 @@ int rb_card_has_restriction(const GameState *g, int incoming_cid, int card_id, c
     if (rb_card_is_cannot_active(g, card_id)) return 1;
     int n = rb_card_num_abilities((uint32_t)card_id);
     for (int i = 0; i < n; i++) {
-        const Ability *ab = rb_card_ability_get(g, (uint32_t)card_id, i);
+        const Ability *ab = rb_card_ability_get((uint32_t)card_id, i);
         if (!ab) continue;
         if (effect_has_restriction(ab->effect, restriction, incoming_cid)) return 1;
         if (effect_has_restriction(ab->cost, restriction, incoming_cid)) return 1;
@@ -983,7 +983,7 @@ static int rb_member_cannot_play(const GameState *g, int pl, int cid) {
     /* predicates.rs:465-512 is_member_cannot_play: printed 常時 restriction_type=="cannot_play" */
     int n_ab = rb_card_num_abilities((uint32_t)cid);
     for (int ai = 0; ai < n_ab; ai++) {
-        const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, ai);
+        const Ability *ab = rb_card_ability_get((uint32_t)cid, ai);
         if (!ab) continue;
         int holds = 0;
         if (ab->effect && ab->triggers && strstr(ab->triggers, "常時")) {
@@ -1370,7 +1370,7 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
     {
         int n = rb_card_num_abilities((uint32_t)card);
         for (int ai = 0; ai < n; ai++) {
-            const Ability *ab = rb_card_ability_get(g, (uint32_t)card, ai);
+            const Ability *ab = rb_card_ability_get((uint32_t)card, ai);
             if (!ab) continue;
             int is_debut = rb_ability_has_trigger(ab, RB_TK_DEBUT);
             int is_baton_tr = is_baton && rb_ability_has_trigger(ab, RB_TK_BATON_TOUCH);
@@ -2076,7 +2076,8 @@ int rb_activate_card_ex(GameState *g, int pl, int card_id, int ability_index) {
         if (ability_index >= 0 && a != ability_index) continue;
         uint32_t aidx;
         if (!rb_card_get_ability_idx((uint32_t)card_id, a, &aidx)) continue;
-        const Ability *ab = rb_ability_store_get(g, aidx);
+        RbAbilityRef ref = { (uint16_t)aidx };
+        const Ability *ab = rb_ability_ref_resolve(&ref);
         if (!ab) continue;
         int is_activate = rb_ability_has_trigger(ab, RB_TK_ACTIVATION);
         if (is_activate) {

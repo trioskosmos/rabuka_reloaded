@@ -32,12 +32,12 @@
 |---|---|
 | Full trace parity (`traces_id1`, `report_sr_q301`, 5,741 files) | **5,571 PASS / 170 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes |
 | C host gate (`bash tools/run_all_parallel.sh 4`) | **60 PASSED / 0 RED** |
-| `make regen-check` | **PASSED**, `sizeof(GameState) = 53,080 B` (pinned ceiling 2,097,152) |
+| `make regen-check` | **PASSED**, `sizeof(GameState) = 53,056 B` (pinned ceiling 2,097,152) |
 | Soak | `match_soak` **32/32 PASS**, `multi_match_soak` **20/20 PASS**, 0 crashes |
 | Rust oracle gate | 6,531 passed / 0 failed |
 
 Trace buckets:
-- `DIVERGED` 177 = genuine C behaviour differences, grouped under §3 P3 below.
+- `DIVERGED` 170 = genuine C behaviour differences, grouped under §3 P3 below.
 - `PARTIAL` **0** / `SETUP_ONLY` **0** — cleared by delta `SYNC` import, direct
   Rust entry-point hooks, Rule 12-1 loop protocol, no-op trace suppression, and
   explicit `ID <rust_id> <card_no>` bindings. `blocked_steps=4` remains inside
@@ -130,11 +130,19 @@ Trace buckets:
   modify_cost into a shallow clone instead of mutating the shared decode.
   Gate 60/0, regen-check PASS (`sizeof(GameState) = 53,080`), soaks PASS,
   parity 5,571 / 170 (172/177 cleared via shared mechanisms).
+- **Single process-lifetime printed-ability cache (2026-12-30):** deleted the
+  duplicate per-match `RbAbilityStore` (GameState −24 B -> 53,056 B), its
+  1,143-slot upfront `calloc`, and `rb_ability_store_get`/`rb_ability_store_free`.
+  `rb_card_ability_get(card_idx, n)` now drops its dead `GameState *` argument
+  and resolves through the existing `rb_ability_ref_resolve` OnceLock-style
+  cache; `rb_ability_cache_clear()` hooks `rb_unload`/`rb_load`/`rb_load_mem`
+  for dataset swaps. Migrated the last 5 engine one-shot decode/free loops
+  (`card_identity_ability_matches`, `local_any_trigger_prefix`,
+  `rb_card_fires_on_opponent_effects`, `rb_has_cannot_baton_touch_protection`,
+  `test_ability_index_for_trigger`) plus `rb_ability_flags` onto borrowed
+  views. Gate 60/0, regen-check PASS, both soaks PASS, parity 5,571 / 170
+  with all metric totals identical to `report_probe_rm`.
 - Remaining:
-  - No-GameState card queries still one-shot decode (`card_identity_ability_matches`,
-    `local_any_trigger_prefix`, `rb_card_fires_on_opponent_effects`,
-    `rb_has_cannot_baton_touch_protection`, `test_ability_index_for_trigger`, and
-    `card.c` flag/flag-cache decodes) — thread a `const GameState *` or cache.
   - `effect_arena` still deep-clones per parked continuation / override; convert
     read-only continuations to borrowed views and keep copies only at the few
     genuine mutation sites (compound/custom/look/move/state/misc).

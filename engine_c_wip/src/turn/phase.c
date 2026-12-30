@@ -214,7 +214,7 @@ static int has_constant_cannot_activate(const GameState *g, int card_id) {
     if (card_id < 0) return 0;
     int n = rb_card_num_abilities((uint32_t)card_id);
     for (int i = 0; i < n; i++) {
-        const Ability *ab = rb_card_ability_get(g, (uint32_t)card_id, i);
+        const Ability *ab = rb_card_ability_get((uint32_t)card_id, i);
         if (!ab) continue;
         int keep = 0;
         if (rb_ability_has_trigger(ab, RB_TK_CONSTANT) && ab->effect &&
@@ -1268,7 +1268,7 @@ int rb_play_time_plan_get(const GameState *g, int card_id, int *kind, int *amoun
     if (card_id < 0) return 0;
     int n = rb_card_num_abilities((uint32_t)card_id);
     for (int i = 0; i < n; i++) {
-        const Ability *ab = rb_card_ability_get(g, (uint32_t)card_id, i);
+        const Ability *ab = rb_card_ability_get((uint32_t)card_id, i);
         if (!ab) continue;
         int found = 0;
         int k = RB_PTC_PLAN_NONE, amt = 0, cnt = 0, dist = 0;
@@ -1352,7 +1352,7 @@ static int ptc_find_alt_cost_ability(const GameState *g, int card_id,
     if (card_id < 0) return 0;
     int n = rb_card_num_abilities((uint32_t)card_id);
     for (int i = 0; i < n; i++) {
-        const Ability *ab = rb_card_ability_get(g, (uint32_t)card_id, i);
+        const Ability *ab = rb_card_ability_get((uint32_t)card_id, i);
         if (!ab) continue;
         int keep = 0;
         if (rb_ability_has_trigger(ab, RB_TK_CONSTANT) && ab->effect &&

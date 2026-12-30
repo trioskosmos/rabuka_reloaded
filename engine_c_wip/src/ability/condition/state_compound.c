@@ -736,7 +736,7 @@ int eval_ability_filter(const RbCondCtx *ctx, const Condition *c) {
             int excluded_match = 0;
             int na = rb_card_num_abilities((uint32_t)cid);
             for (int a = 0; a < na && !excluded_match; a++) {
-                const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, a);
+                const Ability *ab = rb_card_ability_get((uint32_t)cid, a);
                 if (!ab) continue;
                 if (ab->triggers) {
                     for (uint32_t t = 0; t < tv->arr_n && !excluded_match; t++) {

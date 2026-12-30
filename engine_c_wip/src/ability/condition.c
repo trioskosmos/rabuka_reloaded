@@ -2035,7 +2035,7 @@ static int eval_ability_filter_with_card_check(const RbCondCtx *ctx,
                that STARTS WITH one of the excluded tokens. */
             int excluded_match = 0;
             for (int a = 0; a < na && !excluded_match; a++) {
-                const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, a);
+                const Ability *ab = rb_card_ability_get((uint32_t)cid, a);
                 if (!ab) continue;
                 if (ab->triggers && etv && etv->tag == RB_TAG_ARRAY) {
                     for (uint32_t gi = 0; gi < etv->arr_n && !excluded_match; gi++) {

@@ -102,6 +102,18 @@ const Ability *rb_ability_ref_resolve(const RbAbilityRef *ref) {
 /* TOMBSTONE (2026-12-29): rb_ability_ref_decode and the rb_ability_ref_to_arc
    legacy alias had zero callers; rb_ability_ref_resolve is the live decoder. */
 
+/* Release the cached trees when the loaded card/bytecode dataset is swapped.
+   No live GameState may hold a borrowed view across rb_unload(). */
+void rb_ability_cache_clear(void) {
+    for (uint32_t i = 0; i < ability_slot_count(); i++) {
+        Ability *a = g_ability_cache[i];
+        if (!a) continue;
+        rb_free_ability(a);
+        rb_free(a);
+        g_ability_cache[i] = NULL;
+    }
+}
+
 /* ── Cache management ─────────────────────────────────────────────────── */
 
 /* C-only diagnostic; used by the soak suite. */
@@ -161,7 +173,7 @@ static void rb_copy_cost_card_ability(GameState *g, int actor, AbilityEffect *e)
     if (target < 0) return;
     int n = rb_card_num_abilities((uint32_t)source_id);
     for (int ai = 0; ai < n; ai++) {
-        const Ability *ab = rb_card_ability_get(g, (uint32_t)source_id, ai);
+        const Ability *ab = rb_card_ability_get((uint32_t)source_id, ai);
         if (!ab) continue;
         if (rb_ability_matches_trigger(ab, trigger)) {
             rb_register_gained_ability(g, target, ab);

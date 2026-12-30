@@ -8,13 +8,13 @@ and acceptance.
 Current measured baseline (2026-12-30, `traces_id1` / `report_id1`):
 full trace parity **5,571 PASS / 170 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**,
 0 crashes; C host gate **60/0**; `make regen-check` PASS;
-`sizeof(GameState) = 53,080 B`; `match_soak` 32/32 and
+`sizeof(GameState) = 53,056 B`; `match_soak` 32/32 and
 `multi_match_soak` 20/20; Rust oracle gate **6,531/0**.
 
 | Priority | Area | Status |
 |---|---|---|
 | P0 | Prompt/resolver structural cleanup | Partly landed, remainder in progress |
-| P1 | Immutable effect-tree arena | Outstanding |
+| P1 | Immutable effect-tree arena | Partly landed |
 | P2 | Trace v3-B paused-state export/import | Delta `SYNC` + direct hooks landed; PARTIAL/SETUP_ONLY 0 |
 | P3 | Shared-mechanism divergence burndown | Ongoing (170 DIVERGED) |
 | P4 | Parser-owned typed schema + stringly dispatch | Outstanding |
@@ -59,10 +59,16 @@ full trace parity **5,571 PASS / 170 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**,
 printed bytecode ability once; borrowed `const Ability *` views replace decode/free
 loops across GameState-aware call-sites; gained abilities are stable heap objects
 retired on clear/remove; `RbResolverTrees` holds borrowed pointers; entry decode
-cache and `detached_trees` deleted; inline activation folds modify_cost into a
-shallow clone. Remaining scope: no-GameState card queries still one-shot decode;
-`effect_arena` still deep-clones parked continuations/overrides; split mega-files;
-remove vm.c TEMPORARY PROBE instrumentation; consolidate ungated stderr prints.
+  cache and `detached_trees` deleted; inline activation folds modify_cost into a
+  shallow clone. Process-lifetime cache unification (2026-12-30): deleted the
+  duplicate per-match `RbAbilityStore` (−24 B GameState), removed the dead
+  `GameState *` argument from `rb_card_ability_get`, and migrated all remaining
+  engine one-shot decode/free loops (`card_identity_ability_matches`,
+  `local_any_trigger_prefix`, `rb_card_fires_on_opponent_effects`,
+  `rb_has_cannot_baton_touch_protection`, `test_ability_index_for_trigger`,
+  `rb_ability_flags`) onto borrowed views; vm.c TEMPORARY PROBE instrumentation
+  removed. Remaining scope: `effect_arena` still deep-clones parked
+  continuations/overrides; split mega-files; consolidate ungated stderr prints.
 
 ## P2 — Trace v3-B paused-state export/import
 

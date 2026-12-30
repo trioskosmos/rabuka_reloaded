@@ -247,7 +247,7 @@ void rb_refresh_yell_sources(GameState *g){
             int n = rb_card_num_abilities((uint32_t)cid);
             int found = 0;
             for (int ai = 0; ai < n && !found; ai++) {
-                const Ability *ab = rb_card_ability_get(g, (uint32_t)cid, ai);
+                const Ability *ab = rb_card_ability_get((uint32_t)cid, ai);
                 if (!ab) continue;
                 if (ab->triggers && strstr(ab->triggers, RB_TSTR_CONSTANT) && ab->effect) {
                     AbilityEffect *e = ab->effect;
