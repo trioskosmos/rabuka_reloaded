@@ -9,11 +9,12 @@
  * HISTORY: these slots used to be raw aliases into the producer's ability tree
  * (and were measured to need a JOINT conversion, not a slot-by-slot one). The
  * joint conversion has now landed: look_park_select / look_park_followup /
- * rb_look_set_or_parent deep-clone into GameState.effect_arena, and the slots
- * plus resume_eff / resume_after_look share that single arena-owned clone.
- * This suite now pins the OWNED topology (no alias into the caller's stack
- * tree, still one shared node between the paired slots). The historical notes
- * below record the failed single-slot attempt that motivated this design.
+ * rb_look_set_or_parent park shallow roots in GameState.effect_arena, and the
+ * slots plus resume_eff / resume_after_look share that single arena-owned root
+ * while strings/children/extras stay owned by the immutable ability tree or an
+ * arena deep root. This suite pins that topology (no alias into the caller's
+ * stack node, still one shared root between the paired slots). The historical
+ * notes below record the failed single-slot attempt that motivated this design.
  *
  * This suite is the artifact that attempt produced. It pins the property that
  * makes the conversion unsafe to do one slot at a time, so the next attempt

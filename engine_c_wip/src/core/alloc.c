@@ -640,9 +640,10 @@ AbilityEffect *rb_effect_deep_clone(const AbilityEffect *src) {
    compound.c sequential step copies, custom.c routed clones, look/move
    card-type override copies, resolver awaiting continuation vectors and parked
    paused commands. Append-only for the match lifetime; rb_game_destroy frees
-   every root. All roots are independent deep clones (or independently owned
-   roots adopted once), so freeing a root can never touch another owner's tree
-   and no pin/frame/reachability bookkeeping is needed. */
+   every root. Deep roots own their whole subtree; shallow roots (borrow) own
+   only the node and leave strings/children/extras to the immutable ability
+   tree or to another arena root. Either way, freeing one root can never touch
+   a second owner's tree and no pin/frame/reachability bookkeeping is needed. */
 static int effect_arena_reserve(GameState *g, int need) {
     if (!g || need < 0) return 0;
     if (need <= g->effect_arena.cap) return 1;

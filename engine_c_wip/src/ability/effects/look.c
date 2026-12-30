@@ -80,7 +80,7 @@ int rb_look_consume_reveal_taken(GameState *g, int cid)
    file-static initializers (select_discard = {-1,-1}, reveal_cost_limit = -1) so
    a fresh GameState (memset to 0) behaves identically. The parked effect slots
    (pending_select / reprompt_followup / or_parent) are non-owning views of
-   arena-owned clones created by look_park_select / look_park_followup /
+   arena-owned shallow roots created by look_park_select / look_park_followup /
    rb_look_set_or_parent, so reset only drops the pointers. */
 static void rb_look_tx_reset(GameState *g)
 {
@@ -218,11 +218,12 @@ static int look_select_matches(GameState *g, const AbilityEffect *select, int ci
    are parked at OFFER time because choice.c clears queue.resume_eff and
    consumes queue.resume_after_look on the first resume.
 
-   OWNERSHIP (slice 3, 2026-12-29): both slots hold OWNED arena clones created
-   by look_park_select / look_park_followup. The producer's tree may be freed at
-   any time; the parked slot and resume_eff / resume_after_look share the ONE
-   arena-owned clone (the joint conversion; single-slot conversion was measured
-   unsafe in 2026-10-05). tests/test_alias_ownership.c pins this topology. */
+   OWNERSHIP (slice 3 + P1 shallow roots): both slots hold shallow arena roots
+   created by look_park_select / look_park_followup. Strings, children and
+   extras stay owned by the immutable ability tree or by an arena deep root
+   (both outlive the resolution); only the node is copied so the parked slot
+   and resume_eff / resume_after_look share ONE arena-owned shallow root.
+   tests/test_alias_ownership.c pins this topology. */
 /* R3e-3: parked slots live on GameState.look_tx.pending_select /
    reprompt_followup. */
 /* select_action facts CAPTURED when the looked-at prompt is offered.
@@ -256,39 +257,37 @@ static void look_capture_select_facts(GameState *g, int owner, const AbilityEffe
 static void look_discard_unmatched(GameState *g, int owner, AbilityEffect *parent);
 static const char *look_filter_card_type(const AbilityEffect *effect);
 
-/* ── the parked slots: arena-owned clones (see ownership note above) ── */
-/* Park an OWNED arena clone of `src` and return it. The producer's tree may be
-   released at any time; the parked slot and resume_eff both point at this
-   arena-owned clone. On allocation failure the slot becomes NULL (never an
-   alias). (A single-slot clone that FREED the old node was measured unsafe in
-   the 2026-10-05 attempt; the joint conversion stores the clone in the arena
-   and never frees a node still reachable from resume_eff.) */
+/* ── the parked slots: arena-owned shallow roots (see ownership note above) ──
+   The parked slot and resume_eff / resume_after_look share ONE shallow root;
+   strings, children and extras remain owned by the immutable ability tree or
+   an arena deep root, so no recursive clone is needed. A failed allocation
+   leaves the slot NULL (never an alias into a transient node). */
 static AbilityEffect *look_park_select(GameState *g, const AbilityEffect *src)
 {
     if (!g) return NULL;
-    AbilityEffect *copy = src ? rb_effect_arena_clone(g, src) : NULL;
+    AbilityEffect *copy = src ? rb_effect_arena_borrow(g, src) : NULL;
     g->look_tx.pending_select = copy;
     return copy;
 }
 
-/* Park an OWNED arena clone of the look_and_select follow-up. */
+/* Park a shallow arena root of the look_and_select follow-up. */
 static AbilityEffect *look_park_followup(GameState *g, const AbilityEffect *src)
 {
     if (!g) return NULL;
-    AbilityEffect *copy = src ? rb_effect_arena_clone(g, src) : NULL;
+    AbilityEffect *copy = src ? rb_effect_arena_borrow(g, src) : NULL;
     g->look_tx.reprompt_followup = copy;
     return copy;
 }
 
-/* Park an OWNED arena clone of the look_and_select parent for the
+/* Park a shallow arena root of the look_and_select parent for the
    or_card_types gate answer (shared with draw.c / move.c select producers). */
 void rb_look_set_or_parent(GameState *g, const AbilityEffect *e)
 {
     if (!g) return;
-    g->look_tx.or_parent = e ? rb_effect_arena_clone(g, e) : NULL;
+    g->look_tx.or_parent = e ? rb_effect_arena_borrow(g, e) : NULL;
 }
 
-/* The consumer's half. Clears the view; the arena owns the clone (and
+/* The consumer's half. Clears the view; the arena owns the shallow root (and
    resume_eff may still share it), so this never frees. */
 static void look_clear_select(GameState *g)
 {
