@@ -135,21 +135,35 @@ pub(crate) enum PreparedStep<'a> {
     Owned(AbilityEffect),
 }
 
-/// Would `prepare_sequential_action` change anything about this step?
-///
-/// Mirrors the guards inside the function exactly. A step that needs no
-/// condition strip and no inheritance is returned borrowed.
-fn sequential_step_needs_patch(
-    effect: &AbilityEffect,
-    action: &AbilityEffect,
+/// The single source of truth for what a sequential step inherits from its
+/// parent effect. Previously two copies of this 60-line guard chain had to stay
+/// in sync (`sequential_step_needs_patch` mirrored `prepare_sequential_action`);
+/// one computation now decides both whether a clone is needed and what to
+/// write into it. References are borrowed so the common `Borrowed` path pays
+/// no cloning at all.
+#[derive(Default)]
+struct StepPatch<'a> {
+    strip_condition: bool,
+    per_unit: Option<bool>,
+    per_unit_count: Option<u8>,
+    per_unit_type: Option<&'a str>,
+    distinct: Option<crate::card::DistinctType>,
+    self_target: Option<bool>,
+    card_names: Option<&'a Vec<String>>,
+    group_names: Option<&'a Vec<String>>,
+}
+
+fn sequential_step_patch<'a>(
+    effect: &'a AbilityEffect,
+    action: &'a AbilityEffect,
     i: usize,
-    first: &AbilityEffect,
-) -> bool {
-    // The condition strip is a mutation, so a step that carries one always
-    // needs an owned copy.
-    if action.condition.is_some() {
-        return true;
-    }
+    first: &'a AbilityEffect,
+) -> Option<StepPatch<'a>> {
+    let mut patch = StepPatch {
+        strip_condition: action.condition.is_some(),
+        ..StepPatch::default()
+    };
+
     let supports_per_unit = matches!(
         action.action,
         ActionType::DrawCard
@@ -160,22 +174,45 @@ fn sequential_step_needs_patch(
             | ActionType::SetBladeCount
             | ActionType::LookAt
     );
-    if supports_per_unit
-        && ((action.per_unit_any().is_none() && effect.per_unit_any().is_some())
-            || (action.per_unit_count_any().is_none() && effect.per_unit_count_any().is_some())
-            || (action.per_unit_type_any().is_none() && effect.per_unit_type_any().is_some())
-            || (action.action == ActionType::DrawCard
-                && action
-                    .per_unit_any()
-                    .unwrap_or_else(|| effect.per_unit_any().unwrap_or(false))
-                && action.group_names_any().is_none_or(|v| v.is_empty())
-                && effect.group_names_any().is_some_and(|v| !v.is_empty()))
-            || (action.action == ActionType::ModifyRequiredHearts
-                && action.distinct_any().is_none()
-                && effect.distinct_any().is_some()))
-    {
-        return true;
+    if supports_per_unit {
+        if action.per_unit_any().is_none() {
+            patch.per_unit = effect.per_unit_any();
+        }
+        if action.per_unit_count_any().is_none() {
+            patch.per_unit_count = effect.per_unit_count_any();
+        }
+        if action.per_unit_type_any().is_none() {
+            patch.per_unit_type = effect.per_unit_type_any();
+        }
+        if action.action == ActionType::ModifyRequiredHearts
+            && action.distinct_any().is_none()
+        {
+            patch.distinct = effect.distinct_any();
+        }
     }
+
+    // The parent's group_names name the PER-UNIT DRAW clause's unit
+    // group (「ほかの『CYaRon！』のメンバー1人につき、カードを引く」):
+    // the draw step must carry it or the multiplier counts every
+    // staged member. DrawCard steps ONLY (the sole consumer is the
+    // draw multiplier): a following discard step must NOT inherit the
+    // group (its hand pool stays unfiltered), a flat gain step whose
+    // parent group belongs to its CONDITION must not be re-targeted
+    // (Kosuzu), and a per-unit gain whose parent group belongs to a
+    // preceding SELECT step must keep counting any-group opponents
+    // (SUNNY DAY SONG idx324). per_unit is read AFTER inheritance
+    // above, so an explicit step-level `false` blocks propagation.
+    if action.action == ActionType::DrawCard
+        && action
+            .per_unit_any()
+            .or(patch.per_unit)
+            .unwrap_or(false)
+        && action.group_names_any().is_none_or(|v| v.is_empty())
+        && effect.group_names_any().is_some_and(|v| !v.is_empty())
+    {
+        patch.group_names = effect.group_names_any();
+    }
+
     if action.self_target_any().is_none() {
         let inheritable = if i > 0 {
             !(first.card_type_any() != Some(&crate::card::CardType::Member)
@@ -191,20 +228,29 @@ fn sequential_step_needs_patch(
                     | ActionType::GainResource
                     | ActionType::ChangeState
             );
-            if effect.self_target_any().is_some() && supports_self {
-                return true;
-            }
-            if i > 0 && supports_self && first.self_target_any().is_some() {
-                return true;
+            if supports_self {
+                patch.self_target = effect
+                    .self_target_any()
+                    .or_else(|| (i > 0).then(|| first.self_target_any()).flatten());
             }
         }
     }
+
     if action.card_names_any().is_none_or(|v| v.is_empty())
-        && !effect.card_names_any().is_none_or(|v| v.is_empty())
+        && effect.card_names_any().is_some_and(|v| !v.is_empty())
     {
-        return true;
+        patch.card_names = effect.card_names_any();
     }
-    false
+
+    let has_patch = patch.strip_condition
+        || patch.per_unit.is_some()
+        || patch.per_unit_count.is_some()
+        || patch.per_unit_type.is_some()
+        || patch.distinct.is_some()
+        || patch.self_target.is_some()
+        || patch.card_names.is_some()
+        || patch.group_names.is_some();
+    has_patch.then_some(patch)
 }
 
 /// Clone a step for execution: strip the already-gated condition and
@@ -219,109 +265,37 @@ pub(crate) fn prepare_sequential_action<'a>(
     i: usize,
     first: &'a AbilityEffect,
 ) -> PreparedStep<'a> {
-    if !sequential_step_needs_patch(effect, action, i, first) {
+    let Some(patch) = sequential_step_patch(effect, action, i, first) else {
         return PreparedStep::Borrowed(action);
+    };
+    let mut step = action.clone();
+    if patch.strip_condition {
+        step.condition = None;
     }
-    let mut action_to_execute = action.clone();
-    action_to_execute.condition = None;
-    let supports_per_unit = matches!(
-        action.action,
-        ActionType::DrawCard
-            | ActionType::GainResource
-            | ActionType::ModifyScore
-            | ActionType::ModifyRequiredHearts
-            | ActionType::GainAbility
-            | ActionType::SetBladeCount
-            | ActionType::LookAt
-    );
-    if supports_per_unit {
-        if action_to_execute.per_unit_any().is_none()
-            && effect.per_unit_any().is_some()
-        {
-            action_to_execute.set_per_unit(effect.per_unit_any());
-        }
-        if action_to_execute.per_unit_count_any().is_none()
-            && effect.per_unit_count_any().is_some()
-        {
-            action_to_execute.set_per_unit_count(effect.per_unit_count_any());
-        }
-        if action_to_execute.per_unit_type_any().is_none()
-            && effect.per_unit_type_any().is_some()
-        {
-            action_to_execute
-                .set_per_unit_type(effect.per_unit_type_any().map(|s| s.into()));
-        }
-        if action.action == ActionType::ModifyRequiredHearts
-            && action_to_execute.distinct_any().is_none()
-        {
-            if let Some(d) = effect.distinct_any() {
-                if let Some(f) = action_to_execute.kind.as_mut().map(crate::Arc::make_mut) {
-                    f.distinct = Some(Box::new(d));
-                }
-            }
+    if let Some(v) = patch.per_unit {
+        step.set_per_unit(Some(v));
+    }
+    if let Some(v) = patch.per_unit_count {
+        step.set_per_unit_count(Some(v));
+    }
+    if let Some(v) = patch.per_unit_type {
+        step.set_per_unit_type(Some(v.into()));
+    }
+    if let Some(d) = patch.distinct {
+        if let Some(f) = step.kind.as_mut().map(crate::Arc::make_mut) {
+            f.distinct = Some(Box::new(d));
         }
     }
-    if action_to_execute.self_target_any().is_none() {
-        let inheritable = if i > 0 {
-            let first_ct_binding = first.card_type_any();
-            let first_ct = first_ct_binding;
-            let cur_ct_binding = action.card_type_any();
-            let cur_ct = cur_ct_binding;
-            !(first_ct != Some(&crate::card::CardType::Member)
-                && cur_ct == Some(&crate::card::CardType::Member))
-        } else {
-            true
-        };
-        if inheritable {
-            let supports_self = matches!(
-                action.action,
-                ActionType::ModifyScore
-                    | ActionType::ModifyRequiredHearts
-                    | ActionType::GainResource
-                    | ActionType::ChangeState
-            );
-            if effect.self_target_any().is_some() && supports_self {
-                action_to_execute.set_self_target(effect.self_target_any());
-            } else if i > 0 && supports_self {
-                action_to_execute
-                    .set_self_target(first.self_target_any());
-            }
-        }
+    if let Some(v) = patch.self_target {
+        step.set_self_target(Some(v));
     }
-    if action_to_execute
-        .card_names_any()
-        .is_none_or(|v| v.is_empty())
-        && !effect.card_names_any().is_none_or(|v| v.is_empty())
-    {
-        if let Some(names) = effect.card_names_any() {
-            action_to_execute.set_card_names(names.clone());
-        }
+    if let Some(names) = patch.card_names {
+        step.set_card_names(names.clone());
     }
-    // The parent's group_names name the PER-UNIT DRAW clause's unit
-    // group (「ほかの『CYaRon！』のメンバー1人につき、カードを引く」):
-    // the draw step must carry it or the multiplier counts every
-    // staged member. DrawCard steps ONLY (the sole consumer is the
-    // draw multiplier): a following discard step must NOT inherit the
-    // group (its hand pool stays unfiltered), a flat gain step whose
-    // parent group belongs to its CONDITION must not be re-targeted
-    // (Kosuzu), and a per-unit gain whose parent group belongs to a
-    // preceding SELECT step must keep counting any-group opponents
-    // (SUNNY DAY SONG idx324). per_unit is read AFTER inheritance
-    // above, so an explicit step-level `false` blocks propagation.
-    if action_to_execute.action == ActionType::DrawCard
-        && action_to_execute.per_unit_any().unwrap_or(false)
-        && action_to_execute
-            .group_names_any()
-            .is_none_or(|v| v.is_empty())
-        && !effect.group_names_any().is_none_or(|v| v.is_empty())
-    {
-        action_to_execute.set_group_names(
-            effect
-                .group_names_any()
-                .map(|g| Box::new(g.clone())),
-        );
+    if let Some(groups) = patch.group_names {
+        step.set_group_names(Some(Box::new(groups.clone())));
     }
-    PreparedStep::Owned(action_to_execute)
+    PreparedStep::Owned(step)
 }
 
 /// Execute sequential effect (Rule 9.2.1.1).
