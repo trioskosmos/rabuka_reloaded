@@ -1441,7 +1441,7 @@ void rb_record_card_movement(GameState *g, int card_id, int from_zone, int to_zo
                                       a separate per-batch view cleared in
                                       clear_effect_tracking, NOT here)
      :1997 cards_appeared_this_turn -> g->cards_appeared_this_turn[] HELD
-     :2001 cards_activated_this_turn -> g->cards_activated_this_turn[] / n_cards_activated_this_turn
+     :2001 cards_activated_this_turn -> g->cards_activated_this_turn (RbI16Vec)
                                       HELD + CLEARED HERE (the clear was added
                                       when the AH ledger comparison exposed its
                                       absence across the turn rollover)
@@ -1500,7 +1500,7 @@ void rb_clear_card_movement_tracking(GameState *g) {
               「このターン中に…」 is a per-turn history; left uncleared, an
               activation from a previous turn keeps satisfying PL!-pb2-010-P＋
               and PL!-pb2-040-L forever. (The field landed later at
-              rabuka.h cards_activated_this_turn / n_cards_activated_this_turn;
+              rabuka.h cards_activated_this_turn (owned RbI16Vec);
               this clear was not added with it, so the AH ledger kept the
               previous turn's activations across the rollover.)
          :2027 `self.cards_paid_cost_this_turn.clear();`
@@ -1512,7 +1512,7 @@ void rb_clear_card_movement_tracking(GameState *g) {
               Opponent-cause watcher dedupe is turn-scoped: a given move can
               arm a marked watcher once, and the set resets with the movement
               data. */
-    g->n_cards_activated_this_turn = 0;
+    g->cards_activated_this_turn.n = 0;
     g->n_cards_paid_cost_this_turn = 0;
     g->n_turn_area_movements = 0;
     g->mods.n_opp_cause_fired_keys = 0;

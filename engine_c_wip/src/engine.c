@@ -96,7 +96,7 @@ void rb_mem_note_peaks(const GameState *g) {
     peak(&s_peaks.replacement_effects, g->n_replacement_effects);
     peak(&s_peaks.delayed_gained, g->n_delayed_gained_effects);
     peak(&s_peaks.batch_triggered_keys, g->n_batch_triggered_keys);
-    peak(&s_peaks.activated, g->n_cards_activated_this_turn);
+    peak(&s_peaks.activated, g->cards_activated_this_turn.n);
     int used = 0, per = 0;
     for (int i = 0; i < g->n_gained_slots; i++) {
         if (g->gained_slots[i].card_id == -1) continue;

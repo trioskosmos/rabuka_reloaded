@@ -256,10 +256,19 @@ canonical parity identical in status, metrics and DIVERGED set.
 
 **Outstanding fixed-capacity storage** (corpus-measured limits, not rules
 bounds): `RB_QUEUE_DEPTH 12` / `RB_MAX_AUTO_ABILITY_OPTIONS` (embedded queue
-entries), `RB_LOOK_POOL_CAP 64` (the look-pool cards array), `RB_MAX_ACTIVATED_THIS_TURN 64`,
-`RB_MAX_ZONE 128` / `RB_MAX_RECENTLY_MOVED 64` history arrays, `RB_TRIGGER_SEEN_MAX 64`
-(`turn/triggers.c`), `RB_MISC_MAX_TARGETS` (`effects/misc.c`). True rules
+entries), `RB_LOOK_POOL_CAP 64` (the look-pool cards array),
+`RB_MAX_ZONE 128` / `RB_MAX_RECENTLY_MOVED 64` history arrays,
+`RB_MISC_MAX_TARGETS` (`effects/misc.c`). True rules
 bounds (stage 3, live 3, deck 60, energy 12) are not debt.
+
+**Landed (2026-12-30, `24fc1b6f` + current):** two corpus-measured caps retired
+in favour of owned growable storage: `RB_TRIGGER_SEEN_MAX 64` (the per-scan
+trigger dedupe in `turn/triggers.c` is now a growable vector) and
+`RB_MAX_ACTIVATED_THIS_TURN 64` (`GameState.cards_activated_this_turn` is now
+an owned `RbI16Vec`; the AH ledger writer pushes through `rb_i16vec_push`, and
+`rb_game_destroy` frees it). C gate 60/0, regen-check PASS (`sizeof(GameState)`
+54,664 B), both soaks PASS, canonical parity identical to `report_ct1` in
+status, metrics and row-by-row DIVERGED set.
 
 **Code-size/dispatch measurements** (current tree): 75 C/H files under `src/`
 plus 11 headers under `include/`; ~104k lines in `src/`; `include/rabuka.h`

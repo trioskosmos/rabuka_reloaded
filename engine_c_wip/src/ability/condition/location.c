@@ -240,8 +240,8 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
             const CondValue *agn = rb_cond_val(c, RB_CF_GROUP_NAMES);
             int filter_by_member = rb_effect_card_type_is(act_ct, RB_ECT_MEMBER_CARD);
             int n = 0;
-            for (int i = 0; i < g->n_cards_activated_this_turn; i++) {
-                int cid = g->cards_activated_this_turn[i];
+            for (int i = 0; i < g->cards_activated_this_turn.n; i++) {
+                int cid = g->cards_activated_this_turn.v[i];
                 Card ac;
                 if (cid < 0 || !rb_decode_card_by_index((uint32_t)cid, &ac)) continue;
                 int is_member = !rb_card_is_live(cid) && !rb_card_is_energy(cid);
@@ -261,7 +261,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
             rb_cond_int(c, RB_CF_COUNT, &thr);
             if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[COND_ACT_THIS_TURN] hist=%d member_only=%d n=%d thr=%d res=%d\n",
-                        g->n_cards_activated_this_turn, filter_by_member, n, thr, n >= thr);
+                        g->cards_activated_this_turn.n, filter_by_member, n, thr, n >= thr);
             return n >= thr;
         }
     }

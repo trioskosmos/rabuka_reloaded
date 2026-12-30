@@ -183,8 +183,9 @@ static int failures;
     - moved_this_turn[] is a 0/1 membership set (Rust Vec<i16>) stored as
       int[4096], then uint8_t per card (-12288 B), now one bit per card
       (512 B, accessors in rabuka.h): another -3584 B.
-    - cards_activated_this_turn[] holds card ids (Rust Vec<i16>) as
-      int[4096]; int16_t is exact: -8192 B.
+    - cards_activated_this_turn holds card ids (Rust Vec<i16>) as
+      int[4096]; int16_t is exact: -8192 B. Later converted to the owned
+      RbI16Vec so the list has no capacity bound at all (2026-12-30).
     - RbChoice.filtered_indices / auto_option_queue_index / cost_values hold
       slot indices, queue indices and u8 costs; int16_t each: -19584 B across
       the 18 RbChoice copies that existed when this was measured (17 remain;
@@ -241,7 +242,7 @@ static int failures;
    temp_effects 14/64, ability_invalidations 1/64, gained slots 2/64 with 2
    abilities in one slot, cards_activated_this_turn 3/4096. Sized with
    headroom: RB_MAX_TEMP_EFFECTS 32, RB_MAX_ABILITY_INVALIDATIONS 16,
-   RB_GAINED_SLOTS 16, RB_MAX_ACTIVATED_THIS_TURN 64. GameState 203272 ->
+   RB_GAINED_SLOTS 16. GameState 203272 ->
    174216 B. NOT shrunk, because the measurement says they are full:
    snapshots 64/64 and prohibition 64/64.
    2026-12-23 (RAM audit D/snapshot seat): RbLiveSnapshot.member_contributions

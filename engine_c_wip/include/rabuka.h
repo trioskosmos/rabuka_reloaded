@@ -2459,12 +2459,13 @@ typedef struct {
     int cap;
 } RbGainedSlot;
 
-/* GameState.cards_activated_this_turn capacity. Rust is a Vec<i16> per-turn
-   membership list; measured peak over the full gate + soak corpus is 3
-   entries, so 64 is >20x headroom. Was RB_MAX_CARD_IDS (4096). */
-#ifndef RB_MAX_ACTIVATED_THIS_TURN
-#define RB_MAX_ACTIVATED_THIS_TURN 64
-#endif
+/* Rust GameState.cards_activated_this_turn is a `Vec<i16>`
+   (game_state/mod.rs:165): unbounded per-turn membership list, cleared at
+   modifiers.rs:2024 by rb_clear_card_movement_tracking. The C used to keep
+   `int16_t cards_activated_this_turn[RB_MAX_ACTIVATED_THIS_TURN]` (64) and
+   silently dropped entries when full. It is now an owned RbI16Vec with the
+   same growth contract as the other resolver lists; RB_MAX_ACTIVATED_THIS_TURN
+   is retired. */
 
 /* Restriction tables (prohibition / prohibition_effects). Rust stores both as
    Vec<String> with no cap. The C used fixed [count][width] arrays and dropped
@@ -2707,19 +2708,14 @@ typedef struct GameState {
      * a PER-TURN SET OF CARD IDS - pushed by record_ability_activation, drained
      * by the PB2-010-P＋ / PB2-040-L auto-ability scans
      * (abilities.rs:3061/3110/3164/3173), cleared at modifiers.rs:2024.
-     * RB_MAX_CARD_IDS is the right bound: this is a per-card set within one
-     * turn, the same shape the engine already sizes moved_this_turn[] and
-     * cards_appeared_this_turn[] to, so it adds ~8 KB to a 781 KB GameState.
      * NOTE: the reader at abilities.rs:3061+ has NO C counterpart at all yet -
      * those are the clear_blade_set / clear_score_set / clear_blade_type /
      * remove_cost_modifier_set calls that undo a temporary effect, and they are
      * the correct wiring targets for the nine rb_mods_* setters/clearers that
      * still have 0 C callers. */
-    /* Rust type is Vec<i16> (see the comment above); every stored value is a
-       card id (0..RB_MAX_CARD_IDS-1), so int16 is exact. Was `int`
-       (2026-12-23 RAM audit). */
-    int16_t cards_activated_this_turn[RB_MAX_ACTIVATED_THIS_TURN];
-    int  n_cards_activated_this_turn;
+    /* Rust type is Vec<i16>; every stored value is a card id, so int16 is
+       exact. Owned growable vector (see the note above). */
+    RbI16Vec cards_activated_this_turn;
     /* cheer_revealed_cards / _mut (mod.rs:931, :1037) are SmallVec<[i16;8]>;
      * produced at phases.rs:405, consumed at move/mod.rs:1583.
      * STILL 0 writers / 0 readers (field census 2026-10-04) — kept, not deleted,

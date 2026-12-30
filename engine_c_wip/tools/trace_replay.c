@@ -1004,9 +1004,8 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                 int cid = (rids[i] >= 0 && rids[i] < TR2_MAX_RUST_ID)
                               ? c_of_rust[rids[i]] : -1;
                 if (cid < 0 || cid >= RB_MAX_CARD_IDS) continue;
-                if (!strcmp(tok[0], "AH") &&
-                    g->n_cards_activated_this_turn < RB_MAX_ACTIVATED_THIS_TURN)
-                    g->cards_activated_this_turn[g->n_cards_activated_this_turn++] = (int16_t)cid;
+                if (!strcmp(tok[0], "AH"))
+                    rb_i16vec_push(&g->cards_activated_this_turn, cid);
                 else if (!strcmp(tok[0], "AP") && g->n_cards_appeared_this_turn < 64)
                     g->cards_appeared_this_turn[g->n_cards_appeared_this_turn++] = cid;
                 else if (!strcmp(tok[0], "PC") && g->n_cards_paid_cost_this_turn < RB_MAX_ZONE)
@@ -1355,6 +1354,7 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
     rb_selected_cards_free(g);
     rb_gained_store_free(g);
     rb_delayed_gained_free(g);
+    rb_i16vec_free(&g->cards_activated_this_turn);
     if (!preserve_live_history) {
         rb_temp_effects_free(g);
         rb_ability_invalidations_free(g);
@@ -1466,7 +1466,7 @@ static void apply_delta_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
     g->last_energy_placed_by_player = -1;
     g->n_turn_state_changes = 0;
     g->n_recently_state_changed = 0;
-    g->n_cards_activated_this_turn = 0;
+    g->cards_activated_this_turn.n = 0;
     g->n_cards_appeared_this_turn = 0;
     g->n_cards_paid_cost_this_turn = 0;
     g->n_recently_appeared = 0;
@@ -1770,12 +1770,12 @@ static int dump_hidden_lines(TestGame *tg, char out[][TR2_LINE], int n, int max_
         }
     }
     /* AH/AP/PC — turn-scoped per-card histories (sorted unique rids). */
-    if ((mask & TR2_HID_AH) && n < max_out && g->n_cards_activated_this_turn > 0) {
+    if ((mask & TR2_HID_AH) && n < max_out && g->cards_activated_this_turn.n > 0) {
         char buf[TR2_LINE];
+        int nt = g->cards_activated_this_turn.n;
         int tmp[256];
-        int nt = g->n_cards_activated_this_turn;
         if (nt > 256) nt = 256;
-        for (int i = 0; i < nt; i++) tmp[i] = g->cards_activated_this_turn[i];
+        for (int i = 0; i < nt; i++) tmp[i] = g->cards_activated_this_turn.v[i];
         if (tr2_emit_rid_csv(tmp, nt, buf, sizeof buf) > 0) {
             snprintf(out[n], TR2_LINE, "AH %.*s", TR2_LINE - 4, buf);
             n++;
@@ -2650,6 +2650,7 @@ static void run_trace_file(const char *path, int resync) {
             rb_resolver_state_free(&tg.state.inline_resolver);
             rb_selected_cards_free(&tg.state);
             rb_gained_store_free(&tg.state);
+            rb_i16vec_free(&tg.state.cards_activated_this_turn);
             test_game_new(&tg);
             /* helpers/mod.rs:334-341 — TestGame::new seeds Rust's thread-local
                xorshift32 with TRACE_RNG_SEED (0x5EED_2026) when trace mode is

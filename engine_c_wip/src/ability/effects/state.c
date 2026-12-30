@@ -772,10 +772,10 @@ candidates_ready:
          * writer is this file's half. */
         if(rb_effect_state_is(state_change, RB_ES_ACTIVE)){
             int seen = 0;
-            for(int s=0;s<g->n_cards_activated_this_turn;s++)
-                if(g->cards_activated_this_turn[s] == cid){ seen = 1; break; }
-            if(!seen && g->n_cards_activated_this_turn < RB_MAX_ACTIVATED_THIS_TURN)
-                g->cards_activated_this_turn[g->n_cards_activated_this_turn++] = cid;
+            for(int s=0;s<g->cards_activated_this_turn.n;s++)
+                if(g->cards_activated_this_turn.v[s] == cid){ seen = 1; break; }
+            if(!seen)
+                rb_i16vec_push(&g->cards_activated_this_turn, cid);
         }
         /* NO push into selected_cards. Rust records the members this step
            changed in `selection.changed_state_members` (change_state.rs:587-590),

@@ -954,6 +954,7 @@ void rb_game_destroy(GameState *g) {
     prohibition_free_all(&g->prohibition_effects, &g->n_prohibition_effects,
                          &g->cap_prohibition_effects);
     /* Owned sparse modifier tables. */
+    rb_i16vec_free(&g->cards_activated_this_turn);
     rb_mods_free(&g->mods);
     rb_si16_free(&g->live_pre_score[0]);
     rb_si16_free(&g->live_pre_score[1]);

@@ -497,8 +497,8 @@ int rb_constant_per_unit_units(const AbilityEffect *effect, const GameState *g, 
                               !strcmp(put, "members") || !strcmp(put, "\xE4\xBA\xBA");
             const char *groups = rbe_group_names_str(effect);
             int n = 0;
-            for (int i = 0; i < g->n_cards_activated_this_turn; i++) {
-                int cid = g->cards_activated_this_turn[i];
+            for (int i = 0; i < g->cards_activated_this_turn.n; i++) {
+                int cid = g->cards_activated_this_turn.v[i];
                 if (cid < 0) continue;
                 if (member_only &&
                     (rb_card_is_live(cid) || rb_card_is_energy(cid))) continue;
