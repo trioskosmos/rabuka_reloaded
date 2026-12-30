@@ -13,7 +13,7 @@ full trace parity **5,571 PASS / 170 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**,
 
 | Priority | Area | Status |
 |---|---|---|
-| P0 | Prompt/resolver structural cleanup | Partly landed, remainder in progress |
+| P0 | Prompt/resolver structural cleanup | Struct retired to per-call scratch; hygiene ratchet remains |
 | P1 | Immutable effect-tree arena | Partly landed |
 | P2 | Trace v3-B paused-state export/import | Delta `SYNC` + direct hooks landed; PARTIAL/SETUP_ONLY 0 |
 | P3 | Shared-mechanism divergence burndown | Ongoing (170 DIVERGED) |
@@ -41,23 +41,24 @@ full trace parity **5,571 PASS / 170 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**,
 - Inline activation wrapper is arena-owned; stale `queue.cur` is clamped before
   prompts; plain `select` over `live_card_zone` peeks.
 
-**Outstanding:**
+**Landed (`ce954e24`, `af7105d7`, `8f7ebdb3`, `a8009ec5`):** the legacy struct
+is retired to genuine per-call scratch (1,216 B -> 72 B + one dynamic
+`RbI16Vec`): 7 dead fields and three 64-entry arrays deleted; `selected_cards`
+collapsed onto the single dynamic `GameState.selected_cards` pool (deleting
+`publish_selected_cards` + 7 call sites and the shadow-copy carry loop);
+`rb_selection_enter` persists the working pool even when `owner == idx`;
+`answer_indices` deleted in favour of passing `(answer_ids, n_answer_ids)`
+directly to the reveal handler; and the 352-byte `pending_choice` `RbChoice`
+copy replaced by two scalar facts. `choice_resolver_cleanup` retains the
+per-answer `moved_cards` accumulator (measured as NOT derivable from the
+canonical `RbResolverState.selection.moved_cards` — delta derivation regressed
+to 587 DIVERGED); removing the cleanup changed malloc reuse timing and exposed
+a latent dangling read (19 crashes), so its exact free timing is load-bearing.
+Duplicate draw/look/move prompt payload structs and answer string round-trips
+were already removed (`ddbcd67d`; typed `RbChoiceResult` dispatch).
 
-- Retire the duplicate draw/look accessors and stale comments left after moving
-  the prompt payload onto `RbChoice`; keep only genuinely needed call surface.
-- Retire the remaining shadow state on `RbAbilityResolver` (`moved_cards`,
-  `answer_indices`, `pending_choice`) in `choice_internal.h` / `choice_resume.c`
-  where it duplicates `RbResolverState` / `RbChoice`. **Landed so far**
-  (`ce954e24`, `af7105d7`): 7 dead fields and three 64-entry arrays deleted,
-  struct 1,216 B -> 424 B with `choice_resolver_cleanup` on every exit path
-  (tight-heap workaround gone); `selected_cards` collapsed onto the single
-  dynamic `GameState.selected_cards` pool, deleting `publish_selected_cards` and
-  its 7 call sites; `rb_selection_enter` persists the working pool even when
-  `owner == idx`.
-- Kill remaining answer string round-trips and route flags where a typed
-  `ChoiceResult` / route payload can replace `strcmp` dispatch.
-- Hygiene ratchet: no zero-caller helpers, no stale deleted-file references
-  (old `choice.c` monolith comments), no tombstone essays.
+**Outstanding:** hygiene ratchet only — no zero-caller helpers, no stale
+deleted-file references (old `choice.c` monolith comments), no tombstone essays.
 
 ## P1 — Immutable effect-tree arena
 
