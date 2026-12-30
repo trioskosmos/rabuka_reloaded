@@ -5,8 +5,8 @@ Structural-debt inventory for the C port, aligned to
 reference inventory, not a second work order: the master plan owns sequencing
 and acceptance.
 
-Current measured baseline (2026-12-30, `traces_bt1` / `report_unify1`):
-full trace parity **5,598 PASS / 143 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**,
+Current measured baseline (2026-12-30, `traces_cr1` / `report_cr1`):
+full trace parity **5,601 PASS / 140 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**,
 0 crashes; C host gate **60/0**; `make regen-check` PASS;
 `sizeof(GameState) = 54,736 B`; `match_soak` 32/32 and
 `multi_match_soak` 20/20; Rust oracle gate **6,531/0**.
@@ -16,7 +16,7 @@ full trace parity **5,598 PASS / 143 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**,
 | P0 | Prompt/resolver structural cleanup | Struct retired to per-call scratch; hygiene ratchet remains |
 | P1 | Immutable effect-tree arena | Partly landed |
 | P2 | Trace v3-B paused-state export/import | Delta `SYNC` + direct hooks landed; PARTIAL/SETUP_ONLY 0 |
-| P3 | Shared-mechanism divergence burndown | Ongoing (170 DIVERGED) |
+| P3 | Shared-mechanism divergence burndown | Ongoing (140 DIVERGED) |
 | P4 | Parser-owned typed schema + stringly dispatch | Outstanding |
 | P5 | Completion gates | Outstanding |
 
@@ -144,12 +144,28 @@ redundant `ZoneId::StageCenter/StageLeft/StageRight` variants with
 `strcmp` position chains; C-only legacy spellings stay in one explicit
 generator list. Zero parity status/metric changes.
 
-**Landed (2026-12-30):** `tools/gen_wire_schema.py` generates 8 closed-set
-`*_from_str` tables (216 wire names) plus the canonical `rb_zone_id_as_str`
-switch from the Rust wire vocabularies into `include/rb_wire_schema_gen.h`;
-`enums.c` dropped all 164 hand-transcribed `strcmp` arms and `src/core/data.c`
-lost its 29-row `rb_zone_names` + 4-row alias table and linear scans
-(`424cadc0`). `regen-check` verifies the generated header.
+**Landed (2026-12-30):** `tools/gen_wire_schema.py` generates 6 closed-set
+`*_from_str` families (142 wire names), the 3 stage-area decoders and the
+canonical `rb_core_zone_to_str` switch from the Rust wire vocabularies into
+`include/rb_wire_schema_gen.h`; `enums.c` dropped all hand-transcribed `strcmp`
+arms and `src/core/data.c` lost its 29-row `rb_zone_names` + 4-row alias table
+and linear scans (`424cadc0`). `regen-check` verifies the generated header.
+
+**Landed (2026-12-30, `bf65f386`):** Rust's hidden-on-SYNC vocabulary gained
+`CR` (per-seat yell-reveal counts), imported by `trace_replay.c`, and C's
+`condition/location.c` mirrors Rust's two-sided yell-reveal differential for
+`comparison_target=opponent` with no `count`. Cleared 3 DIVERGED traces with
+zero regressions (5,601 PASS / 140 DIVERGED, `report_cr1`). `01e9ce3e` also
+replaced two deep `rb_effect_arena_clone` calls with shallow
+`rb_effect_arena_borrow` roots for `or_card_types` overrides.
+
+**Landed (2026-12-30, `4a9e9688`):** C's three parallel zone enums
+(`RbCoreZone`, `RbZoneId`, `RbAbilityZone`) and their 3 decoders / 3 encoders
+collapsed onto Rust's single `ZoneId` -> `RbCoreZone` with generated
+`rb_core_zone_from_str` / `rb_core_zone_to_str`. Deleted `rb_ability_zone_pairs`,
+`rb_zone_id_from_ability_zone`, `rb_zone_id_to_ability_zone`, and duplicate
+`rb_zone_equivalent`; one `rb_core_zone_equivalent` mirrors
+`ZoneId::equivalent`. Net −346 lines; zero parity status/metric changes.
 
 **Outstanding schema work:**
 

@@ -26,11 +26,11 @@
   truncation, per-card special cases, `step_results`/`ValueRef`/`RbStepState`,
   piecemeal Flat ISA lowering, restoring deleted code.
 
-## 2. Current measured state (2026-12-30, `traces_id1` / `report_id1`)
+## 2. Current measured state (2026-12-30, `traces_cr1` / `report_cr1`)
 
 | Gate | Result |
 |---|---|
-| Full trace parity (`traces_bt1`, `report_unify1`, 5,741 files) | **5,598 PASS / 143 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes |
+| Full trace parity (`traces_cr1`, `report_cr1`, 5,741 files) | **5,601 PASS / 140 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes |
 | C host gate (`bash tools/run_all_parallel.sh 4`) | **60 PASSED / 0 RED** |
 | `make regen-check` | **PASSED**, `sizeof(GameState) = 54,736 B` (pinned ceiling 2,097,152) |
 | Soak | `match_soak` **32/32 PASS**, `multi_match_soak` **20/20 PASS**, 0 crashes |
@@ -212,6 +212,23 @@ Ranked clusters (see `DIVERGENCE_BURNDOWN_PLAN.md`):
   `rb_stage_side_from_str`, produced by `tools/gen_wire_schema.py` from Rust's
   `STAGE_AREA_WIRE`. All vocabulary widths stay Rust-owned; C-only legacy
   spellings live in one explicit generator table.
+- **Two-sided yell-reveal differential (2026-12-30, `bf65f386`):** ported Rust
+  `location.rs`'s `comparison_target=opponent` + no-`count` branch in C
+  `condition/location.c`, and added hidden-on-SYNC `CR` (per-seat
+  `cheer_revealed_cards` counts) to the Rust trace exporter and C replayer.
+  Cleared the top 3-trace cluster (渡辺 曜 `PL!S-bp3-005-R`) with 0 regressions:
+  **5,601 PASS / 140 DIVERGED** (`report_cr1`).
+- **Shallow arena roots (`01e9ce3e`):** `or_card_types` overrides in `look.c`
+  and `move.c` now use `rb_effect_arena_borrow` (class-1 shallow root) instead
+  of deep-cloning the immutable source tree.
+- **Single C zone enum (2026-12-30, `4a9e9688`):** collapsed C's three parallel
+  mirrors of Rust's one `ZoneId` (`RbCoreZone`, `RbZoneId`, `RbAbilityZone`)
+  onto `RbCoreZone`, with one generated `rb_core_zone_from_str` /
+  `rb_core_zone_to_str` pair. Deleted `rb_ability_zone_pairs`,
+  `rb_zone_id_from_ability_zone`, `rb_zone_id_to_ability_zone` and the duplicate
+  `rb_zone_equivalent`; `rb_core_zone_equivalent` is the single mirror of
+  `ZoneId::equivalent`. Net −346 lines across 33 files, 0 parity status/metric
+  changes (`report_zone_enum1` vs `report_baton3`).
 - **Wave 3.1 (2026-12-30, `afca8976`):** `tools/gen_wire_schema.py` now derives
   the 7 closed-set `*_from_str` tables (179 wire names: TargetPlayer, Operator,
   ZoneId, ActionType, SelectTargetKind, EffectCardType) directly from the Rust
