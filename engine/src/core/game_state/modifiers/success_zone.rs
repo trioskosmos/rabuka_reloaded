@@ -21,10 +21,10 @@ impl GameState {
     /// Clears need_heart_modifiers first, then delegates to
     /// evaluate_success_zone_constant_modifiers for the tracked bonuses.
     pub fn evaluate_success_zone_constant_abilities(&mut self) {
-        crate::core::runtime_flags::trace_recompute(self, "recalc_enter");
+        crate::core::runtime_flags::trace_recompute(self, "recalc_sz_enter");
         self.mods.clear_need_heart_modifiers();
         self.evaluate_success_zone_constant_modifiers();
-        crate::core::runtime_flags::trace_recompute(self, "recalc_exit");
+        crate::core::runtime_flags::trace_recompute(self, "recalc_sz_exit");
     }
 
     /// Restore performance-time need_heart_modifiers that were cleared by

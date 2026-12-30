@@ -141,7 +141,7 @@ impl Trace {
              * writing those files produced vacuous SETUP_ONLY traces. */
             let lines = {
                 let buf = self.buf.borrow();
-                if !buf.iter().any(|l| l.starts_with("A ") || l == "R recalc") {
+                if !buf.iter().any(|l| l.starts_with("A ") || l.starts_with("R ")) {
                     return;
                 }
                 buf.join("\n")
@@ -1064,21 +1064,30 @@ pub fn check(tr: &Trace, spec: String, actual: String, expected: String) {
     tr.emit(format!("CHECK {} {} {} {}", n, verdict, actual, expected));
 }
 
-/// Trace-v2 hook for direct `GameState::recalculate_constants()` calls.
+/// Trace-v2 hook for direct `GameState` recompute calls.
 ///
 /// Installed on the thread by `Trace::new` when `RABUKA_TRACE_DIR` is set.
-/// ~800 Rust unit tests poke `game.state` and call `recalculate_constants()`
-/// directly with no `A` op, so their traces previously had zero verified engine
-/// transitions (`SETUP_ONLY`). On enter we emit a `SYNC` pre-snapshot (if dirty)
-/// plus an `R recalc` op; on exit we emit the post-recalc `S` block. The C
-/// replayer executes its OWN `rb_recalc_constants()` on the imported state and
-/// verifies its canonical dump against Rust's post block — turning those tests
-/// into real C-vs-Rust engine checks.
+/// ~800 Rust unit tests poke `game.state` and call `recalculate_constants()` or
+/// `evaluate_success_zone_constant_abilities()` directly with no `A` op, so
+/// their traces previously had zero verified engine transitions (`SETUP_ONLY`).
+/// On enter we emit a `SYNC` pre-snapshot (if dirty) plus `R recalc` or
+/// `R recalc_sz`; on exit we emit the post-recompute `S` block. The C replayer
+/// executes the matching C recompute on the imported state and verifies its
+/// canonical dump against Rust's post block — turning those tests into real
+/// C-vs-Rust engine checks. The two ops MUST stay distinct: the success-zone
+/// variant clears `mods.need_heart_modifiers` (as_long_as semantics), whereas
+/// `recalculate_constants` does not.
 ///
 /// Suppressed when a traced `A` action is in flight (`since_action`): those
 /// recomputes are part of action resolution and already covered by the action's
 /// post `S` block. Nested recomputes are collapsed by `recalc_depth`.
 pub fn recompute_hook(state: &GameState, phase: &'static str) {
+    let op = match phase {
+        "recalc_enter" => "R recalc",
+        "recalc_sz_enter" => "R recalc_sz",
+        "recalc_exit" | "recalc_sz_exit" => "",
+        other => return,
+    };
     let tr = match ACTIVE_TRACE.with(|a| a.borrow().as_ref().map(Rc::clone)) {
         Some(t) => t,
         None => return,
@@ -1086,7 +1095,7 @@ pub fn recompute_hook(state: &GameState, phase: &'static str) {
     if !tr.live() || tr.quiet.get() {
         return;
     }
-    if phase == "recalc_enter" {
+    if !op.is_empty() {
         // Suppress recomputes that are part of an in-flight traced `A` action:
         // those are already covered by the action's post `S` block.
         if tr.since_action.get() {
@@ -1103,9 +1112,9 @@ pub fn recompute_hook(state: &GameState, phase: &'static str) {
             emit_s_block(&tr, &lines);
             tr.last_fp.replace(lines);
         }
-        tr.emit("R recalc".to_string());
+        tr.emit(op.to_string());
         tr.since_action.set(true);
-    } else if phase == "recalc_exit" {
+    } else {
         let d = tr.recalc_depth.get();
         if d == 0 {
             return;

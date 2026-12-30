@@ -2690,7 +2690,7 @@ static void run_trace_file(const char *path, int resync) {
                 if (!*t || *t == '#') { hi++; continue; }
                 if ((t[0] == 'S' && (!t[1] || t[1] == ' ' || t[1] == '\t'))
                     || !strncmp(t, "A ", 2) || !strcmp(t, "A")
-                    || !strcmp(t, "R recalc")
+                    || !strncmp(t, "R ", 2)
                     || !strcmp(t, "SYNC") || !strcmp(t, "V 2")
                     || !strncmp(t, "AR ", 3)
                     || !strncmp(t, "ID ", 3)
@@ -2767,23 +2767,32 @@ static void run_trace_file(const char *path, int resync) {
                 st.ops_skipped++;
                 poison_since_s = 1;
             }
-        } else if (!strcmp(s, "R recalc")) {
-            /* Trace-v2 direct-recompute op. Rust calls
-             * `game.state.recalculate_constants()` directly (no `A` op) in
-             * ~800 unit tests; the Rust hook emits `SYNC` + `S <pre>` +
-             * `R recalc` + `S <post>`. The SYNC already imported Rust's
-             * pre-recalc canonical state into C, so run C's OWN constant pass
-             * and let the following `S` block verify C's live dump against
-             * Rust's post-recalc state — a genuine engine transition instead
-             * of a fixture import (SETUP_ONLY).
+        } else if (!strcmp(s, "R recalc") || !strcmp(s, "R recalc_sz")) {
+            /* Trace-v2 direct-recompute ops. Rust calls
+             * `recalculate_constants()` or `evaluate_success_zone_constant_abilities()`
+             * directly (no `A` op) in ~800 unit tests; the Rust hook emits
+             * `SYNC` + `S <pre>` + `R recalc[ _sz]` + `S <post>`. The SYNC
+             * already imported Rust's pre-recompute canonical state into C, so
+             * run C's matching constant pass and let the following `S` block
+             * verify C's live dump against Rust's post state — a genuine engine
+             * transition instead of a fixture import (SETUP_ONLY).
+             *
+             * The two ops are distinct because they clear different maps:
+             * `R recalc_sz` clears mods.need_heart[] first (as_long_as
+             * semantics on success-zone constant requirements), while
+             * `R recalc` withdraws only the constant_* ledgers and keeps
+             * live_start/one-shot need-heart grants.
              *
              * load_block() imports Rust's hidden constant-ownership ledgers
              * verbatim from the `CL` lines of the SYNC block, alongside the
              * absolute committed M totals. No heuristic seeding is needed:
-             * rb_recalc_constants() withdraws exactly what Rust owns and
-             * reapplies the fresh scan, so temporary grants survive and stale
-             * constants are withdrawn. */
-            rb_recalc_constants(&tg.state);
+             * the recompute withdraws exactly what Rust owns and reapplies
+             * the fresh scan, so temporary grants survive and stale constants
+             * are withdrawn. */
+            if (!strcmp(s, "R recalc_sz"))
+                rb_evaluate_success_zone_constant_abilities(&tg.state);
+            else
+                rb_recalc_constants(&tg.state);
             st.ops++;
             expect_block = 1;
             ar_valid = 0;

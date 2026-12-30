@@ -81,6 +81,18 @@ static int card_base_count_of_colour(const Card *cc, int colour) {
         if ((int)cc->heart_color[i] == colour) total += cc->heart_count[i];
     return total;
 }
+/* Printed base-heart COLOUR mask (count > 0) — the moved-side and stage-side
+   sets of util/per_unit.rs::moved_member_included_colours. */
+static uint32_t cond_card_base_colour_mask(int cid) {
+    Card cc;
+    if (!rb_decode_card_by_index((uint32_t)cid, &cc)) return 0;
+    uint32_t mask = 0;
+    for (int i = 0; i < cc.num_base && i < cc.n_hearts; i++)
+        if (cc.heart_count[i] > 0 && cc.heart_color[i] < 32)
+            mask |= 1u << cc.heart_color[i];
+    rb_free_card(&cc);
+    return mask;
+}
 #include <stdlib.h>
 
 /* ── field lookup helpers ── */
@@ -1015,6 +1027,42 @@ int eval_condition_inner_host(const RbCondCtx *ctx, const Condition *c) {
             else                             verdict = changed >= need;
             if (negation) verdict = !verdict;
             return verdict;
+        }
+    }
+    /* condition/mod.rs:522-540 — all_moved_heart_colors_included pre-dispatch:
+       every printed base-heart colour of the moved member(s) must be covered by
+       the target player's stage members (util/per_unit.rs::
+       moved_member_included_colours returns (all, included); this condition
+       gates on `all`, not on a partial overlap). */
+    {
+        int amh = 0;
+        if (rb_cond_bool(c, RB_CF_ALL_MOVED_HEART_COLORS_INCLUDED, &amh) && amh) {
+            int moved[RB_MAX_ZONE];
+            int nm = rb_cond_moved_batch(ctx, moved, RB_MAX_ZONE);
+            uint32_t moved_mask = 0, stage_mask = 0;
+            for (int i = 0; i < nm; i++) {
+                int cid = moved[i];
+                if (!rb_card_is_member(cid)) continue;
+                moved_mask |= cond_card_base_colour_mask(cid);
+            }
+            int all = 0;
+            if (moved_mask) {
+                const char *tgt = rb_cond_str(c, RB_CF_TARGET);
+                int pl = rb_resolve_target_player(g, tgt ? tgt : "self");
+                if (pl >= 0) {
+                    const RbPlayer *P = &g->p[pl];
+                    for (int i = 0; i < RB_STAGE_SIZE; i++) {
+                        int cid = P->stage[i];
+                        if (cid == RB_EMPTY_SLOT || !rb_card_is_member(cid)) continue;
+                        stage_mask |= cond_card_base_colour_mask(cid);
+                    }
+                    all = ((moved_mask & ~stage_mask) == 0) ? 1 : 0;
+                }
+            }
+            RB_DEBUG_LOG("[HEART_INCLUSION] n_moved=%d moved_mask=%x stage_mask=%x all=%d\n",
+                         nm, (unsigned)moved_mask, (unsigned)stage_mask, all);
+            if (negation) all = !all;
+            return all;
         }
     }
     switch ((RbConditionVariant)c->variant) {

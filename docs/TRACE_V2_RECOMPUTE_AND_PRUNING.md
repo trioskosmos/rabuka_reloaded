@@ -5,10 +5,10 @@ The behavioural oracle for the C port is **the Rust test corpus executed with `R
 ## 1. Current measured state
 
 See [C_PORT_MASTER_PLAN.md §2](C_PORT_MASTER_PLAN.md) for the authoritative
-baseline. Last recorded sweep: `report_b8` on corpus `traces_cr1` (5,741
+baseline. Last recorded sweep: `report_b11` on corpus `traces_cr1` (5,741
 traces):
 
-- **5,642 PASS / 99 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes
+- **5,646 PASS / 95 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes
 - `PARTIAL` / `SETUP_ONLY` cleared via delta `SYNC` import, direct Rust entry
   hooks, Rule 12-1 loop protocol, no-op trace suppression, explicit `ID` bindings
 - Rust corpus: `6,531 passed, 0 failed`
@@ -37,6 +37,7 @@ A trace file is Rust's own test run recorded by `engine/tests/helpers/trace.rs`:
   - `A trigger_auto_idx <card_rid> <ability_index> <seat> <trigger_key> <moved_csv|-> <member_rid|-> <activating_card_rid|->`
   - `A process_pending <seat> <activating_card_rid|->`
 - `R recalc` — direct `GameState::recalculate_constants()` call from a Rust test; C runs its own `rb_recalc_constants()` and compares the following `S` block.
+- `R recalc_sz` — direct `GameState::evaluate_success_zone_constant_abilities()` call; C runs `rb_evaluate_success_zone_constant_abilities()` (clears `mods.need_heart[]` before re-evaluating success/live-bag 常時 abilities), then compares the following `S` block. The op split is required because the two Rust recomputes clear different modifier maps and both fired the same `R recalc` op before, making as_long_as zone-exit tests unmatchable in C.
 - `AR <ok|err>` — whether Rust's engine call returned `Ok`/`Err`.
 - `X <spec>` + `CHECK <n> <pass|FAIL> <actual> <expected>` — hooked assertions.
 - `# ABIL card=<card_no> id=<rust_id> ab=<idx> action=<label>` — diagnostic breadcrumb comment before each `A` op; ignored by replay.

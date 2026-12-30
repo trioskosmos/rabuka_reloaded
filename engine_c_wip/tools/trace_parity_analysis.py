@@ -96,7 +96,7 @@ HANDLER_RULES = [
      ["src/ability/effects/move.c", "src/ability/effects/draw.c", "src/core/zones.c"]),
     (lambda cls, op, feats: cls == "reveal_mismatch",
      ["src/ability/effects/look.c", "src/ability/util.c"]),
-    (lambda cls, op, feats: cls.startswith("mod_") or op == "R recalc",
+    (lambda cls, op, feats: cls.startswith("mod_") or op.startswith("R "),
      ["src/core/modifiers.c"]),
     (lambda cls, op, feats: cls == "energy_mismatch",
      ["src/ability/cost.c", "src/ability/effects/ability_effects.c"]),

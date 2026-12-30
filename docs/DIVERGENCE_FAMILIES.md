@@ -1,6 +1,6 @@
 # Divergence family board
 
-Generated 2026-12-31 01:14:07 from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_b8` (5741 traces, **99 DIVERGED**).
+Generated 2026-12-31 01:43:08 from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_b11` (5741 traces, **95 DIVERGED**).
 
 Work queue: families ranked by shared mechanism, not by card. Only buckets/families touching >= 3 traces are eligible work items (master plan §1). Replay one family fast with:
 
@@ -12,24 +12,24 @@ py -3 engine_c_wip/tools/run_rust_trace_parity.py --skip-cargo --trace-dir <trac
 
 | Family | Traces | Share | Top classes | C handler hints |
 |---|---:|---:|---|---|
-| `prompt_resume_boundary` | 37 | 37% | prompt_mismatch (32), prompt_options_mismatch (5) | src/ability/choice.c, src/ability/ability_queue.c |
-| `modifier_windows` | 20 | 20% | mod_need_mismatch (6), mod_heart_mismatch (5), mod_score_mismatch (4), mod_blade_mismatch (3) | src/core/modifiers.c, src/ability/choice.c, src/ability/ability_queue.c |
-| `zone_transfer_ledger` | 25 | 25% | zone_order_diff (4), zone_transfer:missing_draw (3), under_cards_mismatch (3), zone_transfer:missing_live_discard (3) | src/ability/effects/move.c, src/ability/effects/draw.c, src/ability/choice.c, src/ability/ability_queue.c |
+| `prompt_resume_boundary` | 36 | 38% | prompt_mismatch (31), prompt_options_mismatch (5) | src/ability/choice.c, src/ability/ability_queue.c |
+| `modifier_windows` | 17 | 18% | mod_heart_mismatch (5), mod_score_mismatch (4), mod_blade_mismatch (3), mod_need_mismatch (3) | src/core/modifiers.c, src/ability/choice.c, src/ability/ability_queue.c |
+| `zone_transfer_ledger` | 25 | 26% | zone_order_diff (4), zone_transfer:missing_draw (3), under_cards_mismatch (3), zone_transfer:missing_live_discard (3) | src/ability/effects/move.c, src/ability/effects/draw.c, src/ability/choice.c, src/ability/ability_queue.c |
 | `reveal_provenance` | 6 | 6% | reveal_mismatch (6) | src/ability/choice.c, src/ability/ability_queue.c, src/ability/effects/look.c, src/ability/util.c |
 | `energy_ledger` | 5 | 5% | energy_mismatch (5) | src/ability/cost.c, src/ability/effects/ability_effects.c |
 | `phase_flow` | 3 | 3% | phase_mismatch (3) | src/ability/effects/state.c, src/turn/phase.c |
 | `other` | 3 | 3% | other_delta (2), sync_roundtrip_fail (1) | src/ability/choice.c, src/ability/ability_queue.c |
 
-## `prompt_resume_boundary` — 37 traces
+## `prompt_resume_boundary` — 36 traces
 
 PD/PF prompt choice, options or resume route differs (Rust choice/ + resolver)
 
-- Ops: A select (11), A resume (8), A play (4), A activate (3), A process_pending (3), A fire_idx (3), A record_boundary (2), A move_live_success (1), A pass (1), A drain (1)
+- Ops: A select (10), A resume (8), A play (4), A activate (3), A process_pending (3), A fire_idx (3), A record_boundary (2), A move_live_success (1), A pass (1), A drain (1)
 - Trace list: `trace_lists/prompt_resume_boundary.txt`
 
 | # | Count | Class | Symptom | Ops | Handler hints | Tests |
 |---:|---:|---|---|---|---|---|
-| 1 | 8 | `prompt_mismatch` | `PD none -> SelectCard:N` | A select (4), A resume (2), A pass (1), A process_pending (1) | src/ability/choice.c, src/ability/ability_queue.c | discard_low_cost_group_member_trigger_debut_non_center_cost_card_reaches_waitroom_q240<br>q337_yoshiko_deploys_kosuzu_who_then_leaves_play_on_her_own<br>kaguya_live_success_cheer_recover<br>taking_one_still_places_it_on_deck_top<br>… +4 |
+| 1 | 7 | `prompt_mismatch` | `PD none -> SelectCard:N` | A select (3), A resume (2), A pass (1), A process_pending (1) | src/ability/choice.c, src/ability/ability_queue.c | discard_low_cost_group_member_trigger_debut_non_center_cost_card_reaches_waitroom_q240<br>q337_yoshiko_deploys_kosuzu_who_then_leaves_play_on_her_own<br>kaguya_live_success_cheer_recover<br>performance_pipeline_blade_yell_heart_score<br>… +3 |
 | 2 | 3 | `prompt_mismatch` | `M heart N N N -> (absent)` | A select (1), A play (1), A fire_idx (1) | src/ability/choice.c, src/ability/ability_queue.c | test_one_live_start_each_time_drains_no_choice<br>hazuki_debut_energy_placement_triggers_energy_watchers<br>n_sd2_026_blade_four_member_gains_two_heart02 |
 | 3 | 3 | `prompt_mismatch` | `PD SelectAutoAbility:N -> none` | A play (1), A select (1), A resume (1) | src/ability/choice.c, src/ability/ability_queue.c | kosuzu_with_a_two_card_deck_mills_what_there_is_and_draws_nothing<br>hazuki_ren_bp5_005_optional_pay_recovery_triggers_once_from_look_and_select_discard<br>position_change_triggered_grant_blade_to_moved_members |
 | 4 | 3 | `prompt_mismatch` | `PD SelectCard:N -> none` | A select (2), A process_pending (1) | src/ability/choice.c, src/ability/ability_queue.c | live_recovery_is_mandatory_and_excludes_members_pl_s_bp3_008_r<br>ab0_triggers_for_p2_during_p2_main_phase<br>jimo_ai_draw_0_no_discard |
@@ -51,25 +51,24 @@ PD/PF prompt choice, options or resume route differs (Rust choice/ + resolver)
 | 20 | 1 | `prompt_options_mismatch` | `PF N,N,N -> N,N,N,N` | A resume (1) | src/ability/choice.c, src/ability/ability_queue.c | mari_pb2_026_pay_bottoms_three_distinct_and_waits_boundary |
 | 21 | 1 | `prompt_options_mismatch` | `PF N,N,N,N,N,N -> -` | A resume (1) | src/ability/choice.c, src/ability/ability_queue.c | deck_reveal_prunes_stale_other_ability_reveals_without_touching_p1_hand |
 
-## `modifier_windows` — 20 traces
+## `modifier_windows` — 17 traces
 
 M heart/blade/need/score/cost modifier window lifecycle (Rust modifiers)
 
-- Ops: A resume (5), A process_pending (4), R recalc (3), A fire_idx (3), A select (2), A pass (2), A scan_live_start (1)
+- Ops: A resume (5), A process_pending (4), A select (2), A pass (2), R recalc (2), A scan_live_start (1), A fire_idx (1)
 - Trace list: `trace_lists/modifier_windows.txt`
 
 | # | Count | Class | Symptom | Ops | Handler hints | Tests |
 |---:|---:|---|---|---|---|---|
 | 1 | 3 | `mod_heart_mismatch` | `(absent) -> M heart N N N` | A resume (2), A process_pending (1) | src/core/modifiers.c | q59_zone_return_resets_turn_limit<br>setsuna_bp8_007_grants_one_chosen_heart_only_to_the_member_holding_energy<br>setsuna_bp8_019_grants_nothing_when_the_chosen_colour_is_present |
-| 2 | 3 | `mod_need_mismatch` | `(absent) -> M need N N -N` | A fire_idx (2), R recalc (1) | src/core/modifiers.c | as_long_as_expiration_on_zone_exit<br>bp5_020_live_start_reduces_required_hearts_from_center_heart03<br>dress_code_gates_on_all_colours_not_a_partial_overlap |
-| 3 | 2 | `mod_blade_mismatch` | `(absent) -> M blade N N` | R recalc (1), A resume (1) | src/core/modifiers.c | revoking_the_gained_constant_withdraws_every_blade<br>pr037_eight_total_hearts_grants_no_blades |
-| 4 | 2 | `mod_cost_mismatch` | `M cost N N -> (absent)` | A resume (1), R recalc (1) | src/ability/choice.c, src/ability/ability_queue.c, src/core/modifiers.c | q350_five_energy_cannot_pay_the_stacked_six<br>hand_cost_adds_one_per_energy_deck_card |
-| 5 | 2 | `mod_heart_mismatch` | `M heart N N N -> (absent)` | A select (1), A resume (1) | src/ability/choice.c, src/ability/ability_queue.c, src/core/modifiers.c | q225_joint_cards_can_supply_distinct_groups<br>karaka_bp8_004_live_start_bottomdecks_the_revealed_card_and_gains_a_heart |
-| 6 | 2 | `mod_need_mismatch` | `M need N N -N -> (absent)` | A pass (1), A process_pending (1) | src/core/modifiers.c | two_hasunosora_baton_touches_reduce_required_heart04<br>leaf_prices_two_baton_discount_for_kokon |
-| 7 | 2 | `mod_score_mismatch` | `(absent) -> M score N N` | A pass (1), A process_pending (1) | src/core/modifiers.c | distortion_gate_counts_only_this_cards_own_heart02<br>love_u_q192_recolored_all_blade_does_not_score |
-| 8 | 2 | `mod_score_mismatch` | `M score N N -> (absent)` | A fire_idx (1), A process_pending (1) | src/core/modifiers.c | snow_halation_grant_then_six_orange_reveals_score_plus2<br>q291_moving_the_first_players_revealed_live_does_not_erase_the_reveal_pool |
-| 9 | 1 | `mod_blade_mismatch` | `M blade N N -> (absent)` | A select (1) | src/ability/choice.c, src/ability/ability_queue.c, src/core/modifiers.c | both_players_get_own_live_start_effects |
-| 10 | 1 | `mod_need_mismatch` | `M need N N N -> (absent)` | A scan_live_start (1) | src/core/modifiers.c | riko_bp5_live_card_set_after_debut_is_the_one_modified |
+| 2 | 2 | `mod_blade_mismatch` | `(absent) -> M blade N N` | R recalc (1), A resume (1) | src/core/modifiers.c | revoking_the_gained_constant_withdraws_every_blade<br>pr037_eight_total_hearts_grants_no_blades |
+| 3 | 2 | `mod_cost_mismatch` | `M cost N N -> (absent)` | A resume (1), R recalc (1) | src/ability/choice.c, src/ability/ability_queue.c, src/core/modifiers.c | q350_five_energy_cannot_pay_the_stacked_six<br>hand_cost_adds_one_per_energy_deck_card |
+| 4 | 2 | `mod_heart_mismatch` | `M heart N N N -> (absent)` | A select (1), A resume (1) | src/ability/choice.c, src/ability/ability_queue.c, src/core/modifiers.c | q225_joint_cards_can_supply_distinct_groups<br>karaka_bp8_004_live_start_bottomdecks_the_revealed_card_and_gains_a_heart |
+| 5 | 2 | `mod_need_mismatch` | `M need N N -N -> (absent)` | A pass (1), A process_pending (1) | src/core/modifiers.c | two_hasunosora_baton_touches_reduce_required_heart04<br>leaf_prices_two_baton_discount_for_kokon |
+| 6 | 2 | `mod_score_mismatch` | `(absent) -> M score N N` | A pass (1), A process_pending (1) | src/core/modifiers.c | distortion_gate_counts_only_this_cards_own_heart02<br>love_u_q192_recolored_all_blade_does_not_score |
+| 7 | 2 | `mod_score_mismatch` | `M score N N -> (absent)` | A fire_idx (1), A process_pending (1) | src/core/modifiers.c | snow_halation_grant_then_six_orange_reveals_score_plus2<br>q291_moving_the_first_players_revealed_live_does_not_erase_the_reveal_pool |
+| 8 | 1 | `mod_blade_mismatch` | `M blade N N -> (absent)` | A select (1) | src/ability/choice.c, src/ability/ability_queue.c, src/core/modifiers.c | both_players_get_own_live_start_effects |
+| 9 | 1 | `mod_need_mismatch` | `M need N N N -> (absent)` | A scan_live_start (1) | src/core/modifiers.c | riko_bp5_live_card_set_after_debut_is_the_one_modified |
 
 ## `zone_transfer_ledger` — 25 traces
 

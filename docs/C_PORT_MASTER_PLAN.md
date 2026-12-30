@@ -26,18 +26,18 @@
   truncation, per-card special cases, `step_results`/`ValueRef`/`RbStepState`,
   piecemeal Flat ISA lowering, restoring deleted code.
 
-## 2. Current measured state (2026-12-31, `traces_cr1` / `report_b8`)
+## 2. Current measured state (2026-12-31, `traces_cr1` / `report_b11`)
 
 | Gate | Result |
 |---|---|
-| Full trace parity (`traces_cr1`, `report_b8`, 5,741 files) | **5,642 PASS / 99 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes |
+| Full trace parity (`traces_cr1`, `report_b11`, 5,741 files) | **5,646 PASS / 95 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes |
 | C host gate (`bash tools/run_all_parallel.sh 4`) | **60 PASSED / 0 RED** |
 | `make regen-check` | **PASSED**, `sizeof(GameState) = 33,008 B` (pinned ceiling 2,097,152) |
 | Soak | `match_soak` **32/32 PASS**, `multi_match_soak` **20/20 PASS**, 0 crashes |
 | Rust oracle gate | 6,531 passed / 0 failed |
 
 Trace buckets:
-- `DIVERGED` 99 = genuine C behaviour differences, grouped under §3 P3 below.
+- `DIVERGED` 95 = genuine C behaviour differences, grouped under §3 P3 below.
 - `PARTIAL` **0** / `SETUP_ONLY` **0** — cleared by delta `SYNC` import, direct
   Rust entry-point hooks, Rule 12-1 loop protocol, no-op trace suppression, and
   explicit `ID <rust_id> <card_no>` bindings. `blocked_steps=4` remains inside
@@ -188,9 +188,9 @@ Trace buckets:
 
 Work queue is the generated boards: `DIVERGENCE_FAMILIES.md` (families),
 `MISSING_BLOCKS.md` (AST-shape blocks) and `FAILING_ABILITY_SHEET.md` (one
-self-contained entry per DIVERGED trace). Measured 2026-12-31 on `report_b8`
-(99 DIVERGED): 86 distinct (card, ability) clusters and 94 AST-shape blocks
-(89 singletons, 5 pairs) — the remaining tail is ~90 distinct ability
+self-contained entry per DIVERGED trace). Measured 2026-12-31 on `report_b11`
+(95 DIVERGED): 82 distinct (card, ability) clusters and 90 AST-shape blocks
+— the remaining tail is ~90 distinct ability
 behaviours concentrated in `choice.c` / `ability_queue.c` (64 traces),
 `util.c` (21), `modifiers.c` (20), `move.c` / `draw.c` (17 each). The ≥3 rule
 therefore applies at the **handler/mechanism** level (same C function / Rust

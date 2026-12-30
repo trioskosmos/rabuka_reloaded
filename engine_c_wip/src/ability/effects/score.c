@@ -4,6 +4,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+/* condition field reader (src/core/card.c): first group_names entry. */
+const char *rb_condition_get_group_names(const Condition *c);
+
 /* Ported faithfully from engine/src/ability/effects/score.rs.
    Every helper below carries the Rust line it mirrors.
 
@@ -727,13 +730,38 @@ int rb_execute_modify_required_hearts(GameState *gs, int actor, AbilityEffect *e
             units = included / (per_unit_count > 0 ? per_unit_count : 1);
             if (repeat_limit > 0 && units > repeat_limit) units = repeat_limit;
         } else if (n_pu > 0) {
-            /* required_hearts.rs:76-101 -- the PRINTED BASE heart icon total of
-               the named colours across stage members the filter accepts. */
+            /* required_hearts.rs:123-183 -- the PRINTED BASE heart icon total of
+               the named colours across stage members the filter accepts, but
+               position/group-scoped prints count ONLY the member the print
+               names: `position` narrows the counted slot (center), and when
+               the effect itself carries no group the effect's CONDITION group
+               (「センターエリアに『μ's』のメンバー」) filters the member.
+               Summing the whole stage let side members inflate the reduction. */
+            int pos_slot = -1;
+            {
+                const char *pos = rbe_position_str(e);
+                if (pos && pos[0]) {
+                    char pbuf[32];
+                    size_t pl = strlen(pos);
+                    if (pl >= sizeof pbuf) pl = sizeof pbuf - 1;
+                    memcpy(pbuf, pos, pl); pbuf[pl] = '\0';
+                    size_t sl = strlen(pbuf);
+                    if (sl > 5 && !strcmp(pbuf + sl - 5, "_side")) pbuf[sl - 5] = '\0';
+                    if (!strcmp(pbuf, "left")) pos_slot = 0;
+                    else if (!strcmp(pbuf, "center")) pos_slot = 1;
+                    else if (!strcmp(pbuf, "right")) pos_slot = 2;
+                    else pos_slot = rb_stage_side_from_str(pos);
+                }
+            }
+            const char *cond_group = e->condition ? rb_condition_get_group_names(e->condition) : NULL;
             int total = 0;
             for (int i = 0; i < RB_STAGE_SIZE; i++) {
                 int cid = P->stage[i];
                 if (cid == RB_EMPTY_SLOT) continue;
+                if (pos_slot >= 0 && i != pos_slot) continue;
                 if (!sc_puf_accepts(&puf, cid)) continue;
+                if (!group && cond_group && cond_group[0] &&
+                    !rb_card_matches_group_str(cid, cond_group)) continue;
                 for (int j = 0; j < n_pu; j++) total += sc_card_base_heart_count(cid, pu_colors[j]);
             }
             units = total / (per_unit_count > 0 ? per_unit_count : 1);

@@ -3,6 +3,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+/* choice/choice_discard.c — 「N枚まで」 (max) flag of the current entry's
+   select action (stage_discard.rs:565-584 printed_max). */
+int choice_discard_printed_max(GameState *g);
+
 /* Look/select pools — mirrors engine/src/ability/look.rs
    For portable core we keep two pools per player:
    looked_at (cards revealed by look_at) and selected (choice result).
@@ -1021,9 +1025,13 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
                 RbChoice saved __attribute__((cleanup(rb_choice_cleanup))) = {0};
                 rb_choice_copy(&saved, &g->queue.pending);
 #endif
+                /* stage_discard.rs:579-580 `skippable = ctx.allow_skip ||
+                   printed_max`: an 「N枚まで」 partial-pick re-prompt is an
+                   OFFER and must stay skippable. */
+                int rep_skip = saved.allow_skip || choice_discard_printed_max(g);
                 rb_emit_choice(g, owner, RB_CHOICE_SELECT_CARD, saved.zone,
                                (saved.card_type && saved.card_type[0]) ? saved.card_type : NULL,
-                               want - g->n_selected_cards, saved.allow_skip, NULL);
+                               want - g->n_selected_cards, rep_skip, NULL);
                 RbChoice *np = &g->queue.pending;
                 rb_choice_set_description(np, saved.description);
                 if (saved.filter_group && saved.filter_group[0])
@@ -1914,7 +1922,11 @@ void rb_effect_select(GameState *g, int actor, AbilityEffect *e) {
     if (count == 0 || lp->cards.n == 0) return;
     if (e->distinct_flag && lp->cards.n < count) return;
     if (count > lp->cards.n) count = lp->cards.n;
-    rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, source, NULL, count, is_optional, NULL);
+    /* look.rs:751-756: 「N枚まで」 (max) is "up to N" — rule 1.3.5 makes 0 a
+       legal choice, so a max select always offers the skip just like an
+       optional one. */
+    rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, source, NULL, count,
+                   (is_optional || rbe_max_bool(e)) ? 1 : 0, NULL);
     rb_queue_pause_for_choice(g, &g->queue.pending);
     rb_i16vec_reserve(&g->queue.pending.filtered_indices, lp->cards.n);
     for (int i = 0; i < lp->cards.n; i++) rb_i16vec_push(&g->queue.pending.filtered_indices, i);

@@ -151,6 +151,7 @@ int  choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
 void clear_choice_options(GameState *g);
 void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
                                       const int *sel, int n_sel);
+int  choice_discard_printed_max(GameState *g);
 void emit_choice_reprompt(GameState *g);
 void choice_store_area_select(RbAbilityResolver *self, GameState *g, const char *sel);
 /* Rust stage_discard.rs:214-225 and :306-309 -- combined-pool self-half

@@ -555,6 +555,23 @@ static int choice_filter_reprompt_by_matching(GameState *g, int seat,
    stand-in for a count) is what collapsed a count>1 discard pick to one card
    (the "Select 4 card(s) from the waiting room" case: the answer {0,1,2,3}
    placed ONE card and the other three stayed in the waitroom). */
+/* stage_discard.rs:565-584 `printed_max`: the printed 「N枚まで」 (max) flag
+   lives on the queued select action — the entry's effect itself, its
+   compound.select_action, or any sequential step — NOT on the choice. A
+   partial pick re-prompt for an 「N枚まで」 select is an OFFER, so the
+   re-prompt must be skippable (`skippable = ctx.allow_skip || printed_max`)
+   even when the original prompt was not optional. */
+int choice_discard_printed_max(GameState *g)
+{
+    const AbilityEffect *ef = rb_entry_effect(g);
+    if (!ef) return 0;
+    if (rbe_max_bool(ef)) return 1;
+    if (ef->select_action && rbe_max_bool(ef->select_action)) return 1;
+    for (int i = 0; i < ef->n_child && i < RB_MAX_CHILD; i++)
+        if (ef->child[i] && rbe_max_bool(ef->child[i])) return 1;
+    return 0;
+}
+
 void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
                                              const int *sel, int n_sel) {
     { RbResolverState *dr = rb_cur_resolver(g); if (dr) dr->awaiting.discard_def_reprompt_active = 0; }
@@ -573,8 +590,17 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
     int is_skip = (n_sel <= 0);
     int pending_count = g->queue.pending.count;
     int allow_skip = g->queue.pending.allow_skip;
-    int treat_as_select = rb_resolver_resume_eff(g) && rb_effect_action_str(rb_resolver_resume_eff(g)) &&
-        rb_effect_action_type(rb_resolver_resume_eff(g)) == RB_ACTION_SELECT_CARDS;
+    /* Rust's handle_discard_selection branches on `ctx.is_select_action`, a
+       property of the CHOICE stamped by its emitter (select / select_cards /
+       look_and_select set `.is_select_action(true)`). The C derived it from
+       the resume effect's action type and required SELECT_CARDS, so a plain
+       `select` effect (zone=waitroom/discard, resume_eff already cleared at
+       answer time) fell into the MOVE branch: a skip over a mandatory
+       reprompt re-offered the same prompt forever and a partial pick moved
+       cards instead of collecting ids. Read the flag the emitter stamped. */
+    int treat_as_select = g->queue.pending.is_select_action ||
+        (rb_resolver_resume_eff(g) && rb_effect_action_str(rb_resolver_resume_eff(g)) &&
+         rb_effect_action_type(rb_resolver_resume_eff(g)) == RB_ACTION_SELECT_CARDS);
     if (treat_as_select) {
         /* is_select_action branch (choice.rs:2339-2399) — every index of the
            answer joins `selection.cards`, then the count decides between the
@@ -597,6 +623,11 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
             int selected_so_far = choice_sel_n(self);
             if (pending_count>0 && selected_so_far < pending_count) {
                 int remaining = pending_count - selected_so_far;
+                /* stage_discard.rs:579-580 `skippable = ctx.allow_skip ||
+                   printed_max`: an 「N枚まで」 partial-pick re-prompt is an
+                   OFFER (skippable), not a quota. The C passed 0 here, so
+                   the re-offer became mandatory and a skip re-raised it. */
+                int skippable = allow_skip || choice_discard_printed_max(g);
                 int wait_n = rb_zone_cards(g, actor, "waitroom", ids, RB_MAX_ZONE);
 #ifdef RB_PROFILE_TIGHT
                 RB_TIGHT_HEAP_ARRAY(int, out, RB_MAX_ZONE);
@@ -630,12 +661,12 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
                 RB_TIGHT_HEAP_CHOICE_COPY(ctx_heap, &g->queue.pending);
                 if (!ctx_heap) return;
                 choice_build_discard_reprompt(g, ctx_heap, choice_effect_target_seat(g, actor),
-                                              remaining, en, 0, out, out_n);
+                                              remaining, en, skippable, out, out_n);
 #else
                 RbChoice ctx __attribute__((cleanup(rb_choice_cleanup))) = {0};
                 rb_choice_copy(&ctx, &g->queue.pending);
                 choice_build_discard_reprompt(g, &ctx, choice_effect_target_seat(g, actor),
-                                              remaining, en, 0, out, out_n);
+                                              remaining, en, skippable, out, out_n);
 #endif
                 return;
             }

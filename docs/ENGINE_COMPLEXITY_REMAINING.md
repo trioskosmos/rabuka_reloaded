@@ -5,8 +5,8 @@ Structural-debt inventory for the C port, aligned to
 reference inventory, not a second work order: the master plan owns sequencing
 and acceptance.
 
-Current measured baseline (2026-12-31, `traces_cr1` / `report_b8`):
-full trace parity **5,642 PASS / 99 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**,
+Current measured baseline (2026-12-31, `traces_cr1` / `report_b11`):
+full trace parity **5,646 PASS / 95 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**,
 0 crashes; C host gate **60/0**; `make regen-check` PASS;
 `sizeof(GameState) = 33,008 B` after `cc5db761` (was 55,056 B);
 `match_soak` 32/32 and

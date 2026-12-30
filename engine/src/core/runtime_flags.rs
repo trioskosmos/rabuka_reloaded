@@ -12,10 +12,14 @@ thread_local! {
 
     /// Trace-v2 hook for direct `GameState` recompute calls. When
     /// `RABUKA_TRACE_DIR` is set, `TestGame::new` installs a callback here so
-    /// `recalculate_constants()` (called directly on `GameState` by ~800 Rust
-    /// unit tests with no `A` op) emits a verifiable `R recalc` transition for
-    /// the C replayer instead of being swallowed as fixture `SYNC`. Unset =
-    /// one `Cell` read per recompute, zero behaviour change.
+    /// direct recomputes on `GameState` (no `A` op) emit verifiable transitions
+    /// for the C replayer instead of being swallowed as fixture `SYNC`.
+    /// `phase` is `"recalc_enter"` / `"recalc_exit"` from
+    /// `recalculate_constants()` or `"recalc_sz_enter"` / `"recalc_sz_exit"`
+    /// from `evaluate_success_zone_constant_abilities()` — the two clear
+    /// different modifier maps, so the trace distinguishes them as `R recalc`
+    /// vs `R recalc_sz`. Unset = one `Cell` read per recompute, zero behaviour
+    /// change.
     pub static TRACE_RECOMPUTE_HOOK:
         std::cell::RefCell<Option<fn(&crate::core::game_state::GameState, &'static str)>> =
         const { std::cell::RefCell::new(None) };

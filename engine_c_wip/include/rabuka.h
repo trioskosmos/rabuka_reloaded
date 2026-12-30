@@ -3586,6 +3586,10 @@ int  rb_fire_recorded_auto(GameState *g, int pl);
 int rb_process_current_ability(GameState *g);
 int rb_process_pending_auto_abilities(GameState *g);
 void rb_recalc_constants(GameState *g);
+/* Evaluates constant (常時) abilities from the success/live card bags and
+   clears mods.need_heart[] first (Rust evaluate_success_zone_constant_abilities).
+   Trace op `R recalc_sz` invokes this twin rather than rb_recalc_constants. */
+void rb_evaluate_success_zone_constant_abilities(GameState *g);
 int  rb_register_gained_ability(GameState *g, int card_id, const Ability *ability);
 int  rb_clear_gained_abilities_for_card(GameState *g, int card_id);
 void rb_gained_store_free(GameState *g);
