@@ -349,37 +349,6 @@ pub fn get_ability(idx: usize) -> Result<Ability, DecodeError> {
     })
 }
 
-/// Phase 3B flat ordinal bytecode decoder (`cards/compile_flat_vm.py`).
-///
-/// Decodes `FLAT_BYTECODE[flat_offset_of(idx)..]` through the exact same
-/// generated effect/condition decoders as `get_ability`, differing only in the
-/// string/field ordinal table (`BcReader::with_flat`). Used by the equivalence
-/// oracle that proves 1,143/1,143 lossless lowering before any opcode semantics
-/// change (Phase 3C).
-pub fn get_ability_flat(idx: usize) -> Result<Ability, DecodeError> {
-    use super::flat_vm::flat_bytecode_gen as fg;
-    if idx >= fg::NUM_FLAT_ABILITIES {
-        return Err(DecodeError::IndexOutOfRange {
-            idx,
-            max: fg::NUM_FLAT_ABILITIES,
-        });
-    }
-    let start = fg::flat_offset_of(idx);
-    let end = start + fg::FLAT_OFFSET_DELTAS[idx] as usize;
-    if start >= end {
-        return Ok(Ability::default());
-    }
-    let slice = &fg::FLAT_BYTECODE[start..end];
-    let mut bc = BcReader::with_flat(slice, idx);
-    if let Some(ability) = decode_ability(&mut bc) {
-        return Ok(ability);
-    }
-    Err(DecodeError::DecodeFailed {
-        idx,
-        byte_range: (start, end),
-    })
-}
-
 // ── Low-level byte readers (used by BcReader) ──
 
 fn read_u8(c: &mut &[u8]) -> Option<u8> {
@@ -424,39 +393,21 @@ struct BcReader<'a> {
     cursor: &'a [u8],
     /// Ability index being decoded, for decode-audit diagnostics.
     idx: Option<usize>,
-    /// False = legacy `abilities.bin` string table; true = Phase 3B flat
-    /// ordinal bytecode (`flat_bytecode.bin`). Both share the same TLV tags so
-    /// the generated effect/condition decoders work unchanged on either.
-    flat: bool,
 }
 
 impl<'a> BcReader<'a> {
     fn with_idx(data: &'a [u8], idx: usize) -> Self {
-        BcReader { cursor: data, idx: Some(idx), flat: false }
-    }
-
-    /// Phase 3B flat-ordinal reader: string/field indices resolve against
-    /// `flat_bytecode_gen` instead of `abilities_gen`.
-    fn with_flat(data: &'a [u8], idx: usize) -> Self {
-        BcReader { cursor: data, idx: Some(idx), flat: true }
+        BcReader { cursor: data, idx: Some(idx) }
     }
 
     #[inline]
     fn get_str(&self, idx: usize) -> Option<&'a str> {
-        if self.flat {
-            super::flat_vm::flat_bytecode_gen::get_flat_string(idx)
-        } else {
-            get_string(idx)
-        }
+        get_string(idx)
     }
 
     #[inline]
     fn get_key(&self, idx: usize) -> Option<&'a str> {
-        if self.flat {
-            super::flat_vm::flat_bytecode_gen::get_flat_key(idx)
-        } else {
-            get_string(idx)
-        }
+        get_string(idx)
     }
 
     fn read_u8(&mut self) -> Option<u8> {

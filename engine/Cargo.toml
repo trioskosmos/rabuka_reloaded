@@ -142,12 +142,6 @@ inferno = { version = "0.12", optional = true }
 [features]
 default = ["env_logger", "debug_conditions", "rand", "rmp-serde", "bytecode_abilities", "compact_card_data", "serde_support", "neural"]
 debug_conditions = []
-# Phase 3B/3C: resolve abilities through the flat ordinal bytecode decoder
-# (`flat_bytecode.bin`, cards/compile_flat_vm.py) instead of the legacy AST
-# TLV decoder. Designed as a dual-verification feature: `cargo test --tests`
-# (control) and `cargo test --tests --features flat_vm` (treatment) must both
-# pass 6,529/6,529 with byte-identical decoded abilities.
-flat_vm = ["bytecode_abilities"]
 # JSON-path ability decode (serde)  Eused only by the bytecode↔JSON deep-compare
 # oracle. Off for ds/no_std targets so the serde decode system is not compiled.
 json_path_test = ["serde_support"]
