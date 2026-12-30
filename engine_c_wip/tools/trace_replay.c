@@ -938,20 +938,25 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                 char *f3 = f2 ? strchr(f2 + 1, ':') : NULL;
                 char *f4 = f3 ? strchr(f3 + 1, ':') : NULL;
                 if (f1 && f2 && f3 && f4) {
-                    *f1 = *f2 = *f3 = *f4 = 0;
                     int trid = atoi(row);
                     int fromc = f1[1] ? f1[1] : 'o';
                     int toc = f2[1] ? f2[1] : 'o';
                     int cc_rid = atoi(f4 + 1);
                     int cid = (trid >= 0 && trid < TR2_MAX_RUST_ID) ? c_of_rust[trid] : -1;
                     int cause_cid = (cc_rid >= 0 && cc_rid < TR2_MAX_RUST_ID) ? c_of_rust[cc_rid] : -1;
-                    (void)f3; /* cause player id; owner_of_card(cause_cid) is the C carrier */
+                    /* Rust stores cause player id directly in the window
+                       ("p1"/"p2"); a standalone activating_card has no C zone
+                       so its owner cannot be recovered from cause_cid. */
+                    int cause_pl = (f3[2] == '1') ? 0 : (f3[2] == '2') ? 1 : -1;
+                    *f1 = *f2 = *f3 = *f4 = 0;
                     if (cid >= 0) {
                         if (g->n_recently_state_changed < RB_MAX_RECENTLY_MOVED) {
                             int wi = g->n_recently_state_changed++;
                             g->recently_state_changed[wi] = cid;
                             g->recently_state_changed_from[wi] = (signed char)fromc;
                             g->recently_state_changed_to[wi] = (signed char)toc;
+                            g->recently_state_changed_cause_player[wi] = (signed char)cause_pl;
+                            g->recently_state_changed_cause_card[wi] = cause_cid;
                         }
                         rb_state_change_set(g, cid, fromc == 'w' ? 1 : 0, toc == 'w' ? 1 : 0);
                         if (g->n_turn_state_changes < 64) {

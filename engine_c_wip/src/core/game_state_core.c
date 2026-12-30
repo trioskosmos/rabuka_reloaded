@@ -421,6 +421,20 @@ void rb_gsc_set_recently_moved_cards(GameState *g, const int *cards, int n) {
 
    Rules 4.3.2: a card's orientation is exactly one of アクティブ状態 / ウェイト
    状態 (4.3.2.1 / 4.3.2.2), and 4.3.2.3 defaults a newly placed card to active. */
+int rb_state_change_cause_player(const GameState *g) {
+    if (!g) return -1;
+    if (g->activating_card >= 0) {
+        int pl = rb_owner_of_card(g, g->activating_card);
+        if (pl >= 0) return pl;
+    }
+    if (g->queue.cur >= 0 && g->queue.cur < RB_QUEUE_DEPTH) {
+        const RbQueueEntry *e = &g->queue.entries[g->queue.cur];
+        if (!strcmp(e->player_id, "player1")) return 0;
+        if (!strcmp(e->player_id, "player2")) return 1;
+    }
+    return -1;
+}
+
 void rb_set_orientation(GameState *g, int card_id, const char *to) {
     if (!g || card_id < 0 || card_id >= RB_MAX_CARD_IDS || !to) return;
     const char *cur = rb_mods_get_orientation(&g->mods, card_id);
@@ -441,6 +455,8 @@ void rb_set_orientation(GameState *g, int card_id, const char *to) {
         g->recently_state_changed[wi] = card_id;
         g->recently_state_changed_from[wi] = from[0];
         g->recently_state_changed_to[wi] = to[0];
+        g->recently_state_changed_cause_player[wi] = (signed char)rb_state_change_cause_player(g);
+        g->recently_state_changed_cause_card[wi] = g->activating_card;
     }
     if (g->n_turn_state_changes < 64) {
         int row = g->n_turn_state_changes++;

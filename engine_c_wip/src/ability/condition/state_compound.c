@@ -344,31 +344,36 @@ int eval_state_change(const RbCondCtx *ctx, const Condition *c, const char *from
         /* state.rs:791-801 -- group_names filters the transitioned card itself. */
         const CondValue *gnv = cond_group_names(c);
         if (gnv && !cond_group_names_match(cid, gnv)) continue;
-        if (p_self_only || p_has_cause_group) {
+        /* state.rs:718-787 -- the cause player AND cause card are recorded on
+       each window entry, so attribution is read directly here. A standalone
+       activating_card may belong to no zone (fixtures use synthetic ids), so
+       deriving the cause player from rb_owner_of_card(cause_card) is wrong. */
+    if (p_self_only || p_has_cause_group) {
             int self_pl = g->activating_card >= 0
                               ? rb_owner_of_card(g, g->activating_card) : actor;
-            char cf = (fi == 1) ? 'w' : 'a';
-            char ct = (ti == 1) ? 'w' : 'a';
-            int cause_ok = 0;
-            for (int r = 0; r < g->n_turn_state_changes && !cause_ok; r++) {
-                if (g->turn_state_changes[r][1] != cid) continue;
-                if (g->turn_state_changes[r][2] != cf ||
-                    g->turn_state_changes[r][3] != ct) continue;
-                int src = g->turn_state_changes[r][0];
-                if (p_self_only && (src < 0 || rb_owner_of_card(g, src) != self_pl))
-                    continue;
-                if (p_has_cause_group) {
-                    int src_ok = 0;
-                    for (uint32_t k = 0; k < p_cause_gnv->arr_n && !src_ok; k++)
-                        if (p_cause_gnv->arr[k].tag == RB_TAG_STR && p_cause_gnv->arr[k].s &&
-                            src >= 0 &&
-                            rb_card_matches_group_str(src, p_cause_gnv->arr[k].s))
-                            src_ok = 1;
-                    if (!src_ok) continue;
-                }
-                cause_ok = 1;
+            if (self_pl < 0) self_pl = actor;
+            int cause_pl = g->recently_state_changed_cause_player[wi];
+            int cause_card = g->recently_state_changed_cause_card[wi];
+            if (p_self_only && (cause_pl < 0 || cause_pl != self_pl)) {
+                if (rb_debug_enabled("RB_MOVE_DEBUG"))
+                    fprintf(stderr, "[STATE_CHANGE_COND] window=%d rejected: self_effect_only cause_pl=%d self_pl=%d\n",
+                            wi, cause_pl, self_pl);
+                continue;
             }
-            if (!cause_ok) continue;
+            if (p_has_cause_group) {
+                int src_ok = 0;
+                for (uint32_t k = 0; k < p_cause_gnv->arr_n && !src_ok; k++)
+                    if (p_cause_gnv->arr[k].tag == RB_TAG_STR && p_cause_gnv->arr[k].s &&
+                        cause_card >= 0 &&
+                        rb_card_matches_group_str(cause_card, p_cause_gnv->arr[k].s))
+                        src_ok = 1;
+                if (!src_ok) {
+                    if (rb_debug_enabled("RB_MOVE_DEBUG"))
+                        fprintf(stderr, "[STATE_CHANGE_COND] window=%d rejected: cause_group_names cause_card=%d\n",
+                                wi, cause_card);
+                    continue;
+                }
+            }
         }
         return 1;
     }
@@ -417,7 +422,12 @@ int eval_state_change(const RbCondCtx *ctx, const Condition *c, const char *from
                 for (int q = 0; q < RB_STAGE_SIZE; q++) if (P->stage[q] == cid) owned = 1;
                 for (int q = 0; q < P->energy.n; q++) if (P->energy.cards[q] == cid) owned = 1;
                 for (int q = 0; q < P->hand.n; q++) if (P->hand.cards[q] == cid) owned = 1;
-                if (!owned) continue;
+                if (!owned) {
+                    if (rb_debug_enabled("RB_MOVE_DEBUG"))
+                        fprintf(stderr, "[STATE_CHANGE_COND] row=%d cid=%d rejected: not in P%d stage/energy/hand\n",
+                                i, cid, pl);
+                    continue;
+                }
                 if (want_kind && *want_kind) {
                     int kind_ok;
                     if (!strcmp(want_kind, "energy_card")) kind_ok = rb_card_is_energy(cid);
@@ -425,13 +435,22 @@ int eval_state_change(const RbCondCtx *ctx, const Condition *c, const char *from
                         kind_ok = !rb_card_is_live(cid) && !rb_card_is_energy(cid);
                     else if (!strcmp(want_kind, "live_card")) kind_ok = rb_card_is_live(cid);
                     else kind_ok = 1;
-                    if (!kind_ok) continue;
+                    if (!kind_ok) {
+                        if (rb_debug_enabled("RB_MOVE_DEBUG"))
+                            fprintf(stderr, "[STATE_CHANGE_COND] row=%d cid=%d rejected: kind '%s'\n",
+                                    i, cid, want_kind);
+                        continue;
+                    }
                 }
                 /* state.rs:746-754 -- the cause must be the watcher's own card.
                    An unknown owner ("") does NOT satisfy the requirement. */
                 if (cause_scoped) {
-                    if (self_only && (src < 0 || rb_owner_of_card(g, src) != self_pl))
+                    if (self_only && (src < 0 || rb_owner_of_card(g, src) != self_pl)) {
+                        if (rb_debug_enabled("RB_MOVE_DEBUG"))
+                            fprintf(stderr, "[STATE_CHANGE_COND] row=%d src=%d rejected: self_only src_owner=%d self_pl=%d\n",
+                                    i, src, src < 0 ? -1 : rb_owner_of_card(g, src), self_pl);
                         continue;
+                    }
                     /* state.rs:774-787 -- cost_limit applies to EACH transitioned
                        participant before it is accepted (the window scan's own
                        gate; the temporal-only legacy path below stays as it was). */

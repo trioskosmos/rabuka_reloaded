@@ -2898,6 +2898,13 @@ typedef struct GameState {
        'r'), same encoding as turn_state_changes[r][2]/[3]. */
     signed char recently_state_changed_from[RB_MAX_RECENTLY_MOVED];
     signed char recently_state_changed_to[RB_MAX_RECENTLY_MOVED];
+    /* Rust's recently_state_changed window is (cid, from, to, cause_pid,
+       cause_card) (state_changes.rs:160-199). The cause pair rides on each
+       entry so `self_effect_only` and `cause_group_names` read the recorded
+       cause directly instead of inferring a player from the cause card's
+       current zone (a standalone activating_card has no zone at all). */
+    signed char recently_state_changed_cause_player[RB_MAX_RECENTLY_MOVED];
+    int      recently_state_changed_cause_card[RB_MAX_RECENTLY_MOVED];
     RbBatchMovement batch_movements[16];
     int n_batch_movements;
     RbPositionChangeEvent position_change_events[16];

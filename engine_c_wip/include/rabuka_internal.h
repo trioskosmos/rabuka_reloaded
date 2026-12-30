@@ -808,6 +808,10 @@ void rb_gsc_set_recently_moved_cards(GameState *g, const int *cards, int n);
    Mirrors GameState::set_orientation (core/game_state/state_changes.rs:113-149);
    use it instead of rb_mods_set_orientation anywhere Rust would record. */
 void rb_set_orientation(GameState *g, int card_id, const char *to);
+/* Cause player seat (0/1, -1 unknown) recorded with a state change:
+   activating_card's owner, else current queue entry's player_id
+   (state_changes.rs:160-181). Written into each recently_state_changed entry. */
+int  rb_state_change_cause_player(const GameState *g);
 void rb_gsc_push_revealed_card(GameState *g, int card_id);
 const char *rb_gsc_player_prefix_id(const GameState *g);
 

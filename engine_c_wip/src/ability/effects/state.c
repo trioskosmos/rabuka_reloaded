@@ -851,6 +851,9 @@ candidates_ready:
                    transitions (first char, same encoding as turn_state_changes). */
                 g->recently_state_changed_from[wi] = from_str[0];
                 g->recently_state_changed_to[wi] = to_str[0];
+                g->recently_state_changed_cause_player[wi] =
+                    (signed char)rb_state_change_cause_player(g);
+                g->recently_state_changed_cause_card[wi] = g->activating_card;
             }
             /* Bound FIRST, then write. Rust's turn_state_changes is an unbounded
                Vec (mod.rs:276) pushed unconditionally at change_state.rs:742, so
@@ -1139,6 +1142,9 @@ void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect 
             g->recently_state_changed[wi] = cid;
             g->recently_state_changed_from[wi] = is_active ? 'w' : 'a';
             g->recently_state_changed_to[wi] = is_active ? 'a' : 'w';
+            g->recently_state_changed_cause_player[wi] =
+                (signed char)rb_state_change_cause_player(g);
+            g->recently_state_changed_cause_card[wi] = g->activating_card;
         }
         if(g->n_turn_state_changes < 64) {
             int row = g->n_turn_state_changes++;
