@@ -158,10 +158,19 @@ Trace buckets:
   `test_ability_index_for_trigger`) plus `rb_ability_flags` onto borrowed
   views. Gate 60/0, regen-check PASS, both soaks PASS, parity 5,571 / 170
   with all metric totals identical to `report_probe_rm`.
+- **Shallow arena roots (2026-12-30, `69b3aa9c`, `e0cfe840`):**
+  `RbEffectArena` now carries a per-root ownership class (deep / node / extras).
+  The inline activation wrapper, its adjusted-cost node, and five read-only
+  deferred/target-selection continuations in `state.c`, `misc.c`, `move.c` are
+  shallow arena roots rather than recursive deep clones of immutable ability
+  trees. `rb_effect_arena_borrow` parks a single node for read-only
+  continuations; `rb_effect_arena_free` frees deep roots recursively and shallow
+  roots without touching borrowed children/strings. Parity and all metric
+  totals unchanged.
 - Remaining:
-  - `effect_arena` still deep-clones per parked continuation / override; convert
-    read-only continuations to borrowed views and keep copies only at the few
-    genuine mutation sites (compound/custom/look/move/state/misc).
+  - `effect_arena` still deep-clones at genuinely mutating sites (compound
+    step copies, custom routed effects, look/move card-type overrides, repeat
+    actions); split mega-files; consolidate ungated stderr prints.
   - Split mega-files (game_state_abilities.c ~4.7k, move.c ~4.7k, misc.c ~3.6k,
     cost.c ~3.5k, condition.c ~3.5k, util.c ~3.3k, live.c ~3.3k, vm.c ~3.3k).
   - Remove TEMPORARY PROBE instrumentation from `src/ability/vm.c` (decode hot
