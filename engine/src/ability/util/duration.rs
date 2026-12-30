@@ -50,7 +50,6 @@ pub fn push_temporary_effect(
                     created_phase: game_state.current_phase,
                     target_player_id: target_player_id.to_string(),
                     description: description.to_string(),
-                    creation_order: 0,
                     effect_data,
                 });
         }

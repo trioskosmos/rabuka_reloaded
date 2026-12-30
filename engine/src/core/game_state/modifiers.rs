@@ -2844,7 +2844,6 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
             created_phase: self.current_phase,
             target_player_id: String::new(),
             description: format!("Heart override: card {} = {:?} x{}", card_id, color, count),
-            creation_order: 0,
             effect_data: Some(crate::core::types::EffectData::HeartOverride {
                 card_id,
                 color: format!("{:?}", color),

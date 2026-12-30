@@ -629,7 +629,6 @@ pub struct TemporaryEffect {
     pub created_phase: Phase,
     pub target_player_id: String,
     pub description: String,
-    pub creation_order: u8,
     pub effect_data: Option<EffectData>,
 }
 
