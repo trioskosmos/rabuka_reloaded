@@ -594,6 +594,12 @@ def emit(families, canonical, stage_area_entries, stage_area_compat_entries,
     w("    return rb_effect_card_type_from_str(s) == ect;")
     w("}")
     w("")
+    w("/* rb_target_player_is: typed predicate over Rust's TargetPlayer spellings,")
+    w(" * replacing scattered strcmp against \"self\"/\"opponent\"/\"both\"/\"either\". */")
+    w("int rb_target_player_is(const char *s, int tp) {")
+    w("    return rb_target_player_from_str(s) == tp;")
+    w("}")
+    w("")
     w("#endif /* RB_WIRE_SCHEMA_GEN_H */")
     return "\n".join(out) + "\n"
 

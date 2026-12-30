@@ -135,9 +135,11 @@ static int gain_target(const GameState *g, int actor, const AbilityEffect *e) {
     if (g->n_selected_cards > 0) return g->selected_cards[0];
     const char *target = e ? e->target : NULL;
     int target_actor = actor;
-    if (target && (!strcmp(target, "opponent") || !strcmp(target, "other_player")))
+    if (rb_target_player_is(target, RB_TARGET_OPPONENT) ||
+        (target && !strcmp(target, "other_player")))
         target_actor = actor ^ 1;
-    if (!target || !strcmp(target, "self") || !strcmp(target, "activating_card")) {
+    if (!target || rb_target_player_is(target, RB_TARGET_SELF) ||
+        !strcmp(target, "activating_card")) {
         if (g->activating_card >= 0) return g->activating_card;
     }
     if (rb_resolver_resume_host(g) >= 0 && target_actor == actor)
@@ -187,7 +189,7 @@ void rb_gain_ability(GameState *g, int actor, AbilityEffect *e) {
 
     if (e->gained_effect) {
         int target_actor = actor;
-        if (e->target && !strcmp(e->target, "opponent")) target_actor = actor ^ 1;
+        if (e->target && rb_target_player_is(e->target, RB_TARGET_OPPONENT)) target_actor = actor ^ 1;
         int target = gain_target(g, target_actor, e);
         if (target < 0) return;
         const char *text = rbe_ability_gain_str(e);
@@ -230,7 +232,7 @@ void rb_gain_ability(GameState *g, int actor, AbilityEffect *e) {
     }
 
     int who = actor;
-    if (e->target && !strcmp(e->target, "opponent")) who = actor ^ 1;
+    if (e->target && rb_target_player_is(e->target, RB_TARGET_OPPONENT)) who = actor ^ 1;
     RbPlayer *P = &g->p[who];
     int target = -1;
     for (int q = 0; q < RB_STAGE_SIZE; q++) {

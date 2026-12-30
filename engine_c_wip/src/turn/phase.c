@@ -224,7 +224,7 @@ static int has_constant_cannot_activate(const GameState *g, int card_id) {
             const char *tg = ab->effect->target;
             if (!tg) tg = rbe_target_str(ab->effect);
             if (rt && !strcmp(rt, "cannot_activate") &&
-                (!tg || !strcmp(tg, "self")))
+                (!tg || rb_target_player_is(tg, RB_TARGET_SELF)))
                 keep = 1;
         }
         if (keep) return 1;

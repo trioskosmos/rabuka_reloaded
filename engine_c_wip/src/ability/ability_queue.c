@@ -574,7 +574,7 @@ static int queue_route_targets_opponent(const RbQueueEntry *e) {
     /* queue.rs:333 `entry.spawn_context.target == "opponent"` — this trigger IS
        live in the C today, because misc.c's both_set_spawn_target
        (rb_misc_handle_both_targets) writes the same string into spawn_target. */
-    if (e->spawn_target[0] && strcmp(e->spawn_target, "opponent") == 0) return 1;
+    if (rb_target_player_is(e->spawn_target, RB_TARGET_OPPONENT)) return 1;
     /* queue.rs:340-342 the Raw-route trigger, previously unevaluable. */
     if (e->has_choice_route_raw &&
         strncmp(e->choice_route_raw, "position_change:opponent:", 23) == 0) return 1;
@@ -613,11 +613,11 @@ static int queue_route_targets_opponent(const RbQueueEntry *e) {
 static int choice_routes_to_opponent(const RbChoice *ch) {
     if (!ch) return 0;
     if (ch->kind == RB_CHOICE_SELECT_CARD)
-        return strcmp(rb_cstr(ch->target_player_id), "opponent") == 0;
+        return rb_target_player_is(rb_cstr(ch->target_player_id), RB_TARGET_OPPONENT);
     if (ch->kind == RB_CHOICE_SELECT_TARGET)
         return strcmp(rb_cstr(ch->target), "position|destination") == 0;
     if (ch->kind == RB_CHOICE_SELECT_POSITION)
-        return strcmp(rb_cstr(ch->target_player_id), "opponent") == 0;
+        return rb_target_player_is(rb_cstr(ch->target_player_id), RB_TARGET_OPPONENT);
     return 0;
 }
 
@@ -918,7 +918,7 @@ void rb_queue_pause_for_choice(GameState *g, const RbChoice *choice) {
                decide. */
             int is_opp;
             if (choice->picker && choice->picker[0])
-                is_opp = !strcmp(choice->picker, "opponent");
+                is_opp = rb_target_player_is(choice->picker, RB_TARGET_OPPONENT);
             else
                 is_opp = choice_routes_to_opponent(choice) &&
                          queue_route_targets_opponent(e);

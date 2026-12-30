@@ -221,10 +221,10 @@ int choice_pending_seat(const GameState *g, int fallback) {
 RbChoiceTargetKind choice_target_kind(const char *t)
 {
     if (!t || !*t) return RB_CTK_NONE;
-    if (!strcmp(t, "self")) return RB_CTK_SELF;
-    if (!strcmp(t, "opponent")) return RB_CTK_OPPONENT;
-    if (!strcmp(t, "both")) return RB_CTK_BOTH;
-    if (!strcmp(t, "either")) return RB_CTK_EITHER;
+    if (rb_target_player_is(t, RB_TARGET_SELF)) return RB_CTK_SELF;
+    if (rb_target_player_is(t, RB_TARGET_OPPONENT)) return RB_CTK_OPPONENT;
+    if (rb_target_player_is(t, RB_TARGET_BOTH)) return RB_CTK_BOTH;
+    if (rb_target_player_is(t, RB_TARGET_EITHER)) return RB_CTK_EITHER;
     if (!strcmp(t, "choice")) return RB_CTK_CHOICE;
     if (!strcmp(t, "choice_string")) return RB_CTK_CHOICE_STRING;
     if (!strcmp(t, "position|destination")) return RB_CTK_POSITION_DESTINATION;

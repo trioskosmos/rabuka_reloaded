@@ -1185,7 +1185,7 @@ static void rb_move_prompt_fill_filtered(GameState *g, int actor, const char *zo
      * produce them. resolve_from_stage supplies that list itself. */
     if (move_zone_is(zone, "stage")) return;
     int pl = actor;
-    if (e && e->target && !strcmp(e->target, "opponent")) pl = actor ^ 1;
+    if (e && rb_target_player_is(e->target, RB_TARGET_OPPONENT)) pl = actor ^ 1;
     if (pl < 0 || pl > 1) pl = 0;
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_ARRAY(int, cards, RB_MAX_ZONE);
@@ -1811,7 +1811,7 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
     /* mod.rs:1147 / 1183-1197 — resolve against the ability master (p1 unless
      * use_p2), and derive can_skip / pass_is_all from the SOURCE zone. */
     int pl = actor;
-    if (e && e->target && !strcmp(e->target, "opponent")) pl = actor ^ 1;
+    if (e && rb_target_player_is(e->target, RB_TARGET_OPPONENT)) pl = actor ^ 1;
     if (pl < 0 || pl > 1) pl = 0;
     RbPlayer *P = &g->p[pl];
     int is_discard = move_zone_is(zone_name, "discard");
@@ -2109,7 +2109,7 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
         return rb_move_resolve_from_recently_moved(g, 0, ctype, gn, out_ids, max);
     }
     int pl = actor;
-    if (e->target && !strcmp(e->target, "opponent")) pl ^= 1;
+    if (e->target && rb_target_player_is(e->target, RB_TARGET_OPPONENT)) pl ^= 1;
     if (rb_core_zone_is(source, RB_CORE_ZONE_LOOKED_AT))
         return rb_move_resolve_source_looked_at(g, actor, e, pl, count, out_ids, max);
     if (rb_core_zone_is(source, RB_CORE_ZONE_LOOKED_AT_REMAINING)) {
@@ -2346,7 +2346,8 @@ int rb_move_resolve_from_revealed_cards(GameState *g, int actor, AbilityEffect *
     int wanted_seat = -2;   /* unscoped */
     if (e->target && *e->target) {
         const char *tgt = e->target;
-        if (!strcmp(tgt, "self") || !strcmp(tgt, "opponent")) {
+        if (rb_target_player_is(tgt, RB_TARGET_SELF) ||
+            rb_target_player_is(tgt, RB_TARGET_OPPONENT)) {
             int resolved = rb_resolve_target_player(g, tgt);
             if (resolved < 0 || resolved > 1) return 0;
             wanted_seat = resolved;
@@ -3272,7 +3273,7 @@ static void rb_move_cards_core(GameState *g, int actor,
          rb_core_zone_is(source, RB_CORE_ZONE_DECK_BOTTOM)) &&
         (rb_core_zone_is(destination, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(destination, RB_CORE_ZONE_WAITROOM))) {
         int deck_pl = actor;
-        if (target && !strcmp(target, "opponent")) deck_pl = actor ^ 1;
+        if (rb_target_player_is(target, RB_TARGET_OPPONENT)) deck_pl = actor ^ 1;
         if (deck_pl >= 0 && deck_pl <= 1 && g->p[deck_pl].deck.n == 0)
             g->deck_emptied_by_effect = deck_pl + 1;
     }
@@ -3875,7 +3876,7 @@ void rb_move_execute_move_cards(GameState *g, int actor, AbilityEffect *e) {
     const char *source = rb_effect_source_str(e) ? rb_effect_source_str(e) : "hand";
     const char *destination = rb_effect_dest_str(e) ? rb_effect_dest_str(e) : "discard";
     int use_p2 = 0;
-    if (e->target && !strcmp(e->target, "opponent")) use_p2 = 1;
+    if (e->target && rb_target_player_is(e->target, RB_TARGET_OPPONENT)) use_p2 = 1;
 
     int out_ids[RB_MAX_ZONE];
     int n = rb_move_resolve_cards_from_source(g, actor, e, count, out_ids, RB_MAX_ZONE);
@@ -4613,14 +4614,14 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
         raw_count = rb_effect_count(g, actor, g->activating_card, e, g->last_draw_count);
     int place_count = raw_count < 0 ? RB_MAX_ZONE : raw_count;
 
-    if ((e->target && !strcmp(e->target, "both")) ||
+    if (rb_target_player_is(e->target, RB_TARGET_BOTH) ||
         (e->target && !strcmp(e->target, "deck") && rbe_multiple_targets_bool(e))) {
         rb_move_execute_move_cards_both(g, actor, e);
         return;
     }
 
     int pl = actor;
-    if (e->target && !strcmp(e->target, "opponent")) pl = actor ^ 1;
+    if (e->target && rb_target_player_is(e->target, RB_TARGET_OPPONENT)) pl = actor ^ 1;
     if (pl < 0 || pl > 1) pl = actor;
     int vacated_at_entry = g->baton_last_vacated_area[pl];
 

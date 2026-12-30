@@ -1277,9 +1277,9 @@ int rb_resolve_target_player(const GameState *g, const char *target) {
 RbPlayer *rb_resolve_target_player_mut(GameState *g, const char *target) {
     if (!g) return NULL;
     int master_p2 = (rb_master_seat(g) == 1);
-    if (target && !strcmp(target, "self"))
+    if (rb_target_player_is(target, RB_TARGET_SELF))
         return master_p2 ? &g->p[1] : &g->p[0];
-    if (target && !strcmp(target, "opponent"))
+    if (target && rb_target_player_is(target, RB_TARGET_OPPONENT))
         return master_p2 ? &g->p[0] : &g->p[1];
     return &g->p[0];
 }
@@ -2609,7 +2609,7 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                 if (dloc && rb_core_zone_is(dloc, RB_CORE_ZONE_DISCARD)) {
                     const char *ct = rb_cond_get_str(dc, "card_type");
                     const char *target = rb_cond_get_str(dc, "target");
-                    if ((ct && rb_effect_card_type_is(ct, RB_ECT_MEMBER_CARD)) || (target && !strcmp(target, "self"))) {
+                    if ((ct && rb_effect_card_type_is(ct, RB_ECT_MEMBER_CARD)) || rb_target_player_is(target, RB_TARGET_SELF)) {
                         int in_discard = 0;
                         for (int pl = 0; pl < 2; pl++) {
                             const RbPlayer *P = &g->p[pl];

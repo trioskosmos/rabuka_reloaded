@@ -470,7 +470,7 @@ void rb_effect_look_at(GameState *g, int actor, AbilityEffect *e)
 void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
     /* If we have a looked_at pool, the choice is from it; otherwise from hand */
     int who = actor;
-    if(e->target && !strcmp(e->target,"opponent")) who=actor^1;
+    if(e->target && rb_target_player_is(e->target, RB_TARGET_OPPONENT)) who=actor^1;
     LookPool *lp=&g->look_tx.pool[who];
     const char *zone = lp->n>0 ? "looked_at" : (rb_effect_source_str(e) ? rb_effect_source_str(e) : "hand");
     const char *ctype=NULL;
@@ -1660,7 +1660,7 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
                    the way mod.rs:378-383 decides it: opponent -> the other seat,
                    anything else -> the owner. Stored as a seat token because the
                    C getter (rb_get_pending_choice_player_id) reads seat ids. */
-                int seat = !strcmp(picker, "opponent") ? (actor ^ 1) : actor;
+                int seat = rb_target_player_is(picker, RB_TARGET_OPPONENT) ? (actor ^ 1) : actor;
                 { char pkbuf[16]; snprintf(pkbuf, sizeof pkbuf, "p%d", seat + 1);
                   rb_choice_set_str(&g->queue.pending.picker, pkbuf); }
                 if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
@@ -1826,7 +1826,7 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
 /* -- execute_select -- */
 void rb_effect_select(GameState *g, int actor, AbilityEffect *e) {
     int who = actor;
-    if (e->target && !strcmp(e->target, "opponent")) who = actor ^ 1;
+    if (rb_target_player_is(e->target, RB_TARGET_OPPONENT)) who = actor ^ 1;
     RbPlayer *P = &g->p[who];
     /* look.rs::handle_or_card_types -- the "choose live_card or member_card"
        gate of PL!-pb1-001-R. The C fields (g->look_tx.or_gate_issued /
@@ -2385,7 +2385,7 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
         } else {
             rb_execute_effect_ex(g, actor, look_action, g->activating_card);
             if (rb_has_pending_choice(g)) return;
-            who = look_action->target && !strcmp(look_action->target, "opponent")
+            who = rb_target_player_is(look_action->target, RB_TARGET_OPPONENT)
                       ? actor ^ 1
                       : actor;
         }

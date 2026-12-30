@@ -503,4 +503,10 @@ int rb_effect_card_type_is(const char *s, int ect) {
     return rb_effect_card_type_from_str(s) == ect;
 }
 
+/* rb_target_player_is: typed predicate over Rust's TargetPlayer spellings,
+ * replacing scattered strcmp against "self"/"opponent"/"both"/"either". */
+int rb_target_player_is(const char *s, int tp) {
+    return rb_target_player_from_str(s) == tp;
+}
+
 #endif /* RB_WIRE_SCHEMA_GEN_H */

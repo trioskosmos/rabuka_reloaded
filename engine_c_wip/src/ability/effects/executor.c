@@ -249,7 +249,7 @@ static int execute_misc(GameState *g, int actor, const AbilityEffect *effect, in
  *
  * NO DOUBLE APPLICATION. Both arms carry target "self"/"opponent", never
  * "both", and rb_misc_handle_both_targets keys on the LITERAL string "both"
- * (misc.c:1727, `!e->target || strcmp(e->target,"both")`), so re-entering it
+ * (misc.c:1727, `!e->target || rb_target_player_is(e->target, RB_TARGET_BOTH)`), so re-entering it
  * from an arm returns 0 and the split cannot recurse. Its own arms re-dispatch
  * through rb_executor_execute (misc.c:1685-1697, both_dispatch_arm), which is
  * this function again — hence the check must be, and is, keyed on "both" alone.
@@ -595,7 +595,7 @@ int rb_executor_execute(GameState *g, int actor, AbilityEffect *effect, int host
         const AbilityEffect *nested = effect->opponent_action;
         if (nested) {
             AbilityEffect routed = *nested;
-            if (!routed.target || !strcmp(routed.target, "self"))
+            if (!routed.target || rb_target_player_is(routed.target, RB_TARGET_SELF))
                 routed.target = (char *)"opponent";
             rb_execute_effect_ex(g, actor, &routed, host_cid);
         }

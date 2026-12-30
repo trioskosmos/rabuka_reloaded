@@ -147,7 +147,7 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
     const char *cs_ab = rbe_action_by_str(e);
     const char *cs_ct0 = e->card_type_field[0] ? e->card_type_field : NULL;
     if (!cs_ct0) cs_ct0 = rbe_card_type_str(e);
-    if (rb_resolver_both_activation_spent(g) && !strcmp(target, "opponent")
+    if (rb_resolver_both_activation_spent(g) && rb_target_player_is(target, RB_TARGET_OPPONENT)
         && !strcmp(state_change, "active")
         && cs_ct0 && rb_effect_card_type_is(cs_ct0, RB_ECT_MEMBER_CARD)) {
         RB_DEBUG_LOG("DEBUG [EXEC_CHANGE_STATE] both-activation budget already spent by self half; opponent half skipped\n");
@@ -168,7 +168,7 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
 
     /* group_names is trigger-level metadata when targeting opponent */
     const char *group_filter = grp;
-    if(target && !strcmp(target,"opponent")) group_filter = NULL;
+    if(target && rb_target_player_is(target, RB_TARGET_OPPONENT)) group_filter = NULL;
 
     int cost_limit = -1;
     if (rbe_cost_limit_has(e)) cost_limit = rbe_cost_limit_int(e);
@@ -575,7 +575,7 @@ candidates_ready:
      * reaches this filter is live. */
     if(!strcmp(state_change,"wait")){
         const char *action_by = rbe_action_by_str(e);
-        if(action_by && !strcmp(action_by,"opponent")){
+        if(rb_target_player_is(action_by, RB_TARGET_OPPONENT)){
             int controller = s_ability_controller_pl(g);
             int keep = 0;
             for(int i=0;i<nc;i++)
@@ -611,7 +611,7 @@ candidates_ready:
     /* state.rs:477-486 — a single-target effect on "this member" (not the
        opponent) auto-selects the activating card instead of prompting. */
     int is_self_target = (count == 1
-        && strcmp(target, "opponent") != 0
+        && !rb_target_player_is(target, RB_TARGET_OPPONENT)
         && card_type_filter && rb_effect_card_type_is(card_type_filter, RB_ECT_MEMBER_CARD)
         && g->activating_card >= 0);
     if(is_self_target){
@@ -628,7 +628,7 @@ candidates_ready:
         /* change_state.rs:764-774 -- mark the self half's skippable prompt so
            the answer handler can spend the budget on a pick (and skip the
            opponent half) or leave it free on a skip. */
-        if (cs_ab && !strcmp(cs_ab, "self") && !strcmp(state_change, "active")
+        if (cs_ab && rb_target_player_is(cs_ab, RB_TARGET_SELF) && !strcmp(state_change, "active")
             && card_type_filter && rb_effect_card_type_is(card_type_filter, RB_ECT_MEMBER_CARD))
             rb_resolver_set_both_activation_pending_self(g, 1);
         int pick = count > 0 ? count : 1;
@@ -670,7 +670,7 @@ candidates_ready:
            fields the pause would have written. (parity_target_player e6:
            [PAUSE_SEAT] showed choice_tpid='' spawn='' and the prompt was
            stamped to the activator.) */
-        if (!strcmp(target, "opponent") &&
+        if (rb_target_player_is(target, RB_TARGET_OPPONENT) &&
             g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
             RbQueueEntry *ent = &g->queue.entries[g->queue.cur];
             snprintf(ent->spawn_target, sizeof ent->spawn_target, "opponent");
@@ -790,7 +790,7 @@ candidates_ready:
 
     /* change_state.rs:408-416 -- immediate self-half application spends the
        combined activation budget. */
-    if (cs_ab && !strcmp(cs_ab, "self") && !strcmp(state_change, "active")
+    if (cs_ab && rb_target_player_is(cs_ab, RB_TARGET_SELF) && !strcmp(state_change, "active")
         && card_type_filter && rb_effect_card_type_is(card_type_filter, RB_ECT_MEMBER_CARD)
         && nchange > 0)
         rb_resolver_set_both_activation_spent(g, 1);
@@ -942,7 +942,7 @@ void rb_effect_energy_placement(GameState *g, int actor, AbilityEffect *e){
     if(!st)
         { const char *rb_xv = rbe_state_str(e); if (rb_xv) { st=rb_xv; } }
     int who = actor;
-    if(e->target && (!strcmp(e->target,"opponent")||rb_seat_from_label(e->target)==1)) who = actor ^ 1;
+    if(rb_target_player_is(e->target, RB_TARGET_OPPONENT)||rb_seat_from_label(e->target)==1) who = actor ^ 1;
     RbPlayer *P = &g->p[who];
     int n = e->count > 0 ? e->count : 1;
     int active = (st && (!strcmp(st,"active") || !strcmp(st,"アクティブ")));
@@ -1725,7 +1725,8 @@ void rb_effect_activation_cost(GameState *g, int actor, AbilityEffect *e, int ho
     const char *target = e->target ? e->target : "self";
     char note[64];
     note[0] = '\0';
-    if(!strcmp(target,"self") || !strcmp(target,"opponent")){
+    if(rb_target_player_is(target, RB_TARGET_SELF) ||
+       rb_target_player_is(target, RB_TARGET_OPPONENT)){
         snprintf(note, sizeof note, "activation_cost_%s_%d", op, value);
         rb_prohibition_effect_add(g, note);
         s_push_revert(g, g->activating_card >= 0 ? g->activating_card : host_cid,
@@ -2042,7 +2043,7 @@ void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_c
        stage member with a group/character filter, neither self_target nor
        per_unit -- gated on a populated selection so a bare `add` with a
        lingering selection is left alone. */
-    if(e->target && !strcmp(e->target,"self") &&
+    if(e->target && rb_target_player_is(e->target, RB_TARGET_SELF) &&
        !(e->self_target_field[0] && !strcmp(e->self_target_field,"true")) &&
        strcmp(op, "set_from_reference") &&
        !per_unit && (grp || chars) && g->n_selected_cards > 0){
@@ -2072,7 +2073,7 @@ void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_c
            stage member, including the reference itself (kokoro
            below-threshold: C emitted `M cost 10521 -1` on the chosen member
            and left the holder at its printed cost). */
-        if(e->target && !strcmp(e->target, "self") && g->activating_card >= 0){
+        if(e->target && rb_target_player_is(e->target, RB_TARGET_SELF) && g->activating_card >= 0){
             int k = 0;
             for(int i=0;i<n;i++) if(ids[i] == g->activating_card) ids[k++] = ids[i];
             n = k;
@@ -2267,9 +2268,9 @@ static void rb_pos_change_for_player(GameState *g, int who, AbilityEffect *e, in
 void rb_effect_position_change(GameState *g, int actor, AbilityEffect *e, int host_cid){
     const char *t = (e->target && *e->target) ? e->target : "self";
     g->position_change_occurred_this_turn = 1;
-    if(!strcmp(t,"both") || !strcmp(t,"self"))
+    if(rb_target_player_is(t, RB_TARGET_BOTH) || rb_target_player_is(t, RB_TARGET_SELF))
         rb_pos_change_for_player(g, actor, e, host_cid);
-    if(!strcmp(t,"both") || !strcmp(t,"opponent"))
+    if(rb_target_player_is(t, RB_TARGET_BOTH) || rb_target_player_is(t, RB_TARGET_OPPONENT))
         rb_pos_change_for_player(g, actor ^ 1, e, host_cid);
 }
 
@@ -2377,13 +2378,13 @@ void rb_effect_rotation(GameState *g, int actor, AbilityEffect *e){
        carries action="rotation" (0 of 985), so the old behaviour was never
        observed in a suite; it is fixed because the two-sided form is what
        position.rs:1130 asserts. */
-    if(!strcmp(t, "both")){
+    if(rb_target_player_is(t, RB_TARGET_BOTH)){
         rb_effect_rotation_one(g, actor);
         rb_effect_rotation_one(g, actor ^ 1);
         rb_recalc_constants(g);
         return;
     }
-    int who = (!strcmp(t, "opponent")) ? (actor ^ 1) : actor;
+    int who = rb_target_player_is(t, RB_TARGET_OPPONENT) ? (actor ^ 1) : actor;
     rb_effect_rotation_one(g, who);
     rb_recalc_constants(g);
 }
@@ -2427,7 +2428,7 @@ void rb_effect_rotation(GameState *g, int actor, AbilityEffect *e){
    ═══════════════════════════════════════════════════════════════════════════ */
 
 static int s_who(const char *target, int actor){
-    if(target && (!strcmp(target,"opponent")||rb_seat_from_label(target)==1)) return actor ^ 1;
+    if(target && (rb_target_player_is(target, RB_TARGET_OPPONENT)||rb_seat_from_label(target)==1)) return actor ^ 1;
     return actor;
 }
 

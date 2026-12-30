@@ -158,8 +158,9 @@ static int draw_place_in_zone(RbPlayer *player, int card, const char *destinatio
 }
 static int draw_target_player(const AbilityEffect *e, int actor) {
     if (e && e->target) {
-        if (!strcmp(e->target, "opponent")) return actor ^ 1;
-        if (!strcmp(e->target, "both") || !strcmp(e->target, "either")) return actor;
+        if (rb_target_player_is(e->target, RB_TARGET_OPPONENT)) return actor ^ 1;
+        if (rb_target_player_is(e->target, RB_TARGET_BOTH) ||
+            rb_target_player_is(e->target, RB_TARGET_EITHER)) return actor;
     }
     return actor;
 }
@@ -501,7 +502,7 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
        argument — i.e. BEFORE the per_unit multiplier, the self_target gate and
        the any_number gate are considered — records step_state.last_draw_count
        = count and returns. Reproduce that order and that count. */
-    if (e->target && !strcmp(e->target, "both")) {
+    if (e->target && rb_target_player_is(e->target, RB_TARGET_BOTH)) {
         rb_draw_cards_for_player(g, &g->p[0], 0, (uint8_t)final_count, source, destination,
                                  card_type, is_any_number, NULL, NULL, -1);
         rb_draw_cards_for_player(g, &g->p[1], 1, (uint8_t)final_count, source, destination,
@@ -538,7 +539,7 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
         rb_resolver_set_resume_eff(g, e);
         int tgt = draw_effect_target_player(e, actor);
         g->queue.pending.draw_count = final_count;
-        g->queue.pending.draw_target = (e->target && !strcmp(e->target, "both")) ? 2 : tgt;
+        g->queue.pending.draw_target = (e->target && rb_target_player_is(e->target, RB_TARGET_BOTH)) ? 2 : tgt;
         rb_choice_set_str(&g->queue.pending.draw_source, source ? source : "deck_top");
         rb_choice_set_str(&g->queue.pending.draw_dest, destination ? destination : "hand");
         rb_choice_set_str(&g->queue.pending.draw_ctype, card_type ? card_type : "");
@@ -1078,7 +1079,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
     int ab_by_opp = 0;
     {
         const char *ab_by = rb_effect_action_by_any(e);
-        ab_by_opp = (ab_by && !strcmp(ab_by, "opponent"));
+        ab_by_opp = (rb_target_player_is(ab_by, RB_TARGET_OPPONENT));
     }
     rb_emit_choice(g, ab_by_opp ? (actor ^ 1) : actor,
                    RB_CHOICE_SELECT_CARD, source, ctype, cnt,
@@ -1366,7 +1367,7 @@ void rb_effect_draw_until_count(GameState *g, int actor, AbilityEffect *e) {
     /* draw.rs:616-627 delegates to execute_draw with a DEFAULT effect, so the
        source is hard-wired to Deck (not effect.source) and there is no card
        filter / distinct / any_number / self_target / per_unit. */
-    if (!strcmp(target, "both")) {
+    if (rb_target_player_is(target, RB_TARGET_BOTH)) {
         /* draw.rs:370-386 — the same count is drawn for EACH player, and
            last_draw_count is set to the count ONCE (not summed). The deficit
            itself was measured on resolve_target_player_mut("both"), which Rust

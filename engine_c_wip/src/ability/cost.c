@@ -978,8 +978,8 @@ static int cost_resolve_player_seat(const GameState *g, const char *target,
     if (activating_card >= 0) {
         int seat = rb_owner_of_card(g, activating_card);
         if (seat >= 0) {
-            if (!strcmp(target, "self")) return seat;
-            if (!strcmp(target, "opponent")) return seat ^ 1;
+            if (rb_target_player_is(target, RB_TARGET_SELF)) return seat;
+            if (rb_target_player_is(target, RB_TARGET_OPPONENT)) return seat ^ 1;
         }
     }
     int tp = rb_resolve_target_player(g, target);
@@ -1486,7 +1486,8 @@ static int check_zone_cost_availability(GameState *g, int actor,
            unresolvable self/opponent scopes to nobody (fail closed). */
         int wanted_seat = -2;   /* unscoped */
         if (target && *target) {
-            if (!strcmp(target, "self") || !strcmp(target, "opponent")) {
+            if (rb_target_player_is(target, RB_TARGET_SELF) ||
+                rb_target_player_is(target, RB_TARGET_OPPONENT)) {
                 int resolved = rb_resolve_target_player(g, target);
                 if (resolved < 0 || resolved > 1) return 0;
                 wanted_seat = resolved;

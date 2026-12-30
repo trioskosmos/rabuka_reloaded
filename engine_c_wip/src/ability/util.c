@@ -964,8 +964,8 @@ const char *rb_constant_per_unit_zone(const AbilityEffect *e) {
 int rb_target_player_index(const char *target, const char *master) {
     if (!target) return -1;
     int master_p2 = rb_seat_from_label(master) == 1;
-    if (!strcmp(target, "self"))     return master_p2 ? 1 : 0;
-    if (!strcmp(target, "opponent")) return master_p2 ? 0 : 1;
+    if (rb_target_player_is(target, RB_TARGET_SELF))     return master_p2 ? 1 : 0;
+    if (rb_target_player_is(target, RB_TARGET_OPPONENT)) return master_p2 ? 0 : 1;
     return rb_seat_from_label(target);
 }
 
@@ -1085,8 +1085,8 @@ int rb_mandatory_multi_select_shortfall(const GameState *g,
         int seat = (activating_card >= 0) ? rb_owner_of_card(g, activating_card) : -1;
         int pl = -1;
         if (seat >= 0 && target &&
-            (!strcmp(target, "self") || !strcmp(target, "opponent"))) {
-            pl = !strcmp(target, "self") ? seat : (1 - seat);
+            (rb_target_player_is(target, RB_TARGET_SELF) || rb_target_player_is(target, RB_TARGET_OPPONENT))) {
+            pl = rb_target_player_is(target, RB_TARGET_SELF) ? seat : (1 - seat);
         } else {
             pl = rb_resolve_target_player(g, target ? target : "self");
         }

@@ -104,7 +104,7 @@ static int resource_kind(const char *s){
    Rule 3.1.2.4.1: an effect that names no player is executed by its master --
    the `actor` default below; "opponent" is the only explicit alternative. */
 static int misc_target_player(int actor, const AbilityEffect *e){
-    if(e && e->target && !strcmp(e->target,"opponent")) return actor ^ 1;
+    if(e && e->target && rb_target_player_is(e->target, RB_TARGET_OPPONENT)) return actor ^ 1;
     return actor;
 }
 
@@ -1318,7 +1318,7 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
     const char *ctype = e->card_type_field[0] ? e->card_type_field : NULL;
     int tc = rbe_target_count_atoi(e,-1);
     int distinct = e->distinct_flag || rbe_distinct_bool(e);
-    int player_target = e->target && (!strcmp(e->target,"self")||!strcmp(e->target,"opponent"));
+    int player_target = e->target && (rb_target_player_is(e->target, RB_TARGET_SELF)||rb_target_player_is(e->target, RB_TARGET_OPPONENT));
     int is_member_ct = ctype && rb_effect_card_type_is(ctype, RB_ECT_MEMBER_CARD);
     int is_all = rbe_all_bool(e)
               || (!rb_effect_source_str(e) && is_member_ct && player_target && !is_self_target
@@ -1525,8 +1525,8 @@ static int h_discard_until_count(GameState *g, int actor, const AbilityEffect *e
        eight untouched. */
     int master = both_master(g, actor);
     int who;
-    if (!strcmp(tgt,"opponent")) who = master ^ 1;
-    else if (!strcmp(tgt,"self")) who = master;
+    if (rb_target_player_is(tgt, RB_TARGET_OPPONENT)) who = master ^ 1;
+    else if (rb_target_player_is(tgt, RB_TARGET_SELF)) who = master;
     else who = actor;
     RbPlayer *P=&g->p[who];
     int cur = P->hand.n;
@@ -1660,7 +1660,7 @@ static int h_restriction(GameState *g, int actor, const AbilityEffect *e){
                               || !strcmp(rtype,"cannot_activate"));
     if(is_cannot_active){
         int tgt = actor;
-        if(e->target && !strcmp(e->target,"opponent")) tgt = actor^1;
+        if(e->target && rb_target_player_is(e->target, RB_TARGET_OPPONENT)) tgt = actor^1;
         if(delayed){
             /* Q280: prefer the cards THIS ability just changed state over, which
              * takes precedence over the generic recently-moved fallback because
@@ -1978,7 +1978,7 @@ static int h_choose_target_player(GameState *g, int actor, const AbilityEffect *
 static int h_play_baton_touch(GameState *g, int actor, const AbilityEffect *e){
     int count = e->count>=1 ? e->count : 1;
     int who = actor;
-    if(e->target && (!strcmp(e->target,"opponent")||rb_seat_from_label(e->target)==1)) who=actor^1;
+    if(e->target && (rb_target_player_is(e->target, RB_TARGET_OPPONENT)||rb_seat_from_label(e->target)==1)) who=actor^1;
 
     int bt_count = (who==0) ? g->baton_touch_count_p1 : g->baton_touch_count_p2;
     if(bt_count > 0) return 1;
@@ -2092,7 +2092,7 @@ static int h_place_energy_under_member_impl(GameState *g, int actor,
     const char *source = rb_effect_source_str(e);
     const char *dest   = rb_effect_dest_str(e);
     int who = actor;
-    if(e->target && !strcmp(e->target,"opponent")) who = actor^1;
+    if(e->target && rb_target_player_is(e->target, RB_TARGET_OPPONENT)) who = actor^1;
     RbPlayer *P=&g->p[who];
 
     /* wants_wait_energy_to_zone: source under_member + destination energy.
@@ -2349,7 +2349,7 @@ static int position_destination_prompt(GameState *g, int actor, const AbilityEff
 /* Rule 11.11: position change moves a member to another area; 11.11.2: if the
    destination already holds a member, the two exchange areas. */
 static int h_execute_position_change(GameState *g, int actor, const AbilityEffect *e){
-    int target_is_both = e->target && !strcmp(e->target,"both");
+    int target_is_both = rb_target_player_is(e->target, RB_TARGET_BOTH);
     const char *trigger_type  = rbe_trigger_type_str(e);
     const char *target        = e->target ? e->target : "self";
     const char *target_member = rbe_target_member_str(e);
@@ -2425,7 +2425,8 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
            queue.rs:341 / abilities.rs:2159 match to route the prompt's seat.
            Collapsing the C onto the entry's route is a choice.c change, reported
            as a cross-file request rather than made here. */
-        if(rb_core_zone_is(dest, RB_CORE_ZONE_FRONT) && !strcmp(target,"opponent")){
+        if(rb_core_zone_is(dest, RB_CORE_ZONE_FRONT) &&
+           rb_target_player_is(target, RB_TARGET_OPPONENT)){
             /* position.rs:270-272 -- the source list is built FIRST and an
                empty one returns Ok(()) with NO choice. The front source list is
                the target stage's occupied areas, so an empty opponent stage
@@ -2509,7 +2510,7 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
                    it the seat was lost and the swap ran on the resolver's own
                    stage. */
                 enc[nv] = has_explicit_target ? i
-                        : i + ((pkey && !strcmp(pkey, "opponent")) ? RB_STAGE_SIZE : 0);
+                        : i + (rb_target_player_is(pkey, RB_TARGET_OPPONENT) ? RB_STAGE_SIZE : 0);
                 nv++;
             }
         }
@@ -2833,7 +2834,7 @@ static int h_choice(GameState *g, int actor, const AbilityEffect *e){
             base_seat = pid[1] - '1';
     }
     int who = base_seat;
-    if(choice_maker && !strcmp(choice_maker,"opponent")) who = base_seat^1;
+    if(rb_target_player_is(choice_maker, RB_TARGET_OPPONENT)) who = base_seat^1;
 
     if(g->queue.has_pending) return 1;
 
@@ -2911,7 +2912,7 @@ static int h_choice(GameState *g, int actor, const AbilityEffect *e){
             RbQueueEntry *ent = &g->queue.entries[cur];
             const char *master = ent->player_id[0] ? ent->player_id
                                                    : (actor == 0 ? "p1" : "p2");
-            const char *seat = (choice_maker && !strcmp(choice_maker, "opponent"))
+            const char *seat = rb_target_player_is(choice_maker, RB_TARGET_OPPONENT)
                              ? ((master[0] == 'p' && master[1] == '1') ? "p2" : "p1")
                              : master;
             snprintf(ent->choice_player_id, sizeof(ent->choice_player_id), "%s", seat);
@@ -2969,7 +2970,7 @@ int rb_effect_pay_cost_all_discard(GameState *g, int actor, const AbilityEffect 
      * table (and the same table entry, misc.c:2301, that routes the named
      * effect here). `e &&` costs one compare and reproduces Rust's
      * `unwrap_or("self")` exactly: with no cost the actor's own hand goes. */
-    if(e && e->target && (!strcmp(e->target,"opponent")||rb_seat_from_label(e->target)==1))
+    if(e && e->target && (rb_target_player_is(e->target, RB_TARGET_OPPONENT)||rb_seat_from_label(e->target)==1))
         who = actor^1;
     /* handlers.rs:1691-1694 --
      *     let source = cost.as_ref().and_then(|c| c.source_str()).unwrap_or("hand");
@@ -3018,7 +3019,7 @@ int rb_effect_pay_cost_all_discard(GameState *g, int actor, const AbilityEffect 
 void rb_effect_gain_surplus_heart(GameState *g, int actor, const AbilityEffect *e){
     if(!g||!e) return;
     int pl = actor;
-    if(e->target && (!strcmp(e->target,"opponent")||rb_seat_from_label(e->target)==1))
+    if(e->target && (rb_target_player_is(e->target, RB_TARGET_OPPONENT)||rb_seat_from_label(e->target)==1))
         pl = actor^1;
     const char *sign = rbe_sign_str(e);
     int is_all = rbe_all_bool(e);
@@ -3029,8 +3030,8 @@ void rb_effect_gain_surplus_heart(GameState *g, int actor, const AbilityEffect *
         const char *ctype = e->card_type_field[0] ? e->card_type_field : NULL;
         int is_member = ctype && rb_effect_card_type_is(ctype, RB_ECT_MEMBER_CARD);
         int tc = rbe_target_count_atoi(e,-1);
-        int target_is_self = !e->target || !strcmp(e->target,"self");
-        if(is_member && (target_is_self||!strcmp(e->target?e->target:"","opponent")) && tc<0)
+        int target_is_self = !e->target || rb_target_player_is(e->target, RB_TARGET_SELF);
+        if(is_member && (target_is_self||rb_target_player_is(e->target, RB_TARGET_OPPONENT)) && tc<0)
             is_all=1;
     }
     int surplus = (pl==0) ? g->self_live_surplus_count
@@ -3315,8 +3316,8 @@ int rb_position_change_with_destination(GameState *g, int actor,
                                          const char *destination, int host_cid){
     if(!destination || rb_core_zone_is(destination, RB_CORE_ZONE_SAME_AREA)) return 1;
     int tgt = actor;
-    if(e->target && !strcmp(e->target,"opponent")) tgt=actor;
-    else if(e->target && !strcmp(e->target,"both"))  tgt=actor;
+    if(e->target && rb_target_player_is(e->target, RB_TARGET_OPPONENT)) tgt=actor;
+    else if(rb_target_player_is(e->target, RB_TARGET_BOTH))  tgt=actor;
     RbPlayer *P=&g->p[tgt];
 
     /* exclude_position check */
@@ -3586,7 +3587,7 @@ static int both_dispatch_arm(GameState *g, int master, AbilityEffect *arm){
    are non-recursive, the master comes from the queue ENTRY's player_id, and a
    self arm that opens a choice parks the opponent arm instead of running it. */
 int rb_misc_handle_both_targets(GameState *g, int actor, const AbilityEffect *e){
-    if(!g || !e || !e->target || strcmp(e->target,"both")) return 0;
+    if(!g || !e || !rb_target_player_is(e->target, RB_TARGET_BOTH)) return 0;
     if(rb_effect_action_str(e) && rb_effect_action_type(e) == RB_ACTION_POSITION_CHANGE) return 0;
     if(is_multi_target_move_cards_to_deck(e) ||
        is_multi_target_move_cards_to_deck(e->primary_effect)) return 0;

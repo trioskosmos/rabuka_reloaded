@@ -1168,7 +1168,7 @@ static int constant_gain_per_unit_units(const GameState *g, int pl, int host_cid
        read is permanently NULL and 「相手のステージにいる…につき」 counted the
        host's own side. modifiers.rs:1038-1059 takes effect.target_any(). */
     const char *tgt = e->target ? e->target : rbe_target_str(e);
-    if (tgt && !strcmp(tgt, "opponent")) units_pl = 1 - pl;
+    if (rb_target_player_is(tgt, RB_TARGET_OPPONENT)) units_pl = 1 - pl;
     return rb_constant_per_unit_units(e, g, units_pl, host_cid);
 }
 
@@ -1181,7 +1181,7 @@ static int constant_gain_targets(const GameState *g, int pl, const AbilityEffect
 {
     const char *grp = rbe_group_names_str(e);
     int seat = pl;
-    if (e->target && !strcmp(e->target, "opponent")) seat = pl ^ 1;
+    if (rb_target_player_is(e->target, RB_TARGET_OPPONENT)) seat = pl ^ 1;
     int n = 0;
     for (int s = 0; s < RB_STAGE_SIZE; s++) {
         int cid = g->p[seat].stage[s];
@@ -1432,7 +1432,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                     rb_effect_filter_subset(e, &f);
                     int seats[2];
                     int n_seats = 0;
-                    if (e->target && !strcmp(e->target, "both")) {
+                    if (e->target && rb_target_player_is(e->target, RB_TARGET_BOTH)) {
                         seats[0] = pl; seats[1] = 1 - pl; n_seats = 2;
                     } else {
                         seats[0] = tgt_pl; n_seats = 1;
@@ -1533,7 +1533,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                     rb_effect_filter_subset(e, &f);
                     int seats[2];
                     int n_seats = 0;
-                    if (e->target && !strcmp(e->target, "both")) {
+                    if (e->target && rb_target_player_is(e->target, RB_TARGET_BOTH)) {
                         seats[0] = pl; seats[1] = 1 - pl; n_seats = 2;
                     } else {
                         seats[0] = tgt_pl; n_seats = 1;
@@ -1613,7 +1613,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
         const char *etgt = rbe_target_str(e);
         if (!etgt) etgt = e->target;
         int t_pl = pl;
-        if (etgt && (!strcmp(etgt, "opponent") || !strcmp(etgt, "相手"))) t_pl = 1 - pl;
+        if (etgt && (rb_target_player_is(etgt, RB_TARGET_OPPONENT) || !strcmp(etgt, "相手"))) t_pl = 1 - pl;
 
         /* required_hearts.rs:34-35 / modifiers.rs:1212-1213 --
              operation   = operation_any().unwrap_or("decrease" | "increase")

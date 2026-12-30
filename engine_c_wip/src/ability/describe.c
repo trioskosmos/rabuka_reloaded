@@ -887,7 +887,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
                 dbuf_putc(&count_str, ' ');
                 dbuf_puts(&count_str, r);
             }
-            if (t && !strcmp(t, "opponent")) {
+            if (t && rb_target_player_is(t, RB_TARGET_OPPONENT)) {
                 dbuf_puts(b, "相手に");
                 dbuf_puts(b, count_str.s ? count_str.s : "");
                 dbuf_puts(b, "を与える");
@@ -900,7 +900,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
             }
         } else {
             d_maybe_plural(&count_str, c, r);
-            if (t && !strcmp(t, "opponent")) {
+            if (t && rb_target_player_is(t, RB_TARGET_OPPONENT)) {
                 dbuf_puts(b, "Give ");
                 dbuf_puts(b, count_str.s ? count_str.s : "");
                 dbuf_puts(b, " to opponent");
@@ -924,7 +924,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
         int cnt = c < 0 ? 1 : c;
         int cl = rbe_cost_limit_u8(e);
         if (ja) {
-            const char *who = (t && !strcmp(t, "opponent")) ? "相手の" : "";
+            const char *who = (t && rb_target_player_is(t, RB_TARGET_OPPONENT)) ? "相手の" : "";
             const char *loc = s ? d_zone_label(s, ja) : "";
             dbuf_puts(b, who);
             if (!loc || !*loc) {
@@ -968,7 +968,7 @@ static void d_effect_into(RbDescBuf *b, const AbilityEffect *e, int ja)
                 dbuf_puts(&tmp, d_zone_label(s, ja));
             }
             dbuf_putc(&tmp, ' ');
-            if (t && !strcmp(t, "opponent")) dbuf_puts(&tmp, "opponent ");
+            if (t && rb_target_player_is(t, RB_TARGET_OPPONENT)) dbuf_puts(&tmp, "opponent ");
             if (cl >= 0) {
                 dbuf_puts(&tmp, " (cost ≤ ");
                 dbuf_puti(&tmp, cl);
@@ -2451,7 +2451,7 @@ static const RbPlayer *d_cond_player(const struct GameState *g, int self_pl,
                                       const char *target) {
     int idx;
     if (!target) target = "self";
-    if (!strcmp(target, "self") || !strcmp(target, "both")) {
+    if (rb_target_player_is(target, RB_TARGET_SELF) || rb_target_player_is(target, RB_TARGET_BOTH)) {
         if (self_pl >= 0) return &g->p[self_pl];
         return &g->p[rb_resolve_target_player(g, "self")];
     }

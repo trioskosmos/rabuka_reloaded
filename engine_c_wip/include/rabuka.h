@@ -1212,6 +1212,7 @@ typedef enum {
 
 /* TargetPlayer helpers */
 int rb_target_player_from_str(const char *s);
+int rb_target_player_is(const char *s, int tp);
 const char *rb_target_player_to_str(int tp);
 
 /* ActionType helpers */

@@ -2727,7 +2727,7 @@ static void sz_apply_effect(GameState *g, int cid, int player_idx,
            wrong and reads 0 corpus-wide. */
         const char *tgt = e->target;
         int tgt_pl = player_idx;
-        if (tgt && (!strcmp(tgt, "opponent") || !strcmp(tgt, "\xe5\xaf\xbe\xe6\x89\x8b")))
+        if (tgt && (rb_target_player_is(tgt, RB_TARGET_OPPONENT) || !strcmp(tgt, "\xe5\xaf\xbe\xe6\x89\x8b")))
             tgt_pl = 1 - player_idx;
 
         /* candidates (:2374-2407): the target player's STAGE, skipping empty
@@ -2800,7 +2800,7 @@ static void sz_apply_effect(GameState *g, int cid, int player_idx,
         /* modifiers.rs:2487-2572 */
         const char *tgt = e->target;
         int tgt_pl = player_idx;
-        if (tgt && (!strcmp(tgt, "opponent") || !strcmp(tgt, "\xe5\xaf\xbe\xe6\x89\x8b")))
+        if (tgt && (rb_target_player_is(tgt, RB_TARGET_OPPONENT) || !strcmp(tgt, "\xe5\xaf\xbe\xe6\x89\x8b")))
             tgt_pl = 1 - player_idx;
 
         /* value_or_count(1) (:2498) -- `value.or(count).unwrap_or(1)`. Neither

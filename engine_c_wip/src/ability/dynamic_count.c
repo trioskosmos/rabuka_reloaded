@@ -466,7 +466,7 @@ int rb_effect_count(const struct GameState *g, int actor, int host_cid, const Ab
                                                        : rbe_card_type_str(e);
         const char *ct = rbe_count_target_str(e);
         int units;
-        if (ct && !strcmp(ct, "both")) {
+        if (rb_target_player_is(ct, RB_TARGET_BOTH)) {
             int u0 = rb_dynamic_per_unit_units(g, 0, host_cid, e, card_type);
             int u1 = rb_dynamic_per_unit_units(g, 1, host_cid, e, card_type);
             units = (u0 < 0 ? 0 : u0) + (u1 < 0 ? 0 : u1);
