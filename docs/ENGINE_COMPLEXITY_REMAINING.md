@@ -8,7 +8,7 @@ and acceptance.
 Current measured baseline (2026-12-30, `traces_cr1` / `report_sc1`):
 full trace parity **5,605 PASS / 136 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**,
 0 crashes; C host gate **60/0**; `make regen-check` PASS;
-`sizeof(GameState) = 33,624 B` after `17394bce` (was 55,056 B);
+`sizeof(GameState) = 33,008 B` after `cc5db761` (was 55,056 B);
 `match_soak` 32/32 and
 `multi_match_soak` 20/20; Rust oracle gate **6,531/0**.
 
@@ -257,7 +257,8 @@ canonical parity identical in status, metrics and DIVERGED set.
 
 **Outstanding fixed-capacity storage** (corpus-measured limits, not rules
 bounds): `RB_MAX_ZONE 128` / `RB_MAX_RECENTLY_MOVED 64` history arrays
-(`look_tx.reveal_ids` and `cannot_active_cards` retired in `17394bce`).
+(`look_tx.reveal_ids`, `cannot_active_cards` and `card_appearance_source_*`
+retired in `17394bce` / `cc5db761`).
 True rules bounds (stage 3, live 3, deck 60, energy 12) are not debt.
 
 **Landed (2026-12-30, `582c1dc1`, `8fb953b5`, `32b7e709`, `92d92c19`):** all
