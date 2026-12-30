@@ -278,15 +278,16 @@ static int str_eq_ignoring_ws(const char *a, const char *b) {
 /* ── Comparison / threshold ──────────────────────────────────────────── */
 
 /* Mirror util::compare_counts through the ONE Rust-generated comparison
-   vocabulary + core. NULL defaults to ">="; unknown -> MET. */
+   vocabulary + core. NULL defaults to ">="; unknown fails closed. */
 int rb_compare_counts(const char *operator, int actual, int expected) {
     int kind = !operator ? RB_CMP_GE : rb_compare_op_from_str(operator);
     int r = rb_compare_op(kind, actual, expected);
-    return r < 0 ? 1 : r;
+    return r < 0 ? 0 : r;
 }
 
 /* Mirror util.rs::cost_threshold_met (ability/util/cost.rs:475) —
-   original_count/operator gate on the card's cost. */
+   original_count/operator gate on the card's cost; delegates to
+   compare_counts(Some(op), ...) so unknown fails closed. */
 int rb_cost_threshold_met(const Card *card, const AbilityEffect *e) {
     if (!rbe_original_count_has(e)) return 1;
     int threshold = rbe_original_count_int(e);
@@ -294,7 +295,7 @@ int rb_cost_threshold_met(const Card *card, const AbilityEffect *e) {
     const char *op = rbe_original_operator_str(e);
     if (!op) return cost == threshold; /* (Some(threshold), None) -> equality */
     int r = rb_compare_op(rb_compare_op_from_str(op), cost, threshold);
-    return r < 0 ? 1 : r;
+    return r < 0 ? 0 : r;
 }
 
 /* ── Card property predicates ────────────────────────────────────────── */

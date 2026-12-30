@@ -1566,14 +1566,14 @@ int rb_check_heart_colors(const struct GameState *g, int actor, const Condition 
    For aggregate="total" conditions: sum heart colors across stage cards and
    compare against threshold. Returns 1 if comparison passes, 0 if not,
    -1 if aggregate is not "total". ── */
-/* compare_counts(util.rs:2210): compare_with_operator(op.unwrap_or(">="), ...)
- * .unwrap_or(true). NULL is ">="; an operator Rust does not know resolves to
- * MET, not to a ">=" comparison — hence the explicit policy here instead of
- * reusing eval_operator's `>=` fallback. */
+/* Mirror util.rs::compare_counts: compare_with_operator(op.unwrap_or(">="), ...)
+ * failing closed on an unknown operator. NULL is ">="; an unrecognised spelling
+ * is false, not MET — hence the explicit policy here instead of reusing
+ * eval_operator's `>=` fallback. */
 int compare_counts_op(const char *op, int actual, int expected) {
     int kind = !op ? RB_CMP_GE : rb_compare_op_from_str(op);
     int r = rb_compare_op(kind, actual, expected);
-    return r < 0 ? 1 : r; /* unknown -> MET */
+    return r < 0 ? 0 : r;
 }
 /* Sum of a card's NEED heart section for one colour (need_heart, the third
  * slice). Rust reads card.need_heart for the LiveCardZone/SuccessLiveZone arms
