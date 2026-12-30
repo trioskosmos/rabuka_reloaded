@@ -888,23 +888,14 @@ int rb_dynamic_per_unit_units(const GameState *g, int pl, int host_cid,
        `location` lookup. */
     if (put && !strcmp(put, "heart_colors")) {
         int r = per_unit_distinct_heart_colors(g, pl, &f, heart_colors);
-#ifdef RB_PROFILE_TIGHT
-#undef f
-#endif
         return r;
     }
 
     /* score.rs:225-227 / resource.rs — 「1つにつき」 is last_cost_energy_count. */
     if (put && !strcmp(put, "\xE3\x81\xA4")) {
-#ifdef RB_PROFILE_TIGHT
-#undef f
-#endif
         return g->mods.last_cost_energy_count;
     }
     if (loc && !strcmp(loc, "\xE3\x81\xA4")) {
-#ifdef RB_PROFILE_TIGHT
-#undef f
-#endif
         return g->mods.last_cost_energy_count;
     }
 
@@ -914,17 +905,11 @@ int rb_dynamic_per_unit_units(const GameState *g, int pl, int host_cid,
     if (put && rb_core_zone_is(put, RB_CORE_ZONE_DISCARD)) {
         int r = rb_resolve_discard_per_unit_count(g, g->mods.last_cost_discard_count,
                                                   card_type, f.has_group ? f.group : NULL);
-#ifdef RB_PROFILE_TIGHT
-#undef f
-#endif
         return r;
     }
 
     int zone = pu_unit_zone_code(loc ? loc : put, card_type);
     if (zone < 0) {
-#ifdef RB_PROFILE_TIGHT
-#undef f
-#endif
         return 1;
     }
 
@@ -971,9 +956,6 @@ int rb_dynamic_per_unit_units(const GameState *g, int pl, int host_cid,
         for (int i = 0; i < P->hand.n && n < RB_MAX_ZONE; i++)
             ids[n++] = P->hand.cards[i];
     } else {
-#ifdef RB_PROFILE_TIGHT
-#undef f
-#endif
         return 1;
     }
     int r = per_unit_count_filtered_pool(ids, n, &f, heart_colors);

@@ -1404,7 +1404,14 @@ static int choice_answer_generic(RbResumeCtx *c)
     actx.cont = cont;
     actx.cont_from = cont_from;
     actx.is_cost = is_cost;
+#ifdef RB_PROFILE_TIGHT
+    /* The local macro expands `actx.sel_multi` on the LHS too, so retire it
+       before assigning the struct field. */
+#undef sel_multi
+    actx.sel_multi = sel_multi_heap;
+#else
     actx.sel_multi = sel_multi;
+#endif
     actx.n_sel_multi = n_sel_multi;
     actx.is_select = c->is_select;
     switch (kind) {
@@ -1429,9 +1436,6 @@ static int choice_answer_generic(RbResumeCtx *c)
         choice_answer_default(&actx);
         break;
     }
-#ifdef RB_PROFILE_TIGHT
-#undef sel_multi
-#endif
     return RB_RESUME_FALLTHROUGH;
 }
 
