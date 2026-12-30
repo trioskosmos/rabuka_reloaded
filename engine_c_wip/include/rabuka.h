@@ -3632,6 +3632,20 @@ int  rb_queue_enqueue(GameState *g, int card_id, int ability_idx,
                       const char *card_no);
 int rb_queue_is_entry_available(const GameState *g, int idx);
 int rb_queue_current_entry(const GameState *g);
+/* Rust AbilityQueue cost-settlement contract (queue.rs:226-249, 562-633):
+   one guarded write path for `cost_paid`, plus the flow-control predicate
+   `current_cost_settled` and the sequential-cost guard. */
+int  rb_queue_has_unpaid_sequential_sub_cost(const GameState *g);
+int  rb_queue_entry_has_unpaid_sequential_sub_cost(const GameState *g, int idx);
+void rb_queue_mark_entry_cost_paid(GameState *g, int idx);
+void rb_queue_mark_cost_paid(GameState *g);
+int  rb_queue_cost_settled(const GameState *g);
+void rb_queue_mark_last_cost_waived(GameState *g);
+/* Rust TurnEngine::mandatory_multi_select_shortfall (turn/actions/mod.rs:51):
+   1 when a mandatory multi-card select's pool cannot supply its count. */
+int  rb_mandatory_multi_select_shortfall(const GameState *g,
+                                         const AbilityEffect *effect,
+                                         int activating_card);
 void rb_queue_promote_entry_by_abs(GameState *g, int absolute);
 int rb_queue_has_pending_actions(const GameState *g);
 void rb_queue_set_pending_actions(GameState *g, int count);

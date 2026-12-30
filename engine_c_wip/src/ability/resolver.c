@@ -1636,7 +1636,7 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
         /* check if cost emitted a pending choice */
         if (g->queue.has_pending) {
             /* mark cost_paid on entry */
-            if (cur >= 0 && cur < RB_QUEUE_DEPTH) g->queue.entries[cur].cost_paid = 1;
+            if (cur >= 0 && cur < RB_QUEUE_DEPTH) rb_queue_mark_entry_cost_paid(g, cur);
             /* INLINE resolution (no queue entry owns this ability): the
                effect must survive the cost prompt. Rust resumes it from the
                ENTRY after the cost answer (resolver.rs:1344-1346 stores the
@@ -1673,7 +1673,7 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
 
     /* pending choice from cost payment: store and return */
     if (g->queue.has_pending) {
-        if (!cost_already_paid && cur >= 0 && cur < g->queue.n_entries) g->queue.entries[cur].cost_paid = 1;
+        if (!cost_already_paid && cur >= 0 && cur < g->queue.n_entries) rb_queue_mark_entry_cost_paid(g, cur);
         /* Same inline-resolution park as the arm above (see the long note
            there): with no entry owning the ability, the effect has no other
            owner across the prompt round trip. */
@@ -1700,7 +1700,7 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
 
     /* mark cost_paid when auto-resolved without creating a pending choice */
     if (!cost_already_paid && ab->cost && !g->queue.has_pending) {
-        if (cur >= 0 && cur < g->queue.n_entries) g->queue.entries[cur].cost_paid = 1;
+        if (cur >= 0 && cur < g->queue.n_entries) rb_queue_mark_entry_cost_paid(g, cur);
     }
 
     /* ── optional cost was skipped -> effect not executed (Rust line 988-1007) ── */
@@ -1751,7 +1751,7 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
            this comment is the record of the gap. */
 
         if (g->queue.has_pending) {
-            if (!cost_already_paid && cur >= 0 && cur < g->queue.n_entries) g->queue.entries[cur].cost_paid = 1;
+            if (!cost_already_paid && cur >= 0 && cur < g->queue.n_entries) rb_queue_mark_entry_cost_paid(g, cur);
             /* defer use_limit for conditional_optional / optional position choice */
             int skip_use = 0;
             if (g->queue.pending.kind == RB_CHOICE_SELECT_TARGET &&

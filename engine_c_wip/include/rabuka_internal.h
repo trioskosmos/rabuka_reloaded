@@ -33,6 +33,10 @@ int rb_pay_cost_with_modify(GameState *g, int actor, const AbilityEffect *cost,
                             const AbilityEffect *effect_tree);
 int rb_validate_cost(const GameState *g, int actor, const AbilityEffect *cost);
 int rb_pay_deferred_costs(GameState *g, int actor, const AbilityEffect *cost);
+/* Rust settle_deferred_costs (handlers.rs:50-67): pay on confirm, discard on
+   decline. A declined optional cost must not pay its deferred binary legs. */
+void rb_discard_deferred_costs(GameState *g);
+int  rb_settle_deferred_costs(GameState *g, int actor, int pay);
 /* rb_invalidate_ability, rb_activate_ability_effect, rb_effect_modify_hearts:
    DECLARATIONS DELETED 2026-10-05 (main). Their bodies went on 2026-10-02 and
    the prototypes outlived them -- verified zero definitions across all objects

@@ -287,7 +287,7 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
        the prompt's own permission to close here. */
     if (n_revealed == 0 && allow_skip && !effect_started) {
         if (cur >= 0 && cur < g->queue.n_entries) {
-            g->queue.entries[cur].cost_paid = 1;
+            rb_queue_mark_entry_cost_paid(g, cur);
             g->queue.entries[cur].optional_cost_result = 0;
         }
         if (rres) rb_i16vec_clear(&rres->selection.reveal_picked);

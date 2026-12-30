@@ -124,7 +124,7 @@ int rb_cost_optional_skipped(GameState *g) {
 static int cost_auto_decline(GameState *g) {
     g->cost_tx.optional_skipped = 1;
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
-        g->queue.entries[g->queue.cur].cost_paid = 1;
+        rb_queue_mark_cost_paid(g);
         g->queue.entries[g->queue.cur].optional_cost_result = 0;
     }
     return 1;
@@ -2766,6 +2766,31 @@ int rb_pay_deferred_costs(GameState *g, int actor, const AbilityEffect *cost) {
     return result;
 }
 
+/* Port of AbilityResolver::discard_deferred_costs (handlers.rs:35-37) as the
+   pay=false arm of Rust's settle_deferred_costs (handlers.rs:50-67). The
+   deferred entries are arena-owned, so dropping them is just clearing the
+   view list; the host latch goes with them. */
+void rb_discard_deferred_costs(GameState *g) {
+    if (!g) return;
+    RbResolverState *r = rb_cur_resolver(g);
+    RbEffectPtrVec *dc = r ? &r->awaiting.pending_deferred_costs : NULL;
+    if (dc) {
+        for (int i = 0; i < dc->n; i++) dc->v[i] = NULL;
+        dc->n = 0;
+    }
+    g->cost_tx.deferred_host = -1;
+}
+
+/* Port of AbilityResolver::settle_deferred_costs (handlers.rs:50-67): pay on
+   confirm, discard on decline. A declined optional cost must NOT pay the
+   binary sub-costs deferred ahead of the choice (Rule 9.4.2.2). */
+int rb_settle_deferred_costs(GameState *g, int actor, int pay) {
+    if (!g) return 0;
+    if (pay) return rb_pay_deferred_costs(g, actor, NULL);
+    rb_discard_deferred_costs(g);
+    return 1;
+}
+
 /* ── DELETED: rb_cost_clear_deferred ─────────────────────────────────────────
    This was the port of Rust `AbilityResolver::discard_deferred_costs`
    (engine/src/ability/cost/handlers.rs:35-37). It is deleted because it has no
@@ -2851,6 +2876,7 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
         /* ── SKIP path ── */
         /* Rule 9.4.2.2 (Rust skip_optional_cost, handlers.rs:2162-2167): a
            skipped optional cost drops its deferred binary sub-costs. */
+        rb_discard_deferred_costs(g);
         /* handlers.rs:1373-1394 — cost_paid=true, optional_cost_result=false,
            effect_started=false: the POST_COST optional_cost_skip_gate stops the
            resolution, so the ability's effect never starts. */
@@ -2860,7 +2886,7 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
         /* Fallback latch for a resolution with no queue entry (inline path). */
         g->queue.last_optional_cost_result = 2;   /* declined */
         if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
-            g->queue.entries[g->queue.cur].cost_paid = 1;
+            rb_queue_mark_cost_paid(g);
             g->queue.entries[g->queue.cur].optional_cost_result = 0;
         }
         /* Execute the alternative effect ("unless you pay") immediately.
@@ -2960,7 +2986,7 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
        very gate the player just answered. See the KEEP-REPORT note. */
     g->queue.last_optional_cost_result = 1;   /* paid (inline-path fallback) */
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
-        g->queue.entries[g->queue.cur].cost_paid = 1;
+        rb_queue_mark_cost_paid(g);
         g->queue.entries[g->queue.cur].optional_cost_result = 1;
     }
     /* handlers.rs:1476-1478 — a payment is recorded only when a cost was
@@ -3135,7 +3161,7 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
             { if (rbe_optional_has(&committed)) rbe_optional_set(&committed, "false"); }
             if (!pay_cost_move_cards(g, actor, &committed)) return 0;
             if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
-                g->queue.entries[g->queue.cur].cost_paid = 1;
+                rb_queue_mark_cost_paid(g);
                 g->queue.entries[g->queue.cur].optional_cost_result = 1;
             }
             rb_record_cost_paid(g);
@@ -3243,7 +3269,7 @@ int rb_handle_pay_cost_all_discard(GameState *g, int actor, const char *selected
     int accepted = selected && strcmp(selected, "skip_optional_cost") && strcmp(selected, "0");
     g->cost_tx.optional_skipped = accepted ? 0 : 1;
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
-        g->queue.entries[g->queue.cur].cost_paid = 1;
+        rb_queue_mark_cost_paid(g);
         g->queue.entries[g->queue.cur].optional_cost_result = accepted ? 1 : 0;
     }
     g->queue.has_pending = 0;

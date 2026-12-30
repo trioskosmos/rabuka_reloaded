@@ -114,14 +114,14 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
                satisfied (committed) or explicitly skippable. */
             if (choice_moved_n(self) > 0 || allow_skip) {
                 if (cur >= 0) {
-                    g->queue.entries[cur].cost_paid = 1;
+                    rb_queue_mark_entry_cost_paid(g, cur);
                     g->queue.entries[cur].optional_cost_result = choice_moved_n(self) > 0 ? 1 : 0;
                 }
             }
             rb_resolver_clear_choice_state_and_resume(self);
             return 1;
         }
-        if (cur >= 0) g->queue.entries[cur].cost_paid = 1;
+        if (cur >= 0) rb_queue_mark_entry_cost_paid(g, cur);
         /* Rule 9.4.2.3 — a fixed-count cost must be paid in full. */
         if (count > 0 && choice_moved_n(self) < count) {
             int remaining = count - choice_moved_n(self);
@@ -421,7 +421,7 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
             if (g->p[actor].energy_active < 0) g->p[actor].energy_active = 0;
             g->mods.last_cost_discard_count += pay;
             if (cur >= 0) {
-                g->queue.entries[cur].cost_paid = 1;
+                rb_queue_mark_entry_cost_paid(g, cur);
                 g->queue.entries[cur].optional_cost_result = 1;
             }
             int energy_left = g->p[actor].energy_active;
@@ -1055,7 +1055,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
             const int16_t *prior = rb_resolver_moved_cards(g, &prior_n);
             if (prior_n > 0) {
                 if (cur >= 0) {
-                    g->queue.entries[cur].cost_paid = 1;
+                    rb_queue_mark_entry_cost_paid(g, cur);
                     g->queue.entries[cur].optional_cost_result = 1;
                 }
                 g->mods.last_cost_discard_count = prior_n;
@@ -1064,7 +1064,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                     g->mods.last_cost_moved_card_ids[i] = prior ? prior[i] : -1;
             } else if (allow_skip) {
                 if (cur >= 0) {
-                    g->queue.entries[cur].cost_paid = 1;
+                    rb_queue_mark_entry_cost_paid(g, cur);
                     g->queue.entries[cur].optional_cost_result = 0;
                 }
             }
@@ -1130,7 +1130,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                          * no error channel, so the payment finalizes rather than
                          * opening a prompt over an empty pool. */
                         g->mods.last_cost_discard_count = choice_moved_n(self);
-                        if (cur >= 0) g->queue.entries[cur].cost_paid = 1;
+                        if (cur >= 0) rb_queue_mark_entry_cost_paid(g, cur);
                         same_unit_paid_reset(g);
                         return rb_resolver_clear_choice_state_and_resume(self);
                     }
@@ -1162,7 +1162,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                 g->mods.last_cost_discard_count = choice_moved_n(self);
                 for (int i=0;i<choice_moved_n(self);i++) g->mods.last_cost_moved_card_ids[i]=choice_moved_at(self, i);
                 g->mods.n_last_cost_moved_card_ids=choice_moved_n(self);
-                if (cur>=0) g->queue.entries[cur].cost_paid=1;
+                if (cur>=0) rb_queue_mark_entry_cost_paid(g, cur);
                 rb_choice_free(&g->queue.pending);
                 g->queue.has_pending=0;
                 same_unit_paid_reset(g);
@@ -1225,7 +1225,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
             }
             /* cap reached -> finalize */
             g->mods.last_cost_discard_count = choice_moved_n(self);
-            if (cur>=0) g->queue.entries[cur].cost_paid=1;
+            if (cur>=0) rb_queue_mark_entry_cost_paid(g, cur);
             return rb_resolver_clear_choice_state_and_resume(self);
         }
         /* fixed-count: if we haven't yet picked enough, re-prompt for remaining (choice.rs:570-619) */
@@ -1292,7 +1292,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         g->mods.last_cost_discard_count = choice_moved_n(self);
         for (int i=0;i<choice_moved_n(self);i++) g->mods.last_cost_moved_card_ids[i]=choice_moved_at(self, i);
         g->mods.n_last_cost_moved_card_ids=choice_moved_n(self);
-        if (cur>=0) g->queue.entries[cur].cost_paid=1;
+        if (cur>=0) rb_queue_mark_entry_cost_paid(g, cur);
         /* pay deferred sub-costs if any (choice.rs:737 pay_deferred_costs).
            Rule 9.4.2.2: a cost made of several actions is paid in text order,
            so the deferred binary steps settle after the committed part. */
@@ -1332,7 +1332,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                    the つ / paid_energy per-unit clauses read THIS counter
                    (score.rs:225-227, resource.rs:1251). */
                 g->mods.last_cost_energy_count += pay;
-                if (cur>=0) { g->queue.entries[cur].cost_paid=1; g->queue.entries[cur].optional_cost_result=1; }
+                if (cur>=0) { rb_queue_mark_entry_cost_paid(g, cur); g->queue.entries[cur].optional_cost_result=1; }
             }
             int energy_left = g->p[actor].energy_active;
             /* payment.rs:383-394: an 「EをNつまで」 cap bounds the TOTAL across

@@ -3958,7 +3958,7 @@ static int pca_resolve_entry(GameState *g, RbQueueEntry *entry, int cid, int aid
      * costs, retrieve-a-live costs) whose effect then never ran because
      * effect_started had been stamped on the cost-side entry. */
     if (!pending_before_effect && !cost_already_paid)
-        entry->cost_paid = 1;
+        rb_queue_mark_entry_cost_paid(g, g->queue.cur);
 
     if (ab->effect) {
         if (!rb_can_activate_effect(g, actor, ab->effect, cid)) {

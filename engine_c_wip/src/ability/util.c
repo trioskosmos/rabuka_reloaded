@@ -1097,6 +1097,57 @@ int rb_zone_cards(const struct GameState *g, int pl, const char *zone, int *out_
     return n;
 }
 
+/* Port of TurnEngine::mandatory_multi_select_shortfall
+   (engine/src/turn/actions/mod.rs:51-99). A mandatory multi-card select
+   (count > 1, neither max nor optional) whose matching pool cannot supply
+   `count` cards refuses the activation/offer instead of clamping to a partial
+   selection. Returns 1 on shortfall (or an unresolvable target). */
+int rb_mandatory_multi_select_shortfall(const GameState *g,
+                                        const AbilityEffect *effect,
+                                        int activating_card) {
+    if (!g || !effect) return 0;
+    if (rb_effect_action_type(effect) == RB_ACTION_SELECT &&
+        !rbe_max_bool(effect) &&
+        !effect->is_optional &&
+        rb_effect_count_or(effect, 1) > 1) {
+        const char *src = rb_effect_source_or(effect, "hand");
+        int count = rb_effect_count_or(effect, 1);
+        const char *target = rb_effect_target_name(effect);
+        int seat = (activating_card >= 0) ? rb_owner_of_card(g, activating_card) : -1;
+        int pl = -1;
+        if (seat >= 0 && target &&
+            (!strcmp(target, "self") || !strcmp(target, "opponent"))) {
+            pl = !strcmp(target, "self") ? seat : (1 - seat);
+        } else {
+            pl = rb_resolve_target_player(g, target ? target : "self");
+        }
+        if (pl < 0) {
+            RB_DEBUG_LOG("[MANDATORY_SELECT] unresolvable target '%s'\n",
+                         target ? target : "self");
+            return 1;
+        }
+        int ids[RB_MAX_ZONE];
+        int n = rb_zone_cards(g, pl, src, ids, RB_MAX_ZONE);
+        RbCardFilter f;
+        rb_effect_filter_from_effect(effect, &f);
+        int matching = 0;
+        for (int i = 0; i < n; i++) {
+            if (ids[i] != -1 && rb_card_matches_filter(ids[i], &f)) matching++;
+        }
+        if (matching < count) {
+            RB_DEBUG_LOG("[MANDATORY_SELECT] shortfall target=%s src=%s need=%d have=%d\n",
+                         target ? target : "self", src ? src : "-", count, matching);
+            return 1;
+        }
+    }
+    for (int i = 0; i < effect->n_child; i++) {
+        if (effect->child[i] &&
+            rb_mandatory_multi_select_shortfall(g, effect->child[i], activating_card))
+            return 1;
+    }
+    return 0;
+}
+
 static int util_bag_contains(const RbBag *b, int cid) {
     for (int i = 0; i < b->n; i++) if (b->cards[i] == cid) return 1;
     return 0;

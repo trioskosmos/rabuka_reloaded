@@ -149,7 +149,7 @@ void choice_record_pay_skip_decline(GameState *g)
     if (cur < 0 || cur >= g->queue.n_entries) return;
     RbQueueEntry *e = &g->queue.entries[cur];
     if (e->card_id < 0) return;
-    e->cost_paid = 1;              /* handlers.rs:1377 */
+    rb_queue_mark_entry_cost_paid(g, cur);    /* handlers.rs:1377 */
     e->optional_cost_result = 0;   /* handlers.rs:1386 — the gate's input */
     e->effect_started = 1;         /* gates.rs:206-207 — the gate's stop marker */
     /* handlers.rs:1390 `entry.pending_actions.clear()`: the alternative_effect
@@ -634,7 +634,7 @@ int choice_declined_cost_stop(GameState *g, const RbChoice *ch)
     if (rb_resolver_moved_count(g) > 0) {
         if (cur >= 0 && cur < RB_QUEUE_DEPTH) {
             RbQueueEntry *e = &g->queue.entries[cur];
-            e->cost_paid = 1;
+            rb_queue_mark_entry_cost_paid(g, cur);
             e->optional_cost_result = 1;
         }
         g->queue.last_optional_cost_result = 1;   /* paid */
@@ -650,7 +650,7 @@ int choice_declined_cost_stop(GameState *g, const RbChoice *ch)
            branch. Measured: Yoshiko PL!S-pb1-006-R's opponent discard skipped
            with the latch unwritten, so 「そうしなかった場合…ブレードを4つ得る」
            never ran (parity_target_player e2/e3/e5). */
-        e->cost_paid = 1;
+        rb_queue_mark_entry_cost_paid(g, cur);
         e->optional_cost_result = 0;
         e->effect_started = 1;   /* gates.rs:210 -- the gate's stop marker */
     }

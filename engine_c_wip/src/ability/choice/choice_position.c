@@ -728,7 +728,7 @@ void rb_resolver_handle_conditional_optional(GameState *g, const char *selected)
     }
     g->queue.entries[cur].choice_card_no = RB_ROUTE_OPTIONAL_COST;
     g->queue.entries[cur].optional_cost_result = chose_yes ? 1 : 0;
-    g->queue.entries[cur].cost_paid = 1;
+    rb_queue_mark_entry_cost_paid(g, cur);
     int cid = g->queue.entries[cur].card_id;
     int aidx = g->queue.entries[cur].ability_idx;
     int actor = choice_master_seat(g, g->active);
@@ -871,7 +871,7 @@ void rb_resolver_handle_choice_condition(RbAbilityResolver *self, GameState *g, 
                instead of re-paying the choice_condition). */
             if (paid && !rb_has_pending_choice(g) &&
                 g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
-                g->queue.entries[g->queue.cur].cost_paid = 1;
+                rb_queue_mark_entry_cost_paid(g, g->queue.cur);
             /* target.rs:534-545: a sub-choice the paid branch created is
                PRESERVED, never cleared. */
             if (!rb_has_pending_choice(g)) rb_resolver_clear_choice_state(self);

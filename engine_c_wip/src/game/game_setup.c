@@ -1248,10 +1248,15 @@ static int setup_ability_cost_offered(const GameState *g, int actor,
     }
     if (out_base) *out_base = base;
     if (out_effective) *out_effective = effective;
-    if (!ab->cost) return 1;
-    if (!setup_cost_has_optional_payment(ab->cost) && effective > active_energy_count)
+    if (ab->cost) {
+        if (!setup_cost_has_optional_payment(ab->cost) && effective > active_energy_count)
+            return 0;
+        if (!rb_validate_mandatory_cost(g, actor, ab->cost, card_id)) return 0;
+    }
+    /* game_setup.rs:2078-2094: a mandatory multi-card select whose pool
+       cannot supply its count is not offered (checked even without a cost). */
+    if (ab->effect && rb_mandatory_multi_select_shortfall(g, ab->effect, card_id))
         return 0;
-    if (!rb_validate_mandatory_cost(g, actor, ab->cost, card_id)) return 0;
     return 1;
 }
 

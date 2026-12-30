@@ -2450,10 +2450,17 @@ int rb_resolver_finalize_choice(RbAbilityResolver *self) {
         self->has_pending_choice = 1;
         return 0;
     }
-    /* pay_deferred_costs now that player confirmed (choice.rs:176).
-       Rule 9.4.2.2: a cost made of several actions is paid in text order --
-       these are the binary sub-costs parked ahead of the choice. */
-    rb_pay_deferred_costs(gs, choice_master_seat(gs, gs->active), NULL);
+    /* choice/mod.rs:232-238: settle deferred sub-costs by explicit pay verdict.
+       Rule 9.4.2.2: a cost made of several actions is paid in text order —
+       these are the binary sub-costs parked ahead of the choice — but a
+       DECLINED optional cost drops them instead of paying them. */
+    {
+        int settle_pay = 1;
+        if (gs->queue.cur >= 0 && gs->queue.cur < gs->queue.n_entries &&
+            gs->queue.entries[gs->queue.cur].optional_cost_result == 0)
+            settle_pay = 0;
+        rb_settle_deferred_costs(gs, choice_master_seat(gs, gs->active), settle_pay);
+    }
     if (!should_preserve && !sub_choice) {
         self->has_pending_choice = 0;
         rb_clear_pending_choice(gs);
@@ -2502,7 +2509,7 @@ int rb_resolver_finalize_choice(RbAbilityResolver *self) {
                     RB_DEBUG_LOG( "[FINALIZE_COST_PAID_SKIP] cur=%d cid=%d ab=%d host=%d\n",
                             gs->queue.cur, (int)e->card_id, (int)e->ability_idx, rw_host);
             } else {
-                e->cost_paid = 1;
+                rb_queue_mark_entry_cost_paid(gs, gs->queue.cur);
             }
         }
     }

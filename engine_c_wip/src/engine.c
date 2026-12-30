@@ -1826,6 +1826,16 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
         g->activating_card = saved_act;
         return 0;
     }
+    /* turn/actions/mod.rs:591-599: a mandatory multi-card select whose pool
+       cannot supply its count refuses the activation (Q306). */
+    if (ab->effect &&
+        rb_mandatory_multi_select_shortfall(g, ab->effect, card_id)) {
+        if (rb_ability_debug_enabled())
+            fprintf(stderr, "[ACT_VALIDATE] card=%d REFUSED (mandatory select shortfall)\n",
+                    card_id);
+        g->activating_card = saved_act;
+        return 0;
+    }
     {
         /* handlers.rs check_mandatory_activation_cost -- the energy half of the
            activation gate, absent C-side until now. */
