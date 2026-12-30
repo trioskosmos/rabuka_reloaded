@@ -497,4 +497,10 @@ const char *rb_seat_normalize_wire_id(const char *s) {
     return s;
 }
 
+/* rb_effect_card_type_is: typed predicate over rb_effect_card_type_from_str,
+ * replacing scattered strcmp against the CARD_TYPE_WIRE spellings. */
+int rb_effect_card_type_is(const char *s, int ect) {
+    return rb_effect_card_type_from_str(s) == ect;
+}
+
 #endif /* RB_WIRE_SCHEMA_GEN_H */

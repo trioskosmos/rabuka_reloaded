@@ -440,9 +440,9 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
                 }
                 if (bt_ct) {
                     int ok = 0;
-                    if (!strcmp(bt_ct, "member_card") || !strcmp(bt_ct, "member"))
+                    if (rb_effect_card_type_is(bt_ct, RB_ECT_MEMBER_CARD) || !strcmp(bt_ct, "member"))
                         ok = rb_card_is_member(check_id);
-                    else if (!strcmp(bt_ct, "live_card"))
+                    else if (rb_effect_card_type_is(bt_ct, RB_ECT_LIVE_CARD))
                         ok = rb_card_is_live(check_id);
                     if (!ok) return 0;               /* movement.rs:1054-1070 */
                 }

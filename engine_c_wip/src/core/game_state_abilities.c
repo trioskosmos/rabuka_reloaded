@@ -2615,7 +2615,7 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                 if (dloc && rb_core_zone_is(dloc, RB_CORE_ZONE_DISCARD)) {
                     const char *ct = rb_cond_get_str(dc, "card_type");
                     const char *target = rb_cond_get_str(dc, "target");
-                    if ((ct && !strcmp(ct, "member_card")) || (target && !strcmp(target, "self"))) {
+                    if ((ct && rb_effect_card_type_is(ct, RB_ECT_MEMBER_CARD)) || (target && !strcmp(target, "self"))) {
                         int in_discard = 0;
                         for (int pl = 0; pl < 2; pl++) {
                             const RbPlayer *P = &g->p[pl];

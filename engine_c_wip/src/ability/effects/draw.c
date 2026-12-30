@@ -203,9 +203,9 @@ static int draw_heart_colors(const AbilityEffect *e, char out[][24], int max) {
    values this filter accepts. */
 static int draw_card_matches_type(int card, const char *card_type) {
     if (!card_type) return 1;
-    if (!strcmp(card_type, "live_card"))   return rb_card_is_live(card);
-    if (!strcmp(card_type, "member_card")) return rb_card_is_member(card);
-    if (!strcmp(card_type, "energy_card")) return rb_card_is_energy(card);
+    if (rb_effect_card_type_is(card_type, RB_ECT_LIVE_CARD))   return rb_card_is_live(card);
+    if (rb_effect_card_type_is(card_type, RB_ECT_MEMBER_CARD)) return rb_card_is_member(card);
+    if (rb_effect_card_type_is(card_type, RB_ECT_ENERGY_CARD)) return rb_card_is_energy(card);
     return 1;
 }
 
@@ -787,7 +787,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
         return;
     }
     /* Generic card selection */
-    const char *source = (!ctype || strcmp(ctype, "member_card") != 0)
+    const char *source = (!ctype || !rb_effect_card_type_is(ctype, RB_ECT_MEMBER_CARD))
                          ? (src ? src : "hand")
                          : (src ? src : "stage");
     int cnt = e->count >= 0 ? e->count : 1;

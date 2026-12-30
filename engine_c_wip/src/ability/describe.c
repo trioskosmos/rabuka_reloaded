@@ -592,16 +592,16 @@ static const char *d_zone_label(const char *zone, int ja) {
 static const char *d_card_type_label(const char *ct, int ja) {
     if (ja) {
         if (!ct) return "カード";
-        if (!strcmp(ct, "member_card")) return "メンバー";
-        if (!strcmp(ct, "live_card"))   return "ライブカード";
-        if (!strcmp(ct, "energy_card")) return "エネルギー";
+        if (rb_effect_card_type_is(ct, RB_ECT_MEMBER_CARD)) return "メンバー";
+        if (rb_effect_card_type_is(ct, RB_ECT_LIVE_CARD))   return "ライブカード";
+        if (rb_effect_card_type_is(ct, RB_ECT_ENERGY_CARD)) return "エネルギー";
         if (!strcmp(ct, "card"))        return "カード";
         return ct;
     }
     if (!ct) return "card";
-    if (!strcmp(ct, "member_card")) return "member";
-    if (!strcmp(ct, "live_card"))   return "live card";
-    if (!strcmp(ct, "energy_card")) return "energy";
+    if (rb_effect_card_type_is(ct, RB_ECT_MEMBER_CARD)) return "member";
+    if (rb_effect_card_type_is(ct, RB_ECT_LIVE_CARD))   return "live card";
+    if (rb_effect_card_type_is(ct, RB_ECT_ENERGY_CARD)) return "energy";
     if (!strcmp(ct, "card"))        return "card";
     return ct;
 }
@@ -2211,9 +2211,9 @@ static const char *d_cond_zone_label(const char *zone) {
 /* condition.rs:288-296 — same relationship with card_type_label_inner. */
 static const char *d_cond_card_type_label(const char *ct) {
     if (!ct) return "";
-    if (!strcmp(ct, "member_card")) return "[[card_type_member]]";
-    if (!strcmp(ct, "live_card")) return "[[card_type_live]]";
-    if (!strcmp(ct, "energy_card")) return "[[card_type_energy]]";
+    if (rb_effect_card_type_is(ct, RB_ECT_MEMBER_CARD)) return "[[card_type_member]]";
+    if (rb_effect_card_type_is(ct, RB_ECT_LIVE_CARD)) return "[[card_type_live]]";
+    if (rb_effect_card_type_is(ct, RB_ECT_ENERGY_CARD)) return "[[card_type_energy]]";
     if (!strcmp(ct, "card")) return "[[card_type_card]]";
     return ct;
 }

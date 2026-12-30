@@ -206,7 +206,7 @@ static int pu_unit_zone_code(const char *per_unit_type, const char *card_type) {
     int z = rb_per_unit_zone_from_str(per_unit_type);
     if (z >= 0) return z;
     if (per_unit_type && !strcmp(per_unit_type, "枚"))
-        return (card_type && !strcmp(card_type, "member_card"))
+        return (card_type && rb_effect_card_type_is(card_type, RB_ECT_MEMBER_CARD))
                    ? RB_CORE_ZONE_UNDER_MEMBER : RB_CORE_ZONE_HAND;
     return -1;
 }
@@ -799,7 +799,7 @@ int rb_score_per_unit_count(const GameState *gs, int pl, const RbCardFilter *fil
        pins card_type to member_card, otherwise it counts hand cards. */
     const char *eff_zone_str = zone;
     if (zone && !strcmp(zone, "枚"))
-        eff_zone_str = (filter->card_type[0] && !strcmp(filter->card_type, "member_card"))
+        eff_zone_str = (filter->card_type[0] && rb_effect_card_type_is(filter->card_type, RB_ECT_MEMBER_CARD))
                      ? "under_member" : "hand";
     int eff_zone = pu_effect_zone_code(eff_zone_str, filter->card_type);
 

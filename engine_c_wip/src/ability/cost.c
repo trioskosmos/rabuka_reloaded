@@ -491,16 +491,16 @@ static const char *cost_card_plural(int count) {
 }
 static const char *cost_card_type_label(const char *ct) {
     if (!ct) return "card";
-    if (!strcmp(ct, "member_card")) return "member";
-    if (!strcmp(ct, "live_card"))   return "live card";
-    if (!strcmp(ct, "energy_card")) return "energy card";
+    if (rb_effect_card_type_is(ct, RB_ECT_MEMBER_CARD)) return "member";
+    if (rb_effect_card_type_is(ct, RB_ECT_LIVE_CARD))   return "live card";
+    if (rb_effect_card_type_is(ct, RB_ECT_ENERGY_CARD)) return "energy card";
     return ct;
 }
 static const char *cost_card_type_label_ja(const char *ct) {
     if (!ct) return "";
-    if (!strcmp(ct, "member_card")) return "メンバー";
-    if (!strcmp(ct, "live_card"))   return "ライブカード";
-    if (!strcmp(ct, "energy_card")) return "エネルギー";
+    if (rb_effect_card_type_is(ct, RB_ECT_MEMBER_CARD)) return "メンバー";
+    if (rb_effect_card_type_is(ct, RB_ECT_LIVE_CARD))   return "ライブカード";
+    if (rb_effect_card_type_is(ct, RB_ECT_ENERGY_CARD)) return "エネルギー";
     return ct;
 }
 
@@ -3425,7 +3425,7 @@ static int cr_reduction_matches(const GameState *g, int actor,
     if (rbe_cost_limit_has(e) && card->cost != rbe_cost_limit_int(e)) return 0;
     if (!rb_cost_threshold_met(card, e)) return 0;
     const char *ct = cost_card_type_any(e);
-    if (ct && strcmp(ct, "member_card") != 0) return 0;
+    if (ct && !rb_effect_card_type_is(ct, RB_ECT_MEMBER_CARD)) return 0;
     const char *af = rbe_ability_filter_str(e);
     if (af && !strcmp(af, "no_ability") && rb_card_num_abilities((uint32_t)card_id) > 0)
         return 0;
@@ -3567,7 +3567,7 @@ static int cr_scan_one_effect(int src_card_id, const AbilityEffect *eff, int tar
     if (rbe_cost_limit_has(eff) && target_card->cost != rbe_cost_limit_int(eff)) return -1;
     if (!rb_cost_threshold_met(target_card, eff)) return -1;
     const char *ct = cost_card_type_any(eff);
-    if (ct && strcmp(ct, "member_card") != 0) return -1;
+    if (ct && !rb_effect_card_type_is(ct, RB_ECT_MEMBER_CARD)) return -1;
     const char *af = rbe_ability_filter_str(eff);
     if (af && !strcmp(af, "no_ability") &&
         rb_card_num_abilities((uint32_t)target_id) > 0)

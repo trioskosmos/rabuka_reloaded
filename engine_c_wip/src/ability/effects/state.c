@@ -149,7 +149,7 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
     if (!cs_ct0) cs_ct0 = rbe_card_type_str(e);
     if (rb_resolver_both_activation_spent(g) && !strcmp(target, "opponent")
         && !strcmp(state_change, "active")
-        && cs_ct0 && !strcmp(cs_ct0, "member_card")) {
+        && cs_ct0 && rb_effect_card_type_is(cs_ct0, RB_ECT_MEMBER_CARD)) {
         RB_DEBUG_LOG("DEBUG [EXEC_CHANGE_STATE] both-activation budget already spent by self half; opponent half skipped\n");
         return;
     }
@@ -366,7 +366,7 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
     }
 
     /* ── Member state change ── */
-    int is_member = (card_type_filter && !strcmp(card_type_filter,"member_card")) || self_cost;
+    int is_member = (card_type_filter && rb_effect_card_type_is(card_type_filter, RB_ECT_MEMBER_CARD)) || self_cost;
     if(!is_member){
         /* `count` already carries the per-unit derivation above
            (change_state.rs:516-517 -> energy.rs:81). */
@@ -588,7 +588,7 @@ candidates_ready:
     if(nc == 0){
         /* energy fallback */
         const char *ct2 = card_type_filter ? card_type_filter : rbe_card_type_str(e);
-        if(ct2 && !strcmp(ct2, "energy_card"))
+        if(ct2 && rb_effect_card_type_is(ct2, RB_ECT_ENERGY_CARD))
             rb_effect_energy_state_change_count(g, actor, e, count);
         /* change_state.rs:488-499. Even with no target the CARD may already have
          * changed state earlier in this resolution — most often an optional
@@ -612,7 +612,7 @@ candidates_ready:
        opponent) auto-selects the activating card instead of prompting. */
     int is_self_target = (count == 1
         && strcmp(target, "opponent") != 0
-        && card_type_filter && !strcmp(card_type_filter, "member_card")
+        && card_type_filter && rb_effect_card_type_is(card_type_filter, RB_ECT_MEMBER_CARD)
         && g->activating_card >= 0);
     if(is_self_target){
         int found_act = 0;
@@ -629,7 +629,7 @@ candidates_ready:
            the answer handler can spend the budget on a pick (and skip the
            opponent half) or leave it free on a skip. */
         if (cs_ab && !strcmp(cs_ab, "self") && !strcmp(state_change, "active")
-            && card_type_filter && !strcmp(card_type_filter, "member_card"))
+            && card_type_filter && rb_effect_card_type_is(card_type_filter, RB_ECT_MEMBER_CARD))
             rb_resolver_set_both_activation_pending_self(g, 1);
         int pick = count > 0 ? count : 1;
         /* queue.rs:311-409 pause_for_choice always has an entry to stamp: Rust
@@ -791,7 +791,7 @@ candidates_ready:
     /* change_state.rs:408-416 -- immediate self-half application spends the
        combined activation budget. */
     if (cs_ab && !strcmp(cs_ab, "self") && !strcmp(state_change, "active")
-        && card_type_filter && !strcmp(card_type_filter, "member_card")
+        && card_type_filter && rb_effect_card_type_is(card_type_filter, RB_ECT_MEMBER_CARD)
         && nchange > 0)
         rb_resolver_set_both_activation_spent(g, 1);
 
@@ -998,7 +998,7 @@ void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect 
     if(active > total) active = total;
 
     const char *ct = e->card_type_field[0] ? e->card_type_field : rbe_card_type_str(e);
-    if(ct && *ct && strcmp(ct, "energy_card") != 0) return;
+    if(ct && *ct && !rb_effect_card_type_is(ct, RB_ECT_ENERGY_CARD)) return;
     const char *grp = NULL, *chars = NULL;
     s_has_group(e, &grp);
     s_has_chars(e, &chars);
@@ -1009,7 +1009,7 @@ void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect 
        dropped (an energy card has none of them). The C kept them, so
        米女メイ's CatChu! group filter rejected every energy card and the
        per-unit activation changed NOTHING (measured O: active stayed 3). */
-    if(ct && !strcmp(ct, "energy_card")){
+    if(ct && rb_effect_card_type_is(ct, RB_ECT_ENERGY_CARD)){
         grp = NULL; chars = NULL; cost_limit = -1; cost_op = NULL;
     }
     int exclude_self = rbe_exclude_self_bool(e) ? g->activating_card : -1;
@@ -1187,12 +1187,12 @@ void rb_effect_set_cost(GameState *g, int actor, AbilityEffect *e, int host_cid)
 #endif
     int n = 0;
     const char *ct = e->card_type_field;
-    if(ct && !strcmp(ct, "live_card")){
+    if(ct && rb_effect_card_type_is(ct, RB_ECT_LIVE_CARD)){
         for(int i=0;i<P->live.n;i++) ids[n++] = P->live.cards[i];
-    } else if(ct && !strcmp(ct, "member_card")){
+    } else if(ct && rb_effect_card_type_is(ct, RB_ECT_MEMBER_CARD)){
         for(int q=0;q<RB_STAGE_SIZE;q++)
             if(P->stage[q] != RB_EMPTY_SLOT) ids[n++] = P->stage[q];
-    } else if(ct && !strcmp(ct, "energy_card")){
+    } else if(ct && rb_effect_card_type_is(ct, RB_ECT_ENERGY_CARD)){
         for(int i=0;i<P->energy.n;i++) ids[n++] = P->energy.cards[i];
     } else {
         for(int i=0;i<P->hand.n;i++) ids[n++] = P->hand.cards[i];
@@ -1442,7 +1442,7 @@ void rb_effect_set_heart_type(GameState *g, int actor, AbilityEffect *e, int hos
     int heart_selection = rbe_heart_selection_bool(e);
     const char *grp = NULL; s_has_group(e, &grp);
     int needs_target = !is_self && (heart_selection || grp
-        || (e->card_type_field[0] && !strcmp(e->card_type_field, "member_card")));
+        || (e->card_type_field[0] && rb_effect_card_type_is(e->card_type_field, RB_ECT_MEMBER_CARD)));
 
     const char *ht = NULL;
     { const char *rb_xv = RBE_ANY_STR_2(e, heart_type, heart_color); if (RBE_ANY_HAS_2(e, heart_type, heart_color) && rb_xv) {
@@ -1997,9 +1997,9 @@ void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_c
     /* state.rs:1699-1720 — is_hand_cost is tested FIRST, so a hand-scoped
        modifier wins over card_type ("手札にあるこのカードのコストは…"). */
     if(is_hand_cost){ for(int i=0;i<P->hand.n;i++) ids[n++] = P->hand.cards[i]; }
-    else if(ct && !strcmp(ct, "live_card")){ for(int i=0;i<P->live.n;i++) ids[n++] = P->live.cards[i]; }
-    else if(ct && !strcmp(ct, "member_card")){ for(int q=0;q<RB_STAGE_SIZE;q++) if(P->stage[q]!=RB_EMPTY_SLOT) ids[n++]=P->stage[q]; }
-    else if(ct && !strcmp(ct, "energy_card")){ for(int i=0;i<P->energy.n;i++) ids[n++] = P->energy.cards[i]; }
+    else if(ct && rb_effect_card_type_is(ct, RB_ECT_LIVE_CARD)){ for(int i=0;i<P->live.n;i++) ids[n++] = P->live.cards[i]; }
+    else if(ct && rb_effect_card_type_is(ct, RB_ECT_MEMBER_CARD)){ for(int q=0;q<RB_STAGE_SIZE;q++) if(P->stage[q]!=RB_EMPTY_SLOT) ids[n++]=P->stage[q]; }
+    else if(ct && rb_effect_card_type_is(ct, RB_ECT_ENERGY_CARD)){ for(int i=0;i<P->energy.n;i++) ids[n++] = P->energy.cards[i]; }
     else { for(int i=0;i<P->hand.n;i++) ids[n++] = P->hand.cards[i]; }
 
     const char *grp = NULL, *chars = NULL;

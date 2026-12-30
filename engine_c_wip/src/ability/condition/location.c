@@ -238,7 +238,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
         if (att) {
             const char *act_ct = rb_cond_str(c, RB_CF_CARD_TYPE);
             const CondValue *agn = rb_cond_val(c, RB_CF_GROUP_NAMES);
-            int filter_by_member = (act_ct && !strcmp(act_ct, "member_card"));
+            int filter_by_member = rb_effect_card_type_is(act_ct, RB_ECT_MEMBER_CARD);
             int n = 0;
             for (int i = 0; i < g->n_cards_activated_this_turn; i++) {
                 int cid = g->cards_activated_this_turn[i];
@@ -565,7 +565,9 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
     int baton_filter = 0; rb_cond_bool(c, RB_CF_BATON_TOUCH_TRIGGER, &baton_filter);
     if (member_has_under) {
         const char *rt = rb_cond_str(c, RB_CF_RESOURCE_TYPE);
-        const char *want = (rt && !strcmp(rt, "live_card")) ? "live_card" : "energy_card";
+        const char *want = rb_effect_card_type_is(rt, RB_ECT_LIVE_CARD)
+            ? rb_effect_card_type_as_str(RB_ECT_LIVE_CARD)
+            : rb_effect_card_type_as_str(RB_ECT_ENERGY_CARD);
         int n = 0;
         for (int i = 0; i < RB_STAGE_SIZE; i++) {
             if (g->p[pl].stage[i] == RB_EMPTY_SLOT) continue;

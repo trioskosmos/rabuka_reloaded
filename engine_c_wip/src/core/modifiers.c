@@ -2170,7 +2170,7 @@ int rb_mods_replacement_appear_wait_applies(const GameState *g, int incoming, in
                 }
                 /* modifiers.rs:427-431 — card_type must be Member when present. */
                 const char *ect = rbe_card_type_has(e) ? rbe_card_type_str(e) : NULL;
-                if (ect && strcmp(ect, "member_card")) { continue; }
+                if (ect && !rb_effect_card_type_is(ect, RB_ECT_MEMBER_CARD)) { continue; }
 
                 int has_limit = rbe_heart_total_limit_has(e);
                 const char *op_s = rbe_heart_total_operator_has(e) ? rbe_heart_total_operator_str(e) : NULL;

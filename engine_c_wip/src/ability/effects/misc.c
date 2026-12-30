@@ -878,7 +878,7 @@ static int try_create_target_selection_choice(GameState *g, int actor,
         int activating_is_member =
             g->activating_card >= 0 && rb_card_is_member(g->activating_card);
         int self_incoherent_member_target =
-            !activating_is_member && ctype && !strcmp(ctype, "member_card");
+            !activating_is_member && ctype && rb_effect_card_type_is(ctype, RB_ECT_MEMBER_CARD);
         if (tc < 0 || kind == RB_RES_OTHER) return 0;
         if (rb_resolver_target_selection_eff(g)) return 0;
         if (nsel_eff > 0) {
@@ -1319,7 +1319,7 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
     int tc = rbe_target_count_atoi(e,-1);
     int distinct = e->distinct_flag || rbe_distinct_bool(e);
     int player_target = e->target && (!strcmp(e->target,"self")||!strcmp(e->target,"opponent"));
-    int is_member_ct = ctype && !strcmp(ctype,"member_card");
+    int is_member_ct = ctype && rb_effect_card_type_is(ctype, RB_ECT_MEMBER_CARD);
     int is_all = rbe_all_bool(e)
               || (!rb_effect_source_str(e) && is_member_ct && player_target && !is_self_target
                   && !rbe_exclude_self_has(e) && tc<0)
@@ -3027,7 +3027,7 @@ void rb_effect_gain_surplus_heart(GameState *g, int actor, const AbilityEffect *
 
     if(!is_all){
         const char *ctype = e->card_type_field[0] ? e->card_type_field : NULL;
-        int is_member = ctype && !strcmp(ctype,"member_card");
+        int is_member = ctype && rb_effect_card_type_is(ctype, RB_ECT_MEMBER_CARD);
         int tc = rbe_target_count_atoi(e,-1);
         int target_is_self = !e->target || !strcmp(e->target,"self");
         if(is_member && (target_is_self||!strcmp(e->target?e->target:"","opponent")) && tc<0)
@@ -3620,7 +3620,7 @@ int rb_misc_handle_both_targets(GameState *g, int actor, const AbilityEffect *e)
     const char *bs_ct = e->card_type_field[0] ? e->card_type_field : rbe_card_type_str(e);
     int is_both_activation = (rb_effect_action_type(e) == RB_ACTION_CHANGE_STATE
         && bs_state && !strcmp(bs_state, "active")
-        && bs_ct && !strcmp(bs_ct, "member_card"));
+        && bs_ct && rb_effect_card_type_is(bs_ct, RB_ECT_MEMBER_CARD));
     if (is_both_activation) {
         rb_resolver_set_both_activation_pending_self(g, 0);
         rb_resolver_set_both_activation_spent(g, 0);

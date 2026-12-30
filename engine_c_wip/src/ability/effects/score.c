@@ -367,7 +367,7 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
            (parity_live_total2 039 controls: computed +2, recipients []). */
         int act0 = sc_host(gs);
         if (act0 >= 0) cand[ncand++] = act0;
-    } else if (sf.card_type[0] && !strcmp(sf.card_type, "member_card")) {
+    } else if (sf.card_type[0] && rb_effect_card_type_is(sf.card_type, RB_ECT_MEMBER_CARD)) {
         ncand = sc_zone_cards(P, "stage", cand, RB_MAX_ZONE);
         {
             int w = 0;
@@ -1001,7 +1001,7 @@ int rb_execute_modify_required_hearts_success(GameState *gs, int actor, AbilityE
     RbPlayer *P = &gs->p[pl];
 
     int card_ids[RB_MAX_ZONE]; int nids = 0;
-    if (card_type && !strcmp(card_type, "live_card")) {
+    if (card_type && rb_effect_card_type_is(card_type, RB_ECT_LIVE_CARD)) {
         for (int i = 0; i < P->success.n && nids < RB_MAX_ZONE; i++) card_ids[nids++] = P->success.cards[i];
     }
 

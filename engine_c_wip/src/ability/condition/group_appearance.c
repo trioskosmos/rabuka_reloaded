@@ -309,7 +309,7 @@ int eval_group(const RbCondCtx *ctx, const Condition *c) {
     const CondValue *gn = rb_cond_val(c, RB_CF_GROUP_NAMES);
     const char *ct_arm = rb_cond_str(c, RB_CF_CARD_TYPE);
     if (temporal && !strcmp(temporal, "this_turn") && self_target &&
-        ct_arm && !strcmp(ct_arm, "member_card") &&
+        ct_arm && rb_effect_card_type_is(ct_arm, RB_ECT_MEMBER_CARD) &&
         gn && gn->tag == RB_TAG_ARRAY && gn->arr_n > 0) {
         if (g->activating_card < 0) return 0;   /* card.rs:1637 + :1657 */
         int pl_arm = target_player_idx(actor, c);

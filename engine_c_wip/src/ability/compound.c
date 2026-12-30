@@ -371,7 +371,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                 if(i>0){
                     const char *first_ct = eff_card_type_any(repeat_actions[0]);
                     const char *cur_ct = eff_card_type_any(action);
-                    if(first_ct && cur_ct && !strcmp(first_ct,"member_card") && !strcmp(cur_ct,"member_card")) inheritable=0;
+                    if(first_ct && cur_ct && rb_effect_card_type_is(first_ct, RB_ECT_MEMBER_CARD) && rb_effect_card_type_is(cur_ct, RB_ECT_MEMBER_CARD)) inheritable=0;
                     /* The former second arm — `!strcmp(first_ct,"member")` — is GONE.
                      * It was a stand-in for CardType::Member that could never fire:
                      * the canonical spelling of CardType::Member is "member_card"

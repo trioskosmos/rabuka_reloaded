@@ -663,8 +663,8 @@ int rb_distinct_info_is_distinct(const char *s) {
    "live_card" and "energy_card" are special, everything else is MemberCard.
    describe.c:2187 is a live consumer. */
 int rb_condition_card_type_from_str(const char *s) {
-    if (s && !strcmp(s, "live_card")) return 1;
-    if (s && !strcmp(s, "energy_card")) return 2;
+    if (rb_effect_card_type_is(s, RB_ECT_LIVE_CARD)) return 1;
+    if (rb_effect_card_type_is(s, RB_ECT_ENERGY_CARD)) return 2;
     return 0;
 }
 

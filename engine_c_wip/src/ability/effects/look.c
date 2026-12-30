@@ -1502,7 +1502,7 @@ static int card_type_cost_pred(const GameState *g, int cid){
     if (!g->look_tx.reveal_ctype) return 0;
     if (!card_matches_card_type_filter(cid, g->look_tx.reveal_ctype)) return 0;
     /* cost_limit only applies when the selected card_type is member_card. */
-    if (g->look_tx.reveal_cost_limit >= 0 && !strcmp(g->look_tx.reveal_ctype, "member_card"))
+    if (g->look_tx.reveal_cost_limit >= 0 && rb_effect_card_type_is(g->look_tx.reveal_ctype, RB_ECT_MEMBER_CARD))
         if (!rb_card_matches_cost_limit(cid, g->look_tx.reveal_cost_limit, g->look_tx.reveal_cost_op)) return 0;
     return 1;
 }
@@ -1745,7 +1745,7 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
                    selected card_type is member_card (ability text: "live_card
                    or member_card with cost >= 10"). Applying it to the live
                    branch rejected PL!-sd1-019-SD (cost 0) on a live search. */
-                if (ok && cl >= 0 && card_type && !strcmp(card_type, "member_card")) {
+                if (ok && cl >= 0 && card_type && rb_effect_card_type_is(card_type, RB_ECT_MEMBER_CARD)) {
                     ok = rb_card_matches_cost_limit(cid, cl, clop);
                     if (rb_ability_debug_enabled())
                         RB_DEBUG_LOG( "[REVEAL_COST] cid=%d cl=%d clop='%s' ok=%d\n",

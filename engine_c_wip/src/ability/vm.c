@@ -1186,8 +1186,7 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
             uint32_t idx;
             if (!rd_idx(r, &idx)) goto fail;
             const char *s = rb_get_string(idx);
-            if (s && (!strcmp(s, "member_card") || !strcmp(s, "live_card") ||
-                      !strcmp(s, "energy_card"))) {
+            if (rb_effect_card_type_from_str(s) != RB_ECT_OTHER) {
                 strncpy(e->card_type_field, s, 23);
                 e->card_type_field[23] = 0;
                 

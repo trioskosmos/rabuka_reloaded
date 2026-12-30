@@ -375,6 +375,10 @@ int rb_per_unit_zone_from_str(const char *per_unit_type);
 int rb_seat_from_label(const char *s);
 const char *rb_seat_normalize_wire_id(const char *s);
 
+/* Typed predicate over generated rb_effect_card_type_from_str (CARD_TYPE_WIRE);
+   mirrors Rust CardType::from_card_str / EffectCardType::from_str. */
+int rb_effect_card_type_is(const char *s, int ect);
+
 /* ── modifiers.rs: record_card_appearance source conversion ──
      RbCoreZone -> the movement-side RbZone used by rb_record_card_appearance,
      the inverse of the table rb_get_card_appearance_source is read through.

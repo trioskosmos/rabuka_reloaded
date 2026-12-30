@@ -101,7 +101,7 @@ int eval_temporal(const RbCondCtx *ctx, const Condition *c) {
             if (lk == RB_CORE_ZONE_DECK)
                 return g->p[who].deck_refreshed_this_turn;
             if (has_count && (!loc || lk == RB_CORE_ZONE_STAGE) &&
-                (!ctype || !strcmp(ctype,"member_card"))) {
+                (!ctype || rb_effect_card_type_is(ctype, RB_ECT_MEMBER_CARD))) {
                 const char *group = rb_cond_str(c, RB_CF_GROUP_NAMES);
                 const CondValue *gnv = rb_cond_val(c, RB_CF_GROUP_NAMES);
                 int has_group_arr = gnv && gnv->tag == RB_TAG_ARRAY && gnv->arr_n > 0;
@@ -324,10 +324,10 @@ int eval_state_change(const RbCondCtx *ctx, const Condition *c, const char *from
         const char *want_kind = rb_cond_str(c, RB_CF_CARD_TYPE);
         if (want_kind && *want_kind) {
             int kind_ok;
-            if (!strcmp(want_kind, "energy_card")) kind_ok = rb_card_is_energy(cid);
-            else if (!strcmp(want_kind, "member_card"))
+            if (rb_effect_card_type_is(want_kind, RB_ECT_ENERGY_CARD)) kind_ok = rb_card_is_energy(cid);
+            else if (rb_effect_card_type_is(want_kind, RB_ECT_MEMBER_CARD))
                 kind_ok = !rb_card_is_live(cid) && !rb_card_is_energy(cid);
-            else if (!strcmp(want_kind, "live_card")) kind_ok = rb_card_is_live(cid);
+            else if (rb_effect_card_type_is(want_kind, RB_ECT_LIVE_CARD)) kind_ok = rb_card_is_live(cid);
             else kind_ok = 1;
             if (!kind_ok) continue;
         }
@@ -430,10 +430,10 @@ int eval_state_change(const RbCondCtx *ctx, const Condition *c, const char *from
                 }
                 if (want_kind && *want_kind) {
                     int kind_ok;
-                    if (!strcmp(want_kind, "energy_card")) kind_ok = rb_card_is_energy(cid);
-                    else if (!strcmp(want_kind, "member_card"))
+                    if (rb_effect_card_type_is(want_kind, RB_ECT_ENERGY_CARD)) kind_ok = rb_card_is_energy(cid);
+                    else if (rb_effect_card_type_is(want_kind, RB_ECT_MEMBER_CARD))
                         kind_ok = !rb_card_is_live(cid) && !rb_card_is_energy(cid);
-                    else if (!strcmp(want_kind, "live_card")) kind_ok = rb_card_is_live(cid);
+                    else if (rb_effect_card_type_is(want_kind, RB_ECT_LIVE_CARD)) kind_ok = rb_card_is_live(cid);
                     else kind_ok = 1;
                     if (!kind_ok) {
                         if (rb_debug_enabled("RB_MOVE_DEBUG"))

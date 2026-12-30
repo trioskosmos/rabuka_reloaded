@@ -1,6 +1,6 @@
 use super::*;
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 
 pub enum CardType {
     // Rule 4.1: Member cards are placed on the stage and used for performance
@@ -11,21 +11,25 @@ pub enum CardType {
     Energy,
 }
 
+/// The ONE card-type wire vocabulary. Both `CardType` (card data) and
+/// `EffectCardType` (ability effect filters) derive their canonical spellings
+/// from this table, and `tools/gen_wire_schema.py` generates the C mirrors
+/// `rb_effect_card_type_from_str` / `rb_effect_card_type_as_str` from it.
+pub const CARD_TYPE_WIRE: &[(&str, CardType)] = &[
+    ("member_card", CardType::Member),
+    ("live_card", CardType::Live),
+    ("energy_card", CardType::Energy),
+];
+
 impl CardType {
     pub fn from_card_str(s: &str) -> Option<Self> {
-        match s {
-            "member_card" => Some(CardType::Member),
-            "live_card" => Some(CardType::Live),
-            "energy_card" => Some(CardType::Energy),
-            _ => None,
-        }
+        CARD_TYPE_WIRE.iter().find(|(wire, _)| *wire == s).map(|(_, ct)| *ct)
     }
     pub fn as_card_str(&self) -> &'static str {
-        match self {
-            CardType::Member => "member_card",
-            CardType::Live => "live_card",
-            CardType::Energy => "energy_card",
-        }
+        CARD_TYPE_WIRE.iter()
+            .find(|(_, ct)| ct == self)
+            .map(|(wire, _)| *wire)
+            .unwrap_or("member_card")
     }
 }
 

@@ -517,9 +517,9 @@ int zone_count_filtered_ex(const struct GameState *g, int pl, const char *loc, c
         int is_member = !is_live && !is_energy;
         int match=0;
         if(card_type){
-            if(!strcmp(card_type,"live_card") && is_live) match=1;
-            else if(!strcmp(card_type,"member_card") && is_member) match=1;
-            else if(!strcmp(card_type,"energy_card") && is_energy) match=1;
+            if(rb_effect_card_type_is(card_type, RB_ECT_LIVE_CARD) && is_live) match=1;
+            else if(rb_effect_card_type_is(card_type, RB_ECT_MEMBER_CARD) && is_member) match=1;
+            else if(rb_effect_card_type_is(card_type, RB_ECT_ENERGY_CARD) && is_energy) match=1;
             else if(!strcmp(card_type,"card")) match=1;
         } else match=1; /* group / exclude_self filter only */
         if(match && group && !rb_card_matches_group_str(ids[i], group)) match=0;
@@ -1705,7 +1705,7 @@ int check_aggregate_total_at(const RbCondCtx *ctx, const Condition *c,
     }
     /* card.rs:537-546: no heart_colors on the stage + a group list + members
      * means sum the base heart COUNT of each matching member. */
-    if (agg_loc_kind == RB_CORE_ZONE_STAGE && grp && !strcmp(ct, "member_card")) {
+    if (agg_loc_kind == RB_CORE_ZONE_STAGE && grp && rb_effect_card_type_is(ct, RB_ECT_MEMBER_CARD)) {
         for (int q = 0; q < RB_STAGE_SIZE; q++) {
             int cid = P->stage[q];
             if (cid == RB_EMPTY_SLOT) continue;

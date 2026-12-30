@@ -2875,7 +2875,7 @@ static int rb_play_cost_reduction_matches(const AbilityEffect *effect, int card_
     }
     if (!rb_cost_threshold_met(card, effect)) return 0;
     const char *ct = rbe_card_type_str(effect);
-    if (ct && strcmp(ct, "member_card")) return 0;
+    if (ct && !rb_effect_card_type_is(ct, RB_ECT_MEMBER_CARD)) return 0;
     const char *af = rbe_ability_filter_str(effect);
     if (af && !strcmp(af, "no_ability")) {
         if (card->ability) return 0;

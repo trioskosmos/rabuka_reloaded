@@ -611,19 +611,19 @@ impl EffectCardType {
     // it is total and returns `Self`, not a fallible `Result`.
     #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Self {
-        match s {
-            "member_card" => EffectCardType::MemberCard,
-            "live_card" => EffectCardType::LiveCard,
-            "energy_card" => EffectCardType::EnergyCard,
-            other => EffectCardType::Other(ArcStr::from(other)),
+        match crate::card::CardType::from_card_str(s) {
+            Some(crate::card::CardType::Member) => EffectCardType::MemberCard,
+            Some(crate::card::CardType::Live) => EffectCardType::LiveCard,
+            Some(crate::card::CardType::Energy) => EffectCardType::EnergyCard,
+            None => EffectCardType::Other(ArcStr::from(s)),
         }
     }
 
     pub fn as_str(&self) -> &str {
         match self {
-            EffectCardType::MemberCard => "member_card",
-            EffectCardType::LiveCard => "live_card",
-            EffectCardType::EnergyCard => "energy_card",
+            EffectCardType::MemberCard => crate::card::CardType::Member.as_card_str(),
+            EffectCardType::LiveCard => crate::card::CardType::Live.as_card_str(),
+            EffectCardType::EnergyCard => crate::card::CardType::Energy.as_card_str(),
             EffectCardType::Other(s) => s.as_ref(),
         }
     }

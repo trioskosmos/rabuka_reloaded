@@ -29,6 +29,7 @@ RUST_COND = REPO / "engine/src/core/card/condition.rs"
 RUST_UTIL = REPO / "engine/src/ability/util/utility.rs"
 RUST_PER_UNIT = REPO / "engine/src/ability/util/per_unit.rs"
 RUST_PLAYER = REPO / "engine/src/core/player.rs"
+RUST_CARD_DATA = REPO / "engine/src/core/card/data.rs"
 C_HEADER = EC / "include/rabuka.h"
 C_INTERNAL_HEADER = EC / "include/rabuka_internal.h"
 OUT = EC / "include/rb_wire_schema_gen.h"
@@ -103,6 +104,9 @@ VARIANT_SUFFIX_OVERRIDES = {
     ("Operator", "Gte"): "GE",
     ("Operator", "Lte"): "LTE",
     ("Operator", "Eq"): "EQ",
+    ("EffectCardType", "Member"): "MEMBER_CARD",
+    ("EffectCardType", "Live"): "LIVE_CARD",
+    ("EffectCardType", "Energy"): "ENERGY_CARD",
     ("SelectTargetKind", "PayOptionalCostSkipOptionalCost"): "PAY_OPTIONAL_COST_SKIP_OPTIONAL_COST",
     ("SelectTargetKind", "PayCostAllDiscard"): "PAY_COST_ALL_DISCARD",
     ("ZoneId", "SuccessLiveZone"): "SUCCESS_LIVE_ZONE",
@@ -268,6 +272,7 @@ def build_families():
     util = RUST_UTIL.read_text(encoding="utf-8")
     per_unit = RUST_PER_UNIT.read_text(encoding="utf-8")
     player = RUST_PLAYER.read_text(encoding="utf-8")
+    card_data = RUST_CARD_DATA.read_text(encoding="utf-8")
     c_decls = C_HEADER.read_text(encoding="utf-8") + C_INTERNAL_HEADER.read_text(encoding="utf-8")
     c_symbols = set(re.findall(r"\b(RB_[A-Z][A-Z0-9_]*)\b", c_decls))
 
@@ -420,16 +425,12 @@ def build_families():
     op_to_str = parse_to_str_arms(
         extract_block(cond, r"impl Operator \{.*?pub fn as_str\(self\).*?\n    \}"),
         "Operator", "RB_OP_", c_symbols)
-    ect_to_str = parse_to_str_arms(
-        extract_block(ability, r"impl EffectCardType \{.*?pub fn as_str\(&self\).*?\n    \}"),
-        "EffectCardType", "RB_ECT_", c_symbols, include_other_empty=True)
     es_to_str = parse_to_str_arms(
         extract_block(ability, r"impl EffectState \{.*?pub fn as_str\(&self\).*?\n    \}"),
         "EffectState", "RB_ES_", c_symbols, include_other_empty=True)
     to_str_switches = [
         ("rb_target_player_to_str", "tp", target_to_str),
         ("rb_operator_to_str", "op", op_to_str),
-        ("rb_effect_card_type_as_str", "ect", ect_to_str),
         ("rb_effect_state_as_str", "es", es_to_str),
     ]
     for fn, _, entries in to_str_switches:
@@ -448,10 +449,21 @@ def build_families():
     add("rb_select_target_kind_from_str", "SelectTargetKind", "RB_STK_",
         parse_from_str_arms(extract_block(ability, r"pub enum SelectTargetKind \{.*?\n\}\s*\nimpl SelectTargetKind \{.*?\n    \}")),
         "-1")
-    add("rb_effect_card_type_from_str", "EffectCardType", "RB_ECT_",
-        parse_total_from_str(extract_block(ability, r"pub enum EffectCardType \{.*?\n\}\s*\nimpl EffectCardType \{.*?\n    \}"),
-                             "EffectCardType"),
-        "RB_ECT_OTHER")
+    # CARD_TYPE_WIRE (core/card/data.rs) is the ONE card-type spelling table for
+    # both CardType and EffectCardType in Rust; C's from_str and to_str derive
+    # from it too.
+    ct_block = extract_block(
+        card_data, r"pub const CARD_TYPE_WIRE: &\[\(&str, CardType\)\] = &\[(.*?)\];")
+    ct_pairs = re.findall(r'\("([^"]+)",\s*CardType::([A-Za-z_][A-Za-z0-9_]*)\)', ct_block)
+    if len(ct_pairs) != 3:
+        raise SystemExit("wire schema: Rust CARD_TYPE_WIRE changed: %r" % ct_pairs)
+    add("rb_effect_card_type_from_str", "EffectCardType", "RB_ECT_", ct_pairs, "RB_ECT_OTHER")
+    if families[-1][3]:
+        raise SystemExit("wire schema: Rust CARD_TYPE_WIRE missing in C: %s" % families[-1][3])
+    ect_to_str = sorted(
+        ("RB_ECT_" + VARIANT_SUFFIX_OVERRIDES.get(("EffectCardType", variant), upper_snake(variant)), wire)
+        for wire, variant in ct_pairs) + [("RB_ECT_OTHER", "")]
+    to_str_switches.insert(2, ("rb_effect_card_type_as_str", "ect", ect_to_str))
 
     seat_exact, seat_ci, seat_norm = parse_seat_rules(player)
     return (families, canonical, stage_area_entries, stage_area_compat_entries,
@@ -574,6 +586,12 @@ def emit(families, canonical, stage_area_entries, stage_area_compat_entries,
     for wire, canonical_id in seat_norm:
         w('    if (!strcmp(s, "%s")) return "%s";' % (wire, canonical_id))
     w("    return s;")
+    w("}")
+    w("")
+    w("/* rb_effect_card_type_is: typed predicate over rb_effect_card_type_from_str,")
+    w(" * replacing scattered strcmp against the CARD_TYPE_WIRE spellings. */")
+    w("int rb_effect_card_type_is(const char *s, int ect) {")
+    w("    return rb_effect_card_type_from_str(s) == ect;")
     w("}")
     w("")
     w("#endif /* RB_WIRE_SCHEMA_GEN_H */")
