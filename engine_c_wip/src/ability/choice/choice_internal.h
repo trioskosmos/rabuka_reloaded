@@ -16,11 +16,13 @@
 
 typedef RbSelectionContext SelectionContext;
 
-/* Per-answer scratch context. `selected_cards` is NOT a copy: it aliases the
-   GameState working selection pool (choice_sel_n / choice_sel_at / push) so
-   Rust's single Selection.cards has a single C owner. The remaining owned
-   vectors and pending-choice copy are released by choice_resolver_cleanup on
-   every exit path of the resume wrapper. */
+/* Per-answer scratch context. `selected_cards` aliases the GameState working
+   selection pool (one C owner for Rust's Selection.cards). `moved_cards` is a
+   per-answer accumulator DISTINCT from RbResolverState.selection.moved_cards:
+   choice answers record their own moves even where the move executor does not
+   push to the canonical list, so it cannot be derived as a delta. The
+   multi-index answer is passed directly from RbAnswerCtx to the reveal handler.
+   Owned fields are released by choice_resolver_cleanup on every exit path. */
 typedef struct RbAbilityResolver {
     GameState *gs;
     int actor;
@@ -33,20 +35,16 @@ typedef struct RbAbilityResolver {
     int has_pending_reprompt_choice;
     int spawn_target;
     int spawn_target_set;
-    /* Every index of the current answer (Rust's SelectionContext.indices is the
-       WHOLE Vec; the C dispatcher also keeps a single first-index string for the
-       legacy arms). A multi-card reveal answer needs all of them
-       (choice.rs:1520-1531 reads ctx.indices), not just indices[0]. */
-    RbI16Vec answer_indices;
 } RbAbilityResolver;
 
 #define choice_sel_n(self)  ((self)->gs->n_selected_cards)
 #define choice_sel_at(self, i) ((self)->gs->selected_cards[(i)])
+#define choice_moved_n(self)   ((self)->moved_cards.n)
+#define choice_moved_at(self, i) ((self)->moved_cards.v[(i)])
 
 void choice_selected_push(RbAbilityResolver *self, int cid);
 void choice_selected_assign_int(RbAbilityResolver *self, const int *ids, int n);
 void choice_moved_push(RbAbilityResolver *self, int cid);
-void choice_answer_set(RbAbilityResolver *self, const int *ids, int n);
 void choice_resolver_cleanup(RbAbilityResolver *self);
 
 typedef struct RbSelectionContext {

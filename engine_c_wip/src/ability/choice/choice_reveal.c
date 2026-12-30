@@ -88,7 +88,8 @@ static void choice_reveal_target_label(const GameState *g, const char *tpid, int
 /* R3e: reveal-pick accumulator lives in RbResolverState.selection.reveal_picked. */
 
 void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
-                                         const RbSelectionContext *ctx, const char *selected) {
+                                         const RbSelectionContext *ctx, const char *selected,
+                                         const int *answer_ids, int n_answer_ids) {
     if (!g) { rb_resolver_clear_choice_state_and_resume(self); return; }
     RbResolverState *rres = rb_cur_resolver(g);
 #ifdef RB_PROFILE_TIGHT
@@ -102,8 +103,8 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
     int effect_started = (cur >= 0 && cur < RB_QUEUE_DEPTH)
                             ? g->queue.entries[cur].effect_started : 0;
     int raw = selected ? atoi(selected) : -1;      /* ctx.indices[0], unmapped */
-    const int16_t *ans = self && self->answer_indices.n > 0 ? self->answer_indices.v : NULL;
-    int n_ans = self->answer_indices.n;
+    const int *ans = answer_ids;
+    int n_ans = n_answer_ids > 0 ? n_answer_ids : 0;
     int count = g->queue.pending.count;
     int allow_skip = g->queue.pending.allow_skip;
     int blind = g->queue.pending.blind;

@@ -27,18 +27,10 @@ void choice_selected_assign_int(RbAbilityResolver *self, const int *ids, int n) 
 void choice_moved_push(RbAbilityResolver *self, int cid) {
     if (self) rb_i16vec_push(&self->moved_cards, cid);
 }
-void choice_answer_set(RbAbilityResolver *self, const int *ids, int n) {
-    if (!self) return;
-    rb_i16vec_clear(&self->answer_indices);
-    if (!ids || n <= 0) return;
-    rb_i16vec_reserve(&self->answer_indices, n);
-    for (int i = 0; i < n; i++) rb_i16vec_push(&self->answer_indices, ids[i]);
-}
 void choice_resolver_cleanup(RbAbilityResolver *self) {
     if (!self) return;
     rb_choice_free(&self->pending_choice);
     rb_i16vec_free(&self->moved_cards);
-    rb_i16vec_free(&self->answer_indices);
 }
 
 /* ── the MoveCardsPosition answer ────────────────────────────────────────────
@@ -280,7 +272,8 @@ static void choice_answer_select_card(RbAnswerCtx *c)
             const AbilityEffect *answer_eff = c->eff ? c->eff : def;
             if (answer_eff) ans_r->in_flight.answering_eff = answer_eff;
         }
-        int rc = rb_resolver_handle_select_card(&self, g, selected, c->is_select);
+        int rc = rb_resolver_handle_select_card(&self, g, selected, c->is_select,
+                                                c->selected_indices, c->n_indices);
         if (ans_r && !prev_answering) ans_r->in_flight.answering_eff = NULL;
         /* choice.rs:1205-1207 — `handle_hand_selection` returns Err for a
            MANDATORY pick answered with NO cards, before any re-prompt, and
@@ -1520,7 +1513,6 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         g->queue.last_optional_cost_result = 2;
     RbAbilityResolver self __attribute__((cleanup(choice_resolver_cleanup))) = {0};
     self.gs = g; self.actor = actor;
-    choice_answer_set(&self, selected_indices, n_indices);
     if (g->queue.pending.route == RB_ROUTE_CONDITIONAL_CHOICE) {
         rb_choice_copy(&self.pending_choice, &g->queue.pending);
         self.has_pending_choice = 1;
@@ -2267,7 +2259,7 @@ void rb_resolver_execute_selected_cards_from_zone(RbAbilityResolver *self, GameS
        returned; refresh its carried 「last move moved」 verdict so the gated
        consequence after the move (compound.rs:405-423) still runs. */
     rb_compound_note_last_move_moved(g, g->n_recently_moved > 0 ||
-                                        self->moved_cards.n > 0);
+                                        choice_moved_n(self) > 0);
     /* handlers.rs:485 -- the order prompt is a SUB-CHOICE: `sub_choice_created`
        makes finalize_choice preserve it instead of clearing the pending choice
        (a plain drain wiped the "order" prompt in parity_realcard_walkthrough D2).

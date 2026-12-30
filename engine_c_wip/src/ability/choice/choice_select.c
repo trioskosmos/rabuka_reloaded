@@ -103,19 +103,19 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
            moves REPLACE the batch (the played card's hand->stage move must not
            count toward a following per-unit "discard" clause). */
         g->n_recently_moved = 0;
-        for (int i = 0; i < self->moved_cards.n && i < RB_MAX_RECENTLY_MOVED; i++)
-            g->recently_moved[g->n_recently_moved++] = self->moved_cards.v[i];
-        g->mods.last_cost_discard_count = self->moved_cards.n;
-        for (int i = 0; i < self->moved_cards.n && i < RB_MAX_RECENTLY_MOVED; i++)
-            g->mods.last_cost_moved_card_ids[i] = self->moved_cards.v[i];
-        g->mods.n_last_cost_moved_card_ids = self->moved_cards.n;
+        for (int i = 0; i < choice_moved_n(self) && i < RB_MAX_RECENTLY_MOVED; i++)
+            g->recently_moved[g->n_recently_moved++] = choice_moved_at(self, i);
+        g->mods.last_cost_discard_count = choice_moved_n(self);
+        for (int i = 0; i < choice_moved_n(self) && i < RB_MAX_RECENTLY_MOVED; i++)
+            g->mods.last_cost_moved_card_ids[i] = choice_moved_at(self, i);
+        g->mods.n_last_cost_moved_card_ids = choice_moved_n(self);
         if (n_picked == 0) {
             /* choice.rs:718-736 — nothing moved: the cost is either already
                satisfied (committed) or explicitly skippable. */
-            if (self->moved_cards.n > 0 || allow_skip) {
+            if (choice_moved_n(self) > 0 || allow_skip) {
                 if (cur >= 0) {
                     g->queue.entries[cur].cost_paid = 1;
-                    g->queue.entries[cur].optional_cost_result = self->moved_cards.n > 0 ? 1 : 0;
+                    g->queue.entries[cur].optional_cost_result = choice_moved_n(self) > 0 ? 1 : 0;
                 }
             }
             rb_resolver_clear_choice_state_and_resume(self);
@@ -123,8 +123,8 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
         }
         if (cur >= 0) g->queue.entries[cur].cost_paid = 1;
         /* Rule 9.4.2.3 — a fixed-count cost must be paid in full. */
-        if (count > 0 && self->moved_cards.n < count) {
-            int remaining = count - self->moved_cards.n;
+        if (count > 0 && choice_moved_n(self) < count) {
+            int remaining = count - choice_moved_n(self);
 #ifdef RB_PROFILE_TIGHT
             RB_TIGHT_HEAP_ARRAY(char, en, 80);
             RB_TIGHT_HEAP_ARRAY(char, ja, 80);
@@ -305,8 +305,8 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
         int cur2 = g->queue.cur;
         if (cur2 >= 0 && cur2 < g->queue.n_entries) {
             g->queue.entries[cur2].optional_cost_result =
-                (n_picked > 0 || self->moved_cards.n > 0) ? 1 : 0;
-            if (n_picked == 0 && count > 0 && self->moved_cards.n == 0) {
+                (n_picked > 0 || choice_moved_n(self) > 0) ? 1 : 0;
+            if (n_picked == 0 && count > 0 && choice_moved_n(self) == 0) {
                 int is_opp = (ch->target_player_id && ch->target_player_id[0] &&
                               strstr(ch->target_player_id, "opponent"));
                 if (!is_opp) rb_queue_take_pending_actions(g);
@@ -765,7 +765,7 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
  * accumulates across every choice of one ability resolution. The C's
  * RbAbilityResolver is a LOCAL at both call sites of
  * rb_resolver_handle_select_card (choice.c:971 and :5332), so
- * `self->moved_cards.n` is back to 0 on EVERY answer and cannot answer
+ * `choice_moved_n(self)` is back to 0 on EVERY answer and cannot answer
  * "how many of this cost's cards have I already paid?". This file-static is
  * that accumulator: keyed to the queue entry, so a second ability paying its
  * own cost starts from zero. Every terminal exit out of the hand-cost block
@@ -786,7 +786,7 @@ static void same_unit_paid_reset(GameState *g)
 }
 
 int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const char *selected,
-                                    int is_select_action) {
+                                    int is_select_action, const int *answer_ids, int n_answer_ids) {
     if (!g || !g->queue.has_pending) return -1;
     RB_DEBUG_LOG("[SEL_CARD_ENTRY] sel=%s n_sel=%d owner=%d cur=%d\n",
                  selected ? selected : "-", g->n_selected_cards, g->queue.sel_owner, g->queue.cur);
@@ -834,7 +834,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         if (g->queue.pending.target_player_id && g->queue.pending.target_player_id[0])
             strncpy(rctx.target_player_id, g->queue.pending.target_player_id,
                     sizeof(rctx.target_player_id) - 1);
-        rb_resolver_handle_reveal_selection(self, g, &rctx, selected);
+        rb_resolver_handle_reveal_selection(self, g, &rctx, selected, answer_ids, n_answer_ids);
         return 1;
     }
 
@@ -967,10 +967,10 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         }
         /* allow_skip indicates any_number (count==0) in Rust */
         int is_any_number = (cost_count == 0 && allow_skip);
-        int moved_before = self->moved_cards.n;
+        int moved_before = choice_moved_n(self);
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
             RB_DEBUG_LOG( "[HCOST] count=%d allow=%d any=%d moved=%d idx=%d skip=%d cur=%d\n",
-                    cost_count, allow_skip, is_any_number, self->moved_cards.n, idx,
+                    cost_count, allow_skip, is_any_number, choice_moved_n(self), idx,
                     was_skip, g->queue.cur);
         if (!was_skip) {
 #ifdef RB_PROFILE_TIGHT
@@ -1014,9 +1014,9 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                 /* also push movement event for tracking (choice.rs:522 push_movement_event) */
             }
             if (cur >= 0) g->queue.entries[cur].optional_cost_result = 1;
-            g->mods.last_cost_discard_count = self->moved_cards.n;
-            g->mods.n_last_cost_moved_card_ids = self->moved_cards.n;
-            for (int i = 0; i < self->moved_cards.n && i < RB_MAX_RECENTLY_MOVED; i++) g->mods.last_cost_moved_card_ids[i] = self->moved_cards.v[i];
+            g->mods.last_cost_discard_count = choice_moved_n(self);
+            g->mods.n_last_cost_moved_card_ids = choice_moved_n(self);
+            for (int i = 0; i < choice_moved_n(self) && i < RB_MAX_RECENTLY_MOVED; i++) g->mods.last_cost_moved_card_ids[i] = choice_moved_at(self, i);
             /* A hand-cost discard is a real movement event: Rust's
                set_recently_moved_batch (payment.rs:193/361) feeds the
                post-loop TAS scan, which is how a hand->discard watcher
@@ -1025,7 +1025,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                choice hand-cost path recorded recently_moved but never scanned,
                so the watcher's only scan was the one BEFORE the discard and it
                read an empty batch. */
-            if (self->moved_cards.n > moved_before)
+            if (choice_moved_n(self) > moved_before)
                 rb_trigger_auto_abilities_for_movement(g, actor);
         } else {
             if (cur >= 0) g->queue.entries[cur].optional_cost_result = 0;
@@ -1046,7 +1046,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
            answer (choice.c:5043-5065); once they stopped, target_selection looped
            on `[RESUME_ANY] kind=1 zone=hand ... idx=-1` until the run was cut off.
            `moved_before` is the C's spelling of Rust's per-answer `new_card_ids`. */
-        if (self->moved_cards.n == moved_before) {
+        if (choice_moved_n(self) == moved_before) {
             /* payment.rs:212-236 uses the RESOLUTION-wide moved_cards list:
                a skip on the "select more" re-prompt after earlier picks is a
                COMPLETED cost (optional_cost_result = Some(true)), not a
@@ -1086,19 +1086,19 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
             const AbilityEffect *cost = rb_entry_cost(g);
             int same_unit = rbe_same_unit_name_bool(cost);
             int prompt_count = g->queue.pending.count;   /* choice.rs:1031 ctx.count */
-            int moved_now = self->moved_cards.n - moved_before;
+            int moved_now = choice_moved_n(self) - moved_before;
             if (same_unit && prompt_count > 0 && moved_now == prompt_count) {
                 int total_needed = rb_effect_count_or(cost, 1);   /* choice.rs:820 */
                 /* choice.rs:821 total_moved = self.selection.moved_cards.len().
-                 * NOT self->moved_cards.n: that is 0 on every answer. */
+                 * NOT choice_moved_n(self): that is 0 on every answer. */
                 int total_moved = same_unit_paid_count(g, moved_now);
                 if (total_moved < total_needed) {                  /* choice.rs:822 */
                     int remaining = total_needed - total_moved;
                     /* choice.rs:828-832 — the unit comes from the FIRST card paid,
                      * not from the one just answered. */
                     const char *unit_name = NULL;
-                    if (self->moved_cards.n > 0)
-                        unit_name = rb_card_unit_name(self->moved_cards.v[0]);
+                    if (choice_moved_n(self) > 0)
+                        unit_name = rb_card_unit_name(choice_moved_at(self, 0));
                     /* choice.rs:833-839 — the whole hand filtered to that unit.
                      * The C has no `validate` closure at this site, so the unit
                      * test is intersected with the indices the PREVIOUS prompt
@@ -1130,7 +1130,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                         /* choice.rs:840-845 returns Err. This hand-cost block has
                          * no error channel, so the payment finalizes rather than
                          * opening a prompt over an empty pool. */
-                        g->mods.last_cost_discard_count = self->moved_cards.n;
+                        g->mods.last_cost_discard_count = choice_moved_n(self);
                         if (cur >= 0) g->queue.entries[cur].cost_paid = 1;
                         same_unit_paid_reset(g);
                         return rb_resolver_clear_choice_state_and_resume(self);
@@ -1160,9 +1160,9 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
             int hand_n = g->p[actor].hand.n;
             if (was_skip) {
                 /* player chose to stop — finalize */
-                g->mods.last_cost_discard_count = self->moved_cards.n;
-                for (int i=0;i<self->moved_cards.n;i++) g->mods.last_cost_moved_card_ids[i]=self->moved_cards.v[i];
-                g->mods.n_last_cost_moved_card_ids=self->moved_cards.n;
+                g->mods.last_cost_discard_count = choice_moved_n(self);
+                for (int i=0;i<choice_moved_n(self);i++) g->mods.last_cost_moved_card_ids[i]=choice_moved_at(self, i);
+                g->mods.n_last_cost_moved_card_ids=choice_moved_n(self);
                 if (cur>=0) g->queue.entries[cur].cost_paid=1;
                 rb_choice_free(&g->queue.pending);
                 g->queue.has_pending=0;
@@ -1225,13 +1225,13 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                 return 0;
             }
             /* cap reached -> finalize */
-            g->mods.last_cost_discard_count = self->moved_cards.n;
+            g->mods.last_cost_discard_count = choice_moved_n(self);
             if (cur>=0) g->queue.entries[cur].cost_paid=1;
             return rb_resolver_clear_choice_state_and_resume(self);
         }
         /* fixed-count: if we haven't yet picked enough, re-prompt for remaining (choice.rs:570-619) */
-        if (cost_count > 0 && self->moved_cards.n < cost_count) {
-            int remaining = cost_count - self->moved_cards.n;
+        if (cost_count > 0 && choice_moved_n(self) < cost_count) {
+            int remaining = cost_count - choice_moved_n(self);
             int hand_n = g->p[actor].hand.n;
             if (hand_n == 0) { same_unit_paid_reset(g); return -1; } /* cannot pay */
 #ifdef RB_PROFILE_TIGHT
@@ -1270,8 +1270,8 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
             int fc_idxs[RB_MAX_ZONE];
 #endif
             int fc_n = 0;
-            if (fc_same_unit && self->moved_cards.n > 0) {
-                const char *fu = rb_card_unit_name(self->moved_cards.v[0]);
+            if (fc_same_unit && choice_moved_n(self) > 0) {
+                const char *fu = rb_card_unit_name(choice_moved_at(self, 0));
 #ifdef RB_PROFILE_TIGHT
                 RB_TIGHT_HEAP_ARRAY(int, hand_ids, RB_MAX_ZONE);
                 if (!hand_ids) return 1;
@@ -1290,9 +1290,9 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
             return 0;
         }
         /* committed fixed count satisfied -> finalize (choice.rs:730-743) */
-        g->mods.last_cost_discard_count = self->moved_cards.n;
-        for (int i=0;i<self->moved_cards.n;i++) g->mods.last_cost_moved_card_ids[i]=self->moved_cards.v[i];
-        g->mods.n_last_cost_moved_card_ids=self->moved_cards.n;
+        g->mods.last_cost_discard_count = choice_moved_n(self);
+        for (int i=0;i<choice_moved_n(self);i++) g->mods.last_cost_moved_card_ids[i]=choice_moved_at(self, i);
+        g->mods.n_last_cost_moved_card_ids=choice_moved_n(self);
         if (cur>=0) g->queue.entries[cur].cost_paid=1;
         /* pay deferred sub-costs if any (choice.rs:737 pay_deferred_costs).
            Rule 9.4.2.2: a cost made of several actions is paid in text order,
@@ -2147,10 +2147,10 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
            consumed by compound.c:847-850) exactly like the pay/skip arms in
            choice.c/cost.c. Without it a following conditional_on_optional read
            "unset" and took the negation branch even when the card was moved. */
-        int has_move = (self->moved_cards.n>0 || !is_skip);
+        int has_move = (choice_moved_n(self)>0 || !is_skip);
         if (cur>=0 && cur < g->queue.n_entries) {
             g->queue.entries[cur].optional_cost_result = has_move ? 1 : 0;
-            if (is_skip && pending_count>0 && self->moved_cards.n==0 && strcmp(cur_zone,"")!=0) {
+            if (is_skip && pending_count>0 && choice_moved_n(self)==0 && strcmp(cur_zone,"")!=0) {
                 /* opponent action exception: don't clear if target opponent */
                 int is_opp = (g->queue.pending.target && g->queue.pending.target[0] && strstr(g->queue.pending.target,"opponent"));
                 if (!is_opp) rb_queue_take_pending_actions(g);
