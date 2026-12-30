@@ -186,6 +186,17 @@ Trace buckets:
 
 ### P3 — Shared-mechanism divergence burndown (≥3 traces per cause)
 
+Work queue is the generated boards: `DIVERGENCE_FAMILIES.md` (families),
+`MISSING_BLOCKS.md` (AST-shape blocks) and `FAILING_ABILITY_SHEET.md` (one
+self-contained entry per DIVERGED trace). Measured 2026-12-31 on `report_b8`
+(99 DIVERGED): 86 distinct (card, ability) clusters and 94 AST-shape blocks
+(89 singletons, 5 pairs) — the remaining tail is ~90 distinct ability
+behaviours concentrated in `choice.c` / `ability_queue.c` (64 traces),
+`util.c` (21), `modifiers.c` (20), `move.c` / `draw.c` (17 each). The ≥3 rule
+therefore applies at the **handler/mechanism** level (same C function / Rust
+branch), not at the symptom or card level; triage all traces at once and fan
+out by handler lane with `--trace-list` subset replay.
+
 Ranked clusters (see `DIVERGENCE_BURNDOWN_PLAN.md`):
 1. **Prompt / phase / resume boundary** — largest (preceded by `A select` 44,
    `A play` 24, `A resume` 17, `A pass` 14). Target Rust `choice/` / `resolver.rs`
