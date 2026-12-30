@@ -231,9 +231,20 @@ sites in `src/`. Shrink `rabuka.h` to the external surface only.
 
 ## Observability and diagnostics
 
-~326 `fprintf(stderr, ...)` sites remain across C/H, some ungated. Consolidate
-behind one cached debug/log facility, remove unconditional prints, and keep
-permanent diagnostics gated and cheap.
+332 `fprintf(stderr, ...)` sites remain across `src/`; a 26-line enclosing-scope
+census shows only ~10 truly bare, of which most are fatal-error, test-harness
+or server-startup messages. The diagnostic trace prints are already gated
+behind `rb_debug_enabled("RB_MOVE_DEBUG")` or `rb_ability_debug_enabled()`.
+Keep fatal/startup prints unconditional; gate any remaining diagnostic print
+behind the cached debug facility rather than adding new raw `stderr` writes.
+
+`RbZone` (8-value movement-side projection in `rabuka.h`) is a deliberate
+narrowing of `RbCoreZone`, not a third zone vocabulary: `rb_zone_of_str`
+explicitly refuses `deck_bottom` / `energy_deck` instead of misplacing them,
+and `rb_zone_id_to_movement_zone` / `appearance_source_zone_id` are the two
+load-bearing conversion edges pinned by `test_audit_zones.c` and
+`test_position_and_source.c`. Do not collapse it without replacing those
+narrowing rules and their tests.
 
 ## What is already done — do not re-propose
 
