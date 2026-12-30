@@ -654,9 +654,25 @@ static int effect_arena_reserve(GameState *g, int need) {
     AbilityEffect **p = (AbilityEffect **)realloc(g->effect_arena.roots,
                                                   (size_t)c * sizeof(*p));
     if (!p) return 0;
+    uint8_t *b = (uint8_t *)realloc(g->effect_arena.class, (size_t)c);
+    if (!b) return 0;
     g->effect_arena.roots = p;
+    g->effect_arena.class = b;
     g->effect_arena.cap = c;
     return 1;
+}
+
+/* Free a shallow arena root without recursing into its borrowed strings,
+   children or sub-effects. Class 2 additionally releases the node's own
+   extras bitmap (e.g. a folded cost's adjusted energy_count string). */
+#define RB_ARENA_DEEP   0
+#define RB_ARENA_NODE   1
+#define RB_ARENA_EXTRAS 2
+static void rb_effect_free_shallow(AbilityEffect *e, int cls) {
+    if (!e) return;
+    rb_ledger_effect_freed(e, __builtin_return_address(0));
+    if (cls == RB_ARENA_EXTRAS) rb_effect_free_extras(e);
+    rb_free(e);
 }
 
 AbilityEffect *rb_effect_arena_clone(GameState *g, const AbilityEffect *src) {
@@ -667,23 +683,42 @@ AbilityEffect *rb_effect_arena_clone(GameState *g, const AbilityEffect *src) {
         rb_effect_free(copy);
         return NULL;
     }
-    g->effect_arena.roots[g->effect_arena.n++] = copy;
+    int n = g->effect_arena.n++;
+    g->effect_arena.roots[n] = copy;
+    g->effect_arena.class[n] = RB_ARENA_DEEP;
     return copy;
 }
 
 int rb_effect_arena_own(GameState *g, AbilityEffect *e) {
     if (!g || !e) return 0;
     if (!effect_arena_reserve(g, g->effect_arena.n + 1)) return 0;
-    g->effect_arena.roots[g->effect_arena.n++] = e;
+    int n = g->effect_arena.n++;
+    g->effect_arena.roots[n] = e;
+    g->effect_arena.class[n] = RB_ARENA_DEEP;
+    return 1;
+}
+
+int rb_effect_arena_own_shallow(GameState *g, AbilityEffect *e, int owns_extras) {
+    if (!g || !e) return 0;
+    if (!effect_arena_reserve(g, g->effect_arena.n + 1)) return 0;
+    int n = g->effect_arena.n++;
+    g->effect_arena.roots[n] = e;
+    g->effect_arena.class[n] = owns_extras ? RB_ARENA_EXTRAS : RB_ARENA_NODE;
     return 1;
 }
 
 void rb_effect_arena_free(GameState *g) {
     if (!g) return;
-    for (int i = 0; i < g->effect_arena.n; i++)
-        rb_effect_free(g->effect_arena.roots[i]);
+    for (int i = 0; i < g->effect_arena.n; i++) {
+        if (g->effect_arena.class[i] == RB_ARENA_DEEP)
+            rb_effect_free(g->effect_arena.roots[i]);
+        else
+            rb_effect_free_shallow(g->effect_arena.roots[i], g->effect_arena.class[i]);
+    }
     free(g->effect_arena.roots);
+    free(g->effect_arena.class);
     g->effect_arena.roots = NULL;
+    g->effect_arena.class = NULL;
     g->effect_arena.n = 0;
     g->effect_arena.cap = 0;
 }

@@ -2784,23 +2784,34 @@ typedef struct RbLookTx {
     int  or_resume;
 } RbLookTx;
 
-/* P2 step 7: ONE owner for every heap-copy AbilityEffect created during a
+/* P2 step 7 / P1: ONE owner for every heap-copy AbilityEffect created during a
    resolution — compound.c sequential step copies, custom.c routed clones,
-   look/move card-type override copies, resolver awaiting continuation vectors
-   and parked paused commands. The arena is append-only for the lifetime of the
-   match and released by rb_game_destroy; every root it holds is an independent
-   deep clone (or an adopted independent root), so no other owner may
-   rb_effect_free it and nothing tracks pins, frames or reachability. */
+   look/move card-type override copies, resolver awaiting continuation vectors,
+   parked paused commands, and shallow wrappers over immutable ability trees.
+   The arena is append-only for the lifetime of the match and released by
+   rb_game_destroy; nothing tracks pins, frames or reachability.
+
+   Each root carries an ownership class (parallel `class` array):
+     0 = DEEP:   owns its whole effect tree (rb_effect_free recursively);
+     1 = NODE:   shallow node, strings/children/extras borrowed elsewhere;
+     2 = EXTRAS: shallow node, strings/children borrowed elsewhere but the
+                 node's own extras bitmap owns its extra strings (frees them
+                 with rb_effect_free_extras, then the node itself).
+   Classes 1 and 2 never recurse into child/effect pointers. */
 typedef struct {
     AbilityEffect **roots;
+    uint8_t *class;       /* parallel to roots: 0=deep, 1=node, 2=extras */
     int n;
     int cap;
 } RbEffectArena;
 
 /* Deep-clone src into the arena and return the clone (NULL on OOM). */
 AbilityEffect *rb_effect_arena_clone(struct GameState *g, const AbilityEffect *src);
-/* Adopt an independently-owned root (never a node inside another tree). */
+/* Adopt an independently-owned deep root (never a node inside another tree). */
 int            rb_effect_arena_own(struct GameState *g, AbilityEffect *e);
+/* Adopt a shallow node (class 1: no owned fields; class 2: owns extras only). */
+int            rb_effect_arena_own_shallow(struct GameState *g, AbilityEffect *e,
+                                           int owns_extras);
 /* Release every root and the root vector (rb_game_destroy). */
 void           rb_effect_arena_free(struct GameState *g);
 

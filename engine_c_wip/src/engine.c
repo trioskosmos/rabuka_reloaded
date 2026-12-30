@@ -1851,12 +1851,15 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
        prompt by RbResolverState.trees.activation, and rb_free_ability releases
        every extra slot (vm.c:455) -- so no clone/inserted-index bookkeeping is
        needed. */
-    AbilityEffect folded_cost;
+    AbilityEffect *folded_cost = NULL;
     int folded_inserted = -1;
     const AbilityEffect *cost_eff = ab->cost;
     if (ab->cost) {
-        rb_resolver_clone_adjusted_cost(g, ab, &folded_cost, &folded_inserted);
-        cost_eff = &folded_cost;
+        folded_cost = (AbilityEffect *)rb_malloc(sizeof(*folded_cost));
+        if (!folded_cost) { g->activating_card = saved_act; return 0; }
+        memset(folded_cost, 0, sizeof(*folded_cost));
+        rb_resolver_clone_adjusted_cost(g, ab, folded_cost, &folded_inserted);
+        cost_eff = folded_cost;
     }
     /* rb_cost_optional_skipped() (cost.c:47) is a STICKY latch: a
        decline sets it, the next cost PAYMENT clears it. Sample it before
@@ -1868,29 +1871,50 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
         optional cost that emits a pay/skip choice bridges to the effect via
         the resume_parent/resume_child continuation. The decoded ability is
         owned by the resolver's trees across the choice round-trip. */
-    /* The wrapper and its children live in GameState.effect_arena for the
+    /* The wrapper and the folded cost live in GameState.effect_arena for the
        match lifetime. A synchronous nested queue drain can hand off and then
        release the resolver into which inline_resolver was moved; when that
        entry owned activation_act, the wrapper (and children) were freed while
        this frame was still walking them (soak seed 1353449473 decks=1/0
        first=1: UAF in rb_execute_effect_ex). The arena gives the executing
        frame a stable owner independent of resolver/queue-entry lifetime; the
-       resolver slot is a non-owning view. */
+       resolver slot is a non-owning view.
+
+       P1: neither the wrapper nor the folded cost deep-clones its children.
+       The printed ability's cost/effect trees are immutable for the process
+       lifetime, so both nodes adopt SHALLOW arena roots: the wrapper borrows
+       its two children, and folded_cost owns only its adjusted extra strings
+       (class 2). This eliminates two full recursive tree clones per inline
+       activation. */
     const AbilityEffect *wrapper_children[2];
     int n_wrapper_children = 0;
     if (cost_eff)   wrapper_children[n_wrapper_children++] = cost_eff;
     if (ab->effect) wrapper_children[n_wrapper_children++] = ab->effect;
-    AbilityEffect *act = NULL;
-    {
-        AbilityEffect wrapper;
-        memset(&wrapper, 0, sizeof(wrapper));
-        wrapper.n_child = n_wrapper_children;
-        for (int wi = 0; wi < n_wrapper_children; wi++)
-            wrapper.child[wi] = (AbilityEffect *)wrapper_children[wi];
-        act = rb_effect_arena_clone(g, &wrapper);
+    AbilityEffect *act = (AbilityEffect *)rb_malloc(sizeof(*act));
+    if (!act) {
+        if (folded_cost) rb_effect_release_extra_slot(folded_cost, folded_inserted);
+        rb_free(folded_cost);
+        g->activating_card = saved_act;
+        return 0;
     }
-    if (cost_eff) rb_resolver_release_cost_clone(&folded_cost, folded_inserted);
-    if (!act) { g->activating_card = saved_act; return 0; }
+    memset(act, 0, sizeof(*act));
+    act->n_child = n_wrapper_children;
+    for (int wi = 0; wi < n_wrapper_children; wi++)
+        act->child[wi] = (AbilityEffect *)wrapper_children[wi];
+    int adopted = 0;
+    if (folded_cost && rb_effect_arena_own_shallow(g, folded_cost, 1)) {
+        if (rb_effect_arena_own_shallow(g, act, 0)) adopted = 1;
+        else g->effect_arena.n--;   /* pop the folded_cost root */
+    } else if (!folded_cost) {
+        adopted = rb_effect_arena_own_shallow(g, act, 0);
+    }
+    if (!adopted) {
+        rb_free(act);
+        if (folded_cost) rb_effect_release_extra_slot(folded_cost, folded_inserted);
+        rb_free(folded_cost);
+        g->activating_card = saved_act;
+        return 0;
+    }
     /* DEFECT 4 re-entrancy guard — see the ownership note above. */
     RbResolverState *r0 = rb_cur_resolver(g);
     AbilityEffect *saved_act_slot = r0->trees.activation_act;
