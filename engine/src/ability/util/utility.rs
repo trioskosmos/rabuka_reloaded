@@ -4,6 +4,7 @@
 
 use super::{zone_cards, CardDatabase};
 use crate::ability::enums::ZoneId;
+use crate::core::card::condition::{parse_operator, Operator};
 use smallvec::SmallVec;
 #[cfg(feature = "no_std")]
 use alloc::vec::Vec;
@@ -12,28 +13,30 @@ use alloc::vec::Vec;
 
 /// Compare `actual` against `expected` under a card-text comparison operator.
 ///
-/// This is the one place the operator spellings are known. Every comparison in
-/// the engine routes through it, so adding a spelling — or fixing one — is a
-/// single edit instead of one per call site, and an operator two sites spell
-/// differently can no longer mean two different things.
+/// The canonical operator spellings live in ONE place,
+/// `core/card/condition.rs::parse_operator`, so a spelling cannot mean two
+/// different things in two subsystems. Only the three spellings that have no
+/// `Operator` serde variant are handled here.
 ///
 /// Returns `None` when the operator is not one this engine knows. That is a
 /// parser gap rather than a comparison that came out false, and the call sites
 /// disagree about what to do about it, so the choice is left to the caller
-/// (see `compare_counts` for the common "treat unknown as met" policy).
+/// (see `compare_counts` for the fail-closed policy).
 pub fn compare_with_operator(operator: &str, actual: u8, expected: u8) -> Option<bool> {
     match operator {
-        ">=" => Some(actual >= expected),
-        ">" => Some(actual > expected),
-        "<=" => Some(actual <= expected),
-        "<" => Some(actual < expected),
-        "=" | "==" | "exact" => Some(actual == expected),
         "!=" => Some(actual != expected),
+        "exact" => Some(actual == expected),
         // Corpus existence spelling (ability-filter 「いずれか」 gates):
         // at least `expected` matches. Without this the fail-closed
         // compare_counts policy broke every "any"-gated filter.
         "any" => Some(actual >= expected),
-        _ => None,
+        _ => parse_operator(operator).map(|op| match op {
+            Operator::Gte => actual >= expected,
+            Operator::Lte => actual <= expected,
+            Operator::Gt => actual > expected,
+            Operator::Lt => actual < expected,
+            Operator::Eq => actual == expected,
+        }),
     }
 }
 

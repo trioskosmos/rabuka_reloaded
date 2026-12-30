@@ -184,6 +184,20 @@ def parse_total_from_str(body, enum_name):
     return out
 
 
+def parse_alias_match_arms(body, enum_name):
+    """Parse `"wire" | "alias" => Enum::Variant` arms of a decoder match."""
+    out = []
+    for line in body.splitlines():
+        line = re.sub(r"//.*$", "", line)
+        m = re.match(r'\s*((?:"[^"]+"(?:\s*\|\s*"[^"]+")*))\s*=>\s*' +
+                     re.escape(enum_name) + r'::([A-Za-z_][A-Za-z0-9_]*)', line)
+        if m:
+            variant = m.group(2)
+            for lit in re.findall(r'"([^"]+)"', m.group(1)):
+                out.append((lit, variant))
+    return out
+
+
 def build_families():
     ability = RUST_ABILITY.read_text(encoding="utf-8")
     types = RUST_TYPES.read_text(encoding="utf-8")
@@ -233,11 +247,20 @@ def build_families():
             op_pairs.append((m.group(2), m.group(3)))
     add("rb_operator_from_str", "Operator", "RB_OP_", op_pairs, "-1")
 
-    # Comparison relations (ability/util/utility.rs::compare_with_operator):
-    # ONE spelling table for all C comparison call sites, replacing the old
-    # hand-written RbCondOpKind strcmp chain and its divergent per-site copies.
+    # Comparison relations: canonical spellings from the ONE Rust operator
+    # decoder (core/card/condition.rs::parse_operator), plus the three spellings
+    # with no Operator variant from ability/util/utility.rs::compare_with_operator.
+    # ONE C spelling table replaces the old hand-written RbCondOpKind strcmp
+    # chain and its divergent per-site copies.
+    op_variant_to_cmp = {
+        "Gte": "GE", "Lte": "LTE", "Gt": "GT", "Lt": "LT", "Eq": "EQ",
+    }
+    parse_op_body = extract_block(cond, r"pub\(crate\) fn parse_operator\(s: &str\).*?\n\}")
+    cmp_pairs = [(wire, op_variant_to_cmp[variant])
+                 for wire, variant in parse_alias_match_arms(parse_op_body, "Operator")]
+    if len(cmp_pairs) != 6:
+        raise SystemExit("wire schema: parse_operator changed: %r" % cmp_pairs)
     cmp_body = extract_block(util, r"pub fn compare_with_operator\(.*?\n\}")
-    cmp_pairs = []
     for line in cmp_body.splitlines():
         line = re.sub(r"//.*$", "", line)
         m = re.match(r'\s*((?:"[^"]+"(?:\s*\|\s*"[^"]+")*))\s*=>\s*Some\((actual [!<>=]+ expected)\)', line)
