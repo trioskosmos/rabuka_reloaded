@@ -474,12 +474,30 @@ int rb_resolver_move_allow_occupied(const GameState *g) {
 void rb_resolver_set_move_allow_occupied(GameState *g, int v) {
     if (g) g->queue.pending.move_allow_occupied = v ? 1 : 0;
 }
+int rb_move_numeric_deck_pos(const AbilityEffect *e, const char *dest) {
+    if (!e || !dest) return 0;
+    if (!(rb_core_zone_is(dest, RB_CORE_ZONE_DECK) ||
+          rb_core_zone_is(dest, RB_CORE_ZONE_DECK_TOP))) return 0;
+    const char *pv = rbe_position_str(e);
+    if (!pv || !*pv) return 0;
+    for (const char *p = pv; *p; p++)
+        if (*p < '0' || *p > '9') return 0;
+    long n = strtol(pv, NULL, 10);
+    return (n > 0 && n < 100000) ? (int)n : 0;
+}
+int rb_resolver_move_deck_pos(const GameState *g) {
+    return g ? g->queue.pending.move_deck_pos : 0;
+}
+void rb_resolver_set_move_deck_pos(GameState *g, int pos) {
+    if (g) g->queue.pending.move_deck_pos = pos > 0 ? pos : 0;
+}
 void rb_resolver_move_reset(GameState *g) {
     if (!g) return;
     rb_choice_set_str(&g->queue.pending.move_destination, NULL);
     rb_choice_set_str(&g->queue.pending.move_state, NULL);
     g->queue.pending.move_order_any = 0;
     g->queue.pending.move_allow_occupied = 0;
+    g->queue.pending.move_deck_pos = 0;
 }
 int rb_resolver_active(const GameState *g) {
     RbResolverState *r = rb_cur_resolver((GameState *)g);

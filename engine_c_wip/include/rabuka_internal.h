@@ -45,6 +45,7 @@ int  rb_effect_vec_reserve(AbilityEffect ***arr, int *cap, int need);
 
 /* ── Ability cost payment (engine/src/ability/cost.rs) ── */
 int rb_pay_cost(GameState *g, int actor, const AbilityEffect *cost);
+RbResolveStatus rb_pay_cost_status(GameState *g, int actor, const AbilityEffect *cost);
 /* QA Q228: the per-group energy reduction is part of the activation cost. */
 /* Pay `cost` after folding the per-unit modify_cost found in `effect_tree`. */
 int rb_pay_cost_with_modify(GameState *g, int actor, const AbilityEffect *cost,
@@ -171,7 +172,7 @@ void rb_resolver_drain_verdicts(GameState *g);
 void rb_resolver_drain_verdicts_since(GameState *g, int snapshot);
 void rb_resolver_push_verdict(GameState *g, const char *text, const char *kind, int passed);
 
-/* ── choice.rs public API (complete translation, engine_c/src/ability/choice.c) ── */
+/* ── choice.rs public API (complete translation, src/ability/choice/) ── */
 int  rb_resolver_resume_execution(RbAbilityResolver *self);
 int  rb_resolver_resume_pending_actions(RbAbilityResolver *self);
 int  rb_resolver_finalize_choice(RbAbilityResolver *self);
@@ -562,18 +563,18 @@ int rb_gsc_zone_snapshot(const GameState *g, RbGscZoneSnapshot *out);
  * point double-counts. Two faithful implementations were built and both were
  * measured to REGRESS (cce_gaps +8, sequential +7), so this is recorded rather
  * than shipped. See the comment at rb_resolver_resume_pending_actions in
- * src/ability/choice.c. */
+ * src/ability/choice/choice_resume.c. */
 int rb_queue_take_pending_actions_owned(GameState *g, AbilityEffect **out, int max_out);
 void rb_queue_repark_pending_actions(GameState *g, AbilityEffect *const *actions,
                                      int n, int resume_index);
 
-/* ── Deferred conditional gate (compound.c -> choice.c) ──────────────────────
+/* ── Deferred conditional gate (compound.c -> src/ability/choice/choice_resume.c) ──
  * Rust carries this as part of the resolver's in-flight state. C has
  * `g_deferred_conditional_gate` in compound.c, but it is WRITE-ONLY: nothing
- * reads it, so the flag never reaches choice.c's `deferred_conditional_gate`
+ * reads it, so the flag never reaches the `deferred_conditional_gate`
  * resolver field, and the 「〜したら」 branch never fires. This queue-level
  * carrier is the missing link - one writer (compound.c), one reader
- * (choice.c). Purely additive; no existing field moves. */
+ * (src/ability/choice/choice_resume.c). Purely additive; no existing field moves. */
 /* ── Group-name accessors (util.rs:748-793, card.rs:2462) ───────────────────
  * Rust reads a SINGLE group name from an effect: `group_name()` is
  * `group_names.first()` (card.rs:2462), NOT `any_group` (util.rs:799, a

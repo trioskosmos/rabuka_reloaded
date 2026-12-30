@@ -1506,7 +1506,10 @@ int rb_queue_extend_repeat_actions(GameState *g, const AbilityEffect *const *act
             fprintf(stderr, "[ALLOC_FAIL] pending_repeat_actions need=%d\n", ra->n + 1);
             break;
         }
-        AbilityEffect *c = rb_effect_arena_clone(g, actions[i]);
+        /* Shallow arena root: rb_queue_feed_repeat deep-clones out of the
+           view before transferring ownership to the queue entry, so no
+           recursive clone is needed at extension time. */
+        AbilityEffect *c = rb_effect_arena_borrow(g, actions[i]);
         if (!c) continue;
         ra->v[ra->n++] = c;
         added++;
@@ -2227,8 +2230,27 @@ int rb_drain_ability_queue(GameState *g) {
            stopped mid-way is not paid. */
         /* resolver.rs:1279-1285 — cost_waived returns Ok(()) BEFORE pay_cost,
            leaving cost_paid false so conditional_on (Q343) sees no payment. */
-        if (ab->cost && !e->cost_paid && !e->cost_waived && !rb_has_pending_choice(g))
-            rb_pay_cost(g, actor, ab->cost);
+        if (ab->cost && !e->cost_paid && !e->cost_waived && !rb_has_pending_choice(g)) {
+            /* Publish `cur = i` across cost payment so entry-scoped writers
+               (cost_auto_decline, optional_cost_result, cost_paid) always
+               target THIS entry instead of a prior entry at stale `cur`. */
+            int prev_cur_cost = g->queue.cur;
+            g->queue.cur = i;
+            RbResolveStatus cst = rb_pay_cost_status(g, actor, ab->cost);
+            if (!rb_has_pending_choice(g)) g->queue.cur = prev_cur_cost;
+            if (cst == RB_RES_ERR) {
+                /* Rust resolver.rs:1602 `pay_ability_cost(...)?;` — a hard cost
+                   failure aborts resolution before use-limit recording and
+                   before run_ability_effect. */
+                if (i < g->queue.n_entries) e = &g->queue.entries[i];
+                e->effect_started = 1;
+                e->completed = 1;
+                g->just_completed_ability_key = (e->card_id << 16) | (e->ability_idx & 0xFFFF);
+                ran++;
+                g->activating_card = saved_activating;
+                continue;
+            }
+        }
         /* The entry stack is an owned realloc-grown array: paying a cost can
            enqueue watchers and move it. Re-derive by index before any further
            `e->` access. */

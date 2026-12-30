@@ -73,8 +73,8 @@
      rb_zone_cards                (ability/util.c)   — zone id enumeration
      rb_card_get_card_names       (core/card.c)      — card name lookup
 rb_find_card_stage_position  (ability/resolver.c)
-      rb_get_pending_choice        (ability/choice.c)
-      rb_get_pending_choice_player_id (ability/choice.c)
+      rb_get_pending_choice          (ability/choice/choice_position.c)
+      rb_get_pending_choice_player_id (ability/choice/choice_position.c)
       rb_mods_trace_push           (core/modifiers.c) — ability-application ring
       rb_ability_debug_enabled     (ability/debug.c) — the rule-log gate (below)
       rb_opponent_id               (core/…)           — seat arithmetic
@@ -215,8 +215,9 @@ RbGscTurnPhase rb_gsc_current_turn_phase(const GameState *g) {
 /* ── can_player_act ────────────────────────────────────────────────────────
    Rust: mod.rs:495-573. Pending choices are authoritative (the queue stamps
    who must answer); the phase match is the fallback. The C's stamp is the
-   current entry's choice_player_id (rb_get_pending_choice_player_id, choice.c),
-   NOT g->queue.actor, which is the MOVING seat — see choice.c and cluster Q68.
+   current entry's choice_player_id (rb_get_pending_choice_player_id in
+   src/ability/choice/choice_position.c), NOT g->queue.actor, which is the
+   MOVING seat — see src/ability/choice/ and cluster Q68.
 
    Rules 9.5.2: play timing is given to one specified player; 7.2 names the
    active player; 1.3.4: when several players must choose at once, the active

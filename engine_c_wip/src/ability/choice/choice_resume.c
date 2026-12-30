@@ -505,10 +505,10 @@ static void choice_answer_select_target(RbAnswerCtx *c)
     /* 「自分または相手」 needs the continuation that was parked with the
        prompt: choice.rs:2856-2907 reads `steps.first()` AFTER the answer
        and applies it with set_chosen_target, and the C's twin is the
-       `self_or_opponent` arm at choice.c:3855-3870, which reads
+       `self_or_opponent` arm in src/ability/choice/choice_target.c, which reads
        `rb_resolver_resume_eff(g)` for the seat and for the child it parks with
        rb_queue_set_pending_actions. `rb_resolver_resume_eff(g) = NULL` below the
-       `rb_clear_pending_choice` call (choice.c:4795) ran BEFORE this
+       `rb_clear_pending_choice` call ran BEFORE this
        dispatch, so the branch always read NULL and could never fire:
        neither rb_set_chosen_target nor rb_queue_set_pending_actions reached
        the chosen seat. Re-park the pointer captured at the top of this
@@ -637,7 +637,7 @@ static void choice_answer_select_target(RbAnswerCtx *c)
            as a REAL id: PL!HS-bp2-009-P compared the replaced member's
            cost against card 0 and the gate failed. Restore the host for
            the run, put it back afterwards (same rule as the
-           continuation walk, choice.c:6485-6492). */
+           continuation walk). */
         int saved_act = g->activating_card;
         if (host >= 0) g->activating_card = host;
         int dat = rb_effect_action_type(def);
@@ -972,8 +972,8 @@ static int choice_mode_position(RbResumeCtx *c)
         /* position.rs:408-423 + :552-559: an OPTIONAL effect's use_limit is
            spent when the placement answer arrives ("skip" spends nothing).
            The gate is not re-derived: a key for a limit-less printed ability
-           is never consulted (same argument as the answer tail's record,
-           choice.c:7542-7550), and the entry flag makes the two records
+           is never consulted (same argument as the answer tail's record),
+           and the entry flag makes the two records
            mutually exclusive. Without it 「ターン1回」 stayed re-activatable
            after a prompted placement (measured F3). */
         if (!was_skip && g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
@@ -1207,8 +1207,9 @@ static int choice_answer_generic(RbResumeCtx *c)
        queue.deferred and then SKIPS the inline run precisely because a
        choice is pending, so queue.deferred IS the execution context and
        only this function can carry it forward. rb_resolver_clear_choice_
-       state() reaches rb_clear_pending_choice() (choice.c:2418), which
-       NULLs queue.deferred, which is why the continuation has to be run
+       state() reaches rb_clear_pending_choice()
+       (src/ability/choice/choice_position.c), which NULLs queue.deferred,
+       which is why the continuation has to be run
        from the pointer captured before the clear — otherwise declining an
        optional SelectCard cost drops the ability's effect entirely. */
     if (decline && kind == RB_CHOICE_SELECT_CARD &&
@@ -1331,9 +1332,8 @@ static int choice_answer_generic(RbResumeCtx *c)
          1. `g->queue.pending.target` is `char target[64]` (rabuka.h:943), so
             it decays to `char *` and the `&&` could NEVER be false. It was
             a null check written where a presence check was meant. The rest of
-            this file already uses the correct idiom
-            (`pending.target[0] ? ... : ...` at :991/:1983/:2160/:3227/:3725/
-            :4768/:5216); this line was the outlier.
+            choice code already uses the correct idiom
+            (`pending.target[0] ? ... : ...`); this line was the outlier.
          2. The literal was "pay_cost_all_discard" -- UNDERSCORE. Every
             producer and table in this tree spells it "pay_cost_all:
             discard_all" (enums.c:386/:407, misc.c:2075,
@@ -1343,16 +1343,17 @@ static int choice_answer_generic(RbResumeCtx *c)
          3. It used `strstr` where Rust uses an exact match, which would
             also have fired on a longer unrelated target string.
          4. FOUND WHEN LANDING, and the reason the corrected routing still
-            did not fire: `rb_clear_pending_choice` (choice.c:4483) memsets
-            the WHOLE `g->queue.pending`, and it runs at :4815 -- 274 lines
-            ABOVE this guard. So `g->queue.pending.target` is not merely
+            did not fire: `rb_clear_pending_choice`
+            (src/ability/choice/choice_position.c) memsets the WHOLE
+            `g->queue.pending`, and it runs ABOVE this guard in the answer
+            path. So `g->queue.pending.target` is not merely
             always-true-and-then-useless here, it is ALWAYS EMPTY at this
             point, and the corrected exact-match test could never match it
             either. Every other arm in this function that needs the prompt's
-            own text reads `saved_pending`, the copy captured at :4761 before
-            the clear (:4784 route, :4790 target, :5265/:5269 the
-            SelectTarget dispatch itself). This guard now reads the same copy,
-            which is what makes the correction observable rather than inert.
+            own text reads `saved_pending`, the copy captured before the
+            clear (route, target, and the SelectTarget dispatch itself).
+            This guard now reads the same copy, which is what makes the
+            correction observable rather than inert.
 
        `rb_select_target_kind_from_str` (enums.c:369-388) is the 16/16 exact
        twin of Rust's `SelectTargetKind::from_str`, so routing through it is
@@ -1550,8 +1551,8 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
             g->queue.state = RB_QUEUE_IDLE;
             rb_drain_ability_queue(g);
             /* Rust completes the answered entry as the resolution finishes
-               (queue.rs:812-830 `complete_current`), exactly like the tail at
-               choice.c:6809-6835 below. This early route used to return with the
+               (queue.rs:812-830 `complete_current`), exactly like the answer
+               tail below. This early route used to return with the
                entry started-but-uncompleted, so `cur` stayed on it and the NEXT
                ability's `ability_master_id()` resolved to THIS entry's player:
                measured on the wait-immunity tests, Katsuraki's target="both"
@@ -1651,7 +1652,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
        that does not exist: there is no `result_handlers.rs` in the tree (the
        dispatch is `dispatch_choice_result` in engine/src/ability/choice.rs).
        build_choice_result, turn/actions/mod.rs:1078-1087, is the line that
-       decides it, and it is quoted verbatim in the note at :5043-5056 above:
+       decides it, and it is quoted verbatim in the empty-answer note above:
 
            Choice::SelectCard { .. } => {
                let indices = card_indices.unwrap_or_else(...);
@@ -1690,7 +1691,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
        only on a prompt the optional step raised (`ch->allow_skip`), and only
        when the parked parent is a CONDITIONAL `sequential` (pause.rs:54). A
        mandatory SelectCard answered empty is therefore still excluded, which is
-       the `decline` rule the same note derives at :5061-5062. Nothing else
+       the `decline` rule the same note derives. Nothing else
        changes: no test is weakened and no other dispatch arm is touched. */
     if (choice_deferred_conditional_gate(g, &saved_pending, cont, n_indices)) {
         rb_queue_take_pending_actions(g);
@@ -2173,7 +2174,7 @@ static int rb_resume_with_choice_indices_internal(GameState *g, const int *selec
            though the parked prompt's host does: resume_host is the card
            the resolution ran for (resolver.rs:1317's activating_card, kept
            for the whole resolution). Same fallback and same reasoning as
-           pos_swap_with_cause (choice.c:5249-5255). Measured Q203
+           pos_swap_with_cause (src/ability/choice/choice_position.c). Measured Q203
            (PL!N-pb1-037-L): the energy activation recorded source 0, so
            the 『虹ヶ咲』 source filter could never match.
 
@@ -2544,7 +2545,8 @@ int rb_resolver_finalize_choice(RbAbilityResolver *self) {
    placement; the 「そうした場合」 rest is gated on the placement, so running it
    after a decline rests a member for nothing.
 
-   The C cannot carry the arm across frames: `RbAbilityResolver` (choice.c:49)
+   The C cannot carry the arm across frames: `RbAbilityResolver`
+   (src/ability/choice/choice_internal.h)
    is memset to 0 at every entry point, and compound.c's
    `g_deferred_conditional_gate` is file-static and never read by anybody. The
    arm is therefore re-derived from the state the resume still holds:
@@ -2561,8 +2563,8 @@ int rb_resolver_finalize_choice(RbAbilityResolver *self) {
    inside handle_select_card). What decides the arm is `indices.is_empty()` —
    the same "no index" signal as this C's `was_skip` — which the
    `n_indices > 0` test above already reads. `ch->allow_skip` is what keeps a
-   MANDATORY empty SelectCard out, matching the `decline` rule derived at
-   :5061-5062. See the note on the call site for the measurement. */
+   MANDATORY empty SelectCard out, matching the `decline` rule derived in the
+   empty-answer note above. See the note on the call site for the measurement. */
 /* Is the deferred そうした場合 gate ARMED for this answer, ignoring the answer
    itself? This is Rust's `in_flight.deferred_conditional_gate == true`. */
 static int choice_deferred_gate_armed(GameState *g, const RbChoice *ch, const AbilityEffect *cont)

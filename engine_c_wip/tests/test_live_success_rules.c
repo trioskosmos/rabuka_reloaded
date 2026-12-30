@@ -255,10 +255,11 @@ static    TestGame tg;
           !strcmp(rb_cstr(choice->zone), "discard") &&
           !strcmp(rb_cstr(choice->target), "success_replacement") && choice->allow_skip,
           "success replacement exposes an optional waitroom choice");
-    CHECK(choice && choice->filtered_indices.n == 1 &&
-          choice->filtered_indices.v[0] == 1,
-          "success replacement filters and maps the physical waitroom index");
-    if (choice) test_resume_choice(&tg, accept ? 0 : -1);
+    /* Rust resolution.rs:1933-1943 leaves filtered_indices None on live-phase
+       success replacement and accepts the raw waitroom index (1 = replacement). */
+    CHECK(choice && choice->filtered_indices.n == 0 && !choice->has_filtered_indices,
+          "live-phase success replacement leaves filtered_indices None (Rust parity)");
+    if (choice) test_resume_choice(&tg, accept ? 1 : -1);
 
     CHECK(!test_has_pending_choice(&tg), "success replacement resolves its prompt");
     CHECK_EQ(tg.state.p[0].live.n, 0, "success replacement empties the live zone");

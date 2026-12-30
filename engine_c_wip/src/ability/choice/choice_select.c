@@ -590,14 +590,15 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
         /* Rust handle_stage_selection (choice.rs:2071-2293) reads EVERY index of
            the answer. This dispatcher had NO stage arm, so a stage prompt
            answered with two indices fell through to the single-index path
-           (choice.c:2370-2376) and only indices[0] was applied -- the measured
+           and only indices[0] was applied -- the measured
            "BOTH members" cases: 改札's 「ライブ成功時」 has to wait BOTH opponent
            members (parity_target_player k_kowarey_wait_two, answered {0,1} and
            resolving against one) and a gained-ability target_count pick buffed
            one member of two.
 
-           `sel` is already ctx.mfi-mapped by the caller (choice.c:4894-4896), the
-           same map the single-index twin applies at choice.c:3114. Rust reaches
+           `sel` is already ctx.mfi-mapped by the caller in
+           src/ability/choice/choice_resume.c, the same map the single-index
+           twin (rb_resolver_handle_select_card) applies in this file. Rust reaches
            the member through `player.stage.stage[idx]` for EVERY mapped index
            (choice.rs:2116-2119), i.e. the mapped value is a STAGE SLOT, so a
            producer that shipped no filtered_indices needs the slot table built
@@ -637,13 +638,15 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
                                 writer of it; Rust's producer is target.rs:372.
                                 The arm IS the recording above, and the caller
                                 then re-runs the parked effect with target_count
-                                cleared (choice.c:5126-5132), which is Rust's
+                                cleared (stage_saved_effect_clear_target_count in
+                                src/ability/choice/choice_resume.c), which is Rust's
                                 `CollectTargets => return Ok(())` followed by
                                 finalize_choice -> resume_pending_actions.
              UnderMemberMove / PlaceEnergyDeckUnder
                                 move.c:1269 and move.c:1916 both park
                                 choice route=1 (move.c:1279 / :1920) and are
-                                answered by the mode==1 arm at choice.c:4864, so
+                                answered by the mode==1 arm (choice_mode_position
+                                in src/ability/choice/choice_resume.c), so
                                 they cannot reach this dispatcher; Rust likewise
                                 checks resume_under_member_placement BEFORE the
                                 zone dispatch (choice.rs:1091-1093). Decline them
@@ -696,7 +699,9 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
         /* choice.rs:2293 — every arm ends in `Ok(())`, and the answer path then runs
            `handle_selection_epilogue`, whose first move is to clear the prompt. The
            single-index stage twin spells that `rb_resolver_clear_choice_state_and_resume`
-           (choice.c:3130) and this arm has to match it: leaving the answered prompt
+           (rb_resolver_handle_stage_selection in
+           src/ability/choice/choice_reveal.c) and this arm has to match it:
+           leaving the answered prompt
            in place re-offers the very same selection to the next answer (measured:
            k_kowarey_wait_two answered {0,1} three times, then asserted on a
            selection nothing had consumed). With the prompt gone the caller's
@@ -763,8 +768,9 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
  *
  * Rust's resolver is a long-lived field on GameState, so `self.selection`
  * accumulates across every choice of one ability resolution. The C's
- * RbAbilityResolver is a LOCAL at both call sites of
- * rb_resolver_handle_select_card (choice.c:971 and :5332), so
+ * RbAbilityResolver is a stack local built per answer in
+ * src/ability/choice/choice_resume.c and passed to
+ * rb_resolver_handle_select_card (src/ability/choice/choice_select.c), so
  * `choice_moved_n(self)` is back to 0 on EVERY answer and cannot answer
  * "how many of this cost's cards have I already paid?". This file-static is
  * that accumulator: keyed to the queue entry, so a second ability paying its
@@ -952,7 +958,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
            NOTE this is deliberately NOT `cost->count`. The fixed-count arm is
            Rust's `if count > 0 && new_card_ids.len() < count` (choice.rs:772),
            i.e. the PROMPT count; cost.count is only the same-unit TOTAL
-           (choice.rs:820, taken from rb_entry_cost at choice.c:2191 below). */
+           (choice.rs:820, taken from rb_entry_cost below in this function). */
         int cost_count = g->queue.pending.count;
         /* The inline debut/activation loop has NO queue entry, so the
            answerer must come from the ability master instead of the last
@@ -1043,7 +1049,8 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
            and otherwise fell through to the fixed-count re-prompt below, so a
            MANDATORY prompt answered with no cards was offered the same hand for
            ever. That was unreachable while the decline arms intercepted the empty
-           answer (choice.c:5043-5065); once they stopped, target_selection looped
+           answer (the decline arms in src/ability/choice/choice_resume.c);
+           once they stopped, target_selection looped
            on `[RESUME_ANY] kind=1 zone=hand ... idx=-1` until the run was cut off.
            `moved_before` is the C's spelling of Rust's per-answer `new_card_ids`. */
         if (choice_moved_n(self) == moved_before) {
@@ -1145,7 +1152,8 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                              "Select %d more card(s) with the same unit name", remaining);
 #endif
                     /* Rust passes the ja string here too (choice.rs:854);
-                     * choice_build_reprompt ignores it ((void)ja, :1349), so the
+                     * choice_build_reprompt (src/ability/choice/choice_payment.c)
+                     * ignores it ((void)ja), so the
                      * English text is passed twice, as the energy arm does. */
                     choice_build_reprompt(g, actor, "hand", remaining, en, en, 0,
                                           same_unit_idxs, n_same);
@@ -1879,8 +1887,8 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
        stale id is harmless: Rust's merge loop only looks up ids still in hand. */
     /* select_card.rs:527 `!hand_idx.is_empty() && ctx.count == 0 && ctx.allow_skip`
        -- the RAW prompt count, not the floored pending_count above (that
-       `> 0 ? count : 1` shape is exactly what the COST arm stopped using at
-       :2484). With the floored value this arm was DEAD, so an any_number effect
+       `> 0 ? count : 1` shape is exactly what the COST arm stopped using).
+       With the floored value this arm was DEAD, so an any_number effect
        selection finalized after ONE pick: parity_draw_flat
        mirakura_discard_then_draws_count_plus_one expects Rust's re-ask after the
        discard (card_ability_test.rs:399-419). */
@@ -2146,7 +2154,8 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
            prompt. The inline path has no entry, so the same latch goes on the
            queue-level fallback (RbAbilityQueue.last_optional_cost_result,
            consumed by compound.c:847-850) exactly like the pay/skip arms in
-           choice.c/cost.c. Without it a following conditional_on_optional read
+           src/ability/choice/ and src/ability/cost.c. Without it a following
+           conditional_on_optional read
            "unset" and took the negation branch even when the card was moved. */
         int has_move = (choice_moved_n(self)>0 || !is_skip);
         if (cur>=0 && cur < g->queue.n_entries) {

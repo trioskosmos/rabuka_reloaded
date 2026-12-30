@@ -1169,7 +1169,8 @@ int rb_perform_live(GameState *g, int pl){
        clears the reveal buffer later (phases.rs:730, resolution.rs:1789), so
        later abilities still see the revealed cards (GALAXY's
        「公開された中にライブカードがある場合」). The physical take is the
-       mover's job (choice.c revealed handler, mirroring transport.rs). */
+       mover's job (src/ability/choice/choice_reveal.c revealed handler,
+       mirroring transport.rs). */
     for (int j = 0; j < g->n_revealed; j++) {
         int k = rb_revealed_kind_at(g, j);
         if (k == RB_REVEAL_ABILITY || k == RB_REVEAL_COST) continue;
@@ -1867,7 +1868,8 @@ int rb_try_take_success_zone_choice(GameState *g, int won, int must_skip,
      *
      * When there is NO entry yet (the queue is empty -- rb_emit_choice's own
      * `n_entries == 0` branch now mints Rust's dummy and stamps it from
-     * `ch.actor`, choice.c:5716-5734), so this `if` is just the live-entry case
+     * `ch.actor`, src/ability/choice/choice_emit.c), so this `if` is just the
+     * live-entry case
      * and the two paths agree. It must NOT mint here: `queue_mint_dummy_entry`
      * assigns `queue.cur = idx` (ability_queue.c:489), so minting over a
      * non-empty queue would orphan every entry behind `cur` and the resume would
@@ -1977,13 +1979,13 @@ int rb_try_create_success_replacement_choice(GameState *g, int card_id, int play
      * `queue.cur = idx` (ability_queue.c:489), so minting over a non-empty queue
      * orphans every entry behind `cur`. Measured: minting here cost 10 lines in
      * parity_sequential (G1/G3/G4/G5 + g_*_niji_*) before it was moved into
-     * rb_emit_choice's empty-queue branch (choice.c:5716-5734), which is the only
-     * place a dummy is safe because there is nothing to orphan.
+     * rb_emit_choice's empty-queue branch (src/ability/choice/choice_emit.c),
+     * which is the only place a dummy is safe because there is nothing to orphan.
      *
      * `target` keeps its C spelling "success_replacement": Rust spells this the
      * other way round (`target_player_id("self")` at live.rs:1773 plus a separate
      * `pending_success_replacement_card_id`), and the C's resume handler keys on
-     * the literal (src/ability/choice.c:5136). Changing it would break the resume
+     * the literal in src/ability/choice/choice_resume.c. Changing it would break the resume
      * half of this same pair.
      *
      * The token is "p1"/"p2", the canonicalisation build_ability_queue_entry
@@ -2030,7 +2032,13 @@ int rb_try_create_success_replacement_choice(GameState *g, int card_id, int play
      * LEGAL card index, so presence is tested with `>= 0`, never `!= 0`. */
     g->pending_success_replacement_card_id = card_id;
     rb_resolver_set_resume_host(g, card_id);
-    rb_i16vec_assign_int(&g->queue.pending.filtered_indices, filtered, n_filtered);
+    /* placement.rs (ability/debut path, return_to_hand=1) publishes
+       filtered_indices; resolution.rs:1933 (live-phase path, return_to_hand=0)
+       leaves filtered_indices None and accepts raw waitroom indices. */
+    if (g->pending_success_replacement_return_to_hand) {
+        rb_i16vec_assign_int(&g->queue.pending.filtered_indices, filtered, n_filtered);
+        g->queue.pending.has_filtered_indices = 1;
+    }
     rb_choice_set_str(&g->queue.pending.filter_group, group_name);
     rb_resolver_set_move_destination(g, "success_live_zone");
     RB_DEBUG_LOG("[SUCCESS_REPLACEMENT_PROMPT] pl=%d original=%d legal=%d group=%s\n",

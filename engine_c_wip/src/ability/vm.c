@@ -444,31 +444,10 @@ static AbilityEffect *effect_new(void) {
     if (e) { e->count = -1; e->action_type = RB_ACTION_CUSTOM; e->source_zone_id = -1; e->dest_zone_id = -1; rb_ledger_effect_alloc(e); }
     return e;
 }
-static void effect_free(AbilityEffect *e) {
-    if (!e) return;
-    rb_ledger_effect_freed(e, __builtin_return_address(0));
-    free(e->text); free(e->target);
-    rb_free_condition(e->condition);
-    for (int i = 0; i < e->n_child; i++) effect_free(e->child[i]);
-    for (int i = 0; i < e->n_options; i++) effect_free(e->options[i]);
-    rb_effect_free_extras(e);
-    effect_free(e->primary_effect);
-    effect_free(e->alternative_effect);
-    effect_free(e->look_action);
-    effect_free(e->select_action);
-    effect_free(e->followup_action);
-    effect_free(e->optional_action);
-    effect_free(e->conditional_action);
-    effect_free(e->gained_effect);
-    effect_free(e->resource_on_select);
-    effect_free(e->opponent_action);
-    rb_free_condition(e->result_condition);
-    rb_free_condition(e->alternative_condition);
-    rb_free_condition(e->activation_condition);
-    free(e);
-}
+/* Use the single metered owner rb_effect_free (core/alloc.c); a local
+   raw-free twin here bypassed the heap meter and diverged in arena builds. */
 static int effect_add_child(AbilityEffect *e, AbilityEffect *c) {
-    if (!e || !c || e->n_child >= RB_MAX_CHILD) { effect_free(c); return 0; }
+    if (!e || !c || e->n_child >= RB_MAX_CHILD) { rb_effect_free(c); return 0; }
     e->child[e->n_child++] = c; return 1;
 }
 /* ── nested-object field readers (mirror the BcReader::*_value family) ─────
@@ -977,10 +956,10 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
                 AbilityEffect *c = decode_effect_body(r);
                 if (c) {
                     if (!strcmp(key, "look_action")) {
-                        effect_free(e->look_action);
+                        rb_effect_free(e->look_action);
                         e->look_action = c;
                     } else {
-                        effect_free(e->select_action);
+                        rb_effect_free(e->select_action);
                         e->select_action = c;
                     }
                 }
@@ -1002,13 +981,13 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
             if (tag == RB_TAG_OBJVAR) {
                 AbilityEffect *c = decode_effect_body(r);
                 if (c) {
-                    if (!strcmp(key, "primary_effect")) { effect_free(e->primary_effect); e->primary_effect = c; }
-                    else if (!strcmp(key, "alternative_effect")) { effect_free(e->alternative_effect); e->alternative_effect = c; }
-                    else if (!strcmp(key, "followup_action")) { effect_free(e->followup_action); e->followup_action = c; }
-                    else if (!strcmp(key, "optional_action")) { effect_free(e->optional_action); e->optional_action = c; }
-                    else if (!strcmp(key, "conditional_action")) { effect_free(e->conditional_action); e->conditional_action = c; }
-                    else if (!strcmp(key, "resource_on_select")) { effect_free(e->resource_on_select); e->resource_on_select = c; }
-                    else { effect_free(e->opponent_action); e->opponent_action = c; }
+                    if (!strcmp(key, "primary_effect")) { rb_effect_free(e->primary_effect); e->primary_effect = c; }
+                    else if (!strcmp(key, "alternative_effect")) { rb_effect_free(e->alternative_effect); e->alternative_effect = c; }
+                    else if (!strcmp(key, "followup_action")) { rb_effect_free(e->followup_action); e->followup_action = c; }
+                    else if (!strcmp(key, "optional_action")) { rb_effect_free(e->optional_action); e->optional_action = c; }
+                    else if (!strcmp(key, "conditional_action")) { rb_effect_free(e->conditional_action); e->conditional_action = c; }
+                    else if (!strcmp(key, "resource_on_select")) { rb_effect_free(e->resource_on_select); e->resource_on_select = c; }
+                    else { rb_effect_free(e->opponent_action); e->opponent_action = c; }
                 }
                 
             } else { skip_value(r, tag);  }
@@ -1288,7 +1267,7 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
     return e;
 
 fail:
-    effect_free(e);
+    rb_effect_free(e);
     return NULL;
 }
 
@@ -1448,7 +1427,7 @@ void rb_free_ability(Ability *a) {
     rb_ledger_owner_override = a;
     if (!a) { rb_ledger_site_override = saved_site; rb_ledger_owner_override = saved_owner; return; }
     free(a->full_text); free(a->triggerless_text); free(a->triggers);
-    effect_free(a->cost); effect_free(a->effect);
+    rb_effect_free(a->cost); rb_effect_free(a->effect);
     memset(a, 0, sizeof(*a));
     rb_ledger_site_override = saved_site;
     rb_ledger_owner_override = saved_owner;

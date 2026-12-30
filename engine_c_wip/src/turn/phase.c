@@ -585,6 +585,9 @@ g->active = g->first_attacker;
         return;
     }
     if(g->phase==RB_PHASE_VICTORY){
+        /* phases.rs:725-729 — a decided game returns immediately without
+           re-running live victory determination or clearing reveals. */
+        if (g->winner != -1) return;
         /* phases.rs:718-726 — Rust calls execute_live_victory_determination
            on EVERY pass in Phase::LiveVictoryDetermination, unconditionally.
            The C's live_victory_pending flag only defers determination from the
@@ -634,7 +637,9 @@ g->active = g->first_attacker;
         }
         /* Rule 1.2.1.2: both players reaching 3+ at the same time is a draw. */
         if(g->p[0].success.n>=RB_VICTORY_CARD_COUNT && g->p[1].success.n>=RB_VICTORY_CARD_COUNT) g->winner=2;
-        if(g->winner!=-1){ g->phase=RB_PHASE_DONE; return; }
+        /* Rust keeps current_phase = LiveVictoryDetermination when the game
+           ends (game_ended / game_result is the terminal flag, not a phase). */
+        if (g->winner != -1) return;
         g->turn++;
         /* Mirror engine/src/turn/phases.rs:773 (the turn-rollover arm of
            advance_phase):
@@ -942,14 +947,10 @@ void rb_check_timing(GameState *g) {
        (rb_advance_phase:118 returns on g->winner!=-1), so this early-out is
        redundant here rather than divergent. Left as-is; see AUDIT §4-7. */
     /* ver.1.09 rule 10.5.1 (turn/actions/mod.rs:2241-2262): the live-card-zone
-       cleanup is excluded during TurnPhase::Live; 8.3.4's eviction is routed
-       directly from the phase machine before ライブ開始時 (Q213). C's
-       rb_gsc_current_turn_phase derives that phase from g->phase, so gate on
-       it here. The Phase::Main half of Rust's guard is not applied: the C's
-       Main-phase timing fixtures deliberately set face_up and exercise 10.5.1
-       directly, and g->phase alone cannot distinguish a fixture's Main phase
-       from Rust's current_turn_phase (which the trace wire format omits). */
-    if (rb_gsc_current_turn_phase(g) != RB_GSC_TP_LIVE) {
+       cleanup is excluded during TurnPhase::Live and Phase::Main; 8.3.4's
+       eviction is routed directly from the phase machine before ライブ開始時
+       (Q213). */
+    if (rb_gsc_current_turn_phase(g) != RB_GSC_TP_LIVE && g->phase != RB_PHASE_MAIN) {
         rb_check_invalid_live_cards(g, true);
         rb_check_invalid_live_cards(g, false);
     }

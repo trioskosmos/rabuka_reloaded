@@ -8,11 +8,11 @@
  *      target (default "self").
  *   3. otherwise: parser gap, log [[log_custom_effect]].
  *
- * Routed clones live in g->effect_arena (P2 step 7): the mover parks the
- * pointer in queue.resume_eff and the answer handler reads it back after this
- * frame returns, so the arena owns it until rb_game_destroy. The clone is deep
- * because action/source/destination are rewritten on the copy; string fields
- * replaced on the clone must be heap-owned (rb_strdup2).
+ * Routed copies live in g->effect_arena: the mover parks the pointer in
+ * queue.resume_eff and the answer handler reads it back after this frame
+ * returns, so the arena owns it until rb_game_destroy. The any_order arm uses
+ * a shallow root (typed-field rewrites only); the duration arm needs a deep
+ * clone because it replaces owned `text` / `target` strings.
  */
 #include "rabuka_internal.h"
 
@@ -34,8 +34,8 @@ static const char *custom_player_prefix(const GameState *g, int card_id) {
     return g->active == 0 ? "P1" : "P2";
 }
 
-/* Routed clones are deep-cloned into g->effect_arena and freed by
- * rb_game_destroy. */
+/* Replace an owned string on a deep-cloned arena root (freed by
+ * rb_game_destroy). Never call this on a shallow borrow. */
 static void custom_set_owned(char **slot, const char *value)
 {
     if (!slot) return;
@@ -65,10 +65,13 @@ int rb_execute_custom_effect(GameState *g, int actor, AbilityEffect *effect,
 {
     if (!g || !effect) return 0;
 
-    /* 1) placement_order=any_order: clone, rewrite, execute move_cards. */
+    /* 1) placement_order=any_order: shallow arena root, rewrite typed fields,
+       execute move_cards. Action/source/dest setters only touch typed enum
+       fields (no string free), and move_cards reads children/extras without
+       mutating them, so a deep clone of the immutable ability tree is wasted. */
     const char *order = rbe_placement_order_str(effect);
     if (order && !strcmp(order, "any_order")) {
-        AbilityEffect *routed = rb_effect_arena_clone(g, effect);
+        AbilityEffect *routed = rb_effect_arena_borrow(g, effect);
         if (!routed) return 0;
         rb_effect_set_action_str(routed, "move_cards");
         if (!rb_effect_source_str(routed)) rb_effect_set_source_str(routed, "looked_at");

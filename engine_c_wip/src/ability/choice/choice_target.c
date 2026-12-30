@@ -73,8 +73,8 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
            passed the filter. The move executor raises the same prompt with the
            full filter and filtered_indices, and it is Rust's path.
            MEASURED 2026-12-21: parity_target_player 25 -> 21 once the
-           SelectPosition answer kept its resume_host (engine.c / choice.c
-           guards). */
+           SelectPosition answer kept its resume_host (engine.c /
+           src/ability/choice/ guards). */
         /* resolver.rs:1317 publishes `gs.activating_card = activating_card`
            for the WHOLE resolution. The C answer frame restores it on entry, so
            a branch effect that runs here would otherwise execute with a stale
@@ -174,14 +174,15 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
         rb_handle_optional_cost_payment(g, answerer, entry_cost, pay);
         return;
     }
-    /* W2 sibling -- the SAME guard as choice.c:5037, in the other dispatcher.
+    /* W2 sibling -- the SAME guard as the answer dispatcher in
+       src/ability/choice/choice_resume.c, in the other dispatcher.
        Leaving it would have kept the branch dead on the `tgt` path while
        "fixing" it on the `pending.target` path. `strstr(tgt,
        "pay_cost_all_discard")` cannot match: Rust's literal is
        "pay_cost_all:discard_all" (enums.rs:705) and that is what every producer
        in this tree spells. Routed through the exact-match table, like the arms
-       above it (:3801 "choice", :3804 the pay/skip target, :3843
-       "double_baton_touch") which all use strcmp. */
+       above it ("choice", the pay/skip target, "double_baton_touch") which all
+       use strcmp. */
     if (rb_select_target_kind_from_str(tgt) == RB_STK_PAY_COST_ALL_DISCARD) {
         rb_handle_pay_cost_all_discard(g, answerer, sel);
         rb_resolver_clear_choice_state(self);
@@ -287,7 +288,9 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
         if (ack == RB_CTK_OPPONENT || !strcmp(sel, "相手")) chosen="opponent";
         else if (ack == RB_CTK_SELF || !strcmp(sel, "自分")) chosen="self";
         /* The resume path hands this arm the raw option INDEX as selstr
-           (choice.c:1000 snprintf "%d"), never the option string, so the
+           (rb_resume_with_choice_indices_impl in
+           src/ability/choice/choice_resume.c snprintf "%d"), never the option
+           string, so the
            two string arms above were unreachable from rb_resume_with_choice
            and every answer collapsed to "self". Rust's SelectTarget carries
            options [自分, 相手] by default (selection.rs:211-234) and all 6
@@ -303,8 +306,10 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
             if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
                 rb_queue_set_pending_actions(g, 1);
                 /* NOT rb_resolver_resume_pending_actions: that wrapper takes and
-                   FREES the batch without executing it (choice.c:635-668 -- the
-                   entry path has already run batches parked by ITSELF). This
+                   FREES the batch without executing it
+                   (rb_resolver_resume_pending_actions in
+                   src/ability/choice/choice_resume.c -- the entry path has
+                   already run batches parked by ITSELF). This
                    batch is different: it is the freshly parked effect_steps
                    clone, which no entry path has executed, so discarding it
                    loses the step outright (PL!N-bp3-010-P never recycled).
@@ -335,7 +340,8 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
     }
     if (tck == RB_CTK_OR_CARD_TYPES) {
         /* look.rs::handle_or_card_types -- the answer was recorded by the
-           caller (choice.c:7314-7320); re-enter the parent look_and_select's
+           caller in src/ability/choice/choice_resume.c; re-enter the parent
+           look_and_select's
            select half with it. The generic default below only clears, so the
            select never ran again and the chosen type was dropped. */
         int who = answerer;

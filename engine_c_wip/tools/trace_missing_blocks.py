@@ -21,7 +21,6 @@ import collections
 import json
 import re
 import sys
-import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -126,7 +125,6 @@ def build(report_dir: Path) -> dict:
         })
     out.sort(key=lambda x: (-x["count"], x["class"], x["symptom"]))
     return {
-        "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "report": str(report_dir), "total_traces": len(summary.get("rows", [])),
         "diverged": len(rows), "blocks": out,
     }
@@ -137,7 +135,7 @@ def render_md(d: dict) -> str:
     lines = [
         "# Missing-block board (all DIVERGED traces at once)",
         "",
-        f"Generated {d['generated_at']} from `{d['report']}`: "
+        f"Generated from `{d['report']}`: "
         f"{d['diverged']} DIVERGED of {d['total_traces']} traces, "
         f"grouped into **{len(d['blocks'])} blocks** by "
         "(diff class, symptom, trigger, effect actions, condition types).",
@@ -179,6 +177,7 @@ def render_sheet(report_dir: Path) -> str:
     summary = json.loads((report_dir / "summary.json").read_text(encoding="utf-8"))
     rows = [r for r in summary.get("rows", []) if r.get("status") == "DIVERGED"]
     corpus = tpa.AbilityCorpus()
+    full = json.loads((report_dir / "summary.json").read_text(encoding="utf-8"))["summary"]
     lines = [
         "# Failing ability sheet — every DIVERGED trace",
         "",
@@ -186,7 +185,7 @@ def render_sheet(report_dir: Path) -> str:
         "self-contained: failing op, attributed ability + printed text, the full "
         "first diff block, and C handler hints. Verify a fix with the family "
         "trace list (`run_rust_trace_parity.py --trace-list ...`, seconds) before "
-        "the full 5,741 replay.",
+        f"the full {full['replayed']:,} replay.",
         "",
     ]
     for i, r in enumerate(sorted(rows, key=lambda x: x.get("test", "")), 1):

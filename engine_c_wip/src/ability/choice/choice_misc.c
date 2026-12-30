@@ -334,10 +334,11 @@ int choice_characters_arg(const RbChoice *ch, const char **names, int max) {
  *
  * Reported as "ZERO callers"; MEASURED it has ONE, and the call is load-bearing,
  * so it was neither wired nor deleted:
- *     choice.c:604   if (self->spawn_target_set)
- *                        rb_resolver_spawn_target(self, gs, self->spawn_target);
- * which sits at the TOP of rb_resolver_resume_pending_actions, immediately
- * before the parked batch runs. It is the C's spelling of Rust
+ *     if (self->spawn_target_set)
+ *         rb_resolver_spawn_target(self, gs, self->spawn_target);
+ * which sits at the TOP of rb_resolver_resume_pending_actions
+ * (src/ability/choice/choice_resume.c), immediately before the parked batch
+ * runs. It is the C's spelling of Rust
  * choice.rs:117-121, where resume_pending_actions republishes the seat for each
  * parked effect BEFORE executing it:
  *     for (idx, effect) in pending.iter().enumerate() {
@@ -345,11 +346,12 @@ int choice_characters_arg(const RbChoice *ch, const char **names, int max) {
  *         self.execute_effect(gs, effect)?;
  *     }
  *
- * Both flag setters are live producers, so the guard at :603 is genuinely taken:
- *   - choice.c:4224-4225, the `self_or_opponent` SelectTarget answer, which then
- *     falls straight into rb_resolver_resume_pending_actions at :4230;
- *   - choice.c:2664, the C6 keep-N-shuffle-under phase-1 prompt (phase 2 clears
- *     the flag at :2692).
+ * Both flag setters are live producers, so the guard is genuinely taken:
+ *   - rb_resolver_handle_select_target (src/ability/choice/choice_target.c),
+ *     the `self_or_opponent` SelectTarget answer, which then falls straight into
+ *     rb_resolver_resume_pending_actions;
+ *   - the C6 keep-N-shuffle-under phase-1 prompt
+ *     (src/ability/choice/choice_select.c; phase 2 clears the flag).
  *
  * Its Rust reader is choice.rs:3049-3057, the deck-order target fallback:
  *     let target = self.in_flight.spawn_context.target.clone()
@@ -429,6 +431,17 @@ int rb_choice_send_to_dst(GameState *g, int pl, int cid, const char *dst) {
        LeftSide). */
     int vac = (rb_core_zone_is(dst, RB_CORE_ZONE_SAME_AREA) || rb_core_zone_is(dst, RB_CORE_ZONE_UNDER_MEMBER))
                   ? g->baton_last_vacated_area[pl] : -1;
+    /* handlers.rs:1049-1070 numeric_deck_position: a selected card placed into
+       deck/deck_top with a numeric PositionInfo ("4" = 4th from top) inserts at
+       (n-1).min(deck.len()). rb_place_card_in_zone takes that index as `vac`
+       for deck destinations; without it every such answer put the card on top. */
+    if (rb_core_zone_is(dst, RB_CORE_ZONE_DECK) || rb_core_zone_is(dst, RB_CORE_ZONE_DECK_TOP)) {
+        int n = rb_resolver_move_deck_pos(g);
+        if (n > 0) vac = n - 1;
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
+            RB_DEBUG_LOG( "[DECK_NUM_POS] cid=%d dst='%s' n=%d vac=%d\n",
+                    cid, dst, n, vac);
+    }
     return rb_place_card_in_zone(g, pl, cid, dst, vac);
 }
 

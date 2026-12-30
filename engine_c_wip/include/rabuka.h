@@ -1364,7 +1364,7 @@ typedef enum {
 
 /* R4c-core: Rust's Choice / ChoiceRoute / AwaitingChoice are typed enums;
    C used a bare int mode tag (0..6, 99) stamped by ~60 producers and decoded
-   by a ladder in choice.c. Every producer now stamps a named route; the
+   by a ladder in src/ability/choice/choice_resume.c. Every producer now stamps a named route; the
    numeric values are unchanged so the translation is semantic, not a
    behaviour change. */
 typedef enum {
@@ -1489,6 +1489,16 @@ typedef enum {
     RB_AE_OTHER
 } RbAbilityError;
 
+/* Typed resolution outcome matching Rust's Result<(), ResolveError> + pending
+   choice split. Eliminates conflating hard cost/effect failure with optional
+   auto-decline or choice pause. */
+typedef enum {
+    RB_RES_OK = 0,       /* Completed synchronously; proceed */
+    RB_RES_PAUSED = 1,   /* Paused waiting on a pending choice */
+    RB_RES_DECLINED = 2, /* Optional cost/effect declined (auto-declined/skipped) */
+    RB_RES_ERR = 3       /* Hard failure (unpayable cost, invalid state); abort entry */
+} RbResolveStatus;
+
 /* QueueState  Emirrors engine/src/ability_queue.rs::QueueState FSM. */
 typedef enum {
     RB_QUEUE_IDLE = 0,
@@ -1498,7 +1508,7 @@ typedef enum {
     RB_QUEUE_DRAINING
 } RbQueueState;
 
-/* Forward declarations for types defined in choice.c */
+/* Forward declarations for types defined in src/ability/choice/choice_internal.h */
 typedef struct RbAbilityResolver RbAbilityResolver;
 typedef struct RbSelectionContext RbSelectionContext;
 
@@ -1546,8 +1556,11 @@ typedef struct {
     char *description_ja;
     RbChoiceRoute route;
     char *filter_group;
-    /* Candidate SLOT indices, each < RB_MAX_ZONE (128), so int16 is exact. */
+    /* Candidate SLOT indices, each < RB_MAX_ZONE (128), so int16 is exact.
+       has_filtered_indices distinguishes Rust's Option::Some(vec) (including
+       Some([])) from Option::None (unfiltered). */
     RbI16Vec filtered_indices;
+    uint8_t has_filtered_indices;
     int  filter_heart;
     RbStrVec heart_options;
     int  cost_limit;
@@ -1586,7 +1599,7 @@ typedef struct {
 
        What is retained here is deliberately NOT a copy of the AutoAbilityOption
        values. The answer path is rb_resolver_handle_auto_ability_selection
-       (src/ability/choice.c), which resolves a selection as `queue.cur +
+       (src/ability/choice/choice_misc.c), which resolves a selection as `queue.cur +
        selected` with a fallback to `selected` as an ABSOLUTE index; the emitter
        therefore sets `queue.cur = 0` before parking (see
        rb_emit_auto_ability_choice in src/core/game_state_abilities.c), which
@@ -1639,6 +1652,13 @@ typedef struct {
        onto the prompt they raise, so a route can never go stale across prompts.
        APPENDED. */
     RbResumeRoute resume_route;
+    /* Numeric deck position (「デッキの上からN番目に置く」) carried from the
+       prompt while the effect is still live: Rust's numeric_deck_position
+       (move/handlers.rs:22-38, stashed at move/source.rs:1499) reads the
+       select_action's PositionInfo or carried.looked_at_deck_position because
+       the effect context is gone by answer time. 0 = no numeric insert;
+       otherwise the selected card lands at (n-1).min(deck.len()). APPENDED. */
+    int  move_deck_pos;
 } RbChoice;
 RbChoiceVariant rb_choice_variant(const RbChoice *ch);
 const char     *rb_choice_variant_name(RbChoiceVariant v);
@@ -1854,6 +1874,11 @@ int                rb_resolver_move_order_any(const struct GameState *g);
 void               rb_resolver_set_move_order_any(struct GameState *g, int v);
 int                rb_resolver_move_allow_occupied(const struct GameState *g);
 void               rb_resolver_set_move_allow_occupied(struct GameState *g, int v);
+/* Rust move/handlers.rs:22-38 numeric_deck_position: positive all-digit
+   PositionInfo on a deck/deck_top move (Nth from top = index N-1). */
+int                rb_move_numeric_deck_pos(const AbilityEffect *e, const char *dest);
+int                rb_resolver_move_deck_pos(const struct GameState *g);
+void               rb_resolver_set_move_deck_pos(struct GameState *g, int pos);
 void               rb_resolver_move_reset(struct GameState *g);
 int                rb_resolver_active(const struct GameState *g);
 void               rb_resolver_set_active(struct GameState *g, int v);
@@ -2747,8 +2772,8 @@ typedef struct GameState {
      * BLOCKED-ON: src/ability/cost.c — port `GameState::push_revealed_cost_card`
      *   (core/game_state/mod.rs:1091-1110: set semantics, newest-last, bounded) and
      *   call it from the twin of ability/cost/handlers.rs:1286. Second producer site:
-     *   src/ability/choice.c at the twins of ability/choice.rs:1673 and :1928 (that
-     *   file is contested by a re-fire fix). Readers to wire once produced:
+     *   src/ability/choice/choice_reveal.c and src/ability/choice/choice_select.c
+     *   at the twins of ability/choice.rs:1673 and :1928. Readers to wire once produced:
      *   src/ability/effects/move.c at the twins of move/mod.rs:368 / :1831 / :1955,
      *   and src/core/modifiers.c at :2055 / :2080 for E5/E6.
      * Note Rust also drops the parallel `revealed_cost_card_meta[index]` in this

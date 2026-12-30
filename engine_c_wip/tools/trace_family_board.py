@@ -24,7 +24,6 @@ import collections
 import json
 import re
 import sys
-import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -128,7 +127,6 @@ def build(report_dir: Path) -> dict:
             "traces": sorted(f["traces"]),
         })
     return {
-        "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "report": str(report_dir),
         "total_traces": len(rows),
         "diverged": len(diverged),
@@ -140,7 +138,7 @@ def render_md(board: dict) -> str:
     lines = [
         "# Divergence family board",
         "",
-        f"Generated {board['generated_at']} from `{board['report']}` "
+        f"Generated from `{board['report']}` "
         f"({board['total_traces']} traces, **{board['diverged']} DIVERGED**).",
         "",
         "Work queue: families ranked by shared mechanism, not by card. "

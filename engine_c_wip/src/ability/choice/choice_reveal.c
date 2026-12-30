@@ -702,7 +702,7 @@ int stage_choice_accepts(const GameState *g, int cid) {
 /* Publish a validated stage pick into the GameState-level selection pool. The C resume
    path builds a stack-local RbAbilityResolver (rb_resume_with_choice_indices_internal),
    so the resolver's own selected_cards dies with the frame; GameState.selected_cards is
-   the pool the deferred target-selection effect reads back (choice.c:2574). */
+   the pool the deferred target-selection effect reads back. */
 int stage_publish_selected(GameState *g, int cid) {
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[SEL_PUB] cid=%d n_before=%d\n", cid, g->n_selected_cards);
@@ -757,7 +757,7 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
      * this function with nothing to say what the prompt WAS, and both of its
      * prompt sites leave `pending.target` EMPTY (cost.c:1623-1636 and
      * :2300-2322), so the only intent test available here, the
-     * `!strcmp(ch->target, "change_state")` guess at choice.c:1938, could never
+     * `!strcmp(ch->target, "change_state")` guess in the previous C body, could never
      * fire for them: the members the player picked to be put to WAIT were moved
      * to `dst` below instead.
      *
@@ -928,7 +928,7 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
                REAL card id: PL!HS-bp2-009-P compared the replaced member's cost
                against card 0 and the gate failed. Restore the host for the run
                and put it back afterwards -- the same rule as the continuation
-               walk (choice.c:6485-6492). */
+               walk. */
             int saved_act = g->activating_card;
             if (host2 >= 0) g->activating_card = host2;
             int dat = rb_effect_action_type(d);

@@ -758,6 +758,13 @@ static void rb_move_prompt_carry_resume_context(GameState *g, int actor,
             rb_resolver_set_move_destination(g, rb_effect_dest_str(e));
         else
             rb_resolver_set_move_destination(g, NULL);
+        /* 「デッキの上からN番目に置く」: the effect is gone by answer time
+           (choice_resume.c clears resume_eff before the answer handler), so
+           carry the numeric position on the pending choice now, matching Rust's
+           numeric_deck_position / carried.looked_at_deck_position. Written
+           unconditionally so a previous prompt's value never leaks. */
+        rb_resolver_set_move_deck_pos(g,
+            rb_move_numeric_deck_pos(e, rb_effect_dest_str(e)));
         /* The MoveCardsPosition execution context also carries state_change
            (placement.rs:141-147), and the answer path re-reads it after the
            effect tree may be gone: choice_effect_state_change (choice.c) reads
@@ -4198,6 +4205,16 @@ void rb_move_execute_selected_cards_from_zone(
         rb_zone_remove_at_indices(g, pl, zone, filtered, nf);
         /* move/mod.rs:1954-1960 -- see place_taken_drop_reveal_provenance. */
         place_taken_drop_reveal_provenance(g, card_ids, n_ids);
+        /* handlers.rs:1049-1070 numeric_deck_position: a selected card placed
+           into deck/deck_top with a numeric PositionInfo ("4" = 4th from top)
+           inserts at (n-1).min(deck.len()), NOT at the top. rb_place_card_in_zone
+           takes that insertion index as `vacated_area` for deck destinations. */
+        int deck_insert_idx = -1;
+        if (rb_core_zone_is(destination, RB_CORE_ZONE_DECK) ||
+            rb_core_zone_is(destination, RB_CORE_ZONE_DECK_TOP)) {
+            int n = rb_resolver_move_deck_pos(g);
+            if (n > 0) deck_insert_idx = n - 1;
+        }
         for (int i = 0; i < n_ids; i++) {
             /* util.rs:2341-2359 — placement.rs:307-309, used in place of
                rb_place_card_in_zone, which has no under_member arm and would
@@ -4205,7 +4222,7 @@ void rb_move_execute_selected_cards_from_zone(
             if (dest_is_under_member)
                 rb_move_place_card_under_member(g, pl, card_ids[i], um_pos);
             else
-                rb_place_card_in_zone(g, pl, card_ids[i], destination, -1);
+                rb_place_card_in_zone(g, pl, card_ids[i], destination, deck_insert_idx);
             /* handlers.rs:659-660 util::move_cards -> utility.rs:244
                gs.purge_revealed_snapshot(card_id): the physical transfer
                invalidates any reveal snapshot entry (yell / reveal_until /
@@ -4383,7 +4400,14 @@ void rb_move_handle_select_cards_looked_at(
     int total_selected = mode == 6 ? g->queue.pending.draw_self_id : ns;
     if (!rem_dest) {
         if (!total_selected && !explicit_discard) {
-                rem_dest = rb_look_from_deck(g, pl) ? "deck_top" : "hand";
+            /* handlers.rs:1228-1244 — an optional move DECLINED outright (no
+               explicit discard, no remainder destination) returns the looked-at
+               cards to their ORIGIN (carried.looked_at_origin), not to deck top.
+               Rule 5.7: 見る only informs, so a deck_bottom look must leave the
+               bottom card at the bottom. */
+            const char *origin = g->look_tx.pool[pl].origin;
+            rem_dest = (origin && origin[0]) ? origin
+                       : (rb_look_from_deck(g, pl) ? "deck_top" : "hand");
         } else rem_dest = discard_remaining ? "discard" : "deck_top";
     }
     if (!rb_core_zone_is(rem_dest, RB_CORE_ZONE_LOOKED_AT)) {

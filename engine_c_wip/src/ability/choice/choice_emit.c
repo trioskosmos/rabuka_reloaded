@@ -241,7 +241,8 @@ void rb_emit_choice(GameState *g, int actor, RbChoiceKind kind,
     /* Rust's Choice::SelectCard carries the EXACT count: 0 WITH allow_skip is
        the any_number shape (select_card.rs:527 `ctx.count == 0 && ctx.allow_skip`),
        not "one". Flooring to 1 made every `is_any_number` arm in the answer path
-       DEAD -- the hand-cost arm documents the same floor at :2464-2477.
+       DEAD -- the hand-cost arm (rb_resolver_handle_select_card in
+       src/ability/choice/choice_select.c) documents the same floor.
        A non-skippable 0 keeps 0 too: Rust never floors it, and an empty answer to
        it is a legal empty selection, not a skip (handle_select_card takes []).
        The old `allow_skip ? 0 : 1` floor made the jimoai "draw 0 then discard the

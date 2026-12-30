@@ -1116,7 +1116,9 @@ static int validate_leaf_cost_for(const GameState *g, int actor,
             /* Q137 (handlers.rs:451/472): "put to wait" means active -> wait;
                an already-waited member is not a candidate, and no candidate
                means the cost cannot be paid. */
-            if (n == 0) return 0;
+            int is_exact = !rbe_max_bool(cost) && !rbe_any_number_bool(cost);
+            int need = is_exact ? (cost->count > 0 ? cost->count : 1) : 1;
+            if (n < need) return 0;
         }
         return 1;
     }
@@ -2101,6 +2103,9 @@ static int pay_cost_change_state(GameState *g, int actor, const AbilityEffect *c
     int tpl = (tp >= 0) ? tp : actor;
     int is_activation = cost_is_activation_context(g);
 
+    int is_exact = !rbe_max_bool(cost) && !rbe_any_number_bool(cost);
+    int need = is_exact ? count : 1;
+
     /* Optional gate for wait-state costs — emit pay/skip prompt and return */
     if (optional && !is_activation && rb_effect_state_is(state_change, RB_ES_WAIT)) {
         int pos[RB_STAGE_SIZE];
@@ -2108,7 +2113,7 @@ static int pay_cost_change_state(GameState *g, int actor, const AbilityEffect *c
                                             group_names, exclude_self,
                                             self_cost, 0, "active",
                                             pos, RB_STAGE_SIZE);
-        if (n == 0) return cost_auto_decline(g);   /* no eligible active target -> optional skip (Q315) */
+        if (n < need) return cost_auto_decline(g);   /* Rule 9.4.2.3 / Q315: insufficient active targets */
         cost_park(g, cost);
         emit_pay_skip_gate(g, actor, cost, "Put this member to wait state", 1);
         return 1;
@@ -2144,7 +2149,7 @@ static int pay_cost_change_state(GameState *g, int actor, const AbilityEffect *c
         fprintf(stderr, "[PAY_CS] actor=%d tpl=%d target=%s ct=%s sc=%d count=%d n=%d act=%d\n",
                 actor, tpl, target ? target : "-", card_type ? card_type : "-",
                 self_cost, count, n, g->activating_card);
-    if (n == 0) return 0;   /* handlers.rs:936-938 -- Err, the cost cannot be paid */
+    if (n < need) return 0;   /* handlers.rs:936-938 -- Rule 9.4.2.3: insufficient active targets */
 
     if (n <= count) {
         /* handlers.rs:940-949 -- with no more than `count` candidates every one
@@ -2264,7 +2269,10 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
                 RbResolverState *r = rb_cur_resolver(g);
                 RbEffectPtrVec *dc = r ? &r->awaiting.pending_deferred_costs : NULL;
                 if (!dc || !rb_effectptrvec_reserve(dc, dc->n + 1)) return 0;
-                AbilityEffect *deferred = rb_effect_arena_clone(g, sub);
+                /* Shallow arena root: only the node's is_optional flag is
+                   cleared; rb_pay_cost takes const and never frees or mutates
+                   the borrowed strings/children/extras. */
+                AbilityEffect *deferred = rb_effect_arena_borrow(g, sub);
                 if (!deferred) return 0;
                 deferred->is_optional = 0;
                 dc->v[dc->n++] = deferred;
@@ -2715,23 +2723,31 @@ int rb_in_cost_payment(GameState *g) {
 }
 /* Rule 9.4.2: paying a cost means executing the actions it names; Rule
    9.4.2.2: several actions are executed in the order the text gives them. */
-int rb_pay_cost(GameState *g, int actor, const AbilityEffect *cost) {
-    if (!cost) return 1;
+RbResolveStatus rb_pay_cost_status(GameState *g, int actor, const AbilityEffect *cost) {
+    if (!cost) return RB_RES_OK;
     g->cost_tx.optional_skipped = 0;
     g->cost_tx.depth++;
     int result = pay_cost_inner(g, actor, cost);
     g->cost_tx.depth--;
-    if (result && !g->queue.has_pending) {
-        const char *pp = player_prefix(g, g->activating_card);
-        const char *act_name = "";
-        if (g->activating_card >= 0) act_name = rb_card_string((uint16_t)g->activating_card);
-        const char *cost_desc = cost->text ? cost->text : "";
-        char logbuf[256];
-        snprintf(logbuf, sizeof(logbuf), "%s %s: [cost] %s", pp,
-                 act_name[0] ? act_name : "", cost_desc);
-        rb_log_push_verdict(logbuf, "cost", 1);
-    }
-    return result;
+    if (rb_has_pending_choice(g)) return RB_RES_PAUSED;
+    if (g->cost_tx.optional_skipped) return RB_RES_DECLINED;
+    if (!result) return RB_RES_ERR;
+    const char *pp = player_prefix(g, g->activating_card);
+    const char *act_name = "";
+    if (g->activating_card >= 0) act_name = rb_card_string((uint16_t)g->activating_card);
+    const char *cost_desc = cost->text ? cost->text : "";
+    char logbuf[256];
+    snprintf(logbuf, sizeof(logbuf), "%s %s: [cost] %s", pp,
+             act_name[0] ? act_name : "", cost_desc);
+    rb_log_push_verdict(logbuf, "cost", 1);
+    return RB_RES_OK;
+}
+
+int rb_pay_cost(GameState *g, int actor, const AbilityEffect *cost) {
+    RbResolveStatus st = rb_pay_cost_status(g, actor, cost);
+    /* Rust pay_cost returns Ok(()) for paid, paused, AND auto-declined
+       optional costs; only hard failures return Err (0). */
+    return (st != RB_RES_ERR) ? 1 : 0;
 }
 
 /* ── Public: rb_validate_cost ── */
@@ -3109,7 +3125,9 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
                                                     RB_STAGE_SIZE);
                 /* Q137 / Rule 1.3.2.1: no ACTIVE member to wait — the cost
                    cannot be paid. */
-                if (n == 0) return 0;
+                int is_exact = !rbe_max_bool(cost) && !rbe_any_number_bool(cost);
+                int need = is_exact ? (cost->count > 0 ? cost->count : 1) : 1;
+                if (n < need) return 0;
                 if (n <= ccount) {
                     /* handlers.rs:1539-1547 */
                     for (int i = 0; i < n; i++) {

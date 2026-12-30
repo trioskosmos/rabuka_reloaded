@@ -92,6 +92,7 @@ static const char *CARD_ENERGY = "LL-E-001-SD";
 static const char *CARD_LIVE    = "PL!N-sd1-025-SD";
 
 static void fill_decks(TestGame *tg, int filler) {
+    tg->state.phase = RB_PHASE_DRAW;
     tg->state.p[0].deck.n = 0;
     tg->state.p[1].deck.n = 0;
     for (int i = 0; i < 30; i++) {

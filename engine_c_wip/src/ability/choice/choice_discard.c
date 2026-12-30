@@ -106,7 +106,7 @@ static const char *choice_effect_destination(const GameState *g)
 
 /* `state_change` (Rust's `finalize_card_movement` third-from-last argument).
  * `queue.resume_move_state` is the queue's own copy of it and is what the
- * emitters stamp (choice.c's conditional-choice emitter at :2790 reads the
+ * emitters stamp (the conditional-choice emitter reads the
  * effect's `state_change` extra into it); it had TWO writers and NO reader,
  * which is why no appeared member was ever in wait. When the writer that
  * produced this particular prompt did not run, fall back to the effect the

@@ -490,59 +490,17 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
     }
     for (int i = 0; i < e->n_child; i++) {
         if (!rb_executor_is_structural_type(rb_effect_action_type(e))) {
-            /* The inline activation wrapper's first child is the ability COST.
-               For a `sequential_cost` the effect table has no executor at all,
-               so running it as an effect was a silent no-op: measured
-               PL!SP-bp4-010-R, neither the {E} charge nor the self-wait
-               happened while the effect half still ran. Route ONLY that shape
-               through the cost path: rerouting every cost regressed
-               parity_under_member 23 -> 46 (though it fixed two margarete
-               cases), so shapes the effect executor already handles keep their
-               old route. */
+            /* The inline activation wrapper's first child is ALWAYS the ability
+               COST (built only by activate_resolved_ability). Route every cost
+               through rb_pay_cost_status — Rust resolves all activation costs
+               through pay_cost, never through execute_effect. */
             if (!rb_effect_action_str(e) && i == 0 && e->n_child >= 2 &&
-                rb_resolver_activation_act(g) == e &&
-                e->child[i] &&
-                (rb_effect_action_type(e->child[i]) == RB_ACTION_SEQUENTIAL_COST ||
-                 rb_effect_action_type(e->child[i]) == RB_ACTION_CHOICE_CONDITION ||
-                 /* An activation cost that moves energy (zone/energy-deck) has
-                    no selection prompt; paying it as an effect bypassed
-                    pay_cost_move_cards, so the energy stayed put and the later
-                    effect ran anyway (PL!SP-bp5-111-P ab#1, PL!SP-bp7-010-R
-                    ab#0: expected E 1 2, got 4). Rust resolves every activation
-                    cost through pay_cost; for deterministic energy moves that
-                    is also what the C cost path implements. */
-                 (rb_effect_action_type(e->child[i]) == RB_ACTION_MOVE_CARDS &&
-                  rb_effect_source_str(e->child[i]) &&
-                  (rb_core_zone_is(rb_effect_source_str(e->child[i]), RB_CORE_ZONE_ENERGY) ||
-                   rb_core_zone_is(rb_effect_source_str(e->child[i]), RB_CORE_ZONE_ENERGY_ZONE) ||
-                   rb_core_zone_is(rb_effect_source_str(e->child[i]), RB_CORE_ZONE_ENERGY_DECK))) ||
-                 /* A reveal cost ("手札のコストが10か20のメンバーカードを1枚公開する")
-                    is a COST, not an effect: Rust pays it through pay_cost_reveal
-                    (handlers.rs:1952-2042), which selects/filters the candidates
-                    and populates selected_cards so the followup move sees the
-                    revealed card (PL!SP-bp7-003 ab#2). Dispatching it as an
-                    effect ran rb_effect_reveal instead: no cost_paid, no
-                    selected_cards, so the move step had n=0. */
-                 rb_effect_action_type(e->child[i]) == RB_ACTION_REVEAL ||
-                 /* change_state joined: Rust pays an activation ChangeState
-                    through pay_cost_change_state (handlers.rs:2076), whose
-                    exact-count guard raises a SelectCard when more members than
-                    `count` are active (handlers.rs:1544-1605). As an EFFECT the
-                    same node ran change_state.rs's auto-select-this-member arm
-                    instead, so 「メンバー1人をウェイトにする」 waited the source
-                    and never asked (parity_live_total J3-J8).
-                    Q137: only an ACTIVE member can be put to wait.
-                    Q144/Q145: an "up to N" cost may be paid short, or with no
-                    eligible target when the cost is optional.
-                    Q183: a change_state cost always targets your OWN stage.
-                    Q257: a mandatory change_state cost is paid even when its
-                    target is gone. */
-                 rb_effect_action_type(e->child[i]) == RB_ACTION_CHANGE_STATE)) {
-                /* choice_condition joined 2026-12-21: as an ordinary effect its
-                   children were walked ALL AT ONCE (both cost options paid),
-                   which is neither Rust's dispatch (ChoiceCondition is Ok(()))
-                   nor a cost. pay_cost_inner raises the option prompt instead. */
-                rb_pay_cost(g, actor, e->child[i]);
+                rb_resolver_activation_act(g) == e && e->child[i]) {
+                RbResolveStatus cst = rb_pay_cost_status(g, actor, e->child[i]);
+                if (cst == RB_RES_ERR || cst == RB_RES_DECLINED) {
+                    s_exec_depth--;
+                    return;
+                }
             } else {
                 rb_execute_effect_ex(g, actor, e->child[i], host_cid);
             }
@@ -1689,7 +1647,7 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
  * below and rb_execute_main_phase_action further down). The old code published
  * into the slot unconditionally, so a nested activation CLOBBERED the outer
  * pair with no free of the prior value: the outer tree leaked in full and
- * choice.c then freed only the newest one, so the outer AbilityEffect tree plus
+ * choice_resume.c then freed only the newest one, so the outer AbilityEffect tree plus
  * its cost/effect subtrees were never reclaimed. Repeated on every nested
  * activation across a game, that is unbounded growth.
  *
@@ -1700,8 +1658,8 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
  *     so the outer frame's own teardown still finds its tree and frees it;
  *   - on exit WITH a prompt open, leave THIS pair published. The queue holds raw
  *     pointers into it (g->queue.pending / resume_parent / deferred), so it must
- *     survive and choice.c owns its release. The saved (outer) pair is
- *     deliberately NOT restored in that case: restoring it would make choice.c's
+ *     survive and choice_resume.c owns its release. The saved (outer) pair is
+ *     deliberately NOT restored in that case: restoring it would make the choice
  *     tail free the outer tree while the prompt is still walking the inner one.
  *     That residual is bounded by the nesting depth of ONE activation; it is the
  *     same "known bounded leak" shape ability_queue.c:1286-1291 documents, and
@@ -1716,7 +1674,7 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
  * the tree detached" contract intact — it tests rb_resolver_activation_valid
  * before publishing, and this guard only ever adds a restore around that. */
 /* ONE accepted activation: publish activating_card, wrap cost+effect as a single
-   resolution tree, run it, tear the keepalive down (or hand it to choice.c when
+   resolution tree, run it, tear the keepalive down (or hand it to choice_resume.c when
    a prompt is still open), and spend the use. `ability_index` is the index the
    resolution is keyed on — a printed slot number, or
    RB_GAINED_ABILITY_INDEX_BASE + gained_idx for a gained activation, which is
@@ -1725,7 +1683,7 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
    activation cannot drift from a printed one.
 
    `ab` is NOT consumed: the keepalive is a by-value copy of the struct, and on
-   the prompt-open path choice.c owns the release of that copy. The caller keeps
+   the prompt-open path choice_resume.c owns the release of that copy. The caller keeps
    whatever it allocated. */
 static int activate_resolved_ability(GameState *g, int pl, int card_id,
                                       int ability_index, const Ability *ab) {
@@ -1925,8 +1883,8 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
         r0->trees.activation = saved_keepalive;
         r0->trees.activation_valid = saved_keepalive_valid;
     }
-    /* Prompt still open: THIS pair stays published and choice.c owns its
-       release; the saved (outer) pair is NOT restored, or choice.c's tail
+    /* Prompt still open: THIS pair stays published and choice_resume.c owns its
+       release; the saved (outer) pair is NOT restored, or the choice tail
        would free the outer tree while the prompt walks the inner one.
        See the ownership note above. */
     /* ── USE LIMIT RECORD ── ability/gates.rs:279-335
@@ -2235,7 +2193,7 @@ void rb_turn(GameState *g) {
         while (rb_has_pending_choice(g) && drain++ < 32)
             rb_resume_with_choice(g, -1);
         if (g->turn != start_turn) return;   /* the round is complete */
-        if (g->phase == RB_PHASE_DONE) return;
+        if (g->winner != -1 || g->phase == RB_PHASE_DONE) return;
     }
 }
 
@@ -2393,7 +2351,8 @@ void rb_print_state(const GameState *g) {
 
 /* ───────────────────────────── i18n self-check (main.rs:295-316) ───────────────────────────── */
 /* Canonical English choice-prompt templates — describe.rs:1053-1064. The C port
-   emits these same strings (choice.c:1420/1449 build "Select up to N ..." and
+   emits these same strings (src/ability/choice/choice_select.c builds
+   "Select up to N ..." and
    ability/types.c:660/663 set "Repeat effect?" bilingually), so the self-check
    has a real counterpart here and is not a placeholder. */
 /* describe.rs:1070-1127 translate_choice_prompt_en_to_ja lives in

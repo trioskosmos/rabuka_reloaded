@@ -565,6 +565,11 @@ static int appeared_in_current_batch(const RbCondCtx *ctx, int cid) {
     int nm = rb_cond_moved_batch(ctx, moved, RB_MAX_ZONE);
     for (int i = 0; i < nm; i++)
         if (moved[i] == cid) return 1;
+    /* appearance.rs:81-96 ORs recently_moved_cards independently of
+       self.moved_cards / entry trigger_moved_cards; rb_cond_moved_batch uses a
+       precedence chain, so a non-empty resolver/entry batch can shadow it. */
+    for (int i = 0; i < g->n_recently_moved; i++)
+        if (g->recently_moved[i] == cid) return 1;
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
         const RbQueueEntry *e = &g->queue.entries[g->queue.cur];
         for (int i = 0; i < e->trigger_appeared_cards.n; i++)
@@ -686,12 +691,39 @@ int eval_appearance_stage(const RbCondCtx *ctx,
     int all_areas = 0; rb_cond_bool(c, RB_CF_ALL_AREAS, &all_areas);
     if (all_areas && n != RB_STAGE_SIZE) return 0;
 
+    /* "appeared" names an EVENT: cost_limit / card_type filters must be
+       satisfied by the card(s) that actually ARRIVED, not by a member parked
+       on stage from an earlier turn (appearance.rs:455-505). Two shapes keep
+       the whole stage as the subject set: all_areas (a state check, not an
+       event), and the identity-unknown fallback where the appearance batch
+       was already consumed by an earlier ability in the same resolution and
+       the turn-scoped appearance record is still live. */
+    int arrived[RB_STAGE_SIZE]; int n_arrived = 0;
+    for (int i = 0; i < n; i++)
+        if (appeared_in_current_batch(ctx, ids[i])) arrived[n_arrived++] = ids[i];
+    const int *subjects = ids;
+    int n_subjects = n;
+    if (!all_areas && n_arrived > 0) {
+        subjects = arrived;
+        n_subjects = n_arrived;
+    }
+    if (rb_debug_enabled("RB_MOVE_DEBUG")) {
+        int dbg_moved[RB_MAX_ZONE];
+        int dbg_nm = rb_cond_moved_batch(ctx, dbg_moved, RB_MAX_ZONE);
+        fprintf(stderr, "[APPEARANCE] subject split host=%d stage=%d arrived=%d "
+                        "all_areas=%d identity_known=%d turn_appeared=%d "
+                        "recent_app=%d recent_moved=%d moved_n=%d moved_first=%d\n",
+                host_cid, n, n_arrived, all_areas, n_arrived > 0,
+                g->n_cards_appeared_this_turn, g->n_recently_appeared,
+                g->n_recently_moved, dbg_nm, dbg_nm > 0 ? dbg_moved[0] : -1);
+    }
+
     /* cost_limit (e.g. コスチE0のメンバ�E) */
     if (has_cost_limit) {
         const char *op = rb_cond_str(c, RB_CF_OPERATOR); if (!op) op = "=";
         int cost_match = 0;
-        for (int i = 0; i < n; i++) {
-            Card cc; if (!rb_decode_card_by_index((uint32_t)ids[i], &cc)) continue;
+        for (int i = 0; i < n_subjects; i++) {
+            Card cc; if (!rb_decode_card_by_index((uint32_t)subjects[i], &cc)) continue;
             int cost = (int)cc.cost;
             rb_free_card(&cc);
             if (eval_operator(cost, op, has_cost_limit)) { cost_match = 1; break; }
@@ -702,7 +734,8 @@ int eval_appearance_stage(const RbCondCtx *ctx,
     /* card_type (member_card / live_card / energy_card) */
     if (has_card_type) {
         int type_match = 0;
-        for (int i = 0; i < n; i++) if (rb_card_matches_type(ids[i], ct)) { type_match = 1; break; }
+        for (int i = 0; i < n_subjects; i++)
+            if (rb_card_matches_type(subjects[i], ct)) { type_match = 1; break; }
         if (!type_match) return 0;
     }
 

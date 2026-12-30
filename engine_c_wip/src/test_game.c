@@ -163,10 +163,9 @@ void test_game_new(TestGame *tg){
     /* GameState-owned deck-refresh pending flags (modifiers.c): a fresh game
        must not inherit a refresh marker from the previous fixture/trace. */
     rb_deck_refresh_pending_reset(&tg->state);
-    /* choice.c's reveal-pick accumulator (Rust's per-resolver
-       selection.cards) is a file static; rb_queue_clear is not called here,
-       so reset it explicitly to keep independent traces isolated. */
-    /* R3e: reveal_picked and discard_def_reprompt now live on RbResolverState. */
+    /* R3e: reveal_picked and discard_def_reprompt (Rust's per-resolver
+       selection.cards) now live on RbResolverState, reset above so independent
+       traces stay isolated. */
     /* R3e-2: sequential-cost resume clone also lives on RbResolverState. */
     /* The rules side tables (src/ability/effects/rules.c:113) are keyed by the
        GameState POINTER, and a suite reuses one static TestGame for many

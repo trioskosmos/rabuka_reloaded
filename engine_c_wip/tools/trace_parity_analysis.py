@@ -312,7 +312,7 @@ def classify_block(blk: dict) -> dict:
             details.append(key)
 
     # Classify zone deltas by card-count transfers rather than listing cards.
-    all_zone_keys = set(zone_exp) | set(zone_got)
+    all_zone_keys = sorted(set(zone_exp) | set(zone_got))
     order_only = True
     for key in all_zone_keys:
         ec, gc = zone_exp.get(key, []), zone_got.get(key, [])

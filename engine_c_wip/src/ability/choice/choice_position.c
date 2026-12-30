@@ -9,9 +9,8 @@
 #include "choice_internal.h"
 
 /* File-static for the same reason g_look is: the prompt spans several queue
- * resumptions, so the accumulator cannot live in a stack frame. choice.c owns
- * it; the producer (rb_order_prompt_begin, below) is called from the move
- * site in move_missing.c. */
+ * resumptions, so the accumulator cannot live in a stack frame. The producer
+ * (rb_order_prompt_begin, below) is called from the move site in move_missing.c. */
 /* R3e: deck-order accumulator lives in RbResolverState.carried.order_*. */
 void rb_order_prompt_set_to_bottom(GameState *g, int v) {
     RbResolverState *r = rb_cur_resolver(g);
@@ -147,8 +146,8 @@ void rb_resolver_handle_order_selection(GameState *g, const char *selected) {
 
 /* The formation plan spans several prompts. The C's RbAbilityResolver is a
    stack local built per ANSWER (rb_resume_with_choice_indices_internal), so the
-   plan cannot live on `self`; file-static storage is the same idiom choice.c
-   already uses for s_order_cards / g_look. Mirrors
+   plan cannot live on `self`; file-static storage is the same idiom the choice
+   modules already used for s_order_cards / g_look. Mirrors
    AbilityResolver.carried.formation_plan (choice/position.rs:157-247,
    position.rs:833-955). Indexed by stage SLOT: slot identity is what a
    formation change permutes, so two slots holding one id stay distinct. */
@@ -160,7 +159,8 @@ static void pos_formation_reset(GameState *g) {
 
 /* Stamp a position route on the entry that OWNS the open prompt. `cur` can
    have advanced past it (the watchers a formation enqueues), and the answer
-   path reads the owner's route (choice.c, the position arm). */
+   path reads the owner's route (choice_mode_position in
+   src/ability/choice/choice_resume.c). */
 static void pos_set_route(GameState *g, const char *raw)
 {
     rb_queue_set_choice_route_raw_for(g, g ? g->queue.choice_entry : -1, raw);
@@ -947,8 +947,8 @@ const RbChoice *rb_get_pending_choice(const GameState *g) {
    WHAT THIS REPLACED, AND WHY IT WAS WRONG: the body returned g->queue.actor.
    ability_queue.c:593 and :605 set that to g->active DELIBERATELY -- the
    reasoning at :584-592 is sound and is untouched by this change -- and this
-   file has twenty further writers of queue.actor that mean something else
-   again (:2565 and :2591 store `actor_pending` and `actor_pending ^ 1`). So
+   old choice.c had twenty further writers of queue.actor that mean something
+   else again (some stored `actor_pending` and `actor_pending ^ 1`). So
    the old body answered out of a field whose only claim to agree with Rust was
    its name. Its one production consumer, rb_gsc_can_player_act
    (src/core/game_state_core.c:261-283), whose own comment calls pending
@@ -1023,8 +1023,9 @@ void rb_clear_pending_choice(GameState *g) {
        WaitingForChoice{choice: None} and `resume_queue_with_choice` closes the
        window with        `resume_with_choice()` (turn/actions/mod.rs:795-798 -> :1571,
        queue.rs:421-434), which is `RB_QUEUE_RESOLVING` in the C's spelling and
-       which `rb_resume_with_choice_indices_internal` already performs
-       (choice.c:4797). The clears that do NOT come from that path are the ones
+       which `rb_resume_with_choice_indices_internal`
+       (src/ability/choice/choice_resume.c) already performs. The clears that
+       do NOT come from that path are the ones
        that used to strand the stamp, so the successor state is spelled out here.
 
        RB_QUEUE_RESOLVING is measured +8 (parity_cce_gaps: a22a_queue_path_skips_cost
@@ -1126,7 +1127,8 @@ void rb_resolver_continue_siblings_cf(GameState *g, int actor, int host,
    untouched. On the queued path the same verdict is readable straight off the
    entry, which is where Rust reads it. */
 /* Is `ch` the fixed-count re-prompt for a cost that is already partly paid
-   (choice.c choice_build_reprompt, choice.rs:765-777 Rule 9.4.2.3)? Answering
+   (choice_build_reprompt in src/ability/choice/choice_payment.c,
+   choice.rs:765-777 Rule 9.4.2.3)? Answering
    it with a skip is NOT a bail-out: handle_general_skip (result_handlers.rs:79-87)
    only clears state and resumes and never touches optional_cost_result, which
    the partial payment already recorded as Some(true) (choice.rs:696-700). The
@@ -1228,8 +1230,8 @@ static int choice_offered_areas(const GameState *g, int pl, int activating_id,
    names the activating card explicitly. The C has no `session.activating_card_id`
    that survives the prompt, so the resolver's host — the same value
    `rb_effect_area_select` used to build its list (draw.c:963) and the same
-   value the sibling `opponent:front` arm uses to find the host's area
-   (choice.c:2641) — stands in for it. */
+   value the sibling `opponent:front` arm in this file uses to find the host's
+   area — stands in for it. */
 void choice_apply_position_destination(GameState *g, int actor, int host_cid, int dst_idx)
 {
     if (!g || dst_idx < 0 || dst_idx >= RB_STAGE_SIZE) return;

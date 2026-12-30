@@ -68,9 +68,13 @@ static void record_timing_movements(GameState *state) {
      * twin that proves both are read independently. Left unset, the gate returns
      * early and the movement snapshot below records nothing, which is how 15
      * assertions in this suite came to be red with the engine correct. */
+    /* ver.1.09 Rule 10.5.1 runs outside Main/Live phases. */
+    RbPhase saved_phase = state->phase;
+    if (state->phase == RB_PHASE_MAIN) state->phase = RB_PHASE_DRAW;
     state->live_face_up[0] = 1;
     state->live_face_up[1] = 1;
     rb_check_timing(state);
+    state->phase = saved_phase;
     for (int player = 0; player < 2; player++) {
         for (int i = 0; i < old_live_n[player]; i++) {
             int card = old_live[player][i];

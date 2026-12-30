@@ -110,6 +110,8 @@ static    TestGame tg;
      * flag per SEAT. Without this line the gate correctly returns early, the
      * eviction arm below is never reached, and every assertion in this test is
      * measuring a CLOSED GATE rather than the rule it is named for. */
+    /* ver.1.09 Rule 10.5.1 runs outside Main/Live phases. */
+    tg.state.phase = RB_PHASE_DRAW;
     tg.state.live_face_up[0] = 1;
     rb_check_timing(&tg.state);
     CHECK(!test_zone_has_id(&tg, 0, "live", member),
@@ -137,6 +139,8 @@ static    TestGame tg;
      * live_card_zone_movement_test.rs:282, immediately after pushing the energy
      * card at :281. See the note in test_invalid_live_movement above for why the
      * C needs it spelled out. */
+    /* ver.1.09 Rule 10.5.1 runs outside Main/Live phases. */
+    tg.state.phase = RB_PHASE_DRAW;
     tg.state.live_face_up[0] = 1;
     rb_check_timing(&tg.state);
     CHECK(!test_zone_has_id(&tg, 0, "live", energy),

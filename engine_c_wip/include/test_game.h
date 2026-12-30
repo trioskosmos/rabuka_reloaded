@@ -328,7 +328,7 @@ int  test_total_card_count(TestGame *tg);
 
 /* ── cost/selection zone moves ──
    TEST-SIDE stand-in for a known engine gap: the fixed-count hand-selection
-   cost path (rb_resolver_handle_hand_selection, choice.c) records the picks
+   cost path (rb_resolver_handle_hand_selection, src/ability/choice/choice_select.c) records the picks
    in resolver state and never moves them, so the cost cards stay in hand.
    These helpers let a test perform -- and therefore assert -- the move the
    engine omits. They do NOT emulate any engine decision; do not use them to

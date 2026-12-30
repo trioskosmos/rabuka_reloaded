@@ -827,6 +827,29 @@ static void resolve_gain_resource_targets(GameState *g, int who,
         }
     }
 
+    /* resource.rs:1828-1862 finish_heart_targets: for
+       「エネルギーカードが下にある…メンバー1人につき、選んだハートを1つ得る」
+       (PL!N-bp8-007-P) the heart recipients are the SAME members the printed
+       unit counts, not every candidate matched by the stage filter. */
+    if (kind == RB_RES_HEART && per_unit_type &&
+        (!strcmp(per_unit_type, "member_with_energy_under") ||
+         !strcmp(per_unit_type, "energy_under_member"))) {
+        const RbPlayer *HP = &g->p[who];
+        int w = 0;
+        for (int i = 0; i < out->heart.n; i++) {
+            int id = out->heart.v[i];
+            int slot = -1;
+            for (int s = 0; s < RB_STAGE_SIZE; s++)
+                if (HP->stage[s] == id) { slot = s; break; }
+            if (slot < 0) continue;
+            int has = 0;
+            for (int k = 0; k < HP->under_cards[slot].n; k++)
+                if (rb_card_is_energy(HP->under_cards[slot].cards[k])) { has = 1; break; }
+            if (has) out->heart.v[w++] = id;
+        }
+        out->heart.n = w;
+    }
+
     /* filter_targets_by_heart_colors */
     if(rbe_filter_targets_by_heart_colors_bool(e)){
         const char *hc = rbe_heart_color_str(e);
@@ -1951,6 +1974,9 @@ static int h_choose_target_player(GameState *g, int actor, const AbilityEffect *
        Without it the steps (PL!N-bp3-010-P's discard->deck_bottom move)
        were unreachable: resume found no continuation effect. */
     {
+        /* MUST be a deep clone: choice_target.c calls rb_set_chosen_target()
+           on resume_eff, which frees and replaces `->target` recursively on
+           children. Borrowing here corrupts the process-lifetime ability cache. */
         AbilityEffect *def = rb_effect_arena_clone(g, e);
         rb_resolver_set_deferred_eff(g, def);
         rb_resolver_set_resume_eff(g, def);
@@ -1965,42 +1991,6 @@ static int h_choose_target_player(GameState *g, int actor, const AbilityEffect *
     
     return 1;
 }
-
-/* ── DELETED: h_custom ────────────────────────────────────────────────────────
-   A THIRD copy of Rust's `AbilityResolver::execute_custom`
-   (engine/src/ability/effects/dispatch.rs:238-287), and the copy that used to
-   run. It is deleted because it is now UNREACHABLE, which was established by
-   walking all three of this table's callers:
-
-     1. src/ability/effects/executor.c:379-409 -- the `custom` dispatch arm calls
-        rb_execute_custom_effect DIRECTLY (custom.c) and no longer falls through
-        to execute_misc.
-     2. src/ability/effects/misc.c both_dispatch_arm (:1848-1869) routes to this
-        table only when `!rb_executor_has_executor(arm->action)`, and `custom` IS
-        in that table (executor.c:33 `{"custom", 0}`), so a `target: "both"`
-        custom effect goes to the executor, not here.
-     3. src/turn/triggers.c:1207-1208 calls rb_execute_misc_effect under
-        `!strcmp(e->action, "restriction")` only.
-
-   The copy that survives is custom.c's rb_execute_custom_effect, and it is
-   strictly more faithful than what stood here:
-
-     - it DEEP-CLONES the effect before rewriting action/source/destination,
-       which is `let mut routed = effect.clone()` (dispatch.rs:240). This copy
-       hand-built a near-empty struct, so `count` was 0 and the routed
-       move_cards moved nothing.
-     - it holds the clone in a PINNED keep-alive pool for the duration of the
-       call. This copy handed rb_effect_move_cards the address of a STACK struct,
-       and the mover parks that pointer in `queue.resume_eff` (move.c:687), so
-       every deck-reordering custom effect left a dangling pointer that choice.c
-       read back after this frame was gone. That is the use-after-free F1 was
-       opened for, and it is why the promotion had to fix the lifetime BEFORE
-       flipping the dispatcher.
-
-   Rust's own reachability, for the record: `ActionType::Custom` decodes to the
-   literal "custom" (enums.rs:469) and 0 of the 2116 card-ability pairs decode
-   to that action, so neither copy runs on the corpus today. The deletion is
-   about removing the reachable-but-wrong twin, not about corpus behaviour. */
 
 /* ─────────────────────── h_play_baton_touch ───────────────────────────────────
    Rule 9.6.2.3.3: baton touch replaces the member in the specified area and

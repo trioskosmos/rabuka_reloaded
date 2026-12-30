@@ -264,7 +264,7 @@ static int match_add_answer(MatchRows *r, int action_type, int value,
 /* The skip/decline row. Rust encodes a skip as an empty answer
  * (ChoiceResult::Skip); the C dispatcher spells "no single index" as
  * card_id = -1 (game_setup.c:803-808), which the resume path reads as
- * was_skip (choice.c:6720). */
+ * was_skip (src/ability/choice/choice_resume.c). */
 static int match_add_skip(MatchRows *r, const char *label) {
     RbMatchOption *row = match_new_row(r);
     if (!row) return 0;
@@ -332,7 +332,7 @@ static int match_select_card_candidate_count(const GameState *g, const RbChoice 
 /* Number of legal answers for a SelectTarget prompt.
  * Rust match_runner.rs:140-156 reads `options.len().unwrap_or(2).max(1)`; the
  * C stores option lists in heart_options / characters, and position prompts
- * carry their candidate list in filtered_indices (choice.c:5574-5597). */
+ * carry their candidate list in filtered_indices. */
 static int match_target_option_count(const GameState *g, const RbChoice *ch) {
     if (!g || !ch) return 0;
     /* ConditionalChoice::Effects (RB_ROUTE_CONDITIONAL_CHOICE, e.g. the
@@ -380,8 +380,8 @@ static int match_choice_option_count(const GameState *g, const RbChoice *ch) {
         case RB_CHOICE_SELECT_AUTO_ABILITY:
             /* Two producers share this kind (rabuka.h:1077-1079): the Rule 9.5.3
              * ordering list (auto_option_queue_index.n options) and the Rule 8.4.7
-             * live-success list (auto_option_queue_index.n == 0, answered with a live-zone
-             * index -- choice.c:2986-2995). */
+             * live-success list (auto_option_queue_index.n == 0, answered with a
+             * live-zone index). */
             if (ch->auto_option_queue_index.n > 0) return ch->auto_option_queue_index.n;
             return 1;
         default:
@@ -795,10 +795,12 @@ static void match_choice_options(const GameState *g, const RbChoice *ch, MatchRo
         case RB_CHOICE_SELECT_CARD: {
             /* One row per offered ordinal plus the multi row and the skip row.
              * The ordinals (NOT the mapped zone indices) are what the C answer
-             * path expects: rb_resolver_handle_select_card maps a single
-             * answer through filtered_indices itself (choice.c:1625-1631
-             * map_choice_index) and the multi path maps the whole list
-             * (choice.c:7197-7202). Rust's answer is already a real index, so
+             * path expects: rb_resolver_handle_select_card
+             * (src/ability/choice/choice_select.c) maps a single answer through
+             * filtered_indices itself (map_choice_index in
+             * src/ability/choice/choice_payment.c) and the multi path
+             * (src/ability/choice/choice_resume.c) maps the whole list. Rust's
+             * answer is already a real index, so
              * match_runner.rs:199-217 maps before resuming -- same card, one
              * mapping either way. */
             /* Q359: a multi-name card can appear more than once in

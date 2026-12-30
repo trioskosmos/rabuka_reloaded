@@ -612,8 +612,9 @@ int choice_declined_cost_stop(GameState *g, const RbChoice *ch)
            refusal, and a skip taken after effect_started belongs to the effect. */
         if (e->card_id >= 0 && e->effect_started) return 0;
         /* Already paid into THIS energy any-number cost: the re-prompt stamps
-           optional_cost_result = Some(true) on every payment (choice.c energy
-           arm; payment.rs:403-405). An empty answer after that is the "done"
+           optional_cost_result = Some(true) on every payment (the energy arm of
+           rb_resolver_handle_select_card in src/ability/choice/choice_select.c;
+           payment.rs:403-405). An empty answer after that is the "done"
            answer, not a refusal -- Rust routes it to handle_any_number_skip,
            which only clears and resumes and never rewrites the verdict
            (result_handlers.rs:68-73). Overwriting it with Some(false) here ran

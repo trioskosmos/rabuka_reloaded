@@ -250,10 +250,9 @@ static void look_capture_select_facts(GameState *g, int owner, const AbilityEffe
     snprintf(g->look_tx.select_remainder[owner],
              sizeof g->look_tx.select_remainder[owner], "%s", rd ? rd : "");
 }
-/* Set only by the looked-at SELECT offers. rb_effect_select / _select_cards
-   also drive rb_look_resume_indices (with a hand pool), and must not be able to
-   inherit a looked-at select's re-prompt state. */
-/* Set only by the looked-at SELECT offers (GameState.look_tx.pool_select_offered). */
+/* Set only by the looked-at SELECT offers (GameState.look_tx.pool_select_offered).
+   rb_effect_select / _select_cards also drive rb_look_resume_indices (with a
+   hand pool), and must not inherit a looked-at select's re-prompt state. */
 static void look_discard_unmatched(GameState *g, int owner, AbilityEffect *parent);
 static const char *look_filter_card_type(const AbilityEffect *effect);
 
@@ -796,6 +795,11 @@ static void look_emit_pool_choice(GameState *g, int owner, const AbilityEffect *
     }
     { char tpidbuf[16]; snprintf(tpidbuf, sizeof tpidbuf, "p%d", owner + 1);
       rb_choice_set_str(&g->queue.pending.target_player_id, tpidbuf); }
+    /* move/source.rs:1499 — stash the numeric deck position while the select
+       action is still live; the answer handler (move/handlers.rs:1055) has no
+       effect context. */
+    rb_resolver_set_move_deck_pos(g,
+        rb_move_numeric_deck_pos(sel, rb_effect_dest_str(sel)));
     g->queue.pending.look_owner = owner;
     rb_queue_pause_for_choice(g, &g->queue.pending);
     g->queue.pending.resume_route = RB_RESUME_LOOK_POOL;
@@ -1258,16 +1262,32 @@ look_end_offer(g);
        destination and remainder dispatches below are that move. */
     const char *destination_zone = destination && *destination ? destination : "hand";
     if (rb_core_zone_is(destination_zone, RB_CORE_ZONE_DECK) || rb_core_zone_is(destination_zone, RB_CORE_ZONE_DECK_TOP)) {
-        /* Rule 4.8.2: the main deck's order is managed, so putting cards back
-           on top is order-sensitive (the reversal leaves ordered[0] topmost). */
+        int deck_pos = rb_resolver_move_deck_pos(g);
+        if (deck_pos > 0) {
+            /* move/handlers.rs:1062-1070 — 「デッキの上からN番目に置く」 inserts
+               at (n-1).min(deck.len()) in the order the cards were selected. */
+            for (int i = 0; i < n_selected; i++) {
+                int idx = deck_pos - 1;
+                if (idx > player->deck.n) idx = player->deck.n;
+                if (player->deck.n < RB_MAX_ZONE) {
+                    for (int k = player->deck.n; k > idx; k--)
+                        player->deck.cards[k] = player->deck.cards[k - 1];
+                    player->deck.cards[idx] = selected[i];
+                    player->deck.n++;
+                }
+            }
+        } else {
+            /* Rule 4.8.2: the main deck's order is managed, so putting cards back
+               on top is order-sensitive (the reversal leaves ordered[0] topmost). */
 #ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_ARRAY(int, ordered, MAX_LOOKED);
-        if (!ordered) return;
+            RB_TIGHT_HEAP_ARRAY(int, ordered, MAX_LOOKED);
+            if (!ordered) return;
 #else
-        int ordered[MAX_LOOKED];
+            int ordered[MAX_LOOKED];
 #endif
-        for (int i = 0; i < n_selected; i++) ordered[i] = selected[n_selected - 1 - i];
-        look_prepend_cards(&player->deck, ordered, n_selected);
+            for (int i = 0; i < n_selected; i++) ordered[i] = selected[n_selected - 1 - i];
+            look_prepend_cards(&player->deck, ordered, n_selected);
+        }
     } else if (rb_core_zone_is(destination_zone, RB_CORE_ZONE_DECK_BOTTOM)) {
         look_append_cards(&player->deck, selected, n_selected);
     } else if (rb_core_zone_is(destination_zone, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(destination_zone, RB_CORE_ZONE_WAITROOM)) {
