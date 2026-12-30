@@ -1039,12 +1039,9 @@ void rb_record_card_appearance(GameState *g, int card_id, int source) {
     if (!in_recent && g->n_recently_appeared < RB_MAX_RECENTLY_MOVED) {
         g->recently_appeared[g->n_recently_appeared++] = card_id;
     }
-    if (source >= 0 && g->n_card_appearance_source <
-                       (int)(sizeof(g->card_appearance_source_card) /
-                             sizeof(g->card_appearance_source_card[0]))) {
-        g->card_appearance_source_card[g->n_card_appearance_source] = card_id;
-        g->card_appearance_source_zone[g->n_card_appearance_source] = (uint8_t)source;
-        g->n_card_appearance_source++;
+    if (source >= 0) {
+        rb_i16vec_push(&g->card_appearance_source_card, card_id);
+        rb_i16vec_push(&g->card_appearance_source_zone, source);
     }
 }
 
@@ -1054,9 +1051,9 @@ void rb_record_card_appearance(GameState *g, int card_id, int source) {
    wins and a card with no entry yields None. */
 int rb_get_card_appearance_source(const GameState *g, int card_id, RbZone *out) {
     if (!g || card_id < 0) return 0;
-    for (int i = 0; i < g->n_card_appearance_source; i++) {
-        if (g->card_appearance_source_card[i] == card_id) {
-            if (out) *out = (RbZone)g->card_appearance_source_zone[i];
+    for (int i = 0; i < g->card_appearance_source_card.n; i++) {
+        if (g->card_appearance_source_card.v[i] == card_id) {
+            if (out) *out = (RbZone)g->card_appearance_source_zone.v[i];
             return 1;
         }
     }
@@ -1149,7 +1146,8 @@ int rb_has_card_appeared_this_turn(GameState *g, int card_id) {
 void rb_clear_card_appearance_tracking(GameState *g) {
     if (!g) return;
     g->n_cards_appeared_this_turn = 0;
-    g->n_card_appearance_source = 0;
+    rb_i16vec_clear(&g->card_appearance_source_card);
+    rb_i16vec_clear(&g->card_appearance_source_zone);
 }
 
 /* -- record_baton_touch -- */
@@ -1493,7 +1491,8 @@ void rb_clear_card_movement_tracking(GameState *g) {
        N+1, N+2, ... forever, and a genuinely different later debut could never
        match because the stale turn-N entry is the one found. This is Rust's
        own reasoning, verbatim, at the clear site. */
-    g->n_card_appearance_source = 0;
+    rb_i16vec_clear(&g->card_appearance_source_card);
+    rb_i16vec_clear(&g->card_appearance_source_zone);
     /* modifiers.rs:2024-2027 — the three landed clears. Rust's own comments
        say why each is turn-scoped rather than cosmetic:
          :2024 `self.cards_activated_this_turn.clear();`

@@ -3111,9 +3111,9 @@ typedef struct GameState {
         pre-existing offsets and orderings bit-identical. The zero state is
         "no appearance source recorded", which is also what rb_game_init's
         memset(g, 0, sizeof(*g)) produces. */
-    int      card_appearance_source_card[RB_MAX_ZONE];   /* card_no index per entry */
-    uint8_t  card_appearance_source_zone[RB_MAX_ZONE];   /* RbZone the card debuted from */
-    int      n_card_appearance_source;
+    /* Parallel owned vectors (Rust Vec<(CardNo, Zone)>; no fixed cap). */
+    RbI16Vec card_appearance_source_card;   /* card_no index per entry */
+    RbI16Vec card_appearance_source_zone;   /* RbZone the card debuted from */
 
     /* Rust GameState.rule_log: Vec<String> (core/game_state/mod.rs:605),
      * bounded by LOG_BOUND_RULE = 500, newest-kept (mod.rs:1602-1606). This is a

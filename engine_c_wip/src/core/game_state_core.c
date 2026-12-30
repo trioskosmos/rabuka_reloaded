@@ -956,6 +956,8 @@ void rb_game_destroy(GameState *g) {
     /* Owned sparse modifier tables. */
     rb_i16vec_free(&g->cards_activated_this_turn);
     rb_i16vec_free(&g->cannot_active_cards);
+    rb_i16vec_free(&g->card_appearance_source_card);
+    rb_i16vec_free(&g->card_appearance_source_zone);
     rb_mods_free(&g->mods);
     rb_si16_free(&g->live_pre_score[0]);
     rb_si16_free(&g->live_pre_score[1]);

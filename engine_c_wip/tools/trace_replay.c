@@ -1045,13 +1045,9 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                     int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
                     RbCoreZone zid = rb_core_zone_from_source_str(colon + 1);
                     int z = rb_zone_id_to_movement_zone(zid);
-                    int cap = (int)(sizeof(g->card_appearance_source_card) /
-                                    sizeof(g->card_appearance_source_card[0]));
-                    if (cid >= 0 && cid < RB_MAX_CARD_IDS && z >= 0 &&
-                        g->n_card_appearance_source < cap) {
-                        g->card_appearance_source_card[g->n_card_appearance_source] = (int16_t)cid;
-                        g->card_appearance_source_zone[g->n_card_appearance_source] = (uint8_t)z;
-                        g->n_card_appearance_source++;
+                    if (cid >= 0 && cid < RB_MAX_CARD_IDS && z >= 0) {
+                        rb_i16vec_push(&g->card_appearance_source_card, cid);
+                        rb_i16vec_push(&g->card_appearance_source_zone, z);
                     }
                 }
                 row = comma ? comma + 1 : NULL;
@@ -1470,7 +1466,8 @@ static void apply_delta_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
     g->n_cards_appeared_this_turn = 0;
     g->n_cards_paid_cost_this_turn = 0;
     g->n_recently_appeared = 0;
-    g->n_card_appearance_source = 0;
+    rb_i16vec_clear(&g->card_appearance_source_card);
+    rb_i16vec_clear(&g->card_appearance_source_zone);
     g->n_position_change_events = 0;
     g->live_face_up[0] = 0;
     g->live_face_up[1] = 0;
@@ -1798,14 +1795,14 @@ static int dump_hidden_lines(TestGame *tg, char out[][TR2_LINE], int n, int max_
         }
     }
     /* AS — appearance provenance (order preserved, first per card). */
-    if ((mask & TR2_HID_AS) && n < max_out && g->n_card_appearance_source > 0) {
+    if ((mask & TR2_HID_AS) && n < max_out && g->card_appearance_source_card.n > 0) {
         int w = snprintf(out[n], TR2_LINE, "AS ");
-        for (int i = 0; i < g->n_card_appearance_source && w < TR2_LINE; i++) {
-            int cid = g->card_appearance_source_card[i];
+        for (int i = 0; i < g->card_appearance_source_card.n && w < TR2_LINE; i++) {
+            int cid = g->card_appearance_source_card.v[i];
             int rid = (cid >= 0 && cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
             w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0,
                           "%s%d:%s", i ? "," : "", rid,
-                          tr2_rbzone_name(g->card_appearance_source_zone[i]));
+                          tr2_rbzone_name(g->card_appearance_source_zone.v[i]));
         }
         n++;
     }

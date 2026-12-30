@@ -182,7 +182,7 @@ void rb_mem_note_peaks(const GameState *g) {
     peak(&s_peaks.zone_cannot_active, g->cannot_active_cards.n);
     peak(&s_peaks.zone_revealed_cost, g->n_revealed_cost_cards);
     peak(&s_peaks.zone_paid_cost, g->n_cards_paid_cost_this_turn);
-    peak(&s_peaks.zone_appearance, g->n_card_appearance_source);
+    peak(&s_peaks.zone_appearance, g->card_appearance_source_card.n);
 }
 
 __attribute__((destructor)) static void rb_mem_report(void) {

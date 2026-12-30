@@ -992,21 +992,23 @@ static void test_recently_moved_from_zone_is_written(TestGame *tg)
  * siblings) and the C records an appearance source per card:
  * rb_record_card_appearance (modifiers.c:324) pushes onto
  * g->card_appearance_source_card/_zone. The table now carries RB_MAX_ZONE
- * entries (was 32, which dropped the 33rd appearance of a turn). */
-static void test_appearance_source_recording_is_bounded(TestGame *tg)
+ * entries (was 32, then RB_MAX_ZONE 128; now an owned growable vector). */
+static void test_appearance_source_recording_is_unbounded(TestGame *tg)
 {
     load_fixtures(tg);
     clear_seat(tg, 0);
-    /* 100 DISTINCT card ids so nothing is deduped: the third list is pushed
+    /* 200 DISTINCT card ids so nothing is deduped: the third list is pushed
      * unconditionally and the reader takes the FIRST entry, so reusing one card
-     * would hide the cap. 100 is far past any legal per-turn appearance count
-     * (stage deployments + re-entries in one turn stay well under it). */
-    const int WANT = 100;
+     * would hide a cap. 200 is past both the old 32 and RB_MAX_ZONE 128 limits
+     * and far past any legal per-turn appearance count. */
+    const int WANT = 200;
     for (int i = 0; i < WANT; i++)
         rb_record_card_appearance(&tg->state, g_member + i, RB_CORE_ZONE_DISCARD);
-    CHECK(tg->state.n_card_appearance_source == WANT,
-          "%d distinct appearances in one turn are ALL recorded (stored %d)",
-          WANT, tg->state.n_card_appearance_source);
+    CHECK(tg->state.card_appearance_source_card.n == WANT &&
+          tg->state.card_appearance_source_zone.n == WANT,
+          "%d distinct appearances in one turn are ALL recorded (stored %d/%d)",
+          WANT, tg->state.card_appearance_source_card.n,
+          tg->state.card_appearance_source_zone.n);
     RbZone z;
     CHECK(rb_get_card_appearance_source(&tg->state, g_member + WANT - 1, &z) == 1,
           "the 100th appearance is still readable (card %d, zone %d)",
@@ -1480,7 +1482,7 @@ int main(void)
           "recently_moved_from_zone = Some(source_zone) on every recorded "
           "movement -- that is what populates TriggerEvent.moved_from_zone" },
         { "appearance_source_recording_is_bounded",
-          test_appearance_source_recording_is_bounded, 0,
+          test_appearance_source_recording_is_unbounded, 0,
           "FIXED: appearance-source tables carry RB_MAX_ZONE entries "
           "(was 32, dropping the 33rd appearance of a turn)" },
     };
