@@ -328,7 +328,7 @@ def main():
                 f'            "{fname}" => {{ bc.skip_value()?; Some(true) }}'
             )
     lines.append('            "type" => { bc.skip_value()?; Some(true) }')
-    lines.append('            _ => { note_decode_fallback(Some(bc.idx.unwrap_or(usize::MAX)), "condition_field", key); bc.skip_value()?; Some(true) }')
+    lines.append('            _ => { log::error!("[decode] unknown condition field {:?} (ability {:?})", key, bc.idx); return None; }')
     lines.append("        }")
     lines.append("    }")
     lines.append("")
@@ -366,7 +366,7 @@ def main():
     lines.append("    Some(match variant {")
     for i, vname in enumerate(variants):
         lines.append(f"        {i} => build_{vname.lower()}(&l),")
-    lines.append('        _ => { note_decode_fallback(bc.idx, "condition_variant", &variant.to_string()); return None; }')
+    lines.append('        _ => { log::error!("[decode] unknown condition variant {} (ability {:?})", variant, bc.idx); return None; }')
     lines.append("    })")
     lines.append("}")
     lines.append("")

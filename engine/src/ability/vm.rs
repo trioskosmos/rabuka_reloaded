@@ -77,57 +77,11 @@ pub fn ability_count() -> usize {
     NUM_ABILITIES
 }
 
-// ── Decode-fallback audit (audit item C1) ──
-// The bytecode decoder must never silently substitute a default for a value
-// it doesn't recognize: that turns an ability into a no-op (or a wrong-op)
-// with no signal. Every such site bumps this monotonic counter; the corpus
-// oracle test `bytecode_no_silent_decode_fallbacks` pins the total at 0 so a
-// new gap fails CI loudly. Repetition across repeated decodes is harmless:
-// expected is zero, and nonzero is nonzero.
-use crate::compat::atomic::AtomicUsize;
-use core::sync::atomic::Ordering;
-
-static DECODE_FALLBACKS: AtomicUsize = AtomicUsize::new(0);
-
-/// Per-ability fallback counters. The set of indices with nonzero counts is
-/// the interesting signal: unlike the running total it is stable under
-/// concurrent decoding by parallel tests.
-pub const DECODE_AUDIT_MAX: usize = 4096;
-
-#[allow(clippy::declare_interior_mutable_const)]
-const ATOMIC_ZERO: AtomicUsize = AtomicUsize::new(0);
-static DECODE_FALLBACK_ABILITIES: [AtomicUsize; DECODE_AUDIT_MAX] =
-    [ATOMIC_ZERO; DECODE_AUDIT_MAX];
-
-/// Record one silent default-substitution during bytecode decoding.
-/// `ability` is the ability index when known, `field` names the field being
-/// decoded, `value` the unrecognized raw value.
-pub fn note_decode_fallback(ability: Option<usize>, field: &str, value: &str) {
-    let n = DECODE_FALLBACKS.fetch_add(1, Ordering::Relaxed) + 1;
-    if let Some(i) = ability {
-        if i < DECODE_AUDIT_MAX {
-            DECODE_FALLBACK_ABILITIES[i].fetch_add(1, Ordering::Relaxed);
-        }
-    }
-    log::warn!(
-        "[decode_audit] fallback #{} (ability {:?}): {} = {:?}",
-        n, ability, field, value
-    );
-}
-
-/// Total silent-fallback substitutions recorded since process start.
-pub fn decode_fallback_count() -> usize {
-    DECODE_FALLBACKS.load(Ordering::Relaxed)
-}
-
-/// Sorted ability indices that recorded at least one silent fallback.
-pub fn decode_fallback_abilities() -> Vec<usize> {
-    let mut out: Vec<usize> = (0..NUM_ABILITIES.min(DECODE_AUDIT_MAX))
-        .filter(|&i| DECODE_FALLBACK_ABILITIES[i].load(Ordering::Relaxed) > 0)
-        .collect();
-    out.sort_unstable();
-    out
-}
+// ── Total decode ──
+// An unrecognised field, tag, keyword, or enum value is a decode error, never
+// a silent default substitution. Every reader returns `None` on such input,
+// which `get_ability` surfaces as `Err(DecodeError::DecodeFailed)`; no
+// process-global tripwire counters are needed.
 
 /// Number of abilities whose compiled slice is empty — these decode to
 /// `Ability::default()`. Baseline = the two known `is_null` abilities
@@ -567,8 +521,8 @@ impl<'a> BcReader<'a> {
                 match ZoneId::from_str(s) {
                     Some(z) => Some(z),
                     None => {
-                        note_decode_fallback(self.idx, "zone", s);
-                        Some(ZoneId::Unknown)
+                        log::error!("[decode] unknown zone {:?} (ability {:?})", s, self.idx);
+                        None
                     }
                 }
             }
@@ -997,12 +951,13 @@ impl<'a> BcReader<'a> {
                 }
                 let count = self.read_len()?;
                 if count > 0 {
-                    // A non-empty object was discarded — its fields carried
-                    // state the default EffectState does not represent.
-                    note_decode_fallback(self.idx, "effect_state_nonempty_object", "");
-                }
-                for _ in 0..count {
-                    self.skip_value()?;
+                    // A non-empty object carried state the default EffectState
+                    // cannot represent — fail instead of discarding it.
+                    log::error!(
+                        "[decode] non-empty effect_state object (ability {:?})",
+                        self.idx
+                    );
+                    return None;
                 }
                 Some(Box::new(super::enums::EffectState::default()))
             }
@@ -1025,8 +980,8 @@ impl<'a> BcReader<'a> {
                     "card_name" => crate::card::DistinctType::CardName,
                     "true" | "distinct" => crate::card::DistinctType::True,
                     other => {
-                        note_decode_fallback(self.idx, "distinct", other);
-                        crate::card::DistinctType::CardName
+                        log::error!("[decode] unknown distinct {:?} (ability {:?})", other, self.idx);
+                        return None;
                     }
                 }))
             }
@@ -1043,20 +998,27 @@ impl<'a> BcReader<'a> {
                 if idx >= (STRINGS_OFFSETS.len() - 1) {
                     return None;
                 }
-                Some(match self.get_str(idx).unwrap_or("") {
+                let filter = match self.get_str(idx).unwrap_or("") {
                     "has_ability" => AbilityFilter::HasAbility,
                     "has_ability_type" => AbilityFilter::HasAbilityType,
                     "no_ability_type" => AbilityFilter::NoAbilityType,
                     "no_ability" => AbilityFilter::NoAbility,
                     other => {
-                        note_decode_fallback(self.idx, "ability_filter", other);
-                        AbilityFilter::NoAbility
+                        log::error!(
+                            "[decode] unknown ability_filter {:?} (ability {:?})",
+                            other, self.idx
+                        );
+                        return None;
                     }
-                })
+                };
+                Some(filter)
             }
             _ => {
-                note_decode_fallback(self.idx, "ability_filter_tag", &format!("{tag:#04x}"));
-                Some(AbilityFilter::NoAbility)
+                log::error!(
+                    "[decode] unknown ability_filter tag {tag:#04x} (ability {:?})",
+                    self.idx
+                );
+                None
             }
         }
     }
@@ -1613,7 +1575,8 @@ fn decode_keywords(bc: &mut BcReader) -> Option<Option<Vec<crate::card::Keyword>
                 match keyword_from_str(&s) {
                     Some(k) => v.push(k),
                     None => {
-                        note_decode_fallback(bc.idx, "keyword", &s);
+                        log::error!("[decode] unknown keyword {:?} (ability {:?})", s, bc.idx);
+                        return None;
                     }
                 }
             }

@@ -606,12 +606,12 @@ impl<'a> ConditionContext<'a> {
     }
 
     pub fn evaluate_condition(&self, condition: &Condition) -> bool {
-        // NOTE: no Unsupported early-return here. The decoder's
-        // build_unsupported preserves every common field, and the
-        // field-based pre-dispatches below (no_heart_color_from_choice,
-        // changed_hearts_from_recolour, all_moved_heart_colors_included,
-        // aggregate total) can still evaluate such a condition correctly.
-        // Unsupported fails closed at its dispatch arm further down.
+        // A known-bad node aborts before any flag check or gate: it must never
+        // produce a "maybe meaningful" verdict from incidental common fields.
+        if matches!(condition, Condition::Unsupported { .. }) {
+            log::warn!("[CONDITION] Unsupported condition kind — failing closed");
+            return false;
+        }
         if condition.get_no_heart_color_from_choice().unwrap_or(false) {
             return self.evaluate_no_heart_color_from_choice(condition);
         }
@@ -770,12 +770,9 @@ impl<'a> ConditionContext<'a> {
             Condition::StageMembersShareHeartColour { .. } => {
                 self.evaluate_stage_members_share_heart_colour(condition)
             }
-            Condition::Unsupported { .. } => {
-                log::warn!(
-                    "[CONDITION] Unsupported condition kind reached dispatch — failing closed (field pre-dispatches above already ran)"
-                );
-                false
-            }
+            // Unreachable: `evaluate_condition` fails closed on Unsupported
+            // before any flag check or gate. Kept for exhaustive matching.
+            Condition::Unsupported { .. } => false,
             Condition::Compound { .. } => {
                 // The decoder CAN produce top-level Compound (variant 0 →
                 // build_compound). The pre-dispatch above normally handles it,

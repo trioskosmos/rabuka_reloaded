@@ -50,7 +50,7 @@ fn decode_effect_field(bc: &mut BcReader, key: &str,
                 if s.is_empty() { *action = ActionType::Custom; Some(true) } else {
                     let result = match ActionType::from_str(&s) {
                         Some(a) => { *action = a; Some(true) }
-                        None => { log::error!("decode_effect_field: unknown action string {:?}", s); Some(true) }
+                        None => { log::error!("decode_effect_field: unknown action string {:?}", s); None }
                     };
                     result
                 }
@@ -248,7 +248,7 @@ fn decode_effect_field(bc: &mut BcReader, key: &str,
             "energy" => { ek.energy_count = bc.read_u8_value(); Some(true) }
             "max_repeats" => { ek.repeat_limit = bc.read_u8_value(); Some(true) }
             "zone" => { ek.location = bc.read_arc_str_value(); Some(true) }
-            _ => { log::warn!("[bytecode] unknown effect field: {}", key); bc.skip_value()?; Some(true) }
+            _ => { log::error!("[decode] unknown effect field {:?} (ability {:?})", key, bc.idx); return None; }
         }
     }
 

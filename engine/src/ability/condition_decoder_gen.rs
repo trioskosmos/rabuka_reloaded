@@ -233,7 +233,7 @@ fn decode_condition_field(
             "values" => { l.values = bc.read_opt_u8_vec_value().map(|b| *b); Some(true) }
             "yell_trigger" => { l.yell_trigger = bc.read_bool_value(); Some(true) }
             "type" => { bc.skip_value()?; Some(true) }
-            _ => { note_decode_fallback(Some(bc.idx.unwrap_or(usize::MAX)), "condition_field", key); bc.skip_value()?; Some(true) }
+            _ => { log::error!("[decode] unknown condition field {:?} (ability {:?})", key, bc.idx); return None; }
         }
     }
 
@@ -2092,6 +2092,6 @@ fn decode_condition_direct(
         19 => build_allrevealedmatchheartcolor(&l),
         20 => build_stagemembersshareheartcolour(&l),
         21 => build_unsupported(&l),
-        _ => { note_decode_fallback(bc.idx, "condition_variant", &variant.to_string()); return None; }
+        _ => { log::error!("[decode] unknown condition variant {} (ability {:?})", variant, bc.idx); return None; }
     })
 }
