@@ -29,7 +29,6 @@ void choice_moved_push(RbAbilityResolver *self, int cid) {
 }
 void choice_resolver_cleanup(RbAbilityResolver *self) {
     if (!self) return;
-    rb_choice_free(&self->pending_choice);
     rb_i16vec_free(&self->moved_cards);
 }
 
@@ -1514,7 +1513,9 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
     RbAbilityResolver self __attribute__((cleanup(choice_resolver_cleanup))) = {0};
     self.gs = g; self.actor = actor;
     if (g->queue.pending.route == RB_ROUTE_CONDITIONAL_CHOICE) {
-        rb_choice_copy(&self.pending_choice, &g->queue.pending);
+        self.pending_is_select_card = (g->queue.pending.kind == RB_CHOICE_SELECT_CARD);
+        self.pending_was_looked_at = self.pending_is_select_card &&
+            rb_core_zone_is(rb_cstr(g->queue.pending.zone), RB_CORE_ZONE_LOOKED_AT);
         self.has_pending_choice = 1;
         char choice_sel[32];
         choice_sel[0] = '\0';
@@ -1552,7 +1553,6 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                 }
             }
         }
-        rb_choice_free(&self.pending_choice);
         return 1;
     }
     rb_resolver_set_choice_result(g, selected_idx);   /* record the player's pick (select_number etc.) */
@@ -1570,7 +1570,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
     if (mode == RB_RESUME_CONTINUE_SIBLINGS) {
         rb_move_handle_select_cards_looked_at(g, actor,
             was_skip ? NULL : &selected_idx, was_skip ? 0 : 1, NULL, -1);
-        if (rb_has_pending_choice(g)) { rb_choice_free(&self.pending_choice); return 1; }
+        if (rb_has_pending_choice(g)) return 1;
     }
     /* Rule 9.5.3.2 ordering prompt: Rust handles this in
        resume_auto_ability_choice BEFORE the generic choice resume clears queue
@@ -1767,11 +1767,8 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                     g->queue.cur, g->queue.n_entries, g->queue.state);
         if (!rb_has_pending_choice(g))
             rb_queue_reap_paused_keep(g);
-        if (rb_resolver_activation_valid(g)) {
-            RB_DEBUG_LOG( "MARK:free_keepalive pending=%d\n", g->queue.has_pending);
-            fflush(stderr);
+        if (rb_resolver_activation_valid(g))
             rb_resolver_clear_activation(g);
-        }
         /* The post-cost effect arm's decode (cost.c): no choice remains, so
            every continuation into it has been consumed. */
         rb_resolver_clear_cont(g);
@@ -2222,7 +2219,6 @@ void rb_resolver_clear_choice_meta(RbAbilityResolver *self) {
 }
 void rb_resolver_clear_choice_state(RbAbilityResolver *self) {
     if (!self) return;
-    rb_choice_free(&self->pending_choice);
     rb_i16vec_clear(&self->moved_cards);
     rb_resolver_clear_choice_meta(self);
 }
@@ -2417,11 +2413,9 @@ int rb_resolver_resume_pending_actions(RbAbilityResolver *self) {
 int rb_resolver_finalize_choice(RbAbilityResolver *self) {
     if (!self || !self->gs) return -1;
     GameState *gs = self->gs;
-    int is_actual_looked_at = 0;
-    if (self->pending_choice.kind == RB_CHOICE_SELECT_CARD && !strcmp(rb_cstr(self->pending_choice.zone), "looked_at"))
-        is_actual_looked_at = 1;
-    else if (gs->queue.pending.kind == RB_CHOICE_SELECT_CARD && !strcmp(rb_cstr(gs->queue.pending.zone), "looked_at"))
-        is_actual_looked_at = 1;
+    int is_actual_looked_at = self->pending_was_looked_at ||
+        (gs->queue.pending.kind == RB_CHOICE_SELECT_CARD &&
+         rb_core_zone_is(rb_cstr(gs->queue.pending.zone), RB_CORE_ZONE_LOOKED_AT));
     int has_pending_sequential = rb_queue_has_pending_actions(gs);
     int is_initial_looked_at = 0;
     if (is_actual_looked_at && has_pending_sequential) {
@@ -2455,12 +2449,11 @@ int rb_resolver_finalize_choice(RbAbilityResolver *self) {
     if (!should_preserve && !sub_choice) {
         self->has_pending_choice = 0;
         rb_clear_pending_choice(gs);
-        rb_choice_free(&self->pending_choice);
     }
     rb_resolver_resume_execution(self);
     int has_pending = rb_queue_has_pending_actions(gs);
     int was_select_card = (gs->queue.pending.kind == RB_CHOICE_SELECT_CARD) ||
-                          (self->pending_choice.kind == RB_CHOICE_SELECT_CARD);
+                          self->pending_is_select_card;
     RbContinuation cont;
     if (sub_choice) cont = RB_CONT_IMMEDIATE;
     else if (has_pending && was_select_card) cont = RB_CONT_DEFERRED_SELECT_CARD;

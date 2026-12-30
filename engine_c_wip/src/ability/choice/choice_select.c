@@ -1068,7 +1068,6 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                     g->queue.entries[cur].optional_cost_result = 0;
                 }
             }
-            rb_choice_free(&self->pending_choice);
             same_unit_paid_reset(g);
             return rb_resolver_clear_choice_state_and_resume(self);
         }

@@ -21,12 +21,15 @@ typedef RbSelectionContext SelectionContext;
    per-answer accumulator DISTINCT from RbResolverState.selection.moved_cards:
    choice answers record their own moves even where the move executor does not
    push to the canonical list, so it cannot be derived as a delta. The
-   multi-index answer is passed directly from RbAnswerCtx to the reveal handler.
-   Owned fields are released by choice_resolver_cleanup on every exit path. */
+   multi-index answer is passed directly from RbAnswerCtx to the reveal handler,
+   and the conditional-choice route captures two scalar facts instead of copying
+   the 352-byte RbChoice. The only owned field is the dynamic moved_cards vector,
+   released by choice_resolver_cleanup on every exit path. */
 typedef struct RbAbilityResolver {
     GameState *gs;
     int actor;
-    RbChoice pending_choice;
+    int pending_is_select_card;
+    int pending_was_looked_at;
     int conditional_choice;
     void *execution_context;
     RbI16Vec moved_cards;

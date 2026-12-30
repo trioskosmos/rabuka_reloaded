@@ -907,7 +907,6 @@ void rb_resolver_handle_selection_epilogue(RbAbilityResolver *self, GameState *g
         rb_resolver_clear_choice_meta(self);
         /* Rust clear_choice_state without dropping pending_choice (but epilogue only when none) */
         self->has_pending_choice = 0;
-        rb_choice_free(&self->pending_choice);
         rb_resolver_resume_pending_actions(self);
         return;
     }
