@@ -2997,7 +2997,7 @@ int rb_effect_pay_cost_all_discard(GameState *g, int actor, const AbilityEffect 
      * stage->stage (modifiers.rs:2070-2095, mirrored by the from_zone==STAGE
      * test in rb_record_card_movement) -- so this value only lands in the event
      * record. */
-    int src_zone = (int)rb_zone_id_from_str(src_label);
+    int src_zone = (int)rb_core_zone_from_source_str(src_label);
     int n_moved = P->hand.n;
     int ids[RB_MAX_HAND];
     if (n_moved > RB_MAX_HAND) n_moved = RB_MAX_HAND;
@@ -3007,7 +3007,7 @@ int rb_effect_pay_cost_all_discard(GameState *g, int actor, const AbilityEffect 
         rb_waitroom_add(P,cid);
     }
     for (int i = 0; i < n_moved; i++)
-        rb_record_card_movement(g, ids[i], src_zone, RB_ZONEID_DISCARD, who, 0);
+        rb_record_card_movement(g, ids[i], src_zone, RB_CORE_ZONE_DISCARD, who, 0);
     return 1;
 }
 
@@ -3299,7 +3299,7 @@ int rb_misc_finalize_formation_change(GameState *g, int actor,
             ev->position=ev_to[i];
             ev->old_position=ev_from[i];
         }
-        rb_record_card_movement(g, ev_cid[i], RB_ZONEID_STAGE, RB_ZONEID_STAGE, seat, 1);
+        rb_record_card_movement(g, ev_cid[i], RB_CORE_ZONE_STAGE, RB_CORE_ZONE_STAGE, seat, 1);
     }
     g->position_change_occurred_this_turn=1;
     rb_recalc_constants(g);

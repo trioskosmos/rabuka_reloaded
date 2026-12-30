@@ -97,8 +97,8 @@ static int move_live_to_waitroom(TestGame *g, int card, int owner_side, int caus
         return 0;
     }
     if (P->discard.n < RB_MAX_ZONE) P->discard.cards[P->discard.n++] = card;
-    rb_record_card_movement(&g->state, card, RB_ZONEID_LIVE_CARD_ZONE,
-                            RB_ZONEID_DISCARD, causer, 1);
+    rb_record_card_movement(&g->state, card, RB_CORE_ZONE_LIVE_CARD_ZONE,
+                            RB_CORE_ZONE_DISCARD, causer, 1);
     return 1;
 }
 

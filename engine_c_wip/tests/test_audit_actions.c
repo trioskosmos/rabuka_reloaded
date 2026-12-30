@@ -688,7 +688,7 @@ static void test_count_as_multiple_weights_the_zone_count(TestGame *tg)
     /* The corpus field on this card is source="success_live_zone".
      * rb_zone_cards accepts "success", "success_live_zone" and
      * "success_live_card_zone" (util.c:774-775) -- NOT "success_zone", which
-     * rb_ability_zone_from_str accepts and rb_zone_cards does not. */
+     * rb_core_zone_from_source_str accepts and rb_zone_cards does not. */
     int n = rb_zone_cards(&tg->state, 0, "success_live_zone", ids, 16);
     CHECK(n == 2, "both cards are visible to the zone count (got %d)", n);
 

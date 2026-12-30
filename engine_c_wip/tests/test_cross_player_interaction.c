@@ -177,7 +177,7 @@ static    TestGame game;
    self-caused and the opponent-caused case) — the CAUSE PLAYER is what
    separates the two arms, not that flag.
 
-   One rb_record_card_movement call is the whole event: RB_ZONEID_STAGE is 0,
+   One rb_record_card_movement call is the whole event: RB_CORE_ZONE_STAGE is 0,
    so STAGE->STAGE is what puts the move on the area-move arm
    (modifiers.c:417-420), and that arm is what sets
    position_change_occurred_this_turn and arms the opponent-cause watchers
@@ -186,7 +186,7 @@ static    TestGame game;
 static void move_and_trigger(TestGame *game, int moved, int cause_player)
 {
     rb_record_card_movement(&game->state, moved,
-                            RB_ZONEID_STAGE, RB_ZONEID_STAGE,
+                            RB_CORE_ZONE_STAGE, RB_CORE_ZONE_STAGE,
                             cause_player, 1);
     rb_trigger_auto_abilities_for_player(&game->state, 0);
     rb_process_pending_auto_abilities(&game->state);

@@ -1039,7 +1039,7 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                     *colon = 0;
                     int rid = atoi(row);
                     int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
-                    RbZoneId zid = rb_zone_id_from_str(colon + 1);
+                    RbCoreZone zid = rb_core_zone_from_source_str(colon + 1);
                     int z = rb_zone_id_to_movement_zone(zid);
                     int cap = (int)(sizeof(g->card_appearance_source_card) /
                                     sizeof(g->card_appearance_source_card[0]));
@@ -1113,8 +1113,8 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                        energy_placed watchers. Keep it as -1 instead of
                        dropping the whole movement event. */
                     int cid = rid < 0 ? -1 : (rid < TR2_MAX_RUST_ID ? c_of_rust[rid] : -2);
-                    int fz = (int)rb_zone_id_from_str(p1 + 1);
-                    int tz = (int)rb_zone_id_from_str(p2 + 1);
+                    int fz = (int)rb_core_zone_from_source_str(p1 + 1);
+                    int tz = (int)rb_core_zone_from_source_str(p2 + 1);
                     int crid = atoi(p3 + 1);
                     int ccid = (crid >= 0 && crid < TR2_MAX_RUST_ID) ? c_of_rust[crid] : -1;
                     int cpl = atoi(p4 + 1);
@@ -1130,7 +1130,7 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                         ev.effect_only = eff;
                         if (g->n_turn_movements < RB_MAX_TURN_MOVEMENTS)
                             g->turn_movements[g->n_turn_movements++] = ev;
-                        if (fz == RB_ZONEID_STAGE && tz == RB_ZONEID_STAGE) {
+                        if (fz == RB_CORE_ZONE_STAGE && tz == RB_CORE_ZONE_STAGE) {
                             if (g->n_turn_area_movements < RB_MAX_RECENTLY_MOVED)
                                 g->turn_area_movements[g->n_turn_area_movements++] = ev;
                             g->position_change_occurred_this_turn = 1;
@@ -1138,11 +1138,11 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                         if (idx >= bstart) {
                             if (g->n_batch_movements < (int)(sizeof(g->batch_movements) / sizeof(g->batch_movements[0])))
                                 g->batch_movements[g->n_batch_movements++] = ev;
-                            if ((tz == RB_ZONEID_ENERGY || tz == RB_ZONEID_UNDER_MEMBER) && eff) {
+                            if ((tz == RB_CORE_ZONE_ENERGY || tz == RB_CORE_ZONE_UNDER_MEMBER) && eff) {
                                 g->last_energy_placed_by_effect = 1;
                                 g->last_energy_placed_by_player = cpl;
                             }
-                            if (fz == RB_ZONEID_STAGE && tz == RB_ZONEID_STAGE && eff) {
+                            if (fz == RB_CORE_ZONE_STAGE && tz == RB_CORE_ZONE_STAGE && eff) {
                                 rb_fire_opponent_cause_watchers_for_move(g, cid, cpl);
                             }
                         }

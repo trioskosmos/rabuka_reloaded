@@ -1403,8 +1403,8 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                         cause_seat = pid[1] - '1';
                 }
                 if (cause_seat < 0) cause_seat = actor;
-                rb_record_card_movement(g, cid, rb_zone_id_from_str(src_zone),
-                                        RB_ZONEID_UNDER_MEMBER, cause_seat, 1);
+                rb_record_card_movement(g, cid, rb_core_zone_from_source_str(src_zone),
+                                        RB_CORE_ZONE_UNDER_MEMBER, cause_seat, 1);
                 rb_recalc_constants(g);
             }
             rb_resolver_clear_choice_state(self);

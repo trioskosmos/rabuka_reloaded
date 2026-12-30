@@ -413,7 +413,7 @@ static int d_optional(const AbilityEffect *e) {
 
 static const char *d_zone(const char *raw) {
     if (!raw) return NULL;
-    return rb_ability_zone_as_str(rb_ability_zone_from_source_str(raw));
+    return rb_core_zone_to_str(rb_core_zone_from_source_str(raw));
 }
 
 /* source_any(): Option<Zone> on the effect, else the filter-level copy. */
@@ -2564,8 +2564,8 @@ static char *d_cond_appearance_actual(const struct GameState *g, int self_pl,
         }
     }
 
-    zone = rb_ability_zone_from_str(location);
-    if (zone == RB_ABILITY_ZONE_STAGE) {
+    zone = rb_core_zone_from_source_str(location);
+    if (zone == RB_CORE_ZONE_STAGE) {
         for (i = 0; i < RB_STAGE_SIZE; i++)
             if (P->stage[i] != RB_EMPTY_SLOT) stage_ids[n_stage++] = P->stage[i];
 
@@ -2694,14 +2694,14 @@ static char *d_cond_appearance_actual(const struct GameState *g, int self_pl,
         }
     }
 
-    if (zone == RB_ABILITY_ZONE_HAND) {
+    if (zone == RB_CORE_ZONE_HAND) {
         dbuf_puts(&b, "手札=");
         dbuf_puti(&b, P->hand.n);
         dbuf_puts(&b, "枚");
         dbuf_free(&pos_buf);
         return dbuf_take(&b);
     }
-    if (zone == RB_ABILITY_ZONE_DISCARD) {
+    if (zone == RB_CORE_ZONE_DISCARD) {
         dbuf_puts(&b, "控え室=");
         dbuf_puti(&b, P->discard.n);
         dbuf_puts(&b, "枚");
@@ -2771,7 +2771,7 @@ static char *d_cond_actual(const struct GameState *g, int self_pl, const Conditi
     case RB_CONDTYPE_GROUP: {
         const char *loc = d_cond_str(c, "location");
         if (!loc) loc = "stage";
-        if (rb_ability_zone_from_str(loc) == RB_ABILITY_ZONE_STAGE) {
+        if (rb_core_zone_from_source_str(loc) == RB_CORE_ZONE_STAGE) {
             RbDescBuf names;
             int n = 0, i;
             const RbPlayer *P = d_cond_player(g, self_pl, d_cond_str(c, "target"));
@@ -2838,7 +2838,7 @@ static char *d_cond_actual(const struct GameState *g, int self_pl, const Conditi
             const char *loc = d_cond_str(c, "location");
             int matching = 0, total = 0, i;
             if (!loc) loc = "stage";
-            if (rb_ability_zone_from_str(loc) == RB_ABILITY_ZONE_STAGE) {
+            if (rb_core_zone_from_source_str(loc) == RB_CORE_ZONE_STAGE) {
                 for (i = 0; i < RB_STAGE_SIZE; i++) {
                     int cid = P->stage[i];
                     if (cid == RB_EMPTY_SLOT) continue;

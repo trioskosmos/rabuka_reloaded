@@ -401,8 +401,8 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
                 cause_seat = pid[1] - '1';
         }
         if (cause_seat < 0) cause_seat = 0;
-        rb_record_card_movement(g, cid, rb_zone_id_from_str("discard"),
-                                rb_zone_id_from_str(fin_dst), cause_seat, 1);
+        rb_record_card_movement(g, cid, rb_core_zone_from_source_str("discard"),
+                                rb_core_zone_from_source_str(fin_dst), cause_seat, 1);
     }
     /* placement.rs:476-479: a stage destination fires the placed card's own
      * 登場 inside execute_stage_placement_choices (C's

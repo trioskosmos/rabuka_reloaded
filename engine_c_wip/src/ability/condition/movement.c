@@ -162,31 +162,31 @@ static int moved_cards_match_cost_limit(const struct GameState *g,
 /* state.rs:988-995 `is_watched_placement` — the destination gate a
    `movement:"moves"` energy watcher applies to ONE batch_movements entry.
    Rust compares `m.dest_zone` as a String; the C stores the same field as an
-   RbZoneId (rabuka.h:1476), so the comparison goes through the canonical zone
-   table with rb_zone_equivalent (core/data.c:1029) — the same idiom the
+   RbCoreZone (rabuka.h:1476), so the comparison goes through the canonical zone
+   table with rb_core_zone_equivalent (ability/enums.c) — the same idiom the
    destination filter at condition.c:3573 already uses. An unrecognised
    want_dest can never equal a real zone, so it must resolve to "no match"
-   rather than letting RB_ZONEID_UNKNOWN match everything. */
+   rather than letting RB_CORE_ZONE_UNKNOWN match everything. */
 static int moves_watched_placement(const RbBatchMovement *m,
-                                   const char *want_dest, RbZoneId want_zone) {
+                                   const char *want_dest, RbCoreZone want_zone) {
     /* Rule 7.5.2: during the energy phase the turn player moves the top card
        of the energy deck into the energy zone -- the arrival these watchers
        filter. */
     int dz_ok;
     if (want_dest[0]) {
-        dz_ok = (want_zone != RB_ZONEID_UNKNOWN) &&
-                rb_zone_equivalent((RbZoneId)m->dest_zone, want_zone);
+        dz_ok = (want_zone != RB_CORE_ZONE_UNKNOWN) &&
+                rb_core_zone_equivalent((RbCoreZone)m->dest_zone, want_zone);
     } else {
         /* A bare 「置き場に置かれた」 watches ONLY energy arrivals. Rust tests
            the two SPELLINGS "energy" / "energy_zone" as a STRING disjunction
            (movement.rs:1404-1406):
                m.dest_zone == "energy" || m.dest_zone == "energy_zone"
-           The C stores dest_zone as an RbZoneId, and RB_ZONEID_ENERGY and
-           RB_ZONEID_ENERGY_ZONE are distinct enum values naming the same
-           physical zone (data.c rb_zone_equivalent declares exactly that pair),
+           The C stores dest_zone as an RbCoreZone, and RB_CORE_ZONE_ENERGY and
+           RB_CORE_ZONE_ENERGY_ZONE are distinct enum values naming the same
+           physical zone (rb_core_zone_equivalent declares exactly that pair),
            so the comparison goes through the equivalence: a raw `==` against
            either spelling drops events recorded with the other. */
-        dz_ok = rb_zone_equivalent((RbZoneId)m->dest_zone, RB_ZONEID_ENERGY);
+        dz_ok = rb_core_zone_equivalent((RbCoreZone)m->dest_zone, RB_CORE_ZONE_ENERGY);
     }
     return dz_ok && m->effect_only;
 }
@@ -197,16 +197,16 @@ static int moves_watched_placement(const RbBatchMovement *m,
    == want_dest`. The set-membership conjunct is implied by the equality that
    follows it, so only the equality is load-bearing; it is kept explicit here so
    the shape still matches the Rust if the set is ever widened. */
-static int moves_dest_ok(const RbBatchMovement *m, const char *want_dest, RbZoneId want_zone) {
+static int moves_dest_ok(const RbBatchMovement *m, const char *want_dest, RbCoreZone want_zone) {
     if (!want_dest[0]) return 1;                  /* state.rs:1012-1014 */
-    if (want_zone == RB_ZONEID_UNKNOWN) return 0;
-    RbZoneId d = (RbZoneId)m->dest_zone;
+    if (want_zone == RB_CORE_ZONE_UNKNOWN) return 0;
+    RbCoreZone d = (RbCoreZone)m->dest_zone;
     /* movement.rs:1447-1452 tests the string set
        energy || energy_zone || under_member, then equality with want_dest. */
-    int in_set = (d == RB_ZONEID_ENERGY ||
-                  rb_zone_equivalent(d, RB_ZONEID_ENERGY_ZONE) ||
-                  d == RB_ZONEID_UNDER_MEMBER);
-    return in_set && rb_zone_equivalent(d, want_zone);
+    int in_set = (d == RB_CORE_ZONE_ENERGY ||
+                  rb_core_zone_equivalent(d, RB_CORE_ZONE_ENERGY_ZONE) ||
+                  d == RB_CORE_ZONE_UNDER_MEMBER);
+    return in_set && rb_core_zone_equivalent(d, want_zone);
 }
 
 int eval_movement(const RbCondCtx *ctx, const Condition *c) {
@@ -582,7 +582,7 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
         const char *want_dest = rb_cond_str(c, RB_CF_DESTINATION);
         if (!want_dest && te) want_dest = rb_cond_str(te, RB_CF_DESTINATION);
         if (!want_dest) want_dest = "";
-        const RbZoneId want_zone = rb_zone_id_from_str(want_dest);
+        const RbCoreZone want_zone = rb_core_zone_from_source_str(want_dest);
 
         /* state.rs:935-961 `this_card_moved`:
              in_pce || (in_tam && in_current_batch) || in_trigger_batch        */

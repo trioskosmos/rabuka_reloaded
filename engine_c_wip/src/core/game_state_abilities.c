@@ -2571,9 +2571,9 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                      fix, not a behaviour change -- and the point of making it
                      explicit is that the next reader cannot silently re-group it.
 
-               Zone::from_str("discard") == Some(Zone::Discard) and the C's
-               rb_core_zone_is(loc, RB_CORE_ZONE_DISCARD) are the same test: rb_ability_zone_from_str
-               (enums.c) is a 32/32 twin of Zone::from_str (enums.rs:89-122) and
+               ZoneId::from_str("discard") == Some(ZoneId::Discard) and the C's
+               rb_core_zone_is(loc, RB_CORE_ZONE_DISCARD) are the same test: the generated
+               rb_core_zone_from_str (rb_wire_schema_gen.h) is an exact twin of ZoneId::from_str and
                only the exact literal "discard" maps to Discard ("waitroom" maps to
                its own variant), so no term is gained or lost by keeping strcmp.
 

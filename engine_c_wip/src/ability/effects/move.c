@@ -226,8 +226,8 @@ static int mc_cause_player(const GameState *g) {
 static void mc_push_movement_event(GameState *g, const int *cards, int n,
                                    const char *source, const char *dest) {
     if (!g || !cards || n <= 0) return;
-    int src = (int)rb_zone_id_from_str(source);
-    int dst = (int)rb_zone_id_from_str(dest);
+    int src = (int)rb_core_zone_from_source_str(source);
+    int dst = (int)rb_core_zone_from_source_str(dest);
     int pid = mc_cause_player(g);
     for (int i = 0; i < n; i++)
         rb_record_card_movement(g, cards[i], src, dst, pid, 1);
@@ -3366,7 +3366,7 @@ void rb_move_fire_debut_side_effects(GameState *g, int actor, int card_id,
        (no card_appearance_source entry). */
     rb_record_card_appearance(g, card_id,
         source && *source
-            ? rb_zone_id_to_movement_zone(rb_zone_id_from_str(source))
+            ? rb_zone_id_to_movement_zone(rb_core_zone_from_source_str(source))
             : -1);
     if (pl >= 0 && pl < 2)
         g->debut_count_this_turn[pl]++;
@@ -3437,11 +3437,11 @@ void rb_move_handle_select_position(GameState *g, int actor, const char *positio
     /* mod.rs:2415 — `gs.record_card_movement(card_id)` records the card as
        moved this turn but pushes NO MovementEvent (Rust logs the pair only,
        log_move_result at mod.rs:2425). The C's choke point fuses the two, so
-       the from-zone is RB_ZONEID_UNKNOWN — Rust's own ZoneId::Unknown, and the
+       the from-zone is RB_CORE_ZONE_UNKNOWN — Rust's own ZoneId::Unknown, and the
        only spelling that does NOT read as a stage->stage pair and trip the
        area-move arm at modifiers.c:525-526. */
-    rb_record_card_movement(g, card_id, RB_ZONEID_UNKNOWN,
-                            placed ? RB_ZONEID_STAGE : RB_ZONEID_HAND, 0, 0);
+    rb_record_card_movement(g, card_id, RB_CORE_ZONE_UNKNOWN,
+                            placed ? RB_CORE_ZONE_STAGE : RB_CORE_ZONE_HAND, 0, 0);
     /* mod.rs:2417-2419 — selection.moved_cards, which `preceding_moved` /
        `those_cards` sources read. */
     mc_sel_moved_push(g, card_id);
@@ -4294,8 +4294,8 @@ void rb_move_execute_selected_cards_from_zone(
             }
             if (cause_seat < 0) cause_seat = rb_owner_of_card(g, moved[i]);
             rb_record_card_movement(g, moved[i],
-                rb_zone_id_to_movement_zone(rb_zone_id_from_str(zone)),
-                rb_zone_id_to_movement_zone(rb_zone_id_from_str(destination)),
+                rb_zone_id_to_movement_zone(rb_core_zone_from_source_str(zone)),
+                rb_zone_id_to_movement_zone(rb_core_zone_from_source_str(destination)),
                 cause_seat, 1);
         }
     }

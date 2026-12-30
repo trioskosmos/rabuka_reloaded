@@ -19,7 +19,7 @@ SRC = "src/ability/effects/misc.c"
 OBJ = "src/ability/effects/misc.o"
 
 MUTATION = """    for (int i = 0; i < n_moved; i++)
-        rb_record_card_movement(g, ids[i], src_zone, RB_ZONEID_DISCARD, who, 0);
+        rb_record_card_movement(g, ids[i], src_zone, RB_CORE_ZONE_DISCARD, who, 0);
 """
 
 

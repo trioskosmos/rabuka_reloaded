@@ -133,9 +133,10 @@ typedef enum {
     RB_OP_EQ        /* "=" (wire alias "==") */
 } RbOperator;
 
-/* ZoneId (core/types.rs:810): 32 variants in exact Rust discriminant order.
-   Distinct from legacy RbZoneId (29 values, different order, no StageCenter/
-   Left/Right) and RbAbilityZone; new typed fields use RbCoreZone only. */
+/* ZoneId (core/types.rs:837): the single zone vocabulary, in exact Rust
+   discriminant order. Rust has one ZoneId enum (no separate ability-zone enum),
+   so C mirrors it with this one RbCoreZone enum and one generated
+   rb_core_zone_from_str / rb_core_zone_to_str pair. */
 typedef enum {
     RB_CORE_ZONE_STAGE = 0,
     RB_CORE_ZONE_HAND,
@@ -934,86 +935,6 @@ typedef enum {
     RB_ZONE_RESOLUTION
 } RbZone;
 
-/* Compact zone identifier (mirrors engine/src/core/types.rs::ZoneId).
-     Replaces free-form zone strings in movement/position events so the engine
-     can compare, alias, and serialize zones without heap-allocated strings.
-     The wire names match the Rust as_str() mapping (stage/hand/deck/...). */
-/* Rule 4: the physical areas these ids name are 4.4 ステージ (STAGE), 4.11
-   手札 (HAND), 4.8 メインデッキ置き場 (DECK, with DECK_TOP / DECK_BOTTOM as
-   positions in it -- 4.8.2 keeps its order), 4.12 控え室 (DISCARD / WAITROOM),
-   4.7 エネルギー置き場 (ENERGY), 4.9 エネルギーデッキ置き場 (ENERGY_DECK),
-   4.10 成功ライブカード置き場 (SUCCESS_ZONE / SUCCESS_LIVE_ZONE), 4.6
-   ライブカード置き場 (LIVE_CARD_ZONE), 4.13 除外領域 (EXCLUSION_ZONE) and 4.14
-   解決領域 (RESOLUTION); UNDER_MEMBER is the stacking of 4.5.5 and FRONT the
-   正面のエリア of 4.5.7. The rest are engine-internal pseudo-zones (looked at
-   / revealed / selected / those cards / ...) with no rule counterpart. */
-typedef enum {
-    RB_ZONEID_STAGE = 0,
-    RB_ZONEID_HAND,
-    RB_ZONEID_DECK,
-    RB_ZONEID_DECK_TOP,
-    RB_ZONEID_DECK_BOTTOM,
-    RB_ZONEID_DISCARD,
-    RB_ZONEID_WAITROOM,
-    RB_ZONEID_ENERGY,
-    RB_ZONEID_ENERGY_ZONE,
-    RB_ZONEID_ENERGY_DECK,
-    RB_ZONEID_SUCCESS_ZONE,
-    RB_ZONEID_LIVE_CARD_ZONE,
-    RB_ZONEID_SUCCESS_LIVE_ZONE,
-    RB_ZONEID_EMPTY_AREA,
-    RB_ZONEID_SAME_AREA,
-    RB_ZONEID_UNDER_MEMBER,
-    RB_ZONEID_LOOKED_AT,
-    RB_ZONEID_REVEALED_CARDS,
-    RB_ZONEID_SELECTED_CARDS,
-    RB_ZONEID_RESOLUTION,
-    RB_ZONEID_EXCLUSION_ZONE,
-    RB_ZONEID_DECK_TOP_OR_BOTTOM,
-    RB_ZONEID_LOOKED_AT_REMAINING,
-    RB_ZONEID_THOSE_CARDS,
-    RB_ZONEID_PRECEDING_MOVED,
-    RB_ZONEID_RECENTLY_MOVED,
-    RB_ZONEID_FRONT,
-    RB_ZONEID_LIVE_TOTAL,
-    RB_ZONEID_UNKNOWN
-} RbZoneId;
-
-/* Ability zone identifier (mirrors Rust core/types.rs::ZoneId).
-   Used only for the from_ability_zone / to_ability_zone conversion functions.
-   Stage-area spellings are positions (rb_stage_*_from_str), not zone variants. */
-typedef enum {
-    RB_ABILITY_ZONE_HAND = 0,
-    RB_ABILITY_ZONE_STAGE,
-    RB_ABILITY_ZONE_DISCARD,
-    RB_ABILITY_ZONE_WAITROOM,
-    RB_ABILITY_ZONE_ENERGY,
-    RB_ABILITY_ZONE_ENERGY_ZONE,
-    RB_ABILITY_ZONE_DECK,
-    RB_ABILITY_ZONE_DECK_TOP,
-    RB_ABILITY_ZONE_DECK_BOTTOM,
-    RB_ABILITY_ZONE_SUCCESS_ZONE,
-    RB_ABILITY_ZONE_LIVE_CARD_ZONE,
-    RB_ABILITY_ZONE_SUCCESS_LIVE_ZONE,
-    RB_ABILITY_ZONE_ENERGY_DECK,
-    RB_ABILITY_ZONE_EMPTY_AREA,
-    RB_ABILITY_ZONE_SAME_AREA,
-    RB_ABILITY_ZONE_UNDER_MEMBER,
-    RB_ABILITY_ZONE_LOOKED_AT,
-    RB_ABILITY_ZONE_REVEALED_CARDS,
-    RB_ABILITY_ZONE_SELECTED_CARDS,
-    RB_ABILITY_ZONE_RESOLUTION,
-    RB_ABILITY_ZONE_EXCLUSION_ZONE,
-    RB_ABILITY_ZONE_PRECEDING_MOVED,
-    RB_ABILITY_ZONE_RECENTLY_MOVED,
-    RB_ABILITY_ZONE_THOSE_CARDS,
-    RB_ABILITY_ZONE_LOOKED_AT_REMAINING,
-    RB_ABILITY_ZONE_DECK_TOP_OR_BOTTOM,
-    RB_ABILITY_ZONE_FRONT,
-    RB_ABILITY_ZONE_UNKNOWN,
-    RB_ABILITY_ZONE_LIVE_TOTAL
-} RbAbilityZone;
-
 /* ── ability/enums.rs: typed ability enums ── */
 typedef enum {
     RB_TARGET_SELF = 0,
@@ -1289,12 +1210,6 @@ const char *rb_effect_card_type_as_str(int ect);
 
 /* EffectState helpers */
 const char *rb_effect_state_as_str(int es);
-
-/* AbilityZone helpers (RbAbilityZone enum declared above) */
-int rb_ability_zone_from_str(const char *s);
-const char *rb_ability_zone_to_str(int z);
-const char *rb_ability_zone_as_str(int z);
-int rb_ability_zone_from_source_str(const char *s);
 
 /* Rule 4 (領域): a zone is a pile of cards (4.1); section 4 defines the ones
    these bags model -- hand 4.11, main deck 4.8, stage/member areas 4.4/4.5,

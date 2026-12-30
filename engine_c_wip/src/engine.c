@@ -276,21 +276,21 @@ void rb_shuffle(int16_t *a, int n) {
  * This used to be a second, hand-rolled `if` chain listing the spellings. Two
  * wire tables for one enum is how `deck_bottom` ended up silently folded onto
  * RB_ZONE_DECK in one of them and honestly refused in the other. The shared
- * rows are now delegated to rb_zone_id_from_str (data.c:925), which is the
+ * rows are now delegated to rb_core_zone_from_source_str (data.c:925), which is the
  * faithful port of Rust's `Zone::from_str` (engine/src/ability/enums.rs:89-122)
- * and is the ONLY table in the tree that knows RB_ZONEID_DECK_BOTTOM and
- * RB_ZONEID_ENERGY_DECK. So the two cannot drift again: if a spelling is added
+ * and is the ONLY table in the tree that knows RB_CORE_ZONE_DECK_BOTTOM and
+ * RB_CORE_ZONE_ENERGY_DECK. So the two cannot drift again: if a spelling is added
  * to Rust's Zone, adding it to data.c's table adds it here.
  *
- * The narrowing RbZoneId -> RbZone is DELIBERATE and is spelled out below
+ * The narrowing RbCoreZone -> RbZone is DELIBERATE and is spelled out below
  * rather than inherited from modifiers.c's rb_zone_from_zone_id
  * (modifiers.c:400-420), because THAT one folds
  *
- *     RB_ZONEID_DECK_BOTTOM -> RB_ZONE_DECK      (claims "top" for a bottom insert)
- *     RB_ZONEID_ENERGY_DECK -> RB_ZONE_ENERGY    (moves cards between two bags)
+ *     RB_CORE_ZONE_DECK_BOTTOM -> RB_ZONE_DECK      (claims "top" for a bottom insert)
+ *     RB_CORE_ZONE_ENERGY_DECK -> RB_ZONE_ENERGY    (moves cards between two bags)
  *
  * and both of those are wrong placements. Here they fall through to the honest
- * `return 0` instead. `RB_ZONEID_ENERGY_DECK` IS the dedicated energy-deck
+ * `return 0` instead. `RB_CORE_ZONE_ENERGY_DECK` IS the dedicated energy-deck
  * value the deck-vs-zone distinction needs; it simply has no RbZone partner,
  * and the three callers that must tell the two apart own a dedicated
  * string-keyed arm each, which is where Rust's own dispatch point lives:
@@ -304,10 +304,10 @@ void rb_shuffle(int16_t *a, int n) {
  *
  * XREQ for util.c's owner: the three dedicated string arms above are the same
  * rule set written out three times, and util.c:1022 / util.c:898 / util.c:1160
- * are where they can collapse onto rb_zone_id_from_str. util.c and draw.c are
+ * are where they can collapse onto rb_core_zone_from_source_str. util.c and draw.c are
  * not this file's, so nothing is re-pointed here.
  *
- * NOT DERIVED from rb_zone_id_from_str, kept as a C-only tail below: "live",
+ * NOT DERIVED from rb_core_zone_from_source_str, kept as a C-only tail below: "live",
  * "success", "success_zone", "center", "left" and "right" are spellings the C
  * wire vocabulary carries that Rust's `Zone::from_str` does not list. They are
  * resolvable here today and dropping them would silently re-route those
@@ -335,28 +335,28 @@ void rb_shuffle(int16_t *a, int n) {
 int rb_zone_of_str(const char *s, RbZone *out) {
     if (!s || !out) return 0;
     /* Shared rows — see the table note above. */
-    switch (rb_zone_id_from_str(s)) {
-        case RB_ZONEID_HAND:               *out = RB_ZONE_HAND; return 1;
-        case RB_ZONEID_DECK:               *out = RB_ZONE_DECK; return 1;
+    switch (rb_core_zone_from_source_str(s)) {
+        case RB_CORE_ZONE_HAND:               *out = RB_ZONE_HAND; return 1;
+        case RB_CORE_ZONE_DECK:               *out = RB_ZONE_DECK; return 1;
         /* util.rs:2426-2436 — DeckTop inserts at `idx` (default 0 = top) and
            DeckBottom pushes at the end. RB_ZONE_DECK is the caller's top insert
            (draw.c:101-108), which is DeckTop's rule, so folding DeckTop onto it
            is exact. DeckBottom has NO RbZone partner and is refused below. */
-        case RB_ZONEID_DECK_TOP:           *out = RB_ZONE_DECK; return 1;
-        case RB_ZONEID_DECK_BOTTOM:        return 0;
-        case RB_ZONEID_ENERGY_DECK:        return 0;
-        case RB_ZONEID_STAGE:
-        case RB_ZONEID_UNDER_MEMBER:
-        case RB_ZONEID_SAME_AREA:
-        case RB_ZONEID_EMPTY_AREA:         *out = RB_ZONE_STAGE; return 1;
-        case RB_ZONEID_DISCARD:
-        case RB_ZONEID_WAITROOM:           *out = RB_ZONE_DISCARD; return 1;
-        case RB_ZONEID_ENERGY:
-        case RB_ZONEID_ENERGY_ZONE:        *out = RB_ZONE_ENERGY; return 1;
-        case RB_ZONEID_LIVE_CARD_ZONE:     *out = RB_ZONE_LIVE; return 1;
-        case RB_ZONEID_SUCCESS_ZONE:
-        case RB_ZONEID_SUCCESS_LIVE_ZONE:  *out = RB_ZONE_SUCCESS; return 1;
-        case RB_ZONEID_RESOLUTION:         *out = RB_ZONE_RESOLUTION; return 1;
+        case RB_CORE_ZONE_DECK_TOP:           *out = RB_ZONE_DECK; return 1;
+        case RB_CORE_ZONE_DECK_BOTTOM:        return 0;
+        case RB_CORE_ZONE_ENERGY_DECK:        return 0;
+        case RB_CORE_ZONE_STAGE:
+        case RB_CORE_ZONE_UNDER_MEMBER:
+        case RB_CORE_ZONE_SAME_AREA:
+        case RB_CORE_ZONE_EMPTY_AREA:         *out = RB_ZONE_STAGE; return 1;
+        case RB_CORE_ZONE_DISCARD:
+        case RB_CORE_ZONE_WAITROOM:           *out = RB_ZONE_DISCARD; return 1;
+        case RB_CORE_ZONE_ENERGY:
+        case RB_CORE_ZONE_ENERGY_ZONE:        *out = RB_ZONE_ENERGY; return 1;
+        case RB_CORE_ZONE_LIVE_CARD_ZONE:     *out = RB_ZONE_LIVE; return 1;
+        case RB_CORE_ZONE_SUCCESS_ZONE:
+        case RB_CORE_ZONE_SUCCESS_LIVE_ZONE:  *out = RB_ZONE_SUCCESS; return 1;
+        case RB_CORE_ZONE_RESOLUTION:         *out = RB_ZONE_RESOLUTION; return 1;
         default: break;
     }
     /* C-only tail — not Rust `Zone::from_str` spellings, pre-existing here. */

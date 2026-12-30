@@ -44,8 +44,8 @@ static void push_movement_event(GameState *state, int card_id, const char *sourc
         movement_log[movement_log_n].cause_player_id = cause_player;
         movement_log_n++;
     }
-    rb_record_card_movement(state, card_id, rb_zone_id_from_str(source),
-                            rb_zone_id_from_str(destination), cause_player, 0);
+    rb_record_card_movement(state, card_id, rb_core_zone_from_source_str(source),
+                            rb_core_zone_from_source_str(destination), cause_player, 0);
 }
 
 static void record_timing_movements(GameState *state) {

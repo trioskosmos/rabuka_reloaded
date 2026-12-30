@@ -866,8 +866,8 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
                     placed[np++] = eid;
                 }
                 for (int k = 0; k < np; k++)
-                    rb_record_card_movement(g, placed[k], RB_ZONEID_ENERGY_DECK,
-                                            RB_ZONEID_UNDER_MEMBER, pl, 0);
+                    rb_record_card_movement(g, placed[k], RB_CORE_ZONE_ENERGY_DECK,
+                                            RB_CORE_ZONE_UNDER_MEMBER, pl, 0);
                 if (np > 0) {
                     for (int k = 0; k < np; k++)
                         choice_moved_push(self, placed[k]);

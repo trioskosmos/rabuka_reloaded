@@ -170,9 +170,9 @@ static    TestGame tg;
     CHECK(mi >= 0, "RULE 10.5.1: a movement event is recorded for the evicted card");
     if (mi >= 0) {
         const RbBatchMovement *m = movement_at(&tg.state, mi);
-        CHECK_EQ(m->source_zone, RB_ZONEID_LIVE_CARD_ZONE,
+        CHECK_EQ(m->source_zone, RB_CORE_ZONE_LIVE_CARD_ZONE,
                  "the movement event names live_card_zone as the source");
-        CHECK_EQ(m->dest_zone, RB_ZONEID_WAITROOM,
+        CHECK_EQ(m->dest_zone, RB_CORE_ZONE_WAITROOM,
                  "the movement event names waitroom as the destination");
         CHECK_EQ(m->cause_player_id, 0,
                  "the movement event is attributed to the seat that owned the card");
@@ -210,9 +210,9 @@ static    TestGame tg;
     CHECK(mi >= 0, "a movement event is recorded for the evicted energy card");
     if (mi >= 0) {
         const RbBatchMovement *m = movement_at(&tg.state, mi);
-        CHECK_EQ(m->source_zone, RB_ZONEID_LIVE_CARD_ZONE,
+        CHECK_EQ(m->source_zone, RB_CORE_ZONE_LIVE_CARD_ZONE,
                  "the energy movement names live_card_zone as the source");
-        CHECK_EQ(m->dest_zone, RB_ZONEID_ENERGY_DECK,
+        CHECK_EQ(m->dest_zone, RB_CORE_ZONE_ENERGY_DECK,
                  "the energy movement names energy_deck as the destination");
     }
 }
@@ -408,9 +408,9 @@ static    TestGame tg;
     CHECK(mi >= 0, "ORDERING: the eviction recorded its live_card_zone -> waitroom movement");
     if (mi >= 0) {
         const RbBatchMovement *m = movement_at(&tg.state, mi);
-        CHECK_EQ(m->source_zone, RB_ZONEID_LIVE_CARD_ZONE,
+        CHECK_EQ(m->source_zone, RB_CORE_ZONE_LIVE_CARD_ZONE,
                  "ORDERING: the recorded movement's source is live_card_zone");
-        CHECK_EQ(m->dest_zone, RB_ZONEID_WAITROOM,
+        CHECK_EQ(m->dest_zone, RB_CORE_ZONE_WAITROOM,
                  "ORDERING: the recorded movement's destination is waitroom");
     }
 }

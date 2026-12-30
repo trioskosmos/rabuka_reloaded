@@ -320,7 +320,7 @@ static int match_select_card_candidate_count(const GameState *g, const RbChoice 
         int ids[RB_MAX_ZONE];
         return rb_looked_at_pool(g, seat, ids, RB_MAX_ZONE);
     }
-    if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER) || rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER)) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER)) {
         int n = 0;
         for (int s = 0; s < RB_STAGE_SIZE; s++) n += g->p[seat].under_cards[s].n;
         return n;

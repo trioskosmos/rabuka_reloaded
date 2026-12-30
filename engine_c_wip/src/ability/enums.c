@@ -59,41 +59,6 @@ int rb_core_zone_from_source_str(const char *s) {
     return z >= 0 ? z : RB_CORE_ZONE_UNKNOWN;
 }
 
-const char *rb_core_zone_to_str(int z) {
-    switch (z) {
-        case RB_CORE_ZONE_STAGE: return "stage";
-        case RB_CORE_ZONE_HAND: return "hand";
-        case RB_CORE_ZONE_DECK: return "deck";
-        case RB_CORE_ZONE_DECK_TOP: return "deck_top";
-        case RB_CORE_ZONE_DECK_BOTTOM: return "deck_bottom";
-        case RB_CORE_ZONE_DECK_TOP_OR_BOTTOM: return "deck_top_or_bottom";
-        case RB_CORE_ZONE_DISCARD: return "discard";
-        case RB_CORE_ZONE_WAITROOM: return "waitroom";
-        case RB_CORE_ZONE_ENERGY: return "energy";
-        case RB_CORE_ZONE_ENERGY_ZONE: return "energy_zone";
-        case RB_CORE_ZONE_ENERGY_DECK: return "energy_deck";
-        case RB_CORE_ZONE_SUCCESS_ZONE: return "success_zone";
-        case RB_CORE_ZONE_LIVE_CARD_ZONE: return "live_card_zone";
-        case RB_CORE_ZONE_SUCCESS_LIVE_ZONE: return "success_live_zone";
-        case RB_CORE_ZONE_EMPTY_AREA: return "empty_area";
-        case RB_CORE_ZONE_SAME_AREA: return "same_area";
-        case RB_CORE_ZONE_UNDER_MEMBER: return "under_member";
-        case RB_CORE_ZONE_LOOKED_AT: return "looked_at";
-        case RB_CORE_ZONE_LOOKED_AT_REMAINING: return "looked_at_remaining";
-        case RB_CORE_ZONE_REVEALED_CARDS: return "revealed_cards";
-        case RB_CORE_ZONE_SELECTED_CARDS: return "selected_cards";
-        case RB_CORE_ZONE_THOSE_CARDS: return "those_cards";
-        case RB_CORE_ZONE_PRECEDING_MOVED: return "preceding_moved";
-        case RB_CORE_ZONE_RECENTLY_MOVED: return "recently_moved";
-        case RB_CORE_ZONE_FRONT: return "front";
-        case RB_CORE_ZONE_LIVE_TOTAL: return "live_total";
-        case RB_CORE_ZONE_RESOLUTION: return "resolution";
-        case RB_CORE_ZONE_EXCLUSION_ZONE: return "exclusion_zone";
-        case RB_CORE_ZONE_UNKNOWN: return "unknown";
-        default: return NULL;
-    }
-}
-
 int rb_core_zone_equivalent(int a, int b) {
     return a == b ||
         (a == RB_CORE_ZONE_DISCARD && b == RB_CORE_ZONE_WAITROOM) ||
@@ -322,9 +287,9 @@ const char *rb_effect_state_as_str(int es) {
     }
 }
 
-/* ── AbilityZone helpers (RbAbilityZone enum declared in rabuka.h) ── */
-/* AbilityZone is the zone vocabulary card text uses. Entries that name a
- * rulebook zone (section 4):
+/* ── ZoneId helpers (RbCoreZone enum declared in rabuka.h) ── */
+/* ZoneId is the single zone vocabulary used by card text and engine state.
+ * Entries that name a rulebook zone (section 4):
  *   hand 4.11, stage 4.4, center/left/right 4.5.2.1 (メンバーエリア),
  *   discard/waitroom 4.12, energy/energy_zone 4.7, deck (with deck_top and
  *   deck_bottom) 4.8, energy_deck 4.9, success_zone/success_live_zone 4.10,
@@ -335,54 +300,10 @@ const char *rb_effect_state_as_str(int es) {
  * same_area, unknown) are engine bookkeeping, not zones the rules define.
  */
 
-/* rb_ability_zone_from_str is generated from Rust ZoneId in
-   rb_wire_schema_gen.h. Note that ZoneId::Energy ("energy") and
+/* rb_core_zone_from_str and rb_core_zone_to_str are generated from Rust
+   ZoneId in rb_wire_schema_gen.h. Note that ZoneId::Energy ("energy") and
    ZoneId::EnergyZone ("energy_zone") are DISTINCT variants, matching Rust's
    describe rendering (core/types.rs:907); never collapse them. */
-
-const char *rb_ability_zone_to_str(int z) {
-    switch (z) {
-        case RB_ABILITY_ZONE_HAND:                return "hand";
-        case RB_ABILITY_ZONE_STAGE:               return "stage";
-        case RB_ABILITY_ZONE_DISCARD:             return "discard";
-        case RB_ABILITY_ZONE_WAITROOM:            return "waitroom";
-        case RB_ABILITY_ZONE_ENERGY:              return "energy";
-        case RB_ABILITY_ZONE_ENERGY_ZONE:         return "energy_zone";
-        case RB_ABILITY_ZONE_DECK:                return "deck";
-        case RB_ABILITY_ZONE_DECK_TOP:            return "deck_top";
-        case RB_ABILITY_ZONE_DECK_BOTTOM:         return "deck_bottom";
-        case RB_ABILITY_ZONE_SUCCESS_ZONE:        return "success_zone";
-        case RB_ABILITY_ZONE_LIVE_CARD_ZONE:      return "live_card_zone";
-        case RB_ABILITY_ZONE_SUCCESS_LIVE_ZONE:   return "success_live_zone";
-        case RB_ABILITY_ZONE_ENERGY_DECK:         return "energy_deck";
-        case RB_ABILITY_ZONE_EMPTY_AREA:          return "empty_area";
-        case RB_ABILITY_ZONE_SAME_AREA:           return "same_area";
-        case RB_ABILITY_ZONE_UNDER_MEMBER:        return "under_member";
-        case RB_ABILITY_ZONE_LOOKED_AT:           return "looked_at";
-        case RB_ABILITY_ZONE_REVEALED_CARDS:      return "revealed_cards";
-        case RB_ABILITY_ZONE_SELECTED_CARDS:      return "selected_cards";
-        case RB_ABILITY_ZONE_RESOLUTION:          return "resolution";
-        case RB_ABILITY_ZONE_EXCLUSION_ZONE:      return "exclusion_zone";
-        case RB_ABILITY_ZONE_PRECEDING_MOVED:     return "preceding_moved";
-        case RB_ABILITY_ZONE_RECENTLY_MOVED:      return "recently_moved";
-        case RB_ABILITY_ZONE_THOSE_CARDS:         return "those_cards";
-        case RB_ABILITY_ZONE_LOOKED_AT_REMAINING: return "looked_at_remaining";
-        case RB_ABILITY_ZONE_DECK_TOP_OR_BOTTOM:  return "deck_top_or_bottom";
-        case RB_ABILITY_ZONE_FRONT:               return "front";
-        case RB_ABILITY_ZONE_UNKNOWN:             return "unknown";
-        case RB_ABILITY_ZONE_LIVE_TOTAL:          return "live_total";
-        default:                                   return NULL;
-    }
-}
-
-const char *rb_ability_zone_as_str(int z) {
-    return rb_ability_zone_to_str(z);
-}
-
-int rb_ability_zone_from_source_str(const char *s) {
-    int z = rb_ability_zone_from_str(s);
-    return (z < 0) ? RB_ABILITY_ZONE_UNKNOWN : z;
-}
 
 int rb_core_zone_is(const char *s, int zone) {
     return zone >= 0 && rb_core_zone_from_str(s) == zone;

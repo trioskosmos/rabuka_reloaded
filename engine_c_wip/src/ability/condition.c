@@ -2318,7 +2318,7 @@ static int card_located_any_zone(const struct GameState *g, int cid) {
    log means seeding, modifiers.rs:2029-2033 / movement.rs:611-614). The C used
    the physical destination zone ALONE, for the target player only. */
 static int moved_dest_zone_match(const struct GameState *g, int cid,
-                                 RbZoneId destination, int is_new_movement) {
+                                 RbCoreZone destination, int is_new_movement) {
     if (cid < 0) return is_new_movement;   /* movement.rs:549-551 anonymous energy */
     /* The TYPED movement fact is consulted only for the preceding-moved shape
        (Rust movement.rs:596-603: `typed_dest` is Some only when
@@ -2333,58 +2333,58 @@ static int moved_dest_zone_match(const struct GameState *g, int cid,
         for (int j = 0; j < g->n_batch_movements; j++) {
             const RbBatchMovement *m = &g->batch_movements[j];
             if (m->moved_card_id == cid &&
-                rb_zone_equivalent((RbZoneId)m->dest_zone, destination))
+                rb_core_zone_equivalent((RbCoreZone)m->dest_zone, destination))
                 return 1;
         }
     }
     switch (destination) {
-        case RB_ZONEID_DISCARD:
-        case RB_ZONEID_WAITROOM: {
+        case RB_CORE_ZONE_DISCARD:
+        case RB_CORE_ZONE_WAITROOM: {
             for (int pl = 0; pl < 2; pl++)
                 for (int i = 0; i < g->p[pl].discard.n; i++)
                     if (g->p[pl].discard.cards[i] == cid) return 1;
             return !is_new_movement && card_located_any_zone(g, cid) == 0 &&
                    g->n_batch_movements == 0;
         }
-        case RB_ZONEID_STAGE:
+        case RB_CORE_ZONE_STAGE:
             for (int pl = 0; pl < 2; pl++)
                 for (int i = 0; i < RB_STAGE_SIZE; i++)
                     if (g->p[pl].stage[i] == cid) return 1;
             return 0;
-        case RB_ZONEID_HAND:
+        case RB_CORE_ZONE_HAND:
             for (int pl = 0; pl < 2; pl++)
                 for (int i = 0; i < g->p[pl].hand.n; i++)
                     if (g->p[pl].hand.cards[i] == cid) return 1;
             return 0;
-        case RB_ZONEID_ENERGY:
-        case RB_ZONEID_ENERGY_ZONE:
+        case RB_CORE_ZONE_ENERGY:
+        case RB_CORE_ZONE_ENERGY_ZONE:
             for (int pl = 0; pl < 2; pl++)
                 for (int i = 0; i < g->p[pl].energy.n; i++)
                     if (g->p[pl].energy.cards[i] == cid) return 1;
             return 0;
-        case RB_ZONEID_DECK:
-        case RB_ZONEID_DECK_TOP:
-        case RB_ZONEID_DECK_BOTTOM:
+        case RB_CORE_ZONE_DECK:
+        case RB_CORE_ZONE_DECK_TOP:
+        case RB_CORE_ZONE_DECK_BOTTOM:
             for (int pl = 0; pl < 2; pl++)
                 for (int i = 0; i < g->p[pl].deck.n; i++)
                     if (g->p[pl].deck.cards[i] == cid) return 1;
             return 0;
-        case RB_ZONEID_LIVE_CARD_ZONE:
+        case RB_CORE_ZONE_LIVE_CARD_ZONE:
             for (int pl = 0; pl < 2; pl++)
                 for (int i = 0; i < g->p[pl].live.n; i++)
                     if (g->p[pl].live.cards[i] == cid) return 1;
             return 0;
-        case RB_ZONEID_SUCCESS_LIVE_ZONE:
+        case RB_CORE_ZONE_SUCCESS_LIVE_ZONE:
             for (int pl = 0; pl < 2; pl++)
                 for (int i = 0; i < g->p[pl].success.n; i++)
                     if (g->p[pl].success.cards[i] == cid) return 1;
             return 0;
-        case RB_ZONEID_ENERGY_DECK:
+        case RB_CORE_ZONE_ENERGY_DECK:
             for (int pl = 0; pl < 2; pl++)
                 for (int i = 0; i < g->p[pl].energy_deck.n; i++)
                     if (g->p[pl].energy_deck.cards[i] == cid) return 1;
             return 0;
-        case RB_ZONEID_UNDER_MEMBER:
+        case RB_CORE_ZONE_UNDER_MEMBER:
             for (int pl = 0; pl < 2; pl++)
                 for (int a = 0; a < RB_STAGE_SIZE; a++)
                     for (int i = 0; i < g->p[pl].under_cards[a].n; i++)
@@ -2414,11 +2414,11 @@ static int rb_tm_event_matches(const RbBatchMovement *m, const char *source_zone
                                int require_self_effect, int target_pl,
                                int empty_src_ok) {
     int src_ok = (empty_src_ok && (!source_zone || !*source_zone)) ||
-                 rb_zone_matches_source((RbZoneId)m->source_zone, source_zone);
+                 rb_zone_matches_source((RbCoreZone)m->source_zone, source_zone);
     int cause_ok = (self_target && !require_self_effect) ||
                    (m->cause_player_id == target_pl);
     return src_ok && cause_ok &&
-           rb_zone_matches_dest((RbZoneId)m->dest_zone, dest_zone);
+           rb_zone_matches_dest((RbCoreZone)m->dest_zone, dest_zone);
 }
 
 static RbMovedPoolEvidence rb_preceding_moved_pool_evidence(const RbCondCtx *ctx) {
@@ -2646,7 +2646,7 @@ int resolve_moved_cards_source(const RbCondCtx *ctx, const Condition *c,
                fixture-world fallback. `is_new_movement` is Rust's
                !is_moved_source(source) (movement.rs:214). */
             int is_new_movement = rb_cond_zone_kind(src) != RB_CZ_PRECEDING_MOVED;
-            int dest_match = moved_dest_zone_match(g, cid, rb_zone_id_from_str(dst),
+            int dest_match = moved_dest_zone_match(g, cid, rb_core_zone_from_source_str(dst),
                                                    is_new_movement);
             if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 RB_DEBUG_LOG( "[MOVED_FILT] cid=%d dst=%s new=%d dest_match=%d "

@@ -671,12 +671,12 @@ static void test_phase_and_rps_strings(void)
 
 static void test_zone_strings(void)
 {
-    CHECK(strcmp(rb_zone_id_as_str(RB_ZONEID_DECK_TOP_OR_BOTTOM), "deck_top_or_bottom") == 0, "zone id string");
-    CHECK(strcmp(rb_zone_id_as_str(RB_ZONEID_UNKNOWN), "unknown") == 0, "unknown zone id string");
-    CHECK(strcmp(rb_ability_zone_to_str(RB_ABILITY_ZONE_LIVE_TOTAL), "live_total") == 0, "live_total zone string");
-    CHECK(strcmp(rb_ability_zone_to_str(RB_ABILITY_ZONE_SUCCESS_LIVE_ZONE), "success_live_zone") == 0, "success live zone string");
-    CHECK(strcmp(rb_ability_zone_to_str(RB_ABILITY_ZONE_UNKNOWN), "unknown") == 0, "unknown zone string");
-    CHECK(rb_ability_zone_to_str(-1) == NULL, "invalid zone string is null");
+    CHECK(strcmp(rb_core_zone_to_str(RB_CORE_ZONE_DECK_TOP_OR_BOTTOM), "deck_top_or_bottom") == 0, "zone id string");
+    CHECK(strcmp(rb_core_zone_to_str(RB_CORE_ZONE_UNKNOWN), "unknown") == 0, "unknown zone id string");
+    CHECK(strcmp(rb_core_zone_to_str(RB_CORE_ZONE_LIVE_TOTAL), "live_total") == 0, "live_total zone string");
+    CHECK(strcmp(rb_core_zone_to_str(RB_CORE_ZONE_SUCCESS_LIVE_ZONE), "success_live_zone") == 0, "success live zone string");
+    CHECK(strcmp(rb_core_zone_to_str(RB_CORE_ZONE_UNKNOWN), "unknown") == 0, "unknown zone string");
+    CHECK(rb_core_zone_to_str(-1) == NULL, "invalid zone string is null");
     CHECK(strcmp(rb_trigger_zone_id(0), "live_card_zone") == 0, "live trigger zone id");
     CHECK(strcmp(rb_trigger_zone_id(1), "stage") == 0, "stage trigger zone id");
     CHECK(strcmp(rb_trigger_zone_label(0), "ライブ置場") == 0, "live trigger zone label");

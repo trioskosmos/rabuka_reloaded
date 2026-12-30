@@ -1397,93 +1397,28 @@ const char *rb_phase_display(RbPhase phase) {
     }
 }
 
-/* AbilityZone <-> core ZoneId. Both vocabularies name the zones of section 4;
- * the reverse lookup below first folds waitroom to discard (4.12),
- * energy_zone to energy (4.7) and success_zone to success_live_zone (4.10).
- */
-static const struct {
-    RbAbilityZone ability;
-    RbZoneId core;
-} rb_ability_zone_pairs[] = {
-    {RB_ABILITY_ZONE_STAGE, RB_ZONEID_STAGE},
-    {RB_ABILITY_ZONE_HAND, RB_ZONEID_HAND},
-    {RB_ABILITY_ZONE_DECK, RB_ZONEID_DECK},
-    {RB_ABILITY_ZONE_DISCARD, RB_ZONEID_DISCARD},
-    {RB_ABILITY_ZONE_ENERGY, RB_ZONEID_ENERGY},
-    {RB_ABILITY_ZONE_LIVE_CARD_ZONE, RB_ZONEID_LIVE_CARD_ZONE},
-    {RB_ABILITY_ZONE_SUCCESS_LIVE_ZONE, RB_ZONEID_SUCCESS_LIVE_ZONE},
-    {RB_ABILITY_ZONE_REVEALED_CARDS, RB_ZONEID_REVEALED_CARDS},
-    {RB_ABILITY_ZONE_DECK_TOP, RB_ZONEID_DECK_TOP},
-    {RB_ABILITY_ZONE_DECK_BOTTOM, RB_ZONEID_DECK_BOTTOM},
-    {RB_ABILITY_ZONE_DECK_TOP_OR_BOTTOM, RB_ZONEID_DECK_TOP_OR_BOTTOM},
-    {RB_ABILITY_ZONE_FRONT, RB_ZONEID_FRONT},
-    {RB_ABILITY_ZONE_LIVE_TOTAL, RB_ZONEID_LIVE_TOTAL},
-    {RB_ABILITY_ZONE_THOSE_CARDS, RB_ZONEID_THOSE_CARDS},
-    {RB_ABILITY_ZONE_PRECEDING_MOVED, RB_ZONEID_PRECEDING_MOVED},
-    {RB_ABILITY_ZONE_RECENTLY_MOVED, RB_ZONEID_RECENTLY_MOVED},
-    {RB_ABILITY_ZONE_LOOKED_AT_REMAINING, RB_ZONEID_LOOKED_AT_REMAINING},
-    {RB_ABILITY_ZONE_EMPTY_AREA, RB_ZONEID_EMPTY_AREA},
-    {RB_ABILITY_ZONE_SAME_AREA, RB_ZONEID_SAME_AREA},
-    {RB_ABILITY_ZONE_UNDER_MEMBER, RB_ZONEID_UNDER_MEMBER},
-    {RB_ABILITY_ZONE_LOOKED_AT, RB_ZONEID_LOOKED_AT}
-};
-
-RbZoneId rb_zone_id_from_ability_zone(RbAbilityZone ability_zone) {
-    for (size_t i = 0; i < sizeof(rb_ability_zone_pairs) / sizeof(rb_ability_zone_pairs[0]); ++i) {
-        if (rb_ability_zone_pairs[i].ability == ability_zone) return rb_ability_zone_pairs[i].core;
-    }
-    return RB_ZONEID_UNKNOWN;
-}
-
-int rb_zone_id_to_ability_zone(RbZoneId z, RbAbilityZone *out_ability_zone) {
-    if (!out_ability_zone) return -1;
-    switch (z) {
-        case RB_ZONEID_WAITROOM: z = RB_ZONEID_DISCARD; break;
-        case RB_ZONEID_ENERGY_ZONE: z = RB_ZONEID_ENERGY; break;
-        case RB_ZONEID_SUCCESS_ZONE: z = RB_ZONEID_SUCCESS_LIVE_ZONE; break;
-        default: break;
-    }
-    for (size_t i = 0; i < sizeof(rb_ability_zone_pairs) / sizeof(rb_ability_zone_pairs[0]); ++i) {
-        if (rb_ability_zone_pairs[i].core == z) {
-            *out_ability_zone = rb_ability_zone_pairs[i].ability;
-            return 0;
-        }
-    }
-    return -1;
-}
-
-/* rb_zone_id_from_str and rb_zone_id_as_str are generated from Rust's
-   ZoneId::from_str / ZoneId::to_str in include/rb_wire_schema_gen.h
-   (compiled via src/ability/enums.c); `make regen-check` gates drift. */
-
-/* The two pairs that name one physical zone: discard/waitroom are 控え室
- * (4.12) and energy/energy_zone are エネルギー置き場 (4.7).
- */
-int rb_zone_equivalent(RbZoneId a, RbZoneId b) {
-    return a == b ||
-        (a == RB_ZONEID_DISCARD && b == RB_ZONEID_WAITROOM) ||
-        (a == RB_ZONEID_WAITROOM && b == RB_ZONEID_DISCARD) ||
-        (a == RB_ZONEID_ENERGY && b == RB_ZONEID_ENERGY_ZONE) ||
-        (a == RB_ZONEID_ENERGY_ZONE && b == RB_ZONEID_ENERGY);
-}
+/* rb_core_zone_from_str / rb_core_zone_to_str / rb_core_zone_from_source_str /
+ * rb_core_zone_equivalent are generated or defined once from Rust's single
+ * ZoneId in include/rb_wire_schema_gen.h and src/ability/enums.c;
+ * `make regen-check` gates drift. */
 
 /* ZoneId::matches_source (types.rs:981-990): a generic 'deck' request matches
  * the main deck and its top/bottom positions, because all of them are the
  * deck of Rule 4.8; discard and waitroom are one zone (4.12).
  */
-int rb_zone_matches_source(RbZoneId zone, const char *source) {
-    RbZoneId requested = rb_zone_id_from_str(source);
+int rb_zone_matches_source(RbCoreZone zone, const char *source) {
+    RbCoreZone requested = rb_core_zone_from_source_str(source);
     switch (requested) {
-        case RB_ZONEID_DECK:
-            return zone == RB_ZONEID_DECK || zone == RB_ZONEID_DECK_TOP ||
-                   zone == RB_ZONEID_DECK_BOTTOM;
-        case RB_ZONEID_DECK_TOP:
-            return zone == RB_ZONEID_DECK_TOP;
-        case RB_ZONEID_DECK_BOTTOM:
-            return zone == RB_ZONEID_DECK_BOTTOM;
-        case RB_ZONEID_DISCARD:
-        case RB_ZONEID_WAITROOM:
-            return zone == RB_ZONEID_DISCARD || zone == RB_ZONEID_WAITROOM;
+        case RB_CORE_ZONE_DECK:
+            return zone == RB_CORE_ZONE_DECK || zone == RB_CORE_ZONE_DECK_TOP ||
+                   zone == RB_CORE_ZONE_DECK_BOTTOM;
+        case RB_CORE_ZONE_DECK_TOP:
+            return zone == RB_CORE_ZONE_DECK_TOP;
+        case RB_CORE_ZONE_DECK_BOTTOM:
+            return zone == RB_CORE_ZONE_DECK_BOTTOM;
+        case RB_CORE_ZONE_DISCARD:
+        case RB_CORE_ZONE_WAITROOM:
+            return zone == RB_CORE_ZONE_DISCARD || zone == RB_CORE_ZONE_WAITROOM;
         default:
             return zone == requested;
     }
@@ -1502,9 +1437,9 @@ int rb_zone_matches_source(RbZoneId zone, const char *source) {
    Returns 0 (false) for a NULL destination, matching Rust's
    `ZoneId::from_str(dest)` on a `&str` — a NULL cannot name a zone, so it
    cannot be equivalent to one. */
-int rb_zone_matches_dest(RbZoneId zone, const char *dest) {
+int rb_zone_matches_dest(RbCoreZone zone, const char *dest) {
     if (!dest) return 0;
-    return rb_zone_equivalent(zone, rb_zone_id_from_str(dest));
+    return rb_core_zone_equivalent(zone, rb_core_zone_from_source_str(dest));
 }
 
 /* Phase::is_live_phase (types.rs:187-196) -- the single definition of the

@@ -30,42 +30,40 @@ static int failures;
 
 static void zone_round_trip(void)
 {
-    static const RbAbilityZone zones[] = {
-        RB_ABILITY_ZONE_STAGE, RB_ABILITY_ZONE_HAND, RB_ABILITY_ZONE_DECK,
-        RB_ABILITY_ZONE_DISCARD, RB_ABILITY_ZONE_ENERGY,
-        RB_ABILITY_ZONE_LIVE_CARD_ZONE, RB_ABILITY_ZONE_SUCCESS_LIVE_ZONE
+    static const char *const names[] = {
+        "stage", "hand", "deck", "discard", "energy",
+        "live_card_zone", "success_live_zone"
     };
-    for (size_t i = 0; i < sizeof(zones) / sizeof(zones[0]); i++) {
-        RbZoneId id = rb_zone_id_from_ability_zone(zones[i]);
-        RbAbilityZone round_trip;
-        CHECK(id != RB_ZONEID_UNKNOWN, "known ability zone maps to a zone id");
-        CHECK_EQ(rb_zone_id_to_ability_zone(id, &round_trip), 0,
-                 "zone id maps back to ability zone");
-        CHECK_EQ(round_trip, zones[i], "ability zone round trip preserves zone");
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        RbCoreZone id = rb_core_zone_from_source_str(names[i]);
+        const char *wire = rb_core_zone_to_str(id);
+        CHECK(id != RB_CORE_ZONE_UNKNOWN, "known zone name maps to a ZoneId");
+        CHECK(wire != NULL && !strcmp(wire, names[i]),
+              "ZoneId -> to_str round trip preserves canonical zone name");
     }
 }
 
 static void zone_aliases(void)
 {
-    CHECK_EQ(rb_zone_id_from_str("energy"), RB_ZONEID_ENERGY, "energy resolves");
+    CHECK_EQ(rb_core_zone_from_source_str("energy"), RB_CORE_ZONE_ENERGY, "energy resolves");
     /* core/types.rs:868-869 -- two spellings, two variants; they are the same
-       PHYSICAL zone, which rb_zone_equivalent declares below. The old pin
+       PHYSICAL zone, which rb_core_zone_equivalent declares below. The old pin
        expected the pre-2026 collapse into ENERGY. */
-    CHECK_EQ(rb_zone_id_from_str("energy_zone"), RB_ZONEID_ENERGY_ZONE,
+    CHECK_EQ(rb_core_zone_from_source_str("energy_zone"), RB_CORE_ZONE_ENERGY_ZONE,
              "energy_zone resolves to its own variant");
-    CHECK_EQ(rb_zone_id_from_str("discard"), RB_ZONEID_DISCARD, "discard resolves");
-    CHECK_EQ(rb_zone_id_from_str("waitroom"), RB_ZONEID_WAITROOM, "waitroom resolves");
-    CHECK(rb_zone_equivalent(rb_zone_id_from_str("discard"), rb_zone_id_from_str("waitroom")),
+    CHECK_EQ(rb_core_zone_from_source_str("discard"), RB_CORE_ZONE_DISCARD, "discard resolves");
+    CHECK_EQ(rb_core_zone_from_source_str("waitroom"), RB_CORE_ZONE_WAITROOM, "waitroom resolves");
+    CHECK(rb_core_zone_equivalent(rb_core_zone_from_source_str("discard"), rb_core_zone_from_source_str("waitroom")),
           "discard and waitroom are equivalent");
-    CHECK(rb_zone_equivalent(rb_zone_id_from_str("energy"), rb_zone_id_from_str("energy_zone")),
+    CHECK(rb_core_zone_equivalent(rb_core_zone_from_source_str("energy"), rb_core_zone_from_source_str("energy_zone")),
           "energy and energy_zone are equivalent");
 }
 
 static void unknown_zones_are_contained(void)
 {
-    CHECK_EQ(rb_zone_id_from_str("unknown combined zone"), RB_ZONEID_UNKNOWN,
+    CHECK_EQ(rb_core_zone_from_source_str("unknown combined zone"), RB_CORE_ZONE_UNKNOWN,
              "unknown combined zone resolves to unknown");
-    CHECK_EQ(rb_zone_id_from_str(""), RB_ZONEID_UNKNOWN,
+    CHECK_EQ(rb_core_zone_from_source_str(""), RB_CORE_ZONE_UNKNOWN,
              "empty zone resolves to unknown");
 }
 

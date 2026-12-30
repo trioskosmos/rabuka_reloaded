@@ -44,13 +44,6 @@ C_COMPAT_ALIASES = {
     "rb_select_target_kind_from_str": [
         ("heart_color", "RB_STK_HEART_COLOR"),
     ],
-    # C-only legacy spellings absent from Rust ZoneId::from_str.
-    "rb_zone_id_from_str": [
-        ("ステージ", "RB_ZONEID_STAGE"),
-        ("success_live_card_zone", "RB_ZONEID_SUCCESS_LIVE_ZONE"),
-        ("under", "RB_ZONEID_UNDER_MEMBER"),
-        ("resolution_zone", "RB_ZONEID_RESOLUTION"),
-    ],
 }
 
 # C-only legacy stage-area spellings kept out of the Rust wire vocabulary.
@@ -197,15 +190,11 @@ def build_families():
             op_pairs.append((m.group(2), m.group(3)))
     add("rb_operator_from_str", "Operator", "RB_OP_", op_pairs, "-1")
 
-    # ZoneId (core/types.rs) drives ALL THREE C zone vocabularies.
+    # ZoneId (core/types.rs) drives the ONE C zone vocabulary.
     zone_impl = extract_block(types, r"pub enum ZoneId \{.*?\n\}\s*\nimpl ZoneId \{.*?pub fn to_str\(&self\).*?\n    \}")
     zone_pairs = parse_from_str_arms(extract_block(
         zone_impl, r"pub fn from_str\(s: &str\).*?\n    \}"))
     add("rb_core_zone_from_str", "ZoneId", "RB_CORE_ZONE_", zone_pairs, "-1")
-    add("rb_ability_zone_from_str", "ZoneId", "RB_ABILITY_ZONE_", zone_pairs,
-        "RB_ABILITY_ZONE_UNKNOWN")
-    add("rb_zone_id_from_str", "ZoneId", "RB_ZONEID_", zone_pairs,
-        "RB_ZONEID_UNKNOWN", ret="RbZoneId")
 
     # Stage-area index decoders derive from ONE Rust-owned table,
     # core/types.rs::STAGE_AREA_WIRE, shared by Rust's stage_position_index and
@@ -229,13 +218,13 @@ def build_families():
     stage_area_compat_entries = sorted(stage_area_compat.items())
     stage_side_entries = sorted(stage_side.items())
 
-    # Canonical ZoneId::to_str arms drive rb_zone_id_as_str.
+    # Canonical ZoneId::to_str arms drive rb_core_zone_to_str.
     to_str_block = extract_block(zone_impl, r"pub fn to_str\(&self\).*?\n    \}")
     zone_as_str = re.findall(
         r'ZoneId::([A-Za-z_][A-Za-z0-9_]*)\s*=>\s*"([^"]+)"', to_str_block)
     canonical = []
     for variant, wire in zone_as_str:
-        sym = "RB_ZONEID_" + upper_snake(variant)
+        sym = "RB_CORE_ZONE_" + upper_snake(variant)
         if sym not in c_symbols:
             continue
         canonical.append((sym, wire))
@@ -306,12 +295,12 @@ def emit(families, canonical, stage_area_entries, stage_area_compat_entries, sta
         w("    return (int)rb_wire_lookup(s, rb_wire_%s, %d, -1);" % (fn[3:], len(entries)))
         w("}")
         w("")
-    w("/* rb_zone_id_as_str: %d canonical ZoneId::to_str names */" % len(canonical))
-    w("const char *rb_zone_id_as_str(RbZoneId z) {")
+    w("/* rb_core_zone_to_str: %d canonical ZoneId::to_str names */" % len(canonical))
+    w("const char *rb_core_zone_to_str(int z) {")
     w("    switch (z) {")
     for sym, wire in canonical:
         w('    case %s: return "%s";' % (sym, wire))
-    w('    default: return "unknown";')
+    w('    default: return NULL;')
     w("    }")
     w("}")
     w("")

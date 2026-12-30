@@ -393,7 +393,7 @@ void rb_rules_execute_perform_yell(GameState *g, int actor, const AbilityEffect 
     if (cards_to_reveal > 0 && g->p[pl].deck.n == 0 && g->p[pl].discard.n > 0)
         r_refresh_deck_collect(g, pl, refreshed, &n_refreshed, RB_MAX_ZONE);
     for (int i = 0; i < n_refreshed; i++)
-        rb_record_card_movement(g, refreshed[i], RB_ZONEID_WAITROOM, RB_ZONEID_DECK, pl, 0);
+        rb_record_card_movement(g, refreshed[i], RB_CORE_ZONE_WAITROOM, RB_CORE_ZONE_DECK, pl, 0);
 
     int total_hearts[8];
     memset(total_hearts, 0, sizeof(total_hearts));
@@ -411,8 +411,8 @@ void rb_rules_execute_perform_yell(GameState *g, int actor, const AbilityEffect 
             int before = n_refreshed;
             r_refresh_deck_collect(g, pl, refreshed, &n_refreshed, RB_MAX_ZONE);
             for (int k = before; k < n_refreshed; k++)
-                rb_record_card_movement(g, refreshed[k], RB_ZONEID_WAITROOM,
-                                        RB_ZONEID_DECK, pl, 0);
+                rb_record_card_movement(g, refreshed[k], RB_CORE_ZONE_WAITROOM,
+                                        RB_CORE_ZONE_DECK, pl, 0);
         }
         rb_draw(g, pl);
     }

@@ -334,29 +334,16 @@ int rb_effect_data_clone(const RbEffectData *source, RbEffectData *out);
 void rb_effect_data_free(RbEffectData *d);
 const char *rb_phase_display(RbPhase phase);
 
-/* ── types.rs: ZoneId::equivalent / matches_source ──
-     Zone aliasing for rule-purpose equivalence and zone-change condition matching. */
-int rb_zone_equivalent(RbZoneId a, RbZoneId b);
-int rb_zone_matches_source(RbZoneId zone, const char *source);
-
-/* ── types.rs: ZoneId::as_str ──
-     Converts a ZoneId enum to its wire string. Returns NULL for Unknown. */
-const char *rb_zone_id_as_str(RbZoneId z);
-/* ── types.rs: ZoneId::from_str ──
-     Parse a wire string (incl. "ステージ" alias) into a ZoneId. */
-RbZoneId rb_zone_id_from_str(const char *s);
+/* ── types.rs: ZoneId::matches_source ──
+     Semantic aliasing for zone-change condition matching. Equivalence and the
+     generated ZoneId::from_str / to_str tables are declared in rabuka.h. */
+int rb_zone_matches_source(RbCoreZone zone, const char *source);
 
 /* ── modifiers.rs: record_card_appearance source conversion ──
-     RbZoneId -> the movement-side RbZone used by rb_record_card_appearance,
+     RbCoreZone -> the movement-side RbZone used by rb_record_card_appearance,
      the inverse of the table rb_get_card_appearance_source is read through.
      Returns -1 for a zone RbZone cannot name (Rust's empty source string). */
-int rb_zone_id_to_movement_zone(RbZoneId zid);
-
-/* ── types.rs: ZoneId::from_ability_zone / to_ability_zone ──
-     Convert between ability::enums::Zone and core::types::ZoneId.
-     to_ability_zone returns 0 on success, -1 if no mapping exists (Option::None). */
-RbZoneId rb_zone_id_from_ability_zone(RbAbilityZone ability_zone);
-int rb_zone_id_to_ability_zone(RbZoneId z, RbAbilityZone *out_ability_zone);
+int rb_zone_id_to_movement_zone(RbCoreZone zid);
 
 /* ── card.rs: Card::get (score accessor) ──
      Mirrors Card::get_score — returns the printed score for a card. */
@@ -754,7 +741,7 @@ uint32_t rb_count_u32(size_t v);
 uint32_t rb_id_u32(int16_t v);
 float rb_f32_count(double v);
 int rb_phase_is_live_phase(int phase);
-int     rb_zone_matches_dest(RbZoneId zone, const char *dest);
+int     rb_zone_matches_dest(RbCoreZone zone, const char *dest);
 
 /* Card::has_draw_icon (card.rs:4358), consumed by check_card_property
  * (util.rs:1654-1673). Its three siblings are declared nearby; this one was

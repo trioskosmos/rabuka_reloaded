@@ -1229,7 +1229,7 @@ int rb_get_zone_card_count(const GameState *g, int pl, const char *zone) {
         for (int i = 0; i < RB_STAGE_SIZE; i++) if (P->stage[i] != RB_EMPTY_SLOT) n++;
         return n;
     }
-    if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER) || rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER)) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER)) {
         int n = 0;
         for (int s = 0; s < RB_STAGE_SIZE; s++) n += P->under_cards[s].n;
         return n;
@@ -1245,7 +1245,7 @@ int rb_count_in_zone(const GameState *g, int pl, const char *zone) {
         for (int i = 0; i < RB_STAGE_SIZE; i++) if (P->stage[i] != RB_EMPTY_SLOT) n++;
         return n;
     }
-    if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER) || rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER)) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER)) {
         int n = 0;
         for (int s = 0; s < RB_STAGE_SIZE; s++) n += P->under_cards[s].n;
         return n;
@@ -1326,7 +1326,7 @@ int rb_remove_card_from_zone(GameState *g, int pl, int card_id, const char *zone
             if (P->stage[i] == card_id) { P->stage[i] = RB_EMPTY_SLOT; P->stage_wait[i] = 0; return 1; }
         return 0;
     }
-    if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER) || rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER)) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER)) {
         for (int s = 0; s < RB_STAGE_SIZE; s++) {
             RbBag *u = &P->under_cards[s];
             for (int i = 0; i < u->n; i++)
@@ -1522,7 +1522,7 @@ int rb_place_card_in_zone(GameState *g, int pl, int card_id, const char *zone,
      * Rust's fallback prefers an OCCUPIED slot, center then left then right, and
      * sends the card to the WAITROOM when the stage is entirely empty --
      * it returns true in every one of those cases. */
-    if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER) || rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER)) {
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER)) {
         /* util.rs:2426-2437: `vacated_stage_area` is Option<usize>, so Rust
          * only consults it when it is Some. vacated_area < 0 is the C's None. */
         int target_idx = -1;

@@ -780,7 +780,7 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
                     !strcmp(key, "target") || !strcmp(key, "zone"))) {
             char *s = rd_string_val(r, tag);
             if (s && (strcmp(key, "target") != 0) &&
-                s && rb_zone_from_source_str(s) == RB_ZONEID_UNKNOWN) {
+                s && rb_zone_from_source_str(s) == RB_CORE_ZONE_UNKNOWN) {
                 rb_note_decode_fallback(r->ability, key, s);
             }
             if (!strcmp(key, "source") || !strcmp(key, "zone")) {
@@ -2943,16 +2943,16 @@ void populate_from_json(void *effect, const void *json_val) {
    The vocabulary is the game's areas: stage 4.4, member areas 4.5, live card
    zone 4.6, energy zone 4.7, main deck 4.8, energy deck 4.9, success live
    zone 4.10, hand 4.11, waitroom 4.12, exclusion zone 4.13, resolution 4.14.
-   A name mapping to RB_ZONEID_UNKNOWN is Rust's ZoneId::Unknown fallback, not
+   A name mapping to RB_CORE_ZONE_UNKNOWN is Rust's ZoneId::Unknown fallback, not
    a rule. */
-/* Zone::to_str — convert RbZoneId to its wire string. */
+/* Zone::to_str — convert RbCoreZone to its wire string. */
 const char *rb_zone_to_str(int z) {
-    return rb_zone_id_as_str((RbZoneId)z);
+    return rb_core_zone_to_str((RbCoreZone)z);
 }
 
-/* Zone::from_source_str — always-succeed conversion. Unknown → RB_ZONEID_UNKNOWN. */
+/* Zone::from_source_str — always-succeed conversion. Unknown → RB_CORE_ZONE_UNKNOWN. */
 int rb_zone_from_source_str(const char *s) {
-    return rb_zone_id_from_str(s);
+    return rb_core_zone_from_source_str(s);
 }
 
 /* Type enums moved to enums.c. */

@@ -282,15 +282,15 @@ static void test_zone_japanese_stage_spelling(TestGame *tg)
     (void)tg;
     const char *jp_stage =
         "\xE3\x82\xB9\xE3\x83\x86\xE3\x83\xBC\xE3\x82\xB8"; /* U+30B9... U+30B8 */
-    CHECK(rb_zone_id_from_str(jp_stage) == RB_ZONEID_STAGE,
-          "rb_zone_id_from_str(the Japanese spelling of \"stage\") == "
-          "RB_ZONEID_STAGE (Rust types.rs:757 accepts the same spelling)");
+    CHECK(rb_core_zone_from_source_str(jp_stage) == RB_CORE_ZONE_STAGE,
+          "rb_core_zone_from_source_str(the Japanese spelling of \"stage\") == "
+          "RB_CORE_ZONE_STAGE (Rust types.rs:757 accepts the same spelling)");
 }
 
-/* Round-trip: every name rb_zone_id_from_str accepts must resolve, and each
+/* Round-trip: every name rb_core_zone_from_source_str accepts must resolve, and each
  * must round-trip through as_str.
  *
- * CORRECTED 2026-12-20: this used to pin RB_ZONEID_ENERGY_ZONE as UNREACHABLE,
+ * CORRECTED 2026-12-20: this used to pin RB_CORE_ZONE_ENERGY_ZONE as UNREACHABLE,
  * on the claim that Rust has ONE Energy variant ("energy" | "energy_zone",
  * types.rs:765). Current Rust has two arms -- "energy" => Energy and
  * "energy_zone" => EnergyZone (core/types.rs:868-869) -- and comments that the
@@ -308,29 +308,26 @@ static void test_zone_name_roundtrip(TestGame *tg)
         "exclusion_zone"
     };
     for (unsigned i = 0; i < sizeof names / sizeof names[0]; i++) {
-        RbZoneId z = rb_zone_id_from_str(names[i]);
-        CHECK(z != RB_ZONEID_UNKNOWN, "rb_zone_id_from_str(\"%s\") resolves", names[i]);
-        CHECK(rb_zone_id_as_str(z) != NULL,
-              "rb_zone_id_as_str(\"%s\") returns a string", names[i]);
+        RbCoreZone z = rb_core_zone_from_source_str(names[i]);
+        CHECK(z != RB_CORE_ZONE_UNKNOWN, "rb_core_zone_from_source_str(\"%s\") resolves", names[i]);
+        CHECK(rb_core_zone_to_str(z) != NULL,
+              "rb_core_zone_to_str(\"%s\") returns a string", names[i]);
     }
-    CHECK(rb_zone_id_from_str("energy_zone") == RB_ZONEID_ENERGY_ZONE,
+    CHECK(rb_core_zone_from_source_str("energy_zone") == RB_CORE_ZONE_ENERGY_ZONE,
           "\"energy_zone\" maps to ZoneId::EnergyZone (core/types.rs:869)");
-    CHECK(rb_zone_id_from_str("energy") == RB_ZONEID_ENERGY,
+    CHECK(rb_core_zone_from_source_str("energy") == RB_CORE_ZONE_ENERGY,
           "\"energy\" maps to the distinct ZoneId::Energy (core/types.rs:868)");
-    CHECK(!strcmp(rb_zone_id_as_str(rb_zone_id_from_str("energy_zone")), "energy_zone"),
+    CHECK(!strcmp(rb_core_zone_to_str(rb_core_zone_from_source_str("energy_zone")), "energy_zone"),
           "the round trip energy_zone -> EnergyZone -> \"energy_zone\" holds");
-    /* rb_zone_equivalent (data.c:877) knows discard<->waitroom and
-     * energy<->energy_zone but NOT success_zone<->success_live_zone, while
-     * rb_zone_id_to_ability_zone (data.c:805) DOES conflate those two. Both
-     * functions live in this file; assert the asymmetry explicitly so a future
-     * edit to one does not silently contradict the other. */
-    CHECK(rb_zone_equivalent(RB_ZONEID_DISCARD, RB_ZONEID_WAITROOM) == 1,
-          "rb_zone_equivalent: discard == waitroom");
-    CHECK(rb_zone_equivalent(RB_ZONEID_SUCCESS_ZONE, RB_ZONEID_SUCCESS_LIVE_ZONE) == 0,
-          "KNOWN ASYMMETRY (pinned): rb_zone_equivalent says success_zone != "
-          "success_live_zone while rb_zone_id_to_ability_zone maps the former "
-          "onto the latter (data.c:810) -- Rust keeps them distinct "
-          "(enums.rs:55 vs :57)");
+    /* rb_core_zone_equivalent (ability/enums.c), mirroring
+     * ZoneId::equivalent (core/types.rs:967), knows discard<->waitroom and
+     * energy<->energy_zone but NOT success_zone<->success_live_zone. Pin the
+     * exact pair set so a widening cannot silently change zone-change gates. */
+    CHECK(rb_core_zone_equivalent(RB_CORE_ZONE_DISCARD, RB_CORE_ZONE_WAITROOM) == 1,
+          "rb_core_zone_equivalent: discard == waitroom");
+    CHECK(rb_core_zone_equivalent(RB_CORE_ZONE_SUCCESS_ZONE, RB_CORE_ZONE_SUCCESS_LIVE_ZONE) == 0,
+          "rb_core_zone_equivalent: success_zone != success_live_zone "
+          "(Rust ZoneId keeps them distinct)");
 }
 
 /* =========================================================================
@@ -1006,7 +1003,7 @@ static void test_appearance_source_recording_is_bounded(TestGame *tg)
      * (stage deployments + re-entries in one turn stay well under it). */
     const int WANT = 100;
     for (int i = 0; i < WANT; i++)
-        rb_record_card_appearance(&tg->state, g_member + i, RB_ZONEID_DISCARD);
+        rb_record_card_appearance(&tg->state, g_member + i, RB_CORE_ZONE_DISCARD);
     CHECK(tg->state.n_card_appearance_source == WANT,
           "%d distinct appearances in one turn are ALL recorded (stored %d)",
           WANT, tg->state.n_card_appearance_source);
@@ -1271,31 +1268,31 @@ static void test_live_score_heart_gate_matches_rust(TestGame *tg)
 static void test_corpus_zone_string_coverage(TestGame *tg)
 {
     (void)tg;
-    static const struct { const char *s; RbZoneId z; int n; } CORPUS[] = {
+    static const struct { const char *s; RbCoreZone z; int n; } CORPUS[] = {
         /* value, ZoneId, corpus occurrence count (all 985 abilities) */
-        { "hand",                    RB_ZONEID_HAND,                    759 },
-        { "discard",                 RB_ZONEID_DISCARD,                 502 },
-        { "stage",                   RB_ZONEID_STAGE,                   455 },
-        { "energy_zone",             RB_ZONEID_ENERGY_ZONE,             185 },
-        { "deck_top",                RB_ZONEID_DECK_TOP,                157 },
-        { "deck",                    RB_ZONEID_DECK,                    144 },
-        { "revealed_cards",          RB_ZONEID_REVEALED_CARDS,           92 },
-        { "success_live_card_zone",  RB_ZONEID_SUCCESS_LIVE_ZONE,        81 },
-        { "energy_deck",             RB_ZONEID_ENERGY_DECK,              52 },
-        { "preceding_moved",         RB_ZONEID_PRECEDING_MOVED,         44 },
-        { "under_member",            RB_ZONEID_UNDER_MEMBER,            42 },
-        { "deck_bottom",             RB_ZONEID_DECK_BOTTOM,             38 },
-        { "live_card_zone",          RB_ZONEID_LIVE_CARD_ZONE,          37 },
-        { "success_live_zone",       RB_ZONEID_SUCCESS_LIVE_ZONE,        28 },
-        { "selected_cards",          RB_ZONEID_SELECTED_CARDS,          14 },
-        { "looked_at",               RB_ZONEID_LOOKED_AT,               10 },
-        { "empty_area",              RB_ZONEID_EMPTY_AREA,               9 },
-        { "same_area",               RB_ZONEID_SAME_AREA,                9 },
-        { "those_cards",             RB_ZONEID_THOSE_CARDS,              7 },
-        { "deck_top_or_bottom",      RB_ZONEID_DECK_TOP_OR_BOTTOM,       3 },
-        { "looked_at_remaining",     RB_ZONEID_LOOKED_AT_REMAINING,      2 },
-        { "front",                   RB_ZONEID_FRONT,                    1 },
-        { "recently_moved",          RB_ZONEID_RECENTLY_MOVED,           1 }
+        { "hand",                    RB_CORE_ZONE_HAND,                    759 },
+        { "discard",                 RB_CORE_ZONE_DISCARD,                 502 },
+        { "stage",                   RB_CORE_ZONE_STAGE,                   455 },
+        { "energy_zone",             RB_CORE_ZONE_ENERGY_ZONE,             185 },
+        { "deck_top",                RB_CORE_ZONE_DECK_TOP,                157 },
+        { "deck",                    RB_CORE_ZONE_DECK,                    144 },
+        { "revealed_cards",          RB_CORE_ZONE_REVEALED_CARDS,           92 },
+        { "success_live_card_zone",  RB_CORE_ZONE_SUCCESS_LIVE_ZONE,        81 },
+        { "energy_deck",             RB_CORE_ZONE_ENERGY_DECK,              52 },
+        { "preceding_moved",         RB_CORE_ZONE_PRECEDING_MOVED,         44 },
+        { "under_member",            RB_CORE_ZONE_UNDER_MEMBER,            42 },
+        { "deck_bottom",             RB_CORE_ZONE_DECK_BOTTOM,             38 },
+        { "live_card_zone",          RB_CORE_ZONE_LIVE_CARD_ZONE,          37 },
+        { "success_live_zone",       RB_CORE_ZONE_SUCCESS_LIVE_ZONE,        28 },
+        { "selected_cards",          RB_CORE_ZONE_SELECTED_CARDS,          14 },
+        { "looked_at",               RB_CORE_ZONE_LOOKED_AT,               10 },
+        { "empty_area",              RB_CORE_ZONE_EMPTY_AREA,               9 },
+        { "same_area",               RB_CORE_ZONE_SAME_AREA,                9 },
+        { "those_cards",             RB_CORE_ZONE_THOSE_CARDS,              7 },
+        { "deck_top_or_bottom",      RB_CORE_ZONE_DECK_TOP_OR_BOTTOM,       3 },
+        { "looked_at_remaining",     RB_CORE_ZONE_LOOKED_AT_REMAINING,      2 },
+        { "front",                   RB_CORE_ZONE_FRONT,                    1 },
+        { "recently_moved",          RB_CORE_ZONE_RECENTLY_MOVED,           1 }
     };
     /* The one Japanese spelling in the corpus (1 occurrence, a `location` field).
        Rust's ZoneId::from_str accepts it (types.rs:767 `"stage" | "\xE3\x82\xB9\xE3\x83\x86\xE3\x83\xBC\xE3\x82\xB8"`, i.e.
@@ -1305,36 +1302,36 @@ static void test_corpus_zone_string_coverage(TestGame *tg)
 
     int total = 0;
     for (unsigned i = 0; i < sizeof CORPUS / sizeof CORPUS[0]; i++) {
-        RbZoneId got = rb_zone_id_from_str(CORPUS[i].s);
+        RbCoreZone got = rb_core_zone_from_source_str(CORPUS[i].s);
         CHECK(got == CORPUS[i].z,
               "corpus zone string \"%s\" (x%d) -> %s, matching Rust "
               "(ability/enums.rs:89-122 / types.rs:765-796)",
-              CORPUS[i].s, CORPUS[i].n, rb_zone_id_as_str(CORPUS[i].z));
+              CORPUS[i].s, CORPUS[i].n, rb_core_zone_to_str(CORPUS[i].z));
         total += CORPUS[i].n;
     }
-    CHECK(rb_zone_id_from_str(jp) == RB_ZONEID_STAGE,
+    CHECK(rb_core_zone_from_source_str(jp) == RB_CORE_ZONE_STAGE,
           "the one Japanese corpus zone string -> Stage (types.rs:767)");
     total += 1;
     CHECK(total == 2673,
           "the tally adds up: 2674 zone-valued occurrences minus the single "
           "non-zone value \"activating_card\" (got %d)", total);
     /* And the one value that is NOT a zone must NOT resolve to a zone. */
-    CHECK(rb_zone_id_from_str("activating_card") == RB_ZONEID_UNKNOWN,
+    CHECK(rb_core_zone_from_source_str("activating_card") == RB_CORE_ZONE_UNKNOWN,
           "\"activating_card\" (1 occurrence, a `location` field that names a "
           "card role, not a zone) resolves to Unknown -- Rust's `_` arm");
     /* No other corpus zone string may silently fall through: these are the ones
        Rust DOES accept that the corpus never uses, asserted so the table cannot
        lose a row without a verdict moving. */
-    CHECK(rb_zone_id_from_str("under") == RB_ZONEID_UNDER_MEMBER,
+    CHECK(rb_core_zone_from_source_str("under") == RB_CORE_ZONE_UNDER_MEMBER,
           "\"under\" -> UnderMember (types.rs:782 alias arm)");
-    CHECK(rb_zone_id_from_str("resolution_zone") == RB_ZONEID_RESOLUTION,
+    CHECK(rb_core_zone_from_source_str("resolution_zone") == RB_CORE_ZONE_RESOLUTION,
           "\"resolution_zone\" -> Resolution (types.rs:792 alias arm)");
-    CHECK(rb_zone_id_from_str("waitroom") == RB_ZONEID_WAITROOM,
+    CHECK(rb_core_zone_from_source_str("waitroom") == RB_CORE_ZONE_WAITROOM,
           "\"waitroom\" -> Waitroom (its own variant, not folded onto Discard)");
 }
 
 /* GREEN. `rb_zone_of_str` (src/engine.c:145, NOT this audit's file) narrows the
-   29-variant RbZoneId to the 8-value RbZone, and two spellings have no RbZone
+   29-variant RbCoreZone to the 8-value RbZone, and two spellings have no RbZone
    partner. Pinned here because the CORPUS USES BOTH: `energy_deck` x52 and
    `deck_bottom` x38. The refusal is CORRECT -- Rust has separate Energy/EnergyDeck
    and Deck/DeckTop/DeckBottom variants (enums.rs:49-55, :108-112) and
@@ -1386,7 +1383,7 @@ int main(void)
         { "zone_japanese_stage_spelling", test_zone_japanese_stage_spelling, 0,
           "the one Japanese zone spelling in the corpus resolves" },
         { "zone_name_roundtrip",        test_zone_name_roundtrip,        0,
-          "rb_zone_id_from_str/as_str agree on every accepted name" },
+          "rb_core_zone_from_source_str/as_str agree on every accepted name" },
         { "place_discard",              test_place_discard,              0,
           "discard destination conserves the census" },
         { "place_hand",                 test_place_hand,                 0,

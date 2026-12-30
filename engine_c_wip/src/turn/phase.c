@@ -814,8 +814,8 @@ static int evict_non_live_from_live_slot(GameState *g, int seat) {
             int c = bag_remove_at_local(&P->live, i);
             if (rb_card_is_energy(c)) bag_push_local(&P->energy_deck, c);
             else                       bag_push_local(&P->discard, c);
-            rb_record_card_movement(g, c, RB_ZONEID_LIVE_CARD_ZONE,
-                                    rb_card_is_energy(c) ? RB_ZONEID_ENERGY_DECK : RB_ZONEID_WAITROOM,
+            rb_record_card_movement(g, c, RB_CORE_ZONE_LIVE_CARD_ZONE,
+                                    rb_card_is_energy(c) ? RB_CORE_ZONE_ENERGY_DECK : RB_CORE_ZONE_WAITROOM,
                                     seat, 0);
             evicted = 1;
         }
@@ -1451,7 +1451,7 @@ int rb_discard_play_time_alt_cost(GameState *g, int pl, int played_card_id) {
     /* phases.rs:2717-2726 — each discarded card records a Hand -> Waitroom
        movement event with no cause card (effect_only false). */
     for (int i = 0; i < n_removed; i++)
-        rb_record_card_movement(g, removed[i], RB_ZONEID_HAND, RB_ZONEID_WAITROOM,
+        rb_record_card_movement(g, removed[i], RB_CORE_ZONE_HAND, RB_CORE_ZONE_WAITROOM,
                                 pl, 0);
     return 1;
 }

@@ -1063,39 +1063,39 @@ int rb_get_card_appearance_source(const GameState *g, int card_id, RbZone *out) 
     return 0;
 }
 
-/* RbZone (the movement-side enum) -> RbZoneId (the compact wire enum), so a
+/* RbZone (the movement-side enum) -> RbCoreZone (the compact wire enum), so a
    recorded debut zone can be fed to the same source-string resolver the rest
    of the engine uses. */
-static RbZoneId appearance_source_zone_id(RbZone z) {
+static RbCoreZone appearance_source_zone_id(RbZone z) {
     switch (z) {
-        case RB_ZONE_HAND:       return RB_ZONEID_HAND;
-        case RB_ZONE_DECK:       return RB_ZONEID_DECK;
-        case RB_ZONE_STAGE:      return RB_ZONEID_STAGE;
-        case RB_ZONE_DISCARD:    return RB_ZONEID_DISCARD;
-        case RB_ZONE_ENERGY:     return RB_ZONEID_ENERGY;
-        case RB_ZONE_LIVE:       return RB_ZONEID_LIVE_CARD_ZONE;
-        case RB_ZONE_SUCCESS:    return RB_ZONEID_SUCCESS_LIVE_ZONE;
-        case RB_ZONE_RESOLUTION: return RB_ZONEID_RESOLUTION;
+        case RB_ZONE_HAND:       return RB_CORE_ZONE_HAND;
+        case RB_ZONE_DECK:       return RB_CORE_ZONE_DECK;
+        case RB_ZONE_STAGE:      return RB_CORE_ZONE_STAGE;
+        case RB_ZONE_DISCARD:    return RB_CORE_ZONE_DISCARD;
+        case RB_ZONE_ENERGY:     return RB_CORE_ZONE_ENERGY;
+        case RB_ZONE_LIVE:       return RB_CORE_ZONE_LIVE_CARD_ZONE;
+        case RB_ZONE_SUCCESS:    return RB_CORE_ZONE_SUCCESS_LIVE_ZONE;
+        case RB_ZONE_RESOLUTION: return RB_CORE_ZONE_RESOLUTION;
     }
-    return RB_ZONEID_UNKNOWN;
+    return RB_CORE_ZONE_UNKNOWN;
 }
 
-/* RbZoneId -> RbZone (inverse of appearance_source_zone_id). Zone ids with no
+/* RbCoreZone -> RbZone (inverse of appearance_source_zone_id). Zone ids with no
    RbZone counterpart return -1 = Rust's empty "no source" string; folding
    lossy zones (energy_deck, deck_top/bottom, success_zone) would misplace
    debut-source comparisons. */
-int rb_zone_id_to_movement_zone(RbZoneId zid) {
+int rb_zone_id_to_movement_zone(RbCoreZone zid) {
     switch (zid) {
-        case RB_ZONEID_HAND:             return RB_ZONE_HAND;
-        case RB_ZONEID_DECK:             return RB_ZONE_DECK;
-        case RB_ZONEID_STAGE:            return RB_ZONE_STAGE;
-        case RB_ZONEID_DISCARD:
-        case RB_ZONEID_WAITROOM:         return RB_ZONE_DISCARD;
-        case RB_ZONEID_ENERGY:
-        case RB_ZONEID_ENERGY_ZONE:      return RB_ZONE_ENERGY;
-        case RB_ZONEID_LIVE_CARD_ZONE:   return RB_ZONE_LIVE;
-        case RB_ZONEID_SUCCESS_LIVE_ZONE: return RB_ZONE_SUCCESS;
-        case RB_ZONEID_RESOLUTION:       return RB_ZONE_RESOLUTION;
+        case RB_CORE_ZONE_HAND:             return RB_ZONE_HAND;
+        case RB_CORE_ZONE_DECK:             return RB_ZONE_DECK;
+        case RB_CORE_ZONE_STAGE:            return RB_ZONE_STAGE;
+        case RB_CORE_ZONE_DISCARD:
+        case RB_CORE_ZONE_WAITROOM:         return RB_ZONE_DISCARD;
+        case RB_CORE_ZONE_ENERGY:
+        case RB_CORE_ZONE_ENERGY_ZONE:      return RB_ZONE_ENERGY;
+        case RB_CORE_ZONE_LIVE_CARD_ZONE:   return RB_ZONE_LIVE;
+        case RB_CORE_ZONE_SUCCESS_LIVE_ZONE: return RB_ZONE_SUCCESS;
+        case RB_CORE_ZONE_RESOLUTION:       return RB_ZONE_RESOLUTION;
         /* Every zone id below names a bag or a selector that RbZone does not
            have a partner for. See the note above; -1 is the honest failure and
            makes rb_record_card_appearance record no source at all. */
@@ -1119,7 +1119,7 @@ int rb_appearance_source_matches(const GameState *g, int card_id, const char *ex
        A member played from the hand ALSO appears -- the hand placements
        record "hand" explicitly -- so it must not satisfy 「手札以外から登場」.
        This used to fall into rb_zone_matches_source as the pseudo-zone
-       "non_hand", which rb_zone_id_from_str cannot name (UNKNOWN), so the
+       "non_hand", which rb_core_zone_from_source_str cannot name (UNKNOWN), so the
        gate only ever matched a card whose source was literally unknown. */
     if (!strcmp(expected_source, "non_hand")) {
         if (!rb_has_card_appeared_this_turn((GameState *)g, card_id)) return 0;
@@ -1240,9 +1240,9 @@ int rb_batch_has_effect_energy_placement(const GameState *g) {
     for (int i = 0; i < g->n_batch_movements; i++) {
         const RbBatchMovement *m = &g->batch_movements[i];
         if (!m->effect_only) continue;
-        if (m->dest_zone == RB_ZONEID_ENERGY ||
-            m->dest_zone == RB_ZONEID_ENERGY_ZONE ||
-            m->dest_zone == RB_ZONEID_UNDER_MEMBER)
+        if (m->dest_zone == RB_CORE_ZONE_ENERGY ||
+            m->dest_zone == RB_CORE_ZONE_ENERGY_ZONE ||
+            m->dest_zone == RB_CORE_ZONE_UNDER_MEMBER)
             return 1;
     }
     return 0;
@@ -1285,7 +1285,7 @@ void rb_record_card_movement(GameState *g, int card_id, int from_zone, int to_zo
        observe the old garbage. */
     event.cause_card_id = g->activating_card;
     event.effect_only = target;
-    if (rb_debug_enabled("RB_MOVE_DEBUG") && from_zone == RB_ZONEID_STAGE && to_zone == RB_ZONEID_STAGE) {
+    if (rb_debug_enabled("RB_MOVE_DEBUG") && from_zone == RB_CORE_ZONE_STAGE && to_zone == RB_CORE_ZONE_STAGE) {
         int cur = rb_queue_current_entry(g);
         int cur_cid = (cur >= 0 && cur < g->queue.n_entries) ? g->queue.entries[cur].card_id : -2;
         fprintf(stderr, "[MOVE_REC] cid=%d act=%d cur=%d entry_cid=%d eff=%d res_host=%d res_act=%d actor=%d\n",
@@ -1330,7 +1330,7 @@ void rb_record_card_movement(GameState *g, int card_id, int from_zone, int to_zo
        hook (game_state_abilities.c:1592-1593, abilities.rs:1054-1063, owner ==
        causer_player returns silently), so calling it unconditionally is
        behaviourally identical. */
-    if (from_zone == RB_ZONEID_STAGE && to_zone == RB_ZONEID_STAGE) {
+    if (from_zone == RB_CORE_ZONE_STAGE && to_zone == RB_CORE_ZONE_STAGE) {
         g->position_change_occurred_this_turn = 1;
         /* modifiers.rs:1956 — `self.turn_area_movements.push(event.clone())`,
            the turn-level AREA-ONLY ordered log, immediately before the
@@ -1931,9 +1931,9 @@ void rb_record_stage_position_swap(GameState *g, int source_id, int source_index
 
     /* 2. + 3. the movement events (modifiers.rs:1839-1856). Both are
        stage -> stage with effect_only = true (modifiers.rs:1845 / :1853). */
-    mods_push_movement_event(g, source_id, RB_ZONEID_STAGE, RB_ZONEID_STAGE, 1);
+    mods_push_movement_event(g, source_id, RB_CORE_ZONE_STAGE, RB_CORE_ZONE_STAGE, 1);
     if (target_id >= 0)
-        mods_push_movement_event(g, target_id, RB_ZONEID_STAGE, RB_ZONEID_STAGE, 1);
+        mods_push_movement_event(g, target_id, RB_CORE_ZONE_STAGE, RB_CORE_ZONE_STAGE, 1);
 }
 
 /* -- count_as_multiple_weight -- E10
