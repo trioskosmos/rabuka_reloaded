@@ -133,6 +133,20 @@ typedef enum {
     RB_OP_EQ        /* "=" (wire alias "==") */
 } RbOperator;
 
+/* Canonical comparison relations from the ONE Rust operator evaluator
+   (ability/util/utility.rs::compare_with_operator). Distinct from RbOperator:
+   Rust's Operator enum (core/card/condition.rs:267) has 5 typed effect-field
+   variants, while compare_with_operator also knows "!=", "exact" and "any".
+   rb_compare_op_from_str is generated in rb_wire_schema_gen.h. */
+typedef enum {
+    RB_CMP_GE = 0,
+    RB_CMP_GT,
+    RB_CMP_LTE,
+    RB_CMP_LT,
+    RB_CMP_EQ,
+    RB_CMP_NE
+} RbCompareOp;
+
 /* ZoneId (core/types.rs:837): the single zone vocabulary, in exact Rust
    discriminant order. Rust has one ZoneId enum (no separate ability-zone enum),
    so C mirrors it with this one RbCoreZone enum and one generated
@@ -1052,6 +1066,12 @@ typedef enum {
 /* RbOperator helpers (condition.rs:267-302). */
 int rb_operator_from_str(const char *s);
 const char *rb_operator_to_str(int op);
+
+/* Canonical comparison vocabulary + single comparison core (mirrors
+   ability/util/utility.rs::compare_with_operator). rb_compare_op returns 1/0
+   for a known relation, -1 for an unknown operator kind. */
+int rb_compare_op_from_str(const char *s);
+int rb_compare_op(int kind, int actual, int expected);
 
 /* ZoneId helpers (core/types.rs:851-953). from_str is strict (returns -1 for
    None, incl. "unknown"); from_source_str maps misses to RB_CORE_ZONE_UNKNOWN. */

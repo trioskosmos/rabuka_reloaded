@@ -428,18 +428,9 @@ int comparison_target_count(const RbCondCtx *ctx, const Condition *c,
 int cond_ref_compare(int actual, const char *op, int expected) {
     uint8_t a = (uint8_t)(actual < 0 ? 0 : actual > 255 ? 255 : actual);
     uint8_t e = (uint8_t)(expected < 0 ? 0 : expected > 255 ? 255 : expected);
-    switch (rb_cond_op_kind(op)) {
-        case RB_COP_DEFAULT:
-        case RB_COP_GE:
-        case RB_COP_ANY:    return a >= e;
-        case RB_COP_GT:     return a >  e;
-        case RB_COP_LTE:    return a <= e;
-        case RB_COP_LT:     return a <  e;
-        case RB_COP_EQ:
-        case RB_COP_EXACT:  return a == e;
-        case RB_COP_NE:     return a != e;
-        default:            return 0; /* unknown / condition-only aliases fail closed */
-    }
+    int kind = !op ? RB_CMP_GE : rb_compare_op_from_str(op);
+    int r = rb_compare_op(kind, a, e);
+    return r < 0 ? 0 : r; /* unknown / condition-only aliases fail closed */
 }
 int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
     const struct GameState *g = ctx->g;

@@ -33,22 +33,6 @@ typedef enum {
 int rb_cond_cmp_type(const char *s);
 
 typedef enum {
-    RB_COP_DEFAULT = 0,       /* NULL */
-    RB_COP_GE,                /* ">=" */
-    RB_COP_GT,                /* ">" */
-    RB_COP_LTE,               /* "<=" */
-    RB_COP_LT,                /* "<" */
-    RB_COP_EQ,                /* "=", "==" */
-    RB_COP_EXACT,             /* "exact" */
-    RB_COP_NE,                /* "!=" */
-    RB_COP_EQ_ALIAS,          /* "eq" (condition-only alias) */
-    RB_COP_NE_ALIAS,          /* "ne" (condition-only alias) */
-    RB_COP_ANY,               /* "any" */
-    RB_COP_UNKNOWN,
-} RbCondOpKind;
-int rb_cond_op_kind(const char *op);
-
-typedef enum {
     RB_CPOS_NONE = 0,         /* NULL */
     RB_CPOS_CENTER,
     RB_CPOS_LEFT_SIDE,

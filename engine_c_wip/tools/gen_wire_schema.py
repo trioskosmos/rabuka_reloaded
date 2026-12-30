@@ -26,8 +26,21 @@ REPO = EC.parent
 RUST_ABILITY = REPO / "engine/src/ability/enums.rs"
 RUST_TYPES = REPO / "engine/src/core/types.rs"
 RUST_COND = REPO / "engine/src/core/card/condition.rs"
+RUST_UTIL = REPO / "engine/src/ability/util/utility.rs"
 C_HEADER = EC / "include/rabuka.h"
 OUT = EC / "include/rb_wire_schema_gen.h"
+
+# Rust ability/util/utility.rs::compare_with_operator is the ONE place the
+# engine knows comparison-operator spellings. Its `Some(...)` expressions map
+# 1:1 onto C's canonical comparison relations (RbCompareOp in rabuka.h).
+CMP_EXPR_TO_VARIANT = {
+    "actual >= expected": "GE",
+    "actual > expected": "GT",
+    "actual <= expected": "LTE",
+    "actual < expected": "LT",
+    "actual == expected": "EQ",
+    "actual != expected": "NE",
+}
 
 # C-only legacy spellings kept for stack-built effects and old traces. They are
 # explicitly listed here (not scattered through enums.c) so a Rust change can
@@ -171,6 +184,7 @@ def build_families():
     ability = RUST_ABILITY.read_text(encoding="utf-8")
     types = RUST_TYPES.read_text(encoding="utf-8")
     cond = RUST_COND.read_text(encoding="utf-8")
+    util = RUST_UTIL.read_text(encoding="utf-8")
     c_decls = C_HEADER.read_text(encoding="utf-8")
     c_symbols = set(re.findall(r"\b(RB_[A-Z][A-Z0-9_]*)\b", c_decls))
 
@@ -214,6 +228,27 @@ def build_families():
         if m.group(2):
             op_pairs.append((m.group(2), m.group(3)))
     add("rb_operator_from_str", "Operator", "RB_OP_", op_pairs, "-1")
+
+    # Comparison relations (ability/util/utility.rs::compare_with_operator):
+    # ONE spelling table for all C comparison call sites, replacing the old
+    # hand-written RbCondOpKind strcmp chain and its divergent per-site copies.
+    cmp_body = extract_block(util, r"pub fn compare_with_operator\(.*?\n\}")
+    cmp_pairs = []
+    for line in cmp_body.splitlines():
+        line = re.sub(r"//.*$", "", line)
+        m = re.match(r'\s*((?:"[^"]+"(?:\s*\|\s*"[^"]+")*))\s*=>\s*Some\((actual [!<>=]+ expected)\)', line)
+        if not m:
+            continue
+        expr = m.group(2)
+        if expr not in CMP_EXPR_TO_VARIANT:
+            raise SystemExit("wire schema: new compare_with_operator expression %r" % expr)
+        variant = CMP_EXPR_TO_VARIANT[expr]
+        for lit in re.findall(r'"([^"]+)"', m.group(1)):
+            cmp_pairs.append((lit, variant))
+    add("rb_compare_op_from_str", "CompareOp", "RB_CMP_", cmp_pairs, "-1")
+    if families[-1][3]:
+        raise SystemExit("wire schema: Rust compare_with_operator relation missing in C: %s"
+                         % families[-1][3])
 
     # ZoneId (core/types.rs) drives the ONE C zone vocabulary.
     zone_impl = extract_block(types, r"pub enum ZoneId \{.*?\n\}\s*\nimpl ZoneId \{.*?pub fn to_str\(&self\).*?\n    \}")

@@ -44,6 +44,22 @@ int rb_operator_from_str(const char *s) {
     return (int)rb_wire_lookup(s, rb_wire_operator_from_str, 6, -1);
 }
 
+/* rb_compare_op_from_str: 9 wire names; miss -> -1 */
+static const RbWirePair rb_wire_compare_op_from_str[] = {
+    { "!=", RB_CMP_NE },
+    { "<", RB_CMP_LT },
+    { "<=", RB_CMP_LTE },
+    { "=", RB_CMP_EQ },
+    { "==", RB_CMP_EQ },
+    { ">", RB_CMP_GT },
+    { ">=", RB_CMP_GE },
+    { "any", RB_CMP_GE },
+    { "exact", RB_CMP_EQ },
+};
+int rb_compare_op_from_str(const char *s) {
+    return (int)rb_wire_lookup(s, rb_wire_compare_op_from_str, 9, -1);
+}
+
 /* rb_core_zone_from_str: 37 wire names; miss -> -1 */
 static const RbWirePair rb_wire_core_zone_from_str[] = {
     { "center", RB_CORE_ZONE_STAGE },

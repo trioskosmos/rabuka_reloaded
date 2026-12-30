@@ -277,38 +277,24 @@ static int str_eq_ignoring_ws(const char *a, const char *b) {
 
 /* ── Comparison / threshold ──────────────────────────────────────────── */
 
-/* Mirror util::compare_counts. operator NULL defaults to ">=". */
+/* Mirror util::compare_counts through the ONE Rust-generated comparison
+   vocabulary + core. NULL defaults to ">="; unknown -> MET. */
 int rb_compare_counts(const char *operator, int actual, int expected) {
-    const char *op = operator ? operator : ">=";
-    if (!strcmp(op, ">=")) return actual >= expected;
-    if (!strcmp(op, ">"))  return actual >  expected;
-    if (!strcmp(op, "<=")) return actual <= expected;
-    if (!strcmp(op, "<"))  return actual <  expected;
-    if (!strcmp(op, "==") || !strcmp(op, "="))  return actual == expected;
-    if (!strcmp(op, "!=")) return actual != expected;
-    return 1;
+    int kind = !operator ? RB_CMP_GE : rb_compare_op_from_str(operator);
+    int r = rb_compare_op(kind, actual, expected);
+    return r < 0 ? 1 : r;
 }
 
-/* Mirror util.rs::cost_threshold_met — original_count/operator gate on the
-   card's cost (used by cost-reduction / play-cost auras). */
+/* Mirror util.rs::cost_threshold_met (ability/util/cost.rs:475) —
+   original_count/operator gate on the card's cost. */
 int rb_cost_threshold_met(const Card *card, const AbilityEffect *e) {
     if (!rbe_original_count_has(e)) return 1;
     int threshold = rbe_original_count_int(e);
     int cost = card ? card->cost : 0;
     const char *op = rbe_original_operator_str(e);
-    int met = 1;
-    if (op) {
-        if      (!strcmp(op, ">=")) met = cost >= threshold;
-        else if (!strcmp(op, "<=")) met = cost <= threshold;
-        else if (!strcmp(op, ">"))  met = cost >  threshold;
-        else if (!strcmp(op, "<"))  met = cost <  threshold;
-        else if (!strcmp(op, "==")) met = cost == threshold;
-        else if (!strcmp(op, "!=")) met = cost != threshold;
-        else met = 1;
-    } else {
-        met = (cost == threshold);
-    }
-    return met;
+    if (!op) return cost == threshold; /* (Some(threshold), None) -> equality */
+    int r = rb_compare_op(rb_compare_op_from_str(op), cost, threshold);
+    return r < 0 ? 1 : r;
 }
 
 /* ── Card property predicates ────────────────────────────────────────── */
