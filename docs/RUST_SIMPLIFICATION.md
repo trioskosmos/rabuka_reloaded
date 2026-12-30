@@ -62,6 +62,15 @@ by the full Rust gate, not by weakening tests.
   `resource.rs` read the newest performance snapshot for the player in the
   current turn; C `per_unit.c` / `condition.c` / `misc.c` match. Traces were
   regenerated for this deliberate behaviour fix.
+- **Single operator spelling decoder (`3abde6d6`):** `compare_with_operator`
+  now delegates the five canonical `Operator` relations to
+  `core/card/condition.rs::parse_operator` (its `json_path_test` cfg gate
+  removed), leaving only the three spellings with no `Operator` variant
+  (`"!="`, `"exact"`, `"any"`) in `utility.rs`. C's generated
+  `rb_compare_op_from_str` reads canonical spellings from `parse_operator`
+  plus those three extras. Full Rust gate **6,531 passed / 0 failed**;
+  generated C header byte-identical; full parity unchanged
+  (5,605 PASS / 136 DIVERGED).
 - Full Rust gate: **6,531 passed / 0 failed**.
 
 ### Follow-ups (P4 in master plan)
