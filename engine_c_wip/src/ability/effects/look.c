@@ -2431,10 +2431,10 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
        (resume_eff's extras read as garbage). One prompt is parked at a time. */
     if (g->look_tx.or_answer[0]) {
         /* R4c: the override used to be a file-static AbilityEffect shared by
-           every GameState.  It now lives in the GameState's effect_arena
-           (same as compound.c's sequential step copies), deep-cloned and
-           parked as resume_eff / look_tx.pending_select until rb_game_destroy. */
-        AbilityEffect *ov = rb_effect_arena_clone(g, select_action);
+           every GameState. Only the inline card_type_field changes; its strings
+           and children stay borrowed from the immutable/arena-owned source, so
+           a shallow arena root suffices (no recursive deep clone). */
+        AbilityEffect *ov = rb_effect_arena_borrow(g, select_action);
         if (ov) {
             size_t n = strlen(g->look_tx.or_answer);
             if (n >= sizeof ov->card_type_field) n = sizeof ov->card_type_field - 1;

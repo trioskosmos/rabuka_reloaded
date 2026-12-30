@@ -4624,12 +4624,13 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
         }
     }
     /* After the or_card_types answer, the chosen type is this move's
-       card_type filter (when the node carries none). Apply it on a persistent
-       shallow clone so downstream prompt parking never holds a stack copy. */
+       card_type filter (when the node carries none). Only the inline
+       card_type_field changes, so a shallow arena root keeps the copy
+       persistent without deep-cloning the immutable source tree. */
     if (rbe_or_card_types_str(e) && !e->card_type_field[0]) {
         const char *or_ans = rb_look_or_answer(g);
         if (or_ans && or_ans[0]) {
-            AbilityEffect *ov = rb_effect_arena_clone(g, e);
+            AbilityEffect *ov = rb_effect_arena_borrow(g, e);
             if (ov) {
                 size_t n = strlen(or_ans);
                 if (n >= sizeof ov->card_type_field) n = sizeof ov->card_type_field - 1;
