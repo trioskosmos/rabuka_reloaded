@@ -1249,7 +1249,7 @@ pub(crate) fn execute_gain_ability(
         }
         if !identities.is_empty() {
             gs.prohibition_effects
-                .push(format!("card_identity:{}", identities.join(",")));
+                .push(crate::core::types::Prohibition::card_identity(identities));
         }
     }
 
@@ -1265,8 +1265,9 @@ pub(crate) fn execute_gain_ability(
         if let Some(card_id) = card_id {
             if let Some(identities) = identities {
                 for identity in identities {
-                    gs.prohibition_effects
-                        .push(format!("card_identity:{}:{}", card_id, identity));
+                    gs.prohibition_effects.push(
+                        crate::core::types::Prohibition::card_identity_for_card(card_id, identity),
+                    );
                 }
             }
         }

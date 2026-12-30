@@ -175,7 +175,7 @@ impl GameState {
     }
 
     pub fn is_action_prohibited(&self, action: &str) -> bool {
-        self.prohibition_effects.iter().any(|e| e.contains(action))
+        self.prohibition_effects.iter().any(|e| e.contains_action(action))
     }
 
     /// Append one decision to the observation history ring (obs v2).

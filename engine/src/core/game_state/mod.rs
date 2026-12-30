@@ -213,8 +213,8 @@ pub struct GameState {
     pub turn2_abilities_played: SmallVec<[(CardId, u8); 8]>,
     /// Live-owned hearts per member 窶・CardId + (color, count) for display/UI.
     pub temporary_effects: SmallVec<[TemporaryEffect; 4]>,
-    pub prohibition_effects: SmallVec<[String; 4]>,
-    pub delayed_prohibition_effects: SmallVec<[String; 4]>,
+    pub prohibition_effects: SmallVec<[crate::core::types::Prohibition; 4]>,
+    pub delayed_prohibition_effects: SmallVec<[crate::core::types::Prohibition; 4]>,
     pub non_stackable_effects: SmallVec<[String; 16]>,
     // These two hold EITHER a player id OR a card-id string (see
     // modifiers.rs: a `cannot_activate_by_effect` pushes a player id, a

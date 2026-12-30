@@ -459,10 +459,13 @@ impl AbilityResolver {
         } else {
             crate::core::types::TemporaryEffectKind::ActivationCostDecrease
         };
-        let prohibition_text = format!("activation_cost_{}_{}", operation, value);
         match target {
             "self" | "opponent" => {
-                gs.prohibition_effects.push(prohibition_text);
+                gs.prohibition_effects
+                    .push(crate::core::types::Prohibition::ActivationCost {
+                        operation: operation.to_string(),
+                        value,
+                    });
             }
             _ => {}
         }

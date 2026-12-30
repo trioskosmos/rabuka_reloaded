@@ -862,7 +862,7 @@ pub(crate) fn execute_gain_surplus_heart(
                         // clear_choice_meta resets conditional_choice.
                         gs.prohibition_effects
                             .iter()
-                            .find_map(|e| e.strip_prefix("selected_heart_color:"))
+                            .find_map(|e| e.selected_heart_color())
                             .map(|s| s.to_string())
                     })
             } else {

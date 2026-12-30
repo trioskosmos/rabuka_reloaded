@@ -36,7 +36,9 @@ fn prohibited_activation_withholds_use_ability_actions() {
 
     game.state
         .prohibition_effects
-        .push("cannot_activate".to_string());
+        .push(rabuka_engine::types::Prohibition::Action(
+            "cannot_activate".to_string(),
+        ));
     let after = generate_possible_actions(&game.state);
     assert!(
         !after.iter().any(|a| a.action_type == ActionType::UseAbility),

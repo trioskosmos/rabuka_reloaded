@@ -85,7 +85,7 @@ impl AbilityResolver {
             return Ok(());
         }
         gs.prohibition_effects
-            .push(format!("baton_touch_allowed:{}", count));
+            .push(crate::core::types::Prohibition::BatonTouchAllowed(count));
         if crate::core::runtime_flags::logging_enabled() {
             let pp = self.player_prefix(gs);
             gs.push_rule_log_fmt(format_args!("{}: バトンタッチ {}回", pp, count));

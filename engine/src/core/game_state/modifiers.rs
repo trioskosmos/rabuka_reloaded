@@ -132,7 +132,7 @@ struct ConstantAccum {
     exp_blade: HashMap<i16, i16>,
     exp_score: HashMap<i16, i16>,
     exp_heart: HashMap<i16, HashMap<String, i16>>,
-    exp_prohibition: Vec<String>,
+    exp_prohibition: Vec<crate::core::types::Prohibition>,
     exp_delayed_gained_effects: SmallVec<[(i16, crate::card::AbilityEffect); 2]>,
     expected_gained_texts: HashMap<i16, Vec<String>>,
     exp_global_need_heart: Vec<(i16, String, i16)>,
@@ -755,7 +755,7 @@ fn commit_constant_results(
         exp_blade: HashMap<i16, i16>,
         exp_score: HashMap<i16, i16>,
         exp_heart: HashMap<i16, HashMap<String, i16>>,
-        exp_prohibition: Vec<String>,
+        exp_prohibition: Vec<crate::core::types::Prohibition>,
         exp_global_need_heart: Vec<(i16, String, i16)>,
         exp_blade_sources: DisplaySources,
         exp_heart_sources: DisplaySources,
@@ -894,10 +894,9 @@ fn commit_constant_results(
 
         tdbg!("RC:11 PROHIBITION");
         // Apply restriction effects from constant abilities.
-        // Use "const_restriction:" prefix to distinguish from debut/live ability restrictions
-        // so we can safely clear and re-add constant restrictions on each recalculate call.
+        // ConstRestriction entries are cleared and re-added on each recalculate call.
         self.prohibition_effects
-            .retain(|p| !p.starts_with("const_restriction:"));
+            .retain(|p| !p.is_const_restriction());
         for p in &exp_prohibition {
             self.prohibition_effects.push(p.clone());
         }
@@ -2036,10 +2035,13 @@ fn commit_constant_results(
             // no-op or, if a generic prohibition check ever
             // matched it, ban every ability in the game.
             if rt != "cannot_activate" && rt != "block_start_abilities" {
-                acc.exp_prohibition.push(format!(
-                    "const_restriction:{},card={},cardname={}:",
-                    rt, card_id, card_name
-                ));
+                acc.exp_prohibition.push(
+                    crate::core::types::Prohibition::ConstRestriction {
+                        kind: rt.to_string(),
+                        card_id,
+                        card_name,
+                    },
+                );
             }
             let tgt_opt = effect.target_any();
             let tgt = tgt_opt.unwrap_or("self");

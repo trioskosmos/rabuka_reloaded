@@ -1015,7 +1015,7 @@ pub struct SharedDisplay<'a> {
     pub orientation_modifiers: &'a HashMap<i16, crate::core::game_modifiers::CardOrientation>,
     pub gained_abilities: &'a HashMap<i16, Vec<String>>,
     pub need_heart_modifiers: &'a HashMap<i16, HashMap<crate::card::HeartColor, i16>>,
-    pub prohibition_effects: &'a [String],
+    pub prohibition_effects: &'a [crate::core::types::Prohibition],
     pub cannot_activate_members: &'a [String],
     pub heart_color_multiplier: &'a HashMap<i16, crate::card::HeartColor>,
     // Cost modifier totals (additive + set) and the set portion.
@@ -1227,7 +1227,7 @@ pub fn player_to_display(
     // Collect active restrictions for this player
     let mut restrictions: Vec<String> = Vec::new();
     for pe in prohibition_effects.iter() {
-        restrictions.push(pe.clone());
+        restrictions.push(pe.to_string());
     }
     if cannot_activate_members
         .iter()
@@ -1922,8 +1922,12 @@ pub fn game_state_to_display(game_state: &GameState) -> GameStateDisplay {
             .cloned()
             .collect(),
         non_stackable_effects: game_state.non_stackable_effects.iter().cloned().collect(),
-        prohibition_effects: game_state.prohibition_effects.to_vec(),
-        delayed_prohibition_effects: game_state.delayed_prohibition_effects.to_vec(),
+        prohibition_effects: game_state.prohibition_effects.iter().map(|p| p.to_string()).collect(),
+        delayed_prohibition_effects: game_state
+            .delayed_prohibition_effects
+            .iter()
+            .map(|p| p.to_string())
+            .collect(),
         cannot_live_players: game_state
             .cannot_live_players
             .iter()

@@ -43,15 +43,14 @@ impl AbilityResolver {
                 .unwrap_or_default();
             gs.push_rule_log_fmt(format_args!("{} {}: [[log_restriction]]", pp, act_name));
         }
-        let restriction_str = format!(
-            "restriction:{}:{}",
-            restriction_type.unwrap_or("unknown"),
-            restricted_destination.unwrap_or("")
-        );
+        let restriction = crate::core::types::Prohibition::Restriction {
+            kind: restriction_type.unwrap_or("unknown").to_string(),
+            destination: restricted_destination.unwrap_or("").to_string(),
+        };
         if delayed {
-            gs.delayed_prohibition_effects.push(restriction_str);
+            gs.delayed_prohibition_effects.push(restriction);
         } else {
-            gs.prohibition_effects.push(restriction_str);
+            gs.prohibition_effects.push(restriction);
         }
         // Handle cannot_activate restrictions — store for checking during Active phase
         //
@@ -255,7 +254,9 @@ impl AbilityResolver {
             pp, act_name, target
         ));
         gs.prohibition_effects
-            .push(format!("activation_restriction:{}", target));
+            .push(crate::core::types::Prohibition::ActivationRestriction(
+                target.to_string(),
+            ));
     }
 
     pub(crate) fn execute_reduce_live_card_set_limit(
@@ -298,11 +299,11 @@ impl AbilityResolver {
         match operation {
             crate::card::Operation::Decrease => {
                 gs.prohibition_effects
-                    .push(format!("limit_decrease:{}", count));
+                    .push(crate::core::types::Prohibition::LimitDecrease(count));
             }
             crate::card::Operation::Increase => {
                 gs.prohibition_effects
-                    .push(format!("limit_increase:{}", count));
+                    .push(crate::core::types::Prohibition::LimitIncrease(count));
             }
             other => {
                 log::warn!(

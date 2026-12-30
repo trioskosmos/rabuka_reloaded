@@ -18,12 +18,7 @@ use crate::ability::enums::ZoneId;
 #[cfg(feature = "no_std")]
 use alloc::{string::ToString, vec::Vec};
 
-fn _prohibition_destination_blocks(prohibition: &str, zone: &str) -> bool {
-    let parts: Vec<&str> = prohibition.split(':').collect();
-    if parts.len() < 3 {
-        return false;
-    }
-    let dest = parts[2];
+fn _prohibition_destination_blocks(dest: &str, zone: &str) -> bool {
     if dest.is_empty() {
         return zone == ZoneId::SuccessLiveZone.to_str();
     }
@@ -1074,7 +1069,8 @@ impl GameState {
     /// one bool before taking the borrow and still honour the rule.
     pub fn zone_placement_prohibited(&self, zone: &str) -> bool {
         let blocked = self.prohibition_effects.iter().any(|p| {
-            p.starts_with("restriction:cannot_place:") && _prohibition_destination_blocks(p, zone)
+            p.cannot_place_destination()
+                .is_some_and(|dest| _prohibition_destination_blocks(dest, zone))
         });
         if blocked {
             log::debug!("Zone {} is closed by a dynamic prohibition", zone);

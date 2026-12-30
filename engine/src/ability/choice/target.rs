@@ -189,7 +189,9 @@ impl super::resolver::AbilityResolver {
             }
             Some(super::enums::SelectTargetKind::ChooseRequiredHearts) => {
                 gs.prohibition_effects
-                    .push(format!("chosen_required_hearts:{}", selected));
+                    .push(crate::core::types::Prohibition::ChosenRequiredHearts(
+                        selected.to_string(),
+                    ));
                 self.clear_choice_state(gs);
                 return Ok(());
             }

@@ -278,10 +278,13 @@ impl AbilityResolver {
         let treat_as = treat_as_binding.unwrap_or("any_heart_color");
         let card_id = self.session.activating_card_id.or(gs.activating_card);
         if let Some(card_id) = card_id {
-            gs.prohibition_effects.push(format!(
-                "all_blade_timing:{}:{}:{}",
-                card_id, timing, treat_as
-            ));
+            gs.prohibition_effects.push(
+                crate::core::types::Prohibition::AllBladeTiming {
+                    card_id,
+                    timing: timing.to_string(),
+                    treat_as: treat_as.to_string(),
+                },
+            );
         }
         let pp = self.player_prefix(gs);
         if crate::core::runtime_flags::logging_enabled() {

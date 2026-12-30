@@ -282,7 +282,9 @@ pub(crate) fn handle_choice_string_selection(
                     || ["赤", "桃", "緑", "青", "黄", "紫"].contains(&val.as_str())
                 {
                     gs.prohibition_effects
-                        .push(format!("selected_heart_color:{}", val));
+                        .push(crate::core::types::Prohibition::SelectedHeartColor(
+                            val.clone(),
+                        ));
                 }
                 // Store the selected option for or_card_types handling
                 if let Some(entry) = gs.ability_queue.current_entry_mut() {

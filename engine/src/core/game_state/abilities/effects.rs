@@ -104,8 +104,13 @@ impl GameState {
         use crate::core::types::TemporaryEffectKind as Kind;
         match effect.effect_type {
             Kind::ActivationCostIncrease | Kind::ActivationCostDecrease => {
+                let op = match effect.effect_type {
+                    Kind::ActivationCostIncrease => "increase",
+                    Kind::ActivationCostDecrease => "decrease",
+                    _ => unreachable!(),
+                };
                 self.prohibition_effects
-                    .retain(|p| !p.contains(effect.effect_type.as_str()));
+                    .retain(|p| !p.is_activation_cost(op));
             }
             Kind::YellSource => {
                 // A live-scoped modify_yell_source expired: drop the timed flag so

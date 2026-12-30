@@ -514,6 +514,109 @@ impl core::fmt::Display for TemporaryEffectKind {
     }
 }
 
+/// A runtime rule recorded in `GameState::prohibition_effects`.
+///
+/// Replaces a `SmallVec<[String; 4]>` of hand-formatted rule strings. Each
+/// variant carries the structured payload of one rule family; `Display`
+/// renders the exact canonical string still used by the UI, trace ledger and
+/// the legacy `is_action_prohibited` substring query, so no behaviour changes
+/// while arbitrary strings can no longer be pushed into the list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde_support",
+    derive(serde::Serialize, serde::Deserialize)
+)]
+pub enum Prohibition {
+    /// A bare action token (tests / direct callers).
+    Action(String),
+    ChosenRequiredHearts(String),
+    SelectedHeartColor(String),
+    /// Suffix of `card_identity:...` (either a joined identity list or
+    /// `<card_id>:<identity>`).
+    CardIdentity(String),
+    ActivationCost { operation: String, value: u8 },
+    AllBladeTiming { card_id: i16, timing: String, treat_as: String },
+    BatonTouchAllowed(u8),
+    Restriction { kind: String, destination: String },
+    ActivationRestriction(String),
+    LimitDecrease(u8),
+    LimitIncrease(u8),
+    ConstRestriction { kind: String, card_id: i16, card_name: String },
+}
+
+impl Prohibition {
+    pub fn card_identity(identities: &[String]) -> Self {
+        Self::CardIdentity(identities.join(","))
+    }
+
+    pub fn card_identity_for_card(card_id: i16, identity: &str) -> Self {
+        Self::CardIdentity(alloc::format!("{}:{}", card_id, identity))
+    }
+
+    /// Legacy `is_action_prohibited` semantics: an unanchored substring match
+    /// over the canonical rule string. Kept intact while making the stored
+    /// value typed; callers that need an exact rule should match on the enum.
+    pub fn contains_action(&self, action: &str) -> bool {
+        let mut canonical = String::new();
+        let _ = core::fmt::write(&mut canonical, format_args!("{}", self));
+        canonical.contains(action)
+    }
+
+    pub fn selected_heart_color(&self) -> Option<&str> {
+        match self {
+            Self::SelectedHeartColor(color) => Some(color.as_str()),
+            _ => None,
+        }
+    }
+
+    pub fn is_const_restriction(&self) -> bool {
+        matches!(self, Self::ConstRestriction { .. })
+    }
+
+    pub fn is_activation_cost(&self, operation: &str) -> bool {
+        matches!(self, Self::ActivationCost { operation: op, .. } if op == operation)
+    }
+
+    /// `restriction:cannot_place:<destination>` zone-wide placement ban.
+    pub fn cannot_place_destination(&self) -> Option<&str> {
+        match self {
+            Self::Restriction { kind, destination } if kind == "cannot_place" => {
+                Some(destination.as_str())
+            }
+            _ => None,
+        }
+    }
+}
+
+impl core::fmt::Display for Prohibition {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Action(s) => f.write_str(s),
+            Self::ChosenRequiredHearts(s) => write!(f, "chosen_required_hearts:{}", s),
+            Self::SelectedHeartColor(s) => write!(f, "selected_heart_color:{}", s),
+            Self::CardIdentity(s) => write!(f, "card_identity:{}", s),
+            Self::ActivationCost { operation, value } => {
+                write!(f, "activation_cost_{}_{}", operation, value)
+            }
+            Self::AllBladeTiming { card_id, timing, treat_as } => {
+                write!(f, "all_blade_timing:{}:{}:{}", card_id, timing, treat_as)
+            }
+            Self::BatonTouchAllowed(count) => write!(f, "baton_touch_allowed:{}", count),
+            Self::Restriction { kind, destination } => {
+                write!(f, "restriction:{}:{}", kind, destination)
+            }
+            Self::ActivationRestriction(target) => {
+                write!(f, "activation_restriction:{}", target)
+            }
+            Self::LimitDecrease(count) => write!(f, "limit_decrease:{}", count),
+            Self::LimitIncrease(count) => write!(f, "limit_increase:{}", count),
+            Self::ConstRestriction { kind, card_id, card_name } => {
+                write!(f, "const_restriction:{},card={},cardname={}:", kind, card_id, card_name)
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 #[cfg_attr(
     feature = "serde_support",
