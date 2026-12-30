@@ -28,7 +28,7 @@ static const RbWirePair rb_wire_target_player_from_str[] = {
     { "self", RB_TARGET_SELF },
 };
 int rb_target_player_from_str(const char *s) {
-    return rb_wire_lookup(s, rb_wire_target_player_from_str, 4, -1);
+    return (int)rb_wire_lookup(s, rb_wire_target_player_from_str, 4, -1);
 }
 
 /* rb_operator_from_str: 6 wire names; miss -> -1 */
@@ -41,7 +41,7 @@ static const RbWirePair rb_wire_operator_from_str[] = {
     { ">=", RB_OP_GE },
 };
 int rb_operator_from_str(const char *s) {
-    return rb_wire_lookup(s, rb_wire_operator_from_str, 6, -1);
+    return (int)rb_wire_lookup(s, rb_wire_operator_from_str, 6, -1);
 }
 
 /* rb_core_zone_from_str: 37 wire names; miss -> -1 */
@@ -85,7 +85,7 @@ static const RbWirePair rb_wire_core_zone_from_str[] = {
     { "ステージ", RB_CORE_ZONE_STAGE },
 };
 int rb_core_zone_from_str(const char *s) {
-    return rb_wire_lookup(s, rb_wire_core_zone_from_str, 37, -1);
+    return (int)rb_wire_lookup(s, rb_wire_core_zone_from_str, 37, -1);
 }
 
 /* rb_ability_zone_from_str: 37 wire names; miss -> RB_ABILITY_ZONE_UNKNOWN */
@@ -129,7 +129,49 @@ static const RbWirePair rb_wire_ability_zone_from_str[] = {
     { "ステージ", RB_ABILITY_ZONE_STAGE },
 };
 int rb_ability_zone_from_str(const char *s) {
-    return rb_wire_lookup(s, rb_wire_ability_zone_from_str, 37, RB_ABILITY_ZONE_UNKNOWN);
+    return (int)rb_wire_lookup(s, rb_wire_ability_zone_from_str, 37, RB_ABILITY_ZONE_UNKNOWN);
+}
+
+/* rb_zone_id_from_str: 34 wire names; miss -> RB_ZONEID_UNKNOWN */
+/* Rust-only variants absent from the C enum (no C constant): StageCenter, StageLeft, StageRight */
+static const RbWirePair rb_wire_zone_id_from_str[] = {
+    { "deck", RB_ZONEID_DECK },
+    { "deck_bottom", RB_ZONEID_DECK_BOTTOM },
+    { "deck_top", RB_ZONEID_DECK_TOP },
+    { "deck_top_or_bottom", RB_ZONEID_DECK_TOP_OR_BOTTOM },
+    { "discard", RB_ZONEID_DISCARD },
+    { "empty_area", RB_ZONEID_EMPTY_AREA },
+    { "energy", RB_ZONEID_ENERGY },
+    { "energy_deck", RB_ZONEID_ENERGY_DECK },
+    { "energy_zone", RB_ZONEID_ENERGY_ZONE },
+    { "exclusion_zone", RB_ZONEID_EXCLUSION_ZONE },
+    { "front", RB_ZONEID_FRONT },
+    { "hand", RB_ZONEID_HAND },
+    { "left_side", RB_ZONEID_UNKNOWN },
+    { "live_card_zone", RB_ZONEID_LIVE_CARD_ZONE },
+    { "live_total", RB_ZONEID_LIVE_TOTAL },
+    { "looked_at", RB_ZONEID_LOOKED_AT },
+    { "looked_at_remaining", RB_ZONEID_LOOKED_AT_REMAINING },
+    { "preceding_moved", RB_ZONEID_PRECEDING_MOVED },
+    { "recently_moved", RB_ZONEID_RECENTLY_MOVED },
+    { "resolution", RB_ZONEID_RESOLUTION },
+    { "resolution_zone", RB_ZONEID_RESOLUTION },
+    { "revealed_cards", RB_ZONEID_REVEALED_CARDS },
+    { "right_side", RB_ZONEID_UNKNOWN },
+    { "same_area", RB_ZONEID_SAME_AREA },
+    { "selected_cards", RB_ZONEID_SELECTED_CARDS },
+    { "stage", RB_ZONEID_STAGE },
+    { "success_live_card_zone", RB_ZONEID_SUCCESS_LIVE_ZONE },
+    { "success_live_zone", RB_ZONEID_SUCCESS_LIVE_ZONE },
+    { "success_zone", RB_ZONEID_SUCCESS_ZONE },
+    { "those_cards", RB_ZONEID_THOSE_CARDS },
+    { "under", RB_ZONEID_UNDER_MEMBER },
+    { "under_member", RB_ZONEID_UNDER_MEMBER },
+    { "waitroom", RB_ZONEID_WAITROOM },
+    { "ステージ", RB_ZONEID_STAGE },
+};
+RbZoneId rb_zone_id_from_str(const char *s) {
+    return (RbZoneId)rb_wire_lookup(s, rb_wire_zone_id_from_str, 34, RB_ZONEID_UNKNOWN);
 }
 
 /* rb_action_type_from_str: 76 wire names; miss -> -1 */
@@ -212,7 +254,7 @@ static const RbWirePair rb_wire_action_type_from_str[] = {
     { "transform_heart_colors", RB_ACTION_TRANSFORM_HEART_COLORS },
 };
 int rb_action_type_from_str(const char *s) {
-    return rb_wire_lookup(s, rb_wire_action_type_from_str, 76, -1);
+    return (int)rb_wire_lookup(s, rb_wire_action_type_from_str, 76, -1);
 }
 
 /* rb_select_target_kind_from_str: 16 wire names; miss -> -1 */
@@ -236,7 +278,7 @@ static const RbWirePair rb_wire_select_target_kind_from_str[] = {
     { "self_or_opponent", RB_STK_SELF_OR_OPPONENT },
 };
 int rb_select_target_kind_from_str(const char *s) {
-    return rb_wire_lookup(s, rb_wire_select_target_kind_from_str, 16, -1);
+    return (int)rb_wire_lookup(s, rb_wire_select_target_kind_from_str, 16, -1);
 }
 
 /* rb_effect_card_type_from_str: 3 wire names; miss -> RB_ECT_OTHER */
@@ -246,7 +288,43 @@ static const RbWirePair rb_wire_effect_card_type_from_str[] = {
     { "member_card", RB_ECT_MEMBER_CARD },
 };
 int rb_effect_card_type_from_str(const char *s) {
-    return rb_wire_lookup(s, rb_wire_effect_card_type_from_str, 3, RB_ECT_OTHER);
+    return (int)rb_wire_lookup(s, rb_wire_effect_card_type_from_str, 3, RB_ECT_OTHER);
+}
+
+/* rb_zone_id_as_str: 29 canonical ZoneId::to_str names */
+const char *rb_zone_id_as_str(RbZoneId z) {
+    switch (z) {
+    case RB_ZONEID_STAGE: return "stage";
+    case RB_ZONEID_HAND: return "hand";
+    case RB_ZONEID_DECK: return "deck";
+    case RB_ZONEID_DECK_TOP: return "deck_top";
+    case RB_ZONEID_DECK_BOTTOM: return "deck_bottom";
+    case RB_ZONEID_DECK_TOP_OR_BOTTOM: return "deck_top_or_bottom";
+    case RB_ZONEID_DISCARD: return "discard";
+    case RB_ZONEID_WAITROOM: return "waitroom";
+    case RB_ZONEID_ENERGY: return "energy";
+    case RB_ZONEID_ENERGY_ZONE: return "energy_zone";
+    case RB_ZONEID_ENERGY_DECK: return "energy_deck";
+    case RB_ZONEID_SUCCESS_ZONE: return "success_zone";
+    case RB_ZONEID_LIVE_CARD_ZONE: return "live_card_zone";
+    case RB_ZONEID_SUCCESS_LIVE_ZONE: return "success_live_zone";
+    case RB_ZONEID_EMPTY_AREA: return "empty_area";
+    case RB_ZONEID_SAME_AREA: return "same_area";
+    case RB_ZONEID_UNDER_MEMBER: return "under_member";
+    case RB_ZONEID_LOOKED_AT: return "looked_at";
+    case RB_ZONEID_LOOKED_AT_REMAINING: return "looked_at_remaining";
+    case RB_ZONEID_REVEALED_CARDS: return "revealed_cards";
+    case RB_ZONEID_SELECTED_CARDS: return "selected_cards";
+    case RB_ZONEID_THOSE_CARDS: return "those_cards";
+    case RB_ZONEID_PRECEDING_MOVED: return "preceding_moved";
+    case RB_ZONEID_RECENTLY_MOVED: return "recently_moved";
+    case RB_ZONEID_FRONT: return "front";
+    case RB_ZONEID_LIVE_TOTAL: return "live_total";
+    case RB_ZONEID_RESOLUTION: return "resolution";
+    case RB_ZONEID_EXCLUSION_ZONE: return "exclusion_zone";
+    case RB_ZONEID_UNKNOWN: return "unknown";
+    default: return "unknown";
+    }
 }
 
 #endif /* RB_WIRE_SCHEMA_GEN_H */
