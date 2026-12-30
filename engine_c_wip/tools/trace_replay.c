@@ -100,7 +100,7 @@ static int last_c_ok = 1;
 static int verbose_flag = 0;
 /* ── Hidden-ledger comparison mask (RB_TR2_COMPARE) ──────────────────────
  * The hidden ledgers (TM/CL/RC/WI/AI/SN/TE/AH/AP/AS/RA/LS/PC/TS/RS/YC/DR/
- * RM/RV/SU/ME/SH) are imported on SYNC and compared on S-block equality when
+ * RM/RV/SU/ME/SH/PE) are imported on SYNC and compared on S-block equality when
  * their bit is set. The ledgers whose C bookkeeping matches Rust across the
  * whole corpus (measured 2026-12-30 on traces_id1, 5,741 traces: 5,564 PASS /
  * 177 DIVERGED with zero new diffs) are ON BY DEFAULT so any regression in
@@ -117,12 +117,12 @@ enum {
     TR2_HID_PC = 1u << 12, TR2_HID_TS = 1u << 13, TR2_HID_RS = 1u << 14,
     TR2_HID_YC = 1u << 15, TR2_HID_DR = 1u << 16, TR2_HID_RM = 1u << 17,
     TR2_HID_RV = 1u << 18, TR2_HID_SU = 1u << 19, TR2_HID_ME = 1u << 20,
-    TR2_HID_SH = 1u << 21,
+    TR2_HID_SH = 1u << 21, TR2_HID_PE = 1u << 22,
 };
-#define TR2_HID_COUNT 22
+#define TR2_HID_COUNT 23
 static const char *const tr2_hid_names[TR2_HID_COUNT] = {
     "TM", "CL", "TE", "WI", "RC", "AI", "SN", "AH", "AP", "AS", "RA",
-    "LS", "PC", "TS", "RS", "YC", "DR", "RM", "RV", "SU", "ME", "SH"
+    "LS", "PC", "TS", "RS", "YC", "DR", "RM", "RV", "SU", "ME", "SH", "PE"
 };
 /* Clean ledgers — compared by default (see the header comment). */
 #define TR2_HID_CLEAN_DEFAULT \
@@ -819,6 +819,35 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                 int cid = (rids[i] >= 0 && rids[i] < TR2_MAX_RUST_ID) ? c_of_rust[rids[i]] : -1;
                 if (cid >= 0 && cid < RB_MAX_CARD_IDS) rb_moved_this_turn_set(g, cid);
             }
+        } else if (!strcmp(tok[0], "PE") && nt >= 2) {
+            /* Hidden stage position-change events (fixture-pushed in Rust).
+               Rows are rust_id:old_position:new_position; C stores the C card
+               id and both positions for movement:"position_change" conditions
+               with area_direction:"from". */
+            g->n_position_change_events = 0;
+            int cap = (int)(sizeof(g->position_change_events) /
+                            sizeof(g->position_change_events[0]));
+            char pbuf[TR2_LINE];
+            snprintf(pbuf, sizeof pbuf, "%s", tok[1]);
+            char *row = pbuf;
+            while (row && *row && strcmp(row, "-") &&
+                   g->n_position_change_events < cap) {
+                char *comma = strchr(row, ',');
+                if (comma) *comma = 0;
+                int rid = -1, oldp = 0, newp = 0;
+                if (sscanf(row, "%d:%d:%d", &rid, &oldp, &newp) == 3) {
+                    int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID)
+                                  ? c_of_rust[rid] : -1;
+                    if (cid >= 0) {
+                        RbPositionChangeEvent *ev =
+                            &g->position_change_events[g->n_position_change_events++];
+                        ev->card_id = cid;
+                        ev->old_position = oldp;
+                        ev->position = newp;
+                    }
+                }
+                row = comma ? comma + 1 : NULL;
+            }
         } else if (!strcmp(tok[0], "CL") && nt >= 3) {
             import_cl_line(g, tok[1], tok[2]);
         } else if (!strcmp(tok[0], "RV") && nt >= 2) {
@@ -1369,6 +1398,7 @@ static void apply_delta_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
     g->n_cards_paid_cost_this_turn = 0;
     g->n_recently_appeared = 0;
     g->n_card_appearance_source = 0;
+    g->n_position_change_events = 0;
     g->position_change_occurred_this_turn = 0;
     g->yell_occurred = 0;
     memset(g->stage_hearts, 0, sizeof g->stage_hearts);
@@ -1781,6 +1811,19 @@ static int dump_hidden_lines(TestGame *tg, char out[][TR2_LINE], int n, int max_
             w = tr2_append_csv(out[n], TR2_LINE, w, g->stage_hearts[pl], 8);
             n++;
         }
+    }
+    /* PE — stage position-change events (order preserved, rust ids). */
+    if ((mask & TR2_HID_PE) && n < max_out && g->n_position_change_events > 0) {
+        int w = snprintf(out[n], TR2_LINE, "PE ");
+        for (int i = 0; i < g->n_position_change_events && w < TR2_LINE; i++) {
+            const RbPositionChangeEvent *ev = &g->position_change_events[i];
+            int rid = (ev->card_id >= 0 && ev->card_id < RB_MAX_CARD_IDS)
+                          ? rust_of_c[ev->card_id] : -1;
+            w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0,
+                          "%s%d:%d:%d", i ? "," : "", rid,
+                          ev->old_position, ev->position);
+        }
+        n++;
     }
     return n;
 }

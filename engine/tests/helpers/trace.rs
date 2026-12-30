@@ -873,6 +873,18 @@ pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
         } else {
             out.push(format!("TE {}", te.join(";")));
         }
+        // PE — stage position-change events. Fixtures push directly into
+        // `position_change_events` (e.g. PL!SP-pb2-011 area_direction:"from"),
+        // so C needs these on SYNC to evaluate the same paused state. Hidden
+        // like TE: imported by C on SYNC, excluded from S-block equality.
+        if !state.position_change_events.is_empty() {
+            let pe: Vec<String> = state
+                .position_change_events
+                .iter()
+                .map(|e| format!("{}:{}:{}", e.moved_card_id, e.old_position, e.new_position))
+                .collect();
+            out.push(format!("PE {}", pe.join(",")));
+        }
     }
     out.push(format!(
         "PH {} {}",

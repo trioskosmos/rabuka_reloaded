@@ -231,7 +231,14 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
     if (mv && !strcmp(mv, "position_change")) {
         int pce_match = position_event_matches_filters(g, c);        /* :870-873 */
         int tm_match = 0;
-        if (!pce_match && act_cid >= 0) {                 /* :874-906 */
+        /* Rust movement.rs:1220-1229: the turn_area_movements fallback has
+           only zones, not stage-slot information, so it must NOT claim a
+           position / area_direction match. A move INTO center must not arm
+           a move-OUT-of-center condition (PL!SP-pb2-011). */
+        const char *req_pos = rb_cond_str(c, RB_CF_POSITION);
+        const char *area_dir = rb_cond_str(c, RB_CF_AREA_DIRECTION);
+        int fallback_can_judge = !(req_pos && *req_pos) && !(area_dir && *area_dir);
+        if (!pce_match && act_cid >= 0 && fallback_can_judge) {   /* :874-906 */
             int ec = 0;
             const int16_t *ev = rb_entry_trigger_moved_cards(g, &ec);   /* :881 */
             int in_batch = 0;
