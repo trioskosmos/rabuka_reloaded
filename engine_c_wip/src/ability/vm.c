@@ -625,59 +625,6 @@ static int effect_decode_position_object(AbilityEffect *e, Rdr *r, uint8_t tag)
     Rust: TAG_OBJECT_VARIANT (0x09) + variant u8 + len + fields.
     The variant selects EffectKind but C stores only action string; we consume
     the byte and ignore it. Mirrors vm.rs:decode_ability_effect_direct . */
-/* ---- TEMPORARY PROBE INSTRUMENTATION (removed before hand-off) ----
-   Capacities are overridable so a 2 MB RAM console target
-   (Jaguar) can shrink the audit scratch; the writers are
-   bounds-checked against the same macros, so a smaller
-   capacity only reduces audit resolution, never gameplay. */
-#ifndef RB_PROBE_DROPPED_CAP
-#define RB_PROBE_DROPPED_CAP 4096
-#endif
-#ifndef RB_PROBE_KEYS_CAP
-#define RB_PROBE_KEYS_CAP 1024
-#endif
-uint32_t g_probe_seen = 0, g_probe_retained = 0, g_probe_effects = 0;
-/* A capacity of 0 is a real profile value (low-RAM consoles keep no audit
-   scratch at all), so the arrays must not be declared with a zero extent.
-   The writers and readers below are all compiled to their empty answers. */
-#if RB_PROBE_DROPPED_CAP > 0
-static char g_probe_dropped[RB_PROBE_DROPPED_CAP][48];
-static uint8_t g_probe_dropped_tag[RB_PROBE_DROPPED_CAP];
-#endif
-static uint32_t g_probe_ndropped = 0;
-#if RB_PROBE_KEYS_CAP > 0
-static char g_probe_keys[RB_PROBE_KEYS_CAP][48];
-static uint32_t g_probe_keycount[RB_PROBE_KEYS_CAP];
-#endif
-static uint32_t g_probe_nkeys = 0;
-static void probe_seen(const char *k) {
-    g_probe_seen++;
-#if RB_PROBE_KEYS_CAP > 0
-    if (k) for (uint32_t i = 0; i < g_probe_nkeys; i++)
-        if (!strcmp(g_probe_keys[i], k)) { g_probe_keycount[i]++; return; }
-    if (g_probe_nkeys < RB_PROBE_KEYS_CAP) {
-        snprintf(g_probe_keys[g_probe_nkeys], 48, "%s", k);
-        g_probe_keycount[g_probe_nkeys] = 1;
-        g_probe_nkeys++;
-    }
-#else
-    (void)k;
-#endif
-}
-static void probe_keep(void) { g_probe_retained++; }
-static void probe_drop(const char *k, uint8_t t) {
-#if RB_PROBE_DROPPED_CAP > 0
-    if (g_probe_ndropped < RB_PROBE_DROPPED_CAP) {
-        snprintf(g_probe_dropped[g_probe_ndropped], 48, "%s", k ? k : "<null>");
-        g_probe_dropped_tag[g_probe_ndropped] = t;
-        g_probe_ndropped++;
-    }
-#else
-    (void)k; (void)t;
-#endif
-}
-/* ---- END TEMPORARY PROBE ---- */
-
 /* Name of a decoded Condition variant (RB_COND_*). Used to label the
    activation-condition marker below; Condition has no wire `type` string of its
    own in the C tree, only the variant byte. */
@@ -788,12 +735,10 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
     if (!rd_len(r, &count)) return NULL;
     AbilityEffect *e = effect_new();
     if (!e) return NULL;
-    g_probe_effects++;
     for (i = 0; i < count; i++) {
         uint32_t kidx; if (!rd_idx(r, &kidx)) goto fail;
         const char *key = rb_get_string(kidx);
         uint8_t tag; if (!rd_u8(r, &tag)) goto fail;
-        probe_seen(key);
         if (key) {
             Rdr tscan = *r;
             if (!strcmp(key, "group_names"))
@@ -817,7 +762,7 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
         }
 
         if (key && strcmp(key, "text") == 0) {
-            free(e->text); e->text = rd_string_val(r, tag); probe_keep(); continue;
+            free(e->text); e->text = rd_string_val(r, tag);  continue;
         }
         if (key && (!strcmp(key, "action") || !strcmp(key, "type") ||
                     !strcmp(key, "cost_type"))) {
@@ -829,7 +774,7 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
             e->action_type = at >= 0 ? (int16_t)at : (int16_t)RB_ACTION_CUSTOM;
             e->action_type_valid = (uint8_t)(at >= 0);
             free(s);
-            probe_keep(); continue;
+             continue;
         }
         if (key && (!strcmp(key, "source") || !strcmp(key, "destination") ||
                     !strcmp(key, "target") || !strcmp(key, "zone"))) {
@@ -845,18 +790,18 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
                 rb_effect_set_dest_str(e, s);
                 free(s);
             } else { free(e->target); e->target = s; }
-            probe_keep();
+            
             continue;
         }
         if (key && strcmp(key, "count") == 0) {
-            if (tag == RB_TAG_I64) { int64_t v; if (rd_int(r, &v)) { e->count = (int)v; probe_keep(); } }
-            else { skip_value(r, tag); probe_drop(key, tag); }
+            if (tag == RB_TAG_I64) { int64_t v; if (rd_int(r, &v)) { e->count = (int)v;  } }
+            else { skip_value(r, tag);  }
             continue;
         }
         if (key && (strcmp(key, "condition") == 0)) {
             e->has_condition = 1;
-            if (tag == RB_TAG_OBJVAR) { e->condition = read_condition(r); if (e->condition) probe_keep(); else probe_drop(key, tag); }
-            else { skip_value(r, tag); probe_drop(key, tag); }
+            if (tag == RB_TAG_OBJVAR) { e->condition = read_condition(r);  }
+            else { skip_value(r, tag);  }
             continue;
         }
         /* activation_condition_parsed — effect_decoder_gen.rs:159,
@@ -912,9 +857,8 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
                        impossible) duplicate key so nothing leaks. */
                     if (e->activation_condition) rb_free_condition(e->activation_condition);
                     e->activation_condition = c;
-                    probe_keep();
-                } else probe_drop(key, tag);
-            } else { skip_value(r, tag); probe_drop(key, tag); }
+                }
+            } else { skip_value(r, tag); }
             continue;
         }
         /* Nested-object filter fields the generated decoder reads with a
@@ -926,17 +870,17 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
          * objects carry dynamic_count and 11 carry quoted_text. */
         if (key && !strcmp(key, "dynamic_count")) {
             if (!effect_decode_dynamic_count(e, r, tag)) goto fail;
-            probe_keep();
+            
             continue;
         }
         if (key && !strcmp(key, "quoted_text")) {
             if (!effect_decode_quoted_text(e, r, tag)) goto fail;
-            probe_keep();
+            
             continue;
         }
         if (key && !strcmp(key, "placement_order")) {
             if (!effect_decode_placement_order(e, r, tag)) goto fail;
-            probe_keep();
+            
             continue;
         }
         /* Boolean wire fields. The wire encodes all six as BOOL
@@ -971,13 +915,13 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
                 b = (v != 0);
                 snprintf(nbuf, sizeof(nbuf), "%lld", (long long)v);
                 sv = nbuf;
-            } else { skip_value(r, tag); probe_drop(key, tag); continue; }
+            } else { skip_value(r, tag);  continue; }
             if (!strcmp(key, "optional") && b) e->is_optional = 1;
             if (!strcmp(key, "conditional") && b) e->conditional_flag = 1;
             if (!strcmp(key, "conditional_negation") && b) e->conditional_negation = 1;
             if (!strcmp(key, "is_further") && b) e->is_further = 1;
             rb_effect_set_extra(e, key, sv);
-            probe_keep();
+            
             continue;
         }
         /* compound sub-conditions (mirror AbilityEffect::compound.result_condition /
@@ -989,8 +933,8 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
                 Condition *c = read_condition(r);
                 if (strcmp(key, "result_condition") == 0) e->result_condition = c;
                 else e->alternative_condition = c;
-                if (c) probe_keep(); else probe_drop(key, tag);
-            } else { skip_value(r, tag); probe_drop(key, tag); }
+                
+            } else { skip_value(r, tag);  }
             continue;
         }
         /* nested effect(s) */
@@ -1005,9 +949,9 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
                             if (!c || !effect_add_child(e, c)) goto fail;
                         } else skip_value(r, st);
                     }
-                    probe_keep();
+                    
                 }
-            } else { skip_value(r, tag); probe_drop(key, tag); }
+            } else { skip_value(r, tag);  }
             continue;
         }
         /* `options` are the alternatives a choice effect offers; which one is
@@ -1023,9 +967,9 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
                             if (c) e->options[e->n_options++] = c;
                         } else skip_value(r, st);
                     }
-                    probe_keep();
+                    
                 }
-            } else { skip_value(r, tag); probe_drop(key, tag); }
+            } else { skip_value(r, tag);  }
             continue;
         }
         if (key && (strcmp(key, "look_action") == 0 || strcmp(key, "select_action") == 0)) {
@@ -1040,8 +984,8 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
                         e->select_action = c;
                     }
                 }
-                if (e->look_action || e->select_action) probe_keep(); else probe_drop(key, tag);
-            } else { skip_value(r, tag); probe_drop(key, tag); }
+                
+            } else { skip_value(r, tag);  }
             continue;
         }
         /* compound sub-effects (mirror AbilityEffect::compound primary/alternative/
@@ -1066,13 +1010,13 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
                     else if (!strcmp(key, "resource_on_select")) { effect_free(e->resource_on_select); e->resource_on_select = c; }
                     else { effect_free(e->opponent_action); e->opponent_action = c; }
                 }
-                if (c) probe_keep(); else probe_drop(key, tag);
-            } else { skip_value(r, tag); probe_drop(key, tag); }
+                
+            } else { skip_value(r, tag);  }
             continue;
         }
         if (key && strcmp(key, "gained_effect") == 0) {
             e->gained_effect = decode_effect_value(r, tag);
-            if (e->gained_effect || tag == RB_TAG_NULL) probe_keep(); else probe_drop(key, tag);
+            
             continue;
         }
         /* compound scalar fields mirrored from AbilityEffect::compound / root. These
@@ -1106,7 +1050,7 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
                 /* Rust's read_u8_value maps TAG_NULL and every non-I64 tag to
                    None, so the struct field must stay untouched. */
                 if (!skip_value(r, tag)) goto fail;
-                probe_drop(key, tag);
+                
                 buf[0] = '\0';
             }
             /* Retain under BOTH names. A wire object never carries the same key
@@ -1118,7 +1062,7 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
                 if (!rbe_repeat_limit_set(e, buf)) goto fail;
                 if (strcmp(key, "repeat_limit") &&
                     !rb_effect_set_extra(e, key, buf)) goto fail;
-                probe_keep();
+                
             }
             continue;
         }
@@ -1174,20 +1118,19 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
                    fail the whole ability here — Rust stores this value in a
                    struct field — so a miss degrades to the canonical field. */
                 if (ok && strcmp(key, "energy_count")) rb_effect_set_extra(e, key, buf);
-                if (ok) probe_keep(); else probe_drop(key, tag);
-            } else probe_drop(key, tag);
+            }
             continue;
         }
         if (key && !strcmp(key, "per_unit_count") && tag == RB_TAG_I64) {
-            int64_t v; if (rd_int(r, &v)) { e->per_unit_count = (int)v; probe_keep(); }
+            int64_t v; if (rd_int(r, &v)) { e->per_unit_count = (int)v;  }
             continue;
         }
         if (key && !strcmp(key, "cost_reduction_per_group") && tag == RB_TAG_I64) {
-            int64_t v; if (rd_int(r, &v)) { e->cost_reduction_per_group = (int)v; probe_keep(); }
+            int64_t v; if (rd_int(r, &v)) { e->cost_reduction_per_group = (int)v;  }
             continue;
         }
         if (key && !strcmp(key, "id") && tag == RB_TAG_STR) {
-            uint32_t idx; if (rd_idx(r, &idx)) { const char *s = rb_get_string(idx); if (s) { strncpy(e->id_field, s, 31); e->id_field[31]=0; probe_keep(); } }
+            uint32_t idx; if (rd_idx(r, &idx)) { const char *s = rb_get_string(idx); if (s) { strncpy(e->id_field, s, 31); e->id_field[31]=0;  } }
             continue;
         }
         /* `card_type` is a TYPED field, not a raw string, and this is the only
@@ -1247,10 +1190,10 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
                       !strcmp(s, "energy_card"))) {
                 strncpy(e->card_type_field, s, 23);
                 e->card_type_field[23] = 0;
-                probe_keep();
+                
             } else {
                 e->card_type_field[0] = 0;   /* Rust's `_ => None` */
-                probe_drop(key, tag);
+                
             }
             continue;
         }
@@ -1259,7 +1202,7 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
             if (!rd_idx(r, &idx)) goto fail;
             const char *s = rb_get_string(idx);
             if (s) { strncpy(e->self_target_field, s, 7); e->self_target_field[7]=0; }
-            probe_keep();
+            
             continue;
         }
         if (key && !strcmp(key, "self_target") &&
@@ -1270,7 +1213,7 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
             const char *sv = tag == RB_TAG_TRUE ? "true" : "false";
             strncpy(e->self_target_field, sv, 7); e->self_target_field[7] = 0;
             rb_effect_set_extra(e, key, sv);
-            probe_keep();
+            
             continue;
         }
         /* `per_unit` is BOOL (effect_decoder_gen.rs:89 read_bool_value) and `distinct`
@@ -1303,27 +1246,27 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
                 sv = s ? s : "";
                 flag = (!strcmp(sv, "card_name") || !strcmp(sv, "true") ||
                         !strcmp(sv, "distinct"));
-            } else { skip_value(r, tag); probe_drop(key, tag); continue; }
+            } else { skip_value(r, tag);  continue; }
             if (have) { if (is_per_unit) e->per_unit = flag; else e->distinct_flag = flag; }
             if (sv) rb_effect_set_extra(e, key, sv);
-            if (sv) probe_keep(); else probe_drop(key, tag);
+            
             continue;
         }
         /* scalar extras (stringify) — also handle heart_colors array */
         if (key && !strcmp(key, "position") &&
             (tag == RB_TAG_OBJECT || tag == RB_TAG_OBJVAR)) {
             if (!effect_decode_position_object(e, r, tag)) goto fail;
-            probe_keep();
+            
             continue;
         }
         if (tag == RB_TAG_STR) {
-            uint32_t idx; if (rd_idx(r, &idx)) { rb_effect_set_extra(e, key, rb_get_string(idx)); probe_keep(); } else probe_drop(key, tag);
+            uint32_t idx; if (rd_idx(r, &idx)) { rb_effect_set_extra(e, key, rb_get_string(idx)); }
         } else if (tag == RB_TAG_I64) {
-            int64_t v; if (rd_int(r, &v)) { char buf[24]; snprintf(buf,sizeof(buf),"%lld",(long long)v); rb_effect_set_extra(e, key, buf); probe_keep(); } else probe_drop(key, tag);
+            int64_t v; if (rd_int(r, &v)) { char buf[24]; snprintf(buf,sizeof(buf),"%lld",(long long)v); rb_effect_set_extra(e, key, buf); }
         } else if (tag == RB_TAG_TRUE) {
-            rb_effect_set_extra(e, key, "true"); probe_keep();
+            rb_effect_set_extra(e, key, "true"); 
         } else if (tag == RB_TAG_FALSE) {
-            rb_effect_set_extra(e, key, "false"); probe_keep();
+            rb_effect_set_extra(e, key, "false"); 
         } else if (tag == RB_TAG_ARRAY) {
             char *value = decode_extra_value(r, tag);
             if (!value) return NULL;
@@ -1336,11 +1279,11 @@ static AbilityEffect *decode_effect_body(Rdr *r) {
                 ok = rbe_heart_color_set(e, value);
             }
             free(value);
-            if (ok) probe_keep(); else probe_drop(key, tag);
+            
             if (!ok) goto fail;
         } else {
             skip_value(r, tag);
-            probe_drop(key, tag);
+            
         }
     }
     return e;

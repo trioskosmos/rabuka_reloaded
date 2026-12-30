@@ -66,9 +66,6 @@
 #  ifndef RB_COMPACT_STATE
 #    define RB_COMPACT_STATE 1
 #  endif
-#  ifndef RB_FEAT_PROBES
-#    define RB_FEAT_PROBES 0
-#  endif
 #  ifndef RB_RULES_STATE_POOL
 #    define RB_RULES_STATE_POOL 1
 #  endif
@@ -133,9 +130,6 @@
 #ifndef RB_FEAT_STDIO
 #  define RB_FEAT_STDIO 1
 #endif
-#ifndef RB_FEAT_PROBES
-#  define RB_FEAT_PROBES 1
-#endif
 #ifndef RB_FEAT_MODS_TRACE_TEXT
 #  define RB_FEAT_MODS_TRACE_TEXT 1
 #endif
@@ -153,15 +147,6 @@
 #endif
 
 /* ── Map feature switches onto existing engine capacity knobs ────────────── */
-
-#if !RB_FEAT_PROBES
-#  ifndef RB_PROBE_DROPPED_CAP
-#    define RB_PROBE_DROPPED_CAP 0
-#  endif
-#  ifndef RB_PROBE_KEYS_CAP
-#    define RB_PROBE_KEYS_CAP 0
-#  endif
-#endif
 
 #if !RB_FEAT_MODS_TRACE_TEXT
 #  ifndef RB_MODS_TRACE_TEXT
