@@ -185,6 +185,21 @@ now-dead fallback branches in `count_in_zone`/`zone_ids` and ~20 redundant zone
 OR clauses deleted. Net −51 lines; identical parity status and metric totals
 (`report_zk2` vs `report_sc1`).
 
+**Landed (2026-12-30, `cce90603`, `a8dad08f`, `a1db374b`, `6466e1b4`,
+`252f7b93`, `9c9c0dfe`):** every closed-set C wire encoder is now generated
+from Rust (`rb_action_type_to_str`, `rb_target_player_to_str`,
+`rb_operator_to_str`, `rb_effect_card_type_as_str`, `rb_effect_state_as_str`);
+`enums.c` retains only the irregular human-facing `rb_action_type_label`.
+`RbCondOpKind` (11 enumerators) and its four duplicated comparison switches
+collapsed onto Rust's `compare_with_operator` spelling table
+(`RbCompareOp` + generated `rb_compare_op_from_str`) and one `rb_compare_op`
+core; C's `compare_counts_op`, `rb_compare_counts` and `rb_cost_threshold_met`
+now fail closed like Rust's `compare_counts`. `rb_cond_cmp_type` delegates to
+generated `rb_comparison_type_from_str` from Rust `ComparisonType::from_str`;
+`cannot_place` uses one `rb_cond_zone_from_str`-backed zone matcher. Nine
+generated wire families / 159 names; zero parity status/metric changes
+(`report_cmp3` vs `report_sc1`).
+
 **Outstanding schema work:**
 
 - Move `energy.rs` under-member→energy / empty_area special-case shapes to

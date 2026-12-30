@@ -234,6 +234,21 @@ Ranked clusters (see `DIVERGENCE_BURNDOWN_PLAN.md`):
   references migrated; two dead legacy fallback branches and ~20 redundant
   zone OR clauses removed. Net −51 lines; zero parity status/metric changes
   (`report_zk2` vs `report_sc1`).
+- **Generated closed-set vocabularies + one comparison core
+  (`cce90603`, `a8dad08f`, `a1db374b`, `6466e1b4`, `252f7b93`, `9c9c0dfe`):**
+  `tools/gen_wire_schema.py` now emits every closed-set C wire encoder
+  (`rb_action_type_to_str`, `rb_target_player_to_str`, `rb_operator_to_str`,
+  `rb_effect_card_type_as_str`, `rb_effect_state_as_str`), the Rust-owned
+  `compare_with_operator` spelling table (`rb_compare_op_from_str` +
+  `RbCompareOp`), and `rb_comparison_type_from_str` from Rust
+  `ComparisonType::from_str`. Deleted hand-written `rb_action_type_to_str`,
+  four other wire encoders, `RbCondOpKind` (11 enumerators) and its four
+  duplicated comparison switches; all C comparison sites now share one
+  `rb_compare_op` core with explicit policies and fail closed like Rust's
+  `compare_counts`. `game_state_abilities.c`'s `cannot_place` matcher uses one
+  `rb_cond_zone_from_str`-backed `cannot_place_zone_eq`. Nine generated wire
+  families / 159 names; `make regen-check` fails on Rust/C drift. Zero parity
+  status/metric changes (`report_cmp3` vs `report_sc1`).
 - **Shallow arena roots (`01e9ce3e`):** `or_card_types` overrides in `look.c`
   and `move.c` now use `rb_effect_arena_borrow` (class-1 shallow root) instead
   of deep-cloning the immutable source tree.
