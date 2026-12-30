@@ -3758,6 +3758,7 @@ int rb_heart_color_index(int color);
 static inline int rb_heart_index(int color) { return rb_heart_color_index(color); }
 const char *rb_heart_color_short_label(int color);
 const char *rb_heart_color_as_str(int color);
+int rb_heart_color_from_str(const char *s);
 RbHeartColor rb_parse_heart_color(const char *s);
 
 /* ── CardDatabase methods ──────────────────────────────────────────────── */

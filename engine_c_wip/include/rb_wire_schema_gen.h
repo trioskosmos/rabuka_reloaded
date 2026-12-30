@@ -509,4 +509,40 @@ int rb_target_player_is(const char *s, int tp) {
     return rb_target_player_from_str(s) == tp;
 }
 
+/* rb_heart_color_from_str: generated from Rust heart_color_table! and
+ * HeartColor::from_str (24 wire names). Determinant is the raw RbHeartColor
+ * value; unknown spellings default to RB_HEART_PINK (heart00) like Rust. */
+static const RbWirePair rb_wire_heart_color_from_str[] = {
+    { "all", 10 },
+    { "b_all", 7 },
+    { "b_heart07", 0 },
+    { "b_heart08", 11 },
+    { "draw", 8 },
+    { "h00", 0 },
+    { "h01", 1 },
+    { "h02", 2 },
+    { "h03", 3 },
+    { "h04", 4 },
+    { "h05", 5 },
+    { "h06", 6 },
+    { "heart00", 0 },
+    { "heart01", 1 },
+    { "heart02", 2 },
+    { "heart03", 3 },
+    { "heart04", 4 },
+    { "heart05", 5 },
+    { "heart06", 6 },
+    { "heart07", 0 },
+    { "heart08", 11 },
+    { "orange", 11 },
+    { "score", 9 },
+    { "橙", 11 },
+};
+int rb_heart_color_from_str(const char *s) {
+    int v = rb_wire_lookup(s, rb_wire_heart_color_from_str, 24, -1);
+    if (v >= 0 || !s) return v >= 0 ? v : (int)RB_HEART_PINK;
+    if (s[0] == 'b' && s[1] == '_') return rb_heart_color_from_str(s + 2);
+    return (int)RB_HEART_PINK;
+}
+
 #endif /* RB_WIRE_SCHEMA_GEN_H */
