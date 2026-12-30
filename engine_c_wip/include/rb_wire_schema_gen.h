@@ -187,6 +187,22 @@ int rb_action_type_from_str(const char *s) {
     return (int)rb_wire_lookup(s, rb_wire_action_type_from_str, 76, -1);
 }
 
+/* rb_comparison_type_from_str: 8 wire names; miss -> RB_CCT_OTHER */
+/* Rust-only variants absent from the C enum (no C constant): Count */
+static const RbWirePair rb_wire_comparison_type_from_str[] = {
+    { "blade", RB_CCT_BLADE },
+    { "cost", RB_CCT_COST },
+    { "energy", RB_CCT_ENERGY },
+    { "energy_relative", RB_CCT_ENERGY_RELATIVE },
+    { "equality", RB_CCT_EQUALITY },
+    { "hearts", RB_CCT_HEARTS },
+    { "name", RB_CCT_NAME },
+    { "score", RB_CCT_SCORE },
+};
+int rb_comparison_type_from_str(const char *s) {
+    return (int)rb_wire_lookup(s, rb_wire_comparison_type_from_str, 8, RB_CCT_OTHER);
+}
+
 /* rb_select_target_kind_from_str: 16 wire names; miss -> -1 */
 /* Rust-only variants absent from the C enum (no C constant): AreaSelect, Rule12_1 */
 static const RbWirePair rb_wire_select_target_kind_from_str[] = {

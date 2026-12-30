@@ -10,6 +10,24 @@ void rb_debug_reset_cache(void);
 int  rb_trace_card_id(void); /* -1 when RB_TRACE_CARD unset, else atoi(value) */
 #define RB_DEBUG_LOG(...) do { if (rb_debug_enabled("RB_MOVE_DEBUG")) fprintf(stderr, __VA_ARGS__); } while (0)
 
+/* Condition comparison_type (core/card/condition.rs::ComparisonType).
+   Declared here so the generated rb_comparison_type_from_str table in
+   rb_wire_schema_gen.h (included from enums.c) sees the constants. */
+typedef enum {
+    RB_CCT_NONE = 0,          /* field absent (NULL) */
+    RB_CCT_COST,
+    RB_CCT_SCORE,
+    RB_CCT_NAME,
+    RB_CCT_HEARTS,
+    RB_CCT_BLADE,
+    RB_CCT_ENERGY_RELATIVE,
+    RB_CCT_EQUALITY,          /* "equality" (cross-position / reference arms) */
+    RB_CCT_OTHER,             /* present but unknown */
+    RB_CCT_ENERGY,            /* "energy" (count_for_player_target total) */
+} RbCondComparisonType;
+int rb_cond_cmp_type(const char *s);
+int rb_comparison_type_from_str(const char *s); /* generated in rb_wire_schema_gen.h */
+
 /* Typed effect-extra setter by generated field id (no key lookup). */
 int  rb_effect_set_extra_id(AbilityEffect *e, int id, const char *val);
 

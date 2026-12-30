@@ -28,6 +28,7 @@ RUST_TYPES = REPO / "engine/src/core/types.rs"
 RUST_COND = REPO / "engine/src/core/card/condition.rs"
 RUST_UTIL = REPO / "engine/src/ability/util/utility.rs"
 C_HEADER = EC / "include/rabuka.h"
+C_INTERNAL_HEADER = EC / "include/rabuka_internal.h"
 OUT = EC / "include/rb_wire_schema_gen.h"
 
 # Rust ability/util/utility.rs::compare_with_operator is the ONE place the
@@ -56,6 +57,9 @@ C_COMPAT_ALIASES = {
     ],
     "rb_select_target_kind_from_str": [
         ("heart_color", "RB_STK_HEART_COLOR"),
+    ],
+    "rb_comparison_type_from_str": [
+        ("energy", "RB_CCT_ENERGY"),
     ],
 }
 
@@ -185,7 +189,7 @@ def build_families():
     types = RUST_TYPES.read_text(encoding="utf-8")
     cond = RUST_COND.read_text(encoding="utf-8")
     util = RUST_UTIL.read_text(encoding="utf-8")
-    c_decls = C_HEADER.read_text(encoding="utf-8")
+    c_decls = C_HEADER.read_text(encoding="utf-8") + C_INTERNAL_HEADER.read_text(encoding="utf-8")
     c_symbols = set(re.findall(r"\b(RB_[A-Z][A-Z0-9_]*)\b", c_decls))
 
     families = []
@@ -331,6 +335,15 @@ def build_families():
     for fn, _, entries in to_str_switches:
         if not entries:
             raise SystemExit("wire schema: parsed 0 arms for %s" % fn)
+
+    # Condition comparison_type (core/card/condition.rs::ComparisonType::from_str).
+    # Rust falls back to Score on unknown; C keeps RB_CCT_OTHER (no consumer
+    # distinguishes the two) and handles NULL -> RB_CCT_NONE at the call site.
+    add("rb_comparison_type_from_str", "ComparisonType", "RB_CCT_",
+        parse_total_from_str(
+            extract_block(cond, r"impl ComparisonType \{.*?pub fn from_str\(s: &str\).*?\n    \}"),
+            "ComparisonType"),
+        "RB_CCT_OTHER")
 
     add("rb_select_target_kind_from_str", "SelectTargetKind", "RB_STK_",
         parse_from_str_arms(extract_block(ability, r"pub enum SelectTargetKind \{.*?\n\}\s*\nimpl SelectTargetKind \{.*?\n    \}")),

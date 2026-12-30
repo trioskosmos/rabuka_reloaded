@@ -19,20 +19,6 @@ const char *rb_rules_get_conditional_choice(GameState *g);
    some sites stay distinct enumerators) so converting a site is
    behaviour-preserving. */
 typedef enum {
-    RB_CCT_NONE = 0,          /* field absent (NULL) */
-    RB_CCT_COST,
-    RB_CCT_SCORE,
-    RB_CCT_NAME,
-    RB_CCT_HEARTS,
-    RB_CCT_BLADE,
-    RB_CCT_ENERGY_RELATIVE,
-    RB_CCT_EQUALITY,          /* "equality" (cross-position / reference arms) */
-    RB_CCT_OTHER,             /* present but unknown */
-    RB_CCT_ENERGY,            /* "energy" (count_for_player_target total) */
-} RbCondComparisonType;
-int rb_cond_cmp_type(const char *s);
-
-typedef enum {
     RB_CPOS_NONE = 0,         /* NULL */
     RB_CPOS_CENTER,
     RB_CPOS_LEFT_SIDE,

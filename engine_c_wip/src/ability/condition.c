@@ -96,17 +96,10 @@ int card_moved_this_turn(const GameState *g, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return 0;
     return rb_moved_this_turn_get(g, cid);
 }
+/* Generated from Rust ComparisonType::from_str (rb_wire_schema_gen.h) plus
+   C's one legacy spelling "energy"; NULL -> RB_CCT_NONE. */
 int rb_cond_cmp_type(const char *s) {
-    if (!s) return RB_CCT_NONE;
-    if (!strcmp(s, "cost")) return RB_CCT_COST;
-    if (!strcmp(s, "score")) return RB_CCT_SCORE;
-    if (!strcmp(s, "name")) return RB_CCT_NAME;
-    if (!strcmp(s, "hearts")) return RB_CCT_HEARTS;
-    if (!strcmp(s, "blade")) return RB_CCT_BLADE;
-    if (!strcmp(s, "energy_relative")) return RB_CCT_ENERGY_RELATIVE;
-    if (!strcmp(s, "equality")) return RB_CCT_EQUALITY;
-    if (!strcmp(s, "energy")) return RB_CCT_ENERGY;
-    return RB_CCT_OTHER;
+    return s ? rb_comparison_type_from_str(s) : RB_CCT_NONE;
 }
 /* One comparison core for every C comparison site, mirroring Rust's
    compare_with_operator (ability/util/utility.rs:24). The spelling table
