@@ -847,8 +847,6 @@ pub(crate) fn execute_gain_ability(
         //   through the normal constant arms (e.g. ModifyScore target=
         //   "live_total" feeds p1/p2_constant_total_score_bonus).
         //
-        // The old "+N digit parse" fallback only remains for legacy cards
-        // whose gain_ability carries no structured gained_effect.
         let mut gained_constant = false;
         if let (Some(gained), Some(card_id)) = (gained_effect, target_card) {
             let triggers = trigger.and_then(|t| {
@@ -862,20 +860,7 @@ pub(crate) fn execute_gain_ability(
             let immediate_val = if gained.action == crate::ability::enums::ActionType::ModifyScore
                 && !is_live_total
             {
-                // Structured value first; fall back to the "+N"/"＋N" text
-                // the old hack parsed (many cards carry no structured value).
-                gained.value_any().or_else(|| {
-                    ability_text
-                        .split(['+', '\u{FF0B}'])
-                        .nth(1)
-                        .and_then(|s| {
-                            s.chars()
-                                .take_while(|c| c.is_ascii_digit())
-                                .collect::<String>()
-                                .parse::<u8>()
-                                .ok()
-                        })
-                })
+                gained.value_any()
             } else {
                 None
             }
