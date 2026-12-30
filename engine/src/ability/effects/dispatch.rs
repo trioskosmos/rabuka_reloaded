@@ -106,7 +106,6 @@ pub fn execute_effect(
         ActionType::GainAbility => resolver.execute_gain_ability_effect(gs, effect),
         ActionType::GainAbilityFromSource => resolver.execute_gain_ability_from_source(gs, effect),
         ActionType::InvalidateAbility => resolver.execute_invalidate_ability(gs, effect),
-        ActionType::SuppressAbilityTrigger => resolver.execute_suppress_ability_trigger(gs, effect),
         ActionType::ActivateAbility => {
             resolver.execute_activate_ability(gs, effect);
             Ok(())
@@ -249,7 +248,11 @@ pub fn execute_effect(
         //   CompoundAction / ActionBy
         //                    - structural tags only (see push_effect_verdict,
         //                      and effect.action_by for the tag itself)
-        ActionType::CompoundAction
+        //   SuppressAbilityTrigger
+        //                    - declarative board property, evaluated by
+        //                      turn::trigger_scan::is_trigger_suppressed
+        ActionType::SuppressAbilityTrigger
+        | ActionType::CompoundAction
         | ActionType::OpponentAction
         | ActionType::ActionBy
         | ActionType::SequentialCost
