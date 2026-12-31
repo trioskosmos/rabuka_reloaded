@@ -102,7 +102,7 @@ under each P-section below):
 | R2 | Shrink `include/rabuka.h` to the external surface: move the ~340 src-only prototypes (+ internal-only structs) into `rabuka_internal.h`; delete dead prototypes | P1 | **Done**: 336 src-only prototypes + inline helpers moved to `rabuka_internal.h` (0 dead prototypes found; `rabuka.h` 721→358 declarations, 4,524→4,066 lines) |
 | R3 | Split mega-files: `game_state_abilities.c` (4,946), `move.c` (4,872), `misc.c` (3,809), `cost.c` (3,746), `condition.c` (3,588), `live.c` (3,547), `util.c` (3,277), `vm.c` (3,285) | P1 | **In progress**: gained-ability store split to `src/core/game_state_gained.c` (`game_state_abilities.c` 4,946→4,638); moved-card evidence + `resolve_moved_cards_source` split to `src/ability/condition/movement_evidence.c` (`condition.c` 3,588→3,219); remaining seams + 7 other mega-files open |
 | R4 | Eliminate remaining `effect_arena` deep clones at mutating sites (compound step copies, custom routed effects, look/move card-type overrides, repeat actions) | P1 | **Done**: look/move/state/compound/custom sites already arena-owned or borrowed; deleted the last redundant deep clones (both `for_self`/`for_opponent` arms in `misc.c` now hand the stack-built arm straight to `store_pending_actions`, which deep-clones once). Remaining `rb_effect_deep_clone` calls are independently-owned values (gained abilities, replacement bodies, parked costs, delayed effects, choice options) |
-| R5 | Consolidate ungated `fprintf(stderr, ...)` behind the cached debug facility (keep fatal/startup prints) | P1 | **Open** |
+| R5 | Consolidate ungated `fprintf(stderr, ...)` behind the cached debug facility (keep fatal/startup prints) | P1 | **Done** (audit only): all 333 `fprintf(stderr, ...)` sites are either gated (`rb_debug_enabled` / `rb_ability_debug_enabled` / `rb_trace_card_id` / `RB_DEBUG_LOG`) or fatal/startup/overflow/ALLOC_FAIL/test-harness diagnostics that the scope explicitly keeps; no ungated tracing prints remain |
 | R6 | Kill remaining answer string round-trips / route flags where a typed `ChoiceResult` payload replaces `strcmp` dispatch; delete duplicate prompt accessors/stale comments | P0 | **Open** |
 | R7 | Migrate remaining typed `EffectFilter` payloads + emit a typed per-unit descriptor so C stops re-deriving `per_unit_type`/`location`/`per_unit_heart_colors` strings | P4 | **Open** |
 | R8 | Migrate C zones/actions/conditions/choices to typed enums where `strcmp` dispatch remains (1,079 literal `strcmp` sites); strings at presentation boundaries only | P4 | **Open** |
@@ -146,14 +146,8 @@ it does not block parity.
   deferred/target-selection continuations and `or_card_types` overrides are
   shallow roots via `rb_effect_arena_borrow`; `rb_effect_arena_free` does not
   touch borrowed children/strings. `vm.c` TEMPORARY PROBE instrumentation is gone.
-- **Remaining:**
-  - `effect_arena` still deep-clones at genuinely mutating sites (compound step
-    copies, custom routed effects, look/move card-type overrides, repeat actions).
-  - Split mega-files (`game_state_abilities.c`, `move.c`, `misc.c`, `cost.c`,
-    `condition.c`, `util.c`, `live.c`, `vm.c`); shrink `rabuka.h` to the external
-    surface only.
-  - Consolidate remaining ungated `fprintf(stderr, ...)` behind the cached debug
-    facility (keep fatal/startup prints unconditional).
+- **Remaining:** tracked in the Refactor queue above — R3 mega-file splits
+  (in progress), R4 clone audit (done), R5 stderr census (done).
 
 ### P2 — Trace v3-B paused-state export/import — **PARTIAL/SETUP_ONLY cleared**
 
