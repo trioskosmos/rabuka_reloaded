@@ -6,6 +6,7 @@
 use core::str::FromStr;
 
 use rabuka_engine::ability::resolver::{BothActivationBudget, KeepShufflePhase, KeepShuffleState};
+use rabuka_engine::ability::types::Choice;
 use rabuka_engine::zones::MemberArea;
 
 #[test]
@@ -74,4 +75,30 @@ fn member_area_destination_roundtrips_wire_labels() {
     assert_eq!(MemberArea::from_str("left_side"), Ok(MemberArea::LeftSide));
     assert_eq!(MemberArea::from_str("right_side"), Ok(MemberArea::RightSide));
     assert!(MemberArea::from_str("unknown").is_err());
+}
+
+#[test]
+fn mandatory_choices_separate_type_verdict_from_legacy_decline() {
+    let mandatory: [Choice; 4] = [
+        Choice::SelectHeartColor { count: 1, options: vec!["heart00".into()], description: String::new(), description_en: None, description_ja: None },
+        Choice::SelectHeartType { count: 1, options: vec!["all".into()], description: String::new(), description_en: None, description_ja: None },
+        Choice::SelectAutoAbility { player_id: "p1".into(), options: vec![], description: String::new(), description_en: None, description_ja: None },
+        Choice::SelectLiveSuccess { player_id: "p1".into(), count: 1, options: vec![], description: String::new(), description_en: None, description_ja: None },
+    ];
+    for choice in &mandatory {
+        assert!(!choice.allow_skip(), "mandatory variant must be type-level non-skippable");
+        assert!(choice.legacy_fail_open_skip(), "legacy decline adapter stays explicit");
+    }
+    let optional = Choice::SelectPosition {
+        position: "left".into(), description: String::new(), description_en: None,
+        description_ja: None, allow_skip: true,
+    };
+    assert!(optional.allow_skip());
+    assert!(optional.legacy_fail_open_skip());
+    let required = Choice::SelectPosition {
+        position: "left".into(), description: String::new(), description_en: None,
+        description_ja: None, allow_skip: false,
+    };
+    assert!(!required.allow_skip());
+    assert!(!required.legacy_fail_open_skip());
 }

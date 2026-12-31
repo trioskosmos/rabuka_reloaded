@@ -792,7 +792,11 @@ fn commit_constant_results(&mut self, acc: &mut ConstantAccum) {
                 self.mods.remove_blade_modifier(*cid, *val);
             }
             for (&cid, &val) in &exp_blade {
-                self.mods.add_blade_modifier(cid, val);
+                self.mods.apply_stat_modifier(
+                    crate::core::game_modifiers::StatChannel::Blade,
+                    cid,
+                    crate::core::game_modifiers::Modifier::Add(val),
+                );
             }
         }
         self.mods.constant_blade_bonuses = exp_blade;
@@ -813,7 +817,11 @@ fn commit_constant_results(&mut self, acc: &mut ConstantAccum) {
                 }
             }
             for (&cid, &value) in &exp_blade_set {
-                self.mods.set_blade_modifier(cid, value);
+                self.mods.apply_stat_modifier(
+                    crate::core::game_modifiers::StatChannel::Blade,
+                    cid,
+                    crate::core::game_modifiers::Modifier::Set(value),
+                );
             }
         }
         self.mods.constant_blade_set_bonuses = exp_blade_set;
@@ -826,7 +834,11 @@ fn commit_constant_results(&mut self, acc: &mut ConstantAccum) {
                 self.mods.remove_score_modifier(*cid, *val);
             }
             for (&cid, &val) in &exp_score {
-                self.mods.add_score_modifier(cid, val);
+                self.mods.apply_stat_modifier(
+                    crate::core::game_modifiers::StatChannel::Score,
+                    cid,
+                    crate::core::game_modifiers::Modifier::Add(val),
+                );
             }
         }
         if log::log_enabled!(log::Level::Debug) && old_score != exp_score {

@@ -432,7 +432,11 @@ impl GameState {
                 self.mods.remove_cost_modifier(*cid, *old);
             }
             for (&cid, &new_val) in &expected {
-                self.mods.add_cost_modifier(cid, new_val);
+                self.mods.apply_stat_modifier(
+                    crate::core::game_modifiers::StatChannel::Cost,
+                    cid,
+                    crate::core::game_modifiers::Modifier::Add(new_val),
+                );
             }
         }
         if old_sets != expected_set {
@@ -440,7 +444,11 @@ impl GameState {
                 self.mods.remove_cost_modifier_set(*cid);
             }
             for (&cid, &new_val) in &expected_set {
-                self.mods.set_cost_modifier(cid, new_val);
+                self.mods.apply_stat_modifier(
+                    crate::core::game_modifiers::StatChannel::Cost,
+                    cid,
+                    crate::core::game_modifiers::Modifier::Set(new_val),
+                );
             }
         }
         self.mods.constant_cost_bonuses = expected;

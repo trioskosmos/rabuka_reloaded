@@ -57,6 +57,44 @@ pub struct ModifierEntry {
     pub set: i16,
 }
 
+/// Typed constant modifier (§5.3): the single `Add` / `Set` vocabulary used by
+/// the 常時 derivation pass for every stat channel. `ModifierEntry` is the
+/// 4-byte journaled storage form; `Modifier` is the value the derivation
+/// produces before committing it into a channel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Modifier {
+    /// Additive delta stacked on top of the printed/current value.
+    Add(i16),
+    /// Absolute override replacing the printed value (`set` channel).
+    Set(i16),
+}
+
+impl From<Modifier> for ModifierEntry {
+    #[inline]
+    fn from(m: Modifier) -> Self {
+        match m {
+            Modifier::Add(delta) => Self { additive: delta, set: 0 },
+            Modifier::Set(value) => Self { additive: 0, set: value },
+        }
+    }
+}
+
+impl Modifier {
+    /// Apply this modifier to a printed `u8` stat, independent of storage.
+    #[inline]
+    pub fn apply_to(self, printed: u8) -> u8 {
+        ModifierEntry::from(self).apply_to(printed)
+    }
+}
+
+/// Stat channel addressed by the constant-modifier derivation pass.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StatChannel {
+    Blade,
+    Score,
+    Cost,
+}
+
 // Makes the width decision above enforceable rather than advisory. The
 // `i16`+`i16` layout is 4 bytes; widening either field to `i32` would make it
 // 8 and pay a rehash of every modifier map. If this stops compiling, fix the
@@ -149,6 +187,16 @@ impl ModifierEntry {
     #[inline]
     pub fn total(&self) -> i16 {
         self.set.saturating_add(self.additive)
+    }
+
+    /// Clear the absolute-override channel and report whether the whole entry
+    /// is now empty (`additive == 0 && set == 0`), so the owning map can drop
+    /// it. Shared by blade/score/cost expiry paths so the `set` channel has one
+    /// definition of "expired".
+    #[inline]
+    pub fn clear_set(&mut self) -> bool {
+        self.set = 0;
+        self.additive == 0
     }
 
     /// Apply this modifier to a printed `u8` stat: a non-zero `set` replaces
@@ -1048,8 +1096,7 @@ impl GameModifiers {
     pub fn clear_blade_set_modifier(&mut self, card_id: i16) {
         self.journal_touch(0, card_id);
         if let Some(entry) = self.blade_modifiers.get_mut(&card_id) {
-            entry.set = 0;
-            if entry.additive == 0 && entry.set == 0 {
+            if entry.clear_set() {
                 self.blade_modifiers.remove(&card_id);
             }
         }
@@ -1221,8 +1268,7 @@ impl GameModifiers {
     pub fn clear_score_set_modifier(&mut self, card_id: i16) {
         self.journal_touch(6, card_id);
         if let Some(entry) = self.score_modifiers.get_mut(&card_id) {
-            entry.set = 0;
-            if entry.additive == 0 {
+            if entry.clear_set() {
                 self.score_modifiers.remove(&card_id);
             }
         }
@@ -1347,10 +1393,25 @@ impl GameModifiers {
     pub fn remove_cost_modifier_set(&mut self, card_id: i16) {
         self.journal_touch(5, card_id);
         if let Some(entry) = self.cost_modifiers.get_mut(&card_id) {
-            entry.set = 0;
-            if entry.additive == 0 {
+            if entry.clear_set() {
                 self.cost_modifiers.remove(&card_id);
             }
+        }
+    }
+
+    /// Apply one typed constant modifier to a journaled stat channel.
+    ///
+    /// The exhaustive `(StatChannel, Modifier)` match is the single place that
+    /// maps §5.3's `Add`/`Set` vocabulary onto the `additive`/`set` storage
+    /// channels; adding a stat or modifier kind cannot silently pick a channel.
+    pub fn apply_stat_modifier(&mut self, stat: StatChannel, card_id: i16, modifier: Modifier) {
+        match (stat, modifier) {
+            (StatChannel::Blade, Modifier::Add(delta)) => self.add_blade_modifier(card_id, delta),
+            (StatChannel::Blade, Modifier::Set(value)) => self.set_blade_modifier(card_id, value),
+            (StatChannel::Score, Modifier::Add(delta)) => self.add_score_modifier(card_id, delta),
+            (StatChannel::Score, Modifier::Set(value)) => self.set_score_modifier(card_id, value),
+            (StatChannel::Cost, Modifier::Add(delta)) => self.add_cost_modifier(card_id, delta),
+            (StatChannel::Cost, Modifier::Set(value)) => self.set_cost_modifier(card_id, value),
         }
     }
 

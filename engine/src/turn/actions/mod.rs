@@ -884,13 +884,10 @@ impl super::TurnEngine {
             // Legacy fail-open: the four mandatory variants carry no
             // `allow_skip` field, so empty answers are treated as skippable to
             // preserve the default-0 decline idiom (121 tests depend on it).
-            // `choice.allow_skip()` is the exhaustive type-level verdict.
-            let skippable = match &choice {
-                crate::ability::types::Choice::SelectCard { allow_skip, .. }
-                | crate::ability::types::Choice::SelectTarget { allow_skip, .. }
-                | crate::ability::types::Choice::SelectPosition { allow_skip, .. } => *allow_skip,
-                _ => true,
-            };
+            // `choice.allow_skip()` is the exhaustive type-level verdict;
+            // `legacy_fail_open_skip()` is the single exhaustive home for the
+            // compatibility exception (§4.6).
+            let skippable = choice.legacy_fail_open_skip();
             // D41 visibility-only: SelectHeartColor/Type,
             // SelectAutoAbility and SelectLiveSuccess carry no
             // allow_skip field (always mandatory), yet empty answers
