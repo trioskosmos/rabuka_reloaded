@@ -156,7 +156,7 @@ impl super::resolver::AbilityResolver {
     ) -> Result<(), String> {
         if !indices.is_empty() {
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                entry.optional_cost_result = Some(true);
+                entry.cost.optional_result = Some(true);
             }
             // Outside the `current_entry_mut` borrow: the payer is the entry's own card, and
             // PL!-pb2-021-N's 「…コストを支払うため」 reads this history.
@@ -193,7 +193,7 @@ impl super::resolver::AbilityResolver {
                 gs.set_recently_moved_batch(self.selection.moved_cards.clone(), Some("hand"));
                 if let Some(entry) = gs.ability_queue.current_entry_mut() {
                     entry.mark_cost_paid();
-                    entry.optional_cost_result = Some(true);
+                    entry.cost.optional_result = Some(true);
                 }
                 gs.record_cost_paid();
             } else if allow_skip {
@@ -201,7 +201,7 @@ impl super::resolver::AbilityResolver {
                 if let Some(entry) = gs.ability_queue.current_entry_mut() {
                     // Verdict before mark: a declined sequential cost is
                     // settled by definition (mark_cost_paid guard reads it).
-                    entry.optional_cost_result = Some(false);
+                    entry.cost.optional_result = Some(false);
                     entry.mark_cost_paid();
                 }
             }
@@ -209,7 +209,7 @@ impl super::resolver::AbilityResolver {
             // (Some(true) above), dropped on skip/abort — the non-empty
             // finishing branch below pays them; this early return must
             // settle them too or they leak into the next choice/entry.
-            let verdict = gs.ability_queue.current_entry().and_then(|e| e.optional_cost_result);
+            let verdict = gs.ability_queue.current_entry().and_then(|e| e.cost.optional_result);
             self.settle_deferred_costs(gs, verdict == Some(true))?;
             self.awaiting.choice = None;
             return Ok(());
@@ -402,7 +402,7 @@ impl super::resolver::AbilityResolver {
             gs.mods.add_last_cost_energy(count_paid.u8_count());
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
                 entry.mark_cost_paid();
-                entry.optional_cost_result = Some(true);
+                entry.cost.optional_result = Some(true);
             }
             gs.record_cost_paid();
             // Energy-count constants (「エネルギーがちょうどN枚あるかぎり」)
@@ -460,7 +460,7 @@ impl super::resolver::AbilityResolver {
         let verdict = gs
             .ability_queue
             .current_entry()
-            .and_then(|e| e.optional_cost_result);
+            .and_then(|e| e.cost.optional_result);
         self.settle_deferred_costs(gs, verdict == Some(true))?;
         self.clear_choice_state(gs);
         self.resume_pending_actions(gs)

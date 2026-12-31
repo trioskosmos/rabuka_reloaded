@@ -136,11 +136,11 @@ impl ChoiceContinuation {
     ) -> Self {
         let entry = game_state.ability_queue.current_entry();
         let signals = ResumeSignals {
-            cost_paid: entry.is_some_and(|e| e.cost_paid),
+            cost_paid: entry.is_some_and(|e| e.cost.paid),
             effect_started: entry.is_some_and(|e| e.effect_started),
             had_pending_actions_before,
             has_pending_actions_after: game_state.ability_queue.has_pending_actions(),
-            optional_cost_result: entry.and_then(|e| e.optional_cost_result),
+            optional_cost_result: entry.and_then(|e| e.cost.optional_result),
             is_optional_cost_route: entry
                 .is_some_and(|e| e.choice.route == Some(ChoiceRoute::OptionalCost)),
         };

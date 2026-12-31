@@ -48,7 +48,7 @@ fn eri_q144_up_to_semantics_1_eligible_opponent_still_works() {
     if let Some(e) = game.state.ability_queue.current_entry() {
         if !e.completed {
             assert_eq!(
-                e.optional_cost_result,
+                e.cost.optional_result,
                 Some(true),
                 "optional_cost_result should be Some(true)"
             );
@@ -120,7 +120,7 @@ fn eri_q144_skip_cost_no_effect() {
     if let Some(e) = game.state.ability_queue.current_entry() {
         if !e.completed {
             assert_eq!(
-                e.optional_cost_result,
+                e.cost.optional_result,
                 Some(false),
                 "optional_cost_result should be Some(false)"
             );

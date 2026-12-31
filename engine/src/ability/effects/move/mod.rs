@@ -714,7 +714,7 @@ impl AbilityResolver {
         )?;
         if effect.optional.unwrap_or(false) && taken.is_empty() && self.awaiting.choice.is_none() {
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                entry.optional_cost_result = Some(false);
+                entry.cost.optional_result = Some(false);
             }
         }
         // Q118 all-or-nothing: inside an accepted conditional_on_optional placement,
@@ -725,11 +725,11 @@ impl AbilityResolver {
         let armed = gs
             .ability_queue
             .current_entry()
-            .and_then(|e| e.optional_moves_all_moved)
+            .and_then(|e| e.cost.optional_moves_all_moved)
             .is_some();
         if armed && taken.is_empty() && self.awaiting.choice.is_none() {
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                entry.optional_moves_all_moved = Some(false);
+                entry.cost.optional_moves_all_moved = Some(false);
             }
         }
         if self.maybe_prompt_deck_order(

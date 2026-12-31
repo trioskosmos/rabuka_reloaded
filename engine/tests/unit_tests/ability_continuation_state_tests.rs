@@ -5,7 +5,7 @@
 
 use core::str::FromStr;
 
-use rabuka_engine::ability::queue::{ChoiceContinuation, ConditionalChoice};
+use rabuka_engine::ability::queue::{ChoiceContinuation, ConditionalChoice, CostSettlement};
 use rabuka_engine::ability::resolver::{
     BothActivationBudget, DeferredWork, FlowControl, KeepShufflePhase, KeepShuffleState,
     LookedAtState, ReplacementState, StageSelectState,
@@ -316,4 +316,18 @@ fn flow_control_consumes_each_answer_signal_at_most_once() {
     control.cancel_commands();
     assert!(control.take_cancel_commands());
     assert!(!control.take_cancel_commands());
+}
+
+#[test]
+fn cost_settlement_resets_every_field_on_journal_restore() {
+    let mut source = CostSettlement::default();
+    source.paid = true;
+    source.waived = true;
+    source.paid_index = 2;
+    source.optional_result = Some(false);
+    source.optional_moves_all_moved = Some(true);
+
+    let mut target = CostSettlement::default();
+    target.clone_from_reset(&source);
+    assert_eq!(format!("{target:?}"), format!("{source:?}"));
 }

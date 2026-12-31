@@ -645,7 +645,7 @@ impl super::resolver::AbilityResolver {
         }
         if ctx.allow_skip {
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                entry.optional_cost_result =
+                entry.cost.optional_result =
                     Some(!ctx.indices.is_empty() || !self.selection.moved_cards.is_empty());
             }
             let is_opponent_action = ctx.target_player_id.as_deref() == Some("opponent");
@@ -771,7 +771,7 @@ impl super::resolver::AbilityResolver {
             self.selection.chosen_names.clear();
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
                 // Verdict before mark (mark_cost_paid's decline exception).
-                entry.optional_cost_result = Some(false);
+                entry.cost.optional_result = Some(false);
                 entry.mark_cost_paid();
             }
             return self.finalize_choice(gs, context);
@@ -1053,7 +1053,7 @@ gs.set_recently_moved_batch(valid_ids.into(), Some(ZoneId::SuccessLiveZone.to_st
             self.selection.chosen_names.clear();
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
                 // Verdict before mark (mark_cost_paid's decline exception).
-                entry.optional_cost_result = Some(false);
+                entry.cost.optional_result = Some(false);
                 entry.mark_cost_paid();
             }
             return self.finalize_choice(gs, context);
@@ -1063,7 +1063,7 @@ gs.set_recently_moved_batch(valid_ids.into(), Some(ZoneId::SuccessLiveZone.to_st
         }
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
             entry.mark_cost_paid();
-            entry.optional_cost_result = Some(!card_ids.is_empty());
+            entry.cost.optional_result = Some(!card_ids.is_empty());
         }
         if !card_ids.is_empty() {
             let card_db = &gs.card_database;

@@ -77,7 +77,7 @@ fn handle_any_number_skip(
     let verdict = gs
         .ability_queue
         .current_entry()
-        .and_then(|e| e.optional_cost_result);
+        .and_then(|e| e.cost.optional_result);
     if verdict == Some(true) {
         resolver.pay_deferred_costs(gs)?;
     } else {

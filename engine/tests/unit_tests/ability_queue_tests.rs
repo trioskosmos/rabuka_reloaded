@@ -20,18 +20,14 @@ use rabuka_engine::ability::queue::*;
             card_id: None,
             trigger_type: AbilityTrigger::Auto,
             completed: false,
-            cost_paid: false,
-            cost_waived: false,
-            cost_paid_index: 0,
+            cost: CostSettlement::default(),
             choice: ChoiceContinuation::default(),
             effect_started: false,
             use_limit_recorded: false,
-            optional_cost_result: None,
             trigger_snapshots: TriggerSnapshots::default(),
             pending_actions: Vec::new(),
             resolver: None,
             triggering_member_id: None,
-            optional_moves_all_moved: None,
             condition_cache: SmallVec::new(),
         }
     }
@@ -255,9 +251,13 @@ use rabuka_engine::ability::queue::*;
             card_id: Some(77),
             trigger_type: AbilityTrigger::Activation,
             completed: true,
-            cost_paid: true,
-            cost_waived: true,
-            cost_paid_index: 2,
+            cost: CostSettlement {
+                paid: true,
+                waived: true,
+                paid_index: 2,
+                optional_result: Some(false),
+                optional_moves_all_moved: Some(true),
+            },
             choice: ChoiceContinuation {
                 route: Some(ChoiceRoute::PayOptionalCost),
                 conditional: Some(ConditionalChoice::Str("opt".into())),
@@ -267,8 +267,6 @@ use rabuka_engine::ability::queue::*;
             },
             effect_started: true,
             use_limit_recorded: true,
-            optional_cost_result: Some(false),
-            optional_moves_all_moved: Some(true),
             trigger_snapshots: TriggerSnapshots {
                 moved_cards: Some(SmallVec::from_slice(&[11, 22])),
                 moved_typed: Some(SmallVec::from_vec(vec![MovedCard {

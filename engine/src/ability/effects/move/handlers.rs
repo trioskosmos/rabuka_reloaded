@@ -1314,7 +1314,7 @@ pub fn execute_selected_cards_from_zone(
                     // effects (e.g. draw / gain_resource) do not still fire.
                     gs.ability_queue.take_pending_actions();
                     if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                        entry.optional_cost_result = Some(false);
+                        entry.cost.optional_result = Some(false);
                     }
                 } else {
                     self.place_energy_under_member_selected(gs, &cids);

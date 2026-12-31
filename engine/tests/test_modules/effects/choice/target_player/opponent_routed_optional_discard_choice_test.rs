@@ -24,7 +24,7 @@ fn assert_optional_cost_state(game: &TestGame, expected_paid: bool) {
             return;
         }
         assert_eq!(
-            entry.optional_cost_result,
+            entry.cost.optional_result,
             Some(expected_paid),
             "optional_cost_result mismatch"
         );

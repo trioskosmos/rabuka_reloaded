@@ -543,7 +543,7 @@ impl AbilityResolver {
             let decided = gs
                 .ability_queue
                 .current_entry()
-                .and_then(|e| e.optional_cost_result);
+                .and_then(|e| e.cost.optional_result);
             if decided.is_none() {
                 // Only offer the optional choice if there's at least one valid target.
                 // For state_change="active", the member must be in "wait" state.

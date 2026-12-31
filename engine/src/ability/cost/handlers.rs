@@ -182,7 +182,7 @@ fn auto_decline_optional_reveal(gs: &mut GameState, cost: &AbilityEffect) -> boo
 
     if let Some(entry) = gs.ability_queue.current_entry_mut() {
         entry.mark_cost_paid();
-        entry.optional_cost_result = Some(false);
+        entry.cost.optional_result = Some(false);
     }
     let pp = gs.player_prefix_id().clone();
     gs.push_rule_log_fmt(format_args!(
@@ -793,7 +793,7 @@ impl AbilityResolver {
             // Nothing eligible to pay with — treat as declined.
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
                 entry.mark_cost_paid();
-                entry.optional_cost_result = Some(false);
+                entry.cost.optional_result = Some(false);
                 entry.pending_actions.clear();
             }
             return true;
@@ -840,7 +840,7 @@ impl AbilityResolver {
             log::debug!("  └─ skip (optional all-hand discard, hand is empty)");
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
                 entry.mark_cost_paid();
-                entry.optional_cost_result = Some(false);
+                entry.cost.optional_result = Some(false);
             }
             return;
         }
@@ -1057,7 +1057,7 @@ impl AbilityResolver {
                 log::debug!("  └─ skip (optional, not enough eligible cards in hand)");
                 if let Some(entry) = gs.ability_queue.current_entry_mut() {
                     entry.mark_cost_paid();
-                    entry.optional_cost_result = Some(false);
+                    entry.cost.optional_result = Some(false);
                 }
                 return Ok(true);
             }
@@ -1073,7 +1073,7 @@ impl AbilityResolver {
                 log::debug!("  └─ skip (optional any_number, no eligible cards in hand)");
                 if let Some(entry) = gs.ability_queue.current_entry_mut() {
                     entry.mark_cost_paid();
-                    entry.optional_cost_result = Some(false);
+                    entry.cost.optional_result = Some(false);
                 }
                 return Ok(true);
             }
@@ -1505,7 +1505,7 @@ impl AbilityResolver {
                         entry.effect_started = false;
                         // Verdict before mark (decline exception in the
                         // mark_cost_paid sequential guard).
-                        entry.optional_cost_result = Some(false);
+                        entry.cost.optional_result = Some(false);
                         entry.mark_cost_paid();
                         if let Some(alt_effect) = alt {
                             entry.pending_actions = vec![alt_effect.clone()];
@@ -1618,7 +1618,7 @@ impl AbilityResolver {
             let start_idx =
                 gs.ability_queue
                     .current_entry()
-                    .map_or(0, |e| e.cost_paid_index) as usize;
+                    .map_or(0, |e| e.cost.paid_index) as usize;
             for cost_item in &costs[start_idx..] {
                 if let Err(e) = self.validate_cost(gs, cost_item) {
                     return Err(format!("Cannot pay sequential cost: {}", e));
@@ -1667,7 +1667,7 @@ impl AbilityResolver {
                             if let Some(entry) = gs.ability_queue.current_entry_mut() {
                                 // Verdict before mark (decline exception in
                                 // the mark_cost_paid sequential guard).
-                                entry.optional_cost_result = Some(false);
+                                entry.cost.optional_result = Some(false);
                                 entry.mark_cost_paid();
                             }
                             return Ok(());
@@ -1681,7 +1681,7 @@ impl AbilityResolver {
                     self.pay_cost(gs, sub_cost)?;
                 }
                 if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                    entry.cost_paid_index = (i + 1).u8_count();
+                    entry.cost.paid_index = (i + 1).u8_count();
                 }
                 if self.awaiting.choice.is_some() {
                     // If we auto-paid binary costs before this choice, override
@@ -1766,7 +1766,7 @@ impl AbilityResolver {
             // No energy to pay — treat as skip
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
                 entry.mark_cost_paid();
-                entry.optional_cost_result = Some(false);
+                entry.cost.optional_result = Some(false);
             }
             let pp = gs.player_prefix_id().clone();
             gs.push_rule_log_fmt(format_args!(
@@ -1831,7 +1831,7 @@ impl AbilityResolver {
             if active < energy {
                 if let Some(entry) = gs.ability_queue.current_entry_mut() {
                     entry.mark_cost_paid();
-                    entry.optional_cost_result = Some(false);
+                    entry.cost.optional_result = Some(false);
                 }
                 let pp = gs.player_prefix_id().clone();
                 gs.push_rule_log_fmt(format_args!(
@@ -2152,7 +2152,7 @@ impl AbilityResolver {
         self.pay_cost_move_cards(gs, &committed)?;
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
             entry.mark_cost_paid();
-            entry.optional_cost_result = Some(true);
+            entry.cost.optional_result = Some(true);
         }
         gs.record_cost_paid();
         Ok(())
@@ -2176,7 +2176,7 @@ impl AbilityResolver {
                 .as_ref()
                 .and_then(|c| c.filter().alternative_effect.as_deref());
             entry.effect_started = false;
-            entry.optional_cost_result = Some(false);
+            entry.cost.optional_result = Some(false);
             if let Some(alt_effect) = alt {
                 entry.pending_actions = vec![alt_effect.clone()];
             } else {
@@ -2245,12 +2245,12 @@ impl AbilityResolver {
         let is_gated_effect_move = Self::optional_gate_is_pending(gs);
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
             entry.mark_cost_paid();
-            entry.optional_cost_result = Some(true);
+            entry.cost.optional_result = Some(true);
             if !has_cost && is_gated_effect_move {
                 entry.effect_started = false;
                 entry.choice.conditional =
                     Some(ConditionalChoice::Str("pay_optional_cost".to_string()));
-                entry.optional_cost_result = None;
+                entry.cost.optional_result = None;
             }
         }
         if has_cost {
@@ -2559,7 +2559,7 @@ impl AbilityResolver {
         let accepted = selected != "skip_optional_cost" && selected != "0";
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
             entry.mark_cost_paid();
-            entry.optional_cost_result = Some(accepted);
+            entry.cost.optional_result = Some(accepted);
         }
         if accepted {
             let cost = gs

@@ -149,7 +149,7 @@ impl super::resolver::AbilityResolver {
         let was_stopped = gs
             .ability_queue
             .current_entry()
-            .is_some_and(|e| e.optional_cost_result == Some(false));
+            .is_some_and(|e| e.cost.optional_result == Some(false));
         if was_stopped {
             self.awaiting.deferred.clear_repeat_actions();
             // Mark effect as started so RWC goes to cost_was_paid
@@ -237,7 +237,7 @@ impl super::resolver::AbilityResolver {
         let settle_pay = gs
             .ability_queue
             .current_entry()
-            .and_then(|e| e.optional_cost_result)
+            .and_then(|e| e.cost.optional_result)
             != Some(false);
         self.settle_deferred_costs(gs, settle_pay)?;
 
@@ -292,7 +292,7 @@ impl super::resolver::AbilityResolver {
         // can transition to the effect phase.
         if !sub_choice && self.awaiting.choice.is_none() {
             if let Some(e) = gs.ability_queue.current_entry_mut() {
-                if !e.cost_paid && !e.effect_started {
+                if !e.cost.paid && !e.effect_started {
                     e.mark_cost_paid();
                 }
             }

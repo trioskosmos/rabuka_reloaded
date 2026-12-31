@@ -1510,7 +1510,7 @@ impl AbilityResolver {
         if gs
             .ability_queue
             .current_entry()
-            .is_some_and(|e| e.cost_waived)
+            .is_some_and(|e| e.cost.waived)
         {
             dbg.p("RESULT", "cost waived ✓");
             return Ok(());
@@ -1578,17 +1578,17 @@ impl AbilityResolver {
                 log::debug!("[COST_RESUME] no current queue entry — nothing to resume");
                 return Ok(());
             };
-            if entry.cost_paid || entry.effect_started {
+            if entry.cost.paid || entry.effect_started {
                 log::debug!(
                     "[COST_RESUME] bail: cost_paid={} effect_started={} (already settled)",
-                    entry.cost_paid, entry.effect_started
+                    entry.cost.paid, entry.effect_started
                 );
                 return Ok(());
             }
             if !gs.ability_queue.has_unpaid_sequential_sub_cost() {
                 log::debug!(
                     "[COST_RESUME] bail: not a half-paid sequential cost (cost_paid_index={})",
-                    entry.cost_paid_index
+                    entry.cost.paid_index
                 );
                 return Ok(());
             }
@@ -1601,7 +1601,7 @@ impl AbilityResolver {
             log::debug!(
                 "[COST_RESUME] source={:?} sequential sub-costs {}..{} still unpaid — resuming payment",
                 entry.card_id,
-                entry.cost_paid_index,
+                entry.cost.paid_index,
                 total
             );
             entry.ability.clone()
@@ -1875,7 +1875,7 @@ impl AbilityResolver {
                 && gs
                     .ability_queue
                     .current_entry()
-                    .is_some_and(|e| e.optional_cost_result == Some(false));
+                    .is_some_and(|e| e.cost.optional_result == Some(false));
             if auto_declined {
                 log::debug!(
                     "[ABILITY_RESOLUTION] card={:?} ability={} optional cost auto-declined ({}) -- clean no-op",

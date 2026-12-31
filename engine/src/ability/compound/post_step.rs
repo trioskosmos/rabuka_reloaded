@@ -34,7 +34,7 @@ pub(crate) fn track_sequential_post_step(
         let was_moved = resolver.selection.moved_cards.len() - moved_before;
         if was_moved == 0 {
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                entry.optional_cost_result = Some(false);
+                entry.cost.optional_result = Some(false);
             }
         }
         if conditional

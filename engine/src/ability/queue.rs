@@ -195,6 +195,52 @@ impl ChoiceContinuation {
     }
 }
 
+/// Cost-payment lifecycle of one activation on the ability queue.
+///
+/// Five flat fields on `AbilityQueueEntry` described one question — "was this
+/// activation's cost settled, paid, waived or declined, and did its optional
+/// moves actually happen?" — but were read and written from separate
+/// executors, gates and answer epilogues. Grouping them keeps the cost phase's
+/// state atomic across `clone_from_reset` and gives the settlement guards
+/// (`mark_paid` / `mark_waived`) a single owner.
+#[derive(Debug, Clone, Default)]
+#[cfg_attr(feature = "serde_support", derive(Serialize, Deserialize))]
+pub struct CostSettlement {
+    /// Whether the cost has been fully paid (for re-entry after cost choice).
+    pub paid: bool,
+    /// Whether this activation's cost was WAIVED rather than paid
+    /// (「…能力をコストを支払わずに発動させる」, QA Q345). A waived cost is
+    /// settled — the cost phase is over and must not run — but it is NOT a
+    /// payment: a consequence gated on 「そうした場合」 still does not happen,
+    /// which is why this is a separate flag from `paid` and why
+    /// `conditional_on` reads the two differently (QA Q343).
+    pub waived: bool,
+    /// Stored choice result for resumption of a `SequentialCost`.
+    pub paid_index: u8,
+    /// Result of the optional cost evaluation.
+    /// None = not evaluated, Some(true) = paid, Some(false) = skipped.
+    pub optional_result: Option<bool>,
+    /// For an accepted `conditional_on_optional` placement: whether every required
+    /// optional move actually moved a card. `Some(true)` is armed when the player
+    /// accepts; any optional move that resolves nothing (and offers no choice —
+    /// e.g. a group missing from the discard pile) clears it to `Some(false)`.
+    /// The trailing "そうしたとき" consequence (Q118: all-or-nothing) is gated on
+    /// this, so the draw only fires if all required cards were actually placed.
+    /// `None` = not inside a conditional_on_optional consequence (no gating).
+    pub optional_moves_all_moved: Option<bool>,
+}
+
+impl CostSettlement {
+    /// Reset to `other` (journal restore path).
+    pub fn clone_from_reset(&mut self, other: &Self) {
+        self.paid = other.paid;
+        self.waived = other.waived;
+        self.paid_index = other.paid_index;
+        self.optional_result = other.optional_result;
+        self.optional_moves_all_moved = other.optional_moves_all_moved;
+    }
+}
+
 /// Entry in the ability queue
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde_support", derive(Serialize, Deserialize))]
@@ -207,17 +253,8 @@ pub struct AbilityQueueEntry {
     pub trigger_type: AbilityTrigger,
     /// Whether this ability has been completed
     pub completed: bool,
-    /// Whether the cost has been fully paid (for re-entry after cost choice)
-    pub cost_paid: bool,
-    /// Whether this activation's cost was WAIVED rather than paid
-    /// (「…能力をコストを支払わずに発動させる」, QA Q345). A waived cost is
-    /// settled — the cost phase is over and must not run — but it is NOT a
-    /// payment: a consequence gated on 「そうした場合」 still does not happen,
-    /// which is why this is a separate flag from `cost_paid` and why
-    /// `conditional_on` reads the two differently (QA Q343).
-    pub cost_waived: bool,
-    /// Stored choice result for resumption
-    pub cost_paid_index: u8,
+    /// Cost-payment lifecycle of this activation. See [`CostSettlement`].
+    pub cost: CostSettlement,
     /// Route, payload, answer seat, prompt text and repeat budget of the
     /// currently parked choice. See [`ChoiceContinuation`].
     pub choice: ChoiceContinuation,
@@ -227,17 +264,6 @@ pub struct AbilityQueueEntry {
     /// Choice abilities resolve across multiple phases; this prevents the counter
     /// from incrementing more than once per activation.
     pub use_limit_recorded: bool,
-    /// Result of the optional cost evaluation.
-    /// None = not evaluated, Some(true) = paid, Some(false) = skipped.
-    pub optional_cost_result: Option<bool>,
-    /// For an accepted `conditional_on_optional` placement: whether every required
-    /// optional move actually moved a card. `Some(true)` is armed when the player
-    /// accepts; any optional move that resolves nothing (and offers no choice —
-    /// e.g. a group missing from the discard pile) clears it to `Some(false)`.
-    /// The trailing "そうしたとき" consequence (Q118: all-or-nothing) is gated on
-    /// this, so the draw only fires if all required cards were actually placed.
-    /// `None` = not inside a conditional_on_optional consequence (no gating).
-    pub optional_moves_all_moved: Option<bool>,
     /// Enqueue-time movement/appearance snapshots of the triggering event.
     /// See [`TriggerSnapshots`].
     pub trigger_snapshots: TriggerSnapshots,
@@ -275,14 +301,10 @@ impl AbilityQueueEntry {
         self.card_id = other.card_id;
         self.trigger_type = other.trigger_type.clone();
         self.completed = other.completed;
-        self.cost_paid = other.cost_paid;
-        self.cost_waived = other.cost_waived;
-        self.cost_paid_index = other.cost_paid_index;
+        self.cost.clone_from_reset(&other.cost);
         self.choice.clone_from_reset(&other.choice);
         self.effect_started = other.effect_started;
         self.use_limit_recorded = other.use_limit_recorded;
-        self.optional_cost_result = other.optional_cost_result;
-        self.optional_moves_all_moved = other.optional_moves_all_moved;
         self.trigger_snapshots
             .clone_from_reset(&other.trigger_snapshots);
         self.pending_actions.clone_from(&other.pending_actions);
@@ -291,7 +313,7 @@ impl AbilityQueueEntry {
         self.condition_cache.clone_from(&other.condition_cache);
     }
 
-    /// The single write path for `cost_paid`.
+    /// The single write path for `CostSettlement.paid`.
     ///
     /// "Settled" covers both a PAID cost and a DECLINED optional one — the
     /// cost phase is over either way. Declining does NOT count as a payment
@@ -299,43 +321,43 @@ impl AbilityQueueEntry {
     /// `GameState::record_cost_paid`, decline paths do not.
     ///
     /// Never call on an entry whose `SequentialCost` is half-paid
-    /// (`AbilityQueue::has_unpaid_sequential_sub_cost`): leaving `cost_paid`
+    /// (`AbilityQueue::has_unpaid_sequential_sub_cost`): leaving `paid`
     /// false is what lets the resume path re-enter `pay_ability_cost` at
-    /// `cost_paid_index`.
+    /// `paid_index`.
     pub fn mark_cost_paid(&mut self) {
         // Structural guard: a half-paid SequentialCost is NOT settled —
-        // `cost_paid_index` stops short of the action list, and marking here
+        // `paid_index` stops short of the action list, and marking here
         // would make the resume path short-circuit past the remaining
         // sub-costs (dropping the trailing move of 「公開し、デッキの一番下に
         // 置いてもよい」). Declines (Some(false)) settle by definition and pass.
         // `AbilityQueue::has_unpaid_sequential_sub_cost` mirrors this rule.
-        if self.optional_cost_result != Some(false)
-            && self.cost_paid_index > 0
+        if self.cost.optional_result != Some(false)
+            && self.cost.paid_index > 0
             && self.ability.cost.as_ref().is_some_and(|c| {
                 matches!(
                     c.action,
                     crate::ability::enums::ActionType::SequentialCost
                 ) && c.actions()
-                    .is_some_and(|a| a.len() > usize::from(self.cost_paid_index))
+                    .is_some_and(|a| a.len() > usize::from(self.cost.paid_index))
             })
         {
             log::debug!(
                 "[COST_MARK] refusing premature mark_cost_paid: sequential sub-costs remain (index={})",
-                self.cost_paid_index
+                self.cost.paid_index
             );
             return;
         }
-        self.cost_paid = true;
+        self.cost.paid = true;
     }
 
-    /// The single write path for `cost_waived`.
+    /// The single write path for `CostSettlement.waived`.
     ///
     /// Used by an `activate_ability` effect that fires a gained ability
     /// 「コストを支払わずに」 (QA Q345): the cost phase is skipped entirely, so
     /// the entry is settled without being paid. Deliberately does NOT set
-    /// `cost_paid` — see the field docs.
+    /// `paid` — see the field docs.
     pub fn mark_cost_waived(&mut self) {
-        self.cost_waived = true;
+        self.cost.waived = true;
     }
 
     /// A placeholder entry whose stub `Ability` is never executed. Two callers
@@ -370,14 +392,10 @@ impl AbilityQueueEntry {
             card_id: None,
             trigger_type: AbilityTrigger::Auto,
             completed: false,
-            cost_paid: false,
-            cost_waived: false,
-            cost_paid_index: 0,
+            cost: CostSettlement::default(),
             choice: ChoiceContinuation::default(),
             effect_started: false,
             use_limit_recorded: false,
-            optional_cost_result: None,
-            optional_moves_all_moved: None,
             pending_actions: Vec::new(),
             resolver: None,
             trigger_snapshots: TriggerSnapshots::default(),
@@ -640,10 +658,10 @@ impl AbilityQueue {
     /// waived. This is the flow-control predicate: the cost step, the
     /// `effect_started` latch and the use-limit recording all key off "the
     /// cost phase is done", and a waived cost is done.
-    /// (A payment actually happening for 「そうした場合」 is `e.cost_paid`.)
+    /// (A payment actually happening for 「そうした場合」 is `e.cost.paid`.)
     pub fn current_cost_settled(&self) -> bool {
         self.current_entry()
-            .is_some_and(|e| e.cost_paid || e.cost_waived)
+            .is_some_and(|e| e.cost.paid || e.cost.waived)
     }
 
     /// Waive the cost of the entry that was JUST enqueued, if any.
@@ -669,19 +687,19 @@ impl AbilityQueue {
 
     /// True while the current entry's cost is a `SequentialCost` that yielded
     /// mid-payment: at least one sub-cost has been paid
-    /// (`cost_paid_index > 0`, recorded by `pay_cost_inner` before it returns
+    /// (`cost.paid_index > 0`, recorded by `pay_cost_inner` before it returns
     /// on a pending choice) but not all of them.
     ///
     /// Rule 9.4.2 runs sub-costs in order, so such an entry's cost is NOT paid
     /// yet — the remaining sub-costs (e.g. the hand discard of 「メンバーを
     /// ウェイトにし、手札を1枚控え室に置く」) still have to run. Callers that
-    /// would otherwise mark `cost_paid` on a cost choice must leave it false so
-    /// the resume path re-enters `pay_ability_cost` at `cost_paid_index`.
+    /// would otherwise mark `cost.paid` on a cost choice must leave it false so
+    /// the resume path re-enters `pay_ability_cost` at `cost.paid_index`.
     pub fn has_unpaid_sequential_sub_cost(&self) -> bool {
         let Some(entry) = self.current_entry() else {
             return false;
         };
-        if entry.cost_paid_index == 0 {
+        if entry.cost.paid_index == 0 {
             return false;
         }
         let Some(cost) = entry.ability.cost.as_ref() else {
@@ -694,7 +712,7 @@ impl AbilityQueue {
             return false;
         }
         cost.actions()
-            .is_some_and(|a| a.len() > usize::from(entry.cost_paid_index))
+            .is_some_and(|a| a.len() > usize::from(entry.cost.paid_index))
     }
 
     /// Number of entries pending or completed
@@ -1050,10 +1068,10 @@ impl AbilityQueue {
                 entry.card_no,
                 entry.player_id,
                 entry.completed,
-                entry.cost_paid,
+                entry.cost.paid,
                 entry.effect_started,
                 entry.resolver.is_some(),
-                entry.optional_cost_result,
+                entry.cost.optional_result,
                 entry.pending_actions.len(),
             ));
         }

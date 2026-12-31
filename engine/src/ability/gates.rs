@@ -213,7 +213,7 @@ pub fn optional_cost_skip_gate(
     let cost_was_skipped = gs
         .ability_queue
         .current_entry()
-        .is_some_and(|e| e.optional_cost_result == Some(false));
+        .is_some_and(|e| e.cost.optional_result == Some(false));
     
     if cost_was_skipped {
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
@@ -254,7 +254,7 @@ pub fn incomplete_placement_gate(
     let placement_incomplete = gs
         .ability_queue
         .current_entry()
-        .and_then(|e| e.optional_moves_all_moved)
+        .and_then(|e| e.cost.optional_moves_all_moved)
         == Some(false);
     
     if placement_incomplete && matches!(effect.action, crate::ability::enums::ActionType::DrawCard | crate::ability::enums::ActionType::DrawUntilCount) {

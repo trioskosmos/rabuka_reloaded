@@ -461,7 +461,7 @@ modified.destination = Some(ZoneId::from_source_str(dest));
                     }
                     // Mark optional as skipped so the RWC handler doesn't record use_limit.
                     if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                        entry.optional_cost_result = Some(false);
+                        entry.cost.optional_result = Some(false);
                     }
                     self.clear_choice_state(gs);
                     return self.resume_pending_actions(gs);
@@ -709,7 +709,7 @@ modified.destination = Some(ZoneId::from_source_str(dest));
         // which would otherwise erase them.
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
             entry.choice.route = Some(crate::ability::types::ChoiceRoute::OptionalCost);
-            entry.optional_cost_result = Some(chose_yes);
+            entry.cost.optional_result = Some(chose_yes);
         }
 
         // Prefer cond_choice (the sub-effect with optional_action/conditional_action)
@@ -773,7 +773,7 @@ modified.destination = Some(ZoneId::from_source_str(dest));
             // Q118 "それぞれ1枚ずつ…置いてもよい。そうしたとき" is all-or-nothing.
             if chose_yes && !is_negation {
                 if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                    entry.optional_moves_all_moved = Some(true);
+                    entry.cost.optional_moves_all_moved = Some(true);
                 }
             }
             if let Some(cmd) = cmd {

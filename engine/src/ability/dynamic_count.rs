@@ -23,7 +23,7 @@ impl GameState {
             cost_waived: self
                 .ability_queue
                 .current_entry()
-                .is_some_and(|e| e.cost_waived),
+                .is_some_and(|e| e.cost.waived),
             ..Default::default()
         }
     }

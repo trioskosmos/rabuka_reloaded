@@ -188,7 +188,7 @@ impl GameState {
                 entry.ability_index,
                 entry.trigger_type,
                 self.ability_queue.has_resolver(),
-                entry.cost_paid,
+                entry.cost.paid,
                 entry.effect_started
             );
             (
@@ -197,7 +197,7 @@ impl GameState {
                 entry.ability.clone(),
                 entry.ability_index,
                 entry.trigger_type.clone(),
-                entry.cost_paid,
+                entry.cost.paid,
             )
         };
 
@@ -422,7 +422,7 @@ impl GameState {
             let resolved_optional_cost = self
                 .ability_queue
                 .current_entry()
-                .and_then(|e| e.optional_cost_result);
+                .and_then(|e| e.cost.optional_result);
 
             // Build the ability key for the just-completed ability so the
             // re-scan can skip re-enqueueing this SPECIFIC ability while
