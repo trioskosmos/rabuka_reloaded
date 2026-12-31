@@ -66,7 +66,7 @@ reflect concurrent C port work, not Rust regressions).
 | §5.2 per-unit: one `resolve_per_unit` with explicit `CountSource` precedence + `terminal`, named legacy policy pins, one shared `stage_slot_matches` predicate, thin legacy pins | PARTIAL — duplicated stage filters collapsed; removing the intentional legacy pins still requires parser-emitted arguments | `9ca5e117`-era E10 unification, `b8f3ddd3` |
 | §6.4 `GainResource` early-return cases extracted into named handlers and moved into `effects/resource/special_cases.rs`; `ResourceKind` typed; target resolution and canonical execution split into `effects/resource/targets.rs` and `apply.rs` (2059 → 830 lines) | PARTIAL — canonical path decomposed into 4 cohesive submodules; parser-shaped `GainResource` schema still open | `ae76c01f`, `5d362e33`, `b401a056` |
 | §2.2 explicit route classifiers (`ComparisonRoute`/`LocationRoute`/…) isolated in `condition/routes.rs` | PARTIAL — named and total, still derived from field shape until the parser emits distinct types | `9ca5e117`, `63459a9d` |
-| §4.1 scoped continuation typing: `FormationEntry.dest: Option<MemberArea>`, `KeepShuffleState` + `KeepShufflePhase`, `BothActivationBudget`, `LookedAtState`, `StageSelectState`, `ReplacementState`, `TriggerSnapshots`, `clone_from_reset` field-coverage guard | PARTIAL — flat rule-specific fields collapsed into typed sub-states; full coroutine state machine still open | `eab3b3fe`, `44b3410e`, `c509533b`, `1ff75e9c`, `91fea55f`, `0dffca5e`, `48240cd7` |
+| §4.1 scoped continuation typing: `FormationEntry.dest: Option<MemberArea>`, `KeepShuffleState` + `KeepShufflePhase`, `BothActivationBudget`, `LookedAtState`, `StageSelectState`, `ReplacementState`, `DeferredWork` (reprompt / repeat-actions / deferred-costs / energy-payment, one atomic owner), `StepMemos` (five memoised last-result fields + `clear_step_verdicts`), `TriggerSnapshots`, `clone_from_reset` field-coverage guard | PARTIAL — flat rule-specific fields collapsed into typed sub-states; full coroutine state machine still open | `eab3b3fe`, `44b3410e`, `c509533b`, `1ff75e9c`, `91fea55f`, `0dffca5e`, `48240cd7`, `5ac50e2b` |
 | §1.1, §4.1 coroutine collapse, §4.6, §5.3 uniform `Modifier` enum, §6.4 parser shapes | REMAINING | Parser/AST (§1) or deep rules unification; see notes below |
 
 **Why the remaining items were not touched in this pass:**
@@ -83,16 +83,27 @@ reflect concurrent C port work, not Rust regressions).
   programmes touching snapshots, display and LLcg bridge. §4.1's scoped typing
   is in place (typed formation destinations, `KeepShuffleState` /
   `BothActivationBudget`, `LookedAtState`, `StageSelectState`,
-  `ReplacementState`, and `TriggerSnapshots` on `AbilityQueueEntry`, plus an exhaustive
-  `clone_from_reset` coverage guard), while the full coroutine collapse still
-  requires the typed schema. §5.2 and
+  `ReplacementState`, `DeferredWork`, `StepMemos` and `TriggerSnapshots` on
+  `AbilityQueueEntry`, plus an exhaustive `clone_from_reset` coverage guard),
+  while the full coroutine collapse still requires the typed schema. §5.2 and
   §6.7 already have single canonical resolvers; §6.7's file decomposition is
   complete (every condition module now under 1100 lines, largest 889) and §2.2's
   route classifiers live in one isolated `condition/routes.rs` module. Remaining
   work is removing intentional legacy pins, not duplicate implementations.
-- §4.6 (mandatory prompts rejecting empty answers) breaks 121 tests across 338
-  files relying on the default-0 decline idiom and needs a coordinated
-  test-suite + C trace replayer migration.
+- §4.6 (mandatory prompts rejecting empty answers) was probed empirically:
+  flipping `legacy_fail_open_skip` to `false` for the four mandatory variants
+  produced 6,420 passed / 122 failed across `--no-fail-fast`. 120 of those are
+  `SelectAutoAbility` prompts answered with `select_indices(&[])` (109 at
+  `tests/helpers/choices.rs:163`, 12 at `tests/helpers/mod.rs:790`), spread over
+  ~115 test files plus `WRITING_TESTS.md`'s canonical `fire_debut` example;
+  1 is `SelectHeartColor`, 1 is the intentional verdict-split assertion.
+  Moving `drain_auto_ability_choices` to `select_option(0)` cut the failures to
+  91, proving the remaining cost is a wide test-idiom rewrite (explicit
+  `SelectAutoAbility => select_indices(&[])` sites). The C trace replayer also
+  answers `SelectAutoAbility` with `RB_CR_SKIP` (`engine_c_wip/tools/trace_replay.c`)
+  and `choice_emit.c` maps a missing card id to queue index 0, so the C half is
+  out of Rust-only scope. The fail-open boundary stays explicit and single-homed
+  in `Choice::legacy_fail_open_skip()`.
 
 Canonical Display strings of all newly typed enums (`TemporaryEffectKind`,
 `Prohibition`, `GateOutcome`, `ChoiceRoute`) were preserved so the C trace
@@ -270,8 +281,11 @@ replayer and UI logs stay byte-compatible while the Rust types become total.
 > is the single exhaustive home for the compatibility exception (replacing a
 > `_ => true` fallback at the call site) and both verdicts are characterized by
 > `ability_continuation_state_tests.rs`. The legacy fail-open idiom is still
-> kept because 121 tests rely on the default-0 decline answers. Failing closed
-> remains a coordinated test-suite + C trace replayer migration.
+> kept because 122 fail-closed probe failures (120 `SelectAutoAbility` empty
+> answers across ~115 test files, 1 `SelectHeartColor`, 1 intentional verdict
+> assertion) rely on the default-0 decline answers; `drain_auto_ability_choices`
+> alone accounts for 31 of them. Failing closed remains a coordinated
+> test-suite + C trace replayer migration.
 
 - `Choice` variants `SelectHeartColor`, `SelectHeartType`, `SelectAutoAbility`, `SelectLiveSuccess` have no `allow_skip` field, so the code treats them as skippable (`_ => true`). Failing closed was attempted and *"broke 121 tests — the empty-answer/default-0 handling is load-bearing legacy"*, so the fix was `log::warn!` and continue.
 - **Why it's stupid:** a rule gate that cannot reject illegal input isn't enforcing the rule; 121 tests are quietly relying on default-0 answers to mandatory questions.
