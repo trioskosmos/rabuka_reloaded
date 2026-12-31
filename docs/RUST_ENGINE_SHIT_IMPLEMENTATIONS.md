@@ -26,7 +26,7 @@ The result is ~67k lines of rules code where "what does this card do?" cannot be
 ## Progress (2026-12-31)
 
 Worked through the ranked cleanup order; every milestone below passed the full
-Rust gate (`cargo test --tests`, 6539 passed / 0 failed, zero warnings). The
+Rust gate (`cargo test --tests`, 6540 passed / 0 failed, zero warnings). The
 6.5 flat-VM deletion, 1.3/2.4 strict-decode milestone, §6.3/§4.5 cleanup and
 §4.2 typed route payload also passed full Rust→C trace parity (**5,675 PASS /
 73 DIVERGED**, 0 regressions, 0 crashes) on the settled C tree. Subsequent
@@ -66,7 +66,7 @@ reflect concurrent C port work, not Rust regressions).
 | §5.2 per-unit: one `resolve_per_unit` with explicit `CountSource` precedence + `terminal`, thin legacy pins | PARTIAL | `9ca5e117`-era E10 unification |
 | §6.4 `GainResource` early-return cases extracted into named handlers and moved into `effects/resource/special_cases.rs`; `ResourceKind` typed; target resolution split into `effects/resource/targets.rs` (2059 → 1320 lines) | PARTIAL — canonical path decomposed; parser-shaped `GainResource` schema still open | `ae76c01f`, `5d362e33` |
 | §2.2 explicit route classifiers (`ComparisonRoute`/`LocationRoute`/…) isolated in `condition/routes.rs` | PARTIAL — named and total, still derived from field shape until the parser emits distinct types | `9ca5e117`, `63459a9d` |
-| §4.1 scoped continuation typing: `FormationEntry.dest: Option<MemberArea>`, `KeepShuffleState` + `KeepShufflePhase`, `BothActivationBudget`, `LookedAtState`, `StageSelectState`, `TriggerSnapshots`, `clone_from_reset` field-coverage guard | PARTIAL — flat rule-specific fields collapsed into typed sub-states; full coroutine state machine still open | `eab3b3fe`, `44b3410e`, `c509533b`, `1ff75e9c`, `91fea55f`, `0dffca5e` |
+| §4.1 scoped continuation typing: `FormationEntry.dest: Option<MemberArea>`, `KeepShuffleState` + `KeepShufflePhase`, `BothActivationBudget`, `LookedAtState`, `StageSelectState`, `ReplacementState`, `TriggerSnapshots`, `clone_from_reset` field-coverage guard | PARTIAL — flat rule-specific fields collapsed into typed sub-states; full coroutine state machine still open | `eab3b3fe`, `44b3410e`, `c509533b`, `1ff75e9c`, `91fea55f`, `0dffca5e`, `48240cd7` |
 | §1.1, §4.1 coroutine collapse, §4.6, §5.3 uniform `Modifier` enum, §6.4 parser shapes | REMAINING | Parser/AST (§1) or deep rules unification; see notes below |
 
 **Why the remaining items were not touched in this pass:**
@@ -82,8 +82,8 @@ reflect concurrent C port work, not Rust regressions).
   constant blade `set` channel and §4.1's coroutine continuation are cross-cutting
   programmes touching snapshots, display and LLcg bridge. §4.1's scoped typing
   is in place (typed formation destinations, `KeepShuffleState` /
-  `BothActivationBudget`, `LookedAtState`, `StageSelectState`, and
-  `TriggerSnapshots` on `AbilityQueueEntry`, plus an exhaustive
+  `BothActivationBudget`, `LookedAtState`, `StageSelectState`,
+  `ReplacementState`, and `TriggerSnapshots` on `AbilityQueueEntry`, plus an exhaustive
   `clone_from_reset` coverage guard), while the full coroutine collapse still
   requires the typed schema. §5.2 and
   §6.7 already have single canonical resolvers; §6.7's file decomposition is
