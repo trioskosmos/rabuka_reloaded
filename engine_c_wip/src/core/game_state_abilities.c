@@ -478,23 +478,6 @@ int rb_try_add_ability_invalidation(GameState *g, int card_id, const char *trigg
 
 /* ── collect_constant_ids_for ──────────────────────────────────────── */
 
-/* ── Constant ability resolution ───────────────────────────────────── */
-
-const AbilityEffect *rb_resolve_constant_ability(const GameState *g, int card_id, int ability_idx) {
-    if (!g || card_id < 0) return NULL;
-    if (ability_idx >= RB_GAINED_ABILITY_INDEX_BASE) {
-        int gidx = ability_idx - RB_GAINED_ABILITY_INDEX_BASE;
-        const Ability *gab = rb_card_gained_ability_internal(g, (uint32_t)card_id, gidx);
-        if (gab && constant_pair_matches(gab)) return gab->effect;
-        return NULL;
-    }
-    int nab = rb_card_num_abilities((uint32_t)card_id);
-    if (ability_idx < 0 || ability_idx >= nab) return NULL;
-    const Ability *ab = rb_card_ability_get((uint32_t)card_id, ability_idx);
-    if (!ab) return NULL;
-    return (constant_pair_matches(ab) && ab->effect) ? ab->effect : NULL;
-}
-
 /* ── Zone helpers ───────────────────────────────────────────────────── */
 
 /* Mirror Rust's cannot_place destination match in
@@ -3325,28 +3308,6 @@ int rb_fire_auto(GameState *g, int pl) {
 }
 
 /* ── Event recording ────────────────────────────────────────────────── */
-
-static const struct { int bit; const char *trig; } RB_EV[] = {
-    { 1, "エネルギー置いた時" }, { 2, "移動時" }, { 4, "応援時" },
-    { 8, "公開時" }, { 16, "覚醒時" }, { 32, "レスト時" },
-    { 64, "バトンタッチ時" }, { 128, "除外時" }, { 256, "ターン開始時" },
-    { 512, "ドロー時" }, { 1024, "自動" }, { 0, NULL }
-};
-
-void rb_record_event(GameState *g, int pl, const char *trig) {
-    if (!g || pl < 0 || pl > 1) return;
-    for (int i = 0; RB_EV[i].trig; i++)
-        if (!strcmp(RB_EV[i].trig, trig)) { g->auto_event_mask[pl] |= RB_EV[i].bit; return; }
-}
-
-int rb_fire_recorded_auto(GameState *g, int pl) {
-    if (!g || pl < 0 || pl > 1) return 0;
-    int total = 0, mask = g->auto_event_mask[pl];
-    for (int i = 0; RB_EV[i].trig; i++)
-        if (mask & RB_EV[i].bit) total += rb_trigger_auto_abilities(g, pl, RB_EV[i].trig);
-    g->auto_event_mask[pl] = 0;
-    return total;
-}
 
 /* ── Queue drain + resolution loop ──────────────────────────────────── */
 

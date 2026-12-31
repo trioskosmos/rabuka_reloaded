@@ -168,7 +168,6 @@ int main(void) {
   printf("%s\t%zu\t%zu\n", "n_batch_triggered_keys", offsetof(GameState, n_batch_triggered_keys), sizeof(((GameState *)0)->n_batch_triggered_keys));
   printf("%s\t%zu\t%zu\n", "moved_this_turn", offsetof(GameState, moved_this_turn), sizeof(((GameState *)0)->moved_this_turn));
   printf("%s\t%zu\t%zu\n", "debut_count_this_turn", offsetof(GameState, debut_count_this_turn), sizeof(((GameState *)0)->debut_count_this_turn));
-  printf("%s\t%zu\t%zu\n", "auto_event_mask", offsetof(GameState, auto_event_mask), sizeof(((GameState *)0)->auto_event_mask));
   printf("%s\t%zu\t%zu\n", "play_depth", offsetof(GameState, play_depth), sizeof(((GameState *)0)->play_depth));
   printf("%s\t%zu\t%zu\n", "keep_shuffle_under_phase", offsetof(GameState, keep_shuffle_under_phase), sizeof(((GameState *)0)->keep_shuffle_under_phase));
   printf("%s\t%zu\t%zu\n", "keep_shuffle_under_count", offsetof(GameState, keep_shuffle_under_count), sizeof(((GameState *)0)->keep_shuffle_under_count));

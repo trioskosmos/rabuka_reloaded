@@ -3033,11 +3033,6 @@ typedef struct GameState {
        _set / _clear_one / _clear below, never by indexing. */
     uint8_t  moved_this_turn[(RB_MAX_CARD_IDS + 7) / 8]; /* per-card: moved during current turn */
     int      debut_count_this_turn[2];         /* members debuted this turn per player */
-    /* auto_event_mask[pl] — bitmask of auto/event triggers that occurred since the
-        last trigger_auto_abilities_for_player scan (mirrors Rust's per-event
-        auto-trigger queueing). rb_record_event sets bits; rb_fire_recorded_auto
-        fires only the recorded triggers then clears the mask. */
-    int      auto_event_mask[2];
     /* play recursion depth — guards rb_play_member against unbounded re-entrancy
         when a debut/baton effect itself places a member (which re-enters this fn). */
     int      play_depth;
@@ -3611,8 +3606,6 @@ int  rb_should_trigger_live_success(const GameState *g, int pl);
 int  rb_drain_live_success_choices(GameState *g);
 int  rb_queue_trigger_abilities(GameState *g, int pl, const char *trigger);
 int  rb_fire_auto(GameState *g, int pl);
-void rb_record_event(GameState *g, int pl, const char *trig);
-int  rb_fire_recorded_auto(GameState *g, int pl);
 int rb_process_current_ability(GameState *g);
 int rb_process_pending_auto_abilities(GameState *g);
 void rb_recalc_constants(GameState *g);
