@@ -1,3 +1,4 @@
+pub mod ability_continuation_state_tests;
 pub mod ability_describe_tests;
 pub mod ability_heart_filter_tests;
 pub mod ability_queue_tests;
