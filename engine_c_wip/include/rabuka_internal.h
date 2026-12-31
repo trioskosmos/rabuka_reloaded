@@ -1032,6 +1032,469 @@ void rb_trigger_auto_ability(GameState *g, const char *ability_id,
                              int triggering_member_id);
 int rb_card_num_gained_abilities_internal(const GameState *g, uint32_t cid);
 const Ability *rb_card_gained_ability_internal(const GameState *g, uint32_t cid, int idx);
+/* ── Engine-internal surface moved out of rabuka.h (R2) ───────────────
+   Prototypes and inline helpers referenced only from src/ live here; the
+   public header keeps the external API used by tests, tools and platforms. */
+
+const CondValue *rb_cond_val(const Condition *c, int field_id);
+int  rb_cond_eval(const RbCondCtx *ctx, const Condition *c);
+int  rb_condition_equal(const Condition *a, const Condition *b);
+int  rb_cached_condition_verdict(const struct GameState *g, const Condition *cond, int *out);
+void rb_store_condition_verdict(struct GameState *g, const Condition *cond, int passed);
+int  rb_eval_condition_for_host_moved(const struct GameState *g, int actor, int host_cid,
+                                      const Condition *c, const int16_t *moved_cards, int n_moved);
+int  rb_cond_moved_batch(const RbCondCtx *ctx, int *out, int max);
+int  rb_game_moved_batch(const struct GameState *g, int *out, int max);
+int  rb_condition_most_hearts(const struct GameState *g, int *out, int max);
+static inline int rb_modifier_total(RbModifierEntry e) { return (int)e.set + (int)e.add; }
+static inline int rb_modkey2(int cid, int color) { return cid * 8 + color; }
+static inline void rb_mods_orientation_set(RbMods *m, int cid, int v) {
+    if (!m || cid < 0 || cid >= RB_MAX_CARD_IDS) return;
+    unsigned sh = (unsigned)(cid & 3) * 2;
+    uint8_t *b = &m->orientation[cid >> 2];
+    *b = (uint8_t)((*b & ~(3u << sh)) | ((unsigned)(v & 3) << sh));
+}
+static inline void rb_mods_delayed_set(RbMods *m, int cid, int v) {
+    if (!m || cid < 0 || cid >= RB_MAX_CARD_IDS) return;
+    unsigned sh = (unsigned)(cid & 3) * 2;
+    uint8_t *b = &m->delayed_cannot_active[cid >> 2];
+    *b = (uint8_t)((*b & ~(3u << sh)) | ((unsigned)(v & 3) << sh));
+}
+void rb_mods_remove_recolour(RbMods *m, int index);
+void rb_mods_set_blade(RbMods *m, int card_id, int value);
+void rb_mods_set_score(RbMods *m, int card_id, int value);
+int  rb_mods_get_cost(RbMods *m, int card_id);
+int  rb_baton_grant_adjustment(struct GameState *g, int source_id, int arriver_id);
+void rb_mods_add_cost(RbMods *m, int card_id, int delta);
+void rb_mods_set_cost(RbMods *m, int card_id, int value);
+int  rb_mods_is_delayed_cannot_active(RbMods *m, int card_id);
+void rb_mods_add_delayed_cannot_active(RbMods *m, int card_id, uint8_t turns);
+void rb_mods_tick_delayed_for(RbMods *m, const int *owned, int n_owned);
+/* set-override accessors (mirror get_*_set_modifier / get_cost_modifier_set) */
+int  rb_mods_get_blade_set(RbMods *m, int card_id);
+int  rb_mods_get_score_set(RbMods *m, int card_id);
+void rb_mods_clear_score_set(RbMods *m, int card_id);
+int  rb_mods_get_cost_set(RbMods *m, int card_id);
+void rb_mods_clear_cost_set(RbMods *m, int card_id);
+/* remove a previously-added delta (mirror remove_*_modifier) */
+void rb_mods_remove_blade(RbMods *m, int card_id, int delta);
+void rb_mods_remove_heart(RbMods *m, int card_id, int color, int delta);
+void rb_mods_remove_score(RbMods *m, int card_id, int delta);
+void rb_mods_remove_cost(RbMods *m, int card_id, int delta);
+void rb_mods_set_heart_copy(RbMods *m, int target_card_id, int source_card_id);
+void rb_mods_set_heart_color_multiplier(RbMods *m, int card_id, int color);
+void rb_mods_add_blade_with_trace(RbMods *m, int card_id, int delta,
+                                  int source_card_id, const char *ability_text);
+void rb_mods_add_heart_with_trace(RbMods *m, int card_id, int color, int delta,
+                                  int source_card_id, const char *ability_text);
+int  rb_mods_trace_len(const RbMods *m);
+void rb_mods_trace_push(RbMods *m, int source_card_id, const char *ability_text,
+                        int effect_type, int target_card_id, int heart_color, int amount);
+int  rb_load_gen_data(const unsigned char *buf, long len); /* populate offset tables from storage */
+uint32_t rb_card_resolve_template_id(uint32_t i);
+uint8_t rb_ability_flags(uint32_t ability_idx);
+uint8_t rb_card_ability_flags(uint32_t card_idx, int n);
+int  rb_deterministic_deck_order(void);
+void rb_free_condition(Condition *c);
+void rb_effect_free_extras(AbilityEffect *e);
+int  rb_effect_clone_extras(const AbilityEffect *src, AbilityEffect *dst);
+void rb_effect_release_extra_slot(AbilityEffect *e, int slot);
+int rb_card_cost_by_id(uint32_t i);
+int rb_register_card_copy(int copy_id, int template_id);
+int rb_compare_op_from_str(const char *s);
+int rb_compare_op(int kind, int actual, int expected);
+int rb_core_zone_is(const char *s, int zone);
+int rb_target_player_from_str(const char *s);
+int rb_target_player_is(const char *s, int tp);
+const char *rb_target_player_to_str(int tp);
+const char *rb_effect_card_type_as_str(int ect);
+int rb_effect_state_from_str(const char *s);
+int rb_effect_state_is(const char *s, int es);
+const char *rb_effect_state_as_str(int es);
+void rb_push_rps_log(struct GameState *g, int p1, int p2, const char *winner_str);
+void rb_i16vec_reserve(RbI16Vec *a, int need);
+void rb_i16vec_push(RbI16Vec *a, int value);
+void rb_i16vec_assign(RbI16Vec *a, const int16_t *src, int n);
+void rb_strvec_clear(RbStrVec *a);
+void rb_strvec_free(RbStrVec *a);
+void            rb_choice_set_variant(RbChoice *ch, uint8_t variant);
+void  rb_choice_copy(RbChoice *dst, const RbChoice *src);
+void  rb_choice_move(RbChoice *dst, RbChoice *src);
+void rb_choice_set_description_en(RbChoice *ch, const char *desc);
+void rb_choice_set_description_ja(RbChoice *ch, const char *desc);
+static inline const char *rb_cstr(const char *s) { return s ? s : ""; }
+static inline void rb_choice_cleanup(RbChoice *ch) { if (ch) rb_choice_free(ch); }
+void rb_effectptrvec_clear(RbEffectPtrVec *a);
+void rb_effectptrvec_free(RbEffectPtrVec *a);
+void rb_resolver_handoff_to_entry(struct GameState *g, int entry_idx);
+void rb_resolver_record_deck_chosen_names(struct GameState *g, const RbChoice *pd,
+                                          const int *prompt_ords, const int *mapped_pos,
+                                          int n_picks, int sel_before);
+const char        *rb_resolver_filter_group(const struct GameState *g);
+void               rb_resolver_set_filter_group(struct GameState *g, const char *group);
+int                rb_resolver_filter_heart(const struct GameState *g);
+void               rb_resolver_set_filter_heart(struct GameState *g, int heart);
+void               rb_resolver_look_reset(struct GameState *g);
+/* Move-selection continuation (destination/state_change/order flags). */
+const char        *rb_resolver_move_destination(const struct GameState *g);
+void               rb_resolver_set_move_destination(struct GameState *g, const char *dest);
+const char        *rb_resolver_move_state(const struct GameState *g);
+void               rb_resolver_set_move_state(struct GameState *g, const char *state);
+int                rb_resolver_move_order_any(const struct GameState *g);
+void               rb_resolver_set_move_order_any(struct GameState *g, int v);
+int                rb_resolver_move_allow_occupied(const struct GameState *g);
+void               rb_resolver_set_move_allow_occupied(struct GameState *g, int v);
+int                rb_move_numeric_deck_pos(const AbilityEffect *e, const char *dest);
+int                rb_resolver_move_deck_pos(const struct GameState *g);
+void               rb_resolver_set_move_deck_pos(struct GameState *g, int pos);
+void               rb_resolver_move_reset(struct GameState *g);
+int                rb_resolver_active(const struct GameState *g);
+void               rb_resolver_set_active(struct GameState *g, int v);
+AbilityEffect     *rb_resolver_resume_eff(const struct GameState *g);
+void               rb_resolver_set_resume_eff(struct GameState *g, AbilityEffect *eff);
+void               rb_resolver_set_target_selection_eff(struct GameState *g, AbilityEffect *eff);
+int                rb_resolver_last_action_result(const struct GameState *g);
+void               rb_resolver_set_last_action_result(struct GameState *g, int v);
+int                rb_resolver_choice_result(const struct GameState *g);
+void               rb_resolver_set_choice_result(struct GameState *g, int v);
+int                rb_resolver_resume_host(const struct GameState *g);
+void               rb_resolver_set_resume_host(struct GameState *g, int host);
+int                rb_resolver_choice_options_count(const struct GameState *g);
+const AbilityEffect *rb_resolver_choice_option(const struct GameState *g, int idx);
+AbilityEffect     *rb_resolver_choice_option_mut(struct GameState *g, int idx);
+int                rb_resolver_choice_options_build(struct GameState *g,
+                                                    const AbilityEffect *e);
+/* Free every option and reset count + reprompt flag. */
+void               rb_resolver_choice_options_clear(struct GameState *g);
+/* Shift the list left past idx (no free: the caller keeps the detached option). */
+void               rb_resolver_choice_options_remove(struct GameState *g, int idx);
+int                rb_resolver_choice_reprompt_pending(const struct GameState *g);
+void               rb_resolver_set_choice_reprompt_pending(struct GameState *g, int v);
+void               rb_resolver_clear_activation(struct GameState *g);
+AbilityEffect     *rb_resolver_activation_act(const struct GameState *g);
+void               rb_resolver_clear_cont(struct GameState *g);
+RbQueueState rb_queue_state(const RbAbilityQueue *q);
+void rb_queue_set_state(RbAbilityQueue *q, RbQueueState s);
+void rb_queue_uses_free(RbAbilityQueue *q);
+void rb_choice_set_route(RbChoice *ch, RbChoiceRoute r);
+AbilityEffect *rb_effect_arena_clone(struct GameState *g, const AbilityEffect *src);
+/* Adopt an independently-owned deep root (never a node inside another tree). */
+int            rb_effect_arena_own(struct GameState *g, AbilityEffect *e);
+/* Adopt a shallow node (class 1: no owned fields; class 2: owns extras only). */
+int            rb_effect_arena_own_shallow(struct GameState *g, AbilityEffect *e,
+                                           int owns_extras);
+AbilityEffect *rb_effect_arena_borrow(struct GameState *g, const AbilityEffect *src);
+
+/* Release every root and the root vector (rb_game_destroy). */
+void           rb_effect_arena_free(struct GameState *g);
+static inline void rb_moved_this_turn_clear(GameState *g) {
+    if (!g) return;
+    for (size_t i = 0; i < sizeof(g->moved_this_turn); i++)
+        g->moved_this_turn[i] = 0;
+}
+void rb_reset_keyword_tracking(GameState *g);
+void rb_record_baton_touch_arrival(GameState *g, int arriving_card_id,
+                                   const int *replaced, int n_replaced);
+int  rb_baton_touch_arrival_replaced(const GameState *g, int arriving_card_id,
+                                     int *out, int max);
+int  rb_get_baton_touch_count(const GameState *g, int player);
+void rb_clear_baton_touch_tracking(GameState *g);
+void rb_add_yell_count_modifier(GameState *g, uint8_t player_slot, int32_t delta);
+void rb_refresh_yell_sources(GameState *g);
+uint8_t rb_effective_cheer_checks_required(const GameState *g, const char *player_id, uint8_t base);
+int rb_perform_cheer_check(GameState *g, const char *player_id, uint8_t blade_count);
+int rb_is_action_prohibited(const GameState *g, const char *action);
+int rb_calculate_play_cost_reduction(const GameState *g, int pl, int hand_count,
+                                    int card_id);
+void rb_look_resume(GameState *g, int actor, int selected_idx, const char *destination, int is_select);
+void rb_look_reset_all(GameState *g);
+void rb_look_record_or_answer(GameState *g, const char *t);
+void rb_look_clear_or_gate(GameState *g);
+const char *rb_look_or_answer(const GameState *g);
+int rb_look_remove(GameState *g, int pl, int cid);
+int rb_queue_is_idle(const GameState *g);
+void rb_queue_complete_current(GameState *g);
+int rb_queue_is_entry_available(const GameState *g, int idx);
+int rb_queue_current_entry(const GameState *g);
+int  rb_queue_entry_has_unpaid_sequential_sub_cost(const GameState *g, int idx);
+void rb_queue_mark_entry_cost_paid(GameState *g, int idx);
+void rb_queue_mark_cost_paid(GameState *g);
+int  rb_mandatory_multi_select_shortfall(const GameState *g,
+                                         const AbilityEffect *effect,
+                                         int activating_card);
+void rb_queue_promote_entry_by_abs(GameState *g, int absolute);
+int rb_queue_has_pending_actions(const GameState *g);
+void rb_queue_set_pending_actions(GameState *g, int count);
+void rb_queue_store_pending_actions(GameState *g, AbilityEffect *const *actions, int count);
+int rb_queue_resume_pending_actions(GameState *g);
+int rb_queue_resume_pending_actions_for_owner(GameState *g, int actor, int host);
+void rb_queue_reap_paused_keep(GameState *g);
+int rb_queue_park_sequential_tail(GameState *g, AbilityEffect *const *actions, int count);
+int rb_queue_take_pending_actions(GameState *g);
+void rb_resume_position_change(GameState *g, int actor, const AbilityEffect *e, int host_cid, int selected_idx);
+void rb_queue_pop_constant_context(GameState *g);
+size_t rb_rand_range(size_t max);
+void rb_mem_note_peaks(const GameState *g);
+void rb_setup_initial_energy(GameState *g);
+void rb_player_set_energy_deck(GameState *g, int pl, const int *cards, int n);
+void rb_print_state(const GameState *g);
+int  rb_draw_energy(GameState *g, int pl);          /* draw 1 to energy zone */
+int  rb_draw_cards_for_player(struct GameState *g, RbPlayer *player, int seat, uint8_t count, const char *source,
+                             const char *destination, const char *card_type_filter,
+                             int is_any_number, void *distinct, void *card_db, int self_target_id);
+int  rb_execute_draw_wrapper(GameState *g, int actor, AbilityEffect *e, int host_cid);
+int  rb_draw_resolve_dynamic_count(GameState *g, int actor, const AbilityEffect *e, int host_cid);
+void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host_cid);
+void rb_effect_select_heart_color(GameState *g, int actor, int count,
+                                  const char **heart_colors, int n_colors, const char *target);
+/* draw.rs:execute_select_number — emit a numeric choice 1..max_cost (+67). */
+void rb_effect_select_number(GameState *g, int actor, AbilityEffect *e);
+/* draw.rs:execute_area_select — emit an area (left/center/right) choice. */
+void rb_effect_area_select(GameState *g, int actor, AbilityEffect *e, int host_cid);
+void rb_effect_both_hand_keep_shuffle_under(GameState *g, int actor, AbilityEffect *e, int host_cid);
+void rb_keep_shuffle_answer(GameState *g, int actor, const int *mapped, int n_mapped);
+/* draw.rs:execute_draw_until_count — draw until hand reaches target_count */
+void rb_effect_draw_until_count(GameState *g, int actor, AbilityEffect *e);
+RbEffectDataSingleCard rb_make_card_effect_data(int card_id, int amount, const char *color);
+int  rb_resolve_gain_heart_color(GameState *g, int actor, AbilityEffect *e,
+                                 const char *resource, int count,
+                                 const char **heart_colors, int n_colors, int heart_selection);
+void rb_shuffle(int16_t *a, int n);
+int  rb_zone_of_str(const char *s, RbZone *out);    /* map zone wire name */
+int  rb_member_area_to_index(const char *area);
+int  rb_complete_play_with_cost(GameState *g, int pl, int accept); /* answer a paused play-time alt-cost */
+int  rb_play_time_plan_get(const GameState *g, int card_id, int *kind, int *amount,
+                           int *count, int *distinct_name, char *group, int group_cap);
+int  rb_play_time_wait_stage_candidates(const GameState *g, int pl, int distinct_name,
+                                        const char *group, int *out_slots, int max_out);
+int  rb_ptc_answer_target(GameState *g, int option_index);
+int  rb_ptc_answer_select_card(GameState *g, const int *indices, int n_indices);
+int  rb_ptc_reenter(GameState *g);
+int  rb_play_time_cost_hook(GameState *g, int pl, int card_id, int hand_idx,
+                            int area, int use_baton_touch, int pair_a, int pair_b);
+void rb_ptc_latch_explicit(int hand_idx, int area, int use_baton_touch,
+                           int pair_a, int pair_b);
+int  rb_activate_ability(GameState *g, int pl, int hand_idx);
+int  rb_activate_card(GameState *g, int pl, int card_id); /* run the card's 起動 (Activate) ability: cost + effect */
+int  rb_activate_card_ex(GameState *g, int pl, int card_id, int ability_index); /* ability_index < 0 = first activatable */
+/* Baton-touch support (replace an occupied stage member). */
+int  rb_card_arrived_this_turn(const GameState *g, int pl, int card_id);
+int  rb_card_has_restriction(const GameState *g, int incoming_cid, int card_id, const char *restriction);
+void rb_send_to_waitroom(GameState *g, int pl, int card_id);
+/* Restriction (prohibition / cannot-activate) support. */
+int  rb_card_is_cannot_active(const GameState *g, int card_id);
+void rb_fire_debut(GameState *g, int pl, int card_id);
+int  rb_drain_live_success_choices(GameState *g);
+int  rb_queue_trigger_abilities(GameState *g, int pl, const char *trigger);
+int  rb_fire_auto(GameState *g, int pl);
+int rb_process_current_ability(GameState *g);
+int  rb_clear_gained_abilities_for_card(GameState *g, int card_id);
+void rb_gained_store_free(GameState *g);
+void rb_replacement_effects_free(GameState *g);
+int  rb_remove_gained_ability(GameState *g, int card_id, int index);
+int  rb_card_has_ability_trigger_for(GameState *g, int card_id, const char *trigger);
+int  rb_ability_is_invalidated(const GameState *g, int card_id, const char *trigger);
+int  rb_try_add_ability_invalidation(GameState *g, int card_id, const char *trigger,
+                                     const char *duration);
+int  rb_card_num_gained_abilities(const GameState *g, int card_id);
+const Ability *rb_card_gained_ability(const GameState *g, int card_id, int index);
+int  rb_card_gained_ability_source(const GameState *g, int card_id, int index);
+int  rb_register_gained_ability_from(GameState *g, int card_id, const Ability *ability,
+                                     int source_id);
+int  rb_condition_tree_group_names(const Condition *c, const char **out, int max);
+const Ability *rb_card_ability_ref(const GameState *g, int card_id, int ability_idx);
+void rb_check_victory_condition(GameState *g);
+void rb_check_invalid_energy_cards(GameState *g, int pl);
+void rb_check_orphaned_under_cards(GameState *g, int pl);
+void rb_check_invalid_resolution_zone(GameState *g);
+int  rb_check_permanent_loop(GameState *g);
+void rb_player_refresh(GameState *g, int pl);
+int rb_card_total_hearts(const Card *c);
+int rb_card_get_score(const Card *c);
+int rb_heart_color_index(int color);
+static inline int rb_heart_index(int color) { return rb_heart_color_index(color); }
+const char *rb_heart_color_short_label(int color);
+const char *rb_heart_color_as_str(int color);
+int rb_heart_color_from_str(const char *s);
+int rb_condition_card_type_from_str(const char *s);
+int rb_distinct_info_is_distinct(const char *s);
+
+int rb_need_satisfied(const int base_need[8], const int provided[8], int card_id, const RbMods *mods);
+void rb_member_original_hearts(const RbMods *mods, int card_id, int out[8]);
+void rb_apply_additive_heart_mods(int hearts[8], const RbModifierEntry *mods);
+void rb_effective_blade_parts(RbModifierEntry entry, int printed_blade, int *base, int *additive);
+void rb_member_heart_detail(const RbMods *mods, int card_id, uint8_t base_arr[8], uint8_t bonus_arr[8]);
+int  rb_effective_blade(int card_id, RbModifierEntry entry);
+void rb_stage_hearts_pipeline(const GameState *g, int pl, int out[8]);
+void rb_handle_live_success_choice(GameState *g, int pl, int selected_index);
+int  rb_blade_color_to_heart(int bc);
+int  rb_score_delta_since(const int16_t *current, const RbSparseI16 *prev, const int16_t *zone_cards, int n);
+void rb_compute_surplus_and_flags(GameState *g, int p1_won, int p2_won);
+/* Effects  Everb handlers */
+void rb_effect_move_cards(GameState *g, int actor, AbilityEffect *e);
+int  rb_move_from_under_member(GameState *g, int actor, const int *indices, int n_indices,
+                                int (*validate)(int), const char *dst, const char *target);
+void rb_effect_selected_energy_zone_cards(GameState *g, int actor, const int *indices, int n_indices);
+int  rb_drain_under_cards_to_energy_zone(GameState *g, const char *target, int stage_idx);
+void rb_effect_gain_surplus_heart(GameState *g, int actor, const AbilityEffect *e);
+/* Mirror cost.rs::handle_pay_cost_all_discard — "may discard your whole hand" cost. */
+int  rb_effect_pay_cost_all_discard(GameState *g, int actor, const AbilityEffect *e);
+void rb_effect_look_at(GameState *g, int actor, AbilityEffect *e);
+void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e);
+void rb_effect_reveal_per_group(GameState *g, int actor, AbilityEffect *e);
+void rb_effect_reveal_until_live_card(GameState *g, int actor, AbilityEffect *e);
+
+void rb_effect_reveal_until_chosen_card(GameState *g, int actor, AbilityEffect *e);
+void rb_effect_reveal_until_target(GameState *g, int actor, AbilityEffect *e);
+void rb_effect_select(GameState *g, int actor, AbilityEffect *e);
+void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e);
+void rb_gain_ability_from_source(GameState *g, int actor, AbilityEffect *e, int host_cid);
+void rb_emit_choice(GameState *g, int actor, RbChoiceKind kind,
+                    const char *zone, const char *card_type,
+                    int count, int allow_skip, const char *target);
+void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_cid);
+void rb_effect_position_change(GameState *g, int actor, AbilityEffect *e, int host_cid);
+int  rb_effect_rotation(GameState *g, int actor, const AbilityEffect *e);
+void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_cid);
+void rb_effect_set_cost(GameState *g, int actor, AbilityEffect *e, int host_cid);
+void rb_effect_set_heart_copy_from_under(GameState *g, int actor, AbilityEffect *e, int host_cid);
+void rb_effect_set_card_identity(GameState *g, int actor, AbilityEffect *e, int host_cid);
+void rb_effect_set_card_identity_all_regions(GameState *g, int actor, AbilityEffect *e, int host_cid);
+void rb_effect_reduce_live_card_set_limit(GameState *g, int actor, AbilityEffect *e, int host_cid);
+void rb_effect_specify_heart_color(GameState *g, int actor, AbilityEffect *e, int host_cid);
+void rb_effect_set_cost_to_use(GameState *g, int actor, AbilityEffect *e, int host_cid);
+void rb_effect_all_blade_timing(GameState *g, int actor, AbilityEffect *e, int host_cid);
+void rb_effect_activation_cost(GameState *g, int actor, AbilityEffect *e, int host_cid);
+void rb_effect_grant_blade_heart(GameState *g, int actor, AbilityEffect *e, int host_cid);
+void rb_effect_transform_heart_colors(GameState *g, int actor, AbilityEffect *e, int host_cid);
+void rb_effect_energy_placement(GameState *g, int actor, AbilityEffect *e);
+void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect *e, int count);
+RbDelayedGainedEffect *rb_delayed_gained_new(GameState *g);
+int  rb_execute_modify_required_hearts(GameState *g, int actor, AbilityEffect *e);
+void rb_execute_modify_required_hearts_standard(GameState *g, int actor,
+        const char *operation, int value, const char **heart_colors, int n_colors,
+        const char *target, const char *effect_text);
+int  rb_execute_modify_yell_count(GameState *g, int actor, AbilityEffect *e);
+int  rb_execute_modify_limit(GameState *g, int actor, AbilityEffect *e);
+int  rb_execute_modify_required_hearts_success(GameState *g, int actor, AbilityEffect *e);
+void rb_log_push_verdict_cost(const char *text, const char *expectation,
+                              const char *actual, int passed, int optional);
+void rb_abdebug_init(RbAbDebug *d);
+void rb_abdebug_p(RbAbDebug *d, const char *tag, const char *msg);
+void rb_abdebug_flush_to_rule_log(RbAbDebug *d);
+void rb_abdebug_flush_to_structured_log(RbAbDebug *d);
+void rb_abdebug_ability(RbAbDebug *d, const char *card_name, const char *card_no,
+                        const char *card_id, const Ability *ability);
+void rb_abdebug_condition(RbAbDebug *d, const Condition *cond, int actual,
+                          int threshold, int passed);
+void rb_abdebug_cost_pay(RbAbDebug *d, const AbilityEffect *cost, int ok);
+void rb_abdebug_effect(RbAbDebug *d, const AbilityEffect *effect);
+int rb_effect_has_dynamic_count(const AbilityEffect *e);
+int  rb_card_matches_type(int card_id, const char *filter);
+/* util.rs helpers (effect-field readers / target resolution / cost-threshold) */
+int  rb_heart_gain_per_entry(int total, int n_colors);
+int  rb_is_all_heart_type(const AbilityEffect *e);
+const char *rb_constant_per_unit_zone(const AbilityEffect *e);
+int  rb_target_player_index(const char *target, const char *master);
+int  rb_activation_position_index(const char *p);
+int  rb_cost_threshold_met(const Card *card, const AbilityEffect *e);
+int  rb_card_matches_cost_limit(int card_id, int cost_limit, const char *comparison);
+int  rb_card_matches_heart_colors(int card_id, const char **heart_colors, int n);
+int  rb_card_matches_all_heart_colors(int card_id, const char **heart_colors, int n);
+int  rb_card_matches_name_fragments(int card_id, const char **fragments, int n);
+int  rb_card_matches_characters(int card_id, const char *const *names, int n);
+int  rb_stage_position_index(const char *pos);
+int  rb_resolve_indices_to_ids(const GameState *g, int pl, const char *zone, const int *indices, int n_idx, int *out);
+/* card_property predicates (card.rs::has_blade_heart/has_score_icon/has_all_blade) */
+int  rb_orientation_matches_state(const char *orientation, const char *state);
+int  rb_card_matches_any_group(int card_id, const char **groups, int n);
+void rb_set_card_identity(int cid, const char *name);
+int  rb_card_matches_identity_str(int card_id, const char *group_name);
+int  rb_card_at_position(const struct GameState *g, int pl, const char *pos);
+int  rb_pos_to_area(const char *pos);
+int  rb_card_in_any_physical_zone(const struct GameState *g, int card_id);
+int  rb_remove_card_from_physical_zones(GameState *g, int card_id,
+                                        int include_deck_and_hand);
+void rb_revealed_push(GameState *g, int card_id, int kind);
+void rb_revealed_push_owner(GameState *g, int card_id, int kind, int owner);
+void rb_revealed_owner_save(struct GameState *g, signed char *dst, int n);
+void rb_revealed_owner_restore(struct GameState *g, const signed char *src, int n);
+void rb_materialize_limbo_revealed(GameState *g);
+int  rb_revealed_kind_at(const GameState *g, int idx);
+int  rb_revealed_kind_raw_at(const GameState *g, int idx);
+int  rb_revealed_is_yell_at(const GameState *g, int idx);
+int  rb_revealed_remove_at(GameState *g, int idx);
+void rb_revealed_remove(GameState *g, int card_id);
+void rb_snapshot_initial_yell_reveals(GameState *g);
+int  rb_revealed_history_for_seat(const GameState *g, int seat, int *out, int max);
+void rb_deck_refresh_pending_reset(struct GameState *g);
+int  rb_deck_refresh_take_pending(struct GameState *g, int seat);
+void rb_prune_yell_reveals_after_deck_refresh(GameState *g, int seat);
+int  rb_collect_pending_player_events(GameState *g);
+int  rb_dispatch_deck_refreshed(GameState *g, int owner_seat);
+int  rb_get_selection_indices(const int *cards, int n, const char *card_type,
+                              const char *group, int self_target_only,
+                              int activating_card, int *out_idxs, int max);
+int  rb_classify_selection(const int *indices, int n, int count, int is_all);
+int  rb_zone_remove_at_indices(GameState *g, int pl, const char *zone,
+                                const int *indices, int n_indices);
+static inline void rb_tight_cleanup_free_ptr(void *var_addr) {
+    void **pp = (void **)var_addr;
+    if (*pp) free(*pp);
+    *pp = NULL;
+}
+static inline void *rb_tight_alloc_zeroed(size_t n) {
+    return calloc(1, n);
+}
+static inline void *rb_tight_copy_buf(size_t n, const void *src) {
+    void *p = malloc(n);
+    if (p && src) memcpy(p, src, n);
+    return p;
+}
+static inline void rb_tight_cleanup_choice_free(void *var_addr) {
+    RbChoice **pp = (RbChoice **)var_addr;
+    if (*pp) { rb_choice_free(*pp); free(*pp); }
+    *pp = NULL;
+}
+static inline void rb_auto_cleanup_free_ptr(void *var_addr) {
+    void **pp = (void **)var_addr;
+    if (*pp) free(*pp);
+    *pp = NULL;
+}
+int rb_matching_ids_with_current_blade(const GameState *g, const RbCardFilter *rf,
+                                       const int *cards, int n, int *out, int max);
+int rb_count_matching_filter(const RbCardFilter *f, const int *cards, int n);
+int rb_matching_indices_filter(const RbCardFilter *f, const int *cards, int n, int *out_idx, int max);
+int rb_constant_per_unit_units(const AbilityEffect *effect, const GameState *g, int pl,
+                               int host_card_id);
+/* resolve_per_unit_count — count matching cards in the per-unit zone for scaling. */
+int rb_resolve_per_unit_count(const GameState *g, int pl, const char *per_unit_type,
+                              const char *card_type, const char *group,
+                              const char *state_filter, int host_card_id);
+int  rb_distinct_should_dedupe(RbDistinctType d);
+int  rb_count_distinct_member_name_units(const int *cards, int n);
+int  rb_apply_distinct_filter(const int *cards, int n, RbDistinctType d,
+                              int *out, int max);
+int  rb_dedupe_by_normalized_name(const int *cards, int n, int *out, int max);
+int  rb_filter_current_blade(const int *cands, int n, const GameState *g,
+                             int blade_limit, const char *op, int *out, int max);
+int  rb_stage_recycle_under_cards(GameState *g, int pl, int area,
+                                  int *out_wait, int *n_wait,
+                                  int *out_energy, int *n_energy, int max);
+int  rb_energy_add_card(RbPlayer *player, int card_id);
+int  rb_energy_pay(RbPlayer *player, int amount);
+int  rb_energy_remove_at(RbPlayer *player, int idx);
+int  rb_energy_pop_back(RbPlayer *player);
+int  rb_energy_deck_draw(GameState *g, int pl);
+int  rb_live_len(const RbPlayer *player);
+void rb_waitroom_remove_card(RbPlayer *player, int card_id);
+void rb_success_add(RbPlayer *player, int card_id);
+void rb_resolution_add(GameState *g, int card_id);
+void rb_resolution_add_for_owner(GameState *g, int card_id, int owner);
+int  rb_batch_has_effect_energy_placement(const GameState *g);
+int  rb_has_card_appeared_this_turn(GameState *g, int card_id);
+void rb_clear_card_movement_tracking(GameState *g);
+
 void rb_web_state_created(GameState *g);
 
 #endif /* RABUKA_INTERNAL_H */

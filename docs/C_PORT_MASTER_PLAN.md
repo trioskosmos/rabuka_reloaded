@@ -33,9 +33,9 @@
   piecemeal Flat ISA lowering, restoring deleted code.
 
 <!-- AUTO-GENERATED BEGIN: master-baseline -->
-## 2. Current measured state (report_r3a, `traces_p0_watch`)
+## 2. Current measured state (report_r2, `traces_p0_watch`)
 
-Measured from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_r3a` (5,748 traces replayed).
+Measured from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_r2` (5,748 traces replayed).
 
 | Gate | Result |
 |---|---|
@@ -99,7 +99,7 @@ under each P-section below):
 | # | Refactor | Where | Status |
 |---:|---|---|---|
 | R1 | Delete duplicate rotation executor + typed misc dispatch + delete executor string table | P1 | **Done** (`c911a15f`) |
-| R2 | Shrink `include/rabuka.h` to the external surface: move the ~340 src-only prototypes (+ internal-only structs) into `rabuka_internal.h`; delete dead prototypes | P1 | **Open** |
+| R2 | Shrink `include/rabuka.h` to the external surface: move the ~340 src-only prototypes (+ internal-only structs) into `rabuka_internal.h`; delete dead prototypes | P1 | **Done**: 336 src-only prototypes + inline helpers moved to `rabuka_internal.h` (0 dead prototypes found; `rabuka.h` 721→358 declarations, 4,524→4,066 lines) |
 | R3 | Split mega-files: `game_state_abilities.c` (4,946), `move.c` (4,872), `misc.c` (3,809), `cost.c` (3,746), `condition.c` (3,588), `live.c` (3,547), `util.c` (3,277), `vm.c` (3,285) | P1 | **In progress**: gained-ability store + invalidation split to `src/core/game_state_gained.c` (`game_state_abilities.c` 4,946→4,638); remaining seams + 7 other mega-files open |
 | R4 | Eliminate remaining `effect_arena` deep clones at mutating sites (compound step copies, custom routed effects, look/move card-type overrides, repeat actions) | P1 | **Open** |
 | R5 | Consolidate ungated `fprintf(stderr, ...)` behind the cached debug facility (keep fatal/startup prints) | P1 | **Open** |
@@ -172,7 +172,7 @@ or card level; triage all traces at once and fan out by handler lane with
 `--trace-list` subset replay.
 
 <!-- AUTO-GENERATED BEGIN: master-p3 -->
-Measured on `report_r3a` on corpus `traces_p0_watch`: **74 DIVERGED**, 67 AST-shape blocks, 7 mechanism families.
+Measured on `report_r2` on corpus `traces_p0_watch`: **74 DIVERGED**, 67 AST-shape blocks, 7 mechanism families.
 
 | Family | Traces | Share | Top classes |
 |---|---:|---:|---|
