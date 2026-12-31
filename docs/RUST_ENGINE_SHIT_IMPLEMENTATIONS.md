@@ -23,9 +23,10 @@ The result is ~67k lines of rules code where "what does this card do?" cannot be
 ## Progress (2026-12-31)
 
 Worked through the ranked cleanup order; every milestone below passed the full
-Rust gate (`cargo test --tests`, 6529 passed / 0 failed). The 6.5 flat-VM
-deletion and 1.3/2.4 strict-decode milestone also passed full Rust→C trace
-parity (0 crashes) on the settled C tree.
+Rust gate (`cargo test --tests`, 6530 passed / 0 failed, zero warnings). The
+6.5 flat-VM deletion, 1.3/2.4 strict-decode milestone, §6.3/§4.5 cleanup and
+§4.2 typed route payload also passed full Rust→C trace parity (**5,675 PASS /
+73 DIVERGED**, 0 regressions, 0 crashes) on the settled C tree.
 
 | Audit item | Status | Commit |
 |---|---|---|
@@ -34,7 +35,7 @@ parity (0 crashes) on the settled C tree.
 | §3.2 dead `TemporaryEffect.creation_order` field deleted | DONE | `6a30595c` |
 | §3.3 `Prohibition` enum replaces `SmallVec<[String;4]>` | DONE | `188401e4` |
 | §4.4 `GateResult` → typed `GateOutcome` (no prose-string control flow) | DONE | `7e221a82` |
-| §4.2 `ChoiceRoute::Raw` deleted; typed `PositionChange` / `PayOptionalCost` | DONE | `7e221a82` |
+| §4.2 `ChoiceRoute::Raw` deleted; typed `PositionChange` / `PayOptionalCost`; `PositionChangeSource` enum replaces parsed `Option<String>` payload | DONE | `7e221a82`, `afdd0b94` |
 | §6.6 `execute_gain_ability` card-text `+N` digit parse deleted | DONE | `d6de42e2` |
 | §6.2 duplicate `AbilityId::new` encoding deleted | DONE | `cb627471` |
 | §6.8 `target_player_index` fails closed on unknown master | DONE | `cb627471` |
@@ -43,32 +44,39 @@ parity (0 crashes) on the settled C tree.
 | §4.3 unified sequential step inheritance into one `StepPatch` | DONE | `bec102e9` |
 | §6.5 flat VM / ISA proof ground retired | DONE | `b220b069` |
 | §1.3 silent decode fallbacks deleted; decoder is total (`None` → `Err`) | DONE | `dda0f115` |
+| §1.2 generated `decode_effect_field` writes through `&mut AbilityEffect` / `&mut CompoundBranch` / `&mut EffectFilterLocals` (5 args instead of 30 locals) | DONE | `b42b0941` |
 | §2.4 `Condition::Unsupported` fails closed before any flag/gate | DONE | `dda0f115` |
 | §3.1 dispatch is a pure routing table; card-specific branch moved beside executors | DONE | `8990a250` |
 | §4.7 typed `OfferSignature` replaces formatted string signature | DONE | `33801762` |
 | §6.1 single `card_owner_seat` lookup; no more stage-only ownership guesses | DONE | `33801762` |
 | §2.1 flag-encoded condition semantics scoped to defining variant + named evaluators | DONE | `33801762` |
-| §4.5 `pre_gated_pass` replaced by an explicit `pre_gated` verdict value; global verdict-buffer index snapshots and `AbilityLogItem::Condition.children` deleted | DONE | `db0ee88e`, in-flight |
+| §4.5 `pre_gated_pass` → explicit `pre_gated` verdict; global verdict-buffer index snapshots and `AbilityLogItem::Condition.children` deleted | DONE | `db0ee88e`, `71d13987` |
 | §5.1 ONE `effective_activation_cost` evaluator shared by offer, affordability, validation and payment | DONE | `11068dab` |
-| §2.2 explicit route classifiers (`ComparisonRoute`/`LocationRoute`/…) | PARTIAL — routes are named, but still derived from field shape until the parser emits distinct types | `9ca5e117` |
 | §2.5 watch-event subscription stamped by parser (`parser_watch.py`); delete Rust/C 11-rule heuristic classifiers | DONE | `169a398a` |
-| §6.3 total `AbilityEffect::filter()` accessor replaces `Option<Arc<EffectFilter>>` unwrapping; all 32 `*_any()` getters and their macros deleted; ~190 call sites migrated to `effect.filter().field` | DONE | `b50b32fa`, in-flight |
-| §1.1–1.2, §4.1, §4.6, §5.2–5.3, §6.4, §6.7 | REMAINING | Parser/wire schema (§1) or deep rules unification; see notes below |
+| §6.3 total `AbilityEffect::filter()` accessor; all 32 `*_any()` getters and macros deleted; ~190 call sites migrated | DONE | `b50b32fa`, `71d13987` |
+| §5.3 constant derivation: one `ConstantAccum` crosses the derive/commit boundary, saturated `i16` accumulators, under-card phase named and timed | PARTIAL | `c6f140fd`, `9c6123c0` |
+| §5.2 per-unit: one `resolve_per_unit` with explicit `CountSource` precedence + `terminal`, thin legacy pins | PARTIAL | `9ca5e117`-era E10 unification |
+| §6.4 `GainResource` early-return cases extracted into named handlers; `ResourceKind` typed | PARTIAL | current tree |
+| §2.2 explicit route classifiers (`ComparisonRoute`/`LocationRoute`/…) | PARTIAL — named, still derived from field shape until the parser emits distinct types | `9ca5e117` |
+| §1.1, §4.1, §4.6, §5.3 uniform `Modifier` enum, §6.4 parser shapes, §6.7 file decomposition | REMAINING | Parser/AST (§1) or deep rules unification; see notes below |
 
 **Why the remaining items were not touched in this pass:**
 
-- §1.1–1.2 are downstream of the parser's flat `EffectFilter` /
-  `ConditionCommon` bag. Making `AbilityEffect.kind` non-optional would allocate
-  a ~2 KB `EffectFilter` for every effect (GBA IWRAM regression), so that cleanup
-  must follow a real per-action AST. §6.3 was meanwhile completed independently:
-  the total `filter()` accessor returns an empty static filter when `kind` is
-  absent, letting all `*_any()` getters and ~190 call-site unwraps disappear.
-- §2.5 / §5.1–5.3 / §4.1 / §6.4 / §6.7 require re-expressing card semantics in
-  the parser or unifying multiple rules implementations; they are the
-  remaining large structural programmes, not isolated edits.
-- §4.6 (mandatory prompts rejecting empty answers) breaks 596
-  `select_indices(&[])` call sites across 338 test files that rely on the
-  default-0 decline idiom; it needs a separate test-suite migration.
+- §1.1 is downstream of the parser's flat `EffectFilter` / `ConditionCommon`
+  bag. Making `AbilityEffect.kind` non-optional would allocate a ~2 KB filter
+  for every effect (GBA IWRAM regression), so that cleanup must follow a real
+  per-action AST. §1.2 was completed independently: the generated decoder now
+  writes directly through the structs with 5 parameters, and §6.3 removed all
+  `*_any()` getters via the total `filter()` accessor.
+- §2.2 / §6.4 parser shapes require changing the wire schema and the C trace
+  replayer; §5.3's uniform `Modifier` enum (`Add`/`Set`/`Override`) and §4.1's
+  coroutine continuation are cross-cutting programmes touching snapshots,
+  display and LLcg bridge. §5.2 and §6.7 already have single canonical
+  resolvers; the remaining work is file decomposition and removing intentional
+  legacy pins, not duplicate implementations.
+- §4.6 (mandatory prompts rejecting empty answers) breaks 121 tests across 338
+  files relying on the default-0 decline idiom and needs a coordinated
+  test-suite + C trace replayer migration.
 
 Canonical Display strings of all newly typed enums (`TemporaryEffectKind`,
 `Prohibition`, `GateOutcome`, `ChoiceRoute`) were preserved so the C trace
