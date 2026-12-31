@@ -55,13 +55,11 @@ pub struct Ability {
     #[cfg(not(feature = "no_std"))]
     #[cfg_attr(feature = "serde_support", serde(skip))]
     pub(crate) trigger_mask: std::sync::OnceLock<crate::triggers::TriggerMask>,
-    /// Precomputed [`WatchEvent`] for `自動` abilities — separates the trigger
-    /// event subscription from the intervening-if condition (see
-    /// `docs/JIDOU_EVENT_BUS.md`). Pure function of this ability's data,
-    /// cached once per decoded ability slot and serde-skipped.
-    #[cfg(not(feature = "no_std"))]
+    /// Parser-stamped [`WatchEvent`] for `自動` abilities — separates the
+    /// trigger event subscription from the intervening-if condition (see
+    /// `docs/JIDOU_EVENT_BUS.md`). `None` for non-auto abilities.
     #[cfg_attr(feature = "serde_support", serde(skip))]
-    pub(crate) watch_event: std::sync::OnceLock<WatchEvent>,
+    pub watch_event: Option<WatchEvent>,
 }
 
 // PartialEq/Eq are manual: the two mask fields are caches of pure
@@ -78,6 +76,7 @@ impl PartialEq for Ability {
             && self.cost == other.cost
             && self.effect == other.effect
             && self.keywords == other.keywords
+            && self.watch_event == other.watch_event
     }
 }
 impl Eq for Ability {}
@@ -99,21 +98,10 @@ impl Ability {
         })
     }
 
-    /// Precomputed [`WatchEvent`] classification for this ability.
-    ///
-    /// Cached once in `OnceLock` on `std` builds; computed directly on `no_std`.
+    /// Parser-stamped [`WatchEvent`] classification for this ability.
     #[inline]
     pub fn watch_event(&self) -> WatchEvent {
-        #[cfg(not(feature = "no_std"))]
-        {
-            *self
-                .watch_event
-                .get_or_init(|| crate::card::watch::classify_watch_event(self))
-        }
-        #[cfg(feature = "no_std")]
-        {
-            crate::card::watch::classify_watch_event(self)
-        }
+        self.watch_event.unwrap_or(WatchEvent::NotAuto)
     }
 
     /// Precomputed [`WatchMask`] bitmask of event families this `自動` ability

@@ -545,6 +545,13 @@ def main():
     # Post-process: infer actions, apply targeted fixes
     result = process_abilities(result)
 
+    # Parser-owned `自動` watch-event subscription: stamp once on the IR so
+    # neither Rust nor C re-derives event families from condition field shape.
+    from parser_watch import classify_watch_tags
+
+    for _ab in result["unique_abilities"]:
+        _ab.update(classify_watch_tags(_ab))
+
     # Clause-to-IR gate. The checks below only see keys that were emitted; this
     # one sees a printed qualifier that produced no field at all.
     from clause_linter import lint_clauses, lint_residual_keywords, load_baseline

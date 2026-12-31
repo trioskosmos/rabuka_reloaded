@@ -1399,6 +1399,14 @@ int rb_decode_ability(uint32_t idx, Ability *out) {
                 return 0;
             }
         }
+        else if (key && strcmp(key, "watch_mask") == 0) {
+            if (tag == RB_TAG_I64) { int64_t v; if (rd_int(&r, &v)) out->watch_mask = (uint16_t)v; }
+            else skip_value(&r, tag);
+        }
+        else if (key && strcmp(key, "watch_event") == 0) { skip_value(&r, tag); }
+        else if (key && strcmp(key, "watch_from") == 0) { skip_value(&r, tag); }
+        else if (key && strcmp(key, "watch_to") == 0) { skip_value(&r, tag); }
+        else if (key && strcmp(key, "watch_self_only") == 0) { skip_value(&r, tag); }
         else { skip_value(&r, tag); }
     }
     return 1;

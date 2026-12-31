@@ -2201,79 +2201,9 @@ static const char *rb_cond_locations_at(const Condition *c, int idx) {
     return NULL;
 }
 
-/* Port of core/card/watch.rs::collect_condition_watch_mask (rules 1-11 in the
-   same order, with the same early returns for 1-3 and the compound recursion
-   first). */
-static unsigned rb_cond_watch_mask(const Condition *cond) {
-    if (!cond) return 0;
-    unsigned mask = 0;
-    if (cond->variant == RB_COND_COMPOUND) {
-        for (uint32_t i = 0; i < cond->n_fields; i++) {
-            const CondField *f = &cond->fields[i];
-            if (!f->key || strcmp(f->key, "conditions")) continue;
-            if (f->v.tag == RB_TAG_ARRAY) {
-                for (uint32_t j = 0; j < f->v.arr_n; j++)
-                    if (f->v.arr[j].tag == RB_TAG_OBJVAR && f->v.arr[j].cond)
-                        mask |= rb_cond_watch_mask(f->v.arr[j].cond);
-            } else if (f->v.tag == RB_TAG_OBJVAR && f->v.cond) {
-                mask |= rb_cond_watch_mask(f->v.cond);
-            }
-        }
-    }
-    const char *loc = rb_cond_get_str(cond, "location");
-    const char *mov = rb_cond_get_str(cond, "movement");
-    const char *te_type = rb_cond_te_type(cond);
-    uint8_t variant = cond->variant;
-    /* 1. Placed in success live card zone. */
-    if (loc && (!strcmp(loc, "success_live_zone") || !strcmp(loc, "success_live_card_zone")))
-        return mask | RB_WATCH_PLACED;
-    /* 2. Owner's deck refreshed (parser stamps trigger_event.type=deck_refresh). */
-    if (te_type && !strcmp(te_type, "deck_refresh"))
-        return mask | RB_WATCH_DECK_REFRESHED;
-    /* 3. True state-based invariant. */
-    if (variant == RB_COND_GROUP &&
-        rb_cond_get_bool(cond, "negation", 0) &&
-        rb_cond_get_bool(cond, "exclude_self", 0) &&
-        loc && rb_core_zone_is(loc, RB_CORE_ZONE_STAGE))
-        return mask | RB_WATCH_STATE_INVARIANT;
-    /* 4. Yell revealed. */
-    if (mov && !strcmp(mov, "moves") && loc && rb_core_zone_is(loc, RB_CORE_ZONE_REVEALED_CARDS))
-        mask |= RB_WATCH_ZONE_CHANGE;
-    else if ((loc && rb_core_zone_is(loc, RB_CORE_ZONE_REVEALED_CARDS)) || rb_cond_get_bool(cond, "yell_trigger", 0))
-        mask |= RB_WATCH_YELL_REVEALED;
-    /* 5. Baton touch. */
-    if ((te_type && !strcmp(te_type, "baton_touch")) || (mov && !strcmp(mov, "baton_touch")))
-        mask |= RB_WATCH_BATON_TOUCH;
-    /* 6. Energy placed. */
-    if (te_type && !strcmp(te_type, "energy_placed"))
-        mask |= RB_WATCH_ENERGY_PLACED;
-    /* 7. Area move. */
-    if ((te_type && !strcmp(te_type, "area_move") &&
-         !(loc && rb_core_zone_is(loc, RB_CORE_ZONE_REVEALED_CARDS))) ||
-        (mov && !strcmp(mov, "position_change")))
-        mask |= RB_WATCH_AREA_MOVED;
-    /* 8. State change. */
-    if (variant == RB_COND_STATE || (te_type && !strcmp(te_type, "state_change")))
-        mask |= RB_WATCH_STATE_CHANGED;
-    /* 9. Appearance. */
-    if (variant == RB_COND_APPEARANCE ||
-        (te_type && (!strcmp(te_type, "appearance") || !strcmp(te_type, "temporal_count"))))
-        mask |= RB_WATCH_APPEARANCE;
-    /* 10. Live success. */
-    if ((mov && !strcmp(mov, "live_success")) ||
-        (te_type && !strcmp(te_type, "live_success")))
-        mask |= RB_WATCH_LIVE_SUCCESS;
-    /* 11. Zone change. */
-    const char *src = rb_cond_source_any(cond);
-    if ((te_type && !strcmp(te_type, "zone_change")) ||
-        rb_cond_locations_len(cond) >= 2 ||
-        (src && !strcmp(src, "preceding_moved")) ||
-        (loc && rb_core_zone_is(loc, RB_CORE_ZONE_LIVE_CARD_ZONE) && mov && !strcmp(mov, "moved")) ||
-        (loc && rb_core_zone_is(loc, RB_CORE_ZONE_ENERGY_ZONE) && mov && !strcmp(mov, "moves") &&
-         !(te_type && !strcmp(te_type, "energy_placed"))))
-        mask |= RB_WATCH_ZONE_CHANGE;
-    return mask;
-}
+/* Watch subscriptions are stamped by cards/ability_extraction/parser_watch.py
+   and decoded into Ability.watch_mask (vm.c::rb_decode_ability). No runtime
+   condition-shape classifier remains. */
 
 /* Rust GameState::cards_moved_this_turn.is_empty() — the C twin is a packed
    bitset (rabuka.h moved_this_turn[]), so emptiness is a scan over the bits. */
@@ -2411,7 +2341,7 @@ int rb_dispatch_deck_refreshed(GameState *g, int owner_seat) {
                 !ab->effect || !ab->effect->condition) {
                 continue;
             }
-            unsigned mask = rb_cond_watch_mask(ab->effect->condition);
+            unsigned mask = ab->watch_mask;
             int is_refresh_watcher = (mask == RB_WATCH_DECK_REFRESHED);
             int is_placement_watcher = 0;
             if (!batch_already_set && mask == RB_WATCH_ZONE_CHANGE) {
@@ -2517,7 +2447,7 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
             /* event_bus.rs:661/:737 -- a 自動 ability whose watch family is not
                live in this batch is skipped outright (see rb_active_event_mask). */
             if (want_auto && ab->effect && ab->effect->condition) {
-                unsigned wmask = rb_cond_watch_mask(ab->effect->condition);
+                unsigned wmask = ab->watch_mask;
                 if ((wmask & active_mask) == 0) {
                     if (rb_debug_enabled("RB_MOVE_DEBUG"))
                         fprintf(stderr, "[QZ_MASK] cid=%d ab=%d wmask=0x%x active=0x%x skip\n",
@@ -2703,7 +2633,7 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                    and the real state-change scan then saw dup=1 and dropped
                    the draw (parity_jidou_state B_real_swap...). */
                 int prefilter = rb_needs_dispatch_prefilter(
-                    rb_cond_watch_mask(ab->effect->condition),
+                    ab->watch_mask,
                     ab->effect->condition);
                 if (!passes && prefilter) {
                         continue;
@@ -2897,7 +2827,7 @@ static int queue_moved_cards_abilities(GameState *g, const int *moved_cards, int
             /* event_bus.rs:762-767: watch_mask must intersect active_mask and
                APPEARANCE triggers never arm an off-board card leaving stage. */
             if (want_auto && ab->effect && ab->effect->condition) {
-                unsigned wmask = rb_cond_watch_mask(ab->effect->condition);
+                unsigned wmask = ab->watch_mask;
                 if ((wmask & active_mask) == 0) continue;
                 if (wmask & RB_WATCH_APPEARANCE) continue;
             }

@@ -1,5 +1,11 @@
-use crate::ability::enums::{ConditionType, ZoneId};
-use crate::card::{Ability, Condition};
+//! Parser-owned `自動` watch-event subscriptions.
+//!
+//! `cards/ability_extraction/parser_watch.py` stamps `watch_mask` /
+//! `watch_event` onto each ability in `abilities.json`, and the wire decoder
+//! (`ability/vm.rs::decode_ability`) builds [`WatchEvent`] directly. The
+//! runtime never re-derives event families from condition field shape.
+
+use crate::ability::enums::ZoneId;
 
 /// Bitmask of discrete event families an `自動` (auto) ability subscribes to.
 ///
@@ -85,10 +91,8 @@ impl core::ops::BitOrAssign for WatchMask {
     }
 }
 
-/// Primary trigger-event classification for `自動` (auto) abilities.
-///
-/// Derived from the same pass as [`WatchMask`] for ergonomic pattern matching
-/// and introspection.
+/// Primary trigger-event classification for `自動` abilities, stamped by the
+/// parser alongside [`WatchMask`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WatchEvent {
     NotAuto,
@@ -121,195 +125,4 @@ impl WatchEvent {
             WatchEvent::PlacedInSuccessZone | WatchEvent::DeckRefreshed
         )
     }
-}
-
-/// Recursively collect all [`WatchMask`] bits from a [`Condition`] tree.
-fn collect_condition_watch_mask(cond: &Condition) -> WatchMask {
-    let mut mask = WatchMask::EMPTY;
-
-    // Recurse into compound / or children first.
-    if let Condition::Compound {
-        conditions: Some(children),
-        ..
-    } = cond
-    {
-        for child in children {
-            mask |= collect_condition_watch_mask(child);
-        }
-    }
-
-    let ctype = cond.condition_type();
-    let te_type = cond
-        .get_trigger_event()
-        .and_then(|te| te.event_type.as_deref());
-    let loc = cond.get_location();
-    let mov = cond.get_movement();
-
-    // 1. Placed in success live card zone.
-    if loc.is_some_and(|l| ZoneId::from_str(l) == Some(ZoneId::SuccessLiveZone)) {
-        mask |= WatchMask::PLACED_IN_SUCCESS_ZONE;
-        return mask;
-    }
-
-    // 2. Owner's deck refreshed (parser stamps trigger_event.type=deck_refresh).
-    if te_type == Some("deck_refresh") {
-        mask |= WatchMask::DECK_REFRESHED;
-        return mask;
-    }
-
-    // 3. True state-based invariant (e.g. 徒町小鈴).
-    if ctype == Some(ConditionType::GroupCondition)
-        && cond.get_negation().unwrap_or(false)
-        && cond.get_exclude_self().unwrap_or(false)
-        && loc == Some("stage")
-    {
-        mask |= WatchMask::STATE_INVARIANT;
-        return mask;
-    }
-
-    // 4. Yell revealed (`revealed_cards` or `yell_trigger`), except `Holiday∞Holiday`
-    //    which watches revealed cards *moving* by effect (`movement == "moves"`).
-    if mov == Some("moves") && loc == Some("revealed_cards") {
-        mask |= WatchMask::ZONE_CHANGE;
-    } else if loc == Some("revealed_cards") || cond.get_yell_trigger().unwrap_or(false) {
-        mask |= WatchMask::YELL_REVEALED;
-    }
-
-    // 5. Baton touch.
-    if te_type == Some("baton_touch") || mov == Some("baton_touch") {
-        mask |= WatchMask::BATON_TOUCH;
-    }
-
-    // 6. Energy placed.
-    if te_type == Some("energy_placed") {
-        mask |= WatchMask::ENERGY_PLACED;
-    }
-
-    // 7. Area move (`position_change` or `area_move` not on `revealed_cards`).
-    if (te_type == Some("area_move") && loc != Some("revealed_cards"))
-        || mov == Some("position_change")
-    {
-        mask |= WatchMask::AREA_MOVED;
-    }
-
-    // 8. State change (active <-> wait).
-    if ctype == Some(ConditionType::StateChangeCondition)
-        || te_type == Some("state_change")
-        || matches!(cond, Condition::State { .. })
-    {
-        mask |= WatchMask::STATE_CHANGED;
-    }
-
-    // 9. Appearance / debut count (`このターン、ステージにメンバーが3回登場したとき`).
-    if ctype == Some(ConditionType::AppearanceCondition)
-        || te_type == Some("appearance")
-        || te_type == Some("temporal_count")
-        || matches!(cond, Condition::Appearance { .. })
-    {
-        mask |= WatchMask::APPEARANCE;
-    }
-
-    // 10. Live success (e.g. `or_condition` branch `自分のライブが成功するか…`).
-    if mov == Some("live_success") || te_type == Some("live_success") {
-        mask |= WatchMask::LIVE_SUCCESS;
-    }
-
-    // 11. Zone change (`trigger_event.type == "zone_change"`, 2-zone `locations`,
-    //     `source: "preceding_moved"`, or `live_card_zone` + `moved`).
-    if te_type == Some("zone_change")
-        || cond.get_locations().is_some_and(|l| l.len() >= 2)
-        || cond.get_source() == Some("preceding_moved")
-        || (loc == Some("live_card_zone") && mov == Some("moved"))
-        || (loc == Some("energy_zone") && mov == Some("moves") && te_type != Some("energy_placed"))
-    {
-        mask |= WatchMask::ZONE_CHANGE;
-    }
-
-    mask
-}
-
-/// Compute both the bitmask [`WatchMask`] and primary [`WatchEvent`] for an [`Ability`].
-pub fn classify_watch(ability: &Ability) -> (WatchMask, WatchEvent) {
-    if !ability
-        .triggers
-        .as_deref()
-        .is_some_and(|t| t == crate::triggers::AUTO)
-    {
-        return (WatchMask::EMPTY, WatchEvent::NotAuto);
-    }
-
-    let Some(cond) = ability.effect.as_ref().and_then(|e| e.condition.as_ref()) else {
-        return (WatchMask::STATE_INVARIANT, WatchEvent::StateInvariant);
-    };
-
-    // Parser-stamped marker for 「…能力が解決したとき/するたび」 watchers;
-    // no printed-text sniffing needed.
-    if ability
-        .effect
-        .as_ref()
-        .is_some_and(|e| e.watches_ability_resolution.unwrap_or(false))
-    {
-        return (WatchMask::ABILITY_RESOLVED, WatchEvent::AbilityResolved);
-    }
-
-    let mask = collect_condition_watch_mask(cond);
-    let bits = mask.0.count_ones();
-    let event = if bits > 1 {
-        WatchEvent::Multi(mask)
-    } else if mask.contains(WatchMask::PLACED_IN_SUCCESS_ZONE) {
-        WatchEvent::PlacedInSuccessZone
-    } else if mask.contains(WatchMask::DECK_REFRESHED) {
-        WatchEvent::DeckRefreshed
-    } else if mask.contains(WatchMask::ABILITY_RESOLVED) {
-        WatchEvent::AbilityResolved
-    } else if mask.contains(WatchMask::STATE_INVARIANT) {
-        WatchEvent::StateInvariant
-    } else if mask.contains(WatchMask::ZONE_CHANGE) {
-        let from = cond
-            .get_source()
-            .and_then(ZoneId::from_str)
-            .or_else(|| {
-                cond.get_locations()
-                    .and_then(|l| l.first())
-                    .and_then(|s| ZoneId::from_str(s))
-            });
-        let to = cond
-            .get_destination()
-            .and_then(ZoneId::from_str)
-            .or_else(|| {
-                cond.get_locations()
-                    .and_then(|l| l.get(1))
-                    .and_then(|s| ZoneId::from_str(s))
-            });
-        let self_only = cond.get_self_target().unwrap_or(false);
-        WatchEvent::ZoneChange {
-            from,
-            to,
-            self_only,
-        }
-    } else if mask.contains(WatchMask::AREA_MOVED) {
-        WatchEvent::AreaMoved
-    } else if mask.contains(WatchMask::YELL_REVEALED) {
-        WatchEvent::YellRevealed
-    } else if mask.contains(WatchMask::BATON_TOUCH) {
-        WatchEvent::BatonTouch
-    } else if mask.contains(WatchMask::APPEARANCE) {
-        WatchEvent::Appearance
-    } else if mask.contains(WatchMask::ENERGY_PLACED) {
-        WatchEvent::EnergyPlaced
-    } else if mask.contains(WatchMask::STATE_CHANGED) {
-        WatchEvent::StateChanged
-    } else {
-        WatchEvent::StateInvariant
-    };
-
-    (mask, event)
-}
-
-pub fn classify_watch_event(ability: &Ability) -> WatchEvent {
-    classify_watch(ability).1
-}
-
-pub fn classify_watch_mask(ability: &Ability) -> WatchMask {
-    classify_watch(ability).0
 }

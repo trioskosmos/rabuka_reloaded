@@ -553,6 +553,15 @@ impl<'a> BcReader<'a> {
         self.read_u32_value()
     }
 
+    fn read_mask_value(&mut self) -> Option<u16> {
+        let tag = self.read_u8()?;
+        match tag {
+            TAG_NULL => None,
+            TAG_I64 => u16::try_from(self.read_int()?).ok(),
+            _ => self.bad_tag(),
+        }
+    }
+
     fn read_i8_value(&mut self) -> Option<i8> {
         let tag = self.read_u8()?;
         match tag {
@@ -1153,6 +1162,12 @@ fn decode_ability(bc: &mut BcReader) -> Option<Ability> {
     let mut cost: Option<Box<AbilityCost>> = None;
     let mut effect: Option<Box<AbilityEffect>> = None;
     let mut keywords: Option<Vec<crate::card::Keyword>> = None;
+    let mut watch_mask: u16 = 0;
+    let mut watch_event: Option<crate::card::WatchEvent> = None;
+    let mut watch_event_name: Option<String> = None;
+    let mut watch_from: Option<ZoneId> = None;
+    let mut watch_to: Option<ZoneId> = None;
+    let mut watch_self_only = false;
 
     for _i in 0..count {
         let key = bc.key()?;
@@ -1181,10 +1196,48 @@ fn decode_ability(bc: &mut BcReader) -> Option<Ability> {
             "keywords" => {
                 keywords = decode_keywords(bc)?;
             }
+            "watch_mask" => {
+                watch_mask = bc.read_mask_value()?;
+            }
+            "watch_event" => {
+                watch_event_name = bc.read_string_value();
+            }
+            "watch_from" => {
+                watch_from = bc.read_zone_value();
+            }
+            "watch_to" => {
+                watch_to = bc.read_zone_value();
+            }
+            "watch_self_only" => {
+                watch_self_only = bc.read_bool_value().unwrap_or(false);
+            }
             _ => {
                 bc.skip_value()?;
             }
         }
+    }
+
+    use crate::card::WatchEvent;
+    if let Some(name) = watch_event_name.as_deref() {
+        watch_event = Some(match name {
+            "placed_in_success_zone" => WatchEvent::PlacedInSuccessZone,
+            "deck_refreshed" => WatchEvent::DeckRefreshed,
+            "zone_change" => WatchEvent::ZoneChange {
+                from: watch_from,
+                to: watch_to,
+                self_only: watch_self_only,
+            },
+            "area_moved" => WatchEvent::AreaMoved,
+            "yell_revealed" => WatchEvent::YellRevealed,
+            "baton_touch" => WatchEvent::BatonTouch,
+            "appearance" => WatchEvent::Appearance,
+            "energy_placed" => WatchEvent::EnergyPlaced,
+            "state_changed" => WatchEvent::StateChanged,
+            "ability_resolved" => WatchEvent::AbilityResolved,
+            "state_invariant" => WatchEvent::StateInvariant,
+            "multi" => WatchEvent::Multi(crate::card::WatchMask(watch_mask)),
+            _ => return None,
+        });
     }
 
     Some(Ability {
@@ -1198,7 +1251,7 @@ fn decode_ability(bc: &mut BcReader) -> Option<Ability> {
         keywords,
         #[cfg(not(feature = "no_std"))]
         trigger_mask: Default::default(),
-        #[cfg(not(feature = "no_std"))] watch_event: Default::default(),
+        watch_event,
     })
 }
 
