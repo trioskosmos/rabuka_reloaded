@@ -22,13 +22,13 @@ impl AbilityResolver {
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) -> Result<Option<u8>, String> {
-        let ref_binding = effect.cost_reference_any();
+        let ref_binding = effect.filter().cost_reference.as_deref();
         let reference = match ref_binding {
             Some(r) => r,
-            None => return Ok(effect.cost_limit_any()),
+            None => return Ok(effect.filter().cost_limit),
         };
 
-        let offset = effect.cost_offset_any().unwrap_or(0);
+        let offset = effect.filter().cost_offset.unwrap_or(0);
         let moved = self.selection.moved_cards.last().copied();
         // Same evidence order as `moved_fact` / `preceding_moved_pool`
         // (condition/movement.rs): the live selection, then the enqueue-time
@@ -358,7 +358,7 @@ impl AbilityResolver {
         // helper (fail-closed since D30): an untracked reveal
         // (owner = None) is NOT eligible for either seat when scoped —
         // producers record owners via `push_revealed_card`.
-        let wanted_seat = match effect.target_any() {
+        let wanted_seat = match effect.target.as_deref() {
             // Scoped targets fail CLOSED (A1): an unresolvable
             // "self"/"opponent" refuses the move outright instead of
             // collapsing to the unscoped pool (both players' reveals
@@ -399,7 +399,7 @@ impl AbilityResolver {
         };
         log::debug!(
             "[REVEALED_MOVE_OWNER_SCOPE] target={:?} wanted_seat={:?} revealed={} eligible={:?} take_count={} is_all={} count={}",
-            effect.target_any(),
+            effect.target.as_deref(),
             wanted_seat,
             gs.revealed_cards.len(),
             eligible,
@@ -414,19 +414,19 @@ impl AbilityResolver {
             cost_limit,
             // Honor the operator (e.g. 「コスト9以上」 >=) — dropping it let
             // below-threshold cards through the selection.
-            effect.cost_limit_operator_any().map(Operator::as_str),
+            effect.filter().cost_limit_operator.map(Operator::as_str),
             character_filter,
             name_fragments,
             None, // distinct
             None, // exclude_self
             cost_total,
             cost_total_operator,
-            effect.exclude_characters_any(),
+            effect.filter().exclude_characters.as_deref(),
         );
         // Range filters (「コスト4以上9以下」) ride the min/max fields.
-        filter.cost_limit_min = effect.cost_limit_min_any();
-        filter.cost_limit_max = effect.cost_limit_max_any();
-        let neg = effect.negation_any().unwrap_or(false);
+        filter.cost_limit_min = effect.filter().cost_limit_min;
+        filter.cost_limit_max = effect.filter().cost_limit_max;
+        let neg = effect.filter().negation.unwrap_or(false);
         let matching: Vec<usize> = eligible
             .into_iter()
             .filter(|&i| {
@@ -434,7 +434,7 @@ impl AbilityResolver {
                 if !filter.matches(card_db, id, false) {
                     return false;
                 }
-                if let Some(prop) = effect.card_property_any() {
+                if let Some(prop) = effect.filter().card_property.as_deref() {
                     let has_prop = match prop {
                         "has_blade_heart" => {
                             card_db.get_card(id).is_some_and(|c| c.has_blade_heart())
@@ -981,7 +981,7 @@ impl AbilityResolver {
                 },
                 c.cost_total,
                 c.cost_total_operator,
-                c.effect.exclude_characters_any(),
+                c.effect.filter().exclude_characters.as_deref(),
             );
             match util::resolve_selection(
                 &player.stage.stage,
@@ -1060,7 +1060,7 @@ impl AbilityResolver {
                         },
                         c.cost_total,
                         c.cost_total_operator,
-                        c.effect.exclude_characters_any(),
+                        c.effect.filter().exclude_characters.as_deref(),
                     );
                     let stage_indices: Vec<usize> = (0..player.stage.stage.len())
                         .filter(|&i| filter.matches(card_db, player.stage.stage[i], true))
@@ -1095,7 +1095,7 @@ impl AbilityResolver {
         // effective costs of this zone's cards BEFORE the mutable player
         // borrow below; `take_cards_from_standard_zone` consumes the snapshot.
         let reference_effective_costs: Option<Vec<(i16, u8)>> =
-            if c.effect.cost_reference_any() == Some("previous_moved_card") {
+            if c.effect.filter().cost_reference.as_deref() == Some("previous_moved_card") {
                 // The preceding sequential step (the return itself) changed
                 // the board the candidates' live costs read from — e.g.
                 // 姫芽's hand modifier counts Miracula members still staged
@@ -1203,7 +1203,7 @@ impl AbilityResolver {
         let can_skip = match src_zone {
             Some(ZoneId::Discard) => c.is_max || effect.optional.unwrap_or(false),
             Some(ZoneId::Hand) => {
-                effect.optional.unwrap_or(false) || effect.any_number_any().unwrap_or(false)
+                effect.optional.unwrap_or(false) || effect.filter().any_number.unwrap_or(false)
             }
             Some(ZoneId::SuccessLiveZone) => effect.optional.unwrap_or(false),
             _ => false,
@@ -1225,8 +1225,7 @@ impl AbilityResolver {
         let from_energy = src_zone.is_some_and(|z| z.equivalent(&ZoneId::Energy));
         let is_live_zone_move = src_zone == Some(ZoneId::LiveCardZone)
             || (src_zone == Some(ZoneId::SuccessLiveZone) && c.card_type_filter.is_some());
-        let has_effect_groups = effect
-            .group_names_any()
+        let has_effect_groups = effect.filter().group_names.as_deref()
             .as_ref()
             .is_some_and(|g| !g.is_empty());
         let card_type = if is_live_zone_move {
@@ -1247,7 +1246,7 @@ impl AbilityResolver {
         // offering every printed-≤20 card as a same-cost deploy.
         let cost_limit_operator = match src_zone {
             Some(ZoneId::Discard | ZoneId::Hand) => {
-                effect.cost_limit_operator_any().map(Operator::as_str)
+                effect.filter().cost_limit_operator.map(Operator::as_str)
             }
             _ => None,
         };
@@ -1282,32 +1281,32 @@ impl AbilityResolver {
             None,
             cost_total,
             cost_total_operator,
-            effect.exclude_characters_any(),
+            effect.filter().exclude_characters.as_deref(),
         );
-        filter.need_heart_total = effect.need_heart_total_any();
-        let nho_binding = effect.need_heart_operator_any();
+        filter.need_heart_total = effect.filter().need_heart_total;
+        let nho_binding = effect.filter().need_heart_operator;
         filter.need_heart_operator = nho_binding.as_deref();
-        let nhc_binding = effect.need_heart_color_any();
+        let nhc_binding = effect.filter().need_heart_color.as_deref();
         filter.need_heart_color = nhc_binding;
-        filter.heart_colors = effect.heart_colors_any();
+        filter.heart_colors = effect.filter().heart_colors.as_slice();
         if has_effect_groups {
-            filter.groups = effect.group_names_any().map(Vec::as_slice);
+            filter.groups = effect.filter().group_names.as_deref().map(Vec::as_slice);
         }
         log::debug!(
             "[MOVE_GROUP_FILTER] src={:?} dst={} context_group={:?} effect.groups={:?} filter.group={:?} filter.groups={:?}",
             src_zone,
             c.destination,
             c.group_name,
-            effect.group_names_any(),
+            effect.filter().group_names.as_deref(),
             filter.group,
             filter.groups
         );
-        let cp_binding = effect.card_property_any();
+        let cp_binding = effect.filter().card_property.as_deref();
         filter.card_property = cp_binding;
         // The property's polarity lives in `negation` (「ブレードハートを
         // 持たない」→ negation=true). Forgetting it inverted emma bp7-008's
         // eligibility: blade-heart holders were offered instead of excluded.
-        filter.negation = effect.negation_any().unwrap_or(false);
+        filter.negation = effect.filter().negation.unwrap_or(false);
 
         // ── group_reference: "different_group_names" ──────────────────
         // Q89: Multi-name cards have the group name(s) from their series.
@@ -1335,7 +1334,7 @@ impl AbilityResolver {
             })
             .unwrap_or(false);
         if !cond_has_grp
-            && effect.group_reference_any() == Some("different_group_names")
+            && effect.filter().group_reference.as_deref() == Some("different_group_names")
             && c.source_str == "discard"
         {
             let mut stage_groups: SmallVec<[String; 8]> = SmallVec::new();
@@ -1496,8 +1495,7 @@ impl AbilityResolver {
             // (handle_select_cards_looked_at) has no access to this effect, so
             // capture the numeric deck position now and let it ride on the
             // resolver until the selection is answered.
-            self.carried.looked_at_deck_position = effect
-                .position_any()
+            self.carried.looked_at_deck_position = effect.filter().position.as_deref()
                 .and_then(|pi| pi.get_position())
                 .and_then(|s| s.parse::<usize>().ok())
                 .filter(|&n| n > 0)
@@ -1509,11 +1507,11 @@ impl AbilityResolver {
                     .card_type(filter.card_type.map(|s| s.to_string()))
                     .cost_limit(
                         filter.cost_limit,
-                        effect.cost_limit_operator_any().map(|s| s.to_string()),
+                        effect.filter().cost_limit_operator.map(|s| s.to_string()),
                     )
                     .cost_total(
                         filter.cost_total,
-                        effect.cost_total_operator_any().map(|s| s.to_string()),
+                        effect.filter().cost_total_operator.map(|s| s.to_string()),
                     )
                     .group(filter.group.map(|s| s.to_string()))
                     .characters(filter.characters.map(|v| v.to_vec()))
@@ -1521,7 +1519,7 @@ impl AbilityResolver {
                         effect.target.as_deref().unwrap_or("self").to_string(),
                     ))
                     .destination(effect.destination.map(|s| s.to_string()))
-                    .discard_remaining(effect.discard_remaining_any())
+                    .discard_remaining(effect.filter().discard_remaining)
                     .build(),
             );
             self.in_flight.execution_context = ExecutionContext::SingleEffect { effect_index: 0 };
@@ -1713,14 +1711,14 @@ impl AbilityResolver {
                 c.cost_limit,
                 // Honor the operator (e.g. 「コスト9以上」 >=) — dropping it
                 // let below-threshold cards through the selection.
-                c.effect.cost_limit_operator_any().map(Operator::as_str),
+                c.effect.filter().cost_limit_operator.map(Operator::as_str),
                 c.character_filter,
                 None, // name_fragments
                 None, // distinct
                 None, // exclude_self
                 None, // cost_total
                 None, // cost_total_operator
-                c.effect.exclude_characters_any(),
+                c.effect.filter().exclude_characters.as_deref(),
             );
             let matching: Vec<usize> = (0..gs.revealed_cards.len())
                 .filter(|&i| filter.matches(&gs.card_database, gs.revealed_cards[i], false))
@@ -1828,12 +1826,12 @@ impl AbilityResolver {
         // 「すべてのエネルギーカード」 (Burn!!) drains everything; a fixed
         // count (「エネルギーカード1枚」, PL!N-bp8-001-P) caps the drain so
         // the surplus stays under its member.
-        let drain_limit = if c.effect.all_any().unwrap_or(false) {
+        let drain_limit = if c.effect.filter().all.unwrap_or(false) {
             None
         } else {
             Some(
                 c.effect
-                    .count_or(c.effect.energy_count_any().unwrap_or(1)) as usize,
+                    .count_or(c.effect.filter().energy_count.unwrap_or(1)) as usize,
             )
         };
         // If this is a resumed call after the player selected a stage member,

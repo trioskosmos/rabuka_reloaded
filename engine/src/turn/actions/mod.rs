@@ -316,7 +316,7 @@ impl super::TurnEngine {
         ability
             .effect
             .as_ref()
-            .and_then(|e| e.activation_condition_parsed_any())
+            .and_then(|e| e.filter().activation_condition_parsed .as_deref())
             .and_then(|c| {
                 if c.condition_type() == Some(ConditionType::LocationCondition)
                     || matches!(c.get_location(), Some("hand") | Some("discard"))
@@ -337,7 +337,7 @@ impl super::TurnEngine {
                 // card itself. The latter is a reveal, not a zone move, but
                 // it must defer the generic hand-activation discard just the
                 // same (PL!N-bp8-008-P エマ・ヴェルデ).
-                cost.source_zone() == Some(ZoneId::Hand) && cost.self_cost_any().unwrap_or(false)
+                cost.source_zone() == Some(ZoneId::Hand) && cost.filter().self_cost.unwrap_or(false)
             }
             ActionType::SequentialCost => cost.actions().is_some_and(|actions| {
                 actions
@@ -366,7 +366,7 @@ impl super::TurnEngine {
                         ability
                             .effect
                             .as_ref()
-                            .and_then(|e| e.activation_position_any()),
+                            .and_then(|e| e.filter().activation_position.as_deref()),
                         stage_area,
                     )
                 } else {

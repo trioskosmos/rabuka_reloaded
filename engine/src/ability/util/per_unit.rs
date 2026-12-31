@@ -489,7 +489,7 @@ pub(crate) fn resolve_per_unit_matching_count(req: &PerUnitCountRequest<'_>) -> 
 fn resolve_gain_per_unit(req: &GainPerUnitRequest<'_>) -> u8 {
     let effect = req.effect;
     let db = req.card_db;
-    let effective = effect.location_any().or(req.raw_per_unit_type);
+    let effective = effect.filter().location.as_deref().or(req.raw_per_unit_type);
     let mut matching_count = if matches!(
         effective,
         Some("member_with_energy_under") | Some("energy_under_member")
@@ -500,16 +500,16 @@ fn resolve_gain_per_unit(req: &GainPerUnitRequest<'_>) -> u8 {
             req.player,
             db,
             req.orientation_modifiers,
-            effect.state_any(),
-            effect.group_names_any().map(|g| g.as_slice()),
+            effect.filter().state .as_ref() .map(|s| s.as_str()),
+            effect.filter().group_names.as_deref().map(|g| g.as_slice()),
         );
         log::debug!(
             "[GAIN_MULT] member_with_energy_under -> {} (group={:?})",
             n,
-            effect.group_names_any()
+            effect.filter().group_names.as_deref()
         );
         n
-    } else if effect.activated_this_turn_any() == Some(true) {
+    } else if effect.filter().activated_this_turn == Some(true) {
         req.activated_this_turn
             .iter()
             .copied()
@@ -520,22 +520,21 @@ fn resolve_gain_per_unit(req: &GainPerUnitRequest<'_>) -> u8 {
                 _ => true,
             })
             .filter(|cid| {
-                effect
-                    .group_names_any()
+                effect.filter().group_names.as_deref()
                     .is_none_or(|gs| gs.is_empty())
-                    || effect.group_names_any().is_some_and(|gs| {
+                    || effect.filter().group_names.as_deref().is_some_and(|gs| {
                         gs.iter()
                             .any(|g| card_matches_group_str(db, *cid, Some(g)))
                     })
             })
             .count() as u8
-    } else if effect.per_unit_aggregate_any().as_deref() == Some("score") {
+    } else if effect.filter().per_unit_aggregate.as_deref().as_deref() == Some("score") {
         resolve_per_unit_score_sum(
             effective,
             req.player,
             db,
             req.filter,
-            effect.state_any(),
+            effect.filter().state .as_ref() .map(|s| s.as_str()),
             req.orientation_modifiers,
             None,
         )
@@ -551,7 +550,7 @@ fn resolve_gain_per_unit(req: &GainPerUnitRequest<'_>) -> u8 {
             db,
             req.filter,
             &[],
-            effect.state_any(),
+            effect.filter().state .as_ref() .map(|s| s.as_str()),
             req.orientation_modifiers,
             None,
         )
@@ -559,11 +558,11 @@ fn resolve_gain_per_unit(req: &GainPerUnitRequest<'_>) -> u8 {
     // Gain source overrides: first matching predicate wins; keyed on the RAW
     // per-unit type, exactly as before.
     let raw = req.raw_per_unit_type;
-    if effect.per_unit_source_any() == Some("previous_moved_cards") {
+    if effect.filter().per_unit_source.as_deref() == Some("previous_moved_cards") {
         // With a recipient position named, `card_type` describes the
         // RECIPIENT, not the counted cards — clear it (group kept).
         let mut count_filter = req.filter.clone();
-        if effect.position_any().is_some() {
+        if effect.filter().position.as_deref().is_some() {
             count_filter.card_type = None;
         }
         matching_count = resolve_discard_per_unit_count(
@@ -601,14 +600,13 @@ fn resolve_gain_per_unit(req: &GainPerUnitRequest<'_>) -> u8 {
 
 fn resolve_constant_per_unit(req: &ConstantPerUnitRequest<'_>) -> u8 {
     let effect = req.effect;
-    let effective = effect
-        .location_any()
+    let effective = effect.filter().location.as_deref()
         .or(req.raw_per_unit_type)
         .or(Some(ZoneId::Hand.to_str()));
     if req.raw_per_unit_type == Some("cost") {
         // 「このメンバーのコストNにつき」 measures the HOST member's cost.
         req.host_cost
-    } else if effect.per_unit_aggregate_any().as_deref() == Some("distinct_cost") {
+    } else if effect.filter().per_unit_aggregate.as_deref().as_deref() == Some("distinct_cost") {
         super::distinct_cost_units(
             effect,
             req.player,
@@ -616,13 +614,13 @@ fn resolve_constant_per_unit(req: &ConstantPerUnitRequest<'_>) -> u8 {
             req.mods,
             req.host_card_id,
         )
-    } else if effect.per_unit_aggregate_any().as_deref() == Some("score") {
+    } else if effect.filter().per_unit_aggregate.as_deref().as_deref() == Some("score") {
         resolve_per_unit_score_sum(
             effective,
             req.player,
             req.card_db,
             req.filter,
-            effect.state_any(),
+            effect.filter().state .as_ref() .map(|s| s.as_str()),
             req.orientation_modifiers,
             Some(req.host_card_id),
         )
@@ -634,7 +632,7 @@ fn resolve_constant_per_unit(req: &ConstantPerUnitRequest<'_>) -> u8 {
             req.card_db,
             req.filter,
             &[],
-            effect.state_any(),
+            effect.filter().state .as_ref() .map(|s| s.as_str()),
             req.orientation_modifiers,
             Some(req.host_card_id),
         )
@@ -655,20 +653,20 @@ fn resolve_draw_per_unit(req: &DrawPerUnitRequest<'_>) -> u8 {
             &tracked_filter,
         );
     }
-    if effect.per_unit_source_any() == Some("this_cost_waited") {
+    if effect.filter().per_unit_source.as_deref() == Some("this_cost_waited") {
         return req.cost_waited_members.len().u8_count();
     }
     if raw == Some("member")
         && !req.changed_state_members.is_empty()
-        && effect.group_names_any().is_none_or(|v| v.is_empty())
+        && effect.filter().group_names.as_deref().is_none_or(|v| v.is_empty())
     {
         return req.changed_state_members.len().u8_count();
     }
     if matches!(raw, Some("member") | Some("members")) {
-        if let Some(groups) = effect.group_names_any() {
+        if let Some(groups) = effect.filter().group_names.as_deref() {
             if !groups.is_empty() {
-                let exclude_self = effect.exclude_self_any().unwrap_or(false);
-                let state_filter = effect.state_any();
+                let exclude_self = effect.filter().exclude_self.unwrap_or(false);
+                let state_filter = effect.filter().state .as_ref() .map(|s| s.as_str());
                 let om = req.orientation_modifiers;
                 let n = req
                     .player
@@ -704,8 +702,8 @@ fn resolve_draw_per_unit(req: &DrawPerUnitRequest<'_>) -> u8 {
         req.player,
         db,
         req.orientation_modifiers,
-        effect.state_any(),
-        effect.group_names_any().map(|g| g.as_slice()),
+        effect.filter().state .as_ref() .map(|s| s.as_str()),
+        effect.filter().group_names.as_deref().map(|g| g.as_slice()),
     )
 }
 

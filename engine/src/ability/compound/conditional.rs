@@ -34,7 +34,7 @@ pub(crate) fn execute_conditional_alternative(
     effect: &AbilityEffect,
 ) -> Result<(), String> {
     let has_primary = effect.primary_effect().is_some();
-    let has_alternative = effect.alternative_effect_any().is_some();
+    let has_alternative = effect.filter().alternative_effect.as_deref().is_some();
 
     if has_primary && has_alternative {
         let ctx = crate::ability::condition::ConditionContext::with_moved_cards(gs, &resolver.selection.moved_cards);
@@ -42,7 +42,7 @@ pub(crate) fn execute_conditional_alternative(
         if effect.alternative_condition().is_some() && effect.condition.is_some() {
             if let Some(ref alt_cond) = effect.alternative_condition() {
                 if ctx.evaluate_condition(alt_cond) {
-                    if let Some(alt_effect) = effect.alternative_effect_any() {
+                    if let Some(alt_effect) = effect.filter().alternative_effect.as_deref() {
                         return resolver.execute_effect(gs, alt_effect);
                     }
                 }
@@ -67,7 +67,7 @@ pub(crate) fn execute_conditional_alternative(
                 !cond_passed
             };
             if branch {
-                if let Some(alt_effect) = effect.alternative_effect_any() {
+                if let Some(alt_effect) = effect.filter().alternative_effect.as_deref() {
                     return resolver.execute_effect(gs, alt_effect);
                 }
             } else {
@@ -77,7 +77,7 @@ pub(crate) fn execute_conditional_alternative(
             }
         }
     } else if has_alternative {
-        if let Some(alt_effect) = effect.alternative_effect_any() {
+        if let Some(alt_effect) = effect.filter().alternative_effect.as_deref() {
             return resolver.execute_effect(gs, alt_effect);
         }
     } else if has_primary {

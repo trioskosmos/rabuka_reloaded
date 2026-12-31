@@ -23,10 +23,10 @@ use alloc::{
 impl AbilityResolver {
 
     pub(crate) fn execute_set_blade_type(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
-        let bt_binding = effect.blade_type_any();
+        let bt_binding = effect.filter().blade_type.as_deref();
         let blade_type = bt_binding;
         let target = effect.target_name();
-        let dur_binding = effect.duration_any();
+        let dur_binding = effect.filter().duration.as_deref();
         let duration = dur_binding;
         let pp = self.player_prefix(gs);
         let act_name = gs
@@ -71,10 +71,10 @@ impl AbilityResolver {
                 })
                 .collect()
         };
-        if effect.group_names_any().is_some()
-            || effect.exclude_group_names_any().is_some()
-            || effect.characters_any().is_some()
-            || effect.exclude_characters_any().is_some()
+        if effect.filter().group_names.as_deref().is_some()
+            || effect.filter().exclude_group_names.as_deref().is_some()
+            || effect.filter().characters.as_deref().is_some()
+            || effect.filter().exclude_characters.as_deref().is_some()
         {
             let filter = effect.filter_subset();
             let ids: Vec<i16> = stage_card_ids.iter().map(|(id, _)| *id).collect();
@@ -146,7 +146,7 @@ impl AbilityResolver {
     /// revealed cards qualify (own, cost ≤ 4, no printed blade heart) is decided
     /// lazily at every read site, so no card list is snapshot here.
     pub(crate) fn execute_grant_blade_heart(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
-        let blade_type_binding = effect.blade_type_any();
+        let blade_type_binding = effect.filter().blade_type.as_deref();
         let blade_type = blade_type_binding.unwrap_or("");
         if blade_type != "b_heart08" && blade_type != "orange" && blade_type != "heart08" {
             log::error!(
@@ -157,7 +157,7 @@ impl AbilityResolver {
             return;
         }
         let target = effect.target_name();
-        let dur_binding = effect.duration_any();
+        let dur_binding = effect.filter().duration.as_deref();
         let duration = dur_binding;
         let Some(player) = gs.try_resolve_target_player(target) else {
             return;
@@ -186,7 +186,7 @@ impl AbilityResolver {
         }
     }
 
-    pub(crate) fn execute_set_blade_count(&mut self, gs: &mut GameState, effect: &AbilityEffect) {        let value: u8 = effect.value_any().unwrap_or(effect.count_or(0));
+    pub(crate) fn execute_set_blade_count(&mut self, gs: &mut GameState, effect: &AbilityEffect) {        let value: u8 = effect.filter().value.unwrap_or(effect.count_or(0));
         let target = effect.target_name();
         let pp = self.player_prefix(gs);
         let act_name = gs
@@ -204,10 +204,10 @@ impl AbilityResolver {
             player.stage.stage.iter().copied().collect()
         };
         stage_cards.retain(|id| *id != -1);
-        if effect.group_names_any().is_some()
-            || effect.exclude_group_names_any().is_some()
-            || effect.characters_any().is_some()
-            || effect.exclude_characters_any().is_some()
+        if effect.filter().group_names.as_deref().is_some()
+            || effect.filter().exclude_group_names.as_deref().is_some()
+            || effect.filter().characters.as_deref().is_some()
+            || effect.filter().exclude_characters.as_deref().is_some()
         {
             let filter = effect.filter_subset();
             stage_cards = util::matching_ids_filtered(
@@ -221,7 +221,7 @@ impl AbilityResolver {
             )
             .into();
         }
-        if let Some(pos) = effect.position_any() {
+        if let Some(pos) = effect.filter().position.as_deref() {
             if let Some(p) = pos.get_position() {
                 match util::stage_position_index(p) {
                     Some(stage_idx) => {
@@ -258,11 +258,11 @@ impl AbilityResolver {
                 value as i16,
             );
             // Register for cleanup at live end / duration expiry
-            if effect.duration_any().is_some() {
+            if effect.filter().duration.as_deref().is_some() {
                 util::push_temporary_effect(
                     gs,
                     crate::core::types::TemporaryEffectKind::SetBladeCount,
-                    effect.duration_any(),
+                    effect.filter().duration.as_deref(),
                     target,
                     &format!("set blade count to {} for card {}", value, card_id),
                     Some(crate::core::types::EffectData::SetBladeCount { card_id }),
@@ -272,9 +272,9 @@ impl AbilityResolver {
     }
 
     pub(crate) fn execute_all_blade_timing(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
-        let timing_binding = effect.timing_any();
+        let timing_binding = effect.filter().timing.as_deref();
         let timing = timing_binding.unwrap_or("check_required_hearts");
-        let treat_as_binding = effect.treat_as_any();
+        let treat_as_binding = effect.filter().treat_as.as_deref();
         let treat_as = treat_as_binding.unwrap_or("any_heart_color");
         let card_id = self.session.activating_card_id.or(gs.activating_card);
         if let Some(card_id) = card_id {

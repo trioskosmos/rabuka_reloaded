@@ -76,8 +76,8 @@ impl AbilityResolver {
 /// auto-paid without a "pay or skip" prompt.
 fn has_skip_prompt(cost: &AbilityEffect) -> bool {
     match cost.action {
-        ActionType::PayEnergy => !cost.any_number_any().unwrap_or(false),
-        ActionType::ChangeState => cost.self_cost_any() == Some(true),
+        ActionType::PayEnergy => !cost.filter().any_number.unwrap_or(false),
+        ActionType::ChangeState => cost.filter().self_cost == Some(true),
         _ => false,
     }
 }
@@ -118,8 +118,8 @@ fn reveal_cost_candidates_for(
 ) -> Vec<i16> {
     let source = cost.source_str().unwrap_or(ZoneId::Hand.to_str());
     let target = cost.target.as_deref().unwrap_or("self");
-    let card_type = cost.card_type_any().map(|s| s.to_string());
-    let self_reveal = cost.self_cost_any().unwrap_or(false);
+    let card_type = cost.filter().card_type.as_ref().map(|s| s.to_string());
+    let self_reveal = cost.filter().self_cost.unwrap_or(false);
     let self_card = activating_card.or_else(|| gs.current_ability_source_card_id());
 
     let mut card_ids: Vec<i16> = {
@@ -140,14 +140,14 @@ fn reveal_cost_candidates_for(
                     .iter()
                     .filter(|&&id| {
                         util::card_matches_type(card_db, id, card_type.as_deref())
-                            && match cost.cost_values_any() {
+                            && match cost.filter().cost_values.as_ref() {
                                 Some(vals) if !vals.is_empty() => card_db
                                     .get_card(id)
                                     .and_then(|c| c.cost.or(c.score))
                                     .is_some_and(|v| vals.contains(&v)),
                                 _ => true,
                             }
-                            && match cost.group_names_any().as_ref() {
+                            && match cost.filter().group_names.as_deref().as_ref() {
                                 Some(groups) if !groups.is_empty() => groups.iter().any(|g| {
                                     util::card_matches_group_str(card_db, id, Some(g.as_str()))
                                 }),
@@ -252,24 +252,24 @@ fn get_change_state_candidates(
 fn cost_filter_desc_en(cost: &AbilityEffect) -> String {
     let mut parts = Vec::new();
     // Card type (e.g., "member", "live card")
-    if let Some(ct) = cost.card_type_any() {
+    if let Some(ct) = cost.filter().card_type.as_ref() {
         parts.push(util::card_type_label(ct.as_card_str()).to_string());
     }
     // Group names (e.g., "Liella!", "Aqours")
-    if let Some(groups) = cost.group_names_any() {
+    if let Some(groups) = cost.filter().group_names.as_deref() {
         if !groups.is_empty() {
             parts.push(groups.join(" / "));
         }
     }
     // Characters (e.g., "Chika", "Riko")
-    if let Some(chars) = cost.characters_any() {
+    if let Some(chars) = cost.filter().characters.as_deref() {
         if !chars.is_empty() {
             parts.push(chars.join(" / "));
         }
     }
     // Cost limit (e.g., "cost 4 or less")
-    if let Some(limit) = cost.cost_limit_any() {
-        let op = cost.cost_limit_operator_any().unwrap_or(crate::card::Operator::Lte);
+    if let Some(limit) = cost.filter().cost_limit {
+        let op = cost.filter().cost_limit_operator.unwrap_or(crate::card::Operator::Lte);
         let op_str = match op {
             crate::card::Operator::Lte => "or less",
             crate::card::Operator::Lt => "less than",
@@ -286,17 +286,17 @@ fn cost_filter_desc_en(cost: &AbilityEffect) -> String {
 /// Written once here — previously copy-pasted per choice site.
 fn cost_filter_desc_ja(cost: &AbilityEffect) -> String {
     let mut parts = Vec::new();
-    if let Some(ct) = cost.card_type_any() {
+    if let Some(ct) = cost.filter().card_type.as_ref() {
         parts.push(util::card_type_label_ja(ct.as_card_str()).to_string());
     }
-    if let Some(groups) = cost.group_names_any() {
+    if let Some(groups) = cost.filter().group_names.as_deref() {
         if !groups.is_empty() { parts.push(groups.join(" / ")); }
     }
-    if let Some(chars) = cost.characters_any() {
+    if let Some(chars) = cost.filter().characters.as_deref() {
         if !chars.is_empty() { parts.push(chars.join(" / ")); }
     }
-    if let Some(limit) = cost.cost_limit_any() {
-        let op = cost.cost_limit_operator_any().unwrap_or(crate::card::Operator::Lte);
+    if let Some(limit) = cost.filter().cost_limit {
+        let op = cost.filter().cost_limit_operator.unwrap_or(crate::card::Operator::Lte);
         let op_str = match op {
             crate::card::Operator::Lte => "以下",
             crate::card::Operator::Lt => "未満",
@@ -314,7 +314,7 @@ fn cost_filter_desc_ja(cost: &AbilityEffect) -> String {
 /// used; PL!S-cl1-006-CL's 「手札を1枚デッキの一番下に置いてもよい」 is the first
 /// cost that bottoms the deck instead, and the prompt must say so.
 fn cost_dest_phrase_ja(cost: &AbilityEffect) -> String {
-    match cost.destination_any() {
+    match cost.destination.map(|z| z.as_str()) {
         Some("deck_bottom") => "デッキの一番下に置く".to_string(),
         Some("deck_top") => "デッキの一番上に置く".to_string(),
         Some("energy_deck") => "エネルギーデッキに置く".to_string(),
@@ -452,18 +452,18 @@ impl AbilityResolver {
             // を意味します。既にウェイト状態のメンバーをコストで「ウェイトにする」ことは
             // できません。対象がいない場合、そのコストは支払えません。
             ActionType::ChangeState => {
-                let state_change_binding = cost.state_change_any();
+                let state_change_binding = cost.filter().state_change.as_ref().map(|s| s.as_str());
                 let state_change = state_change_binding.unwrap_or("");
                 if state_change == "wait" {
                     let target = cost.target.as_deref().unwrap_or("self");
-                    let exclude_self = cost.exclude_self_any().unwrap_or(false);
+                    let exclude_self = cost.filter().exclude_self.unwrap_or(false);
                     let candidates = get_change_state_candidates(
                         gs,
                         target,
-                        cost.card_type_any().map(|ct| ct.as_card_str()),
-                        cost.group_names_any(),
+                        cost.filter().card_type.as_ref().map(|ct| ct.as_card_str()),
+                        cost.filter().group_names.as_deref(),
                         exclude_self,
-                        cost.self_cost_any().unwrap_or(false),
+                        cost.filter().self_cost.unwrap_or(false),
                         false,
                         Some("active"),
                         activating_card,
@@ -491,8 +491,8 @@ impl AbilityResolver {
                 // count-N hand reveal is unpayable here.
                 if cost.optional.unwrap_or(false)
                     || cost.max.unwrap_or(false)
-                    || cost.any_number_any().unwrap_or(false)
-                    || cost.self_cost_any().unwrap_or(false)
+                    || cost.filter().any_number.unwrap_or(false)
+                    || cost.filter().self_cost.unwrap_or(false)
                     || cost.count.is_none()
                     || ZoneId::from_str(cost.source_str().unwrap_or("")) != Some(ZoneId::Hand)
                 {
@@ -589,14 +589,14 @@ impl AbilityResolver {
     ) -> bool {
         match branch.action {
             ActionType::ChangeState
-                if branch.state_change_any() == Some("wait")
-                    && branch.self_cost_any().unwrap_or(false) =>
+                if branch.filter().state_change.as_ref().map(|s| s.as_str()) == Some("wait")
+                    && branch.filter().self_cost.unwrap_or(false) =>
             {
                 activating_card.is_some_and(|cid| {
                     gs.mods.get_orientation_modifier(cid) != Some("wait")
                 })
             }
-            ActionType::ChangeState if branch.state_change_any() == Some("wait") => {
+            ActionType::ChangeState if branch.filter().state_change.as_ref().map(|s| s.as_str()) == Some("wait") => {
                 // Group/other wait: payable iff enough ACTIVE candidates
                 // exist for the printed count (exact 「2人」, or ≥1 for a
                 // 「…まで」 ceiling) — the same exact-count rule
@@ -605,16 +605,16 @@ impl AbilityResolver {
                 let candidates = get_change_state_candidates(
                     gs,
                     target,
-                    branch.card_type_any().map(|ct| ct.as_card_str()),
-                    branch.group_names_any(),
-                    branch.exclude_self_any().unwrap_or(false) || self_pre_waited,
+                    branch.filter().card_type.as_ref().map(|ct| ct.as_card_str()),
+                    branch.filter().group_names.as_deref(),
+                    branch.filter().exclude_self.unwrap_or(false) || self_pre_waited,
                     false,
                     true,
                     Some("active"),
                     activating_card,
                 );
                 let is_exact =
-                    !branch.max.unwrap_or(false) && !branch.any_number_any().unwrap_or(false);
+                    !branch.max.unwrap_or(false) && !branch.filter().any_number.unwrap_or(false);
                 if is_exact {
                     candidates.len() >= branch.count.unwrap_or(1) as usize
                 } else {
@@ -630,7 +630,7 @@ impl AbilityResolver {
                 player.hand.cards.len() >= count
             }
             ActionType::PayEnergy => {
-                let energy = branch.energy_count_any().unwrap_or(0) as usize;
+                let energy = branch.filter().energy_count.unwrap_or(0) as usize;
                 let target_str = branch.target.as_deref().unwrap_or("self");
                 let Some(player) = resolve_cost_player(gs, target_str, activating_card) else {
                     return false;
@@ -677,7 +677,7 @@ impl AbilityResolver {
     ) -> Result<(), String> {
         // Whole optional/any-number/max costs resolve to pay-zero-or-skip.
         if cost.optional.unwrap_or(false)
-            || cost.any_number_any().unwrap_or(false)
+            || cost.filter().any_number.unwrap_or(false)
             || cost.max.unwrap_or(false)
         {
             return Ok(());
@@ -694,8 +694,8 @@ impl AbilityResolver {
                             pre_waited,
                         )?;
                         if sub_cost.action == ActionType::ChangeState
-                            && sub_cost.state_change_any() == Some("wait")
-                            && sub_cost.self_cost_any().unwrap_or(false)
+                            && sub_cost.filter().state_change.as_ref().map(|s| s.as_str()) == Some("wait")
+                            && sub_cost.filter().self_cost.unwrap_or(false)
                         {
                             pre_waited = true;
                         }
@@ -787,7 +787,7 @@ impl AbilityResolver {
             count,
             matching,
             source,
-            cost.destination_any()
+            cost.destination.map(|z| z.as_str())
         );
         if matching < count {
             // Nothing eligible to pay with — treat as declined.
@@ -798,7 +798,7 @@ impl AbilityResolver {
             }
             return true;
         }
-        let dest = cost.destination_any().unwrap_or("discard");
+        let dest = cost.destination.map(|z| z.as_str()).unwrap_or("discard");
         let (en, ja) = match zone {
             ZoneId::Stage => (
                 format!("Put {} member(s) from stage to the waitroom (or skip)?", count),
@@ -875,7 +875,7 @@ impl AbilityResolver {
         };
         let card_db = &gs.card_database;
         let is_same_group_name =
-            cost.group_reference_any() == Some("same_group_name");
+            cost.filter().group_reference.as_deref() == Some("same_group_name");
         let indices: Vec<usize> = if is_same_group_name {
             // "same_group_name" = 2 cards from hand that share a group name
             // with each other (any group, not necessarily the activating card's).
@@ -936,7 +936,7 @@ impl AbilityResolver {
         } else {
             let mut filter = cost.filter_subset();
             filter.card_type = card_type;
-            filter.cost_limit = cost.cost_limit_any();
+            filter.cost_limit = cost.filter().cost_limit;
             log::debug!(
                 "[HAND_COST_FILTER] target={} card_type={:?} group={:?} groups={:?} cost_limit={:?} exclude_self={:?} characters={:?} names={:?} hand={:?}",
                 target_str,
@@ -974,7 +974,7 @@ impl AbilityResolver {
         // Deduping the CANDIDATE SET (rather than filtering after the selection) also means
         // the duplicate is never offered, so the player cannot select it. `move_cards` already
         // dedupes the effect path at `effects/move/mod.rs:2281`; this is the cost path.
-        let indices = if crate::ability::util::distinct_should_dedupe(cost.distinct_any()) {
+        let indices = if crate::ability::util::distinct_should_dedupe(cost.filter().distinct.as_deref().copied()) {
             crate::ability::util::dedupe_by_normalized_name(&indices, |&i| pl.hand.cards[i], card_db)
         } else {
             indices
@@ -1085,7 +1085,7 @@ impl AbilityResolver {
             return Ok(false);
         }
         let source_zone = ZoneId::from_str(source);
-        let dest_opt = cost.destination_any();
+        let dest_opt = cost.destination.map(|z| z.as_str());
         let is_hand_to_waitroom = source_zone == Some(ZoneId::Hand) && matches!(dest_opt, Some("discard") | Some("waitroom"));
         let dest_str = if is_hand_to_waitroom { " to waitroom" } else { "" };
         // A hand cost is not always a discard: PL!S-cl1-006-CL bottoms the deck.
@@ -1156,14 +1156,14 @@ impl AbilityResolver {
                 .description_ja(Some(desc_ja))
                 .card_type(card_type)
                 .cost_limit(
-                    cost.cost_limit_any(),
-                    cost.cost_limit_operator_any().map(|s| s.to_string()),
+                    cost.filter().cost_limit,
+                    cost.filter().cost_limit_operator.map(|s| s.to_string()),
                 )
                 .group(
                     None::<String>
-                        .or_else(|| cost.group_names_any().map(|v| v.join(","))),
+                        .or_else(|| cost.filter().group_names.as_deref().map(|v| v.join(","))),
                 )
-                .characters(cost.characters_any().cloned())
+                .characters(cost.filter().characters.as_deref().cloned())
                 .target_player_id(Some(
                     cost.target.as_deref().unwrap_or("self").to_string(),
                 ))
@@ -1191,7 +1191,7 @@ impl AbilityResolver {
             ));
         };
         let hand_cards = player_ref.hand.cards.clone();
-        let card_type_owned = cost.card_type_any().map(|s| s.to_string());
+        let card_type_owned = cost.filter().card_type.as_ref().map(|s| s.to_string());
         let mut filter = cost.filter_subset();
         filter.card_type = card_type_owned.as_deref();
         // Group hand cards by unit name
@@ -1234,7 +1234,7 @@ impl AbilityResolver {
         self.awaiting.choice = Some(
             Choice::select_cards(ZoneId::Hand.to_str(), 1, desc_en, is_optional)
                 .description_ja(Some(desc_ja))
-                .card_type(cost.card_type_any().map(|s| s.to_string()))
+                .card_type(cost.filter().card_type.as_ref().map(|s| s.to_string()))
                 .target_player_id(Some(
                     cost.target.as_deref().unwrap_or("self").to_string(),
                 ))
@@ -1253,14 +1253,14 @@ impl AbilityResolver {
         count: usize,
     ) -> Result<(), String> {
         let target = cost.target.as_deref().unwrap_or("self");
-        let cost_limit = cost.cost_limit_any();
+        let cost_limit = cost.filter().cost_limit;
         let Some(player) = gs.try_resolve_target_player(target) else {
             return Err(format!(
                 "unresolvable target '{target}' — refusing (wrong-player guard)"
             ));
         };
         let card_db = &gs.card_database;
-        let card_type_owned = cost.card_type_any().map(|s| s.to_string());
+        let card_type_owned = cost.filter().card_type.as_ref().map(|s| s.to_string());
         let mut filter = cost.filter_subset();
         filter.card_type = card_type_owned.as_deref();
         filter.cost_limit = cost_limit;
@@ -1293,7 +1293,7 @@ impl AbilityResolver {
         // refused a legal 1-card payment outright (PL!S-pb2-002-PP with
         // exactly one Aqours live in the waitroom: the activation silently
         // did nothing - no prompt, no move, no energy activated).
-        let required = if cost.any_number_any().unwrap_or(false) || cost.max.unwrap_or(false) {
+        let required = if cost.filter().any_number.unwrap_or(false) || cost.max.unwrap_or(false) {
             1
         } else {
             count
@@ -1352,23 +1352,23 @@ impl AbilityResolver {
             "[COST_MOVE] spawn target pinned to cost target={:?} source={:?} dest={:?}",
             cost.target_name(),
             cost.source_str(),
-            cost.destination_any()
+            cost.destination.map(|z| z.as_str())
         );
         let source = cost.source_str().unwrap_or("");
         // any_number means player chooses 0..N
-        let is_any_number = cost.any_number_any().unwrap_or(false);
+        let is_any_number = cost.filter().any_number.unwrap_or(false);
         let count = cost.count.unwrap_or(1) as usize;
-        let card_type = cost.card_type_any().map(|s| s.to_string());
+        let card_type = cost.filter().card_type.as_ref().map(|s| s.to_string());
         let optional = cost.optional.unwrap_or(false);
         let is_activation = self.current_ability_is_activation();
 
-        let same_unit = cost.same_unit_name_any().unwrap_or(false);
+        let same_unit = cost.filter().same_unit_name.unwrap_or(false);
         let is_from_hand = ZoneId::from_str(source) == Some(ZoneId::Hand) && !same_unit;
         let hand_self_cost = is_from_hand
-            && cost.self_cost_any().unwrap_or(false)
+            && cost.filter().self_cost.unwrap_or(false)
             && !optional
             && !is_any_number;
-        let is_all = cost.all_any().unwrap_or(false);
+        let is_all = cost.filter().all.unwrap_or(false);
 
         // 「〜してもよい」 zone-move costs (e.g. 『μ's』のメンバー1人をステージから
         // 控え室に置いてもよい：…, 控え室の…メンバーカード2枚をデッキの下に置いて
@@ -1434,7 +1434,7 @@ impl AbilityResolver {
         // costs: ordinary deck-top/bottom mills inside EFFECTS keep their own
         // timing (Q267 and the BP7 bottom-mill pins).
         if gs.deck_emptied_by_effect.is_some()
-            && cost.source_any() == Some("deck_bottom")
+            && cost.source.map(|z| z.as_str()) == Some("deck_bottom")
         {
             let pid = gs.deck_emptied_by_effect.clone().unwrap_or_default();
             if pid == gs.player1.id {
@@ -1457,7 +1457,7 @@ impl AbilityResolver {
         // after their own cost resolves; starting a new cost payment always
         // resets it so a previous ability's waits can never leak in.
         gs.last_cost_waited_members.clear();
-        let state_change_binding = cost.state_change_any();
+        let state_change_binding = cost.filter().state_change.as_ref().map(|s| s.as_str());
         let state_change = state_change_binding.unwrap_or("");
         let target = cost.target.as_deref().unwrap_or("self");
         let optional = cost.optional.unwrap_or(false);
@@ -1470,14 +1470,14 @@ impl AbilityResolver {
             // Verify active candidates exist before prompting — applies to
             // both self_cost and non-self_cost.
             if state_change == "wait" {
-                let exclude_self = cost.exclude_self_any().unwrap_or(false);
+                let exclude_self = cost.filter().exclude_self.unwrap_or(false);
                 let candidates = get_change_state_candidates(
                     gs,
                     target,
-                    cost.card_type_any().map(|ct| ct.as_card_str()),
-                    cost.group_names_any(),
+                    cost.filter().card_type.as_ref().map(|ct| ct.as_card_str()),
+                    cost.filter().group_names.as_deref(),
                     exclude_self,
-                    cost.self_cost_any().unwrap_or(false),
+                    cost.filter().self_cost.unwrap_or(false),
                         false,
                         Some("active"),
                         gs.activating_card,
@@ -1489,7 +1489,7 @@ impl AbilityResolver {
                 // ceiling, payable with any number ≥1.
                 let required = cost.count.unwrap_or(1) as usize;
                 let is_exact =
-                    !cost.max.unwrap_or(false) && !cost.any_number_any().unwrap_or(false);
+                    !cost.max.unwrap_or(false) && !cost.filter().any_number.unwrap_or(false);
                 if candidates.is_empty() || (is_exact && candidates.len() < required) {
                     // No legal payment exists, so the offer is never made — and
                     // the effect must NOT run for free. Resolve the entry as a
@@ -1500,7 +1500,7 @@ impl AbilityResolver {
                             .ability
                             .cost
                             .as_ref()
-                            .and_then(|c| c.alternative_effect_any())
+                            .and_then(|c| c.filter().alternative_effect.as_deref())
                             .cloned();
                         entry.effect_started = false;
                         // Verdict before mark (decline exception in the
@@ -1543,14 +1543,14 @@ impl AbilityResolver {
 
         if state_change == "wait" {
             let count = cost.count.unwrap_or(1) as usize;
-            let exclude_self = cost.exclude_self_any().unwrap_or(false);
+            let exclude_self = cost.filter().exclude_self.unwrap_or(false);
             let candidates = get_change_state_candidates(
                 gs,
                 target,
-                cost.card_type_any().map(|ct| ct.as_card_str()),
-                cost.group_names_any(),
+                cost.filter().card_type.as_ref().map(|ct| ct.as_card_str()),
+                cost.filter().group_names.as_deref(),
                 exclude_self,
-                cost.self_cost_any().unwrap_or(false),
+                cost.filter().self_cost.unwrap_or(false),
                 true,
                 Some("active"),
                 gs.activating_card,
@@ -1565,7 +1565,7 @@ impl AbilityResolver {
             }
             // Exact-count guard (see the optional-gate above): 「2人」 needs two
             // candidates; only a 「…まで」 ceiling may be paid short.
-            let is_exact = !cost.max.unwrap_or(false) && !cost.any_number_any().unwrap_or(false);
+            let is_exact = !cost.max.unwrap_or(false) && !cost.filter().any_number.unwrap_or(false);
             if is_exact && candidates.len() < count {
                 return Err(format!(
                     "Not enough members to pay the exact wait cost ({} < {})",
@@ -1594,7 +1594,7 @@ impl AbilityResolver {
                         false,
                     )
                     .description_ja(Some(desc_ja))
-                    .card_type(cost.card_type_any().map(|s| s.to_string()))
+                    .card_type(cost.filter().card_type.as_ref().map(|s| s.to_string()))
                     .is_select_action(true)
                     .target_player_id(Some(cost.target.as_deref().unwrap_or("self").to_string()))
                     .build(),
@@ -1649,7 +1649,7 @@ impl AbilityResolver {
                     // energy), auto-decline the whole optional cost now
                     // instead of opening a doomed hand SelectCard prompt.
                     if sub_cost.action == ActionType::PayEnergy {
-                        let energy_needed = sub_cost.energy_count_any().unwrap_or(0);
+                        let energy_needed = sub_cost.filter().energy_count.unwrap_or(0);
                         let target = sub_cost.target.as_deref().unwrap_or("self");
                         let Some(seq_player) = gs.try_resolve_target_player(target) else {
                             return Err(format!(
@@ -1804,10 +1804,10 @@ impl AbilityResolver {
     }
 
     fn pay_cost_energy(&mut self, gs: &mut GameState, cost: &AbilityEffect) -> Result<(), String> {
-        let energy = cost.energy_count_any().unwrap_or(0);
+        let energy = cost.filter().energy_count.unwrap_or(0);
         let target = cost.target.as_deref().unwrap_or("self");
         let optional = cost.optional.unwrap_or(false);
-        let any_number = cost.any_number_any().unwrap_or(false);
+        let any_number = cost.filter().any_number.unwrap_or(false);
         // 「EをNつまで支払ってもよい」 is an any-number payment with a cap: the
         // player picks how many (1..=N) from the one-by-one selection. Routed
         // only through the yes/no gate below, the engine paid exactly one
@@ -1952,13 +1952,13 @@ impl AbilityResolver {
     fn pay_cost_reveal(&mut self, gs: &mut GameState, cost: &AbilityEffect) -> Result<(), String> {
         let source = cost.source_str().unwrap_or(ZoneId::Hand.to_str());
         let target = cost.target.as_deref().unwrap_or("self");
-        let card_type = cost.card_type_any().map(|s| s.to_string());
+        let card_type = cost.filter().card_type.as_ref().map(|s| s.to_string());
         // 「このカードを手札から公開する」 names the activating card
         // itself. The encoder carries that as `self_cost`, not an
         // explicit `count`, so the generic hand filter below saw no
         // candidates and rejected the whole ability with
         // "No cards to reveal" (PL!N-bp8-008-P エマ・ヴェルデ).
-        let self_reveal = cost.self_cost_any().unwrap_or(false);
+        let self_reveal = cost.filter().self_cost.unwrap_or(false);
         let self_card = gs.current_ability_source_card_id();
 
         // One shared candidate filter keeps pay-time validation and the
@@ -1997,7 +1997,7 @@ impl AbilityResolver {
             self_reveal,
             has_explicit_count,
             explicit_count,
-            cost.group_names_any(),
+            cost.filter().group_names.as_deref(),
             card_type
         );
 
@@ -2008,8 +2008,7 @@ impl AbilityResolver {
             self.auto_reveal_all_cost_cards(gs, target, &card_ids);
             return Ok(());
         }
-        let group = cost
-            .group_names_any()
+        let group = cost.filter().group_names.as_deref()
             .as_ref()
             .and_then(|gn| gn.first().cloned());
         self.awaiting.choice = Some(
@@ -2026,12 +2025,12 @@ impl AbilityResolver {
             .description_ja(Some("手札からカードを選択して公開".to_string()))
             .card_type(card_type.clone())
             .cost_limit(
-                cost.cost_limit_any(),
-                cost.cost_limit_operator_any().map(|s| s.to_string()),
+                cost.filter().cost_limit,
+                cost.filter().cost_limit_operator.map(|s| s.to_string()),
             )
-            .cost_values(cost.cost_values_any().cloned())
+            .cost_values(cost.filter().cost_values.as_ref().cloned())
             .group(group)
-            .characters(cost.characters_any().cloned())
+            .characters(cost.filter().characters.as_deref().cloned())
             .target_player_id(Some(
                 cost.target.as_deref().unwrap_or("self").to_string(),
             ))
@@ -2175,7 +2174,7 @@ impl AbilityResolver {
                 .ability
                 .cost
                 .as_ref()
-                .and_then(|c| c.alternative_effect_any());
+                .and_then(|c| c.filter().alternative_effect.as_deref());
             entry.effect_started = false;
             entry.optional_cost_result = Some(false);
             if let Some(alt_effect) = alt {
@@ -2268,10 +2267,10 @@ impl AbilityResolver {
         gs: &mut GameState,
         cost: &crate::card::AbilityCost,
     ) -> Result<bool, String> {
-        if cost.state_change_any() != Some("wait") {
+        if cost.filter().state_change.as_ref().map(|s| s.as_str()) != Some("wait") {
             return Ok(false);
         }
-        if cost.self_cost_any() == Some(true) {
+        if cost.filter().self_cost == Some(true) {
             if let Some(id) = gs.activating_card {
                 // Q159: The card must be on stage to be put to wait.
                 // When activated from discard (e.g. via activate_ability),
@@ -2300,15 +2299,15 @@ impl AbilityResolver {
         }
         let target = cost.target.as_deref().unwrap_or("self");
         let count = cost.count.unwrap_or(1) as usize;
-        let exclude_self = cost.exclude_self_any().unwrap_or(false);
-        let state_change_binding = cost.state_change_any();
+        let exclude_self = cost.filter().exclude_self.unwrap_or(false);
+        let state_change_binding = cost.filter().state_change.as_ref().map(|s| s.as_str());
         let state_change = state_change_binding.unwrap_or("");
 
         let candidates = get_change_state_candidates(
             gs,
             target,
-            cost.card_type_any().map(|ct| ct.as_card_str()),
-            cost.group_names_any(),
+            cost.filter().card_type.as_ref().map(|ct| ct.as_card_str()),
+            cost.filter().group_names.as_deref(),
             exclude_self,
             false,
             false,
@@ -2323,7 +2322,7 @@ impl AbilityResolver {
         // Exact-count guard, same rule as pay_cost_change_state:
         // 「メンバー2人をウェイトにしてもよい」 needs two candidates;
         // only a 「…まで」 ceiling (max/any_number) may be paid short.
-        let is_exact = !cost.max.unwrap_or(false) && !cost.any_number_any().unwrap_or(false);
+        let is_exact = !cost.max.unwrap_or(false) && !cost.filter().any_number.unwrap_or(false);
         if is_exact && candidates.len() < count {
             return Err(format!(
                 "Not enough members to pay the exact wait cost ({} < {})",
@@ -2355,8 +2354,8 @@ impl AbilityResolver {
                 count,
                 crate::ability::describe::state_verb_ja(Some(state_change)),
             )))
-            .card_type(cost.card_type_any().map(|s| s.to_string()))
-            .group(cost.group_names_any().map(|v| v.join(",")))
+            .card_type(cost.filter().card_type.as_ref().map(|s| s.to_string()))
+            .group(cost.filter().group_names.as_deref().map(|v| v.join(",")))
             .target_player_id(Some(cost.target.as_deref().unwrap_or("self").to_string()))
             .is_select_action(true)
             .build(),
@@ -2390,7 +2389,7 @@ impl AbilityResolver {
             return self.resume_pending_actions(gs);
         }
         if let Some(cost) = gs.entry_cost().cloned() {
-            if let Some(energy) = cost.energy_count_any() {
+            if let Some(energy) = cost.filter().energy_count {
                 if energy > 0 {
                     let tgt = cost.target.as_deref().unwrap_or("self");
                     let Some(energy_player) = gs.try_resolve_target_player_mut(tgt) else {
@@ -2459,12 +2458,12 @@ impl AbilityResolver {
         // empty `preceding_moved` and the whole payoff is skipped.
         let from_deck_bottom = source == Some(ZoneId::DeckBottom);
         let energy_to_deck = source.is_some_and(|z| z.equivalent(&ZoneId::Energy))
-            && cost.destination_any() == Some("energy_deck");
+            && cost.destination.map(|z| z.as_str()) == Some("energy_deck");
         if from_stage || from_discard || from_deck_bottom || energy_to_deck {
             log::debug!(
                 "[OPT_ZONE_COST_GATE] accepted source={:?} dest={:?} cost_paid via accept_optional_move_cost",
                 source,
-                cost.destination_any()
+                cost.destination.map(|z| z.as_str())
             );
             return Some(self.accept_optional_move_cost(gs, cost));
         }
@@ -2481,8 +2480,8 @@ impl AbilityResolver {
     ) -> bool {
         if let Some(costs) = cost.actions() {
             for sub_cost in costs.iter().map(|b| b.as_ref()) {
-                if sub_cost.state_change_any() == Some("wait")
-                    && sub_cost.self_cost_any() == Some(true)
+                if sub_cost.filter().state_change.as_ref().map(|s| s.as_str()) == Some("wait")
+                    && sub_cost.filter().self_cost == Some(true)
                 {
                     if let Some(id) = gs.activating_card {
                         gs.set_orientation(id, "wait");
@@ -2504,7 +2503,7 @@ impl AbilityResolver {
         let is_effect_optional = gs.entry_choice_card_no() == Some(ChoiceRoute::OptionalCost);
         log::debug!(
             "[HANDLE_OPT_COST] entry_cost={:?} entry_effect={:?} effect_action={:?}",
-            gs.entry_cost().and_then(|c| c.state_change_any()),
+            gs.entry_cost().and_then(|c| c.filter().state_change.as_ref().map(|s| s.as_str())),
             gs.entry_effect().map(|e| e.action),
             gs.entry_effect().map(|e| e.action)
         );

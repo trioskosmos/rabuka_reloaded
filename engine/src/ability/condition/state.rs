@@ -958,8 +958,8 @@ impl<'a> ConditionContext<'a> {
             // The effect stores a condition-like AbilityEffect. Evaluate it
             // via evaluate_effect_condition which checks negated card presence.
             if effect.conditional_negation().unwrap_or(false) {
-                if let Some(card_type) = &effect.card_type_any() {
-                    let loc_binding = effect.location_any();
+                if let Some(card_type) = &effect.filter().card_type.as_ref() {
+                    let loc_binding = effect.filter().location.as_deref();
                     let loc = loc_binding.unwrap_or("hand");
                     let zone = crate::ability::enums::ZoneId::from_str(loc);
                     let target = effect.target_name();

@@ -26,7 +26,7 @@ impl<'a> ConditionContext<'a> {
     #[inline]
     fn push_rich_str(condition: &Condition, actual: &str, ok: bool) {
         if crate::ability::log::debug_enabled() {
-            super::push_cond_verdict(condition, actual, ok, vec![]);
+            super::push_cond_verdict(condition, actual, ok);
         }
     }
 
@@ -34,7 +34,7 @@ impl<'a> ConditionContext<'a> {
     #[inline]
     fn push_rich_args(condition: &Condition, args: core::fmt::Arguments<'_>, ok: bool) {
         if crate::ability::log::debug_enabled() {
-            super::push_cond_verdict(condition, &format!("{args}"), ok, vec![]);
+            super::push_cond_verdict(condition, &format!("{args}"), ok);
         }
     }
 

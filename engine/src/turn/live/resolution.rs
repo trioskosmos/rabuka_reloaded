@@ -589,7 +589,7 @@ impl TurnEngine {
                 let alt_met = alt_cond.is_some_and(|c| ctx.evaluate_condition(c));
                 let base_met = base_cond.is_some_and(|c| ctx.evaluate_condition(c));
                 if alt_met || base_met {
-                    let alt_eff = gained.alternative_effect_any();
+                    let alt_eff = gained.filter().alternative_effect.as_deref();
                     let prim_eff = gained.primary_effect().map(|pe| pe.as_ref());
                     let effect_to_apply = if alt_met { alt_eff } else { prim_eff };
                     if let Some(apply) = effect_to_apply {
@@ -1099,8 +1099,8 @@ impl TurnEngine {
                     let fires = ability.has_trigger(crate::triggers::TriggerKind::Auto)
                         && ability.effect.as_ref().is_some_and(|e| {
                             e.action == crate::ability::enums::ActionType::GainResource
-                                && e.resource_any() == Some("surplus_heart")
-                                && e.sign_any() == Some("negative")
+                                && e.filter().resource.as_deref() == Some("surplus_heart")
+                                && e.filter().sign.as_deref() == Some("negative")
                                 && e.target_name() == "opponent"
                         });
                     if !fires {
@@ -1856,7 +1856,7 @@ impl TurnEngine {
             if !cond_matches {
                 continue;
             }
-            let alt_binding = effect.alternative_effect_any();
+            let alt_binding = effect.filter().alternative_effect.as_deref();
             let alt = match alt_binding.as_ref() {
                 Some(a) => a,
                 None => continue,
@@ -1868,9 +1868,9 @@ impl TurnEngine {
             if ZoneId::from_str(alt_source) != Some(ZoneId::Discard) && alt_source != "discard" {
                 continue;
             }
-            let group_names = effect.group_names_any().cloned().unwrap_or_default();
+            let group_names = effect.filter().group_names.as_deref().cloned().unwrap_or_default();
             if group_names.is_empty() {
-                let alt_groups = alt.group_names_any().cloned().unwrap_or_default();
+                let alt_groups = alt.filter().group_names.as_deref().cloned().unwrap_or_default();
                 if !alt_groups.is_empty() {
                     return Some(alt_groups);
                 }

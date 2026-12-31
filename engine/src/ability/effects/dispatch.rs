@@ -42,7 +42,7 @@ pub fn push_effect_verdict(effect: &AbilityEffect) {
     #[cfg(not(feature = "no_std"))]
     let val = effect
         .count
-        .or(effect.value_any())
+        .or(effect.filter().value)
         .map(|v| v.to_string())
         .unwrap_or_default();
     #[cfg(not(feature = "no_std"))]
@@ -87,9 +87,9 @@ pub fn execute_effect(
             // Borrowed, not cloned: `execute_position_change` only reads the
             // position info, and `PositionInfo::String` made that clone an
             // allocation per position-change effect.
-            effect.position_any(),
+            effect.filter().position.as_deref(),
             effect.target_name(),
-            effect.target_member_any().unwrap_or("this_member"),
+            effect.filter().target_member.as_deref().unwrap_or("this_member"),
         ),
         ActionType::Rotation => resolver.execute_rotation(gs, effect, effect.target_name()),
         ActionType::PlaceEnergyUnderMember => {
@@ -237,7 +237,7 @@ impl AbilityResolver {
         action_str: &str,
     ) -> Result<(), String> {
         // 1) Deck reordering: placement_order=any_order → route as move_cards looked_at→deck_top
-        if effect.placement_order_any() == Some(PlacementOrder::AnyOrder) {
+        if effect.filter().placement_order == Some(PlacementOrder::AnyOrder) {
             let mut routed = effect.clone();
             routed.action = crate::ability::enums::ActionType::MoveCards;
             if routed.source.is_none() {
@@ -251,7 +251,7 @@ impl AbilityResolver {
         }
 
         // 2) Complex conditional scoring / gain_ability: has duration
-        if effect.duration_any().is_some() {
+        if effect.filter().duration.as_deref().is_some() {
             let text = if effect.text.is_empty() {
                 action_str
             } else {
@@ -260,10 +260,10 @@ impl AbilityResolver {
             return self.execute_gain_ability(
                 gs,
                 text,
-                effect.target_any().unwrap_or("self"),
-                effect.duration_any(),
-                effect.gained_effect_any().cloned().map(Box::new),
-                effect.ability_gain_trigger_any(),
+                effect.target.as_deref().unwrap_or("self"),
+                effect.filter().duration.as_deref(),
+                effect.filter().gained_effect.as_deref().cloned().map(Box::new),
+                effect.filter().ability_gain_trigger.as_deref(),
                 gs.activating_card,
             );
         }

@@ -94,7 +94,7 @@ pub(crate) fn execute_energy_state_change(
             return Ok(());
         }
         let card_db = self.card_db();
-        let exclude_self_id = if effect.exclude_self_any().unwrap_or(false) {
+        let exclude_self_id = if effect.filter().exclude_self.unwrap_or(false) {
             gs.activating_card
         } else {
             None
@@ -320,15 +320,15 @@ pub(crate) fn execute_energy_state_change(
         force_non_optional: bool,
     ) {
         // Resolve the count (dynamic_count overrides energy_count).
-        let count: u8 = if let Some(dc) = effect.dynamic_count_any() {
+        let count: u8 = if let Some(dc) = effect.filter().dynamic_count.as_deref() {
             self.resolve_dynamic_count(gs, dc)
         } else {
-            effect.energy_count_any().unwrap_or(1)
+            effect.filter().energy_count.unwrap_or(1)
         };
         let target = effect.target_name().to_string();
         let optional = !force_non_optional && effect.optional.unwrap_or(false);
-        let source = effect.source_any().map(|s| s.to_string());
-        let any_number = effect.any_number_any().unwrap_or(false);
+        let source = effect.source.map(|z| z.as_str()).map(|s| s.to_string());
+        let any_number = effect.filter().any_number.unwrap_or(false);
 
         // Place (dynamic_count) energy cards from the energy deck into the
         // energy zone in WAIT state (e.g. PL!N-bp5-012-R+ LiveSuccess).
@@ -336,7 +336,7 @@ pub(crate) fn execute_energy_state_change(
         // fields directly; there is no legacy inverted encoding to guess.
         let energy_deck_to_wait_zone = source.as_deref() == Some("energy_deck")
             && effect.destination.is_some_and(|z| z.equivalent(&ZoneId::Energy))
-            && effect.state_change_any() == Some("wait");
+            && effect.filter().state_change.as_ref().map(|s| s.as_str()) == Some("wait");
         if energy_deck_to_wait_zone {
             let Some(player) = gs.try_resolve_target_player_mut(&target) else {
                 return;
@@ -382,16 +382,16 @@ pub(crate) fn execute_energy_state_change(
                 optional,
             )
             .description_ja(Some(desc_ja))
-            .card_type(effect.card_type_any().map(|s| s.to_string()))
+            .card_type(effect.filter().card_type.as_ref().map(|s| s.to_string()))
             .target_player_id(Some(target_str));
-            if let Some(groups) = effect.group_names_any() {
+            if let Some(groups) = effect.filter().group_names.as_deref() {
                 if let Some(first) = groups.first() {
                     b = b.group(Some(first.clone()));
                 }
             }
             b = b.cost_limit(
-                effect.cost_limit_any(),
-                effect.cost_limit_operator_any().map(|s| s.to_string()),
+                effect.filter().cost_limit,
+                effect.filter().cost_limit_operator.map(|s| s.to_string()),
             );
             self.awaiting.choice = Some(b.build());
             self.in_flight.execution_context = ExecutionContext::SingleEffect { effect_index: 0 };
@@ -421,7 +421,7 @@ pub(crate) fn execute_energy_state_change(
             // to the first stage member that matches the filter.
             let card_db = gs.card_database.clone();
             let matches_group = |id: i16| -> bool {
-                match effect.group_names_any() {
+                match effect.filter().group_names.as_deref() {
                     Some(groups) => groups
                         .iter()
                         .any(|g| crate::ability::util::card_matches_group_str(&card_db, id, Some(g))),
@@ -450,7 +450,7 @@ pub(crate) fn execute_energy_state_change(
                 .card_type(Some("member_card".to_string()))
                 .target_player_id(Some(target.clone()))
                 .is_select_action(true);
-                if let Some(group) = effect.group_names_any().and_then(|groups| groups.first()) {
+                if let Some(group) = effect.filter().group_names.as_deref().and_then(|groups| groups.first()) {
                     builder = builder.group(Some(group.clone()));
                 }
                 self.awaiting.choice = Some(builder.build());
@@ -504,7 +504,7 @@ pub(crate) fn execute_energy_state_change(
                 .description_ja(Some(
                     "メンバーの下からカードを選択".to_string(),
                 ))
-                .card_type(effect.card_type_any().map(|s| s.to_string()))
+                .card_type(effect.filter().card_type.as_ref().map(|s| s.to_string()))
                 .target_player_id(Some(target.to_string()))
                 .build(),
             );
@@ -564,11 +564,10 @@ pub(crate) fn execute_energy_state_change(
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) -> Result<(), String> {
-        let count: u8 = if let Some(dc) = effect.dynamic_count_any() {
+        let count: u8 = if let Some(dc) = effect.filter().dynamic_count.as_deref() {
             self.resolve_dynamic_count(gs, dc)
         } else {
-            effect
-                .energy_count_any()
+            effect.filter().energy_count
                 .unwrap_or_else(|| effect.count_or(0))
         };
         if effect.optional.unwrap_or(false) {

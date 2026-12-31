@@ -95,21 +95,21 @@ impl AbilityResolver {
         // Duplicating the gain registered the gained 常時 twice, so the live
         // total went +2 instead of the printed +1. The most-hearts selector
         // already walks both stages itself.
-        if effect.picker_any() == Some("most_hearts") {
+        if effect.filter() .picker .as_ref() .map(|s| -> &str { s }) == Some("most_hearts") {
             return Ok(false);
         }
 
         // Skip if this effect (or its primary_effect) is a MoveCards with multiple_targets to deck
         // — execute_move_cards_both handles "both" internally with opponent-first order.
         let is_move_cards_both = effect.action == crate::ability::enums::ActionType::MoveCards
-            && effect.multiple_targets_any().unwrap_or(false)
+            && effect.filter().multiple_targets.unwrap_or(false)
             && effect.target.as_deref() == Some("deck");
         let primary_is_move_cards_both = effect
             .primary_effect()
             .as_ref()
             .is_some_and(|pe| {
                 pe.action == crate::ability::enums::ActionType::MoveCards
-                    && pe.multiple_targets_any().unwrap_or(false)
+                    && pe.filter().multiple_targets.unwrap_or(false)
                     && pe.target.as_deref() == Some("deck")
             });
         log::debug!(
@@ -146,9 +146,8 @@ impl AbilityResolver {
         // cross-stage choice.
         let is_both_activation = effect.action
             == crate::ability::enums::ActionType::ChangeState
-            && effect.state_change_any() == Some("active")
-            && effect
-                .card_type_any()
+            && effect.filter().state_change.as_ref().map(|s| s.as_str()) == Some("active")
+            && effect.filter().card_type.as_ref()
                 .is_some_and(|ct| ct.as_card_str() == "member_card");
         if is_both_activation {
             self.carried.both_activation_pending_self = false;
@@ -235,12 +234,12 @@ impl AbilityResolver {
         is_self_target
             && effect.target_name_player() == Some(TargetPlayer::Self_)
             && activating_card_id.is_some()
-            && effect.source_any().is_none()
-            && effect.card_type_any().is_none()
-            && !effect.target_from_selection_any().unwrap_or(false)
-            && !effect.multiple_targets_any().unwrap_or(false)
-            && effect.group_names_any().is_none_or(|g| g.is_empty())
-            && !effect.all_any().unwrap_or(false)
+            && effect.source.map(|z| z.as_str()).is_none()
+            && effect.filter().card_type.as_ref().is_none()
+            && !effect.filter().target_from_selection.unwrap_or(false)
+            && !effect.filter().multiple_targets.unwrap_or(false)
+            && effect.filter().group_names.as_deref().is_none_or(|g| g.is_empty())
+            && !effect.filter().all.unwrap_or(false)
     }
 
     /// The single card a heart gain applies to when the effect resolved to no
@@ -257,9 +256,8 @@ impl AbilityResolver {
         is_self_target: bool,
         activating_card_id: Option<i16>,
     ) -> Option<i16> {
-        if effect.position_any().is_some() {
-            let pos = effect
-                .position_any()
+        if effect.filter().position.as_deref().is_some() {
+            let pos = effect.filter().position.as_deref()
                 .as_ref()
                 .and_then(|p| p.get_position())?;
             let stage_idx = util::stage_position_index(pos)?;
@@ -269,8 +267,8 @@ impl AbilityResolver {
             let card_id = player.stage.stage[stage_idx];
             return (card_id != -1).then_some(card_id);
         }
-        let unqualified_self = effect.target_count_any().is_none()
-            && (effect.exclude_self_any().is_none()
+        let unqualified_self = effect.filter().target_count.is_none()
+            && (effect.filter().exclude_self.is_none()
                 || effect.target_player() == Some(TargetPlayer::Self_));
         (unqualified_self
             || Self::is_broadly_self(effect, is_self_target, activating_card_id))
@@ -305,10 +303,10 @@ impl AbilityResolver {
         // coherently target the activating card itself — offer the
         // choice among members instead of silently truncating.
         let self_incoherent_member_target = !activating_is_member
-            && effect.card_type_any() == Some(&crate::card::CardType::Member);
-        if effect.target_count_any().is_none()
+            && effect.filter().card_type.as_ref() == Some(&crate::card::CardType::Member);
+        if effect.filter().target_count.is_none()
             || kind == ResourceKind::Other
-            || !(selected_for_current.is_empty() || effect.distinct_any().is_some())
+            || !(selected_for_current.is_empty() || effect.filter().distinct.as_deref().copied().is_some())
             || ((is_self_target || per_unit) && !self_incoherent_member_target)
         {
             return Ok(false);
@@ -348,7 +346,7 @@ impl AbilityResolver {
             &prelim_filter,
             true,
             None,
-            effect.distinct_any(),
+            effect.filter().distinct.as_deref().copied(),
             choice_exclude,
         );
         // "ブレードをNつ以上持つ" (no 元々) — filter by CURRENT blade total
@@ -362,7 +360,7 @@ impl AbilityResolver {
             );
         }
         // Filter target_count candidates by position if specified.
-        if let Some(pos) = effect.position_any() {
+        if let Some(pos) = effect.filter().position.as_deref() {
             if let Some(p) = pos.get_position() {
                 if let Some(stage_idx) = util::stage_position_index(p) {
                     let Some(p) = gs.try_resolve_target_player(target) else {
@@ -378,7 +376,7 @@ impl AbilityResolver {
         // Filter candidates by group_reference: "same_group_name" — use the
         // cost-discarded card's group (c.group, card position ②) so the target
         // prompt shows only members matching that group name.
-        if effect.group_reference_any() == Some("same_group_name") {
+        if effect.filter().group_reference.as_deref() == Some("same_group_name") {
             let ref_group: Option<String> = self
                 .selection.moved_cards
                 .first()
@@ -390,7 +388,7 @@ impl AbilityResolver {
                 });
             }
         }
-        if effect.same_name_any().unwrap_or(false) {
+        if effect.filter().same_name.unwrap_or(false) {
             let ref_names: Vec<String> = self
                 .selection.moved_cards
                 .iter()
@@ -417,7 +415,7 @@ impl AbilityResolver {
                 candidates
             );
         }
-        let tc = effect.target_count_any().unwrap_or(1) as usize;
+        let tc = effect.filter().target_count.unwrap_or(1) as usize;
         if candidates.len() <= tc {
             return Ok(false);
         }
@@ -455,9 +453,9 @@ impl AbilityResolver {
         self.awaiting.choice = Some(
             Choice::select_cards(ZoneId::Stage.to_str().to_string(), tc, desc_en, false)
                 .description_ja(Some(desc_ja))
-                .card_type(effect.card_type_any().map(|s| s.to_string()))
+                .card_type(effect.filter().card_type.as_ref().map(|s| s.to_string()))
                 .group(effect.group_name().map(|s| s.to_string()))
-                .characters(effect.characters_any().cloned())
+                .characters(effect.filter().characters.as_deref().cloned())
                 .filtered_indices(Some(filtered_indices))
                 .target_player_id(Some(target.to_string()))
                 .is_select_action(true)

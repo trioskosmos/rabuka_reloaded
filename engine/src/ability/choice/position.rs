@@ -84,8 +84,7 @@ impl super::resolver::AbilityResolver {
                 // If the card fixes the destination (e.g. "…をセンターエリアにポジション
                 // チェンジ" → position=center), use it directly — no destination choice.
                 // Otherwise ask the player where to move the chosen member.
-                let fixed_dest = modified
-                    .position_any()
+                let fixed_dest = modified.filter().position.as_deref()
                     .and_then(|p| p.get_position())
                     .map(|s| s.to_string());
                 if let Some(fixed_dest) = fixed_dest {
@@ -239,7 +238,7 @@ modified.destination = Some(ZoneId::from_source_str(dest));
 
             modified.destination = Some(ZoneId::from_source_str(dest));
             // Use explicit_source_pos if available (handles Choice/compound
-            // effects where source_position_any() returns None).
+            // effects where the effect's source_position is None).
             if let Some(ref src_pos) = explicit_source_pos {
                 Self::apply_selected_position_change(gs, &modified, src_pos, dest);
             } else {
@@ -363,8 +362,7 @@ modified.destination = Some(ZoneId::from_source_str(dest));
                 || selected == "alternative"
                 || selected == "secondary"
             {
-                effect
-                    .alternative_effect_any()
+                effect.filter().alternative_effect.as_deref()
                     .or(effect.compound_branch().and_then(|c| c.primary_effect.as_deref()))
             } else {
                 effect.compound_branch().and_then(|c| c.primary_effect.as_deref())
@@ -725,7 +723,7 @@ modified.destination = Some(ZoneId::from_source_str(dest));
                         log::debug!(
                             "[CONDITIONAL_OPTIONAL] source={:?} action=pay_energy energy={:?} target={:?}",
                             self.session.activating_card_id,
-                            payment.energy_count_any(),
+                            payment.filter().energy_count,
                             payment.target
                         );
                         self.execute_effect(gs, &payment)?;

@@ -599,23 +599,23 @@ impl<'a> CardFilter<'a> {
     /// ability filters, card properties, distinct, etc.
     /// Use filter_subset() only for minimal zone lookups.
     pub fn from_effect(effect: &'a crate::card::AbilityEffect) -> Self {
-        let card_type = effect.card_type_any().map(|ct| ct.as_card_str());
-        let group_names = effect.group_names_any();
+        let card_type = effect.filter().card_type.as_ref().map(|ct| ct.as_card_str());
+        let group_names = effect.filter().group_names.as_deref();
 
-        let cost_operator = effect.cost_limit_operator_any().map(Operator::as_str);
-        let cost_total_operator = effect.cost_total_operator_any().map(Operator::as_str);
-        let need_heart_operator = effect.need_heart_operator_any().map(Operator::as_str);
-        let need_heart_color = effect.need_heart_color_any();
-        let distinct = effect.distinct_any();
-        let original_blade_operator = effect.blade_limit_operator_any().map(Operator::as_str);
-        let ability_filter = effect.ability_filter_any().map(AbilityFilter::as_str);
-        let card_property = effect.card_property_any();
+        let cost_operator = effect.filter().cost_limit_operator.map(Operator::as_str);
+        let cost_total_operator = effect.filter().cost_total_operator.map(Operator::as_str);
+        let need_heart_operator = effect.filter().need_heart_operator.map(Operator::as_str);
+        let need_heart_color = effect.filter().need_heart_color.as_deref();
+        let distinct = effect.filter().distinct.as_deref().copied();
+        let original_blade_operator = effect.filter().blade_limit_operator.map(Operator::as_str);
+        let ability_filter = effect.filter().ability_filter.map(AbilityFilter::as_str);
+        let card_property = effect.filter().card_property.as_deref();
         // A group set cannot be both included and excluded, so when a clause's
         // group lands on the same effect that carries its `exclude_group_names`
         // (百生 吟子 PL!HS-bp5-004: 『スリーズブーケ以外』 parses with both
         // sets equal), the exclusion is the intended reading and the redundant
         // inclusion is dropped.
-        let exclude_group_names = effect.exclude_group_names_any();
+        let exclude_group_names = effect.filter().exclude_group_names.as_deref();
         let group_names = match (group_names, exclude_group_names) {
             (Some(included), Some(excluded)) if included == excluded => None,
             (included, _) => included,
@@ -627,64 +627,64 @@ impl<'a> CardFilter<'a> {
                 .and_then(|v| v.first())
                 .map(|s| s.as_str()),
             groups: group_names.map(Vec::as_slice),
-            cost_limit: effect.cost_limit_any(),
+            cost_limit: effect.filter().cost_limit,
             cost_operator,
             // Wire the effect's own discrete cost set (corpus carries none today;
             // matches() checks it).
-            cost_values: effect.cost_values_any(),
-            cost_limit_min: effect.cost_limit_min_any(),
-            cost_limit_max: effect.cost_limit_max_any(),
-            cost_total: effect.cost_total_any(),
+            cost_values: effect.filter().cost_values.as_ref(),
+            cost_limit_min: effect.filter().cost_limit_min,
+            cost_limit_max: effect.filter().cost_limit_max,
+            cost_total: effect.filter().cost_total,
             cost_total_operator,
-            characters: effect.characters_any(),
-            exclude_characters: effect.exclude_characters_any(),
+            characters: effect.filter().characters.as_deref(),
+            exclude_characters: effect.filter().exclude_characters.as_deref(),
             exclude_group_names: exclude_group_names.map(Vec::as_slice),
-            heart_colors: effect.heart_colors_any(),
-            require_all_heart_colors: effect.require_all_heart_colors_any().unwrap_or(false),
-            heart_color_count: effect.heart_color_count_any(),
-            need_heart_total: effect.need_heart_total_any(),
+            heart_colors: effect.filter().heart_colors.as_slice(),
+            require_all_heart_colors: effect.filter().require_all_heart_colors.unwrap_or(false),
+            heart_color_count: effect.filter().heart_color_count,
+            need_heart_total: effect.filter().need_heart_total,
             need_heart_operator,
             need_heart_color,
-            name_fragments: if effect.card_names_any().is_none_or(|v| v.is_empty()) {
+            name_fragments: if Some(&*effect.filter().card_names).is_none_or(|v| v.is_empty()) {
                 None
             } else {
-                effect.card_names_any()
+                Some(&*effect.filter().card_names)
             },
             distinct,
             // See AbilityEffect::filter_subset: no game state here to resolve
             // the activating card.
             exclude_self: None,
-            original_blade_operator: if effect.original_value_any().unwrap_or(false) {
+            original_blade_operator: if effect.filter().original_value.unwrap_or(false) {
                 original_blade_operator
             } else {
                 None
             },
-            original_blade_limit: if effect.original_value_any().unwrap_or(false) {
-                effect.blade_limit_any()
+            original_blade_limit: if effect.filter().original_value.unwrap_or(false) {
+                effect.filter().blade_limit
             } else {
                 None
             },
-            current_blade_operator: if effect.original_value_any().unwrap_or(false) {
+            current_blade_operator: if effect.filter().original_value.unwrap_or(false) {
                 None
             } else {
                 original_blade_operator
             },
-            current_blade_limit: if effect.original_value_any().unwrap_or(false) {
+            current_blade_limit: if effect.filter().original_value.unwrap_or(false) {
                 None
             } else {
-                effect.blade_limit_any()
+                effect.filter().blade_limit
             },
             // 「元々持つハート」 only ever means the printed total, so this is not
             // gated on `original_value` the way the blade bounds are.
-            original_heart_total: effect.heart_total_limit_any(),
-            original_heart_total_operator: effect.heart_total_operator_any().or(Some("<=")),
+            original_heart_total: effect.filter().heart_total_limit,
+            original_heart_total_operator: effect.filter().heart_total_operator.as_deref().or(Some("<=")),
             exclude_cards: None,
             exclude_names: None,
             ability_filter,
-            ability_filter_triggers: effect.ability_filter_triggers_any().map(|v| &**v),
-            or_ability_filters: effect.or_ability_filters_any().map(|v| &**v),
+            ability_filter_triggers: effect.filter().ability_filter_triggers.as_deref().map(|v| &**v),
+            or_ability_filters: effect.filter().or_ability_filters .as_deref().map(|v| &**v),
             card_property,
-            negation: effect.negation_any().unwrap_or(false),
+            negation: effect.filter().negation.unwrap_or(false),
         }
     }
 
@@ -730,7 +730,7 @@ pub fn resolve_excluded_names_with_selection(
     preceding_moved: &[i16],
     selected: &[i16],
 ) -> Vec<String> {
-    match effect.exclude_by_name_source_any() {
+    match effect.filter().exclude_by_name_source.as_deref() {
         Some("preceding_moved") => preceding_moved
             .iter()
             .filter_map(|&cid| gs.card_database.get_card(cid).map(|c| c.name.to_string()))

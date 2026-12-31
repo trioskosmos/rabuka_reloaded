@@ -52,26 +52,26 @@ impl AbilityResolver {
     ) -> Result<(), String> {
         let operation = effect.operation_typed_or(crate::card::Operation::Decrease);
         let mut value: u8 = effect.value_or_count(0);
-        let heart_colors = effect.heart_colors_any();
+        let heart_colors = effect.filter().heart_colors.as_slice();
         let target = effect.target_name();
-        let per_unit = effect.per_unit_any().unwrap_or(false);
-        let per_unit_count: u8 = effect.per_unit_count_any().unwrap_or(1);
+        let per_unit = effect.filter().per_unit.unwrap_or(false);
+        let per_unit_count: u8 = effect.filter().per_unit_count.unwrap_or(1);
         let group_name = effect.group_name();
-        let timing_condition_binding = effect.timing_condition_any();
+        let timing_condition_binding = effect.filter().timing_condition.as_deref();
         let timing_condition = timing_condition_binding;
-        let location_binding = effect.location_any();
+        let location_binding = effect.filter().location.as_deref();
         let location = location_binding;
-        let original_value = effect.original_value_any();
-        let original_count = effect.original_count_any();
-        let original_operator_binding = effect.original_operator_any();
+        let original_value = effect.filter().original_value;
+        let original_count = effect.filter().original_count;
+        let original_operator_binding = effect.filter().original_operator;
         let original_operator = original_operator_binding.as_deref();
-        let exclude_self = effect.exclude_self_any().unwrap_or(false);
+        let exclude_self = effect.filter().exclude_self.unwrap_or(false);
         let self_target = effect.is_self_target();
-        let exclude_heart_colors = effect.exclude_heart_colors_any();
+        let exclude_heart_colors = effect.filter().exclude_heart_colors .as_deref() .map(|b| b.as_slice()) .unwrap_or(&[]);
         let max = effect.max.unwrap_or(false);
-        let repeat_limit = effect.repeat_limit_any();
-        let per_unit_heart_colors = effect.per_unit_heart_colors_any();
-        let distinct = effect.distinct_any();
+        let repeat_limit = effect.filter().repeat_limit;
+        let per_unit_heart_colors = effect.filter().per_unit_heart_colors.as_slice();
+        let distinct = effect.filter().distinct.as_deref().copied();
         let is_distinct_names = matches!(
             distinct,
             Some(crate::card::DistinctType::CardName)
@@ -97,7 +97,7 @@ impl AbilityResolver {
             // Dress Code: 「その含まれるハートの色1つにつき」 counts the
             // DISTINCT colours of the moved member that the stage covers,
             // not paid energy and not a plain zone tally.
-            if effect.per_unit_type_any() == Some("included_heart_colors") {
+            if effect.filter().per_unit_type.as_deref() == Some("included_heart_colors") {
                 let moved: Vec<i16> = if self.selection.moved_cards.is_empty() {
                     gs.recently_moved_cards()
                         .unwrap_or_default()
@@ -122,8 +122,7 @@ impl AbilityResolver {
                 // Summing the whole stage let side members inflate the
                 // reduction: three Honoka copies read -3 where the
                 // centre μ's member alone gives -1.
-                let position_slot: Option<usize> = effect
-                    .position_any()
+                let position_slot: Option<usize> = effect.filter().position.as_deref()
                     .and_then(|p| p.get_position())
                     .and_then(|pos| {
                         let normalized = pos.strip_suffix("_side").unwrap_or(pos);
@@ -145,7 +144,7 @@ impl AbilityResolver {
                 // and resource.rs's gain-path handling of the same field.
                 // An empty batch counts ZERO (never a stage fall-through).
                 let from_previous_moved =
-                    effect.per_unit_source_any() == Some("previous_moved_cards");
+                    effect.filter().per_unit_source.as_deref() == Some("previous_moved_cards");
                 let source_ids: Vec<(usize, i16)> = if from_previous_moved {
                     let moved: Vec<i16> = if self.selection.moved_cards.is_empty() {
                         gs.recently_moved_cards()
@@ -353,23 +352,23 @@ impl AbilityResolver {
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) -> Result<(), String> {
-        if effect.timing_condition_any() == Some("opponent_live_start") {
+        if effect.filter().timing_condition.as_deref() == Some("opponent_live_start") {
             return self.queue_opponent_live_start_required_hearts(gs, effect);
         }
         self.execute_modify_required_hearts_standard(
             gs,
             effect.operation_typed_or(crate::card::Operation::Increase),
             effect.value_or_count(1),
-            effect.heart_colors_any(),
+            effect.filter().heart_colors.as_slice(),
             effect.target_name(),
             // The printed scope: 「ライブカード1枚」 names a count; the
             // constant form 「すべてのライブカード」 sets `all` and leaves
             // `count` unset. `None` here means "every live card in the zone"
             // (Wien), `Some(n)` means "at most n cards".
-            if effect.all_any().unwrap_or(false) {
+            if effect.filter().all.unwrap_or(false) {
                 None
             } else {
-                effect.count_any()
+                effect.count
             },
             &effect.text,
         )
@@ -403,17 +402,17 @@ impl AbilityResolver {
         };
         let player_id = player.id.clone();
         let colors: Vec<String> = {
-            let printed = effect.heart_colors_any();
+            let printed = effect.filter().heart_colors.as_slice();
             if printed.is_empty() {
                 vec!["heart00".to_string()]
             } else {
                 printed.to_vec()
             }
         };
-        let card_count = if effect.all_any().unwrap_or(false) {
+        let card_count = if effect.filter().all.unwrap_or(false) {
             None
         } else {
-            effect.count_any()
+            effect.count
         };
         let value = effect.value_or_count(1);
         gs.pending_opponent_live_start_heart_mods
@@ -512,10 +511,10 @@ impl AbilityResolver {
         effect: &AbilityEffect,
     ) {
         let operation = effect.operation_typed_or(crate::card::Operation::Increase);
-        let value: u8 = effect.value_any().unwrap_or(0);
+        let value: u8 = effect.filter().value.unwrap_or(0);
         let target = effect.target_name();
-        let card_type = effect.card_type_any().map(|ct| ct.as_card_str());
-        let heart_colors = effect.heart_colors_any();
+        let card_type = effect.filter().card_type.as_ref().map(|ct| ct.as_card_str());
+        let heart_colors = effect.filter().heart_colors.as_slice();
         let pp = self.player_prefix(gs);
         let act_name = gs
             .activating_card
@@ -581,7 +580,7 @@ impl AbilityResolver {
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) {
-        let choice = effect.choice_any().unwrap_or(false);
+        let choice = effect.filter().choice.unwrap_or(false);
         log::debug!(
             "[SPECIFY_HEART] entry: choice_any={} action={:?}",
             choice,
@@ -628,10 +627,10 @@ impl AbilityResolver {
         if resource != "heart" {
             return Ok(None);
         }
-        if heart_colors.is_empty() && !heart_selection && effect.heart_type_any().is_none() {
+        if heart_colors.is_empty() && !heart_selection && effect.filter().heart_type.as_deref().is_none() {
             return Ok(None);
         }
-        let colors: Vec<String> = if let Some(ref ht) = effect.heart_type_any() {
+        let colors: Vec<String> = if let Some(ref ht) = effect.filter().heart_type.as_deref() {
             vec![ht.to_string()]
         } else if !heart_colors.is_empty() {
             heart_colors.to_vec()

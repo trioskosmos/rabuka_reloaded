@@ -67,7 +67,7 @@ mod bytecode_deep_compare {
                         let mut f = (**a).clone();
                         if (f.action == ActionType::DrawCard)
                             && f.count.is_none()
-                            && f.dynamic_count_any().is_none()
+                            && f.filter().dynamic_count.as_deref().is_none()
                         {
                             f.count = Some(1);
                         }

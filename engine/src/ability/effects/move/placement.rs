@@ -436,10 +436,10 @@ pub(crate) fn place_card_with_stage_choice(
                 .and_then(|e| e.ability.effect.clone());
             let state_change = entry_effect
                 .as_ref()
-                .and_then(|ef| ef.state_change_any().map(|s| s.to_string()));
+                .and_then(|ef| ef.filter().state_change.as_ref().map(|s| s.as_str()).map(|s| s.to_string()));
             let allow_occupied = entry_effect
                 .as_ref()
-                .and_then(|ef| ef.allow_occupied_stage_any())
+                .and_then(|ef| ef.filter().allow_occupied_stage)
                 .unwrap_or(false);
             let entry_self_target = entry_effect
                 .as_ref()

@@ -132,17 +132,16 @@ fn the_debut_gains_a_constant_live_total_score_plus_one() {
             ActionType::GainAbility,
             "…得る — the debut GAINS an ability"
         );
-        let gained = gain
-            .gained_effect_any()
+        let gained = gain.filter().gained_effect.as_deref()
             .expect("the gained 常時 is structured, not just text");
         assert_eq!(gained.action, ActionType::ModifyScore, "ライブの合計スコアを＋１する");
         assert_eq!(
-            gained.target_any().as_deref(),
+            gained.target.as_deref().as_deref(),
             Some("live_total"),
             "ライブの合計スコア — a live total, not the card's own score"
         );
-        assert_eq!(gained.value_any(), Some(1), "＋１する");
-        assert_eq!(gained.duration_any().as_deref(), Some("live_end"), "ライブ終了時まで");
+        assert_eq!(gained.filter().value, Some(1), "＋１する");
+        assert_eq!(gained.filter().duration.as_deref().as_deref(), Some("live_end"), "ライブ終了時まで");
 
         // 「さらに、そのメンバー2人のコストの合計が15の場合」 gates only this step.
         let cond = gain

@@ -938,6 +938,12 @@ pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
         state.current_phase.to_string(),
         state.turn_number
     ));
+    // TP — GameState.current_turn_phase (independent of current_phase: rule
+    // 10.5.1 excludes cleanup during TurnPhase::Live even when current_phase
+    // is Draw, and fixtures/phase transitions set the two at different times).
+    // Hidden like FU: imported on SYNC, excluded from S-block equality unless
+    // RB_TR2_COMPARE=TP.
+    out.push(format!("TP {}", state.current_turn_phase));
     out.push(format!("FA {}", first_attacker_seat_of(state)));
     // Pending choice (PD/PF) — derive from `state` exactly as
     // TestGame::pending_choice_view does, so the hook needs no TestGame.

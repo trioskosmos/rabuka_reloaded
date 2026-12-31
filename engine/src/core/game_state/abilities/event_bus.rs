@@ -330,7 +330,7 @@ impl GameState {
                         ability
                             .effect
                             .as_ref()
-                            .and_then(|e| e.activation_position_any()),
+                            .and_then(|e| e.filter().activation_position.as_deref()),
                         card_pos,
                     ) {
                         continue;
@@ -682,7 +682,7 @@ impl GameState {
                         ability
                             .effect
                             .as_ref()
-                            .and_then(|e| e.activation_position_any()),
+                            .and_then(|e| e.filter().activation_position.as_deref()),
                         card_pos,
                     ) {
                         continue;

@@ -31,7 +31,7 @@ impl AbilityResolver {
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) -> Result<(), String> {
-        let text_binding = effect.ability_gain_any();
+        let text_binding = effect.filter().ability_gain.as_deref();
         let text = text_binding
             .filter(|s| !s.is_empty())
             .or({
@@ -58,12 +58,11 @@ impl AbilityResolver {
         // herself, and treating it as a member choice made her gain nothing.
         // Parser stamps `select_stage_members` when the outer clause names
         // stage members as the recipients of the granted ability.
-        let stage_member_targeting = effect.select_stage_members_any().unwrap_or(false);
+        let stage_member_targeting = effect.filter().select_stage_members.unwrap_or(false);
 
         if stage_member_targeting && self.selection.cards.is_empty() {
             let card_db = gs.card_database.clone();
-            let groups: Vec<String> = effect
-                .group_names_any()
+            let groups: Vec<String> = effect.filter().group_names.as_deref()
                 .map(|g| g.to_vec())
                 .unwrap_or_default();
             let target_name = effect.target_name();
@@ -95,7 +94,7 @@ impl AbilityResolver {
                         true,
                     )
                     .description_ja(Some(format!("能力を得るメンバーを{}体選択", pick)))
-                    .card_type(effect.card_type_any().map(|ct| format!("{:?}", ct)))
+                    .card_type(effect.filter().card_type.as_ref().map(|ct| format!("{:?}", ct)))
                     .group(groups.first().cloned())
                     .filtered_indices(Some(candidates))
                     .target_player_id(Some(effect.target_name().to_string()))
@@ -120,7 +119,7 @@ impl AbilityResolver {
         // selected by a property, not by a zone/count, so the normal
         // selection/stage-member-targeting paths above do not apply. A tie for
         // the maximum yields no recipient at all.
-        if effect.picker_any() == Some("most_hearts") && self.selection.cards.is_empty() {
+        if effect.filter().picker .as_ref() .map(|s| -> &str { s }) == Some("most_hearts") && self.selection.cards.is_empty() {
             let winners =
                 crate::ability::condition::most_hearts_on_both_stages(gs);
             log::debug!("[GAIN_ABILITY] most_hearts recipients={winners:?}");
@@ -129,9 +128,9 @@ impl AbilityResolver {
                     gs,
                     text,
                     effect.target_name(),
-                    effect.duration_any(),
-                    effect.gained_effect_any().cloned().map(Box::new),
-                    effect.ability_gain_trigger_any(),
+                    effect.filter().duration.as_deref(),
+                    effect.filter().gained_effect.as_deref().cloned().map(Box::new),
+                    effect.filter().ability_gain_trigger.as_deref(),
                     Some(target_card),
                 )?;
             }
@@ -150,7 +149,7 @@ impl AbilityResolver {
             // abilities.json — the +1 belongs to これによってウェイト状態に
             // なったメンバー, so a baton touch removing the source must keep
             // the bonus and removing the recipient must drop it).
-            let refs_cost_wait = effect.anaphora_any() == Some("cost_waited");
+            let refs_cost_wait = effect.filter().anaphora.as_deref() == Some("cost_waited");
             if refs_cost_wait && !gs.last_cost_waited_members.is_empty() {
                 gs.last_cost_waited_members.clone()
             } else {
@@ -171,8 +170,8 @@ impl AbilityResolver {
         // exactly what Q345's ruling states (「このメンバー（【登場】能力を
         // 得ている吟子）をウェイトにする」), so its 「このメンバー」 resolves to
         // the gainer and not to the card sitting in the discard.
-        if effect.copy_ability_from_cost_card_any().unwrap_or(false)
-            && effect.gained_effect_any().is_none()
+        if effect.filter().copy_ability_from_cost_card.unwrap_or(false)
+            && effect.filter().gained_effect.as_deref().is_none()
         {
             self.copy_cost_card_ability(gs, effect, &targets);
             return Ok(());
@@ -188,9 +187,9 @@ impl AbilityResolver {
                 gs,
                 text,
                 effect.target_name(),
-                effect.duration_any(),
-                effect.gained_effect_any().cloned().map(Box::new),
-                effect.ability_gain_trigger_any(),
+                effect.filter().duration.as_deref(),
+                effect.filter().gained_effect.as_deref().cloned().map(Box::new),
+                effect.filter().ability_gain_trigger.as_deref(),
                 Some(target_card),
             )?;
         }
@@ -212,7 +211,7 @@ impl AbilityResolver {
         effect: &AbilityEffect,
         targets: &[i16],
     ) {
-        let Some(trigger_raw) = effect.ability_gain_trigger_any() else {
+        let Some(trigger_raw) = effect.filter().ability_gain_trigger.as_deref() else {
             log::debug!(
                 "[GAINED_COPY] no ability_gain_trigger on {:?} — nothing to copy",
                 effect.text
@@ -284,12 +283,12 @@ impl AbilityResolver {
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) -> Result<(), String> {
-        if effect.all_regions_any().unwrap_or(false) {
+        if effect.filter().all_regions.unwrap_or(false) {
             self.execute_set_card_identity_all_regions(gs, effect);
         } else {
             self.execute_set_card_identity(
                 gs,
-                &effect.identities_any().cloned().unwrap_or_default(),
+                &effect.filter().identities.as_deref().cloned().unwrap_or_default(),
             );
         }
         Ok(())
@@ -313,10 +312,10 @@ impl AbilityResolver {
     pub(crate) fn execute_modify_yell_source(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
         // Only the deck-bottom form exists in the corpus; anything else is a
         // source the yell path does not know, so it must not set the flag.
-        if effect.yell_source_any() != Some("deck_bottom") {
+        if effect.filter().yell_source.as_deref() != Some("deck_bottom") {
             log::warn!(
                 "[YELL_SOURCE] unsupported yell_source {:?} — ignored (paid cost buys nothing)",
-                effect.yell_source_any()
+                effect.filter().yell_source.as_deref()
             );
             return;
         }
@@ -331,16 +330,16 @@ impl AbilityResolver {
         log::debug!(
             "[YELL_SOURCE] {} yells from the deck bottom (duration {:?})",
             target,
-            effect.duration_any()
+            effect.filter().duration.as_deref()
         );
         // Register the duration so the flag expires with the live. A permanent
         // (no duration) printing would skip the temporary effect and stay set
         // until the next live's state clear.
-        if effect.duration_any().is_some() {
+        if effect.filter().duration.as_deref().is_some() {
             crate::ability::util::push_temporary_effect(
                 gs,
                 crate::core::types::TemporaryEffectKind::YellSource,
-                effect.duration_any(),
+                effect.filter().duration.as_deref(),
                 &target,
                 "Yell from the bottom of the deck",
                 None,
@@ -349,11 +348,11 @@ impl AbilityResolver {
     }
 
     pub(crate) fn execute_activate_ability(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
-        let ability_text_binding = effect.ability_text_any();
+        let ability_text_binding = effect.filter().ability_text.as_deref();
         let ability_text = ability_text_binding.unwrap_or("");
-        let target_trigger_binding = effect.target_trigger_any();
+        let target_trigger_binding = effect.filter().target_trigger.as_deref();
         let target_trigger = target_trigger_binding;
-        let source_card_binding = effect.source_card_any();
+        let source_card_binding = effect.filter().source_card.as_deref();
         let source_card = source_card_binding;
 
         // Which cards' abilities are fired. "previous_selected" (emitted by the
@@ -608,7 +607,7 @@ impl AbilityResolver {
             }
         }
 
-        if effect.skip_cost_any() != Some(true) {
+        if effect.filter().skip_cost != Some(true) {
             // Defensive: the parser emits `skip_cost` with `self_gained`, so a
             // missing flag means the clause was decoded from a shape we do not
             // model. The waiver is still the correct reading of `self_gained`,
@@ -631,7 +630,7 @@ impl AbilityResolver {
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) -> Result<(), String> {
-        let trigger = match effect.target_trigger_any() {
+        let trigger = match effect.filter().target_trigger.as_deref() {
             Some("ライブ開始時") => crate::game_state::AbilityTrigger::LiveStart,
             Some("ライブ成功時") => crate::game_state::AbilityTrigger::LiveSuccess,
             _ => {
@@ -639,7 +638,7 @@ impl AbilityResolver {
                 return Err("invalidate_ability has no supported target_trigger".to_string());
             }
         };
-        let duration = match effect.duration_any() {
+        let duration = match effect.filter().duration.as_deref() {
             Some(code) => match crate::ability::util::parse_duration(code) {
                 Some(duration) => duration,
                 None => {
@@ -706,8 +705,8 @@ impl AbilityResolver {
             gs.activating_card,
             target,
             trigger,
-            effect.card_type_any(),
-            effect.group_names_any(),
+            effect.filter().card_type.as_ref(),
+            effect.filter().group_names.as_deref(),
             matching,
             valid
         );
@@ -730,15 +729,14 @@ impl AbilityResolver {
                     crate::ability::enums::ZoneId::Stage.to_str(),
                     1,
                     "Select one member whose ability will be invalidated",
-                    effect.optional_any().unwrap_or(false),
+                    effect.optional.unwrap_or(false),
                 )
                 .description_ja(Some("無効化する能力のメンバーを選択".to_string()))
                 .card_type(
-                    effect
-                        .card_type_any()
+                    effect.filter().card_type.as_ref()
                         .map(|card_type| card_type.as_card_str().to_string()),
                 )
-                .group(effect.group_names_any().and_then(|g| g.first().cloned()))
+                .group(effect.filter().group_names.as_deref().and_then(|g| g.first().cloned()))
                 .filtered_indices(Some(filtered_indices))
                 .target_player_id(Some(target.to_string()))
                 .is_select_action(true)
@@ -812,11 +810,11 @@ pub(crate) fn execute_gain_ability(
                     Some(t.to_string())
                 }
             });
-            let is_live_total = gained.target_any() == Some("live_total");
+            let is_live_total = gained.target.as_deref() == Some("live_total");
             let immediate_val = if gained.action == crate::ability::enums::ActionType::ModifyScore
                 && !is_live_total
             {
-                gained.value_any()
+                gained.filter().value
             } else {
                 None
             }
@@ -1049,7 +1047,7 @@ pub(crate) fn execute_gain_ability(
                     None => return false,
                 };
 
-                if let Some(ct) = effect.card_type_any() {
+                if let Some(ct) = effect.filter().card_type.as_ref() {
                     let type_ok = match *ct {
                         crate::card::CardType::Member => {
                             c.card_type == crate::card::CardType::Member
@@ -1064,9 +1062,9 @@ pub(crate) fn execute_gain_ability(
                     }
                 }
 
-                if let Some(cl) = effect.cost_limit_any() {
+                if let Some(cl) = effect.filter().cost_limit {
                     let card_cost = c.cost.unwrap_or(0);
-                    let op_binding = effect.cost_limit_operator_any();
+                    let op_binding = effect.filter().cost_limit_operator;
                     let op = op_binding.as_deref().unwrap_or("<=");
                     // compare_with_operator knows every operator spelling,
                     // including "=" — the canonical form Operator::Eq serialises
@@ -1082,7 +1080,7 @@ pub(crate) fn execute_gain_ability(
                     }
                 }
 
-                if let Some(groups) = effect.group_names_any() {
+                if let Some(groups) = effect.filter().group_names.as_deref() {
                     if !groups.iter().any(|g| {
                         crate::ability::util::card_matches_group_str(&card_db, id, Some(g))
                     }) {
@@ -1096,7 +1094,7 @@ pub(crate) fn execute_gain_ability(
                 // — the three named characters bound WHICH under-cards may donate
                 // an ability. Without this the copy set took 起動/ライブ開始時
                 // abilities from ANY member card under this member.
-                if let Some(chars) = effect.characters_any() {
+                if let Some(chars) = effect.filter().characters.as_deref() {
                     if !crate::ability::util::card_matches_characters(
                         &card_db,
                         id,
@@ -1120,7 +1118,7 @@ pub(crate) fn execute_gain_ability(
                     // would cost an `Arc::clone` per source ability.
                     let ability_owned;
                     let ability = crate::resolve_ability!(ar, ability_owned);
-                    let should_copy = match effect.trigger_filter_any().as_ref() {
+                    let should_copy = match effect.filter().trigger_filter.as_deref().as_ref() {
                         Some(filters) => filters.iter().any(|f| {
                             ability
                                 .triggers
@@ -1199,7 +1197,7 @@ pub(crate) fn execute_gain_ability(
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) {
-        let identities = effect.identities_any();
+        let identities = effect.filter().identities.as_deref();
         let target = effect.target_name();
         let _target = target;
         let card_id = self.session.activating_card_id.or(gs.activating_card);

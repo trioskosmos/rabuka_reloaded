@@ -122,7 +122,7 @@ impl AbilityResolver {
         effect: &AbilityEffect,
         target: &str,
     ) -> Result<bool, String> {
-        if effect.trigger_type_any() == Some("each_time") {
+        if effect.filter().trigger_type.as_deref() == Some("each_time") {
             if let Some(triggering_member) = gs
                 .ability_queue
                 .current_entry()
@@ -222,11 +222,11 @@ impl AbilityResolver {
     ) -> Result<(), String> {
         let valid_sources: Vec<String> = {
             let card_db = self.card_db();
-            let gns_binding = effect.group_names_any();
+            let gns_binding = effect.filter().group_names.as_deref();
             let group_names = gns_binding.as_ref();
-            let exclude_self = effect.exclude_self_any().unwrap_or(false);
+            let exclude_self = effect.filter().exclude_self.unwrap_or(false);
             let activating_card_id = gs.activating_card;
-            let has_explicit_target = effect.target_any().is_some();
+            let has_explicit_target = effect.target.as_deref().is_some();
 
             // When target is null (no "自分の" qualifier in card text),
             // the ability can target ANY member on either player's stage.
@@ -318,14 +318,14 @@ impl AbilityResolver {
         position_str: &str,
     ) -> Result<(), String> {
         // Handle "multiple_targets=true" (それぞれ) pattern: iterate all stage members.
-        if effect.multiple_targets_any().unwrap_or(false) {
+        if effect.filter().multiple_targets.unwrap_or(false) {
             // Check for predetermined rotation: multiple_targets + position specified.
             // e.g. 003-R: center→left, left→right, right→center
-            if effect.position_any().is_some() || effect.source_position_any().is_some() {
+            if effect.filter().position.as_deref().is_some() || effect.filter().source_position.as_deref().is_some() {
                 return self.execute_rotation(gs, effect, target);
             }
 
-            let target_m = effect.target_any().unwrap_or("self");
+            let target_m = effect.target.as_deref().unwrap_or("self");
             let card_db = self.card_db();
             // One plan entry per OCCUPIED SLOT -- the slot, not the card
             // id, is what a formation change permutes. An id-keyed plan
@@ -499,7 +499,7 @@ impl AbilityResolver {
         target: &str,
     ) -> Result<(), String> {
         let target_m = target.to_string();
-        let card_no = effect.target_member_any().unwrap_or("").to_string();
+        let card_no = effect.filter().target_member.as_deref().unwrap_or("").to_string();
         let optional = effect.optional.unwrap_or(false);
         let card_db = gs.card_database.clone();
         // Collect stage card info before mutable borrow
@@ -566,7 +566,7 @@ impl AbilityResolver {
         // Borrowed: the param is only read (`get_position`) and re-passed to
         // the recursive "both" call, which is now a `Copy` of the reference
         // instead of a `PositionInfo` clone — and the dispatch site's
-        // `position_any().cloned()` disappears with it.
+        // `filter().position.cloned()` disappears with it.
         position: Option<&crate::card::PositionInfo>,
         target: &str,
         target_member: &str,
@@ -594,7 +594,7 @@ impl AbilityResolver {
         }
 
         // Check source_position from effect (new parser field), fall back to position param
-        let source_pos_binding = effect.source_position_any();
+        let source_pos_binding = effect.filter().source_position.as_deref();
         let source_pos = source_pos_binding
             .or_else(|| position.and_then(|p| p.get_position()));
         let position_str = source_pos.unwrap_or("");
@@ -602,7 +602,7 @@ impl AbilityResolver {
         // If destination is already specified (from conditional position_change or area_select),
         // route directly to execute_position_change_with_destination.
         // EXCEPTION: "front" destination for opponent needs source selection first.
-        if let Some(dest) = effect.destination_any() {
+        if let Some(dest) = effect.destination.map(|z| z.as_str()) {
             if dest == "front" && target == "opponent" {
                 return self.execute_front_destination_choice(gs, effect, target);
             } else {
@@ -626,7 +626,7 @@ impl AbilityResolver {
 
         // Handle specific card_no target with no destination specified:
         // find the card's current position and create a destination choice.
-        if effect.target_member_any().is_some() && position_str.is_empty() {
+        if effect.filter().target_member.as_deref().is_some() && position_str.is_empty() {
             return self.execute_named_member_choice(gs, effect, target);
         }
 
@@ -727,9 +727,9 @@ impl AbilityResolver {
             return Vec::new();
         };
         let activating_card_id = gs.activating_card;
-        let gns_binding = effect.group_names_any();
+        let gns_binding = effect.filter().group_names.as_deref();
         let group_names = gns_binding.as_ref();
-        let exclude_self = effect.exclude_self_any().unwrap_or(false);
+        let exclude_self = effect.filter().exclude_self.unwrap_or(false);
 
         let position_names = ["left", "center", "right"];
         let mut valid = Vec::new();
@@ -771,15 +771,14 @@ impl AbilityResolver {
             }
 
             // Exclude explicitly excluded positions (e.g. "センターエリア以外" → exclude center).
-            if let Some(exclude_pos) = effect.exclude_position_any() {
+            if let Some(exclude_pos) = effect.filter().exclude_position.as_deref() {
                 if pos_name == exclude_pos {
                     continue;
                 }
             }
 
-            if !effect.multiple_targets_any().unwrap_or(false) {
-                if let Some(source_index) = effect
-                    .source_position_any()
+            if !effect.filter().multiple_targets.unwrap_or(false) {
+                if let Some(source_index) = effect.filter().source_position.as_deref()
                     .and_then(util::stage_position_index)
                 {
                     if i == source_index {
@@ -801,7 +800,7 @@ impl AbilityResolver {
             // member's area"), empty slots are invalid.
             if let Some(gn) = group_names {
                 if card_id == -1 {
-                    if !effect.multiple_targets_any().unwrap_or(false) {
+                    if !effect.filter().multiple_targets.unwrap_or(false) {
                         continue;
                     }
                 } else {
@@ -820,7 +819,7 @@ impl AbilityResolver {
         log::debug!(
             "[POSITION_DESTINATIONS] target={} source={:?} exclude_self={} valid={:?}",
             target,
-            effect.source_position_any(),
+            effect.filter().source_position.as_deref(),
             exclude_self,
             valid
         );
@@ -961,20 +960,19 @@ impl AbilityResolver {
         effect: &AbilityEffect,
         destination: &str,
     ) -> Result<(), String> {
-        let raw_target = effect.target_any().unwrap_or("self");
+        let raw_target = effect.target.as_deref().unwrap_or("self");
         // "both" at resolution time means "self" (the ability controller resolves choices)
         let target = if raw_target == "both" {
             "self"
         } else {
             raw_target
         };
-        let target_member_binding = effect.target_member_any();
+        let target_member_binding = effect.filter().target_member.as_deref();
         let target_member = target_member_binding.unwrap_or("this_member");
         // Check source_position first (new parser field), fall back to position
-        let sp_binding = effect.source_position_any();
+        let sp_binding = effect.filter().source_position.as_deref();
         let source_position = sp_binding.or_else(|| {
-            effect
-                .position_any()
+            effect.filter().position.as_deref()
                 .as_ref()
                 .and_then(|p| p.get_position())
         });
@@ -1016,7 +1014,7 @@ impl AbilityResolver {
         let destination = dest_owned.as_ref();
 
         // Reject destination if it matches exclude_position
-        if let Some(ref exclude) = effect.exclude_position_any() {
+        if let Some(ref exclude) = effect.filter().exclude_position.as_deref() {
             let exclude_idx = util::stage_position_index(exclude).unwrap_or(999);
             let dest_idx = util::stage_position_index(destination).unwrap_or(999);
             if exclude_idx == dest_idx {
@@ -1062,7 +1060,7 @@ impl AbilityResolver {
         }
 
         // Handle specific card_no (for "multiple_targets" each-member pattern)
-        if let Some(ref card_no) = effect.target_member_any() {
+        if let Some(ref card_no) = effect.filter().target_member.as_deref() {
             if *card_no != "this_member" {
                 log::debug!("[EPCWD] card_no branch: card_no={}", card_no);
                 let card_db = self.card_db();

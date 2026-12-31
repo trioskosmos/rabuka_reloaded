@@ -82,7 +82,7 @@ fn every_duration_in_the_corpus_is_parseable() {
         bad: &mut BTreeSet<String>,
         seen: &mut usize,
     ) {
-        if let Some(d) = eff.duration_any() {
+        if let Some(d) = eff.filter().duration.as_deref() {
             *seen += 1;
             if rabuka_engine::ability::util::parse_duration(d).is_none() {
                 bad.insert(format!("{card_no}: duration={d:?}"));
@@ -120,7 +120,7 @@ fn every_duration_in_the_corpus_is_parseable() {
 /// `per_unit_count` is the divisor in four places — `effects/cost.rs`,
 /// `effects/resource.rs`, `effects/reyell.rs` and `compute_play_cost` in
 /// `ability/util.rs` — and every one of them divided by
-/// `per_unit_count_any().unwrap_or(1)`. `unwrap_or(1)` covers an ABSENT field but
+/// `filter().per_unit_count.unwrap_or(1)`. `unwrap_or(1)` covers an ABSENT field but
 /// not a present zero, and integer division by zero panics in Rust regardless of
 /// build profile, so a single `per_unit_count: 0` anywhere in the corpus takes the
 /// engine down mid-resolution rather than producing a wrong number.
@@ -135,7 +135,7 @@ fn no_per_unit_divisor_in_the_corpus_is_zero() {
     let mut seen = 0usize;
 
     fn scan(eff: &rabuka_engine::card::AbilityEffect, card_no: &str, bad: &mut BTreeSet<String>, seen: &mut usize) {
-        if let Some(n) = eff.per_unit_count_any() {
+        if let Some(n) = eff.filter().per_unit_count {
             *seen += 1;
             if n == 0 {
                 bad.insert(format!("{card_no}: per_unit_count=0"));

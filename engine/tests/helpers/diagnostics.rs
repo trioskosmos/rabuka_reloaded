@@ -16,7 +16,6 @@ pub fn ability_verdicts(game: &mut TestGame, player: &str) -> String {
                     expectation,
                     actual,
                     passed,
-                    children,
                     text,
                 } => {
                     out.push_str(&"  ".repeat(indent));
@@ -28,7 +27,6 @@ pub fn ability_verdicts(game: &mut TestGame, player: &str) -> String {
                         expectation,
                         text
                     ));
-                    out.push_str(&fmt(children, indent + 1));
                 }
                 AbilityLogItem::Cost {
                     text,

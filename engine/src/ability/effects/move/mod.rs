@@ -24,8 +24,8 @@ pub(crate) struct DeckOrderHint {
 impl DeckOrderHint {
     pub(crate) fn of(effect: &AbilityEffect) -> Self {
         Self {
-            all_any: effect.all_any(),
-            placement_order: effect.placement_order_any(),
+            all_any: effect.filter().all,
+            placement_order: effect.filter().placement_order,
         }
     }
 }
@@ -148,8 +148,7 @@ impl AbilityResolver {
     /// Parse the 1-based deck position from the effect into a 0-based index.
     /// Unifies the two copy-pasted `PositionInfo` parses (spawn context + placement).
     fn parse_effect_deck_pos(effect: &AbilityEffect) -> Option<usize> {
-        effect
-            .position_any()
+        effect.filter().position.as_deref()
             .as_ref()
             .and_then(|p| match p {
                 crate::card::PositionInfo::String(s) => s.parse::<usize>().ok(),
@@ -163,7 +162,7 @@ impl AbilityResolver {
     /// Resolve `or_card_types` ("pick which type to search for"). Returns the
     /// chosen card-type filter, or `None` + `Ok(false)` when a choice was
     /// issued and the caller must return early.
-    /// `Cow` so the common path borrows: `card_type_any()` is a `&CardType`
+    /// `Cow` so the common path borrows: `filter().card_type` is a `&CardType`
     /// over a three-variant enum, and `as_card_str()` is a `'static` literal —
     /// the old `.map(|s| s.to_string())` allocated a `String` on every
     /// `MoveCards`, including the ~95% with no `or_card_types` at all. Only the
@@ -173,15 +172,15 @@ impl AbilityResolver {
         gs: &mut GameState,
         effect: &'a AbilityEffect,
     ) -> Result<(Option<alloc::borrow::Cow<'a, str>>, bool), String> {
-        let Some(or_types) = effect.or_card_types_any() else {
+        let Some(or_types) = effect.filter().or_card_types.as_deref() else {
             return Ok((
-                effect.card_type_any().map(|t| alloc::borrow::Cow::Borrowed(t.as_card_str())),
+                effect.filter().card_type.as_ref().map(|t| alloc::borrow::Cow::Borrowed(t.as_card_str())),
                 true,
             ));
         };
         if or_types.is_empty() {
             return Ok((
-                effect.card_type_any().map(|t| alloc::borrow::Cow::Borrowed(t.as_card_str())),
+                effect.filter().card_type.as_ref().map(|t| alloc::borrow::Cow::Borrowed(t.as_card_str())),
                 true,
             ));
         }
@@ -222,8 +221,8 @@ impl AbilityResolver {
 
     /// Resolve `name_constraint == contains_all` from revealed cards into name fragments.
     fn resolve_name_fragments(gs: &GameState, effect: &AbilityEffect) -> Option<Vec<String>> {
-        if effect.name_constraint_any() != Some("contains_all")
-            || effect.name_constraint_source_any() != Some("revealed_card")
+        if effect.filter().name_constraint.as_deref() != Some("contains_all")
+            || effect.filter().name_constraint_source.as_deref() != Some("revealed_card")
         {
             return None;
         }
@@ -384,7 +383,7 @@ impl AbilityResolver {
         let stage_full = {
             let player = if use_p2 { &gs.player2 } else { &gs.player1 };
             ZoneId::from_str(destination) == Some(ZoneId::Stage)
-                && !effect.allow_occupied_stage_any().unwrap_or(false)
+                && !effect.filter().allow_occupied_stage.unwrap_or(false)
                 && player.stage.stage.iter().all(|&id| id != -1)
         };
         if stage_full {
@@ -413,7 +412,7 @@ impl AbilityResolver {
                 target.unwrap_or("self"),
                 ZoneId::from_str(source) == Some(ZoneId::Hand)
                     || source == "revealed_cards"
-                    || effect.revealed_from_hand_any().unwrap_or(false),
+                    || effect.filter().revealed_from_hand.unwrap_or(false),
             ) {
                 return Ok(true);
             }
@@ -436,7 +435,7 @@ impl AbilityResolver {
                 }
                 self.prompt_deck_top_or_bottom(
                     card_id,
-                    effect.state_change_any().map(|s| s.to_string()),
+                    effect.filter().state_change.as_ref().map(|s| s.as_str()).map(|s| s.to_string()),
                     target
                         .map_or_else(crate::ability::types::self_target, crate::core::types::ArcStr::from),
                     source.to_string(),
@@ -452,10 +451,10 @@ impl AbilityResolver {
                     vacated_stage_area,
                     is_max,
                     count,
-                    effect.state_change_any().map(|s| s.to_string()),
+                    effect.filter().state_change.as_ref().map(|s| s.as_str()).map(|s| s.to_string()),
                     deck_pos,
                     source,
-                    effect.allow_occupied_stage_any().unwrap_or(false),
+                    effect.filter().allow_occupied_stage.unwrap_or(false),
                     effect.is_under_self(),
                 ) {
                     Ok(true) => {
@@ -509,14 +508,14 @@ impl AbilityResolver {
     ) -> Result<TakePhase<'a>, String> {
         let count = if let Some(c) = effect.count {
             c as usize
-        } else if let Some(dc) = effect.dynamic_count_any() {
+        } else if let Some(dc) = effect.filter().dynamic_count.as_deref() {
             self.resolve_dynamic_count(gs, dc) as usize
         } else {
             0
         };
         let cost_limit = self.resolve_cost_limit_reference(gs, effect)?;
-        let cost_total = effect.cost_total_any();
-        let cto_binding = effect.cost_total_operator_any();
+        let cost_total = effect.filter().cost_total;
+        let cto_binding = effect.filter().cost_total_operator;
         let cost_total_operator = cto_binding.as_deref();
         let group_name = effect.group_name();
 
@@ -527,10 +526,10 @@ impl AbilityResolver {
         }
         let card_type_filter: Option<&str> = card_type_owned.as_deref();
         let tgt: Option<&str> = effect.target.as_deref();
-        let is_self_cost = effect.self_cost_any().unwrap_or(false);
-        let exclude_self = effect.exclude_self_any().unwrap_or(false);
+        let is_self_cost = effect.filter().self_cost.unwrap_or(false);
+        let exclude_self = effect.filter().exclude_self.unwrap_or(false);
         let is_max = effect.max.unwrap_or(false);
-        let is_all = effect.all_any().unwrap_or(false);
+        let is_all = effect.filter().all.unwrap_or(false);
         let card_db = gs.card_database.clone();
         let activating_card_id = gs.activating_card;
         let mut vacated_stage_area = gs.last_vacated_stage_area;
@@ -550,7 +549,7 @@ impl AbilityResolver {
         );
 
         // Character name filter from the effect
-        let character_filter: Option<&Vec<String>> = effect.characters_any();
+        let character_filter: Option<&Vec<String>> = effect.filter().characters.as_deref();
 
         // Resolve name_constraint (e.g. "contains_all" from a revealed card)
         let name_fragments: Option<Vec<String>> = Self::resolve_name_fragments(gs, effect);
@@ -562,7 +561,7 @@ impl AbilityResolver {
         // `effect` does not borrow `gs`, so the borrows live across the
         // `&mut gs` calls below without conflict. `ZoneId::to_str()` is
         // `&'static str`, so `destination` does not borrow `effect` at all.
-        let source: &str = effect.source_any().unwrap_or_default();
+        let source: &str = effect.source.map(|z| z.as_str()).unwrap_or_default();
         let destination: &'static str = effect
             .destination
             .map(|z| z.to_str())
@@ -658,8 +657,8 @@ impl AbilityResolver {
         // carries the `&'static str` — the two `to_string()`s this used to pay
         // per MoveCards (the most common effect in the pool) are gone.
         self.in_flight.spawn_context.destination = effect.destination.map(|z| z.to_str());
-        self.in_flight.spawn_context.source = effect.source_any();
-        self.in_flight.spawn_context.position = effect.position_any().and_then(|p| match p {
+        self.in_flight.spawn_context.source = effect.source.map(|z| z.as_str());
+        self.in_flight.spawn_context.position = effect.filter().position.as_deref().and_then(|p| match p {
             crate::card::PositionInfo::String(s) => s.parse::<u8>().ok(),
             crate::card::PositionInfo::Struct { position, .. } => {
                 position.as_ref().and_then(|s| s.parse::<u8>().ok())
@@ -697,14 +696,14 @@ impl AbilityResolver {
                 cost_limit,
                 // Honor the operator (e.g. 「コスト9以上」 >=) — dropping it let
                 // below-threshold cards through the selection.
-                effect.cost_limit_operator_any().map(Operator::as_str),
+                effect.filter().cost_limit_operator.map(Operator::as_str),
                 character_filter,
                 name_fragments.as_ref(),
                 None, // distinct
                 None, // exclude_self
                 cost_total,
                 cost_total_operator,
-                effect.exclude_characters_any(),
+                effect.filter().exclude_characters.as_deref(),
             ),
             MoveRoute {
                 source,
@@ -745,7 +744,7 @@ impl AbilityResolver {
         }
 
 // Apply distinct card name filter if specified
-let distinct = effect.distinct_any();
+let distinct = effect.filter().distinct.as_deref().copied();
 if util::distinct_should_dedupe(distinct) {
     let deduped = util::dedupe_by_normalized_name(&taken, |&id| id, &card_db);
     taken = deduped;
@@ -776,7 +775,7 @@ if util::distinct_should_dedupe(distinct) {
         // Both-players moves ("both", or legacy multiple-target "deck")
         // go through the dedicated both path (opponent first, then self).
         if effect.target.as_deref() == Some("both")
-            || (effect.multiple_targets_any().unwrap_or(false)
+            || (effect.filter().multiple_targets.unwrap_or(false)
                 && effect.target.as_deref() == Some("deck"))
         {
             return self.execute_move_cards_both(gs, effect);
@@ -842,7 +841,7 @@ if util::distinct_should_dedupe(distinct) {
         // post-loop refresh runs too late. Scoped to deck_bottom so ordinary
         // deck-top mills (which manage their own mid-mill refresh at the draw
         // site, Q267) and unrelated moves keep their current timing.
-        let state_change = effect.state_change_any().map(|s| s.to_string());
+        let state_change = effect.filter().state_change.as_ref().map(|s| s.as_str()).map(|s| s.to_string());
         // Record whether this move actually moved any cards. Used by the
         // "…したとき" (when you do so) pattern: a consequence step directly
         // following a move that moved nothing must be skipped.
@@ -1034,7 +1033,7 @@ if util::distinct_should_dedupe(distinct) {
             .ability_queue
             .current_entry()
             .and_then(|e| e.ability.effect.as_ref())
-            .and_then(|ef| ef.suppress_debut_ability_any())
+            .and_then(|ef| ef.filter().suppress_debut_ability)
             .unwrap_or(false);
 
         for ability_id in debut_ids {
@@ -1109,7 +1108,7 @@ if util::distinct_should_dedupe(distinct) {
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) -> Result<(), String> {
-        let target_count: u8 = effect.target_count_any().unwrap_or(0);
+        let target_count: u8 = effect.filter().target_count.unwrap_or(0);
         let target = effect.target_name();
         let Some(player) = gs.try_resolve_target_player_mut(target) else {
             return Err(format!(

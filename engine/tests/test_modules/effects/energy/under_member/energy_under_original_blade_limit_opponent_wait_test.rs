@@ -45,22 +45,22 @@ fn energy_under_original_blade_limit_bytecode_carries_explicit_offset() {
     let effect = ability.effect.as_deref().expect("ability has an effect");
 
     assert_eq!(
-        effect.blade_limit_from_energy_under_any(),
+        effect.filter().blade_limit_from_energy_under,
         Some(true),
         "bytecode must carry the energy-under flag"
     );
     assert_eq!(
-        effect.blade_limit_offset_any(),
+        effect.filter().blade_limit_offset,
         Some(1),
         "the +1 (1を足した数) must be an explicit offset, not a fixed limit"
     );
     assert_eq!(
-        effect.blade_limit_any(),
+        effect.filter().blade_limit,
         None,
         "no static blade_limit should be set for the dynamic form"
     );
-    assert_eq!(effect.blade_limit_operator_any().map(|o| o.as_str()), Some("<="));
-    assert_eq!(effect.state_change_any(), Some("wait"));
+    assert_eq!(effect.filter().blade_limit_operator.map(|o| o.as_str()), Some("<="));
+    assert_eq!(effect.filter().state_change.as_ref().map(|s| s.as_str()), Some("wait"));
 }
 use rabuka_engine::zones::MemberArea;
 

@@ -35,7 +35,7 @@ fn collect_nodes<'a>(eff: &'a AbilityEffect, out: &mut Vec<&'a AbilityEffect>) {
             }
         }
     }
-    if let Some(b) = eff.alternative_effect_any() {
+    if let Some(b) = eff.filter().alternative_effect.as_deref() {
         collect_nodes(b, out);
     }
 }

@@ -24,17 +24,17 @@ impl AbilityResolver {
     pub(crate) fn execute_set_heart_type(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
         // C4: heart becomes the same as the card just placed under this member
         // (ref_value="placed_under") — a copy, not a fixed color.
-        if effect.ref_value_any() == Some("placed_under") {
-            self.execute_set_heart_copy_from_under(gs, effect.duration_any());
+        if effect.filter().ref_value.as_deref() == Some("placed_under") {
+            self.execute_set_heart_copy_from_under(gs, effect.filter().duration.as_deref());
             return;
         }
         let is_self_target = effect.is_self_target();
         let needs_target = !is_self_target
-            && (effect.heart_selection_any().unwrap_or(false)
-                || effect.group_names_any().is_some()
-                || effect.card_type_any() == Some(&crate::card::CardType::Member));
-        let ht_binding = effect.heart_type_any();
-        let heart_type = ht_binding.or(effect.heart_colors_any().first().map(|s| s.as_str()));
+            && (effect.filter().heart_selection.unwrap_or(false)
+                || effect.filter().group_names.as_deref().is_some()
+                || effect.filter().card_type.as_ref() == Some(&crate::card::CardType::Member));
+        let ht_binding = effect.filter().heart_type.as_deref();
+        let heart_type = ht_binding.or(effect.filter().heart_colors.as_slice().first().map(|s| s.as_str()));
 
         if is_self_target || !needs_target {
             // Self-target (e.g. Kanan PL!S-pb1-003-R): apply to activating_card.
@@ -44,7 +44,7 @@ impl AbilityResolver {
                 heart_type,
                 effect.target_name(),
                 effect.count_or(1) as i32,
-                effect.duration_any(),
+                effect.filter().duration.as_deref(),
             );
         } else if self.selection.cards.is_empty() {
             // Need target selection: find eligible stage members
@@ -68,7 +68,7 @@ impl AbilityResolver {
                 // No eligible targets — no-op
                 return;
             }
-            let tc = usize::from(effect.target_count_any().unwrap_or(1));
+            let tc = usize::from(effect.filter().target_count.unwrap_or(1));
             if candidates.len() <= tc {
                 // Auto-select: push to selected_cards and apply.
                 //
@@ -88,7 +88,7 @@ impl AbilityResolver {
                     heart_type,
                     effect.target_name(),
                     effect.count_or(1) as i32,
-                    effect.duration_any(),
+                    effect.filter().duration.as_deref(),
                 );
             } else {
                 // Multiple eligible: create SelectCard choice
@@ -112,9 +112,9 @@ impl AbilityResolver {
                 self.awaiting.choice = Some(
                     Choice::select_cards(ZoneId::Stage.to_str().to_string(), tc, desc_en, false)
                         .description_ja(Some(desc_ja))
-                        .card_type(effect.card_type_any().map(|s| s.to_string()))
+                        .card_type(effect.filter().card_type.as_ref().map(|s| s.to_string()))
                         .group(effect.group_name().map(|s| s.to_string()))
-                        .characters(effect.characters_any().cloned())
+                        .characters(effect.filter().characters.as_deref().cloned())
                         .filtered_indices(Some(filtered_indices))
                         .target_player_id(Some(target.to_string()))
                         .is_select_action(true)
@@ -131,7 +131,7 @@ impl AbilityResolver {
                 heart_type,
                 effect.target_name(),
                 effect.count_or(1) as i32,
-                effect.duration_any(),
+                effect.filter().duration.as_deref(),
             );
         }
     }
@@ -322,13 +322,11 @@ impl AbilityResolver {
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) {
-        let sources: Vec<crate::card::HeartColor> = effect
-            .heart_colors_any()
+        let sources: Vec<crate::card::HeartColor> = effect.filter().heart_colors.as_slice()
             .iter()
             .filter_map(|s| s.parse::<crate::card::HeartColor>().ok())
             .collect();
-        let dest = effect
-            .heart_color_any()
+        let dest = effect.filter().heart_color.as_deref()
             .and_then(|s| s.parse::<crate::card::HeartColor>().ok())
             .unwrap_or(crate::card::HeartColor::Heart06);
         let targets: Vec<i16> = if self.selection.cards.is_empty() {
@@ -457,7 +455,7 @@ impl AbilityResolver {
             util::push_temporary_effect(
                 gs,
                 crate::core::types::TemporaryEffectKind::GainHeart,
-                effect.duration_any(),
+                effect.filter().duration.as_deref(),
                 "self",
                 &format!("Recolour {:?} hearts to {:?} until live end", sources, dest),
                 Some(crate::core::types::EffectData::MultiCard { items }),

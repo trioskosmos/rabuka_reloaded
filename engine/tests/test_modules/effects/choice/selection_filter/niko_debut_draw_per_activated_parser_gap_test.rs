@@ -14,7 +14,7 @@
 //! # Why this file drives the engine instead of reading the parse
 //!
 //! It used to assert on the decoded `Ability` tree: `offer.count == Some(3)`,
-//! `offer.max == Some(true)`, `payout.per_unit_type_any() == Some("member")`. Those
+//! `offer.max == Some(true)`, `payout.filter().per_unit_type.as_deref() == Some("member")`. Those
 //! assertions describe the SHAPE of `cards/abilities.json`, so they pass whenever
 //! the file is shaped that way and say nothing about what the card does — and they
 //! went green through a parser change that altered behaviour. AGENTS.md bans that

@@ -54,14 +54,14 @@ struct DescribeCtx<'a> {
 /// strings, so a renamed variant fails to compile here instead of falling
 /// through to the text fallback.
 pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
-    let ct_binding = effect.card_type_any();
+    let ct_binding = effect.filter().card_type.as_ref();
     let ctx = DescribeCtx {
         ct: card_type_label_inner(ct_binding.map(|ct| ct.as_card_str()), ja),
-        c: effect.count_any(),
-        t: effect.target_any(),
-        s: effect.source_any(),
+        c: effect.count,
+        t: effect.target.as_deref(),
+        s: effect.source.map(|z| z.as_str()),
         d: effect.destination.map(|z| z.as_str()),
-        gn: group_label(effect.group_names_any()),
+        gn: group_label(effect.filter().group_names.as_deref()),
     };
 
     match effect.action {
@@ -130,7 +130,7 @@ fn describe_movement(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) ->
             // GameState::replacement_appear_wait_applies). Rendered with icons and an
             // explicit 「置き換え」 so it reads as a UI prompt and does not come out
             // byte-identical to the node's own text.
-            let limit = effect.heart_total_limit_any().unwrap_or(0);
+            let limit = effect.filter().heart_total_limit.unwrap_or(0);
             if ja {
                 format!(
                     "置き換え：{{{{center.png|センター}}}}エリアに、元々持つハートが{limit}つ以下のメンバーは、{{{{icon_blade.png|ウェイト}}}}状態で登場する"
@@ -141,8 +141,8 @@ fn describe_movement(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) ->
         }
         ActionType::CountAsMultiple => {
             // A counting weight, consumed by the count path.
-            let weight = effect.count_as_any().unwrap_or(2);
-            let by = group_label(effect.counted_by_any());
+            let weight = effect.filter().count_as.unwrap_or(2);
+            let by = group_label(effect.filter().counted_by.as_deref());
             if ja {
                 if by.is_empty() {
                     format!("このカードは{weight}枚として扱う")
@@ -177,7 +177,7 @@ fn describe_movement(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) ->
                     } else {
                         format!("Place {} from {} to {}", maybe_plural(c, ct), src, dest)
                     };
-                    if let Some("wait") = effect.state_change_any() {
+                    if let Some("wait") = effect.filter().state_change.as_ref().map(|s| s.as_str()) {
                         result += if ja { "（レスト）" } else { " (rest)" };
                     }
                     result
@@ -207,9 +207,9 @@ fn describe_movement(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) ->
             }
         }
         ActionType::GainResource => {
-            let r_binding = effect.resource_any();
+            let r_binding = effect.filter().resource.as_deref();
             let r = resource_label_inner(r_binding, ja);
-            let dur_binding = effect.duration_any();
+            let dur_binding = effect.filter().duration.as_deref();
             let dur = dur_binding.and_then(|d| {
                 let lbl = duration_label_inner(Some(d), ja);
                 if lbl.is_empty() {
@@ -238,7 +238,7 @@ fn describe_movement(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) ->
             }
         }
         ActionType::ChangeState => {
-            let verb_binding = effect.state_change_any();
+            let verb_binding = effect.filter().state_change.as_ref().map(|s| s.as_str());
             let verb = state_verb_inner(verb_binding, ja);
             let cnt = c.unwrap_or(1);
             if ja {
@@ -247,8 +247,7 @@ fn describe_movement(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) ->
                     _ => "",
                 };
                 let loc = s.map(|src| zone_label_inner(Some(src), true)).unwrap_or("");
-                let lim = effect
-                    .cost_limit_any()
+                let lim = effect.filter().cost_limit
                     .map(|cl| format!("（コスト{}以下）", cl))
                     .unwrap_or_default();
                 if loc.is_empty() {
@@ -264,8 +263,7 @@ fn describe_movement(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) ->
                 let loc = s
                     .map(|src| format!(" on {}", zone_label_inner(Some(src), false)))
                     .unwrap_or_default();
-                let lim = effect
-                    .cost_limit_any()
+                let lim = effect.filter().cost_limit
                     .map(|cl| format!(" (cost ≤ {})", cl))
                     .unwrap_or_default();
                 format!("{} {}{}{} {}{}", verb, cnt, gn, loc, who, lim)
@@ -274,8 +272,8 @@ fn describe_movement(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) ->
             }
         }
         ActionType::ModifyScore => {
-            let val = effect.value_any().unwrap_or(1);
-            let op_binding = effect.operation_any();
+            let val = effect.filter().value.unwrap_or(1);
+            let op_binding = effect.filter().operation .map(|op| op.as_str());
             let op = op_binding.unwrap_or("add");
             if ja {
                 if op == "subtract" {
@@ -290,7 +288,7 @@ fn describe_movement(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) ->
             }
         }
         ActionType::PositionChange => {
-            if let Some(ep) = effect.exclude_position_any() {
+            if let Some(ep) = effect.filter().exclude_position.as_deref() {
                 if ja {
                     format!("{}を避けてポジションチェンジ", ep)
                 } else {
@@ -430,7 +428,7 @@ fn describe_choice(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) -> S
             }
         }
         ActionType::Restriction => {
-            let rt_binding = effect.restriction_type_any();
+            let rt_binding = effect.filter().restriction_type.as_deref();
             let rt = rt_binding.unwrap_or(if ja { "制限" } else { "restriction" });
             if ja {
                 match rt {
@@ -461,7 +459,7 @@ fn describe_choice(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) -> S
                 }
             }
         }
-        ActionType::GainAbility => match (ja, effect.ability_gain_any()) {
+        ActionType::GainAbility => match (ja, effect.filter().ability_gain.as_deref()) {
             (true, Some(ref ga)) => format!("アビリティを得る：{}", ga),
             (true, None) => "アビリティを得る".to_string(),
             (false, Some(ref ga)) => format!("Gain ability: {}", ga),
@@ -524,7 +522,7 @@ fn describe_choice(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) -> S
             }
         }
         ActionType::ModifyRequiredHearts | ActionType::ModifyRequiredHeartsGlobal => {
-            let val = effect.value_any().unwrap_or(1);
+            let val = effect.filter().value.unwrap_or(1);
             if val == 0 {
                 if ja {
                     "必要ハートをクリア".to_string()
@@ -546,13 +544,13 @@ fn describe_choice(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) -> S
                 )
             }
         }
-        ActionType::ActivateAbility => match (ja, effect.target_trigger_any()) {
+        ActionType::ActivateAbility => match (ja, effect.filter().target_trigger.as_deref()) {
             (true, Some(ref at)) => format!("{}アビリティを発動", at),
             (true, None) => "アビリティを発動".to_string(),
             (false, Some(ref at)) => format!("Activate {} ability", at),
             (false, None) => "Activate ability".to_string(),
         },
-        ActionType::SetCardIdentity => match (ja, effect.identities_any()) {
+        ActionType::SetCardIdentity => match (ja, effect.filter().identities.as_deref()) {
             (true, Some(ids)) => format!("扱い：{}", ids.join(", ")),
             (true, None) => "カードの扱いを設定".to_string(),
             (false, Some(ids)) => format!("Treat as: {}", ids.join(", ")),
@@ -586,27 +584,27 @@ fn describe_modify(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) -> S
                 format!("Set blade to {}", c.unwrap_or(0))
             }
         }
-        ActionType::SetHeartType => match (ja, effect.heart_type_any()) {
+        ActionType::SetHeartType => match (ja, effect.filter().heart_type.as_deref()) {
             (true, Some(ref ht)) => format!("ハートタイプを{}に設定", ht),
             (true, None) => "ハートタイプを設定".to_string(),
             (false, Some(ref ht)) => format!("Set heart type to {}", ht),
             (false, None) => "Set heart type".to_string(),
         },
-        ActionType::SetBladeType => match (ja, effect.blade_type_any()) {
+        ActionType::SetBladeType => match (ja, effect.filter().blade_type.as_deref()) {
             (true, Some(ref bt)) => format!("ブレードタイプを{}に設定", bt),
             (true, None) => "ブレードタイプを設定".to_string(),
             (false, Some(ref bt)) => format!("Set blade type to {}", bt),
             (false, None) => "Set blade type".to_string(),
         },
         ActionType::DiscardUntilCount => {
-            let n = effect.target_count_any().unwrap_or(1);
+            let n = effect.filter().target_count.unwrap_or(1);
             if ja {
                 format!("手札が{}枚になるまで捨てる", n)
             } else {
                 format!(
                     "Discard down to {} card{} in hand",
                     n,
-                    if effect.target_count_any() == Some(1) {
+                    if effect.filter().target_count == Some(1) {
                         ""
                     } else {
                         "s"
@@ -615,7 +613,7 @@ fn describe_modify(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) -> S
             }
         }
         ActionType::DrawUntilCount => {
-            let n = effect.target_count_any().unwrap_or(1);
+            let n = effect.filter().target_count.unwrap_or(1);
             if ja {
                 let from = s
                     .map(|src| format!("{}から", zone_label_inner(Some(src), true)))
@@ -628,7 +626,7 @@ fn describe_modify(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) -> S
                 format!(
                     "Draw until {} card{} in hand{}",
                     n,
-                    if effect.target_count_any() == Some(1) {
+                    if effect.filter().target_count == Some(1) {
                         ""
                     } else {
                         "s"
@@ -638,12 +636,12 @@ fn describe_modify(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) -> S
             }
         }
         ActionType::ModifyCost => {
-            let op_binding = effect.operation_any();
+            let op_binding = effect.filter().operation .map(|op| op.as_str());
             let op = op_binding.unwrap_or("subtract");
             // Set-cost (「コストはNになる」) uses the absolute `value` field,
             // not the additive count — e.g. LL-bp7-001 sets cost to 10.
             if op == "set" {
-                match effect.value_any().map(i16::from) {
+                match effect.filter().value.map(i16::from) {
                     Some(v) if ja => format!("コストは{}になる", v),
                     Some(v) => format!("Cost becomes {}", v),
                     None if ja => "コストを設定".to_string(),
@@ -665,7 +663,7 @@ fn describe_modify(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) -> S
             }
         }
         ActionType::ModifyYellCount => {
-            let op_binding = effect.operation_any();
+            let op_binding = effect.filter().operation .map(|op| op.as_str());
             let op = op_binding.unwrap_or("add");
             let amt = c.unwrap_or(1);
             if ja {
@@ -682,7 +680,7 @@ fn describe_modify(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) -> S
         }
         ActionType::PerformYell => {
             let amt = c.unwrap_or(1);
-            let max = effect.repeat_limit_any().unwrap_or(amt);
+            let max = effect.filter().repeat_limit.unwrap_or(amt);
             if ja {
                 if amt == max {
                     format!("エールを{}回行う", amt)
@@ -700,7 +698,7 @@ fn describe_modify(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) -> S
             }
         }
         ActionType::ReYell => {
-            let lose = effect.lose_blade_hearts_any().unwrap_or(false);
+            let lose = effect.filter().lose_blade_hearts.unwrap_or(false);
             if ja {
                 let suffix = if lose { "（ブレード/ハートを失う）" } else { "" };
                 format!("再エール{}", suffix)
@@ -720,13 +718,12 @@ fn describe_modify(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) -> S
         // prompts identical to the Japanese source string. Render the actual
         // source→destination colour transformation instead.
         ActionType::TransformHeartColors => {
-            let sources = effect
-                .heart_colors_any()
+            let sources = effect.filter().heart_colors.as_slice()
                 .iter()
                 .map(|s| s.as_str())
                 .collect::<Vec<_>>()
                 .join(" + ");
-            let dest = effect.heart_color_any().unwrap_or("heart06");
+            let dest = effect.filter().heart_color.as_deref().unwrap_or("heart06");
             if ja {
                 format!("{sources}を{dest}に変換する")
             } else {
@@ -734,7 +731,7 @@ fn describe_modify(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) -> S
             }
         }
         ActionType::PlaceEnergyUnderMember => {
-            let e = effect.energy_count_any().or(c).unwrap_or(1);
+            let e = effect.filter().energy_count.or(c).unwrap_or(1);
             if ja {
                 format!("このメンバーの下にエネルギーを{}枚置く", e)
             } else {
@@ -764,7 +761,7 @@ fn describe_flow(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) -> Str
             }
         }
         ActionType::RepeatProcedure => {
-            let max = effect.repeat_limit_any().unwrap_or(c.unwrap_or(1));
+            let max = effect.filter().repeat_limit.unwrap_or(c.unwrap_or(1));
             if ja {
                 format!("最大{}回繰り返す", max)
             } else {
@@ -846,8 +843,7 @@ fn describe_flow(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) -> Str
             let primary = c
                 .and_then(|c| c.primary_effect.as_ref())
                 .map(|a| describe_effect(a, ja));
-            let alt = effect
-                .alternative_effect_any()
+            let alt = effect.filter().alternative_effect.as_deref()
                 .as_ref()
                 .map(|a| describe_effect(a, ja));
             match (primary, alt) {
@@ -866,7 +862,7 @@ fn describe_flow(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) -> Str
             }
         }
         ActionType::ModifyYellSource => {
-            let bottom = effect.yell_source_any() == Some("deck_bottom");
+            let bottom = effect.filter().yell_source.as_deref() == Some("deck_bottom");
             if ja {
                 if bottom {
                     "エールはデッキの下から行う".to_string()
@@ -880,7 +876,7 @@ fn describe_flow(effect: &AbilityEffect, ja: bool, ctx: &DescribeCtx<'_>) -> Str
             }
         }
         ActionType::SuppressAbilityTrigger => {
-            let live_start = effect.suppressed_trigger_any() == Some("live_start");
+            let live_start = effect.filter().suppressed_trigger.as_deref() == Some("live_start");
             match (ja, live_start) {
                 (true, true) => "ライブ開始時能力は発動しない".to_string(),
                 (true, false) => "能力は発動しない".to_string(),

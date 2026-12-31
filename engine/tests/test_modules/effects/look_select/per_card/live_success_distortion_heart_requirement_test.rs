@@ -91,17 +91,17 @@ fn distortion_parse_increase_half_is_increase() {
     );
     let subs = first.compound_branch().and_then(|c| c.actions.as_deref()).expect("nested actions");
     assert_eq!(subs.len(), 2);
-    assert_eq!(subs[0].operation_any(), Some("decrease"), "step0 heart00 decrease");
+    assert_eq!(subs[0].filter().operation .map(|op| op.as_str()), Some("decrease"), "step0 heart00 decrease");
     assert_eq!(subs[0].value_or_count(0), 2, "step0 value=2 (heart00 x2)");
     assert_eq!(
-        subs[0].heart_colors_any(),
+        subs[0].filter().heart_colors.as_slice(),
         ["heart00".to_string()].as_slice(),
         "step0 color=heart00"
     );
-    assert_eq!(subs[1].operation_any(), Some("increase"), "step1 heart02 増やす=increase");
+    assert_eq!(subs[1].filter().operation .map(|op| op.as_str()), Some("increase"), "step1 heart02 増やす=increase");
     assert_eq!(subs[1].value_or_count(0), 1, "step1 value=1");
     assert_eq!(
-        subs[1].heart_colors_any(),
+        subs[1].filter().heart_colors.as_slice(),
         ["heart02".to_string()].as_slice(),
         "step1 color=heart02"
     );

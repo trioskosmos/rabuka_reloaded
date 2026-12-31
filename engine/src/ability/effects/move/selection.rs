@@ -18,12 +18,12 @@ impl AbilityResolver {
         );
         let zone_display = crate::ability::describe::zone_label(Some(zone));
         let zone_display_ja = crate::ability::describe::zone_label_ja(Some(zone));
-        let description = if effect.any_number_any().unwrap_or(false) {
+        let description = if effect.filter().any_number.unwrap_or(false) {
             format!("Select any number of {} from {}", util::card_plural(count), zone_display)
         } else {
             format!("Select {} {} from {}", count, util::card_plural(count), zone_display)
         };
-        let description_ja = if effect.any_number_any().unwrap_or(false) {
+        let description_ja = if effect.filter().any_number.unwrap_or(false) {
             format!("{}から任意枚選択", zone_display_ja)
         } else {
             format!("{}から{}枚選択", zone_display_ja, count)
@@ -32,18 +32,18 @@ impl AbilityResolver {
             Choice::select_cards(zone, count, description, can_skip)
                 .description_ja(Some(description_ja))
                 .card_type(filter.card_type.map(|s| s.to_string()))
-                .cost_limit(filter.cost_limit, effect.cost_limit_operator_any().map(|s| s.to_string()))
-                .cost_total(filter.cost_total, effect.cost_total_operator_any().map(|s| s.to_string()))
+                .cost_limit(filter.cost_limit, effect.filter().cost_limit_operator.map(|s| s.to_string()))
+                .cost_total(filter.cost_total, effect.filter().cost_total_operator.map(|s| s.to_string()))
                 .group(filter.group.map(|s| s.to_string()))
                 .characters(filter.characters.map(|v| v.to_vec()))
                 .target_player_id(Some(
-                    effect.action_by_any().map(|ab| {
+                    effect.filter().action_by .as_ref() .map(|s| -> &str { s }).map(|ab| {
                         if ab == "opponent" { "opponent".to_string() } else { "self".to_string() }
                     }).unwrap_or_else(|| "self".to_string()),
                 ))
                 .filtered_indices(filtered_indices)
                 .destination(effect.destination.map(|s| s.to_string()))
-                .discard_remaining(effect.discard_remaining_any())
+                .discard_remaining(effect.filter().discard_remaining)
                 .build(),
         );
         self.in_flight.execution_context = ExecutionContext::SingleEffect { effect_index: 0 };
@@ -83,7 +83,7 @@ pub(crate) fn take_cards_from_standard_zone(
         // mirroring the hand-cost path, so a same-name pair can never
         // be offered — post-pick validation alone would let the pair
         // through once a prompt exists.
-        let filtered_indices = if util::distinct_should_dedupe(effect.distinct_any()) {
+        let filtered_indices = if util::distinct_should_dedupe(effect.filter().distinct.as_deref().copied()) {
             let deduped = util::dedupe_by_normalized_name(&filtered_indices, |&i| cards[i], card_db);
             log::debug!(
                 "[TAKE_SOURCE] distinct dedupe {} -> {} candidates",
@@ -115,8 +115,7 @@ pub(crate) fn take_cards_from_standard_zone(
                 cost_blind.cost_limit_min = None;
                 cost_blind.cost_limit_max = None;
                 cost_blind.cost_values = None;
-                let operator = effect
-                    .cost_limit_operator_any()
+                let operator = effect.filter().cost_limit_operator
                     .map(|op| op.as_str())
                     .unwrap_or("=");
                 let mut effective_indices: Vec<usize> =
@@ -133,7 +132,7 @@ pub(crate) fn take_cards_from_standard_zone(
                                 })
                         })
                         .collect();
-                if util::distinct_should_dedupe(effect.distinct_any()) {
+                if util::distinct_should_dedupe(effect.filter().distinct.as_deref().copied()) {
                     effective_indices = util::dedupe_by_normalized_name(
                         &effective_indices,
                         |&i| cards[i],

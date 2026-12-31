@@ -310,7 +310,7 @@ pub fn card_matches_group_str_card(
             let ability = crate::resolve_ability!(ar, owned);
             ability.effect.as_ref().is_some_and(|eff| {
                 eff.action == ActionType::SetCardIdentity
-                    && eff.identities_any().as_ref().is_some_and(|ids| {
+                    && eff.filter().identities.as_deref().as_ref().is_some_and(|ids| {
                         ids.iter().any(|id| id == gn.as_ref() || ((id.contains('\u{FF01}') || id.contains('\u{00B5}')) && norm_group_name(id).as_ref() == gn.as_ref()))
                     })
             })
@@ -389,10 +389,10 @@ impl BatonTouchProtection {
             let Some(ef) = ability.effect.as_ref() else {
                 continue;
             };
-            if ef.restriction_type_any() != Some("cannot_baton_touch") {
+            if ef.filter().restriction_type.as_deref() != Some("cannot_baton_touch") {
                 continue;
             }
-            match ef.exclude_group_names_any() {
+            match ef.filter().exclude_group_names.as_deref() {
                 Some(groups) => exclude_groups.push(groups.to_vec()),
                 None => unconditional = true,
             }
@@ -474,7 +474,7 @@ pub fn is_constant_cannot_play(
         let Some(ef) = ability.effect.as_ref() else {
             continue;
         };
-        if ef.restriction_type_any() != Some("cannot_play") {
+        if ef.filter().restriction_type.as_deref() != Some("cannot_play") {
             continue;
         }
         // A printed 常時 restriction applies straight from the hand. Other
@@ -541,7 +541,7 @@ pub fn start_ability_activation_suppressed(
         let Some(ef) = ability.effect.as_ref() else {
             return false;
         };
-        if ef.restriction_type_any() != Some("block_start_abilities") {
+        if ef.filter().restriction_type.as_deref() != Some("block_start_abilities") {
             return false;
         }
         // `self` inside the condition is the CONTROLLER of the restricting
@@ -555,8 +555,8 @@ pub fn start_ability_activation_suppressed(
         if !holds {
             return false;
         }
-        let op = ef.cost_limit_operator_any().map(|o| o.as_str());
-        card_matches_cost_limit_op(db, card_id, ef.cost_limit_any(), op)
+        let op = ef.filter().cost_limit_operator.map(|o| o.as_str());
+        card_matches_cost_limit_op(db, card_id, ef.filter().cost_limit, op)
     };
 
     for player in [p1, p2] {
@@ -748,7 +748,7 @@ pub fn card_group_options(card_db: &CardDatabase, card_id: i16) -> Vec<String> {
         if effect.action != ActionType::SetCardIdentity {
             continue;
         }
-        let Some(identities) = effect.identities_any() else {
+        let Some(identities) = effect.filter().identities.as_deref() else {
             continue;
         };
         for identity in identities {

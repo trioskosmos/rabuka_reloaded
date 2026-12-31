@@ -29,8 +29,8 @@ fn numeric_deck_position(
         return None;
     }
     select_action
-        .and_then(|sa| sa.position_any())
-        .or_else(|| current.and_then(|c| c.position_any()))
+        .and_then(|sa| sa.filter().position.as_deref())
+        .or_else(|| current.and_then(|c| c.filter().position.as_deref()))
         .and_then(|pi| pi.get_position())
         .and_then(|s| s.parse::<usize>().ok())
         .or(stashed)
@@ -413,10 +413,10 @@ pub fn execute_selected_cards_from_zone(
             characters,
             card_property: gs
                 .entry_effect()
-                .and_then(|e| e.card_property_any()),
+                .and_then(|e| e.filter().card_property.as_deref()),
             property_negation: gs
                 .entry_effect()
-                .and_then(|e| e.negation_any())
+                .and_then(|e| e.filter().negation)
                 .unwrap_or(false),
         };
 
@@ -570,7 +570,7 @@ pub fn execute_selected_cards_from_zone(
                         let deck_pos = gs
                             .entry_effect()
                             .and_then(|ef| {
-                                ef.position_any().as_ref().and_then(|p| match p {
+                                ef.filter().position.as_deref().as_ref().and_then(|p| match p {
                                     crate::card::PositionInfo::String(s) => s.parse::<u8>().ok(),
                                     crate::card::PositionInfo::Struct { position, .. } => {
                                         position.as_ref().and_then(|s| s.parse::<u8>().ok())
@@ -646,7 +646,7 @@ pub fn execute_selected_cards_from_zone(
                         if let Some(&replaced_card_id) = card_ids.first() {
                             let effect_revealed_from_hand = self
                                 .owning_effect(gs)
-                                .is_some_and(|e| e.revealed_from_hand_any().unwrap_or(false));
+                                .is_some_and(|e| e.filter().revealed_from_hand.unwrap_or(false));
                             if self.maybe_prompt_success_replacement(
                                 gs,
                                 replaced_card_id,
@@ -760,7 +760,7 @@ pub fn execute_selected_cards_from_zone(
             .ability_queue
             .current_entry()
             .and_then(|e| e.ability.effect.as_ref())
-            .and_then(|ef| ef.state_change_any().map(|s| s.to_string()));
+            .and_then(|ef| ef.filter().state_change.as_ref().map(|s| s.as_str()).map(|s| s.to_string()));
         if let Some(sc) = state_change {
             if sc == "wait" {
                 for &cid in &moved {
@@ -840,8 +840,8 @@ pub fn execute_selected_cards_from_zone(
         let current = self.owner.executing.as_ref();
         let remainder_dest = select_action
             .as_ref()
-            .and_then(|sa| sa.remainder_destination_any())
-            .or_else(|| current.and_then(|c| c.remainder_destination_any()))
+            .and_then(|sa| sa.filter().remainder_destination.as_deref())
+            .or_else(|| current.and_then(|c| c.filter().remainder_destination.as_deref()))
             .map(str::to_string);
         log::debug!(
             "[LA_REMAINDER] selected_indices={:?} destination={:?}",
@@ -854,8 +854,8 @@ pub fn execute_selected_cards_from_zone(
         // they were looked at from — not to the discard fallback.
         let explicit_discard = select_action
             .as_ref()
-            .and_then(|sa| sa.discard_remaining_any())
-            .or_else(|| current.and_then(|c| c.discard_remaining_any()))
+            .and_then(|sa| sa.filter().discard_remaining)
+            .or_else(|| current.and_then(|c| c.filter().discard_remaining))
             .or(ctx_discard_remaining);
         let (destination, discard_remaining, placement_order) = (
             select_action
@@ -867,8 +867,8 @@ pub fn execute_selected_cards_from_zone(
             explicit_discard.unwrap_or(true),
             select_action
                 .as_ref()
-                .and_then(|sa| sa.placement_order_any())
-                .or_else(|| current.and_then(|c| c.placement_order_any())),
+                .and_then(|sa| sa.filter().placement_order)
+                .or_else(|| current.and_then(|c| c.filter().placement_order)),
         );
 
         if gs.looked_at_cards.is_empty() && !self.selection.cards.is_empty() {
@@ -935,10 +935,10 @@ pub fn execute_selected_cards_from_zone(
 
         {
             let card_db = &gs.card_database;
-            let cost_limit = select_action.as_ref().and_then(|sa| sa.cost_limit_any());
+            let cost_limit = select_action.as_ref().and_then(|sa| sa.filter().cost_limit);
             let cost_limit_operator = select_action
                 .as_ref()
-                .and_then(|sa| sa.cost_limit_operator_any().map(Operator::as_str));
+                .and_then(|sa| sa.filter().cost_limit_operator.map(Operator::as_str));
             selected_cards.retain(|&cid| {
                 util::card_matches_cost_limit_op(card_db, cid, cost_limit, cost_limit_operator)
             });
@@ -1085,7 +1085,7 @@ pub fn execute_selected_cards_from_zone(
 
         let any_number = select_action
             .as_ref()
-            .and_then(|sa| sa.any_number_any())
+            .and_then(|sa| sa.filter().any_number)
             .unwrap_or(false);
         let json_count = select_action.as_ref().and_then(|sa| sa.count).unwrap_or(1) as usize;
         // 「好きな枚数」 caps at the WHOLE look window: cards taken on earlier answers
@@ -1196,24 +1196,24 @@ pub fn execute_selected_cards_from_zone(
                 .card_type(
                     select_action
                         .as_ref()
-                        .and_then(|sa| sa.card_type_any().map(|s| s.to_string())),
+                        .and_then(|sa| sa.filter().card_type.as_ref().map(|s| s.to_string())),
                 )
                 .cost_limit(
-                    select_action.as_ref().and_then(|sa| sa.cost_limit_any()),
+                    select_action.as_ref().and_then(|sa| sa.filter().cost_limit),
                     select_action
                         .as_ref()
-                        .and_then(|sa| sa.cost_limit_operator_any().map(|s| s.to_string())),
+                        .and_then(|sa| sa.filter().cost_limit_operator.map(|s| s.to_string())),
                 )
                 .group(
                     select_action
                         .as_ref()
-                        .and_then(|sa| sa.group_names_any())
+                        .and_then(|sa| sa.filter().group_names.as_deref())
                         .and_then(|v| v.first().cloned()),
                 )
                 .characters(
                     select_action
                         .as_ref()
-                        .and_then(|sa| sa.characters_any().cloned()),
+                        .and_then(|sa| sa.filter().characters.as_deref().cloned()),
                 )
                 .filtered_indices(Some(remaining_indices))
                 .build(),
@@ -1375,13 +1375,13 @@ pub fn execute_selected_cards_from_zone(
         // every selected card under the activating member.
         let multiple_targets = gs
             .entry_effect()
-            .map(|e| e.multiple_targets_any().unwrap_or(false))
+            .map(|e| e.filter().multiple_targets.unwrap_or(false))
             .unwrap_or(false)
             || self
                 .owner
                 .executing
                 .as_ref()
-                .map(|e| e.multiple_targets_any().unwrap_or(false))
+                .map(|e| e.filter().multiple_targets.unwrap_or(false))
                 .unwrap_or(false);
         if multiple_targets {
             self.place_energy_under_distinct_members(gs, cids);
@@ -1477,7 +1477,7 @@ pub fn execute_selected_cards_from_zone(
         let db = gs.card_database.clone();
         let groups: Vec<String> = gs
             .entry_effect()
-            .and_then(|e| e.group_names_any())
+            .and_then(|e| e.filter().group_names.as_deref())
             .map(|g| g.iter().map(|x| x.to_string()).collect())
             .unwrap_or_default();
         let Some(self_stage) = gs.try_resolve_target_player("self") else {

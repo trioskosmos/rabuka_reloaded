@@ -48,20 +48,21 @@ parity (0 crashes) on the settled C tree.
 | §4.7 typed `OfferSignature` replaces formatted string signature | DONE | `33801762` |
 | §6.1 single `card_owner_seat` lookup; no more stage-only ownership guesses | DONE | `33801762` |
 | §2.1 flag-encoded condition semantics scoped to defining variant + named evaluators | DONE | `33801762` |
-| §4.5 `pre_gated_pass` replaced by an explicit `pre_gated` verdict value | DONE — only hierarchical debug-verdict dedup snapshots remain (no control flow) | `db0ee88e` |
-| §2.4 `Condition::Unsupported` fails closed before any flag/gate | DONE | `dda0f115` |
+| §4.5 `pre_gated_pass` replaced by an explicit `pre_gated` verdict value; global verdict-buffer index snapshots and `AbilityLogItem::Condition.children` deleted | DONE | `db0ee88e`, in-flight |
 | §5.1 ONE `effective_activation_cost` evaluator shared by offer, affordability, validation and payment | DONE | `11068dab` |
 | §2.2 explicit route classifiers (`ComparisonRoute`/`LocationRoute`/…) | PARTIAL — routes are named, but still derived from field shape until the parser emits distinct types | `9ca5e117` |
 | §2.5 watch-event subscription stamped by parser (`parser_watch.py`); delete Rust/C 11-rule heuristic classifiers | DONE | `169a398a` |
-| §6.3 total `AbilityEffect::filter()` accessor replaces `Option<Arc<EffectFilter>>` unwrapping in ~190 getters; `*_any()` names retained pending call-site migration | PARTIAL | `b50b32fa` |
+| §6.3 total `AbilityEffect::filter()` accessor replaces `Option<Arc<EffectFilter>>` unwrapping; all 32 `*_any()` getters and their macros deleted; ~190 call sites migrated to `effect.filter().field` | DONE | `b50b32fa`, in-flight |
 | §1.1–1.2, §4.1, §4.6, §5.2–5.3, §6.4, §6.7 | REMAINING | Parser/wire schema (§1) or deep rules unification; see notes below |
 
 **Why the remaining items were not touched in this pass:**
 
-- §1.1–1.2 / §6.3 are downstream of the parser's flat `EffectFilter` /
-  `ConditionCommon` bag. Making `AbilityEffect.kind` non-optional to delete the
-  `*_any()` accessors would allocate a ~2 KB `EffectFilter` for every effect
-  (GBA IWRAM regression), so that cleanup must follow a real per-action AST.
+- §1.1–1.2 are downstream of the parser's flat `EffectFilter` /
+  `ConditionCommon` bag. Making `AbilityEffect.kind` non-optional would allocate
+  a ~2 KB `EffectFilter` for every effect (GBA IWRAM regression), so that cleanup
+  must follow a real per-action AST. §6.3 was meanwhile completed independently:
+  the total `filter()` accessor returns an empty static filter when `kind` is
+  absent, letting all `*_any()` getters and ~190 call-site unwraps disappear.
 - §2.5 / §5.1–5.3 / §4.1 / §6.4 / §6.7 require re-expressing card semantics in
   the parser or unifying multiple rules implementations; they are the
   remaining large structural programmes, not isolated edits.

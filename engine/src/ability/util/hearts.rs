@@ -34,15 +34,15 @@ pub fn heart_gain_per_entry(total: i32, heart_colors: &[String]) -> i32 {
 /// map stores it as `"heart00"` (HeartColor::Heart00 placeholder) while the
 /// GainAbility path stores it as `"all"`. Keep the string check centralized.
 pub fn is_all_heart_type(effect: &crate::card::AbilityEffect) -> bool {
-    effect.heart_type_any() == Some("all")
+    effect.filter().heart_type.as_deref() == Some("all")
 }
 pub const HEART_ALL_KEY: &str = "heart00";
 
 /// Resolve the zone string for a constant per_unit gain. Mirrors the
 /// `loc_b.or(per_b).unwrap_or(Hand)` logic duplicated in `modifiers.rs`.
 pub fn constant_per_unit_zone(effect: &crate::card::AbilityEffect) -> &str {
-    let loc_b = effect.location_any();
-    let per_b = effect.per_unit_type_any();
+    let loc_b = effect.filter().location.as_deref();
+    let per_b = effect.filter().per_unit_type.as_deref();
     loc_b.or(per_b).unwrap_or(ZoneId::Hand.to_str())
 }
 
@@ -113,7 +113,7 @@ pub fn constant_per_unit_units(
     let per_count = super::resolve_per_unit_matching_count(&super::PerUnitCountRequest::Constant(
         super::ConstantPerUnitRequest {
             effect,
-            raw_per_unit_type: effect.per_unit_type_any(),
+            raw_per_unit_type: effect.filter().per_unit_type.as_deref(),
             player,
             card_db,
             filter: &filter,
@@ -129,10 +129,10 @@ pub fn constant_per_unit_units(
     // operands are `u8`, so the quotient is always in `i16` range — the
     // `try_from` is belt-and-braces against a future wider `per_count`.
     let mut units = i16::from(
-        per_count / effect.per_unit_count_any().unwrap_or(1).max(1),
+        per_count / effect.filter().per_unit_count.unwrap_or(1).max(1),
     );
     if effect.max.unwrap_or(false) {
-        if let Some(cap) = effect.count_any() {
+        if let Some(cap) = effect.count {
             units = units.min(i16::from(cap));
         }
     }
@@ -141,11 +141,11 @@ pub fn constant_per_unit_units(
         host_card_id,
         player.id,
         zone,
-        effect.state_any(),
-        effect.target_any(),
+        effect.filter().state .as_ref() .map(|s| s.as_str()),
+        effect.target.as_deref(),
         per_count,
-        effect.per_unit_count_any(),
-        per_count as i32 / effect.per_unit_count_any().unwrap_or(1).max(1) as i32,
+        effect.filter().per_unit_count,
+        per_count as i32 / effect.filter().per_unit_count.unwrap_or(1).max(1) as i32,
         units
     );
     units

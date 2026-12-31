@@ -334,11 +334,10 @@ impl GameState {
                 self.activating_card = prev;
             }
             ActionType::GainResource => {
-                let resource_binding = effect.resource_any();
+                let resource_binding = effect.filter().resource.as_deref();
                 let resource = resource_binding.unwrap_or("");
                 let amount = i16::from(
-                    effect
-                        .resource_icon_count_any()
+                    effect.filter().resource_icon_count
                         .unwrap_or(effect.count_or(1)),
                 );
                 let card_db = self.card_database.clone();
@@ -359,7 +358,7 @@ impl GameState {
                         resource,
                         amount,
                         effect.target_name(),
-                        effect.position_any(),
+                        effect.filter().position.as_deref(),
                         player.stage.stage
                     );
                 }
@@ -371,7 +370,7 @@ impl GameState {
                     .enumerate()
                     .filter(|&(_, &idx)| idx != -1)
                     .filter(|&(pos, _)| {
-                        if let Some(pos_req) = effect.position_any() {
+                        if let Some(pos_req) = effect.filter().position.as_deref() {
                             let pos_str = pos_req.get_position();
                             match pos_str {
                                 Some("center") => pos == 1,
@@ -384,7 +383,7 @@ impl GameState {
                         }
                     })
                     .filter(|&(_, &id)| {
-                        if let Some(groups) = effect.group_names_any() {
+                        if let Some(groups) = effect.filter().group_names.as_deref() {
                             groups.iter().any(|g| {
                                 crate::ability::util::card_matches_group_str(
                                     &card_db,
@@ -452,7 +451,7 @@ impl GameState {
                         }
                     }
                     "heart" => {
-                        let heart_colors = effect.heart_colors_any();
+                        let heart_colors = effect.filter().heart_colors.as_slice();
                         let per_color = amount / heart_colors.len().max(1) as i16;
                         let colors = heart_colors
                             .iter()
@@ -517,7 +516,7 @@ impl GameState {
                 // silently contributed 0. The stage-constant path has had a
                 // `live_total` case all along (see the `belongs_to_p1` routing in
                 // recalculate_constants); this is the same routing for live zones.
-                if effect.target_any() == Some("live_total") {
+                if effect.target.as_deref() == Some("live_total") {
                     let delta = if op == crate::card::Operation::Set { value } else { value };
                     self.mods.add_constant_total_score_bonus(player_idx == 0, delta);
                     self.mods.constant_score_sources.push((

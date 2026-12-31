@@ -641,7 +641,7 @@ impl AbilityEffect {
     ///     (e.g. 村野さやか bp1-002: [PayEnergy 2, MoveCards self→waitroom]).
     pub fn energy_cost_total(&self) -> u8 {
         if self.action == crate::ability::enums::ActionType::PayEnergy {
-            return self.energy_count_any().or(self.count).unwrap_or(0);
+            return self.filter().energy_count.or(self.count).unwrap_or(0);
         }
         self.compound_branch()
             .and_then(|c| c.actions.as_deref())
@@ -1034,57 +1034,6 @@ impl AbilityEffect {
     }
 }
 
-// Macro-generated getters for the effect-filter fields — every getter reads
-// `self.kind` (the decoded `EffectFilter`) directly, so the filter_* getter
-// macros below are the only ones needed.
-macro_rules! filter_str_getter {
-    ($name:ident, $field:ident) => {
-        pub fn $name(&self) -> Option<&str> {
-            self.filter().$field.as_deref()
-        }
-    };
-}
-
-macro_rules! filter_u8_getter {
-    ($name:ident, $field:ident) => {
-        pub fn $name(&self) -> Option<u8> {
-            self.filter().$field
-        }
-    };
-}
-
-macro_rules! filter_bool_getter {
-    ($name:ident, $field:ident) => {
-        pub fn $name(&self) -> Option<bool> {
-            self.filter().$field
-        }
-    };
-}
-
-macro_rules! filter_copy_getter {
-    ($name:ident, $ty:ident, $field:ident) => {
-        pub fn $name(&self) -> Option<$ty> {
-            self.filter().$field
-        }
-    };
-}
-
-macro_rules! filter_box_vec_ref_getter {
-    ($name:ident, $field:ident) => {
-        pub fn $name(&self) -> Option<&Vec<String>> {
-            self.filter().$field.as_deref()
-        }
-    };
-}
-
-macro_rules! filter_opt_vec_ref_getter {
-    ($name:ident, $field:ident) => {
-        pub fn $name(&self) -> Option<&Vec<String>> {
-            self.filter().$field.as_deref()
-        }
-    };
-}
-
 macro_rules! filter_setter {
     ($fn:ident, $field:ident: $ty:ty) => {
         pub fn $fn(&mut self, val: Option<$ty>) {
@@ -1096,239 +1045,6 @@ macro_rules! filter_setter {
 }
 
 impl AbilityEffect {
-    pub fn ability_filter_any(&self) -> Option<AbilityFilter> {
-        self.filter().ability_filter
-    }
-
-    filter_opt_vec_ref_getter!(ability_filter_triggers_any, ability_filter_triggers);
-
-    filter_str_getter!(ability_gain_any, ability_gain);
-
-    filter_str_getter!(ability_gain_trigger_any, ability_gain_trigger);
-
-    filter_str_getter!(anaphora_any, anaphora);
-
-    filter_str_getter!(ability_text_any, ability_text);
-
-    pub fn activation_condition_parsed_any(&self) -> Option<&Condition> {
-        self.filter()
-            .activation_condition_parsed
-            .as_deref()
-    }
-
-    filter_str_getter!(activation_position_any, activation_position);
-
-    filter_bool_getter!(all_any, all);
-    filter_bool_getter!(requires_under_card_any, requires_under_card);
-
-    filter_bool_getter!(all_regions_any, all_regions);
-
-    filter_bool_getter!(allow_occupied_stage_any, allow_occupied_stage);
-    filter_bool_getter!(suppress_debut_ability_any, suppress_debut_ability);
-
-    filter_str_getter!(alternative_count_type_any, alternative_count_type);
-
-    pub fn alternative_effect_any(&self) -> Option<&AbilityEffect> {
-        self.filter().alternative_effect.as_deref()
-    }
-
-    filter_opt_vec_ref_getter!(answers_any, answers);
-
-    filter_bool_getter!(any_number_any, any_number);
-
-    filter_str_getter!(yell_source_any, yell_source);
-
-    filter_u8_getter!(blade_limit_any, blade_limit);
-    filter_bool_getter!(
-        blade_limit_from_energy_under_any,
-        blade_limit_from_energy_under
-    );
-    filter_bool_getter!(
-        blade_limit_from_cost_member_any,
-        blade_limit_from_cost_member
-    );
-    filter_bool_getter!(
-        blade_limit_from_activating_member_any,
-        blade_limit_from_activating_member
-    );
-    filter_u8_getter!(blade_limit_offset_any, blade_limit_offset);
-    filter_bool_getter!(keep_shuffle_under_any, keep_shuffle_under);
-
-    filter_copy_getter!(blade_limit_operator_any, Operator, blade_limit_operator);
-
-    filter_str_getter!(blade_type_any, blade_type);
-
-    filter_bool_getter!(blind_any, blind);
-
-    pub fn card_names_any(&self) -> Option<&Vec<String>> {
-        Some(&*self.filter().card_names)
-    }
-
-    filter_str_getter!(card_property_any, card_property);
-
-    pub fn card_type_any(&self) -> Option<&CardType> {
-        self.filter().card_type.as_ref()
-    }
-
-    filter_opt_vec_ref_getter!(characters_any, characters);
-
-    /// Discrete set of allowed cost values (OR) — e.g. "コストが10か20" → [10, 20].
-    pub fn cost_values_any(&self) -> Option<&Vec<u8>> {
-        self.filter().cost_values.as_ref()
-    }
-
-    filter_bool_getter!(choice_any, choice);
-
-    filter_bool_getter!(choice_based_any, choice_based);
-
-    filter_str_getter!(choice_maker_any, choice_maker);
-
-    filter_box_vec_ref_getter!(choice_options_any, choice_options);
-
-    filter_str_getter!(choice_type_any, choice_type);
-
-    filter_bool_getter!(cost_from_revealed_any, cost_from_revealed);
-
-    filter_u8_getter!(cost_limit_any, cost_limit);
-
-    filter_u8_getter!(cost_limit_min_any, cost_limit_min);
-
-    filter_copy_getter!(cost_limit_operator_any, Operator, cost_limit_operator);
-
-    pub fn cost_offset_any(&self) -> Option<i8> {
-        self.filter().cost_offset
-    }
-
-    filter_str_getter!(cost_reference_any, cost_reference);
-
-    filter_u8_getter!(cost_total_any, cost_total);
-
-    filter_copy_getter!(cost_total_operator_any, Operator, cost_total_operator);
-
-    filter_bool_getter!(delayed_any, delayed);
-
-    filter_bool_getter!(discard_remaining_any, discard_remaining);
-
-    pub fn distinct_any(&self) -> Option<DistinctType> {
-        self.filter().distinct.as_deref().copied()
-    }
-
-    filter_str_getter!(duration_any, duration);
-
-    pub fn dynamic_count_any(&self) -> Option<&DynamicCount> {
-        self.filter().dynamic_count.as_deref()
-    }
-
-    filter_str_getter!(effect_constraint_any, effect_constraint);
-
-    filter_u8_getter!(score_floor_any, score_floor);
-
-    filter_u8_getter!(energy_count_any, energy_count);
-
-    filter_str_getter!(exclude_by_name_source_any, exclude_by_name_source);
-
-    filter_opt_vec_ref_getter!(exclude_characters_any, exclude_characters);
-
-    filter_opt_vec_ref_getter!(exclude_group_names_any, exclude_group_names);
-
-    pub fn exclude_heart_colors_any(&self) -> &[String] {
-        self.filter()
-            .exclude_heart_colors
-            .as_deref()
-            .map(|b| b.as_slice())
-            .unwrap_or(&[])
-    }
-
-    pub fn exclude_position_any(&self) -> Option<&str> {
-        self.filter().exclude_position.as_deref()
-    }
-
-    filter_bool_getter!(exclude_selected_any, exclude_selected);
-
-    filter_bool_getter!(exclude_self_any, exclude_self);
-
-    filter_bool_getter!(
-        filter_targets_by_heart_colors_any,
-        filter_targets_by_heart_colors
-    );
-
-    pub fn gained_effect_any(&self) -> Option<&AbilityEffect> {
-        self.filter().gained_effect.as_deref()
-    }
-
-    filter_opt_vec_ref_getter!(group_names_any, group_names);
-
-    filter_str_getter!(group_reference_any, group_reference);
-
-    filter_u8_getter!(heart_color_count_any, heart_color_count);
-
-    pub fn heart_colors_any(&self) -> &[String] {
-        self.filter().heart_colors.as_slice()
-    }
-
-    filter_bool_getter!(
-        heart_colors_from_selected_card_any,
-        heart_colors_from_selected_card
-    );
-
-    filter_str_getter!(heart_color_any, heart_color);
-
-    filter_bool_getter!(heart_selection_any, heart_selection);
-
-    filter_str_getter!(heart_type_any, heart_type);
-
-    filter_str_getter!(ref_value_any, ref_value);
-
-    filter_str_getter!(id_any, id);
-
-    filter_str_getter!(play_time_cost_any, play_time_cost);
-
-    filter_str_getter!(play_time_payment_any, play_time_payment);
-
-    filter_bool_getter!(
-        heart_colors_from_discarded_cards_any,
-        heart_colors_from_discarded_cards
-    );
-
-    filter_bool_getter!(select_stage_members_any, select_stage_members);
-
-    filter_bool_getter!(
-        copy_ability_from_cost_card_any,
-        copy_ability_from_cost_card
-    );
-
-    filter_bool_getter!(revealed_from_hand_any, revealed_from_hand);
-
-    filter_str_getter!(watched_trigger_any, watched_trigger);
-
-    filter_opt_vec_ref_getter!(identities_any, identities);
-
-    filter_str_getter!(location_any, location);
-
-    filter_bool_getter!(lose_blade_hearts_any, lose_blade_hearts);
-
-    filter_bool_getter!(multiple_targets_any, multiple_targets);
-
-    filter_str_getter!(name_constraint_any, name_constraint);
-
-    filter_str_getter!(name_constraint_source_any, name_constraint_source);
-
-    filter_str_getter!(need_heart_color_any, need_heart_color);
-
-    filter_copy_getter!(need_heart_operator_any, Operator, need_heart_operator);
-
-    filter_u8_getter!(need_heart_total_any, need_heart_total);
-
-    filter_u8_getter!(baton_discount_bonus_any, baton_discount_bonus);
-
-    filter_bool_getter!(negation_any, negation);
-
-    pub fn operation_any(&self) -> Option<&'static str> {
-        self.filter()
-            .operation
-            .map(|op| op.as_str())
-    }
-
     /// Typed operation (X14): the decoded enum itself, for consumers
     /// that match/compare instead of interpolating log text. Both
     /// decode paths (bytecode `read_operation_value`, JSON
@@ -1352,161 +1068,14 @@ impl AbilityEffect {
     /// form remains for sites that interpolate the operation into effect
     /// types/descriptions (activation-cost type strings, describe output).
     pub fn operation_or(&self, default: &'static str) -> &'static str {
-        self.operation_any().unwrap_or(default)
-    }
-
-    pub fn optional_any(&self) -> Option<bool> {
-        self.optional
-    }
-
-    pub fn options_any(&self) -> Option<&Vec<Box<AbilityEffect>>> {
-        self.filter().options.as_deref()
-    }
-
-    pub fn or_ability_filters_any(&self) -> Option<&Vec<AbilityFilterBranch>> {
-        self.filter()
-            .or_ability_filters
-            .as_deref()
-    }
-
-    filter_opt_vec_ref_getter!(or_card_types_any, or_card_types);
-
-    filter_u8_getter!(original_count_any, original_count);
-
-    filter_copy_getter!(original_operator_any, Operator, original_operator);
-
-    filter_bool_getter!(original_value_any, original_value);
-    filter_u8_getter!(heart_total_limit_any, heart_total_limit);
-    filter_str_getter!(heart_total_operator_any, heart_total_operator);
-
-    filter_u8_getter!(count_as_any, count_as);
-    filter_bool_getter!(activated_this_turn_any, activated_this_turn);
-    filter_bool_getter!(paid_cost_this_turn_any, paid_cost_this_turn);
-    filter_box_vec_ref_getter!(counted_by_any, counted_by);
-
-    filter_u8_getter!(per_group_count_any, per_group_count);
-
-    filter_bool_getter!(per_unit_any, per_unit);
-
-    filter_u8_getter!(per_unit_count_any, per_unit_count);
-
-    pub fn per_unit_heart_colors_any(&self) -> &[String] {
-        self.filter().per_unit_heart_colors.as_slice()
-    }
-
-    filter_str_getter!(per_unit_location_any, per_unit_location);
-
-    filter_str_getter!(per_unit_type_any, per_unit_type);
-
-    filter_str_getter!(per_unit_aggregate_any, per_unit_aggregate);
-
-    filter_str_getter!(per_unit_source_any, per_unit_source);
-    pub fn same_name_from_success_zone_any(&self) -> Option<bool> {
-        self.same_name_from_success_zone
-    }
-
-    filter_copy_getter!(placement_order_any, PlacementOrder, placement_order);
-    filter_str_getter!(remainder_destination_any, remainder_destination);
-    filter_copy_getter!(
-        remainder_placement_order_any,
-        PlacementOrder,
-        remainder_placement_order
-    );
-
-    pub fn position_any(&self) -> Option<&PositionInfo> {
-        self.filter().position.as_deref()
-    }
-
-    pub fn repeat_limit_any(&self) -> Option<u8> {
-        self.filter().repeat_limit
-    }
-
-    /// Seat scope of a per-unit count, when it differs from `target`
-    /// (see [`EffectKind::count_target`]).
-    pub fn count_target_any(&self) -> Option<&str> {
-        self.filter().count_target.as_deref()
-    }
-
-    /// 「このターンにバトンタッチして登場した…」 - the recipient set is the
-    /// members that ARRIVED by baton touch this turn (`baton_touch_arrivals`),
-    /// not every stage member matching the other filters. Read by
-    /// `effects::resource` (gain targets) - the field was decoded but had no
-    /// accessor and no consumer, so Bouken's heart option targeted anyone.
-    pub fn baton_touch_trigger_any(&self) -> Option<bool> {
-        self.filter().baton_touch_trigger
-    }
-
-    filter_str_getter!(replaces_event_any, replaces_event);
-
-    filter_bool_getter!(require_all_heart_colors_any, require_all_heart_colors);
-
-    filter_str_getter!(resource_any, resource);
-
-    filter_u8_getter!(resource_icon_count_any, resource_icon_count);
-
-    pub fn resource_on_select_any(&self) -> Option<&AbilityEffect> {
-        self.filter().resource_on_select.as_deref()
-    }
-
-    filter_str_getter!(restricted_destination_any, restricted_destination);
-
-    filter_str_getter!(restriction_type_any, restriction_type);
-
-    filter_bool_getter!(reveal_any, reveal);
-
-    filter_bool_getter!(same_unit_name_any, same_unit_name);
-    filter_bool_getter!(same_name_any, same_name);
-
-    filter_bool_getter!(self_cost_any, self_cost);
-
-    filter_bool_getter!(skip_cost_any, skip_cost);
-
-    filter_bool_getter!(self_target_any, self_target);
-    filter_bool_getter!(under_self_any, under_self);
-
-    filter_bool_getter!(shuffle_any, shuffle);
-
-    filter_str_getter!(sign_any, sign);
-
-    filter_str_getter!(source_card_any, source_card);
-
-    filter_str_getter!(source_position_any, source_position);
-
-    filter_str_getter!(position_compare_any, position_compare);
-
-    filter_str_getter!(source_location_any, source_location);
-
-    filter_bool_getter!(per_character_any, per_character);
-
-    /// String form of the filter-level source zone (mirrors the pre-refactor
-    /// `Option<ArcStr>.as_deref()`). The typed form is `source_zone()`.
-    ///
-    /// `&'static str` because every arm is `ZoneId::as_str()` over a closed
-    /// enum — callers that used to heap-allocate this (the move-effect
-    /// `spawn_context` in particular) can now carry the literal directly.
-    pub fn source_any(&self) -> Option<&'static str> {
-        self.source.map(|z| z.as_str())
-    }
-
-    /// String form of the destination zone. `&'static str` for the same
-    /// reason as [`Self::source_any`].
-    pub fn destination_any(&self) -> Option<&'static str> {
-        self.destination.map(|z| z.as_str())
-    }
-
-    pub fn count_any(&self) -> Option<u8> {
-        self.count
-    }
-
-    pub fn target_any(&self) -> Option<&str> {
-        self.target.as_deref()
+        self.filter().operation .map(|op| op.as_str()).unwrap_or(default)
     }
 
     /// Typed player-target subset of `target`. Returns `None` when the merged
     /// target string is not a player ("deck", ability-reference strings, etc.),
     /// matching `TargetPlayer::from_str`.
     pub fn target_player(&self) -> Option<TargetPlayer> {
-        self.target_any().and_then(TargetPlayer::from_str)
+        self.target.as_deref().and_then(TargetPlayer::from_str)
     }
 
     /// Derived `PlacementTarget` from the filter-level `self_target`/`under_self`
@@ -1525,7 +1094,7 @@ impl AbilityEffect {
 
     /// Boolean convenience: whether the effect targets the activating card as a
     /// source-filter (the legacy `self_target` boolean). Derived from
-    /// `placement_target()`; equivalent to `self_target_any().unwrap_or(false)`.
+    /// `placement_target()`; equivalent to `filter().self_target == Some(true)`.
     pub fn is_self_target(&self) -> bool {
         self.placement_target() == Some(PlacementTarget::FilterSelfAsSource)
     }
@@ -1542,57 +1111,6 @@ impl AbilityEffect {
     pub fn target_name_player(&self) -> Option<TargetPlayer> {
         self.target.as_deref().and_then(TargetPlayer::from_str)
     }
-
-    pub fn state_any(&self) -> Option<&str> {
-        self.filter()
-            .state
-            .as_ref()
-            .map(|s| s.as_str())
-    }
-
-    pub fn state_change_any(&self) -> Option<&str> {
-        self.filter().state_change.as_ref().map(|s| s.as_str())
-    }
-
-    filter_str_getter!(suppressed_trigger_any, suppressed_trigger);
-
-    filter_u8_getter!(target_count_any, target_count);
-
-    filter_bool_getter!(target_from_selection_any, target_from_selection);
-
-    filter_str_getter!(target_member_any, target_member);
-
-    filter_str_getter!(target_trigger_any, target_trigger);
-
-    filter_str_getter!(timing_any, timing);
-
-    filter_str_getter!(timing_condition_any, timing_condition);
-
-    filter_str_getter!(treat_as_any, treat_as);
-
-    filter_opt_vec_ref_getter!(trigger_filter_any, trigger_filter);
-
-    filter_str_getter!(trigger_type_any, trigger_type);
-
-    filter_u8_getter!(value_any, value);
-
-    pub fn action_by_any(&self) -> Option<&str> {
-        self.filter()
-            .action_by
-            .as_ref()
-            .map(|s| -> &str { s })
-    }
-
-    pub fn picker_any(&self) -> Option<&str> {
-        self.filter()
-            .picker
-            .as_ref()
-            .map(|s| -> &str { s })
-    }
-
-    filter_str_getter!(question_any, question);
-
-    filter_u8_getter!(cost_limit_max_any, cost_limit_max);
 
     pub fn set_card_names(&mut self, val: Vec<String>) {
         if let Some(f) = self.kind.as_mut().map(Arc::make_mut) {
@@ -1627,7 +1145,7 @@ impl AbilityEffect {
 
     /// Returns the source zone string with a static default.
     pub fn source_or(&self, default: &'static str) -> &str {
-        self.source_any().unwrap_or(default)
+        self.source.map(|z| z.as_str()).unwrap_or(default)
     }
 
     /// Typed source zone. `self.source` is `Option<ZoneId>`; this exposes it directly.
@@ -1649,7 +1167,7 @@ impl AbilityEffect {
     /// `filter_targets_by_heart_colors` is set (a gained resource color must not
     /// become a target filter).
     pub fn filter_subset(&self) -> crate::ability::util::CardFilter<'_> {
-        let original = self.original_value_any().unwrap_or(false);
+        let original = self.filter().original_value.unwrap_or(false);
         // Same redundancy `CardFilter::from_effect` drops: an inclusion and an exclusion
         // of the same group cannot both hold, and the extractor produces exactly that when
         // it hoists a clause's group onto the effect carrying that clause's exclusion.
@@ -1657,19 +1175,19 @@ impl AbilityEffect {
         // builder demanded a card be スリーズブケット AND not, the candidate set was
         // always empty, and 「『スリーズブーケ』以外のメンバー1人につきブレードを2得る」
         // could never pay out. The exclusion is the reading the text asks for.
-        let excluded = self.exclude_group_names_any();
+        let excluded = self.filter().exclude_group_names.as_deref();
         let group = match (self.group_name(), excluded) {
             (Some(included), Some(ex)) if excluded_matches(ex, included) => None,
             (group, _) => group,
         };
         crate::ability::util::CardFilter {
-            card_type: self.card_type_any().map(|ct| ct.as_card_str()),
+            card_type: self.filter().card_type.as_ref().map(|ct| ct.as_card_str()),
             group,
-            cost_limit: self.cost_limit_any(),
-            cost_operator: self.cost_limit_operator_any().map(Operator::as_str),
-            cost_values: self.cost_values_any(),
-            characters: self.characters_any(),
-            exclude_characters: self.exclude_characters_any(),
+            cost_limit: self.filter().cost_limit,
+            cost_operator: self.filter().cost_limit_operator.map(Operator::as_str),
+            cost_values: self.filter().cost_values.as_ref(),
+            characters: self.filter().characters.as_deref(),
+            exclude_characters: self.filter().exclude_characters.as_deref(),
             // The boolean alone cannot name a card, and this constructor has
             // no game state to resolve the activating card from: a -1
             // sentinel here could never match (ids are never negative) and
@@ -1677,44 +1195,44 @@ impl AbilityEffect {
             // activating id set this field themselves.
             exclude_self: None,
             exclude_group_names: excluded.map(Vec::as_slice),
-            name_fragments: match self.card_names_any() {
+            name_fragments: match Some(&*self.filter().card_names) {
                 Some(names) if !names.is_empty() => Some(names),
                 _ => None,
             },
-            card_property: self.card_property_any(),
-            negation: self.negation_any().unwrap_or(false),
-            heart_colors: if self.filter_targets_by_heart_colors_any().unwrap_or(false)
-                && !self.heart_colors_any().is_empty()
+            card_property: self.filter().card_property.as_deref(),
+            negation: self.filter().negation.unwrap_or(false),
+            heart_colors: if self.filter().filter_targets_by_heart_colors.unwrap_or(false)
+                && !self.filter().heart_colors.as_slice().is_empty()
             {
-                self.heart_colors_any()
+                self.filter().heart_colors.as_slice()
             } else {
                 &[]
             },
-            distinct: self.distinct_any(),
+            distinct: self.filter().distinct.as_deref().copied(),
             original_blade_limit: if original {
-                self.blade_limit_any()
+                self.filter().blade_limit
             } else {
                 None
             },
             original_blade_operator: if original {
-                self.blade_limit_operator_any().map(Operator::as_str)
+                self.filter().blade_limit_operator.map(Operator::as_str)
             } else {
                 None
             },
             // 「元々持つハート」 can only ever mean the printed total, so this one is
             // not gated on `original` — there is no current-heart variant of the
             // phrase to disambiguate from.
-            original_heart_total: self.heart_total_limit_any(),
-            original_heart_total_operator: self.heart_total_operator_any().or(Some("<=")),
+            original_heart_total: self.filter().heart_total_limit,
+            original_heart_total_operator: self.filter().heart_total_operator.as_deref().or(Some("<=")),
             current_blade_limit: if original {
                 None
             } else {
-                self.blade_limit_any()
+                self.filter().blade_limit
             },
             current_blade_operator: if original {
                 None
             } else {
-                self.blade_limit_operator_any().map(Operator::as_str)
+                self.filter().blade_limit_operator.map(Operator::as_str)
             },
             ..Default::default()
         }
@@ -1726,16 +1244,16 @@ impl AbilityEffect {
     /// the same question `count_any` answers. Reading only the top-level field
     /// here made the two disagree on an effect whose count lives in the filter.
     pub fn count_or(&self, n: u8) -> u8 {
-        self.count_any().unwrap_or(n)
+        self.count.unwrap_or(n)
     }
 
     pub fn value_or_count(&self, default: u8) -> u8 {
-        self.value_any().or(self.count).unwrap_or(default)
+        self.filter().value.or(self.count).unwrap_or(default)
     }
 
     /// Returns the first group name, if any.
     pub fn group_name(&self) -> Option<&str> {
-        self.group_names_any()
+        self.filter().group_names.as_deref()
             .and_then(|gn| gn.first().map(|s| s.as_str()))
     }
 
@@ -1798,7 +1316,7 @@ impl AbilityEffect {
                 let mut out: Vec<Arc<AbilityEffect>> = Vec::new();
                 let c = self.compound_branch();
                 let mut primary = c.and_then(|c| c.primary_effect.clone());
-                let mut alternative = self.alternative_effect_any().cloned();
+                let mut alternative = self.filter().alternative_effect.as_deref().cloned();
                 let condition = c.and_then(|c| c.alternative_condition.clone());
                 if let Some(mut alt) = alternative.take() {
                     if let Some(cond) = condition {

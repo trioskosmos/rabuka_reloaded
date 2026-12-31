@@ -160,7 +160,7 @@ pub(crate) fn execute_conditional_on_optional(
 
     if let (Some(opt), Some(cond)) = (optional_action, conditional_action) {
         if opt.action == ActionType::PayEnergy {
-            let need = opt.energy_count_any().unwrap_or(0) as usize;
+            let need = opt.filter().energy_count.unwrap_or(0) as usize;
             if need > 0 {
                 let active = gs
                     .try_resolve_target_player(opt.target.as_deref().unwrap_or("self"))
@@ -197,8 +197,8 @@ pub(crate) fn execute_conditional_on_optional(
     // there is no decision to offer (PL!N-bp7-022-N empty-hand ruling pin).
     if let Some(opt) = optional_action {
         if opt.action == ActionType::MoveCards
-            && opt.source_any() == Some("hand")
-            && opt.destination_any() == Some("discard")
+            && opt.source.map(|z| z.as_str()) == Some("hand")
+            && opt.destination.map(|z| z.as_str()) == Some("discard")
         {
             let need = opt.count.unwrap_or(0).max(0) as usize;
             let hand_len = gs
@@ -268,9 +268,9 @@ pub(crate) fn handle_choice_string_selection(
 ) -> Result<(), String> {
     log::debug!("[HANDLE_CHOICE_STRING_SELECTION] selected={} conditional_choice={:?} parent_effect_or_card_types={:?} current_effect_or_card_types={:?}", 
         selected, conditional_choice, 
-        resolver.owner.parent.as_ref().and_then(|e| e.or_card_types_any()),
-        resolver.owner.executing.as_ref().and_then(|e| e.or_card_types_any()));
-    let is_or_card_types = resolver.owner.parent.as_ref().and_then(|e| e.or_card_types_any()).is_some();
+        resolver.owner.parent.as_ref().and_then(|e| e.filter().or_card_types.as_deref()),
+        resolver.owner.executing.as_ref().and_then(|e| e.filter().or_card_types.as_deref()));
+    let is_or_card_types = resolver.owner.parent.as_ref().and_then(|e| e.filter().or_card_types.as_deref()).is_some();
     if let Some(ConditionalChoice::Strings(options)) = conditional_choice {
         log::debug!("[HANDLE_CHOICE_STRING_SELECTION] options={:?}", options);
         if let Ok(idx) = selected.parse::<usize>() {

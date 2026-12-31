@@ -182,16 +182,12 @@ impl<'a> ConditionContext<'a> {
                     .map(|child| child.condition_type())
                     .collect::<Vec<_>>()
             );
-            #[cfg(not(feature = "no_std"))]
-            let before = crate::ability::log::buffer_len();
             let (passed_count, result) = self.evaluate_condition_list(conditions, op);
             let result = if result && op == "and" {
                 self.distinct_character_compound(conditions).unwrap_or(result)
             } else {
                 result
             };
-            #[cfg(not(feature = "no_std"))]
-            let children = crate::ability::log::drain_verdicts_since(before);
             dbg.p(
                 "COMPOUND",
                 format_args!(
@@ -213,7 +209,6 @@ impl<'a> ConditionContext<'a> {
                     condition,
                     &format!("{}/{}", passed_count, conditions.len()),
                     result,
-                    children,
                 );
             }
             result
@@ -224,26 +219,20 @@ impl<'a> ConditionContext<'a> {
             // carry the array (audited); pre-D40 this returned true.
             log::warn!("[COMPOUND] no conditions array — failing closed");
             #[cfg(not(feature = "no_std"))]
-            super::push_cond_verdict(condition, "no conditions", false, vec![]);
+            super::push_cond_verdict(condition, "no conditions", false);
             false
         }
     }
 
     pub(crate) fn evaluate_or_condition(&self, condition: &Condition) -> bool {
         if let Some(conditions) = condition.get_conditions() {
-            #[cfg(not(feature = "no_std"))]
-            let before = crate::ability::log::buffer_len();
-            #[cfg_attr(feature = "no_std", allow(unused_variables))]
             let (cnt, result) = self.evaluate_condition_list(conditions, "or");
-            #[cfg(not(feature = "no_std"))]
-            let children = crate::ability::log::drain_verdicts_since(before);
             #[cfg(not(feature = "no_std"))]
             if crate::ability::log::debug_enabled() {
                 super::push_cond_verdict(
                     condition,
                     &format!("{}/{} any", cnt, conditions.len()),
                     result,
-                    children,
                 );
             }
             result

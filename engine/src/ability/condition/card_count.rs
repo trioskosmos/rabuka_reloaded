@@ -740,7 +740,7 @@ let actual = if condition.get_member_has_resource_under() == Some(true) {
         // scan, so the unconditional `format!` was a dead allocation per check.
         #[cfg(not(feature = "no_std"))]
         if crate::ability::log::debug_enabled() {
-            super::push_cond_verdict(condition, &format!("{}枚", actual), passed, vec![]);
+            super::push_cond_verdict(condition, &format!("{}枚", actual), passed);
         }
         passed
     }

@@ -8,7 +8,7 @@ fn choice_option_labels(options: &[Box<AbilityEffect>]) -> (String, String) {
     let ja: Vec<String> = options
         .iter()
         .map(|o| {
-            o.answers_any()
+            o.filter().answers.as_deref()
                 .as_ref()
                 .map(|a| a.join(", "))
                 .unwrap_or_else(|| o.text.to_string())
@@ -19,7 +19,7 @@ fn choice_option_labels(options: &[Box<AbilityEffect>]) -> (String, String) {
         .map(|o| {
             let en = crate::ability::describe::describe_effect_en(o);
             if en.trim().is_empty() {
-                o.answers_any()
+                o.filter().answers.as_deref()
                     .as_ref()
                     .map(|a| a.join(", "))
                     .unwrap_or_else(|| o.text.to_string())
@@ -112,7 +112,7 @@ impl super::resolver::AbilityResolver {
 
                         let wants_re_prompt = !remaining.is_empty()
                             && gs.entry_effect().is_some_and(|eff| {
-                                if eff.any_number_any().unwrap_or(false) {
+                                if eff.filter().any_number.unwrap_or(false) {
                                     return true;
                                 }
                                 // `as_ref`, not `clone`: `alternative_condition` is
@@ -123,7 +123,7 @@ impl super::resolver::AbilityResolver {
                                     let ctx =
                                         ConditionContext::with_moved_cards(gs, &self.selection.moved_cards);
                                     ctx.evaluate_condition(alt_cond)
-                                        && eff.alternative_count_type_any()
+                                        && eff.filter().alternative_count_type.as_deref()
                                             == Some("any_number")
                                 } else {
                                     false
@@ -333,12 +333,12 @@ impl super::resolver::AbilityResolver {
             return Err(format!("invalid selection: {:?}", selected));
         };
         if let Some(effect) = gs.entry_effect().cloned() {
-            let source = effect.source_any().unwrap_or(ZoneId::Deck.to_str());
+            let source = effect.source.map(|z| z.as_str()).unwrap_or(ZoneId::Deck.to_str());
             let destination = effect
                 .destination
                 .map(|d| d.to_str())
                 .unwrap_or(ZoneId::Hand.to_str());
-            let ct_binding = effect.card_type_any();
+            let ct_binding = effect.filter().card_type.as_ref();
             let card_type = ct_binding.map(|ct| ct.as_card_str());
             let card_db = gs.card_database.clone();
             let target = effect.target.as_deref().unwrap_or("self");

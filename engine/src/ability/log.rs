@@ -14,11 +14,6 @@ pub enum AbilityLogItem {
         expectation: String,
         actual: String,
         passed: bool,
-        #[cfg_attr(
-            feature = "serde_support",
-            serde(default, skip_serializing_if = "Vec::is_empty")
-        )]
-        children: Vec<AbilityLogItem>,
     },
     Cost {
         text: String,
@@ -50,12 +45,6 @@ mod inner {
     pub fn drain_verdicts() -> Vec<AbilityLogItem> {
         Vec::new()
     }
-    pub fn buffer_len() -> usize {
-        0
-    }
-    pub fn drain_verdicts_since(_start_index: usize) -> Vec<AbilityLogItem> {
-        Vec::new()
-    }
     pub fn clear_verdicts() {}
 }
 
@@ -73,12 +62,8 @@ mod inner {
         VERDICT_BUFFER.with(|buf| f(&mut buf.borrow_mut()))
     }
 
-    /// Whether verdicts are actually being recorded.
-    ///
-    /// `buffer_len` is NOT a substitute for this: it returns 0 when debug is
-    /// off, so a caller comparing it against a `before` snapshot also taken
-    /// with debug off gets `0 <= 0` — true — and concludes it must record a
-    /// verdict that `push_verdict` then discards. Gate on this instead.
+    /// Whether verdicts are actually being recorded. Callers gate on this
+    /// before building `String` arguments that `push_verdict` would discard.
     #[inline]
     pub fn debug_enabled() -> bool {
         ABILITY_DEBUG.load(Ordering::Relaxed)
@@ -96,26 +81,6 @@ mod inner {
             return vec![];
         }
         with_buffer(std::mem::take)
-    }
-
-    pub fn buffer_len() -> usize {
-        if !ABILITY_DEBUG.load(Ordering::Relaxed) {
-            return 0;
-        }
-        with_buffer(|buf| buf.len())
-    }
-
-    pub fn drain_verdicts_since(start_index: usize) -> Vec<AbilityLogItem> {
-        if !ABILITY_DEBUG.load(Ordering::Relaxed) {
-            return vec![];
-        }
-        with_buffer(|buf| {
-            if start_index < buf.len() {
-                buf.drain(start_index..).collect()
-            } else {
-                vec![]
-            }
-        })
     }
 
     pub fn clear_verdicts() {
@@ -171,7 +136,6 @@ pub fn push_cond_verdict(
     condition: &crate::card::Condition,
     extra_actual: &str,
     passed: bool,
-    children: Vec<AbilityLogItem>,
 ) {
     if !debug_enabled() {
         return;
@@ -196,7 +160,6 @@ pub fn push_cond_verdict(
         expectation,
         actual,
         passed,
-        children,
     });
 }
 
@@ -209,6 +172,5 @@ pub fn push_cond_verdict(
     _condition: &crate::card::Condition,
     _extra_actual: &str,
     _passed: bool,
-    _children: Vec<AbilityLogItem>,
 ) {
 }

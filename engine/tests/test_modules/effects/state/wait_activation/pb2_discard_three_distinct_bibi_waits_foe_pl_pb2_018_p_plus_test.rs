@@ -277,7 +277,7 @@ fn the_cost_requires_three_distinct_names() {
     .expect("the 登場／ライブ開始時 ability has a cost");
     let json = serde_json::to_value(&cost).unwrap();
     assert_eq!(
-        cost.distinct_any(),
+        cost.filter().distinct.as_deref().copied(),
         Some(rabuka_engine::card::DistinctType::CardName),
         "名前の異なる『BiBi』のメンバーカードを3枚 — the cost is distinct by name"
     );

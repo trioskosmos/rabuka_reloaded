@@ -37,9 +37,8 @@ impl AbilityResolver {
         cost_limit: Option<u8>,
         count: u8,
     ) -> u8 {
-        let per_unit_cnt = effect.per_unit_count_any().unwrap_or(1);
-        if effect
-            .per_unit_source_any()
+        let per_unit_cnt = effect.filter().per_unit_count.unwrap_or(1);
+        if effect.filter().per_unit_source.as_deref()
             .is_some_and(|s| s.contains("previous_moved"))
         {
             return (self.selection.moved_cards.len().u8_count() / per_unit_cnt) * count.max(1);
@@ -47,8 +46,7 @@ impl AbilityResolver {
         let Some(player) = gs.try_resolve_target_player(target) else {
             return 0;
         };
-        let location = effect
-            .location_any()
+        let location = effect.filter().location.as_deref()
             .unwrap_or(ZoneId::Stage.to_str());
         let cards: Vec<i16> = util::zone_cards(player, location).to_vec();
         let mut per_unit_filter = util::CardFilter::from_effect(effect);
@@ -77,12 +75,12 @@ impl AbilityResolver {
             location,
             cards.len(),
             matching.len(),
-            effect.distinct_any(),
+            effect.filter().distinct.as_deref().copied(),
             source_names,
             gs.activating_card
         );
         let matched_count = if matches!(
-            effect.distinct_any(),
+            effect.filter().distinct.as_deref().copied(),
             Some(crate::card::DistinctType::CardName)
         ) {
             // Joint-aware distinct-name count (Q278/Q279): ordinary cards dedupe by
@@ -90,7 +88,7 @@ impl AbilityResolver {
             // not already present as a single-name card.
             util::count_distinct_member_name_units(&matching, &gs.card_database).u8_count()
         } else {
-            util::apply_distinct_filter(&matching, effect.distinct_any(), &gs.card_database)
+            util::apply_distinct_filter(&matching, effect.filter().distinct.as_deref().copied(), &gs.card_database)
                 .len()
                 .u8_count()
         };
@@ -105,11 +103,11 @@ impl AbilityResolver {
     /// clamping it to zero would let every member qualify, so that case is
     /// reported for the caller to require "< 0", which nothing meets.
     fn resolve_blade_limit(gs: &GameState, effect: &AbilityEffect) -> (Option<u8>, bool) {
-        if effect.blade_limit_from_cost_member_any().unwrap_or(false) {
+        if effect.filter().blade_limit_from_cost_member.unwrap_or(false) {
             // Q266: dynamic limit = (original blade of the member paid as the
             // wait cost) − offset. 「元々持つブレードの数が…より2つ以上少ない」
             // → limit = costed_blade − 2.
-            let base = effect.blade_limit_offset_any().unwrap_or(0) as i32;
+            let base = effect.filter().blade_limit_offset.unwrap_or(0) as i32;
             let cost_member_blade = gs
                 .last_cost_wait_member()
                 .and_then(|cid| gs.card_database.get_card(cid).map(|c| c.blade))
@@ -121,11 +119,11 @@ impl AbilityResolver {
                 (Some(signed.u8_count()), false)
             };
         }
-        if effect.blade_limit_from_activating_member_any().unwrap_or(false) {
+        if effect.filter().blade_limit_from_activating_member.unwrap_or(false) {
             // 「このメンバーより少ない数のブレードを持つ」 (PL!S-pb2-011-P＋):
             // limit = (activating member's printed blade) - offset, strict
             // fewer via the caller's <= operator.
-            let base = effect.blade_limit_offset_any().unwrap_or(0) as i32;
+            let base = effect.filter().blade_limit_offset.unwrap_or(0) as i32;
             let act_blade = gs
                 .activating_card
                 .and_then(|cid| gs.card_database.get_card(cid))
@@ -144,9 +142,9 @@ impl AbilityResolver {
                 (Some(signed.u8_count()), false)
             };
         }
-        if effect.blade_limit_from_energy_under_any().unwrap_or(false) {
+        if effect.filter().blade_limit_from_energy_under.unwrap_or(false) {
             // C5: dynamic limit = (energy cards under the activating member) + offset.
-            let base = effect.blade_limit_offset_any().unwrap_or(0) as i32;
+            let base = effect.filter().blade_limit_offset.unwrap_or(0) as i32;
             // Fail-closed: an unresolvable "self" reports the unreachable
             // limit (<0 matches nothing), aborting candidate collection
             // rather than deriving a limit from a 0 under-count.
@@ -163,7 +161,7 @@ impl AbilityResolver {
             });
             return (Some(crate::constants::saturate_u8(under_count + base)), false);
         }
-        (effect.blade_limit_any(), false)
+        (effect.filter().blade_limit, false)
     }
 
     /// Any stage member of `target_player_id` that satisfies the orientation
@@ -269,7 +267,7 @@ impl AbilityResolver {
                 let matches_state = if state_change == "active" {
                     let ori = gs.mods.get_orientation_modifier(*card_id);
                     ori.is_some_and(|o| o == "wait")
-                } else if effect.state_any() == Some("active") {
+                } else if effect.filter().state .as_ref() .map(|s| s.as_str()) == Some("active") {
                     // e.g. "アクティブ状態のメンバーをウェイトにする"
                     // Only members currently in active state (no wait modifier).
                     let ori = gs.mods.get_orientation_modifier(*card_id);
@@ -335,7 +333,7 @@ impl AbilityResolver {
         // waitable member. This is the inverse of Q274 (opponent freely picking a
         // victim): there `action_by` is self and the member stays selectable, with
         // the wait suppressed only at application time below.
-        if state_change == "wait" && matches!(effect.action_by_any(), Some("opponent")) {
+        if state_change == "wait" && matches!(effect.filter().action_by .as_ref() .map(|s| -> &str { s }), Some("opponent")) {
             let controller = gs.ability_master_id();
             candidates.retain(|(_, cid)| !gs.is_wait_immune(*cid, controller));
         }
@@ -406,7 +404,7 @@ impl AbilityResolver {
 
         // Immediate (non-prompted) self-half application of a
         // both-activation spends the combined budget.
-        if effect.action_by_any() == Some("self")
+        if effect.filter().action_by .as_ref() .map(|s| -> &str { s }) == Some("self")
             && state_change == "active"
             && card_type_filter == Some("member_card")
             && !actual_targets.is_empty()
@@ -485,9 +483,9 @@ impl AbilityResolver {
         // below without conflict. They used to be five `to_string()`
         // allocations per change_state execution (two of them from `'static`
         // literals), and none of them is ever stored past this frame.
-        let state_change = effect.state_change_any().unwrap_or("");
+        let state_change = effect.filter().state_change.as_ref().map(|s| s.as_str()).unwrap_or("");
         let target = effect.target_name();
-        let card_type = effect.card_type_any().map(|ct| ct.as_card_str());
+        let card_type = effect.filter().card_type.as_ref().map(|ct| ct.as_card_str());
         let card_type_filter = card_type;
         // Combined-pool both-activation budget (idx298): once the
         // self half of a both-targets activation has applied its one
@@ -502,33 +500,33 @@ impl AbilityResolver {
             );
             return Ok(());
         }
-        let cost_limit = if effect.cost_from_revealed_any().unwrap_or(false) {
+        let cost_limit = if effect.filter().cost_from_revealed.unwrap_or(false) {
             gs.revealed_cards
                 .first()
                 .and_then(|&cid| gs.card_database.get_card(cid))
                 .and_then(|c| c.cost)
         } else {
-            effect.cost_limit_any()
+            effect.filter().cost_limit
         };
         // Per-unit count derivation (1x per N matching cards).
         let mut count: u8 = effect.count_or(0);
         let mut group_name = effect.group_name();
-        if effect.per_unit_any().unwrap_or(false) {
+        if effect.filter().per_unit.unwrap_or(false) {
             count = self.per_unit_state_count(gs, effect, &target, cost_limit, count);
             group_name = None;
         }
-        if effect.per_unit_any().unwrap_or(false) && count == 0 {
+        if effect.filter().per_unit.unwrap_or(false) && count == 0 {
             return Ok(());
         }
         let max = effect.max.unwrap_or(false);
         let optional = effect.optional.unwrap_or(false);
-        let self_cost = effect.self_cost_any().unwrap_or(false);
-        let source = effect.source_any();
+        let self_cost = effect.filter().self_cost.unwrap_or(false);
+        let source = effect.source.map(|z| z.as_str());
         let destination = effect.destination.map(|z| z.as_str());
-        let cost_limit_operator = effect.cost_limit_operator_any();
-        let characters = effect.characters_any();
+        let cost_limit_operator = effect.filter().cost_limit_operator;
+        let characters = effect.filter().characters.as_deref();
         let (blade_limit, blade_limit_unreachable) = Self::resolve_blade_limit(gs, effect);
-        let blade_limit_operator_binding = effect.blade_limit_operator_any();
+        let blade_limit_operator_binding = effect.filter().blade_limit_operator;
         let mut blade_limit_operator = blade_limit_operator_binding.as_deref();
         if blade_limit_unreachable {
             blade_limit_operator = Some("<");
@@ -630,7 +628,7 @@ impl AbilityResolver {
                 false
             };
 
-            let exclude_self_id = if effect.exclude_self_any().unwrap_or(false) {
+            let exclude_self_id = if effect.filter().exclude_self.unwrap_or(false) {
                 gs.activating_card
             } else {
                 None
@@ -659,8 +657,8 @@ impl AbilityResolver {
                 // ウェイトにする」. Without this the clause degrades to "any member"
                 // and the selection offers over-budget members too.
                 .original_heart_total(
-                    effect.heart_total_limit_any(),
-                    effect.heart_total_operator_any().or(Some("<=")),
+                    effect.filter().heart_total_limit,
+                    effect.filter().heart_total_operator.as_deref().or(Some("<=")),
                 );
             // End the &mut player borrow before the immutable-gs helper call
             // (the inline block's `let _ = player;` did the same job).
@@ -688,12 +686,11 @@ impl AbilityResolver {
             // the outcome) and never applied here (centre members were waited
             // from either side). Only the pair shape is filtered: a lone
             // `position` also serves self-area clauses elsewhere.
-            if effect.position_compare_any().is_some() {
-                let allowed: Vec<usize> = effect
-                    .position_any()
+            if effect.filter().position_compare.as_deref().is_some() {
+                let allowed: Vec<usize> = effect.filter().position.as_deref()
                     .and_then(|p| p.get_position())
                     .into_iter()
-                    .chain(effect.position_compare_any())
+                    .chain(effect.filter().position_compare.as_deref())
                     .filter_map(|p| {
                         crate::ability::util::stage_position_index(p)
                     })
@@ -710,7 +707,7 @@ impl AbilityResolver {
                 // Energy state change (parser emits card_type="energy_card"
                 // when エネルギー is the object; mixed either/or steps are
                 // split into choice options upstream).
-                let declares_energy = effect.card_type_any() == Some(&crate::card::CardType::Energy);
+                let declares_energy = effect.filter().card_type.as_ref() == Some(&crate::card::CardType::Energy);
                 if declares_energy {
                     if let Err(e) = self.execute_energy_state_change(
                         gs,
@@ -762,7 +759,7 @@ impl AbilityResolver {
                 // finalize path can mark the combined budget spent when
                 // the player actually picks (a skip leaves it free for
                 // the opponent half).
-                if effect.action_by_any() == Some("self")
+                if effect.filter().action_by .as_ref() .map(|s| -> &str { s }) == Some("self")
                     && state_change == "active"
                     && card_type_filter.as_deref() == Some("member_card")
                 {

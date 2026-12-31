@@ -18,7 +18,7 @@ pub(crate) fn gate_sequential_consequence(
         || (action.action == ActionType::MoveCards
             && action.destination == Some(ZoneId::Hand)
             && action.is_self_target()
-            && action.source_any().is_some_and(|s| {
+            && action.source.map(|z| z.as_str()).is_some_and(|s| {
                 s == "discard" || s == "waitroom"
             }));
     if is_gated_consequence && resolver.carried.last_move_moved_any == Some(false) {

@@ -2736,7 +2736,7 @@ impl GenCtx<'_> {
                     ability
                         .effect
                         .as_ref()
-                        .and_then(|e| e.activation_position_any()),
+                        .and_then(|e| e.filter().activation_position.as_deref()),
                     card_position,
                 ) {
                     return;
@@ -2781,17 +2781,17 @@ impl GenCtx<'_> {
                 // the payable check above; legal_action_parity pins).
                 if let Some(eff) = ability.effect.as_deref() {
                     if eff.action == crate::ability::enums::ActionType::MoveCards
-                        && eff.destination_any() == Some("empty_area")
-                        && matches!(eff.source_any(), Some("discard") | Some("waitroom"))
+                        && eff.destination.map(|z| z.as_str()) == Some("empty_area")
+                        && matches!(eff.source.map(|z| z.as_str()), Some("discard") | Some("waitroom"))
                     {
                         let has_empty_area = active_player
                             .stage
                             .stage
                             .iter()
                             .any(|&s| s == crate::constants::EMPTY_SLOT);
-                        let wanted_type = eff.card_type_any();
-                        let cost_limit = eff.cost_limit_any();
-                        let cost_op = eff.cost_limit_operator_any();
+                        let wanted_type = eff.filter().card_type.as_ref();
+                        let cost_limit = eff.filter().cost_limit;
+                        let cost_op = eff.filter().cost_limit_operator;
                         let has_eligible = active_player.waitroom.cards.iter().any(|&cid| {
                             let Some(c) = game_state.card_database.get_card(cid) else {
                                 return false;
@@ -2827,13 +2827,12 @@ impl GenCtx<'_> {
                     // (target_member="select") read their groups as a
                     // SOURCE filter instead and are not gated here.
                     if eff.action == crate::ability::enums::ActionType::PositionChange
-                        && eff.exclude_self_any().unwrap_or(false)
-                        && eff.target_member_any().is_none()
-                        && eff
-                            .group_names_any()
+                        && eff.filter().exclude_self.unwrap_or(false)
+                        && eff.filter().target_member.as_deref().is_none()
+                        && eff.filter().group_names.as_deref()
                             .is_some_and(|gs| !gs.is_empty())
                     {
-                        let groups = eff.group_names_any().expect("checked non-empty");
+                        let groups = eff.filter().group_names.as_deref().expect("checked non-empty");
                         let own_slot = card_position as usize;
                         let has_destination = active_player
                             .stage
@@ -2874,8 +2873,8 @@ impl GenCtx<'_> {
                         };
                     if let Some(p) = activate_primary {
                         if p.action == crate::ability::enums::ActionType::ChangeState
-                            && p.state_change_any() == Some("active")
-                            && p.card_type_any()
+                            && p.filter().state_change.as_ref().map(|s| s.as_str()) == Some("active")
+                            && p.filter().card_type.as_ref()
                                 .is_some_and(|ct| ct.as_card_str() == "member_card")
                         {
                             let has_waited = |player: &crate::player::Player| {
@@ -2885,7 +2884,7 @@ impl GenCtx<'_> {
                                             == Some("wait")
                                 })
                             };
-                            let target = p.target_any().unwrap_or("self");
+                            let target = p.target.as_deref().unwrap_or("self");
                             // Fail-closed gate: an unresolvable opponent
                             // reads as not-met for the opponent side
                             // (`is_some_and` → false), so an opponent-only

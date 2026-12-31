@@ -430,12 +430,12 @@ fn live_start_required_hearts_gain_parses_as_all_heart_resource() {
         "Action should be gain_resource"
     );
     assert_eq!(
-        effect.resource_any(),
+        effect.filter().resource.as_deref(),
         Some("heart"),
         "Resource should be heart"
     );
     assert_eq!(
-        effect.heart_type_any(),
+        effect.filter().heart_type.as_deref(),
         Some("all"),
         "heart_type should be all"
     );

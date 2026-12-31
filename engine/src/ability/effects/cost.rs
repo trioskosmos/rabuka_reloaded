@@ -29,10 +29,10 @@ fn apply_group_character_filter(
     gs: &GameState,
     effect: &AbilityEffect,
 ) {
-    if effect.group_names_any().is_some()
-        || effect.exclude_group_names_any().is_some()
-        || effect.characters_any().is_some()
-        || effect.exclude_characters_any().is_some()
+    if effect.filter().group_names.as_deref().is_some()
+        || effect.filter().exclude_group_names.as_deref().is_some()
+        || effect.filter().characters.as_deref().is_some()
+        || effect.filter().exclude_characters.as_deref().is_some()
     {
         let filter = effect.filter_subset();
         *card_ids = util::matching_ids_filtered(
@@ -51,9 +51,9 @@ fn apply_group_character_filter(
 impl AbilityResolver {
 
     pub(crate) fn execute_set_cost(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
-        let value: u8 = effect.value_any().unwrap_or(0);
+        let value: u8 = effect.filter().value.unwrap_or(0);
         let target = effect.target_name();
-        let ct_binding = effect.card_type_any();
+        let ct_binding = effect.filter().card_type.as_ref();
         let card_type = ct_binding;
         let Some(player) = gs.try_resolve_target_player_mut(target) else {
             return;
@@ -96,19 +96,19 @@ impl AbilityResolver {
     pub(crate) fn execute_modify_cost(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
         let operation = effect.operation_typed_or(crate::card::Operation::Add);
         let target = effect.target_name();
-        let ct_binding = effect.card_type_any();
+        let ct_binding = effect.filter().card_type.as_ref();
         let card_type = ct_binding;
-        let dur_binding = effect.duration_any();
+        let dur_binding = effect.filter().duration.as_deref();
         let duration = dur_binding;
         // Compute the final value: base value scaled by per-unit count.
-        let mut value: u8 = effect.value_any().unwrap_or(0);
-        if effect.per_unit_any().unwrap_or(false) {
-            let put_binding = effect.per_unit_type_any();
-            let loc_binding2 = effect.location_any();
+        let mut value: u8 = effect.filter().value.unwrap_or(0);
+        if effect.filter().per_unit.unwrap_or(false) {
+            let put_binding = effect.filter().per_unit_type.as_deref();
+            let loc_binding2 = effect.filter().location.as_deref();
             // No zone named: the clause counts under-member cards when it names
             // members and hand cards otherwise (the parser's old 「枚」 split).
             let per_unit_type_str = put_binding.or(loc_binding2).unwrap_or_else(|| {
-                if effect.card_type_any() == Some(&crate::card::CardType::Member) {
+                if effect.filter().card_type.as_ref() == Some(&crate::card::CardType::Member) {
                     "under_member"
                 } else {
                     "card"
@@ -128,16 +128,16 @@ impl AbilityResolver {
                 &gs.card_database,
                 &per_unit_filter,
                 &[],
-                effect.state_any(),
+                effect.filter().state .as_ref() .map(|s| s.as_str()),
                 &gs.mods.orientation_modifiers,
                 gs.activating_card,
             );
-            let per_unit_count = effect.per_unit_count_any().unwrap_or(1).max(1);
+            let per_unit_count = effect.filter().per_unit_count.unwrap_or(1).max(1);
             let mut units = matching_count / per_unit_count;
             // Apply max_repeats cap (aliased as repeat_limit).
             // The text side-constraint "N枚までしか数えない" is parsed as
             // max_repeats on the effect.
-            if let Some(cap) = effect.repeat_limit_any() {
+            if let Some(cap) = effect.filter().repeat_limit {
                 units = units.min(cap);
             }
             value *= units;
@@ -154,9 +154,9 @@ impl AbilityResolver {
         let Some(player) = gs.try_resolve_target_player_mut(target) else {
             return;
         };
-        let is_hand_cost = effect.source_any() == Some("hand")
-            || effect.location_any() == Some("hand")
-            || effect.location_any() == Some("deck") && effect.source_any() == Some("hand");
+        let is_hand_cost = effect.source.map(|z| z.as_str()) == Some("hand")
+            || effect.filter().location.as_deref() == Some("hand")
+            || effect.filter().location.as_deref() == Some("deck") && effect.source.map(|z| z.as_str()) == Some("hand");
         let mut card_ids: SmallVec<[i16; 8]> = if is_hand_cost {
             // "手札にあるこのカードのコストは..." — a cost modifier on cards in
             // HAND (play cost), not on stage members. Collect from hand.
@@ -201,7 +201,7 @@ impl AbilityResolver {
         // below, not by this activating-card restriction.
         let is_set_from_reference = operation == crate::card::Operation::SetFromReference;
         if effect.is_self_target()
-            || (effect.target_any() == Some("self") && is_set_from_reference)
+            || (effect.target.as_deref() == Some("self") && is_set_from_reference)
         {
             if let Some(cid) = gs.activating_card {
                 log::debug!(
@@ -219,11 +219,11 @@ impl AbilityResolver {
         // add/subtract on your own stage member with a group/character filter,
         // neither self_target nor per_unit — gated on a populated selection so
         // a bare `add` with a lingering selection is left alone.
-        if effect.target_any() == Some("self")
+        if effect.target.as_deref() == Some("self")
             && !effect.is_self_target()
             && !is_set_from_reference
-            && !effect.per_unit_any().unwrap_or(false)
-            && (effect.group_names_any().is_some() || effect.characters_any().is_some())
+            && !effect.filter().per_unit.unwrap_or(false)
+            && (effect.filter().group_names.as_deref().is_some() || effect.filter().characters.as_deref().is_some())
             && !self.selection.cards.is_empty()
         {
             log::debug!(
@@ -235,10 +235,10 @@ impl AbilityResolver {
         }
         log::debug!(
             "[MOD_COST_ENTRY] op={:?} offset={:?} reference={:?} value={:?} ids={:?}",
-            effect.operation_any(),
-            effect.cost_offset_any(),
-            effect.cost_reference_any(),
-            effect.value_any(),
+            effect.filter().operation .map(|op| op.as_str()),
+            effect.filter().cost_offset,
+            effect.filter().cost_reference.as_deref(),
+            effect.filter().value,
             card_ids
         );
         // 「このメンバーのコストは、選んだメンバーが元々持つコストよりN低い/高い
@@ -271,7 +271,7 @@ impl AbilityResolver {
                     log::debug!("[MOD_COST_REF] ref card {} has no printed cost", ref_id);
                     0
                 }) as i32;
-            let offset = effect.cost_offset_any().unwrap_or(0) as i32;
+            let offset = effect.filter().cost_offset.unwrap_or(0) as i32;
             let resolved = crate::constants::saturate_u8(ref_cost.saturating_add(offset)) as i32;
             log::debug!(
                 "[MOD_COST_REF] ref={} ref_cost={} offset={} resolved={}",
@@ -439,9 +439,9 @@ impl AbilityResolver {
 
     pub(crate) fn execute_activation_cost(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
         let operation = effect.operation_or("increase");
-        let value: u8 = effect.value_any().unwrap_or(0);
+        let value: u8 = effect.filter().value.unwrap_or(0);
         let target = effect.target_name();
-        let duration_binding = effect.duration_any();
+        let duration_binding = effect.filter().duration.as_deref();
         let duration = duration_binding;
         let pp = self.player_prefix(gs);
         let act_name = gs
@@ -484,7 +484,7 @@ impl AbilityResolver {
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) -> Result<(), String> {
-        let value: u8 = effect.value_any().unwrap_or(0);
+        let value: u8 = effect.filter().value.unwrap_or(0);
         let card_id = self.session.activating_card_id.or(gs.activating_card);
         if let Some(card_id) = card_id {
             gs.mods.set_cost_modifier(card_id, i16::from(value));

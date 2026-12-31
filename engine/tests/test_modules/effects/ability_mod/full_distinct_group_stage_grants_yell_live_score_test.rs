@@ -528,7 +528,7 @@ fn evaluate_delayed_mari(game: &mut TestGame, card_id: i16) -> bool {
         return false;
     }
     let effect_to_apply = if alt_met {
-        gained.alternative_effect_any()
+        gained.filter().alternative_effect.as_deref()
     } else {
         gained.compound_branch().and_then(|c| c.primary_effect.as_deref())
     };

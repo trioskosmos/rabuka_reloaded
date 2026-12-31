@@ -583,14 +583,14 @@ fn all_three_cards_parse_to_identical_sequential() {
             ActionType::DrawCard,
             "{card_no}: step 1 draw"
         );
-        assert_eq!(actions[0].count_any(), Some(1), "{card_no}: draw 1");
+        assert_eq!(actions[0].count, Some(1), "{card_no}: draw 1");
         assert_eq!(
-            actions[0].source_any(),
+            actions[0].source.map(|z| z.as_str()),
             Some("deck"),
             "{card_no}: from deck"
         );
         assert_eq!(
-            actions[0].destination_any(),
+            actions[0].destination.map(|z| z.as_str()),
             Some("hand"),
             "{card_no}: to hand"
         );
@@ -601,14 +601,14 @@ fn all_three_cards_parse_to_identical_sequential() {
             ActionType::MoveCards,
             "{card_no}: step 2 move_cards"
         );
-        assert_eq!(actions[1].count_any(), Some(1), "{card_no}: move 1");
+        assert_eq!(actions[1].count, Some(1), "{card_no}: move 1");
         assert_eq!(
-            actions[1].source_any(),
+            actions[1].source.map(|z| z.as_str()),
             Some("hand"),
             "{card_no}: from hand"
         );
         assert_eq!(
-            actions[1].destination_any(),
+            actions[1].destination.map(|z| z.as_str()),
             Some("deck_bottom"),
             "{card_no}: to deck bottom"
         );

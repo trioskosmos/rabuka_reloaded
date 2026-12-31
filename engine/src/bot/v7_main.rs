@@ -909,8 +909,8 @@ fn is_deck_reorder_prompt(gs: &GameState) -> bool {
     gs.ability_queue.current_entry().is_some_and(|e| {
         e.ability.effect.as_deref().is_some_and(|eff| {
             eff.select_action().is_some_and(|sa| {
-                sa.destination_any() == Some("deck_top")
-                    && sa.placement_order_any() == Some(crate::card::PlacementOrder::AnyOrder)
+                sa.destination.map(|z| z.as_str()) == Some("deck_top")
+                    && sa.filter().placement_order == Some(crate::card::PlacementOrder::AnyOrder)
             })
         })
     })

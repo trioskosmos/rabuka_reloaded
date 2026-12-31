@@ -124,10 +124,10 @@ pub struct ConditionEffectContext<'a> {
 impl<'a> ConditionEffectContext<'a> {
     pub fn from_effect(effect: &'a crate::card::AbilityEffect) -> Self {
         Self {
-            position: effect.position_any(),
-            activation_position: effect.activation_position_any(),
-            group_names: effect.group_names_any().map(|v| v.as_slice()),
-            position_compare: effect.position_compare_any().is_some(),
+            position: effect.filter().position.as_deref(),
+            activation_position: effect.filter().activation_position.as_deref(),
+            group_names: effect.filter().group_names.as_deref().map(|v| v.as_slice()),
+            position_compare: effect.filter().position_compare.is_some(),
         }
     }
 }
@@ -784,10 +784,7 @@ impl<'a> ConditionContext<'a> {
         }
 
         let mut dbg = AbDebug::new();
-        // Snapshot buffer before compound/or so children can be collected
-        #[cfg(not(feature = "no_std"))]
-        let before = crate::ability::log::buffer_len();
-        // Handle compound/or first — they push their own verdicts with children
+        // Handle compound/or first — they push their own verdicts
         //
         // This deliberately returns before the negation post-processing below, so a
         // top-level `negation` on a compound is NOT applied. That is safe because no card
@@ -922,16 +919,10 @@ impl<'a> ConditionContext<'a> {
             result
         };
         // Push ONE verdict per condition with actual game state value.
-        // Skip if the sub-type-specific evaluator already pushed a verdict
-        // (e.g. comparison_condition, card_count_condition).
         #[cfg(not(feature = "no_std"))]
-        {
-            if crate::ability::log::debug_enabled()
-                && crate::ability::log::buffer_len() <= before
-            {
-                let actual = self.describe_condition_actual(condition);
-                push_cond_verdict(condition, &actual, final_result, vec![]);
-            }
+        if crate::ability::log::debug_enabled() {
+            let actual = self.describe_condition_actual(condition);
+            push_cond_verdict(condition, &actual, final_result);
         }
         if ABILITY_DEBUG.load(Ordering::Relaxed) {
             let thresh = if matches!(condition, Condition::Comparison { .. }) {

@@ -2435,14 +2435,14 @@ impl super::TurnEngine {
             let effect = ab.effect.as_ref()?;
             if effect.action != ActionType::ModifyCost
                 || effect.operation_typed() != Some(crate::card::Operation::Subtract)
-                || effect.play_time_cost_any() != Some("reduction")
+                || effect.filter().play_time_cost.as_deref() != Some("reduction")
             {
                 return None;
             }
             // 「コストは2減る」 — the AMOUNT is `value`, not `count` (which is
             // the number of members to wait on the pb2-012 shape).
-            let amount = effect.value_any().map(|v| v.cast_signed())?;
-            match effect.play_time_payment_any()? {
+            let amount = effect.filter().value.map(|v| v.cast_signed())?;
+            match effect.filter().play_time_payment.as_deref()? {
                 "shuffle_waitroom" => Some(PlayTimeReduction::ShuffleWaitroom { amount }),
                 "wait_stage" => {
                     let cond = effect.condition.as_ref()?;
@@ -2562,14 +2562,14 @@ impl super::TurnEngine {
             }
             let effect = ab.effect.as_ref()?;
             if effect.action != ActionType::ModifyCost
-                || effect.play_time_cost_any() != Some("alternate_cost")
+                || effect.filter().play_time_cost.as_deref() != Some("alternate_cost")
             {
                 continue;
             }
-            let Some(value) = effect.value_any().map(i16::from) else {
+            let Some(value) = effect.filter().value.map(i16::from) else {
                 continue;
             };
-            if let Some(chars) = effect.characters_any() {
+            if let Some(chars) = effect.filter().characters.as_deref() {
                 if !chars.is_empty() {
                     return Some((chars.to_vec(), value));
                 }

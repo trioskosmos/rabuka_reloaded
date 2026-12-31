@@ -559,7 +559,7 @@ impl GameState {
         // a batch hand-discard is one event for 瑠璃乃's watcher), so the
         // batch-pattern exceptions below still apply to those even when
         // they carry `each_time`.
-        let is_each_time = effect.trigger_type_any() == Some("each_time");
+        let is_each_time = effect.filter().trigger_type.as_deref() == Some("each_time");
         let per_card_each_time = is_each_time
             && condition.get_source().is_some()
             && condition.get_source() != Some("preceding_moved");
@@ -1198,11 +1198,11 @@ pub fn trigger_auto_ability_by_index(
                         Some(e) => e,
                         None => continue,
                     };
-                    if effect.trigger_type_any() != Some("each_time") {
+                    if effect.filter().trigger_type.as_deref() != Some("each_time") {
                         continue;
                     }
                     // Parser-stamped watched trigger label; no condition-text scan.
-                    if effect.watched_trigger_any() != Some(trigger_substring) {
+                    if effect.filter().watched_trigger.as_deref() != Some(trigger_substring) {
                         continue;
                     }
                     // The triggering member must satisfy the watcher's GROUP

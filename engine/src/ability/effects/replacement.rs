@@ -93,7 +93,7 @@ impl AbilityResolver {
                 idx,
                 effects_to_execute
                     .iter()
-                    .map(|effect| effect.count_any())
+                    .map(|effect| effect.count)
                     .collect::<Vec<_>>()
             );
             mandatory_effects.push(effects_to_execute);
@@ -112,8 +112,8 @@ impl AbilityResolver {
     pub(crate) fn register_replacement_effect(&mut self, gs: &mut GameState, effect: &AbilityEffect) -> bool {
         if let Some(effect_type) = effect.effect_type() {
             if effect_type == "replacement" {
-                let original_event = effect.replaces_event_any();
-                let is_choice_based = effect.choice_based_any().unwrap_or(false);
+                let original_event = effect.filter().replaces_event.as_deref();
+                let is_choice_based = effect.filter().choice_based.unwrap_or(false);
                 let card_id = gs.activating_card.unwrap_or(-1);
                 let player_id =
                     if gs.current_turn_phase == crate::game_state::TurnPhase::FirstAttackerNormal {

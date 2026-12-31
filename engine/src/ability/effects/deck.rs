@@ -170,9 +170,9 @@ impl AbilityResolver {
             );
             return Ok(());
         }
-        let draw_count = if let Some(dc) = effect.dynamic_count_any() {
+        let draw_count = if let Some(dc) = effect.filter().dynamic_count.as_deref() {
             self.resolve_dynamic_count(gs, dc)
-        } else if effect.count_any() == Some(0) {
+        } else if effect.count == Some(0) {
             log::debug!("[DRAW_ZERO] moved_cards={:?}", self.selection.moved_cards);
             log::debug!(
                 "[DRAW_ZERO] gs.recently_moved_cards={:?}",
@@ -208,10 +208,10 @@ impl AbilityResolver {
             effect.target_name(),
             effect.source_or(ZoneId::Deck.to_str()),
             effect.destination.map(|z| z.as_str()).unwrap_or(ZoneId::Hand.to_str()),
-            effect.card_type_any().map(|ct| ct.as_card_str()),
-            effect.per_unit_any().unwrap_or(false),
-            effect.per_unit_count_any().unwrap_or(1),
-            effect.per_unit_type_any(),
+            effect.filter().card_type.as_ref().map(|ct| ct.as_card_str()),
+            effect.filter().per_unit.unwrap_or(false),
+            effect.filter().per_unit_count.unwrap_or(1),
+            effect.filter().per_unit_type.as_deref(),
         )
     }
 
@@ -230,8 +230,8 @@ pub fn execute_draw(
         per_unit_type: Option<&str>,
     ) -> Result<(), String> {
         let card_db = self.card_db();
-        let is_any_number = effect.any_number_any().unwrap_or(false);
-        let is_distinct = effect.distinct_any();
+        let is_any_number = effect.filter().any_number.unwrap_or(false);
+        let is_distinct = effect.filter().distinct.as_deref().copied();
         let is_self_target = effect.is_self_target();
 
         if target == "both" {
@@ -549,7 +549,7 @@ pub fn execute_draw(
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) -> Result<(), String> {
-        let target_count: u8 = effect.target_count_any().unwrap_or(0);
+        let target_count: u8 = effect.filter().target_count.unwrap_or(0);
         let target = effect.target_name();
         let destination = effect.destination.map(|z| z.as_str()).unwrap_or(ZoneId::Hand.to_str());
         let Some(player) = gs.try_resolve_target_player_mut(target) else {

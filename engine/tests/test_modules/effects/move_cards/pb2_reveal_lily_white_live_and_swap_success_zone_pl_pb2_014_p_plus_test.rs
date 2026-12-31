@@ -86,12 +86,12 @@ fn the_effect_places_the_revealed_card_into_the_success_zone() {
         "これにより公開したカードを自分の成功ライブカード置き場に置く — a move"
     );
     assert_eq!(
-        place.source_any().as_deref(),
+        place.source.map(|z| z.as_str()).as_deref(),
         Some("selected_cards"),
         "これにより公開したカード — the card the COST revealed"
     );
     assert_eq!(
-        place.destination_any().as_deref(),
+        place.destination.map(|z| z.as_str()).as_deref(),
         Some("success_live_zone"),
         "自分の成功ライブカード置き場に置く"
     );
@@ -141,11 +141,11 @@ fn the_take_from_the_success_zone_is_the_first_leg_and_the_placement_the_second(
     let take = legs[0].as_ref();
     assert_eq!(take.action, rabuka_engine::ability::enums::ActionType::MoveCards);
     assert_eq!(
-        take.source_any().as_deref(),
+        take.source.map(|z| z.as_str()).as_deref(),
         Some("success_live_zone"),
         "(1) 自分の成功ライブカード置き場にあるカードを1枚手札に加える — FROM the success zone"
     );
-    assert_eq!(take.destination_any().as_deref(), Some("hand"), "…を手札に加える");
+    assert_eq!(take.destination.map(|z| z.as_str()).as_deref(), Some("hand"), "…を手札に加える");
     assert_eq!(
         take.condition, None,
         "(1) is unconditional: the printed optionality is the COST's reveal, not this leg"
@@ -154,12 +154,12 @@ fn the_take_from_the_success_zone_is_the_first_leg_and_the_placement_the_second(
     let place = legs[1].as_ref();
     assert_eq!(place.action, rabuka_engine::ability::enums::ActionType::MoveCards);
     assert_eq!(
-        place.source_any().as_deref(),
+        place.source.map(|z| z.as_str()).as_deref(),
         Some("selected_cards"),
         "(2) これにより公開したカード — the card the COST revealed"
     );
     assert_eq!(
-        place.destination_any().as_deref(),
+        place.destination.map(|z| z.as_str()).as_deref(),
         Some("success_live_zone"),
         "自分の成功ライブカード置き場に置く"
     );

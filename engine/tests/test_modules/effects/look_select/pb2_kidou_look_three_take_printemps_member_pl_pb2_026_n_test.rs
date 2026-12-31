@@ -290,7 +290,7 @@ fn the_look_filters_on_printemps_members_only() {
         rabuka_engine::ability::enums::ActionType::LookAndSelect,
         "3枚見る…『Printemps』のメンバーカードを1枚"
     );
-    let groups: Vec<String> = eff.group_names_any().cloned().unwrap_or_default();
+    let groups: Vec<String> = eff.filter().group_names.as_deref().cloned().unwrap_or_default();
     assert_eq!(
         groups,
         vec!["Printemps".to_string()],

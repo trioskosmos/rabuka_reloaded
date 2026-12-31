@@ -900,14 +900,14 @@ impl super::resolver::AbilityResolver {
         let res = self
             .owner.executing
             .as_ref()
-            .and_then(|e| e.resource_on_select_any().cloned());
+            .and_then(|e| e.filter().resource_on_select.as_deref().cloned());
         if let Some(ref res) = res {
             self.execute_effect(gs, res)?;
         }
         if self
             .owner.executing
             .as_ref()
-            .is_some_and(|e| e.discard_remaining_any().unwrap_or(false))
+            .is_some_and(|e| e.filter().discard_remaining.unwrap_or(false))
         {
             let remaining: Vec<i16> = gs
                 .revealed_cards
@@ -1031,17 +1031,17 @@ gs.set_recently_moved_batch(valid_ids.into(), Some(ZoneId::SuccessLiveZone.to_st
                         util::card_matches_type(
                             &card_db,
                             cid,
-                            cost.card_type_any().map(|ct| ct.as_card_str()),
+                            cost.filter().card_type.as_ref().map(|ct| ct.as_card_str()),
                         ) && util::card_matches_characters(
                             &card_db,
                             cid,
-                            cost.characters_any().map(|v| &**v),
-                        ) && match cost.group_names_any().as_ref() {
+                            cost.filter().characters.as_deref().map(|v| &**v),
+                        ) && match cost.filter().group_names.as_deref().as_ref() {
                             Some(groups) => groups.iter().any(|g| {
                                 util::card_matches_group_str(&card_db, cid, Some(g.as_str()))
                             }),
                             None => true,
-                        } && util::card_matches_cost_limit(&card_db, cid, cost.cost_limit_any());
+                        } && util::card_matches_cost_limit(&card_db, cid, cost.filter().cost_limit);
                     if passes {
                         Some(cid)
                     } else {
@@ -1176,7 +1176,7 @@ gs.set_recently_moved_batch(valid_ids.into(), Some(ZoneId::SuccessLiveZone.to_st
 
         if select_action_entry
             .as_ref()
-            .and_then(|sa| sa.reveal_any())
+            .and_then(|sa| sa.filter().reveal)
             .unwrap_or(false)
         {
             self.reveal_selected_looked_at(gs, &valid);
@@ -1192,7 +1192,7 @@ gs.set_recently_moved_batch(valid_ids.into(), Some(ZoneId::SuccessLiveZone.to_st
 
             if !valid.is_empty() {
                 let sa = select_action_entry.as_ref();
-                let any_number = sa.and_then(|s| s.any_number_any()).unwrap_or(false);
+                let any_number = sa.and_then(|s| s.filter().any_number).unwrap_or(false);
                 let is_max = sa.and_then(|s| s.max).unwrap_or(false);
                 let is_optional = sa.and_then(|s| s.optional).unwrap_or(false);
                 let json_count = sa.and_then(|s| s.count).unwrap_or(1).usize_count();
@@ -1293,11 +1293,11 @@ gs.set_recently_moved_batch(valid_ids.into(), Some(ZoneId::SuccessLiveZone.to_st
                             )))
                             .card_type(ct)
                             .cost_limit(
-                                sa.and_then(|s| s.cost_limit_any()),
-                                sa.and_then(|s| s.cost_limit_operator_any()).map(|s| s.to_string()),
+                                sa.and_then(|s| s.filter().cost_limit),
+                                sa.and_then(|s| s.filter().cost_limit_operator).map(|s| s.to_string()),
                             )
-                            .group(sa.as_ref().and_then(|s| s.group_names_any()).and_then(|v| v.first().cloned()))
-                            .characters(sa.and_then(|s| s.characters_any().cloned()))
+                            .group(sa.as_ref().and_then(|s| s.filter().group_names.as_deref()).and_then(|v| v.first().cloned()))
+                            .characters(sa.and_then(|s| s.filter().characters.as_deref().cloned()))
                             .filtered_indices(Some(remaining_indices))
                             .build(),
                         );

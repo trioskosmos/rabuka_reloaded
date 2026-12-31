@@ -392,17 +392,17 @@ let sel = eff
         "\u{307e}\u{3067} \u{2014} an upper bound, so declining is legal"
     );
     assert_eq!(
-        sel.card_type_any().map(|c| c.as_card_str()),
+        sel.filter().card_type.as_ref().map(|c| c.as_card_str()),
         Some("member_card"),
         "\u{30e1}\u{30f3}\u{30d0}\u{30fc}\u{30ab}\u{30fc}\u{30c9}"
     );
     assert_eq!(
-        sel.group_names_any().map(|g| g.to_vec()),
+        sel.filter().group_names.as_deref().map(|g| g.to_vec()),
         Some(vec!["Liella!".to_string()]),
         "\u{300e}Liella!\u{300f}\u{306e}\u{30e1}\u{30f3}\u{30d0}\u{30fc}\u{30ab}\u{30fc}\u{30c9}"
     );
-    assert_eq!(sel.cost_limit_any(), Some(4), "\u{30b3}\u{30b9}\u{30c8}4\u{4ee5}\u{4e0b}");
-    assert_eq!(format!("{:?}", sel.cost_limit_operator_any()), format!("{:?}", Some(rabuka_engine::core::card::Operator::Lte)), "4\u{4ee5}\u{4e0b} \u{2014} inclusive");
+    assert_eq!(sel.filter().cost_limit, Some(4), "\u{30b3}\u{30b9}\u{30c8}4\u{4ee5}\u{4e0b}");
+    assert_eq!(format!("{:?}", sel.filter().cost_limit_operator), format!("{:?}", Some(rabuka_engine::core::card::Operator::Lte)), "4\u{4ee5}\u{4e0b} \u{2014} inclusive");
     assert_eq!(
         sel.destination,
         Some(ZoneId::Hand),
@@ -410,7 +410,7 @@ let sel = eff
          choice is the DEFAULT, which is why there is no explicit 'add to hand' option"
     );
     assert_eq!(
-        sel.discard_remaining_any(),
+        sel.filter().discard_remaining,
         Some(true),
         "\u{6b8b}\u{308a}\u{3092}\u{63a7}\u{3048}\u{5ba4}\u{306b}\u{7f6e}\u{304f}"
     );
@@ -431,7 +431,7 @@ let fu = eff
         "\u{81ea}\u{5206}\u{306e}\u{30b9}\u{30c6}\u{30fc}\u{30b8}\u{306e}\u{30e1}\u{30f3}\u{30d0}\u{30fc}\u{306e}\u{3044}\u{306a}\u{3044}\u{30a8}\u{30ea}\u{30a2}\u{306b}\u{767b}\u{5834}\u{3055}\u{305b}\u{308b}\u{304b} \u{2014} the \
          followup is an OFFER, and declining leaves the card in hand"
     );
-    let opts = fu.options_any().expect("the followup carries its stage option");
+    let opts = fu.filter().options.as_deref().expect("the followup carries its stage option");
     assert_eq!(
         opts.len(),
         1,

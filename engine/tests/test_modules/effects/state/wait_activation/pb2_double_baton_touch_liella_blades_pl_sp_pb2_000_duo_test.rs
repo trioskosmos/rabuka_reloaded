@@ -107,11 +107,11 @@ fn the_debut_is_a_two_step_per_unit_sequence() {
         assert_eq!(draw.count, Some(1), "1枚");
         assert_eq!(draw.source, Some(ZoneId::Deck), "自分のデッキ");
         assert_eq!(draw.destination, Some(ZoneId::Hand), "手札に");
-        assert_eq!(draw.per_unit_any(), Some(true), "…1枚につき — a per-unit count");
-        assert_eq!(draw.per_unit_count_any(), Some(1));
-        assert_eq!(draw.per_unit_type_any(), Some("discard"), "控え室");
+        assert_eq!(draw.filter().per_unit, Some(true), "…1枚につき — a per-unit count");
+        assert_eq!(draw.filter().per_unit_count, Some(1));
+        assert_eq!(draw.filter().per_unit_type.as_deref(), Some("discard"), "控え室");
         assert_eq!(
-            draw.group_names_any().map(|g| g.to_vec()),
+            draw.filter().group_names.as_deref().map(|g| g.to_vec()),
             Some(vec!["Liella!".to_string()]),
             "『Liella!』のメンバーカード"
         );
@@ -146,22 +146,22 @@ fn the_debut_is_a_two_step_per_unit_sequence() {
         let blades = &steps[1];
         assert_eq!(blades.action, ActionType::GainResource, "ブレードを得る");
         assert_eq!(blades.count, Some(2), "ブレード×2");
-        assert_eq!(blades.resource_any(), Some("blade"), "ブレード");
-        assert_eq!(blades.duration_any(), Some("live_end"), "ライブ終了時まで");
-        assert_eq!(blades.per_unit_any(), Some(true), "…1枚につき");
-        assert_eq!(blades.per_unit_count_any(), Some(1));
-        assert_eq!(blades.per_unit_type_any(), Some("discard"), "控え室");
+        assert_eq!(blades.filter().resource.as_deref(), Some("blade"), "ブレード");
+        assert_eq!(blades.filter().duration.as_deref(), Some("live_end"), "ライブ終了時まで");
+        assert_eq!(blades.filter().per_unit, Some(true), "…1枚につき");
+        assert_eq!(blades.filter().per_unit_count, Some(1));
+        assert_eq!(blades.filter().per_unit_type.as_deref(), Some("discard"), "控え室");
         assert_eq!(
-            blades.card_property_any(),
+            blades.filter().card_property.as_deref(),
             Some("has_blade_heart"),
             "card_property is what the effect counts on"
         );
-        assert_eq!(blades.negation_any().unwrap_or(false), true,
+        assert_eq!(blades.filter().negation.unwrap_or(false), true,
             "ブレードハートを**持たない** — the property is NEGATED, which is the whole \\
              point of this clause: blade-less members pay, bladed ones do not"
         );
         assert_eq!(
-            blades.group_names_any().map(|g| g.to_vec()),
+            blades.filter().group_names.as_deref().map(|g| g.to_vec()),
             Some(vec!["Liella!".to_string()]),
             "『Liella!』のメンバーカード"
         );

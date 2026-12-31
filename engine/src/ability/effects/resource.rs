@@ -346,15 +346,14 @@ impl AbilityResolver {
         // Parser-stamped `heart_colors_from_discarded_cards`: grant 1 heart of
         // each distinct colour among the cards this ability just discarded
         // (LL-bp6-001 ab#1). No longer detected from field shape.
-        if !effect
-            .heart_colors_from_discarded_cards_any()
+        if !effect.filter().heart_colors_from_discarded_cards
             .unwrap_or(false)
         {
             return Ok(false);
         }
 
         let card_db = self.card_db();
-        let duration = effect.duration_any();
+        let duration = effect.filter().duration.as_deref();
         let is_temporary = util::is_temporary_duration(duration);
         let target = effect.target_name().to_string();
         let activating_card_id = gs.activating_card;
@@ -552,24 +551,23 @@ pub(crate) fn execute_gain_surplus_heart(
         // `per_unit_count: 0` reached the division and panicked. Every other
         // per-unit site in the engine (ability/util.rs, effects/deck.rs) already
         // clamps; this was the odd one out.
-        let per_unit_count_val = effect.per_unit_count_any().unwrap_or(1).max(1);
+        let per_unit_count_val = effect.filter().per_unit_count.unwrap_or(1).max(1);
         let mut units = matching_count / per_unit_count_val;
         if effect.max.unwrap_or(false) {
-            if let Some(cap) = effect.count_any() {
+            if let Some(cap) = effect.count {
                 units = units.min(cap);
             }
         }
         // Also cap by max_repeats (aliased as repeat_limit), used
         // when the parser sets it as the sole cap on per_unit effects
         // (e.g. "N枚までしか数えない" text constraints).
-        if let Some(cap) = effect.repeat_limit_any() {
+        if let Some(cap) = effect.filter().repeat_limit {
             units = units.min(cap);
         }
         let per_unit_base = if effect.max.unwrap_or(false) {
             1
         } else {
-            effect
-                .resource_icon_count_any()
+            effect.filter().resource_icon_count
                 .unwrap_or(effect.count_or(1))
         };
         log::debug!(
@@ -605,7 +603,7 @@ pub(crate) fn execute_gain_surplus_heart(
                         && crate::ability::util::card_matches_characters(
                             &card_db,
                             tid,
-                            effect.characters_any().map(|v| &**v),
+                            effect.filter().characters.as_deref().map(|v| &**v),
                         )
                 })
                 .collect()
@@ -649,7 +647,7 @@ pub(crate) fn execute_gain_surplus_heart(
                                     color,
                                     gs.mods.get_heart_modifier(target_id, color));
                             }
-                            if effect.duration_any() == Some("live_end") {
+                            if effect.filter().duration.as_deref() == Some("live_end") {
                                 let effect_data = crate::core::types::EffectData::SingleCard {
                                     card_id: target_id,
                                     amount: 1,
@@ -684,14 +682,14 @@ pub(crate) fn execute_gain_surplus_heart(
             .current_entry()
             .and_then(|e| e.triggering_member_id);
         let activating = gs.activating_card;
-        let has_explicit_target = effect.target_any().is_some();
+        let has_explicit_target = effect.target.as_deref().is_some();
         let Some(player) = gs.try_resolve_target_player_mut(&target_str) else {
             return Err(format!(
                 "unresolvable target '{target_str}' — refusing (wrong-player guard)"
             ));
         };
         let card_id = triggering_member.or_else(|| {
-            if let Some(pos) = effect.position_any() {
+            if let Some(pos) = effect.filter().position.as_deref() {
                 let pos_str = pos.get_position()?;
                 let idx = crate::ability::util::stage_position_index(pos_str)?;
                 if idx < player.stage.stage.len() && player.stage.stage[idx] != -1 {
@@ -715,7 +713,7 @@ pub(crate) fn execute_gain_surplus_heart(
                 card_id,
                 &effect.text,
             );
-            if effect.duration_any() == Some("live_end") {
+            if effect.filter().duration.as_deref() == Some("live_end") {
                 let effect_data = crate::core::types::EffectData::SingleCard {
                     card_id,
                     amount,
@@ -789,7 +787,7 @@ pub(crate) fn execute_gain_surplus_heart(
     ) -> (SmallVec<[i16; 8]>, Vec<i16>) {
         let all_selected: SmallVec<[i16; 8]> = self.selection.cards.iter().copied().collect();
         let selected_for_current: Vec<i16> = if !all_selected.is_empty() {
-            if let Some(chars) = effect.characters_any() {
+            if let Some(chars) = effect.filter().characters.as_deref() {
                 all_selected
                     .iter()
                     .filter(|&&cid| {
@@ -833,10 +831,9 @@ pub(crate) fn execute_gain_surplus_heart(
         if per_unit && kind == ResourceKind::Heart {
             return Ok(Some(None));
         }
-        let effective_heart_colors: Vec<String> = effect
-            .heart_color_any()
+        let effective_heart_colors: Vec<String> = effect.filter().heart_color.as_deref()
             .map(|hc| vec![hc.to_string()])
-            .unwrap_or_else(|| effect.heart_colors_any().to_vec());
+            .unwrap_or_else(|| effect.filter().heart_colors.as_slice().to_vec());
         let result = self.resolve_gain_heart_color(
             gs,
             effect,
@@ -875,25 +872,25 @@ pub(crate) fn execute_gain_surplus_heart(
     /// (E6 extraction from `execute_gain_resource`): the `all` flag, or a
     /// member-targeting clause with no source/count/exclude limits.
     fn gain_is_all_targets(effect: &AbilityEffect, is_self_target: bool) -> bool {
-        effect.all_any().unwrap_or(false)
-            || (effect.source_any().is_none()
-                && effect.card_type_any() == Some(&crate::card::CardType::Member)
+        effect.filter().all.unwrap_or(false)
+            || (effect.source.map(|z| z.as_str()).is_none()
+                && effect.filter().card_type.as_ref() == Some(&crate::card::CardType::Member)
                 && matches!(
                     effect.target_name_player(),
                     Some(TargetPlayer::Self_) | Some(TargetPlayer::Opponent)
                 )
                 && !is_self_target
-                && effect.exclude_self_any().is_none()
-                && effect.target_count_any().is_none())
+                && effect.filter().exclude_self.is_none()
+                && effect.filter().target_count.is_none())
             // Also detect "all members" when the effect has no target_count limit
             // and targets "self"/"opponent" members (e.g. "自分のステージにいるメンバーは")
-            || (effect.card_type_any() == Some(&crate::card::CardType::Member)
+            || (effect.filter().card_type.as_ref() == Some(&crate::card::CardType::Member)
                 && matches!(
                     effect.target_name_player(),
                     Some(TargetPlayer::Self_) | Some(TargetPlayer::Opponent)
                 )
-                && effect.target_count_any().is_none()
-                && effect.distinct_any().is_none())
+                && effect.filter().target_count.is_none()
+                && effect.filter().distinct.as_deref().copied().is_none())
     }
 
     /// E6 extraction: appeared/moved-this-turn candidate set, pre-computed
@@ -904,7 +901,7 @@ pub(crate) fn execute_gain_surplus_heart(
         target: &str,
     ) -> HashSet<i16> {
         // Issue 6: Pre-compute appeared/moved-this-turn sets before mutable borrow
-        if effect.timing_condition_any() == Some("appeared_this_turn") {
+        if effect.filter().timing_condition.as_deref() == Some("appeared_this_turn") {
             let Some(p) = gs.try_resolve_target_player(target) else {
                 return HashSet::default();
             };
@@ -914,7 +911,7 @@ pub(crate) fn execute_gain_surplus_heart(
                 .filter(|&&cid| cid != -1 && gs.has_card_appeared_this_turn(cid))
                 .copied()
                 .collect()
-        } else if effect.timing_condition_any() == Some("moved_this_turn") {
+        } else if effect.filter().timing_condition.as_deref() == Some("moved_this_turn") {
             let area_moved_ids: HashSet<i16> = gs
                 .turn_area_movements()
                 .map(|m| m.moved_card_id)
@@ -955,7 +952,7 @@ pub(crate) fn execute_gain_surplus_heart(
         blade_targets: &[i16],
         heart_targets: &[i16],
     ) {
-        if effect.target_count_any().is_some() || effect.distinct_any().is_some() {
+        if effect.filter().target_count.is_some() || effect.filter().distinct.as_deref().copied().is_some() {
             let selected_targets: Vec<i16> = if kind == ResourceKind::Blade {
                 blade_targets.to_vec()
             } else {
@@ -986,10 +983,10 @@ pub(crate) fn execute_gain_surplus_heart(
         );
         if resource == "heart"
             && !heart_selection
-            && !effect.heart_colors_any().is_empty()
-            && (final_count as usize) >= effect.heart_colors_any().len()
+            && !effect.filter().heart_colors.as_slice().is_empty()
+            && (final_count as usize) >= effect.filter().heart_colors.as_slice().len()
         {
-            let colors = effect.heart_colors_any();
+            let colors = effect.filter().heart_colors.as_slice();
             let per_color = crate::ability::util::heart_gain_per_entry(
                 i32::from(final_count),
                 colors,
@@ -1082,7 +1079,7 @@ pub(crate) fn execute_gain_surplus_heart(
         effect: &AbilityEffect,
         heart_targets: &mut Vec<i16>,
     ) {
-        if effect.group_reference_any() == Some("same_group_name") {
+        if effect.filter().group_reference.as_deref() == Some("same_group_name") {
             log::debug!("[SAME_GROUP] moved_cards={:?}", self.selection.moved_cards);
             let ref_group: Option<String> = self
                 .selection
@@ -1160,8 +1157,8 @@ pub(crate) fn execute_gain_surplus_heart(
             "{} {}: [[log_gain_resource:n={},type={}]]",
             pp,
             act_name,
-            effect.count_any().unwrap_or(1),
-            effect.resource_any().unwrap_or("?")
+            effect.count.unwrap_or(1),
+            effect.filter().resource.as_deref().unwrap_or("?")
         ));
     }
 
@@ -1172,20 +1169,19 @@ pub(crate) fn execute_gain_surplus_heart(
     ) -> Result<(), String> {
         if crate::ability::debug::ABILITY_DEBUG.load(core::sync::atomic::Ordering::Relaxed) {
             log::debug!("[GR_ENTER] resource={:?} count={:?} target_count={:?} source={:?} card_type={:?} target={:?} exclude_self={:?} target_from_sel={:?}",
-                effect.resource_any(), effect.count_any(), effect.target_count_any(), effect.source_any(), effect.card_type_any(), effect.target_any(), effect.exclude_self_any(), effect.target_from_selection_any());
+                effect.filter().resource.as_deref(), effect.count, effect.filter().target_count, effect.source.map(|z| z.as_str()), effect.filter().card_type.as_ref(), effect.target.as_deref(), effect.filter().exclude_self, effect.filter().target_from_selection);
         }
         // heart_colors_from_selected_card: gain 1 heart of each color
         // that the previously-selected card in the sequential has (base_heart).
-        if effect.resource_any() == Some("heart")
-            && effect
-                .heart_colors_from_selected_card_any()
+        if effect.filter().resource.as_deref() == Some("heart")
+            && effect.filter().heart_colors_from_selected_card
                 .unwrap_or(false)
         {
             return self.gain_heart_colors_from_selected_card(gs, effect);
         }
 
-        if effect.resource_any() == Some("heart")
-            && effect.heart_type_any() == Some("all")
+        if effect.filter().resource.as_deref() == Some("heart")
+            && effect.filter().heart_type.as_deref() == Some("all")
         {
             return self.gain_heart_all_type(gs, effect);
         }
@@ -1193,23 +1189,22 @@ pub(crate) fn execute_gain_surplus_heart(
         if self.handle_distinct_discarded_heart_colors(gs, effect)? {
             return Ok(());
         }
-        let resource = effect.resource_any().unwrap_or("");
+        let resource = effect.filter().resource.as_deref().unwrap_or("");
         // Normalize once — card data spells resources in EN or JA; ad-hoc
         // string matching scattered through this function is how the two
         // spellings drift apart.
         let kind = ResourceKind::from_str(&resource);
-        let count = effect
-            .resource_icon_count_any()
+        let count = effect.filter().resource_icon_count
             .unwrap_or(effect.count_or(1));
         let target = effect.target_name();
-        let duration = effect.duration_any();
+        let duration = effect.filter().duration.as_deref();
         let is_temporary = util::is_temporary_duration(duration);
-        let card_type_filter = effect.card_type_any().map(|s| s.as_card_str());
+        let card_type_filter = effect.filter().card_type.as_ref().map(|s| s.as_card_str());
         let group_filter = effect.group_name();
-        let per_unit_type_str = effect.per_unit_type_any();
-        let heart_selection = effect.heart_selection_any().unwrap_or(false);
-        let per_unit = effect.per_unit_any().unwrap_or(false);
-        let sign_binding = effect.sign_any();
+        let per_unit_type_str = effect.filter().per_unit_type.as_deref();
+        let heart_selection = effect.filter().heart_selection.unwrap_or(false);
+        let per_unit = effect.filter().per_unit.unwrap_or(false);
+        let sign_binding = effect.filter().sign.as_deref();
         let sign = sign_binding;
         let activating_card_id = gs.activating_card;
         let card_db = self.card_db();
@@ -1246,7 +1241,7 @@ pub(crate) fn execute_gain_surplus_heart(
         let (recently_moved, entry_snapshot, this_ability_moved, preceding_moved) =
             self.moved_pools(gs);
 
-        let exclude_self_id = if effect.exclude_self_any().unwrap_or(false) {
+        let exclude_self_id = if effect.filter().exclude_self.unwrap_or(false) {
             gs.activating_card
         } else {
             None
@@ -1486,7 +1481,7 @@ pub(crate) fn execute_gain_surplus_heart(
             }
         } else {
             let targets: Vec<i16> =
-                if is_all || effect.multiple_targets_any().unwrap_or(false) {
+                if is_all || effect.filter().multiple_targets.unwrap_or(false) {
                     heart_targets.clone()
                 } else {
                     heart_targets
@@ -1556,11 +1551,11 @@ pub(crate) fn execute_gain_surplus_heart(
         let mut effect_data: Option<crate::core::types::EffectData> = None;
         if blade_targets.is_empty() {
             if is_all
-                && effect.group_names_any().is_none()
-                && effect.card_type_any().is_none()
-                && effect.characters_any().is_none()
-                && effect.timing_condition_any().is_none()
-                && effect.position_any().is_none()
+                && effect.filter().group_names.as_deref().is_none()
+                && effect.filter().card_type.as_ref().is_none()
+                && effect.filter().characters.as_deref().is_none()
+                && effect.filter().timing_condition.as_deref().is_none()
+                && effect.filter().position.as_deref().is_none()
             {
                 let stage_ids: Vec<i16> = {
                     let Some(player) = gs.try_resolve_target_player(effect.target_name())
@@ -1583,9 +1578,9 @@ pub(crate) fn execute_gain_surplus_heart(
                         amount: blades_to_add,
                     });
                 }
-            } else if effect.position_any().is_some() {
+            } else if effect.filter().position.as_deref().is_some() {
                 // Position-based target: apply to the stage member at that position
-                if let Some(pos_info) = effect.position_any().as_ref() {
+                if let Some(pos_info) = effect.filter().position.as_deref().as_ref() {
                     if let Some(p) = pos_info.get_position() {
                         if let Some(stage_idx) = util::stage_position_index(p) {
                             let Some(player) =
@@ -1607,11 +1602,11 @@ pub(crate) fn execute_gain_surplus_heart(
                         }
                     }
                 }
-            } else if effect.target_count_any().is_none()
+            } else if effect.filter().target_count.is_none()
                 // Fallback-to-self is for plain "this member gains N" shapes.
                 // exclude_self effects (「ほかのメンバーは…」) must NEVER land
                 // on the activating card when no other member qualifies.
-                && !effect.exclude_self_any().unwrap_or(false)
+                && !effect.filter().exclude_self.unwrap_or(false)
             {
                 log::debug!(
                     "[BLADE_SELF_FALLBACK] activating_card_id={:?} blades_to_add={} text={}",
@@ -1627,7 +1622,7 @@ pub(crate) fn execute_gain_surplus_heart(
                     }
                 }
             }
-        } else if !all_selected.is_empty() && effect.source_any().is_none() {
+        } else if !all_selected.is_empty() && effect.source.map(|z| z.as_str()).is_none() {
             // Pure sequential select→gain_resource: apply to ALL selected cards with full count
             for &card_id in blade_targets.iter() {
                 Self::grant_blade(gs, effect, card_id, blades_to_add);
@@ -1673,7 +1668,7 @@ pub(crate) fn execute_gain_surplus_heart(
         // by baton touch this turn is a candidate (turn-scoped, cleared at the
         // rollover). The field used to be decoded and dropped - Bouken's heart
         // option then targeted an arbitrary Aqours member.
-        if effect.baton_touch_trigger_any().unwrap_or(false) {
+        if effect.filter().baton_touch_trigger.unwrap_or(false) {
             return gs
                 .baton_touch_arrivals
                 .iter()
@@ -1774,7 +1769,7 @@ pub(crate) fn execute_gain_surplus_heart(
         selection_targets_are_valid_recipients: bool,
         mut all_candidates: SmallVec<[i16; 8]>,
     ) -> SmallVec<[i16; 8]> {
-        if effect.target_from_selection_any().unwrap_or(false) {
+        if effect.filter().target_from_selection.unwrap_or(false) {
             selected_for_current.iter().copied().collect()
         } else if let Some(tgt_count) = tc {
             // This effect's own target choice just collected its
@@ -1809,7 +1804,7 @@ pub(crate) fn execute_gain_surplus_heart(
                 all_candidates
             }
         } else if !selected_for_current.is_empty()
-            && effect.distinct_any().is_none()
+            && effect.filter().distinct.as_deref().copied().is_none()
             && !selection_is_count_source
             && selection_targets_are_valid_recipients
         {
@@ -1866,14 +1861,14 @@ pub(crate) fn execute_gain_surplus_heart(
             heart_targets.retain(|cid| current_blade_eligible.contains(cid));
         }
         // Heart-colour possession filter when the effect specifies it.
-        if effect.filter_targets_by_heart_colors_any().unwrap_or(false)
-            && !effect.heart_colors_any().is_empty()
+        if effect.filter().filter_targets_by_heart_colors.unwrap_or(false)
+            && !effect.filter().heart_colors.as_slice().is_empty()
         {
             heart_targets.retain(|&id| {
-                if effect.require_all_heart_colors_any().unwrap_or(false) {
-                    util::card_matches_all_heart_colors(card_db, id, effect.heart_colors_any())
+                if effect.filter().require_all_heart_colors.unwrap_or(false) {
+                    util::card_matches_all_heart_colors(card_db, id, effect.filter().heart_colors.as_slice())
                 } else {
-                    util::card_matches_heart_colors(card_db, id, effect.heart_colors_any())
+                    util::card_matches_heart_colors(card_db, id, effect.filter().heart_colors.as_slice())
                 }
             });
         }
@@ -1892,7 +1887,7 @@ pub(crate) fn execute_gain_surplus_heart(
     ) -> bool {
         !all_selected.is_empty()
             && !has_selection_filter
-            && effect.distinct_any().is_none()
+            && effect.filter().distinct.as_deref().copied().is_none()
             && !selection_is_count_source
             && selection_targets_are_valid_recipients
     }
@@ -1919,7 +1914,7 @@ pub(crate) fn execute_gain_surplus_heart(
             all_candidates.retain(|cid| current_blade_eligible.contains(cid));
         }
 
-        if effect.baton_touch_trigger_any().unwrap_or(false) {
+        if effect.filter().baton_touch_trigger.unwrap_or(false) {
             // Field-based baton filter: INTERSECT with the other filters (an
             // Aqours heart still must not land on a non-Aqours arrival), and
             // an empty arrival set correctly leaves no candidate at all.
@@ -1943,13 +1938,13 @@ pub(crate) fn execute_gain_surplus_heart(
             appeared_ids,
             all_candidates
         );
-        if effect.timing_condition_any().is_some() {
+        if effect.filter().timing_condition.as_deref().is_some() {
             all_candidates.retain(|cid| appeared_ids.contains(cid));
             log::debug!("[APP_IDS] all_candidates after={:?}", all_candidates);
         }
         // same_name: filter candidates to only members whose name matches
         // the card(s) moved as cost (self.moved_cards).
-        if effect.same_name_any().unwrap_or(false) {
+        if effect.filter().same_name.unwrap_or(false) {
             log::debug!(
                 "[SAME_NAME] before={} candidates={}",
                 self.selection.moved_cards.len(),
@@ -1994,7 +1989,7 @@ pub(crate) fn execute_gain_surplus_heart(
     ) -> Vec<i16> {
         let heart_targets: Vec<i16> = if !under_move_hosts.is_empty() {
             under_move_hosts.to_vec()
-        } else if effect.target_from_selection_any().unwrap_or(false) {
+        } else if effect.filter().target_from_selection.unwrap_or(false) {
             // Explicitly target only the cards selected by the preceding
             // sequential action (e.g. a change_state that activated a member).
             log::debug!(
@@ -2002,8 +1997,8 @@ pub(crate) fn execute_gain_surplus_heart(
                 self.selection.cards, selected_for_current, all_selected
             );
             selected_for_current.to_vec()
-        } else if use_raw && !selected_for_current.is_empty() && effect.distinct_any().is_none() {
-            if effect.multiple_targets_any().unwrap_or(false) {
+        } else if use_raw && !selected_for_current.is_empty() && effect.filter().distinct.as_deref().copied().is_none() {
+            if effect.filter().multiple_targets.unwrap_or(false) {
                 let mut targets = selected_for_current.to_vec();
                 if let Some(aid) = activating_card_id {
                     if !targets.contains(&aid) {
@@ -2019,22 +2014,22 @@ pub(crate) fn execute_gain_surplus_heart(
         } else if kind == ResourceKind::Heart {
             let mut h = if !selection_is_count_source
                 && !selected_for_current.is_empty()
-                && effect.distinct_any().is_none()
+                && effect.filter().distinct.as_deref().copied().is_none()
                 && selection_targets_are_valid_recipients
             {
                 selected_for_current.to_vec()
             } else if !selected_for_current.is_empty()
-                && effect.target_count_any().is_none()
-                && effect.distinct_any().is_some()
+                && effect.filter().target_count.is_none()
+                && effect.filter().distinct.as_deref().copied().is_some()
             {
                 // Saved action from distinct choice: target only the
                 // NEWLY selected cards (after the pre-choice save point).
                 selected_after_save(selected_for_current, self.selection.count_at_save)
-            } else if effect.card_type_any().is_none()
-                && effect.group_names_any().is_none()
-                && effect.characters_any().is_none()
-                && effect.target_count_any().is_none()
-                && effect.distinct_any().is_none()
+            } else if effect.filter().card_type.as_ref().is_none()
+                && effect.filter().group_names.as_deref().is_none()
+                && effect.filter().characters.as_deref().is_none()
+                && effect.filter().target_count.is_none()
+                && effect.filter().distinct.as_deref().copied().is_none()
                 && !is_all
             {
                 // No targeting info: default to activating card only.
@@ -2053,11 +2048,11 @@ pub(crate) fn execute_gain_surplus_heart(
                 )
                 .to_vec()
             };
-            if effect.timing_condition_any().is_some() {
+            if effect.filter().timing_condition.as_deref().is_some() {
                 h.retain(|cid| appeared_ids.contains(cid));
             }
             // same_name: filter heart_targets to same-name members
-            if effect.same_name_any().unwrap_or(false) {
+            if effect.filter().same_name.unwrap_or(false) {
                 h = same_name_targets(&card_db, &self.selection.moved_cards, &h);
             }
             h
@@ -2065,7 +2060,7 @@ pub(crate) fn execute_gain_surplus_heart(
             vec![]
         };
         let mut heart_targets = heart_targets;
-        if effect.baton_touch_trigger_any().unwrap_or(false) {
+        if effect.filter().baton_touch_trigger.unwrap_or(false) {
             // Same field-based baton filter as the blade candidates: the heart
             // goes to a member that ARRIVED by baton touch this turn.
             heart_targets.retain(|cid| baton_arriver.contains(cid));
@@ -2247,18 +2242,18 @@ pub(crate) fn execute_gain_surplus_heart(
                 heart_targets: Vec::new(),
                 heart_color_str: single_fixed_heart
                     .clone()
-                    .or_else(|| effect.heart_color_any().map(|s| s.to_string()))
-                    .or_else(|| effect.heart_colors_any().first().map(|s| s.to_string())),
+                    .or_else(|| effect.filter().heart_color.as_deref().map(|s| s.to_string()))
+                    .or_else(|| effect.filter().heart_colors.as_slice().first().map(|s| s.to_string())),
                 final_count,
             };
         };
 
         let has_selection_filter =
-            effect.target_count_any().is_some() || effect.distinct_any().is_some();
+            effect.filter().target_count.is_some() || effect.filter().distinct.as_deref().copied().is_some();
         // When a distinct choice was saved (target_count cleared), exclude
         // only cards selected BEFORE the choice, not the card selected BY it.
-        let saved_exclude: Option<SmallVec<[i16; 8]>> = if effect.target_count_any().is_none()
-            && effect.distinct_any().is_some()
+        let saved_exclude: Option<SmallVec<[i16; 8]>> = if effect.filter().target_count.is_none()
+            && effect.filter().distinct.as_deref().copied().is_some()
             && !all_selected.is_empty()
         {
             let before = selected_before_save(all_selected, self.selection.count_at_save);
@@ -2273,10 +2268,10 @@ pub(crate) fn execute_gain_surplus_heart(
         } else {
             None
         };
-        let tc = effect.target_count_any();
-        let dn = effect.distinct_any();
+        let tc = effect.filter().target_count;
+        let dn = effect.filter().distinct.as_deref().copied();
 
-        let has_characters = effect.characters_any().is_some_and(|c| !c.is_empty());
+        let has_characters = effect.filter().characters.as_deref().is_some_and(|c| !c.is_empty());
         let has_blade_filter =
             card_type_filter.is_some() || group_filter.is_some() || has_characters;
         // When has_selection_filter is set (target_count/distinct), don't blindly
@@ -2301,7 +2296,7 @@ pub(crate) fn execute_gain_surplus_heart(
         // per-unit count source keeps the shortcut (its own position-scoped cards
         // are the targets, e.g. the Syncrise constant-blade card).
         let selection_is_count_source =
-            effect.per_unit_source_any() == Some("previous_moved_cards");
+            effect.filter().per_unit_source.as_deref() == Some("previous_moved_cards");
         let use_raw = Self::use_raw_selection(
             effect,
             all_selected,
@@ -2330,7 +2325,7 @@ pub(crate) fn execute_gain_surplus_heart(
         // once and applied to both the blade and the heart target list, so the
         // constraint cannot hold for one and be skipped for the other.
         let effect_position: Option<String> =
-            effect.position_any().and_then(|p| p.get_position().map(str::to_string));
+            effect.filter().position.as_deref().and_then(|p| p.get_position().map(str::to_string));
         all_candidates = self.finish_gain_candidates(
             player,
             effect,
@@ -2361,8 +2356,8 @@ pub(crate) fn execute_gain_surplus_heart(
 
         let heart_color_inner = single_fixed_heart
             .clone()
-            .or_else(|| effect.heart_color_any().map(|s| s.to_string()))
-            .or_else(|| effect.heart_colors_any().first().map(|s| s.to_string()));
+            .or_else(|| effect.filter().heart_color.as_deref().map(|s| s.to_string()))
+            .or_else(|| effect.filter().heart_colors.as_slice().first().map(|s| s.to_string()));
         let heart_targets = self.resolve_heart_targets(
             player,
             effect,

@@ -33,7 +33,7 @@ impl AbilityResolver {
         // Compute which looked-at card indices match the filter.
         // Keep ALL cards in looked_at_cards — non-matching ones appear
         // greyed out in the choice. filtered_indices restricts selection.
-        if let Some(opts) = &select_action.options_any() {
+        if let Some(opts) = &select_action.filter().options.as_deref() {
             if !opts.is_empty() {
                 return looked_at
                     .iter()
@@ -78,13 +78,11 @@ impl AbilityResolver {
         select_action: &AbilityEffect,
         parent: Option<&AbilityEffect>,
     ) -> (String, bool) {
-        let remainder_dest = select_action
-            .remainder_destination_any()
-            .or_else(|| parent.and_then(|p| p.remainder_destination_any()))
+        let remainder_dest = select_action.filter().remainder_destination.as_deref()
+            .or_else(|| parent.and_then(|p| p.filter().remainder_destination.as_deref()))
             .map(str::to_string);
-        let discard_remaining = select_action
-            .discard_remaining_any()
-            .or_else(|| parent.and_then(|p| p.discard_remaining_any()))
+        let discard_remaining = select_action.filter().discard_remaining
+            .or_else(|| parent.and_then(|p| p.filter().discard_remaining))
             .unwrap_or(true);
         let dest_zone = if let Some(ref rd) = remainder_dest {
             rd.clone()
@@ -163,10 +161,10 @@ impl AbilityResolver {
         effect: &AbilityEffect,
         select_action: &AbilityEffect,
     ) -> Result<(), String> {
-        let any_number = select_action.any_number_any().unwrap_or(false);
+        let any_number = select_action.filter().any_number.unwrap_or(false);
         log::debug!(
             "[LOOK_SELECT] offer per_unit={:?} has_look_action={} select_count={:?} any_number={}",
-            effect.per_unit_any(),
+            effect.filter().per_unit,
             effect.look_action().is_some(),
             select_action.count,
             any_number
@@ -250,27 +248,25 @@ impl AbilityResolver {
             optional || is_max || any_number,
         )
         .description_ja(Some(desc_ja))
-        .card_type(select_action.card_type_any().map(|s| s.to_string()))
+        .card_type(select_action.filter().card_type.as_ref().map(|s| s.to_string()))
         .cost_limit(
-            select_action.cost_limit_any(),
-            select_action
-                .cost_limit_operator_any()
+            select_action.filter().cost_limit,
+            select_action.filter().cost_limit_operator
                 .map(|s| s.to_string()),
         )
         .group(
-            select_action
-                .group_names_any()
+            select_action.filter().group_names.as_deref()
                 .as_ref()
                 .and_then(|v| v.first().cloned()),
         )
-        .characters(select_action.characters_any().cloned())
+        .characters(select_action.filter().characters.as_deref().cloned())
         .filtered_indices(Some(matching_indices))
         .build();
         self.awaiting.choice = Some(choice);
         self.in_flight.execution_context = ExecutionContext::LookAndSelect {
             step: LookAndSelectStep::Select {
                 count: max_select,
-                max_per_group: select_action.per_group_count_any(),
+                max_per_group: select_action.filter().per_group_count,
             },
         };
 
@@ -332,25 +328,25 @@ impl AbilityResolver {
         let cost_limit = self
             .owner.executing
             .as_ref()
-            .and_then(|e| e.cost_limit_any());
+            .and_then(|e| e.filter().cost_limit);
         let cost_limit_operator = self
             .owner.executing
             .as_ref()
-            .and_then(|e| e.cost_limit_operator_any())
+            .and_then(|e| e.filter().cost_limit_operator)
             .map(|s| s.to_string());
         let group = self
             .owner.executing
             .as_ref()
-            .and_then(|e| e.group_names_any())
+            .and_then(|e| e.filter().group_names.as_deref())
             .and_then(|v| v.first().cloned());
         let characters = self
             .owner.executing
             .as_ref()
-            .and_then(|e| e.characters_any().cloned());
+            .and_then(|e| e.filter().characters.as_deref().cloned());
         let picker = self
             .owner.executing
             .as_ref()
-            .and_then(|e| e.picker_any())
+            .and_then(|e| e.filter().picker .as_ref() .map(|s| -> &str { s }))
             .map(|s| s.to_string());
         self.awaiting.choice = Some(
             Choice::select_cards(source.to_string(), choices_count, desc_en, allow_skip)
@@ -382,13 +378,13 @@ pub fn execute_reveal(
         let require_all_heart_colors = self
             .owner.executing
             .as_ref()
-            .and_then(|e| e.require_all_heart_colors_any())
+            .and_then(|e| e.filter().require_all_heart_colors)
             .unwrap_or(false);
         let card_db = gs.card_database.clone();
         let any_number = self
             .owner.executing
             .as_ref()
-            .is_some_and(|e| e.any_number_any().unwrap_or(false));
+            .is_some_and(|e| e.filter().any_number.unwrap_or(false));
         let looked_at_len = gs.looked_at_cards.len();
         let player = gs.try_resolve_target_player(target).ok_or_else(|| format!("unresolvable target '{target}' — refusing (wrong-player guard)"))?;
 
@@ -689,24 +685,24 @@ pub fn execute_reveal(
         );
         Choice::select_cards(source.to_string(), count as usize, desc_en, optional)
             .description_ja(Some(desc_ja))
-            .card_type(effect.card_type_any().map(|s| s.to_string()))
+            .card_type(effect.filter().card_type.as_ref().map(|s| s.to_string()))
             .cost_limit(
-                effect.cost_limit_any(),
-                effect.cost_limit_operator_any().map(|s| s.to_string()),
+                effect.filter().cost_limit,
+                effect.filter().cost_limit_operator.map(|s| s.to_string()),
             )
             // ONLY when the print names one group. With an OR-list
             // (「『Sunny Passion』のメンバーカードか…『Liella!』の…」) the
             // pool is already narrowed by the full CardFilter, and carrying
             // just the first group made the action generator reject a card
             // that qualified through the second clause.
-            .group(effect.group_names_any().as_ref().and_then(|v| {
+            .group(effect.filter().group_names.as_deref().as_ref().and_then(|v| {
                 if v.len() == 1 {
                     v.first().cloned()
                 } else {
                     None
                 }
             }))
-            .characters(effect.characters_any().cloned())
+            .characters(effect.filter().characters.as_deref().cloned())
             .filtered_indices(filtered_indices)
             .target_player_id(Some(target.to_string()))
             .is_select_action(true)
@@ -735,15 +731,14 @@ pub fn execute_reveal(
             None
         };
 
-        let ct_binding = effect.card_type_any();
+        let ct_binding = effect.filter().card_type.as_ref();
         let card_type = chosen_card_type
             .as_deref()
             .or(ct_binding.map(|ct| ct.as_card_str()));
         let count = effect
             .count
             .or_else(|| {
-                effect
-                    .dynamic_count_any()
+                effect.filter().dynamic_count.as_deref()
                     .as_ref()
                     .and_then(|dc| self.resolve_dynamic_count(gs, dc).into())
             })
@@ -765,18 +760,18 @@ pub fn execute_reveal(
             &self.selection.cards,
             source,
             count as usize,
-            effect.distinct_any().is_some(),
+            effect.filter().distinct.as_deref().copied().is_some(),
         );
 
         let filtered: Vec<i16> = Self::filter_select_candidates(
             &card_ids,
             &card_db,
             card_type,
-            effect.heart_colors_any(),
-            effect.require_all_heart_colors_any().unwrap_or(false),
+            effect.filter().heart_colors.as_slice(),
+            effect.filter().require_all_heart_colors.unwrap_or(false),
         );
 
-        if let Some(distinct) = effect.distinct_any() {
+        if let Some(distinct) = effect.filter().distinct.as_deref().copied() {
             let distinct_filter = super::util::filter_from_parts_full(
                 None,
                 None,
@@ -807,9 +802,9 @@ pub fn execute_reveal(
         // `ability_filter`, so filter the candidate pool here; otherwise the
         // first live in the zone is offered whatever ability it prints.
         let mut ability_filtered = false;
-        if let Some(af) = effect.ability_filter_any() {
+        if let Some(af) = effect.filter().ability_filter {
             ability_filtered = true;
-            let excluded = effect.ability_filter_triggers_any();
+            let excluded = effect.filter().ability_filter_triggers.as_deref();
             let has_triggered_ability = |cid: i16| {
                 card_db.get_card(cid).is_some_and(|c| {
                     c.abilities.iter().any(|ar| {
@@ -845,11 +840,11 @@ pub fn execute_reveal(
             );
         }
 
-        if effect.exclude_selected_any().unwrap_or(false) && !self.selection.cards.is_empty() {
+        if effect.filter().exclude_selected.unwrap_or(false) && !self.selection.cards.is_empty() {
             gs.looked_at_cards
                 .retain(|id| !self.selection.cards.contains(id));
         }
-        if effect.exclude_self_any().unwrap_or(false) {
+        if effect.filter().exclude_self.unwrap_or(false) {
             if let Some(activating_id) = gs.activating_card {
                 gs.looked_at_cards.retain(|id| *id != activating_id);
             }
@@ -860,12 +855,10 @@ pub fn execute_reveal(
         // 『Aqours』 live sitting in the success zone, and that zone is also the
         // per-unit gate: no unit means no retrieval at all. The names are dynamic, so
         // the parser only sets the flag (`same_name_from_success_zone`).
-        if effect
-            .same_name_from_success_zone_any()
+        if effect.same_name_from_success_zone
             .unwrap_or(false)
         {
-            let groups_owned: Vec<String> = effect
-                .group_names_any()
+            let groups_owned: Vec<String> = effect.filter().group_names.as_deref()
                 .map(|g| g.to_vec())
                 .unwrap_or_default();
             let unit_names: Vec<crate::core::types::ArcStr> = {
@@ -917,10 +910,9 @@ pub fn execute_reveal(
         // answer handler records which constituent was picked from the
         // entry's occurrence among duplicate positions.
         if ZoneId::from_str(source) == Some(ZoneId::Deck)
-            && effect.distinct_any() == Some(crate::card::DistinctType::CardName)
+            && effect.filter().distinct.as_deref().copied() == Some(crate::card::DistinctType::CardName)
         {
-            let groups: Vec<String> = effect
-                .group_names_any()
+            let groups: Vec<String> = effect.filter().group_names.as_deref()
                 .map(|v| v.to_vec())
                 .unwrap_or_default();
             let expanded =
@@ -937,12 +929,12 @@ pub fn execute_reveal(
         let Some(count) = Self::clamp_select_count(
             gs.looked_at_cards.len(),
             count,
-            effect.distinct_any().is_some(),
+            effect.filter().distinct.as_deref().copied().is_some(),
         ) else {
             return Ok(());
         };
         let mut filtered_indices =
-            Self::select_filtered_indices(gs, source, &target, &card_ids, effect.distinct_any().is_some());
+            Self::select_filtered_indices(gs, source, &target, &card_ids, effect.filter().distinct.as_deref().copied().is_some());
         // For zone sources (live card zone, etc.) the choice is otherwise
         // unfiltered and lists every card in the zone. Translate the ability-
         // filtered look pool back into indices of the original candidates so
@@ -981,10 +973,10 @@ pub fn execute_reveal(
     ) -> Result<(), String> {
         self.owner.executing = Some(effect.clone());
 
-        let any_number = effect.any_number_any().unwrap_or(false);
+        let any_number = effect.filter().any_number.unwrap_or(false);
         let count = effect.count.unwrap_or(1) as usize;
         let optional = effect.optional.unwrap_or(false);
-        let src = effect.source_any().unwrap_or("");
+        let src = effect.source.map(|z| z.as_str()).unwrap_or("");
 
         // If source is revealed_cards, handle differently — no look_and_select pipeline
         if src == "revealed_cards" {
@@ -1015,18 +1007,17 @@ pub fn execute_reveal(
                 optional || any_number || available == 0,
             )
             .description_ja(Some("公開されたカードからカードを選択".to_string()))
-            .card_type(effect.card_type_any().map(|s| s.to_string()))
+            .card_type(effect.filter().card_type.as_ref().map(|s| s.to_string()))
             .cost_limit(
-                effect.cost_limit_any(),
-                effect.cost_limit_operator_any().map(|s| s.to_string()),
+                effect.filter().cost_limit,
+                effect.filter().cost_limit_operator.map(|s| s.to_string()),
             )
             .group(
-                effect
-                    .group_names_any()
+                effect.filter().group_names.as_deref()
                     .as_ref()
                     .and_then(|v| v.first().cloned()),
             )
-            .characters(effect.characters_any().cloned())
+            .characters(effect.filter().characters.as_deref().cloned())
             .destination(effect.destination.map(|s| s.to_string()))
             .filtered_indices(matching_indices)
             .build();
@@ -1144,18 +1135,18 @@ pub fn execute_reveal(
         .card_type(
             override_card_type
                 .clone()
-                .or_else(|| effect.card_type_any().map(|s| s.to_string())),
+                .or_else(|| effect.filter().card_type.as_ref().map(|s| s.to_string())),
         )
         .cost_limit(
-            effect.cost_limit_any(),
-            effect.cost_limit_operator_any().map(|s| s.to_string()),
+            effect.filter().cost_limit,
+            effect.filter().cost_limit_operator.map(|s| s.to_string()),
         )
         .group(
             // Only a single-group print: with an OR-list the pool
             // (`matching_indices`) already carries the full filter, and
             // keeping just the first group rejects cards that qualify
             // through the second clause.
-            effect.group_names_any().as_ref().and_then(|v| {
+            effect.filter().group_names.as_deref().as_ref().and_then(|v| {
                 if v.len() == 1 {
                     v.first().cloned()
                 } else {
@@ -1163,14 +1154,14 @@ pub fn execute_reveal(
                 }
             }),
         )
-        .characters(effect.characters_any().cloned())
+        .characters(effect.filter().characters.as_deref().cloned())
         .filtered_indices(Some(matching_indices))
         .build();
         self.awaiting.choice = Some(choice);
         self.in_flight.execution_context = ExecutionContext::LookAndSelect {
             step: LookAndSelectStep::Select {
                 count: max_select,
-                max_per_group: effect.per_group_count_any(),
+                max_per_group: effect.filter().per_group_count,
             },
         };
         if crate::core::runtime_flags::logging_enabled() {
@@ -1192,7 +1183,7 @@ pub fn execute_reveal(
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) -> Option<String> {
-        let or_types = effect.or_card_types_any()?;
+        let or_types = effect.filter().or_card_types.as_deref()?;
         if or_types.is_empty() {
             return None;
         }
@@ -1220,8 +1211,8 @@ pub fn execute_reveal(
                     _ => t.clone(),
                 };
                 match (
-                    effect.cost_limit_any(),
-                    effect.cost_limit_operator_any().as_deref(),
+                    effect.filter().cost_limit,
+                    effect.filter().cost_limit_operator.as_deref(),
                 ) {
                     (Some(l), Some("<=")) => format!("{} with cost {} or less", base, l),
                     (Some(l), Some(">=")) => format!("{} with cost {} or more", base, l),
@@ -1251,12 +1242,12 @@ pub fn execute_reveal(
 
     /// Look count: dynamic count, then per-unit multiplication.
     fn resolve_look_count(&mut self, gs: &mut GameState, effect: &AbilityEffect) -> u8 {
-        let base_count: u8 = if let Some(dc) = effect.dynamic_count_any() {
+        let base_count: u8 = if let Some(dc) = effect.filter().dynamic_count.as_deref() {
             self.resolve_dynamic_count(gs, dc)
         } else {
             effect.count_or(1)
         };
-        if !effect.per_unit_any().unwrap_or(false) {
+        if !effect.filter().per_unit.unwrap_or(false) {
             return base_count;
         }
         let Some(player) = gs.try_resolve_target_player(effect.target_name()) else {
@@ -1268,16 +1259,16 @@ pub fn execute_reveal(
         // caller resolves it here; without this the per-unit tally counted the
         // activating member itself (Yoshiko PB2-015 looked at 2N+2 instead of
         // 2N).
-        if effect.exclude_self_any().unwrap_or(false) {
+        if effect.filter().exclude_self.unwrap_or(false) {
             filter = filter.exclude_self_opt(gs.activating_card);
         }
         let per_mult = util::resolve_per_unit_count(
             true,
-            effect.per_unit_type_any(),
+            effect.filter().per_unit_type.as_deref(),
             player,
             &gs.card_database,
             &filter,
-            effect.heart_colors_any(),
+            effect.filter().heart_colors.as_slice(),
             None,
             &crate::HashMap::default(),
             // Host for 「ほかの…」 exclude_self stage counts.
@@ -1373,7 +1364,7 @@ pub fn execute_reveal(
         }
         let player = gs.try_resolve_target_player_mut(target).ok_or_else(|| format!("unresolvable target '{target}' — refusing (wrong-player guard)"))?;
 
-        let fetch_all = effect.all_any().unwrap_or(false);
+        let fetch_all = effect.filter().all.unwrap_or(false);
         let cards: Vec<i16> = Self::fetch_look_pool(player, source, count as usize, fetch_all);
 
         gs.looked_at_cards = cards.into();
@@ -1702,7 +1693,7 @@ fn reveal_until_check<F>(
                 Some(ConditionalChoice::Str(s)) => Some(s.clone()),
                 _ => None,
             })
-            .or_else(|| effect.card_type_any().map(|s| s.to_string()));
+            .or_else(|| effect.filter().card_type.as_ref().map(|s| s.to_string()));
 
         if let Some(card_type) = chosen_card_type {
             // Carry the effect's own cost bound through. This passed `None, None`,
@@ -1742,7 +1733,7 @@ fn reveal_until_check<F>(
                 // Clear looked_at_cards
                 gs.looked_at_cards.clear();
             }
-        } else if let Some(or_types) = effect.or_card_types_any() {
+        } else if let Some(or_types) = effect.filter().or_card_types.as_deref() {
             // No card type chosen yet — create the type choice prompt.
             let desc = format!("Choose: {}", or_types.join(", or "));
             self.awaiting.choice = Some(Choice::SelectTarget {
@@ -1757,14 +1748,13 @@ fn reveal_until_check<F>(
                         .map(|t| {
                             let label = match t.as_str() {
                                 "live_card" => {
-                                    if effect.cost_limit_any().is_some() {
+                                    if effect.filter().cost_limit.is_some() {
                                         format!(
                                             "Live card (cost {}{})",
-                                            effect
-                                                .cost_limit_operator_any()
+                                            effect.filter().cost_limit_operator
                                                 .as_deref()
                                                 .unwrap_or(">="),
-                                            effect.cost_limit_any().unwrap()
+                                            effect.filter().cost_limit.unwrap()
                                         )
                                     } else {
                                         "Live card".to_string()
@@ -1773,8 +1763,8 @@ fn reveal_until_check<F>(
                                 "member_card" => {
                                     format!(
                                         "Member card (cost {} {})",
-                                        effect.cost_limit_operator_any().as_deref().unwrap_or(">="),
-                                        effect.cost_limit_any().unwrap_or(0)
+                                        effect.filter().cost_limit_operator.as_deref().unwrap_or(">="),
+                                        effect.filter().cost_limit.unwrap_or(0)
                                     )
                                 }
                                 _ => t.clone(),
@@ -1802,8 +1792,8 @@ fn reveal_until_check<F>(
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) -> Result<(), String> {
-        if effect.multiple_targets_any().unwrap_or(false)
-            && ZoneId::from_str(effect.source_any().unwrap_or("")) == Some(ZoneId::DeckTop)
+        if effect.filter().multiple_targets.unwrap_or(false)
+            && ZoneId::from_str(effect.source.map(|z| z.as_str()).unwrap_or("")) == Some(ZoneId::DeckTop)
         {
             if effect.optional.unwrap_or(false) {
                 self.emit_pay_skip_gate(
@@ -1823,11 +1813,11 @@ fn reveal_until_check<F>(
                     Some(ConditionalChoice::Str(s)) => Some(s.clone()),
                     _ => None,
                 })
-                .or_else(|| effect.card_type_any().map(|s| s.to_string()));
+                .or_else(|| effect.filter().card_type.as_ref().map(|s| s.to_string()));
             // cost_limit and operator come from the reveal effect itself if set,
             // or from the conditional_choice JSON if stored there by select.
-            let cl = effect.cost_limit_any();
-            let co_binding = effect.cost_limit_operator_any();
+            let cl = effect.filter().cost_limit;
+            let co_binding = effect.filter().cost_limit_operator;
             let co = co_binding.as_deref();
             self.owner.executing = Some(effect.clone());
             return self.execute_reveal_until_target(
@@ -1840,7 +1830,7 @@ fn reveal_until_check<F>(
         }
         self.owner.executing = Some(effect.clone());
         let mut count = effect.count_or(1);
-        if effect.per_unit_any().unwrap_or(false) {
+        if effect.filter().per_unit.unwrap_or(false) {
             // 「…メンバー1人につき、1枚公開する」 (PL!-bp3-022-L): the reveal
             // count scales with the per-unit tally, exactly like the look
             // count (`resolve_look_count`). This is the only per-unit reveal in
@@ -1851,17 +1841,17 @@ fn reveal_until_check<F>(
             // The action's seat is where the reveal READS from; the per-unit
             // count may span both seats (`count_target`, e.g. 「自分と相手の
             // ステージにいるメンバー1人につき」).
-            let scope = effect.count_target_any().unwrap_or_else(|| effect.target_name());
+            let scope = effect.filter().count_target.as_deref().unwrap_or_else(|| effect.target_name());
             let mut mult = 0u8;
             if scope == "both" {
                 for seat in [&gs.player1, &gs.player2] {
                     mult = mult.saturating_add(crate::ability::util::resolve_per_unit_count(
                         true,
-                        effect.per_unit_type_any(),
+                        effect.filter().per_unit_type.as_deref(),
                         seat,
                         &gs.card_database,
                         &filter,
-                        effect.heart_colors_any(),
+                        effect.filter().heart_colors.as_slice(),
                         None,
                         &crate::HashMap::default(),
                         gs.activating_card,
@@ -1870,11 +1860,11 @@ fn reveal_until_check<F>(
             } else if let Some(seat) = gs.try_resolve_target_player(scope) {
                 mult = crate::ability::util::resolve_per_unit_count(
                     true,
-                    effect.per_unit_type_any(),
+                    effect.filter().per_unit_type.as_deref(),
                     seat,
                     &gs.card_database,
                     &filter,
-                    effect.heart_colors_any(),
+                    effect.filter().heart_colors.as_slice(),
                     None,
                     &crate::HashMap::default(),
                     gs.activating_card,
@@ -1887,9 +1877,9 @@ fn reveal_until_check<F>(
             effect.source_or(ZoneId::Hand.to_str()),
             count,
             effect.target_name(),
-            effect.card_type_any().map(|ct| ct.as_card_str()),
-            effect.heart_colors_any(),
-            effect.blind_any().unwrap_or(false),
+            effect.filter().card_type.as_ref().map(|ct| ct.as_card_str()),
+            effect.filter().heart_colors.as_slice(),
+            effect.filter().blind.unwrap_or(false),
         )?;
 
         // NOTE: "これによりライブカードを公開した場合スコア+1" patterns are parsed

@@ -689,7 +689,7 @@ pub(crate) fn build_ability_indexes(card: &Card) -> AbilityIndexes {
             {
                 indexes.double_baton = true;
             }
-            match ef.restriction_type_any() {
+            match ef.filter().restriction_type.as_deref() {
                 Some("cannot_play") => indexes.cannot_play = true,
                 Some("block_start_abilities")
                     if ability.has_trigger(crate::triggers::TriggerKind::Constant) =>

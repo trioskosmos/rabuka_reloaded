@@ -20,7 +20,7 @@ pub fn find_modify_cost<'a>(
 ) -> Option<&'a crate::card::AbilityEffect> {
     if effect.action == crate::ability::enums::ActionType::ModifyCost
         && op.is_none_or(|o| effect.operation_typed() == Some(o))
-        && loc.is_none_or(|l| effect.location_any() == Some(l))
+        && loc.is_none_or(|l| effect.filter().location.as_deref() == Some(l))
     {
         return Some(effect);
     }
@@ -43,8 +43,7 @@ fn play_cost_reduction_matches(
     card_db: &CardDatabase,
     effective_cost: u8,
 ) -> bool {
-    let group_matches = effect
-        .group_names_any()
+    let group_matches = effect.filter().group_names.as_deref()
         .as_ref()
         .and_then(|gn| {
             gn.first()
@@ -59,7 +58,7 @@ fn play_cost_reduction_matches(
     // earlier section (the played card's own hand-size aura). Reading the
     // PRINTED cost here made Chisato's −2 unreachable on exactly the cards the
     // ruling is about.
-    if let Some(limit) = effect.cost_limit_any() {
+    if let Some(limit) = effect.filter().cost_limit {
         if effective_cost != limit {
             return false;
         }
@@ -67,14 +66,14 @@ fn play_cost_reduction_matches(
     if !cost_threshold_met(card, effect, effective_cost) {
         return false;
     }
-    if let Some(ct) = effect.card_type_any() {
+    if let Some(ct) = effect.filter().card_type.as_ref() {
         if *ct != crate::card::CardType::Member {
             return false;
         }
     }
     // ability_filter: e.g. "no_ability" means only reduce cost for members
     // whose abilities list is empty.
-    if effect.ability_filter_any().as_deref() == Some("no_ability")
+    if effect.filter().ability_filter.as_deref() == Some("no_ability")
         && !card.abilities.is_empty() {
             return false;
         }
@@ -87,11 +86,11 @@ fn per_unit_cost_reduction(
     hand_count: usize,
     card_db: &CardDatabase,
 ) -> u8 {
-    let pul_binding = effect.per_unit_location_any();
-    let loc_binding = effect.location_any();
+    let pul_binding = effect.filter().per_unit_location.as_deref();
+    let loc_binding = effect.filter().location.as_deref();
     let count_zone = pul_binding.or(loc_binding).unwrap_or("hand");
 
-    let raw_count = if count_zone == "stage" && effect.group_names_any().is_some() {
+    let raw_count = if count_zone == "stage" && effect.filter().group_names.as_deref().is_some() {
         let group_name = effect.group_name();
         stage
             .stage
@@ -103,14 +102,14 @@ fn per_unit_cost_reduction(
         hand_count
     };
 
-    let per_unit_count = effect.per_unit_count_any().unwrap_or(1).max(1) as usize;
-    let exclude_self = effect.exclude_self_any().unwrap_or(false);
+    let per_unit_count = effect.filter().per_unit_count.unwrap_or(1).max(1) as usize;
+    let exclude_self = effect.filter().exclude_self.unwrap_or(false);
     let effective = if exclude_self {
         raw_count.saturating_sub(1)
     } else {
         raw_count
     };
-    let value = effect.value_any().unwrap_or(1);
+    let value = effect.filter().value.unwrap_or(1);
     (effective / per_unit_count).u8_count() * value
 }
 
@@ -123,10 +122,10 @@ fn self_effect_zone_ok(
     effect: &crate::card::AbilityEffect,
     owner_zone: &str,
 ) -> bool {
-    if effect.self_target_any() != Some(true) {
+    if effect.filter().self_target != Some(true) {
         return true;
     }
-    match effect.source_any() {
+    match effect.source.map(|z| z.as_str()) {
         None => true,
         Some(source) => source == owner_zone,
     }
@@ -199,10 +198,10 @@ pub fn calculate_play_cost_reduction(
                 if !ctx.allows(mod_cost) {
                     continue;
                 }
-                if mod_cost.per_unit_any().unwrap_or(false) {
+                if mod_cost.filter().per_unit.unwrap_or(false) {
                     cost_reduction = per_unit_cost_reduction(mod_cost, stage, hand_count, card_db);
                 } else {
-                    let reduction = mod_cost.value_any().unwrap_or(1);
+                    let reduction = mod_cost.filter().value.unwrap_or(1);
                     cost_reduction = cost_reduction.max(reduction);
                 }
                 break;
@@ -283,7 +282,7 @@ pub fn calculate_play_cost_reduction(
 /// The printed phrase is parsed into `play_time_cost` by the parser, so the
 /// engine never re-sniffs text or guesses from a field shape.
 pub(crate) fn is_play_time_cost(effect: &crate::card::AbilityEffect) -> bool {
-    effect.play_time_cost_any().is_some()
+    effect.filter().play_time_cost.as_deref().is_some()
 }
 
 // ============== EFFECTIVE ACTIVATION COST ==============
@@ -355,12 +354,12 @@ enum ActivationCostDiscount {
 pub(crate) fn is_activation_cost_declaration(effect: &AbilityEffect) -> bool {
     if effect.action != ActionType::ModifyCost
         || effect.operation_typed() != Some(crate::card::Operation::Subtract)
-        || !effect.per_unit_any().unwrap_or(false)
+        || !effect.filter().per_unit.unwrap_or(false)
     {
         return false;
     }
     matches!(
-        effect.per_unit_type_any(),
+        effect.filter().per_unit_type.as_deref(),
         Some("group_name")
             | Some("success_live_card_zone")
             | Some("success_live_zone")
@@ -376,9 +375,9 @@ fn activation_cost_discount(ability: &Ability) -> Option<ActivationCostDiscount>
     if !is_activation_cost_declaration(mod_cost) {
         return None;
     }
-    let per_unit_count = mod_cost.per_unit_count_any().unwrap_or(1).max(1);
+    let per_unit_count = mod_cost.filter().per_unit_count.unwrap_or(1).max(1);
     let amount = mod_cost.count.unwrap_or(1);
-    match mod_cost.per_unit_type_any() {
+    match mod_cost.filter().per_unit_type.as_deref() {
         Some("group_name") => Some(ActivationCostDiscount::EnergyPerGroup {
             per_unit_count,
             amount,
@@ -406,7 +405,7 @@ fn apply_cost_reduction_per_group(cost: &AbilityEffect, groups: u8) -> Option<Ab
         return None;
     }
     if cost.action == ActionType::PayEnergy {
-        let printed = cost.energy_count_any().or(cost.count).unwrap_or(0);
+        let printed = cost.filter().energy_count.or(cost.count).unwrap_or(0);
         let reduction = cost
             .cost_reduction_per_group
             .unwrap_or(0)
@@ -458,8 +457,7 @@ fn apply_activation_cost_discount(
             if reduction == 0 {
                 return None;
             }
-            let new_energy = cost
-                .energy_count_any()
+            let new_energy = cost.filter().energy_count
                 .unwrap_or(0)
                 .saturating_sub(reduction);
             let mut adjusted = cost.clone();
@@ -650,7 +648,7 @@ fn scan_abilities_for_cost_reduction(
         if let Some(ref effect) = ability.effect {
             if effect.action != ActionType::ModifyCost
                 || effect.operation_typed() != Some(crate::card::Operation::Subtract)
-                || effect.location_any().and_then(ZoneId::from_str) != Some(ZoneId::Hand)
+                || effect.filter().location.as_deref().and_then(ZoneId::from_str) != Some(ZoneId::Hand)
             {
                 continue;
             }
@@ -674,8 +672,7 @@ fn scan_abilities_for_cost_reduction(
                 continue;
             }
             // Group filter: the played card must belong to the aura's group.
-            let group_matches = effect
-                .group_names_any()
+            let group_matches = effect.filter().group_names.as_deref()
                 .map(|gns| card_matches_any_group(card_db, target_id, gns))
                 .unwrap_or(true);
             if !group_matches {
@@ -683,7 +680,7 @@ fn scan_abilities_for_cost_reduction(
             }
             // Exact cost-limit guard (e.g. "only for cost-N cards"). Q295/Q305:
             // compare the cost AFTER earlier reductions, not the printed one.
-            if let Some(limit) = effect.cost_limit_any() {
+            if let Some(limit) = effect.filter().cost_limit {
                 if effective_cost != limit {
                     continue;
                 }
@@ -692,7 +689,7 @@ fn scan_abilities_for_cost_reduction(
                 continue;
             }
             // Card-type guard: only applies to member/card types
-            if let Some(ct) = effect.card_type_any() {
+            if let Some(ct) = effect.filter().card_type.as_ref() {
                 if *ct != crate::card::CardType::Member {
                     continue;
                 }
@@ -700,14 +697,14 @@ fn scan_abilities_for_cost_reduction(
             // ability_filter: e.g. "no_ability" means only reduce cost for
             // members whose abilities list is empty (the TARGET card, not
             // the stage card providing the aura).
-            if effect.ability_filter_any().as_deref() == Some("no_ability")
+            if effect.filter().ability_filter.as_deref() == Some("no_ability")
                 && !target_card.abilities.is_empty() {
                     continue;
                 }
-            let reduction = if effect.per_unit_any().unwrap_or(false) {
+            let reduction = if effect.filter().per_unit.unwrap_or(false) {
                 per_unit_cost_reduction(effect, stage, hand_count, card_db)
             } else {
-                effect.value_any().unwrap_or(1)
+                effect.filter().value.unwrap_or(1)
             };
             return Some(reduction);
         }
@@ -721,8 +718,8 @@ fn cost_threshold_met(
     effective_cost: u8,
 ) -> bool {
     match (
-        effect.original_count_any(),
-        effect.original_operator_any().as_deref(),
+        effect.filter().original_count,
+        effect.filter().original_operator.as_deref(),
     ) {
         (Some(threshold), Some(op)) => {
             let cost = effective_cost;

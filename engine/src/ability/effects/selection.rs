@@ -35,26 +35,26 @@ impl AbilityResolver {
         // was dead weight: every heart-choice step in abilities.json carries
         // parsed heart_colors, while icon-bearing filter texts belong to other
         // actions that must NOT be routed here.
-        let has_heart_colors = !effect.heart_colors_any().is_empty();
+        let has_heart_colors = !effect.filter().heart_colors.as_slice().is_empty();
         log::debug!(
             "[SELECT_EFFECT] heart_colors={:?} source={:?} card_type={:?}",
-            effect.heart_colors_any(),
-            effect.source_any(),
-            effect.card_type_any()
+            effect.filter().heart_colors.as_slice(),
+            effect.source.map(|z| z.as_str()),
+            effect.filter().card_type.as_ref()
         );
-        if effect.source_any().is_none()
-            && effect.heart_colors_any().is_empty()
-            && effect.or_card_types_any().is_none()
-            && effect.characters_any().is_none_or(|v| v.is_empty())
-            && effect.group_names_any().is_none()
+        if effect.source.map(|z| z.as_str()).is_none()
+            && effect.filter().heart_colors.as_slice().is_empty()
+            && effect.filter().or_card_types.as_deref().is_none()
+            && effect.filter().characters.as_deref().is_none_or(|v| v.is_empty())
+            && effect.filter().group_names.as_deref().is_none()
         {
             return self.execute_area_select(gs, effect);
         }
-        if effect.source_any().is_none()
-            && effect.card_type_any().is_none()
+        if effect.source.map(|z| z.as_str()).is_none()
+            && effect.filter().card_type.as_ref().is_none()
             && has_heart_colors
         {
-            let heart_colors = effect.heart_colors_any().to_vec();
+            let heart_colors = effect.filter().heart_colors.as_slice().to_vec();
             log::debug!(
                 "[SELECT_EFFECT] calling execute_select_heart_color with colors={:?}",
                 heart_colors
@@ -71,8 +71,8 @@ impl AbilityResolver {
             );
             return Ok(());
         }
-        let source = if effect.card_type_any() == Some(&crate::card::CardType::Member)
-            && effect.source_any().is_none()
+        let source = if effect.filter().card_type.as_ref() == Some(&crate::card::CardType::Member)
+            && effect.source.map(|z| z.as_str()).is_none()
         {
             ZoneId::Stage.to_str()
         } else {
@@ -81,7 +81,7 @@ impl AbilityResolver {
         // C6 keep-N-shuffle-rest: both players keep up to N hand cards, shuffle
         // the rest under their own deck. Handled entirely here (per-player
         // selection + move), so the engine executes it exactly as written.
-        if effect.keep_shuffle_under_any().unwrap_or(false) {
+        if effect.filter().keep_shuffle_under.unwrap_or(false) {
             return self.execute_both_hand_keep_shuffle_under(gs, effect);
         }
         self.execute_select(gs, source, effect)
@@ -225,8 +225,7 @@ impl AbilityResolver {
         effect: &AbilityEffect,
     ) -> Result<(), String> {
         self.owner.executing = Some(effect.clone());
-        let options = effect
-            .choice_options_any()
+        let options = effect.filter().choice_options.as_deref()
             .cloned()
             .unwrap_or_else(|| vec!["自分".to_string(), "相手".to_string()]);
         self.awaiting.choice = Some(Choice::SelectTarget {

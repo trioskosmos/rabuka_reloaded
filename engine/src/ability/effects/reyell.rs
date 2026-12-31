@@ -24,7 +24,7 @@ use alloc::{
 
 impl AbilityResolver {
     pub(crate) fn execute_re_yell(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
-        let lose_blade_hearts = effect.lose_blade_hearts_any().unwrap_or(false);
+        let lose_blade_hearts = effect.filter().lose_blade_hearts.unwrap_or(false);
         let target = effect.target_name();
         let Some(player) = gs.try_resolve_target_player(target) else {
             return;
@@ -76,7 +76,7 @@ impl AbilityResolver {
 
     /// Perform a re-yell or additional yell.
     ///
-    /// Two distinct modes encoded by `effect.operation_any()`:
+    /// Two distinct modes encoded by `effect.filter().operation .map(|op| op.as_str())`:
     /// - `"replace"` (or preceded by `execute_re_yell` when absent): full re-yell
     ///   (「もう一度エールを行う」 — Dia `PL!S-bp2-004`, Daisuki `PL!S-bp3-020-L`).
     ///   Repeats `count` full yells of `effective_cheer_checks_required(total_blades)`
@@ -87,12 +87,12 @@ impl AbilityResolver {
     ///   Reveals `count` additional cards (NOT `count × total_blades`) and appends
     ///   their blade hearts and score icons onto the existing yell.
     pub(crate) fn execute_perform_yell(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
-        let count: u8 = if effect.per_unit_any().unwrap_or(false) {
+        let count: u8 = if effect.filter().per_unit.unwrap_or(false) {
             // Two different pools can feed a per-unit yell, and the wire says which
             // (`per_unit_source`), the same discriminator `calculate_gain_multiplier`
             // uses. Clamped so a decoded `per_unit_count: 0` cannot panic.
-            let divisor = effect.per_unit_count_any().unwrap_or(1).max(1);
-            let units = if effect.per_unit_source_any() == Some("previous_moved_cards") {
+            let divisor = effect.filter().per_unit_count.unwrap_or(1).max(1);
+            let units = if effect.filter().per_unit_source.as_deref() == Some("previous_moved_cards") {
                 // 「これにより控え室に置いたカードのコスト5につき」 — MIRAI TICKET.
                 let total_cost: u8 = self
                     .selection
@@ -114,11 +114,11 @@ impl AbilityResolver {
                     false,
                 ) / divisor
             };
-            match effect.repeat_limit_any() {
+            match effect.filter().repeat_limit {
                 Some(cap) => units.min(cap),
                 None => units,
             }
-        } else if let Some(dc) = effect.dynamic_count_any() {
+        } else if let Some(dc) = effect.filter().dynamic_count.as_deref() {
             self.resolve_dynamic_count(gs, dc)
         } else {
             effect.count_or(1)
@@ -127,7 +127,7 @@ impl AbilityResolver {
         // Typed operation (X14): the former `Some("replace")` arm was
         // already dead — both decode paths map spellings through
         // `parse_operation`, which has no "replace" variant (unknown
-        // spellings decode to None), so operation_any() could never
+        // spellings decode to None), so `filter().operation` could never
         // yield "replace". Its fall-through (`_ => re_yell_occurred`)
         // is preserved exactly.
         let is_replace = match effect.operation_typed() {
@@ -358,13 +358,13 @@ impl AbilityResolver {
     }
 
     pub(crate) fn execute_modify_yell_count(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
-        let has_dynamic = effect.dynamic_count_any().is_some();
+        let has_dynamic = effect.filter().dynamic_count.as_deref().is_some();
         let operation = effect.operation_typed_or(if has_dynamic {
             crate::card::Operation::Add
         } else {
             crate::card::Operation::Subtract
         });
-        let count: u8 = if let Some(dc) = effect.dynamic_count_any() {
+        let count: u8 = if let Some(dc) = effect.filter().dynamic_count.as_deref() {
             let resolved = self.resolve_dynamic_count(gs, dc);
             log::debug!(
                 "[MODIFY_YELL_COUNT] ref={:?} resolved={} resolver_moved={:?} recent={:?}",

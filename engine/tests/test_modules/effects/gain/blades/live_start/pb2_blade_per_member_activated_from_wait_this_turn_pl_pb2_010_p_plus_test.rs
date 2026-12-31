@@ -211,12 +211,12 @@ fn the_clause_parses_as_a_history_not_a_state() {
             .expect("ライブ開始時 ability has an effect")
     };
     assert_eq!(
-        eff.activated_this_turn_any(),
+        eff.filter().activated_this_turn,
         Some(true),
         "このターン中に…アクティブにしていた — must be tagged as an activation history"
     );
     assert_eq!(
-        eff.state_any(),
+        eff.filter().state .as_ref() .map(|s| s.as_str()),
         None,
         "and must NOT also demand the member be in wait: the members are active now, \
          so `state: wait` would make the clause unsatisfiable"

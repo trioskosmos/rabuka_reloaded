@@ -28,13 +28,13 @@ impl AbilityResolver {
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) -> Result<(), String> {
-        let restriction_type_binding = effect.restriction_type_any();
+        let restriction_type_binding = effect.filter().restriction_type.as_deref();
         let restriction_type = restriction_type_binding;
-        let restricted_dest_binding = effect.restricted_destination_any();
+        let restricted_dest_binding = effect.filter().restricted_destination.as_deref();
         let restricted_destination = restricted_dest_binding
             .or(effect.destination.map(|z| z.as_str()));
         let target = effect.target_name();
-        let delayed = effect.delayed_any().unwrap_or(false);
+        let delayed = effect.filter().delayed.unwrap_or(false);
         let pp = self.player_prefix(gs);
         if crate::core::runtime_flags::logging_enabled() {
             let act_name = gs
@@ -88,7 +88,7 @@ impl AbilityResolver {
                 // two sources — the cost's waits are the only ones this clause
                 // can mean, and `changed_state_members` is empty here because
                 // the effect itself no longer changes any state.
-                let refs_cost_wait = effect.anaphora_any() == Some("cost_waited");
+                let refs_cost_wait = effect.filter().anaphora.as_deref() == Some("cost_waited");
                 let cost_waited: Vec<i16> = if refs_cost_wait {
                     gs.last_cost_waited_members.clone()
                 } else {
@@ -172,14 +172,13 @@ impl AbilityResolver {
                 )
             };
             let card_db = &gs.card_database;
-            let groups: Vec<String> = effect
-                .group_names_any()
+            let groups: Vec<String> = effect.filter().group_names.as_deref()
                 .map(|g| g.to_vec())
                 .unwrap_or_default();
-            let ct = effect.card_type_any().map(|c| c.as_card_str());
-            let blade_limit = effect.blade_limit_any().unwrap_or(u8::MAX);
-            let blade_op = effect.blade_limit_operator_any().map(|o| o.as_str());
-            let original_blade = effect.original_value_any().unwrap_or(false);
+            let ct = effect.filter().card_type.as_ref().map(|c| c.as_card_str());
+            let blade_limit = effect.filter().blade_limit.unwrap_or(u8::MAX);
+            let blade_op = effect.filter().blade_limit_operator.map(|o| o.as_str());
+            let original_blade = effect.filter().original_value.unwrap_or(false);
             let mut to_protect: Vec<i16> = Vec::new();
             for &cid in &owner_stage {
                 if cid == -1 {

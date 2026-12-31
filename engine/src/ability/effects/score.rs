@@ -96,7 +96,7 @@ pub(crate) fn per_unit_matching_count(
     // matching member on stage regardless of orientation or group filter:
     // PL!N-sd2-027-P with 1 虹ヶ咲 + 1 non-group member granted +2 after
     // waiting only the 虹ヶ咲 one, and a pre-waited member inflated it too.
-    if effect.per_unit_source_any() == Some("this_cost_waited") {
+    if effect.filter().per_unit_source.as_deref() == Some("this_cost_waited") {
         log::debug!("[PER_UNIT_this_cost_waited] cost_waited={}", cost_waited);
         return cost_waited;
     }
@@ -148,7 +148,7 @@ pub(crate) fn per_unit_matching_count(
             card_db,
             filter,
             heart_colors,
-            effect.state_any(),
+            effect.filter().state .as_ref() .map(|s| s.as_str()),
             orientation_modifiers,
             None,
         )
@@ -163,20 +163,19 @@ impl AbilityResolver {
         effect: &AbilityEffect,
     ) -> Result<(), String> {
         let operation = effect.operation_typed_or(crate::card::Operation::Add);
-        let value: u8 = effect.value_any().unwrap_or(0);
+        let value: u8 = effect.filter().value.unwrap_or(0);
         let target = effect.target_name().to_string();
-        let duration = effect.duration_any().map(|s| s.to_string());
-        let card_type_filter = effect
-            .card_type_any()
+        let duration = effect.filter().duration.as_deref().map(|s| s.to_string());
+        let card_type_filter = effect.filter().card_type.as_ref()
             .map(|ct| ct.as_card_str().to_string());
         let group_filter = effect.group_name().map(|s| s.to_string());
-        let per_unit = effect.per_unit_any().unwrap_or(false);
-        let per_unit_count_val = effect.per_unit_count_any().unwrap_or(1);
-        let per_unit_type_str = effect.per_unit_type_any().map(|s| s.to_string());
-        let location = effect.location_any().map(|s| s.to_string());
-        let effect_constraint = effect.effect_constraint_any().map(|s| s.to_string());
+        let per_unit = effect.filter().per_unit.unwrap_or(false);
+        let per_unit_count_val = effect.filter().per_unit_count.unwrap_or(1);
+        let per_unit_type_str = effect.filter().per_unit_type.as_deref().map(|s| s.to_string());
+        let location = effect.filter().location.as_deref().map(|s| s.to_string());
+        let effect_constraint = effect.filter().effect_constraint.as_deref().map(|s| s.to_string());
         let self_target = effect.is_self_target();
-        let heart_colors = effect.heart_colors_any();
+        let heart_colors = effect.filter().heart_colors.as_slice();
         if crate::ability::debug::ABILITY_DEBUG.load(core::sync::atomic::Ordering::Relaxed)
             && crate::ability::debug::ABILITY_DEBUG.load(core::sync::atomic::Ordering::Relaxed) { log::debug!("[SCORE_DIAG] execute_modify_score called: value={} target={} op={} condition={:?}",
                 value,
@@ -184,7 +183,7 @@ impl AbilityResolver {
                 operation.as_str(),
                 effect.condition.is_some()); }
         let card_db = self.card_db();
-        let exclude_self_id = if effect.exclude_self_any().unwrap_or(false) {
+        let exclude_self_id = if effect.filter().exclude_self.unwrap_or(false) {
             gs.activating_card
         } else {
             None
@@ -199,13 +198,13 @@ impl AbilityResolver {
         let surplus_heart_count = (per_unit_type_str.as_deref() == Some("surplus_heart"))
             .then_some(())
             .and_then(|()| gs.try_resolve_target_player(resolved_target))
-            .map(|player| surplus_heart_count_for(gs, player, effect.per_unit_heart_colors_any()));
+            .map(|player| surplus_heart_count_for(gs, player, effect.filter().per_unit_heart_colors.as_slice()));
         let orientation_modifiers = gs.mods.orientation_modifiers.clone();
         let last_energy = gs.mods.last_cost_energy_count;
         let cost_waited = gs.last_cost_waited_members.len() as u8;
         let has_floor = is_live_total
-            && (effect.effect_constraint_any() == Some("min:0")
-                || effect.score_floor_any().is_some());
+            && (effect.filter().effect_constraint.as_deref() == Some("min:0")
+                || effect.filter().score_floor.is_some());
         if is_live_total {
             return self.execute_modify_score_live_total(
                 gs,
@@ -270,7 +269,7 @@ impl AbilityResolver {
                     surplus_heart_count,
                 );
                 // per_unit_count: apply value once per N units (e.g. 4 energy = +1)
-                value * capped_units(matching_count, per_unit_count_val, effect.repeat_limit_any())
+                value * capped_units(matching_count, per_unit_count_val, effect.filter().repeat_limit)
             } else {
                 value
             };
@@ -383,7 +382,7 @@ impl AbilityResolver {
             (target_card_ids, final_value)
         };
 
-        let has_floor = effect.score_floor_any().is_some()
+        let has_floor = effect.filter().score_floor.is_some()
             || effect_constraint.as_deref() == Some("min:0");
         let mut count_applied = 0u8;
         // Only the cards ACTUALLY modified go into the revert record: the
@@ -479,18 +478,17 @@ impl AbilityResolver {
         exclude_self_id: Option<i16>,
     ) -> Result<(), String> {
         let operation = effect.operation_typed_or(crate::card::Operation::Add);
-        let value: u8 = effect.value_any().unwrap_or(0);
+        let value: u8 = effect.filter().value.unwrap_or(0);
         let target = effect.target_name().to_string();
-        let duration = effect.duration_any().map(|s| s.to_string());
-        let card_type_filter = effect
-            .card_type_any()
+        let duration = effect.filter().duration.as_deref().map(|s| s.to_string());
+        let card_type_filter = effect.filter().card_type.as_ref()
             .map(|ct| ct.as_card_str().to_string());
         let group_filter = effect.group_name().map(|s| s.to_string());
-        let per_unit = effect.per_unit_any().unwrap_or(false);
-        let per_unit_count_val = effect.per_unit_count_any().unwrap_or(1);
-        let per_unit_type_str = effect.per_unit_type_any().map(|s| s.to_string());
-        let location = effect.location_any().map(|s| s.to_string());
-        let heart_colors = effect.heart_colors_any();
+        let per_unit = effect.filter().per_unit.unwrap_or(false);
+        let per_unit_count_val = effect.filter().per_unit_count.unwrap_or(1);
+        let per_unit_type_str = effect.filter().per_unit_type.as_deref().map(|s| s.to_string());
+        let location = effect.filter().location.as_deref().map(|s| s.to_string());
+        let heart_colors = effect.filter().heart_colors.as_slice();
         let card_db = self.card_db();
         let effective_value: u8 = if per_unit {
             let Some(player) = gs.try_resolve_target_player(resolved_target) else {
@@ -520,7 +518,7 @@ impl AbilityResolver {
                 &util::revealed_cards_of(gs, resolved_target),
                 surplus_heart_count,
             );
-            value * capped_units(matching_count, per_unit_count_val, effect.repeat_limit_any())
+            value * capped_units(matching_count, per_unit_count_val, effect.filter().repeat_limit)
         } else {
             value
         };

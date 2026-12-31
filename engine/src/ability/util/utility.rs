@@ -282,9 +282,9 @@ pub fn card_printed_place_restriction(
         let Some(ref effect) = ability.effect else {
             continue;
         };
-        let restricted_to = effect.restricted_destination_any().or(effect.destination.map(|d| d.to_str()));
+        let restricted_to = effect.filter().restricted_destination.as_deref().or(effect.destination.map(|d| d.to_str()));
         if effect.action != crate::ability::enums::ActionType::Restriction
-            || effect.restriction_type_any() != Some("cannot_place")
+            || effect.filter().restriction_type.as_deref() != Some("cannot_place")
         {
             continue;
         }

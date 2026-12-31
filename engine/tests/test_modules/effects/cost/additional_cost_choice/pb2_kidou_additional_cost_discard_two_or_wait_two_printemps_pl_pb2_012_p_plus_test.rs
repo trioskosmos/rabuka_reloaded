@@ -243,7 +243,7 @@ fn the_additional_cost_parses_as_a_choice_condition_inside_cost() {
          separate payments: {cost:?}"
     );
     assert_eq!(
-        root[0].state_change_any(),
+        root[0].filter().state_change.as_ref().map(|s| s.as_str()),
         Some("wait"),
         "step 1 is the declared self-wait"
     );
@@ -263,8 +263,8 @@ fn the_additional_cost_parses_as_a_choice_condition_inside_cost() {
         "the two options are the discard-2 and wait-2 payments, in printed order: \
          {first_text:?} / {second_text:?}"
     );
-    assert_eq!(options[0].count_any(), Some(2), "「手札を2枚」");
-    assert_eq!(options[1].count_any(), Some(2), "「2人ウェイト」");
+    assert_eq!(options[0].count, Some(2), "「手札を2枚」");
+    assert_eq!(options[1].count, Some(2), "「2人ウェイト」");
 }
 
 /// The ability's own effect must be only the recover step.
@@ -291,7 +291,7 @@ fn the_effect_is_only_the_recover_step() {
          the effect must not be a sequence. It was a `sequential` whose first legs were the \
          two payment options — the payment had leaked into the effect: {eff:?}"
     );
-    assert_eq!(eff.count_any(), Some(1), "「ライブカードを1枚」");
+    assert_eq!(eff.count, Some(1), "「ライブカードを1枚」");
 }
 
 /// Board with only ONE active Printemps ally (the right side stays empty):

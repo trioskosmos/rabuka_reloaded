@@ -69,7 +69,7 @@ pub(crate) fn record_step_output(
     repeat_idx: u8,
     i: usize,
 ) {
-    if let Some(ref step_id) = action.id_any() {
+    if let Some(ref step_id) = action.filter().id.as_deref() {
         let mut out = StepOutput::default();
         if !resolver.selection.cards.is_empty() {
             out.cards.extend_from_slice(&resolver.selection.cards);

@@ -29,15 +29,15 @@ impl AbilityResolver {
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) -> Result<(), String> {
-        let co_binding = effect.choice_options_any();
+        let co_binding = effect.filter().choice_options.as_deref();
         let choice_options = co_binding.as_ref();
-        let ct_binding = effect.choice_type_any();
+        let ct_binding = effect.filter().choice_type.as_deref();
         let choice_type = ct_binding;
-        let opt_binding = effect.options_any();
+        let opt_binding = effect.filter().options.as_deref();
         let options = opt_binding.as_ref();
-        let cm_binding = effect.choice_maker_any();
+        let cm_binding = effect.filter().choice_maker.as_deref();
         let choice_maker = cm_binding;
-        let heart_colors = effect.heart_colors_any();
+        let heart_colors = effect.filter().heart_colors.as_slice();
         if !heart_colors.is_empty()
             && options.is_none()
             && choice_options.is_none()
@@ -47,7 +47,7 @@ impl AbilityResolver {
                 "[CHOICE_HEART] colors={:?} count={} source={:?}",
                 heart_colors,
                 effect.count_or(1),
-                effect.source_any()
+                effect.source.map(|z| z.as_str())
             );
             self.execute_select_heart_color(
                 gs,
@@ -90,7 +90,7 @@ impl AbilityResolver {
         // uses a per-unit choice in the whole pool, so this cannot reach any other
         // card. The mandatory shape is why it matters: `allow_skip` is false here, so
         // the "the player may decline it" rationale below cannot rescue it.
-        if options.is_some() && effect.per_unit_any().unwrap_or(false) {
+        if options.is_some() && effect.filter().per_unit.unwrap_or(false) {
             let qualifying = self.per_card_choice_qualifying(gs, effect);
             if qualifying == 0 {
                 log::debug!(
@@ -111,7 +111,7 @@ impl AbilityResolver {
         // would wrongly restrict sibling options (ド！ド！ド！ cl1-011-CL: option A
         // retrieves ANY member while option B is 『蓮ノ空』-only).
         let options_have_own_groups = options
-            .map(|opts| opts.iter().any(|o| o.group_names_any().is_some()))
+            .map(|opts| opts.iter().any(|o| o.filter().group_names.as_deref().is_some()))
             .unwrap_or(false);
         // 「…のカードN枚につき、以下から1つを選ぶ」 (PL!-pb2-016-P＋) also carries
         // group_names, but there they scope HOW MANY TIMES the choice is offered, not
@@ -122,18 +122,18 @@ impl AbilityResolver {
         // that is the discriminator — the other choice effects with group_names
         // (PL!S-bp7-003-P, PL!S-bp5-004-AR, PL!N-bp7-005-P, PL!HS-bp5-022-L, …) all
         // genuinely mean a filter on the options and still propagate.
-        let should_propagate_group = effect.group_names_any().is_some()
-            && effect.alternative_count_type_any().is_none()
+        let should_propagate_group = effect.filter().group_names.as_deref().is_some()
+            && effect.filter().alternative_count_type.as_deref().is_none()
             && effect.alternative_condition().is_none()
             && !options_have_own_groups
-            && !effect.per_unit_any().unwrap_or(false);
+            && !effect.filter().per_unit.unwrap_or(false);
         let propagated_options: Option<Vec<Box<AbilityEffect>>> = if should_propagate_group {
             options.map(|opts| {
                 opts.iter()
                     .map(|opt| {
                         let mut p = opt.clone();
-                        if p.group_names_any().is_none() {
-                            p.set_group_names(effect.group_names_any().cloned().map(Box::new));
+                        if p.filter().group_names.as_deref().is_none() {
+                            p.set_group_names(effect.filter().group_names.as_deref().cloned().map(Box::new));
                         }
                         p
                     })
@@ -193,7 +193,7 @@ impl AbilityResolver {
             let opt_ja: Vec<String> = effect_options
                 .iter()
                 .map(|o| {
-                    o.answers_any()
+                    o.filter().answers.as_deref()
                         .as_ref()
                         .map(|a| a.join(", "))
                         .unwrap_or_else(|| o.text.to_string())
@@ -267,11 +267,11 @@ impl AbilityResolver {
     /// 「1枚につき」 with a multiplier of 0 selects nothing at all, so there is no first
     /// offering to subtract from.
     fn per_card_choice_repeats(&mut self, gs: &GameState, effect: &AbilityEffect) -> u8 {
-        if !effect.per_unit_any().unwrap_or(false) {
+        if !effect.filter().per_unit.unwrap_or(false) {
             return 0;
         }
         let qualifying = self.per_card_choice_qualifying(gs, effect);
-        let per = effect.per_unit_count_any().unwrap_or(1).max(1);
+        let per = effect.filter().per_unit_count.unwrap_or(1).max(1);
         let offerings = (qualifying / per).saturating_sub(1);
         log::debug!(
             "[CHOICE_PER_CARD] qualifying={} per={} offerings={} remaining={}",
@@ -301,15 +301,15 @@ impl AbilityResolver {
             return 0;
         };
         let filter = crate::ability::util::CardFilter::from_effect(effect);
-        let zone = effect.location_any().or(effect.per_unit_type_any());
+        let zone = effect.filter().location.as_deref().or(effect.filter().per_unit_type.as_deref());
         crate::ability::util::resolve_per_unit_count(
             true,
             zone,
             player,
             &gs.card_database,
             &filter,
-            effect.heart_colors_any(),
-            effect.state_any(),
+            effect.filter().heart_colors.as_slice(),
+            effect.filter().state .as_ref() .map(|s| s.as_str()),
             &gs.mods.orientation_modifiers,
             None,
         )

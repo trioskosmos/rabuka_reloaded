@@ -1255,7 +1255,7 @@ impl StepState {
     /// Record a step's output under its id. No-op if the effect has no id.
     /// If the id already has an output, the new output is merged in.
     pub fn record(&mut self, effect: &AbilityEffect, output: StepOutput) {
-        if let Some(ref id) = effect.id_any() {
+        if let Some(ref id) = effect.filter().id.as_deref() {
             self.step_results
                 .entry(id.to_string())
                 .or_default()

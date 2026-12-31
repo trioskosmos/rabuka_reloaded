@@ -602,7 +602,7 @@ impl AbilityResolver {
         let cost_already_paid = gs.ability_queue.current_cost_settled();
 
         if !cost_already_paid {
-            if let Some(activation_condition) = effect.activation_condition_parsed_any() {
+            if let Some(activation_condition) = effect.filter().activation_condition_parsed .as_deref() {
                 let ctx = base_ctx.with_effect_context(activation_condition, effect);
                 // Fall through to the main condition gate as well — abilities with
                 // BOTH a parenthetical activation-position restriction and a real
@@ -687,7 +687,7 @@ impl AbilityResolver {
         }
         // Q240: Standalone activation_position check for effects with no condition.
         if effect.condition.is_none() {
-            if let Some(ref act_pos) = effect.activation_position_any() {
+            if let Some(ref act_pos) = effect.filter().activation_position.as_deref() {
                 let card_id = gs.activating_card;
                 let passes = gs.try_resolve_target_player("self").is_some_and(|player| {
                     super::condition::activation_position_gate_holds(player, card_id, act_pos)
@@ -1153,7 +1153,7 @@ impl AbilityResolver {
                 cost.action,
                 cost.source.map(|z| z.as_str()).unwrap_or("?"),
                 cost.destination.map(|z| z.as_str()).unwrap_or("?"),
-                cost.count.unwrap_or(cost.energy_count_any().unwrap_or(1))
+                cost.count.unwrap_or(cost.filter().energy_count.unwrap_or(1))
             );
             push_verdict(AbilityLogItem::Cost {
                 text: cost.text.to_string(),
@@ -1250,7 +1250,7 @@ impl AbilityResolver {
         // effects like "choice" from being shown when the condition fails.
         // Skipped when the Early pass already proved it against this state.
         if !pre_gated
-            && (effect.condition.is_some() || effect.activation_condition_parsed_any().is_some())
+            && (effect.condition.is_some() || effect.filter().activation_condition_parsed .as_deref().is_some())
         {
             let passed = self.can_activate_effect(gs, effect);
             if !passed {

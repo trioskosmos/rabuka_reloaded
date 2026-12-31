@@ -521,7 +521,7 @@ impl super::resolver::AbilityResolver {
         }
         // Also propagate action_by: if the inner effect has action_by set,
         // preserve it; otherwise inherit from parent if parent has it and inner doesn't
-        if effect.action_by_any().is_none() {
+        if effect.filter().action_by .as_ref() .map(|s| -> &str { s }).is_none() {
             // Don't override - keep any explicitly set action_by
         }
         // Walk `effect_steps` BEFORE taking the compound branch borrow:

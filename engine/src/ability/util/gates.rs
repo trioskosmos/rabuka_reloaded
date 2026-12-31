@@ -49,7 +49,7 @@ pub fn ability_activation_gate_holds(
     let gated = ability
         .effect
         .as_deref()
-        .is_some_and(|e| e.activation_condition_parsed_any().is_some());
+        .is_some_and(|e| e.filter().activation_condition_parsed .as_deref().is_some());
     if !gated {
         return true;
     }
@@ -87,7 +87,7 @@ fn gate_holds_with_subject(
     let Some(effect) = ability.effect.as_deref() else {
         return true;
     };
-    let Some(activation_condition) = effect.activation_condition_parsed_any() else {
+    let Some(activation_condition) = effect.filter().activation_condition_parsed .as_deref() else {
         return true;
     };
     let mut ctx =
@@ -129,7 +129,7 @@ pub fn activates_from_discard(ability: &Ability) -> bool {
     ability
         .effect
         .as_ref()
-        .and_then(|e| e.activation_condition_parsed_any())
+        .and_then(|e| e.filter().activation_condition_parsed .as_deref())
         .is_some_and(|c| {
             ZoneId::from_str(c.get_location().unwrap_or("")) == Some(ZoneId::Discard)
         })
@@ -139,7 +139,7 @@ pub fn activates_from_hand(ability: &Ability) -> bool {
     ability
         .effect
         .as_ref()
-        .and_then(|e| e.activation_condition_parsed_any())
+        .and_then(|e| e.filter().activation_condition_parsed .as_deref())
         .is_some_and(|c| {
             ZoneId::from_str(c.get_location().unwrap_or("")) == Some(ZoneId::Hand)
         })

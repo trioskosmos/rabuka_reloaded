@@ -251,7 +251,7 @@ fn constant_sequential_units(
         return i16::from(base);
     };
     let host_cost = gs.constant_host_cost(card_id);
-    let player = gs.constant_per_unit_player(card_id, pu.target_any());
+    let player = gs.constant_per_unit_player(card_id, pu.target.as_deref());
     crate::ability::util::constant_per_unit_units(
         pu,
         player,
@@ -347,7 +347,7 @@ impl GameState {
                     "constant",
                 );
                 if effect.action != crate::ability::enums::ActionType::GainResource
-                    || !matches!(effect.resource_any(), Some("blade"))
+                    || !matches!(effect.filter().resource.as_deref(), Some("blade"))
                 {
                     continue;
                 }
@@ -370,9 +370,8 @@ impl GameState {
                 ) {
                     continue;
                 }
-                let count = effect
-                    .resource_icon_count_any()
-                    .unwrap_or(effect.count_any().unwrap_or(1))
+                let count = effect.filter().resource_icon_count
+                    .unwrap_or(effect.count.unwrap_or(1))
                     as i16;
                 add_constant_i16(exp_blade, host, count);
                 exp_blade_sources.push(|| crate::core::game_modifiers::BonusSource::new(
@@ -452,7 +451,7 @@ impl GameState {
             // once per card in the zone on the count path, and the deep copy
             // (a Vec plus one String per group) was pure waste — `effect` borrows
             // `card_database`, not `self`, so the borrow lives for the whole block.
-            let seen_by: &[String] = match effect.counted_by_any() {
+            let seen_by: &[String] = match effect.filter().counted_by.as_deref() {
                 Some(v) => v.as_slice(),
                 None => &[],
             };
@@ -468,7 +467,7 @@ impl GameState {
                     continue;
                 }
             }
-            return u32::from(effect.count_as_any().unwrap_or(2).max(1));
+            return u32::from(effect.filter().count_as.unwrap_or(2).max(1));
         }
         1
     }
@@ -585,7 +584,7 @@ impl GameState {
                     if self.mods.get_orientation_modifier(stage_id) == Some("wait") {
                         continue;
                     }
-                    if let Some(pos) = effect.position_any() {
+                    if let Some(pos) = effect.filter().position.as_deref() {
                         let pos_str = pos.get_position().unwrap_or("?");
                         let Some(slot) = crate::ability::util::stage_position_index(pos_str)
                         else {
@@ -599,14 +598,14 @@ impl GameState {
                             continue;
                         }
                     }
-                    if let Some(ct) = effect.card_type_any() {
+                    if let Some(ct) = effect.filter().card_type.as_ref() {
                         if *ct != crate::card::CardType::Member {
                             continue;
                         }
                     }
-                    let limit = effect.heart_total_limit_any();
+                    let limit = effect.filter().heart_total_limit;
                     if let Some(limit) = limit {
-                        let op = effect.heart_total_operator_any().unwrap_or("<=");
+                        let op = effect.filter().heart_total_operator.as_deref().unwrap_or("<=");
                         if !crate::ability::util::compare_counts(
                             Some(op),
                             printed_hearts,
@@ -614,7 +613,7 @@ impl GameState {
                         ) {
                             continue;
                         }
-                    } else if effect.blade_limit_any().is_some() {
+                    } else if effect.filter().blade_limit.is_some() {
                         // A blade-bounded variant is not modelled; do not guess.
                         continue;
                     }
@@ -723,7 +722,7 @@ impl GameState {
         // `position` (which may name a single slot) broke the second listed side: moving
         // her right never re-granted heart02.
         let card_pos = entry_positions.get(&card_id).copied().flatten();
-        let pos_ok = if let Some(act) = effect.activation_position_any() {
+        let pos_ok = if let Some(act) = effect.filter().activation_position.as_deref() {
             // Any one of the listed sides satisfies the condition.
             act.split(',')
                 .map(|p| p.trim())
@@ -731,7 +730,7 @@ impl GameState {
         } else {
             // Otherwise the targeting rule, naming at most one slot. "front" and an
             // unstated position are not slot constraints.
-            match effect.position_any().and_then(|p| p.get_position()) {
+            match effect.filter().position.as_deref().and_then(|p| p.get_position()) {
                 Some(pos) if pos != "front" => slot_named(pos, card_pos),
                 _ => true,
             }
@@ -1172,11 +1171,11 @@ fn commit_constant_results(
             // runtime arm in effects/restriction.rs — log that this
             // 常時 pass deliberately did NOT accumulate it.
             if matches!(effect.action, crate::ability::enums::ActionType::Restriction)
-                && effect.delayed_any().unwrap_or(false)
+                && effect.filter().delayed.unwrap_or(false)
             {
                 log::debug!(
                     "[CONSTANT_SKIP] delayed restriction rt={:?} — runtime arm owns it",
-                    effect.restriction_type_any()
+                    effect.filter().restriction_type.as_deref()
                 );
             }
             match effect.action {
@@ -1196,7 +1195,7 @@ fn commit_constant_results(
                 // this arm delayed; the guard keeps a future
                 // constant+delayed shape honest (falls to `_ => {}`).
                 crate::ability::enums::ActionType::Restriction
-                    if !effect.delayed_any().unwrap_or(false) =>
+                    if !effect.filter().delayed.unwrap_or(false) =>
                 {
                     self.accumulate_restriction_constant(acc, card_id, effect);
                 }
@@ -1253,7 +1252,7 @@ fn commit_constant_results(
         card_id: i16,
         effect: &crate::card::AbilityEffect,
     ) {
-        let value: i16 = i16::from(effect.value_any().unwrap_or(effect.count_or(0)));
+        let value: i16 = i16::from(effect.filter().value.unwrap_or(effect.count_or(0)));
         let printed: i16 = self
             .card_database
             .get_card(card_id)
@@ -1288,12 +1287,12 @@ fn commit_constant_results(
         // it feeds the same i16 accumulators as every
         // other constant score delta. It was widened to
         // i32 here and narrowed again three lines down.
-        let sv = i16::from(effect.value_any().unwrap_or(0));
+        let sv = i16::from(effect.filter().value.unwrap_or(0));
         // The reference bonus is NOT a live-score
         // source — it only re-prices what other
         // effects read, so keep it out of the
         // breakdown's score lines.
-        if sv != 0 && effect.target_any() != Some("success_zone_score_ref") {
+        if sv != 0 && effect.target.as_deref() != Some("success_zone_score_ref") {
             self.mods.constant_score_sources.push((
                 card_id,
                 ui_text(&effect.text),
@@ -1307,14 +1306,14 @@ fn commit_constant_results(
         // score abilities. Keying it under the member's
         // card_id could never match a live card and
         // silently no-op'd.
-        if effect.target_any() == Some("live_total") {
+        if effect.target.as_deref() == Some("live_total") {
             let belongs_to_p1 = self.card_owner_seat(card_id) == Some(0);
             if belongs_to_p1 {
                 acc.p1_constant_score_bonus += sv;
             } else {
                 acc.p2_constant_score_bonus += sv;
             }
-        } else if effect.target_any() == Some("success_zone_score_ref") {
+        } else if effect.target.as_deref() == Some("success_zone_score_ref") {
             // ver.1.09 / PL!-bp8-013-N: +2 whenever this
             // player's card effects reference their
             // success-zone live-card score total. Consumed
@@ -1391,7 +1390,7 @@ fn commit_constant_results(
                 return;
             }
         };
-        let heart_colors = effect.heart_colors_any();
+        let heart_colors = effect.filter().heart_colors.as_slice();
         let colors = heart_colors.iter().map(String::as_str).chain(
             heart_colors
                 .is_empty()
@@ -1425,7 +1424,7 @@ fn commit_constant_results(
         card_id: i16,
         effect: &crate::card::AbilityEffect,
     ) {
-        if effect.ability_gain_any() == Some("{{icon_all.png|ハート}}") {
+        if effect.filter().ability_gain.as_deref() == Some("{{icon_all.png|ハート}}") {
             // All-heart: store as single "all" entry (HeartColor::All)
             *acc.exp_heart
                 .entry(card_id)
@@ -1440,7 +1439,7 @@ fn commit_constant_results(
                 Some("all".to_string()),
                 ui_kind("gained_ability"),
             ));
-        } else if let Some(gain_text) = effect.ability_gain_any() {
+        } else if let Some(gain_text) = effect.filter().ability_gain.as_deref() {
             // Determine which player this card belongs to
             let belongs_to_p1 = self.card_owner_seat(card_id) == Some(0);
             let bonus_target = if belongs_to_p1 {
@@ -1455,10 +1454,10 @@ fn commit_constant_results(
             }
 
             // Use gained_effect if available (structured data from parser)
-            if let Some(gained) = effect.gained_effect_any() {
+            if let Some(gained) = effect.filter().gained_effect.as_deref() {
                 let action = gained.action;
                 if action == crate::ability::enums::ActionType::ModifyScore {
-                    let val = i16::from(gained.value_any().unwrap_or(0));
+                    let val = i16::from(gained.filter().value.unwrap_or(0));
                     *bonus_target += val;
                     if val != 0 {
                         self.mods.constant_score_sources.push((
@@ -1477,7 +1476,7 @@ fn commit_constant_results(
                     acc.exp_delayed_gained_effects
                         .push((card_id, gained.clone()));
                 }
-            } else if effect.copy_ability_from_cost_card_any() != Some(true) {
+            } else if effect.filter().copy_ability_from_cost_card != Some(true) {
                 // A gained score ability must arrive with its parser-decoded
                 // `gained_effect`; only the copy-from-cost-card intent legitimately
                 // has none here. No printed-text fallback: the parser owns
@@ -1539,7 +1538,7 @@ fn commit_constant_results(
                 return;
             }
         };
-        let heart_colors = effect.heart_colors_any();
+        let heart_colors = effect.filter().heart_colors.as_slice();
         let colors: Vec<String> = heart_colors
             .iter()
             .map(|s| s.to_string())
@@ -1553,10 +1552,10 @@ fn commit_constant_results(
         // PRINTED score. `OriginalScoreFilter` treats a
         // missing threshold as "accept", so an unparsed
         // bound silently widens the target set.
-        let orig_enabled = effect.original_value_any().unwrap_or(false);
-        let orig_count = effect.original_count_any();
-        let orig_op = effect.original_operator_any();
-        let group_name = effect.group_names_any();
+        let orig_enabled = effect.filter().original_value.unwrap_or(false);
+        let orig_count = effect.filter().original_count;
+        let orig_op = effect.filter().original_operator;
+        let group_name = effect.filter().group_names.as_deref();
         let db = self.card_database.clone();
         let candidates: Vec<i16> = target_player.live_card_zone.cards.to_vec();
         for live_id in candidates {
@@ -1653,15 +1652,14 @@ fn commit_constant_results(
                 }
                 // Own per-unit clause wins; otherwise inherit
                 // the nearest sequential wrapper's.
-                let per_unit = if sub.per_unit_any().unwrap_or(false) {
+                let per_unit = if sub.filter().per_unit.unwrap_or(false) {
                     Some(sub)
                 } else {
-                    wrapper.filter(|w| w.per_unit_any().unwrap_or(false))
+                    wrapper.filter(|w| w.filter().per_unit.unwrap_or(false))
                 };
-                match sub.resource_any().unwrap_or("") {
+                match sub.filter().resource.as_deref().unwrap_or("") {
                     "blade" => {
-                        let base = sub
-                            .resource_icon_count_any()
+                        let base = sub.filter().resource_icon_count
                             .unwrap_or(sub.count.unwrap_or(1));
                         let n = constant_sequential_units(self, card_id, per_unit, base);
                         add_constant_i16(&mut acc.exp_blade, card_id, n);
@@ -1704,7 +1702,7 @@ fn commit_constant_results(
                             );
                             continue;
                         }
-                        let hc_list = sub.heart_colors_any();
+                        let hc_list = sub.filter().heart_colors.as_slice();
                         // Split the count evenly across the
                         // named colours. `i32` for the
                         // division only: a colour list
@@ -1744,7 +1742,7 @@ fn commit_constant_results(
         card_id: i16,
         effect: &crate::card::AbilityEffect,
     ) {
-        match effect.resource_any().unwrap_or("") {
+        match effect.filter().resource.as_deref().unwrap_or("") {
             "blade" => {
                 // `i16` end to end. This used to be
                 // computed as an i32 — including a
@@ -1753,16 +1751,16 @@ fn commit_constant_results(
                 // a few lines later, which would have
                 // panicked rather than clamped on a
                 // count a card could legally produce.
-                let n: i16 = if let Some(dc) = effect.dynamic_count_any() {
+                let n: i16 = if let Some(dc) = effect.filter().dynamic_count.as_deref() {
                     i16::from(self.resolve_dynamic_count(dc, &[], &[], 0, Some(card_id)))
-                } else if effect.per_unit_any().unwrap_or(false) {
+                } else if effect.filter().per_unit.unwrap_or(false) {
                     // Per-unit constants count units on a stage.
                     // `target: "opponent"` (相手のステージにいる…)
                     // counts the OPPOSING player's stage; anything
                     // else defaults to the host's own side.
                     let host_cost = self.constant_host_cost(card_id);
                     let player =
-                        self.constant_per_unit_player(card_id, effect.target_any());
+                        self.constant_per_unit_player(card_id, effect.target.as_deref());
                     let units = crate::ability::util::constant_per_unit_units(
                         effect,
                         player,
@@ -1775,22 +1773,20 @@ fn commit_constant_results(
                     let base = if effect.max.unwrap_or(false) {
                         1u8
                     } else {
-                        effect
-                            .resource_icon_count_any()
-                            .unwrap_or(effect.count_any().unwrap_or(1))
+                        effect.filter().resource_icon_count
+                            .unwrap_or(effect.count.unwrap_or(1))
                     };
                     units.saturating_mul(i16::from(base))
                 } else {
                     i16::from(
-                        effect
-                            .resource_icon_count_any()
-                            .unwrap_or(effect.count_any().unwrap_or(1)),
+                        effect.filter().resource_icon_count
+                            .unwrap_or(effect.count.unwrap_or(1)),
                     )
                 };
                 // "失う" (lose) is represented as sign:negative.
                 // Apply the sign so the modifier is negative.
                 let sign_mult: i16 = if matches!(
-                    effect.sign_any(),
+                    effect.filter().sign.as_deref(),
                     Some("negative") | Some("-")
                 ) {
                     -1
@@ -1808,8 +1804,7 @@ fn commit_constant_results(
                 //   - all_any (自分のステージにいる...): all matching
                 //     members on the ability card's side
                 //   - otherwise: the activating card itself
-                let is_front = effect
-                    .position_any()
+                let is_front = effect.filter().position.as_deref()
                     .as_ref()
                     .and_then(|p| p.get_position())
                     == Some("front");
@@ -1825,7 +1820,7 @@ fn commit_constant_results(
                             ui_kind("blade"),
                         ));
                     }
-                } else if effect.all_any().unwrap_or(false) {
+                } else if effect.filter().all.unwrap_or(false) {
                     // Grant to ALL matching stage members on the
                     // ability card's side. Optionally restricted to
                     // members that have a member card underneath
@@ -1837,7 +1832,7 @@ fn commit_constant_results(
                     };
                     let filter = effect.filter_subset();
                     let need_under =
-                        effect.requires_under_card_any().unwrap_or(false);
+                        effect.filter().requires_under_card.unwrap_or(false);
                     for (slot, &mid) in player.stage.stage.iter().enumerate() {
                         if mid == -1
                             || !filter.matches(&self.card_database, mid, true)
@@ -1879,17 +1874,17 @@ fn commit_constant_results(
                 }
             }
             "heart" => {
-                let n: i16 = if let Some(dc) = effect.dynamic_count_any() {
+                let n: i16 = if let Some(dc) = effect.filter().dynamic_count.as_deref() {
                     // Unified dynamic_count resolution (dynamic_count.rs).
                     // The constant path has no resolver step context, so
                     // pass empty moved/selected and 0 draw count.
                     i16::from(self.resolve_dynamic_count(dc, &[], &[], 0, Some(card_id)))
-                } else if effect.per_unit_any().unwrap_or(false) {
+                } else if effect.filter().per_unit.unwrap_or(false) {
                     // Same target=opponent resolution as the
                     // blade path above.
                     let host_cost = self.constant_host_cost(card_id);
                     let player =
-                        self.constant_per_unit_player(card_id, effect.target_any());
+                        self.constant_per_unit_player(card_id, effect.target.as_deref());
                     crate::ability::util::constant_per_unit_units(
                         effect,
                         player,
@@ -1900,7 +1895,7 @@ fn commit_constant_results(
                         host_cost,
                     )
                 } else {
-                    i16::from(effect.count_any().unwrap_or(1))
+                    i16::from(effect.count.unwrap_or(1))
                 };
                 // Recipients: the source card, the front-mirrored slot, or ALL
                 // matching members of the target seat. The blade arm above has
@@ -1908,14 +1903,13 @@ fn commit_constant_results(
                 // 「自分のステージにいるすべての『虹ヶ咲』のメンバーと相手の
                 // ステージにいるすべてのメンバーは heart02 を得る」
                 // (PL!N-bp8-005-P ab#1) granted the heart to the source alone.
-                let is_front = effect
-                    .position_any()
+                let is_front = effect.filter().position.as_deref()
                     .as_ref()
                     .and_then(|p| p.get_position())
                     == Some("front");
                 let recipients: Vec<i16> = if is_front {
                     self.constant_front_targets(card_id, effect)
-                } else if effect.all_any().unwrap_or(false) {
+                } else if effect.filter().all.unwrap_or(false) {
                     let target = effect.target_name();
                     if target == "both" {
                         // 「自分のステージにいるすべての『虹ヶ咲』のメンバーと相手の
@@ -1987,7 +1981,7 @@ fn commit_constant_results(
                             ),
                         );
                     } else {
-                        let hc_list = effect.heart_colors_any();
+                        let hc_list = effect.filter().heart_colors.as_slice();
                         let per_entry = n / hc_list.len().max(1) as i16;
                         for hc in hc_list {
                             let slot = acc.exp_heart
@@ -2022,7 +2016,7 @@ fn commit_constant_results(
         card_id: i16,
         effect: &crate::card::AbilityEffect,
     ) {
-        if let Some(rt) = effect.restriction_type_any() {
+        if let Some(rt) = effect.filter().restriction_type.as_deref() {
             let card_name = self
                 .card_database
                 .get_card(card_id)
@@ -2049,7 +2043,7 @@ fn commit_constant_results(
                     },
                 );
             }
-            let tgt_opt = effect.target_any();
+            let tgt_opt = effect.target.as_deref();
             let tgt = tgt_opt.unwrap_or("self");
             if rt == "cannot_activate_by_effect" {
                 if let Some(resolved) =
@@ -2114,10 +2108,10 @@ fn commit_constant_results(
                 // its own narrows nothing, so it must not
                 // count as a filter here.
                 let narrowing =
-                    effect.group_names_any().is_some_and(|g| !g.is_empty())
-                        || effect.cost_limit_any().is_some()
-                        || effect.blade_limit_any().is_some()
-                        || effect.characters_any().is_some();
+                    effect.filter().group_names.as_deref().is_some_and(|g| !g.is_empty())
+                        || effect.filter().cost_limit.is_some()
+                        || effect.filter().blade_limit.is_some()
+                        || effect.filter().characters.as_deref().is_some();
                 let protected: Vec<i16> = if narrowing {
                     let stage = if owner_is_p1 {
                         &self.player1.stage.stage
@@ -2410,7 +2404,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                                 }) && ability.effect.as_ref().is_some_and(|effect| {
                                     effect.action
                                         == crate::ability::enums::ActionType::ModifyYellSource
-                                        && effect.yell_source_any() == Some("deck_bottom")
+                                        && effect.filter().yell_source.as_deref() == Some("deck_bottom")
                                 })
                             })
                         })
@@ -2485,13 +2479,13 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                 // so a WAITED μ's member with this grant carries +1, making her
                 // discount her printed cost + 1 (ことり 4 → 5, per the ruling).
                 if effect.action == crate::ability::enums::ActionType::GainAbility {
-                    if let Some(gained) = effect.gained_effect_any() {
+                    if let Some(gained) = effect.filter().gained_effect.as_deref() {
                         // X15: typed baton_discount_bonus replaces the
                         // former 「コストに1足した」 text sniff — the parser
                         // emits the field on play_baton_touch gained
                         // effects (corpus-verified on PL!-bp8-003).
                         if gained.action == crate::ability::enums::ActionType::PlayBatonTouch {
-                            if let Some(bonus_u8) = gained.baton_discount_bonus_any() {
+                            if let Some(bonus_u8) = gained.filter().baton_discount_bonus {
                             let bonus = i16::from(bonus_u8);
                             let owner = if owns(&self.player1, cid) {
                                 Some(&self.player1)
@@ -2501,7 +2495,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                                 None
                             };
                             if let Some(owner) = owner {
-                                let groups = gained.group_names_any().cloned().unwrap_or_default();
+                                let groups = gained.filter().group_names.as_deref().cloned().unwrap_or_default();
                                 for &mid in &owner.stage.stage {
                                     if mid == -1
                                         || self.mods.get_orientation_modifier(mid) != Some("wait")
@@ -2595,8 +2589,8 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                 // Q155 国木田花丸) applies only to the staged copy, never to an
                 // identical card sitting in hand. `None` source = unconditional
                 // (or the target zone is stated by the condition), no gate.
-                if effect.self_target_any() == Some(true) {
-                    let owner_zone_ok = match effect.source_any() {
+                if effect.filter().self_target == Some(true) {
+                    let owner_zone_ok = match effect.source.map(|z| z.as_str()) {
                         None => true,
                         Some("hand") => self_player.is_some_and(|p| p.hand.cards.contains(&cid)),
                         Some("stage") => self_player.is_some_and(|p| p.stage.stage.contains(&cid)),
@@ -2616,7 +2610,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                 // the targets instead would double-count at payment.
                 // Aura discounts belong to the payment path only; the
                 // constant map carries self-costs. Skip them here.
-                if effect.ability_filter_any().is_some() {
+                if effect.filter().ability_filter.is_some() {
                     continue;
                 }
                 let mut ctx =
@@ -2631,15 +2625,15 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                     // stores. The per-unit branch below multiplies by a unit
                     // COUNT, and that product is clamped here rather than
                     // wrapping.
-                    let mut value = i16::from(effect.value_any().unwrap_or(0));
+                    let mut value = i16::from(effect.filter().value.unwrap_or(0));
 
                     // Handle per_unit cost reduction (e.g. "1 per other card in hand").
                     // A sequential leaf may INHERIT the per-unit clause from its
                     // enclosing wrapper rather than declaring it itself.
-                    let per_unit_src = if effect.per_unit_any().unwrap_or(false) {
+                    let per_unit_src = if effect.filter().per_unit.unwrap_or(false) {
                         Some(effect)
                     } else {
-                        wrapper.filter(|w| w.per_unit_any().unwrap_or(false))
+                        wrapper.filter(|w| w.filter().per_unit.unwrap_or(false))
                     };
                     if let Some(pu) = per_unit_src {
                         // A1/A2: seat from the SOURCE card's owner (computed
@@ -2667,10 +2661,10 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                         // parser determines the per-unit count targets a different
                         // zone than the effect's location (e.g. count stage members
                         // while the cost modifier itself applies to hand cards).
-                        let per_unit_loc = pu.per_unit_location_any();
-                        let loc2 = pu.location_any();
+                        let per_unit_loc = pu.filter().per_unit_location.as_deref();
+                        let loc2 = pu.filter().location.as_deref();
                         let count_zone = per_unit_loc.or(loc2).unwrap_or(ZoneId::Hand.to_str());
-                        let count = if pu.per_unit_aggregate_any().as_deref()
+                        let count = if pu.filter().per_unit_aggregate.as_deref().as_deref()
                             == Some("distinct_cost")
                         {
                             // 「コストの異なるメンバーカード1枚につき」 — distinct
@@ -2682,7 +2676,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                                 &self.mods,
                                 cid,
                             )
-                        } else if count_zone == "stage" && pu.group_names_any().is_some() {
+                        } else if count_zone == "stage" && pu.filter().group_names.as_deref().is_some() {
                             let group_name = pu.group_name();
                             let card_db = &self.card_database;
                             let matches = player
@@ -2727,8 +2721,8 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                                 .len()
                                 .u8_count()
                         };
-                        let per_unit_count = pu.per_unit_count_any().unwrap_or(1);
-                        let exclude_self = pu.exclude_self_any().unwrap_or(false);
+                        let per_unit_count = pu.filter().per_unit_count.unwrap_or(1);
+                        let exclude_self = pu.filter().exclude_self.unwrap_or(false);
                         let effective = if exclude_self {
                             count.saturating_sub(1)
                         } else {
@@ -2744,7 +2738,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                     log::debug!(
                         "[COST_MOD] cid={} op={:?} val={}",
                         cid,
-                        effect.operation_any(),
+                        effect.filter().operation .map(|op| op.as_str()),
                         value
                     );
 

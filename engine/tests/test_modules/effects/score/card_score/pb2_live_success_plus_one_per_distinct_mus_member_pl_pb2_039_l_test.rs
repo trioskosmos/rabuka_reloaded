@@ -267,9 +267,9 @@ fn the_live_success_harness_fires_the_ability() {
         rabuka_engine::ability::enums::ActionType::ModifyScore,
         "このカードのスコアを＋１する"
     );
-    assert_eq!(eff.per_unit_any(), Some(true), "1人につき — per unit");
+    assert_eq!(eff.filter().per_unit, Some(true), "1人につき — per unit");
     assert_eq!(
-        eff.distinct_any(),
+        eff.filter().distinct.as_deref().copied(),
         Some(rabuka_engine::card::DistinctType::CardName),
         "名前の異なる『μ's』のメンバー — distinct by name"
     );

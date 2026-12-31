@@ -391,7 +391,6 @@ impl<'a> ConditionContext<'a> {
                 condition,
                 &format!("実際={}, 期待={}{}", count, op_str, target_count),
                 final_result,
-                vec![],
             );
         }
         final_result

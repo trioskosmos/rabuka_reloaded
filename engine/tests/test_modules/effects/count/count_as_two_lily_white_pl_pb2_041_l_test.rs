@@ -60,9 +60,8 @@ fn the_constant_parses_as_a_counting_weight_of_two() {
         rabuka_engine::ability::enums::ActionType::CountAsMultiple,
         "このカードは2枚として扱う — a counting weight, not a custom action"
     );
-    assert_eq!(eff.count_as_any(), Some(2), "2枚として扱う");
-    let by: Vec<String> = eff
-        .counted_by_any()
+    assert_eq!(eff.filter().count_as, Some(2), "2枚として扱う");
+    let by: Vec<String> = eff.filter().counted_by.as_deref()
         .map(|v| v.to_vec())
         .unwrap_or_default();
     assert_eq!(

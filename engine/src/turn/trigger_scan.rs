@@ -62,7 +62,7 @@ fn activation_position_allows(
             ability
                 .effect
                 .as_ref()
-                .and_then(|effect| effect.activation_position_any()),
+                .and_then(|effect| effect.filter().activation_position.as_deref()),
             area,
         )
     })
@@ -255,7 +255,7 @@ impl super::TurnEngine {
                     ability_ref.with_ability(|ability| {
                         ability.effect.as_ref().is_some_and(|effect| {
                             effect.action == crate::ability::enums::ActionType::SuppressAbilityTrigger
-                                && effect.suppressed_trigger_any() == Some(trigger_name)
+                                && effect.filter().suppressed_trigger.as_deref() == Some(trigger_name)
                         })
                     })
                 })

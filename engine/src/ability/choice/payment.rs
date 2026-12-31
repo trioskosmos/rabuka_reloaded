@@ -174,7 +174,7 @@ impl super::resolver::AbilityResolver {
         // the entry cost borrows `gs`, which the move below needs mutably.
         let cost_destination: Option<String> = gs
             .entry_cost()
-            .and_then(|c| c.destination_any())
+            .and_then(|c| c.destination.map(|z| z.as_str()))
             .map(|s| s.to_string());
         let new_card_ids = self.discard_hand_cost_selection(
             gs,
@@ -224,7 +224,7 @@ impl super::resolver::AbilityResolver {
             };
             let same_unit_name = gs
                 .entry_cost()
-                .and_then(|c| c.same_unit_name_any())
+                .and_then(|c| c.filter().same_unit_name)
                 .unwrap_or(false);
             let same_unit_filter = if same_unit_name {
                 self.selection.moved_cards
@@ -259,7 +259,7 @@ impl super::resolver::AbilityResolver {
         // for remaining cards filtered to only the chosen unit.
         if count > 0 && new_card_ids.len() == count {
             if let Some(cost) = gs.entry_cost() {
-                if cost.same_unit_name_any().unwrap_or(false) {
+                if cost.filter().same_unit_name.unwrap_or(false) {
                     let total_needed = cost.count.unwrap_or(1).usize_count();
                     let total_moved = self.selection.moved_cards.len();
                     if total_moved < total_needed {
@@ -385,7 +385,7 @@ impl super::resolver::AbilityResolver {
             .and_then(|c| {
                 c.max
                     .unwrap_or(false)
-                    .then(|| c.energy_count_any().unwrap_or(0))
+                    .then(|| c.filter().energy_count.unwrap_or(0))
             })
             .map(|cap| cap.saturating_sub(gs.mods.last_cost_energy_count));
         let indices: &[usize] = match cap_left {

@@ -19,7 +19,7 @@ use super::effect::describe_effect;
 pub fn describe_cost(cost: &AbilityEffect, ja: bool) -> String {
     match cost.action {
         ActionType::PayEnergy => {
-            let count = cost.energy_count_any().unwrap_or(1);
+            let count = cost.filter().energy_count.unwrap_or(1);
             if ja {
                 format!("{{{{icon_energy.png|E}}}}を{}払う", count)
             } else {
@@ -27,8 +27,8 @@ pub fn describe_cost(cost: &AbilityEffect, ja: bool) -> String {
             }
         }
         ActionType::ChangeState => {
-            if cost.self_cost_any() == Some(true) {
-                let state_binding = cost.state_change_any();
+            if cost.filter().self_cost == Some(true) {
+                let state_binding = cost.filter().state_change.as_ref().map(|s| s.as_str());
                 let state = state_binding.unwrap_or("wait");
                 match (ja, state) {
                     (true, "wait") => "このメンバーをウェイト".to_string(),
@@ -43,10 +43,10 @@ pub fn describe_cost(cost: &AbilityEffect, ja: bool) -> String {
         ActionType::MoveCards => {
             let src = zone_label_inner(cost.source.map(|z| z.as_str()), ja);
             let dest = zone_label_inner(cost.destination.map(|z| z.as_str()), ja);
-            let card_type_binding = cost.card_type_any();
+            let card_type_binding = cost.filter().card_type.as_ref();
             let card_type = card_type_label_inner(card_type_binding.map(|ct| ct.as_card_str()), ja);
             let count = cost.count.unwrap_or(1);
-            if cost.self_cost_any() == Some(true) && cost.source == Some(ZoneId::ThoseCards) {
+            if cost.filter().self_cost == Some(true) && cost.source == Some(ZoneId::ThoseCards) {
                 if ja {
                     format!("そのカードを{}に置く", dest)
                 } else {

@@ -24,7 +24,7 @@ pub(crate) fn split_repeat_actions(
     let repeat_max = if has_repeat {
         actions
             .last()
-            .and_then(|a| a.repeat_limit_any())
+            .and_then(|a| a.filter().repeat_limit)
             .unwrap_or(1)
             + 1
     } else {
@@ -175,19 +175,19 @@ fn sequential_step_patch<'a>(
             | ActionType::LookAt
     );
     if supports_per_unit {
-        if action.per_unit_any().is_none() {
-            patch.per_unit = effect.per_unit_any();
+        if action.filter().per_unit.is_none() {
+            patch.per_unit = effect.filter().per_unit;
         }
-        if action.per_unit_count_any().is_none() {
-            patch.per_unit_count = effect.per_unit_count_any();
+        if action.filter().per_unit_count.is_none() {
+            patch.per_unit_count = effect.filter().per_unit_count;
         }
-        if action.per_unit_type_any().is_none() {
-            patch.per_unit_type = effect.per_unit_type_any();
+        if action.filter().per_unit_type.as_deref().is_none() {
+            patch.per_unit_type = effect.filter().per_unit_type.as_deref();
         }
         if action.action == ActionType::ModifyRequiredHearts
-            && action.distinct_any().is_none()
+            && action.filter().distinct.as_deref().copied().is_none()
         {
-            patch.distinct = effect.distinct_any();
+            patch.distinct = effect.filter().distinct.as_deref().copied();
         }
     }
 
@@ -203,20 +203,19 @@ fn sequential_step_patch<'a>(
     // (SUNNY DAY SONG idx324). per_unit is read AFTER inheritance
     // above, so an explicit step-level `false` blocks propagation.
     if action.action == ActionType::DrawCard
-        && action
-            .per_unit_any()
+        && action.filter().per_unit
             .or(patch.per_unit)
             .unwrap_or(false)
-        && action.group_names_any().is_none_or(|v| v.is_empty())
-        && effect.group_names_any().is_some_and(|v| !v.is_empty())
+        && action.filter().group_names.as_deref().is_none_or(|v| v.is_empty())
+        && effect.filter().group_names.as_deref().is_some_and(|v| !v.is_empty())
     {
-        patch.group_names = effect.group_names_any();
+        patch.group_names = effect.filter().group_names.as_deref();
     }
 
-    if action.self_target_any().is_none() {
+    if action.filter().self_target.is_none() {
         let inheritable = if i > 0 {
-            !(first.card_type_any() != Some(&crate::card::CardType::Member)
-                && action.card_type_any() == Some(&crate::card::CardType::Member))
+            !(first.filter().card_type.as_ref() != Some(&crate::card::CardType::Member)
+                && action.filter().card_type.as_ref() == Some(&crate::card::CardType::Member))
         } else {
             true
         };
@@ -229,17 +228,16 @@ fn sequential_step_patch<'a>(
                     | ActionType::ChangeState
             );
             if supports_self {
-                patch.self_target = effect
-                    .self_target_any()
-                    .or_else(|| (i > 0).then(|| first.self_target_any()).flatten());
+                patch.self_target = effect.filter().self_target
+                    .or_else(|| (i > 0).then(|| first.filter().self_target).flatten());
             }
         }
     }
 
-    if action.card_names_any().is_none_or(|v| v.is_empty())
-        && effect.card_names_any().is_some_and(|v| !v.is_empty())
+    if Some(&*action.filter().card_names).is_none_or(|v| v.is_empty())
+        && Some(&*effect.filter().card_names).is_some_and(|v| !v.is_empty())
     {
-        patch.card_names = effect.card_names_any();
+        patch.card_names = Some(&*effect.filter().card_names);
     }
 
     let has_patch = patch.strip_condition
