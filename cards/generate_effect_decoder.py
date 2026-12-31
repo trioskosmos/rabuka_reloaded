@@ -71,18 +71,14 @@ READER_MAP = {
 # - `vec_box`: `AbilityEffect`/`Condition` are recursive, so the decoded
 #   `Vec<Box<T>>` boxes are load-bearing. Clippy's `Vec<T>` suggestion would
 #   make the type infinitely sized.
-# - `too_many_arguments`: the parameter list IS `AbilityEffect`/`CompoundBranch`'s
-#   own field list. The effect-filter half of the decode already went through
-#   an `EffectFilterLocals` accumulator; the AbilityEffect half is passed as
-#   the live struct's own fields so the decoder writes them in place with no
-#   per-variant builder to clone them back out of.
+# - `vec_box`: recursive decode types need the Box inside the Vec.
+# The decoder writes directly through `&mut AbilityEffect`, `&mut CompoundBranch`
+# and `&mut EffectFilterLocals` — 5 arguments total, no 30-arg local fan-out.
 ITEM_ALLOW = (
     "#[allow(\n"
-    "    // Recursive decode types need the Box inside the Vec, and the\n"
-    "    // dispatch signature is the struct's own field list. Rationale:\n"
-    "    // cards/generate_effect_decoder.py LINT_ALLOW note.\n"
-    "    clippy::vec_box,\n"
-    "    clippy::too_many_arguments\n"
+    "    // Recursive decode types need the Box inside the Vec.\n"
+    "    // Rationale: cards/generate_effect_decoder.py LINT_ALLOW note.\n"
+    "    clippy::vec_box\n"
     ")]"
 )
 
@@ -257,43 +253,19 @@ def generate_decoder(ability_effect_fields, compound_fields, filter_fields, filt
     lines.append(
         "/// Returns true if the field was recognized and consumed, false to skip."
     )
-    lines.append("fn decode_effect_field(bc: &mut BcReader, key: &str,")
-
-    # text needs a special reader (non-Option type)
-    ae_special = {
-        "text": "*text = bc.read_string_value().map(ArcStr::from).unwrap_or_default();",
-    }
-
-    # A field belongs in the signature only if it also gets a match arm.
-    # `action` and `text` have hand-written arms; everything else needs a
-    # READER_MAP entry. A field with neither — `compound` is the one today,
-    # since AbilityEffect's CompoundBranch is assembled from its flat members
-    # by vm.rs rather than decoded from a `compound` key — must not be
-    # declared: nobody writes to it, vm.rs cannot supply it (a compile error),
-    # and it would be an unused variable even if it could.
-    def decodable(fname, ftype):
-        return (
-            fname in ae_special
-            or fname == "action"
-            or rust_type_to_reader(ftype) is not None
-        )
-
-    # Generate function parameters from AbilityEffect fields
-    lines.append("    // AbilityEffect fields")
-    for fname, ftype, _ in ability_effect_fields:
-        if decodable(fname, ftype):
-            lines.append(f"    {fname}: &mut {ftype},")
-
-    # Generate function parameters from CompoundBranch fields
-    lines.append("    // CompoundBranch fields")
-    for fname, ftype, _ in compound_fields:
-        if decodable(fname, ftype):
-            lines.append(f"    {fname}: &mut {ftype},")
-
-    lines.append("    // EffectFilter shared fields")
+    lines.append("fn decode_effect_field(")
+    lines.append("    bc: &mut BcReader,")
+    lines.append("    key: &str,")
+    lines.append("    effect: &mut AbilityEffect,")
+    lines.append("    compound: &mut crate::card::CompoundBranch,")
     lines.append("    ek: &mut EffectFilterLocals,")
     lines.append(") -> Option<bool> {")
     lines.append("    match key {")
+
+    # text needs a special reader (non-Option type)
+    ae_special = {
+        "text": "effect.text = bc.read_string_value().map(ArcStr::from).unwrap_or_default();",
+    }
 
     # --- AbilityEffect match arms ---
     # action must fail loudly on unknown strings instead of silently
@@ -304,9 +276,9 @@ def generate_decoder(ability_effect_fields, compound_fields, filter_fields, filt
         return [
             '            "action" => {',
             "                let s = bc.read_string_value().unwrap_or_default();",
-            '                if s.is_empty() { *action = ActionType::Custom; Some(true) } else {',
+            '                if s.is_empty() { effect.action = ActionType::Custom; Some(true) } else {',
             "                    let result = match ActionType::from_str(&s) {",
-            "                        Some(a) => { *action = a; Some(true) }",
+            "                        Some(a) => { effect.action = a; Some(true) }",
             '                        None => { log::error!("decode_effect_field: unknown action string {:?}", s); None }',
             "                    };",
             "                    result",
@@ -325,7 +297,7 @@ def generate_decoder(ability_effect_fields, compound_fields, filter_fields, filt
             reader = rust_type_to_reader(ftype)
             if reader:
                 lines.append(
-                    f'            "{fname}" => {{ *{fname} = {reader}; Some(true) }}'
+                    f'            "{fname}" => {{ effect.{fname} = {reader}; Some(true) }}'
                 )
 
     # --- CompoundBranch match arms ---
@@ -333,7 +305,7 @@ def generate_decoder(ability_effect_fields, compound_fields, filter_fields, filt
         reader = rust_type_to_reader(ftype)
         if reader:
             lines.append(
-                f'            "{fname}" => {{ *{fname} = {reader}; Some(true) }}'
+                f'            "{fname}" => {{ compound.{fname} = {reader}; Some(true) }}'
             )
 
     # --- EffectFilter fields (ek) ---

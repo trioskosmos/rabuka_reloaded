@@ -2,84 +2,56 @@
 // Re-run: python cards/generate_effect_decoder.py
 
 #[allow(
-    // Recursive decode types need the Box inside the Vec, and the
-    // dispatch signature is the struct's own field list. Rationale:
-    // cards/generate_effect_decoder.py LINT_ALLOW note.
-    clippy::vec_box,
-    clippy::too_many_arguments
+    // Recursive decode types need the Box inside the Vec.
+    // Rationale: cards/generate_effect_decoder.py LINT_ALLOW note.
+    clippy::vec_box
 )]
 /// Read one field from a TAG_OBJECT_VARIANT effect object.
 /// Returns true if the field was recognized and consumed, false to skip.
-fn decode_effect_field(bc: &mut BcReader, key: &str,
-    // AbilityEffect fields
-    text: &mut ArcStr,
-    action: &mut ActionType,
-    source: &mut Option<ZoneId>,
-    destination: &mut Option<ZoneId>,
-    count: &mut Option<u8>,
-    target: &mut Option<ArcStr>,
-    condition: &mut Option<Arc<Condition>>,
-    non_stackable: &mut Option<bool>,
-    conditional: &mut Option<bool>,
-    is_further: &mut Option<bool>,
-    optional: &mut Option<bool>,
-    max: &mut Option<bool>,
-    effect_steps: &mut Option<Vec<Arc<AbilityEffect>>>,
-    cost_reduction_per_group: &mut Option<u8>,
-    watches_ability_resolution: &mut Option<bool>,
-    fires_on_opponent_effects: &mut Option<bool>,
-    same_name_from_success_zone: &mut Option<bool>,
-    // CompoundBranch fields
-    look_action: &mut Option<Arc<AbilityEffect>>,
-    select_action: &mut Option<Arc<AbilityEffect>>,
-    actions: &mut Option<Vec<Arc<AbilityEffect>>>,
-    primary_effect: &mut Option<Arc<AbilityEffect>>,
-    alternative_condition: &mut Option<Arc<Condition>>,
-    result_condition: &mut Option<Arc<Condition>>,
-    followup_action: &mut Option<Arc<AbilityEffect>>,
-    optional_action: &mut Option<Arc<AbilityEffect>>,
-    conditional_action: &mut Option<Arc<AbilityEffect>>,
-    conditional_negation: &mut Option<bool>,
-    // EffectFilter shared fields
+fn decode_effect_field(
+    bc: &mut BcReader,
+    key: &str,
+    effect: &mut AbilityEffect,
+    compound: &mut crate::card::CompoundBranch,
     ek: &mut EffectFilterLocals,
 ) -> Option<bool> {
     match key {
-            "text" => { *text = bc.read_string_value().map(ArcStr::from).unwrap_or_default(); Some(true) }
+            "text" => { effect.text = bc.read_string_value().map(ArcStr::from).unwrap_or_default(); Some(true) }
             "action" => {
                 let s = bc.read_string_value().unwrap_or_default();
-                if s.is_empty() { *action = ActionType::Custom; Some(true) } else {
+                if s.is_empty() { effect.action = ActionType::Custom; Some(true) } else {
                     let result = match ActionType::from_str(&s) {
-                        Some(a) => { *action = a; Some(true) }
+                        Some(a) => { effect.action = a; Some(true) }
                         None => { log::error!("decode_effect_field: unknown action string {:?}", s); None }
                     };
                     result
                 }
             }
-            "source" => { *source = bc.read_zone_value(); Some(true) }
-            "destination" => { *destination = bc.read_zone_value(); Some(true) }
-            "count" => { *count = bc.read_u8_value(); Some(true) }
-            "target" => { *target = bc.read_arc_str_value(); Some(true) }
-            "condition" => { *condition = bc.read_condition_value().map(|c| crate::Arc::new(*c)); Some(true) }
-            "non_stackable" => { *non_stackable = bc.read_bool_value(); Some(true) }
-            "conditional" => { *conditional = bc.read_bool_value(); Some(true) }
-            "is_further" => { *is_further = bc.read_bool_value(); Some(true) }
-            "optional" => { *optional = bc.read_bool_value(); Some(true) }
-            "max" => { *max = bc.read_bool_value(); Some(true) }
-            "effect_steps" => { *effect_steps = bc.read_effect_vec_value().map(|v| v.into_iter().map(Arc::from).collect()); Some(true) }
-            "cost_reduction_per_group" => { *cost_reduction_per_group = bc.read_u8_value(); Some(true) }
-            "watches_ability_resolution" => { *watches_ability_resolution = bc.read_bool_value(); Some(true) }
-            "fires_on_opponent_effects" => { *fires_on_opponent_effects = bc.read_bool_value(); Some(true) }
-            "same_name_from_success_zone" => { *same_name_from_success_zone = bc.read_bool_value(); Some(true) }
-            "look_action" => { *look_action = bc.read_effect_value().map(Arc::from); Some(true) }
-            "select_action" => { *select_action = bc.read_effect_value().map(Arc::from); Some(true) }
-            "actions" => { *actions = bc.read_effect_vec_value().map(|v| v.into_iter().map(Arc::from).collect()); Some(true) }
-            "primary_effect" => { *primary_effect = bc.read_effect_value().map(Arc::from); Some(true) }
-            "alternative_condition" => { *alternative_condition = bc.read_condition_value().map(|c| crate::Arc::new(*c)); Some(true) }
-            "result_condition" => { *result_condition = bc.read_condition_value().map(|c| crate::Arc::new(*c)); Some(true) }
-            "followup_action" => { *followup_action = bc.read_effect_value().map(Arc::from); Some(true) }
-            "optional_action" => { *optional_action = bc.read_effect_value().map(Arc::from); Some(true) }
-            "conditional_action" => { *conditional_action = bc.read_effect_value().map(Arc::from); Some(true) }
-            "conditional_negation" => { *conditional_negation = bc.read_bool_value(); Some(true) }
+            "source" => { effect.source = bc.read_zone_value(); Some(true) }
+            "destination" => { effect.destination = bc.read_zone_value(); Some(true) }
+            "count" => { effect.count = bc.read_u8_value(); Some(true) }
+            "target" => { effect.target = bc.read_arc_str_value(); Some(true) }
+            "condition" => { effect.condition = bc.read_condition_value().map(|c| crate::Arc::new(*c)); Some(true) }
+            "non_stackable" => { effect.non_stackable = bc.read_bool_value(); Some(true) }
+            "conditional" => { effect.conditional = bc.read_bool_value(); Some(true) }
+            "is_further" => { effect.is_further = bc.read_bool_value(); Some(true) }
+            "optional" => { effect.optional = bc.read_bool_value(); Some(true) }
+            "max" => { effect.max = bc.read_bool_value(); Some(true) }
+            "effect_steps" => { effect.effect_steps = bc.read_effect_vec_value().map(|v| v.into_iter().map(Arc::from).collect()); Some(true) }
+            "cost_reduction_per_group" => { effect.cost_reduction_per_group = bc.read_u8_value(); Some(true) }
+            "watches_ability_resolution" => { effect.watches_ability_resolution = bc.read_bool_value(); Some(true) }
+            "fires_on_opponent_effects" => { effect.fires_on_opponent_effects = bc.read_bool_value(); Some(true) }
+            "same_name_from_success_zone" => { effect.same_name_from_success_zone = bc.read_bool_value(); Some(true) }
+            "look_action" => { compound.look_action = bc.read_effect_value().map(Arc::from); Some(true) }
+            "select_action" => { compound.select_action = bc.read_effect_value().map(Arc::from); Some(true) }
+            "actions" => { compound.actions = bc.read_effect_vec_value().map(|v| v.into_iter().map(Arc::from).collect()); Some(true) }
+            "primary_effect" => { compound.primary_effect = bc.read_effect_value().map(Arc::from); Some(true) }
+            "alternative_condition" => { compound.alternative_condition = bc.read_condition_value().map(|c| crate::Arc::new(*c)); Some(true) }
+            "result_condition" => { compound.result_condition = bc.read_condition_value().map(|c| crate::Arc::new(*c)); Some(true) }
+            "followup_action" => { compound.followup_action = bc.read_effect_value().map(Arc::from); Some(true) }
+            "optional_action" => { compound.optional_action = bc.read_effect_value().map(Arc::from); Some(true) }
+            "conditional_action" => { compound.conditional_action = bc.read_effect_value().map(Arc::from); Some(true) }
+            "conditional_negation" => { compound.conditional_negation = bc.read_bool_value(); Some(true) }
             "ability_filter" => { ek.ability_filter = bc.read_ability_filter_value(); Some(true) }
             "ability_filter_triggers" => { ek.ability_filter_triggers = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
             "ability_gain" => { ek.ability_gain = bc.read_arc_str_value(); Some(true) }
@@ -253,11 +225,9 @@ fn decode_effect_field(bc: &mut BcReader, key: &str,
     }
 
 #[allow(
-    // Recursive decode types need the Box inside the Vec, and the
-    // dispatch signature is the struct's own field list. Rationale:
-    // cards/generate_effect_decoder.py LINT_ALLOW note.
-    clippy::vec_box,
-    clippy::too_many_arguments
+    // Recursive decode types need the Box inside the Vec.
+    // Rationale: cards/generate_effect_decoder.py LINT_ALLOW note.
+    clippy::vec_box
 )]
 /// Accumulator for EffectFilter fields during direct decode.
 #[derive(Default)]
@@ -430,11 +400,9 @@ pub(crate) struct EffectFilterLocals {
 }
 
 #[allow(
-    // Recursive decode types need the Box inside the Vec, and the
-    // dispatch signature is the struct's own field list. Rationale:
-    // cards/generate_effect_decoder.py LINT_ALLOW note.
-    clippy::vec_box,
-    clippy::too_many_arguments
+    // Recursive decode types need the Box inside the Vec.
+    // Rationale: cards/generate_effect_decoder.py LINT_ALLOW note.
+    clippy::vec_box
 )]
 /// Build an EffectFilter from the flat EffectFilterLocals.
 /// Lazily allocates: returns None when every filter field is empty,

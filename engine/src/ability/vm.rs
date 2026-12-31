@@ -1331,38 +1331,7 @@ fn recursive_normalize_cost_value(val: &mut serde_json::Value) {
 /// Direct decoder for TAG_OBJECT_VARIANT effects using the generated field dispatch.
 fn decode_ability_effect_direct(bc: &mut BcReader, _variant: u8) -> Option<AbilityEffect> {
     let count = bc.read_len()?;
-    let mut text = ArcStr::from("");
-    let mut action = ActionType::default();
-    let mut source: Option<ZoneId> = None;
-    let mut destination: Option<ZoneId> = None;
-    let mut count_val: Option<u8> = None;
-    let mut target: Option<ArcStr> = None;
-    // `Arc`, not `Box`: the generated `decode_effect_field` writes these
-    // straight through to the struct, and holding a condition behind an `Arc`
-    // is what makes copying an ability a refcount bump instead of a deep copy
-    // of a recursive tree.
-    let mut condition: Option<crate::Arc<Condition>> = None;
-    let mut non_stackable: Option<bool> = None;
-    let mut conditional: Option<bool> = None;
-    let mut is_further: Option<bool> = None;
-    let mut optional: Option<bool> = None;
-    let mut max: Option<bool> = None;
-    let mut effect_steps: Option<Vec<Arc<AbilityEffect>>> = None;
-    let mut look_action: Option<Arc<AbilityEffect>> = None;
-    let mut select_action: Option<Arc<AbilityEffect>> = None;
-    let mut actions: Option<Vec<Arc<AbilityEffect>>> = None;
-    let mut primary_effect: Option<Arc<AbilityEffect>> = None;
-    let mut alternative_condition: Option<crate::Arc<Condition>> = None;
-    let mut result_condition: Option<crate::Arc<Condition>> = None;
-    let mut followup_action: Option<Arc<AbilityEffect>> = None;
-    let mut optional_action: Option<Arc<AbilityEffect>> = None;
-    let mut conditional_action: Option<Arc<AbilityEffect>> = None;
-    let mut conditional_negation: Option<bool> = None;
-    let mut cost_reduction_per_group: Option<u8> = None;
-    let mut watches_ability_resolution: Option<bool> = None;
-    let mut fires_on_opponent_effects: Option<bool> = None;
-    let mut same_name_from_success_zone: Option<bool> = None;
-    // Boxed, not a local. EffectFilterLocals has ~166 Option/Vec fields, so
+    // Boxed, not locals. EffectFilterLocals has ~165 Option/Vec fields, so
     // ::default() materialises roughly 2 KB of zeroes. The GBA gives a program
     // the ~2 KB of IWRAM below `__sp` -- the whole usable stack is comparable
     // to one of these -- so building one on the stack ran `sp` off the bottom
@@ -1370,43 +1339,15 @@ fn decode_ability_effect_direct(bc: &mut BcReader, _variant: u8) -> Option<Abili
     // through the BIOS vector table and off into address 0. That is the
     // 8.4M-out-of-range Store32 storm and the "exploding pixels": the fault is
     // an overflow, not a graphics problem. The heap is EWRAM, where 2 KB is
-    // unremarkable.
+    // unremarkable. Boxing the effect and compound branch keeps the stack
+    // equally small now that the decoder writes straight through them.
+    let mut effect = Box::new(AbilityEffect::default());
+    let mut compound = Box::new(crate::card::CompoundBranch::default());
     let mut ek = Box::new(EffectFilterLocals::default());
 
     for _ in 0..count {
         let key = bc.key()?;
-        decode_effect_field(
-            bc,
-            key,
-            &mut text,
-            &mut action,
-            &mut source,
-            &mut destination,
-            &mut count_val,
-            &mut target,
-            &mut condition,
-            &mut non_stackable,
-            &mut conditional,
-            &mut is_further,
-            &mut optional,
-            &mut max,
-            &mut effect_steps,
-            &mut cost_reduction_per_group,
-            &mut watches_ability_resolution,
-            &mut fires_on_opponent_effects,
-            &mut same_name_from_success_zone,
-            &mut look_action,
-            &mut select_action,
-            &mut actions,
-            &mut primary_effect,
-            &mut alternative_condition,
-            &mut result_condition,
-            &mut followup_action,
-            &mut optional_action,
-            &mut conditional_action,
-            &mut conditional_negation,
-            &mut ek,
-        )?;
+        decode_effect_field(bc, key, &mut effect, &mut compound, &mut ek)?;
     }
 
     // Build the shared effect filter. Fields shared with AbilityEffect or
@@ -1415,41 +1356,10 @@ fn decode_ability_effect_direct(bc: &mut BcReader, _variant: u8) -> Option<Abili
     // filter is stored directly on `kind`. Actions consumed elsewhere
     // (`replacement_appear_wait`, `count_as_multiple`) keep their filters too:
     // omitting either drops the filter and the rule silently matches nothing.
-    let kind = build_filter(&ek).map(|f| Arc::new(*f));
-    let effect = AbilityEffect {
-        text,
-        action,
-        source,
-        destination,
-        count: count_val,
-        target,
-        condition,
-        non_stackable,
-        conditional,
-        is_further,
-        optional,
-        max,
-        effect_steps,
-        cost_reduction_per_group,
-        watches_ability_resolution,
-        fires_on_opponent_effects,
-        same_name_from_success_zone,
-        compound: Some(Box::new(crate::card::CompoundBranch {
-            look_action,
-            select_action,
-            actions,
-            primary_effect,
-            alternative_condition,
-            result_condition,
-            followup_action,
-            optional_action,
-            conditional_action,
-            conditional_negation,
-        })),
-        kind,
-    };
+    effect.compound = Some(compound);
+    effect.kind = build_filter(&ek).map(|f| Arc::new(*f));
 
-    Some(effect)
+    Some(*effect)
 }
 
 // ── populate_from_json (JSON-path decode; used only by the deep-compare oracle) ──
