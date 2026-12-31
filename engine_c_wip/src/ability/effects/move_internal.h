@@ -83,6 +83,7 @@ int rb_move_place_card_with_stage_choice(GameState *g, int actor, int host_cid,
                                             int deck_position, const char *source_zone,
                                             int allow_occupied_stage, int under_self);
 void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e);
+void rb_move_execute_move_cards_both(GameState *g, int actor, AbilityEffect *e);
 int rb_move_resolve_from_selected_cards(GameState *g, int actor,
                                         int count, int is_all, int *out_ids, int max);
 int rb_move_resolve_from_revealed_cards(GameState *g, int actor, AbilityEffect *e,
@@ -105,8 +106,13 @@ int rb_get_selection_indices_filter(const int *cards, int n, const RbCardFilter 
                                     int self_target_only, int activating_card,
                                     int *out_idx, int max);
 
-/* Shared filter helpers exported from move.c since the R3 split. */
+/* Shared filter/ledger helpers exported from move.c since the R3 split. */
 const char *rb_move_cmf_card_type(const AbilityEffect *e);
 int rb_move_card_matches_group_csv(int card_idx, const char *group_csv);
+int rb_move_zone_is(const char *z, const char *variant);
+void rb_move_record_movement(GameState *g, int cid);
+void rb_move_drop_reveal_provenance(GameState *g, const int *taken, int n);
+int rb_move_under_member_pos(GameState *g, int pl);
+int rb_move_place_card_under_member(GameState *g, int pl, int cid, int pos_to_use);
 
 #endif /* RB_MOVE_INTERNAL_H */
