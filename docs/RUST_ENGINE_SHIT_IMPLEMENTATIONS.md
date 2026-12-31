@@ -67,7 +67,8 @@ reflect concurrent C port work, not Rust regressions).
 | §6.4 `GainResource` early-return cases extracted into named handlers and moved into `effects/resource/special_cases.rs`; `ResourceKind` typed; target resolution and canonical execution split into `effects/resource/targets.rs` and `apply.rs` (2059 → 830 lines) | PARTIAL — canonical path decomposed into 4 cohesive submodules; parser-shaped `GainResource` schema still open | `ae76c01f`, `5d362e33`, `b401a056` |
 | §2.2 explicit route classifiers (`ComparisonRoute`/`LocationRoute`/…) isolated in `condition/routes.rs` | PARTIAL — named and total, still derived from field shape until the parser emits distinct types | `9ca5e117`, `63459a9d` |
 | §4.1 scoped continuation typing: `FormationEntry.dest: Option<MemberArea>`, `KeepShuffleState` + `KeepShufflePhase`, `BothActivationBudget`, `LookedAtState`, `StageSelectState`, `ReplacementState`, `DeferredWork` (reprompt / repeat-actions / deferred-costs / energy-payment, one atomic owner), `StepMemos` (five memoised last-result fields + `clear_step_verdicts`), `FlowControl` (one-shot answer signals on `InFlight` with named mark/take transitions), `TriggerSnapshots`, `ChoiceContinuation` (route, payload, answer seat, prompt text, repeat budget on `AbilityQueueEntry` with one atomic clear / repeat / seat transition), `CostSettlement` (paid / waived / paid-index / optional-cost verdict / optional-moves-all-moved lifecycle on `AbilityQueueEntry` with one settlement owner), `clone_from_reset` field-coverage guard | PARTIAL — flat rule-specific fields collapsed into typed sub-states; full coroutine state machine still open | `eab3b3fe`, `44b3410e`, `c509533b`, `1ff75e9c`, `91fea55f`, `0dffca5e`, `48240cd7`, `5ac50e2b`, `3055e101`, `b6633abf`, `fe1d348b` |
-| §1.1, §4.1 coroutine collapse, §4.6, §5.3 uniform `Modifier` enum, §6.4 parser shapes | REMAINING | Parser/AST (§1) or deep rules unification; see notes below |
+| §4.6 mandatory prompts reject empty answers: `Choice::legacy_fail_open_skip()` deleted; `Choice::allow_skip()` is the single exhaustive verdict; `answer_choice` routes every option prompt through `select_option`; `TestGame::pass_or_answer` replaces the fail-open `pass()` step in walk helpers; ~35 test modules + `WRITING_TESTS.md` migrated | DONE | `071be277` |
+| §1.1, §4.1 coroutine collapse, §5.3 uniform `Modifier` enum, §6.4 parser shapes | REMAINING | Parser/AST (§1) or deep rules unification; see notes below |
 
 **Why the remaining items were not touched in this pass:**
 
@@ -93,20 +94,21 @@ reflect concurrent C port work, not Rust regressions).
   complete (every condition module now under 1100 lines, largest 889) and §2.2's
   route classifiers live in one isolated `condition/routes.rs` module. Remaining
   work is removing intentional legacy pins, not duplicate implementations.
-- §4.6 (mandatory prompts rejecting empty answers) was probed empirically:
-  flipping `legacy_fail_open_skip` to `false` for the four mandatory variants
-  produced 6,420 passed / 122 failed across `--no-fail-fast`. 120 of those are
-  `SelectAutoAbility` prompts answered with `select_indices(&[])` (109 at
-  `tests/helpers/choices.rs:163`, 12 at `tests/helpers/mod.rs:790`), spread over
-  ~115 test files plus `WRITING_TESTS.md`'s canonical `fire_debut` example;
-  1 is `SelectHeartColor`, 1 is the intentional verdict-split assertion.
-  Moving `drain_auto_ability_choices` to `select_option(0)` cut the failures to
-  91, proving the remaining cost is a wide test-idiom rewrite (explicit
-  `SelectAutoAbility => select_indices(&[])` sites). The C trace replayer also
-  answers `SelectAutoAbility` with `RB_CR_SKIP` (`engine_c_wip/tools/trace_replay.c`)
-  and `choice_emit.c` maps a missing card id to queue index 0, so the C half is
-  out of Rust-only scope. The fail-open boundary stays explicit and single-homed
-  in `Choice::legacy_fail_open_skip()`.
+- §4.6 (mandatory prompts rejecting empty answers) is DONE (`071be277`):
+  `Choice::legacy_fail_open_skip()` is deleted, `Choice::allow_skip()` is the
+  single exhaustive verdict, and `resume_with_choice` rejects an empty answer
+  to `SelectHeartColor` / `SelectHeartType` / `SelectAutoAbility` /
+  `SelectLiveSuccess`. `answer_choice` dispatches every option-prompt variant
+  through `select_option`, `drain_auto_ability_choices` and
+  `drain_choices_strict` answer `SelectAutoAbility` with `select_option(0)`,
+  and `TestGame::pass_or_answer()` reproduces the old fail-open `pass()` step
+  for walk loops (pass, or answer one pending prompt the way the empty answer
+  used to resolve); `advance_to_phase` answers a pending prompt before
+  stepping. All ~35 affected test modules and `WRITING_TESTS.md` examples were
+  migrated; the C trace replayer half (`RB_CR_SKIP` in
+  `engine_c_wip/tools/trace_replay.c`, queue index 0 in `choice_emit.c`) stays
+  outside Rust-only scope and is behaviour-compatible because the replayer's
+  default-0 answer is the same option the Rust callers now send explicitly.
 
 Canonical Display strings of all newly typed enums (`TemporaryEffectKind`,
 `Prohibition`, `GateOutcome`, `ChoiceRoute`) were preserved so the C trace
@@ -282,16 +284,15 @@ replayer and UI logs stay byte-compatible while the Rust types become total.
 ### 4.6 Mandatory prompts accept empty answers with a warning — **medium**
 `turn/actions/mod.rs:870-903`
 
-> **Status (PARTIAL):** `Choice::allow_skip()` is now exhaustive over all seven
-> variants and is used for the mandatory-prompt warning; `Choice::legacy_fail_open_skip()`
-> is the single exhaustive home for the compatibility exception (replacing a
-> `_ => true` fallback at the call site) and both verdicts are characterized by
-> `ability_continuation_state_tests.rs`. The legacy fail-open idiom is still
-> kept because 122 fail-closed probe failures (120 `SelectAutoAbility` empty
-> answers across ~115 test files, 1 `SelectHeartColor`, 1 intentional verdict
-> assertion) rely on the default-0 decline answers; `drain_auto_ability_choices`
-> alone accounts for 31 of them. Failing closed remains a coordinated
-> test-suite + C trace replayer migration.
+> **Status (DONE, `071be277`):** `Choice::allow_skip()` is the single
+> exhaustive verdict on empty answers; the four mandatory variants
+> (`SelectHeartColor`, `SelectHeartType`, `SelectAutoAbility`,
+> `SelectLiveSuccess`) reject empty answers in `resume_with_choice`, and
+> `Choice::legacy_fail_open_skip()` is deleted. All callers/tests that sent
+> the legacy empty/default-0 answer were migrated to explicit answers
+> (`select_option(0)`), with `TestGame::pass_or_answer()` preserving the old
+> fail-open `pass()` step where a walk loop relied on it. Historical critique
+> below.
 
 - `Choice` variants `SelectHeartColor`, `SelectHeartType`, `SelectAutoAbility`, `SelectLiveSuccess` have no `allow_skip` field, so the code treats them as skippable (`_ => true`). Failing closed was attempted and *"broke 121 tests — the empty-answer/default-0 handling is load-bearing legacy"*, so the fix was `log::warn!` and continue.
 - **Why it's stupid:** a rule gate that cannot reject illegal input isn't enforcing the rule; 121 tests are quietly relying on default-0 answers to mandatory questions.
@@ -373,6 +374,6 @@ replayer and UI logs stay byte-compatible while the Rust types become total.
 4. **Type `ChoiceRoute` and `GateResult`** (§4.2, §4.4): removes stringly control flow and stops `Ok(())` from masking unhandled answers.
 5. **Unify cost/per-unit/constant derivation** (§5.1–5.3): one `effective_cost`, one `per_unit_count`, one `recalculate_constants` over active constant abilities with a `Modifier` enum.
 6. **Collapse `AbilityResolver` + `AbilityQueueEntry` continuation state** (§4.1) once the routes and flags above are typed — otherwise the refactor just moves the god-struct around.
-7. **Delete `execute_gain_ability`'s text parsing and `SuppressAbilityTrigger`'s no-op** (§3.4, §6.6), and make mandatory prompts reject empty answers (§4.6).
+7. **Delete `execute_gain_ability`'s text parsing and `SuppressAbilityTrigger`'s no-op** (§3.4, §6.6) — DONE; mandatory prompts reject empty answers (§4.6) — DONE (`071be277`).
 
 **Rule of thumb while reading this code:** whenever a comment says *"mirrors ... exactly"*, *"appended LAST for wire-order safety"*, *"extend BOTH lists"*, *"four earlier attempts missed it"*, or *"failing closed broke N tests"*, you are looking at accidental complexity that should be a type, not a convention.
