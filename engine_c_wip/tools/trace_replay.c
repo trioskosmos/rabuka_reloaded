@@ -1033,11 +1033,11 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
             /* Hidden recently-appeared batch (fixtures push here directly).
                Map rust ids through c_of_rust into g->recently_appeared. */
             int rids[256], nr = parse_int_csv(tok[1], rids, 256);
-            g->n_recently_appeared = 0;
-            for (int i = 0; i < nr && g->n_recently_appeared < RB_MAX_RECENTLY_MOVED; i++) {
+            rb_i16vec_clear(&g->recently_appeared);
+            for (int i = 0; i < nr; i++) {
                 int cid = (rids[i] >= 0 && rids[i] < TR2_MAX_RUST_ID)
                               ? c_of_rust[rids[i]] : -1;
-                if (cid >= 0) g->recently_appeared[g->n_recently_appeared++] = (int16_t)cid;
+                if (cid >= 0) rb_i16vec_push(&g->recently_appeared, cid);
             }
         } else if (!strcmp(tok[0], "LS") && nt >= 6) {
             /* Hidden live-success result flags: opp p1won p1noex p2won p2noex */
@@ -1483,7 +1483,7 @@ static void apply_delta_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
     g->cards_activated_this_turn.n = 0;
     g->n_cards_appeared_this_turn = 0;
     g->n_cards_paid_cost_this_turn = 0;
-    g->n_recently_appeared = 0;
+    rb_i16vec_clear(&g->recently_appeared);
     rb_i16vec_clear(&g->card_appearance_source_card);
     rb_i16vec_clear(&g->card_appearance_source_zone);
     g->n_position_change_events = 0;
@@ -1597,13 +1597,7 @@ static int prompt_matches_live(TestGame *tg, char **blk, int nb) {
  * C does not retain the original Rust descriptor for them (see the blind
  * spot register in docs/TRACE_V2_RECOMPUTE_AND_PRUNING.md). */
 
-static int tr2_emit_rid_csv(const int *cids, int n, char *out, size_t cap) {
-    int rids[256], nr = 0;
-    for (int i = 0; i < n && nr < 256; i++) {
-        int cid = cids[i];
-        int rid = (cid >= 0 && cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
-        if (rid >= 0) rids[nr++] = rid;
-    }
+static int tr2_emit_rid_csv_final(int *rids, int nr, char *out, size_t cap) {
     qsort(rids, (size_t)nr, sizeof rids[0], cmp_int);
     int u = 0;
     for (int i = 0; i < nr; i++)
@@ -1613,6 +1607,26 @@ static int tr2_emit_rid_csv(const int *cids, int n, char *out, size_t cap) {
         w += snprintf(out + w, (w < (int)cap) ? cap - (size_t)w : 0,
                       "%s%d", i ? "," : "", rids[i]);
     return u;
+}
+
+static int tr2_emit_rid_csv(const int *cids, int n, char *out, size_t cap) {
+    int rids[256], nr = 0;
+    for (int i = 0; i < n && nr < 256; i++) {
+        int cid = cids[i];
+        int rid = (cid >= 0 && cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
+        if (rid >= 0) rids[nr++] = rid;
+    }
+    return tr2_emit_rid_csv_final(rids, nr, out, cap);
+}
+
+static int tr2_emit_rid_csv_i16(const int16_t *cids, int n, char *out, size_t cap) {
+    int rids[256], nr = 0;
+    for (int i = 0; i < n && nr < 256; i++) {
+        int cid = cids[i];
+        int rid = (cid >= 0 && cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
+        if (rid >= 0) rids[nr++] = rid;
+    }
+    return tr2_emit_rid_csv_final(rids, nr, out, cap);
 }
 
 static const char *tr2_trigger_canonical(const char *wire) {
@@ -1848,9 +1862,9 @@ static int dump_hidden_lines(TestGame *tg, char out[][TR2_LINE], int n, int max_
         n++;
     }
     /* RA — recently-appeared batch (sorted unique rids). */
-    if ((mask & TR2_HID_RA) && n < max_out && g->n_recently_appeared > 0) {
+    if ((mask & TR2_HID_RA) && n < max_out && g->recently_appeared.n > 0) {
         char buf[TR2_LINE];
-        if (tr2_emit_rid_csv(g->recently_appeared, g->n_recently_appeared, buf, sizeof buf) > 0) {
+        if (tr2_emit_rid_csv_i16(g->recently_appeared.v, g->recently_appeared.n, buf, sizeof buf) > 0) {
             snprintf(out[n], TR2_LINE, "RA %.*s", TR2_LINE - 4, buf);
             n++;
         }
@@ -2434,15 +2448,15 @@ static void exec_a(TestGame *tg, const char *line, int *handled) {
            trigger_auto_idx op carries that snapshot as `ap=<rust_id,...>`
            so the C entry gets the same event context without importing
            hidden state from a later action's S block. */
-        g->n_recently_appeared = 0;
+        rb_i16vec_clear(&g->recently_appeared);
         for (int k = 9; k < nt; k++) {
             if (strncmp(tok[k], "ap=", 3)) continue;
-            int arids[RB_MAX_RECENTLY_MOVED];
-            int na = parse_int_csv(tok[k] + 3, arids, RB_MAX_RECENTLY_MOVED);
-            for (int j = 0; j < na && g->n_recently_appeared < RB_MAX_RECENTLY_MOVED; j++) {
+            int arids[256];
+            int na = parse_int_csv(tok[k] + 3, arids, 256);
+            for (int j = 0; j < na; j++) {
                 int acid = (arids[j] >= 0 && arids[j] < TR2_MAX_RUST_ID)
                                ? c_of_rust[arids[j]] : -1;
-                if (acid >= 0) g->recently_appeared[g->n_recently_appeared++] = acid;
+                if (acid >= 0) rb_i16vec_push(&g->recently_appeared, acid);
             }
         }
         if (cid < 0 || ab_idx < 0 || tk == RB_TK_COUNT || seat < 0 || seat > 1) {

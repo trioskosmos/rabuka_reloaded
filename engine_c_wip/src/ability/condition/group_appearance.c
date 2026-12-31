@@ -559,8 +559,8 @@ static int card_appeared_this_turn(const GameState *g, int cid) {
 static int appeared_in_current_batch(const RbCondCtx *ctx, int cid) {
     if (cid < 0) return 0;
     const GameState *g = ctx->g;
-    for (int i = 0; i < g->n_recently_appeared; i++)
-        if (g->recently_appeared[i] == cid) return 1;
+    for (int i = 0; i < g->recently_appeared.n; i++)
+        if (g->recently_appeared.v[i] == cid) return 1;
     int moved[RB_MAX_ZONE];
     int nm = rb_cond_moved_batch(ctx, moved, RB_MAX_ZONE);
     for (int i = 0; i < nm; i++)
@@ -714,7 +714,7 @@ int eval_appearance_stage(const RbCondCtx *ctx,
                         "all_areas=%d identity_known=%d turn_appeared=%d "
                         "recent_app=%d recent_moved=%d moved_n=%d moved_first=%d\n",
                 host_cid, n, n_arrived, all_areas, n_arrived > 0,
-                g->n_cards_appeared_this_turn, g->n_recently_appeared,
+                g->n_cards_appeared_this_turn, g->recently_appeared.n,
                 g->n_recently_moved, dbg_nm, dbg_nm > 0 ? dbg_moved[0] : -1);
     }
 

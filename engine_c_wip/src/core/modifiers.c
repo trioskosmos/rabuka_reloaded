@@ -1016,7 +1016,7 @@ int rb_modifier_total_entry(const RbModifierEntry *e) {
    Mirror modifiers.rs:1377-1388 (GameState::record_card_appearance). Rust
    appends to three structures:
      cards_appeared_this_turn -> g->cards_appeared_this_turn[]  (deduped)
-     recently_appeared_cards  -> g->recently_appeared[]         (deduped)
+     recently_appeared_cards  -> g->recently_appeared (deduped vector)
      card_appearance_source   -> g->card_appearance_source[]    (NOT deduped)
    The third list is pushed unconditionally and the reader takes the FIRST
    entry for a card, so a source is kept even for a card that already appeared
@@ -1033,12 +1033,10 @@ void rb_record_card_appearance(GameState *g, int card_id, int source) {
         g->cards_appeared_this_turn[g->n_cards_appeared_this_turn++] = card_id;
     }
     int in_recent = 0;
-    for (int i = 0; i < g->n_recently_appeared; i++) {
-        if (g->recently_appeared[i] == card_id) { in_recent = 1; break; }
+    for (int i = 0; i < g->recently_appeared.n; i++) {
+        if (g->recently_appeared.v[i] == card_id) { in_recent = 1; break; }
     }
-    if (!in_recent && g->n_recently_appeared < RB_MAX_RECENTLY_MOVED) {
-        g->recently_appeared[g->n_recently_appeared++] = card_id;
-    }
+    if (!in_recent) rb_i16vec_push(&g->recently_appeared, card_id);
     if (source >= 0) {
         rb_i16vec_push(&g->card_appearance_source_card, card_id);
         rb_i16vec_push(&g->card_appearance_source_zone, source);

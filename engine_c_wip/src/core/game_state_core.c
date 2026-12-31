@@ -988,6 +988,7 @@ void rb_game_destroy(GameState *g) {
        with libc free() even under RB_NO_MALLOC; rule_log came from rb_malloc()
        and pairs with rb_free(). */
     rb_selected_cards_free(g);
+    rb_i16vec_free(&g->recently_appeared);
     rb_state_change_free(&g->recently_state_changed);
     if (g->snapshots) free(g->snapshots);
     g->snapshots = NULL;

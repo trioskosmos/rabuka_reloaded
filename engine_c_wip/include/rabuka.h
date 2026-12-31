@@ -2661,8 +2661,9 @@ typedef struct GameState {
     RbPerfNeedHeartUnion perf_need_heart_union;
     int      recently_moved[RB_MAX_RECENTLY_MOVED];
     int      n_recently_moved;
-    int      recently_appeared[RB_MAX_RECENTLY_MOVED]; /* cards that appeared this turn */
-    int      n_recently_appeared;
+    /* Cards that appeared this turn (R10): owned growable vector, replaces
+       the fixed RB_MAX_RECENTLY_MOVED int array + count. */
+    RbI16Vec recently_appeared;
     /* Rust's recently_state_changed window is (cid, from, to, cause_pid,
        cause_card) (state_changes.rs:160-199), cleared each turn. One owned
        growable vector of records replaces six parallel fixed RB_MAX_RECENTLY_MOVED

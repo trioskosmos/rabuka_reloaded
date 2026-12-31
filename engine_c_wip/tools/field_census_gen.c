@@ -30,7 +30,6 @@ int main(void) {
   printf("%s\t%zu\t%zu\n", "recently_moved", offsetof(GameState, recently_moved), sizeof(((GameState *)0)->recently_moved));
   printf("%s\t%zu\t%zu\n", "n_recently_moved", offsetof(GameState, n_recently_moved), sizeof(((GameState *)0)->n_recently_moved));
   printf("%s\t%zu\t%zu\n", "recently_appeared", offsetof(GameState, recently_appeared), sizeof(((GameState *)0)->recently_appeared));
-  printf("%s\t%zu\t%zu\n", "n_recently_appeared", offsetof(GameState, n_recently_appeared), sizeof(((GameState *)0)->n_recently_appeared));
   printf("%s\t%zu\t%zu\n", "recently_state_changed", offsetof(GameState, recently_state_changed), sizeof(((GameState *)0)->recently_state_changed));
   printf("%s\t%zu\t%zu\n", "batch_movements", offsetof(GameState, batch_movements), sizeof(((GameState *)0)->batch_movements));
   printf("%s\t%zu\t%zu\n", "n_batch_movements", offsetof(GameState, n_batch_movements), sizeof(((GameState *)0)->n_batch_movements));

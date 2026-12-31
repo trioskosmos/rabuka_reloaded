@@ -61,6 +61,12 @@ void rb_i16vec_push(RbI16Vec *a, int value) {
     a->v[a->n++] = (int16_t)value;
 }
 
+void rb_i16vec_set_one(RbI16Vec *a, int value) {
+    if (!a) return;
+    a->n = 0;
+    rb_i16vec_push(a, value);
+}
+
 void rb_i16vec_assign(RbI16Vec *a, const int16_t *src, int n) {
     if (!a) return;
     if (n < 0) n = 0;

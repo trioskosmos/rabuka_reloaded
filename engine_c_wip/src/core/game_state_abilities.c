@@ -245,7 +245,7 @@ void rb_clear_movement_tracking(GameState *g) {
     rb_moved_this_turn_clear(g);
     g->n_cards_appeared_this_turn = 0;
     g->n_recently_moved = 0;
-    g->n_recently_appeared = 0;
+    rb_i16vec_clear(&g->recently_appeared);
     rb_state_change_clear(&g->recently_state_changed);
     g->n_batch_movements = 0;
     g->n_position_change_events = 0;
@@ -793,9 +793,7 @@ static void rb_build_ability_queue_entry(GameState *g, int card_id, int ability_
        (queue.rs:144-162), so the entry is the only place a later effect-time
        condition re-check can still find its own 登場 event. */
     rb_i16vec_clear(&e->trigger_appeared_cards);
-    if (g->n_recently_appeared > 0)
-        rb_i16vec_assign_int(&e->trigger_appeared_cards, g->recently_appeared,
-                             g->n_recently_appeared);
+    rb_i16vec_copy(&e->trigger_appeared_cards, &g->recently_appeared);
     if (rb_debug_enabled("RB_TRACE_PENDING"))
         fprintf(stderr, "[SNAP_STAMP] entry=%d cid=%d n=%d first=%d na=%d\n", idx, card_id,
                 e->trigger_moved_cards.n,
@@ -1157,7 +1155,7 @@ static unsigned rb_active_event_mask(const GameState *g, int n_moved) {
     if (g->yell_occurred || g->re_yell_occurred || g->n_revealed > 0)
         mask |= RB_WATCH_YELL_REVEALED;
     if (g->recently_state_changed.n > 0) mask |= RB_WATCH_STATE_CHANGED;
-    if (g->n_recently_appeared > 0 || g->n_cards_appeared_this_turn > 0 ||
+    if (g->recently_appeared.n > 0 || g->n_cards_appeared_this_turn > 0 ||
         g->debut_count_this_turn[0] > 0 || g->debut_count_this_turn[1] > 0)
         mask |= RB_WATCH_APPEARANCE;
     if (g->baton_touch_replaced_member_id >= 0 ||
@@ -2213,7 +2211,7 @@ int rb_post_completion_event_scan(GameState *g, int pl, int completed_key) {
     int energy_placed = rb_batch_has_effect_energy_placement(g);
     int n = g->n_recently_moved > RB_MAX_RECENTLY_MOVED
                 ? RB_MAX_RECENTLY_MOVED : g->n_recently_moved;
-    if (n <= 0 && !energy_placed && g->n_recently_appeared <= 0)
+    if (n <= 0 && !energy_placed && g->recently_appeared.n <= 0)
         return 0;
     int moved_int[RB_MAX_RECENTLY_MOVED];
     for (int i = 0; i < n; i++) moved_int[i] = g->recently_moved[i];
@@ -2477,13 +2475,9 @@ int rb_process_player_abilities(GameState *g, int pl) {
            and the post-move scan re-triggered the already-resolved watcher
            (parity_jidou_life B1/B3: Rino re-queued herself after the
            reposition and left a second prompt open). */
-        int had_appearances = g->n_recently_appeared > 0;
+        int had_appearances = g->recently_appeared.n > 0;
         g->n_recently_moved = 0;
-        g->n_recently_appeared = 0;
-        if (had_appearances) {
-            g->recently_appeared[0] = -1;
-            g->n_recently_appeared = 1;
-        }
+        if (had_appearances) rb_i16vec_set_one(&g->recently_appeared, -1);
         if (g->queue.has_pending) {
             g->queue.state = RB_QUEUE_AWAITING_CHOICE;
             break;
@@ -2533,13 +2527,9 @@ int rb_process_player_abilities(GameState *g, int pl) {
             }
             rb_selection_enter(g, new_idx);
             rb_process_current_ability(g);
-            int had_appearances = g->n_recently_appeared > 0;
+            int had_appearances = g->recently_appeared.n > 0;
             g->n_recently_moved = 0;
-            g->n_recently_appeared = 0;
-            if (had_appearances) {
-                g->recently_appeared[0] = -1;
-                g->n_recently_appeared = 1;
-            }
+            if (had_appearances) rb_i16vec_set_one(&g->recently_appeared, -1);
             if (!g->queue.has_pending && new_idx < g->queue.n_entries)
                 g->queue.entries[new_idx].completed = 1;
             processed++;
@@ -2606,13 +2596,13 @@ void rb_batch_end_cleanup(GameState *g) {
        -> clear_movement_tracking (abilities/mod.rs:972-976) empties
        recently_appeared_cards once the batch is fully drained. The C left the
        `[-1]` appearance marker in g->recently_appeared forever, so every later
-       rb_post_completion_event_scan passed its `n_recently_appeared <= 0` guard
+       rb_post_completion_event_scan passed its `recently_appeared.n <= 0` guard
        and re-scanned turn-scoped appearance watchers off a stale batch (PL!HS-
        pb1-001-R ab#0 re-activating 2 waited energy after ab#1 paid, E 1 2 vs
        expected E 1 0). Clearing the marker here ends the batch exactly as Rust
        does; the -1 marker still survives until this cleanup inside the
        process loop's post-loop TAS scan. */
-    g->n_recently_appeared = 0;
+    rb_i16vec_clear(&g->recently_appeared);
     /* Rust clears `this_batch_triggered_ability_ids` ONLY at queue.rs:239
        inside the post-loop TAS scan (when moved_marker ||
        last_energy_placed_by_effect || appeared_marker). Neither

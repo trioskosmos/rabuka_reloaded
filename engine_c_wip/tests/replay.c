@@ -762,7 +762,7 @@ static void tr_load(TestGame *tg, char **lines, int lo, int hi) {
     tg->state.n_selected_cards = 0;
     tg->state.n_recently_moved = 0;
     rb_resolver_state_free(&tg->state.inline_resolver);
-    tg->state.n_recently_appeared = 0;
+    rb_i16vec_clear(&tg->state.recently_appeared);
     rb_state_change_clear(&tg->state.recently_state_changed);
     tg->state.n_batch_movements = 0;
     tg->state.n_position_change_events = 0;

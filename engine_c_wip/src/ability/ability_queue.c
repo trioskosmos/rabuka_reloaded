@@ -399,9 +399,7 @@ static void queue_set_entry_trigger(GameState *g, int entry_index,
        after paying her optional energy cost) must read the entry's own
        snapshot, not the live batch. */
     rb_i16vec_clear(&e->trigger_appeared_cards);
-    if (g->n_recently_appeared > 0)
-        rb_i16vec_assign_int(&e->trigger_appeared_cards, g->recently_appeared,
-                             g->n_recently_appeared);
+    rb_i16vec_copy(&e->trigger_appeared_cards, &g->recently_appeared);
 }
 
 void rb_queue_set_entry_trigger(GameState *g, int entry_index, const char *trigger,
@@ -2388,12 +2386,9 @@ int rb_drain_ability_queue(GameState *g) {
                debut-2 watcher (Q94 きな子) kept seeing its own stale
                appearance in every subsequent scan and re-fired on another
                member's debut (got 4 expected 2 / got 8 expected 2). */
-            int had_appearances = g->n_recently_appeared > 0;
+            int had_appearances = g->recently_appeared.n > 0;
             g->n_recently_moved = 0;
-            if (had_appearances) {
-                g->recently_appeared[0] = -1;
-                g->n_recently_appeared = 1;
-            }
+            if (had_appearances) rb_i16vec_set_one(&g->recently_appeared, -1);
             if (rb_debug_enabled("RB_DRAIN_TRACE"))
                 fprintf(stderr, "[APPEAR_BATCH_CLEAR] cid=%d had=%d\n",
                         e->card_id, had_appearances);
