@@ -53,7 +53,7 @@ ENG_SRC="ability/enums.c ability/types.c ability/vm.c ability/condition.c abilit
  core/modifiers.c core/stats_pipeline.c core/game_state_abilities.c core/game_state_ability_process.c core/game_state_gained.c core/game_state_loop.c \
  core/tracking.c core/zones.c bytecode_data.c \
  core/generated/bytecode_blob.c core/generated/gen_data.c core/gen_data_rom.c \
- turn/phase.c turn/live.c turn/triggers.c engine.c turn/live_success.c  core/game_state_queries.c  ability/effects/move_sources.c "
+ turn/phase.c turn/live.c turn/triggers.c engine.c turn/live_success.c  core/game_state_queries.c  ability/effects/move_sources.c  ability/condition/field_lookup.c "
 
 CFLAGS="-m68000 -O2 -std=c11 -ffreestanding -nostdinc -fno-builtin -Wall \
   -Ilibc -I$E_W/include -I$E_W/src -I$E_W/src/core/generated -DRB_ROM_STRINGS \
