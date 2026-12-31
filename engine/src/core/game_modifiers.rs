@@ -254,6 +254,11 @@ pub struct GameModifiers {
     pub score_modifiers: HashMap<i16, ModifierEntry>,
     pub need_heart_modifiers: HashMap<i16, HashMap<HeartColor, ModifierEntry>>,
     pub constant_blade_bonuses: HashMap<i16, i16>,
+    /// Set-override blade counts ("ブレードの数はNつになる") from constant
+    /// abilities. Kept separate from `constant_blade_bonuses` so expiry clears
+    /// only the `set` channel of `blade_modifiers`, leaving additive bonuses
+    /// untouched — no additive-delta approximation of "set to N".
+    pub constant_blade_set_bonuses: HashMap<i16, i16>,
     pub constant_cost_bonuses: HashMap<i16, i16>,
     /// Set-override cost bonuses ("コストはNになる") from constant abilities.
     pub constant_cost_set_bonuses: HashMap<i16, i16>,
@@ -393,6 +398,7 @@ pub(crate) struct ModsOpJournal {
 #[derive(Clone)]
 struct ModsWholesaleSnapshot {
     constant_blade_bonuses: HashMap<i16, i16>,
+    constant_blade_set_bonuses: HashMap<i16, i16>,
     constant_cost_bonuses: HashMap<i16, i16>,
     constant_cost_set_bonuses: HashMap<i16, i16>,
     constant_baton_discount_grants: HashMap<i16, BatonDiscountGrant>,
@@ -505,6 +511,7 @@ impl GameModifiers {
         };
         let wholesale = ModsWholesaleSnapshot {
             constant_blade_bonuses: self.constant_blade_bonuses.clone(),
+            constant_blade_set_bonuses: self.constant_blade_set_bonuses.clone(),
             constant_cost_bonuses: self.constant_cost_bonuses.clone(),
             constant_cost_set_bonuses: self.constant_cost_set_bonuses.clone(),
             constant_baton_discount_grants: self.constant_baton_discount_grants.clone(),
@@ -605,6 +612,7 @@ impl GameModifiers {
             }};
         }
         wholesale_from!(constant_blade_bonuses);
+        wholesale_from!(constant_blade_set_bonuses);
         wholesale_from!(constant_cost_bonuses);
         wholesale_from!(constant_cost_set_bonuses);
         wholesale_from!(constant_baton_discount_grants);
@@ -648,6 +656,7 @@ impl GameModifiers {
                 apply_prev(&mut self.success_zone_heart_bonuses, k, p)
             }
             (19, ModPrev::I16(p)) => apply_prev(&mut self.success_zone_score_bonuses, k, p),
+            (20, ModPrev::I16(p)) => apply_prev(&mut self.constant_blade_set_bonuses, k, p),
             _ => {}
         }
     }
@@ -686,6 +695,7 @@ impl GameModifiers {
                 17 => ModPrev::I16(self.success_zone_blade_bonuses.get(&key).copied()),
                 18 => ModPrev::StrMap(self.success_zone_heart_bonuses.get(&key).cloned()),
                 19 => ModPrev::I16(self.success_zone_score_bonuses.get(&key).copied()),
+                20 => ModPrev::I16(self.constant_blade_set_bonuses.get(&key).copied()),
                 _ => return,
             };
             journal.backups.push((tag, i64::from(key), prev));
@@ -715,6 +725,7 @@ impl GameModifiers {
             17 => self.success_zone_blade_bonuses.keys().copied().collect(),
             18 => self.success_zone_heart_bonuses.keys().copied().collect(),
             19 => self.success_zone_score_bonuses.keys().copied().collect(),
+            20 => self.constant_blade_set_bonuses.keys().copied().collect(),
             _ => Vec::new(),
         };
         // C6: canonical capture order (HashMap iteration is hasher-dependent;
@@ -746,6 +757,7 @@ impl GameModifiers {
         map_from!(score_modifiers);
         map_from!(need_heart_modifiers);
         map_from!(constant_blade_bonuses);
+        map_from!(constant_blade_set_bonuses);
         map_from!(constant_cost_bonuses);
         map_from!(constant_cost_set_bonuses);
         map_from!(constant_baton_discount_grants);
@@ -801,6 +813,7 @@ impl GameModifiers {
             score_modifiers: HashMap::default(),
             need_heart_modifiers: HashMap::default(),
             constant_blade_bonuses: HashMap::default(),
+            constant_blade_set_bonuses: HashMap::default(),
             constant_cost_bonuses: HashMap::default(),
             constant_cost_set_bonuses: HashMap::default(),
             constant_baton_discount_grants: HashMap::default(),

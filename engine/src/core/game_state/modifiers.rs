@@ -148,6 +148,10 @@ fn slot_named(requirement: &str, slot: Option<u8>) -> bool {
 /// the scratch fields are `mem::take`-shaped and must come back even on an early return.
 struct ConstantAccum {
     exp_blade: HashMap<i16, i16>,
+    /// Absolute blade-count overrides from constant `set_blade_count`
+    /// ("ブレードの数はNつになる"), committed to the `set` channel of
+    /// `mods.blade_modifiers` rather than faked as an additive delta.
+    exp_blade_set: HashMap<i16, i16>,
     exp_score: HashMap<i16, i16>,
     exp_heart: HashMap<i16, HashMap<String, i16>>,
     exp_prohibition: Vec<crate::core::types::Prohibition>,
@@ -183,6 +187,7 @@ impl ConstantAccum {
         gs.constant_cannot_play_members.clear();
         Self {
             exp_blade: core::mem::take(&mut gs.scratch_exp_blade),
+            exp_blade_set: HashMap::default(),
             exp_score: core::mem::take(&mut gs.scratch_exp_score),
             exp_heart: core::mem::take(&mut gs.scratch_exp_heart),
             // No scratch buffer exists for these; they allocate only when first pushed,
@@ -765,6 +770,7 @@ fn commit_constant_results(&mut self, acc: &mut ConstantAccum) {
         // positional collections; each field is moved out with `mem::take` so
         // the caller retains ownership of fields committed later.
         let exp_blade = core::mem::take(&mut acc.exp_blade);
+        let exp_blade_set = core::mem::take(&mut acc.exp_blade_set);
         let exp_score = core::mem::take(&mut acc.exp_score);
         let exp_heart = core::mem::take(&mut acc.exp_heart);
         let exp_prohibition = core::mem::take(&mut acc.exp_prohibition);
@@ -792,6 +798,23 @@ fn commit_constant_results(&mut self, acc: &mut ConstantAccum) {
         let mut old_blade = old_blade;
         old_blade.clear();
         self.scratch_exp_blade = old_blade;
+
+        // Constant `set_blade_count` overrides live on `ModifierEntry.set`,
+        // separate from the additive channel. Clear stale overrides before
+        // installing new ones; `clear_blade_set_modifier` leaves additive
+        // bonuses intact.
+        let old_blade_set = core::mem::take(&mut self.mods.constant_blade_set_bonuses);
+        if old_blade_set != exp_blade_set {
+            for cid in old_blade_set.keys() {
+                if !exp_blade_set.contains_key(cid) {
+                    self.mods.clear_blade_set_modifier(*cid);
+                }
+            }
+            for (&cid, &value) in &exp_blade_set {
+                self.mods.set_blade_modifier(cid, value);
+            }
+        }
+        self.mods.constant_blade_set_bonuses = exp_blade_set;
 
         // Score
         tdbg!("RC:9 SCORE");
@@ -1238,18 +1261,13 @@ fn commit_constant_results(&mut self, acc: &mut ConstantAccum) {
             }
     }
 
-    /// E3 per-arm split: the `ModifyScore` arm of `accumulate_constant_entry`,
-    /// verbatim (dedented). `live_total` routes to the per-player accumulator;
-    /// `success_zone_score_ref` only re-prices other effects' reads.
     /// E3 per-arm split: the `SetBladeCount` arm of `accumulate_constant_entry`.
     ///
     /// 「…がいるかぎり、このメンバーがブレードの数はNつになる」
-    /// (PL!HS-PR-044-PR): a 常時 set-to-N for THIS member. Modelled as the
-    /// additive delta (N - printed blade) through the same exp_blade commit
-    /// diff as gain grants, so when the condition stops holding exactly
-    /// this delta is removed. (A true ModifierEntry.set would need its own
-    /// commit diff; with no other set-blade source on a member the totals
-    /// agree, and a stacked additive grant still stacks on top.)
+    /// (PL!HS-PR-044-PR): a 常時 set-to-N for THIS member. Written to the
+    /// absolute `set` channel (`exp_blade_set` → `ModifierEntry.set`), so
+    /// expiry clears the override itself rather than subtracting an additive
+    /// delta; additive blade bonuses still stack on top of the override.
     fn accumulate_set_blade_count_constant(
         &mut self,
         acc: &mut ConstantAccum,
@@ -1270,7 +1288,7 @@ fn commit_constant_results(&mut self, acc: &mut ConstantAccum) {
             value,
             delta
         );
-        add_constant_i16(&mut acc.exp_blade, card_id, delta);
+        acc.exp_blade_set.insert(card_id, value);
         acc.exp_blade_sources.push(|| crate::core::game_modifiers::BonusSource::new(
             card_id,
             ui_text(&effect.text),
