@@ -305,7 +305,11 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
                 int remaining = orig_p->count - 1;
                 if (remaining < 0) remaining = 0;
                 int allow_skip = orig_p->allow_skip;
-                if (out_n > 0 || allow_skip) {
+                /* Rust stage_discard.rs:772-773 guards the deferred reprompt
+                   with `remaining > 0`. Surfacing a 0-card reprompt after the
+                   final pick left a spurious PD SelectCard:0 and blocked the
+                   trigger-batch auto sweep that Rust runs immediately after. */
+                if (remaining > 0 && (out_n > 0 || allow_skip)) {
 #ifdef RB_PROFILE_TIGHT
                     RB_TIGHT_HEAP_ARRAY(char, en, 96);
                     RB_TIGHT_HEAP_CHOICE_COPY(pos_p, &g->queue.pending);

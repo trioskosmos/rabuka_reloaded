@@ -205,8 +205,16 @@ def main() -> int:
     # 1. Build C replayer (always build on first run so source edits take effect).
     cache = MSYS_TMP_CACHE
     exe = cache / "trace_replay.exe"
+    def newest_engine_source() -> float:
+        newest = 0.0
+        for sub in ("src", "include", "tools"):
+            for p in (C_DIR / sub).rglob("*"):
+                if p.suffix in (".c", ".h") and p.is_file():
+                    newest = max(newest, p.stat().st_mtime)
+        return newest
     if (args.build_c or not exe.exists()
-            or (C_DIR / "tools" / "trace_replay.c").stat().st_mtime > exe.stat().st_mtime):
+            or not (cache / "rabuka.dll").exists()
+            or newest_engine_source() > exe.stat().st_mtime):
         print("Building C library/DLL/trace_replay in MSYS2...", flush=True)
         run_c_build(work_dir / "c_build.log")
     exe = cache / "trace_replay.exe"
