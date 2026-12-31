@@ -1030,6 +1030,8 @@ void rb_trigger_auto_ability(GameState *g, const char *ability_id,
                              const char *source_card_no, int explicit_card_id,
                              const int *trigger_moved_cards, int n_moved,
                              int triggering_member_id);
+int rb_card_num_gained_abilities_internal(const GameState *g, uint32_t cid);
+const Ability *rb_card_gained_ability_internal(const GameState *g, uint32_t cid, int idx);
 void rb_web_state_created(GameState *g);
 
 #endif /* RABUKA_INTERNAL_H */

@@ -49,7 +49,7 @@ ENG_SRC="ability/enums.c ability/types.c ability/vm.c ability/condition.c abilit
  ability/abilities_gen.c ability/describe.c \
  game/deck_parser.c game/deck_builder.c game/game_setup.c \
  core/card.c core/data.c core/alloc.c core/game_state_core.c \
- core/modifiers.c core/stats_pipeline.c core/game_state_abilities.c \
+ core/modifiers.c core/stats_pipeline.c core/game_state_abilities.c core/game_state_gained.c \
  core/tracking.c core/zones.c bytecode_data.c \
  core/generated/bytecode_blob.c core/generated/gen_data.c core/gen_data_rom.c \
  turn/phase.c turn/live.c turn/triggers.c engine.c"
