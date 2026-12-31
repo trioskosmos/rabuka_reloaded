@@ -3903,7 +3903,7 @@ void rb_emit_choice(GameState *g, int actor, RbChoiceKind kind,
                     int count, int allow_skip, const char *target);
 void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_cid);
 void rb_effect_position_change(GameState *g, int actor, AbilityEffect *e, int host_cid);
-void rb_effect_rotation(GameState *g, int actor, AbilityEffect *e);
+int  rb_effect_rotation(GameState *g, int actor, const AbilityEffect *e);
 void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_cid);
 void rb_effect_set_cost(GameState *g, int actor, AbilityEffect *e, int host_cid);
 void rb_effect_set_blade_type(GameState *g, int actor, AbilityEffect *e, int host_cid);

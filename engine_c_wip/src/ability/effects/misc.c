@@ -2287,7 +2287,6 @@ static int h_place_energy_under_member_impl(GameState *g, int actor,
 }
 
 /* ─────────────────────── h_execute_position_change ─────────────────────────── */
-static int h_rotation(GameState *g, int actor, const AbilityEffect *e);
 static int h_execute_position_change(GameState *g, int actor, const AbilityEffect *e);
 /* Defined below with handle_both_targets; the target="both" arm of
    execute_position_change needs the same faithful retargeting clone. */
@@ -2636,7 +2635,7 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
     }
     /* multiple_targets + position → rotation */
     if(rbe_multiple_targets_bool(e) && pos_param)
-        return h_rotation(g,actor,e);
+        return rb_effect_rotation(g,actor,e);
     /* multiple_targets formation (this_member multiple) — position.rs:328-410.
      *
      * Rust collects every occupied stage slot into `card_ids` and RETURNS
@@ -2735,73 +2734,80 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
     }
 }
 
-/* ─────────────────────── h_rotation ─────────────────────────────────────────── */
-static int h_rotation(GameState *g, int actor, const AbilityEffect *e){
-    /* Rust execute_rotation, engine/src/ability/effects/position.rs:1124-1202
-       (the "misc.rs:3570" citation that used to sit here was stale — the function
-       moved to position.rs and now sits at :1124). Reached from Rust at
-       position.rs:325, INSIDE `if target_member == "this_member"`, and
-       dispatched as ActionType::Rotation at effects/dispatch.rs:91.
+/* ─────────────────────── rb_effect_rotation ──────────────────────────────────
+   The ONE rotation executor (Rust execute_rotation, position.rs:1124-1230).
+   Reached from the executor's RB_ACTION_ROTATION arm (through
+   rb_execute_misc_effect, after the generic target="both" split) and from the
+   constant-ability scan in turn/triggers.c. The former state.c copy
+   (rb_effect_rotation/_one) is deleted: it omitted the movement events, the
+   rule log and the post-move auto scan that Rust does.
 
-       Rust takes a LIST of targets — `vec!["self", "opponent"]` for "both",
-       otherwise the single target (position.rs:1130-1134) — and loops it at
-       :1136. The C never reaches that loop shape for "both": the target="both"
-       arm above RECURSES instead, once per player, so `e->target` is always one
-       real player by the time control gets here. That is behaviourally
-       equivalent (each pass rotates exactly one stage, same map, same
-       bookkeeping) and it is what makes the recursion reachable at all — but it
-       is why `t` below can never be "both".
-       Rule 11.12.1: moving every stage member to another area is a formation
-       change, and 11.12.2 is why the permutation below keeps one member per
-       area (the per-area flags must travel with their cards for the same
-       reason). */
-    int tgt = misc_target_player(actor, e);
-    RbPlayer *P=&g->p[tgt];
-
-    /* Snapshot current stage */
-    int snap_cards[RB_STAGE_SIZE];
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_ARRAY(RbBag, snap_under, RB_STAGE_SIZE);
-    if (!snap_under) return 0;
-#else
-    RbBag snap_under[RB_STAGE_SIZE];
-#endif
-    int snap_wait[RB_STAGE_SIZE];
-    int snap_arrived[RB_STAGE_SIZE];
-    for(int i=0;i<RB_STAGE_SIZE;i++){
-        snap_cards[i]=P->stage[i];
-        snap_under[i]=P->under_cards[i];
-        snap_wait[i]=P->stage_wait[i];
-        /* Rust's deployed_this_turn is per CARD (core/player.rs:200), so it has to
-           rotate with the cards. The C stores it per AREA (rabuka.h:1747), which
-           is only equivalent while each card stays put — see stage_swap's comment
-           for the Rule 11.10 divergence this prevents. Without the snapshot the
-           rotation CLEARED every flag, unlocking all three areas and letting a
-           member deployed this turn be baton-touched. */
-        snap_arrived[i]=g->stage_arrived[tgt][i];
+   Rule 11.12.1: moving every stage member to another area is a formation
+   change; 11.12.2 is why the permutation keeps one member per area (per-area
+   flags travel with their cards). Rust loops the target list ("both" ->
+   ["self", "opponent"], otherwise the single target) at :1136 and runs the
+   tail ONCE after the loop. */
+int rb_effect_rotation(GameState *g, int actor, const AbilityEffect *e){
+    if(!g||!e) return 0;
+    const char *t = (e->target && *e->target) ? e->target : "self";
+    int seats[2];
+    int n_seats = 0;
+    if (rb_target_player_is(t, RB_TARGET_BOTH)) {
+        seats[n_seats++] = actor;
+        seats[n_seats++] = actor ^ 1;
+    } else if (rb_target_player_is(t, RB_TARGET_OPPONENT)) {
+        seats[n_seats++] = actor ^ 1;
+    } else {
+        seats[n_seats++] = actor;
     }
-
     /* Rotation: left(0)→right(2), center(1)→left(0), right(2)→center(1) */
     const int rot_map[3]={2,0,1};
-    for(int i=0;i<RB_STAGE_SIZE;i++){
-        P->stage[i]=RB_EMPTY_SLOT;
-        P->under_cards[i].n=0;
-        P->stage_wait[i]=0;
-        g->stage_arrived[tgt][i]=0;
-    }
-    for(int src=0;src<RB_STAGE_SIZE;src++){
-        int cid=snap_cards[src];
-        if(cid==RB_EMPTY_SLOT) continue;
-        int dst=rot_map[src];
-        P->stage[dst]=cid;
-        P->under_cards[dst]=snap_under[src];
-        P->stage_wait[dst]=snap_wait[src];
-        g->stage_arrived[tgt][dst]=snap_arrived[src];
-        record_movement(g,cid);
+    for (int si = 0; si < n_seats; si++) {
+        int tgt = seats[si];
+        RbPlayer *P=&g->p[tgt];
+        int snap_cards[RB_STAGE_SIZE];
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(RbBag, snap_under, RB_STAGE_SIZE);
+        if (!snap_under) return 0;
+#else
+        RbBag snap_under[RB_STAGE_SIZE];
+#endif
+        int snap_wait[RB_STAGE_SIZE];
+        int snap_arrived[RB_STAGE_SIZE];
+        for(int i=0;i<RB_STAGE_SIZE;i++){
+            snap_cards[i]=P->stage[i];
+            snap_under[i]=P->under_cards[i];
+            snap_wait[i]=P->stage_wait[i];
+            /* Rust's deployed_this_turn is per CARD (core/player.rs:200), so it
+               has to rotate with the cards. The C stores it per AREA
+               (rabuka.h:1747), which is only equivalent while each card stays
+               put — see stage_swap's comment for the Rule 11.10 divergence this
+               prevents. Without the snapshot the rotation CLEARED every flag,
+               unlocking all three areas and letting a member deployed this turn
+               be baton-touched. */
+            snap_arrived[i]=g->stage_arrived[tgt][i];
+        }
+        for(int i=0;i<RB_STAGE_SIZE;i++){
+            P->stage[i]=RB_EMPTY_SLOT;
+            P->under_cards[i].n=0;
+            P->stage_wait[i]=0;
+            g->stage_arrived[tgt][i]=0;
+        }
+        for(int src=0;src<RB_STAGE_SIZE;src++){
+            int cid=snap_cards[src];
+            if(cid==RB_EMPTY_SLOT) continue;
+            int dst=rot_map[src];
+            P->stage[dst]=cid;
+            P->under_cards[dst]=snap_under[src];
+            P->stage_wait[dst]=snap_wait[src];
+            g->stage_arrived[tgt][dst]=snap_arrived[src];
+            record_movement(g,cid);
+        }
     }
     g->position_change_occurred_this_turn=1;
     g->formation_change_occurred_this_turn=1;
     rb_recalc_constants(g);
+    rb_trigger_auto_abilities_for_movement_current(g);
     if(g->activating_card>=0)
         rule_log_activated(g,g->activating_card,"[[log_rotation]]");
     return 1;
@@ -3768,40 +3774,38 @@ int rb_execute_misc_effect(GameState *g, int actor, const RbPlayer *self,
         if(resolved) *resolved = 1;
         return 1;
     }
-    const char *name = rb_effect_action_str(e);
-    int r=1;
-    if(name){
-        if      (!strcmp(name,"gain_resource"))              r=h_gain_resource(g,actor,e);
-        else if (!strcmp(name,"pay_energy"))                 r=h_pay_energy(g,actor,e);
-        else if (!strcmp(name,"discard_until_count"))         r=h_discard_until_count(g,actor,e);
-        else if (!strcmp(name,"restriction"))                r=h_restriction(g,actor,e);
-        else if (!strcmp(name,"choice"))                     r=h_choice(g,actor,e);
-        else if (!strcmp(name,"position_change"))            r=h_execute_position_change(g,actor,e);
-        else if (!strcmp(name,"rotation"))                   r=h_rotation(g,actor,e);
-        else if (!strcmp(name,"place_energy_under_member"))  r=h_place_energy_under_member(g,actor,e);
-        else if (!strcmp(name,"play_baton_touch"))           r=h_play_baton_touch(g,actor,e);
-        else if (!strcmp(name,"re_yell"))                    r=h_re_yell(g,actor,e);
-        else if (!strcmp(name,"perform_yell"))               r=h_perform_yell(g,actor,e);
-        else if (!strcmp(name,"shuffle"))                    r=h_shuffle(g,actor,e);
-        else if (!strcmp(name,"reveal"))                     r=h_reveal(g,actor,e);
-        else if (!strcmp(name,"reveal_until_chosen_card"))   r=h_reveal_until_chosen_card(g,actor,e);
-        else if (!strcmp(name,"activation_restriction"))     r=h_activation_restriction(g,actor,e);
-        else if (!strcmp(name,"choose_required_hearts"))     r=h_choose_required_hearts(g,actor,e);
-        else if (!strcmp(name,"choose_target_player"))       r=h_choose_target_player(g,actor,e);
-        /* NO `custom` ARM, on purpose. It was the third copy of Rust's
-           execute_custom and the only one that ran; executor.c:379-409 now calls
-           custom.c's rb_execute_custom_effect directly, `custom` is in
-           rb_executor_has_executor's table (executor.c:33) so both_dispatch_arm
-           never routes here, and triggers.c only calls this table under
-           `action == "restriction"`. Deleting the arm rather than leaving it to
-           fall into `else r = 0` is deliberate: a `custom` effect that somehow
-           reached this table used to get WRONG behaviour (a stack pointer parked
-           in resume_eff) and now gets the honest "unhandled" answer, which is
-           what every other unclaimed action already gets. See the tombstone above
-           h_play_baton_touch for the full unreachability argument. */
-        else if (!strcmp(name,"gain_surplus_heart"))         { rb_effect_gain_surplus_heart(g,actor,e); r=1; }
-        else if (!strcmp(name,"pay_cost_all:discard_all"))   r=rb_effect_pay_cost_all_discard(g,actor,e);
-        else r=0;
+    /* Typed dispatch over the decoded ActionType (mirrors Rust dispatch.rs's
+       `match effect.action`). An out-of-vocabulary action string (valid==0)
+       gets the honest "unhandled" answer, exactly as the old string chain's
+       `if (name)` guard did — rb_effect_action_str returns NULL for it. The
+       two legacy string arms (gain_surplus_heart / pay_cost_all:discard_all)
+       were unreachable for that reason and are gone: gain_surplus_heart is
+       called directly by h_gain_resource, and pay_cost_all:discard_all is a
+       stack kind (RB_STK_PAY_COST_ALL_DISCARD), not an ActionType. */
+    int r = 1;
+    if (!e->action_type_valid) {
+        r = 0;
+    } else {
+        switch (rb_effect_action_type(e)) {
+        case RB_ACTION_GAIN_RESOURCE:             r = h_gain_resource(g, actor, e); break;
+        case RB_ACTION_PAY_ENERGY:                r = h_pay_energy(g, actor, e); break;
+        case RB_ACTION_DISCARD_UNTIL_COUNT:       r = h_discard_until_count(g, actor, e); break;
+        case RB_ACTION_RESTRICTION:               r = h_restriction(g, actor, e); break;
+        case RB_ACTION_CHOICE:                    r = h_choice(g, actor, e); break;
+        case RB_ACTION_POSITION_CHANGE:           r = h_execute_position_change(g, actor, e); break;
+        case RB_ACTION_ROTATION:                  r = rb_effect_rotation(g, actor, e); break;
+        case RB_ACTION_PLACE_ENERGY_UNDER_MEMBER: r = h_place_energy_under_member(g, actor, e); break;
+        case RB_ACTION_PLAY_BATON_TOUCH:          r = h_play_baton_touch(g, actor, e); break;
+        case RB_ACTION_RE_YELL:                   r = h_re_yell(g, actor, e); break;
+        case RB_ACTION_PERFORM_YELL:              r = h_perform_yell(g, actor, e); break;
+        case RB_ACTION_SHUFFLE:                   r = h_shuffle(g, actor, e); break;
+        case RB_ACTION_REVEAL:                    r = h_reveal(g, actor, e); break;
+        case RB_ACTION_REVEAL_UNTIL_CHOSEN_CARD:  r = h_reveal_until_chosen_card(g, actor, e); break;
+        case RB_ACTION_ACTIVATION_RESTRICTION:    r = h_activation_restriction(g, actor, e); break;
+        case RB_ACTION_CHOOSE_REQUIRED_HEARTS:    r = h_choose_required_hearts(g, actor, e); break;
+        case RB_ACTION_CHOOSE_TARGET_PLAYER:      r = h_choose_target_player(g, actor, e); break;
+        default:                                  r = 0; break;
+        }
     }
     (void)self;
     if(resolved) *resolved=r;

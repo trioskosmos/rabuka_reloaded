@@ -4,140 +4,18 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct {
-    const char *action;
-    int structural;
-} ExecutorEntry;
-
-/* `structural` is the C dispatcher's own "this handler owns its children" flag
- * (consumed by rb_execute_effect_ex's generic pre-order child walk, engine.c).
- * It is deliberately NOT the same set as the verdict-suppression set below —
- * the two were conflated here until the Rust structural list was ported.
- *
- * Rule 9.2.1: an effect is 単発効果, 継続効果 or 置換効果. This table dispatches
- * one decoded effect node; 9.8.1 is the "execute the indicated action once" the
- * acting arm performs (9.2.1.1: a one-shot effect executes its instruction and
- * ends), while a structural action leaves its children to the expansion that
- * owns them. */
-static const ExecutorEntry executor_table[] = {
-    {"draw_card", 0}, {"draw", 0}, {"draw_until_count", 0},
-    {"move_cards", 0}, {"discard_card", 0}, {"gain_resource", 0},
-    {"change_state", 0}, {"modify_score", 0}, {"gain_score", 0},
-    {"modify_required_hearts", 0}, {"set_cost", 0}, {"set_cost_to_use", 0},
-    {"set_blade_type", 0}, {"set_blade_count", 0}, {"set_heart_type", 0},
-    {"activate_ability", 0}, {"invalidate_ability", 0},
-    {"suppress_ability_trigger", 0}, {"gain_ability", 0},
-    {"gain_ability_from_source", 0}, {"play_baton_touch", 0},
-    {"reveal", 0}, {"reveal_per_group", 0}, {"select", 0},
-    {"select_number", 0}, {"look_at", 0}, {"select_cards", 0},
-    {"modify_required_hearts_global", 0}, {"modify_yell_count", 0},
-    {"place_energy_under_member", 0}, {"activation_cost", 0},
-    {"energy_placement", 0}, {"energy_state_change", 0},
-    {"position_change", 0}, {"rotation", 0}, {"choice", 0},
-    {"pay_energy", 0}, {"set_card_identity", 0}, {"discard_until_count", 0},
-    {"restriction", 0}, {"re_yell", 0}, {"activation_restriction", 0},
-    {"modify_limit", 0}, {"shuffle", 0}, {"custom", 0},
-    {"modify_yell_source", 0}, {"specify_heart_color", 0},
-    {"modify_required_hearts_success", 0}, {"all_blade_timing", 0},
-    {"reveal_until_live_card", 0}, {"reveal_until_chosen_card", 0},
-    /* choose_target_player OWNS its effect_steps, so it must be structural.
-     * engine/src/ability/effects/mod.rs:261 routes an effect through
-     * `normalized_sequential_steps` only when
-     * `action_type == Sequential || action_type == LookAndSelect`
-     * (move/mod.rs:168-170 returns None for everything else), so for
-     * ChooseTargetPlayer the ROOT effect is dispatched FIRST and its steps
-     * run ONCE, AFTER the seat has been chosen, via the continuation the
-     * choice parks. Marking it non-structural made engine.c:220-223's generic
-     * pre-order child walk run `effect_steps` EAGERLY, before the answer.
-     * All six corpus instances (PL!N-bp3-010, PL!N-bp4-002, PL!S-bp3-007,
-     * PL!S-bp1-008, PL!S-PR-041, PL!S-bp7-013) are the root effect and all
-     * carry effect_steps. Structural only means "the dispatcher does not
-     * pre-walk the children" — it does NOT suppress the verdict: the
-     * verdict-suppression set is verdict_structural below, exactly as
-     * dispatch.rs:30-38 spells it.
-     *
-     * Rule 9.6.3: choosing a player is a choice made during resolution, at the
-     * point the effect asks for it -- which is why the steps run AFTER the seat
-     * is chosen, through the continuation, and never in the pre-order walk. */
-    {"choose_target_player", 1}, {"choose_required_hearts", 0},
-    {"pay_cost_all:discard_all", 0},
-    {"perform_yell", 0}, {"repeat_procedure", 1}, {"sequential", 1},
-    {"conditional_alternative", 1}, {"look_and_select", 1},
-    {"conditional_on_result", 1}, {"conditional_on_optional", 1},
-    {"conditional_optional", 1}, {"compound_action", 1},
-    {"opponent_action", 1}, {"action_by", 1}, {"sequential_cost", 1},
-    {"choice_condition", 1}, {"energy_condition", 1}, {"do_nothing", 0},
-    /* engine/src/ability/enums.rs:314 ModifyCost => "modify_cost" and
-     * enums.rs:352 ReduceLiveCardSetLimit => "reduce_live_card_set_limit".
-     * Both were missing from this table even though the dispatch branches below
-     * already existed, so the branches were unreachable from
-     * rb_execute_effect_ex (which consults rb_executor_has_executor) and from
-     * rb_execute_effect_via_registry. 21 compiled effects use modify_cost and
-     * 2 use reduce_live_card_set_limit (tools/audit_actions.c). */
-    {"modify_cost", 0}, {"reduce_live_card_set_limit", 0},
-    /* Two corpus actions that Rust deliberately does NOT dispatch. Adding them
-     * here is not a behaviour change: `rb_execute_effect_ex` (engine.c:315) only
-     * routes through this table, so an action missing from it fell through to
-     * engine.c's `handle_action`, whose final arm is an explicit no-op
-     * (engine.c:783 "Unknown verbs: explicit no-op so they remain visible").
-     * The observable defects were that (a) `rb_executor_has_executor` -- the
-     * reachability predicate the #F corpus census asserts on
-     * (test_parity_char2.c:1472) -- reported them uncovered, and (b)
-     * `rb_executor_execute` bailed at its own `find_executor` guard printing
-     * [EXECUTOR_MISS] (executor.c:306) and returning 0 WITHOUT pushing the
-     * verdict, where Rust pushes one for every non-structural action
-     * (dispatch.rs:233).
-     *
-     * Both are no-op arms on the Rust side too, and the comments there are the
-     * reason they must stay no-ops here:
-     *   - replacement_appear_wait (dispatch.rs:126) is a REPLACEMENT rule
-     *     resolved once at placement by GameState::replacement_appear_wait_applies
-     *     (turn/phases.rs:1281); dispatching it would re-apply it at an
-     *     unrelated trigger.
-     *   - count_as_multiple (dispatch.rs:129) is a counting WEIGHT consumed by
-     *     GameState::weighted_zone_count (condition/card.rs:2124).
-     * Neither consumer exists in C yet; that is tracked by the red tests in
-     * tests/test_audit_actions.c, NOT here.
-     *
-     * Rule 9.10.1: a replacement effect is applied INSTEAD of the event when
-     * it occurs (9.10.1.1: the replaced event never happens), so
-     * replacement_appear_wait has no standalone resolution to dispatch -- the
-     * placement path applies it. */
-    {"replacement_appear_wait", 0}, {"count_as_multiple", 0},
-    /* Real executors (dispatch.rs:150-161): grant_blade_heart records the
-     * orange-blade owner marker; transform_heart_colors recolours hearts.
-     * Both were unreachable until RB_ACTION_GRANT_BLADE_HEART /
-     * RB_ACTION_TRANSFORM_HEART_COLORS were appended (enums.rs:189,194). */
-    {"grant_blade_heart", 0}, {"transform_heart_colors", 0}
-};
-
-/* R5: verdict_is_structural_type below replaces the old string table. */
-
-static const ExecutorEntry *find_executor(const char *action)
-{
-    if (!action) return NULL;
-    for (size_t i = 0; i < sizeof(executor_table) / sizeof(executor_table[0]); i++)
-        if (strcmp(executor_table[i].action, action) == 0)
-            return &executor_table[i];
-    return NULL;
-}
-
-int rb_executor_has_executor(const char *action)
-{
-    return find_executor(action) != NULL;
-}
-
-int rb_executor_is_structural(const char *action)
-{
-    const ExecutorEntry *entry = find_executor(action);
-    return entry && entry->structural;
-}
+/* The executor's action vocabulary is the typed RbActionType enum. The
+ * dispatcher switch in rb_executor_execute is exhaustive over it, and the
+ * predicates below read the same enum through rb_action_type_from_str. The
+ * parallel string table (ExecutorEntry / find_executor) that used to live here
+ * had to be kept in sync with the enum and the switch by hand; it is gone. */
 
 int rb_executor_is_structural_type(int at)
 {
-    /* Mirrors the structural=1 rows of executor_table above, keyed by the
-       RbActionType ordinal so callers holding a decoded effect never go back
-       through a string. */
+    /* Rule 9.2.1: an effect is 単発効果, 継続効果 or 置換効果. This predicate
+       reports the "structural" actions: those that own their children, so the
+       generic pre-order child walk in rb_execute_effect_ex must not pre-walk
+       them. Mirrors Rust dispatch.rs:30-38. */
     switch (at) {
         case RB_ACTION_CHOOSE_TARGET_PLAYER:
         case RB_ACTION_REPEAT_PROCEDURE:
@@ -159,10 +37,100 @@ int rb_executor_is_structural_type(int at)
     }
 }
 
-
 int rb_executor_has_executor_type(int at)
 {
-    return at >= 0 && at <= RB_ACTION_ENERGY_STATE_CHANGE;
+    /* Exhaustive over RbActionType: -Werror=switch on this file keeps a new
+       action from silently having no executor. Every enumerated action has an
+       arm in rb_executor_execute below (the two `=> Ok(())` actions
+       replacement_appear_wait / count_as_multiple included). */
+    switch (at) {
+    case RB_ACTION_DRAW_CARD:
+    case RB_ACTION_DRAW_UNTIL_COUNT:
+    case RB_ACTION_MOVE_CARDS:
+    case RB_ACTION_DISCARD_CARD:
+    case RB_ACTION_SELECT:
+    case RB_ACTION_SELECT_NUMBER:
+    case RB_ACTION_SELECT_CARDS:
+    case RB_ACTION_LOOK_AND_SELECT:
+    case RB_ACTION_LOOK_AT:
+    case RB_ACTION_REVEAL:
+    case RB_ACTION_REVEAL_PER_GROUP:
+    case RB_ACTION_REVEAL_UNTIL_LIVE_CARD:
+    case RB_ACTION_REVEAL_UNTIL_CHOSEN_CARD:
+    case RB_ACTION_CHANGE_STATE:
+    case RB_ACTION_POSITION_CHANGE:
+    case RB_ACTION_ROTATION:
+    case RB_ACTION_PLACE_ENERGY_UNDER_MEMBER:
+    case RB_ACTION_MODIFY_REQUIRED_HEARTS_SUCCESS:
+    case RB_ACTION_GAIN_RESOURCE:
+    case RB_ACTION_PAY_ENERGY:
+    case RB_ACTION_GAIN_ABILITY:
+    case RB_ACTION_GAIN_ABILITY_FROM_SOURCE:
+    case RB_ACTION_INVALIDATE_ABILITY:
+    case RB_ACTION_SUPPRESS_ABILITY_TRIGGER:
+    case RB_ACTION_ACTIVATE_ABILITY:
+    case RB_ACTION_MODIFY_COST:
+    case RB_ACTION_MODIFY_YELL_SOURCE:
+    case RB_ACTION_SET_COST:
+    case RB_ACTION_SET_CARD_IDENTITY:
+    case RB_ACTION_SET_COST_TO_USE:
+    case RB_ACTION_MODIFY_SCORE:
+    case RB_ACTION_MODIFY_REQUIRED_HEARTS:
+    case RB_ACTION_SET_BLADE_TYPE:
+    case RB_ACTION_SET_BLADE_COUNT:
+    case RB_ACTION_SET_HEART_TYPE:
+    case RB_ACTION_SPECIFY_HEART_COLOR:
+    case RB_ACTION_CHOOSE_REQUIRED_HEARTS:
+    case RB_ACTION_SEQUENTIAL:
+    case RB_ACTION_CONDITIONAL_ALTERNATIVE:
+    case RB_ACTION_CONDITIONAL_ON_RESULT:
+    case RB_ACTION_CONDITIONAL_ON_OPTIONAL:
+    case RB_ACTION_RESTRICTION:
+    case RB_ACTION_ACTIVATION_RESTRICTION:
+    case RB_ACTION_MODIFY_LIMIT:
+    case RB_ACTION_SHUFFLE:
+    case RB_ACTION_RE_YELL:
+    case RB_ACTION_CUSTOM:
+    case RB_ACTION_DO_NOTHING:
+    case RB_ACTION_CHOICE:
+    case RB_ACTION_REPEAT_PROCEDURE:
+    case RB_ACTION_DISCARD_UNTIL_COUNT:
+    case RB_ACTION_ALL_BLADE_TIMING:
+    case RB_ACTION_REDUCE_LIVE_CARD_SET_LIMIT:
+    case RB_ACTION_CHOOSE_TARGET_PLAYER:
+    case RB_ACTION_PLAY_BATON_TOUCH:
+    case RB_ACTION_MODIFY_REQUIRED_HEARTS_GLOBAL:
+    case RB_ACTION_MODIFY_YELL_COUNT:
+    case RB_ACTION_ACTIVATION_COST:
+    case RB_ACTION_PERFORM_YELL:
+    case RB_ACTION_CONDITIONAL_OPTIONAL:
+    case RB_ACTION_COMPOUND_ACTION:
+    case RB_ACTION_OPPONENT_ACTION:
+    case RB_ACTION_ACTION_BY:
+    case RB_ACTION_SEQUENTIAL_COST:
+    case RB_ACTION_CHOICE_CONDITION:
+    case RB_ACTION_ENERGY_CONDITION:
+    case RB_ACTION_REPLACEMENT_APPEAR_WAIT:
+    case RB_ACTION_COUNT_AS_MULTIPLE:
+    case RB_ACTION_GRANT_BLADE_HEART:
+    case RB_ACTION_TRANSFORM_HEART_COLORS:
+    case RB_ACTION_ENERGY_PLACEMENT:
+    case RB_ACTION_ENERGY_STATE_CHANGE:
+        return 1;
+    }
+    return 0;
+}
+
+int rb_executor_has_executor(const char *action)
+{
+    int at = rb_action_type_from_str(action);
+    return at >= 0 && rb_executor_has_executor_type(at);
+}
+
+int rb_executor_is_structural(const char *action)
+{
+    int at = rb_action_type_from_str(action);
+    return at >= 0 && rb_executor_is_structural_type(at);
 }
 
 /* R5: O(1) typed verdict-structural check (engine/src/ability/effects/executor.rs:10-18).
