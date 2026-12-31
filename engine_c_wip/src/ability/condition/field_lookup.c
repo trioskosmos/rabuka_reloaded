@@ -125,7 +125,7 @@ int count_in_zone(const struct GameState *g, int pl, const char *loc) {
         case RB_CORE_ZONE_SUCCESS_ZONE:
         case RB_CORE_ZONE_SUCCESS_LIVE_ZONE: return P->success.n;
         case RB_CORE_ZONE_RESOLUTION: return g->resolution.n;
-        case RB_CORE_ZONE_REVEALED_CARDS: return g->n_revealed;
+        case RB_CORE_ZONE_REVEALED_CARDS: return g->revealed.n;
         case RB_CORE_ZONE_EMPTY_AREA: {
             int e=0; for(int i=0;i<RB_STAGE_SIZE;i++) if(P->stage[i]==RB_EMPTY_SLOT) e++;
             return e;
@@ -188,7 +188,7 @@ int zone_ids(const struct GameState *g, int pl, const char *loc, int *out, int m
                 for (int i=0;i<P->under_cards[s].n;i++) RB_ZPUSH(P->under_cards[s].v[i]);
             break;
         case RB_CORE_ZONE_REVEALED_CARDS:
-            for (int i=0;i<g->n_revealed;i++) RB_ZPUSH(g->revealed_cards[i]);
+            for (int i=0;i<g->revealed.n;i++) RB_ZPUSH(g->revealed.v[i].card);
             break;
         case RB_CORE_ZONE_RESOLUTION:
             for (int i=0;i<g->resolution.n;i++) RB_ZPUSH(g->resolution.v[i]);
@@ -218,8 +218,8 @@ int zone_ids_cond(const struct GameState *g, int pl, const Condition *cond,
     int tk = rb_target_player_from_str(t);
     int scoped = (tk == RB_TARGET_SELF || tk == RB_TARGET_OPPONENT);
     int n = 0;
-    for (int i = 0; i < g->n_revealed && n < max; i++) {
-        int cid = g->revealed_cards[i];
+    for (int i = 0; i < g->revealed.n && n < max; i++) {
+        int cid = g->revealed.v[i].card;
         if (cid == RB_EMPTY_SLOT) continue;
         if (scoped && rb_revealed_owner_at(g, i) != pl) continue;
         out[n++] = cid;

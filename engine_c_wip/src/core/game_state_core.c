@@ -1024,6 +1024,7 @@ void rb_game_destroy(GameState *g) {
     rb_i16vec_free(&g->resolution_owners);
     rb_reveal_snap_free(&g->initial_yell_reveals);
     rb_reveal_snap_free(&g->re_yell_reveals);
+    rb_revealed_free(g);
     rb_i16vec_free(&g->cannot_active_cards);
     rb_i16vec_free(&g->card_appearance_source_card);
     rb_i16vec_free(&g->card_appearance_source_zone);

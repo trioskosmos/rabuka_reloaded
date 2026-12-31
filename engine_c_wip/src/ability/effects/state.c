@@ -178,11 +178,11 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
     /* cost_from_revealed — if set, cost_limit comes from first revealed card */
     if(rbe_cost_from_revealed_bool(e)){
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
-            fprintf(stderr, "[CS_COST_REVEALED] n_revealed=%d first=%d\n", g->n_revealed,
-                    g->n_revealed > 0 ? g->revealed_cards[0] : -1);
-        if (g->n_revealed > 0) {
+            fprintf(stderr, "[CS_COST_REVEALED] n_revealed=%d first=%d\n", g->revealed.n,
+                    g->revealed.n > 0 ? g->revealed.v[0].card : -1);
+        if (g->revealed.n > 0) {
             Card c;
-            if(rb_decode_card_by_index((uint32_t)g->revealed_cards[0], &c)){
+            if(rb_decode_card_by_index((uint32_t)g->revealed.v[0].card, &c)){
                 cost_limit = c.cost;
                 rb_free_card(&c);
             }

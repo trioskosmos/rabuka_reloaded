@@ -305,9 +305,9 @@ void rb_rules_execute_perform_yell(GameState *g, int actor, const AbilityEffect 
             int scope = rb_target_player_index(target, master == 1 ? "p2" : "p1");
             int ids[RB_MAX_REVEALED_CARDS];
             int nids = 0;
-            for (int i = 0; i < g->n_revealed && i < RB_MAX_REVEALED_CARDS; i++) {
+            for (int i = 0; i < g->revealed.n && i < RB_MAX_REVEALED_CARDS; i++) {
                 if (scope >= 0 && rb_revealed_owner_at(g, i) != scope) continue;
-                ids[nids++] = g->revealed_cards[i];
+                ids[nids++] = g->revealed.v[i].card;
             }
             RbCardFilter cf;
             memset(&cf, 0, sizeof(cf));

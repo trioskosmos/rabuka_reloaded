@@ -209,7 +209,7 @@ int eval_group(const RbCondCtx *ctx, const Condition *c) {
         int nreq = cond_heart_colors(c, req, RB_MAX_HEARTS);
         if (nreq > 0) {
             int ids[RB_MAX_ZONE]; int n = 0;
-            if (rb_cond_zone_from_str(loc) == RB_CORE_ZONE_REVEALED_CARDS) { n = g->n_revealed; for (int i=0;i<n;i++) ids[i]=g->revealed_cards[i]; }
+            if (rb_cond_zone_from_str(loc) == RB_CORE_ZONE_REVEALED_CARDS) { n = g->revealed.n; for (int i=0;i<n;i++) ids[i]=g->revealed.v[i].card; }
             else n = zone_ids(g, pl, loc, ids, RB_MAX_ZONE);
             if (n == 0) return 0;
             const CondValue *gnc = rb_cond_val(c, RB_CF_GROUP_NAMES);

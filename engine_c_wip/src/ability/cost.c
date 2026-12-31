@@ -1425,8 +1425,8 @@ static int check_zone_cost_availability(GameState *g, int actor,
                                   ? explicit_seat : -2;
             }
         }
-        for (int i = 0; i < g->n_revealed; i++) {
-            int cid = g->revealed_cards[i];
+        for (int i = 0; i < g->revealed.n; i++) {
+            int cid = g->revealed.v[i].card;
             if (cid == RB_EMPTY_SLOT) continue;
             if (wanted_seat >= 0 && wanted_seat <= 1) {
                 int owner = rb_revealed_owner_at(g, i);

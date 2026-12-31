@@ -277,10 +277,10 @@ int rb_move_resolve_from_zone(GameState *g, int actor, const char *effective_sou
     }
     if (rb_core_zone_is(effective_source, RB_CORE_ZONE_REVEALED_CARDS)) {
         int n = 0;
-        for (int i = 0; i < g->n_revealed && n < max; i++) {
-            if (ctype && !rb_card_matches_type(g->revealed_cards[i], ctype)) continue;
-            if (gn && !rb_card_matches_group_str(g->revealed_cards[i], gn)) continue;
-            out_ids[n++] = g->revealed_cards[i];
+        for (int i = 0; i < g->revealed.n && n < max; i++) {
+            if (ctype && !rb_card_matches_type(g->revealed.v[i].card, ctype)) continue;
+            if (gn && !rb_card_matches_group_str(g->revealed.v[i].card, gn)) continue;
+            out_ids[n++] = g->revealed.v[i].card;
         }
         /* The take REMOVES the collected ids from the pool: in Rust the
            revealed cards ARE the collection being moved from, so a later
@@ -332,8 +332,8 @@ int rb_move_resolve_from_revealed_cards(GameState *g, int actor, AbilityEffect *
     int elig_ids[RB_MAX_ZONE];
 #endif
     int ne = 0;
-    for (int i = 0; i < g->n_revealed && ne < RB_MAX_ZONE; i++) {
-        int cid = g->revealed_cards[i];
+    for (int i = 0; i < g->revealed.n && ne < RB_MAX_ZONE; i++) {
+        int cid = g->revealed.v[i].card;
         if (cid == RB_EMPTY_SLOT) continue;
         if (wanted_seat >= 0 && wanted_seat <= 1) {
             int owner = rb_revealed_owner_at(g, i);
@@ -413,7 +413,7 @@ int rb_move_resolve_from_revealed_cards(GameState *g, int actor, AbilityEffect *
             int nk = 0;
             for (int i = 0; i < nm; i++) {
                 Card c;
-                if (!rb_decode_card_by_index((uint32_t)g->revealed_cards[matched_idx[i]], &c)) continue;
+                if (!rb_decode_card_by_index((uint32_t)g->revealed.v[matched_idx[i]].card, &c)) continue;
                 int cost = (int)c.cost;
                 rb_free_card(&c);
                 if (lo >= 0 && cost < lo) continue;
@@ -426,15 +426,16 @@ int rb_move_resolve_from_revealed_cards(GameState *g, int actor, AbilityEffect *
     }
     if (rb_debug_enabled("RB_MOVE_DEBUG")) {
         RB_DEBUG_LOG( "[REV_FILTER] n=%d nm=%d ct='%s' grp='%s' prop='%s' neg=%d cl=%d ct_total=%d\n",
-                g->n_revealed, nm, filter.card_type, filter.group, filter.card_property,
+                g->revealed.n, nm, filter.card_type, filter.group, filter.card_property,
                 filter.negation, filter.has_cost_limit, filter.has_cost_total);
-        for (int i = 0; i < g->n_revealed; i++) {
-            int one[1], got = rb_matching_indices_filter(&filter, &g->revealed_cards[i], 1, one, 1);
+        for (int i = 0; i < g->revealed.n; i++) {
+            int one_card = g->revealed.v[i].card;
+            int one[1], got = rb_matching_indices_filter(&filter, &one_card, 1, one, 1);
             Card c; const char *no = "?";
-            if (rb_decode_card_by_index((uint32_t)g->revealed_cards[i], &c)) {
+            if (rb_decode_card_by_index((uint32_t)g->revealed.v[i].card, &c)) {
                 no = rb_card_string(c.card_no_idx); rb_free_card(&c);
             }
-            RB_DEBUG_LOG( "[REV_CARD] i=%d cid=%d no=%s match=%d\n", i, g->revealed_cards[i], no, got);
+            RB_DEBUG_LOG( "[REV_CARD] i=%d cid=%d no=%s match=%d\n", i, g->revealed.v[i].card, no, got);
         }
     }
     if (nm > max) nm = max;

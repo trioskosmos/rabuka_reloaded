@@ -534,8 +534,8 @@ int rb_revealed_count(const struct GameState *g, int owner)
        4.12, stage 4.4/4.5, under-cards 4.5.5, energy zone 4.7, main deck 4.8,
        energy deck 4.9, live card zone 4.6, success live zone 4.10, and the
        shared resolution zone 4.14. */
-    for (int i = 0; i < g->n_revealed; i++) {
-        int cid = g->revealed_cards[i];
+    for (int i = 0; i < g->revealed.n; i++) {
+        int cid = g->revealed.v[i].card;
         int in  = 0;
 
         /* hand */

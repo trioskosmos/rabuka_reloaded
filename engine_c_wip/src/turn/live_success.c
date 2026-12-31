@@ -403,8 +403,8 @@ void rb_apply_deferred_reyell(GameState *g) {
           RbLiveSnapshot *snapshot = &g->snapshots[s];
           if (snapshot->player != owner || snapshot->turn != g->turn) continue;
           snapshot->n_yell_cards = 0;
-          for (int i = 0; i < g->n_revealed && i < RB_MAX_LIVE_CARDS * 3; i++)
-               snapshot->yell_cards[snapshot->n_yell_cards++] = g->revealed_cards[i];
+          for (int i = 0; i < g->revealed.n && i < RB_MAX_LIVE_CARDS * 3; i++)
+               snapshot->yell_cards[snapshot->n_yell_cards++] = g->revealed.v[i].card;
           for (int c = 0; c < 8; c++) {
                snapshot->yell_blade_hearts[c] = (int16_t)g->re_yell_blade_hearts[c];
                snapshot->total_hearts[c] = (uint8_t)rb_saturate_u8(stage[c] + g->re_yell_blade_hearts[c]);

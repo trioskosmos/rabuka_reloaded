@@ -498,8 +498,8 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
     if (rb_effect_source_str(e) && rb_core_zone_is(rb_effect_source_str(e), RB_CORE_ZONE_REVEALED_CARDS)) {
         int matching[RB_MAX_ZONE];
         int n_matching = 0;
-        for (int i = 0; i < g->n_revealed && n_matching < RB_MAX_ZONE; i++)
-            if (look_select_matches(g, e, g->revealed_cards[i]))
+        for (int i = 0; i < g->revealed.n && n_matching < RB_MAX_ZONE; i++)
+            if (look_select_matches(g, e, g->revealed.v[i].card))
                 matching[n_matching++] = i;
         /* look.rs:998-1027: the revealed_cards select always builds the
            Choice; max_select = available for optional/any_number else

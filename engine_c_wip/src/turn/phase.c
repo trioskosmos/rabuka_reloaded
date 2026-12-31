@@ -1898,9 +1898,9 @@ void rb_execute_performance_phase(GameState *g, int is_first) {
        way, and reading it without a re-derived override keeps this file from
        growing a fourth copy of do_yell's override scan. */
     int draw_effects_occurred = 0;
-    for (int i = 0; i < g->n_revealed; i++) {
+    for (int i = 0; i < g->revealed.n; i++) {
         int total[8], card_hearts[8], note_icons = 0, draw_icons = 0, cheer = 0;
-        rb_process_yell_revealed_card_icons(g, g->revealed_cards[i], -1,
+        rb_process_yell_revealed_card_icons(g, g->revealed.v[i].card, -1,
                                             total, &cheer, card_hearts,
                                             &note_icons, &draw_icons);
         if (draw_icons > 0) { draw_effects_occurred = 1; break; }

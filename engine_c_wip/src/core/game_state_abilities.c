@@ -1149,7 +1149,7 @@ static int rb_moved_this_turn_any(const GameState *g) {
 static unsigned rb_active_event_mask(const GameState *g, int n_moved) {
     unsigned mask = RB_WATCH_STATE_INVARIANT;
     if (n_moved > 0 || g->n_batch_movements > 0) mask |= RB_WATCH_ZONE_CHANGE;
-    if (g->yell_occurred || g->re_yell_occurred || g->n_revealed > 0)
+    if (g->yell_occurred || g->re_yell_occurred || g->revealed.n > 0)
         mask |= RB_WATCH_YELL_REVEALED;
     if (g->recently_state_changed.n > 0) mask |= RB_WATCH_STATE_CHANGED;
     if (g->recently_appeared.n > 0 || g->n_cards_appeared_this_turn > 0 ||

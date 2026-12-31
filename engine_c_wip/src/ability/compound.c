@@ -432,7 +432,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
             /* record step output under id (compound.rs:439-469) */
             if(action->id_field[0]){
                 /* mirror StepOutput merge: prioritize selected > moved > looked_at > revealed; value=last_draw_count */
-                int has_cards = (g->n_selected_cards>0) || (g->recently_moved.n>0) || (g->n_revealed>0);
+                int has_cards = (g->n_selected_cards>0) || (g->recently_moved.n>0) || (g->revealed.n>0);
                 (void)has_cards;
             }
             if(rb_has_pending_choice(g)){

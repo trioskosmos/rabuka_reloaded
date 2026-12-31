@@ -454,7 +454,7 @@ void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameSt
     if (!dst) dst = "waitroom";
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[REVEAL_SEL] idx=%d n_revealed=%d dst=%s select_action=%d\n",
-                idx, g->n_revealed, dst, (g->queue.pending.card_type && g->queue.pending.card_type[0]) ? 1 : 0);
+                idx, g->revealed.n, dst, (g->queue.pending.card_type && g->queue.pending.card_type[0]) ? 1 : 0);
     /* select_card.rs:907-946 -- discard the remaining revealed cards only
        when the EFFECT says discard_remaining (move/selection.rs:46 parks it
        on the Choice; the C reads it off the still-parked resume effect). The
@@ -482,8 +482,8 @@ void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameSt
         int n_moved = 0;
         for (int k = 0; k < n_mapped; k++) {
             int pos = mapped[k];
-            if (pos < 0 || pos >= g->n_revealed) continue;
-            int cid = g->revealed_cards[pos];
+            if (pos < 0 || pos >= g->revealed.n) continue;
+            int cid = g->revealed.v[pos].card;
             moved_yell[n_moved] = (unsigned char)rb_revealed_is_yell_at(g, pos);
             rb_revealed_remove_at(g, pos);
             moved_ids[n_moved++] = cid;
@@ -524,8 +524,8 @@ void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameSt
         }
         if (discard_remaining) {
             /* if destination is discard_remaining, move rest */
-            for (int i=g->n_revealed-1;i>=0;i--) {
-                int rcid=g->revealed_cards[i];
+            for (int i=g->revealed.n-1;i>=0;i--) {
+                int rcid=g->revealed.v[i].card;
                 rb_choice_send_to_dst(g, actor, rcid, "waitroom");
             }
             rb_clear_revealed_cards(g);

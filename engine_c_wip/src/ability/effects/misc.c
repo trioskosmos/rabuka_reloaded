@@ -1898,7 +1898,7 @@ static int h_reveal(GameState *g, int actor, const AbilityEffect *e){
         rb_revealed_prune_stale_ability(
             g, rb_gsc_current_ability_source_card_id(g));
     }
-    for(int i=0;i<n && src_bag->n>0 && g->n_revealed<RB_MAX_REVEALED_CARDS;i++){
+    for(int i=0;i<n && src_bag->n>0 && g->revealed.n<RB_MAX_REVEALED_CARDS;i++){
         int cid=src_bag->v[--src_bag->n];
         rb_revealed_push(g, cid, RB_REVEAL_ABILITY);
     }

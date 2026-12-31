@@ -1464,6 +1464,17 @@ typedef struct { int16_t *v; int n; int cap; } RbI16Vec;
    fixed-capacity revealed-yell snapshot arrays. A zeroed struct is valid. */
 typedef struct { int16_t card; uint8_t owner_plus1; } RbRevealSnapEntry;
 typedef struct { RbRevealSnapEntry *v; int n; int cap; } RbRevealSnapVec;
+/* Owned growable revealed-card ledger with per-entry provenance (R10):
+   collapses revealed_cards / owner_plus1 / source / kind / n_revealed_meta
+   parallel arrays and their fixed RB_MAX_REVEALED_CARDS cap into one vector. */
+typedef struct {
+    int16_t card;
+    int16_t source;       /* -1 = None */
+    uint8_t owner_plus1;  /* 0 = None, 1 = seat 0, 2 = seat 1 */
+    uint8_t kind;         /* RB_REVEAL_* */
+    uint8_t has_meta;     /* mirrors Rust revealed_card_meta.len() */
+} RbRevealEntry;
+typedef struct { RbRevealEntry *v; int n; int cap; } RbRevealVec;
 void rb_i16vec_clear(RbI16Vec *a);
 void rb_i16vec_free(RbI16Vec *a);
 void rb_i16vec_assign_int(RbI16Vec *a, const int *src, int n);
@@ -2753,8 +2764,8 @@ typedef struct GameState {
     uint8_t  state_change_to[RB_MAX_CARD_IDS / 8];
     int      state_change_triggering;
     int      last_wait_to_active_count; /* count of wait→active flips this turn */
-    int      revealed_cards[RB_MAX_REVEALED_CARDS]; /* cards revealed by yell/re_yell */
-     int      n_revealed;
+    /* Cards revealed by yell/re_yell, with per-entry provenance (R10). */
+    RbRevealVec revealed;
     /* Rust GameState.initial_yell_revealed_cards / re_yell_revealed_cards and
        their owner vectors (mod.rs:345-351). The initial snapshot survives a
        re-yell that clears revealed_cards, so "revealed by this player's yell"
@@ -2764,7 +2775,6 @@ typedef struct GameState {
     RbRevealSnapVec initial_yell_reveals;
     RbRevealSnapVec re_yell_reveals;
     int      re_yell_replace; /* PendingReyellRebuild.replace */
-     unsigned char revealed_kind[RB_REVEAL_KIND_BYTES]; /* RB_REVEAL_* per card, lockstep */
      int      yell_occurred;
      int      performance_resume_pending;
      int      performance_resume_player;
@@ -3093,7 +3103,6 @@ typedef struct GameState {
     /* R4c-mod: Rust RevealMeta.owner (revealed_owner_plus1, 0=None) and
        Player.deck_refresh_pending_event (deck_refresh_pending[2]), formerly
        module-static in core/modifiers.c. APPENDED, never inserted. */
-     unsigned char revealed_owner_plus1[RB_MAX_REVEALED_CARDS];
     unsigned char deck_refresh_pending[2];
     /* 登場 abilities dated 「相手のライブ開始時」 (PL!S-bp5-010-N / -011-N)
        queue their required-heart increase here until the target player's next
@@ -3139,12 +3148,6 @@ typedef struct GameState {
     Ability **retired_gained_abilities;
     int      n_retired_gained_abilities;
     int      cap_retired_gained_abilities;
-     /* Rust RevealedCardMeta.source: -1 = None, otherwise the source card id.
-        Index-aligned with revealed_cards[] / revealed_kind[] / owner. APPENDED. */
-     int16_t  revealed_source[RB_MAX_REVEALED_CARDS];
-     /* Rust revealed_card_meta.len(): direct fixture card pushes may have no
-        metadata, and RV must stay absent in that case. APPENDED. */
-     int      n_revealed_meta;
     /* Rust GameState.current_turn_phase (TurnPhase: 0/1/2 = FirstAttackerNormal,
        SecondAttackerNormal, Live). This is an INDEPENDENT field in Rust, not a
        function of current_phase: rule 10.5.1 excludes cleanup in TurnPhase::Live

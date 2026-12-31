@@ -62,7 +62,7 @@ int rb_zone_cards(const struct GameState *g, int pl, const char *zone, int *out_
     } else if (rb_core_zone_is(zone, RB_CORE_ZONE_REVEALED_CARDS)) {
         /* Not a player zone: the yell/reveal pool is global (Rust
            zone_card_ids reads gs.revealed_cards). `pl` is irrelevant here. */
-        for (int i = 0; i < g->n_revealed; i++) PUSH(g->revealed_cards[i]);
+        for (int i = 0; i < g->revealed.n; i++) PUSH(g->revealed.v[i].card);
     }
     #undef PUSH
     return n;

@@ -396,16 +396,16 @@ static    TestGame tg;
     rb_effect_set_source_str(&reveal, "deck");
     reveal.count = 2;
     rb_execute_effect_ex(&tg.state, 0, &reveal, -1);
-    CHECK(tg.state.n_revealed == 2 && tg.state.revealed_cards[0] == first &&
-              tg.state.revealed_cards[1] == second,
+    CHECK(tg.state.revealed.n == 2 && tg.state.revealed.v[0].card == first &&
+              tg.state.revealed.v[1].card == second,
           "reveal_per_group peeks from deck index zero");
     CHECK(tg.state.p[0].deck.n == 3,
           "reveal_per_group does not drain the deck");
     rb_clear_revealed_cards(&tg.state);
     rb_effect_set_action_str(&reveal, "reveal");
     rb_execute_effect_ex(&tg.state, 0, &reveal, -1);
-    CHECK(tg.state.n_revealed == 2 && tg.state.revealed_cards[0] == first &&
-              tg.state.revealed_cards[1] == second,
+    CHECK(tg.state.revealed.n == 2 && tg.state.revealed.v[0].card == first &&
+              tg.state.revealed.v[1].card == second,
           "reveal peeks from deck index zero");
     tg.state.p[0].deck.n = 0;
     test_add_to_deck(&tg, first);
@@ -419,7 +419,7 @@ static    TestGame tg;
           "reveal_until refreshes and retains every revealed card");
     CHECK(tg.state.p[0].deck.n == 0 && tg.state.p[0].discard.n == 0,
           "reveal_until refresh consumes the previous waitroom");
-    CHECK(tg.state.n_revealed == 2,
+    CHECK(tg.state.revealed.n == 2,
           "reveal_until records each revealed card");
     CHECK(!rb_has_pending_choice(&tg.state),
           "reveal_until only populates looked-at for its structural parent");
@@ -435,10 +435,10 @@ static void test_reveal_provenance_prune(void)
     rb_revealed_push_source(&tg.state, 104, RB_REVEAL_YELL, 1, 30);
     rb_revealed_push_source(&tg.state, 105, RB_REVEAL_COST, 0, 40);
     rb_revealed_prune_stale_ability(&tg.state, 10);
-    CHECK_EQ(tg.state.n_revealed, 4,
+    CHECK_EQ(tg.state.revealed.n, 4,
              "deck reveal prune drops only another ability's stale reveals");
-    CHECK(tg.state.revealed_cards[0] == 101 && tg.state.revealed_cards[1] == 102 &&
-              tg.state.revealed_cards[2] == 104 && tg.state.revealed_cards[3] == 105,
+    CHECK(tg.state.revealed.v[0].card == 101 && tg.state.revealed.v[1].card == 102 &&
+              tg.state.revealed.v[2].card == 104 && tg.state.revealed.v[3].card == 105,
           "prune preserves same-source ability, yell, and cost entries in order");
     CHECK(rb_revealed_source_at(&tg.state, 0) == 10 &&
               rb_revealed_source_at(&tg.state, 1) == 10 &&
@@ -447,13 +447,13 @@ static void test_reveal_provenance_prune(void)
           "source metadata stays index-aligned after prune");
     CHECK_EQ(rb_revealed_remove_at(&tg.state, 1), 102,
              "remove_at returns the removed revealed card");
-    CHECK_EQ(tg.state.n_revealed_meta, 3,
+    CHECK_EQ(rb_revealed_meta_count(&tg.state), 3,
              "metadata count follows revealed-card removal");
     CHECK(rb_revealed_source_at(&tg.state, 1) == 30 &&
               rb_revealed_source_at(&tg.state, 2) == 40,
           "remove_at shifts source metadata with the card");
     rb_clear_revealed_cards(&tg.state);
-    CHECK_EQ(tg.state.n_revealed_meta, 0,
+    CHECK_EQ(rb_revealed_meta_count(&tg.state), 0,
              "clear resets reveal metadata presence");
     CHECK_EQ(rb_revealed_source_at(&tg.state, 0), -1,
              "clear resets the absent-source sentinel");

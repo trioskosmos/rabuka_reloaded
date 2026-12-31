@@ -234,8 +234,8 @@ int eval_cost_total(const RbCondCtx *ctx, const Condition *c) {
                `sum_condition_costs(condition, revealed_cards)`, so a
                revealed_cards clause sums the revealed set rather than 0. */
             default:
-                n = g->n_revealed;
-                for (int i = 0; i < n && i < RB_MAX_ZONE; i++) ids[i] = g->revealed_cards[i];
+                n = g->revealed.n;
+                for (int i = 0; i < n && i < RB_MAX_ZONE; i++) ids[i] = g->revealed.v[i].card;
                 break;
         }
         int keep[RB_MAX_ZONE]; int nk = 0;
@@ -857,7 +857,7 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
        has no card of this type" is not the same as "the threshold was met by
        an empty set". 6 corpus nodes carry card_type + revealed_cards. */
     if (res && rb_cond_str(c, RB_CF_CARD_TYPE) && loc_kind == RB_CORE_ZONE_REVEALED_CARDS &&
-        g->n_revealed > 0 && cnt == 0)
+        g->revealed.n > 0 && cnt == 0)
         res = 0;
     /* comparison.rs:153-157 — Rust's OWN second negation, on top of the outer
        post-dispatch guard at condition.rs:643-656. A Comparison condition

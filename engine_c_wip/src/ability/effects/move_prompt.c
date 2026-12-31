@@ -225,10 +225,10 @@ void move_build_standard_zone_filter(GameState *g, const char *zone_name,
         if (nc && !strcmp(nc, "contains_all") && ncs && !strcmp(ncs, "revealed_card")) {
             int nf = 0;
             for (int pass = 0; pass < 2 && nf < 8; pass++) {
-                int ns = pass == 0 ? g->revealed_cost_cards.n : g->n_revealed;
+                int ns = pass == 0 ? g->revealed_cost_cards.n : g->revealed.n;
                 for (int i = 0; i < ns && nf < 8; i++) {
                     int cid = pass == 0 ? (int)g->revealed_cost_cards.v[i]
-                                        : g->revealed_cards[i];
+                                        : g->revealed.v[i].card;
                     Card cc;
                     if (!rb_decode_card_by_index((uint32_t)cid, &cc)) continue;
 #ifdef RB_PROFILE_TIGHT

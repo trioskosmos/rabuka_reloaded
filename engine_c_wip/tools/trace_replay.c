@@ -716,20 +716,17 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
             rb_clear_revealed_cards(g);
             if (strcmp(tok[1], "-")) {
                 char *q = strtok(tok[1], ",");
-                int rev_cap = (int)(sizeof(g->revealed_cards) / sizeof(g->revealed_cards[0]));
-                while (q && g->n_revealed < rev_cap) {
+                while (q) {
                     int cid = -1;
                     int r = parse_card_token(tg, q, &cid);
                     if (r == 1)
-                        rb_revealed_push_source(g, cid, RB_REVEAL_UNTRACKED,
-                                                -1, -1);
+                        rb_revealed_push_raw(g, cid);
                     else if (r < 0) st->load_missing++;
                     q = strtok(NULL, ",");
                 }
             }
-            /* REV alone is a card-only fixture push. RV, when present, rebuilds
-               the metadata count through the canonical push below. */
-            g->n_revealed_meta = 0;
+            /* REV alone is a card-only fixture push (has_meta = 0). RV, when
+               present, rebuilds per-entry metadata through the push below. */
         } else if (!strcmp(tok[0], "E") && nt >= 3) {
             test_set_energy_active(tg, atoi(tok[1]) - 1, atoi(tok[2]));
         } else if (!strcmp(tok[0], "FA") && nt >= 2) {
@@ -893,10 +890,10 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
             /* Per-reveal metadata aligned with the preceding REV line:
                owner_plus1:kind:source. Two-field records remain readable for
                older traces; absent source imports as None. */
+            int n = g->revealed.n;
             int saved[RB_MAX_REVEALED_CARDS];
-            int n = g->n_revealed;
-            if (n > RB_MAX_REVEALED_CARDS) n = RB_MAX_REVEALED_CARDS;
-            for (int i = 0; i < n; i++) saved[i] = g->revealed_cards[i];
+            for (int i = 0; i < n && i < RB_MAX_REVEALED_CARDS; i++)
+                saved[i] = g->revealed.v[i].card;
             int owners[RB_MAX_REVEALED_CARDS], kinds[RB_MAX_REVEALED_CARDS];
             int sources[RB_MAX_REVEALED_CARDS];
             for (int i = 0; i < n; i++) {
@@ -1365,6 +1362,7 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
     rb_i16vec_free(&g->resolution_owners);
     rb_reveal_snap_free(&g->initial_yell_reveals);
     rb_reveal_snap_free(&g->re_yell_reveals);
+    rb_revealed_free(g);
     if (!preserve_live_history) {
         rb_temp_effects_free(g);
         rb_ability_invalidations_free(g);
@@ -1463,7 +1461,7 @@ static void apply_delta_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
         g->p[pl].energy_active = 0;
         g->p[pl].deck_refreshed_this_turn = 0;
     }
-    g->n_revealed = 0;
+    rb_revealed_clear(g);
     g->n_snapshots = 0;
     g->n_ability_invalidations = 0;
     g->n_temp_effects = 0;
@@ -1919,10 +1917,12 @@ static int dump_hidden_lines(TestGame *tg, char out[][TR2_LINE], int n, int max_
         n++;
     }
     /* RV — per-reveal owner/kind/source metadata, aligned with REV. */
-    if ((mask & TR2_HID_RV) && n < max_out && g->n_revealed_meta > 0) {
+    int rv_count = 0;
+    for (int i = 0; i < g->revealed.n; i++)
+        if (g->revealed.v[i].has_meta) rv_count = i + 1;
+    if ((mask & TR2_HID_RV) && n < max_out && rv_count > 0) {
         int w = snprintf(out[n], TR2_LINE, "RV ");
-        int count = g->n_revealed_meta;
-        if (count > g->n_revealed) count = g->n_revealed;
+        int count = rv_count;
         for (int i = 0; i < count && w < TR2_LINE; i++) {
             int owner = rb_revealed_owner_at(g, i);
             int kind = rb_revealed_kind_raw_at(g, i);
@@ -2143,10 +2143,10 @@ static int dump_live_lines(TestGame *tg, char out[][TR2_LINE], int max_out) {
             n++;
         }
     }
-    if (g->n_revealed > 0 && n < max_out) {
+    if (g->revealed.n > 0 && n < max_out) {
         int w = snprintf(out[n], TR2_LINE, "REV ");
-        for (int i = 0; i < g->n_revealed; i++) {
-            int cid = g->revealed_cards[i];
+        for (int i = 0; i < g->revealed.n; i++) {
+            int cid = g->revealed.v[i].card;
             int rid = (cid >= 0 && cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
             w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0,
                           "%s%s@%d", i ? "," : "", cid_no(cid), rid);
@@ -2603,7 +2603,7 @@ static int is_identity_pf_for_choice(GameState *g, const RbChoice *ch, const cha
     int pl = (ch->actor == 0 || ch->actor == 1) ? ch->actor : g->active;
     if (ch->target_player_id && ch->target_player_id[0] && !strcmp(ch->target_player_id, "opponent")) pl ^= 1;
     const char *z = rb_cstr(ch->zone);
-    if (!strcmp(z, "revealed_cards")) zlen = g->n_revealed;
+    if (!strcmp(z, "revealed_cards")) zlen = g->revealed.n;
     else if (!strcmp(z, "live_card_zone")) zlen = g->p[pl].live.n;
     else if (!strcmp(z, "energy_zone")) zlen = g->p[pl].energy.n;
     else if (!strcmp(z, "stage")) {
@@ -2758,6 +2758,7 @@ static void run_trace_file(const char *path, int resync) {
             rb_i16vec_free(&tg.state.resolution_owners);
             rb_reveal_snap_free(&tg.state.initial_yell_reveals);
             rb_reveal_snap_free(&tg.state.re_yell_reveals);
+            rb_revealed_free(&tg.state);
             test_game_new(&tg);
             /* helpers/mod.rs:334-341 — TestGame::new seeds Rust's thread-local
                xorshift32 with TRACE_RNG_SEED (0x5EED_2026) when trace mode is

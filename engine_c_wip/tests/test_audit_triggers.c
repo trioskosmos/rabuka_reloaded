@@ -1043,20 +1043,20 @@ static void test_a7_reveal_cost_values(void)
         { const RbChoice *pc = rb_get_pending_choice(&tg.state);
           CHECK_EQ(pc ? pc->cost_values.n : -1, 2,
                    "the prompt carries the two printed cost values [10,20]"); }
-        int revealed_before = tg.state.n_revealed;
+        int revealed_before = tg.state.revealed.n;
         int cheap_idx = -1;
         for (int i = 0; i < tg.state.p[0].hand.n; i++)
             if (tg.state.p[0].hand.v[i] == cheap) { cheap_idx = i; break; }
         int one[1] = { cheap_idx };
         test_select_indices(&tg, one, 1);
-        CHECK_EQ(tg.state.n_revealed, revealed_before,
+        CHECK_EQ(tg.state.revealed.n, revealed_before,
                  "the answer side REJECTS a card whose cost is not in cost_values");
         int ten_idx = -1;
         for (int i = 0; i < tg.state.p[0].hand.n; i++)
             if (tg.state.p[0].hand.v[i] == ten_a) { ten_idx = i; break; }
         int one10[1] = { ten_idx };
         test_select_indices(&tg, one10, 1);
-        CHECK_EQ(tg.state.n_revealed, revealed_before + 1,
+        CHECK_EQ(tg.state.revealed.n, revealed_before + 1,
                  "a cost-10 card IS accepted by the same prompt");
     }
     rb_free_ability(&ab);

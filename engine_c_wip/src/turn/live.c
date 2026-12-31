@@ -1013,7 +1013,7 @@ int rb_perform_live(GameState *g, int pl){
            (src/turn/triggers.c, the port of turn/triggers.rs). */
         int queued = rb_trigger_auto_abilities_for_player(g, pl);
         RB_DEBUG_LOG("[YELL_PERFORM] queued=%d entries=%d state=%d occurred=%d revealed=%d\n",
-                queued, g->queue.n_entries, g->queue.state, g->yell_occurred, g->n_revealed);
+                queued, g->queue.n_entries, g->queue.state, g->yell_occurred, g->revealed.n);
         if (queued > 0) {
             rb_queue_set_state(&g->queue, RB_QUEUE_IDLE);
             /* phases.rs:1050-1051 -- trigger_auto_abilities_for_player then
@@ -1185,7 +1185,7 @@ int rb_perform_live(GameState *g, int pl){
        「公開された中にライブカードがある場合」). The physical take is the
        mover's job (src/ability/choice/choice_reveal.c revealed handler,
        mirroring transport.rs). */
-    for (int j = 0; j < g->n_revealed; j++) {
+    for (int j = 0; j < g->revealed.n; j++) {
         int k = rb_revealed_kind_at(g, j);
         if (k == RB_REVEAL_ABILITY || k == RB_REVEAL_COST) continue;
         /* phases.rs:826-830 `owned`: meta.owner.is_none_or(|o| o == performer_seat).
@@ -1193,7 +1193,7 @@ int rb_perform_live(GameState *g, int pl){
            P1's yell cards must NOT be swept into P2's waitroom here. */
         int ro = rb_revealed_owner_at(g, j);
         if (ro >= 0 && ro != pl) continue;
-        rb_bag_push(&P->discard, g->revealed_cards[j]);
+        rb_bag_push(&P->discard, g->revealed.v[j].card);
     }
     if (g->live_batch_mode) {
         g->live_pre_valid[pl] = 1;
@@ -1870,19 +1870,9 @@ void rb_revert_live_success_score_modifiers(GameState *g) {
 
 void rb_process_delayed_gained_effects(GameState *g) {
     if (!g || g->n_delayed_gained_effects == 0) return;
-    int saved_revealed[RB_MAX_REVEALED_CARDS];
-    unsigned char saved_revealed_kind[RB_REVEAL_KIND_BYTES];
-    signed char saved_revealed_owner[RB_MAX_REVEALED_CARDS];
-    int16_t saved_revealed_source[RB_MAX_REVEALED_CARDS];
-    int saved_revealed_n = g->n_revealed;
-    int saved_revealed_meta_n = g->n_revealed_meta;
+    RbRevealVec saved_revealed = {0};
+    rb_revealed_vec_copy(&saved_revealed, &g->revealed);
     int saved_activating = g->activating_card;
-    for (int i = 0; i < saved_revealed_n && i < RB_MAX_REVEALED_CARDS; i++) {
-        saved_revealed[i] = g->revealed_cards[i];
-    }
-    memcpy(saved_revealed_kind, g->revealed_kind, sizeof saved_revealed_kind);
-    rb_revealed_owner_save(g, saved_revealed_owner, saved_revealed_n);
-    memcpy(saved_revealed_source, g->revealed_source, sizeof saved_revealed_source);
 
     for (int i = 0; i < g->n_delayed_gained_effects; i++) {
         RbDelayedGainedEffect *delayed = &g->delayed_gained_effects[i];
@@ -1913,14 +1903,9 @@ void rb_process_delayed_gained_effects(GameState *g) {
         rb_drain_ability_queue(g);
     }
 
-    g->n_revealed = saved_revealed_n;
-    g->n_revealed_meta = saved_revealed_meta_n;
-    for (int i = 0; i < saved_revealed_n && i < RB_MAX_REVEALED_CARDS; i++) {
-        g->revealed_cards[i] = saved_revealed[i];
-    }
-    memcpy(g->revealed_kind, saved_revealed_kind, sizeof saved_revealed_kind);
-    rb_revealed_owner_restore(g, saved_revealed_owner, saved_revealed_n);
-    memcpy(g->revealed_source, saved_revealed_source, sizeof g->revealed_source);
+    rb_revealed_vec_free(&g->revealed);
+    rb_revealed_vec_copy(&g->revealed, &saved_revealed);
+    rb_revealed_vec_free(&saved_revealed);
     g->activating_card = saved_activating;
     for (int i = 0; i < g->n_delayed_gained_effects; i++) {
         rb_effect_free(g->delayed_gained_effects[i].effect);

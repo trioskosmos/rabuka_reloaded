@@ -1993,8 +1993,8 @@ int rb_move_from_revealed(GameState *g, int actor, const int *indices, int n_ind
     int nm = 0;
     for (int k = 0; k < ns; k++) {
         int idx = sorted[k];
-        if (idx < 0 || idx >= g->n_revealed) continue;
-        int cid = g->revealed_cards[idx];
+        if (idx < 0 || idx >= g->revealed.n) continue;
+        int cid = g->revealed.v[idx].card;
         int is_yell = rb_revealed_is_yell_at(g, idx);
         rb_revealed_remove_at(g, idx);
         if (validate_card && !validate_card(cid)) continue;

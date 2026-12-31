@@ -260,9 +260,9 @@ static int per_unit_zone_cards(const GameState *g, int pl, int zone,
     }
     if (zone == RB_CORE_ZONE_REVEALED_CARDS) {
         int n = 0;
-        for (int i = 0; i < g->n_revealed && n < max; i++) {
+        for (int i = 0; i < g->revealed.n && n < max; i++) {
             if (rb_revealed_owner_at(g, i) != pl) continue;
-            ids[n++] = g->revealed_cards[i];
+            ids[n++] = g->revealed.v[i].card;
         }
         return n;
     }
@@ -779,9 +779,9 @@ int rb_score_per_unit_count(const GameState *gs, int pl, const RbCardFilter *fil
         int pool[RB_MAX_ZONE]; int np = 0;
         for (int i = 0; i < RB_STAGE_SIZE && np < RB_MAX_ZONE; i++)
             if (P->stage[i] != RB_EMPTY_SLOT) pool[np++] = P->stage[i];
-        for (int i = 0; i < gs->n_revealed && np < RB_MAX_ZONE; i++) {
+        for (int i = 0; i < gs->revealed.n && np < RB_MAX_ZONE; i++) {
             if (rb_revealed_owner_at(gs, i) != pl) continue;
-            pool[np++] = gs->revealed_cards[i];
+            pool[np++] = gs->revealed.v[i].card;
         }
         int keep2[RB_MAX_ZONE]; int nk2 = 0;
         for (int i = 0; i < np; i++) {
@@ -809,9 +809,9 @@ int rb_score_per_unit_count(const GameState *gs, int pl, const RbCardFilter *fil
     /* score.rs:151-153 -- revealed buffer through the same filter. */
     if (zone && rb_core_zone_is(zone, RB_CORE_ZONE_REVEALED_CARDS)) {
         int keep[RB_MAX_ZONE]; int nk = 0;
-        for (int i = 0; i < gs->n_revealed && nk < RB_MAX_ZONE; i++) {
+        for (int i = 0; i < gs->revealed.n && nk < RB_MAX_ZONE; i++) {
             if (rb_revealed_owner_at(gs, i) != pl) continue;
-            int cid = gs->revealed_cards[i];
+            int cid = gs->revealed.v[i].card;
             if (!pu_filter_matches(filter, cid)) continue;
             if (heart_colors && *heart_colors &&
                 !pu_heart_color_matches(cid, heart_colors)) continue;

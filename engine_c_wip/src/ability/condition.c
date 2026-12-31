@@ -119,8 +119,8 @@ int count_revealed_blade_holders(const struct GameState *g, int pl,
             if (chv->arr[k].tag == RB_TAG_STR && chv->arr[k].s)
                 names[n_names++] = chv->arr[k].s;
     int count = 0;
-    for (int i = 0; i < g->n_revealed; i++) {
-        int cid = g->revealed_cards[i];
+    for (int i = 0; i < g->revealed.n; i++) {
+        int cid = g->revealed.v[i].card;
         if (cid < 0) continue;
         if (ctype && !card_matches_card_type_filter(cid, ctype)) continue;
         if (group && !rb_card_matches_group_str(cid, group)) continue;
@@ -811,10 +811,10 @@ case RB_COND_ALL_REVEALED: {
             }
             if (chosen < 0) { r = 0; break; }   /* no colour chosen -> false */
             int thr = 1; rb_cond_int(c, RB_CF_COUNT, &thr);
-            if (g->n_revealed == 0) { r = 0; break; }
+            if (g->revealed.n == 0) { r = 0; break; }
             int matched = 0;
-            for (int i = 0; i < g->n_revealed; i++) {
-                int cid = g->revealed_cards[i];
+            for (int i = 0; i < g->revealed.n; i++) {
+                int cid = g->revealed.v[i].card;
                 Card cc;
                 if (!rb_decode_card_by_index((uint32_t)cid, &cc)) continue;
                 /* util.rs:1044-1058 card_matches_heart_colors: base_heart for a
@@ -893,7 +893,7 @@ case RB_COND_ALL_REVEALED: {
                          !strcmp(rb_cond_str(c, RB_CF_HEART_TYPE), "all"))
                      || (is_plain_location &&
                          rb_cond_zone_from_str(rb_cond_str(c, RB_CF_LOCATION)) == RB_CORE_ZONE_REVEALED_CARDS &&
-                         g->n_revealed == 0);
+                         g->revealed.n == 0);
     int final_result = skip_negation ? r : (negation ? !r : r);
     if (rb_ability_debug_enabled() && c->variant != RB_COND_COMPOUND) {
         int has_count = rb_cond_val(c, RB_CF_COUNT) != NULL;
@@ -1548,7 +1548,7 @@ int check_card_property(const RbCondCtx *ctx, const Condition *c, const char *lo
     int yell_trigger = 0; rb_cond_bool(c, RB_CF_YELL_TRIGGER, &yell_trigger);
     int ids[RB_MAX_ZONE]; int n = 0;
     if (rb_cond_zone_from_str(loc) == RB_CORE_ZONE_REVEALED_CARDS) {
-        n = g->n_revealed; for (int i = 0; i < n; i++) ids[i] = g->revealed_cards[i];
+        n = g->revealed.n; for (int i = 0; i < n; i++) ids[i] = g->revealed.v[i].card;
     } else {
         n = zone_ids(g, pl, loc, ids, RB_MAX_ZONE);
     }
@@ -1758,7 +1758,7 @@ int check_distinct_names(const RbCondCtx *ctx, const Condition *c, const char *l
     else if (lk == RB_CORE_ZONE_LIVE_CARD_ZONE) n = zone_ids(g, pl, "live_card_zone", ids, RB_MAX_ZONE);
     else if (lk == RB_CORE_ZONE_SUCCESS_LIVE_ZONE || lk == RB_CORE_ZONE_SUCCESS_ZONE)
         n = zone_ids(g, pl, "success", ids, RB_MAX_ZONE);
-    else if (lk == RB_CORE_ZONE_REVEALED_CARDS) { n = g->n_revealed; for (int i = 0; i < n; i++) ids[i] = g->revealed_cards[i]; }
+    else if (lk == RB_CORE_ZONE_REVEALED_CARDS) { n = g->revealed.n; for (int i = 0; i < n; i++) ids[i] = g->revealed.v[i].card; }
     else return 1;
     const char *group = rb_cond_str(c, RB_CF_GROUP);
     if (!group) {
@@ -1987,7 +1987,7 @@ static int zone_len_impl(const GameState *g, int pl, const char *location) {
         case RB_CORE_ZONE_ENERGY: case RB_CORE_ZONE_ENERGY_ZONE: return P->energy.n;
         case RB_CORE_ZONE_LIVE_CARD_ZONE: return P->live.n;
         case RB_CORE_ZONE_SUCCESS_LIVE_ZONE: return P->success.n;
-        case RB_CORE_ZONE_REVEALED_CARDS: return g->n_revealed;
+        case RB_CORE_ZONE_REVEALED_CARDS: return g->revealed.n;
         default: return 0;
     }
 }
@@ -2290,8 +2290,8 @@ int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
         if (!loc || rb_cond_zone_from_str(loc) == RB_CORE_ZONE_REVEALED_CARDS) {
             int keep[RB_MAX_ZONE]; int nk = 0;
             const char *cardtype = rb_cond_str(c, RB_CF_CARD_TYPE);
-            for (int i = 0; i < g->n_revealed && nk < RB_MAX_ZONE; i++) {
-                int cid = g->revealed_cards[i];
+            for (int i = 0; i < g->revealed.n && nk < RB_MAX_ZONE; i++) {
+                int cid = g->revealed.v[i].card;
                 if (cardtype && *cardtype && !card_matches_card_type_filter(cid, cardtype)) continue;
                 keep[nk++] = cid;
             }
@@ -2427,7 +2427,12 @@ int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
     /* card.rs:4156-4170 — with no location, a non-empty revealed set is the
        FALLBACK source and its effective costs are the count. 597 corpus nodes
        carry no location at all and the old body answered 0 for every one. */
-    if (g->n_revealed > 0) return cond_total_effective_cost(g, g->revealed_cards, g->n_revealed);
+    if (g->revealed.n > 0) {
+        int ids[RB_MAX_REVEALED_CARDS];
+        int n = g->revealed.n > RB_MAX_REVEALED_CARDS ? RB_MAX_REVEALED_CARDS : g->revealed.n;
+        for (int i = 0; i < n; i++) ids[i] = g->revealed.v[i].card;
+        return cond_total_effective_cost(g, ids, n);
+    }
     return 0;
 }
 

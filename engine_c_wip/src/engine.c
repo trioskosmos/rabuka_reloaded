@@ -422,7 +422,7 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
         if (g->yell_occurred)
             fprintf(stderr, "[YELL_EXEC_ENTER] host=%d action=%s has_cond=%d pending=%d occurred=%d revealed=%d\n",
                     host_cid, rb_effect_action_str(e) ? rb_effect_action_str(e) : "-", e->has_condition,
-                    rb_has_pending_choice(g), g->yell_occurred, g->n_revealed);
+                    rb_has_pending_choice(g), g->yell_occurred, g->revealed.n);
         fprintf(stderr, "[EXEC_EFFECT_ENTER] action=%s host=%d pending=%d depth=%d ptr=%p\n",
                 rb_effect_action_str(e) ? rb_effect_action_str(e) : "-", host_cid, rb_has_pending_choice(g), s_exec_depth, (void *)e);
     }
@@ -469,7 +469,7 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
                     g->baton_touch_replaced_member_id, g->recently_moved.n);
         if (rb_ability_debug_enabled() && g->yell_occurred && rb_effect_action_type(e) == RB_ACTION_GAIN_RESOURCE)
             fprintf(stderr, "[YELL_EXEC_COND] host=%d occurred=%d revealed=%d result=%d\n",
-                    host_cid, g->yell_occurred, g->n_revealed, condition_ok);
+                    host_cid, g->yell_occurred, g->revealed.n, condition_ok);
         if (rb_ability_debug_enabled() && rb_effect_action_type(e) == RB_ACTION_DRAW_UNTIL_COUNT)
             fprintf(stderr, "[EXEC_EFFECT_COND] action=%s ok=%d\n", rb_effect_action_str(e), condition_ok);
         if (!condition_ok) { s_exec_depth--; return; }

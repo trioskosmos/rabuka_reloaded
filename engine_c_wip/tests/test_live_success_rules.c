@@ -142,7 +142,7 @@ static void test_cannot_live_discards_without_yell(void) {
     CHECK_EQ(passed, 0, "cannot_live performance cannot pass");
     CHECK_EQ(tg.state.p[0].deck.n, deck_before,
              "cannot_live performs no yell and leaves the deck untouched");
-    CHECK_EQ(tg.state.n_revealed, 0,
+    CHECK_EQ(tg.state.revealed.n, 0,
              "cannot_live creates no reveal snapshot");
     CHECK_EQ(tg.state.p[0].live.n, 0,
              "cannot_live clears the live card zone");

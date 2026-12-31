@@ -282,7 +282,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
     rb_cond_bool(c, RB_CF_NEGATION, &yell_negation);
     if (yell_trigger && rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[YELL_COND] host=%d loc=%s occurred=%d revealed=%d property=%s negation=%d\n",
-                host_cid, loc, g->yell_occurred, g->n_revealed,
+                host_cid, loc, g->yell_occurred, g->revealed.n,
                 rb_cond_str(c, RB_CF_CARD_PROPERTY) ? rb_cond_str(c, RB_CF_CARD_PROPERTY) : "-",
                 yell_negation);
     /* Rust has this gate only in evaluate_location_condition (plain presence /

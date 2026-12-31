@@ -346,7 +346,7 @@ static int count_all_cards(const GameState *state) {
         total += P->discard.n;
     }
     total += state->resolution.n;
-    total += state->n_revealed;
+    total += state->revealed.n;
     return total;
 }
 
@@ -427,7 +427,7 @@ static    TestGame game;
     }
     fprintf(stderr, "[CANARY] live=%d waitroom=%d success=%d resolution=%d revealed=%d matched_live_success=%d\n",
             game.state.p[0].live.n, game.state.p[0].discard.n, game.state.p[0].success.n,
-            game.state.resolution.n, game.state.n_revealed, matched);
+            game.state.resolution.n, game.state.revealed.n, matched);
 
     int total_after = count_all_cards(&game.state);
     CHECK_EQ(total_after, total_before, "no cards vanish across live victory determination");
@@ -438,7 +438,7 @@ static    TestGame game;
     CHECK_EQ(game.state.p[0].discard.n, 3, "all three failed lives land in the waitroom");
     CHECK_EQ(game.state.p[0].success.n, 0, "failed lives never reach the success zone");
     CHECK_EQ(game.state.resolution.n, 0, "resolution zone is drained by victory determination");
-    CHECK_EQ(game.state.n_revealed, 0, "revealed zone is drained by victory determination");
+    CHECK_EQ(game.state.revealed.n, 0, "revealed zone is drained by victory determination");
 }
 
 /* The card blobs live in src/ in the in-tree build, but the isolated build root

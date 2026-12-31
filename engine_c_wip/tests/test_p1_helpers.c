@@ -763,9 +763,8 @@ static void test_deferred_reyell(void)
     g.re_yell_occurred = 1;
     g.re_yell_blade_hearts[0] = 3;
     g.re_yell_note_icons = 2;
-    g.revealed_cards[0] = 101;
-    g.revealed_cards[1] = 102;
-    g.n_revealed = 2;
+    rb_revealed_push_raw(&g, 101);
+    rb_revealed_push_raw(&g, 102);
     if (!rb_gsc_snapshot_reserve(&g, 1)) { CHECK(0, "snapshot history reserve"); return; }
     g.snapshots[0].turn = 3;
     g.snapshots[0].player = 0;
@@ -783,6 +782,7 @@ static void test_deferred_reyell(void)
     CHECK(g.snapshots[0].yell_cards[1] == 102, "second re-yell card is retained");
     CHECK(g.snapshots[0].note_icons == 2, "snapshot note icons are rebuilt");
     CHECK(g.snapshots[0].total_hearts[0] == 3, "re-yell hearts rebuild snapshot total");
+    rb_revealed_free(&g);
 }
 
 int main(void)

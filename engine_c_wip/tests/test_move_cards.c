@@ -163,7 +163,7 @@ static void test_generic_move_preserves_reveal_snapshot(void) {
 
     CHECK_EQ(game.state.p[0].deck.n, 1, "generic deck move takes exactly one card");
     CHECK_EQ(game.state.p[0].discard.n, 1, "generic deck move places one card in waitroom");
-    CHECK_EQ(game.state.n_revealed, 2,
+    CHECK_EQ(game.state.revealed.n, 2,
              "generic move_cards does not purge unrelated reveal snapshots");
 }
 

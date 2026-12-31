@@ -201,9 +201,9 @@ static void soak_dump_census(const GameState *g, const SoakCtx *ctx) {
      * between two steps (the C keeps yell cards in the reveal buffer where
      * Rust drains a resolution_zone copy). Dumped so "missing" can be
      * distinguished from "parked". */
-    fprintf(stderr, "[SOAK_CENSUS]   n_revealed=%d revealed:", g->n_revealed);
-    for (int i = 0; i < g->n_revealed && i < RB_MAX_REVEALED_CARDS; i++)
-        fprintf(stderr, " %d", g->revealed_cards[i]);
+    fprintf(stderr, "[SOAK_CENSUS]   n_revealed=%d revealed:", g->revealed.n);
+    for (int i = 0; i < g->revealed.n && i < RB_MAX_REVEALED_CARDS; i++)
+        fprintf(stderr, " %d", g->revealed.v[i].card);
     fprintf(stderr, "\n");
     fprintf(stderr, "[SOAK_CENSUS]   perf_resume pending=%d n_yell=%d cards:",
             g->performance_resume_pending, g->performance_resume_yell_cards.n);
@@ -338,10 +338,14 @@ static int soak_check_state(const GameState *g, const SoakCtx *ctx,
         if (!soak_check_holding(pl ? "p2.looked_at" : "p1.looked_at", ids, n,
                                 present, ctx, g, why, whycap)) return 0;
     }
-    if (g->n_revealed < 0 || g->n_revealed > RB_MAX_REVEALED_CARDS)
-        SOAK_REFUSE("n_revealed=%d out of [0,%d]", g->n_revealed, RB_MAX_REVEALED_CARDS);
-    if (!soak_check_holding("revealed_cards", g->revealed_cards, g->n_revealed,
-                            present, ctx, g, why, whycap)) return 0;
+    {
+        int rev_buf[RB_MAX_REVEALED_CARDS];
+        if (g->revealed.n < 0 || g->revealed.n > RB_MAX_REVEALED_CARDS)
+            SOAK_REFUSE("n_revealed=%d out of [0,%d]", g->revealed.n, RB_MAX_REVEALED_CARDS);
+        for (int i = 0; i < g->revealed.n; i++) rev_buf[i] = g->revealed.v[i].card;
+        if (!soak_check_holding("revealed_cards", rev_buf, g->revealed.n,
+                                present, ctx, g, why, whycap)) return 0;
+    }
     {
         int yell_buf[RB_MAX_ZONE];
         int ny = g->performance_resume_yell_cards.n;
