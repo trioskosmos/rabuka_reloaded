@@ -246,7 +246,7 @@ void rb_clear_movement_tracking(GameState *g) {
     g->n_cards_appeared_this_turn = 0;
     g->n_recently_moved = 0;
     g->n_recently_appeared = 0;
-    g->n_recently_state_changed = 0;
+    rb_state_change_clear(&g->recently_state_changed);
     g->n_batch_movements = 0;
     g->n_position_change_events = 0;
     /* queue.rs:236-243 clears this_batch_triggered_ability_ids in the SAME
@@ -646,11 +646,12 @@ static int rb_trigger_instance_count(const int *moved_cards, int n_moved,
         if ((!from || !*from) || (!to || !*to) || (temporal && *temporal)) return 1;
         char fc = rb_tstate_char(from), tc = rb_tstate_char(to);
         int matched = 0;
-        for (int i = 0; i < g->n_recently_state_changed; i++) {
-            int cid = g->recently_state_changed[i];
+        for (int i = 0; i < g->recently_state_changed.n; i++) {
+            const RbStateChangeRecord *rec = &g->recently_state_changed.v[i];
+            int cid = rec->card_id;
             if (cid < 0) continue;
-            if (g->recently_state_changed_from[i] != fc) continue;
-            if (g->recently_state_changed_to[i] != tc) continue;
+            if (rec->from_state != fc) continue;
+            if (rec->to_state != tc) continue;
             int on_stage = 0;
             for (int pl = 0; pl < 2 && !on_stage; pl++)
                 for (int s = 0; s < RB_STAGE_SIZE; s++)
@@ -660,7 +661,7 @@ static int rb_trigger_instance_count(const int *moved_cards, int n_moved,
         }
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[TRIGGER_MULT] state_change %s->%s matched=%d in batch of %d\n",
-                    from, to, matched, g->n_recently_state_changed);
+                    from, to, matched, g->recently_state_changed.n);
         return matched > 1 ? matched : 1;
     }
 
@@ -1155,7 +1156,7 @@ static unsigned rb_active_event_mask(const GameState *g, int n_moved) {
     if (n_moved > 0 || g->n_batch_movements > 0) mask |= RB_WATCH_ZONE_CHANGE;
     if (g->yell_occurred || g->re_yell_occurred || g->n_revealed > 0)
         mask |= RB_WATCH_YELL_REVEALED;
-    if (g->n_recently_state_changed > 0) mask |= RB_WATCH_STATE_CHANGED;
+    if (g->recently_state_changed.n > 0) mask |= RB_WATCH_STATE_CHANGED;
     if (g->n_recently_appeared > 0 || g->n_cards_appeared_this_turn > 0 ||
         g->debut_count_this_turn[0] > 0 || g->debut_count_this_turn[1] > 0)
         mask |= RB_WATCH_APPEARANCE;
@@ -2622,7 +2623,7 @@ void rb_batch_end_cleanup(GameState *g) {
     /* queue.rs:318-323 clear_state_change_window_deferred: keep the window
        while a choice is open or any entry remains after clear_completed. */
     if (!g->queue.has_pending && g->queue.n_entries == 0)
-        g->n_recently_state_changed = 0;
+        rb_state_change_clear(&g->recently_state_changed);
     /* Rust's entry.conditional_choice (which carries an or_card_types answer)
        dies with the resolved entry; clear the C look_tx carrier at drain end
        through look.c's lifecycle helper. */

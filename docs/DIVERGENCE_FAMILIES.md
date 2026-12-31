@@ -1,6 +1,6 @@
 # Divergence family board
 
-Generated from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_r7a` (5748 traces, **74 DIVERGED**).
+Generated from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_r10a` (5748 traces, **74 DIVERGED**).
 
 Work queue: families ranked by shared mechanism, not by card. Only buckets/families touching >= 3 traces are eligible work items (master plan §1). Replay one family fast with:
 

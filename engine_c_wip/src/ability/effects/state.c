@@ -840,18 +840,11 @@ candidates_ready:
             const char *from_str = (!snap_ori[i] || rb_effect_state_is(snap_ori[i], RB_ES_ACTIVE)) ? "active" : snap_ori[i];
             const char *to_str   = (!after_ori  || rb_effect_state_is(after_ori, RB_ES_ACTIVE))  ? "active" : after_ori;
             RB_DEBUG_LOG("DEBUG [STATE_CHANGE] detected: card=%d %s->%s\n", cid, from_str, to_str);
-            if(g->n_recently_state_changed < RB_MAX_RECENTLY_MOVED) {
-                int wi = g->n_recently_state_changed++;
-                g->recently_state_changed[wi] = cid;
-                /* trigger.rs:524-535 -- the from/to pair rides with the window
-                   entry so trigger_instance_count can count matching
-                   transitions (first char, same encoding as turn_state_changes). */
-                g->recently_state_changed_from[wi] = from_str[0];
-                g->recently_state_changed_to[wi] = to_str[0];
-                g->recently_state_changed_cause_player[wi] =
-                    (signed char)rb_state_change_cause_player(g);
-                g->recently_state_changed_cause_card[wi] = g->activating_card;
-            }
+            /* trigger.rs:524-535 -- the from/to pair rides with the window
+               entry so trigger_instance_count can count matching
+               transitions (first char, same encoding as turn_state_changes). */
+            rb_state_change_push(g, cid, from_str[0], to_str[0],
+                                 (signed char)rb_state_change_cause_player(g), g->activating_card);
             /* Bound FIRST, then write. Rust's turn_state_changes is an unbounded
                Vec (mod.rs:276) pushed unconditionally at change_state.rs:742, so
                the only limit expressible in C is the array dimension (64 rows of
@@ -1131,15 +1124,8 @@ void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect 
             if(g->selected_cards[s] != cid) g->selected_cards[w++] = g->selected_cards[s];
         g->n_selected_cards = w;
         rb_state_change_set(g, cid, is_active ? 1 : 0, is_active ? 0 : 1);
-        if(g->n_recently_state_changed < RB_MAX_RECENTLY_MOVED) {
-            int wi = g->n_recently_state_changed++;
-            g->recently_state_changed[wi] = cid;
-            g->recently_state_changed_from[wi] = is_active ? 'w' : 'a';
-            g->recently_state_changed_to[wi] = is_active ? 'a' : 'w';
-            g->recently_state_changed_cause_player[wi] =
-                (signed char)rb_state_change_cause_player(g);
-            g->recently_state_changed_cause_card[wi] = g->activating_card;
-        }
+        rb_state_change_push(g, cid, is_active ? 'w' : 'a', is_active ? 'a' : 'w',
+                             (signed char)rb_state_change_cause_player(g), g->activating_card);
         if(g->n_turn_state_changes < 64) {
             int row = g->n_turn_state_changes++;
             g->turn_state_changes[row][0] = g->activating_card;

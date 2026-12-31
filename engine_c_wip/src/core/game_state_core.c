@@ -436,6 +436,42 @@ int rb_state_change_cause_player(const GameState *g) {
     return -1;
 }
 
+/* Owned growable state-change window (R10): geometric growth, loud OOM, no
+   fixed-capacity event drop. Zeroed vector is valid; clear keeps capacity. */
+void rb_state_change_push(GameState *g, int card_id, signed char from_state,
+                          signed char to_state, signed char cause_player, int cause_card) {
+    if (!g) return;
+    RbStateChangeVec *v = &g->recently_state_changed;
+    if (v->n >= v->cap) {
+        int cap = v->cap > 0 ? v->cap * 2 : 16;
+        RbStateChangeRecord *p = (RbStateChangeRecord *)realloc(v->v, (size_t)cap * sizeof(*p));
+        if (!p) {
+            fprintf(stderr, "[ALLOC_FAIL] RbStateChangeVec need=%d cap=%d\n", v->n + 1, cap);
+            abort();
+        }
+        v->v = p;
+        v->cap = cap;
+    }
+    RbStateChangeRecord *rec = &v->v[v->n++];
+    rec->card_id = card_id;
+    rec->from_state = from_state;
+    rec->to_state = to_state;
+    rec->cause_player = cause_player;
+    rec->cause_card = cause_card;
+}
+
+void rb_state_change_clear(RbStateChangeVec *v) {
+    if (v) v->n = 0;
+}
+
+void rb_state_change_free(RbStateChangeVec *v) {
+    if (!v) return;
+    free(v->v);
+    v->v = NULL;
+    v->n = 0;
+    v->cap = 0;
+}
+
 void rb_set_orientation(GameState *g, int card_id, const char *to) {
     if (!g || card_id < 0 || card_id >= RB_MAX_CARD_IDS || !to) return;
     const char *cur = rb_mods_get_orientation(&g->mods, card_id);
@@ -451,14 +487,8 @@ void rb_set_orientation(GameState *g, int card_id, const char *to) {
         if (g->p[0].stage[s] == card_id) g->p[0].stage_wait[s] = to_wait;
         if (g->p[1].stage[s] == card_id) g->p[1].stage_wait[s] = to_wait;
     }
-    if (g->n_recently_state_changed < RB_MAX_RECENTLY_MOVED) {
-        int wi = g->n_recently_state_changed++;
-        g->recently_state_changed[wi] = card_id;
-        g->recently_state_changed_from[wi] = from[0];
-        g->recently_state_changed_to[wi] = to[0];
-        g->recently_state_changed_cause_player[wi] = (signed char)rb_state_change_cause_player(g);
-        g->recently_state_changed_cause_card[wi] = g->activating_card;
-    }
+    rb_state_change_push(g, card_id, from[0], to[0],
+                         (signed char)rb_state_change_cause_player(g), g->activating_card);
     if (g->n_turn_state_changes < 64) {
         int row = g->n_turn_state_changes++;
         g->turn_state_changes[row][0] = g->activating_card >= 0 ? g->activating_card : -1;
@@ -958,6 +988,7 @@ void rb_game_destroy(GameState *g) {
        with libc free() even under RB_NO_MALLOC; rule_log came from rb_malloc()
        and pairs with rb_free(). */
     rb_selected_cards_free(g);
+    rb_state_change_free(&g->recently_state_changed);
     if (g->snapshots) free(g->snapshots);
     g->snapshots = NULL;
     g->n_snapshots = 0;

@@ -974,14 +974,8 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                     int cause_pl = (f3[2] == '1') ? 0 : (f3[2] == '2') ? 1 : -1;
                     *f1 = *f2 = *f3 = *f4 = 0;
                     if (cid >= 0) {
-                        if (g->n_recently_state_changed < RB_MAX_RECENTLY_MOVED) {
-                            int wi = g->n_recently_state_changed++;
-                            g->recently_state_changed[wi] = cid;
-                            g->recently_state_changed_from[wi] = (signed char)fromc;
-                            g->recently_state_changed_to[wi] = (signed char)toc;
-                            g->recently_state_changed_cause_player[wi] = (signed char)cause_pl;
-                            g->recently_state_changed_cause_card[wi] = cause_cid;
-                        }
+                        rb_state_change_push(g, cid, (signed char)fromc, (signed char)toc,
+                                             (signed char)cause_pl, cause_cid);
                         rb_state_change_set(g, cid, fromc == 'w' ? 1 : 0, toc == 'w' ? 1 : 0);
                         if (g->n_turn_state_changes < 64) {
                             int ti = g->n_turn_state_changes++;
@@ -1485,7 +1479,7 @@ static void apply_delta_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
     g->last_energy_placed_by_effect = 0;
     g->last_energy_placed_by_player = -1;
     g->n_turn_state_changes = 0;
-    g->n_recently_state_changed = 0;
+    rb_state_change_clear(&g->recently_state_changed);
     g->cards_activated_this_turn.n = 0;
     g->n_cards_appeared_this_turn = 0;
     g->n_cards_paid_cost_this_turn = 0;

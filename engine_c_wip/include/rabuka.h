@@ -2377,6 +2377,17 @@ typedef struct {
    PL!HS-pb1-012) can never be satisfied at 8. Raised after measuring
    parity_mill_deck 44 -> 26 in an isolated copy. */
 #define RB_MAX_RECENTLY_MOVED 64
+
+/* Owned growable state-change history (R10). A zeroed vector is valid. */
+typedef struct {
+    int card_id;
+    signed char from_state;
+    signed char to_state;
+    signed char cause_player;
+    int cause_card;
+} RbStateChangeRecord;
+typedef struct { RbStateChangeRecord *v; int n; int cap; } RbStateChangeVec;
+
 #define RB_MAX_REVEALED_CARDS RB_MAX_ZONE
 /* Revealed-card provenance, mirroring Rust RevealedCardMeta.reveal_type
    (core/types.rs:143). Two bits per card, index-aligned with
@@ -2652,23 +2663,13 @@ typedef struct GameState {
     int      n_recently_moved;
     int      recently_appeared[RB_MAX_RECENTLY_MOVED]; /* cards that appeared this turn */
     int      n_recently_appeared;
-    int      recently_state_changed[RB_MAX_RECENTLY_MOVED]; /* cards whose state changed this turn */
-    int      n_recently_state_changed;
-    /* trigger.rs:524-535 -- trigger_instance_count counts the matching
-       from/to transitions in this window (「メンバーがウェイト状態になるたび」
-       creates one standby entry PER matching transition). Rust keeps the
-       RecordedState pair beside the card id; the C window only kept ids, so
-       the count was unavailable. First char of the state string ('a'/'w'/
-       'r'), same encoding as turn_state_changes[r][2]/[3]. */
-    signed char recently_state_changed_from[RB_MAX_RECENTLY_MOVED];
-    signed char recently_state_changed_to[RB_MAX_RECENTLY_MOVED];
     /* Rust's recently_state_changed window is (cid, from, to, cause_pid,
-       cause_card) (state_changes.rs:160-199). The cause pair rides on each
-       entry so `self_effect_only` and `cause_group_names` read the recorded
-       cause directly instead of inferring a player from the cause card's
-       current zone (a standalone activating_card has no zone at all). */
-    signed char recently_state_changed_cause_player[RB_MAX_RECENTLY_MOVED];
-    int      recently_state_changed_cause_card[RB_MAX_RECENTLY_MOVED];
+       cause_card) (state_changes.rs:160-199), cleared each turn. One owned
+       growable vector of records replaces six parallel fixed RB_MAX_RECENTLY_MOVED
+       arrays (R10): no cap-driven event drop, no parallel-index drift. First
+       char of the state string ('a'/'w'/'r'), same encoding as
+       turn_state_changes[r][2]/[3]. */
+    RbStateChangeVec recently_state_changed;
     RbBatchMovement batch_movements[16];
     int n_batch_movements;
     RbPositionChangeEvent position_change_events[16];

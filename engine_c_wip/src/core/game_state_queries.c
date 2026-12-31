@@ -305,7 +305,7 @@ void rb_reset_change_flags(GameState *g) {
     g->p1_live_success_no_excess = 0;
     g->p2_live_success_no_excess = 0;
     g->last_wait_to_active_count = 0;
-    g->n_recently_state_changed = 0;
+    rb_state_change_clear(&g->recently_state_changed);
     /* loop_detect.rs:25-32: live-success window flags reset with the change flags. */
     g->live_success_triggered_this_turn = 0;
     g->live_success_p1_fired = 0;

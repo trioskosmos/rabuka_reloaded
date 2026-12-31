@@ -105,7 +105,7 @@ static    GameState g;
           "energy wait records card orientation");
     CHECK(rb_state_change_get_from(&g, energy[0]) == 0 && rb_state_change_get_to(&g, energy[0]) == 1,
           "energy wait records an active-to-wait transition");
-    CHECK(g.n_recently_state_changed == 1, "energy wait feeds state-change tracking");
+    CHECK(g.recently_state_changed.n == 1, "energy wait feeds state-change tracking");
     rb_effect_append_extra_borrowed(&e, "state_change", "active");
     rb_effect_energy_state_change(&g, 0, &e);
     CHECK(p->energy_active == 1, "energy activation changes only one waited card");

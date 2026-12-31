@@ -303,10 +303,10 @@ int eval_state_change(const RbCondCtx *ctx, const Condition *c, const char *from
        use the same window, and for target either/both accept a card on EITHER
        player's stage (Rust's stage_set union; the old single-P loop missed
        opponent members and broke PL!-PR-023-PR). */
-    for (int wi = 0; wi < g->n_recently_state_changed; wi++) {
-        int cid = g->recently_state_changed[wi];
-        if (g->recently_state_changed_from[wi] != primary_cf ||
-            g->recently_state_changed_to[wi] != primary_ct) continue;
+    for (int wi = 0; wi < g->recently_state_changed.n; wi++) {
+        const RbStateChangeRecord *rec = &g->recently_state_changed.v[wi];
+        int cid = rec->card_id;
+        if (rec->from_state != primary_cf || rec->to_state != primary_ct) continue;
         int on_stage = 0;
         for (int q = 0; q < RB_STAGE_SIZE && !on_stage; q++)
             if (P->stage[q] == cid) on_stage = 1;
@@ -352,8 +352,8 @@ int eval_state_change(const RbCondCtx *ctx, const Condition *c, const char *from
             int self_pl = g->activating_card >= 0
                               ? rb_owner_of_card(g, g->activating_card) : actor;
             if (self_pl < 0) self_pl = actor;
-            int cause_pl = g->recently_state_changed_cause_player[wi];
-            int cause_card = g->recently_state_changed_cause_card[wi];
+            int cause_pl = rec->cause_player;
+            int cause_card = rec->cause_card;
             if (p_self_only && (cause_pl < 0 || cause_pl != self_pl)) {
                 if (rb_debug_enabled("RB_MOVE_DEBUG"))
                     fprintf(stderr, "[STATE_CHANGE_COND] window=%d rejected: self_effect_only cause_pl=%d self_pl=%d\n",

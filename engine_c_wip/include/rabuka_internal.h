@@ -863,6 +863,11 @@ void rb_set_orientation(GameState *g, int card_id, const char *to);
    activating_card's owner, else current queue entry's player_id
    (state_changes.rs:160-181). Written into each recently_state_changed entry. */
 int  rb_state_change_cause_player(const GameState *g);
+/* Owned growable recently_state_changed history (R10). */
+void rb_state_change_push(struct GameState *g, int card_id, signed char from_state,
+                          signed char to_state, signed char cause_player, int cause_card);
+void rb_state_change_clear(RbStateChangeVec *v);
+void rb_state_change_free(RbStateChangeVec *v);
 const char *rb_gsc_player_prefix_id(const GameState *g);
 
 /* ---- snapshots / zones / choices (game_state_core.c:529-711) ---- */

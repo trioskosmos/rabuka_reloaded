@@ -32,11 +32,6 @@ int main(void) {
   printf("%s\t%zu\t%zu\n", "recently_appeared", offsetof(GameState, recently_appeared), sizeof(((GameState *)0)->recently_appeared));
   printf("%s\t%zu\t%zu\n", "n_recently_appeared", offsetof(GameState, n_recently_appeared), sizeof(((GameState *)0)->n_recently_appeared));
   printf("%s\t%zu\t%zu\n", "recently_state_changed", offsetof(GameState, recently_state_changed), sizeof(((GameState *)0)->recently_state_changed));
-  printf("%s\t%zu\t%zu\n", "n_recently_state_changed", offsetof(GameState, n_recently_state_changed), sizeof(((GameState *)0)->n_recently_state_changed));
-  printf("%s\t%zu\t%zu\n", "recently_state_changed_from", offsetof(GameState, recently_state_changed_from), sizeof(((GameState *)0)->recently_state_changed_from));
-  printf("%s\t%zu\t%zu\n", "recently_state_changed_to", offsetof(GameState, recently_state_changed_to), sizeof(((GameState *)0)->recently_state_changed_to));
-  printf("%s\t%zu\t%zu\n", "recently_state_changed_cause_player", offsetof(GameState, recently_state_changed_cause_player), sizeof(((GameState *)0)->recently_state_changed_cause_player));
-  printf("%s\t%zu\t%zu\n", "recently_state_changed_cause_card", offsetof(GameState, recently_state_changed_cause_card), sizeof(((GameState *)0)->recently_state_changed_cause_card));
   printf("%s\t%zu\t%zu\n", "batch_movements", offsetof(GameState, batch_movements), sizeof(((GameState *)0)->batch_movements));
   printf("%s\t%zu\t%zu\n", "n_batch_movements", offsetof(GameState, n_batch_movements), sizeof(((GameState *)0)->n_batch_movements));
   printf("%s\t%zu\t%zu\n", "position_change_events", offsetof(GameState, position_change_events), sizeof(((GameState *)0)->position_change_events));
@@ -122,7 +117,6 @@ int main(void) {
   printf("%s\t%zu\t%zu\n", "current_is_baton", offsetof(GameState, current_is_baton), sizeof(((GameState *)0)->current_is_baton));
   printf("%s\t%zu\t%zu\n", "player_cannot_activate", offsetof(GameState, player_cannot_activate), sizeof(((GameState *)0)->player_cannot_activate));
   printf("%s\t%zu\t%zu\n", "cannot_active_cards", offsetof(GameState, cannot_active_cards), sizeof(((GameState *)0)->cannot_active_cards));
-  printf("%s\t%zu\t%zu\n", "n_cannot_active_cards", offsetof(GameState, n_cannot_active_cards), sizeof(((GameState *)0)->n_cannot_active_cards));
   printf("%s\t%zu\t%zu\n", "prohibition", offsetof(GameState, prohibition), sizeof(((GameState *)0)->prohibition));
   printf("%s\t%zu\t%zu\n", "n_prohibition", offsetof(GameState, n_prohibition), sizeof(((GameState *)0)->n_prohibition));
   printf("%s\t%zu\t%zu\n", "cap_prohibition", offsetof(GameState, cap_prohibition), sizeof(((GameState *)0)->cap_prohibition));
@@ -195,7 +189,6 @@ int main(void) {
   printf("%s\t%zu\t%zu\n", "recently_moved_from_zone", offsetof(GameState, recently_moved_from_zone), sizeof(((GameState *)0)->recently_moved_from_zone));
   printf("%s\t%zu\t%zu\n", "card_appearance_source_card", offsetof(GameState, card_appearance_source_card), sizeof(((GameState *)0)->card_appearance_source_card));
   printf("%s\t%zu\t%zu\n", "card_appearance_source_zone", offsetof(GameState, card_appearance_source_zone), sizeof(((GameState *)0)->card_appearance_source_zone));
-  printf("%s\t%zu\t%zu\n", "n_card_appearance_source", offsetof(GameState, n_card_appearance_source), sizeof(((GameState *)0)->n_card_appearance_source));
   printf("%s\t%zu\t%zu\n", "n_rule_log", offsetof(GameState, n_rule_log), sizeof(((GameState *)0)->n_rule_log));
   printf("%s\t%zu\t%zu\n", "live_face_up", offsetof(GameState, live_face_up), sizeof(((GameState *)0)->live_face_up));
   printf("%s\t%zu\t%zu\n", "deck_emptied_by_effect", offsetof(GameState, deck_emptied_by_effect), sizeof(((GameState *)0)->deck_emptied_by_effect));
@@ -212,8 +205,6 @@ int main(void) {
   printf("%s\t%zu\t%zu\n", "pca_depth", offsetof(GameState, pca_depth), sizeof(((GameState *)0)->pca_depth));
   printf("%s\t%zu\t%zu\n", "pca_outer_activating", offsetof(GameState, pca_outer_activating), sizeof(((GameState *)0)->pca_outer_activating));
   printf("%s\t%zu\t%zu\n", "revealed_owner_plus1", offsetof(GameState, revealed_owner_plus1), sizeof(((GameState *)0)->revealed_owner_plus1));
-   printf("%s\t%zu\t%zu\n", "revealed_source", offsetof(GameState, revealed_source), sizeof(((GameState *)0)->revealed_source));
-   printf("%s\t%zu\t%zu\n", "n_revealed_meta", offsetof(GameState, n_revealed_meta), sizeof(((GameState *)0)->n_revealed_meta));
   printf("%s\t%zu\t%zu\n", "deck_refresh_pending", offsetof(GameState, deck_refresh_pending), sizeof(((GameState *)0)->deck_refresh_pending));
   printf("%s\t%zu\t%zu\n", "pending_opp_live_start_heart_mods", offsetof(GameState, pending_opp_live_start_heart_mods), sizeof(((GameState *)0)->pending_opp_live_start_heart_mods));
   printf("%s\t%zu\t%zu\n", "n_pending_opp_live_start_heart_mods", offsetof(GameState, n_pending_opp_live_start_heart_mods), sizeof(((GameState *)0)->n_pending_opp_live_start_heart_mods));
@@ -231,5 +222,8 @@ int main(void) {
   printf("%s\t%zu\t%zu\n", "retired_gained_abilities", offsetof(GameState, retired_gained_abilities), sizeof(((GameState *)0)->retired_gained_abilities));
   printf("%s\t%zu\t%zu\n", "n_retired_gained_abilities", offsetof(GameState, n_retired_gained_abilities), sizeof(((GameState *)0)->n_retired_gained_abilities));
   printf("%s\t%zu\t%zu\n", "cap_retired_gained_abilities", offsetof(GameState, cap_retired_gained_abilities), sizeof(((GameState *)0)->cap_retired_gained_abilities));
+  printf("%s\t%zu\t%zu\n", "revealed_source", offsetof(GameState, revealed_source), sizeof(((GameState *)0)->revealed_source));
+  printf("%s\t%zu\t%zu\n", "n_revealed_meta", offsetof(GameState, n_revealed_meta), sizeof(((GameState *)0)->n_revealed_meta));
+  printf("%s\t%zu\t%zu\n", "current_turn_phase", offsetof(GameState, current_turn_phase), sizeof(((GameState *)0)->current_turn_phase));
   return 0;
 }
