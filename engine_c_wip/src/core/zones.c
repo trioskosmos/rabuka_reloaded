@@ -231,11 +231,8 @@ int rb_stage_position_change_with_bags(RbPlayer *P, int from_area, int to_area){
    chooser for every placement that names `stage` / `empty_area` (10 + 8
    abilities) and for every `same_area` destination that reaches the same arm
    (7 more), plus `turn/phase.c`'s single-baton area default. `src/ability/util.c`
-   had already noticed the disagreement and worked around it with a private
-   `rb_util_stage_first_empty_rust` (util.c:1111-1116), refusing to fix the root
-   because "zones.c is not this file". It is now, so the root is fixed here and
-   the workaround is redundant (it stays until its owner collapses it; it is
-   byte-identical to this body).
+   had a private byte-identical copy of this probe; it now calls this function
+   directly.
 
    Rust's `Option<usize>` -> `-1` is the `None` case, exactly as the old body's
    fallthrough. */

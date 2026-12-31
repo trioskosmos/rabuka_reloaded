@@ -1301,14 +1301,14 @@ static uint64_t rb_hash_bag(uint64_t h, const RbBag *b) {
  * Rust hashes `mods.orientation_modifiers.len()`; the C orientation ledger is
  * a fixed array with no length, so its per-card values are folded instead --
  * same information, and equality-only semantics make the exact values
- * irrelevant. `current_turn_phase` is derived in C (RbGscTurnPhase), not a
- * stored field, so it is hashed through its accessor.
+ * irrelevant. `current_turn_phase` is stored on GameState (RbGscTurnPhase),
+ * so the hash mixes it directly.
  */
 static uint64_t rb_generate_state_hash(const GameState *g) {
     uint64_t h = 1469598103934665603ULL;
     h = rb_hash_mix(h, (uint64_t)g->turn);
     h = rb_hash_mix(h, (uint64_t)g->phase);
-    h = rb_hash_mix(h, (uint64_t)rb_gsc_current_turn_phase(g));
+    h = rb_hash_mix(h, (uint64_t)g->current_turn_phase);
     for (int pl = 0; pl < 2; pl++) {
         const RbPlayer *P = &g->p[pl];
         h = rb_hash_bag(h, &P->hand);

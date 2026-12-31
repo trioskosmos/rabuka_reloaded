@@ -12,7 +12,7 @@
    NOT ported here (deliberately, reported instead):
      · structured_log / debug_trace rings   — no GameState field
      · last_ability_trace                  — no GameState field
-     · current_turn_phase                  — no GameState field (derived here)
+     · current_turn_phase                  — now a real field, maintained by rb_set_phase()
 
    ⛔ CORRECTION 2026-10-04 (field census). This list USED to also claim, in these
    exact words, that three more items had "no GameState field":
@@ -62,9 +62,8 @@
    rb_gsc_push_rule_log_fmt, whose DECLARED signature takes no GameState* and so
    structurally cannot reach g->rule_log — see its body for the exact
    include/rabuka.h line that closes it. Every other entry point here goes
-   through gsc_rule_log_push. current_turn_phase must NOT be added (it is
-   derivable from g->phase + first/second_attacker, and adding it makes a second
-   source of truth).
+   through gsc_rule_log_push. current_turn_phase IS stored in GameState and is
+   maintained by rb_set_phase() / the hidden TP trace ledger.
 
    Every exported symbol is prefixed rb_gsc_ so this file can be added to the
    build without colliding with any existing symbol.
@@ -153,9 +152,8 @@ int rb_gsc_second_attacker_index(const GameState *g) { return g ? g->second_atta
 /* ── active_player ──────────────────────────────────────────────────────────
    Rust: mod.rs:737-753. Phase first (the Mulligan / LiveCardSet / Performance
    phases pin the seat explicitly), falling back to current_turn_phase. The C
-   port has no stored current_turn_phase field, so the fallback arm derives it
-   from the live-phase set (a normal turn phase means g->phase is
-   Active/Energy/Draw/Main, none of which appear in the explicit arms above).
+   port now stores current_turn_phase, maintained by rb_set_phase() and imported
+   from the hidden TP trace ledger; the fallback arm reads it directly.
 
    Rules 7.2: in a phase that designates a 手番プレイヤー, that player is the
    active player (7.2.1.1); in a phase that does not, the 先攻プレイヤー is
@@ -183,15 +181,16 @@ int rb_gsc_active_player_index(const GameState *g) {
 }
 
 /* ── phase_invariant ────────────────────────────────────────────────────────
-   Rust: mod.rs:575-594. The C GameState has no `current_turn_phase` field,
-   so it is derived (RB_PHASE_ACTIVE/ENERGY/DRAW/MAIN => normal; the live set
-   => Live; everything else => the pre-game phases, which short-circuit to
-   true in the first arm anyway).
+   Rust: GameState.current_turn_phase is an independent field (core/types.rs:
+   TurnPhase), set at the phase transitions in turn/phases.rs:589, :600, :770.
+   The single C writer is rb_set_phase(); the trace replayer's hidden TP ledger
+   can also set it on SYNC to reproduce paused states where Rust has
+   TurnPhase::Live with Phase::Draw (rule 10.5.1).
 
    Rules 7.4-7.7: Active / Energy / Draw / Main are the four normal-phase
    steps; 8.2-8.4: live card set, performance and live result are the live
    phase's steps. */
-RbGscTurnPhase rb_gsc_current_turn_phase(const GameState *g) {
+static RbGscTurnPhase rb_derive_turn_phase(const GameState *g) {
     switch (g ? g->phase : RB_PHASE_ACTIVE) {
     case RB_PHASE_LIVE_SET:
     case RB_PHASE_LIVE_SET_SECOND:
@@ -210,6 +209,19 @@ RbGscTurnPhase rb_gsc_current_turn_phase(const GameState *g) {
     default:
         return RB_GSC_TP_FIRST_ATTACKER_NORMAL;
     }
+}
+
+/* Single writer for phase transitions: keep g->phase and Rust's independent
+   current_turn_phase in step. Callers MUST have already updated g->active when
+   handing over a normal turn (phase.c:458-459), matching phases.rs:589-591. */
+void rb_set_phase(GameState *g, RbPhase ph) {
+    if (!g) return;
+    g->phase = ph;
+    g->current_turn_phase = (uint8_t)rb_derive_turn_phase(g);
+}
+
+RbGscTurnPhase rb_gsc_current_turn_phase(const GameState *g) {
+    return g ? (RbGscTurnPhase)g->current_turn_phase : RB_GSC_TP_FIRST_ATTACKER_NORMAL;
 }
 
 /* ── can_player_act ────────────────────────────────────────────────────────

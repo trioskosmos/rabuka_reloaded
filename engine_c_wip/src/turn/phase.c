@@ -416,14 +416,14 @@ if(g->phase==RB_PHASE_ACTIVE){
            pending auto abilities, so calling it twice here doubled the cost on
            every Active phase. */
         rb_check_timing(g);
-        g->phase=RB_PHASE_ENERGY;
+        rb_set_phase(g, RB_PHASE_ENERGY);
         return;
     }
     if(g->phase==RB_PHASE_ENERGY){
         /* Rule 7.5.2: the turn player moves the top card of their energy deck
            into their energy zone. */
         rb_draw_energy(g, g->active);
-        g->phase=RB_PHASE_DRAW;
+        rb_set_phase(g, RB_PHASE_DRAW);
         return;
     }
     if(g->phase==RB_PHASE_DRAW){
@@ -431,7 +431,7 @@ if(g->phase==RB_PHASE_ACTIVE){
         rb_draw(g, g->active);
         /* rb_check_timing() runs rb_recalc_constants() itself. */
         rb_check_timing(g);
-        g->phase=RB_PHASE_MAIN;
+        rb_set_phase(g, RB_PHASE_MAIN);
         return;
     }
     if(g->phase==RB_PHASE_MAIN){
@@ -456,10 +456,10 @@ if(g->phase==RB_PHASE_ACTIVE){
         rb_clear_revealed_cards(g);
         if(g->active==g->first_attacker){
             g->active=g->second_attacker;
-            g->phase=RB_PHASE_ACTIVE;
+            rb_set_phase(g, RB_PHASE_ACTIVE);
         } else {
             g->active=g->first_attacker; /* Live first_attacker starts */
-            g->phase=RB_PHASE_LIVE_SET;
+            rb_set_phase(g, RB_PHASE_LIVE_SET);
         }
         return;
     }
@@ -490,7 +490,7 @@ if (g->phase == RB_PHASE_LIVE_SET) {
             g->active = g->second_attacker;
             /* phases.rs:225 — the window is done; the SECOND window is its
                own Phase and is now STORED, not implied by `active`. */
-            g->phase = RB_PHASE_LIVE_SET_SECOND;
+            rb_set_phase(g, RB_PHASE_LIVE_SET_SECOND);
             return;
         }
         /* Q104: discarding N from the top with fewer than N left refreshes in
@@ -509,7 +509,7 @@ g->active = g->first_attacker;
            with an empty live zone still fired all its live-start autos
            (choice_player_id_routing_test::
            both_seats_live_start_abilities_get_distinctly_stamped_prompts). */
-        g->phase=RB_PHASE_PERFORMANCE;
+        rb_set_phase(g, RB_PHASE_PERFORMANCE);
         /* DEFECT FIX - phases.rs:232-233, the FIRST two statements of the
            LiveCardSetSecondAttacker arm, before its check_timing at :240:
              game_state.player1.live_card_set_limit_reduction = 0;
@@ -687,7 +687,7 @@ g->active = g->first_attacker;
         g->n_selected_cards = 0;
         g->active=g->first_attacker;
         rb_tick_gained(g); /* expire gained abilities whose duration elapsed (mirrors TemporaryEffect turn-end) */
-        g->phase=RB_PHASE_ACTIVE;
+        rb_set_phase(g, RB_PHASE_ACTIVE);
     }
 }
 
@@ -1012,7 +1012,7 @@ int rb_resolve_rps_if_both_chosen(GameState *g) {
     g->rps_winner = winner;
     rb_push_rps_log(g, p1, p2, winner == 1 ? "p1" : "p2");
     /* ChooseFirstAttacker — the host picks the seats next. */
-    g->phase = RB_PHASE_OPENING;
+    rb_set_phase(g, RB_PHASE_OPENING);
     return 1;
 }
 
@@ -1647,7 +1647,7 @@ RbPlayer *P = &g->p[g->active];
         /* Store the window as Rust does (phases.rs:1563 sets current_phase),
            keeping active in sync because C still reads g->active elsewhere. */
         g->active = g->second_attacker;
-        g->phase = RB_PHASE_LIVE_SET_SECOND;
+        rb_set_phase(g, RB_PHASE_LIVE_SET_SECOND);
     }
     return 1;
 }
@@ -1662,7 +1662,7 @@ int rb_handle_live_card_skip(GameState *g) {
     /* Same phase-keyed handover as the confirmation above (phases.rs:1571). */
     if (g->phase == RB_PHASE_LIVE_SET) {
         g->active = g->second_attacker;
-        g->phase = RB_PHASE_LIVE_SET_SECOND;
+        rb_set_phase(g, RB_PHASE_LIVE_SET_SECOND);
     } else {
         rb_advance_phase(g);
     }
@@ -1937,7 +1937,7 @@ void rb_execute_performance_phase(GameState *g, int is_first) {
         g->active = g->second_attacker;
         /* phases.rs:648 — SecondAttackerPerformance is its own Phase value and
            is now STORED, so the second window is observable as itself. */
-        g->phase = RB_PHASE_PERFORMANCE_SECOND;
+        rb_set_phase(g, RB_PHASE_PERFORMANCE_SECOND);
     } else {
         g->active = g->first_attacker;
         g->live_batch_mode = 0;
@@ -1955,7 +1955,7 @@ void rb_execute_performance_phase(GameState *g, int is_first) {
         g->live_victory_pending = 1;
         if (rb_debug_enabled("RB_LIVE_TRACE"))
             fprintf(stderr, "[LIVE_VICTORY_PHASE] armed pending=1\n");
-        g->phase = RB_PHASE_VICTORY;
+        rb_set_phase(g, RB_PHASE_VICTORY);
     }
 }
 

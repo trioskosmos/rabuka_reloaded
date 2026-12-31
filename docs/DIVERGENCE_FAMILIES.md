@@ -1,6 +1,6 @@
 # Divergence family board
 
-Generated from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_inflight_regen` (5748 traces, **75 DIVERGED**).
+Generated from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_tp2` (5748 traces, **74 DIVERGED**).
 
 Work queue: families ranked by shared mechanism, not by card. Only buckets/families touching >= 3 traces are eligible work items (master plan §1). Replay one family fast with:
 
@@ -12,24 +12,24 @@ py -3 engine_c_wip/tools/run_rust_trace_parity.py --skip-cargo --trace-dir <trac
 
 | Family | Traces | Share | Top classes | C handler hints |
 |---|---:|---:|---|---|
-| `prompt_resume_boundary` | 28 | 37% | prompt_mismatch (26), prompt_options_mismatch (2) | src/ability/choice.c, src/ability/ability_queue.c |
+| `prompt_resume_boundary` | 27 | 36% | prompt_mismatch (25), prompt_options_mismatch (2) | src/ability/choice.c, src/ability/ability_queue.c |
 | `modifier_windows` | 17 | 23% | mod_blade_mismatch (4), mod_score_mismatch (4), mod_heart_mismatch (4), mod_need_mismatch (3) | src/core/modifiers.c, src/ability/choice.c, src/ability/ability_queue.c |
-| `zone_transfer_ledger` | 16 | 21% | zone_transfer:missing_live_discard (3), stage_mismatch (3), zone_transfer:missing_draw (2), zone_transfer:missing_deck_return (2) | src/ability/effects/move.c, src/ability/effects/draw.c, src/core/zones.c, src/ability/choice.c |
+| `zone_transfer_ledger` | 16 | 22% | zone_transfer:missing_live_discard (3), stage_mismatch (3), zone_transfer:missing_draw (2), zone_transfer:missing_deck_return (2) | src/ability/effects/move.c, src/ability/effects/draw.c, src/core/zones.c, src/ability/choice.c |
 | `reveal_provenance` | 4 | 5% | reveal_mismatch (4) | src/ability/choice.c, src/ability/ability_queue.c, src/ability/effects/look.c, src/ability/util.c |
 | `energy_ledger` | 5 | 7% | energy_mismatch (5) | src/ability/cost.c, src/ability/effects/ability_effects.c |
 | `phase_flow` | 2 | 3% | phase_mismatch (2) | src/ability/effects/state.c, src/turn/phase.c |
 | `other` | 3 | 4% | other_delta (2), sync_roundtrip_fail (1) | src/ability/choice.c, src/ability/ability_queue.c |
 
-## `prompt_resume_boundary` — 28 traces
+## `prompt_resume_boundary` — 27 traces
 
 PD/PF prompt choice, options or resume route differs (Rust choice/ + resolver)
 
-- Ops: A select (9), A resume (7), A process_pending (3), A activate (2), A fire_idx (2), A record_boundary (2), A play (1), A pass (1), A drain (1)
+- Ops: A select (9), A resume (6), A process_pending (3), A activate (2), A fire_idx (2), A record_boundary (2), A play (1), A pass (1), A drain (1)
 - Trace list: `trace_lists/prompt_resume_boundary.txt`
 
 | # | Count | Class | Symptom | Ops | Handler hints | Tests |
 |---:|---:|---|---|---|---|---|
-| 1 | 5 | `prompt_mismatch` | `PD none -> SelectCard:N` | A resume (2), A select (1), A pass (1), A process_pending (1) | src/ability/choice.c, src/ability/ability_queue.c | q337_yoshiko_deploys_kosuzu_who_then_leaves_play_on_her_own<br>kaguya_live_success_cheer_recover<br>performance_pipeline_blade_yell_heart_score<br>ab1_two_multiname_stage_blocks_more_groups<br>… +1 |
+| 1 | 4 | `prompt_mismatch` | `PD none -> SelectCard:N` | A select (1), A pass (1), A process_pending (1), A resume (1) | src/ability/choice.c, src/ability/ability_queue.c | kaguya_live_success_cheer_recover<br>performance_pipeline_blade_yell_heart_score<br>ab1_two_multiname_stage_blocks_more_groups<br>ai_option_1_with_no_energy_cards_offers_no_target_resolution |
 | 2 | 3 | `prompt_mismatch` | `PD SelectCard:N -> none` | A select (2), A process_pending (1) | src/ability/choice.c, src/ability/ability_queue.c | live_recovery_is_mandatory_and_excludes_members_pl_s_bp3_008_r<br>ab0_triggers_for_p2_during_p2_main_phase<br>jimo_ai_draw_0_no_discard |
 | 3 | 2 | `prompt_mismatch` | `M heart N N N -> (absent)` | A select (1), A fire_idx (1) | src/ability/choice.c, src/ability/ability_queue.c | test_one_live_start_each_time_drains_no_choice<br>n_sd2_026_blade_four_member_gains_two_heart02 |
 | 4 | 2 | `prompt_mismatch` | `PD SelectTarget:N -> SelectAutoAbility:N` | A activate (2) | src/ability/choice.c, src/ability/ability_queue.c | hazuki_ren_bp5_005_optional_pay_recovery_two_copies_both_trigger<br>hazuki_ren_bp5_005_optional_pay_recovery_two_copies_one_pays_one_declines |

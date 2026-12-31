@@ -6,7 +6,7 @@ reference inventory, not a second work order: the master plan owns sequencing
 and acceptance.
 
 <!-- AUTO-GENERATED BEGIN: complexity-baseline -->
-Current measured baseline (`report_inflight_regen` on corpus `traces_inflight_regen`): full trace parity **5,673 PASS / 75 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes; C host gate **60/0**; `make regen-check` PASSED (`sizeof(GameState) = 33,008 B`, ceiling 2,097,152); `match_soak` 32/32 PASS and `multi_match_soak` 20/20 PASS; Rust oracle gate **6,529/0**.
+Current measured baseline (`report_tp2` on corpus `traces_p0_watch`): full trace parity **5,674 PASS / 74 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes; C host gate **60/0**; `make regen-check` PASSED (`sizeof(GameState) = 33,280 B`, ceiling 2,097,152); `match_soak` 32/32 PASS and `multi_match_soak` 20/20 PASS; Rust oracle gate **6,531/0**.
 <!-- AUTO-GENERATED END: complexity-baseline -->
 
 | Priority | Area | Status |
@@ -15,7 +15,7 @@ Current measured baseline (`report_inflight_regen` on corpus `traces_inflight_re
 | P1 | Immutable effect-tree arena | Partly landed |
 | P2 | Trace v3-B paused-state export/import | Delta `SYNC` + direct hooks landed; PARTIAL/SETUP_ONLY 0 |
 <!-- AUTO-GENERATED BEGIN: complexity-p3 -->
-| P3 | Shared-mechanism divergence burndown | Ongoing (75 DIVERGED) |
+| P3 | Shared-mechanism divergence burndown | Ongoing (74 DIVERGED) |
 <!-- AUTO-GENERATED END: complexity-p3 -->
 | P4 | Parser-owned typed schema + stringly dispatch | Mostly landed; remaining typed payloads |
 | P5 | Completion gates | Outstanding |
@@ -150,7 +150,7 @@ already retired). True rules bounds (stage 3, live 3, deck 60, energy 12)
 are not debt.
 
 <!-- AUTO-GENERATED BEGIN: complexity-observability -->
-Measured on the current `engine_c_wip` tree: 75 C/H files under `src/` plus 12 headers under `include/`; 107,293 lines in `src/`; 334 `fprintf(stderr, ...)` sites; 1,228 `strcmp(` call sites; `sizeof(GameState) = 33,008 B` (`make regen-check`).
+Measured on the current `engine_c_wip` tree: 75 C/H files under `src/` plus 12 headers under `include/`; 107,002 lines in `src/`; 333 `fprintf(stderr, ...)` sites; 1,214 `strcmp(` call sites; `sizeof(GameState) = 33,280 B` (`make regen-check`).
 <!-- AUTO-GENERATED END: complexity-observability -->
 
 Largest C units include `src/core/bytecode_blob.c`, `src/ability/effects/move.c`,

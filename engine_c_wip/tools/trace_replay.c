@@ -118,13 +118,13 @@ enum {
     TR2_HID_YC = 1u << 15, TR2_HID_DR = 1u << 16, TR2_HID_RM = 1u << 17,
     TR2_HID_RV = 1u << 18, TR2_HID_SU = 1u << 19, TR2_HID_ME = 1u << 20,
     TR2_HID_SH = 1u << 21, TR2_HID_PE = 1u << 22, TR2_HID_FU = 1u << 23,
-    TR2_HID_BT = 1u << 24, TR2_HID_CR = 1u << 25,
+    TR2_HID_BT = 1u << 24, TR2_HID_CR = 1u << 25, TR2_HID_TP = 1u << 26,
 };
-#define TR2_HID_COUNT 26
+#define TR2_HID_COUNT 27
 static const char *const tr2_hid_names[TR2_HID_COUNT] = {
     "TM", "CL", "TE", "WI", "RC", "AI", "SN", "AH", "AP", "AS", "RA",
     "LS", "PC", "TS", "RS", "YC", "DR", "RM", "RV", "SU", "ME", "SH", "PE",
-    "FU", "BT", "CR"
+    "FU", "BT", "CR", "TP"
 };
 /* Clean ledgers — compared by default (see the header comment). */
 #define TR2_HID_CLEAN_DEFAULT \
@@ -861,6 +861,16 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                live_face_up[0] and [1]. */
             g->live_face_up[0] = atoi(tok[1]) ? 1 : 0;
             g->live_face_up[1] = atoi(tok[2]) ? 1 : 0;
+        } else if (!strcmp(tok[0], "TP") && nt >= 2) {
+            /* Rust GameState.current_turn_phase — an independent field, not a
+               function of current_phase (rule 10.5.1 can pause with
+               TurnPhase::Live and Phase::Draw). Imported on SYNC. */
+            if (!strcmp(tok[1], "Live"))
+                g->current_turn_phase = RB_GSC_TP_LIVE;
+            else if (!strcmp(tok[1], "SecondAttackerNormal"))
+                g->current_turn_phase = RB_GSC_TP_SECOND_ATTACKER_NORMAL;
+            else
+                g->current_turn_phase = RB_GSC_TP_FIRST_ATTACKER_NORMAL;
         } else if (!strcmp(tok[0], "BT") && nt >= 6) {
             /* Hidden fixture-pushed baton touch facts + recently_moved_from_zone.
                Rust ids are mapped through c_of_rust; "-" / -1 mean None. */
@@ -1956,6 +1966,15 @@ static int dump_hidden_lines(TestGame *tg, char out[][TR2_LINE], int n, int max_
         (g->live_face_up[0] || g->live_face_up[1]))
         snprintf(out[n++], TR2_LINE, "FU %d %d",
                  g->live_face_up[0] ? 1 : 0, g->live_face_up[1] ? 1 : 0);
+    /* TP — Rust GameState.current_turn_phase. */
+    if ((mask & TR2_HID_TP) && n < max_out) {
+        static const char *const tp_names[3] = {
+            "FirstAttackerNormal", "SecondAttackerNormal", "Live"
+        };
+        int tp = g->current_turn_phase;
+        if (tp < 0 || tp > 2) tp = 0;
+        snprintf(out[n++], TR2_LINE, "TP %s", tp_names[tp]);
+    }
     /* BT — fixture-pushed baton touch facts + recently_moved_from_zone. */
     if ((mask & TR2_HID_BT) && n < max_out &&
         (g->baton_touch_count_p1 || g->baton_touch_count_p2 ||

@@ -803,9 +803,9 @@ int rb_card_has_draw_icon(const Card *c);
 /* RbGscTurnPhase (was game_state_core.c:93-97), MOVED HERE 2026-10-03 so the
  * rb_gsc_current_turn_phase prototype below has a visible type; the local typedef
  * was deleted in the same change, the same pattern as RbGscZoneSnapshot.
- * Deliberately NOT stored as a GameState field: it is fully derivable from
- * g->phase + g->first_attacker + g->second_attacker, and storing it would create a
- * second source of truth that can disagree with the phase machine.
+ * Stored as GameState.current_turn_phase (Rust's own independent field) and
+ * maintained by rb_set_phase() / the hidden TP trace ledger: deriving it from
+ * g->phase alone cannot represent TurnPhase::Live with Phase::Draw (rule 10.5.1).
  * RB_PHASE_RPS covers the RPS->first-attacker step, with g->rps_winner holding the
  * outcome. The mapping is total: every C phase has a Rust counterpart. */
 /* Rule 7.3.2.1: the two normal phases (先攻通常フェイズ / 後攻通常フェイズ)
@@ -822,6 +822,7 @@ int         rb_gsc_second_attacker_index(const GameState *g);
 int         rb_gsc_active_player_index(const GameState *g);
 
 /* ---- turn / phase (game_state_core.c) ---- */
+void        rb_set_phase(GameState *g, RbPhase ph);
 RbGscTurnPhase rb_gsc_current_turn_phase(const GameState *g);
 int         rb_gsc_can_player_act(const GameState *g, int player_id);
 int         rb_gsc_game_has_ended(const GameState *g);

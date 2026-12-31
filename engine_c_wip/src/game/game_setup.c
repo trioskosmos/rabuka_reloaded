@@ -355,7 +355,7 @@ static int setup_floored_cost(int base, int modifier) {
 int rb_setup_game(GameState *g) {
     if (!g) return 0;
     rb_setup_initial_energy(g);
-    g->phase = RB_PHASE_RPS;
+    rb_set_phase(g, RB_PHASE_RPS);
     return 1;
 }
 
@@ -474,7 +474,7 @@ int rb_setup_choose_attacker(GameState *g, int p1_first) {
         rb_draw(g, 0);
         rb_draw(g, 1);
     }
-    g->phase = RB_PHASE_MULLIGAN_FIRST;
+    rb_set_phase(g, RB_PHASE_MULLIGAN_FIRST);
     setup_clear_selection(g);   /* mulligan_selected_indices.clear() */
     g->mulligan_selecting[0] = g->mulligan_selecting[1] = 0;
     g->mulligan_done[0] = g->mulligan_done[1] = 0;
@@ -562,11 +562,11 @@ int rb_setup_advance_mulligan_phase(GameState *g) {
     if (!g) return 0;
     int is_second = (g->phase == RB_PHASE_MULLIGAN_SECOND);
     if (g->phase == RB_PHASE_MULLIGAN_FIRST) {
-        g->phase = RB_PHASE_MULLIGAN_SECOND;
+        rb_set_phase(g, RB_PHASE_MULLIGAN_SECOND);
         return 1;
     }
     if (is_second) {
-        g->phase = RB_PHASE_ACTIVE;
+        rb_set_phase(g, RB_PHASE_ACTIVE);
         return 1;
     }
     return 0;
@@ -738,7 +738,7 @@ int rb_setup_concede(GameState *g, int player_id) {
     if (player_id < 0 || player_id > 1) return 0;   /* Err("Invalid player seat") */
     if (!setup_game_ongoing(g)) return 0;            /* reject_if_ended */
     if (!rb_gsc_concede(g, player_id)) return 0;
-    g->phase = RB_PHASE_DONE;
+    rb_set_phase(g, RB_PHASE_DONE);
     return 1;
 }
 

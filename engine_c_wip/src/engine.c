@@ -2058,7 +2058,7 @@ int rb_game_init(GameState *g, const uint32_t *deck0, int n0,
     g->player1_rps_choice = -1;
     g->player2_rps_choice = -1;
     g->rps_winner = -1;
-    g->phase = RB_PHASE_RPS;
+    rb_set_phase(g, RB_PHASE_RPS);
     for (int pl = 0; pl < 2; pl++) {
         const uint32_t *d = (pl == 0) ? deck0 : deck1;
         int n = (pl == 0) ? n0 : n1;

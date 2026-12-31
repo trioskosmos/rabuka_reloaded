@@ -1347,20 +1347,6 @@ int rb_remove_card_from_zone(GameState *g, int pl, int card_id, const char *zone
     return 0;
 }
 
-/* util.rs:2453-2463 `stage_first_empty`. The probe order is centre, then left,
- * then right -- NOT ascending index. rb_stage_first_empty (zones.c:193) scans
- * 0,1,2 and so disagrees with Rust whenever both slot 0 and slot 1 are empty.
- * The SameArea arm below has to use THIS one to stay faithful; the stage arm
- * above it is left on rb_stage_first_empty so the earlier full-stage fix keeps
- * the behaviour it was measured against. Divergence reported, not silently
- * reconciled: zones.c is not this file. */
-static int rb_util_stage_first_empty_rust(const int16_t stage[RB_STAGE_SIZE]) {
-    if (stage[1] == RB_EMPTY_SLOT) return 1;
-    if (stage[0] == RB_EMPTY_SLOT) return 0;
-    if (stage[2] == RB_EMPTY_SLOT) return 2;
-    return -1;
-}
-
 /* Park a card whose intended bag is at RB_MAX_ZONE. Rust has no ceiling at
  * all -- every destination bag is a SmallVec whose add_card cannot fail
  * (util.rs:2347, :2351, :2381, :2389, :2393) -- so overflow is a C-port
@@ -1488,7 +1474,7 @@ int rb_place_card_in_zone(GameState *g, int pl, int card_id, const char *zone,
             rb_zone_track_deployment(g, pl, card_id);
             return 1;
         }
-        int ep = rb_util_stage_first_empty_rust(P->stage);
+        int ep = rb_stage_first_empty(P->stage);
         if (ep >= 0) {
             P->stage[ep] = card_id;
             P->stage_wait[ep] = 0;

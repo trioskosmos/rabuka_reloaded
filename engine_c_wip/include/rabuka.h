@@ -2352,10 +2352,9 @@ typedef struct {
      * checked each against its Rust twin) ──────────────────────────────────
      * ONLY fields with a confirmed Rust counterpart are added here. Two that were
      * requested are deliberately NOT added:
-     *   current_turn_phase - Rust has a real field, but RbGscTurnPhase is fully
-     *     DERIVABLE from g->phase + g->first_attacker/g->second_attacker, and
-     *     rb_gsc_current_turn_phase already derives it. Adding it would create a
-     *     second source of truth.
+     *   current_turn_phase - now a real stored field (APPENDED at the end of
+     *     GameState); it is NOT derivable from g->phase in paused/synthetic
+     *     states, where Rust sets TurnPhase::Live with Phase::Draw.
      *   mods.last_cost_energy_count - no Rust field of that name could be found in
      *     game_state/modifiers.rs or game_state/mod.rs. Do not add until someone
      *     confirms the twin exists. */
@@ -3279,6 +3278,13 @@ typedef struct GameState {
      /* Rust revealed_card_meta.len(): direct fixture card pushes may have no
         metadata, and RV must stay absent in that case. APPENDED. */
      int      n_revealed_meta;
+    /* Rust GameState.current_turn_phase (TurnPhase: 0/1/2 = FirstAttackerNormal,
+       SecondAttackerNormal, Live). This is an INDEPENDENT field in Rust, not a
+       function of current_phase: rule 10.5.1 excludes cleanup in TurnPhase::Live
+       even when current_phase is Draw, and the phase machine sets the two at
+       different points. Written by rb_set_phase() and imported from the hidden
+       TP trace ledger on SYNC. APPENDED. */
+    uint8_t  current_turn_phase;
 } GameState;
 
 /* Packed access to GameState.state_change_from/to (1 bit per card). The
