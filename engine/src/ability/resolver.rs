@@ -76,7 +76,7 @@ impl OfferSignature {
 /// | `in_flight` | while effects run | `execution_context`, `step_state`, `pipeline`, `spawn_context`, `is_reveal_cost`, `sub_choice_created`, `deferred_conditional_gate`, `cancel_remaining_commands` |
 /// | `awaiting` | while a choice is parked | `choice`, `reprompt`, `stage_cards`, `stage_select_intent`, `energy_payment`, `deferred_costs`, `repeat_actions`, `replacement` |
 /// | `selection` | after an answer | `cards`, `changed_state_members`, `area`, `moved_cards`, `count_at_save`, the `keep_shuffle_*` family |
-/// | `carried` | between steps | `last_*` memos, `formation_plan`, `looked_at_*`, `last_known_members` |
+/// | `carried` | between steps | `last_*` memos, `formation_plan`, `looked_at`, `last_known_members` |
 ///
 /// The split is not cosmetic — it is what lets a reader answer "is this
 /// meaningful right now?" instead of guessing. `awaiting.choice` is only
@@ -304,6 +304,95 @@ impl BothActivationBudget {
     }
 }
 
+/// Scoped continuation state for one `looked_at` pool and the repeated
+/// "select up to N more" answers that consume it.
+///
+/// The four fields describe a single pool's lifetime: where it came from
+/// (rule 5.7 — a DECLINED optional move returns them there), the numeric deck
+/// position captured when the optional choice was spawned, the cumulative take
+/// count across every answer of this look, and the per-series tally for
+/// `max_per_group` caps. They used to be four independent `Carried` fields, so
+/// a fresh pool could inherit a stale origin, deck position, or cap tally;
+/// `begin_pool` and `reset_caps` make those transitions atomic.
+#[derive(Clone, Debug, Default)]
+pub struct LookedAtState {
+    origin: Option<String>,
+    deck_position: Option<usize>,
+    taken: usize,
+    taken_series: Vec<(String, u8)>,
+}
+
+impl LookedAtState {
+    /// Begin a fresh looked-at pool: record its origin and clear every cap
+    /// tally and any numeric deck position from the previous look.
+    pub fn begin_pool(&mut self, origin: &str) {
+        *self = Self {
+            origin: Some(origin.to_string()),
+            ..Self::default()
+        };
+    }
+
+    /// Override the return origin for the current pool.
+    pub fn set_origin(&mut self, origin: &str) {
+        self.origin = Some(origin.to_string());
+    }
+
+    /// Origin to return declined cards to; deck top when no look recorded one.
+    pub fn origin(&self) -> String {
+        self.origin
+            .clone()
+            .unwrap_or_else(|| crate::types::ZoneId::DeckTop.to_str().to_string())
+    }
+
+    /// Capture the numeric deck position for the currently pending choice.
+    pub fn set_deck_position(&mut self, position: Option<usize>) {
+        self.deck_position = position;
+    }
+
+    /// Consume the stashed deck position so it cannot leak into a later answer.
+    pub fn take_deck_position(&mut self) -> Option<usize> {
+        self.deck_position.take()
+    }
+
+    /// Clear the cap tallies when a fresh pool is offered from an existing state.
+    pub fn reset_caps(&mut self) {
+        self.taken = 0;
+        self.taken_series.clear();
+    }
+
+    /// Cumulative cards taken out of the current pool across all answers.
+    pub fn taken(&self) -> usize {
+        self.taken
+    }
+
+    /// Count cards actually taken (post cost-limit retain) toward the printed cap.
+    pub fn record_taken(&mut self, count: usize) {
+        self.taken = self.taken.saturating_add(count);
+    }
+
+    /// Per-series tallies for `max_per_group` re-prompt filtering and validation.
+    pub fn taken_series(&self) -> &[(String, u8)] {
+        &self.taken_series
+    }
+
+    /// Record one actually-taken card from `series` (empty series untracked).
+    pub fn record_series(&mut self, series: &str) {
+        match self.taken_series.iter_mut().find(|(s, _)| s == series) {
+            Some((_, n)) => *n = n.saturating_add(1),
+            None => self.taken_series.push((series.to_string(), 1)),
+        }
+    }
+
+    /// How many cards of `series` were taken from this pool so far.
+    pub fn series_taken(&self, series: &str) -> u8 {
+        self.taken_series
+            .iter()
+            .find(|(s, _)| s == series)
+            .map(|(_, n)| *n)
+            .unwrap_or(0)
+    }
+}
+
 /// What the player chose, as recorded by the handler that consumed the answer.
 ///
 /// Written when a choice is finalised, read by the steps that run after it.
@@ -419,31 +508,9 @@ pub struct Carried {
     /// id, chosen destination) accumulated across sequential choices. All swaps
     /// execute as a batch at the end. Slot-keyed — see [`FormationEntry`].
     pub formation_plan: SmallVec<[FormationEntry; 2]>,
-    /// Zone the current `looked_at` pool was taken from (rule 5.7: looking at
-    /// cards only informs — a DECLINED optional move must return them there,
-    /// not to the default remainder destination).
-    pub looked_at_origin: Option<String>,
-    /// Numeric deck position (「デッキの上からN番目」) captured from the
-    /// optional `looked_at`-source move_cards step when its SelectCard choice
-    /// is spawned. The answer-time handler has no effect context, so the
-    /// position rides here (consumed on first looked_at selection).
-    pub looked_at_deck_position: Option<usize>,
-    /// Cards already taken out of the CURRENT looked-at pool across the repeated
-    /// "select up to N more" answers of one look-and-select.
-    ///
-    /// The printed cap (「その中から2枚まで手札に加える」) bounds the TOTAL, but each
-    /// answer used to be measured on its own (`max_select > selected_count`), so
-    /// answering one card at a time walked straight past the cap and the player
-    /// banked the whole look. Reset whenever a fresh pool is offered.
-    pub looked_at_taken: usize,
-    /// Per-series tally of cards taken from the CURRENT looked-at pool,
-    /// companion to `looked_at_taken` for `max_per_group` caps
-    /// (「各グループ名につき1枚ずつ」): the per-batch validation in
-    /// handle_select_cards_looked_at only saw one answer at a time, so
-    /// answering one card per prompt took two of the same series past
-    /// the cap. Re-prompt option lists exclude capped-out series.
-    /// Reset together with `looked_at_taken`.
-    pub looked_at_taken_series: Vec<(String, u8)>,
+    /// Continuation state for the current `looked_at` pool and its repeated
+    /// selection answers. See [`LookedAtState`].
+    pub looked_at: LookedAtState,
     /// Both-targets activation budget; cleared when a both-target
     /// activation enters `handle_both_targets`. See [`BothActivationBudget`].
     pub both_activation: BothActivationBudget,

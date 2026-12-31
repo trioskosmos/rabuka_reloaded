@@ -5,7 +5,9 @@
 
 use core::str::FromStr;
 
-use rabuka_engine::ability::resolver::{BothActivationBudget, KeepShufflePhase, KeepShuffleState};
+use rabuka_engine::ability::resolver::{
+    BothActivationBudget, KeepShufflePhase, KeepShuffleState, LookedAtState,
+};
 use rabuka_engine::ability::types::Choice;
 use rabuka_engine::zones::MemberArea;
 
@@ -62,6 +64,46 @@ fn both_activation_budget_enforces_one_member_across_halves() {
     budget.reset();
     assert!(!budget.pending_self);
     assert!(!budget.spent);
+}
+
+#[test]
+fn looked_at_pool_state_resets_caps_and_consumes_deck_position() {
+    let mut state = LookedAtState::default();
+    assert_eq!(state.origin(), "deck_top");
+    assert_eq!(state.taken(), 0);
+    assert!(state.taken_series().is_empty());
+    assert_eq!(state.take_deck_position(), None);
+
+    state.begin_pool("hand");
+    assert_eq!(state.origin(), "hand");
+    state.set_deck_position(Some(4));
+    assert_eq!(state.take_deck_position(), Some(4));
+    assert_eq!(state.take_deck_position(), None, "deck position is consumed once");
+
+    state.record_taken(1);
+    state.record_series("alpha");
+    state.record_series("alpha");
+    state.record_series("beta");
+    assert_eq!(state.taken(), 1);
+    assert_eq!(state.series_taken("alpha"), 2);
+    assert_eq!(state.series_taken("beta"), 1);
+    assert_eq!(state.series_taken("gamma"), 0);
+    assert_eq!(state.taken_series().len(), 2);
+
+    // A fresh pool clears origin-dependent caps and any stashed position.
+    state.begin_pool("deck_top");
+    assert_eq!(state.taken(), 0);
+    assert!(state.taken_series().is_empty());
+    assert_eq!(state.take_deck_position(), None);
+
+    // reset_caps leaves the origin intact for a re-offer of the same pool.
+    state.set_origin("waitroom");
+    state.record_taken(3);
+    state.record_series("alpha");
+    state.reset_caps();
+    assert_eq!(state.origin(), "waitroom");
+    assert_eq!(state.taken(), 0);
+    assert!(state.taken_series().is_empty());
 }
 
 #[test]

@@ -1495,11 +1495,16 @@ impl AbilityResolver {
             // (handle_select_cards_looked_at) has no access to this effect, so
             // capture the numeric deck position now and let it ride on the
             // resolver until the selection is answered.
-            self.carried.looked_at_deck_position = effect.filter().position.as_deref()
-                .and_then(|pi| pi.get_position())
-                .and_then(|s| s.parse::<usize>().ok())
-                .filter(|&n| n > 0)
-                .filter(|_| effect.destination.as_ref() == Some(&ZoneId::DeckTop));
+            self.carried.looked_at.set_deck_position(
+                effect
+                    .filter()
+                    .position
+                    .as_deref()
+                    .and_then(|pi| pi.get_position())
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .filter(|&n| n > 0)
+                    .filter(|_| effect.destination.as_ref() == Some(&ZoneId::DeckTop)),
+            );
             self.awaiting.choice = Some(
                 Choice::select_cards(ZoneId::LookedAt.to_str(), max_take, description, true)
                     .description_en(description_en)

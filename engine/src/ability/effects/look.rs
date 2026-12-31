@@ -113,11 +113,7 @@ impl AbilityResolver {
             util::place_card_in_zone_checked(gs, player_target, card_id, dest_zone, None, false, 1);
         }
         if discard_remaining {
-            let source = self
-                .carried
-                .looked_at_origin
-                .clone()
-                .unwrap_or_else(|| ZoneId::DeckTop.to_str().to_string());
+            let source = self.carried.looked_at.origin();
             self.finalize_card_movement(gs, &cards, dest_zone, &source, &None, None);
         }
     }
@@ -179,8 +175,7 @@ impl AbilityResolver {
         // taken" counter starts at zero here, because the re-prompts that follow
         // are built elsewhere (move/mod.rs) and would otherwise inherit the
         // previous look's tally.
-        self.carried.looked_at_taken = 0;
-        self.carried.looked_at_taken_series.clear();
+        self.carried.looked_at.reset_caps();
 
         let card_db = &gs.card_database;
         let total_count = gs.looked_at_cards.len();
@@ -1370,7 +1365,7 @@ pub fn execute_reveal(
         gs.looked_at_cards = cards.into();
         // Remember where the pool came from: a DECLINED optional move must
         // return the cards here (rule 5.7 — 見る only informs).
-        self.carried.looked_at_origin = Some(source.to_string());
+        self.carried.looked_at.begin_pool(source);
         if crate::core::runtime_flags::logging_enabled() {
             let pp = self.player_prefix(gs);
             let act_name = gs
@@ -1418,7 +1413,7 @@ pub fn execute_reveal(
             }
         }
         gs.looked_at_cards = looked.into();
-        self.carried.looked_at_origin = Some(source.to_string());
+        self.carried.looked_at.begin_pool(source);
         Ok(())
     }
 

@@ -1195,9 +1195,9 @@ gs.set_recently_moved_batch(valid_ids.into(), Some(ZoneId::SuccessLiveZone.to_st
                 let remaining = gs.looked_at_cards.len();
 
                 // Cumulative across repeated answers: the mover has already counted
-                // this answer into `carried.looked_at_taken`, so `taken` is the TOTAL
+                // this answer into `carried.looked_at`, so `taken` is the TOTAL
                 // handed over so far, not this answer alone.
-                let taken = self.carried.looked_at_taken;
+                let taken = self.carried.looked_at.taken();
                 // 「好きな枚数」 caps at the whole look window (taken + what is left),
                 // not `ctx.count` measured against a single answer.
                 let max_count = if any_number {
@@ -1256,14 +1256,7 @@ gs.set_recently_moved_batch(valid_ids.into(), Some(ZoneId::SuccessLiveZone.to_st
                                 if card.series.is_empty() {
                                     return true;
                                 }
-                                let taken_series = self
-                                    .carried
-                                    .looked_at_taken_series
-                                    .iter()
-                                    .find(|(s, _)| *s == card.series.to_string())
-                                    .map(|(_, n)| *n)
-                                    .unwrap_or(0);
-                                taken_series < mpg
+                                self.carried.looked_at.series_taken(&card.series) < mpg
                             })
                             .collect()
                     } else {

@@ -901,7 +901,7 @@ pub fn execute_selected_cards_from_zone(
         if let Some(mpg) = max_per_group {
             let card_db = &gs.card_database;
             let mut group_counts: HashMap<String, u8> = HashMap::default();
-            for (series, taken) in &self.carried.looked_at_taken_series {
+            for (series, taken) in self.carried.looked_at.taken_series() {
                 group_counts.insert(series.clone(), *taken);
             }
             for &idx in indices {
@@ -953,16 +953,7 @@ pub fn execute_selected_cards_from_zone(
             for &cid in &selected_cards {
                 if let Some(card) = card_db.get_card(cid) {
                     if !card.series.is_empty() {
-                        let key = card.series.to_string();
-                        match self
-                            .carried
-                            .looked_at_taken_series
-                            .iter_mut()
-                            .find(|(s, _)| *s == key)
-                        {
-                            Some((_, n)) => *n = n.saturating_add(1),
-                            None => self.carried.looked_at_taken_series.push((key, 1)),
-                        }
+                        self.carried.looked_at.record_series(&card.series);
                     }
                 }
             }
@@ -971,8 +962,8 @@ pub fn execute_selected_cards_from_zone(
         // answer. Measuring each answer on its own let a player who picked one card
         // at a time walk past the cap. Counted here (before any early return) so
         // every later path — including choice.rs's own re-prompt — sees one number.
-        self.carried.looked_at_taken += selected_count;
-        let cumulative_taken = self.carried.looked_at_taken;
+        self.carried.looked_at.record_taken(selected_count);
+        let cumulative_taken = self.carried.looked_at.taken();
 
         let remaining_cards: SmallVec<[i16; 8]> = core::mem::take(looked_at);
 
@@ -1052,7 +1043,7 @@ pub fn execute_selected_cards_from_zone(
         // position captured when the optional looked_at choice was spawned.
         // The stash is consumed unconditionally so a stale value can never
         // leak into an unrelated later selection.
-        let stashed_deck_pos = self.carried.looked_at_deck_position.take();
+        let stashed_deck_pos = self.carried.looked_at.take_deck_position();
         let numeric_deck_pos = numeric_deck_position(
             select_action.as_deref(),
             current,
@@ -1145,14 +1136,7 @@ pub fn execute_selected_cards_from_zone(
                     if card.series.is_empty() {
                         return true;
                     }
-                    let taken = self
-                        .carried
-                        .looked_at_taken_series
-                        .iter()
-                        .find(|(s, _)| *s == card.series.to_string())
-                        .map(|(_, n)| *n)
-                        .unwrap_or(0);
-                    taken < mpg
+                    self.carried.looked_at.series_taken(&card.series) < mpg
                 })
                 .collect()
         } else {
@@ -1226,10 +1210,7 @@ pub fn execute_selected_cards_from_zone(
         // from. Rule 5.7 — 見る only informs; skipping 「置いてもよい」 must not
         // discard or reposition anything.
         if selected_cards.is_empty() && explicit_discard.is_none() && remainder_dest.is_none() {
-            let origin = self
-                .carried.looked_at_origin
-                .clone()
-                .unwrap_or_else(|| ZoneId::DeckTop.to_str().to_string());
+            let origin = self.carried.looked_at.origin();
             for &card_id in &remaining_cards {
                 util::place_card_in_zone_checked(gs, &target, card_id, &origin, None, false, 1);
             }
