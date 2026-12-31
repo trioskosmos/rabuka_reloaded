@@ -881,6 +881,10 @@ impl super::TurnEngine {
         {
             let empty_answer =
                 card_id.is_none() && card_indices.as_deref().is_none_or(|v| v.is_empty());
+            // Legacy fail-open: the four mandatory variants carry no
+            // `allow_skip` field, so empty answers are treated as skippable to
+            // preserve the default-0 decline idiom (121 tests depend on it).
+            // `choice.allow_skip()` is the exhaustive type-level verdict.
             let skippable = match &choice {
                 crate::ability::types::Choice::SelectCard { allow_skip, .. }
                 | crate::ability::types::Choice::SelectTarget { allow_skip, .. }
@@ -895,15 +899,9 @@ impl super::TurnEngine {
             // D41 and broke 121 tests — the empty-answer/default-0
             // handling is load-bearing legacy. Warn so the path stays
             // visible instead of silent.
-            if empty_answer
-                && matches!(
-                    choice,
-                    crate::ability::types::Choice::SelectHeartColor { .. }
-                        | crate::ability::types::Choice::SelectHeartType { .. }
-                        | crate::ability::types::Choice::SelectAutoAbility { .. }
-                        | crate::ability::types::Choice::SelectLiveSuccess { .. }
-                )
-            {
+            // `skippable` above stays fail-open for legacy callers; the type's
+            // own exhaustive verdict names the mandatory prompts explicitly.
+            if empty_answer && !choice.allow_skip() {
                 log::warn!(
                     "[CHOICE] empty answer to mandatory prompt — legacy decline/default handling applies"
                 );

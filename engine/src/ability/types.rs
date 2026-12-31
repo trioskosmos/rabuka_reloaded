@@ -366,18 +366,19 @@ impl Choice {
         }
     }
 
-    /// Whether this choice may be skipped by the player.
+    /// Whether this choice may be skipped by the player. Exhaustive so a new
+    /// `Choice` variant must declare its mandatory/skippable status.
     pub fn allow_skip(&self) -> bool {
         match self {
             Choice::SelectCard { allow_skip, .. }
             | Choice::SelectTarget { allow_skip, .. }
             | Choice::SelectPosition { allow_skip, .. } => *allow_skip,
-            // Heart color/type, auto-ability and live-success selections default
-            // to non-skippable.
-            _ => false,
+            Choice::SelectHeartColor { .. }
+            | Choice::SelectHeartType { .. }
+            | Choice::SelectAutoAbility { .. }
+            | Choice::SelectLiveSuccess { .. } => false,
         }
     }
-
 }
 
 /// The stage-area indices a `SelectPosition` list names, in printed order.

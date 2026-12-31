@@ -248,6 +248,12 @@ replayer and UI logs stay byte-compatible while the Rust types become total.
 ### 4.6 Mandatory prompts accept empty answers with a warning — **medium**
 `turn/actions/mod.rs:870-903`
 
+> **Status (PARTIAL):** `Choice::allow_skip()` is now exhaustive over all seven
+> variants and is used for the mandatory-prompt warning; the legacy fail-open
+> `skippable` idiom is explicitly documented and still kept because 121 tests
+> rely on the default-0 decline answers. Failing closed remains a coordinated
+> test-suite + C trace replayer migration.
+
 - `Choice` variants `SelectHeartColor`, `SelectHeartType`, `SelectAutoAbility`, `SelectLiveSuccess` have no `allow_skip` field, so the code treats them as skippable (`_ => true`). Failing closed was attempted and *"broke 121 tests — the empty-answer/default-0 handling is load-bearing legacy"*, so the fix was `log::warn!` and continue.
 - **Why it's stupid:** a rule gate that cannot reject illegal input isn't enforcing the rule; 121 tests are quietly relying on default-0 answers to mandatory questions.
 - **What it should be:** make those choices explicitly typed (mandatory vs optional) and fix the callers/tests that send empty answers.
