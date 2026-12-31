@@ -74,7 +74,7 @@ impl OfferSignature {
 /// | [`owner`] | per effect step | which effect we act for: `executing`, `parent`, `of_pending_choice` |
 /// | [`session`] | the whole ability | `card_database`, `activating_card_id`, `current_ability(_index)`, `duration_effects`, `debug_trace`, `log_items` |
 /// | `in_flight` | while effects run | `execution_context`, `step_state`, `pipeline`, `spawn_context`, `is_reveal_cost`, `sub_choice_created`, `deferred_conditional_gate`, `cancel_remaining_commands` |
-/// | `awaiting` | while a choice is parked | `choice`, `reprompt`, `stage_cards`, `stage_select_intent`, `energy_payment`, `deferred_costs`, `repeat_actions`, `replacement` |
+/// | `awaiting` | while a choice is parked | `choice`, `reprompt`, `stage_cards`, `stage_select`, `energy_payment`, `deferred_costs`, `repeat_actions`, `replacement` |
 /// | `selection` | after an answer | `cards`, `changed_state_members`, `area`, `moved_cards`, `count_at_save`, the `keep_shuffle_*` family |
 /// | `carried` | between steps | `last_*` memos, `formation_plan`, `looked_at`, `last_known_members` |
 ///
@@ -183,17 +183,9 @@ pub struct AwaitingChoice {
     /// Re-prompt choice (any_number / re-select) set after pending actions finish.
     pub reprompt: Option<Choice>,
     pub stage_cards: SmallVec<[(i16, String); 2]>,
-    /// Declared intent of the pending Stage SelectCard choice, if its producer
-    /// declared one. Consumed by handle_stage_selection.
-    pub stage_select_intent: Option<crate::ability::types::StageSelectIntent>,
-    /// How many under-member energy cards the pending `UnderMemberMove` stage
-    /// selection may drain (`None` = all). Fixed-count clauses
-    /// (「エネルギーカード1枚」, PL!N-bp8-001-P) cap the drain; the answer
-    /// handler (`StageSelectIntent::UnderMemberMove` in stage_discard) reads
-    /// this instead of re-deriving the count from the queue root, which only
-    /// has the parent sequential and would misread a 「すべての…」 step
-    /// (Burn!!) as count=1.
-    pub stage_select_drain_limit: Option<Option<usize>>,
+    /// Declared continuation of the pending `is_select_action` Stage choice.
+    /// See [`StageSelectState`].
+    pub stage_select: StageSelectState,
     pub energy_payment: Option<u8>,
     /// Binary sub-costs (e.g. change_state self_cost) in a sequential_cost that
     /// were deferred until the choice sub-cost is confirmed by the player.
@@ -390,6 +382,56 @@ impl LookedAtState {
             .find(|(s, _)| s == series)
             .map(|(_, n)| *n)
             .unwrap_or(0)
+    }
+}
+
+/// Declared continuation of one `is_select_action` Stage choice.
+///
+/// Every producer of a Stage SelectCard choice declares an explicit intent so
+/// the answer handler never has to sniff the queue/effect context (which
+/// mis-routed selections into under-member energy moves and stage exits).
+/// The `UnderMemberMove` producer additionally stashes the per-prompt drain
+/// budget: 「エネルギーカード1枚」 (PL!N-bp8-001-P) caps the drain, whereas
+/// 「すべての…」 (Burn!!) drains all. Grouping the two fields makes declaring a
+/// fresh prompt one atomic write and prevents a stale drain limit from
+/// surviving into an unrelated stage selection.
+#[derive(Clone, Debug, Default)]
+pub struct StageSelectState {
+    intent: Option<crate::ability::types::StageSelectIntent>,
+    drain_limit: Option<Option<usize>>,
+}
+
+impl StageSelectState {
+    /// Declare a Stage selection intent with no under-member drain budget.
+    pub fn begin(&mut self, intent: crate::ability::types::StageSelectIntent) {
+        *self = Self {
+            intent: Some(intent),
+            drain_limit: None,
+        };
+    }
+
+    /// Declare an `UnderMemberMove` selection and its drain budget.
+    /// `None` budget means "drain all".
+    pub fn begin_under_member_move(&mut self, drain_limit: Option<usize>) {
+        *self = Self {
+            intent: Some(crate::ability::types::StageSelectIntent::UnderMemberMove),
+            drain_limit: Some(drain_limit),
+        };
+    }
+
+    /// Intent declared by the currently parked Stage choice.
+    pub fn intent(&self) -> Option<crate::ability::types::StageSelectIntent> {
+        self.intent
+    }
+
+    /// Consume the declared intent when the answer is handled.
+    pub fn take_intent(&mut self) -> Option<crate::ability::types::StageSelectIntent> {
+        self.intent.take()
+    }
+
+    /// Consume the stashed drain limit (`None` = all), if this prompt had one.
+    pub fn take_drain_limit(&mut self) -> Option<usize> {
+        self.drain_limit.take().unwrap_or(None)
     }
 }
 

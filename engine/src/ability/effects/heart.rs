@@ -120,8 +120,8 @@ impl AbilityResolver {
                         .is_select_action(true)
                         .build(),
                 );
-                self.awaiting.stage_select_intent =
-                    Some(crate::ability::types::StageSelectIntent::CollectTargets);
+                self.awaiting.stage_select
+                    .begin(crate::ability::types::StageSelectIntent::CollectTargets);
                 self.in_flight.sub_choice_created = true;
             }
         } else {

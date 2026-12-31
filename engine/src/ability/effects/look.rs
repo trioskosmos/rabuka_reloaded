@@ -950,8 +950,8 @@ pub fn execute_reveal(
             filtered_indices,
             &target,
         ));
-        self.awaiting.stage_select_intent =
-            Some(crate::ability::types::StageSelectIntent::CollectTargets);
+        self.awaiting.stage_select
+            .begin(crate::ability::types::StageSelectIntent::CollectTargets);
         self.in_flight.execution_context = ExecutionContext::SingleEffect { effect_index: 0 };
         Ok(())
     }

@@ -1599,8 +1599,8 @@ impl AbilityResolver {
                     .target_player_id(Some(cost.target.as_deref().unwrap_or("self").to_string()))
                     .build(),
                 );
-                self.awaiting.stage_select_intent =
-                    Some(crate::ability::types::StageSelectIntent::ChangeStateWait);
+                self.awaiting.stage_select
+                    .begin(crate::ability::types::StageSelectIntent::ChangeStateWait);
                 return Ok(());
             }
         }
@@ -2360,8 +2360,8 @@ impl AbilityResolver {
             .is_select_action(true)
             .build(),
         );
-        self.awaiting.stage_select_intent =
-            Some(crate::ability::types::StageSelectIntent::ChangeStateWait);
+        self.awaiting.stage_select
+            .begin(crate::ability::types::StageSelectIntent::ChangeStateWait);
         Ok(true)
     }
 

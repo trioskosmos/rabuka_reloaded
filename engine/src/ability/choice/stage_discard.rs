@@ -291,14 +291,14 @@ impl super::resolver::AbilityResolver {
             log::debug!(
                 "[CHOICE] source={:?} stage selection: intent={:?} mapped_indices={:?} cards={:?} effect_started={}",
                 self.session.activating_card_id,
-                self.awaiting.stage_select_intent,
+                self.awaiting.stage_select.intent(),
                 stage_indices,
                 cards,
                 gs.ability_queue
                     .current_entry()
                     .is_some_and(|e| e.effect_started)
             );
-            match self.awaiting.stage_select_intent.take() {
+            match self.awaiting.stage_select.take_intent() {
                 Some(crate::ability::types::StageSelectIntent::ChangeStateWait) => {
                     // Both-activation self-half prompt (idx298): a pick
                     // spends the combined activation budget so the
@@ -338,11 +338,7 @@ impl super::resolver::AbilityResolver {
                         // 「すべてのエネルギーカード」 shape), `Some(n)` = a
                         // fixed-count clause. Falls back to all only when no
                         // prompt produced this resume.
-                        let mut budget = self
-                            .awaiting
-                            .stage_select_drain_limit
-                            .take()
-                            .unwrap_or(None);
+                        let mut budget = self.awaiting.stage_select.take_drain_limit();
                         for &mid in &cards {
                             if budget == Some(0) {
                                 break;

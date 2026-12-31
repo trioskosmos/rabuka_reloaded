@@ -1904,9 +1904,7 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
                     .is_select_action(true)
                     .build(),
                 );
-                self.awaiting.stage_select_intent =
-                    Some(crate::ability::types::StageSelectIntent::UnderMemberMove);
-                self.awaiting.stage_select_drain_limit = Some(drain_limit);
+                self.awaiting.stage_select.begin_under_member_move(drain_limit);
                 self.in_flight.execution_context = crate::ability::types::ExecutionContext::SingleEffect { effect_index: 0 };
                 return Ok(vec![]);
             }
@@ -1933,9 +1931,7 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
             .is_select_action(true)
             .build(),
         );
-        self.awaiting.stage_select_intent =
-            Some(crate::ability::types::StageSelectIntent::UnderMemberMove);
-        self.awaiting.stage_select_drain_limit = Some(drain_limit);
+        self.awaiting.stage_select.begin_under_member_move(drain_limit);
         self.in_flight.execution_context = crate::ability::types::ExecutionContext::SingleEffect { effect_index: 0 };
         Ok(vec![])
     }

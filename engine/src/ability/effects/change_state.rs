@@ -798,8 +798,8 @@ impl AbilityResolver {
                     .target_player_id(Some(target.to_string()))
                     .build(),
                 );
-                self.awaiting.stage_select_intent =
-                    Some(crate::ability::types::StageSelectIntent::ChangeStateWait);
+                self.awaiting.stage_select
+                    .begin(crate::ability::types::StageSelectIntent::ChangeStateWait);
                 self.in_flight.execution_context = ExecutionContext::SingleEffect { effect_index: 0 };
                 // Store a re-apply effect so finalize_choice applies the state
                 // change to the selected target after the choice is resolved.

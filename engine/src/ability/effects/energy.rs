@@ -454,8 +454,8 @@ pub(crate) fn execute_energy_state_change(
                     builder = builder.group(Some(group.clone()));
                 }
                 self.awaiting.choice = Some(builder.build());
-                self.awaiting.stage_select_intent =
-                    Some(crate::ability::types::StageSelectIntent::PlaceEnergyDeckUnder);
+                self.awaiting.stage_select
+                    .begin(crate::ability::types::StageSelectIntent::PlaceEnergyDeckUnder);
                 self.in_flight.execution_context = ExecutionContext::SingleEffect { effect_index: 0 };
                 return;
             }

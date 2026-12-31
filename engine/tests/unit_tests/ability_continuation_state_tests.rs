@@ -6,9 +6,9 @@
 use core::str::FromStr;
 
 use rabuka_engine::ability::resolver::{
-    BothActivationBudget, KeepShufflePhase, KeepShuffleState, LookedAtState,
+    BothActivationBudget, KeepShufflePhase, KeepShuffleState, LookedAtState, StageSelectState,
 };
-use rabuka_engine::ability::types::Choice;
+use rabuka_engine::ability::types::{Choice, StageSelectIntent};
 use rabuka_engine::zones::MemberArea;
 
 #[test]
@@ -104,6 +104,27 @@ fn looked_at_pool_state_resets_caps_and_consumes_deck_position() {
     assert_eq!(state.origin(), "waitroom");
     assert_eq!(state.taken(), 0);
     assert!(state.taken_series().is_empty());
+}
+
+#[test]
+fn stage_select_state_keeps_intent_and_drain_budget_in_lockstep() {
+    let mut state = StageSelectState::default();
+    assert_eq!(state.intent(), None);
+    assert_eq!(state.take_drain_limit(), None);
+
+    state.begin_under_member_move(Some(1));
+    assert_eq!(state.intent(), Some(StageSelectIntent::UnderMemberMove));
+    assert_eq!(state.take_drain_limit(), Some(1));
+    assert_eq!(state.take_drain_limit(), None, "drain limit is consumed once");
+    assert_eq!(state.take_intent(), Some(StageSelectIntent::UnderMemberMove));
+    assert_eq!(state.intent(), None);
+
+    // A plain stage prompt clears any drain budget from an earlier prompt.
+    state.begin_under_member_move(None);
+    assert_eq!(state.take_drain_limit(), None);
+    state.begin(StageSelectIntent::CollectTargets);
+    assert_eq!(state.intent(), Some(StageSelectIntent::CollectTargets));
+    assert_eq!(state.take_drain_limit(), None);
 }
 
 #[test]
