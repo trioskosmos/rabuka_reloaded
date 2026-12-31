@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#include <stddef.h>
 
 /* generated data access (for rb_count_empty_bytecode_abilities / rb_get_ability) */
 extern const uint32_t RBKA_NUM_ABILITIES;
@@ -706,6 +707,108 @@ static int scan_or_ability_filters(Rdr scan, uint8_t tag, RbAbBranch *out, uint8
     return 1;
 }
 
+/* ── typed effect-field dispatch ─────────────────────────────────────────
+   The wire decoder used to run up to 79 strcmp on EVERY key of EVERY effect
+   object. A sorted key -> RbEffectField table resolves the key once via binary
+   search; the filter pre-pass and the main decode switch on the typed code.
+   Raw wire strings stay only where the extras table / typed wire helpers use
+   them as storage keys. */
+typedef enum {
+    RB_EF_UNKNOWN = 0,
+    RB_EF_ABILITY_FILTER_TRIGGERS, RB_EF_ACTION, RB_EF_ACTIONS,
+    RB_EF_ACTIVATED_THIS_TURN, RB_EF_ACTIVATION_CONDITION_PARSED,
+    RB_EF_ALTERNATIVE_CONDITION, RB_EF_ALTERNATIVE_EFFECT,
+    RB_EF_CARD_NAMES, RB_EF_CARD_TYPE, RB_EF_CHARACTERS, RB_EF_CONDITION,
+    RB_EF_CONDITIONAL, RB_EF_CONDITIONAL_ACTION, RB_EF_CONDITIONAL_NEGATION,
+    RB_EF_COST_REDUCTION_PER_GROUP, RB_EF_COST_TYPE, RB_EF_COST_VALUES,
+    RB_EF_COSTS, RB_EF_COUNT, RB_EF_DESTINATION, RB_EF_DISTINCT,
+    RB_EF_DYNAMIC_COUNT, RB_EF_EFFECT_STEPS, RB_EF_ENERGY, RB_EF_ENERGY_COUNT,
+    RB_EF_EXCLUDE_CHARACTERS, RB_EF_EXCLUDE_GROUP_NAMES,
+    RB_EF_FOLLOWUP_ACTION, RB_EF_GAINED_EFFECT, RB_EF_GROUP_NAMES,
+    RB_EF_HEART_COLORS, RB_EF_ID, RB_EF_IS_FURTHER, RB_EF_LOOK_ACTION,
+    RB_EF_MAX, RB_EF_MAX_REPEATS, RB_EF_NON_STACKABLE,
+    RB_EF_OPPONENT_ACTION, RB_EF_OPTIONAL, RB_EF_OPTIONAL_ACTION,
+    RB_EF_OPTIONS, RB_EF_OR_ABILITY_FILTERS, RB_EF_PER_UNIT,
+    RB_EF_PER_UNIT_COUNT, RB_EF_PLACEMENT_ORDER, RB_EF_POSITION,
+    RB_EF_PRIMARY_EFFECT, RB_EF_QUOTED_TEXT, RB_EF_REPEAT_LIMIT,
+    RB_EF_RESOURCE_ON_SELECT, RB_EF_RESULT_CONDITION, RB_EF_SELECT_ACTION,
+    RB_EF_SELF_TARGET, RB_EF_SOURCE, RB_EF_TARGET, RB_EF_TEXT,
+    RB_EF_TYPE, RB_EF_ZONE
+} RbEffectField;
+
+static const struct { const char *wire; uint16_t field; } rb_effect_field_pairs[] = {
+    { "ability_filter_triggers", RB_EF_ABILITY_FILTER_TRIGGERS },
+    { "action",                  RB_EF_ACTION },
+    { "actions",                 RB_EF_ACTIONS },
+    { "activated_this_turn",     RB_EF_ACTIVATED_THIS_TURN },
+    { "activation_condition_parsed", RB_EF_ACTIVATION_CONDITION_PARSED },
+    { "alternative_condition",   RB_EF_ALTERNATIVE_CONDITION },
+    { "alternative_effect",      RB_EF_ALTERNATIVE_EFFECT },
+    { "card_names",              RB_EF_CARD_NAMES },
+    { "card_type",               RB_EF_CARD_TYPE },
+    { "characters",              RB_EF_CHARACTERS },
+    { "condition",               RB_EF_CONDITION },
+    { "conditional",             RB_EF_CONDITIONAL },
+    { "conditional_action",      RB_EF_CONDITIONAL_ACTION },
+    { "conditional_negation",    RB_EF_CONDITIONAL_NEGATION },
+    { "cost_reduction_per_group",RB_EF_COST_REDUCTION_PER_GROUP },
+    { "cost_type",               RB_EF_COST_TYPE },
+    { "cost_values",             RB_EF_COST_VALUES },
+    { "costs",                   RB_EF_COSTS },
+    { "count",                   RB_EF_COUNT },
+    { "destination",             RB_EF_DESTINATION },
+    { "distinct",                RB_EF_DISTINCT },
+    { "dynamic_count",           RB_EF_DYNAMIC_COUNT },
+    { "effect_steps",            RB_EF_EFFECT_STEPS },
+    { "energy",                  RB_EF_ENERGY },
+    { "energy_count",            RB_EF_ENERGY_COUNT },
+    { "exclude_characters",      RB_EF_EXCLUDE_CHARACTERS },
+    { "exclude_group_names",     RB_EF_EXCLUDE_GROUP_NAMES },
+    { "followup_action",         RB_EF_FOLLOWUP_ACTION },
+    { "gained_effect",           RB_EF_GAINED_EFFECT },
+    { "group_names",             RB_EF_GROUP_NAMES },
+    { "heart_colors",            RB_EF_HEART_COLORS },
+    { "id",                      RB_EF_ID },
+    { "is_further",              RB_EF_IS_FURTHER },
+    { "look_action",             RB_EF_LOOK_ACTION },
+    { "max",                     RB_EF_MAX },
+    { "max_repeats",             RB_EF_MAX_REPEATS },
+    { "non_stackable",           RB_EF_NON_STACKABLE },
+    { "opponent_action",         RB_EF_OPPONENT_ACTION },
+    { "optional",                RB_EF_OPTIONAL },
+    { "optional_action",         RB_EF_OPTIONAL_ACTION },
+    { "options",                 RB_EF_OPTIONS },
+    { "or_ability_filters",      RB_EF_OR_ABILITY_FILTERS },
+    { "per_unit",                RB_EF_PER_UNIT },
+    { "per_unit_count",          RB_EF_PER_UNIT_COUNT },
+    { "placement_order",         RB_EF_PLACEMENT_ORDER },
+    { "position",                RB_EF_POSITION },
+    { "primary_effect",          RB_EF_PRIMARY_EFFECT },
+    { "quoted_text",             RB_EF_QUOTED_TEXT },
+    { "repeat_limit",            RB_EF_REPEAT_LIMIT },
+    { "resource_on_select",      RB_EF_RESOURCE_ON_SELECT },
+    { "result_condition",        RB_EF_RESULT_CONDITION },
+    { "select_action",           RB_EF_SELECT_ACTION },
+    { "self_target",             RB_EF_SELF_TARGET },
+    { "source",                  RB_EF_SOURCE },
+    { "target",                  RB_EF_TARGET },
+    { "text",                    RB_EF_TEXT },
+    { "type",                    RB_EF_TYPE },
+    { "zone",                    RB_EF_ZONE },
+};
+
+static int effect_field_from_str(const char *s) {
+    if (!s) return RB_EF_UNKNOWN;
+    int lo = 0, hi = (int)(sizeof(rb_effect_field_pairs) / sizeof(rb_effect_field_pairs[0])) - 1;
+    while (lo <= hi) {
+        int mid = lo + (hi - lo) / 2;
+        int cmp = strcmp(s, rb_effect_field_pairs[mid].wire);
+        if (cmp == 0) return rb_effect_field_pairs[mid].field;
+        if (cmp < 0) hi = mid - 1; else lo = mid + 1;
+    }
+    return RB_EF_UNKNOWN;
+}
+
 static AbilityEffect *decode_effect_value(Rdr *r, uint8_t tag);
 AbilityEffect *rb_vm_decode_effect_body(Rdr *r) {
     uint8_t variant;
@@ -718,33 +821,38 @@ AbilityEffect *rb_vm_decode_effect_body(Rdr *r) {
         uint32_t kidx; if (!rb_vm_rd_idx(r, &kidx)) goto fail;
         const char *key = rb_get_string(kidx);
         uint8_t tag; if (!rb_vm_rd_u8(r, &tag)) goto fail;
-        if (key) {
+        RbEffectField ef = effect_field_from_str(key);
+        /* R1c typed filter-list pre-pass: scan a COPY of the reader so the
+           scalar tail below still consumes the real bytes for the legacy
+           extras table. */
+        if (ef) {
             Rdr tscan = *r;
-            if (!strcmp(key, "group_names"))
-                scan_str_idx_list(tscan, tag, &e->filter_group_names);
-            else if (!strcmp(key, "exclude_group_names"))
-                scan_str_idx_list(tscan, tag, &e->filter_exclude_group_names);
-            else if (!strcmp(key, "characters"))
-                scan_str_idx_list(tscan, tag, &e->filter_characters);
-            else if (!strcmp(key, "exclude_characters"))
-                scan_str_idx_list(tscan, tag, &e->filter_exclude_characters);
-            else if (!strcmp(key, "card_names"))
-                scan_str_idx_list(tscan, tag, &e->filter_card_names);
-            else if (!strcmp(key, "ability_filter_triggers"))
-                scan_str_idx_list(tscan, tag, &e->filter_ability_filter_triggers);
-            else if (!strcmp(key, "heart_colors"))
-                scan_str_idx_list(tscan, tag, &e->filter_heart_colors);
-            else if (!strcmp(key, "cost_values"))
-                scan_int_list(tscan, tag, e->filter_cost_values, &e->n_filter_cost_values);
-            else if (!strcmp(key, "or_ability_filters"))
-                scan_or_ability_filters(tscan, tag, e->filter_or_branches, &e->n_filter_or_branches);
+            switch (ef) {
+            case RB_EF_GROUP_NAMES:
+                scan_str_idx_list(tscan, tag, &e->filter_group_names); break;
+            case RB_EF_EXCLUDE_GROUP_NAMES:
+                scan_str_idx_list(tscan, tag, &e->filter_exclude_group_names); break;
+            case RB_EF_CHARACTERS:
+                scan_str_idx_list(tscan, tag, &e->filter_characters); break;
+            case RB_EF_EXCLUDE_CHARACTERS:
+                scan_str_idx_list(tscan, tag, &e->filter_exclude_characters); break;
+            case RB_EF_CARD_NAMES:
+                scan_str_idx_list(tscan, tag, &e->filter_card_names); break;
+            case RB_EF_ABILITY_FILTER_TRIGGERS:
+                scan_str_idx_list(tscan, tag, &e->filter_ability_filter_triggers); break;
+            case RB_EF_HEART_COLORS:
+                scan_str_idx_list(tscan, tag, &e->filter_heart_colors); break;
+            case RB_EF_COST_VALUES:
+                scan_int_list(tscan, tag, e->filter_cost_values, &e->n_filter_cost_values); break;
+            case RB_EF_OR_ABILITY_FILTERS:
+                scan_or_ability_filters(tscan, tag, e->filter_or_branches, &e->n_filter_or_branches); break;
+            default: break;
+            }
         }
-
-        if (key && strcmp(key, "text") == 0) {
-            free(e->text); e->text = rd_string_val(r, tag);  continue;
-        }
-        if (key && (!strcmp(key, "action") || !strcmp(key, "type") ||
-                    !strcmp(key, "cost_type"))) {
+        switch (ef) {
+        case RB_EF_TEXT:
+            free(e->text); e->text = rd_string_val(r, tag); continue;
+        case RB_EF_ACTION: case RB_EF_TYPE: case RB_EF_COST_TYPE: {
             char *s = rd_string_val(r, tag);
             /* effect_decoder_gen.rs:12-24: empty/missing -> ActionType::default()
                (Custom); unknown non-empty wire string leaves action at Custom
@@ -753,73 +861,41 @@ AbilityEffect *rb_vm_decode_effect_body(Rdr *r) {
             e->action_type = at >= 0 ? (int16_t)at : (int16_t)RB_ACTION_CUSTOM;
             e->action_type_valid = (uint8_t)(at >= 0);
             free(s);
-             continue;
+            continue;
         }
-        if (key && (!strcmp(key, "source") || !strcmp(key, "destination") ||
-                    !strcmp(key, "target") || !strcmp(key, "zone"))) {
+        case RB_EF_SOURCE: case RB_EF_DESTINATION: case RB_EF_TARGET: case RB_EF_ZONE: {
             char *s = rd_string_val(r, tag);
-            if (s && (strcmp(key, "target") != 0) &&
-                s && rb_zone_from_source_str(s) == RB_CORE_ZONE_UNKNOWN) {
+            if (s && ef != RB_EF_TARGET &&
+                rb_zone_from_source_str(s) == RB_CORE_ZONE_UNKNOWN) {
                 rb_note_decode_fallback(r->ability, key, s);
             }
-            if (!strcmp(key, "source") || !strcmp(key, "zone")) {
+            if (ef == RB_EF_SOURCE || ef == RB_EF_ZONE) {
                 rb_effect_set_source_str(e, s);
                 free(s);
-            } else if (!strcmp(key, "destination")) {
+            } else if (ef == RB_EF_DESTINATION) {
                 rb_effect_set_dest_str(e, s);
                 free(s);
             } else { free(e->target); e->target = s; }
-            
             continue;
         }
-        if (key && strcmp(key, "count") == 0) {
-            if (tag == RB_TAG_I64) { int64_t v; if (rb_vm_rd_int(r, &v)) { e->count = (int)v;  } }
-            else { rb_vm_skip_value(r, tag);  }
+        case RB_EF_COUNT:
+            if (tag == RB_TAG_I64) { int64_t v; if (rb_vm_rd_int(r, &v)) { e->count = (int)v; } }
+            else { rb_vm_skip_value(r, tag); }
             continue;
-        }
-        if (key && (strcmp(key, "condition") == 0)) {
+        case RB_EF_CONDITION:
             e->has_condition = 1;
-            if (tag == RB_TAG_OBJVAR) { e->condition = rb_vm_read_condition(r);  }
-            else { rb_vm_skip_value(r, tag);  }
+            if (tag == RB_TAG_OBJVAR) { e->condition = rb_vm_read_condition(r); }
+            else { rb_vm_skip_value(r, tag); }
             continue;
-        }
-        /* activation_condition_parsed — effect_decoder_gen.rs:159,
-           "activation_condition_parsed" => ek.activation_condition_parsed =
-           bc.read_condition_value(), i.e. Option<Box<Condition>>: TAG_NULL ->
-           None, TAG_OBJECT_VARIANT -> the tree, anything else -> None
-           (vm.rs:555-565). It is a *separate* gate from `condition`, checked on
-           its own in resolver.rs:456-494 and required in ADDITION to `condition`.
-
-           13 abilities in cards/abilities.json carry it, and it is the only
-           gate on all of them: a location_condition pinning the host to
-           left_side/right_side/center, an appearance_condition with
-           activation_position "left_side,right_side", 「このカードが控え室にある場合」
-           (discard), 「このカードが手札にある場合」 (hand), and two
-           success_live_card_zone score >= 6 conditions. Before this branch the
-           key fell through to the scalar tail at the bottom of the loop, which
-           rb_vm_skip_value()d the whole nested object and retained nothing — so
-           rb_can_activate_effect's activation-condition branch (resolver.c:596)
-           and rb_resolver_needs_gate's activation term (resolver.c:891) were
-           dead: `needs_gate` was always `condition != NULL`, and an ability
-           with only an activation condition was never gated at all.
-
-           The tree is decoded for real (rb_vm_read_condition, so a malformed
-           activation condition is caught here exactly as a malformed `condition`
-           is) and RETAINED in AbilityEffect::activation_condition (rabuka.h,
-           beside result_condition), so rb_can_activate_effect can evaluate the
-           actual gate instead of a presence marker. The "true:<variant>:..."
-           extra is still recorded under the SAME wire key: it is the accessor
-           needs_gate in rb_resolve_ability looks up, and it folds
-           location/position into the value so a debug dump identifies the gate.
-
-           effect_free (above) releases the retained tree, so it is not leaked. */
-        if (key && strcmp(key, "activation_condition_parsed") == 0) {
+        /* activation_condition_parsed — effect_decoder_gen.rs:159 reads an
+           Option<Box<Condition>> gate separate from `condition` (needed in
+           ADDITION to it). Retain the decoded tree on activation_condition
+           and record the "true:<variant>[:<location>[:<position>]]" marker
+           under the wire key for rb_resolve_ability's needs_gate lookup. */
+        case RB_EF_ACTIVATION_CONDITION_PARSED:
             if (tag == RB_TAG_OBJVAR) {
                 Condition *c = rb_vm_read_condition(r);
                 if (c) {
-                    /* Extras in this decoder are "true"/"false" strings, so the
-                       marker follows that convention; the variant is folded in
-                       so the gate is identifiable in a debug dump. */
                     char marker[80];
                     const char *loc = cond_field_str(c, "location");
                     const char *pos = cond_field_str(c, "position");
@@ -831,173 +907,23 @@ AbilityEffect *rb_vm_decode_effect_body(Rdr *r) {
                         snprintf(marker, sizeof(marker), "true:%s",
                                  cond_variant_name(c->variant));
                     rb_effect_set_extra(e, key, marker);
-                    /* Retain the decoded tree itself; the marker above is a
-                       convenience, not the gate. Guard the (theoretically
-                       impossible) duplicate key so nothing leaks. */
                     if (e->activation_condition) rb_free_condition(e->activation_condition);
                     e->activation_condition = c;
                 }
             } else { rb_vm_skip_value(r, tag); }
             continue;
-        }
-        /* Nested-object filter fields the generated decoder reads with a
-         * dedicated BcReader method. The tag test is against `tag` -- the tag
-         * of THIS value -- and both TAG_OBJECT and TAG_OBJECT_VARIANT are
-         * accepted, because those are the two the compiler can emit for a
-         * dict with no `action` key (see read_named_object). Requiring
-         * RB_TAG_OBJVAR made all three branches unreachable; 47 effect
-         * objects carry dynamic_count and 11 carry quoted_text. */
-        if (key && !strcmp(key, "dynamic_count")) {
+        /* Nested-object filter fields read with a dedicated BcReader method:
+           TAG_OBJECT and TAG_OBJECT_VARIANT are the two compiler shapes for a
+           dict with no `action` key (see read_named_object). */
+        case RB_EF_DYNAMIC_COUNT:
             if (!effect_decode_dynamic_count(e, r, tag)) goto fail;
-            
             continue;
-        }
-        if (key && !strcmp(key, "quoted_text")) {
+        case RB_EF_QUOTED_TEXT:
             if (!effect_decode_quoted_text(e, r, tag)) goto fail;
-            
             continue;
-        }
-        if (key && !strcmp(key, "placement_order")) {
+        case RB_EF_PLACEMENT_ORDER:
             if (!effect_decode_placement_order(e, r, tag)) goto fail;
-            
             continue;
-        }
-        /* Boolean wire fields. The wire encodes all six as BOOL
-           (engine/src/ability/effect_decoder_gen.rs:55-59,63,73 read_bool_value:
-           TAG_NULL -> None, TAG_TRUE -> Some(true), TAG_FALSE -> Some(false)).
-           Previously this branch only ever *set* a struct flag and called
-           rb_vm_skip_value(), so the key/value pair was thrown away: `non_stackable` was
-           lost outright (core/card.c:626 rb_effect_non_stackable_any reads the extra
-           and therefore always returned "no"), `optional` was lost outright
-           (core/modifiers.c:463 cost_extra_flag(e,"optional") was always 0), and
-           `max`/`conditional`/`conditional_negation`/`is_further` were lost whenever
-           the value was false. The pair is now retained as an extra as well as
-           driving the struct flag, so both the struct-field readers and the
-           extras-table readers see the same truth. */
-        if (key && (!strcmp(key, "optional") || !strcmp(key, "non_stackable") ||
-                    !strcmp(key, "conditional") || !strcmp(key, "conditional_negation") ||
-                    !strcmp(key, "is_further") || !strcmp(key, "max") ||
-                    /* effect_decoder_gen.rs:89 -- the per-unit activation
-                       history marker on a gain_resource effect
-                       (PL!-pb2-010-P＋). Without the pair retained, the
-                       per-unit tally cannot tell the history arm apart from a
-                       plain stage count (per_unit.rs:468-493). */
-                    !strcmp(key, "activated_this_turn"))) {
-            const char *sv = NULL;
-            char nbuf[24];
-            int b = 0;
-            if (tag == RB_TAG_TRUE) { b = 1; sv = "true"; }
-            else if (tag == RB_TAG_FALSE) { b = 0; sv = "false"; }
-            else if (tag == RB_TAG_I64) {
-                int64_t v;
-                if (!rb_vm_rd_int(r, &v)) goto fail;
-                b = (v != 0);
-                snprintf(nbuf, sizeof(nbuf), "%lld", (long long)v);
-                sv = nbuf;
-            } else { rb_vm_skip_value(r, tag);  continue; }
-            if (!strcmp(key, "optional") && b) e->is_optional = 1;
-            if (!strcmp(key, "conditional") && b) e->conditional_flag = 1;
-            if (!strcmp(key, "conditional_negation") && b) e->conditional_negation = 1;
-            if (!strcmp(key, "is_further") && b) e->is_further = 1;
-            rb_effect_set_extra(e, key, sv);
-            
-            continue;
-        }
-        /* compound sub-conditions (mirror AbilityEffect::compound.result_condition /
-            alternative_condition — Conditions decoded into dedicated fields so the
-            generic pre-order walk in rb_execute_effect_ex never double-evaluates them). */
-        if (key && (strcmp(key, "result_condition") == 0 ||
-                    strcmp(key, "alternative_condition") == 0)) {
-            if (tag == RB_TAG_OBJVAR) {
-                Condition *c = rb_vm_read_condition(r);
-                if (strcmp(key, "result_condition") == 0) e->result_condition = c;
-                else e->alternative_condition = c;
-                
-            } else { rb_vm_skip_value(r, tag);  }
-            continue;
-        }
-        /* nested effect(s) */
-        if (key && (!strcmp(key, "actions") || !strcmp(key, "effect_steps") ||
-                    !strcmp(key, "costs"))) {
-            if (tag == RB_TAG_ARRAY) {
-                uint32_t n; if (rb_vm_rd_len(r, &n)) {
-                    for (uint32_t j = 0; j < n; j++) {
-                        uint8_t st; if (!rb_vm_rd_u8(r, &st)) goto fail;
-                        if (st == RB_TAG_OBJVAR) {
-                            AbilityEffect *c = rb_vm_decode_effect_body(r);
-                            if (!c || !effect_add_child(e, c)) goto fail;
-                        } else rb_vm_skip_value(r, st);
-                    }
-                    
-                }
-            } else { rb_vm_skip_value(r, tag);  }
-            continue;
-        }
-        /* `options` are the alternatives a choice effect offers; which one is
-           taken is decided at resolution, per rules 1.09 §9.6.3 (text that
-           says ～選び / ～選ぶ). */
-        if (key && strcmp(key, "options") == 0) {
-            if (tag == RB_TAG_ARRAY) {
-                uint32_t n; if (rb_vm_rd_len(r, &n)) {
-                    for (uint32_t j = 0; j < n && e->n_options < RB_MAX_CHILD; j++) {
-                        uint8_t st; if (!rb_vm_rd_u8(r, &st)) break;
-                        if (st == RB_TAG_OBJVAR) {
-                            AbilityEffect *c = rb_vm_decode_effect_body(r);
-                            if (c) e->options[e->n_options++] = c;
-                        } else rb_vm_skip_value(r, st);
-                    }
-                    
-                }
-            } else { rb_vm_skip_value(r, tag);  }
-            continue;
-        }
-        if (key && (strcmp(key, "look_action") == 0 || strcmp(key, "select_action") == 0)) {
-            if (tag == RB_TAG_OBJVAR) {
-                AbilityEffect *c = rb_vm_decode_effect_body(r);
-                if (c) {
-                    if (!strcmp(key, "look_action")) {
-                        rb_effect_free(e->look_action);
-                        e->look_action = c;
-                    } else {
-                        rb_effect_free(e->select_action);
-                        e->select_action = c;
-                    }
-                }
-                
-            } else { rb_vm_skip_value(r, tag);  }
-            continue;
-        }
-        /* compound sub-effects (mirror AbilityEffect::compound primary/alternative/
-            followup/optional/conditional). Decoded into dedicated fields (NOT child[])
-            so branch ordering is unambiguous and the pre-order walk in rb_execute_effect_ex
-            does not double-execute them. */
-        if (key && (!strcmp(key, "primary_effect") ||
-                    !strcmp(key, "alternative_effect") ||
-                    !strcmp(key, "followup_action") ||
-                    !strcmp(key, "optional_action") ||
-                    !strcmp(key, "conditional_action") ||
-                    !strcmp(key, "resource_on_select") ||
-                    !strcmp(key, "opponent_action"))) {
-            if (tag == RB_TAG_OBJVAR) {
-                AbilityEffect *c = rb_vm_decode_effect_body(r);
-                if (c) {
-                    if (!strcmp(key, "primary_effect")) { rb_effect_free(e->primary_effect); e->primary_effect = c; }
-                    else if (!strcmp(key, "alternative_effect")) { rb_effect_free(e->alternative_effect); e->alternative_effect = c; }
-                    else if (!strcmp(key, "followup_action")) { rb_effect_free(e->followup_action); e->followup_action = c; }
-                    else if (!strcmp(key, "optional_action")) { rb_effect_free(e->optional_action); e->optional_action = c; }
-                    else if (!strcmp(key, "conditional_action")) { rb_effect_free(e->conditional_action); e->conditional_action = c; }
-                    else if (!strcmp(key, "resource_on_select")) { rb_effect_free(e->resource_on_select); e->resource_on_select = c; }
-                    else { rb_effect_free(e->opponent_action); e->opponent_action = c; }
-                }
-                
-            } else { rb_vm_skip_value(r, tag);  }
-            continue;
-        }
-        if (key && strcmp(key, "gained_effect") == 0) {
-            e->gained_effect = decode_effect_value(r, tag);
-            
-            continue;
-        }
         /* compound scalar fields mirrored from AbilityEffect::compound / root. These
            are also retained as extras (below) for callers that read them as strings.
 
@@ -1018,7 +944,116 @@ AbilityEffect *rb_vm_decode_effect_body(Rdr *r) {
            Both are the effect losing its repeat limit at DECODE time, which is the
            defect class this decoder exists to prevent. `repeat_limit` is retained
            under BOTH names so either accessor resolves it. */
-        if (key && (!strcmp(key, "repeat_limit") || !strcmp(key, "max_repeats"))) {
+        /* Boolean wire fields (effect_decoder_gen.rs:55-59,63,73 read_bool_value:
+           TAG_NULL -> None, TRUE/FALSE -> Some(bool)). Retain the pair as an
+           extra as well as driving the struct flag so both readers agree. */
+        case RB_EF_OPTIONAL: case RB_EF_NON_STACKABLE: case RB_EF_CONDITIONAL:
+        case RB_EF_CONDITIONAL_NEGATION: case RB_EF_IS_FURTHER: case RB_EF_MAX:
+        case RB_EF_ACTIVATED_THIS_TURN: {
+            const char *sv = NULL;
+            char nbuf[24];
+            int b = 0;
+            if (tag == RB_TAG_TRUE) { b = 1; sv = "true"; }
+            else if (tag == RB_TAG_FALSE) { b = 0; sv = "false"; }
+            else if (tag == RB_TAG_I64) {
+                int64_t v;
+                if (!rb_vm_rd_int(r, &v)) goto fail;
+                b = (v != 0);
+                snprintf(nbuf, sizeof(nbuf), "%lld", (long long)v);
+                sv = nbuf;
+            } else { rb_vm_skip_value(r, tag); continue; }
+            if (ef == RB_EF_OPTIONAL && b) e->is_optional = 1;
+            if (ef == RB_EF_CONDITIONAL && b) e->conditional_flag = 1;
+            if (ef == RB_EF_CONDITIONAL_NEGATION && b) e->conditional_negation = 1;
+            if (ef == RB_EF_IS_FURTHER && b) e->is_further = 1;
+            rb_effect_set_extra(e, key, sv);
+            continue;
+        }
+        /* compound sub-conditions: dedicated fields so the generic pre-order
+           walk in rb_execute_effect_ex never double-evaluates them. */
+        case RB_EF_RESULT_CONDITION: case RB_EF_ALTERNATIVE_CONDITION:
+            if (tag == RB_TAG_OBJVAR) {
+                Condition *c = rb_vm_read_condition(r);
+                if (ef == RB_EF_RESULT_CONDITION) e->result_condition = c;
+                else e->alternative_condition = c;
+            } else { rb_vm_skip_value(r, tag); }
+            continue;
+        case RB_EF_ACTIONS: case RB_EF_EFFECT_STEPS: case RB_EF_COSTS:
+            if (tag == RB_TAG_ARRAY) {
+                uint32_t n; if (rb_vm_rd_len(r, &n)) {
+                    for (uint32_t j = 0; j < n; j++) {
+                        uint8_t st; if (!rb_vm_rd_u8(r, &st)) goto fail;
+                        if (st == RB_TAG_OBJVAR) {
+                            AbilityEffect *c = rb_vm_decode_effect_body(r);
+                            if (!c || !effect_add_child(e, c)) goto fail;
+                        } else rb_vm_skip_value(r, st);
+                    }
+                }
+            } else { rb_vm_skip_value(r, tag); }
+            continue;
+        /* `options` are the alternatives a choice effect offers (rules 1.09
+           §9.6.3); which one is taken is decided at resolution. */
+        case RB_EF_OPTIONS:
+            if (tag == RB_TAG_ARRAY) {
+                uint32_t n; if (rb_vm_rd_len(r, &n)) {
+                    for (uint32_t j = 0; j < n && e->n_options < RB_MAX_CHILD; j++) {
+                        uint8_t st; if (!rb_vm_rd_u8(r, &st)) break;
+                        if (st == RB_TAG_OBJVAR) {
+                            AbilityEffect *c = rb_vm_decode_effect_body(r);
+                            if (c) e->options[e->n_options++] = c;
+                        } else rb_vm_skip_value(r, st);
+                    }
+                }
+            } else { rb_vm_skip_value(r, tag); }
+            continue;
+        case RB_EF_LOOK_ACTION: case RB_EF_SELECT_ACTION: {
+            if (tag == RB_TAG_OBJVAR) {
+                AbilityEffect *c = rb_vm_decode_effect_body(r);
+                if (c) {
+                    if (ef == RB_EF_LOOK_ACTION) {
+                        rb_effect_free(e->look_action); e->look_action = c;
+                    } else {
+                        rb_effect_free(e->select_action); e->select_action = c;
+                    }
+                }
+            } else { rb_vm_skip_value(r, tag); }
+            continue;
+        }
+        /* compound sub-effects decoded into dedicated fields (NOT child[])
+           so branch ordering is unambiguous and the pre-order walk does not
+           double-execute them. One offsetof slot per wire name. */
+        case RB_EF_PRIMARY_EFFECT: case RB_EF_ALTERNATIVE_EFFECT:
+        case RB_EF_FOLLOWUP_ACTION: case RB_EF_OPTIONAL_ACTION:
+        case RB_EF_CONDITIONAL_ACTION: case RB_EF_RESOURCE_ON_SELECT:
+        case RB_EF_OPPONENT_ACTION: {
+            static const struct { uint8_t ef; uint16_t off; } slots[] = {
+                { RB_EF_PRIMARY_EFFECT,     (uint16_t)offsetof(AbilityEffect, primary_effect) },
+                { RB_EF_ALTERNATIVE_EFFECT, (uint16_t)offsetof(AbilityEffect, alternative_effect) },
+                { RB_EF_FOLLOWUP_ACTION,    (uint16_t)offsetof(AbilityEffect, followup_action) },
+                { RB_EF_OPTIONAL_ACTION,    (uint16_t)offsetof(AbilityEffect, optional_action) },
+                { RB_EF_CONDITIONAL_ACTION, (uint16_t)offsetof(AbilityEffect, conditional_action) },
+                { RB_EF_RESOURCE_ON_SELECT, (uint16_t)offsetof(AbilityEffect, resource_on_select) },
+                { RB_EF_OPPONENT_ACTION,    (uint16_t)offsetof(AbilityEffect, opponent_action) },
+            };
+            if (tag == RB_TAG_OBJVAR) {
+                AbilityEffect *c = rb_vm_decode_effect_body(r);
+                if (c) {
+                    AbilityEffect **slot = NULL;
+                    for (size_t k = 0; k < sizeof(slots) / sizeof(slots[0]); k++)
+                        if (slots[k].ef == ef) { slot = (AbilityEffect **)((char *)e + slots[k].off); break; }
+                    if (slot) { rb_effect_free(*slot); *slot = c; }
+                    else rb_effect_free(c);
+                }
+            } else { rb_vm_skip_value(r, tag); }
+            continue;
+        }
+        case RB_EF_GAINED_EFFECT:
+            e->gained_effect = decode_effect_value(r, tag);
+            continue;
+        /* `max_repeats` is the wire ALIAS for `repeat_limit` (0 occurrences of
+           the latter in the corpus). Retain under BOTH names so either accessor
+           resolves it. */
+        case RB_EF_REPEAT_LIMIT: case RB_EF_MAX_REPEATS: {
             char buf[24];
             if (tag == RB_TAG_I64) {
                 int64_t v;
@@ -1026,56 +1061,19 @@ AbilityEffect *rb_vm_decode_effect_body(Rdr *r) {
                 e->repeat_limit = (int)v;
                 snprintf(buf, sizeof(buf), "%lld", (long long)v);
             } else {
-                /* Rust's read_u8_value maps TAG_NULL and every non-I64 tag to
-                   None, so the struct field must stay untouched. */
+                /* Rust's read_u8_value maps TAG_NULL and non-I64 to None. */
                 if (!rb_vm_skip_value(r, tag)) goto fail;
-                
                 buf[0] = '\0';
             }
-            /* Retain under BOTH names. A wire object never carries the same key
-               twice, so `key` is one of the two; mirroring the value onto the
-               other guarantees rb_effect_repeat_limit_any -- which reads the
-               struct field first and only then the extra "repeat_limit" -- sees
-               the limit whichever name the card used. */
             if (buf[0]) {
                 if (!rbe_repeat_limit_set(e, buf)) goto fail;
-                if (strcmp(key, "repeat_limit") &&
-                    !rb_effect_set_extra(e, key, buf)) goto fail;
-                
+                if (ef != RB_EF_REPEAT_LIMIT && !rb_effect_set_extra(e, key, buf)) goto fail;
             }
             continue;
         }
-        /* `energy` is the wire ALIAS for `energy_count`:
-           effect_decoder_gen.rs:240 `"energy" => { ek.energy_count =
-           bc.read_u8_value(); Some(true) }` -- the SAME `ek` slot as the
-           `"energy_count"` arm at :176. Rust has no second name for it: both
-           spellings land on the single `energy_count: Option<u8>` field of
-           AbilityEffect (ability/types.rs:315, carried into the struct literal
-           at :536).
-
-           Measured on cards/abilities.json (MD5 f459f727c852784095d33cb980034211,
-           working tree): `"energy"` occurs 85 times as a key and `"energy_count"`
-           only 12, i.e. the ALIAS is the dominant spelling by 7x. Every value is
-           in 1..=6, so no card is lost to the u8 gate. The same shape as the
-           `max_repeats` arm above: before this branch `energy` fell through to
-           the scalar tail below and was retained under its own raw key only, so
-           every reader that asks for the canonical `energy_count` came back None
-           -- describe.c:1320 (place_energy_under_member) and :1537 (the pay_energy
-           COST) both go through d_u8_extra(e, "energy_count") with no alias
-           fallback, and misc.c:777 extra_int(e, "energy_count", -1) likewise.
-           That is why 「{{icon_energy.png|E}}を2枚 paying 2 energy」 still described
-           and executed as a single energy: the amount was dropped at DECODE time.
-           cost.c / core/card.c / game_setup.c already consult both spellings via
-           rb_cost_energy_count_any, and compound.c's Q92 path calls exactly that,
-           so those stay correct either way -- this change is what makes the
-           canonical name readable for everyone.
-
-           read_u8_value (vm.rs:457-468 -> read_u32_value) maps TAG_NULL to None
-           and every non-I64 tag to None as well, and for I64 only accepts
-           `u8::try_from(int).ok()` -- 0..=255. A negative or >255 integer is
-           therefore None in Rust and is retained under NEITHER name here, so the
-           C never invents a value Rust dropped. */
-        if (key && (!strcmp(key, "energy") || !strcmp(key, "energy_count"))) {
+        /* `energy` is the wire ALIAS for `energy_count`; both spellings land
+           on the single u8 energy_count slot in Rust. u8 gate 0..=255. */
+        case RB_EF_ENERGY: case RB_EF_ENERGY_COUNT: {
             char buf[24];
             buf[0] = '\0';
             if (tag == RB_TAG_I64) {
@@ -1083,128 +1081,72 @@ AbilityEffect *rb_vm_decode_effect_body(Rdr *r) {
                 if (!rb_vm_rd_int(r, &v)) goto fail;
                 if (v >= 0 && v <= 255) snprintf(buf, sizeof(buf), "%lld", (long long)v);
             } else {
-                /* Not TAG_I64: read_u8_value returns None without touching the
-                   field. The value still has to be consumed to keep the reader
-                   in sync, exactly as the max_repeats arm above does. */
                 if (!rb_vm_skip_value(r, tag)) goto fail;
             }
             if (buf[0]) {
-                /* Canonical name first: it is what every reader asks for. */
                 int ok = rbe_energy_count_set(e, buf);
-                /* Mirror onto the wire spelling when it is a different name. The
-                   mirror is best-effort: if the key has no typed descriptor in
-                   rb_effect_extras.h, rb_effect_set_extra returns 0 and MUST NOT
-                   fail the whole ability here — Rust stores this value in a
-                   struct field — so a miss degrades to the canonical field. */
-                if (ok && strcmp(key, "energy_count")) rb_effect_set_extra(e, key, buf);
+                /* Best-effort mirror: a wire spelling with no typed descriptor
+                   degrades to the canonical field, matching Rust's struct. */
+                if (ok && ef != RB_EF_ENERGY_COUNT) rb_effect_set_extra(e, key, buf);
             }
             continue;
         }
-        if (key && !strcmp(key, "per_unit_count") && tag == RB_TAG_I64) {
-            int64_t v; if (rb_vm_rd_int(r, &v)) { e->per_unit_count = (int)v;  }
-            continue;
-        }
-        if (key && !strcmp(key, "cost_reduction_per_group") && tag == RB_TAG_I64) {
-            int64_t v; if (rb_vm_rd_int(r, &v)) { e->cost_reduction_per_group = (int)v;  }
-            continue;
-        }
-        if (key && !strcmp(key, "id") && tag == RB_TAG_STR) {
-            uint32_t idx; if (rb_vm_rd_idx(r, &idx)) { const char *s = rb_get_string(idx); if (s) { strncpy(e->id_field, s, 31); e->id_field[31]=0;  } }
-            continue;
-        }
-        /* `card_type` is a TYPED field, not a raw string, and this is the only
-         * writer of AbilityEffect::card_type_field in the tree.
-         *
-         * Rust: effect_decoder_gen.rs:81 `"card_type" => { ek.card_type =
-         * bc.read_card_type_value(); Some(true) }`, and read_card_type_value
-         * (vm.rs:479-489) is `CardType::from_card_str(get_string(idx)?)`.
-         * CardType::from_card_str (core/card.rs) has EXACTLY three arms and its
-         * miss arm is `_ => None`, so `AbilityEffect::card_type` is
-         * `Option<CardType>` -- the raw spelling cannot survive the decode in
-         * Rust, by construction.
-         *
-         * Measured over the corpus (985 abilities, 2230 decoded effects, via
-         * rb_decode_card_ability + the real decoder): 817 effects spell
-         * `card_type` inside the vocabulary (member_card 442, live_card 121,
-         * energy_card 86) and **168 spell it OUTSIDE it** -- `card` 167 and
-         * `member` 1 -- spread over **149 of the 985 abilities**
-         * (actions: move_cards 146, gain_resource 21, modify_cost 1).
-         * Storing the raw string made the C disagree with Rust at five
-         * independent consumers, because every one of them tests the field for
-         * mere NON-EMPTINESS rather than for a vocabulary:
-         *   core/card.c:959  card_filter_from_effect copies it into
-         *     RbCardFilter.card_type, which core/card.c:1107 counts in
-         *     `has_filter` -> an all-else-empty effect becomes "filtered",
-         *     and util.c:1547 then rejects EVERY card (`card_type == "card"`
-         *     matches none) -> empty candidate set, silent no-op.
-         *   ability/choice/choice_emit.c puts it straight into RbChoice.card_type;
-         *     Rust can only ever place one of the three names there
-         *     (`card_type_any().map(CardType::as_card_str)`).
-         *   ability/compound.c:467-469 has a `!strcmp(ct,"member")` arm that
-         *     exists precisely because this field held the raw spelling; Rust
-         *     sees None there and keeps self_target inheritable.
-         *   ability/dynamic_count.c:654-655 passes it to dc_per_unit_units.
-         *   ability/describe.c:357-367 re-derives it correctly through
-         *     rb_effect_card_type_from_str, i.e. it was the only one of the
-         *     five that did NOT inherit the bug -- which is what made the
-         *     other four look covered.
-         *
-         * On a miss BOTH the struct field and the `card_type` extra stay unset.
-         * The extra matters: core/card.c:959 and dynamic_count.c:655 both read
-         * `card_type_field[0] ? field : fx_extra(e, "card_type")`, so leaving
-         * the raw spelling in the extras table would re-introduce exactly the
-         * divergence the empty field removes. (Measured: today the extras
-         * table never holds a `card_type` at all -- 0 of 2230 effects -- because
-         * this branch `continue`s before the scalar tail, so that fallback is
-         * already dead and stays dead.) Rust drops the string too, so nothing
-         * that Rust can observe is lost. */
-        /* member_card / live_card / energy_card are exactly the three card
-           types of rules 1.09 §2.2.2 (カードタイプ), so any other spelling is
-           Rust's `_ => None` and sets neither the struct field nor the extra. */
-        if (key && !strcmp(key, "card_type") && tag == RB_TAG_STR) {
-            uint32_t idx;
-            if (!rb_vm_rd_idx(r, &idx)) goto fail;
-            const char *s = rb_get_string(idx);
-            if (rb_effect_card_type_from_str(s) != RB_ECT_OTHER) {
-                strncpy(e->card_type_field, s, 23);
-                e->card_type_field[23] = 0;
-                
-            } else {
-                e->card_type_field[0] = 0;   /* Rust's `_ => None` */
-                
+        case RB_EF_PER_UNIT_COUNT:
+            if (tag == RB_TAG_I64) {
+                int64_t v; if (rb_vm_rd_int(r, &v)) { e->per_unit_count = (int)v; }
+                continue;
             }
-            continue;
-        }
-        if (key && !strcmp(key, "self_target") && tag == RB_TAG_STR) {
-            uint32_t idx;
-            if (!rb_vm_rd_idx(r, &idx)) goto fail;
-            const char *s = rb_get_string(idx);
-            if (s) { strncpy(e->self_target_field, s, 7); e->self_target_field[7]=0; }
-            
-            continue;
-        }
-        if (key && !strcmp(key, "self_target") &&
-            (tag == RB_TAG_TRUE || tag == RB_TAG_FALSE)) {
-            /* effect_decoder_gen.rs:79 reads self_target with read_bool_value(), so
-               the wire carries TRUE/FALSE, not a string. The struct field used to be
-               filled only for TAG_STR and was therefore dead for all card data. */
-            const char *sv = tag == RB_TAG_TRUE ? "true" : "false";
-            strncpy(e->self_target_field, sv, 7); e->self_target_field[7] = 0;
-            rb_effect_set_extra(e, key, sv);
-            
-            continue;
-        }
-        /* `per_unit` is BOOL (effect_decoder_gen.rs:89 read_bool_value) and `distinct`
-           is BOOL-or-STR (vm.rs:1051 read_distinct_value: NULL -> None,
-           FALSE -> DistinctType::CardName, TRUE -> DistinctType::True,
-           STR -> "card_name" | "true" | "distinct" enable the filter).
-           The old code required RB_TAG_I64, so AbilityEffect.per_unit and
-           AbilityEffect.distinct_flag were 0 for every effect in the corpus. The raw
-           value is still retained as an extra so the extras-table readers
-           (cost.c:cr_per_unit, compound.c:eff_distinct_any, dynamic_count.c,
-           resolver.c, core/modifiers.c) keep seeing it unchanged. */
-        if (key && (!strcmp(key, "per_unit") || !strcmp(key, "distinct"))) {
-            int is_per_unit = !strcmp(key, "per_unit");
+            break;   /* non-I64 falls through to scalar extras */
+        case RB_EF_COST_REDUCTION_PER_GROUP:
+            if (tag == RB_TAG_I64) {
+                int64_t v; if (rb_vm_rd_int(r, &v)) { e->cost_reduction_per_group = (int)v; }
+                continue;
+            }
+            break;
+        case RB_EF_ID:
+            if (tag == RB_TAG_STR) {
+                uint32_t idx;
+                if (rb_vm_rd_idx(r, &idx)) { const char *s = rb_get_string(idx); if (s) { strncpy(e->id_field, s, 31); e->id_field[31]=0; } }
+                continue;
+            }
+            break;
+        /* card_type is a TYPED field: CardType::from_card_str has exactly
+           member_card / live_card / energy_card and miss -> None in Rust, so
+           any other spelling sets neither the struct field nor the extra. */
+        case RB_EF_CARD_TYPE:
+            if (tag == RB_TAG_STR) {
+                uint32_t idx;
+                if (!rb_vm_rd_idx(r, &idx)) goto fail;
+                const char *s = rb_get_string(idx);
+                if (rb_effect_card_type_from_str(s) != RB_ECT_OTHER) {
+                    strncpy(e->card_type_field, s, 23);
+                    e->card_type_field[23] = 0;
+                } else {
+                    e->card_type_field[0] = 0;   /* Rust's `_ => None` */
+                }
+                continue;
+            }
+            break;
+        case RB_EF_SELF_TARGET:
+            if (tag == RB_TAG_STR) {
+                uint32_t idx;
+                if (!rb_vm_rd_idx(r, &idx)) goto fail;
+                const char *s = rb_get_string(idx);
+                if (s) { strncpy(e->self_target_field, s, 7); e->self_target_field[7]=0; }
+                continue;
+            }
+            if (tag == RB_TAG_TRUE || tag == RB_TAG_FALSE) {
+                /* effect_decoder_gen.rs:79 reads self_target as BOOL. */
+                const char *sv = tag == RB_TAG_TRUE ? "true" : "false";
+                strncpy(e->self_target_field, sv, 7); e->self_target_field[7] = 0;
+                rb_effect_set_extra(e, key, sv);
+                continue;
+            }
+            break;
+        /* per_unit is BOOL; distinct is BOOL-or-STR (DistinctType). The raw
+           value stays as an extra for the extras-table readers. */
+        case RB_EF_PER_UNIT: case RB_EF_DISTINCT: {
+            int is_per_unit = (ef == RB_EF_PER_UNIT);
             const char *sv = NULL;
             char nbuf[24];
             int flag = 0, have = 1;
@@ -1224,19 +1166,20 @@ AbilityEffect *rb_vm_decode_effect_body(Rdr *r) {
                 sv = s ? s : "";
                 flag = (!strcmp(sv, "card_name") || !strcmp(sv, "true") ||
                         !strcmp(sv, "distinct"));
-            } else { rb_vm_skip_value(r, tag);  continue; }
+            } else { rb_vm_skip_value(r, tag); continue; }
             if (have) { if (is_per_unit) e->per_unit = flag; else e->distinct_flag = flag; }
             if (sv) rb_effect_set_extra(e, key, sv);
-            
             continue;
+        }
+        case RB_EF_POSITION:
+            if (tag == RB_TAG_OBJECT || tag == RB_TAG_OBJVAR) {
+                if (!effect_decode_position_object(e, r, tag)) goto fail;
+                continue;
+            }
+            break;   /* scalar position values fall through to extras */
+        default: break;
         }
         /* scalar extras (stringify) — also handle heart_colors array */
-        if (key && !strcmp(key, "position") &&
-            (tag == RB_TAG_OBJECT || tag == RB_TAG_OBJVAR)) {
-            if (!effect_decode_position_object(e, r, tag)) goto fail;
-            
-            continue;
-        }
         if (tag == RB_TAG_STR) {
             uint32_t idx; if (rb_vm_rd_idx(r, &idx)) { rb_effect_set_extra(e, key, rb_get_string(idx)); }
         } else if (tag == RB_TAG_I64) {
@@ -1253,7 +1196,7 @@ AbilityEffect *rb_vm_decode_effect_body(Rdr *r) {
                The mirror below stores a single-colour list under the singular
                key as well, because some readers ask for `heart_color`. */
             int ok = rb_effect_set_extra(e, key, value);
-            if (ok && key && !strcmp(key, "heart_colors") && !strchr(value, ',')) {
+            if (ok && ef == RB_EF_HEART_COLORS && !strchr(value, ',')) {
                 ok = rbe_heart_color_set(e, value);
             }
             free(value);

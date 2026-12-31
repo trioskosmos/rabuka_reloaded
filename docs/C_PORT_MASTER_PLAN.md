@@ -33,9 +33,9 @@
   piecemeal Flat ISA lowering, restoring deleted code.
 
 <!-- AUTO-GENERATED BEGIN: master-baseline -->
-## 2. Current measured state (report_r8a, `traces_p0_watch`)
+## 2. Current measured state (report_r8b, `traces_p0_watch`)
 
-Measured from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_r8a` (5,748 traces replayed).
+Measured from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_r8b` (5,748 traces replayed).
 
 | Gate | Result |
 |---|---|
@@ -105,7 +105,7 @@ under each P-section below):
 | R5 | Consolidate ungated `fprintf(stderr, ...)` behind the cached debug facility (keep fatal/startup prints) | P1 | **Done** (audit only): all 333 `fprintf(stderr, ...)` sites are either gated (`rb_debug_enabled` / `rb_ability_debug_enabled` / `rb_trace_card_id` / `RB_DEBUG_LOG`) or fatal/startup/overflow/ALLOC_FAIL/test-harness diagnostics that the scope explicitly keeps; no ungated tracing prints remain |
 | R6 | Kill remaining answer string round-trips / route flags where a typed `ChoiceResult` payload replaces `strcmp` dispatch; delete duplicate prompt accessors/stale comments | P0 | **Done**: replaced `RbQueueEntry.choice_route_raw[64]` + `strncmp("position_change:opponent:")` with typed `RbRawChoiceRoute`; deleted dead `RbChoiceResult.target/position/heart_colors/heart_types` string fields and their unreachable `atoi`/`rb_stage_area_from_str` fallback arms in `choice_emit.c`; updated stale route comments. Verified on `report_r6b` (5,674/74, C gate 60/0, regen-check, both soaks) |
 | R7 | Migrate remaining typed `EffectFilter` payloads + emit a typed per-unit descriptor so C stops re-deriving `per_unit_type`/`location`/`per_unit_heart_colors` strings | P4 | **In progress**: unified the duplicated stringly `per_unit_type` dispatch and reduction arithmetic of the inline activation and processed-entry cost paths into one typed `RbPuCostPlan` (`rb_pu_cost_plan` in `cost_reduction.c`, `strcmp` 1,183→1,178); remaining `EffectFilter`/per-unit descriptor migration open |
-| R8 | Migrate C zones/actions/conditions/choices to typed enums where `strcmp` dispatch remains; strings at presentation boundaries only | P4 | **In progress**: R8a replaced the 90-arm linear `strcmp(key, ...)` chain in `vm_condition_decode.c` with a sorted typed field-descriptor table (`RbCondWireShape` + `offsetof(ConditionLocals)` slots) and six shared wire-shape readers; 80 regular fields now decode through one typed dispatch, 10 exceptional shapes stay bespoke (`strcmp` 93→4, file 1,468→1,066 lines). Verified on `report_r8a` (5,674/74, C gate 60/0, regen-check, both soaks) |
+| R8 | Migrate C zones/actions/conditions/choices to typed enums where `strcmp` dispatch remains; strings at presentation boundaries only | P4 | **In progress**: R8a replaced the 90-arm linear `strcmp(key, ...)` chain in `vm_condition_decode.c` with a sorted typed field-descriptor table (`RbCondWireShape` + `offsetof(ConditionLocals)` slots) and six shared wire-shape readers (80 regular fields via one typed dispatch, 10 exceptional shapes bespoke; `strcmp` 93→4, 1,468→1,066 lines). R8b did the same for `vm.c`'s effect-body decoder: sorted 58-key `RbEffectField` table + binary lookup driving both the filter pre-pass and one typed switch with `offsetof` compound sub-effect slots (`strcmp` 94→27, 1,821→1,764 lines). Verified on `report_r8a`/`report_r8b` (5,674/74, C gate 60/0, regen-check, both soaks) |
 | R9 | Move `energy.rs` under-member→energy / `empty_area` special-case shapes to canonical parser output; decide the legacy trigger position scan | P4 | **Open** |
 | R10 | Retire the corpus-measured fixed-capacity history arrays (`RB_MAX_ZONE 128`, `RB_MAX_RECENTLY_MOVED 64`) for owned growable vectors | P4 | **Done**: retired every fixed-capacity history/zone array embedded on
 `GameState` — `RbBag` owns growable `v/n/cap`, and the four `RB_MAX_ZONE`
@@ -173,7 +173,7 @@ or card level; triage all traces at once and fan out by handler lane with
 `--trace-list` subset replay.
 
 <!-- AUTO-GENERATED BEGIN: master-p3 -->
-Measured on `report_r8a` on corpus `traces_p0_watch`: **74 DIVERGED**, 67 AST-shape blocks, 7 mechanism families.
+Measured on `report_r8b` on corpus `traces_p0_watch`: **74 DIVERGED**, 67 AST-shape blocks, 7 mechanism families.
 
 | Family | Traces | Share | Top classes |
 |---|---:|---:|---|
