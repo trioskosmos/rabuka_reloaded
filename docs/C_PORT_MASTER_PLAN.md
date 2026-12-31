@@ -33,16 +33,16 @@
   piecemeal Flat ISA lowering, restoring deleted code.
 
 <!-- AUTO-GENERATED BEGIN: master-baseline -->
-## 2. Current measured state (report_r10d2, `traces_p0_watch`)
+## 2. Current measured state (report_r8a, `traces_p0_watch`)
 
-Measured from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_r10d2` (5,748 traces replayed); same parity numbers as `report_r10d`.
+Measured from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_r8a` (5,748 traces replayed).
 
 | Gate | Result |
 |---|---|
 | Full trace parity | **5,674 PASS / 74 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes |
 | C host gate (`bash tools/run_all_parallel.sh 4`) | **60 PASSED / 0 RED** |
 | `make regen-check` | **PASSED**, `sizeof(GameState) = 19,320 B` (pinned ceiling 2,097,152) |
-| Soak | `match_soak` **PASS**, `multi_match_soak` **PASS**, 0 crashes |
+| Soak | `match_soak` **32/32 PASS**, `multi_match_soak` **20/20 PASS**, 0 crashes |
 | Rust oracle gate | 6,531 passed / 0 failed |
 
 Trace buckets:
@@ -105,9 +105,9 @@ under each P-section below):
 | R5 | Consolidate ungated `fprintf(stderr, ...)` behind the cached debug facility (keep fatal/startup prints) | P1 | **Done** (audit only): all 333 `fprintf(stderr, ...)` sites are either gated (`rb_debug_enabled` / `rb_ability_debug_enabled` / `rb_trace_card_id` / `RB_DEBUG_LOG`) or fatal/startup/overflow/ALLOC_FAIL/test-harness diagnostics that the scope explicitly keeps; no ungated tracing prints remain |
 | R6 | Kill remaining answer string round-trips / route flags where a typed `ChoiceResult` payload replaces `strcmp` dispatch; delete duplicate prompt accessors/stale comments | P0 | **Done**: replaced `RbQueueEntry.choice_route_raw[64]` + `strncmp("position_change:opponent:")` with typed `RbRawChoiceRoute`; deleted dead `RbChoiceResult.target/position/heart_colors/heart_types` string fields and their unreachable `atoi`/`rb_stage_area_from_str` fallback arms in `choice_emit.c`; updated stale route comments. Verified on `report_r6b` (5,674/74, C gate 60/0, regen-check, both soaks) |
 | R7 | Migrate remaining typed `EffectFilter` payloads + emit a typed per-unit descriptor so C stops re-deriving `per_unit_type`/`location`/`per_unit_heart_colors` strings | P4 | **In progress**: unified the duplicated stringly `per_unit_type` dispatch and reduction arithmetic of the inline activation and processed-entry cost paths into one typed `RbPuCostPlan` (`rb_pu_cost_plan` in `cost_reduction.c`, `strcmp` 1,183→1,178); remaining `EffectFilter`/per-unit descriptor migration open |
-| R8 | Migrate C zones/actions/conditions/choices to typed enums where `strcmp` dispatch remains (1,079 literal `strcmp` sites); strings at presentation boundaries only | P4 | **Open** |
+| R8 | Migrate C zones/actions/conditions/choices to typed enums where `strcmp` dispatch remains; strings at presentation boundaries only | P4 | **In progress**: R8a replaced the 90-arm linear `strcmp(key, ...)` chain in `vm_condition_decode.c` with a sorted typed field-descriptor table (`RbCondWireShape` + `offsetof(ConditionLocals)` slots) and six shared wire-shape readers; 80 regular fields now decode through one typed dispatch, 10 exceptional shapes stay bespoke (`strcmp` 93→4, file 1,468→1,066 lines). Verified on `report_r8a` (5,674/74, C gate 60/0, regen-check, both soaks) |
 | R9 | Move `energy.rs` under-member→energy / `empty_area` special-case shapes to canonical parser output; decide the legacy trigger position scan | P4 | **Open** |
-| R10 | Retire the corpus-measured fixed-capacity history arrays (`RB_MAX_ZONE 128`, `RB_MAX_RECENTLY_MOVED 64`) for owned growable vectors | P4 | **In progress**: retired every fixed history array on `GameState` that used `RB_MAX_RECENTLY_MOVED` — six parallel `recently_state_changed*` → `RbStateChangeVec`, `recently_appeared`/`recently_moved`/`just_completed_moved` → `RbI16Vec`, `turn_area_movements`/`turn_movements` → `RbBatchMovementVec` (`rb_bmv_push/clear/free`); `sizeof(GameState)` 33,280→28,944 B; verified on `report_r10a`–`report_r10d` (5,674/74, C gate 60/0, regen-check, both soaks). **Done**: retired every fixed-capacity history/zone array embedded on
+| R10 | Retire the corpus-measured fixed-capacity history arrays (`RB_MAX_ZONE 128`, `RB_MAX_RECENTLY_MOVED 64`) for owned growable vectors | P4 | **Done**: retired every fixed-capacity history/zone array embedded on
 `GameState` — `RbBag` owns growable `v/n/cap`, and the four `RB_MAX_ZONE`
 ledgers plus the `RB_MAX_REVEALED_CARDS` reveal/provenance parallel arrays
 collapsed into owned `RbI16Vec` and `RbRevealVec` (`RbRevealSnapVec` for
@@ -173,7 +173,7 @@ or card level; triage all traces at once and fan out by handler lane with
 `--trace-list` subset replay.
 
 <!-- AUTO-GENERATED BEGIN: master-p3 -->
-Measured on `report_r10d` on corpus `traces_p0_watch`: **74 DIVERGED**, 67 AST-shape blocks, 7 mechanism families.
+Measured on `report_r8a` on corpus `traces_p0_watch`: **74 DIVERGED**, 67 AST-shape blocks, 7 mechanism families.
 
 | Family | Traces | Share | Top classes |
 |---|---:|---:|---|

@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#include <stddef.h>
 
 /* ── Condition decoder helpers (ported from condition_decoder_gen.rs) ── */
 
@@ -579,470 +580,274 @@ int rb_condition_get_positions_characters(const Condition *c) {
     return 0;
 }
 
-/* ── decode_condition_field: read one field from bytecode into locals ── */
-static int decode_condition_field(Rdr *r, const char *key, ConditionLocals *l) {
-    uint8_t tag;
-    if (!rb_vm_rd_u8(r, &tag)) return 0;
+/* ── decode_condition_field: typed wire-shape dispatch ────────────────────
+   Rust's condition_decoder_gen.rs emits a closed set of ConditionCommon /
+   variant field names. A linear 90-arm strcmp chain used to run on EVERY field
+   of EVERY decoded condition, with 80 near-identical decode bodies copy-pasted.
+   The wire key is resolved once through a sorted descriptor table into a typed
+   (shape, ConditionLocals slot) pair; six shared readers handle the 80 regular
+   fields and only the 10 exceptional shapes stay bespoke.
+   T7: any_location, activated_this_turn, paid_cost_this_turn, text and
+   trigger_event are ConditionCommon fields in Rust (debug_conditions is a
+   default feature); naming them here instead of falling through to the
+   catch-all keeps their payloads from being silently dropped. */
+typedef enum {
+    CDF_OPT_STR,        /* char *s:                 STR -> strdup, NULL -> NULL */
+    CDF_OPT_BOOL,       /* int v; int has_v:        TRUE/FALSE/NULL */
+    CDF_OPT_INT,        /* int v; int has_v:        I64/NULL */
+    CDF_OPT_OP,         /* int op; int has_op:      STR -> rb_parse_operator, NULL */
+    CDF_OPT_STR_ARRAY,  /* char **v; int n_v:       ARRAY of nullable STR, NULL */
+    CDF_OPT_COND,       /* Condition *c:            NULL / OBJVAR */
+    CDF_CUSTOM          /* off = RbCondCustom id */
+} RbCondWireShape;
 
-    if (strcmp(key, "ability_filter") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->ability_filter = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->ability_filter = NULL; }
-        else return 0;
-        return 1;
+typedef enum {
+    CDC_CONDITIONS, CDC_DISTINCT, CDC_EFFECT, CDC_OPTIONS,
+    CDC_POSITIONS_CHARACTERS, CDC_SUB_CHECKS, CDC_TEXT,
+    CDC_TRIGGER_EVENT, CDC_TYPE, CDC_VALUES
+} RbCondCustom;
+
+typedef struct {
+    const char *wire;
+    uint16_t kind;     /* RbCondWireShape */
+    uint16_t off;      /* offsetof(ConditionLocals, ...) or RbCondCustom */
+    uint16_t aux_off;  /* offsetof(..., has_*) / n_*; 0 when unused */
+} RbCondFieldSpec;
+
+#define CFS(K, F, A) { #K, CDF_##K, (uint16_t)offsetof(ConditionLocals, F), (uint16_t)offsetof(ConditionLocals, A) }
+#define CFS1(K, F)   { #K, CDF_##K, (uint16_t)offsetof(ConditionLocals, F), 0 }
+
+/* Sorted by ASCII byte order for binary search (mirrors Rust's generated
+   decoder name table). `make regen-check` does not own this table: Rust's
+   condition field vocabulary is fixed by ConditionCommon + the 22 variants. */
+static const RbCondFieldSpec rb_cond_field_specs[] = {
+    { "ability_filter", CDF_OPT_STR, (uint16_t)offsetof(ConditionLocals, ability_filter), 0 },
+    CFS(OPT_STR_ARRAY, ability_filter_triggers, n_ability_filter_triggers),
+    CFS1(OPT_STR, action_reference),
+    CFS(OPT_BOOL, activated_this_turn, has_activated_this_turn),
+    CFS1(OPT_STR, activation_position),
+    CFS1(OPT_STR, aggregate),
+    CFS(OPT_BOOL, all, has_all),
+    CFS(OPT_BOOL, all_areas, has_all_areas),
+    CFS(OPT_BOOL, all_members, has_all_members),
+    CFS(OPT_BOOL, any_location, has_any_location),
+    CFS(OPT_STR_ARRAY, any_of, n_any_of),
+    CFS(OPT_BOOL, appearance, has_appearance),
+    CFS1(OPT_STR, appearance_source),
+    CFS1(OPT_STR, area_direction),
+    CFS1(OPT_STR, baton_touch_source),
+    CFS(OPT_BOOL, baton_touch_trigger, has_baton_touch_trigger),
+    CFS(OPT_BOOL, blade_greater_than_all, has_blade_greater_than_all),
+    CFS(OPT_INT, blade_limit, has_blade_limit),
+    CFS(OPT_OP, blade_limit_operator, has_blade_limit_operator),
+    CFS(OPT_BOOL, cache, has_cache),
+    CFS(OPT_STR_ARRAY, card_names, n_card_names),
+    CFS1(OPT_STR, card_property),
+    CFS1(OPT_STR, card_type),
+    CFS1(OPT_COND, cause),
+    CFS(OPT_STR_ARRAY, characters, n_characters),
+    CFS(OPT_BOOL, check_self, has_check_self),
+    CFS1(OPT_STR, comparison_source),
+    CFS1(OPT_STR, comparison_target),
+    CFS1(OPT_STR, comparison_type),
+    CFS1(OPT_COND, condition),
+    { "conditions", CDF_CUSTOM, (uint16_t)CDC_CONDITIONS, 0 },
+    CFS(OPT_INT, cost_limit, has_cost_limit),
+    CFS(OPT_OP, cost_limit_operator, has_cost_limit_operator),
+    CFS1(OPT_STR, cost_reference_character),
+    CFS(OPT_OP, cost_reference_operator, has_cost_reference_operator),
+    CFS(OPT_INT, cost_total, has_cost_total),
+    CFS(OPT_OP, cost_total_operator, has_cost_total_operator),
+    CFS(OPT_INT, count, has_count),
+    CFS(OPT_BOOL, delta, has_delta),
+    CFS1(OPT_STR, destination),
+    { "distinct", CDF_CUSTOM, (uint16_t)CDC_DISTINCT, 0 },
+    { "effect", CDF_CUSTOM, (uint16_t)CDC_EFFECT, 0 },
+    CFS(OPT_BOOL, energy_placed, has_energy_placed),
+    CFS1(OPT_STR, energy_state),
+    CFS(OPT_STR_ARRAY, exclude_characters, n_exclude_characters),
+    CFS(OPT_STR_ARRAY, exclude_group_names, n_exclude_group_names),
+    CFS(OPT_BOOL, exclude_self, has_exclude_self),
+    CFS1(OPT_STR, from_state),
+    CFS(OPT_STR_ARRAY, group_names, n_group_names),
+    CFS1(OPT_STR, group_reference),
+    CFS(OPT_STR_ARRAY, heart_colors, n_heart_colors),
+    CFS1(OPT_STR, heart_source),
+    CFS1(OPT_STR, heart_type),
+    CFS1(OPT_STR, location),
+    CFS(OPT_STR_ARRAY, locations, n_locations),
+    CFS(OPT_INT, min_baton_touch_count, has_min_baton_touch_count),
+    CFS1(OPT_STR, movement),
+    CFS(OPT_BOOL, negation, has_negation),
+    CFS(OPT_BOOL, no_excess_heart, has_no_excess_heart),
+    { "operator", CDF_OPT_STR, (uint16_t)offsetof(ConditionLocals, cond_operator), 0 },
+    { "options", CDF_CUSTOM, (uint16_t)CDC_OPTIONS, 0 },
+    CFS(OPT_BOOL, original_value, has_original_value),
+    CFS(OPT_BOOL, paid_cost_this_turn, has_paid_cost_this_turn),
+    CFS1(OPT_STR, phase),
+    CFS1(OPT_STR, phase_target),
+    CFS1(OPT_STR, position),
+    CFS1(OPT_STR, position_compare),
+    { "positions_characters", CDF_CUSTOM, (uint16_t)CDC_POSITIONS_CHARACTERS, 0 },
+    CFS1(OPT_STR, reference_card),
+    CFS(OPT_BOOL, require_position_cards, has_require_position_cards),
+    CFS1(OPT_STR, resource_type),
+    CFS(OPT_BOOL, same_name, has_same_name),
+    CFS1(OPT_STR, scope),
+    CFS(OPT_BOOL, self_effect_only, has_self_effect_only),
+    CFS(OPT_BOOL, self_target, has_self_target),
+    /* shuffle (condition_decoder_gen.rs:197, read_bool_value) is a
+       ConditionCommon field (card.rs `pub shuffle: Option<bool>`) carrying the
+       location_condition "shuffle all waitroom members under deck" flag. */
+    CFS(OPT_BOOL, shuffle, has_shuffle),
+    CFS1(OPT_STR, source),
+    CFS1(OPT_STR, state),
+    { "sub_checks", CDF_CUSTOM, (uint16_t)CDC_SUB_CHECKS, 0 },
+    CFS1(OPT_STR, target),
+    CFS1(OPT_STR, temporal),
+    CFS1(OPT_STR, temporal_scope),
+    { "text", CDF_CUSTOM, (uint16_t)CDC_TEXT, 0 },
+    CFS1(OPT_STR, to_state),
+    { "trigger_event", CDF_CUSTOM, (uint16_t)CDC_TRIGGER_EVENT, 0 },
+    CFS(OPT_INT, turn_number, has_turn_number),
+    { "type", CDF_CUSTOM, (uint16_t)CDC_TYPE, 0 },
+    CFS1(OPT_STR, unit),
+    { "values", CDF_CUSTOM, (uint16_t)CDC_VALUES, 0 },
+    CFS(OPT_BOOL, yell_trigger, has_yell_trigger),
+};
+#undef CFS
+#undef CFS1
+
+static const RbCondFieldSpec *cond_field_spec(const char *key) {
+    if (!key) return NULL;
+    int lo = 0, hi = (int)(sizeof(rb_cond_field_specs) / sizeof(rb_cond_field_specs[0])) - 1;
+    while (lo <= hi) {
+        int mid = lo + (hi - lo) / 2;
+        int cmp = strcmp(key, rb_cond_field_specs[mid].wire);
+        if (cmp == 0) return &rb_cond_field_specs[mid];
+        if (cmp < 0) hi = mid - 1; else lo = mid + 1;
     }
-    if (strcmp(key, "ability_filter_triggers") == 0) {
-        if (tag == RB_TAG_NULL) return 1;
-        if (tag == RB_TAG_ARRAY) {
-            uint32_t n; if (!rb_vm_rd_len(r, &n)) return 0;
-            l->ability_filter_triggers = malloc(sizeof(char*) * n);
-            l->n_ability_filter_triggers = n;
-            for (uint32_t i = 0; i < n; i++) {
-                uint8_t st; if (!rb_vm_rd_u8(r, &st)) return 0;
-                if (st == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->ability_filter_triggers[i] = rb_vm_strdup(rb_get_string(idx)); }
-                else l->ability_filter_triggers[i] = NULL;
-            }
-            return 1;
-        }
-        return 0;
+    return NULL;
+}
+
+static int cond_rd_opt_str(Rdr *r, uint8_t tag, char **dst) {
+    if (tag == RB_TAG_STR) {
+        uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0;
+        *dst = rb_vm_strdup(rb_get_string(idx));
+    } else if (tag == RB_TAG_NULL) {
+        *dst = NULL;
+    } else return 0;
+    return 1;
+}
+
+static int cond_rd_opt_bool(Rdr *r, uint8_t tag, int *val, int *has) {
+    if (tag == RB_TAG_TRUE)      { *val = 1; *has = 1; }
+    else if (tag == RB_TAG_FALSE){ *val = 0; *has = 1; }
+    else if (tag == RB_TAG_NULL) { *has = 0; }
+    else return 0;
+    return 1;
+}
+
+static int cond_rd_opt_int(Rdr *r, uint8_t tag, int *val, int *has) {
+    if (tag == RB_TAG_I64) {
+        int64_t v; if (!rb_vm_rd_int(r, &v)) return 0;
+        *val = (int)v; *has = 1;
+    } else if (tag == RB_TAG_NULL) {
+        *has = 0;
+    } else return 0;
+    return 1;
+}
+
+static int cond_rd_opt_op(Rdr *r, uint8_t tag, int *val, int *has) {
+    if (tag == RB_TAG_STR) {
+        uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0;
+        *val = rb_parse_operator(rb_get_string(idx)); *has = 1;
+    } else if (tag == RB_TAG_NULL) {
+        *has = 0;
+    } else return 0;
+    return 1;
+}
+
+static int cond_rd_opt_str_array(Rdr *r, uint8_t tag, char ***dst, int *out_n) {
+    if (tag == RB_TAG_NULL) return 1;
+    if (tag != RB_TAG_ARRAY) return 0;
+    uint32_t n; if (!rb_vm_rd_len(r, &n)) return 0;
+    char **arr = (char **)malloc(sizeof(char*) * n);
+    if (!arr) return 0;
+    *dst = arr;
+    *out_n = (int)n;
+    for (uint32_t i = 0; i < n; i++) {
+        uint8_t st; if (!rb_vm_rd_u8(r, &st)) return 0;
+        if (st == RB_TAG_STR) {
+            uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0;
+            arr[i] = rb_vm_strdup(rb_get_string(idx));
+        } else arr[i] = NULL;
     }
+    return 1;
+}
+
+static int cond_rd_opt_cond(Rdr *r, uint8_t tag, Condition **dst) {
     /* action_reference (condition_decoder_gen.rs:127, read_arc_str_value) is a
        ConditionCommon field, so every variant receives it. It is not inert:
        compound/conditional_on.rs:50-54 uses it to test `resolver.last_action_result`
-       instead of evaluating the condition. Decoding it into the condition is the
-       decoder's half; compound.c:487-488 is the consumer half and still ignores it. */
-    if (strcmp(key, "action_reference") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->action_reference = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->action_reference = NULL; }
-        else return 0;
+       instead of evaluating the condition. Decoding it into the condition is
+       the decoder's half; compound.c:487-488 is the consumer half. */
+    if (tag == RB_TAG_NULL) { *dst = NULL; return 1; }
+    if (tag == RB_TAG_OBJVAR) { *dst = rb_vm_read_condition(r); return 1; }
+    return 0;
+}
+
+static int decode_condition_field(Rdr *r, const char *key, ConditionLocals *l) {
+    uint8_t tag;
+    if (!rb_vm_rd_u8(r, &tag)) return 0;
+    const RbCondFieldSpec *spec = cond_field_spec(key);
+    if (!spec) {
+        rb_note_decode_fallback(r->ability, "condition_field", key ? key : "<invalid>");
+        rb_vm_skip_value(r, tag);
         return 1;
     }
-    if (strcmp(key, "activation_position") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->activation_position = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->activation_position = NULL; }
-        else return 0;
-        return 1;
+    char *base = (char *)l;
+    switch (spec->kind) {
+        case CDF_OPT_STR:       return cond_rd_opt_str(r, tag, (char **)(base + spec->off));
+        case CDF_OPT_BOOL:      return cond_rd_opt_bool(r, tag, (int *)(base + spec->off), (int *)(base + spec->aux_off));
+        case CDF_OPT_INT:       return cond_rd_opt_int(r, tag, (int *)(base + spec->off), (int *)(base + spec->aux_off));
+        case CDF_OPT_OP:        return cond_rd_opt_op(r, tag, (int *)(base + spec->off), (int *)(base + spec->aux_off));
+        case CDF_OPT_STR_ARRAY: return cond_rd_opt_str_array(r, tag, (char ***)(base + spec->off), (int *)(base + spec->aux_off));
+        case CDF_OPT_COND:      return cond_rd_opt_cond(r, tag, (Condition **)(base + spec->off));
+        case CDF_CUSTOM:        break;
     }
-    if (strcmp(key, "aggregate") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->aggregate = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->aggregate = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "all") == 0) {
-        if (tag == RB_TAG_TRUE) { l->all = 1; l->has_all = 1; }
-        else if (tag == RB_TAG_FALSE) { l->all = 0; l->has_all = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_all = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "all_areas") == 0) {
-        if (tag == RB_TAG_TRUE) { l->all_areas = 1; l->has_all_areas = 1; }
-        else if (tag == RB_TAG_FALSE) { l->all_areas = 0; l->has_all_areas = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_all_areas = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "all_members") == 0) {
-        if (tag == RB_TAG_TRUE) { l->all_members = 1; l->has_all_members = 1; }
-        else if (tag == RB_TAG_FALSE) { l->all_members = 0; l->has_all_members = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_all_members = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "any_of") == 0) {
+    switch ((RbCondCustom)spec->off) {
+    case CDC_CONDITIONS:
         if (tag == RB_TAG_NULL) return 1;
         if (tag == RB_TAG_ARRAY) {
             uint32_t n; if (!rb_vm_rd_len(r, &n)) return 0;
-            l->any_of = malloc(sizeof(char*) * n);
-            l->n_any_of = n;
-            for (uint32_t i = 0; i < n; i++) {
-                uint8_t st; if (!rb_vm_rd_u8(r, &st)) return 0;
-                if (st == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->any_of[i] = rb_vm_strdup(rb_get_string(idx)); }
-                else l->any_of[i] = NULL;
-            }
+            l->conditions = (Condition **)malloc(sizeof(Condition*) * n);
+            l->n_conditions = (int)n;
+            for (uint32_t i = 0; i < n; i++)
+                l->conditions[i] = rb_vm_read_condition(r);
             return 1;
         }
         return 0;
-    }
-    if (strcmp(key, "appearance") == 0) {
-        if (tag == RB_TAG_TRUE) { l->appearance = 1; l->has_appearance = 1; }
-        else if (tag == RB_TAG_FALSE) { l->appearance = 0; l->has_appearance = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_appearance = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "appearance_source") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->appearance_source = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->appearance_source = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "area_direction") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->area_direction = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->area_direction = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "baton_touch_source") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->baton_touch_source = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->baton_touch_source = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "baton_touch_trigger") == 0) {
-        if (tag == RB_TAG_TRUE) { l->baton_touch_trigger = 1; l->has_baton_touch_trigger = 1; }
-        else if (tag == RB_TAG_FALSE) { l->baton_touch_trigger = 0; l->has_baton_touch_trigger = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_baton_touch_trigger = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "blade_greater_than_all") == 0) {
-        if (tag == RB_TAG_TRUE) { l->blade_greater_than_all = 1; l->has_blade_greater_than_all = 1; }
-        else if (tag == RB_TAG_FALSE) { l->blade_greater_than_all = 0; l->has_blade_greater_than_all = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_blade_greater_than_all = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "blade_limit") == 0) {
-        if (tag == RB_TAG_I64) { int64_t v; if (!rb_vm_rd_int(r, &v)) return 0; l->blade_limit = (int)v; l->has_blade_limit = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_blade_limit = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "blade_limit_operator") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->blade_limit_operator = rb_parse_operator(rb_get_string(idx)); l->has_blade_limit_operator = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_blade_limit_operator = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "cache") == 0) {
-        if (tag == RB_TAG_TRUE) { l->cache = 1; l->has_cache = 1; }
-        else if (tag == RB_TAG_FALSE) { l->cache = 0; l->has_cache = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_cache = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "card_names") == 0) {
-        if (tag == RB_TAG_NULL) return 1;
-        if (tag == RB_TAG_ARRAY) {
-            uint32_t n; if (!rb_vm_rd_len(r, &n)) return 0;
-            l->card_names = malloc(sizeof(char*) * n);
-            l->n_card_names = n;
-            for (uint32_t i = 0; i < n; i++) {
-                uint8_t st; if (!rb_vm_rd_u8(r, &st)) return 0;
-                if (st == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->card_names[i] = rb_vm_strdup(rb_get_string(idx)); }
-                else l->card_names[i] = NULL;
-            }
-            return 1;
-        }
-        return 0;
-    }
-    if (strcmp(key, "card_property") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->card_property = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->card_property = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "card_type") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->card_type = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->card_type = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "cause") == 0) {
-        if (tag == RB_TAG_NULL) { l->cause = NULL; return 1; }
-        if (tag == RB_TAG_OBJVAR) { l->cause = rb_vm_read_condition(r); return 1; }
-        return 0;
-    }
-    if (strcmp(key, "characters") == 0) {
-        if (tag == RB_TAG_NULL) return 1;
-        if (tag == RB_TAG_ARRAY) {
-            uint32_t n; if (!rb_vm_rd_len(r, &n)) return 0;
-            l->characters = malloc(sizeof(char*) * n);
-            l->n_characters = n;
-            for (uint32_t i = 0; i < n; i++) {
-                uint8_t st; if (!rb_vm_rd_u8(r, &st)) return 0;
-                if (st == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->characters[i] = rb_vm_strdup(rb_get_string(idx)); }
-                else l->characters[i] = NULL;
-            }
-            return 1;
-        }
-        return 0;
-    }
-    if (strcmp(key, "check_self") == 0) {
-        if (tag == RB_TAG_TRUE) { l->check_self = 1; l->has_check_self = 1; }
-        else if (tag == RB_TAG_FALSE) { l->check_self = 0; l->has_check_self = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_check_self = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "comparison_source") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->comparison_source = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->comparison_source = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "comparison_target") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->comparison_target = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->comparison_target = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "comparison_type") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->comparison_type = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->comparison_type = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "condition") == 0) {
-        if (tag == RB_TAG_NULL) { l->condition = NULL; return 1; }
-        if (tag == RB_TAG_OBJVAR) { l->condition = rb_vm_read_condition(r); return 1; }
-        return 0;
-    }
-    if (strcmp(key, "conditions") == 0) {
-        if (tag == RB_TAG_NULL) return 1;
-        if (tag == RB_TAG_ARRAY) {
-            uint32_t n; if (!rb_vm_rd_len(r, &n)) return 0;
-            l->conditions = malloc(sizeof(Condition*) * n);
-            l->n_conditions = n;
-            for (uint32_t i = 0; i < n; i++) {
-                Condition *sub = rb_vm_read_condition(r);
-                l->conditions[i] = sub;
-            }
-            return 1;
-        }
-        return 0;
-    }
-    if (strcmp(key, "cost_limit") == 0) {
-        if (tag == RB_TAG_I64) { int64_t v; if (!rb_vm_rd_int(r, &v)) return 0; l->cost_limit = (int)v; l->has_cost_limit = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_cost_limit = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "cost_limit_operator") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->cost_limit_operator = rb_parse_operator(rb_get_string(idx)); l->has_cost_limit_operator = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_cost_limit_operator = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "cost_reference_character") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->cost_reference_character = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->cost_reference_character = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "cost_reference_operator") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->cost_reference_operator = rb_parse_operator(rb_get_string(idx)); l->has_cost_reference_operator = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_cost_reference_operator = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "cost_total") == 0) {
-        if (tag == RB_TAG_I64) { int64_t v; if (!rb_vm_rd_int(r, &v)) return 0; l->cost_total = (int)v; l->has_cost_total = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_cost_total = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "cost_total_operator") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->cost_total_operator = rb_parse_operator(rb_get_string(idx)); l->has_cost_total_operator = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_cost_total_operator = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "count") == 0) {
-        if (tag == RB_TAG_I64) { int64_t v; if (!rb_vm_rd_int(r, &v)) return 0; l->count = (int)v; l->has_count = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_count = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "delta") == 0) {
-        if (tag == RB_TAG_TRUE) { l->delta = 1; l->has_delta = 1; }
-        else if (tag == RB_TAG_FALSE) { l->delta = 0; l->has_delta = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_delta = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "destination") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->destination = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->destination = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "distinct") == 0) {
+    case CDC_DISTINCT:
         if (tag == RB_TAG_NULL) { l->distinct = NULL; return 1; }
         if (tag == RB_TAG_TRUE) { l->distinct = rb_vm_strdup("true"); return 1; }
         if (tag == RB_TAG_FALSE) { l->distinct = rb_vm_strdup("false"); return 1; }
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->distinct = rb_vm_strdup(rb_get_string(idx)); return 1; }
+        if (tag == RB_TAG_STR) {
+            uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0;
+            l->distinct = rb_vm_strdup(rb_get_string(idx));
+            return 1;
+        }
         return 0;
-    }
-    if (strcmp(key, "effect") == 0) {
+    case CDC_EFFECT:
         if (tag == RB_TAG_NULL) { l->effect = NULL; return 1; }
         if (tag == RB_TAG_OBJVAR) { l->effect = rb_vm_decode_effect_body(r); return 1; }
         return 0;
-    }
-    if (strcmp(key, "energy_placed") == 0) {
-        if (tag == RB_TAG_TRUE) { l->energy_placed = 1; l->has_energy_placed = 1; }
-        else if (tag == RB_TAG_FALSE) { l->energy_placed = 0; l->has_energy_placed = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_energy_placed = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "energy_state") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->energy_state = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->energy_state = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "exclude_characters") == 0) {
+    case CDC_OPTIONS:
         if (tag == RB_TAG_NULL) return 1;
         if (tag == RB_TAG_ARRAY) {
             uint32_t n; if (!rb_vm_rd_len(r, &n)) return 0;
-            l->exclude_characters = malloc(sizeof(char*) * n);
-            l->n_exclude_characters = n;
-            for (uint32_t i = 0; i < n; i++) {
-                uint8_t st; if (!rb_vm_rd_u8(r, &st)) return 0;
-                if (st == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->exclude_characters[i] = rb_vm_strdup(rb_get_string(idx)); }
-                else l->exclude_characters[i] = NULL;
-            }
-            return 1;
-        }
-        return 0;
-    }
-    if (strcmp(key, "exclude_group_names") == 0) {
-        if (tag == RB_TAG_NULL) return 1;
-        if (tag == RB_TAG_ARRAY) {
-            uint32_t n; if (!rb_vm_rd_len(r, &n)) return 0;
-            l->exclude_group_names = malloc(sizeof(char*) * n);
-            l->n_exclude_group_names = n;
-            for (uint32_t i = 0; i < n; i++) {
-                uint8_t st; if (!rb_vm_rd_u8(r, &st)) return 0;
-                if (st == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->exclude_group_names[i] = rb_vm_strdup(rb_get_string(idx)); }
-                else l->exclude_group_names[i] = NULL;
-            }
-            return 1;
-        }
-        return 0;
-    }
-    if (strcmp(key, "exclude_self") == 0) {
-        if (tag == RB_TAG_TRUE) { l->exclude_self = 1; l->has_exclude_self = 1; }
-        else if (tag == RB_TAG_FALSE) { l->exclude_self = 0; l->has_exclude_self = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_exclude_self = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "from_state") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->from_state = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->from_state = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "group_names") == 0) {
-        if (tag == RB_TAG_NULL) return 1;
-        if (tag == RB_TAG_ARRAY) {
-            uint32_t n; if (!rb_vm_rd_len(r, &n)) return 0;
-            l->group_names = malloc(sizeof(char*) * n);
-            l->n_group_names = n;
-            for (uint32_t i = 0; i < n; i++) {
-                uint8_t st; if (!rb_vm_rd_u8(r, &st)) return 0;
-                if (st == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->group_names[i] = rb_vm_strdup(rb_get_string(idx)); }
-                else l->group_names[i] = NULL;
-            }
-            return 1;
-        }
-        return 0;
-    }
-    if (strcmp(key, "group_reference") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->group_reference = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->group_reference = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "heart_colors") == 0) {
-        if (tag == RB_TAG_NULL) return 1;
-        if (tag == RB_TAG_ARRAY) {
-            uint32_t n; if (!rb_vm_rd_len(r, &n)) return 0;
-            l->heart_colors = malloc(sizeof(char*) * n);
-            l->n_heart_colors = n;
-            for (uint32_t i = 0; i < n; i++) {
-                uint8_t st; if (!rb_vm_rd_u8(r, &st)) return 0;
-                if (st == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->heart_colors[i] = rb_vm_strdup(rb_get_string(idx)); }
-                else l->heart_colors[i] = NULL;
-            }
-            return 1;
-        }
-        return 0;
-    }
-    if (strcmp(key, "heart_source") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->heart_source = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->heart_source = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "heart_type") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->heart_type = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->heart_type = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "location") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->location = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->location = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "locations") == 0) {
-        if (tag == RB_TAG_NULL) return 1;
-        if (tag == RB_TAG_ARRAY) {
-            uint32_t n; if (!rb_vm_rd_len(r, &n)) return 0;
-            l->locations = malloc(sizeof(char*) * n);
-            l->n_locations = n;
-            for (uint32_t i = 0; i < n; i++) {
-                uint8_t st; if (!rb_vm_rd_u8(r, &st)) return 0;
-                if (st == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->locations[i] = rb_vm_strdup(rb_get_string(idx)); }
-                else l->locations[i] = NULL;
-            }
-            return 1;
-        }
-        return 0;
-    }
-    if (strcmp(key, "min_baton_touch_count") == 0) {
-        if (tag == RB_TAG_I64) { int64_t v; if (!rb_vm_rd_int(r, &v)) return 0; l->min_baton_touch_count = (int)v; l->has_min_baton_touch_count = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_min_baton_touch_count = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "movement") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->movement = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->movement = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "negation") == 0) {
-        if (tag == RB_TAG_TRUE) { l->negation = 1; l->has_negation = 1; }
-        else if (tag == RB_TAG_FALSE) { l->negation = 0; l->has_negation = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_negation = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "no_excess_heart") == 0) {
-        if (tag == RB_TAG_TRUE) { l->no_excess_heart = 1; l->has_no_excess_heart = 1; }
-        else if (tag == RB_TAG_FALSE) { l->no_excess_heart = 0; l->has_no_excess_heart = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_no_excess_heart = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "operator") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->cond_operator = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->cond_operator = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "options") == 0) {
-        if (tag == RB_TAG_NULL) return 1;
-        if (tag == RB_TAG_ARRAY) {
-            uint32_t n; if (!rb_vm_rd_len(r, &n)) return 0;
-            l->options = malloc(sizeof(AbilityEffect*) * n);
-            l->n_options = n;
+            l->options = (AbilityEffect **)malloc(sizeof(AbilityEffect*) * n);
+            l->n_options = (int)n;
             for (uint32_t i = 0; i < n; i++) {
                 uint8_t st; if (!rb_vm_rd_u8(r, &st)) return 0;
                 if (st == RB_TAG_OBJVAR) { l->options[i] = rb_vm_decode_effect_body(r); }
@@ -1051,189 +856,66 @@ static int decode_condition_field(Rdr *r, const char *key, ConditionLocals *l) {
             return 1;
         }
         return 0;
-    }
-    if (strcmp(key, "original_value") == 0) {
-        if (tag == RB_TAG_TRUE) { l->original_value = 1; l->has_original_value = 1; }
-        else if (tag == RB_TAG_FALSE) { l->original_value = 0; l->has_original_value = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_original_value = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "phase") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->phase = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->phase = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "phase_target") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->phase_target = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->phase_target = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "position") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->position = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->position = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "position_compare") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->position_compare = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->position_compare = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "positions_characters") == 0) {
+    case CDC_POSITIONS_CHARACTERS: {
         if (tag == RB_TAG_NULL) return 1;
-        if (tag == RB_TAG_ARRAY) {
-            uint32_t n; if (!rb_vm_rd_len(r, &n)) return 0;
-            l->positions_characters = calloc(n ? n : 1, sizeof(char*));
-            if (!l->positions_characters) return 0;
-            l->n_positions_characters = (int)n;
-            for (uint32_t i = 0; i < n; i++) {
-                /* Each element is an object with position + character fields.
-                   We serialize it as a JSON-like string for simplicity.
-
-                   vm.rs:630-631 reads the tag of EACH ELEMENT here, before
-                   deciding whether it is an object. This branch used to test
-                   `tag` instead — but `tag` was already established to be
-                   RB_TAG_ARRAY by the test above, so the comparison against
-                   RB_TAG_OBJVAR/RB_TAG_OBJECT was dead, every element fell
-                   through to `rb_vm_skip_value(r, tag)`, and every entry was stored
-                   NULL. The field then decoded with the right length and no
-                   payload, and stage_satisfies_positioned_characters
-                   (condition.c) rejects a NULL entry, so PL!HS-bp2-026-L could
-                   never award its +2 no matter how the board was arranged. */
-                uint8_t etag; if (!rb_vm_rd_u8(r, &etag)) return 0;
-                if (etag != RB_TAG_OBJECT && etag != RB_TAG_OBJVAR) {
-                    /* Rust drops the element (vm.rs:633-634). C keeps the slot
-                       and stores NULL instead: dropping would shrink the array,
-                       and a half-decoded list must not be able to satisfy the
-                       all-entries conjunction by having fewer entries to fail.
-                       The evaluator rejects a NULL entry, so this is the
-                       fail-closed direction. */
-                    if (!rb_vm_skip_value(r, etag)) return 0;
-                    l->positions_characters[i] = NULL;
-                    continue;
-                }
-                if (etag == RB_TAG_OBJVAR) { uint8_t vb; if (!rb_vm_rd_u8(r, &vb)) return 0; }
-                uint32_t ocount; if (!rb_vm_rd_len(r, &ocount)) return 0;
-                char buf[512];
-                size_t blen = 0;
-                int emitted = 0, overflow = 0;
-                buf[0] = 0;
-                for (uint32_t j = 0; j < ocount; j++) {
-                    uint32_t kidx; if (!rb_vm_rd_idx(r, &kidx)) return 0;
-                    const char *kstr = rb_get_string(kidx);
-                    uint8_t vtag; if (!rb_vm_rd_u8(r, &vtag)) return 0;
-                    int is_pos = kstr && !strcmp(kstr, "position");
-                    int is_chr = kstr && !strcmp(kstr, "character");
-                    if (!is_pos && !is_chr) { if (!rb_vm_skip_value(r, vtag)) return 0; continue; }
-                    const char *val = NULL;
-                    if (vtag == RB_TAG_STR) {
-                        uint32_t sidx; if (!rb_vm_rd_idx(r, &sidx)) return 0;
-                        val = rb_get_string(sidx);
-                    } else if (vtag == RB_TAG_NULL) {
-                        val = "";    /* Rust: read_string_value().unwrap_or_default() */
-                    } else {
-                        /* Rust's read_string_value (vm.rs:398-408) returns None
-                           for any tag other than NULL/STR WITHOUT consuming the
-                           payload. Leaving it unconsumed would desync this
-                           reader and corrupt every field after this object, so
-                           consume it here and keep the stream aligned. */
-                        if (!rb_vm_skip_value(r, vtag)) return 0;
-                    }
-                    if (!val) val = "";
-                    if (!overflow) {
-                        int w = snprintf(buf + blen, sizeof(buf) - blen, "%s\"%s\":\"%s\"",
-                                         emitted ? "," : "",
-                                         is_pos ? "position" : "character", val);
-                        if (w < 0 || (size_t)w >= sizeof(buf) - blen) { buf[blen] = 0; overflow = 1; }
-                        else blen += (size_t)w;
-                    }
-                    emitted++;
-                }
-                /* The separator counts the pairs actually written, not the raw
-                   field index, so an unknown key ahead of "position" cannot
-                   push a leading comma into the flattened text. An entry too
-                   large to flatten is stored NULL rather than truncated: a
-                   truncated pair would still parse as a real, wrong
-                   requirement, and the evaluator rejects NULL instead. */
-                l->positions_characters[i] = overflow ? NULL : rb_vm_strdup(buf);
+        if (tag != RB_TAG_ARRAY) return 0;
+        uint32_t n; if (!rb_vm_rd_len(r, &n)) return 0;
+        l->positions_characters = (char **)calloc(n ? n : 1, sizeof(char*));
+        if (!l->positions_characters) return 0;
+        l->n_positions_characters = (int)n;
+        for (uint32_t i = 0; i < n; i++) {
+            /* vm.rs:630-631 reads the tag of EACH ELEMENT here before deciding
+               whether it is an object; RB_TAG_ARRAY was already established
+               above. A non-object element is skipped and its slot kept NULL
+               (fail-closed: the evaluator rejects NULL entries rather than
+               shrinking the all-entries conjunction). */
+            uint8_t etag; if (!rb_vm_rd_u8(r, &etag)) return 0;
+            if (etag != RB_TAG_OBJECT && etag != RB_TAG_OBJVAR) {
+                if (!rb_vm_skip_value(r, etag)) return 0;
+                l->positions_characters[i] = NULL;
+                continue;
             }
-            return 1;
+            if (etag == RB_TAG_OBJVAR) { uint8_t vb; if (!rb_vm_rd_u8(r, &vb)) return 0; }
+            uint32_t ocount; if (!rb_vm_rd_len(r, &ocount)) return 0;
+            char buf[512];
+            size_t blen = 0;
+            int emitted = 0, overflow = 0;
+            buf[0] = 0;
+            for (uint32_t j = 0; j < ocount; j++) {
+                uint32_t kidx; if (!rb_vm_rd_idx(r, &kidx)) return 0;
+                const char *kstr = rb_get_string(kidx);
+                uint8_t vtag; if (!rb_vm_rd_u8(r, &vtag)) return 0;
+                int is_pos = kstr && !strcmp(kstr, "position");
+                int is_chr = kstr && !strcmp(kstr, "character");
+                if (!is_pos && !is_chr) { if (!rb_vm_skip_value(r, vtag)) return 0; continue; }
+                const char *val = NULL;
+                if (vtag == RB_TAG_STR) {
+                    uint32_t sidx; if (!rb_vm_rd_idx(r, &sidx)) return 0;
+                    val = rb_get_string(sidx);
+                } else if (vtag == RB_TAG_NULL) {
+                    val = "";    /* Rust: read_string_value().unwrap_or_default() */
+                } else {
+                    /* Rust's read_string_value returns None without consuming
+                       non-STR/NULL payloads; consume here to keep stream aligned. */
+                    if (!rb_vm_skip_value(r, vtag)) return 0;
+                }
+                if (!val) val = "";
+                if (!overflow) {
+                    int w = snprintf(buf + blen, sizeof(buf) - blen, "%s\"%s\":\"%s\"",
+                                     emitted ? "," : "",
+                                     is_pos ? "position" : "character", val);
+                    if (w < 0 || (size_t)w >= sizeof(buf) - blen) { buf[blen] = 0; overflow = 1; }
+                    else blen += (size_t)w;
+                }
+                emitted++;
+            }
+            /* Separator counts written pairs; an oversized entry is stored NULL
+               rather than truncated into a wrong requirement. */
+            l->positions_characters[i] = overflow ? NULL : rb_vm_strdup(buf);
         }
-        return 0;
-    }
-    if (strcmp(key, "reference_card") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->reference_card = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->reference_card = NULL; }
-        else return 0;
         return 1;
     }
-    if (strcmp(key, "require_position_cards") == 0) {
-        if (tag == RB_TAG_TRUE) { l->require_position_cards = 1; l->has_require_position_cards = 1; }
-        else if (tag == RB_TAG_FALSE) { l->require_position_cards = 0; l->has_require_position_cards = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_require_position_cards = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "resource_type") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->resource_type = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->resource_type = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "same_name") == 0) {
-        if (tag == RB_TAG_TRUE) { l->same_name = 1; l->has_same_name = 1; }
-        else if (tag == RB_TAG_FALSE) { l->same_name = 0; l->has_same_name = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_same_name = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "scope") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->scope = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->scope = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "self_effect_only") == 0) {
-        if (tag == RB_TAG_TRUE) { l->self_effect_only = 1; l->has_self_effect_only = 1; }
-        else if (tag == RB_TAG_FALSE) { l->self_effect_only = 0; l->has_self_effect_only = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_self_effect_only = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "self_target") == 0) {
-        if (tag == RB_TAG_TRUE) { l->self_target = 1; l->has_self_target = 1; }
-        else if (tag == RB_TAG_FALSE) { l->self_target = 0; l->has_self_target = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_self_target = 0; }
-        else return 0;
-        return 1;
-    }
-    /* shuffle (condition_decoder_gen.rs:197, read_bool_value) is a ConditionCommon
-       field (card.rs `pub shuffle: Option<bool>`) carrying the location_condition
-       "shuffle all waitroom members under deck" flag. */
-    if (strcmp(key, "shuffle") == 0) {
-        if (tag == RB_TAG_TRUE) { l->shuffle = 1; l->has_shuffle = 1; }
-        else if (tag == RB_TAG_FALSE) { l->shuffle = 0; l->has_shuffle = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_shuffle = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "source") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->source = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->source = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "state") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->state = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->state = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "sub_checks") == 0) {
+    case CDC_SUB_CHECKS:
         if (tag == RB_TAG_NULL) { l->sub_checks = NULL; return 1; }
         if (tag == RB_TAG_OBJVAR || tag == RB_TAG_OBJECT) {
             /* Serialize as JSON-like string */
@@ -1246,7 +928,6 @@ static int decode_condition_field(Rdr *r, const char *key, ConditionLocals *l) {
                 uint32_t kidx; if (!rb_vm_rd_idx(r, &kidx)) return 0;
                 const char *kstr = rb_get_string(kidx);
                 uint8_t vtag; if (!rb_vm_rd_u8(r, &vtag)) return 0;
-                /* Just store key:tag for simplicity */
                 char fbuf[128]; snprintf(fbuf, sizeof(fbuf), "%s\"%s\":%d", j>0?",":"", kstr, vtag);
                 if (strlen(buf) + strlen(fbuf) < sizeof(buf)-1) strcat(buf, fbuf);
                 rb_vm_skip_value(r, vtag);
@@ -1256,99 +937,7 @@ static int decode_condition_field(Rdr *r, const char *key, ConditionLocals *l) {
             return 1;
         }
         return 0;
-    }
-    if (strcmp(key, "target") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->target = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->target = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "temporal") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->temporal = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->temporal = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "temporal_scope") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->temporal_scope = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->temporal_scope = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "to_state") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->to_state = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->to_state = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "turn_number") == 0) {
-        if (tag == RB_TAG_I64) { int64_t v; if (!rb_vm_rd_int(r, &v)) return 0; l->turn_number = (int)v; l->has_turn_number = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_turn_number = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "unit") == 0) {
-        if (tag == RB_TAG_STR) { uint32_t idx; if (!rb_vm_rd_idx(r, &idx)) return 0; l->unit = rb_vm_strdup(rb_get_string(idx)); }
-        else if (tag == RB_TAG_NULL) { l->unit = NULL; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "values") == 0) {
-        if (tag == RB_TAG_NULL) return 1;
-        if (tag == RB_TAG_ARRAY) {
-            uint32_t n; if (!rb_vm_rd_len(r, &n)) return 0;
-            l->values = malloc(sizeof(uint8_t) * n);
-            l->n_values = n;
-            for (uint32_t i = 0; i < n; i++) {
-                uint8_t st; if (!rb_vm_rd_u8(r, &st)) return 0;
-                if (st == RB_TAG_I64) { int64_t v; if (!rb_vm_rd_int(r, &v)) return 0; l->values[i] = (uint8_t)v; }
-                else { rb_vm_skip_value(r, st); l->values[i] = 0; }
-            }
-            return 1;
-        }
-        return 0;
-    }
-    if (strcmp(key, "yell_trigger") == 0) {
-        if (tag == RB_TAG_TRUE) { l->yell_trigger = 1; l->has_yell_trigger = 1; }
-        else if (tag == RB_TAG_FALSE) { l->yell_trigger = 0; l->has_yell_trigger = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_yell_trigger = 0; }
-        else return 0;
-        return 1;
-    }
-    /* ── T7: the five keys Rust's ConditionCommon carries and this decoder did
-     * not name. Each of them previously fell through to the catch-all below,
-     * which calls rb_note_decode_fallback and DROPS the value — a silent
-     * wrong-value waiting for the moment somebody wires rb_decode_condition_direct.
-     * Rust reads them at condition_decoder_gen.rs:137 (any_location), :25
-     * (activated_this_turn), :84 (paid_cost_this_turn), :234 (text) and
-     * :25/:168 (trigger_event); all under core/card.rs ConditionCommon.
-     *
-     * `text` and `trigger_event` are `#[cfg(feature = "debug_conditions")]` in
-     * Rust, and debug_conditions IS in engine/Cargo.toml's default features,
-     * so an ordinary build has them.
-     */
-    if (strcmp(key, "any_location") == 0) {
-        if (tag == RB_TAG_TRUE) { l->any_location = 1; l->has_any_location = 1; }
-        else if (tag == RB_TAG_FALSE) { l->any_location = 0; l->has_any_location = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_any_location = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "activated_this_turn") == 0) {
-        if (tag == RB_TAG_TRUE) { l->activated_this_turn = 1; l->has_activated_this_turn = 1; }
-        else if (tag == RB_TAG_FALSE) { l->activated_this_turn = 0; l->has_activated_this_turn = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_activated_this_turn = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "paid_cost_this_turn") == 0) {
-        if (tag == RB_TAG_TRUE) { l->paid_cost_this_turn = 1; l->has_paid_cost_this_turn = 1; }
-        else if (tag == RB_TAG_FALSE) { l->paid_cost_this_turn = 0; l->has_paid_cost_this_turn = 1; }
-        else if (tag == RB_TAG_NULL) { l->has_paid_cost_this_turn = 0; }
-        else return 0;
-        return 1;
-    }
-    if (strcmp(key, "text") == 0) {
+    case CDC_TEXT:
         /* Rust: `#[cfg(debug_conditions)] text: Option<String>` read with
          * read_string_value — NULL and a non-string both yield None. */
         if (tag == RB_TAG_STR) {
@@ -1359,28 +948,37 @@ static int decode_condition_field(Rdr *r, const char *key, ConditionLocals *l) {
         if (tag == RB_TAG_NULL) return 1;
         rb_vm_skip_value(r, tag);
         return 1;
-    }
-    if (strcmp(key, "trigger_event") == 0) {
+    case CDC_TRIGGER_EVENT:
         /* Rust: `#[cfg(debug_conditions)] trigger_event: Option<Box<TriggerEvent>>`.
          * The C has no TriggerEvent struct; a nested Condition under the same
-         * key is the carrier the live mirror (rb_vm_read_condition_fields, vm.c:404)
-         * already produces, so the typed path and the mirror agree on the
-         * value either way. Rust's TriggerEvent reader names 20 of the 24
-         * sub-keys the corpus carries and skip_values the rest, so keeping all
-         * of them here is a strict superset of what Rust retains. */
+         * key is the carrier the live mirror (rb_vm_read_condition_fields) already
+         * produces, so the typed path and the mirror agree on the value either
+         * way. Rust's TriggerEvent reader names 20 of the 24 corpus sub-keys
+         * and skip_values the rest, so this is a strict superset. */
         if (tag == RB_TAG_OBJVAR) { l->trigger_event = rb_vm_read_condition(r); return 1; }
         if (tag == RB_TAG_OBJECT) { l->trigger_event = rb_vm_read_condition_fields(r, 0xFF); return 1; }
         if (tag == RB_TAG_NULL) return 1;
         rb_vm_skip_value(r, tag);
         return 1;
-    }
-    if (strcmp(key, "type") == 0) {
+    case CDC_TYPE:
         rb_vm_skip_value(r, tag);
         return 1;
+    case CDC_VALUES:
+        if (tag == RB_TAG_NULL) return 1;
+        if (tag == RB_TAG_ARRAY) {
+            uint32_t n; if (!rb_vm_rd_len(r, &n)) return 0;
+            l->values = (uint8_t *)malloc(sizeof(uint8_t) * n);
+            l->n_values = (int)n;
+            for (uint32_t i = 0; i < n; i++) {
+                uint8_t st; if (!rb_vm_rd_u8(r, &st)) return 0;
+                if (st == RB_TAG_I64) { int64_t v; if (!rb_vm_rd_int(r, &v)) return 0; l->values[i] = (uint8_t)v; }
+                else { rb_vm_skip_value(r, st); l->values[i] = 0; }
+            }
+            return 1;
+        }
+        return 0;
     }
-    rb_note_decode_fallback(r->ability, "condition_field", key ? key : "<invalid>");
-    rb_vm_skip_value(r, tag);
-    return 1;
+    return 0;
 }
 
 /* ── rb_decode_condition_direct: direct decoder for TAG_OBJECT_VARIANT conditions ──

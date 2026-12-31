@@ -11,7 +11,7 @@ remaining divergence burndown (P3).** Divergence work resumes once that queue
 is empty, or to fix a regression a refactor introduced.
 
 <!-- AUTO-GENERATED BEGIN: complexity-baseline -->
-Current measured baseline (`report_r10d` on corpus `traces_p0_watch`): full trace parity **5,674 PASS / 74 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes; C host gate **60/0**; `make regen-check` PASSED (`sizeof(GameState) = 28,944 B`, ceiling 2,097,152); `match_soak` PASS and `multi_match_soak` PASS; Rust oracle gate **6,531/0**.
+Current measured baseline (`report_r8a` on corpus `traces_p0_watch`): full trace parity **5,674 PASS / 74 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes; C host gate **60/0**; `make regen-check` PASSED (`sizeof(GameState) = 19,320 B`, ceiling 2,097,152); `match_soak` 32/32 PASS and `multi_match_soak` 20/20 PASS; Rust oracle gate **6,531/0**.
 <!-- AUTO-GENERATED END: complexity-baseline -->
 
 | Priority | Area | Status |
@@ -155,7 +155,7 @@ already retired). True rules bounds (stage 3, live 3, deck 60, energy 12)
 are not debt.
 
 <!-- AUTO-GENERATED BEGIN: complexity-observability -->
-Measured on the current `engine_c_wip` tree: 94 C/H files under `src/` plus 12 headers under `include/`; 105,725 lines in `src/`; 335 `fprintf(stderr, ...)` sites; 1,178 `strcmp(` call sites; `sizeof(GameState) = 28,944 B` (`make regen-check`).
+Measured on the current `engine_c_wip` tree: 94 C/H files under `src/` plus 12 headers under `include/`; 105,242 lines in `src/`; 337 `fprintf(stderr, ...)` sites; 1,089 `strcmp(` call sites; `sizeof(GameState) = 19,320 B` (`make regen-check`).
 <!-- AUTO-GENERATED END: complexity-observability -->
 
 Largest C units include `src/core/bytecode_blob.c`, `src/ability/effects/move.c`,
