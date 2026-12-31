@@ -61,7 +61,7 @@ impl AbilityResolver {
         // execute the selected option's effect instead of creating another choice.
         if let Some(effect_options) = options {
             if let Some(entry) = gs.ability_queue.current_entry() {
-                if let Some(ConditionalChoice::Str(ref cc)) = entry.conditional_choice {
+                if let Some(ConditionalChoice::Str(ref cc)) = entry.choice.conditional {
                     if let Ok(idx) = cc.parse::<usize>() {
                         if idx < effect_options.len() {
                             let selected = &effect_options[idx];
@@ -73,7 +73,7 @@ impl AbilityResolver {
         }
         if let Some(alt_options) = choice_options {
             if let Some(entry) = gs.ability_queue.current_entry() {
-                if let Some(ConditionalChoice::Str(ref cc)) = entry.conditional_choice {
+                if let Some(ConditionalChoice::Str(ref cc)) = entry.choice.conditional {
                     if alt_options.contains(cc) {
                         // String-based choice matched — nothing to execute, choice was just informational
                         return Ok(());
@@ -169,14 +169,14 @@ impl AbilityResolver {
             );
         }
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
-            entry.choice_card_no = if options.is_some() {
+            entry.choice.route = if options.is_some() {
                 Some(ChoiceRoute::Choice)
             } else if choice_options.is_some() {
                 Some(ChoiceRoute::ChoiceString)
             } else {
                 Some(ChoiceRoute::Choice)
             };
-            entry.conditional_choice = conditional_choice_val;
+            entry.choice.conditional = conditional_choice_val;
 
             // Set choice_player_id based on choice_maker. The opponent
             // id was resolved fail-closed above (`choice_opponent_id`);
@@ -184,9 +184,9 @@ impl AbilityResolver {
             // `Some` for an opponent-made choice (the `None` case returned
             // Err before the borrow), so a plain assignment is safe here.
             if choice_maker == Some("opponent") {
-                entry.choice_player_id = choice_opponent_id;
+                entry.choice.player_id = choice_opponent_id;
             } else {
-                entry.choice_player_id = Some(entry.player_id.clone());
+                entry.choice.set_player_id(entry.player_id.clone());
             }
         }
         if let Some(effect_options) = options {
@@ -234,8 +234,8 @@ impl AbilityResolver {
             // an earlier option can move cards into or out of the counted zone.
             let repeats = self.per_card_choice_repeats(gs, effect);
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                entry.choice_effect_text = Some(effect.text.to_string());
-                entry.choice_repeats_remaining = repeats;
+                entry.choice.effect_text = Some(effect.text.to_string());
+                entry.choice.repeats_remaining = repeats;
             }
         } else if let Some(string_options) = choice_options {
             self.awaiting.choice = Some(Choice::SelectTarget {

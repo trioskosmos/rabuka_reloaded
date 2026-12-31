@@ -136,7 +136,7 @@ pub(crate) fn execute_conditional_on_result(
         log::debug!("Result condition not met, skipping followup action");
     }
     if let Some(entry_mut) = gs.ability_queue.current_entry_mut() {
-        entry_mut.conditional_choice = None;
+        entry_mut.choice.conditional = None;
     }
     Ok(())
 }
@@ -232,7 +232,7 @@ pub(crate) fn execute_conditional_on_optional(
             return resolver.resume_pending_actions(gs);
         }
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
-            entry.conditional_choice = Some(ConditionalChoice::Effect(effect.clone()));
+            entry.choice.conditional = Some(ConditionalChoice::Effect(effect.clone()));
         }
         resolver.awaiting.choice = Some(Choice::SelectTarget {
             target: "conditional_optional".to_string(),
@@ -243,7 +243,7 @@ pub(crate) fn execute_conditional_on_optional(
             options: Some(vec!["Skip".to_string(), "Pay".to_string()]),
         });
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
-            entry.choice_card_no = Some(crate::ability::types::ChoiceRoute::OptionalCost);
+            entry.choice.route = Some(crate::ability::types::ChoiceRoute::OptionalCost);
         }
         return Ok(());
     }
@@ -288,7 +288,7 @@ pub(crate) fn handle_choice_string_selection(
                 }
                 // Store the selected option for or_card_types handling
                 if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                    entry.conditional_choice = Some(ConditionalChoice::Str(val.clone()));
+                    entry.choice.conditional = Some(ConditionalChoice::Str(val.clone()));
                 }
             }
         }
@@ -306,7 +306,7 @@ pub(crate) fn handle_choice_string_selection(
     // Only clear choice_card_no and pending_deferred_costs.
     if is_or_card_types {
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
-            entry.choice_card_no = None;
+            entry.choice.route = None;
         }
         resolver.awaiting.deferred.clear_deferred_costs();
     } else {
@@ -340,7 +340,7 @@ pub(crate) fn handle_choice_string_store(
     );
     if let Some(ref s) = chosen {
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
-            entry.conditional_choice = Some(ConditionalChoice::Str(s.clone()));
+            entry.choice.conditional = Some(ConditionalChoice::Str(s.clone()));
         }
         log::debug!("[DBG_CHOICE] stored conditional_choice");
     }

@@ -115,6 +115,86 @@ impl TriggerSnapshots {
     }
 }
 
+/// Everything an ability queue entry needs to remember about the choice it
+/// has parked and the answer's continuation.
+///
+/// These five fields used to sit flat on `AbilityQueueEntry`, where
+/// `choice_card_no` (the answer route), `conditional_choice` (the answer
+/// payload), `choice_player_id` (who may answer), `choice_effect_text` (the
+/// prompt text) and `choice_repeats_remaining` (the per-card re-prompt budget)
+/// were written and cleared at different epilogues. Grouping them gives the
+/// prompt/answer protocol one owner: routing is cleared atomically on answer
+/// finalisation, repeat consumption is one named transition, and the default
+/// answer seat has one write path.
+#[derive(Debug, Clone, Default)]
+#[cfg_attr(feature = "serde_support", derive(Serialize, Deserialize))]
+pub struct ChoiceContinuation {
+    /// Typed discriminator for routing a choice answer to its handler.
+    pub route: Option<crate::ability::types::ChoiceRoute>,
+    /// Discriminator data for choice routing (option list, chosen string,
+    /// pending effect, ...).
+    pub conditional: Option<ConditionalChoice>,
+    /// Player who must make the pending choice (if different from activating player).
+    pub player_id: Option<crate::core::player::PlayerId>,
+    /// Original effect text of a choice-type ability, used as the frontend's
+    /// choice prompt (separate from the option labels).
+    pub effect_text: Option<String>,
+    /// How many MORE times a per-card choice is still to be offered.
+    ///
+    /// 「『X』のカード1枚につき、以下から1つを選ぶ」 offers the choice once per qualifying
+    /// card. The multiplier is resolved once when the choice is first created
+    /// (the qualifying cards can change as earlier choices resolve), stored here
+    /// as the number of *remaining* offerings, and decremented each time an
+    /// option is answered. Zero means the last choice has been taken.
+    pub repeats_remaining: u8,
+}
+
+impl ChoiceContinuation {
+    /// Clear the answer route and its payload, leaving the prompt metadata
+    /// and repeat budget intact. Called when a choice is finalised.
+    pub fn clear_routing(&mut self) {
+        self.route = None;
+        self.conditional = None;
+    }
+
+    /// Whether a per-card re-prompt is still owed.
+    pub fn has_repeats(&self) -> bool {
+        self.repeats_remaining > 0
+    }
+
+    /// Consume one per-card re-prompt offering, returning whether one was due.
+    pub fn take_repeat(&mut self) -> bool {
+        if self.repeats_remaining > 0 {
+            self.repeats_remaining -= 1;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Set the player who must answer the pending choice.
+    pub fn set_player_id(&mut self, player_id: crate::core::player::PlayerId) {
+        self.player_id = Some(player_id);
+    }
+
+    /// Fill in a default answer seat only when no explicit choice maker was
+    /// set by the executor.
+    pub fn ensure_player_id(&mut self, player_id: crate::core::player::PlayerId) {
+        if self.player_id.is_none() {
+            self.player_id = Some(player_id);
+        }
+    }
+
+    /// Reset to `other` reusing live container buffers (journal restore path).
+    pub fn clone_from_reset(&mut self, other: &Self) {
+        self.route.clone_from(&other.route);
+        self.conditional.clone_from(&other.conditional);
+        self.player_id.clone_from(&other.player_id);
+        self.effect_text.clone_from(&other.effect_text);
+        self.repeats_remaining = other.repeats_remaining;
+    }
+}
+
 /// Entry in the ability queue
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde_support", derive(Serialize, Deserialize))]
@@ -138,10 +218,9 @@ pub struct AbilityQueueEntry {
     pub cost_waived: bool,
     /// Stored choice result for resumption
     pub cost_paid_index: u8,
-    /// Discriminator for routing choice results to the correct handler.
-    pub choice_card_no: Option<crate::ability::types::ChoiceRoute>,
-    /// Discriminator data for choice routing
-    pub conditional_choice: Option<ConditionalChoice>,
+    /// Route, payload, answer seat, prompt text and repeat budget of the
+    /// currently parked choice. See [`ChoiceContinuation`].
+    pub choice: ChoiceContinuation,
     /// Whether the effect has started executing (prevents re-processing)
     pub effect_started: bool,
     /// Whether this activation's use-limit consumption has already been recorded.
@@ -159,8 +238,6 @@ pub struct AbilityQueueEntry {
     /// this, so the draw only fires if all required cards were actually placed.
     /// `None` = not inside a conditional_on_optional consequence (no gating).
     pub optional_moves_all_moved: Option<bool>,
-    /// Player who must make the pending choice (if different from activating player)
-    pub choice_player_id: Option<crate::core::player::PlayerId>,
     /// Enqueue-time movement/appearance snapshots of the triggering event.
     /// See [`TriggerSnapshots`].
     pub trigger_snapshots: TriggerSnapshots,
@@ -176,18 +253,6 @@ pub struct AbilityQueueEntry {
     /// caused this each_time ability to fire. Used by effects like
     /// "gain all-heart" to target the correct member.
     pub triggering_member_id: Option<i16>,
-    /// The original effect text of a choice-type ability, stored so the frontend
-    /// can use it as the choice prompt (separate from the option labels).
-    pub choice_effect_text: Option<String>,
-    /// How many MORE times a per-card choice is still to be offered.
-    ///
-    /// 「『X』のカード1枚につき、以下から1つを選ぶ」 offers the choice once per qualifying
-    /// card, and 「同じ選択肢を2回以上選んでもよい」 confirms repeats are intended. The
-    /// multiplier is resolved once when the choice is first created (the qualifying cards
-    /// can change as earlier choices resolve), stored here as the number of *remaining*
-    /// offerings, and decremented each time an option is answered. Zero means the last
-    /// choice has been taken and no re-prompt follows.
-    pub choice_repeats_remaining: u8,
     /// Cache for condition results that should be evaluated once and reused.
     /// Keyed by the condition VALUE (the enum derives `PartialEq`; derived
     /// `Debug` prints every field, so keying on it would allocate per entry),
@@ -213,20 +278,16 @@ impl AbilityQueueEntry {
         self.cost_paid = other.cost_paid;
         self.cost_waived = other.cost_waived;
         self.cost_paid_index = other.cost_paid_index;
-        self.choice_card_no.clone_from(&other.choice_card_no);
-        self.conditional_choice.clone_from(&other.conditional_choice);
+        self.choice.clone_from_reset(&other.choice);
         self.effect_started = other.effect_started;
         self.use_limit_recorded = other.use_limit_recorded;
         self.optional_cost_result = other.optional_cost_result;
         self.optional_moves_all_moved = other.optional_moves_all_moved;
-        self.choice_player_id.clone_from(&other.choice_player_id);
         self.trigger_snapshots
             .clone_from_reset(&other.trigger_snapshots);
         self.pending_actions.clone_from(&other.pending_actions);
         self.resolver.clone_from(&other.resolver);
         self.triggering_member_id = other.triggering_member_id;
-        self.choice_effect_text.clone_from(&other.choice_effect_text);
-        self.choice_repeats_remaining = other.choice_repeats_remaining;
         self.condition_cache.clone_from(&other.condition_cache);
     }
 
@@ -312,19 +373,15 @@ impl AbilityQueueEntry {
             cost_paid: false,
             cost_waived: false,
             cost_paid_index: 0,
-            choice_card_no: None,
-            conditional_choice: None,
+            choice: ChoiceContinuation::default(),
             effect_started: false,
             use_limit_recorded: false,
             optional_cost_result: None,
             optional_moves_all_moved: None,
-            choice_player_id: None,
             pending_actions: Vec::new(),
             resolver: None,
             trigger_snapshots: TriggerSnapshots::default(),
             triggering_member_id: None,
-            choice_effect_text: None,
-            choice_repeats_remaining: 0,
             condition_cache: SmallVec::new(),
         }
     }
@@ -704,7 +761,7 @@ impl AbilityQueue {
                 // G1/G3: route choice to opponent when spawn context says opponent
                 let mut opponent_unresolvable = false;
                 let opponent_id: Option<crate::core::player::PlayerId> = self.entries.get(idx).and_then(|entry| {
-                    if entry.choice_player_id.is_some() {
+                    if entry.choice.player_id.is_some() {
                         return None;
                     }
                     let is_opponent_choice = match &choice {
@@ -726,7 +783,7 @@ impl AbilityQueue {
                         .and_then(|r| r.in_flight.spawn_context.target.as_deref())
                         == Some("opponent");
                     let is_route_opponent = entry
-                        .choice_card_no
+                        .choice.route
                         .as_ref()
                         .is_some_and(|route| route.is_position_change_opponent());
                     if !is_spawn_opponent && !is_route_opponent {
@@ -751,20 +808,16 @@ impl AbilityQueue {
                 });
                 if let Some(pid) = opponent_id {
                     if let Some(entry) = self.entries.get_mut(idx) {
-                        entry.choice_player_id = Some(pid);
+                        entry.choice.set_player_id(pid);
                     }
                 }
-                // Universal default: every paused choice gets a choice_player_id
+                // Universal default: every paused choice gets an answer seat
                 // - except an opponent-routed one whose activator could not be
                 // resolved: defaulting it to the activator would target the
                 // WRONG player (same rule as route_sub_choice_player).
                 if !opponent_unresolvable {
-                    if let Some(entry) = self.entries.get(idx) {
-                        if entry.choice_player_id.is_none() {
-                            if let Some(entry) = self.entries.get_mut(idx) {
-                                entry.choice_player_id = Some(entry.player_id.clone());
-                            }
-                        }
+                    if let Some(entry) = self.entries.get_mut(idx) {
+                        entry.choice.ensure_player_id(entry.player_id.clone());
                     }
                 }
                 self.state = QueueState::WaitingForChoice {

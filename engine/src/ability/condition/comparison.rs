@@ -519,7 +519,7 @@ impl<'a> ConditionContext<'a> {
         self.game_state
             .ability_queue
             .current_entry()
-            .and_then(|e| match &e.conditional_choice {
+            .and_then(|e| match &e.choice.conditional {
                 Some(ConditionalChoice::Str(s)) => s.parse::<u8>().ok(),
                 _ => None,
             })

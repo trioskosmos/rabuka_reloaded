@@ -792,7 +792,7 @@ impl AbilityResolver {
             "[CHOICE] source={:?} optional payment: {} route={:?} retain_route={} allow_skip={}",
             self.session.activating_card_id,
             description_en,
-            route.as_ref().or_else(|| gs.ability_queue.current_entry().and_then(|e| e.choice_card_no.as_ref())),
+            route.as_ref().or_else(|| gs.ability_queue.current_entry().and_then(|e| e.choice.route.as_ref())),
             route.is_none(),
             allow_skip
         );
@@ -806,7 +806,7 @@ impl AbilityResolver {
         });
         if let Some(route) = route {
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                entry.choice_card_no = Some(route);
+                entry.choice.route = Some(route);
             }
         }
     }
@@ -1177,7 +1177,7 @@ impl AbilityResolver {
             let debug_choice_changed = if log::log_enabled!(log::Level::Debug) {
                 let sig = format!("{:?}|{:?}|{:?}|{:?}|{:?}|{:?}", choice,
                     self.session.activating_card_id, self.session.current_ability_index,
-                    gs.ability_queue.current_entry().and_then(|e| e.choice_card_no.as_ref()),
+                    gs.ability_queue.current_entry().and_then(|e| e.choice.route.as_ref()),
                     self.in_flight.spawn_context, self.in_flight.execution_context);
                 let changed = is_new_offer || self.carried.memos.last_debug_choice_sig.as_ref() != Some(&sig);
                 self.carried.memos.last_debug_choice_sig = Some(sig);
@@ -1187,7 +1187,7 @@ impl AbilityResolver {
             };
             if debug_choice_changed {
                 log::debug!("[CHOICE] source={:?} route={:?} context={:?}", self.session.activating_card_id,
-                    gs.ability_queue.current_entry().and_then(|e| e.choice_card_no.as_ref()), self.in_flight.execution_context);
+                    gs.ability_queue.current_entry().and_then(|e| e.choice.route.as_ref()), self.in_flight.execution_context);
                 match choice {
                     crate::ability::types::Choice::SelectCard {
                         zone,

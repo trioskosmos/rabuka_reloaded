@@ -91,12 +91,12 @@ impl super::resolver::AbilityResolver {
                         let per_card_repeat = gs
                             .ability_queue
                             .current_entry()
-                            .is_some_and(|e| e.choice_repeats_remaining > 0);
+                            .is_some_and(|e| e.choice.has_repeats());
                         if per_card_repeat {
                             let full = all_options.clone();
                             if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                                entry.choice_repeats_remaining -= 1;
-                                entry.conditional_choice = Some(ConditionalChoice::Effects(full.clone()));
+                                entry.choice.take_repeat();
+                                entry.choice.conditional = Some(ConditionalChoice::Effects(full.clone()));
                             }
                             let (desc, desc_en) = choice_option_labels(&full);
                             let n_full = full.len();
@@ -134,7 +134,7 @@ impl super::resolver::AbilityResolver {
                             // EN generated per remaining effect, JA from text.
                             let (desc, desc_en) = choice_option_labels(&remaining);
                             if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                                entry.conditional_choice =
+                                entry.choice.conditional =
                                     Some(ConditionalChoice::Effects(remaining));
                             }
                             self.awaiting.deferred.set_reprompt(choice_reprompt(desc, desc_en));
@@ -579,7 +579,7 @@ cost.compound_branch()
                 );
             }
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                entry.conditional_choice = Some(ConditionalChoice::Str(chosen.clone()));
+                entry.choice.conditional = Some(ConditionalChoice::Str(chosen.clone()));
             }
         }
         self.awaiting.choice = None;

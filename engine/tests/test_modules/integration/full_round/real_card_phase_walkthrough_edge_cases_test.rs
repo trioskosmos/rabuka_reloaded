@@ -434,7 +434,7 @@ fn revealed_cards_filtered_by_player_ownership() {
     game.state.activating_card = Some(p1_card);
     if let Some(entry) = game.state.ability_queue.current_entry_mut() {
         entry.player_id = "p1".into();
-        entry.choice_player_id = Some("p1".into());
+        entry.choice.player_id = Some("p1".into());
     }
 
     // Generate possible actions and check which cards are selectable

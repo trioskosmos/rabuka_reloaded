@@ -1184,7 +1184,7 @@ pub fn execute_reveal(
         }
         let entry = gs.ability_queue.current_entry();
         let maybe_cc = entry.and_then(|e| {
-            match &e.conditional_choice {
+            match &e.choice.conditional {
                 Some(ConditionalChoice::Str(s)) => Some(s.clone()),
                 Some(ConditionalChoice::Strings(v)) => v.first().cloned(),
                 _ => None,
@@ -1227,8 +1227,8 @@ pub fn execute_reveal(
         });
         self.in_flight.execution_context = ExecutionContext::SingleEffect { effect_index: 0 };
         if let Some(e) = gs.ability_queue.current_entry_mut() {
-            e.conditional_choice = Some(ConditionalChoice::Strings(or_types.to_vec()));
-            e.choice_card_no = Some(ChoiceRoute::ChoiceString);
+            e.choice.conditional = Some(ConditionalChoice::Strings(or_types.to_vec()));
+            e.choice.route = Some(ChoiceRoute::ChoiceString);
         }
         // Preserve the parent effect so or_card_types can be accessed after sub-effects overwrite current_effect
         self.owner.parent = Some(effect.clone());
@@ -1684,7 +1684,7 @@ fn reveal_until_check<F>(
         let chosen_card_type = gs
             .ability_queue
             .current_entry()
-            .and_then(|e| match &e.conditional_choice {
+            .and_then(|e| match &e.choice.conditional {
                 Some(ConditionalChoice::Str(s)) => Some(s.clone()),
                 _ => None,
             })
@@ -1772,7 +1772,7 @@ fn reveal_until_check<F>(
             self.in_flight.execution_context = ExecutionContext::SingleEffect { effect_index: 0 };
             // Store the or_card_types so the choice handler can look them up
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                entry.conditional_choice = Some(ConditionalChoice::Strings(or_types.to_vec()));
+                entry.choice.conditional = Some(ConditionalChoice::Strings(or_types.to_vec()));
             }
         } else {
             // If no card type was chosen and no available types, just clear any looked_at_cards
@@ -1804,7 +1804,7 @@ fn reveal_until_check<F>(
             let chosen = gs
                 .ability_queue
                 .current_entry()
-                .and_then(|e| match &e.conditional_choice {
+                .and_then(|e| match &e.choice.conditional {
                     Some(ConditionalChoice::Str(s)) => Some(s.clone()),
                     _ => None,
                 })

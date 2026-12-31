@@ -187,7 +187,7 @@ impl AbilityResolver {
         let chosen = gs
             .ability_queue
             .current_entry()
-            .and_then(|e| e.conditional_choice.clone());
+            .and_then(|e| e.choice.conditional.clone());
         match chosen {
             Some(ConditionalChoice::Str(s)) => Ok((Some(alloc::borrow::Cow::Owned(s)), true)),
             _ => {
@@ -211,7 +211,7 @@ impl AbilityResolver {
                 });
                 self.in_flight.execution_context = ExecutionContext::SingleEffect { effect_index: 0 };
                 if let Some(e) = gs.ability_queue.current_entry_mut() {
-                    e.conditional_choice =
+                    e.choice.conditional =
                         Some(ConditionalChoice::Strings(or_types.to_vec()));
                 }
                 Ok((None, false))

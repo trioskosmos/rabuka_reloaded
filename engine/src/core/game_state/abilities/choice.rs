@@ -60,7 +60,7 @@ impl GameState {
         // answer that can never arrive. The owner of a choice raised outside the queue
         // is whoever the game is currently waiting on — the active player.
         match entry {
-            Some(e) if e.choice_player_id.is_none() && e.player_id.is_empty() => {
+            Some(e) if e.choice.player_id.is_none() && e.player_id.is_empty() => {
                 // The entry is the dummy one. The CHOICE may name its owner
                 // itself (a `picker` / absolute `target_player_id`), and that is
                 // more specific than "whoever is active" — so return exactly
@@ -99,7 +99,7 @@ impl GameState {
                 Some(self.active_player().id.clone())
             }
             other => other.and_then(|e| {
-                e.choice_player_id.clone().or_else(|| {
+                e.choice.player_id.clone().or_else(|| {
                     // A real entry always carries a stamp in practice; keep the
                     // entry's own seat as the fallback so the typed accessor and
                     // the JSON wire never disagree about an unstamped one.
@@ -139,7 +139,7 @@ impl GameState {
                 // Only inject prompt_en/prompt_ja if the Choice-level fields are absent.
                 // Choice-level fields are set by to_frontend_json() from description_en/description_ja.
                 if !obj.contains_key("prompt_en") {
-                    let prompt_en = if entry.choice_effect_text.is_some() {
+                    let prompt_en = if entry.choice.effect_text.is_some() {
                         if let Some(ref effect) = entry.ability.effect {
                             crate::ability::describe::describe_effect_en(effect)
                         } else {
@@ -163,7 +163,7 @@ impl GameState {
                         .to_string();
                     let prompt_ja = crate::ability::describe::translate_choice_prompt_en_to_ja(&prompt_en)
                         .or_else(|| {
-                            if entry.choice_effect_text.as_deref().is_some_and(|t| !t.is_empty()) {
+                            if entry.choice.effect_text.as_deref().is_some_and(|t| !t.is_empty()) {
                                 entry.ability.effect.as_ref().map(|e| crate::ability::describe::describe_effect_ja(e))
                             } else {
                                 None
@@ -194,7 +194,7 @@ impl GameState {
                         );
                     }
                 }
-                let raw_pid = entry.choice_player_id.as_ref().unwrap_or(&entry.player_id);
+                let raw_pid = entry.choice.player_id.as_ref().unwrap_or(&entry.player_id);
                 let _ = raw_pid; // owner is written once, from the accessor, below
                 // Inject selection_cards for SelectCard choices so the frontend can render options.
                 if let Some(crate::ability::types::Choice::SelectCard {

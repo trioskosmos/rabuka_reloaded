@@ -41,7 +41,7 @@ fn wien_bp5_q223_p1_center_empty_opponent_chooses() {
         game.state
             .ability_queue
             .current_entry()
-            .and_then(|entry| entry.choice_player_id.as_deref()),
+            .and_then(|entry| entry.choice.player_id.as_deref()),
         Some("p2"),
         "Q223: the opponent owns the destination choice"
     );
@@ -113,7 +113,7 @@ fn wien_bp5_q223_both_centers_occupied_both_choose() {
         game.state
             .ability_queue
             .current_entry()
-            .and_then(|entry| entry.choice_player_id.as_deref()),
+            .and_then(|entry| entry.choice.player_id.as_deref()),
         Some("p1"),
         "The activating player owns the self-side destination choice"
     );

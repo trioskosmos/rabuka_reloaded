@@ -109,7 +109,7 @@ impl AbilityResolver {
         }
         if unique_colors.len() == 1 {
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                entry.conditional_choice = Some(ConditionalChoice::Str(unique_colors[0].clone()));
+                entry.choice.conditional = Some(ConditionalChoice::Str(unique_colors[0].clone()));
             }
             return;
         }
@@ -155,8 +155,8 @@ impl AbilityResolver {
         };
         let choice_options = options.clone();
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
-            entry.choice_card_no = None;
-            entry.conditional_choice = Some(ConditionalChoice::Strings(options));
+            entry.choice.route = None;
+            entry.choice.conditional = Some(ConditionalChoice::Strings(options));
         }
         self.awaiting.choice = Some(Choice::SelectTarget {
             target: "choice_string".to_string(),

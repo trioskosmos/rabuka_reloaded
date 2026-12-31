@@ -71,7 +71,7 @@ fn umi_pr014_appear_creates_blind_reveal_choice() {
             // BUG: picker=self means SELF makes the choice, so choice_player_id should be p1
             let entry = game.state.ability_queue.current_entry().expect("Queue entry");
             assert_eq!(
-                entry.choice_player_id.as_deref(),
+                entry.choice.player_id.as_deref(),
                 Some("p1"),
                 "BUG: picker=self but choice routed to opponent"
             );

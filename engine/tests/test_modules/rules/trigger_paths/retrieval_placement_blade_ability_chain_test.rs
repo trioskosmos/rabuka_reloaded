@@ -131,7 +131,7 @@ fn p2_setsuna_retrieves_independent_live_instances_from_each_waitroom() {
         .ability_queue
         .current_entry()
         .expect("first retrieval choice")
-        .choice_player_id
+        .choice.player_id
         .clone();
     assert_eq!(first.as_deref(), Some("p2"));
     game.select_indices(&[1]);
@@ -141,7 +141,7 @@ fn p2_setsuna_retrieves_independent_live_instances_from_each_waitroom() {
         .ability_queue
         .current_entry()
         .expect("second retrieval choice")
-        .choice_player_id
+        .choice.player_id
         .clone();
     assert_eq!(second.as_deref(), Some("p1"));
     game.select_indices(&[0]);

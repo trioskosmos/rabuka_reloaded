@@ -1846,7 +1846,7 @@ impl GameState {
             self.turn_number,
             self.current_phase,
             self.ability_queue.current_entry()
-                .map(|entry| entry.choice_player_id.as_deref().unwrap_or(&entry.player_id))
+                .map(|entry| entry.choice.player_id.as_deref().unwrap_or(&entry.player_id))
                 .unwrap_or(&self.active_player().id),
             choice.description(),
             joined,

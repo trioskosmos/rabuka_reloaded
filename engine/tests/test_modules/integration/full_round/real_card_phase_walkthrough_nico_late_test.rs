@@ -36,7 +36,7 @@ fn nico_cost_filter_only_shows_eligible() {
         game.state
             .ability_queue
             .current_entry()
-            .and_then(|e| e.choice_player_id.as_deref()),
+            .and_then(|e| e.choice.player_id.as_deref()),
         Some("p1"),
         "P1's own position choice should have choice_player_id=p1"
     );
@@ -50,7 +50,7 @@ fn nico_cost_filter_only_shows_eligible() {
         game.state
             .ability_queue
             .current_entry()
-            .and_then(|e| e.choice_player_id.as_deref()),
+            .and_then(|e| e.choice.player_id.as_deref()),
         Some("p2"),
         "P2's position choice should have choice_player_id=p2"
     );
@@ -123,7 +123,7 @@ fn nico_q169_appeared_card_occupies_area() {
         game.state
             .ability_queue
             .current_entry()
-            .and_then(|e| e.choice_player_id.as_deref()),
+            .and_then(|e| e.choice.player_id.as_deref()),
         Some("p1"),
         "P1's own position choice should have choice_player_id=p1"
     );
@@ -137,7 +137,7 @@ fn nico_q169_appeared_card_occupies_area() {
         game.state
             .ability_queue
             .current_entry()
-            .and_then(|e| e.choice_player_id.as_deref()),
+            .and_then(|e| e.choice.player_id.as_deref()),
         Some("p2"),
         "P2's position choice should have choice_player_id=p2"
     );
@@ -194,7 +194,7 @@ fn nico_prompt_path_two_eligible_in_discard() {
         game.state
             .ability_queue
             .current_entry()
-            .and_then(|e| e.choice_player_id.as_deref()),
+            .and_then(|e| e.choice.player_id.as_deref()),
         Some("p1"),
         "P1's SelectCard should have choice_player_id=p1"
     );
@@ -218,7 +218,7 @@ fn nico_prompt_path_two_eligible_in_discard() {
         game.state
             .ability_queue
             .current_entry()
-            .and_then(|e| e.choice_player_id.as_deref()),
+            .and_then(|e| e.choice.player_id.as_deref()),
         Some("p2"),
         "P2's position choice should have choice_player_id=p2"
     );
@@ -313,7 +313,7 @@ fn nico_both_players_two_eligible_cards() {
         game.state
             .ability_queue
             .current_entry()
-            .and_then(|e| e.choice_player_id.as_deref()),
+            .and_then(|e| e.choice.player_id.as_deref()),
         Some("p1"),
         "P1's SelectCard should have choice_player_id=p1"
     );
@@ -329,7 +329,7 @@ fn nico_both_players_two_eligible_cards() {
         game.state
             .ability_queue
             .current_entry()
-            .and_then(|e| e.choice_player_id.as_deref()),
+            .and_then(|e| e.choice.player_id.as_deref()),
         Some("p1"),
         "P1's SelectPosition should have choice_player_id=p1"
     );
@@ -345,7 +345,7 @@ fn nico_both_players_two_eligible_cards() {
         game.state
             .ability_queue
             .current_entry()
-            .and_then(|e| e.choice_player_id.as_deref()),
+            .and_then(|e| e.choice.player_id.as_deref()),
         Some("p2"),
         "P2's SelectCard should have choice_player_id=p2"
     );
@@ -361,7 +361,7 @@ fn nico_both_players_two_eligible_cards() {
         game.state
             .ability_queue
             .current_entry()
-            .and_then(|e| e.choice_player_id.as_deref()),
+            .and_then(|e| e.choice.player_id.as_deref()),
         Some("p2"),
         "P2's SelectPosition should have choice_player_id=p2"
     );
@@ -458,7 +458,7 @@ fn nico_prompt_path_direct_placement_wait_state() {
             .state
             .ability_queue
             .current_entry()
-            .and_then(|e| e.choice_player_id.as_deref()),
+            .and_then(|e| e.choice.player_id.as_deref()),
         Some("p1"),
         "P1's SelectCard should have choice_player_id=p1"
     );
@@ -476,7 +476,7 @@ fn nico_prompt_path_direct_placement_wait_state() {
             .state
             .ability_queue
             .current_entry()
-            .and_then(|e| e.choice_player_id.as_deref()),
+            .and_then(|e| e.choice.player_id.as_deref()),
         Some("p2"),
         "P2's position choice should have choice_player_id=p2"
     );
@@ -549,7 +549,7 @@ fn nico_full_stage_then_prompt_path() {
         game.state
             .ability_queue
             .current_entry()
-            .and_then(|e| e.choice_player_id.as_deref()),
+            .and_then(|e| e.choice.player_id.as_deref()),
         Some("p2"),
         "P2's position choice should have choice_player_id=p2"
     );
@@ -620,7 +620,7 @@ fn nico_q170_placed_cards_debut_abilities_fire() {
         game.state
             .ability_queue
             .current_entry()
-            .and_then(|e| e.choice_player_id.as_deref()),
+            .and_then(|e| e.choice.player_id.as_deref()),
         Some("p2"),
         "P2's position choice should have choice_player_id=p2"
     );

@@ -487,7 +487,7 @@ impl AbilityResolver {
         let existing_choice =
             gs.ability_queue
                 .current_entry()
-                .and_then(|e| match &e.conditional_choice {
+                .and_then(|e| match &e.choice.conditional {
                     Some(ConditionalChoice::Str(s)) => Some(s.clone()),
                     _ => None,
                 });
@@ -515,7 +515,7 @@ impl AbilityResolver {
             if kind == ResourceKind::Heart {
                 gs.ability_queue
                     .current_entry()
-                    .and_then(|e| match &e.conditional_choice {
+                    .and_then(|e| match &e.choice.conditional {
                         Some(ConditionalChoice::Str(s)) => Some(s.clone()),
                         _ => None,
                     })

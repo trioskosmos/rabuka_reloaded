@@ -44,7 +44,7 @@ fn nico_q168_both_appear_from_discard() {
         game.state
             .ability_queue
             .current_entry()
-            .and_then(|e| e.choice_player_id.as_deref()),
+            .and_then(|e| e.choice.player_id.as_deref()),
         Some("p1"),
         "P1's own position choice should have choice_player_id=p1"
     );
@@ -60,7 +60,7 @@ fn nico_q168_both_appear_from_discard() {
         game.state
             .ability_queue
             .current_entry()
-            .and_then(|e| e.choice_player_id.as_deref()),
+            .and_then(|e| e.choice.player_id.as_deref()),
         Some("p2"),
         "P2's position choice should have choice_player_id=p2"
     );
@@ -200,7 +200,7 @@ fn nico_sync_path_opponent_gets_choice_when_self_has_none() {
         game.state
             .ability_queue
             .current_entry()
-            .and_then(|e| e.choice_player_id.as_deref()),
+            .and_then(|e| e.choice.player_id.as_deref()),
         Some("p2"),
         "P2's SelectCard should have choice_player_id=p2 (sync path)"
     );
@@ -229,7 +229,7 @@ fn nico_sync_path_opponent_gets_choice_when_self_has_none() {
         game.state
             .ability_queue
             .current_entry()
-            .and_then(|e| e.choice_player_id.as_deref()),
+            .and_then(|e| e.choice.player_id.as_deref()),
         Some("p2"),
         "P2's position choice should have choice_player_id=p2"
     );
@@ -289,7 +289,7 @@ fn nico_q170_turn_player_appears_first() {
         game.state
             .ability_queue
             .current_entry()
-            .and_then(|e| e.choice_player_id.as_deref()),
+            .and_then(|e| e.choice.player_id.as_deref()),
         Some("p2"),
         "P2's position choice should have choice_player_id=p2"
     );
@@ -346,7 +346,7 @@ fn nico_q181_area_freed_after_card_leaves() {
         game.state
             .ability_queue
             .current_entry()
-            .and_then(|e| e.choice_player_id.as_deref()),
+            .and_then(|e| e.choice.player_id.as_deref()),
         Some("p1"),
         "P1's position choice should have choice_player_id=p1"
     );
@@ -360,7 +360,7 @@ fn nico_q181_area_freed_after_card_leaves() {
         game.state
             .ability_queue
             .current_entry()
-            .and_then(|e| e.choice_player_id.as_deref()),
+            .and_then(|e| e.choice.player_id.as_deref()),
         Some("p2"),
         "P2's position choice should have choice_player_id=p2"
     );
@@ -423,7 +423,7 @@ fn nico_requires_empty_area() {
         game.state
             .ability_queue
             .current_entry()
-            .and_then(|e| e.choice_player_id.as_deref()),
+            .and_then(|e| e.choice.player_id.as_deref()),
         Some("p2"),
         "P2's position choice should have choice_player_id=p2"
     );

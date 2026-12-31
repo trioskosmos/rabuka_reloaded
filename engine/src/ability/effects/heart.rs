@@ -157,7 +157,7 @@ impl AbilityResolver {
             Some("selected") => {
                 gs.ability_queue
                     .current_entry()
-                    .and_then(|e| match &e.conditional_choice {
+                    .and_then(|e| match &e.choice.conditional {
                         Some(ConditionalChoice::Str(s)) => Some(s.as_str()),
                         _ => None,
                     })

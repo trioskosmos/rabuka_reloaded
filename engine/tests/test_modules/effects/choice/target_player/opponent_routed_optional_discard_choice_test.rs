@@ -228,7 +228,7 @@ fn yoshiko_pb1_opponent_multi_card_skips_gains_blade() {
         .current_entry()
         .expect("Queue should have entry");
     assert_eq!(
-        entry.choice_player_id.as_deref(),
+        entry.choice.player_id.as_deref(),
         Some("p2"),
         "Discard choice should be routed to opponent"
     );
@@ -281,7 +281,7 @@ fn yoshiko_pb1_opponent_multi_card_discards_skips_blade() {
         .current_entry()
         .expect("Queue should have entry");
     assert_eq!(
-        entry.choice_player_id.as_deref(),
+        entry.choice.player_id.as_deref(),
         Some("p2"),
         "Discard choice should be routed to opponent"
     );
@@ -347,7 +347,7 @@ fn serasu_edelnote_appear_triggers_opponent_wait() {
     );
     let entry = game.state.ability_queue.current_entry();
     assert_eq!(
-        entry.as_ref().and_then(|e| e.choice_player_id.as_deref()),
+        entry.as_ref().and_then(|e| e.choice.player_id.as_deref()),
         Some("p2"),
         "Wait-member choice should be routed to opponent"
     );

@@ -106,7 +106,7 @@ impl super::resolver::AbilityResolver {
                     // The selected source is `dest` (from the source-selection choice);
                     // move that member to the fixed destination.
                     if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                        entry.choice_card_no = Some(ChoiceRoute::position_change(
+                        entry.choice.route = Some(ChoiceRoute::position_change(
                             target_str.clone(),
                             Some(PositionChangeSource::Fixed(dest.to_string())),
                         ));
@@ -131,7 +131,7 @@ modified.destination = Some(ZoneId::from_source_str(dest));
                     return Ok(());
                 }
                 if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                    entry.choice_card_no = Some(ChoiceRoute::position_change(
+                    entry.choice.route = Some(ChoiceRoute::position_change(
                         target_str.clone(),
                         Some(PositionChangeSource::Fixed(dest.to_string())),
                     ));
@@ -216,7 +216,7 @@ modified.destination = Some(ZoneId::from_source_str(dest));
                             return Ok(());
                         }
                         if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                            entry.choice_card_no = Some(ChoiceRoute::position_change(
+                            entry.choice.route = Some(ChoiceRoute::position_change(
                                 "self",
                                 Some(PositionChangeSource::CardId(next_cid)),
                             ));
@@ -708,7 +708,7 @@ modified.destination = Some(ZoneId::from_source_str(dest));
         // Set choice_card_no and optional_cost_result AFTER clear_choice_state
         // which would otherwise erase them.
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
-            entry.choice_card_no = Some(crate::ability::types::ChoiceRoute::OptionalCost);
+            entry.choice.route = Some(crate::ability::types::ChoiceRoute::OptionalCost);
             entry.optional_cost_result = Some(chose_yes);
         }
 

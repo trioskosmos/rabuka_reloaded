@@ -46,7 +46,7 @@ fn q176_activate_creates_blind_reveal_choice_opponent_controls_pick() {
             // picker=opponent means OPPONENT makes the choice, so choice_player_id should be p2
             let entry = game.state.ability_queue.current_entry().expect("Queue entry");
             assert_eq!(
-                entry.choice_player_id.as_deref(),
+                entry.choice.player_id.as_deref(),
                 Some("p2"),
                 "BUG: picker=opponent but choice routed to self"
             );

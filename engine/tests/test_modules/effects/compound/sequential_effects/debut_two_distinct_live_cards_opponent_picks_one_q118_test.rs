@@ -167,7 +167,7 @@ fn toubatsu_q118_2_distinct_live_cards_works() {
             .ability_queue
             .current_entry()
             .as_ref()
-            .and_then(|e| e.choice_player_id.as_deref()),
+            .and_then(|e| e.choice.player_id.as_deref()),
         Some("p1"),
         "First select choice should be routed to activator (self)"
     );
@@ -179,7 +179,7 @@ fn toubatsu_q118_2_distinct_live_cards_works() {
     {
         let entry = game.state.ability_queue.current_entry();
         assert_eq!(
-            entry.as_ref().and_then(|e| e.choice_player_id.as_deref()),
+            entry.as_ref().and_then(|e| e.choice.player_id.as_deref()),
             Some("p2"),
             "Opponent-select choice should be routed to opponent"
         );
@@ -275,7 +275,7 @@ fn toubatsu_duplicate_names_in_discard_opponent_only_sees_correct_cards() {
     {
         let entry = game.state.ability_queue.current_entry();
         assert_eq!(
-            entry.as_ref().and_then(|e| e.choice_player_id.as_deref()),
+            entry.as_ref().and_then(|e| e.choice.player_id.as_deref()),
             Some("p2"),
             "Opponent-select choice should be routed to opponent"
         );

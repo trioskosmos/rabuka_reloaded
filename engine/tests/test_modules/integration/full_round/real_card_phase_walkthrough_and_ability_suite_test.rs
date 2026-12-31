@@ -131,7 +131,7 @@ fn ai_screeam_answer_both_discard() {
         .current_entry()
         .expect("Queue should have an entry");
     assert_eq!(
-        entry.choice_player_id.as_deref(),
+        entry.choice.player_id.as_deref(),
         Some("p2"),
         "Choice player should be p2 (opponent decides flavor)"
     );
@@ -154,7 +154,7 @@ fn ai_screeam_answer_both_discard() {
         .current_entry()
         .expect("Queue should have an entry");
     assert_eq!(
-        entry.choice_player_id.as_deref(),
+        entry.choice.player_id.as_deref(),
         Some("p1"),
         "P1's discard choice should have choice_player_id=p1"
     );
@@ -172,7 +172,7 @@ fn ai_screeam_answer_both_discard() {
         .current_entry()
         .expect("Queue should have an entry");
     assert_eq!(
-        entry.choice_player_id.as_deref(),
+        entry.choice.player_id.as_deref(),
         Some("p2"),
         "P2's discard choice should have choice_player_id=p2"
     );
@@ -218,7 +218,7 @@ fn ai_screeam_p2_owned_live_routes_answer_and_discard_choices() {
         .ability_queue
         .current_entry()
         .expect("Scream should create an answer choice");
-    assert_eq!(entry.choice_player_id.as_deref(), Some("p1"));
+    assert_eq!(entry.choice.player_id.as_deref(), Some("p1"));
     game.select_option(0);
 
     let entry = game
@@ -226,7 +226,7 @@ fn ai_screeam_p2_owned_live_routes_answer_and_discard_choices() {
         .ability_queue
         .current_entry()
         .expect("P2 should receive the self discard choice first");
-    assert_eq!(entry.choice_player_id.as_deref(), Some("p2"));
+    assert_eq!(entry.choice.player_id.as_deref(), Some("p2"));
     game.select_indices(&[0]);
 
     let entry = game
@@ -234,7 +234,7 @@ fn ai_screeam_p2_owned_live_routes_answer_and_discard_choices() {
         .ability_queue
         .current_entry()
         .expect("P1 should receive the opponent discard choice second");
-    assert_eq!(entry.choice_player_id.as_deref(), Some("p1"));
+    assert_eq!(entry.choice.player_id.as_deref(), Some("p1"));
     game.select_indices(&[0]);
 
     assert!(!game.has_pending_choice());
@@ -309,7 +309,7 @@ fn ai_screeam_answer_both_draw() {
         .current_entry()
         .expect("Queue should have an entry");
     assert_eq!(
-        entry.choice_player_id.as_deref(),
+        entry.choice.player_id.as_deref(),
         Some("p2"),
         "Choice player should be p2 (opponent decides flavor)"
     );
@@ -378,7 +378,7 @@ fn ai_screeam_answer_both_gain_blade() {
         .current_entry()
         .expect("Queue should have an entry");
     assert_eq!(
-        entry.choice_player_id.as_deref(),
+        entry.choice.player_id.as_deref(),
         Some("p2"),
         "Choice player should be p2 (opponent decides flavor)"
     );

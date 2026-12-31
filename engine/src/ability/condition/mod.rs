@@ -391,7 +391,7 @@ impl<'a> ConditionContext<'a> {
             .game_state
             .ability_queue
             .current_entry()
-            .and_then(|e| match &e.conditional_choice {
+            .and_then(|e| match &e.choice.conditional {
                 Some(ConditionalChoice::Str(s)) => Some(s.clone()),
                 _ => None,
             });
@@ -749,7 +749,7 @@ impl<'a> ConditionContext<'a> {
     /// Member cards must have the color in base_heart; live cards must have it in need_heart.
     pub fn evaluate_all_revealed_match_heart_color(&self, condition: &Condition) -> bool {
         let chosen_color = self.game_state.ability_queue.current_entry().and_then(|e| {
-            match &e.conditional_choice {
+            match &e.choice.conditional {
                 Some(ConditionalChoice::Str(s)) => Some(s.clone()),
                 _ => None,
             }

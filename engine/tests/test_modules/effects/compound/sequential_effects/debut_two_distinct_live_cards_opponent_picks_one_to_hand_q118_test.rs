@@ -44,7 +44,7 @@ fn fuyumari_q118_opponent_picks_first_card() {
             .ability_queue
             .current_entry()
             .as_ref()
-            .and_then(|e| e.choice_player_id.as_deref()),
+            .and_then(|e| e.choice.player_id.as_deref()),
         Some("p1"),
         "First select choice should be routed to activator (self)"
     );
@@ -63,7 +63,7 @@ fn fuyumari_q118_opponent_picks_first_card() {
             .ability_queue
             .current_entry()
             .as_ref()
-            .and_then(|e| e.choice_player_id.as_deref()),
+            .and_then(|e| e.choice.player_id.as_deref()),
         Some("p2"),
         "Opponent-select choice should be routed to opponent"
     );
@@ -121,7 +121,7 @@ fn fuyumari_q118_opponent_picks_second_card() {
             .ability_queue
             .current_entry()
             .as_ref()
-            .and_then(|e| e.choice_player_id.as_deref()),
+            .and_then(|e| e.choice.player_id.as_deref()),
         Some("p1"),
         "First select choice should be routed to activator (self)"
     );
@@ -135,7 +135,7 @@ fn fuyumari_q118_opponent_picks_second_card() {
     {
         let entry = game.state.ability_queue.current_entry();
         assert_eq!(
-            entry.as_ref().and_then(|e| e.choice_player_id.as_deref()),
+            entry.as_ref().and_then(|e| e.choice.player_id.as_deref()),
             Some("p2"),
             "Opponent-select choice should be routed to opponent"
         );
@@ -291,7 +291,7 @@ fn fuyumari_q118_three_distinct_cards_opponent_picks_middle() {
     {
         let entry = game.state.ability_queue.current_entry();
         assert_eq!(
-            entry.as_ref().and_then(|e| e.choice_player_id.as_deref()),
+            entry.as_ref().and_then(|e| e.choice.player_id.as_deref()),
             Some("p2"),
             "Opponent-select choice should be routed to opponent"
         );
@@ -363,7 +363,7 @@ fn fuyumari_q118_duplicate_names_distinct_filter_works() {
     {
         let entry = game.state.ability_queue.current_entry();
         assert_eq!(
-            entry.as_ref().and_then(|e| e.choice_player_id.as_deref()),
+            entry.as_ref().and_then(|e| e.choice.player_id.as_deref()),
             Some("p2"),
             "Opponent-select choice should be routed to opponent"
         );

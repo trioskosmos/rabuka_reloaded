@@ -5,10 +5,12 @@
 
 use core::str::FromStr;
 
+use rabuka_engine::ability::queue::{ChoiceContinuation, ConditionalChoice};
 use rabuka_engine::ability::resolver::{
     BothActivationBudget, DeferredWork, KeepShufflePhase, KeepShuffleState, LookedAtState,
     ReplacementState, StageSelectState,
 };
+use rabuka_engine::ability::types::ChoiceRoute;
 use rabuka_engine::ability::types::{Choice, StageSelectIntent};
 use rabuka_engine::zones::MemberArea;
 
@@ -258,4 +260,37 @@ fn mandatory_choices_separate_type_verdict_from_legacy_decline() {
     };
     assert!(!required.allow_skip());
     assert!(!required.legacy_fail_open_skip());
+}
+
+#[test]
+fn choice_continuation_keeps_route_prompt_seat_and_repeat_budget_atomic() {
+    let mut choice = ChoiceContinuation::default();
+    choice.route = Some(ChoiceRoute::Choice);
+    choice.conditional = Some(ConditionalChoice::Effects(vec![]));
+    choice.effect_text = Some("choose one".into());
+    choice.repeats_remaining = 2;
+
+    choice.ensure_player_id("p1".into());
+    assert_eq!(choice.player_id.as_deref(), Some("p1"));
+    choice.set_player_id("p2".into());
+    assert_eq!(choice.player_id.as_deref(), Some("p2"));
+    choice.ensure_player_id("p1".into());
+    assert_eq!(choice.player_id.as_deref(), Some("p2"));
+
+    assert!(choice.has_repeats());
+    assert!(choice.take_repeat());
+    assert_eq!(choice.repeats_remaining, 1);
+    assert!(choice.take_repeat());
+    assert!(!choice.has_repeats());
+    assert!(!choice.take_repeat());
+
+    choice.clear_routing();
+    assert!(choice.route.is_none());
+    assert!(choice.conditional.is_none());
+    assert_eq!(choice.effect_text.as_deref(), Some("choose one"));
+    assert_eq!(choice.player_id.as_deref(), Some("p2"));
+
+    let mut restored = ChoiceContinuation::default();
+    restored.clone_from_reset(&choice);
+    assert_eq!(format!("{restored:?}"), format!("{choice:?}"));
 }

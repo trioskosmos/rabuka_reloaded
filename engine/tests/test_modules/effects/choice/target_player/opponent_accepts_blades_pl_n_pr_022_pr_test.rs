@@ -24,7 +24,7 @@ fn pl_n_pr_022_pr_opponent_accepts_choice_gains_blade_only_opponent() {
         .current_entry()
         .expect("Queue should have an entry");
     assert_eq!(
-        entry.choice_player_id.as_deref(),
+        entry.choice.player_id.as_deref(),
         Some("p2"),
         "Choice player should be p2 (opponent)"
     );

@@ -142,7 +142,7 @@ fn serasu_edelnote_appears_fires_once() {
         .current_entry()
         .expect("Queue must have an entry");
     assert_eq!(
-        entry.choice_player_id.as_deref(),
+        entry.choice.player_id.as_deref(),
         Some("p2"),
         "Choice must be routed to opponent (p2)"
     );

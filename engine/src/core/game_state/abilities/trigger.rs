@@ -265,13 +265,11 @@ impl GameState {
             cost_paid: false,
             cost_waived: false,
             cost_paid_index: 0,
-            choice_card_no: None,
-            conditional_choice: None,
+            choice: crate::ability::queue::ChoiceContinuation::default(),
             effect_started: false,
             use_limit_recorded: false,
             optional_cost_result: None,
             optional_moves_all_moved: None,
-            choice_player_id: None,
             pending_actions: Vec::new(),
             resolver: None,
             // One atomic capture point for every enqueue-time snapshot of the
@@ -288,8 +286,6 @@ impl GameState {
                 movements: self.batch_movements().iter().cloned().collect(),
             },
             triggering_member_id,
-            choice_effect_text: None,
-            choice_repeats_remaining: 0,
             condition_cache: SmallVec::new(),
         }
     }

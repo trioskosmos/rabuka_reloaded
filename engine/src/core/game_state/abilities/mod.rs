@@ -293,7 +293,7 @@ impl GameState {
             let is_choice_type = self
                 .ability_queue
                 .current_entry()
-                .and_then(|e| e.choice_card_no.as_ref())
+                .and_then(|e| e.choice.route.as_ref())
                 == Some(&crate::ability::types::ChoiceRoute::Choice);
 
             // Don't set cost_paid for is_select_action choices -- those are
@@ -325,7 +325,7 @@ impl GameState {
             let route_targets_opponent = self
                 .ability_queue
                 .current_entry()
-                .and_then(|entry| entry.choice_card_no.as_ref())
+                .and_then(|entry| entry.choice.route.as_ref())
                 .is_some_and(|route| route.is_position_change_opponent());
             let targets_opponent = match c {
                 crate::ability::types::Choice::SelectCard {
@@ -361,9 +361,10 @@ impl GameState {
                 _ => None,
             };
             if let Some(entry) = self.ability_queue.current_entry_mut() {
-                let preserved_picker = entry.choice_player_id.is_some();
-                // Preserve choice_player_id if already set by executor (e.g., execute_choice uses choice_maker)
-                if entry.choice_player_id.is_none() {
+                let preserved_picker = entry.choice.player_id.is_some();
+                // Preserve the answer seat if already set by the executor
+                // (e.g. execute_choice uses choice_maker).
+                if entry.choice.player_id.is_none() {
                     let choice_player = if let Some(p) = picker {
                         if p == "opponent" {
                             if entry.player_id == "p1" { "p2" } else { "p1" }
@@ -375,12 +376,12 @@ impl GameState {
                     } else {
                         &entry.player_id
                     };
-                    entry.choice_player_id = Some(crate::core::player::PlayerId::from(choice_player));
+                    entry.choice.set_player_id(crate::core::player::PlayerId::from(choice_player));
                 }
                 log::debug!(
                     "[CHOICE_ROUTING] owner={} picker={:?} explicit_picker={:?} preserved={} targets_opponent={} spawn={:?} action={:?}",
                     entry.player_id,
-                    entry.choice_player_id,
+                    entry.choice.player_id,
                     picker,
                     preserved_picker,
                     targets_opponent,
@@ -536,13 +537,13 @@ impl GameState {
     pub fn entry_choice_card_no(&self) -> Option<crate::ability::types::ChoiceRoute> {
         self.ability_queue
             .current_entry()
-            .and_then(|e| e.choice_card_no.clone())
+            .and_then(|e| e.choice.route.clone())
     }
 
     pub fn entry_conditional_choice(&self) -> Option<crate::ability::queue::ConditionalChoice> {
         self.ability_queue
             .current_entry()
-            .and_then(|e| e.conditional_choice.clone())
+            .and_then(|e| e.choice.conditional.clone())
     }
 
     /// Read trigger_moved_cards from the current queue entry (snapshot of

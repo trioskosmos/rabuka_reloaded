@@ -233,7 +233,7 @@ pub(crate) fn take_cards_from_standard_zone(
             return false;
         }
         let decided = gs.ability_queue.current_entry()
-            .and_then(|e| e.conditional_choice.as_ref()).is_some();
+            .and_then(|e| e.choice.conditional.as_ref()).is_some();
         if decided {
             return false;
         }

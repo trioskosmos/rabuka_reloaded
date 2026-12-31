@@ -142,7 +142,7 @@ impl ChoiceContinuation {
             has_pending_actions_after: game_state.ability_queue.has_pending_actions(),
             optional_cost_result: entry.and_then(|e| e.optional_cost_result),
             is_optional_cost_route: entry
-                .is_some_and(|e| e.choice_card_no == Some(ChoiceRoute::OptionalCost)),
+                .is_some_and(|e| e.choice.route == Some(ChoiceRoute::OptionalCost)),
         };
 
         let just_completed_key = entry.and_then(|e| {

@@ -151,7 +151,7 @@ impl AbilityResolver {
                     .map(|p| p.to_string())
                     .collect();
                 if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                    entry.choice_card_no = Some(ChoiceRoute::position_change(
+                    entry.choice.route = Some(ChoiceRoute::position_change(
                         target,
                         Some(PositionChangeSource::Fixed(cur_area.clone())),
                     ));
@@ -198,7 +198,7 @@ impl AbilityResolver {
             return Ok(());
         }
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
-            entry.choice_card_no = Some(ChoiceRoute::position_change(
+            entry.choice.route = Some(ChoiceRoute::position_change(
                 "opponent",
                 Some(PositionChangeSource::Front),
             ));
@@ -269,7 +269,7 @@ impl AbilityResolver {
             return Ok(());
         }
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
-            entry.choice_card_no = Some(ChoiceRoute::position_change(
+            entry.choice.route = Some(ChoiceRoute::position_change(
                 target,
                 Some(PositionChangeSource::Select),
             ));
@@ -376,7 +376,7 @@ impl AbilityResolver {
                 return Ok(());
             }
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                entry.choice_card_no = Some(ChoiceRoute::position_change(
+                entry.choice.route = Some(ChoiceRoute::position_change(
                     "self",
                     Some(PositionChangeSource::CardId(first_card_id)),
                 ));
@@ -419,7 +419,7 @@ impl AbilityResolver {
                 return Ok(());
             }
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                entry.choice_card_no = Some(ChoiceRoute::position_change(
+                entry.choice.route = Some(ChoiceRoute::position_change(
                     target,
                     Some(PositionChangeSource::Fixed(position_str.to_string())),
                 ));
@@ -475,7 +475,7 @@ impl AbilityResolver {
             }
         };
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
-            entry.choice_card_no = Some(ChoiceRoute::position_change("self", None));
+            entry.choice.route = Some(ChoiceRoute::position_change("self", None));
         }
         self.emit_position_destination_choice(
             effect.optional.unwrap_or(false),
@@ -537,7 +537,7 @@ impl AbilityResolver {
                 return Ok(());
             }
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                entry.choice_card_no = Some(ChoiceRoute::position_change(
+                entry.choice.route = Some(ChoiceRoute::position_change(
                     "self",
                     Some(PositionChangeSource::Fixed(card_no.clone())),
                 ));

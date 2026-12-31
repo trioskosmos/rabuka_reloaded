@@ -244,7 +244,7 @@ fn maki_ab1_use_limit_once_per_turn() {
     game.select_option(1); // Pay optional cost
     let entry = game.state.ability_queue.current_entry();
     assert_eq!(
-        entry.as_ref().and_then(|e| e.choice_player_id.as_deref()),
+        entry.as_ref().and_then(|e| e.choice.player_id.as_deref()),
         Some("p2"),
         "Wait-member choice must be routed to opponent (p2)"
     );

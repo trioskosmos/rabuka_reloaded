@@ -209,12 +209,10 @@ fn preceding_moved_count_prefers_entry_snapshot_over_global_batch() {
         cost_paid: false,
         cost_waived: false,
         cost_paid_index: 0,
-        choice_card_no: None,
-        conditional_choice: None,
+        choice: rabuka_engine::ability::queue::ChoiceContinuation::default(),
         effect_started: false,
         use_limit_recorded: false,
         optional_cost_result: None,
-        choice_player_id: None,
         trigger_snapshots: TriggerSnapshots {
             moved_cards: Some(SmallVec::from_slice(&[live])),
             ..TriggerSnapshots::default()
@@ -223,8 +221,6 @@ fn preceding_moved_count_prefers_entry_snapshot_over_global_batch() {
         pending_actions: Vec::new(),
         resolver: None,
         triggering_member_id: None,
-        choice_effect_text: None,
-        choice_repeats_remaining: 0,
         condition_cache: SmallVec::new(),
     };
     entry.completed = false;

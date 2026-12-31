@@ -33,7 +33,7 @@ fn debut_opponent_live_discard_q130_decline_preserves_opponent_hand() {
     game.assert_select_card("hand", 1, true);
     let entry = game.state.ability_queue.current_entry();
     assert_eq!(
-        entry.as_ref().and_then(|e| e.choice_player_id.as_deref()),
+        entry.as_ref().and_then(|e| e.choice.player_id.as_deref()),
         Some("p2"),
         "Discard choice should be routed to opponent"
     );
@@ -92,7 +92,7 @@ fn debut_opponent_live_discard_q130_accept_moves_live_to_waitroom() {
     game.assert_select_card("hand", 1, true);
     let entry = game.state.ability_queue.current_entry();
     assert_eq!(
-        entry.as_ref().and_then(|e| e.choice_player_id.as_deref()),
+        entry.as_ref().and_then(|e| e.choice.player_id.as_deref()),
         Some("p2"),
         "Discard choice should be routed to opponent"
     );

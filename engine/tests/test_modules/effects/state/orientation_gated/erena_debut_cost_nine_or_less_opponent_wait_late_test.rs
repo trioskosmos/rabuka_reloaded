@@ -300,7 +300,7 @@ fn the_resolving_player_chooses_which_opponent_member_is_waited() {
         .state
         .ability_queue
         .current_entry()
-        .and_then(|e| e.choice_player_id.clone());
+        .and_then(|e| e.choice.player_id.clone());
     assert_eq!(
         picker.as_deref(),
         Some("p1"),

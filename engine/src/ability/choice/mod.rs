@@ -484,8 +484,7 @@ impl super::resolver::AbilityResolver {
 
     pub fn clear_choice_meta(&mut self, gs: &mut GameState) {
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
-            entry.choice_card_no = None;
-            entry.conditional_choice = None;
+            entry.choice.clear_routing();
         }
         // On skip/clear, drop deferred costs so they aren't paid — unless a
         // sub-choice was just created by the cost payment this clear follows

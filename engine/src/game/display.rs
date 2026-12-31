@@ -1686,7 +1686,7 @@ pub fn game_state_to_display(game_state: &GameState) -> GameStateDisplay {
                 completed: entry.completed,
                 cost_paid: entry.cost_paid,
                 effect_started: entry.effect_started,
-                choice_player_id: entry.choice_player_id.as_ref().map(|p| p.to_string()),
+                choice_player_id: entry.choice.player_id.as_ref().map(|p| p.to_string()),
                 ability_text: entry.ability.full_text.clone(),
                 card_id: entry.card_id,
                 ability_index: entry.ability_index,

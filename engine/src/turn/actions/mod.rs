@@ -1216,7 +1216,7 @@ impl super::TurnEngine {
         let choice_card_no = game_state
             .ability_queue
             .current_entry()
-            .and_then(|e| e.choice_card_no.clone());
+            .and_then(|e| e.choice.route.clone());
         let result =
             Self::build_choice_result(&choice, card_id, card_indices, choice_card_no.as_ref())?;
         Self::resume_queue_with_choice(game_state, choice, result)
@@ -1807,7 +1807,7 @@ impl super::TurnEngine {
         let route = game_state
             .ability_queue
             .current_entry()
-            .and_then(|entry| entry.choice_card_no.as_ref());
+            .and_then(|entry| entry.choice.route.as_ref());
         let self_position_route = route.is_some_and(|r| r.is_position_change_self());
         let self_targeted = matches!(sub_choice, crate::ability::types::Choice::SelectCard { target_player_id: Some(tpid), .. } if tpid == "self")
             || self_position_route;
@@ -1827,7 +1827,7 @@ impl super::TurnEngine {
                 Some(opponent_id) => {
                     log::debug!("[RWC_G1] SET choice_player_id={}", opponent_id);
                     if let Some(entry) = game_state.ability_queue.current_entry_mut() {
-                        entry.choice_player_id = Some(opponent_id);
+                        entry.choice.player_id = Some(opponent_id);
                     }
                 }
                 None => {
@@ -1840,7 +1840,7 @@ impl super::TurnEngine {
         } else if self_targeted {
             log::debug!("[RWC_G1] RESET choice_player_id to activator={}", current);
             if let Some(entry) = game_state.ability_queue.current_entry_mut() {
-                entry.choice_player_id = Some(current);
+                entry.choice.player_id = Some(current);
             }
         }
     }

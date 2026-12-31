@@ -707,7 +707,7 @@ impl AbilityResolver {
                 let decided = gs
                     .ability_queue
                     .current_entry()
-                    .and_then(|e| e.conditional_choice.as_ref())
+                    .and_then(|e| e.choice.conditional.as_ref())
                     .is_some();
                 log::debug!(
                     "[ENERGY_ARM] optional={} decided={} count={} src={:?} dst={:?}",

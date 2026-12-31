@@ -127,7 +127,7 @@ pub(crate) fn maybe_prompt_repeat_continue(
             resolver.awaiting.choice =
                 Some(crate::ability::types::repeat_prompt_choice());
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                entry.choice_card_no =
+                entry.choice.route =
                     Some(crate::ability::types::ChoiceRoute::PayOptionalCost);
             }
             return true;

@@ -856,7 +856,7 @@ impl AbilityResolver {
             options: None,
         });
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
-            entry.choice_card_no = Some(ChoiceRoute::OptionalCost);
+            entry.choice.route = Some(ChoiceRoute::OptionalCost);
         }
     }
 
@@ -1128,7 +1128,7 @@ impl AbilityResolver {
         log::debug!("  └─ choice created (allow_skip={})", is_optional);
         if optional {
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                entry.choice_card_no = Some(ChoiceRoute::OptionalCost);
+                entry.choice.route = Some(ChoiceRoute::OptionalCost);
             }
         }
         let filtered = if is_same_group_name {
@@ -1743,7 +1743,7 @@ impl AbilityResolver {
             options: Some(texts),
         });
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
-            entry.choice_card_no = Some(ChoiceRoute::ChoiceCost);
+            entry.choice.route = Some(ChoiceRoute::ChoiceCost);
         }
         Ok(())
     }
@@ -1798,7 +1798,7 @@ impl AbilityResolver {
             .build(),
         );
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
-            entry.choice_card_no = Some(ChoiceRoute::OptionalCost);
+            entry.choice.route = Some(ChoiceRoute::OptionalCost);
         }
         Ok(true)
     }
@@ -2248,7 +2248,7 @@ impl AbilityResolver {
             entry.optional_cost_result = Some(true);
             if !has_cost && is_gated_effect_move {
                 entry.effect_started = false;
-                entry.conditional_choice =
+                entry.choice.conditional =
                     Some(ConditionalChoice::Str("pay_optional_cost".to_string()));
                 entry.optional_cost_result = None;
             }

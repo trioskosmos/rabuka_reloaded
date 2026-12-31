@@ -140,7 +140,7 @@ fn pl_s_bp7_013_n_choose_opponent_active_player_selects_recycled_members() {
         .current_entry()
         .expect("Queue entry");
     assert_eq!(
-        entry.choice_player_id.as_deref(),
+        entry.choice.player_id.as_deref(),
         Some("p1"),
         "BUG: choice should be routed to P1 (active player), not opponent"
     );

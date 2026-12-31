@@ -587,7 +587,7 @@ impl AbilityResolver {
                     None,
                 );
                 if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                    entry.choice_card_no = Some(ChoiceRoute::ChangeState);
+                    entry.choice.route = Some(ChoiceRoute::ChangeState);
                 }
                 return Ok(());
             } // end if decided.is_none

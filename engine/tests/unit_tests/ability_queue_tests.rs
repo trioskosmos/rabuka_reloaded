@@ -23,18 +23,14 @@ use rabuka_engine::ability::queue::*;
             cost_paid: false,
             cost_waived: false,
             cost_paid_index: 0,
-            choice_card_no: None,
-            conditional_choice: None,
+            choice: ChoiceContinuation::default(),
             effect_started: false,
             use_limit_recorded: false,
             optional_cost_result: None,
-            choice_player_id: None,
             trigger_snapshots: TriggerSnapshots::default(),
             pending_actions: Vec::new(),
             resolver: None,
             triggering_member_id: None,
-            choice_effect_text: None,
-            choice_repeats_remaining: 0,
             optional_moves_all_moved: None,
             condition_cache: SmallVec::new(),
         }
@@ -123,7 +119,7 @@ use rabuka_engine::ability::queue::*;
         q.pause_for_choice(test_choice());
 
         let entry = q.get_entry(0).unwrap();
-        assert_eq!(entry.choice_player_id.as_deref(), Some("p1"));
+        assert_eq!(entry.choice.player_id.as_deref(), Some("p1"));
     }
 
     #[test]
@@ -262,13 +258,17 @@ use rabuka_engine::ability::queue::*;
             cost_paid: true,
             cost_waived: true,
             cost_paid_index: 2,
-            choice_card_no: Some(ChoiceRoute::PayOptionalCost),
-            conditional_choice: Some(ConditionalChoice::Str("opt".into())),
+            choice: ChoiceContinuation {
+                route: Some(ChoiceRoute::PayOptionalCost),
+                conditional: Some(ConditionalChoice::Str("opt".into())),
+                player_id: Some("p1".into()),
+                effect_text: Some("effect".into()),
+                repeats_remaining: 4,
+            },
             effect_started: true,
             use_limit_recorded: true,
             optional_cost_result: Some(false),
             optional_moves_all_moved: Some(true),
-            choice_player_id: Some("p1".into()),
             trigger_snapshots: TriggerSnapshots {
                 moved_cards: Some(SmallVec::from_slice(&[11, 22])),
                 moved_typed: Some(SmallVec::from_vec(vec![MovedCard {
@@ -295,8 +295,6 @@ use rabuka_engine::ability::queue::*;
                 Some(9),
             ))),
             triggering_member_id: Some(66),
-            choice_effect_text: Some("effect".into()),
-            choice_repeats_remaining: 4,
             condition_cache: SmallVec::from_vec(vec![(
                 Condition::AlwaysTrue {
                     common: Box::new(ConditionCommon::default()),
