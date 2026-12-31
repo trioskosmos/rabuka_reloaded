@@ -44,7 +44,7 @@ ENG_SRC="ability/enums.c ability/types.c ability/vm.c ability/condition.c abilit
  ability/effects/executor.c ability/effects/ability_effects.c \
  ability/effects/custom.c ability/effects/move.c ability/effects/move_stage.c ability/effects/move_missing.c \
  ability/effects/rules.c ability/effects/look.c ability/effects/state.c \
- ability/effects/ability.c ability/effects/misc.c ability/effects/draw.c \
+ ability/effects/ability.c ability/effects/misc.c ability/effects/misc_formation.c ability/effects/draw.c \
  ability/effects/score.c ability/log.c ability/debug.c \
  ability/abilities_gen.c ability/describe.c \
  game/deck_parser.c game/deck_builder.c game/game_setup.c \
@@ -52,7 +52,7 @@ ENG_SRC="ability/enums.c ability/types.c ability/vm.c ability/condition.c abilit
  core/modifiers.c core/stats_pipeline.c core/game_state_abilities.c core/game_state_ability_process.c core/game_state_gained.c core/game_state_loop.c \
  core/tracking.c core/zones.c bytecode_data.c \
  core/generated/bytecode_blob.c core/generated/gen_data.c core/gen_data_rom.c \
- turn/phase.c turn/live.c turn/triggers.c engine.c"
+ turn/phase.c turn/live.c turn/triggers.c engine.c turn/live_success.c "
 
 OBJS=""
 for s in $ENG_SRC; do

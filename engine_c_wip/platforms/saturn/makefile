@@ -72,6 +72,7 @@ SRCS = saturn_main.c \
 	src/ability/effects/state.c \
 	src/ability/effects/ability.c \
 	src/ability/effects/misc.c \
+	src/ability/effects/misc_formation.c \
 	src/ability/effects/draw.c \
 	src/ability/effects/score.c \
 	src/ability/log.c \
@@ -102,7 +103,7 @@ SRCS = saturn_main.c \
 	src/turn/phase.c \
 	src/turn/live.c \
 	src/turn/triggers.c \
-	src/engine.c
+	src/engine.c src/turn/live_success.c
 
 JO_ENGINE_SRC_DIR = ../../jo_engine
 COMPILER_DIR = ../../Compiler

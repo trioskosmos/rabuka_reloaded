@@ -46,7 +46,7 @@ SRCS="src/ability/enums.c src/ability/types.c src/ability/vm.c \
  src/ability/effects/move.c src/ability/effects/move_stage.c \
  src/ability/effects/rules.c src/ability/effects/look.c \
  src/ability/effects/state.c src/ability/effects/ability.c \
- src/ability/effects/misc.c src/ability/effects/draw.c \
+ src/ability/effects/misc.c src/ability/effects/misc_formation.c src/ability/effects/draw.c \
  src/ability/effects/score.c src/ability/log.c src/ability/debug.c \
  src/ability/describe.c \
  src/game/deck_parser.c src/game/deck_builder.c src/game/game_setup.c \
@@ -56,7 +56,7 @@ SRCS="src/ability/enums.c src/ability/types.c src/ability/vm.c \
  src/core/tracking.c src/core/zones.c \
  src/core/generated/gen_data_cdi.c src/turn/phase.c src/turn/live.c \
  src/turn/triggers.c src/engine.c \
- platforms/cdi/cdi_app_main.c"
+ platforms/cdi/cdi_app_main.c src/turn/live_success.c "
 
 OBJS=""
 cd "$W"

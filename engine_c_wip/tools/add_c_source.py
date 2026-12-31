@@ -107,14 +107,18 @@ def load_region(path, var):
     if start is None:
         raise RuntimeError(f"no assignment to {var} in {path}")
     quoted = '"' in lines[start]
+    qcount = lines[start].count('"')
     j = start
     while j < len(lines):
-        stripped = lines[j].rstrip()
+        if j > start:
+            qcount += lines[j].count('"')
         if quoted:
-            if stripped.count('"') >= 2:
+            # The opening quote is on the first line; stop on the line that
+            # closes it (cumulative even >= 2), not on a later `OBJS=""` line.
+            if qcount >= 2 and qcount % 2 == 0:
                 break
         else:
-            if not stripped.endswith("\\"):
+            if not lines[j].rstrip().endswith("\\"):
                 break
         j += 1
     return start, j, lines

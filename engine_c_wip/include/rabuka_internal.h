@@ -274,6 +274,15 @@ void rb_handle_success_replacement_choice(GameState *g, int player_pl,
                                           int original_card_id,
                                           int selected_discard_index,
                                           int accepted);
+/* src/turn/live_success.c (R3 split): live-success continuation hooks. */
+int rb_try_take_success_zone_choice(GameState *g, int won, int must_skip,
+                                    int cards_count, const int16_t *cards, int player_pl);
+void rb_enrich_from_applications(GameState *g,
+                                 RbMemberContribution contrib[2][RB_STAGE_SIZE],
+                                 const int n_contrib[2]);
+void rb_rebuild_stage_hearts_with_yell(GameState *g);
+void rb_record_pretrigger_live_results(GameState *g);
+void rb_drain_pending_live_success_choices(GameState *g);
 
 /* ── Replacement effects (stubs) ── */
 void rb_add_replacement_effect(GameState *g, int card_id, int player_id, const char *original_event, const AbilityEffect *replacement_effects, int n_replacement, int is_choice_based);
