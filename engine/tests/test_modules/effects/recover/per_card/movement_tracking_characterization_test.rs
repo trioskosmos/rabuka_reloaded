@@ -187,7 +187,7 @@ fn activation_discard_cost_feeds_movement_views() {
 fn preceding_moved_count_prefers_entry_snapshot_over_global_batch() {
     use rabuka_engine::ability::condition::ConditionContext;
     use rabuka_engine::ability::queue::{AbilityQueueEntry, TriggerSnapshots};
-    use rabuka_engine::card::{Condition, ConditionCardType, ConditionCommon};
+    use rabuka_engine::card::{Condition, ConditionCardType, ConditionCommon, ConditionRoute};
     use rabuka_engine::core::types::AbilityTrigger;
     use rabuka_engine::Arc;
     use smallvec::SmallVec;
@@ -240,6 +240,8 @@ fn preceding_moved_count_prefers_entry_snapshot_over_global_batch() {
             card_type: Some(ConditionCardType::LiveCard),
             count: Some(1),
             operator: Some(">=".into()),
+            // Parser-stamped route (§2.2): preceding_moved forces the count path.
+            condition_route: Some(ConditionRoute::LocationCardCount),
             ..Default::default()
         }),
         unit: None,

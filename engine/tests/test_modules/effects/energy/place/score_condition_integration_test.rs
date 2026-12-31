@@ -1,6 +1,6 @@
 use crate::helpers::*;
 use rabuka_engine::ability::condition::ConditionContext;
-use rabuka_engine::card::{ComparisonTarget, ComparisonType, Condition, ConditionCardType, ConditionCommon};
+use rabuka_engine::card::{ComparisonTarget, ComparisonType, Condition, ConditionCardType, ConditionCommon, ConditionRoute};
 use rabuka_engine::core::types::ArcStr;
 use rabuka_engine::zones::MemberArea;
 
@@ -28,6 +28,8 @@ fn score_comparison_condition(operator: Option<&str>) -> Condition {
             comparison_type: Some(ComparisonType::Score),
             comparison_target: Some(ComparisonTarget::Opponent),
             operator: operator.map(ArcStr::from),
+            // Parser-stamped route (§2.2): generic numeric comparison.
+            condition_route: Some(ConditionRoute::ComparisonGeneric),
             ..Default::default()
         }),
         values: None,

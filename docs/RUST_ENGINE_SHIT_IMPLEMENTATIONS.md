@@ -26,7 +26,8 @@ The result is ~67k lines of rules code where "what does this card do?" cannot be
 ## Progress (2026-12-31)
 
 Worked through the ranked cleanup order; every milestone below passed the full
-Rust gate (`cargo test --tests`, 6545 passed / 0 failed, zero warnings). The
+Rust gate (`cargo test --tests`, 6549 passed / 0 failed, zero code warnings —
+the two `bytecode size` build notices are pre-existing). The
 6.5 flat-VM deletion, 1.3/2.4 strict-decode milestone, §6.3/§4.5 cleanup and
 §4.2 typed route payload also passed full Rust→C trace parity (**5,675 PASS /
 73 DIVERGED**, 0 regressions, 0 crashes) on the settled C tree. Subsequent
@@ -62,13 +63,13 @@ reflect concurrent C port work, not Rust regressions).
 | §5.1 ONE `effective_activation_cost` evaluator shared by offer, affordability, validation and payment | DONE | `11068dab` |
 | §2.5 watch-event subscription stamped by parser (`parser_watch.py`); delete Rust/C 11-rule heuristic classifiers | DONE | `169a398a` |
 | §6.3 total `AbilityEffect::filter()` accessor; all 32 `*_any()` getters and macros deleted; ~190 call sites migrated | DONE | `b50b32fa`, `71d13987` |
-| §5.3 constant derivation: one `ConstantAccum`, saturated `i16`, under-card phase named, `set_blade_count` on the real `ModifierEntry.set` channel, one `ModifierEntry::apply_to` layering definition, typed `Modifier::Add`/`Set` + `StatChannel` commit vocabulary with one `clear_set` expiry (all production stat writes routed through `apply_stat_modifier`); movement/reveal tracking, constant-cost derivation and the accumulation pass split out of `modifiers.rs` (3658 → 1414 lines) | PARTIAL — typed `Add`/`Set` vocabulary is now the single production commit path; full "derive over active constant abilities" unification still open | `c6f140fd`, `9c6123c0`, `cf0973dd`, `4450d432`, `3d81bee8`, `f986b798`, `52a63d86`, `c6043078`, `b7bcc309` |
-| §5.2 per-unit: one `resolve_per_unit` with explicit `CountSource` precedence + `terminal`, named legacy policy pins, one shared `stage_slot_matches` predicate, thin legacy pins | PARTIAL — duplicated stage filters collapsed; removing the intentional legacy pins still requires parser-emitted arguments | `9ca5e117`-era E10 unification, `b8f3ddd3` |
+| §5.3 constant derivation: one `ConstantAccum`, saturated `i16` (every constant/success-zone `i16` accumulator uses `saturating_add`, incl. score bonuses, all-heart/colour-split hearts, success-zone blade/heart/score maps and pending-heart restore), under-card phase named, `set_blade_count` on the real `ModifierEntry.set` channel, one `ModifierEntry::apply_to` layering definition, typed `Modifier::Add`/`Set` + `StatChannel` commit vocabulary with one `clear_set` expiry (all production stat writes routed through `apply_stat_modifier`); constant `gained_effect` actions the pass does not model log a warn instead of vanishing silently; movement/reveal tracking, constant-cost derivation and the accumulation pass split out of `modifiers.rs` (3658 → 1414 lines) | PARTIAL — typed `Add`/`Set` vocabulary is the single production commit path and every accumulation is saturated; full "derive over active constant abilities" unification (folding the separate cost-modifier / success-zone / yell-source passes into the one entry loop) still open | `c6f140fd`, `9c6123c0`, `cf0973dd`, `4450d432`, `3d81bee8`, `f986b798`, `52a63d86`, `c6043078`, `b7bcc309`, saturated-accumulator + unhandled-gained warn pass (this change) |
+| §5.2 per-unit: parser-emitted `per_unit_mode` (`parser_per_unit.py` → typed `PerUnitMode`); the gain/constant/draw chains dispatch on the stamped mode instead of re-deriving precedence; `StepPatch` propagates the mode to sequential steps; corpus gate `per_unit_mode_wire_consistency_test.rs`; `resolve_per_unit` + `CountSource` + shared `stage_slot_matches` lower layer unchanged | DONE | `9ca5e117`-era E10 unification, `b8f3ddd3`, parser-per-unit-mode stamp + chain dispatch (this change) |
 | §6.4 `GainResource` early-return cases extracted into named handlers and moved into `effects/resource/special_cases.rs`; `ResourceKind` typed; target resolution and canonical execution split into `effects/resource/targets.rs` and `apply.rs` (2059 → 830 lines) | PARTIAL — canonical path decomposed into 4 cohesive submodules; parser-shaped `GainResource` schema still open | `ae76c01f`, `5d362e33`, `b401a056` |
-| §2.2 explicit route classifiers (`ComparisonRoute`/`LocationRoute`/…) isolated in `condition/routes.rs` | PARTIAL — named and total, still derived from field shape until the parser emits distinct types | `9ca5e117`, `63459a9d` |
+| §2.2 parser-emitted condition routes: `parser_routes.py` stamps `condition_route` at extraction (incl. the effect-root position overlay); typed `ConditionRoute` in `core/card/condition.rs`; `condition/routes.rs` is dispatch-only and fails closed on a missing/wrong-family route; corpus gate `condition_route_wire_consistency_test.rs` | DONE | `9ca5e117`, `63459a9d` (classifiers), parser-route stamp + dispatch-only router + hand-built-test migration (this change) |
 | §4.1 scoped continuation typing: `FormationEntry.dest: Option<MemberArea>`, `KeepShuffleState` + `KeepShufflePhase`, `BothActivationBudget`, `LookedAtState`, `StageSelectState`, `ReplacementState`, `DeferredWork` (reprompt / repeat-actions / deferred-costs / energy-payment, one atomic owner), `StepMemos` (five memoised last-result fields + `clear_step_verdicts`), `FlowControl` (one-shot answer signals on `InFlight` with named mark/take transitions), `TriggerSnapshots`, `ChoiceContinuation` (route, payload, answer seat, prompt text, repeat budget on `AbilityQueueEntry` with one atomic clear / repeat / seat transition), `CostSettlement` (paid / waived / paid-index / optional-cost verdict / optional-moves-all-moved lifecycle on `AbilityQueueEntry` with one settlement owner), `clone_from_reset` field-coverage guard | PARTIAL — flat rule-specific fields collapsed into typed sub-states; full coroutine state machine still open | `eab3b3fe`, `44b3410e`, `c509533b`, `1ff75e9c`, `91fea55f`, `0dffca5e`, `48240cd7`, `5ac50e2b`, `3055e101`, `b6633abf`, `fe1d348b` |
 | §4.6 mandatory prompts reject empty answers: `Choice::legacy_fail_open_skip()` deleted; `Choice::allow_skip()` is the single exhaustive verdict; `answer_choice` routes every option prompt through `select_option`; `TestGame::pass_or_answer` replaces the fail-open `pass()` step in walk helpers; ~35 test modules + `WRITING_TESTS.md` migrated | DONE | `071be277` |
-| §1.1, §4.1 coroutine collapse, §5.3 uniform `Modifier` enum, §6.4 parser shapes | REMAINING | Parser/AST (§1) or deep rules unification; see notes below |
+| §1.1, §4.1 coroutine collapse, §5.3 full derive unification, §6.4 parser shapes | REMAINING | Parser/AST (§1) or deep rules unification; see notes below. §2.2 and §5.2 are DONE (parser-emitted `condition_route` / `per_unit_mode`; the C port's `rb_condition_types.h` / `score.c` still carry the concurrent C-side §2.2 work) |
 
 **Why the remaining items were not touched in this pass:**
 
@@ -89,11 +90,15 @@ reflect concurrent C port work, not Rust regressions).
   answer seat, prompt text, repeat budget) and `CostSettlement` (paid / waived /
   paid-index / optional verdict / optional-moves flag) on `AbilityQueueEntry`,
   and an exhaustive `clone_from_reset` coverage guard),
-  while the full coroutine collapse still requires the typed schema. §5.2 and
-  §6.7 already have single canonical resolvers; §6.7's file decomposition is
-  complete (every condition module now under 1100 lines, largest 889) and §2.2's
-  route classifiers live in one isolated `condition/routes.rs` module. Remaining
-  work is removing intentional legacy pins, not duplicate implementations.
+  while the full coroutine collapse still requires the typed schema. §6.7's
+  file decomposition is complete (every condition module now under 1100 lines,
+  largest 889). §2.2 and §5.2 are DONE: the parser stamps `condition_route`
+  (`parser_routes.py`) and `per_unit_mode` (`parser_per_unit.py`); the runtime
+  routers/chains only dispatch on the stamped typed enums (`ConditionRoute`,
+  `PerUnitMode`), with corpus gates `condition_route_wire_consistency_test.rs`
+  and `per_unit_mode_wire_consistency_test.rs` plus parser tests
+  `tests/test_parser_stamps.py`. §6.4's parser-shaped `GainResource` schema and
+  §5.3's full "derive over active constant abilities" unification remain open.
 - §4.6 (mandatory prompts rejecting empty answers) is DONE (`071be277`):
   `Choice::legacy_fail_open_skip()` is deleted, `Choice::allow_skip()` is the
   single exhaustive verdict, and `resume_with_choice` rejects an empty answer

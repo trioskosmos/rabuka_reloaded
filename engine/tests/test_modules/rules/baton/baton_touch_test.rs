@@ -1,5 +1,5 @@
 use crate::helpers::*;
-use rabuka_engine::card::{ConditionCardType, ConditionCommon};
+use rabuka_engine::card::{ConditionCardType, ConditionCommon, ConditionRoute};
 use rabuka_engine::core::types::ArcStr;
 use rabuka_engine::game_setup::{generate_possible_actions, ActionType};
 use rabuka_engine::zones::MemberArea;
@@ -359,6 +359,8 @@ fn card_count_condition_baton_touch_filter() {
             group_names: Some(Box::new(vec!["蓮ノ空".to_string()])),
             baton_touch_trigger: Some(true),
             min_baton_touch_count: Some(2),
+            // Parser-stamped route (§2.2): a counted location condition.
+            condition_route: Some(ConditionRoute::LocationCardCount),
             ..Default::default()
         }),
         unit: None,

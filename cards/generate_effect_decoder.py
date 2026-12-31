@@ -25,6 +25,10 @@ READER_MAP = {
     "Option<u8>": "bc.read_u8_value()",
     "Option<i8>": "bc.read_i8_value()",
     "Option<ArcStr>": "bc.read_arc_str_value()",
+    # Parser-stamped per-unit mode (§5.2): wire spelling decoded to the
+    # typed enum in build_filter (unknown spellings -> None, chains log
+    # and fall back to the tally policy).
+    "Option<PerUnitMode>": "bc.read_arc_str_value()",
     "Option<ZoneId>": "bc.read_zone_value()",
     "Option<Box<ArcStr>>": "bc.read_arc_str_value().map(|s| Box::new(s))",
     "Option<CardType>": "bc.read_card_type_value()",
@@ -371,7 +375,11 @@ def generate_decoder(ability_effect_fields, compound_fields, filter_fields, filt
     lines.append("pub(crate) struct EffectFilterLocals {")
     for fname, ftype in sorted(all_ek_fields.items()):
         ltype = debox(ftype)
-        if ltype == "Vec<String>":
+        if fname == "per_unit_mode":
+            # Accumulator holds the wire spelling; build_filter converts
+            # it to the typed enum via PerUnitMode::from_wire.
+            lines.append("    pub per_unit_mode: Option<ArcStr>,")
+        elif ltype == "Vec<String>":
             lines.append(f"    pub {fname}: {ltype},")
         elif ltype.startswith("Option<"):
             lines.append(f"    pub {fname}: {ltype},")
@@ -395,7 +403,12 @@ def generate_decoder(ability_effect_fields, compound_fields, filter_fields, filt
             if fname in all_ek_fields:
                 ek_type = all_ek_fields[fname]
                 ltype = debox(ek_type)
-                if is_copy_type(ek_type):
+                if fname == "per_unit_mode":
+                    lines.append(
+                        "            per_unit_mode: ek.per_unit_mode.as_deref()"
+                        ".and_then(crate::card::PerUnitMode::from_wire),"
+                    )
+                elif is_copy_type(ek_type):
                     lines.append(f"            {fname}: ek.{fname},")
                 else:
                     lines.append(
@@ -412,7 +425,12 @@ def generate_decoder(ability_effect_fields, compound_fields, filter_fields, filt
         if fname in all_ek_fields:
             ek_type = all_ek_fields[fname]
             ltype = debox(ek_type)
-            if is_copy_type(ek_type):
+            if fname == "per_unit_mode":
+                lines.append(
+                    "        per_unit_mode: ek.per_unit_mode.as_deref()"
+                    ".and_then(crate::card::PerUnitMode::from_wire),"
+                )
+            elif is_copy_type(ek_type):
                 lines.append(f"        {fname}: ek.{fname},")
             else:
                 lines.append(

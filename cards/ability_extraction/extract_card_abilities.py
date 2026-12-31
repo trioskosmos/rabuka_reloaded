@@ -545,6 +545,46 @@ def main():
     # Post-process: infer actions, apply targeted fixes
     result = process_abilities(result)
 
+    # Parser-owned condition routes (§2.2): stamp the evaluator discriminant
+    # onto every Location/Comparison/Resource/State condition once on the IR so
+    # the engine dispatches on the emitted route instead of re-deriving
+    # precedence from sibling field presence.
+    from parser_routes import missing_or_invalid_routes, stamp_condition_routes
+
+    for _ab in result["unique_abilities"]:
+        stamp_condition_routes(_ab)
+    _route_issues = []
+    for _ab in result["unique_abilities"]:
+        _route_issues.extend(missing_or_invalid_routes(_ab))
+    if _route_issues:
+        print(
+            f"CONDITION ROUTE GATE: {len(_route_issues)} route-family condition(s) "
+            "without a valid parser-emitted condition_route (hard failure):"
+        )
+        for issue in _route_issues[:40]:
+            print(f"  {issue}")
+        sys.exit(1)
+
+    # Parser-owned per-unit counting modes (§5.2): stamp the counting-branch
+    # discriminant onto every per-unit effect once on the IR so the engine's
+    # gain/constant/draw chains dispatch on the emitted mode instead of
+    # re-deriving precedence from sibling fields.
+    from parser_per_unit import missing_or_invalid_modes, stamp_per_unit_modes
+
+    for _ab in result["unique_abilities"]:
+        stamp_per_unit_modes(_ab)
+    _mode_issues = []
+    for _ab in result["unique_abilities"]:
+        _mode_issues.extend(missing_or_invalid_modes(_ab))
+    if _mode_issues:
+        print(
+            f"PER-UNIT MODE GATE: {len(_mode_issues)} per-unit effect(s) "
+            "without a valid parser-emitted per_unit_mode (hard failure):"
+        )
+        for issue in _mode_issues[:40]:
+            print(f"  {issue}")
+        sys.exit(1)
+
     # Parser-owned `自動` watch-event subscription: stamp once on the IR so
     # neither Rust nor C re-derives event families from condition field shape.
     from parser_watch import classify_watch_tags
@@ -738,11 +778,15 @@ def _validate_wire_keys(abilities_path: Path, cards_dir: Path) -> None:
     cond_src = (engine_src / "condition_decoder_gen.rs").read_text(encoding="utf-8")
     vm_src = (engine_src / "vm.rs").read_text(encoding="utf-8")
 
-    # Effect fields dispatch either to a core local (`*source = …`) or to an
-    # EffectFilter accumulator (`ek.some_field = …`); `action` is read by the
-    # caller and `text` is a core local, so both are covered explicitly.
+    # Effect fields dispatch either to a core local (`effect.field = …` for
+    # AbilityEffect's own fields, `compound.field = …` for CompoundBranch,
+    # `ek.some_field = …` for the EffectFilter accumulator); `action` is read
+    # by the caller and `text` is a core local, so both are covered explicitly.
     effect_keys = set(
-        re.findall(r'"([a-z0-9_]+)" => \{ (?:\*[a-z_]|ek\.)', effect_src)
+        re.findall(
+            r'"([a-z0-9_]+)" => \{ (?:\*[a-z_]|ek\.|effect\.|compound\.)',
+            effect_src,
+        )
     )
     effect_keys |= {"action"}
     cond_keys = set(re.findall(r'"([a-z0-9_]+)" => \{ l\.', cond_src))

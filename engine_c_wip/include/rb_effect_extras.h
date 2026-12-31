@@ -8,7 +8,7 @@
 #include <string.h>
 
 typedef struct RbEffectExtras {
-    uint8_t has[(202 + 7) / 8];
+    uint8_t has[(203 + 7) / 8];
     const char * x_ability_filter;
     const char * x_ability_filter_triggers;
     const char * x_ability_gain;
@@ -143,6 +143,7 @@ typedef struct RbEffectExtras {
     const char * x_per_unit_count;
     const char * x_per_unit_heart_colors;
     const char * x_per_unit_location;
+    const char * x_per_unit_mode;
     const char * x_per_unit_source;
     const char * x_per_unit_type;
     const char * x_phase;
@@ -348,77 +349,78 @@ enum RbEffectExtraId {
     RB_EX_PER_UNIT_COUNT = 131,
     RB_EX_PER_UNIT_HEART_COLORS = 132,
     RB_EX_PER_UNIT_LOCATION = 133,
-    RB_EX_PER_UNIT_SOURCE = 134,
-    RB_EX_PER_UNIT_TYPE = 135,
-    RB_EX_PHASE = 136,
-    RB_EX_PICKER = 137,
-    RB_EX_PLACEMENT_ORDER = 138,
-    RB_EX_PLAY_TIME_COST = 139,
-    RB_EX_PLAY_TIME_PAYMENT = 140,
-    RB_EX_POSITION = 141,
-    RB_EX_POSITION_COMPARE = 142,
-    RB_EX_POSITION_TARGET = 143,
-    RB_EX_PROPERTY = 144,
-    RB_EX_PROPERTY_NEGATION = 145,
-    RB_EX_QUESTION = 146,
-    RB_EX_QUOTED_TYPE = 147,
-    RB_EX_REDUCE_REQUIRED_HEARTS = 148,
-    RB_EX_REF_VALUE = 149,
-    RB_EX_REFERENCE = 150,
-    RB_EX_REMAINDER_DESTINATION = 151,
-    RB_EX_REMAINDER_PLACEMENT_ORDER = 152,
-    RB_EX_REPEAT_LIMIT = 153,
-    RB_EX_REPLACES_EVENT = 154,
-    RB_EX_REQUIRE_ALL_HEART_COLORS = 155,
-    RB_EX_REQUIRES_UNDER_CARD = 156,
-    RB_EX_RESOURCE = 157,
-    RB_EX_RESOURCE_ICON_COUNT = 158,
-    RB_EX_RESTRICTED_DESTINATION = 159,
-    RB_EX_RESTRICTION_TYPE = 160,
-    RB_EX_REVEAL = 161,
-    RB_EX_REVEALED_FROM_HAND = 162,
-    RB_EX_SAME_NAME = 163,
-    RB_EX_SAME_NAME_FROM_SUCCESS_ZONE = 164,
-    RB_EX_SAME_UNIT_NAME = 165,
-    RB_EX_SCORE_FLOOR = 166,
-    RB_EX_SELECT_STAGE_MEMBERS = 167,
-    RB_EX_SELF_COST = 168,
-    RB_EX_SELF_TARGET = 169,
-    RB_EX_SHUFFLE = 170,
-    RB_EX_SIGN = 171,
-    RB_EX_SKIP_COST = 172,
-    RB_EX_SOURCE = 173,
-    RB_EX_SOURCE_CARD = 174,
-    RB_EX_SOURCE_LOCATION = 175,
-    RB_EX_SOURCE_POSITION = 176,
-    RB_EX_STATE = 177,
-    RB_EX_STATE_CHANGE = 178,
-    RB_EX_SUPPRESS_DEBUT_ABILITY = 179,
-    RB_EX_SUPPRESSED_TRIGGER = 180,
-    RB_EX_TARGET = 181,
-    RB_EX_TARGET_CARD = 182,
-    RB_EX_TARGET_COUNT = 183,
-    RB_EX_TARGET_FROM_SELECTION = 184,
-    RB_EX_TARGET_MEMBER = 185,
-    RB_EX_TARGET_TRIGGER = 186,
-    RB_EX_TEXT = 187,
-    RB_EX_TIMING = 188,
-    RB_EX_TIMING_CONDITION = 189,
-    RB_EX_TREAT_AS = 190,
-    RB_EX_TRIGGER = 191,
-    RB_EX_TRIGGER_FILTER = 192,
-    RB_EX_TRIGGER_TYPE = 193,
-    RB_EX_TRUE = 194,
-    RB_EX_TYPE = 195,
-    RB_EX_UNCONSTRAINED = 196,
-    RB_EX_UNDER_SELF = 197,
-    RB_EX_VALUE = 198,
-    RB_EX_WATCHED_TRIGGER = 199,
-    RB_EX_WATCHES_ABILITY_RESOLUTION = 200,
-    RB_EX_YELL_SOURCE = 201,
+    RB_EX_PER_UNIT_MODE = 134,
+    RB_EX_PER_UNIT_SOURCE = 135,
+    RB_EX_PER_UNIT_TYPE = 136,
+    RB_EX_PHASE = 137,
+    RB_EX_PICKER = 138,
+    RB_EX_PLACEMENT_ORDER = 139,
+    RB_EX_PLAY_TIME_COST = 140,
+    RB_EX_PLAY_TIME_PAYMENT = 141,
+    RB_EX_POSITION = 142,
+    RB_EX_POSITION_COMPARE = 143,
+    RB_EX_POSITION_TARGET = 144,
+    RB_EX_PROPERTY = 145,
+    RB_EX_PROPERTY_NEGATION = 146,
+    RB_EX_QUESTION = 147,
+    RB_EX_QUOTED_TYPE = 148,
+    RB_EX_REDUCE_REQUIRED_HEARTS = 149,
+    RB_EX_REF_VALUE = 150,
+    RB_EX_REFERENCE = 151,
+    RB_EX_REMAINDER_DESTINATION = 152,
+    RB_EX_REMAINDER_PLACEMENT_ORDER = 153,
+    RB_EX_REPEAT_LIMIT = 154,
+    RB_EX_REPLACES_EVENT = 155,
+    RB_EX_REQUIRE_ALL_HEART_COLORS = 156,
+    RB_EX_REQUIRES_UNDER_CARD = 157,
+    RB_EX_RESOURCE = 158,
+    RB_EX_RESOURCE_ICON_COUNT = 159,
+    RB_EX_RESTRICTED_DESTINATION = 160,
+    RB_EX_RESTRICTION_TYPE = 161,
+    RB_EX_REVEAL = 162,
+    RB_EX_REVEALED_FROM_HAND = 163,
+    RB_EX_SAME_NAME = 164,
+    RB_EX_SAME_NAME_FROM_SUCCESS_ZONE = 165,
+    RB_EX_SAME_UNIT_NAME = 166,
+    RB_EX_SCORE_FLOOR = 167,
+    RB_EX_SELECT_STAGE_MEMBERS = 168,
+    RB_EX_SELF_COST = 169,
+    RB_EX_SELF_TARGET = 170,
+    RB_EX_SHUFFLE = 171,
+    RB_EX_SIGN = 172,
+    RB_EX_SKIP_COST = 173,
+    RB_EX_SOURCE = 174,
+    RB_EX_SOURCE_CARD = 175,
+    RB_EX_SOURCE_LOCATION = 176,
+    RB_EX_SOURCE_POSITION = 177,
+    RB_EX_STATE = 178,
+    RB_EX_STATE_CHANGE = 179,
+    RB_EX_SUPPRESS_DEBUT_ABILITY = 180,
+    RB_EX_SUPPRESSED_TRIGGER = 181,
+    RB_EX_TARGET = 182,
+    RB_EX_TARGET_CARD = 183,
+    RB_EX_TARGET_COUNT = 184,
+    RB_EX_TARGET_FROM_SELECTION = 185,
+    RB_EX_TARGET_MEMBER = 186,
+    RB_EX_TARGET_TRIGGER = 187,
+    RB_EX_TEXT = 188,
+    RB_EX_TIMING = 189,
+    RB_EX_TIMING_CONDITION = 190,
+    RB_EX_TREAT_AS = 191,
+    RB_EX_TRIGGER = 192,
+    RB_EX_TRIGGER_FILTER = 193,
+    RB_EX_TRIGGER_TYPE = 194,
+    RB_EX_TRUE = 195,
+    RB_EX_TYPE = 196,
+    RB_EX_UNCONSTRAINED = 197,
+    RB_EX_UNDER_SELF = 198,
+    RB_EX_VALUE = 199,
+    RB_EX_WATCHED_TRIGGER = 200,
+    RB_EX_WATCHES_ABILITY_RESOLUTION = 201,
+    RB_EX_YELL_SOURCE = 202,
     /* Sentinel is named KEY_COUNT, not COUNT: the corpus key "count"
      * legitimately owns RB_EX_COUNT. */
-    RB_EX_KEY_COUNT = 202
+    RB_EX_KEY_COUNT = 203
 };
 
 #define RB_EX_STR  0
@@ -1653,6 +1655,16 @@ static inline int rb_ex_str_bool_some(const char *s, int *out) {
 #define rbe_per_unit_location_clear(e) do { if (e) { (e)->extras.x_per_unit_location = NULL; ((e)->extras.has[RB_EX_PER_UNIT_LOCATION >> 3] &= (uint8_t)~(1u << (RB_EX_PER_UNIT_LOCATION & 7))); } } while (0)
 #define rbe_per_unit_location_set_borrowed(e, v) do { (e)->extras.x_per_unit_location = (v); (e)->extras.has[RB_EX_PER_UNIT_LOCATION >> 3] |= (uint8_t)(1u << (RB_EX_PER_UNIT_LOCATION & 7)); } while (0)
 #define rbe_per_unit_location_set(e, v) rb_effect_set_extra_id((e), RB_EX_PER_UNIT_LOCATION, (v))
+
+/* Parser-stamped per-unit counting mode (Rust `PerUnitMode`, §5.2). The C
+ * chains in per_unit.c dispatch on this wire spelling (typed decode helper
+ * there); unknown spellings fall back to the tally policy like Rust. */
+#define rbe_per_unit_mode_has(e) ((e) && rb_ex_has(&(e)->extras, RB_EX_PER_UNIT_MODE))
+#define rbe_per_unit_mode_str(e) (rbe_per_unit_mode_has(e) ? (e)->extras.x_per_unit_mode : NULL)
+#define rbe_per_unit_mode_clear(e) do { if (e) { (e)->extras.x_per_unit_mode = NULL; ((e)->extras.has[RB_EX_PER_UNIT_MODE >> 3] &= (uint8_t)~(1u << (RB_EX_PER_UNIT_MODE & 7))); } } while (0)
+#define rbe_per_unit_mode_set_borrowed(e, v) do { (e)->extras.x_per_unit_mode = (v); (e)->extras.has[RB_EX_PER_UNIT_MODE >> 3] |= (uint8_t)(1u << (RB_EX_PER_UNIT_MODE & 7)); } while (0)
+#define rbe_per_unit_mode_set(e, v) rb_effect_set_extra_id((e), RB_EX_PER_UNIT_MODE, (v))
+
 #define rbe_per_unit_source_has(e) ((e) && rb_ex_has(&(e)->extras, RB_EX_PER_UNIT_SOURCE))
 #define rbe_per_unit_source_str(e) (rbe_per_unit_source_has(e) ? (e)->extras.x_per_unit_source : NULL)
 #define rbe_per_unit_source_bool(e) (rb_ex_str_truthy(rbe_per_unit_source_str(e)))
@@ -2415,6 +2427,7 @@ static const RbExtraFieldDesc rb_extra_fields[RB_EX_KEY_COUNT] = {
     { "per_unit_count", RB_EX_STR, (uint16_t)offsetof(RbEffectExtras, x_per_unit_count) },
     { "per_unit_heart_colors", RB_EX_STR, (uint16_t)offsetof(RbEffectExtras, x_per_unit_heart_colors) },
     { "per_unit_location", RB_EX_STR, (uint16_t)offsetof(RbEffectExtras, x_per_unit_location) },
+    { "per_unit_mode", RB_EX_STR, (uint16_t)offsetof(RbEffectExtras, x_per_unit_mode) },
     { "per_unit_source", RB_EX_STR, (uint16_t)offsetof(RbEffectExtras, x_per_unit_source) },
     { "per_unit_type", RB_EX_STR, (uint16_t)offsetof(RbEffectExtras, x_per_unit_type) },
     { "phase", RB_EX_STR, (uint16_t)offsetof(RbEffectExtras, x_phase) },

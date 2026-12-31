@@ -54,7 +54,7 @@ impl GameState {
                 if entry.set != 0 && target.set == 0 {
                     target.set = entry.set;
                 }
-                target.additive += entry.additive;
+                target.additive = target.additive.saturating_add(entry.additive);
             }
         }
     }
@@ -428,11 +428,12 @@ impl GameState {
                                     target_id,
                                     crate::core::game_modifiers::Modifier::Add(amount),
                                 );
-                            *self
+                            let slot = self
                                 .mods
                                 .success_zone_blade_bonuses
                                 .entry(target_id)
-                                    .or_insert(0) += amount;
+                                .or_insert(0);
+                            *slot = slot.saturating_add(amount);
                             // Display-only attribution (read solely by
                             // game/display.rs). The bonus HashMaps above are
                             // the engine-readable data; the source Vec is not,
@@ -464,13 +465,14 @@ impl GameState {
                             for color_str in colors.clone() {
                                 let hc = crate::card::parse_heart_color(color_str);
                                 self.mods.add_heart_modifier(target_id, hc, per_color);
-                                *self
+                                let slot = self
                                     .mods
                                     .success_zone_heart_bonuses
                                     .entry(target_id)
                                     .or_default()
                                     .entry(color_str.to_string())
-                                    .or_insert(0) += per_color;
+                                    .or_insert(0);
+                                *slot = slot.saturating_add(per_color);
                                 // Display-only; see the blade arm above.
                                 // Gating also skips the per-color
                                 // `color_str.to_string()` allocation.
@@ -568,11 +570,12 @@ impl GameState {
                                 target_id,
                                 crate::core::game_modifiers::Modifier::Add(value),
                             );
-                            *self
+                            let slot = self
                                 .mods
                                 .success_zone_score_bonuses
                                 .entry(target_id)
-                                .or_insert(0) += value;
+                                .or_insert(0);
+                            *slot = slot.saturating_add(value);
                             // Display-only attribution; see the blade arm.
                             if crate::core::runtime_flags::action_display_enabled() {
                                 self.mods.success_zone_score_sources.push(

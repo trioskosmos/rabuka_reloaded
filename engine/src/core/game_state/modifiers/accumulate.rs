@@ -183,9 +183,9 @@ impl GameState {
         if effect.target.as_deref() == Some("live_total") {
             let belongs_to_p1 = self.card_owner_seat(card_id) == Some(0);
             if belongs_to_p1 {
-                acc.p1_constant_score_bonus += sv;
+                acc.p1_constant_score_bonus = acc.p1_constant_score_bonus.saturating_add(sv);
             } else {
-                acc.p2_constant_score_bonus += sv;
+                acc.p2_constant_score_bonus = acc.p2_constant_score_bonus.saturating_add(sv);
             }
         } else if effect.target.as_deref() == Some("success_zone_score_ref") {
             // ver.1.09 / PL!-bp8-013-N: +2 whenever this
@@ -196,9 +196,11 @@ impl GameState {
             // the live total itself.
             let belongs_to_p1 = self.card_owner_seat(card_id) == Some(0);
             if belongs_to_p1 {
-                acc.p1_success_zone_score_ref_bonus += sv;
+                acc.p1_success_zone_score_ref_bonus =
+                    acc.p1_success_zone_score_ref_bonus.saturating_add(sv);
             } else {
-                acc.p2_success_zone_score_ref_bonus += sv;
+                acc.p2_success_zone_score_ref_bonus =
+                    acc.p2_success_zone_score_ref_bonus.saturating_add(sv);
             }
         } else {
             add_constant_i16(&mut acc.exp_score, card_id, sv);
@@ -300,11 +302,13 @@ impl GameState {
     ) {
         if effect.filter().ability_gain.as_deref() == Some("{{icon_all.png|ハート}}") {
             // All-heart: store as single "all" entry (HeartColor::All)
-            *acc.exp_heart
+            let slot = acc
+                .exp_heart
                 .entry(card_id)
                 .or_default()
                 .entry("all".to_string())
-                .or_insert(0) += 1i16;
+                .or_insert(0);
+            *slot = slot.saturating_add(1);
             acc.exp_heart_sources.push(|| crate::core::game_modifiers::BonusSource::new(
                 card_id,
                 ui_text(&effect.text),
@@ -332,7 +336,7 @@ impl GameState {
                 let action = gained.action;
                 if action == crate::ability::enums::ActionType::ModifyScore {
                     let val = i16::from(gained.filter().value.unwrap_or(0));
-                    *bonus_target += val;
+                    *bonus_target = bonus_target.saturating_add(val);
                     if val != 0 {
                         self.mods.constant_score_sources.push((
                             card_id,
@@ -349,6 +353,17 @@ impl GameState {
                     // evaluation during execute_live_victory_determination.
                     acc.exp_delayed_gained_effects
                         .push((card_id, gained.clone()));
+                } else {
+                    // Fail loudly: a constant gained effect whose action this
+                    // pass does not model would otherwise vanish silently
+                    // (the text registration above still happens, so the
+                    // clause LOOKS granted while doing nothing). Permanent
+                    // diagnostic — a future card shape must land here first.
+                    log::warn!(
+                        "[GAIN_ABILITY_CONST] unhandled gained_effect action {:?} (card={}) — constant pass ignores it",
+                        action,
+                        card_id
+                    );
                 }
             } else if effect.filter().copy_ability_from_cost_card != Some(true) {
                 // A gained score ability must arrive with its parser-decoded
@@ -559,11 +574,13 @@ impl GameState {
                         // (PL!N-bp1-012-P: blade×2 landed, all-heart×2 did not).
                         // Same key the standalone GainResource arm uses.
                         if crate::ability::util::is_all_heart_type(sub) {
-                            *acc.exp_heart
+                            let slot = acc
+                                .exp_heart
                                 .entry(card_id)
                                 .or_default()
                                 .entry(crate::ability::util::HEART_ALL_KEY.to_string())
-                                .or_insert(0) += n;
+                                .or_insert(0);
+                            *slot = slot.saturating_add(n);
                             acc.exp_heart_sources.push(
                                 || crate::core::game_modifiers::BonusSource::new(
                                     card_id,
@@ -587,11 +604,13 @@ impl GameState {
                             n.i32_count() / hc_list.len().max(1).i32_count(),
                         );
                         for hc in hc_list {
-                            *acc.exp_heart
+                            let slot = acc
+                                .exp_heart
                                 .entry(card_id)
                                 .or_default()
                                 .entry(hc.clone())
-                                .or_insert(0) += per_color;
+                                .or_insert(0);
+                            *slot = slot.saturating_add(per_color);
                             acc.exp_heart_sources.push(|| crate::core::game_modifiers::BonusSource::new(
                                 card_id,
                                 ui_text(&effect.text),

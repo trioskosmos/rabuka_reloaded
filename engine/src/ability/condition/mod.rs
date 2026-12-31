@@ -648,9 +648,7 @@ impl<'a> ConditionContext<'a> {
             Condition::PositionCond { .. } => self.evaluate_position_condition(condition),
             Condition::Temporal { .. } => self.evaluate_temporal_condition(condition),
             Condition::Movement { .. } => self.evaluate_movement_condition(condition),
-            Condition::State { energy_state, .. } => {
-                self.route_state_condition(condition, energy_state.is_some())
-            }
+            Condition::State { .. } => self.route_state_condition(condition),
             Condition::AbilityFilter { .. } => self.evaluate_ability_filter_condition(condition),
             Condition::AnyOf { .. } => self.evaluate_any_of_condition(condition),
             Condition::ScoreThreshold { .. } => self.evaluate_score_threshold_condition(condition),

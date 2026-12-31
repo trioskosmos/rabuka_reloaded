@@ -1,6 +1,6 @@
 use crate::helpers::*;
 use rabuka_engine::ability::condition::ConditionContext;
-use rabuka_engine::card::{Condition, ConditionCardType, ConditionCommon};
+use rabuka_engine::card::{Condition, ConditionCardType, ConditionCommon, ConditionRoute};
 use rabuka_engine::core::types::ArcStr;
 use rabuka_engine::game_state::{Phase, TurnPhase};
 
@@ -26,6 +26,8 @@ fn source_dest_condition_with_count(source: &str, destination: &str, count: u8) 
             card_type: Some(ConditionCardType::MemberCard),
             source: Some(source.into()),
             destination: Some(destination.into()),
+            // Parser-stamped route (§2.2): a counted location condition.
+            condition_route: Some(ConditionRoute::LocationCardCount),
             ..Default::default()
         }),
         unit: None,
@@ -46,6 +48,8 @@ fn source_dest_condition_targeted(source: &str, destination: &str) -> Condition 
             card_type: Some(ConditionCardType::MemberCard),
             source: Some(source.into()),
             destination: Some(destination.into()),
+            // Parser-stamped route (§2.2): a counted location condition.
+            condition_route: Some(ConditionRoute::LocationCardCount),
             ..Default::default()
         }),
         unit: None,

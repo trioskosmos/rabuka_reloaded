@@ -97,6 +97,7 @@ CONVERSION_FIELDS = {
     "card_property": "card_property",  # -> Option<CardProperty>
     "comparison_type": "comparison_type",  # -> Option<ComparisonType>
     "comparison_target": "comparison_target",  # -> Option<ComparisonTarget>
+    "condition_route": "condition_route",  # -> Option<ConditionRoute>
     "state": "state",  # -> Option<EffectState> | Option<CardState>
     "ability_filter": "ability_filter",  # -> Option<AbilityFilter> | Option<ArcStr>
 }
@@ -201,6 +202,10 @@ def build_field_expr(fname, ftype):
             if ftype == "Option<AbilityFilter>":
                 return "ability_filter: l.ability_filter.as_deref().map(AbilityFilter::from_str)"
             return f"ability_filter: l.ability_filter{'.clone()' if not is_copy_type(ftype) else ''}"
+        if fname == "condition_route":
+            # Unknown wire spellings decode to None; the router fails closed
+            # with an error log instead of guessing an evaluator.
+            return "condition_route: l.condition_route.as_deref().and_then(crate::card::ConditionRoute::from_wire)"
         enum = {
             "card_type": "ConditionCardType",
             "card_property": "CardProperty",

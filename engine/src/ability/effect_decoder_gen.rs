@@ -161,6 +161,7 @@ fn decode_effect_field(
             "per_unit_count" => { ek.per_unit_count = bc.read_u8_value(); Some(true) }
             "per_unit_heart_colors" => { ek.per_unit_heart_colors = *bc.read_str_vec_value(); Some(true) }
             "per_unit_location" => { ek.per_unit_location = bc.read_arc_str_value(); Some(true) }
+            "per_unit_mode" => { ek.per_unit_mode = bc.read_arc_str_value(); Some(true) }
             "per_unit_source" => { ek.per_unit_source = bc.read_arc_str_value(); Some(true) }
             "per_unit_type" => { ek.per_unit_type = bc.read_arc_str_value(); Some(true) }
             "phase" => { ek.phase = bc.read_arc_str_value(); Some(true) }
@@ -341,6 +342,7 @@ pub(crate) struct EffectFilterLocals {
     pub per_unit_count: Option<u8>,
     pub per_unit_heart_colors: Vec<String>,
     pub per_unit_location: Option<ArcStr>,
+    pub per_unit_mode: Option<ArcStr>,
     pub per_unit_source: Option<ArcStr>,
     pub per_unit_type: Option<ArcStr>,
     pub phase: Option<ArcStr>,
@@ -574,6 +576,7 @@ fn build_filter(ek: &EffectFilterLocals) -> Option<Box<EffectFilter>> {
         copy_ability_from_cost_card: ek.copy_ability_from_cost_card,
         revealed_from_hand: ek.revealed_from_hand,
         watched_trigger: ek.watched_trigger.clone(),
+        per_unit_mode: ek.per_unit_mode.as_deref().and_then(crate::card::PerUnitMode::from_wire),
     };
     if f == EffectFilter::default() {
         None

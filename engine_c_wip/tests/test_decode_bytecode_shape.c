@@ -137,23 +137,24 @@ extern const uint32_t RBKA_STRINGS_TABLE_FNV;
  * suite prints it rather than asserting equality, because the whole point of
  * the shape gate is that it stays green across a skew. */
 #define RB_SHAPE_ABILITIES        1143u
-#define RB_SHAPE_NUM_STR_OFFSETS  7033u
+#define RB_SHAPE_NUM_STR_OFFSETS  7054u
 /* Re-synced to the current generated artifacts (gen_data.h / bytecode_blob.c /
-   gen_data.c) after the 2026-12-27 layer-3 regen for the parser-emitted typed
-   fields. The pair count is independently confirmed against the canonical
-   corpus: sum(card_count) over cards/abilities.json = 2460. These are census
-   pins -- the real gates are the shape/delta checks below. */
+   gen_data.c) after the 2026-12-31 layer-3 regen for the parser-emitted
+   condition_route / per_unit_mode keys. The pair count is independently
+   confirmed against the canonical corpus: sum(card_count) over
+   cards/abilities.json = 2460. These are census pins -- the real gates are
+   the shape/delta checks below. */
 #define RB_SHAPE_CARD_ABILITY_PAIRS 2460u
-#define RB_SHAPE_BYTECODE_LEN     112955u
-#define RB_SHAPE_STRINGS_TABLE_LEN 858333u
+#define RB_SHAPE_BYTECODE_LEN     114972u
+#define RB_SHAPE_STRINGS_TABLE_LEN 858610u
 
 /* What the RUST tree is on, measured from cards/build/generation_manifest.json.
  * Printed as the skew, asserted as nothing: pinning the C to the Rust
  * generation is the regeneration step, not this gate's business, and a gate
  * that encodes the skew would have to be edited in the same commit that fixes
  * it -- which is how gates get deleted. */
-#define RB_SHAPE_RUST_BYTECODE_BYTES  112955u
-#define RB_SHAPE_RUST_INTERNED        7032u
+#define RB_SHAPE_RUST_BYTECODE_BYTES  114972u
+#define RB_SHAPE_RUST_INTERNED        7053u
 
 static int failures;
 static int checks;

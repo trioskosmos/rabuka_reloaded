@@ -33,17 +33,17 @@
   piecemeal Flat ISA lowering, restoring deleted code.
 
 <!-- AUTO-GENERATED BEGIN: master-baseline -->
-## 2. Current measured state (report_r8c, `traces_p0_watch`)
+## 2. Current measured state (report_r9a, `traces_p0_watch`)
 
-Measured from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_r8c` (5,748 traces replayed).
+Measured from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_r9a` (5,748 traces replayed).
 
 | Gate | Result |
 |---|---|
 | Full trace parity | **5,674 PASS / 74 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes |
 | C host gate (`bash tools/run_all_parallel.sh 4`) | **60 PASSED / 0 RED** |
 | `make regen-check` | **PASSED**, `sizeof(GameState) = 19,320 B` (pinned ceiling 2,097,152) |
-| Soak | `match_soak` **32/32 PASS**, `multi_match_soak` **20/20 PASS**, 0 crashes |
-| Rust oracle gate | 6,531 passed / 0 failed |
+| Soak | `match_soak` **PASS**, `multi_match_soak` **PASS**, 0 crashes |
+| Rust oracle gate | 6,549 passed / 0 failed |
 
 Trace buckets:
 - `DIVERGED` 74 = genuine C behaviour differences, grouped under §3 P3 below.
@@ -173,7 +173,7 @@ or card level; triage all traces at once and fan out by handler lane with
 `--trace-list` subset replay.
 
 <!-- AUTO-GENERATED BEGIN: master-p3 -->
-Measured on `report_r8c` on corpus `traces_p0_watch`: **74 DIVERGED**, 67 AST-shape blocks, 7 mechanism families.
+Measured on `report_r9a` on corpus `traces_p0_watch`: **74 DIVERGED**, 67 AST-shape blocks, 7 mechanism families.
 
 | Family | Traces | Share | Top classes |
 |---|---:|---:|---|

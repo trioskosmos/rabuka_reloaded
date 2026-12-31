@@ -556,27 +556,44 @@ fn resolve_gain_per_unit(req: &GainPerUnitRequest<'_>) -> u8 {
     let effect = req.effect;
     let db = req.card_db;
     let effective = effect.filter().location.as_deref().or(req.raw_per_unit_type);
-    let mut matching_count = if matches!(
-        effective,
-        Some("member_with_energy_under") | Some("energy_under_member")
-    ) {
-        let n = calculate_per_unit_multiplier(
+    // Parser-stamped mode (§5.2): the branch family was classified at
+    // extraction (`parser_per_unit.py`) from this node's fields; the
+    // precedence chain that used to live here is the parser's now. A
+    // missing/unexpected mode on a hand-built effect logs an error and
+    // falls back to the tally policy (the corpus gate pins stamped data).
+    let tally = |req: &GainPerUnitRequest<'_>| {
+        resolve_per_unit_count(
             true,
             effective,
             req.player,
             db,
-            req.orientation_modifiers,
+            req.filter,
+            &[],
             effect.filter().state.as_ref().map(|s| s.as_str()),
-            effect.filter().group_names.as_deref().map(|g| g.as_slice()),
-        );
-        log::debug!(
-            "[GAIN_MULT] member_with_energy_under -> {} (group={:?})",
-            n,
-            effect.filter().group_names.as_deref()
-        );
-        n
-    } else if effect.filter().activated_this_turn == Some(true) {
-        req.activated_this_turn
+            req.orientation_modifiers,
+            None,
+        )
+    };
+    match effect.filter().per_unit_mode {
+        Some(crate::card::PerUnitMode::MemberWithEnergyUnder) => {
+            let n = calculate_per_unit_multiplier(
+                true,
+                effective,
+                req.player,
+                db,
+                req.orientation_modifiers,
+                effect.filter().state.as_ref().map(|s| s.as_str()),
+                effect.filter().group_names.as_deref().map(|g| g.as_slice()),
+            );
+            log::debug!(
+                "[GAIN_MULT] member_with_energy_under -> {} (group={:?})",
+                n,
+                effect.filter().group_names.as_deref()
+            );
+            n
+        }
+        Some(crate::card::PerUnitMode::ActivatedThisTurn) => req
+            .activated_this_turn
             .iter()
             .copied()
             .filter(|cid| match effective {
@@ -593,9 +610,8 @@ fn resolve_gain_per_unit(req: &GainPerUnitRequest<'_>) -> u8 {
                             .any(|g| card_matches_group_str(db, *cid, Some(g)))
                     })
             })
-            .count() as u8
-    } else if effect.filter().per_unit_aggregate.as_deref().as_deref() == Some("score") {
-        resolve_per_unit_score_sum(
+            .count() as u8,
+        Some(crate::card::PerUnitMode::ScoreSum) => resolve_per_unit_score_sum(
             effective,
             req.player,
             db,
@@ -603,65 +619,58 @@ fn resolve_gain_per_unit(req: &GainPerUnitRequest<'_>) -> u8 {
             effect.filter().state.as_ref().map(|s| s.as_str()),
             req.orientation_modifiers,
             None,
-        )
-    } else if effective == Some("revealed_cards") {
-        count_filtered(req.revealed_cards, db, req.filter, &[], false)
-    } else if effective == Some("paid_energy") {
-        req.last_energy
-    } else {
-        resolve_per_unit_count(
-            true,
-            effective,
-            req.player,
-            db,
-            req.filter,
-            &[],
-            effect.filter().state.as_ref().map(|s| s.as_str()),
-            req.orientation_modifiers,
-            None,
-        )
-    };
-    // Gain source overrides: first matching predicate wins; keyed on the RAW
-    // per-unit type, exactly as before.
-    let raw = req.raw_per_unit_type;
-    if effect.filter().per_unit_source.as_deref() == Some("previous_moved_cards") {
-        // With a recipient position named, `card_type` describes the
-        // RECIPIENT, not the counted cards — clear it (group kept).
-        let mut count_filter = req.filter.clone();
-        if effect.filter().position.as_deref().is_some() {
-            count_filter.card_type = None;
+        ),
+        Some(crate::card::PerUnitMode::RevealedFiltered) => {
+            count_filtered(req.revealed_cards, db, req.filter, &[], false)
         }
-        matching_count = resolve_discard_per_unit_count(
-            req.this_ability_moved,
-            req.last_discard_count,
-            db,
-            &count_filter,
-        );
-    } else if ZoneId::from_str(raw.unwrap_or("")) == Some(ZoneId::Discard) {
-        let tracked = req.recently_moved.or(req.entry_snapshot);
-        matching_count = resolve_discard_per_unit_count(
-            tracked,
-            req.last_discard_count,
-            db,
-            req.filter,
-        );
-    } else if (ZoneId::from_str(raw.unwrap_or("")) == Some(ZoneId::Waitroom)
-        || raw == Some("waitroom_card"))
-        && (req.last_discard_count > 0 || req.recently_moved.is_some())
-    {
-        matching_count = resolve_discard_per_unit_count(
-            req.recently_moved,
-            req.last_discard_count,
-            db,
-            req.filter,
-        );
-    } else if raw == Some("energy_deck") {
-        matching_count = match req.recently_moved {
+        Some(crate::card::PerUnitMode::PaidEnergy) => req.last_energy,
+        Some(crate::card::PerUnitMode::DiscardBatchThis) => {
+            // With a recipient position named, `card_type` describes the
+            // RECIPIENT, not the counted cards — clear it (group kept).
+            let mut count_filter = req.filter.clone();
+            if effect.filter().position.as_deref().is_some() {
+                count_filter.card_type = None;
+            }
+            resolve_discard_per_unit_count(
+                req.this_ability_moved,
+                req.last_discard_count,
+                db,
+                &count_filter,
+            )
+        }
+        Some(crate::card::PerUnitMode::DiscardBatchTracked) => {
+            let tracked = req.recently_moved.or(req.entry_snapshot);
+            resolve_discard_per_unit_count(
+                tracked,
+                req.last_discard_count,
+                db,
+                req.filter,
+            )
+        }
+        Some(crate::card::PerUnitMode::WaitroomDiscardBatch) => {
+            if req.last_discard_count > 0 || req.recently_moved.is_some() {
+                resolve_discard_per_unit_count(
+                    req.recently_moved,
+                    req.last_discard_count,
+                    db,
+                    req.filter,
+                )
+            } else {
+                tally(req)
+            }
+        }
+        Some(crate::card::PerUnitMode::EnergyDeckMoved) => match req.recently_moved {
             Some(moved) => moved.len().u8_count(),
             None => 0,
-        };
+        },
+        Some(crate::card::PerUnitMode::Tally) => tally(req),
+        other => {
+            log::error!(
+                "[PER_UNIT] gain chain: per_unit_mode={other:?} is missing or not a gain mode — falling back to tally"
+            );
+            tally(req)
+        }
     }
-    matching_count
 }
 
 fn resolve_constant_per_unit(req: &ConstantPerUnitRequest<'_>) -> u8 {
@@ -669,19 +678,22 @@ fn resolve_constant_per_unit(req: &ConstantPerUnitRequest<'_>) -> u8 {
     let effective = effect.filter().location.as_deref()
         .or(req.raw_per_unit_type)
         .or(Some(ZoneId::Hand.to_str()));
-    if req.raw_per_unit_type == Some("cost") {
-        // 「このメンバーのコストNにつき」 measures the HOST member's cost.
-        req.host_cost
-    } else if effect.filter().per_unit_aggregate.as_deref().as_deref() == Some("distinct_cost") {
-        super::distinct_cost_units(
+    // Parser-stamped mode (§5.2): HostCost → DistinctCost → ScoreSum →
+    // tally precedence is classified at extraction now. A missing or
+    // unexpected mode logs an error and falls back to the tally policy.
+    match effect.filter().per_unit_mode {
+        Some(crate::card::PerUnitMode::HostCost) => {
+            // 「このメンバーのコストNにつき」 measures the HOST member's cost.
+            req.host_cost
+        }
+        Some(crate::card::PerUnitMode::DistinctCost) => super::distinct_cost_units(
             effect,
             req.player,
             req.card_db,
             req.mods,
             req.host_card_id,
-        )
-    } else if effect.filter().per_unit_aggregate.as_deref().as_deref() == Some("score") {
-        resolve_per_unit_score_sum(
+        ),
+        Some(crate::card::PerUnitMode::ScoreSum) => resolve_per_unit_score_sum(
             effective,
             req.player,
             req.card_db,
@@ -689,9 +701,8 @@ fn resolve_constant_per_unit(req: &ConstantPerUnitRequest<'_>) -> u8 {
             effect.filter().state.as_ref().map(|s| s.as_str()),
             req.orientation_modifiers,
             Some(req.host_card_id),
-        )
-    } else {
-        resolve_per_unit_count(
+        ),
+        Some(crate::card::PerUnitMode::Tally) => resolve_per_unit_count(
             true,
             effective,
             req.player,
@@ -701,7 +712,23 @@ fn resolve_constant_per_unit(req: &ConstantPerUnitRequest<'_>) -> u8 {
             effect.filter().state.as_ref().map(|s| s.as_str()),
             req.orientation_modifiers,
             Some(req.host_card_id),
-        )
+        ),
+        other => {
+            log::error!(
+                "[PER_UNIT] constant chain: per_unit_mode={other:?} is missing or not a constant mode — falling back to tally"
+            );
+            resolve_per_unit_count(
+                true,
+                effective,
+                req.player,
+                req.card_db,
+                req.filter,
+                &[],
+                effect.filter().state.as_ref().map(|s| s.as_str()),
+                req.orientation_modifiers,
+                Some(req.host_card_id),
+            )
+        }
     }
 }
 
@@ -709,62 +736,89 @@ fn resolve_draw_per_unit(req: &DrawPerUnitRequest<'_>) -> u8 {
     let effect = req.effect;
     let db = req.card_db;
     let raw = req.raw_per_unit_type;
-    if raw == Some("discard") {
-        let tracked = req.recently_moved.or(req.entry_snapshot);
-        let tracked_filter = CardFilter::from_effect(effect);
-        return resolve_discard_per_unit_count(
-            tracked,
-            req.last_discard_count,
+    // Parser-stamped mode (§5.2): branch family classified at extraction.
+    // The draw_member sub-branches (changed-state runtime set vs
+    // group-filtered stage count) stay live-state reads under their mode.
+    // A missing/unexpected mode logs an error and falls back to the raw
+    // multiplier, the old chain's fallthrough.
+    let raw_multiplier = |req: &DrawPerUnitRequest<'_>| {
+        calculate_per_unit_multiplier(
+            true,
+            raw,
+            req.player,
             db,
-            &tracked_filter,
-        );
-    }
-    if effect.filter().per_unit_source.as_deref() == Some("this_cost_waited") {
-        return req.cost_waited_members.len().u8_count();
-    }
-    if raw == Some("member")
-        && !req.changed_state_members.is_empty()
-        && effect.filter().group_names.as_deref().is_none_or(|v| v.is_empty())
-    {
-        return req.changed_state_members.len().u8_count();
-    }
-    if matches!(raw, Some("member") | Some("members")) {
-        if let Some(groups) = effect.filter().group_names.as_deref() {
-            if !groups.is_empty() {
-                let exclude_self = effect.filter().exclude_self.unwrap_or(false);
-                let state_filter = effect.filter().state.as_ref().map(|s| s.as_str());
-                let om = req.orientation_modifiers;
-                let exclude = exclude_self.then_some(req.activating_card_id).flatten();
-                let n = req
-                    .player
-                    .stage
-                    .stage
-                    .iter()
-                    .copied()
-                    .filter(|&cid| {
-                        stage_slot_matches(cid, state_filter, om, Some(groups), Some(db), exclude)
-                    })
-                    .count();
-                log::debug!(
-                    "[PER_UNIT_DRAW] group member count={} groups={:?} exclude_self={} activating={:?}",
-                    n,
-                    groups,
-                    exclude_self,
-                    req.activating_card_id
-                );
-                return n.u8_count();
+            req.orientation_modifiers,
+            effect.filter().state.as_ref().map(|s| s.as_str()),
+            effect.filter().group_names.as_deref().map(|g| g.as_slice()),
+        )
+    };
+    match effect.filter().per_unit_mode {
+        Some(crate::card::PerUnitMode::DiscardBatchTracked) => {
+            let tracked = req.recently_moved.or(req.entry_snapshot);
+            let tracked_filter = CardFilter::from_effect(effect);
+            resolve_discard_per_unit_count(
+                tracked,
+                req.last_discard_count,
+                db,
+                &tracked_filter,
+            )
+        }
+        Some(crate::card::PerUnitMode::ThisCostWaited) => {
+            req.cost_waited_members.len().u8_count()
+        }
+        Some(crate::card::PerUnitMode::DrawMember) => {
+            if raw == Some("member")
+                && !req.changed_state_members.is_empty()
+                && effect.filter().group_names.as_deref().is_none_or(|v| v.is_empty())
+            {
+                req.changed_state_members.len().u8_count()
+            } else if matches!(raw, Some("member") | Some("members")) {
+                match effect.filter().group_names.as_deref() {
+                    Some(groups) if !groups.is_empty() => {
+                        let exclude_self = effect.filter().exclude_self.unwrap_or(false);
+                        let state_filter = effect.filter().state.as_ref().map(|s| s.as_str());
+                        let om = req.orientation_modifiers;
+                        let exclude = exclude_self.then_some(req.activating_card_id).flatten();
+                        let n = req
+                            .player
+                            .stage
+                            .stage
+                            .iter()
+                            .copied()
+                            .filter(|&cid| {
+                                stage_slot_matches(
+                                    cid,
+                                    state_filter,
+                                    om,
+                                    Some(groups),
+                                    Some(db),
+                                    exclude,
+                                )
+                            })
+                            .count();
+                        log::debug!(
+                            "[PER_UNIT_DRAW] group member count={} groups={:?} exclude_self={} activating={:?}",
+                            n,
+                            groups,
+                            exclude_self,
+                            req.activating_card_id
+                        );
+                        n.u8_count()
+                    }
+                    _ => raw_multiplier(req),
+                }
+            } else {
+                raw_multiplier(req)
             }
         }
+        Some(crate::card::PerUnitMode::RawMultiplier) => raw_multiplier(req),
+        other => {
+            log::error!(
+                "[PER_UNIT] draw chain: per_unit_mode={other:?} is missing or not a draw mode — falling back to raw multiplier"
+            );
+            raw_multiplier(req)
+        }
     }
-    calculate_per_unit_multiplier(
-        true,
-        raw,
-        req.player,
-        db,
-        req.orientation_modifiers,
-        effect.filter().state.as_ref().map(|s| s.as_str()),
-        effect.filter().group_names.as_deref().map(|g| g.as_slice()),
-    )
 }
 
 fn calculate_per_unit_multiplier(

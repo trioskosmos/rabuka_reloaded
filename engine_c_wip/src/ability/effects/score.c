@@ -95,42 +95,96 @@ static int sc_matches(const RbCardFilter *f, int cid) {
     return sc_filter_matches(f, cid);
 }
 
+/* ── Typed score-operation and zone vocabularies ─────────────────────────
+   Three separate score families (score, required_hearts, limit/yell_count)
+   used to re-derive the operation from raw strings with up to four strcmp per
+   call. One sorted table maps the closed wire vocabulary to a typed enum. */
+typedef enum {
+    RB_SOP_UNKNOWN = 0,
+    RB_SOP_ADD, RB_SOP_DECREASE, RB_SOP_INCREASE,
+    RB_SOP_REMOVE, RB_SOP_SET, RB_SOP_SUBTRACT
+} RbScoreOp;
+
+static const struct { const char *wire; uint16_t code; } sc_op_pairs[] = {
+    { "add",      RB_SOP_ADD },
+    { "decrease", RB_SOP_DECREASE },
+    { "increase", RB_SOP_INCREASE },
+    { "remove",   RB_SOP_REMOVE },
+    { "set",      RB_SOP_SET },
+    { "subtract", RB_SOP_SUBTRACT },
+};
+
+static int sc_op_from_str(const char *s) {
+    if (!s) return RB_SOP_UNKNOWN;
+    int lo = 0, hi = (int)(sizeof(sc_op_pairs) / sizeof(sc_op_pairs[0])) - 1;
+    while (lo <= hi) {
+        int mid = lo + (hi - lo) / 2;
+        int cmp = strcmp(s, sc_op_pairs[mid].wire);
+        if (cmp == 0) return sc_op_pairs[mid].code;
+        if (cmp < 0) hi = mid - 1; else lo = mid + 1;
+    }
+    return RB_SOP_UNKNOWN;
+}
+
+/* score.rs-specific legacy zone aliases on top of the generated RbCoreZone
+   table. Resolving once to a typed zone replaces the repeated rb_core_zone_is
+   and strcmp chains in sc_zone_cards and the required-hearts per-unit picker. */
+static const struct { const char *wire; int zone; } sc_zone_aliases[] = {
+    { "card",                   RB_CORE_ZONE_HAND },
+    { "live",                   RB_CORE_ZONE_LIVE_CARD_ZONE },
+    { "live_zone",              RB_CORE_ZONE_LIVE_CARD_ZONE },
+    { "member",                 RB_CORE_ZONE_STAGE },
+    { "members",                RB_CORE_ZONE_STAGE },
+    { "success",                RB_CORE_ZONE_SUCCESS_LIVE_ZONE },
+    { "success_live_card_zone", RB_CORE_ZONE_SUCCESS_LIVE_ZONE },
+    { "success_live_zone",      RB_CORE_ZONE_SUCCESS_LIVE_ZONE },
+    { "\xE4\xB8\x8B",           RB_CORE_ZONE_UNDER_MEMBER }, /* 下 */
+    { "\xE4\xBA\xBA",           RB_CORE_ZONE_STAGE },        /* 人 */
+};
+
+static int sc_zone_code(const char *zone) {
+    if (!zone) return -1;
+    int z = rb_core_zone_from_str(zone);
+    if (z >= 0) return z;
+    int lo = 0, hi = (int)(sizeof(sc_zone_aliases) / sizeof(sc_zone_aliases[0])) - 1;
+    while (lo <= hi) {
+        int mid = lo + (hi - lo) / 2;
+        int cmp = strcmp(zone, sc_zone_aliases[mid].wire);
+        if (cmp == 0) return sc_zone_aliases[mid].zone;
+        if (cmp < 0) hi = mid - 1; else lo = mid + 1;
+    }
+    return -1;
+}
+
 /* util.rs::zone_cards for the per-unit zones score.rs can name. Returns -1 for
    an unknown zone so the caller can reproduce util.rs:2363 `_ => return 1`. */
 static int sc_zone_cards(const RbPlayer *P, const char *zone, int *out, int max) {
-    if (!zone) return -1;
     int n = 0;
-    if (rb_core_zone_is(zone, RB_CORE_ZONE_STAGE) || !strcmp(zone, "member") ||
-        !strcmp(zone, "人") || !strcmp(zone, "members")) {
+    switch (sc_zone_code(zone)) {
+    case RB_CORE_ZONE_STAGE:
         for (int i = 0; i < RB_STAGE_SIZE && n < max; i++)
             if (P->stage[i] != RB_EMPTY_SLOT) out[n++] = P->stage[i];
         return n;
-    }
-    if (rb_core_zone_is(zone, RB_CORE_ZONE_HAND) || !strcmp(zone, "card")) {
+    case RB_CORE_ZONE_HAND:
         for (int i = 0; i < P->hand.n && n < max; i++) out[n++] = P->hand.v[i];
         return n;
-    }
-    if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER) || !strcmp(zone, "下")) {
+    case RB_CORE_ZONE_UNDER_MEMBER:
         for (int s = 0; s < RB_STAGE_SIZE; s++)
             for (int i = 0; i < P->under_cards[s].n && n < max; i++)
                 out[n++] = P->under_cards[s].v[i];
         return n;
-    }
-    if (rb_core_zone_is(zone, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(zone, RB_CORE_ZONE_WAITROOM)) {
+    case RB_CORE_ZONE_DISCARD: case RB_CORE_ZONE_WAITROOM:
         for (int i = 0; i < P->discard.n && n < max; i++) out[n++] = P->discard.v[i];
         return n;
-    }
-    if (rb_core_zone_is(zone, RB_CORE_ZONE_LIVE_CARD_ZONE) || !strcmp(zone, "live") ||
-        !strcmp(zone, "live_zone")) {
+    case RB_CORE_ZONE_LIVE_CARD_ZONE:
         for (int i = 0; i < P->live.n && n < max; i++) out[n++] = P->live.v[i];
         return n;
-    }
-    if (!strcmp(zone, "success_live_zone") || !strcmp(zone, "success_live_card_zone") ||
-        !strcmp(zone, "success")) {
+    case RB_CORE_ZONE_SUCCESS_LIVE_ZONE:
         for (int i = 0; i < P->success.n && n < max; i++) out[n++] = P->success.v[i];
         return n;
+    default:
+        return -1;
     }
-    return -1;
 }
 
 /* score.rs:219-223 — per_unit_type "heart_colors" wins; otherwise `location`
@@ -208,6 +262,7 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
     if (!gs || !e) return -1;
 
     const char *op = rbe_operation_str(e); if (!op) op = "add";   /* score.rs:19-23 */
+    int op_code = sc_op_from_str(op);
     int value = rbe_value_has(e) ? rbe_value_int(e)
                                      : (e->count >= 0 ? e->count : 0); /* score.rs:24 */
     const char *target = e->target ? e->target : "self";             /* target_name(), card.rs:2336 */
@@ -282,7 +337,7 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
         /* score.rs:274-287 -- `operation: "set"` on live_total is REFUSED and
            applies NOTHING ("... is not implemented and would silently behave
            as 'add'"); the C applied it as a delta. */
-        if (!strcmp(op, "set")) {
+        if (op_code == RB_SOP_SET) {
             if (rb_ability_debug_enabled())
                 fprintf(stderr, "[SCORE_SET_REFUSED] live_total set of %d ignored (score.rs:274-287)\n", value);
             return 0;
@@ -299,9 +354,8 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
             if (cap > 0 && units > cap) units = cap;
             effective_value = value * units;
         }
-        int delta = !strcmp(op, "add")    ?  effective_value
-                  : !strcmp(op, "remove") ? -effective_value
-                  : !strcmp(op, "set")    ?  effective_value
+        int delta = (op_code == RB_SOP_ADD || op_code == RB_SOP_SET) ? effective_value
+                  : op_code == RB_SOP_REMOVE                         ? -effective_value
                   : 0;                                              /* score.rs:102-107 */
         int owner_p1 = (owner == 0);
         int current_bonus = owner_p1 ? (int)gs->mods.p1_constant_total_score_bonus
@@ -323,8 +377,8 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
         int source = sc_host(gs);
         if (source >= 0 && clamped_delta != 0) {
             rb_mods_trace_push(&gs->mods, source, e->text,
-                               !strcmp(op, "set") ? RB_EFFECT_SCORE_SET
-                                                 : RB_EFFECT_SCORE_BONUS,
+                               op_code == RB_SOP_SET ? RB_EFFECT_SCORE_SET
+                                                     : RB_EFFECT_SCORE_BONUS,
                                source, -1, clamped_delta);
         }
         return 0;
@@ -425,15 +479,14 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
         fprintf(stderr, "[SCORE_PU_RECV] act=%d self_t=%d ncand=%d nr=%d\n",
                 act, self_target, ncand, nr);
 
-    int delta = !strcmp(op, "add")    ?  final_value
-              : !strcmp(op, "remove") ? -final_value
-              : !strcmp(op, "set")    ?  final_value
+    int delta = (op_code == RB_SOP_ADD || op_code == RB_SOP_SET) ? final_value
+              : op_code == RB_SOP_REMOVE                         ? -final_value
               : 0;                                                  /* score.rs:301-306 */
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[SCORE_APPLY] host=%d self_t=%d ncand=%d nr=%d delta=%d op=%s recv0=%d\n",
                 act, self_target, ncand, nr, delta, op, nr > 0 ? recv[0] : -1);
     int has_floor = sc_has_floor(e);
-    int is_set = !strcmp(op, "set");
+    int is_set = (op_code == RB_SOP_SET);
     const char *dur_s = rbe_duration_str(e);
     int temp_dur = (dur_s && strcmp(dur_s, "permanent") != 0)
                        ? rb_parse_duration(dur_s) : RB_TEMP_PERM;
@@ -605,6 +658,7 @@ static int sc_puf_accepts(ScPerUnitFilter *f, int cid) {
 int rb_execute_modify_required_hearts(GameState *gs, int actor, AbilityEffect *e) {
     if (!gs || !e) return -1;
     const char *operation = rbe_operation_str(e); if (!operation) operation = "decrease";
+    int op_code = sc_op_from_str(operation);
     /* card.rs:2457 `value_or_count` is `value_any().or(count)` -- `value` WINS
        over `count`. The C read `count` first, so an effect carrying both (the
        parser emits `count` alongside `value` on several modify_required_hearts
@@ -774,9 +828,10 @@ int rb_execute_modify_required_hearts(GameState *gs, int actor, AbilityEffect *e
             int zone_cards[RB_MAX_ZONE];
 #endif
             int nz = 0;
-            if (location && (!strcmp(location, "success_live_zone") || !strcmp(location, "success_live_card_zone"))) {
+            int loc_code = sc_zone_code(location);
+            if (loc_code == RB_CORE_ZONE_SUCCESS_LIVE_ZONE) {
                 for (int i = 0; i < P->success.n; i++) zone_cards[nz++] = P->success.v[i];
-            } else if (location && (rb_core_zone_is(location, RB_CORE_ZONE_LIVE_CARD_ZONE) || !strcmp(location, "live_zone"))) {
+            } else if (loc_code == RB_CORE_ZONE_LIVE_CARD_ZONE) {
                 for (int i = 0; i < P->live.n; i++) zone_cards[nz++] = P->live.v[i];
             } else {
                 for (int i = 0; i < RB_STAGE_SIZE; i++)
@@ -845,11 +900,11 @@ int rb_execute_modify_required_hearts(GameState *gs, int actor, AbilityEffect *e
         for (int i = 0; i < nr; i++) {
             int cid = recv[i];
             int delta;
-            if (!strcmp(operation, "decrease")) delta = -value;
-            else if (!strcmp(operation, "increase")) delta = value;
-            else if (!strcmp(operation, "set")) delta = per_color_value;
+            if (op_code == RB_SOP_DECREASE) delta = -value;
+            else if (op_code == RB_SOP_INCREASE) delta = value;
+            else if (op_code == RB_SOP_SET) delta = per_color_value;
             else continue;
-            if (!strcmp(operation, "set"))
+            if (op_code == RB_SOP_SET)
                 rb_mods_set_need_heart(&gs->mods, cid, color, (int16_t)per_color_value);
             else
                 rb_mods_add_need_heart(&gs->mods, cid, color, delta);
@@ -868,6 +923,7 @@ void rb_execute_modify_required_hearts_standard(GameState *gs, int actor,
         const char *operation, int value, const char **heart_colors, int n_colors,
         const char *target, const char *effect_text) {
     if (!gs) return;
+    int op_code = sc_op_from_str(operation);
     int colors[8]; int ncol = 0;
     if (!heart_colors || n_colors <= 0) { colors[0] = 0; ncol = 1; }
     else { for (int i = 0; i < n_colors && ncol < 8; i++) colors[ncol++] = (int)rb_parse_heart_color(heart_colors[i]); }
@@ -880,8 +936,8 @@ void rb_execute_modify_required_hearts_standard(GameState *gs, int actor,
         int color = colors[ci];
         for (int i = 0; i < P->live.n; i++) {
             int cid = P->live.v[i];
-            int modifier = !strcmp(operation, "increase") ? value
-                         : !strcmp(operation, "decrease") ? -value : 0;
+            int modifier = op_code == RB_SOP_INCREASE ? value
+                         : op_code == RB_SOP_DECREASE ? -value : 0;
             rb_mods_add_need_heart(&gs->mods, cid, color, (int16_t)modifier);
         }
     }
@@ -894,7 +950,7 @@ void rb_queue_opponent_live_start_heart_mod(GameState *g, int actor,
                                              const AbilityEffect *effect) {
     if (!g || !effect) return;
     const char *op = rbe_operation_str(effect);
-    if (op && strcmp(op, "increase") != 0) return;
+    if (sc_op_from_str(op) != RB_SOP_INCREASE) return;
     if (g->n_pending_opp_live_start_heart_mods >= RB_PENDING_LIVE_START_HEART_MOD_CAP) {
         fprintf(stderr, "[OVERFLOW] pending_opp_live_start_heart_mods cap=%d\n",
                 RB_PENDING_LIVE_START_HEART_MOD_CAP);
@@ -977,10 +1033,11 @@ void rb_apply_pending_live_start_heart_mods(GameState *g, int pl) {
 int rb_execute_modify_yell_count(GameState *gs, int actor, AbilityEffect *e) {
     if (!gs || !e) return -1;
     const char *operation = rbe_operation_str(e); if (!operation) operation = "subtract";
+    int op_code = sc_op_from_str(operation);
     int count = e->count >= 0 ? e->count : sc_count_extra(e);
     int slot = (actor == 1) ? 2 : 1;
-    if (!strcmp(operation, "add")) rb_add_yell_count_modifier(gs, (uint8_t)slot, (int32_t)count);
-    else if (!strcmp(operation, "subtract")) rb_add_yell_count_modifier(gs, (uint8_t)slot, -(int32_t)count);
+    if (op_code == RB_SOP_ADD) rb_add_yell_count_modifier(gs, (uint8_t)slot, (int32_t)count);
+    else if (op_code == RB_SOP_SUBTRACT) rb_add_yell_count_modifier(gs, (uint8_t)slot, -(int32_t)count);
     return 0;
 }
 
@@ -988,16 +1045,17 @@ int rb_execute_modify_yell_count(GameState *gs, int actor, AbilityEffect *e) {
 int rb_execute_modify_limit(GameState *gs, int actor, AbilityEffect *e) {
     if (!gs || !e) return -1;
     const char *operation = rbe_operation_str(e); if (!operation) operation = "decrease";
+    int op_code = sc_op_from_str(operation);
     int count = e->count >= 0 ? e->count : sc_count_extra(e);
     {
         /* restriction.rs:253-263 -- only the two known operations register an
            entry. The C pushed an EMPTY prohibition string for anything else,
            so an unknown op left a blank entry in the prohibition list. */
         char b[RB_PROHIBITION_WIDTH];
-        if (!strcmp(operation, "decrease")) {
+        if (op_code == RB_SOP_DECREASE) {
             snprintf(b, sizeof b, "limit_decrease:%d", count);
             rb_prohibition_add(gs, b);
-        } else if (!strcmp(operation, "increase")) {
+        } else if (op_code == RB_SOP_INCREASE) {
             snprintf(b, sizeof b, "limit_increase:%d", count);
             rb_prohibition_add(gs, b);
         }
@@ -1010,6 +1068,7 @@ int rb_execute_modify_limit(GameState *gs, int actor, AbilityEffect *e) {
 int rb_execute_modify_required_hearts_success(GameState *gs, int actor, AbilityEffect *e) {
     if (!gs || !e) return -1;
     const char *operation = rbe_operation_str(e); if (!operation) operation = "increase";
+    int op_code = sc_op_from_str(operation);
     int value = e->count >= 0 ? e->count : rbe_value_int(e);
     const char *target = e->target ? e->target : "self";
     /* vm.c:1098-1112 — `card_type` is stored in the STRUCT FIELD and the branch
@@ -1032,8 +1091,8 @@ int rb_execute_modify_required_hearts_success(GameState *gs, int actor, AbilityE
         for (int i = 0; i < P->success.n && nids < RB_MAX_ZONE; i++) card_ids[nids++] = P->success.v[i];
     }
 
-    int delta = !strcmp(operation, "increase") ? value
-              : !strcmp(operation, "decrease") ? -value : 0;
+    int delta = op_code == RB_SOP_INCREASE ? value
+              : op_code == RB_SOP_DECREASE ? -value : 0;
     if (delta == 0) return 0;
 
     int colors[8]; int ncol = rb_parse_color_list(heart_colors, colors, 8);

@@ -1,6 +1,6 @@
 use crate::helpers::*;
 use rabuka_engine::ability::condition::ConditionContext;
-use rabuka_engine::card::{Condition, ConditionCommon};
+use rabuka_engine::card::{Condition, ConditionCommon, ConditionRoute};
 use rabuka_engine::core::types::ArcStr;
 
 /// Build a check_self location condition: "このカードが<location>にある場合".
@@ -12,6 +12,8 @@ fn self_location_condition(location: &str) -> Condition {
             count: Some(1),
             operator: Some(ArcStr::from(">=")),
             check_self: Some(true),
+            // Parser-stamped route (§2.2): a counted location condition.
+            condition_route: Some(ConditionRoute::LocationCardCount),
             ..Default::default()
         }),
         unit: None,
@@ -79,6 +81,8 @@ fn check_self_comparison_container_hand_presence() {
             count: Some(1),
             operator: Some(ArcStr::from(">=")),
             check_self: Some(true),
+            // Parser-stamped route (§2.2): generic numeric comparison.
+            condition_route: Some(ConditionRoute::ComparisonGeneric),
             ..Default::default()
         }),
         values: None,

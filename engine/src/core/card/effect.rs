@@ -286,6 +286,125 @@ pub struct AbilityFilterBranch {
     pub ability_filter_triggers: Option<Vec<String>>,
 }
 
+/// Parser-emitted per-unit counting mode (§5.2).
+///
+/// The three per-unit chains (gain / constant / draw in
+/// `ability/util/per_unit.rs`) used to re-derive which counting branch
+/// applies by sniffing sibling fields (`per_unit_aggregate`,
+/// `per_unit_source`, raw `per_unit_type` strings, `activated_this_turn`)
+/// in a different precedence order per chain. The parser knows the clause
+/// when it builds the IR, so it classifies each per-unit effect ONCE
+/// (`cards/ability_extraction/parser_per_unit.py`) and stamps the mode;
+/// the chains dispatch on this typed discriminant. Runtime-gated
+/// sub-branches (waitroom discard, draw changed-state members) stay in
+/// the engine under their mode — the stamp selects the branch family,
+/// the evaluators still read live state.
+///
+/// Wire strings are the variant names below; decode is
+/// [`PerUnitMode::from_wire`] (in the generated effect decoder).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde_support", derive(Serialize, Deserialize))]
+pub enum PerUnitMode {
+    /// Filtered zone tally (host-drop on the `-1` sentinel, distinct honoured).
+    #[cfg_attr(feature = "serde_support", serde(rename = "tally"))]
+    Tally,
+    /// Sum of printed scores of matching cards.
+    #[cfg_attr(feature = "serde_support", serde(rename = "score_sum"))]
+    ScoreSum,
+    /// Distinct printed costs among matching cards (constant chain only).
+    #[cfg_attr(feature = "serde_support", serde(rename = "distinct_cost"))]
+    DistinctCost,
+    /// The host member's own printed cost (constant chain, `per_unit_type: cost`).
+    #[cfg_attr(feature = "serde_support", serde(rename = "host_cost"))]
+    HostCost,
+    /// Raw multiplier arm for member-with-energy-under clauses (unfiltered).
+    #[cfg_attr(feature = "serde_support", serde(rename = "member_with_energy_under"))]
+    MemberWithEnergyUnder,
+    /// Members activated this turn (gain chain `activated_this_turn`).
+    #[cfg_attr(feature = "serde_support", serde(rename = "activated_this_turn"))]
+    ActivatedThisTurn,
+    /// Filtered count over the revealed-cards pool (gain chain).
+    #[cfg_attr(feature = "serde_support", serde(rename = "revealed_filtered"))]
+    RevealedFiltered,
+    /// Energy paid for the current activation (gain chain `paid_energy`).
+    #[cfg_attr(feature = "serde_support", serde(rename = "paid_energy"))]
+    PaidEnergy,
+    /// Discard-batch count over cards THIS ability moved (gain
+    /// `per_unit_source: previous_moved_cards` override).
+    #[cfg_attr(feature = "serde_support", serde(rename = "discard_batch_this"))]
+    DiscardBatchThis,
+    /// Discard-batch count over the tracked moved batch
+    /// (`recently_moved.or(entry_snapshot)`), scalar fallback unfiltered.
+    #[cfg_attr(feature = "serde_support", serde(rename = "discard_batch_tracked"))]
+    DiscardBatchTracked,
+    /// Waitroom discard-batch, applied only when the runtime gate
+    /// (`last_discard_count > 0 || recently_moved.is_some()`) holds;
+    /// otherwise the tally result stands (gain chain).
+    #[cfg_attr(feature = "serde_support", serde(rename = "waitroom_discard_batch"))]
+    WaitroomDiscardBatch,
+    /// Length of the tracked moved batch (`per_unit_type: energy_deck`).
+    #[cfg_attr(feature = "serde_support", serde(rename = "energy_deck_moved"))]
+    EnergyDeckMoved,
+    /// Members waited by this cost (`per_unit_source: this_cost_waited`, draw chain).
+    #[cfg_attr(feature = "serde_support", serde(rename = "this_cost_waited"))]
+    ThisCostWaited,
+    /// Draw-chain member count: changed-state members, else the
+    /// group-filtered stage count (both runtime sub-branches).
+    #[cfg_attr(feature = "serde_support", serde(rename = "draw_member"))]
+    DrawMember,
+    /// Raw zone lengths, no filter (draw chain fallback).
+    #[cfg_attr(feature = "serde_support", serde(rename = "raw_multiplier"))]
+    RawMultiplier,
+}
+
+impl PerUnitMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PerUnitMode::Tally => "tally",
+            PerUnitMode::ScoreSum => "score_sum",
+            PerUnitMode::DistinctCost => "distinct_cost",
+            PerUnitMode::HostCost => "host_cost",
+            PerUnitMode::MemberWithEnergyUnder => "member_with_energy_under",
+            PerUnitMode::ActivatedThisTurn => "activated_this_turn",
+            PerUnitMode::RevealedFiltered => "revealed_filtered",
+            PerUnitMode::PaidEnergy => "paid_energy",
+            PerUnitMode::DiscardBatchThis => "discard_batch_this",
+            PerUnitMode::DiscardBatchTracked => "discard_batch_tracked",
+            PerUnitMode::WaitroomDiscardBatch => "waitroom_discard_batch",
+            PerUnitMode::EnergyDeckMoved => "energy_deck_moved",
+            PerUnitMode::ThisCostWaited => "this_cost_waited",
+            PerUnitMode::DrawMember => "draw_member",
+            PerUnitMode::RawMultiplier => "raw_multiplier",
+        }
+    }
+
+    /// Wire decode table. Unknown spellings return `None` (the chains then
+    /// log and fall back to the tally policy) rather than guessing a branch.
+    // Not `core::str::FromStr`: a wire decode table returning `Option`, not a
+    // fallible parser.
+    #[allow(clippy::should_implement_trait)]
+    pub fn from_wire(s: &str) -> Option<PerUnitMode> {
+        match s {
+            "tally" => Some(PerUnitMode::Tally),
+            "score_sum" => Some(PerUnitMode::ScoreSum),
+            "distinct_cost" => Some(PerUnitMode::DistinctCost),
+            "host_cost" => Some(PerUnitMode::HostCost),
+            "member_with_energy_under" => Some(PerUnitMode::MemberWithEnergyUnder),
+            "activated_this_turn" => Some(PerUnitMode::ActivatedThisTurn),
+            "revealed_filtered" => Some(PerUnitMode::RevealedFiltered),
+            "paid_energy" => Some(PerUnitMode::PaidEnergy),
+            "discard_batch_this" => Some(PerUnitMode::DiscardBatchThis),
+            "discard_batch_tracked" => Some(PerUnitMode::DiscardBatchTracked),
+            "waitroom_discard_batch" => Some(PerUnitMode::WaitroomDiscardBatch),
+            "energy_deck_moved" => Some(PerUnitMode::EnergyDeckMoved),
+            "this_cost_waited" => Some(PerUnitMode::ThisCostWaited),
+            "draw_member" => Some(PerUnitMode::DrawMember),
+            "raw_multiplier" => Some(PerUnitMode::RawMultiplier),
+            _ => None,
+        }
+    }
+}
+
 /// Shared filter/targeting fields extracted from the former EffectKind variants.
 /// One canonical copy per concept: fields that already live on `AbilityEffect`
 /// or `CompoundBranch` are not duplicated here.
@@ -545,6 +664,13 @@ pub struct EffectFilter {
     /// For each_time ability-resolution watchers: the trigger label watched
     /// (e.g. "ライブ開始時" / "ライブ成功時").
     pub watched_trigger: Option<ArcStr>,
+    /// Parser-emitted per-unit counting mode (§5.2). Stamped once at
+    /// extraction (`cards/ability_extraction/parser_per_unit.py`); the
+    /// gain/constant/draw per-unit chains dispatch on it instead of
+    /// re-deriving precedence from sibling fields. Appended LAST for
+    /// wire-order safety.
+    #[cfg_attr(feature = "serde_support", serde(default))]
+    pub per_unit_mode: Option<PerUnitMode>,
 }
 
 /// Recursively re-populate the effect filter for a serialization-deserialized
@@ -1135,6 +1261,7 @@ impl AbilityEffect {
     filter_setter!(set_per_unit_count, per_unit_count: u8);
     filter_setter!(set_per_unit_type, per_unit_type: ArcStr);
     filter_setter!(set_per_unit_aggregate, per_unit_aggregate: ArcStr);
+    filter_setter!(set_per_unit_mode, per_unit_mode: PerUnitMode);
     filter_setter!(set_self_target, self_target: bool);
     filter_setter!(set_target_count, target_count: u8);
     filter_setter!(set_target_member, target_member: ArcStr);

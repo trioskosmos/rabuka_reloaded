@@ -801,7 +801,8 @@
             "per_unit_type": "card",
             "location": "success_live_zone",
             "target": "self",
-            "duration": "live_end"
+            "duration": "live_end",
+            "per_unit_mode": "tally"
           }
         ],
         "heart_colors": [
@@ -1017,7 +1018,8 @@
             "per_unit_count": 1,
             "per_unit_type": "member",
             "location": "stage",
-            "target": "self"
+            "target": "self",
+            "per_unit_mode": "draw_member"
           },
           {
             "text": "手札を1枚控え室に置く",
@@ -1075,7 +1077,8 @@
           "target": "self",
           "location": "success_live_card_zone",
           "card_type": "live_card",
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "conditional": true
       }
@@ -1175,7 +1178,8 @@
           "comparison_type": "cost",
           "cost_limit": 13,
           "cost_limit_operator": ">=",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "action": "draw_card",
         "count": 1,
@@ -1449,7 +1453,8 @@
           "location": "stage",
           "count": 3,
           "operator": ">=",
-          "unit": "member"
+          "unit": "member",
+          "condition_route": "card_count"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -1604,7 +1609,8 @@
           "card_type": "member_card",
           "target": "self",
           "comparison_target": "self",
-          "card_property": "has_blade_heart"
+          "card_property": "has_blade_heart",
+          "condition_route": "card_count"
         },
         "action": "gain_resource",
         "resource": "heart",
@@ -1681,7 +1687,8 @@
           "card_type": "member_card",
           "group_names": [
             "μ's"
-          ]
+          ],
+          "condition_route": "plain"
         },
         "action": "sequential",
         "actions": [
@@ -1923,7 +1930,8 @@
               "count": 1,
               "operator": ">=",
               "negation": true,
-              "card_property": "has_blade_heart"
+              "card_property": "has_blade_heart",
+              "condition_route": "card_count"
             },
             "action": "modify_score",
             "value": 1,
@@ -2098,7 +2106,8 @@
           "card_type": "member_card",
           "self_target": true,
           "source": "stage",
-          "destination": "discard"
+          "destination": "discard",
+          "condition_route": "card_count"
         },
         "heart_colors": [
           "heart03"
@@ -2161,7 +2170,8 @@
             "per_unit_count": 1,
             "per_unit_type": "under_member",
             "location": "under_member",
-            "per_unit_aggregate": "distinct_cost"
+            "per_unit_aggregate": "distinct_cost",
+            "per_unit_mode": "distinct_cost"
           },
           {
             "text": "{{heart_01.png|heart01}}{{icon_blade.png|ブレード}}を得る",
@@ -2194,7 +2204,8 @@
             "per_unit_type": "under_member",
             "card_type": "member_card",
             "location": "under_member",
-            "per_unit_aggregate": "distinct_cost"
+            "per_unit_aggregate": "distinct_cost",
+            "per_unit_mode": "distinct_cost"
           }
         ],
         "heart_colors": [
@@ -2278,7 +2289,8 @@
               "group_names": [
                 "蓮ノ空"
               ],
-              "card_type": "member_card"
+              "card_type": "member_card",
+              "condition_route": "plain"
             }
           ],
           "text": "自分のステージのエリアすべてに『蓮ノ空』のメンバーが登場しており、かつ名前が異なる場合",
@@ -2400,7 +2412,8 @@
         "per_unit_count": 1,
         "per_unit_type": "live_card_zone",
         "target": "self",
-        "duration": "live_end"
+        "duration": "live_end",
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -2432,7 +2445,8 @@
           "location": "stage",
           "card_type": "member_card",
           "exclude_self": true,
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "action": "sequential",
         "actions": [
@@ -2505,7 +2519,8 @@
           "comparison_target": "self",
           "operator": ">",
           "comparison_type": "cost",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "action": "gain_resource",
         "resource": "blade",
@@ -2541,7 +2556,8 @@
           "location": "stage",
           "card_type": "member_card",
           "exclude_self": true,
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "source": "discard",
         "destination": "hand",
@@ -2670,7 +2686,8 @@
           "location": "discard",
           "card_type": "member_card",
           "type": "location_condition",
-          "target": "self"
+          "target": "self",
+          "condition_route": "plain"
         },
         "action": "sequential",
         "actions": [
@@ -2739,7 +2756,8 @@
               "count": 1,
               "operator": ">=",
               "type": "card_count_condition",
-              "source": "preceding_moved"
+              "source": "preceding_moved",
+              "condition_route": "card_count"
             },
             "action": "gain_resource",
             "resource": "blade",
@@ -2819,7 +2837,8 @@
           "card_type": "member_card",
           "distinct": "cost",
           "location": "stage",
-          "target": "self"
+          "target": "self",
+          "condition_route": "card_count"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -2911,7 +2930,8 @@
           "card_type": "member_card",
           "self_target": true,
           "source": "stage",
-          "destination": "discard"
+          "destination": "discard",
+          "condition_route": "card_count"
         },
         "count": 1,
         "card_type": "member_card",
@@ -3146,7 +3166,8 @@
               "operator": ">",
               "comparison_type": "cost",
               "aggregate": "total",
-              "type": "comparison_condition"
+              "type": "comparison_condition",
+              "condition_route": "generic"
             },
             "action": "sequential",
             "actions": [
@@ -3238,7 +3259,8 @@
           "location": "hand",
           "card_type": "member_card",
           "target": "self",
-          "text": "手札にある"
+          "text": "手札にある",
+          "condition_route": "plain"
         },
         "per_unit": true,
         "per_unit_count": 1,
@@ -3246,7 +3268,8 @@
         "per_unit_location": "stage",
         "group_names": [
           "みらくらぱーく！"
-        ]
+        ],
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -3396,7 +3419,8 @@
           "cost_limit": 13,
           "cost_limit_operator": "<=",
           "type": "comparison_condition",
-          "source": "preceding_moved"
+          "source": "preceding_moved",
+          "condition_route": "generic"
         },
         "action": "sequential",
         "actions": [
@@ -3456,7 +3480,8 @@
           "operator": ">=",
           "characters": [
             "桂城泉"
-          ]
+          ],
+          "condition_route": "stage_state"
         }
       }
     },
@@ -3526,7 +3551,8 @@
           ],
           "target": "self",
           "location": "stage",
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "conditional": true,
         "card_type": "member_card",
@@ -3642,7 +3668,8 @@
           "count": 1,
           "operator": ">=",
           "target": "self",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "allow_occupied_stage": true
       }
@@ -3716,7 +3743,8 @@
               "operator": ">=",
               "text": "自分のライブ中のカードが3枚以上",
               "target": "self",
-              "location": "live_card_zone"
+              "location": "live_card_zone",
+              "condition_route": "card_count"
             },
             {
               "type": "card_count_condition",
@@ -3728,7 +3756,8 @@
                 "虹ヶ咲"
               ],
               "location": "live_card_zone",
-              "target": "self"
+              "target": "self",
+              "condition_route": "card_count"
             }
           ],
           "text": "自分のライブ中のカードが3枚以上あり、その中に『虹ヶ咲』のライブカードを1枚以上含む場合",
@@ -4018,7 +4047,8 @@
               "type": "comparison_condition",
               "operator": "=",
               "count": 6,
-              "cost_total": 6
+              "cost_total": 6,
+              "condition_route": "generic"
             },
             "action": "draw_card",
             "count": 1,
@@ -4034,7 +4064,8 @@
               "comparison_type": "cost",
               "operator": "=",
               "count": 8,
-              "cost_total": 8
+              "cost_total": 8,
+              "condition_route": "generic"
             },
             "action": "gain_resource",
             "resource": "heart",
@@ -4051,7 +4082,8 @@
               "comparison_type": "cost",
               "operator": "=",
               "count": 25,
-              "cost_total": 25
+              "cost_total": 25,
+              "condition_route": "generic"
             },
             "action": "gain_ability",
             "ability_gain_trigger": "常時",
@@ -4202,7 +4234,8 @@
           "target": "both",
           "location": "energy_zone",
           "aggregate": "total",
-          "scope": "both"
+          "scope": "both",
+          "condition_route": "card_count"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -4331,7 +4364,8 @@
               "operator": "=",
               "comparison_type": "equality",
               "type": "location_condition",
-              "reference_card": "previous_selected"
+              "reference_card": "previous_selected",
+              "condition_route": "plain"
             },
             "action": "gain_resource",
             "resource": "heart",
@@ -4430,7 +4464,8 @@
               "target": "self",
               "group_names": [
                 "虹ヶ咲"
-              ]
+              ],
+              "condition_route": "card_count"
             },
             "source": "discard",
             "destination": "hand",
@@ -4483,7 +4518,8 @@
                 "heart06",
                 "b_all"
               ],
-              "heart_source": "blade"
+              "heart_source": "blade",
+              "condition_route": "card_count"
             },
             "action": "gain_resource",
             "resource": "heart",
@@ -4501,7 +4537,8 @@
               "operator": ">=",
               "text": "6種類以上ある場合",
               "unit": "types",
-              "location": "revealed_cards"
+              "location": "revealed_cards",
+              "condition_route": "card_count"
             },
             "duration": "live_end",
             "action": "gain_ability",
@@ -4530,7 +4567,8 @@
           "location": "revealed_cards",
           "target": "self",
           "text": "自分がエールしたとき",
-          "yell_trigger": true
+          "yell_trigger": true,
+          "condition_route": "plain"
         }
       },
       "watch_mask": 16,
@@ -4574,7 +4612,8 @@
               "group_names": [
                 "虹ヶ咲"
               ],
-              "target": "self"
+              "target": "self",
+              "condition_route": "plain"
             },
             "count": 1,
             "action": "draw_card",
@@ -4635,7 +4674,8 @@
           "operator": "=",
           "comparison_type": "equality",
           "type": "location_condition",
-          "scope": "both"
+          "scope": "both",
+          "condition_route": "plain"
         },
         "action": "gain_resource",
         "resource": "heart",
@@ -4669,7 +4709,8 @@
           "resource_type": "surplus_heart",
           "count": 1,
           "operator": ">=",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "action": "sequential",
         "actions": [
@@ -4761,7 +4802,8 @@
           "operator": ">",
           "comparison_type": "score",
           "aggregate": "total",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "source": "energy_deck",
         "destination": "energy_zone",
@@ -4863,7 +4905,8 @@
         "card_type": "member_card",
         "distinct": "card_name",
         "location": "under_member",
-        "duration": "live_end"
+        "duration": "live_end",
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -4945,7 +4988,8 @@
               ],
               "count": 1,
               "operator": ">=",
-              "text": "これにより控え室に置いたカードの中に『虹ヶ咲』のライブカードかブレードハートを持たない『虹ヶ咲』のメンバーカードがある場合"
+              "text": "これにより控え室に置いたカードの中に『虹ヶ咲』のライブカードかブレードハートを持たない『虹ヶ咲』のメンバーカードがある場合",
+              "condition_route": "card_count"
             },
             {
               "type": "card_count_condition",
@@ -4958,7 +5002,8 @@
               ],
               "count": 1,
               "operator": ">=",
-              "text": "これにより控え室に置いたカードの中に『虹ヶ咲』のライブカードかブレードハートを持たない『虹ヶ咲』のメンバーカードがある場合"
+              "text": "これにより控え室に置いたカードの中に『虹ヶ咲』のライブカードかブレードハートを持たない『虹ヶ咲』のメンバーカードがある場合",
+              "condition_route": "card_count"
             }
           ],
           "text": "これにより控え室に置いたカードの中に『虹ヶ咲』のライブカードかブレードハートを持たない『虹ヶ咲』のメンバーカードがある場合",
@@ -5012,7 +5057,8 @@
         "per_unit_count": 1,
         "per_unit_type": "card",
         "card_type": "energy_card",
-        "location": "under_member"
+        "location": "under_member",
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -5037,7 +5083,8 @@
           "resource_type": "energy",
           "count": 6,
           "operator": ">",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -5142,7 +5189,8 @@
           "any_location": true,
           "self_target": true,
           "source": "deck",
-          "destination": "discard"
+          "destination": "discard",
+          "condition_route": "card_count"
         }
       },
       "watch_mask": 4,
@@ -5178,7 +5226,8 @@
           "card_type": "member_card",
           "type": "location_condition",
           "shuffle": true,
-          "all": true
+          "all": true,
+          "condition_route": "plain"
         },
         "action": "modify_cost",
         "operation": "subtract",
@@ -5350,7 +5399,8 @@
           "count": 1,
           "operator": ">=",
           "target": "self",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         }
       }
     },
@@ -5438,12 +5488,14 @@
           "location": "hand",
           "card_type": "member_card",
           "target": "self",
-          "text": "手札にある"
+          "text": "手札にある",
+          "condition_route": "plain"
         },
         "per_unit": true,
         "per_unit_count": 1,
         "per_unit_type": "card",
-        "per_unit_location": "energy_deck"
+        "per_unit_location": "energy_deck",
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -5594,7 +5646,8 @@
               "count": 1,
               "operator": ">=",
               "source": "preceding_moved",
-              "text": "これにより控え室に置いたカードがライブカードの場合"
+              "text": "これにより控え室に置いたカードがライブカードの場合",
+              "condition_route": "card_count"
             }
           },
           {
@@ -5692,7 +5745,8 @@
               "text": "エールにより公開された自分のカードの中にライブカードが1枚以上あるとき、",
               "location": "revealed_cards",
               "card_type": "live_card",
-              "target": "self"
+              "target": "self",
+              "condition_route": "card_count"
             },
             {
               "type": "comparison_condition",
@@ -5701,7 +5755,8 @@
               "count": 7,
               "operator": "<=",
               "text": "自分の手札が7枚以下の場合",
-              "card_type": "live_card"
+              "card_type": "live_card",
+              "condition_route": "generic"
             }
           ],
           "text": "エールにより公開された自分のカードの中にライブカードが1枚以上あるとき、自分の手札が7枚以下の場合",
@@ -5842,7 +5897,8 @@
               "group_names": [
                 "Aqours"
               ],
-              "card_type": "member_card"
+              "card_type": "member_card",
+              "condition_route": "plain"
             }
           ],
           "text": "自分のステージのエリアすべてに『Aqours』のメンバーが登場しており、かつ名前が異なる場合",
@@ -5882,7 +5938,8 @@
             "text": "エールにより公開された自分のカードの中にライブカードが1枚以上ある場合",
             "location": "revealed_cards",
             "card_type": "live_card",
-            "target": "self"
+            "target": "self",
+            "condition_route": "card_count"
           },
           "alternative_condition": {
             "type": "card_count_condition",
@@ -5891,7 +5948,8 @@
             "text": "ライブカードが3枚以上ある場合",
             "card_type": "live_card",
             "location": "revealed_cards",
-            "target": "self"
+            "target": "self",
+            "condition_route": "card_count"
           },
           "primary_effect": {
             "text": "ライブの合計スコアを+1する。",
@@ -6016,7 +6074,8 @@
         "per_unit": true,
         "per_unit_count": 1,
         "per_unit_type": "discard",
-        "duration": "live_end"
+        "duration": "live_end",
+        "per_unit_mode": "discard_batch_tracked"
       }
     },
     {
@@ -6200,7 +6259,8 @@
           "position": "left_side",
           "position_compare": "right_side",
           "require_position_cards": true,
-          "activation_position": "center"
+          "activation_position": "center",
+          "condition_route": "plain"
         },
         "source": "stage",
         "state_change": "wait",
@@ -6337,7 +6397,8 @@
           "any_location": true,
           "card_type": "live_card",
           "source": "live_card_zone",
-          "destination": "discard"
+          "destination": "discard",
+          "condition_route": "card_count"
         },
         "source": "those_cards",
         "destination": "deck_top_or_bottom",
@@ -6400,7 +6461,8 @@
               "comparison_type": "cost",
               "location": "live_card_zone",
               "target": "self",
-              "card_type": "live_card"
+              "card_type": "live_card",
+              "condition_route": "generic"
             }
           ],
           "text": "自分のライブカード置き場にあるカードが『Aqours』のみで、かつそれらの必要ハートに含まれる{{heart_02.png|heart02}}と{{heart_04.png|heart04}}と{{heart_05.png|heart05}}の合計が12以上の場合",
@@ -6488,7 +6550,8 @@
           "operator": ">=",
           "text": "自分のライブカード置き場にカードが2枚以上ある場合",
           "location": "live_card_zone",
-          "target": "self"
+          "target": "self",
+          "condition_route": "card_count"
         },
         "conditional": true,
         "heart_colors": [
@@ -6520,7 +6583,8 @@
           "card_type": "live_card",
           "operator": ">",
           "comparison_target": "self",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -6561,7 +6625,8 @@
           "activation_position": "center",
           "group_names": [
             "Aqours"
-          ]
+          ],
+          "condition_route": "plain"
         },
         "action": "modify_score",
         "value": 1,
@@ -6830,7 +6895,8 @@
           "count": 1,
           "operator": ">=",
           "target": "self",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "followup_action": {
           "text": "そのカードを自分のステージのメンバーのいないエリアに登場させてもよい",
@@ -6885,7 +6951,8 @@
             "per_unit_count": 1,
             "per_unit_type": "card",
             "per_unit_source": "previous_moved_cards",
-            "duration": "live_end"
+            "duration": "live_end",
+            "per_unit_mode": "discard_batch_this"
           }
         ]
       }
@@ -6964,7 +7031,8 @@
             50
           ],
           "type": "comparison_condition",
-          "operator": "="
+          "operator": "=",
+          "condition_route": "generic"
         },
         "action": "gain_ability",
         "ability_gain_trigger": "常時",
@@ -7002,7 +7070,8 @@
           "operator": ">=",
           "text": "自分のエネルギーが11枚以上ある場合",
           "target": "self",
-          "location": "energy_zone"
+          "location": "energy_zone",
+          "condition_route": "card_count"
         },
         "source": "discard",
         "destination": "hand",
@@ -7217,7 +7286,8 @@
         "per_unit_count": 2,
         "per_unit_type": "card",
         "target": "self",
-        "duration": "live_end"
+        "duration": "live_end",
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -7271,7 +7341,8 @@
           "card_type": "member_card",
           "exclude_self": true,
           "location": "stage",
-          "target": "self"
+          "target": "self",
+          "condition_route": "card_count"
         },
         "action": "modify_yell_count",
         "operation": "subtract",
@@ -7387,7 +7458,8 @@
               "operator": ">=",
               "text": "自分のエネルギーが7枚以上ある場合",
               "target": "self",
-              "location": "energy_zone"
+              "location": "energy_zone",
+              "condition_route": "card_count"
             }
           ],
           "text": "『Liella!』のメンバーからバトンタッチして登場しており、かつ自分のエネルギーが7枚以上ある場合",
@@ -7430,7 +7502,8 @@
           "operator": ">=",
           "text": "自分のエネルギーが10枚以上あるかぎり",
           "target": "self",
-          "location": "energy_zone"
+          "location": "energy_zone",
+          "condition_route": "card_count"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -7742,7 +7815,8 @@
           "card_type": "member_card",
           "card_property": "has_blade_heart",
           "source": "preceding_moved",
-          "activation_position": "left_side"
+          "activation_position": "left_side",
+          "condition_route": "card_count"
         },
         "followup_action": {
           "text": "このメンバーをアクティブにする。2枚ある場合、さらにライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -7769,7 +7843,8 @@
                 "card_type": "member_card",
                 "negation": true,
                 "card_property": "has_blade_heart",
-                "activation_position": "left_side"
+                "activation_position": "left_side",
+                "condition_route": "card_count"
               },
               "duration": "live_end",
               "action": "gain_resource",
@@ -7948,7 +8023,8 @@
           "Liella!"
         ],
         "per_unit_source": "previous_moved_cards",
-        "duration": "live_end"
+        "duration": "live_end",
+        "per_unit_mode": "discard_batch_this"
       }
     },
     {
@@ -8004,7 +8080,8 @@
               "text": "自分のカードが1枚以上いずれかの領域から控え室に置かれる",
               "target": "self",
               "source": "preceding_moved",
-              "destination": "discard"
+              "destination": "discard",
+              "condition_route": "card_count"
             }
           ]
         }
@@ -8037,7 +8114,8 @@
           "operator": "=",
           "text": "自分のエネルギーがちょうど8枚あるかぎり",
           "target": "self",
-          "location": "energy_zone"
+          "location": "energy_zone",
+          "condition_route": "card_count"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -8070,7 +8148,8 @@
         "per_unit_count": 1,
         "per_unit_type": "under_member",
         "card_type": "member_card",
-        "location": "under_member"
+        "location": "under_member",
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -8096,7 +8175,8 @@
           "text": "このメンバーの下にメンバーカードが3枚以上置かれているかぎり",
           "card_type": "member_card",
           "location": "under_member",
-          "target": "self"
+          "target": "self",
+          "condition_route": "card_count"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -8195,7 +8275,8 @@
               "any_location": true,
               "resource_type": "energy",
               "source": "energy_zone",
-              "destination": "energy_deck"
+              "destination": "energy_deck",
+              "condition_route": "card_count"
             }
           ],
           "text": "このメンバーが登場するか、自分のエネルギーがエネルギー置き場からエネルギーデッキに置かれたとき",
@@ -8343,7 +8424,8 @@
           "source": "energy_zone",
           "destination": "energy_deck",
           "position": "center",
-          "activation_position": "center"
+          "activation_position": "center",
+          "condition_route": "card_count"
         },
         "action": "modify_score",
         "value": 1,
@@ -8443,7 +8525,8 @@
           "resource_type": "energy",
           "operator": ">",
           "comparison_target": "opponent",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "state_change": "active",
         "count": 6,
@@ -8641,7 +8724,8 @@
                 "per_unit_type": "member",
                 "location": "stage",
                 "target": "self",
-                "count_target": "both"
+                "count_target": "both",
+                "per_unit_mode": "tally"
               },
               {
                 "text": "それらの中にあるライブカード1枚につき、このカードのスコアを+1する",
@@ -8654,7 +8738,8 @@
                 "per_unit_type": "card",
                 "location": "revealed_cards",
                 "target": "both",
-                "card_type": "live_card"
+                "card_type": "live_card",
+                "per_unit_mode": "tally"
               }
             ],
             "text": "自分のデッキの上から、自分と相手のステージにいるメンバー1人につき、1枚公開する。それらの中にあるライブカード1枚につき、このカードのスコアを+1する。その後、これにより公開したカードを控え室に置く"
@@ -8727,7 +8812,8 @@
           "card_type": "member_card",
           "operator": ">",
           "comparison_target": "opponent",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "action": "modify_score",
         "value": 1,
@@ -8774,7 +8860,8 @@
           "operator": ">=",
           "comparison_type": "score",
           "aggregate": "total",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         }
       }
     },
@@ -8903,7 +8990,8 @@
           "operator": ">=",
           "comparison_type": "score",
           "aggregate": "total",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "source": "energy_deck",
         "destination": "energy_zone",
@@ -8935,7 +9023,8 @@
           "operator": ">=",
           "text": "自分のライブカード置き場にカードが2枚以上ある場合",
           "location": "live_card_zone",
-          "target": "self"
+          "target": "self",
+          "condition_route": "card_count"
         },
         "action": "draw_card",
         "count": 1,
@@ -9023,7 +9112,8 @@
           "operator": ">=",
           "comparison_type": "score",
           "aggregate": "total",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -9397,7 +9487,8 @@
         "target": "self",
         "group_names": [
           "スリーズブーケ"
-        ]
+        ],
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -9464,7 +9555,8 @@
           "count": 10,
           "operator": ">=",
           "target": "self",
-          "text": "これによりこのカードのコストが10以上になった場合"
+          "text": "これによりこのカードのコストが10以上になった場合",
+          "condition_route": "generic"
         },
         "followup_action": {
           "text": "{{heart_05.png|heart05}}を得る",
@@ -9615,7 +9707,8 @@
               "location": "stage",
               "card_type": "member_card",
               "exclude_self": true,
-              "type": "location_condition"
+              "type": "location_condition",
+              "condition_route": "plain"
             },
             {
               "text": "これにより公開した手札の中にライブカードがない場合",
@@ -9623,7 +9716,8 @@
               "card_type": "live_card",
               "negation": true,
               "type": "location_condition",
-              "target": "self"
+              "target": "self",
+              "condition_route": "plain"
             }
           ],
           "text": "自分のステージにほかのメンバーがおり、かつこれにより公開した手札の中にライブカードがない場合",
@@ -9746,7 +9840,8 @@
           "exclude_self": true,
           "scope": "both",
           "all": true,
-          "target": "self"
+          "target": "self",
+          "condition_route": "plain"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -9896,7 +9991,8 @@
           "location": "stage",
           "card_type": "member_card",
           "exclude_self": true,
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "state_change": "wait",
         "card_type": "member_card",
@@ -10025,7 +10121,8 @@
               "count": 1,
               "operator": ">=",
               "negation": true,
-              "type": "comparison_condition"
+              "type": "comparison_condition",
+              "condition_route": "generic"
             },
             "action": "modify_score",
             "value": 1,
@@ -10041,7 +10138,8 @@
               "resource_type": "surplus_heart",
               "count": 2,
               "operator": ">=",
-              "type": "comparison_condition"
+              "type": "comparison_condition",
+              "condition_route": "generic"
             },
             "action": "modify_score",
             "value": 1,
@@ -10088,7 +10186,8 @@
               "distinct": "card_name",
               "card_type": "live_card",
               "location": "discard",
-              "target": "self"
+              "target": "self",
+              "condition_route": "card_count"
             },
             "distinct": "card_name"
           },
@@ -10108,7 +10207,8 @@
               "card_type": "live_card",
               "location": "discard",
               "target": "self",
-              "group_reference": "different_group_names"
+              "group_reference": "different_group_names",
+              "condition_route": "card_count"
             },
             "group_reference": "different_group_names"
           }
@@ -10264,7 +10364,8 @@
           "target": "either",
           "text": "自分か相手のステージにコスト13以上のメンバーがいる場合",
           "cost_limit": 13,
-          "cost_limit_operator": ">="
+          "cost_limit_operator": ">=",
+          "condition_route": "plain"
         },
         "action": "gain_resource",
         "resource": "blade",
@@ -10359,7 +10460,8 @@
           "cost_limit": 9,
           "cost_limit_operator": ">=",
           "position": "center",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "action": "choice",
         "options": [
@@ -10616,7 +10718,8 @@
           "operator": ">=",
           "text": "相手の余剰ハートが2つ以上あるかぎり",
           "resource_type": "surplus_heart",
-          "target": "opponent"
+          "target": "opponent",
+          "condition_route": "generic"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -10748,7 +10851,8 @@
               "type": "comparison_condition",
               "cost_total": 20,
               "location": "stage",
-              "target": "self"
+              "target": "self",
+              "condition_route": "generic"
             }
           ],
           "text": "自分のステージに『Aqours』のメンバーと『Saint Snow』のメンバーがいて、かつそれらのメンバーのコストが合計20以上の場合",
@@ -10797,7 +10901,8 @@
           "resource_type": "energy",
           "operator": ">",
           "comparison_target": "self",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "action": "gain_resource",
         "resource": "blade",
@@ -10895,7 +11000,8 @@
           "temporal": "this_turn",
           "temporal_scope": "this_turn",
           "scope": "both",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "card_type": "live_card",
         "target": "both",
@@ -10927,7 +11033,8 @@
           "operator": ">=",
           "text": "自分のエネルギーが7枚以上ある場合",
           "target": "self",
-          "location": "energy_zone"
+          "location": "energy_zone",
+          "condition_route": "card_count"
         },
         "action": "draw_card",
         "count": 1,
@@ -10971,7 +11078,8 @@
           "card_type": "live_card",
           "type": "card_count_condition",
           "target": "self",
-          "source": "preceding_moved"
+          "source": "preceding_moved",
+          "condition_route": "card_count"
         },
         "followup_action": {
           "text": "さらにカードを1枚引く",
@@ -11078,7 +11186,8 @@
           "unit": "member",
           "group_names": [
             "Liella!"
-          ]
+          ],
+          "condition_route": "multi_location"
         },
         "action": "modify_required_hearts",
         "heart_colors": [
@@ -11138,7 +11247,8 @@
           "location": "hand",
           "operator": ">",
           "comparison_target": "opponent",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "action": "modify_score",
         "value": 1,
@@ -11172,7 +11282,8 @@
           "operator": ">",
           "comparison_type": "cost",
           "position": "center",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "action": "modify_score",
         "value": 1,
@@ -11210,7 +11321,8 @@
           "card_type": "member_card",
           "operator": ">=",
           "position": "left_side",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "duration": "live_end",
         "card_type": "member_card",
@@ -11406,7 +11518,8 @@
               "text": "これにより控え室に置いたカードがライブカードの場合",
               "card_type": "live_card",
               "type": "card_count_condition",
-              "source": "preceding_moved"
+              "source": "preceding_moved",
+              "condition_route": "card_count"
             },
             "followup_action": {
               "text": "このメンバーをウェイトにする",
@@ -11628,7 +11741,8 @@
         "timing_condition": "appeared_or_moved_this_turn",
         "location": "stage",
         "target": "self",
-        "value": 1
+        "value": 1,
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -11757,7 +11871,8 @@
           "card_type": "member_card",
           "self_target": true,
           "source": "stage",
-          "destination": "discard"
+          "destination": "discard",
+          "condition_route": "card_count"
         },
         "state_change": "active",
         "count": 1,
@@ -11862,7 +11977,8 @@
           "aggregate": "total",
           "position": "center",
           "type": "comparison_condition",
-          "activation_position": "center"
+          "activation_position": "center",
+          "condition_route": "generic"
         },
         "action": "gain_ability",
         "ability_gain_trigger": "常時",
@@ -11897,7 +12013,8 @@
           "operator": "=",
           "text": "自分のエネルギーがちょうど7枚あるかぎり",
           "target": "self",
-          "location": "energy_zone"
+          "location": "energy_zone",
+          "condition_route": "card_count"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -11931,7 +12048,8 @@
           "aggregate": "total",
           "scope": "both",
           "type": "comparison_condition",
-          "all": true
+          "all": true,
+          "condition_route": "generic"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -11966,7 +12084,8 @@
         "per_unit_type": "member",
         "state": "wait",
         "location": "stage",
-        "target": "opponent"
+        "target": "opponent",
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -12055,7 +12174,8 @@
         "per_unit_type": "card",
         "location": "success_live_zone",
         "target": "self",
-        "duration": "live_end"
+        "duration": "live_end",
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -12132,7 +12252,8 @@
           "location": "live_card_zone",
           "group_names": [
             "μ's"
-          ]
+          ],
+          "condition_route": "card_count"
         },
         "action": "modify_score",
         "value": 1,
@@ -12162,7 +12283,8 @@
           "count": 10,
           "operator": ">=",
           "aggregate": "total",
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "card_count"
         },
         "action": "modify_required_hearts",
         "heart_colors": [
@@ -12192,7 +12314,8 @@
           "target": "self",
           "location": "success_live_card_zone",
           "card_type": "live_card",
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "action": "sequential",
         "actions": [
@@ -12253,7 +12376,8 @@
           "operator": ">=",
           "text": "自分の成功ライブカード置き場にカードが2枚以上ある場合",
           "location": "success_live_card_zone",
-          "target": "self"
+          "target": "self",
+          "condition_route": "card_count"
         },
         "action": "modify_score",
         "value": 1,
@@ -12317,7 +12441,8 @@
           "operator": "<",
           "comparison_type": "cost",
           "aggregate": "total",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "action": "draw_card",
         "count": 1,
@@ -12348,7 +12473,8 @@
           "operator": ">=",
           "comparison_type": "score",
           "aggregate": "total",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "state_change": "active",
         "count": 2,
@@ -12380,7 +12506,8 @@
           "operator": ">=",
           "comparison_type": "score",
           "aggregate": "total",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "look_action": {
           "text": "自分のデッキの上からカードを5枚見る。",
@@ -12431,7 +12558,8 @@
               "operator": ">=",
               "text": "自分の成功ライブカード置き場にカードが1枚以上あり、",
               "location": "success_live_card_zone",
-              "target": "self"
+              "target": "self",
+              "condition_route": "card_count"
             },
             {
               "text": "スコアの合計が1以下の場合",
@@ -12442,7 +12570,8 @@
               "cost_limit_operator": "<=",
               "type": "comparison_condition",
               "count": 1,
-              "target": "self"
+              "target": "self",
+              "condition_route": "generic"
             }
           ],
           "text": "自分の成功ライブカード置き場にカードが1枚以上あり、かつスコアの合計が1以下の場合",
@@ -12490,7 +12619,8 @@
           "operator": ">=",
           "comparison_type": "score",
           "aggregate": "total",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -12550,7 +12680,8 @@
           "operator": ">=",
           "comparison_type": "score",
           "aggregate": "total",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "action": "draw_card",
         "count": 1,
@@ -12582,7 +12713,8 @@
               "location": "success_live_card_zone",
               "card_type": "live_card",
               "self_target": true,
-              "type": "location_condition"
+              "type": "location_condition",
+              "condition_route": "plain"
             },
             {
               "text": "自分のステージに『μ's』のメンバーがいるかぎり",
@@ -12669,7 +12801,8 @@
           "card_type": "live_card",
           "check_self": true,
           "self_target": true,
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -12711,7 +12844,8 @@
               "operator": ">=",
               "comparison_type": "score",
               "aggregate": "total",
-              "type": "comparison_condition"
+              "type": "comparison_condition",
+              "condition_route": "generic"
             },
             "action": "modify_required_hearts",
             "heart_colors": [
@@ -12730,7 +12864,8 @@
               "comparison_type": "score",
               "aggregate": "total",
               "type": "comparison_condition",
-              "location": "success_live_card_zone"
+              "location": "success_live_card_zone",
+              "condition_route": "generic"
             },
             "action": "modify_score",
             "value": 1,
@@ -12765,7 +12900,8 @@
             "heart01"
           ],
           "operator": ">=",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "action": "draw_card",
         "count": 1,
@@ -12843,7 +12979,8 @@
         },
         "max_repeats": 3,
         "value": 1,
-        "position": "center"
+        "position": "center",
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -12872,7 +13009,8 @@
               "unit": "member",
               "card_type": "member_card",
               "location": "stage",
-              "target": "self"
+              "target": "self",
+              "condition_route": "card_count"
             },
             "action": "sequential",
             "actions": [
@@ -12905,7 +13043,8 @@
               "text": "2人以上いる場合",
               "unit": "member",
               "card_type": "member_card",
-              "location": "stage"
+              "location": "stage",
+              "condition_route": "card_count"
             },
             "duration": "live_end",
             "count": 1,
@@ -12935,7 +13074,8 @@
                   "unit": "member",
                   "card_type": "member_card",
                   "location": "stage",
-                  "target": "self"
+                  "target": "self",
+                  "condition_route": "card_count"
                 },
                 {
                   "type": "location_condition",
@@ -12943,7 +13083,8 @@
                   "distinct": "card_name",
                   "text": "それぞれ名前が異なる場合",
                   "location": "stage",
-                  "card_type": "member_card"
+                  "card_type": "member_card",
+                  "condition_route": "plain"
                 }
               ],
               "text": "3人以上おり、かつそれぞれ名前が異なる場合",
@@ -12988,7 +13129,8 @@
             "per_unit_count": 1,
             "per_unit_type": "card",
             "location": "success_live_zone",
-            "target": "self"
+            "target": "self",
+            "per_unit_mode": "tally"
           },
           {
             "text": "必要ハートを{{heart_01.png|heart01}}{{heart_03.png|heart03}}{{heart_06.png|heart06}}{{heart_00.png|heart0}}増やす",
@@ -13006,7 +13148,8 @@
             "per_unit_type": "card",
             "location": "success_live_zone",
             "target": "self",
-            "value": 1
+            "value": 1,
+            "per_unit_mode": "tally"
           }
         ],
         "heart_colors": [
@@ -13046,7 +13189,8 @@
         ],
         "location": "stage",
         "target": "self",
-        "value": 1
+        "value": 1,
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -13077,7 +13221,8 @@
         ],
         "location": "stage",
         "target": "self",
-        "exclude_self": true
+        "exclude_self": true,
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -13114,7 +13259,8 @@
           "target": "opponent",
           "location": "stage",
           "card_type": "member_card",
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "followup_action": {
           "text": "自分の控え室からライブカードを1枚手札に加える",
@@ -13230,7 +13376,8 @@
           "type": "state_condition",
           "state": "wait",
           "card_type": "member_card",
-          "self_target": true
+          "self_target": true,
+          "condition_route": "stage_state"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -13456,7 +13603,8 @@
           "type": "location_condition",
           "activation_position": "center",
           "original_value": true,
-          "operator": "="
+          "operator": "=",
+          "condition_route": "card_count"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -13490,7 +13638,8 @@
           "operator": ">=",
           "comparison_type": "score",
           "aggregate": "total",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -13574,7 +13723,8 @@
           "card_type": "member_card",
           "self_target": true,
           "source": "stage",
-          "destination": "discard"
+          "destination": "discard",
+          "condition_route": "card_count"
         }
       },
       "watch_mask": 4,
@@ -13669,7 +13819,8 @@
           "count": 1,
           "operator": ">=",
           "target": "self",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         }
       }
     },
@@ -13707,7 +13858,8 @@
               ],
               "card_type": "live_card",
               "type": "card_count_condition",
-              "source": "preceding_moved"
+              "source": "preceding_moved",
+              "condition_route": "card_count"
             },
             "action": "gain_resource",
             "resource": "blade",
@@ -13777,7 +13929,8 @@
           "operator": "<=",
           "text": "このカードが成功ライブカード置き場に置かれたとき、自分の成功ライブカード置き場にあるカードが1枚以下の場合",
           "location": "success_live_card_zone",
-          "target": "self"
+          "target": "self",
+          "condition_route": "card_count"
         },
         "look_action": {
           "text": "自分のデッキの上からカードを4枚見る。",
@@ -13853,7 +14006,8 @@
           "heart_colors": [
             "b_heart08"
           ],
-          "heart_source": "blade"
+          "heart_source": "blade",
+          "condition_route": "card_count"
         },
         "action": "modify_score",
         "value": 2,
@@ -13901,7 +14055,8 @@
             "target": "opponent",
             "duration": "live_end",
             "exclude_by_name_source": "selected",
-            "target_from_selection": true
+            "target_from_selection": true,
+            "per_unit_mode": "tally"
           }
         ],
         "distinct": "card_name",
@@ -14061,7 +14216,8 @@
         "per_unit_type": "member",
         "state": "wait",
         "location": "stage",
-        "target": "opponent"
+        "target": "opponent",
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -14095,7 +14251,8 @@
         "group_names": [
           "Printemps"
         ],
-        "location": "stage"
+        "location": "stage",
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -14142,7 +14299,8 @@
           ],
           "position": "center",
           "activation_position": "center",
-          "card_property": "has_score_icon"
+          "card_property": "has_score_icon",
+          "condition_route": "card_count"
         },
         "alternative_condition": {
           "type": "card_count_condition",
@@ -14155,7 +14313,8 @@
           ],
           "target": "self",
           "position": "center",
-          "card_property": "has_score_icon"
+          "card_property": "has_score_icon",
+          "condition_route": "card_count"
         },
         "primary_effect": {
           "text": "「",
@@ -14209,7 +14368,8 @@
           "target": "self",
           "location": "success_live_card_zone",
           "card_type": "live_card",
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "action": "draw_card",
         "count": 1,
@@ -14256,7 +14416,8 @@
               "location": "stage",
               "card_type": "member_card",
               "count": 1,
-              "operator": ">="
+              "operator": ">=",
+              "condition_route": "stage_state"
             },
             "action": "draw_card",
             "count": 1,
@@ -14330,7 +14491,8 @@
             "group_names": [
               "lily white",
               "μ's"
-            ]
+            ],
+            "per_unit_mode": "tally"
           }
         ],
         "exclude_self": true,
@@ -14371,7 +14533,8 @@
         "per_unit_count": 1,
         "per_unit_type": "member",
         "per_unit_source": "this_cost_waited",
-        "state": "wait"
+        "state": "wait",
+        "per_unit_mode": "this_cost_waited"
       }
     },
     {
@@ -14476,7 +14639,8 @@
           "unit": "member",
           "group_names": [
             "BiBi"
-          ]
+          ],
+          "condition_route": "card_count"
         },
         "source": "stage",
         "cost_limit": 4,
@@ -14549,7 +14713,8 @@
           "text": "これにより公開されたカードがライブカードの場合",
           "location": "revealed_cards",
           "card_type": "live_card",
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "followup_action": {
           "text": "ライブ終了時まで、このメンバーは",
@@ -14643,7 +14808,8 @@
           "type": "location_condition",
           "location": "stage",
           "position": "center",
-          "text": "この能力はセンターエリアにいる場合のみ発動する。"
+          "text": "この能力はセンターエリアにいる場合のみ発動する。",
+          "condition_route": "plain"
         },
         "activation_position": "center"
       }
@@ -14677,7 +14843,8 @@
           "operator": "<=",
           "comparison_type": "cost",
           "cost_limit": 4,
-          "cost_limit_operator": "<="
+          "cost_limit_operator": "<=",
+          "condition_route": "state_change"
         },
         "action": "draw_card",
         "count": 1,
@@ -14860,7 +15027,8 @@
           "count": 3,
           "operator": ">=",
           "unit": "member",
-          "card_type": "member_card"
+          "card_type": "member_card",
+          "condition_route": "state_change"
         },
         "followup_action": {
           "text": "このカードのスコアを+1する",
@@ -14899,7 +15067,8 @@
               "card_type": "live_card",
               "count": 0,
               "type": "location_condition",
-              "operator": "="
+              "operator": "=",
+              "condition_route": "card_count"
             },
             {
               "text": "自分のステージにいるメンバーが『lily white』のみの場合",
@@ -14949,7 +15118,8 @@
           "location": "stage",
           "card_type": "member_card",
           "count": 1,
-          "operator": ">="
+          "operator": ">=",
+          "condition_route": "stage_state"
         },
         "action": "modify_required_hearts",
         "heart_colors": [
@@ -14986,7 +15156,8 @@
           "unit": "member",
           "group_names": [
             "BiBi"
-          ]
+          ],
+          "condition_route": "card_count"
         },
         "source": "discard",
         "destination": "hand",
@@ -15069,7 +15240,8 @@
               "aggregate": "total",
               "type": "comparison_condition",
               "cost_total": 15,
-              "operator": "="
+              "operator": "=",
+              "condition_route": "generic"
             },
             "action": "gain_ability",
             "ability_gain_trigger": "常時",
@@ -15136,7 +15308,8 @@
                 "μ's"
               ],
               "card_property": "has_score_icon",
-              "target": "self"
+              "target": "self",
+              "condition_route": "plain"
             },
             "action": "gain_ability",
             "ability_gain_trigger": "常時",
@@ -15161,7 +15334,8 @@
               "type": "location_condition",
               "location": "success_live_card_zone",
               "card_type": "live_card",
-              "card_property": "has_all_blade"
+              "card_property": "has_all_blade",
+              "condition_route": "plain"
             },
             "action": "gain_resource",
             "resource": "heart",
@@ -15176,7 +15350,8 @@
               "type": "location_condition",
               "location": "success_live_card_zone",
               "card_type": "live_card",
-              "card_property": "has_draw_icon"
+              "card_property": "has_draw_icon",
+              "condition_route": "plain"
             },
             "source": "discard",
             "destination": "hand",
@@ -15286,7 +15461,8 @@
         ],
         "location": "success_live_zone",
         "target": "self",
-        "card_property": "has_score_icon"
+        "card_property": "has_score_icon",
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -15318,10 +15494,12 @@
           "target": "self",
           "text": "自分がエールしたとき",
           "yell_trigger": true,
-          "card_property": "has_score_icon"
+          "card_property": "has_score_icon",
+          "condition_route": "plain"
         },
         "target": "self",
-        "card_property": "has_score_icon"
+        "card_property": "has_score_icon",
+        "per_unit_mode": "tally"
       },
       "watch_mask": 16,
       "watch_event": "yell_revealed"
@@ -15349,7 +15527,8 @@
             "μ's"
           ],
           "card_property": "has_score_icon",
-          "target": "self"
+          "target": "self",
+          "condition_route": "plain"
         },
         "source": "stage",
         "card_type": "member_card",
@@ -15515,7 +15694,8 @@
               "μ's"
             ],
             "location": "success_live_zone",
-            "target": "self"
+            "target": "self",
+            "per_unit_mode": "tally"
           }
         ],
         "group_names": [
@@ -15643,7 +15823,8 @@
         "location": "stage",
         "target": "self",
         "duration": "live_end",
-        "activated_this_turn": true
+        "activated_this_turn": true,
+        "per_unit_mode": "activated_this_turn"
       }
     },
     {
@@ -15670,7 +15851,8 @@
         "group_names": [
           "BiBi"
         ],
-        "location": "under_member"
+        "location": "under_member",
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -15698,7 +15880,8 @@
               "text": "このメンバーの下に置かれているカードが2枚以下の場合",
               "card_type": "member_card",
               "location": "under_member",
-              "target": "self"
+              "target": "self",
+              "condition_route": "card_count"
             },
             {
               "type": "state_change_condition",
@@ -15711,7 +15894,8 @@
               },
               "target": "opponent",
               "location": "stage",
-              "card_type": "member_card"
+              "card_type": "member_card",
+              "condition_route": "state_change"
             }
           ],
           "text": "このメンバーの下に置かれているカードが2枚以下の場合、かつ、相手のステージにいるメンバーが自分のカードの効果によってウェイト状態になる"
@@ -15756,7 +15940,8 @@
             "Printemps"
           ],
           "count": 2,
-          "operator": ">="
+          "operator": ">=",
+          "condition_route": "card_count"
         },
         "action": "modify_cost",
         "operation": "subtract",
@@ -15869,7 +16054,8 @@
               "type": "card_count_condition",
               "count": 4,
               "operator": "=",
-              "location": "revealed_cards"
+              "location": "revealed_cards",
+              "condition_route": "card_count"
             }
           },
           {
@@ -15931,7 +16117,8 @@
               "source": "preceding_moved",
               "count": 1,
               "operator": ">=",
-              "text": "そうしたとき"
+              "text": "そうしたとき",
+              "condition_route": "card_count"
             },
             "revealed_from_hand": true
           }
@@ -15966,7 +16153,8 @@
           },
           "target": "opponent",
           "location": "stage",
-          "card_type": "member_card"
+          "card_type": "member_card",
+          "condition_route": "state_change"
         },
         "action": "choice",
         "options": [
@@ -16018,7 +16206,8 @@
           "comparison_type": "equality",
           "type": "comparison_condition",
           "count": 1,
-          "target": "self"
+          "target": "self",
+          "condition_route": "generic"
         },
         "options": [
           {
@@ -16069,7 +16258,8 @@
           "lily white"
         ],
         "location": "success_live_zone",
-        "position": "center"
+        "position": "center",
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -16142,7 +16332,8 @@
             "per_unit": true,
             "per_unit_count": 1,
             "per_unit_type": "discard",
-            "per_unit_source": "previous_moved_cards"
+            "per_unit_source": "previous_moved_cards",
+            "per_unit_mode": "tally"
           }
         ],
         "group_names": [
@@ -16185,7 +16376,8 @@
             "destination": "hand",
             "per_unit": true,
             "per_unit_count": 1,
-            "per_unit_type": "member"
+            "per_unit_type": "member",
+            "per_unit_mode": "draw_member"
           }
         ],
         "conditional": true
@@ -16261,7 +16453,8 @@
         "per_unit_type": "card",
         "location": "success_live_zone",
         "target": "self",
-        "value": 2
+        "value": 2,
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -16300,7 +16493,8 @@
               "source": "preceding_moved",
               "count": 3,
               "operator": "=",
-              "type": "card_count_condition"
+              "type": "card_count_condition",
+              "condition_route": "card_count"
             },
             "action": "gain_resource",
             "resource": "heart",
@@ -16383,7 +16577,8 @@
               "source": "preceding_moved",
               "count": 3,
               "operator": "=",
-              "type": "card_count_condition"
+              "type": "card_count_condition",
+              "condition_route": "card_count"
             },
             "action": "gain_resource",
             "resource": "heart",
@@ -16453,7 +16648,8 @@
               "location": "discard",
               "count": 8,
               "operator": "<",
-              "type": "comparison_condition"
+              "type": "comparison_condition",
+              "condition_route": "generic"
             },
             "source": "deck_top",
             "destination": "discard",
@@ -16548,7 +16744,8 @@
           "operator": ">=",
           "type": "location_condition",
           "aggregate": "total",
-          "target": "self"
+          "target": "self",
+          "condition_route": "card_count"
         },
         "action": "gain_resource",
         "resource": "blade",
@@ -16636,7 +16833,8 @@
               "source": "preceding_moved",
               "count": 3,
               "operator": "=",
-              "type": "card_count_condition"
+              "type": "card_count_condition",
+              "condition_route": "card_count"
             },
             "action": "draw_card",
             "count": 1,
@@ -16812,7 +17010,8 @@
         ],
         "location": "stage",
         "target": "self",
-        "exclude_self": true
+        "exclude_self": true,
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -16984,7 +17183,8 @@
           "target": "self",
           "group_names": [
             "スリーズブーケ"
-          ]
+          ],
+          "condition_route": "card_count"
         },
         "action": "modify_score",
         "value": 1,
@@ -17149,7 +17349,8 @@
             "蓮ノ空"
           ],
           "cost_limit": 10,
-          "cost_limit_operator": ">="
+          "cost_limit_operator": ">=",
+          "condition_route": "card_count"
         },
         "action": "modify_score",
         "value": 1,
@@ -17178,7 +17379,8 @@
           "card_type": "member_card",
           "negation": true,
           "exclude_self": true,
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -17332,7 +17534,8 @@
           "characters": [
             "百生吟子"
           ],
-          "source": "preceding_moved"
+          "source": "preceding_moved",
+          "condition_route": "card_count"
         },
         "followup_action": {
           "text": "さらに{{icon_blade.png|ブレード}}を得る",
@@ -17448,7 +17651,8 @@
           "location": "live_card_zone",
           "cost_limit": 2,
           "cost_limit_operator": "<=",
-          "target": "self"
+          "target": "self",
+          "condition_route": "card_count"
         },
         "state_change": "active",
         "card_type": "member_card",
@@ -17493,7 +17697,8 @@
               "source": "preceding_moved",
               "type": "card_count_condition",
               "count": 3,
-              "operator": "="
+              "operator": "=",
+              "condition_route": "card_count"
             },
             "state_change": "active",
             "count": 2,
@@ -17528,7 +17733,8 @@
             "discard",
             "deck"
           ],
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "action": "gain_resource",
         "resource": "blade",
@@ -17560,7 +17766,8 @@
         "count": 1,
         "per_unit": true,
         "per_unit_count": 5,
-        "per_unit_type": "cost"
+        "per_unit_type": "cost",
+        "per_unit_mode": "host_cost"
       }
     },
     {
@@ -17608,7 +17815,8 @@
               "cost_limit_operator": ">=",
               "location": "activating_card",
               "target": "self",
-              "type": "comparison_condition"
+              "type": "comparison_condition",
+              "condition_route": "generic"
             },
             "action": "sequential",
             "actions": [
@@ -17680,7 +17888,8 @@
           "location": "hand",
           "count": 7,
           "operator": "<",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -17861,7 +18070,8 @@
               "operator": ">=",
               "text": "自分のライブカード置き場にカードが2枚以上あり、",
               "location": "live_card_zone",
-              "target": "self"
+              "target": "self",
+              "condition_route": "card_count"
             },
             {
               "text": "『蓮ノ空』のみの場合",
@@ -18213,7 +18423,8 @@
             "card_type": "member_card",
             "location": "under_member",
             "max_repeats": 3,
-            "duration": "live_end"
+            "duration": "live_end",
+            "per_unit_mode": "tally"
           },
           {
             "text": "{{heart_05.png|heart05}}を得る。この能力では下にあるメンバーカードは3枚までしか数えない",
@@ -18230,7 +18441,8 @@
             "duration": "live_end",
             "heart_colors": [
               "heart05"
-            ]
+            ],
+            "per_unit_mode": "tally"
           }
         ],
         "duration": "live_end",
@@ -18331,7 +18543,8 @@
           "text": "自分の手札からカードが1枚以上控え室に置かれる",
           "target": "self",
           "source": "preceding_moved",
-          "destination": "discard"
+          "destination": "discard",
+          "condition_route": "card_count"
         }
       },
       "watch_mask": 4,
@@ -18441,7 +18654,8 @@
                   "location": "revealed_cards",
                   "card_type": "member_card",
                   "type": "location_condition",
-                  "target": "self"
+                  "target": "self",
+                  "condition_route": "plain"
                 },
                 {
                   "text": "コストが選んだ数以上の場合",
@@ -18450,7 +18664,8 @@
                   "type": "comparison_condition",
                   "location": "revealed_cards",
                   "target": "self",
-                  "card_type": "member_card"
+                  "card_type": "member_card",
+                  "condition_route": "generic"
                 }
               ],
               "text": "公開したカードがメンバーカードで、かつコストが選んだ数以上の場合",
@@ -18475,7 +18690,8 @@
               "type": "comparison_condition",
               "location": "revealed_cards",
               "target": "self",
-              "card_type": "member_card"
+              "card_type": "member_card",
+              "condition_route": "generic"
             },
             "action": "gain_resource",
             "resource": "blade",
@@ -18630,7 +18846,8 @@
               "card_type": "member_card",
               "count": 2,
               "operator": "=",
-              "type": "location_condition"
+              "type": "location_condition",
+              "condition_route": "card_count"
             },
             {
               "type": "card_count_condition",
@@ -18640,7 +18857,8 @@
               "unit": "member",
               "card_type": "member_card",
               "location": "stage",
-              "target": "opponent"
+              "target": "opponent",
+              "condition_route": "card_count"
             }
           ],
           "text": "自分のステージにメンバーがちょうど2人おり、かつ相手のステージにメンバーが3人以上いるかぎり",
@@ -18771,7 +18989,8 @@
           "type": "card_blade_condition",
           "count": 8,
           "operator": ">=",
-          "source": "selected_cards"
+          "source": "selected_cards",
+          "condition_route": "card_blade"
         },
         "action": "sequential",
         "actions": [
@@ -18817,7 +19036,8 @@
           "comparison_type": "cost",
           "cost_limit": 10,
           "cost_limit_operator": ">=",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "source": "stage",
         "cost_limit": 4,
@@ -18863,7 +19083,8 @@
           "target": "both",
           "aggregate": "total",
           "scope": "both",
-          "source": "preceding_moved"
+          "source": "preceding_moved",
+          "condition_route": "card_count"
         },
         "followup_action": {
           "text": "自分の控え室からライブカードを1枚手札に加え、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -18945,7 +19166,8 @@
           "comparison_target": "self",
           "operator": ">",
           "comparison_type": "cost",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "action": "draw_card",
         "count": 1,
@@ -19010,7 +19232,8 @@
           "operator": ">",
           "comparison_type": "cost",
           "position": "front",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -19044,7 +19267,8 @@
           "card_type": "member_card",
           "negation": true,
           "exclude_self": true,
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -19111,7 +19335,8 @@
               "target": "self",
               "group_names": [
                 "蓮ノ空"
-              ]
+              ],
+              "condition_route": "card_count"
             },
             {
               "text": "自分の控え室にカード名に「Dream Believers」を含むライブカードがある場合",
@@ -19121,7 +19346,8 @@
               "target": "self",
               "location": "discard",
               "card_type": "live_card",
-              "type": "location_condition"
+              "type": "location_condition",
+              "condition_route": "plain"
             }
           ],
           "text": "自分のステージに『蓮ノ空』のメンバーが3人以上いて、かつ自分の控え室にカード名に「Dream Believers」を含むライブカードがある場合",
@@ -19162,7 +19388,8 @@
           "card_type": "member_card",
           "count": 2,
           "operator": "=",
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "card_count"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -19218,7 +19445,8 @@
           "target": "self",
           "comparison_target": "self",
           "group_reference": "same_group_name",
-          "yell_trigger": true
+          "yell_trigger": true,
+          "condition_route": "card_count"
         },
         "action": "gain_resource",
         "resource": "heart",
@@ -19256,7 +19484,8 @@
           "location": "success_live_card_zone",
           "target": "both",
           "aggregate": "total",
-          "scope": "both"
+          "scope": "both",
+          "condition_route": "card_count"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -19322,7 +19551,8 @@
           "operator": ">=",
           "text": "エールにより公開された相手のカードの枚数が12枚以上ある場合",
           "location": "revealed_cards",
-          "target": "opponent"
+          "target": "opponent",
+          "condition_route": "card_count"
         },
         "action": "modify_score",
         "value": 1,
@@ -19564,7 +19794,8 @@
           "operator": ">",
           "comparison_type": "score",
           "aggregate": "total",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "source": "revealed_cards",
         "dynamic_count": {
@@ -19821,7 +20052,8 @@
               "comparison_type": "hearts",
               "comparison_target": "self",
               "reference_card": "previous_selected",
-              "operator": "="
+              "operator": "=",
+              "condition_route": "generic"
             },
             "action": "gain_resource",
             "resource": "blade",
@@ -19843,7 +20075,8 @@
                   "comparison_type": "cost",
                   "comparison_target": "self",
                   "reference_card": "previous_selected",
-                  "operator": "="
+                  "operator": "=",
+                  "condition_route": "generic"
                 },
                 {
                   "text": "元々の{{icon_blade.png|ブレード}}の数が同じ場合",
@@ -19852,7 +20085,8 @@
                   "comparison_target": "self",
                   "reference_card": "previous_selected",
                   "operator": "=",
-                  "original_value": true
+                  "original_value": true,
+                  "condition_route": "generic"
                 }
               ]
             },
@@ -19947,7 +20181,8 @@
                 "group_names": [
                   "虹ヶ咲"
                 ],
-                "location": "stage"
+                "location": "stage",
+                "per_unit_mode": "tally"
               },
               {
                 "text": "その中から1枚までをデッキの上に置き、残りを控え室に置く",
@@ -19967,7 +20202,8 @@
                   "虹ヶ咲"
                 ],
                 "location": "stage",
-                "target": "self"
+                "target": "self",
+                "per_unit_mode": "tally"
               }
             ],
             "per_unit": true,
@@ -19978,7 +20214,8 @@
             ],
             "location": "stage",
             "target": "self",
-            "text": "自分のステージにいる『虹ヶ咲』のメンバー1人につき、自分のデッキの上からカードを1枚見る。その中から1枚までをデッキの上に置き、残りを控え室に置く。その後、自分のデッキの一番上のカードを1枚公開する。これによりライブカードを公開した場合、このカードのスコアを+1する"
+            "text": "自分のステージにいる『虹ヶ咲』のメンバー1人につき、自分のデッキの上からカードを1枚見る。その中から1枚までをデッキの上に置き、残りを控え室に置く。その後、自分のデッキの一番上のカードを1枚公開する。これによりライブカードを公開した場合、このカードのスコアを+1する",
+            "per_unit_mode": "tally"
           },
           {
             "text": "自分のデッキの一番上のカードを1枚公開する。これによりライブカードを公開した場合、このカードのスコアを+1する",
@@ -19994,7 +20231,8 @@
               "text": "これによりライブカードを公開した場合",
               "location": "revealed_cards",
               "card_type": "live_card",
-              "type": "location_condition"
+              "type": "location_condition",
+              "condition_route": "plain"
             },
             "followup_action": {
               "text": "このカードのスコアを+1する",
@@ -20034,7 +20272,8 @@
           "text": "エールにより公開された自分のカードの中に{{icon_b_all.png|ALLブレード}}を持つカードが1枚以上ある場合",
           "card_property": "has_all_blade",
           "location": "revealed_cards",
-          "target": "self"
+          "target": "self",
+          "condition_route": "card_count"
         },
         "action": "modify_score",
         "value": 1,
@@ -20062,7 +20301,8 @@
           "resource_type": "energy",
           "operator": "<",
           "comparison_target": "opponent",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "source": "energy_deck",
         "destination": "energy_zone",
@@ -20139,7 +20379,8 @@
           "operator": ">",
           "comparison_type": "score",
           "aggregate": "total",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "action": "draw_card",
         "count": 1,
@@ -20277,7 +20518,8 @@
           "operator": "<",
           "comparison_type": "cost",
           "aggregate": "total",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "action": "sequential",
         "actions": [
@@ -20323,7 +20565,8 @@
           "operator": ">=",
           "comparison_type": "score",
           "aggregate": "total",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -20442,7 +20685,8 @@
           "target": "self",
           "group_names": [
             "QU4RTZ"
-          ]
+          ],
+          "condition_route": "card_count"
         },
         "source": "discard",
         "destination": "hand",
@@ -20510,7 +20754,8 @@
           "unit": "member",
           "group_names": [
             "DiverDiva"
-          ]
+          ],
+          "condition_route": "card_count"
         },
         "action": "choice",
         "options": [
@@ -20582,7 +20827,8 @@
             "per_unit": true,
             "per_unit_count": 1,
             "per_unit_type": "card",
-            "per_unit_source": "previous_moved_cards"
+            "per_unit_source": "previous_moved_cards",
+            "per_unit_mode": "tally"
           }
         ]
       }
@@ -20789,7 +21035,8 @@
             "heart04",
             "heart05",
             "heart06"
-          ]
+          ],
+          "condition_route": "card_count"
         },
         "action": "modify_score",
         "value": 1,
@@ -20878,7 +21125,8 @@
           "location": "revealed_cards",
           "card_type": "member_card",
           "target": "self",
-          "card_property": "has_blade_heart"
+          "card_property": "has_blade_heart",
+          "condition_route": "card_count"
         },
         "action": "modify_score",
         "value": 1,
@@ -20939,7 +21187,8 @@
           "count": 1,
           "operator": ">=",
           "target": "self",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "duration": "live_end"
       }
@@ -21078,7 +21327,8 @@
               "虹ヶ咲"
             ],
             "target": "self",
-            "duration": "live_end"
+            "duration": "live_end",
+            "per_unit_mode": "member_with_energy_under"
           }
         ],
         "group_names": [
@@ -21154,7 +21404,8 @@
           "count": 1,
           "operator": ">=",
           "target": "self",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         }
       }
     },
@@ -21184,7 +21435,8 @@
           "group_names": [
             "虹ヶ咲"
           ],
-          "card_property": "has_blade_heart"
+          "card_property": "has_blade_heart",
+          "condition_route": "card_count"
         },
         "action": "modify_score",
         "value": 1,
@@ -21214,7 +21466,8 @@
           "trigger_event": {
             "type": "deck_refresh",
             "tense": "past"
-          }
+          },
+          "condition_route": "plain"
         },
         "action": "sequential",
         "actions": [
@@ -21306,7 +21559,8 @@
           "虹ヶ咲"
         ],
         "location": "stage",
-        "target": "self"
+        "target": "self",
+        "per_unit_mode": "raw_multiplier"
       }
     },
     {
@@ -21368,7 +21622,8 @@
               "count": 5,
               "operator": ">=",
               "changed_hearts_from_recolour": true,
-              "target": "self"
+              "target": "self",
+              "condition_route": "generic"
             }
           }
         ]
@@ -21438,7 +21693,8 @@
           "location": "stage",
           "card_type": "member_card",
           "target": "self",
-          "exclude_self": true
+          "exclude_self": true,
+          "condition_route": "card_count"
         },
         "source": "discard",
         "destination": "hand",
@@ -21473,7 +21729,8 @@
           "text": "自分のライブ中のライブカードが2枚以上あるかぎり",
           "card_type": "live_card",
           "target": "self",
-          "location": "live_card_zone"
+          "location": "live_card_zone",
+          "condition_route": "card_count"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -21527,7 +21784,8 @@
           "text": "このメンバーの下にエネルギーカードが2枚以上置かれているかぎり",
           "card_type": "energy_card",
           "location": "under_member",
-          "target": "self"
+          "target": "self",
+          "condition_route": "card_count"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -21604,7 +21862,8 @@
           "count": 1,
           "operator": ">=",
           "target": "self",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         }
       }
     },
@@ -21684,7 +21943,8 @@
               "comparison_type": "cost",
               "cost_limit": 9,
               "cost_limit_operator": "<=",
-              "type": "comparison_condition"
+              "type": "comparison_condition",
+              "condition_route": "generic"
             }
           },
           {
@@ -21700,7 +21960,8 @@
               "comparison_type": "cost",
               "cost_limit": 9,
               "cost_limit_operator": "<=",
-              "type": "comparison_condition"
+              "type": "comparison_condition",
+              "condition_route": "generic"
             }
           },
           {
@@ -21848,7 +22109,8 @@
           "operator": ">=",
           "group_names": [
             "虹ヶ咲"
-          ]
+          ],
+          "condition_route": "stage_state"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -21927,7 +22189,8 @@
           "temporal": "this_turn",
           "temporal_scope": "this_turn",
           "source": "live_card_zone",
-          "destination": "discard"
+          "destination": "discard",
+          "condition_route": "card_count"
         },
         "action": "sequential",
         "actions": [
@@ -22023,7 +22286,8 @@
         "per_unit_count": 1,
         "per_unit_type": "card",
         "card_type": "energy_card",
-        "location": "under_member"
+        "location": "under_member",
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -22904,7 +23168,8 @@
         "per_unit": true,
         "per_unit_count": 1,
         "per_unit_type": "member",
-        "per_unit_source": "this_cost_waited"
+        "per_unit_source": "this_cost_waited",
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -22954,7 +23219,8 @@
           "operator": "<=",
           "text": "自分の控え室にあるカードが9枚以下の場合",
           "location": "discard",
-          "target": "self"
+          "target": "self",
+          "condition_route": "card_count"
         },
         "action": "sequential",
         "actions": [
@@ -23005,7 +23271,8 @@
               "card_type": "live_card",
               "count": 0,
               "type": "location_condition",
-              "operator": "="
+              "operator": "=",
+              "condition_route": "card_count"
             },
             {
               "type": "card_count_condition",
@@ -23013,7 +23280,8 @@
               "operator": ">=",
               "text": "相手の成功ライブカード置き場にカードが1枚以上ある場合",
               "location": "success_live_card_zone",
-              "target": "opponent"
+              "target": "opponent",
+              "condition_route": "card_count"
             }
           ],
           "text": "自分の成功ライブカード置き場のカードが0枚で、かつ相手の成功ライブカード置き場にカードが1枚以上ある場合",
@@ -23076,7 +23344,8 @@
           "card_type": "member_card",
           "self_target": true,
           "source": "stage",
-          "destination": "discard"
+          "destination": "discard",
+          "condition_route": "card_count"
         },
         "conditional": true
       },
@@ -23108,7 +23377,8 @@
           "location": "revealed_cards",
           "card_type": "live_card",
           "target": "self",
-          "yell_trigger": true
+          "yell_trigger": true,
+          "condition_route": "card_count"
         },
         "action": "gain_resource",
         "resource": "heart",
@@ -23145,7 +23415,8 @@
             "target": "self",
             "text": "エールにより公開された自分のカードの中にライブカードがないとき",
             "negation": true,
-            "card_type": "live_card"
+            "card_type": "live_card",
+            "condition_route": "plain"
           },
           "destination": "discard",
           "optional": true,
@@ -23164,7 +23435,8 @@
           "count": 1,
           "operator": ">=",
           "text": "これにより1枚以上のカードが控え室に置かれた場合",
-          "source": "preceding_moved"
+          "source": "preceding_moved",
+          "condition_route": "card_count"
         },
         "followup_action": {
           "text": "そのエールで得たブレードハートを失い、もう一度エールを行う",
@@ -23193,7 +23465,8 @@
           "target": "self",
           "text": "エールにより公開された自分のカードの中にライブカードがないとき、",
           "negation": true,
-          "card_type": "live_card"
+          "card_type": "live_card",
+          "condition_route": "plain"
         }
       },
       "watch_mask": 16,
@@ -23282,7 +23555,8 @@
           "trigger_event": {
             "type": "deck_refresh",
             "tense": "past"
-          }
+          },
+          "condition_route": "plain"
         },
         "action": "modify_score",
         "value": 2,
@@ -23310,7 +23584,8 @@
           "operator": ">=",
           "text": "自分の成功ライブカード置き場にカードが2枚以上ある場合",
           "location": "success_live_card_zone",
-          "target": "self"
+          "target": "self",
+          "condition_route": "card_count"
         },
         "count": 2,
         "card_type": "member_card",
@@ -23341,7 +23616,8 @@
           "operator": ">",
           "comparison_type": "score",
           "aggregate": "total",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "source": "revealed_cards",
         "dynamic_count": {
@@ -23360,7 +23636,8 @@
           "self_target": true,
           "count": 1,
           "operator": ">=",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         }
       }
     },
@@ -23426,7 +23703,8 @@
           "target": "self",
           "text": "エールにより公開された自分のカードの枚数が、相手がエールによって公開したカードの枚数より少ない場合",
           "operator": "<",
-          "comparison_target": "opponent"
+          "comparison_target": "opponent",
+          "condition_route": "plain"
         },
         "action": "draw_card",
         "count": 1,
@@ -23530,7 +23808,8 @@
               "operator": ">=",
               "comparison_type": "score",
               "source": "preceding_moved",
-              "type": "comparison_condition"
+              "type": "comparison_condition",
+              "condition_route": "generic"
             },
             "state_change": "active",
             "count": 4,
@@ -23640,7 +23919,8 @@
               "negation": true,
               "card_property": "no_blade_heart",
               "count": 1,
-              "operator": ">="
+              "operator": ">=",
+              "condition_route": "plain"
             },
             {
               "text": "または自分が余剰ハートを2つ以上持っている場合",
@@ -23648,7 +23928,8 @@
               "count": 2,
               "operator": ">=",
               "type": "comparison_condition",
-              "location": "revealed_cards"
+              "location": "revealed_cards",
+              "condition_route": "generic"
             }
           ],
           "text": "このターン、エールにより公開された自分のカードの中にブレードハートを持たないカードが0枚の場合か、または自分が余剰ハートを2つ以上持っている場合"
@@ -23733,7 +24014,8 @@
               "type": "card_blade_condition",
               "count": 6,
               "operator": ">=",
-              "source": "selected_cards"
+              "source": "selected_cards",
+              "condition_route": "card_blade"
             },
             "action": "modify_score",
             "value": 1,
@@ -23763,7 +24045,8 @@
           "operator": ">=",
           "text": "自分か相手の成功ライブカード置き場にカードが2枚以上ある場合",
           "location": "success_live_zone",
-          "target": "either"
+          "target": "either",
+          "condition_route": "card_count"
         },
         "source": "revealed_cards",
         "dynamic_count": {
@@ -23797,7 +24080,8 @@
           "resource_type": "surplus_heart",
           "count": 3,
           "operator": ">=",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "action": "sequential",
         "actions": [
@@ -24134,7 +24418,8 @@
               "location": "success_live_card_zone",
               "card_type": "live_card",
               "negation": true,
-              "type": "location_condition"
+              "type": "location_condition",
+              "condition_route": "plain"
             },
             {
               "type": "card_count_condition",
@@ -24142,7 +24427,8 @@
               "operator": ">=",
               "text": "相手の成功ライブカード置き場にカードが2枚以上ある場合",
               "location": "success_live_card_zone",
-              "target": "opponent"
+              "target": "opponent",
+              "condition_route": "card_count"
             }
           ],
           "text": "自分の成功ライブカード置き場にカードがなく、かつ相手の成功ライブカード置き場にカードが2枚以上ある場合",
@@ -24287,7 +24573,8 @@
           "count": 1,
           "operator": ">=",
           "target": "self",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "followup_action": {
           "text": "ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -24325,7 +24612,8 @@
           "comparison_type": "cost",
           "cost_limit": 9,
           "cost_limit_operator": ">=",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "action": "draw_card",
         "count": 1,
@@ -24459,7 +24747,8 @@
               "source": "preceding_moved",
               "type": "card_count_condition",
               "count": 3,
-              "operator": "="
+              "operator": "=",
+              "condition_route": "card_count"
             },
             "action": "gain_resource",
             "resource": "heart",
@@ -24549,7 +24838,8 @@
               "count": 1,
               "operator": ">=",
               "target": "self",
-              "type": "location_condition"
+              "type": "location_condition",
+              "condition_route": "card_count"
             },
             "destination": "hand",
             "action": "move_cards",
@@ -24607,7 +24897,8 @@
           "location": "stage",
           "card_type": "member_card",
           "count": 1,
-          "operator": ">="
+          "operator": ">=",
+          "condition_route": "stage_state"
         },
         "action": "modify_required_hearts",
         "heart_colors": [
@@ -24718,7 +25009,8 @@
             "heart04",
             "heart05"
           ],
-          "all_heart_colors_present": true
+          "all_heart_colors_present": true,
+          "condition_route": "plain"
         },
         "action": "modify_score",
         "value": 1,
@@ -24752,7 +25044,8 @@
           "text": "相手の手札の枚数が自分より2枚以上多い場合",
           "location": "hand",
           "target": "opponent",
-          "comparison_target": "self"
+          "comparison_target": "self",
+          "condition_route": "card_count"
         },
         "source": "discard",
         "destination": "hand",
@@ -24946,7 +25239,8 @@
           "text": "エールにより公開された自分のカードの中にライブカードが1枚以上あるとき",
           "location": "revealed_cards",
           "card_type": "live_card",
-          "target": "self"
+          "target": "self",
+          "condition_route": "card_count"
         },
         "source": "energy_deck",
         "destination": "energy_zone",
@@ -25021,7 +25315,8 @@
           "location": "success_live_card_zone",
           "target": "both",
           "aggregate": "total",
-          "scope": "both"
+          "scope": "both",
+          "condition_route": "card_count"
         },
         "action": "gain_resource",
         "resource": "blade",
@@ -25217,7 +25512,8 @@
           "any_location": true,
           "card_type": "live_card",
           "source": "live_card_zone",
-          "destination": "discard"
+          "destination": "discard",
+          "condition_route": "card_count"
         },
         "group_names": [
           "Aqours"
@@ -25267,7 +25563,8 @@
             "per_unit_type": "card",
             "per_unit_source": "previous_moved_cards",
             "duration": "live_end",
-            "all": true
+            "all": true,
+            "per_unit_mode": "discard_batch_this"
           }
         ],
         "all": true
@@ -25307,7 +25604,8 @@
         "per_unit": true,
         "per_unit_count": 1,
         "per_unit_type": "card",
-        "per_unit_source": "previous_moved_cards"
+        "per_unit_source": "previous_moved_cards",
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -25364,7 +25662,8 @@
               "comparison_type": "name",
               "reference_card": "previous_selected",
               "source": "preceding_moved",
-              "text": "これにより選んだ名前を持つメンバーカードが控え室に置かれた場合、そのカードを手札に加え、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る"
+              "text": "これにより選んだ名前を持つメンバーカードが控え室に置かれた場合、そのカードを手札に加え、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
+              "condition_route": "generic"
             },
             "followup_action": {
               "text": "これにより選んだ名前を持つメンバーカードが控え室に置かれた場合、そのカードを手札に加え、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -25483,7 +25782,8 @@
           "group_names": [
             "Aqours"
           ],
-          "yell_trigger": true
+          "yell_trigger": true,
+          "condition_route": "plain"
         },
         "count": 2,
         "action": "perform_yell",
@@ -25512,7 +25812,8 @@
           "operator": ">=",
           "text": "エールにより公開された自分のカードが10枚以上ある場合",
           "location": "revealed_cards",
-          "target": "self"
+          "target": "self",
+          "condition_route": "card_count"
         },
         "action": "draw_card",
         "count": 1,
@@ -25540,7 +25841,8 @@
           "operator": ">=",
           "text": "相手の手札の枚数が6枚以上ある場合",
           "location": "hand",
-          "target": "opponent"
+          "target": "opponent",
+          "condition_route": "card_count"
         },
         "source": "hand",
         "destination": "deck_top_or_bottom",
@@ -25577,7 +25879,8 @@
           "all_members": true,
           "group_names": [
             "Aqours"
-          ]
+          ],
+          "condition_route": "plain"
         },
         "destination": "empty_area",
         "cost_limit": 2,
@@ -25614,7 +25917,8 @@
               "card_type": "live_card",
               "operator": "<",
               "comparison_target": "opponent",
-              "type": "comparison_condition"
+              "type": "comparison_condition",
+              "condition_route": "generic"
             },
             {
               "text": "自分の手札の枚数が相手より少ない場合",
@@ -25623,7 +25927,8 @@
               "operator": "<",
               "comparison_target": "opponent",
               "type": "comparison_condition",
-              "card_type": "live_card"
+              "card_type": "live_card",
+              "condition_route": "generic"
             }
           ],
           "text": "自分の成功ライブカード置き場にあるカードの枚数が相手より少ないか、自分の手札の枚数が相手より少ない場合"
@@ -25709,7 +26014,8 @@
             "per_unit_type": "member",
             "location": "stage",
             "target": "self",
-            "exclude_self": true
+            "exclude_self": true,
+            "per_unit_mode": "draw_member"
           },
           {
             "text": "手札を1枚控え室に置く",
@@ -25825,7 +26131,8 @@
           "unit": "member",
           "group_names": [
             "AZALEA"
-          ]
+          ],
+          "condition_route": "card_count"
         },
         "source": "energy_deck",
         "destination": "energy_zone",
@@ -25865,7 +26172,8 @@
           "heart_colors": [
             "heart04"
           ],
-          "aggregate": "total"
+          "aggregate": "total",
+          "condition_route": "card_count"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -25990,7 +26298,8 @@
           "group_names": [
             "Guilty Kiss"
           ],
-          "exclude_self": true
+          "exclude_self": true,
+          "per_unit_mode": "tally"
         },
         "select_action": {
           "action": "select_cards",
@@ -26007,7 +26316,8 @@
         ],
         "location": "stage",
         "target": "self",
-        "exclude_self": true
+        "exclude_self": true,
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -26038,7 +26348,8 @@
           "heart_colors": [
             "heart04"
           ],
-          "aggregate": "total"
+          "aggregate": "total",
+          "condition_route": "card_count"
         },
         "source": "energy_deck",
         "destination": "energy_zone",
@@ -26228,7 +26539,8 @@
             "per_unit_count": 1,
             "per_unit_type": "member",
             "location": "stage",
-            "target": "self"
+            "target": "self",
+            "per_unit_mode": "draw_member"
           },
           {
             "text": "これにより引いた枚数と同じ枚数を手札から控え室に置く",
@@ -26293,7 +26605,8 @@
           "card_type": "member_card",
           "negation": true,
           "exclude_self": true,
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "action": "restriction",
         "restriction_type": "cannot_live",
@@ -26381,7 +26694,8 @@
               ],
               "target": "self",
               "location": "stage",
-              "type": "location_condition"
+              "type": "location_condition",
+              "condition_route": "plain"
             },
             "count": 1,
             "action": "draw_card",
@@ -26510,7 +26824,8 @@
           "operator": ">",
           "comparison_type": "score",
           "aggregate": "total",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "source": "energy_deck",
         "destination": "energy_zone",
@@ -26626,7 +26941,8 @@
                 "澁谷かのん"
               ],
               "count": 1,
-              "operator": ">="
+              "operator": ">=",
+              "condition_route": "card_count"
             },
             {
               "text": "自分のステージに「澁谷かのん」と「唐 可可」がいる場合",
@@ -26637,7 +26953,8 @@
                 "唐可可"
               ],
               "count": 1,
-              "operator": ">="
+              "operator": ">=",
+              "condition_route": "card_count"
             }
           ],
           "text": "自分のステージに「澁谷かのん」と「唐 可可」がいる場合"
@@ -26668,7 +26985,8 @@
           "operator": ">=",
           "text": "自分のエネルギーが12枚以上ある場合",
           "target": "self",
-          "location": "energy_zone"
+          "location": "energy_zone",
+          "condition_route": "card_count"
         },
         "action": "modify_score",
         "value": 1,
@@ -26770,7 +27088,8 @@
           "location": "stage",
           "target": "self",
           "card_type": "member_card",
-          "text": "自分のステージにいるメンバーのうち、センターエリアにいるメンバーが最も大きいコストを持つ場合"
+          "text": "自分のステージにいるメンバーのうち、センターエリアにいるメンバーが最も大きいコストを持つ場合",
+          "condition_route": "highest_cost_on_stage"
         },
         "action": "gain_resource",
         "resource": "heart",
@@ -26870,7 +27189,8 @@
               "card_type": "member_card",
               "count": 1,
               "operator": ">=",
-              "type": "card_count_condition"
+              "type": "card_count_condition",
+              "condition_route": "card_count"
             },
             "destination": "same_area",
             "card_type": "member_card",
@@ -26953,7 +27273,8 @@
           "card_type": "live_card",
           "operator": "<",
           "comparison_target": "opponent",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "action": "modify_score",
         "value": 1,
@@ -26989,7 +27310,8 @@
             "澁谷かのん",
             "ウィーン・マルガレーテ",
             "鬼塚冬毬"
-          ]
+          ],
+          "condition_route": "card_count"
         },
         "source": "revealed_cards",
         "dynamic_count": {
@@ -27039,7 +27361,8 @@
               "operator": ">=",
               "text": "自分のエネルギーが7枚以上ある場合",
               "target": "self",
-              "location": "energy_zone"
+              "location": "energy_zone",
+              "condition_route": "card_count"
             }
           ],
           "text": "自分のステージにいるメンバーが『Liella!』のみで、かつ自分のエネルギーが7枚以上ある場合",
@@ -27210,7 +27533,8 @@
           "unit": "card",
           "group_names": [
             "Liella!"
-          ]
+          ],
+          "condition_route": "card_count"
         },
         "source": "revealed_cards",
         "dynamic_count": {
@@ -27291,7 +27615,8 @@
           "operator": "<",
           "comparison_type": "cost",
           "aggregate": "total",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -27362,7 +27687,8 @@
           "resource_type": "energy",
           "operator": ">",
           "comparison_target": "opponent",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -27539,7 +27865,8 @@
           "unit": "card",
           "group_names": [
             "Liella!"
-          ]
+          ],
+          "condition_route": "card_count"
         },
         "action": "modify_score",
         "value": 1,
@@ -27567,7 +27894,8 @@
           "operator": ">=",
           "text": "自分のエネルギーが11枚以上ある場合",
           "target": "self",
-          "location": "energy_zone"
+          "location": "energy_zone",
+          "condition_route": "card_count"
         },
         "action": "sequential",
         "actions": [
@@ -27642,7 +27970,8 @@
         "condition": {
           "text": "アクティブ状態の自分のエネルギーがある場合",
           "type": "energy_state_condition",
-          "energy_state": "active"
+          "energy_state": "active",
+          "condition_route": "energy_state"
         },
         "action": "modify_score",
         "value": 1,
@@ -27801,7 +28130,8 @@
               "operator": ">=",
               "text": "自分のエネルギーが7枚以上あり、",
               "target": "self",
-              "location": "energy_zone"
+              "location": "energy_zone",
+              "condition_route": "card_count"
             },
             {
               "text": "自分のエネルギーが相手より多いかぎり",
@@ -27810,7 +28140,8 @@
               "operator": ">",
               "comparison_target": "opponent",
               "type": "comparison_condition",
-              "location": "energy_zone"
+              "location": "energy_zone",
+              "condition_route": "generic"
             }
           ],
           "text": "自分のエネルギーが7枚以上あり、かつ自分のエネルギーが相手より多いかぎり",
@@ -27864,7 +28195,8 @@
           "negation": true,
           "card_type": "member_card",
           "card_property": "has_blade_heart",
-          "source": "preceding_moved"
+          "source": "preceding_moved",
+          "condition_route": "card_count"
         },
         "followup_action": {
           "text": "ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -28114,7 +28446,8 @@
           "text": "自分のエネルギーが相手より2枚以上多い場合",
           "target": "self",
           "comparison_target": "opponent",
-          "location": "energy_zone"
+          "location": "energy_zone",
+          "condition_route": "card_count"
         },
         "action": "modify_score",
         "value": 1,
@@ -28142,7 +28475,8 @@
           "operator": ">=",
           "text": "自分のエネルギーが12枚以上ある場合",
           "target": "self",
-          "location": "energy_zone"
+          "location": "energy_zone",
+          "condition_route": "card_count"
         },
         "action": "modify_score",
         "value": 1,
@@ -28394,7 +28728,8 @@
                   "card_type": "member_card",
                   "count": 1,
                   "operator": ">=",
-                  "type": "card_count_condition"
+                  "type": "card_count_condition",
+                  "condition_route": "card_count"
                 },
                 "destination": "same_area",
                 "card_type": "member_card",
@@ -28458,7 +28793,8 @@
           "operator": ">=",
           "text": "自分のエネルギーが10枚以上ある場合",
           "target": "self",
-          "location": "energy_zone"
+          "location": "energy_zone",
+          "condition_route": "card_count"
         },
         "source": "stage",
         "card_type": "member_card",
@@ -28535,7 +28871,8 @@
               "unit": "member",
               "group_names": [
                 "CatChu!"
-              ]
+              ],
+              "condition_route": "card_count"
             },
             "state_change": "active",
             "count": 6,
@@ -28553,7 +28890,8 @@
               "resource_type": "energy",
               "all": true,
               "target": "self",
-              "location": "stage"
+              "location": "stage",
+              "condition_route": "stage_state"
             },
             "action": "modify_score",
             "value": 1,
@@ -28593,7 +28931,8 @@
           "unit": "member",
           "group_names": [
             "KALEIDOSCORE"
-          ]
+          ],
+          "condition_route": "card_count"
         },
         "action": "modify_score",
         "value": 1,
@@ -28630,7 +28969,8 @@
             "card_type": "member_card",
             "group_names": [
               "Liella!"
-            ]
+            ],
+            "per_unit_mode": "discard_batch_tracked"
           },
           {
             "text": "ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -28650,7 +28990,8 @@
             },
             "group_names": [
               "Liella!"
-            ]
+            ],
+            "per_unit_mode": "discard_batch_tracked"
           }
         ],
         "per_unit": true,
@@ -28671,7 +29012,8 @@
             "tense": "past",
             "location": "stage"
           }
-        }
+        },
+        "per_unit_mode": "discard_batch_tracked"
       }
     },
     {
@@ -28770,7 +29112,8 @@
           "text": "控え室に置いたカードがブレードハートを持たないメンバーカードの場合、代わりに1つ以上を選ぶ。",
           "negation": true,
           "card_property": "has_blade_heart",
-          "source": "preceding_moved"
+          "source": "preceding_moved",
+          "condition_route": "card_count"
         },
         "alternative_condition": {
           "type": "card_count_condition",
@@ -28778,7 +29121,8 @@
           "text": "控え室に置いたカードがブレードハートを持たないメンバーカードの場合",
           "negation": true,
           "card_property": "has_blade_heart",
-          "source": "preceding_moved"
+          "source": "preceding_moved",
+          "condition_route": "card_count"
         },
         "alternative_count_type": "any_number",
         "options": [
@@ -28880,7 +29224,8 @@
               "operator": ">",
               "comparison_type": "score",
               "type": "comparison_condition",
-              "original_value": true
+              "original_value": true,
+              "condition_route": "generic"
             },
             {
               "type": "location_condition",
@@ -28888,7 +29233,8 @@
               "target": "self",
               "text": "エールにより公開された自分のカードの中に{{icon_score.png|スコア}}を持つライブカードがある場合",
               "card_property": "has_score_icon",
-              "card_type": "live_card"
+              "card_type": "live_card",
+              "condition_route": "plain"
             }
           ],
           "text": "自分のライブカード置き場の中に元々のスコアより高いスコアのライブカードがあるか、エールにより公開された自分のカードの中に{{icon_score.png|スコア}}を持つライブカードがある場合",
@@ -29009,7 +29355,8 @@
         "group_names": [
           "Liella!"
         ],
-        "location": "under_member"
+        "location": "under_member",
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -29139,7 +29486,8 @@
         "target": "live_total",
         "card_property": "has_blade_heart",
         "negation": true,
-        "max_repeats": 2
+        "max_repeats": 2,
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -29378,7 +29726,8 @@
           "text": "これにより控え室に置いたカードがブレードハートを持たない場合",
           "negation": true,
           "card_property": "has_blade_heart",
-          "source": "preceding_moved"
+          "source": "preceding_moved",
+          "condition_route": "card_count"
         },
         "followup_action": {
           "text": "カードを1枚引く",
@@ -29483,7 +29832,8 @@
         ],
         "location": "stage",
         "target": "self",
-        "exclude_by_name_source": "activating_card"
+        "exclude_by_name_source": "activating_card",
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -29561,7 +29911,8 @@
           "location": "revealed_cards",
           "target": "self",
           "text": "自分がエールしたとき",
-          "yell_trigger": true
+          "yell_trigger": true,
+          "condition_route": "plain"
         },
         "conditional": true,
         "group_names": [
@@ -29662,7 +30013,8 @@
           "operator": ">=",
           "text": "自分のエネルギーが9枚以上ある場合",
           "target": "self",
-          "location": "energy_zone"
+          "location": "energy_zone",
+          "condition_route": "card_count"
         },
         "action": "modify_score",
         "value": 1,
@@ -29715,7 +30067,8 @@
           "operator": ">=",
           "text": "自分の成功ライブカード置き場にカードが2枚以上ある場合",
           "location": "success_live_card_zone",
-          "target": "self"
+          "target": "self",
+          "condition_route": "card_count"
         },
         "action": "sequential",
         "actions": [
@@ -29919,12 +30272,14 @@
           "location": "hand",
           "card_type": "member_card",
           "target": "self",
-          "text": "手札にある"
+          "text": "手札にある",
+          "condition_route": "plain"
         },
         "exclude_self": true,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "card"
+        "per_unit_type": "card",
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -29980,7 +30335,8 @@
         "parenthetical": [
           "手札のこのカードもこの効果で控え室に置ける。"
         ],
-        "duration": "live_end"
+        "duration": "live_end",
+        "per_unit_mode": "discard_batch_tracked"
       }
     },
     {
@@ -30122,7 +30478,8 @@
               "text": "エールにより公開された自分のカードの中にライブカードが2枚以上ある",
               "location": "revealed_cards",
               "card_type": "live_card",
-              "target": "self"
+              "target": "self",
+              "condition_route": "card_count"
             },
             {
               "type": "card_count_condition",
@@ -30141,7 +30498,8 @@
                 "heart05",
                 "heart06"
               ],
-              "aggregate": "total"
+              "aggregate": "total",
+              "condition_route": "card_count"
             },
             {
               "type": "temporal_condition",
@@ -30205,7 +30563,8 @@
           "count": 3,
           "operator": ">=",
           "unit": "member",
-          "group_reference": "different_group_names"
+          "group_reference": "different_group_names",
+          "condition_route": "card_count"
         },
         "card_type": "member_card",
         "target": "self",
@@ -30304,7 +30663,8 @@
         "per_unit_type": "discard",
         "per_unit_source": "previous_moved_cards",
         "duration": "live_end",
-        "heart_colors_from_discarded_cards": true
+        "heart_colors_from_discarded_cards": true,
+        "per_unit_mode": "discard_batch_this"
       }
     },
     {
@@ -30548,7 +30908,8 @@
           "location": "revealed_cards",
           "card_type": "live_card",
           "negation": true,
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "followup_action": {
           "text": "カードを1枚引く",
@@ -30604,7 +30965,8 @@
               "operator": ">=",
               "comparison_type": "score",
               "aggregate": "total",
-              "type": "comparison_condition"
+              "type": "comparison_condition",
+              "condition_route": "generic"
             },
             "state_change": "active",
             "count": 2,
@@ -30645,7 +31007,8 @@
               ],
               "target": "self",
               "location": "stage",
-              "type": "location_condition"
+              "type": "location_condition",
+              "condition_route": "plain"
             },
             "action": "sequential",
             "actions": [
@@ -30684,7 +31047,8 @@
                   ],
                   "target": "self",
                   "location": "stage",
-                  "card_type": "member_card"
+                  "card_type": "member_card",
+                  "condition_route": "plain"
                 },
                 {
                   "type": "location_condition",
@@ -30694,7 +31058,8 @@
                   ],
                   "target": "self",
                   "location": "stage",
-                  "card_type": "member_card"
+                  "card_type": "member_card",
+                  "condition_route": "plain"
                 }
               ]
             },
@@ -30736,7 +31101,8 @@
           },
           "target": "either",
           "location": "stage",
-          "card_type": "member_card"
+          "card_type": "member_card",
+          "condition_route": "state_change"
         }
       },
       "watch_mask": 256,
@@ -30817,7 +31183,8 @@
           "operator": ">=",
           "comparison_type": "score",
           "aggregate": "total",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         }
       }
     },
@@ -30973,7 +31340,8 @@
           "operator": ">",
           "comparison_type": "score",
           "aggregate": "total",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -31063,7 +31431,8 @@
             "per_unit_type": "card",
             "location": "success_live_zone",
             "target": "self",
-            "duration": "live_end"
+            "duration": "live_end",
+            "per_unit_mode": "tally"
           }
         ],
         "heart_colors": [
@@ -31297,7 +31666,8 @@
           "operator": ">=",
           "comparison_type": "score",
           "aggregate": "total",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "source": "discard",
         "destination": "hand",
@@ -31432,7 +31802,8 @@
           "card_type": "live_card",
           "check_self": true,
           "self_target": true,
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -31623,7 +31994,8 @@
           "card_type": "live_card",
           "check_self": true,
           "self_target": true,
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -31723,7 +32095,8 @@
           "location": "success_live_card_zone",
           "card_type": "live_card",
           "text": "このカードを成功ライブカード置き場に置く場合",
-          "target": "self"
+          "target": "self",
+          "condition_route": "plain"
         },
         "group_names": [
           "μ's"
@@ -31784,7 +32157,8 @@
           "operator": ">=",
           "comparison_type": "score",
           "aggregate": "total",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "source": "stage",
         "state_change": "wait",
@@ -31871,7 +32245,8 @@
           "card_type": "live_card",
           "comparison_type": "score",
           "aggregate": "total",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         }
       }
     },
@@ -31988,7 +32363,8 @@
           "operator": "<=",
           "text": "このターン、自分のライブカード置き場に置かれたカードの枚数が1枚以下の場合",
           "location": "live_card_zone",
-          "target": "self"
+          "target": "self",
+          "condition_route": "card_count"
         },
         "action": "modify_score",
         "value": 2,
@@ -32065,7 +32441,8 @@
           "heart_colors": [
             "b_heart05"
           ],
-          "heart_source": "blade"
+          "heart_source": "blade",
+          "condition_route": "card_count"
         },
         "action": "modify_score",
         "value": 1,
@@ -32119,7 +32496,8 @@
                   "operator": ">",
                   "exclude_self": true,
                   "all": true,
-                  "heart_greater_than_all": true
+                  "heart_greater_than_all": true,
+                  "condition_route": "selected_stat_superlative"
                 },
                 "action": "modify_score",
                 "value": 1,
@@ -32143,7 +32521,8 @@
               "operator": ">",
               "exclude_self": true,
               "all": true,
-              "blade_greater_than_all": true
+              "blade_greater_than_all": true,
+              "condition_route": "blade_superlative"
             },
             "action": "modify_score",
             "value": 1,
@@ -32163,7 +32542,8 @@
               "operator": ">",
               "exclude_self": true,
               "all": true,
-              "cost_greater_than_all": true
+              "cost_greater_than_all": true,
+              "condition_route": "selected_stat_superlative"
             },
             "action": "modify_score",
             "value": 1,
@@ -32248,7 +32628,8 @@
           "operator": ">=",
           "comparison_type": "score",
           "aggregate": "total",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -32285,7 +32666,8 @@
               "self_target": true,
               "card_type": "member_card",
               "target": "self",
-              "text": "このメンバーが、自分のカードの能力のコストを支払うため"
+              "text": "このメンバーが、自分のカードの能力のコストを支払うため",
+              "condition_route": "generic"
             },
             {
               "type": "state_condition",
@@ -32297,7 +32679,8 @@
               "card_type": "member_card",
               "self_target": true,
               "target": "self",
-              "text": "自分のカードの効果によってウェイト状態になったとき"
+              "text": "自分のカードの効果によってウェイト状態になったとき",
+              "condition_route": "state_change"
             }
           ],
           "text": "このメンバーが、自分のカードの能力のコストを支払うためか、自分のカードの効果によってウェイト状態になったとき"
@@ -32345,7 +32728,8 @@
           "location": "success_live_card_zone",
           "card_type": "live_card",
           "negation": true,
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -32411,7 +32795,8 @@
           "lily white"
         ],
         "location": "success_live_zone",
-        "target": "self"
+        "target": "self",
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -32567,7 +32952,8 @@
         "per_unit_type": "card",
         "per_unit_aggregate": "score",
         "location": "success_live_zone",
-        "target": "self"
+        "target": "self",
+        "per_unit_mode": "score_sum"
       }
     },
     {
@@ -32705,7 +33091,8 @@
               "card_type": "member_card",
               "group_names": [
                 "Printemps"
-              ]
+              ],
+              "condition_route": "plain"
             },
             {
               "text": "すべて『lily white』",
@@ -32777,7 +33164,8 @@
               "any_location": true,
               "card_type": "live_card",
               "self_target": true,
-              "type": "location_condition"
+              "type": "location_condition",
+              "condition_route": "plain"
             },
             {
               "text": "自分のステージに2人の『μ's』のメンバーのみがいる場合",
@@ -32829,7 +33217,8 @@
           "target": "self",
           "group_names": [
             "μ's"
-          ]
+          ],
+          "condition_route": "card_count"
         },
         "action": "modify_yell_count",
         "operation": "add",
@@ -32862,7 +33251,8 @@
           "μ's"
         ],
         "distinct": "card_name",
-        "target": "self"
+        "target": "self",
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -32894,7 +33284,8 @@
               "group_names": [
                 "Printemps"
               ],
-              "activated_this_turn": true
+              "activated_this_turn": true,
+              "condition_route": "card_count"
             },
             "action": "modify_required_hearts",
             "heart_colors": [
@@ -32915,7 +33306,8 @@
               "unit": "member",
               "card_type": "member_card",
               "activated_this_turn": true,
-              "location": "stage"
+              "location": "stage",
+              "condition_route": "card_count"
             },
             "action": "modify_required_hearts",
             "heart_colors": [
@@ -32934,7 +33326,8 @@
               "unit": "member",
               "card_type": "member_card",
               "activated_this_turn": true,
-              "location": "stage"
+              "location": "stage",
+              "condition_route": "card_count"
             },
             "action": "modify_required_hearts",
             "heart_colors": [
@@ -32970,7 +33363,8 @@
           "card_type": "live_card",
           "check_self": true,
           "self_target": true,
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -33008,7 +33402,8 @@
           "target": "self",
           "group_names": [
             "lily white"
-          ]
+          ],
+          "condition_route": "card_count"
         },
         "action": "modify_score",
         "value": 1,
@@ -33047,7 +33442,8 @@
                     "矢澤にこ"
                   ],
                   "count": 1,
-                  "operator": ">="
+                  "operator": ">=",
+                  "condition_route": "card_count"
                 },
                 {
                   "location": "revealed_cards",
@@ -33059,7 +33455,8 @@
                     "西木野真姫"
                   ],
                   "count": 1,
-                  "operator": ">="
+                  "operator": ">=",
+                  "condition_route": "card_count"
                 },
                 {
                   "location": "revealed_cards",
@@ -33071,7 +33468,8 @@
                     "絢瀬絵里"
                   ],
                   "count": 1,
-                  "operator": ">="
+                  "operator": ">=",
+                  "condition_route": "card_count"
                 }
               ],
               "text": "自分がエールしたとき、エールにより公開された自分のカードの中に「矢澤にこ」と「西木野真姫」と「絢瀬絵里」のメンバーカードがあり、"
@@ -33089,7 +33487,8 @@
               "cost_limit": 11,
               "cost_limit_operator": ">=",
               "position": "center",
-              "type": "comparison_condition"
+              "type": "comparison_condition",
+              "condition_route": "generic"
             }
           ],
           "text": "自分がエールしたとき、エールにより公開された自分のカードの中に「矢澤にこ」と「西木野真姫」と「絢瀬絵里」のメンバーカードがあり、かつ自分のセンターエリアにコスト11以上の『BiBi』のメンバーがいる場合",
@@ -33140,7 +33539,8 @@
           "operator": ">=",
           "text": "自分の成功ライブカード置き場にカードが2枚以上ある場合",
           "location": "success_live_card_zone",
-          "target": "self"
+          "target": "self",
+          "condition_route": "card_count"
         },
         "source": "discard",
         "destination": "hand",
@@ -33170,7 +33570,8 @@
         "per_unit_count": 1,
         "per_unit_type": "card",
         "location": "success_live_zone",
-        "target": "self"
+        "target": "self",
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -33362,7 +33763,8 @@
               "count": 1,
               "operator": ">=",
               "type": "card_count_condition",
-              "source": "preceding_moved"
+              "source": "preceding_moved",
+              "condition_route": "card_count"
             },
             "action": "draw_card",
             "count": 1,
@@ -33421,7 +33823,8 @@
           "target": "self",
           "group_names": [
             "μ's"
-          ]
+          ],
+          "condition_route": "card_count"
         },
         "action": "gain_ability",
         "ability_gain_trigger": "常時",
@@ -33560,7 +33963,8 @@
           "original_value": true,
           "operator": ">",
           "count": 1,
-          "target": "self"
+          "target": "self",
+          "condition_route": "card_count"
         },
         "action": "draw_card",
         "count": 1,
@@ -33743,7 +34147,8 @@
           "comparison_type": "cost",
           "cost_limit": 13,
           "cost_limit_operator": ">=",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -33847,7 +34252,8 @@
           "target": "self",
           "group_names": [
             "蓮ノ空"
-          ]
+          ],
+          "condition_route": "card_count"
         },
         "action": "modify_score",
         "value": 1,
@@ -33879,7 +34285,8 @@
               "comparison_type": "score",
               "aggregate": "total",
               "type": "comparison_condition",
-              "card_type": "member_card"
+              "card_type": "member_card",
+              "condition_route": "generic"
             },
             {
               "text": "自分のステージに『蓮ノ空』のメンバーがいる場合",
@@ -33936,7 +34343,8 @@
           "card_type": "member_card",
           "self_target": true,
           "source": "stage",
-          "destination": "discard"
+          "destination": "discard",
+          "condition_route": "card_count"
         },
         "look_action": {
           "text": "自分のデッキの上からカードを5枚見る。",
@@ -33988,7 +34396,8 @@
           "card_type": "member_card",
           "self_target": true,
           "source": "stage",
-          "destination": "discard"
+          "destination": "discard",
+          "condition_route": "card_count"
         },
         "look_action": {
           "text": "自分のデッキの上からカードを5枚見る。",
@@ -34072,7 +34481,8 @@
           "card_type": "member_card",
           "self_target": true,
           "source": "stage",
-          "destination": "discard"
+          "destination": "discard",
+          "condition_route": "card_count"
         },
         "action": "sequential",
         "actions": [
@@ -34118,7 +34528,8 @@
           "operator": ">=",
           "text": "自分の控え室にカードが10枚以上ある場合",
           "location": "discard",
-          "target": "self"
+          "target": "self",
+          "condition_route": "card_count"
         },
         "action": "draw_card",
         "count": 1,
@@ -34320,7 +34731,8 @@
         ],
         "distinct": "card_name",
         "location": "stage",
-        "target": "self"
+        "target": "self",
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -34349,7 +34761,8 @@
             "蓮ノ空"
           ],
           "baton_touch_trigger": true,
-          "min_baton_touch_count": 2
+          "min_baton_touch_count": 2,
+          "condition_route": "card_count"
         },
         "action": "modify_required_hearts",
         "heart_colors": [
@@ -34388,7 +34801,8 @@
             "蓮ノ空"
           ],
           "baton_touch_trigger": true,
-          "min_baton_touch_count": 2
+          "min_baton_touch_count": 2,
+          "condition_route": "card_count"
         },
         "action": "modify_required_hearts",
         "heart_colors": [
@@ -34427,7 +34841,8 @@
             "蓮ノ空"
           ],
           "baton_touch_trigger": true,
-          "min_baton_touch_count": 2
+          "min_baton_touch_count": 2,
+          "condition_route": "card_count"
         },
         "action": "modify_required_hearts",
         "heart_colors": [
@@ -34472,7 +34887,8 @@
               "source": "preceding_moved",
               "count": 3,
               "operator": "=",
-              "type": "card_count_condition"
+              "type": "card_count_condition",
+              "condition_route": "card_count"
             },
             "action": "gain_resource",
             "resource": "blade",
@@ -34537,7 +34953,8 @@
           "card_type": "member_card",
           "location": "stage",
           "target": "opponent",
-          "state": "wait"
+          "state": "wait",
+          "condition_route": "card_count"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -34582,7 +34999,8 @@
               "unit": "member",
               "card_type": "member_card",
               "location": "stage",
-              "target": "self"
+              "target": "self",
+              "condition_route": "card_count"
             },
             {
               "type": "location_condition",
@@ -34593,7 +35011,8 @@
               "location": "stage",
               "group_names": [
                 "蓮ノ空"
-              ]
+              ],
+              "condition_route": "plain"
             }
           ],
           "text": "自分のステージに『蓮ノ空』のメンバー1人を含むメンバーが2人以上おり、かつそれらのメンバーのユニット名がそれぞれ異なる場合",
@@ -34637,7 +35056,8 @@
               "location": "stage",
               "target": "self",
               "distinct": "card_name",
-              "text": "自分のステージに名前とコストが両方ともそれぞれ異なるメンバーが3人以上いる場合"
+              "text": "自分のステージに名前とコストが両方ともそれぞれ異なるメンバーが3人以上いる場合",
+              "condition_route": "card_count"
             },
             {
               "type": "card_count_condition",
@@ -34648,7 +35068,8 @@
               "location": "stage",
               "target": "self",
               "distinct": "cost",
-              "text": "自分のステージに名前とコストが両方ともそれぞれ異なるメンバーが3人以上いる場合"
+              "text": "自分のステージに名前とコストが両方ともそれぞれ異なるメンバーが3人以上いる場合",
+              "condition_route": "card_count"
             }
           ],
           "text": "自分のステージに名前とコストが両方ともそれぞれ異なるメンバーが3人以上いる場合",
@@ -34690,7 +35111,8 @@
         "location": "live_card_zone",
         "target": "self",
         "exclude_self": true,
-        "value": 2
+        "value": 2,
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -34746,7 +35168,8 @@
           "target": "self",
           "group_names": [
             "みらくらぱーく！"
-          ]
+          ],
+          "condition_route": "card_count"
         },
         "action": "modify_score",
         "value": 1,
@@ -34787,7 +35210,8 @@
           "comparison_type": "cost",
           "cost_limit": 9,
           "cost_limit_operator": ">=",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "action": "choice",
         "options": [
@@ -34860,7 +35284,8 @@
               "source": "preceding_moved",
               "type": "card_count_condition",
               "count": 4,
-              "operator": "="
+              "operator": "=",
+              "condition_route": "card_count"
             },
             "action": "gain_resource",
             "resource": "blade",
@@ -35079,7 +35504,8 @@
           "count": 1,
           "operator": ">=",
           "target": "self",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         }
       }
     },
@@ -35230,7 +35656,8 @@
           "card_type": "member_card",
           "self_target": true,
           "source": "stage",
-          "destination": "discard"
+          "destination": "discard",
+          "condition_route": "card_count"
         },
         "conditional": true
       },
@@ -35309,7 +35736,8 @@
           "card_type": "member_card",
           "self_target": true,
           "source": "stage",
-          "destination": "discard"
+          "destination": "discard",
+          "condition_route": "card_count"
         },
         "conditional": true,
         "heart_colors": [
@@ -35347,7 +35775,8 @@
           "card_type": "member_card",
           "self_target": true,
           "source": "stage",
-          "destination": "discard"
+          "destination": "discard",
+          "condition_route": "card_count"
         },
         "action": "sequential",
         "actions": [
@@ -35430,7 +35859,8 @@
           "unit": "member",
           "card_type": "member_card",
           "location": "stage",
-          "target": "self"
+          "target": "self",
+          "condition_route": "card_count"
         },
         "source": "discard",
         "destination": "hand",
@@ -35496,7 +35926,8 @@
           "location": "revealed_cards",
           "target": "self",
           "text": "自分がエールしたとき",
-          "yell_trigger": true
+          "yell_trigger": true,
+          "condition_route": "plain"
         },
         "conditional": true,
         "group_names": [
@@ -35527,7 +35958,8 @@
           "operator": ">=",
           "temporal": "this_turn",
           "temporal_scope": "this_turn",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "look_action": {
           "text": "自分のデッキの上からカードを2枚見る。",
@@ -35573,7 +36005,8 @@
           "comparison_type": "cost",
           "aggregate": "total",
           "type": "comparison_condition",
-          "cost_total": 20
+          "cost_total": 20,
+          "condition_route": "generic"
         },
         "look_action": {
           "text": "デッキの上のカードを2枚見る。",
@@ -35603,7 +36036,8 @@
             "location": "stage",
             "card_type": "member_card",
             "aggregate": "total",
-            "cost_total": 30
+            "cost_total": 30,
+            "condition_route": "generic"
           },
           "action": "modify_required_hearts",
           "heart_colors": [
@@ -35685,7 +36119,8 @@
           "group_names": [
             "みらくらぱーく！"
           ],
-          "source": "preceding_moved"
+          "source": "preceding_moved",
+          "condition_route": "card_count"
         },
         "followup_action": {
           "text": "ライブ終了時まで、自分のステージにいる「安養寺姫芽」1人は{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -35794,7 +36229,8 @@
           "comparison_type": "cost",
           "aggregate": "total",
           "type": "comparison_condition",
-          "cost_total": 25
+          "cost_total": 25,
+          "condition_route": "generic"
         },
         "source": "discard",
         "destination": "hand",
@@ -35881,7 +36317,8 @@
           "group_names": [
             "スリーズブーケ"
           ],
-          "source": "preceding_moved"
+          "source": "preceding_moved",
+          "condition_route": "card_count"
         },
         "followup_action": {
           "text": "ライブ終了時まで、{{heart_04.png|heart04}}{{heart_04.png|heart04}}を得る",
@@ -35989,7 +36426,8 @@
           "card_type": "member_card",
           "self_target": true,
           "source": "stage",
-          "destination": "discard"
+          "destination": "discard",
+          "condition_route": "card_count"
         },
         "source": "hand",
         "destination": "discard",
@@ -36108,7 +36546,8 @@
               "operator": ">=",
               "text": "自分のデッキにカードが35枚以上ある場合",
               "location": "deck",
-              "target": "self"
+              "target": "self",
+              "condition_route": "card_count"
             }
           ],
           "text": "自分のステージに『スリーズブーケ』のメンバーがおり、かつ自分のデッキにカードが35枚以上ある場合",
@@ -36224,7 +36663,8 @@
               "comparison_type": "cost",
               "aggregate": "total",
               "type": "comparison_condition",
-              "cost_total": 30
+              "cost_total": 30,
+              "condition_route": "generic"
             },
             "action": "modify_score",
             "value": 1,
@@ -36363,7 +36803,8 @@
               "Edel Note"
             ],
             "location": "success_live_zone",
-            "target": "self"
+            "target": "self",
+            "per_unit_mode": "tally"
           },
           {
             "text": "必要ハートを{{heart_06.png|heart06}}{{heart_06.png|heart06}}{{heart_06.png|heart06}}{{heart_00.png|heart0}}{{heart_00.png|heart0}}{{heart_00.png|heart0}}増やす",
@@ -36382,7 +36823,8 @@
             ],
             "location": "success_live_zone",
             "target": "self",
-            "value": 3
+            "value": 3,
+            "per_unit_mode": "tally"
           }
         ],
         "group_names": [
@@ -36684,7 +37126,8 @@
               "operator": ">=",
               "text": "自分のライブカード置き場にカードが2枚以上ある場合",
               "location": "live_card_zone",
-              "target": "self"
+              "target": "self",
+              "condition_route": "card_count"
             }
           }
         ],
@@ -36717,7 +37160,8 @@
           "resource_type": "score",
           "operator": "=",
           "scope": "both",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "source": "revealed_cards",
         "dynamic_count": {
@@ -36849,7 +37293,8 @@
           "text": "自分の控え室にライブカードが3枚以上ある場合",
           "card_type": "live_card",
           "location": "discard",
-          "target": "self"
+          "target": "self",
+          "condition_route": "card_count"
         },
         "conditional": true
       }
@@ -36903,7 +37348,8 @@
           ],
           "target": "self",
           "location": "stage",
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -36937,7 +37383,8 @@
           ],
           "target": "self",
           "location": "stage",
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -36969,7 +37416,8 @@
           "target": "self",
           "group_names": [
             "蓮ノ空"
-          ]
+          ],
+          "condition_route": "card_count"
         },
         "count": 1,
         "card_type": "member_card",
@@ -37009,7 +37457,8 @@
               "count": 1,
               "operator": ">=",
               "type": "comparison_condition",
-              "location": "hand"
+              "location": "hand",
+              "condition_route": "generic"
             },
             {
               "type": "comparison_condition",
@@ -37018,7 +37467,8 @@
               "count": 6,
               "operator": "<=",
               "text": "手札が6枚以下の場合",
-              "target": "self"
+              "target": "self",
+              "condition_route": "generic"
             }
           ],
           "text": "自分の手札が6枚以下の場合"
@@ -37059,7 +37509,8 @@
           "unit": "member",
           "group_names": [
             "蓮ノ空"
-          ]
+          ],
+          "condition_route": "multi_location"
         },
         "action": "modify_required_hearts",
         "heart_colors": [
@@ -37182,7 +37633,8 @@
               "group_names": [
                 "みらくらぱーく！"
               ],
-              "original_value": true
+              "original_value": true,
+              "condition_route": "card_count"
             },
             "action": "draw_card",
             "count": 1,
@@ -37202,7 +37654,8 @@
               "text": "2人以上いる場合",
               "unit": "member",
               "card_type": "member_card",
-              "location": "stage"
+              "location": "stage",
+              "condition_route": "card_count"
             },
             "action": "modify_required_hearts",
             "heart_colors": [
@@ -37370,7 +37823,8 @@
           ],
           "card_type": "member_card",
           "count": 1,
-          "operator": ">="
+          "operator": ">=",
+          "condition_route": "card_count"
         },
         "followup_action": {
           "text": "{{heart_05.png|heart05}}{{icon_blade.png|ブレード}}",
@@ -37513,7 +37967,8 @@
           ],
           "target": "self",
           "location": "stage",
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -37588,7 +38043,8 @@
           ],
           "target": "self",
           "location": "stage",
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -37619,7 +38075,8 @@
           ],
           "target": "self",
           "location": "stage",
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "action": "sequential",
         "actions": [
@@ -37747,7 +38204,8 @@
               "source": "preceding_moved",
               "count": 3,
               "operator": "=",
-              "type": "card_count_condition"
+              "type": "card_count_condition",
+              "condition_route": "card_count"
             },
             "action": "gain_resource",
             "resource": "heart",
@@ -37874,7 +38332,8 @@
         "per_unit_source": "previous_moved_cards",
         "duration": "live_end",
         "target_count": 1,
-        "card_type": "member_card"
+        "card_type": "member_card",
+        "per_unit_mode": "discard_batch_this"
       }
     },
     {
@@ -38064,7 +38523,8 @@
           "aggregate": "total",
           "scope": "both",
           "type": "location_condition",
-          "operator": "="
+          "operator": "=",
+          "condition_route": "card_count"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -38154,7 +38614,8 @@
               "cost_limit": 15,
               "cost_limit_operator": ">=",
               "type": "comparison_condition",
-              "reference_card": "previous_selected"
+              "reference_card": "previous_selected",
+              "condition_route": "generic"
             },
             "action": "gain_resource",
             "resource": "heart",
@@ -38212,7 +38673,8 @@
           "heart02",
           "heart03",
           "heart06"
-        ]
+        ],
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -38270,7 +38732,8 @@
           "operator": ">=",
           "text": "自分のライブ中のカードが3枚以上ある場合",
           "target": "self",
-          "location": "live_card_zone"
+          "location": "live_card_zone",
+          "condition_route": "card_count"
         },
         "action": "modify_score",
         "value": 2,
@@ -38445,7 +38908,8 @@
             "per_unit_count": 1,
             "per_unit_type": "energy_deck",
             "card_type": "member_card",
-            "duration": "live_end"
+            "duration": "live_end",
+            "per_unit_mode": "energy_deck_moved"
           }
         ],
         "conditional": true,
@@ -38486,7 +38950,8 @@
             5
           ],
           "type": "comparison_condition",
-          "operator": "in"
+          "operator": "in",
+          "condition_route": "generic"
         },
         "alternative_condition": {
           "type": "both_condition",
@@ -38497,7 +38962,8 @@
             1,
             5
           ],
-          "card_type": "live_card"
+          "card_type": "live_card",
+          "condition_route": "both"
         },
         "primary_effect": {
           "text": "このカードのスコアを+1する",
@@ -38538,7 +39004,8 @@
               "temporal_scope": "this_turn",
               "type": "comparison_condition",
               "location": "stage",
-              "card_type": "member_card"
+              "card_type": "member_card",
+              "condition_route": "generic"
             },
             {
               "text": "自分のステージに『虹ヶ咲』のメンバーがいる場合",
@@ -38593,7 +39060,8 @@
         "per_unit_type": "member",
         "state": "wait",
         "location": "stage",
-        "target": "self"
+        "target": "self",
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -38631,7 +39099,8 @@
                 "to_state": "wait"
               },
               "card_type": "member_card",
-              "self_target": true
+              "self_target": true,
+              "condition_route": "state_change"
             }
           ]
         },
@@ -38769,7 +39238,8 @@
             "heart04",
             "heart05",
             "heart06"
-          ]
+          ],
+          "condition_route": "plain"
         },
         "action": "modify_score",
         "value": 1,
@@ -38851,7 +39321,8 @@
               "any_location": true,
               "self_target": true,
               "source": "discard",
-              "destination": "hand"
+              "destination": "hand",
+              "condition_route": "card_count"
             }
           ]
         },
@@ -38883,7 +39354,8 @@
           "self_target": true,
           "movement": "moved",
           "type": "location_condition",
-          "target": "self"
+          "target": "self",
+          "condition_route": "plain"
         },
         "count": 2,
         "card_type": "member_card",
@@ -38927,7 +39399,8 @@
             "per_unit_count": 1,
             "per_unit_type": "card",
             "location": "success_live_zone",
-            "target": "self"
+            "target": "self",
+            "per_unit_mode": "tally"
           },
           {
             "text": "成功させるための必要ハートを{{heart_00.png|heart0}}{{heart_00.png|heart0}}{{heart_00.png|heart0}}増やす",
@@ -38941,7 +39414,8 @@
             "per_unit_type": "card",
             "location": "success_live_zone",
             "target": "self",
-            "value": 3
+            "value": 3,
+            "per_unit_mode": "tally"
           }
         ],
         "heart_colors": [
@@ -38981,7 +39455,8 @@
           "target": "self",
           "group_names": [
             "虹ヶ咲"
-          ]
+          ],
+          "condition_route": "card_count"
         },
         "alternative_condition": {
           "type": "card_count_condition",
@@ -38994,7 +39469,8 @@
           ],
           "target": "self",
           "distinct": "card_name",
-          "card_type": "live_card"
+          "card_type": "live_card",
+          "condition_route": "card_count"
         },
         "primary_effect": {
           "text": "このカードのスコアを+1する",
@@ -39157,7 +39633,8 @@
               "cost_total": 20,
               "location": "stage",
               "target": "self",
-              "card_type": "member_card"
+              "card_type": "member_card",
+              "condition_route": "generic"
             }
           ],
           "text": "自分のステージのエリアすべてに『虹ヶ咲』のメンバーがいて、かつそれらのコストの合計が20以上の場合",
@@ -39213,7 +39690,8 @@
           "resource_type": "energy",
           "member_has_resource_under": true,
           "text": "自分のステージにエネルギーカードが下にあるメンバーがいる場合",
-          "target": "self"
+          "target": "self",
+          "condition_route": "card_count"
         },
         "action": "gain_resource",
         "resource": "heart",
@@ -39251,7 +39729,8 @@
             "heart06"
           ],
           "card_type": "member_card",
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "action": "gain_resource",
         "resource": "blade",
@@ -39325,7 +39804,8 @@
             "heart06"
           ],
           "card_type": "member_card",
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "action": "modify_score",
         "value": 1,
@@ -39359,7 +39839,8 @@
           "comparison_type": "score",
           "count": 3,
           "operator": "=",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "source": "discard",
         "destination": "hand",
@@ -39395,7 +39876,8 @@
               "operator": ">=",
               "text": "自分か相手の成功ライブカード置き場にカードが2枚以上あり、",
               "location": "success_live_zone",
-              "target": "either"
+              "target": "either",
+              "condition_route": "card_count"
             },
             {
               "type": "location_condition",
@@ -39406,7 +39888,8 @@
               "location": "stage",
               "count": 3,
               "operator": ">=",
-              "unit": "member"
+              "unit": "member",
+              "condition_route": "card_count"
             }
           ],
           "text": "自分か相手の成功ライブカード置き場にカードが2枚以上あり、かつ自分のステージに名前の異なるメンバーが3人以上いる場合",
@@ -39446,7 +39929,8 @@
           ],
           "card_type": "member_card",
           "operator": ">=",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "action": "sequential",
         "actions": [
@@ -39493,7 +39977,8 @@
           ],
           "target": "self",
           "location": "stage",
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "action": "sequential",
         "actions": [
@@ -39578,14 +40063,16 @@
               "location": "stage",
               "negation": true,
               "heart_type": "all",
-              "target": "self"
+              "target": "self",
+              "condition_route": "plain"
             },
             {
               "text": "自分のステージにいるメンバーの{{live_start.png|ライブ開始時}}能力が解決するたび",
               "target": "self",
               "location": "stage",
               "card_type": "member_card",
-              "type": "location_condition"
+              "type": "location_condition",
+              "condition_route": "plain"
             }
           ],
           "text": "そのメンバーが{{icon_all.png|ハート}}を持たない場合、かつ、自分のステージにいるメンバーの{{live_start.png|ライブ開始時}}能力が解決するたび"
@@ -39628,7 +40115,8 @@
           "target": "self",
           "location": "stage",
           "card_type": "member_card",
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         }
       },
       "watch_mask": 512,
@@ -39689,7 +40177,8 @@
           "card_type": "member_card",
           "self_target": true,
           "source": "stage",
-          "destination": "discard"
+          "destination": "discard",
+          "condition_route": "card_count"
         },
         "source": "discard",
         "destination": "hand",
@@ -39817,7 +40306,8 @@
               "text": "それらのメンバーカードの中に2種類以上のブレードハートの色がある場合",
               "unit": "types",
               "source": "preceding_moved",
-              "card_type": "member_card"
+              "card_type": "member_card",
+              "condition_route": "card_count"
             },
             "action": "gain_resource",
             "resource": "heart",
@@ -39910,7 +40400,8 @@
                 "虹ヶ咲"
               ],
               "location": "stage",
-              "card_type": "member_card"
+              "card_type": "member_card",
+              "condition_route": "state_change"
             }
           ]
         }
@@ -40031,7 +40522,8 @@
               "blade_greater_than_all": true,
               "scope": "both",
               "type": "comparison_condition",
-              "all": true
+              "all": true,
+              "condition_route": "blade_superlative"
             },
             "action": "modify_score",
             "value": 1,
@@ -40117,7 +40609,8 @@
               "count": 1,
               "operator": ">=",
               "target": "self",
-              "text": "控え室にグループのライブカードがある場合"
+              "text": "控え室にグループのライブカードがある場合",
+              "condition_route": "card_count"
             },
             {
               "type": "card_count_condition",
@@ -40131,7 +40624,8 @@
               "count": 1,
               "operator": ">=",
               "target": "self",
-              "text": "ブレードハートを持たないグループのメンバーカードがある場合"
+              "text": "ブレードハートを持たないグループのメンバーカードがある場合",
+              "condition_route": "card_count"
             }
           ],
           "text": "控え室にグループのライブカードとブレードハートを持たないグループのメンバーカードがある場合"
@@ -40185,7 +40679,8 @@
               "card_type": "energy_card",
               "source": "preceding_moved",
               "location": "energy_zone",
-              "target": "self"
+              "target": "self",
+              "condition_route": "card_count"
             },
             {
               "type": "card_count_condition",
@@ -40193,7 +40688,8 @@
               "operator": ">=",
               "text": "自分のエネルギーが10枚以上ある場合",
               "target": "self",
-              "location": "energy_zone"
+              "location": "energy_zone",
+              "condition_route": "card_count"
             }
           ],
           "text": "これによりエネルギーカードを1枚以上置いており、かつ自分のエネルギーが10枚以上ある場合",
@@ -40332,7 +40828,8 @@
           "target": "self",
           "any_location": true,
           "source": "deck",
-          "destination": "discard"
+          "destination": "discard",
+          "condition_route": "card_count"
         },
         "group_names": [
           "虹ヶ咲"
@@ -40493,7 +40990,8 @@
                   "target": "self",
                   "group_names": [
                     "虹ヶ咲"
-                  ]
+                  ],
+                  "condition_route": "card_count"
                 },
                 {
                   "text": "それらのメンバーが持つハートの中にその色のハートがない場合",
@@ -40506,7 +41004,8 @@
                   ],
                   "count": 1,
                   "operator": ">=",
-                  "no_heart_color_from_choice": true
+                  "no_heart_color_from_choice": true,
+                  "condition_route": "card_count"
                 }
               ],
               "text": "自分のステージに『虹ヶ咲』のメンバーが3人以上おり、かつ、それらのメンバーが持つハートの中にその色のハートがない場合",
@@ -40553,7 +41052,8 @@
           "location": "live_card_zone",
           "card_type": "live_card",
           "negation": true,
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "action": "sequential",
         "actions": [
@@ -40608,7 +41108,8 @@
         ],
         "location": "stage",
         "target": "self",
-        "exclude_self": true
+        "exclude_self": true,
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -40723,7 +41224,8 @@
               "text": "これにより控え室に置いたカードがメンバーカードの場合",
               "card_type": "member_card",
               "type": "card_count_condition",
-              "source": "preceding_moved"
+              "source": "preceding_moved",
+              "condition_route": "card_count"
             },
             {
               "text": "そのメンバーカードが持つハートの色が、自分のステージにいるすべてのメンバーが持つハートの色の中にすべて含まれる場合",
@@ -40731,7 +41233,8 @@
               "source": "preceding_moved",
               "target": "self",
               "all_moved_heart_colors_included": true,
-              "all_members": true
+              "all_members": true,
+              "condition_route": "card_count"
             }
           ]
         },
@@ -40747,7 +41250,8 @@
           "per_unit_count": 1,
           "per_unit_type": "included_heart_colors",
           "value": 1,
-          "all": true
+          "all": true,
+          "per_unit_mode": "tally"
         },
         "all": true,
         "heart_colors": [
@@ -40783,7 +41287,8 @@
               "heart02"
             ],
             "all": true,
-            "max_repeats": 3
+            "max_repeats": 3,
+            "per_unit_mode": "tally"
           },
           {
             "text": "自分は余剰ハートをすべて失う。この能力ではスコアは+3までしか増えない",
@@ -40824,7 +41329,8 @@
           "card_type": "live_card",
           "self_target": true,
           "source": "discard",
-          "destination": "live_card_zone"
+          "destination": "live_card_zone",
+          "condition_route": "card_count"
         },
         "action": "modify_required_hearts",
         "heart_colors": [
@@ -40878,7 +41384,8 @@
               "cost_limit_operator": ">=",
               "card_property": "no_blade_heart",
               "type": "card_count_condition",
-              "source": "preceding_moved"
+              "source": "preceding_moved",
+              "condition_route": "card_count"
             },
             "action": "modify_score",
             "value": 1,
@@ -41002,7 +41509,8 @@
           "text": "このターン、自分の『虹ヶ咲』のカードの効果によってウェイト状態の自分のエネルギーをアクティブにしていた場合",
           "group_names": [
             "虹ヶ咲"
-          ]
+          ],
+          "condition_route": "state_change"
         },
         "primary_effect": {
           "text": "このカードのスコアを+1する",
@@ -41026,7 +41534,8 @@
               "text": "このターン、自分の『虹ヶ咲』のカードの効果によってウェイト状態の自分のエネルギーをアクティブにしていた場合",
               "group_names": [
                 "虹ヶ咲"
-              ]
+              ],
+              "condition_route": "state_change"
             },
             {
               "type": "state_condition",
@@ -41039,7 +41548,8 @@
               "text": "このターン、自分の『虹ヶ咲』のカードの効果によって自分のステージにいるウェイト状態のメンバーもアクティブにしていた場合",
               "group_names": [
                 "虹ヶ咲"
-              ]
+              ],
+              "condition_route": "state_change"
             }
           ],
           "text": "さらに、自分の『虹ヶ咲』のカードの効果によって自分のステージにいるウェイト状態のメンバーもアクティブにしていた場合"
@@ -41169,7 +41679,8 @@
           "target": "self",
           "group_names": [
             "虹ヶ咲"
-          ]
+          ],
+          "condition_route": "card_count"
         },
         "action": "modify_required_hearts",
         "heart_colors": [
@@ -41260,7 +41771,8 @@
           "count": 10,
           "operator": ">=",
           "aggregate": "total",
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "card_count"
         },
         "action": "modify_score",
         "value": 1,
@@ -41534,7 +42046,8 @@
             "虹ヶ咲"
           ],
           "location": "stage",
-          "card_type": "member_card"
+          "card_type": "member_card",
+          "condition_route": "state_change"
         }
       },
       "watch_mask": 256,
@@ -41787,7 +42300,8 @@
           "aggregate": "total",
           "scope": "both",
           "type": "location_condition",
-          "operator": "="
+          "operator": "=",
+          "condition_route": "card_count"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -41824,7 +42338,8 @@
               "location": "discard",
               "count": 8,
               "operator": "<",
-              "type": "comparison_condition"
+              "type": "comparison_condition",
+              "condition_route": "generic"
             },
             "source": "deck_top",
             "destination": "discard",
@@ -41915,7 +42430,8 @@
           "location": "revealed_cards",
           "target": "opponent",
           "text": "エールにより公開された相手のカードの中にライブカードがある場合",
-          "card_type": "live_card"
+          "card_type": "live_card",
+          "condition_route": "plain"
         },
         "action": "draw_card",
         "count": 1,
@@ -41947,7 +42463,8 @@
         "per_unit_count": 1,
         "per_unit_type": "under_member",
         "location": "success_live_zone",
-        "target": "self"
+        "target": "self",
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -41999,7 +42516,8 @@
           "text": "エールにより自分のカードを1枚以上公開したとき、それらのカードの中にブレードハートを持つカードが2枚以下の場合",
           "location": "revealed_cards",
           "target": "self",
-          "card_property": "has_blade_heart"
+          "card_property": "has_blade_heart",
+          "condition_route": "card_count"
         }
       },
       "watch_mask": 16,
@@ -42054,7 +42572,8 @@
           "text": "エールにより自分のカードを1枚以上公開したとき、それらのカードの中にブレードハートを持つカードが2枚以下の場合",
           "location": "revealed_cards",
           "target": "self",
-          "card_property": "has_blade_heart"
+          "card_property": "has_blade_heart",
+          "condition_route": "card_count"
         }
       },
       "watch_mask": 16,
@@ -42084,7 +42603,8 @@
           "heart_colors": [
             "heart02"
           ],
-          "aggregate": "total"
+          "aggregate": "total",
+          "condition_route": "card_count"
         },
         "action": "modify_required_hearts_global",
         "operation": "increase",
@@ -42121,7 +42641,8 @@
           "heart_colors": [
             "heart05"
           ],
-          "aggregate": "total"
+          "aggregate": "total",
+          "condition_route": "card_count"
         },
         "action": "modify_required_hearts_global",
         "operation": "increase",
@@ -42158,7 +42679,8 @@
           "count": 4,
           "operator": ">=",
           "aggregate": "total",
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "card_count"
         },
         "action": "gain_resource",
         "resource": "heart",
@@ -42213,7 +42735,8 @@
           "location": "stage",
           "card_type": "member_card",
           "text": "相手のステージにいるすべてのメンバーのそれぞれのコストよりコストが高いメンバーが自分のステージにいる場合",
-          "all": true
+          "all": true,
+          "condition_route": "all_cost"
         },
         "action": "gain_resource",
         "resource": "blade",
@@ -42246,7 +42769,8 @@
           "count": 4,
           "operator": ">=",
           "aggregate": "total",
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "card_count"
         },
         "action": "gain_resource",
         "resource": "heart",
@@ -42299,7 +42823,8 @@
           "card_type": "live_card",
           "operator": ">",
           "comparison_target": "opponent",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "action": "modify_score",
         "value": 1,
@@ -42557,7 +43082,8 @@
               "operator": ">=",
               "text": "自分の成功ライブカード置き場にカードが2枚以上ある場合",
               "location": "success_live_card_zone",
-              "target": "self"
+              "target": "self",
+              "condition_route": "card_count"
             }
           }
         ],
@@ -42616,7 +43142,8 @@
             "per_unit_source": "previous_moved_cards",
             "group_names": [
               "Aqours"
-            ]
+            ],
+            "per_unit_mode": "tally"
           }
         ],
         "condition": {
@@ -42624,7 +43151,8 @@
           "location": "revealed_cards",
           "target": "self",
           "text": "自分がエールしたとき",
-          "yell_trigger": true
+          "yell_trigger": true,
+          "condition_route": "plain"
         },
         "conditional": true,
         "group_names": [
@@ -42653,7 +43181,8 @@
           "resource_type": "energy",
           "operator": ">",
           "comparison_target": "self",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "action": "modify_score",
         "value": 1,
@@ -42679,7 +43208,8 @@
           "location": "revealed_cards",
           "target": "self",
           "text": "エールにより公開された自分のカードの中にライブカードがある場合",
-          "card_type": "live_card"
+          "card_type": "live_card",
+          "condition_route": "plain"
         },
         "action": "modify_score",
         "value": 1,
@@ -42729,7 +43259,8 @@
               "count": 2,
               "operator": ">=",
               "type": "comparison_condition",
-              "source": "preceding_moved"
+              "source": "preceding_moved",
+              "condition_route": "generic"
             }
           }
         ]
@@ -42819,7 +43350,8 @@
               "source": "preceding_moved",
               "type": "card_count_condition",
               "count": 2,
-              "operator": "="
+              "operator": "=",
+              "condition_route": "card_count"
             },
             "duration": "live_end"
           },
@@ -42838,7 +43370,8 @@
               "source": "preceding_moved",
               "type": "card_count_condition",
               "count": 2,
-              "operator": "="
+              "operator": "=",
+              "condition_route": "card_count"
             }
           }
         ],
@@ -42972,7 +43505,8 @@
           "resource_type": "energy",
           "operator": ">",
           "comparison_target": "self",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -43017,7 +43551,8 @@
               "source": "preceding_moved",
               "count": 1,
               "operator": ">=",
-              "type": "card_count_condition"
+              "type": "card_count_condition",
+              "condition_route": "card_count"
             },
             "action": "gain_resource",
             "resource": "heart",
@@ -43054,7 +43589,8 @@
           "unit": "member",
           "card_type": "member_card",
           "location": "stage",
-          "target": "self"
+          "target": "self",
+          "condition_route": "card_count"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -43104,7 +43640,8 @@
               "cost_limit": 10,
               "cost_limit_operator": ">=",
               "source": "preceding_moved",
-              "type": "comparison_condition"
+              "type": "comparison_condition",
+              "condition_route": "generic"
             },
             "action": "gain_resource",
             "resource": "heart",
@@ -43195,7 +43732,8 @@
               "unit": "member",
               "card_type": "member_card",
               "location": "stage",
-              "target": "self"
+              "target": "self",
+              "condition_route": "card_count"
             },
             "source": "deck_bottom",
             "destination": "discard",
@@ -43213,7 +43751,8 @@
               "text": "それらの中にメンバーカードが3枚以上ある場合",
               "card_type": "member_card",
               "source": "preceding_moved",
-              "location": "stage"
+              "location": "stage",
+              "condition_route": "card_count"
             },
             "action": "draw_card",
             "count": 1,
@@ -43229,7 +43768,8 @@
               "count": 5,
               "operator": "=",
               "type": "card_count_condition",
-              "location": "stage"
+              "location": "stage",
+              "condition_route": "card_count"
             },
             "action": "modify_score",
             "value": 1,
@@ -43273,7 +43813,8 @@
               "count": 1,
               "operator": "==",
               "target": "self",
-              "text": "相手のエネルギーが自分より1枚多い場合"
+              "text": "相手のエネルギーが自分より1枚多い場合",
+              "condition_route": "generic"
             },
             "primary_effect": {
               "text": "このカードのスコアを+1する",
@@ -43288,7 +43829,8 @@
               "count": 2,
               "operator": ">=",
               "target": "self",
-              "text": "2枚以上多い場合"
+              "text": "2枚以上多い場合",
+              "condition_route": "generic"
             },
             "alternative_effect": {
               "text": "スコアを+2する",
@@ -43309,7 +43851,8 @@
           "target": "self",
           "group_names": [
             "Aqours"
-          ]
+          ],
+          "condition_route": "card_count"
         }
       }
     },
@@ -43479,7 +44022,8 @@
           "target": "self",
           "comparison_target": "self",
           "activation_position": "center",
-          "yell_trigger": true
+          "yell_trigger": true,
+          "condition_route": "card_count"
         },
         "source": "stage",
         "state_change": "wait",
@@ -43674,7 +44218,8 @@
             "per_unit_source": "previous_moved_cards",
             "duration": "live_end",
             "position": "center",
-            "card_type": "member_card"
+            "card_type": "member_card",
+            "per_unit_mode": "discard_batch_this"
           }
         ],
         "group_names": [
@@ -43755,7 +44300,8 @@
             ],
             "location": "success_live_zone",
             "per_unit_count": 1,
-            "same_name_from_success_zone": true
+            "same_name_from_success_zone": true,
+            "per_unit_mode": "tally"
           },
           {
             "action": "move_cards",
@@ -43771,7 +44317,8 @@
             ],
             "location": "success_live_zone",
             "text": "自分の成功ライブカード置き場にある『Aqours』の各ライブカードにつき、自分の控え室から、それぞれそのカードと同じカード名を持つライブカードを1枚まで選び、それらを好きな順番でデッキの上に置く",
-            "per_unit_count": 1
+            "per_unit_count": 1,
+            "per_unit_mode": "tally"
           }
         ],
         "per_unit": true,
@@ -43781,7 +44328,8 @@
         ],
         "location": "success_live_zone",
         "target": "self",
-        "per_unit_count": 1
+        "per_unit_count": 1,
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -43858,7 +44406,8 @@
                 "duration": "live_end",
                 "shuffle": true,
                 "target_count": 1,
-                "card_type": "member_card"
+                "card_type": "member_card",
+                "per_unit_mode": "discard_batch_this"
               }
             ],
             "group_names": [
@@ -44105,7 +44654,8 @@
               "source": "preceding_moved",
               "count": 1,
               "target": "self",
-              "same_unit_name": true
+              "same_unit_name": true,
+              "condition_route": "generic"
             },
             "count": 1,
             "action": "select",
@@ -44552,7 +45102,8 @@
           "target": "self",
           "text": "自分がエールしたとき、エールにより公開された自分のカードの中にライブカードがある場合",
           "card_type": "live_card",
-          "yell_trigger": true
+          "yell_trigger": true,
+          "condition_route": "plain"
         },
         "action": "gain_resource",
         "resource": "heart",
@@ -44648,7 +45199,8 @@
               "card_type": "live_card",
               "group_names": [
                 "Aqours"
-              ]
+              ],
+              "condition_route": "plain"
             },
             "action": "draw_card",
             "count": 1,
@@ -44671,7 +45223,8 @@
                 "Aqours"
               ],
               "card_property": "has_blade_heart",
-              "location": "revealed_cards"
+              "location": "revealed_cards",
+              "condition_route": "card_count"
             },
             "action": "modify_score",
             "value": 1,
@@ -44785,7 +45338,8 @@
           "target": "self",
           "group_names": [
             "CYaRon！"
-          ]
+          ],
+          "condition_route": "card_count"
         },
         "action": "sequential",
         "actions": [
@@ -44799,7 +45353,8 @@
               "aggregate": "total",
               "count": 12,
               "operator": ">=",
-              "text": "自分と相手の手札の枚数の合計が12枚以上あるなら"
+              "text": "自分と相手の手札の枚数の合計が12枚以上あるなら",
+              "condition_route": "card_count"
             },
             "action": "sequential",
             "actions": [
@@ -44833,7 +45388,8 @@
               "aggregate": "total",
               "count": 15,
               "operator": ">=",
-              "text": "自分と相手のエネルギーの合計が15枚以上あるなら"
+              "text": "自分と相手のエネルギーの合計が15枚以上あるなら",
+              "condition_route": "card_count"
             },
             "action": "sequential",
             "actions": [
@@ -44913,7 +45469,8 @@
               "card_type": "member_card",
               "count": 1,
               "operator": ">=",
-              "text": "これによりデッキに置かれたメンバーカードが持つ{{heart_04.png|heart04}}1つにつき、このカードの必要ハートを{{heart_04.png|heart04}}減らす"
+              "text": "これによりデッキに置かれたメンバーカードが持つ{{heart_04.png|heart04}}1つにつき、このカードの必要ハートを{{heart_04.png|heart04}}減らす",
+              "condition_route": "card_count"
             },
             "followup_action": {
               "text": "これによりデッキに置かれたメンバーカードが持つ{{heart_04.png|heart04}}1つにつき、このカードの必要ハートを{{heart_04.png|heart04}}減らす",
@@ -44931,7 +45488,8 @@
               ],
               "per_unit_source": "previous_moved_cards",
               "card_type": "member_card",
-              "value": 1
+              "value": 1,
+              "per_unit_mode": "tally"
             },
             "group_names": [
               "AZALEA"
@@ -45045,13 +45603,15 @@
           "location": "revealed_cards",
           "target": "self",
           "text": "自分がエールしたとき",
-          "yell_trigger": true
+          "yell_trigger": true,
+          "condition_route": "plain"
         },
         "target": "self",
         "heart_colors": [
           "heart02"
         ],
-        "card_type": "live_card"
+        "card_type": "live_card",
+        "per_unit_mode": "revealed_filtered"
       },
       "watch_mask": 16,
       "watch_event": "yell_revealed"
@@ -45337,7 +45897,8 @@
           "target": "self",
           "group_names": [
             "Liella!"
-          ]
+          ],
+          "condition_route": "card_count"
         },
         "source": "energy_deck",
         "destination": "energy_zone",
@@ -45369,7 +45930,8 @@
           "card_type": "member_card",
           "location": "stage",
           "target": "self",
-          "aggregate": "total"
+          "aggregate": "total",
+          "condition_route": "card_count"
         },
         "source": "stage",
         "cost_limit": 2,
@@ -45403,7 +45965,8 @@
           "aggregate": "total",
           "scope": "both",
           "type": "location_condition",
-          "operator": "="
+          "operator": "=",
+          "condition_route": "card_count"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -45443,7 +46006,8 @@
             "Liella!"
           ],
           "yell_trigger": true,
-          "card_property": "has_score_icon"
+          "card_property": "has_score_icon",
+          "condition_route": "card_count"
         },
         "action": "gain_resource",
         "resource": "heart",
@@ -45513,7 +46077,8 @@
           "text": "エールにより公開された自分のカードの中にブレードハートを持つカードがないとき",
           "negation": true,
           "card_property": "has_blade_heart",
-          "yell_trigger": true
+          "yell_trigger": true,
+          "condition_route": "plain"
         },
         "action": "gain_resource",
         "resource": "heart",
@@ -45547,7 +46112,8 @@
           "text": "エールにより公開された自分のカードの中にブレードハートを持つカードがないとき",
           "negation": true,
           "card_property": "has_blade_heart",
-          "yell_trigger": true
+          "yell_trigger": true,
+          "condition_route": "plain"
         },
         "action": "gain_resource",
         "resource": "heart",
@@ -45581,7 +46147,8 @@
           "text": "エールにより公開された自分のカードの中にブレードハートを持つカードがないとき",
           "negation": true,
           "card_property": "has_blade_heart",
-          "yell_trigger": true
+          "yell_trigger": true,
+          "condition_route": "plain"
         },
         "action": "gain_resource",
         "resource": "heart",
@@ -45710,7 +46277,8 @@
           "type": "location_condition",
           "location": "stage",
           "position": "left_side",
-          "text": "この能力は左サイドエリアにいる場合のみ発動する。"
+          "text": "この能力は左サイドエリアにいる場合のみ発動する。",
+          "condition_route": "plain"
         },
         "activation_position": "left_side",
         "position": "left_side"
@@ -45789,7 +46357,8 @@
           "type": "location_condition",
           "location": "stage",
           "position": "right_side",
-          "text": "この能力は右サイドエリアにいる場合のみ発動する。"
+          "text": "この能力は右サイドエリアにいる場合のみ発動する。",
+          "condition_route": "plain"
         },
         "activation_position": "right_side",
         "position": "right_side"
@@ -45822,7 +46391,8 @@
         "per_unit": true,
         "duration": "live_end",
         "per_unit_count": 1,
-        "per_unit_type": "paid_energy"
+        "per_unit_type": "paid_energy",
+        "per_unit_mode": "paid_energy"
       }
     },
     {
@@ -46003,7 +46573,8 @@
           "operator": ">=",
           "text": "自分のエネルギーが10枚以上あるかぎり",
           "target": "self",
-          "location": "energy_zone"
+          "location": "energy_zone",
+          "condition_route": "card_count"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -46114,7 +46685,8 @@
           "operator": ">=",
           "text": "自分のエネルギーが6枚以上ある場合",
           "target": "self",
-          "location": "energy_zone"
+          "location": "energy_zone",
+          "condition_route": "card_count"
         },
         "source": "energy_deck",
         "destination": "energy_zone",
@@ -46148,7 +46720,8 @@
               "operator": ">=",
               "text": "自分か相手の成功ライブカード置き場にカードが2枚以上あり、",
               "location": "success_live_zone",
-              "target": "either"
+              "target": "either",
+              "condition_route": "card_count"
             },
             {
               "type": "card_count_condition",
@@ -46158,7 +46731,8 @@
               "location": "revealed_cards",
               "card_type": "live_card",
               "target": "self",
-              "card_property": "has_score_icon"
+              "card_property": "has_score_icon",
+              "condition_route": "card_count"
             }
           ],
           "text": "自分か相手の成功ライブカード置き場にカードが2枚以上あり、かつエールにより公開された自分のカードの中に{{icon_score.png|スコア}}を持つライブカードが1枚以上ある場合",
@@ -46245,7 +46819,8 @@
         "self_target": true,
         "per_unit": true,
         "per_unit_count": 4,
-        "per_unit_type": "paid_energy"
+        "per_unit_type": "paid_energy",
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -46716,7 +47291,8 @@
           "target": "self",
           "group_names": [
             "5yncri5e!"
-          ]
+          ],
+          "condition_route": "card_count"
         },
         "source": "discard",
         "destination": "hand",
@@ -46745,7 +47321,8 @@
           "resource_type": "energy",
           "operator": ">",
           "comparison_target": "opponent",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -46836,7 +47413,8 @@
           ],
           "target": "self",
           "location": "stage",
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "action": "sequential",
         "actions": [
@@ -46884,7 +47462,8 @@
           "resource_type": "energy",
           "operator": ">",
           "comparison_target": "opponent",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "action": "modify_score",
         "value": 1,
@@ -47020,7 +47599,8 @@
           "all_members": true,
           "group_names": [
             "Liella!"
-          ]
+          ],
+          "condition_route": "plain"
         },
         "action": "modify_score",
         "value": 1,
@@ -47227,7 +47807,8 @@
               "operator": ">=",
               "text": "自分のエネルギーが6枚以上あるかぎり",
               "target": "self",
-              "location": "energy_zone"
+              "location": "energy_zone",
+              "condition_route": "card_count"
             },
             "duration": "as_long_as",
             "conditional": true,
@@ -47245,7 +47826,8 @@
               "count": 8,
               "operator": ">=",
               "text": "8枚以上あるかぎり",
-              "location": "energy_zone"
+              "location": "energy_zone",
+              "condition_route": "card_count"
             },
             "duration": "as_long_as",
             "conditional": true,
@@ -47278,7 +47860,8 @@
         "condition": {
           "text": "自分のアクティブ状態のエネルギーがあるかぎり",
           "type": "energy_state_condition",
-          "energy_state": "active"
+          "energy_state": "active",
+          "condition_route": "energy_state"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -47314,7 +47897,8 @@
               "operator": ">=",
               "text": "自分のエネルギーが6枚以上あるかぎり",
               "target": "self",
-              "location": "energy_zone"
+              "location": "energy_zone",
+              "condition_route": "card_count"
             },
             "duration": "as_long_as",
             "conditional": true,
@@ -47332,7 +47916,8 @@
               "count": 8,
               "operator": ">=",
               "text": "8枚以上あるかぎり",
-              "location": "energy_zone"
+              "location": "energy_zone",
+              "condition_route": "card_count"
             },
             "duration": "as_long_as",
             "conditional": true,
@@ -47486,7 +48071,8 @@
               "operator": ">=",
               "text": "自分のエネルギーが6枚以上あるかぎり",
               "target": "self",
-              "location": "energy_zone"
+              "location": "energy_zone",
+              "condition_route": "card_count"
             },
             "duration": "as_long_as",
             "conditional": true,
@@ -47504,7 +48090,8 @@
               "count": 8,
               "operator": ">=",
               "text": "8枚以上あるかぎり",
-              "location": "energy_zone"
+              "location": "energy_zone",
+              "condition_route": "card_count"
             },
             "duration": "as_long_as",
             "conditional": true,
@@ -47665,7 +48252,8 @@
         "location": "stage",
         "target": "self",
         "need_heart_total": 4,
-        "need_heart_operator": ">="
+        "need_heart_operator": ">=",
+        "per_unit_mode": "tally"
       }
     },
     {
@@ -47710,7 +48298,8 @@
             "ライブ開始時"
           ],
           "card_type": "member_card",
-          "type": "location_condition"
+          "type": "location_condition",
+          "condition_route": "plain"
         },
         "action": "modify_score",
         "value": 1,
@@ -47815,7 +48404,8 @@
             ],
             "distinct": "card_name",
             "location": "stage",
-            "target": "self"
+            "target": "self",
+            "per_unit_mode": "tally"
           },
           {
             "text": "このカードの必要ハートに含まれる{{heart_02.png|heart02}}が9以上の場合、このカードのスコアを+1する",
@@ -47866,7 +48456,8 @@
           "target": "self",
           "group_names": [
             "KALEIDOSCORE"
-          ]
+          ],
+          "condition_route": "card_count"
         },
         "source": "energy_deck",
         "destination": "energy_zone",
@@ -47896,7 +48487,8 @@
           "operator": ">=",
           "text": "自分のエネルギーが11枚以上ある場合",
           "target": "self",
-          "location": "energy_zone"
+          "location": "energy_zone",
+          "condition_route": "card_count"
         },
         "action": "modify_score",
         "value": 1,
@@ -47928,7 +48520,8 @@
           "target": "self",
           "group_names": [
             "5yncri5e!"
-          ]
+          ],
+          "condition_route": "card_count"
         },
         "source": "stage",
         "card_type": "member_card",
@@ -47961,7 +48554,8 @@
         "per_unit": true,
         "per_unit_count": 6,
         "per_unit_type": "energy",
-        "target": "self"
+        "target": "self",
+        "per_unit_mode": "raw_multiplier"
       }
     },
     {
@@ -48079,7 +48673,8 @@
           "operator": ">=",
           "text": "自分のエネルギーが9枚以上ある場合",
           "target": "self",
-          "location": "energy_zone"
+          "location": "energy_zone",
+          "condition_route": "card_count"
         },
         "look_action": {
           "text": "自分のデッキの上からカードを5枚見る。",
@@ -48266,7 +48861,8 @@
           "comparison_type": "cost",
           "cost_limit": 13,
           "cost_limit_operator": ">=",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "condition_route": "generic"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -48399,7 +48995,8 @@
           "operator": ">=",
           "text": "自分のエネルギーが7枚以上ある場合",
           "target": "self",
-          "location": "energy_zone"
+          "location": "energy_zone",
+          "condition_route": "card_count"
         },
         "exclude_self": true
       }

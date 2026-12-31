@@ -532,6 +532,114 @@ impl ConditionCardType {
 
 impl_deref_str!(ConditionCardType);
 
+/// Parser-emitted evaluator route for the four shape-routed condition families
+/// (`Location`, `Comparison`, `Resource`, `State`).
+///
+/// The parser classifies every such condition once at extraction time
+/// (`cards/ability_extraction/parser_routes.py`) and stamps the route onto the
+/// wire as `condition_route`. The engine dispatches on this typed discriminant
+/// instead of re-deriving which evaluator applies from the presence of sibling
+/// fields — the precedence chain (`negation` polarity, moved-card sources,
+/// position overlays, …) lives in the parser, where the clause is known.
+///
+/// One enum covers all four families; the family is already fixed by the
+/// `Condition` variant, and the router rejects a route from another family
+/// (fail closed) so a malformed wire value cannot pick a wrong evaluator.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde_support", derive(Serialize, Deserialize))]
+pub enum ConditionRoute {
+    /// Comparison: superlative over the selected card's hearts or cost.
+    #[cfg_attr(feature = "serde_support", serde(rename = "selected_stat_superlative"))]
+    ComparisonSelectedStatSuperlative,
+    /// Comparison: superlative over the selected card's blades.
+    #[cfg_attr(feature = "serde_support", serde(rename = "blade_superlative"))]
+    ComparisonBladeSuperlative,
+    /// Comparison: `values` present with no `operator` (both-value check).
+    #[cfg_attr(feature = "serde_support", serde(rename = "both"))]
+    ComparisonBoth,
+    /// Comparison: highest-cost-on-stage check (position set, no count).
+    #[cfg_attr(feature = "serde_support", serde(rename = "highest_cost_on_stage"))]
+    ComparisonHighestCostOnStage,
+    /// Comparison: all-cost comparison (`all: true`, cost type, no position).
+    #[cfg_attr(feature = "serde_support", serde(rename = "all_cost"))]
+    ComparisonAllCost,
+    /// Comparison: generic numeric comparison evaluator.
+    #[cfg_attr(feature = "serde_support", serde(rename = "generic"))]
+    ComparisonGeneric,
+    /// Location: plain presence / property check.
+    #[cfg_attr(feature = "serde_support", serde(rename = "plain"))]
+    LocationPlain,
+    /// Location: counted (or moved-source) card-count check.
+    #[cfg_attr(feature = "serde_support", serde(rename = "card_count"))]
+    LocationCardCount,
+    /// Location: distinct multi-zone combined count.
+    #[cfg_attr(feature = "serde_support", serde(rename = "multi_location"))]
+    LocationMultiLocation,
+    /// Resource: resource-zone check (`resource_type` present).
+    #[cfg_attr(feature = "serde_support", serde(rename = "resource"))]
+    ResourceResource,
+    /// Resource: card blade-count check.
+    #[cfg_attr(feature = "serde_support", serde(rename = "card_blade"))]
+    ResourceCardBlade,
+    /// State: from/to state transition check.
+    #[cfg_attr(feature = "serde_support", serde(rename = "state_change"))]
+    StateStateChange,
+    /// State: energy orientation check (`energy_state` present).
+    #[cfg_attr(feature = "serde_support", serde(rename = "energy_state"))]
+    StateEnergyState,
+    /// State: plain stage/card state check.
+    #[cfg_attr(feature = "serde_support", serde(rename = "stage_state"))]
+    StateStageState,
+}
+
+impl ConditionRoute {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ConditionRoute::ComparisonSelectedStatSuperlative => "selected_stat_superlative",
+            ConditionRoute::ComparisonBladeSuperlative => "blade_superlative",
+            ConditionRoute::ComparisonBoth => "both",
+            ConditionRoute::ComparisonHighestCostOnStage => "highest_cost_on_stage",
+            ConditionRoute::ComparisonAllCost => "all_cost",
+            ConditionRoute::ComparisonGeneric => "generic",
+            ConditionRoute::LocationPlain => "plain",
+            ConditionRoute::LocationCardCount => "card_count",
+            ConditionRoute::LocationMultiLocation => "multi_location",
+            ConditionRoute::ResourceResource => "resource",
+            ConditionRoute::ResourceCardBlade => "card_blade",
+            ConditionRoute::StateStateChange => "state_change",
+            ConditionRoute::StateEnergyState => "energy_state",
+            ConditionRoute::StateStageState => "stage_state",
+        }
+    }
+
+    /// Wire decode table. Unknown spellings return `None` (the router then
+    /// fails closed with an error log) rather than guessing an evaluator.
+    // Not `core::str::FromStr`: a wire decode table returning `Option`, not a
+    // fallible parser.
+    #[allow(clippy::should_implement_trait)]
+    pub fn from_wire(s: &str) -> Option<ConditionRoute> {
+        match s {
+            "selected_stat_superlative" => Some(ConditionRoute::ComparisonSelectedStatSuperlative),
+            "blade_superlative" => Some(ConditionRoute::ComparisonBladeSuperlative),
+            "both" => Some(ConditionRoute::ComparisonBoth),
+            "highest_cost_on_stage" => Some(ConditionRoute::ComparisonHighestCostOnStage),
+            "all_cost" => Some(ConditionRoute::ComparisonAllCost),
+            "generic" => Some(ConditionRoute::ComparisonGeneric),
+            "plain" => Some(ConditionRoute::LocationPlain),
+            "card_count" => Some(ConditionRoute::LocationCardCount),
+            "multi_location" => Some(ConditionRoute::LocationMultiLocation),
+            "resource" => Some(ConditionRoute::ResourceResource),
+            "card_blade" => Some(ConditionRoute::ResourceCardBlade),
+            "state_change" => Some(ConditionRoute::StateStateChange),
+            "energy_state" => Some(ConditionRoute::StateEnergyState),
+            "stage_state" => Some(ConditionRoute::StateStageState),
+            _ => None,
+        }
+    }
+}
+
+impl_deref_str!(ConditionRoute);
+
 /// Shared fields with consistent types across 2+ Condition variants,
 /// inlined via #[serde(flatten)] so the JSON condition shape stays flat.
 /// Fields with conflicting types across variants (state, ability_filter)
@@ -750,6 +858,14 @@ pub struct ConditionCommon {
     /// same-unit Aqours members). Appended LAST for wire-order safety.
     #[cfg_attr(feature = "serde_support", serde(default))]
     pub same_unit_name: Option<bool>,
+
+    /// Parser-emitted evaluator route for the shape-routed families
+    /// (`Location`/`Comparison`/`Resource`/`State`). Stamped once at extraction
+    /// (`cards/ability_extraction/parser_routes.py`), including the enclosing
+    /// effect's position overlay for effect-root conditions; `condition/routes.rs`
+    /// dispatches on this instead of re-deriving precedence from field presence.
+    #[cfg_attr(feature = "serde_support", serde(default))]
+    pub condition_route: Option<ConditionRoute>,
 }
 
 /// The distinct Condition type as a serde internally-tagged enum.
@@ -1098,6 +1214,12 @@ impl Condition {
             Condition::StageMembersShareHeartColour { common, .. } => Some(common.as_ref()),
             Condition::Unsupported { common, .. } => Some(common.as_ref()),
         }
+    }
+
+    /// Parser-emitted evaluator route (present on every decoded
+    /// `Location`/`Comparison`/`Resource`/`State` condition).
+    pub fn condition_route(&self) -> Option<ConditionRoute> {
+        self.common().and_then(|c| c.condition_route)
     }
 
     /// Mutable access to the shared fields.

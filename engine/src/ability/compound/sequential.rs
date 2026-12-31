@@ -147,6 +147,7 @@ struct StepPatch<'a> {
     per_unit: Option<bool>,
     per_unit_count: Option<u8>,
     per_unit_type: Option<&'a str>,
+    per_unit_mode: Option<crate::card::PerUnitMode>,
     distinct: Option<crate::card::DistinctType>,
     self_target: Option<bool>,
     card_names: Option<&'a Vec<String>>,
@@ -183,6 +184,9 @@ fn sequential_step_patch<'a>(
         }
         if action.filter().per_unit_type.as_deref().is_none() {
             patch.per_unit_type = effect.filter().per_unit_type.as_deref();
+        }
+        if action.filter().per_unit_mode.is_none() {
+            patch.per_unit_mode = effect.filter().per_unit_mode;
         }
         if action.action == ActionType::ModifyRequiredHearts
             && action.filter().distinct.as_deref().copied().is_none()
@@ -244,6 +248,7 @@ fn sequential_step_patch<'a>(
         || patch.per_unit.is_some()
         || patch.per_unit_count.is_some()
         || patch.per_unit_type.is_some()
+        || patch.per_unit_mode.is_some()
         || patch.distinct.is_some()
         || patch.self_target.is_some()
         || patch.card_names.is_some()
@@ -278,6 +283,9 @@ pub(crate) fn prepare_sequential_action<'a>(
     }
     if let Some(v) = patch.per_unit_type {
         step.set_per_unit_type(Some(v.into()));
+    }
+    if let Some(v) = patch.per_unit_mode {
+        step.set_per_unit_mode(Some(v));
     }
     if let Some(d) = patch.distinct {
         if let Some(f) = step.kind.as_mut().map(crate::Arc::make_mut) {

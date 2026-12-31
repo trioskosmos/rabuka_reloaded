@@ -191,8 +191,8 @@ STRINGS_BIN    ?= ../cards/build/abilities_strings.bin
 # records the same length as RBKA_STRINGS_TABLE_LEN and the same content digest
 # as RBKA_STRINGS_TABLE_FNV, so these three numbers describe one artifact:
 #
-#   1143 abilities / 7032 interned strings / 2460 card-ability pairs
-#   858333 string-table bytes / 112955 bytecode bytes
+#   1143 abilities / 7053 interned strings / 2460 card-ability pairs
+#   858610 string-table bytes / 114972 bytecode bytes
 #
 # ⚠ MOVED 2026-12-27 (at HEAD e4b901e1), in the same change as the layer-3
 # regen that made it necessary: the parser now emits typed semantic fields for
@@ -228,8 +228,8 @@ STRINGS_BIN    ?= ../cards/build/abilities_strings.bin
 # cards/build; see the data rule below for why that byte-spliced the table.
 CARDS_BYTES    := 728998
 CARDS_SHA256   := e5d94744f08a3173
-STRINGS_BYTES  := 858333
-STRINGS_SHA256 := a42990ec0b445a74
+STRINGS_BYTES  := 858610
+STRINGS_SHA256 := fc4322355430fea0
 
 GUARD          := tools/guard_data_blob.sh
 
