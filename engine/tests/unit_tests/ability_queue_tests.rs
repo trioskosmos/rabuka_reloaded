@@ -242,3 +242,71 @@ use rabuka_engine::ability::queue::*;
         assert!(q.has_entry_with_id(&hit));
         assert!(!q.has_entry_with_id(&miss));
     }
+
+    #[test]
+    fn clone_from_reset_covers_every_entry_field() {
+        use rabuka_engine::ability::resolver::AbilityResolver;
+        use rabuka_engine::core::card::{Condition, ConditionCommon};
+        use rabuka_engine::core::types::{MovementEvent, MovedCard, ZoneId};
+
+        // §4.1: `clone_from_reset`'s manual field-by-field restore is a
+        // silent state-loss point on journal rollback.
+        // An exhaustive struct literal (no `..`) forces this fixture to be
+        // updated when `AbilityQueueEntry` gains a field; the Debug comparison
+        // then fails if the new field was forgotten by `clone_from_reset`.
+        let source = AbilityQueueEntry {
+            card_no: "src_card".into(),
+            player_id: "p2".into(),
+            ability: Arc::new(Ability::default()),
+            ability_index: 3,
+            card_id: Some(77),
+            trigger_type: AbilityTrigger::Activation,
+            completed: true,
+            cost_paid: true,
+            cost_waived: true,
+            cost_paid_index: 2,
+            choice_card_no: Some(ChoiceRoute::PayOptionalCost),
+            conditional_choice: Some(ConditionalChoice::Str("opt".into())),
+            effect_started: true,
+            use_limit_recorded: true,
+            optional_cost_result: Some(false),
+            optional_moves_all_moved: Some(true),
+            choice_player_id: Some("p1".into()),
+            trigger_moved_cards: Some(SmallVec::from_slice(&[11, 22])),
+            trigger_moved_typed: Some(SmallVec::from_vec(vec![MovedCard {
+                card_id: 11,
+                owner_seat: Some(1),
+                from: ZoneId::DeckTop,
+                to: ZoneId::Hand,
+            }])),
+            trigger_appeared_cards: SmallVec::from_slice(&[33]),
+            snapshot_movements: SmallVec::from_vec(vec![MovementEvent {
+                moved_card_id: 44,
+                source_zone: ZoneId::Hand,
+                dest_zone: ZoneId::Stage,
+                owner_seat: Some(0),
+                cause_card_id: Some(55),
+                cause_player_id: "p1".into(),
+                effect_only: true,
+                timestamp: 7,
+            }]),
+            pending_actions: vec![AbilityEffect::default()],
+            resolver: Some(Box::new(AbilityResolver::new(
+                Arc::new(CardDatabase::default()),
+                Some(9),
+            ))),
+            triggering_member_id: Some(66),
+            choice_effect_text: Some("effect".into()),
+            choice_repeats_remaining: 4,
+            condition_cache: SmallVec::from_vec(vec![(
+                Condition::AlwaysTrue {
+                    common: Box::new(ConditionCommon::default()),
+                },
+                true,
+            )]),
+        };
+        let mut target = make_entry("dst_card", "p1");
+        target.clone_from_reset(&source);
+        assert_eq!(format!("{:?}", target), format!("{:?}", source));
+        assert!(Arc::ptr_eq(&target.ability, &source.ability));
+    }
