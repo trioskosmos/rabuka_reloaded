@@ -1597,8 +1597,8 @@ int rb_matching_indices_filter(const RbCardFilter *rf, const int *cards, int n, 
  * carrying exclude_cards / exclude_names / exclude_self, so no suite count moves
  * and none of the numbers in this batch's report are affected by this edit. It
  * is fixed because it is a wrong-value bug on a reachable public entry point
- * (rb_count_matching_filter, rb_build_candidate_pool and
- * rb_matching_ids_filtered all reach it), not because it is firing today.
+ * (rb_count_matching_filter and rb_matching_ids_filtered reach it), not
+ * because it is firing today.
  *
  * The surviving `!local_filter_from_public` arm is the real "nothing to match
  * with" case: that function returns 0 only for a NULL filter pointer. An
@@ -1940,16 +1940,6 @@ int rb_filter_distinct(const int *cards, int n, const char *card_type,
 }
 
 /* ── Candidate pool / selection helpers ────────────────────────────────── */
-
-/* Mirror util.rs::build_candidate_pool — filter the given card list through
-   the effect's CardFilter. */
-int rb_build_candidate_pool(const GameState *g, int pl, const RbCardFilter *f,
-                            int *out, int max) {
-    if (!g || !out || max <= 0) return 0;
-    int ids[RB_MAX_ZONE];
-    int n = rb_zone_cards(g, pl, "hand", ids, RB_MAX_ZONE);
-    return rb_matching_ids(f, ids, n, out, max);
-}
 
 /* Mirror util.rs::matching_ids_filtered. Rust order (util.rs:1766-1803):
    1. push exclude_ids into the filter (rejects by exact card id),

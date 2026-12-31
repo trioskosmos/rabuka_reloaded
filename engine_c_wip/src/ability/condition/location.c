@@ -511,8 +511,8 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
      * (ability/condition/card.rs:988), and `activating_card_id` is built as
      * `game_state.activating_card` (ability/condition.rs:94) — it is NEVER the
      * host card. The C read `host_cid`, which is the CALLER's card: for
-     * `rb_condition_allows(g, actor, effect, host_cid)` the host is whatever
-     * card the ability is attached to, and for `rb_eval_condition` it is -1.
+     * an ability's condition check uses whatever card the ability is attached
+     * to, and `rb_eval_condition` passes -1.
      * Those three differ whenever the condition is evaluated for a card other
      * than the activating one (every constant scan re-points `activating_card`
      * at the constant's own host before evaluating, so the two usually agree

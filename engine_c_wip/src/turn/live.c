@@ -86,12 +86,6 @@ void rb_perf_need_heart_union_free(GameState *g) {
     g->perf_need_heart_union.cap = 0;
 }
 
-/* The exported per-card allocation entry points (rb_bt_search, rb_try_phase4,
-   rb_try_all_distribution) live at the BOTTOM of this file, next to
-   rb_try_surplus_compositions / rb_card_ok_with_wildcard, so that they can
-   delegate to the real backtracking searchers (bt_search, bt_try_phase4,
-   bt_try_all_distribution) instead of re-implementing them. */
-
 /* Faithful Live performance — mirrors engine/src/turn/live.rs
    - yell reveals (top N per live, blade -> heart pool)
    - stage hearts via RbMods (blade/heart modifiers + base hearts)
@@ -2839,26 +2833,6 @@ int rb_backtrack_allocate(const int pool[8], const int card_needs[8], int n_card
      return 0;
 }
 
-/* try_surplus_compositions — public wrapper mirroring the Rust fn signature.
-   Delegates to bt_try_surplus for the actual enumeration.
-
-   ⚠ ZERO CALLERS, and not deletable. Rust's `try_surplus_compositions`
-   (live.rs:2594) IS live — bt_search calls it at live.rs:2572 — and its
-   faithful C counterpart is the file-local bt_try_surplus above, which
-   rb_backtrack_allocate -> bt_search reaches. This exported alias adds no
-   behaviour: it is the same call with max_allocs pinned to 64, so it cannot
-   stand in for the threaded buffer bt_search carries. Kept unreferenced as the
-   named counterpart. */
-int rb_try_surplus_compositions(int *pool, const int card_needs[8], int n_cards,
-                                 int idx, const int *colors, int n_colors,
-                                 int remaining, int color_idx,
-                                 int *allocs, int *filled) {
-     if (!pool || !card_needs || !colors || !allocs || !filled) return 0;
-     int n_allocs = 0;
-     return bt_try_surplus(pool, card_needs, n_cards, idx, allocs, &n_allocs,
-                            64, colors, n_colors, remaining, color_idx, filled);
-}
-
 /* Mirror live.rs::card_ok_with_wildcard (live.rs:2846-2871) — check whether a
    single card's heart requirements are satisfied given its filled array.
    Implements canonical acceptance rules: total coverage, heart0 bucket,
@@ -2872,117 +2846,3 @@ int rb_card_ok_with_wildcard(const int filled[8], const int need[8]) {
     return bt_card_ok(filled, need);
 }
 
-/* Mirror live.rs::bt_search — the recursive per-card entry point: take Phase 1a
-   on card `idx` (no choice: matching coloured hearts fill their own colour),
-   then enumerate Phase 3a surplus-colour compositions, each of which falls
-   through to Phase 3b (heart00 -> remaining total deficit) and Phase 4
-   (icon_all -> per-colour deficits) before recursing to `idx + 1`. Returns 1
-   as soon as some complete assignment of cards [idx..n) is found.
-
-   ⚠ ZERO CALLERS, and NOT the C counterpart of the Rust item. Two corrections
-   to what this comment used to claim:
-     * this symbol is NOT declared in include/rabuka.h — nothing outside this
-       translation unit has ever seen it, and a repo-wide search finds no other
-       reference to the name at all;
-     * the signature is not "the exported C signature declared in
-       include/rabuka.h" for a Rust signature that already exists — Rust's
-       `fn bt_search(pool, card_needs, idx, allocs)` takes only 4 arguments and
-       this one takes 6, two of which (`g`, `pl`) are pure noise.
-   The faithful counterpart is the file-local `bt_search` above, which
-   rb_backtrack_allocate drives and which allocate_and_verdict calls whenever
-   the greedy allocation fails. Rust's `bt_search` (live.rs:2517) is live for the
-   same reason, so nothing is deleted here — this is a redundant entry point,
-   not a dead Rust item. */
-int rb_bt_search(const GameState *g, int pl, int *pool, int *card_needs,
-                 int n_needs, int idx) {
-    (void)g; (void)pl;
-    if (!pool || !card_needs || n_needs <= 0) return 0;
-    if (idx < 0 || idx >= n_needs) return 0;
-    int scratch[64];
-    int n_allocs = 0;
-    return bt_search(pool, card_needs, n_needs, idx, scratch, &n_allocs, 64);
-}
-
-/* Mirror live.rs::try_phase4 (live.rs:2660-2750) — after the Phase 3a surplus
-   choices, apply Phase 3b (COLORLESS heart00 pool -> the card's remaining
-   heart00/total deficit only, never a specific colour) and then Phase 4
-   (icon_all, pool slot 7, -> the still-unmet per-colour deficits, then the
-   heart00 bucket). Returns 1 once the card's requirement array is satisfied.
-
-   ⚠ ZERO CALLERS, NOT DECLARED IN include/rabuka.h, AND NOT FAITHFUL — the body
-   below is a single-card approximation, and it must not be wired. Rust's
-   `try_phase4` receives the whole `pool`, the whole `card_needs` slice and the
-   allocation out-param, then (a) enumerates icon_all splits through
-   try_all_distribution and (b) recurses into bt_search for the NEXT card
-   (live.rs:2718 / :2731 / :2778). This signature carries `g`, `pl`, `filled` and
-   `need` and NOTHING else: no pool, no remaining cards, no deficit list, no
-   recursion — so the two structural steps above are inexpressible here. The
-   faithful body is the file-local bt_try_phase4, reached from
-   rb_backtrack_allocate -> bt_search -> bt_try_surplus. Rust's `try_phase4`
-   (live.rs:2660) is live via try_surplus_compositions, so this duplicate stays
-   in the tree unreferenced. A faithful exported form needs a header change
-   (the real parameter list), which is the header owner's call. */
-int rb_try_phase4(const GameState *g, int pl, int *filled, const int *need) {
-    (void)g; (void)pl;
-    if (!filled || !need) return 0;
-    int total_required = 0;
-    for (int i = 0; i < 8; i++) total_required += need[i];
-    int total_filled = 0;
-    for (int i = 0; i < 8; i++) total_filled += filled[i];
-    /* Phase 3b — COLORLESS heart00 covers the remaining heart00/total deficit.
-       The exported signature has no pool argument, so only the already-allocated
-       heart00 units in `filled[0]` can be spent here. */
-    int deficit = total_required - total_filled;
-    if (deficit < 0) deficit = 0;
-    if (deficit > 0 && filled[0] > 0) {
-        int take = filled[0] < deficit ? filled[0] : deficit;
-        filled[0] -= take;
-        total_filled += take;
-    }
-    /* Phase 4 — icon_all covers any still-unmet colour, then heart00. */
-    if (filled[7] > 0) {
-        for (int c = 1; c < 7; c++) {
-            if (need[c] > filled[c]) {
-                int d = need[c] - filled[c];
-                int take = filled[7] < d ? filled[7] : d;
-                filled[7] -= take;
-                filled[c] += take;
-            }
-        }
-        int colored = 0;
-        for (int c = 1; c < 7; c++) colored += filled[c];
-        int h00_left = need[0] - colored;
-        if (h00_left > 0) {
-            int take = filled[7] < h00_left ? filled[7] : h00_left;
-            filled[7] -= take;
-            filled[0] += take;
-        }
-    }
-    return bt_card_ok(filled, need);
-}
-
-/* live.rs::try_all_distribution (live.rs:2754-2840) enumerates every way the
-   remaining icon_all hearts can be split across a card's deficit buckets. Every
-   one of its parameters is data (the live pool, the already-filled array, the
-   deficit colour/amount lists, the remaining icon_all count, the deficit cursor)
-   and NONE of them is present in this signature — only (game, pl). There is
-   therefore no faithful body that can be written against it; the real port is
-   the file-local bt_try_all_distribution above, which
-   rb_backtrack_allocate -> bt_search -> bt_try_surplus -> bt_try_phase4 drives.
-
-   ⚠ TWO CORRECTIONS to what this comment used to claim:
-     * this symbol is NOT declared in include/rabuka.h, contrary to the old
-       wording — nothing outside this file has ever referenced it, and a
-       repo-wide search finds no other mention of the name;
-     * Rust's `try_all_distribution` (live.rs:2754) IS live — bt_try_phase4 calls
-       it at live.rs:2731 — so this is a redundant entry point, NOT a dead Rust
-       item, and it is deliberately not deleted.
-
-   Rather than return a hard-coded 1 (which would assert "a distribution was
-   found" without having looked at anything), report that no distribution was
-   produced. */
-int rb_try_all_distribution(const GameState *g, int pl) {
-    if (!g) return 0;
-    (void)pl;
-    return 0;
-}

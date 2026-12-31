@@ -171,7 +171,6 @@ void *rb_malloc(size_t n) {
     return p;
 }
 void rb_free(void *p) { (void)p; /* no-op */ }
-void rb_alloc_reset(void) { arena_off = 0; }
 #else
 /* Block size of a live malloc pointer, for the meter's free side. */
 #if defined(RB_HEAP_METER)
@@ -200,7 +199,6 @@ void rb_free(void *p) {
 #endif
     free(p);
 }
-void rb_alloc_reset(void) {}
 #endif
 
 char *rb_strdup2(const char *s) {
@@ -229,7 +227,7 @@ typedef struct {
    decoded by rb_decode_card_ability releases its effect through THAT path.
    rb_effect_free is what every other caller uses (ability_queue.c pending
    actions, turn/triggers.c delayed_gained_effects, engine.c target_selection_eff,
-   effects/rules.c, and rb_drop_value below).
+   effects/rules.c).
    When this function omitted resource_on_select / opponent_action /
    activation_condition, a clone produced by rb_effect_deep_clone SHARED those
    three subtrees with its source: rb_effect_free leaked them, so the leak
@@ -456,15 +454,6 @@ void rb_effect_free(AbilityEffect *e) {
     rb_free_condition(e->alternative_condition);
     rb_free_condition(e->activation_condition);
     rb_free(e);
-}
-
-/* drop_value: drop the value at slot idx (mirrors Pool::drop_value) */
-void rb_drop_value(RbPool *pool, int idx) {
-    if (!pool || idx < 0 || idx >= RB_POOL_CAPACITY) return;
-    if (pool->slots[idx]) {
-        rb_effect_free(pool->slots[idx]);
-        pool->slots[idx] = NULL;
-    }
 }
 
 /* ── AbilityEffect deep clone (mirrors Rust #[derive(Clone)] on AbilityEffect,

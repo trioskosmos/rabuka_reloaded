@@ -15,12 +15,10 @@ int rb_member_area_to_index(const char *area){
    every stage slot holds either RB_EMPTY_SLOT or a real card_no, and a
    non-empty under-card bag has a HOST (Rule 4.5.5: a member under-card exists
    only beneath a member). The previous body advertised "under_cards mirror" in
-   the comment and then checked neither -- a stage emptied by a bare-array
-   rb_stage_position_change call while under-cards were still parked there
-   reported OK. Under-cards with no host are invisible to every consumer in the tree
-   (rb_player_all_card_ids walks the bags unconditionally but
-   rb_stage_under_cards_with_hosts, the only reader that knows a host, skips an
-   empty area), so this is the one place that can see them. */
+   the comment and then checked neither -- a stage emptied while under-cards
+   were still parked there reported OK. Under-cards with no host are invisible
+   to rb_stage_under_cards_with_hosts, the only reader that knows a host, so
+   this is the one place that can see them. */
 int rb_zone_invariant(const GameState *g) {
     if (!g) return 0;
     for (int pl = 0; pl < 2; pl++) {
@@ -134,8 +132,8 @@ int rb_check_effect_position(const char *effect_pos, int card_position){
    so the under-card half of the Rust struct is reachable only from an entry
    point that is HANDED THE PLAYER. Hence TWO entry points over one core:
 
-     rb_stage_position_change(stage, from, to)        -- the `stage` field only
-     rb_stage_position_change_with_bags(P, from, to)  -- the whole Stage
+     rb_stage_position_change_core(stage, NULL, NULL, from, to) -- bare array
+     rb_stage_position_change_with_bags(P, from, to)            -- whole Stage
 
    Why the split rather than one signature: tests/test_parity_zones_position.c:301
    passes a BARE `int stage[3]` stack array to the first form, and no runtime
@@ -194,13 +192,6 @@ static int rb_stage_position_change_core(int16_t *stage, RbBag *under, int *stag
         stage[from_area]=RB_EMPTY_SLOT;
     }
     return card_id;
-}
-
-/* Mirror Stage::position_change over a bare stage array (zones.rs:376-394 and
-   :402-412). No under-card state is reachable from here, by construction. */
-int rb_stage_position_change(int16_t stage[RB_STAGE_SIZE], int from_area, int to_area){
-    if(!stage) return -1;
-    return rb_stage_position_change_core(stage, NULL, NULL, from_area, to_area);
 }
 
 /* Mirror Stage::position_change over a whole player (zones.rs:368-415), so the
@@ -630,29 +621,6 @@ int rb_player_remove_member_from_stage_with_recycling(GameState *g, int pl, int 
     /* clear deployment tracking for this area */
     g->stage_arrived[pl][index] = 0;
     return card_id;
-}
-
-/* Mirror Player::all_card_ids — collects every card ID this player owns
- * across all zones into out[]. Returns the count written. */
-int rb_player_all_card_ids(const GameState *g, int pl, int *out, int max){
-    if(!g || pl<0 || pl>1 || !out || max<=0) return 0;
-    const RbPlayer *P = &g->p[pl];
-    int n = 0;
-    for(int i=0;i<P->deck.n && n<max;i++) out[n++] = P->deck.cards[i];
-    for(int i=0;i<P->hand.n && n<max;i++) out[n++] = P->hand.cards[i];
-    for(int i=0;i<P->energy.n && n<max;i++) out[n++] = P->energy.cards[i];
-    for(int i=0;i<P->energy_deck.n && n<max;i++) out[n++] = P->energy_deck.cards[i];
-    for(int i=0;i<P->discard.n && n<max;i++) out[n++] = P->discard.cards[i];
-    for(int i=0;i<P->live.n && n<max;i++) out[n++] = P->live.cards[i];
-    for(int i=0;i<P->success.n && n<max;i++) out[n++] = P->success.cards[i];
-    for(int s=0;s<RB_STAGE_SIZE;s++){
-        if(P->stage[s]!=RB_EMPTY_SLOT && n<max) out[n++] = P->stage[s];
-    }
-    for(int s=0;s<RB_STAGE_SIZE;s++){
-        const RbBag *uc = &P->under_cards[s];
-        for(int i=0;i<uc->n && n<max;i++) out[n++] = uc->cards[i];
-    }
-    return n;
 }
 
 /* Mirror Player::draw_card -- draws the top card from main deck to hand.

@@ -1486,17 +1486,6 @@ int rb_heartmap_len(const Card *c, int from, int len) {
     return card_slice_ok(c, from, len) ? len : 0;
 }
 
-int rb_heartmap_get(const Card *c, int from, int len, int color, int *out) {
-    if (!card_slice_ok(c, from, len)) return 0;
-    for (int i = 0; i < len; i++) {
-        if (c->heart_color[from + i] == (uint8_t)color) {
-            if (out) *out = c->heart_count[from + i];
-            return 1;
-        }
-    }
-    return 0;
-}
-
 /* keys()/values() indexed over the entries in insertion order. */
 int rb_heartmap_key_at(const Card *c, int from, int len, int i) {
     if (!card_slice_ok(c, from, len) || i < 0 || i >= len) return -1;
@@ -1506,25 +1495,5 @@ int rb_heartmap_key_at(const Card *c, int from, int len, int i) {
 int rb_heartmap_value_at(const Card *c, int from, int len, int i) {
     if (!card_slice_ok(c, from, len) || i < 0 || i >= len) return -1;
     return c->heart_count[from + i];
-}
-
-/* insert(): replace the value when the color is present, otherwise push the
-   new key and grow the map. A push only fits when the slice is the tail of
-   the stored array and there is spare capacity. */
-int rb_heartmap_insert(Card *c, int from, int *len, int color, int val) {
-    if (!c || !len || *len < 0 || val < 0 || val > 255) return 0;
-    if (from < 0 || from + *len > c->n_hearts) return 0;
-    for (int i = 0; i < *len; i++) {
-        if (c->heart_color[from + i] == (uint8_t)color) {
-            c->heart_count[from + i] = (uint8_t)val;
-            return 1;
-        }
-    }
-    if (from + *len != c->n_hearts || c->n_hearts >= RB_MAX_HEARTS) return 0;
-    c->heart_color[c->n_hearts] = (uint8_t)color;
-    c->heart_count[c->n_hearts] = (uint8_t)val;
-    c->n_hearts++;
-    (*len)++;
-    return 1;
 }
 

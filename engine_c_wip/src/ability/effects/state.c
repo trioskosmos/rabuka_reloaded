@@ -2163,17 +2163,6 @@ void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_c
    state.rs. Each mirrors the Rust body as closely as the C model allows.
    ═══════════════════════════════════════════════════════════════════════════ */
 
-void rb_record_movement(GameState *g, int cid){
-    if(cid < 0) return;
-    if(g->n_recently_moved < RB_MAX_RECENTLY_MOVED)
-        g->recently_moved[g->n_recently_moved++] = cid;
-    else {
-        for(int i=1;i<RB_MAX_RECENTLY_MOVED;i++)
-            g->recently_moved[i-1] = g->recently_moved[i];
-        g->recently_moved[RB_MAX_RECENTLY_MOVED-1] = cid;
-    }
-}
-
 /* Resolve one player's stage swap — mirrors misc.rs::execute_position_change_with_destination
    Rule 11.11.1: a position change moves a member to another area; Rule
    11.11.2: when the destination is occupied, the two members swap areas.
@@ -2241,8 +2230,8 @@ static void rb_pos_change_for_player(GameState *g, int who, AbilityEffect *e, in
         if(rb_stage_position_change_with_bags(P, src, dst) < 0) return;
         /* Rust records a stage swap through record_stage_position_swap
            (modifiers.rs:1799-1857): the two PositionChangeEvents, the movement
-           events and turn_area_movements. rb_record_movement only appended to
-           recently_moved, so every area-move condition read an empty event log. */
+           events and turn_area_movements; appending to recently_moved alone
+           would leave every area-move condition reading an empty event log. */
         rb_record_stage_position_swap(g, a, src, b, dst);
         rb_recalc_constants(g);
         rb_trigger_auto_abilities_for_movement_current(g);

@@ -1049,17 +1049,6 @@ int rb_eval_condition_for_host_skip_phase(const struct GameState *g, int actor, 
     return rb_cond_eval(&ctx, c);
 }
 
-/* ── ConditionContext::allows (condition.rs) ──
-   Returns true if the effect's condition (if any) evaluates to true.
-   Mirrors: effect.condition.as_ref().map_or(true, |c| self.evaluate_condition(c)) ── */
-int rb_condition_allows(const struct GameState *g, int actor, const AbilityEffect *effect, int host_cid) {
-    if (!effect || !effect->has_condition || !effect->condition) return 1;
-    /* Preserve the ambient skip_phase_gate of an enclosing constant scan. */
-    RbCondCtx ctx = rb_cond_ctx_make(g, actor, host_cid,
-                                     rb_cond_skip_phase_gate_depth > 0);
-    return eval_condition_inner_host(&ctx, effect->condition);
-}
-
 /* ══ Cluster D: shared predicates, ported from ability/condition/card ═══════
  *
  * card_has_all_heart (predicates.rs:8-26) is THREE legs joined by `||`, and the

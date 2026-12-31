@@ -1144,10 +1144,9 @@ int rb_match_advance(GameState *g) {
     uint64_t before = match_progress_signature(g);
     int moved = 0;
     /* game_setup.rs:621-650 settle_auto, WITHOUT the C harness's RPS / Opening
-     * auto-pass: rb_setup_settle_auto deliberately advances those two
-     * (game_setup.c:438-447 -- it is the headless harness's auto-pass), while
-     * Rust's settle_auto stops on every non-automatic phase, RockPaperScissors
-     * and ChooseFirstAttacker included (game_setup.rs:626-631 says so). The
+     * auto-pass: this loop deliberately stops on RockPaperScissors and
+     * ChooseFirstAttacker, whereas Rust's settle_auto stops on every
+     * non-automatic phase (game_setup.rs:626-631). The
      * runner must OFFER those decisions, so it uses Rust's own
      * is_automatic_phase classification. */
     for (int i = 0; i < 500; i++) {

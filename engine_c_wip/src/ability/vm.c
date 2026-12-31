@@ -1472,11 +1472,6 @@ void populate_from_json(void *effect, const void *json_val) {
    zone 4.10, hand 4.11, waitroom 4.12, exclusion zone 4.13, resolution 4.14.
    A name mapping to RB_CORE_ZONE_UNKNOWN is Rust's ZoneId::Unknown fallback, not
    a rule. */
-/* Zone::to_str — convert RbCoreZone to its wire string. */
-const char *rb_zone_to_str(int z) {
-    return rb_core_zone_to_str((RbCoreZone)z);
-}
-
 /* Zone::from_source_str — always-succeed conversion. Unknown → RB_CORE_ZONE_UNKNOWN. */
 int rb_zone_from_source_str(const char *s) {
     return rb_core_zone_from_source_str(s);

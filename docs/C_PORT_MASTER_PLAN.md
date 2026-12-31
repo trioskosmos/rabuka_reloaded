@@ -33,9 +33,9 @@
   piecemeal Flat ISA lowering, restoring deleted code.
 
 <!-- AUTO-GENERATED BEGIN: master-baseline -->
-## 2. Current measured state (report_r6a, `traces_p0_watch`)
+## 2. Current measured state (report_r11a, `traces_p0_watch`)
 
-Measured from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_r6a` (5,748 traces replayed).
+Measured from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_r11a` (5,748 traces replayed).
 
 | Gate | Result |
 |---|---|
@@ -108,7 +108,7 @@ under each P-section below):
 | R8 | Migrate C zones/actions/conditions/choices to typed enums where `strcmp` dispatch remains (1,079 literal `strcmp` sites); strings at presentation boundaries only | P4 | **Open** |
 | R9 | Move `energy.rs` under-member→energy / `empty_area` special-case shapes to canonical parser output; decide the legacy trigger position scan | P4 | **Open** |
 | R10 | Retire the corpus-measured fixed-capacity history arrays (`RB_MAX_ZONE 128`, `RB_MAX_RECENTLY_MOVED 64`) for owned growable vectors | P4 | **Open** |
-| R11 | P0 hygiene ratchet: no zero-caller helpers, no stale deleted-file references, no tombstone essays | P0 | **Open** |
+| R11 | P0 hygiene ratchet: no zero-caller helpers, no stale deleted-file references, no tombstone essays | P0 | **Done**: deleted 15 zero-caller helpers plus dead setup/live/describe clusters (-1,582 lines; `strcmp` 1,194→1,183); stale comments referencing deleted helpers rewritten. Verified on `report_r11a` (5,674/74, C gate 60/0, regen-check + both soaks) |
 
 P2's full paused-state serializer (optional hardening) is not in the queue —
 it does not block parity.
@@ -166,7 +166,7 @@ or card level; triage all traces at once and fan out by handler lane with
 `--trace-list` subset replay.
 
 <!-- AUTO-GENERATED BEGIN: master-p3 -->
-Measured on `report_r6a` on corpus `traces_p0_watch`: **74 DIVERGED**, 67 AST-shape blocks, 7 mechanism families.
+Measured on `report_r11a` on corpus `traces_p0_watch`: **74 DIVERGED**, 67 AST-shape blocks, 7 mechanism families.
 
 | Family | Traces | Share | Top classes |
 |---|---:|---:|---|

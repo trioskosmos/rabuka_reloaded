@@ -1170,9 +1170,8 @@ int rb_build_alt_cost_candidates(const GameState *g, int pl, int exclude_id,
 int rb_find_distinct_assignment_k(const GameState *g, int pl, int exclude_id,
                                  const char *const *chars, int n_chars,
                                  int *out, int out_cap) {
-    /* out may be NULL with out_cap == 0 for an existence-only query
-       (rb_has_distinct_assignment_k); the old guard rejected that form and
-       made rb_has_distinct_assignment_k always answer 0. */
+    /* out may be NULL with out_cap == 0 for an existence-only query;
+       the old guard rejected that form and always answered 0. */
     if (!g || out_cap < 0 || (out_cap > 0 && (!out || out_cap < n_chars))) return 0;
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_2D(int, cands, RB_PTC_MAX_CHARS, RB_MAX_HAND);
@@ -1191,13 +1190,6 @@ int rb_find_distinct_assignment_k(const GameState *g, int pl, int exclude_id,
     for (int i = 0; i < n_acc && i < out_cap; i++)
         if (out) out[i] = acc[i];
     return n_acc;
-}
-
-/* Rust: has_distinct_assignment_k (phases.rs:1641) — existence only. */
-int rb_has_distinct_assignment_k(const GameState *g, int pl, int exclude_id,
-                                 const char *const *chars, int n_chars) {
-    return rb_find_distinct_assignment_k(g, pl, exclude_id, chars, n_chars,
-                                         NULL, 0) > 0;
 }
 
 /* Rust: can_assign_hand_for_alt_cost (phases.rs:1602-1611). */

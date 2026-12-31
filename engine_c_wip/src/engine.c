@@ -2015,7 +2015,7 @@ void rb_setup_game(GameState *g);
    Consequence, called out loudly: a caller that used rb_game_init as "give me
    a playable game" no longer gets hands. tests/replay.c (rb_engine_replay,
    rb_engine_scenario_generated) is the known such caller and must now drive
-   the ceremony (rb_setup_settle_auto, or three rb_advance_phase calls). The
+   the ceremony (rb_setup_settle_single_player_state, or three rb_advance_phase calls). The
    ~141 test suites are unaffected: they use test_game.c's test_game_new, not
    rb_game_init. */
 int rb_game_init(GameState *g, const uint32_t *deck0, int n0,

@@ -1001,39 +1001,6 @@ void rb_queue_pause_for_auto_ability_choice(GameState *g, const RbChoice *choice
     g->queue.state = RB_QUEUE_AWAITING_CHOICE;
 }
 
-/* queue.rs:422-434 `resume_with_choice`.
-
-   Rust matches on the state and the `_ => {}` arm is the whole story: ONLY the
-   two waiting states transition. From Idle the call does nothing, and from
-   PayingCost / ExecutingEffect it does nothing either -- the resolution is
-   already in flight and must not be re-entered.
-
-   The C body was an if/else on `auto_ability` alone, so BOTH waiting variants
-   were covered but every other state was rewritten: a resume issued while Idle
-   put the queue into RESOLVING with no entry to resolve (an empty queue in a
-   non-idle state, which `rb_queue_is_idle` then denies and
-   `rb_drain_ability_queue` treats as "already resolving" and refuses to run), and
-   a resume issued mid-cost silently advanced the cost phase to the effect phase.
-   Gate on the state, exactly as Rust does.
-
-   Rule 9.6.2: once the choices of 9.6.2.2 are answered, the ability resolves
-   (9.6.2.4) -- the RESOLVING transition below. The auto-ability branch returns
-   to IDLE instead, because that prompt selects the next standby ability
-   (9.7.3); it does not resume one. Rust's `_ => {}` is also why a resume cannot
-   re-enter a resolution already in flight. */
-void rb_queue_resume_with_choice(GameState *g) {
-    if (!g) return;
-    if (g->queue.state != RB_QUEUE_AWAITING_CHOICE) return;  /* Rust's `_ => {}` */
-    if (g->queue.auto_ability) {
-        g->queue.auto_ability = 0;
-        g->queue.has_pending = 0;
-        g->queue.state = RB_QUEUE_IDLE;
-    } else {
-        g->queue.has_pending = 0;
-        g->queue.state = RB_QUEUE_RESOLVING;
-    }
-}
-
 /* ==========================================================================
    Queue maintenance
    ========================================================================== */
