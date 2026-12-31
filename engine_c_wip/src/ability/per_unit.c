@@ -194,6 +194,83 @@ static int pu_filter_matches(const RbCardFilter *f, int cid) {
     return rb_matching_ids(f, &one, 1, out, 1) == 1;
 }
 
+/* ── Per-unit clause vocabulary ───────────────────────────────────────────
+   Rust's per-unit / zone / source / aggregate fields use ONE closed set of
+   wire spellings across every profile (tally, score, draw, gain, cost). A
+   sorted table resolves a clause once to a typed enum; callers switch on the
+   enum instead of repeating synonym lists hand-transcribed at each site.
+   Semantic overlap is intentional: "hand"/"card"/"枚" all map to distinct
+   enum constants so each profile can keep its own exact precedence while
+   sharing one spelling table. */
+typedef enum {
+    RB_PU_UNKNOWN = 0,
+    RB_PU_ACTIVATING_CARD, RB_PU_CARD, RB_PU_COST, RB_PU_DISCARD,
+    RB_PU_DISTINCT_COST, RB_PU_ENERGY, RB_PU_ENERGY_DECK,
+    RB_PU_ENERGY_UNDER_MEMBER, RB_PU_HAND, RB_PU_HEART_COLORS,
+    RB_PU_LIVE_CARD_ZONE, RB_PU_MEMBER, RB_PU_MEMBER_WITH_ENERGY_UNDER,
+    RB_PU_MEMBERS, RB_PU_PAID_ENERGY, RB_PU_PRECEDING_MOVED,
+    RB_PU_PREVIOUS_MOVED_CARDS, RB_PU_SCORE, RB_PU_SELECTED, RB_PU_STAGE,
+    RB_PU_STAGE_AND_REVEALED_CARDS, RB_PU_SURPLUS_HEART,
+    RB_PU_THIS_COST_WAITED, RB_PU_UNDER, RB_PU_UNDER_MEMBER,
+    RB_PU_WAITROOM, RB_PU_WAITROOM_CARD,
+    RB_PU_TSU, RB_PU_SHITA, RB_PU_HITO, RB_PU_MAI
+} RbPuClause;
+
+static const struct { const char *wire; uint16_t code; } rb_pu_clause_pairs[] = {
+    { "activating_card",          RB_PU_ACTIVATING_CARD },
+    { "card",                     RB_PU_CARD },
+    { "cost",                     RB_PU_COST },
+    { "discard",                  RB_PU_DISCARD },
+    { "distinct_cost",            RB_PU_DISTINCT_COST },
+    { "energy",                   RB_PU_ENERGY },
+    { "energy_deck",              RB_PU_ENERGY_DECK },
+    { "energy_under_member",      RB_PU_ENERGY_UNDER_MEMBER },
+    { "hand",                     RB_PU_HAND },
+    { "heart_colors",             RB_PU_HEART_COLORS },
+    { "live_card_zone",           RB_PU_LIVE_CARD_ZONE },
+    { "member",                   RB_PU_MEMBER },
+    { "member_with_energy_under", RB_PU_MEMBER_WITH_ENERGY_UNDER },
+    { "members",                  RB_PU_MEMBERS },
+    { "paid_energy",              RB_PU_PAID_ENERGY },
+    { "preceding_moved",          RB_PU_PRECEDING_MOVED },
+    { "previous_moved_cards",     RB_PU_PREVIOUS_MOVED_CARDS },
+    { "score",                    RB_PU_SCORE },
+    { "selected",                 RB_PU_SELECTED },
+    { "stage",                    RB_PU_STAGE },
+    { "stage_and_revealed_cards", RB_PU_STAGE_AND_REVEALED_CARDS },
+    { "surplus_heart",            RB_PU_SURPLUS_HEART },
+    { "this_cost_waited",         RB_PU_THIS_COST_WAITED },
+    { "under",                    RB_PU_UNDER },
+    { "under_member",             RB_PU_UNDER_MEMBER },
+    { "waitroom",                 RB_PU_WAITROOM },
+    { "waitroom_card",            RB_PU_WAITROOM_CARD },
+    { "\xE3\x81\xA4",             RB_PU_TSU },   /* つ */
+    { "\xE4\xB8\x8B",             RB_PU_SHITA }, /* 下 */
+    { "\xE4\xBA\xBA",             RB_PU_HITO },  /* 人 */
+    { "\xE6\x9E\x9A",             RB_PU_MAI },   /* 枚 */
+};
+
+static int pu_clause_from_str(const char *s) {
+    if (!s) return RB_PU_UNKNOWN;
+    int lo = 0, hi = (int)(sizeof(rb_pu_clause_pairs) / sizeof(rb_pu_clause_pairs[0])) - 1;
+    while (lo <= hi) {
+        int mid = lo + (hi - lo) / 2;
+        int cmp = strcmp(s, rb_pu_clause_pairs[mid].wire);
+        if (cmp == 0) return rb_pu_clause_pairs[mid].code;
+        if (cmp < 0) hi = mid - 1; else lo = mid + 1;
+    }
+    return RB_PU_UNKNOWN;
+}
+
+/* DistinctType::from_str (vm.rs:1051) — closed 3-name vocabulary. */
+static int pu_distinct_from_str(const char *s) {
+    if (!s) return RB_DISTINCT_NONE;
+    if (!strcmp(s, "card_name")) return RB_DISTINCT_CARDNAME;
+    if (!strcmp(s, "true"))      return RB_DISTINCT_TRUE;
+    if (!strcmp(s, "distinct"))  return RB_DISTINCT_DISTINCT;
+    return RB_DISTINCT_NONE;
+}
+
 /* ── Per-unit zone table and card pools ─────────────────────────────────── */
 
 /* util.rs::per_unit_zone — the ONE generated zone spelling table for every
@@ -205,7 +282,7 @@ static int pu_filter_matches(const RbCardFilter *f, int cid) {
 static int pu_unit_zone_code(const char *per_unit_type, const char *card_type) {
     int z = rb_per_unit_zone_from_str(per_unit_type);
     if (z >= 0) return z;
-    if (per_unit_type && !strcmp(per_unit_type, "枚"))
+    if (pu_clause_from_str(per_unit_type) == RB_PU_MAI)
         return (card_type && rb_effect_card_type_is(card_type, RB_ECT_MEMBER_CARD))
                    ? RB_CORE_ZONE_UNDER_MEMBER : RB_CORE_ZONE_HAND;
     return -1;
@@ -349,10 +426,10 @@ int rb_per_unit_count_full(const GameState *g, int pl, const char *per_unit_type
                            const RbCardFilter *filter, const char *heart_colors,
                            const char *state_filter, int host_card_id) {
     if (!per_unit_type) return 1;
-    if (!strcmp(per_unit_type, "heart_colors"))
+    int pc = pu_clause_from_str(per_unit_type);
+    if (pc == RB_PU_HEART_COLORS)
         return per_unit_distinct_heart_colors(g, pl, filter, heart_colors);
-    if (!strcmp(per_unit_type, "member_with_energy_under") ||
-        !strcmp(per_unit_type, "energy_under_member"))
+    if (pc == RB_PU_MEMBER_WITH_ENERGY_UNDER || pc == RB_PU_ENERGY_UNDER_MEMBER)
         return per_unit_member_with_energy_under(g, pl, filter);
     int zone = pu_unit_zone_code(per_unit_type, filter ? filter->card_type : NULL);
     if (zone < 0) return 1;
@@ -453,12 +530,13 @@ int rb_constant_per_unit_units(const AbilityEffect *effect, const GameState *g, 
             int ids[RB_MAX_ZONE];
 #endif
             int n_ids = 0;
-            if (!strcmp(src, "selected")) {
+            int sc = pu_clause_from_str(src);
+            if (sc == RB_PU_SELECTED) {
                 for (int i = 0; i < g->n_selected_cards && n_ids < RB_MAX_ZONE; i++)
                     ids[n_ids++] = g->selected_cards[i];
-            } else if (!strcmp(src, "activating_card")) {
+            } else if (sc == RB_PU_ACTIVATING_CARD) {
                 if (g->activating_card >= 0) ids[n_ids++] = g->activating_card;
-            } else if (!strcmp(src, "preceding_moved")) {
+            } else if (sc == RB_PU_PRECEDING_MOVED) {
                 int mvs[RB_MAX_ZONE];
                 int mvn = rb_game_moved_batch(g, mvs, RB_MAX_ZONE);
                 for (int i = 0; i < mvn && n_ids < RB_MAX_ZONE; i++)
@@ -493,8 +571,9 @@ int rb_constant_per_unit_units(const AbilityEffect *effect, const GameState *g, 
         int att = rbe_activated_this_turn_int(effect) == 1;
         if (att) {
             const char *put = rbe_per_unit_type_str(effect);
-            int member_only = !put || !*put || !strcmp(put, "member") ||
-                              !strcmp(put, "members") || !strcmp(put, "\xE4\xBA\xBA");
+            int put_code = pu_clause_from_str(put);
+            int member_only = !put || !*put || put_code == RB_PU_MEMBER ||
+                              put_code == RB_PU_MEMBERS || put_code == RB_PU_HITO;
             const char *groups = rbe_group_names_str(effect);
             int n = 0;
             for (int i = 0; i < g->cards_activated_this_turn.n; i++) {
@@ -528,7 +607,8 @@ int rb_constant_per_unit_units(const AbilityEffect *effect, const GameState *g, 
     const char *state = rbe_state_str(effect);
     const char *raw_put = rbe_per_unit_type_str(effect);
     int per_count;
-    if (raw_put && !strcmp(raw_put, "cost")) {
+    int agg_code = pu_clause_from_str(aggregate);
+    if (pu_clause_from_str(raw_put) == RB_PU_COST) {
         int base = 0;
         Card hc;
         if (host_card_id >= 0 &&
@@ -538,9 +618,9 @@ int rb_constant_per_unit_units(const AbilityEffect *effect, const GameState *g, 
         }
         per_count = base + rb_mods_get_cost((RbMods *)&g->mods, host_card_id);
         if (per_count < 0) per_count = 0;
-    } else if (aggregate && !strcmp(aggregate, "distinct_cost")) {
+    } else if (agg_code == RB_PU_DISTINCT_COST) {
         per_count = rb_per_unit_distinct_cost(g, pl, zone, &f, host_card_id);
-    } else if (aggregate && !strcmp(aggregate, "score")) {
+    } else if (agg_code == RB_PU_SCORE) {
         per_count = per_unit_score_sum(g, pl, zone_str, &f, state, host_card_id);
     } else {
         per_count = rb_per_unit_count_full(g, pl, zone_str, &f, NULL, state, host_card_id);
@@ -598,24 +678,23 @@ static int pu_raw_per_unit_multiplier(const GameState *g, int pl, const char *pe
                                       const char *state_filter, const char *group_csv) {
     if (!per_unit_type) return 1;
     const RbPlayer *P = &g->p[pl];
-    if (!strcmp(per_unit_type, "member") || !strcmp(per_unit_type, "人") ||
-        !strcmp(per_unit_type, "members"))
+    switch (pu_clause_from_str(per_unit_type)) {
+    case RB_PU_MEMBER: case RB_PU_HITO: case RB_PU_MEMBERS:
         return pu_stage_count_with_state(g, P, state_filter);
-    if (!strcmp(per_unit_type, "member_with_energy_under") ||
-        !strcmp(per_unit_type, "energy_under_member"))
+    case RB_PU_MEMBER_WITH_ENERGY_UNDER: case RB_PU_ENERGY_UNDER_MEMBER:
         return pu_member_with_energy_under(P, group_csv);
-    if (!strcmp(per_unit_type, "hand") || !strcmp(per_unit_type, "card") ||
-        !strcmp(per_unit_type, "枚"))
+    case RB_PU_HAND: case RB_PU_CARD: case RB_PU_MAI:
         return P->hand.n;
-    if (!strcmp(per_unit_type, "energy")) return P->energy.n;
-    if (!strcmp(per_unit_type, "live_card_zone")) return P->live.n;
-    if (!strcmp(per_unit_type, "discard")) return P->discard.n;
-    if (!strcmp(per_unit_type, "under_member") || !strcmp(per_unit_type, "下")) {
+    case RB_PU_ENERGY: return P->energy.n;
+    case RB_PU_LIVE_CARD_ZONE: return P->live.n;
+    case RB_PU_DISCARD: return P->discard.n;
+    case RB_PU_UNDER_MEMBER: case RB_PU_SHITA: {
         int n = 0;
         for (int s = 0; s < RB_STAGE_SIZE; s++) n += P->under_cards[s].n;
         return n;
     }
-    return 1;
+    default: return 1;
+    }
 }
 
 /* Mirror util.rs::resolve_per_unit_count (card_type, group pair contract). */
@@ -625,11 +704,12 @@ int rb_resolve_per_unit_count(const GameState *g, int pl, const char *per_unit_t
     if (!per_unit_type) return 1;
     /* 「1つにつき」 on a cost that pays ENERGY counts the energy paid by the
        most recent cost step (GameModifiers::last_cost_energy_count). */
-    if (!strcmp(per_unit_type, "つ"))
+    int pc = pu_clause_from_str(per_unit_type);
+    if (pc == RB_PU_TSU)
         return ((RbMods *)&g->mods)->last_cost_energy_count;
     /* "waitroom" and "live" are already in the generated per-unit table;
        "under" is the one legacy spelling that still needs normalising. */
-    if (!strcmp(per_unit_type, "under")) per_unit_type = "under_member";
+    if (pc == RB_PU_UNDER) per_unit_type = "under_member";
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
     if (!f_heap) return 0;
@@ -712,17 +792,18 @@ int rb_score_per_unit_count(const GameState *gs, int pl, const RbCardFilter *fil
                             const char *per_unit_heart_colors,
                             const char *state_filter, const char *per_unit_source) {
     const RbPlayer *P = &gs->p[pl];
+    int zc = pu_clause_from_str(zone);
 
     /* score.rs:130-138 -- 「これによりウェイトにしたメンバー1人につき」 counts
        the members waited BY THIS COST, not a stage tally. */
-    if (per_unit_source && !strcmp(per_unit_source, "this_cost_waited"))
+    if (pu_clause_from_str(per_unit_source) == RB_PU_THIS_COST_WAITED)
         return gs->n_last_cost_waited_members;
 
     /* score.rs:52-100 / :169-173 -- 「余剰ハートの heart02 2つにつき」 counts
        SURPLUS HEARTS. The per-colour breakdown lives on the performance
        snapshot written before ライブ成功時 abilities fire. A colour filter with
        no snapshot fails CLOSED at 0. */
-    if (zone && !strcmp(zone, "surplus_heart")) {
+    if (zc == RB_PU_SURPLUS_HEART) {
         int colors[8];
         int ncol = rb_parse_color_list(per_unit_heart_colors, colors, 8);
         if (ncol > 0) {
@@ -746,7 +827,7 @@ int rb_score_per_unit_count(const GameState *gs, int pl, const RbCardFilter *fil
 
     /* score.rs:174-178 -- `paid_energy` is the generic 「Nつにつき」 counter
        applied to an ENERGY cost. */
-    if (zone && !strcmp(zone, "paid_energy")) {
+    if (zc == RB_PU_PAID_ENERGY) {
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[PER_UNIT_paid_energy] last_cost_energy_count=%d\n",
                     gs->mods.last_cost_energy_count);
@@ -755,7 +836,7 @@ int rb_score_per_unit_count(const GameState *gs, int pl, const RbCardFilter *fil
 
     /* util.rs:2320-2344 — per_unit_type "heart_colors" counts the DISTINCT
        heart colours carried by stage members that pass the filter. */
-    if (zone && !strcmp(zone, "heart_colors")) {
+    if (zc == RB_PU_HEART_COLORS) {
         int colors[8];
         int ncol = rb_parse_color_list(heart_colors, colors, 8);
         if (ncol == 0) return 0;
@@ -775,7 +856,7 @@ int rb_score_per_unit_count(const GameState *gs, int pl, const RbCardFilter *fil
 
     /* score.rs:154-168 -- the UNION of the stage and the reveal buffer. The
        filter's `distinct` keeps one unit per NAME across both halves. */
-    if (zone && !strcmp(zone, "stage_and_revealed_cards")) {
+    if (zc == RB_PU_STAGE_AND_REVEALED_CARDS) {
         int pool[RB_MAX_ZONE]; int np = 0;
         for (int i = 0; i < RB_STAGE_SIZE && np < RB_MAX_ZONE; i++)
             if (P->stage[i] != RB_EMPTY_SLOT) pool[np++] = P->stage[i];
@@ -796,12 +877,12 @@ int rb_score_per_unit_count(const GameState *gs, int pl, const RbCardFilter *fil
 
     /* score.rs:225-227 — the つ counter is the energy paid by the current cost
        step. */
-    if (zone && !strcmp(zone, "つ")) return gs->mods.last_cost_energy_count;
+    if (zc == RB_PU_TSU) return gs->mods.last_cost_energy_count;
 
     /* util.rs:2350-2357 — "枚" is under_member only when the filter already
        pins card_type to member_card, otherwise it counts hand cards. */
     const char *eff_zone_str = zone;
-    if (zone && !strcmp(zone, "枚"))
+    if (zc == RB_PU_MAI)
         eff_zone_str = (filter->card_type[0] && rb_effect_card_type_is(filter->card_type, RB_ECT_MEMBER_CARD))
                      ? "under_member" : "hand";
     int eff_zone = pu_effect_zone_code(eff_zone_str, filter->card_type);
@@ -828,7 +909,7 @@ int rb_score_per_unit_count(const GameState *gs, int pl, const RbCardFilter *fil
 
     /* util.rs:2404-2413 — the state filter only applies to the literal stage
        zone (preserve the pre-existing C gate for "member"/"人" aliases). */
-    if (state_filter && eff_zone_str && !strcmp(eff_zone_str, "stage")) {
+    if (state_filter && pu_clause_from_str(eff_zone_str) == RB_PU_STAGE) {
         int kept = 0;
         for (int i = 0; i < n; i++) {
             const char *ori = rb_mods_get_orientation((RbMods *)&gs->mods, ids[i]);
@@ -889,16 +970,15 @@ int rb_dynamic_per_unit_units(const GameState *g, int pl, int host_cid,
 
     /* score.rs:219-224 — "heart_colors" is a PSEUDO-zone matched BEFORE the
        `location` lookup. */
-    if (put && !strcmp(put, "heart_colors")) {
+    int put_code = pu_clause_from_str(put);
+    int loc_code = pu_clause_from_str(loc);
+    if (put_code == RB_PU_HEART_COLORS) {
         int r = per_unit_distinct_heart_colors(g, pl, &f, heart_colors);
         return r;
     }
 
     /* score.rs:225-227 / resource.rs — 「1つにつき」 is last_cost_energy_count. */
-    if (put && !strcmp(put, "\xE3\x81\xA4")) {
-        return g->mods.last_cost_energy_count;
-    }
-    if (loc && !strcmp(loc, "\xE3\x81\xA4")) {
+    if (put_code == RB_PU_TSU || loc_code == RB_PU_TSU) {
         return g->mods.last_cost_energy_count;
     }
 
@@ -976,7 +1056,7 @@ int rb_draw_per_unit_matching_count(const GameState *g, int pl,
     const char *put = rbe_per_unit_type_str(e);
     const char *per_unit_source = rbe_per_unit_source_str(e);
 
-    if (per_unit_source && !strcmp(per_unit_source, "this_cost_waited"))
+    if (pu_clause_from_str(per_unit_source) == RB_PU_THIS_COST_WAITED)
         return g->n_last_cost_waited_members;
 
     if (put && rb_core_zone_is(put, RB_CORE_ZONE_DISCARD)) {
@@ -1003,15 +1083,16 @@ int rb_draw_per_unit_matching_count(const GameState *g, int pl,
     }
 
     const char *pu_group = rbe_group_names_str(e);
+    int put_code = pu_clause_from_str(put);
     /* util/per_unit.rs:661-666 — draw per changed-state member (e.g.
        PL!-pb2-018-P+ 「これによりアクティブにしたメンバー1人につき、カードを1枚引く」). */
-    if (put && !strcmp(put, "member") && (!pu_group || !pu_group[0])) {
+    if (put_code == RB_PU_MEMBER && (!pu_group || !pu_group[0])) {
         extern int rb_rules_peek_changed_state_members(GameState *g, int *out, int cap);
         int changed[64];
         int nch = rb_rules_peek_changed_state_members((GameState *)g, changed, 64);
         if (nch > 0) return nch;
     }
-    if (put && (!strcmp(put, "member") || !strcmp(put, "members")) &&
+    if ((put_code == RB_PU_MEMBER || put_code == RB_PU_MEMBERS) &&
         pu_group && pu_group[0]) {
         /* util/per_unit.rs GroupedStageMembers (DRAW_PROFILE). */
         char gbuf[128];
@@ -1056,7 +1137,7 @@ int rb_cost_per_unit_units(const GameState *g, int pl, const AbilityEffect *e,
        hearts.rs:61-87 distinct_cost_units: DISTINCT EFFECTIVE COSTS among the
        HOST-SCOPED under-member stack, filtered by the effect's filter. */
     const char *agg = rbe_per_unit_aggregate_str(e);
-    if (agg && !strcmp(agg, "distinct_cost")) {
+    if (pu_clause_from_str(agg) == RB_PU_DISTINCT_COST) {
         int zone = pu_effect_zone_code(rb_constant_per_unit_zone(e), NULL);
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_VAR(RbCardFilter, f_heap);
@@ -1129,8 +1210,7 @@ int rb_gain_per_unit_multiplier(const GameState *g, int who,
        preceding action moved are the unit pool, NOT a zone tally. With a
        recipient POSITION named, `card_type` describes the recipient and is
        cleared for the count (the group stays). */
-    if (rbe_per_unit_source_str(e) &&
-        !strcmp(rbe_per_unit_source_str(e), "previous_moved_cards")) {
+    if (pu_clause_from_str(rbe_per_unit_source_str(e)) == RB_PU_PREVIOUS_MOVED_CARDS) {
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_VAR(RbCardFilter, pf_heap);
         if (!pf_heap) return base_count;
@@ -1176,15 +1256,16 @@ int rb_gain_per_unit_multiplier(const GameState *g, int who,
     }
     /* One zone vocabulary: decode once onto RbCoreZone instead of repeating
        rb_core_zone_is string lookups at every branch. */
+    int zc = pu_clause_from_str(zone);
     int z = rb_cond_zone_from_str(zone);
     /* per_unit.rs:845-858 `per_unit_zone`: "card" and "hand" are the HAND zone. */
-    if (zone && !strcmp(zone, "card")) z = RB_CORE_ZONE_HAND;
+    if (zc == RB_PU_CARD) z = RB_CORE_ZONE_HAND;
     int matching = 0;
     int helper_units = -1;   /* >= 0: matching already went through the divisor */
-    if (zone && !strcmp(zone, "paid_energy")) matching = g->mods.last_cost_energy_count;
-    else if (zone && !strcmp(zone, "つ")) matching = g->p[who].energy_active;
+    if (zc == RB_PU_PAID_ENERGY) matching = g->mods.last_cost_energy_count;
+    else if (zc == RB_PU_TSU) matching = g->p[who].energy_active;
     else if (zone && z != RB_CORE_ZONE_UNDER_MEMBER && z != RB_CORE_ZONE_DISCARD &&
-             z != RB_CORE_ZONE_WAITROOM && strcmp(zone, "waitroom_card") &&
+             z != RB_CORE_ZONE_WAITROOM && zc != RB_PU_WAITROOM_CARD &&
              z != RB_CORE_ZONE_ENERGY_DECK) {
         /* The generic zone tally is Rust resolve_per_unit_count with the FULL
            CardFilter, already ported as rb_constant_per_unit_units. The helper
@@ -1236,12 +1317,7 @@ int rb_gain_per_unit_multiplier(const GameState *g, int who,
             kept[nk++] = cid;
         }
         const char *ds = rbe_distinct_str(e);
-        RbDistinctType dt = RB_DISTINCT_NONE;
-        if (ds) {
-            if (!strcmp(ds, "card_name")) dt = RB_DISTINCT_CARDNAME;
-            else if (!strcmp(ds, "true")) dt = RB_DISTINCT_TRUE;
-            else if (!strcmp(ds, "distinct")) dt = RB_DISTINCT_DISTINCT;
-        }
+        RbDistinctType dt = (RbDistinctType)pu_distinct_from_str(ds);
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[UNDER_MEMBER_COUNT] host=%d pool=%d kept=%d distinct=%s\n",
                     host, np, nk, ds ? ds : "-");
@@ -1262,9 +1338,9 @@ int rb_gain_per_unit_multiplier(const GameState *g, int who,
             matching = nk;
         }
     }
-    if (per_unit_type &&
-        (!strcmp(per_unit_type, "discard") || !strcmp(per_unit_type, "waitroom") ||
-         !strcmp(per_unit_type, "waitroom_card"))) {
+    int ptc = pu_clause_from_str(per_unit_type);
+    if (ptc == RB_PU_DISCARD || ptc == RB_PU_WAITROOM ||
+        ptc == RB_PU_WAITROOM_CARD) {
         if (g->recently_moved.n > 0) {
             /* Rust resolve_per_unit_matching_count applies the effect's WHOLE
                CardFilter to the moved set (per_unit.rs:960-962 count_filtered). */
@@ -1285,7 +1361,7 @@ int rb_gain_per_unit_multiplier(const GameState *g, int who,
 #ifdef RB_PROFILE_TIGHT
 #undef pf
 #endif
-    } else if (per_unit_type && !strcmp(per_unit_type, "energy_deck")) {
+    } else if (ptc == RB_PU_ENERGY_DECK) {
         matching = g->recently_moved.n;
     }
     int per_unit_count = e->per_unit_count > 0 ? e->per_unit_count
