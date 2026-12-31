@@ -2,7 +2,10 @@
 
 **Scope:** only the Rust card-game rules code (`engine/src/ability/`, `engine/src/core/`, `engine/src/turn/`). Deliberately excludes bots, solvers, web server, UI, platform ports, training binaries, and the C port. Generated decoders are cited as evidence of the schema that generates them, not criticised as hand-written code.
 
-**Reference:** HEAD `65472854`, line numbers from that tree.
+**Reference:** HEAD `65472854`, line numbers from that tree. Section bodies
+below are the original critique at that tree; consult the progress table first —
+items marked DONE or PARTIAL have been refactored since, and line numbers have
+shifted accordingly.
 
 ---
 
@@ -26,7 +29,11 @@ Worked through the ranked cleanup order; every milestone below passed the full
 Rust gate (`cargo test --tests`, 6530 passed / 0 failed, zero warnings). The
 6.5 flat-VM deletion, 1.3/2.4 strict-decode milestone, §6.3/§4.5 cleanup and
 §4.2 typed route payload also passed full Rust→C trace parity (**5,675 PASS /
-73 DIVERGED**, 0 regressions, 0 crashes) on the settled C tree.
+73 DIVERGED**, 0 regressions, 0 crashes) on the settled C tree. Subsequent
+Rust-only milestones (§5.3 constant set-blade channel `cf0973dd`, §6.7 debug
+description split `1a5e6507`) kept the Rust gate green and were parity-neutral
+on the moving C tree (no `PL!HS-PR-044-PR` divergence; C-side parity counts
+reflect concurrent C port work, not Rust regressions).
 
 | Audit item | Status | Commit |
 |---|---|---|
@@ -48,13 +55,14 @@ Rust gate (`cargo test --tests`, 6530 passed / 0 failed, zero warnings). The
 | §2.4 `Condition::Unsupported` fails closed before any flag/gate | DONE | `dda0f115` |
 | §3.1 dispatch is a pure routing table; card-specific branch moved beside executors | DONE | `8990a250` |
 | §4.7 typed `OfferSignature` replaces formatted string signature | DONE | `33801762` |
+| §6.7 debug condition descriptions (`evaluate_condition_debug`, `describe_*_actual`) split out of `condition/mod.rs` into `condition/describe.rs` | DONE | `1a5e6507` |
 | §6.1 single `card_owner_seat` lookup; no more stage-only ownership guesses | DONE | `33801762` |
 | §2.1 flag-encoded condition semantics scoped to defining variant + named evaluators | DONE | `33801762` |
 | §4.5 `pre_gated_pass` → explicit `pre_gated` verdict; global verdict-buffer index snapshots and `AbilityLogItem::Condition.children` deleted | DONE | `db0ee88e`, `71d13987` |
 | §5.1 ONE `effective_activation_cost` evaluator shared by offer, affordability, validation and payment | DONE | `11068dab` |
 | §2.5 watch-event subscription stamped by parser (`parser_watch.py`); delete Rust/C 11-rule heuristic classifiers | DONE | `169a398a` |
 | §6.3 total `AbilityEffect::filter()` accessor; all 32 `*_any()` getters and macros deleted; ~190 call sites migrated | DONE | `b50b32fa`, `71d13987` |
-| §5.3 constant derivation: one `ConstantAccum` crosses the derive/commit boundary, saturated `i16` accumulators, under-card phase named and timed | PARTIAL | `c6f140fd`, `9c6123c0` |
+| §5.3 constant derivation: one `ConstantAccum`, saturated `i16`, under-card phase named, `set_blade_count` on the real `ModifierEntry.set` channel | PARTIAL | `c6f140fd`, `9c6123c0`, `cf0973dd` |
 | §5.2 per-unit: one `resolve_per_unit` with explicit `CountSource` precedence + `terminal`, thin legacy pins | PARTIAL | `9ca5e117`-era E10 unification |
 | §6.4 `GainResource` early-return cases extracted into named handlers and moved into `effects/resource/special_cases.rs`; `ResourceKind` typed | PARTIAL | `ae76c01f` |
 | §2.2 explicit route classifiers (`ComparisonRoute`/`LocationRoute`/…) | PARTIAL — named, still derived from field shape until the parser emits distinct types | `9ca5e117` |
@@ -69,11 +77,13 @@ Rust gate (`cargo test --tests`, 6530 passed / 0 failed, zero warnings). The
   writes directly through the structs with 5 parameters, and §6.3 removed all
   `*_any()` getters via the total `filter()` accessor.
 - §2.2 / §6.4 parser shapes require changing the wire schema and the C trace
-  replayer; §5.3's uniform `Modifier` enum (`Add`/`Set`/`Override`) and §4.1's
-  coroutine continuation are cross-cutting programmes touching snapshots,
-  display and LLcg bridge. §5.2 and §6.7 already have single canonical
-  resolvers; the remaining work is file decomposition and removing intentional
-  legacy pins, not duplicate implementations.
+  replayer; §5.3's uniform `Modifier` enum (`Add`/`Set`/`Override`) beyond the
+  constant blade `set` channel and §4.1's coroutine continuation are cross-cutting
+  programmes touching snapshots, display and LLcg bridge. §5.2 and §6.7 already
+  have single canonical resolvers; §6.7's serde-gated debug description block was
+  split into `condition/describe.rs` (`1a5e6507`), and the remaining work is
+  decomposing the large condition executors and removing intentional legacy pins,
+  not duplicate implementations.
 - §4.6 (mandatory prompts rejecting empty answers) breaks 121 tests across 338
   files relying on the default-0 decline idiom and needs a coordinated
   test-suite + C trace replayer migration.
@@ -245,6 +255,9 @@ replayer and UI logs stay byte-compatible while the Rust types become total.
 ### 4.7 Offer deduplication uses a formatted string signature — **low**
 `ability/resolver.rs:39-50`, `ability/resolver.rs:319-323`
 
+> **Status: DONE (`33801762`)** — `OfferSignature` is now a typed struct with a
+> typed key; `choice_offer_sig` no longer exists. Historical critique below.
+
 - `choice_offer_sig` writes `skip={};[0]label[1]label...` into a `String`, stored in `Carried.last_offered_sig` to detect re-presented offers. Fine as a workaround, but it means log dedup depends on display labels rather than choice identity.
 
 ---
@@ -268,6 +281,15 @@ replayer and UI logs stay byte-compatible while the Rust types become total.
 
 ### 5.3 `recalculate_constants` is a 3,649-line, 12-phase re-derivation with a "fifth source" — **severe**
 `core/game_state/modifiers.rs:1738-2010`, `core/game_state/modifiers.rs:2158-2368`, `core/game_state/modifiers.rs:1231-1243`
+
+> **Status (PARTIAL, `c6f140fd`, `9c6123c0`, `cf0973dd`):** one `ConstantAccum`
+> crosses the derive/commit boundary instead of 12 positional collections,
+> accumulation is saturated `i16`, the under-card blade pass is named and timed,
+> and constant `set_blade_count` now commits to the real `ModifierEntry.set`
+> channel (`constant_blade_set_bonuses` → `set_blade_modifier`, expiry via
+> `clear_blade_set_modifier`) rather than faking an additive delta. The uniform
+> `Modifier` enum across all constant families and full phase unification
+> remain open. The paragraphs below are the original critique.
 
 - `modifiers.rs` is 3,649 lines; `recalculate_constants` runs twice per action and rebuilds ~12 accumulators plus UI-only `DisplaySources`, then `commit_recalculated_constants` takes ten collections by value and moves them into `mods`, then collects hand effects, then cost modifiers, then success-zone constants, then yell sources, then delayed gains.
 - `grant_under_card_constant_blades` (`:2310-2318`) is documented as *"the FIFTH 常時 source and it lives here, outside every other phase timer — it walks `stage.under_cards` directly and is in no zone collection. Four earlier attempts to gate this pass missed it."*
