@@ -55,7 +55,7 @@ reflect concurrent C port work, not Rust regressions).
 | §2.4 `Condition::Unsupported` fails closed before any flag/gate | DONE | `dda0f115` |
 | §3.1 dispatch is a pure routing table; card-specific branch moved beside executors | DONE | `8990a250` |
 | §4.7 typed `OfferSignature` replaces formatted string signature | DONE | `33801762` |
-| §6.7 debug condition descriptions → `condition/describe.rs`; count-route evaluators → `condition/count_eval.rs`; `card_count.rs` 2172 → 1302 lines | PARTIAL — large executors remain | `1a5e6507`, `8ac0f5ef` |
+| §6.7 condition decomposition: largest file 2172 → 889 lines; `describe.rs`, `count_eval.rs`, `location_predicates.rs`, `movement/{filter,baton}.rs`, `state/temporal.rs`, `comparison/superlative.rs`, `card_count/zone.rs`, `routes.rs` | DONE | `1a5e6507`, `8ac0f5ef`, `6bbc8ab2`, `17635d78`, `b67148ad`, `034cbb59`, `ee523f21`, `6fd01457` |
 | §6.1 single `card_owner_seat` lookup; no more stage-only ownership guesses | DONE | `33801762` |
 | §2.1 flag-encoded condition semantics scoped to defining variant + named evaluators | DONE | `33801762` |
 | §4.5 `pre_gated_pass` → explicit `pre_gated` verdict; global verdict-buffer index snapshots and `AbilityLogItem::Condition.children` deleted | DONE | `db0ee88e`, `71d13987` |
@@ -65,8 +65,8 @@ reflect concurrent C port work, not Rust regressions).
 | §5.3 constant derivation: one `ConstantAccum`, saturated `i16`, under-card phase named, `set_blade_count` on the real `ModifierEntry.set` channel, one `ModifierEntry::apply_to` layering definition | PARTIAL | `c6f140fd`, `9c6123c0`, `cf0973dd`, `4450d432` |
 | §5.2 per-unit: one `resolve_per_unit` with explicit `CountSource` precedence + `terminal`, thin legacy pins | PARTIAL | `9ca5e117`-era E10 unification |
 | §6.4 `GainResource` early-return cases extracted into named handlers and moved into `effects/resource/special_cases.rs`; `ResourceKind` typed | PARTIAL | `ae76c01f` |
-| §2.2 explicit route classifiers (`ComparisonRoute`/`LocationRoute`/…) | PARTIAL — named, still derived from field shape until the parser emits distinct types | `9ca5e117` |
-| §1.1, §4.1, §4.6, §5.3 uniform `Modifier` enum, §6.4 parser shapes, §6.7 file decomposition | REMAINING | Parser/AST (§1) or deep rules unification; see notes below |
+| §2.2 explicit route classifiers (`ComparisonRoute`/`LocationRoute`/…) isolated in `condition/routes.rs` | PARTIAL — named and total, still derived from field shape until the parser emits distinct types | `9ca5e117`, `63459a9d` |
+| §1.1, §4.1, §4.6, §5.3 uniform `Modifier` enum, §6.4 parser shapes | REMAINING | Parser/AST (§1) or deep rules unification; see notes below |
 
 **Why the remaining items were not touched in this pass:**
 
@@ -80,10 +80,10 @@ reflect concurrent C port work, not Rust regressions).
   replayer; §5.3's uniform `Modifier` enum (`Add`/`Set`/`Override`) beyond the
   constant blade `set` channel and §4.1's coroutine continuation are cross-cutting
   programmes touching snapshots, display and LLcg bridge. §5.2 and §6.7 already
-  have single canonical resolvers; §6.7's serde-gated debug description block was
-  split into `condition/describe.rs` (`1a5e6507`), and the remaining work is
-  decomposing the large condition executors and removing intentional legacy pins,
-  not duplicate implementations.
+  have single canonical resolvers; §6.7's file decomposition is complete
+  (every condition module now under 1100 lines, largest 889) and §2.2's route
+  classifiers live in one isolated `condition/routes.rs` module. Remaining work
+  is removing intentional legacy pins, not duplicate implementations.
 - §4.6 (mandatory prompts rejecting empty answers) breaks 121 tests across 338
   files relying on the default-0 decline idiom and needs a coordinated
   test-suite + C trace replayer migration.
