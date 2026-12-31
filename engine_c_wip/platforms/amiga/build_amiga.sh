@@ -47,7 +47,7 @@ SRCS="src/ability/enums.c src/ability/types.c src/ability/vm.c \
  src/core/tracking.c src/core/zones.c \
  src/core/generated/gen_data_cdi.c src/turn/phase.c src/turn/live.c \
  src/turn/triggers.c src/engine.c \
- platforms/amiga/amiga_libc.c platforms/amiga/amiga_main.c src/turn/live_success.c  src/core/game_state_queries.c "
+ platforms/amiga/amiga_libc.c platforms/amiga/amiga_main.c src/turn/live_success.c  src/core/game_state_queries.c  src/ability/effects/move_sources.c "
 
 OBJS=""
 cd "$W"

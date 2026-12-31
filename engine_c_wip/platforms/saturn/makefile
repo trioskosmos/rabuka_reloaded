@@ -103,7 +103,7 @@ SRCS = saturn_main.c \
 	src/turn/phase.c \
 	src/turn/live.c \
 	src/turn/triggers.c \
-	src/engine.c src/turn/live_success.c src/core/game_state_queries.c
+	src/engine.c src/turn/live_success.c src/core/game_state_queries.c src/ability/effects/move_sources.c
 
 JO_ENGINE_SRC_DIR = ../../jo_engine
 COMPILER_DIR = ../../Compiler

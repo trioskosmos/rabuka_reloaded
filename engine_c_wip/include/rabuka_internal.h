@@ -275,6 +275,8 @@ void rb_handle_success_replacement_choice(GameState *g, int player_pl,
                                           int selected_discard_index,
                                           int accepted);
 /* src/turn/live_success.c (R3 split): live-success continuation hooks. */
+const char *rb_move_cmf_card_type(const AbilityEffect *e);
+int rb_move_card_matches_group_csv(int card_idx, const char *group_csv);
 int rb_find_card_by_number_for_player(const GameState *g, int pl, int card_no, int *found_cid);
 int rb_try_take_success_zone_choice(GameState *g, int won, int must_skip,
                                     int cards_count, const int16_t *cards, int player_pl);
