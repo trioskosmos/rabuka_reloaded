@@ -207,7 +207,7 @@ static void test_recently_moved_cards_signature(void)
      * reaches it and no suite observes the crash -- which is exactly why it is
      * written down here rather than left as a landmine. game_state_core.c is
      * not this file's; the one-line fix there is
-     *     if (n <= 0 || !cards) { if (g) g->n_recently_moved = 0; return; }
+     *     if (n <= 0 || !cards) { if (g) rb_i16vec_clear(&g->recently_moved); return; }
      * before the memcpy. Until it lands, do not add a case that calls it. */
 }
 

@@ -271,8 +271,8 @@ int rb_translated_execute_activate_ability(GameState *g, int actor,
             selected_count = RB_MAX_RECENTLY_MOVED;
         memcpy(selected, g->selected_cards, sizeof(int) * (size_t)selected_count);
     } else if (source_card && !strcmp(source_card, "cost_card") &&
-               g->n_recently_moved > 0) {
-        selected[0] = g->recently_moved[g->n_recently_moved - 1];
+               g->recently_moved.n > 0) {
+        selected[0] = g->recently_moved.v[g->recently_moved.n - 1];
         selected_count = 1;
     }
 

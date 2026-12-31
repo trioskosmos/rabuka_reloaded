@@ -857,7 +857,7 @@ static void case_state_change_cost_limit(Shared *sh) {
  * an empty string falls to the `_` arm, `Zone::from_str("")` is None, and that
  * arm returns TRUE (state.rs:1085-1092).
  *
- * condition.c's eval_movement instead answered `g->n_recently_moved > 0`, so on
+ * condition.c's eval_movement instead answered `g->recently_moved.n > 0`, so on
  * a board where nothing moved the C says false and Rust says true.
  *
  * RED until the two agree. The assertion is the RUST verdict.
@@ -870,7 +870,7 @@ static void case_not_moved_alias(Shared *sh) {
     test_game_new(&tg);
     cid = find_cond_any(&tg, "PL!N-pb1-004-P\uff0b", RB_COND_MOVEMENT, NULL, &cond, &ab, &abi);
     if (cid < 0) { sh->failures++; return; }
-    tg.state.n_recently_moved = 0;      /* nothing moved this batch */
+    rb_i16vec_clear(&tg.state.recently_moved); /* nothing moved this batch */
     tg.state.activating_card = -1;
     CHECK_EQ(rb_eval_condition_for_host(&tg.state, 0, cid, &cond), 1,
              "PL!N-pb1-004-P+ not_moved with no `movement` field: Rust's `_` arm "

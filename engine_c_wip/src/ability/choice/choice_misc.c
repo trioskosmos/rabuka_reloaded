@@ -130,17 +130,17 @@ void rb_resolver_handle_auto_ability_selection(GameState *g, int selected)
            the activating card (measured: live_success_energy_advantage
            PL!SP-bp7-007-P, DA 8109 vs expected DA 27225). */
         int saved_moved[RB_MAX_RECENTLY_MOVED];
-        int saved_n_moved = g->n_recently_moved;
+        int saved_n_moved = g->recently_moved.n;
         if (saved_n_moved > RB_MAX_RECENTLY_MOVED) saved_n_moved = RB_MAX_RECENTLY_MOVED;
-        for (int sv = 0; sv < saved_n_moved; sv++) saved_moved[sv] = g->recently_moved[sv];
+        for (int sv = 0; sv < saved_n_moved; sv++) saved_moved[sv] = g->recently_moved.v[sv];
         char saved_from[RB_TE_ZONE_SZ];
         snprintf(saved_from, sizeof saved_from, "%s", g->recently_moved_from_zone);
-        g->n_recently_moved = 0;
+        rb_i16vec_clear(&g->recently_moved);
         g->recently_moved_from_zone[0] = 0;
         rb_process_current_ability(g);
-        if (g->n_recently_moved == 0) {
-            g->n_recently_moved = saved_n_moved;
-            for (int sv = 0; sv < saved_n_moved; sv++) g->recently_moved[sv] = saved_moved[sv];
+        if (g->recently_moved.n == 0) {
+            g->recently_moved.n = saved_n_moved;
+            for (int sv = 0; sv < saved_n_moved; sv++) g->recently_moved.v[sv] = saved_moved[sv];
             snprintf(g->recently_moved_from_zone, sizeof g->recently_moved_from_zone,
                      "%s", saved_from);
         }
@@ -461,7 +461,7 @@ void rb_resolver_handle_draw_any_number(GameState *g, const char *selected) {
         /* also push movement events for tracking */
         for (int i=0;i<drawn;i++) {
             int cid = g->p[pl].hand.cards[g->p[pl].hand.n - drawn + i];
-            if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED) g->recently_moved[g->n_recently_moved++] = cid;
+            rb_i16vec_push_recent(&g->recently_moved, cid, RB_MAX_RECENTLY_MOVED);
         }
     }
     /* continue pending sequential actions (choice.rs:2610 resume_pending_actions) */

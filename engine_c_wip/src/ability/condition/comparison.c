@@ -459,7 +459,7 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
         int n_moved = rb_resolver_moved_count(g);
         const int16_t *moved = rb_resolver_moved_cards(g, NULL);
         int mov = (n_moved > 0) ? moved[n_moved - 1]
-                : ((g->n_recently_moved > 0) ? g->recently_moved[g->n_recently_moved - 1] : -1);
+                : ((g->recently_moved.n > 0) ? g->recently_moved.v[g->recently_moved.n - 1] : -1);
         if (sel < 0 || mov < 0) return 0;
         const char *chosen = NULL;
         {

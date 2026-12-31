@@ -84,7 +84,7 @@ static int baton_touch_check_card(const struct GameState *g, const char *locatio
  * `movement:"position_change"` is carried by **26 condition nodes on 26 distinct
  * card-ability pairs** — 21 with `self_target`, 3 with `group_names`,
  * 4 naming a `position`, 2 with `area_direction:"from"`, 0 negated. The C
- * previously answered all 26 with `g->n_recently_moved > 0`, which is a
+ * previously answered all 26 with `g->recently_moved.n > 0`, which is a
  * different predicate entirely. */
 static const char *const RB_POS_NAMES[RB_STAGE_SIZE] = {
     "left_side", "center", "right_side"
@@ -140,7 +140,7 @@ static int position_event_matches_filters(const struct GameState *g,
 }
 
 /* state.rs:574-591 `moved_cards_match_cost_limit`. `Some(recently_moved_cards)`
-   is the C's `g->recently_moved[]` (rb_record_card_movement appends to both,
+   is the C's `g->recently_moved.v[]` (rb_record_card_movement appends to both,
    modifiers.c:756). Returns TRUE for a condition with no `cost_limit`, which is
    MEASURED rather than assumed: `cost_limit` appears on **0 of the 26**
    `movement:"position_change"` nodes and **0 of the 18** `movement:"moves"`
@@ -153,9 +153,9 @@ static int moved_cards_match_cost_limit(const struct GameState *g,
     if (!rb_cond_int(c, RB_CF_COST_LIMIT, &lim)) return 1;            /* state.rs:575-577 */
     const char *op = rb_cond_str(c, RB_CF_COST_LIMIT_OPERATOR);    /* :578-581 */
     if (!op) op = ">=";
-    if (g->n_recently_moved <= 0) return 0;                /* :582-584 */
-    for (int i = 0; i < g->n_recently_moved; i++)           /* :585-590 */
-        if (rb_card_matches_cost_limit(g->recently_moved[i], lim, op)) return 1;
+    if (g->recently_moved.n <= 0) return 0;                /* :582-584 */
+    for (int i = 0; i < g->recently_moved.n; i++)           /* :585-590 */
+        if (rb_card_matches_cost_limit(g->recently_moved.v[i], lim, op)) return 1;
     return 0;
 }
 
@@ -255,8 +255,8 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
                 for (int q = 0; q < ec; q++)
                     if (ev[q] == m->moved_card_id) { in_batch = 1; break; }
                 if (in_batch) break;
-                for (int q = 0; q < g->n_recently_moved; q++)
-                    if (g->recently_moved[q] == m->moved_card_id) { in_batch = 1; break; }
+                for (int q = 0; q < g->recently_moved.n; q++)
+                    if (g->recently_moved.v[q] == m->moved_card_id) { in_batch = 1; break; }
             }
             tm_match = in_batch;
         }
@@ -491,7 +491,7 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
         }
         /* movement.rs:1171 -- the baton_touch arm ends with `true`. The C had no
            return here, so the verdict fell through to the generic
-           `has_any = n_recently_moved > 0` tail: at ENQUEUE time the batch was
+           `has_any = recently_moved.n > 0` tail: at ENQUEUE time the batch was
            non-empty (verdict 1) but at EXECUTION time recently_moved is already
            cleared (verdict 0), and rb_execute_effect_ex's top-level condition
            gate then silently skipped the whole sequential (trigger_paths
@@ -549,8 +549,8 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
                         if (m->cause_player_id != pl) continue;    /* :1207 */
                         /* in_current_batch (:1193-1202). */
                         int in_batch = 0;
-                        for (int k = 0; k < g->n_recently_moved && !in_batch; k++)
-                            if (g->recently_moved[k] == m->moved_card_id) in_batch = 1;
+                        for (int k = 0; k < g->recently_moved.n && !in_batch; k++)
+                            if (g->recently_moved.v[k] == m->moved_card_id) in_batch = 1;
                         int ec = 0;
                         const int16_t *ev = rb_entry_trigger_moved_cards(g, &ec);
                         for (int k = 0; k < ec && !in_batch; k++)
@@ -610,8 +610,8 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
                     const int16_t *ev = rb_entry_trigger_moved_cards(g, &ec);
                     for (int q = 0; q < ec; q++)
                         if (ev[q] == cid) { this_card_moved = 1; break; }
-                    for (int q = 0; q < g->n_recently_moved && !this_card_moved; q++)
-                        if (g->recently_moved[q] == cid) this_card_moved = 1;
+                    for (int q = 0; q < g->recently_moved.n && !this_card_moved; q++)
+                        if (g->recently_moved.v[q] == cid) this_card_moved = 1;
                 }
             }
             /* in_trigger_batch (:956-959). Deferred cross-seat resolutions run AFTER
@@ -723,14 +723,14 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
             fprintf(stderr, "[MOVES_INPUT] mv=%s act=%d energy_placed=%d self_only=%d "
                     "watches_area=%d area_ok=%d n_batch=%d n_recent=%d\n",
                     mv, act_cid, energy_placed, self_effect_only, watches_area_move,
-                    area_ok, g->n_batch_movements, g->n_recently_moved);
+                    area_ok, g->n_batch_movements, g->recently_moved.n);
         if (!has_area_check && !has_energy_check)      return 1;   /* :1094-1095 */
         if (has_area_check && has_energy_check)        return (area_ok || energy_ok); /* :1096 */
         if (has_area_check)                            return area_ok;             /* :1098 */
         return energy_ok;                                                    /* :1100 */
     }
 
-    int has_any = g->n_recently_moved > 0;
+    int has_any = g->recently_moved.n > 0;
     /* If condition specifies a card filter (e.g. group), check if any recently
        moved matches. The group goes through rb_card_matches_group_str, the
        canonical unit-first / series-derived matcher: the raw `group` record
@@ -743,8 +743,8 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
         const char *ctype = rb_cond_str(c, RB_CF_CARD_TYPE);
         if (group || ctype) {
             has_any = 0;
-            for(int i=0;i<g->n_recently_moved;i++){
-                int cid=g->recently_moved[i];
+            for(int i=0;i<g->recently_moved.n;i++){
+                int cid=g->recently_moved.v[i];
                 if(ctype && !card_matches_card_type_filter(cid, ctype)) continue;
                 if(group && !rb_card_matches_group_str(cid, group)) continue;
                 has_any=1; break;

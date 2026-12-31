@@ -489,8 +489,8 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
         if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries &&
             g->queue.entries[g->queue.cur].cost_waived) {
             final_count = 0;
-        } else if (g->n_recently_moved > 0)
-            final_count = g->n_recently_moved;
+        } else if (g->recently_moved.n > 0)
+            final_count = g->recently_moved.n;
         else
             final_count = g->mods.last_cost_discard_count;
     } else {

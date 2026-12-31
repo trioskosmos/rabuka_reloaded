@@ -517,8 +517,8 @@ int choice_under_member_apply(RbAbilityResolver *self, GameState *g, int actor,
     }
     for (int i = 0; i < nm; i++) {
         choice_moved_push(self, moved_cids[i]);
-        if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED)
-            g->recently_moved[g->n_recently_moved++] = moved_cids[i];
+        if (g->recently_moved.n < RB_MAX_RECENTLY_MOVED)
+            rb_i16vec_push(&g->recently_moved, moved_cids[i]);
     }
     if (n_picked > 0 && g->queue.pending.count == 0 && g->queue.pending.allow_skip)
         if (under_member_reprompt(g, actor, scoped_host)) return 1;

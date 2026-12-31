@@ -1023,8 +1023,8 @@ int rb_cond_moved_batch(const RbCondCtx *ctx, int *out, int max) {
     }
     const struct GameState *g = ctx->g;
     if (g) {
-        for (int i = 0; i < g->n_recently_moved && n < max; i++)
-            out[n++] = g->recently_moved[i];
+        for (int i = 0; i < g->recently_moved.n && n < max; i++)
+            out[n++] = g->recently_moved.v[i];
     }
     return n;
 }
@@ -2572,11 +2572,11 @@ int get_group_card_count(const RbCondCtx *ctx, const Condition *c) {
         int moved[RB_MAX_ZONE]; int n = 0;
         int ec = 0;
         const int16_t *ev = rb_entry_trigger_moved_cards(g, &ec);
-        if (ev && ec > 0 && g->n_recently_moved == 0) {
+        if (ev && ec > 0 && g->recently_moved.n == 0) {
             for (int i = 0; i < ec && i < RB_MAX_ZONE; i++) moved[n++] = ev[i];
         } else {
-            for (int i = 0; i < g->n_recently_moved && i < RB_MAX_ZONE; i++)
-                moved[n++] = g->recently_moved[i];
+            for (int i = 0; i < g->recently_moved.n && i < RB_MAX_ZONE; i++)
+                moved[n++] = g->recently_moved.v[i];
         }
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_VAR(RbCardFilter, f);
@@ -2850,7 +2850,7 @@ static int eval_card_blade(const RbCondCtx *ctx, const Condition *c) {
     int ids[RB_MAX_RECENTLY_MOVED]; int n = 0;
     const char *src = rb_cond_str(c, RB_CF_SOURCE);
     if (src && !strcmp(src, "preceding_moved")) {
-        for (int i = 0; i < g->n_recently_moved; i++) ids[n++] = g->recently_moved[i];
+        for (int i = 0; i < g->recently_moved.n; i++) ids[n++] = g->recently_moved.v[i];
     } else {
         for (int i = 0; i < g->n_selected_cards; i++) ids[n++] = g->selected_cards[i];
     }

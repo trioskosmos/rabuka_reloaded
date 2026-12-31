@@ -1150,8 +1150,8 @@ void rb_look_resume_indices(GameState *g, int owner, const int *indices, int n_i
         for (int i = 0; i < n_selected; i++) {
             if (g->n_selected_cards < RB_MAX_RECENTLY_MOVED)
                 g->selected_cards[g->n_selected_cards++] = selected[i];
-            if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED)
-                g->recently_moved[g->n_recently_moved++] = selected[i];
+            if (g->recently_moved.n < RB_MAX_RECENTLY_MOVED)
+                rb_i16vec_push(&g->recently_moved, selected[i]);
         }
     }
     /* choice/select_card.rs:1177-1183 -- a looked-at select whose select action
@@ -1430,8 +1430,8 @@ const char *remainder_zone = remainder_destination && *remainder_destination
         look_append_cards(&player->discard, remainder, n_remainder);
     }
     for (int i = 0; i < n_remainder; i++)
-        if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED)
-            g->recently_moved[g->n_recently_moved++] = remainder[i];
+        if (g->recently_moved.n < RB_MAX_RECENTLY_MOVED)
+            rb_i16vec_push(&g->recently_moved, remainder[i]);
 rb_i16vec_clear(&pool->cards);
    look_end_offer(g);
 }

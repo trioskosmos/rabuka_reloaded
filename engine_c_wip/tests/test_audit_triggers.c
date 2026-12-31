@@ -1079,7 +1079,7 @@ static void test_a7_reveal_cost_values(void)
  * :1780-1790, :3884-3893, :4375-4381.
  *
  * It is load-bearing rather than decorative: rb_drain_ability_queue zeroes
- * g->n_recently_moved (ability_queue.c:1420) BEFORE the cost runs, so by the
+ * g->recently_moved.n (ability_queue.c:1420) BEFORE the cost runs, so by the
  * time the effect asks "those cards" the live global is already empty and the
  * entry snapshot is the only surviving evidence that this card's move caused
  * the trigger. The C used to pass NULL/0 for all three scans, so the 登場 scan
@@ -1116,8 +1116,7 @@ static        TestGame tg;
         /* Arm the live movement batch BEFORE the scan, exactly as
          * set_recently_moved_batch would have for the batch that placed the
          * member (Rust: modifiers.rs set_recently_moved_batch). */
-        tg.state.recently_moved[0] = cid;
-        tg.state.n_recently_moved = 1;
+        rb_i16vec_set_one(&tg.state.recently_moved, cid);
 
         int queued = rb_trigger_debut(&tg.state, 0, cid);
 
@@ -1130,7 +1129,7 @@ static        TestGame tg;
               "RUST trigger_scan.rs:148 + abilities.rs:2377-2384: the debut "
               "entry carries the ENQUEUE-TIME recently_moved_cards snapshot "
               "(n=%d)", n_snap);
-        CHECK_EQ(tg.state.n_recently_moved, 1,
+        CHECK_EQ(tg.state.recently_moved.n, 1,
                  "RUST trigger_scan.rs:148: snapshotting does not consume "
                  "recently_moved_cards");
     }
@@ -1147,8 +1146,7 @@ static        TestGame tg;
          * (pl != first_attacker) with an empty live zone. */
         tg.state.first_attacker = 0;
 
-        tg.state.recently_moved[0] = cid;
-        tg.state.n_recently_moved = 1;
+        rb_i16vec_set_one(&tg.state.recently_moved, cid);
 
         rb_trigger_live_start(&tg.state, 0);
 

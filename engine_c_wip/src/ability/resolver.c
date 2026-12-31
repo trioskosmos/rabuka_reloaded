@@ -67,6 +67,19 @@ void rb_i16vec_set_one(RbI16Vec *a, int value) {
     rb_i16vec_push(a, value);
 }
 
+/* Sliding recent window: keep at most max_keep newest entries, dropping the
+   oldest on overflow (matches the RB_MAX_RECENTLY_MOVED ring semantics while
+   letting capacity grow geometrically instead of truncating). */
+void rb_i16vec_push_recent(RbI16Vec *a, int value, int max_keep) {
+    if (!a || max_keep <= 0) return;
+    if (a->n >= max_keep) {
+        memmove(a->v, a->v + 1, (size_t)(max_keep - 1) * sizeof(*a->v));
+        a->v[max_keep - 1] = (int16_t)value;
+        return;
+    }
+    rb_i16vec_push(a, value);
+}
+
 void rb_i16vec_assign(RbI16Vec *a, const int16_t *src, int n) {
     if (!a) return;
     if (n < 0) n = 0;

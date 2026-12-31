@@ -471,7 +471,7 @@ void rb_execute_effect_ex(GameState *g, int actor, AbilityEffect *e, int host_ci
             fprintf(stderr, "[EXEC_COND] action=%s host=%d ok=%d act=%d bt_cnt=%d bt_arr=%d bt_rep=%d n_recent=%d\n",
                     rb_effect_action_str(e) ? rb_effect_action_str(e) : "-", host_cid, condition_ok, g->activating_card,
                     g->baton_touch_count_p1, g->baton_touch_arriving_card_id,
-                    g->baton_touch_replaced_member_id, g->n_recently_moved);
+                    g->baton_touch_replaced_member_id, g->recently_moved.n);
         if (rb_ability_debug_enabled() && g->yell_occurred && rb_effect_action_type(e) == RB_ACTION_GAIN_RESOURCE)
             fprintf(stderr, "[YELL_EXEC_COND] host=%d occurred=%d revealed=%d result=%d\n",
                     host_cid, g->yell_occurred, g->n_revealed, condition_ok);
@@ -566,7 +566,7 @@ void rb_execute_effect(GameState *g, int actor, AbilityEffect *e) {
        whole game). selected_cards is NOT cleared here — it is set
        asynchronously by a look/select choice resume and must survive across
        ability boundaries until consumed. */
-    g->n_recently_moved = 0;
+    rb_i16vec_clear(&g->recently_moved);
     rb_execute_effect_ex(g, actor, e, -1);
 }
 
@@ -749,9 +749,9 @@ int rb_complete_double_baton(GameState *g, int selected_pair) {
        batch. The arriving card is NOT in it. The old body overwrote ring slot 0
        with old1 and forced n to 1; replace the batch with exactly the two
        replaced members. */
-    g->n_recently_moved = 0;
-    g->recently_moved[g->n_recently_moved++] = old1;
-    g->recently_moved[g->n_recently_moved++] = old2;
+    rb_i16vec_clear(&g->recently_moved);
+    rb_i16vec_push(&g->recently_moved, old1);
+    rb_i16vec_push(&g->recently_moved, old2);
     /* Mirror phases.rs:1065-1066 (the double-baton completion arm of
         handle_play_member_to_stage):
 
@@ -1061,7 +1061,7 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
     /* Rule 5.9.1: paying energy waits active energy cards; the C keeps that
        pool as the active count. */
     P->energy_active -= cost;
-    g->n_recently_moved = 0;
+    rb_i16vec_clear(&g->recently_moved);
     rb_recalc_constants(g);
 
     int card = bag_remove_at(&P->hand, hand_idx);
@@ -1154,12 +1154,12 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
        is not a movement event). The old body forced the ARRIVING card into the
        batch for a normal play, so a following per-unit "discard" clause counted
        it (parity_sequential p_discard drew one extra). */
-    g->n_recently_moved = 0;
+    rb_i16vec_clear(&g->recently_moved);
     /* phases.rs:2055-2064 (baton, cause=arriver) and :2081-2092 (Q336
        non-baton, cause=None) both push a Stage->Waitroom movement event for
        the replaced occupant. */
     if (baton_replaced >= 0) {
-        g->recently_moved[g->n_recently_moved++] = baton_replaced;
+        rb_i16vec_push(&g->recently_moved, baton_replaced);
         rb_moved_this_turn_set(g, baton_replaced);
     }
     /* A normal hand->stage play is an APPEARANCE, not a movement event in Rust:
@@ -1371,9 +1371,9 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
      * recently_moved / cards_moved_this_turn carries both replaced Liella!.
      * The old C published only replaced[0], halving per-unit 「moved」 blade
      * grants and debut draw counts on double baton (PL!SP-pb2-000-R ab#1). */
-    g->n_recently_moved = 0;
-    for (int k = 0; k < n_replaced && g->n_recently_moved < RB_MAX_RECENTLY_MOVED; k++) {
-        g->recently_moved[g->n_recently_moved++] = replaced[k];
+    rb_i16vec_clear(&g->recently_moved);
+    for (int k = 0; k < n_replaced && g->recently_moved.n < RB_MAX_RECENTLY_MOVED; k++) {
+        rb_i16vec_push(&g->recently_moved, replaced[k]);
         rb_moved_this_turn_set(g, replaced[k]);
     }
     /* Rust phases.rs:1750-1765: trigger_debut_abilities, both auto scans,
@@ -1628,7 +1628,7 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
                 card_id, pl, (void *)r0, (void *)&g->inline_resolver,
                 g->queue.cur, g->queue.n_entries, (void *)act,
                 act->n_child > 0 ? 1 : 0, act->n_child);
-    g->n_recently_moved = 0;
+    rb_i16vec_clear(&g->recently_moved);
     rb_execute_effect_ex(g, pl, act, card_id);
     rb_drain_ability_queue(g);
     if (!g->queue.has_pending && r0->trees.activation_act == act) {
@@ -1879,8 +1879,8 @@ int rb_activate_card_ex(GameState *g, int pl, int card_id, int ability_index) {
         Card c;
         if (rb_decode_card_by_index((uint32_t)card_id, &c)) {
             if (c.ability) {
-                if (c.ability->cost)   { g->n_recently_moved = 0; rb_execute_effect_ex(g, pl, c.ability->cost, card_id); rb_drain_ability_queue(g); any = 1; }
-                if (c.ability->effect)  { g->n_recently_moved = 0; rb_execute_effect_ex(g, pl, c.ability->effect, card_id); rb_drain_ability_queue(g); any = 1; }
+                if (c.ability->cost)   { rb_i16vec_clear(&g->recently_moved); rb_execute_effect_ex(g, pl, c.ability->cost, card_id); rb_drain_ability_queue(g); any = 1; }
+                if (c.ability->effect)  { rb_i16vec_clear(&g->recently_moved); rb_execute_effect_ex(g, pl, c.ability->effect, card_id); rb_drain_ability_queue(g); any = 1; }
             }
             rb_free_card(&c);
         }

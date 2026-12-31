@@ -375,21 +375,19 @@ void rb_gsc_set_cheer_count_by_id(GameState *g, const char *player_id, int count
 /* recently_moved_cards() -> Option<&SmallVec>: n == 0 is the None case. */
 int rb_gsc_recently_moved_cards(const GameState *g, int *out, int max) {
     if (!g || !out) return 0;
-    int n = g->n_recently_moved < max ? g->n_recently_moved : max;
-    memcpy(out, g->recently_moved, (size_t)n * sizeof(int));
+    int n = g->recently_moved.n < max ? g->recently_moved.n : max;
+    for (int i = 0; i < n; i++) out[i] = g->recently_moved.v[i];
     return n;
 }
 void rb_gsc_set_recently_moved_cards(GameState *g, const int *cards, int n) {
     if (!g) return;
     if (n < 0) n = 0;
-    if (n > RB_MAX_RECENTLY_MOVED) n = RB_MAX_RECENTLY_MOVED;
     /* A NULL `cards` with n > 0 is a caller bug, but Rust's `Vec<i16>`
        (mod.rs:1018) cannot express it at all, so the C must not invent a
        source address for it. Collapse to the empty batch, which is what
        `recently_moved_cards()` reads back as n == 0. */
     if (!cards) n = 0;
-    if (n > 0) memcpy(g->recently_moved, cards, (size_t)n * sizeof(int));
-    g->n_recently_moved = n;
+    rb_i16vec_assign_int(&g->recently_moved, cards, n);
 }
 
 /* ── set_orientation ───────────────────────────────────────────────────────
@@ -989,6 +987,7 @@ void rb_game_destroy(GameState *g) {
        and pairs with rb_free(). */
     rb_selected_cards_free(g);
     rb_i16vec_free(&g->recently_appeared);
+    rb_i16vec_free(&g->recently_moved);
     rb_state_change_free(&g->recently_state_changed);
     if (g->snapshots) free(g->snapshots);
     g->snapshots = NULL;

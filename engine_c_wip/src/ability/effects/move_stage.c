@@ -199,9 +199,9 @@ int rb_move_place_card_with_stage_choice(
         }
         if (pos_to_use < 0 && vacated_area >= 0) pos_to_use = vacated_area;
         if (pos_to_use < 0) {
-            for (int i = g->n_recently_moved - 1; i >= 0; i--) {
+            for (int i = g->recently_moved.n - 1; i >= 0; i--) {
                 for (int j = 0; j < RB_STAGE_SIZE; j++)
-                    if (P->stage[j] == g->recently_moved[i]) { pos_to_use = j; break; }
+                    if (P->stage[j] == g->recently_moved.v[i]) { pos_to_use = j; break; }
                 if (pos_to_use >= 0) break;
             }
         }

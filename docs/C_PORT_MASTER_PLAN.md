@@ -33,15 +33,15 @@
   piecemeal Flat ISA lowering, restoring deleted code.
 
 <!-- AUTO-GENERATED BEGIN: master-baseline -->
-## 2. Current measured state (report_r10b, `traces_p0_watch`)
+## 2. Current measured state (report_r10c, `traces_p0_watch`)
 
-Measured from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_r10b` (5,748 traces replayed).
+Measured from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_r10c` (5,748 traces replayed).
 
 | Gate | Result |
 |---|---|
 | Full trace parity | **5,674 PASS / 74 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes |
 | C host gate (`bash tools/run_all_parallel.sh 4`) | **60 PASSED / 0 RED** |
-| `make regen-check` | **PASSED**, `sizeof(GameState) = 32,344 B` (pinned ceiling 2,097,152) |
+| `make regen-check` | **PASSED**, `sizeof(GameState) = 32,096 B` (pinned ceiling 2,097,152) |
 | Soak | `match_soak` **PASS**, `multi_match_soak` **PASS**, 0 crashes |
 | Rust oracle gate | 6,531 passed / 0 failed |
 
@@ -107,7 +107,7 @@ under each P-section below):
 | R7 | Migrate remaining typed `EffectFilter` payloads + emit a typed per-unit descriptor so C stops re-deriving `per_unit_type`/`location`/`per_unit_heart_colors` strings | P4 | **In progress**: unified the duplicated stringly `per_unit_type` dispatch and reduction arithmetic of the inline activation and processed-entry cost paths into one typed `RbPuCostPlan` (`rb_pu_cost_plan` in `cost_reduction.c`, `strcmp` 1,183→1,178); remaining `EffectFilter`/per-unit descriptor migration open |
 | R8 | Migrate C zones/actions/conditions/choices to typed enums where `strcmp` dispatch remains (1,079 literal `strcmp` sites); strings at presentation boundaries only | P4 | **Open** |
 | R9 | Move `energy.rs` under-member→energy / `empty_area` special-case shapes to canonical parser output; decide the legacy trigger position scan | P4 | **Open** |
-| R10 | Retire the corpus-measured fixed-capacity history arrays (`RB_MAX_ZONE 128`, `RB_MAX_RECENTLY_MOVED 64`) for owned growable vectors | P4 | **In progress**: replaced the six parallel `recently_state_changed*` arrays with one owned `RbStateChangeVec`, and `recently_appeared[64]` with `RbI16Vec` (`rb_i16vec_set_one` for the `[-1]` marker); `sizeof(GameState)` 33,280→32,344 B; verified on `report_r10a`/`report_r10b` (5,674/74, C gate 60/0, regen-check, both soaks). Remaining fixed history arrays open |
+| R10 | Retire the corpus-measured fixed-capacity history arrays (`RB_MAX_ZONE 128`, `RB_MAX_RECENTLY_MOVED 64`) for owned growable vectors | P4 | **In progress**: retired all eight fixed `RB_MAX_RECENTLY_MOVED` history arrays on `GameState` — six parallel `recently_state_changed*` → one `RbStateChangeVec`, `recently_appeared` and `recently_moved` → `RbI16Vec` (`rb_i16vec_set_one` / `rb_i16vec_push_recent`); `sizeof(GameState)` 33,280→32,096 B; 40 files converted, verified on `report_r10a`/`r10b`/`r10c` (5,674/74, C gate 60/0, regen-check, both soaks). Remaining `RB_MAX_ZONE` stack scratch buffers open |
 | R11 | P0 hygiene ratchet: no zero-caller helpers, no stale deleted-file references, no tombstone essays | P0 | **Done**: deleted 15 zero-caller helpers plus dead setup/live/describe clusters (-1,582 lines; `strcmp` 1,194→1,183); stale comments referencing deleted helpers rewritten. Verified on `report_r11a` (5,674/74, C gate 60/0, regen-check + both soaks) |
 
 P2's full paused-state serializer (optional hardening) is not in the queue —
@@ -166,7 +166,7 @@ or card level; triage all traces at once and fan out by handler lane with
 `--trace-list` subset replay.
 
 <!-- AUTO-GENERATED BEGIN: master-p3 -->
-Measured on `report_r10b` on corpus `traces_p0_watch`: **74 DIVERGED**, 67 AST-shape blocks, 7 mechanism families.
+Measured on `report_r10c` on corpus `traces_p0_watch`: **74 DIVERGED**, 67 AST-shape blocks, 7 mechanism families.
 
 | Family | Traces | Share | Top classes |
 |---|---:|---:|---|

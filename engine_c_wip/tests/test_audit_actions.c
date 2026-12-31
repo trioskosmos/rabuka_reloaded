@@ -191,7 +191,7 @@ static void clear_board(TestGame *tg)
     }
     rb_clear_revealed_cards(&tg->state);
     tg->state.n_selected_cards = 0;
-    tg->state.n_recently_moved = 0;
+    rb_i16vec_clear(&tg->state.recently_moved);
     rb_resolver_state_reset(&tg->state.inline_resolver);
     tg->state.activating_card = -1;
     tg->state.phase = RB_PHASE_ACTIVE;

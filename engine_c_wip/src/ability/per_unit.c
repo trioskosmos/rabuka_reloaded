@@ -665,8 +665,11 @@ int rb_resolve_discard_per_unit_count(const GameState *g, int last_discard_count
         free(ids);
         return matched;
     }
-    if (g->n_recently_moved > 0)
-        return rb_count_matching(g->recently_moved, g->n_recently_moved, card_type, group);
+    if (g->recently_moved.n > 0) {
+        RB_AUTO_HEAP_ARRAY(int, ids, g->recently_moved.n);
+        for (int i = 0; i < g->recently_moved.n; i++) ids[i] = g->recently_moved.v[i];
+        return rb_count_matching(ids, g->recently_moved.n, card_type, group);
+    }
     return last_discard_count;
 }
 
@@ -986,8 +989,11 @@ int rb_draw_per_unit_matching_count(const GameState *g, int pl,
 #endif
         rb_effect_filter_subset(e, &pf);
         int disc;
-        if (g->n_recently_moved > 0)
-            disc = rb_count_matching_filter(&pf, g->recently_moved, g->n_recently_moved);
+        if (g->recently_moved.n > 0) {
+            RB_AUTO_HEAP_ARRAY(int, ids, g->recently_moved.n);
+            for (int i = 0; i < g->recently_moved.n; i++) ids[i] = g->recently_moved.v[i];
+            disc = rb_count_matching_filter(&pf, ids, g->recently_moved.n);
+        }
         else
             disc = last_discard_count;
 #ifdef RB_PROFILE_TIGHT
@@ -1259,7 +1265,7 @@ int rb_gain_per_unit_multiplier(const GameState *g, int who,
     if (per_unit_type &&
         (!strcmp(per_unit_type, "discard") || !strcmp(per_unit_type, "waitroom") ||
          !strcmp(per_unit_type, "waitroom_card"))) {
-        if (g->n_recently_moved > 0) {
+        if (g->recently_moved.n > 0) {
             /* Rust resolve_per_unit_matching_count applies the effect's WHOLE
                CardFilter to the moved set (per_unit.rs:960-962 count_filtered). */
 #ifdef RB_PROFILE_TIGHT
@@ -1270,7 +1276,9 @@ int rb_gain_per_unit_multiplier(const GameState *g, int who,
             RbCardFilter pf;
 #endif
             rb_effect_filter_subset(e, &pf);
-            matching = rb_count_matching_filter(&pf, g->recently_moved, g->n_recently_moved);
+            RB_AUTO_HEAP_ARRAY(int, ids, g->recently_moved.n);
+            for (int i = 0; i < g->recently_moved.n; i++) ids[i] = g->recently_moved.v[i];
+            matching = rb_count_matching_filter(&pf, ids, g->recently_moved.n);
         } else {
             matching = g->mods.last_cost_discard_count;
         }
@@ -1278,7 +1286,7 @@ int rb_gain_per_unit_multiplier(const GameState *g, int who,
 #undef pf
 #endif
     } else if (per_unit_type && !strcmp(per_unit_type, "energy_deck")) {
-        matching = g->n_recently_moved;
+        matching = g->recently_moved.n;
     }
     int per_unit_count = e->per_unit_count > 0 ? e->per_unit_count
                                                : rbe_per_unit_count_atoi(e, 1);

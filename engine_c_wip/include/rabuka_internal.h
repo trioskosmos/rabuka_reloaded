@@ -1133,6 +1133,7 @@ void rb_push_rps_log(struct GameState *g, int p1, int p2, const char *winner_str
 void rb_i16vec_reserve(RbI16Vec *a, int need);
 void rb_i16vec_push(RbI16Vec *a, int value);
 void rb_i16vec_set_one(RbI16Vec *a, int value);
+void rb_i16vec_push_recent(RbI16Vec *a, int value, int max_keep);
 void rb_i16vec_assign(RbI16Vec *a, const int16_t *src, int n);
 void rb_strvec_clear(RbStrVec *a);
 void rb_strvec_free(RbStrVec *a);

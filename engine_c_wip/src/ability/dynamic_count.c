@@ -174,11 +174,11 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
         } else {
             if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[DYN_PREV] n_moved=%d recently=%d last_discard=%d\n",
-                        n_moved, g->n_recently_moved, g->mods.last_cost_discard_count);
+                        n_moved, g->recently_moved.n, g->mods.last_cost_discard_count);
             if (n_moved > 0)
                 count = n_moved;
-            else if (g->n_recently_moved > 0)
-                count = g->n_recently_moved;
+            else if (g->recently_moved.n > 0)
+                count = g->recently_moved.n;
             else
                 count = g->mods.last_cost_discard_count;
         }
@@ -187,8 +187,8 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
            which is the N this arm carries forward. */
         if (last_draw_count > 0)
             count = last_draw_count;
-        else if (g->n_recently_moved > 0)
-            count = g->n_recently_moved;
+        else if (g->recently_moved.n > 0)
+            count = g->recently_moved.n;
         else
             count = 0;
     } else if (!strcmp(reference_text, "revealed_cards") ||
@@ -242,9 +242,9 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
     } else if (!strcmp(reference_text, "these_waitroom_placed_count")) {
         /* Rule 4.12 (控え室): the waitroom the placed cards land in. */
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
-            fprintf(stderr, "[DYN_WR] recently_moved=%d n_moved=%d\n", g->n_recently_moved, n_moved);
-        if (g->n_recently_moved > 0)
-            count = g->n_recently_moved;
+            fprintf(stderr, "[DYN_WR] recently_moved=%d n_moved=%d\n", g->recently_moved.n, n_moved);
+        if (g->recently_moved.n > 0)
+            count = g->recently_moved.n;
         else
             count = n_moved;
     } else if (!strcmp(reference_text, "total_live_score")) {

@@ -131,7 +131,7 @@ static int rb_compound_track_sequential_post_step(GameState *g, const AbilityEff
     if (action->is_optional) {
         if (rb_effect_action_type(action) == RB_ACTION_CHANGE_STATE)
             return 1;
-        int was_moved = g->n_recently_moved - moved_before;
+        int was_moved = g->recently_moved.n - moved_before;
         if (was_moved == 0) {
             int cur = g->queue.cur;
             if (cur >= 0 && cur < g->queue.n_entries)
@@ -145,7 +145,7 @@ static int rb_compound_track_sequential_post_step(GameState *g, const AbilityEff
     }
     if (*condition_failed == -1 && !rb_has_pending_choice(g) &&
         conditional && !action->has_condition) {
-        int was_moved = g->n_recently_moved - moved_before;
+        int was_moved = g->recently_moved.n - moved_before;
         int was_selected = g->n_selected_cards - selected_before;
         *condition_failed = (was_moved == 0 && was_selected == 0) ? 1 : 0;
     }
@@ -413,7 +413,7 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
             if(rb_effect_action_type(action)==RB_ACTION_OPPONENT_ACTION || (rbe_action_by_str(action) && !strcmp(rbe_action_by_str(action),"opponent"))){
                 set_deferred_conditional_gate(g, 0); /* tag spawn */
             }
-            int moved_before = g->n_recently_moved;
+            int moved_before = g->recently_moved.n;
             int selected_before = g->n_selected_cards;
             if(rb_debug_enabled("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[SEQ_STEP] rep=%d i=%d/%d action=%s host=%d pu=%d puc=%d\n",
@@ -428,11 +428,11 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                address. The arena owns it until rb_game_destroy. */
             rb_execute_effect_ex(g,actor,action_to_execute,host_cid);
             /* update last_move_moved_any from moved delta (move_cards sets it; we approximate) */
-            if(g->n_recently_moved > moved_before) set_last_move_moved_any(g,1); else if(rb_effect_action_type(action)==RB_ACTION_MOVE_CARDS) set_last_move_moved_any(g,0);
+            if(g->recently_moved.n > moved_before) set_last_move_moved_any(g,1); else if(rb_effect_action_type(action)==RB_ACTION_MOVE_CARDS) set_last_move_moved_any(g,0);
             /* record step output under id (compound.rs:439-469) */
             if(action->id_field[0]){
                 /* mirror StepOutput merge: prioritize selected > moved > looked_at > revealed; value=last_draw_count */
-                int has_cards = (g->n_selected_cards>0) || (g->n_recently_moved>0) || (g->n_revealed>0);
+                int has_cards = (g->n_selected_cards>0) || (g->recently_moved.n>0) || (g->n_revealed>0);
                 (void)has_cards;
             }
             if(rb_has_pending_choice(g)){
@@ -708,7 +708,7 @@ int rb_compound_conditional_on_result(GameState *g, int actor, const AbilityEffe
                 host_cid, (void *)saved.result_condition, cond_met,
                 saved.followup_action && rb_effect_action_str(saved.followup_action)
                     ? rb_effect_action_str(saved.followup_action) : "-",
-                rb_resolver_moved_count(g), g->n_recently_moved);
+                rb_resolver_moved_count(g), g->recently_moved.n);
     if(cond_met && saved.followup_action){
         g->n_selected_cards=0;
         rb_execute_effect_ex(g,actor,(AbilityEffect*)saved.followup_action,host_cid);

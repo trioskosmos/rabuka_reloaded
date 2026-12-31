@@ -1913,10 +1913,10 @@ static int dump_hidden_lines(TestGame *tg, char out[][TR2_LINE], int n, int max_
                  g->p[0].deck_refreshed_this_turn ? 1 : 0,
                  g->p[1].deck_refreshed_this_turn ? 1 : 0);
     /* RM — recently-moved batch (order preserved). */
-    if ((mask & TR2_HID_RM) && n < max_out && g->n_recently_moved > 0) {
+    if ((mask & TR2_HID_RM) && n < max_out && g->recently_moved.n > 0) {
         int w = snprintf(out[n], TR2_LINE, "RM ");
-        for (int i = 0; i < g->n_recently_moved && w < TR2_LINE; i++) {
-            int cid = g->recently_moved[i];
+        for (int i = 0; i < g->recently_moved.n && w < TR2_LINE; i++) {
+            int cid = g->recently_moved.v[i];
             int rid = (cid >= 0 && cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
             w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0,
                           "%s%d", i ? "," : "", rid);

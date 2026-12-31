@@ -157,13 +157,7 @@ static void push_prohibition(GameState *g, const char *a, const char *b){
  * effects that reference recently moved cards, read. */
 static void record_movement(GameState *g, int cid){
     if(cid < 0) return;
-    if(g->n_recently_moved < RB_MAX_RECENTLY_MOVED)
-        g->recently_moved[g->n_recently_moved++]=cid;
-    else {
-        for(int i=1;i<RB_MAX_RECENTLY_MOVED;i++)
-            g->recently_moved[i-1]=g->recently_moved[i];
-        g->recently_moved[RB_MAX_RECENTLY_MOVED-1]=cid;
-    }
+    rb_i16vec_push_recent(&g->recently_moved, cid, RB_MAX_RECENTLY_MOVED);
 }
 
 /* Swap two stage positions (carries under_cards + stage_wait + stage_arrived).
@@ -419,8 +413,10 @@ static int collect_stage_candidates(const GameState *g, int who,
 #endif
     int n_ref = 0;
     if (same_name) {
-        const int *moved_src = g->recently_moved;
-        int n_moved_src = g->n_recently_moved;
+        RB_AUTO_HEAP_ARRAY(int, recent_ids, g->recently_moved.n);
+        for (int i = 0; i < g->recently_moved.n; i++) recent_ids[i] = g->recently_moved.v[i];
+        const int *moved_src = recent_ids;
+        int n_moved_src = g->recently_moved.n;
         if (n_moved_src <= 0 && g->mods.n_last_cost_moved_card_ids > 0) {
             moved_src = g->mods.last_cost_moved_card_ids;
             n_moved_src = g->mods.n_last_cost_moved_card_ids;
@@ -436,7 +432,7 @@ static int collect_stage_candidates(const GameState *g, int who,
     }
     if (same_name)
         RB_DEBUG_LOG( "[SAME_NAME] n_ref=%d rec_moved=%d last_cost_moved=%d\n",
-                n_ref, g->n_recently_moved, g->mods.n_last_cost_moved_card_ids);
+                n_ref, g->recently_moved.n, g->mods.n_last_cost_moved_card_ids);
     /* same_name steps run back-to-back (blade then heart over the same
        candidates); the blade step's picked target lands in selected_cards,
        and excluding it here would empty the heart step's candidate set
@@ -980,8 +976,8 @@ static int try_create_target_selection_choice(GameState *g, int actor,
        index would filter against "". */
     {
         const char *gref = rbe_group_reference_str(e);
-        if(gref && !strcmp(gref, "same_group_name") && g->n_recently_moved > 0){
-            const char *ref_group = rb_card_group_name(g->recently_moved[0]);
+        if(gref && !strcmp(gref, "same_group_name") && g->recently_moved.n > 0){
+            const char *ref_group = rb_card_group_name(g->recently_moved.v[0]);
             if(ref_group && *ref_group){
                 int keep = 0;
                 for(int i = 0; i < nc; i++)
@@ -1279,8 +1275,8 @@ static int h_gain_distinct_discarded_heart_colors(GameState *g, const AbilityEff
     int activating = g->activating_card;
     if(activating<0) return 1;
     int distinct[8]; int nd=0;
-    for(int i=0;i<g->n_recently_moved;i++){
-        int cid=g->recently_moved[i];
+    for(int i=0;i<g->recently_moved.n;i++){
+        int cid=g->recently_moved.v[i];
         Card c;
         if(!rb_decode_card_by_index((uint32_t)cid,&c)) continue;
         for(int h=0; h<c.n_hearts && h<c.num_base; h++){
@@ -1441,12 +1437,12 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
     /* group_reference="same_group_name": restrict heart targets */
     if(rbe_group_reference_bool(e)){
         const char *gref=rbe_group_reference_str(e);
-        if(gref && !strcmp(gref,"same_group_name") && g->n_recently_moved>0){
+        if(gref && !strcmp(gref,"same_group_name") && g->recently_moved.n>0){
             /* The DERIVED group (rb_card_group_name, card_binary.rs:153-174):
                cards.bin leaves the stored group field empty, so reading
                rc.group_idx here yielded "" and this filter never narrowed. */
             char ref_group[64]; ref_group[0]=0;
-            const char *gs = rb_card_group_name(g->recently_moved[0]);
+            const char *gs = rb_card_group_name(g->recently_moved.v[0]);
             if(gs && *gs) strncpy(ref_group,gs,sizeof ref_group-1);
             if(ref_group[0]){
                 int keep=0;
@@ -1735,14 +1731,14 @@ static int h_restriction(GameState *g, int actor, const AbilityEffect *e){
                 return 1;
             }
             int keyed=0;
-            for(int i=0;i<g->n_recently_moved;i++){
-                int cid=g->recently_moved[i];
+            for(int i=0;i<g->recently_moved.n;i++){
+                int cid=g->recently_moved.v[i];
                 if(cid>=0){ rb_mods_add_delayed_cannot_active(&g->mods,cid,1); keyed=1; }
             }
             if(!keyed && g->activating_card>=0)
                 rb_mods_add_delayed_cannot_active(&g->mods,g->activating_card,1);
-            for(int i=0;i<g->n_recently_moved;i++)
-                rb_i16vec_push(&g->cannot_active_cards, g->recently_moved[i]);
+            for(int i=0;i<g->recently_moved.n;i++)
+                rb_i16vec_push(&g->cannot_active_cards, g->recently_moved.v[i]);
             if(g->cannot_active_cards.n==0)
                 for(int q=0;q<RB_STAGE_SIZE;q++)
                     if(g->p[tgt].stage[q]>=0)

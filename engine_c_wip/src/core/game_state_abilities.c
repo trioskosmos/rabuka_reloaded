@@ -244,7 +244,7 @@ void rb_clear_movement_tracking(GameState *g) {
     if (!g) return;
     rb_moved_this_turn_clear(g);
     g->n_cards_appeared_this_turn = 0;
-    g->n_recently_moved = 0;
+    rb_i16vec_clear(&g->recently_moved);
     rb_i16vec_clear(&g->recently_appeared);
     rb_state_change_clear(&g->recently_state_changed);
     g->n_batch_movements = 0;
@@ -386,11 +386,11 @@ static void rb_set_just_completed(GameState *g, int key) {
     g->just_completed_ability_key = key;
     g->n_just_completed_moved = 0;
     if (key < 0) return;
-    int n = g->n_recently_moved;
+    int n = g->recently_moved.n;
     if (n < 0) n = 0;
     if (n > RB_MAX_RECENTLY_MOVED) n = RB_MAX_RECENTLY_MOVED;
     for (int i = 0; i < n; i++)
-        g->just_completed_moved[i] = (int16_t)g->recently_moved[i];
+        g->just_completed_moved[i] = (int16_t)g->recently_moved.v[i];
     g->n_just_completed_moved = n;
 }
 
@@ -1236,18 +1236,18 @@ int rb_dispatch_deck_refreshed(GameState *g, int owner_seat) {
     if (n_deck > RB_MAX_ZONE) n_deck = RB_MAX_ZONE;
     for (int i = 0; i < n_deck; i++) owner_deck[i] = P->deck.cards[i];
     int batch_already_set = 0;
-    for (int i = 0; i < g->n_recently_moved && !batch_already_set; i++) {
-        int cid = g->recently_moved[i];
+    for (int i = 0; i < g->recently_moved.n && !batch_already_set; i++) {
+        int cid = g->recently_moved.v[i];
         for (int k = 0; k < n_deck; k++)
             if (owner_deck[k] == cid) { batch_already_set = 1; break; }
     }
     if (!batch_already_set && n_deck > 0) {
         int k = n_deck > RB_MAX_RECENTLY_MOVED ? RB_MAX_RECENTLY_MOVED : n_deck;
-        g->n_recently_moved = 0;
-        for (int i = 0; i < k; i++) g->recently_moved[g->n_recently_moved++] = owner_deck[i];
+        rb_i16vec_clear(&g->recently_moved);
+        for (int i = 0; i < k; i++) rb_i16vec_push(&g->recently_moved, owner_deck[i]);
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[Q355] DeckRefreshed owner_seat=%d seeding discard->deck batch n=%d\n",
-                    owner_seat, g->n_recently_moved);
+                    owner_seat, g->recently_moved.n);
     }
     int queued = 0;
     for (int slot = 0; slot < RB_STAGE_SIZE; slot++) {
@@ -1910,12 +1910,9 @@ void rb_fire_opponent_cause_watchers_for_move(GameState *g, int moved_card_id,
                The C condition evaluator reads its moved-card context straight
                out of g->recently_moved, so the context is narrowed here and
                restored afterwards rather than leaking the wider batch. */
-            int saved_n_recent = g->n_recently_moved;
-            int saved_recent[RB_MAX_RECENTLY_MOVED];
-            memcpy(saved_recent, g->recently_moved,
-                   sizeof(int) * (size_t)saved_n_recent);
-            g->recently_moved[0] = moved_card_id;
-            g->n_recently_moved = 1;
+            RbI16Vec saved_recent = {0};
+            rb_i16vec_copy(&saved_recent, &g->recently_moved);
+            rb_i16vec_set_one(&g->recently_moved, moved_card_id);
             /* abilities.rs:1141-1148 sets `self.activating_card =
                Some(watcher_id)` around the condition evaluation. The
                self_target / position_change readers compare the event's
@@ -1926,9 +1923,8 @@ void rb_fire_opponent_cause_watchers_for_move(GameState *g, int moved_card_id,
             int passes = rb_eval_condition_for_host(g, owner, watcher_id,
                                                     ab->effect->condition);
             g->activating_card = saved_activating;
-            memcpy(g->recently_moved, saved_recent,
-                   sizeof(int) * (size_t)saved_n_recent);
-            g->n_recently_moved = saved_n_recent;
+            rb_i16vec_copy(&g->recently_moved, &saved_recent);
+            rb_i16vec_free(&saved_recent);
             if (!passes) { continue; }
             /* abilities.rs:1151-1168 -- per-MOVE dedupe identity, then claim
                the plain batch key so an empty-batch rescan pass (which
@@ -2142,13 +2138,13 @@ int rb_trigger_auto_abilities_for_player_with_event(GameState *g, int pl,
 
 int rb_trigger_auto_abilities_for_movement(GameState *g, int pl) {
     if (!g) return 0;
-    int n = g->n_recently_moved > RB_MAX_RECENTLY_MOVED ? RB_MAX_RECENTLY_MOVED : g->n_recently_moved;
+    int n = g->recently_moved.n > RB_MAX_RECENTLY_MOVED ? RB_MAX_RECENTLY_MOVED : g->recently_moved.n;
     /* Copy: the flush inside with_event may re-seed g->recently_moved; Rust's
        `moved` Vec (trigger.rs:464-466) is taken before dispatch. */
     /* Copy: the flush inside with_event may re-seed g->recently_moved; Rust's
        `moved` Vec (trigger.rs:464-466) is taken before dispatch. */
     int batch[RB_MAX_RECENTLY_MOVED];
-    for (int i = 0; i < n; i++) batch[i] = g->recently_moved[i];
+    for (int i = 0; i < n; i++) batch[i] = g->recently_moved.v[i];
     int q = rb_trigger_auto_abilities_for_player_with_event(g, pl, batch, n,
                                                            g->position_change_occurred_this_turn,
                                                            rb_batch_has_effect_energy_placement(g));
@@ -2187,13 +2183,13 @@ void rb_trigger_auto_abilities_for_movement_current(GameState *g) {
     if (pl < 0) pl = rb_resolve_master_id(g);
     if (pl < 0) {
         int owner = -1;
-        for (int i = g->n_recently_moved - 1; i >= 0 && owner < 0; i--)
-            owner = rb_owner_of_card(g, g->recently_moved[i]);
+        for (int i = g->recently_moved.n - 1; i >= 0 && owner < 0; i--)
+            owner = rb_owner_of_card(g, g->recently_moved.v[i]);
         pl = owner;
     }
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[MOVE_TRIGGER] pl=%d cur=%d n_moved=%d\n",
-                pl, cur, g->n_recently_moved);
+                pl, cur, g->recently_moved.n);
     if (pl < 0 || pl > 1) return;
     rb_trigger_auto_abilities_for_movement(g, pl);
 }
@@ -2209,12 +2205,12 @@ void rb_trigger_auto_abilities_for_movement_current(GameState *g) {
 int rb_post_completion_event_scan(GameState *g, int pl, int completed_key) {
     if (!g || pl < 0 || pl > 1) return 0;
     int energy_placed = rb_batch_has_effect_energy_placement(g);
-    int n = g->n_recently_moved > RB_MAX_RECENTLY_MOVED
-                ? RB_MAX_RECENTLY_MOVED : g->n_recently_moved;
+    int n = g->recently_moved.n > RB_MAX_RECENTLY_MOVED
+                ? RB_MAX_RECENTLY_MOVED : g->recently_moved.n;
     if (n <= 0 && !energy_placed && g->recently_appeared.n <= 0)
         return 0;
     int moved_int[RB_MAX_RECENTLY_MOVED];
-    for (int i = 0; i < n; i++) moved_int[i] = g->recently_moved[i];
+    for (int i = 0; i < n; i++) moved_int[i] = g->recently_moved.v[i];
     rb_set_just_completed(g, completed_key);
     int q = rb_trigger_auto_abilities_for_player_with_event(
         g, pl, moved_int, n, g->position_change_occurred_this_turn, energy_placed);
@@ -2476,7 +2472,7 @@ int rb_process_player_abilities(GameState *g, int pl) {
            (parity_jidou_life B1/B3: Rino re-queued herself after the
            reposition and left a second prompt open). */
         int had_appearances = g->recently_appeared.n > 0;
-        g->n_recently_moved = 0;
+        rb_i16vec_clear(&g->recently_moved);
         if (had_appearances) rb_i16vec_set_one(&g->recently_appeared, -1);
         if (g->queue.has_pending) {
             g->queue.state = RB_QUEUE_AWAITING_CHOICE;
@@ -2528,7 +2524,7 @@ int rb_process_player_abilities(GameState *g, int pl) {
             rb_selection_enter(g, new_idx);
             rb_process_current_ability(g);
             int had_appearances = g->recently_appeared.n > 0;
-            g->n_recently_moved = 0;
+            rb_i16vec_clear(&g->recently_moved);
             if (had_appearances) rb_i16vec_set_one(&g->recently_appeared, -1);
             if (!g->queue.has_pending && new_idx < g->queue.n_entries)
                 g->queue.entries[new_idx].completed = 1;
@@ -2810,28 +2806,30 @@ int rb_queue_trigger_abilities(GameState *g, int pl, const char *trigger) {
     /* Rust derives the energy_placed flag from the movement batch
        (core/game_state/mod.rs:1369-1373); the C field was never written. */
     const int energy_placed = rb_batch_has_effect_energy_placement(g);
+    RB_AUTO_HEAP_ARRAY(int, recent, g->recently_moved.n);
+    for (int i = 0; i < g->recently_moved.n; i++) recent[i] = g->recently_moved.v[i];
     total += queue_zone_abilities(g, pl, P->stage, RB_STAGE_SIZE, trigger,
-                                  g->recently_moved, g->n_recently_moved,
+                                  recent, g->recently_moved.n,
                                   energy_placed, 1, 1);
     if (!want_auto) {
         /* Legacy C-only trigger strings (移動時 / 応援時 / …) are not Rust's
            dispatch_event_scan; keep their whole-board zone scan. */
         total += queue_zone_abilities(g, pl, P->success.cards, P->success.n, trigger,
-                                      g->recently_moved, g->n_recently_moved,
+                                      recent, g->recently_moved.n,
                                       energy_placed, 0, 0);
     }
     total += queue_zone_abilities(g, pl, P->live.cards, P->live.n, trigger,
-                                  g->recently_moved, g->n_recently_moved,
+                                  recent, g->recently_moved.n,
                                   energy_placed, 0, 0);
     if (!want_auto) {
         total += queue_zone_abilities(g, pl, P->hand.cards, P->hand.n, trigger,
-                                      g->recently_moved, g->n_recently_moved,
+                                      recent, g->recently_moved.n,
                                       energy_placed, 0, 0);
         total += queue_zone_abilities(g, pl, P->energy.cards, P->energy.n, trigger,
-                                      g->recently_moved, g->n_recently_moved,
+                                      recent, g->recently_moved.n,
                                       energy_placed, 0, 0);
     }
-    total += queue_moved_cards_abilities(g, g->recently_moved, g->n_recently_moved,
+    total += queue_moved_cards_abilities(g, recent, g->recently_moved.n,
                                          trigger, (pl == 0) ? "p1" : "p2");
     return total;
 }

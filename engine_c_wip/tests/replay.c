@@ -284,7 +284,7 @@ static void scenario_move_looked_at(void){
     int pool[8];
     int n=rb_looked_at_pool(&tg.state, 0,pool,8);
     CHECK(n==2 && pool[0]==live && pool[1]==other,"looked-at move preserves unmatched pool order");
-    CHECK(tg.state.n_recently_moved==1 && tg.state.recently_moved[0]==member,
+    CHECK(tg.state.recently_moved.n==1 && tg.state.recently_moved.v[0]==member,
           "looked-at move updates recently moved relay");
     e.source="looked_at_remaining"; e.destination="discard"; e.count=-1;
     e.card_type_field[0]=0;
@@ -760,7 +760,7 @@ static void tr_load(TestGame *tg, char **lines, int lo, int hi) {
        before zeroing the queue. */
     rb_queue_clear(&tg->state.queue);
     tg->state.n_selected_cards = 0;
-    tg->state.n_recently_moved = 0;
+    rb_i16vec_clear(&tg->state.recently_moved);
     rb_resolver_state_free(&tg->state.inline_resolver);
     rb_i16vec_clear(&tg->state.recently_appeared);
     rb_state_change_clear(&tg->state.recently_state_changed);

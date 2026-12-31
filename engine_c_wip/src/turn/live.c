@@ -1006,9 +1006,9 @@ int rb_perform_live(GameState *g, int pl){
         if (n_yell_refreshed > 0) {
             int k = n_yell_refreshed > RB_MAX_RECENTLY_MOVED
                         ? RB_MAX_RECENTLY_MOVED : n_yell_refreshed;
-            g->n_recently_moved = 0;
+            rb_i16vec_clear(&g->recently_moved);
             for (int i = 0; i < k; i++)
-                g->recently_moved[g->n_recently_moved++] = yell_refreshed[i];
+                rb_i16vec_push(&g->recently_moved, yell_refreshed[i]);
         }
         g->yell_occurred = n_yell > 0;
         /* Rust scans ALL 自動 abilities here with the general event scan
@@ -2005,9 +2005,7 @@ static void rb_moved_record(RbLiveMovedBatch *batch, int cid) {
    — the batch scratch view is REPLACED, not appended. */
 static void rb_set_recently_moved_batch(GameState *g, const int *cards, int n) {
     if (!g) return;
-    int k = n > RB_MAX_RECENTLY_MOVED ? RB_MAX_RECENTLY_MOVED : n;
-    g->n_recently_moved = 0;
-    for (int i = 0; i < k; i++) g->recently_moved[g->n_recently_moved++] = cards[i];
+    rb_i16vec_assign_int(&g->recently_moved, cards, n);
 }
 static int rb_first_placeable_index(GameState *g, const RbPlayer *P);
 

@@ -711,8 +711,8 @@ int rb_execute_modify_required_hearts(GameState *gs, int actor, AbilityEffect *e
                     moved_mask |= sc_card_base_colour_mask(cid);
                 }
             } else {
-                for (int i = 0; i < gs->n_recently_moved; i++) {
-                    int cid = gs->recently_moved[i];
+                for (int i = 0; i < gs->recently_moved.n; i++) {
+                    int cid = gs->recently_moved.v[i];
                     if (!rb_card_is_member(cid)) continue;
                     moved_mask |= sc_card_base_colour_mask(cid);
                 }

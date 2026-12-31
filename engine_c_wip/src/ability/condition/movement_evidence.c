@@ -166,11 +166,11 @@ static RbMovedPoolEvidence rb_preceding_moved_pool_evidence(const RbCondCtx *ctx
             if (snap) ev.ids[ev.n++] = snap[i];
         return ev;
     }
-    if (g && g->n_recently_moved > 0) {
+    if (g && g->recently_moved.n > 0) {
         ev.leg = 2; /* Global */
-        ev.n = g->n_recently_moved < RB_MAX_RECENTLY_MOVED
-                   ? g->n_recently_moved : RB_MAX_RECENTLY_MOVED;
-        for (int i = 0; i < ev.n; i++) ev.ids[i] = g->recently_moved[i];
+        ev.n = g->recently_moved.n < RB_MAX_RECENTLY_MOVED
+                   ? g->recently_moved.n : RB_MAX_RECENTLY_MOVED;
+        for (int i = 0; i < ev.n; i++) ev.ids[i] = g->recently_moved.v[i];
         return ev;
     }
     ev.leg = 3; /* None */
@@ -282,8 +282,8 @@ int resolve_moved_cards_source(const RbCondCtx *ctx, const Condition *c,
         /* movement.rs:214-218,301-414 moved_source_new_format. */
         n = rb_moved_source_new_format(ctx, c, src ? src : "", pl, ids, max < RB_MAX_ZONE ? max : RB_MAX_ZONE);
     } else {
-        n = g->n_recently_moved;
-        for (int i = 0; i < n && i < RB_MAX_ZONE; i++) ids[i] = g->recently_moved[i];
+        n = g->recently_moved.n;
+        for (int i = 0; i < n && i < RB_MAX_ZONE; i++) ids[i] = g->recently_moved.v[i];
     }
     /* movement.rs:416-431 restrict_self_target -- when the clause says
        「このメンバー」, the moved set is narrowed to the ACTIVATING card: if it

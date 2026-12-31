@@ -162,8 +162,9 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
         RbCardFilter f;
 #endif
         rb_effect_filter_subset(e, &f);
-        int n = rb_matching_ids(&f, g->recently_moved, g->n_recently_moved,
-                                out_ids, max);
+        RB_AUTO_HEAP_ARRAY(int, ids, g->recently_moved.n);
+        for (int i = 0; i < g->recently_moved.n; i++) ids[i] = g->recently_moved.v[i];
+        int n = rb_matching_ids(&f, ids, g->recently_moved.n, out_ids, max);
 #ifdef RB_PROFILE_TIGHT
 #undef f
 #endif

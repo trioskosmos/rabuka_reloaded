@@ -520,8 +520,8 @@ void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameSt
                following gain_resource handed the blade to the card in hand
                instead of the activating member (parity_cost_and_effect O2:
                maki's ブレード×3 went to the recovered card, got 0 on maki). */
-            if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED)
-                g->recently_moved[g->n_recently_moved++] = cid;
+            if (g->recently_moved.n < RB_MAX_RECENTLY_MOVED)
+                rb_i16vec_push(&g->recently_moved, cid);
         }
         if (discard_remaining) {
             /* if destination is discard_remaining, move rest */
@@ -995,8 +995,8 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
            hand cost card from the previous cost step was the "previous moved"
            and 4+2=6 rejected the real cost-11 summon
            (parity_cost_and_effect N1). */
-        g->n_recently_moved = 0;
-        g->recently_moved[g->n_recently_moved++] = cid;
+        rb_i16vec_clear(&g->recently_moved);
+        rb_i16vec_push(&g->recently_moved, cid);
     }
     rb_resolver_clear_choice_state_and_resume(self);
 }

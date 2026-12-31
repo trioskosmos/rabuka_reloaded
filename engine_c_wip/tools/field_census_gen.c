@@ -28,7 +28,6 @@ int main(void) {
   printf("%s\t%zu\t%zu\n", "cap_snapshots", offsetof(GameState, cap_snapshots), sizeof(((GameState *)0)->cap_snapshots));
   printf("%s\t%zu\t%zu\n", "perf_need_heart_union", offsetof(GameState, perf_need_heart_union), sizeof(((GameState *)0)->perf_need_heart_union));
   printf("%s\t%zu\t%zu\n", "recently_moved", offsetof(GameState, recently_moved), sizeof(((GameState *)0)->recently_moved));
-  printf("%s\t%zu\t%zu\n", "n_recently_moved", offsetof(GameState, n_recently_moved), sizeof(((GameState *)0)->n_recently_moved));
   printf("%s\t%zu\t%zu\n", "recently_appeared", offsetof(GameState, recently_appeared), sizeof(((GameState *)0)->recently_appeared));
   printf("%s\t%zu\t%zu\n", "recently_state_changed", offsetof(GameState, recently_state_changed), sizeof(((GameState *)0)->recently_state_changed));
   printf("%s\t%zu\t%zu\n", "batch_movements", offsetof(GameState, batch_movements), sizeof(((GameState *)0)->batch_movements));

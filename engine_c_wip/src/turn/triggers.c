@@ -160,7 +160,7 @@ int rb_trigger_is(const char *triggers, const char *needle) {
  * `rb_entry_trigger_moved_cards` (game_state_abilities.c:1614) is the FIRST
  * source `moved_card_pool` / `those_cards` conditions consult (condition.c
  * :1194-1200, :3203-3210) and it PREFERS the snapshot over the live global,
- * while `rb_drain_ability_queue` zeroes `g->n_recently_moved` at
+ * while `rb_drain_ability_queue` zeroes `g->recently_moved.n` at
  * src/ability/ability_queue.c:1420 before the cost runs. So by the time a 登場
  * effect asks "those cards", the live global is already empty and the entry
  * snapshot is the only surviving evidence that this card's move caused the
@@ -265,8 +265,9 @@ int rb_trigger_debut(GameState *g, int pl, int card_id) {
 
     /* trigger_scan.rs:148 `let moved_snapshot = game_state.recently_moved_cards
        .clone()` -- taken ONCE, before the loop, and cloned into every entry. */
-    const int *moved = g->recently_moved;
-    int n_moved = g->n_recently_moved;
+    RB_AUTO_HEAP_ARRAY(int, moved, g->recently_moved.n);
+    for (int i = 0; i < g->recently_moved.n; i++) moved[i] = g->recently_moved.v[i];
+    int n_moved = g->recently_moved.n;
 
     int n = rb_card_num_abilities((uint32_t)card_id);
     int queued = 0;
@@ -2441,9 +2442,9 @@ int rb_trigger_auto_abilities_for_player(GameState *g, int pl) {
        pending player events first (event_bus.rs:580), and a DeckRefreshed
        flush re-seeds g->recently_moved — Rust's `moved` Vec was taken before
        the flush and is unaffected by it. */
-    int n = g->n_recently_moved > RB_MAX_RECENTLY_MOVED ? RB_MAX_RECENTLY_MOVED : g->n_recently_moved;
+    int n = g->recently_moved.n > RB_MAX_RECENTLY_MOVED ? RB_MAX_RECENTLY_MOVED : g->recently_moved.n;
     int batch[RB_MAX_RECENTLY_MOVED];
-    for (int i = 0; i < n; i++) batch[i] = g->recently_moved[i];
+    for (int i = 0; i < n; i++) batch[i] = g->recently_moved.v[i];
     return rb_trigger_auto_abilities_for_player_with_event(
         g, pl, batch, n, 0, rb_batch_has_effect_energy_placement(g));
 }

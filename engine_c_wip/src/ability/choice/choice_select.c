@@ -102,9 +102,9 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
            self.selection.moved_cards.clone(), Some("hand"))` - the cost's
            moves REPLACE the batch (the played card's hand->stage move must not
            count toward a following per-unit "discard" clause). */
-        g->n_recently_moved = 0;
+        rb_i16vec_clear(&g->recently_moved);
         for (int i = 0; i < choice_moved_n(self) && i < RB_MAX_RECENTLY_MOVED; i++)
-            g->recently_moved[g->n_recently_moved++] = choice_moved_at(self, i);
+            rb_i16vec_push(&g->recently_moved, choice_moved_at(self, i));
         g->mods.last_cost_discard_count = choice_moved_n(self);
         for (int i = 0; i < choice_moved_n(self) && i < RB_MAX_RECENTLY_MOVED; i++)
             g->mods.last_cost_moved_card_ids[i] = choice_moved_at(self, i);
@@ -573,8 +573,8 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
             rb_place_card_in_zone(g, actor, cid, dst, -1);
             choice_moved_push(self, cid);
             choice_selected_push(self, cid);
-            if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED)
-                g->recently_moved[g->n_recently_moved++] = cid;
+            if (g->recently_moved.n < RB_MAX_RECENTLY_MOVED)
+                rb_i16vec_push(&g->recently_moved, cid);
         }
         rb_resolver_handle_selection_epilogue(self, g);
         return 1;
@@ -1012,7 +1012,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                    `g->n_selected_cards == 0`) then read the cost card as a prior
                    selection and auto-applied instead of prompting. */
                 choice_moved_push(self, cid);
-                if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED) g->recently_moved[g->n_recently_moved++] = cid;
+                rb_i16vec_push_recent(&g->recently_moved, cid, RB_MAX_RECENTLY_MOVED);
                 /* Rust records every cost move (record_card_movement):
                    cards_moved_this_turn and Selection.moved_cards. */
                 rb_moved_this_turn_set(g, cid);
@@ -1512,8 +1512,8 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                 rb_place_card_in_zone(g, actor, cid, dst, -1);
                 choice_moved_push(self, cid);
                 choice_selected_push(self, cid);
-                if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED)
-                    g->recently_moved[g->n_recently_moved++] = cid;
+                if (g->recently_moved.n < RB_MAX_RECENTLY_MOVED)
+                    rb_i16vec_push(&g->recently_moved, cid);
             }
         }
         rb_resolver_handle_selection_epilogue(self, g);
@@ -2121,7 +2121,7 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
             {
                 char ca[48];
                 if (rb_queue_cost_action_for_choice(g, &g->queue.pending, ca, sizeof(ca), NULL))
-                    g->n_recently_moved = 0;
+                    rb_i16vec_clear(&g->recently_moved);
             }
             rb_resolver_execute_selected_cards_from_zone(self, g, "hand", all_idxs, n_all,
                 (g->queue.pending.card_type && g->queue.pending.card_type[0]) ? g->queue.pending.card_type : NULL,

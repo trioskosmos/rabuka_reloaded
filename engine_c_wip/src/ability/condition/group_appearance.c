@@ -568,8 +568,8 @@ static int appeared_in_current_batch(const RbCondCtx *ctx, int cid) {
     /* appearance.rs:81-96 ORs recently_moved_cards independently of
        self.moved_cards / entry trigger_moved_cards; rb_cond_moved_batch uses a
        precedence chain, so a non-empty resolver/entry batch can shadow it. */
-    for (int i = 0; i < g->n_recently_moved; i++)
-        if (g->recently_moved[i] == cid) return 1;
+    for (int i = 0; i < g->recently_moved.n; i++)
+        if (g->recently_moved.v[i] == cid) return 1;
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
         const RbQueueEntry *e = &g->queue.entries[g->queue.cur];
         for (int i = 0; i < e->trigger_appeared_cards.n; i++)
@@ -715,7 +715,7 @@ int eval_appearance_stage(const RbCondCtx *ctx,
                         "recent_app=%d recent_moved=%d moved_n=%d moved_first=%d\n",
                 host_cid, n, n_arrived, all_areas, n_arrived > 0,
                 g->n_cards_appeared_this_turn, g->recently_appeared.n,
-                g->n_recently_moved, dbg_nm, dbg_nm > 0 ? dbg_moved[0] : -1);
+                g->recently_moved.n, dbg_nm, dbg_nm > 0 ? dbg_moved[0] : -1);
     }
 
     /* cost_limit (e.g. コスチE0のメンバ�E) */

@@ -197,7 +197,7 @@ int zone_ids(const struct GameState *g, int pl, const char *loc, int *out, int m
         case RB_CORE_ZONE_PRECEDING_MOVED:
         case RB_CORE_ZONE_THOSE_CARDS:
         case RB_CORE_ZONE_SELECTED_CARDS:
-            for (int i=0;i<g->n_recently_moved;i++) RB_ZPUSH(g->recently_moved[i]);
+            for (int i=0;i<g->recently_moved.n;i++) RB_ZPUSH(g->recently_moved.v[i]);
             break;
         default: break;
     }

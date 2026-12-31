@@ -159,8 +159,8 @@ static int gain_duration(const char *duration) {
 static void rb_copy_cost_card_ability(GameState *g, int actor, AbilityEffect *e) {
     const char *trigger = rbe_ability_gain_trigger_str(e);
     if (!trigger || !*trigger) return;
-    int source_id = g->n_recently_moved > 0
-                        ? g->recently_moved[g->n_recently_moved - 1] : -1;
+    int source_id = g->recently_moved.n > 0
+                        ? g->recently_moved.v[g->recently_moved.n - 1] : -1;
     if (source_id < 0) return;
     int target = g->activating_card >= 0 ? g->activating_card : -1;
     if (target < 0) {

@@ -529,12 +529,12 @@ int rb_move_under_member_pos(GameState *g, int pl) {
                 return i;
             }
     /* placement.rs:216 — else the last recently-moved card still on stage. */
-    for (int m = g->n_recently_moved - 1; m >= 0; m--)
+    for (int m = g->recently_moved.n - 1; m >= 0; m--)
         for (int i = 0; i < RB_STAGE_SIZE; i++)
-            if (P->stage[i] == g->recently_moved[m]) {
+            if (P->stage[i] == g->recently_moved.v[m]) {
                 if (rb_debug_enabled("RB_MOVE_DEBUG"))
                     RB_DEBUG_LOG( "[UNDER_POS] pl=%d act=%d host=%d area=%d (recently_moved=%d)\n",
-                            pl, g->activating_card, rb_resolver_resume_host(g), i, g->recently_moved[m]);
+                            pl, g->activating_card, rb_resolver_resume_host(g), i, g->recently_moved.v[m]);
                 return i;
             }
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
@@ -608,8 +608,7 @@ static RbPlayer *mc_player_mut(GameState *g, int use_p2) {
 /* ── ring-buffer record movement ── */
 void rb_move_record_movement(GameState *g, int cid){
     if(cid < 0) return;
-    if(g->n_recently_moved < RB_MAX_RECENTLY_MOVED) g->recently_moved[g->n_recently_moved++]=cid;
-    else { for(int i=1;i<RB_MAX_RECENTLY_MOVED;i++) g->recently_moved[i-1]=g->recently_moved[i]; g->recently_moved[RB_MAX_RECENTLY_MOVED-1]=cid; }
+    rb_i16vec_push_recent(&g->recently_moved, cid, RB_MAX_RECENTLY_MOVED);
 }
 
 /* ── resolve_cost_limit_reference ── */
@@ -622,8 +621,8 @@ int rb_move_resolve_cost_limit_reference(const GameState *g, const AbilityEffect
     int offset = rbe_cost_offset_int(e);
     int referenced_id = -1;
     if (!strcmp(reference, "previous_moved_card")) {
-        if (g->n_recently_moved > 0)
-            referenced_id = g->recently_moved[g->n_recently_moved - 1];
+        if (g->recently_moved.n > 0)
+            referenced_id = g->recently_moved.v[g->recently_moved.n - 1];
     }
     if (referenced_id < 0) return -1;
     Card c;
@@ -1000,8 +999,8 @@ int rb_move_resolve_from_recently_moved(GameState *g, int use_p2,
     int pl = use_p2 ? 1 : 0;
     RbPlayer *P = &g->p[pl];
     int n = 0;
-    for (int i = 0; i < g->n_recently_moved && n < max; i++) {
-        int cid = g->recently_moved[i];
+    for (int i = 0; i < g->recently_moved.n && n < max; i++) {
+        int cid = g->recently_moved.v[i];
         if (card_type_filter && !rb_card_matches_type(cid, card_type_filter)) continue;
         if (group_name && !rb_card_matches_group_str(cid, group_name)) continue;
         out_ids[n++] = cid;
@@ -1501,7 +1500,7 @@ int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
     }
     if (!pool && g->play_depth > 0 &&
              (g->queue.cur < 0 || g->queue.cur >= g->queue.n_entries) &&
-             g->n_recently_moved > 0) {
+             g->recently_moved.n > 0) {
         /* INLINE DEBUT RESOLUTION (engine.c rb_play_member_ex). Rust runs every
            登場 ability as a queue entry whose `trigger_moved_cards` is the
            `recently_moved_cards()` snapshot taken by trigger_debut_abilities
@@ -1518,13 +1517,19 @@ int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
            places it under hazuki. Gated on play_depth>0 so an inline 起動
            resolution (no entry, play_depth 0) keeps Rust's "no snapshot ->
            discard fallback" behaviour. */
-        pool = g->recently_moved;
-        n_trigger = g->n_recently_moved;
+        pool_owned = (int *)malloc((size_t)g->recently_moved.n * sizeof(*pool_owned));
+        if (!pool_owned) {
+            fprintf(stderr, "[ALLOC_FAIL] those_cards recent n=%d\n", g->recently_moved.n);
+            abort();
+        }
+        for (int i = 0; i < g->recently_moved.n; i++) pool_owned[i] = g->recently_moved.v[i];
+        pool = pool_owned;
+        n_trigger = g->recently_moved.n;
     }
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[THOSE_SRC] snap_n=%d own_n=%d first=%d cur=%d n_entries=%d rm_n=%d\n",
                 n_snap, n_trigger, pool ? pool[0] : -1, g->queue.cur,
-                g->queue.n_entries, g->n_recently_moved);
+                g->queue.n_entries, g->recently_moved.n);
     if (!pool) { free(pool_owned); return -1; }
 
     const char *ctype = rb_move_cmf_card_type(e);
@@ -2988,7 +2993,7 @@ int rb_move_resolve_source_looked_at(GameState *g, int actor, AbilityEffect *e, 
         rb_choice_set_str(&g->queue.pending.cost_limit_op, "<=");
         { const char *rb_xv = RBE_ANY_STR_2(e, cost_limit_operator, cost_operator); if ((rb_xv != NULL)) rb_choice_set_str(&g->queue.pending.cost_limit_op, rb_xv); }
         rb_choice_set_str(&g->queue.pending.target_player_id, pl ? "p2" : "p1");
-        g->n_recently_moved = 0;
+        rb_i16vec_clear(&g->recently_moved);
         rb_resolver_moved_clear(g);
         g->queue.pending.resume_route = RB_RESUME_CONTINUE_SIBLINGS;
         rb_resolver_set_resume_eff(g, e);

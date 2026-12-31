@@ -2659,8 +2659,9 @@ typedef struct GameState {
        at every live window; the restore replays this instead of each snapshot.
        See RbPerfNeedHeartUnion. */
     RbPerfNeedHeartUnion perf_need_heart_union;
-    int      recently_moved[RB_MAX_RECENTLY_MOVED];
-    int      n_recently_moved;
+    /* Cards moved in the current batch (R10): owned growable vector replacing
+       the fixed RB_MAX_RECENTLY_MOVED sliding window. */
+    RbI16Vec recently_moved;
     /* Cards that appeared this turn (R10): owned growable vector, replaces
        the fixed RB_MAX_RECENTLY_MOVED int array + count. */
     RbI16Vec recently_appeared;

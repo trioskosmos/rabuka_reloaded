@@ -2387,7 +2387,7 @@ int rb_drain_ability_queue(GameState *g) {
                appearance in every subsequent scan and re-fired on another
                member's debut (got 4 expected 2 / got 8 expected 2). */
             int had_appearances = g->recently_appeared.n > 0;
-            g->n_recently_moved = 0;
+            rb_i16vec_clear(&g->recently_moved);
             if (had_appearances) rb_i16vec_set_one(&g->recently_appeared, -1);
             if (rb_debug_enabled("RB_DRAIN_TRACE"))
                 fprintf(stderr, "[APPEAR_BATCH_CLEAR] cid=%d had=%d\n",

@@ -1926,7 +1926,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                    (recently_moved_cards()). */
                 int post_key = ((int)ce_card_id << 16) | (ce_ability_idx & 0xFFFF);
                 rb_queue_complete_current(g);
-                if (g->n_recently_moved > 0 || rb_batch_has_effect_energy_placement(g) ||
+                if (g->recently_moved.n > 0 || rb_batch_has_effect_energy_placement(g) ||
                     g->recently_appeared.n > 0) {
                     rb_post_completion_event_scan(g, ce_pl, post_key);
                 }
@@ -1976,7 +1976,7 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                        (rurino_ozora_only_selects_mirakura_cards). */
                     {
                         int had_appearances = g->recently_appeared.n > 0;
-                        g->n_recently_moved = 0;
+                        rb_i16vec_clear(&g->recently_moved);
                         rb_i16vec_clear(&g->recently_appeared);
                         if (had_appearances) rb_i16vec_set_one(&g->recently_appeared, -1);
                     }
@@ -2281,7 +2281,7 @@ void rb_resolver_execute_selected_cards_from_zone(RbAbilityResolver *self, GameS
     /* The prompted move completes here, after compound.c's step loop already
        returned; refresh its carried 「last move moved」 verdict so the gated
        consequence after the move (compound.rs:405-423) still runs. */
-    rb_compound_note_last_move_moved(g, g->n_recently_moved > 0 ||
+    rb_compound_note_last_move_moved(g, g->recently_moved.n > 0 ||
                                         choice_moved_n(self) > 0);
     /* handlers.rs:485 -- the order prompt is a SUB-CHOICE: `sub_choice_created`
        makes finalize_choice preserve it instead of clearing the pending choice

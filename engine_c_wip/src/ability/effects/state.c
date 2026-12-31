@@ -200,7 +200,7 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
         const char *per_src = rbe_per_unit_source_str(e);
         if (rb_debug_enabled("RB_STATE_DEBUG"))
             fprintf(stderr, "[PER_UNIT_ENTRY] per_src=%s res_moved=%d recent=%d count=%d\n",
-                    per_src ? per_src : "-", rb_resolver_moved_count(g), g->n_recently_moved, count);
+                    per_src ? per_src : "-", rb_resolver_moved_count(g), g->recently_moved.n, count);
         if(per_src && strstr(per_src, "previous_moved")){
             /* change_state.rs:41-45 reads `self.selection.moved_cards.len()`
                -- the RESOLUTION-scoped list, not the global movement batch
@@ -277,7 +277,7 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
                 fprintf(stderr, "[PER_UNIT] who=%d location=%s zn=%d fn=%d matched=%d per_cnt=%d count=%d group=%s res_moved=%d recent=%d\n",
                         who, location ? location : "(stage)", zn, fn, matched, per_cnt, count,
                         group_filter ? group_filter : "(none)",
-                        rb_resolver_moved_count(g), g->n_recently_moved);
+                        rb_resolver_moved_count(g), g->recently_moved.n);
             count = (matched / (per_cnt > 0 ? per_cnt : 1)) * (count > 0 ? count : 1);
         }
         group_filter = NULL;
@@ -2069,7 +2069,7 @@ void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_c
            fallback. (Rust's middle tier, selection.moved_cards, has no C
            twin yet.) */
         if(g->n_selected_cards > 0) ref = g->selected_cards[g->n_selected_cards-1];
-        else if(g->n_recently_moved > 0) ref = g->recently_moved[g->n_recently_moved-1];
+        else if(g->recently_moved.n > 0) ref = g->recently_moved.v[g->recently_moved.n-1];
         if(ref < 0) return;
         Card rc; int refcost = 0;
         if(rb_decode_card_by_index((uint32_t)ref, &rc)){ refcost = rc.cost; rb_free_card(&rc); }

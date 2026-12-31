@@ -1302,13 +1302,7 @@ void rb_record_card_movement(GameState *g, int card_id, int from_zone, int to_zo
                 (RB_MAX_TURN_MOVEMENTS - 1) * sizeof(g->turn_movements[0]));
         g->turn_movements[RB_MAX_TURN_MOVEMENTS - 1] = event;
     }
-    if (g->n_recently_moved < RB_MAX_RECENTLY_MOVED) {
-        g->recently_moved[g->n_recently_moved++] = card_id;
-    } else {
-        memmove(g->recently_moved, g->recently_moved + 1,
-                (RB_MAX_RECENTLY_MOVED - 1) * sizeof(g->recently_moved[0]));
-        g->recently_moved[RB_MAX_RECENTLY_MOVED - 1] = card_id;
-    }
+    rb_i16vec_push_recent(&g->recently_moved, card_id, RB_MAX_RECENTLY_MOVED);
     /* Rust Selection.moved_cards (the resolver-owned per-resolution list). It
        is capped rather than a ring: a resolution's own moves are what a
        moved-count condition reads, and dropping the OLDEST would lose exactly
