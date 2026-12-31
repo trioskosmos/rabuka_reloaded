@@ -40,7 +40,7 @@ cp -f "$WASM_DIR/gpu_blob.bin" "$WASM_DIR/font.S" "$WASM_DIR/light8x8.fnt" .
 ENG_SRC="ability/enums.c ability/types.c ability/vm.c ability/condition.c ability/condition/location.c ability/condition/comparison.c ability/condition/movement.c ability/condition/movement_evidence.c ability/condition/group_appearance.c ability/condition/state_compound.c \
  ability/choice.c ability/choice/choice_emit.c ability/choice/choice_misc.c ability/choice/choice_reveal.c ability/choice/choice_payment.c ability/choice/choice_select.c ability/choice/choice_discard.c ability/choice/choice_target.c ability/choice/choice_position.c ability/choice/choice_resume.c ability/ability_queue.c ability/dynamic_count.c \
  ability/util.c ability/per_unit.c \
- ability/util.c ability/cost.c ability/compound.c ability/resolver.c \
+ ability/util.c ability/util_zone.c ability/cost.c ability/compound.c ability/resolver.c \
  ability/effects/executor.c ability/effects/ability_effects.c \
  ability/effects/custom.c ability/effects/move.c ability/effects/move_missing.c \
  ability/effects/rules.c ability/effects/look.c ability/effects/state.c \

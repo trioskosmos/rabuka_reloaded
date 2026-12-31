@@ -40,7 +40,7 @@ CFLAGS="-std=gnu11 -Os -flto=auto -m68000 -fomit-frame-pointer \
 # / bytecode_data.c / abilities_gen.c are omitted and gen_data_cdi.c is linked.
 SRCS="src/ability/enums.c src/ability/types.c src/ability/vm.c \
  src/ability/condition.c src/ability/condition/location.c src/ability/condition/comparison.c src/ability/condition/movement.c src/ability/condition/movement_evidence.c src/ability/condition/group_appearance.c src/ability/condition/state_compound.c src/ability/choice/choice_emit.c src/ability/choice/choice_misc.c src/ability/choice/choice_reveal.c src/ability/choice/choice_payment.c src/ability/choice/choice_select.c src/ability/choice/choice_discard.c src/ability/choice/choice_target.c src/ability/choice/choice_position.c src/ability/choice/choice_resume.c src/ability/ability_queue.c \
- src/ability/dynamic_count.c src/ability/util.c src/ability/per_unit.c src/ability/cost.c \
+ src/ability/dynamic_count.c src/ability/util.c src/ability/util_zone.c src/ability/per_unit.c src/ability/cost.c \
  src/ability/compound.c src/ability/resolver.c src/ability/effects/executor.c \
  src/ability/effects/ability_effects.c src/ability/effects/custom.c \
  src/ability/effects/move.c \
