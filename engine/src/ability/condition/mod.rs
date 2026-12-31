@@ -27,6 +27,42 @@ use alloc::{
 #[cfg(feature = "serde_support")]
 use serde_json::json;
 
+/// Which evaluator a `Comparison` condition routes to. The classifier
+/// (`ConditionContext::comparison_route`) owns the precedence chain; the
+/// router just matches on the named route.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ComparisonRoute {
+    SelectedStatSuperlative,
+    BladeSuperlative,
+    Both,
+    HighestCostOnStage,
+    AllCost,
+    Generic,
+}
+
+/// Which evaluator a `Location` condition routes to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LocationRoute {
+    Plain,
+    CardCount,
+    MultiLocation,
+}
+
+/// Which evaluator a `Resource` condition routes to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ResourceRoute {
+    Resource,
+    CardBlade,
+}
+
+/// Which evaluator a `State` condition routes to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StateRoute {
+    StateChange,
+    EnergyState,
+    StageState,
+}
+
 pub(crate) fn comparison_default_count(condition: &Condition) -> u8 {
     if condition.get_location().is_some() || condition.get_card_type().is_some() {
         1
@@ -393,30 +429,50 @@ impl<'a> ConditionContext<'a> {
     /// Routes a `Comparison` condition to its sub-evaluator: both-value,
     /// highest-cost-on-stage, all-cost comparison, or generic comparison.
     fn route_comparison_condition(&self, condition: &Condition) -> bool {
+        let is_both =
+            condition.get_target() == Some("both") || condition.get_scope() == Some("both");
+        match self.comparison_route(condition) {
+            ComparisonRoute::SelectedStatSuperlative => {
+                log::debug!("[ROUTE] selected-stat superlative");
+                self.evaluate_selected_stat_greater_than_all(condition, is_both)
+            }
+            ComparisonRoute::BladeSuperlative => {
+                log::debug!("[ROUTE] selected-blade superlative");
+                self.evaluate_blade_greater_than_all(condition, is_both)
+            }
+            ComparisonRoute::Both => self.evaluate_both_condition(condition),
+            ComparisonRoute::HighestCostOnStage => {
+                self.evaluate_highest_cost_on_stage_condition(condition)
+            }
+            ComparisonRoute::AllCost => self.evaluate_all_cost_comparison_condition(condition),
+            ComparisonRoute::Generic => self.evaluate_comparison_condition(condition),
+        }
+    }
+
+    /// The single precedence chain deciding which `Comparison` evaluator runs.
+    fn comparison_route(&self, condition: &Condition) -> ComparisonRoute {
         // Superlatives over the SELECTED card are emitted as
         // `comparison_condition` (bp7-028, bp8-025). They must be decided here,
         // before the generic numeric path: without a count operand that path
         // reads a missing bound as 0 and answers from an unrelated tally.
-        let is_both = condition.get_target() == Some("both") || condition.get_scope() == Some("both");
         if condition.get_heart_greater_than_all().unwrap_or(false)
             || condition.get_cost_greater_than_all().unwrap_or(false)
         {
-            log::debug!("[ROUTE] selected-stat superlative");
-            return self.evaluate_selected_stat_greater_than_all(condition, is_both);
+            return ComparisonRoute::SelectedStatSuperlative;
         }
         if condition.get_blade_greater_than_all().unwrap_or(false) {
-            log::debug!("[ROUTE] selected-blade superlative");
-            return self.evaluate_blade_greater_than_all(condition, is_both);
+            return ComparisonRoute::BladeSuperlative;
         }
         if Self::is_both_condition(condition) {
-            self.evaluate_both_condition(condition)
-        } else         if self.is_highest_cost_on_stage(condition) {
-            self.evaluate_highest_cost_on_stage_condition(condition)
-        } else if self.is_all_cost_comparison(condition) {
-            self.evaluate_all_cost_comparison_condition(condition)
-        } else {
-            self.evaluate_comparison_condition(condition)
+            return ComparisonRoute::Both;
         }
+        if self.is_highest_cost_on_stage(condition) {
+            return ComparisonRoute::HighestCostOnStage;
+        }
+        if self.is_all_cost_comparison(condition) {
+            return ComparisonRoute::AllCost;
+        }
+        ComparisonRoute::Generic
     }
 
     /// both_condition: has values but NO operator and NO comparison_type.
@@ -450,6 +506,15 @@ impl<'a> ConditionContext<'a> {
     /// the card-count evaluator — or the combined-zone one for distinct
     /// multi-location conditions — while plain presence uses location.
     fn route_location_condition(&self, condition: &Condition) -> bool {
+        match self.location_route(condition) {
+            LocationRoute::Plain => self.evaluate_location_condition(condition),
+            LocationRoute::MultiLocation => self.evaluate_multi_location_condition(condition),
+            LocationRoute::CardCount => self.evaluate_card_count_condition(condition),
+        }
+    }
+
+    /// The single precedence chain deciding which `Location` evaluator runs.
+    fn location_route(&self, condition: &Condition) -> LocationRoute {
         // `no_blade_heart` must reach `evaluate_location_condition`, even when it also
         // carries a `count`. The plain card counter reads `negation` as PROPERTY
         // polarity (see `CardFilter::check_card_property`), which is the encoding the
@@ -471,39 +536,54 @@ impl<'a> ConditionContext<'a> {
         if condition.get_card_property() == Some(crate::card::CardProperty::NoBladeHeart)
             && !moved_source
         {
-            return self.evaluate_location_condition(condition);
+            return LocationRoute::Plain;
         }
         if condition.get_count().is_some() || moved_source {
             if condition.get_distinct().is_some_and(|d| d.is_distinct())
                 && condition.get_locations().is_some()
             {
-                self.evaluate_multi_location_condition(condition)
+                LocationRoute::MultiLocation
             } else {
-                self.evaluate_card_count_condition(condition)
+                LocationRoute::CardCount
             }
         } else {
-            self.evaluate_location_condition(condition)
+            LocationRoute::Plain
         }
     }
 
     /// Routes a `Resource` condition to the resource or blade evaluator.
     fn route_resource_condition(&self, condition: &Condition) -> bool {
+        match self.resource_route(condition) {
+            ResourceRoute::Resource => self.evaluate_resource_condition(condition),
+            ResourceRoute::CardBlade => self.evaluate_card_blade_condition(condition),
+        }
+    }
+
+    fn resource_route(&self, condition: &Condition) -> ResourceRoute {
         if condition.get_resource_type().is_some() {
-            self.evaluate_resource_condition(condition)
+            ResourceRoute::Resource
         } else {
-            self.evaluate_card_blade_condition(condition)
+            ResourceRoute::CardBlade
         }
     }
 
     /// Routes a `State` condition: from/to transitions, energy orientation,
     /// or plain stage state.
     fn route_state_condition(&self, condition: &Condition, has_energy_state: bool) -> bool {
+        match self.state_route(condition, has_energy_state) {
+            StateRoute::StateChange => self.evaluate_state_change_condition(condition),
+            StateRoute::EnergyState => self.evaluate_energy_state_condition(condition),
+            StateRoute::StageState => self.evaluate_state_condition(condition),
+        }
+    }
+
+    fn state_route(&self, condition: &Condition, has_energy_state: bool) -> StateRoute {
         if condition.get_from_state().is_some() || condition.get_to_state().is_some() {
-            self.evaluate_state_change_condition(condition)
+            StateRoute::StateChange
         } else if has_energy_state {
-            self.evaluate_energy_state_condition(condition)
+            StateRoute::EnergyState
         } else {
-            self.evaluate_state_condition(condition)
+            StateRoute::StageState
         }
     }
 
