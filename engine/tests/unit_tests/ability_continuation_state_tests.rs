@@ -6,8 +6,8 @@
 use core::str::FromStr;
 
 use rabuka_engine::ability::resolver::{
-    BothActivationBudget, KeepShufflePhase, KeepShuffleState, LookedAtState, ReplacementState,
-    StageSelectState,
+    BothActivationBudget, DeferredWork, KeepShufflePhase, KeepShuffleState, LookedAtState,
+    ReplacementState, StageSelectState,
 };
 use rabuka_engine::ability::types::{Choice, StageSelectIntent};
 use rabuka_engine::zones::MemberArea;
@@ -144,6 +144,81 @@ fn replacement_state_keeps_parked_choice_and_suppression_atomic() {
     assert!(state.take_original_suppressed());
     assert!(!state.take_original_suppressed(), "verdict is consumed once");
     state.resolving = false;
+}
+
+#[test]
+fn deferred_work_keeps_reprompt_repeats_costs_and_energy_atomic() {
+    let mut work = DeferredWork::default();
+    assert_eq!(work.take_reprompt(), None);
+    assert!(!work.has_repeat_actions());
+    assert_eq!(work.repeat_actions_len(), 0);
+    assert_eq!(work.deferred_costs_len(), 0);
+    assert_eq!(work.take_energy_payment(), None);
+
+    let reprompt = Choice::SelectPosition {
+        position: "left".into(),
+        description: String::new(),
+        description_en: None,
+        description_ja: None,
+        allow_skip: true,
+    };
+    work.set_reprompt(reprompt);
+    work.extend_repeat_actions([
+        rabuka_engine::Arc::new(rabuka_engine::card::AbilityEffect::default()),
+        rabuka_engine::Arc::new(rabuka_engine::card::AbilityEffect::default()),
+    ]);
+    work.push_deferred_cost(rabuka_engine::Arc::new(
+        rabuka_engine::card::AbilityEffect::default(),
+    ));
+    work.set_energy_payment(3);
+
+    assert!(work.has_repeat_actions());
+    assert_eq!(work.repeat_actions_len(), 2);
+    assert_eq!(work.deferred_costs_len(), 1);
+    assert!(work.take_reprompt().is_some());
+    assert_eq!(work.take_reprompt(), None, "reprompt is consumed once");
+    assert!(work.take_next_repeat_action().is_some());
+    assert_eq!(work.repeat_actions_len(), 1, "repeat actions drain in order");
+    assert_eq!(work.take_energy_payment(), Some(3));
+    assert_eq!(work.take_energy_payment(), None, "energy payment is consumed once");
+    assert_eq!(work.take_deferred_costs().len(), 1);
+    assert_eq!(work.deferred_costs_len(), 0, "deferred costs are taken as a batch");
+
+    work.extend_repeat_actions([rabuka_engine::Arc::new(
+        rabuka_engine::card::AbilityEffect::default(),
+    )]);
+    work.push_deferred_cost(rabuka_engine::Arc::new(
+        rabuka_engine::card::AbilityEffect::default(),
+    ));
+    work.set_energy_payment(1);
+    work.clear_repeat_actions();
+    work.clear_deferred_costs();
+    work.clear_energy_payment();
+    assert!(!work.has_repeat_actions());
+    assert_eq!(work.deferred_costs_len(), 0);
+    assert_eq!(work.take_energy_payment(), None);
+}
+
+#[test]
+fn step_memos_clear_step_verdicts_but_keep_offer_signatures() {
+    use rabuka_engine::ability::resolver::StepMemos;
+
+    let mut memos = StepMemos::default();
+    memos.last_debug_choice_sig = Some("offer-1".into());
+    memos.last_move_moved_any = Some(true);
+    memos.last_action_result = Some((rabuka_engine::ability::enums::ActionType::MoveCards, true));
+    memos.last_gain_effect_data = Some(rabuka_engine::core::types::EffectData::GainAbility {
+        card_id: 1,
+        amount: 0,
+        is_live_total: false,
+    });
+
+    memos.clear_step_verdicts();
+
+    assert_eq!(memos.last_debug_choice_sig.as_deref(), Some("offer-1"));
+    assert_eq!(memos.last_move_moved_any, None);
+    assert_eq!(memos.last_action_result, None);
+    assert!(memos.last_gain_effect_data.is_none());
 }
 
 #[test]

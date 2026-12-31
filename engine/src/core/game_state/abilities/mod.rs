@@ -237,7 +237,7 @@ impl GameState {
             r.awaiting.choice = None;
             // Deferred binary sub-costs belong to the finished cost payment;
             // never carry a stale vec across a resolver re-use.
-            r.awaiting.deferred_costs.clear();
+            r.awaiting.deferred.clear_deferred_costs();
             r
         } else {
             crate::Box::new(crate::ability::resolver::AbilityResolver::new(

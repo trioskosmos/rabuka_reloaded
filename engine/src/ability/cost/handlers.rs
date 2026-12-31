@@ -18,7 +18,7 @@ impl AbilityResolver {
     /// Pay all deferred costs that were stored during sequential_cost handler.
     /// Clears the list after paying. Returns error if any cost cannot be paid.
     pub fn pay_deferred_costs(&mut self, gs: &mut GameState) -> Result<(), String> {
-        let costs = core::mem::take(&mut self.awaiting.deferred_costs);
+        let costs = self.awaiting.deferred.take_deferred_costs();
         for cost in &costs {
             self.pay_cost(gs, cost)?;
         }
@@ -33,7 +33,7 @@ impl AbilityResolver {
     /// 「このメンバーをウェイトにし」 on a cost the player refused, so the member
     /// ends up waited for a discard that never happened.
     pub fn discard_deferred_costs(&mut self) {
-        self.awaiting.deferred_costs.clear();
+        self.awaiting.deferred.clear_deferred_costs();
     }
 
     /// E11: settle deferred binary sub-costs by an EXPLICIT verdict from
@@ -55,13 +55,13 @@ impl AbilityResolver {
         if pay {
             log::debug!(
                 "[COST] settle deferred: paying deferred_costs={}",
-                self.awaiting.deferred_costs.len()
+                self.awaiting.deferred.deferred_costs_len()
             );
             self.pay_deferred_costs(gs)?;
         } else {
             log::debug!(
                 "[COST] settle deferred: verdict=declined discarding deferred_costs={}",
-                self.awaiting.deferred_costs.len()
+                self.awaiting.deferred.deferred_costs_len()
             );
             self.discard_deferred_costs();
         }
@@ -1675,7 +1675,7 @@ impl AbilityResolver {
                     }
                     let mut auto = crate::Arc::new((**sub_cost).clone());
                     crate::Arc::make_mut(&mut auto).set_optional(Some(false));
-                    self.awaiting.deferred_costs.push(auto);
+                    self.awaiting.deferred.push_deferred_cost(auto);
                     had_binary_auto_pay = true;
                 } else {
                     self.pay_cost(gs, sub_cost)?;
@@ -2162,10 +2162,10 @@ impl AbilityResolver {
     fn skip_optional_cost(&mut self, gs: &mut GameState) -> Result<(), String> {
         // Rule 9.4.2.2: a skipped optional cost drops deferred binary
         // sub-costs (optional_cost_result=Some(false) below).
-        log::debug!("[COST] optional cost skipped: discarding deferred_costs={}", self.awaiting.deferred_costs.len());
+        log::debug!("[COST] optional cost skipped: discarding deferred_costs={}", self.awaiting.deferred.deferred_costs_len());
         self.discard_deferred_costs();
         self.awaiting.choice = None;
-        self.awaiting.energy_payment = None;
+        self.awaiting.deferred.clear_energy_payment();
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
             entry.mark_cost_paid();
             // If the cost has an alternative_effect ("unless you pay"),
@@ -2190,8 +2190,7 @@ impl AbilityResolver {
     /// when the prepayment was unpayable and the caller must resume (the
     /// remaining commands have already been cancelled here).
     fn settle_optional_energy_prepayment(&mut self, gs: &mut GameState) -> Result<bool, String> {
-        if let Some(count) = self.awaiting.energy_payment {
-            self.awaiting.energy_payment = None;
+        if let Some(count) = self.awaiting.deferred.take_energy_payment() {
             let Some(player) = gs.try_resolve_target_player_mut("self") else {
                 return Err(format!(
                     "unresolvable target 'self' — refusing (wrong-player guard)"
@@ -2201,7 +2200,7 @@ impl AbilityResolver {
                 player.energy_zone.pay_energy(count)?;
             } else {
                 // Insufficient energy: clear remaining commands and return
-                log::debug!("[COST] optional energy cost unpayable: discarding deferred_costs={}", self.awaiting.deferred_costs.len());
+                log::debug!("[COST] optional energy cost unpayable: discarding deferred_costs={}", self.awaiting.deferred.deferred_costs_len());
                 self.discard_deferred_costs();
                 self.in_flight.cancel_remaining_commands = true;
                 if let Some(entry) = gs.ability_queue.current_entry_mut() {
@@ -2556,7 +2555,7 @@ impl AbilityResolver {
         selected: &str,
     ) -> Result<(), String> {
         self.awaiting.choice = None;
-        self.awaiting.energy_payment = None;
+        self.awaiting.deferred.clear_energy_payment();
         let accepted = selected != "skip_optional_cost" && selected != "0";
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
             entry.mark_cost_paid();
@@ -2591,10 +2590,10 @@ impl AbilityResolver {
         }
         // Rule 9.4.2.2: settle deferred binary sub-costs with the verdict.
         if accepted {
-            log::debug!("[COST] pay-cost-all accepted: paying deferred_costs={}", self.awaiting.deferred_costs.len());
+            log::debug!("[COST] pay-cost-all accepted: paying deferred_costs={}", self.awaiting.deferred.deferred_costs_len());
             self.pay_deferred_costs(gs)?;
         } else {
-            log::debug!("[COST] pay-cost-all skipped: discarding deferred_costs={}", self.awaiting.deferred_costs.len());
+            log::debug!("[COST] pay-cost-all skipped: discarding deferred_costs={}", self.awaiting.deferred.deferred_costs_len());
             self.discard_deferred_costs();
         }
         // After the optional cost is settled, only execute the ability's effect

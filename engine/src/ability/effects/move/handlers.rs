@@ -739,7 +739,7 @@ pub fn execute_selected_cards_from_zone(
         // rejection or another pending prompt, and those must keep the "no
         // move" verdict they already have.
         if !moved.is_empty() {
-            self.carried.last_move_moved_any = Some(true);
+            self.carried.memos.last_move_moved_any = Some(true);
             log::debug!(
                 "[MOVE_CHOICE_COMMIT] moved={} cards, last_move_moved_any -> true",
                 moved.len()

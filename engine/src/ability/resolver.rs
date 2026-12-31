@@ -74,9 +74,9 @@ impl OfferSignature {
 /// | [`owner`] | per effect step | which effect we act for: `executing`, `parent`, `of_pending_choice` |
 /// | [`session`] | the whole ability | `card_database`, `activating_card_id`, `current_ability(_index)`, `duration_effects`, `debug_trace`, `log_items` |
 /// | `in_flight` | while effects run | `execution_context`, `step_state`, `pipeline`, `spawn_context`, `is_reveal_cost`, `sub_choice_created`, `deferred_conditional_gate`, `cancel_remaining_commands` |
-/// | `awaiting` | while a choice is parked | `choice`, `reprompt`, `stage_cards`, `stage_select`, `energy_payment`, `deferred_costs`, `repeat_actions`, `replacement` (typed [`ReplacementState`]) |
+/// | `awaiting` | while a choice is parked | `choice`, `deferred` (typed [`DeferredWork`]), `stage_cards`, `stage_select`, `replacement` (typed [`ReplacementState`]) |
 /// | `selection` | after an answer | `cards`, `changed_state_members`, `area`, `moved_cards`, `count_at_save`, the `keep_shuffle_*` family |
-/// | `carried` | between steps | `last_*` memos, `formation_plan`, `looked_at`, `last_known_members` |
+/// | `carried` | between steps | `memos` (typed [`StepMemos`]), `formation_plan`, `looked_at`, `last_known_members` |
 ///
 /// The split is not cosmetic — it is what lets a reader answer "is this
 /// meaningful right now?" instead of guessing. `awaiting.choice` is only
@@ -180,21 +180,108 @@ pub struct InFlight {
 pub struct AwaitingChoice {
     /// The question currently on screen, if any.
     pub choice: Option<Choice>,
-    /// Re-prompt choice (any_number / re-select) set after pending actions finish.
-    pub reprompt: Option<Choice>,
+    /// Continuation work held until the current choice is answered.
+    /// See [`DeferredWork`].
+    pub deferred: DeferredWork,
     pub stage_cards: SmallVec<[(i16, String); 2]>,
     /// Declared continuation of the pending `is_select_action` Stage choice.
     /// See [`StageSelectState`].
     pub stage_select: StageSelectState,
-    pub energy_payment: Option<u8>,
-    /// Binary sub-costs (e.g. change_state self_cost) in a sequential_cost that
-    /// were deferred until the choice sub-cost is confirmed by the player.
-    /// Paid on confirm, cleared on skip.
-    pub deferred_costs: Vec<crate::Arc<AbilityEffect>>,
-    /// Repeat actions fed one-at-a-time after each iteration completes.
-    pub repeat_actions: Vec<crate::Arc<AbilityEffect>>,
     /// Replacement-effect decision state. See [`ReplacementState`].
     pub replacement: ReplacementState,
+}
+
+/// Work to perform *after* the currently parked choice is answered.
+///
+/// Four flat `AwaitingChoice` fields belonged to this one continuation:
+/// `reprompt` (the question to restore once pending actions finish),
+/// `repeat_actions` (actions fed one per iteration), `deferred_costs` (binary
+/// sub-costs held until a choice sub-cost is confirmed — paid on confirm,
+/// discarded on skip), and `energy_payment` (the prepaid energy count captured
+/// when the optional cost was offered). They were cleared and consumed at
+/// different answer-time epilogues, so a skipped cost could leave a stale
+/// reprompt, energy count, or deferred sub-cost behind. Keeping them behind
+/// one typed state gives each transition a named operation and keeps
+/// `AwaitingChoice` free of rule-specific scratch fields.
+#[derive(Clone, Debug, Default)]
+pub struct DeferredWork {
+    reprompt: Option<Choice>,
+    deferred_costs: Vec<crate::Arc<AbilityEffect>>,
+    repeat_actions: Vec<crate::Arc<AbilityEffect>>,
+    energy_payment: Option<u8>,
+}
+
+impl DeferredWork {
+    /// Park a re-prompt question for after the pending actions finish.
+    pub fn set_reprompt(&mut self, choice: Choice) {
+        self.reprompt = Some(choice);
+    }
+
+    /// Consume the parked re-prompt question, if any.
+    pub fn take_reprompt(&mut self) -> Option<Choice> {
+        self.reprompt.take()
+    }
+
+    pub fn clear_repeat_actions(&mut self) {
+        self.repeat_actions.clear();
+    }
+
+    pub fn has_repeat_actions(&self) -> bool {
+        !self.repeat_actions.is_empty()
+    }
+
+    pub fn repeat_actions_len(&self) -> usize {
+        self.repeat_actions.len()
+    }
+
+    /// Queue one iteration's worth of repeat actions.
+    pub fn extend_repeat_actions(
+        &mut self,
+        actions: impl IntoIterator<Item = crate::Arc<AbilityEffect>>,
+    ) {
+        self.repeat_actions.extend(actions);
+    }
+
+    /// Take the next repeat action, preserving the order of the remainder.
+    pub fn take_next_repeat_action(&mut self) -> Option<crate::Arc<AbilityEffect>> {
+        if self.repeat_actions.is_empty() {
+            None
+        } else {
+            Some(self.repeat_actions.remove(0))
+        }
+    }
+
+    /// Defer a binary sub-cost until the player answers the choice sub-cost.
+    pub fn push_deferred_cost(&mut self, cost: crate::Arc<AbilityEffect>) {
+        self.deferred_costs.push(cost);
+    }
+
+    /// Take every deferred sub-cost for payment, leaving none behind.
+    pub fn take_deferred_costs(&mut self) -> Vec<crate::Arc<AbilityEffect>> {
+        core::mem::take(&mut self.deferred_costs)
+    }
+
+    pub fn clear_deferred_costs(&mut self) {
+        self.deferred_costs.clear();
+    }
+
+    pub fn deferred_costs_len(&self) -> usize {
+        self.deferred_costs.len()
+    }
+
+    /// Stash the prepaid energy count for the optional cost being offered.
+    pub fn set_energy_payment(&mut self, count: u8) {
+        self.energy_payment = Some(count);
+    }
+
+    /// Consume the stashed energy count so it cannot be charged twice.
+    pub fn take_energy_payment(&mut self) -> Option<u8> {
+        self.energy_payment.take()
+    }
+
+    pub fn clear_energy_payment(&mut self) {
+        self.energy_payment = None;
+    }
 }
 
 /// Scoped continuation state for a replacement ("instead of this action")
@@ -558,6 +645,38 @@ pub struct FormationEntry {
     pub dest: Option<MemberArea>,
 }
 
+/// Memoised "last result" values read by the step or choice that follows.
+///
+/// These five fields are not a bag of independent caches: each one answers a
+/// "did the previous step do X?" question for the very next step
+/// (`last_move_moved_any` gates the `when_you_do_so` pattern, `last_action_result`
+/// gates the conditional-alternative branch, `last_gain_effect_data` lets expiry
+/// revert a gained ability by id, and the two `last_*_sig` fields suppress
+/// duplicate offer logging). Treating them as one typed state keeps the
+/// read-then-clear protocol of a step explicit and impossible for a caller to
+/// half-update.
+#[derive(Clone, Debug, Default)]
+pub struct StepMemos {
+    /// Signature of the last `choice_offered` structured entry emitted.
+    pub last_offered_sig: Option<OfferSignature>,
+    pub last_debug_choice_sig: Option<String>,
+    /// Whether the most recent "those_cards" move actually moved a card.
+    pub last_move_moved_any: Option<bool>,
+    pub last_action_result: Option<(crate::ability::enums::ActionType, bool)>,
+    /// Structured EffectData from the most recent gain_ability registration.
+    pub last_gain_effect_data: Option<crate::core::types::EffectData>,
+}
+
+impl StepMemos {
+    /// Clear the "previous step did X" verdicts, keeping the logging
+    /// signatures so a re-offered prompt is still not re-logged.
+    pub fn clear_step_verdicts(&mut self) {
+        self.last_move_moved_any = None;
+        self.last_action_result = None;
+        self.last_gain_effect_data = None;
+    }
+}
+
 /// Results memoised for the next step or the next choice.
 ///
 /// These outlive a single effect step but not the ability. They exist so a
@@ -565,21 +684,8 @@ pub struct FormationEntry {
 /// recomputing it.
 #[derive(Clone, Debug, Default)]
 pub struct Carried {
-    /// Signature of the last `choice_offered` structured entry emitted, so the
-    /// same pending choice re-stored (re-prompt, auto-ability interleave) is not
-    /// re-logged as a fresh offer. `None` = never offered yet.
-    pub last_offered_sig: Option<OfferSignature>,
-    pub last_debug_choice_sig: Option<String>,
-    /// Tracks whether the most recent "those_cards" move actually moved any
-    /// card. Used by the "…したとき" (when you do so) pattern: a
-    /// `modify_score` step directly following a `those_cards`→hand move must
-    /// only apply when the move actually added a card.
-    pub last_move_moved_any: Option<bool>,
-    pub last_action_result: Option<(crate::ability::enums::ActionType, bool)>,
-    /// Structured EffectData produced by the most recent gain_ability
-    /// registration, forwarded to push_temporary_effect so expiry can revert
-    /// by card id instead of text-searching the gained maps.
-    pub last_gain_effect_data: Option<crate::core::types::EffectData>,
+    /// Last-result memos read by the following step. See [`StepMemos`].
+    pub memos: StepMemos,
     /// Formation change plan: one entry per OCCUPIED SLOT (source slot, member
     /// id, chosen destination) accumulated across sequential choices. All swaps
     /// execute as a batch at the end. Slot-keyed — see [`FormationEntry`].
@@ -1059,10 +1165,10 @@ impl AbilityResolver {
             {
                 let offered = gs.choice_offered_labels(choice);
                 let sig = OfferSignature::new(offered, choice.allow_skip());
-                let is_new_offer = self.carried.last_offered_sig.as_ref() != Some(&sig);
+                let is_new_offer = self.carried.memos.last_offered_sig.as_ref() != Some(&sig);
                 if is_new_offer {
                     gs.push_choice_offered(choice);
-                    self.carried.last_offered_sig = Some(sig);
+                    self.carried.memos.last_offered_sig = Some(sig);
                 }
                 is_new_offer
             } else {
@@ -1073,8 +1179,8 @@ impl AbilityResolver {
                     self.session.activating_card_id, self.session.current_ability_index,
                     gs.ability_queue.current_entry().and_then(|e| e.choice_card_no.as_ref()),
                     self.in_flight.spawn_context, self.in_flight.execution_context);
-                let changed = is_new_offer || self.carried.last_debug_choice_sig.as_ref() != Some(&sig);
-                self.carried.last_debug_choice_sig = Some(sig);
+                let changed = is_new_offer || self.carried.memos.last_debug_choice_sig.as_ref() != Some(&sig);
+                self.carried.memos.last_debug_choice_sig = Some(sig);
                 changed
             } else {
                 false
@@ -1580,7 +1686,7 @@ impl AbilityResolver {
         ability_index: usize,
     ) -> Result<(), String> {
         let mut dbg = AbDebug::new();
-        self.carried.last_action_result = None;
+        self.carried.memos.last_action_result = None;
         self.carried.last_known_members.clear();
         // Clear structured verdict buffer from any previous ability
         #[cfg(not(feature = "no_std"))]

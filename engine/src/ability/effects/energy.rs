@@ -580,7 +580,7 @@ pub(crate) fn execute_energy_state_change(
                 }
                 return Ok(());
             }
-            self.awaiting.energy_payment = Some(count);
+            self.awaiting.deferred.set_energy_payment(count);
             self.emit_pay_skip_gate(
                 gs,
                 None,

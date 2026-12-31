@@ -354,7 +354,7 @@ impl super::resolver::AbilityResolver {
             "[COST] source={:?} finishing hand payment: cards={} deferred_costs={}",
             self.session.activating_card_id,
             self.selection.moved_cards.len(),
-            self.awaiting.deferred_costs.len()
+            self.awaiting.deferred.deferred_costs_len()
         );
         self.pay_deferred_costs(gs)?;
         gs.mods.record_last_cost_discards(&self.selection.moved_cards);

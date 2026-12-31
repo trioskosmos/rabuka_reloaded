@@ -246,7 +246,7 @@ impl super::resolver::AbilityResolver {
                                 })
                     })
                 }) {
-                    self.carried.last_move_moved_any = Some(false);
+                    self.carried.memos.last_move_moved_any = Some(false);
                     self.selection.moved_cards.clear();
                     gs.clear_recently_moved_batch();
                 }
@@ -366,9 +366,9 @@ impl super::resolver::AbilityResolver {
                         if !moved.is_empty() {
                             self.selection.moved_cards.extend(moved.iter().copied());
 gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
-                            self.carried.last_move_moved_any = Some(true);
+                            self.carried.memos.last_move_moved_any = Some(true);
                         } else {
-                            self.carried.last_move_moved_any = Some(false);
+                            self.carried.memos.last_move_moved_any = Some(false);
                         }
                         log::debug!(
                             "[UNDER_MEMBER_VIA_STAGE] moved {} energies for members {:?}",
@@ -819,7 +819,7 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
                                 )
                                 .build();
         let pending = gs.ability_queue.take_pending_actions();
-                            self.awaiting.reprompt = Some(reprompt);
+                            self.awaiting.deferred.set_reprompt(reprompt);
                             gs.ability_queue.set_pending_actions(pending);
                         }
                     }

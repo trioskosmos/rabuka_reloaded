@@ -602,7 +602,7 @@ impl AbilityResolver {
                     // the move adds nothing. Signal this explicitly so a
                     // following "…したとき" modify_score step is skipped, and do
                     // NOT fall through to the discard pile.
-                    self.carried.last_move_moved_any = Some(false);
+                    self.carried.memos.last_move_moved_any = Some(false);
                     return Ok(Some(vec![]));
                 } else if all_matching.len() <= count
                     && (destination == "deck_top_or_bottom"
@@ -621,7 +621,7 @@ impl AbilityResolver {
                             atomic_take_for_transfer(gs, use_p2, cid, "those_cards_direct_take")
                         });
                     }
-                    self.carried.last_move_moved_any = Some(!found.is_empty());
+                    self.carried.memos.last_move_moved_any = Some(!found.is_empty());
                     return Ok(Some(found));
                 } else if destination == "deck_top_or_bottom" {
                     log::debug!("[THOSE_RESOLVE] branch=choice_dtob all_matching={:?}", all_matching);
@@ -1781,7 +1781,7 @@ impl AbilityResolver {
                     activating,
                     target
                 );
-                self.carried.last_move_moved_any = Some(false);
+                self.carried.memos.last_move_moved_any = Some(false);
                 return Ok(vec![]);
             };
             let taken: Vec<i16> = {
@@ -1818,7 +1818,7 @@ impl AbilityResolver {
                 // previous_moved per-unit gains (idx589 blades 4, not 2).
                 gs.set_recently_moved_batch(taken.clone().into(), Some("under_member"));
             }
-            self.carried.last_move_moved_any = Some(!taken.is_empty());
+            self.carried.memos.last_move_moved_any = Some(!taken.is_empty());
             log::debug!(
                 "[UNDER_MEMBER_DECK] member_idx={} taken={:?} all={} dest={}",
                 idx,
@@ -1854,7 +1854,7 @@ impl AbilityResolver {
             };
             if let Some(idx) = idx_opt {
                 let moved = drain_under_cards_to_energy_zone(gs, target, idx, drain_limit);
-                self.carried.last_move_moved_any = Some(!moved.is_empty());
+                self.carried.memos.last_move_moved_any = Some(!moved.is_empty());
                 if !moved.is_empty() {
 gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
                 }
@@ -1882,7 +1882,7 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
             })
             .collect();
         if candidates.is_empty() {
-            self.carried.last_move_moved_any = Some(false);
+            self.carried.memos.last_move_moved_any = Some(false);
             return Ok(vec![]);
         }
         if candidates.len() == 1 {
@@ -1910,7 +1910,7 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
             }
             let idx = candidates[0];
             let moved = drain_under_cards_to_energy_zone(gs, target, idx, drain_limit);
-            self.carried.last_move_moved_any = Some(!moved.is_empty());
+            self.carried.memos.last_move_moved_any = Some(!moved.is_empty());
             if !moved.is_empty() {
 gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
             }

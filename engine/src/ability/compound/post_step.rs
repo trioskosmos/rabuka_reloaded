@@ -119,8 +119,10 @@ pub(crate) fn maybe_prompt_repeat_continue(
             && repeat_action.optional.unwrap_or(false)
         {
             for _ in 0..repeats_remaining {
-                resolver.awaiting.repeat_actions
-                    .extend(repeat_actions.iter().cloned());
+                resolver
+                    .awaiting
+                    .deferred
+                    .extend_repeat_actions(repeat_actions.iter().cloned());
             }
             resolver.awaiting.choice =
                 Some(crate::ability::types::repeat_prompt_choice());

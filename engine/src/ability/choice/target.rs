@@ -104,7 +104,7 @@ impl super::resolver::AbilityResolver {
                                 "[CHOICE_PER_CARD] re-prompting over {n_full} options; the same \
                                  option may be picked again (同じ選択肢を2回以上選んでもよい)"
                             );
-                            self.awaiting.reprompt = Some(choice_reprompt(desc, desc_en));
+                            self.awaiting.deferred.set_reprompt(choice_reprompt(desc, desc_en));
                             gs.ability_queue.set_pending_actions(commands);
                             self.awaiting.choice = None;
                             return self.resume_pending_actions(gs);
@@ -137,7 +137,7 @@ impl super::resolver::AbilityResolver {
                                 entry.conditional_choice =
                                     Some(ConditionalChoice::Effects(remaining));
                             }
-                            self.awaiting.reprompt = Some(choice_reprompt(desc, desc_en));
+                            self.awaiting.deferred.set_reprompt(choice_reprompt(desc, desc_en));
                         }
                         gs.ability_queue.set_pending_actions(commands);
                         self.awaiting.choice = None; // clear stale

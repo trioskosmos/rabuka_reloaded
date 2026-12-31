@@ -152,7 +152,7 @@ impl super::resolver::AbilityResolver {
             .current_entry()
             .is_some_and(|e| e.optional_cost_result == Some(false));
         if was_stopped {
-            self.awaiting.repeat_actions.clear();
+            self.awaiting.deferred.clear_repeat_actions();
             // Mark effect as started so RWC goes to cost_was_paid
             // (not effect_ready which restarts from scratch).
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
@@ -160,18 +160,22 @@ impl super::resolver::AbilityResolver {
             }
         }
         // Feed the next repeat action + "Repeat?" prompt, one at a time.
-        if !self.awaiting.repeat_actions.is_empty() && self.awaiting.choice.is_none() {
+        if self.awaiting.deferred.has_repeat_actions() && self.awaiting.choice.is_none() {
             log::debug!(
                 "[REPEAT] offering another iteration: source={:?} remaining_actions={}",
                 self.session.activating_card_id,
-                self.awaiting.repeat_actions.len()
+                self.awaiting.deferred.repeat_actions_len()
             );
-            let next = self.awaiting.repeat_actions.remove(0);
+            let next = self
+                .awaiting
+                .deferred
+                .take_next_repeat_action()
+                .expect("repeat_actions nonempty");
             gs.ability_queue.set_pending_actions(vec![(*next).clone()]);
             self.awaiting.choice = Some(crate::ability::types::repeat_prompt_choice());
         }
         // Set re-prompt choice if one is pending and no other choice was created.
-        if let Some(reprompt) = self.awaiting.reprompt.take() {
+        if let Some(reprompt) = self.awaiting.deferred.take_reprompt() {
             if self.awaiting.choice.is_none() {
                 self.awaiting.choice = Some(reprompt);
             }
@@ -489,7 +493,7 @@ impl super::resolver::AbilityResolver {
         // and are settled by its finalize epilogue. `clear_choice_state`
         // calls this before resetting the flag so the guard sees it.
         if !self.in_flight.sub_choice_created {
-            self.awaiting.deferred_costs.clear();
+            self.awaiting.deferred.clear_deferred_costs();
         }
     }
 

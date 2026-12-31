@@ -845,7 +845,7 @@ if util::distinct_should_dedupe(distinct) {
         // Record whether this move actually moved any cards. Used by the
         // "…したとき" (when you do so) pattern: a consequence step directly
         // following a move that moved nothing must be skipped.
-        self.carried.last_move_moved_any = Some(!moved_cards.is_empty());
+        self.carried.memos.last_move_moved_any = Some(!moved_cards.is_empty());
         self.finalize_card_movement(
             gs,
             &moved_cards,

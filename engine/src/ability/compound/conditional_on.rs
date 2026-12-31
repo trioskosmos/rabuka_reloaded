@@ -58,7 +58,7 @@ pub(crate) fn execute_conditional_on_result(
         .map(|c| {
             if let Some(reference) = c.get_action_reference() {
                 resolver
-                    .carried.last_action_result
+                    .carried.memos.last_action_result
                     .is_some_and(|(action, succeeded)| action.to_str() == reference && succeeded)
             } else if (primary_action
                 .is_some_and(|p| p.action == ActionType::ChangeState)
@@ -120,7 +120,7 @@ pub(crate) fn execute_conditional_on_result(
             .and_then(|condition| condition.get_action_reference())
             .unwrap_or("none"),
         resolver
-            .carried.last_action_result
+            .carried.memos.last_action_result
             .as_ref()
             .map(|(_, succeeded)| *succeeded),
         condition_met
@@ -308,7 +308,7 @@ pub(crate) fn handle_choice_string_selection(
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
             entry.choice_card_no = None;
         }
-        resolver.awaiting.deferred_costs.clear();
+        resolver.awaiting.deferred.clear_deferred_costs();
     } else {
         resolver.clear_choice_meta(gs);
     }
@@ -346,8 +346,8 @@ pub(crate) fn handle_choice_string_store(
     }
     // Mirror handle_choice_string_selection: settle deferred sub-costs on
     // every resume path so a stale vec cannot leak into the next entry.
-    log::debug!("[DBG_CHOICE] handle_choice_string_store: clearing deferred_costs={}", resolver.awaiting.deferred_costs.len());
-    resolver.awaiting.deferred_costs.clear();
+    log::debug!("[DBG_CHOICE] handle_choice_string_store: clearing deferred_costs={}", resolver.awaiting.deferred.deferred_costs_len());
+    resolver.awaiting.deferred.clear_deferred_costs();
     resolver.awaiting.choice = None;
     resolver.resume_pending_actions(gs)?;
     Ok(())

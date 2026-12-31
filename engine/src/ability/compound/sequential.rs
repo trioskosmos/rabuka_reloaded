@@ -324,7 +324,7 @@ pub(crate) fn execute_sequential_effect(
         let (repeat_actions, repeat_max, has_repeat) = split_repeat_actions(steps);
 
         if has_repeat {
-            resolver.awaiting.repeat_actions.clear();
+            resolver.awaiting.deferred.clear_repeat_actions();
         }
         log::debug!(
             "[SEQUENCE] source={:?} action={} steps={} iterations={} conditional={} further={} actions={:?}",

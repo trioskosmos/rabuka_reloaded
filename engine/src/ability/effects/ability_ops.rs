@@ -634,7 +634,7 @@ impl AbilityResolver {
             Some("ライブ開始時") => crate::game_state::AbilityTrigger::LiveStart,
             Some("ライブ成功時") => crate::game_state::AbilityTrigger::LiveSuccess,
             _ => {
-                self.carried.last_action_result = Some((effect.action, false));
+                self.carried.memos.last_action_result = Some((effect.action, false));
                 return Err("invalidate_ability has no supported target_trigger".to_string());
             }
         };
@@ -642,7 +642,7 @@ impl AbilityResolver {
             Some(code) => match crate::ability::util::parse_duration(code) {
                 Some(duration) => duration,
                 None => {
-                    self.carried.last_action_result = Some((effect.action, false));
+                    self.carried.memos.last_action_result = Some((effect.action, false));
                     return Err(format!("unsupported duration code: {code}"));
                 }
             },
@@ -651,11 +651,11 @@ impl AbilityResolver {
 
         if effect.is_self_target() {
             let Some(card_id) = gs.activating_card else {
-                self.carried.last_action_result = Some((effect.action, false));
+                self.carried.memos.last_action_result = Some((effect.action, false));
                 return Err("no activating card for self-targeted invalidation".to_string());
             };
             let succeeded = gs.try_add_ability_invalidation(card_id, trigger, duration);
-            self.carried.last_action_result = Some((effect.action, succeeded));
+            self.carried.memos.last_action_result = Some((effect.action, succeeded));
             if succeeded {
                 if crate::core::runtime_flags::logging_enabled() {
                     let pp = self.player_prefix(gs);
@@ -712,7 +712,7 @@ impl AbilityResolver {
         );
 
         if matching.is_empty() {
-            self.carried.last_action_result = Some((effect.action, false));
+            self.carried.memos.last_action_result = Some((effect.action, false));
             return Ok(());
         }
 
@@ -758,7 +758,7 @@ impl AbilityResolver {
         });
         self.selection.cards.clear();
         self.selection.chosen_names.clear();
-        self.carried.last_action_result = Some((effect.action, succeeded));
+        self.carried.memos.last_action_result = Some((effect.action, succeeded));
         if succeeded {
             if crate::core::runtime_flags::logging_enabled() {
                 let pp = self.player_prefix(gs);
@@ -876,7 +876,7 @@ pub(crate) fn execute_gain_ability(
             }
             // A gained 常時 changes the constant landscape — make sure the
             // next recalculation picks it up.
-            self.carried.last_gain_effect_data = Some(crate::core::types::EffectData::GainAbility {
+            self.carried.memos.last_gain_effect_data = Some(crate::core::types::EffectData::GainAbility {
                 card_id,
                 amount: i16::from(immediate_val),
                 is_live_total,
@@ -899,7 +899,7 @@ pub(crate) fn execute_gain_ability(
             duration,
             target,
             &format!("Gained ability: {}", ability_text),
-            self.carried.last_gain_effect_data.take(),
+            self.carried.memos.last_gain_effect_data.take(),
         );
         if gained_constant {
             gs.recalculate_constants();

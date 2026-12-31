@@ -106,12 +106,14 @@ pub(crate) fn pause_for_sequential_choice(
                 && repeat_action.optional.unwrap_or(false)
             {
                 for _ in 0..repeats_remaining {
-                    resolver.awaiting.repeat_actions
-                        .extend(repeat_actions.iter().cloned());
+                    resolver
+                        .awaiting
+                        .deferred
+                        .extend_repeat_actions(repeat_actions.iter().cloned());
                 }
             }
         }
     }
-    log::debug!("[SEQUENCE] source={:?} repeat={} step={} action={} paused: deferred_gate={} remaining={:?} repeat_actions={}", resolver.session.activating_card_id, repeat_idx + 1, i + 1, action.action, resolver.in_flight.deferred_conditional_gate, remaining.iter().map(|a| a.action).collect::<Vec<_>>(), resolver.awaiting.repeat_actions.len());
+    log::debug!("[SEQUENCE] source={:?} repeat={} step={} action={} paused: deferred_gate={} remaining={:?} repeat_actions={}", resolver.session.activating_card_id, repeat_idx + 1, i + 1, action.action, resolver.in_flight.deferred_conditional_gate, remaining.iter().map(|a| a.action).collect::<Vec<_>>(), resolver.awaiting.deferred.repeat_actions_len());
     save_remaining_actions(gs, remaining);
 }
