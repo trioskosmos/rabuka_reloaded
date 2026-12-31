@@ -5,7 +5,7 @@
 use crate::core::constants::CountCast;
 use super::super::enums::{ZoneId};
 use super::super::resolver::AbilityResolver;
-use super::super::types::{Choice, ChoiceRoute};
+use super::super::types::{Choice, ChoiceRoute, PositionChangeSource};
 use super::super::util;
 
 use crate::card::AbilityEffect;
@@ -153,7 +153,7 @@ impl AbilityResolver {
                 if let Some(entry) = gs.ability_queue.current_entry_mut() {
                     entry.choice_card_no = Some(ChoiceRoute::position_change(
                         target,
-                        Some(cur_area.clone()),
+                        Some(PositionChangeSource::Fixed(cur_area.clone())),
                     ));
                 }
                 let member_name = self.card_name(triggering_member);
@@ -200,7 +200,7 @@ impl AbilityResolver {
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
             entry.choice_card_no = Some(ChoiceRoute::position_change(
                 "opponent",
-                Some("front".to_string()),
+                Some(PositionChangeSource::Front),
             ));
         }
         self.emit_position_destination_choice(
@@ -271,7 +271,7 @@ impl AbilityResolver {
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
             entry.choice_card_no = Some(ChoiceRoute::position_change(
                 target,
-                Some("select".to_string()),
+                Some(PositionChangeSource::Select),
             ));
         }
         self.emit_position_destination_choice(
@@ -379,7 +379,7 @@ impl AbilityResolver {
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
                 entry.choice_card_no = Some(ChoiceRoute::position_change(
                     "self",
-                    Some(first_card_id.to_string()),
+                    Some(PositionChangeSource::CardId(first_card_id)),
                 ));
             }
             self.emit_position_destination_choice(
@@ -422,7 +422,7 @@ impl AbilityResolver {
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
                 entry.choice_card_no = Some(ChoiceRoute::position_change(
                     target,
-                    Some(position_str.to_string()),
+                    Some(PositionChangeSource::Fixed(position_str.to_string())),
                 ));
             }
             let from_label = match position_str.to_lowercase().as_str() {
@@ -540,7 +540,7 @@ impl AbilityResolver {
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
                 entry.choice_card_no = Some(ChoiceRoute::position_change(
                     "self",
-                    Some(card_no.clone()),
+                    Some(PositionChangeSource::Fixed(card_no.clone())),
                 ));
             }
             self.emit_position_destination_choice(

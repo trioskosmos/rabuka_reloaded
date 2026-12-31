@@ -3,6 +3,7 @@ use super::condition::ConditionContext;
 use super::enums::{ActionType, ZoneId};
 use super::types::{
     Choice, ChoiceBuilder, ChoiceResult, ChoiceRoute, ExecutionContext, LookAndSelectStep,
+    PositionChangeSource,
 };
 use super::util;
 pub(super) use crate::ability::enums;

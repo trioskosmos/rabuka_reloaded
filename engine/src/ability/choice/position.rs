@@ -37,7 +37,9 @@ impl super::resolver::AbilityResolver {
             };
             let mut explicit_source_pos: Option<String> = None;
             if let Some(ChoiceRoute::PositionChange { target: route_target, source }) = choice_card_no.as_ref() {
-                if route_target == "opponent" && source.as_deref() == Some("front") {
+                if route_target == "opponent"
+                    && matches!(source, Some(PositionChangeSource::Front))
+                {
                     if let Some(f) = modified.kind.as_mut().map(crate::Arc::make_mut) {
                         f.source_position = Some(selected.into());
                     }
@@ -53,8 +55,8 @@ impl super::resolver::AbilityResolver {
                     return Ok(());
                 } else {
                     modified.target = Some(route_target.clone().into());
-                    if let Some(src) = source.as_deref() {
-                        if src == "select" {
+                    match source {
+                        Some(PositionChangeSource::Select) => {
                             // Check if the selected option encodes player info (e.g. "self:left",
                             // "opponent:center") — used when effect.target was null (any member).
                             if let Some((player_prefix, position)) = selected.split_once(':') {
@@ -63,11 +65,23 @@ impl super::resolver::AbilityResolver {
                             } else {
                                 explicit_source_pos = Some(dest.to_string());
                             }
-                        } else if super::util::stage_position_index(src).is_some() {
-                            explicit_source_pos = Some(src.to_string());
-                        } else {
-                            modified.set_target_member(Some(src.into()));
                         }
+                        Some(PositionChangeSource::Fixed(src)) => {
+                            if super::util::stage_position_index(src).is_some() {
+                                explicit_source_pos = Some(src.clone());
+                            } else {
+                                modified.set_target_member(Some(src.clone().into()));
+                            }
+                        }
+                        Some(PositionChangeSource::CardId(id)) => {
+                            let src = id.to_string();
+                            if super::util::stage_position_index(&src).is_some() {
+                                explicit_source_pos = Some(src);
+                            } else {
+                                modified.set_target_member(Some(src.into()));
+                            }
+                        }
+                        Some(PositionChangeSource::Front) | None => {}
                     }
                 }
             }
@@ -93,7 +107,7 @@ impl super::resolver::AbilityResolver {
                     if let Some(entry) = gs.ability_queue.current_entry_mut() {
                         entry.choice_card_no = Some(ChoiceRoute::position_change(
                             target_str.clone(),
-                            Some(dest.to_string()),
+                            Some(PositionChangeSource::Fixed(dest.to_string())),
                         ));
                     }
 modified.destination = Some(ZoneId::from_source_str(dest));
@@ -118,7 +132,7 @@ modified.destination = Some(ZoneId::from_source_str(dest));
                 if let Some(entry) = gs.ability_queue.current_entry_mut() {
                     entry.choice_card_no = Some(ChoiceRoute::position_change(
                         target_str.clone(),
-                        Some(dest.to_string()),
+                        Some(PositionChangeSource::Fixed(dest.to_string())),
                     ));
                 }
                 let from_label = match dest {
@@ -204,7 +218,7 @@ modified.destination = Some(ZoneId::from_source_str(dest));
                         if let Some(entry) = gs.ability_queue.current_entry_mut() {
                             entry.choice_card_no = Some(ChoiceRoute::position_change(
                                 "self",
-                                Some(next_cid.to_string()),
+                                Some(PositionChangeSource::CardId(next_cid)),
                             ));
                         }
                         self.awaiting.choice = Some(Choice::SelectTarget {

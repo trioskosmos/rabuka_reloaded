@@ -44,6 +44,39 @@ pub fn repeat_prompt_choice() -> Choice {
     }
 }
 
+/// What a [`ChoiceRoute::PositionChange`] prompt is pinned to.
+///
+/// Previously encoded as an `Option<String>` that the answer path re-parsed
+/// (`== "select"`, `== "front"`, `.parse::<i16>()`). Typing the payload makes
+/// the answer-time branches exhaustive and removes the stringly round-trip;
+/// `Display` preserves the canonical spelling used by logs and trace export.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde_support",
+    derive(serde::Serialize, serde::Deserialize)
+)]
+pub enum PositionChangeSource {
+    /// A fixed position / area name or printed member card number.
+    Fixed(String),
+    /// The player first picks WHICH member moves.
+    Select,
+    /// The opponent's front member.
+    Front,
+    /// The `i16` id of a formation-change slot.
+    CardId(i16),
+}
+
+impl fmt::Display for PositionChangeSource {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Fixed(s) => write!(f, "{s}"),
+            Self::Select => write!(f, "select"),
+            Self::Front => write!(f, "front"),
+            Self::CardId(id) => write!(f, "{id}"),
+        }
+    }
+}
+
 /// Discriminator for routing choice results to the correct handler.
 ///
 /// `ChoiceRoute` used to carry a `Raw(String)` variant that executors built
@@ -63,16 +96,18 @@ pub enum ChoiceRoute {
     ChangeState,
     PayOptionalCost,
     /// A position-change prompt. `target` is the seat qualifier ("self" /
-    /// "opponent" / "both"), `source` is the fixed source position, "select",
-    /// "front", or a card id/no for formation-change prompts.
+    /// "opponent" / "both"), `source` is the typed source constraint.
     PositionChange {
         target: String,
-        source: Option<String>,
+        source: Option<PositionChangeSource>,
     },
 }
 
 impl ChoiceRoute {
-    pub fn position_change(target: impl Into<String>, source: Option<String>) -> Self {
+    pub fn position_change(
+        target: impl Into<String>,
+        source: Option<PositionChangeSource>,
+    ) -> Self {
         Self::PositionChange {
             target: target.into(),
             source,
@@ -92,23 +127,19 @@ impl ChoiceRoute {
     }
 
     pub fn is_position_change_select(&self) -> bool {
-        matches!(self, Self::PositionChange { source: Some(s), .. } if s == "select")
+        matches!(self, Self::PositionChange { source: Some(PositionChangeSource::Select), .. })
     }
 
     pub fn is_position_change_front(&self) -> bool {
-        matches!(self, Self::PositionChange { target, source } if target == "opponent" && source.as_deref() == Some("front"))
-    }
-
-    pub fn position_change_source(&self) -> Option<&str> {
-        match self {
-            Self::PositionChange { source, .. } => source.as_deref(),
-            _ => None,
-        }
+        matches!(self, Self::PositionChange { target, source: Some(PositionChangeSource::Front), .. } if target == "opponent")
     }
 
     /// The card id embedded by formation-change prompts (`position_change:self:<id>`).
     pub fn position_change_card_id(&self) -> Option<i16> {
-        self.position_change_source()?.parse::<i16>().ok()
+        match self {
+            Self::PositionChange { source: Some(PositionChangeSource::CardId(id)), .. } => Some(*id),
+            _ => None,
+        }
     }
 }
 
