@@ -150,6 +150,29 @@ impl ModifierEntry {
     pub fn total(&self) -> i16 {
         self.set.saturating_add(self.additive)
     }
+
+    /// Apply this modifier to a printed `u8` stat: a non-zero `set` replaces
+    /// the printed value, `additive` stacks on top, result saturated to `u8`.
+    /// One definition of layering shared by blade/score/effective-stat callers.
+    #[inline]
+    pub fn apply_to(&self, printed: u8) -> u8 {
+        if self.set != 0 {
+            crate::constants::overridden_stat(self.set, self.additive)
+        } else {
+            crate::constants::effective_stat(printed, self.additive)
+        }
+    }
+
+    /// Signed variant of [`Self::apply_to`] for comparisons where a negative
+    /// effective value must survive without flooring at zero.
+    #[inline]
+    pub fn apply_to_signed(&self, printed: u8) -> i32 {
+        if self.set != 0 {
+            i32::from(self.set) + i32::from(self.additive)
+        } else {
+            i32::from(printed) + i32::from(self.additive)
+        }
+    }
 }
 
 /// Per-source attribution record for a persistent bonus on a card.
@@ -1004,21 +1027,17 @@ impl GameModifiers {
     /// printed `base`: an active `set` override replaces `base` and `additive`
     /// stacks on top, clamped to `[0, 255]`.
     pub fn effective_blade(&self, card_id: i16, base: u8) -> u8 {
-        match self.blade_modifiers.get(&card_id) {
-            Some(e) if e.set != 0 => crate::constants::overridden_stat(e.set, e.additive),
-            Some(e) => crate::constants::effective_stat(base, e.additive),
-            None => base,
-        }
+        self.blade_modifiers
+            .get(&card_id)
+            .map_or(base, |e| e.apply_to(base))
     }
 
     /// Signed variant of [`Self::effective_blade`] for comparisons where a
     /// negative effective blade must survive without flooring at zero.
     pub fn effective_blade_signed(&self, card_id: i16, base: u8) -> i32 {
-        match self.blade_modifiers.get(&card_id) {
-            Some(e) if e.set != 0 => i32::from(e.set) + i32::from(e.additive),
-            Some(e) => i32::from(base) + i32::from(e.additive),
-            None => i32::from(base),
-        }
+        self.blade_modifiers
+            .get(&card_id)
+            .map_or(i32::from(base), |e| e.apply_to_signed(base))
     }
 
     pub fn set_blade_modifier(&mut self, card_id: i16, value: i16) {
@@ -1194,11 +1213,9 @@ impl GameModifiers {
     /// printed `base`: an active `set` override (`スコアはNになる`) replaces
     /// `base` and `additive` stacks on top, clamped to `[0, 255]`.
     pub fn effective_score(&self, card_id: i16, base: u8) -> u8 {
-        match self.score_modifiers.get(&card_id) {
-            Some(e) if e.set != 0 => crate::constants::overridden_stat(e.set, e.additive),
-            Some(e) => crate::constants::effective_stat(base, e.additive),
-            None => base,
-        }
+        self.score_modifiers
+            .get(&card_id)
+            .map_or(base, |e| e.apply_to(base))
     }
 
     pub fn clear_score_set_modifier(&mut self, card_id: i16) {

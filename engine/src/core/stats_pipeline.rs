@@ -202,11 +202,7 @@ pub fn effective_blade(
         .get_card(card_id)
         .map(|c| c.blade)
         .unwrap_or(0);
-    if entry.set != 0 {
-        crate::constants::saturate_u8(i32::from(entry.total()))
-    } else {
-        crate::constants::effective_stat(printed, entry.total())
-    }
+    entry.apply_to(printed)
 }
 
 /// Effective need_heart for a live card after per-color set+additive modifiers.
