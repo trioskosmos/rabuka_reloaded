@@ -56,7 +56,7 @@ Rust gate (`cargo test --tests`, 6530 passed / 0 failed, zero warnings). The
 | §6.3 total `AbilityEffect::filter()` accessor; all 32 `*_any()` getters and macros deleted; ~190 call sites migrated | DONE | `b50b32fa`, `71d13987` |
 | §5.3 constant derivation: one `ConstantAccum` crosses the derive/commit boundary, saturated `i16` accumulators, under-card phase named and timed | PARTIAL | `c6f140fd`, `9c6123c0` |
 | §5.2 per-unit: one `resolve_per_unit` with explicit `CountSource` precedence + `terminal`, thin legacy pins | PARTIAL | `9ca5e117`-era E10 unification |
-| §6.4 `GainResource` early-return cases extracted into named handlers; `ResourceKind` typed | PARTIAL | current tree |
+| §6.4 `GainResource` early-return cases extracted into named handlers and moved into `effects/resource/special_cases.rs`; `ResourceKind` typed | PARTIAL | `ae76c01f` |
 | §2.2 explicit route classifiers (`ComparisonRoute`/`LocationRoute`/…) | PARTIAL — named, still derived from field shape until the parser emits distinct types | `9ca5e117` |
 | §1.1, §4.1, §4.6, §5.3 uniform `Modifier` enum, §6.4 parser shapes, §6.7 file decomposition | REMAINING | Parser/AST (§1) or deep rules unification; see notes below |
 
