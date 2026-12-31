@@ -119,7 +119,7 @@ impl AbilityResolver {
         // selected by a property, not by a zone/count, so the normal
         // selection/stage-member-targeting paths above do not apply. A tie for
         // the maximum yields no recipient at all.
-        if effect.filter().picker .as_ref() .map(|s| -> &str { s }) == Some("most_hearts") && self.selection.cards.is_empty() {
+        if effect.filter().picker.as_deref() == Some("most_hearts") && self.selection.cards.is_empty() {
             let winners =
                 crate::ability::condition::most_hearts_on_both_stages(gs);
             log::debug!("[GAIN_ABILITY] most_hearts recipients={winners:?}");

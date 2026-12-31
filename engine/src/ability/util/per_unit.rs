@@ -500,7 +500,7 @@ fn resolve_gain_per_unit(req: &GainPerUnitRequest<'_>) -> u8 {
             req.player,
             db,
             req.orientation_modifiers,
-            effect.filter().state .as_ref() .map(|s| s.as_str()),
+            effect.filter().state.as_ref().map(|s| s.as_str()),
             effect.filter().group_names.as_deref().map(|g| g.as_slice()),
         );
         log::debug!(
@@ -534,7 +534,7 @@ fn resolve_gain_per_unit(req: &GainPerUnitRequest<'_>) -> u8 {
             req.player,
             db,
             req.filter,
-            effect.filter().state .as_ref() .map(|s| s.as_str()),
+            effect.filter().state.as_ref().map(|s| s.as_str()),
             req.orientation_modifiers,
             None,
         )
@@ -550,7 +550,7 @@ fn resolve_gain_per_unit(req: &GainPerUnitRequest<'_>) -> u8 {
             db,
             req.filter,
             &[],
-            effect.filter().state .as_ref() .map(|s| s.as_str()),
+            effect.filter().state.as_ref().map(|s| s.as_str()),
             req.orientation_modifiers,
             None,
         )
@@ -620,7 +620,7 @@ fn resolve_constant_per_unit(req: &ConstantPerUnitRequest<'_>) -> u8 {
             req.player,
             req.card_db,
             req.filter,
-            effect.filter().state .as_ref() .map(|s| s.as_str()),
+            effect.filter().state.as_ref().map(|s| s.as_str()),
             req.orientation_modifiers,
             Some(req.host_card_id),
         )
@@ -632,7 +632,7 @@ fn resolve_constant_per_unit(req: &ConstantPerUnitRequest<'_>) -> u8 {
             req.card_db,
             req.filter,
             &[],
-            effect.filter().state .as_ref() .map(|s| s.as_str()),
+            effect.filter().state.as_ref().map(|s| s.as_str()),
             req.orientation_modifiers,
             Some(req.host_card_id),
         )
@@ -666,7 +666,7 @@ fn resolve_draw_per_unit(req: &DrawPerUnitRequest<'_>) -> u8 {
         if let Some(groups) = effect.filter().group_names.as_deref() {
             if !groups.is_empty() {
                 let exclude_self = effect.filter().exclude_self.unwrap_or(false);
-                let state_filter = effect.filter().state .as_ref() .map(|s| s.as_str());
+                let state_filter = effect.filter().state.as_ref().map(|s| s.as_str());
                 let om = req.orientation_modifiers;
                 let n = req
                     .player
@@ -702,7 +702,7 @@ fn resolve_draw_per_unit(req: &DrawPerUnitRequest<'_>) -> u8 {
         req.player,
         db,
         req.orientation_modifiers,
-        effect.filter().state .as_ref() .map(|s| s.as_str()),
+        effect.filter().state.as_ref().map(|s| s.as_str()),
         effect.filter().group_names.as_deref().map(|g| g.as_slice()),
     )
 }

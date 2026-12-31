@@ -37,7 +37,7 @@ impl AbilityResolver {
                 .group(filter.group.map(|s| s.to_string()))
                 .characters(filter.characters.map(|v| v.to_vec()))
                 .target_player_id(Some(
-                    effect.filter().action_by .as_ref() .map(|s| -> &str { s }).map(|ab| {
+                    effect.filter().action_by.as_deref().map(|ab| {
                         if ab == "opponent" { "opponent".to_string() } else { "self".to_string() }
                     }).unwrap_or_else(|| "self".to_string()),
                 ))

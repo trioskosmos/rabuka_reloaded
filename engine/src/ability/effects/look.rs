@@ -346,7 +346,7 @@ impl AbilityResolver {
         let picker = self
             .owner.executing
             .as_ref()
-            .and_then(|e| e.filter().picker .as_ref() .map(|s| -> &str { s }))
+            .and_then(|e| e.filter().picker.as_deref())
             .map(|s| s.to_string());
         self.awaiting.choice = Some(
             Choice::select_cards(source.to_string(), choices_count, desc_en, allow_skip)

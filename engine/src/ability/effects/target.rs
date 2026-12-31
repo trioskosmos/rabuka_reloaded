@@ -95,7 +95,7 @@ impl AbilityResolver {
         // Duplicating the gain registered the gained 常時 twice, so the live
         // total went +2 instead of the printed +1. The most-hearts selector
         // already walks both stages itself.
-        if effect.filter() .picker .as_ref() .map(|s| -> &str { s }) == Some("most_hearts") {
+        if effect.filter().picker.as_deref() == Some("most_hearts") {
             return Ok(false);
         }
 

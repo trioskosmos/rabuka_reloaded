@@ -267,7 +267,7 @@ impl AbilityResolver {
                 let matches_state = if state_change == "active" {
                     let ori = gs.mods.get_orientation_modifier(*card_id);
                     ori.is_some_and(|o| o == "wait")
-                } else if effect.filter().state .as_ref() .map(|s| s.as_str()) == Some("active") {
+                } else if effect.filter().state.as_ref().map(|s| s.as_str()) == Some("active") {
                     // e.g. "アクティブ状態のメンバーをウェイトにする"
                     // Only members currently in active state (no wait modifier).
                     let ori = gs.mods.get_orientation_modifier(*card_id);
@@ -333,7 +333,7 @@ impl AbilityResolver {
         // waitable member. This is the inverse of Q274 (opponent freely picking a
         // victim): there `action_by` is self and the member stays selectable, with
         // the wait suppressed only at application time below.
-        if state_change == "wait" && matches!(effect.filter().action_by .as_ref() .map(|s| -> &str { s }), Some("opponent")) {
+        if state_change == "wait" && matches!(effect.filter().action_by.as_deref(), Some("opponent")) {
             let controller = gs.ability_master_id();
             candidates.retain(|(_, cid)| !gs.is_wait_immune(*cid, controller));
         }
@@ -404,7 +404,7 @@ impl AbilityResolver {
 
         // Immediate (non-prompted) self-half application of a
         // both-activation spends the combined budget.
-        if effect.filter().action_by .as_ref() .map(|s| -> &str { s }) == Some("self")
+        if effect.filter().action_by.as_deref() == Some("self")
             && state_change == "active"
             && card_type_filter == Some("member_card")
             && !actual_targets.is_empty()
@@ -759,7 +759,7 @@ impl AbilityResolver {
                 // finalize path can mark the combined budget spent when
                 // the player actually picks (a skip leaves it free for
                 // the opponent half).
-                if effect.filter().action_by .as_ref() .map(|s| -> &str { s }) == Some("self")
+                if effect.filter().action_by.as_deref() == Some("self")
                     && state_change == "active"
                     && card_type_filter.as_deref() == Some("member_card")
                 {

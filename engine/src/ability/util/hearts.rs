@@ -141,7 +141,7 @@ pub fn constant_per_unit_units(
         host_card_id,
         player.id,
         zone,
-        effect.filter().state .as_ref() .map(|s| s.as_str()),
+        effect.filter().state.as_ref().map(|s| s.as_str()),
         effect.target.as_deref(),
         per_count,
         effect.filter().per_unit_count,

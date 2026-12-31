@@ -128,7 +128,7 @@ impl AbilityResolver {
                 &gs.card_database,
                 &per_unit_filter,
                 &[],
-                effect.filter().state .as_ref() .map(|s| s.as_str()),
+                effect.filter().state.as_ref().map(|s| s.as_str()),
                 &gs.mods.orientation_modifiers,
                 gs.activating_card,
             );

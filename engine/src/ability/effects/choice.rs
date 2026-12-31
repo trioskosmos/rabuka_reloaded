@@ -309,7 +309,7 @@ impl AbilityResolver {
             &gs.card_database,
             &filter,
             effect.filter().heart_colors.as_slice(),
-            effect.filter().state .as_ref() .map(|s| s.as_str()),
+            effect.filter().state.as_ref().map(|s| s.as_str()),
             &gs.mods.orientation_modifiers,
             None,
         )

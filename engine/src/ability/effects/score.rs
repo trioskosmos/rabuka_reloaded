@@ -148,7 +148,7 @@ pub(crate) fn per_unit_matching_count(
             card_db,
             filter,
             heart_colors,
-            effect.filter().state .as_ref() .map(|s| s.as_str()),
+            effect.filter().state.as_ref().map(|s| s.as_str()),
             orientation_modifiers,
             None,
         )

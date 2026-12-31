@@ -67,7 +67,7 @@ impl AbilityResolver {
         let original_operator = original_operator_binding.as_deref();
         let exclude_self = effect.filter().exclude_self.unwrap_or(false);
         let self_target = effect.is_self_target();
-        let exclude_heart_colors = effect.filter().exclude_heart_colors .as_deref() .map(|b| b.as_slice()) .unwrap_or(&[]);
+        let exclude_heart_colors = effect.filter().exclude_heart_colors.as_deref().map(|b| b.as_slice()).unwrap_or(&[]);
         let max = effect.max.unwrap_or(false);
         let repeat_limit = effect.filter().repeat_limit;
         let per_unit_heart_colors = effect.filter().per_unit_heart_colors.as_slice();
