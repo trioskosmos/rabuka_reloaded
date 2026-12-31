@@ -77,6 +77,12 @@ enum DisplaySources {
     Off,
 }
 
+impl Default for DisplaySources {
+    fn default() -> Self {
+        Self::Off
+    }
+}
+
 impl DisplaySources {
     #[inline]
     fn new() -> Self {
@@ -307,14 +313,11 @@ impl GameState {
     }
 
 
-    /// Grant blade to host members from constant under-card abilities. See call site.
-    /// Gated with its sole call site (host-only pass in `recalculate_constants`).
+    /// Grant blade to host members from constant under-card abilities.
+    /// A first-class phase of the constant derivation: writes into the same
+    /// `ConstantAccum` as the main stage loop so no separate commit path exists.
     #[cfg(not(feature = "no_std"))]
-    fn grant_under_card_constant_blades(
-        &mut self,
-        exp_blade: &mut HashMap<i16, i16>,
-        exp_blade_sources: &mut DisplaySources,
-    ) {
+    fn grant_under_card_constant_blades(&mut self, acc: &mut ConstantAccum) {
         for (under_cid, host) in self
             .player1
             .stage
@@ -373,8 +376,8 @@ impl GameState {
                 let count = effect.filter().resource_icon_count
                     .unwrap_or(effect.count.unwrap_or(1))
                     as i16;
-                add_constant_i16(exp_blade, host, count);
-                exp_blade_sources.push(|| crate::core::game_modifiers::BonusSource::new(
+                add_constant_i16(&mut acc.exp_blade, host, count);
+                acc.exp_blade_sources.push(|| crate::core::game_modifiers::BonusSource::new(
                     under_cid,
                     ui_text(&effect.text),
                     host,
@@ -757,21 +760,22 @@ impl GameState {
     /// ones (blade, score, per-player score bonus, heart, prohibition, and
     /// global need_heart).
     #[allow(clippy::too_many_arguments)]
-fn commit_constant_results(
-        &mut self,
-        exp_blade: HashMap<i16, i16>,
-        exp_score: HashMap<i16, i16>,
-        exp_heart: HashMap<i16, HashMap<String, i16>>,
-        exp_prohibition: Vec<crate::core::types::Prohibition>,
-        exp_global_need_heart: Vec<(i16, String, i16)>,
-        exp_blade_sources: DisplaySources,
-        exp_heart_sources: DisplaySources,
-        exp_global_nh_sources: DisplaySources,
-        exp_constant_need_heart: Vec<(i16, String, i16)>,
-        exp_constant_nh_sources: DisplaySources,
-        p1_constant_score_bonus: i16,
-        p2_constant_score_bonus: i16,
-    ) {
+fn commit_constant_results(&mut self, acc: &mut ConstantAccum) {
+        // One accumulator crosses the derive/commit boundary instead of twelve
+        // positional collections; each field is moved out with `mem::take` so
+        // the caller retains ownership of fields committed later.
+        let exp_blade = core::mem::take(&mut acc.exp_blade);
+        let exp_score = core::mem::take(&mut acc.exp_score);
+        let exp_heart = core::mem::take(&mut acc.exp_heart);
+        let exp_prohibition = core::mem::take(&mut acc.exp_prohibition);
+        let exp_global_need_heart = core::mem::take(&mut acc.exp_global_need_heart);
+        let exp_blade_sources = core::mem::take(&mut acc.exp_blade_sources);
+        let exp_heart_sources = core::mem::take(&mut acc.exp_heart_sources);
+        let exp_global_nh_sources = core::mem::take(&mut acc.exp_global_nh_sources);
+        let exp_constant_need_heart = core::mem::take(&mut acc.exp_constant_need_heart);
+        let exp_constant_nh_sources = core::mem::take(&mut acc.exp_constant_nh_sources);
+        let p1_constant_score_bonus = acc.p1_constant_score_bonus;
+        let p2_constant_score_bonus = acc.p2_constant_score_bonus;
         // Blade
         tdbg!("RC:7 BLADE");
         let old_blade = core::mem::take(&mut self.mods.constant_blade_bonuses);
@@ -2277,7 +2281,7 @@ fn commit_constant_results(
                 }
             }
         }
-        for (card_id, texts) in acc.expected_gained_texts {
+        for (card_id, texts) in core::mem::take(&mut acc.expected_gained_texts) {
             for text in texts {
                 let gained = self.gained_abilities.entry(card_id).or_default();
                 if !gained.contains(&text) {
@@ -2299,7 +2303,7 @@ fn commit_constant_results(
         entry_positions.clear();
         self.scratch_entry_positions = entry_positions;
         let _jyouji_len = acc.jyouji_statuses.len();
-        self.constant_ability_statuses = acc.jyouji_statuses.into();
+        self.constant_ability_statuses = core::mem::take(&mut acc.jyouji_statuses).into();
 tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         // `Option` + `take` rather than a plain `let _t = Timer::start(..)` binding: a
         // guard dropped at end of scope NESTS, so three of them report as
@@ -2312,30 +2316,13 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         // Under-card constant blade abilities ("常時：このカードが『X』のメンバーの
         // 下に置かれているかぎり、そのメンバーはブレードを得る"). The blade is
         // granted to the HOST member the card is stacked under, not the card itself
-        // (which isn't on stage).
-        // This is the FIFTH 常時 source and it lives here, outside every other phase
-        // timer — it walks `stage.under_cards` directly and is in no zone collection.
-        // Four earlier attempts to gate this pass missed it, which is what
-        // `under_liella_member_constant_host_blade_*` kept reporting.
-        self.grant_under_card_constant_blades(&mut acc.exp_blade, &mut acc.exp_blade_sources);
+        // (which isn't on stage). It walks `stage.under_cards`, which is outside the
+        // stage `entries` collection, so it is a named phase feeding the one
+        // `ConstantAccum` rather than a hidden fifth source.
+        self.grant_under_card_constant_blades(&mut acc);
 
-        // Takes TEN collections by value, so each call both moves ~10 Vec/SmallVec/HashMap
-        // headers into `mods` and drops the displaced ones — a deallocation per populated
-        // accumulator. That is the other half of what the phase timers did not cover.
-        self.commit_constant_results(
-            acc.exp_blade,
-            acc.exp_score,
-            acc.exp_heart,
-            acc.exp_prohibition,
-            acc.exp_global_need_heart,
-            acc.exp_blade_sources,
-            acc.exp_heart_sources,
-            acc.exp_global_nh_sources,
-            acc.exp_constant_need_heart,
-            acc.exp_constant_nh_sources,
-            acc.p1_constant_score_bonus,
-            acc.p2_constant_score_bonus,
-        );
+        // Commit the whole accumulator in one value pass (no positional arg list).
+        self.commit_constant_results(&mut acc);
         self.mods.p1_success_zone_score_ref_bonus = acc.p1_success_zone_score_ref_bonus;
         self.mods.p2_success_zone_score_ref_bonus = acc.p2_success_zone_score_ref_bonus;
         // The 常時 wait-immunity is REBUILT, not accumulated: if the printed
