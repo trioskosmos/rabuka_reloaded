@@ -5,6 +5,11 @@ Structural-debt inventory for the C port, aligned to
 reference inventory, not a second work order: the master plan owns sequencing
 and acceptance.
 
+**Ordering (owner, 2026-12-31): the structural refactors listed here (the
+numbered R1–R11 Refactor queue in master plan §3) are done BEFORE the
+remaining divergence burndown (P3).** Divergence work resumes once that queue
+is empty, or to fix a regression a refactor introduced.
+
 <!-- AUTO-GENERATED BEGIN: complexity-baseline -->
 Current measured baseline (`report_tp2` on corpus `traces_p0_watch`): full trace parity **5,674 PASS / 74 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes; C host gate **60/0**; `make regen-check` PASSED (`sizeof(GameState) = 33,280 B`, ceiling 2,097,152); `match_soak` 32/32 PASS and `multi_match_soak` 20/20 PASS; Rust oracle gate **6,531/0**.
 <!-- AUTO-GENERATED END: complexity-baseline -->

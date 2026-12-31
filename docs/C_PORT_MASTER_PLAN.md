@@ -16,6 +16,12 @@
   `C:/devkitPro/msys2/usr/bin/bash.exe -lc "cd .../engine_c_wip && ..."`.
   Use `CARGO_TARGET_DIR=C:/Users/trios/AppData/Local/Temp/rabuka_target` and keep
   test caches outside OneDrive.
+- **Refactor-first ordering (owner, 2026-12-31): do the structural C
+  refactors (P0/P1/P4 below) BEFORE worrying about the remaining divergences
+  (P3).** Work down the numbered Refactor queue in §3 first; divergence
+  burndown resumes only once that queue is empty (or to fix a regression a
+  refactor itself introduced). Do not stop at small surgical patches while
+  structural debt remains.
 - **Only target shared root causes hitting ≥3 DIVERGED traces** for behavioural work;
   no per-card branches, no restored deleted bad code, no `SYNC` layout hacks.
 - **Acceptance for structural slices:** fewer fields/pools/lifetime workarounds/lines;
@@ -85,6 +91,28 @@ entry-point hooks, Rule 12-1 loop protocol, no-op trace suppression, and explici
 
 ## 3. Active work order (prioritized)
 
+### Refactor queue — do these BEFORE P3 divergence work
+
+Numbered structural refactors still open, in priority order (detailed scope
+under each P-section below):
+
+| # | Refactor | Where | Status |
+|---:|---|---|---|
+| R1 | Delete duplicate rotation executor + typed misc dispatch + delete executor string table | P1 | **Done** (`c911a15f`) |
+| R2 | Shrink `include/rabuka.h` to the external surface: move the ~340 src-only prototypes (+ internal-only structs) into `rabuka_internal.h`; delete dead prototypes | P1 | **Open** |
+| R3 | Split mega-files: `game_state_abilities.c` (4,946), `move.c` (4,872), `misc.c` (3,809), `cost.c` (3,746), `condition.c` (3,588), `live.c` (3,547), `util.c` (3,277), `vm.c` (3,285) | P1 | **Open** |
+| R4 | Eliminate remaining `effect_arena` deep clones at mutating sites (compound step copies, custom routed effects, look/move card-type overrides, repeat actions) | P1 | **Open** |
+| R5 | Consolidate ungated `fprintf(stderr, ...)` behind the cached debug facility (keep fatal/startup prints) | P1 | **Open** |
+| R6 | Kill remaining answer string round-trips / route flags where a typed `ChoiceResult` payload replaces `strcmp` dispatch; delete duplicate prompt accessors/stale comments | P0 | **Open** |
+| R7 | Migrate remaining typed `EffectFilter` payloads + emit a typed per-unit descriptor so C stops re-deriving `per_unit_type`/`location`/`per_unit_heart_colors` strings | P4 | **Open** |
+| R8 | Migrate C zones/actions/conditions/choices to typed enums where `strcmp` dispatch remains (1,079 literal `strcmp` sites); strings at presentation boundaries only | P4 | **Open** |
+| R9 | Move `energy.rs` under-member→energy / `empty_area` special-case shapes to canonical parser output; decide the legacy trigger position scan | P4 | **Open** |
+| R10 | Retire the corpus-measured fixed-capacity history arrays (`RB_MAX_ZONE 128`, `RB_MAX_RECENTLY_MOVED 64`) for owned growable vectors | P4 | **Open** |
+| R11 | P0 hygiene ratchet: no zero-caller helpers, no stale deleted-file references, no tombstone essays | P0 | **Open** |
+
+P2's full paused-state serializer (optional hardening) is not in the queue —
+it does not block parity.
+
 ### P0 — Finish prompt/resolver structural cleanup
 
 1. Delete duplicate draw/look/move prompt accessors and stale comments left
@@ -134,7 +162,7 @@ entry-point hooks, Rule 12-1 loop protocol, no-op trace suppression, and explici
 - Optional remaining hardening: full ability-queue / resolver serialization in
   `SYNC` so resyncs do not depend on a matching live `PD`. Not blocking parity.
 
-### P3 — Shared-mechanism divergence burndown (≥3 traces per cause)
+### P3 — Shared-mechanism divergence burndown (≥3 traces per cause) — **after the Refactor queue**
 
 Work queue is the generated boards: `DIVERGENCE_FAMILIES.md` (families),
 `MISSING_BLOCKS.md` (AST-shape blocks) and `FAILING_ABILITY_SHEET.md` (one
