@@ -43,7 +43,7 @@ SRCS="src/ability/enums.c src/ability/types.c src/ability/vm.c \
  src/game/deck_parser.c src/game/deck_builder.c src/game/game_setup.c \
  src/game/match_runner.c src/game/console_shell.c \
  src/core/card.c src/core/data.c src/core/alloc.c src/core/debug.c src/core/game_state_core.c \
- src/core/modifiers.c src/core/stats_pipeline.c src/core/game_state_abilities.c src/core/game_state_gained.c src/core/game_state_loop.c \
+ src/core/modifiers.c src/core/stats_pipeline.c src/core/game_state_abilities.c src/core/game_state_ability_process.c src/core/game_state_gained.c src/core/game_state_loop.c \
  src/core/tracking.c src/core/zones.c \
  src/core/generated/gen_data_cdi.c src/turn/phase.c src/turn/live.c \
  src/turn/triggers.c src/engine.c \

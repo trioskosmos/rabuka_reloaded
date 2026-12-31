@@ -89,6 +89,7 @@ SRCS = saturn_main.c \
 	src/core/modifiers.c \
 	src/core/stats_pipeline.c \
 	src/core/game_state_abilities.c \
+	src/core/game_state_ability_process.c \
 	src/core/game_state_gained.c \
 	src/core/game_state_loop.c \
 	src/core/tracking.c \
