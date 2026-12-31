@@ -298,8 +298,8 @@ pub struct FormationEntry {
     /// Slot index (0..3) the member occupied when the plan was built.
     pub from: u8,
     pub card_id: i16,
-    /// "left"/"center"/"right". Empty until the player answers for this entry.
-    pub dest: String,
+    /// Chosen stage destination. `None` until the player answers for this entry.
+    pub dest: Option<MemberArea>,
 }
 
 /// Results memoised for the next step or the next choice.

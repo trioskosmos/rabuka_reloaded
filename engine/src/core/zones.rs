@@ -231,6 +231,15 @@ impl MemberArea {
         }
     }
 
+    /// English display label used in position-change prompts.
+    pub fn display_name(&self) -> &'static str {
+        match self {
+            MemberArea::LeftSide => "Left",
+            MemberArea::Center => "Center",
+            MemberArea::RightSide => "Right",
+        }
+    }
+
     /// Stage slot index (0=left, 1=center, 2=right).
     pub fn to_index(&self) -> usize {
         match self {

@@ -343,7 +343,7 @@ impl AbilityResolver {
                         entries.push(crate::ability::resolver::FormationEntry {
                             from: i as u8,
                             card_id: cid,
-                            dest: String::new(),
+                            dest: None,
                         });
                     }
                 }
@@ -359,12 +359,11 @@ impl AbilityResolver {
 
             // First member: create destination choice.
             let first_card_id = self.carried.formation_plan[0].card_id;
-            let pos_name = match self.carried.formation_plan[0].from {
-                0 => "Left",
-                1 => "Center",
-                2 => "Right",
-                _ => "?",
-            };
+            let pos_name = crate::zones::MemberArea::from_index(
+                self.carried.formation_plan[0].from as usize,
+            )
+            .map(|a| a.display_name())
+            .unwrap_or("?");
             let _first_card_name = card_db
                 .get_card(first_card_id)
                 .map(|c| c.name.to_string())
@@ -731,7 +730,6 @@ impl AbilityResolver {
         let group_names = gns_binding.as_ref();
         let exclude_self = effect.filter().exclude_self.unwrap_or(false);
 
-        let position_names = ["left", "center", "right"];
         let mut valid = Vec::new();
 
         // Formation change: exclude zones already assigned to another member.
@@ -754,19 +752,22 @@ impl AbilityResolver {
         //    ::formation_change_destination_excludes_already_claimed_area;
         //  * do NOT add a second, parenthetical-driven exclusion on top of this one —
         //    the two would compound and lock members out of their own area.
-        // Compare against the planned destinations by `&str`: the old code
-        // cloned every planned zone into a fresh `Vec<String>` AND built a
-        // `pos_name.to_string()` per candidate slot purely to answer
-        // `contains`, so each call paid up to four allocations to read strings
-        // it already had.
-        let zone_claimed =
-            |name: &str| self.carried.formation_plan.iter().any(|e| !e.dest.is_empty() && e.dest == name);
+        // Compare typed `MemberArea` values against the plan's destinations:
+        // no string round-trip or per-slot allocation, and an unassigned plan
+        // entry (`None`) cannot accidentally claim an area.
+        let zone_claimed = |area: crate::zones::MemberArea| {
+            self.carried
+                .formation_plan
+                .iter()
+                .any(|e| e.dest == Some(area))
+        };
 
-        for (i, &pos_name) in position_names.iter().enumerate() {
+        for (i, &area) in crate::zones::MemberArea::ALL.iter().enumerate() {
+            let pos_name = area.as_str();
             let card_id = player.stage.stage[i];
 
             // Formation change: skip zones already claimed.
-            if zone_claimed(pos_name) {
+            if zone_claimed(area) {
                 continue;
             }
 
@@ -868,12 +869,7 @@ impl AbilityResolver {
         let mut placed = vec![false; self.carried.formation_plan.len()];
         for (k, entry) in self.carried.formation_plan.iter().enumerate() {
             let from_idx = entry.from as usize;
-            let dest_idx = match entry.dest.as_str() {
-                "left" => 0,
-                "center" => 1,
-                "right" => 2,
-                _ => from_idx,
-            };
+            let dest_idx = entry.dest.map(|area| area.to_index()).unwrap_or(from_idx);
             if from_idx >= 3 || dest_idx >= 3 || new_stage[dest_idx] != -1 {
                 continue; // unassigned or colliding -- handled below
             }

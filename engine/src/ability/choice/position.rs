@@ -1,4 +1,5 @@
 use super::*;
+use core::str::FromStr;
 
 impl super::resolver::AbilityResolver {
     pub(in crate::ability::choice) fn handle_position_change_choice(
@@ -176,7 +177,7 @@ modified.destination = Some(ZoneId::from_source_str(dest));
                     self.carried
                         .formation_plan
                         .iter()
-                        .position(|e| e.card_id == cid && e.dest.is_empty())
+                        .position(|e| e.card_id == cid && e.dest.is_none())
                         .or_else(|| {
                             self.carried
                                 .formation_plan
@@ -185,12 +186,12 @@ modified.destination = Some(ZoneId::from_source_str(dest));
                         })
                 });
                 if let Some(idx) = entry_idx {
-                    self.carried.formation_plan[idx].dest = dest.to_string();
+                    self.carried.formation_plan[idx].dest = crate::zones::MemberArea::from_str(dest).ok();
                     let next = self
                         .carried
                         .formation_plan
                         .iter()
-                        .position(|e| e.dest.is_empty());
+                        .position(|e| e.dest.is_none());
                     if let Some(next_idx) = next {
                         let next_cid = self.carried.formation_plan[next_idx].card_id;
                         let next_cname = self
@@ -201,12 +202,11 @@ modified.destination = Some(ZoneId::from_source_str(dest));
                         // Report the slot this entry actually occupies. An id
                         // lookup would report the first copy's area for every
                         // duplicate member.
-                        let pos_name = match self.carried.formation_plan[next_idx].from {
-                            0 => "Left",
-                            1 => "Center",
-                            2 => "Right",
-                            _ => "?",
-                        };
+                        let pos_name = crate::zones::MemberArea::from_index(
+                            self.carried.formation_plan[next_idx].from as usize,
+                        )
+                        .map(|a| a.display_name())
+                        .unwrap_or("?");
                         let valid_destinations =
                             self.compute_valid_position_destinations(gs, &effect, "self");
                         if valid_destinations.is_empty() {
