@@ -216,10 +216,9 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
            has already been cleared, so NOTHING moved and the swap was silently
            dropped.
 
-           The entry's route string is read from the pair the header reserves for
-           it (`has_choice_route_raw` / `choice_route_raw`, ability_queue.c:466).
-           The fallback keeps the old literal for a prompt raised with no current
-           entry, which is the only way that stamp can be absent. */
+           The entry's typed route is materialised via
+           rb_queue_get_position_change_route; the fallback literal covers a
+           prompt raised with no current entry. */
         char route_buf[80];
         const char *route = "position_change:self";
         /* The prompt belongs to the entry that raised it (choice_entry, set at
@@ -231,8 +230,8 @@ void rb_resolver_handle_select_target(RbAbilityResolver *self, GameState *g,
         if (cur < 0 || cur >= g->queue.n_entries) cur = g->queue.cur;
         if (cur >= 0 && cur < g->queue.n_entries) {
             const RbQueueEntry *en = &g->queue.entries[cur];
-            if (en->has_choice_route_raw && en->choice_route_raw[0]) {
-                snprintf(route_buf, sizeof(route_buf), "%s", en->choice_route_raw);
+            if (en->raw_route.active) {
+                rb_queue_get_position_change_route(en, route_buf, sizeof(route_buf));
                 route = route_buf;
             }
         }

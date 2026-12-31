@@ -47,7 +47,8 @@ int  rb_queue_ensure_current_entry(GameState *g, const char *player_id);
    Declared here for the same reason rb_queue_ensure_current_entry above is:
    include/rabuka.h belongs to another file, and the local-declaration pattern
    for that is already established two lines up. */
-void rb_queue_set_choice_route_raw(GameState *g, const char *raw);
+void rb_queue_set_position_change_route(GameState *g, int entry_idx, int target,
+                                        int member_id, const char *pos_name);
 
 /* ── shared helpers (private fns of misc.rs) ── */
 
@@ -2308,26 +2309,21 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
    entry's route — see the comment on that arm.
 
    The route belongs on the ENTRY: queue.rs:340-342 and abilities.rs:2154-2160
-   both match `entry.choice_card_no`'s Raw string, and that string is what decides
-   the prompt's seat. `has_choice_route_raw` / `choice_route_raw` carry it.
+   both match `entry.choice_card_no`'s Raw route, which decides the prompt's seat.
+   RbQueueEntry.raw_route carries it (typed since R6).
 
    `route_target` / `route_tail` are the two format! arguments at the matching
-   Rust site. Stamping BEFORE the emit matches Rust, where the route write
-   precedes the choice assignment; rb_queue_set_choice_route_raw deliberately
-   no-ops when there is no current entry, which is the C equivalent of Rust's
-   `current_entry_mut()` returning None at position.rs:151 / :273 / :427. */
+   Rust site. Stamping BEFORE the emit matches Rust; the setter no-ops when there
+   is no current entry, matching `current_entry_mut()` returning None. */
 /* Defined at :2212, below this call site; forward-declared so the entry-minting
  * below can name the ability MASTER the way misc.c:2334 does. */
 
 static int position_destination_prompt(GameState *g, int actor, const AbilityEffect *e,
                                        const char *route_target, const char *route_tail)
 {
-    char raw[64];
-    snprintf(raw, sizeof(raw), "position_change:%s:%s",
-             (route_target && *route_target) ? route_target : "self",
-             route_tail ? route_tail : "");
+    const char *tgt_str = (route_target && *route_target) ? route_target : "self";
     /* THE MISSING ENTRY, and it is the same close misc.c already does at :2348.
-     * `rb_queue_set_choice_route_raw` is a NO-OP when there is no current entry
+     * `rb_queue_set_position_change_route` is a NO-OP when there is no current entry
      * (ability_queue.c:468-469), and Rust's `current_entry_mut()` at
      * position.rs:151 / :273 / :427 is never None because Rust reaches these
      * lines from inside execute_effect, which always runs attached to an entry
@@ -2345,7 +2341,8 @@ static int position_destination_prompt(GameState *g, int actor, const AbilityEff
         int master = both_master(g, actor);
         rb_queue_ensure_current_entry(g, master == 0 ? "p1" : "p2");
     }
-    rb_queue_set_choice_route_raw(g, raw);
+    rb_queue_set_position_change_route(g, g->queue.cur,
+                                       rb_target_player_from_str(tgt_str), -1, route_tail);
     rb_emit_choice(g, actor, RB_CHOICE_SELECT_TARGET, NULL, NULL, 1,
                    e->is_optional ? 1 : 0, "position|destination");
     /* The ordered candidate list Rust's SelectCard carries (filtered_indices =
@@ -2464,7 +2461,7 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
             for (int i = 0; i < RB_STAGE_SIZE; i++)
                 if (g->p[tgt_player].stage[i] != RB_EMPTY_SLOT) { any_occupied = 1; break; }
             if (!any_occupied) return 1;
-            rb_queue_set_choice_route_raw(g, "position_change:opponent:front");
+            rb_queue_set_position_change_route(g, g->queue.cur, RB_TARGET_OPPONENT, -1, "front");
             rb_emit_choice(g,actor,RB_CHOICE_SELECT_TARGET,NULL,NULL,1,
                            e->is_optional?1:0,"position_change:opponent:front");
             rb_queue_pause_for_choice(g, &g->queue.pending);

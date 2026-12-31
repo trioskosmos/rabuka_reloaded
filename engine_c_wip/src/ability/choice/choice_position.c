@@ -161,9 +161,12 @@ static void pos_formation_reset(GameState *g) {
    have advanced past it (the watchers a formation enqueues), and the answer
    path reads the owner's route (choice_mode_position in
    src/ability/choice/choice_resume.c). */
-static void pos_set_route(GameState *g, const char *raw)
+static void pos_set_route(GameState *g, const char *target_str,
+                          int member_id, const char *pos_name)
 {
-    rb_queue_set_choice_route_raw_for(g, g ? g->queue.choice_entry : -1, raw);
+    rb_queue_set_position_change_route(g, g ? g->queue.choice_entry : -1,
+                                       rb_target_player_from_str(target_str),
+                                       member_id, pos_name);
 }
 
 /* choice/position.rs:29-37 maps the answer to a canonical area name. */
@@ -312,13 +315,10 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
                     (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) ? g->queue.entries[g->queue.cur].ability_idx : -99,
                     g->activating_card);
         const char *src_pos_name = explicit_source_pos ? explicit_source_pos : sel;
-        char route_buf2[80];
-        snprintf(route_buf2, sizeof route_buf2, "position_change:%s:%s",
-                 target_str, src_pos_name);
         /* choice/position.rs:100-105 / :125-130: the entry route names the
            chosen SOURCE before either branch runs, so a destination answer can
            resolve it back. */
-        pos_set_route(g, route_buf2);
+        pos_set_route(g, target_str, -1, src_pos_name);
         if (fixed_dest) {
             /* choice/position.rs:97-112: the destination is FIXED, so there is
                no second prompt -- move the picked member there. */
@@ -461,10 +461,7 @@ int rb_resolver_handle_position_change_choice(RbAbilityResolver *self, GameState
                                                        pos_plan, pos_plan_n,
                                                        areas, RB_STAGE_SIZE);
                 if (na > 0) {   /* choice/position.rs:206-238 */
-                    char raw2[80];
-                    snprintf(raw2, sizeof raw2, "position_change:%s:%d",
-                             target_str, pos_plan[next].member_id);
-                    pos_set_route(g, raw2);
+                    pos_set_route(g, target_str, pos_plan[next].member_id, NULL);
 #ifdef RB_PROFILE_TIGHT
                     RB_TIGHT_HEAP_CHOICE_VAR(ch2_heap);
                     if (!ch2_heap) return 0;

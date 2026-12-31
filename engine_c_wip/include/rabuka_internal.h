@@ -628,14 +628,13 @@ typedef enum {
 
 int rb_executor_has_executor_type(int at);
 
-/* ── Raw choice route (Rust `ChoiceRoute::Raw`) ─────────────────────────────
- * RbQueueEntry.choice_route_raw / has_choice_route_raw are the C home of Rust's
- * `entry.choice_card_no = Some(ChoiceRoute::Raw(s))` (queue.rs). Needed because
- * queue.rs:340-345 matches `is_route_opponent` on the PREFIX
- * "position_change:opponent:", which an int tag cannot represent.
- * No-ops when there is no current entry, mirroring Rust's
+/* ── Typed position_change choice route (Rust `ChoiceRoute::Raw`) ────────────
+ * R6: replaces the fixed raw string on RbQueueEntry with explicit fields.
+ * Stamping no-ops when there is no current entry, mirroring Rust's
  * `current_entry_mut()` returning None. Defined in src/ability/ability_queue.c. */
-void rb_queue_set_choice_route_raw(GameState *g, const char *raw);
+void rb_queue_set_position_change_route(GameState *g, int entry_idx, int target,
+                                        int member_id, const char *pos_name);
+void rb_queue_get_position_change_route(const RbQueueEntry *e, char *out, size_t outsz);
 
 /* ── GameState.wait_immune_members (Rust core/game_state/mod.rs) ─────────────
  * Rust writes this (member, owner) pair list from effects/restriction.rs:191
@@ -1025,7 +1024,6 @@ int rb_queue_feed_repeat(GameState *g, int actor);
 void rb_queue_push_constant_context(GameState *g, const char *player_id);
 void rb_queue_restamp_choice_seat(GameState *g);
 int rb_queue_resume_pending_actions_for(GameState *g, int entry_idx);
-void rb_queue_set_choice_route_raw_for(GameState *g, int entry_idx, const char *raw);
 void rb_resolver_clone_adjusted_cost(GameState *g, const Ability *ability,
                                      AbilityEffect *out, int *inserted_index);
 const AbilityEffect *rb_route_conditional_branch(const AbilityEffect *effect, int chose_yes, int is_negation);

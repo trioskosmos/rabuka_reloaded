@@ -551,11 +551,9 @@ void rb_queue_complete_current(GameState *g) {
    tag 1." Tags 1/2/3 are therefore already spoken for by three other routes, and
    no int can mean position_change:opponent.
 
-   Rather than widen the tag (which would collide with Condition/Cost/Generic and
-   re-create exactly this bug class — a seat derived from a number that does not
-   mean what the number says) the route STRING is carried in the pair the header
-   reserves for it: `choice_route_raw` / `has_choice_route_raw`. Emitters stamp
-   those; this helper reads them. Nothing here parses an int into a route.
+   Rather than widen the tag (which would collide with Condition/Cost/Generic),
+   the route's target lives in the typed `RbQueueEntry.raw_route` payload (R6).
+   Emitters stamp it via rb_queue_set_position_change_route; this helper reads it.
 
    WHY A POSITIVE HELPER INSTEAD OF ONE MORE ARM ON THE OVERRIDE LIST
 
@@ -583,9 +581,8 @@ static int queue_route_targets_opponent(const RbQueueEntry *e) {
        live in the C today, because misc.c's both_set_spawn_target
        (rb_misc_handle_both_targets) writes the same string into spawn_target. */
     if (rb_target_player_is(e->spawn_target, RB_TARGET_OPPONENT)) return 1;
-    /* queue.rs:340-342 the Raw-route trigger, previously unevaluable. */
-    if (e->has_choice_route_raw &&
-        strncmp(e->choice_route_raw, "position_change:opponent:", 23) == 0) return 1;
+    /* queue.rs:340-342 the Raw-route trigger (typed since R6). */
+    if (e->raw_route.active && e->raw_route.target == RB_TARGET_OPPONENT) return 1;
     return 0;
 }
 
@@ -629,44 +626,37 @@ static int choice_routes_to_opponent(const RbChoice *ch) {
     return 0;
 }
 
-/* Stamp the RAW route string on the current entry — the C home of Rust's
-   `entry.choice_card_no = Some(ChoiceRoute::Raw(s))`.
-
-   This is what queue.rs:341 and abilities.rs:2159 read back to decide a prompt's
-   seat, and the int `choice_card_no` cannot carry it (see
-   queue_route_targets_opponent above).
-
-   Only effects that genuinely own a raw route string call this. Effects whose
-   route is an enum variant (Choice, ChoiceString, ConditionalChoice,
-   OptionalCost, SelectCards, SelectTarget) set NO raw string, because Rust's
-   trigger fires only for the Raw variant — `has_choice_route_raw` left at 0 is
-   the honest "not a Raw route" state and cannot produce a false positive.
-
-   A NULL or empty `raw` clears the stamp. An emitter that stamps a Raw route and
-   a later prompt on the same entry takes a plain variant must not leave a stale
-   string behind for queue_route_targets_opponent to match. */
-/* Same stamp on a NAMED entry. The prompt's owner is `choice_entry` (set when
-   it was paused), and `cur` may have advanced past it while the prompt stayed
-   open -- so a re-arm raised from the answer path must write the route to the
-   OWNER, not to whatever entry is current. */
-void rb_queue_set_choice_route_raw_for(GameState *g, int entry_idx, const char *raw) {
+/* Stamp a typed `ChoiceRoute::Raw("position_change:{target}:{tail}")` payload
+   on the prompt's owning entry (R6). The owner is `choice_entry` when paused;
+   `cur` may have advanced past it, so a re-arm writes the OWNER, not `cur`. */
+void rb_queue_set_position_change_route(GameState *g, int entry_idx, int target,
+                                        int member_id, const char *pos_name) {
     if (!g) return;
     int cur = entry_idx;
     if (cur < 0 || cur >= g->queue.n_entries) cur = g->queue.cur;
     if (cur < 0 || cur >= g->queue.n_entries) return;
     RbQueueEntry *e = &g->queue.entries[cur];
-    if (!raw || !*raw) {
-        e->choice_route_raw[0] = '\0';
-        e->has_choice_route_raw = 0;
-        return;
-    }
-    snprintf(e->choice_route_raw, sizeof(e->choice_route_raw), "%s", raw);
-    e->has_choice_route_raw = 1;
+    memset(&e->raw_route, 0, sizeof e->raw_route);
+    e->raw_route.active = 1;
+    e->raw_route.target = (uint8_t)(target == RB_TARGET_OPPONENT
+                                    ? RB_TARGET_OPPONENT : RB_TARGET_SELF);
+    e->raw_route.member_id = (int16_t)member_id;
+    if (member_id < 0 && pos_name)
+        snprintf(e->raw_route.pos, sizeof e->raw_route.pos, "%s", pos_name);
 }
 
-void rb_queue_set_choice_route_raw(GameState *g, const char *raw) {
-    if (!g) return;
-    rb_queue_set_choice_route_raw_for(g, g->queue.cur, raw);
+/* Materialise the legacy string only at the single consumption boundary
+   (rb_resolver_handle_position_change_choice), which also receives plain
+   strings from callers that do not carry a typed route. */
+void rb_queue_get_position_change_route(const RbQueueEntry *e, char *out, size_t outsz) {
+    if (!out || !outsz) return;
+    out[0] = '\0';
+    if (!e || !e->raw_route.active) return;
+    const char *tgt = e->raw_route.target == RB_TARGET_OPPONENT ? "opponent" : "self";
+    if (e->raw_route.member_id >= 0)
+        snprintf(out, outsz, "position_change:%s:%d", tgt, (int)e->raw_route.member_id);
+    else
+        snprintf(out, outsz, "position_change:%s:%s", tgt, e->raw_route.pos);
 }
 
 /* Push the dummy entry `queue.rs:367-409` builds and make it current. Shared

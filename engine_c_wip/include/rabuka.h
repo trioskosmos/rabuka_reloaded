@@ -1791,6 +1791,16 @@ int                rb_resolver_cont_valid(const struct GameState *g);
 const Ability     *rb_resolver_cont(const struct GameState *g);
 void               rb_resolver_publish_cont(struct GameState *g, const Ability *ab);
 
+/* Typed form of Rust's `entry.choice_card_no = Some(ChoiceRoute::Raw(s))`
+   for the position_change family (R6). Replaces the fixed 64-byte raw string
+   and prefix strncmp dispatch with explicit target / source fields. */
+typedef struct {
+    uint8_t active;
+    uint8_t target;    /* RB_TARGET_SELF / RB_TARGET_OPPONENT */
+    int16_t member_id; /* >= 0 when the source is a member id, else -1 */
+    char pos[24];      /* named source position tail when member_id < 0 */
+} RbRawChoiceRoute;
+
 typedef struct {
     /* int16_t: card ids are < RB_MAX_CARD_IDS (4096), costs/enums/indices are
        small. Same exactness argument as RbBag; measured queue occupancy is
@@ -1808,15 +1818,8 @@ typedef struct {
     int16_t optional_cost_result;
     int16_t cost_paid_index;
     int16_t choice_card_no;
-    /* Rust's `entry.choice_card_no` is `Option<ChoiceRoute>`, and ChoiceRoute has a
-       `Raw(String)` variant (types.rs:55-62) used for dynamic routes — e.g. a
-       position_change route that carries the opponent target. An int tag cannot
-       represent that string, so the raw text is kept here alongside the tag.
-       queue.rs:340-345 matches `is_route_opponent` on this prefix:
-           "position_change:opponent:"
-       `has_choice_route_raw` distinguishes "no Raw route" from "empty Raw route". */
-    char choice_route_raw[64];
-    int16_t has_choice_route_raw;
+    /* Typed `ChoiceRoute::Raw("position_change:...")` payload (R6). */
+    RbRawChoiceRoute raw_route;
     /* owned pending-action list (mirrors Rust entry.pending_actions):
        UNEXECUTED deep-cloned AbilityEffect values parked on a sequential pause,
        consumed ONLY by rb_queue_resume_pending_actions (choice/mod.rs:125). */

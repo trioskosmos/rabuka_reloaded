@@ -194,11 +194,9 @@ int rb_try_create_success_replacement_choice(GameState *g, int card_id, int play
      * `card_no` member, and adding one grows GameState past the 1 090 264 B pinned
      * by tests/test_harness_self.c A4. It is safe to leave out: Rust reads
      * `entry.card_no` only on the describe/trace path, and the C's describe layers
-     * take the card id and decode on demand. `choice_route_raw` is deliberately
-     * NOT borrowed for it -- that field carries Rust's `ChoiceRoute::Raw` and is
-     * matched on the "position_change:opponent:" prefix by queue.rs:340-345, so a
-     * card number written there would silently re-route an opponent movement
-     * choice. */
+     * take the card id and decode on demand. `raw_route` is deliberately NOT
+     * borrowed for it -- it carries Rust's `ChoiceRoute::Raw` target and decides
+     * opponent movement routing. */
     {
         RbQueueEntry *ce = rb_queue_current_entry_mut(g);
         if (ce) {
