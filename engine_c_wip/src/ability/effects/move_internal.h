@@ -115,4 +115,26 @@ void rb_move_drop_reveal_provenance(GameState *g, const int *taken, int n);
 int rb_move_under_member_pos(GameState *g, int pl);
 int rb_move_place_card_under_member(GameState *g, int pl, int cid, int pos_to_use);
 
+int rb_move_cmf_is_self_target(const AbilityEffect *e);
+int rb_move_split_csv(const char *s, char out[][64], int max);
+const char *rb_move_zone_label(const char *zone);
+
+/* Exported from move_prompt.c since the R3 split. */
+void rb_move_prompt_carry_resume_context(GameState *g, int actor,
+                                         const char *zone, AbilityEffect *e);
+void move_build_standard_zone_filter(GameState *g, const char *zone_name,
+                                     const AbilityEffect *e, RbCardFilter *f);
+int move_collect_stage_group_exclusions(GameState *g, int pl,
+                                        const char *zone_name,
+                                        const AbilityEffect *e,
+                                        char out[][64], int max);
+int move_apply_effect_groups(const int *cards, int *idxs, int n,
+                             const char *group_csv);
+int move_exclude_stage_groups(const int *cards, int *idxs, int n,
+                              char groups[][64], int nsg);
+void move_build_stage_filter(GameState *g, const AbilityEffect *e, RbCardFilter *f);
+void rb_move_prompt_card_selection(GameState *g, int actor, const char *zone,
+                                   int count, int can_skip, AbilityEffect *e);
+int rb_move_resolve_cost_limit_reference(const GameState *g, const AbilityEffect *e);
+
 #endif /* RB_MOVE_INTERNAL_H */
