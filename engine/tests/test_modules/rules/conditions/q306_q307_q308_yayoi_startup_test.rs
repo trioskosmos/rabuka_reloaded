@@ -72,7 +72,7 @@ fn fire_ab2(game: &mut TestGame, yayoi: i16) -> Result<(), String> {
             Some(Choice::SelectCard { zone, .. }) if zone.as_str() == "discard" => {
                 game.select_indices(&[0]);
             }
-            Some(Choice::SelectAutoAbility { .. }) => game.select_indices(&[]),
+            Some(Choice::SelectAutoAbility { .. }) => game.select_option(0),
             Some(Choice::SelectPosition { .. }) => game.select_option(0),
             Some(other) => panic!("unexpected prompt: {other:?}"),
         }

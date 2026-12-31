@@ -272,7 +272,8 @@ count, and the next person needs the attempts, not the guess.
 | `game.play_to_stage(card_id, MemberArea::Center)` | Play member from hand to stage (pays cost, fires debut) |
 | `game.activate_ability(stage_card_id)` | Activate first 起動 ability on a stage card |
 | `game.select_indices(&[0])` | Select cards by zone index (for SelectCard choices) |
-| `game.select_indices(&[])` | Skip an optional cost / auto-ability (empty = skip) |
+| `game.select_indices(&[])` | Decline a **skippable** prompt (optional cost / optional SelectCard) |
+| `game.select_option(0)` | Answer a mandatory option prompt (`SelectAutoAbility`, `SelectHeartColor`, `SelectHeartType`, `SelectLiveSuccess`) with its first option |
 | `game.select_option(1)` | Pick option 1 (for SelectTarget choices like pay/skip) |
 | `game.has_pending_choice()` | Check if ability queue is waiting for input |
 | `game.pass()` | Advance to next phase |
@@ -514,8 +515,8 @@ anything else **fail**:
 ```rust
 while game.has_pending_choice() {
     match game.pending_choice_type().as_deref() {
-        // which auto abilities to trigger — this card wants all of them
-        Some("SelectAutoAbility") => game.select_indices(&[0, 1]),
+        // which auto ability resolves first — take the first offered
+        Some("SelectAutoAbility") => game.select_option(0),
         // change_state (wait the opponent member), then the discard pick
         Some("SelectCard") => game.select_indices(&[0]),
         // any-order deck placement
@@ -665,7 +666,7 @@ each prompt by its own identity instead:
 ```rust
 while game.has_pending_choice() {
     match game.get_pending_choice() {
-        Choice::SelectAutoAbility { .. } => game.select_indices(&[0]),
+        Choice::SelectAutoAbility { .. } => game.select_option(0),
         Choice::SelectCard { zone, .. } if zone == "hand" => { …answer by identity… }
         other => panic!("unexpected prompt {other:?}"),
     }
@@ -1068,7 +1069,8 @@ fn test_live_start_ability() {
 
     while game.has_pending_choice() {
         match game.pending_choice_type().as_deref() {
-            Some("SelectAutoAbility") => game.select_indices(&[]), // trigger none
+            // mandatory: take the first offered auto ability
+            Some("SelectAutoAbility") => game.select_option(0),
             Some("SelectCard") => game.select_indices(&[0]),
             other => panic!("unexpected prompt {other:?}"),
         }
@@ -1360,7 +1362,7 @@ fn drain_choices(game: &mut TestGame, want_recover: bool) {
     while game.has_pending_choice() && guard < 40 {
         guard += 1;
         match game.get_pending_choice() {
-            Choice::SelectAutoAbility { .. } => game.select_indices(&[]), // trigger which autos
+            Choice::SelectAutoAbility { .. } => game.select_option(0), // which auto resolves first
             Choice::SelectTarget { target, options, .. }
                 if target == "conditional_optional" => {
                     // "may do X, if you do then Y" — accept/skip

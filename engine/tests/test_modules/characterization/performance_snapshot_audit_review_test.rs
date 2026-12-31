@@ -60,7 +60,7 @@ fn run_to_end_abilities(game: &mut TestGame, live_cards: &[i16]) -> usize {
         }
         match game.pending_choice_type().as_deref() {
             Some("SelectCard") => game.select_indices(&[]),
-            Some("SelectAutoAbility") => game.select_indices(&[]),
+            Some("SelectAutoAbility") => game.select_option(0),
             Some("SelectIndices") => game.select_indices(&[]),
             Some(other) => panic!(
                 "unexpected prompt during run_to_end_abilities (expected SelectCard/SelectAutoAbility or none), got {:?}",

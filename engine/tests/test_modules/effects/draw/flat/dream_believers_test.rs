@@ -107,7 +107,7 @@ fn dream_believers_q212_multiname_no_match() {
         Some("SelectAutoAbility"),
         "expected SelectAutoAbility pick first"
     );
-    game.select_indices(&[]);
+    game.select_option(0);
     assert!(
         game.has_pending_choice(),
         "pay-1-energy score gate expected after the auto-ability pick"

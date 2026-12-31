@@ -75,10 +75,13 @@ fn granted_text_count(game: &TestGame, card: i16) -> usize {
 /// answered with its first option instead.
 fn drain(game: &mut TestGame) {
     while game.has_pending_choice() {
-        if game.pending_choice_type().as_deref() == Some("SelectTarget") {
-            game.select_option(0);
-        } else {
-            game.select_indices(&[]);
+        match game.pending_choice_type().as_deref() {
+            Some("SelectTarget")
+            | Some("SelectAutoAbility")
+            | Some("SelectHeartColor")
+            | Some("SelectHeartType")
+            | Some("SelectLiveSuccess") => game.select_option(0),
+            _ => game.select_indices(&[]),
         }
     }
 }

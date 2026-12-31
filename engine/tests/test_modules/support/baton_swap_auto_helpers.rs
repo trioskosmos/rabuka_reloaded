@@ -18,7 +18,7 @@ pub fn resolve_auto_choices_accepting_optionals(game: &mut TestGame) {
     while game.has_pending_choice() && guard < 40 {
         guard += 1;
         match game.get_pending_choice() {
-            Choice::SelectAutoAbility { .. } => game.select_indices(&[]),
+            Choice::SelectAutoAbility { .. } => game.select_option(0),
             Choice::SelectCard { count, .. } => {
                 if *count > 0 && *count < 10 {
                     game.select_indices(&(0..*count).collect::<Vec<_>>());

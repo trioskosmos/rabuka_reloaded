@@ -68,11 +68,7 @@ fn tie_with_two_card_live_zones_allows_selection() {
         while game.has_pending_choice() {
             match game.pending_choice_type().as_deref() {
                 Some("SelectLiveSuccess") => game.select_indices(&[0]),
-                Some("SelectAutoAbility") => {
-                    let n = game.pending_choice_count();
-                    let idxs: Vec<usize> = (0..n.max(1)).collect();
-                    game.select_indices(&idxs);
-                }
+                Some("SelectAutoAbility") => game.select_option(0),
                 Some("SelectCard") => game.select_indices(&[]),
                 _ => panic!("unreachable: no other prompt kind is expected here"),
             }
@@ -141,11 +137,7 @@ fn tie_at_two_successes_blocks_third_placement() {
         game.pass();
         while game.has_pending_choice() {
             match game.pending_choice_type().as_deref() {
-                Some("SelectAutoAbility") => {
-                    let n = game.pending_choice_count();
-                    let idxs: Vec<usize> = (0..n.max(1)).collect();
-                    game.select_indices(&idxs);
-                }
+                Some("SelectAutoAbility") => game.select_option(0),
                 Some("SelectCard") => game.select_indices(&[]),
                 _ => panic!("unreachable: no other prompt kind is expected here"),
             }
@@ -212,10 +204,12 @@ fn solo_winner_third_success_ends_before_live_reentry() {
         guard += 1;
         game.pass();
         while game.has_pending_choice() {
-            if game.pending_choice_type().as_deref() == Some("SelectLiveSuccess") {
-                game.select_indices(&[0]);
-            } else {
-                game.select_indices(&[]);
+            match game.pending_choice_type().as_deref() {
+                Some("SelectLiveSuccess") => game.select_indices(&[0]),
+                // §4.6: mandatory prompt — take the first offered ability.
+                Some("SelectAutoAbility") => game.select_option(0),
+                Some("SelectCard") => game.select_indices(&[]),
+                _ => panic!("unreachable: no other prompt kind is expected here"),
             }
         }
     }

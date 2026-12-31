@@ -380,16 +380,6 @@ impl Choice {
         }
     }
 
-    /// Legacy fail-open skip verdict (§4.6), kept separate from the type-level
-    /// [`Self::allow_skip`] verdict so the compatibility boundary is explicit
-    /// and exhaustive rather than a `_ => true` fallback at the call site.
-    ///
-    /// The four mandatory variants have no `allow_skip` field; 121 legacy tests
-    /// and the C trace replayer send empty/default-0 answers to them as a
-    /// decline. Failing closed here requires a coordinated test + replayer
-    /// migration; until then this method is the ONE place that names the
-    /// compatibility exception, so adding a new `Choice` variant forces a
-    /// deliberate decision about its legacy behaviour.
     /// Canonical name of this choice variant for diagnostics and error text.
     /// Exhaustive so a new prompt kind must name itself here.
     pub fn kind_name(&self) -> &'static str {
@@ -401,18 +391,6 @@ impl Choice {
             Choice::SelectHeartType { .. } => "SelectHeartType",
             Choice::SelectAutoAbility { .. } => "SelectAutoAbility",
             Choice::SelectLiveSuccess { .. } => "SelectLiveSuccess",
-        }
-    }
-
-    pub fn legacy_fail_open_skip(&self) -> bool {
-        match self {
-            Choice::SelectCard { allow_skip, .. }
-            | Choice::SelectTarget { allow_skip, .. }
-            | Choice::SelectPosition { allow_skip, .. } => *allow_skip,
-            Choice::SelectHeartColor { .. }
-            | Choice::SelectHeartType { .. }
-            | Choice::SelectAutoAbility { .. }
-            | Choice::SelectLiveSuccess { .. } => true,
         }
     }
 }

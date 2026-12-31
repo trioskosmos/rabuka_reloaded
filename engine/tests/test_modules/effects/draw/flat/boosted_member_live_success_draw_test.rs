@@ -51,8 +51,10 @@ fn advance_to_live_card_set_p1(game: &mut TestGame) {
 }
 
 fn advance_to_live_start(game: &mut TestGame) {
-    game.pass();
-    game.pass();
+    // §4.6: `pass_or_answer` is the old fail-open `pass()` step: pass, or
+    // answer one pending prompt the way the empty answer used to resolve.
+    game.pass_or_answer();
+    game.pass_or_answer();
 }
 
 /// Walk the set live through performance to victory determination.
@@ -64,9 +66,9 @@ fn walk_to_victory(game: &mut TestGame, live: i16) -> usize {
     let hand_before = game.state.player1.hand.cards.len();
     // FirstAttacker -> SecondAttacker -> LiveVictoryDetermination
     // (LiveSuccess fires as victory resolves).
-    game.pass();
+    game.pass_or_answer();
     game.advance_to_phase(Phase::LiveVictoryDetermination);
-    game.pass();
+    game.pass_or_answer();
     game.drain_choices_strict(&[], &[]);
     hand_before
 }

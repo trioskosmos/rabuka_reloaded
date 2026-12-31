@@ -790,6 +790,29 @@ impl TestGame {
             .expect("pass failed");
     }
 
+    /// One step of the old fail-open `pass()` idiom: when a prompt is pending,
+    /// `pass()` used to resume the pending choice with an empty answer (decline
+    /// a skippable prompt, default to option 0 for a mandatory one) instead of
+    /// advancing the phase. §4.6 made mandatory prompts reject that empty
+    /// answer, so walk loops that implicitly answered prompts through `pass()`
+    /// call this instead: answer the pending prompt exactly the way the empty
+    /// answer used to resolve (one prompt per call, never advancing the phase),
+    /// otherwise pass.
+    pub fn pass_or_answer(&mut self) {
+        match self.state.get_pending_choice().cloned() {
+            Some(choice) if choice.allow_skip() => self.select_indices(&[]),
+            Some(
+                rabuka_engine::ability::types::Choice::SelectHeartColor { .. }
+                | rabuka_engine::ability::types::Choice::SelectHeartType { .. }
+                | rabuka_engine::ability::types::Choice::SelectAutoAbility { .. }
+                | rabuka_engine::ability::types::Choice::SelectLiveSuccess { .. },
+            ) => self.select_option(0),
+            // Non-skippable SelectCard/SelectTarget/SelectPosition already
+            // rejected the old empty answer; keep the loud failure.
+            _ => self.pass(),
+        }
+    }
+
     /// Step the turn until `target` is the current phase.
     ///
     /// Prefer this over `for _ in 0..3 { game.pass() }`. A blind count works
@@ -816,6 +839,15 @@ impl TestGame {
             if self.state.current_phase == target {
                 return;
             }
+            // §4.6: a prompt left pending by the caller's previous action (e.g.
+            // a yell auto-ability raised by the pass that entered the current
+            // phase) used to be answered by the empty `pass()` below. Answer it
+            // first — one prompt per iteration — then keep stepping.
+            if self.has_pending_choice() {
+                self.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
+                answer_choice(self, 0);
+                continue;
+            }
             self.pass();
             if self.state.current_phase == target {
                 // Arrived: hand any prompt raised by this step to the CALLER.
@@ -828,7 +860,7 @@ impl TestGame {
             }
             while self.has_pending_choice() {
         self.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
-                self.select_indices(&[0]);
+                answer_choice(self, 0);
             }
         }
         panic!(

@@ -350,11 +350,11 @@ fn landing_action_yeah_surplus_heart_applies_score_bonus() {
 fn landing_walk(game: &mut TestGame, live: i16) -> i16 {
     advance_to_live_set(game);
     game.set_live_card(live);
-    game.pass();
+    game.pass_or_answer();
     game.advance_to_phase(Phase::FirstAttackerPerformance);
-    game.pass();
+    game.pass_or_answer();
     game.advance_to_phase(Phase::LiveVictoryDetermination);
-    game.pass();
+    game.pass_or_answer();
     game.drain_choices_strict(&["SelectCard", "SelectAutoAbility"], &[0]);
     // The LiveSuccess score bonus is transient in mods (cleared at live
     // end) but durable in the performance snapshot: score - base_score.
@@ -466,7 +466,9 @@ fn setsuna_walk_to_lvd(
             p1.main_deck.cards.insert(i, *id);
         }
     }
-    game.pass();
+    // §4.6: `pass_or_answer` is the old fail-open `pass()` step: pass, or
+    // answer one pending prompt the way the empty answer used to resolve.
+    game.pass_or_answer();
     game.advance_to_phase(Phase::LiveVictoryDetermination);
     (setsuna, provider, hand_filler)
 }
@@ -482,7 +484,7 @@ fn answer_ls_discard(game: &mut TestGame, discard_id: Option<i16>) -> bool {
         assert!(guard <= 12, "LiveSuccess chain did not terminate");
         match game.get_pending_choice().clone() {
             rabuka_engine::ability::types::Choice::SelectAutoAbility { .. } => {
-                game.select_indices(&[0])
+                game.select_option(0)
             }
             rabuka_engine::ability::types::Choice::SelectCard { zone, .. }
                 if zone == "hand" =>

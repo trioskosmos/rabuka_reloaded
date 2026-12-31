@@ -28,16 +28,16 @@ fn run_live_flow_both(game: &mut TestGame, p1_live_card: i16, p2_live_card: i16)
     game.pass();
     while game.has_pending_choice() {
         match game.pending_choice_type().as_deref() {
-            Some("SelectAutoAbility") => { game.select_indices(&[]); }
+            Some("SelectAutoAbility") => { game.select_option(0); }
             _ => break,
         }
     }
     // Performance phases → LiveVictoryDetermination → LiveSuccess
-    for _ in 0..3 { game.pass(); }
+    for _ in 0..3 { game.pass_or_answer(); }
     while game.has_pending_choice() {
         match game.pending_choice_type().as_deref() {
             Some("SelectLiveSuccess") => { game.select_indices(&[0]); }
-            Some("SelectAutoAbility") => { game.select_indices(&[]); }
+            Some("SelectAutoAbility") => { game.select_option(0); }
             Some("SelectCard") => { game.select_indices(&[0]); }
             _ => break,
         }

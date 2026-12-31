@@ -48,6 +48,15 @@ fn baton_touch_over(game: &mut TestGame, arriver: i16) {
         });
         if required {
             game.select_indices(&[0]);
+        } else if matches!(
+            game.pending_choice_type().as_deref(),
+            Some("SelectAutoAbility")
+                | Some("SelectHeartColor")
+                | Some("SelectHeartType")
+                | Some("SelectLiveSuccess")
+        ) {
+            // §4.6: mandatory option prompt — take the first offered option.
+            game.select_option(0);
         } else {
             game.select_indices(&[]);
         }

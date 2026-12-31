@@ -19,7 +19,7 @@ fn drain_auto_prompts(game: &mut TestGame) {
         guard += 1;
         match game.get_pending_choice() {
             rabuka_engine::ability::types::Choice::SelectAutoAbility { .. } => {
-                game.select_indices(&[]);
+                game.select_option(0);
             }
             _ => break,
         }

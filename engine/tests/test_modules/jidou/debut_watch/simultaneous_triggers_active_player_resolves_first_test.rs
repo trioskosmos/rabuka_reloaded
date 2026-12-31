@@ -22,7 +22,7 @@ fn drain_all(game: &mut TestGame) {
         use rabuka_engine::ability::types::Choice;
         match game.state.get_pending_choice().unwrap().clone() {
             Choice::SelectAutoAbility { .. } => {
-                game.select_indices(&[]);
+                game.select_option(0);
             }
             Choice::SelectCard { count, .. } => {
                 if count > 0 && count < 10 {

@@ -15,8 +15,10 @@ fn advance_to_live_card_set_p1(game: &mut TestGame) {
 }
 
 fn advance_to_live_start(game: &mut TestGame) {
-    game.pass();
-    game.pass();
+    // §4.6: `pass_or_answer` is the old fail-open `pass()` step: pass, or
+    // answer one pending prompt the way the empty answer used to resolve.
+    game.pass_or_answer();
+    game.pass_or_answer();
 }
 
 // ====================================================================
@@ -57,7 +59,7 @@ fn issue12_proof_look_and_select_cost_20plus() {
     while game.has_pending_choice() {
         game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         match game.pending_choice_type().as_deref() {
-            Some("SelectAutoAbility") => game.select_indices(&[]),
+            Some("SelectAutoAbility") => game.select_option(0),
             Some("SelectCard") => game.select_indices(&[0]),
             _ => panic!("unreachable: no other prompt kind is expected here"),
         }
@@ -132,7 +134,7 @@ fn proof_cost_total_of_exactly_twenty_triggers_the_look() {
     let mut guard = 0;
     while game.pending_choice_type().as_deref() == Some("SelectAutoAbility") && guard < 16 {
         guard += 1;
-        game.select_indices(&[]);
+        game.select_option(0);
     }
     let prompt = game.pending_choice_type();
 
@@ -229,7 +231,7 @@ fn proof_threshold_table_across_seven_totals() {
         while game.pending_choice_type().as_deref() == Some("SelectAutoAbility") {
             guard += 1;
             assert!(guard <= 20, "auto-ability prompts never settled for {}", triple.join(" + "));
-            game.select_indices(&[]);
+            game.select_option(0);
         }
 
         // The prompt is the only sound observable — see the module header: `hand` and
@@ -310,7 +312,7 @@ fn proof_cost_total_of_nineteen_does_not_trigger_the_look() {
     let mut guard = 0;
     while game.pending_choice_type().as_deref() == Some("SelectAutoAbility") && guard < 16 {
         guard += 1;
-        game.select_indices(&[]);
+        game.select_option(0);
     }
     let prompt = game.pending_choice_type();
 
@@ -357,7 +359,7 @@ fn issue12_proof_look_and_select_cost_30plus() {
     while game.has_pending_choice() {
         game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         match game.pending_choice_type().as_deref() {
-            Some("SelectAutoAbility") => game.select_indices(&[]),
+            Some("SelectAutoAbility") => game.select_option(0),
             Some("SelectCard") => game.select_indices(&[0]),
             _ => panic!("unreachable: no other prompt kind is expected here"),
         }
@@ -401,7 +403,7 @@ fn proof_cost_below_20_no_effect() {
     while game.has_pending_choice() {
         game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         match game.pending_choice_type().as_deref() {
-            Some("SelectAutoAbility") => game.select_indices(&[]),
+            Some("SelectAutoAbility") => game.select_option(0),
             _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }

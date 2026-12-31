@@ -26,12 +26,14 @@ fn advance_to_live_card_set(game: &mut TestGame) {
     }
 }
 fn advance_to_live_start(game: &mut TestGame) {
-    game.pass();
-    game.pass();
+    // §4.6: `pass_or_answer` is the old fail-open `pass()` step: pass, or
+    // answer one pending prompt the way the empty answer used to resolve.
+    game.pass_or_answer();
+    game.pass_or_answer();
 }
 fn advance_to_live_victory(game: &mut TestGame) {
     for _ in 0..5 {
-        game.pass();
+        game.pass_or_answer();
     }
 }
 

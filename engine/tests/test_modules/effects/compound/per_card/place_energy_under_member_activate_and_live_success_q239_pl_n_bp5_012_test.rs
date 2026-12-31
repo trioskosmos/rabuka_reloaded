@@ -29,7 +29,7 @@ fn run_live_flow_both(game: &mut TestGame, p1_live_card: i16, p2_live_card: i16)
     while game.has_pending_choice() {
         match game.pending_choice_type().as_deref() {
             Some("SelectAutoAbility") => {
-                game.select_indices(&[]);
+                game.select_option(0);
             }
             _ => break,
         }
@@ -47,7 +47,7 @@ fn run_live_flow_both(game: &mut TestGame, p1_live_card: i16, p2_live_card: i16)
                 game.select_indices(&[0]);
             }
             Some("SelectAutoAbility") => {
-                game.select_indices(&[]);
+                game.select_option(0);
             }
             Some("SelectCard") => {
                 game.select_indices(&[0]);

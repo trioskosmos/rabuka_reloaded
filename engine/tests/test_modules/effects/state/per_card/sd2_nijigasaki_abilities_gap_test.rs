@@ -60,8 +60,8 @@ fn drain(g: &mut TestGame, pay: bool) {
         match g.pending_choice_type().as_deref() {
             Some("SelectTarget") => g.select_option(if pay { 1 } else { 0 }),
             Some("SelectCard") | Some("SelectPosition") => g.select_indices(&[0]),
-            Some("SelectAutoAbility") => g.select_indices(&[]),
-            Some("SelectHeartColor") | Some("SelectHeartType") => g.select_indices(&[0]),
+            Some("SelectAutoAbility") => g.select_option(0),
+            Some("SelectHeartColor") | Some("SelectHeartType") => g.select_option(0),
             _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }

@@ -45,7 +45,10 @@ fn decline_optionals(game: &mut TestGame) {
     while game.has_pending_choice() && guard < 20 {
         guard += 1;
         match game.pending_choice_type().unwrap_or_default().as_str() {
-            "SelectAutoAbility" | "SelectCard" => game.select_indices(&[]),
+            // §4.6: SelectAutoAbility is mandatory — take the first offered
+            // ability (the old default-0 empty answer did the same).
+            "SelectAutoAbility" => game.select_option(0),
+            "SelectCard" => game.select_indices(&[]),
             // 「…してもよい」 is asked as its own prompt; option 0 is the skip.
             "SelectTarget" => match game.get_pending_choice() {
                 Choice::SelectTarget { target, .. }

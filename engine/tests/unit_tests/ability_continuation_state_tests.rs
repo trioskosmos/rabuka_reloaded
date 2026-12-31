@@ -237,7 +237,7 @@ fn member_area_destination_roundtrips_wire_labels() {
 }
 
 #[test]
-fn mandatory_choices_separate_type_verdict_from_legacy_decline() {
+fn mandatory_choices_reject_empty_answers_and_skippable_choices_accept_them() {
     let mandatory: [Choice; 4] = [
         Choice::SelectHeartColor { count: 1, options: vec!["heart00".into()], description: String::new(), description_en: None, description_ja: None },
         Choice::SelectHeartType { count: 1, options: vec!["all".into()], description: String::new(), description_en: None, description_ja: None },
@@ -245,21 +245,18 @@ fn mandatory_choices_separate_type_verdict_from_legacy_decline() {
         Choice::SelectLiveSuccess { player_id: "p1".into(), count: 1, options: vec![], description: String::new(), description_en: None, description_ja: None },
     ];
     for choice in &mandatory {
-        assert!(!choice.allow_skip(), "mandatory variant must be type-level non-skippable");
-        assert!(choice.legacy_fail_open_skip(), "legacy decline adapter stays explicit");
+        assert!(!choice.allow_skip(), "mandatory variant must reject an empty answer");
     }
     let optional = Choice::SelectPosition {
         position: "left".into(), description: String::new(), description_en: None,
         description_ja: None, allow_skip: true,
     };
     assert!(optional.allow_skip());
-    assert!(optional.legacy_fail_open_skip());
     let required = Choice::SelectPosition {
         position: "left".into(), description: String::new(), description_en: None,
         description_ja: None, allow_skip: false,
     };
     assert!(!required.allow_skip());
-    assert!(!required.legacy_fail_open_skip());
 }
 
 #[test]

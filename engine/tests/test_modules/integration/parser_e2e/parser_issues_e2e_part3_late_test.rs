@@ -49,7 +49,7 @@ fn issue11_shizuku_score_floor_at_zero() {
     while game.has_pending_choice() {
         game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectHeartColor"]);
         if game.pending_choice_type().as_deref() == Some("SelectAutoAbility") {
-            game.select_indices(&[]);
+            game.select_option(0);
         } else {
             game.select_indices(&[0]);
         }
@@ -86,7 +86,7 @@ fn issue12_compass_activate_dollchestra_live_start() {
     while game.has_pending_choice() {
         game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectHeartColor"]);
         if game.pending_choice_type().as_deref() == Some("SelectAutoAbility") {
-            game.select_indices(&[]);
+            game.select_option(0);
         } else {
             game.select_indices(&[0]);
         }
@@ -351,7 +351,7 @@ fn issue13_mia_shared_colour_grants_one_blade() {
     while game.has_pending_choice() {
         game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectHeartColor"]);
         if game.pending_choice_type().as_deref() == Some("SelectAutoAbility") {
-            game.select_indices(&[]);
+            game.select_option(0);
         } else {
             game.select_indices(&[0]);
         }
@@ -377,7 +377,9 @@ fn saikou_drain(game: &mut TestGame) {
     while game.has_pending_choice() && safety < 20 {
         game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectHeartColor"]);
         safety += 1;
-        game.select_indices(&[]);
+        // Decline skippable prompts, answer mandatory ones with their first
+        // option (§4.6).
+        let _ = game.drain_choices();
     }
 }
 

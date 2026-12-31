@@ -50,7 +50,7 @@ fn pay_rina_optional_cost(game: &mut TestGame) {
             game.pending_choice_summary()
         );
         match choice {
-            Choice::SelectAutoAbility { .. } => game.select_indices(&[]),
+            Choice::SelectAutoAbility { .. } => game.select_option(0),
             Choice::SelectTarget { ref target, .. }
                 if target == "pay_optional_cost:skip_optional_cost" =>
             {
@@ -276,7 +276,7 @@ fn issue3_karin_live_start_draw_card() {
     let mut safety = 0;
     while game.has_pending_choice() && safety < 20 {
         if game.pending_choice_type().as_deref() == Some("SelectAutoAbility") {
-            game.select_indices(&[]);
+            game.select_option(0);
         } else {
             game.select_indices(&[0]);
         }
@@ -326,7 +326,7 @@ fn issue4_you_exclude_aqours_live_start() {
     let mut safety = 0;
     while game.has_pending_choice() && safety < 20 {
         match game.pending_choice_type().as_deref() {
-            Some("SelectAutoAbility") => game.select_indices(&[]),
+            Some("SelectAutoAbility") => game.select_option(0),
             Some("SelectHeartColor") | Some("SelectHeartType") => game.select_indices(&[0]),
             Some("SelectCard") => game.select_indices(&[0]),
             _ => panic!("unreachable: no other prompt kind is expected here"),

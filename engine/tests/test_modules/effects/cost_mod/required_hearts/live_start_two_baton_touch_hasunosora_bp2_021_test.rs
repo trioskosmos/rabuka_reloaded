@@ -56,15 +56,17 @@ fn live_start_after_touches(touches: &[(i16, MemberArea)]) -> (TestGame, i16) {
         if game.state.current_phase.to_string().contains("LiveCardSet") {
             break;
         }
-        game.pass();
+        // §4.6: answer any pending prompt (baton arrival debut abilities) instead
+        // of the old fail-open empty `pass()`.
+        game.pass_or_answer();
     }
     assert!(
         game.state.current_phase.to_string().contains("LiveCardSet"),
         "fixture must reach LiveCardSet before setting the live"
     );
     game.set_live_card(live);
-    game.pass();
-    game.pass();
+    game.pass_or_answer();
+    game.pass_or_answer();
     game.drain_auto_ability_choices();
     (game, live)
 }

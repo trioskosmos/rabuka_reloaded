@@ -50,7 +50,7 @@ fn run_ab2(game: &mut TestGame, watanabe: i16) -> bool {
             }
             // The fired 登場 abilities are queued as auto abilities — accept.
             rabuka_engine::ability::types::Choice::SelectAutoAbility { .. } => {
-                game.select_indices(&[]);
+                game.select_option(0);
             }
             // 渡辺's 登場: place 1 discard member under a stage member.
             rabuka_engine::ability::types::Choice::SelectCard { zone, .. } if zone == "discard" => {

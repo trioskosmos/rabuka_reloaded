@@ -45,7 +45,7 @@ fn resolve_all_choices(game: &mut TestGame) {
         let choice = game.get_pending_choice();
         match choice {
             rabuka_engine::ability::types::Choice::SelectAutoAbility { .. } => {
-                game.select_indices(&[]);
+                game.select_option(0);
             }
             rabuka_engine::ability::types::Choice::SelectCard { .. } => {
                 game.select_indices(&[0]);

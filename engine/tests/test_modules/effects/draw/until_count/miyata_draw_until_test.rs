@@ -32,7 +32,11 @@ fn drain(game: &mut TestGame) {
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
         game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
-        game.select_indices(&[]);
+        match game.pending_choice_type().as_deref() {
+            // §4.6: mandatory prompt — pick the first offered ability.
+            Some("SelectAutoAbility") => game.select_option(0),
+            _ => game.select_indices(&[]),
+        }
         guard += 1;
     }
 }

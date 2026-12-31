@@ -85,11 +85,9 @@ fn mifune_q231_excess_heart_2_score_cancels_to_0() {
     advance_to_live_set(&mut game);
     game.set_live_card(mifune);
     // Pass through to LiveVictoryDetermination where LiveSuccess triggers fire
-    game.pass();
-    game.pass();
-    game.pass();
-    game.pass();
-    game.pass();
+    for _ in 0..5 {
+        game.pass_or_answer();
+    }
 
     let drained = game.drain_choices();
     assert!(

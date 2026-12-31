@@ -534,7 +534,8 @@ fn test_three_live_starts_each_order_possible() {
         "After LS_b: expected SelectHeartColor; SelectAutoAbility would mean \
          each_time leaked into choice pool!"
     );
-    game.select_indices(&[]);
+    // §4.6: SelectHeartColor is mandatory — take the first offered option.
+    game.select_option(0);
 
     // ── Choice 2: 2 LS options remaining (no each_time) ──
     assert!(
@@ -566,7 +567,7 @@ fn test_three_live_starts_each_order_possible() {
                 "After LS_a: expected SelectHeartColor; SelectAutoAbility would \
                  mean each_time leaked into choice pool!"
             );
-            game.select_indices(&[]);
+            game.select_option(0);
         }
         other => {
             panic!("Choice 2 expected SelectAutoAbility, got {:?}", other);

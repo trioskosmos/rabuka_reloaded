@@ -881,28 +881,11 @@ impl super::TurnEngine {
         {
             let empty_answer =
                 card_id.is_none() && card_indices.as_deref().is_none_or(|v| v.is_empty());
-            // Legacy fail-open: the four mandatory variants carry no
-            // `allow_skip` field, so empty answers are treated as skippable to
-            // preserve the default-0 decline idiom (121 tests depend on it).
-            // `choice.allow_skip()` is the exhaustive type-level verdict;
-            // `legacy_fail_open_skip()` is the single exhaustive home for the
-            // compatibility exception (§4.6).
-            let skippable = choice.legacy_fail_open_skip();
-            // D41 visibility-only: SelectHeartColor/Type,
-            // SelectAutoAbility and SelectLiveSuccess carry no
-            // allow_skip field (always mandatory), yet empty answers
-            // reach them as the decline idiom (test drain helpers and
-            // legacy callers). Failing closed here was attempted in
-            // D41 and broke 121 tests — the empty-answer/default-0
-            // handling is load-bearing legacy. Warn so the path stays
-            // visible instead of silent.
-            // `skippable` above stays fail-open for legacy callers; the type's
-            // own exhaustive verdict names the mandatory prompts explicitly.
-            if empty_answer && !choice.allow_skip() {
-                log::warn!(
-                    "[CHOICE] empty answer to mandatory prompt — legacy decline/default handling applies"
-                );
-            }
+            // §4.6: `Choice::allow_skip()` is the single exhaustive verdict on
+            // whether an empty answer is a legal decline. The four mandatory
+            // variants carry no `allow_skip` field and reject empty answers
+            // outright; only the skippable prompt variants accept a skip.
+            let skippable = choice.allow_skip();
             if empty_answer && !skippable {
                 let kind = choice.kind_name();
                 if matches!(choice, crate::ability::types::Choice::SelectCard { .. }) {

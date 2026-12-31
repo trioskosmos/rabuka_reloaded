@@ -12,7 +12,14 @@ pub fn answer_choice(game: &mut TestGame, idx: usize) {
             game.select_generated(idx);
         }
         Choice::SelectPosition { .. } => game.select_generated(idx),
-        Choice::SelectHeartColor { .. } => game.select_option(idx as i16),
+        // §4.6: mandatory option-prompt variants are answered through the
+        // scalar option channel (`select_option`). `select_indices(&[idx])`
+        // only worked by accident for `SelectAutoAbility` (it reads card_id,
+        // not indices) and always resolved to option 0 regardless of idx.
+        Choice::SelectHeartColor { .. }
+        | Choice::SelectHeartType { .. }
+        | Choice::SelectAutoAbility { .. }
+        | Choice::SelectLiveSuccess { .. } => game.select_option(idx as i16),
         _ => game.select_indices(&[idx]),
     }
 }
@@ -463,7 +470,9 @@ impl TestGame {
         while let Some(choice) = self.state.get_pending_choice() {
             match choice {
                 Choice::SelectAutoAbility { .. } => {
-                    self.select_indices(&[]);
+                    // §4.6: a mandatory prompt must be answered with a real
+                    // option; option 0 is the first standby ability offered.
+                    self.select_option(0);
                 }
                 _ => break,
             }
@@ -494,8 +503,14 @@ impl TestGame {
                 self.dbg_choice_string()
             );
             match choice {
-                Choice::SelectCard { .. } | Choice::SelectAutoAbility { .. } => {
+                Choice::SelectCard { .. } => {
                     self.select_indices(answer);
+                }
+                // §4.6: SelectAutoAbility is mandatory and answered with an
+                // option index through `select_option`; an empty index list
+                // is not a legal decline.
+                Choice::SelectAutoAbility { .. } => {
+                    self.select_option(answer.first().copied().unwrap_or(0) as i16);
                 }
                 _ => panic!(
                     "drain_choices_strict: no auto-answer for {}; answer this prompt explicitly in the test",

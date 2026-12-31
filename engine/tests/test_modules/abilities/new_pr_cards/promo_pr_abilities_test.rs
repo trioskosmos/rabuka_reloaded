@@ -43,7 +43,7 @@ fn drain_paying(game: &mut TestGame) {
                     game.select_indices(&[]);
                 }
             }
-            Choice::SelectAutoAbility { .. } => game.select_indices(&[]),
+            Choice::SelectAutoAbility { .. } => game.select_option(0),
             other => panic!("unexpected prompt in promo ability: {other:?}"),
         }
     }

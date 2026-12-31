@@ -27,7 +27,8 @@ fn fill_both_decks(game: &mut TestGame, filler: i16) {
 fn drain_auto_choices(game: &mut TestGame) {
     while game.state.has_pending_choice() {
         game.assert_choice_kind(&["SelectAutoAbility"]);
-        game.select_indices(&[]);
+        // §4.6: mandatory prompt — pick the first offered ability.
+        game.select_option(0);
     }
 }
 
@@ -49,8 +50,8 @@ fn nonfiction_cost_p1_high_vs_p2_low_scores() {
 
     advance_to_live_card_set_p1(&mut game);
     game.set_live_card(nonfiction);
-    game.pass();
-    game.pass();
+    game.pass_or_answer();
+    game.pass_or_answer();
     drain_auto_choices(&mut game);
 
     let score_mod = game.state.mods.get_score_modifier(nonfiction);
@@ -79,8 +80,8 @@ fn nonfiction_cost_p1_high_vs_p2_empty_scores() {
 
     advance_to_live_card_set_p1(&mut game);
     game.set_live_card(nonfiction);
-    game.pass();
-    game.pass();
+    game.pass_or_answer();
+    game.pass_or_answer();
     drain_auto_choices(&mut game);
 
     let score_mod = game.state.mods.get_score_modifier(nonfiction);
@@ -109,8 +110,8 @@ fn nonfiction_cost_p1_low_vs_p2_high_no_score() {
 
     advance_to_live_card_set_p1(&mut game);
     game.set_live_card(nonfiction);
-    game.pass();
-    game.pass();
+    game.pass_or_answer();
+    game.pass_or_answer();
     drain_auto_choices(&mut game);
 
     let score_mod = game.state.mods.get_score_modifier(nonfiction);
@@ -137,8 +138,8 @@ fn nonfiction_cost_p1_non_liella_center_no_score() {
 
     advance_to_live_card_set_p1(&mut game);
     game.set_live_card(nonfiction);
-    game.pass();
-    game.pass();
+    game.pass_or_answer();
+    game.pass_or_answer();
     drain_auto_choices(&mut game);
 
     let score_mod = game.state.mods.get_score_modifier(nonfiction);
@@ -167,8 +168,8 @@ fn nonfiction_cost_equal_costs_no_score() {
 
     advance_to_live_card_set_p1(&mut game);
     game.set_live_card(nonfiction);
-    game.pass();
-    game.pass();
+    game.pass_or_answer();
+    game.pass_or_answer();
     drain_auto_choices(&mut game);
 
     let score_mod = game.state.mods.get_score_modifier(nonfiction);
@@ -208,8 +209,8 @@ fn nonfiction_cost_p2_high_vs_p1_low_scores() {
     game.pass(); // → LiveCardSetSecondAttacker
                  // P2 sets the nonfiction live card
     game.set_live_card(nonfiction);
-    game.pass(); // → FirstAttackerPerformance (triggers P1's LiveStart)
-    game.pass(); // → SecondAttackerPerformance (triggers P2's LiveStart)
+    game.pass_or_answer(); // → FirstAttackerPerformance (triggers P1's LiveStart)
+    game.pass_or_answer(); // → SecondAttackerPerformance (triggers P2's LiveStart)
     drain_auto_choices(&mut game);
 
     let score_mod = game.state.mods.get_score_modifier(nonfiction);
@@ -242,8 +243,8 @@ fn nonfiction_cost_p2_high_vs_p1_empty_scores() {
     game.set_live_card(p1_live_card);
     game.pass();
     game.set_live_card(nonfiction);
-    game.pass();
-    game.pass();
+    game.pass_or_answer();
+    game.pass_or_answer();
     drain_auto_choices(&mut game);
 
     let score_mod = game.state.mods.get_score_modifier(nonfiction);
@@ -276,8 +277,8 @@ fn nonfiction_cost_p2_low_vs_p1_high_no_score() {
     game.set_live_card(p1_live_card);
     game.pass();
     game.set_live_card(nonfiction);
-    game.pass();
-    game.pass();
+    game.pass_or_answer();
+    game.pass_or_answer();
     drain_auto_choices(&mut game);
 
     let score_mod = game.state.mods.get_score_modifier(nonfiction);
@@ -310,8 +311,8 @@ fn nonfiction_cost_p2_equal_costs_no_score() {
     game.set_live_card(p1_live_card);
     game.pass();
     game.set_live_card(nonfiction);
-    game.pass();
-    game.pass();
+    game.pass_or_answer();
+    game.pass_or_answer();
     drain_auto_choices(&mut game);
 
     let score_mod = game.state.mods.get_score_modifier(nonfiction);
@@ -341,8 +342,8 @@ fn nonfiction_cost_p1_lower_than_p2_liella_no_score() {
 
     advance_to_live_card_set_p1(&mut game);
     game.set_live_card(nonfiction);
-    game.pass();
-    game.pass();
+    game.pass_or_answer();
+    game.pass_or_answer();
     drain_auto_choices(&mut game);
 
     let score_mod = game.state.mods.get_score_modifier(nonfiction);

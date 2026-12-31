@@ -19,7 +19,7 @@ fn drain_combo(game: &mut TestGame) -> Vec<String> {
         match choice {
             Choice::SelectTarget { .. } => game.select_option(0),
             Choice::SelectCard { .. } => game.select_indices(&[0]),
-            Choice::SelectAutoAbility { .. } => game.select_indices(&[]),
+            Choice::SelectAutoAbility { .. } => game.select_option(0),
             other => panic!("unexpected prompt in combo chain: {other:?}"),
         }
         game.state.process_pending_auto_abilities("p1");

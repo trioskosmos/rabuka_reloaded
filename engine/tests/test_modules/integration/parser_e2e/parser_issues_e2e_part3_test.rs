@@ -48,7 +48,7 @@ fn issue4_izumi_self_gains_heart_with_other_member_on_stage() {
     while game.has_pending_choice() {
         game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectHeartColor"]);
         match game.pending_choice_type().as_deref() {
-            Some("SelectAutoAbility") => game.select_indices(&[]),
+            Some("SelectAutoAbility") => game.select_option(0),
             Some("SelectHeartColor") | Some("SelectHeartType") => game.select_indices(&[0]),
             Some("SelectCard") => game.select_indices(&[0]),
             _ => panic!("unreachable: no other prompt kind is expected here"),
@@ -83,7 +83,7 @@ fn issue4_izumi_no_other_member_no_heart() {
     while game.has_pending_choice() {
         game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectHeartColor"]);
         match game.pending_choice_type().as_deref() {
-            Some("SelectAutoAbility") => game.select_indices(&[]),
+            Some("SelectAutoAbility") => game.select_option(0),
             Some("SelectHeartColor") | Some("SelectHeartType") => game.select_indices(&[0]),
             Some("SelectCard") => game.select_indices(&[0]),
             _ => panic!("unreachable: no other prompt kind is expected here"),
@@ -123,7 +123,7 @@ fn issue6_you_timed_heart_zero_for_setup_members() {
     while game.has_pending_choice() {
         game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectHeartColor"]);
         match game.pending_choice_type().as_deref() {
-            Some("SelectAutoAbility") => game.select_indices(&[]),
+            Some("SelectAutoAbility") => game.select_option(0),
             Some("SelectHeartColor") | Some("SelectHeartType") => game.select_indices(&[0]),
             Some("SelectCard") => game.select_indices(&[0]),
             _ => panic!("unreachable: no other prompt kind is expected here"),
@@ -167,7 +167,7 @@ fn issue7_mifune_live_start_select_and_check() {
     while game.has_pending_choice() {
         game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectHeartColor"]);
         if game.pending_choice_type().as_deref() == Some("SelectAutoAbility") {
-            game.select_indices(&[]);
+            game.select_option(0);
         } else {
             game.select_indices(&[0]);
         }
@@ -209,7 +209,7 @@ fn issue9_karin_select_from_discard_place_on_deck() {
     while game.has_pending_choice() {
         game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectHeartColor"]);
         if game.pending_choice_type().as_deref() == Some("SelectAutoAbility") {
-            game.select_indices(&[]);
+            game.select_option(0);
         } else {
             game.select_indices(&[0]);
         }
@@ -233,7 +233,7 @@ fn drain_choices(game: &mut TestGame) {
         game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectHeartColor"]);
         safety += 1;
         if game.pending_choice_type().as_deref() == Some("SelectAutoAbility") {
-            game.select_indices(&[]);
+            game.select_option(0);
         } else {
             game.select_indices(&[]); // skip all other choices
         }
@@ -290,7 +290,7 @@ fn drain_with_select_first(game: &mut TestGame) {
         game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectHeartColor"]);
         safety += 1;
         if game.pending_choice_type().as_deref() == Some("SelectAutoAbility") {
-            game.select_indices(&[]);
+            game.select_option(0);
         } else {
             game.select_indices(&[0]);
         }
@@ -423,7 +423,7 @@ fn karin_edge_2_waited_2_niji_select_both() {
         game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectHeartColor"]);
         safety += 1;
         if game.pending_choice_type().as_deref() == Some("SelectAutoAbility") {
-            game.select_indices(&[]);
+            game.select_option(0);
         } else {
             game.select_indices(&[0, 1]);
         }
