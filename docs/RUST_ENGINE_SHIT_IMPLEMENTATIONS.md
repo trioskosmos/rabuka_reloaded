@@ -66,7 +66,8 @@ reflect concurrent C port work, not Rust regressions).
 | §5.2 per-unit: one `resolve_per_unit` with explicit `CountSource` precedence + `terminal`, thin legacy pins | PARTIAL | `9ca5e117`-era E10 unification |
 | §6.4 `GainResource` early-return cases extracted into named handlers and moved into `effects/resource/special_cases.rs`; `ResourceKind` typed | PARTIAL | `ae76c01f` |
 | §2.2 explicit route classifiers (`ComparisonRoute`/`LocationRoute`/…) isolated in `condition/routes.rs` | PARTIAL — named and total, still derived from field shape until the parser emits distinct types | `9ca5e117`, `63459a9d` |
-| §1.1, §4.1, §4.6, §5.3 uniform `Modifier` enum, §6.4 parser shapes | REMAINING | Parser/AST (§1) or deep rules unification; see notes below |
+| §4.1 scoped continuation typing: `FormationEntry.dest: Option<MemberArea>`, `KeepShuffleState` + `KeepShufflePhase`, `BothActivationBudget`, `clone_from_reset` field-coverage guard | PARTIAL — flat rule-specific fields collapsed into typed sub-states; full coroutine state machine still open | `eab3b3fe`, `44b3410e`, `c509533b` |
+| §1.1, §4.1 coroutine collapse, §4.6, §5.3 uniform `Modifier` enum, §6.4 parser shapes | REMAINING | Parser/AST (§1) or deep rules unification; see notes below |
 
 **Why the remaining items were not touched in this pass:**
 
@@ -79,11 +80,14 @@ reflect concurrent C port work, not Rust regressions).
 - §2.2 / §6.4 parser shapes require changing the wire schema and the C trace
   replayer; §5.3's uniform `Modifier` enum (`Add`/`Set`/`Override`) beyond the
   constant blade `set` channel and §4.1's coroutine continuation are cross-cutting
-  programmes touching snapshots, display and LLcg bridge. §5.2 and §6.7 already
-  have single canonical resolvers; §6.7's file decomposition is complete
-  (every condition module now under 1100 lines, largest 889) and §2.2's route
-  classifiers live in one isolated `condition/routes.rs` module. Remaining work
-  is removing intentional legacy pins, not duplicate implementations.
+  programmes touching snapshots, display and LLcg bridge. §4.1's scoped typing
+  is in place (typed formation destinations, `KeepShuffleState` /
+  `BothActivationBudget`, and an exhaustive `clone_from_reset` coverage guard),
+  while the full coroutine collapse still requires the typed schema. §5.2 and
+  §6.7 already have single canonical resolvers; §6.7's file decomposition is
+  complete (every condition module now under 1100 lines, largest 889) and §2.2's
+  route classifiers live in one isolated `condition/routes.rs` module. Remaining
+  work is removing intentional legacy pins, not duplicate implementations.
 - §4.6 (mandatory prompts rejecting empty answers) breaks 121 tests across 338
   files relying on the default-0 decline idiom and needs a coordinated
   test-suite + C trace replayer migration.
