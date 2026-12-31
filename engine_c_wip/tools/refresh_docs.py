@@ -151,7 +151,9 @@ def build_state(report_dir: Path, args: argparse.Namespace) -> dict:
     gates = load_gates(args)
     # --skip-cargo subset/full reports carry rust_summary 0/0; fall back to the
     # report's cargo_*.log or the last recorded Rust gate rather than writing 0/0.
-    rust = load_rust_total(args.rust_log) or (s["rust_summary"]["passed"], s["rust_summary"]["failed"])
+    rust = load_rust_total(Path(args.rust_log) if args.rust_log else None) or (
+        s["rust_summary"]["passed"], s["rust_summary"]["failed"]
+    )
     if not any(rust):
         cargo_logs = sorted((report_dir / "cargo_0.log", *sorted(report_dir.glob("cargo_*.log"))),
                             key=lambda p: (p.is_file(), p.stat().st_mtime if p.is_file() else 0), reverse=True)

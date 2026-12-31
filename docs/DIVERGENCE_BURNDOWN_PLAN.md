@@ -8,11 +8,11 @@
 > after each structural slice, not the driver of it.
 
 <!-- AUTO-GENERATED BEGIN: atlas-baseline -->
-Current measured snapshot (`report_debutq_fixed` on corpus `traces_20261231_033530_15596`):
+Current measured snapshot (`report_inflight_regen` on corpus `traces_inflight_regen`):
 
 | Status | Traces |
 |---|---:|
-| PASS | 5,666 |
+| PASS | 5,673 |
 | DIVERGED | 75 |
 | PARTIAL | 0 |
 | SETUP_ONLY | 0 |

@@ -6,7 +6,7 @@ reference inventory, not a second work order: the master plan owns sequencing
 and acceptance.
 
 <!-- AUTO-GENERATED BEGIN: complexity-baseline -->
-Current measured baseline (`report_debutq_fixed` on corpus `traces_20261231_033530_15596`): full trace parity **5,666 PASS / 75 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes; C host gate **60/0**; `make regen-check` PASSED (`sizeof(GameState) = 33,008 B`, ceiling 2,097,152); `match_soak` 32/32 PASS and `multi_match_soak` 20/20 PASS; Rust oracle gate **6,531/0**.
+Current measured baseline (`report_inflight_regen` on corpus `traces_inflight_regen`): full trace parity **5,673 PASS / 75 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes; C host gate **60/0**; `make regen-check` PASSED (`sizeof(GameState) = 33,008 B`, ceiling 2,097,152); `match_soak` 32/32 PASS and `multi_match_soak` 20/20 PASS; Rust oracle gate **6,529/0**.
 <!-- AUTO-GENERATED END: complexity-baseline -->
 
 | Priority | Area | Status |
