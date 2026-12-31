@@ -1830,6 +1830,13 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
     /* Rule 9.6.3.1.4: for a card in a non-public zone, the information needed
        to select it is not guaranteed -- a blind pick is the prompt shape for
        exactly that. */
+    if (!reveal_multi &&
+        (rb_core_zone_is(source, RB_CORE_ZONE_DECK) ||
+         rb_core_zone_is(source, RB_CORE_ZONE_DECK_TOP) ||
+         rb_core_zone_is(source, RB_CORE_ZONE_DECK_BOTTOM))) {
+        rb_revealed_prune_stale_ability(
+            g, rb_gsc_current_ability_source_card_id(g));
+    }
     if (!multi_deck_revealed)
         look_record_revealed(g, who, card_ids, n_cards);
     /* Only the multiple_targets reveal-until (look.rs execute_reveal_until_*)

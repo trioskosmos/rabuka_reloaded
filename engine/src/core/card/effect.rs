@@ -665,30 +665,6 @@ impl AbilityEffect {
             .any(|s| s.has_optional_payment())
     }
 
-    /// Effective ACTIVE-energy cost of this cost block given
-    /// `groups_on_stage` distinct group names among the activator's stage
-    /// members. Single source of truth for affordability AND display:
-    /// each pay_energy step subtracts its own `cost_reduction_per_group`
-    /// × groups, clamped at zero per step (海未 bp5-004 Q228: 4E − groups×1,
-    /// can reach 0).
-    pub fn effective_energy_cost_total(&self, groups_on_stage: u8) -> u8 {
-        if self.action == crate::ability::enums::ActionType::PayEnergy {
-            let printed = self.energy_count_any().or(self.count).unwrap_or(0);
-            let reduction = self
-                .cost_reduction_per_group
-                .unwrap_or(0)
-                .saturating_mul(groups_on_stage);
-            return printed.saturating_sub(reduction);
-        }
-        self.compound_branch()
-            .and_then(|c| c.actions.as_deref())
-            .unwrap_or(&[])
-            .iter()
-            .fold(0u8, |acc, s| {
-                acc.saturating_add(s.effective_energy_cost_total(groups_on_stage))
-            })
-    }
-
     /// Borrow the compound branch, if any.
     ///
     /// `compound` is now `Option<Box<CompoundBranch>>` (the unconditional `Box`

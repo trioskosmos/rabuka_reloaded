@@ -35,6 +35,7 @@ macro_rules! assert_ability {
 
 pub use choices::answer_choice;
 pub use diagnostics::ability_verdicts;
+pub(crate) use trace::canonical_lines;
 pub(crate) use assert_ability;
 
 use rabuka_engine::card::CardDatabase;
@@ -277,6 +278,10 @@ pub fn fire_live_start(game: &mut TestGame, cid: i16) {
 }
 
 pub fn scan_autos_both(game: &mut TestGame) {
+    if game.trace.live() {
+        trace::emit_action(game, "A scan_autos_both".to_string());
+    }
+    game.trace.set_quiet(true);
     for pid in [
         game.state.player1.id.clone(),
         game.state.player2.id.clone(),
@@ -301,6 +306,10 @@ pub fn scan_autos_both(game: &mut TestGame) {
         None => {}
     }
     game.drain_auto_ability_choices();
+    game.trace.set_quiet(false);
+    if game.trace.live() {
+        trace::dump_state(game, &game.trace);
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

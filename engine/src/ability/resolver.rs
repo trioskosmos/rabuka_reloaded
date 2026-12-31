@@ -1127,10 +1127,15 @@ impl AbilityResolver {
         let Some(ref cost) = ability.cost else {
             return Ok(());
         };
-        // Only materialise a modified cost when one actually applies; otherwise
-        // pay the borrowed original. See `adjusted_cost_after_modify`.
-        let adjusted_cost = self.adjusted_cost_after_modify(gs, cost, ability);
-        let cost = adjusted_cost.as_ref().unwrap_or(cost);
+        let cost_ref: &AbilityEffect = cost;
+        // ONE effective-cost evaluator for every route (offer generation,
+        // affordability, payment): the parser-promoted per-group discount on
+        // `pay_energy` and any declarative per-unit `modify_cost` leaf are
+        // materialised here, so what is charged is exactly what was offered.
+        // `Cow::Borrowed` in the common case — no clone.
+        let facts = self.activation_cost_facts_for_payment(gs);
+        let effective = crate::ability::util::effective_activation_cost(ability, facts);
+        let cost = effective.as_deref().unwrap_or(cost_ref);
         if let Err(e) = self.pay_cost(gs, cost) {
             dbg.p("RESULT", format_args!("COST FAILED: {}", e));
             let items = drain_verdicts();
@@ -1529,168 +1534,27 @@ impl AbilityResolver {
         Ok(())
     }
 
-    /// Walk the ability's effect tree to find modify_cost sub-actions and adjust the cost.
-    /// Handles patterns like "コストはグループ名1種類につきE減る" (cost reduced per group name).
+    /// Board facts for pricing the activation cost currently being paid.
     ///
-    /// Returns `Some(adjusted)` ONLY when a per-unit `modify_cost` actually
-    /// applies; `None` means "use the original cost as-is". A `cost.clone()` is
-    /// ~4 allocations plus ~1.7 KB of memcpy (an `AbilityEffect` deep clone —
-    /// see the size breakdown in `docs/PERF_ENGINE_OPTIMIZATION_CATALOG.md` §5.1),
-    /// and the overwhelming majority of abilities carry no `modify_cost`, so the
-    /// clone used to be paid unconditionally on every costed resolution.
-    fn adjusted_cost_after_modify(
+    /// The distinct stage groups resolve through the queue master (`"self"`),
+    /// matching how the offer path resolves the payer. The success-live count
+    /// comes from the queue entry's player ONLY; when there is no entry or
+    /// the id is unresolvable the count is `None`, so the per-unit success
+    /// discount fails closed instead of pricing the wrong player's zone
+    /// (the evaluator logs the guard when such a discount is actually
+    /// present).
+    fn activation_cost_facts_for_payment(
         &self,
-        gs: &mut GameState,
-        cost: &AbilityEffect,
-        ability: &Ability,
-    ) -> Option<AbilityEffect> {
-        // 「この能力を起動するためのコストは自分のステージにいるメンバーの中の
-        // グループ名1種類につき、{{E}}減る」 (海未 bp5-004, Q228) is a declaration
-        // about the activation cost, not a runtime step, so the parser hoists it
-        // onto the pay_energy step as `cost_reduction_per_group` and drops the
-        // duplicate `modify_cost` step (which would otherwise apply the same
-        // reduction a second time after resolution).
-        //
-        // Affordability and the offer's `final_cost` already read it from the
-        // cost, via `GameState::effective_activation_cost`. Charging used to
-        // look only for the effect step, so with that step gone the printed
-        // total was charged: 2 groups offered a 2E activation and then took 4E
-        // (5 energy left, not 3). This is the third route the
-        // `effective_activation_cost` doc comment requires to agree.
-        if let Some(adjusted) = self.apply_cost_reduction_per_group(gs, cost) {
-            return Some(adjusted);
-        }
-        let effect = ability.effect.as_ref()?;
-        let mod_cost = util::find_modify_cost(effect, None, None)?;
-        if mod_cost.operation_typed() != Some(crate::card::Operation::Subtract)
-            || !mod_cost.per_unit_any().unwrap_or(false)
-        {
-            return None;
-        }
-        let mut adjusted = cost.clone();
-        self.apply_per_unit_cost_reduction(gs, &mut adjusted, mod_cost);
-        Some(adjusted)
-    }
-
-    /// Materialise `cost_reduction_per_group` into the amount actually charged.
-    ///
-    /// The reduction is `per_group × distinct group names on the payer's stage`,
-    /// the same arithmetic `AbilityEffect::effective_energy_cost_total` uses for
-    /// display, so the three routes cannot drift. Returns `None` when the cost
-    /// carries no reduction, so the common path still avoids a clone.
-    fn apply_cost_reduction_per_group(
-        &self,
-        gs: &mut GameState,
-        cost: &AbilityEffect,
-    ) -> Option<AbilityEffect> {
-        if cost.cost_reduction_per_group.is_none() {
-            return None;
-        }
-        let groups = gs.distinct_stage_groups("self");
-        if cost.action == crate::ability::enums::ActionType::PayEnergy {
-            let mut adjusted = cost.clone();
-            adjusted.set_energy_count(Some(cost.effective_energy_cost_total(groups)));
-            return Some(adjusted);
-        }
-        // A compound activation cost carries the flag on each pay_energy step
-        // (the parser sets it per pay step), so the reduction has to be
-        // materialised step by step rather than on the compound root.
-        if cost.action == crate::ability::enums::ActionType::SequentialCost {
-            let steps = cost.compound_branch().and_then(|c| c.actions.as_ref())?;
-            let mut adjusted_steps = Vec::with_capacity(steps.len());
-            let mut any = false;
-            for step in steps {
-                match self.apply_cost_reduction_per_group(gs, step) {
-                    Some(reduced) => {
-                        any = true;
-                        adjusted_steps.push(crate::Arc::new(reduced));
-                    }
-                    None => adjusted_steps.push(step.clone()),
-                }
-            }
-            if any {
-                let mut adjusted = cost.clone();
-                adjusted.compound_branch_mut().actions = Some(adjusted_steps);
-                return Some(adjusted);
-            }
-        }
-        None
-    }
-
-    /// Per-unit cost reduction: `(units / per_unit_count) * amount`.
-    /// ONE definition of the reduction math shared by the group-count and
-    /// success-zone branches below (and generation's effective-cost
-    /// evaluator, which inlines the same formula).
-    fn per_unit_reduction(total_units: u8, per_unit_count: u8, unit_amount: u8) -> u8 {
-        (total_units / per_unit_count.max(1)) * unit_amount
-    }
-
-    /// Apply a parsed per-unit modify_cost to a cloned ability cost.
-    fn apply_per_unit_cost_reduction(
-        &self,
-        gs: &mut GameState,
-        cost: &mut AbilityEffect,
-        mod_cost: &AbilityEffect,
-    ) {
-        let per_unit_count = mod_cost.per_unit_count_any().unwrap_or(1);
-        let unit = mod_cost.count.unwrap_or(1);
-        let per_unit_type = mod_cost.per_unit_type_any();
-        if per_unit_type == Some("group_name") {
-            // Count distinct group names on self's stage
-            // (shared with generation's effective-cost evaluator).
-            let groups = gs.distinct_stage_groups("self");
-            let reduction = Self::per_unit_reduction(groups, per_unit_count, unit);
-            if cost.action == crate::ability::enums::ActionType::PayEnergy {
-                let new_energy = cost
-                    .energy_count_any()
-                    .unwrap_or(0)
-                    .saturating_sub(reduction);
-                cost.set_energy_count(Some(new_energy));
-            }
-            return;
-        }
-        if matches!(
-            per_unit_type,
-            Some("success_live_card_zone")
-                | Some("success_live_zone")
-                | Some("live_card_zone")
-                | Some("live_zone")
-        ) && cost.action == crate::ability::enums::ActionType::MoveCards
-        {
-            // PB1-007: hand discard 3 reduced by 1 per success live (e.g. PL!-pb1-007-R)
-            // per_unit_type may be live_card_zone due to parser gap; handle both.
-            // C3 (fail-closed, mirroring the modifiers per-unit refusal):
-            // the seat comes from the queue entry ONLY. The old chain
-            // defaulted entry-less to P1 and unresolvable ids to P2 —
-            // counting the wrong player's success pile silently
-            // mispriced the discard. No entry (or an unresolvable id,
-            // e.g. a dummy placeholder): skip the reduction entirely
-            // (the full printed cost stands).
-            let Some(entry) = gs.ability_queue.current_entry() else {
-                log::error!(
-                    "[COST_REDUCE_HAND] no current queue entry — skipping success-zone per-unit reduction (wrong-player guard)"
-                );
-                return;
-            };
-            let Some(player) = gs.try_player_by_id(&entry.player_id) else {
-                log::error!(
-                    "[COST_REDUCE_HAND] unresolvable entry player '{}' — skipping success-zone per-unit reduction (wrong-player guard)",
-                    entry.player_id
-                );
-                return;
-            };
-            let success_len = player.success_live_card_zone.cards.len().u8_count();
-            let reduction = Self::per_unit_reduction(success_len, per_unit_count, unit);
-            let new_count = cost.count.unwrap_or(0).saturating_sub(reduction);
-            cost.count = Some(new_count);
-            log::debug!(
-                "[COST_REDUCE_HAND] success_len={} per_unit_cnt={} unit={} reduction={} new_count={}",
-                success_len,
-                per_unit_count,
-                unit,
-                reduction,
-                new_count
-            );
+        gs: &GameState,
+    ) -> crate::ability::util::ActivationCostFacts {
+        let success_live_count = gs
+            .ability_queue
+            .current_entry()
+            .and_then(|e| gs.try_player_by_id(&e.player_id))
+            .map(|p| p.success_live_card_zone.cards.len().u8_count());
+        crate::ability::util::ActivationCostFacts {
+            groups_on_stage: gs.distinct_stage_groups("self"),
+            success_live_count,
         }
     }
 

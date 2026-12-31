@@ -976,22 +976,43 @@ impl GameState {
         matched.count_ones() as u8
     }
 
-    /// Effective ACTIVE-energy cost of `cost` for `player_id` given the
-    /// current board (printed total minus per-group reductions, clamped).
-    /// Generation gating, cost display and the execution pre-check must all
-    /// route through this so they can never diverge.
-    pub fn effective_activation_cost(&self, player_id: &str, cost: &crate::card::AbilityEffect) -> u8 {
-        self.effective_activation_cost_for(cost, self.distinct_stage_groups(player_id))
-    }
-
-    /// As [`Self::effective_activation_cost`] but with the group count
-    /// supplied by the caller.
-    pub fn effective_activation_cost_for(
+    /// Board facts that price an activation for `player_id`: distinct stage
+    /// groups and the payer's success-live count. Generation gating, cost
+    /// display and the execution pre-check all price through the single
+    /// evaluator (`ability::util::effective_activation_cost`) fed by these
+    /// facts, so they cannot diverge.
+    ///
+    /// An unresolvable id yields zero groups and a fail-closed success-live
+    /// count (`None`): the per-unit discount is skipped rather than pricing
+    /// the wrong player's zone.
+    pub fn activation_cost_facts(
         &self,
-        cost: &crate::card::AbilityEffect,
-        groups_on_stage: u8,
-    ) -> u8 {
-        cost.effective_energy_cost_total(groups_on_stage)
+        player_id: &str,
+    ) -> crate::ability::util::ActivationCostFacts {
+        let seat = self
+            .resolve_target_seat(player_id)
+            .or_else(|| self.try_seat_index_by_id(player_id));
+        match seat {
+            Some(0) => crate::ability::util::ActivationCostFacts {
+                groups_on_stage: self.distinct_stage_groups(player_id),
+                success_live_count: Some(
+                    self.player1.success_live_card_zone.cards.len().u8_count(),
+                ),
+            },
+            Some(_) => crate::ability::util::ActivationCostFacts {
+                groups_on_stage: self.distinct_stage_groups(player_id),
+                success_live_count: Some(
+                    self.player2.success_live_card_zone.cards.len().u8_count(),
+                ),
+            },
+            None => {
+                log::error!(
+                    "activation_cost_facts unresolvable player '{}' — pricing with zero facts",
+                    player_id
+                );
+                crate::ability::util::ActivationCostFacts::unresolvable()
+            }
+        }
     }
 
     /// Set just_completed_ability_key, process pending auto abilities, then clear it.

@@ -124,14 +124,26 @@ if [ -f "$BIN" ] && [ ! "$f" -nt "$BIN" ]; then
 fi
 
 # The engine shared image must exist (direct invocation without the driver).
+# Serialise its creation: parallel workers all observe a fresh cache as empty
+# and would otherwise run `cc -shared` concurrently on the same DLL/import lib.
 if [ ! -f "$CACHE_DIR/librabuka.a" ] || [ ! -f "$CACHE_DIR/rabuka.dll" ]; then
-    OBJS=$(ls src/ability/*.o src/ability/condition/*.o src/ability/choice/*.o src/ability/effects/*.o src/core/*.o \
-        src/core/generated/*.o src/game/*.o src/turn/*.o src/*.o \
-        2>/dev/null | grep -v 'src/main\.o$')
-    mkdir -p "$CACHE_DIR"
-    cc -shared -o "$CACHE_WIN/rabuka.dll" $OBJS \
-        -Wl,--out-implib,"$CACHE_WIN/librabuka.a" -Wl,--export-all-symbols \
-        >/dev/null 2>&1 || { echo "BUILD RED: $stem"; exit 1; }
+    liblock="$CACHE_DIR/.lib.lock"
+    n=0
+    while ! mkdir "$liblock" 2>/dev/null; do
+        n=$((n + 1))
+        [ "$n" -gt 240 ] && break
+        sleep 1
+    done
+    if [ ! -f "$CACHE_DIR/librabuka.a" ] || [ ! -f "$CACHE_DIR/rabuka.dll" ]; then
+        OBJS=$(ls src/ability/*.o src/ability/condition/*.o src/ability/choice/*.o src/ability/effects/*.o src/core/*.o \
+            src/core/generated/*.o src/game/*.o src/turn/*.o src/*.o \
+            2>/dev/null | grep -v 'src/main\.o$')
+        mkdir -p "$CACHE_DIR"
+        cc -shared -o "$CACHE_WIN/rabuka.dll" $OBJS \
+            -Wl,--out-implib,"$CACHE_WIN/librabuka.a" -Wl,--export-all-symbols \
+            >/dev/null 2>&1 || { rmdir "$liblock" 2>/dev/null || true; echo "BUILD RED: $stem"; exit 1; }
+    fi
+    rmdir "$liblock" 2>/dev/null || true
 fi
 
 TMPO="$CACHE_WIN/${stem}_$$.o"

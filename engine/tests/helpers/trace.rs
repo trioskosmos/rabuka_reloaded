@@ -63,8 +63,13 @@ fn blade_color_ord(bc: &BladeColor) -> u8 {
 thread_local! {
     /// The active `TestGame`'s Trace on this thread, so the engine-side
     /// `recalculate_constants()` hook (which receives only `&GameState`) can
-    /// emit into the same buffer. Set in `Trace::new`, cleared in `Drop`.
-    pub(crate) static ACTIVE_TRACE: RefCell<Option<Rc<Trace>>> = const { RefCell::new(None) };
+    /// emit into the same buffer. A stack preserves the outer trace when a
+    /// helper constructs and drops a short-lived inner `TestGame`.
+    pub(crate) static ACTIVE_TRACE: RefCell<Vec<Rc<Trace>>> = const { RefCell::new(Vec::new()) };
+}
+
+fn active_trace() -> Option<Rc<Trace>> {
+    ACTIVE_TRACE.with(|stack| stack.borrow().last().cloned())
 }
 
 pub struct Trace {
@@ -114,7 +119,7 @@ impl Trace {
         if tr.path.is_some() {
             install_recompute_hook();
         }
-        ACTIVE_TRACE.with(|a| a.replace(Some(Rc::clone(&tr))));
+        ACTIVE_TRACE.with(|stack| stack.borrow_mut().push(Rc::clone(&tr)));
         tr
     }
 
@@ -709,8 +714,9 @@ pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
     }
     if !state.revealed_cards.is_empty() {
         out.push(format!("REV {}", zone_list(db, &state.revealed_cards)));
-        // Per-reveal metadata: owner+1 (0 none, 1 p1, 2 p2) and kind code
-        // (0 untracked, 1 ability, 2 cost, 3 yell/re_yell), aligned with REV.
+        // Per-reveal metadata: owner+1 (0 none, 1 p1, 2 p2), kind code
+        // (0 untracked, 1 ability, 2 cost, 3 yell/re_yell), and source card id
+        // (-1 none), aligned with REV.
         if !state.revealed_card_meta.is_empty() {
             let toks: Vec<String> = state
                 .revealed_card_meta
@@ -724,7 +730,7 @@ pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
                         rabuka_engine::core::types::RevealType::Yell => 3,
                         rabuka_engine::core::types::RevealType::ReYell => 3,
                     };
-                    format!("{}:{}", owner, kind)
+                    format!("{}:{}:{}", owner, kind, m.source.unwrap_or(-1))
                 })
                 .collect();
             out.push(format!("RV {}", toks.join(",")));
@@ -1088,7 +1094,7 @@ pub fn recompute_hook(state: &GameState, phase: &'static str) {
         "recalc_exit" | "recalc_sz_exit" => "",
         other => return,
     };
-    let tr = match ACTIVE_TRACE.with(|a| a.borrow().as_ref().map(Rc::clone)) {
+    let tr = match active_trace() {
         Some(t) => t,
         None => return,
     };
@@ -1136,7 +1142,7 @@ pub fn recompute_hook(state: &GameState, phase: &'static str) {
 /// are ignored by the C replay parser; `tools/ability_coverage.py` consumes
 /// them to build the full-ability coverage manifest.
 pub fn resolve_hook(card_no: &str, card_id: Option<i16>, ability_index: usize, trigger: &'static str) {
-    let tr = match ACTIVE_TRACE.with(|a| a.borrow().as_ref().map(Rc::clone)) {
+    let tr = match active_trace() {
         Some(t) => t,
         None => return,
     };
@@ -1157,7 +1163,7 @@ pub fn resolve_hook(card_no: &str, card_id: Option<i16>, ability_index: usize, t
 /// state since the last snapshot, then `A <op>`. Suppressed while a traced
 /// `TestGame` action is already in flight (those wrappers emit their own op).
 pub fn direct_op_enter(state: &GameState, op: &str) {
-    let tr = match ACTIVE_TRACE.with(|a| a.borrow().as_ref().map(Rc::clone)) {
+    let tr = match active_trace() {
         Some(t) => t,
         None => return,
     };
@@ -1195,7 +1201,7 @@ pub fn direct_op_enter(state: &GameState, op: &str) {
 
 /// Direct fixture-op hook leave: emit the post-state `S` block.
 pub fn direct_op_leave(state: &GameState) {
-    let tr = match ACTIVE_TRACE.with(|a| a.borrow().as_ref().map(Rc::clone)) {
+    let tr = match active_trace() {
         Some(t) => t,
         None => return,
     };
@@ -1227,7 +1233,17 @@ pub fn install_recompute_hook() {
         .with(|h| *h.borrow_mut() = Some(direct_op_leave));
 }
 
-pub fn clear_recompute_hook() {
+pub fn clear_recompute_hook(trace: &Rc<Trace>) {
+    let empty = ACTIVE_TRACE.with(|stack| {
+        let mut stack = stack.borrow_mut();
+        if let Some(pos) = stack.iter().position(|active| Rc::ptr_eq(active, trace)) {
+            stack.remove(pos);
+        }
+        stack.is_empty()
+    });
+    if !empty {
+        return;
+    }
     rabuka_engine::core::runtime_flags::TRACE_RECOMPUTE_HOOK
         .with(|h| *h.borrow_mut() = None);
     rabuka_engine::core::runtime_flags::TRACE_RESOLVE_HOOK
@@ -1236,5 +1252,4 @@ pub fn clear_recompute_hook() {
         .with(|h| *h.borrow_mut() = None);
     rabuka_engine::core::runtime_flags::TRACE_DIRECT_LEAVE_HOOK
         .with(|h| *h.borrow_mut() = None);
-    ACTIVE_TRACE.with(|a| a.replace(None));
 }

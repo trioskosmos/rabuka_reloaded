@@ -160,6 +160,7 @@ void test_game_new(TestGame *tg){
     rb_resolver_state_reset(&tg->state.inline_resolver);
     tg->state.cost_tx.deferred_host = -1;
     rb_look_reset_all(&tg->state);
+     rb_clear_revealed_cards(&tg->state);
     /* GameState-owned deck-refresh pending flags (modifiers.c): a fresh game
        must not inherit a refresh marker from the previous fixture/trace. */
     rb_deck_refresh_pending_reset(&tg->state);

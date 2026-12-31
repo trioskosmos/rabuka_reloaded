@@ -31,8 +31,9 @@ pub use gates::{
 pub(crate) use gates::Unconstrained;
 
 pub use cost::{
-    baton_grant_adjustment, calculate_play_cost_reduction, compute_play_cost, find_modify_cost,
-    target_player_index, try_target_player_label,
+    baton_grant_adjustment, calculate_play_cost_reduction, compute_play_cost,
+    effective_activation_cost, find_modify_cost, target_player_index, try_target_player_label,
+    ActivationCostFacts,
 };
 pub(crate) use cost::is_play_time_cost;
 

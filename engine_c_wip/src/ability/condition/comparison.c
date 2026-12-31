@@ -690,103 +690,13 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
        相手より高い場合」, the shape with no dispatch arm of its own) the C
        skipped both and answered from a count of 0. */
     if (!loc && agg && !strcmp(agg, "total") && ctype_kind == RB_CCT_SCORE) {
-        const char *tgt = rb_cond_str(c, RB_CF_TARGET);
-        int left = get_count_for_target(ctx, c, tgt ? tgt : "self");
+        int left = get_count_for_condition(ctx, c);
         int right = comparison_target_count(ctx, c, ctype_kind);
         const char *op = rb_cond_str(c, RB_CF_OPERATOR);
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[CMP_TOTAL] left=%d op=%s right=%d\n",
                     left, op ? op : ">=", right);
         return eval_operator(left, op ? op : ">=", right);
-    }
-    if (loc && agg && !strcmp(agg, "total") && ctype_kind == RB_CCT_SCORE) {
-        int pl = target_player_idx(actor, c);
-        const RbPlayer *P=&g->p[pl];
-        const char *ct = rb_cond_str(c, RB_CF_CARD_TYPE);
-        /* card_count.rs:1449-1478: a score-total comparison whose target
-           resolves to "both" aggregates BOTH seats, because
-           resolve_condition_player("both") deliberately collapses to self and
-           the opponent's lives would otherwise be silently dropped from the
-           sum. Only the literal-threshold shape does this -- when
-           comparison_target is set, the right side already supplies the
-           opponent's total and the left must stay mine alone
-           (PL!S-pb1-022-L 「スコアが相手と等しい場合」). */
-        const char *ctgt = rb_cond_str(c, RB_CF_TARGET);
-        const char *cscope = rb_cond_str(c, RB_CF_SCOPE);
-        /* card.rs:82-89 resolve_target_for_scope: "both" only when the target
-           IS "both", or it defaults to self AND the scope is "both". */
-        int ctgtk = rb_cond_target_kind(ctgt);
-        int both = !rb_cond_str(c, RB_CF_COMPARISON_TARGET) &&
-                   (ctgtk == RB_TARGET_BOTH ||
-                    (ctgtk == RB_TARGET_SELF &&
-                     rb_target_player_from_str(cscope) == RB_TARGET_BOTH));
-        int sum=0;
-        switch (loc_kind) {
-        case RB_CORE_ZONE_SUCCESS_LIVE_ZONE: case RB_CORE_ZONE_SUCCESS_ZONE:
-            for(int q=0;q<(both?2:1);q++){
-                const RbPlayer *PQ=&g->p[both ? (pl ^ q) : pl];
-                for(int i=0;i<PQ->success.n;i++){
-                    if(ct && !card_matches_card_type_filter(PQ->success.cards[i], ct)) continue;
-                    Card cc; if(!rb_decode_card_by_index((uint32_t)PQ->success.cards[i],&cc)) continue;
-                    sum += cc.score;
-                    rb_free_card(&cc);
-                }
-                /* card_count.rs:1284-1302 -- ver.1.09 / PL!-bp8-013-N: while
-                   the seat's 常時 reference bonus is active AND its success
-                   zone holds at least one card, the referenced total is +2
-                   (「自分の成功ライブカード置き場にカードがあるかぎり、その
-                   合計の値を＋２する」). It re-prices the REFERENCE only; the
-                   live total is untouched. */
-                if (PQ->success.n > 0)
-                    sum += (PQ == &g->p[0])
-                               ? g->mods.p1_success_zone_score_ref_bonus
-                               : g->mods.p2_success_zone_score_ref_bonus;
-            }
-            break;
-        case RB_CORE_ZONE_HAND:
-            for(int i=0;i<P->hand.n;i++){
-                if(ct && !card_matches_card_type_filter(P->hand.cards[i], ct)) continue;
-                Card cc; if(!rb_decode_card_by_index((uint32_t)P->hand.cards[i],&cc)) continue;
-                sum += cc.score;
-                rb_free_card(&cc);
-            }
-            break;
-        case RB_CORE_ZONE_LIVE_CARD_ZONE: case RB_CORE_ZONE_STAGE: {
-            /* count_for_player_target's score arm (card.rs:4410-4436 via
-               comparison.rs): the live zone's scored cards are SUMMED, not
-               counted. Without this a 「ライブカード置き場のスコアの合計が8以上」
-               condition counted 3 cards against a threshold of 8 and could
-               never pass (measured: PL!-PR-020-PR's Honoka threshold). */
-            const RbBag *bag = (loc_kind == RB_CORE_ZONE_STAGE) ? NULL : &P->live;
-            if (bag) {
-                for(int i=0;i<bag->n;i++){
-                    if(ct && !card_matches_card_type_filter(bag->cards[i], ct)) continue;
-                    Card cc; if(!rb_decode_card_by_index((uint32_t)bag->cards[i],&cc)) continue;
-                    sum += cc.score;
-                    rb_free_card(&cc);
-                }
-            } else {
-                sum = count_in_zone(g,pl,loc);
-            }
-            break;
-        }
-        default:
-            /* fallback: count */
-            sum = count_in_zone(g,pl,loc);
-            break;
-        }
-        int thr=0; rb_cond_int(c, RB_CF_COUNT, &thr);
-        const char *op=rb_cond_str(c, RB_CF_OPERATOR);
-        /* comparison.rs:355-359: the LEFT operand is this player's total and the
-           RIGHT one comes from comparison_target_count(), not the literal
-           `count`. PL!S-pb1-022-L 「自分と相手のライブの合計スコアが同じ場合」 is
-           exactly this shape: without the arm the right side was the absent
-           count (0) and a tied 2-vs-2 live never activated its restriction.
-           card_count.rs:1457-1478 says the same for the left side: it must stay
-           MINE alone when comparison_target is set. */
-        if (comparison_target)
-            return eval_operator(sum, op, comparison_target_count(ctx, c, ctype_kind));
-        return eval_operator(sum, op, thr);
     }
     const char *resource = rb_cond_str(c, RB_CF_RESOURCE_TYPE);
     if (resource && strncmp(resource, "heart", 5) == 0) {
@@ -866,7 +776,11 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
        the clause's `card_type: live_card` to the HAND and counted 0, so the
        <= 7 gate was satisfied at any hand size (measured: 8 hand cards still
        drew). */
-    if (loc && !has_values && ctype_kind != RB_CCT_COST && !comparison_target &&
+    /* comparison.rs:305-362 reaches the generic numeric tail for score too.
+       Named score-total clauses must use count_for_player_target's live/success
+       score totals; eval_location only knows how to count cards. */
+    if (loc && !has_values && ctype_kind != RB_CCT_COST && ctype_kind != RB_CCT_SCORE &&
+        !comparison_target &&
         !rb_cond_val(c, RB_CF_CHARACTERS) && !rb_cond_str(c, RB_CF_RESOURCE_TYPE))
         return eval_location(ctx, c);
     /* `comparison_type: "cost"` deliberately does NOT take the eval_location

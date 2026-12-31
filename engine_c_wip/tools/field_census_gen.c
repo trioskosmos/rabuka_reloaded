@@ -213,6 +213,8 @@ int main(void) {
   printf("%s\t%zu\t%zu\n", "pca_depth", offsetof(GameState, pca_depth), sizeof(((GameState *)0)->pca_depth));
   printf("%s\t%zu\t%zu\n", "pca_outer_activating", offsetof(GameState, pca_outer_activating), sizeof(((GameState *)0)->pca_outer_activating));
   printf("%s\t%zu\t%zu\n", "revealed_owner_plus1", offsetof(GameState, revealed_owner_plus1), sizeof(((GameState *)0)->revealed_owner_plus1));
+   printf("%s\t%zu\t%zu\n", "revealed_source", offsetof(GameState, revealed_source), sizeof(((GameState *)0)->revealed_source));
+   printf("%s\t%zu\t%zu\n", "n_revealed_meta", offsetof(GameState, n_revealed_meta), sizeof(((GameState *)0)->n_revealed_meta));
   printf("%s\t%zu\t%zu\n", "deck_refresh_pending", offsetof(GameState, deck_refresh_pending), sizeof(((GameState *)0)->deck_refresh_pending));
   printf("%s\t%zu\t%zu\n", "pending_opp_live_start_heart_mods", offsetof(GameState, pending_opp_live_start_heart_mods), sizeof(((GameState *)0)->pending_opp_live_start_heart_mods));
   printf("%s\t%zu\t%zu\n", "n_pending_opp_live_start_heart_mods", offsetof(GameState, n_pending_opp_live_start_heart_mods), sizeof(((GameState *)0)->n_pending_opp_live_start_heart_mods));

@@ -3,9 +3,13 @@
 
 use super::{card_matches_any_group, card_matches_group_str, compare_counts};
 use crate::ability::enums::{ActionType, ZoneId};
-use crate::card::CardDatabase;
+use crate::card::{Ability, AbilityEffect, CardDatabase};
 use crate::core::constants::CountCast;
 use crate::core::player::Seat;
+#[cfg(feature = "no_std")]
+use alloc::borrow::Cow;
+#[cfg(not(feature = "no_std"))]
+use std::borrow::Cow;
 
 // ============== MODIFY COST ==============
 
@@ -280,6 +284,244 @@ pub fn calculate_play_cost_reduction(
 /// engine never re-sniffs text or guesses from a field shape.
 pub(crate) fn is_play_time_cost(effect: &crate::card::AbilityEffect) -> bool {
     effect.play_time_cost_any().is_some()
+}
+
+// ============== EFFECTIVE ACTIVATION COST ==============
+
+/// Board facts that price one activation, resolved once from the payer.
+///
+/// This is the ONLY input the effective-cost evaluator reads besides the
+/// ability itself, so offer generation, affordability and payment cannot
+/// disagree about which modifiers apply.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ActivationCostFacts {
+    /// Distinct group names among the payer's stage members (drives the
+    /// parser-promoted `cost_reduction_per_group` and the legacy per-unit
+    /// `group_name` discount).
+    pub groups_on_stage: u8,
+    /// Cards in the payer's success live card zone. `None` when the payer
+    /// cannot be resolved — the success-live discount then fails closed
+    /// instead of pricing the wrong player's zone.
+    pub success_live_count: Option<u8>,
+}
+
+impl ActivationCostFacts {
+    /// Facts for a known payer: distinct stage groups + success-live count.
+    pub fn for_player(gs: &crate::game_state::GameState, player: &crate::player::Player) -> Self {
+        Self {
+            groups_on_stage: gs.distinct_stage_groups(&player.id),
+            success_live_count: Some(player.success_live_card_zone.cards.len().u8_count()),
+        }
+    }
+
+    /// Facts for a payer that could not be resolved: zero groups and a
+    /// fail-closed success-live count (no reduction).
+    pub fn unresolvable() -> Self {
+        Self {
+            groups_on_stage: 0,
+            success_live_count: None,
+        }
+    }
+}
+
+/// A declarative per-unit activation-cost reduction found in an ability's
+/// effect tree (`modify_cost` with `per_unit`).
+///
+/// The parser promotes the energy-per-group shape to
+/// `cost_reduction_per_group` on the cost itself; this enum covers the
+/// shapes that remain in the effect tree. Both are DECLARATIONS about the
+/// cost — the evaluator below materialises them, and they never execute as
+/// card-cost modifiers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ActivationCostDiscount {
+    /// 「グループ名1種類につきE減る」 — reduce a pay_energy step's energy by
+    /// `(groups / per_unit_count) * amount`.
+    EnergyPerGroup { per_unit_count: u8, amount: u8 },
+    /// 「成功ライブカード置き場のカード1枚につき、控え室に置く手札の数が
+    /// 1枚減る」 — reduce a `move_cards` cost's count by
+    /// `(success_live_count / per_unit_count) * amount`.
+    SuccessLiveMoveCount { per_unit_count: u8, amount: u8 },
+}
+
+/// True when `effect` is a declarative activation-cost reduction leaf (the
+/// `per_unit` `modify_cost` shape the effective-cost evaluator materialises
+/// into the cost tree).
+///
+/// Such leaves are DECLARATIONS, not card-cost executors: the parser promotes
+/// the `group_name` shape onto the cost and removes the step, and the
+/// remaining success-live shape is priced by `effective_activation_cost`.
+/// `execute_modify_cost` must skip them — running one as a card-cost modifier
+/// would double-apply the reduction to unrelated cards.
+pub(crate) fn is_activation_cost_declaration(effect: &AbilityEffect) -> bool {
+    if effect.action != ActionType::ModifyCost
+        || effect.operation_typed() != Some(crate::card::Operation::Subtract)
+        || !effect.per_unit_any().unwrap_or(false)
+    {
+        return false;
+    }
+    matches!(
+        effect.per_unit_type_any(),
+        Some("group_name")
+            | Some("success_live_card_zone")
+            | Some("success_live_zone")
+            | Some("live_card_zone")
+            | Some("live_zone")
+    )
+}
+
+/// Classify the per-unit `modify_cost` leaf in `ability.effect`, if any.
+fn activation_cost_discount(ability: &Ability) -> Option<ActivationCostDiscount> {
+    let effect = ability.effect.as_ref()?;
+    let mod_cost = find_modify_cost(effect, None, None)?;
+    if !is_activation_cost_declaration(mod_cost) {
+        return None;
+    }
+    let per_unit_count = mod_cost.per_unit_count_any().unwrap_or(1).max(1);
+    let amount = mod_cost.count.unwrap_or(1);
+    match mod_cost.per_unit_type_any() {
+        Some("group_name") => Some(ActivationCostDiscount::EnergyPerGroup {
+            per_unit_count,
+            amount,
+        }),
+        Some("success_live_card_zone")
+        | Some("success_live_zone")
+        | Some("live_card_zone")
+        | Some("live_zone") => Some(ActivationCostDiscount::SuccessLiveMoveCount {
+            per_unit_count,
+            amount,
+        }),
+        _ => None,
+    }
+}
+
+/// Materialise `cost_reduction_per_group` into a cloned cost tree.
+///
+/// Each `pay_energy` step is reduced by `per_group × groups`, clamped at
+/// zero per step (海未 bp5-004 Q228: 4E − groups×1 can reach 0). A compound
+/// activation cost carries the flag on each pay step, so the reduction is
+/// materialised step by step rather than on the compound root. Returns
+/// `None` when the cost carries no reduction (no clone paid).
+fn apply_cost_reduction_per_group(cost: &AbilityEffect, groups: u8) -> Option<AbilityEffect> {
+    if cost.cost_reduction_per_group.is_none() {
+        return None;
+    }
+    if cost.action == ActionType::PayEnergy {
+        let printed = cost.energy_count_any().or(cost.count).unwrap_or(0);
+        let reduction = cost
+            .cost_reduction_per_group
+            .unwrap_or(0)
+            .saturating_mul(groups);
+        let mut adjusted = cost.clone();
+        adjusted.set_energy_count(Some(printed.saturating_sub(reduction)));
+        return Some(adjusted);
+    }
+    if cost.action == ActionType::SequentialCost {
+        let steps = cost.compound_branch().and_then(|c| c.actions.as_ref())?;
+        let mut adjusted_steps = Vec::with_capacity(steps.len());
+        let mut any = false;
+        for step in steps {
+            match apply_cost_reduction_per_group(step, groups) {
+                Some(reduced) => {
+                    any = true;
+                    adjusted_steps.push(crate::Arc::new(reduced));
+                }
+                None => adjusted_steps.push(step.clone()),
+            }
+        }
+        if any {
+            let mut adjusted = cost.clone();
+            adjusted.compound_branch_mut().actions = Some(adjusted_steps);
+            return Some(adjusted);
+        }
+    }
+    None
+}
+
+/// Materialise a declarative per-unit discount into a cloned cost tree.
+/// Returns `None` when the discount does not apply (wrong step kind, zero
+/// reduction, or unresolvable payer) so the common path avoids a clone.
+fn apply_activation_cost_discount(
+    cost: &AbilityEffect,
+    facts: ActivationCostFacts,
+    discount: ActivationCostDiscount,
+) -> Option<AbilityEffect> {
+    match discount {
+        ActivationCostDiscount::EnergyPerGroup {
+            per_unit_count,
+            amount,
+        } => {
+            if cost.action != ActionType::PayEnergy {
+                return None;
+            }
+            let reduction =
+                (facts.groups_on_stage / per_unit_count.max(1)) * amount;
+            if reduction == 0 {
+                return None;
+            }
+            let new_energy = cost
+                .energy_count_any()
+                .unwrap_or(0)
+                .saturating_sub(reduction);
+            let mut adjusted = cost.clone();
+            adjusted.set_energy_count(Some(new_energy));
+            Some(adjusted)
+        }
+        ActivationCostDiscount::SuccessLiveMoveCount {
+            per_unit_count,
+            amount,
+        } => {
+            if cost.action != ActionType::MoveCards {
+                return None;
+            }
+            let Some(success_len) = facts.success_live_count else {
+                log::error!(
+                    "[COST_REDUCE_HAND] unresolvable payer — skipping success-zone per-unit reduction (wrong-player guard)"
+                );
+                return None;
+            };
+            let reduction = (success_len / per_unit_count.max(1)) * amount;
+            if reduction == 0 {
+                return None;
+            }
+            let new_count = cost.count.unwrap_or(0).saturating_sub(reduction);
+            log::debug!(
+                "[COST_REDUCE_HAND] success_len={} per_unit_cnt={} unit={} reduction={} new_count={}",
+                success_len,
+                per_unit_count,
+                amount,
+                reduction,
+                new_count
+            );
+            let mut adjusted = cost.clone();
+            adjusted.count = Some(new_count);
+            Some(adjusted)
+        }
+    }
+}
+
+/// ONE effective-cost evaluator shared by offer generation, affordability,
+/// and payment.
+///
+/// Returns the ability's cost tree with all activation-cost modifiers
+/// materialised, or `None` when the ability has no cost. `Cow::Borrowed`
+/// (no clone) when nothing applies — the overwhelming majority.
+///
+/// Precedence matches the historical charging path: a parser-promoted
+/// `cost_reduction_per_group` wins over a per-unit `modify_cost` leaf.
+pub fn effective_activation_cost<'a>(
+    ability: &'a Ability,
+    facts: ActivationCostFacts,
+) -> Option<Cow<'a, AbilityEffect>> {
+    let cost: &'a AbilityEffect = ability.cost.as_deref().map(|c| &**c)?;
+    if let Some(adjusted) = apply_cost_reduction_per_group(cost, facts.groups_on_stage) {
+        return Some(Cow::Owned(adjusted));
+    }
+    if let Some(discount) = activation_cost_discount(ability) {
+        if let Some(adjusted) = apply_activation_cost_discount(cost, facts, discount) {
+            return Some(Cow::Owned(adjusted));
+        }
+    }
+    Some(Cow::Borrowed(cost))
 }
 
 /// Compute the full play cost for a member card being played from hand:

@@ -24,7 +24,7 @@ Commands in the table are relative to `engine_c_wip` inside that MSYS2 login she
 | 1 gate (default) | all 62 suites **except** the two soak suites and `coverage_gate`, then `coverage_gate` last over the fresh verdicts (60 suites total) | before every commit | `bash tools/run_all_parallel.sh 4` |
 | 2 full | gate + `match_soak` + `multi_match_soak` (all 62) | before merges, or after shared movement/queue/trigger/zone changes | `bash tools/run_all_parallel.sh --all 4` |
 | soak only | `match_soak` + `multi_match_soak` | on demand / nightly; multi-seed runs via `RB_SOAK_SEED` / `RB_SOAK_SEEDS` | `bash tools/run_all_parallel.sh --only-soak 4` |
-| oracle | Rust tests → traces → C replay (+ `--no-flat-isa`) | every C milestone and in CI | `py -3 tools/run_rust_trace_parity.py ...` see [oracle contract](../docs/TRACE_V2_RECOMPUTE_AND_PRUNING.md) |
+| oracle | Rust tests → traces → C replay; corpus audit classifies Rust tests with no trace | every C milestone and in CI | `py -3 tools/run_rust_trace_parity.py ...` and `py -3 tools/trace_corpus_audit.py ...` see [oracle contract](../docs/TRACE_V2_RECOMPUTE_AND_PRUNING.md) |
 
 `--with-soak` runs the gate set plus the two soak suites and `coverage_gate`.
 

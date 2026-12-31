@@ -387,8 +387,9 @@ impl super::TurnEngine {
         active_energy: u8,
     ) -> Result<(), String> {
         if let Some(ref cost) = ability.cost {
-            let groups = game_state.distinct_stage_groups(player_id);
-            let effective = game_state.effective_activation_cost_for(cost, groups) as u32;
+            let facts = game_state.activation_cost_facts(player_id);
+            let effective = crate::ability::util::effective_activation_cost(ability, facts)
+                .map_or(0, |c| c.energy_cost_total()) as u32;
             if !cost.has_optional_payment() && effective > u32::from(active_energy) {
                 return Err(format!(
                     "Cannot activate: cost {} energy exceeds active {}",
@@ -584,9 +585,15 @@ impl super::TurnEngine {
         // time (wakana bp2-008, umi Q228) and are excluded from this check;
         // energy stays owned by check_mandatory_activation_cost above.
         if let Some(ref cost) = ability.cost {
+            // Judge the EFFECTIVE cost tree — the same one offer generation
+            // priced and payment charges, so a per-unit `modify_cost` discount
+            // (e.g. PL!-pb1-007's reduced hand discard) is validated against
+            // the reduced count.
+            let facts = game_state.activation_cost_facts(&player_id);
+            let effective = crate::ability::util::effective_activation_cost(&ability, facts);
             crate::ability::resolver::AbilityResolver::validate_mandatory_cost(
                 game_state,
-                &cost.0,
+                effective.as_deref().unwrap_or(&cost.0),
                 Some(card_id),
             )?;
         }

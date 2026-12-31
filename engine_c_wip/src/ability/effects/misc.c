@@ -1891,6 +1891,12 @@ static int h_reveal(GameState *g, int actor, const AbilityEffect *e){
     else if(!strcmp(src,"energy"))     src_bag=&P->energy;
     else if(!strcmp(src,"discard"))    src_bag=&P->discard;
     if(!src_bag) return 1;
+    if (rb_core_zone_is(src, RB_CORE_ZONE_DECK) ||
+        rb_core_zone_is(src, RB_CORE_ZONE_DECK_TOP) ||
+        rb_core_zone_is(src, RB_CORE_ZONE_DECK_BOTTOM)) {
+        rb_revealed_prune_stale_ability(
+            g, rb_gsc_current_ability_source_card_id(g));
+    }
     for(int i=0;i<n && src_bag->n>0 && g->n_revealed<RB_MAX_REVEALED_CARDS;i++){
         int cid=src_bag->cards[--src_bag->n];
         rb_revealed_push(g, cid, RB_REVEAL_ABILITY);

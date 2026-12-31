@@ -165,3 +165,27 @@ fn every_revealed_card_has_a_meta_entry() {
          mismatch re-attributes every card after the gap"
     );
 }
+
+/// The differential trace must carry the same source attribution as the
+/// in-memory metadata, otherwise C cannot implement source-scoped pruning.
+#[test]
+fn canonical_trace_carries_each_reveal_source() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let card = game.new_id(MEMBER);
+    let source = game.new_id(LIVE);
+    game.state.push_revealed_card(
+        card,
+        Some(source),
+        false,
+        Some(0),
+        RevealType::Yell,
+    );
+    let lines = canonical_lines(&game);
+    let rv = lines
+        .iter()
+        .find_map(|line| line.strip_prefix("RV "))
+        .unwrap_or_else(|| panic!("revealed yell has no RV metadata line: {lines:?}"));
+    let expected = format!("1:3:{source}");
+    assert_eq!(rv, expected, "the yell source must survive trace serialization");
+}

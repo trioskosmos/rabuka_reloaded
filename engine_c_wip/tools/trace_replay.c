@@ -713,18 +713,23 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                 }
             }
         } else if (!strcmp(tok[0], "REV") && nt >= 2) {
-            g->n_revealed = 0;
+            rb_clear_revealed_cards(g);
             if (strcmp(tok[1], "-")) {
                 char *q = strtok(tok[1], ",");
                 int rev_cap = (int)(sizeof(g->revealed_cards) / sizeof(g->revealed_cards[0]));
                 while (q && g->n_revealed < rev_cap) {
                     int cid = -1;
                     int r = parse_card_token(tg, q, &cid);
-                    if (r == 1) g->revealed_cards[g->n_revealed++] = cid;
+                    if (r == 1)
+                        rb_revealed_push_source(g, cid, RB_REVEAL_UNTRACKED,
+                                                -1, -1);
                     else if (r < 0) st->load_missing++;
                     q = strtok(NULL, ",");
                 }
             }
+            /* REV alone is a card-only fixture push. RV, when present, rebuilds
+               the metadata count through the canonical push below. */
+            g->n_revealed_meta = 0;
         } else if (!strcmp(tok[0], "E") && nt >= 3) {
             test_set_energy_active(tg, atoi(tok[1]) - 1, atoi(tok[2]));
         } else if (!strcmp(tok[0], "FA") && nt >= 2) {
@@ -876,14 +881,17 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
             import_cl_line(g, tok[1], tok[2]);
         } else if (!strcmp(tok[0], "RV") && nt >= 2) {
             /* Per-reveal metadata aligned with the preceding REV line:
-               owner_plus1:kind. Rebuild the pool through the canonical push so
-               revealed_kind[] and revealed_owner_plus1[] stay aligned. */
+               owner_plus1:kind:source. Two-field records remain readable for
+               older traces; absent source imports as None. */
             int saved[RB_MAX_REVEALED_CARDS];
             int n = g->n_revealed;
             if (n > RB_MAX_REVEALED_CARDS) n = RB_MAX_REVEALED_CARDS;
             for (int i = 0; i < n; i++) saved[i] = g->revealed_cards[i];
             int owners[RB_MAX_REVEALED_CARDS], kinds[RB_MAX_REVEALED_CARDS];
-            for (int i = 0; i < n; i++) { owners[i] = 0; kinds[i] = 0; }
+            int sources[RB_MAX_REVEALED_CARDS];
+            for (int i = 0; i < n; i++) {
+                owners[i] = 0; kinds[i] = 0; sources[i] = -1;
+            }
             char vbuf[TR2_LINE];
             snprintf(vbuf, sizeof vbuf, "%s", tok[1]);
             char *ent = vbuf;
@@ -891,17 +899,19 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
             while (ent && *ent && idx < n) {
                 char *comma = strchr(ent, ',');
                 if (comma) *comma = 0;
-                int op1 = 0, kind = 0;
-                if (sscanf(ent, "%d:%d", &op1, &kind) == 2) {
+                int op1 = 0, kind = 0, source_rid = -1;
+                if (sscanf(ent, "%d:%d:%d", &op1, &kind, &source_rid) >= 2) {
                     owners[idx] = op1 > 0 ? op1 - 1 : -1;
                     kinds[idx] = kind;
+                    sources[idx] = tr_rid_to_cid(source_rid);
                 }
                 idx++;
                 ent = comma ? comma + 1 : NULL;
             }
             rb_clear_revealed_cards(g);
             for (int i = 0; i < n; i++)
-                rb_revealed_push_owner(g, saved[i], kinds[i], owners[i]);
+                rb_revealed_push_source(g, saved[i], kinds[i], owners[i],
+                                        sources[i]);
         } else if (!strcmp(tok[0], "YC") && nt >= 2) {
             g->yell_occurred = atoi(tok[1]) ? 1 : 0;
         } else if (!strcmp(tok[0], "SU") && nt >= 4) {
@@ -1496,6 +1506,29 @@ static void normalize_line(const char *src, char *dst, size_t cap, int drop_pd) 
     if (hb && !(tr2_compare_mask & hb)) { dst[0] = 0; return; }
     if (drop_pd && (!strncmp(src, "PD", 2) || !strncmp(src, "PF", 2))) { dst[0] = 0; return; }
     size_t w = 0;
+    if (!strncmp(src, "RV ", 3)) {
+        /* Older traces emitted owner:kind. Canonicalize them to the current
+           owner:kind:source shape so backward-compatible imports still compare
+           equal against the C emitter. */
+        const char *p = src;
+        while (*p && w + 1 < cap) dst[w++] = *p++;
+        dst[w] = 0;
+        char *end = dst + w;
+        for (char *e = dst + 3; e && e < end;) {
+            char *next = strchr(e, ',');
+            char *entry_end = next ? next : end;
+            int colons = 0;
+            for (char *q = e; q < entry_end; q++) if (*q == ':') colons++;
+            if (colons == 1 && entry_end < dst + cap - 3) {
+                memmove(entry_end + 3, entry_end, (size_t)(end - entry_end) + 1);
+                memcpy(entry_end, ":-1", 3);
+                end += 3;
+                if (next) next += 3;
+            }
+            e = next ? next + 1 : NULL;
+        }
+        return;
+    }
     int is_zone = (!strncmp(src, "Z ", 2) || !strncmp(src, "ST ", 3) ||
                    !strncmp(src, "U ", 2) || !strncmp(src, "REV ", 4));
     for (size_t i = 0; src[i] && w + 1 < cap;) {
@@ -1869,6 +1902,23 @@ static int dump_hidden_lines(TestGame *tg, char out[][TR2_LINE], int n, int max_
             int rid = (cid >= 0 && cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
             w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0,
                           "%s%d", i ? "," : "", rid);
+        }
+        n++;
+    }
+    /* RV — per-reveal owner/kind/source metadata, aligned with REV. */
+    if ((mask & TR2_HID_RV) && n < max_out && g->n_revealed_meta > 0) {
+        int w = snprintf(out[n], TR2_LINE, "RV ");
+        int count = g->n_revealed_meta;
+        if (count > g->n_revealed) count = g->n_revealed;
+        for (int i = 0; i < count && w < TR2_LINE; i++) {
+            int owner = rb_revealed_owner_at(g, i);
+            int kind = rb_revealed_kind_raw_at(g, i);
+            int source = rb_revealed_source_at(g, i);
+            int source_rid = (source >= 0 && source < RB_MAX_CARD_IDS)
+                                 ? rust_of_c[source] : -1;
+            w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0,
+                          "%s%d:%d:%d", i ? "," : "", owner + 1, kind,
+                          source_rid);
         }
         n++;
     }
@@ -2405,6 +2455,34 @@ static void exec_a(TestGame *tg, const char *line, int *handled) {
         if (nt < 3) { *handled = 0; return; }
         int seat = atoi(tok[2]);
         rb_trigger_auto_abilities_for_player(g, seat);
+    } else if (!strcmp(tok[1], "scan_autos_both")) {
+        /* Rust helpers::scan_autos_both scans and resolves both seats, answers
+         * one ordering/target prompt with option 0, then skips any remaining
+         * SelectAutoAbility prompts. Previously this helper was untraced and
+         * its entire engine transition was imported as a fixture SYNC. */
+        for (int seat = 0; seat < 2; seat++) {
+            rb_trigger_auto_abilities_for_player(g, seat);
+            rb_process_pending_auto_abilities_for_player(g, seat);
+        }
+        if (rb_has_pending_choice(g)) {
+            int variant = rb_choice_variant(rb_get_pending_choice(g));
+            if (variant == RB_CHOICE_VAR_SELECT_AUTO_ABILITY ||
+                variant == RB_CHOICE_VAR_SELECT_TARGET) {
+                int idx = 0;
+                RbChoiceResult cr;
+                rb_build_choice_result(rb_get_pending_choice(g), 1, 0, &idx, 1, &cr);
+                rb_provide_choice_result(g, &cr);
+            }
+        }
+        int guard = 0;
+        RbChoiceResult skip_cr;
+        memset(&skip_cr, 0, sizeof skip_cr);
+        skip_cr.kind = RB_CR_SKIP;
+        while (rb_has_pending_choice(g) && guard++ < 1000) {
+            if (rb_choice_variant(rb_get_pending_choice(g)) == RB_CHOICE_VAR_SELECT_AUTO_ABILITY) {
+                rb_provide_choice_result(g, &skip_cr);
+            } else break;
+        }
     } else if (!strcmp(tok[1], "scan_live_start")) {
         if (nt < 3) { *handled = 0; return; }
         int seat = atoi(tok[2]);

@@ -1491,8 +1491,9 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         ctx2.cost_total = g->queue.pending.cost_total;
         if (g->queue.pending.cost_total_op && g->queue.pending.cost_total_op[0]) strncpy(ctx2.cost_total_op, g->queue.pending.cost_total_op, sizeof(ctx2.cost_total_op)-1);
         if (g->queue.pending.target_player_id && g->queue.pending.target_player_id[0]) strncpy(ctx2.target_player_id, g->queue.pending.target_player_id, sizeof(ctx2.target_player_id)-1);
-        char idxbuf[32]; snprintf(idxbuf,sizeof(idxbuf),"%d",idx);
-        rb_resolver_handle_revealed_cards_selection(self,g,&ctx2,was_skip?NULL:idxbuf); return 0;
+        /* `idx` is already ctx.mfi-mapped above. The revealed-selection handler
+         * maps its single-index fallback again, so pass the raw answer through. */
+        rb_resolver_handle_revealed_cards_selection(self,g,&ctx2,was_skip?NULL:selected); return 0;
     }
     if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_DECK)) {
         if (!was_skip) {

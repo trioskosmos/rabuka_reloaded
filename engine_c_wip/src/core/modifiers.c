@@ -1520,11 +1520,10 @@ void rb_clear_card_movement_tracking(GameState *g) {
     rb_clear_baton_touch_tracking(g);
 }
 
-/* ── revealed-pool provenance (Rust RevealedCardMeta.reveal_type) ───────────
-   revealed_kind[] packs RB_REVEAL_* two bits per slot, index-aligned with
-   revealed_cards[]. Rust keeps a full struct per card; the only field the
-   logic paths read for a revealed_cards entry is reveal_type, and the only
-   distinction they make is Yell|ReYell vs Ability|Cost|Untracked. */
+/* ── revealed-pool provenance (Rust RevealedCardMeta) ───────────────────────
+   revealed_kind[] packs RB_REVEAL_* two bits per slot; revealed_owner_plus1[]
+   and revealed_source[] are parallel byte/int16 columns. All three are
+   index-aligned with revealed_cards[]. */
 static unsigned char rb_rk_get(const GameState *g, int idx) {
     return (unsigned char)((g->revealed_kind[idx >> 2] >> ((idx & 3) * 2)) & 3u);
 }
@@ -1541,12 +1540,21 @@ static void rb_rk_set(GameState *g, int idx, int kind) {
    pool swap (live.c rb_process_delayed_gained_effects) saves and restores
    g->revealed_owner_plus1 via rb_revealed_owner_save/restore. */
 
-void rb_revealed_push_owner(GameState *g, int card_id, int kind, int owner) {
+void rb_revealed_push_source(GameState *g, int card_id, int kind, int owner,
+                             int source) {
     if (!g || g->n_revealed < 0 || g->n_revealed >= RB_MAX_REVEALED_CARDS) return;
     rb_rk_set(g, g->n_revealed, kind);
     g->revealed_owner_plus1[g->n_revealed] =
         (owner == 0 || owner == 1) ? (unsigned char)(owner + 1) : 0u;
+    g->revealed_source[g->n_revealed] =
+        source >= 0 && source < RB_MAX_CARD_IDS ? (int16_t)source : -1;
     g->revealed_cards[g->n_revealed++] = card_id;
+    g->n_revealed_meta = g->n_revealed;
+}
+
+void rb_revealed_push_owner(GameState *g, int card_id, int kind, int owner) {
+    rb_revealed_push_source(g, card_id, kind, owner,
+                            rb_gsc_current_ability_source_card_id(g));
 }
 
 void rb_revealed_push(GameState *g, int card_id, int kind) {
@@ -1557,6 +1565,20 @@ int rb_revealed_owner_at(const GameState *g, int idx) {
     if (!g || idx < 0 || idx >= g->n_revealed) return -1;
     unsigned char v = g->revealed_owner_plus1[idx];
     return v ? (int)v - 1 : -1;
+}
+
+int rb_revealed_source_at(const GameState *g, int idx) {
+    if (!g || idx < 0 || idx >= g->n_revealed) return -1;
+    return g->revealed_source[idx];
+}
+
+void rb_revealed_prune_stale_ability(GameState *g, int current_source) {
+    if (!g || g->n_revealed <= 0) return;
+    for (int i = g->n_revealed - 1; i >= 0; i--) {
+        if (rb_rk_get(g, i) != RB_REVEAL_ABILITY) continue;
+        if (g->revealed_source[i] == current_source) continue;
+        rb_revealed_remove_at(g, i);
+    }
 }
 
 void rb_revealed_owner_save(GameState *g, signed char *dst, int n) {
@@ -1573,11 +1595,16 @@ void rb_revealed_owner_restore(GameState *g, const signed char *src, int n) {
 
 int rb_revealed_kind_at(const GameState *g, int idx) {
     if (!g || idx < 0 || idx >= g->n_revealed) return RB_REVEAL_UNTRACKED;
-    unsigned char k = rb_rk_get(g, idx);
+    unsigned char k = (unsigned char)rb_revealed_kind_raw_at(g, idx);
     /* Rust move_from_revealed's fallback for entries without meta: synthetic
        fixtures set yell_occurred instead (transport.rs:320-324). */
     if (k == RB_REVEAL_UNTRACKED && g->yell_occurred) return RB_REVEAL_YELL;
     return (int)k;
+}
+
+int rb_revealed_kind_raw_at(const GameState *g, int idx) {
+    if (!g || idx < 0 || idx >= g->n_revealed) return RB_REVEAL_UNTRACKED;
+    return rb_rk_get(g, idx);
 }
 
 int rb_revealed_is_yell_at(const GameState *g, int idx) {
@@ -1592,9 +1619,13 @@ int rb_revealed_remove_at(GameState *g, int idx) {
         g->revealed_cards[j] = g->revealed_cards[j + 1];
         rb_rk_set(g, j, rb_rk_get(g, j + 1));
         g->revealed_owner_plus1[j] = g->revealed_owner_plus1[j + 1];
+        g->revealed_source[j] = g->revealed_source[j + 1];
     }
     g->revealed_owner_plus1[g->n_revealed - 1] = 0u;
+    g->revealed_source[g->n_revealed - 1] = -1;
+    if (idx < g->n_revealed_meta) g->n_revealed_meta--;
     g->n_revealed--;
+    if (g->n_revealed_meta > g->n_revealed) g->n_revealed_meta = g->n_revealed;
     rb_rk_set(g, g->n_revealed, RB_REVEAL_UNTRACKED);
     return cid;
 }
@@ -2196,16 +2227,19 @@ int rb_mods_replacement_appear_wait_applies(const GameState *g, int incoming, in
 
 /* -- clear_revealed_cards --
    Mirror modifiers.rs:1620-1623 (GameState::clear_revealed_cards).
-   Rust clears revealed_cards AND revealed_card_meta; RbMods/GameState has no
-   revealed_card_meta field (see field-addition request in the report).
+   Rust clears revealed_cards AND revealed_card_meta; C clears its parallel
+   kind/owner/source columns.
    Call site in Rust: engine/src/turn/phases.rs:278, the first statement of the
    victory-determination arm of advance_phase — the same arm that calls
    rb_clear_card_movement_tracking at :310. */
 void rb_clear_revealed_cards(GameState *g) {
     if (!g) return;
     g->n_revealed = 0;
+    g->n_revealed_meta = 0;
     memset(g->revealed_kind, 0, sizeof g->revealed_kind);
     memset(g->revealed_owner_plus1, 0, sizeof g->revealed_owner_plus1);
+    for (int i = 0; i < RB_MAX_REVEALED_CARDS; i++)
+        g->revealed_source[i] = -1;
 }
 
 /* -- snapshot_initial_yell_reveals (phases.rs:139-162) --

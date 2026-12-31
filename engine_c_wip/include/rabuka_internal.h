@@ -827,6 +827,7 @@ RbGscTurnPhase rb_gsc_current_turn_phase(const GameState *g);
 int         rb_gsc_can_player_act(const GameState *g, int player_id);
 int         rb_gsc_game_has_ended(const GameState *g);
 int         rb_gsc_reject_if_ended(const GameState *g);
+int         rb_gsc_current_ability_source_card_id(const GameState *g);
 
 /* ---- concede ---- */
 int  rb_gsc_concede(GameState *g, int player_id);

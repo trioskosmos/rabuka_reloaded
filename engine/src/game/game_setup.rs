@@ -2055,22 +2055,29 @@ fn area_candidates_for<'a>(
 /// cannot be paid — such abilities must not be offered (rules 9.4.2.3 / Q56).
 /// Optional-payment components stay offerable so the player can skip just that
 /// part (wakana/umi Q228).
+///
+/// Cost pricing AND the mandatory-cost check both read the unified
+/// effective-cost tree (`util::effective_activation_cost`), so a per-unit
+/// `modify_cost` discount (e.g. PL!-pb1-007's hand-discard reduction) is
+/// judged against the reduced count, the same number payment charges.
 fn activation_cost_if_payable(
     game_state: &GameState,
     ability: &crate::card::Ability,
-    stage_groups: u8,
+    facts: crate::ability::util::ActivationCostFacts,
     active_energy: u8,
     card_id: i16,
 ) -> Option<(u8, u8)> {
     let (base_cost, effective_cost) =
-        crate::ability::util::ability_effective_cost(game_state, ability, stage_groups);
+        crate::ability::util::ability_effective_cost(ability, facts);
     if let Some(c) = ability.cost.as_ref() {
         if !c.has_optional_payment() && effective_cost > active_energy {
             return None;
         }
+        let effective_tree = crate::ability::util::effective_activation_cost(ability, facts);
+        let effective_cost_ref = effective_tree.as_deref().unwrap_or(&c.0);
         if crate::ability::resolver::AbilityResolver::validate_mandatory_cost(
             game_state,
-            &c.0,
+            effective_cost_ref,
             Some(card_id),
         )
         .is_err()
@@ -2168,7 +2175,7 @@ fn activation_offer_cost(
     ability: &crate::card::Ability,
     card_id: i16,
     ability_index: usize,
-    stage_groups_cache: &mut Option<u8>,
+    cost_facts_cache: &mut Option<crate::ability::util::ActivationCostFacts>,
     active_player: &crate::player::Player,
 ) -> Option<(u8, u8)> {
     let ability_key = (card_id, ability_index, game_state.turn_number);
@@ -2177,12 +2184,13 @@ fn activation_offer_cost(
             return None;
         }
     }
-    let stage_groups = *stage_groups_cache
-        .get_or_insert_with(|| game_state.distinct_stage_groups(&active_player.id));
+    let facts = *cost_facts_cache.get_or_insert_with(|| {
+        crate::ability::util::ActivationCostFacts::for_player(game_state, active_player)
+    });
     activation_cost_if_payable(
         game_state,
         ability,
-        stage_groups,
+        facts,
         active_player.energy_zone.active_count(),
         card_id,
     )
@@ -2191,12 +2199,12 @@ fn activation_offer_cost(
 /// Shared state for the three generation scans below (X3 split of the
 /// former 840-line `generate_main_phase_actions`): the borrowed game
 /// state + active player, the actions being built, and the lazily
-/// computed stage-groups cache shared by both activation scans.
+/// computed activation-cost facts cache shared by both activation scans.
 struct GenCtx<'a> {
     game_state: &'a GameState,
     active_player: &'a crate::player::Player,
     actions: Vec<Action>,
-    stage_groups_cache: Option<u8>,
+    cost_facts_cache: Option<crate::ability::util::ActivationCostFacts>,
 }
 
 impl GenCtx<'_> {
@@ -2605,13 +2613,13 @@ fn generate_main_phase_actions(game_state: &GameState) -> Vec<Action> {
     // times per call (39,239 calls per benchmark) and memcpy-ing the
     // growing buffer each time. A hand card × 3 areas × 2 baton pairs
     // plus stage/waitroom activations plus Pass tops out well under 48.
-    // `stage_groups_cache` is computed lazily on the first activatable
+    // `cost_facts_cache` is computed lazily on the first activatable
     // stage/discard ability rather than on every main-phase pass.
     let mut ctx = GenCtx {
         game_state,
         active_player,
         actions: Vec::with_capacity(48),
-        stage_groups_cache: None,
+        cost_facts_cache: None,
     };
     ctx.actions.push(
         make_action(ActionType::Pass, "Pass - End Main Phase")
@@ -2757,7 +2765,7 @@ impl GenCtx<'_> {
                         ability,
                         card_id,
                         ability_index,
-                        &mut self.stage_groups_cache,
+                        &mut self.cost_facts_cache,
                         active_player,
                     )
                 };
@@ -3021,7 +3029,7 @@ impl GenCtx<'_> {
                         ability,
                         card_id,
                         ability_index,
-                        &mut self.stage_groups_cache,
+                        &mut self.cost_facts_cache,
                         active_player,
                     )
                 };

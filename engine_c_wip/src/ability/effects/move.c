@@ -3227,20 +3227,17 @@ void rb_move_finalize_card_movement(GameState *g, int actor,
 }
 
 /* ── rb_move_cards_core ──
- * R6b: the single post-transfer invariant core for every physical move in
- * this translation unit. A path supplies the cards it actually placed (and
- * its own placement ladder when stage/deck/top-or-bottom choice is needed);
- * this core owns the invariants that MUST hold regardless of which path did
- * the transfer:
- *   1. reveal-snapshot purge (util.rs:244 `gs.purge_revealed_snapshot`),
- *      skipped when the source IS revealed_cards (those ids were never
- *      snapshots of a physical card elsewhere);
- *   2. mods clear (rule 4.1.4) + gained-ability clear, orientation /
+ * R6b: the single post-transfer invariant core for every generic move_cards
+ * path in this translation unit. A path supplies the cards it actually placed
+ * (and its own placement ladder when stage/deck/top-or-bottom choice is
+ * needed); this core owns the invariants that MUST hold regardless of which
+ * path did the transfer:
+ *   1. mods clear (rule 4.1.4) + gained-ability clear, orientation /
  *      active-energy bump, resolver-local moved_cards, movement events,
  *      constants recalc and stage debut — all via the single
  *      rb_move_finalize_card_movement (Rust move/mod.rs:2490-2572);
- *   3. movement-triggered 自動 watchers over the recorded batch.
- *   4. deck_emptied_by_effect (Rust move/source.rs:800-817, :880-883),
+ *   2. movement-triggered 自動 watchers over the recorded batch.
+ *   3. deck_emptied_by_effect (Rust move/source.rs:800-817, :880-883),
  *      armed for RB_MOVE_CAUSE_EFFECT and RB_MOVE_CAUSE_COST milling
  *      deck_top / deck / deck_bottom to discard/waitroom. The flag triggers
  *      the post-enqueue waitroom refresh (event_bus.rs:854-870) before queued
@@ -3252,20 +3249,11 @@ static void rb_move_cards_core(GameState *g, int actor,
                                const char *state_change, const char *target,
                                RbMoveCause cause, int trigger_auto) {
     if (!g || !moved_cards || n_moved <= 0) return;
-    /* util.rs:244 purges a reveal snapshot only when the card was physically
-       moved out of a zone (move_cards / atomic_take_for_transfer). A card
-       resolved from the transient looked_at buffer (or already sitting in
-       revealed_cards) has no physical source removal, so its reveal snapshot
-       survives — e.g. reveal_until_live_card followed by move_cards
-       source=looked_at keeps the live card in revealed_cards. */
-    int transient_source =
-        source &&
-        (rb_core_zone_is(source, RB_CORE_ZONE_REVEALED_CARDS) ||
-         rb_core_zone_is(source, RB_CORE_ZONE_LOOKED_AT) ||
-         rb_core_zone_is(source, RB_CORE_ZONE_LOOKED_AT_REMAINING));
-    if (!transient_source)
-        for (int i = 0; i < n_moved; i++)
-            rb_purge_revealed_snapshot(g, moved_cards[i]);
+    /* Rust's generic execute_move_cards -> place_taken_cards path does NOT
+     * call purge_revealed_snapshot. The purge belongs to util::move_cards (the
+     * selection-answer primitive) and atomic_take_for_transfer (revealed-card
+     * picks), whose C twins purge at their own call sites. Purging here made
+     * every deck mill/reveal-transfer delete all aliased yell snapshots. */
     /* Rust move/source.rs:800-817 / :880-883 sets `deck_emptied_by_effect`
      * whenever a deck_top/deck_bottom source empties the deck, regardless of
      * whether the move is an effect or a cost (cost/handlers.rs:1430 calls the

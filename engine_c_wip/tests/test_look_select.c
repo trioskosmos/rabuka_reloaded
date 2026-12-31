@@ -401,7 +401,7 @@ static    TestGame tg;
           "reveal_per_group peeks from deck index zero");
     CHECK(tg.state.p[0].deck.n == 3,
           "reveal_per_group does not drain the deck");
-    tg.state.n_revealed = 0;
+    rb_clear_revealed_cards(&tg.state);
     rb_effect_set_action_str(&reveal, "reveal");
     rb_execute_effect_ex(&tg.state, 0, &reveal, -1);
     CHECK(tg.state.n_revealed == 2 && tg.state.revealed_cards[0] == first &&
@@ -410,7 +410,7 @@ static    TestGame tg;
     tg.state.p[0].deck.n = 0;
     test_add_to_deck(&tg, first);
     test_add_to_discard(&tg, live);
-    tg.state.n_revealed = 0;
+    rb_clear_revealed_cards(&tg.state);
     rb_effect_set_action_str(&reveal, "reveal_until_live_card");
     rb_execute_effect_ex(&tg.state, 0, &reveal, -1);
     int pool[8];
@@ -423,6 +423,40 @@ static    TestGame tg;
           "reveal_until records each revealed card");
     CHECK(!rb_has_pending_choice(&tg.state),
           "reveal_until only populates looked-at for its structural parent");
+}
+
+static void test_reveal_provenance_prune(void)
+{
+    static TestGame tg;
+    test_game_new(&tg);
+    rb_revealed_push_source(&tg.state, 101, RB_REVEAL_ABILITY, 0, 10);
+    rb_revealed_push_source(&tg.state, 102, RB_REVEAL_ABILITY, 0, 10);
+    rb_revealed_push_source(&tg.state, 103, RB_REVEAL_ABILITY, 1, 20);
+    rb_revealed_push_source(&tg.state, 104, RB_REVEAL_YELL, 1, 30);
+    rb_revealed_push_source(&tg.state, 105, RB_REVEAL_COST, 0, 40);
+    rb_revealed_prune_stale_ability(&tg.state, 10);
+    CHECK_EQ(tg.state.n_revealed, 4,
+             "deck reveal prune drops only another ability's stale reveals");
+    CHECK(tg.state.revealed_cards[0] == 101 && tg.state.revealed_cards[1] == 102 &&
+              tg.state.revealed_cards[2] == 104 && tg.state.revealed_cards[3] == 105,
+          "prune preserves same-source ability, yell, and cost entries in order");
+    CHECK(rb_revealed_source_at(&tg.state, 0) == 10 &&
+              rb_revealed_source_at(&tg.state, 1) == 10 &&
+              rb_revealed_source_at(&tg.state, 2) == 30 &&
+              rb_revealed_source_at(&tg.state, 3) == 40,
+          "source metadata stays index-aligned after prune");
+    CHECK_EQ(rb_revealed_remove_at(&tg.state, 1), 102,
+             "remove_at returns the removed revealed card");
+    CHECK_EQ(tg.state.n_revealed_meta, 3,
+             "metadata count follows revealed-card removal");
+    CHECK(rb_revealed_source_at(&tg.state, 1) == 30 &&
+              rb_revealed_source_at(&tg.state, 2) == 40,
+          "remove_at shifts source metadata with the card");
+    rb_clear_revealed_cards(&tg.state);
+    CHECK_EQ(tg.state.n_revealed_meta, 0,
+             "clear resets reveal metadata presence");
+    CHECK_EQ(rb_revealed_source_at(&tg.state, 0), -1,
+             "clear resets the absent-source sentinel");
 }
 
 int main(void)
@@ -440,6 +474,7 @@ int main(void)
     test_opponent_pool_ownership();
     test_deck_bottom_order();
     test_reveal_order_and_until_refresh();
+    test_reveal_provenance_prune();
     rb_unload();
     if (failures) return 1;
     printf("ALL LOOK SELECT CHECKS PASSED\n");

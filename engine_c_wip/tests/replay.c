@@ -766,7 +766,7 @@ static void tr_load(TestGame *tg, char **lines, int lo, int hi) {
     tg->state.n_recently_state_changed = 0;
     tg->state.n_batch_movements = 0;
     tg->state.n_position_change_events = 0;
-    tg->state.n_revealed = 0;
+    rb_clear_revealed_cards(&tg->state);
     tg->state.last_draw_count = 0;
     int cleared[512]; int ncleared = 0;
     /* Pass 1: zones, stage, under, energy counts, phase/turn. */

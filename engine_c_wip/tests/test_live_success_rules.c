@@ -114,6 +114,44 @@ static    TestGame tg; test_game_new(&tg);
     CHECK_EQ(tg.state.p[0].success.n + tg.state.p[1].success.n, 0, "no live produces no success");
 }
 
+static void test_cannot_live_discards_without_yell(void) {
+    static TestGame tg;
+    test_game_new(&tg);
+    int live = test_id(&tg, "LL-bp5-001-L");
+    int member = test_id(&tg, "PL!HS-bp2-014-N");
+    int filler = test_id(&tg, "PL!-sd1-010-SD");
+    CHECK(live >= 0 && member >= 0 && filler >= 0,
+          "cannot-live fixtures resolve");
+    if (live < 0 || member < 0 || filler < 0) return;
+
+    AbilityEffect restriction = {0};
+    rb_effect_set_action_str(&restriction, "restriction");
+    rbe_restriction_type_set_borrowed(&restriction, "cannot_live");
+    restriction.target = "self";
+    rb_execute_effect_ex(&tg.state, 0, &restriction, -1);
+    CHECK(rb_rules_cannot_live_player(&tg.state, 0),
+          "restriction effect records cannot_live for the acting seat");
+
+    stage_member(&tg, 0, 1, member);
+    fill_decks(&tg, filler, 30, 30);
+    test_add_to_live(&tg, live);
+    int deck_before = tg.state.p[0].deck.n;
+
+    int passed = rb_perform_live(&tg.state, 0);
+
+    CHECK_EQ(passed, 0, "cannot_live performance cannot pass");
+    CHECK_EQ(tg.state.p[0].deck.n, deck_before,
+             "cannot_live performs no yell and leaves the deck untouched");
+    CHECK_EQ(tg.state.n_revealed, 0,
+             "cannot_live creates no reveal snapshot");
+    CHECK_EQ(tg.state.p[0].live.n, 0,
+             "cannot_live clears the live card zone");
+    CHECK(test_zone_has_id(&tg, 0, "discard", live),
+          "cannot_live sends the live card to the waitroom");
+    CHECK_EQ(tg.state.p[0].success.n, 0,
+          "cannot_live never reaches the success zone");
+}
+
 static void test_multiple_live_all_fail(void) {
 static    TestGame tg; test_game_new(&tg);
     int live = test_id(&tg, "PL!-sd1-019-SD");
@@ -355,6 +393,7 @@ int main(void) {
     test_both_player_score_comparison_and_tie();
     test_score_zero_success_and_single_live();
     test_no_live_no_success();
+    test_cannot_live_discards_without_yell();
     test_multiple_live_all_fail();
     test_winner_placement_and_second_selection();
     test_success_zone_legality_and_selection();

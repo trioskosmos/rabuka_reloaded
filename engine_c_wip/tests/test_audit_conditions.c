@@ -906,6 +906,71 @@ static void case_score_threshold_short_circuit(Shared *sh) {
     rb_free_ability(&ab);
 }
 
+/* ====================================================================== *
+ * CASE 13 -- score comparisons use the heart-gated live total.
+ *
+ * PL!HS-cl1-012-CL compares each seat's live-card-zone score. Rust's
+ * count_for_player_target calls LiveCardZone::calculate_live_score, so a live
+ * card whose need hearts are not met contributes zero. The C summed printed
+ * scores directly, making a 1-vs-1 tie look like 3-vs-1.
+ * ====================================================================== */
+static void case_score_comparison_heart_gated(Shared *sh) {
+    static TestGame tg;
+    Condition cond;
+    Ability ab;
+    int cid, abi = 0;
+    test_game_new(&tg);
+    cid = find_cond_any(&tg, "PL!HS-cl1-012-CL", RB_COND_COMPARISON,
+                        "comparison_type", &cond, &ab, &abi);
+    if (cid < 0) { sh->failures++; return; }
+
+    int tied = test_id_exact(&tg, "PL!S-bp7-024-L");
+    if (tied < 0) {
+        fprintf(stderr, "SETUP BUG: tied live fixture missing\n");
+        sh->failures++;
+        rb_free_ability(&ab);
+        return;
+    }
+
+    static TestGame t1;
+    Condition c1;
+    Ability a1;
+    test_game_new(&t1);
+    int cid1 = load_cond(&t1, "PL!HS-cl1-012-CL", abi, RB_COND_COMPARISON,
+                         "comparison_type", &c1, &a1);
+    test_add_to_live(&t1, cid1);          /* score 2, need hearts not met */
+    test_add_to_live(&t1, tied);          /* score 1, need hearts met */
+    test_add_to_opp_live(&t1, tied);      /* opponent score 1 */
+    static const int hearts[8] = {0, 0, 2, 0, 2, 2, 0, 0};
+    for (int pl = 0; pl < 2; pl++) {
+        memcpy(t1.state.stage_hearts[pl], hearts, sizeof hearts);
+        t1.state.stage_hearts_valid[pl] = 1;
+    }
+    int pos = rb_eval_condition_for_host(&t1.state, 0, cid1, &c1);
+
+    static TestGame t2;
+    Condition c2;
+    Ability a2;
+    test_game_new(&t2);
+    int cid2 = load_cond(&t2, "PL!HS-cl1-012-CL", abi, RB_COND_COMPARISON,
+                         "comparison_type", &c2, &a2);
+    test_add_to_live(&t2, cid2);
+    test_add_to_live(&t2, tied);
+    test_add_to_opp_live(&t2, tied);
+    test_add_to_opp_live(&t2, tied);      /* opponent score 2: no tie */
+    for (int pl = 0; pl < 2; pl++) {
+        memcpy(t2.state.stage_hearts[pl], hearts, sizeof hearts);
+        t2.state.stage_hearts_valid[pl] = 1;
+    }
+    int neg = rb_eval_condition_for_host(&t2.state, 0, cid2, &c2);
+
+    assert_pair(sh, "PL!HS-cl1-012-CL score comparison",
+                "heart-gated live totals tie", 1, pos, 0, neg);
+    rb_free_ability(&ab);
+    rb_free_ability(&a1);
+    rb_free_ability(&a2);
+}
+
 /* ------------------------------------------------------------------ */
 /* driver                                                              */
 /* ------------------------------------------------------------------ */
@@ -931,7 +996,8 @@ static const Case CASES[] = {
     { "state_change_group_filter",      case_state_change_group_filter },
     { "state_change_cost_limit",        case_state_change_cost_limit },
     { "not_moved_alias",                case_not_moved_alias },
-    { "score_threshold_short_circuit",  case_score_threshold_short_circuit }
+    { "score_threshold_short_circuit",  case_score_threshold_short_circuit },
+    { "score_comparison_heart_gated",   case_score_comparison_heart_gated }
 };
 
 int main(void) {

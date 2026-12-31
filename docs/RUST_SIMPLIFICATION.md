@@ -69,8 +69,8 @@ by the full Rust gate, not by weakening tests.
   (`"!="`, `"exact"`, `"any"`) in `utility.rs`. C's generated
   `rb_compare_op_from_str` reads canonical spellings from `parse_operator`
   plus those three extras. Full Rust gate **6,531 passed / 0 failed**;
-  generated C header byte-identical; full parity unchanged
-  (5,605 PASS / 136 DIVERGED).
+  generated C header byte-identical; full parity unchanged at the time
+  (see [C_PORT_MASTER_PLAN.md §2](C_PORT_MASTER_PLAN.md) for the current baseline).
 - Full Rust gate: **6,531 passed / 0 failed**.
 
 ### Follow-ups (P4 in master plan)

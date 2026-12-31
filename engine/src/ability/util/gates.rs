@@ -147,16 +147,19 @@ pub fn activates_from_hand(ability: &Ability) -> bool {
 
 /// Effective activation cost (printed, payable): mandatory unpayable costs
 /// are withheld by the caller, optional-payment ones stay offered.
+///
+/// Both totals come from the single effective-cost evaluator
+/// (`util::effective_activation_cost`), so offer generation, affordability
+/// and payment price the same cost tree.
 pub fn ability_effective_cost(
-    game_state: &crate::game_state::GameState,
     ability: &Ability,
-    groups: u8,
+    facts: crate::ability::util::ActivationCostFacts,
 ) -> (u8, u8) {
-    match ability.cost.as_ref() {
-        Some(c) => (
-            c.energy_cost_total(),
-            game_state.effective_activation_cost_for(c, groups),
-        ),
-        None => (0, 0),
-    }
+    let Some(cost) = ability.cost.as_ref() else {
+        return (0, 0);
+    };
+    let base = cost.energy_cost_total();
+    let effective = crate::ability::util::effective_activation_cost(ability, facts)
+        .map_or(0, |c| c.energy_cost_total());
+    (base, effective)
 }

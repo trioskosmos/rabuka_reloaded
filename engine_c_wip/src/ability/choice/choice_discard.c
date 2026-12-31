@@ -355,6 +355,11 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
                 cid, seat, dst ? dst : "-");
         return 0;
     }
+    /* execute_selected_cards_from_zone reaches this destination through
+     * util::move_cards, whose successful transfer purges every reveal-snapshot
+     * entry for the card (abilities/mod.rs:741-744). The C direct-placement path
+     * bypassed that primitive, leaving stale REV/RV entries after a recover. */
+    rb_purge_revealed_snapshot(g, cid);
     /* Rust effects/move/handlers.rs:749-784 — the select-answer tail. This
      * path is `execute_selected_cards_from_zone`, NOT `execute_move_cards` and
      * NOT `finalize_card_movement`: it clears each moved card's modifiers

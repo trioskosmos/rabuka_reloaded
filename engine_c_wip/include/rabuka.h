@@ -3236,7 +3236,7 @@ typedef struct GameState {
     /* R4c-mod: Rust RevealMeta.owner (revealed_owner_plus1, 0=None) and
        Player.deck_refresh_pending_event (deck_refresh_pending[2]), formerly
        module-static in core/modifiers.c. APPENDED, never inserted. */
-    unsigned char revealed_owner_plus1[RB_MAX_REVEALED_CARDS];
+     unsigned char revealed_owner_plus1[RB_MAX_REVEALED_CARDS];
     unsigned char deck_refresh_pending[2];
     /* 登場 abilities dated 「相手のライブ開始時」 (PL!S-bp5-010-N / -011-N)
        queue their required-heart increase here until the target player's next
@@ -3282,6 +3282,12 @@ typedef struct GameState {
     Ability **retired_gained_abilities;
     int      n_retired_gained_abilities;
     int      cap_retired_gained_abilities;
+     /* Rust RevealedCardMeta.source: -1 = None, otherwise the source card id.
+        Index-aligned with revealed_cards[] / revealed_kind[] / owner. APPENDED. */
+     int16_t  revealed_source[RB_MAX_REVEALED_CARDS];
+     /* Rust revealed_card_meta.len(): direct fixture card pushes may have no
+        metadata, and RV must stay absent in that case. APPENDED. */
+     int      n_revealed_meta;
 } GameState;
 
 /* Packed access to GameState.state_change_from/to (1 bit per card). The
@@ -4137,11 +4143,17 @@ int  rb_remove_card_from_physical_zones(GameState *g, int card_id,
    revealed_kind[] stay index-aligned. */
 void rb_revealed_push(GameState *g, int card_id, int kind);
 void rb_revealed_push_owner(GameState *g, int card_id, int kind, int owner);
+void rb_revealed_push_source(GameState *g, int card_id, int kind, int owner,
+                             int source);
 int  rb_revealed_owner_at(const GameState *g, int idx);
+int  rb_revealed_source_at(const GameState *g, int idx);
 void rb_revealed_owner_save(struct GameState *g, signed char *dst, int n);
 void rb_revealed_owner_restore(struct GameState *g, const signed char *src, int n);
+/* Rust look.rs::execute_reveal stale Ability provenance prune. */
+void rb_revealed_prune_stale_ability(GameState *g, int current_source);
 void rb_materialize_limbo_revealed(GameState *g);
 int  rb_revealed_kind_at(const GameState *g, int idx);
+int  rb_revealed_kind_raw_at(const GameState *g, int idx);
 int  rb_revealed_is_yell_at(const GameState *g, int idx);
 int  rb_revealed_remove_at(GameState *g, int idx);
 void rb_revealed_remove(GameState *g, int card_id);

@@ -189,7 +189,7 @@ static void clear_board(TestGame *tg)
             P->under_cards[i].n = 0;
         }
     }
-    tg->state.n_revealed = 0;
+    rb_clear_revealed_cards(&tg->state);
     tg->state.n_selected_cards = 0;
     tg->state.n_recently_moved = 0;
     rb_resolver_state_reset(&tg->state.inline_resolver);

@@ -138,6 +138,35 @@ static    TestGame game;
     CHECK_EQ(rb_looked_at_pool(&game.state, 0, pool, 8), 0, "looked-at remainder is consumed exactly once");
 }
 
+static void test_generic_move_preserves_reveal_snapshot(void) {
+    static TestGame game;
+    test_game_new(&game);
+    int member = test_new_id(&game, "PL!-sd1-010-SD");
+    CHECK(member >= 0, "reveal-snapshot move fixture resolves");
+    if (member < 0) return;
+
+    /* Synthetic fixtures alias every physical copy to one Rust id. Rust's
+     * generic execute_move_cards path takes from the deck and places the card
+     * without purging revealed_cards; only the selection-answer move primitive
+     * util::move_cards purges. Pin that distinction here. */
+    rb_revealed_push_source(&game.state, member, RB_REVEAL_YELL, 0, member);
+    rb_revealed_push_source(&game.state, member, RB_REVEAL_YELL, 0, member);
+    test_add_to_deck(&game, member);
+    test_add_to_deck(&game, member);
+
+    AbilityEffect effect = {0};
+    rb_effect_set_action_str(&effect, "move_cards");
+    rb_effect_set_source_str(&effect, "deck_top");
+    rb_effect_set_dest_str(&effect, "discard");
+    effect.count = 1;
+    rb_execute_effect_ex(&game.state, 0, &effect, -1);
+
+    CHECK_EQ(game.state.p[0].deck.n, 1, "generic deck move takes exactly one card");
+    CHECK_EQ(game.state.p[0].discard.n, 1, "generic deck move places one card in waitroom");
+    CHECK_EQ(game.state.n_revealed, 2,
+             "generic move_cards does not purge unrelated reveal snapshots");
+}
+
 int main(void) {
     if (rb_load("src") != 0) return 1;
     test_mandatory_selection_takes_count();
@@ -145,6 +174,7 @@ int main(void) {
     test_under_member_single_host();
     test_success_replacement_move();
     test_looked_at_remainder();
+    test_generic_move_preserves_reveal_snapshot();
     rb_unload();
     if (failures) return 1;
     printf("ALL MOVE CARD CHECKS PASSED\n");

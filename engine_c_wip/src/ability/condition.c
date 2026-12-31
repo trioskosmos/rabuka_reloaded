@@ -2744,6 +2744,23 @@ int count_group_cards_in_cards(const int16_t *cards, int n, const char *group_na
     return count;
 }
 
+static int count_success_zone_score(const GameState *g, int pl) {
+    const RbPlayer *P = &g->p[pl];
+    int total = 0;
+    for (int i = 0; i < P->success.n; i++) {
+        Card cc;
+        if (!rb_decode_card_by_index((uint32_t)P->success.cards[i], &cc)) continue;
+        int score = (int)cc.score + rb_mods_get_score((RbMods *)&g->mods,
+                                                     P->success.cards[i]);
+        rb_free_card(&cc);
+        if (score < 0) score = 0;
+        if (score > 255) score = 255;
+        total += score;
+        if (total > 255) total = 255;
+    }
+    return total;
+}
+
 /* ── count_for_player_target: count by comparison type ── */
 static int count_for_player_target(const RbCondCtx *ctx, int pl, const char *location, const char *comparison_type, const Condition *c) {
     const GameState *g = ctx->g;
@@ -2751,32 +2768,29 @@ static int count_for_player_target(const RbCondCtx *ctx, int pl, const char *loc
     int ctk = rb_cond_cmp_type(comparison_type);
     int lk = rb_cond_zone_from_str(location);
     if (ctk == RB_CCT_SCORE) {
-        int total = 0;
-        if (!location || lk == RB_CORE_ZONE_LIVE_CARD_ZONE) {
-            for (int i = 0; i < P->live.n; i++) {
-                Card cc; int s = 0;
-                if (rb_decode_card_by_index((uint32_t)P->live.cards[i], &cc)) {
-                    s = cc.score + rb_mods_get_score((RbMods*)&g->mods, P->live.cards[i]);
-                    rb_free_card(&cc);
-                }
-                total += s < 0 ? 0 : s;
-            }
+        int cheer = pl == 0 ? g->player1_cheer_blade_heart_count
+                            : g->player2_cheer_blade_heart_count;
+        int bonus = pl == 0 ? g->mods.p1_constant_total_score_bonus
+                            : g->mods.p2_constant_total_score_bonus;
+        const int *stage = g->stage_hearts_valid[pl] ? g->stage_hearts[pl] : NULL;
+        int success = count_success_zone_score(g, pl);
+
+        if (lk == RB_CORE_ZONE_LIVE_CARD_ZONE)
+            return rb_live_calculate_score(g, pl, cheer, stage, bonus);
+        if (lk == RB_CORE_ZONE_SUCCESS_LIVE_ZONE) {
+            int ref_bonus = P->success.n > 0
+                ? (pl == 0 ? g->mods.p1_success_zone_score_ref_bonus
+                           : g->mods.p2_success_zone_score_ref_bonus)
+                : 0;
+            return rb_saturate_u8(success + ref_bonus);
         }
-        if (!location || lk == RB_CORE_ZONE_SUCCESS_LIVE_ZONE) {
-            for (int i = 0; i < P->success.n; i++) {
-                Card cc; int s = 0;
-                if (rb_decode_card_by_index((uint32_t)P->success.cards[i], &cc)) {
-                    s = cc.score + rb_mods_get_score((RbMods*)&g->mods, P->success.cards[i]);
-                    rb_free_card(&cc);
-                }
-                total += s < 0 ? 0 : s;
-            }
+        if (!location || !*location) {
+            int live = rb_live_calculate_score(g, pl, 0, stage, 0);
+            int total = live + success + cheer;
+            if (bonus > 0) total += rb_saturate_u8(bonus);
+            return rb_saturate_u8(total);
         }
-        int bonus = pl == 0
-                  ? g->mods.p1_constant_total_score_bonus
-                  : g->mods.p2_constant_total_score_bonus;
-        if (bonus > 0) total += bonus;
-        return total;
+        return 0;
     }
     if (ctk == RB_CCT_COST) {
         int total = 0;
@@ -2949,7 +2963,13 @@ int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
                 RB_DEBUG_LOG( "[SCORE_PRE_MOVED] pool_n=%d min=%d\n", n_moved_pool, matched_min);
             return matched_min < 0 ? 0 : matched_min;
         }
-        return get_count_for_target(ctx, c, target);
+        int total = get_count_for_target(ctx, c, target);
+        const char *scope = resolve_target_for_scope(c);
+        if (scope && rb_target_player_from_str(scope) == RB_TARGET_BOTH &&
+            !rb_cond_str(c, RB_CF_COMPARISON_TARGET)) {
+            total += get_count_for_target(ctx, c, "opponent");
+        }
+        return rb_saturate_u8(total);
     }
     if (ct_kind == RB_CCT_COST) {
         /* card_count.rs:1697-1703 -> count_for_preceding_moved_cost (:1401-1428):

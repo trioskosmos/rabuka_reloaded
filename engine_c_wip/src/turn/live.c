@@ -824,6 +824,36 @@ static int live_build_member_contributions(const GameState *g, int pl,
 int rb_perform_live(GameState *g, int pl){
     if (!g || pl < 0 || pl > 1) return 0;
     RbPlayer *P=&g->p[pl];
+    /* Rust player_perform_live checks cannot_live before building member
+     * contributions and before the empty-live-zone return (live/cheer.rs:478).
+     * The prohibition discards the set live cards without a yell, so no deck
+     * cards move and no reveal entries are created. The caller still runs the
+     * post-snapshot auto sweep, as phases.rs does for this empty performance. */
+    if (rb_rules_cannot_live_player(g, pl)) {
+        int moved[RB_MAX_LIVE_CARDS];
+        int n_moved = 0;
+        while (P->live.n > 0 && n_moved < RB_MAX_LIVE_CARDS) {
+            int cid = P->live.cards[0];
+            for (int k = 0; k + 1 < P->live.n; k++)
+                P->live.cards[k] = P->live.cards[k + 1];
+            P->live.n--;
+            rb_waitroom_add(P, cid);
+            moved[n_moved++] = cid;
+        }
+        if (n_moved > 0) rb_set_recently_moved_batch(g, moved, n_moved);
+        g->live_success[pl] = 0;
+        g->live_score[pl] = 0;
+        g->yell_occurred = 0;
+        if (rb_gsc_snapshot_reserve(g, g->n_snapshots + 1)) {
+            RbLiveSnapshot *s = &g->snapshots[g->n_snapshots++];
+            memset(s, 0, sizeof *s);
+            s->player = pl;
+            s->turn = g->turn;
+            s->success = 0;
+            s->total_score = 0;
+        }
+        return 0;
+    }
     /* R4c-live: Rust's LivePerformanceData.member_contributions is returned by
        player_perform_live and moved into the snapshot by the caller; its C twin
        is owned by this single rb_perform_live frame, never by the process. */
@@ -922,8 +952,10 @@ int rb_perform_live(GameState *g, int pl){
             for (int i = 0; i < 8; i++)
                 perf_total_hearts[i] = perf_stage[i] + blade_hearts[i];
         }
+        int yell_source = P->live.n > 0 ? P->live.cards[0] : -1;
         for (int i = 0; i < n_yell && i < RB_MAX_REVEALED_CARDS; i++)
-            rb_revealed_push_owner(g, yell_cards[i], RB_REVEAL_YELL, pl);
+            rb_revealed_push_source(g, yell_cards[i], RB_REVEAL_YELL, pl,
+                                    yell_source);
         /* phases.rs:1038 snapshot_initial_yell_reveals: before autos can
            re-yell and clear revealed_cards. */
         rb_snapshot_initial_yell_reveals(g);
@@ -2423,13 +2455,16 @@ void rb_process_delayed_gained_effects(GameState *g) {
     int saved_revealed[RB_MAX_REVEALED_CARDS];
     unsigned char saved_revealed_kind[RB_REVEAL_KIND_BYTES];
     signed char saved_revealed_owner[RB_MAX_REVEALED_CARDS];
+    int16_t saved_revealed_source[RB_MAX_REVEALED_CARDS];
     int saved_revealed_n = g->n_revealed;
+    int saved_revealed_meta_n = g->n_revealed_meta;
     int saved_activating = g->activating_card;
     for (int i = 0; i < saved_revealed_n && i < RB_MAX_REVEALED_CARDS; i++) {
         saved_revealed[i] = g->revealed_cards[i];
     }
     memcpy(saved_revealed_kind, g->revealed_kind, sizeof saved_revealed_kind);
     rb_revealed_owner_save(g, saved_revealed_owner, saved_revealed_n);
+    memcpy(saved_revealed_source, g->revealed_source, sizeof saved_revealed_source);
 
     for (int i = 0; i < g->n_delayed_gained_effects; i++) {
         RbDelayedGainedEffect *delayed = &g->delayed_gained_effects[i];
@@ -2451,8 +2486,9 @@ void rb_process_delayed_gained_effects(GameState *g) {
 
         rb_clear_revealed_cards(g);
         for (int j = 0; j < snapshot->n_yell_cards && j < RB_MAX_REVEALED_CARDS; j++) {
-            rb_revealed_push_owner(g, snapshot->yell_cards[j], RB_REVEAL_YELL,
-                                  snapshot->player);
+            int yell_source = snapshot->n_lives > 0 ? snapshot->lives[0] : -1;
+            rb_revealed_push_source(g, snapshot->yell_cards[j], RB_REVEAL_YELL,
+                                    snapshot->player, yell_source);
         }
         g->activating_card = delayed->card_id;
         rb_execute_effect_ex(g, owner, delayed->effect, delayed->card_id);
@@ -2460,11 +2496,13 @@ void rb_process_delayed_gained_effects(GameState *g) {
     }
 
     g->n_revealed = saved_revealed_n;
+    g->n_revealed_meta = saved_revealed_meta_n;
     for (int i = 0; i < saved_revealed_n && i < RB_MAX_REVEALED_CARDS; i++) {
         g->revealed_cards[i] = saved_revealed[i];
     }
     memcpy(g->revealed_kind, saved_revealed_kind, sizeof saved_revealed_kind);
     rb_revealed_owner_restore(g, saved_revealed_owner, saved_revealed_n);
+    memcpy(g->revealed_source, saved_revealed_source, sizeof g->revealed_source);
     g->activating_card = saved_activating;
     for (int i = 0; i < g->n_delayed_gained_effects; i++) {
         rb_effect_free(g->delayed_gained_effects[i].effect);
