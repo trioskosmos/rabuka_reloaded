@@ -146,11 +146,6 @@ pub struct ResolverSession {
     /// may change during effect execution (e.g. process_pending_auto_abilities).
     pub current_ability_index: Option<usize>,
     pub debug_trace: bool,
-    /// The Early use-limit pass already evaluated `can_activate_effect`
-    /// true for this resolution against unchanged state; the two
-    /// downstream gates (run_ability_effect, execute_effect) skip
-    /// re-evaluation. Consumed (cleared) by the execute gate.
-    pub pre_gated_pass: bool,
 }
 
 /// What is executing right now.
@@ -493,7 +488,6 @@ impl AbilityResolver {
                 current_ability_index: None,
                 activating_card_id,
                 debug_trace: false,
-                pre_gated_pass: false,
             },
             in_flight: InFlight {
                 execution_context: ExecutionContext::None,
@@ -1232,6 +1226,7 @@ impl AbilityResolver {
         ability_key: Option<(i16, usize, u8)>,
         activating_card: Option<i16>,
         cost_already_paid: bool,
+        pre_gated: bool,
         dbg: &mut AbDebug,
     ) -> Result<bool, String> {
         let Some(ref effect) = ability.effect else {
@@ -1250,7 +1245,7 @@ impl AbilityResolver {
         // be met in the current game state (after cost payment). This prevents
         // effects like "choice" from being shown when the condition fails.
         // Skipped when the Early pass already proved it against this state.
-        if !self.session.pre_gated_pass
+        if !pre_gated
             && (effect.condition.is_some() || effect.activation_condition_parsed_any().is_some())
         {
             let passed = self.can_activate_effect(gs, effect);
@@ -1273,7 +1268,7 @@ impl AbilityResolver {
                 return Ok(true);
             }
         }
-        if let Err(e) = self.execute_effect(gs, effect) {
+        if let Err(e) = self.execute_effect_with_verdict(gs, effect, pre_gated) {
             dbg.p("RESULT", format_args!("EFFECT FAILED: {}", e));
             let items = drain_verdicts();
             self.push_ability_result(gs, "failure", items, Some(&e));
@@ -1453,10 +1448,15 @@ impl AbilityResolver {
         // the run/execute gates don't re-evaluate the same condition
         // against unchanged state (post-cost gates above are pure
         // predicates; handle_pending_choice returns before execution).
-        self.session.pre_gated_pass = false;
-        if record_use_limit(self, gs, &ability, ability_key, cost_already_paid, UseLimitPhase::Early, None) == Some(true) {
-            self.session.pre_gated_pass = true;
-        }
+        let pre_gated = record_use_limit(
+            self,
+            gs,
+            &ability,
+            ability_key,
+            cost_already_paid,
+            UseLimitPhase::Early,
+            None,
+        ) == Some(true);
 
         if handle_pending_choice(self, gs, &ability, ability_key, cost_already_paid, true) {
             return Ok(());
@@ -1505,7 +1505,15 @@ impl AbilityResolver {
 
         #[cfg(not(feature = "no_std"))]
         let _t = crate::timer::Timer::start("resolve::run_effect");
-        if self.run_ability_effect(gs, &ability, ability_key, activating_card, cost_already_paid, &mut dbg)? {
+        if self.run_ability_effect(
+            gs,
+            &ability,
+            ability_key,
+            activating_card,
+            cost_already_paid,
+            pre_gated,
+            &mut dbg,
+        )? {
             #[cfg(not(feature = "no_std"))]
             drop(_t);
             return Ok(());

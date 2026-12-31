@@ -61,11 +61,6 @@ impl AbilityResolver {
     /// condition failure info is captured by push_ability_result upstream.
     /// Returns true when the caller must `return Ok(())`.
     fn gate_effect_activation(&mut self, gs: &mut GameState, effect: &AbilityEffect) -> bool {
-        // Consume the Early verdict: already proven against this state.
-        if self.session.pre_gated_pass {
-            self.session.pre_gated_pass = false;
-            return false;
-        }
         if self.can_activate_effect(gs, effect) {
             return false;
         }
@@ -183,6 +178,19 @@ impl AbilityResolver {
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) -> Result<(), String> {
+        self.execute_effect_with_verdict(gs, effect, false)
+    }
+
+    /// Execute an effect with the condition verdict carried as a value:
+    /// `pre_gated` means the Early use-limit pass already evaluated
+    /// `can_activate_effect` true against this state, so the activation gate
+    /// and its verdict capture are skipped for this call only.
+    pub(crate) fn execute_effect_with_verdict(
+        &mut self,
+        gs: &mut GameState,
+        effect: &AbilityEffect,
+        pre_gated: bool,
+    ) -> Result<(), String> {
         let mut dbg = AbDebug::new();
         dbg.effect(effect);
         log::trace!(
@@ -194,19 +202,25 @@ impl AbilityResolver {
             effect.effect_steps.is_some(),
             effect.actions().is_some()
         );
-        #[cfg(not(feature = "no_std"))]
-        let exec_snapshot = crate::ability::log::buffer_len();
-        if self.gate_effect_activation(gs, effect) {
-            return Ok(());
-        }
-        if self.gate_incomplete_placement(gs, effect) {
-            return Ok(());
-        }
-        // Drain condition verdicts from the can_activate_effect pre-check;
-        // the effect execution will produce its own items and we don't want duplicates.
-        #[cfg(not(feature = "no_std"))]
-        {
-            let _pre = crate::ability::log::drain_verdicts_since(exec_snapshot);
+        if pre_gated {
+            if self.gate_incomplete_placement(gs, effect) {
+                return Ok(());
+            }
+        } else {
+            #[cfg(not(feature = "no_std"))]
+            let exec_snapshot = crate::ability::log::buffer_len();
+            if self.gate_effect_activation(gs, effect) {
+                return Ok(());
+            }
+            if self.gate_incomplete_placement(gs, effect) {
+                return Ok(());
+            }
+            // Drain condition verdicts from the can_activate_effect pre-check;
+            // the effect execution will produce its own items and we don't want duplicates.
+            #[cfg(not(feature = "no_std"))]
+            {
+                let _pre = crate::ability::log::drain_verdicts_since(exec_snapshot);
+            }
         }
 
         // non_stackable check: skip if this effect is already active
