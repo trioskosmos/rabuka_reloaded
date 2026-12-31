@@ -211,12 +211,12 @@ impl super::resolver::AbilityResolver {
     ) -> Result<(), String> {
         if ctx.is_select_action {
             if ctx.indices.is_empty() {
-                if self.carried.both_activation_pending_self {
+                if self.carried.both_activation.pending_self {
                     // Both-activation self-half SKIP (idx298): drop only
                     // the self re-apply (pending[0]); the queued
                     // opponent half behind it must still run — the
                     // activator passed the single activation across.
-                    self.carried.both_activation_pending_self = false;
+                    self.carried.both_activation.clear_pending_self();
                     let mut pending = gs.ability_queue.take_pending_actions();
                     if !pending.is_empty() {
                         pending.remove(0);
@@ -303,10 +303,10 @@ impl super::resolver::AbilityResolver {
                     // Both-activation self-half prompt (idx298): a pick
                     // spends the combined activation budget so the
                     // queued opponent half no-ops; a skip leaves it free.
-                    if self.carried.both_activation_pending_self {
-                        self.carried.both_activation_pending_self = false;
+                    if self.carried.both_activation.pending_self {
+                        self.carried.both_activation.clear_pending_self();
                         if !cards.is_empty() {
-                            self.carried.both_activation_spent = true;
+                            self.carried.both_activation.mark_spent();
                         }
                     }
                     if !cards.is_empty()

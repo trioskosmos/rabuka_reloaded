@@ -206,6 +206,104 @@ pub struct AwaitingChoice {
     pub replacement_original_suppressed: bool,
 }
 
+/// Phase of the C6 keep-N-shuffle-rest continuation (both hands).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum KeepShufflePhase {
+    #[default]
+    Idle,
+    AwaitingSelf,
+    AwaitingOpponent,
+}
+
+/// Scoped continuation state for 「手札をN枚残し、残りをデッキ下に置く」.
+///
+/// Kept out of `Selection`'s flat field list: one state machine owns the phase,
+/// the count, both hand snapshots, and the kept hand positions, so reset and
+/// phase transitions cannot desync from each other.
+#[derive(Clone, Debug, Default)]
+pub struct KeepShuffleState {
+    phase: KeepShufflePhase,
+    pub count: u8,
+    pub snapshots: SmallVec<[Vec<i16>; 2]>,
+    /// The hand POSITIONS each player chose to KEEP (per keep-shuffle phase).
+    /// Stored as positions, not card ids, because a hand can hold multiple
+    /// copies of the same card id (e.g. test fillers).
+    pub selected: SmallVec<[u8; 8]>,
+}
+
+impl KeepShuffleState {
+    pub fn is_active(&self) -> bool {
+        self.phase != KeepShufflePhase::Idle
+    }
+
+    pub fn awaiting_self(&self) -> bool {
+        self.phase == KeepShufflePhase::AwaitingSelf
+    }
+
+    pub fn awaiting_opponent(&self) -> bool {
+        self.phase == KeepShufflePhase::AwaitingOpponent
+    }
+
+    pub fn phase(&self) -> KeepShufflePhase {
+        self.phase
+    }
+
+    /// Start a fresh two-seat keep-shuffle with self's hand snapshot.
+    pub fn begin_self(&mut self, count: u8, snapshot: Vec<i16>) {
+        self.reset();
+        self.count = count;
+        self.snapshots.push(snapshot);
+        self.phase = KeepShufflePhase::AwaitingSelf;
+    }
+
+    /// Self's pick finished: record opponent's snapshot and advance.
+    pub fn advance_to_opponent(&mut self, snapshot: Vec<i16>) {
+        self.selected.clear();
+        self.snapshots.push(snapshot);
+        self.phase = KeepShufflePhase::AwaitingOpponent;
+    }
+
+    pub fn finish(&mut self) {
+        self.reset();
+    }
+
+    fn reset(&mut self) {
+        self.phase = KeepShufflePhase::Idle;
+        self.snapshots.clear();
+        self.selected.clear();
+    }
+}
+
+/// Scoped budget for a both-targets member ACTIVATION split into self /
+/// opponent halves (idx298): the printed clause activates ONE member total,
+/// but the halves execute independently — a sole own candidate auto-applied
+/// AND the opponent half then applied too. `pending_self` marks a self-half
+/// prompt in flight; `spent` is set when the self half actually applies a
+/// change, and the opponent half then no-ops.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct BothActivationBudget {
+    pub pending_self: bool,
+    pub spent: bool,
+}
+
+impl BothActivationBudget {
+    pub fn reset(&mut self) {
+        *self = Self::default();
+    }
+
+    pub fn begin_self_half(&mut self) {
+        self.pending_self = true;
+    }
+
+    pub fn clear_pending_self(&mut self) {
+        self.pending_self = false;
+    }
+
+    pub fn mark_spent(&mut self) {
+        self.spent = true;
+    }
+}
+
 /// What the player chose, as recorded by the handler that consumed the answer.
 ///
 /// Written when a choice is finalised, read by the steps that run after it.
@@ -230,16 +328,9 @@ pub struct Selection {
     /// distinct/target_count action. Used by the saved action to exclude cards
     /// selected BEFORE the choice, without excluding the card selected BY it.
     pub count_at_save: Option<u8>,
-    /// C6 keep-N-shuffle-rest: phase 0=idle, 1=awaiting self's hand selection,
-    /// 2=awaiting opponent's hand selection. Snapshots hold each player's hand
-    /// at selection time so the non-selected cards can be moved under the deck.
-    pub keep_shuffle_phase: u8,
-    pub keep_shuffle_count: u8,
-    pub keep_shuffle_snapshots: SmallVec<[Vec<i16>; 2]>,
-    /// The hand POSITIONS each player chose to KEEP (per keep-shuffle phase).
-    /// Stored as positions, not card ids, because a hand can hold multiple
-    /// copies of the same card id (e.g. test fillers).
-    pub keep_shuffle_selected: SmallVec<[u8; 8]>,
+    /// C6 keep-N-shuffle-rest continuation state (phase, count, snapshots,
+    /// kept positions). See [`KeepShuffleState`].
+    pub keep_shuffle: KeepShuffleState,
 }
 
 /// Borrowed projection of a finished pick: the picked card ids plus the
@@ -353,16 +444,9 @@ pub struct Carried {
     /// the cap. Re-prompt option lists exclude capped-out series.
     /// Reset together with `looked_at_taken`.
     pub looked_at_taken_series: Vec<(String, u8)>,
-    /// Budget for a both-targets member ACTIVATION split into self /
-    /// opponent halves (idx298): the printed clause activates ONE
-    /// member total, but the halves execute independently — a sole
-    /// own candidate auto-applied AND the opponent half then applied
-    /// too. `pending_self` marks a self-half prompt in flight;
-    /// `spent` is set when the self half actually applies a change,
-    /// and the opponent half then no-ops. Cleared when a both-target
-    /// activation enters handle_both_targets.
-    pub both_activation_pending_self: bool,
-    pub both_activation_spent: bool,
+    /// Both-targets activation budget; cleared when a both-target
+    /// activation enters `handle_both_targets`. See [`BothActivationBudget`].
+    pub both_activation: BothActivationBudget,
     pub last_known_members: SmallVec<[(i16, LastKnownMemberInfo); 2]>,
 }
 

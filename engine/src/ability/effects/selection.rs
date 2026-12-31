@@ -5,7 +5,7 @@
 //! the question; `ability/choice/` answers it.
 use crate::core::constants::CountCast;
 use super::super::enums::{ZoneId};
-use super::super::resolver::AbilityResolver;
+use super::super::resolver::{AbilityResolver, KeepShufflePhase};
 use super::super::types::{Choice, ExecutionContext};
 
 use crate::ability::queue::ConditionalChoice;
@@ -257,47 +257,42 @@ impl AbilityResolver {
         effect: &AbilityEffect,
     ) -> Result<(), String> {
         let count = effect.count_or(1);
-        let phase = self.selection.keep_shuffle_phase;
-        if phase == 0 {
-            self.selection.keep_shuffle_count = count;
+        let phase = self.selection.keep_shuffle.phase();
+        if phase == KeepShufflePhase::Idle {
             let Some(player) = gs.try_resolve_target_player_mut("self") else {
                 return Err(
                     "unresolvable target 'self' — refusing (wrong-player guard)"
                         .to_string(),
                 );
             };
-            self.selection.keep_shuffle_snapshots.clear();
-            self.selection.keep_shuffle_snapshots
-                .push(player.hand.cards.to_vec());
+            let snapshot = player.hand.cards.to_vec();
             let Some(c) = self.make_hand_selection_choice(gs, "self", count, effect) else {
                 return Err(
                     "unresolvable target 'self' — refusing (wrong-player guard)"
                         .to_string(),
                 );
             };
-            self.selection.keep_shuffle_phase = 1;
+            self.selection.keep_shuffle.begin_self(count, snapshot);
             self.awaiting.choice = Some(c);
             self.in_flight.execution_context = ExecutionContext::SingleEffect { effect_index: 0 };
             return Ok(());
         }
-        if phase == 1 {
+        if phase == KeepShufflePhase::AwaitingSelf {
             // Phase 1 is now handled directly in choice.rs::handle_hand_selection
             // (moves self's non-selected under deck and prompts opponent).
             // This fallback only runs if choice.rs did not already advance the
             // phase (e.g. legacy path / direct re-entry). Guard against double
             // move by checking snapshot count.
-            if self.selection.keep_shuffle_snapshots.len() == 1 {
-                let snapshot = self.selection.keep_shuffle_snapshots[0].clone();
+            if self.selection.keep_shuffle.snapshots.len() == 1 {
+                let snapshot = self.selection.keep_shuffle.snapshots[0].clone();
                 self.move_non_selected_hand_to_deck_bottom(gs, "self", &snapshot);
-                self.selection.keep_shuffle_selected.clear();
                 let Some(player) = gs.try_resolve_target_player_mut("opponent") else {
                     return Err(
                         "unresolvable target 'opponent' — refusing (wrong-player guard)"
                             .to_string(),
                     );
                 };
-                self.selection.keep_shuffle_snapshots
-                    .push(player.hand.cards.to_vec());
+                let opp_snapshot = player.hand.cards.to_vec();
                 let Some(c) =
                     self.make_hand_selection_choice(gs, "opponent", count, effect)
                 else {
@@ -306,20 +301,18 @@ impl AbilityResolver {
                             .to_string(),
                     );
                 };
-                self.selection.keep_shuffle_phase = 2;
+                self.selection.keep_shuffle.advance_to_opponent(opp_snapshot);
                 self.awaiting.choice = Some(c);
                 self.in_flight.execution_context = ExecutionContext::SingleEffect { effect_index: 0 };
             }
             return Ok(());
         }
-        // phase == 2: opponent's selection resolved.
-        if self.selection.keep_shuffle_snapshots.len() >= 2 {
-            let snapshot = self.selection.keep_shuffle_snapshots[1].clone();
+        // AwaitingOpponent: opponent's selection resolved.
+        if self.selection.keep_shuffle.snapshots.len() >= 2 {
+            let snapshot = self.selection.keep_shuffle.snapshots[1].clone();
             self.move_non_selected_hand_to_deck_bottom(gs, "opponent", &snapshot);
         }
-        self.selection.keep_shuffle_phase = 0;
-        self.selection.keep_shuffle_snapshots.clear();
-        self.selection.keep_shuffle_selected.clear();
+        self.selection.keep_shuffle.finish();
         Ok(())
     }
 
@@ -362,7 +355,7 @@ impl AbilityResolver {
     ) {
         // hand_snapshot is the player's hand at selection time (unchanged since).
         // Keep snapshot[kept_pos] in hand; move the other positions under deck.
-        let kept_positions = self.selection.keep_shuffle_selected.to_vec();
+        let kept_positions = self.selection.keep_shuffle.selected.to_vec();
         // Fail-closed (this fn returns `()`): an unresolvable target moves
         // nothing — no hand cards are shuffled under a defaulted seat's
         // deck. Callers keep their existing phase bookkeeping.

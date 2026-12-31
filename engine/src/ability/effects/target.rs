@@ -150,8 +150,7 @@ impl AbilityResolver {
             && effect.filter().card_type.as_ref()
                 .is_some_and(|ct| ct.as_card_str() == "member_card");
         if is_both_activation {
-            self.carried.both_activation_pending_self = false;
-            self.carried.both_activation_spent = false;
+            self.carried.both_activation.reset();
         }
 
         // Execute for self first

@@ -323,7 +323,7 @@ impl super::resolver::AbilityResolver {
         // moved); the handler later shuffles the non-selected under the deck.
         // Record the chosen card IDs into selected_cards and return — do NOT
         // execute the selection (move) or clear selected_cards.
-        if self.selection.keep_shuffle_phase > 0 {
+        if self.selection.keep_shuffle.is_active() {
             let target = ctx
                 .target_player_id
                 .as_deref()
@@ -337,16 +337,16 @@ impl super::resolver::AbilityResolver {
             // selection, so these absolute positions map onto the snapshot).
             for &idx in hand_idx.iter() {
                 let idx = idx.u8_count();
-                if !self.selection.keep_shuffle_selected.contains(&idx) {
-                    self.selection.keep_shuffle_selected.push(idx);
+                if !self.selection.keep_shuffle.selected.contains(&idx) {
+                    self.selection.keep_shuffle.selected.push(idx);
                 }
             }
-            let count = usize::from(self.selection.keep_shuffle_count);
+            let count = usize::from(self.selection.keep_shuffle.count);
             let available_idxs: Vec<usize> = (0..hand_cards.len())
-                .filter(|i| !self.selection.keep_shuffle_selected.contains(&i.u8_count()))
+                .filter(|i| !self.selection.keep_shuffle.selected.contains(&i.u8_count()))
                 .collect();
             if hand_idx.len() < count && !hand_idx.is_empty() && !available_idxs.is_empty() {
-                let remaining = count.saturating_sub(self.selection.keep_shuffle_selected.len().min(count));
+                let remaining = count.saturating_sub(self.selection.keep_shuffle.selected.len().min(count));
                 let fi = Some(available_idxs);
                 let desc = format!(
                     "Select up to {} more card(s) from hand to keep",
@@ -370,18 +370,16 @@ impl super::resolver::AbilityResolver {
                 self.store_pending_choice(gs);
                 return Ok(());
             }
-            if self.selection.keep_shuffle_phase == 1 {
+            if self.selection.keep_shuffle.awaiting_self() {
                 // Self's selection completed (including empty "keep 0" which
                 // correctly shuffles the entire hand under). Move self's
                 // non-selected cards, then prompt opponent.
-                let snapshot = self.selection.keep_shuffle_snapshots[0].clone();
+                let snapshot = self.selection.keep_shuffle.snapshots[0].clone();
                 self.move_non_selected_hand_to_deck_bottom(gs, "self", &snapshot);
-                self.selection.keep_shuffle_selected.clear();
-                // Snapshot opponent hand before prompting
                 let Some(opp) = gs.try_resolve_target_player("opponent") else { return Err(format!("unresolvable target 'opponent' — refusing (wrong-player guard)")); };
                 let opp_hand = opp.hand.cards.to_vec();
-                self.selection.keep_shuffle_snapshots.push(opp_hand);
-                let opp_hand_len = self.selection.keep_shuffle_snapshots[1].len();
+                self.selection.keep_shuffle.advance_to_opponent(opp_hand);
+                let opp_hand_len = self.selection.keep_shuffle.snapshots[1].len();
                 let pick = (count).min(opp_hand_len);
                 let c = crate::ability::types::Choice::select_cards(
                     ZoneId::Hand.to_str(),
@@ -395,7 +393,6 @@ impl super::resolver::AbilityResolver {
                 )))
                 .target_player_id(Some("opponent".to_string()))
                 .build();
-                self.selection.keep_shuffle_phase = 2;
                 self.in_flight.spawn_context.target =
                     Some(crate::ability::types::opponent_target());
                 self.awaiting.choice = Some(c);
@@ -405,12 +402,10 @@ impl super::resolver::AbilityResolver {
             // Opponent's selection is recorded (phase 2). The effect does not
             // re-enter at phase 2 (sub-choice resolution), so move opponent's
             // non-selected hand cards under opponent's deck right here.
-            if self.selection.keep_shuffle_phase == 2 {
-                let snapshot = self.selection.keep_shuffle_snapshots[1].clone();
+            if self.selection.keep_shuffle.awaiting_opponent() {
+                let snapshot = self.selection.keep_shuffle.snapshots[1].clone();
                 self.move_non_selected_hand_to_deck_bottom(gs, "opponent", &snapshot);
-                self.selection.keep_shuffle_phase = 0;
-                self.selection.keep_shuffle_snapshots.clear();
-                self.selection.keep_shuffle_selected.clear();
+                self.selection.keep_shuffle.finish();
                 self.in_flight.spawn_context.target = None;
                 // The sequential's second action is "draw 3 for both". The
                 // pending queue may be corrupted (observed n=2 [select,draw]),

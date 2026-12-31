@@ -409,7 +409,7 @@ impl AbilityResolver {
             && card_type_filter == Some("member_card")
             && !actual_targets.is_empty()
         {
-            self.carried.both_activation_spent = true;
+            self.carried.both_activation.mark_spent();
         }
         // Push changed cards to selected_cards so subsequent sequential
         // actions (e.g. gain_resource with target_from_selection: true)
@@ -490,7 +490,7 @@ impl AbilityResolver {
         // Combined-pool both-activation budget (idx298): once the
         // self half of a both-targets activation has applied its one
         // change, the opponent half must not activate a second member.
-        if self.carried.both_activation_spent
+        if self.carried.both_activation.spent
             && target == "opponent"
             && state_change == "active"
             && card_type_filter.as_deref() == Some("member_card")
@@ -763,7 +763,7 @@ impl AbilityResolver {
                     && state_change == "active"
                     && card_type_filter.as_deref() == Some("member_card")
                 {
-                    self.carried.both_activation_pending_self = true;
+                    self.carried.both_activation.begin_self_half();
                 }
                 let allow_skip = max;
                 let pick_count = usize::from(count);
