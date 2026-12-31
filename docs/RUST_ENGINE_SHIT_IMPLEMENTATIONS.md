@@ -62,7 +62,7 @@ reflect concurrent C port work, not Rust regressions).
 | §5.1 ONE `effective_activation_cost` evaluator shared by offer, affordability, validation and payment | DONE | `11068dab` |
 | §2.5 watch-event subscription stamped by parser (`parser_watch.py`); delete Rust/C 11-rule heuristic classifiers | DONE | `169a398a` |
 | §6.3 total `AbilityEffect::filter()` accessor; all 32 `*_any()` getters and macros deleted; ~190 call sites migrated | DONE | `b50b32fa`, `71d13987` |
-| §5.3 constant derivation: one `ConstantAccum`, saturated `i16`, under-card phase named, `set_blade_count` on the real `ModifierEntry.set` channel, one `ModifierEntry::apply_to` layering definition, typed `Modifier::Add`/`Set` + `StatChannel` commit vocabulary with one `clear_set` expiry (all production stat writes routed through `apply_stat_modifier`); movement/reveal tracking and constant-cost derivation split out of `modifiers.rs` (3658 → 2435 lines) | PARTIAL — typed `Add`/`Set` vocabulary is now the single production commit path; full "derive over active constant abilities" unification still open | `c6f140fd`, `9c6123c0`, `cf0973dd`, `4450d432`, `3d81bee8`, `f986b798`, `52a63d86`, `c6043078` |
+| §5.3 constant derivation: one `ConstantAccum`, saturated `i16`, under-card phase named, `set_blade_count` on the real `ModifierEntry.set` channel, one `ModifierEntry::apply_to` layering definition, typed `Modifier::Add`/`Set` + `StatChannel` commit vocabulary with one `clear_set` expiry (all production stat writes routed through `apply_stat_modifier`); movement/reveal tracking, constant-cost derivation and the accumulation pass split out of `modifiers.rs` (3658 → 1414 lines) | PARTIAL — typed `Add`/`Set` vocabulary is now the single production commit path; full "derive over active constant abilities" unification still open | `c6f140fd`, `9c6123c0`, `cf0973dd`, `4450d432`, `3d81bee8`, `f986b798`, `52a63d86`, `c6043078`, `b7bcc309` |
 | §5.2 per-unit: one `resolve_per_unit` with explicit `CountSource` precedence + `terminal`, thin legacy pins | PARTIAL | `9ca5e117`-era E10 unification |
 | §6.4 `GainResource` early-return cases extracted into named handlers and moved into `effects/resource/special_cases.rs`; `ResourceKind` typed | PARTIAL | `ae76c01f` |
 | §2.2 explicit route classifiers (`ComparisonRoute`/`LocationRoute`/…) isolated in `condition/routes.rs` | PARTIAL — named and total, still derived from field shape until the parser emits distinct types | `9ca5e117`, `63459a9d` |
@@ -316,7 +316,7 @@ replayer and UI logs stay byte-compatible while the Rust types become total.
 > production stat writes now go through `GameModifiers::apply_stat_modifier`
 > with the typed `Modifier::Add`/`Set` + `StatChannel` vocabulary (`c6043078`),
 > and the accumulation methods have been split out into
-> `core/game_state/modifiers/accumulate.rs` (follow-up). The uniform derivation
+> `core/game_state/modifiers/accumulate.rs` (`b7bcc309`). The uniform derivation
 > over active constant abilities and full phase unification remain open. The
 > paragraphs below are the original critique.
 
