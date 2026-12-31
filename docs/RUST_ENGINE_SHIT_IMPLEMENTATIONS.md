@@ -55,7 +55,7 @@ reflect concurrent C port work, not Rust regressions).
 | §2.4 `Condition::Unsupported` fails closed before any flag/gate | DONE | `dda0f115` |
 | §3.1 dispatch is a pure routing table; card-specific branch moved beside executors | DONE | `8990a250` |
 | §4.7 typed `OfferSignature` replaces formatted string signature | DONE | `33801762` |
-| §6.7 debug condition descriptions (`evaluate_condition_debug`, `describe_*_actual`) split out of `condition/mod.rs` into `condition/describe.rs` | DONE | `1a5e6507` |
+| §6.7 debug condition descriptions → `condition/describe.rs`; count-route evaluators → `condition/count_eval.rs`; `card_count.rs` 2172 → 1302 lines | PARTIAL — large executors remain | `1a5e6507`, `8ac0f5ef` |
 | §6.1 single `card_owner_seat` lookup; no more stage-only ownership guesses | DONE | `33801762` |
 | §2.1 flag-encoded condition semantics scoped to defining variant + named evaluators | DONE | `33801762` |
 | §4.5 `pre_gated_pass` → explicit `pre_gated` verdict; global verdict-buffer index snapshots and `AbilityLogItem::Condition.children` deleted | DONE | `db0ee88e`, `71d13987` |
