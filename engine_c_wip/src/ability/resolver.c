@@ -14,6 +14,7 @@
 */
 
 #include "rabuka_internal.h"
+#include "cost_internal.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1165,13 +1166,6 @@ static void clone_cost_into(const AbilityEffect *c, AbilityEffect *out) {
     *out = *c; /* shallow clone; extra strings are shared (read-only) */
 }
 
-/* resolver.rs::per_unit_reduction (1191-1193) — ONE definition of the
- * `(units / per_unit_count.max(1)) * amount` math. */
-static int per_unit_reduction(int total_units, int per_unit_count, int unit_amount) {
-    if (per_unit_count < 1) per_unit_count = 1;
-    return (total_units / per_unit_count) * unit_amount;
-}
-
 /* Write `value` into the cloned cost's `key` extra, inserting the pair when the
  * key is absent. Rust's `cost.set_energy_count(Some(n))` always leaves a
  * readable value behind; the previous C code only rewrote an EXISTING
@@ -1195,71 +1189,33 @@ static void cost_clone_release(AbilityEffect *cost, int inserted_index) {
     rb_effect_release_extra_slot(cost, inserted_index);
 }
 
-/* resolver.rs::apply_per_unit_cost_reduction (1196-1253). */
+/* resolver.rs::apply_per_unit_cost_reduction (1196-1253). The typed per-unit
+   descriptor + arithmetic are shared with game_state_ability_process.c via
+   rb_pu_cost_plan (R7); this path owns the cloned cost's extra allocation. */
 static void apply_per_unit_cost_reduction(GameState *g, AbilityEffect *cost,
                                           const AbilityEffect *mod_cost,
                                           int *inserted_index) {
-    int per_unit_count = 1;
-    /* resolver.rs:1497 reads `mod_cost.per_unit_count_any()` — a TYPED field.
-       vm.c:1040-1043 stores `per_unit_count` in AbilityEffect::per_unit_count and
-       `continue`s, so it is NEVER in the extras table (MEASURED 0 of 155 effect
-       nodes across 136 abilities carry it as an extra). This read was therefore
-       permanently NULL and every per-unit cost reduction divided by 1. The
-       struct field is authoritative and wins; the extras read is kept only as
-       the fallback so a future decoder change cannot lose the value. */
-    const char *puc = mod_cost->per_unit_count > 0 ? NULL : rbe_per_unit_count_str(mod_cost);
-    if (mod_cost->per_unit_count > 0) per_unit_count = mod_cost->per_unit_count;
-    else if (puc) per_unit_count = atoi(puc);
-    if (per_unit_count < 1) per_unit_count = 1;
-    int unit = mod_cost->count >= 0 ? mod_cost->count : 1;
-    const char *per_unit_type = rbe_per_unit_type_str(mod_cost);
-
-    if (per_unit_type && !strcmp(per_unit_type, "group_name")) {
-        /* Rust only folds the reduction into an energy cost. The C port used to
-         * subtract from `count` for ANY cost, and rb_pay_cost charges
-         * pay_energy from `energy_count` (cost.c:828) — so on a pay_energy
-         * cost carrying a decoded `count` the reduction landed on a field the
-         * engine never reads and the discount was silently lost. */
-        if (rb_effect_action_type(cost) != RB_ACTION_PAY_ENERGY) return;
-        int groups = rb_distinct_stage_groups(g, g->active);
-        int reduction = per_unit_reduction(groups, per_unit_count, unit);
+    RbPuCostPlan plan;
+    if (!rb_pu_cost_plan(g, cost, mod_cost, g->active, &plan)) return;
+    if (plan.kind == RB_PU_COST_GROUP_NAME) {
         int current = rb_cost_energy_count_any(cost);
         if (current < 0) current = 0;
-        int next = current - reduction;
+        int next = current - plan.reduction;
         if (next < 0) next = 0;
         if (inserted_index) *inserted_index = cost_set_energy_count(cost, next);
         if (rb_ability_debug_enabled())
             fprintf(stderr, "[COST_REDUCE_ENERGY] groups=%d per_unit_cnt=%d unit=%d "
                             "reduction=%d energy_count=%d->%d\n",
-                    groups, per_unit_count, unit, reduction, current, next);
-        return;
-    }
-    if (per_unit_type && (!strcmp(per_unit_type, "success_live_card_zone") ||
-                          !strcmp(per_unit_type, "success_live_zone") ||
-                          !strcmp(per_unit_type, "live_card_zone") ||
-                          !strcmp(per_unit_type, "live_zone"))) {
-        /* PB1-007: hand discard 3 reduced by 1 per success live. Rust gates
-         * this branch on a move_cards cost as well. */
-        if (rb_effect_action_type(cost) != RB_ACTION_MOVE_CARDS) return;
-        /* resolver.rs:1229-1233 — the success zone belongs to the queue
-         * entry's player (defaulting to player 1), NOT to g->active. */
-        int pl = 0;
-        int cur_entry = g->queue.cur;
-        if (cur_entry >= 0 && cur_entry < g->queue.n_entries) {
-            const char *pid = g->queue.entries[cur_entry].player_id;
-            if (pid && pid[0] == 'p' && (pid[1] == '1' || pid[1] == '2'))
-                pl = pid[1] - '1';
-        }
-        int success_len = g->p[pl].success.n;
-        int reduction = per_unit_reduction(success_len, per_unit_count, unit);
+                    plan.units, plan.per_unit_count, plan.unit, plan.reduction, current, next);
+    } else {
         int current = cost->count >= 0 ? cost->count : 0;
-        int next = current - reduction;
+        int next = current - plan.reduction;
         if (next < 0) next = 0;
         cost->count = next;
         if (rb_ability_debug_enabled())
             fprintf(stderr, "[COST_REDUCE_HAND] pl=%d success_len=%d per_unit_cnt=%d "
                             "unit=%d reduction=%d new_count=%d\n",
-                    pl, success_len, per_unit_count, unit, reduction, next);
+                    plan.player, plan.units, plan.per_unit_count, plan.unit, plan.reduction, next);
     }
 }
 

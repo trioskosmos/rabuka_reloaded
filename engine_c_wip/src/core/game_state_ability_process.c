@@ -5,6 +5,7 @@
  */
 
 #include "rabuka_internal.h"
+#include "../ability/cost_internal.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -196,12 +197,6 @@ int rb_process_current_ability(GameState *g) {
    energy_count_any() (cost.c:90). Neither is exported by include/rabuka.h, so
    both are declared with the extern pattern resolver.c:47 already uses. */
 
-/* resolver.rs:1425 per_unit_reduction — (units / per_unit_count.max(1)) * amount. */
-static int pca_per_unit_reduction(int total_units, int per_unit_count, int unit_amount) {
-    if (per_unit_count < 1) per_unit_count = 1;
-    return (total_units / per_unit_count) * unit_amount;
-}
-
 /* Where a folded cost's one overwritten value lives. The clone is a stack copy
    whose borrowed STR extra still aliases the decoded ability's strings, so
    redirecting ONE pointer at a local buffer mutates only the clone and frees
@@ -234,61 +229,25 @@ static void pca_set_energy_count(AbilityEffect *cost, PcaCostOverride *ov, int v
     ov->slot = RB_EX_ENERGY_COUNT;
 }
 
-/* resolver.rs:1430-1487 apply_per_unit_cost_reduction. */
+/* resolver.rs:1430-1487 apply_per_unit_cost_reduction. The typed per-unit
+   descriptor + arithmetic live once in cost_reduction.c (R7); this path only
+   owns the borrowed ov->value energy_count rewrite. */
 static void pca_apply_per_unit_cost_reduction(GameState *g, AbilityEffect *cost,
                                              const AbilityEffect *mod_cost,
                                              PcaCostOverride *ov) {
-    /* per_unit_count_any().unwrap_or(1): the DECODED field first, then the
-       extra (modifiers.c:755-766 established the same field-first rule for
-       per_unit_count). */
-    int per_unit_count = 1;
-    if (mod_cost->per_unit_count > 0) per_unit_count = mod_cost->per_unit_count;
-    else {
-        { if (rbe_per_unit_count_has(mod_cost)) {
-                per_unit_count = atoi(rbe_per_unit_count_str(mod_cost));
-                } }
-    }
-    if (per_unit_count < 1) per_unit_count = 1;
-    /* count.unwrap_or(1) — the typed count, falling back to 1 when absent. */
-    int unit = mod_cost->count >= 0 ? mod_cost->count : 1;
-    const char *per_unit_type = NULL;
-    { if (rbe_per_unit_type_has(mod_cost)) {
-            per_unit_type = rbe_per_unit_type_str(mod_cost);
-            } }
-
-    if (per_unit_type && !strcmp(per_unit_type, "group_name")) {
-        /* distinct_stage_groups("self") — see the note at the call site: Rust's
-           "self" never resolves, so this is ALWAYS player 1's stage. */
-        int groups = rb_distinct_stage_groups(g, 0);
-        int reduction = pca_per_unit_reduction(groups, per_unit_count, unit);
-        if (rb_effect_action_type(cost) == RB_ACTION_PAY_ENERGY) {
-            int current = rb_cost_energy_count_any(cost);
-            if (current < 0) current = 0;
-            int next = current - reduction;
-            if (next < 0) next = 0;
-            pca_set_energy_count(cost, ov, next);
-        }
-        return;
-    }
-    if (per_unit_type &&
-        (!strcmp(per_unit_type, "success_live_card_zone") ||
-         !strcmp(per_unit_type, "success_live_zone") ||
-         !strcmp(per_unit_type, "live_card_zone") ||
-         !strcmp(per_unit_type, "live_zone")) &&
-        rb_effect_action_type(cost) == RB_ACTION_MOVE_CARDS) {
-        /* resolver.rs:1463-1474 — the success zone belongs to the queue
-           ENTRY's player, defaulting to player 1 (`unwrap_or(gs.player1.id)`). */
-        int pl = 0;
-        int cur = g->queue.cur;
-        if (cur >= 0 && cur < g->queue.n_entries) {
-            const char *pid = g->queue.entries[cur].player_id;
-            if (pid && pid[0] == 'p' && (pid[1] == '1' || pid[1] == '2'))
-                pl = pid[1] - '1';
-        }
-        int success_len = g->p[pl].success.n;
-        int reduction = pca_per_unit_reduction(success_len, per_unit_count, unit);
+    /* distinct_stage_groups("self") never resolves in Rust, so group_name
+       always counts player 1's stage here. */
+    RbPuCostPlan plan;
+    if (!rb_pu_cost_plan(g, cost, mod_cost, 0, &plan)) return;
+    if (plan.kind == RB_PU_COST_GROUP_NAME) {
+        int current = rb_cost_energy_count_any(cost);
+        if (current < 0) current = 0;
+        int next = current - plan.reduction;
+        if (next < 0) next = 0;
+        pca_set_energy_count(cost, ov, next);
+    } else {
         int current = cost->count >= 0 ? cost->count : 0;
-        int next = current - reduction;
+        int next = current - plan.reduction;
         if (next < 0) next = 0;
         cost->count = next;   /* count is a plain int field: no aliasing */
     }

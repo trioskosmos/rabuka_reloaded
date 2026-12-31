@@ -402,3 +402,57 @@ int rb_compute_play_cost(const GameState *g, int actor, int card_id,
     return cost;
 }
 
+/* ── Typed per-unit modify_cost descriptor (R7) ──────────────────────────
+   Both the inline activation path (resolver.c) and the processed-entry path
+   (game_state_ability_process.c) used to re-derive the same `per_unit_type`
+   string dispatch and `(units / per_unit_count) * unit` arithmetic. One typed
+   plan replaces the duplicate stringly logic; callers only differ in how they
+   own the rewritten energy_count string on the cloned cost. */
+
+int rb_pu_cost_plan(const GameState *g, const AbilityEffect *cost,
+                    const AbilityEffect *mod_cost, int groups_player,
+                    RbPuCostPlan *out) {
+    if (!g || !cost || !mod_cost || !out) return 0;
+    memset(out, 0, sizeof(*out));
+    int per_unit_count = 1;
+    if (mod_cost->per_unit_count > 0) per_unit_count = mod_cost->per_unit_count;
+    else if (rbe_per_unit_count_has(mod_cost))
+        per_unit_count = atoi(rbe_per_unit_count_str(mod_cost));
+    if (per_unit_count < 1) per_unit_count = 1;
+    int unit = mod_cost->count >= 0 ? mod_cost->count : 1;
+    const char *put = rbe_per_unit_type_str(mod_cost);
+    if (!put) return 0;
+
+    int units = 0;
+    if (!strcmp(put, "group_name")) {
+        /* Only energy costs fold the stage-group discount. */
+        if (rb_effect_action_type(cost) != RB_ACTION_PAY_ENERGY) return 0;
+        out->kind = RB_PU_COST_GROUP_NAME;
+        units = rb_distinct_stage_groups(g, groups_player);
+    } else if (!strcmp(put, "success_live_card_zone") ||
+               !strcmp(put, "success_live_zone") ||
+               !strcmp(put, "live_card_zone") ||
+               !strcmp(put, "live_zone")) {
+        /* Rust gates the success-zone discount on a move_cards cost and
+           resolves the zone's owner from the queue ENTRY, defaulting to p1. */
+        if (rb_effect_action_type(cost) != RB_ACTION_MOVE_CARDS) return 0;
+        out->kind = RB_PU_COST_SUCCESS_LIVE;
+        int pl = 0;
+        int cur = g->queue.cur;
+        if (cur >= 0 && cur < g->queue.n_entries) {
+            const char *pid = g->queue.entries[cur].player_id;
+            if (pid && pid[0] == 'p' && (pid[1] == '1' || pid[1] == '2'))
+                pl = pid[1] - '1';
+        }
+        out->player = pl;
+        units = g->p[pl].success.n;
+    } else {
+        return 0;
+    }
+    out->per_unit_count = per_unit_count;
+    out->unit = unit;
+    out->units = units;
+    out->reduction = (units / per_unit_count) * unit;
+    return 1;
+}
+

@@ -8,7 +8,7 @@
 > after each structural slice, not the driver of it.
 
 <!-- AUTO-GENERATED BEGIN: atlas-baseline -->
-Current measured snapshot (`report_r6b` on corpus `traces_p0_watch`):
+Current measured snapshot (`report_r7a` on corpus `traces_p0_watch`):
 
 | Status | Traces |
 |---|---:|
