@@ -53,7 +53,8 @@ parity (0 crashes) on the settled C tree.
 | §5.1 ONE `effective_activation_cost` evaluator shared by offer, affordability, validation and payment | DONE | `11068dab` |
 | §2.2 explicit route classifiers (`ComparisonRoute`/`LocationRoute`/…) | PARTIAL — routes are named, but still derived from field shape until the parser emits distinct types | `9ca5e117` |
 | §2.5 watch-event subscription stamped by parser (`parser_watch.py`); delete Rust/C 11-rule heuristic classifiers | DONE | `169a398a` |
-| §1.1–1.2, §4.1, §4.6, §5.2–5.3, §6.3–6.4, §6.7 | REMAINING | Parser/wire schema (§1) or deep rules unification; see notes below |
+| §6.3 total `AbilityEffect::filter()` accessor replaces `Option<Arc<EffectFilter>>` unwrapping in ~190 getters; `*_any()` names retained pending call-site migration | PARTIAL | `b50b32fa` |
+| §1.1–1.2, §4.1, §4.6, §5.2–5.3, §6.4, §6.7 | REMAINING | Parser/wire schema (§1) or deep rules unification; see notes below |
 
 **Why the remaining items were not touched in this pass:**
 

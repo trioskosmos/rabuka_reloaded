@@ -32,6 +32,18 @@ macro_rules! tdbg {
 
 mod success_zone;
 
+/// Saturating `i16` accumulator update: constant layers can stack past
+/// `i16::MAX`, where plain `+=` panics in debug builds and wraps in release.
+#[inline]
+fn add_constant_i16<K: Eq + core::hash::Hash>(
+    map: &mut crate::HashMap<K, i16>,
+    key: K,
+    delta: i16,
+) {
+    let slot = map.entry(key).or_insert(0);
+    *slot = slot.saturating_add(delta);
+}
+
 /// UI-only provenance string: empty (no alloc) when training has logs off.
 #[inline]
 fn ui_text(s: &str) -> String {
@@ -362,7 +374,7 @@ impl GameState {
                     .resource_icon_count_any()
                     .unwrap_or(effect.count_any().unwrap_or(1))
                     as i16;
-                *exp_blade.entry(host).or_insert(0) += count;
+                add_constant_i16(exp_blade, host, count);
                 exp_blade_sources.push(|| crate::core::game_modifiers::BonusSource::new(
                     under_cid,
                     ui_text(&effect.text),
@@ -1255,7 +1267,7 @@ fn commit_constant_results(
             value,
             delta
         );
-        *acc.exp_blade.entry(card_id).or_insert(0) += delta;
+        add_constant_i16(&mut acc.exp_blade, card_id, delta);
         acc.exp_blade_sources.push(|| crate::core::game_modifiers::BonusSource::new(
             card_id,
             ui_text(&effect.text),
@@ -1316,7 +1328,7 @@ fn commit_constant_results(
                 acc.p2_success_zone_score_ref_bonus += sv;
             }
         } else {
-            *acc.exp_score.entry(card_id).or_insert(0) += sv;
+            add_constant_i16(&mut acc.exp_score, card_id, sv);
         }
     }
 
@@ -1452,7 +1464,7 @@ fn commit_constant_results(
                         self.mods.constant_score_sources.push((
                             card_id,
                             ui_text(gain_text),
-                            i16::try_from(val).unwrap(),
+                            val,
                         ));
                     }
                 } else if action
@@ -1652,7 +1664,7 @@ fn commit_constant_results(
                             .resource_icon_count_any()
                             .unwrap_or(sub.count.unwrap_or(1));
                         let n = constant_sequential_units(self, card_id, per_unit, base);
-                        *acc.exp_blade.entry(card_id).or_insert(0) += n;
+                        add_constant_i16(&mut acc.exp_blade, card_id, n);
                         acc.exp_blade_sources.push(|| crate::core::game_modifiers::BonusSource::new(
                             card_id,
                             ui_text(&effect.text),
@@ -1803,7 +1815,7 @@ fn commit_constant_results(
                     == Some("front");
                 if is_front {
                     for tid in self.constant_front_targets(card_id, effect) {
-                        *acc.exp_blade.entry(tid).or_insert(0) += delta;
+                        add_constant_i16(&mut acc.exp_blade, tid, delta);
                         acc.exp_blade_sources.push(|| crate::core::game_modifiers::BonusSource::new(
                             card_id,
                             ui_text(&effect.text),
@@ -1844,7 +1856,7 @@ fn commit_constant_results(
                                 continue;
                             }
                         }
-                        *acc.exp_blade.entry(mid).or_insert(0) += delta;
+                        add_constant_i16(&mut acc.exp_blade, mid, delta);
                         acc.exp_blade_sources.push(|| crate::core::game_modifiers::BonusSource::new(
                             card_id,
                             ui_text(&effect.text),
@@ -1855,7 +1867,7 @@ fn commit_constant_results(
                         ));
                     }
                 } else {
-                    *acc.exp_blade.entry(card_id).or_insert(0) += delta;
+                    add_constant_i16(&mut acc.exp_blade, card_id, delta);
                     acc.exp_blade_sources.push(|| crate::core::game_modifiers::BonusSource::new(
                         card_id,
                         ui_text(&effect.text),
@@ -1958,11 +1970,12 @@ fn commit_constant_results(
                 };
                 for recipient in recipients {
                     if crate::ability::util::is_all_heart_type(effect) {
-                        *acc.exp_heart
+                        let slot = acc.exp_heart
                             .entry(recipient)
                             .or_default()
                             .entry(crate::ability::util::HEART_ALL_KEY.to_string())
-                            .or_insert(0) += i16::try_from(n).unwrap();
+                            .or_insert(0);
+                        *slot = slot.saturating_add(n);
                         acc.exp_heart_sources.push(
                             || crate::core::game_modifiers::BonusSource::new(
                                 card_id,
@@ -1975,13 +1988,14 @@ fn commit_constant_results(
                         );
                     } else {
                         let hc_list = effect.heart_colors_any();
-                        let per_entry = n / hc_list.len().max(1).max(1) as i16;
+                        let per_entry = n / hc_list.len().max(1) as i16;
                         for hc in hc_list {
-                            *acc.exp_heart
+                            let slot = acc.exp_heart
                                 .entry(recipient)
                                 .or_default()
                                 .entry(hc.clone())
-                                .or_insert(0) += per_entry;
+                                .or_insert(0);
+                            *slot = slot.saturating_add(per_entry);
                             acc.exp_heart_sources.push(
                                 || crate::core::game_modifiers::BonusSource::new(
                                     card_id,
@@ -2741,12 +2755,15 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                     // ops warn + skip instead of the old silent `_ => {}`.
                     let (signed_value, source_kind): (i16, &str) = match op {
                         crate::card::Operation::Add => {
-                            *expected.entry(cid).or_insert(0) += value;
+                            add_constant_i16(&mut expected, cid, value);
                             (value, "cost")
                         }
                         crate::card::Operation::Subtract => {
-                            *expected.entry(cid).or_insert(0) -=
-                                crate::constants::saturate_i16(i32::from(value));
+                            add_constant_i16(
+                                &mut expected,
+                                cid,
+                                crate::constants::saturate_i16(-i32::from(value)),
+                            );
                             (value.saturating_neg(), "cost")
                         }
                         crate::card::Operation::Set => {
