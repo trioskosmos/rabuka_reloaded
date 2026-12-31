@@ -152,7 +152,7 @@ impl AbilityResolver {
                     .collect();
                 if let Some(entry) = gs.ability_queue.current_entry_mut() {
                     entry.choice_card_no = Some(ChoiceRoute::position_change(
-                        target.clone(),
+                        target,
                         Some(cur_area.clone()),
                     ));
                 }
@@ -270,7 +270,7 @@ impl AbilityResolver {
         }
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
             entry.choice_card_no = Some(ChoiceRoute::position_change(
-                target.clone(),
+                target,
                 Some("select".to_string()),
             ));
         }
@@ -421,7 +421,7 @@ impl AbilityResolver {
             }
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
                 entry.choice_card_no = Some(ChoiceRoute::position_change(
-                    target.clone(),
+                    target,
                     Some(position_str.to_string()),
                 ));
             }

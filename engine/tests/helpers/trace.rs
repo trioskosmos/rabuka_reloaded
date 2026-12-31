@@ -1092,7 +1092,7 @@ pub fn recompute_hook(state: &GameState, phase: &'static str) {
         "recalc_enter" => "R recalc",
         "recalc_sz_enter" => "R recalc_sz",
         "recalc_exit" | "recalc_sz_exit" => "",
-        other => return,
+        _ => return,
     };
     let tr = match active_trace() {
         Some(t) => t,

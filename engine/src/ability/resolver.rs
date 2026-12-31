@@ -26,7 +26,6 @@ use super::gates::{
 use super::types::{
     Choice, EffectPipeline, EffectSpawnContext, ExecutionContext, StepState, ZoneSnapshot,
 };
-use super::util;
 use crate::card::{Ability, AbilityEffect, CardDatabase, Condition, Keyword};
 use crate::game_state::{GameState, Phase};
 use crate::types::LogEntry;
