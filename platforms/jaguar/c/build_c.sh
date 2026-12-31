@@ -37,7 +37,7 @@ cp -f "$WASM_DIR/gpu_blob.bin" "$WASM_DIR/font.S" "$WASM_DIR/light8x8.fnt" .
 # Full engine library: the Makefile's OBJ_LIB minus the host-only
 # files (web_server.c, main.c, test_game.c, choice_renderer.c —
 # the last has no PlatformUi consumer on any console target).
-ENG_SRC="ability/enums.c ability/types.c ability/vm.c ability/condition.c ability/condition/location.c ability/condition/comparison.c ability/condition/movement.c ability/condition/group_appearance.c ability/condition/state_compound.c \
+ENG_SRC="ability/enums.c ability/types.c ability/vm.c ability/condition.c ability/condition/location.c ability/condition/comparison.c ability/condition/movement.c ability/condition/movement_evidence.c ability/condition/group_appearance.c ability/condition/state_compound.c \
  ability/choice.c ability/choice/choice_emit.c ability/choice/choice_misc.c ability/choice/choice_reveal.c ability/choice/choice_payment.c ability/choice/choice_select.c ability/choice/choice_discard.c ability/choice/choice_target.c ability/choice/choice_position.c ability/choice/choice_resume.c ability/ability_queue.c ability/dynamic_count.c \
  ability/util.c ability/per_unit.c \
  ability/util.c ability/cost.c ability/compound.c ability/resolver.c \
