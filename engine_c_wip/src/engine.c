@@ -1174,261 +1174,25 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
        clauses still see the card without the false movement mark. */
     if (is_baton) g->baton_last_vacated_area[pl] = stage_pos;
 
-    /* Fire ALL debut / baton abilities on the played card. Mirrors Rust's
-        handle_play_member_to_stage → trigger_debut_abilities, which iterates
-        EVERY 登場 (and バトンタッチ) ability and executes each ability's COST
-        then its EFFECT. The previous port only ran the single default
-        c.ability->effect and silently dropped both the card's additional debut
-        abilities and their costs (the DEFERRED(ST-K) stub) — that erased
-        kasumi/ayumu/rina/mia debut costs/effects. We execute inline, guarded
-        against re-entrant pending choices, and deliberately do NOT also queue
-        the abilities (rb_trigger_debut) so a later rb_drain_ability_queue
-        cannot double-run them. */
+    /* Rust phases.rs:2080-2144 handle_play_member_to_stage: enqueue movement
+       autos (baton), then ALL 登場 abilities, then appearance autos, then
+       resolve everything once via process_pending_auto_abilities. The old
+       inline debut executor duplicated cost/effect/position/selection/prompt
+       handling and needed a `take_queue` probe heuristic to fake the ordering
+       prompt; deleting it leaves one executor (rb_process_current_ability)
+       and one prompt producer (rb_process_player_abilities). */
     g->current_is_baton = is_baton;
-    /* Rust's resolver::resolve_ability publishes `gs.activating_card` for the
-       whole resolution (resolver.rs:1161) and clears it in
-       finish_ability_resolution. The 登場 trigger reaches resolve_ability the
-       same way (turn/triggers.rs:119-129 → trigger_auto_ability with the
-       stage card id), so every debut cost that names `self_cost` /
-       `exclude_self` sees the member that was just placed. The inline loop
-       below has no queue entry of its own, so publish and restore it here —
-       without it `self_cost` resolved against -1 and validate_cost dropped the
-       whole bundled 「ウェイトにし、手札を1枚控え室に置いてもよい」 cost. */
-    int saved_activating = g->activating_card;
-    g->activating_card = card;
-    /* Multi-debut cards: Rust enqueues EVERY 登場 ability
-       (trigger_scan.rs:210 -> trigger_auto_ability_by_index) and resolves them
-       through process_pending_auto_abilities (phases.rs:2121), which raises the
-       Rule 9.5.3.2 SelectAutoAbility ordering prompt when 2+ entries are
-       available for the active seat. The inline loop below executes abilities
-       one-by-one and therefore never produced that ordering prompt, so a card
-       with two debut abilities (e.g. PL!S-bp7-003-P＋ 松浦果南) diverged on the
-       very first action after play. Route the 2+ case (multi-debut, or baton
-       movement-auto + debut) through the real queue; single-entry plays keep
-       the inline path that the C suites cover. */
-        int ndebut = rb_count_debut_abilities(g, pl, card);
-    /* phases.rs:2047-2121 — on a BATON play Rust FIRST queues the movement-
-       triggered 自動 abilities of this seat (2076 trigger_auto_abilities_for_player,
-       which is what picks up a displaced member's バトンタッチ watcher such as
-       PL!SP-bp7-001-R's "put this card under the arriving member", and any
-       stage member's バトンタッチ watcher), THEN queues the arriving card's
-       登場 abilities (2107), scans again (2115), and only then calls
-       process_pending_auto_abilities (2121) — which raises the Rule 9.5.3.2
-       SelectAutoAbility ordering prompt whenever 2+ entries are available.
-       The C ran the debut inline and scanned/drained the autos afterwards, so
-       the queue never held both at once and the prompt never appeared (top
-       PD SelectAutoAbility divergence cluster). Queue the movement autos here
-       WITHOUT draining; the inline path below keeps them queued and the
-       post-debut rb_fire_auto drains them (its per-batch key dedupe keeps the
-       re-scan from double-enqueueing). */
-    int pre_autos = 0;
+    rb_collect_pending_player_events(g);
     if (is_baton)
-        pre_autos = rb_queue_trigger_abilities(g, pl, "自動");
-    /* phases.rs:2107-2121 runs the post-debut auto scan BEFORE
-       process_pending_auto_abilities. C's inline debut path instead resolved
-       the debut (and opened its cost prompt) before the tail rb_fire_auto
-       scan, so a one-debut + one-auto batch never held both entries at once
-       and never raised the Rule 9.5.3.2 SelectAutoAbility prompt (Miyata
-       PL!N-sd1-002-SD + 宮下 愛's this_turn Auto is the canonical case:
-       expected PD SelectAutoAbility:0, got PD SelectCard:1).
-       Probe the post-debut auto scan WITHOUT keeping its entries or claimed
-       batch keys, then route through the real queue when the combined batch
-       has 2+ entries. rb_build_ability_queue_entry only appends zeroed
-       entries and rb_batch_key_record only appends ints, so a tail rollback
-       restores the exact pre-probe state. */
-    int probe_entries = g->queue.n_entries;
-    int probe_keys = g->n_batch_triggered_keys;
+        rb_queue_trigger_abilities(g, pl, "自動");
+    rb_trigger_debut(g, pl, card);
     rb_queue_trigger_abilities(g, pl, "自動");
-    /* Rust's event_bus prefilter only admits abilities whose condition passed
-       at scan time; C deliberately enqueues a `cond_failed_at_enqueue`
-       placeholder so the drain can re-check a live condition. Counting those
-       placeholders would raise a SelectAutoAbility prompt Rust never raises
-       (measured: energy_placed_by_own_effect_gain_blade_test). */
-    int post_autos = 0;
-    for (int i = probe_entries; i < g->queue.n_entries; i++)
-        if (!g->queue.entries[i].cond_failed_at_enqueue) post_autos++;
-    int n_probe_entries = g->queue.n_entries - probe_entries;
-    int take_queue = (ndebut + pre_autos + post_autos >= 2);
-    if (!take_queue) {
-        for (int i = probe_entries; i < g->queue.n_entries; i++)
-            rb_queue_entry_release(&g->queue.entries[i]);
-        g->queue.n_entries = probe_entries;
-        g->n_batch_triggered_keys = probe_keys;
-    }
-    if (take_queue) {
-        g->activating_card = saved_activating;
-        g->current_is_baton = 0;
-        /* Keep the probe's claimed batch keys: rolling them back let the
-           post-debut drain re-scan re-enqueue the same watcher, producing a
-           spurious 2-entry SelectAutoAbility prompt (measured:
-           play_time_named_discard_many_duplicates_still_finds_assignment). */
-        int debut_start = g->queue.n_entries;
-        rb_trigger_debut(g, pl, card);
-        int n_debut = g->queue.n_entries - debut_start;
-        /* phases.rs:2107-2115 enqueues the arriving card's 登場 abilities
-           BEFORE the appearance-triggered 自動 scan, so debut entries lead
-           the ordering options. Rotate the debut entries ahead of the
-           probe's auto entries; no prompt or external index exists yet. */
-        for (int k = 0; k < n_debut && n_probe_entries > 0; k++) {
-            RbQueueEntry tmp = g->queue.entries[debut_start + k];
-            int n_shift = debut_start + k - probe_entries;
-            memmove(&g->queue.entries[probe_entries + k + 1],
-                    &g->queue.entries[probe_entries + k],
-                    (size_t)n_shift * sizeof(RbQueueEntry));
-            g->queue.entries[probe_entries + k] = tmp;
-        }
-        rb_process_pending_auto_abilities_for_player(g, pl);
-        rb_drain_ability_queue(g);
-        rb_recalc_constants(g);
-        rb_mods_clear_cost_set(&g->mods, card);
-        rb_free_card(&c);
-        g->play_depth--;
-        explicit_play_clear();
-        return 1;
-    }
-    {
-        int n = rb_card_num_abilities((uint32_t)card);
-        for (int ai = 0; ai < n; ai++) {
-            const Ability *ab = rb_card_ability_get((uint32_t)card, ai);
-            if (!ab) continue;
-            int is_debut = rb_ability_has_trigger(ab, RB_TK_DEBUT);
-            int is_baton_tr = is_baton && rb_ability_has_trigger(ab, RB_TK_BATON_TOUCH);
-            if (is_debut || is_baton_tr) {
-                /* resolver.rs:1182 pays the cost with `?`, so a cost that
-                   fails validation aborts the resolution and run_ability_effect
-                   is never reached (resolver.rs:1214). The C discarded the
-                   return value and ran the effect anyway, so an unpayable
-                   debut cost still applied its effect. */
-                /* NOTE: no n_recently_moved reset here. Rust's per-resolution
-                   list is Selection.moved_cards, NOT the global batch: the
-                   global still holds the placement batch at debut time and
-                   legitimate abilities read it (member_activation_debut_live_
-                   start: Kinako recovers the displaced Liella! member).
-                   A reset here regressed that suite while only helping
-                   q242_nineteen, whose condition ordering needs the real
-                   selection-first rule instead (see PORT_STATUS). */
-                /* Selection.moved_cards is the OTHER list, and it IS
-                   per-resolution: clear it here, before the cost, exactly as
-                   resolver.rs:235 gives each resolution a fresh Selection. The
-                   global recently_moved above is deliberately left alone. */
-                rb_resolver_moved_clear(g);
-                /* resolver.rs:235 -- the same fresh Selection covers
-                   selection.cards. This inline resolution has no queue entry,
-                   so nothing else resets it and the previous debut's self-wait
-                   stayed in the pool: A15's second copy then took the FIRST
-                   copy as its 「このメンバー」 target (execute_change_state's
-                   prior-selection relay matched 3006 on stage). Saved and
-                   restored so an OUTER resolution's selection survives a
-                   nested play, which is what owning one Selection per
-                   resolution means. */
-                int saved_n_selected = g->n_selected_cards;
-                g->n_selected_cards = 0;
-                /* resolver.rs:409-430 / zones::check_effect_position -- the
-                   STANDALONE activation_position gate. resolve_ability_body
-                   applies it (resolver.c:829-842) and the 起動 path has it
-                   (engine.c rb_activate_card), but this inline 登場 loop did
-                   not: PL!SP-bp5-015-N prints 「センター…+2ブレード」 and gained
-                   it from Left/Right too. */
-                if (ab->effect) {
-                    int area = -1;
-                    for (int s = 0; s < RB_STAGE_SIZE; s++)
-                        if (P->stage[s] == card) { area = s; break; }
-                    const char *ap = rbe_activation_position_str(ab->effect);
-                    if (ap && area >= 0 && !rb_check_effect_position(ap, area)) {
-                        continue;
-                    }
-                }
-                /* resolver.rs:695-734 -- the activation condition gates the
-                   whole ability (cost AND effect) before anything is paid. */
-                                int act_ok = rb_activation_condition_ok(g, pl, ab->effect, card);
-                int cost_ok = 1;
-                int cost_skipped = 0;
-                if (act_ok && ab->cost && !rb_has_pending_choice(g)) {
-                    cost_ok = rb_pay_cost(g, pl, ab->cost);
-                    cost_skipped = rb_cost_optional_skipped(g);
-                    if (rb_has_pending_choice(g) && ab->effect) {
-                        rb_resolver_set_deferred_eff(g, ab->effect);
-                        rb_resolver_set_resume_host(g, card);
-                        rb_resolver_set_resume_eff(g, ab->effect);
-                        /* This inline resolution has NO queue entry, so
-                           rb_entry_cost() is NULL when the pay/skip gate is
-                           answered and rb_handle_optional_cost_payment would
-                           have nothing to pay or run (measured: the H3 debut
-                           cost accepted the E and granted no hearts). Park the
-                           gated cost the same way the effect-driven move gate
-                           does (cost.c:1409-1417, move.c:1232-1241). Only for
-                           the gate itself: a child prompt owns its own data. */
-                        if (g->queue.pending.target && strstr(g->queue.pending.target, "pay_optional")) {
-                                                        rb_park_optional_cost(g, ab->cost);
-                        }
-                        if (rb_ability_debug_enabled())
-                            fprintf(stderr, "[DEBUT_COST_PENDING] card=%d deferred=%p eff=%p cur=%d n=%d state=%d\n",
-                                    card, (void *)rb_resolver_deferred_eff(g), (void *)ab->effect,
-                                    g->queue.cur, g->queue.n_entries, g->queue.state);
-                    }
-                }
-                rb_drain_ability_queue(g);
-                /* gates.rs:195-213 `optional_cost_skip_gate` is a POST_COST_GATE:
-                   an optional cost that resolved as a skip
-                   (optional_cost_result == Some(false)) stops the resolution
-                   before the effect. The C has no gate table here, so the same
-                   verdict arrives through rb_cost_optional_skipped(). */
-                if (act_ok && cost_ok && !cost_skipped && ab->effect && !rb_has_pending_choice(g))
-                    rb_execute_effect_ex(g, pl, ab->effect, card);
-                rb_drain_ability_queue(g);
-                if (rb_has_pending_choice(g)) {
-                    /* A child effect deferred a pending choice; its resume parks
-                       a raw pointer (g->queue.resume_parent) into THIS ability's
-                       cost/effect tree, so rb_free_ability must not free it out
-                       from under the deferred choice. Detach the trees into the
-                       match-boundary retirement list (see the top of this file):
-                       the prompt can still walk them, and rb_game_destroy frees
-                       any that no queue/keepalive owner already released.
-
-                       Releasing on the next 登場 is NOT safe: closing the prompt
-                       does not release the tree, because the queue keeps raw
-                       pointers into it (g->queue.deferred / resume_eff) and a
-                       later rb_drain_ability_queue walks them. A pool that
-                       released on the next 登場 was measured to SEGFAULT
-                       tests/test_baton_touch.c (use-after-free after the prompt
-                       closed). Retiring at match destruction avoids both the
-                       UAF and the ~62 KB/match unbounded leak.
-
-                       The rest of the card's debut abilities are enqueued as
-                       real entries instead of being dropped: in Rust each one
-                       is its own queue entry (trigger_scan.rs ->
-                       trigger_auto_ability), so after the answer they resolve
-                       in order. Without this the loop below fell through with
-                       the prompt still open and its `!rb_has_pending_choice`
-                       gate silently skipped every later ability (measured:
-                       parity_condition_and_effect, 果南 ab#1 never ran). */
-                                        rb_queue_debut_remaining(g, pl, card, ai + 1, is_baton);
-                    break;
-                }
-                /* Only restore when this resolution left nothing parked: a
-                   pending choice owns the working selection until it is
-                   answered (the resume path reads it). */
-                if (!rb_has_pending_choice(g)) g->n_selected_cards = saved_n_selected;
-            }
-        }
-    }
-    /* resolver.rs:1161 publishes activating_card for the WHOLE resolution and
-       clears it in finish_ability_resolution -- a prompt is a pause of that
-       resolution, not its end. The same rule the selection restore above
-       follows (resolver.rs:235, kept while parked) applies here: an open choice
-       owns activating_card until it is answered, and the answer path re-reads
-       it as the ability's own card. Restoring it here while parked made the
-       change_state tail of 近江彼方's debut resolve 「このメンバー」 against the
-       DEPLOYED member (the position prompt's resume_host, 3007) instead of
-       Kanata (3006). MEASURED: DEBUG [EXEC_CHANGE_STATE] applying card_id=3007.
-       Rust deployed_member_blade_heart_wait_test.rs:38-53 waits KANATA. */
-    if (!rb_has_pending_choice(g)) g->activating_card = saved_activating;
-    g->current_is_baton = 0;
-    /* A member placed on stage is an event that triggers that player's 自動
-        (Auto) abilities — mirrors engine/src/turn/actions.rs
-        handle_play_member_to_stage → trigger_auto_abilities_for_player. */
-    rb_fire_auto(g, pl);
+    /* phases.rs:2122-2124 — the appearance-triggered auto scan runs for BOTH
+       seats before process_pending_auto_abilities. */
+    rb_queue_trigger_abilities(g, pl ^ 1, "自動");
+    rb_process_pending_auto_abilities_for_player(g, pl);
     rb_drain_ability_queue(g);
+    g->current_is_baton = 0;
     /* phases.rs:2123 — handle_play_member_to_stage tail:
            game_state.process_pending_auto_abilities(&player_id);
            game_state.recalculate_constants();
@@ -2262,6 +2026,7 @@ int rb_game_init(GameState *g, const uint32_t *deck0, int n0,
      rb_cost_tx_reset(g);
      rb_look_reset_all(g);
      rb_deck_refresh_pending_reset(g);
+     rb_clear_revealed_cards(g);
      rb_mods_init(&g->mods);
      g->winner = -1; g->turn = 1;
      g->cheer_check_base = -1;

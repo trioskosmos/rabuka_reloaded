@@ -180,54 +180,6 @@ static int rb_push_owned_entry(GameState *g, int pl, int card_id, int ability_id
     return 1;
 }
 
-/* Enqueue the REMAINING 登場/バトンタッチ abilities of a card whose earlier
-   debut ability was resolved INLINE (engine.c rb_play_member_ex's debut loop)
-   and left a prompt open.
-
-   WHY THIS EXISTS. Rust never resolves a debut ability inline: every one is
-   its own queue entry (turn/trigger_scan.rs trigger_debut_abilities ->
-   trigger_auto_ability -> resolve_ability), so an answer that resumes a
-   prompt simply returns to the queue and the NEXT ability starts afterwards.
-   The C inline loop iterates the card's abilities in one pass and gates each
-   effect on `!rb_has_pending_choice(g)`; when ab#0 opened a prompt, ab#1 was
-   skipped for good. MEASURED on parity_condition_and_effect
-   (test_kanan_option1_blocks_opponent_wait): 果南 PL!S-bp7-003-R＋ ab#0's
-   look prompt swallowed ab#1's choose-1, so the wait-immunity was never
-   established and the opponent's wait landed.
-
-   The entries are pushed with the same owner stamp and movement snapshot
-   rb_trigger_debut uses (trigger_scan.rs:148 clones the batch into every
-   debut entry), and only for abilities the inline loop still owes:
-   trigger matches 登場 (or バトンタッチ on a baton play), not invalidated,
-   use limit not reached. Returns the number enqueued.
-
-   Rule 9.7.2: a satisfied trigger condition makes the auto ability standby;
-   9.7.3 then plays ONE standby ability at a time, so each remaining debut
-   ability has to be its own queue entry rather than being folded into the
-   inline resolution. */
-int rb_queue_debut_remaining(GameState *g, int pl, int card_id, int first_idx,
-                             int is_baton)
-{
-    if (!g || pl < 0 || pl > 1 || card_id < 0) return 0;
-    const int *moved = g->recently_moved;
-    int n_moved = g->n_recently_moved;
-    int n = rb_card_num_abilities((uint32_t)card_id);
-    int queued = 0;
-    for (int i = first_idx; i < n; i++) {
-        const Ability *ab = rb_card_ability_get((uint32_t)card_id, i);
-        if (!ab) continue;
-        const char *trig = NULL;
-        if (rb_ability_has_trigger(ab, RB_TK_DEBUT)) trig = RB_TSTR_DEBUT;
-        else if (is_baton && rb_ability_has_trigger(ab, RB_TK_BATON_TOUCH))
-            trig = RB_TSTR_BATON_TOUCH;
-        if (trig && !rb_ability_is_invalidated(g, card_id, trig) &&
-            !rb_use_limit_reached(&g->queue, card_id, i,
-                                  ab->use_limit < 0 ? 99 : ab->use_limit, g->turn))
-            queued += rb_push_owned_entry(g, pl, card_id, i, trig, moved, n_moved);
-    }
-    return queued;
-}
-
 /* Enqueue records nothing in Rust (abilities.rs:1282-1403): use_limit_recorded
    starts false and is set only at resolution time (record_ability_use). */
 
@@ -307,85 +259,44 @@ static void rb_trigger_seen_free(RbTriggerSeenSet *s) {
    being placed in the member area (11.5.2 is the keyword's expanded text).
    Rule 9.3.1-9.3.3: an effect can make an ability invalid, which is what the
    rb_ability_is_invalidated gate below tests. */
-/* Count the 登場 abilities rb_trigger_debut would enqueue for `card_id`, using
-   the exact same gates (activation_position, baton_touch condition, invalidated,
-   use limit) without mutating the queue. Used by engine.c to route multi-debut
-   cards through Rust's ordered auto-ability queue while keeping the inline
-   single-debut path intact. */
-int rb_count_debut_abilities(GameState *g, int pl, int card_id) {
-    if (!g || pl < 0 || pl > 1 || card_id < 0) return 0;
-    int area = -1;
-    for (int s = 0; s < RB_STAGE_SIZE; s++)
-        if (g->p[pl].stage[s] == card_id) { area = s; break; }
-    int baton_touch_used = g->baton_touch_used[pl];
-    int n = rb_card_num_abilities((uint32_t)card_id);
-    int count = 0;
-    for (int i = 0; i < n; i++) {
-        const Ability *ab = rb_card_ability_get((uint32_t)card_id, i);
-        if (!ab) continue;
-        if (rb_ability_has_trigger(ab, RB_TK_DEBUT) &&
-            !rb_ability_is_invalidated(g, card_id, "登場")) {
-            if (area >= 0 &&
-                !rb_check_effect_position(effect_activation_position_any(ab->effect), area)) {
-                continue;
-            }
-            if (!baton_touch_used && effect_condition_baton_touch_trigger(ab->effect)) {
-                continue;
-            }
-            if (!rb_use_limit_reached(&g->queue, card_id, i,
-                                      ab->use_limit < 0 ? 99 : ab->use_limit, g->turn))
-                count++;
-        }
-    }
-    return count;
-}
-
 int rb_trigger_debut(GameState *g, int pl, int card_id) {
-    int area = -1;
-    if (g && pl >= 0 && pl < 2)
-        for (int s = 0; s < RB_STAGE_SIZE; s++)
-            if (g->p[pl].stage[s] == card_id) { area = s; break; }
-    int baton_touch_used = (g && pl >= 0 && pl < 2) ? g->baton_touch_used[pl] : 0;
+    if (!g || pl < 0 || pl > 1 || card_id < 0) return 0;
+    int baton_touch_used = g->baton_touch_used[pl];
 
     /* trigger_scan.rs:148 `let moved_snapshot = game_state.recently_moved_cards
        .clone()` -- taken ONCE, before the loop, and cloned into every entry. */
-    const int *moved = g ? g->recently_moved : NULL;
-    int n_moved = g ? g->n_recently_moved : 0;
+    const int *moved = g->recently_moved;
+    int n_moved = g->n_recently_moved;
 
     int n = rb_card_num_abilities((uint32_t)card_id);
     int queued = 0;
-    for(int i=0;i<n;i++){
-        const Ability *ab = rb_card_ability_get((uint32_t)card_id, i);
-        if(!ab) continue;
-        if(rb_ability_has_trigger(ab, RB_TK_DEBUT) &&
-           !rb_ability_is_invalidated(g, card_id, "登場")){
-             /* Both gates are Rust `continue`s on the SAME ability, applied
-                AFTER the trigger match and BEFORE the use-limit test, so an
-                ability they reject is never recorded as used either. They are
-                guarded on `area >= 0` because Rust guards them with
-                `position.is_some_and(..)` -- and because a caller may name a
-                card that is not (yet) a stage member, where the C cannot know
-                an area and must not invent one.
-
-                The use-limit test that follows is Rule 11.2 (ターン1回), with
-                11.3 / 11.4 for ターン2回 / ターン3回. */
-             if (area >= 0 &&
-                 !rb_check_effect_position(effect_activation_position_any(ab->effect), area)) {
-                  continue;
-             }
-             if (!baton_touch_used && effect_condition_baton_touch_trigger(ab->effect)) {
-                  continue;
-             }
-             if (!rb_use_limit_reached(&g->queue, card_id, i, ab->use_limit < 0 ? 99 : ab->use_limit, g->turn)) {
-                 /* Owner-stamped: `pl` is the player who just played `card_id`
-                    (engine.c:944 / ability.c:424 / move.c:1230 all pass the actor
-                    as `pl`), which is the seat Rust's
-                    trigger_auto_ability(..., player_id, ...) stamps. Pushing
-                    un-stamped here made the entry invisible to the owner-scoped
-                    drain. */
-                 if (rb_push_owned_entry(g, pl, card_id, i, "登場", moved, n_moved))
-                     queued++;
-             }
+    /* trigger_scan.rs:115-206 walks ALL THREE stage areas, and for each area
+       holding `card_id` enqueues every 登場 ability whose position gate allows
+       that area. Stopping at the first slot hid a second enqueue when the same
+       card id occupies two stage slots (Rust then raises the Rule 9.5.3.2
+       SelectAutoAbility ordering prompt over the two entries). */
+    for (int area = 0; area < RB_STAGE_SIZE; area++) {
+        if (g->p[pl].stage[area] != card_id) continue;
+        for (int i = 0; i < n; i++) {
+            const Ability *ab = rb_card_ability_get((uint32_t)card_id, i);
+            if (!ab) continue;
+            if (rb_ability_has_trigger(ab, RB_TK_DEBUT) &&
+                !rb_ability_is_invalidated(g, card_id, "登場")) {
+                /* Both gates are Rust `continue`s on the SAME ability, applied
+                   AFTER the trigger match and BEFORE the use-limit test, so an
+                   ability they reject is never recorded as used either. The
+                   use-limit test that follows is Rule 11.2 (ターン1回), with
+                   11.3 / 11.4 for ターン2回 / ターン3回. */
+                if (!rb_check_effect_position(effect_activation_position_any(ab->effect), area))
+                    continue;
+                if (!baton_touch_used && effect_condition_baton_touch_trigger(ab->effect))
+                    continue;
+                if (!rb_use_limit_reached(&g->queue, card_id, i,
+                                          ab->use_limit < 0 ? 99 : ab->use_limit, g->turn)) {
+                    if (rb_push_owned_entry(g, pl, card_id, i, "登場", moved, n_moved))
+                        queued++;
+                }
+            }
         }
     }
     return queued;

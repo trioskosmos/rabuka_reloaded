@@ -7,24 +7,20 @@
 > ranked clusters: master plan §3 P3). Divergences are the ratchet measured
 > after each structural slice, not the driver of it.
 
-Current measured snapshot (2026-12-29, HEAD `893a5a8a` + deck-seat fix, corpus
-`traces_p313`, `report_deck_seat` == `report_hygiene1` `summary.json`):
+<!-- AUTO-GENERATED BEGIN: atlas-baseline -->
+Current measured snapshot (`report_debutq_fixed` on corpus `traces_20261231_033530_15596`):
 
 | Status | Traces |
 |---|---:|
-| PASS | 5,254 |
-| DIVERGED | 132 |
-| PARTIAL | 146 |
-| SETUP_ONLY | 467 |
+| PASS | 5,666 |
+| DIVERGED | 75 |
+| PARTIAL | 0 |
+| SETUP_ONLY | 0 |
+| CRASH | 0 |
 
-- `DIVERGED` 132 = genuine C behavioural differences; fix shared mechanisms
-  only, never per-card branches.
-- `PARTIAL` 146 = **all trace v3-B harness gaps** (trace v3-A hidden ledgers are
-  already exported/imported): `SYNC` does not serialize paused ability queue /
-  open prompt / resolver state. Not card bugs. See
-  [ENGINE_COMPLEXITY_REMAINING.md](ENGINE_COMPLEXITY_REMAINING.md) P2.
-- `SETUP_ONLY` 467 = setup-only fixtures with zero engine transitions
-  (non-coverage).
+- `DIVERGED` 75 = genuine C behavioural differences; fix shared mechanisms only, never per-card branches.
+- `PARTIAL` 0 / `SETUP_ONLY` 0 — see [TRACE_V2_RECOMPUTE_AND_PRUNING.md](TRACE_V2_RECOMPUTE_AND_PRUNING.md) for status semantics and [ENGINE_COMPLEXITY_REMAINING.md](ENGINE_COMPLEXITY_REMAINING.md) P2 for paused-state export/import.
+<!-- AUTO-GENERATED END: atlas-baseline -->
 
 The cluster tables below (`#1`, `#2`) are a **historical attribution snapshot**
 taken when `DIVERGED` was 237 (`report_trackD` / `report_wave0` on
@@ -216,6 +212,7 @@ shared mechanisms in master plan §3 P3.
 - Only root causes shared by **≥3 DIVERGED traces** are eligible for
   behavioural work. No per-card branches, no restored deleted bad code, no
   `SYNC` queue-import-for-PASS shortcuts.
-- After each landed structural slice, rerun the full parity sweep and update the
-  measured baseline in `docs/C_PORT_MASTER_PLAN.md` §2 (and the snapshot table
-  at the top of this file). Verification recipe: master plan §4.
+- After each landed structural slice, rerun the full parity sweep and run
+  `py -3 engine_c_wip/tools/refresh_docs.py` to refresh the measured baseline in
+  the master plan §2, this snapshot table and all generated boards. Verification
+  recipe: master plan §4.

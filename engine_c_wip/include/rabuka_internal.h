@@ -226,8 +226,7 @@ int  rb_trigger_auto_abilities_for_player_with_event(GameState *g, int pl, const
 int  rb_trigger_auto_abilities_for_player(GameState *g, int pl);
 void rb_trigger_each_time_for_member(GameState *g, int pl, const char *trigger_substring, int member_card_id);
 void rb_trigger_auto_abilities_for_movement_current(GameState *g);
-int  rb_post_completion_event_scan(GameState *g, int pl, int completed_key,
-                                   const int16_t *moved, int n_moved);
+int  rb_post_completion_event_scan(GameState *g, int pl, int completed_key);
 void rb_selection_enter(GameState *g, int idx);
 /* Mirror live.rs::determine_winners — who placed a live this turn (score-tie → both). */
 void rb_determine_live_winners(const GameState *g, int *p1_won, int *p2_won);
@@ -967,7 +966,6 @@ void rb_consume_gained_ability_triggers(GameState *g, int card_id, int gidx);
 int rb_cost_energy_count_any(const AbilityEffect *e);
 int rb_cost_parked_choice_available(GameState *g);
 int rb_cost_pay_parked_choice(GameState *g, int idx);
-int rb_count_debut_abilities(GameState *g, int pl, int card_id);
 const char *rb_effect_position_any(const AbilityEffect *e);
 void rb_execute_performance_phase(GameState *g, int is_first);
 const AbilityEffect *rb_find_modify_cost(const AbilityEffect *effect, const char *op, const char *loc);
@@ -1006,7 +1004,6 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
 void rb_queue_adopt_pending_action(GameState *g, AbilityEffect *next);
 void rb_queue_clear_repeat_actions(GameState *g);
 RbQueueEntry *rb_queue_current_entry_mut(GameState *g);
-int rb_queue_debut_remaining(GameState *g, int pl, int card_id, int first_idx, int is_baton);
 int rb_queue_drop_pending_action_like(GameState *g, const AbilityEffect *like);
 int rb_queue_ensure_current_entry(GameState *g, const char *player_id);
 void rb_queue_extend_pending_actions(GameState *g, AbilityEffect *const *actions, int count);

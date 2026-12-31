@@ -1922,24 +1922,13 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                 }
                 /* Rust turn/actions/mod.rs:1941-1953 complete_and_scan: the
                    movement event scan for THIS resolution runs right after
-                   complete_current(), with the completed resolver's own
-                   Selection.moved_cards (Rust recently_moved_cards()) as the
-                   watcher's trigger snapshot and condition evidence. C used to
-                   fire only the NEXT move's per-move hook, so watchers were
-                   enqueued against a later move's smaller batch. */
-                int post_moved_n = 0;
-                const int16_t *post_moved_src = rb_resolver_moved_cards(g, &post_moved_n);
-                int16_t post_moved[RB_MAX_RECENTLY_MOVED];
-                if (post_moved_n > RB_MAX_RECENTLY_MOVED)
-                    post_moved_n = RB_MAX_RECENTLY_MOVED;
-                for (int pm = 0; pm < post_moved_n; pm++)
-                    post_moved[pm] = post_moved_src[pm];
+                   complete_current() over the per-ability-cleared global batch
+                   (recently_moved_cards()). */
                 int post_key = ((int)ce_card_id << 16) | (ce_ability_idx & 0xFFFF);
                 rb_queue_complete_current(g);
                 if (g->n_recently_moved > 0 || rb_batch_has_effect_energy_placement(g) ||
                     g->n_recently_appeared > 0) {
-                    rb_post_completion_event_scan(g, ce_pl, post_key,
-                                                  post_moved, post_moved_n);
+                    rb_post_completion_event_scan(g, ce_pl, post_key);
                 }
                 post_scan_ran = 1;
             }
@@ -1973,6 +1962,27 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
                     if (!g->queue.has_pending && oe < g->queue.n_entries &&
                         !g->queue.entries[oe].completed)
                         g->queue.entries[oe].completed = 1;
+                    /* queue.rs:139-158: the process loop clears the movement
+                       batch (and the appeared batch, keeping only a `-1`
+                       marker) right after EVERY process_current_ability, before
+                       testing has_pending_choice. Rust's resume calls
+                       process_current_ability() directly on the Reprocess path
+                       and clears the batch before returning to the host, so the
+                       cost-phase moves do not survive into the effect's own
+                       post-completion scan. Without this, the optional cost
+                       discard of PL!HS-bp2-005-R＋ stayed in g->recently_moved
+                       across the effect prompt and the post-completion scan
+                       matched it against PL!HS-pb1-003-R's discard watcher
+                       (rurino_ozora_only_selects_mirakura_cards). */
+                    {
+                        int had_appearances = g->n_recently_appeared > 0;
+                        g->n_recently_moved = 0;
+                        g->n_recently_appeared = 0;
+                        if (had_appearances) {
+                            g->recently_appeared[0] = -1;
+                            g->n_recently_appeared = 1;
+                        }
+                    }
                     if (rb_has_pending_choice(g)) {
                         g->queue.state = RB_QUEUE_AWAITING_CHOICE;
                         return 1;
@@ -1998,16 +2008,8 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         if (!post_scan_ran && !rb_has_pending_choice(g) &&
             saved_pending.kind != RB_CHOICE_SELECT_AUTO_ABILITY &&
             deferred_debut_scan) {
-            int post_moved_n = 0;
-            const int16_t *post_moved_src = rb_resolver_moved_cards(g, &post_moved_n);
-            int16_t post_moved[RB_MAX_RECENTLY_MOVED];
-            if (post_moved_n > RB_MAX_RECENTLY_MOVED)
-                post_moved_n = RB_MAX_RECENTLY_MOVED;
-            for (int pm = 0; pm < post_moved_n; pm++)
-                post_moved[pm] = post_moved_src[pm];
             int post_key = host >= 0 ? (host << 16) : -1;
-            rb_post_completion_event_scan(g, actor, post_key,
-                                          post_moved, post_moved_n);
+            rb_post_completion_event_scan(g, actor, post_key);
         }
         if (!tail_first) {
             /* Rust complete_and_scan (turn/actions/mod.rs:1941-1956) re-enters

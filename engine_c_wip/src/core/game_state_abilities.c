@@ -2833,6 +2833,15 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
 static int queue_moved_cards_abilities(GameState *g, const int *moved_cards, int n_moved,
                                        const char *trigger, const char *player_id_clone) {
     int queued = 0;
+    int want_auto = (trigger && !strcmp(trigger, "自動"));
+    /* event_bus.rs:750-800 section 4: off-board cards (hand / waitroom /
+       energy_zone) are scanned ONLY when the moved batch has ZONE_CHANGE live,
+       and only for the scanning player's own cards. */
+    unsigned active_mask = want_auto ? rb_active_event_mask(g, n_moved) : ~0u;
+    if (want_auto && !(active_mask & RB_WATCH_ZONE_CHANGE)) return 0;
+    int scan_pl = (player_id_clone && player_id_clone[0] == 'p' &&
+                   (player_id_clone[1] == '1' || player_id_clone[1] == '2'))
+                      ? player_id_clone[1] - '1' : -1;
     for (int i = 0; i < n_moved; i++) {
         int moved_card_id = moved_cards[i];
         if (moved_card_id < 0) continue;
@@ -2847,8 +2856,29 @@ static int queue_moved_cards_abilities(GameState *g, const int *moved_cards, int
             g->p[1].stage[2] == moved_card_id || g->p[1].live.cards[0] == moved_card_id ||
             g->p[1].live.cards[1] == moved_card_id || g->p[1].live.cards[2] == moved_card_id)
             continue;
+        /* event_bus.rs:752-755 off_board_owner(moved_card_id) == Some(player_id):
+           a card in the OTHER seat's hand/waitroom/energy zone is not this
+           seat's off-board subscriber. */
+        if (want_auto && scan_pl >= 0) {
+            int owner = -1;
+            for (int pl = 0; pl < 2 && owner < 0; pl++) {
+                const RbPlayer *P = &g->p[pl];
+                for (int z = 0; z < P->hand.n && owner < 0; z++)
+                    if (P->hand.cards[z] == moved_card_id) owner = pl;
+                for (int z = 0; z < P->energy.n && owner < 0; z++)
+                    if (P->energy.cards[z] == moved_card_id) owner = pl;
+                for (int z = 0; z < P->discard.n && owner < 0; z++)
+                    if (P->discard.cards[z] == moved_card_id) owner = pl;
+            }
+            if (owner != scan_pl) continue;
+        }
+        int16_t moved_i16[RB_MAX_RECENTLY_MOVED];
+        int n_i16 = n_moved > RB_MAX_RECENTLY_MOVED ? RB_MAX_RECENTLY_MOVED : n_moved;
+        for (int mv = 0; mv < n_i16; mv++)
+            moved_i16[mv] = (int16_t)moved_cards[mv];
         int nab = rb_card_num_abilities((uint32_t)moved_card_id);
         for (int a = 0; a < nab; a++) {
+            if (want_auto && !(rb_card_ability_flags((uint32_t)moved_card_id, a) & RB_ABFLAG_AUTO)) continue;
             const Ability *ab = rb_card_ability_get((uint32_t)moved_card_id, a);
             if (!ab) continue;
             if (!rb_ability_matches_trigger(ab, trigger) ||
@@ -2864,12 +2894,27 @@ static int queue_moved_cards_abilities(GameState *g, const int *moved_cards, int
                (nozomi_mills_exactly_four_and_gains_a_blade_for_a_muse_live). */
             if (ab->effect && rb_cond_success_zone_pure_push(ab->effect->condition))
                 { continue; }
+            /* event_bus.rs:762-767: watch_mask must intersect active_mask and
+               APPEARANCE triggers never arm an off-board card leaving stage. */
+            if (want_auto && ab->effect && ab->effect->condition) {
+                unsigned wmask = rb_cond_watch_mask(ab->effect->condition);
+                if ((wmask & active_mask) == 0) continue;
+                if (wmask & RB_WATCH_APPEARANCE) continue;
+            }
             if (ab->effect && ab->effect->has_condition && ab->effect->condition) {
                 if (ab->effect->condition->variant == RB_COND_APPEARANCE)
                     { continue; }
+                /* event_bus.rs:771-781 evaluates with
+                   ConditionContext::with_moved_cards(self, moved_cards) and
+                   activating_card = Some(moved_card_id). */
                 int saved = g->activating_card;
                 g->activating_card = moved_card_id;
-                int passes = rb_eval_condition(g, rb_owner_of_card(g, moved_card_id), ab->effect->condition);
+                int passes = want_auto
+                    ? rb_eval_condition_for_host_moved(g, scan_pl, moved_card_id,
+                                                       ab->effect->condition,
+                                                       moved_i16, n_i16)
+                    : rb_eval_condition(g, rb_owner_of_card(g, moved_card_id),
+                                        ab->effect->condition);
                 g->activating_card = saved;
                 if (!passes) { continue; }
             }
@@ -3021,8 +3066,16 @@ void rb_fire_opponent_cause_watchers_for_move(GameState *g, int moved_card_id,
                    sizeof(int) * (size_t)saved_n_recent);
             g->recently_moved[0] = moved_card_id;
             g->n_recently_moved = 1;
+            /* abilities.rs:1141-1148 sets `self.activating_card =
+               Some(watcher_id)` around the condition evaluation. The
+               self_target / position_change readers compare the event's
+               card_id against activating_card, so leaving the CAUSER there
+               (himeko's debut) failed the watcher's own condition. */
+            int saved_activating = g->activating_card;
+            g->activating_card = watcher_id;
             int passes = rb_eval_condition_for_host(g, owner, watcher_id,
                                                     ab->effect->condition);
+            g->activating_card = saved_activating;
             memcpy(g->recently_moved, saved_recent,
                    sizeof(int) * (size_t)saved_n_recent);
             g->n_recently_moved = saved_n_recent;
@@ -3211,15 +3264,14 @@ int rb_trigger_auto_abilities_for_player_with_event(GameState *g, int pl,
     int pushed = rb_collect_pending_player_events(g);
     const RbPlayer *P = &g->p[pl];
     int queued = 0;
+    /* Rust dispatch_event_scan (event_bus.rs:583-850) has exactly three
+       subscriber loops: stage, live_card_zone, and moved off-board cards
+       (hand/waitroom/energy_zone). The old wholesale success/hand/energy scans
+       enqueued 自動 watchers Rust never sees — e.g. a yell watcher on a card
+       just looked into hand raised a phantom SelectAutoAbility prompt. */
     queued += queue_zone_abilities(g, pl, P->stage, RB_STAGE_SIZE, "自動",
                                    moved_cards, n_moved, energy_placed, 1, 1);
-    queued += queue_zone_abilities(g, pl, P->success.cards, P->success.n, "自動",
-                                   moved_cards, n_moved, energy_placed, 0, 0);
     queued += queue_zone_abilities(g, pl, P->live.cards, P->live.n, "自動",
-                                   moved_cards, n_moved, energy_placed, 0, 0);
-    queued += queue_zone_abilities(g, pl, P->hand.cards, P->hand.n, "自動",
-                                   moved_cards, n_moved, energy_placed, 0, 0);
-    queued += queue_zone_abilities(g, pl, P->energy.cards, P->energy.n, "自動",
                                    moved_cards, n_moved, energy_placed, 0, 0);
     queued += queue_moved_cards_abilities(g, moved_cards, n_moved, "自動",
                                           (pl == 0) ? "p1" : "p2");
@@ -3296,23 +3348,23 @@ void rb_trigger_auto_abilities_for_movement_current(GameState *g) {
     rb_trigger_auto_abilities_for_movement(g, pl);
 }
 
-/* Mirror Rust turn/actions/mod.rs:1941-1956 (complete_and_scan): after
-   complete_current(), ONE movement event scan keyed by the completed ability
-   and carrying the completed resolver's own Selection.moved_cards as
-   ConditionContext evidence (Rust `recently_moved_cards()` comes straight from
-   the movement batch accumulated on that resolution). C used to defer this
-   scan until the NEXT move's per-move hook, so watchers enqueued with the
-   wrong trigger snapshot. Rust clears just_completed_ability_key immediately
-   after the scan; the batch snapshot lives until rb_batch_end_cleanup. */
-int rb_post_completion_event_scan(GameState *g, int pl, int completed_key,
-                                  const int16_t *moved, int n_moved) {
+/* Rust turn/actions/mod.rs:1941-1956 (complete_and_scan): after
+   complete_current(), ONE movement event scan keyed by the completed ability,
+   using `recently_moved_cards()` — the per-ability-cleared global batch that
+   the process loop resets after every process_current_ability (queue.rs:142).
+   The completed resolver's Selection.moved_cards is NOT that batch: it still
+   holds the cost-payment moves (e.g. a hand discard paid before the effect),
+   and passing it let a preceding_moved watcher count the cost discard and fire
+   where Rust saw only the effect's own move. */
+int rb_post_completion_event_scan(GameState *g, int pl, int completed_key) {
     if (!g || pl < 0 || pl > 1) return 0;
     int energy_placed = rb_batch_has_effect_energy_placement(g);
-    if (n_moved <= 0 && !energy_placed && g->n_recently_appeared <= 0)
+    int n = g->n_recently_moved > RB_MAX_RECENTLY_MOVED
+                ? RB_MAX_RECENTLY_MOVED : g->n_recently_moved;
+    if (n <= 0 && !energy_placed && g->n_recently_appeared <= 0)
         return 0;
     int moved_int[RB_MAX_RECENTLY_MOVED];
-    int n = n_moved > RB_MAX_RECENTLY_MOVED ? RB_MAX_RECENTLY_MOVED : n_moved;
-    for (int i = 0; i < n; i++) moved_int[i] = moved[i];
+    for (int i = 0; i < n; i++) moved_int[i] = g->recently_moved[i];
     rb_set_just_completed(g, completed_key);
     int q = rb_trigger_auto_abilities_for_player_with_event(
         g, pl, moved_int, n, g->position_change_occurred_this_turn, energy_placed);
@@ -4183,6 +4235,11 @@ static int par_available_for(const GameState *g, int pl, int pre_len,
            Rust's real standby entries may have card_id == None too. */
         if (g->queue.entries[i].is_dummy) continue;
         if (!rb_queue_is_entry_available(g, i)) continue;
+        /* Rust's event_bus prefilter drops condition-failed scans before
+           enqueue, and cost_paid entries belong to an in-flight cost answer.
+           Counting either here raised phantom SelectAutoAbility prompts. */
+        if (g->queue.entries[i].cond_failed_at_enqueue ||
+            g->queue.entries[i].cost_paid) continue;
         const char *owner = rb_queue_entry_player_id(g, i);
         if (!owner) continue;
         if (strcmp(owner, pid) != 0) continue;
@@ -4716,24 +4773,31 @@ int rb_queue_trigger_abilities(GameState *g, int pl, const char *trigger) {
     if (!g || !trigger) return 0;
     int total = 0;
     const RbPlayer *P = &g->p[pl];
+    int want_auto = !strcmp(trigger, "自動");
     /* Rust derives the energy_placed flag from the movement batch
        (core/game_state/mod.rs:1369-1373); the C field was never written. */
     const int energy_placed = rb_batch_has_effect_energy_placement(g);
     total += queue_zone_abilities(g, pl, P->stage, RB_STAGE_SIZE, trigger,
                                   g->recently_moved, g->n_recently_moved,
                                   energy_placed, 1, 1);
-    total += queue_zone_abilities(g, pl, P->success.cards, P->success.n, trigger,
-                                  g->recently_moved, g->n_recently_moved,
-                                  energy_placed, 0, 0);
+    if (!want_auto) {
+        /* Legacy C-only trigger strings (移動時 / 応援時 / …) are not Rust's
+           dispatch_event_scan; keep their whole-board zone scan. */
+        total += queue_zone_abilities(g, pl, P->success.cards, P->success.n, trigger,
+                                      g->recently_moved, g->n_recently_moved,
+                                      energy_placed, 0, 0);
+    }
     total += queue_zone_abilities(g, pl, P->live.cards, P->live.n, trigger,
                                   g->recently_moved, g->n_recently_moved,
                                   energy_placed, 0, 0);
-    total += queue_zone_abilities(g, pl, P->hand.cards, P->hand.n, trigger,
-                                  g->recently_moved, g->n_recently_moved,
-                                  energy_placed, 0, 0);
-    total += queue_zone_abilities(g, pl, P->energy.cards, P->energy.n, trigger,
-                                  g->recently_moved, g->n_recently_moved,
-                                  energy_placed, 0, 0);
+    if (!want_auto) {
+        total += queue_zone_abilities(g, pl, P->hand.cards, P->hand.n, trigger,
+                                      g->recently_moved, g->n_recently_moved,
+                                      energy_placed, 0, 0);
+        total += queue_zone_abilities(g, pl, P->energy.cards, P->energy.n, trigger,
+                                      g->recently_moved, g->n_recently_moved,
+                                      energy_placed, 0, 0);
+    }
     total += queue_moved_cards_abilities(g, g->recently_moved, g->n_recently_moved,
                                          trigger, (pl == 0) ? "p1" : "p2");
     return total;

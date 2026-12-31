@@ -402,24 +402,34 @@ int rb_queue_enqueue(GameState *g, int card_id, int ability_idx,
     return idx;
 }
 
-static void queue_set_entry_trigger(RbAbilityQueue *q, int entry_index,
+static void queue_set_entry_trigger(GameState *g, int entry_index,
                                     const char *trigger, const int *moved_cards, int n_moved)
 {
-    if (!q || entry_index < 0 || entry_index >= q->n_entries) return;
-    RbQueueEntry *e = &q->entries[entry_index];
+    if (!g || entry_index < 0 || entry_index >= g->queue.n_entries) return;
+    RbQueueEntry *e = &g->queue.entries[entry_index];
     snprintf(e->trigger, sizeof(e->trigger), "%s", trigger ? trigger : "");
     if (n_moved < 0) n_moved = 0;
     rb_i16vec_clear(&e->trigger_moved_cards);
     for (int i = 0; i < n_moved; i++)
         rb_i16vec_push(&e->trigger_moved_cards, moved_cards ? moved_cards[i] : -1);
     e->has_trigger_moved_snapshot = (moved_cards != NULL);
+    /* trigger.rs:287 -- Rust's trigger_auto_ability snapshots
+       `recently_appeared_cards` into EVERY queue entry alongside the movement
+       batch. The live list is cleared after each resolved ability, so an
+       effect-time appearance condition re-check (e.g. Coco's LeftSide draw
+       after paying her optional energy cost) must read the entry's own
+       snapshot, not the live batch. */
+    rb_i16vec_clear(&e->trigger_appeared_cards);
+    if (g->n_recently_appeared > 0)
+        rb_i16vec_assign_int(&e->trigger_appeared_cards, g->recently_appeared,
+                             g->n_recently_appeared);
 }
 
 void rb_queue_set_entry_trigger(GameState *g, int entry_index, const char *trigger,
                                 const int *moved_cards, int n_moved)
 {
     if (!g) return;
-    queue_set_entry_trigger(&g->queue, entry_index, trigger, moved_cards, n_moved);
+    queue_set_entry_trigger(g, entry_index, trigger, moved_cards, n_moved);
 }
 
 /* ── rb_queue_push_with_trigger — DELETED 2026-10-05 (zero callers, Rust proof)
