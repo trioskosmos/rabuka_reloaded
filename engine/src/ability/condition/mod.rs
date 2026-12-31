@@ -1065,6 +1065,7 @@ mod card;
 mod ability_filter;
 mod appearance;
 mod card_count;
+mod count_eval;
 mod group;
 mod location;
 mod movement;
