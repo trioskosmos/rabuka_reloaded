@@ -904,15 +904,7 @@ impl super::TurnEngine {
                 );
             }
             if empty_answer && !skippable {
-                let kind = match &choice {
-                    crate::ability::types::Choice::SelectCard { .. } => "SelectCard",
-                    crate::ability::types::Choice::SelectTarget { .. } => "SelectTarget",
-                    crate::ability::types::Choice::SelectPosition { .. } => "SelectPosition",
-                    crate::ability::types::Choice::SelectHeartColor { .. } => "SelectHeartColor",
-                    crate::ability::types::Choice::SelectHeartType { .. } => "SelectHeartType",
-                    crate::ability::types::Choice::SelectAutoAbility { .. } => "SelectAutoAbility",
-                    crate::ability::types::Choice::SelectLiveSuccess { .. } => "SelectLiveSuccess",
-                };
+                let kind = choice.kind_name();
                 if matches!(choice, crate::ability::types::Choice::SelectCard { .. }) {
                     game_state.ability_queue.restore_waiting_choice(choice);
                     let offered = crate::game_setup::generate_possible_actions(game_state);

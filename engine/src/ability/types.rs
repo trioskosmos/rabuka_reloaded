@@ -390,6 +390,20 @@ impl Choice {
     /// migration; until then this method is the ONE place that names the
     /// compatibility exception, so adding a new `Choice` variant forces a
     /// deliberate decision about its legacy behaviour.
+    /// Canonical name of this choice variant for diagnostics and error text.
+    /// Exhaustive so a new prompt kind must name itself here.
+    pub fn kind_name(&self) -> &'static str {
+        match self {
+            Choice::SelectCard { .. } => "SelectCard",
+            Choice::SelectTarget { .. } => "SelectTarget",
+            Choice::SelectPosition { .. } => "SelectPosition",
+            Choice::SelectHeartColor { .. } => "SelectHeartColor",
+            Choice::SelectHeartType { .. } => "SelectHeartType",
+            Choice::SelectAutoAbility { .. } => "SelectAutoAbility",
+            Choice::SelectLiveSuccess { .. } => "SelectLiveSuccess",
+        }
+    }
+
     pub fn legacy_fail_open_skip(&self) -> bool {
         match self {
             Choice::SelectCard { allow_skip, .. }
