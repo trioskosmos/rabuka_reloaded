@@ -341,6 +341,40 @@ impl AbilityResolver {
         Ok(())
     }
 
+    /// Route the global required-hearts modifier by its printed timing.
+    ///
+    /// 登場 printings dated 「相手のライブ開始時」 must be parked for the
+    /// opponent's next live start (applying them now would hit the current live
+    /// cards and miss any set afterwards); every other printing applies
+    /// immediately. Kept beside the two executors so dispatch stays a pure
+    /// routing table.
+    pub(crate) fn execute_modify_required_hearts_global(
+        &mut self,
+        gs: &mut GameState,
+        effect: &AbilityEffect,
+    ) -> Result<(), String> {
+        if effect.timing_condition_any() == Some("opponent_live_start") {
+            return self.queue_opponent_live_start_required_hearts(gs, effect);
+        }
+        self.execute_modify_required_hearts_standard(
+            gs,
+            effect.operation_typed_or(crate::card::Operation::Increase),
+            effect.value_or_count(1),
+            effect.heart_colors_any(),
+            effect.target_name(),
+            // The printed scope: 「ライブカード1枚」 names a count; the
+            // constant form 「すべてのライブカード」 sets `all` and leaves
+            // `count` unset. `None` here means "every live card in the zone"
+            // (Wien), `Some(n)` means "at most n cards".
+            if effect.all_any().unwrap_or(false) {
+                None
+            } else {
+                effect.count_any()
+            },
+            &effect.text,
+        )
+    }
+
     /// Park a 登場 heart increase that the print dates 「相手のライブ開始時」
     /// (`PL!S-bp5-010-N` / `PL!S-bp5-011-N`).
     ///

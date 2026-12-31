@@ -122,15 +122,6 @@ pub fn execute_effect(
             resolver.execute_modify_yell_source(gs, effect);
             Ok(())
         }
-        // Also not an executor, and deliberately NOT a constant either: a
-        // replacement rule is resolved once, at the moment the card is placed, by
-        // `GameState::replacement_appear_wait_applies` (called from
-        // turn::phases::handle_play_member_to_stage). Dispatching it would apply it a
-        // second time at an unrelated trigger.
-        ActionType::ReplacementAppearWait => Ok(()),
-        // A counting weight, consumed by the count path
-        // (`GameState::weighted_zone_count`), never by dispatch.
-        ActionType::CountAsMultiple => Ok(()),
         ActionType::SetCost => {
             resolver.execute_set_cost(gs, effect);
             Ok(())
@@ -182,10 +173,7 @@ pub fn execute_effect(
             Ok(())
         }
         ActionType::Custom => resolver.execute_custom(gs, effect, effect.action.to_str()),
-        ActionType::DoNothing => Ok(()),
         ActionType::Choice => resolver.execute_choice(gs, effect),
-        // Repeat marker: expanded by compound::sequential into concrete steps.
-        ActionType::RepeatProcedure => Ok(()),
         ActionType::DiscardUntilCount => resolver.execute_discard_until_count(gs, effect),
         ActionType::AllBladeTiming => {
             resolver.execute_all_blade_timing(gs, effect);
@@ -199,31 +187,7 @@ pub fn execute_effect(
         ActionType::SelectNumber => resolver.execute_select_number(gs, effect),
         ActionType::PlayBatonTouch => resolver.execute_play_baton_touch(gs, effect),
         ActionType::ModifyRequiredHeartsGlobal => {
-            // The 登場 print on PL!S-bp5-010-N / PL!S-bp5-011-N is dated
-            // 「相手のライブ開始時」. Applying it in dispatch hit the opponent's
-            // CURRENT live cards, and a live card set after the debut escaped
-            // the penalty entirely. Park it for that player's next live start.
-            if effect.timing_condition_any() == Some("opponent_live_start") {
-                resolver.queue_opponent_live_start_required_hearts(gs, effect)
-            } else {
-                resolver.execute_modify_required_hearts_standard(
-                    gs,
-                    effect.operation_typed_or(crate::card::Operation::Increase),
-                    effect.value_or_count(1),
-                    effect.heart_colors_any(),
-                    effect.target_name(),
-                    // The printed scope: 「ライブカード1枚」 names a count; the
-                    // constant form 「すべてのライブカード」 sets `all` and
-                    // leaves `count` unset. `None` here means "every live card
-                    // in the zone" (Wien), `Some(n)` means "at most n cards".
-                    if effect.all_any().unwrap_or(false) {
-                        None
-                    } else {
-                        effect.count_any()
-                    },
-                    &effect.text,
-                )
-            }
+            resolver.execute_modify_required_hearts_global(gs, effect)
         }
         ActionType::ModifyYellCount => {
             resolver.execute_modify_yell_count(gs, effect);
@@ -238,20 +202,22 @@ pub fn execute_effect(
             Ok(())
         }
         ActionType::ConditionalOptional => resolver.execute_conditional_on_optional(gs, effect),
-        // Markers and costs, not executors. Reaching this arm means the effect
-        // was already unwrapped or consumed upstream, so there is nothing left
-        // for dispatch to do:
-        //   OpponentAction   - unwrapped in effects::prepare_opponent_routing
+        // Declarative markers and costs, not executors. Reaching this arm means
+        // the effect was already unwrapped or consumed upstream:
+        //   ReplacementAppearWait      - GameState::replacement_appear_wait_applies
+        //   CountAsMultiple            - GameState::weighted_zone_count
+        //   RepeatProcedure            - compound::sequential expansion
+        //   DoNothing                  - explicit parser no-op
+        //   SuppressAbilityTrigger     - turn::trigger_scan::is_trigger_suppressed
+        //   OpponentAction             - effects::prepare_opponent_routing
+        //   CompoundAction / ActionBy  - structural tags (push_effect_verdict)
         //   SequentialCost / ChoiceCondition / EnergyCondition
-        //                    - sub-cost forms, paid in cost::handlers
-        //   RepeatProcedure  - expanded by compound::sequential before this
-        //   CompoundAction / ActionBy
-        //                    - structural tags only (see push_effect_verdict,
-        //                      and effect.action_by for the tag itself)
-        //   SuppressAbilityTrigger
-        //                    - declarative board property, evaluated by
-        //                      turn::trigger_scan::is_trigger_suppressed
-        ActionType::SuppressAbilityTrigger
+        //                              - sub-cost forms, paid in cost::handlers
+        ActionType::ReplacementAppearWait
+        | ActionType::CountAsMultiple
+        | ActionType::RepeatProcedure
+        | ActionType::DoNothing
+        | ActionType::SuppressAbilityTrigger
         | ActionType::CompoundAction
         | ActionType::OpponentAction
         | ActionType::ActionBy
