@@ -154,7 +154,7 @@ static int rb_dispatch_choice_result(GameState *g, const RbChoice *ch,
     if (v == RB_CHOICE_VAR_SELECT_TARGET && cr->kind == RB_CR_TARGET_SELECTED) {
         if (cr->n_card_indices > 1)
             return rb_resume_with_choice_indices(g, cr->card_indices, cr->n_card_indices);
-        int idx = cr->n_card_indices > 0 ? cr->card_indices[0] : atoi(cr->target);
+        int idx = cr->n_card_indices > 0 ? cr->card_indices[0] : -1;
         return rb_resume_with_choice(g, idx);
     }
     /* Arm 7: (SelectPosition, PositionSelected) */
@@ -162,13 +162,6 @@ static int rb_dispatch_choice_result(GameState *g, const RbChoice *ch,
         if (cr->n_card_indices > 1)
             return rb_resume_with_choice_indices(g, cr->card_indices, cr->n_card_indices);
         int pos = cr->n_card_indices > 0 ? cr->card_indices[0] : -1;
-        if (pos < 0) {
-            int area = rb_stage_area_from_str(cr->position);
-            if (area >= 0)
-                pos = rb_choice_position_slot_to_ordinal(ch, area);
-            else
-                pos = atoi(cr->position);
-        }
         return rb_resume_with_choice(g, pos);
     }
     /* Arm 8: (SelectHeartColor, HeartColorSelected) */

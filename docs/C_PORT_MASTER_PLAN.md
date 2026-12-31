@@ -33,9 +33,9 @@
   piecemeal Flat ISA lowering, restoring deleted code.
 
 <!-- AUTO-GENERATED BEGIN: master-baseline -->
-## 2. Current measured state (report_r11a, `traces_p0_watch`)
+## 2. Current measured state (report_r6b, `traces_p0_watch`)
 
-Measured from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_r11a` (5,748 traces replayed).
+Measured from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_r6b` (5,748 traces replayed).
 
 | Gate | Result |
 |---|---|
@@ -103,7 +103,7 @@ under each P-section below):
 | R3 | Split mega-files: `game_state_abilities.c` (4,946), `move.c` (4,872), `misc.c` (3,809), `cost.c` (3,746), `condition.c` (3,588), `live.c` (3,547), `util.c` (3,277), `vm.c` (3,285) | P1 | **Done** (all 8 split, every original mega-file now ≤3,354 lines; 16 new TUs + 4 internal headers; build-list sync ratchet in `make regen-check`): gained-ability store split to `src/core/game_state_gained.c` (`game_state_abilities.c` 4,946→4,638); moved-card evidence + `resolve_moved_cards_source` split to `src/ability/condition/movement_evidence.c` (`condition.c` 3,588→3,219); loop detection / state hashing / Rule 12-1 protocol split to `src/core/game_state_loop.c` (`game_state_abilities.c` 4,638→4,506); zone card access + move/place helpers split to `src/ability/util_zone.c` (`util.c` 3,277→2,673); queue drain entry resolution / cost override block split to `src/core/game_state_ability_process.c` (`game_state_abilities.c` 4,506→3,717); stage-placement choice / deck-top-bottom prompts split to `src/ability/effects/move_stage.c` (`move.c` 4,872→4,543); pay-all-discard / surplus-heart / formation-finalize handlers split to `src/ability/effects/misc_formation.c` (`misc.c` 3,809→3,441); success-zone / replacement choice / re-yell hooks split to `src/turn/live_success.c` (`live.c` 3,547→2,988); state queries / cost / seat resolution / choice context split to `src/core/game_state_queries.c` (`game_state_abilities.c` 3,717→3,097); `resolve_cards_from_source` family + shared `move_internal.h` split to `src/ability/effects/move_sources.c` (`move.c` 4,543→3,997); condition field lookup / comparison / zone-count helpers split to `src/ability/condition/field_lookup.c` (`condition.c` 3,219→2,886); both-target arm dispatch split to `src/ability/effects/misc_both.c` (`misc.c` 3,441→3,178); `execute_move_cards_both` / `execute_selected_cards_from_zone` split to `src/ability/effects/move_execute.c` (`move.c` 3,997→3,603); play-cost reduction / CSV group matchers + `cost_internal.h` split to `src/ability/cost_reduction.c` (`cost.c` 3,746→3,354); ConditionLocals / generated-style condition decoder + `vm_internal.h` split to `src/ability/vm_condition_decode.c` (`vm.c` 3,285→1,827); card-selection prompt construction / stage+zone filters split to `src/ability/effects/move_prompt.c` (`move.c` 4,872→3,006) |
 | R4 | Eliminate remaining `effect_arena` deep clones at mutating sites (compound step copies, custom routed effects, look/move card-type overrides, repeat actions) | P1 | **Done**: look/move/state/compound/custom sites already arena-owned or borrowed; deleted the last redundant deep clones (both `for_self`/`for_opponent` arms in `misc.c` now hand the stack-built arm straight to `store_pending_actions`, which deep-clones once). Remaining `rb_effect_deep_clone` calls are independently-owned values (gained abilities, replacement bodies, parked costs, delayed effects, choice options) |
 | R5 | Consolidate ungated `fprintf(stderr, ...)` behind the cached debug facility (keep fatal/startup prints) | P1 | **Done** (audit only): all 333 `fprintf(stderr, ...)` sites are either gated (`rb_debug_enabled` / `rb_ability_debug_enabled` / `rb_trace_card_id` / `RB_DEBUG_LOG`) or fatal/startup/overflow/ALLOC_FAIL/test-harness diagnostics that the scope explicitly keeps; no ungated tracing prints remain |
-| R6 | Kill remaining answer string round-trips / route flags where a typed `ChoiceResult` payload replaces `strcmp` dispatch; delete duplicate prompt accessors/stale comments | P0 | **In progress**: replaced `RbQueueEntry.choice_route_raw[64]` + `has_choice_route_raw` + prefix `strncmp("position_change:opponent:")` with typed `RbRawChoiceRoute` (`rb_queue_set_position_change_route` / `rb_queue_get_position_change_route`); remaining `ChoiceResult` string dispatch open |
+| R6 | Kill remaining answer string round-trips / route flags where a typed `ChoiceResult` payload replaces `strcmp` dispatch; delete duplicate prompt accessors/stale comments | P0 | **Done**: replaced `RbQueueEntry.choice_route_raw[64]` + `strncmp("position_change:opponent:")` with typed `RbRawChoiceRoute`; deleted dead `RbChoiceResult.target/position/heart_colors/heart_types` string fields and their unreachable `atoi`/`rb_stage_area_from_str` fallback arms in `choice_emit.c`; updated stale route comments. Verified on `report_r6b` (5,674/74, C gate 60/0, regen-check, both soaks) |
 | R7 | Migrate remaining typed `EffectFilter` payloads + emit a typed per-unit descriptor so C stops re-deriving `per_unit_type`/`location`/`per_unit_heart_colors` strings | P4 | **Open** |
 | R8 | Migrate C zones/actions/conditions/choices to typed enums where `strcmp` dispatch remains (1,079 literal `strcmp` sites); strings at presentation boundaries only | P4 | **Open** |
 | R9 | Move `energy.rs` under-member→energy / `empty_area` special-case shapes to canonical parser output; decide the legacy trigger position scan | P4 | **Open** |
@@ -166,7 +166,7 @@ or card level; triage all traces at once and fan out by handler lane with
 `--trace-list` subset replay.
 
 <!-- AUTO-GENERATED BEGIN: master-p3 -->
-Measured on `report_r11a` on corpus `traces_p0_watch`: **74 DIVERGED**, 67 AST-shape blocks, 7 mechanism families.
+Measured on `report_r6b` on corpus `traces_p0_watch`: **74 DIVERGED**, 67 AST-shape blocks, 7 mechanism families.
 
 | Family | Traces | Share | Top classes |
 |---|---:|---:|---|

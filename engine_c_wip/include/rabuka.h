@@ -1998,9 +1998,6 @@ typedef struct RbFullChoice {
 typedef struct {
     RbChoiceResultKind kind;
     int   card_indices[RB_MAX_CC_CARDS]; int n_card_indices;
-    char  target[64]; char position[32];
-    char  heart_colors[RB_MAX_CC_STRINGS][24]; int n_heart_colors;
-    char  heart_types[RB_MAX_CC_STRINGS][24];  int n_heart_types;
     int   auto_ability_queue_index; int live_success_card_index;
 } RbChoiceResult;
 

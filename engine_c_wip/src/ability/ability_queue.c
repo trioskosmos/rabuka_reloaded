@@ -542,18 +542,14 @@ void rb_queue_complete_current(GameState *g) {
    position.rs:151-154 / :273-277 / :427-431 / choice.rs:3153-3158 / :3178-3183
    all build it as `ChoiceRoute::Raw(format!("position_change:{target}:{tail}"))`.
    So the Rust condition is "is this entry's route the Raw string starting
-   position_change:opponent:?" — a POSITIVE test on the route's TEXT, not an
+   position_change:opponent:?" — a POSITIVE test on the route's target, not an
    inference from a numeric tag.
 
-   The C cannot evaluate that, because `RbQueueEntry.choice_card_no` is an int.
-   rabuka.h says so on the field itself: "C's flattened choice_card_no tag;
-   Rust's Option<ChoiceRoute> does not map 1:1 — Condition/Cost/Generic all
-   tag 1." Tags 1/2/3 are therefore already spoken for by three other routes, and
-   no int can mean position_change:opponent.
-
-   Rather than widen the tag (which would collide with Condition/Cost/Generic),
-   the route's target lives in the typed `RbQueueEntry.raw_route` payload (R6).
-   Emitters stamp it via rb_queue_set_position_change_route; this helper reads it.
+   `RbQueueEntry.choice_card_no` is an int tag whose values 1/2/3 already mean
+   Condition, Cost and Generic, so it cannot carry the position_change route.
+   Instead the route's target lives in the typed `RbQueueEntry.raw_route`
+   payload (R6). Emitters stamp it via rb_queue_set_position_change_route;
+   this helper reads it.
 
    WHY A POSITIVE HELPER INSTEAD OF ONE MORE ARM ON THE OVERRIDE LIST
 
@@ -907,9 +903,9 @@ void rb_queue_pause_for_choice(GameState *g, const RbChoice *choice) {
                The C keeps that structure: choice_routes_to_opponent(choice) is the
                shape test, and queue_route_targets_opponent(e) holds BOTH context
                triggers — the spawn context (written by misc.c's
-               both_set_spawn_target) and the raw route string. Nothing infers a
-               route from choice_card_no's int tag, because tags 1/2/3 belong to
-               Condition, Cost and Generic. */
+               both_set_spawn_target) and the typed `raw_route` target (R6).
+               Nothing infers a route from choice_card_no's int tag, because tags
+               1/2/3 belong to Condition, Cost and Generic. */
             /* mod.rs:369-390: an explicit PICKER wins over the target heuristic.
                picker "opponent" -> the other seat, "self" (or anything else) ->
                the entry owner. Only without a picker does `targets_opponent`
