@@ -1026,8 +1026,8 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                     rb_i16vec_push(&g->cards_activated_this_turn, cid);
                 else if (!strcmp(tok[0], "AP") && g->n_cards_appeared_this_turn < 64)
                     g->cards_appeared_this_turn[g->n_cards_appeared_this_turn++] = cid;
-                else if (!strcmp(tok[0], "PC") && g->n_cards_paid_cost_this_turn < RB_MAX_ZONE)
-                    g->cards_paid_cost_this_turn[g->n_cards_paid_cost_this_turn++] = cid;
+                else if (!strcmp(tok[0], "PC"))
+                    rb_i16vec_push(&g->cards_paid_cost_this_turn, cid);
             }
         } else if (!strcmp(tok[0], "RA") && nt >= 2) {
             /* Hidden recently-appeared batch (fixtures push here directly).
@@ -1367,6 +1367,10 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
     rb_gained_store_free(g);
     rb_delayed_gained_free(g);
     rb_i16vec_free(&g->cards_activated_this_turn);
+    rb_i16vec_free(&g->cards_paid_cost_this_turn);
+    rb_i16vec_free(&g->revealed_cost_cards);
+    rb_i16vec_free(&g->performance_resume_yell_cards);
+    rb_i16vec_free(&g->resolution_owners);
     if (!preserve_live_history) {
         rb_temp_effects_free(g);
         rb_ability_invalidations_free(g);
@@ -1478,9 +1482,9 @@ static void apply_delta_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
     g->last_energy_placed_by_player = -1;
     g->n_turn_state_changes = 0;
     rb_state_change_clear(&g->recently_state_changed);
-    g->cards_activated_this_turn.n = 0;
+    rb_i16vec_clear(&g->cards_activated_this_turn);
     g->n_cards_appeared_this_turn = 0;
-    g->n_cards_paid_cost_this_turn = 0;
+    rb_i16vec_clear(&g->cards_paid_cost_this_turn);
     rb_i16vec_clear(&g->recently_appeared);
     rb_i16vec_clear(&g->card_appearance_source_card);
     rb_i16vec_clear(&g->card_appearance_source_zone);
@@ -1839,10 +1843,11 @@ static int dump_hidden_lines(TestGame *tg, char out[][TR2_LINE], int n, int max_
             n++;
         }
     }
-    if ((mask & TR2_HID_PC) && n < max_out && g->n_cards_paid_cost_this_turn > 0) {
+    if ((mask & TR2_HID_PC) && n < max_out && g->cards_paid_cost_this_turn.n > 0) {
         char buf[TR2_LINE];
-        if (tr2_emit_rid_csv(g->cards_paid_cost_this_turn, g->n_cards_paid_cost_this_turn,
-                             buf, sizeof buf) > 0) {
+        if (tr2_emit_rid_csv_i16(g->cards_paid_cost_this_turn.v,
+                                 g->cards_paid_cost_this_turn.n,
+                                 buf, sizeof buf) > 0) {
             snprintf(out[n], TR2_LINE, "PC %.*s", TR2_LINE - 4, buf);
             n++;
         }
@@ -2755,6 +2760,10 @@ static void run_trace_file(const char *path, int resync) {
             rb_selected_cards_free(&tg.state);
             rb_gained_store_free(&tg.state);
             rb_i16vec_free(&tg.state.cards_activated_this_turn);
+            rb_i16vec_free(&tg.state.cards_paid_cost_this_turn);
+            rb_i16vec_free(&tg.state.revealed_cost_cards);
+            rb_i16vec_free(&tg.state.performance_resume_yell_cards);
+            rb_i16vec_free(&tg.state.resolution_owners);
             test_game_new(&tg);
             /* helpers/mod.rs:334-341 — TestGame::new seeds Rust's thread-local
                xorshift32 with TRACE_RNG_SEED (0x5EED_2026) when trace mode is

@@ -206,9 +206,9 @@ static void soak_dump_census(const GameState *g, const SoakCtx *ctx) {
         fprintf(stderr, " %d", g->revealed_cards[i]);
     fprintf(stderr, "\n");
     fprintf(stderr, "[SOAK_CENSUS]   perf_resume pending=%d n_yell=%d cards:",
-            g->performance_resume_pending, g->performance_resume_n_yell_cards);
-    for (int i = 0; i < g->performance_resume_n_yell_cards && i < RB_MAX_ZONE; i++)
-        fprintf(stderr, " %d", g->performance_resume_yell_cards[i]);
+            g->performance_resume_pending, g->performance_resume_yell_cards.n);
+    for (int i = 0; i < g->performance_resume_yell_cards.n && i < RB_MAX_ZONE; i++)
+        fprintf(stderr, " %d", (int)g->performance_resume_yell_cards.v[i]);
     fprintf(stderr, "\n");
     for (int pl = 0; pl < 2; pl++) {
         int ids[RB_MAX_ZONE];
@@ -342,14 +342,16 @@ static int soak_check_state(const GameState *g, const SoakCtx *ctx,
         SOAK_REFUSE("n_revealed=%d out of [0,%d]", g->n_revealed, RB_MAX_REVEALED_CARDS);
     if (!soak_check_holding("revealed_cards", g->revealed_cards, g->n_revealed,
                             present, ctx, g, why, whycap)) return 0;
-    if (g->performance_resume_n_yell_cards < 0 ||
-        g->performance_resume_n_yell_cards > RB_MAX_ZONE)
-        SOAK_REFUSE("performance_resume_n_yell_cards=%d out of range",
-                    g->performance_resume_n_yell_cards);
-    if (!soak_check_holding("performance_resume_yell_cards",
-                            g->performance_resume_yell_cards,
-                            g->performance_resume_n_yell_cards,
-                            present, ctx, g, why, whycap)) return 0;
+    {
+        int yell_buf[RB_MAX_ZONE];
+        int ny = g->performance_resume_yell_cards.n;
+        if (ny < 0 || ny > RB_MAX_ZONE)
+            SOAK_REFUSE("performance_resume_yell_cards.n=%d out of range", ny);
+        for (int i = 0; i < ny; i++) yell_buf[i] = (int)g->performance_resume_yell_cards.v[i];
+        if (!soak_check_holding("performance_resume_yell_cards",
+                                yell_buf, ny,
+                                present, ctx, g, why, whycap)) return 0;
+    }
     for (int i = 0; i < ctx->n_start_ids; i++)
         if (!present[ctx->start_ids[i]])
             SOAK_REFUSE("card id %d is in no zone and no holding list (lost)",

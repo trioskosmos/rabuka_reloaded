@@ -2387,9 +2387,7 @@ void rb_move_handle_energy_zone_selection(
 void rb_move_drop_reveal_provenance(GameState *g, const int *taken, int n) {
     if (!g || !taken || n <= 0) return;
     for (int i = 0; i < n; i++) {
-        int was_cost_revealed = 0;
-        for (int k = 0; k < g->n_revealed_cost_cards; k++)
-            if (g->revealed_cost_cards[k] == taken[i]) { was_cost_revealed = 1; break; }
+        int was_cost_revealed = rb_i16vec_contains(&g->revealed_cost_cards, taken[i]);
         if (was_cost_revealed) rb_remove_revealed_card(g, taken[i]);
         rb_remove_revealed_cost_card(g, taken[i]);
     }

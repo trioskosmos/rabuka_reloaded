@@ -2595,8 +2595,9 @@ typedef struct GameState {
      * already present. 5 Rust callers: cost/handlers.rs:1389,1477,
      * choice.rs:734,763,948. Also unblocks condition.c's `comparison_type:"cost"`
      * arm, which is currently a `cost >= 0` tautology on PL!-pb2-021-N. */
-    int  cards_paid_cost_this_turn[RB_MAX_ZONE];
-    int  n_cards_paid_cost_this_turn;
+    /* Owned growable set (R10): Rust `Vec<i16>`, pushed once per distinct card
+       that paid a cost this turn. No fixed cap, no silent truncation. */
+    RbI16Vec cards_paid_cost_this_turn;
     /* Rust GameState.cards_activated_this_turn: Vec<i16> (game_state/mod.rs:165),
      * a PER-TURN SET OF CARD IDS - pushed by record_ability_activation, drained
      * by the PB2-010-P＋ / PB2-040-L auto-ability scans
@@ -2658,8 +2659,9 @@ typedef struct GameState {
      *   push (mod.rs:1101-1109) and C has no field for it — same shape as
      *   `revealed_card_meta`, already recorded above `clear_revealed_cards`. It is
      *   display-only in Rust, so it is NOT part of the port. */
-    int  revealed_cost_cards[RB_MAX_ZONE];
-    int  n_revealed_cost_cards;
+    /* Owned growable ledger (R10): Rust `SmallVec<[i16;8]>`, appended on every
+       cost reveal and drained one entry at a time by rb_remove_revealed_cost_card. */
+    RbI16Vec revealed_cost_cards;
 
     /* Rust GameState.turn_area_movements: SmallVec<[MovementEvent;4]>
      * (game_state/mod.rs:250), pushed only in push_movement_event's stage->stage
@@ -2765,8 +2767,7 @@ typedef struct GameState {
      int      yell_occurred;
      int      performance_resume_pending;
      int      performance_resume_player;
-     int      performance_resume_yell_cards[RB_MAX_ZONE];
-     int      performance_resume_n_yell_cards;
+     RbI16Vec performance_resume_yell_cards;
      int      performance_resume_blade_hearts[8];
      int      performance_resume_note_icons;
      int      performance_resume_yell_flag;
@@ -2800,9 +2801,9 @@ typedef struct GameState {
      * (game_state_core.c) returns each card to its yeller; without this the C
      * assumes the active seat, so a P2 yell card lands in P1's waitroom -
      * already observable, counted inside parity_draw_flat and parity_sequential.
-     * Parallel array, index-aligned with `resolution`. */
-    uint8_t  resolution_owners[RB_MAX_ZONE];
-    int      n_resolution_owners;
+     * Parallel owned growable vector (R10), index-aligned with `resolution`.
+       Each entry stores 0/1 or RB_RESOLUTION_OWNER_UNKNOWN (0xFF). */
+    RbI16Vec resolution_owners;
     RbBag    exclusion_zone;         /* cards excluded from the game */
      /* Owned dynamic vector (Rust Vec<TemporaryEffect>, unbounded). Use
         rb_temp_effect_new(); capacity grows by doubling and rb_game_destroy

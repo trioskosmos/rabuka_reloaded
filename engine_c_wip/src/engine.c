@@ -177,11 +177,11 @@ void rb_mem_note_peaks(const GameState *g) {
     peak_bag(&s_peaks.bag_exclusion, &g->exclusion_zone);
     peak_bag(&s_peaks.bag_last_res, &g->last_resolution_cards_p1);
     peak_bag(&s_peaks.bag_last_res, &g->last_resolution_cards_p2);
-    peak(&s_peaks.zone_resolution_owners, g->n_resolution_owners);
-    peak(&s_peaks.zone_resume_yell, g->performance_resume_n_yell_cards);
+    peak(&s_peaks.zone_resolution_owners, g->resolution_owners.n);
+    peak(&s_peaks.zone_resume_yell, g->performance_resume_yell_cards.n);
     peak(&s_peaks.zone_cannot_active, g->cannot_active_cards.n);
-    peak(&s_peaks.zone_revealed_cost, g->n_revealed_cost_cards);
-    peak(&s_peaks.zone_paid_cost, g->n_cards_paid_cost_this_turn);
+    peak(&s_peaks.zone_revealed_cost, g->revealed_cost_cards.n);
+    peak(&s_peaks.zone_paid_cost, g->cards_paid_cost_this_turn.n);
     peak(&s_peaks.zone_appearance, g->card_appearance_source_card.n);
 }
 

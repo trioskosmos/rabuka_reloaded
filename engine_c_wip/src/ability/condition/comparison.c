@@ -17,11 +17,7 @@ int eval_paid_cost_this_turn(const struct GameState *g, int host_cid) {
         int cur = rb_queue_current_entry(g);
         if (cur >= 0) payer = g->queue.entries[cur].card_id;
     }
-    int paid = 0;
-    for (int i = 0; i < g->n_cards_paid_cost_this_turn && i < RB_MAX_ZONE; i++) {
-        if (g->cards_paid_cost_this_turn[i] == payer) { paid = 1; break; }
-    }
-    return paid ? 1 : 0;
+    return rb_i16vec_contains(&g->cards_paid_cost_this_turn, payer) ? 1 : 0;
 }
 /* energy_relative (comparison.rs:170-187). 2 nodes: card 1853 ab#0. Counts how
    far AHEAD the opponent is, floored at zero, then compares with count/op. */

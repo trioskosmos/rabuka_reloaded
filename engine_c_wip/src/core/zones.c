@@ -439,8 +439,8 @@ void rb_success_add(RbPlayer *player, int card_id){
    absent and the single drain (rb_check_invalid_resolution_zone, phase.c) had
    to assume the ACTIVE seat -- which is why a card yelled by the non-active
    performer came back to the wrong waitroom. include/rabuka.h:1617-1618 now
-   carries `resolution_owners[RB_MAX_ZONE]` + `n_resolution_owners` as the
-   parallel array, and rb_resolution_add_for_owner is the twin of
+   carries `resolution_owners` (owned RbI16Vec, R10) as the parallel array,
+   and rb_resolution_add_for_owner is the twin of
    add_card_for_owner.
 
    THE SENTINEL. RB_RESOLUTION_OWNER_UNKNOWN (0xFF) is stored for a card pushed
@@ -455,16 +455,10 @@ void rb_success_add(RbPlayer *player, int card_id){
 
 void rb_resolution_add_for_owner(GameState *g, int card_id, int owner) {
     if (!g) return;
-    if (g->resolution.n >= RB_MAX_ZONE) return;   /* resolution_owners parallel array cap */
-    g->resolution_owners[g->resolution.n] = (uint8_t)((owner >= 0 && owner <= 1)
-                                                     ? owner
-                                                     : RB_RESOLUTION_OWNER_UNKNOWN);
+    rb_i16vec_push(&g->resolution_owners, (owner >= 0 && owner <= 1)
+                                               ? owner
+                                               : RB_RESOLUTION_OWNER_UNKNOWN);
     rb_bag_push(&g->resolution, card_id);
-    /* The two vectors are the same length by construction here, so the count is
-       the parallel-array invariant, not a second index: it is what lets the
-       reader tell "this entry has an owner stamp" from "this entry was poked
-       into g->resolution directly" (several suites do exactly that). */
-    g->n_resolution_owners = g->resolution.n;
 }
 
 /* Rust's add_card (zones.rs:1063-1065) is add_card_for_owner(card_id, 0) -- a

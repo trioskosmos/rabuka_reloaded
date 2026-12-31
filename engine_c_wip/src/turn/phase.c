@@ -854,7 +854,7 @@ void rb_check_orphaned_under_cards(GameState *g, int pl) {
 }
 
 void rb_check_invalid_resolution_zone(GameState *g) {
-    if (g->resolution.n == 0) { g->n_resolution_owners = 0; return; }
+    if (g->resolution.n == 0) { rb_i16vec_clear(&g->resolution_owners); return; }
     /* Rust actions/mod.rs:1864-1895 (check_invalid_resolution_zone):
            let cards  = core::mem::take(&mut game_state.resolution_zone.cards);
            let owners = core::mem::take(&mut game_state.resolution_zone.owners);
@@ -872,7 +872,7 @@ void rb_check_invalid_resolution_zone(GameState *g) {
        every resolved card into the active player's discard, so an energy card
        pulled in by a yell went to the DISCARD and died there). The OWNER half
        was structurally absent until include/rabuka.h:1617-1618 added
-       `resolution_owners[]` + `n_resolution_owners` and
+       `resolution_owners` (owned RbI16Vec) and
        rb_resolution_add_for_owner (zones.c) added the writer; this drain is the
        reader. Each card goes back to the seat that YELLED it, not to the
        active seat, which is the difference the non-active performer's revealed
@@ -891,14 +891,14 @@ void rb_check_invalid_resolution_zone(GameState *g) {
        Rule 10.6.1: a card in the resolution zone that is not being played,
        resolved or yelled goes to its owner's waitroom. */
     for (int i = g->resolution.n - 1; i >= 0; i--) {
-        int owner = (i < g->n_resolution_owners) ? (int)g->resolution_owners[i] : -1;
+        int owner = (i < g->resolution_owners.n) ? (int)g->resolution_owners.v[i] : -1;
         if (owner < 0 || owner > 1) owner = g->active;   /* unwrap_or(active) */
         RbPlayer *OP = &g->p[owner];
         int cid = bag_remove_at_local(&g->resolution, i);
         if (rb_card_is_energy(cid)) bag_push_local(&OP->energy_deck, cid);
         else                        bag_push_local(&OP->discard, cid);
     }
-    g->n_resolution_owners = 0;
+    rb_i16vec_clear(&g->resolution_owners);
 }
 
 /* Rule 9.5.1: check timing is the point where rule processes and auto

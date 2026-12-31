@@ -161,11 +161,8 @@ void rb_record_cost_paid(GameState *g) {
     if (cur < 0 || cur >= g->queue.n_entries) return;
     int cid = g->queue.entries[cur].card_id;
     if (cid < 0) return;
-    for (int i = 0; i < g->n_cards_paid_cost_this_turn; i++)
-        if (g->cards_paid_cost_this_turn[i] == cid) return;
-    if (g->n_cards_paid_cost_this_turn < (int)(sizeof(g->cards_paid_cost_this_turn) /
-                                               sizeof(g->cards_paid_cost_this_turn[0])))
-        g->cards_paid_cost_this_turn[g->n_cards_paid_cost_this_turn++] = cid;
+    if (rb_i16vec_contains(&g->cards_paid_cost_this_turn, cid)) return;
+    rb_i16vec_push(&g->cards_paid_cost_this_turn, cid);
 }
 
 /* ── rb_cost_card_type_any -- Rust `cost.card_type_any()` ────────────────────────
@@ -2543,8 +2540,7 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
                  * faithful shape; `revealed_cost_card_meta` has no C member and its
                  * only C-side reader would be `remove_revealed_cost_card`, which is
                  * E5/E6 and out of scope, so the ids alone are recorded here. */
-                if (g->n_revealed_cost_cards < RB_MAX_ZONE)
-                    g->revealed_cost_cards[g->n_revealed_cost_cards++] = card_ids[i];
+                rb_i16vec_push(&g->revealed_cost_cards, card_ids[i]);
             }
             if (effect_uses_selected) {
                 /* `selected_cards` is `int[RB_MAX_RECENTLY_MOVED]` (8),

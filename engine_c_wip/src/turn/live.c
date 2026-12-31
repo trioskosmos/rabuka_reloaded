@@ -863,9 +863,9 @@ int rb_perform_live(GameState *g, int pl){
                     pl, g->performance_resume_player, rb_has_pending_choice(g),
                     g->queue.n_entries);
         if (g->performance_resume_player != pl) return 0;
-        n_yell = g->performance_resume_n_yell_cards;
+        n_yell = g->performance_resume_yell_cards.n;
         if (n_yell > RB_MAX_ZONE) n_yell = RB_MAX_ZONE;
-        for (int i = 0; i < n_yell; i++) yell_cards[i] = g->performance_resume_yell_cards[i];
+        for (int i = 0; i < n_yell; i++) yell_cards[i] = (int)g->performance_resume_yell_cards.v[i];
         memcpy(blade_hearts, g->performance_resume_blade_hearts, sizeof(blade_hearts));
         note_icons = g->performance_resume_note_icons;
         memcpy(perf_total_hearts, g->performance_resume_total_hearts,
@@ -1032,9 +1032,7 @@ int rb_perform_live(GameState *g, int pl){
                C-only clear here made every yell that paused on a prompt
                (re-yell SelectCard etc.) lose YC on the post-yell block. */
             g->performance_resume_player = pl;
-            g->performance_resume_n_yell_cards = n_yell;
-            for (int i = 0; i < n_yell && i < RB_MAX_ZONE; i++)
-                g->performance_resume_yell_cards[i] = yell_cards[i];
+            rb_i16vec_assign_int(&g->performance_resume_yell_cards, yell_cards, n_yell);
             memcpy(g->performance_resume_blade_hearts, blade_hearts, sizeof(blade_hearts));
             memcpy(g->performance_resume_total_hearts, perf_total_hearts,
                    sizeof(perf_total_hearts));

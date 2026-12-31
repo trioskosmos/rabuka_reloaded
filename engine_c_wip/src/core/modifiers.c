@@ -1347,62 +1347,10 @@ void rb_record_card_movement(GameState *g, int card_id, int from_zone, int to_zo
     }
 }
 
-/* -- record_cost_paid -- STILL NOT WRITTEN HERE, but the BLOCKER IS GONE.
-   The port is game_state/mod.rs:404-414 (GameState::record_cost_paid), the ONLY
-   writer of cards_paid_cost_this_turn:
-
-       if let Some(cid) = self.ability_queue.current_entry().and_then(|e| e.card_id) {
-           if !self.cards_paid_cost_this_turn.contains(&cid) {
-               self.cards_paid_cost_this_turn.push(cid);
-           }
-       }
-
-   A SET, not a tally: the clause it feeds is 「このメンバーが、自分のカードの
-   能力のコストを支払うため」 (PL!-pb2-021-N 南ことり), which means "paid at
-   least once this turn", so two payments by the same member must still read
-   as one card. Mod.rs:397-398 states that explicitly. The 5 Rust call sites
-   are cost/handlers.rs:1389,:1477 and ability/choice.rs:734,:763,:948.
-
-   ⛔ THE OLD "BLOCKED" NOTE HERE WAS STALE AND IS NOW DEAD. It claimed the two
-   members sat inside RbLiveSnapshot and that `g->cards_paid_cost_this_turn`
-   "does not compile". Both were true when written and both are false now: a
-   peer has since RELOCATED them onto GameState itself (rabuka.h:1418-1419,
-   with the move documented at :1406-1417), so the field compiles and the
-   clear in rb_clear_card_movement_tracking below is now LANDED.
-
-   What is still missing is the WRITER and the READER, and both are outside
-   this file:
-     · writer — all 5 Rust call sites are in ability/cost/handlers.rs and
-       ability/choice.rs, neither of which is this file's;
-     · reader — ability/condition/card/comparison.rs:60-70 has no C branch at
-       all, so condition.c never tests the paid_cost_this_turn flag and the
-       clause falls through to the numeric path (comparison.rs:50-55 names the
-       symptom: there was nothing to compare against, so it read as 'cost >= 0'
-       and was permanently satisfied). condition.c is not this file's either.
-
-   The body, verbatim, for whoever owns those call sites (the two-step
-   current_entry read is rb_gsc_current_ability_source_card_id's,
-   game_state_core.c:491-496):
-
-       void rb_record_cost_paid(GameState *g) {
-           if (!g) return;
-           int cur = rb_queue_current_entry(g);
-           if (cur < 0 || cur >= g->queue.n_entries) return;
-           int cid = g->queue.entries[cur].card_id;
-           if (cid < 0) return;
-           for (int i = 0; i < g->n_cards_paid_cost_this_turn; i++)
-               if (g->cards_paid_cost_this_turn[i] == cid) return;
-           if (g->n_cards_paid_cost_this_turn < (int)(sizeof(g->cards_paid_cost_this_turn)
-                                                     / sizeof(g->cards_paid_cost_this_turn[0])))
-               g->cards_paid_cost_this_turn[g->n_cards_paid_cost_this_turn++] = cid;
-       }
-
-   It is left as a note rather than compiled because a definition with no
-   caller and no prototype in include/rabuka.h (also not this file's) is
-   exactly the "exists by name is not parity" shape PROGRESS.md warns about;
-   the one caller is the thing that has to be written first. */
 /* Rule 9.6.2.3: a cost is determined and paid when a card or ability is
-   played, which is what makes 「コストを支払う」 a per-turn event. */
+   played. The writer is rb_record_cost_paid (src/ability/cost.c), mirroring
+   game_state/mod.rs:404-414; the per-turn set lives on
+   g->cards_paid_cost_this_turn (owned RbI16Vec, R10). */
 
 /* -- clear_card_movement_tracking --
    Mirror game_state/modifiers.rs:1994-2019
@@ -1491,8 +1439,8 @@ void rb_clear_card_movement_tracking(GameState *g) {
               Opponent-cause watcher dedupe is turn-scoped: a given move can
               arm a marked watcher once, and the set resets with the movement
               data. */
-    g->cards_activated_this_turn.n = 0;
-    g->n_cards_paid_cost_this_turn = 0;
+    rb_i16vec_clear(&g->cards_activated_this_turn);
+    rb_i16vec_clear(&g->cards_paid_cost_this_turn);
     rb_bmv_clear(&g->turn_area_movements);
     g->mods.n_opp_cause_fired_keys = 0;
     /* modifiers.rs:3468 `self.clear_baton_touch_tracking();` — the round-scoped
@@ -1752,13 +1700,7 @@ void rb_purge_revealed_snapshot(GameState *g, int card_id) {
    so the reader is reachable and is ported here. */
 void rb_remove_revealed_cost_card(GameState *g, int card_id) {
     if (!g) return;
-    for (int i = 0; i < g->n_revealed_cost_cards; i++) {
-        if (g->revealed_cost_cards[i] != card_id) continue;
-        for (int j = i; j + 1 < g->n_revealed_cost_cards; j++)
-            g->revealed_cost_cards[j] = g->revealed_cost_cards[j + 1];
-        g->n_revealed_cost_cards--;
-        return;
-    }
+    rb_i16vec_remove_card(&g->revealed_cost_cards, card_id);
 }
 
 /* -- remove_from_source_hands -- E6
@@ -1800,10 +1742,7 @@ void rb_remove_from_source_hands(GameState *g, const int *card_ids, int n_ids) {
         for (int k = 0; k < i; k++) if (card_ids[k] == cid) { dup = 1; break; }
         if (dup) continue;
         /* Only cost reveals leave the hand. */
-        int is_cost_reveal = 0;
-        for (int k = 0; k < g->n_revealed_cost_cards; k++)
-            if (g->revealed_cost_cards[k] == cid) { is_cost_reveal = 1; break; }
-        if (!is_cost_reveal) continue;
+        if (!rb_i16vec_contains(&g->revealed_cost_cards, cid)) continue;
         /* Rust's `break` leaves the PLAYER loop, so the inner `break` below is
          * not enough on its own -- without the flag both seats would be
          * swept for one id. */

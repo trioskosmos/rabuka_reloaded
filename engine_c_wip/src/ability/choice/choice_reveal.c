@@ -276,8 +276,7 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
            ledger gates remove_from_source_hands and selected_cards moves. */
         if (!effect_started) {
             for (int i = 0; i < n_revealed; i++)
-                if (g->n_revealed_cost_cards < RB_MAX_ZONE)
-                    g->revealed_cost_cards[g->n_revealed_cost_cards++] = revealed[i];
+                rb_i16vec_push(&g->revealed_cost_cards, revealed[i]);
         }
     }
     /* choice.rs:1605-1612 — an empty skippable reveal closes the cost.

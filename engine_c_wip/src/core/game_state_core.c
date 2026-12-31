@@ -1018,6 +1018,10 @@ void rb_game_destroy(GameState *g) {
                          &g->cap_prohibition_effects);
     /* Owned sparse modifier tables. */
     rb_i16vec_free(&g->cards_activated_this_turn);
+    rb_i16vec_free(&g->cards_paid_cost_this_turn);
+    rb_i16vec_free(&g->revealed_cost_cards);
+    rb_i16vec_free(&g->performance_resume_yell_cards);
+    rb_i16vec_free(&g->resolution_owners);
     rb_i16vec_free(&g->cannot_active_cards);
     rb_i16vec_free(&g->card_appearance_source_card);
     rb_i16vec_free(&g->card_appearance_source_zone);

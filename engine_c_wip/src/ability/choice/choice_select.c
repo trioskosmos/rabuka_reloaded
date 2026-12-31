@@ -900,8 +900,8 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                 int owner = rb_resolve_target_player(g, raw_target);
                 if (owner < 0 || owner > 1) owner = -1;
                 rb_revealed_push_owner(g, cid, RB_REVEAL_ABILITY, owner);
-                if (!effect_started && g->n_revealed_cost_cards < RB_MAX_ZONE)
-                    g->revealed_cost_cards[g->n_revealed_cost_cards++] = cid;
+                if (!effect_started)
+                    rb_i16vec_push(&g->revealed_cost_cards, cid);
                 if (uses_selected) {
                     choice_sel_n(self) = 0;
                     choice_selected_push(self, cid);

@@ -105,6 +105,33 @@ void rb_i16vec_copy(RbI16Vec *dst, const RbI16Vec *src) {
     rb_i16vec_assign(dst, src->v, src->n);
 }
 
+int rb_i16vec_contains(const RbI16Vec *a, int value) {
+    if (!a) return 0;
+    for (int i = 0; i < a->n; i++) if (a->v[i] == value) return 1;
+    return 0;
+}
+
+int rb_i16vec_index_of(const RbI16Vec *a, int value) {
+    if (!a) return -1;
+    for (int i = 0; i < a->n; i++) if (a->v[i] == value) return i;
+    return -1;
+}
+
+int rb_i16vec_remove_at(RbI16Vec *a, int idx) {
+    if (!a || idx < 0 || idx >= a->n) return -1;
+    int v = a->v[idx];
+    for (int k = idx; k < a->n - 1; k++) a->v[k] = a->v[k + 1];
+    a->n--;
+    return v;
+}
+
+int rb_i16vec_remove_card(RbI16Vec *a, int value) {
+    int idx = rb_i16vec_index_of(a, value);
+    if (idx < 0) return 0;
+    rb_i16vec_remove_at(a, idx);
+    return 1;
+}
+
 /* ── RbBag (R10): zone card pile with owned growable storage ─────────────── */
 static void rb_bag_reserve(RbBag *b, int need) {
     if (b->cap >= need) return;
