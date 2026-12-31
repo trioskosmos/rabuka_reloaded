@@ -275,6 +275,9 @@ void rb_handle_success_replacement_choice(GameState *g, int player_pl,
                                           int selected_discard_index,
                                           int accepted);
 /* src/turn/live_success.c (R3 split): live-success continuation hooks. */
+/* src/ability/effects/misc_both.c (R3 split): both-target arm helpers. */
+int  both_master(const GameState *g, int actor);
+void both_variant_into(const AbilityEffect *e, const char *target, AbilityEffect *out);
 const char *rb_move_cmf_card_type(const AbilityEffect *e);
 int rb_move_card_matches_group_csv(int card_idx, const char *group_csv);
 int rb_find_card_by_number_for_player(const GameState *g, int pl, int card_no, int *found_cid);
