@@ -492,7 +492,7 @@ impl<'a> ConditionContext<'a> {
             .game_state
             .ability_queue
             .current_entry()
-            .and_then(|e| e.trigger_moved_cards.as_deref())
+            .and_then(|e| e.trigger_snapshots.moved_cards.as_deref())
             .filter(|v| !v.is_empty());
         let owned_recent = self.game_state.recently_moved_cards();
         let batch: &[i16] = if !self.moved_cards.is_empty() {

@@ -71,6 +71,50 @@ pub enum QueueState {
     Completed { entry_index: usize },
 }
 
+/// Enqueue-time snapshots of the movement/appearance buffers that triggered an
+/// ability.
+///
+/// These four buffers describe ONE trigger event, and are captured together
+/// when the queue entry is built. Grouping them keeps the snapshots atomic
+/// through `clone_from_reset` and makes it impossible to copy one half of a
+/// trigger's history without the others.
+#[derive(Debug, Clone, Default)]
+#[cfg_attr(feature = "serde_support", derive(Serialize, Deserialize))]
+pub struct TriggerSnapshots {
+    /// Card IDs that triggered this each_time auto ability (snapshot of
+    /// `recently_moved_cards` at enqueue time). Used by source:"those_cards"
+    /// to resolve to only the trigger cards, not the full discard pile.
+    pub moved_cards: Option<SmallVec<[i16; 4]>>,
+    /// Enqueue-time typed twin of `moved_cards` carrying `(card_id,
+    /// owner_seat, from, to)`. Read first by `ConditionContext::moved_fact` so
+    /// a second queued watcher on the same mill still sees the original
+    /// `DeckTop -> Discard` fact even after the first watcher returns a card to
+    /// hand (overwriting the live `recently_moved` batch).
+    #[cfg_attr(feature = "serde_support", serde(default))]
+    pub moved_typed: Option<SmallVec<[crate::types::MovedCard; 4]>>,
+    /// Snapshot of `recently_appeared_cards` at enqueue time. The mirror of
+    /// `moved_cards` for APPEARANCE events: a card played to stage records an
+    /// appearance but NO movement, so `moved_cards` is empty for it. An
+    /// effect-time condition re-check runs after the live appearance batch has
+    /// been consumed, so a self-referential 「このメンバーが登場」 condition
+    /// needs this snapshot to still see its own event.
+    pub appeared_cards: SmallVec<[i16; 4]>,
+    /// Snapshot of `batch_movements` at enqueue time so the "moves" and energy
+    /// conditions can see what triggered the ability even after
+    /// `clear_effect_tracking()` clears the global `batch_movements`.
+    pub movements: SmallVec<[crate::types::MovementEvent; 4]>,
+}
+
+impl TriggerSnapshots {
+    /// Reset to `other` reusing live container buffers (journal restore path).
+    pub fn clone_from_reset(&mut self, other: &Self) {
+        self.moved_cards.clone_from(&other.moved_cards);
+        self.moved_typed.clone_from(&other.moved_typed);
+        self.appeared_cards.clone_from(&other.appeared_cards);
+        self.movements.clone_from(&other.movements);
+    }
+}
+
 /// Entry in the ability queue
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde_support", derive(Serialize, Deserialize))]
@@ -117,29 +161,9 @@ pub struct AbilityQueueEntry {
     pub optional_moves_all_moved: Option<bool>,
     /// Player who must make the pending choice (if different from activating player)
     pub choice_player_id: Option<crate::core::player::PlayerId>,
-    /// Card IDs that triggered this each_time auto ability (snapshot of
-    /// recently_moved_cards at enqueue time). Used by source:"those_cards"
-    /// to resolve to only the trigger cards, not the full discard pile.
-    pub trigger_moved_cards: Option<SmallVec<[i16; 4]>>,
-    /// Enqueue-time typed twin of `trigger_moved_cards` carrying `(card_id,
-    /// owner_seat, from, to)`. Read first by `ConditionContext::moved_fact` so
-    /// a second queued watcher on the same mill still sees the original
-    /// `DeckTop -> Discard` fact even after the first watcher returns a card to
-    /// hand (overwriting the live `recently_moved` batch).
-    #[cfg_attr(feature = "serde_support", serde(default))]
-    pub trigger_moved_typed: Option<SmallVec<[crate::types::MovedCard; 4]>>,
-    /// Snapshot of `recently_appeared_cards` at enqueue time. The mirror of
-    /// `trigger_moved_cards` for APPEARANCE events: a card played to stage
-    /// records an appearance but NO movement, so `trigger_moved_cards` is empty
-    /// for it. An effect-time condition re-check runs after the live appearance
-    /// batch has been consumed, so a self-referential 「このメンバーが登場」
-    /// condition needs this snapshot to still see its own event. Mirrors the
-    /// `entry_trigger_moved_cards` fallback pattern.
-    pub trigger_appeared_cards: SmallVec<[i16; 4]>,
-    /// Snapshot of batch_movements at enqueue time so the "moves" and energy
-    /// conditions can see what triggered the ability even after
-    /// clear_effect_tracking() clears the global batch_movements.
-    pub snapshot_movements: SmallVec<[crate::types::MovementEvent; 4]>,
+    /// Enqueue-time movement/appearance snapshots of the triggering event.
+    /// See [`TriggerSnapshots`].
+    pub trigger_snapshots: TriggerSnapshots,
     /// Actions queued for sequential execution after a choice round-trip.
     pub pending_actions: Vec<AbilityEffect>,
     /// Persistent ability resolver — stays alive across choice round-trips
@@ -196,10 +220,8 @@ impl AbilityQueueEntry {
         self.optional_cost_result = other.optional_cost_result;
         self.optional_moves_all_moved = other.optional_moves_all_moved;
         self.choice_player_id.clone_from(&other.choice_player_id);
-        self.trigger_moved_cards.clone_from(&other.trigger_moved_cards);
-        self.trigger_moved_typed.clone_from(&other.trigger_moved_typed);
-        self.trigger_appeared_cards.clone_from(&other.trigger_appeared_cards);
-        self.snapshot_movements.clone_from(&other.snapshot_movements);
+        self.trigger_snapshots
+            .clone_from_reset(&other.trigger_snapshots);
         self.pending_actions.clone_from(&other.pending_actions);
         self.resolver.clone_from(&other.resolver);
         self.triggering_member_id = other.triggering_member_id;
@@ -299,11 +321,8 @@ impl AbilityQueueEntry {
             choice_player_id: None,
             pending_actions: Vec::new(),
             resolver: None,
-            trigger_moved_cards: None,
-            trigger_moved_typed: None,
-            trigger_appeared_cards: SmallVec::new(),
+            trigger_snapshots: TriggerSnapshots::default(),
             triggering_member_id: None,
-            snapshot_movements: SmallVec::new(),
             choice_effect_text: None,
             choice_repeats_remaining: 0,
             condition_cache: SmallVec::new(),

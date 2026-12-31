@@ -110,7 +110,7 @@ impl<'a> ConditionContext<'a> {
             .game_state
             .ability_queue
             .current_entry()
-            .and_then(|e| e.trigger_moved_typed.as_ref())
+            .and_then(|e| e.trigger_snapshots.moved_typed.as_ref())
         {
             return entries.iter().rev().find(|m| m.card_id == cid).copied();
         }
@@ -439,7 +439,7 @@ impl<'a> ConditionContext<'a> {
         let snapshot = gs
             .ability_queue
             .current_entry()
-            .map(|e| e.snapshot_movements.iter().any(|m| matches(m)));
+            .map(|e| e.trigger_snapshots.movements.iter().any(|m| matches(m)));
         let batch = gs.batch_movements().iter().any(|m| matches(m));
         let turn = gs.turn_area_movements().any(|m| matches(m));
         let verdict = snapshot.unwrap_or_else(|| batch || turn);
@@ -632,7 +632,7 @@ impl<'a> ConditionContext<'a> {
                         .game_state
                         .ability_queue
                         .current_entry()
-                        .map(|e| e.snapshot_movements.iter().any(&is_watched_placement))
+                        .map(|e| e.trigger_snapshots.movements.iter().any(&is_watched_placement))
                         .unwrap_or(false);
                     let live_has = self
                         .game_state
@@ -655,7 +655,7 @@ impl<'a> ConditionContext<'a> {
                             .ability_queue
                             .current_entry()
                             .map(|e| {
-                                e.snapshot_movements.iter().any(|m| {
+                                e.trigger_snapshots.movements.iter().any(|m| {
                                     (m.dest_zone == "energy"
                                         || m.dest_zone == "energy_zone"
                                         || m.dest_zone == "under_member")
@@ -676,7 +676,7 @@ impl<'a> ConditionContext<'a> {
                         .ability_queue
                         .current_entry()
                         .and_then(|e| {
-                            e.snapshot_movements
+                            e.trigger_snapshots.movements
                                 .iter()
                                 .rev()
                                 .find(|m| is_watched_placement(m))

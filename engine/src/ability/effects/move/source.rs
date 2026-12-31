@@ -557,7 +557,7 @@ impl AbilityResolver {
         let trigger_cards = gs
             .ability_queue
             .current_entry()
-            .and_then(|e| e.trigger_moved_cards.clone())
+            .and_then(|e| e.trigger_snapshots.moved_cards.clone())
             .filter(|c| !c.is_empty())
             .or_else(|| {
                 let own_moves = self.selection.moved_cards.clone();
@@ -565,7 +565,7 @@ impl AbilityResolver {
             });
         log::debug!(
             "[THOSE_RESOLVE] entry: trigger_moved_cards(entry)={:?} pool={:?} count={} filter={:?} group={:?} dest={} optional={:?}",
-            gs.ability_queue.current_entry().and_then(|e| e.trigger_moved_cards.clone()),
+            gs.ability_queue.current_entry().and_then(|e| e.trigger_snapshots.moved_cards.clone()),
             trigger_cards,
             count,
             card_type_filter,

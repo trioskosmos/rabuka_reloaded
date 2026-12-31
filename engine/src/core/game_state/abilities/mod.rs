@@ -551,7 +551,7 @@ impl GameState {
     pub fn entry_trigger_moved_cards(&self) -> Option<SmallVec<[i16; 4]>> {
         self.ability_queue
             .current_entry()
-            .and_then(|e| e.trigger_moved_cards.clone())
+            .and_then(|e| e.trigger_snapshots.moved_cards.clone())
     }
 
     /// Read `trigger_appeared_cards` from the current queue entry (the enqueue-time
@@ -562,7 +562,7 @@ impl GameState {
     pub fn entry_trigger_appeared_cards(&self) -> Option<SmallVec<[i16; 4]>> {
         self.ability_queue
             .current_entry()
-            .map(|e| e.trigger_appeared_cards.clone())
+            .map(|e| e.trigger_snapshots.appeared_cards.clone())
     }
 
     /// Find the latest area move (stage→stage) in the entry's snapshot_movements.
@@ -570,7 +570,7 @@ impl GameState {
         self.ability_queue
             .current_entry()
             .and_then(|e| {
-                e.snapshot_movements.iter().rev().find(|m| {
+                e.trigger_snapshots.movements.iter().rev().find(|m| {
                     m.source_zone == crate::types::ZoneId::Stage
                         && m.dest_zone == crate::types::ZoneId::Stage
                 })
@@ -582,7 +582,8 @@ impl GameState {
         self.ability_queue
             .current_entry()
             .and_then(|e| {
-                e.snapshot_movements
+                e.trigger_snapshots
+                    .movements
                     .iter()
                     .rev()
                     .find(|m| m.source_zone == "stage" && m.dest_zone == "stage")

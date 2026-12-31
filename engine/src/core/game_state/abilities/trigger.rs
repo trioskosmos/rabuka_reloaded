@@ -274,21 +274,20 @@ impl GameState {
             choice_player_id: None,
             pending_actions: Vec::new(),
             resolver: None,
-            trigger_moved_cards,
-            trigger_moved_typed,
-            // Enqueue-time snapshot of the appearance batch. This is the single
-            // central capture point: every ability queue entry is built here, so
-            // the snapshot always reflects the event that triggered THIS entry.
-            // A card played to stage records an appearance but no movement, and
-            // the effect-time condition re-check runs after the live appearance
-            // batch is consumed — so this is what lets a self-referential
-            // 「このメンバーが登場」 condition still see its own event. See
-            // docs/JIDOU_COMBINATION_WORK.md §6.
-            trigger_appeared_cards: self.recently_appeared_cards.clone(),
+            // One atomic capture point for every enqueue-time snapshot of the
+            // event that triggered THIS entry. A card played to stage records an
+            // appearance but no movement, so `appeared_cards` lets a
+            // self-referential 「このメンバーが登場」 condition still see its own
+            // event after the live appearance batch is consumed
+            // (docs/JIDOU_COMBINATION_WORK.md §6). `movements` is captured here
+            // too (A8/D104), rather than overwritten by the enqueue callers.
+            trigger_snapshots: crate::ability::queue::TriggerSnapshots {
+                moved_cards: trigger_moved_cards,
+                moved_typed: trigger_moved_typed,
+                appeared_cards: self.recently_appeared_cards.clone(),
+                movements: self.batch_movements().iter().cloned().collect(),
+            },
             triggering_member_id,
-            // Movement snapshot captured here too (A8/D104): the three
-            // enqueue callers previously overwrote this after building.
-            snapshot_movements: self.batch_movements().iter().cloned().collect(),
             choice_effect_text: None,
             choice_repeats_remaining: 0,
             condition_cache: SmallVec::new(),
