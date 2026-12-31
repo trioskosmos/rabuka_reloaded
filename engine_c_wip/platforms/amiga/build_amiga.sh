@@ -34,7 +34,7 @@ SRCS="src/ability/enums.c src/ability/types.c src/ability/vm.c \
  src/ability/dynamic_count.c src/ability/util.c src/ability/util_zone.c src/ability/per_unit.c src/ability/cost.c \
  src/ability/compound.c src/ability/resolver.c src/ability/effects/executor.c \
  src/ability/effects/ability_effects.c src/ability/effects/custom.c \
- src/ability/effects/move.c \
+ src/ability/effects/move.c src/ability/effects/move_stage.c \
  src/ability/effects/rules.c src/ability/effects/look.c \
  src/ability/effects/state.c src/ability/effects/ability.c \
  src/ability/effects/misc.c src/ability/effects/draw.c \

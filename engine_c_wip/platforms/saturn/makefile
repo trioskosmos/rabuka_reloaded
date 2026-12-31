@@ -66,6 +66,7 @@ SRCS = saturn_main.c \
 	src/ability/effects/ability_effects.c \
 	src/ability/effects/custom.c \
 	src/ability/effects/move.c \
+	src/ability/effects/move_stage.c \
 	src/ability/effects/rules.c \
 	src/ability/effects/look.c \
 	src/ability/effects/state.c \

@@ -42,7 +42,7 @@ ENG_SRC="ability/enums.c ability/types.c ability/vm.c ability/condition.c abilit
  ability/util.c ability/per_unit.c \
  ability/util.c ability/util_zone.c ability/cost.c ability/compound.c ability/resolver.c \
  ability/effects/executor.c ability/effects/ability_effects.c \
- ability/effects/custom.c ability/effects/move.c ability/effects/move_missing.c \
+ ability/effects/custom.c ability/effects/move.c ability/effects/move_stage.c ability/effects/move_missing.c \
  ability/effects/rules.c ability/effects/look.c ability/effects/state.c \
  ability/effects/ability.c ability/effects/misc.c ability/effects/draw.c \
  ability/effects/score.c ability/log.c ability/debug.c \
