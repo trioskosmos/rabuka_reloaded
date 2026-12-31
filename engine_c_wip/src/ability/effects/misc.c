@@ -2624,9 +2624,12 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
                 }
                 en->pending_actions_n=0;
             }
-            { AbilityEffect *cl = rb_effect_deep_clone(for_self); if (cl) actions[n++] = cl; }
+            /* store_pending_actions deep-clones every element itself; hand it
+               the stack-built arm directly instead of cloning twice (R4). */
+            int stack_at = n;
+            actions[n++] = for_self;
             rb_queue_store_pending_actions(g, actions, n);
-            for(int i=0;i<n;i++) rb_effect_free(actions[i]);
+            for(int i=0;i<n;i++) if(i != stack_at) rb_effect_free(actions[i]);
             free(actions);
             return 1;
         }
@@ -3717,7 +3720,10 @@ int rb_misc_handle_both_targets(GameState *g, int actor, const AbilityEffect *e)
             }
             en->pending_actions_n = 0;
         }
-        { AbilityEffect *cl = rb_effect_deep_clone(for_opponent); if (cl) actions[n++] = cl; }
+        /* store_pending_actions deep-clones every element itself; hand it the
+           stack-built arm directly instead of cloning twice (R4). */
+        int stack_at = n;
+        actions[n++] = for_opponent;
         /* target.rs:135-137 — the spawn context becomes "opponent" as part of
            arming the deferred run, BEFORE the park. Nothing reads spawn_target
            between here and the answer (rb_queue_pause_for_choice is its only
@@ -3725,8 +3731,9 @@ int rb_misc_handle_both_targets(GameState *g, int actor, const AbilityEffect *e)
            prompt is the first thing the new seat is read for. */
         both_set_spawn_target(g, "opponent");
         rb_queue_store_pending_actions(g, actions, n);
-        /* store_pending_actions took its own deep clones; drop ours. */
-        for(int i = 0; i < n; i++) rb_effect_free(actions[i]);
+        /* store_pending_actions took its own deep clones; drop the detached
+           originals, not the stack-built arm. */
+        for(int i = 0; i < n; i++) if (i != stack_at) rb_effect_free(actions[i]);
         free(actions);
         return 1;
     }

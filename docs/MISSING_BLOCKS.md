@@ -1,6 +1,6 @@
 # Missing-block board (all DIVERGED traces at once)
 
-Generated from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_r3b`: 74 DIVERGED of 5748 traces, grouped into **67 blocks** by (diff class, symptom, trigger, effect actions, condition types).
+Generated from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_r4`: 74 DIVERGED of 5748 traces, grouped into **67 blocks** by (diff class, symptom, trigger, effect actions, condition types).
 
 Read this as the shared-mechanism map: rows with the same trigger/action/condition shape are one C block to implement, not one card to patch.
 
