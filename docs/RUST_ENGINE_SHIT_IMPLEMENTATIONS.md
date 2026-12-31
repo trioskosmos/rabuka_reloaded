@@ -62,7 +62,7 @@ reflect concurrent C port work, not Rust regressions).
 | §5.1 ONE `effective_activation_cost` evaluator shared by offer, affordability, validation and payment | DONE | `11068dab` |
 | §2.5 watch-event subscription stamped by parser (`parser_watch.py`); delete Rust/C 11-rule heuristic classifiers | DONE | `169a398a` |
 | §6.3 total `AbilityEffect::filter()` accessor; all 32 `*_any()` getters and macros deleted; ~190 call sites migrated | DONE | `b50b32fa`, `71d13987` |
-| §5.3 constant derivation: one `ConstantAccum`, saturated `i16`, under-card phase named, `set_blade_count` on the real `ModifierEntry.set` channel, one `ModifierEntry::apply_to` layering definition; movement/reveal tracking and constant-cost derivation split out of `modifiers.rs` (3658 → 2424 lines) | PARTIAL | `c6f140fd`, `9c6123c0`, `cf0973dd`, `4450d432`, `3d81bee8`, `f986b798` |
+| §5.3 constant derivation: one `ConstantAccum`, saturated `i16`, under-card phase named, `set_blade_count` on the real `ModifierEntry.set` channel, one `ModifierEntry::apply_to` layering definition, typed `Modifier::Add`/`Set` + `StatChannel` commit vocabulary with one `clear_set` expiry; movement/reveal tracking and constant-cost derivation split out of `modifiers.rs` (3658 → 2424 lines) | PARTIAL — typed `Add`/`Set` vocabulary is now the single commit path; full "derive over active constant abilities" unification still open | `c6f140fd`, `9c6123c0`, `cf0973dd`, `4450d432`, `3d81bee8`, `f986b798`, `52a63d86` |
 | §5.2 per-unit: one `resolve_per_unit` with explicit `CountSource` precedence + `terminal`, thin legacy pins | PARTIAL | `9ca5e117`-era E10 unification |
 | §6.4 `GainResource` early-return cases extracted into named handlers and moved into `effects/resource/special_cases.rs`; `ResourceKind` typed | PARTIAL | `ae76c01f` |
 | §2.2 explicit route classifiers (`ComparisonRoute`/`LocationRoute`/…) isolated in `condition/routes.rs` | PARTIAL — named and total, still derived from field shape until the parser emits distinct types | `9ca5e117`, `63459a9d` |
@@ -253,10 +253,12 @@ replayer and UI logs stay byte-compatible while the Rust types become total.
 `turn/actions/mod.rs:870-903`
 
 > **Status (PARTIAL):** `Choice::allow_skip()` is now exhaustive over all seven
-> variants and is used for the mandatory-prompt warning; the legacy fail-open
-> `skippable` idiom is explicitly documented and still kept because 121 tests
-> rely on the default-0 decline answers. Failing closed remains a coordinated
-> test-suite + C trace replayer migration.
+> variants and is used for the mandatory-prompt warning; `Choice::legacy_fail_open_skip()`
+> is the single exhaustive home for the compatibility exception (replacing a
+> `_ => true` fallback at the call site) and both verdicts are characterized by
+> `ability_continuation_state_tests.rs`. The legacy fail-open idiom is still
+> kept because 121 tests rely on the default-0 decline answers. Failing closed
+> remains a coordinated test-suite + C trace replayer migration.
 
 - `Choice` variants `SelectHeartColor`, `SelectHeartType`, `SelectAutoAbility`, `SelectLiveSuccess` have no `allow_skip` field, so the code treats them as skippable (`_ => true`). Failing closed was attempted and *"broke 121 tests — the empty-answer/default-0 handling is load-bearing legacy"*, so the fix was `log::warn!` and continue.
 - **Why it's stupid:** a rule gate that cannot reject illegal input isn't enforcing the rule; 121 tests are quietly relying on default-0 answers to mandatory questions.
