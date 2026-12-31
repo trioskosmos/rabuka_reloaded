@@ -74,7 +74,7 @@ impl OfferSignature {
 /// | [`owner`] | per effect step | which effect we act for: `executing`, `parent`, `of_pending_choice` |
 /// | [`session`] | the whole ability | `card_database`, `activating_card_id`, `current_ability(_index)`, `duration_effects`, `debug_trace`, `log_items` |
 /// | `in_flight` | while effects run | `execution_context`, `step_state`, `pipeline`, `spawn_context`, `is_reveal_cost`, `sub_choice_created`, `deferred_conditional_gate`, `cancel_remaining_commands` |
-/// | `awaiting` | while a choice is parked | `choice`, `reprompt`, `stage_cards`, `stage_select`, `energy_payment`, `deferred_costs`, `repeat_actions`, `replacement` |
+/// | `awaiting` | while a choice is parked | `choice`, `reprompt`, `stage_cards`, `stage_select`, `energy_payment`, `deferred_costs`, `repeat_actions`, `replacement` (typed [`ReplacementState`]) |
 /// | `selection` | after an answer | `cards`, `changed_state_members`, `area`, `moved_cards`, `count_at_save`, the `keep_shuffle_*` family |
 /// | `carried` | between steps | `last_*` memos, `formation_plan`, `looked_at`, `last_known_members` |
 ///
@@ -193,9 +193,43 @@ pub struct AwaitingChoice {
     pub deferred_costs: Vec<crate::Arc<AbilityEffect>>,
     /// Repeat actions fed one-at-a-time after each iteration completes.
     pub repeat_actions: Vec<crate::Arc<AbilityEffect>>,
-    pub replacement: Option<(usize, AbilityEffect)>,
-    pub resolving_replacement: bool,
-    pub replacement_original_suppressed: bool,
+    /// Replacement-effect decision state. See [`ReplacementState`].
+    pub replacement: ReplacementState,
+}
+
+/// Scoped continuation state for a replacement ("instead of this action")
+/// choice and the re-entrant original execution that follows it.
+///
+/// The parked `(index, original_effect)` payload and the two re-entrancy /
+/// suppression flags always describe the same replacement decision. Grouping
+/// them keeps the decision atomic and keeps `AwaitingChoice`'s flat field list
+/// free of rule-specific flags.
+#[derive(Clone, Debug, Default)]
+pub struct ReplacementState {
+    /// `(replacement_index, original_effect)` parked while the player decides.
+    pub pending: Option<(usize, AbilityEffect)>,
+    /// Guards against re-entering the replacement scan while executing the
+    /// original effect it replaced.
+    pub resolving: bool,
+    /// Whether the accepted replacement suppressed the original action.
+    pub original_suppressed: bool,
+}
+
+impl ReplacementState {
+    /// Park a replacement choice on the player.
+    pub fn park(&mut self, index: usize, original: AbilityEffect) {
+        self.pending = Some((index, original));
+    }
+
+    /// Take the parked decision when the answer arrives.
+    pub fn take_parked(&mut self) -> Option<(usize, AbilityEffect)> {
+        self.pending.take()
+    }
+
+    /// Consume the suppression verdict once, at original-effect execution time.
+    pub fn take_original_suppressed(&mut self) -> bool {
+        core::mem::take(&mut self.original_suppressed)
+    }
 }
 
 /// Phase of the C6 keep-N-shuffle-rest continuation (both hands).

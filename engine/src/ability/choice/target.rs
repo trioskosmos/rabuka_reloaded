@@ -292,7 +292,7 @@ impl super::resolver::AbilityResolver {
         gs: &mut GameState,
         selected: &str,
     ) -> Result<(), String> {
-        let Some((index, original)) = self.awaiting.replacement.take() else {
+        let Some((index, original)) = self.awaiting.replacement.take_parked() else {
             self.clear_choice_state(gs);
             return Err("Pending replacement is missing".to_string());
         };
@@ -320,10 +320,10 @@ impl super::resolver::AbilityResolver {
                 self.execute_effect(gs, effect)?;
             }
         }
-        self.awaiting.replacement_original_suppressed = accepted;
-        self.awaiting.resolving_replacement = true;
+        self.awaiting.replacement.original_suppressed = accepted;
+        self.awaiting.replacement.resolving = true;
         let result = self.execute_effect(gs, &original);
-        self.awaiting.resolving_replacement = false;
+        self.awaiting.replacement.resolving = false;
         result
     }
 

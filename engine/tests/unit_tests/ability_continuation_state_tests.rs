@@ -6,7 +6,8 @@
 use core::str::FromStr;
 
 use rabuka_engine::ability::resolver::{
-    BothActivationBudget, KeepShufflePhase, KeepShuffleState, LookedAtState, StageSelectState,
+    BothActivationBudget, KeepShufflePhase, KeepShuffleState, LookedAtState, ReplacementState,
+    StageSelectState,
 };
 use rabuka_engine::ability::types::{Choice, StageSelectIntent};
 use rabuka_engine::zones::MemberArea;
@@ -125,6 +126,24 @@ fn stage_select_state_keeps_intent_and_drain_budget_in_lockstep() {
     state.begin(StageSelectIntent::CollectTargets);
     assert_eq!(state.intent(), Some(StageSelectIntent::CollectTargets));
     assert_eq!(state.take_drain_limit(), None);
+}
+
+#[test]
+fn replacement_state_keeps_parked_choice_and_suppression_atomic() {
+    let mut state = ReplacementState::default();
+    assert!(state.pending.is_none());
+    assert!(!state.resolving);
+    assert!(!state.take_original_suppressed());
+
+    state.park(3, rabuka_engine::card::AbilityEffect::default());
+    assert_eq!(state.take_parked().map(|(idx, _)| idx), Some(3));
+    assert_eq!(state.take_parked(), None);
+
+    state.resolving = true;
+    state.original_suppressed = true;
+    assert!(state.take_original_suppressed());
+    assert!(!state.take_original_suppressed(), "verdict is consumed once");
+    state.resolving = false;
 }
 
 #[test]

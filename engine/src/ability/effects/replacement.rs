@@ -33,12 +33,12 @@ impl AbilityResolver {
         effect: &AbilityEffect,
     ) -> Result<bool, String> {
         let action_str = effect.action.to_str();
-        if self.awaiting.resolving_replacement {
+        if self.awaiting.replacement.resolving {
             return Ok(false);
         }
-        if !self.awaiting.resolving_replacement {
+        if !self.awaiting.replacement.resolving {
             gs.reset_replacement_effect_flags();
-            self.awaiting.resolving_replacement = true;
+            self.awaiting.replacement.resolving = true;
         }
         let replacement_indices: Vec<usize> = gs
             .replacement_effects
@@ -49,7 +49,7 @@ impl AbilityResolver {
             .collect();
 
         if replacement_indices.is_empty() {
-            self.awaiting.resolving_replacement = false;
+            self.awaiting.replacement.resolving = false;
             return Ok(false);
         }
         let mut mandatory_effects = Vec::new();
@@ -63,7 +63,7 @@ impl AbilityResolver {
                         self.execute_effect(gs, replacement_effect)?;
                     }
                 }
-                self.awaiting.replacement = Some((idx, effect.clone()));
+                self.awaiting.replacement.park(idx, effect.clone());
                 let description =
                     format!("Apply replacement effect for action '{}'?", action_str);
                 self.awaiting.choice = Some(Choice::SelectTarget {
@@ -103,7 +103,7 @@ impl AbilityResolver {
                 self.execute_effect(gs, replacement_effect)?;
             }
         }
-        self.awaiting.resolving_replacement = false;
+        self.awaiting.replacement.resolving = false;
         Ok(true)
     }
 

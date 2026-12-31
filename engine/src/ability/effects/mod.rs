@@ -235,8 +235,7 @@ impl AbilityResolver {
             drop(_t);
             return Ok(());
         }
-        if self.awaiting.replacement_original_suppressed {
-            self.awaiting.replacement_original_suppressed = false;
+        if self.awaiting.replacement.take_original_suppressed() {
             log::debug!(
                 "[REPLACEMENT] action={} original_suppressed=true",
                 effect.action
