@@ -58,12 +58,8 @@ int main(void) {
   printf("%s\t%zu\t%zu\n", "last_wait_to_active_count", offsetof(GameState, last_wait_to_active_count), sizeof(((GameState *)0)->last_wait_to_active_count));
   printf("%s\t%zu\t%zu\n", "revealed_cards", offsetof(GameState, revealed_cards), sizeof(((GameState *)0)->revealed_cards));
   printf("%s\t%zu\t%zu\n", "n_revealed", offsetof(GameState, n_revealed), sizeof(((GameState *)0)->n_revealed));
-  printf("%s\t%zu\t%zu\n", "initial_yell_revealed_cards", offsetof(GameState, initial_yell_revealed_cards), sizeof(((GameState *)0)->initial_yell_revealed_cards));
-  printf("%s\t%zu\t%zu\n", "initial_yell_revealed_owner_plus1", offsetof(GameState, initial_yell_revealed_owner_plus1), sizeof(((GameState *)0)->initial_yell_revealed_owner_plus1));
-  printf("%s\t%zu\t%zu\n", "n_initial_yell_revealed_cards", offsetof(GameState, n_initial_yell_revealed_cards), sizeof(((GameState *)0)->n_initial_yell_revealed_cards));
-  printf("%s\t%zu\t%zu\n", "re_yell_revealed_cards", offsetof(GameState, re_yell_revealed_cards), sizeof(((GameState *)0)->re_yell_revealed_cards));
-  printf("%s\t%zu\t%zu\n", "re_yell_revealed_owner_plus1", offsetof(GameState, re_yell_revealed_owner_plus1), sizeof(((GameState *)0)->re_yell_revealed_owner_plus1));
-  printf("%s\t%zu\t%zu\n", "n_re_yell_revealed_cards", offsetof(GameState, n_re_yell_revealed_cards), sizeof(((GameState *)0)->n_re_yell_revealed_cards));
+  printf("%s\t%zu\t%zu\n", "initial_yell_reveals", offsetof(GameState, initial_yell_reveals), sizeof(((GameState *)0)->initial_yell_reveals));
+  printf("%s\t%zu\t%zu\n", "re_yell_reveals", offsetof(GameState, re_yell_reveals), sizeof(((GameState *)0)->re_yell_reveals));
   printf("%s\t%zu\t%zu\n", "re_yell_replace", offsetof(GameState, re_yell_replace), sizeof(((GameState *)0)->re_yell_replace));
   printf("%s\t%zu\t%zu\n", "revealed_kind", offsetof(GameState, revealed_kind), sizeof(((GameState *)0)->revealed_kind));
   printf("%s\t%zu\t%zu\n", "yell_occurred", offsetof(GameState, yell_occurred), sizeof(((GameState *)0)->yell_occurred));

@@ -418,13 +418,9 @@ void rb_rules_execute_perform_yell(GameState *g, int actor, const AbilityEffect 
     }
 
     /* reyell.rs:226-234 — the re-yell reveal snapshot, replace vs append. */
-    if (is_replace) g->n_re_yell_revealed_cards = 0;
-    for (int i = 0; i < n_all; i++) {
-        if (g->n_re_yell_revealed_cards >= RB_MAX_REVEALED_CARDS) break;
-        int idx = g->n_re_yell_revealed_cards++;
-        g->re_yell_revealed_cards[idx] = all_drawn[i];
-        g->re_yell_revealed_owner_plus1[idx] = (unsigned char)(pl + 1);
-    }
+    if (is_replace) rb_reveal_snap_clear(&g->re_yell_reveals);
+    for (int i = 0; i < n_all; i++)
+        rb_reveal_snap_push(&g->re_yell_reveals, all_drawn[i], pl + 1);
     /* reyell.rs:303-328 — merge multiple yell abilities in the same 8.3.14
        window into one pending rebuild. */
     {

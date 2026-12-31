@@ -1460,6 +1460,10 @@ typedef struct RbSelectionContext RbSelectionContext;
    rb_i16vec_free releases it and zeroes the handle. A shallow struct copy
    aliases the array: use rb_i16vec_copy for an independent value copy. */
 typedef struct { int16_t *v; int n; int cap; } RbI16Vec;
+/* Owned growable (card, owner_plus1) pair vector (R10): replaces parallel
+   fixed-capacity revealed-yell snapshot arrays. A zeroed struct is valid. */
+typedef struct { int16_t card; uint8_t owner_plus1; } RbRevealSnapEntry;
+typedef struct { RbRevealSnapEntry *v; int n; int cap; } RbRevealSnapVec;
 void rb_i16vec_clear(RbI16Vec *a);
 void rb_i16vec_free(RbI16Vec *a);
 void rb_i16vec_assign_int(RbI16Vec *a, const int *src, int n);
@@ -2755,13 +2759,10 @@ typedef struct GameState {
        their owner vectors (mod.rs:345-351). The initial snapshot survives a
        re-yell that clears revealed_cards, so "revealed by this player's yell"
        conditions still see the original yell cards (revealed.rs
-       revealed_history_for_seat). */
-    int      initial_yell_revealed_cards[RB_MAX_REVEALED_CARDS];
-    unsigned char initial_yell_revealed_owner_plus1[RB_MAX_REVEALED_CARDS];
-    int      n_initial_yell_revealed_cards;
-    int      re_yell_revealed_cards[RB_MAX_REVEALED_CARDS];
-    unsigned char re_yell_revealed_owner_plus1[RB_MAX_REVEALED_CARDS];
-    int      n_re_yell_revealed_cards;
+       revealed_history_for_seat). Owned pair vectors (R10): no parallel arrays,
+       no fixed cap. */
+    RbRevealSnapVec initial_yell_reveals;
+    RbRevealSnapVec re_yell_reveals;
     int      re_yell_replace; /* PendingReyellRebuild.replace */
      unsigned char revealed_kind[RB_REVEAL_KIND_BYTES]; /* RB_REVEAL_* per card, lockstep */
      int      yell_occurred;

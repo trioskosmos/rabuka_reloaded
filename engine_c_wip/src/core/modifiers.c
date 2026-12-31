@@ -2165,14 +2165,12 @@ void rb_clear_revealed_cards(GameState *g) {
    Snapshot the initial yell reveals and owners BEFORE auto abilities fire,
    since a re-yell may clear revealed_cards. No-op once a snapshot exists. */
 void rb_snapshot_initial_yell_reveals(GameState *g) {
-    if (!g || g->n_initial_yell_revealed_cards > 0) return;
+    if (!g || g->initial_yell_reveals.n > 0) return;
     int n = g->n_revealed;
     if (n > RB_MAX_REVEALED_CARDS) n = RB_MAX_REVEALED_CARDS;
-    g->n_initial_yell_revealed_cards = n;
-    for (int i = 0; i < n; i++) {
-        g->initial_yell_revealed_cards[i] = g->revealed_cards[i];
-        g->initial_yell_revealed_owner_plus1[i] = g->revealed_owner_plus1[i];
-    }
+    for (int i = 0; i < n; i++)
+        rb_reveal_snap_push(&g->initial_yell_reveals, g->revealed_cards[i],
+                            g->revealed_owner_plus1[i]);
 }
 
 /* -- revealed_history_for_seat (util/revealed.rs:124-163) --
@@ -2183,13 +2181,13 @@ int rb_revealed_history_for_seat(const GameState *g, int seat, int *out, int max
     if (!g || !out || max <= 0 || (seat != 0 && seat != 1)) return 0;
     int n = 0;
     unsigned char want = (unsigned char)(seat + 1);
-    for (int i = 0; i < g->n_initial_yell_revealed_cards && i < RB_MAX_REVEALED_CARDS; i++) {
-        if (g->initial_yell_revealed_owner_plus1[i] != want) continue;
-        if (n < max) out[n++] = g->initial_yell_revealed_cards[i];
+    for (int i = 0; i < g->initial_yell_reveals.n; i++) {
+        if (g->initial_yell_reveals.v[i].owner_plus1 != want) continue;
+        if (n < max) out[n++] = g->initial_yell_reveals.v[i].card;
     }
-    for (int i = 0; i < g->n_re_yell_revealed_cards && i < RB_MAX_REVEALED_CARDS; i++) {
-        if (g->re_yell_revealed_owner_plus1[i] != want) continue;
-        if (n < max) out[n++] = g->re_yell_revealed_cards[i];
+    for (int i = 0; i < g->re_yell_reveals.n; i++) {
+        if (g->re_yell_reveals.v[i].owner_plus1 != want) continue;
+        if (n < max) out[n++] = g->re_yell_reveals.v[i].card;
     }
     for (int i = 0; i < g->n_revealed && i < RB_MAX_REVEALED_CARDS; i++) {
         if (g->revealed_owner_plus1[i] != want) continue;

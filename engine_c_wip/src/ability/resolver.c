@@ -132,6 +132,50 @@ int rb_i16vec_remove_card(RbI16Vec *a, int value) {
     return 1;
 }
 
+/* ── RbRevealSnapVec (R10): owned (card, owner_plus1) pairs ─────────────── */
+static void rb_reveal_snap_reserve(RbRevealSnapVec *a, int need) {
+    if (!a || a->cap >= need) return;
+    int cap = a->cap > 0 ? a->cap : 8;
+    while (cap < need) {
+        if (cap > (1 << 28)) rb_vec_oom("RbRevealSnapVec", need, cap);
+        cap *= 2;
+    }
+    RbRevealSnapEntry *p = (RbRevealSnapEntry *)realloc(a->v,
+                                                        (size_t)cap * sizeof(*p));
+    if (!p) rb_vec_oom("RbRevealSnapVec", need, cap);
+    a->v = p;
+    a->cap = cap;
+}
+
+void rb_reveal_snap_push(RbRevealSnapVec *a, int card, int owner_plus1) {
+    if (!a) return;
+    rb_reveal_snap_reserve(a, a->n + 1);
+    a->v[a->n].card = (int16_t)card;
+    a->v[a->n].owner_plus1 = (uint8_t)owner_plus1;
+    a->n++;
+}
+
+void rb_reveal_snap_clear(RbRevealSnapVec *a) {
+    if (a) a->n = 0;
+}
+
+void rb_reveal_snap_free(RbRevealSnapVec *a) {
+    if (!a) return;
+    free(a->v);
+    a->v = NULL;
+    a->n = 0;
+    a->cap = 0;
+}
+
+void rb_reveal_snap_copy(RbRevealSnapVec *dst, const RbRevealSnapVec *src) {
+    if (!dst || !src || dst == src) return;
+    dst->n = 0;
+    if (src->n <= 0 || !src->v) return;
+    rb_reveal_snap_reserve(dst, src->n);
+    memcpy(dst->v, src->v, (size_t)src->n * sizeof(*dst->v));
+    dst->n = src->n;
+}
+
 /* ── RbBag (R10): zone card pile with owned growable storage ─────────────── */
 static void rb_bag_reserve(RbBag *b, int need) {
     if (b->cap >= need) return;

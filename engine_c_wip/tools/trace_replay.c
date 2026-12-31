@@ -1312,26 +1312,18 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
        GameState). test_game_new() below would wipe them, so save/restore the
        same way as the other hidden ledgers. */
     int sv_bt_card[16], sv_bt_repl[16][4], sv_bt_repl_n[16], sv_n_bt_arr;
-    int sv_init_rev_cards[RB_MAX_REVEALED_CARDS], sv_n_init_rev;
-    unsigned char sv_init_rev_owner[RB_MAX_REVEALED_CARDS];
-    int sv_reyell_cards[RB_MAX_REVEALED_CARDS], sv_n_reyell, sv_reyell_replace;
-    unsigned char sv_reyell_owner[RB_MAX_REVEALED_CARDS];
+    RbRevealSnapVec sv_init_rev = {0}, sv_reyell = {0};
+    int sv_reyell_replace;
     if (preserve_live_history) {
         sv_n_bt_arr = g->n_baton_touch_arrivals;
         memcpy(sv_bt_card, g->baton_touch_arrival_card, sizeof sv_bt_card);
         memcpy(sv_bt_repl, g->baton_touch_arrival_replaced, sizeof sv_bt_repl);
         memcpy(sv_bt_repl_n, g->baton_touch_arrival_replaced_n, sizeof sv_bt_repl_n);
-        sv_n_init_rev = g->n_initial_yell_revealed_cards;
-        memcpy(sv_init_rev_cards, g->initial_yell_revealed_cards, sizeof sv_init_rev_cards);
-        memcpy(sv_init_rev_owner, g->initial_yell_revealed_owner_plus1, sizeof sv_init_rev_owner);
-        sv_n_reyell = g->n_re_yell_revealed_cards;
-        memcpy(sv_reyell_cards, g->re_yell_revealed_cards, sizeof sv_reyell_cards);
-        memcpy(sv_reyell_owner, g->re_yell_revealed_owner_plus1, sizeof sv_reyell_owner);
+        rb_reveal_snap_copy(&sv_init_rev, &g->initial_yell_reveals);
+        rb_reveal_snap_copy(&sv_reyell, &g->re_yell_reveals);
         sv_reyell_replace = g->re_yell_replace;
     } else {
         memset(&sv_n_bt_arr, 0, sizeof sv_n_bt_arr);
-        memset(&sv_n_init_rev, 0, sizeof sv_n_init_rev);
-        memset(&sv_n_reyell, 0, sizeof sv_n_reyell);
         sv_reyell_replace = 0;
     }
     /* Hidden mod state the M lines cannot reconstruct: heart_override (a
@@ -1371,6 +1363,8 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
     rb_i16vec_free(&g->revealed_cost_cards);
     rb_i16vec_free(&g->performance_resume_yell_cards);
     rb_i16vec_free(&g->resolution_owners);
+    rb_reveal_snap_free(&g->initial_yell_reveals);
+    rb_reveal_snap_free(&g->re_yell_reveals);
     if (!preserve_live_history) {
         rb_temp_effects_free(g);
         rb_ability_invalidations_free(g);
@@ -1423,12 +1417,8 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
         memcpy(g->baton_touch_arrival_card, sv_bt_card, sizeof sv_bt_card);
         memcpy(g->baton_touch_arrival_replaced, sv_bt_repl, sizeof sv_bt_repl);
         memcpy(g->baton_touch_arrival_replaced_n, sv_bt_repl_n, sizeof sv_bt_repl_n);
-        g->n_initial_yell_revealed_cards = sv_n_init_rev;
-        memcpy(g->initial_yell_revealed_cards, sv_init_rev_cards, sizeof sv_init_rev_cards);
-        memcpy(g->initial_yell_revealed_owner_plus1, sv_init_rev_owner, sizeof sv_init_rev_owner);
-        g->n_re_yell_revealed_cards = sv_n_reyell;
-        memcpy(g->re_yell_revealed_cards, sv_reyell_cards, sizeof sv_reyell_cards);
-        memcpy(g->re_yell_revealed_owner_plus1, sv_reyell_owner, sizeof sv_reyell_owner);
+        rb_reveal_snap_copy(&g->initial_yell_reveals, &sv_init_rev);
+        rb_reveal_snap_copy(&g->re_yell_reveals, &sv_reyell);
         g->re_yell_replace = sv_reyell_replace;
     } else {
         inv_save_ptr = NULL;
@@ -1448,6 +1438,8 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
         fprintf(stderr, "[LOAD_BLOCK] n_snap %d -> %d\n", n_snap_before, g->n_snapshots);
     import_block_lines(tg, lines, n, st, &sv);
     free(sv.use_rid); free(sv.use_abidx); free(sv.use_cnt);
+    rb_reveal_snap_free(&sv_init_rev);
+    rb_reveal_snap_free(&sv_reyell);
 }
 
 /* Delta SYNC: a fixture mutated observable state while C's paused ability
@@ -2764,6 +2756,8 @@ static void run_trace_file(const char *path, int resync) {
             rb_i16vec_free(&tg.state.revealed_cost_cards);
             rb_i16vec_free(&tg.state.performance_resume_yell_cards);
             rb_i16vec_free(&tg.state.resolution_owners);
+            rb_reveal_snap_free(&tg.state.initial_yell_reveals);
+            rb_reveal_snap_free(&tg.state.re_yell_reveals);
             test_game_new(&tg);
             /* helpers/mod.rs:334-341 — TestGame::new seeds Rust's thread-local
                xorshift32 with TRACE_RNG_SEED (0x5EED_2026) when trace mode is
