@@ -62,7 +62,7 @@ reflect concurrent C port work, not Rust regressions).
 | §5.1 ONE `effective_activation_cost` evaluator shared by offer, affordability, validation and payment | DONE | `11068dab` |
 | §2.5 watch-event subscription stamped by parser (`parser_watch.py`); delete Rust/C 11-rule heuristic classifiers | DONE | `169a398a` |
 | §6.3 total `AbilityEffect::filter()` accessor; all 32 `*_any()` getters and macros deleted; ~190 call sites migrated | DONE | `b50b32fa`, `71d13987` |
-| §5.3 constant derivation: one `ConstantAccum`, saturated `i16`, under-card phase named, `set_blade_count` on the real `ModifierEntry.set` channel | PARTIAL | `c6f140fd`, `9c6123c0`, `cf0973dd` |
+| §5.3 constant derivation: one `ConstantAccum`, saturated `i16`, under-card phase named, `set_blade_count` on the real `ModifierEntry.set` channel, one `ModifierEntry::apply_to` layering definition | PARTIAL | `c6f140fd`, `9c6123c0`, `cf0973dd`, `4450d432` |
 | §5.2 per-unit: one `resolve_per_unit` with explicit `CountSource` precedence + `terminal`, thin legacy pins | PARTIAL | `9ca5e117`-era E10 unification |
 | §6.4 `GainResource` early-return cases extracted into named handlers and moved into `effects/resource/special_cases.rs`; `ResourceKind` typed | PARTIAL | `ae76c01f` |
 | §2.2 explicit route classifiers (`ComparisonRoute`/`LocationRoute`/…) | PARTIAL — named, still derived from field shape until the parser emits distinct types | `9ca5e117` |
