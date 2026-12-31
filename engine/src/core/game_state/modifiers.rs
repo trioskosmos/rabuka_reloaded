@@ -634,7 +634,8 @@ impl GameState {
         false
     }
 
-    fn collect_reusable_constant_stage_effect_ids(&self, ids: &mut Vec<(i16, usize)>) {        for cid in self
+    fn collect_reusable_constant_stage_effect_ids(&self, ids: &mut Vec<(i16, usize)>) {
+        for cid in self
             .player1
             .stage
             .stage
