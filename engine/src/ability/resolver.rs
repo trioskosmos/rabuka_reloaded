@@ -1569,17 +1569,6 @@ impl AbilityResolver {
             .to_string()
     }
 
-    pub fn fmt_ids(&self, ids: &[i16]) -> String {
-        if ids.is_empty() {
-            "[]".into()
-        } else {
-            ids.iter()
-                .map(|&id| self.fmt_card(id))
-                .collect::<Vec<_>>()
-                .join(", ")
-        }
-    }
-
     pub(crate) fn player_prefix(&self, gs: &GameState) -> &'static str {
         if gs.player_prefix_id() == &gs.player1.id {
             "P1"

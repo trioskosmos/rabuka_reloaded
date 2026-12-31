@@ -560,17 +560,11 @@ impl AbilityQueue {
         }
     }
 
-    /// True when the current entry's cost phase has settled (paid or
-    /// declined). No current entry reads as NOT paid.
-    pub fn current_cost_paid(&self) -> bool {
-        self.current_entry().is_some_and(|e| e.cost_paid)
-    }
-
     /// True when the current entry's cost phase is OVER — paid, declined, or
     /// waived. This is the flow-control predicate: the cost step, the
     /// `effect_started` latch and the use-limit recording all key off "the
-    /// cost phase is done", and a waived cost is done. `current_cost_paid`
-    /// stays the predicate for "a payment actually happened" (「そうした場合」).
+    /// cost phase is done", and a waived cost is done.
+    /// (A payment actually happening for 「そうした場合」 is `e.cost_paid`.)
     pub fn current_cost_settled(&self) -> bool {
         self.current_entry()
             .is_some_and(|e| e.cost_paid || e.cost_waived)

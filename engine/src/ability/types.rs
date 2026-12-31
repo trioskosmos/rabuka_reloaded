@@ -378,19 +378,6 @@ impl Choice {
         }
     }
 
-    /// Stage-area indices (`0` left, `1` center, `2` right) a
-    /// `SelectPosition` offers, in the printed order.
-    ///
-    /// The `position` string is the same comma list the action generator
-    /// expands, so the human menu and the AI must read it through this - they
-    /// used to show/roll all three areas regardless, letting an answer name an
-    /// area the effect never offered.
-    pub fn position_options(&self) -> Vec<usize> {
-        let Choice::SelectPosition { position, .. } = self else {
-            return vec![0, 1, 2];
-        };
-        position_area_indices(position)
-    }
 }
 
 /// The stage-area indices a `SelectPosition` list names, in printed order.
