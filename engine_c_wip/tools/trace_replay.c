@@ -1105,9 +1105,9 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
         } else if (!strcmp(tok[0], "ME") && nt >= 3) {
             /* Turn-wide typed movement log + batch_start (Rust turn_movements). */
             int bstart = atoi(tok[1]);
-            g->n_turn_movements = 0;
+            rb_bmv_clear(&g->turn_movements);
             g->n_batch_movements = 0;
-            g->n_turn_area_movements = 0;
+            rb_bmv_clear(&g->turn_area_movements);
             g->last_energy_placed_by_effect = 0;
             g->last_energy_placed_by_player = -1;
             char mbuf[TR2_LINE];
@@ -1146,11 +1146,9 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                         ev.cause_player_id = cpl;
                         ev.cause_card_id = ccid;
                         ev.effect_only = eff;
-                        if (g->n_turn_movements < RB_MAX_TURN_MOVEMENTS)
-                            g->turn_movements[g->n_turn_movements++] = ev;
+                        rb_bmv_push(&g->turn_movements, &ev);
                         if (fz == RB_CORE_ZONE_STAGE && tz == RB_CORE_ZONE_STAGE) {
-                            if (g->n_turn_area_movements < RB_MAX_RECENTLY_MOVED)
-                                g->turn_area_movements[g->n_turn_area_movements++] = ev;
+                            rb_bmv_push(&g->turn_area_movements, &ev);
                             g->position_change_occurred_this_turn = 1;
                         }
                         if (idx >= bstart) {
@@ -1473,9 +1471,9 @@ static void apply_delta_block(TestGame *tg, char **lines, int n, Tr2Stats *st) {
     g->n_snapshots = 0;
     g->n_ability_invalidations = 0;
     g->n_temp_effects = 0;
-    g->n_turn_movements = 0;
+    rb_bmv_clear(&g->turn_movements);
     g->n_batch_movements = 0;
-    g->n_turn_area_movements = 0;
+    rb_bmv_clear(&g->turn_area_movements);
     g->last_energy_placed_by_effect = 0;
     g->last_energy_placed_by_player = -1;
     g->n_turn_state_changes = 0;

@@ -2419,6 +2419,10 @@ typedef struct {
     int cause_card_id;
     int effect_only;
 } RbBatchMovement;
+/* Owned growable movement-event history (R10). Replaces the fixed
+   RB_MAX_RECENTLY_MOVED / RB_MAX_TURN_MOVEMENTS arrays: geometric growth,
+   loud OOM, zeroed vector is valid. */
+typedef struct { RbBatchMovement *v; int n; int cap; } RbBatchMovementVec;
 typedef struct {
     int card_id;
     int position;
@@ -2646,10 +2650,8 @@ typedef struct GameState {
     /* Rust GameState.turn_area_movements: SmallVec<[MovementEvent;4]>
      * (game_state/mod.rs:250), pushed only in push_movement_event's stage->stage
      * arm (modifiers.rs:1938), read at abilities.rs:549 and mod.rs:986-1000,
-     * cleared at modifiers.rs:2015. C had only the scalars last_area_move_*,
-     * which cannot express "this turn, in order". */
-    RbBatchMovement turn_area_movements[RB_MAX_RECENTLY_MOVED];
-    int n_turn_area_movements;
+     * cleared at modifiers.rs:2015. Owned growable vector (R10): no fixed cap. */
+    RbBatchMovementVec turn_area_movements;
     /* Heap-grown history (see RB_SNAPSHOT_INIT_CAP). Reserve before writing;
        readers index it exactly as the old inline array. */
     RbLiveSnapshot *snapshots;
@@ -3047,10 +3049,9 @@ typedef struct GameState {
        (core/game_state/mod.rs:419, modifiers.rs:3195). Rust clones the same
        event into batch_movements and turn_movements; C keeps this log so
        moved_source_new_format / tm_event_matches translate verbatim instead
-       of pooling unscoped relays. APPENDED, never inserted. */
-#define RB_MAX_TURN_MOVEMENTS 64
-    RbBatchMovement turn_movements[RB_MAX_TURN_MOVEMENTS];
-    int             n_turn_movements;
+       of pooling unscoped relays. Owned growable vector (R10). APPENDED, never
+       inserted. */
+    RbBatchMovementVec turn_movements;
     /* Rust `depth_first_cutoff: Option<u16>` (core/game_state/abilities/queue.rs:47).
        Set by resume_auto_ability_choice (turn/actions/mod.rs:1634) BEFORE
        resolving the promoted entry, and consumed by the first
@@ -3069,8 +3070,7 @@ typedef struct GameState {
        just_completed_moved (core/game_state/mod.rs:521),
        movement_event_counter (mod.rs:421), and process_current_ability's
        nesting depth / outer activating card. APPENDED, never inserted. */
-    int16_t  just_completed_moved[RB_MAX_RECENTLY_MOVED];
-    int      n_just_completed_moved;
+    RbI16Vec just_completed_moved;
     uint16_t movement_event_counter;
     int      pca_depth;
     int      pca_outer_activating;

@@ -384,30 +384,27 @@ void rb_queue_pause_for_auto_ability_choice(GameState *g, const RbChoice *choice
 static void rb_set_just_completed(GameState *g, int key) {
     if (!g) return;
     g->just_completed_ability_key = key;
-    g->n_just_completed_moved = 0;
+    rb_i16vec_clear(&g->just_completed_moved);
     if (key < 0) return;
     int n = g->recently_moved.n;
     if (n < 0) n = 0;
-    if (n > RB_MAX_RECENTLY_MOVED) n = RB_MAX_RECENTLY_MOVED;
-    for (int i = 0; i < n; i++)
-        g->just_completed_moved[i] = (int16_t)g->recently_moved.v[i];
-    g->n_just_completed_moved = n;
+    rb_i16vec_assign(&g->just_completed_moved, g->recently_moved.v, n);
 }
 
 static void rb_clear_just_completed(GameState *g) {
     if (!g) return;
     g->just_completed_ability_key = -1;
-    g->n_just_completed_moved = 0;
+    rb_i16vec_clear(&g->just_completed_moved);
 }
 
 static int rb_just_completed_batch_matches(const GameState *g,
                                            const int *moved, int n_moved) {
     if (!g || g->just_completed_ability_key < 0) return 1;
-    int snap_n = g->n_just_completed_moved;
+    int snap_n = g->just_completed_moved.n;
     if (snap_n == 0 || n_moved == 0) return 1;
     if (snap_n != n_moved) return 0;
     for (int i = 0; i < snap_n; i++)
-        if ((int)g->just_completed_moved[i] != moved[i]) return 0;
+        if ((int)g->just_completed_moved.v[i] != moved[i]) return 0;
     return 1;
 }
 
@@ -1162,7 +1159,7 @@ static unsigned rb_active_event_mask(const GameState *g, int n_moved) {
         g->baton_touch_arriving_card_id >= 0 ||
         g->baton_touch_count_p1 > 0 || g->baton_touch_count_p2 > 0)
         mask |= RB_WATCH_BATON_TOUCH;
-    if (g->n_turn_area_movements > 0 || rb_moved_this_turn_any(g) || n_moved > 0)
+    if (g->turn_area_movements.n > 0 || rb_moved_this_turn_any(g) || n_moved > 0)
         mask |= RB_WATCH_AREA_MOVED;
     if (g->n_batch_movements > 0 || n_moved > 0) mask |= RB_WATCH_ENERGY_PLACED;
     if (g->live_success_triggered_this_turn) mask |= RB_WATCH_LIVE_SUCCESS;
@@ -2003,8 +2000,8 @@ int rb_hooked_by_foreign_cause(const GameState *g, const AbilityEffect *e,
     /* abilities.rs:548-555 — `turn_area_movements.iter().rev()
      * .find(|m| m.moved_card_id == card_id)`, then `rec.cause_player_id !=
      * player_id`. Reverse order because Rust reads the LAST such move. */
-    for (int i = g->n_turn_area_movements - 1; i >= 0; i--) {
-        const RbBatchMovement *m = &g->turn_area_movements[i];
+    for (int i = g->turn_area_movements.n - 1; i >= 0; i--) {
+        const RbBatchMovement *m = &g->turn_area_movements.v[i];
         if (m->moved_card_id != card_id) continue;
         return m->cause_player_id != player;
     }

@@ -1293,15 +1293,8 @@ void rb_record_card_movement(GameState *g, int card_id, int from_zone, int to_zo
         g->batch_movements[g->n_batch_movements++] = event;
     /* modifiers.rs:3195: self.turn_movements.push(event.clone()) -- the
        turn-wide typed log (cleared only at clear_card_movement_tracking).
-       Bounded sliding window drops the oldest on overflow, matching the
-       oldest-first scan Rust performs. */
-    if (g->n_turn_movements < RB_MAX_TURN_MOVEMENTS) {
-        g->turn_movements[g->n_turn_movements++] = event;
-    } else {
-        memmove(g->turn_movements, g->turn_movements + 1,
-                (RB_MAX_TURN_MOVEMENTS - 1) * sizeof(g->turn_movements[0]));
-        g->turn_movements[RB_MAX_TURN_MOVEMENTS - 1] = event;
-    }
+       Owned growable vector (R10): no fixed cap, no oldest-entry drop. */
+    rb_bmv_push(&g->turn_movements, &event);
     rb_i16vec_push_recent(&g->recently_moved, card_id, RB_MAX_RECENTLY_MOVED);
     /* Rust Selection.moved_cards (the resolver-owned per-resolution list). It
        is capped rather than a ring: a resolution's own moves are what a
@@ -1340,21 +1333,16 @@ void rb_record_card_movement(GameState *g, int card_id, int from_zone, int to_zo
            the only reader shape Rust supports here is
            `turn_area_movements.iter().rev().find(..)`
            (hooked_by_foreign_cause, abilities.rs:506-545) — a scan BACKWARD
-           from the newest — so the newest 8 are the ones that answer.
+           from the newest.
 
+           Owned growable vector (R10): no fixed cap, no oldest-entry drop.
            The reader itself is not this file's: game_state_abilities.c:2258
            still scans g->batch_movements for the same predicate. Swapping it
            to g->turn_area_movements is the exact Rust lookup and is noted in
            that file's comment. Behaviour is identical either way (batch_movements
            is a superset, filtered to stage->stage by the reader), so writing
            this field changes nothing observable today. */
-        if (g->n_turn_area_movements < RB_MAX_RECENTLY_MOVED) {
-            g->turn_area_movements[g->n_turn_area_movements++] = event;
-        } else {
-            memmove(g->turn_area_movements, g->turn_area_movements + 1,
-                    (RB_MAX_RECENTLY_MOVED - 1) * sizeof(g->turn_area_movements[0]));
-            g->turn_area_movements[RB_MAX_RECENTLY_MOVED - 1] = event;
-        }
+        rb_bmv_push(&g->turn_area_movements, &event);
         rb_fire_opponent_cause_watchers_for_move(g, card_id, causer);
     }
 }
@@ -1470,7 +1458,7 @@ void rb_clear_card_movement_tracking(GameState *g) {
        log, NOT `batch_movements`: Rust clears the per-batch view separately in
        clear_effect_tracking (mod.rs:978-984), so clearing it here would drop
        an in-flight batch one turn early. */
-    g->n_turn_movements = 0;
+    rb_bmv_clear(&g->turn_movements);
     g->n_cards_appeared_this_turn = 0;
     /* modifiers.rs:2014 — `self.card_appearance_source.clear();`
 
@@ -1505,7 +1493,7 @@ void rb_clear_card_movement_tracking(GameState *g) {
               data. */
     g->cards_activated_this_turn.n = 0;
     g->n_cards_paid_cost_this_turn = 0;
-    g->n_turn_area_movements = 0;
+    rb_bmv_clear(&g->turn_area_movements);
     g->mods.n_opp_cause_fired_keys = 0;
     /* modifiers.rs:3468 `self.clear_baton_touch_tracking();` — the round-scoped
        baton-touch history turns over only here, not at each Active phase. */

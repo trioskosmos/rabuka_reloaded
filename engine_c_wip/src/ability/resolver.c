@@ -105,6 +105,32 @@ void rb_i16vec_copy(RbI16Vec *dst, const RbI16Vec *src) {
     rb_i16vec_assign(dst, src->v, src->n);
 }
 
+/* Owned growable movement-event history (R10). Geometric growth, loud OOM;
+   a zeroed vector is valid. Clear keeps the allocation for reuse. */
+void rb_bmv_push(RbBatchMovementVec *a, const RbBatchMovement *ev) {
+    if (!a || !ev) return;
+    if (a->n >= a->cap) {
+        int cap = a->cap > 0 ? a->cap * 2 : 8;
+        RbBatchMovement *p = (RbBatchMovement *)realloc(a->v, (size_t)cap * sizeof(*p));
+        if (!p) rb_vec_oom("RbBatchMovementVec", a->n + 1, cap);
+        a->v = p;
+        a->cap = cap;
+    }
+    a->v[a->n++] = *ev;
+}
+
+void rb_bmv_clear(RbBatchMovementVec *a) {
+    if (a) a->n = 0;
+}
+
+void rb_bmv_free(RbBatchMovementVec *a) {
+    if (!a) return;
+    free(a->v);
+    a->v = NULL;
+    a->n = 0;
+    a->cap = 0;
+}
+
 void rb_strvec_reserve(RbStrVec *a, int need) {
     if (!a || need <= a->cap) return;
     int cap = a->cap > 0 ? a->cap : 8;

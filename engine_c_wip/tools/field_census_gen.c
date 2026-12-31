@@ -22,7 +22,6 @@ int main(void) {
   printf("%s\t%zu\t%zu\n", "revealed_cost_cards", offsetof(GameState, revealed_cost_cards), sizeof(((GameState *)0)->revealed_cost_cards));
   printf("%s\t%zu\t%zu\n", "n_revealed_cost_cards", offsetof(GameState, n_revealed_cost_cards), sizeof(((GameState *)0)->n_revealed_cost_cards));
   printf("%s\t%zu\t%zu\n", "turn_area_movements", offsetof(GameState, turn_area_movements), sizeof(((GameState *)0)->turn_area_movements));
-  printf("%s\t%zu\t%zu\n", "n_turn_area_movements", offsetof(GameState, n_turn_area_movements), sizeof(((GameState *)0)->n_turn_area_movements));
   printf("%s\t%zu\t%zu\n", "snapshots", offsetof(GameState, snapshots), sizeof(((GameState *)0)->snapshots));
   printf("%s\t%zu\t%zu\n", "n_snapshots", offsetof(GameState, n_snapshots), sizeof(((GameState *)0)->n_snapshots));
   printf("%s\t%zu\t%zu\n", "cap_snapshots", offsetof(GameState, cap_snapshots), sizeof(((GameState *)0)->cap_snapshots));
@@ -194,11 +193,10 @@ int main(void) {
   printf("%s\t%zu\t%zu\n", "inline_resolver_active", offsetof(GameState, inline_resolver_active), sizeof(((GameState *)0)->inline_resolver_active));
   printf("%s\t%zu\t%zu\n", "cost_tx", offsetof(GameState, cost_tx), sizeof(((GameState *)0)->cost_tx));
   printf("%s\t%zu\t%zu\n", "look_tx", offsetof(GameState, look_tx), sizeof(((GameState *)0)->look_tx));
-  printf("%s\t%zu\t%zu\n", "n_turn_movements", offsetof(GameState, n_turn_movements), sizeof(((GameState *)0)->n_turn_movements));
+  printf("%s\t%zu\t%zu\n", "turn_movements", offsetof(GameState, turn_movements), sizeof(((GameState *)0)->turn_movements));
   printf("%s\t%zu\t%zu\n", "depth_first_cutoff", offsetof(GameState, depth_first_cutoff), sizeof(((GameState *)0)->depth_first_cutoff));
   printf("%s\t%zu\t%zu\n", "effect_arena", offsetof(GameState, effect_arena), sizeof(((GameState *)0)->effect_arena));
   printf("%s\t%zu\t%zu\n", "just_completed_moved", offsetof(GameState, just_completed_moved), sizeof(((GameState *)0)->just_completed_moved));
-  printf("%s\t%zu\t%zu\n", "n_just_completed_moved", offsetof(GameState, n_just_completed_moved), sizeof(((GameState *)0)->n_just_completed_moved));
   printf("%s\t%zu\t%zu\n", "movement_event_counter", offsetof(GameState, movement_event_counter), sizeof(((GameState *)0)->movement_event_counter));
   printf("%s\t%zu\t%zu\n", "pca_depth", offsetof(GameState, pca_depth), sizeof(((GameState *)0)->pca_depth));
   printf("%s\t%zu\t%zu\n", "pca_outer_activating", offsetof(GameState, pca_outer_activating), sizeof(((GameState *)0)->pca_outer_activating));

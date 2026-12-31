@@ -315,17 +315,17 @@ int eval_group(const RbCondCtx *ctx, const Condition *c) {
         int pl_arm = target_player_idx(actor, c);
         if (rb_debug_enabled("RB_MOVE_DEBUG")) {
             fprintf(stderr, "[TURN_AREA] act=%d n=%d seat=%d:", g->activating_card,
-                    g->n_turn_area_movements, pl_arm);
-            for (int i = 0; i < g->n_turn_area_movements; i++)
+                    g->turn_area_movements.n, pl_arm);
+            for (int i = 0; i < g->turn_area_movements.n; i++)
                 fprintf(stderr, " #%d{moved=%d eff=%d cp=%d cc=%d}", i,
-                        g->turn_area_movements[i].moved_card_id,
-                        g->turn_area_movements[i].effect_only,
-                        g->turn_area_movements[i].cause_player_id,
-                        g->turn_area_movements[i].cause_card_id);
+                        g->turn_area_movements.v[i].moved_card_id,
+                        g->turn_area_movements.v[i].effect_only,
+                        g->turn_area_movements.v[i].cause_player_id,
+                        g->turn_area_movements.v[i].cause_card_id);
             fprintf(stderr, "\n");
         }
-        for (int i = 0; i < g->n_turn_area_movements; i++) {
-            const RbBatchMovement *m = &g->turn_area_movements[i];
+        for (int i = 0; i < g->turn_area_movements.n; i++) {
+            const RbBatchMovement *m = &g->turn_area_movements.v[i];
             if (m->moved_card_id != g->activating_card) continue;  /* :1643 */
             if (!m->effect_only) continue;                          /* :1644 */
             if (m->cause_player_id != pl_arm) continue;             /* :1645 */

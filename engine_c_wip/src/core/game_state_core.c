@@ -989,6 +989,9 @@ void rb_game_destroy(GameState *g) {
     rb_i16vec_free(&g->recently_appeared);
     rb_i16vec_free(&g->recently_moved);
     rb_state_change_free(&g->recently_state_changed);
+    rb_bmv_free(&g->turn_movements);
+    rb_bmv_free(&g->turn_area_movements);
+    rb_i16vec_free(&g->just_completed_moved);
     if (g->snapshots) free(g->snapshots);
     g->snapshots = NULL;
     g->n_snapshots = 0;

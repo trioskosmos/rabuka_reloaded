@@ -189,8 +189,8 @@ static int rb_moved_source_new_format(const RbCondCtx *ctx, const Condition *c,
     if (ev.n > 0) {
         int from_tm[RB_MAX_RECENTLY_MOVED], n_from_tm = 0;
         int tm_cids[RB_MAX_RECENTLY_MOVED], tm_strict[RB_MAX_RECENTLY_MOVED], n_tm_any = 0;
-        for (int i = 0; i < g->n_turn_movements; i++) {
-            const RbBatchMovement *m = &g->turn_movements[i];
+        for (int i = 0; i < g->turn_movements.n; i++) {
+            const RbBatchMovement *m = &g->turn_movements.v[i];
             int hit = 0;
             for (int k = 0; k < ev.n; k++)
                 if (ev.ids[k] == m->moved_card_id) { hit = 1; break; }
@@ -228,7 +228,7 @@ static int rb_moved_source_new_format(const RbCondCtx *ctx, const Condition *c,
                 int typed_hit = 0;
                 for (int j = 0; j < g->n_batch_movements; j++)
                     if (g->batch_movements[j].moved_card_id == cid) { typed_hit = 1; break; }
-                keep = (ev.leg == 1) || (g->n_turn_movements == 0) ||
+                keep = (ev.leg == 1) || (g->turn_movements.n == 0) ||
                        (!ev.has_snapshot && typed_hit);
             }
             if (keep && n_result < RB_MAX_RECENTLY_MOVED)
@@ -239,10 +239,10 @@ static int rb_moved_source_new_format(const RbCondCtx *ctx, const Condition *c,
         int copied = 0;
         for (int i = 0; i < count && copied < max; i++) out[copied++] = chosen[i];
         return copied;
-    } else if (g->n_turn_movements > 0) {
+    } else if (g->turn_movements.n > 0) {
         int copied = 0;
-        for (int i = 0; i < g->n_turn_movements && copied < max; i++) {
-            const RbBatchMovement *m = &g->turn_movements[i];
+        for (int i = 0; i < g->turn_movements.n && copied < max; i++) {
+            const RbBatchMovement *m = &g->turn_movements.v[i];
             if (rb_tm_event_matches(m, source_zone, dest_zone, self_target,
                                     require_self_effect, target_pl, 1))
                 out[copied++] = m->moved_card_id;

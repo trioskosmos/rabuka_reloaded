@@ -242,8 +242,8 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
             int ec = 0;
             const int16_t *ev = rb_entry_trigger_moved_cards(g, &ec);   /* :881 */
             int in_batch = 0;
-            for (int i = 0; i < g->n_turn_area_movements && !in_batch; i++) {
-                const RbBatchMovement *m = &g->turn_area_movements[i];
+            for (int i = 0; i < g->turn_area_movements.n && !in_batch; i++) {
+                const RbBatchMovement *m = &g->turn_area_movements.v[i];
                 if (m->moved_card_id != act_cid) continue;  /* :900 */
                 if (!m->effect_only) continue;                       /* :901 */
                 /* in_current_batch: the ACTIVATING card must be in this
@@ -536,8 +536,8 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
                 int verdict = 0;
                 for (int src = 0; src < 2 && !verdict; src++) {
                     const RbBatchMovement *arr =
-                        src == 0 ? g->batch_movements : g->turn_area_movements;
-                    int n = src == 0 ? g->n_batch_movements : g->n_turn_area_movements;
+                        src == 0 ? g->batch_movements : g->turn_area_movements.v;
+                    int n = src == 0 ? g->n_batch_movements : g->turn_area_movements.n;
                     for (int i = 0; i < n && !verdict; i++) {
                         const RbBatchMovement *m = &arr[i];
                         if (!m->effect_only) continue;             /* :1204 */
@@ -562,7 +562,7 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
                 if (rb_debug_enabled("RB_MOVE_DEBUG"))
                     fprintf(stderr, "[REVEALED_MOVE] pl=%d revealed=%d verdict=%d "
                             "n_batch=%d n_turn=%d\n", pl, n_hist, verdict,
-                            g->n_batch_movements, g->n_turn_area_movements);
+                            g->n_batch_movements, g->turn_area_movements.n);
                 return verdict;                                   /* :1222 */
             }
         }
@@ -596,8 +596,8 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
                 if (g->position_change_events[i].card_id == cid) { this_card_moved = 1; break; }
             if (!this_card_moved) {
                 int in_tam = 0;
-                for (int i = 0; i < g->n_turn_area_movements; i++)  /* :941-945 */
-                    if (g->turn_area_movements[i].moved_card_id == cid) { in_tam = 1; break; }
+                for (int i = 0; i < g->turn_area_movements.n; i++)  /* :941-945 */
+                    if (g->turn_area_movements.v[i].moved_card_id == cid) { in_tam = 1; break; }
                 if (in_tam) {
                     /* in_current_batch (:946-951). Rust's `self.moved_cards` is the
                        evaluator's borrowed effect slice (ability/condition.rs:59)
@@ -633,7 +633,7 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[AREA_CHECK] act=%d this_moved=%d n_pce=%d n_tam=%d self_only=%d\n",
                     act_cid, this_card_moved, g->n_position_change_events,
-                    g->n_turn_area_movements, self_effect_only);
+                    g->turn_area_movements.n, self_effect_only);
         if (this_card_moved) {
             if (self_effect_only < 0) {
                 area_ok = 1;                       /* is_none_or -> vacuously true */
@@ -644,8 +644,8 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
                    as a player index, so the identity test is an index equality
                    against the resolved condition player. */
                 int area_by = -1, area_id = rb_entry_snapshot_last_area_move_card_id(g);
-                if (g->n_turn_area_movements > 0) {
-                    const RbBatchMovement *last = &g->turn_area_movements[g->n_turn_area_movements - 1];
+                if (g->turn_area_movements.n > 0) {
+                    const RbBatchMovement *last = &g->turn_area_movements.v[g->turn_area_movements.n - 1];
                     if (area_id < 0) area_id = last->moved_card_id;
                     area_by = last->cause_player_id;
                 }
