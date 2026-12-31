@@ -607,6 +607,19 @@ pub struct AbilityEffect {
 }
 
 impl AbilityEffect {
+    /// Total view of the decoded effect filter.
+    ///
+    /// `kind` stays `Option<Arc<EffectFilter>>` so effects with no filter
+    /// payload pay no heap allocation; this accessor supplies one shared empty
+    /// filter for that case, so every getter reads a field directly instead of
+    /// unwrapping an `Option` at ~190 call sites.
+    pub fn filter(&self) -> &EffectFilter {
+        static EMPTY: crate::OnceLock<EffectFilter> = crate::OnceLock::new();
+        self.kind
+            .as_deref()
+            .unwrap_or_else(|| EMPTY.get_or_init(EffectFilter::default))
+    }
+
     /// 「(対戦相手のカードの効果でも発動する。)」 — this watcher also arms on
     /// trigger events caused by the OPPOSING player's card effects. Without
     /// the marker, a movement-watching 自動 fires on own-side causes only.
@@ -1027,11 +1040,7 @@ impl AbilityEffect {
 macro_rules! filter_str_getter {
     ($name:ident, $field:ident) => {
         pub fn $name(&self) -> Option<&str> {
-            self.kind
-                .as_deref()?
-                .$field
-                .as_ref()
-                .map(|s| -> &str { s })
+            self.filter().$field.as_deref()
         }
     };
 }
@@ -1039,7 +1048,7 @@ macro_rules! filter_str_getter {
 macro_rules! filter_u8_getter {
     ($name:ident, $field:ident) => {
         pub fn $name(&self) -> Option<u8> {
-            self.kind.as_deref()?.$field
+            self.filter().$field
         }
     };
 }
@@ -1047,7 +1056,7 @@ macro_rules! filter_u8_getter {
 macro_rules! filter_bool_getter {
     ($name:ident, $field:ident) => {
         pub fn $name(&self) -> Option<bool> {
-            self.kind.as_deref()?.$field
+            self.filter().$field
         }
     };
 }
@@ -1055,7 +1064,7 @@ macro_rules! filter_bool_getter {
 macro_rules! filter_copy_getter {
     ($name:ident, $ty:ident, $field:ident) => {
         pub fn $name(&self) -> Option<$ty> {
-            self.kind.as_deref()?.$field
+            self.filter().$field
         }
     };
 }
@@ -1063,7 +1072,7 @@ macro_rules! filter_copy_getter {
 macro_rules! filter_box_vec_ref_getter {
     ($name:ident, $field:ident) => {
         pub fn $name(&self) -> Option<&Vec<String>> {
-            self.kind.as_deref()?.$field.as_deref()
+            self.filter().$field.as_deref()
         }
     };
 }
@@ -1071,7 +1080,7 @@ macro_rules! filter_box_vec_ref_getter {
 macro_rules! filter_opt_vec_ref_getter {
     ($name:ident, $field:ident) => {
         pub fn $name(&self) -> Option<&Vec<String>> {
-            self.kind.as_deref()?.$field.as_deref()
+            self.filter().$field.as_deref()
         }
     };
 }
@@ -1088,7 +1097,7 @@ macro_rules! filter_setter {
 
 impl AbilityEffect {
     pub fn ability_filter_any(&self) -> Option<AbilityFilter> {
-        self.kind.as_deref()?.ability_filter
+        self.filter().ability_filter
     }
 
     filter_opt_vec_ref_getter!(ability_filter_triggers_any, ability_filter_triggers);
@@ -1102,8 +1111,7 @@ impl AbilityEffect {
     filter_str_getter!(ability_text_any, ability_text);
 
     pub fn activation_condition_parsed_any(&self) -> Option<&Condition> {
-        self.kind
-            .as_deref()?
+        self.filter()
             .activation_condition_parsed
             .as_deref()
     }
@@ -1121,9 +1129,7 @@ impl AbilityEffect {
     filter_str_getter!(alternative_count_type_any, alternative_count_type);
 
     pub fn alternative_effect_any(&self) -> Option<&AbilityEffect> {
-        self.kind
-            .as_deref()
-            .and_then(|f| f.alternative_effect.as_deref())
+        self.filter().alternative_effect.as_deref()
     }
 
     filter_opt_vec_ref_getter!(answers_any, answers);
@@ -1155,20 +1161,20 @@ impl AbilityEffect {
     filter_bool_getter!(blind_any, blind);
 
     pub fn card_names_any(&self) -> Option<&Vec<String>> {
-        Some(&*self.kind.as_deref()?.card_names)
+        Some(&*self.filter().card_names)
     }
 
     filter_str_getter!(card_property_any, card_property);
 
     pub fn card_type_any(&self) -> Option<&CardType> {
-        self.kind.as_deref()?.card_type.as_ref()
+        self.filter().card_type.as_ref()
     }
 
     filter_opt_vec_ref_getter!(characters_any, characters);
 
     /// Discrete set of allowed cost values (OR) — e.g. "コストが10か20" → [10, 20].
     pub fn cost_values_any(&self) -> Option<&Vec<u8>> {
-        self.kind.as_deref()?.cost_values.as_ref()
+        self.filter().cost_values.as_ref()
     }
 
     filter_bool_getter!(choice_any, choice);
@@ -1190,9 +1196,7 @@ impl AbilityEffect {
     filter_copy_getter!(cost_limit_operator_any, Operator, cost_limit_operator);
 
     pub fn cost_offset_any(&self) -> Option<i8> {
-        self.kind
-            .as_deref()
-            .and_then(|f| f.cost_offset)
+        self.filter().cost_offset
     }
 
     filter_str_getter!(cost_reference_any, cost_reference);
@@ -1206,13 +1210,13 @@ impl AbilityEffect {
     filter_bool_getter!(discard_remaining_any, discard_remaining);
 
     pub fn distinct_any(&self) -> Option<DistinctType> {
-        self.kind.as_deref()?.distinct.as_deref().copied()
+        self.filter().distinct.as_deref().copied()
     }
 
     filter_str_getter!(duration_any, duration);
 
     pub fn dynamic_count_any(&self) -> Option<&DynamicCount> {
-        self.kind.as_deref()?.dynamic_count.as_deref()
+        self.filter().dynamic_count.as_deref()
     }
 
     filter_str_getter!(effect_constraint_any, effect_constraint);
@@ -1228,17 +1232,15 @@ impl AbilityEffect {
     filter_opt_vec_ref_getter!(exclude_group_names_any, exclude_group_names);
 
     pub fn exclude_heart_colors_any(&self) -> &[String] {
-        self.kind
+        self.filter()
+            .exclude_heart_colors
             .as_deref()
-            .and_then(|f| f.exclude_heart_colors.as_ref())
             .map(|b| b.as_slice())
             .unwrap_or(&[])
     }
 
     pub fn exclude_position_any(&self) -> Option<&str> {
-        self.kind
-            .as_deref()
-            .and_then(|f| f.exclude_position.as_deref())
+        self.filter().exclude_position.as_deref()
     }
 
     filter_bool_getter!(exclude_selected_any, exclude_selected);
@@ -1251,9 +1253,7 @@ impl AbilityEffect {
     );
 
     pub fn gained_effect_any(&self) -> Option<&AbilityEffect> {
-        self.kind
-            .as_deref()
-            .and_then(|f| f.gained_effect.as_deref())
+        self.filter().gained_effect.as_deref()
     }
 
     filter_opt_vec_ref_getter!(group_names_any, group_names);
@@ -1263,10 +1263,7 @@ impl AbilityEffect {
     filter_u8_getter!(heart_color_count_any, heart_color_count);
 
     pub fn heart_colors_any(&self) -> &[String] {
-        self.kind
-            .as_deref()
-            .map(|f| f.heart_colors.as_slice())
-            .unwrap_or(&[])
+        self.filter().heart_colors.as_slice()
     }
 
     filter_bool_getter!(
@@ -1327,8 +1324,7 @@ impl AbilityEffect {
     filter_bool_getter!(negation_any, negation);
 
     pub fn operation_any(&self) -> Option<&'static str> {
-        self.kind
-            .as_deref()?
+        self.filter()
             .operation
             .map(|op| op.as_str())
     }
@@ -1339,7 +1335,7 @@ impl AbilityEffect {
     /// `parse_operation`) already produce this type — unknown
     /// spellings decode to `None`, never to a catch-all variant.
     pub fn operation_typed(&self) -> Option<Operation> {
-        self.kind.as_deref()?.operation
+        self.filter().operation
     }
 
     /// [`Self::operation_typed`] with an explicit caller-supplied
@@ -1364,12 +1360,11 @@ impl AbilityEffect {
     }
 
     pub fn options_any(&self) -> Option<&Vec<Box<AbilityEffect>>> {
-        self.kind.as_deref()?.options.as_deref()
+        self.filter().options.as_deref()
     }
 
     pub fn or_ability_filters_any(&self) -> Option<&Vec<AbilityFilterBranch>> {
-        self.kind
-            .as_deref()?
+        self.filter()
             .or_ability_filters
             .as_deref()
     }
@@ -1396,10 +1391,7 @@ impl AbilityEffect {
     filter_u8_getter!(per_unit_count_any, per_unit_count);
 
     pub fn per_unit_heart_colors_any(&self) -> &[String] {
-        self.kind
-            .as_deref()
-            .map(|f| f.per_unit_heart_colors.as_slice())
-            .unwrap_or(&[])
+        self.filter().per_unit_heart_colors.as_slice()
     }
 
     filter_str_getter!(per_unit_location_any, per_unit_location);
@@ -1422,17 +1414,17 @@ impl AbilityEffect {
     );
 
     pub fn position_any(&self) -> Option<&PositionInfo> {
-        self.kind.as_deref()?.position.as_deref()
+        self.filter().position.as_deref()
     }
 
     pub fn repeat_limit_any(&self) -> Option<u8> {
-        self.kind.as_deref()?.repeat_limit
+        self.filter().repeat_limit
     }
 
     /// Seat scope of a per-unit count, when it differs from `target`
     /// (see [`EffectKind::count_target`]).
     pub fn count_target_any(&self) -> Option<&str> {
-        self.kind.as_deref()?.count_target.as_deref()
+        self.filter().count_target.as_deref()
     }
 
     /// 「このターンにバトンタッチして登場した…」 - the recipient set is the
@@ -1441,7 +1433,7 @@ impl AbilityEffect {
     /// `effects::resource` (gain targets) - the field was decoded but had no
     /// accessor and no consumer, so Bouken's heart option targeted anyone.
     pub fn baton_touch_trigger_any(&self) -> Option<bool> {
-        self.kind.as_deref()?.baton_touch_trigger
+        self.filter().baton_touch_trigger
     }
 
     filter_str_getter!(replaces_event_any, replaces_event);
@@ -1453,9 +1445,7 @@ impl AbilityEffect {
     filter_u8_getter!(resource_icon_count_any, resource_icon_count);
 
     pub fn resource_on_select_any(&self) -> Option<&AbilityEffect> {
-        self.kind
-            .as_deref()
-            .and_then(|f| f.resource_on_select.as_deref())
+        self.filter().resource_on_select.as_deref()
     }
 
     filter_str_getter!(restricted_destination_any, restricted_destination);
@@ -1523,7 +1513,7 @@ impl AbilityEffect {
     /// booleans. `self_target` takes precedence (source-filtering semantics);
     /// `under_self` indicates auto-placing under the activating member.
     pub fn placement_target(&self) -> Option<PlacementTarget> {
-        let filter = self.kind.as_deref()?;
+        let filter = self.filter();
         if filter.under_self == Some(true) {
             Some(PlacementTarget::UnderThisMember)
         } else if filter.self_target == Some(true) {
@@ -1554,18 +1544,14 @@ impl AbilityEffect {
     }
 
     pub fn state_any(&self) -> Option<&str> {
-        self.kind
-            .as_deref()?
+        self.filter()
             .state
             .as_ref()
             .map(|s| s.as_str())
     }
 
     pub fn state_change_any(&self) -> Option<&str> {
-        self.kind
-            .as_deref()
-            .and_then(|f| f.state_change.as_ref())
-            .map(|s| s.as_str())
+        self.filter().state_change.as_ref().map(|s| s.as_str())
     }
 
     filter_str_getter!(suppressed_trigger_any, suppressed_trigger);
@@ -1591,16 +1577,14 @@ impl AbilityEffect {
     filter_u8_getter!(value_any, value);
 
     pub fn action_by_any(&self) -> Option<&str> {
-        self.kind
-            .as_deref()?
+        self.filter()
             .action_by
             .as_ref()
             .map(|s| -> &str { s })
     }
 
     pub fn picker_any(&self) -> Option<&str> {
-        self.kind
-            .as_deref()?
+        self.filter()
             .picker
             .as_ref()
             .map(|s| -> &str { s })
@@ -1864,22 +1848,18 @@ impl AbilityEffect {
     }
 
     pub fn action_by(&self) -> Option<&str> {
-        self.kind
-            .as_deref()?
+        self.filter()
             .action_by
             .as_ref()
             .map(|s| -> &str { s })
     }
 
     pub fn opponent_action(&self) -> Option<&AbilityEffect> {
-        self.kind
-            .as_deref()
-            .and_then(|f| f.opponent_action.as_deref())
+        self.filter().opponent_action.as_deref()
     }
 
     pub fn effect_type(&self) -> Option<&str> {
-        self.kind
-            .as_deref()?
+        self.filter()
             .effect_type
             .as_ref()
             .map(|s| -> &str { s })
