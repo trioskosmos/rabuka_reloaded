@@ -252,6 +252,77 @@ pub(crate) struct PerUnitRequest<'a> {
     pub cost_waived: bool,
 }
 
+/// The intentionally pinned legacy precedence policies (E10 round 2).
+///
+/// Keeping them as named values makes the four divergences auditable in one
+/// place: which sources are consulted, in what order, and which `terminal` is
+/// returned when every source misses. Callers remain thin wrappers; the
+/// discarded-batch policy carries borrowed pool data so it is built inline.
+mod policies {
+    use super::CountSource;
+
+    /// `calculate_per_unit_multiplier`: raw lengths, no filter, terminal 1.
+    pub(super) const RAW_MULTIPLIER: &[CountSource<'static>] = &[
+        CountSource::UnitGate,
+        CountSource::MemberWithEnergyUnder,
+        CountSource::RawZoneCount,
+    ];
+
+    /// `resolve_per_unit_count`: unit gate, heart-colour pseudo-zone,
+    /// host-dropping zone tally, terminal 1.
+    pub(super) const TALLY: &[CountSource<'static>] = &[
+        CountSource::UnitGate,
+        CountSource::HeartColors,
+        CountSource::ZoneTally,
+    ];
+
+    /// `resolve_per_unit_score_sum`: printed score sum only, terminal 0.
+    pub(super) const SCORE_SUM: &[CountSource<'static>] = &[CountSource::ZoneScoreSum];
+
+    pub(super) const RAW_MULTIPLIER_TERMINAL: u8 = 1;
+    pub(super) const TALLY_TERMINAL: u8 = 1;
+    pub(super) const SCORE_SUM_TERMINAL: u8 = 0;
+    pub(super) const DISCARD_BATCH_TERMINAL: u8 = 0;
+}
+
+/// The one predicate for "does this stage slot count as a per-unit member?".
+///
+/// The raw-multiplier, draw-chain group member count, and shared
+/// `per_unit_zone_cards` stage retain used to open-code the same four
+/// predicates (non-empty slot, orientation state, group membership, host
+/// exclusion) with slightly different subsets. Explicit `Option` parameters
+/// make each legacy divergence visible at its call site instead of hiding it
+/// in three copies.
+fn stage_slot_matches(
+    cid: i16,
+    state_filter: Option<&str>,
+    orientation_modifiers: &HashMap<i16, crate::core::game_modifiers::CardOrientation>,
+    group_names: Option<&[String]>,
+    card_db: Option<&CardDatabase>,
+    exclude_card_id: Option<i16>,
+) -> bool {
+    if cid == -1 || Some(cid) == exclude_card_id {
+        return false;
+    }
+    if let Some(state) = state_filter {
+        if !orientation_matches_state(
+            orientation_modifiers.get(&cid).map(|o| o.as_str()),
+            state,
+        ) {
+            return false;
+        }
+    }
+    if let (Some(groups), Some(db)) = (group_names.filter(|g| !g.is_empty()), card_db) {
+        if !groups
+            .iter()
+            .any(|g| card_matches_group_str(db, cid, Some(g.as_str())))
+        {
+            return false;
+        }
+    }
+    true
+}
+
 /// First `Some` in `precedence` wins; exhaustion yields `terminal` (the
 /// pin that differs per legacy fn: tally/calc = 1, score/dynamic = 0).
 pub(crate) fn resolve_per_unit(
@@ -344,13 +415,8 @@ fn eval_count_source(req: &PerUnitRequest<'_>, source: CountSource<'_>) -> Optio
                     .stage
                     .stage
                     .iter()
-                    .filter(|&&c| c != -1)
-                    .filter(|&&cid| match state {
-                        Some(s) => {
-                            om.get(&cid).map_or(s == "active", |o| o.as_str() == s)
-                        }
-                        None => true,
-                    })
+                    .copied()
+                    .filter(|&cid| stage_slot_matches(cid, state, om, None, None, None))
                     .count()
                     .u8_count()
             };
@@ -668,21 +734,15 @@ fn resolve_draw_per_unit(req: &DrawPerUnitRequest<'_>) -> u8 {
                 let exclude_self = effect.filter().exclude_self.unwrap_or(false);
                 let state_filter = effect.filter().state.as_ref().map(|s| s.as_str());
                 let om = req.orientation_modifiers;
+                let exclude = exclude_self.then_some(req.activating_card_id).flatten();
                 let n = req
                     .player
                     .stage
                     .stage
                     .iter()
-                    .filter(|&&cid| cid != -1)
-                    .filter(|&&cid| match state_filter {
-                        Some(s) => om.get(&cid).map_or(s == "active", |o| o.as_str() == s),
-                        None => true,
-                    })
-                    .filter(|&&cid| !exclude_self || Some(cid) != req.activating_card_id)
-                    .filter(|&&cid| {
-                        groups
-                            .iter()
-                            .any(|g| card_matches_group_str(db, cid, Some(g.as_str())))
+                    .copied()
+                    .filter(|&cid| {
+                        stage_slot_matches(cid, state_filter, om, Some(groups), Some(db), exclude)
                     })
                     .count();
                 log::debug!(
@@ -732,12 +792,8 @@ fn calculate_per_unit_multiplier(
     };
     resolve_per_unit(
         &req,
-        &[
-            CountSource::UnitGate,
-            CountSource::MemberWithEnergyUnder,
-            CountSource::RawZoneCount,
-        ],
-        1,
+        policies::RAW_MULTIPLIER,
+        policies::RAW_MULTIPLIER_TERMINAL,
     )
 }
 
@@ -769,15 +825,7 @@ pub fn resolve_per_unit_count(
         host_card_id,
         ..Default::default()
     };
-    resolve_per_unit(
-        &req,
-        &[
-            CountSource::UnitGate,
-            CountSource::HeartColors,
-            CountSource::ZoneTally,
-        ],
-        1,
-    )
+    resolve_per_unit(&req, policies::TALLY, policies::TALLY_TERMINAL)
 }
 
 /// Shared zone + stage-state resolution for the per-unit tally and the
@@ -806,20 +854,12 @@ fn per_unit_zone_cards<'a>(
         alloc::borrow::Cow::Borrowed(zone_cards(player, zone));
     let is_stage = ZoneId::from_str(zone) == Some(ZoneId::Stage);
     if is_stage {
-        if let Some(state) = state_filter {
-            let owned = cards.to_mut();
-            owned.retain(|&cid| {
-                orientation_matches_state(
-                    orientation_modifiers.get(&cid).map(|o| o.as_str()),
-                    state,
-                )
-            });
-        }
-        if drop_host_exclude && filter.exclude_self == Some(-1) {
-            if let Some(host) = host_card_id {
-                cards.to_mut().retain(|&cid| cid != host);
-            }
-        }
+        let drop_host = (drop_host_exclude && filter.exclude_self == Some(-1))
+            .then_some(host_card_id)
+            .flatten();
+        cards.to_mut().retain(|&cid| {
+            stage_slot_matches(cid, state_filter, orientation_modifiers, None, None, drop_host)
+        });
     }
     (cards, is_stage)
 }
@@ -862,7 +902,11 @@ fn resolve_per_unit_score_sum(
         host_card_id,
         ..Default::default()
     };
-    resolve_per_unit(&req, &[CountSource::ZoneScoreSum], 0)
+    resolve_per_unit(
+        &req,
+        policies::SCORE_SUM,
+        policies::SCORE_SUM_TERMINAL,
+    )
 }
 
 /// The cards sitting under a member: one member's under-cards when the caller
@@ -949,6 +993,6 @@ fn resolve_discard_per_unit_count(
             pool: recently_moved.map(|v| v.as_slice()),
             fallback: last_discard_count,
         }],
-        0,
+        policies::DISCARD_BATCH_TERMINAL,
     )
 }
