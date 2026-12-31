@@ -23,8 +23,9 @@ The result is ~67k lines of rules code where "what does this card do?" cannot be
 ## Progress (2026-12-31)
 
 Worked through the ranked cleanup order; every milestone below passed the full
-Rust gate (`cargo test --tests`, 6531 passed / 0 failed) and full Rust→C trace
-parity (5741 traces, 0 crashes), with no parity regression.
+Rust gate (`cargo test --tests`, 6529 passed / 0 failed). The 6.5 flat-VM
+deletion and 1.3/2.4 strict-decode milestone also passed full Rust→C trace
+parity (0 crashes) on the settled C tree.
 
 | Audit item | Status | Commit |
 |---|---|---|
@@ -39,20 +40,30 @@ parity (5741 traces, 0 crashes), with no parity regression.
 | §6.8 `target_player_index` fails closed on unknown master | DONE | `cb627471` |
 | §3.4 `SuppressAbilityTrigger` pretend executor → declarative marker | DONE | `e0aef57a` |
 | §1.4 `ActionType::Custom` | CLOSED BY CORPUS GATE | `corpus_decode_coverage_test.rs` pins 0 `Custom` effects in `abilities.json` |
-| §1.1–1.2, §1.3, §2.1–2.2, §2.5, §3.1, §4.1, §4.3, §4.5–4.7, §5.1–5.3, §6.1, §6.3–6.5, §6.7 | REMAINING | Need typed parser/wire schema (§1) or deep rules refactor; see notes below |
+| §4.3 unified sequential step inheritance into one `StepPatch` | DONE | `bec102e9` |
+| §6.5 flat VM / ISA proof ground retired | DONE | `b220b069` |
+| §1.3 silent decode fallbacks deleted; decoder is total (`None` → `Err`) | DONE | `dda0f115` |
+| §2.4 `Condition::Unsupported` fails closed before any flag/gate | DONE | `dda0f115` |
+| §3.1 dispatch is a pure routing table; card-specific branch moved beside executors | DONE | `8990a250` |
+| §4.7 typed `OfferSignature` replaces formatted string signature | DONE | `33801762` |
+| §6.1 single `card_owner_seat` lookup; no more stage-only ownership guesses | DONE | `33801762` |
+| §2.1 flag-encoded condition semantics scoped to defining variant + named evaluators | DONE | `33801762` |
+| §4.5 `pre_gated_pass` replaced by an explicit verdict value | PARTIAL — verdict buffer snapshots remain for debug dedup | `db0ee88e` |
+| §2.2 explicit route classifiers (`ComparisonRoute`/`LocationRoute`/…) | PARTIAL — routes are named, but still derived from field shape until the parser emits distinct types | `9ca5e117` |
+| §1.1–1.2, §2.5, §4.1, §4.6, §5.1–5.3, §6.3–6.4, §6.7 | REMAINING | Parser/wire schema (§1) or deep rules unification; see notes below |
 
 **Why the remaining items were not touched in this pass:**
 
-- §1.1–1.2 / §1.3 / §6.3 are all downstream of the parser's flat `EffectFilter` /
+- §1.1–1.2 / §6.3 are downstream of the parser's flat `EffectFilter` /
   `ConditionCommon` bag. Making `AbilityEffect.kind` non-optional to delete the
-  32 `*_any()` accessors would allocate a ~2 KB `EffectFilter` for every effect
+  `*_any()` accessors would allocate a ~2 KB `EffectFilter` for every effect
   (GBA IWRAM regression), so that cleanup must follow a real per-action AST.
-- §2.1–2.2 / §2.5 / §5.1–5.3 / §4.1 / §4.3 require re-expressing card semantics
-  in the parser or unifying multiple rules implementations; they are the
+- §2.5 / §5.1–5.3 / §4.1 / §6.4 / §6.7 require re-expressing card semantics in
+  the parser or unifying multiple rules implementations; they are the
   remaining large structural programmes, not isolated edits.
-- §4.6 (mandatory prompts rejecting empty answers) was previously shown to
-  break 121 legacy tests that rely on default-0 answers; it needs a separate
-  test-suite migration.
+- §4.6 (mandatory prompts rejecting empty answers) breaks 596
+  `select_indices(&[])` call sites across 338 test files that rely on the
+  default-0 decline idiom; it needs a separate test-suite migration.
 
 Canonical Display strings of all newly typed enums (`TemporaryEffectKind`,
 `Prohibition`, `GateOutcome`, `ChoiceRoute`) were preserved so the C trace
