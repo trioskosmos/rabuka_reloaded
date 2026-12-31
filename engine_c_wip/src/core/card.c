@@ -699,42 +699,6 @@ int rb_ability_has_trigger(const Ability *a, RbTriggerKind kind) {
     return 0;
 }
 
-/* ── util.rs::has_cannot_baton_touch_protection: any effect of the existing
-   card's abilities with restriction_type == cannot_baton_touch, unless the
-   incoming card matches exclude_group_names. Recurses into sub-effects
-   (same walk as engine.c effect_has_restriction).
-   Rule 9.6.2.3.3: baton touch is sending the member in the chosen area to the
-   waitroom instead of waiting energy, lowering the cost by that member's cost
-   (9.6.2.3.3.1 names the 'baton touch' event); this restriction forbids it. ── */
-static int fx_blocks_baton(const AbilityEffect *e, int incoming) {
-    if (!e) return 0;
-    const char *rt = rbe_restriction_type_str(e);
-    if (rt && !strcmp(rt, "cannot_baton_touch")) {
-        const char *ex = rbe_exclude_group_names_str(e);
-        if (ex && *ex && rb_card_matches_group_str((uint32_t)incoming, ex)) return 0;
-        return 1;
-    }
-    for (int i = 0; i < e->n_child; i++)
-        if (fx_blocks_baton(e->child[i], incoming)) return 1;
-    if (fx_blocks_baton(e->primary_effect, incoming)) return 1;
-    if (fx_blocks_baton(e->alternative_effect, incoming)) return 1;
-    if (fx_blocks_baton(e->look_action, incoming)) return 1;
-    if (fx_blocks_baton(e->select_action, incoming)) return 1;
-    if (fx_blocks_baton(e->followup_action, incoming)) return 1;
-    if (fx_blocks_baton(e->optional_action, incoming)) return 1;
-    if (fx_blocks_baton(e->conditional_action, incoming)) return 1;
-    return 0;
-}
-int rb_has_cannot_baton_touch_protection(int incoming_card_id, int existing_card_id) {
-    int n = rb_card_num_abilities((uint32_t)existing_card_id);
-    for (int i = 0; i < n; i++) {
-        const Ability *ab = rb_card_ability_get((uint32_t)existing_card_id, i);
-        if (!ab) continue;
-        if (fx_blocks_baton(ab->effect, incoming_card_id)
-         || fx_blocks_baton(ab->cost, incoming_card_id)) return 1;
-    }
-    return 0;
-}
 
 /* ── Condition/AbilityEffect field getters (card.rs get_cache/get_group_names/
    get_position/get_distinct, position_any). C conditions are generic key/value
@@ -1034,23 +998,6 @@ int rb_card_get_card_names(int card_id, char *out, size_t out_sz) {
     }
     out[w] = 0;
     return count;
-}
-const char *rb_ability_triggerless_text(const Ability *a) {
-    if (!a) return "";
-    if (a->triggerless_text) return a->triggerless_text;
-    const char *text = a->full_text ? a->full_text : "";
-    while (*text) {
-        uint32_t cp;
-        size_t n = card_utf8_char(text, &cp);
-        if (!card_whitespace(cp)) break;
-        text += n;
-    }
-    if (!strncmp(text, "【", strlen("【"))) {
-        const char *rest = text + strlen("【");
-        const char *end = strstr(rest, "】");
-        if (end) return text + (end - rest) + strlen("】");
-    }
-    return text;
 }
 
 const char *rb_effect_target_name(const AbilityEffect *e) {
@@ -1523,40 +1470,6 @@ int rb_effect_value_or_count(const AbilityEffect *e, int default_value) {
         if (e->count >= 0) return e->count;
     }
     return default_value;
-}
-/* 「(対戦相手のカードの効果でも発動する。)」
- *
- * Rust: `AbilityEffect::fires_on_opponent_effects` (card.rs:1419) returns
- * `self.fires_on_opponent_effects.unwrap_or(false)` — the parser-stamped bool
- * the bytecode carries under the key "fires_on_opponent_effects"
- * (effect_decoder_gen.rs:70), read off THE effect. Nothing re-derives it from
- * text, and nothing asks about the other abilities of the card.
- *
- * This used to substring-match 「発動する」 and 「相手」 inside the `parenthetical`
- * extra instead. Measured over the real database both answers are identical —
- * 10 effects carry the flag, exactly those 10 match the heuristic, 0
- * disagreements either way — so the change is a no-op on the corpus; it is made
- * because the flag is the actual Rust predicate and the JP matching was a second,
- * independent source that could drift on any future wording.
- *
- * NOTE for the caller: this is still a CARD-level query, i.e. "does any ability
- * of this card fire on opponent effects", which Rust has no equivalent of. See
- * game_state_abilities.c:2061 — that fallback arms effects Rust would not, and
- * the residual is measurable (4 (card, effect) pairs on flagged cards).
- */
-int rb_card_fires_on_opponent_effects(int card_id) {
-    int n = rb_card_num_abilities((uint32_t)card_id);
-    for (int i = 0; i < n; i++) {
-        const Ability *ab = rb_card_ability_get((uint32_t)card_id, i);
-        if (!ab) continue;
-        for (int e = 0; e < 2; e++) {
-            const AbilityEffect *fx = e == 0 ? ab->effect : ab->cost;
-            if (!fx) continue;
-            if (rbe_fires_on_opponent_effects_has(fx)
-                && rbe_fires_on_opponent_effects_int(fx) == 1) return 1;
-        }
-    }
-    return 0;
 }
 /* ── HeartMap (card.rs:170-223) over a Card's heart slice.
     A Card stores base | blade | need | special back to back in

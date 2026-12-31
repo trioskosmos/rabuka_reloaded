@@ -296,6 +296,7 @@ typedef struct Ability {
     AbilityEffect *cost;    /* nullable */
     AbilityEffect *effect;  /* nullable */
     int16_t use_limit;      /* -1 = none, else 0..255 (Rust Option<u8>) */
+    uint16_t watch_mask;    /* parser-stamped WatchMask bits for 自動 abilities */
     uint8_t is_null;
     uint8_t has_keywords;
     uint8_t n_keywords;
@@ -887,7 +888,6 @@ const char *rb_trigger_zone_label(int is_stage);
  * tombstone and the full deleted body are at src/turn/triggers.c, which is
  * where the Rust citation (triggers.rs:139-149) is recorded. */
 int rb_ability_has_trigger(const Ability *a, RbTriggerKind kind);
-const char *rb_ability_triggerless_text(const Ability *a);
 /* Rule 11 (キーワードとキーワード能力): TURN1 11.2, TURN2 11.3, DEBUT 11.5,
    LIVE_START 11.6, LIVE_SUCCESS 11.7, CENTER 11.8, LEFT_SIDE 11.9, RIGHT_SIDE
    11.10, POSITION_CHANGE 11.11, FORMATION_CHANGE 11.12. */
@@ -1535,7 +1535,6 @@ typedef struct { char **v; int n; int cap; } RbStrVec;
 void rb_strvec_clear(RbStrVec *a);
 void rb_strvec_free(RbStrVec *a);
 void rb_strvec_push_dup(RbStrVec *a, const char *s);
-void rb_strvec_assign(RbStrVec *a, const char *const *src, int n);
 
 /* ── Flat pending-choice struct (used by RbAbilityQueue.pending) ───────
    Slice 2 ownership: single strings are nullable heap-owned (NULL ==
@@ -1673,12 +1672,9 @@ void            rb_choice_set_variant(RbChoice *ch, uint8_t variant);
 /* Choice lifecycle (src/ability/types.c). All functions are safe on a
    zeroed RbChoice. rb_choice_free/reset release owned strings and vectors and
    zero the struct. rb_choice_copy is a deep, alias-safe value copy. */
-void  rb_choice_init(RbChoice *ch);
-void  rb_choice_reset(RbChoice *ch);
 void  rb_choice_free(RbChoice *ch);
 void  rb_choice_copy(RbChoice *dst, const RbChoice *src);
 void  rb_choice_move(RbChoice *dst, RbChoice *src);
-RbChoice *rb_choice_alloc_copy(const RbChoice *src);
 /* Set a nullable heap-owned string slot. Duplicates val before freeing the
    old value (self-reference safe); NULL/empty stores NULL. */
 void rb_choice_set_str(char **slot, const char *val);
@@ -3411,12 +3407,9 @@ int rb_queue_current_entry(const GameState *g);
 /* Rust AbilityQueue cost-settlement contract (queue.rs:226-249, 562-633):
    one guarded write path for `cost_paid`, plus the flow-control predicate
    `current_cost_settled` and the sequential-cost guard. */
-int  rb_queue_has_unpaid_sequential_sub_cost(const GameState *g);
 int  rb_queue_entry_has_unpaid_sequential_sub_cost(const GameState *g, int idx);
 void rb_queue_mark_entry_cost_paid(GameState *g, int idx);
 void rb_queue_mark_cost_paid(GameState *g);
-int  rb_queue_cost_settled(const GameState *g);
-void rb_queue_mark_last_cost_waived(GameState *g);
 /* Rust TurnEngine::mandatory_multi_select_shortfall (turn/actions/mod.rs:51):
    1 when a mandatory multi-card select's pool cannot supply its count. */
 int  rb_mandatory_multi_select_shortfall(const GameState *g,
@@ -4015,7 +4008,6 @@ int  rb_log_drain_verdicts_since(int start_index, RbAbilityLogItem *out, int max
 #define rb_log_push_verdict_cost(t, e, a, p, o)       ((void)0)
 #define rb_log_push_verdict_effect(t, a, d)           ((void)0)
 #define rb_log_push_verdict_child(pi, ch)             ((void)0)
-#define rb_log_push_verdict_item(it)                  ((void)0)
 #else
 void rb_log_push_verdict(const char *text, const char *kind, int passed);
 void rb_log_push_verdict_condition(const char *text, const char *condition_type,
@@ -4025,7 +4017,6 @@ void rb_log_push_verdict_cost(const char *text, const char *expectation,
                               const char *actual, int passed, int optional);
 void rb_log_push_verdict_effect(const char *text, const char *action, const char *details);
 void rb_log_push_verdict_child(int parent_index, const RbAbilityLogItem *child);
-void rb_log_push_verdict_item(const RbAbilityLogItem *item);
 #endif
 
 /* Deep-free a drained item (release children heap array). */
@@ -4347,9 +4338,6 @@ static inline void rb_tight_cleanup_choice_free(void *var_addr) {
 #define RB_TIGHT_HEAP_CHOICE_VAR(name) \
     RbChoice *name __attribute__((cleanup(rb_tight_cleanup_choice_free))) = \
         (RbChoice *)rb_tight_alloc_zeroed(sizeof(RbChoice))
-#define RB_TIGHT_HEAP_CHOICE_COPY(name, src) \
-    RbChoice *name __attribute__((cleanup(rb_tight_cleanup_choice_free))) = \
-        rb_choice_alloc_copy((src))
 #endif
 
 /* Zeroed, auto-freed scratch array for both host and tight profiles. Used where
@@ -4460,7 +4448,6 @@ int  rb_stage_recycle_under_cards(GameState *g, int pl, int area,
 int  rb_resolve_rps_if_both_chosen(GameState *g);
 
 /* ── Zone bag helpers (engine/src/core/zones.rs: Energy/Live/Hand/Waitroom/...) ── */
-int  rb_has_cannot_baton_touch_protection(int incoming_card_id, int existing_card_id);
 int  rb_energy_add_card(RbPlayer *player, int card_id);
 /* Rule 5.9.1: paying energy turns that many active energy cards in the energy
    zone to wait. */
@@ -4488,7 +4475,6 @@ void rb_resolution_add(GameState *g, int card_id);
 /* Owner-recording form. `rb_resolution_add` keeps calling this with owner = the
  * active seat so existing behaviour is unchanged until an owner is threaded. */
 void rb_resolution_add_for_owner(GameState *g, int card_id, int owner);
-int  rb_resolution_clear(GameState *g, int *out, int max);
 void rb_record_card_movement(GameState *g, int card_id, int from_zone, int to_zone, int causer, int target);
 /* Rust GameState::last_energy_placed_by_effect() (core/game_state/mod.rs:1369):
    derived from the movement batch, never latched. Defined in modifiers.c;

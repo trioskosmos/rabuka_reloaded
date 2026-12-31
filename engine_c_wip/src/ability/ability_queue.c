@@ -305,10 +305,6 @@ int rb_queue_entry_has_unpaid_sequential_sub_cost(const GameState *g, int idx) {
     return ab->cost->n_child > e->cost_paid_index;
 }
 
-int rb_queue_has_unpaid_sequential_sub_cost(const GameState *g) {
-    return rb_queue_entry_has_unpaid_sequential_sub_cost(g, rb_queue_current_entry(g));
-}
-
 /* Port of AbilityQueueEntry::mark_cost_paid (queue.rs:226-249), the single
    write path for cost_paid. "Settled" covers both a PAID cost and a DECLINED
    optional one; declining does NOT count as payment for 「コストを支払うため」
@@ -329,23 +325,6 @@ void rb_queue_mark_entry_cost_paid(GameState *g, int idx) {
 
 void rb_queue_mark_cost_paid(GameState *g) {
     rb_queue_mark_entry_cost_paid(g, rb_queue_current_entry(g));
-}
-
-/* Port of AbilityQueue::current_cost_settled (queue.rs:579-582): paid,
-   declined, or waived — the flow-control predicate for the cost phase. */
-int rb_queue_cost_settled(const GameState *g) {
-    int cur = rb_queue_current_entry(g);
-    if (cur < 0) return 0;
-    const RbQueueEntry *e = &g->queue.entries[cur];
-    return e->cost_paid || e->cost_waived;
-}
-
-/* Port of AbilityQueue::mark_last_cost_waived (queue.rs:591-603): an
-   activate_ability effect enqueues a gained ability via trigger_auto_ability,
-   so the waived flag lands on the TAIL, not on current_entry. */
-void rb_queue_mark_last_cost_waived(GameState *g) {
-    if (!g || g->queue.n_entries <= 0) return;
-    g->queue.entries[g->queue.n_entries - 1].cost_waived = 1;
 }
 
 int rb_queue_len(const GameState *g) {

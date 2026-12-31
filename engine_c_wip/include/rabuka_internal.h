@@ -257,7 +257,6 @@ int  rb_entry_has_trigger_moved_snapshot(const GameState *g);
 int rb_entry_snapshot_last_area_move_card_id(const GameState *g);
 
 /* ── Constant ability lookup ── */
-const AbilityEffect *rb_resolve_constant_ability(const GameState *g, int card_id, int ability_idx);
 
 /* ── Cost reduction ── */
 int rb_effective_activation_cost_for(const GameState *g, int actor, const AbilityEffect *cost, int groups_on_stage);
@@ -849,7 +848,6 @@ void rb_set_orientation(GameState *g, int card_id, const char *to);
    activating_card's owner, else current queue entry's player_id
    (state_changes.rs:160-181). Written into each recently_state_changed entry. */
 int  rb_state_change_cause_player(const GameState *g);
-void rb_gsc_push_revealed_card(GameState *g, int card_id);
 const char *rb_gsc_player_prefix_id(const GameState *g);
 
 /* ---- snapshots / zones / choices (game_state_core.c:529-711) ---- */
@@ -956,9 +954,7 @@ int rb_validate_mandatory_cost(const GameState *g, int actor,
    do not re-add local externs. All signatures were verified identical across
    every former site. */
 int rb_ability_gain_from_source_core(GameState *g, int actor, AbilityEffect *e, int host_cid);
-int rb_activation_condition_ok(GameState *g, int actor, const AbilityEffect *e, int host_cid);
 void rb_batch_end_cleanup(GameState *g);
-int rb_card_fires_on_opponent_effects(int card_id);
 int rb_check_mandatory_activation_cost(const GameState *g, int actor, const AbilityEffect *cost);
 void rb_clear_play_scoped_baton_touch(GameState *g);
 void rb_compound_note_last_move_moved(GameState *g, int moved_any);
@@ -1016,7 +1012,6 @@ int rb_queue_resume_pending_actions_for(GameState *g, int entry_idx);
 void rb_queue_set_choice_route_raw_for(GameState *g, int entry_idx, const char *raw);
 void rb_resolver_clone_adjusted_cost(GameState *g, const Ability *ability,
                                      AbilityEffect *out, int *inserted_index);
-void rb_resolver_release_cost_clone(AbilityEffect *out, int inserted_index);
 const AbilityEffect *rb_route_conditional_branch(const AbilityEffect *effect, int chose_yes, int is_negation);
 void rb_rules_constant_wait_immune_clear(GameState *g);
 int rb_rules_consume_choice_repeat(GameState *g);

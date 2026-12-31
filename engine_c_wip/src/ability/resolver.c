@@ -127,13 +127,6 @@ void rb_strvec_push_dup(RbStrVec *a, const char *s) {
     a->v[a->n++] = copy;
 }
 
-void rb_strvec_assign(RbStrVec *a, const char *const *src, int n) {
-    if (!a) return;
-    rb_strvec_clear(a);
-    if (!src || n <= 0) return;
-    for (int i = 0; i < n; i++) rb_strvec_push_dup(a, src[i]);
-}
-
 /* Non-owning AbilityEffect* view vectors (resolver.awaiting). P2 step 7: the
    GameState.effect_arena owns every element, so clear/free only drop the
    pointer list (freeing an element here would double-free against the arena). */
@@ -1296,11 +1289,6 @@ void rb_resolver_clone_adjusted_cost(GameState *g, const Ability *ability,
     apply_modify_cost_to_ability_cost_into(g, ability->cost, ability, inserted_index, out);
 }
 
-void rb_resolver_release_cost_clone(AbilityEffect *out, int inserted_index) {
-    if (!out) return;
-    cost_clone_release(out, inserted_index);
-}
-
 /* ── can_activate_effect (faithful, resolver.rs:278) ──
    Rule 9.6.2: ability play/resolution procedure; the activation condition and
    the effect condition decide whether 9.6.2.4 executes the effect.
@@ -1841,21 +1829,6 @@ static int resolve_ability_body(GameState *g, int actor, const Ability *ab, int 
    drains a buffer :1405 just emptied — and calling only the first would leave
    rb_abdebug_flush_to_structured_log dead, which is the very defect class this
    work is closing. */
-
-/* The activation-condition gate with Rust's position OVERLAY, for callers
-   outside this file (the inline 登場 loop). resolver.rs:695-734 evaluates
-   effect.activation_condition_parsed after merging the effect's own
-   position/activation_position into it when the condition names no position of
-   its own; a bare evaluation regressed two suites when it was tried inline. */
-int rb_activation_condition_ok(GameState *g, int actor, const AbilityEffect *e, int host_cid) {
-    if (!g || !e || !e->activation_condition) return 1;
-    Condition scratch;
-    int injected = 0;
-    const Condition *cond = position_overlay(e, e->activation_condition, &scratch, &injected);
-    int ok = rb_eval_condition_for_host(g, actor, host_cid, cond);
-    if (injected) overlay_release(&scratch);
-    return ok;
-}
 
 int rb_resolve_ability(GameState *g, int actor, const Ability *ab, int ability_idx, int host_cid, int *resolved) {
     /* One activation = one use, scoped to this stack frame so a nested

@@ -503,15 +503,6 @@ void rb_resolution_add(GameState *g, int card_id){
     rb_resolution_add_for_owner(g, card_id, RB_RESOLUTION_OWNER_UNKNOWN);
 }
 
-int rb_resolution_clear(GameState *g, int *out, int max){
-    if(!g || !out) return 0;
-    int n = 0;
-    for(int i=0;i<g->resolution.n && n<max;i++) out[n++] = g->resolution.cards[i];
-    g->resolution.n = 0;
-    g->n_resolution_owners = 0;   /* zones.rs:1095 `self.owners.clear()` */
-    return n;
-}
-
 /* Mirror EnergyDeck::draw — draw the top energy card. */
 int rb_energy_deck_draw(GameState *g, int pl){
     if(!g || pl<0 || pl>1) return -1;

@@ -260,21 +260,6 @@ void rb_log_push_verdict_child(int parent_index, const RbAbilityLogItem *child) 
     rb_free(copy);
 }
 
-void rb_log_push_verdict_item(const RbAbilityLogItem *item) {
-    if (!rb_log_recording()) return;
-    if (!item) return;
-    int idx = log_alloc_slot();
-    if (idx < 0) {
-        log_report_overflow(item->kind == RB_LOG_KIND_CONDITION ? item->as.condition.text : NULL);
-        return;
-    }
-    log_reset_slot(idx);
-    RbAbilityLogItem *copy = log_deep_copy(item);
-    if (!copy) return;
-    g_log_buf[idx] = *copy;
-    rb_free(copy);
-}
-
 int rb_log_buffer_len(void) {
     if (!rb_log_recording()) return 0;
     return g_log_n;

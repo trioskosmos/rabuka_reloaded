@@ -14,10 +14,6 @@ void rb_choice_set_str(char **slot, const char *val) {
     *slot = dup;
 }
 
-void rb_choice_init(RbChoice *ch) {
-    if (ch) memset(ch, 0, sizeof(*ch));
-}
-
 void rb_choice_free(RbChoice *ch) {
     if (!ch) return;
     rb_free(ch->zone);
@@ -43,10 +39,6 @@ void rb_choice_free(RbChoice *ch) {
     rb_i16vec_free(&ch->cost_values);
     rb_i16vec_free(&ch->under_hosts);
     memset(ch, 0, sizeof(*ch));
-}
-
-void rb_choice_reset(RbChoice *ch) {
-    rb_choice_free(ch);
 }
 
 void rb_choice_copy(RbChoice *dst, const RbChoice *src) {
@@ -107,14 +99,6 @@ void rb_choice_move(RbChoice *dst, RbChoice *src) {
     rb_choice_free(dst);
     *dst = *src;
     memset(src, 0, sizeof(*src));
-}
-
-RbChoice *rb_choice_alloc_copy(const RbChoice *src) {
-    RbChoice *p = (RbChoice *)malloc(sizeof(*p));
-    if (!p) return NULL;
-    memset(p, 0, sizeof(*p));
-    if (src) rb_choice_copy(p, src);
-    return p;
 }
 
 /* Choice::set_description — replace the description field. */
