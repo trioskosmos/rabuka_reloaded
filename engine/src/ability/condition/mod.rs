@@ -605,59 +605,30 @@ impl<'a> ConditionContext<'a> {
         verdict
     }
 
-    pub fn evaluate_condition(&self, condition: &Condition) -> bool {
-        // A known-bad node aborts before any flag check or gate: it must never
-        // produce a "maybe meaningful" verdict from incidental common fields.
-        if matches!(condition, Condition::Unsupported { .. }) {
-            log::warn!("[CONDITION] Unsupported condition kind — failing closed");
-            return false;
+    /// Flag-encoded condition semantics, scoped to the variant that defines
+    /// them. The parser encodes these as a boolean flag on `ConditionCommon`
+    /// of one specific condition family; matching on the variant here keeps a
+    /// stray flag on an unrelated node from hijacking evaluation.
+    fn evaluate_variant_flag_condition(&self, condition: &Condition) -> Option<bool> {
+        match condition {
+            Condition::Location { .. } => {
+                if condition.get_no_heart_color_from_choice().unwrap_or(false) {
+                    return Some(self.evaluate_no_heart_color_from_choice(condition));
+                }
+                if condition.get_all_moved_heart_colors_included().unwrap_or(false) {
+                    return Some(self.evaluate_all_moved_heart_colors_included(condition));
+                }
+            }
+            Condition::Comparison { .. } => {
+                if condition.get_changed_hearts_from_recolour().unwrap_or(false) {
+                    return Some(self.evaluate_changed_hearts_from_recolour(condition));
+                }
+            }
+            _ => {}
         }
-        if condition.get_no_heart_color_from_choice().unwrap_or(false) {
-            return self.evaluate_no_heart_color_from_choice(condition);
-        }
-        if condition.get_changed_hearts_from_recolour().unwrap_or(false) {
-            let changed = u32::from(self.game_state.mods.last_recolour_changed_count);
-            let need = u32::from(condition.get_count().unwrap_or(1));
-            let verdict = match condition.get_operator().map(|o| &*o) {
-                Some(">") => changed > need,
-                Some("=") => changed == need,
-                Some("<") => changed < need,
-                Some("<=") => changed <= need,
-                _ => changed >= need,
-            };
-            log::debug!(
-                "[RECOLOUR_COUNT] changed={} need={} op={:?} -> {}",
-                changed,
-                need,
-                condition.get_operator().map(|o| &*o),
-                verdict
-            );
-            return verdict;
-        }
-        if condition.get_all_moved_heart_colors_included().unwrap_or(false) {
-            let moved: Vec<i16> = if self.moved_cards.is_empty() {
-                self.game_state
-                    .recently_moved_cards()
-                    .unwrap_or_default()
-                    .to_vec()
-            } else {
-                self.moved_cards.to_vec()
-            };
-            let target = condition.get_target().unwrap_or("self");
-            let (all, included) = crate::ability::util::moved_member_included_colours(
-                self.game_state,
-                &moved,
-                target,
-            );
-            log::debug!(
-                "[HEART_INCLUSION] moved={:?} all={} included={}",
-                moved,
-                all,
-                included
-            );
-            return all;
-        }
-        // Skip early return for TemporalCondition so the phase gate is checked too.
+        // 「合計N色のハートを持つ」: a total-heart tally over a non-stage zone.
+        // The parser emits this on comparison/location/score_threshold
+        // conditions; Temporal evaluates its own heart colours.
         if !matches!(condition, Condition::Temporal { .. })
             && condition.get_aggregate() == Some("total")
             && condition.get_heart_colors().is_some_and(|c| !c.is_empty())
@@ -669,8 +640,67 @@ impl<'a> ConditionContext<'a> {
                 .try_resolve_condition_player(target)
                 .and_then(|p| self.check_aggregate_total(condition, p, location))
             {
-                return result;
+                return Some(result);
             }
+        }
+        None
+    }
+
+    /// 「これによりNつ以上のハートが〜になった場合」: count the hearts changed
+    /// by the most recent recolour against the threshold.
+    fn evaluate_changed_hearts_from_recolour(&self, condition: &Condition) -> bool {
+        let changed = u32::from(self.game_state.mods.last_recolour_changed_count);
+        let need = u32::from(condition.get_count().unwrap_or(1));
+        let verdict = match condition.get_operator().map(|o| &*o) {
+            Some(">") => changed > need,
+            Some("=") => changed == need,
+            Some("<") => changed < need,
+            Some("<=") => changed <= need,
+            _ => changed >= need,
+        };
+        log::debug!(
+            "[RECOLOUR_COUNT] changed={} need={} op={:?} -> {}",
+            changed,
+            need,
+            condition.get_operator().map(|o| &*o),
+            verdict
+        );
+        verdict
+    }
+
+    /// 「そのメンバーカードが持つハートの色が、…すべてのメンバーが持つハートの色の
+    /// 中にすべて含まれる場合」: every colour of the moved batch is present on
+    /// the target stage's members.
+    fn evaluate_all_moved_heart_colors_included(&self, condition: &Condition) -> bool {
+        let moved: Vec<i16> = if self.moved_cards.is_empty() {
+            self.game_state
+                .recently_moved_cards()
+                .unwrap_or_default()
+                .to_vec()
+        } else {
+            self.moved_cards.to_vec()
+        };
+        let target = condition.get_target().unwrap_or("self");
+        let (all, included) =
+            crate::ability::util::moved_member_included_colours(self.game_state, &moved, target);
+        log::debug!(
+            "[HEART_INCLUSION] moved={:?} all={} included={}",
+            moved,
+            all,
+            included
+        );
+        all
+    }
+
+    pub fn evaluate_condition(&self, condition: &Condition) -> bool {
+        // A known-bad node aborts before any flag check or gate: it must never
+        // produce a "maybe meaningful" verdict from incidental common fields.
+        if matches!(condition, Condition::Unsupported { .. }) {
+            log::warn!("[CONDITION] Unsupported condition kind — failing closed");
+            return false;
+        }
+        if let Some(verdict) = self.evaluate_variant_flag_condition(condition) {
+            return verdict;
         }
 
         let mut dbg = AbDebug::new();

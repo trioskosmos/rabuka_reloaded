@@ -1562,27 +1562,11 @@ impl GameState {
     /// Prefer this on any path that only compares or formats the id; the
     /// owned form allocates on every call and this is called constantly.
     pub fn player_prefix_id(&self) -> &PlayerId {
-        if let Some(card_id) = self.activating_card {
-            if self.player1.stage.stage.contains(&card_id)
-                || self
-                    .player1
-                    .stage
-                    .under_cards
-                    .iter()
-                    .any(|uc| uc.contains(&card_id))
-            {
-                return &self.player1.id;
-            }
-            if self.player2.stage.stage.contains(&card_id)
-                || self
-                    .player2
-                    .stage
-                    .under_cards
-                    .iter()
-                    .any(|uc| uc.contains(&card_id))
-            {
-                return &self.player2.id;
-            }
+        if let Some(seat) = self
+            .activating_card
+            .and_then(|card_id| self.card_owner_seat(card_id))
+        {
+            return &self.seat_player(seat).id;
         }
         &self.active_player().id
     }

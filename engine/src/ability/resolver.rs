@@ -33,20 +33,19 @@ use crate::types::LogEntry;
 use crate::zones::MemberArea;
 use crate::Arc;
 
-/// Collapse a set of offered option labels + skip flag into a single signature
-/// string, used to detect "the same offer re-presented" and dedup `choice_offered`
-/// structured entries.
-fn choice_offer_sig(offered: &[String], skip_allowed: bool) -> String {
-    #[cfg(feature = "no_std")]
-    use core::fmt::Write;
-    #[cfg(not(feature = "no_std"))]
-    use std::fmt::Write;
-    let mut sig = String::new();
-    let _ = write!(sig, "skip={};", skip_allowed);
-    for (i, o) in offered.iter().enumerate() {
-        let _ = write!(sig, "[{}]{}", i, o);
+/// Identity of one presented offer: the skip flag plus the labels the player
+/// sees. Compared structurally to detect "the same offer re-presented" and
+/// dedup `choice_offered` structured entries.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OfferSignature {
+    skip_allowed: bool,
+    labels: Vec<String>,
+}
+
+impl OfferSignature {
+    fn new(labels: Vec<String>, skip_allowed: bool) -> Self {
+        Self { skip_allowed, labels }
     }
-    sig
 }
 
 /// The ability execution engine. ONE resolver instance drives a whole game;
@@ -319,7 +318,7 @@ pub struct Carried {
     /// Signature of the last `choice_offered` structured entry emitted, so the
     /// same pending choice re-stored (re-prompt, auto-ability interleave) is not
     /// re-logged as a fresh offer. `None` = never offered yet.
-    pub last_offered_sig: Option<String>,
+    pub last_offered_sig: Option<OfferSignature>,
     pub last_debug_choice_sig: Option<String>,
     /// Tracks whether the most recent "those_cards" move actually moved any
     /// card. Used by the "…したとき" (when you do so) pattern: a
@@ -839,8 +838,8 @@ impl AbilityResolver {
                 || log::log_enabled!(log::Level::Debug)
             {
                 let offered = gs.choice_offered_labels(choice);
-                let sig = choice_offer_sig(&offered, choice.allow_skip());
-                let is_new_offer = self.carried.last_offered_sig.as_deref() != Some(sig.as_str());
+                let sig = OfferSignature::new(offered, choice.allow_skip());
+                let is_new_offer = self.carried.last_offered_sig.as_ref() != Some(&sig);
                 if is_new_offer {
                     gs.push_choice_offered(choice);
                     self.carried.last_offered_sig = Some(sig);
@@ -1711,21 +1710,7 @@ impl AbilityResolver {
     }
 
     pub(crate) fn player_prefix(&self, gs: &GameState) -> &'static str {
-        if let Some(card_id) = gs.activating_card {
-            if gs.player1.stage.stage.contains(&card_id)
-                || gs.player1.live_card_zone.cards.contains(&card_id)
-                || gs.player1.hand.cards.contains(&card_id)
-            {
-                return "P1";
-            }
-            if gs.player2.stage.stage.contains(&card_id)
-                || gs.player2.live_card_zone.cards.contains(&card_id)
-                || gs.player2.hand.cards.contains(&card_id)
-            {
-                return "P2";
-            }
-        }
-        if gs.active_player_index() == 0 {
+        if gs.player_prefix_id() == &gs.player1.id {
             "P1"
         } else {
             "P2"

@@ -697,13 +697,9 @@ impl GameState {
         // when the card was on neither stage. Callers iterate stage
         // entries so it was unreachable, but `None` (owner fallback in
         // the context) is the honest answer.
-        let self_player = if self.player1.stage.stage.contains(&card_id) {
-            Some(&self.player1)
-        } else if self.player2.stage.stage.contains(&card_id) {
-            Some(&self.player2)
-        } else {
-            None
-        };
+        let self_player = self
+            .card_owner_seat(card_id)
+            .map(|seat| self.seat_player(seat));
         let mut ctx = crate::ability::condition::ConditionContext::new_with_self(self, self_player);
         // Constant abilities register regardless of the current phase — the phase gate only
         // matters at trigger evaluation time, not during constant registration.
@@ -1045,7 +1041,7 @@ fn commit_constant_results(
         card_id: i16,
         target: Option<&str>,
     ) -> &crate::player::Player {
-        let host_on_p1 = self.player1.stage.stage.contains(&card_id);
+        let host_on_p1 = self.card_owner_seat(card_id) == Some(0);
         match target {
             Some("opponent") => {
                 if host_on_p1 {
@@ -1142,7 +1138,7 @@ fn commit_constant_results(
                     .get_card(card_id)
                     .map(|c| c.name.to_string())
                     .unwrap_or_default();
-                let status_owner = if self.player1.stage.stage.contains(&card_id) {
+                let status_owner = if self.card_owner_seat(card_id) == Some(0) {
                     self.player1.id.clone()
                 } else {
                     self.player2.id.clone()
@@ -1300,7 +1296,7 @@ fn commit_constant_results(
         // card_id could never match a live card and
         // silently no-op'd.
         if effect.target_any() == Some("live_total") {
-            let belongs_to_p1 = self.player1.stage.stage.contains(&card_id);
+            let belongs_to_p1 = self.card_owner_seat(card_id) == Some(0);
             if belongs_to_p1 {
                 acc.p1_constant_score_bonus += sv;
             } else {
@@ -1313,7 +1309,7 @@ fn commit_constant_results(
             // by count_for_player_target's success-zone
             // score branch (card_count.rs), NOT added to
             // the live total itself.
-            let belongs_to_p1 = self.player1.stage.stage.contains(&card_id);
+            let belongs_to_p1 = self.card_owner_seat(card_id) == Some(0);
             if belongs_to_p1 {
                 acc.p1_success_zone_score_ref_bonus += sv;
             } else {
@@ -1434,7 +1430,7 @@ fn commit_constant_results(
             ));
         } else if let Some(gain_text) = effect.ability_gain_any() {
             // Determine which player this card belongs to
-            let belongs_to_p1 = self.player1.stage.stage.contains(&card_id);
+            let belongs_to_p1 = self.card_owner_seat(card_id) == Some(0);
             let bonus_target = if belongs_to_p1 {
                 &mut acc.p1_constant_score_bonus
             } else {
@@ -1612,13 +1608,9 @@ fn commit_constant_results(
             // the accumulation half runs. Same construction as that
             // helper — `skip_phase_gate` for the same reason.
             // Both stages checked (D41, same fix as the gate helper above).
-            let self_player = if self.player1.stage.stage.contains(&card_id) {
-                Some(&self.player1)
-            } else if self.player2.stage.stage.contains(&card_id) {
-                Some(&self.player2)
-            } else {
-                None
-            };
+            let self_player = self
+                .card_owner_seat(card_id)
+                .map(|seat| self.seat_player(seat));
             let mut ctx =
                 crate::ability::condition::ConditionContext::new_with_self(self, self_player);
             ctx.skip_phase_gate = true;
@@ -1826,7 +1818,7 @@ fn commit_constant_results(
                     // ability card's side. Optionally restricted to
                     // members that have a member card underneath
                     // (requires_under_card, e.g. 渡辺曜 ab#1).
-                    let player = if self.player1.stage.stage.contains(&card_id) {
+                    let player = if self.card_owner_seat(card_id) == Some(0) {
                         &self.player1
                     } else {
                         &self.player2
@@ -1920,7 +1912,7 @@ fn commit_constant_results(
                         // every member. The parse is ONE node with target both +
                         // group, and `both` collapses to self, so the split is made
                         // here (same collapse note as `get_count_for_condition`).
-                        let owner_is_p1 = self.player1.stage.stage.contains(&card_id);
+                        let owner_is_p1 = self.card_owner_seat(card_id) == Some(0);
                         let (own, opp) = if owner_is_p1 {
                             (&self.player1, &self.player2)
                         } else {
@@ -2092,7 +2084,7 @@ fn commit_constant_results(
             // `is_wait_immune` also reads.
             if rt == "cannot_wait_by_effect" {
                 let owner_is_p1 =
-                    self.player1.stage.stage.contains(&card_id);
+                    self.card_owner_seat(card_id) == Some(0);
                 let owner_id = if owner_is_p1 {
                     self.player1.id.to_string()
                 } else {

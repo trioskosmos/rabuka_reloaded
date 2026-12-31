@@ -795,11 +795,45 @@ impl GameState {
         }
     }
 
-    /// Which player owns `card_id`, checked across every card-holding zone.
-    /// Single source of truth for owner lookups — used by
-    /// [`Self::resolve_target_player`] and by the condition layer's
-    /// `resolve_condition_player` so their zone lists cannot diverge.
-    pub fn owner_of_card(&self, card_id: i16) -> Option<&Player> {
+    /// The single seat-ownership lookup for a card id.
+    ///
+    /// Physical zones come from [`Self::locate_card`] (stage, under-cards,
+    /// hand, waitroom, live/success/energy zones, decks, exclusion). A card
+    /// that is currently in flight is resolved from its owner record instead:
+    /// the shared resolution zone's parallel `owners` vec, then the revealed
+    /// pool's per-entry metadata. `None` means the card is in no zone and has
+    /// no recorded owner — callers must not read that as "the other player".
+    pub fn card_owner_seat(&self, card_id: i16) -> Option<u8> {
+        // Play zones first, in the historical precedence of `owner_of_card`
+        // (stage, hand, live, energy, success, waitroom): a card sitting in a
+        // seat's play area belongs to that seat even if a synthetic fixture
+        // aliases the same id into another zone.
+        if let Some(seat) = self.play_zone_owner_seat(card_id) {
+            return Some(seat);
+        }
+        // Extended homes: decks, exclusion, under-cards.
+        if let Some((seat, _)) = self.locate_card(card_id) {
+            return Some(seat);
+        }
+        if let Some(pos) = self.resolution_zone.cards.iter().position(|&c| c == card_id) {
+            if let Some(&owner) = self.resolution_zone.owners.get(pos) {
+                return Some(owner);
+            }
+        }
+        if let Some(pos) = self.revealed_cards.iter().position(|&c| c == card_id) {
+            if let Some(owner) = self.revealed_card_meta.get(pos).and_then(|m| m.owner) {
+                return Some(owner);
+            }
+        }
+        None
+    }
+
+    /// Seat owning `card_id` from the six play zones only (stage, hand, live,
+    /// energy, success, waitroom). Decks/exclusion/under-cards are excluded on
+    /// purpose: the movement recorder calls this before the destination push,
+    /// and an aliased copy in the other player's main deck must not shadow the
+    /// `cause_player_id` fallback.
+    fn play_zone_owner_seat(&self, card_id: i16) -> Option<u8> {
         let holds = |p: &Player| {
             p.stage.stage.contains(&card_id)
                 || p.hand.cards.contains(&card_id)
@@ -809,12 +843,21 @@ impl GameState {
                 || p.waitroom.cards.contains(&card_id)
         };
         if holds(&self.player1) {
-            Some(&self.player1)
+            Some(0)
         } else if holds(&self.player2) {
-            Some(&self.player2)
+            Some(1)
         } else {
             None
         }
+    }
+
+    /// Which player owns `card_id`, checked across the play zones.
+    /// Single source of truth for play-zone owner lookups — used by
+    /// [`Self::resolve_target_player`] and by the condition layer's
+    /// `resolve_condition_player` so their zone lists cannot diverge.
+    pub fn owner_of_card(&self, card_id: i16) -> Option<&Player> {
+        self.play_zone_owner_seat(card_id)
+            .map(|seat| self.seat_player(seat))
     }
 
     /// Fail-closed target resolution: `None` (error-logged) when the seat
