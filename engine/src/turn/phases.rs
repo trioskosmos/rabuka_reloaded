@@ -2304,7 +2304,11 @@ impl super::TurnEngine {
                                         .to_string(),
                                 );
                             }
-                            game_state.mods.set_cost_modifier(card_id, set_value);
+                            game_state.mods.apply_stat_modifier(
+                                crate::core::game_modifiers::StatChannel::Cost,
+                                card_id,
+                                crate::core::game_modifiers::Modifier::Set(set_value),
+                            );
                             game_state.record_ability_application(
                                 card_id,
                                 "Play-time alternative cost".to_string(),
@@ -2530,7 +2534,11 @@ impl super::TurnEngine {
             .and_then(|c| c.cost)
             .unwrap_or(0);
         let new_cost = i16::try_from(i32::from(base) - i32::from(amount)).unwrap_or(0);
-        game_state.mods.set_cost_modifier(card_id, new_cost);
+        game_state.mods.apply_stat_modifier(
+            crate::core::game_modifiers::StatChannel::Cost,
+            card_id,
+            crate::core::game_modifiers::Modifier::Set(new_cost),
+        );
         game_state.record_ability_application(
             card_id,
             "Play-time cost reduction".to_string(),

@@ -407,7 +407,11 @@ impl AbilityResolver {
                 color: None,
             });
             if operation == crate::card::Operation::Set {
-                gs.mods.set_score_modifier(*card_id, *delta);
+                gs.mods.apply_stat_modifier(
+                    crate::core::game_modifiers::StatChannel::Score,
+                    *card_id,
+                    crate::core::game_modifiers::Modifier::Set(*delta),
+                );
                 gs.record_ability_application(
                     gs.activating_card.unwrap_or(-1),
                     effect.text.to_string(),
@@ -417,7 +421,11 @@ impl AbilityResolver {
                     *delta,
                 );
             } else {
-                gs.mods.add_score_modifier(*card_id, *delta);
+                gs.mods.apply_stat_modifier(
+                    crate::core::game_modifiers::StatChannel::Score,
+                    *card_id,
+                    crate::core::game_modifiers::Modifier::Add(*delta),
+                );
                 gs.record_ability_application(
                     gs.activating_card.unwrap_or(-1),
                     effect.text.to_string(),

@@ -423,8 +423,11 @@ impl GameState {
                                     target_id
                                 );
                             }
-                                self.mods
-                                    .add_blade_modifier(target_id, amount);
+                                self.mods.apply_stat_modifier(
+                                    crate::core::game_modifiers::StatChannel::Blade,
+                                    target_id,
+                                    crate::core::game_modifiers::Modifier::Add(amount),
+                                );
                             *self
                                 .mods
                                 .success_zone_blade_bonuses
@@ -537,7 +540,11 @@ impl GameState {
                 for &target_id in &targets {
                     match op {
                         crate::card::Operation::Set => {
-                            self.mods.set_score_modifier(target_id, value);
+                            self.mods.apply_stat_modifier(
+                                crate::core::game_modifiers::StatChannel::Score,
+                                target_id,
+                                crate::core::game_modifiers::Modifier::Set(value),
+                            );
                             self.mods
                                 .success_zone_score_bonuses
                                 .insert(target_id, value);
@@ -556,7 +563,11 @@ impl GameState {
                             }
                         }
                         crate::card::Operation::Add => {
-                            self.mods.add_score_modifier(target_id, value);
+                            self.mods.apply_stat_modifier(
+                                crate::core::game_modifiers::StatChannel::Score,
+                                target_id,
+                                crate::core::game_modifiers::Modifier::Add(value),
+                            );
                             *self
                                 .mods
                                 .success_zone_score_bonuses

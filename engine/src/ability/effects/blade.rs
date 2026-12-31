@@ -248,7 +248,11 @@ impl AbilityResolver {
             }
         }
         for &card_id in &stage_cards {
-            gs.mods.set_blade_modifier(card_id, i16::from(value));
+            gs.mods.apply_stat_modifier(
+                crate::core::game_modifiers::StatChannel::Blade,
+                card_id,
+                crate::core::game_modifiers::Modifier::Set(i16::from(value)),
+            );
             gs.record_ability_application(
                 gs.activating_card.unwrap_or(-1),
                 effect.text.to_string(),

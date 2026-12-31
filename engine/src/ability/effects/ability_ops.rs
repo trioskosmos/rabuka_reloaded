@@ -863,7 +863,11 @@ pub(crate) fn execute_gain_ability(
             // (target="live_total" gains route through the constant scanner
             // into p*_constant_total_score_bonus instead.)
             if immediate_val != 0 {
-                gs.mods.add_score_modifier(card_id, i16::from(immediate_val));
+                gs.mods.apply_stat_modifier(
+                    crate::core::game_modifiers::StatChannel::Score,
+                    card_id,
+                    crate::core::game_modifiers::Modifier::Add(i16::from(immediate_val)),
+                );
                 log::debug!(
                     "[GAINED_ABILITY] immediate +{} score to card {}",
                     immediate_val,

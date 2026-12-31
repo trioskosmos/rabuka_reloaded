@@ -498,7 +498,11 @@ impl TurnEngine {
             // correction. Saturating keeps the direction of any overflow.
             let delta = post_total.saturating_sub(pre);
             if delta != 0 {
-                game_state.mods.add_score_modifier(cid, delta.saturating_neg());
+                game_state.mods.apply_stat_modifier(
+                    crate::core::game_modifiers::StatChannel::Score,
+                    cid,
+                    crate::core::game_modifiers::Modifier::Add(delta.saturating_neg()),
+                );
             }
         }
         for (&cid, &pre_total) in pre_score_flat {
@@ -509,7 +513,11 @@ impl TurnEngine {
                 // rather than as an additive delta. That is pre-existing
                 // behaviour and is preserved exactly here; it is correct only
                 // because the entry's `additive` is zero at this point.
-                game_state.mods.set_score_modifier(cid, pre_total);
+                game_state.mods.apply_stat_modifier(
+                    crate::core::game_modifiers::StatChannel::Score,
+                    cid,
+                    crate::core::game_modifiers::Modifier::Set(pre_total),
+                );
             }
         }
         log::debug!(

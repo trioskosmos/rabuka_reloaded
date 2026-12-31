@@ -658,7 +658,13 @@ fn translate(cache: &mut RoomCache, req: &BridgeRequest) -> Result<Translated, S
                 .and_then(Value::as_i64)
                 .unwrap_or(0);
             if blade_bonus != 0 {
-                gs.mods.add_blade_modifier(id, blade_bonus.clamp(-32000, 32000) as i16);
+                gs.mods.apply_stat_modifier(
+                    crate::core::game_modifiers::StatChannel::Blade,
+                    id,
+                    crate::core::game_modifiers::Modifier::Add(
+                        blade_bonus.clamp(-32000, 32000) as i16,
+                    ),
+                );
             }
             // Timed score bonus on the stage member itself
             // (grantMemberLiveScoreBonus in PHP).
@@ -667,7 +673,13 @@ fn translate(cache: &mut RoomCache, req: &BridgeRequest) -> Result<Translated, S
                 .and_then(Value::as_i64)
                 .unwrap_or(0);
             if score_bonus != 0 {
-                gs.mods.add_score_modifier(id, score_bonus.clamp(-32000, 32000) as i16);
+                gs.mods.apply_stat_modifier(
+                    crate::core::game_modifiers::StatChannel::Score,
+                    id,
+                    crate::core::game_modifiers::Modifier::Add(
+                        score_bonus.clamp(-32000, 32000) as i16,
+                    ),
+                );
             }
             // Granted bonus hearts on the member dict (color names or
             // {color,count} entries; pink=01 red=02 yellow=03 green=04
@@ -716,7 +728,13 @@ fn translate(cache: &mut RoomCache, req: &BridgeRequest) -> Result<Translated, S
                 .and_then(Value::as_i64)
                 .unwrap_or(0);
             if bonus != 0 {
-                gs.mods.add_score_modifier(id, bonus.clamp(-32000, 32000) as i16);
+                gs.mods.apply_stat_modifier(
+                    crate::core::game_modifiers::StatChannel::Score,
+                    id,
+                    crate::core::game_modifiers::Modifier::Add(
+                        bonus.clamp(-32000, 32000) as i16,
+                    ),
+                );
             }
         }
     }

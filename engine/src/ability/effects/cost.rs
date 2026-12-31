@@ -81,7 +81,11 @@ impl AbilityResolver {
             gs.push_rule_log_fmt(format_args!("{} {}: [[log_set_cost]]", pp, act_name));
         }
         for card_id in card_ids {
-            gs.mods.set_cost_modifier(card_id, i16::from(value));
+            gs.mods.apply_stat_modifier(
+                crate::core::game_modifiers::StatChannel::Cost,
+                card_id,
+                crate::core::game_modifiers::Modifier::Set(i16::from(value)),
+            );
             gs.record_ability_application(
                 gs.activating_card.unwrap_or(-1),
                 effect.text.to_string(),
@@ -303,7 +307,11 @@ impl AbilityResolver {
             for (card_id, d) in card_ids.iter().zip(deltas.iter()) {
                 // Additive (not the `set` field) so live_end revert via
                 // remove_cost_modifier restores exactly what was applied.
-                gs.mods.add_cost_modifier(*card_id, *d);
+                gs.mods.apply_stat_modifier(
+                    crate::core::game_modifiers::StatChannel::Cost,
+                    *card_id,
+                    crate::core::game_modifiers::Modifier::Add(*d),
+                );
                 gs.record_ability_application(
                     gs.activating_card.unwrap_or(-1),
                     effect.text.to_string(),
@@ -367,7 +375,11 @@ impl AbilityResolver {
         };
         for card_id in &card_ids {
             if operation == crate::card::Operation::Set {
-                gs.mods.set_cost_modifier(*card_id, delta);
+                gs.mods.apply_stat_modifier(
+                    crate::core::game_modifiers::StatChannel::Cost,
+                    *card_id,
+                    crate::core::game_modifiers::Modifier::Set(delta),
+                );
                 gs.record_ability_application(
                     gs.activating_card.unwrap_or(-1),
                     effect.text.to_string(),
@@ -377,7 +389,11 @@ impl AbilityResolver {
                     delta,
                 );
             } else {
-                gs.mods.add_cost_modifier(*card_id, delta);
+                gs.mods.apply_stat_modifier(
+                    crate::core::game_modifiers::StatChannel::Cost,
+                    *card_id,
+                    crate::core::game_modifiers::Modifier::Add(delta),
+                );
                 gs.record_ability_application(
                     gs.activating_card.unwrap_or(-1),
                     effect.text.to_string(),
@@ -487,7 +503,11 @@ impl AbilityResolver {
         let value: u8 = effect.filter().value.unwrap_or(0);
         let card_id = self.session.activating_card_id.or(gs.activating_card);
         if let Some(card_id) = card_id {
-            gs.mods.set_cost_modifier(card_id, i16::from(value));
+            gs.mods.apply_stat_modifier(
+                crate::core::game_modifiers::StatChannel::Cost,
+                card_id,
+                crate::core::game_modifiers::Modifier::Set(i16::from(value)),
+            );
         }
         let pp = self.player_prefix(gs);
         if crate::core::runtime_flags::logging_enabled() {
