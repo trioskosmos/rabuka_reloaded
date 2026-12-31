@@ -7,8 +7,8 @@ use core::str::FromStr;
 
 use rabuka_engine::ability::queue::{ChoiceContinuation, ConditionalChoice};
 use rabuka_engine::ability::resolver::{
-    BothActivationBudget, DeferredWork, KeepShufflePhase, KeepShuffleState, LookedAtState,
-    ReplacementState, StageSelectState,
+    BothActivationBudget, DeferredWork, FlowControl, KeepShufflePhase, KeepShuffleState,
+    LookedAtState, ReplacementState, StageSelectState,
 };
 use rabuka_engine::ability::types::ChoiceRoute;
 use rabuka_engine::ability::types::{Choice, StageSelectIntent};
@@ -293,4 +293,27 @@ fn choice_continuation_keeps_route_prompt_seat_and_repeat_budget_atomic() {
     let mut restored = ChoiceContinuation::default();
     restored.clone_from_reset(&choice);
     assert_eq!(format!("{restored:?}"), format!("{choice:?}"));
+}
+
+#[test]
+fn flow_control_consumes_each_answer_signal_at_most_once() {
+    let mut control = FlowControl::default();
+    control.mark_sub_choice();
+    assert!(control.sub_choice_created());
+    assert!(control.take_sub_choice_created());
+    assert!(!control.sub_choice_created());
+    assert!(!control.take_sub_choice_created());
+
+    control.mark_sub_choice();
+    control.clear_sub_choice_created();
+    assert!(!control.sub_choice_created());
+
+    control.defer_conditional_gate();
+    assert!(control.deferred_conditional_gate());
+    assert!(control.take_deferred_conditional_gate());
+    assert!(!control.take_deferred_conditional_gate());
+
+    control.cancel_commands();
+    assert!(control.take_cancel_commands());
+    assert!(!control.take_cancel_commands());
 }

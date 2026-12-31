@@ -22,8 +22,7 @@ pub(crate) fn track_sequential_post_step(
     repeat_idx: u8,
     i: usize,
 ) -> bool {
-    if resolver.in_flight.cancel_remaining_commands {
-        resolver.in_flight.cancel_remaining_commands = false;
+    if resolver.in_flight.control.take_cancel_commands() {
         log::debug!("[SEQUENCE] source={:?} repeat={} step={} action={} stopped: remaining actions cancelled", resolver.session.activating_card_id, repeat_idx + 1, i + 1, action.action);
         return true;
     }

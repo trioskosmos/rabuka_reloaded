@@ -574,7 +574,7 @@ pub(crate) fn execute_energy_state_change(
             let player = gs.try_resolve_target_player(effect.target_name()).ok_or_else(|| format!("unresolvable target '{}' — refusing (wrong-player guard)", effect.target_name()))?;
             if player.energy_zone.active_count() < count {
                 // Insufficient energy: skip payment and clear remaining actions
-                self.in_flight.cancel_remaining_commands = true;
+                self.in_flight.control.cancel_commands();
                 if let Some(entry) = gs.ability_queue.current_entry_mut() {
                     entry.pending_actions.clear();
                 }

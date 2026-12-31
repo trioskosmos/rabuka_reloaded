@@ -140,8 +140,7 @@ impl super::resolver::AbilityResolver {
                 }
                 return Ok(());
             }
-            if self.in_flight.cancel_remaining_commands {
-                self.in_flight.cancel_remaining_commands = false;
+            if self.in_flight.control.take_cancel_commands() {
                 return Ok(());
             }
         }
@@ -242,8 +241,7 @@ impl super::resolver::AbilityResolver {
             != Some(false);
         self.settle_deferred_costs(gs, settle_pay)?;
 
-        let sub_choice = self.in_flight.sub_choice_created;
-        self.in_flight.sub_choice_created = false;
+        let sub_choice = self.in_flight.control.take_sub_choice_created();
         // The owner snapshot exists only for the span between storing a choice
         // and answering it, and this epilogue is the end of that span. Clearing
         // it here (rather than at each of the many `pending_choice = None`
@@ -382,8 +380,7 @@ impl super::resolver::AbilityResolver {
         gs: &mut GameState,
         indices: &[usize],
     ) {
-        if self.in_flight.deferred_conditional_gate {
-            self.in_flight.deferred_conditional_gate = false;
+        if self.in_flight.control.take_deferred_conditional_gate() {
             if indices.is_empty() {
                 log::debug!("[CONDITION] source={:?} deferred gate failed: empty selection, dropping remaining actions", self.session.activating_card_id);
                 if let Some(entry) = gs.ability_queue.current_entry_mut() {
@@ -491,16 +488,14 @@ impl super::resolver::AbilityResolver {
         // (E11): the deferred binaries belong to THAT sub-choice's answer
         // and are settled by its finalize epilogue. `clear_choice_state`
         // calls this before resetting the flag so the guard sees it.
-        if !self.in_flight.sub_choice_created {
+        if !self.in_flight.control.sub_choice_created() {
             self.awaiting.deferred.clear_deferred_costs();
         }
     }
 
     pub(in crate::ability::choice) fn clear_choice_state(&mut self, gs: &mut GameState) {
         self.clear_choice_meta(gs);
-        if self.in_flight.sub_choice_created {
-            self.in_flight.sub_choice_created = false;
-        } else {
+        if !self.in_flight.control.take_sub_choice_created() {
             self.awaiting.choice = None;
         }
     }

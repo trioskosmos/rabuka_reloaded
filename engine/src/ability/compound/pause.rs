@@ -52,7 +52,7 @@ pub(crate) fn pause_for_sequential_choice(
         && condition_failed.is_none()
         && !is_opponent_action
     {
-        resolver.in_flight.deferred_conditional_gate = true;
+        resolver.in_flight.control.defer_conditional_gate();
     }
     let completes_in_handler =
         resolver.awaiting.choice.as_ref().is_some_and(|c| {
@@ -114,6 +114,6 @@ pub(crate) fn pause_for_sequential_choice(
             }
         }
     }
-    log::debug!("[SEQUENCE] source={:?} repeat={} step={} action={} paused: deferred_gate={} remaining={:?} repeat_actions={}", resolver.session.activating_card_id, repeat_idx + 1, i + 1, action.action, resolver.in_flight.deferred_conditional_gate, remaining.iter().map(|a| a.action).collect::<Vec<_>>(), resolver.awaiting.deferred.repeat_actions_len());
+    log::debug!("[SEQUENCE] source={:?} repeat={} step={} action={} paused: deferred_gate={} remaining={:?} repeat_actions={}", resolver.session.activating_card_id, repeat_idx + 1, i + 1, action.action, resolver.in_flight.control.deferred_conditional_gate(), remaining.iter().map(|a| a.action).collect::<Vec<_>>(), resolver.awaiting.deferred.repeat_actions_len());
     save_remaining_actions(gs, remaining);
 }

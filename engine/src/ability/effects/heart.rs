@@ -122,7 +122,7 @@ impl AbilityResolver {
                 );
                 self.awaiting.stage_select
                     .begin(crate::ability::types::StageSelectIntent::CollectTargets);
-                self.in_flight.sub_choice_created = true;
+                self.in_flight.control.mark_sub_choice();
             }
         } else {
             // Already have selected target from previous choice resolution

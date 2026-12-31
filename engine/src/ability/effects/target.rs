@@ -465,7 +465,7 @@ impl AbilityResolver {
         // Don't call store_pending_choice — keep self.pending_choice set
         // so the caller (e.g. resume_pending_commands) can detect the
         // sub-choice and properly save remaining commands before returning.
-        self.in_flight.sub_choice_created = true;
+        self.in_flight.control.mark_sub_choice();
         Ok(true)
     }
 }

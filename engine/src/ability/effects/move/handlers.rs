@@ -482,7 +482,7 @@ pub fn execute_selected_cards_from_zone(
                     util::zone_remove_at_indices(player, zone, &filtered_indices)
                 };
                 gs.on_cards_left_zones(&removed);
-                self.in_flight.sub_choice_created = true;
+                self.in_flight.control.mark_sub_choice();
                 return Ok(());
             }
         }
@@ -626,7 +626,7 @@ pub fn execute_selected_cards_from_zone(
                                 zone.to_string(),
                                 false,
                             );
-                            self.in_flight.sub_choice_created = true;
+                            self.in_flight.control.mark_sub_choice();
                             return Ok(());
                         }
                     }

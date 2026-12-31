@@ -2202,7 +2202,7 @@ impl AbilityResolver {
                 // Insufficient energy: clear remaining commands and return
                 log::debug!("[COST] optional energy cost unpayable: discarding deferred_costs={}", self.awaiting.deferred.deferred_costs_len());
                 self.discard_deferred_costs();
-                self.in_flight.cancel_remaining_commands = true;
+                self.in_flight.control.cancel_commands();
                 if let Some(entry) = gs.ability_queue.current_entry_mut() {
                     entry.pending_actions.clear();
                 }

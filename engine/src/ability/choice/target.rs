@@ -539,7 +539,7 @@ cost.compound_branch()
                 self.pay_cost(gs, &options[idx])?;
                 if self.awaiting.choice.is_some() {
                     // pay_cost created a sub-choice — signal to preserve it
-                    self.in_flight.sub_choice_created = true;
+                    self.in_flight.control.mark_sub_choice();
                 } else {
                     // pay_cost resolved immediately — restore original choice
                     // so clear_choice_state can clean it up properly.
@@ -552,7 +552,7 @@ cost.compound_branch()
         // settle deferred binaries ahead of this choice by explicit pay
         // verdict instead of letting clear_choice_state discard them
         // unpaid. With a sub-choice they stay preserved for its epilogue.
-        if !self.in_flight.sub_choice_created {
+        if !self.in_flight.control.sub_choice_created() {
             self.settle_deferred_costs(gs, true)?;
         }
         self.clear_choice_state(gs);

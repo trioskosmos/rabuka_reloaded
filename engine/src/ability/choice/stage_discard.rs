@@ -763,8 +763,7 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
                     ctx.characters.as_ref(),
                     ctx.target_player_id.as_deref(),
                 )?;
-                if self.in_flight.sub_choice_created {
-                    self.in_flight.sub_choice_created = false;
+                if self.in_flight.control.take_sub_choice_created() {
                     let remaining = ctx.count.saturating_sub(mapped_indices.len());
                     if remaining > 0 {
                         let waitroom_cards: Vec<i16> = {
@@ -913,7 +912,7 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
             )?;
             self.selection.cards.clear();
             self.selection.chosen_names.clear();
-            if self.in_flight.sub_choice_created {
+            if self.in_flight.control.sub_choice_created() {
                 self.store_pending_choice(gs);
             }
         }

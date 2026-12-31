@@ -461,7 +461,7 @@ pub(crate) fn place_card_with_stage_choice(
             ) {
                 Ok(true) => {
                     moved.push(card_id);
-                    self.in_flight.sub_choice_created = true;
+                    self.in_flight.control.mark_sub_choice();
                     for &rcid in &card_ids[pos + 1..] {
                         let Some(pl) = gs.try_resolve_target_player_mut(target) else {
                             return Err(format!(

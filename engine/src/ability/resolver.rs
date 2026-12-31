@@ -73,7 +73,7 @@ impl OfferSignature {
 /// |---|---|---|
 /// | [`owner`] | per effect step | which effect we act for: `executing`, `parent`, `of_pending_choice` |
 /// | [`session`] | the whole ability | `card_database`, `activating_card_id`, `current_ability(_index)`, `duration_effects`, `debug_trace`, `log_items` |
-/// | `in_flight` | while effects run | `execution_context`, `step_state`, `pipeline`, `spawn_context`, `is_reveal_cost`, `sub_choice_created`, `deferred_conditional_gate`, `cancel_remaining_commands` |
+/// | `in_flight` | while effects run | `execution_context`, `step_state`, `pipeline`, `spawn_context`, `control` (typed [`FlowControl`]) |
 /// | `awaiting` | while a choice is parked | `choice`, `deferred` (typed [`DeferredWork`]), `stage_cards`, `stage_select`, `replacement` (typed [`ReplacementState`]) |
 /// | `selection` | after an answer | `cards`, `changed_state_members`, `area`, `moved_cards`, `count_at_save`, the `keep_shuffle_*` family |
 /// | `carried` | between steps | `memos` (typed [`StepMemos`]), `formation_plan`, `looked_at`, `last_known_members` |
@@ -147,6 +147,74 @@ pub struct ResolverSession {
     pub debug_trace: bool,
 }
 
+/// One-shot control signals raised while effects run and consumed at an
+/// answer-time epilogue.
+///
+/// These three booleans used to sit flat on `InFlight`, where each was read
+/// and cleared at a different epilogue (some read-only, some read-then-clear).
+/// Grouping them makes each transition a named operation: a nested choice
+/// claims the answer path, a deferred gate consumes the next selection, or a
+/// cancellation drops the remaining pending commands.
+#[derive(Clone, Debug, Default)]
+pub struct FlowControl {
+    /// A nested choice was created by the effect currently running, so the
+    /// answer path must hand control to it rather than resume the parent.
+    sub_choice_created: bool,
+    /// A parent-conditional (そうした場合) sequential paused on a choice whose
+    /// outcome decides the gate: an empty/skip answer drops the remaining
+    /// actions, a real selection lets them run.
+    deferred_conditional_gate: bool,
+    /// Suppress execution of the remaining pending commands after this answer.
+    cancel_remaining_commands: bool,
+}
+
+impl FlowControl {
+    /// Signal that a nested choice took over the answer path.
+    pub fn mark_sub_choice(&mut self) {
+        self.sub_choice_created = true;
+    }
+
+    /// Whether a nested choice is parked (read without consuming).
+    pub fn sub_choice_created(&self) -> bool {
+        self.sub_choice_created
+    }
+
+    /// Consume the nested-choice signal at the answer epilogue.
+    pub fn take_sub_choice_created(&mut self) -> bool {
+        core::mem::take(&mut self.sub_choice_created)
+    }
+
+    /// Clear the nested-choice signal unconditionally (resolver handoff).
+    pub fn clear_sub_choice_created(&mut self) {
+        self.sub_choice_created = false;
+    }
+
+    /// Park a parent-conditional gate on the upcoming choice.
+    pub fn defer_conditional_gate(&mut self) {
+        self.deferred_conditional_gate = true;
+    }
+
+    /// Whether a parent-conditional gate is parked (read without consuming).
+    pub fn deferred_conditional_gate(&self) -> bool {
+        self.deferred_conditional_gate
+    }
+
+    /// Consume the parked gate signal, if any.
+    pub fn take_deferred_conditional_gate(&mut self) -> bool {
+        core::mem::take(&mut self.deferred_conditional_gate)
+    }
+
+    /// Request cancellation of the remaining pending commands.
+    pub fn cancel_commands(&mut self) {
+        self.cancel_remaining_commands = true;
+    }
+
+    /// Consume the cancellation request, if any.
+    pub fn take_cancel_commands(&mut self) -> bool {
+        core::mem::take(&mut self.cancel_remaining_commands)
+    }
+}
+
 /// What is executing right now.
 ///
 /// Only meaningful while the resolver is running effects — not while a choice
@@ -159,15 +227,8 @@ pub struct InFlight {
     pub step_state: StepState,
     pub pipeline: EffectPipeline,
     pub spawn_context: EffectSpawnContext,
-    /// Set when a nested choice was created, so the answer path knows to hand
-    /// control to the sub-choice rather than resuming the parent effect.
-    pub sub_choice_created: bool,
-    /// Set when a parent-conditional (そうした場合) sequential defers on a
-    /// choice whose outcome decides the gate. The choice answer handler
-    /// consumes it: empty/skip answer drops the remaining actions; a real
-    /// selection lets them run.
-    pub deferred_conditional_gate: bool,
-    pub cancel_remaining_commands: bool,
+    /// One-shot answer-time signals. See [`FlowControl`].
+    pub control: FlowControl,
 }
 
 /// Work that is parked on the player.
@@ -826,9 +887,7 @@ impl AbilityResolver {
                 step_state: StepState::new(),
                 pipeline: EffectPipeline::new(),
                 spawn_context: EffectSpawnContext::default(),
-                sub_choice_created: false,
-                deferred_conditional_gate: false,
-                cancel_remaining_commands: false,
+                control: FlowControl::default(),
             },
             awaiting: AwaitingChoice::default(),
             selection: Selection::default(),

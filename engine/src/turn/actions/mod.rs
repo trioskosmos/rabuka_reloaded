@@ -1726,7 +1726,7 @@ impl super::TurnEngine {
                         r.selection.cards
                     );
                 }
-                r.in_flight.sub_choice_created = false;
+                r.in_flight.control.clear_sub_choice_created();
                 Ok(r)
             }
             None => {
