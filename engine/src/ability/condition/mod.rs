@@ -1068,6 +1068,7 @@ mod card_count;
 mod count_eval;
 mod group;
 mod location;
+mod location_predicates;
 mod movement;
 mod comparison;
 pub(crate) use comparison::most_hearts_on_both_stages;
