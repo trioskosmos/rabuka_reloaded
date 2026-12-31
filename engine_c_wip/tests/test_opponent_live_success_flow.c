@@ -41,10 +41,8 @@ static void select_empty_choices(TestGame *tg)
 static void set_opponent_live_card(TestGame *tg, int card_id)
 {
     RbPlayer *player = &tg->state.p[1];
-    player->live.cards[0] = card_id;
-    if (player->live.n < 1) {
-        player->live.n = 1;
-    }
+    rb_bag_clear(&player->live);
+    rb_bag_push(&player->live, card_id);
 }
 
 static void dump_snapshots(const TestGame *tg)
@@ -79,12 +77,12 @@ static    TestGame tg;
     tg.state.p[1].stage[2] = RB_EMPTY_SLOT;
 
     for (int i = 0; i < 12; i++) {
-        tg.state.p[0].deck.cards[tg.state.p[0].deck.n++] = energy;
-        tg.state.p[1].deck.cards[tg.state.p[1].deck.n++] = filler;
+        rb_bag_push(&tg.state.p[0].deck, energy);
+        rb_bag_push(&tg.state.p[1].deck, filler);
     }
     test_give_energy(&tg, 15);
-    tg.state.p[0].hand.cards[tg.state.p[0].hand.n++] = p1_live;
-    tg.state.p[1].hand.cards[tg.state.p[1].hand.n++] = trapper;
+    rb_bag_push(&tg.state.p[0].hand, p1_live);
+    rb_bag_push(&tg.state.p[1].hand, trapper);
     rb_mods_add_heart(&tg.state.mods, p2_member, 5, 4);
 
     for (int i = 0; i < 5; i++) {

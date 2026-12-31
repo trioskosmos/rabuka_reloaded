@@ -76,12 +76,12 @@ static    TestGame game;
     game.state.p[1].stage[2] = RB_EMPTY_SLOT;
 
     for (int i = 0; i < 12; i++) {
-        game.state.p[0].deck.cards[game.state.p[0].deck.n++] = energy;
-        game.state.p[1].deck.cards[game.state.p[1].deck.n++] = filler;
+        rb_bag_push(&game.state.p[0].deck, energy);
+        rb_bag_push(&game.state.p[1].deck, filler);
     }
     test_give_energy(&game, 15);
     test_add_to_hand(&game, p1_live);
-    game.state.p[1].hand.cards[game.state.p[1].hand.n++] = trapper;
+    rb_bag_push(&game.state.p[1].hand, trapper);
     rb_mods_add_heart(&game.state.mods, p2_member, 5, 4);
 
     for (int i = 0; i < 5; i++) {
@@ -91,8 +91,7 @@ static    TestGame game;
     test_set_live_card(&game, 0, p1_live);
     test_pass(&game);
     drain_choices(&game);
-    game.state.p[1].live.cards[0] = trapper;
-    game.state.p[1].live.n = 1;
+    rb_bag_push(&game.state.p[1].live, trapper);
 
     for (int i = 0; i < 8; i++) {
         drain_choices(&game);

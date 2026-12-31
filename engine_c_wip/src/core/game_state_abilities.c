@@ -989,7 +989,7 @@ int rb_dispatch_placed_in_success_zone(GameState *g, int cid, int pl) {
     const RbPlayer *P = &g->p[pl];
     int in_success = 0;
     for (int i = 0; i < P->success.n; i++)
-        if (P->success.cards[i] == cid) { in_success = 1; break; }
+        if (P->success.v[i] == cid) { in_success = 1; break; }
     if (!in_success) {
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[EVENT_BUS] PlacedInSuccessZone cid=%d no longer in success zone — skip\n", cid);
@@ -1231,7 +1231,7 @@ int rb_dispatch_deck_refreshed(GameState *g, int owner_seat) {
     int owner_deck[RB_MAX_ZONE];
     int n_deck = P->deck.n;
     if (n_deck > RB_MAX_ZONE) n_deck = RB_MAX_ZONE;
-    for (int i = 0; i < n_deck; i++) owner_deck[i] = P->deck.cards[i];
+    for (int i = 0; i < n_deck; i++) owner_deck[i] = P->deck.v[i];
     int batch_already_set = 0;
     for (int i = 0; i < g->recently_moved.n && !batch_already_set; i++) {
         int cid = g->recently_moved.v[i];
@@ -1464,7 +1464,7 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                         for (int pl = 0; pl < 2; pl++) {
                             const RbPlayer *P = &g->p[pl];
                             for (int d = 0; d < P->discard.n; d++)
-                                if (P->discard.cards[d] == cid) { in_discard = 1; break; }
+                                if (P->discard.v[d] == cid) { in_discard = 1; break; }
                             if (in_discard) break;
                         }
                         if (!in_discard) { continue; }
@@ -1697,11 +1697,11 @@ static int queue_moved_cards_abilities(GameState *g, const int *moved_cards, int
             live zone are skipped here (scanned separately by queue_zone_abilities)
             so they aren't double-queued; batch_triggered_keys dedups the rest. */
         if (g->p[0].stage[0] == moved_card_id || g->p[0].stage[1] == moved_card_id ||
-            g->p[0].stage[2] == moved_card_id || g->p[0].live.cards[0] == moved_card_id ||
-            g->p[0].live.cards[1] == moved_card_id || g->p[0].live.cards[2] == moved_card_id ||
+            g->p[0].stage[2] == moved_card_id ||
             g->p[1].stage[0] == moved_card_id || g->p[1].stage[1] == moved_card_id ||
-            g->p[1].stage[2] == moved_card_id || g->p[1].live.cards[0] == moved_card_id ||
-            g->p[1].live.cards[1] == moved_card_id || g->p[1].live.cards[2] == moved_card_id)
+            g->p[1].stage[2] == moved_card_id ||
+            rb_bag_contains(&g->p[0].live, moved_card_id) ||
+            rb_bag_contains(&g->p[1].live, moved_card_id))
             continue;
         /* event_bus.rs:752-755 off_board_owner(moved_card_id) == Some(player_id):
            a card in the OTHER seat's hand/waitroom/energy zone is not this
@@ -1711,11 +1711,11 @@ static int queue_moved_cards_abilities(GameState *g, const int *moved_cards, int
             for (int pl = 0; pl < 2 && owner < 0; pl++) {
                 const RbPlayer *P = &g->p[pl];
                 for (int z = 0; z < P->hand.n && owner < 0; z++)
-                    if (P->hand.cards[z] == moved_card_id) owner = pl;
+                    if (P->hand.v[z] == moved_card_id) owner = pl;
                 for (int z = 0; z < P->energy.n && owner < 0; z++)
-                    if (P->energy.cards[z] == moved_card_id) owner = pl;
+                    if (P->energy.v[z] == moved_card_id) owner = pl;
                 for (int z = 0; z < P->discard.n && owner < 0; z++)
-                    if (P->discard.cards[z] == moved_card_id) owner = pl;
+                    if (P->discard.v[z] == moved_card_id) owner = pl;
             }
             if (owner != scan_pl) continue;
         }
@@ -2022,7 +2022,7 @@ void rb_trigger_each_time_for_member(GameState *g, int pl,
                 pl, member_card_id, trigger_substring, on_stage, P->live.n);
     if (!on_stage) return;
     for (int i = 0; i < P->live.n; i++) {
-        int cid = P->live.cards[i];
+        int cid = P->live.v[i];
         int nab = rb_card_num_abilities((uint32_t)cid);
         for (int a = 0; a < nab; a++) {
             if (!(rb_card_ability_flags((uint32_t)cid, a) & RB_ABFLAG_AUTO)) continue;
@@ -2114,7 +2114,7 @@ int rb_trigger_auto_abilities_for_player_with_event(GameState *g, int pl,
        just looked into hand raised a phantom SelectAutoAbility prompt. */
     queued += queue_zone_abilities(g, pl, P->stage, RB_STAGE_SIZE, "自動",
                                    moved_cards, n_moved, energy_placed, 1, 1);
-    queued += queue_zone_abilities(g, pl, P->live.cards, P->live.n, "自動",
+    queued += queue_zone_abilities(g, pl, P->live.v, P->live.n, "自動",
                                    moved_cards, n_moved, energy_placed, 0, 0);
     queued += queue_moved_cards_abilities(g, moved_cards, n_moved, "自動",
                                           (pl == 0) ? "p1" : "p2");
@@ -2811,18 +2811,18 @@ int rb_queue_trigger_abilities(GameState *g, int pl, const char *trigger) {
     if (!want_auto) {
         /* Legacy C-only trigger strings (移動時 / 応援時 / …) are not Rust's
            dispatch_event_scan; keep their whole-board zone scan. */
-        total += queue_zone_abilities(g, pl, P->success.cards, P->success.n, trigger,
+        total += queue_zone_abilities(g, pl, P->success.v, P->success.n, trigger,
                                       recent, g->recently_moved.n,
                                       energy_placed, 0, 0);
     }
-    total += queue_zone_abilities(g, pl, P->live.cards, P->live.n, trigger,
+    total += queue_zone_abilities(g, pl, P->live.v, P->live.n, trigger,
                                   recent, g->recently_moved.n,
                                   energy_placed, 0, 0);
     if (!want_auto) {
-        total += queue_zone_abilities(g, pl, P->hand.cards, P->hand.n, trigger,
+        total += queue_zone_abilities(g, pl, P->hand.v, P->hand.n, trigger,
                                       recent, g->recently_moved.n,
                                       energy_placed, 0, 0);
-        total += queue_zone_abilities(g, pl, P->energy.cards, P->energy.n, trigger,
+        total += queue_zone_abilities(g, pl, P->energy.v, P->energy.n, trigger,
                                       recent, g->recently_moved.n,
                                       energy_placed, 0, 0);
     }

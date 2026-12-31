@@ -434,7 +434,7 @@ int under_member_reprompt(GameState *g, int actor, int scoped_host)
     for (int i = 0; i < RB_STAGE_SIZE; i++) {
         int hosted = (scoped_host < 0 || g->p[actor].stage[i] == scoped_host);
         for (int j = 0; j < g->p[actor].under_cards[i].n; j++, gi++)
-            if (hosted && stage_choice_accepts(g, g->p[actor].under_cards[i].cards[j])
+            if (hosted && stage_choice_accepts(g, g->p[actor].under_cards[i].v[j])
                 && nr < RB_MAX_ZONE)
                 remaining[nr++] = gi;
     }
@@ -475,7 +475,7 @@ int choice_under_member_apply(RbAbilityResolver *self, GameState *g, int actor,
     for (int si = 0; si < RB_STAGE_SIZE; si++)
         for (int j = 0; j < P->under_cards[si].n && nflat < RB_MAX_ZONE; j++) {
             slot_of[nflat] = si;
-            flat_cid[nflat] = P->under_cards[si].cards[j];
+            flat_cid[nflat] = P->under_cards[si].v[j];
             nflat++;
         }
     int allowed[RB_MAX_ZONE];

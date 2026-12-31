@@ -259,12 +259,11 @@ static int r_refresh_deck_collect(GameState *g, int pl, int *out, int *n_out, in
        caller can publish waitroom->main_deck movement events. */
     if (out && n_out) {
         for (int i = 0; i < p->discard.n && *n_out < cap; i++)
-            out[(*n_out)++] = p->discard.cards[i];
+            out[(*n_out)++] = p->discard.v[i];
     }
-    rb_shuffle(p->discard.cards, p->discard.n);
+    rb_shuffle(p->discard.v, p->discard.n);
     int count = p->discard.n;
-    if (count > RB_MAX_ZONE - p->deck.n) count = RB_MAX_ZONE - p->deck.n;
-    for (int i = 0; i < count; i++) p->deck.cards[p->deck.n++] = p->discard.cards[i];
+    for (int i = 0; i < count; i++) rb_bag_push(&p->deck, p->discard.v[i]);
     p->discard.n -= count;
     p->deck_refreshed_this_turn = 1;
     rb_deck_refresh_mark_pending(g, pl);
@@ -379,10 +378,10 @@ void rb_rules_execute_perform_yell(GameState *g, int actor, const AbilityEffect 
         if (p->deck.n == 0) break;
         int cid;
         if (from_bottom) {
-            cid = p->deck.cards[--p->deck.n];
+            cid = p->deck.v[--p->deck.n];
         } else {
-            cid = p->deck.cards[0];
-            for (int j = 1; j < p->deck.n; j++) p->deck.cards[j - 1] = p->deck.cards[j];
+            cid = p->deck.v[0];
+            for (int j = 1; j < p->deck.n; j++) p->deck.v[j - 1] = p->deck.v[j];
             p->deck.n--;
         }
         rb_revealed_push_owner(g, cid, RB_REVEAL_YELL, pl);

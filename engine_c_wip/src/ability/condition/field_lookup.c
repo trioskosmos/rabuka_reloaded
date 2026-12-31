@@ -154,44 +154,44 @@ int zone_ids(const struct GameState *g, int pl, const char *loc, int *out, int m
             for (int i=0;i<RB_STAGE_SIZE;i++) RB_ZPUSH(P->stage[i]);
             break;
         case RB_CORE_ZONE_HAND:
-            for (int i=0;i<P->hand.n;i++) RB_ZPUSH(P->hand.cards[i]);
+            for (int i=0;i<P->hand.n;i++) RB_ZPUSH(P->hand.v[i]);
             break;
         case RB_CORE_ZONE_ENERGY_DECK:
             /* Rust Zone::from_str("energy_deck") is the ENERGY deck, a different
                bag from the main deck (Player.energy_deck). Folding it into
                P->deck made every "the card is in the energy deck" check read the
                wrong zone (measured: parity_jidou_watch2 A2's energy-return leg). */
-            for (int i=0;i<P->energy_deck.n;i++) RB_ZPUSH(P->energy_deck.cards[i]);
+            for (int i=0;i<P->energy_deck.n;i++) RB_ZPUSH(P->energy_deck.v[i]);
             break;
         case RB_CORE_ZONE_DECK:
         case RB_CORE_ZONE_DECK_TOP:
         case RB_CORE_ZONE_DECK_BOTTOM:
-            for (int i=0;i<P->deck.n;i++) RB_ZPUSH(P->deck.cards[i]);
+            for (int i=0;i<P->deck.n;i++) RB_ZPUSH(P->deck.v[i]);
             break;
         case RB_CORE_ZONE_DISCARD:
         case RB_CORE_ZONE_WAITROOM:
-            for (int i=0;i<P->discard.n;i++) RB_ZPUSH(P->discard.cards[i]);
+            for (int i=0;i<P->discard.n;i++) RB_ZPUSH(P->discard.v[i]);
             break;
         case RB_CORE_ZONE_ENERGY:
         case RB_CORE_ZONE_ENERGY_ZONE:
-            for (int i=0;i<P->energy.n;i++) RB_ZPUSH(P->energy.cards[i]);
+            for (int i=0;i<P->energy.n;i++) RB_ZPUSH(P->energy.v[i]);
             break;
         case RB_CORE_ZONE_LIVE_CARD_ZONE:
-            for (int i=0;i<P->live.n;i++) RB_ZPUSH(P->live.cards[i]);
+            for (int i=0;i<P->live.n;i++) RB_ZPUSH(P->live.v[i]);
             break;
         case RB_CORE_ZONE_SUCCESS_ZONE:
         case RB_CORE_ZONE_SUCCESS_LIVE_ZONE:
-            for (int i=0;i<P->success.n;i++) RB_ZPUSH(P->success.cards[i]);
+            for (int i=0;i<P->success.n;i++) RB_ZPUSH(P->success.v[i]);
             break;
         case RB_CORE_ZONE_UNDER_MEMBER:
             for (int s=0;s<RB_STAGE_SIZE;s++)
-                for (int i=0;i<P->under_cards[s].n;i++) RB_ZPUSH(P->under_cards[s].cards[i]);
+                for (int i=0;i<P->under_cards[s].n;i++) RB_ZPUSH(P->under_cards[s].v[i]);
             break;
         case RB_CORE_ZONE_REVEALED_CARDS:
             for (int i=0;i<g->n_revealed;i++) RB_ZPUSH(g->revealed_cards[i]);
             break;
         case RB_CORE_ZONE_RESOLUTION:
-            for (int i=0;i<g->resolution.n;i++) RB_ZPUSH(g->resolution.cards[i]);
+            for (int i=0;i<g->resolution.n;i++) RB_ZPUSH(g->resolution.v[i]);
             break;
         case RB_CORE_ZONE_RECENTLY_MOVED:
         case RB_CORE_ZONE_PRECEDING_MOVED:

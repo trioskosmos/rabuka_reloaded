@@ -732,7 +732,7 @@ static void test_full_hand_draw_does_not_delete(TestGame *tg)
     load_fixtures(tg);
     clear_seat(tg, 0);
     RbPlayer *P = &tg->state.p[0];
-    for (int i = 0; i < RB_MAX_HAND; i++) P->hand.cards[P->hand.n++] = g_member;
+    for (int i = 0; i < RB_MAX_HAND; i++) rb_bag_push(&P->hand, g_member);
     test_add_to_deck_pl(tg, 0, g_live);
     int before = test_total_card_count(tg);
     int deck_before = P->deck.n;

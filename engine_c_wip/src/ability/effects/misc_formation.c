@@ -80,7 +80,7 @@ int rb_effect_pay_cost_all_discard(GameState *g, int actor, const AbilityEffect 
     int n_moved = P->hand.n;
     int ids[RB_MAX_HAND];
     if (n_moved > RB_MAX_HAND) n_moved = RB_MAX_HAND;
-    for (int i = 0; i < n_moved; i++) ids[i] = P->hand.cards[i];
+    for (int i = 0; i < n_moved; i++) ids[i] = P->hand.v[i];
     /* cost/handlers.rs:2584-2585 `player.hand.take_all()` then
        `player.waitroom.add_cards(hand_ids)`: the waitroom receives the hand
        in hand order, NOT the reverse. Popping from the tail here inverted the
@@ -272,6 +272,7 @@ int rb_misc_finalize_formation_change(GameState *g, int actor,
     if (!old_under) return 0;
 #else
     RbBag   old_under[RB_STAGE_SIZE];
+    memset(old_under, 0, sizeof(old_under));
 #endif
     /* deployed_this_turn is per CARD in Rust (core/player.rs:200) and per AREA in
        the C (rabuka.h:1747); a formation change moves cards between areas, so
@@ -285,7 +286,7 @@ int rb_misc_finalize_formation_change(GameState *g, int actor,
        (an empty slot with stage_wait=1). */
     int     old_wait[RB_STAGE_SIZE];
     for(int q=0;q<RB_STAGE_SIZE;q++){
-        old_under[q]=P->under_cards[q];
+        rb_bag_copy(&old_under[q], &P->under_cards[q]);
         old_arrived[q]=g->stage_arrived[actor][q];
         old_wait[q]=P->stage_wait[q];
     }
@@ -295,12 +296,12 @@ int rb_misc_finalize_formation_change(GameState *g, int actor,
     if (!new_under) return 0;
 #else
     RbBag   new_under[RB_STAGE_SIZE];
+    memset(new_under, 0, sizeof(new_under));
 #endif
     int     new_arrived[RB_STAGE_SIZE];
     int     new_wait[RB_STAGE_SIZE];
     for(int q=0;q<RB_STAGE_SIZE;q++){
         new_stage[q]=RB_EMPTY_SLOT;
-        new_under[q].n=0;
         new_arrived[q]=0;
         new_wait[q]=0;
     }
@@ -317,7 +318,7 @@ int rb_misc_finalize_formation_change(GameState *g, int actor,
         if(dst<0||dst>=RB_STAGE_SIZE) dst=from;  /* :871-876 _ => from_idx */
         if(new_stage[dst]!=RB_EMPTY_SLOT) continue;  /* :877-879 collision */
         new_stage[dst]=mid;
-        new_under[dst]=old_under[from];
+        rb_bag_copy(&new_under[dst], &old_under[from]);
         new_arrived[dst]=old_arrived[from];
         new_wait[dst]=old_wait[from];
         placed[i]=1;
@@ -333,7 +334,7 @@ int rb_misc_finalize_formation_change(GameState *g, int actor,
         int from=plan[i].from_area;
         if(from>=0 && from<RB_STAGE_SIZE && new_stage[from]==RB_EMPTY_SLOT){
             new_stage[from]=mid;
-            new_under[from]=old_under[from];
+            rb_bag_copy(&new_under[from], &old_under[from]);
             new_arrived[from]=old_arrived[from];
             new_wait[from]=old_wait[from];
             placed[i]=1;
@@ -355,9 +356,13 @@ int rb_misc_finalize_formation_change(GameState *g, int actor,
     }
     for(int q=0;q<RB_STAGE_SIZE;q++){
         P->stage[q]=new_stage[q];
-        P->under_cards[q]=new_under[q];
+        rb_bag_copy(&P->under_cards[q], &new_under[q]);
         g->stage_arrived[actor][q]=new_arrived[q];
         P->stage_wait[q]=new_wait[q];
+    }
+    for(int q=0;q<RB_STAGE_SIZE;q++){
+        rb_bag_free(&old_under[q]);
+        rb_bag_free(&new_under[q]);
     }
     /* position.rs:937-949: one PositionChangeEvent + one push_movement_event per
        pass-1 move, after the stage is final. The mover seat is the current

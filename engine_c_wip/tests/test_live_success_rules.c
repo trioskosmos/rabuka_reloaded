@@ -41,8 +41,8 @@ static void run_performance(TestGame *tg) {
             int won = pl == 0 ? p1 : p2;
             int idx = -1;
             if (won && tg->state.p[pl].live.n > 0 &&
-                rb_card_is_live(tg->state.p[pl].live.cards[0]) &&
-                rb_can_place_card_in_zone(&tg->state, tg->state.p[pl].live.cards[0],
+                rb_card_is_live(tg->state.p[pl].live.v[0]) &&
+                rb_can_place_card_in_zone(&tg->state, tg->state.p[pl].live.v[0],
                                           "success_live_zone"))
                 idx = 0;
             rb_process_player_live_result(&tg->state, pl, won, 0, idx);
@@ -208,7 +208,7 @@ static    TestGame tg;
     CHECK(choice == NULL, "one placeable live card raises no success choice");
 
     CHECK_EQ(tg.state.p[0].success.n, 1, "legal live reaches the success zone");
-    CHECK(tg.state.p[0].success.n == 1 && tg.state.p[0].success.cards[0] == legal,
+    CHECK(tg.state.p[0].success.n == 1 && tg.state.p[0].success.v[0] == legal,
           "selected legal live is the success-zone card");
     CHECK(test_zone_has_id(&tg, 0, "discard", restricted),
           "unselected restricted live goes to the waitroom");
@@ -255,9 +255,9 @@ static    TestGame tg;
 
     CHECK_EQ(tg.state.p[0].success.n, 1, "first winner places one legal live");
     CHECK_EQ(tg.state.p[1].success.n, 1, "second winner places one legal live");
-    CHECK(tg.state.p[0].success.n == 1 && tg.state.p[0].success.cards[0] == legal,
+    CHECK(tg.state.p[0].success.n == 1 && tg.state.p[0].success.v[0] == legal,
           "first winner stores the legal live");
-    CHECK(tg.state.p[1].success.n == 1 && tg.state.p[1].success.cards[0] == legal,
+    CHECK(tg.state.p[1].success.n == 1 && tg.state.p[1].success.v[0] == legal,
           "second winner stores the legal live");
     CHECK(test_zone_has_id(&tg, 0, "discard", restricted) &&
           test_zone_has_id(&tg, 1, "discard", restricted),

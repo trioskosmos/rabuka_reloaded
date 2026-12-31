@@ -512,12 +512,12 @@ int eval_group_multi(const RbCondCtx *ctx, const Condition *c) {
     const int16_t *cards; int n;
     switch (zone_kind(loc)) {
         case ZK_STAGE:        cards = P->stage;         n = RB_STAGE_SIZE; break;
-        case ZK_HAND:         cards = P->hand.cards;    n = P->hand.n;      break;
+        case ZK_HAND:         cards = P->hand.v;    n = P->hand.n;      break;
         case ZK_DISCARD:
-        case ZK_WAITROOM:     cards = P->discard.cards; n = P->discard.n;   break;
-        case ZK_LIVE:         cards = P->live.cards;    n = P->live.n;      break;
-        case ZK_SUCCESS_LIVE: cards = P->success.cards; n = P->success.n;   break;
-        case ZK_ENERGY:       cards = P->energy.cards;  n = P->energy.n;    break;
+        case ZK_WAITROOM:     cards = P->discard.v; n = P->discard.n;   break;
+        case ZK_LIVE:         cards = P->live.v;    n = P->live.n;      break;
+        case ZK_SUCCESS_LIVE: cards = P->success.v; n = P->success.n;   break;
+        case ZK_ENERGY:       cards = P->energy.v;  n = P->energy.n;    break;
         default:              return 0;   /* card.rs:1619 `_ => return false` */
     }
     for (uint32_t gi = 0; gi < gv->arr_n; gi++) {

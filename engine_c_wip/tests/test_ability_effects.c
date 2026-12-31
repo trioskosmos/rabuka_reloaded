@@ -87,8 +87,7 @@ static    TestGame game;
     int target = test_new_id(&game, "PL!-sd1-010-SD");
     int live = test_id(&game, "PL!-sd1-020-SD");
     test_add_to_stage(&game, 0, target);
-    game.state.p[0].live.cards[0] = live;
-    game.state.p[0].live.n = 1;
+    rb_bag_push(&game.state.p[0].live, live);
     game.state.live_success[0] = 1;
 
     Ability gained;

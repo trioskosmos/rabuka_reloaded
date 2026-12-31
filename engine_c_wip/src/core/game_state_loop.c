@@ -20,7 +20,7 @@ static uint64_t rb_hash_mix(uint64_t h, uint64_t v) {
 static uint64_t rb_hash_bag(uint64_t h, const RbBag *b) {
     h = rb_hash_mix(h, (uint64_t)b->n);
     for (int i = 0; i < b->n; i++)
-        h = rb_hash_mix(h, (uint64_t)(b->cards[i] & 0xFFFFFFFFu));
+        h = rb_hash_mix(h, (uint64_t)(b->v[i] & 0xFFFFFFFFu));
     return h;
 }
 

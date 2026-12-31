@@ -107,27 +107,27 @@ static int sc_zone_cards(const RbPlayer *P, const char *zone, int *out, int max)
         return n;
     }
     if (rb_core_zone_is(zone, RB_CORE_ZONE_HAND) || !strcmp(zone, "card")) {
-        for (int i = 0; i < P->hand.n && n < max; i++) out[n++] = P->hand.cards[i];
+        for (int i = 0; i < P->hand.n && n < max; i++) out[n++] = P->hand.v[i];
         return n;
     }
     if (rb_core_zone_is(zone, RB_CORE_ZONE_UNDER_MEMBER) || !strcmp(zone, "下")) {
         for (int s = 0; s < RB_STAGE_SIZE; s++)
             for (int i = 0; i < P->under_cards[s].n && n < max; i++)
-                out[n++] = P->under_cards[s].cards[i];
+                out[n++] = P->under_cards[s].v[i];
         return n;
     }
     if (rb_core_zone_is(zone, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(zone, RB_CORE_ZONE_WAITROOM)) {
-        for (int i = 0; i < P->discard.n && n < max; i++) out[n++] = P->discard.cards[i];
+        for (int i = 0; i < P->discard.n && n < max; i++) out[n++] = P->discard.v[i];
         return n;
     }
     if (rb_core_zone_is(zone, RB_CORE_ZONE_LIVE_CARD_ZONE) || !strcmp(zone, "live") ||
         !strcmp(zone, "live_zone")) {
-        for (int i = 0; i < P->live.n && n < max; i++) out[n++] = P->live.cards[i];
+        for (int i = 0; i < P->live.n && n < max; i++) out[n++] = P->live.v[i];
         return n;
     }
     if (!strcmp(zone, "success_live_zone") || !strcmp(zone, "success_live_card_zone") ||
         !strcmp(zone, "success")) {
-        for (int i = 0; i < P->success.n && n < max; i++) out[n++] = P->success.cards[i];
+        for (int i = 0; i < P->success.n && n < max; i++) out[n++] = P->success.v[i];
         return n;
     }
     return -1;
@@ -189,14 +189,14 @@ static int sc_live_base_total(const GameState *gs, int pl) {
     int total = 0;
     for (int i = 0; i < P->live.n; i++) {
         Card c;
-        if (rb_decode_card_by_index((uint32_t)P->live.cards[i], &c)) {
+        if (rb_decode_card_by_index((uint32_t)P->live.v[i], &c)) {
             total += (int)c.score;
             rb_free_card(&c);
         }
     }
     for (int i = 0; i < P->success.n; i++) {
         Card c;
-        if (rb_decode_card_by_index((uint32_t)P->success.cards[i], &c)) {
+        if (rb_decode_card_by_index((uint32_t)P->success.v[i], &c)) {
             total += (int)c.score;
             rb_free_card(&c);
         }
@@ -380,9 +380,9 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
         }
     } else {
         for (int i = 0; i < P->live.n && ncand < RB_MAX_ZONE; i++)
-            cand[ncand++] = P->live.cards[i];
+            cand[ncand++] = P->live.v[i];
         for (int i = 0; i < P->success.n && ncand < RB_MAX_ZONE; i++)
-            cand[ncand++] = P->success.cards[i];
+            cand[ncand++] = P->success.v[i];
         for (int i = 0; i < RB_STAGE_SIZE && ncand < RB_MAX_ZONE; i++)
             if (P->stage[i] != RB_EMPTY_SLOT) cand[ncand++] = P->stage[i];
         /* score.rs:431-449 -- a card id names ONE physical card, but the chain
@@ -775,9 +775,9 @@ int rb_execute_modify_required_hearts(GameState *gs, int actor, AbilityEffect *e
 #endif
             int nz = 0;
             if (location && (!strcmp(location, "success_live_zone") || !strcmp(location, "success_live_card_zone"))) {
-                for (int i = 0; i < P->success.n; i++) zone_cards[nz++] = P->success.cards[i];
+                for (int i = 0; i < P->success.n; i++) zone_cards[nz++] = P->success.v[i];
             } else if (location && (rb_core_zone_is(location, RB_CORE_ZONE_LIVE_CARD_ZONE) || !strcmp(location, "live_zone"))) {
-                for (int i = 0; i < P->live.n; i++) zone_cards[nz++] = P->live.cards[i];
+                for (int i = 0; i < P->live.n; i++) zone_cards[nz++] = P->live.v[i];
             } else {
                 for (int i = 0; i < RB_STAGE_SIZE; i++)
                     if (P->stage[i] != RB_EMPTY_SLOT) zone_cards[nz++] = P->stage[i];
@@ -794,16 +794,16 @@ int rb_execute_modify_required_hearts(GameState *gs, int actor, AbilityEffect *e
     /* ── Build candidate card ids (live, or live+success when self-target
        activating card sits in success_live_card_zone). ── */
     int in_success = 0;
-    if (act >= 0) for (int i = 0; i < P->success.n; i++) if (P->success.cards[i] == act) { in_success = 1; break; }
+    if (act >= 0) for (int i = 0; i < P->success.n; i++) if (P->success.v[i] == act) { in_success = 1; break; }
 #ifndef RB_PROFILE_TIGHT
     int card_ids[RB_MAX_ZONE];
 #endif
     int nids = 0;
     if (self_target && in_success) {
-        for (int i = 0; i < P->live.n && nids < RB_MAX_ZONE; i++) card_ids[nids++] = P->live.cards[i];
-        for (int i = 0; i < P->success.n && nids < RB_MAX_ZONE; i++) card_ids[nids++] = P->success.cards[i];
+        for (int i = 0; i < P->live.n && nids < RB_MAX_ZONE; i++) card_ids[nids++] = P->live.v[i];
+        for (int i = 0; i < P->success.n && nids < RB_MAX_ZONE; i++) card_ids[nids++] = P->success.v[i];
     } else {
-        for (int i = 0; i < P->live.n && nids < RB_MAX_ZONE; i++) card_ids[nids++] = P->live.cards[i];
+        for (int i = 0; i < P->live.n && nids < RB_MAX_ZONE; i++) card_ids[nids++] = P->live.v[i];
     }
 
     /* Filter by self_target / group / original score. */
@@ -879,7 +879,7 @@ void rb_execute_modify_required_hearts_standard(GameState *gs, int actor,
     for (int ci = 0; ci < ncol; ci++) {
         int color = colors[ci];
         for (int i = 0; i < P->live.n; i++) {
-            int cid = P->live.cards[i];
+            int cid = P->live.v[i];
             int modifier = !strcmp(operation, "increase") ? value
                          : !strcmp(operation, "decrease") ? -value : 0;
             rb_mods_add_need_heart(&gs->mods, cid, color, (int16_t)modifier);
@@ -957,7 +957,7 @@ void rb_apply_pending_live_start_heart_mods(GameState *g, int pl) {
         if (take <= 0) continue;
         for (int ci = 0; ci < m.n_colors; ci++) {
             for (int k = 0; k < take; k++) {
-                int cid = P->live.cards[k];
+                int cid = P->live.v[k];
                 rb_mods_add_need_heart(&g->mods, cid, m.colors[ci], (int16_t)m.value);
                 rb_gsc_record_ability_application(g, m.source_card_id, m.effect_text,
                                                   "need_heart_mod", cid,
@@ -1029,7 +1029,7 @@ int rb_execute_modify_required_hearts_success(GameState *gs, int actor, AbilityE
 
     int card_ids[RB_MAX_ZONE]; int nids = 0;
     if (card_type && rb_effect_card_type_is(card_type, RB_ECT_LIVE_CARD)) {
-        for (int i = 0; i < P->success.n && nids < RB_MAX_ZONE; i++) card_ids[nids++] = P->success.cards[i];
+        for (int i = 0; i < P->success.n && nids < RB_MAX_ZONE; i++) card_ids[nids++] = P->success.v[i];
     }
 
     int delta = !strcmp(operation, "increase") ? value

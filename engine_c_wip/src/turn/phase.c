@@ -241,7 +241,7 @@ static void activate_wait_members(GameState *g, int pl) {
     int owned[RB_STAGE_SIZE + RB_MAX_ZONE]; int n_owned=0;
     /* collect owned card ids for delayed tick */
     for(int s=0;s<RB_STAGE_SIZE;s++) if(P->stage[s]!=RB_EMPTY_SLOT) owned[n_owned++]=P->stage[s];
-    for(int i=0;i<P->energy.n && n_owned < RB_STAGE_SIZE + RB_MAX_ZONE;i++) owned[n_owned++]=P->energy.cards[i];
+    for(int i=0;i<P->energy.n && n_owned < RB_STAGE_SIZE + RB_MAX_ZONE;i++) owned[n_owned++]=P->energy.v[i];
     for(int q=0;q<RB_STAGE_SIZE;q++) if(P->stage[q]!=RB_EMPTY_SLOT &&
         (P->stage_wait[q] || (rb_mods_get_orientation(&g->mods, P->stage[q]) &&
                              !strcmp(rb_mods_get_orientation(&g->mods, P->stage[q]), "wait")))) {
@@ -266,7 +266,7 @@ static void activate_wait_members(GameState *g, int pl) {
     if (active_now < 0) active_now = 0;
     if (active_now > P->energy.n) active_now = P->energy.n;
     for (int i = active_now; i < P->energy.n; i++)
-        if (rb_mods_is_delayed_cannot_active(&g->mods, P->energy.cards[i])) excluded_energy++;
+        if (rb_mods_is_delayed_cannot_active(&g->mods, P->energy.v[i])) excluded_energy++;
     rb_mods_tick_delayed_for(&g->mods, owned, n_owned);
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[ACT_MUT] phase_active_energy %d->%d (n=%d excluded=%d)\n",
@@ -696,14 +696,8 @@ g->active = g->first_attacker;
    victory, evict illegally-zoned cards, recompute constants, clear the
    resolution zone, detect permanent loops, then process pending auto-abilities. */
 
-static void bag_push_local(RbBag *b, int c) { if (b->n < RB_MAX_ZONE) b->cards[b->n++] = c; }
-static int  bag_remove_at_local(RbBag *b, int i) {
-    if (i < 0 || i >= b->n) return -1;
-    int c = b->cards[i];
-    for (int j = i; j < b->n - 1; j++) b->cards[j] = b->cards[j + 1];
-    b->n--;
-    return c;
-}
+static void bag_push_local(RbBag *b, int c) { rb_bag_push(b, c); }
+static int  bag_remove_at_local(RbBag *b, int i) { return rb_bag_remove_at(b, i); }
 
 void rb_player_refresh(GameState *g, int pl) {
     /* Rust Player::refresh() recomputes cached derived zone state AND, when the
@@ -718,10 +712,10 @@ void rb_player_refresh(GameState *g, int pl) {
     RbPlayer *P = &g->p[pl];
     if (P->deck.n == 0 && P->discard.n > 0) {
         /* Rust Player::refresh (core/player.rs:634-648) shuffles the waitroom and
-           pushes the WHOLE of it under the deck; main_deck.cards is a Vec, so it
+           pushes the WHOLE of it under the deck; main_deck.v is a Vec, so it
            is unbounded. The C RbBag is capped at RB_MAX_ZONE, so the surplus has
            to STAY in the waitroom. The old body copied the entire waitroom into
-           deck.cards[] with no cap expression at all and then cleared discard.n
+           deck.v[] with no cap expression at all and then cleared discard.n
            unconditionally — the "a card leaves one zone and arrives in none"
            shape zones.c:102-119 already fixed for its twin rb_zone_refresh.
            Still latent (the deck.n == 0 guard makes discard.n the only
@@ -731,17 +725,11 @@ void rb_player_refresh(GameState *g, int pl) {
            Shuffling the WAITROOM before the copy rather than the deck after it is
            byte-equivalent whenever everything crosses — deck.n == 0 here, so
            both orderings run the same number of draws over the same set. */
-        rb_shuffle(P->discard.cards, P->discard.n);
-        int moved = 0;
-        while (moved < P->discard.n && P->deck.n < RB_MAX_ZONE)
-            P->deck.cards[P->deck.n++] = P->discard.cards[moved++];
-        if (moved < P->discard.n) {
-            for (int i = moved; i < P->discard.n; i++)
-                P->discard.cards[i - moved] = P->discard.cards[i];
-            P->discard.n -= moved;
-        } else {
-            P->discard.n = 0;
-        }
+        rb_shuffle(P->discard.v, P->discard.n);
+        int moved = P->discard.n;
+        for (int i = 0; i < moved; i++)
+            rb_bag_push(&P->deck, P->discard.v[i]);
+        P->discard.n = 0;
         P->deck_refreshed_this_turn = 1;
         rb_deck_refresh_mark_pending(g, pl);
     }
@@ -811,7 +799,7 @@ static int evict_non_live_from_live_slot(GameState *g, int seat) {
     RbPlayer *P = &g->p[seat];
     int evicted = 0;
     for (int i = P->live.n - 1; i >= 0; i--) {
-        int cid = P->live.cards[i];
+        int cid = P->live.v[i];
         if (!rb_card_is_live(cid)) {
             int c = bag_remove_at_local(&P->live, i);
             if (rb_card_is_energy(c)) bag_push_local(&P->energy_deck, c);
@@ -829,7 +817,7 @@ static int evict_non_live_from_live_slot(GameState *g, int seat) {
 void rb_check_invalid_energy_cards(GameState *g, int pl) {
     RbPlayer *P = &g->p[pl];
     for (int i = P->energy.n - 1; i >= 0; i--) {
-        int cid = P->energy.cards[i];
+        int cid = P->energy.v[i];
         if (!rb_card_is_energy(cid)) {
             int c = bag_remove_at_local(&P->energy, i);
             bag_push_local(&P->discard, c);
@@ -892,7 +880,7 @@ void rb_check_invalid_resolution_zone(GameState *g) {
        test_c_rule_5_8_returns_to_owner_not_active_seat).
 
        `unwrap_or(active)` is reproduced, not approximated: an entry with no
-       owner stamp -- written straight into g->resolution.cards[] rather than
+       owner stamp -- written straight into g->resolution.v[] rather than
        through rb_resolution_add(_for_owner), which several suites do -- falls
        back to g->active, and the 0xFF sentinel that
        rb_resolution_add_for_owner stores for "owner unknown" lands in the same
@@ -1148,7 +1136,7 @@ int rb_build_alt_cost_candidates(const GameState *g, int pl, int exclude_id,
         char needle[RB_PTC_NAME_MAX];
         rb_normalize_member_name(chars[i], needle, sizeof(needle));
         for (int h = 0; h < g->p[pl].hand.n; h++) {
-            int cid = g->p[pl].hand.cards[h];
+            int cid = g->p[pl].hand.v[h];
             if (cid == exclude_id) continue;
             if (!rb_card_is_member(cid)) continue;
             Card c;
@@ -1430,11 +1418,11 @@ int rb_discard_play_time_alt_cost(GameState *g, int pl, int played_card_id) {
     for (int i = 0; i < n; i++) {
         int idx = -1;
         for (int j = 0; j < P->hand.n; j++)
-            if (P->hand.cards[j] == to_discard[i]) { idx = j; break; }
+            if (P->hand.v[j] == to_discard[i]) { idx = j; break; }
         if (idx < 0) continue;
         int cid = rb_hand_remove_card(P, idx);
-        if (cid >= 0 && P->discard.n < RB_MAX_ZONE) {
-            P->discard.cards[P->discard.n++] = cid;
+        if (cid >= 0) {
+            rb_bag_push(&P->discard, cid);
             if (n_removed < RB_PTC_MAX_CHARS) removed[n_removed++] = cid;
         }
     }
@@ -1457,7 +1445,7 @@ void rb_shuffle_waitroom_members_to_deck_bottom(GameState *g, int pl) {
     int remaining[RB_MAX_ZONE];
     int n_remaining = 0;
     for (int i = 0; i < P->discard.n; i++) {
-        int cid = P->discard.cards[i];
+        int cid = P->discard.v[i];
         if (rb_card_is_member(cid)) {
             if (n_members < RB_MAX_ZONE) members[n_members++] = cid;
         } else {
@@ -1465,10 +1453,10 @@ void rb_shuffle_waitroom_members_to_deck_bottom(GameState *g, int pl) {
         }
     }
     rb_shuffle(members, n_members);
-    for (int i = 0; i < n_remaining; i++) P->discard.cards[i] = remaining[i];
+    for (int i = 0; i < n_remaining; i++) P->discard.v[i] = remaining[i];
     P->discard.n = n_remaining;
     for (int i = 0; i < n_members; i++) {
-        if (P->deck.n < RB_MAX_ZONE) P->deck.cards[P->deck.n++] = members[i];
+        rb_bag_push(&P->deck, members[i]);
     }
 }
 
@@ -1514,7 +1502,7 @@ int rb_handle_set_live_card(GameState *g, int card_id) {
     RbPlayer *P = &g->p[g->active];
     int idx = -1;
     for (int i = 0; i < P->hand.n; i++) {
-        if (P->hand.cards[i] == card_id) { idx = i; break; }
+        if (P->hand.v[i] == card_id) { idx = i; break; }
     }
     if (idx < 0) return 0;
     if (P->hand.n <= 0 || idx >= P->hand.n) return 0;
@@ -1549,7 +1537,7 @@ int rb_handle_live_card_selection(GameState *g, int card_id, const int *indices,
         RbPlayer *P = &g->p[g->active];
         idx = -1;
         for (int i = 0; i < P->hand.n; i++) {
-            if (P->hand.cards[i] == card_id) { idx = i; break; }
+            if (P->hand.v[i] == card_id) { idx = i; break; }
         }
         if (idx < 0) idx = 0;
     } else {
@@ -1731,17 +1719,17 @@ int rb_handle_play_member_to_stage(GameState *g, int card_id, const int *indices
     if (card_id >= 0) {
         idx = -1;
         for (int i = 0; i < P->hand.n; i++) {
-            if (P->hand.cards[i] == card_id) { idx = i; break; }
+            if (P->hand.v[i] == card_id) { idx = i; break; }
         }
         if (idx < 0) return 0;   /* Err("Card with id {} not found in hand") */
     } else {
         idx = -1;
         for (int i = 0; i < P->hand.n; i++) {
-            if (rb_card_is_member(P->hand.cards[i])) { idx = i; break; }
+            if (rb_card_is_member(P->hand.v[i])) { idx = i; break; }
         }
         if (idx < 0) return 0;   /* Err("No member cards in hand") */
     }
-    int card = P->hand.cards[idx];
+    int card = P->hand.v[idx];
 
     /* phases.rs:1182-1192 — `card_indices.as_ref().and_then(|v| if v.len() == 2
      * { Some([ALL[v[0]], ALL[v[1]]]) } else { None })`. The indices are AREA

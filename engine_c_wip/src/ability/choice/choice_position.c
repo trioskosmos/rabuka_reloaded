@@ -90,17 +90,11 @@ int rb_move_handle_order_selection(GameState *g, const char *selected)
         RB_DEBUG_LOG( "[ORDER_ANS] pl=%d idx=%ld pool_n=%d order_n=%d deck_n=%d\n",
                 pl, idx, n, r->carried.order_cards.n, P->deck.n);
     if (r->carried.order_to_bottom) {
-        for (int i = 0; i < r->carried.order_cards.n; i++) {
-            if (P->deck.n >= RB_MAX_ZONE) break;
-            P->deck.cards[P->deck.n++] = r->carried.order_cards.v[i];
-        }
+        for (int i = 0; i < r->carried.order_cards.n; i++)
+            rb_bag_push(&P->deck, r->carried.order_cards.v[i]);
     } else {
-        for (int i = r->carried.order_cards.n - 1; i >= 0; i--) {
-            if (P->deck.n >= RB_MAX_ZONE) break;
-            for (int k = P->deck.n; k >= 1; k--) P->deck.cards[k] = P->deck.cards[k - 1];
-            P->deck.cards[0] = r->carried.order_cards.v[i];
-            P->deck.n++;
-        }
+        for (int i = r->carried.order_cards.n - 1; i >= 0; i--)
+            rb_bag_insert(&P->deck, 0, r->carried.order_cards.v[i]);
     }
     for (int i = 0; i < r->carried.order_cards.n; i++)
         rb_resolver_moved_push(g, r->carried.order_cards.v[i]);
@@ -680,7 +674,7 @@ void rb_resolver_handle_double_baton_touch(GameState *g, const char *selected) {
                 int idx = slots[k];
                 int old = P->stage[idx];
                 if (old == RB_EMPTY_SLOT) continue;
-                if (P->discard.n < RB_MAX_ZONE) P->discard.cards[P->discard.n++] = old;
+                rb_bag_push(&P->discard, old);
                 replaced[n_replaced++] = old;
                 P->stage[idx] = RB_EMPTY_SLOT;
                 P->stage_wait[idx] = 0;

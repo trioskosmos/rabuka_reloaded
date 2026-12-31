@@ -148,8 +148,8 @@ static const char *look_player_prefix(const GameState *g, int card_id)
         for (int pl = 0; pl < 2; pl++) {
             const RbPlayer *P = &g->p[pl];
             for (int q = 0; q < RB_STAGE_SIZE; q++) if (P->stage[q] == card_id) return pl == 0 ? "P1" : "P2";
-            for (int i = 0; i < P->live.n; i++) if (P->live.cards[i] == card_id) return pl == 0 ? "P1" : "P2";
-            for (int i = 0; i < P->hand.n; i++) if (P->hand.cards[i] == card_id) return pl == 0 ? "P1" : "P2";
+            for (int i = 0; i < P->live.n; i++) if (P->live.v[i] == card_id) return pl == 0 ? "P1" : "P2";
+            for (int i = 0; i < P->hand.n; i++) if (P->hand.v[i] == card_id) return pl == 0 ? "P1" : "P2";
         }
     }
     return (g && g->active == 1) ? "P2" : "P1";
@@ -335,17 +335,13 @@ static int look_target_player(const GameState *g, int actor, const AbilityEffect
    last. */
 static int look_take_top(RbBag *bag)
 {
-    if (!bag || bag->n <= 0) return -1;
-    int cid = bag->cards[0];
-    for (int i = 1; i < bag->n; i++) bag->cards[i - 1] = bag->cards[i];
-    bag->n--;
-    return cid;
+    return rb_bag_remove_at(bag, 0);
 }
 
 static int look_take_bottom(RbBag *bag)
 {
     if (!bag || bag->n <= 0) return -1;
-    return bag->cards[--bag->n];
+    return bag->v[--bag->n];
 }
 
 static void look_append(LookPool *pool, int cid)
@@ -440,9 +436,9 @@ static int look_at_fetch(GameState *g, int actor, AbilityEffect *effect)
         for (int i = 0; i < take; i++) taken[i] = look_take_bottom(&player->deck);
         for (int i = take - 1; i >= 0; i--) look_append(pool, taken[i]);
     } else if (rb_core_zone_is(source, RB_CORE_ZONE_HAND)) {
-        for (int i = 0; i < player->hand.n && i < count; i++) look_append(pool, player->hand.cards[i]);
+        for (int i = 0; i < player->hand.n && i < count; i++) look_append(pool, player->hand.v[i]);
     } else if (rb_core_zone_is(source, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(source, RB_CORE_ZONE_WAITROOM)) {
-        for (int i = 0; i < player->discard.n && i < count; i++) look_append(pool, player->discard.cards[i]);
+        for (int i = 0; i < player->discard.n && i < count; i++) look_append(pool, player->discard.v[i]);
     } else if (rb_core_zone_is(source, RB_CORE_ZONE_STAGE)) {
         for (int i = 0; i < RB_STAGE_SIZE && i < count; i++)
             if (player->stage[i] != RB_EMPTY_SLOT) look_append(pool, player->stage[i]);
@@ -680,9 +676,8 @@ static void look_remove_origin_card(RbPlayer *player, const char *origin, int ci
     else if (!strcmp(origin, "success_live_zone") || !strcmp(origin, "success")) bag = &player->success;
     if (bag) {
         for (int i = 0; i < bag->n; i++) {
-            if (bag->cards[i] != cid) continue;
-            for (int k = i; k < bag->n - 1; k++) bag->cards[k] = bag->cards[k + 1];
-            bag->n--;
+            if (bag->v[i] != cid) continue;
+            rb_bag_remove_at(bag, i);
             return;
         }
     } else if (rb_core_zone_is(origin, RB_CORE_ZONE_STAGE)) {
@@ -705,17 +700,12 @@ static void look_append_cards(RbBag *bag, const int *cards, int n)
                         cards[i], bag ? bag->n : -1);
     }
     if (!bag) return;
-    for (int i = 0; i < n && bag->n < RB_MAX_ZONE; i++) bag->cards[bag->n++] = cards[i];
+    for (int i = 0; i < n; i++) rb_bag_push(bag, cards[i]);
 }
 
 static void look_prepend_cards(RbBag *bag, const int *cards, int n)
 {
-    if (!bag || n <= 0) return;
-    int count = n;
-    if (count > RB_MAX_ZONE - bag->n) count = RB_MAX_ZONE - bag->n;
-    for (int i = bag->n - 1; i >= 0; i--) bag->cards[i + count] = bag->cards[i];
-    for (int i = 0; i < count; i++) bag->cards[i] = cards[i];
-    bag->n += count;
+    rb_bag_prepend(bag, cards, n);
 }
 
 static void look_place_stage(RbPlayer *player, const int *cards, int n)
@@ -726,8 +716,7 @@ static void look_place_stage(RbPlayer *player, const int *cards, int n)
         for (int j = 0; j < RB_STAGE_SIZE; j++)
             if (player->stage[j] == RB_EMPTY_SLOT) { slot = j; break; }
         if (slot < 0) {
-            if (player->discard.n < RB_MAX_ZONE)
-                player->discard.cards[player->discard.n++] = cards[i];
+            rb_bag_push(&player->discard, cards[i]);
             continue;
         }
         player->stage[slot] = cards[i];
@@ -1274,12 +1263,7 @@ look_end_offer(g);
             for (int i = 0; i < n_selected; i++) {
                 int idx = deck_pos - 1;
                 if (idx > player->deck.n) idx = player->deck.n;
-                if (player->deck.n < RB_MAX_ZONE) {
-                    for (int k = player->deck.n; k > idx; k--)
-                        player->deck.cards[k] = player->deck.cards[k - 1];
-                    player->deck.cards[idx] = selected[i];
-                    player->deck.n++;
-                }
+                rb_bag_insert(&player->deck, idx, selected[i]);
             }
         } else {
             /* Rule 4.8.2: the main deck's order is managed, so putting cards back
@@ -1603,14 +1587,14 @@ void rb_effect_reveal_per_group(GameState *g, int actor, AbilityEffect *e) {
     int n_cards = 0;
     if (rb_core_zone_is(source, RB_CORE_ZONE_HAND)) {
         for (int i = 0; i < player->hand.n && n_cards < RB_MAX_ZONE; i++)
-            card_ids[n_cards++] = player->hand.cards[i];
+            card_ids[n_cards++] = player->hand.v[i];
     } else if (rb_core_zone_is(source, RB_CORE_ZONE_DECK) || rb_core_zone_is(source, RB_CORE_ZONE_DECK_TOP)) {
         int take = count < player->deck.n ? count : player->deck.n;
         for (int i = 0; i < take && n_cards < RB_MAX_ZONE; i++)
-            card_ids[n_cards++] = player->deck.cards[i];
+            card_ids[n_cards++] = player->deck.v[i];
     } else if (rb_core_zone_is(source, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(source, RB_CORE_ZONE_WAITROOM)) {
         for (int i = 0; i < player->discard.n && n_cards < RB_MAX_ZONE; i++)
-            card_ids[n_cards++] = player->discard.cards[i];
+            card_ids[n_cards++] = player->discard.v[i];
     } else if (rb_core_zone_is(source, RB_CORE_ZONE_LOOKED_AT)) {
         LookPool *pool = &g->look_tx.pool[who];
         for (int i = 0; i < pool->cards.n && n_cards < RB_MAX_ZONE; i++)
@@ -1735,7 +1719,7 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
     int multi_deck_revealed = 0;
     if (rb_core_zone_is(source, RB_CORE_ZONE_HAND)) {
         for (int i = 0; i < player->hand.n && n_cards < RB_MAX_ZONE; i++)
-            card_ids[n_cards++] = player->hand.cards[i];
+            card_ids[n_cards++] = player->hand.v[i];
     } else if (rb_core_zone_is(source, RB_CORE_ZONE_DECK) || rb_core_zone_is(source, RB_CORE_ZONE_DECK_TOP)) {
         /* Peek only — the cards stay on the deck for the conditional
            move_cards to consume (look.rs:356-362).
@@ -1816,7 +1800,7 @@ void rb_effect_reveal(GameState *g, int actor, AbilityEffect *e) {
                deck (got 1 expected 3)". */
             int take = count < player->deck.n ? count : player->deck.n;
             for (int i = 0; i < take && n_cards < RB_MAX_ZONE; i++)
-                card_ids[n_cards++] = player->deck.cards[i];
+                card_ids[n_cards++] = player->deck.v[i];
         }
     } else if (rb_core_zone_is(source, RB_CORE_ZONE_LOOKED_AT)) {
         /* look.rs:364-370 — the looked_at arm runs the type/heart filter. */
@@ -1914,14 +1898,14 @@ void rb_effect_select(GameState *g, int actor, AbilityEffect *e) {
     int n_cards = 0;
     if (rb_core_zone_is(source, RB_CORE_ZONE_HAND)) {
         for (int i = 0; i < P->hand.n && n_cards < RB_MAX_ZONE; i++)
-            card_ids[n_cards++] = P->hand.cards[i];
+            card_ids[n_cards++] = P->hand.v[i];
     } else if (rb_core_zone_is(source, RB_CORE_ZONE_DECK)) {
         int take = count < P->deck.n ? count : P->deck.n;
         for (int i = 0; i < take && n_cards < RB_MAX_ZONE; i++)
-            card_ids[n_cards++] = P->deck.cards[P->deck.n - 1 - i];
+            card_ids[n_cards++] = P->deck.v[P->deck.n - 1 - i];
     } else if (rb_core_zone_is(source, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(source, RB_CORE_ZONE_WAITROOM)) {
         for (int i = 0; i < P->discard.n && n_cards < RB_MAX_ZONE; i++)
-            card_ids[n_cards++] = P->discard.cards[i];
+            card_ids[n_cards++] = P->discard.v[i];
     } else if (rb_core_zone_is(source, RB_CORE_ZONE_STAGE)) {
         for (int i = 0; i < RB_STAGE_SIZE; i++)
             if (P->stage[i] != RB_EMPTY_SLOT && n_cards < RB_MAX_ZONE)
@@ -2408,8 +2392,7 @@ static void look_discard_unmatched(GameState *g, int owner, AbilityEffect *paren
     LookPool *pool = &g->look_tx.pool[owner];
     RbPlayer *player = &g->p[owner];
     for (int i = 0; i < pool->cards.n; i++)
-        if (player->discard.n < RB_MAX_ZONE)
-            player->discard.cards[player->discard.n++] = pool->cards.v[i];
+        rb_bag_push(&player->discard, pool->cards.v[i]);
     rb_i16vec_clear(&pool->cards);
     if (parent && parent->followup_action)
         rb_execute_effect_ex(g, owner, parent->followup_action,

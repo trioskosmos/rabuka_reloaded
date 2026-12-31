@@ -112,11 +112,11 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
         for (int area = 0; area < RB_STAGE_SIZE && n < wanted; area++) {
             RbBag *under = &g->p[pl].under_cards[area];
             for (int i = 0; i < under->n && n < wanted; i++) {
-                int cid = under->cards[i];
+                int cid = under->v[i];
                 if (ctype && !rb_card_matches_type(cid, ctype)) continue;
                 if (group && !rb_move_card_matches_group_csv(cid, group)) continue;
                 out_ids[n++] = cid;
-                for (int k = i; k < under->n - 1; k++) under->cards[k] = under->cards[k + 1];
+                for (int k = i; k < under->n - 1; k++) under->v[k] = under->v[k + 1];
                 under->n--;
                 i--;
             }
@@ -495,18 +495,18 @@ int rb_move_resolve_from_revealed_cards(GameState *g, int actor, AbilityEffect *
         int id = taken[i];
         int pos = -1;
         for (int j = 0; j < g->p[0].deck.n; j++)
-            if (g->p[0].deck.cards[j] == id) { pos = j; break; }
+            if (g->p[0].deck.v[j] == id) { pos = j; break; }
         if (pos >= 0) {
             for (int j = pos; j + 1 < g->p[0].deck.n; j++)
-                g->p[0].deck.cards[j] = g->p[0].deck.cards[j + 1];
+                g->p[0].deck.v[j] = g->p[0].deck.v[j + 1];
             g->p[0].deck.n--;
             continue;
         }
         for (int j = 0; j < g->p[1].deck.n; j++)
-            if (g->p[1].deck.cards[j] == id) { pos = j; break; }
+            if (g->p[1].deck.v[j] == id) { pos = j; break; }
         if (pos >= 0) {
             for (int j = pos; j + 1 < g->p[1].deck.n; j++)
-                g->p[1].deck.cards[j] = g->p[1].deck.cards[j + 1];
+                g->p[1].deck.v[j] = g->p[1].deck.v[j + 1];
             g->p[1].deck.n--;
         }
     }
@@ -515,18 +515,18 @@ int rb_move_resolve_from_revealed_cards(GameState *g, int actor, AbilityEffect *
         int id = taken[i];
         int pos = -1;
         for (int j = 0; j < g->p[0].discard.n; j++)
-            if (g->p[0].discard.cards[j] == id) { pos = j; break; }
+            if (g->p[0].discard.v[j] == id) { pos = j; break; }
         if (pos >= 0) {
             for (int j = pos; j + 1 < g->p[0].discard.n; j++)
-                g->p[0].discard.cards[j] = g->p[0].discard.cards[j + 1];
+                g->p[0].discard.v[j] = g->p[0].discard.v[j + 1];
             g->p[0].discard.n--;
             continue;
         }
         for (int j = 0; j < g->p[1].discard.n; j++)
-            if (g->p[1].discard.cards[j] == id) { pos = j; break; }
+            if (g->p[1].discard.v[j] == id) { pos = j; break; }
         if (pos >= 0) {
             for (int j = pos; j + 1 < g->p[1].discard.n; j++)
-                g->p[1].discard.cards[j] = g->p[1].discard.cards[j + 1];
+                g->p[1].discard.v[j] = g->p[1].discard.v[j + 1];
             g->p[1].discard.n--;
         }
     }

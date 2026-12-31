@@ -730,8 +730,8 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
                removals of this same answer have already shifted the positions. */
             RbPlayer *P = &g->p[actor];
             for (int j = 0; j < P->live.n; j++) {
-                if (P->live.cards[j] != cid) continue;
-                for (int k = j; k < P->live.n - 1; k++) P->live.cards[k] = P->live.cards[k + 1];
+                if (P->live.v[j] != cid) continue;
+                for (int k = j; k < P->live.n - 1; k++) P->live.v[k] = P->live.v[k + 1];
                 if (P->live.n > 0) P->live.n--;
                 break;
             }
@@ -1391,7 +1391,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
             int chosen = idx;
             if (chosen>=0 && chosen<3 && g->p[actor].stage[chosen]!=-1) {
                 int cid = rb_resolver_resume_host(g);
-                g->p[actor].under_cards[chosen].cards[g->p[actor].under_cards[chosen].n++] = cid;
+                rb_bag_push(&g->p[actor].under_cards[chosen], cid);
                 /* choice/mod.rs:429-451 — clear_all_for_card, record_card_movement,
                  * selection.moved_cards (deduped), state_change=="wait" orientation,
                  * push_movement_event(source_zone -> under_member, effect_only=true),
@@ -1669,7 +1669,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                        3055/3130/3127). */
                     if (!is_select_action) {
                         for(int i=idx;i<g->p[actor].live.n-1;i++)
-                            g->p[actor].live.cards[i]=g->p[actor].live.cards[i+1];
+                            g->p[actor].live.v[i]=g->p[actor].live.v[i+1];
                         if(g->p[actor].live.n>0) g->p[actor].live.n--;
                     }
                 }
@@ -1790,20 +1790,20 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
             for(int i=snapshot_n-1;i>=0;i--) if(!keep_set[i]) {
                 int cid = g->keep_shuffle_under_snapshot[0][i];
                 /* remove from current hand if present */
-                for(int j=0;j<P->hand.n;j++) if(P->hand.cards[j]==cid){ for(int k=j;k<P->hand.n-1;k++) P->hand.cards[k]=P->hand.cards[k+1]; P->hand.n--; break; }
+                for(int j=0;j<P->hand.n;j++) if(P->hand.v[j]==cid){ for(int k=j;k<P->hand.n-1;k++) P->hand.v[k]=P->hand.v[k+1]; P->hand.n--; break; }
                 /* BOUND: every other deck writer in the tree guards this with
                    `n < RB_MAX_ZONE` (draw.c:821, draw.c:828 and others). These two
                    C6 keep-N-shuffle-under writes did not, so a full deck walks off
-                   the end of RbBag.cards[RB_MAX_ZONE]. The cards are moved
+                   the end of RbBag.v[RB_MAX_ZONE]. The cards are moved
                    SNAPSHOT order (Rust choice.rs:1151/1176 iterates the snapshot),
                    so bounding loses nothing. */
-                if (P->deck.n < RB_MAX_ZONE) P->deck.cards[P->deck.n++]=cid;
+                rb_bag_push(&P->deck, cid);
             }
             g->keep_shuffle_under_selected_n=0;
             /* Snapshot opponent hand before prompting (choice.rs:1154) */
             RbPlayer *Opp = &g->p[actor_pending ^ 1];
             g->keep_shuffle_under_snapshot_n[1]=Opp->hand.n;
-            for(int i=0;i<Opp->hand.n && i<RB_MAX_HAND;i++) g->keep_shuffle_under_snapshot[1][i]=Opp->hand.cards[i];
+            for(int i=0;i<Opp->hand.n && i<RB_MAX_HAND;i++) g->keep_shuffle_under_snapshot[1][i]=Opp->hand.v[i];
             int opp_len = g->keep_shuffle_under_snapshot_n[1];
             int pick = count_needed; if(pick>opp_len) pick=opp_len;
             g->keep_shuffle_under_phase=2;
@@ -1835,14 +1835,14 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
             for(int i=0;i<g->keep_shuffle_under_selected_n;i++) if(g->keep_shuffle_under_selected[i]>=0) keep_set[g->keep_shuffle_under_selected[i]]=1;
             for(int i=snap_n-1;i>=0;i--) if(!keep_set[i]) {
                 int cid = g->keep_shuffle_under_snapshot[1][i];
-                for(int j=0;j<P->hand.n;j++) if(P->hand.cards[j]==cid){ for(int k=j;k<P->hand.n-1;k++) P->hand.cards[k]=P->hand.cards[k+1]; P->hand.n--; break; }
+                for(int j=0;j<P->hand.n;j++) if(P->hand.v[j]==cid){ for(int k=j;k<P->hand.n-1;k++) P->hand.v[k]=P->hand.v[k+1]; P->hand.n--; break; }
                 /* BOUND: every other deck writer in the tree guards this with
                    `n < RB_MAX_ZONE` (draw.c:821, draw.c:828 and others). These two
                    C6 keep-N-shuffle-under writes did not, so a full deck walks off
-                   the end of RbBag.cards[RB_MAX_ZONE]. The cards are moved
+                   the end of RbBag.v[RB_MAX_ZONE]. The cards are moved
                    SNAPSHOT order (Rust choice.rs:1151/1176 iterates the snapshot),
                    so bounding loses nothing. */
-                if (P->deck.n < RB_MAX_ZONE) P->deck.cards[P->deck.n++]=cid;
+                rb_bag_push(&P->deck, cid);
             }
             g->keep_shuffle_under_phase=0;
             g->keep_shuffle_under_snapshot_n[0]=0; g->keep_shuffle_under_snapshot_n[1]=0;

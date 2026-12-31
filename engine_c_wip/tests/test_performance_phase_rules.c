@@ -62,7 +62,7 @@ static void setup_game_with_decks(TestGame *tg, const int p1_stage[3], int fille
 static int set_live_card(TestGame *tg, int card_id) {
     RbPlayer *player = &tg->state.p[0];
     for (int i = 0; i < player->hand.n; i++) {
-        if (player->hand.cards[i] != card_id) continue;
+        if (player->hand.v[i] != card_id) continue;
         int card = rb_hand_remove_card(player, i);
         return card >= 0 && rb_live_add_card(player, card) == 0;
     }
@@ -154,7 +154,7 @@ static    TestGame tg;
 
     CHECK_EQ(tg.state.p[0].success.n, 1,
              "Passed live card should be in success zone");
-    CHECK(tg.state.p[0].success.n > 0 && tg.state.p[0].success.cards[0] == live,
+    CHECK(tg.state.p[0].success.n > 0 && tg.state.p[0].success.v[0] == live,
           "Success zone card should match set live card");
 
     RbLiveSnapshot *snapshot = p1_snapshot(&tg);
@@ -238,7 +238,7 @@ static    TestGame tg;
     setup_yell_game(&tg);
     int sumire = test_id(&tg, "PL!SP-bp2-015-N");
     int wien = test_id(&tg, "PL!SP-bp2-021-N");
-    int live = tg.state.p[0].hand.cards[0];
+    int live = tg.state.p[0].hand.v[0];
     tg.state.yell_count_mod[0] = yell_bonus;
 
     advance_to_live_card_set_p1(&tg);

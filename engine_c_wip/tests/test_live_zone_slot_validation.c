@@ -107,13 +107,13 @@ static void fill_decks(TestGame *tg, int filler) {
 static int push_live(TestGame *tg, int pl, int card_id) {
     RbBag *b = &tg->state.p[pl].live;
     if (b->n >= RB_MAX_LIVE_CARDS) return 0;
-    b->cards[b->n++] = card_id;
+    rb_bag_push(b, card_id);
     return 1;
 }
 
 static int bag_has(const RbBag *b, int card_id) {
     for (int i = 0; i < b->n; i++)
-        if (b->cards[i] == card_id) return 1;
+        if (b->v[i] == card_id) return 1;
     return 0;
 }
 

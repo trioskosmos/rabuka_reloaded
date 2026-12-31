@@ -253,7 +253,7 @@ static RbDistinctType cost_distinct_type(const AbilityEffect *e) {
    (engine/src/ability/cost/handlers.rs:476-480):
        let indices = if crate::ability::util::distinct_should_dedupe(cost.distinct_any()) {
            crate::ability::util::dedupe_by_normalized_name(
-               &indices, |&i| pl.hand.cards[i], card_db)
+               &indices, |&i| pl.hand.v[i], card_db)
        } else { indices };
 
    Two details matter and both are easy to get wrong:
@@ -287,7 +287,7 @@ static int cost_dedupe_indices_by_name(const RbPlayer *P, const int *idx, int n,
         int keep = 1;
         if (k >= 0 && k < P->hand.n) {
             Card c;
-            if (rb_decode_card_by_index((uint32_t)P->hand.cards[k], &c)) {
+            if (rb_decode_card_by_index((uint32_t)P->hand.v[k], &c)) {
                 if (c.name) {
 #ifdef RB_PROFILE_TIGHT
                     RB_TIGHT_HEAP_ARRAY(char, nm, 256);
@@ -620,9 +620,9 @@ static const char *player_prefix(const GameState *g, int card_id) {
             if (g->p[pl].stage[s] == card_id) return pl == 0 ? "P1" : "P2";
     for (int pl = 0; pl < 2; pl++) {
         for (int i = 0; i < g->p[pl].hand.n; i++)
-            if (g->p[pl].hand.cards[i] == card_id) return pl == 0 ? "P1" : "P2";
+            if (g->p[pl].hand.v[i] == card_id) return pl == 0 ? "P1" : "P2";
         for (int i = 0; i < g->p[pl].energy.n; i++)
-            if (g->p[pl].energy.cards[i] == card_id) return pl == 0 ? "P1" : "P2";
+            if (g->p[pl].energy.v[i] == card_id) return pl == 0 ? "P1" : "P2";
     }
     return "??";
 }
@@ -857,16 +857,22 @@ static int cost_count_matching(const RbCardFilter *f, const int16_t *cards, int 
     return c;
 }
 static const int16_t *cost_zone_cards(const RbPlayer *P, const char *src, int *n) {
+    /* Known-but-EMPTY RbBag owns a NULL `v`; callers use NULL to mean "unknown
+       source zone, Rust returns Ok(())". Return a non-NULL sentinel with n == 0
+       for known zones so an empty hand/energy/deck can never be mistaken for an
+       unvalidated zone (Rule 9.4.2.3: an unpayable mandatory cost refuses). */
+    static const int16_t s_empty_zone[1] = { RB_EMPTY_SLOT };
+    const int16_t *empty = s_empty_zone;
     *n = 0;
     if (!src || !*src) return NULL;
-    if (!strcmp(src, "hand"))          { *n = P->hand.n;          return P->hand.cards; }
+    if (!strcmp(src, "hand"))          { *n = P->hand.n;          return P->hand.v ? P->hand.v : empty; }
     if (!strcmp(src, "waitroom") ||
-        !strcmp(src, "discard"))       { *n = P->discard.n;       return P->discard.cards; }
+        !strcmp(src, "discard"))       { *n = P->discard.n;       return P->discard.v ? P->discard.v : empty; }
     if (!strcmp(src, "energy") ||
-        !strcmp(src, "energy_zone"))   { *n = P->energy.n;        return P->energy.cards; }
+        !strcmp(src, "energy_zone"))   { *n = P->energy.n;        return P->energy.v ? P->energy.v : empty; }
     if (!strcmp(src, "deck") ||
         !strcmp(src, "deck_top") ||
-        !strcmp(src, "deck_bottom"))   { *n = P->deck.n;          return P->deck.cards; }
+        !strcmp(src, "deck_bottom"))   { *n = P->deck.n;          return P->deck.v ? P->deck.v : empty; }
     if (!strcmp(src, "stage")) {
         static int16_t stage_ids[RB_STAGE_SIZE];
         int k = 0;
@@ -936,7 +942,7 @@ static int validate_leaf_cost_for(const GameState *g, int actor,
         int nvals = cost_values_any(cost, vals, 16);
         int available = 0;
         for (int i = 0; i < P->hand.n; i++) {
-            int cid = P->hand.cards[i];
+            int cid = P->hand.v[i];
             if (card_type && *card_type && !rb_card_matches_type(cid, card_type)) continue;
             if (nvals > 0) {
                 Card c;
@@ -1287,7 +1293,7 @@ static int offer_same_unit_cost(GameState *g, int actor, const AbilityEffect *co
 #endif
     int n_units = 0;
     for (int i = 0; i < P->hand.n; i++) {
-        int cid = P->hand.cards[i];
+        int cid = P->hand.v[i];
         if (!rb_count_matching_filter(&filter, &cid, 1)) continue;
         const char *u = rb_card_unit_name(cid);
         int found = -1;
@@ -1310,7 +1316,7 @@ static int offer_same_unit_cost(GameState *g, int actor, const AbilityEffect *co
 #endif
     int n_eligible = 0;
     for (int i = 0; i < P->hand.n && n_eligible < RB_MAX_ZONE; i++) {
-        int cid = P->hand.cards[i];
+        int cid = P->hand.v[i];
         const char *u = rb_card_unit_name(cid);
         for (int k = 0; k < n_units; k++)
             if (!strcmp(unit_names[k], u) && unit_counts[k] >= count) {
@@ -1438,7 +1444,7 @@ static int check_zone_cost_availability(GameState *g, int actor,
         int n_cards = 0;
         const int16_t *cards = cost_zone_cards(P, zone_name, &n_cards);
         /* Rust util.rs:2218 — `Some(Zone::Deck) | Some(Zone::DeckTop) |
-           Some(Zone::DeckBottom) => &player.main_deck.cards`, so
+           Some(Zone::DeckBottom) => &player.main_deck.v`, so
            handlers.rs:735's `count_in_zone(player, zone_name, ..)` COUNTS THE DECK.
            cost_zone_cards deliberately has no deck arm because its OTHER caller,
            validate_leaf_cost_for, must return Ok(()) for a deck-sourced cost
@@ -1457,7 +1463,7 @@ static int check_zone_cost_availability(GameState *g, int actor,
            控え室に置く」. */
         if (!cards && (rb_core_zone_is(zone_name, RB_CORE_ZONE_DECK) || rb_core_zone_is(zone_name, RB_CORE_ZONE_DECK_TOP) ||
                        rb_core_zone_is(zone_name, RB_CORE_ZONE_DECK_BOTTOM) || !strcmp(zone_name, "main_deck"))) {
-            cards = P->deck.cards;
+            cards = P->deck.v;
             n_cards = P->deck.n;
         }
         matching = cards ? cost_count_matching(&filter, cards, n_cards) : 0;
@@ -1601,7 +1607,7 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
                 if (P->stage[i] != RB_EMPTY_SLOT) ids[n_ids++] = P->stage[i];
         } else {
             for (int i = 0; i < P->discard.n && n_ids < RB_MAX_ZONE; i++)
-                ids[n_ids++] = P->discard.cards[i];
+                ids[n_ids++] = P->discard.v[i];
         }
         int matching = 0;
 #ifdef RB_PROFILE_TIGHT
@@ -1729,7 +1735,7 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
                engine's `card.group` is DERIVED from the series and exposed by
                rb_card_group_name (handlers.rs:884-895 reads Card.group). */
             for (int i = 0; i < P->hand.n && n_groups < 32; i++) {
-                int cid = P->hand.cards[i];
+                int cid = P->hand.v[i];
                 const char *gn = rb_card_group_name(cid);
                 if (!gn || !*gn) continue;
                 int found = -1;
@@ -1743,7 +1749,7 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
                 group_counts[found]++;
             }
             for (int i = 0; i < P->hand.n && n_matching < RB_MAX_HAND; i++) {
-                int cid = P->hand.cards[i];
+                int cid = P->hand.v[i];
                 const char *gn = rb_card_group_name(cid);
                 if (!gn || !*gn) continue;
                 for (int g = 0; g < n_groups; g++) {
@@ -1772,7 +1778,7 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
             rb_effect_filter_subset(cost, cost_f);
             (void)card_type;
             for (int i = 0; i < P->hand.n && n_matching < RB_MAX_HAND; i++) {
-                int cid = P->hand.cards[i];
+                int cid = P->hand.v[i];
                 if (rb_card_matches_filter(cid, cost_f)) matching_indices[n_matching++] = i;
             }
 #ifdef RB_PROFILE_TIGHT
@@ -1818,8 +1824,8 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
                 fprintf(stderr, "[PAY_MC_SHORT] n_matching=%d count=%d optional=%d\n",
                         n_matching, count, is_optional);
                 for (int i = 0; i < P->hand.n; i++) {
-                    const char *hgn = rb_card_group_name(P->hand.cards[i]);
-                    fprintf(stderr, "  hand[%d]=%d grp='%s'\n", i, P->hand.cards[i],
+                    const char *hgn = rb_card_group_name(P->hand.v[i]);
+                    fprintf(stderr, "  hand[%d]=%d grp='%s'\n", i, P->hand.v[i],
                             hgn && *hgn ? hgn : "-");
                 }
             }
@@ -1973,14 +1979,14 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
         if (card_id < 0) return 0;
         RbBag *from = NULL;
         for (int i = 0; i < P->hand.n; i++)
-            if (P->hand.cards[i] == card_id) { from = &P->hand; break; }
+            if (P->hand.v[i] == card_id) { from = &P->hand; break; }
         if (!from)
             for (int i = 0; i < P->discard.n; i++)
-                if (P->discard.cards[i] == card_id) { from = &P->discard; break; }
+                if (P->discard.v[i] == card_id) { from = &P->discard; break; }
         if (!from) return 0;
         int pos = 0;
-        while (pos < from->n && from->cards[pos] != card_id) pos++;
-        for (int i = pos; i + 1 < from->n; i++) from->cards[i] = from->cards[i + 1];
+        while (pos < from->n && from->v[pos] != card_id) pos++;
+        for (int i = pos; i + 1 < from->n; i++) from->v[i] = from->v[i + 1];
         from->n--;
         const char *dst = rb_effect_dest_str(cost) ? rb_effect_dest_str(cost) : "discard";
         if (rb_core_zone_is(dst, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(dst, RB_CORE_ZONE_WAITROOM))
@@ -2424,8 +2430,7 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
                was present. */
             int cid = rb_energy_pop_back(P);
             if (cid < 0) break;
-            if (P->energy_deck.n < RB_MAX_ZONE)
-                P->energy_deck.cards[P->energy_deck.n++] = cid;
+            rb_bag_push(&P->energy_deck, cid);
         }
         return 1;
     }
@@ -2453,13 +2458,13 @@ static int pay_cost_inner_from(GameState *g, int actor, const AbilityEffect *cos
                explicit count. The card must actually be in that hand. */
             int self_card = cost_self_activating_card(g);
             for (int i = 0; self_card >= 0 && i < P->hand.n; i++)
-                if (P->hand.cards[i] == self_card) { card_ids[n_ids++] = self_card; break; }
+                if (P->hand.v[i] == self_card) { card_ids[n_ids++] = self_card; break; }
         } else if (rb_core_zone_is(source, RB_CORE_ZONE_HAND)) {
             const char *group_names_cost = rbe_group_names_str(cost);
             nvals = cost_values_any(cost, vals, 16);
             has_cost_values = nvals > 0;
             for (int i = 0; i < P->hand.n && n_ids < RB_MAX_HAND; i++) {
-                int cid = P->hand.cards[i];
+                int cid = P->hand.v[i];
                 int match = 1;
                 if (card_type && *card_type && !rb_card_matches_type(cid, card_type)) match = 0;
                 if (match && has_cost_values) {
@@ -3298,7 +3303,7 @@ int rb_pay_cost_change_state(GameState *g, int actor, const AbilityEffect *cost,
 }
 
 /* ── Bag helpers (kept from existing cost.c) ── */
-static void bag_push(RbBag *b, int c) { if (b->n < RB_MAX_ZONE) b->cards[b->n++] = c; }
+static void bag_push(RbBag *b, int c) { rb_bag_push(b, c); }
 
 /* ?? the choice_condition cost's answer side ????????????????????????????????
     Rust: handle_choice_condition (choice/target.rs:498-557) reads the pending

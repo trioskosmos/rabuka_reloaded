@@ -32,9 +32,9 @@ static void scenario_draw_and_score(void){
      * (score.rs:403-452: live + success live + stage, deduped). So the
      * observable contract for modify_score is the modifier, not the player. */
     if(g.p[0].stage[0]==-1 && g.p[0].hand.n>0){
-        int c=g.p[0].hand.cards[0];
+        int c=g.p[0].hand.v[0];
         g.p[0].stage[0]=c;
-        g.p[0].hand.cards[0]=g.p[0].hand.cards[g.p[0].hand.n-1]; g.p[0].hand.n--;
+        g.p[0].hand.v[0]=g.p[0].hand.v[g.p[0].hand.n-1]; g.p[0].hand.n--;
     }
     int cid=g.p[0].stage[0];
     if(cid<0) return;
@@ -64,13 +64,13 @@ static void scenario_live_performance(void){
     rb_seed(0xCAFE); rb_game_init(&g,d0,n0,d1,n1);
     /* force a live into P0's live zone and a stage member with hearts */
     if(g.p[0].hand.n>0){
-        int cid=g.p[0].hand.cards[0];
-        g.p[0].live.cards[g.p[0].live.n++]=cid;
-        g.p[0].hand.cards[0]=g.p[0].hand.cards[g.p[0].hand.n-1]; g.p[0].hand.n--;
+        int cid=g.p[0].hand.v[0];
+        rb_bag_push(&g.p[0].live, cid);
+        g.p[0].hand.v[0]=g.p[0].hand.v[g.p[0].hand.n-1]; g.p[0].hand.n--;
     }
     if(g.p[0].hand.n>0){
-        int cid=g.p[0].hand.cards[0];
-        if(g.p[0].stage[0]==-1){ g.p[0].stage[0]=cid; g.p[0].hand.cards[0]=g.p[0].hand.cards[g.p[0].hand.n-1]; g.p[0].hand.n--; }
+        int cid=g.p[0].hand.v[0];
+        if(g.p[0].stage[0]==-1){ g.p[0].stage[0]=cid; g.p[0].hand.v[0]=g.p[0].hand.v[g.p[0].hand.n-1]; g.p[0].hand.n--; }
     }
     int lives_before=g.p[0].live.n;
     int success_before=g.p[0].success.n;
@@ -103,7 +103,7 @@ static void scenario_condition_gate(void){
     /* A staged member gives modify_score a non-empty candidate pool
      * (score.rs:403-452: live + success live + stage), because with an empty
      * pool nothing is applied and the gate would be untestable. */
-    if(g.p[0].stage[0]==-1 && g.p[0].hand.n>0){ int c=g.p[0].hand.cards[0]; g.p[0].stage[0]=c; g.p[0].hand.cards[0]=g.p[0].hand.cards[g.p[0].hand.n-1]; g.p[0].hand.n--; }
+    if(g.p[0].stage[0]==-1 && g.p[0].hand.n>0){ int c=g.p[0].hand.v[0]; g.p[0].stage[0]=c; g.p[0].hand.v[0]=g.p[0].hand.v[g.p[0].hand.n-1]; g.p[0].hand.n--; }
     int cid=g.p[0].stage[0];
     if(cid<0) return;
     /* score.rs:174 `let value: u8 = effect.value_any().unwrap_or(0);` -- the
@@ -175,7 +175,7 @@ static void scenario_opponent_choice_condition(void){
 static void scenario_cost_modifier(void){
     static GameState g; uint32_t d0[10]={0,1,2,3,4,5,6,7,8,9}; uint32_t d1[10]={10,11,12,13,14,15,16,17,18,19};
     rb_seed(4); rb_game_init(&g,d0,10,d1,10);
-    if(g.p[0].stage[0]==-1 && g.p[0].hand.n>0){ int c=g.p[0].hand.cards[0]; g.p[0].stage[0]=c; g.p[0].hand.cards[0]=g.p[0].hand.cards[g.p[0].hand.n-1]; g.p[0].hand.n--; }
+    if(g.p[0].stage[0]==-1 && g.p[0].hand.n>0){ int c=g.p[0].hand.v[0]; g.p[0].stage[0]=c; g.p[0].hand.v[0]=g.p[0].hand.v[g.p[0].hand.n-1]; g.p[0].hand.n--; }
     int cid=g.p[0].stage[0];
     if(cid==-1) return;
     int before=rb_mods_get_cost(&g.mods,cid);
@@ -193,8 +193,8 @@ static void scenario_heart_modifier(void){
     rb_seed(5); rb_game_init(&g,d0,10,d1,10);
     /* required-hearts modifiers in Rust target the LIVE cards (live_card_zone);
        place the card there so the need_heart modifier actually attaches. */
-    if(g.p[0].live.n==0 && g.p[0].hand.n>0){ int c=g.p[0].hand.cards[0]; g.p[0].hand.cards[0]=g.p[0].hand.cards[g.p[0].hand.n-1]; g.p[0].hand.n--; g.p[0].live.cards[g.p[0].live.n++]=c; }
-    int cid=g.p[0].live.cards[0]; if(g.p[0].live.n==0) return;
+    if(g.p[0].live.n==0 && g.p[0].hand.n>0){ int c = rb_bag_remove_at(&g.p[0].hand, 0); rb_bag_push(&g.p[0].live, c); }
+    int cid=g.p[0].live.v[0]; if(g.p[0].live.n==0) return;
     int before=rb_mods_get_need_heart(&g.mods,cid,0);
     AbilityEffect e={0}; e.action="modify_required_hearts"; e.count=2; rb_effect_append_extra_borrowed(&e, "heart_color", "pink"); rb_effect_append_extra_borrowed(&e, "operation", "increase");
     rb_execute_effect(&g,0,&e);
@@ -214,7 +214,7 @@ static void scenario_look_select(void){
 static void scenario_baton(void){
     static GameState g; uint32_t d0[10]={0,1,2,3,4,5,6,7,8,9}; uint32_t d1[10]={10,11,12,13,14,15,16,17,18,19};
     rb_seed(7); rb_game_init(&g,d0,10,d1,10);
-    if(g.p[0].stage[0]==-1 && g.p[0].hand.n>0){ int c=g.p[0].hand.cards[0]; g.p[0].stage[0]=c; g.p[0].hand.cards[0]=g.p[0].hand.cards[g.p[0].hand.n-1]; g.p[0].hand.n--; }
+    if(g.p[0].stage[0]==-1 && g.p[0].hand.n>0){ int c=g.p[0].hand.v[0]; g.p[0].stage[0]=c; g.p[0].hand.v[0]=g.p[0].hand.v[g.p[0].hand.n-1]; g.p[0].hand.n--; }
     int stage_before = (g.p[0].stage[0]!=-1)+(g.p[0].stage[1]!=-1)+(g.p[0].stage[2]!=-1);
     int hand_before=g.p[0].hand.n;
     AbilityEffect e={0}; e.action="play_baton_touch"; e.count=1;
@@ -231,7 +231,7 @@ static void scenario_live_limit(void){
 static void scenario_group_condition(void){
     static GameState g; uint32_t d0[10]={0,1,2,3,4,5,6,7,8,9}; uint32_t d1[10]={10,11,12,13,14,15,16,17,18,19};
     rb_seed(9); rb_game_init(&g,d0,10,d1,10);
-    if(g.p[0].stage[0]==-1 && g.p[0].hand.n>0){ int c=g.p[0].hand.cards[0]; g.p[0].stage[0]=c; g.p[0].hand.cards[0]=g.p[0].hand.cards[g.p[0].hand.n-1]; g.p[0].hand.n--; }
+    if(g.p[0].stage[0]==-1 && g.p[0].hand.n>0){ int c=g.p[0].hand.v[0]; g.p[0].stage[0]=c; g.p[0].hand.v[0]=g.p[0].hand.v[g.p[0].hand.n-1]; g.p[0].hand.n--; }
     Condition cond={0}; cond.variant=4;
     CondField *f=&cond.fields[cond.n_fields++];
     f->key="location"; f->v.tag=RB_TAG_STR; f->v.s="stage";
@@ -279,7 +279,7 @@ static void scenario_move_looked_at(void){
     e.action="move_cards"; e.source="looked_at"; e.destination="hand"; e.count=1;
     strcpy(e.card_type_field,"member_card");
     rb_execute_effect_ex(&tg.state,0,&e,member);
-    CHECK(tg.state.p[0].hand.n==1 && tg.state.p[0].hand.cards[0]==member,
+    CHECK(tg.state.p[0].hand.n==1 && tg.state.p[0].hand.v[0]==member,
           "looked-at move transfers first matching card to hand");
     int pool[8];
     int n=rb_looked_at_pool(&tg.state, 0,pool,8);
@@ -289,8 +289,8 @@ static void scenario_move_looked_at(void){
     e.source="looked_at_remaining"; e.destination="discard"; e.count=-1;
     e.card_type_field[0]=0;
     rb_execute_effect_ex(&tg.state,0,&e,member);
-    CHECK(tg.state.p[0].discard.n==2 && tg.state.p[0].discard.cards[0]==live &&
-          tg.state.p[0].discard.cards[1]==other,"looked-at remaining moves each leftover exactly once");
+    CHECK(tg.state.p[0].discard.n==2 && tg.state.p[0].discard.v[0]==live &&
+          tg.state.p[0].discard.v[1]==other,"looked-at remaining moves each leftover exactly once");
     CHECK(rb_looked_at_pool(&tg.state, 0,pool,8)==0,"looked-at remaining empties relay pool");
     rb_execute_effect_ex(&tg.state,0,&e,member);
     CHECK(tg.state.p[0].discard.n==2,"empty looked-at relay cannot duplicate cards");
@@ -301,7 +301,7 @@ static void scenario_move_looked_at(void){
     rb_look_add(&tg.state, 1,other);
     e.source="looked_at"; e.destination="hand"; e.count=1; e.target="opponent";
     rb_execute_effect_ex(&tg.state,0,&e,member);
-    CHECK(tg.state.p[1].hand.n==1 && tg.state.p[1].hand.cards[0]==other && tg.state.p[0].hand.n==0,
+    CHECK(tg.state.p[1].hand.n==1 && tg.state.p[1].hand.v[0]==other && tg.state.p[0].hand.n==0,
           "opponent looked-at move uses opponent pool and destination");
     CHECK(rb_looked_at_pool(&tg.state, 0,pool,8)==1 && pool[0]==member,"opponent move leaves actor pool untouched");
     rb_look_clear(&tg.state, 0);
@@ -341,7 +341,7 @@ static void scenario_yell_draw_icons(void){
         else rb_mods_add_need_heart(&tg.state.mods,live,1,100);
         int passed=rb_perform_live(&tg.state,0);
         CHECK(passed==success,"yell draw tested with both live verdicts");
-        CHECK(tg.state.p[0].hand.n==1 && tg.state.p[0].hand.cards[0]==draw_card,
+        CHECK(tg.state.p[0].hand.n==1 && tg.state.p[0].hand.v[0]==draw_card,
               "yell draw resolves independently of live success");
         CHECK(tg.state.p[0].deck.n==0,"yell draw consumes the card below the reveal");
         CHECK(tg.state.p[0].discard.n==(success?1:2),"yell cards discarded after drawing");
@@ -364,7 +364,7 @@ static void scenario_yell_draw_icons(void){
         test_add_to_discard(&tg,fill);
     }
     rb_perform_live(&tg.state,0);
-    CHECK(tg.state.p[0].hand.n==1 && tg.state.p[0].hand.cards[0]==refresh_fill,
+    CHECK(tg.state.p[0].hand.n==1 && tg.state.p[0].hand.v[0]==refresh_fill,
           "yell draw refresh draws only from the previous waitroom");
     CHECK(tg.state.p[0].deck.n==2,"yell draw refresh leaves two cards in deck");
     CHECK(tg.state.p[0].discard.n==2,"current yell and failed live excluded from refresh");
@@ -387,8 +387,8 @@ static void scenario_yell_draw_icons(void){
     tg.state.yell_count_mod[0]=1;
     rb_mods_add_need_heart(&tg.state.mods,live,1,100);
     rb_perform_live(&tg.state,0);
-    CHECK(tg.state.p[0].hand.n==2 && tg.state.p[0].hand.cards[0]==draw1 &&
-          tg.state.p[0].hand.cards[1]==draw2,"all yell cards reveal before either draw resolves");
+    CHECK(tg.state.p[0].hand.n==2 && tg.state.p[0].hand.v[0]==draw1 &&
+          tg.state.p[0].hand.v[1]==draw2,"all yell cards reveal before either draw resolves");
     CHECK(tg.state.p[0].deck.n==0 && tg.state.p[0].discard.n==3,
           "multiple yell draws preserve all cards");
 }
@@ -496,7 +496,7 @@ static int sc_replay(const char *path) {
             else if (!strcmp(tok[0], "deck")) { if (pl == 1) test_add_to_deck(&tg, id); else b = &P->deck; }
             else if (!strcmp(tok[0], "live")) { if (pl == 1) test_add_to_live(&tg, id); else test_add_to_opp_live(&tg, id); }
             else { if (pl == 1) test_add_to_success(&tg, id); else test_add_to_opp_success(&tg, id); }
-            if (b && b->n < RB_MAX_ZONE) b->cards[b->n++] = id;
+            if (b) rb_bag_push(b, id);
         } else if (!strcmp(tok[0], "energy") && ntok >= 3) {
             pl = atoi(tok[1]); int count = atoi(tok[2]);
             if (pl == 1) test_give_energy(&tg, count);
@@ -504,7 +504,7 @@ static int sc_replay(const char *path) {
                 int eid = test_id(&tg, "LL-E-001-SD");
                 RbPlayer *P = &tg.state.p[1];
                 for (int i = 0; i < count; i++) {
-                    if (P->energy.n < RB_MAX_ZONE) P->energy.cards[P->energy.n++] = eid;
+                    rb_bag_push(&P->energy, eid);
                     P->energy_active++;
                 }
             }
@@ -645,16 +645,16 @@ static void tr_build_occ(TestGame *tg) {
         for (int a = 0; a < RB_STAGE_SIZE; a++) tr_occ_add(tg->state.p[pl].stage[a]);
     static const int is_bag = 1;
     (void)is_bag;
-    for (int pl = 0; pl < 2; pl++) { RbBag *b = &tg->state.p[pl].hand; for (int i = 0; i < b->n; i++) tr_occ_add(b->cards[i]); }
-    for (int pl = 0; pl < 2; pl++) { RbBag *b = &tg->state.p[pl].deck; for (int i = 0; i < b->n; i++) tr_occ_add(b->cards[i]); }
-    for (int pl = 0; pl < 2; pl++) { RbBag *b = &tg->state.p[pl].discard; for (int i = 0; i < b->n; i++) tr_occ_add(b->cards[i]); }
-    for (int pl = 0; pl < 2; pl++) { RbBag *b = &tg->state.p[pl].live; for (int i = 0; i < b->n; i++) tr_occ_add(b->cards[i]); }
-    for (int pl = 0; pl < 2; pl++) { RbBag *b = &tg->state.p[pl].success; for (int i = 0; i < b->n; i++) tr_occ_add(b->cards[i]); }
-    for (int pl = 0; pl < 2; pl++) { RbBag *b = &tg->state.p[pl].energy; for (int i = 0; i < b->n; i++) tr_occ_add(b->cards[i]); }
+    for (int pl = 0; pl < 2; pl++) { RbBag *b = &tg->state.p[pl].hand; for (int i = 0; i < b->n; i++) tr_occ_add(b->v[i]); }
+    for (int pl = 0; pl < 2; pl++) { RbBag *b = &tg->state.p[pl].deck; for (int i = 0; i < b->n; i++) tr_occ_add(b->v[i]); }
+    for (int pl = 0; pl < 2; pl++) { RbBag *b = &tg->state.p[pl].discard; for (int i = 0; i < b->n; i++) tr_occ_add(b->v[i]); }
+    for (int pl = 0; pl < 2; pl++) { RbBag *b = &tg->state.p[pl].live; for (int i = 0; i < b->n; i++) tr_occ_add(b->v[i]); }
+    for (int pl = 0; pl < 2; pl++) { RbBag *b = &tg->state.p[pl].success; for (int i = 0; i < b->n; i++) tr_occ_add(b->v[i]); }
+    for (int pl = 0; pl < 2; pl++) { RbBag *b = &tg->state.p[pl].energy; for (int i = 0; i < b->n; i++) tr_occ_add(b->v[i]); }
     for (int pl = 0; pl < 2; pl++)
         for (int a = 0; a < RB_STAGE_SIZE; a++) {
             RbBag *b = &tg->state.p[pl].under_cards[a];
-            for (int i = 0; i < b->n; i++) tr_occ_add(b->cards[i]);
+            for (int i = 0; i < b->n; i++) tr_occ_add(b->v[i]);
         }
 }
 /* "card_no#k" (or "#id", or bare card_no meaning #0) -> template id. */
@@ -686,7 +686,7 @@ static void tr_ref_of(TestGame *tg, int id, char *out, size_t n) {
 }
 static void tr_print_csv(TestGame *tg, RbBag *b) {
     for (int i = 0; i < b->n; i++) {
-        char no[128]; tr_card_no(b->cards[i], no, sizeof no);
+        char no[128]; tr_card_no(b->v[i], no, sizeof no);
         printf("%s%s", i ? "," : "", no);
     }
 }
@@ -790,7 +790,7 @@ static void tr_load(TestGame *tg, char **lines, int lo, int hi) {
                 char *q = strtok(tok[3], ",");
                 while (q) {
                     int id = test_id(tg, q);
-                    if (id >= 0 && b->n < RB_MAX_ZONE) b->cards[b->n++] = id;
+                    if (id >= 0 && b) rb_bag_push(b, id);
                     q = strtok(NULL, ",");
                 }
             }
@@ -812,7 +812,7 @@ static void tr_load(TestGame *tg, char **lines, int lo, int hi) {
                 char *q = strtok(tok[3], ",");
                 while (q) {
                     int id = test_id(tg, q);
-                    if (id >= 0 && b->n < RB_MAX_ZONE) b->cards[b->n++] = id;
+                    if (id >= 0 && b) rb_bag_push(b, id);
                     q = strtok(NULL, ",");
                 }
             }
@@ -1009,7 +1009,8 @@ static void scenario_deferred_costs(void){
     g->queue.cur=0; g->queue.n_entries=1; g->queue.actor=0;
     g->queue.entries[0].card_id=0; g->queue.entries[0].ability_idx=0;
     g->queue.entries[0].optional_cost_result=-1;
-    g->p[0].energy.n=3;
+    int eid = rb_find_card_by_no("LL-E-001-SD");
+    for (int i = 0; i < 3; i++) rb_bag_push(&g->p[0].energy, eid);
     rb_energy_set_active_count(&g->p[0],3);
     test_add_to_hand(&tg, test_id(&tg,"PL!-sd1-010-SD"));
 
@@ -1041,7 +1042,7 @@ static void scenario_deferred_costs(void){
     rb_queue_clear(&g2->queue);
     g2->queue.cur=0; g2->queue.n_entries=1; g2->queue.actor=0;
     g2->queue.entries[0].card_id=0; g2->queue.entries[0].ability_idx=0;
-    g2->p[0].energy.n=1;
+    rb_bag_push(&g2->p[0].energy, rb_find_card_by_no("LL-E-001-SD"));
     rb_energy_set_active_count(&g2->p[0],1);
     AbilityEffect seq2={0}; seq2.action="sequential_cost"; seq2.n_child=2;
     AbilityEffect en2={0}; en2.action="pay_energy"; en2.is_optional=1;
@@ -1088,13 +1089,13 @@ static void scenario_draw_order_and_count(void){
     AbilityEffect e={0}; e.action="draw_card"; e.source="deck";
     e.destination="hand"; e.count=1;
     CHECK(rb_effect_draw_card(g,0,&e,-1)==1,"ordered draw takes one card");
-    CHECK(g->p[0].hand.n==1 && g->p[0].hand.cards[0]==first,
+    CHECK(g->p[0].hand.n==1 && g->p[0].hand.v[0]==first,
           "ordered draw takes index zero first");
-    CHECK(g->p[0].deck.n==1 && g->p[0].deck.cards[0]==second,
+    CHECK(g->p[0].deck.n==1 && g->p[0].deck.v[0]==second,
           "ordered draw retains second card in deck");
     e.count=3;
     CHECK(rb_effect_draw_card(g,0,&e,-1)==1,"short deck returns actual drawn count");
-    CHECK(g->p[0].hand.n==2 && g->p[0].hand.cards[0]==first && g->p[0].hand.cards[1]==second,
+    CHECK(g->p[0].hand.n==2 && g->p[0].hand.v[0]==first && g->p[0].hand.v[1]==second,
           "successive draws preserve exact card order");
     CHECK(g->p[0].deck.n==0,"short draw exhausts deck");
     CHECK(g->last_draw_count==3,"draw step records requested final count like Rust");
@@ -1118,15 +1119,15 @@ static void scenario_draw_filter_fields(void){
             if(decoded) strcpy(e.card_type_field,"member_card");
             else { rb_effect_append_extra_borrowed(&e, "card_type", "member_card"); }
             int n=rb_effect_draw_card(g,0,&e,-1);
-            CHECK(n==1 && g->p[0].hand.n==1 && g->p[0].hand.cards[0]==member,
+            CHECK(n==1 && g->p[0].hand.n==1 && g->p[0].hand.v[0]==member,
                   "default-source member filter draws matching deck card");
             CHECK(g->p[0].stage[0]==member,"filtered draw never substitutes stage for default deck");
-            CHECK(g->p[0].deck.n==1 && g->p[0].deck.cards[0]==live,
+            CHECK(g->p[0].deck.n==1 && g->p[0].deck.v[0]==live,
                   "filtered draw rotates rejected card to deck bottom");
-            g->p[0].hand.n=0;
+            rb_bag_clear(&g->p[0].hand);
             n=rb_effect_draw_card(g,0,&e,-1);
             CHECK(n==0 && g->p[0].hand.n==0,"decoded no-match draw terminates without drawing");
-            CHECK(g->p[0].deck.n==1 && g->p[0].deck.cards[0]==live,
+            CHECK(g->p[0].deck.n==1 && g->p[0].deck.v[0]==live,
                   "decoded no-match draw preserves rejected card");
         }
     }
@@ -1150,9 +1151,9 @@ static void scenario_optional_distinct_draw_resume(void){
     CHECK(g->p[0].hand.n==0,"gate acceptance has not drawn yet");
     rb_resume_with_choice(g,0);
     CHECK(g->p[0].hand.n==2,"accepted optional draw executes");
-    CHECK(g->p[0].hand.cards[0]==dup && g->p[0].hand.cards[1]==other,
+    CHECK(g->p[0].hand.v[0]==dup && g->p[0].hand.v[1]==other,
           "accepted optional draw keeps distinct filtering");
-    CHECK(g->p[0].deck.n==1 && g->p[0].deck.cards[0]==dup,
+    CHECK(g->p[0].deck.n==1 && g->p[0].deck.v[0]==dup,
           "rejected duplicate stays in deck after resume");
 }
 
@@ -1168,17 +1169,17 @@ static void scenario_draw_destination_routing(void){
     AbilityEffect e={0}; e.action="draw_card"; e.count=1;
     e.source="deck"; e.destination="discard";
     rb_execute_effect_ex(g,0,&e,-1);
-    CHECK(g->p[0].discard.n==1 && g->p[0].discard.cards[0]==a,
+    CHECK(g->p[0].discard.n==1 && g->p[0].discard.v[0]==a,
           "discard destination routes to waitroom");
     CHECK(g->p[0].hand.n==0,"discard destination leaves hand empty");
-    CHECK(g->p[0].deck.n==1 && g->p[0].deck.cards[0]==b,
+    CHECK(g->p[0].deck.n==1 && g->p[0].deck.v[0]==b,
           "discard destination consumes only the drawn card");
     test_game_new(&tg);
     test_add_to_deck(&tg,a);
     test_add_to_deck(&tg,b);
     e.destination="deck_top";
     rb_execute_effect_ex(g,0,&e,-1);
-    CHECK(g->p[0].deck.n==2 && g->p[0].deck.cards[0]==a,
+    CHECK(g->p[0].deck.n==2 && g->p[0].deck.v[0]==a,
           "deck_top destination reinserts card on top");
     CHECK(g->p[0].hand.n==0,"deck_top destination leaves hand empty");
     test_game_new(&tg);
@@ -1199,10 +1200,10 @@ static void scenario_filter_draw_distinct(void){
             int other=test_id(&tg,"PL!HS-bp1-005-P");
             CHECK(first>=0 && other>=0,"distinct draw fixture cards exist");
             RbBag *pile=source ? &g->p[0].discard : &g->p[0].deck;
-            pile->n=3;
-            pile->cards[0]=source ? other : first;
-            pile->cards[1]=first;
-            pile->cards[2]=source ? first : other;
+            rb_bag_clear(pile);
+            rb_bag_push(pile, source ? other : first);
+            rb_bag_push(pile, first);
+            rb_bag_push(pile, source ? first : other);
             AbilityEffect e={0}; e.action="draw_card"; e.count=2;
             e.source=source ? "discard" : "deck"; e.destination="hand";
             if(mode<3){
@@ -1211,15 +1212,17 @@ static void scenario_filter_draw_distinct(void){
             }else e.distinct_flag=1;
             int n=rb_effect_draw_card(g,0,&e,-1);
             CHECK(n==2 && g->p[0].hand.n==2,"distinct draw finds two names");
-            CHECK(g->p[0].hand.cards[0]==first && g->p[0].hand.cards[1]==other,
+            CHECK(g->p[0].hand.v[0]==first && g->p[0].hand.v[1]==other,
                   "distinct draw preserves Rust draw order");
-            CHECK(pile->n==1 && pile->cards[0]==first,"distinct draw retains rejected duplicate");
-            g->p[0].hand.n=0;
-            pile->n=2; pile->cards[0]=first; pile->cards[1]=first;
+            CHECK(pile->n==1 && pile->v[0]==first,"distinct draw retains rejected duplicate");
+            rb_bag_clear(&g->p[0].hand);
+            rb_bag_clear(pile);
+            rb_bag_push(pile, first);
+            rb_bag_push(pile, first);
             e.count=3;
             n=rb_effect_draw_card(g,0,&e,-1);
             CHECK(n==1 && g->p[0].hand.n==1,"distinct draw stops with duplicates remaining");
-            CHECK(pile->n==1 && pile->cards[0]==first,"distinct exhausted scan conserves cards");
+            CHECK(pile->n==1 && pile->v[0]==first,"distinct exhausted scan conserves cards");
         }
     }
 }

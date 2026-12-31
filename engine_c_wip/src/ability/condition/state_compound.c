@@ -420,8 +420,8 @@ int eval_state_change(const RbCondCtx *ctx, const Condition *c, const char *from
                     g->turn_state_changes[i][3] != ct) continue;
                 int owned = 0;
                 for (int q = 0; q < RB_STAGE_SIZE; q++) if (P->stage[q] == cid) owned = 1;
-                for (int q = 0; q < P->energy.n; q++) if (P->energy.cards[q] == cid) owned = 1;
-                for (int q = 0; q < P->hand.n; q++) if (P->hand.cards[q] == cid) owned = 1;
+                for (int q = 0; q < P->energy.n; q++) if (P->energy.v[q] == cid) owned = 1;
+                for (int q = 0; q < P->hand.n; q++) if (P->hand.v[q] == cid) owned = 1;
                 if (!owned) {
                     if (rb_debug_enabled("RB_MOVE_DEBUG"))
                         fprintf(stderr, "[STATE_CHANGE_COND] row=%d cid=%d rejected: not in P%d stage/energy/hand\n",

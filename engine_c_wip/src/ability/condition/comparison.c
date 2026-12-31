@@ -78,14 +78,14 @@ int eval_original_score(const RbCondCtx *ctx, const Condition *c) {
         const RbBag *b = (zone == 0) ? &P->live : &P->success;
         for (int i = 0; i < b->n; i++) {
             Card cc; int original = 0;
-            if (!rb_decode_card_by_index((uint32_t)b->cards[i], &cc)) continue;
+            if (!rb_decode_card_by_index((uint32_t)b->v[i], &cc)) continue;
             original = cc.score;
             rb_free_card(&cc);
             int cur = rb_effective_stat((uint8_t)original,
-                                        (int16_t)rb_mods_get_score((RbMods *)&g->mods, b->cards[i]));
+                                        (int16_t)rb_mods_get_score((RbMods *)&g->mods, b->v[i]));
             if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 fprintf(stderr, "[ORIG_SCORE] cid=%d printed=%d cur=%d op='%s' pass=%d zone=%d\n",
-                        b->cards[i], original, cur, op ? op : "(null)",
+                        b->v[i], original, cur, op ? op : "(null)",
                         compare_counts_op(op, cur, original), zone);
             if (compare_counts_op(op, cur, original)) return 1;
         }
@@ -230,10 +230,10 @@ int eval_cost_total(const RbCondCtx *ctx, const Condition *c) {
             case ZK_STAGE:    n = RB_STAGE_SIZE;
                               for (int i = 0; i < n; i++) ids[i] = P->stage[i]; break;
             case ZK_HAND:     n = P->hand.n;
-                              for (int i = 0; i < n; i++) ids[i] = P->hand.cards[i]; break;
+                              for (int i = 0; i < n; i++) ids[i] = P->hand.v[i]; break;
             case ZK_DISCARD:
             case ZK_WAITROOM: n = P->discard.n;
-                              for (int i = 0; i < n; i++) ids[i] = P->discard.cards[i]; break;
+                              for (int i = 0; i < n; i++) ids[i] = P->discard.v[i]; break;
             /* comparison.rs:378-386 — every OTHER named location falls to
                `sum_condition_costs(condition, revealed_cards)`, so a
                revealed_cards clause sums the revealed set rather than 0. */
@@ -325,8 +325,8 @@ int eval_both_condition(const RbCondCtx *ctx, const Condition *c) {
     int ids[RB_MAX_ZONE]; int n = 0;
     int only_success = (zk == RB_CORE_ZONE_SUCCESS_LIVE_ZONE);
     int only_live    = (zk == RB_CORE_ZONE_LIVE_CARD_ZONE);
-    if (!only_live)    for (int j = 0; j < P->success.n && n < RB_MAX_ZONE; j++) ids[n++] = P->success.cards[j];
-    if (!only_success) for (int j = 0; j < P->live.n    && n < RB_MAX_ZONE; j++) ids[n++] = P->live.cards[j];
+    if (!only_live)    for (int j = 0; j < P->success.n && n < RB_MAX_ZONE; j++) ids[n++] = P->success.v[j];
+    if (!only_success) for (int j = 0; j < P->live.n    && n < RB_MAX_ZONE; j++) ids[n++] = P->live.v[j];
     for (uint32_t i = 0; i < vv->arr_n; i++) {
         int want = (vv->arr[i].tag == RB_TAG_I64) ? (int)vv->arr[i].i
                  : (vv->arr[i].tag == RB_TAG_STR && vv->arr[i].s) ? atoi(vv->arr[i].s) : 0;
@@ -826,7 +826,7 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
             if (!bag) return 0;
             for (int i = 0; i < bag->n; i++) {
                 Card cc;
-                if (!rb_decode_card_by_index((uint32_t)bag->cards[i], &cc)) continue;
+                if (!rb_decode_card_by_index((uint32_t)bag->v[i], &cc)) continue;
                 int s = cc.score;
                 rb_free_card(&cc);
                 for (uint32_t k = 0; k < vv->arr_n; k++) {

@@ -679,7 +679,7 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                 while (q && b->n < RB_MAX_ZONE) {
                     int cid = -1;
                     int r = parse_card_token(tg, q, &cid);
-                    if (r == 1) b->cards[b->n++] = cid;
+                    if (r == 1) rb_bag_push(b, cid);
                     else if (r < 0) st->load_missing++;
                     q = strtok(NULL, ",");
                 }
@@ -707,7 +707,7 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                 while (q && b->n < RB_MAX_ZONE) {
                     int cid = -1;
                     int r = parse_card_token(tg, q, &cid);
-                    if (r == 1) b->cards[b->n++] = cid;
+                    if (r == 1) rb_bag_push(b, cid);
                     else if (r < 0) st->load_missing++;
                     q = strtok(NULL, ",");
                 }
@@ -2010,7 +2010,7 @@ static int dump_live_lines(TestGame *tg, char out[][TR2_LINE], int max_out) {
             RbBag *b = bags[z];
             if (b->n == 0) { snprintf(out[n] + w, TR2_LINE - w, "-"); n++; continue; }
             for (int i = 0; i < b->n; i++) {
-                int cid = b->cards[i];
+                int cid = b->v[i];
                 int rid = (cid >= 0 && cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
                 w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0, "%s%s@%d", i ? "," : "", cid_no(cid), rid);
             }
@@ -2031,7 +2031,7 @@ static int dump_live_lines(TestGame *tg, char out[][TR2_LINE], int max_out) {
             if (u->n > 0) {
                 w = snprintf(out[n], TR2_LINE, "U %d %d ", pl + 1, a);
                 for (int i = 0; i < u->n; i++) {
-                    int cid = u->cards[i];
+                    int cid = u->v[i];
                     int rid = (cid >= 0 && cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
                     w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0, "%s%s@%d", i ? "," : "", cid_no(cid), rid);
                 }
@@ -2065,7 +2065,7 @@ static int dump_live_lines(TestGame *tg, char out[][TR2_LINE], int max_out) {
         for (int z = 0; z < 7; z++) {
             RbBag *b = bags[z];
             for (int i = 0; i < b->n; i++) {
-                int cid = b->cards[i];
+                int cid = b->v[i];
                 if (cid >= 0 && cid < RB_MAX_CARD_IDS && !(seen_cid[cid >> 5] & (1 << (cid & 31)))) {
                     seen_cid[cid >> 5] |= (1 << (cid & 31));
                     if (nids < 4096) ids[nids++] = cid;
@@ -2077,7 +2077,7 @@ static int dump_live_lines(TestGame *tg, char out[][TR2_LINE], int max_out) {
             int cand[RB_MAX_ZONE + 1];
             int nc = 0;
             if (stage_cid >= 0) cand[nc++] = stage_cid;
-            for (int i = 0; i < g->p[pl].under_cards[a].n; i++) cand[nc++] = g->p[pl].under_cards[a].cards[i];
+            for (int i = 0; i < g->p[pl].under_cards[a].n; i++) cand[nc++] = g->p[pl].under_cards[a].v[i];
             for (int k = 0; k < nc; k++) {
                 int cid = cand[k];
                 if (cid >= 0 && cid < RB_MAX_CARD_IDS && !(seen_cid[cid >> 5] & (1 << (cid & 31)))) {
@@ -2182,7 +2182,7 @@ static int dump_live_lines(TestGame *tg, char out[][TR2_LINE], int max_out) {
 static int find_hand_index(const GameState *g, int pl, int cid) {
     if (pl < 0 || pl > 1) return -1;
     for (int i = 0; i < g->p[pl].hand.n; i++)
-        if (g->p[pl].hand.cards[i] == cid) return i;
+        if (g->p[pl].hand.v[i] == cid) return i;
     return -1;
 }
 

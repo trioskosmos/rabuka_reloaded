@@ -521,7 +521,7 @@ const char *rb_gsc_player_prefix_id(const GameState *g) {
         for (int pl = 0; pl < 2; pl++)
             for (int s = 0; s < RB_STAGE_SIZE; s++)
                 for (int i = 0; i < g->p[pl].under_cards[s].n; i++)
-                    if (g->p[pl].under_cards[s].cards[i] == cid) return gsc_player_id(pl);
+                    if (g->p[pl].under_cards[s].v[i] == cid) return gsc_player_id(pl);
     }
     return gsc_player_id(rb_gsc_active_player_index(g));
 }
@@ -992,6 +992,22 @@ void rb_game_destroy(GameState *g) {
     rb_bmv_free(&g->turn_movements);
     rb_bmv_free(&g->turn_area_movements);
     rb_i16vec_free(&g->just_completed_moved);
+    /* R10: every RbBag zone is owned growable storage. */
+    for (int s = 0; s < 2; s++) {
+        RbPlayer *P = &g->p[s];
+        rb_bag_free(&P->hand);
+        rb_bag_free(&P->deck);
+        for (int a = 0; a < RB_STAGE_SIZE; a++) rb_bag_free(&P->under_cards[a]);
+        rb_bag_free(&P->energy);
+        rb_bag_free(&P->energy_deck);
+        rb_bag_free(&P->live);
+        rb_bag_free(&P->success);
+        rb_bag_free(&P->discard);
+    }
+    rb_bag_free(&g->resolution);
+    rb_bag_free(&g->exclusion_zone);
+    rb_bag_free(&g->last_resolution_cards_p1);
+    rb_bag_free(&g->last_resolution_cards_p2);
     if (g->snapshots) free(g->snapshots);
     g->snapshots = NULL;
     g->n_snapshots = 0;

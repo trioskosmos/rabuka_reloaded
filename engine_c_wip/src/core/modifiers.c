@@ -635,7 +635,7 @@ int rb_baton_grant_adjustment(GameState *g, int source_id, int arriver_id) {
     for (int slot = 0; slot < RB_STAGE_SIZE + g->p[pl].hand.n; slot++) {
         int owner_cid = (slot < RB_STAGE_SIZE)
                             ? g->p[pl].stage[slot]
-                            : g->p[pl].hand.cards[slot - RB_STAGE_SIZE];
+                            : g->p[pl].hand.v[slot - RB_STAGE_SIZE];
         if (owner_cid < 0) continue;
         int n_ab = rb_card_num_abilities((uint32_t)owner_cid);
         for (int ai = 0; ai < n_ab; ai++) {
@@ -1651,11 +1651,11 @@ void rb_prune_yell_reveals_after_deck_refresh(GameState *g, int seat) {
         if (rb_revealed_owner_at(g, i) != seat) continue;
         int in_waitroom = 0;
         for (int k = 0; k < P->discard.n; k++)
-            if (P->discard.cards[k] == cid) { in_waitroom = 1; break; }
+            if (P->discard.v[k] == cid) { in_waitroom = 1; break; }
         if (in_waitroom) continue;
         int in_deck = 0;
         for (int k = 0; k < P->deck.n; k++)
-            if (P->deck.cards[k] == cid) { in_deck = 1; break; }
+            if (P->deck.v[k] == cid) { in_deck = 1; break; }
         if (!in_deck) continue;
         rb_revealed_remove_at(g, i);
     }
@@ -1811,7 +1811,7 @@ void rb_remove_from_source_hands(GameState *g, const int *card_ids, int n_ids) {
         for (int pl = 0; pl < 2 && !removed; pl++) {
             RbPlayer *P = &g->p[pl];
             for (int pos = 0; pos < P->hand.n; pos++) {
-                if (P->hand.cards[pos] != cid) continue;
+                if (P->hand.v[pos] != cid) continue;
                 rb_hand_remove_card(P, pos);
                 removed = 1;
                 break;
@@ -1989,11 +1989,11 @@ static int mods_owner_of_card(const GameState *g, int card_id) {
     for (int pl = 0; pl < 2; pl++) {
         const RbPlayer *P = &g->p[pl];
         for (int i = 0; i < RB_STAGE_SIZE; i++) if (P->stage[i] == card_id) return pl;
-        for (int i = 0; i < P->hand.n; i++)    if (P->hand.cards[i] == card_id) return pl;
-        for (int i = 0; i < P->live.n; i++)    if (P->live.cards[i] == card_id) return pl;
-        for (int i = 0; i < P->energy.n; i++)  if (P->energy.cards[i] == card_id) return pl;
-        for (int i = 0; i < P->success.n; i++) if (P->success.cards[i] == card_id) return pl;
-        for (int i = 0; i < P->discard.n; i++) if (P->discard.cards[i] == card_id) return pl;
+        for (int i = 0; i < P->hand.n; i++)    if (P->hand.v[i] == card_id) return pl;
+        for (int i = 0; i < P->live.n; i++)    if (P->live.v[i] == card_id) return pl;
+        for (int i = 0; i < P->energy.n; i++)  if (P->energy.v[i] == card_id) return pl;
+        for (int i = 0; i < P->success.n; i++) if (P->success.v[i] == card_id) return pl;
+        for (int i = 0; i < P->discard.n; i++) if (P->discard.v[i] == card_id) return pl;
     }
     return -1;
 }
@@ -2280,8 +2280,7 @@ void rb_materialize_limbo_revealed(GameState *g) {
         int seat = rb_revealed_owner_at(g, idx);
         if (seat != 0 && seat != 1) continue;
         RbPlayer *P = &g->p[seat];
-        if (P->discard.n < RB_MAX_ZONE)
-            P->discard.cards[P->discard.n++] = cid;
+        rb_bag_push(&P->discard, cid);
     }
 }
 
@@ -2337,9 +2336,9 @@ static int cost_is_constant_host(const GameState *g, int cid) {
         for (int s = 0; s < RB_STAGE_SIZE; s++)
             if (g->p[pl].stage[s] == cid) return 1;
         for (int h = 0; h < g->p[pl].hand.n; h++)
-            if (g->p[pl].hand.cards[h] == cid) return 1;
+            if (g->p[pl].hand.v[h] == cid) return 1;
         for (int h = 0; h < g->p[pl].energy.n; h++)
-            if (g->p[pl].energy.cards[h] == cid) return 1;
+            if (g->p[pl].energy.v[h] == cid) return 1;
     }
     return 0;
 }
@@ -2371,7 +2370,7 @@ static void cost_apply_leaf(GameState *g, int pl, int cid,
         if (esrc && rb_core_zone_is(esrc, RB_CORE_ZONE_HAND)) {
             int in_hand = 0;
             for (int h = 0; h < g->p[pl].hand.n; h++)
-                if (g->p[pl].hand.cards[h] == cid) { in_hand = 1; break; }
+                if (g->p[pl].hand.v[h] == cid) { in_hand = 1; break; }
             if (!in_hand) return;
         } else if (esrc && rb_core_zone_is(esrc, RB_CORE_ZONE_STAGE)) {
             int on_stage = 0;
@@ -2457,7 +2456,7 @@ static int cost_scan_board(GameState *g, RbSparseI16 *expected_add,
             } else {
                 int h = slot - RB_STAGE_SIZE;
                 if (h >= g->p[pl].hand.n) break;
-                cid = g->p[pl].hand.cards[h];
+                cid = g->p[pl].hand.v[h];
             }
             if (cid < 0) continue;
             int n_abilities = rb_card_num_abilities((uint32_t)cid);
@@ -2481,7 +2480,7 @@ static int cost_scan_board(GameState *g, RbSparseI16 *expected_add,
             } else {
                 int h = slot - RB_STAGE_SIZE;
                 if (h >= g->p[pl].hand.n) break;
-                cid = g->p[pl].hand.cards[h];
+                cid = g->p[pl].hand.v[h];
             }
             if (cid < 0) continue;
 
@@ -2861,7 +2860,7 @@ static void sz_apply_effect(GameState *g, int cid, int player_idx,
             targets[n_targets++] = cid;
         } else {
             for (int i = 0; i < g->p[tgt_pl].live.n; i++) {
-                int id = g->p[tgt_pl].live.cards[i];
+                int id = g->p[tgt_pl].live.v[i];
                 if (id == RB_EMPTY_SLOT) continue;
                 if (n_targets < RB_MAX_LIVE_CARDS) targets[n_targets++] = id;
             }
@@ -2962,7 +2961,7 @@ void rb_evaluate_success_zone_constant_modifiers(GameState *g) {
         for (int bag = 0; bag < 2; bag++) {
             const RbBag *z = bag == 0 ? &g->p[pl].live : &g->p[pl].success;
             for (int i = 0; i < z->n; i++) {
-                int cid = z->cards[i];
+                int cid = z->v[i];
                 if (cid < 0 || cid >= RB_MAX_CARD_IDS) continue;  /* :2239-2242 */
                 int n_ab = rb_card_num_abilities((uint32_t)cid);
                 for (int ai = 0; ai < n_ab; ai++) {

@@ -425,7 +425,7 @@ static void row_d(void) {
            and make the assertion below pass or fail for the wrong reason. */
 static int bag_has(const RbBag *b, int id) {
     for (int i = 0; i < b->n; i++)
-        if (b->cards[i] == id) return 1;
+        if (b->v[i] == id) return 1;
     return 0;
 }
 

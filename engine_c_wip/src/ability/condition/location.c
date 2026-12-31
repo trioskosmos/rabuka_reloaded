@@ -572,7 +572,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
         for (int i = 0; i < RB_STAGE_SIZE; i++) {
             if (g->p[pl].stage[i] == RB_EMPTY_SLOT) continue;
             for (int k = 0; k < g->p[pl].under_cards[i].n; k++)
-                if (card_matches_card_type_filter(g->p[pl].under_cards[i].cards[k], want)) {
+                if (card_matches_card_type_filter(g->p[pl].under_cards[i].v[k], want)) {
                     n++;
                     break;
                 }

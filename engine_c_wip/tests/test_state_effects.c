@@ -90,7 +90,7 @@ static    GameState g;
     g.activating_card = members[0];
 
     p->energy.n = 0;
-    for (int i = 0; i < 3; i++) p->energy.cards[p->energy.n++] = energy[i];
+    for (int i = 0; i < 3; i++) rb_bag_push(&p->energy, energy[i]);
     p->energy_active = 1;
     AbilityEffect e;
     memset(&e, 0, sizeof(e));
@@ -115,8 +115,8 @@ static    GameState g;
           "energy activation records a wait-to-active transition");
 
     p->energy.n = 0;
-    p->energy.cards[p->energy.n++] = energy[0];
-    p->energy.cards[p->energy.n++] = energy[1];
+    rb_bag_push(&p->energy, energy[0]);
+    rb_bag_push(&p->energy, energy[1]);
     p->energy_active = 2;
     memset(g.mods.orientation, 0, sizeof(g.mods.orientation));
     memset(&e, 0, sizeof(e));
@@ -137,7 +137,7 @@ static    GameState g;
           "energy state prompt applies the selected card only");
 
     p->energy.n = 0;
-    for (int i = 0; i < 3; i++) p->energy.cards[p->energy.n++] = energy[i];
+    for (int i = 0; i < 3; i++) rb_bag_push(&p->energy, energy[i]);
     p->energy_active = 3;
     memset(g.mods.orientation, 0, sizeof(g.mods.orientation));
     g.n_selected_cards = 0;
@@ -242,8 +242,8 @@ static    GameState g;
     CHECK(rb_mods_get_heart_color_multiplier(&g.mods, members[0]) == -1,
           "turn-scoped heart type expires cleanly");
 
-    p->under_cards[0].n = 1;
-    p->under_cards[0].cards[0] = members[1];
+    rb_bag_clear(&p->under_cards[0]);
+    rb_bag_push(&p->under_cards[0], members[1]);
     memset(&e, 0, sizeof(e));
     rb_effect_set_action_str(&e, "set_heart_type");
     e.target = (char *)"self";

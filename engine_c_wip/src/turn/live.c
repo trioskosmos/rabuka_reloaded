@@ -236,22 +236,12 @@ static int rb_yell_refresh_deck_collect(GameState *g, int pl,
        are the same set Rust records. */
     if (out && n_out) {
         for (int i = 0; i < player->discard.n && *n_out < cap; i++)
-            out[(*n_out)++] = player->discard.cards[i];
+            out[(*n_out)++] = player->discard.v[i];
     }
-    rb_shuffle(player->discard.cards, player->discard.n);
+    rb_shuffle(player->discard.v, player->discard.n);
     int count = player->discard.n;
-    if (count > RB_MAX_ZONE - player->deck.n) count = RB_MAX_ZONE - player->deck.n;
-    for (int i = 0; i < count; i++) player->deck.cards[player->deck.n++] = player->discard.cards[i];
-    player->discard.n -= count;
-    if (player->discard.n > 0) {
-        int remaining = player->discard.n;
-        for (int i = count; i < count + remaining; i++) {
-            int source_index = i - count;
-            if (source_index < player->discard.n)
-                player->discard.cards[source_index] = player->discard.cards[source_index + count];
-        }
-        player->discard.n = remaining;
-    }
+    for (int i = 0; i < count; i++) rb_bag_push(&player->deck, player->discard.v[i]);
+    player->discard.n = 0;
     player->deck_refreshed_this_turn = 1;
     rb_deck_refresh_mark_pending(g, pl);
     return count > 0;
@@ -328,16 +318,16 @@ static int do_yell(GameState *g, int pl, int yell_cards[RB_MAX_ZONE], int *n_yel
         int card_id = -1;
         if (from_bottom) {
             rb_yell_refresh_deck_collect(g, pl, refreshed, n_refreshed, RB_MAX_ZONE);
-            if (player->deck.n > 0) card_id = player->deck.cards[--player->deck.n];
+            if (player->deck.n > 0) card_id = player->deck.v[--player->deck.n];
         } else if (from_discard) {
-            if (player->discard.n > 0) card_id = player->discard.cards[--player->discard.n];
+            if (player->discard.n > 0) card_id = player->discard.v[--player->discard.n];
         } else if (from_hand) {
-            if (player->hand.n > 0) card_id = player->hand.cards[--player->hand.n];
+            if (player->hand.n > 0) card_id = player->hand.v[--player->hand.n];
         } else {
             rb_yell_refresh_deck_collect(g, pl, refreshed, n_refreshed, RB_MAX_ZONE);
             if (player->deck.n > 0) {
-                card_id = player->deck.cards[0];
-                for (int j = 1; j < player->deck.n; j++) player->deck.cards[j - 1] = player->deck.cards[j];
+                card_id = player->deck.v[0];
+                for (int j = 1; j < player->deck.n; j++) player->deck.v[j - 1] = player->deck.v[j];
                 player->deck.n--;
             }
         }
@@ -379,7 +369,7 @@ static void rb_build_card_needs(const GameState *g, int pl, int *needs /*[n][8]*
     int n=0;
     for(int li=0; li<P->live.n && n<RB_MAX_LIVE_CARDS; li++){
         int need[8]={0};
-        rb_effective_need_heart(g, P->live.cards[li], need);
+        rb_effective_need_heart(g, P->live.v[li], need);
         memcpy(needs+n*8, need, 8*sizeof(int));
         n++;
     }
@@ -607,7 +597,7 @@ static int allocate_and_verdict(const GameState *g, int pl, const int total_hear
            populate_live_verdicts (its out-of-zone skip then kept the 0). */
         {
             Card sc; int base=0;
-            int cid = P->live.cards[li];
+            int cid = P->live.v[li];
             if(rb_decode_card_by_index((uint32_t)cid,&sc)){ base=(int)sc.score; rb_free_card(&sc); }
             int mod = pre_score ? (cid >= 0 && cid < RB_MAX_CARD_IDS
                                        ? rb_si16_get(pre_score, cid, 0) : 0)
@@ -800,7 +790,7 @@ static int live_build_member_contributions(const GameState *g, int pl,
 
        if (rb_rules_cannot_live_player(g, pl)) {
            n_member_contrib[pl] = live_build_member_contributions(...);
-           for (int i = 0; i < P->live.n; i++) rb_waitroom_add(P, P->live.cards[i]);
+           for (int i = 0; i < P->live.n; i++) rb_waitroom_add(P, P->live.v[i]);
            P->live.n = 0;
            return 0;
        }
@@ -827,9 +817,9 @@ int rb_perform_live(GameState *g, int pl){
         int moved[RB_MAX_LIVE_CARDS];
         int n_moved = 0;
         while (P->live.n > 0 && n_moved < RB_MAX_LIVE_CARDS) {
-            int cid = P->live.cards[0];
+            int cid = P->live.v[0];
             for (int k = 0; k + 1 < P->live.n; k++)
-                P->live.cards[k] = P->live.cards[k + 1];
+                P->live.v[k] = P->live.v[k + 1];
             P->live.n--;
             rb_waitroom_add(P, cid);
             moved[n_moved++] = cid;
@@ -946,7 +936,7 @@ int rb_perform_live(GameState *g, int pl){
             for (int i = 0; i < 8; i++)
                 perf_total_hearts[i] = perf_stage[i] + blade_hearts[i];
         }
-        int yell_source = P->live.n > 0 ? P->live.cards[0] : -1;
+        int yell_source = P->live.n > 0 ? P->live.v[0] : -1;
         for (int i = 0; i < n_yell && i < RB_MAX_REVEALED_CARDS; i++)
             rb_revealed_push_source(g, yell_cards[i], RB_REVEAL_YELL, pl,
                                     yell_source);
@@ -1086,7 +1076,7 @@ int rb_perform_live(GameState *g, int pl){
         RbLiveSnapshot *s = sn;
         g->n_snapshots++;
         s->player=pl; s->turn=g->turn; s->n_lives=P->live.n;
-        for(int i=0;i<P->live.n && i<RB_MAX_LIVE_CARDS;i++) s->lives[i]=P->live.cards[i];
+        for(int i=0;i<P->live.n && i<RB_MAX_LIVE_CARDS;i++) s->lives[i]=P->live.v[i];
         s->n_yell_cards = n_yell;
         for (int i = 0; i < n_yell && i < RB_MAX_LIVE_CARDS * 3; i++) {
             s->yell_cards[i] = yell_cards[i];
@@ -1171,8 +1161,8 @@ int rb_perform_live(GameState *g, int pl){
         int moved_ids[RB_MAX_LIVE_CARDS];
         int n_moved = 0;
         while (P->live.n > 0 && n_moved < RB_MAX_LIVE_CARDS) {
-            int cid = P->live.cards[0];
-            for (int k = 0; k + 1 < P->live.n; k++) P->live.cards[k] = P->live.cards[k + 1];
+            int cid = P->live.v[0];
+            for (int k = 0; k + 1 < P->live.n; k++) P->live.v[k] = P->live.v[k + 1];
             P->live.n--;
             moved_ids[n_moved++] = cid;
             rb_waitroom_add(P, cid);
@@ -1205,7 +1195,7 @@ int rb_perform_live(GameState *g, int pl){
            P1's yell cards must NOT be swept into P2's waitroom here. */
         int ro = rb_revealed_owner_at(g, j);
         if (ro >= 0 && ro != pl) continue;
-        if (P->discard.n < RB_MAX_ZONE) P->discard.cards[P->discard.n++] = g->revealed_cards[j];
+        rb_bag_push(&P->discard, g->revealed_cards[j]);
     }
     if (g->live_batch_mode) {
         g->live_pre_valid[pl] = 1;
@@ -1230,7 +1220,7 @@ int rb_perform_live(GameState *g, int pl){
         above, so reverting after the recompute is safe and prevents leaks. */
     int pre_score_mod[RB_MAX_LIVE_CARDS];
     for(int i=0;i<P->live.n && i<RB_MAX_LIVE_CARDS;i++)
-        pre_score_mod[i] = rb_mods_get_score(&g->mods, P->live.cards[i]);
+        pre_score_mod[i] = rb_mods_get_score(&g->mods, P->live.v[i]);
 
     /* Mirror engine/src/turn/live.rs: after a successful live, fire that
         player's ライブ成功時 (LiveSuccess) auto-abilities and drain them so
@@ -1307,19 +1297,14 @@ int rb_perform_live(GameState *g, int pl){
     int lives_to_move=P->live.n;
     if(passed){
         for(int i=0;i<lives_to_move;i++){
-            int cid=P->live.cards[0];
-            for(int k=0;k<P->live.n-1;k++) P->live.cards[k]=P->live.cards[k+1];
-            P->live.n--;
-            if(P->success.n < RB_MAX_LIVE_CARDS) P->success.cards[P->success.n++]=cid;
-            else rb_waitroom_add(P, cid);
+            int cid = rb_bag_remove_at(&P->live, 0);
+            rb_bag_push(&P->success, cid);
         }
         P->score+=live_score;
     } else {
         for(int i=0;i<lives_to_move;i++){
-            int cid=P->live.cards[0];
-            for(int k=0;k<P->live.n-1;k++) P->live.cards[k]=P->live.cards[k+1];
-            P->live.n--;
-            if(P->discard.n < RB_MAX_ZONE) P->discard.cards[P->discard.n++]=cid;
+            int cid = rb_bag_remove_at(&P->live, 0);
+            rb_bag_push(&P->discard, cid);
         }
     }
     return passed;
@@ -1649,7 +1634,7 @@ static void rb_compute_snapshot_surplus(GameState *g) {
         int required = 0;
         for (int i = 0; i < P->live.n; i++) {
             Card c;
-            if (!rb_decode_card_by_index((uint32_t)P->live.cards[i], &c)) continue;
+            if (!rb_decode_card_by_index((uint32_t)P->live.v[i], &c)) continue;
             int start = c.num_base + c.num_blade;
             for (int k = 0; k < c.num_need && start + k < c.n_hearts; k++)
                 required += c.heart_count[start + k];
@@ -1861,7 +1846,7 @@ static int live_score_extra_for_side(const GameState *g, int pl) {
     if (!g->live_pre_valid[pl]) return 0;
     int total = 0;
     for (int i = 0; i < g->p[pl].live.n; i++) {
-        int cid = g->p[pl].live.cards[i];
+        int cid = g->p[pl].live.v[i];
         if (cid < 0 || cid >= RB_MAX_CARD_IDS) continue;
         int cur = rb_mods_get_score((RbMods *)&g->mods, cid);
         int prv = rb_si16_get(&g->live_pre_score[pl], cid, 0);
@@ -1875,7 +1860,7 @@ void rb_revert_live_success_score_modifiers(GameState *g) {
     for (int pl = 0; pl < 2; pl++) {
         if (!g->live_pre_valid[pl]) continue;
         for (int i = 0; i < g->p[pl].live.n; i++) {
-            int cid = g->p[pl].live.cards[i];
+            int cid = g->p[pl].live.v[i];
             if (cid < 0 || cid >= RB_MAX_CARD_IDS) continue;
             int current = rb_mods_get_score(&g->mods, cid);
             int delta = current - rb_si16_get(&g->live_pre_score[pl], cid, 0);
@@ -2016,15 +2001,15 @@ void rb_move_live_to_success_and_handle_wins(GameState *g) {
     int p1_must_skip = g->p1_live_won && g->p2_live_won && g->p[0].success.n >= 2;
     int p2_must_skip = g->p1_live_won && g->p2_live_won && g->p[1].success.n >= 2;
     if (rb_try_take_success_zone_choice(g, g->p1_live_won, p1_must_skip,
-                                        g->p[0].live.n, g->p[0].live.cards, 0))
+                                        g->p[0].live.n, g->p[0].live.v, 0))
         return;
     if (rb_try_take_success_zone_choice(g, g->p2_live_won, p2_must_skip,
-                                        g->p[1].live.n, g->p[1].live.cards, 1))
+                                        g->p[1].live.n, g->p[1].live.v, 1))
         return;
     for (int pl = 0; pl < 2; pl++) {
         int won = pl == 0 ? g->p1_live_won : g->p2_live_won;
         int must_skip = pl == 0 ? p1_must_skip : p2_must_skip;
-        int card_id = g->p[pl].live.n == 1 ? g->p[pl].live.cards[0] : -1;
+        int card_id = g->p[pl].live.n == 1 ? g->p[pl].live.v[0] : -1;
         if (won && !must_skip && card_id >= 0) {
             /* live.rs:1929 — the live-victory path always uses the waitroom
                for the replaced card, not the effect path's revealed-from-hand
@@ -2040,7 +2025,7 @@ void rb_move_live_to_success_and_handle_wins(GameState *g) {
         /* resolution.rs:1720-1725 first_placeable_index -> process_player_live_result:
            pick the FIRST live+placeable card, not the last slot's card. */
         int place_idx = rb_first_placeable_index(g, &g->p[pl]);
-        int cid = place_idx >= 0 ? g->p[pl].live.cards[place_idx] : -1;
+        int cid = place_idx >= 0 ? g->p[pl].live.v[place_idx] : -1;
         RB_DEBUG_LOG("[LIVE_SUCCESS_RESULT] pl=%d won=%d must_skip=%d card=%d place_idx=%d live=%d\n",
                 pl, won, must_skip, cid, place_idx, g->p[pl].live.n);
         rb_process_player_live_result_batch(g, pl, won, must_skip, place_idx, &batch);
@@ -2145,7 +2130,7 @@ void rb_handle_live_success_choice(GameState *g, int pl, int selected_index) {
                 pl, selected_index, P->live.n);
         return;
     }
-    int card_id = P->live.cards[selected_index];
+    int card_id = P->live.v[selected_index];
     /* resolution.rs:1976-1984 — placeable needs BOTH is_live() and
        can_place_card_in_zone(). When false, Rust still removes the card from
        the live zone, sends it to the waitroom, sweeps the remaining live zone
@@ -2159,7 +2144,7 @@ void rb_handle_live_success_choice(GameState *g, int pl, int selected_index) {
     int moved_cards[RB_MAX_ZONE];
     int n_moved = 0;
     for (int i = selected_index; i < P->live.n - 1; i++)
-        P->live.cards[i] = P->live.cards[i + 1];
+        P->live.v[i] = P->live.v[i + 1];
     P->live.n--;
     if (can_place) {
         if (P->success.n < RB_MAX_ZONE) rb_success_add(P, card_id);
@@ -2169,9 +2154,9 @@ void rb_handle_live_success_choice(GameState *g, int pl, int selected_index) {
     }
     moved_cards[n_moved++] = card_id;
     while (P->live.n > 0) {
-        int cid = P->live.cards[0];
+        int cid = P->live.v[0];
         for (int i = 0; i < P->live.n - 1; i++)
-            P->live.cards[i] = P->live.cards[i + 1];
+            P->live.v[i] = P->live.v[i + 1];
         P->live.n--;
         rb_waitroom_add(P, cid);
         if (n_moved < RB_MAX_ZONE) moved_cards[n_moved++] = cid;
@@ -2186,9 +2171,9 @@ void rb_handle_live_success_choice(GameState *g, int pl, int selected_index) {
     if (rb_gsc_game_has_ended(g)) {
         RbPlayer *other = &g->p[1 - pl];
         while (other->live.n > 0) {
-            int cid = other->live.cards[0];
+            int cid = other->live.v[0];
             for (int i = 0; i < other->live.n - 1; i++)
-                other->live.cards[i] = other->live.cards[i + 1];
+                other->live.v[i] = other->live.v[i + 1];
             other->live.n--;
             rb_waitroom_add(other, cid);
         }
@@ -2396,7 +2381,7 @@ void rb_execute_live_victory_determination(GameState *g) {
     for (int pl = 0; pl < 2; pl++) {
         rb_si16_clear(&g->live_pre_score[pl]);
         for (int i = 0; i < g->p[pl].live.n; i++) {
-            int cid = g->p[pl].live.cards[i];
+            int cid = g->p[pl].live.v[i];
             if (cid >= 0 && cid < RB_MAX_CARD_IDS)
                 rb_si16_set(&g->live_pre_score[pl], cid, rb_mods_get_score(&g->mods, cid), 0);
         }
@@ -2460,7 +2445,7 @@ void rb_execute_live_victory_determination(GameState *g) {
 static int rb_first_placeable_index(GameState *g, const RbPlayer *P) {
     if (!g || !P) return -1;
     for (int i = 0; i < P->live.n; i++) {
-        int cid = P->live.cards[i];
+        int cid = P->live.v[i];
         if (cid >= 0 && rb_card_is_live(cid) &&
             rb_can_place_card_in_zone(g, cid, "success_live_zone"))
             return i;
@@ -2476,8 +2461,8 @@ static void rb_process_player_live_result_batch(GameState *g, int pl, int won,
     int card_count = rb_live_len(P);
     if (won && !must_skip && card_count > 0 &&
         place_idx >= 0 && place_idx < P->live.n) {
-        int card_id = P->live.cards[place_idx];
-        for (int k = place_idx; k < P->live.n - 1; k++) P->live.cards[k] = P->live.cards[k + 1];
+        int card_id = P->live.v[place_idx];
+        for (int k = place_idx; k < P->live.n - 1; k++) P->live.v[k] = P->live.v[k + 1];
         P->live.n--;
         if (P->success.n < RB_MAX_ZONE) {
             rb_success_add(P, card_id);
@@ -2495,8 +2480,8 @@ static void rb_process_player_live_result_batch(GameState *g, int pl, int won,
         }
     }
     while (P->live.n > 0) {
-        int card_id = P->live.cards[0];
-        for (int k = 0; k < P->live.n - 1; k++) P->live.cards[k] = P->live.cards[k + 1];
+        int card_id = P->live.v[0];
+        for (int k = 0; k < P->live.n - 1; k++) P->live.v[k] = P->live.v[k + 1];
         P->live.n--;
         rb_waitroom_add(P, card_id);
         rb_moved_record(batch, card_id);

@@ -41,18 +41,18 @@ int rb_zone_cards(const struct GameState *g, int pl, const char *zone, int *out_
     if (rb_core_zone_is(zone, RB_CORE_ZONE_STAGE)) {
         for (int i = 0; i < RB_STAGE_SIZE; i++) if (P->stage[i] != RB_EMPTY_SLOT) PUSH(P->stage[i]);
     } else if (rb_core_zone_is(zone, RB_CORE_ZONE_HAND)) {
-        for (int i = 0; i < P->hand.n; i++) PUSH(P->hand.cards[i]);
+        for (int i = 0; i < P->hand.n; i++) PUSH(P->hand.v[i]);
     } else if (rb_core_zone_is(zone, RB_CORE_ZONE_DECK) || rb_core_zone_is(zone, RB_CORE_ZONE_DECK_TOP) || rb_core_zone_is(zone, RB_CORE_ZONE_DECK_BOTTOM)) {
-        for (int i = 0; i < P->deck.n; i++) PUSH(P->deck.cards[i]);
+        for (int i = 0; i < P->deck.n; i++) PUSH(P->deck.v[i]);
     } else if (rb_core_zone_is(zone, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(zone, RB_CORE_ZONE_WAITROOM)) {
-        for (int i = 0; i < P->discard.n; i++) PUSH(P->discard.cards[i]);
+        for (int i = 0; i < P->discard.n; i++) PUSH(P->discard.v[i]);
     } else if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY) || rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_ZONE)) {
-        for (int i = 0; i < P->energy.n; i++) PUSH(P->energy.cards[i]);
+        for (int i = 0; i < P->energy.n; i++) PUSH(P->energy.v[i]);
     } else if (!strcmp(zone, "live") || rb_core_zone_is(zone, RB_CORE_ZONE_LIVE_CARD_ZONE)) {
-        for (int i = 0; i < P->live.n; i++) PUSH(P->live.cards[i]);
+        for (int i = 0; i < P->live.n; i++) PUSH(P->live.v[i]);
     } else if (!strcmp(zone, "success") || !strcmp(zone, "success_live_zone") ||
                !strcmp(zone, "success_live_card_zone")) {
-        for (int i = 0; i < P->success.n; i++) PUSH(P->success.cards[i]);
+        for (int i = 0; i < P->success.n; i++) PUSH(P->success.v[i]);
     } else if (rb_core_zone_is(zone, RB_CORE_ZONE_SELECTED_CARDS)) {
         /* Not a player zone: the relay lives on the GameState (Rust maps
            Zone::SelectedCards to gs.selected_cards()). Without this arm a
@@ -119,19 +119,8 @@ int rb_mandatory_multi_select_shortfall(const GameState *g,
     return 0;
 }
 
-static int util_bag_contains(const RbBag *b, int cid) {
-    for (int i = 0; i < b->n; i++) if (b->cards[i] == cid) return 1;
-    return 0;
-}
-
-static int util_bag_remove(RbBag *b, int cid) {
-    for (int i = 0; i < b->n; i++) if (b->cards[i] == cid) {
-        for (int k = i; k < b->n - 1; k++) b->cards[k] = b->cards[k + 1];
-        b->n--;
-        return 1;
-    }
-    return 0;
-}
+static int util_bag_contains(const RbBag *b, int cid) { return rb_bag_contains(b, cid); }
+static int util_bag_remove(RbBag *b, int cid) { return rb_bag_remove_card(b, cid); }
 
 /* Rust locate_card (core/game_state/abilities/mod.rs:708): does `card_id`
    physically exist in any zone of either seat? Shared by the conservation
@@ -187,8 +176,7 @@ int rb_remove_card_from_physical_zones(GameState *g, int card_id,
                                          energy_ids, &n_energy, RB_MAX_ZONE);
             for (int k = 0; k < n_wait; k++) rb_waitroom_add(P, wait_ids[k]);
             for (int k = 0; k < n_energy; k++)
-                if (P->energy_deck.n < RB_MAX_ZONE)
-                    P->energy_deck.cards[P->energy_deck.n++] = energy_ids[k];
+                rb_bag_push(&P->energy_deck, energy_ids[k]);
             return 1;
         }
     }
@@ -316,10 +304,7 @@ int rb_remove_card_from_zone(GameState *g, int pl, int card_id, const char *zone
         for (int s = 0; s < RB_STAGE_SIZE; s++) {
             RbBag *u = &P->under_cards[s];
             for (int i = 0; i < u->n; i++)
-                if (u->cards[i] == card_id) {
-                    for (int k = i; k < u->n - 1; k++) u->cards[k] = u->cards[k + 1];
-                    u->n--; return 1;
-                }
+                if (u->v[i] == card_id) { rb_bag_remove_at(u, i); return 1; }
         }
         return 0;
     }
@@ -336,38 +321,14 @@ int rb_remove_card_from_zone(GameState *g, int pl, int card_id, const char *zone
         return 0;
     if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY) || rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_ZONE)) {
         for (int i = 0; i < P->energy.n; i++)
-            if (P->energy.cards[i] == card_id) { rb_energy_remove_at(P, i); return 1; }
+            if (P->energy.v[i] == card_id) { rb_energy_remove_at(P, i); return 1; }
         return 0;
     }
     RbBag *b = zone_cards_bag(P, zone);
     if (!b) return 0;
     for (int i = 0; i < b->n; i++)
-        if (b->cards[i] == card_id) {
-            for (int k = i; k < b->n - 1; k++) b->cards[k] = b->cards[k + 1];
-            b->n--; return 1;
-        }
+        if (b->v[i] == card_id) { rb_bag_remove_at(b, i); return 1; }
     return 0;
-}
-
-/* Park a card whose intended bag is at RB_MAX_ZONE. Rust has no ceiling at
- * all -- every destination bag is a SmallVec whose add_card cannot fail
- * (util.rs:2347, :2351, :2381, :2389, :2393) -- so overflow is a C-port
- * artefact, and the only question is where the card goes instead of nowhere.
- * The WAITROOM is the established overflow sink (util.rs:2363-2367 parks a
- * full-stage card there); the HAND is the catch-all's sink (util.rs:2446), and
- * it is also the one bag whose limit (RB_MAX_HAND) is not the one just hit.
- * Returns 1 either way: a full bag is never a "not placed" verdict, because
- * every caller has already lifted the card out of its source zone. */
-static int rb_park_overflow(RbPlayer *P, int card_id) {
-    if (P->discard.n < RB_MAX_ZONE) {
-        P->discard.cards[P->discard.n++] = card_id;
-        return 1;
-    }
-    if (P->hand.n < RB_MAX_HAND) {
-        P->hand.cards[P->hand.n++] = card_id;
-        return 1;
-    }
-    return 1;
 }
 
 int rb_place_card_in_zone(GameState *g, int pl, int card_id, const char *zone,
@@ -380,7 +341,7 @@ int rb_place_card_in_zone(GameState *g, int pl, int card_id, const char *zone,
                  !strcmp(zone, "success_live_card_zone")) &&
         !rb_can_place_card_in_zone(g, card_id, "success_live_zone")) {
         RbPlayer *PP = &g->p[pl];
-        if (PP->discard.n < RB_MAX_ZONE) PP->discard.cards[PP->discard.n++] = card_id;
+        rb_bag_push(&PP->discard, card_id);
         RB_DEBUG_LOG("[PLACE_BLOCKED] card=%d dest=%s pl=%d cannot_place -> waitroom\n",
                      card_id, zone, pl);
         return 0;
@@ -391,7 +352,7 @@ int rb_place_card_in_zone(GameState *g, int pl, int card_id, const char *zone,
     if (zone && (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY) || rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_ZONE)) &&
         !rb_card_is_energy(card_id)) {
         RbPlayer *PP = &g->p[pl];
-        if (PP->discard.n < RB_MAX_ZONE) PP->discard.cards[PP->discard.n++] = card_id;
+        rb_bag_push(&PP->discard, card_id);
         RB_DEBUG_LOG("[PLACE] card=%d dest=%s pl=%d non-energy refused -> waitroom\n",
                      card_id, zone, pl);
         return 0;
@@ -418,7 +379,7 @@ int rb_place_card_in_zone(GameState *g, int pl, int card_id, const char *zone,
              * 14 -> 13 with an `empty_area` destination onto a full stage.
              * Only a whole-board census distinguishes "moved" from "destroyed";
              * a zone count reads the same either way. */
-            if (P->discard.n < RB_MAX_ZONE) P->discard.cards[P->discard.n++] = card_id;
+            rb_bag_push(&P->discard, card_id);
             return 1;
         }
         P->stage[area] = card_id; P->stage_wait[area] = 0;
@@ -438,25 +399,15 @@ int rb_place_card_in_zone(GameState *g, int pl, int card_id, const char *zone,
      * test_parity_bp7); move.c's plain path already appended for deck_bottom. */
     if (rb_core_zone_is(zone, RB_CORE_ZONE_DECK) || rb_core_zone_is(zone, RB_CORE_ZONE_DECK_TOP)) {
         int idx = vacated_area >= 0 ? vacated_area : 0;
-        if (idx > P->deck.n) idx = P->deck.n;
-        if (P->deck.n < RB_MAX_ZONE) {
-            for (int k = P->deck.n; k > idx; k--) P->deck.cards[k] = P->deck.cards[k - 1];
-            P->deck.cards[idx] = card_id;
-            P->deck.n++;
-        } else {
-            return rb_park_overflow(P, card_id);
-        }
+        rb_bag_insert(&P->deck, idx, card_id);
         return 1;
     }
     if (rb_core_zone_is(zone, RB_CORE_ZONE_DECK_BOTTOM)) {
-        if (P->deck.n < RB_MAX_ZONE) P->deck.cards[P->deck.n++] = card_id;
-        else return rb_park_overflow(P, card_id);
+        rb_bag_push(&P->deck, card_id);
         return 1;
     }
     if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_DECK)) {
-        if (P->energy_deck.n < RB_MAX_ZONE)
-            P->energy_deck.cards[P->energy_deck.n++] = card_id;
-        else return rb_park_overflow(P, card_id);
+        rb_bag_push(&P->energy_deck, card_id);
         return 1;
     }
     /* util.rs:2396-2422 `Some(Zone::SameArea)`. A DEDICATED arm, not a zone_bag
@@ -514,11 +465,8 @@ int rb_place_card_in_zone(GameState *g, int pl, int card_id, const char *zone,
         if (target_idx < 0) {
             /* util.rs:2435-2436: the stage is entirely empty, so Rust parks
              * the card in the WAITROOM and returns true. */
-            if (P->discard.n < RB_MAX_ZONE) {
-                P->discard.cards[P->discard.n++] = card_id;
-                return 1;
-            }
-            return rb_park_overflow(P, card_id);
+            rb_bag_push(&P->discard, card_id);
+            return 1;
         }
         rb_stage_place_under_card(P, target_idx, card_id);
         return 1;
@@ -557,23 +505,12 @@ int rb_place_card_in_zone(GameState *g, int pl, int card_id, const char *zone,
          * reachable only from a non-corpus caller — but it is not, and never
          * was, a corpus destination. Rust has no failure arm anywhere in
          * place_card_in_zone, so no destination string can delete a card. */
-        if (zone && !zone[0]) {
-            if (P->discard.n < RB_MAX_ZONE)
-                P->discard.cards[P->discard.n++] = card_id;
-            else return rb_park_overflow(P, card_id);
-        } else {
-            rb_hand_add(P, card_id);
-        }
+        if (zone && !zone[0]) rb_bag_push(&P->discard, card_id);
+        else rb_hand_add(P, card_id);
         return 1;
     }
-    if (b->n < RB_MAX_ZONE) { b->cards[b->n++] = card_id; return 1; }
-    /* A FULL bag is not a "not placed" verdict either. Every Rust zone here is
-     * a SmallVec whose add_card cannot fail (util.rs:2347, :2351, :2381,
-     * :2389, :2393), so the only difference from Rust is the fixed ceiling.
-     * Returning 0 made a full bag a deletion -- probe: census 513 -> 512 with
-     * the waitroom at RB_MAX_ZONE. Park it in the WAITROOM, which is what the
-     * Stage arm above already does for a full stage (util.rs:2363-2367). */
-    return rb_park_overflow(P, card_id);
+    rb_bag_push(b, card_id);
+    return 1;
 }
 
 int rb_move_card(GameState *g, int pl, int card_id, const char *src,

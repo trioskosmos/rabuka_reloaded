@@ -84,8 +84,8 @@ static int move_live_to_waitroom(TestGame *g, int card, int owner_side, int caus
     RbPlayer *P = &g->state.p[pl];
     int found = 0;
     for (int i = 0; i < P->live.n; i++) {
-        if (P->live.cards[i] == card) {
-            for (int j = i; j + 1 < P->live.n; j++) P->live.cards[j] = P->live.cards[j + 1];
+        if (P->live.v[i] == card) {
+            for (int j = i; j + 1 < P->live.n; j++) P->live.v[j] = P->live.v[j + 1];
             P->live.n--;
             found = 1;
             break;
@@ -96,7 +96,7 @@ static int move_live_to_waitroom(TestGame *g, int card, int owner_side, int caus
         failures++;
         return 0;
     }
-    if (P->discard.n < RB_MAX_ZONE) P->discard.cards[P->discard.n++] = card;
+    rb_bag_push(&P->discard, card);
     rb_record_card_movement(&g->state, card, RB_CORE_ZONE_LIVE_CARD_ZONE,
                             RB_CORE_ZONE_DISCARD, causer, 1);
     return 1;

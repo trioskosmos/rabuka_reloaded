@@ -563,7 +563,7 @@ static void fill_decks(TestGame *tg, int filler, int n)
     for (int pl = 0; pl < 2; pl++) {
         RbPlayer *P = &tg->state.p[pl];
         P->deck.n = 0;
-        for (int i = 0; i < n; i++) P->deck.cards[P->deck.n++] = filler;
+        for (int i = 0; i < n; i++) rb_bag_push(&P->deck, filler);
     }
 }
 

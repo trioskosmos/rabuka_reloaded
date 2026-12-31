@@ -254,7 +254,7 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
         const RbPlayer *P = &g->p[self_pl];
         for (int i = 0; i < P->live.n; i++) {
             Card c;
-            if (rb_decode_card_by_index((uint32_t)P->live.cards[i], &c)) {
+            if (rb_decode_card_by_index((uint32_t)P->live.v[i], &c)) {
                 count += c.score;
                 rb_free_card(&c);
             }
@@ -540,11 +540,11 @@ int rb_revealed_count(const struct GameState *g, int owner)
 
         /* hand */
         for (int k = 0; k < P->hand.n && !in; k++)
-            if (P->hand.cards[k] == cid) { in = 1; break; }
+            if (P->hand.v[k] == cid) { in = 1; break; }
 
         /* waitroom (discard bag) */
         for (int k = 0; k < P->discard.n && !in; k++)
-            if (P->discard.cards[k] == cid) { in = 1; break; }
+            if (P->discard.v[k] == cid) { in = 1; break; }
 
         /* stage */
         for (int k = 0; k < RB_STAGE_SIZE && !in; k++)
@@ -553,33 +553,33 @@ int rb_revealed_count(const struct GameState *g, int owner)
         /* under_cards per stage area */
         for (int a = 0; a < RB_STAGE_SIZE && !in; a++) {
             for (int j = 0; j < P->under_cards[a].n; j++)
-                if (P->under_cards[a].cards[j] == cid) { in = 1; break; }
+                if (P->under_cards[a].v[j] == cid) { in = 1; break; }
             if (in) break;
         }
 
         /* energy zone */
         for (int k = 0; k < P->energy.n && !in; k++)
-            if (P->energy.cards[k] == cid) { in = 1; break; }
+            if (P->energy.v[k] == cid) { in = 1; break; }
 
         /* main deck */
         for (int k = 0; k < P->deck.n && !in; k++)
-            if (P->deck.cards[k] == cid) { in = 1; break; }
+            if (P->deck.v[k] == cid) { in = 1; break; }
 
         /* energy deck */
         for (int k = 0; k < P->energy_deck.n && !in; k++)
-            if (P->energy_deck.cards[k] == cid) { in = 1; break; }
+            if (P->energy_deck.v[k] == cid) { in = 1; break; }
 
         /* live card zone */
         for (int k = 0; k < P->live.n && !in; k++)
-            if (P->live.cards[k] == cid) { in = 1; break; }
+            if (P->live.v[k] == cid) { in = 1; break; }
 
         /* success live card zone */
         for (int k = 0; k < P->success.n && !in; k++)
-            if (P->success.cards[k] == cid) { in = 1; break; }
+            if (P->success.v[k] == cid) { in = 1; break; }
 
         /* resolution zone (global, not per-player) */
         for (int k = 0; k < g->resolution.n && !in; k++)
-            if (g->resolution.cards[k] == cid) { in = 1; break; }
+            if (g->resolution.v[k] == cid) { in = 1; break; }
 
         if (in) count++;
     }

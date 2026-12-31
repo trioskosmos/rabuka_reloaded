@@ -147,7 +147,7 @@ static    TestGame tg;
           "invalid energy leaves the live zone");
     int found = 0;
     for (int i = 0; i < tg.state.p[0].energy_deck.n; i++) {
-        if (tg.state.p[0].energy_deck.cards[i] == energy) found = 1;
+        if (tg.state.p[0].energy_deck.v[i] == energy) found = 1;
     }
     CHECK(found, "invalid live energy returns to the energy deck");
 }

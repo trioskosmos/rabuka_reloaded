@@ -500,7 +500,7 @@ int rb_ability_gain_from_source_core(GameState *g, int actor,
     int copied = 0;
     RbBag *under = &g->p[owner].under_cards[area];
     for (int i = 0; i < under->n; i++) {
-        int source_card = under->cards[i];
+        int source_card = under->v[i];
         if (source_card < 0) continue;
         if (card_type && !rb_card_matches_type(source_card, card_type)) continue;
         if (cost_limit >= 0 && !rb_card_matches_cost_limit(source_card, cost_limit, cost_op)) continue;

@@ -2150,12 +2150,12 @@ int rb_zone_remove_at_indices(GameState *g, int pl, const char *zone,
         int idx = sorted[i];
         if (rb_core_zone_is(zone, RB_CORE_ZONE_HAND)) {
             if (idx >= 0 && idx < P->hand.n) {
-                for (int k = idx; k < P->hand.n - 1; k++) P->hand.cards[k] = P->hand.cards[k + 1];
+                for (int k = idx; k < P->hand.n - 1; k++) P->hand.v[k] = P->hand.v[k + 1];
                 P->hand.n--; removed++;
             }
         } else if (rb_core_zone_is(zone, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(zone, RB_CORE_ZONE_WAITROOM)) {
             if (idx >= 0 && idx < P->discard.n) {
-                for (int k = idx; k < P->discard.n - 1; k++) P->discard.cards[k] = P->discard.cards[k + 1];
+                for (int k = idx; k < P->discard.n - 1; k++) P->discard.v[k] = P->discard.v[k + 1];
                 P->discard.n--; removed++;
             }
         } else if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY) || rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_ZONE)) {
@@ -2170,18 +2170,18 @@ int rb_zone_remove_at_indices(GameState *g, int pl, const char *zone,
                     fprintf(stderr, "[E_REMOVE] pl=%d idx=%d n=%d active=%d\n",
                             pl, idx, P->energy.n, P->energy_active);
                 if (idx < P->energy_active) P->energy_active--;
-                for (int k = idx; k < P->energy.n - 1; k++) P->energy.cards[k] = P->energy.cards[k + 1];
+                for (int k = idx; k < P->energy.n - 1; k++) P->energy.v[k] = P->energy.v[k + 1];
                 P->energy.n--; removed++;
             }
         } else if (!strcmp(zone, "live") || rb_core_zone_is(zone, RB_CORE_ZONE_LIVE_CARD_ZONE)) {
             if (idx >= 0 && idx < P->live.n) {
-                for (int k = idx; k < P->live.n - 1; k++) P->live.cards[k] = P->live.cards[k + 1];
+                for (int k = idx; k < P->live.n - 1; k++) P->live.v[k] = P->live.v[k + 1];
                 P->live.n--; removed++;
             }
         } else if (!strcmp(zone, "success") || !strcmp(zone, "success_live_zone") ||
                    !strcmp(zone, "success_live_card_zone")) {
             if (idx >= 0 && idx < P->success.n) {
-                for (int k = idx; k < P->success.n - 1; k++) P->success.cards[k] = P->success.cards[k + 1];
+                for (int k = idx; k < P->success.n - 1; k++) P->success.v[k] = P->success.v[k + 1];
                 P->success.n--; removed++;
             }
         }
@@ -2398,7 +2398,7 @@ int rb_calculate_play_cost_reduction(const GameState *g, int pl, int hand_count,
     /* 3. Success live card auras */
     if (reduction == 0) {
         for (int i = 0; i < P->success.n; i++) {
-            int live_id = P->success.cards[i];
+            int live_id = P->success.v[i];
             int r = rb_scan_abilities_for_cost_reduction((uint32_t)live_id,
                                                            card_id, &card, g, pl,
                                                            hand_count, 0);

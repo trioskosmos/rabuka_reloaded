@@ -10,7 +10,7 @@ static void print_hand(const GameState *g, int pl) {
     for (int i = 0; i < p->hand.n; i++) {
         Card card;
         const char *name = "?";
-        if (rb_decode_card_by_index((uint32_t)p->hand.cards[i], &card)) {
+        if (rb_decode_card_by_index((uint32_t)p->hand.v[i], &card)) {
             name = card.name ? card.name : "?";
             rb_free_card(&card);
         }
@@ -74,7 +74,7 @@ static int interactive_match(GameState *g) {
             } else {
                 int hand_index = -1;
                 for (int i = 0; i < g->p[g->active].hand.n; i++) {
-                    if (g->p[g->active].hand.cards[i] == action.parameters.card_id) {
+                    if (g->p[g->active].hand.v[i] == action.parameters.card_id) {
                         hand_index = i;
                         break;
                     }
@@ -93,7 +93,7 @@ static int interactive_match(GameState *g) {
             if (!fgets(line, sizeof(line), stdin)) return 1;
             int index = atoi(line);
             RbPlayer *p = &g->p[g->active];
-            if (index >= 0 && index < p->hand.n && rb_card_is_live(p->hand.cards[index])) {
+            if (index >= 0 && index < p->hand.n && rb_card_is_live(p->hand.v[index])) {
                 int card = rb_hand_remove_card(p, index);
                 rb_live_add_card(p, card);
             }

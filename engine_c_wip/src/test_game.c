@@ -314,12 +314,12 @@ int test_assert_card_no(int cid, const char *expected){
 void test_add_to_hand_for(TestGame *tg, int pl, int card_id){
     if(!tg || pl<0 || pl>1) return;
     RbPlayer *P=&tg->state.p[pl];
-    if(P->hand.n < RB_MAX_ZONE) P->hand.cards[P->hand.n++]=card_id;
+    rb_bag_push(&P->hand, card_id);
 }
 void test_add_to_hand(TestGame *tg, int card_id){ test_add_to_hand_for(tg, 0, card_id); }
 void test_add_to_discard(TestGame *tg, int card_id){
     RbPlayer *P=&tg->state.p[0];
-    if(P->discard.n < RB_MAX_ZONE) P->discard.cards[P->discard.n++]=card_id;
+    rb_bag_push(&P->discard, card_id);
 }
 void test_add_to_stage(TestGame *tg, int area, int card_id){
     if(area<0||area>=RB_STAGE_SIZE) return;
@@ -331,12 +331,11 @@ void test_place_under(TestGame *tg, int pl, int area, int card_id){
         member occupying `area` of player `pl` (0=p1, 1=p2). */
     if(pl<0||pl>1||area<0||area>=RB_STAGE_SIZE) return;
     RbPlayer *P=&tg->state.p[pl];
-    RbBag *u=&P->under_cards[area];
-    if(u->n < RB_MAX_ZONE) u->cards[u->n++]=card_id;
+    rb_bag_push(&P->under_cards[area], card_id);
 }
 void test_add_to_success(TestGame *tg, int card_id){
     RbPlayer *P=&tg->state.p[0];
-    if(P->success.n < RB_MAX_ZONE) P->success.cards[P->success.n++]=card_id;
+    rb_bag_push(&P->success, card_id);
 }
 void test_add_to_live(TestGame *tg, int card_id){ test_add_to_live_for(tg, 0, card_id); }
 /* Seat-aware raw live placement (Rust live_card_zone.cards.push with no hand
@@ -346,33 +345,28 @@ void test_add_to_live(TestGame *tg, int card_id){ test_add_to_live_for(tg, 0, ca
 void test_add_to_live_for(TestGame *tg, int pl, int card_id){
     if(!tg || pl<0 || pl>1 || card_id < 0) return;
     RbPlayer *P=&tg->state.p[pl];
-    if(P->live.n < RB_MAX_ZONE) P->live.cards[P->live.n++]=card_id;
+    rb_bag_push(&P->live, card_id);
 }
 void test_add_to_deck(TestGame *tg, int card_id){
     RbPlayer *P=&tg->state.p[0];
-    if(P->deck.n < RB_MAX_ZONE) P->deck.cards[P->deck.n++]=card_id;
+    rb_bag_push(&P->deck, card_id);
 }
 void test_add_to_deck_pl(TestGame *tg, int pl, int card_id){
     if(pl<0||pl>1) return;
     RbPlayer *P=&tg->state.p[pl];
-    if(P->deck.n < RB_MAX_ZONE) P->deck.cards[P->deck.n++]=card_id;
+    rb_bag_push(&P->deck, card_id);
 }
 /* Add a card to the energy deck (mirrors Rust energy_deck.cards.push) */
 void test_add_to_energy_deck(TestGame *tg, int pl, int card_id){
     if(pl<0||pl>1) return;
     RbPlayer *P=&tg->state.p[pl];
-    if(P->energy_deck.n < RB_MAX_ZONE) P->energy_deck.cards[P->energy_deck.n++]=card_id;
+    rb_bag_push(&P->energy_deck, card_id);
 }
 /* Prepend a card to the top of player pl's deck (mirrors Rust
-    main_deck.cards.insert(0, card)). Shifts existing cards down by one; if the
-    deck is full the new card is dropped (matching a saturated RbBag). */
+    main_deck.cards.insert(0, card)). Shifts existing cards down by one. */
 void test_insert_deck_top(TestGame *tg, int pl, int card_id){
     if(pl<0||pl>1) return;
-    RbPlayer *P=&tg->state.p[pl];
-    if(P->deck.n >= RB_MAX_ZONE) return;
-    for (int i = P->deck.n; i > 0; i--) P->deck.cards[i] = P->deck.cards[i-1];
-    P->deck.cards[0] = card_id;
-    P->deck.n++;
+    rb_bag_insert(&tg->state.p[pl].deck, 0, card_id);
 }
 void test_add_to_energy(TestGame *tg, int pl, int card_id){
     if(pl<0||pl>1) return;
@@ -381,8 +375,7 @@ void test_add_to_energy(TestGame *tg, int pl, int card_id){
        ACTIVE count rises with it. Only bump active when the card really
        landed, so energy_active <= energy.n stays true (the invariant
        rb_energy_activate_all relies on). */
-    if(P->energy.n >= RB_MAX_ZONE) return;
-    P->energy.cards[P->energy.n++]=card_id;
+    rb_bag_push(&P->energy, card_id);
     if(P->energy_active < P->energy.n) P->energy_active++;
 }
 void test_set_energy_active(TestGame *tg, int pl, int n){
@@ -426,8 +419,7 @@ void test_give_energy_for(TestGame *tg, int pl, int count){
     if(eid<0) eid=0;
     RbPlayer *P=&tg->state.p[pl];
     for(int i=0;i<count;i++){
-        if(P->energy.n >= RB_MAX_ZONE) return;  /* bypasses the 7/12 cap, not the bag */
-        P->energy.cards[P->energy.n++]=eid;
+        rb_bag_push(&P->energy, eid);
         P->energy_active++;
     }
 }
@@ -443,9 +435,8 @@ void test_give_energy_distinct(TestGame *tg, int pl, int count){
     if(eid<0) eid=0;
     RbPlayer *P=&tg->state.p[pl];
     for(int i=0;i<count;i++){
-        if(P->energy.n >= RB_MAX_ZONE) return;
         int id = test_new_id(tg, "LL-E-001-SD");
-        P->energy.cards[P->energy.n++] = (id >= 0) ? id : eid;
+        rb_bag_push(&P->energy, (id >= 0) ? id : eid);
         P->energy_active++;
     }
 }
@@ -511,7 +502,7 @@ int test_play_to_stage_for(TestGame *tg, int pl, int card_id, int area){
     test_set_active_seat(tg, pl);
     RbPlayer *P=&tg->state.p[pl];
     int idx=-1;
-    for(int i=0;i<P->hand.n;i++) if(P->hand.cards[i]==card_id){ idx=i; break; }
+    for(int i=0;i<P->hand.n;i++) if(P->hand.v[i]==card_id){ idx=i; break; }
     if(idx<0) return 0;
     return rb_play_member(&tg->state, pl, idx, area);
 }
@@ -549,7 +540,7 @@ int test_play_to_stage_baton(TestGame *tg, int card_id, int area){
     if(!tg) return 0;
     RbPlayer *P=&tg->state.p[0];
     int idx=-1;
-    for(int i=0;i<P->hand.n;i++) if(P->hand.cards[i]==card_id){ idx=i; break; }
+    for(int i=0;i<P->hand.n;i++) if(P->hand.v[i]==card_id){ idx=i; break; }
     if(idx<0) return 0;
     return rb_play_member_ex(&tg->state, 0, idx, area, 1);
 }
@@ -573,7 +564,7 @@ int test_play_to_stage_double_baton(TestGame *tg, int card_id, int area_a, int a
     if(!tg) return 0;
     RbPlayer *P=&tg->state.p[0];
     int idx=-1;
-    for(int i=0;i<P->hand.n;i++) if(P->hand.cards[i]==card_id){ idx=i; break; }
+    for(int i=0;i<P->hand.n;i++) if(P->hand.v[i]==card_id){ idx=i; break; }
     if(idx<0) return 0;
     return rb_play_double_baton_ex(&tg->state, 0, idx, area_a, area_b, land_in);
 }
@@ -587,7 +578,7 @@ void test_set_opp_stage(TestGame *tg, int area, int card_id){
 void test_add_to_opp_live(TestGame *tg, int card_id){ test_add_to_live_for(tg, 1, card_id); }
 void test_add_to_opp_success(TestGame *tg, int card_id){
     RbPlayer *P=&tg->state.p[1];
-    if(P->success.n < RB_MAX_ZONE) P->success.cards[P->success.n++]=card_id;
+    rb_bag_push(&P->success, card_id);
 }
 void test_fire_debut(TestGame *tg, int card_id){ rb_fire_debut(&tg->state, 0, card_id); }
 void test_expire_effects(TestGame *tg){ rb_check_expired_effects(&tg->state, 0); }
@@ -606,7 +597,7 @@ int test_activate_ability_for(TestGame *tg, int pl, int card_id){
     test_set_active_seat(tg, pl);
     RbPlayer *P = &tg->state.p[pl];
     for (int i = 0; i < P->hand.n; i++)
-        if (P->hand.cards[i] == card_id) return rb_activate_ability(&tg->state, pl, i);
+        if (P->hand.v[i] == card_id) return rb_activate_ability(&tg->state, pl, i);
     /* Rust activate_ability also fires a member already on stage — run the real
         multi-ability activate path (cost + 起動-triggered effect). */
     return rb_activate_card(&tg->state, pl, card_id);
@@ -686,13 +677,13 @@ int test_pending_choice_count(TestGame *tg){
 void test_set_live_card(TestGame *tg, int slot, int card_id){
     /* Live-card placement — mirror Rust TestGame::set_live_card(card_id).
        The live zone is an ORDERED bag: the card leaves the hand and is
-       APPENDED to live.cards[live.n++], which is what live_card_zone.cards
+       APPENDED to live.v[live.n++], which is what live_card_zone.cards
        .push does in Rust.
 
        The `slot` parameter is IGNORED. It exists only because
        tools/port_one.py emits test_set_live_card(&game, 0, id) for the
        one-argument Rust call, and every call site in the transpiled corpus
-       passes 0. The previous revision wrote live.cards[slot] at a FIXED index
+       passes 0. The previous revision wrote live.v[slot] at a FIXED index
        and only grew n to slot+1, so three consecutive calls put ONE card in
        the zone and silently invalidated every transpiled live test (canary
        live_cards_stuck_in_live_zone_instead_of_discard: "got 1 expected 3").
@@ -709,13 +700,12 @@ void test_set_live_card_for(TestGame *tg, int pl, int card_id){
     if(!tg || pl<0 || pl>1 || card_id < 0) return;
     RbPlayer *P=&tg->state.p[pl];
     for (int i = 0; i < P->hand.n; i++) {
-        if (P->hand.cards[i] == card_id) {
+        if (P->hand.v[i] == card_id) {
             rb_hand_remove_card(P, i);
             break;
         }
     }
-    if (P->live.n >= RB_MAX_LIVE_CARDS) return;   /* the live zone holds at most 3 */
-    P->live.cards[P->live.n++] = card_id;
+    rb_bag_push(&P->live, card_id);
 }
 void test_insert_live_card_at(TestGame *tg, int slot, int card_id){
     test_insert_live_card_at_for(tg, 0, slot, card_id);
@@ -737,31 +727,16 @@ void test_insert_live_card_at(TestGame *tg, int slot, int card_id){
                         instead of fabricating one. */
 void test_insert_live_card_at_for(TestGame *tg, int pl, int slot, int card_id){
     if(!tg || pl<0 || pl>1 || card_id < 0) return;
-    if(slot<0 || slot>=RB_MAX_LIVE_CARDS) return;
+    if(slot<0) return;
     RbPlayer *P=&tg->state.p[pl];
     for (int i = 0; i < P->hand.n; i++) {
-        if (P->hand.cards[i] == card_id) {
+        if (P->hand.v[i] == card_id) {
             rb_hand_remove_card(P, i);
             break;
         }
     }
     if (slot > P->live.n) return;            /* would leave a gap: refuse */
-    if (slot == P->live.n) {
-        P->live.n = slot + 1;
-    } else {
-        int n = P->live.n;
-        if (n >= RB_MAX_LIVE_CARDS) {
-            /* Full: shift the tail right and let the last card fall off. The
-               previous revision clamped to CAP-1 and then wrote cards[slot]
-               over a live card, silently destroying it. */
-            for (int i = RB_MAX_LIVE_CARDS - 1; i > slot; i--)
-                P->live.cards[i] = P->live.cards[i-1];
-        } else {
-            for (int i = n; i > slot; i--) P->live.cards[i] = P->live.cards[i-1];
-            P->live.n = n + 1;
-        }
-    }
-    P->live.cards[slot] = card_id;
+    rb_bag_insert(&P->live, slot, card_id);
 }
 /* Debug-only card-name accessor. rb_decode_card_by_index allocates a Card
    whose `name` is heap-owned, so the previous revision either leaked the whole
@@ -792,7 +767,7 @@ int test_stage_has(TestGame *tg, int area, int card_id){
     return tg->state.p[0].stage[area]==card_id;
 }
 int test_hand_has(TestGame *tg, int card_id){
-    for(int i=0;i<tg->state.p[0].hand.n;i++) if(tg->state.p[0].hand.cards[i]==card_id) return 1;
+    for(int i=0;i<tg->state.p[0].hand.n;i++) if(tg->state.p[0].hand.v[i]==card_id) return 1;
     return 0;
 }
 int test_success_count(TestGame *tg){ return tg->state.p[0].success.n; }
@@ -901,9 +876,8 @@ void test_fill_decks(TestGame *tg, int filler){
     if(!tg) return;
     for(int p=0;p<2;p++){
         RbPlayer *P=&tg->state.p[p];
-        P->deck.n=0;
-        for(int i=0;i<30;i++) P->deck.cards[i]=filler;
-        P->deck.n=30;
+        rb_bag_clear(&P->deck);
+        for(int i=0;i<30;i++) rb_bag_push(&P->deck, filler);
     }
 }
 /* ── Rust `fill_energy_deck` (mod.rs:577-583) ────────────────────────────────
@@ -925,8 +899,7 @@ void test_fill_energy_deck(TestGame *tg, int pl, int count){
     if(eid<0) return;
     RbPlayer *P=&tg->state.p[pl];
     for(int i=0;i<count;i++){
-        if(P->energy_deck.n >= RB_MAX_ZONE) return;
-        P->energy_deck.cards[P->energy_deck.n++]=eid;
+        rb_bag_push(&P->energy_deck, eid);
     }
 }
 /* ── Rust `stage_occupant` (mod.rs:440-444) ──────────────────────────────────
@@ -992,11 +965,11 @@ static int zone_card_at(TestGame *tg, int pl, const char *zone, int i){
         while(*d>='0' && *d<='9'){ a=a*10+(*d-'0'); d++; }
         if(*d || a<0 || a>=RB_STAGE_SIZE) return -1;
         RbBag *b=&P->under_cards[a];
-        return i<b->n ? b->cards[i] : -1;
+        return i<b->n ? b->v[i] : -1;
     }
     RbBag *b=zone_bag(tg,pl,zone);
     if(!b || i>=b->n) return -1;
-    return b->cards[i];
+    return b->v[i];
 }
 int test_zone_len(TestGame *tg, int pl, const char *zone){
     int n=0;
@@ -1080,9 +1053,8 @@ int test_zone_has_id(TestGame *tg, int pl, const char *zone, int id){
 /* ── cost / selection zone moves (see the header for the scope note) ── */
 static int bag_take_id(RbBag *b, int id){
     for(int i=0;i<b->n;i++){
-        if(b->cards[i]!=id) continue;
-        for(int k=i;k<b->n-1;k++) b->cards[k]=b->cards[k+1];
-        b->n--;
+        if(b->v[i]!=id) continue;
+        rb_bag_remove_at(b, i);
         return 1;
     }
     return 0;
@@ -1092,7 +1064,7 @@ int test_move_hand_to_waitroom(TestGame *tg, int pl, int n){
     RbPlayer *P=&tg->state.p[pl];
     int moved=0;
     for(int i=0;i<n && P->hand.n>0;i++){
-        int id=P->hand.cards[0];
+        int id=P->hand.v[0];
         rb_hand_remove_card(P,0);
         rb_waitroom_add(P,id);
         moved++;

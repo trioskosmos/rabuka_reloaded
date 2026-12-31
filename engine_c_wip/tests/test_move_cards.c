@@ -60,7 +60,7 @@ static    TestGame game;
     test_add_to_hand(&game, second);
     rb_effect_set_dest_str(&effect, "deck_top");
     rb_execute_effect_ex(&game.state, 0, &effect, -1);
-    CHECK(game.state.p[0].deck.n == 2 && game.state.p[0].deck.cards[0] == second,
+    CHECK(game.state.p[0].deck.n == 2 && game.state.p[0].deck.v[0] == second,
           "deck top placement inserts at index zero");
 }
 
@@ -79,7 +79,7 @@ static    TestGame game;
     rb_execute_effect_ex(&game.state, 0, &effect, -1);
     CHECK(!test_has_pending_choice(&game), "single host under-member placement is automatic");
     CHECK(game.state.p[0].under_cards[0].n == 1 &&
-              game.state.p[0].under_cards[0].cards[0] == energy,
+              game.state.p[0].under_cards[0].v[0] == energy,
           "card is placed under the member");
 }
 

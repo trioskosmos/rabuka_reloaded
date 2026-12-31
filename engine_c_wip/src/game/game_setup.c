@@ -534,7 +534,7 @@ int rb_setup_resolve_hand_answer_index(const GameState *g, int owner,
     if (has_card_id) {
         const RbPlayer *P = (owner == 1) ? &g->p[1] : &g->p[0];
         for (int i = 0; i < P->hand.n; i++)
-            if (P->hand.cards[i] == card_id) return i;
+            if (P->hand.v[i] == card_id) return i;
         return 0;
     }
     return 0;
@@ -607,10 +607,10 @@ int rb_setup_handle_mulligan_confirmation(GameState *g, const int *indices, int 
         if (idx < 0 || idx >= P->hand.n) continue;
         int card = rb_hand_remove_card(P, idx);
         if (card < 0) continue;
-        if (P->deck.n < RB_MAX_ZONE) P->deck.cards[P->deck.n++] = card;
+        rb_bag_push(&P->deck, card);
         removed++;
     }
-    rb_shuffle(P->deck.cards, P->deck.n);
+    rb_shuffle(P->deck.v, P->deck.n);
     for (int i = 0; i < removed; i++) rb_draw(g, owner);
     setup_clear_selection(g);
     return removed;
@@ -636,7 +636,7 @@ int rb_setup_mulligan_candidates(const GameState *g, RbSetupHandCandidate *out, 
     int n = 0;
     for (int i = 0; i < P->hand.n && n < max; i++) {
         out[n].hand_index = i;
-        out[n].card_id = P->hand.cards[i];
+        out[n].card_id = P->hand.v[i];
         out[n].selected = setup_index_selected(g, i);
         out[n].selectable = 1;
         n++;
@@ -1038,7 +1038,7 @@ int rb_setup_play_candidates(const GameState *g, RbSetupPlayCandidate *out, int 
 
     int n = 0;
     for (int hand_index = 0; hand_index < P->hand.n && n < max; hand_index++) {
-        int card_id = P->hand.cards[hand_index];
+        int card_id = P->hand.v[hand_index];
         if (!rb_card_is_member(card_id) || rb_card_is_live(card_id)) continue;
 
         Card card;
@@ -1271,7 +1271,7 @@ int rb_setup_ability_candidates(const GameState *g, RbSetupAbilityCandidate *out
 
     /* ── discard (控え室) scan — game_setup.rs:2254-2348 ── */
     for (int i = 0; i < P->discard.n && n < max; i++) {
-        int card_id = P->discard.cards[i];
+        int card_id = P->discard.v[i];
         int n_printed = rb_card_num_abilities((uint32_t)card_id);
         for (int a = 0; a < n_printed && n < max; a++) {
             if (!(rb_card_ability_flags((uint32_t)card_id, a) & RB_ABFLAG_FROM_DISCARD))
@@ -1372,7 +1372,7 @@ int rb_setup_live_card_candidates(const GameState *g, RbSetupHandCandidate *out,
     int at_limit = already_selected >= max_allowed;
     int n = 0;
     for (int hand_index = 0; hand_index < P->hand.n && n < max; hand_index++) {
-        int card_id = P->hand.cards[hand_index];
+        int card_id = P->hand.v[hand_index];
         int is_selected = setup_index_selected(g, hand_index);
         if (at_limit && !is_selected) continue;      /* withheld entirely */
         out[n].hand_index = hand_index;

@@ -151,7 +151,7 @@ static void soak_snapshot_ids(const GameState *g, SoakCtx *ctx) {
     ctx->n_start_ids = 0;
     for (int i = 0; i < nz; i++)
         for (int k = 0; k < z[i].bag->n && ctx->n_start_ids < 256; k++)
-            ctx->start_ids[ctx->n_start_ids++] = z[i].bag->cards[k];
+            ctx->start_ids[ctx->n_start_ids++] = z[i].bag->v[k];
     for (int pl = 0; pl < 2; pl++)
         for (int s = 0; s < RB_STAGE_SIZE; s++)
             if (g->p[pl].stage[s] != RB_EMPTY_SLOT && ctx->n_start_ids < 256)
@@ -187,8 +187,8 @@ static void soak_dump_census(const GameState *g, const SoakCtx *ctx) {
     int nz2 = soak_collect_zones(g, z, SOAK_MAX_ZONES);
     for (int i = 0; i < nz2; i++)
         for (int k = 0; k < z[i].bag->n; k++)
-            if (z[i].bag->cards[k] >= 0 && z[i].bag->cards[k] < RB_MAX_CARD_IDS)
-                now_ids[z[i].bag->cards[k]] = 1;
+            if (z[i].bag->v[k] >= 0 && z[i].bag->v[k] < RB_MAX_CARD_IDS)
+                now_ids[z[i].bag->v[k]] = 1;
     for (int pl = 0; pl < 2; pl++)
         for (int s = 0; s < RB_STAGE_SIZE; s++)
             if (g->p[pl].stage[s] >= 0 && g->p[pl].stage[s] < RB_MAX_CARD_IDS)
@@ -284,7 +284,7 @@ static int soak_check_state(const GameState *g, const SoakCtx *ctx,
         if (b->n < 0 || b->n > RB_MAX_ZONE)
             SOAK_REFUSE("%s count %d out of [0,%d]", z[i].name, b->n, RB_MAX_ZONE);
         for (int k = 0; k < b->n; k++) {
-            int id = b->cards[k];
+            int id = b->v[k];
             if (id < 0 || id >= RB_MAX_CARD_IDS || !rb_card_record((uint32_t)id))
                 SOAK_REFUSE("%s[%d] holds invalid card id %d", z[i].name, k, id);
             if (seen[id]++) {
@@ -406,7 +406,7 @@ static uint64_t soak_state_hash(const GameState *g) {
     int nz = soak_collect_zones(g, z, SOAK_MAX_ZONES);
     for (int i = 0; i < nz; i++) {
         SOAK_MIX(z[i].bag->n);
-        for (int k = 0; k < z[i].bag->n; k++) SOAK_MIX(z[i].bag->cards[k]);
+        for (int k = 0; k < z[i].bag->n; k++) SOAK_MIX(z[i].bag->v[k]);
     }
     for (int pl = 0; pl < 2; pl++) {
         const RbPlayer *P = &g->p[pl];
@@ -564,7 +564,7 @@ static int soak_play_match(GameState *g, unsigned seed, int d0, int d1,
                 unsigned mask = 0;
                 for (int zi = 0; zi < nzt && zi < 31; zi++)
                     for (int k = 0; k < zt[zi].bag->n; k++)
-                        if (zt[zi].bag->cards[k] == id) mask |= 1u << zi;
+                        if (zt[zi].bag->v[k] == id) mask |= 1u << zi;
                 for (int pl = 0; pl < 2; pl++)
                     for (int s = 0; s < RB_STAGE_SIZE; s++)
                         if (g->p[pl].stage[s] == id) mask |= 1u << 31;
@@ -619,7 +619,7 @@ static int soak_play_match(GameState *g, unsigned seed, int d0, int d1,
                 unsigned mask = 0;
                 for (int zi = 0; zi < nzw && zi < 31; zi++)
                     for (int k = 0; k < zw[zi].bag->n; k++)
-                        if (zw[zi].bag->cards[k] == id) mask |= 1u << zi;
+                        if (zw[zi].bag->v[k] == id) mask |= 1u << zi;
                 for (int pl = 0; pl < 2; pl++)
                     for (int s = 0; s < RB_STAGE_SIZE; s++)
                         if (g->p[pl].stage[s] == id) mask |= 1u << 31;

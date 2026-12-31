@@ -23,16 +23,16 @@ static int card_located_any_zone(const struct GameState *g, int cid) {
     for (int pl = 0; pl < 2; pl++) {
         const RbPlayer *P = &g->p[pl];
         for (int i = 0; i < RB_STAGE_SIZE; i++) if (P->stage[i] == cid) return 1;
-        for (int i = 0; i < P->hand.n; i++) if (P->hand.cards[i] == cid) return 1;
-        for (int i = 0; i < P->discard.n; i++) if (P->discard.cards[i] == cid) return 1;
-        for (int i = 0; i < P->live.n; i++) if (P->live.cards[i] == cid) return 1;
-        for (int i = 0; i < P->success.n; i++) if (P->success.cards[i] == cid) return 1;
-        for (int i = 0; i < P->energy.n; i++) if (P->energy.cards[i] == cid) return 1;
-        for (int i = 0; i < P->deck.n; i++) if (P->deck.cards[i] == cid) return 1;
-        for (int i = 0; i < P->energy_deck.n; i++) if (P->energy_deck.cards[i] == cid) return 1;
+        for (int i = 0; i < P->hand.n; i++) if (P->hand.v[i] == cid) return 1;
+        for (int i = 0; i < P->discard.n; i++) if (P->discard.v[i] == cid) return 1;
+        for (int i = 0; i < P->live.n; i++) if (P->live.v[i] == cid) return 1;
+        for (int i = 0; i < P->success.n; i++) if (P->success.v[i] == cid) return 1;
+        for (int i = 0; i < P->energy.n; i++) if (P->energy.v[i] == cid) return 1;
+        for (int i = 0; i < P->deck.n; i++) if (P->deck.v[i] == cid) return 1;
+        for (int i = 0; i < P->energy_deck.n; i++) if (P->energy_deck.v[i] == cid) return 1;
         for (int a = 0; a < RB_STAGE_SIZE; a++)
             for (int i = 0; i < P->under_cards[a].n; i++)
-                if (P->under_cards[a].cards[i] == cid) return 1;
+                if (P->under_cards[a].v[i] == cid) return 1;
     }
     return 0;
 }
@@ -67,7 +67,7 @@ static int moved_dest_zone_match(const struct GameState *g, int cid,
         case RB_CORE_ZONE_WAITROOM: {
             for (int pl = 0; pl < 2; pl++)
                 for (int i = 0; i < g->p[pl].discard.n; i++)
-                    if (g->p[pl].discard.cards[i] == cid) return 1;
+                    if (g->p[pl].discard.v[i] == cid) return 1;
             return !is_new_movement && card_located_any_zone(g, cid) == 0 &&
                    g->n_batch_movements == 0;
         }
@@ -79,41 +79,41 @@ static int moved_dest_zone_match(const struct GameState *g, int cid,
         case RB_CORE_ZONE_HAND:
             for (int pl = 0; pl < 2; pl++)
                 for (int i = 0; i < g->p[pl].hand.n; i++)
-                    if (g->p[pl].hand.cards[i] == cid) return 1;
+                    if (g->p[pl].hand.v[i] == cid) return 1;
             return 0;
         case RB_CORE_ZONE_ENERGY:
         case RB_CORE_ZONE_ENERGY_ZONE:
             for (int pl = 0; pl < 2; pl++)
                 for (int i = 0; i < g->p[pl].energy.n; i++)
-                    if (g->p[pl].energy.cards[i] == cid) return 1;
+                    if (g->p[pl].energy.v[i] == cid) return 1;
             return 0;
         case RB_CORE_ZONE_DECK:
         case RB_CORE_ZONE_DECK_TOP:
         case RB_CORE_ZONE_DECK_BOTTOM:
             for (int pl = 0; pl < 2; pl++)
                 for (int i = 0; i < g->p[pl].deck.n; i++)
-                    if (g->p[pl].deck.cards[i] == cid) return 1;
+                    if (g->p[pl].deck.v[i] == cid) return 1;
             return 0;
         case RB_CORE_ZONE_LIVE_CARD_ZONE:
             for (int pl = 0; pl < 2; pl++)
                 for (int i = 0; i < g->p[pl].live.n; i++)
-                    if (g->p[pl].live.cards[i] == cid) return 1;
+                    if (g->p[pl].live.v[i] == cid) return 1;
             return 0;
         case RB_CORE_ZONE_SUCCESS_LIVE_ZONE:
             for (int pl = 0; pl < 2; pl++)
                 for (int i = 0; i < g->p[pl].success.n; i++)
-                    if (g->p[pl].success.cards[i] == cid) return 1;
+                    if (g->p[pl].success.v[i] == cid) return 1;
             return 0;
         case RB_CORE_ZONE_ENERGY_DECK:
             for (int pl = 0; pl < 2; pl++)
                 for (int i = 0; i < g->p[pl].energy_deck.n; i++)
-                    if (g->p[pl].energy_deck.cards[i] == cid) return 1;
+                    if (g->p[pl].energy_deck.v[i] == cid) return 1;
             return 0;
         case RB_CORE_ZONE_UNDER_MEMBER:
             for (int pl = 0; pl < 2; pl++)
                 for (int a = 0; a < RB_STAGE_SIZE; a++)
                     for (int i = 0; i < g->p[pl].under_cards[a].n; i++)
-                        if (g->p[pl].under_cards[a].cards[i] == cid) return 1;
+                        if (g->p[pl].under_cards[a].v[i] == cid) return 1;
             return 0;
         default:
             return 0;

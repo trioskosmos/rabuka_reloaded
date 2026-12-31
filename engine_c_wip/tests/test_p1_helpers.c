@@ -81,12 +81,12 @@ static    TestGame tg;
     CHECK(test_zone_len(&tg, 0, "hand") == 0, "test_zone_len agrees with hand.n");
     CHECK(test_total_card_count(&tg) == 3, "card census is conserved across the move");
 
-    /* A fourth placement saturates rather than overrunning the 3-card zone. */
+    /* A fourth placement grows the owned live bag instead of saturating at 3. */
     int d = test_new_id(&tg, "PL!-sd1-019-SD");
     test_add_to_hand(&tg, d);
     test_set_live_card(&tg, 0, d);
-    CHECK(tg.state.p[0].live.n == RB_MAX_LIVE_CARDS, "the live zone caps at 3 cards");
-    CHECK(test_total_card_count(&tg) == 3, "a saturated drop does not create a card");
+    CHECK(tg.state.p[0].live.n == 4, "the live zone grows past 3 cards");
+    CHECK(test_total_card_count(&tg) == 4, "the fourth card is neither lost nor duplicated");
 }
 
 /* Count how many zones (across BOTH seats) hold `id`. A card that is lost by a
@@ -129,7 +129,7 @@ static    TestGame tg;
     test_add_to_hand_for(&tg, 1, b);
     test_set_live_card_for(&tg, 1, a);
     CHECK(tg.state.p[1].live.n == 1, "a P2 card lands in P2's live zone");
-    CHECK(tg.state.p[1].live.cards[0] == a, "P2's live zone holds that exact card");
+    CHECK(tg.state.p[1].live.v[0] == a, "P2's live zone holds that exact card");
     CHECK(tg.state.p[0].live.n == 0, "P1's live zone is untouched");
     CHECK(test_zone_len(&tg, 0, "live") == 0, "P1 reads as having no live card");
     CHECK(test_zone_has_id(&tg, 1, "live", a), "the P2 zone accessor finds the card");
@@ -143,10 +143,10 @@ static    TestGame tg;
     test_add_to_hand_for(&tg, 0, d);
     test_set_live_card_for(&tg, 0, d);
     test_set_live_card_for(&tg, 1, b);
-    CHECK(tg.state.p[0].live.n == 1 && tg.state.p[0].live.cards[0] == d,
+    CHECK(tg.state.p[0].live.n == 1 && tg.state.p[0].live.v[0] == d,
           "P1's live zone is independent of P2's");
     CHECK(tg.state.p[1].live.n == 2, "P2's second placement appends");
-    CHECK(tg.state.p[1].live.cards[0] == a && tg.state.p[1].live.cards[1] == b,
+    CHECK(tg.state.p[1].live.v[0] == a && tg.state.p[1].live.v[1] == b,
           "P2's live zone keeps its own append order");
     CHECK(census_hits(&tg, a) == 1 && census_hits(&tg, b) == 1 && census_hits(&tg, d) == 1,
           "every card is in exactly one zone");
@@ -158,7 +158,7 @@ static    TestGame tg;
     int f = test_new_id(&tg, "PL!-sd1-019-SD");
     test_add_to_hand_for(&tg, 0, f);
     test_set_live_card(&tg, 0, f);
-    CHECK(tg.state.p[0].live.n == 1 && tg.state.p[0].live.cards[0] == f,
+    CHECK(tg.state.p[0].live.n == 1 && tg.state.p[0].live.v[0] == f,
           "test_set_live_card is test_set_live_card_for(seat 0)");
     CHECK(tg.state.p[1].live.n == 0, "the wrapper still never touches P2");
 
@@ -170,9 +170,9 @@ static    TestGame tg;
     int g = test_new_id(&tg, "PL!-sd1-019-SD");
     test_add_to_hand_for(&tg, 1, g);
     test_insert_live_card_at_for(&tg, 1, 0, g);
-    CHECK(tg.state.p[1].live.n == 1 && tg.state.p[1].live.cards[0] == g,
+    CHECK(tg.state.p[1].live.n == 1 && tg.state.p[1].live.v[0] == g,
           "seat-aware positional placement lands in the named seat");
-    CHECK(tg.state.p[0].live.n == 1 && tg.state.p[0].live.cards[0] == f,
+    CHECK(tg.state.p[0].live.n == 1 && tg.state.p[0].live.v[0] == f,
           "and leaves P1's live zone alone");
     CHECK(test_total_card_count(&tg) == 2, "two seats, one card each");
 }
@@ -209,7 +209,7 @@ static    TestGame tg;
     CHECK(test_zone_len(&tg, 1, "live") == 3, "P2 appended three live cards");
     for (int pl = 0; pl < 2; pl++) {
         for (int i = 0; i < 3; i++)
-            CHECK(tg.state.p[pl].live.cards[i] == ids[pl][i],
+            CHECK(tg.state.p[pl].live.v[i] == ids[pl][i],
                   "each seat's live zone keeps its own append order");
     }
     for (int pl = 0; pl < 2; pl++)
@@ -220,27 +220,23 @@ static    TestGame tg;
     CHECK(test_zone_len(&tg, 0, "hand") == 0 && test_zone_len(&tg, 1, "hand") == 0,
           "both hands are empty afterwards");
 
-    /* A fourth card for a seat is refused: the live zone holds at most 3, and
-       the shim DROPS it (the hand removal happens first, exactly as Rust's
-       set_live_card moves the card then pushes). The census must therefore
-       stay at 6 -- the drop must not duplicate anything, and the refusal must
-       not disturb the three cards already in the zone. */
+    /* A fourth card for a seat appends to the owned live bag (Rust has no
+       live-zone cap), leaving the other seat and the earlier cards untouched. */
     int extra = test_new_id(&tg, "PL!-sd1-019-SD");
     test_add_to_hand_for(&tg, 0, extra);
     test_set_live_card_for(&tg, 0, extra);
-    CHECK(test_zone_len(&tg, 0, "live") == 3, "the live zone stays at three cards");
-    CHECK(test_zone_len(&tg, 1, "live") == 3, "a refused placement leaves the other seat alone");
+    CHECK(test_zone_len(&tg, 0, "live") == 4, "the fourth live card appends");
+    CHECK(test_zone_len(&tg, 1, "live") == 3, "the other seat is untouched");
     CHECK(test_zone_has_id(&tg, 0, "live", ids[0][2]),
-          "the third live card is not overwritten by the refused fourth");
-    CHECK(test_total_card_count(&tg) == total,
-          "a saturated placement neither duplicates nor drops a card");
+          "the third live card is not overwritten by the fourth");
+    CHECK(test_total_card_count(&tg) == total + 1,
+          "the appended placement neither duplicates nor drops a card");
 }
 
 /* The positional variant stays positional, for the rare test that needs it.
-   It is a real ordered insert: slot == n appends, slot < n shifts the tail
-   right (dropping the last card when the 3-card zone is full), and slot > n is
-   refused because a hole is not a state the engine can produce. The old
-   expectations described a different shim and were red. */
+   It is a real ordered insert into the owned growable bag: slot == n appends,
+   slot < n shifts the tail right, and slot > n is refused because a hole is
+   not a state the engine can produce. */
 static void t_insert_live_card_at(void){
 static    TestGame tg;
     ensure_cards_loaded();
@@ -253,31 +249,31 @@ static    TestGame tg;
 
     test_insert_live_card_at(&tg, 0, a);
     CHECK(tg.state.p[0].live.n == 1, "insert at slot 0 fills the empty zone");
-    CHECK(tg.state.p[0].live.cards[0] == a, "the card lands at slot 0");
+    CHECK(tg.state.p[0].live.v[0] == a, "the card lands at slot 0");
     test_insert_live_card_at(&tg, 1, b);
     CHECK(tg.state.p[0].live.n == 2, "insert at the tail appends");
-    CHECK(tg.state.p[0].live.cards[1] == b, "the card lands at slot 1");
+    CHECK(tg.state.p[0].live.v[1] == b, "the card lands at slot 1");
     test_insert_live_card_at(&tg, 0, c);
     CHECK(tg.state.p[0].live.n == 3, "inserting at slot 0 shifts the tail right");
-    CHECK(tg.state.p[0].live.cards[0] == c, "slot 0 now holds the new card");
-    CHECK(tg.state.p[0].live.cards[1] == a, "the displaced card shifted right");
-    CHECK(tg.state.p[0].live.cards[2] == b, "and so did the one behind it");
+    CHECK(tg.state.p[0].live.v[0] == c, "slot 0 now holds the new card");
+    CHECK(tg.state.p[0].live.v[1] == a, "the displaced card shifted right");
+    CHECK(tg.state.p[0].live.v[2] == b, "and so did the one behind it");
     CHECK(census_hits(&tg, a) == 1 && census_hits(&tg, b) == 1 && census_hits(&tg, c) == 1,
           "an ordered insert duplicates nothing");
     CHECK(test_total_card_count(&tg) == 3, "the census is conserved by a full zone");
 
-    /* Full zone: the tail card falls off rather than being overwritten. The old
-       revision clamped to CAP-1 and wrote cards[slot] over a live card, so the
-       card at that slot silently vanished. */
+    /* An insert into the middle of a full 3-card zone grows the owned bag,
+       shifting the tail right without evicting anything. */
     test_insert_live_card_at(&tg, 2, d);
-    CHECK(tg.state.p[0].live.n == 3, "a full zone does not grow past its capacity");
-    CHECK(tg.state.p[0].live.cards[0] == c, "the cards before the insert are unmoved");
-    CHECK(tg.state.p[0].live.cards[1] == a, "the card before the slot is unmoved");
-    CHECK(tg.state.p[0].live.cards[2] == d, "the new card takes the requested slot");
+    CHECK(tg.state.p[0].live.n == 4, "a full zone grows without eviction");
+    CHECK(tg.state.p[0].live.v[0] == c, "the cards before the insert are unmoved");
+    CHECK(tg.state.p[0].live.v[1] == a, "the card before the slot is unmoved");
+    CHECK(tg.state.p[0].live.v[2] == d, "the new card takes the requested slot");
+    CHECK(tg.state.p[0].live.v[3] == b, "the former tail shifted right");
     CHECK(census_hits(&tg, d) == 1, "the inserted card is present once");
-    CHECK(census_hits(&tg, a) == 1 && census_hits(&tg, c) == 1, "and nothing else was duplicated");
-    CHECK(census_hits(&tg, b) == 0, "the tail card fell off instead of being clobbered in place");
-    CHECK(test_total_card_count(&tg) == 3, "the eviction keeps the census size");
+    CHECK(census_hits(&tg, a) == 1 && census_hits(&tg, c) == 1 && census_hits(&tg, b) == 1,
+          "nothing was duplicated or dropped");
+    CHECK(test_total_card_count(&tg) == 4, "the insert conserves the census");
 
     /* A slot past the end of the zone would leave a hole, so it is refused
        rather than filled with whatever the bag happened to hold (0 -- a real
@@ -294,8 +290,8 @@ static    TestGame tg;
     test_insert_live_card_at(&tg, 1, f);
     test_insert_live_card_at(&tg, 2, g);
     CHECK(tg.state.p[0].live.n == 3, "a slot at the tail is accepted once reachable");
-    CHECK(tg.state.p[0].live.cards[0] == e && tg.state.p[0].live.cards[1] == f &&
-          tg.state.p[0].live.cards[2] == g, "and holds the cards in insert order");
+    CHECK(tg.state.p[0].live.v[0] == e && tg.state.p[0].live.v[1] == f &&
+          tg.state.p[0].live.v[2] == g, "and holds the cards in insert order");
     CHECK(test_zone_len(&tg, 0, "live") == 3, "the zone readers see all three cards");
     CHECK(census_hits(&tg, e) == 1 && census_hits(&tg, f) == 1 && census_hits(&tg, g) == 1,
           "each card is counted once");
@@ -541,12 +537,12 @@ static    TestGame tg;
     test_spend_energy(&tg, 5);
     CHECK(tg.state.p[0].energy_active == 0, "spend_energy saturates at zero");
 
-    /* Saturating a full bag must not invent active energy. */
+    /* An owned bag grows past RB_MAX_ZONE without capping active energy. */
     test_game_new(&tg);
     test_give_energy(&tg, RB_MAX_ZONE + 5);
-    CHECK(tg.state.p[0].energy.n == RB_MAX_ZONE, "the energy bag saturates");
+    CHECK(tg.state.p[0].energy.n == RB_MAX_ZONE + 5, "the energy bag grows past RB_MAX_ZONE");
     CHECK(tg.state.p[0].energy_active == tg.state.p[0].energy.n,
-          "a saturated give_energy leaves active == bag");
+          "give_energy leaves active == bag");
 }
 
 /* The test-side stand-in for the hand-selection cost gap: move the picks the
@@ -619,9 +615,9 @@ static void t_deck_placement(void)
     CHECK(test_deck_len(&tg) == 2, "add_to_deck appends");
     test_insert_deck_top(&tg, 0, c);
     CHECK(test_deck_len(&tg) == 3, "insert_deck_top grows the deck");
-    CHECK(tg.state.p[0].deck.cards[0] == c, "the inserted card is on top");
-    CHECK(tg.state.p[0].deck.cards[1] == a, "the old top shifted down");
-    CHECK(tg.state.p[0].deck.cards[2] == b, "the deck tail is preserved");
+    CHECK(tg.state.p[0].deck.v[0] == c, "the inserted card is on top");
+    CHECK(tg.state.p[0].deck.v[1] == a, "the old top shifted down");
+    CHECK(tg.state.p[0].deck.v[2] == b, "the deck tail is preserved");
     CHECK(test_zone_len(&tg, 0, "main_deck") == 3, "main_deck aliases the deck bag");
     CHECK(test_total_card_count(&tg) == 3, "deck placement conserves the census");
 }

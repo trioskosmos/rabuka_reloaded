@@ -372,7 +372,7 @@ int rb_trigger_live_start(GameState *g, int pl) {
        player.live_card_zone.cards before the stage scan. Many LiveStart
        autos (e.g. sd1-022) live on the live card, not on a stage member. */
     for (int i = 0; i < g->p[pl].live.n; i++) {
-        int cid = g->p[pl].live.cards[i];
+        int cid = g->p[pl].live.v[i];
         if (cid == RB_EMPTY_SLOT) continue;
         int n = rb_card_num_abilities((uint32_t)cid);
         for (int ai = 0; ai < n; ai++) {
@@ -687,7 +687,7 @@ int rb_should_trigger_live_success(const GameState *g, int pl) {
      * which has none) answers true. It is a disjunction over the zone, not a
      * conjunction: one satisfiable live card carries the whole live. */
     for (int i = 0; i < g->p[pl].live.n && i < RB_MAX_LIVE_CARDS; i++) {
-        int cid = g->p[pl].live.cards[i];
+        int cid = g->p[pl].live.v[i];
         if (cid == RB_EMPTY_SLOT || cid < 0) continue;
         Card c;
         memset(&c, 0, sizeof(c));
@@ -838,7 +838,7 @@ int rb_trigger_live_success(GameState *g, int pl) {
     for (int zone = 0; zone < 2; zone++) {
         int count = (zone == 0) ? RB_STAGE_SIZE : P->live.n;
         for (int i = 0; i < count; i++) {
-            int cid = (zone == 0) ? P->stage[i] : P->live.cards[i];
+            int cid = (zone == 0) ? P->stage[i] : P->live.v[i];
             int area = (zone == 0) ? i : -1;
             if (cid == RB_EMPTY_SLOT) continue;
             if (zone == 0 && rb_ability_is_invalidated(g, cid, RB_TSTR_LIVE_SUCCESS))
@@ -1372,7 +1372,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
                             if (need_under) {
                                 int has = 0;
                                 for (int k = 0; k < g->p[seat].under_cards[q].n; k++)
-                                    if (rb_card_is_member(g->p[seat].under_cards[q].cards[k])) { has = 1; break; }
+                                    if (rb_card_is_member(g->p[seat].under_cards[q].v[k])) { has = 1; break; }
                                 if (!has) continue;
                             }
                             rb_mods_add_blade(&g->mods, mid, cnt);
@@ -1568,16 +1568,16 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
             int activating_in_success = 0;
             if (self_target && g->activating_card >= 0) {
                 for (int i = 0; i < TP->success.n && !activating_in_success; i++)
-                    if (TP->success.cards[i] == g->activating_card) activating_in_success = 1;
+                    if (TP->success.v[i] == g->activating_card) activating_in_success = 1;
             }
             for (int i = 0; i < TP->live.n && ncand < RB_MAX_ZONE * 2; i++)
-                if (TP->live.cards[i] != RB_EMPTY_SLOT) cand[ncand++] = TP->live.cards[i];
+                if (TP->live.v[i] != RB_EMPTY_SLOT) cand[ncand++] = TP->live.v[i];
             if (activating_in_success)
                 for (int i = 0; i < TP->success.n && ncand < RB_MAX_ZONE * 2; i++)
-                    if (TP->success.cards[i] != RB_EMPTY_SLOT) cand[ncand++] = TP->success.cards[i];
+                    if (TP->success.v[i] != RB_EMPTY_SLOT) cand[ncand++] = TP->success.v[i];
         } else {
             for (int i = 0; i < TP->live.n && ncand < RB_MAX_ZONE * 2; i++)
-                if (TP->live.cards[i] != RB_EMPTY_SLOT) cand[ncand++] = TP->live.cards[i];
+                if (TP->live.v[i] != RB_EMPTY_SLOT) cand[ncand++] = TP->live.v[i];
         }
 
         /* required_hearts.rs:147-167 -- the per-card filters.
@@ -1679,7 +1679,7 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
         const char *ref=NULL;
         { const char *rb_xv = rbe_ref_value_str(e); if (rb_xv) ref=rb_xv; }
         if(ref && !strcmp(ref,"placed_under")){
-            for(int s=0;s<RB_STAGE_SIZE;s++){ if(g->p[tgt_pl].stage[s]==tgt_cid && g->p[tgt_pl].under_cards[s].n>0){ rb_mods_set_heart_copy(&g->mods, tgt_cid, g->p[tgt_pl].under_cards[s].cards[0]); break; } }
+            for(int s=0;s<RB_STAGE_SIZE;s++){ if(g->p[tgt_pl].stage[s]==tgt_cid && g->p[tgt_pl].under_cards[s].n>0){ rb_mods_set_heart_copy(&g->mods, tgt_cid, g->p[tgt_pl].under_cards[s].v[0]); break; } }
         } else {
             int hcol=7;
             { const char *hc = rbe_heart_color_str(e);
@@ -2257,7 +2257,7 @@ void rb_recalc_constants(GameState *g) {
             if (host == RB_EMPTY_SLOT) continue;
             const RbBag *under = &P->under_cards[area];
             for (int u = 0; u < under->n; u++) {
-                int under_cid = under->cards[u];
+                int under_cid = under->v[u];
                 if (under_cid < 0) continue;
                 int nab = rb_card_num_abilities((uint32_t)under_cid);
                 for (int a = 0; a < nab; a++) {
@@ -2402,7 +2402,7 @@ int rb_is_trigger_suppressed(GameState *g, int pl, const char *trigger_name) {
     for (int zone = 0; zone < 2; zone++) {
         int count = zone == 0 ? RB_STAGE_SIZE : P->live.n;
         for (int i = 0; i < count; i++) {
-            int cid = zone == 0 ? P->stage[i] : P->live.cards[i];
+            int cid = zone == 0 ? P->stage[i] : P->live.v[i];
             if (cid < 0) continue;
             int nab = rb_card_num_abilities((uint32_t)cid);
             for (int a = 0; a < nab; a++) {

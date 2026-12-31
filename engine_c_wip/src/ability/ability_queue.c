@@ -1839,7 +1839,7 @@ int rb_owner_of_card(const GameState *g, int cid) {
         for (int z = 0; z < 6; z++) {
             const RbBag *Z = zones[z];
             for (int i = 0; i < Z->n; i++)
-                if (Z->cards[i] == cid) return pl;
+                if (Z->v[i] == cid) return pl;
         }
         for (int s = 0; s < RB_STAGE_SIZE; s++)
             if (P->stage[s] == cid) return pl;

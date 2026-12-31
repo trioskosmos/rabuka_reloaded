@@ -115,8 +115,8 @@ static const char *player_prefix(const GameState *g, int card_id){
         for(int pl=0; pl<2; pl++){
             const RbPlayer *P = &g->p[pl];
             for(int q=0;q<RB_STAGE_SIZE;q++)    if(P->stage[q]==card_id)         return pl==0?"P1":"P2";
-            for(int i=0;i<P->live.n;i++)         if(P->live.cards[i]==card_id)    return pl==0?"P1":"P2";
-            for(int i=0;i<P->hand.n;i++)         if(P->hand.cards[i]==card_id)    return pl==0?"P1":"P2";
+            for(int i=0;i<P->live.n;i++)         if(P->live.v[i]==card_id)    return pl==0?"P1":"P2";
+            for(int i=0;i<P->hand.n;i++)         if(P->hand.v[i]==card_id)    return pl==0?"P1":"P2";
         }
     }
     return g->active==0 ? "P1" : "P2";
@@ -192,10 +192,14 @@ static int stage_swap(GameState *g, int who, int from, int to){
     RbPlayer *P=&g->p[who];
     int a=P->stage[from], b=P->stage[to];
     int aw=P->stage_wait[from], bw=P->stage_wait[to];
-    RbBag au=P->under_cards[from], bu=P->under_cards[to];
     int aa=g->stage_arrived[who][from], ab=g->stage_arrived[who][to];
-    P->stage[from]=b; P->stage_wait[from]=bw; P->under_cards[from]=bu;
-    P->stage[to]=a;   P->stage_wait[to]=aw;   P->under_cards[to]=au;
+    /* R10: under_cards are owned growable bags, so the swap is a handle
+       swap (both bags stay owned by the player). */
+    RbBag tmp=P->under_cards[from];
+    P->under_cards[from]=P->under_cards[to];
+    P->under_cards[to]=tmp;
+    P->stage[from]=b; P->stage_wait[from]=bw;
+    P->stage[to]=a;   P->stage_wait[to]=aw;
     /* deployed_this_turn travels with the card, not the area. */
     g->stage_arrived[who][from]=ab;
     g->stage_arrived[who][to]=aa;
@@ -459,7 +463,7 @@ static int collect_stage_candidates(const GameState *g, int who,
         if(need_under){
             int has=0;
             for(int k=0;k<P->under_cards[q].n;k++)
-                if(rb_card_is_member(P->under_cards[q].cards[k])){ has=1; break; }
+                if(rb_card_is_member(P->under_cards[q].v[k])){ has=1; break; }
             if(!has) continue;
         }
         if(pos_idx>=0 && pos_idx!=q) continue;
@@ -628,9 +632,9 @@ static void resolve_gain_resource_targets(GameState *g, int who,
             for (int q = 0; q < RB_STAGE_SIZE; q++)
                 if (g->p[who].stage[q] == cid) { still = 1; break; }
             if (!still) for (int q = 0; q < g->p[who].live.n; q++)
-                if (g->p[who].live.cards[q] == cid) { still = 1; break; }
+                if (g->p[who].live.v[q] == cid) { still = 1; break; }
             if (!still) for (int q = 0; q < g->p[who].success.n; q++)
-                if (g->p[who].success.cards[q] == cid) { still = 1; break; }
+                if (g->p[who].success.v[q] == cid) { still = 1; break; }
             if (still) continue;
             for (int q = 0; q < nmoved; q++)
                 if (moved && moved[q] == cid) { sel_valid = 0; break; }
@@ -841,7 +845,7 @@ static void resolve_gain_resource_targets(GameState *g, int who,
             if (slot < 0) continue;
             int has = 0;
             for (int k = 0; k < HP->under_cards[slot].n; k++)
-                if (rb_card_is_energy(HP->under_cards[slot].cards[k])) { has = 1; break; }
+                if (rb_card_is_energy(HP->under_cards[slot].v[k])) { has = 1; break; }
             if (has) out->heart.v[w++] = id;
         }
         out->heart.n = w;
@@ -1853,7 +1857,7 @@ static int h_shuffle(GameState *g, int actor, const AbilityEffect *e){
     if(!b || b->n<2) return 1;
     for(int i=b->n-1;i>0;i--){
         int j=rand()%(i+1);
-        int t=b->cards[i]; b->cards[i]=b->cards[j]; b->cards[j]=t;
+        int t=b->v[i]; b->v[i]=b->v[j]; b->v[j]=t;
     }
     if(g->activating_card>=0)
         rule_log_activated(g,g->activating_card,"[[log_shuffle]]");
@@ -1895,7 +1899,7 @@ static int h_reveal(GameState *g, int actor, const AbilityEffect *e){
             g, rb_gsc_current_ability_source_card_id(g));
     }
     for(int i=0;i<n && src_bag->n>0 && g->n_revealed<RB_MAX_REVEALED_CARDS;i++){
-        int cid=src_bag->cards[--src_bag->n];
+        int cid=src_bag->v[--src_bag->n];
         rb_revealed_push(g, cid, RB_REVEAL_ABILITY);
     }
     return 1;
@@ -2087,9 +2091,9 @@ static int place_energy_deck_under_member(GameState *g, int who,
     int idx = eligible[0];
     for (int i = 0; i < count; i++) {
         if (P->energy_deck.n == 0) break;
-        int cid = P->energy_deck.cards[0];
+        int cid = P->energy_deck.v[0];
         for (int j = 0; j < P->energy_deck.n - 1; j++)
-            P->energy_deck.cards[j] = P->energy_deck.cards[j + 1];
+            P->energy_deck.v[j] = P->energy_deck.v[j + 1];
         P->energy_deck.n--;
         rb_stage_place_under_card(P, idx, cid);
     }
@@ -2133,14 +2137,14 @@ static int h_place_energy_under_member_impl(GameState *g, int actor,
         for(int i=0;i<count;i++){
             if(P->energy_deck.n==0) break;
             /* Bag::draw is index 0 (core/zones.rs:1196-1206). */
-            int cid=P->energy_deck.cards[0];
+            int cid=P->energy_deck.v[0];
             for(int j=0;j<P->energy_deck.n-1;j++)
-                P->energy_deck.cards[j]=P->energy_deck.cards[j+1];
+                P->energy_deck.v[j]=P->energy_deck.v[j+1];
             P->energy_deck.n--;
             /* Rule 5.2.1: a wait instruction sets the card's orientation; the
                active cards are the pile's prefix, so appending past it is the
                wait state (4.7.3). */
-            if(P->energy.n<RB_MAX_ZONE) P->energy.cards[P->energy.n++]=cid;
+            rb_bag_push(&P->energy, cid);
         }
         return 1;
     }
@@ -2760,17 +2764,21 @@ int rb_effect_rotation(GameState *g, int actor, const AbilityEffect *e){
         int tgt = seats[si];
         RbPlayer *P=&g->p[tgt];
         int snap_cards[RB_STAGE_SIZE];
+        /* R10: under_cards are owned growable bags, so the snapshot is a
+           zeroed array of handles filled with rb_bag_copy (a plain struct
+           copy would alias the player's buffers). */
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_ARRAY(RbBag, snap_under, RB_STAGE_SIZE);
         if (!snap_under) return 0;
 #else
         RbBag snap_under[RB_STAGE_SIZE];
+        memset(snap_under, 0, sizeof(snap_under));
 #endif
         int snap_wait[RB_STAGE_SIZE];
         int snap_arrived[RB_STAGE_SIZE];
         for(int i=0;i<RB_STAGE_SIZE;i++){
             snap_cards[i]=P->stage[i];
-            snap_under[i]=P->under_cards[i];
+            rb_bag_copy(&snap_under[i], &P->under_cards[i]);
             snap_wait[i]=P->stage_wait[i];
             /* Rust's deployed_this_turn is per CARD (core/player.rs:200), so it
                has to rotate with the cards. The C stores it per AREA
@@ -2783,7 +2791,7 @@ int rb_effect_rotation(GameState *g, int actor, const AbilityEffect *e){
         }
         for(int i=0;i<RB_STAGE_SIZE;i++){
             P->stage[i]=RB_EMPTY_SLOT;
-            P->under_cards[i].n=0;
+            rb_bag_clear(&P->under_cards[i]);
             P->stage_wait[i]=0;
             g->stage_arrived[tgt][i]=0;
         }
@@ -2792,11 +2800,12 @@ int rb_effect_rotation(GameState *g, int actor, const AbilityEffect *e){
             if(cid==RB_EMPTY_SLOT) continue;
             int dst=rot_map[src];
             P->stage[dst]=cid;
-            P->under_cards[dst]=snap_under[src];
+            rb_bag_copy(&P->under_cards[dst], &snap_under[src]);
             P->stage_wait[dst]=snap_wait[src];
             g->stage_arrived[tgt][dst]=snap_arrived[src];
             record_movement(g,cid);
         }
+        for (int i = 0; i < RB_STAGE_SIZE; i++) rb_bag_free(&snap_under[i]);
     }
     g->position_change_occurred_this_turn=1;
     g->formation_change_occurred_this_turn=1;

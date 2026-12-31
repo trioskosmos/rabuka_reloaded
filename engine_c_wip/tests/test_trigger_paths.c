@@ -178,14 +178,14 @@ static int move_live_to_waitroom_event(TestGame *game, int pl, int card) {
     RbPlayer *P = &game->state.p[pl];
     int found = 0;
     for (int i = 0; i < P->live.n; i++) {
-        if (P->live.cards[i] != card) continue;
-        for (int j = i; j < P->live.n - 1; j++) P->live.cards[j] = P->live.cards[j + 1];
+        if (P->live.v[i] != card) continue;
+        for (int j = i; j < P->live.n - 1; j++) P->live.v[j] = P->live.v[j + 1];
         P->live.n--;
         found = 1;
         break;
     }
     if (!found) return 0;
-    if (P->discard.n < RB_MAX_ZONE) P->discard.cards[P->discard.n++] = card;
+    rb_bag_push(&P->discard, card);
     rb_record_card_movement(&game->state, card, RB_CORE_ZONE_LIVE_CARD_ZONE,
                             RB_CORE_ZONE_DISCARD, pl, 1);
     return 1;
@@ -592,7 +592,7 @@ static void riko_responds_only_to_own_side_live_zone(void) {
     test_add_to_stage(&game, 1, riko_p1);
     test_set_opp_stage(&game, 1, riko_p2);
     RbPlayer *P2 = &game.state.p[1];
-    if (P2->live.n < RB_MAX_ZONE) P2->live.cards[P2->live.n++] = live_p2;
+    rb_bag_push(&P2->live, live_p2);
     fill_decks(&game, filler);
 
     CHECK(move_live_to_waitroom_event(&game, 1, live_p2),

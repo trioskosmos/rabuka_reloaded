@@ -179,19 +179,19 @@ static    TestGame tg;
     CHECK_EQ(rb_looked_at_pool(&tg.state, 0, pool, 8), 3, "looked-at pool retains looked count");
     CHECK(pool[0] == cards[0] && pool[1] == cards[1] && pool[2] == cards[2],
           "looked-at pool preserves deck-top order");
-    CHECK(tg.state.p[0].deck.n == 1 && tg.state.p[0].deck.cards[0] == cards[3],
+    CHECK(tg.state.p[0].deck.n == 1 && tg.state.p[0].deck.v[0] == cards[3],
           "unrevealed deck tail remains untouched (before the followup)");
     int indices[2] = {0, 2};
     rb_resume_with_choice_indices(&tg.state, indices, 2);
-    CHECK(tg.state.p[0].hand.n == 3 && tg.state.p[0].hand.cards[0] == cards[0] &&
-              tg.state.p[0].hand.cards[1] == cards[2],
+    CHECK(tg.state.p[0].hand.n == 3 && tg.state.p[0].hand.v[0] == cards[0] &&
+              tg.state.p[0].hand.v[1] == cards[2],
           "multi-selection moves selected cards in choice order");
-    CHECK(tg.state.p[0].discard.n == 1 && tg.state.p[0].discard.cards[0] == cards[1],
+    CHECK(tg.state.p[0].discard.n == 1 && tg.state.p[0].discard.v[0] == cards[1],
           "discard_remaining sends only unselected cards to waitroom");
     CHECK(tg.state.n_selected_cards == 2 && tg.state.selected_cards[0] == cards[0] &&
               tg.state.selected_cards[1] == cards[2],
           "multi-selection records every chosen card");
-    CHECK(tg.state.p[0].hand.n == 3 && tg.state.p[0].hand.cards[2] == cards[3],
+    CHECK(tg.state.p[0].hand.n == 3 && tg.state.p[0].hand.v[2] == cards[3],
           "look-and-select followup runs after finalization (drew the deck tail)");
     CHECK_EQ(tg.state.p[0].hand.n + tg.state.p[0].deck.n + tg.state.p[0].discard.n, 4,
              "multi-selection conserves every physical card");
@@ -235,7 +235,7 @@ static    TestGame tg;
     CHECK(choice && choice->filtered_indices.v[0] == 1 && choice->filtered_indices.v[1] == 3,
           "filtered indices retain original looked-at positions");
     rb_resume_with_choice(&tg.state, 0);
-    CHECK(tg.state.p[0].hand.n == 1 && tg.state.p[0].hand.cards[0] == member_a,
+    CHECK(tg.state.p[0].hand.n == 1 && tg.state.p[0].hand.v[0] == member_a,
           "filtered choice index maps to the matching pool card");
     CHECK(tg.state.p[0].discard.n == 3,
           "filtered look-and-select discards the complete remainder");
@@ -279,7 +279,7 @@ static    TestGame tg;
     CHECK(tg.state.p[0].hand.n == 1 && tg.state.p[0].deck.n == 0 &&
               tg.state.p[0].discard.n == 2,
           "no-match path discards the looked-at pool");
-    CHECK_EQ(tg.state.p[0].hand.cards[0], third,
+    CHECK_EQ(tg.state.p[0].hand.v[0], third,
              "no-match path executes the followup action (drew the untouched deck card)");
 }
 
@@ -345,7 +345,7 @@ static    TestGame tg;
     CHECK(tg.state.queue.pending.look_owner == 1,
           "opponent look records the pool owner across the choice pause");
     rb_resume_with_choice(&tg.state, 0);
-    CHECK(tg.state.p[1].hand.n == 1 && tg.state.p[1].hand.cards[0] == card &&
+    CHECK(tg.state.p[1].hand.n == 1 && tg.state.p[1].hand.v[0] == card &&
               tg.state.p[0].hand.n == 0,
           "opponent looked-at selection resolves into the opponent hand");
 }
@@ -373,7 +373,7 @@ static    TestGame tg;
     CHECK_EQ(n, 2, "deck-bottom look takes two cards");
     CHECK(n == 2 && pool[0] == cards[1] && pool[1] == cards[2],
           "deck-bottom look preserves bottom-up order");
-    CHECK(tg.state.p[0].deck.n == 1 && tg.state.p[0].deck.cards[0] == cards[0],
+    CHECK(tg.state.p[0].deck.n == 1 && tg.state.p[0].deck.v[0] == cards[0],
           "deck-bottom look leaves the deck top in place");
     rb_resume_with_choice(&tg.state, -1);
 }

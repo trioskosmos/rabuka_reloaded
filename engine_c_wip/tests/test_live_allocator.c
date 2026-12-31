@@ -45,12 +45,7 @@ static void clear_game_cards(TestGame *tg)
 
 static void add_deck_top(TestGame *tg, int pl, int card_id)
 {
-    RbPlayer *player = &tg->state.p[pl];
-    if (player->deck.n >= RB_MAX_ZONE) return;
-    for (int i = player->deck.n; i > 0; i--)
-        player->deck.cards[i] = player->deck.cards[i - 1];
-    player->deck.cards[0] = card_id;
-    player->deck.n++;
+    rb_bag_insert(&tg->state.p[pl].deck, 0, card_id);
 }
 
 static RbLiveSnapshot *latest_snapshot(TestGame *tg, int pl)

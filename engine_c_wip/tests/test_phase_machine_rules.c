@@ -109,14 +109,14 @@ static void fill_energy_deck(TestGame *tg, int player, int count)
 static int bag_contains(const RbBag *bag, int card)
 {
     for (int i = 0; i < bag->n; i++) {
-        if (bag->cards[i] == card) return 1;
+        if (bag->v[i] == card) return 1;
     }
     return 0;
 }
 
 static int bag_equals_pair(const RbBag *bag, int first, int second)
 {
-    return bag->n == 2 && bag->cards[0] == first && bag->cards[1] == second;
+    return bag->n == 2 && bag->v[0] == first && bag->v[1] == second;
 }
 
 static void clear_bag(RbBag *bag)
@@ -129,7 +129,7 @@ static int set_live_for(TestGame *tg, int pl, int card_id)
     if (pl < 0 || pl > 1) return 0;
     RbPlayer *P = &tg->state.p[pl];
     for (int i = 0; i < P->hand.n; i++) {
-        if (P->hand.cards[i] != card_id) continue;
+        if (P->hand.v[i] != card_id) continue;
         int card = rb_hand_remove_card(P, i);
         return card >= 0 && rb_live_add_card(P, card) == 0;
     }
@@ -175,8 +175,8 @@ static    TestGame tg;
         int e1 = test_id(&tg, "LL-E-001-SD");
         int e2 = test_id(&tg, "LL-E-001-SD");
         RbPlayer *player = &tg.state.p[seat];
-        player->energy.cards[player->energy.n++] = e1;
-        player->energy.cards[player->energy.n++] = e2;
+        rb_bag_push(&player->energy, e1);
+        rb_bag_push(&player->energy, e2);
         player->energy_active = 1;
     }
 
@@ -211,7 +211,7 @@ static    TestGame tg;
     int filler = test_id(&tg, "PL!-sd1-010-SD");
 
     fill_energy_deck(&tg, 0, 1);
-    int seeded = tg.state.p[0].energy_deck.cards[0];
+    int seeded = tg.state.p[0].energy_deck.v[0];
     fill_decks(&tg, filler);
 
     test_pass(&tg);
@@ -242,7 +242,7 @@ static    TestGame tg;
     tg.state.p[0].discard.n = 0;
     for (int i = 0; i < 3; i++) {
         int card = test_id(&tg, "PL!-sd1-010-SD");
-        tg.state.p[0].discard.cards[tg.state.p[0].discard.n++] = card;
+        rb_bag_push(&tg.state.p[0].discard, card);
     }
     int f = test_id(&tg, "PL!-sd1-010-SD");
     for (int i = 0; i < 30; i++) {
@@ -280,7 +280,7 @@ static    TestGame tg;
 
     test_set_live_card(&tg, 0, live1);
     if (tg.state.p[0].live.n < RB_MAX_ZONE) {
-        tg.state.p[0].live.cards[tg.state.p[0].live.n++] = live2;
+        rb_bag_push(&tg.state.p[0].live, live2);
     }
 
     int top_b = test_id(&tg, "PL!-sd1-010-SD");

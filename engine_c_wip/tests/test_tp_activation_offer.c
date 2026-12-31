@@ -95,7 +95,7 @@ static void print_stage(const TestGame *game)
     printf("] waitroom(");
     const RbBag *b = &game->state.p[0].discard;
     for (int i = 0; i < b->n; i++) {
-        printf("%s%d", i == 0 ? "" : ",", b->cards[i]);
+        printf("%s%d", i == 0 ? "" : ",", b->v[i]);
     }
     printf(")\n");
 }

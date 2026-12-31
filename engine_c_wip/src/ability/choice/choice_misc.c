@@ -460,7 +460,7 @@ void rb_resolver_handle_draw_any_number(GameState *g, const char *selected) {
         g->last_draw_count = drawn;
         /* also push movement events for tracking */
         for (int i=0;i<drawn;i++) {
-            int cid = g->p[pl].hand.cards[g->p[pl].hand.n - drawn + i];
+            int cid = g->p[pl].hand.v[g->p[pl].hand.n - drawn + i];
             rb_i16vec_push_recent(&g->recently_moved, cid, RB_MAX_RECENTLY_MOVED);
         }
     }

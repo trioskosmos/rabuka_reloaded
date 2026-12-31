@@ -127,22 +127,20 @@ int rb_perform_cheer_check(GameState *g, const char *player_id, uint8_t blade_co
            Rule 10.2.1: a refresh interrupts the ongoing process and resumes
            it afterwards; 10.2.3: shuffle the waitroom and move it to the deck. */
         if(player->deck.n==0 && player->discard.n>0){
-            rb_shuffle(player->discard.cards, player->discard.n);
-            memcpy(player->deck.cards, player->discard.cards,
-                   (size_t)player->discard.n * sizeof(player->deck.cards[0]));
-            player->deck.n = player->discard.n;
-            player->discard.n = 0;
+            rb_shuffle(player->discard.v, player->discard.n);
+            rb_bag_clear(&player->deck);
+            for (int k = 0; k < player->discard.n; k++)
+                rb_bag_push(&player->deck, player->discard.v[k]);
+            rb_bag_clear(&player->discard);
             player->deck_refreshed_this_turn = 1;
             rb_deck_refresh_mark_pending(g, pl);
         }
         int card_id;
         if(from_bottom){
-            card_id = player->deck.cards[--player->deck.n];
+            card_id = player->deck.v[--player->deck.n];
         } else {
-            card_id = player->deck.cards[0];
-            player->deck.n--;
-            memmove(player->deck.cards, player->deck.cards + 1,
-                    (size_t)player->deck.n * sizeof(player->deck.cards[0]));
+            card_id = player->deck.v[0];
+            rb_bag_remove_at(&player->deck, 0);
         }
         /* Rust's resolution_zone is an unbounded Vec (mod.rs:
            `pub resolution_zone: ResolutionZone`), pushed unconditionally at
@@ -227,7 +225,7 @@ void rb_refresh_yell_sources(GameState *g){
         const RbBag *live = &g->p[pl].live;
         const RbBag *success = &g->p[pl].success;
         for (int k = 0; k < live->n + success->n; k++) {
-            int cid = k < live->n ? live->cards[k] : success->cards[k - live->n];
+            int cid = k < live->n ? live->v[k] : success->v[k - live->n];
             if (cid < 0) continue;
             int n = rb_card_num_abilities((uint32_t)cid);
             int found = 0;

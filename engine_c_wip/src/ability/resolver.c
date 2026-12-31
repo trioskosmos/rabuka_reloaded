@@ -105,6 +105,93 @@ void rb_i16vec_copy(RbI16Vec *dst, const RbI16Vec *src) {
     rb_i16vec_assign(dst, src->v, src->n);
 }
 
+/* ── RbBag (R10): zone card pile with owned growable storage ─────────────── */
+static void rb_bag_reserve(RbBag *b, int need) {
+    if (b->cap >= need) return;
+    int cap = b->cap > 0 ? b->cap : 8;
+    while (cap < need) {
+        if (cap > (1 << 28)) rb_vec_oom("RbBag", need, cap);
+        cap *= 2;
+    }
+    int16_t *p = (int16_t *)realloc(b->v, (size_t)cap * sizeof(*p));
+    if (!p) rb_vec_oom("RbBag", need, cap);
+    b->v = p;
+    b->cap = cap;
+}
+
+void rb_bag_push(RbBag *b, int card) {
+    if (!b) return;
+    rb_bag_reserve(b, b->n + 1);
+    b->v[b->n++] = (int16_t)card;
+}
+
+void rb_bag_insert(RbBag *b, int idx, int card) {
+    if (!b) return;
+    if (idx < 0) idx = 0;
+    if (idx > b->n) idx = b->n;
+    rb_bag_reserve(b, b->n + 1);
+    for (int k = b->n; k > idx; k--) b->v[k] = b->v[k - 1];
+    b->v[idx] = (int16_t)card;
+    b->n++;
+}
+
+void rb_bag_prepend(RbBag *b, const int *cards, int n) {
+    if (!b || !cards || n <= 0) return;
+    int old = b->n;
+    rb_bag_reserve(b, old + n);
+    memmove(b->v + n, b->v, (size_t)old * sizeof(*b->v));
+    for (int i = 0; i < n; i++) b->v[i] = (int16_t)cards[i];
+    b->n = old + n;
+}
+
+void rb_bag_clear(RbBag *b) {
+    if (b) b->n = 0;
+}
+
+void rb_bag_free(RbBag *b) {
+    if (!b) return;
+    free(b->v);
+    b->v = NULL;
+    b->n = 0;
+    b->cap = 0;
+}
+
+void rb_bag_copy(RbBag *dst, const RbBag *src) {
+    if (!dst || !src || dst == src) return;
+    dst->n = 0;
+    if (src->n <= 0 || !src->v) return;
+    rb_bag_reserve(dst, src->n);
+    memcpy(dst->v, src->v, (size_t)src->n * sizeof(*dst->v));
+    dst->n = src->n;
+}
+
+int rb_bag_contains(const RbBag *b, int card) {
+    if (!b) return 0;
+    for (int i = 0; i < b->n; i++) if (b->v[i] == card) return 1;
+    return 0;
+}
+
+int rb_bag_index_of(const RbBag *b, int card) {
+    if (!b) return -1;
+    for (int i = 0; i < b->n; i++) if (b->v[i] == card) return i;
+    return -1;
+}
+
+int rb_bag_remove_at(RbBag *b, int idx) {
+    if (!b || idx < 0 || idx >= b->n) return -1;
+    int c = b->v[idx];
+    for (int k = idx; k < b->n - 1; k++) b->v[k] = b->v[k + 1];
+    b->n--;
+    return c;
+}
+
+int rb_bag_remove_card(RbBag *b, int card) {
+    int idx = rb_bag_index_of(b, card);
+    if (idx < 0) return 0;
+    rb_bag_remove_at(b, idx);
+    return 1;
+}
+
 /* Owned growable movement-event history (R10). Geometric growth, loud OOM;
    a zeroed vector is valid. Clear keeps the allocation for reuse. */
 void rb_bmv_push(RbBatchMovementVec *a, const RbBatchMovement *ev) {
@@ -1454,9 +1541,9 @@ static const char *player_prefix(const GameState *g) {
             for (int s = 0; s < RB_STAGE_SIZE; s++)
                 if (P->stage[s] == cid) return pl == 0 ? "P1" : "P2";
             for (int i = 0; i < P->live.n; i++)
-                if (P->live.cards[i] == cid) return pl == 0 ? "P1" : "P2";
+                if (P->live.v[i] == cid) return pl == 0 ? "P1" : "P2";
             for (int i = 0; i < P->hand.n; i++)
-                if (P->hand.cards[i] == cid) return pl == 0 ? "P1" : "P2";
+                if (P->hand.v[i] == cid) return pl == 0 ? "P1" : "P2";
         }
     }
     return g->active == 0 ? "P1" : "P2";

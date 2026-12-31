@@ -256,7 +256,7 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
     for (int i = 0; i < n_to_reveal; i++) {
         int pos = to_reveal[i];
         if (pos < 0 || pos >= hand_n) continue;
-        int cid = g->p[who].hand.cards[pos];
+        int cid = g->p[who].hand.v[pos];
         if (n_revealed < RB_MAX_ZONE) revealed[n_revealed++] = cid;
     }
     /* select_card.rs:763-773 — push_revealed_card(Ability) for every revealed
@@ -499,7 +499,7 @@ void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameSt
             if (dst && rb_core_zone_is(dst, RB_CORE_ZONE_HAND)) {
                 RbPlayer *HP = &g->p[actor];
                 for (int hi = 0; hi < HP->hand.n; hi++) {
-                    if (HP->hand.cards[hi] == cid) { already_in_hand = 1; break; }
+                    if (HP->hand.v[hi] == cid) { already_in_hand = 1; break; }
                 }
             }
             if (!already_in_hand)
@@ -856,9 +856,9 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
                 for (int k = 0; k < want && np < RB_MAX_ZONE; k++) {
                     if (g->p[pl].energy_deck.n == 0) break;
                     /* Bag::draw is index 0 (core/zones.rs:1196-1206). */
-                    int eid = g->p[pl].energy_deck.cards[0];
+                    int eid = g->p[pl].energy_deck.v[0];
                     for (int j = 0; j < g->p[pl].energy_deck.n - 1; j++)
-                        g->p[pl].energy_deck.cards[j] = g->p[pl].energy_deck.cards[j + 1];
+                        g->p[pl].energy_deck.v[j] = g->p[pl].energy_deck.v[j + 1];
                     g->p[pl].energy_deck.n--;
                     rb_stage_place_under_card(&g->p[pl], slot, eid);
                     placed[np++] = eid;

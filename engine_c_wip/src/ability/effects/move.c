@@ -469,16 +469,16 @@ static int drain_under_cards_to_energy_zone_limit(GameState *g, const char *targ
     int moved = 0;
     int kept = 0;
     for (int i = 0; i < n; i++) {
-        int cid = P->under_cards[stage_idx].cards[i];
+        int cid = P->under_cards[stage_idx].v[i];
         if (limit >= 0 && moved >= limit) {
-            P->under_cards[stage_idx].cards[kept++] = cid;
+            P->under_cards[stage_idx].v[kept++] = cid;
             continue;
         }
         if (rb_card_is_energy(cid)) {
-            if (P->energy.n < RB_MAX_ZONE) P->energy.cards[P->energy.n++] = cid;
+            rb_bag_push(&P->energy, cid);
             rb_mods_set_orientation(&g->mods, cid, "wait");
         } else {
-            if (P->discard.n < RB_MAX_ZONE) P->discard.cards[P->discard.n++] = cid;
+            rb_bag_push(&P->discard, cid);
         }
         moved++;
     }
@@ -574,12 +574,12 @@ int rb_move_place_card_under_member(GameState *g, int pl, int cid, int pos_to_us
    (karin_edge_not_opponent_waitroom). */
 static int remove_card_from_any_zone(RbPlayer *P, int *last_vacated, int cid) {
     int i;
-    for (i = 0; i < P->hand.n; i++) if (P->hand.cards[i] == cid) {
-        for (int k = i; k < P->hand.n - 1; k++) P->hand.cards[k] = P->hand.cards[k + 1];
+    for (i = 0; i < P->hand.n; i++) if (P->hand.v[i] == cid) {
+        for (int k = i; k < P->hand.n - 1; k++) P->hand.v[k] = P->hand.v[k + 1];
         P->hand.n--; return 1;
     }
-    for (i = 0; i < P->discard.n; i++) if (P->discard.cards[i] == cid) {
-        for (int k = i; k < P->discard.n - 1; k++) P->discard.cards[k] = P->discard.cards[k + 1];
+    for (i = 0; i < P->discard.n; i++) if (P->discard.v[i] == cid) {
+        for (int k = i; k < P->discard.n - 1; k++) P->discard.v[k] = P->discard.v[k + 1];
         P->discard.n--; return 1;
     }
     for (i = 0; i < RB_STAGE_SIZE; i++) if (P->stage[i] == cid) {
@@ -587,11 +587,11 @@ static int remove_card_from_any_zone(RbPlayer *P, int *last_vacated, int cid) {
         if (last_vacated) *last_vacated = i;
         return 1;
     }
-    for (i = 0; i < P->energy.n; i++) if (P->energy.cards[i] == cid) {
+    for (i = 0; i < P->energy.n; i++) if (P->energy.v[i] == cid) {
         rb_energy_remove_at(P, i); return 1;
     }
-    for (i = 0; i < P->live.n; i++) if (P->live.cards[i] == cid) {
-        for (int k = i; k < P->live.n - 1; k++) P->live.cards[k] = P->live.cards[k + 1];
+    for (i = 0; i < P->live.n; i++) if (P->live.v[i] == cid) {
+        for (int k = i; k < P->live.n - 1; k++) P->live.v[k] = P->live.v[k + 1];
         P->live.n--; return 1;
     }
     return 0;
@@ -797,27 +797,27 @@ int rb_move_resolve_from_deck(GameState *g, int actor, const AbilityEffect *e,
         /* Q104 / Rule 10.2.1: deck empty mid-draw -> flush the already-taken
            cards into the waitroom, refresh, and continue (mod.rs:902-906). */
         if (P->deck.n == 0 && P->discard.n > 0) {
-            for (int k = 0; k < drawn && P->discard.n < RB_MAX_ZONE; k++)
-                P->discard.cards[P->discard.n++] = out_ids[k];
+            for (int k = 0; k < drawn; k++)
+                rb_bag_push(&P->discard, out_ids[k]);
             drawn = 0;
-            rb_shuffle(P->discard.cards, P->discard.n);
-            for (int k = 0; k < P->discard.n && P->deck.n < RB_MAX_ZONE; k++)
-                P->deck.cards[P->deck.n++] = P->discard.cards[k];
+            rb_shuffle(P->discard.v, P->discard.n);
+            for (int k = 0; k < P->discard.n; k++)
+                rb_bag_push(&P->deck, P->discard.v[k]);
             P->discard.n = 0;
             P->deck_refreshed_this_turn = 1;
             rb_deck_refresh_mark_pending(g, (int)(P - g->p));
         }
         if (P->deck.n == 0) break;
-        int cid = P->deck.cards[0];
-        for (int k = 1; k < P->deck.n; k++) P->deck.cards[k - 1] = P->deck.cards[k];
+        int cid = P->deck.v[0];
+        for (int k = 1; k < P->deck.n; k++) P->deck.v[k - 1] = P->deck.v[k];
         P->deck.n--;
         attempts++;
         if (card_type_filter && !rb_card_matches_type(cid, card_type_filter)) {
-            if (P->deck.n < RB_MAX_ZONE) P->deck.cards[P->deck.n++] = cid;
+            rb_bag_push(&P->deck, cid);
             continue;
         }
         if (group_name && !rb_card_matches_group_str(cid, group_name)) {
-            if (P->deck.n < RB_MAX_ZONE) P->deck.cards[P->deck.n++] = cid;
+            rb_bag_push(&P->deck, cid);
             continue;
         }
         if (drawn < max) out_ids[drawn++] = cid;
@@ -850,7 +850,7 @@ int rb_move_resolve_from_deck_bottom(GameState *g, int actor, const AbilityEffec
            empty deck -- resolve as much as possible. */
         if (P->deck.n == 0 && P->discard.n > 0) rb_player_refresh(g, pl);
         if (P->deck.n == 0) break;
-        int card = P->deck.cards[P->deck.n - 1];
+        int card = P->deck.v[P->deck.n - 1];
         P->deck.n--;
         if (card_type_filter && !rb_card_matches_type(card, card_type_filter)) continue;
         if (group_name && !rb_card_matches_group_str(card, group_name)) continue;
@@ -866,8 +866,8 @@ int rb_move_resolve_from_energy_deck(GameState *g, int pl, int count, int *out_i
     int n = 0;
     /* Rule 4.9.3: several cards out of the energy deck move one at a time. */
     while (n < count && n < max && P->energy_deck.n > 0) {
-        int card = P->energy_deck.cards[0];
-        for (int i = 0; i < P->energy_deck.n - 1; i++) P->energy_deck.cards[i] = P->energy_deck.cards[i + 1];
+        int card = P->energy_deck.v[0];
+        for (int i = 0; i < P->energy_deck.n - 1; i++) P->energy_deck.v[i] = P->energy_deck.v[i + 1];
         P->energy_deck.n--;
         if (n < max) out_ids[n++] = card;
     }
@@ -1078,7 +1078,7 @@ int rb_move_resolve_from_under_member(GameState *g, int actor, AbilityEffect *e,
         if (n_to_move > RB_MAX_ZONE) n_to_move = RB_MAX_ZONE;
         int moved_ids[RB_MAX_ZONE];
         for (int k = 0; k < n_to_move; k++)
-            moved_ids[k] = P->under_cards[idx].cards[k];
+            moved_ids[k] = P->under_cards[idx].v[k];
         if (drain_under_cards_to_energy_zone_limit(
                 g, pl == 0 ? "player1" : "player2", idx, limit) <= 0)
             return 0;
@@ -1096,7 +1096,7 @@ int rb_move_resolve_from_under_member(GameState *g, int actor, AbilityEffect *e,
         if (under->n == 0) continue;
         int has_energy = 0;
         for (int k = 0; k < under->n; k++)
-            if (rb_card_is_energy(under->cards[k])) { has_energy = 1; break; }
+            if (rb_card_is_energy(under->v[k])) { has_energy = 1; break; }
         if (has_energy) candidates[n_cand++] = i;
     }
     if (n_cand == 0) return 0;
@@ -1150,7 +1150,7 @@ int rb_move_resolve_from_under_member(GameState *g, int actor, AbilityEffect *e,
     int n_moved = 0;
     RbBag *under = &P->under_cards[chosen];
     for (int k = 0; k < under->n && n_moved < RB_MAX_ZONE; k++)
-        moved[n_moved++] = under->cards[k];
+        moved[n_moved++] = under->v[k];
     /* Rust source.rs:1828-1838 -- 「すべてのエネルギーカード」 drains
        everything; a fixed count (「エネルギーカード1枚」) caps it. */
     int limit = -1;
@@ -1234,14 +1234,14 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
     if (e && rbe_self_cost_bool(e) && is_hand) {
         int act = g->activating_card;
         if (act < 0) return 0;  /* Err("Self hand cost card is not in hand or waitroom") */
-        for (int i = 0; i < P->hand.n; i++) if (P->hand.cards[i] == act) {
-            for (int k = i; k < P->hand.n - 1; k++) P->hand.cards[k] = P->hand.cards[k + 1];
+        for (int i = 0; i < P->hand.n; i++) if (P->hand.v[i] == act) {
+            for (int k = i; k < P->hand.n - 1; k++) P->hand.v[k] = P->hand.v[k + 1];
             P->hand.n--;
             if (max > 0) out_ids[0] = act;
             return 1;
         }
-        for (int i = 0; i < P->discard.n; i++) if (P->discard.cards[i] == act) {
-            for (int k = i; k < P->discard.n - 1; k++) P->discard.cards[k] = P->discard.cards[k + 1];
+        for (int i = 0; i < P->discard.n; i++) if (P->discard.v[i] == act) {
+            for (int k = i; k < P->discard.n - 1; k++) P->discard.v[k] = P->discard.v[k + 1];
             P->discard.n--;
             if (max > 0) out_ids[0] = act;
             return 1;
@@ -1253,8 +1253,8 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
     if (e && rbe_self_cost_bool(e) && is_discard) {
         int act = g->activating_card;
         if (act < 0) return 0;
-        for (int i = 0; i < P->discard.n; i++) if (P->discard.cards[i] == act) {
-            for (int k = i; k < P->discard.n - 1; k++) P->discard.cards[k] = P->discard.cards[k + 1];
+        for (int i = 0; i < P->discard.n; i++) if (P->discard.v[i] == act) {
+            for (int k = i; k < P->discard.n - 1; k++) P->discard.v[k] = P->discard.v[k + 1];
             P->discard.n--;
             if (max > 0) out_ids[0] = act;
             return 1;
@@ -1582,7 +1582,7 @@ int rb_move_resolve_from_those_cards(GameState *g, int actor, AbilityEffect *e,
     int nf = 0;
     for (int i = 0; i < P->discard.n && nf < RB_MAX_ZONE; i++)
         for (int k = 0; k < nm; k++)
-            if (P->discard.cards[i] == all_matching[k]) { filtered[nf++] = i; break; }
+            if (P->discard.v[i] == all_matching[k]) { filtered[nf++] = i; break; }
     int ask = rb_core_zone_is(dst, RB_CORE_ZONE_DECK_TOP_OR_BOTTOM) ? 1 : count;
     rb_emit_choice(g, actor, RB_CHOICE_SELECT_CARD, "discard", ctype, ask,
                    rb_core_zone_is(dst, RB_CORE_ZONE_DECK_TOP_OR_BOTTOM) ? 0 : optional, NULL);
@@ -2058,7 +2058,7 @@ int rb_move_from_under_member(GameState *g, int actor, const int *indices, int n
         for (si = 0; si < RB_STAGE_SIZE; si++) {
             int len = P->under_cards[si].n;
             if (idx < global + len) {
-                cid = P->under_cards[si].cards[idx - global];
+                cid = P->under_cards[si].v[idx - global];
                 /* transport.rs:149-153 — a card that fails the filter is a hard
                    error, not a silent skip, and nothing has been removed yet. */
                 if (validate && !validate(cid)) return -1;
@@ -2080,10 +2080,10 @@ int rb_move_from_under_member(GameState *g, int actor, const int *indices, int n
         RbBag *under = &P->under_cards[si];
         int pos = -1;
         for (int j = 0; j < under->n; j++)
-            if (under->cards[j] == cid) { pos = j; break; }
+            if (under->v[j] == cid) { pos = j; break; }
         if (pos < 0) continue;             /* transport.rs:166 — no-op if absent */
         for (int j = pos; j < under->n - 1; j++)
-            under->cards[j] = under->cards[j + 1];
+            under->v[j] = under->v[j + 1];
         under->n--;
         rb_place_card_in_zone(g, pl, cid, dst ? dst : "discard", -1);
         int host = P->stage[si];
@@ -2133,8 +2133,8 @@ static void move_place_energy_under_distinct_members(GameState *g, int pl,
         int slot = (hosts && n < 2) ? hosts[n] : -1;
         if (slot >= 0 && slot < RB_STAGE_SIZE && P->stage[slot] != RB_EMPTY_SLOT)
             rb_stage_place_under_card(P, slot, cids[n]);
-        else if (P->energy_deck.n < RB_MAX_ZONE)
-            P->energy_deck.cards[P->energy_deck.n++] = cids[n];
+        else
+            rb_bag_push(&P->energy_deck, cids[n]);
     }
     rb_recalc_constants(g);
 }
@@ -2180,8 +2180,7 @@ void rb_move_place_energy_under_member_selected(GameState *g, int actor,
          * deck (NOT to the vacated slot, which now holds someone else). */
         if (P->stage[activating_pos] == RB_EMPTY_SLOT) {
             for (int i = 0; i < n_cids; i++)
-                if (P->energy_deck.n < RB_MAX_ZONE)
-                    P->energy_deck.cards[P->energy_deck.n++] = cids[i];
+                rb_bag_push(&P->energy_deck, cids[i]);
             return;
         }
         target_index = activating_pos;
@@ -2201,16 +2200,14 @@ void rb_move_place_energy_under_member_selected(GameState *g, int actor,
     /* mod.rs:3445-3450 — no member anywhere on stage: Rule 10.5.4 energy deck. */
     if (target_index < 0) {
         for (int i = 0; i < n_cids; i++)
-            if (P->energy_deck.n < RB_MAX_ZONE)
-                P->energy_deck.cards[P->energy_deck.n++] = cids[i];
+            rb_bag_push(&P->energy_deck, cids[i]);
         return;
     }
     /* mod.rs:3451-3456 — re-check the resolved slot. */
     if (target_index < 0 || target_index >= RB_STAGE_SIZE ||
         P->stage[target_index] == RB_EMPTY_SLOT) {
         for (int i = 0; i < n_cids; i++)
-            if (P->energy_deck.n < RB_MAX_ZONE)
-                P->energy_deck.cards[P->energy_deck.n++] = cids[i];
+            rb_bag_push(&P->energy_deck, cids[i]);
         return;
     }
     int area = target_index;
@@ -2236,7 +2233,7 @@ void rb_effect_selected_energy_zone_cards(GameState *g, int actor, const int *in
     int to_mark[RB_MAX_ZONE]; int nm = 0;
     for (int i = 0; i < n_indices && nm < RB_MAX_ZONE; i++) {
         int idx = indices[i];
-        if (idx >= 0 && idx < P->energy.n) to_mark[nm++] = P->energy.cards[idx];
+        if (idx >= 0 && idx < P->energy.n) to_mark[nm++] = P->energy.v[idx];
     }
     /* Rust EnergyZone::set_indices_waited (core/zones.rs:1026-1048): rebuild
        [still-active in order] ++ [rest in order] and set the active count to
@@ -2253,12 +2250,12 @@ void rb_effect_selected_energy_zone_cards(GameState *g, int actor, const int *in
                 if (indices[k] == i) { selected = 1; break; }
             int keep_front = (i < active && !selected);
             if ((pass == 0) == (keep_front != 0)) {
-                reordered[nr++] = P->energy.cards[i];
+                reordered[nr++] = P->energy.v[i];
                 if (pass == 0) new_active++;
             }
         }
     }
-    for (int i = 0; i < nr; i++) P->energy.cards[i] = reordered[i];
+    for (int i = 0; i < nr; i++) P->energy.v[i] = reordered[i];
     P->energy_active = new_active;
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[ACT_MUT] selected_energy_zone active=%d\n", new_active);
@@ -2297,7 +2294,7 @@ void rb_move_handle_energy_zone_selection(
         for (int i = 0; i < ns; i++) {
             int idx = sorted_idx[i];
             if (idx >= 0 && idx < P->energy.n) {
-                int cid = P->energy.cards[idx];
+                int cid = P->energy.v[idx];
                 if (validate_card && !validate_card(cid)) continue;
                 cids[nc++] = cid;
                 /* Rust EnergyZone::remove_at (core/zones.rs:1075-1081)
@@ -2309,7 +2306,7 @@ void rb_move_handle_energy_zone_selection(
                    means the positional check is exact per removal. */
                 if (idx < P->energy_active) P->energy_active--;
                 for (int k = idx; k < P->energy.n - 1; k++)
-                    P->energy.cards[k] = P->energy.cards[k + 1];
+                    P->energy.v[k] = P->energy.v[k + 1];
                 P->energy.n--;
             }
         }
@@ -2432,9 +2429,8 @@ static int move_place_looked_at(GameState *g, int pl, int cid, const char *desti
     if (rb_core_zone_is(destination, RB_CORE_ZONE_DECK) || rb_core_zone_is(destination, RB_CORE_ZONE_DECK_TOP) ||
         rb_core_zone_is(destination, RB_CORE_ZONE_DECK_BOTTOM)) {
         RbBag *deck = &g->p[pl].deck;
-        if (deck->n >= RB_MAX_ZONE) return 0;
         if (rb_core_zone_is(destination, RB_CORE_ZONE_DECK_BOTTOM)) {
-            deck->cards[deck->n++] = cid;
+            rb_bag_push(deck, cid);
             return 1;
         }
         const char *position = e ? rbe_position_str(e) : NULL;
@@ -2444,9 +2440,7 @@ static int move_place_looked_at(GameState *g, int pl, int cid, const char *desti
             idx = nth - 1;
             if (idx > deck->n) idx = deck->n;
         }
-        for (int i = deck->n; i > idx; i--) deck->cards[i] = deck->cards[i - 1];
-        deck->cards[idx] = cid;
-        deck->n++;
+        rb_bag_insert(deck, idx, cid);
         return 1;
     }
     return rb_place_card_in_zone(g, pl, cid, destination, -1);
@@ -2588,27 +2582,27 @@ void rb_effect_move_cards(GameState *g, int actor, AbilityEffect *e){
 
 static int move_port_remove_any(GameState *g, int pl, int cid) {
     RbPlayer *P = &g->p[pl];
-    for (int i = 0; i < P->hand.n; i++) if (P->hand.cards[i] == cid) {
-        for (int k = i; k < P->hand.n - 1; k++) P->hand.cards[k] = P->hand.cards[k + 1];
+    for (int i = 0; i < P->hand.n; i++) if (P->hand.v[i] == cid) {
+        for (int k = i; k < P->hand.n - 1; k++) P->hand.v[k] = P->hand.v[k + 1];
         P->hand.n--; return 1;
     }
-    for (int i = 0; i < P->discard.n; i++) if (P->discard.cards[i] == cid) {
-        for (int k = i; k < P->discard.n - 1; k++) P->discard.cards[k] = P->discard.cards[k + 1];
+    for (int i = 0; i < P->discard.n; i++) if (P->discard.v[i] == cid) {
+        for (int k = i; k < P->discard.n - 1; k++) P->discard.v[k] = P->discard.v[k + 1];
         P->discard.n--; return 1;
     }
-    for (int i = 0; i < P->deck.n; i++) if (P->deck.cards[i] == cid) {
-        for (int k = i; k < P->deck.n - 1; k++) P->deck.cards[k] = P->deck.cards[k + 1];
+    for (int i = 0; i < P->deck.n; i++) if (P->deck.v[i] == cid) {
+        for (int k = i; k < P->deck.n - 1; k++) P->deck.v[k] = P->deck.v[k + 1];
         P->deck.n--; return 1;
     }
-    for (int i = 0; i < P->energy.n; i++) if (P->energy.cards[i] == cid) {
+    for (int i = 0; i < P->energy.n; i++) if (P->energy.v[i] == cid) {
         rb_energy_remove_at(P, i); return 1;
     }
-    for (int i = 0; i < P->live.n; i++) if (P->live.cards[i] == cid) {
-        for (int k = i; k < P->live.n - 1; k++) P->live.cards[k] = P->live.cards[k + 1];
+    for (int i = 0; i < P->live.n; i++) if (P->live.v[i] == cid) {
+        for (int k = i; k < P->live.n - 1; k++) P->live.v[k] = P->live.v[k + 1];
         P->live.n--; return 1;
     }
-    for (int i = 0; i < P->success.n; i++) if (P->success.cards[i] == cid) {
-        for (int k = i; k < P->success.n - 1; k++) P->success.cards[k] = P->success.cards[k + 1];
+    for (int i = 0; i < P->success.n; i++) if (P->success.v[i] == cid) {
+        for (int k = i; k < P->success.n - 1; k++) P->success.v[k] = P->success.v[k + 1];
         P->success.n--; return 1;
     }
     for (int i = 0; i < RB_STAGE_SIZE; i++) if (P->stage[i] == cid) {
@@ -2627,8 +2621,7 @@ static int move_port_same_area(GameState *g, int pl, int cid, int area) {
         for (int i = 0; i < RB_STAGE_SIZE; i++)
             if (P->stage[i] == RB_EMPTY_SLOT) { slot = i; break; }
     if (slot < 0) {
-        if (P->hand.n < RB_MAX_ZONE) { P->hand.cards[P->hand.n++] = cid; return 1; }
-        rb_waitroom_add(P, cid);
+        rb_bag_push(&P->hand, cid);
         return 1;
     }
     P->stage[slot] = cid;
@@ -2915,13 +2908,9 @@ void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e
             placed = move_port_same_area(g, pl, cid, vacated);
         } else if (cmf_zone_is_deck_dest(destination) && deck_pos >= 0 && !is_max) {
             RbBag *deck = &g->p[pl].deck;
-            if (deck->n < RB_MAX_ZONE) {
-                int idx = deck_pos < deck->n ? deck_pos : deck->n;
-                for (int k = deck->n; k > idx; k--) deck->cards[k] = deck->cards[k - 1];
-                deck->cards[idx] = cid;
-                deck->n++;
-                placed = 1;
-            }
+            int idx = deck_pos < deck->n ? deck_pos : deck->n;
+            rb_bag_insert(deck, idx, cid);
+            placed = 1;
         } else if (rb_core_zone_is(destination, RB_CORE_ZONE_DECK_TOP_OR_BOTTOM)) {
             if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 RB_DEBUG_LOG( "[MOVE_TB] i=%d n=%d cid=%d source='%s' dest='%s' optional=%d target='%s' raw_count=%d\n",

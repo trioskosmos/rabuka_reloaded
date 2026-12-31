@@ -805,7 +805,7 @@ static void test_replacement_appear_wait_holds_the_newcomer(TestGame *tg)
     test_add_to_hand_for(tg, 0, mine);
     int hand_idx = -1;
     for (int i = 0; i < tg->state.p[0].hand.n; i++)
-        if (tg->state.p[0].hand.cards[i] == mine) hand_idx = i;
+        if (tg->state.p[0].hand.v[i] == mine) hand_idx = i;
 
     int before = test_total_card_count(tg);
     tg->state.p[0].energy_active = 40;   /* Rust twin: give_energy(40) */

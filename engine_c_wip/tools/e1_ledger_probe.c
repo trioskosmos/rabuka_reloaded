@@ -114,7 +114,7 @@ int main(int argc, char **argv)
            tg.state.p[0].stage[0], tg.state.p[0].stage[1], tg.state.p[0].stage[2],
            tg.state.p[0].success.n);
     for (int i = 0; i < tg.state.p[0].success.n; i++)
-        printf("%s%d", i ? "," : "", tg.state.p[0].success.cards[i]);
+        printf("%s%d", i ? "," : "", tg.state.p[0].success.v[i]);
     printf("]\n");
 
     /* Brute force: try EVERY constant (常時) gain_resource host on its own and

@@ -213,13 +213,9 @@ int rb_move_place_card_with_stage_choice(
     if (rb_core_zone_is(destination, RB_CORE_ZONE_DECK) || rb_core_zone_is(destination, RB_CORE_ZONE_DECK_TOP)) {
         int idx = pos_to_use >= 0 ? pos_to_use : 0;
         if (idx > P->deck.n) idx = P->deck.n;
-        if (P->deck.n < RB_MAX_ZONE) {
-            for (int k = P->deck.n; k > idx; k--) P->deck.cards[k] = P->deck.cards[k - 1];
-            P->deck.cards[idx] = card_id;
-            P->deck.n++;
-        }
+        rb_bag_insert(&P->deck, idx, card_id);
     } else if (rb_core_zone_is(destination, RB_CORE_ZONE_DECK_BOTTOM)) {
-        if (P->deck.n < RB_MAX_ZONE) P->deck.cards[P->deck.n++] = card_id;
+        rb_bag_push(&P->deck, card_id);
     } else if (rb_core_zone_is(destination, RB_CORE_ZONE_UNDER_MEMBER)) {
         /* util.rs:2341-2358 place_card_in_zone(UnderMember, pos):
            pos_to_use if Some, else center -> left -> right -> waitroom. The
@@ -233,7 +229,7 @@ int rb_move_place_card_with_stage_choice(
            so moving it from revealed_cards to hand is a no-op. */
         int already_in_hand = 0;
         for (int hi = 0; hi < P->hand.n; hi++) {
-            if (P->hand.cards[hi] == card_id) { already_in_hand = 1; break; }
+            if (P->hand.v[hi] == card_id) { already_in_hand = 1; break; }
         }
         if (!already_in_hand)
             rb_place_card_in_zone(g, pl, card_id, destination, pos_to_use);

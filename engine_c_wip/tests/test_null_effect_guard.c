@@ -100,15 +100,14 @@ typedef struct {
 
 static void bag_set(RbBag *b, int a, int bcard)
 {
-    memset(b, 0, sizeof *b);
-    b->cards[0] = a;
-    b->n = 1;
-    if (bcard >= 0) { b->cards[1] = bcard; b->n = 2; }
+    rb_bag_clear(b);
+    rb_bag_push(b, a);
+    if (bcard >= 0) rb_bag_push(b, bcard);
 }
 
 static void bag_copy(const RbBag *src, RbBag *dst)
 {
-    memcpy(dst, src, sizeof *dst);
+    rb_bag_copy(dst, src);
 }
 
 /* One call under test. Runs with the effect pointer the case chose -- NULL for
@@ -200,11 +199,13 @@ static void case_reference_empty_live(GameState *g, Shared *sh)
  * not a fault. Guards against a "fix" that returned early for every NULL. */
 static void case_null_empty_zone(GameState *g, Shared *sh)
 {
-    RbBag save = g->p[0].discard;
-    memset(&g->p[0].discard, 0, sizeof g->p[0].discard);
+    RbBag save = {0};
+    bag_copy(&g->p[0].discard, &save);
+    rb_bag_clear(&g->p[0].discard);
     int out[4];
     run_call(g, "discard", NULL, sh, out);
     bag_copy(&save, &g->p[0].discard);
+    rb_bag_free(&save);
     sh->assertions = 1;
 }
 
@@ -222,7 +223,7 @@ int main(void)
     /* Fresh template per case: rb_move_take_cards_from_standard_zone mutates
      * the zone, so reusing one GameState across cases would make each case
      * depend on the last. */
-    GameState *tmpl = malloc(sizeof *tmpl);
+    GameState *tmpl = calloc(1, sizeof *tmpl);
     if (!tmpl) { fprintf(stderr, "FAIL: cannot allocate template GameState\n"); rb_unload(); return 1; }
 
     struct { const char *name; CaseFn fn; } cases[] = {
@@ -246,7 +247,7 @@ int main(void)
         Shared *sh = &rec[i];
         memset(sh, 0, sizeof *sh);
 
-        GameState *g = malloc(sizeof *g);
+        GameState *g = calloc(1, sizeof *g);
         if (!g) { fprintf(stderr, "FAIL: cannot allocate GameState\n"); rb_unload(); return 1; }
         memcpy(g, tmpl, sizeof *g);
 

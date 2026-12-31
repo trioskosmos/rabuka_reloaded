@@ -97,7 +97,7 @@ static void setup_bellas(TestGame *tg, int keep_second) {
 static int set_live_card(TestGame *tg, int card_id) {
     RbPlayer *player = &tg->state.p[0];
     for (int i = 0; i < player->hand.n; i++) {
-        if (player->hand.cards[i] != card_id) continue;
+        if (player->hand.v[i] != card_id) continue;
         int card = rb_hand_remove_card(player, i);
         return card >= 0 && rb_live_add_card(player, card) == 0;
     }
@@ -128,8 +128,8 @@ static    TestGame tg;
 
     for (int i = 0; i < 5; i++) test_pass(&tg);
 
-    int h0 = tg.state.p[0].hand.cards[0];
-    int h1 = tg.state.p[0].hand.cards[1];
+    int h0 = tg.state.p[0].hand.v[0];
+    int h1 = tg.state.p[0].hand.v[1];
     CHECK(tg.state.p[0].hand.n >= 2, "two Bella copies are in hand");
     CHECK(h0 != h1, "two distinct Bella copies in hand");
     CHECK(rb_card_no_eq(h0, "PL!N-bp3-027-L") &&
@@ -150,7 +150,7 @@ static    TestGame tg;
 
     for (int i = 0; i < 5; i++) test_pass(&tg);
 
-    int h0 = tg.state.p[0].hand.cards[0];
+    int h0 = tg.state.p[0].hand.v[0];
     CHECK(rb_card_no_eq(h0, "PL!N-bp3-027-L"), "single hand entry is Bella");
     CHECK(set_live_card(&tg, h0), "Bella enters the live set");
     CHECK(drive_past_placement(&tg, 1), "driver reaches the post-rollover placement window");

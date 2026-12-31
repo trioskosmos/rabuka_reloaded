@@ -679,9 +679,9 @@ int main(void)
         return 1;
     }
     g.p[0].hand.n = 0;
-    g.p[0].hand.cards[g.p[0].hand.n++] = a;
-    g.p[0].hand.cards[g.p[0].hand.n++] = b;
-    g.p[0].hand.cards[g.p[0].hand.n++] = c;
+    rb_bag_push(&g.p[0].hand, a);
+    rb_bag_push(&g.p[0].hand, b);
+    rb_bag_push(&g.p[0].hand, c);
 
     section_a_null_table(&g);
     section_b_first_page(&g);

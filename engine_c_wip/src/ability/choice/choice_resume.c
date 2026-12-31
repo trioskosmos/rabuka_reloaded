@@ -937,12 +937,12 @@ static int choice_mode_position(RbResumeCtx *c)
         RbBag *deck = &PP->deck;
         if (!was_skip) {
             int bottom = (selected_idx != 0);
-            for (int k = 0; k < nb && deck->n < RB_MAX_ZONE; k++) {
+            for (int k = 0; k < nb; k++) {
                 int cid = bottom ? batch[k] : batch[nb - 1 - k];
                 if (cid < 0) continue;
                 if (!strcmp(src, "hand")) {
                     for (int h = 0; h < PP->hand.n; h++)
-                        if (PP->hand.cards[h] == cid) {
+                        if (PP->hand.v[h] == cid) {
                             rb_hand_remove_card(PP, h); break;
                         }
                 } else if (!strcmp(src, "discard") || !strcmp(src, "waitroom") ||
@@ -950,20 +950,10 @@ static int choice_mode_position(RbResumeCtx *c)
                     /* position.rs:487-499 — a deck_top_or_bottom card sourced
                        from those_cards is physically sitting in the waitroom
                        until this answer; remove it as it is placed. */
-                    int w = 0;
-                    for (int h = 0; h < PP->discard.n; h++)
-                        if (PP->discard.cards[h] != cid)
-                            PP->discard.cards[w++] = PP->discard.cards[h];
-                    PP->discard.n = w;
+                    rb_bag_remove_card(&PP->discard, cid);
                 }
-                if (bottom) {
-                    deck->cards[deck->n++] = cid;
-                } else {
-                    for (int q = deck->n; q > 0; q--)
-                        deck->cards[q] = deck->cards[q - 1];
-                    deck->cards[0] = cid;
-                    deck->n++;
-                }
+                if (bottom) rb_bag_push(deck, cid);
+                else rb_bag_insert(deck, 0, cid);
             }
         }
 #ifdef RB_PROFILE_TIGHT

@@ -238,7 +238,7 @@ void rb_gain_ability(GameState *g, int actor, AbilityEffect *e) {
     for (int q = 0; q < RB_STAGE_SIZE; q++) {
         if (P->stage[q] != RB_EMPTY_SLOT) { target = P->stage[q]; break; }
     }
-    if (target == -1 && P->hand.n > 0) target = P->hand.cards[0];
+    if (target == -1 && P->hand.n > 0) target = P->hand.v[0];
     if (target == -1) return;
     /* ability_ops.rs:865-885: no structured gained_effect applies no immediate
        score modifier; only an explicit `value` or the legacy "+N"/"＋N" text

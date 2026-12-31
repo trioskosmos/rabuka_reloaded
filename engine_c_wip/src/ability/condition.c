@@ -1347,8 +1347,8 @@ int check_aggregate_total_at(const RbCondCtx *ctx, const Condition *c,
             int ids[RB_MAX_ZONE * 2];
 #endif
             int n = 0;
-            for (int i = 0; i < P->live.n; i++) ids[n++] = P->live.cards[i];
-            for (int i = 0; i < P->success.n; i++) ids[n++] = P->success.cards[i];
+            for (int i = 0; i < P->live.n; i++) ids[n++] = P->live.v[i];
+            for (int i = 0; i < P->success.n; i++) ids[n++] = P->success.v[i];
             int per_colour[8]; memset(per_colour, 0, sizeof per_colour);
             for (int i = 0; i < n; i++) {
                 int cid = ids[i];
@@ -1629,14 +1629,19 @@ int check_card_property(const RbCondCtx *ctx, const Condition *c, const char *lo
    naming those zones inspected cards Rust never looks at. */
 const int16_t *ability_filter_scope(const struct GameState *g, int pl, const char *loc,
                                        int *out_n) {
+    /* A known-but-EMPTY RbBag has v == NULL (owned growable storage), whereas
+       callers use NULL to mean Rust's `None` scope ("nothing to inspect, so it
+       passes"). Return a non-NULL sentinel with n == 0 for empty known zones so
+       the two states are never conflated. */
+    static const int16_t s_empty_scope[1] = { RB_EMPTY_SLOT };
     const RbPlayer *P = &g->p[pl];
     switch (zone_kind(loc)) {
         case ZK_STAGE:        *out_n = RB_STAGE_SIZE; return P->stage;
-        case ZK_HAND:         *out_n = P->hand.n;      return P->hand.cards;
+        case ZK_HAND:         *out_n = P->hand.n;      return P->hand.v ? P->hand.v : s_empty_scope;
         case ZK_DISCARD:
-        case ZK_WAITROOM:     *out_n = P->discard.n;   return P->discard.cards;
-        case ZK_ENERGY:       *out_n = P->energy.n;    return P->energy.cards;
-        case ZK_LIVE:         *out_n = P->live.n;      return P->live.cards;
+        case ZK_WAITROOM:     *out_n = P->discard.n;   return P->discard.v ? P->discard.v : s_empty_scope;
+        case ZK_ENERGY:       *out_n = P->energy.n;    return P->energy.v ? P->energy.v : s_empty_scope;
+        case ZK_LIVE:         *out_n = P->live.n;      return P->live.v ? P->live.v : s_empty_scope;
         default:
             /* card.rs:3344 `_ => return self.game_state.activating_card.map(|id| vec![id])`
                — the caller cannot tell that from None except by the length. */
@@ -1847,7 +1852,6 @@ int eval_multi_location(const RbCondCtx *ctx, const Condition *c) {
     int host_cid = ctx->host_cid;
     const CondValue *locs = rb_cond_val(c, RB_CF_LOCATIONS);
     if (!locs || locs->tag != RB_TAG_ARRAY || locs->arr_n == 0) return 0;
-    const char *target = rb_cond_str(c, RB_CF_TARGET);
     const char *ctype = rb_cond_str(c, RB_CF_CARD_TYPE);
     const char *group = rb_cond_str(c, RB_CF_GROUP);
     const CondValue *gv = rb_cond_val(c, RB_CF_GROUP_NAMES);
@@ -2036,9 +2040,9 @@ static int count_success_zone_score(const GameState *g, int pl) {
     int total = 0;
     for (int i = 0; i < P->success.n; i++) {
         Card cc;
-        if (!rb_decode_card_by_index((uint32_t)P->success.cards[i], &cc)) continue;
+        if (!rb_decode_card_by_index((uint32_t)P->success.v[i], &cc)) continue;
         int score = (int)cc.score + rb_mods_get_score((RbMods *)&g->mods,
-                                                     P->success.cards[i]);
+                                                     P->success.v[i]);
         rb_free_card(&cc);
         if (score < 0) score = 0;
         if (score > 255) score = 255;
@@ -2556,9 +2560,9 @@ int get_group_card_count(const RbCondCtx *ctx, const Condition *c) {
         const RbPlayer *P = &g->p[pl];
         switch (zone_kind(loc)) {
             case ZK_STAGE:        return sum_group_hearts_in_stage(g, pl, group_name);
-            case ZK_LIVE:         return sum_group_filtered_zone(P->live.cards, P->live.n,
+            case ZK_LIVE:         return sum_group_filtered_zone(P->live.v, P->live.n,
                                                     ct, group_name, ZV_NEED_HEARTS);
-            case ZK_SUCCESS_LIVE: return sum_group_filtered_zone(P->success.cards, P->success.n,
+            case ZK_SUCCESS_LIVE: return sum_group_filtered_zone(P->success.v, P->success.n,
                                                     ct, group_name, ZV_SCORE);
             default:              return 0;
         }
@@ -2616,16 +2620,16 @@ int get_group_card_count(const RbCondCtx *ctx, const Condition *c) {
     switch (zone_kind(loc)) {
         case ZK_STAGE:        return count_group_cards_in_cards(P->stage, RB_STAGE_SIZE,
                                                     group_name, ct, exc);
-        case ZK_HAND:         return count_group_cards_in_cards(P->hand.cards, P->hand.n,
+        case ZK_HAND:         return count_group_cards_in_cards(P->hand.v, P->hand.n,
                                                     group_name, ct, exc);
         case ZK_DISCARD:
-        case ZK_WAITROOM:     return count_group_cards_in_cards(P->discard.cards, P->discard.n,
+        case ZK_WAITROOM:     return count_group_cards_in_cards(P->discard.v, P->discard.n,
                                                     group_name, ct, exc);
-        case ZK_LIVE:         return count_group_cards_in_cards(P->live.cards, P->live.n,
+        case ZK_LIVE:         return count_group_cards_in_cards(P->live.v, P->live.n,
                                                     group_name, ct, exc);
-        case ZK_SUCCESS_LIVE: return count_group_cards_in_cards(P->success.cards, P->success.n,
+        case ZK_SUCCESS_LIVE: return count_group_cards_in_cards(P->success.v, P->success.n,
                                                     group_name, ct, exc);
-        case ZK_ENERGY:       return count_group_cards_in_cards(P->energy.cards, P->energy.n,
+        case ZK_ENERGY:       return count_group_cards_in_cards(P->energy.v, P->energy.n,
                                                     group_name, ct, exc);
         default:              return 0;
     }
@@ -2725,7 +2729,7 @@ static int count_surplus_heart(const RbCondCtx *ctx, const Condition *c, const c
                 rb_free_card(&cc);
             }
             int zones_n[2] = { P->live.n, P->success.n };
-            const int16_t *zones_c[2] = { P->live.cards, P->success.cards };
+            const int16_t *zones_c[2] = { P->live.v, P->success.v };
             for (int z = 0; z < 2; z++) {
                 for (int i = 0; i < zones_n[z]; i++) {
                     Card cc;
@@ -2749,12 +2753,12 @@ static int count_surplus_heart(const RbCondCtx *ctx, const Condition *c, const c
         rb_free_card(&cc);
     }
     for (int i = 0; i < P->live.n; i++) {
-        Card cc; if (!rb_decode_card_by_index((uint32_t)P->live.cards[i], &cc)) continue;
+        Card cc; if (!rb_decode_card_by_index((uint32_t)P->live.v[i], &cc)) continue;
         need += card_total_hearts(&cc);
         rb_free_card(&cc);
     }
     for (int i = 0; i < P->success.n; i++) {
-        Card cc; if (!rb_decode_card_by_index((uint32_t)P->success.cards[i], &cc)) continue;
+        Card cc; if (!rb_decode_card_by_index((uint32_t)P->success.v[i], &cc)) continue;
         need += card_total_hearts(&cc);
         rb_free_card(&cc);
     }
@@ -2818,14 +2822,14 @@ static int eval_resource_count(const RbCondCtx *ctx, const Condition *c) {
         }
         for (int i = 0; i < P->live.n; i++) {
             Card cc;
-            if (rb_decode_card_by_index((uint32_t)P->live.cards[i], &cc)) {
+            if (rb_decode_card_by_index((uint32_t)P->live.v[i], &cc)) {
                 need += card_total_hearts(&cc);
                 rb_free_card(&cc);
             }
         }
         for (int i = 0; i < P->success.n; i++) {
             Card cc;
-            if (rb_decode_card_by_index((uint32_t)P->success.cards[i], &cc)) {
+            if (rb_decode_card_by_index((uint32_t)P->success.v[i], &cc)) {
                 need += card_total_hearts(&cc);
                 rb_free_card(&cc);
             }

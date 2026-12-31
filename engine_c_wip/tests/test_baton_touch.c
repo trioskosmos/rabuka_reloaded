@@ -89,12 +89,12 @@ static    TestGame game;
 
     game.state.p[0].stage[1] = target;
     for (int i = 0; i < 10; i++) {
-        game.state.p[0].deck.cards[game.state.p[0].deck.n++] = filler;
+        rb_bag_push(&game.state.p[0].deck, filler);
     }
     test_give_energy(&game, 25);
 
-    game.state.p[0].hand.cards[game.state.p[0].hand.n++] = arriver;
-    game.state.p[0].hand.cards[game.state.p[0].hand.n++] = filler;
+    rb_bag_push(&game.state.p[0].hand, arriver);
+    rb_bag_push(&game.state.p[0].hand, filler);
     test_play_to_stage(&game, arriver, 1);
     while (test_has_pending_choice(&game)) {
         const RbChoice *choice = rb_get_pending_choice(&game.state);
@@ -135,8 +135,8 @@ static    TestGame game;
     game.state.p[0].stage[2] = right;
     test_give_energy(&game, 30);
 
-    game.state.p[0].hand.cards[game.state.p[0].hand.n++] = first_arriver;
-    game.state.p[0].hand.cards[game.state.p[0].hand.n++] = second_arriver;
+    rb_bag_push(&game.state.p[0].hand, first_arriver);
+    rb_bag_push(&game.state.p[0].hand, second_arriver);
 
     test_play_to_stage(&game, first_arriver, 1);
     drain_choices_by_skip(&game);
@@ -187,8 +187,8 @@ static    TestGame game;
     test_give_energy(&game, 25);
     int before = rb_energy_active_count(&game.state.p[0]);
 
-    game.state.p[0].hand.cards[game.state.p[0].hand.n++] = arriver;
-    game.state.p[0].hand.cards[game.state.p[0].hand.n++] = filler;
+    rb_bag_push(&game.state.p[0].hand, arriver);
+    rb_bag_push(&game.state.p[0].hand, filler);
     test_play_to_stage(&game, arriver, 1);
     drain_choices_by_skip(&game);
 
@@ -222,8 +222,8 @@ static    TestGame game;
 
     game.state.p[0].stage[1] = hanaho;
     test_give_energy(&game, 25);
-    game.state.p[0].hand.cards[game.state.p[0].hand.n++] = arriver;
-    game.state.p[0].hand.cards[game.state.p[0].hand.n++] = filler;
+    rb_bag_push(&game.state.p[0].hand, arriver);
+    rb_bag_push(&game.state.p[0].hand, filler);
 
     CHECK_EQ(rb_get_baton_touch_count(&game.state, 0), 0, "p1 count starts at 0");
     CHECK_EQ(rb_get_baton_touch_count(&game.state, 1), 0, "p2 count starts at 0");
@@ -253,8 +253,8 @@ static    TestGame game;
 
     game.state.p[0].stage[1] = hanaho;
     test_give_energy(&game, 25);
-    game.state.p[0].hand.cards[game.state.p[0].hand.n++] = arriver;
-    game.state.p[0].hand.cards[game.state.p[0].hand.n++] = filler;
+    rb_bag_push(&game.state.p[0].hand, arriver);
+    rb_bag_push(&game.state.p[0].hand, filler);
 
     CHECK(game.state.n_baton_touch_arriving_card_ids == 0, "starts empty");
 
@@ -287,12 +287,12 @@ static    TestGame game;
 
     game.state.p[0].stage[1] = hanaho;
     int p2_hanaho = test_id(&game, "PL!HS-sd1-001-SD");
-    game.state.p[1].discard.cards[game.state.p[1].discard.n++] = p2_hanaho;
+    rb_bag_push(&game.state.p[1].discard, p2_hanaho);
 
     test_give_energy(&game, 25);
 
-    game.state.p[0].hand.cards[game.state.p[0].hand.n++] = arriver;
-    game.state.p[0].hand.cards[game.state.p[0].hand.n++] = filler;
+    rb_bag_push(&game.state.p[0].hand, arriver);
+    rb_bag_push(&game.state.p[0].hand, filler);
 
     int p2_energy_before = rb_energy_active_count(&game.state.p[1]);
 

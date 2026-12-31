@@ -79,7 +79,7 @@ static void drain_skipping(TestGame *game)
 static void opp_hand_push(TestGame *game, int card_id)
 {
     RbPlayer *P = &game->state.p[1];
-    if (P->hand.n < RB_MAX_ZONE) P->hand.cards[P->hand.n++] = card_id;
+    rb_bag_push(&P->hand, card_id);
 }
 
 /* Rust: fill both main decks with 10 copies of `filler` and give p2 one hand

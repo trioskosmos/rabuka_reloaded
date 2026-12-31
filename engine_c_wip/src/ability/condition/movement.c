@@ -381,7 +381,7 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
             const RbPlayer *bt_pl = &g->p[target_player_idx(actor, c)];
             int bt_owned = 0;
             for (int i = 0; i < bt_pl->discard.n; i++)
-                if (bt_pl->discard.cards[i] == bt_replaced_id) { bt_owned = 1; break; }
+                if (bt_pl->discard.v[i] == bt_replaced_id) { bt_owned = 1; break; }
             if (!bt_owned) return 0;
         }
         /* movement.rs:1001-1012 -- discard/waitroom means SELF was replaced, so

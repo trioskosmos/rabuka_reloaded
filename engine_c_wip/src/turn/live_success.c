@@ -143,7 +143,7 @@ int rb_try_create_success_replacement_choice(GameState *g, int card_id, int play
     int filtered[RB_MAX_ZONE];
     int n_filtered = 0;
     for(int i=0;i<P->discard.n && n_filtered<RB_MAX_ZONE;i++){
-        int cid = P->discard.cards[i];
+        int cid = P->discard.v[i];
         if(rb_card_is_live(cid) && rb_card_matches_group_str(cid, group_name) &&
            rb_can_place_card_in_zone(g, cid, "success_live_zone"))
             filtered[n_filtered++] = i;
@@ -256,9 +256,9 @@ void rb_handle_success_replacement_choice(GameState *g, int player_pl,
     g->pending_success_replacement_return_to_hand = 0;
     int replacement_id = -1;
     if (accepted && selected_discard_index >= 0 && selected_discard_index < P->discard.n) {
-        replacement_id = P->discard.cards[selected_discard_index];
+        replacement_id = P->discard.v[selected_discard_index];
         for (int i = selected_discard_index; i < P->discard.n - 1; i++)
-            P->discard.cards[i] = P->discard.cards[i + 1];
+            P->discard.v[i] = P->discard.v[i + 1];
         P->discard.n--;
         if (!rb_card_is_live(replacement_id) ||
             !rb_can_place_card_in_zone(g, replacement_id, "success_live_zone")) {
@@ -269,14 +269,14 @@ void rb_handle_success_replacement_choice(GameState *g, int player_pl,
 
     int original_index = -1;
     for (int i = 0; i < P->live.n; i++) {
-        if (P->live.cards[i] == original_card_id) {
+        if (P->live.v[i] == original_card_id) {
             original_index = i;
             break;
         }
     }
     if (original_index >= 0) {
         for (int i = original_index; i < P->live.n - 1; i++)
-            P->live.cards[i] = P->live.cards[i + 1];
+            P->live.v[i] = P->live.v[i + 1];
         P->live.n--;
     }
 
@@ -293,9 +293,9 @@ void rb_handle_success_replacement_choice(GameState *g, int player_pl,
     }
 
     while (P->live.n > 0) {
-        int cid = P->live.cards[0];
+        int cid = P->live.v[0];
         for (int i = 0; i < P->live.n - 1; i++)
-            P->live.cards[i] = P->live.cards[i + 1];
+            P->live.v[i] = P->live.v[i + 1];
         P->live.n--;
         rb_waitroom_add(P, cid);
     }

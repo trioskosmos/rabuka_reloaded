@@ -122,7 +122,7 @@ static void append_card(Buffer *b, int cid, const char *orientation) {
 }
 static void append_bag(Buffer *b, const RbBag *bag, const char *orientation) {
     buffer_put(b, "{\"count\":"); buffer_putf(b, "%d", bag->n); buffer_put(b, ",\"cards\":[");
-    for (int i = 0; i < bag->n; i++) { if (i) buffer_put(b, ","); append_card(b, bag->cards[i], orientation); }
+    for (int i = 0; i < bag->n; i++) { if (i) buffer_put(b, ","); append_card(b, bag->v[i], orientation); }
     buffer_put(b, "]}");
 }
 static void append_energy_bag(Buffer *b, const RbPlayer *p)
@@ -132,7 +132,7 @@ static void append_energy_bag(Buffer *b, const RbPlayer *p)
     buffer_put(b, ",\"cards\":[");
     for (int i = 0; i < p->energy.n; i++) {
         if (i) buffer_put(b, ",");
-        append_card(b, p->energy.cards[i], i < p->energy_active ? "Active" : "Wait");
+        append_card(b, p->energy.v[i], i < p->energy_active ? "Active" : "Wait");
     }
     buffer_put(b, "]}");
 }
@@ -862,13 +862,13 @@ static void handle_request(Sandbox *s, int fd, HttpRequest *r, const char *web_r
             if (hand_index >= s->state.p[actor].hand.n || hand_index < 0) {
                 hand_index = -1;
                 for (int i = 0; i < s->state.p[actor].hand.n; i++) {
-                    if (s->state.p[actor].hand.cards[i] == card_id) {
+                    if (s->state.p[actor].hand.v[i] == card_id) {
                         hand_index = i;
                         break;
                     }
                 }
             }
-            if (hand_index < 0 || s->state.p[actor].hand.cards[hand_index] != card_id) {
+            if (hand_index < 0 || s->state.p[actor].hand.v[hand_index] != card_id) {
                 rb_free(actions.actions);
                 send_json(fd, 400, "{\"error\":\"card is not in actor hand\"}");
                 return;

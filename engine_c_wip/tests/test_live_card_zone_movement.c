@@ -53,8 +53,8 @@ static void record_timing_movements(GameState *state) {
     int old_live_n[2];
     old_live_n[0] = state->p[0].live.n;
     old_live_n[1] = state->p[1].live.n;
-    memcpy(old_live[0], state->p[0].live.cards, (size_t)old_live_n[0] * sizeof(old_live[0][0]));
-    memcpy(old_live[1], state->p[1].live.cards, (size_t)old_live_n[1] * sizeof(old_live[1][0]));
+    memcpy(old_live[0], state->p[0].live.v, (size_t)old_live_n[0] * sizeof(old_live[0][0]));
+    memcpy(old_live[1], state->p[1].live.v, (size_t)old_live_n[1] * sizeof(old_live[1][0]));
     /* Open Rust's `live_card_zone.face_up` gate for BOTH seats before the check.
      * Every Rust twin of this helper sets it explicitly --
      *   invalid_live_card_discard_records_turn_movements        :113  (P1)
@@ -80,7 +80,7 @@ static void record_timing_movements(GameState *state) {
             int card = old_live[player][i];
             int still_live = 0;
             for (int j = 0; j < state->p[player].live.n; j++) {
-                if (state->p[player].live.cards[j] == card) {
+                if (state->p[player].live.v[j] == card) {
                     still_live = 1;
                     break;
                 }
@@ -145,12 +145,12 @@ static Condition source_dest_condition_targeted(const char *source, const char *
 
 static void add_to_discard_player(TestGame *game, int player, int card_id) {
     RbBag *discard = &game->state.p[player].discard;
-    if (discard->n < RB_MAX_ZONE) discard->cards[discard->n++] = card_id;
+    rb_bag_push(discard, card_id);
 }
 
 static int zone_has_id(const RbBag *bag, int card_id) {
     for (int i = 0; i < bag->n; i++) {
-        if (bag->cards[i] == card_id) return 1;
+        if (bag->v[i] == card_id) return 1;
     }
     return 0;
 }
@@ -175,7 +175,7 @@ static    TestGame game;
     test_game_new(&game);
     clear_movement_log();
     int member = test_id(&game, "PL!-sd1-010-SD");
-    game.state.p[0].live.cards[game.state.p[0].live.n++] = member;
+    rb_bag_push(&game.state.p[0].live, member);
     game.state.p[0].stage[0] = member;
     fill_decks(&game, member);
 
@@ -264,7 +264,7 @@ static    TestGame game;
     clear_movement_log();
     int energy = test_id(&game, "LL-E-001-SD");
     int filler = test_id(&game, "PL!-sd1-010-SD");
-    game.state.p[0].live.cards[game.state.p[0].live.n++] = energy;
+    rb_bag_push(&game.state.p[0].live, energy);
     game.state.p[0].stage[0] = filler;
     fill_decks(&game, filler);
     record_timing_movements(&game.state);
@@ -303,8 +303,8 @@ static    TestGame game;
     int member1 = test_id(&game, "PL!-sd1-010-SD");
     int member2 = test_new_id(&game, "PL!-sd1-010-SD");
     int filler = member1;
-    game.state.p[0].live.cards[game.state.p[0].live.n++] = member1;
-    game.state.p[1].live.cards[game.state.p[1].live.n++] = member2;
+    rb_bag_push(&game.state.p[0].live, member1);
+    rb_bag_push(&game.state.p[1].live, member2);
     game.state.p[0].stage[0] = filler;
     game.state.p[1].stage[0] = filler;
     fill_decks(&game, filler);
@@ -391,9 +391,9 @@ static    TestGame game;
     CHECK(live1 >= 0 && live2 >= 0 && live3 >= 0 && filler >= 0, "live card templates resolve");
 
     fill_decks(&game, filler);
-    game.state.p[0].hand.cards[game.state.p[0].hand.n++] = live1;
-    game.state.p[0].hand.cards[game.state.p[0].hand.n++] = live2;
-    game.state.p[0].hand.cards[game.state.p[0].hand.n++] = live3;
+    rb_bag_push(&game.state.p[0].hand, live1);
+    rb_bag_push(&game.state.p[0].hand, live2);
+    rb_bag_push(&game.state.p[0].hand, live3);
     for (int i = 0; i < RB_STAGE_SIZE; i++) {
         game.state.p[0].stage[i] = RB_EMPTY_SLOT;
         game.state.p[1].stage[i] = RB_EMPTY_SLOT;

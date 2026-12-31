@@ -226,13 +226,8 @@ __attribute__((destructor)) static void rb_mem_report(void) {
             s_peaks.q_repeat_actions, s_peaks.pend_desc_len,
             s_peaks.pend_desc_en_len, s_peaks.pend_desc_ja_len);
 }
-static void bag_push(RbBag *b, int c) { if (b->n < RB_MAX_ZONE) b->cards[b->n++] = c; }
-static int  bag_remove_at(RbBag *b, int i) {
-    if (i < 0 || i >= b->n) return -1;
-    int c = b->cards[i];
-    for (int k = i; k < b->n - 1; k++) b->cards[k] = b->cards[k + 1];
-    b->n--; return c;
-}
+static void bag_push(RbBag *b, int c) { rb_bag_push(b, c); }
+static int  bag_remove_at(RbBag *b, int i) { return rb_bag_remove_at(b, i); }
 
 void rb_shuffle(int16_t *a, int n) {
     for (int i = n - 1; i > 0; i--) {
@@ -626,7 +621,7 @@ int rb_card_has_restriction(const GameState *g, int incoming_cid, int card_id, c
    this is the C's waitroom placement helper. */
 void rb_send_to_waitroom(GameState *g, int pl, int card_id) {
     RbPlayer *P = &g->p[pl];
-    if (P->discard.n < RB_MAX_ZONE) P->discard.cards[P->discard.n++] = card_id;
+    rb_bag_push(&P->discard, card_id);
 }
 
 int rb_card_is_cannot_active(const GameState *g, int card_id) {
@@ -701,9 +696,9 @@ int rb_complete_double_baton(GameState *g, int selected_pair) {
     /* Rule 10.5.3-10.5.4: recycle both replaced members' under-cards by
        type. */
     for (int u = 0; u < P->under_cards[i1].n; u++)
-        rb_send_to_waitroom(g, actor, P->under_cards[i1].cards[u]);
+        rb_send_to_waitroom(g, actor, P->under_cards[i1].v[u]);
     for (int u = 0; u < P->under_cards[i2].n; u++)
-        rb_send_to_waitroom(g, actor, P->under_cards[i2].cards[u]);
+        rb_send_to_waitroom(g, actor, P->under_cards[i2].v[u]);
     P->under_cards[i1].n = 0;
     P->under_cards[i2].n = 0;
     rb_send_to_waitroom(g, actor, old1);
@@ -715,9 +710,9 @@ int rb_complete_double_baton(GameState *g, int selected_pair) {
     g->stage_arrived[actor][i1] = 0;
     g->stage_arrived[actor][i2] = 0;
     int hand_idx = -1;
-    for (int i = 0; i < P->hand.n; i++) if (P->hand.cards[i] == card) { hand_idx = i; break; }
+    for (int i = 0; i < P->hand.n; i++) if (P->hand.v[i] == card) { hand_idx = i; break; }
     if (hand_idx < 0) return 0;
-    for (int i = hand_idx; i + 1 < P->hand.n; i++) P->hand.cards[i] = P->hand.cards[i + 1];
+    for (int i = hand_idx; i + 1 < P->hand.n; i++) P->hand.v[i] = P->hand.v[i + 1];
     P->hand.n--;
     int dst = g->baton_last_vacated_area[actor];
     /* phases.rs:1899-1901 `let area = stage_area.unwrap_or(db_areas[0])` then
@@ -938,8 +933,8 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
     if (g->play_depth == 0) g->n_batch_triggered_keys = 0;
     g->play_depth++;
     Card c;
-    if (!rb_decode_card_by_index((uint32_t)P->hand.cards[hand_idx], &c)) { g->play_depth--; return 0; }
-    int cid = P->hand.cards[hand_idx];
+    if (!rb_decode_card_by_index((uint32_t)P->hand.v[hand_idx], &c)) { g->play_depth--; return 0; }
+    int cid = P->hand.v[hand_idx];
     if (rb_member_cannot_play(g, pl, cid)) {
         rb_free_card(&c);
         g->play_depth--;
@@ -1256,7 +1251,7 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
        reset its dedupe set. */
     if (g->play_depth == 0) g->n_batch_triggered_keys = 0;
     g->play_depth++;
-    int cid = P->hand.cards[hand_idx];
+    int cid = P->hand.v[hand_idx];
     if (rb_member_cannot_play(g, pl, cid)) {
         g->play_depth--;
         return 0;
@@ -1330,7 +1325,7 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
         int existing = P->stage[pair[k]];
         if (existing == RB_EMPTY_SLOT) continue;
         for (int u = 0; u < P->under_cards[pair[k]].n; u++)
-            rb_send_to_waitroom(g, pl, P->under_cards[pair[k]].cards[u]);
+            rb_send_to_waitroom(g, pl, P->under_cards[pair[k]].v[u]);
         P->under_cards[pair[k]].n = 0;
         rb_send_to_waitroom(g, pl, existing);
         P->stage[pair[k]] = RB_EMPTY_SLOT;
@@ -1342,7 +1337,7 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
      * vacated area, which is what the empty_area / deployment effects read. */
     g->baton_last_vacated_area[pl] = (pair[0] != place) ? pair[0] : pair[1];
     /* phases.rs:1056-1063 */
-    for (int i = hand_idx; i + 1 < P->hand.n; i++) P->hand.cards[i] = P->hand.cards[i + 1];
+    for (int i = hand_idx; i + 1 < P->hand.n; i++) P->hand.v[i] = P->hand.v[i + 1];
     P->hand.n--;
     /* Rule 9.6.2.4.1: place the arriving member in the chosen area. */
     P->stage[place] = cid;
@@ -1763,12 +1758,12 @@ static int can_activate_at_location(GameState *g, int pl, int card_id,
     RbPlayer *P = &g->p[pl];
     if (zone == 0) {
         for (int i = 0; i < P->hand.n; i++)
-            if (P->hand.cards[i] == card_id) return 1;
+            if (P->hand.v[i] == card_id) return 1;
         return 0;
     }
     if (zone == 1) {
         for (int i = 0; i < P->discard.n; i++)
-            if (P->discard.cards[i] == card_id) return 1;
+            if (P->discard.v[i] == card_id) return 1;
         return 0;
     }
     int area = -1;
@@ -1927,9 +1922,9 @@ int rb_activate_ability(GameState *g, int pl, int hand_idx) {
         lockout may not activate abilities. */
     if (g->player_cannot_activate[pl]) return 0;
     if (hand_idx >= 0 && hand_idx < P->hand.n &&
-        rb_card_is_cannot_active(g, P->hand.cards[hand_idx])) return 0;
+        rb_card_is_cannot_active(g, P->hand.v[hand_idx])) return 0;
     if (hand_idx < 0 || hand_idx >= P->hand.n) return 0;
-    return rb_activate_card(g, pl, (int)P->hand.cards[hand_idx]);
+    return rb_activate_card(g, pl, (int)P->hand.v[hand_idx]);
 }
 
 /* ───────────────────────────── phases ─────────────────────────────
@@ -2064,11 +2059,11 @@ int rb_game_init(GameState *g, const uint32_t *deck0, int n0,
         int n = (pl == 0) ? n0 : n1;
         if (n > RB_MAX_DECK) n = RB_MAX_DECK;
         for (int i = 0; i < RB_STAGE_SIZE; i++) g->p[pl].stage[i] = -1;
-        for (int i = 0; i < n; i++) g->p[pl].deck.cards[i] = (int)d[i];
-        g->p[pl].deck.n = n;
+        rb_bag_clear(&g->p[pl].deck);
+        for (int i = 0; i < n; i++) rb_bag_push(&g->p[pl].deck, (int)d[i]);
         /* Rule 6.2.1.2: each player shuffles their main deck. */
         if (!s_deterministic_deck_order)
-            rb_shuffle(g->p[pl].deck.cards, g->p[pl].deck.n);
+            rb_shuffle(g->p[pl].deck.v, g->p[pl].deck.n);
     }
     /* game_setup.rs:358-364 setup_game — Rule 6.2.1.7 initial energy (3 cards
        from EACH player's energy deck into their energy zone) then

@@ -232,7 +232,7 @@ int rb_under_member_zone_cards(const RbPlayer *P, int host_card_id, int *ids, in
     int n = 0;
     for (int s = lo; s < hi; s++)
         for (int i = 0; i < P->under_cards[s].n && n < max; i++)
-            ids[n++] = P->under_cards[s].cards[i];
+            ids[n++] = P->under_cards[s].v[i];
     return n;
 }
 
@@ -271,7 +271,7 @@ static int per_unit_zone_cards(const GameState *g, int pl, int zone,
     if (zone == RB_CORE_ZONE_ENERGY_DECK) {
         int n = 0;
         for (int i = 0; i < P->energy_deck.n && n < max; i++)
-            ids[n++] = P->energy_deck.cards[i];
+            ids[n++] = P->energy_deck.v[i];
         return n;
     }
     const char *zstr = rb_core_zone_to_str(zone);
@@ -312,7 +312,7 @@ static int per_unit_member_with_energy_under(const GameState *g, int pl, const R
         }
         int has = 0;
         for (int k = 0; k < g->p[pl].under_cards[s].n && !has; k++)
-            if (rb_card_is_energy(g->p[pl].under_cards[s].cards[k])) has = 1;
+            if (rb_card_is_energy(g->p[pl].under_cards[s].v[k])) has = 1;
         if (has) n++;
     }
     return n;
@@ -586,7 +586,7 @@ static int pu_member_with_energy_under(const RbPlayer *P, const char *group_csv)
         if (group_csv && *group_csv && !rb_card_matches_group_csv(cid, group_csv)) continue;
         int has_energy = 0;
         for (int j = 0; j < P->under_cards[s].n; j++) {
-            if (rb_card_is_energy(P->under_cards[s].cards[j])) { has_energy = 1; break; }
+            if (rb_card_is_energy(P->under_cards[s].v[j])) { has_energy = 1; break; }
         }
         if (has_energy) n++;
     }
@@ -685,22 +685,22 @@ static int pu_score_zone_cards(const RbPlayer *P, int zone, int *out, int max) {
             if (P->stage[i] != RB_EMPTY_SLOT) out[n++] = P->stage[i];
         return n;
     case RB_CORE_ZONE_HAND:
-        for (int i = 0; i < P->hand.n && n < max; i++) out[n++] = P->hand.cards[i];
+        for (int i = 0; i < P->hand.n && n < max; i++) out[n++] = P->hand.v[i];
         return n;
     case RB_CORE_ZONE_UNDER_MEMBER:
         for (int s = 0; s < RB_STAGE_SIZE; s++)
             for (int i = 0; i < P->under_cards[s].n && n < max; i++)
-                out[n++] = P->under_cards[s].cards[i];
+                out[n++] = P->under_cards[s].v[i];
         return n;
     case RB_CORE_ZONE_DISCARD:
     case RB_CORE_ZONE_WAITROOM:
-        for (int i = 0; i < P->discard.n && n < max; i++) out[n++] = P->discard.cards[i];
+        for (int i = 0; i < P->discard.n && n < max; i++) out[n++] = P->discard.v[i];
         return n;
     case RB_CORE_ZONE_LIVE_CARD_ZONE:
-        for (int i = 0; i < P->live.n && n < max; i++) out[n++] = P->live.cards[i];
+        for (int i = 0; i < P->live.n && n < max; i++) out[n++] = P->live.v[i];
         return n;
     case RB_CORE_ZONE_SUCCESS_LIVE_ZONE:
-        for (int i = 0; i < P->success.n && n < max; i++) out[n++] = P->success.cards[i];
+        for (int i = 0; i < P->success.n && n < max; i++) out[n++] = P->success.v[i];
         return n;
     default:
         return -1;
@@ -948,16 +948,16 @@ int rb_dynamic_per_unit_units(const GameState *g, int pl, int host_cid,
         n = rb_under_member_zone_cards(P, host_cid, ids, RB_MAX_ZONE);
     } else if (zone == RB_CORE_ZONE_DISCARD || zone == RB_CORE_ZONE_WAITROOM) {
         for (int i = 0; i < P->discard.n && n < RB_MAX_ZONE; i++)
-            ids[n++] = P->discard.cards[i];
+            ids[n++] = P->discard.v[i];
     } else if (zone == RB_CORE_ZONE_LIVE_CARD_ZONE) {
         for (int i = 0; i < P->live.n && n < RB_MAX_ZONE; i++)
-            ids[n++] = P->live.cards[i];
+            ids[n++] = P->live.v[i];
     } else if (zone == RB_CORE_ZONE_SUCCESS_LIVE_ZONE) {
         for (int i = 0; i < P->success.n && n < RB_MAX_ZONE; i++)
-            ids[n++] = P->success.cards[i];
+            ids[n++] = P->success.v[i];
     } else if (zone == RB_CORE_ZONE_HAND) {
         for (int i = 0; i < P->hand.n && n < RB_MAX_ZONE; i++)
-            ids[n++] = P->hand.cards[i];
+            ids[n++] = P->hand.v[i];
     } else {
         return 1;
     }
@@ -1209,13 +1209,13 @@ int rb_gain_per_unit_multiplier(const GameState *g, int who,
             for (int sl = 0; sl < RB_STAGE_SIZE; sl++)
                 if (g->p[who].stage[sl] == host) {
                     for (int k = 0; k < g->p[who].under_cards[sl].n && np < RB_MAX_ZONE; k++)
-                        pool[np++] = g->p[who].under_cards[sl].cards[k];
+                        pool[np++] = g->p[who].under_cards[sl].v[k];
                     break;
                 }
         } else {
             for (int sl = 0; sl < RB_STAGE_SIZE; sl++)
                 for (int k = 0; k < g->p[who].under_cards[sl].n && np < RB_MAX_ZONE; k++)
-                    pool[np++] = g->p[who].under_cards[sl].cards[k];
+                    pool[np++] = g->p[who].under_cards[sl].v[k];
         }
         const char *uct = e->card_type_field[0] ? e->card_type_field : NULL;
         const char *ugr = rbe_group_names_str(e);

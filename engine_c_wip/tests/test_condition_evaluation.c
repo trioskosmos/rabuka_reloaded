@@ -154,7 +154,7 @@ static void drain_auto_choices(TestGame *game) {
 static int set_live_card(TestGame *game, int card_id) {
     RbPlayer *player = &game->state.p[game->state.active];
     for (int i = 0; i < player->hand.n; i++) {
-        if (player->hand.cards[i] != card_id) continue;
+        if (player->hand.v[i] != card_id) continue;
         int card = rb_hand_remove_card(player, i);
         return card >= 0 && rb_live_add_card(player, card) == 0;
     }
@@ -360,7 +360,7 @@ static    TestGame game;
     game.state.p[0].stage[0] = p_left;
     game.state.p[0].stage[1] = p_center;
     game.state.p[0].stage[2] = filler;
-    game.state.p[1].hand.cards[game.state.p[1].hand.n++] = p2_card;
+    rb_bag_push(&game.state.p[1].hand, p2_card);
     game.state.p[1].stage[0] = p2_left;
     game.state.p[1].stage[1] = p2_center;
     game.state.p[1].stage[2] = filler;

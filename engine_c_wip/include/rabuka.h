@@ -1163,12 +1163,26 @@ int rb_effect_card_type_from_str(const char *s);
    waitroom 4.12, exclusion zone 4.13, resolution zone 4.14. */
 /* A zone is just a bag of card indices (card_no index into the database).
    Card ids are < RB_MAX_CARD_IDS (4096), so int16_t is exact (Rust uses i16
-   card ids in its hot structures). Halves every bag in RbPlayer/GameState:
-   RbBag 2052 -> 1028 B, 24 bags across the two players + GameState = ~24 KB. */
+   card ids in its hot structures). R10: owned growable storage — the bag no
+   longer embeds a fixed RB_MAX_ZONE array. A zeroed bag is valid; the heap
+   buffer grows geometrically and allocation failure is loud ([ALLOC_FAIL] +
+   abort). clear keeps the allocation for reuse, free releases it. A shallow
+   struct copy aliases the buffer: use rb_bag_copy for an independent copy. */
 typedef struct {
-    int16_t cards[RB_MAX_ZONE];
+    int16_t *v;
     int n;
+    int cap;
 } RbBag;
+void rb_bag_push(RbBag *b, int card);
+void rb_bag_insert(RbBag *b, int idx, int card);
+void rb_bag_prepend(RbBag *b, const int *cards, int n);
+void rb_bag_clear(RbBag *b);
+void rb_bag_free(RbBag *b);
+void rb_bag_copy(RbBag *dst, const RbBag *src);
+int  rb_bag_contains(const RbBag *b, int card);
+int  rb_bag_index_of(const RbBag *b, int card);
+int  rb_bag_remove_at(RbBag *b, int idx);
+int  rb_bag_remove_card(RbBag *b, int card);
 
 /* A hand is just a bag of card indices (mirrors engine/src/core/player.rs
     Player::hand: Hand — the C engine models every card collection as an RbBag,

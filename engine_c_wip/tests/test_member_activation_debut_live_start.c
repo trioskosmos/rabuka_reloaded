@@ -211,7 +211,7 @@ static    TestGame game;
 static int discard_has(TestGame *game, int card_id)
 {
     for (int i = 0; i < game->state.p[0].discard.n; i++)
-        if (game->state.p[0].discard.cards[i] == card_id) return 1;
+        if (game->state.p[0].discard.v[i] == card_id) return 1;
     return 0;
 }
 

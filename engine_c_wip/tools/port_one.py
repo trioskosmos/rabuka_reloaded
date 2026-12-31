@@ -2034,7 +2034,7 @@ RUNTIME = {
         else if (!strcmp(z, "energy")) b = &p->energy;
         else if (!strcmp(z, "energy_deck")) b = &p->energy_deck;
         if (!b) return -1;
-        for (int i = 0; i < b->n; i++) if (b->cards[i] == id) return i;
+        for (int i = 0; i < b->n; i++) if (b->v[i] == id) return i;
     }
     return -1;
 }''',

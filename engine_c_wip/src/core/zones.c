@@ -35,13 +35,10 @@ int rb_zone_draw(GameState *g, int pl) {
     if (!g) return -1;
     RbBag *deck = &g->p[pl].deck;
     if (deck->n == 0) return -1;
-    int cid = deck->cards[0];
-    for (int i = 0; i < deck->n - 1; i++) deck->cards[i] = deck->cards[i+1];
-    deck->n--;
-    return cid;
+    return rb_bag_remove_at(deck, 0);
 }
 /* Mirror Player::refresh (player.rs:634-648) -- shuffle the waitroom back into the
-    main deck. Rust's main_deck.cards is a SmallVec with no bound, so the whole
+    main deck. Rust's main_deck.v is a SmallVec with no bound, so the whole
     waitroom always goes across; the C RbBag is capped at RB_MAX_ZONE, so the
     surplus has to STAY in the waitroom rather than be dropped. The old body
     cleared `discard.n` unconditionally after copying only as many cards as
@@ -69,17 +66,11 @@ int rb_zone_refresh(GameState *g, int pl) {
     RbPlayer *P = &g->p[pl];
     if (P->deck.n != 0) return 0;      /* Rule 10.2.2.1: main deck empty */
     if (P->discard.n == 0) return 0;
-    rb_shuffle(P->discard.cards, P->discard.n);
-    int moved = 0;
-    while (moved < P->discard.n && P->deck.n < RB_MAX_ZONE)
-        P->deck.cards[P->deck.n++] = P->discard.cards[moved++];
-    if (moved < P->discard.n) {
-        for (int i = moved; i < P->discard.n; i++)
-            P->discard.cards[i - moved] = P->discard.cards[i];
-        P->discard.n -= moved;
-    } else {
-        P->discard.n = 0;
-    }
+    rb_shuffle(P->discard.v, P->discard.n);
+    int moved = P->discard.n;
+    for (int i = 0; i < moved; i++)
+        rb_bag_push(&P->deck, P->discard.v[i]);
+    P->discard.n = 0;
     P->deck_refreshed_this_turn = 1;
     rb_deck_refresh_mark_pending(g, pl);
     return 1;
@@ -166,10 +157,10 @@ static int rb_stage_position_change_core(int16_t *stage, RbBag *under, int *stag
     /* Rule 4.5.5.3 -- zones.rs:396-400. UNCONDITIONAL and BEFORE the stage
        swap, so the stack travels on the plain-move arm as well. */
     if(under){
-        RbBag from_under = under[from_area];
-        RbBag to_under   = under[to_area];
-        under[from_area] = to_under;
-        under[to_area]   = from_under;
+        /* R10: under_cards are owned growable bags -- swap the handles. */
+        RbBag tmp = under[from_area];
+        under[from_area] = under[to_area];
+        under[to_area]   = tmp;
     }
     /* Rust keys the waited flag PER CARD (`orientation_modifiers: HashMap<i16,
        CardOrientation>`, read at zones.rs:427-428), so in Rust it follows the
@@ -240,8 +231,7 @@ int rb_stage_first_empty(const int16_t stage[RB_STAGE_SIZE]){
 
 void rb_stage_place_under_card(RbPlayer *player, int area, int card_id){
     if(!player || area<0 || area>=RB_STAGE_SIZE) return;
-    RbBag *b = &player->under_cards[area];
-    if(b->n < RB_MAX_ZONE) b->cards[b->n++] = card_id;
+    rb_bag_push(&player->under_cards[area], card_id);
 }
 
 /* Mirror Stage::under_cards_with_hosts — emit (under_card, host_member) pairs.
@@ -254,7 +244,7 @@ int rb_stage_under_cards_with_hosts(const RbPlayer *player, int *out_under, int 
         if(host==RB_EMPTY_SLOT) continue;
         const RbBag *b = &player->under_cards[a];
         for(int i=0;i<b->n && n<max;i++){
-            out_under[n] = b->cards[i];
+            out_under[n] = b->v[i];
             out_host[n] = host;
             n++;
         }
@@ -274,7 +264,7 @@ int rb_stage_recycle_under_cards(GameState *g, int pl, int area,
     RbBag *b = &g->p[pl].under_cards[area];
     *n_wait = 0; *n_energy = 0;
     for(int i=0;i<b->n;i++){
-        int cid = b->cards[i];
+        int cid = b->v[i];
         if(rb_card_is_energy(cid)){
             if(*n_energy < max) out_energy[(*n_energy)++] = cid;
         } else {
@@ -290,10 +280,9 @@ int rb_stage_recycle_under_cards(GameState *g, int pl, int area,
 
 int rb_energy_add_card(RbPlayer *player, int card_id){
     if(!player) return -1;
-    if(player->energy.n >= RB_MAX_ZONE) return -1;
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[ACT_MUT] energy_add_card cid=%d active %d->%d\n", card_id, player->energy_active, player->energy_active + 1);
-    player->energy.cards[player->energy.n++] = card_id;
+    rb_bag_push(&player->energy, card_id);
     player->energy_active++; /* new energy starts Active (Rule 7.4) */
     return 0;
 }
@@ -311,10 +300,10 @@ int rb_energy_pay(RbPlayer *player, int amount){
    drops only when an ACTIVE card (the positional prefix) leaves. */
 int rb_energy_remove_at(RbPlayer *player, int idx){
     if(!player || idx < 0 || idx >= player->energy.n) return -1;
-    int cid = player->energy.cards[idx];
+    int cid = player->energy.v[idx];
     if (idx < player->energy_active) player->energy_active--;
     for (int k = idx; k < player->energy.n - 1; k++)
-        player->energy.cards[k] = player->energy.cards[k + 1];
+        player->energy.v[k] = player->energy.v[k + 1];
     player->energy.n--;
     if (player->energy_active > player->energy.n)
         player->energy_active = player->energy.n;
@@ -371,8 +360,7 @@ int rb_live_can_place_card(const RbPlayer *player, int card_id){
  * the only limit that can be expressed here. */
 int rb_live_add_card(RbPlayer *player, int card_id){
     if(!player) return -1;
-    if(player->live.n >= RB_MAX_ZONE) return -1;
-    player->live.cards[player->live.n++] = card_id;
+    rb_bag_push(&player->live, card_id);
     return 0;
 }
 
@@ -387,13 +375,13 @@ void rb_hand_add(RbPlayer *player, int card_id){
     /* Rust Hand is an unbounded SmallVec (zones.rs:890-910); the backing
        array is RB_MAX_ZONE, so cap there, not at the old invented
        RB_MAX_HAND (40) -- a 60-card deck can legitimately be held. */
-    if(player->hand.n < RB_MAX_ZONE) player->hand.cards[player->hand.n++] = card_id;
+    rb_bag_push(&player->hand, card_id);
 }
 
 int rb_hand_remove_card(RbPlayer *player, int index){
     if(!player || index<0 || index>=player->hand.n) return -1;
-    int c = player->hand.cards[index];
-    for(int k=index;k<player->hand.n-1;k++) player->hand.cards[k] = player->hand.cards[k+1];
+    int c = player->hand.v[index];
+    for(int k=index;k<player->hand.n-1;k++) player->hand.v[k] = player->hand.v[k+1];
     player->hand.n--;
     return c;
 }
@@ -405,7 +393,7 @@ void rb_waitroom_add(RbPlayer *player, int card_id){
         fprintf(stderr, "[TRACE_CARD] waitroom_add cid=%d (waitroom now %d)\n",
                 card_id, player ? player->discard.n : -1);
     if(!player) return;
-    if(player->discard.n < RB_MAX_ZONE) player->discard.cards[player->discard.n++] = card_id;
+    rb_bag_push(&player->discard, card_id);
 }
 
 void rb_waitroom_remove_card(RbPlayer *player, int card_id){
@@ -417,9 +405,9 @@ void rb_waitroom_remove_card(RbPlayer *player, int card_id){
        ids are legitimate -- the Rust twin pushes one id three times too
        (liella_milled_per_unit_blades_recovery_test.rs:203-205). */
     for(int i=0;i<player->discard.n;i++)
-        if(player->discard.cards[i]==card_id){
+        if(player->discard.v[i]==card_id){
             for(int k=i;k<player->discard.n-1;k++)
-                player->discard.cards[k]=player->discard.cards[k+1];
+                player->discard.v[k]=player->discard.v[k+1];
             player->discard.n--;
             return;
         }
@@ -438,7 +426,7 @@ void rb_waitroom_remove_card(RbPlayer *player, int card_id){
    RB_MAX_ZONE is the RbBag bound, which is the only limit expressible here. */
 void rb_success_add(RbPlayer *player, int card_id){
     if(!player) return;
-    if(player->success.n < RB_MAX_ZONE) player->success.cards[player->success.n++] = card_id;
+    rb_bag_push(&player->success, card_id);
 }
 
 /* ── ResolutionZone helpers (mirror ResolutionZone; GameState::resolution) ────
@@ -467,11 +455,11 @@ void rb_success_add(RbPlayer *player, int card_id){
 
 void rb_resolution_add_for_owner(GameState *g, int card_id, int owner) {
     if (!g) return;
-    if (g->resolution.n >= RB_MAX_ZONE) return;   /* saturate, never wrap */
+    if (g->resolution.n >= RB_MAX_ZONE) return;   /* resolution_owners parallel array cap */
     g->resolution_owners[g->resolution.n] = (uint8_t)((owner >= 0 && owner <= 1)
                                                      ? owner
                                                      : RB_RESOLUTION_OWNER_UNKNOWN);
-    g->resolution.cards[g->resolution.n++] = card_id;
+    rb_bag_push(&g->resolution, card_id);
     /* The two vectors are the same length by construction here, so the count is
        the parallel-array invariant, not a second index: it is what lets the
        reader tell "this entry has an owner stamp" from "this entry was poked
@@ -496,10 +484,7 @@ int rb_energy_deck_draw(GameState *g, int pl){
     if(!g || pl<0 || pl>1) return -1;
     RbBag *d = &g->p[pl].energy_deck;
     if(d->n == 0) return -1;
-    int cid = d->cards[0];
-    for(int i=0;i<d->n-1;i++) d->cards[i] = d->cards[i+1];
-    d->n--;
-    return cid;
+    return rb_bag_remove_at(d, 0);
 }
 
 /* Mirror LiveCardZone::calculate_live_score's heart gate (zones.rs:577-597)
@@ -546,7 +531,7 @@ int rb_live_calculate_score(const GameState *g, int pl, int cheer_blade_heart_co
     const RbPlayer *P = &g->p[pl];
     int total_score = 0;
     for(int i=0;i<P->live.n;i++){
-        int cid = P->live.cards[i];
+        int cid = P->live.v[i];
         Card c;
         if(!rb_decode_card_by_index((uint32_t)cid, &c)) continue;
         int base_score = (int)c.score;
@@ -579,8 +564,7 @@ int rb_live_calculate_score(const GameState *g, int pl, int cheer_blade_heart_co
    the one Rust wrote. */
 void rb_exclusion_add(GameState *g, int card_id){
     if(!g || card_id < 0) return;
-    if(g->exclusion_zone.n < RB_MAX_ZONE)
-        g->exclusion_zone.cards[g->exclusion_zone.n++] = card_id;
+    rb_bag_push(&g->exclusion_zone, card_id);
 }
 
 /* ── Ported from player.rs (Player) ── */
@@ -589,10 +573,8 @@ void rb_exclusion_add(GameState *g, int card_id){
 void rb_player_set_energy_deck(GameState *g, int pl, const int *cards, int n){
     if(!g || pl<0 || pl>1) return;
     RbBag *deck = &g->p[pl].energy_deck;
-    deck->n = 0;
-    for(int i=0;i<n && deck->n<RB_MAX_ZONE;i++){
-        deck->cards[deck->n++] = cards[i];
-    }
+    rb_bag_clear(deck);
+    for(int i=0;i<n;i++) rb_bag_push(deck, cards[i]);
 }
 
 /* Mirror Player::remove_member_from_stage_with_recycling — removes the member
@@ -614,10 +596,8 @@ int rb_player_remove_member_from_stage_with_recycling(GameState *g, int pl, int 
                                               energy, &n_energy, RB_MAX_ZONE);
     if(moved < 0) return -1;
     for(int i=0;i<n_wait;i++) rb_waitroom_add(P, wait[i]);
-    for(int i=0;i<n_energy;i++){
-        if(P->energy_deck.n < RB_MAX_ZONE)
-            P->energy_deck.cards[P->energy_deck.n++] = energy[i];
-    }
+    for(int i=0;i<n_energy;i++)
+        rb_bag_push(&P->energy_deck, energy[i]);
     /* clear deployment tracking for this area */
     g->stage_arrived[pl][index] = 0;
     return card_id;

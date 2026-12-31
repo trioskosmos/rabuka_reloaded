@@ -345,7 +345,7 @@ static int cr_calc_reduction(const GameState *g, int actor, int card_id,
     {
         const RbPlayer *P = &g->p[actor];
         for (int i = 0; i < P->success.n; i++) {
-            int id = P->success.cards[i];
+            int id = P->success.v[i];
             int r = cr_scan_one_effect_source(id, card_id, card, g, actor,
                                              hand_count, 0);
             if (r >= 0) { cost_reduction += r; break; }

@@ -76,7 +76,7 @@ static void jbag(FILE *f, const RbBag *b) {
     for (int i = 0; i < b->n; i++) {
         char buf[64];
         if (i) fputc(',', f);
-        jstr(f, cid_no(b->cards[i], buf, sizeof buf));
+        jstr(f, cid_no(b->v[i], buf, sizeof buf));
     }
     fputc(']', f);
 }
@@ -294,7 +294,7 @@ static int find_hand_index(const GameState *g, int pl, const char *card_no) {
     const RbBag *h = &g->p[pl].hand;
     for (int i = 0; i < h->n; i++) {
         char buf[64];
-        if (!strcmp(cid_no(h->cards[i], buf, sizeof buf), card_no)) return i;
+        if (!strcmp(cid_no(h->v[i], buf, sizeof buf), card_no)) return i;
     }
     return -1;
 }
@@ -346,7 +346,7 @@ static int run_line(GameState *g, char *line) {
         if (hi < 0) return 0;
         a.type = RB_SETUP_ACT_PLAY_MEMBER_TO_STAGE;
         a.has_card_id = 1;
-        a.card_id = g->p[pl].hand.cards[hi];
+        a.card_id = g->p[pl].hand.v[hi];
         a.card_indices[0] = hi;
         a.n_card_indices = 1;
         a.has_stage_area_index = 1;
@@ -384,7 +384,7 @@ static int run_line(GameState *g, char *line) {
         int hi = find_hand_index(g, pl, tok[1]);
         if (hi < 0) return 0;
         a.has_card_id = 1;
-        a.card_id = g->p[pl].hand.cards[hi];
+        a.card_id = g->p[pl].hand.v[hi];
         a.type = RB_SETUP_ACT_SELECT_LIVE_CARD;
         if (rb_setup_execute_action(g, &a)) return 1;
         a.type = RB_SETUP_ACT_SET_LIVE_CARD;

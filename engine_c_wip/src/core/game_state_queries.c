@@ -16,8 +16,8 @@ int rb_search_player_zones_for_card(const GameState *g, int pl, int card_no, int
     const RbPlayer *P = &g->p[pl];
     for (int i = 0; i < P->hand.n; i++) {
         Card c;
-        if (rb_decode_card_by_index((uint32_t)P->hand.cards[i], &c)) {
-            if (c.card_no_idx == card_no) { *found_cid = P->hand.cards[i]; rb_free_card(&c); return 1; }
+        if (rb_decode_card_by_index((uint32_t)P->hand.v[i], &c)) {
+            if (c.card_no_idx == card_no) { *found_cid = P->hand.v[i]; rb_free_card(&c); return 1; }
             rb_free_card(&c);
         }
     }
@@ -32,22 +32,22 @@ int rb_search_player_zones_for_card(const GameState *g, int pl, int card_no, int
     }
     for (int i = 0; i < P->discard.n; i++) {
         Card c;
-        if (rb_decode_card_by_index((uint32_t)P->discard.cards[i], &c)) {
-            if (c.card_no_idx == card_no) { *found_cid = P->discard.cards[i]; rb_free_card(&c); return 1; }
+        if (rb_decode_card_by_index((uint32_t)P->discard.v[i], &c)) {
+            if (c.card_no_idx == card_no) { *found_cid = P->discard.v[i]; rb_free_card(&c); return 1; }
             rb_free_card(&c);
         }
     }
     for (int i = 0; i < P->live.n; i++) {
         Card c;
-        if (rb_decode_card_by_index((uint32_t)P->live.cards[i], &c)) {
-            if (c.card_no_idx == card_no) { *found_cid = P->live.cards[i]; rb_free_card(&c); return 1; }
+        if (rb_decode_card_by_index((uint32_t)P->live.v[i], &c)) {
+            if (c.card_no_idx == card_no) { *found_cid = P->live.v[i]; rb_free_card(&c); return 1; }
             rb_free_card(&c);
         }
     }
     for (int i = 0; i < P->success.n; i++) {
         Card c;
-        if (rb_decode_card_by_index((uint32_t)P->success.cards[i], &c)) {
-            if (c.card_no_idx == card_no) { *found_cid = P->success.cards[i]; rb_free_card(&c); return 1; }
+        if (rb_decode_card_by_index((uint32_t)P->success.v[i], &c)) {
+            if (c.card_no_idx == card_no) { *found_cid = P->success.v[i]; rb_free_card(&c); return 1; }
             rb_free_card(&c);
         }
     }

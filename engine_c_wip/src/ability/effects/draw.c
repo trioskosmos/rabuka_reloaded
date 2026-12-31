@@ -74,7 +74,7 @@ static int draw_count_zone_cards(const RbPlayer *player, const char *source) {
      util.rs:2441-2444  Zone::EnergyDeck             -> energy_deck.cards.push(card)
    Taking the bottom-insert path for "deck_bottom" put the card on the TOP of the
    deck (index 0 is the top, because the C deck bag is top-index-0 like Rust's
-   main_deck.cards), and "energy_deck" fell through to the hand catch-all.
+   main_deck.v), and "energy_deck" fell through to the hand catch-all.
 
    Rule 5.4.1: a 'place in zone' instruction moves the card to the named zone;
    every destination arm below is that zone move. */
@@ -83,51 +83,38 @@ static int draw_place_in_zone_g(GameState *g_of_player, RbPlayer *player, int ca
     if (destination && rb_core_zone_is(destination, RB_CORE_ZONE_DECK_BOTTOM)) {
         /* util.rs:2433-2436 `Some(Zone::DeckBottom)` — push, i.e. the END of the
            bag, which is the BOTTOM of the deck. */
-        if (player->deck.n < RB_MAX_ZONE)
-            player->deck.cards[player->deck.n++] = card;
+        rb_bag_push(&player->deck, card);
         return 1;
     }
     if (destination && rb_core_zone_is(destination, RB_CORE_ZONE_ENERGY_DECK)) {
         /* util.rs:2441-2444 `Some(Zone::EnergyDeck)` — push onto the energy deck. */
-        if (player->energy_deck.n < RB_MAX_ZONE)
-            player->energy_deck.cards[player->energy_deck.n++] = card;
+        rb_bag_push(&player->energy_deck, card);
         return 1;
     }
     RbZone z;
     if (rb_zone_of_str(destination, &z) == 0) {
-        if (player->hand.n < RB_MAX_ZONE)
-            player->hand.cards[player->hand.n++] = card;
+        rb_bag_push(&player->hand, card);
         return 1;
     }
     switch (z) {
         case RB_ZONE_HAND:
-            if (player->hand.n < RB_MAX_ZONE)
-                player->hand.cards[player->hand.n++] = card;
+            rb_bag_push(&player->hand, card);
             break;
         case RB_ZONE_DECK:
             /* Rust (util.rs:2087-2093): deck/deck_top insert at index 0 (top). */
-            if (player->deck.n < RB_MAX_ZONE) {
-                for (int i = player->deck.n; i > 0; i--)
-                    player->deck.cards[i] = player->deck.cards[i - 1];
-                player->deck.cards[0] = card;
-                player->deck.n++;
-            }
+            rb_bag_insert(&player->deck, 0, card);
             break;
         case RB_ZONE_DISCARD:
-            if (player->discard.n < RB_MAX_ZONE)
-                player->discard.cards[player->discard.n++] = card;
+            rb_bag_push(&player->discard, card);
             break;
         case RB_ZONE_ENERGY:
-            if (player->energy.n < RB_MAX_ZONE)
-                player->energy.cards[player->energy.n++] = card;
+            rb_bag_push(&player->energy, card);
             break;
         case RB_ZONE_LIVE:
-            if (player->live.n < RB_MAX_ZONE)
-                player->live.cards[player->live.n++] = card;
+            rb_bag_push(&player->live, card);
             break;
         case RB_ZONE_SUCCESS:
-            if (player->success.n < RB_MAX_ZONE)
-                player->success.cards[player->success.n++] = card;
+            rb_bag_push(&player->success, card);
             break;
         case RB_ZONE_STAGE:
             /* Rust (util.rs:2072-2086): deploy to first empty slot; stage
@@ -141,14 +128,13 @@ static int draw_place_in_zone_g(GameState *g_of_player, RbPlayer *player, int ca
                     }
                 if (placed && g_of_player)
                     rb_zone_track_deployment(g_of_player, player - g_of_player->p, card);
-                else if (!placed && player->discard.n < RB_MAX_ZONE)
-                    player->discard.cards[player->discard.n++] = card;
+                else if (!placed)
+                    rb_bag_push(&player->discard, card);
             }
             break;
         case RB_ZONE_RESOLUTION:
         default:
-            if (player->hand.n < RB_MAX_ZONE)
-                player->hand.cards[player->hand.n++] = card;
+            rb_bag_push(&player->hand, card);
             break;
     }
     return 1;
@@ -226,8 +212,8 @@ static const char *draw_player_prefix(const GameState *g, int card_id) {
         for (int pl = 0; pl < 2; pl++) {
             const RbPlayer *P = &g->p[pl];
             for (int q = 0; q < RB_STAGE_SIZE; q++) if (P->stage[q] == card_id) return pl == 0 ? "P1" : "P2";
-            for (int i = 0; i < P->live.n; i++)      if (P->live.cards[i] == card_id) return pl == 0 ? "P1" : "P2";
-            for (int i = 0; i < P->hand.n; i++)      if (P->hand.cards[i] == card_id) return pl == 0 ? "P1" : "P2";
+            for (int i = 0; i < P->live.n; i++)      if (P->live.v[i] == card_id) return pl == 0 ? "P1" : "P2";
+            for (int i = 0; i < P->hand.n; i++)      if (P->hand.v[i] == card_id) return pl == 0 ? "P1" : "P2";
         }
     }
     return g->active == 0 ? "P1" : "P2";
@@ -289,12 +275,12 @@ int rb_draw_cards_for_player(GameState *g, RbPlayer *player, int seat, uint8_t c
         if (from_deck) {
             if (player->deck.n > 0) {
                 if (!deck_bottom) {
-                    card = player->deck.cards[0];
+                    card = player->deck.v[0];
                     for (int i = 1; i < player->deck.n; i++)
-                        player->deck.cards[i - 1] = player->deck.cards[i];
+                        player->deck.v[i - 1] = player->deck.v[i];
                     player->deck.n--;
                 } else {
-                    card = player->deck.cards[--player->deck.n];
+                    card = player->deck.v[--player->deck.n];
                 }
             } else {
                 /* Q104 / Rule 10.2.1: deck empty mid-draw -> player.refresh()
@@ -306,9 +292,9 @@ int rb_draw_cards_for_player(GameState *g, RbPlayer *player, int seat, uint8_t c
                    moved under the existing main deck cards. */
                 if (player->discard.n > 0) {
                     for (int i = 0; i < player->discard.n; i++)
-                        player->deck.cards[player->deck.n++] = player->discard.cards[i];
+                        rb_bag_push(&player->deck, player->discard.v[i]);
                     player->discard.n = 0;
-                    rb_shuffle(player->deck.cards, player->deck.n);
+                    rb_shuffle(player->deck.v, player->deck.n);
                     player->deck_refreshed_this_turn = 1;
                     rb_deck_refresh_mark_pending(g, seat);
                     rejected = 0;
@@ -318,12 +304,12 @@ int rb_draw_cards_for_player(GameState *g, RbPlayer *player, int seat, uint8_t c
             }
         } else if (from_discard) {
             if (player->discard.n > 0)
-                card = player->discard.cards[--player->discard.n];
+                card = player->discard.v[--player->discard.n];
             else
                 break;
         } else if (from_hand) {
             if (player->hand.n > 0)
-                card = player->hand.cards[--player->hand.n];
+                card = player->hand.v[--player->hand.n];
             else
                 break;
         } else if (from_energy) {
@@ -331,7 +317,7 @@ int rb_draw_cards_for_player(GameState *g, RbPlayer *player, int seat, uint8_t c
             if (card < 0) break;
         } else if (from_success) {
             if (player->success.n > 0)
-                card = player->success.cards[--player->success.n];
+                card = player->success.v[--player->success.n];
             else
                 break;
         } else if (from_stage) {
@@ -363,22 +349,17 @@ int rb_draw_cards_for_player(GameState *g, RbPlayer *player, int seat, uint8_t c
             rejected = 0;
         } else {
             /* Not matching: return to the source pile (Rust pushes back to
-               main_deck.cards, which is the bottom of the draw pile). */
+               main_deck.v, which is the bottom of the draw pile). */
             if (from_deck) {
-                if (player->deck.n < RB_MAX_ZONE)
-                    player->deck.cards[player->deck.n++] = card;
+                rb_bag_push(&player->deck, card);
             } else if (from_discard) {
-                if (player->discard.n < RB_MAX_ZONE)
-                    player->discard.cards[player->discard.n++] = card;
+                rb_bag_push(&player->discard, card);
             } else if (from_hand) {
-                if (player->hand.n < RB_MAX_ZONE)
-                    player->hand.cards[player->hand.n++] = card;
+                rb_bag_push(&player->hand, card);
             } else if (from_energy) {
-                if (player->energy.n < RB_MAX_ZONE)
-                    player->energy.cards[player->energy.n++] = card;
+                rb_bag_push(&player->energy, card);
             } else if (from_success) {
-                if (player->success.n < RB_MAX_ZONE)
-                    player->success.cards[player->success.n++] = card;
+                rb_bag_push(&player->success, card);
             }
             /* from_stage: non-matching staged draw stays removed (Rust doesn't
                push back to stage; the caller handles staged draws separately). */
@@ -599,10 +580,10 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
         while (drawn < final_count && attempts-- > 0 && pile->n > 0) {
             int card;
             if (from_discard) {
-                card = pile->cards[--pile->n];
+                card = pile->v[--pile->n];
             } else {
-                card = pile->cards[0];
-                memmove(pile->cards, pile->cards + 1, (size_t)(--pile->n) * sizeof(int));
+                card = pile->v[0];
+                memmove(pile->v, pile->v + 1, (size_t)(--pile->n) * sizeof(int));
             }
             /* Rust's Zone::Discard branch (draw.rs:546-582) applies ONLY the
                distinct dedupe while popping — no card_type filter. The Deck
@@ -615,13 +596,8 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
             if (matches) {
                 drawn++;
             } else {
-                if (from_discard) {
-                    memmove(pile->cards + 1, pile->cards, (size_t)pile->n * sizeof(int));
-                    pile->cards[0] = card;
-                    pile->n++;
-                } else {
-                    pile->cards[pile->n++] = card;
-                }
+                if (from_discard) rb_bag_insert(pile, 0, card);
+                else rb_bag_push(pile, card);
             }
         }
         for (int i = 0; i < drawn; i++)
@@ -952,7 +928,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
             int n_units = 0;
             const RbPlayer *SP = &g->p[sel_seat];
             for (int i = 0; i < SP->success.n && n_units < RB_MAX_ZONE; i++) {
-                int cid = SP->success.cards[i];
+                int cid = SP->success.v[i];
                 if (!rb_card_is_live(cid)) continue;
                 if (!rb_card_matches_group_str(cid, "Aqours")) continue;
                 Card cc;
@@ -986,7 +962,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
             int n_units = 0;
             const RbPlayer *SP = &g->p[sel_seat];
             for (int i = 0; i < SP->success.n && n_units < RB_MAX_ZONE; i++) {
-                int cid = SP->success.cards[i];
+                int cid = SP->success.v[i];
                 if (!rb_card_is_live(cid)) continue;
                 if (!rb_card_matches_group_str(cid, "Aqours")) continue;
                 Card cc;
@@ -1186,17 +1162,16 @@ static void keep_shuffle_move_non_selected(GameState *g, int pl, int snap_idx)
         int cid = snap[i];
         to_move[nm++] = cid;
         for (int j = 0; j < P->hand.n; j++)
-            if (P->hand.cards[j] == cid) {
+            if (P->hand.v[j] == cid) {
                 for (int q = j; q < P->hand.n - 1; q++)
-                    P->hand.cards[q] = P->hand.cards[q + 1];
+                    P->hand.v[q] = P->hand.v[q + 1];
                 P->hand.n--;
                 break;
             }
     }
     rb_shuffle(to_move, nm);
     for (int i = 0; i < nm; i++)
-        if (P->deck.n < RB_MAX_ZONE)
-            P->deck.cards[P->deck.n++] = to_move[i];
+        rb_bag_push(&P->deck, to_move[i]);
 }
 
 /* Phase 0 entry (selection.rs:255-283): snapshot the ability owner's hand and
@@ -1211,7 +1186,7 @@ void rb_effect_both_hand_keep_shuffle_under(GameState *g, int actor,
     int ns = P->hand.n;
     if (ns > RB_MAX_HAND) ns = RB_MAX_HAND;
     for (int i = 0; i < ns; i++)
-        g->keep_shuffle_under_snapshot[0][i] = P->hand.cards[i];
+        g->keep_shuffle_under_snapshot[0][i] = P->hand.v[i];
     g->keep_shuffle_under_snapshot_n[0] = ns;
     g->keep_shuffle_under_selected_n = 0;
     g->keep_shuffle_under_count = count;
@@ -1298,7 +1273,7 @@ void rb_keep_shuffle_answer(GameState *g, int actor, const int *mapped, int n_ma
         int ns = Po->hand.n;
         if (ns > RB_MAX_HAND) ns = RB_MAX_HAND;
         for (int i = 0; i < ns; i++)
-            g->keep_shuffle_under_snapshot[1][i] = Po->hand.cards[i];
+            g->keep_shuffle_under_snapshot[1][i] = Po->hand.v[i];
         g->keep_shuffle_under_snapshot_n[1] = ns;
         int pick = count < ns ? count : ns;
         rb_emit_choice(g, opp, RB_CHOICE_SELECT_CARD, "hand", NULL, pick, 1,

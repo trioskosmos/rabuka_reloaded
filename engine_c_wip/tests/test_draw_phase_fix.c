@@ -34,8 +34,8 @@ static    TestGame game;
     game.state.p[0].deck.n = 0;
     game.state.p[1].deck.n = 0;
     for (int i = 0; i < 10; i++) {
-        game.state.p[0].deck.cards[game.state.p[0].deck.n++] = filler;
-        game.state.p[1].deck.cards[game.state.p[1].deck.n++] = filler;
+        rb_bag_push(&game.state.p[0].deck, filler);
+        rb_bag_push(&game.state.p[1].deck, filler);
     }
 
     int p2_deck_before = game.state.p[1].deck.n;

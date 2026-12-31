@@ -940,13 +940,9 @@ void rb_effect_energy_placement(GameState *g, int actor, AbilityEffect *e){
     int active = (st && (rb_effect_state_is(st, RB_ES_ACTIVE) || !strcmp(st,"アクティブ")));
     for(int k=0;k<n;k++){
         if(P->energy_deck.n == 0) break;
-        int eid = P->energy_deck.cards[0];
-        for(int j=0;j<P->energy_deck.n-1;j++) P->energy_deck.cards[j] = P->energy_deck.cards[j+1];
-        P->energy_deck.n--;
-        if(P->energy.n < RB_MAX_ZONE){
-            P->energy.cards[P->energy.n++] = eid;
-            if(active && P->energy_active < RB_ENERGY_CAP) P->energy_active++;
-        }
+        int eid = rb_bag_remove_at(&P->energy_deck, 0);
+        rb_bag_push(&P->energy, eid);
+        if(active && P->energy_active < RB_ENERGY_CAP) P->energy_active++;
     }
 }
 
@@ -1026,7 +1022,7 @@ void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect 
     for(int i=0; i<total; i++){
         int is_activate = i >= active;
         if(is_activate != is_active) continue;
-        int cid = P->energy.cards[i];
+        int cid = P->energy.v[i];
         if(cid == exclude_self) continue;
         if(grp && !rb_card_matches_group_str(cid, grp)) continue;
         if(s_excluded_group(cid, e)) continue;
@@ -1054,7 +1050,7 @@ void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect 
     int has_selected_energy = 0;
     for(int s=0;s<g->n_selected_cards && !has_selected_energy;s++)
         for(int i=0;i<nstate;i++)
-            if(P->energy.cards[state_idx[i]] == g->selected_cards[s]) {
+            if(P->energy.v[state_idx[i]] == g->selected_cards[s]) {
                 has_selected_energy = 1;
                 break;
             }
@@ -1083,7 +1079,7 @@ void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect 
     memset(chosen_mask, 0, RB_MAX_ZONE * sizeof(int));
     for(int s=0;s<g->n_selected_cards && nselected<RB_MAX_ZONE;s++)
         for(int i=0;i<nstate;i++)
-            if(P->energy.cards[state_idx[i]] == g->selected_cards[s]) {
+            if(P->energy.v[state_idx[i]] == g->selected_cards[s]) {
                 int seen = 0;
                 for(int j=0;j<nselected;j++) if(selected_state[j] == state_idx[i]) seen = 1;
                 if(!seen) selected_state[nselected++] = state_idx[i];
@@ -1093,7 +1089,7 @@ void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect 
         int idx = nselected > 0 ? (i < nselected ? selected_state[i] : -1) : state_idx[i];
         if(idx < 0 || idx >= total) continue;
         chosen_mask[idx] = 1;
-        chosen[i] = P->energy.cards[idx];
+        chosen[i] = P->energy.v[idx];
         rb_mods_set_orientation(&g->mods, chosen[i], is_active ? "active" : "wait");
     }
     if(eff <= 0) return;
@@ -1104,12 +1100,12 @@ void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect 
     int nrebuilt = 0;
     if(is_active){
         for(int i=0; i<eff; i++) if(chosen[i] >= 0) rebuilt[nrebuilt++] = chosen[i];
-        for(int i=0; i<total; i++) if(!chosen_mask[i]) rebuilt[nrebuilt++] = P->energy.cards[i];
+        for(int i=0; i<total; i++) if(!chosen_mask[i]) rebuilt[nrebuilt++] = P->energy.v[i];
     } else {
-        for(int i=0; i<total; i++) if(!chosen_mask[i]) rebuilt[nrebuilt++] = P->energy.cards[i];
+        for(int i=0; i<total; i++) if(!chosen_mask[i]) rebuilt[nrebuilt++] = P->energy.v[i];
         for(int i=0; i<eff; i++) if(chosen[i] >= 0) rebuilt[nrebuilt++] = chosen[i];
     }
-    for(int i=0; i<nrebuilt; i++) P->energy.cards[i] = rebuilt[i];
+    for(int i=0; i<nrebuilt; i++) P->energy.v[i] = rebuilt[i];
     P->energy_active = is_active ? active + eff : active - eff;
     if(P->energy_active < 0) P->energy_active = 0;
     if(P->energy_active > total) P->energy_active = total;
@@ -1173,14 +1169,14 @@ void rb_effect_set_cost(GameState *g, int actor, AbilityEffect *e, int host_cid)
     int n = 0;
     const char *ct = e->card_type_field;
     if(ct && rb_effect_card_type_is(ct, RB_ECT_LIVE_CARD)){
-        for(int i=0;i<P->live.n;i++) ids[n++] = P->live.cards[i];
+        for(int i=0;i<P->live.n;i++) ids[n++] = P->live.v[i];
     } else if(ct && rb_effect_card_type_is(ct, RB_ECT_MEMBER_CARD)){
         for(int q=0;q<RB_STAGE_SIZE;q++)
             if(P->stage[q] != RB_EMPTY_SLOT) ids[n++] = P->stage[q];
     } else if(ct && rb_effect_card_type_is(ct, RB_ECT_ENERGY_CARD)){
-        for(int i=0;i<P->energy.n;i++) ids[n++] = P->energy.cards[i];
+        for(int i=0;i<P->energy.n;i++) ids[n++] = P->energy.v[i];
     } else {
-        for(int i=0;i<P->hand.n;i++) ids[n++] = P->hand.cards[i];
+        for(int i=0;i<P->hand.n;i++) ids[n++] = P->hand.v[i];
     }
     const char *grp = NULL, *chars = NULL;
     s_has_group(e, &grp); s_has_chars(e, &chars);
@@ -1346,14 +1342,14 @@ void rb_effect_set_heart_copy_from_under(GameState *g, int actor, AbilityEffect 
         RbBag *uc = &P->under_cards[s];
         if(uc->n > 0){
             for(int k=uc->n-1; k>=0; k--){
-                int c = uc->cards[k]; int is_moved = 0;
+                int c = uc->v[k]; int is_moved = 0;
                 int moved[RB_MAX_ZONE];
                 int moved_n = rb_game_moved_batch(g, moved, RB_MAX_ZONE);
                 for(int m=0;m<moved_n;m++)
                     if(moved[m] == c){ is_moved = 1; break; }
                 if(is_moved){ src = c; break; }
             }
-            if(src < 0) src = uc->cards[uc->n-1];
+            if(src < 0) src = uc->v[uc->n-1];
         }
         break;
     }
@@ -1982,11 +1978,11 @@ void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_c
     const char *ct = e->card_type_field;
     /* state.rs:1699-1720 — is_hand_cost is tested FIRST, so a hand-scoped
        modifier wins over card_type ("手札にあるこのカードのコストは…"). */
-    if(is_hand_cost){ for(int i=0;i<P->hand.n;i++) ids[n++] = P->hand.cards[i]; }
-    else if(ct && rb_effect_card_type_is(ct, RB_ECT_LIVE_CARD)){ for(int i=0;i<P->live.n;i++) ids[n++] = P->live.cards[i]; }
+    if(is_hand_cost){ for(int i=0;i<P->hand.n;i++) ids[n++] = P->hand.v[i]; }
+    else if(ct && rb_effect_card_type_is(ct, RB_ECT_LIVE_CARD)){ for(int i=0;i<P->live.n;i++) ids[n++] = P->live.v[i]; }
     else if(ct && rb_effect_card_type_is(ct, RB_ECT_MEMBER_CARD)){ for(int q=0;q<RB_STAGE_SIZE;q++) if(P->stage[q]!=RB_EMPTY_SLOT) ids[n++]=P->stage[q]; }
-    else if(ct && rb_effect_card_type_is(ct, RB_ECT_ENERGY_CARD)){ for(int i=0;i<P->energy.n;i++) ids[n++] = P->energy.cards[i]; }
-    else { for(int i=0;i<P->hand.n;i++) ids[n++] = P->hand.cards[i]; }
+    else if(ct && rb_effect_card_type_is(ct, RB_ECT_ENERGY_CARD)){ for(int i=0;i<P->energy.n;i++) ids[n++] = P->energy.v[i]; }
+    else { for(int i=0;i<P->hand.n;i++) ids[n++] = P->hand.v[i]; }
 
     const char *grp = NULL, *chars = NULL;
     s_has_group(e, &grp); s_has_chars(e, &chars);
@@ -2513,8 +2509,8 @@ static const char *s_player_prefix(GameState *g, int card_id){
         for(int pl=0; pl<2; pl++){
             RbPlayer *P = &g->p[pl];
             for(int q=0;q<RB_STAGE_SIZE;q++) if(P->stage[q]==card_id) return pl==0?"P1":"P2";
-            for(int i=0;i<P->live.n;i++) if(P->live.cards[i]==card_id) return pl==0?"P1":"P2";
-            for(int i=0;i<P->hand.n;i++) if(P->hand.cards[i]==card_id) return pl==0?"P1":"P2";
+            for(int i=0;i<P->live.n;i++) if(P->live.v[i]==card_id) return pl==0?"P1":"P2";
+            for(int i=0;i<P->hand.n;i++) if(P->hand.v[i]==card_id) return pl==0?"P1":"P2";
         }
     }
     return g->active == 0 ? "P1" : "P2";

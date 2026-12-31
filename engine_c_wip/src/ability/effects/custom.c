@@ -27,8 +27,8 @@ static const char *custom_player_prefix(const GameState *g, int card_id) {
         for (int pl = 0; pl < 2; pl++) {
             const RbPlayer *P = &g->p[pl];
             for (int q = 0; q < RB_STAGE_SIZE; q++) if (P->stage[q] == card_id) return pl == 0 ? "P1" : "P2";
-            for (int i = 0; i < P->live.n; i++)      if (P->live.cards[i] == card_id) return pl == 0 ? "P1" : "P2";
-            for (int i = 0; i < P->hand.n; i++)      if (P->hand.cards[i] == card_id) return pl == 0 ? "P1" : "P2";
+            for (int i = 0; i < P->live.n; i++)      if (P->live.v[i] == card_id) return pl == 0 ? "P1" : "P2";
+            for (int i = 0; i < P->hand.n; i++)      if (P->hand.v[i] == card_id) return pl == 0 ? "P1" : "P2";
         }
     }
     return g->active == 0 ? "P1" : "P2";
