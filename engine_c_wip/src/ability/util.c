@@ -116,8 +116,9 @@ typedef struct {
      *      exclude_group_names                 util.rs:1531-1537 (in check_group)
      *      cost_limit_min / cost_limit_max     util.rs:1744-1752
      *      groups[]                            util.rs:1518-1529 (in check_group)
-     *      exclude_cards[]                     util.rs:1489-1496 (check_exclude_cards)
      *      exclude_names[]                     util.rs:1498-1513 (check_exclude_names)
+     * (`exclude_cards[]` was dead fixed-capacity scratch: no producer ever
+     * populated it; exact-id exclusion lives on rb_matching_ids_filtered.)
      *    `has_original_heart_total` is derived from the operator string, not from
      *    a header flag: Rust makes the operator unconditional whenever the total
      *    is present (util.rs:1907 `.or(Some("<="))`), so a producer can never
@@ -134,8 +135,6 @@ typedef struct {
     int   has_cost_limit_min;
     int   cost_limit_max;
     int   has_cost_limit_max;
-    int   exclude_cards[RB_MAX_ZONE];
-    int   n_exclude_cards;
     char  exclude_names[8][RB_CF_STR_M];
     int   n_exclude_names;
     /* R1c typed slices (mirror RbCardFilter): used when n > 0 in place of the
@@ -1152,15 +1151,9 @@ static int local_group_array_any(int card_id, const char (*names)[RB_CF_STR_S], 
 /* Check if card_id matches the LocalCardFilter fields. */
 static int local_filter_matches(const LocalCardFilter *f, int card_id) {
     Card filter_probe;
-    /* util.rs:1711-1713 — check_exclude_self then check_exclude_cards, both
-       before any field probe. `exclude_cards` is an exact-id list. */
+    /* util.rs:1711 — check_exclude_self before any field probe.
+       Exact-id exclude_cards uses rb_matching_ids_filtered's dynamic list. */
     if (f->has_exclude_self && card_id == f->exclude_self_id) return 0;
-    if (f->n_exclude_cards > 0) {
-        int excluded = 0;
-        for (int i = 0; i < f->n_exclude_cards && !excluded; i++)
-            if (f->exclude_cards[i] == card_id) excluded = 1;
-        if (excluded) return 0;
-    }
     /* util.rs:1717 -> :1498-1513 check_exclude_names — equality on the card
        name with `char::is_whitespace` stripped from BOTH sides, which is exactly
        str_eq_ignoring_ws (util.rs:696-706). A card the database cannot decode is
@@ -1521,9 +1514,6 @@ static int local_filter_from_public(const RbCardFilter *rf, LocalCardFilter *out
     out->has_cost_limit_min = rf->has_cost_limit_min;
     out->cost_limit_max = rf->cost_limit_max;
     out->has_cost_limit_max = rf->has_cost_limit_max;
-    for (int i = 0; i < rf->n_exclude_cards && i < RB_MAX_ZONE; i++)
-        out->exclude_cards[i] = rf->exclude_cards[i];
-    out->n_exclude_cards = rf->n_exclude_cards > RB_MAX_ZONE ? RB_MAX_ZONE : rf->n_exclude_cards;
     for (int i = 0; i < rf->n_exclude_names && i < 8; i++)
         strncpy(out->exclude_names[i], rf->exclude_names[i], sizeof out->exclude_names[i] - 1);
     out->n_exclude_names = rf->n_exclude_names > 8 ? 8 : rf->n_exclude_names;

@@ -2436,21 +2436,38 @@ static int s_pass_filter(int cid, const char *grp, const char *chars){
     return 1;
 }
 
-static int s_blade_color_idx(const char *bt){
-    if(!bt) return -1;
-    /* Rust blade.rs:42-52 parses the blade colour into BladeColor; the stored
-       code is the BladeColor ORDINAL (Peach, Red, Yellow, Green, Blue, Purple,
-       All) and rb_blade_color_to_heart maps it to a HeartColor exactly like
-       scoring.rs:99-111. The old table had Blue and Yellow swapped (blue=2,
-       yellow=4), so a blue recolour landed on heart03 and a yellow one on
-       heart05. */
-    if(!strcmp(bt,"peach")||!strcmp(bt,"桃")) return 0;
-    if(!strcmp(bt,"red")||!strcmp(bt,"赤ブレード")) return 1;
-    if(!strcmp(bt,"yellow")||!strcmp(bt,"黄ブレード")) return 2;
-    if(!strcmp(bt,"green")||!strcmp(bt,"緑ブレード")) return 3;
-    if(!strcmp(bt,"blue")||!strcmp(bt,"青ブレード")) return 4;
-    if(!strcmp(bt,"purple")||!strcmp(bt,"紫ブレード")) return 5;
-    if(!strcmp(bt,"all")) return 6;
+/* Sorted typed blade-colour descriptor table (R8): Rust blade.rs:42-52
+   classifies the wire spelling into BladeColor; the stored code is the
+   BladeColor ORDINAL (Peach, Red, Yellow, Green, Blue, Purple, All), mapped
+   to a HeartColor by rb_blade_color_to_heart exactly like scoring.rs:99-111.
+   Binary lookup replaces the 7-arm linear strcmp chain; unknown fails closed
+   at -1. */
+enum { RB_BLADE_PEACH = 0, RB_BLADE_RED, RB_BLADE_YELLOW, RB_BLADE_GREEN,
+       RB_BLADE_BLUE, RB_BLADE_PURPLE, RB_BLADE_ALL };
+static const struct { const char *wire; int8_t code; } s_blade_color_table[] = {
+    { "all",            RB_BLADE_ALL },
+    { "blue",           RB_BLADE_BLUE },
+    { "green",          RB_BLADE_GREEN },
+    { "peach",          RB_BLADE_PEACH },
+    { "purple",         RB_BLADE_PURPLE },
+    { "red",            RB_BLADE_RED },
+    { "yellow",         RB_BLADE_YELLOW },
+    { "\xE6\xA1\x83",   RB_BLADE_PEACH }, /* 桃 */
+    { "\xE7\xB4\xAB\xE3\x83\x96\xE3\x83\xAC\xE3\x83\xBC\xE3\x83\x89", RB_BLADE_PURPLE }, /* 紫 */
+    { "\xE7\xB7\x91\xE3\x83\x96\xE3\x83\xAC\xE3\x83\xBC\xE3\x83\x89", RB_BLADE_GREEN },  /* 緑 */
+    { "\xE8\xB5\xA4\xE3\x83\x96\xE3\x83\xAC\xE3\x83\xBC\xE3\x83\x89", RB_BLADE_RED },    /* 赤 */
+    { "\xE9\x9D\x92\xE3\x83\x96\xE3\x83\xAC\xE3\x83\xBC\xE3\x83\x89", RB_BLADE_BLUE },   /* 青 */
+    { "\xE9\xBB\x84\xE3\x83\x96\xE3\x83\xAC\xE3\x83\xBC\xE3\x83\x89", RB_BLADE_YELLOW }, /* 黄 */
+};
+static int s_blade_color_idx(const char *bt) {
+    if (!bt) return -1;
+    int lo = 0, hi = (int)(sizeof(s_blade_color_table) / sizeof(s_blade_color_table[0])) - 1;
+    while (lo <= hi) {
+        int mid = lo + (hi - lo) / 2;
+        int cmp = strcmp(bt, s_blade_color_table[mid].wire);
+        if (cmp == 0) return s_blade_color_table[mid].code;
+        if (cmp < 0) hi = mid - 1; else lo = mid + 1;
+    }
     return -1;
 }
 

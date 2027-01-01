@@ -56,7 +56,7 @@ SRCS="src/ability/enums.c src/ability/types.c src/ability/vm.c \
  src/core/tracking.c src/core/zones.c \
  src/core/generated/gen_data_cdi.c src/turn/phase.c src/turn/live.c \
  src/turn/triggers.c src/engine.c \
- platforms/cdi/cdi_app_main.c src/turn/live_success.c  src/core/game_state_queries.c  src/ability/effects/move_sources.c  src/ability/condition/field_lookup.c  src/ability/effects/misc_both.c  src/ability/effects/move_execute.c  src/ability/cost_reduction.c  src/ability/vm_condition_decode.c  src/ability/effects/move_prompt.c "
+ platforms/cdi/cdi_app_main.c src/turn/live_success.c  src/core/game_state_queries.c  src/ability/effects/move_sources.c  src/ability/condition/field_lookup.c  src/ability/effects/misc_both.c  src/ability/effects/move_execute.c  src/ability/cost_reduction.c  src/ability/vm_condition_decode.c  src/ability/effects/move_prompt.c  src/ability/condition/routes.c "
 
 OBJS=""
 cd "$W"

@@ -9,7 +9,7 @@
 const CondValue *find_val(const Condition *c, const char *key);
 static int eval_card_blade(const RbCondCtx *ctx, const Condition *c);
 static int count_surplus_heart(const RbCondCtx *ctx, const Condition *c, const char *target);
-static int eval_resource_count(const RbCondCtx *ctx, const Condition *c);
+int eval_resource_count(const RbCondCtx *ctx, const Condition *c);
 int get_count_for_condition(const RbCondCtx *ctx, const Condition *c);
 int card_excluded_by_character(const Card *cc, const char *name);
 static int eval_ability_filter_with_card_check(const RbCondCtx *ctx,
@@ -686,12 +686,7 @@ int eval_condition_inner_host(const RbCondCtx *ctx, const Condition *c) {
             int changed = (int)g->mods.last_recolour_changed_count;
             int need = 1; rb_cond_int(c, RB_CF_COUNT, &need);
             const char *op = rb_cond_str(c, RB_CF_OPERATOR);
-            int verdict;
-            if (op && !strcmp(op, ">"))       verdict = changed > need;
-            else if (op && !strcmp(op, "="))  verdict = changed == need;
-            else if (op && !strcmp(op, "<"))  verdict = changed < need;
-            else if (op && !strcmp(op, "<=")) verdict = changed <= need;
-            else                             verdict = changed >= need;
+            int verdict = cond_ref_compare(changed, op, need);
             if (negation) verdict = !verdict;
             return verdict;
         }
@@ -734,14 +729,14 @@ int eval_condition_inner_host(const RbCondCtx *ctx, const Condition *c) {
     }
     switch ((RbConditionVariant)c->variant) {
         case RB_COND_COMPOUND:            r = eval_compound(ctx, c); break;
-        case RB_COND_LOCATION:            r = eval_location(ctx, c); break;
-        case RB_COND_COMPARISON:          r = eval_comparison_inner(ctx, c); break;
+        case RB_COND_LOCATION:            r = rb_cond_route_location(ctx, c); break;
+        case RB_COND_COMPARISON:          r = rb_cond_route_comparison(ctx, c); break;
         case RB_COND_MOVEMENT:            r = eval_movement(ctx, c); break;
         case RB_COND_GROUP:               r = eval_group(ctx, c); break;
         case RB_COND_APPEARANCE:          r = eval_appearance(ctx, c); break;
         case RB_COND_TEMPORAL:            r = eval_temporal(ctx, c); break;
-        case RB_COND_STATE:               r = eval_state(ctx, c); break;
-        case RB_COND_RESOURCE:            r = eval_resource_count(ctx, c); break;
+        case RB_COND_STATE:               r = rb_cond_route_state(ctx, c); break;
+        case RB_COND_RESOURCE:            r = rb_cond_route_resource(ctx, c); break;
         case RB_COND_ABILITY_FILTER:      r = eval_ability_filter(ctx, c); break;
         case RB_COND_SCORE_THRESHOLD:     r = eval_score(ctx, c); break;
         case RB_COND_CHOICE:              r = eval_choice(ctx, c); break;
@@ -2785,7 +2780,7 @@ static int count_surplus_heart(const RbCondCtx *ctx, const Condition *c, const c
    threshold. `compare_counts` is util.rs:2210, so an operator Rust does not
    know resolves to MET; the old body defaulted an absent operator to ">=" and
    then hand-rolled the five comparisons with `>=` as the terminal default. */
-static int eval_resource_count(const RbCondCtx *ctx, const Condition *c) {
+int eval_resource_count(const RbCondCtx *ctx, const Condition *c) {
     const GameState *g = ctx->g;
     int actor = ctx->actor;
     const char *rt = rb_cond_str(c, RB_CF_RESOURCE_TYPE);

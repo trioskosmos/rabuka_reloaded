@@ -1,6 +1,6 @@
 # Failing ability sheet — every DIVERGED trace
 
-Generated from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_r9a`: 74 traces. Each entry is self-contained: failing op, attributed ability + printed text, the full first diff block, and C handler hints. Verify a fix with the family trace list (`run_rust_trace_parity.py --trace-list ...`, seconds) before the full 5,748 replay.
+Generated from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_r9f`: 74 traces. Each entry is self-contained: failing op, attributed ability + printed text, the full first diff block, and C handler hints. Verify a fix with the family trace list (`run_rust_trace_parity.py --trace-list ...`, seconds) before the full 5,748 replay.
 
 ## 1. `test_each_time_drains_between_live_starts_no_mix`
 

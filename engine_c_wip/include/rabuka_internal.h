@@ -28,6 +28,57 @@ typedef enum {
 int rb_cond_cmp_type(const char *s);
 int rb_comparison_type_from_str(const char *s); /* generated in rb_wire_schema_gen.h */
 
+/* Parser-stamped evaluator route for the four shape-routed condition families
+   (core/card/condition.rs::ConditionRoute). The parser classifies every
+   Location/Comparison/Resource/State condition once at extraction time
+   (cards/ability_extraction/parser_routes.py) and stamps `condition_route` on
+   the wire; the C dispatches on this typed discriminant instead of re-deriving
+   the evaluator from sibling-field presence, and fails closed on a missing or
+   foreign-family route exactly like Rust's ability/condition/routes.rs. */
+typedef enum {
+    RB_COND_ROUTE_NONE = 0,     /* absent / unknown wire spelling */
+    RB_COND_ROUTE_COMPARISON_SELECTED_STAT_SUPERLATIVE,
+    RB_COND_ROUTE_COMPARISON_BLADE_SUPERLATIVE,
+    RB_COND_ROUTE_COMPARISON_BOTH,
+    RB_COND_ROUTE_COMPARISON_HIGHEST_COST_ON_STAGE,
+    RB_COND_ROUTE_COMPARISON_ALL_COST,
+    RB_COND_ROUTE_COMPARISON_GENERIC,
+    RB_COND_ROUTE_LOCATION_PLAIN,
+    RB_COND_ROUTE_LOCATION_CARD_COUNT,
+    RB_COND_ROUTE_LOCATION_MULTI_LOCATION,
+    RB_COND_ROUTE_RESOURCE_RESOURCE,
+    RB_COND_ROUTE_RESOURCE_CARD_BLADE,
+    RB_COND_ROUTE_STATE_STATE_CHANGE,
+    RB_COND_ROUTE_STATE_ENERGY_STATE,
+    RB_COND_ROUTE_STATE_STAGE_STATE,
+} RbCondRoute;
+int rb_condition_route_from_str(const char *s); /* generated in rb_wire_schema_gen.h */
+
+/* Parser-stamped per-unit branch mode (core/card/effect.rs::PerUnitMode).
+   Stamped at extraction by cards/ability_extraction/parser_per_unit.py; the
+   gain / constant / draw per-unit chains dispatch on this typed mode and fall
+   back to the tally policy (with an error log) on a missing or unexpected
+   mode, exactly like Rust's ability/util/per_unit.rs resolvers. */
+typedef enum {
+    RB_PUM_NONE = 0,            /* absent / unknown wire spelling */
+    RB_PUM_TALLY,
+    RB_PUM_SCORE_SUM,
+    RB_PUM_DISTINCT_COST,
+    RB_PUM_HOST_COST,
+    RB_PUM_MEMBER_WITH_ENERGY_UNDER,
+    RB_PUM_ACTIVATED_THIS_TURN,
+    RB_PUM_REVEALED_FILTERED,
+    RB_PUM_PAID_ENERGY,
+    RB_PUM_DISCARD_BATCH_THIS,
+    RB_PUM_DISCARD_BATCH_TRACKED,
+    RB_PUM_WAITROOM_DISCARD_BATCH,
+    RB_PUM_ENERGY_DECK_MOVED,
+    RB_PUM_THIS_COST_WAITED,
+    RB_PUM_DRAW_MEMBER,
+    RB_PUM_RAW_MULTIPLIER,
+} RbPerUnitMode;
+int rb_per_unit_mode_from_str(const char *s); /* generated in rb_wire_schema_gen.h */
+
 /* Typed effect-extra setter by generated field id (no key lookup). */
 int  rb_effect_set_extra_id(AbilityEffect *e, int id, const char *val);
 

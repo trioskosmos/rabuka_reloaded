@@ -876,19 +876,30 @@ void rb_gsc_record_ability_application(GameState *g, int source_card_id,
                                        int target_card_id, int heart_color, int amount) {
     if (!g) return;
     int t = RB_EFFECT_HEART_BONUS;   /* Rust's `_ =>` fallback arm */
+    /* Sorted typed effect-type descriptor table (R8): one binary lookup for
+       the closed trace effect vocabulary, replacing the linear strcmp chain. */
+    static const struct { const char *wire; int code; } s_effect_type_pairs[] = {
+        { "blade_bonus",     RB_EFFECT_BLADE_BONUS },
+        { "blade_set",       RB_EFFECT_BLADE_SET },
+        { "blade_type_set",  RB_EFFECT_BLADE_TYPE_SET },
+        { "cost_bonus",      RB_EFFECT_COST_BONUS },
+        { "cost_set",        RB_EFFECT_COST_SET },
+        { "heart_bonus",     RB_EFFECT_HEART_BONUS },
+        { "heart_override",  RB_EFFECT_HEART_OVERRIDE },
+        { "need_heart_mod",  RB_EFFECT_NEED_HEART_MOD },
+        { "need_heart_set",  RB_EFFECT_NEED_HEART_MOD },
+        { "score_bonus",     RB_EFFECT_SCORE_BONUS },
+        { "score_set",       RB_EFFECT_SCORE_SET },
+        { "transform",       RB_EFFECT_TRANSFORM },
+    };
     if (effect_type) {
-        if      (!strcmp(effect_type, "heart_bonus"))    t = RB_EFFECT_HEART_BONUS;
-        else if (!strcmp(effect_type, "blade_bonus"))    t = RB_EFFECT_BLADE_BONUS;
-        else if (!strcmp(effect_type, "score_bonus"))    t = RB_EFFECT_SCORE_BONUS;
-        else if (!strcmp(effect_type, "score_set"))      t = RB_EFFECT_SCORE_SET;
-        else if (!strcmp(effect_type, "transform"))      t = RB_EFFECT_TRANSFORM;
-        else if (!strcmp(effect_type, "need_heart_mod") ||
-                 !strcmp(effect_type, "need_heart_set")) t = RB_EFFECT_NEED_HEART_MOD;
-        else if (!strcmp(effect_type, "heart_override")) t = RB_EFFECT_HEART_OVERRIDE;
-        else if (!strcmp(effect_type, "cost_bonus"))     t = RB_EFFECT_COST_BONUS;
-        else if (!strcmp(effect_type, "cost_set"))       t = RB_EFFECT_COST_SET;
-        else if (!strcmp(effect_type, "blade_set"))      t = RB_EFFECT_BLADE_SET;
-        else if (!strcmp(effect_type, "blade_type_set")) t = RB_EFFECT_BLADE_TYPE_SET;
+        int lo = 0, hi = (int)(sizeof(s_effect_type_pairs) / sizeof(s_effect_type_pairs[0])) - 1;
+        while (lo <= hi) {
+            int mid = lo + (hi - lo) / 2;
+            int cmp = strcmp(effect_type, s_effect_type_pairs[mid].wire);
+            if (cmp == 0) { t = s_effect_type_pairs[mid].code; break; }
+            if (cmp < 0) hi = mid - 1; else lo = mid + 1;
+        }
     }
     rb_mods_trace_push(&g->mods, source_card_id,
                        ability_text ? ability_text : "", t,

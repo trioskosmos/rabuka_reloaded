@@ -218,6 +218,29 @@ int choice_pending_seat(const GameState *g, int fallback) {
     return fallback;
 }
 
+/* Sorted typed choice-target descriptor table (R8): the four seat spellings
+   are resolved by the generated RbTargetPlayer vocabulary above; every other
+   closed-set wire spelling is one binary lookup instead of a linear strcmp
+   chain. Unknown fails closed at RB_CTK_OTHER. */
+static const struct { const char *wire; RbChoiceTargetKind kind; } s_choice_target_pairs[] = {
+    { "change_state",             RB_CTK_CHANGE_STATE },
+    { "change_state_optional",    RB_CTK_CHANGE_STATE_OPTIONAL },
+    { "choice",                   RB_CTK_CHOICE },
+    { "choice_string",            RB_CTK_CHOICE_STRING },
+    { "conditional_optional",     RB_CTK_CONDITIONAL_OPTIONAL },
+    { "energy_state_change",      RB_CTK_ENERGY_STATE_CHANGE },
+    { "or_card_types",            RB_CTK_OR_CARD_TYPES },
+    { "order",                    RB_CTK_ORDER },
+    { "play_time_cost_reduction", RB_CTK_PLAY_TIME_COST_REDUCTION },
+    { "position",                 RB_CTK_POSITION },
+    { "position_destination",     RB_CTK_POSITION_DESTINATION_ALIAS },
+    { "position|destination",     RB_CTK_POSITION_DESTINATION },
+    { "select_live_success",      RB_CTK_SELECT_LIVE_SUCCESS },
+    { "selfOrOpponent",           RB_CTK_SELF_OR_OPPONENT_CAMEL },
+    { "self_or_opponent",         RB_CTK_SELF_OR_OPPONENT },
+    { "success_replacement",      RB_CTK_SUCCESS_REPLACEMENT },
+    { "under_member",             RB_CTK_UNDER_MEMBER },
+};
 RbChoiceTargetKind choice_target_kind(const char *t)
 {
     if (!t || !*t) return RB_CTK_NONE;
@@ -225,23 +248,13 @@ RbChoiceTargetKind choice_target_kind(const char *t)
     if (rb_target_player_is(t, RB_TARGET_OPPONENT)) return RB_CTK_OPPONENT;
     if (rb_target_player_is(t, RB_TARGET_BOTH)) return RB_CTK_BOTH;
     if (rb_target_player_is(t, RB_TARGET_EITHER)) return RB_CTK_EITHER;
-    if (!strcmp(t, "choice")) return RB_CTK_CHOICE;
-    if (!strcmp(t, "choice_string")) return RB_CTK_CHOICE_STRING;
-    if (!strcmp(t, "position|destination")) return RB_CTK_POSITION_DESTINATION;
-    if (!strcmp(t, "position_destination")) return RB_CTK_POSITION_DESTINATION_ALIAS;
-    if (!strcmp(t, "position")) return RB_CTK_POSITION;
-    if (!strcmp(t, "conditional_optional")) return RB_CTK_CONDITIONAL_OPTIONAL;
-    if (!strcmp(t, "order")) return RB_CTK_ORDER;
-    if (!strcmp(t, "self_or_opponent")) return RB_CTK_SELF_OR_OPPONENT;
-    if (!strcmp(t, "selfOrOpponent")) return RB_CTK_SELF_OR_OPPONENT_CAMEL;
-    if (!strcmp(t, "change_state")) return RB_CTK_CHANGE_STATE;
-    if (!strcmp(t, "change_state_optional")) return RB_CTK_CHANGE_STATE_OPTIONAL;
-    if (!strcmp(t, "energy_state_change")) return RB_CTK_ENERGY_STATE_CHANGE;
-    if (!strcmp(t, "under_member")) return RB_CTK_UNDER_MEMBER;
-    if (!strcmp(t, "select_live_success")) return RB_CTK_SELECT_LIVE_SUCCESS;
-    if (!strcmp(t, "or_card_types")) return RB_CTK_OR_CARD_TYPES;
-    if (!strcmp(t, "play_time_cost_reduction")) return RB_CTK_PLAY_TIME_COST_REDUCTION;
-    if (!strcmp(t, "success_replacement")) return RB_CTK_SUCCESS_REPLACEMENT;
+    int lo = 0, hi = (int)(sizeof(s_choice_target_pairs) / sizeof(s_choice_target_pairs[0])) - 1;
+    while (lo <= hi) {
+        int mid = lo + (hi - lo) / 2;
+        int cmp = strcmp(t, s_choice_target_pairs[mid].wire);
+        if (cmp == 0) return s_choice_target_pairs[mid].kind;
+        if (cmp < 0) hi = mid - 1; else lo = mid + 1;
+    }
     return RB_CTK_OTHER;
 }
 

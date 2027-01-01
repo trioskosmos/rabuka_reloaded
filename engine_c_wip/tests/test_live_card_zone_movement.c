@@ -127,6 +127,12 @@ static Condition source_dest_condition_with_count(const char *source, const char
     condition.fields[condition.n_fields].v.tag = RB_TAG_STR;
     condition.fields[condition.n_fields].v.s = destination;
     condition.n_fields++;
+    /* Parser-stamped route for this hand-built card_count_condition
+       (cards/ability_extraction/parser_routes.py). */
+    condition.fields[condition.n_fields].key = "condition_route";
+    condition.fields[condition.n_fields].v.tag = RB_TAG_STR;
+    condition.fields[condition.n_fields].v.s = "card_count";
+    condition.n_fields++;
     return condition;
 }
 

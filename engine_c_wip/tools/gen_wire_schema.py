@@ -26,6 +26,7 @@ REPO = EC.parent
 RUST_ABILITY = REPO / "engine/src/ability/enums.rs"
 RUST_TYPES = REPO / "engine/src/core/types.rs"
 RUST_COND = REPO / "engine/src/core/card/condition.rs"
+RUST_EFFECT = REPO / "engine/src/core/card/effect.rs"
 RUST_UTIL = REPO / "engine/src/ability/util/utility.rs"
 RUST_PER_UNIT = REPO / "engine/src/ability/util/per_unit.rs"
 RUST_PLAYER = REPO / "engine/src/core/player.rs"
@@ -334,6 +335,7 @@ def build_families():
     ability = RUST_ABILITY.read_text(encoding="utf-8")
     types = RUST_TYPES.read_text(encoding="utf-8")
     cond = RUST_COND.read_text(encoding="utf-8")
+    effect = RUST_EFFECT.read_text(encoding="utf-8")
     util = RUST_UTIL.read_text(encoding="utf-8")
     per_unit = RUST_PER_UNIT.read_text(encoding="utf-8")
     player = RUST_PLAYER.read_text(encoding="utf-8")
@@ -514,6 +516,28 @@ def build_families():
     add("rb_select_target_kind_from_str", "SelectTargetKind", "RB_STK_",
         parse_from_str_arms(extract_block(ability, r"pub enum SelectTargetKind \{.*?\n\}\s*\nimpl SelectTargetKind \{.*?\n    \}")),
         "-1")
+
+    # ConditionRoute (core/card/condition.rs::from_wire): the parser-stamped
+    # evaluator discriminant for the four shape-routed condition families
+    # (Location/Comparison/Resource/State). Fail closed (-1) on a missing or
+    # foreign-family route, exactly like Rust's ability/condition/routes.rs.
+    add("rb_condition_route_from_str", "ConditionRoute", "RB_COND_ROUTE_",
+        parse_from_str_arms(extract_block(cond, r"pub fn from_wire\(s: &str\).*?\n    \}")),
+        "-1")
+    if families[-1][3]:
+        raise SystemExit("wire schema: Rust ConditionRoute missing in C: %s"
+                         % families[-1][3])
+
+    # PerUnitMode (core/card/effect.rs::from_wire): the parser-stamped
+    # per-unit branch mode. Fail closed (-1); the gain/constant/draw chains
+    # log and fall back to the tally policy on a missing/unexpected mode like
+    # Rust's ability/util/per_unit.rs resolvers.
+    add("rb_per_unit_mode_from_str", "PerUnitMode", "RB_PUM_",
+        parse_from_str_arms(extract_block(effect, r"pub fn from_wire\(s: &str\).*?\n    \}")),
+        "-1")
+    if families[-1][3]:
+        raise SystemExit("wire schema: Rust PerUnitMode missing in C: %s"
+                         % families[-1][3])
     # CARD_TYPE_WIRE (core/card/data.rs) is the ONE card-type spelling table for
     # both CardType and EffectCardType in Rust; C's from_str and to_str derive
     # from it too.

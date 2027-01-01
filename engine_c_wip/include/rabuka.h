@@ -3885,8 +3885,10 @@ typedef struct {
      *   cost_limit_min / cost_limit_max    util.rs:1462-1463, :1744/:1749
      *   groups (the WHOLE list, vs `group` which is only .first())
      *                                      util.rs:1459, :1518-1529
-     *   exclude_cards                       util.rs:1489, :1714
      *   exclude_names                       util.rs:1498, :1717
+     * (R7: the dead fixed-capacity `exclude_cards[RB_MAX_ZONE]` scratch was
+     * deleted — no producer ever populated it; exact-id exclusion goes through
+     * rb_matching_ids_filtered's dynamic exclude_ids parameter.)
      */
     int   original_heart_total;
     char  original_heart_operator[8];
@@ -3897,8 +3899,6 @@ typedef struct {
     int   has_cost_limit_max;
     char  groups[8][RB_CF_STR_S];
     int   n_groups;
-    int   exclude_cards[RB_MAX_ZONE];
-    int   n_exclude_cards;
     char  exclude_names[8][RB_CF_STR_M];
     int   n_exclude_names;
     /* R1c typed slices populated from AbilityEffect typed lists (card.c);

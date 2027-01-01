@@ -781,6 +781,12 @@ void rb_cond_project_typed(Condition *c) {
         default: break;
         }
     }
+    /* Parser-stamped evaluator route (core/card/condition.rs::ConditionRoute):
+       derive the typed discriminant once per projection so the four
+       shape-routed families dispatch O(1) on it instead of re-deriving the
+       evaluator from sibling-field presence (routes.rs mirror). */
+    c->typed.f_cond_route =
+        (int8_t)rb_condition_route_from_str(c->typed.f_condition_route);
     c->typed_valid = 1;
 }
 

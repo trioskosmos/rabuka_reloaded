@@ -33,16 +33,16 @@
   piecemeal Flat ISA lowering, restoring deleted code.
 
 <!-- AUTO-GENERATED BEGIN: master-baseline -->
-## 2. Current measured state (report_r9a, `traces_p0_watch`)
+## 2. Current measured state (report_r9f, `traces_p0_watch`)
 
-Measured from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_r9a` (5,748 traces replayed).
+Measured from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_r9f` (5,748 traces replayed).
 
 | Gate | Result |
 |---|---|
 | Full trace parity | **5,674 PASS / 74 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes |
 | C host gate (`bash tools/run_all_parallel.sh 4`) | **60 PASSED / 0 RED** |
 | `make regen-check` | **PASSED**, `sizeof(GameState) = 19,320 B` (pinned ceiling 2,097,152) |
-| Soak | `match_soak` **PASS**, `multi_match_soak` **PASS**, 0 crashes |
+| Soak | `match_soak` **32/32 PASS**, `multi_match_soak` **20/20 PASS**, 0 crashes |
 | Rust oracle gate | 6,549 passed / 0 failed |
 
 Trace buckets:
@@ -104,9 +104,9 @@ under each P-section below):
 | R4 | Eliminate remaining `effect_arena` deep clones at mutating sites (compound step copies, custom routed effects, look/move card-type overrides, repeat actions) | P1 | **Done**: look/move/state/compound/custom sites already arena-owned or borrowed; deleted the last redundant deep clones (both `for_self`/`for_opponent` arms in `misc.c` now hand the stack-built arm straight to `store_pending_actions`, which deep-clones once). Remaining `rb_effect_deep_clone` calls are independently-owned values (gained abilities, replacement bodies, parked costs, delayed effects, choice options) |
 | R5 | Consolidate ungated `fprintf(stderr, ...)` behind the cached debug facility (keep fatal/startup prints) | P1 | **Done** (audit only): all 333 `fprintf(stderr, ...)` sites are either gated (`rb_debug_enabled` / `rb_ability_debug_enabled` / `rb_trace_card_id` / `RB_DEBUG_LOG`) or fatal/startup/overflow/ALLOC_FAIL/test-harness diagnostics that the scope explicitly keeps; no ungated tracing prints remain |
 | R6 | Kill remaining answer string round-trips / route flags where a typed `ChoiceResult` payload replaces `strcmp` dispatch; delete duplicate prompt accessors/stale comments | P0 | **Done**: replaced `RbQueueEntry.choice_route_raw[64]` + `strncmp("position_change:opponent:")` with typed `RbRawChoiceRoute`; deleted dead `RbChoiceResult.target/position/heart_colors/heart_types` string fields and their unreachable `atoi`/`rb_stage_area_from_str` fallback arms in `choice_emit.c`; updated stale route comments. Verified on `report_r6b` (5,674/74, C gate 60/0, regen-check, both soaks) |
-| R7 | Migrate remaining typed `EffectFilter` payloads + emit a typed per-unit descriptor so C stops re-deriving `per_unit_type`/`location`/`per_unit_heart_colors` strings | P4 | **In progress**: unified the duplicated stringly `per_unit_type` dispatch and reduction arithmetic of the inline activation and processed-entry cost paths into one typed `RbPuCostPlan` (`rb_pu_cost_plan` in `cost_reduction.c`, `strcmp` 1,183→1,178); remaining `EffectFilter`/per-unit descriptor migration open |
-| R8 | Migrate C zones/actions/conditions/choices to typed enums where `strcmp` dispatch remains; strings at presentation boundaries only | P4 | **In progress**: R8a replaced the 90-arm linear `strcmp(key, ...)` chain in `vm_condition_decode.c` with a sorted typed field-descriptor table (`RbCondWireShape` + `offsetof(ConditionLocals)` slots) and six shared wire-shape readers (80 regular fields via one typed dispatch, 10 exceptional shapes bespoke; `strcmp` 93→4, 1,468→1,066 lines). R8b did the same for `vm.c`'s effect-body decoder: sorted 58-key `RbEffectField` table + binary lookup driving both the filter pre-pass and one typed switch with `offsetof` compound sub-effect slots (`strcmp` 94→27, 1,821→1,764 lines). R8c collapsed `per_unit.c`'s 31 hand-transcribed clause spellings into one sorted `RbPuClause` table + `pu_clause_from_str` (plus a typed `DistinctType` decoder); every tally/score/draw/gain/cost profile now switches on typed clause codes (`strcmp` 52→6). Verified on `report_r8a`/`report_r8b`/`report_r8c` (5,674/74, C gate 60/0, regen-check, both soaks) |
-| R9 | Move `energy.rs` under-member→energy / `empty_area` special-case shapes to canonical parser output; decide the legacy trigger position scan | P4 | **Open** |
+| R7 | Migrate remaining typed `EffectFilter` payloads + emit a typed per-unit descriptor so C stops re-deriving `per_unit_type`/`location`/`per_unit_heart_colors` strings | P4 | **Done**: unified the duplicated stringly `per_unit_type` dispatch and reduction arithmetic of the inline activation and processed-entry cost paths into one typed `RbPuCostPlan` (`rb_pu_cost_plan` in `cost_reduction.c`, `strcmp` 1,183→1,178); added `RbPerUnitDesc` / `rb_effect_pu_desc` (one typed projection of `per_unit_type`, `location`, `per_unit_source`, `per_unit_mode`, `per_unit_heart_colors`) and migrated score/constant/dynamic/draw/gain chains to it; deleted the dead fixed-capacity `exclude_cards[RB_MAX_ZONE]` scratch from `RbCardFilter` and `LocalCardFilter` (-512 B each). Verified on `report_r9d` (5,674/74, C gate 60/0, regen-check, both soaks) |
+| R8 | Migrate C zones/actions/conditions/choices to typed enums where `strcmp` dispatch remains; strings at presentation boundaries only | P4 | **In progress**: R8a replaced the 90-arm linear `strcmp(key, ...)` chain in `vm_condition_decode.c` with a sorted typed field-descriptor table (`RbCondWireShape` + `offsetof(ConditionLocals)` slots) and six shared wire-shape readers (80 regular fields via one typed dispatch, 10 exceptional shapes bespoke; `strcmp` 93→4, 1,468→1,066 lines). R8b did the same for `vm.c`'s effect-body decoder: sorted 58-key `RbEffectField` table + binary lookup driving both the filter pre-pass and one typed switch with `offsetof` compound sub-effect slots (`strcmp` 94→27, 1,821→1,764 lines). R8c collapsed `per_unit.c`'s 31 hand-transcribed clause spellings into one sorted `RbPuClause` table + `pu_clause_from_str` (plus a typed `DistinctType` decoder); every tally/score/draw/gain/cost profile now switches on typed clause codes (`strcmp` 52→6). Verified on `report_r8a`/`report_r8b`/`report_r8c` (5,674/74, C gate 60/0, regen-check, both soaks). R8d added typed `rb_condition_route_*` dispatch (`condition/routes.c`, fail-closed on missing/foreign routes) and typed `per_unit_mode` dispatch in `rb_constant_per_unit_units` (`report_r9c`). R8e retired the legacy `strstr(ability->triggers)` keyword gates in favour of typed `Ability.keywords` (`RbKeyword`), replaced the blade-colour, choice-target and trace-effect-type linear `strcmp` chains with sorted binary-lookup descriptor tables, and routed recolour / wait-to-active comparisons through `rb_compare_op` / `cond_ref_compare`; `strcmp` 925→879 (refresh_docs metric). Verified on `report_r9e`/`report_r9f` (5,674/74, C gate 60/0, regen-check, both soaks, tight-profile compile of all changed TUs) |
+| R9 | Move `energy.rs` under-member→energy / `empty_area` special-case shapes to canonical parser output; decide the legacy trigger position scan | P4 | **C side done; parser lane open**: decided the legacy trigger position scan — Rust gates on parser-stamped `Ability.keywords` (`gates.rs`), and `"keywords"` is absent from the ability string table, so C now iterates typed `RbKeyword` in `resolver.c` instead of scanning `ability->triggers` text; both gates are no-ops on the corpus exactly like Rust (`report_r9e`). The `energy.rs` under-member→energy / `empty_area` canonical-shape half is Rust/parser-owned and awaits the separate parser lane; C consumes the canonical bytecode shapes through `rb_core_zone_from_str` / `rb_action_type_from_str` with no separate C special case |
 | R10 | Retire the corpus-measured fixed-capacity history arrays (`RB_MAX_ZONE 128`, `RB_MAX_RECENTLY_MOVED 64`) for owned growable vectors | P4 | **Done**: retired every fixed-capacity history/zone array embedded on
 `GameState` — `RbBag` owns growable `v/n/cap`, and the four `RB_MAX_ZONE`
 ledgers plus the `RB_MAX_REVEALED_CARDS` reveal/provenance parallel arrays
@@ -114,7 +114,8 @@ collapsed into owned `RbI16Vec` and `RbRevealVec` (`RbRevealSnapVec` for
 yell snapshots). `sizeof(GameState)` 33,280→28,944→23,112→21,496→20,240→19,320 B;
 verified on `report_r10d`/`report_r10g`/`report_r10b`/`report_r10c`/
 `report_r10d2` (5,674/74, C gate 60/0, regen-check, both soaks). Filter
-scratch `exclude_cards[RB_MAX_ZONE]` and legacy `RbFullChoice` remain for R7/P4 |
+scratch `exclude_cards[RB_MAX_ZONE]` was deleted in R7; legacy `RbFullChoice`
+remains for P4 |
 | R11 | P0 hygiene ratchet: no zero-caller helpers, no stale deleted-file references, no tombstone essays | P0 | **Done**: deleted 15 zero-caller helpers plus dead setup/live/describe clusters (-1,582 lines; `strcmp` 1,194→1,183); stale comments referencing deleted helpers rewritten. Verified on `report_r11a` (5,674/74, C gate 60/0, regen-check + both soaks) |
 
 P2's full paused-state serializer (optional hardening) is not in the queue —
@@ -173,7 +174,7 @@ or card level; triage all traces at once and fan out by handler lane with
 `--trace-list` subset replay.
 
 <!-- AUTO-GENERATED BEGIN: master-p3 -->
-Measured on `report_r9a` on corpus `traces_p0_watch`: **74 DIVERGED**, 67 AST-shape blocks, 7 mechanism families.
+Measured on `report_r9f` on corpus `traces_p0_watch`: **74 DIVERGED**, 67 AST-shape blocks, 7 mechanism families.
 
 | Family | Traces | Share | Top classes |
 |---|---:|---:|---|

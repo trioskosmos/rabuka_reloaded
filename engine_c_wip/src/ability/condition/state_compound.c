@@ -270,9 +270,11 @@ int eval_state_change(const RbCondCtx *ctx, const Condition *c, const char *from
     if (fi==1 && ti==0) {
         int cnt=1; rb_cond_int(c, RB_CF_COUNT, &cnt);
         const char *op=rb_cond_str(c, RB_CF_OPERATOR);
-        if(op && !strcmp(op,">=")) return g->last_wait_to_active_count >= cnt;
-        if(op && !strcmp(op,">"))  return g->last_wait_to_active_count >  cnt;
-        if(op && !strcmp(op,"=") ) return g->last_wait_to_active_count == cnt;
+        int cmp = rb_compare_op_from_str(op);
+        if (cmp >= 0) {
+            int r = rb_compare_op(cmp, g->last_wait_to_active_count, cnt);
+            if (r >= 0) return r;
+        }
     }
     /* state.rs:718-772 -- the cause filters apply to the PRIMARY window scan,
        not only to the turn-scoped fallback: `self_effect_only` rejects a

@@ -11,18 +11,18 @@ remaining divergence burndown (P3).** Divergence work resumes once that queue
 is empty, or to fix a regression a refactor introduced.
 
 <!-- AUTO-GENERATED BEGIN: complexity-baseline -->
-Current measured baseline (`report_r9a` on corpus `traces_p0_watch`): full trace parity **5,674 PASS / 74 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes; C host gate **60/0**; `make regen-check` PASSED (`sizeof(GameState) = 19,320 B`, ceiling 2,097,152); `match_soak` PASS and `multi_match_soak` PASS; Rust oracle gate **6,549/0**.
+Current measured baseline (`report_r9f` on corpus `traces_p0_watch`): full trace parity **5,674 PASS / 74 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes; C host gate **60/0**; `make regen-check` PASSED (`sizeof(GameState) = 19,320 B`, ceiling 2,097,152); `match_soak` 32/32 PASS and `multi_match_soak` 20/20 PASS; Rust oracle gate **6,549/0**.
 <!-- AUTO-GENERATED END: complexity-baseline -->
 
 | Priority | Area | Status |
 |---|---|---|
-| P0 | Prompt/resolver structural cleanup | Struct retired to per-call scratch; hygiene ratchet remains |
-| P1 | Immutable effect-tree arena | Partly landed |
+| P0 | Prompt/resolver structural cleanup | Done (per-call scratch + hygiene ratchet) |
+| P1 | Immutable effect-tree arena | Done (R3 mega-file splits, R4 clone audit, R5 stderr census) |
 | P2 | Trace v3-B paused-state export/import | Delta `SYNC` + direct hooks landed; PARTIAL/SETUP_ONLY 0 |
 <!-- AUTO-GENERATED BEGIN: complexity-p3 -->
 | P3 | Shared-mechanism divergence burndown | Ongoing (74 DIVERGED) |
 <!-- AUTO-GENERATED END: complexity-p3 -->
-| P4 | Parser-owned typed schema + stringly dispatch | Mostly landed; remaining typed payloads |
+| P4 | Parser-owned typed schema + stringly dispatch | C refactors done (R7/R8/R9 typed descriptors, route dispatch, keyword gates); R9 parser lane open |
 | P5 | Completion gates | Outstanding |
 
 ## P0 — Prompt / resolver structural cleanup
@@ -72,9 +72,13 @@ roots for the inline activation wrapper, adjusted-cost node, read-only
 continuations and `or_card_types` overrides; `rb_effect_arena_free` never touches
 borrowed children/strings. `vm.c` TEMPORARY PROBE instrumentation is removed.
 
-**Remaining scope:** `effect_arena` still deep-clones at genuinely mutating sites;
-split mega-files; consolidate ungated stderr prints behind the cached debug
-facility (keep fatal/startup prints unconditional).
+**Done (R3–R5):** all eight mega-files split (16 TUs + 4 internal headers,
+build-list sync ratchet in `make regen-check`); the remaining redundant deep
+clones at mutating sites deleted (independent owned values keep their clones);
+all 333 `fprintf(stderr, ...)` sites audited — gated or fatal/startup/overflow
+diagnostics only. Remaining `rb_effect_deep_clone` calls are independently-owned
+values (gained abilities, replacement bodies, parked costs, delayed effects,
+choice options).
 
 ## P2 — Trace v3-B paused-state export/import
 
@@ -136,26 +140,34 @@ tail (omitting any of these caused use-after-realloc regressions).
 The `state_effects` suite pushes past the old caps and asserts
 `rb_game_destroy` frees/zeroes them.
 
-**Outstanding schema work:**
+**Done (R7–R8; R9 C side):**
 
-- Move `energy.rs` under-member→energy / empty_area special-case shapes to
-  canonical parser output.
-- Decide legitimate use of legacy trigger position scan (corpus has no
-  position words currently).
-- Emit a typed per-unit descriptor so C stops re-deriving `per_unit_type` /
-  `location` / `per_unit_heart_colors` strings (the zone half is now typed;
-  pseudo-zones and effect-filter strings remain).
-- Migrate C zones/actions/conditions/choices to typed enums where `strcmp`
-  dispatch remains; keep strings at presentation boundaries only.
+- Typed `ConditionRoute` / `PerUnitMode` dispatch (generated wire families +
+  `condition/routes.c` fail-closed route dispatch + typed constant-chain mode
+  dispatch).
+- `RbPerUnitDesc` / `rb_effect_pu_desc`: one typed projection of
+  `per_unit_type`, `location`, `per_unit_source`, `per_unit_mode` and
+  `per_unit_heart_colors`, consumed by the score/constant/dynamic/draw/gain
+  chains instead of re-deriving strings at each evaluation.
+- Legacy trigger position scan resolved: Rust gates on parser-stamped
+  `Ability.keywords` (`gates.rs`), absent from the corpus wire, so C now
+  iterates typed `RbKeyword` instead of `strstr(ability->triggers)`.
+- Sorted binary-lookup descriptor tables for blade colour, choice target kind
+  and trace effect type; unified `rb_compare_op` comparison core;
+  `strcmp` 925 → 879 (refresh_docs metric; strings now live at presentation/debug boundaries and
+  generic wire-key lookup).
+- `energy.rs` under-member→energy / `empty_area` canonical shapes are
+  Rust/parser-owned (separate parser lane still open); the C bytecode mirrors
+  them through the shared generated zone/action vocabularies with no separate
+  C special case.
 
-**Outstanding fixed-capacity storage** (corpus-measured limits, not rules
-bounds): `RB_MAX_ZONE 128` / `RB_MAX_RECENTLY_MOVED 64` history arrays
-(`look_tx.reveal_ids`, `cannot_active_cards` and `card_appearance_source_*`
-already retired). True rules bounds (stage 3, live 3, deck 60, energy 12)
-are not debt.
+**Outstanding fixed-capacity storage:** none corpus-measured. Every
+`RB_MAX_ZONE` / `RB_MAX_RECENTLY_MOVED` history array and the filter scratch
+`exclude_cards[RB_MAX_ZONE]` are retired; true rules bounds (stage 3, live 3,
+deck 60, energy 12) are not debt.
 
 <!-- AUTO-GENERATED BEGIN: complexity-observability -->
-Measured on the current `engine_c_wip` tree: 94 C/H files under `src/` plus 12 headers under `include/`; 105,449 lines in `src/`; 337 `fprintf(stderr, ...)` sites; 925 `strcmp(` call sites; `sizeof(GameState) = 19,320 B` (`make regen-check`).
+Measured on the current `engine_c_wip` tree: 95 C/H files under `src/` plus 12 headers under `include/`; 105,540 lines in `src/`; 339 `fprintf(stderr, ...)` sites; 879 `strcmp(` call sites; `sizeof(GameState) = 19,320 B` (`make regen-check`).
 <!-- AUTO-GENERATED END: complexity-observability -->
 
 Largest C units include `src/core/bytecode_blob.c`, `src/ability/effects/move.c`,

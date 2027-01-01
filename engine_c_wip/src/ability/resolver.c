@@ -1208,139 +1208,65 @@ void rb_resolver_store_pending_choice(GameState *g) {
    only resolver.awaiting.choice + entry.choice_card_no, both done by the live
    resume paths through rb_resolver_store_pending_choice. */
 
-/* ── resolver.rs::check_keywords (faithful) ── */
+/* ── resolver.rs::check_keywords (typed keywords; R8/R9) ──
+   R9 decision on the legacy trigger position scan: Rust gates on the
+   parser-stamped typed `Ability.keywords` (gates.rs:145-162), never on
+   `ability->triggers` text. "keywords" does not even occur in the ability
+   string table, so on the corpus `keywords` is empty and both gates are
+   no-ops; the former `strstr(trig, "Center"/"Debut"/"ライブ開始"/...)`
+   scan invented position/timing gates Rust does not have. Iterate the typed
+   RbKeyword vector instead, so future parser-stamped keywords are honoured. */
 static int check_keywords(const GameState *g, const Ability *ability, int activating_card) {
-    if (!ability || !ability->triggers) return 1;
-    const char *trig = ability->triggers;
-
-    /* Rule 11.2 / 11.3: Turn1/Turn2 are per-turn USE LIMITS (Rust routes them
-       through use_limit, resolver.rs:893-899), not turn-number restrictions. */
-    /* Turn keywords gate on turn number */
-    if (strstr(trig, "Turn1") || strstr(trig, "turn1") || strstr(trig, "1ターン目")) {
-        if (g->turn != 1) return 0;
+    if (!ability || !ability->has_keywords) return 1;
+    int pos = activating_card >= 0 ? rb_find_card_stage_position(g, activating_card) : -1;
+    for (int i = 0; i < ability->n_keywords && i < RB_MAX_ABILITY_KEYWORDS; i++) {
+        switch ((RbKeyword)ability->keywords[i]) {
+        case RB_KW_CENTER:     if (pos != 1) return 0; break;
+        case RB_KW_LEFT_SIDE:  if (pos != 0) return 0; break;
+        case RB_KW_RIGHT_SIDE: if (pos != 2) return 0; break;
+        case RB_KW_TURN1: case RB_KW_TURN2:
+            break; /* per-turn use limits, owned by use_limit */
+        case RB_KW_DEBUT:
+            if (pos < 0) return 0;
+            break;
+        case RB_KW_LIVE_START:
+            if (g->phase != RB_PHASE_LIVE_SET && g->phase != RB_PHASE_LIVE_SET_SECOND) return 0;
+            break;
+        case RB_KW_LIVE_SUCCESS:
+            if (g->phase != RB_PHASE_PERFORMANCE && g->phase != RB_PHASE_PERFORMANCE_SECOND &&
+                g->phase != RB_PHASE_VICTORY) return 0;
+            break;
+        case RB_KW_POSITION_CHANGE:
+            if (!g->position_change_occurred_this_turn) return 0;
+            break;
+        case RB_KW_FORMATION_CHANGE:
+            if (!g->formation_change_occurred_this_turn) return 0;
+            break;
+        default: break;
+        }
     }
-    if (strstr(trig, "Turn2") || strstr(trig, "turn2") || strstr(trig, "2ターン目")) {
-        if (g->turn != 2) return 0;
-    }
-
-    /* Position keywords: determine the card's stage position (if on stage) */
-    int pos = -1;
-    int card_on_stage = 0;
-    if (activating_card >= 0) {
-        pos = rb_find_card_stage_position(g, activating_card);
-        if (pos >= 0) card_on_stage = 1;
-    }
-
-    /* Rules 11.8-11.10: Center / LeftSide / RightSide abilities apply only
-       while the member is in the matching area. */
-    /* Center / LeftSide / RightSide keywords */
-    int need_pos = -1; /* -1 = no position keyword found */
-    if (strstr(trig, "Center")) need_pos = 1;
-    else if (strstr(trig, "LeftSide") || strstr(trig, "左側")) need_pos = 0;
-    else if (strstr(trig, "RightSide") || strstr(trig, "右側")) need_pos = 2;
-    if (need_pos >= 0) {
-        if (!card_on_stage || pos != need_pos) return 0;
-    }
-
-    /* Rule 11.5: Debut is the auto ability triggered by a member being placed
-       in the member area. */
-    /* Debut keyword: card must be at the center position on the active player's stage.
-       The Rust code uses MemberArea::Center (stage[1]) on the resolver's player. */
-    if (strstr(trig, "Debut") || strstr(trig, " debut")) {
-        if (!card_on_stage || pos != 1) return 0;
-    }
-
-    /* LiveStart keyword — resolver.rs:773-780:
-         Keyword::LiveStart => {
-             if !matches!(gs.current_phase,
-                 Phase::LiveCardSetFirstAttacker | Phase::LiveCardSetSecondAttacker)
-             { return false; }
-         }
-       Rust names BOTH live-card-set phases, and phase.c now STORES both
-       (RB_PHASE_LIVE_SET / RB_PHASE_LIVE_SET_SECOND, phase.c:131/:151). So the
-       faithful C predicate is a positive membership test over the PAIR, not
-       "RB_PHASE_LIVE_SET minus whatever the second one is": the second
-       attacker's window is a real LiveStart window, and dropping it here
-       rejected every ライブ開始時 ability owned by the second seat. */
-    /* Rule 11.6: LiveStart triggers at the start of the live in the
-       performance phase (11.6.2; see 8.3.7). */
-    if (strstr(trig, "LiveStart") || strstr(trig, "ライブ開始")) {
-        if (g->phase != RB_PHASE_LIVE_SET && g->phase != RB_PHASE_LIVE_SET_SECOND) return 0;
-    }
-
-    /* LiveSuccess keyword — resolver.rs:781-785:
-         Keyword::LiveSuccess => {
-             if !matches!(gs.current_phase, Phase::LiveVictoryDetermination) { return false; }
-         }
-       Rust gates on ONE phase. The C reaches that same moment under THREE
-       stored values, so the faithful C predicate is the positive membership
-       test over the set — never a subtraction, because a subtraction would
-       silently drop a phase the engine actually runs the determination under:
-         * RB_PHASE_VICTORY           phase.c:1165, the steady state after
-                                     rb_execute_live_victory_determination() returns.
-         * RB_PHASE_PERFORMANCE       phase.c:1162 — the C calls
-         * RB_PHASE_PERFORMANCE_SECOND rb_execute_live_victory_determination()
-                                     from the tail of rb_execute_performance_phase()
-                                     while g->phase is STILL the performance value
-                                     it is about to overwrite, and the LiveSuccess
-                                     abilities fire INSIDE that call. So the
-                                     SECOND attacker's window presents as
-                                     RB_PHASE_PERFORMANCE_SECOND. */
-    /* Rule 11.7: LiveSuccess triggers when your live succeeds (11.7.2; 8.4.4). */
-    if (strstr(trig, "LiveSuccess") || strstr(trig, "ライブ成功")) {
-        if (g->phase != RB_PHASE_PERFORMANCE && g->phase != RB_PHASE_PERFORMANCE_SECOND &&
-            g->phase != RB_PHASE_VICTORY) return 0;
-    }
-
-    /* PositionChange keyword: a position change must have occurred this turn */
-    /* Rule 11.11: PositionChange moves a member to a different area. */
-    if (strstr(trig, "PositionChange") || strstr(trig, "position_change")) {
-        if (!g->position_change_occurred_this_turn) return 0;
-    }
-
-    /* FormationChange keyword: a formation change must have occurred this turn */
-    /* Rule 11.12: FormationChange moves every staged member to a chosen area. */
-    if (strstr(trig, "FormationChange") || strstr(trig, "formation_change")) {
-        if (!g->formation_change_occurred_this_turn) return 0;
-    }
-
     return 1;
 }
 
-/* ── resolver.rs::check_post_cost_position_keywords (faithful) ── */
-static int check_post_cost_position_keywords(const GameState *g, const Ability *ability, int activating_card, char *err_out, size_t err_sz) {
-    if (activating_card < 0) return 1;
+/* ── resolver.rs::check_post_cost_position_keywords (typed; R8/R9) ── */
+static int check_post_cost_position_keywords(const GameState *g, const Ability *ability,
+                                             int activating_card, char *err_out, size_t err_sz) {
+    if (activating_card < 0 || !ability || !ability->has_keywords) return 1;
     int pos = rb_find_card_stage_position(g, activating_card);
-    if (!ability || !ability->triggers) return 1;
-    const char *trig = ability->triggers;
-
-    int need = -1;
-    if (strstr(trig, "Center")) need = 1;
-    else if (strstr(trig, "LeftSide") || strstr(trig, "左側")) need = 0;
-    else if (strstr(trig, "RightSide") || strstr(trig, "右側")) need = 2;
-    else return 1; /* no position keyword */
-
-    int ok = (pos == need);
-    if (!ok) {
-        /* VERIFIED AGAINST RUST: there is NO auto/debut exemption here.
-           `post_cost_position_gate` (gates.rs:167-191) filters the ability's
-           keywords down to Center / LeftSide / RightSide and then does exactly
-           one thing with them:
-
-               if !position_keywords.is_empty()
-                   && !resolver.check_keywords(gs, &position_keywords, position)
-               { GateResult::stop("position requirement not met", "position_fail") }
-
-           There is no branch on the trigger kind, no suppression for an auto
-           or debut ability, and no "silently skip" path — a position mismatch
-           is a Stop for EVERY trigger kind. This body used to carry an
-           `is_activation` test whose non-activation arm was an empty block
-           marked "silently skip for auto abilities (Rust behavior)", i.e. it
-           claimed an exemption Rust does not have while changing nothing: both
-           arms fell through to the same `return 0`. The claim was removed and
-           the dead test with it; the stop below is the whole body. */
-        if (err_out && err_sz) snprintf(err_out, err_sz, "position requirement not met - effect skipped");
-        return 0;
+    for (int i = 0; i < ability->n_keywords && i < RB_MAX_ABILITY_KEYWORDS; i++) {
+        RbKeyword kw = (RbKeyword)ability->keywords[i];
+        int want;
+        if (kw == RB_KW_CENTER) want = 1;
+        else if (kw == RB_KW_LEFT_SIDE) want = 0;
+        else if (kw == RB_KW_RIGHT_SIDE) want = 2;
+        else continue;
+        if (pos != want) {
+            /* Rust gates.rs:197-200: position mismatch is a Stop for EVERY
+               trigger kind — no auto/debut exemption. */
+            if (err_out && err_sz)
+                snprintf(err_out, err_sz, "position requirement not met - effect skipped");
+            return 0;
+        }
     }
     return 1;
 }

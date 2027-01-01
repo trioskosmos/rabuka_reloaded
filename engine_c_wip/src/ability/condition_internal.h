@@ -150,6 +150,13 @@ int eval_state_change(const RbCondCtx *ctx, const Condition *c,
 int orientation_matches_state(const struct GameState *g, int pl, int slot,
                               const char *state);
 int eval_state(const RbCondCtx *ctx, const Condition *c);
+
+/* Typed route dispatch (condition/routes.c, Rust ability/condition/routes.rs) */
+int rb_cond_route_location(const RbCondCtx *ctx, const Condition *c);
+int rb_cond_route_comparison(const RbCondCtx *ctx, const Condition *c);
+int rb_cond_route_resource(const RbCondCtx *ctx, const Condition *c);
+int rb_cond_route_state(const RbCondCtx *ctx, const Condition *c);
+int eval_resource_count(const RbCondCtx *ctx, const Condition *c);
 int effective_blade(const struct GameState *g, int cid);
 int collect_stage_costs(const struct GameState *g, int pl, int out[RB_STAGE_SIZE]);
 int eval_no_excess(const RbCondCtx *ctx, const Condition *c);

@@ -338,6 +338,9 @@ static    TestGame game;
     baton_touch_trigger.b = 1;
     add_condition_field(&condition, "baton_touch_trigger", baton_touch_trigger);
     add_condition_field(&condition, "min_baton_touch_count", condition_integer(2));
+    /* Parser-stamped route for this hand-built card_count_condition
+       (cards/ability_extraction/parser_routes.py). */
+    add_condition_field(&condition, "condition_route", condition_string("card_count"));
 
     CHECK(!rb_eval_condition(&game.state, 0, &condition),
           "card_count_condition with baton_touch_trigger should fail with 0 baton touches");

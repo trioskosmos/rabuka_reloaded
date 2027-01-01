@@ -252,6 +252,49 @@ int rb_select_target_kind_from_str(const char *s) {
     return (int)rb_wire_lookup(s, rb_wire_select_target_kind_from_str, 16, -1);
 }
 
+/* rb_condition_route_from_str: 14 wire names; miss -> -1 */
+static const RbWirePair rb_wire_condition_route_from_str[] = {
+    { "all_cost", RB_COND_ROUTE_COMPARISON_ALL_COST },
+    { "blade_superlative", RB_COND_ROUTE_COMPARISON_BLADE_SUPERLATIVE },
+    { "both", RB_COND_ROUTE_COMPARISON_BOTH },
+    { "card_blade", RB_COND_ROUTE_RESOURCE_CARD_BLADE },
+    { "card_count", RB_COND_ROUTE_LOCATION_CARD_COUNT },
+    { "energy_state", RB_COND_ROUTE_STATE_ENERGY_STATE },
+    { "generic", RB_COND_ROUTE_COMPARISON_GENERIC },
+    { "highest_cost_on_stage", RB_COND_ROUTE_COMPARISON_HIGHEST_COST_ON_STAGE },
+    { "multi_location", RB_COND_ROUTE_LOCATION_MULTI_LOCATION },
+    { "plain", RB_COND_ROUTE_LOCATION_PLAIN },
+    { "resource", RB_COND_ROUTE_RESOURCE_RESOURCE },
+    { "selected_stat_superlative", RB_COND_ROUTE_COMPARISON_SELECTED_STAT_SUPERLATIVE },
+    { "stage_state", RB_COND_ROUTE_STATE_STAGE_STATE },
+    { "state_change", RB_COND_ROUTE_STATE_STATE_CHANGE },
+};
+int rb_condition_route_from_str(const char *s) {
+    return (int)rb_wire_lookup(s, rb_wire_condition_route_from_str, 14, -1);
+}
+
+/* rb_per_unit_mode_from_str: 15 wire names; miss -> -1 */
+static const RbWirePair rb_wire_per_unit_mode_from_str[] = {
+    { "activated_this_turn", RB_PUM_ACTIVATED_THIS_TURN },
+    { "discard_batch_this", RB_PUM_DISCARD_BATCH_THIS },
+    { "discard_batch_tracked", RB_PUM_DISCARD_BATCH_TRACKED },
+    { "distinct_cost", RB_PUM_DISTINCT_COST },
+    { "draw_member", RB_PUM_DRAW_MEMBER },
+    { "energy_deck_moved", RB_PUM_ENERGY_DECK_MOVED },
+    { "host_cost", RB_PUM_HOST_COST },
+    { "member_with_energy_under", RB_PUM_MEMBER_WITH_ENERGY_UNDER },
+    { "paid_energy", RB_PUM_PAID_ENERGY },
+    { "raw_multiplier", RB_PUM_RAW_MULTIPLIER },
+    { "revealed_filtered", RB_PUM_REVEALED_FILTERED },
+    { "score_sum", RB_PUM_SCORE_SUM },
+    { "tally", RB_PUM_TALLY },
+    { "this_cost_waited", RB_PUM_THIS_COST_WAITED },
+    { "waitroom_discard_batch", RB_PUM_WAITROOM_DISCARD_BATCH },
+};
+int rb_per_unit_mode_from_str(const char *s) {
+    return (int)rb_wire_lookup(s, rb_wire_per_unit_mode_from_str, 15, -1);
+}
+
 /* rb_effect_card_type_from_str: 3 wire names; miss -> RB_ECT_OTHER */
 static const RbWirePair rb_wire_effect_card_type_from_str[] = {
     { "energy_card", RB_ECT_ENERGY_CARD },

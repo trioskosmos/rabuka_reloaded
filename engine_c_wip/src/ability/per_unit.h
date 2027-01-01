@@ -8,6 +8,23 @@
 #include "rabuka_internal.h"
 #include "group_names.h"
 
+/* R7: typed per-unit descriptor. Computed once from the effect's typed extras
+   (binary wire lookups, no strcmp chains) so callers stop re-deriving
+   per_unit_type / location / per_unit_heart_colors / per_unit_source strings
+   at each evaluation. Returned by value; no ownership or cache invalidation. */
+typedef struct RbPerUnitDesc {
+    int16_t clause;              /* RbPuClause of per_unit_type */
+    int16_t source_clause;       /* RbPuClause of per_unit_source */
+    int16_t location_clause;     /* RbPuClause of location */
+    int16_t type_zone;           /* RbCoreZone of per_unit_type, -1 if absent */
+    int16_t location_zone;       /* RbCoreZone of location, -1 if absent */
+    int8_t  mode;                /* RbPerUnitMode */
+    int8_t  padding;
+    int8_t  heart_colors[8];     /* parsed per_unit_heart_colors */
+    int8_t  n_heart_colors;
+} RbPerUnitDesc;
+RbPerUnitDesc rb_effect_pu_desc(const AbilityEffect *e);
+
 /* Comma/space separated heart-colour names -> indices; returns count. */
 int rb_parse_color_list(const char *s, int *out, int max);
 
@@ -30,9 +47,8 @@ int rb_score_per_unit_count(const GameState *gs, int pl,
                             const RbCardFilter *filter,
                             const char *zone,
                             const char *heart_colors,
-                            const char *per_unit_heart_colors,
-                            const char *state_filter,
-                            const char *per_unit_source);
+                            const RbPerUnitDesc *desc,
+                            const char *state_filter);
 
 /* Dynamic-count per-unit unit count (look/deck caller union; replaces the
    former dynamic_count.c private copy). */

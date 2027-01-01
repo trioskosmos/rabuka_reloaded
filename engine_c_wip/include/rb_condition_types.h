@@ -68,6 +68,7 @@ typedef struct RbCondCommon {
     const char *             f_comparison_target;
     const char *             f_comparison_type;
     struct Condition *       f_condition;
+    int8_t                   f_cond_route;      /* derived: RbCondRoute of f_condition_route */
     const char *             f_condition_route;
     RbCondVec                f_conditions;
     struct Condition *       f_cost_comparison;

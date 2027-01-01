@@ -345,11 +345,10 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
         int effective_value = value;
         if (per_unit) {
             const char *zone = sc_per_unit_zone(e);
+            RbPerUnitDesc pu_desc = rb_effect_pu_desc(e);
             int matching_count = rb_score_per_unit_count(gs, owner, &sf, zone,
                                                       heart_colors,
-                                                      rbe_per_unit_heart_colors_str(e),
-                                                      state_filter,
-                                                      rbe_per_unit_source_str(e));
+                                                      &pu_desc, state_filter);
             int units = matching_count / per_unit_count_val;
             if (cap > 0 && units > cap) units = cap;
             effective_value = value * units;
@@ -394,11 +393,10 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
     int final_value = value;
     if (per_unit) {
         const char *zone = sc_per_unit_zone(e);
+        RbPerUnitDesc pu_desc = rb_effect_pu_desc(e);
         int matching_count = rb_score_per_unit_count(gs, owner, &sf, zone,
                                                   heart_colors,
-                                                  rbe_per_unit_heart_colors_str(e),
-                                                  state_filter,
-                                                  rbe_per_unit_source_str(e));
+                                                  &pu_desc, state_filter);
         int units = matching_count / per_unit_count_val;
         if (cap > 0 && units > cap) units = cap;
         final_value = value * units;                                /* score.rs:249 */
