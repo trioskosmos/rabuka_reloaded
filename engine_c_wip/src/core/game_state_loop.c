@@ -124,6 +124,10 @@ void rb_record_action_boundary(GameState *g, int action_type) {
     if (g->n_game_state_history < cap)
         g->game_state_history[g->n_game_state_history++] = h;
     /* Rust counts occurrences AFTER pushing the new hash (>= 3). */
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
+        RB_DEBUG_LOG("[LOOP_BOUNDARY] action=%d hash=%016llx rep=%d hist=%d\n",
+                     action_type, (unsigned long long)h, rep + 1,
+                     g->n_game_state_history);
     if (rep + 1 < 3) return;
     g->pending_loop_protocol = 1;
     g->loop_detected = 1;

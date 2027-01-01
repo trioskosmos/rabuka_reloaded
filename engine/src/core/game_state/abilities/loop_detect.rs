@@ -61,6 +61,12 @@ impl GameState {
         #[cfg(not(feature = "no_std"))]
         let _timer = crate::timer::Timer::start("record_action_boundary");
         if self.loop_last_action != Some(action) {
+            log::debug!(
+                "[LOOP_RESET] prev={:?} next={:?} hist_before={}",
+                self.loop_last_action,
+                action,
+                self.game_state_history.len()
+            );
             self.game_state_history.clear();
             self.pending_loop_protocol = None;
             self.loop_last_action = Some(action);
@@ -76,6 +82,14 @@ impl GameState {
             .filter(|&&seen| seen == hash)
             .count()
             .u8_count();
+        log::debug!(
+            "[LOOP_BOUNDARY] action={:?} hash={:016x} rep={} hist={} state={:p}",
+            action,
+            hash,
+            repetition_count,
+            self.game_state_history.len(),
+            self as *const _
+        );
         if repetition_count < 3 {
             return;
         }
@@ -206,6 +220,7 @@ impl GameState {
     }
 
     pub fn reset_loop_detection(&mut self) {
+        log::debug!("[LOOP_RESET] explicit reset_loop_detection");
         self.game_state_history.clear();
         self.loop_detected = false;
         self.pending_loop_protocol = None;

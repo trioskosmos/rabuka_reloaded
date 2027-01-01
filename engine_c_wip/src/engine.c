@@ -1614,8 +1614,34 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
                 g->queue.cur, g->queue.n_entries, (void *)act,
                 act->n_child > 0 ? 1 : 0, act->n_child);
     rb_i16vec_clear(&g->recently_moved);
+    /* Rule 9.5.3.2 freshness window (queue.rs:39-52). Rust enqueues an
+       activation as a queue ENTRY processed by the scan, so watchers this
+       effect triggers land at indices >= pre_len and are drained depth-first
+       WITHOUT ever joining an ordering pool. The C's inline executor runs the
+       effect BEFORE the drain sees the queue, so without a marker those
+       watchers are indistinguishable from pre-existing standby entries and
+       the drain raised a phantom SelectAutoAbility over them (measured:
+       hazuki_ren bp5-005 two_copies_both_trigger /
+       two_copies_one_pays_one_declines). `depth_first_cutoff` is the ONE
+       freshness channel both consumers already read (pca scan start
+       game_state_abilities.c:2409 consumes it; the drain's ordering check
+       bounds its pool with it): setting it to the pre-effect entry count
+       marks everything this effect enqueues as fresh for exactly the drain
+       below. Save/restore pairing -- the answer path (choice_misc.c:110)
+       sets the same field for a different window and must not be clobbered
+       by a nested activation. */
+    int saved_order_cutoff = g->depth_first_cutoff;
+    /* The window bound is the pre-effect entry count. 0 encodes None in this
+       field (memset-safe, real cutoffs are >= 1 by construction at
+       choice_misc.c:110), and an empty pre-queue maps to cutoff 1: the pool
+       then holds at most the FIRST fresh watcher, and a one-entry pool can
+       never form a Rule 9.5.3.2 tie -- the same no-prompt outcome Rust's
+       pre_len=1 scan produces (its idx0 is the activation entry itself, never
+       available). */
+    g->depth_first_cutoff = (uint16_t)(g->queue.n_entries > 0 ? g->queue.n_entries : 1);
     rb_execute_effect_ex(g, pl, act, card_id);
     rb_drain_ability_queue(g);
+    g->depth_first_cutoff = saved_order_cutoff;
     if (!g->queue.has_pending && r0->trees.activation_act == act) {
         /* DEFECT 4 — teardown. act is an arena-owned wrapper (its cloned
            children are arena-owned too), so this frame only releases the
@@ -1864,8 +1890,26 @@ int rb_activate_card_ex(GameState *g, int pl, int card_id, int ability_index) {
         Card c;
         if (rb_decode_card_by_index((uint32_t)card_id, &c)) {
             if (c.ability) {
-                if (c.ability->cost)   { rb_i16vec_clear(&g->recently_moved); rb_execute_effect_ex(g, pl, c.ability->cost, card_id); rb_drain_ability_queue(g); any = 1; }
-                if (c.ability->effect)  { rb_i16vec_clear(&g->recently_moved); rb_execute_effect_ex(g, pl, c.ability->effect, card_id); rb_drain_ability_queue(g); any = 1; }
+                /* Same Rule 9.5.3.2 freshness window as activate_resolved_ability
+                   above: everything the fallback's cost/effect enqueue is fresh
+                   for its own drain, never ordering-prompt-eligible. cutoff 0
+                   encodes None, so an empty pre-queue maps to 1 (a one-entry
+                   pool cannot tie). */
+                int saved_order_cutoff_f = g->depth_first_cutoff;
+                if (c.ability->cost)   {
+                    rb_i16vec_clear(&g->recently_moved);
+                    g->depth_first_cutoff = (uint16_t)(g->queue.n_entries > 0 ? g->queue.n_entries : 1);
+                    rb_execute_effect_ex(g, pl, c.ability->cost, card_id);
+                    rb_drain_ability_queue(g);
+                }
+                if (c.ability->effect)  {
+                    rb_i16vec_clear(&g->recently_moved);
+                    g->depth_first_cutoff = (uint16_t)(g->queue.n_entries > 0 ? g->queue.n_entries : 1);
+                    rb_execute_effect_ex(g, pl, c.ability->effect, card_id);
+                    rb_drain_ability_queue(g);
+                }
+                g->depth_first_cutoff = saved_order_cutoff_f;
+                any = 1;
             }
             rb_free_card(&c);
         }

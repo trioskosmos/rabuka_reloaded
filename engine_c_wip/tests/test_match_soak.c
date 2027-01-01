@@ -35,6 +35,7 @@
 
 #include "match_runner.h"
 #include "test_game.h"
+#include "ability/choice/choice_internal.h" /* choice_discard_pick_legal */
 #include "../platforms/dreamcast/dc_decks.h"
 
 #include <stdarg.h>
@@ -373,18 +374,40 @@ static int soak_check_state(const GameState *g, const SoakCtx *ctx,
         SOAK_REFUSE("phase=%d out of range", (int)g->phase);
     if (g->queue.n_entries < 0 || g->queue.n_entries > g->queue.cap_entries)
         SOAK_REFUSE("queue.n_entries=%d out of [0,%d]", g->queue.n_entries, g->queue.cap_entries);
-    /* A mandatory SelectCard that asks for nothing and names no target/zone is
-       unanswerable: there is no skip row and no card the answer path can name,
-       so the runner can only re-raise it forever. Rust's SelectCard always has
-       either options or a skip, so this state is impossible there. Measured:
-       pair 0/3 seed 0x0aa17625 and friends stall in Performance with exactly
-       this pending shape (count=0, target='', zone='hand'). */
+    /* A mandatory SelectCard that asks for nothing AND names nothing legal in
+       its zone is unanswerable: there is no skip row and no card the answer
+       path can name, so the runner can only re-raise it forever. Rust's
+       SelectCard always has either options or a skip, so that state is
+       impossible there. Measured: pair 0/3 seed 0x0aa17625 and friends stall
+       in Performance with exactly this shape (count=0, target='', zone='hand').
+       count==0 with no skip is ALSO the C encoding of a mandatory any-number
+       cost (cost.c: is_optional=(optional||is_any_number)&&!is_activation
+       strips the skip verb only; Rust handlers.rs:1030 same, and Rust's answer
+       path accepts both picks and the empty "keep 0" for count==0 --
+       select_card.rs:317/442). Seed 1353449473 decks=2/0 parks a LEGAL,
+       answerable pending of this shape in Performance, so refusing on shape
+       alone was over-strict: test answerability instead -- the pending is
+       unanswerable only when NOTHING in its zone is legal to name. */
     if (g->queue.has_pending) {
         const RbChoice *pc = &g->queue.pending;
         if (pc->kind == RB_CHOICE_SELECT_CARD && pc->count == 0 &&
-            !pc->allow_skip && !(pc->target && pc->target[0]))
-            SOAK_REFUSE("pending mandatory SelectCard with count=0 and no target/skip (zone='%s' desc='%s' actor=%d)",
-                        rb_cstr(pc->zone), rb_cstr(pc->description), pc->actor);
+            !pc->allow_skip && !(pc->target && pc->target[0])) {
+            int zseat = -1;
+            if (pc->target_player_id && pc->target_player_id[0])
+                zseat = rb_resolve_target_player(g, pc->target_player_id);
+            if (zseat < 0 && pc->actor >= 0 && pc->actor <= 1)
+                zseat = pc->actor;
+            if (zseat < 0)
+                zseat = g->active;
+            RB_ZONE_IDS(pcz, g, zseat, rb_cstr(pc->zone));
+            int selectable = 0;
+            for (int zi = 0; zi < pcz_n && !selectable; zi++)
+                if (choice_discard_pick_legal(pc, pcz[zi]))
+                    selectable = 1;
+            if (!selectable)
+                SOAK_REFUSE("pending mandatory SelectCard with count=0, no target/skip, and no legal pick in zone='%s' (desc='%s' actor=%d)",
+                            rb_cstr(pc->zone), rb_cstr(pc->description), pc->actor);
+        }
     }
 #undef SOAK_REFUSE
     (void)total;

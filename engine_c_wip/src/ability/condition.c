@@ -1470,35 +1470,30 @@ int rb_check_aggregate_total(const struct GameState *g, int actor, const Conditi
 
 /* ── Additional ported functions from Rust condition/card.rs, condition.rs ── */
 
-/* check_phase_gate: mirror engine/src/ability/condition.rs:check_phase_gate.
-   Checks whether the condition's phase restriction (if any) is satisfied. */
-/* Rule 7.4 / 7.7: the active and main phases are the non-live phases this
-   gate names; 8.2-8.4 are the live ones (phase_in_live). */
+/* check_phase_gate: mirror engine/src/ability/condition/mod.rs:check_phase_gate.
+   The phase restriction and its owner target may live on the condition itself
+   OR on its trigger_event (Rust: get_phase().or_else(|| te.phase),
+   get_phase_target().or_else(|| te.phase_target)). Corpus spellings are only
+   main/main_phase, active_phase and live_phase; anything else fails closed. */
 int rb_check_phase_gate(const struct GameState *g, int actor, const Condition *c, int skip_gate) {
     if (skip_gate) return 1;
+    const Condition *te = rb_cond_obj(c, RB_CF_TRIGGER_EVENT);
     const char *phase = rb_cond_str(c, RB_CF_PHASE);
+    if (!phase && te) phase = rb_cond_str(te, RB_CF_PHASE);
     if (!phase) return 1;
-    if (!strcmp(phase, "main") || !strcmp(phase, "main_phase")) {
-        if (g->phase != RB_PHASE_MAIN) return 0;
-        int ptk = rb_target_player_from_str(rb_cond_str(c, RB_CF_PHASE_TARGET));
-        if (ptk == RB_TARGET_SELF) return actor == g->active;
-        if (ptk == RB_TARGET_OPPONENT) return actor != g->active;
-        return 1;
-    }
-    if (!strcmp(phase, "active") || !strcmp(phase, "active_phase")) {
-        if (g->phase != RB_PHASE_ACTIVE) return 0;
-        int ptk = rb_target_player_from_str(rb_cond_str(c, RB_CF_PHASE_TARGET));
-        if (ptk == RB_TARGET_SELF) return actor == g->active;
-        if (ptk == RB_TARGET_OPPONENT) return actor != g->active;
-        return 1;
-    }
-    if (!strcmp(phase, "live") || !strcmp(phase, "live_phase") ||
-        !strcmp(phase, "live_card_set") || !strcmp(phase, "live_performance") || !strcmp(phase, "live_victory")) {
-        if (!phase_in_live(g)) return 0;
-        int ptk = rb_target_player_from_str(rb_cond_str(c, RB_CF_PHASE_TARGET));
-        if (ptk == RB_TARGET_SELF) return actor == g->active;
-        if (ptk == RB_TARGET_OPPONENT) return actor != g->active;
-        return 1;
+    int phase_ok = 0;
+    if (!strcmp(phase, "main") || !strcmp(phase, "main_phase"))
+        phase_ok = (g->phase == RB_PHASE_MAIN);
+    else if (!strcmp(phase, "active_phase"))
+        phase_ok = (g->phase == RB_PHASE_ACTIVE);
+    else if (!strcmp(phase, "live_phase"))
+        phase_ok = phase_in_live(g);
+    if (!phase_ok) return 0;
+    const char *pt = rb_cond_str(c, RB_CF_PHASE_TARGET);
+    if (!pt && te) pt = rb_cond_str(te, RB_CF_PHASE_TARGET);
+    if (pt) {
+        if (!strcmp(pt, "self")) return actor == g->active;
+        if (!strcmp(pt, "opponent")) return actor != g->active;
     }
     return 1;
 }

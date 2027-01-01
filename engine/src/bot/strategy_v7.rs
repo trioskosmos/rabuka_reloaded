@@ -187,6 +187,10 @@ pub fn score_actions(gs: &GameState, actions: &[Action], me: u8) -> Vec<(f64, St
     if std::env::var_os("V7_MAIN_LEGACY").is_none() {
         return crate::bot::v7_main::score_actions(gs, actions, me);
     }
+    // Same trace-leak gate as v7_main::score_actions: the legacy scoring loop
+    // below runs execute_action on sims, and without quiet mode each sim's
+    // record_action_boundary dumps the sim state into the trace.
+    let _quiet = crate::core::runtime_flags::SearchQuietGuard::enter();
     let dbg = std::env::var("V7_DEBUG").is_ok();
     let db = &gs.card_database;
     let my_now = gs.seat_player(me);

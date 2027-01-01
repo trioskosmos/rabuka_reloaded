@@ -1020,6 +1020,16 @@ thread_local! {
 /// Everything on record for these two weights was read in mirrors, which cannot
 /// see a one-seat change. So they have never had a valid test.
 pub(crate) fn score_actions(gs: &GameState, actions: &[Action], me: u8) -> Vec<(f64, String)> {
+    // Speculative search must never leak into the trace: every sim below is a
+    // determinized clone (opp deck -1-filled by simulation_state) that runs
+    // execute_action, whose record_action_boundary fires the trace hooks and
+    // dumps the SIM state into the trace (measured: bot_look_order_tiebreak's
+    // replay_prompt trace exported 40 face-down dashes as p2's real deck, which
+    // the C replay can never reproduce). is_search_quiet() exists precisely to
+    // gate this ("real turns still record every boundary" — game_setup.rs);
+    // the other bot search entries (solver/mod.rs, choice_eval.rs) already
+    // enter it, so this was just a missed gate, not a new rule.
+    let _quiet = crate::core::runtime_flags::SearchQuietGuard::enter();
     let _rng = RngGuard(crate::rng::checkpoint());
     let root = simulation_state(gs, me);
     let base = features(&root, me);

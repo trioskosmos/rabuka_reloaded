@@ -118,13 +118,13 @@ enum {
     TR2_HID_RV = 1u << 18, TR2_HID_SU = 1u << 19, TR2_HID_ME = 1u << 20,
     TR2_HID_SH = 1u << 21, TR2_HID_PE = 1u << 22, TR2_HID_FU = 1u << 23,
     TR2_HID_BT = 1u << 24, TR2_HID_CR = 1u << 25, TR2_HID_TP = 1u << 26,
-    TR2_HID_DT = 1u << 27,
+    TR2_HID_DT = 1u << 27, TR2_HID_RZ = 1u << 28,
 };
-#define TR2_HID_COUNT 28
+#define TR2_HID_COUNT 29
 static const char *const tr2_hid_names[TR2_HID_COUNT] = {
     "TM", "CL", "TE", "WI", "RC", "AI", "SN", "AH", "AP", "AS", "RA",
     "LS", "PC", "TS", "RS", "YC", "DR", "RM", "RV", "SU", "ME", "SH", "PE",
-    "FU", "BT", "CR", "TP", "DT"
+    "FU", "BT", "CR", "TP", "DT", "RZ"
 };
 /* Clean ledgers — compared by default (see the header comment). */
 #define TR2_HID_CLEAN_DEFAULT \
@@ -642,6 +642,9 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
     memcpy(wi_ids, sv->wi_ids, sizeof wi_ids);
     memcpy(wi_owner, sv->wi_owner, sizeof wi_owner);
     GameState *g = &tg->state;
+    /* GR — Rust GameResult token, applied after pass 1 has parsed FA (the
+       role->seat mapping needs first_attacker). -1 = line absent. */
+    int gr_kind = -1;
     /* Full per-state reset (including ability queue, choice routing, mods and
      * rules side tables) WITHOUT touching the monotonic card-copy pool: all
      * rust_id -> C id assignments stay valid and distinct.
@@ -753,7 +756,33 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                 }
                 g->turn = turn;
             }
+        } else if (!strcmp(tok[0], "TP") && nt >= 2) {
+            /* Rust GameState.current_turn_phase — an independent field, not a
+               function of current_phase (rule 10.5.1 can pause with
+               TurnPhase::Live and Phase::Draw). Must be imported in pass 1:
+               active_player() derives the active seat from it, and g->active
+               is computed right after this loop. Parsing it in pass 2 left
+               g->active stuck on the old turn during P2's main phase. */
+            if (!strcmp(tok[1], "Live"))
+                g->current_turn_phase = RB_GSC_TP_LIVE;
+            else if (!strcmp(tok[1], "SecondAttackerNormal"))
+                g->current_turn_phase = RB_GSC_TP_SECOND_ATTACKER_NORMAL;
+            else
+                g->current_turn_phase = RB_GSC_TP_FIRST_ATTACKER_NORMAL;
+        } else if (!strcmp(tok[0], "GR") && nt >= 2) {
+            if (!strcmp(tok[1], "first")) gr_kind = 0;
+            else if (!strcmp(tok[1], "second")) gr_kind = 1;
+            else if (!strcmp(tok[1], "draw")) gr_kind = 2;
+            else gr_kind = 3;
         }
+    }
+    if (gr_kind >= 0) {
+        /* Rust GameResult is role-based; C's `winner` is a seat index (0/1),
+           2 = draw, -1 = ongoing. */
+        if (gr_kind == 0) g->winner = g->first_attacker;
+        else if (gr_kind == 1) g->winner = g->second_attacker;
+        else if (gr_kind == 2) g->winner = 2;
+        else g->winner = -1;
     }
     g->active = active_seat_of(g);
 
@@ -880,16 +909,35 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                live_face_up[0] and [1]. */
             g->live_face_up[0] = atoi(tok[1]) ? 1 : 0;
             g->live_face_up[1] = atoi(tok[2]) ? 1 : 0;
-        } else if (!strcmp(tok[0], "TP") && nt >= 2) {
-            /* Rust GameState.current_turn_phase — an independent field, not a
-               function of current_phase (rule 10.5.1 can pause with
-               TurnPhase::Live and Phase::Draw). Imported on SYNC. */
-            if (!strcmp(tok[1], "Live"))
-                g->current_turn_phase = RB_GSC_TP_LIVE;
-            else if (!strcmp(tok[1], "SecondAttackerNormal"))
-                g->current_turn_phase = RB_GSC_TP_SECOND_ATTACKER_NORMAL;
-            else
-                g->current_turn_phase = RB_GSC_TP_FIRST_ATTACKER_NORMAL;
+        } else if (!strcmp(tok[0], "RZ") && nt >= 2) {
+            /* Hidden resolution-zone snapshot: rows are rust_id:owner with
+               owner 255 = the unknown sentinel (Rust's short owners vector /
+               add_card's seat-0 default is exported as its literal value). A
+               fixture that pokes `resolution_zone.add_card_for_owner`
+               directly used to be invisible to the replay — the zone is not a
+               rendered Z line, so emit_action saw no canonical_lines diff and
+               never SYNCed — and the check-timing owner-return then drained
+               nothing (invalid_resolution_card_returns_to_its_owner).
+               Materialize through rb_resolution_add_for_owner so the owner
+               stamp and the 0xFF fallback behave exactly as a played game. */
+            g->resolution.n = 0;
+            rb_i16vec_clear(&g->resolution_owners);
+            if (strcmp(tok[1], "-")) {
+                char rzbuf[TR2_LINE];
+                snprintf(rzbuf, sizeof rzbuf, "%s", tok[1]);
+                char *row = rzbuf;
+                while (row && *row && g->resolution.n < RB_MAX_ZONE) {
+                    char *comma = strchr(row, ',');
+                    if (comma) *comma = 0;
+                    int rid = -1, owner = 255;
+                    char *colon = strchr(row, ':');
+                    if (colon) { *colon = 0; owner = atoi(colon + 1); }
+                    rid = atoi(row);
+                    int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
+                    if (cid >= 0) rb_resolution_add_for_owner(g, cid, owner);
+                    row = comma ? comma + 1 : NULL;
+                }
+            }
         } else if (!strcmp(tok[0], "BT") && nt >= 6) {
             /* Hidden fixture-pushed baton touch facts + recently_moved_from_zone.
                Rust ids are mapped through c_of_rust; "-" / -1 mean None. The
@@ -2060,6 +2108,21 @@ static int dump_hidden_lines(TestGame *tg, char out[][TR2_LINE], int n, int max_
         (g->live_face_up[0] || g->live_face_up[1]))
         snprintf(out[n++], TR2_LINE, "FU %d %d",
                  g->live_face_up[0] ? 1 : 0, g->live_face_up[1] ? 1 : 0);
+    /* RZ — resolution-zone snapshot (rust_id:owner rows), mirroring Rust's
+       exporter so a fixture-poked zone round-trips through SYNC imports and
+       stays comparable under RB_TR2_COMPARE=RZ. Owner 255 = unknown. */
+    if ((mask & TR2_HID_RZ) && n < max_out && g->resolution.n > 0) {
+        int w = snprintf(out[n], TR2_LINE, "RZ ");
+        for (int i = 0; i < g->resolution.n && w < TR2_LINE; i++) {
+            int cid = g->resolution.v[i];
+            int rid = (cid >= 0 && cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
+            int owner = (i < g->resolution_owners.n)
+                            ? (int)g->resolution_owners.v[i] : 255;
+            w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0,
+                          "%s%d:%d", i ? "," : "", rid, owner);
+        }
+        n++;
+    }
     /* TP — Rust GameState.current_turn_phase. */
     if ((mask & TR2_HID_TP) && n < max_out) {
         static const char *const tp_names[3] = {
@@ -2286,6 +2349,13 @@ static int dump_live_lines(TestGame *tg, char out[][TR2_LINE], int max_out) {
     }
     if (n < max_out) snprintf(out[n++], TR2_LINE, "PH %s %d", rb_phase_display(g->phase), g->turn);
     if (n < max_out) snprintf(out[n++], TR2_LINE, "FA %d", g->first_attacker);
+    if (n < max_out) {
+        const char *gr = "ongoing";
+        if (g->winner == 2) gr = "draw";
+        else if (g->winner >= 0)
+            gr = (g->winner == g->first_attacker) ? "first" : "second";
+        snprintf(out[n++], TR2_LINE, "GR %s", gr);
+    }
     if (n < max_out) {
         char pdb[256];
         tr2_pd_body(tg, pdb, sizeof pdb);

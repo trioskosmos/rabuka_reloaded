@@ -929,11 +929,17 @@ void rb_check_timing(GameState *g) {
     if (g->first_attacker == 0) { rb_player_refresh(g, 0); rb_player_refresh(g, 1); }
     else                         { rb_player_refresh(g, 1); rb_player_refresh(g, 0); }
     rb_check_victory_condition(g);
-    /* actions/mod.rs:1646-1648 — once check_victory_condition has ended the game
-       Rust RETURNS and every step below is skipped. The C has no `game_ended`
-       field; g->winner is the equivalent the phase machine already gates on
-       (rb_advance_phase:118 returns on g->winner!=-1), so this early-out is
-       redundant here rather than divergent. Left as-is; see AUDIT §4-7. */
+    /* actions/mod.rs:2202-2204 — check_victory_condition may end the game
+       (Rule 1.2.1); Rust RETURNS here and every later repair step (the 10.5.1
+       live-card cleanup, energy, orphaned under-cards, the resolution-zone
+       owner-return) is skipped. The C fell through. That used to be
+       invisible because the resolution zone imported empty (no RZ ledger);
+       the moment the RZ trace line made fixture-poked resolution cards real,
+       the drain fired after a victory and moved a card Rust never moved
+       (rule_victory_stops_the_rest_of_check_timing: the victory must leave
+       the waitroom untouched). The old comment claiming redundancy read
+       actions/mod.rs:1646-1648 — a stale line range; the return is real. */
+    if (g->winner != -1) return;
     /* ver.1.09 rule 10.5.1 (turn/actions/mod.rs:2241-2262): the live-card-zone
        cleanup is excluded during TurnPhase::Live and Phase::Main; 8.3.4's
        eviction is routed directly from the phase machine before ライブ開始時

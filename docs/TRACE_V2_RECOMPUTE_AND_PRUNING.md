@@ -5,11 +5,11 @@ The behavioural oracle for the C port is **the Rust test corpus executed with `R
 ## 1. Current measured state
 
 <!-- AUTO-GENERATED BEGIN: trace-baseline -->
-See [C_PORT_MASTER_PLAN.md §2](C_PORT_MASTER_PLAN.md) for the authoritative baseline. Latest sweep: `report_s10` on corpus `traces_s10` (5,748 traces):
+See [C_PORT_MASTER_PLAN.md §2](C_PORT_MASTER_PLAN.md) for the authoritative baseline. Latest sweep: `report_rz2` on corpus `traces_20270101_090335_28372` (5,745 traces):
 
-- **5,694 PASS / 54 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes
-- `actions_fail=123`, `ar_mismatch=4`, `sync_bad=37`, `checks_fail=0`, `ops_skipped=0`, `blocked_steps=1`
-- Rust corpus: `6,551 passed, 0 failed`
+- **5,704 PASS / 41 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes
+- `actions_fail=51`, `ar_mismatch=4`, `sync_bad=0`, `checks_fail=0`, `ops_skipped=0`, `blocked_steps=1`
+- Rust corpus: `6,531 passed, 0 failed`
 <!-- AUTO-GENERATED END: trace-baseline -->
 
 `PARTIAL` / `SETUP_ONLY` were cleared via delta `SYNC` import, direct Rust

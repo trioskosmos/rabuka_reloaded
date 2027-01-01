@@ -72,6 +72,16 @@ fn active_trace() -> Option<Rc<Trace>> {
     ACTIVE_TRACE.with(|stack| stack.borrow().last().cloned())
 }
 
+/// True when trace output must be suppressed on this thread: outside trace
+/// mode, inside a harness `set_quiet` scope, or inside a speculative search
+/// (`SearchQuietGuard` — pooled clones must never emit engine ops into the
+/// live trace, otherwise the replayer executes simulation steps as real ones).
+fn trace_suppressed(tr: &Trace) -> bool {
+    !tr.live()
+        || tr.quiet.get()
+        || rabuka_engine::core::runtime_flags::is_search_quiet()
+}
+
 pub struct Trace {
     path: Option<String>,
     buf: RefCell<Vec<String>>,
@@ -133,7 +143,10 @@ impl Trace {
     }
 
     pub fn emit(&self, line: String) {
-        if self.path.is_some() && !self.quiet.get() {
+        if self.path.is_some()
+            && !self.quiet.get()
+            && !rabuka_engine::core::runtime_flags::is_search_quiet()
+        {
             self.buf.borrow_mut().push(line);
         }
     }
@@ -909,6 +922,31 @@ pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
                 state.player2.live_card_zone.face_up as u8
             ));
         }
+        // RZ — resolution-zone snapshot (cards + per-card owner seat). The zone
+        // is not one of the rendered Z lines, so a fixture that pokes it
+        // directly (`resolution_zone.add_card_for_owner`) changed no
+        // canonical_lines fingerprint: emit_action saw no diff, emitted no
+        // SYNC, and the C import never materialized the card — Rule 10.6.1's
+        // owner-return at the check timing then looked like a dropped card
+        // (invalid_resolution_card_returns_to_its_owner). Raw rust ids, same
+        // convention as RC; owner 255 = the C's unknown sentinel. Hidden like
+        // PE: imported by C on SYNC, excluded from S-block equality.
+        if !state.resolution_zone.cards.is_empty() {
+            let rz: Vec<String> = state
+                .resolution_zone
+                .cards
+                .iter()
+                .enumerate()
+                .map(|(i, &cid)| {
+                    format!(
+                        "{}:{}",
+                        cid,
+                        state.resolution_zone.owners.get(i).copied().unwrap_or(255)
+                    )
+                })
+                .collect();
+            out.push(format!("RZ {}", rz.join(",")));
+        }
         // BT — fixture-pushed baton_touch facts + recently_moved_from_zone.
         // Without these on SYNC C's baton_touch conditions see count=0 and no
         // partner id (PL!N-bp5-005-R+ cost/heart gate, 3 traces).
@@ -987,6 +1025,19 @@ pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
     // RB_TR2_COMPARE=TP.
     out.push(format!("TP {}", state.current_turn_phase));
     out.push(format!("FA {}", first_attacker_seat_of(state)));
+    // GR — game result (Rust GameResult). Fixtures can stage a decided game by
+    // assigning game_result/game_ended directly without touching a winner
+    // field; C models "ended" as `winner` and needs this line to mirror the
+    // terminal-phase guards (advance_phase's LiveVictoryDetermination arm).
+    out.push(format!(
+        "GR {}",
+        match state.game_result {
+            rabuka_engine::core::types::GameResult::FirstAttackerWins => "first",
+            rabuka_engine::core::types::GameResult::SecondAttackerWins => "second",
+            rabuka_engine::core::types::GameResult::Draw => "draw",
+            rabuka_engine::core::types::GameResult::Ongoing => "ongoing",
+        }
+    ));
     // Pending choice (PD/PF) — derive from `state` exactly as
     // TestGame::pending_choice_view does, so the hook needs no TestGame.
     let (pd, pf): (String, Vec<usize>) =
@@ -1043,7 +1094,7 @@ fn emit_s_block(tr: &Trace, lines: &[String]) {
 /// verified engine step. Consecutive identical idle dumps are still emitted
 /// as plain `S` checkpoints (C verifies them live without importing).
 pub fn dump_state(game: &TestGame, tr: &Trace) {
-    if !tr.live() || tr.quiet.get() {
+    if trace_suppressed(tr) {
         return;
     }
     let lines = canonical_lines(game);
@@ -1059,7 +1110,7 @@ pub fn dump_state(game: &TestGame, tr: &Trace) {
 /// Emit an engine-action op (`A ...`) preceded by a `SYNC` snapshot iff
 /// untracked mutations happened since the last snapshot.
 pub fn emit_action(game: &TestGame, label: String) {
-    if !game.trace.live() || game.trace.quiet.get() {
+    if trace_suppressed(&game.trace) {
         return;
     }
     let lines = canonical_lines(game);
@@ -1093,7 +1144,7 @@ pub fn emit_action(game: &TestGame, label: String) {
 
 /// Record whether Rust's engine action returned `Ok(())` or `Err(_)`.
 pub fn emit_result(game: &TestGame, ok: bool) {
-    if !game.trace.live() || game.trace.quiet.get() {
+    if trace_suppressed(&game.trace) {
         return;
     }
     game.trace.emit(format!("AR {}", if ok { "ok" } else { "err" }));
@@ -1108,7 +1159,7 @@ pub fn ref_of(game: &TestGame, id: i16) -> String {
 
 /// Emit an `X` spec line plus a `CHECK` line for a hooked assert helper.
 pub fn check(tr: &Trace, spec: String, actual: String, expected: String) {
-    if !tr.live() || tr.quiet.get() {
+    if trace_suppressed(tr) {
         return;
     }
     let n = tr.check_n.get() + 1;
@@ -1146,7 +1197,7 @@ pub fn recompute_hook(state: &GameState, phase: &'static str) {
         Some(t) => t,
         None => return,
     };
-    if !tr.live() || tr.quiet.get() {
+    if trace_suppressed(&tr) {
         return;
     }
     if !op.is_empty() {
@@ -1194,7 +1245,10 @@ pub fn resolve_hook(card_no: &str, card_id: Option<i16>, ability_index: usize, t
         Some(t) => t,
         None => return,
     };
-    if !tr.live() {
+    if !tr.live()
+        || tr.quiet.get()
+        || rabuka_engine::core::runtime_flags::is_search_quiet()
+    {
         return;
     }
     let id = match card_id {
@@ -1215,7 +1269,7 @@ pub fn direct_op_enter(state: &GameState, op: &str) {
         Some(t) => t,
         None => return,
     };
-    if !tr.live() || tr.quiet.get() {
+    if trace_suppressed(&tr) {
         return;
     }
     if tr.direct_op_depth.get() > 0 {

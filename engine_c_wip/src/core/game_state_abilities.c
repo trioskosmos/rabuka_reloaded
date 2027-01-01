@@ -2255,9 +2255,23 @@ static void rb_emit_auto_ability_choice(GameState *g, const char *player_id,
                                         const int *idxs, int n);
 
 /* abilities.rs:1473-1476 -- collect the queue indices that are (a) still
-   available and (b) owned by `pl`, up to `pre_len`. */
+   available and (b) owned by `pl`, up to `pre_len`. ONE filter chain for both
+   Rule 9.5.3.2 consumers (pca scan + generic drain): the two used to be
+   hand-rolled copies that drifted silently, showing up only as prompts the
+   Rust trace did not have.
+
+   `skip_inflight` encodes the ONE context difference between the consumers:
+   Rust evaluates the pool only at a scan top, and resume_queue_with_choice
+   runs a resumed entry's owed effect BEFORE any scan top can run, so a
+   mid-flight (effect_started) entry can never join a Rust pool. The C drain's
+   check runs at the re-entry point where the owed-effect entry is still
+   effect_started, so the drain must skip it (skip_inflight=1) or it ties a
+   mid-resolution entry with a standby entry and raises a phantom prompt
+   (measured: soak seed 1353449473 decks=2/0 first=1 step=364, pending
+   mandatory SelectCard with count=0 and no skip). The pca scan runs only at
+   genuine Idle tops (skip_inflight=0), which is Rust's exact shape. */
 static int par_available_for(const GameState *g, int pl, int pre_len,
-                             int *out, int max)
+                             int *out, int max, int skip_inflight)
 {
     const char *pid = (pl == 0) ? "p1" : "p2";
     int n = 0;
@@ -2269,6 +2283,8 @@ static int par_available_for(const GameState *g, int pl, int pre_len,
            Rust's real standby entries may have card_id == None too. */
         if (g->queue.entries[i].is_dummy) continue;
         if (!rb_queue_is_entry_available(g, i)) continue;
+        /* C drain context: see the skip_inflight note above. */
+        if (skip_inflight && g->queue.entries[i].effect_started) continue;
         /* Rust's event_bus prefilter drops condition-failed scans before
            enqueue, and cost_paid entries belong to an in-flight cost answer.
            Counting either here raised phantom SelectAutoAbility prompts. */
@@ -2280,6 +2296,54 @@ static int par_available_for(const GameState *g, int pl, int pre_len,
         out[n++] = i;
     }
     return n;
+}
+
+/* queue.rs:198-240 -- the post-loop TAS branch of process_player_abilities_
+   depth, extracted so the PENDING-CHOICE exit runs it too. Rust's `if self
+   .has_pending_choice() { break; }` (queue.rs:159-161) breaks the for loop,
+   and this scan sits AFTER the loop: a prompt never suppresses it. That is
+   load-bearing beyond watcher scanning -- the scan's flush_events ->
+   collect_pending_player_events is what harvests a deck refresh the parked
+   effect performed (look_at_with_refresh -> Player::refresh ->
+   deck_refresh_pending_event), pruning the refreshed-back yell reveals from
+   revealed_cards and dispatching the DeckRefreshed pure-push watchers.
+   Measured on START:DASH!!'s live-success look (mill_distinct_live_recovery
+   pair): with the prompt open the C skipped this block entirely, the stale
+   yell REV entries survived into the first SelectCard prompt's state dump,
+   the harness resynced, and the three recorded pick answers then found no
+   pending choice at all.
+
+   Returns 1 when the scan ran and the queue may be re-entered for watchers
+   it enqueued (queue.rs:234-236 batch_rerun = !has_pending_choice), 0
+   otherwise (guard failed, or a prompt is open). */
+static int pca_post_loop_tas(GameState *g, int pl)
+{
+    if (!g) return 0;
+    {
+        int appeared_marker = g->recently_appeared.n > 0;
+        int energy_placed = rb_batch_has_effect_energy_placement(g);
+        RB_DEBUG_LOG("[PCA_POSTLOOP_GUARD] pl=%d batch_n=%d energy=%d appeared=%d pending=%d refresh_p0=%d refresh_p1=%d rev_n=%d\n",
+                pl, g->n_batch_movements, energy_placed, appeared_marker,
+                g->queue.has_pending, g->deck_refresh_pending[0],
+                g->deck_refresh_pending[1], g->revealed.n);
+        if (!(g->n_batch_movements > 0 || energy_placed || appeared_marker))
+            return 0;
+        int moved_int[RB_MAX_RECENTLY_MOVED];
+        int n = g->recently_moved.n > RB_MAX_RECENTLY_MOVED
+                    ? RB_MAX_RECENTLY_MOVED : g->recently_moved.n;
+        for (int i = 0; i < n; i++) moved_int[i] = g->recently_moved.v[i];
+        (void)rb_trigger_auto_abilities_for_player_with_event(
+            g, pl, moved_int, n, g->position_change_occurred_this_turn,
+            energy_placed);
+        rb_i16vec_clear(&g->recently_moved);
+        rb_i16vec_clear(&g->recently_appeared);
+        if (!g->queue.has_pending)
+            rb_state_change_clear(&g->recently_state_changed);
+        g->n_batch_movements = 0;
+        g->n_position_change_events = 0;
+        g->n_batch_triggered_keys = 0;
+        return !g->queue.has_pending;
+    }
 }
 
 int rb_process_player_abilities(GameState *g, int pl) {
@@ -2411,7 +2475,7 @@ int rb_process_player_abilities(GameState *g, int pl) {
         g->depth_first_cutoff = 0;
         RB_AUTO_HEAP_ARRAY(int, avail, pre_len);
         if (!avail) break;
-        int n_avail = par_available_for(g, pl, pre_len, avail, pre_len);
+        int n_avail = par_available_for(g, pl, pre_len, avail, pre_len, 0);
         if (rb_ability_debug_enabled())
             fprintf(stderr, "[PCA_AVAIL] pl=%d pre_len=%d n_avail=%d state=%d\n",
                     pl, pre_len, n_avail, g->queue.state);
@@ -2478,7 +2542,35 @@ int rb_process_player_abilities(GameState *g, int pl) {
         rb_i16vec_clear(&g->recently_moved);
         if (had_appearances) rb_i16vec_set_one(&g->recently_appeared, -1);
         if (g->queue.has_pending) {
+            RB_DEBUG_LOG("[PCA_PENDING_BREAK] pl=%d batch_n=%d refresh_p0=%d refresh_p1=%d rev_n=%d\n",
+                    pl, g->n_batch_movements, g->deck_refresh_pending[0],
+                    g->deck_refresh_pending[1], g->revealed.n);
             g->queue.state = RB_QUEUE_AWAITING_CHOICE;
+            /* queue.rs:159-161 breaks the for loop, and the post-loop TAS scan
+               (queue.rs:198-240) sits AFTER it -- so Rust still runs that
+               scan with the prompt open. What this cluster needs from it is
+               the FLUSH inside dispatch_event_scan:
+               collect_pending_player_events harvests a deck refresh the
+               parked effect performed (look_at_with_refresh ->
+               Player::refresh -> deck_refresh_pending_event) and prunes the
+               refreshed-back yell reveals from revealed_cards. Measured on
+               START:DASH!!'s live-success look (mill_distinct_live_recovery
+               pair): skipping the block left the stale REV entries in the
+               first SelectCard prompt's state dump, the harness resynced, and
+               the three recorded pick answers then found no pending choice.
+
+               The WATCHER half of the scan is deliberately NOT run here yet:
+               Rust evaluates it against a movement batch its per-resolution
+               clear_effect_tracking already closed and against claim keys its
+               own batch lifecycle still holds, while the C's n_batch_movements
+               / claimed keys keep the pre-park semantics. Running the full
+               scan on this path retired those claims early and re-enqueued a
+               turn-limited 自動 the old flow correctly kept claimed
+               (measured: hs_pb1_001 jidou-activated energy raised a phantom
+               SelectTarget, Dive's blade grant stacked 2 instead of 4).
+               Flush-only is the faithful slice; the scan-on-pending gap stays
+               open until the C closes its batch per resolution like Rust. */
+            (void)rb_collect_pending_player_events(g);
             break;
         }
         /* Rust's resolve_ability -> ability_queue.complete_current() marks the
@@ -2553,27 +2645,7 @@ int rb_process_player_abilities(GameState *g, int pl) {
            enqueued and resolved stays CLAIMED across later debut scans
            (ai_grant) exactly like Rust. batch_rerun re-enters the drain for
            freshly enqueued watchers (queue.rs:234-236). */
-        {
-            int appeared_marker = g->recently_appeared.n > 0;
-            int energy_placed = rb_batch_has_effect_energy_placement(g);
-            if (g->n_batch_movements > 0 || energy_placed || appeared_marker) {
-                int moved_int[RB_MAX_RECENTLY_MOVED];
-                int n = g->recently_moved.n > RB_MAX_RECENTLY_MOVED
-                            ? RB_MAX_RECENTLY_MOVED : g->recently_moved.n;
-                for (int i = 0; i < n; i++) moved_int[i] = g->recently_moved.v[i];
-                (void)rb_trigger_auto_abilities_for_player_with_event(
-                    g, pl, moved_int, n, g->position_change_occurred_this_turn,
-                    energy_placed);
-                rb_i16vec_clear(&g->recently_moved);
-                rb_i16vec_clear(&g->recently_appeared);
-                if (!g->queue.has_pending)
-                    rb_state_change_clear(&g->recently_state_changed);
-                g->n_batch_movements = 0;
-                g->n_position_change_events = 0;
-                g->n_batch_triggered_keys = 0;
-                if (!g->queue.has_pending) batch_rerun = 1;
-            }
-        }
+        batch_rerun = pca_post_loop_tas(g, pl);
     }
     } /* end while batch_rerun (queue.rs:241) */
 
@@ -3076,7 +3148,6 @@ int rb_queue_try_auto_order_prompt(GameState *g, int pl) {
        prompt and re-prompted forever (measured: parity_cce_gaps a7/a8). */
     if (g->queue.has_pending || g->queue.state == RB_QUEUE_AWAITING_CHOICE) return 0;
     const char *short_id = (pl == 0) ? "p1" : "p2";
-    const char *long_id  = (pl == 0) ? "player1" : "player2";
     /* Rust has ONE Rule 9.5.3.2 producer (core/game_state/abilities/queue.rs:43-52)
        whose available pool is bounded by `depth_first_cutoff.unwrap_or(len)`:
        entries freshly enqueued by the promoted ability are drained depth-first
@@ -3086,39 +3157,18 @@ int rb_queue_try_auto_order_prompt(GameState *g, int pl) {
                                         : g->queue.n_entries;
     RB_AUTO_HEAP_ARRAY(int, avail, pre_len);
     if (!avail) return 0;
-    int n = 0;
-    for (int i = 0; i < pre_len && i < g->queue.n_entries; i++) {
-        const RbQueueEntry *e = &g->queue.entries[i];
-        if (e->completed || e->effect_started) continue;
-        if (e->is_dummy) continue;
-        if ((e->cost_paid || e->cond_failed_at_enqueue) && rb_debug_enabled("RB_DRAIN_TRACE"))
-            fprintf(stderr, "[AUTO_ORDER_SKIP] idx=%d cid=%d ab=%d cost_paid=%d condfail=%d\n",
-                    i, (int)e->card_id, (int)e->ability_idx,
-                    (int)e->cost_paid, (int)e->cond_failed_at_enqueue);
-        /* An entry whose COST was just answered is mid-resolution, not a fresh
-           standby: the drain is re-entering it to run the effect it owes
-           (ability_queue.c:2143-2176, "the entry is left OPEN, only stamped
-           cost_paid, so the drain ... resumes this entry and executes the
-           effect exactly once"). Rust's Rule 9.5.3.2 tie-check runs only
-           inside process_player_abilities_depth when the queue is IDLE
-           (queue.rs:39 `if !self.ability_queue.is_idle() { break; }`) --
-           a resumed cost answer goes through resume_queue_with_choice ->
-           FinishPaid -> run_ability_effect on THAT entry first, so the other
-           standby entry never joins it in an ordering prompt. Counting a
-           cost_paid entry here raised a phantom SelectAutoAbility where Rust
-           had the resumed effect's own prompt (measured: q30_multiple_same_
-           name_only_one_buffed, other_same_name_not_buffed,
-           same_name_target_excludes_different_name_and_opponent_instances,
-           two_distinct_groups_no_effect). */
-        if (e->cost_paid) continue;
-        /* Not a real standby ability when Rust's scan would have dropped it
-           (watch mask / prefilter): see the field note in rabuka.h. */
-        if (e->cond_failed_at_enqueue) continue;
-        const char *owner = rb_queue_entry_player_id(g, i);
-        if (!owner) continue;
-        if (strcmp(owner, short_id) && strcmp(owner, long_id)) continue;
-        avail[n++] = i;
-    }
+    /* ONE pool builder for BOTH Rule 9.5.3.2 consumers. This used to be a
+       hand-rolled second copy of par_available_for's filter chain (dummy /
+       started / cond_failed / cost_paid / owner); two copies of the same
+       filter drift exactly the way duplicated filters do, and the drift only
+       showed up as a prompt the Rust trace did not have -- the worst kind of
+       divergence to debug, because the pool each side saw was never printed
+       next to the other. par_available_for is the scanned copy the pca port
+       (game_state_abilities.c:2414) runs; the drain now sees the SAME pool
+       the pca would see at the same queue state, so a prompt difference
+       between the two consumers can only come from pre_len, which is one
+       line to inspect. */
+    int n = par_available_for(g, pl, pre_len, avail, pre_len, 1);
     if (n < 2) return 0;
     g->depth_first_cutoff = 0;
     if (rb_debug_enabled("RB_DRAIN_TRACE")) {

@@ -8,17 +8,17 @@
 > after each structural slice, not the driver of it.
 
 <!-- AUTO-GENERATED BEGIN: atlas-baseline -->
-Current measured snapshot (`report_s10` on corpus `traces_s10`):
+Current measured snapshot (`report_rz2` on corpus `traces_20270101_090335_28372`):
 
 | Status | Traces |
 |---|---:|
-| PASS | 5,694 |
-| DIVERGED | 54 |
+| PASS | 5,704 |
+| DIVERGED | 41 |
 | PARTIAL | 0 |
 | SETUP_ONLY | 0 |
 | CRASH | 0 |
 
-- `DIVERGED` 54 = genuine C behavioural differences; fix shared mechanisms only, never per-card branches.
+- `DIVERGED` 41 = genuine C behavioural differences; fix shared mechanisms only, never per-card branches.
 - `PARTIAL` 0 / `SETUP_ONLY` 0 — see [TRACE_V2_RECOMPUTE_AND_PRUNING.md](TRACE_V2_RECOMPUTE_AND_PRUNING.md) for status semantics and [ENGINE_COMPLEXITY_REMAINING.md](ENGINE_COMPLEXITY_REMAINING.md) P2 for paused-state export/import.
 <!-- AUTO-GENERATED END: atlas-baseline -->
 

@@ -527,6 +527,10 @@ fn proj_stage_need_pick(
 /// `take_pooled_sim` + O(1) board/score math (no inner DP).
 /// `V15_OLD_PROJ_CHOICE=1` restores full `choose_choice_action_1step`.
 pub fn choose_choice_action_fast_proj(gs: &GameState, actions: &[Action], me: u8) -> Action {
+    // Speculative evaluation runs engine actions on pooled clones; mark the
+    // whole search scope quiet so `execute_action` skips the Rule 12-1
+    // boundary hash and the trace hooks never record a simulation op.
+    let _quiet = crate::core::runtime_flags::SearchQuietGuard::enter();
     if actions.len() <= 1 {
         return actions.first().cloned().unwrap_or(Action {
             description: "pass".into(),
@@ -842,6 +846,7 @@ fn close_any_number_chain(sim: &mut GameState, me: u8) {
 }
 
 fn choose_choice_action_inner(gs: &GameState, actions: &[Action], me: u8, depth: u8) -> Action {
+    let _quiet = crate::core::runtime_flags::SearchQuietGuard::enter();
     if actions.len() <= 1 {
         return actions.first().cloned().unwrap_or(Action {
             description: "pass".into(),
@@ -1061,6 +1066,7 @@ pub fn ranked_main_choice_candidates_with(
     me: u8,
     followup_cap: usize,
 ) -> Vec<(usize, f64)> {
+    let _quiet = crate::core::runtime_flags::SearchQuietGuard::enter();
     if actions.is_empty() {
         return Vec::new();
     }
@@ -1233,6 +1239,7 @@ pub fn ranked_main_choice_candidates_with(
 /// pooled clones, skipping the 6× inner follow-up expansion (up to 14× fewer
 /// leaf evaluations than `choose_main_choice_action`).
 pub fn choose_main_choice_rollout(gs: &GameState, actions: &[Action], me: u8) -> Action {
+    let _quiet = crate::core::runtime_flags::SearchQuietGuard::enter();
     if actions.len() <= 1 {
         return actions.first().cloned().unwrap_or(Action {
             description: "pass".into(),

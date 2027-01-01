@@ -172,11 +172,12 @@ int rb_gsc_active_player_index(const GameState *g) {
         return g->second_attacker;  /* MulliganSecondAttacker | LiveCardSetSecond | SecondPerf */
     default:
         /* TurnPhase::FirstAttackerNormal => first, SecondAttackerNormal =>
-         * second, Live => first. The Live case is already covered by the
-         * explicit arms above (every live phase is listed), so a non-live
-         * phase here is a NORMAL phase; which attacker owns it is carried by
-         * g->first_attacker / g->second_attacker. */
-        return g->first_attacker;
+         * second, Live => first. A normal phase is owned by the attacker
+         * whose turn it is; reading only first_attacker here made every
+         * active-player query (phase_target:self, etc.) return P1 during
+         * P2's main phase. */
+        return (g->current_turn_phase == RB_GSC_TP_SECOND_ATTACKER_NORMAL)
+                   ? g->second_attacker : g->first_attacker;
     }
 }
 

@@ -975,8 +975,23 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                choice hand-cost path recorded recently_moved but never scanned,
                so the watcher's only scan was the one BEFORE the discard and it
                read an empty batch. */
-            if (choice_moved_n(self) > moved_before)
+            if (choice_moved_n(self) > moved_before) {
                 rb_trigger_auto_abilities_for_movement(g, actor);
+                /* queue.rs:237-239 -- in Rust this scan IS the PCA post-loop
+                   TAS branch: the branch enqueues this batch's watchers and
+                   then retires this_batch_triggered_ability_ids in the same
+                   breath, so the NEXT batch (a look_and_select remainder
+                   discard after the cost answer) claims fresh and its own
+                   watcher instance enqueues. The C's cost-answer path scans
+                   directly here without the retire, so the first batch's
+                   (card, ability) key survived and the second batch's claim
+                   was vetoed -- Ren bp5-005 recovered once instead of
+                   prompting over both instances (measured:
+                   hazuki_ren_bp5_005_optional_pay_recovery_triggers_once_
+                   from_look_and_select_discard, Rust enqueues one watcher
+                   per batch, C dropped the second to dup=1). */
+                g->n_batch_triggered_keys = 0;
+            }
         } else {
             if (cur >= 0) g->queue.entries[cur].optional_cost_result = 0;
         }
