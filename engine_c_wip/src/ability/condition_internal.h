@@ -39,6 +39,7 @@ int card_base_has_colour(const Card *cc, int colour);
 int eval_operator(int actual, const char *op, int threshold);
 int target_player_idx(int actor, const Condition *c);
 int count_in_zone(const struct GameState *g, int pl, const char *loc);
+int zone_ids_cap(const struct GameState *g, int pl, const char *loc);
 int zone_ids(const struct GameState *g, int pl, const char *loc, int *out, int max);
 int zone_ids_cond(const struct GameState *g, int pl, const Condition *cond,
                   const char *loc, int *out, int max);

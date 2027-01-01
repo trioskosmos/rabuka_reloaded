@@ -58,7 +58,6 @@ void rb_trigger_auto_ability(GameState *g, const char *ability_id,
 int rb_process_pending_auto_abilities_for_player(GameState *g, int active_seat);
 
 #define TR2_LINE 16384
-#define TR2_MAX_LINES 400000
 #define TR2_MAX_BLOCK 1024
 #define TR2_MAX_RUST_ID 32768
 #define TR2_MAX_DIFF_PER_FILE 40
@@ -119,12 +118,13 @@ enum {
     TR2_HID_RV = 1u << 18, TR2_HID_SU = 1u << 19, TR2_HID_ME = 1u << 20,
     TR2_HID_SH = 1u << 21, TR2_HID_PE = 1u << 22, TR2_HID_FU = 1u << 23,
     TR2_HID_BT = 1u << 24, TR2_HID_CR = 1u << 25, TR2_HID_TP = 1u << 26,
+    TR2_HID_DT = 1u << 27,
 };
-#define TR2_HID_COUNT 27
+#define TR2_HID_COUNT 28
 static const char *const tr2_hid_names[TR2_HID_COUNT] = {
     "TM", "CL", "TE", "WI", "RC", "AI", "SN", "AH", "AP", "AS", "RA",
     "LS", "PC", "TS", "RS", "YC", "DR", "RM", "RV", "SU", "ME", "SH", "PE",
-    "FU", "BT", "CR", "TP"
+    "FU", "BT", "CR", "TP", "DT"
 };
 /* Clean ledgers — compared by default (see the header comment). */
 #define TR2_HID_CLEAN_DEFAULT \
@@ -924,6 +924,26 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
             if (strcmp(tok[5], "-"))
                 snprintf(g->recently_moved_from_zone, sizeof g->recently_moved_from_zone,
                          "%s", tok[5]);
+        } else if (!strcmp(tok[0], "DT") && nt >= 3) {
+            /* Hidden per-seat deployed_this_turn (Rule 9.6.2.1.2.1): Rust
+               fixtures call track_deployment directly, so the lock is not
+               derivable from visible state. Replace both bitsets
+               authoritatively; ids are rust_ids mapped via c_of_rust. */
+            for (int pl = 0; pl < 2; pl++) {
+                rb_deployed_clear_player(g, pl);
+                char dbuf[TR2_LINE];
+                snprintf(dbuf, sizeof dbuf, "%s", tok[pl + 1]);
+                char *dt = dbuf;
+                while (dt && *dt && strcmp(dt, "-")) {
+                    char *comma = strchr(dt, ',');
+                    if (comma) *comma = 0;
+                    int rid = atoi(dt);
+                    int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID)
+                                  ? c_of_rust[rid] : -1;
+                    if (cid >= 0) rb_deployed_mark(g, pl, cid);
+                    dt = comma ? comma + 1 : NULL;
+                }
+            }
         } else if (!strcmp(tok[0], "CL") && nt >= 3) {
             import_cl_line(g, tok[1], tok[2]);
         } else if (!strcmp(tok[0], "RV") && nt >= 2) {
@@ -2058,9 +2078,42 @@ static int dump_hidden_lines(TestGame *tg, char out[][TR2_LINE], int n, int max_
         int arr = g->baton_touch_arriving_card_id;
         int rrep = (rep >= 0 && rep < RB_MAX_CARD_IDS) ? rust_of_c[rep] : -1;
         int rarr = (arr >= 0 && arr < RB_MAX_CARD_IDS) ? rust_of_c[arr] : -1;
-        snprintf(out[n++], TR2_LINE, "BT %d %d %d %d %s",
+        /* 6th field: the arriving-card LIST (rust ids), matching Rust's BT
+           emitter so the round-trip carries the plural ledger both ways. */
+        char btlist[TR2_LINE];
+        size_t btl = 0;
+        btlist[0] = '\0';
+        for (int bi = 0; bi < g->n_baton_touch_arriving_card_ids; bi++) {
+            int bcid = g->baton_touch_arriving_card_ids[bi];
+            int brid = (bcid >= 0 && bcid < RB_MAX_CARD_IDS) ? rust_of_c[bcid] : -1;
+            btl += (size_t)snprintf(btlist + btl, sizeof btlist - btl,
+                                    btl ? ",%d" : "%d", brid);
+            if (btl >= sizeof btlist) break;
+        }
+        snprintf(out[n++], TR2_LINE, "BT %d %d %d %d %s %s",
                  g->baton_touch_count_p1, g->baton_touch_count_p2, rrep, rarr,
-                 g->recently_moved_from_zone[0] ? g->recently_moved_from_zone : "-");
+                 g->recently_moved_from_zone[0] ? g->recently_moved_from_zone : "-",
+                 btl ? btlist : "-");
+    }
+    /* DT — per-seat deployed_this_turn, emitted as rust_ids to match Rust. */
+    if ((mask & TR2_HID_DT) && n < max_out) {
+        char dtline[TR2_LINE];
+        int w = snprintf(dtline, sizeof dtline, "DT");
+        for (int pl = 0; pl < 2 && w < (int)sizeof dtline; pl++) {
+            w += snprintf(dtline + w, sizeof dtline - w, " ");
+            size_t before = (size_t)w;
+            for (int cid = 0; cid < RB_MAX_CARD_IDS && w < (int)sizeof dtline; cid++) {
+                if (!rb_deployed_has(g, pl, cid)) continue;
+                int rid = rust_of_c[cid];
+                if (rid < 0) continue;
+                w += snprintf(dtline + w, sizeof dtline - w,
+                              (w > 0 && (size_t)w > before && dtline[w - 1] != ' ')
+                                  ? ",%d" : "%d", rid);
+            }
+            if ((size_t)w == before + 1)
+                snprintf(dtline + w - 1, sizeof dtline - w + 1, "-");
+        }
+        snprintf(out[n++], TR2_LINE, "%s", dtline);
     }
     return n;
 }
@@ -2779,13 +2832,29 @@ static void run_trace_file(const char *path, int resync) {
         fflush(stdout);
         return;
     }
-    static char *lines[TR2_MAX_LINES];
+    /* Growable line table: concatenated traces from unnamed worker threads
+       (`unknown.trace`) can exceed any fixed cap; a cap silently truncated the
+       tail mid-block and judged a partial state against the live engine. */
+    char **lines = NULL;
+    size_t lines_cap = 0;
     int nlines = 0;
     char tmp[TR2_LINE];
-    while (fgets(tmp, sizeof tmp, f) && nlines < TR2_MAX_LINES) {
+    while (fgets(tmp, sizeof tmp, f)) {
         tmp[strcspn(tmp, "\r\n")] = 0;
         size_t l = strlen(tmp);
         while (l > 0 && tmp[l - 1] == ' ') tmp[--l] = 0;
+        if ((size_t)nlines == lines_cap) {
+            lines_cap = lines_cap ? lines_cap * 2 : 4096;
+            char **grown = realloc(lines, lines_cap * sizeof *lines);
+            if (!grown) {
+                fprintf(stderr, "FATAL: out of memory reading trace %s\n", path);
+                fclose(f);
+                for (int i = 0; i < nlines; i++) free(lines[i]);
+                free(lines);
+                return;
+            }
+            lines = grown;
+        }
         lines[nlines] = xstrdup(tmp);
         nlines++;
     }
@@ -3003,6 +3072,7 @@ static void run_trace_file(const char *path, int resync) {
     }
 
     for (int i = 0; i < nlines; i++) free(lines[i]);
+    free(lines);
 
     const char *status;
     int bad = st.actions_fail + st.ar_mismatch + st.sync_bad + st.checks_fail + st.idle_bad;

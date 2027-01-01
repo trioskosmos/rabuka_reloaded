@@ -33,26 +33,36 @@ int rb_get_selection_indices_filter(const int *cards, int n, const RbCardFilter 
 
 /* Mirror util.rs::zone_cards — fill out_ids (capacity max) with card_no indices
    for the named zone of player pl; returns the count written. */
-int rb_zone_cards(const struct GameState *g, int pl, const char *zone, int *out_ids, int max) {
+/* Canonical RbBag backing a named player zone, or NULL for the virtual zones
+   (stage / selected_cards / revealed_cards). One branch chain shared by the
+   caller-sized and owned-exact zone snapshot readers below. */
+static const RbBag *rb_zone_bag(const GameState *g, int pl, const char *zone)
+{
     const RbPlayer *P = &g->p[pl];
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_HAND)) return &P->hand;
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_DECK) ||
+        rb_core_zone_is(zone, RB_CORE_ZONE_DECK_TOP) ||
+        rb_core_zone_is(zone, RB_CORE_ZONE_DECK_BOTTOM)) return &P->deck;
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_DISCARD) ||
+        rb_core_zone_is(zone, RB_CORE_ZONE_WAITROOM)) return &P->discard;
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY) ||
+        rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_ZONE)) return &P->energy;
+    if (!strcmp(zone, "live") || rb_core_zone_is(zone, RB_CORE_ZONE_LIVE_CARD_ZONE)) return &P->live;
+    if (!strcmp(zone, "success") || !strcmp(zone, "success_live_zone") ||
+        !strcmp(zone, "success_live_card_zone")) return &P->success;
+    return NULL;
+}
+
+int rb_zone_cards(const struct GameState *g, int pl, const char *zone, int *out_ids, int max) {
+    if (!g || !zone || !out_ids || max <= 0 || pl < 0 || pl > 1) return 0;
     int n = 0;
     #define PUSH(cid) do { if (n < max) out_ids[n++] = (cid); } while(0)
-    if (!zone) return 0;
-    if (rb_core_zone_is(zone, RB_CORE_ZONE_STAGE)) {
-        for (int i = 0; i < RB_STAGE_SIZE; i++) if (P->stage[i] != RB_EMPTY_SLOT) PUSH(P->stage[i]);
-    } else if (rb_core_zone_is(zone, RB_CORE_ZONE_HAND)) {
-        for (int i = 0; i < P->hand.n; i++) PUSH(P->hand.v[i]);
-    } else if (rb_core_zone_is(zone, RB_CORE_ZONE_DECK) || rb_core_zone_is(zone, RB_CORE_ZONE_DECK_TOP) || rb_core_zone_is(zone, RB_CORE_ZONE_DECK_BOTTOM)) {
-        for (int i = 0; i < P->deck.n; i++) PUSH(P->deck.v[i]);
-    } else if (rb_core_zone_is(zone, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(zone, RB_CORE_ZONE_WAITROOM)) {
-        for (int i = 0; i < P->discard.n; i++) PUSH(P->discard.v[i]);
-    } else if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY) || rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_ZONE)) {
-        for (int i = 0; i < P->energy.n; i++) PUSH(P->energy.v[i]);
-    } else if (!strcmp(zone, "live") || rb_core_zone_is(zone, RB_CORE_ZONE_LIVE_CARD_ZONE)) {
-        for (int i = 0; i < P->live.n; i++) PUSH(P->live.v[i]);
-    } else if (!strcmp(zone, "success") || !strcmp(zone, "success_live_zone") ||
-               !strcmp(zone, "success_live_card_zone")) {
-        for (int i = 0; i < P->success.n; i++) PUSH(P->success.v[i]);
+    const RbBag *bag = rb_zone_bag(g, pl, zone);
+    if (bag) {
+        for (int i = 0; i < bag->n; i++) PUSH(bag->v[i]);
+    } else if (rb_core_zone_is(zone, RB_CORE_ZONE_STAGE)) {
+        for (int i = 0; i < RB_STAGE_SIZE; i++)
+            if (g->p[pl].stage[i] != RB_EMPTY_SLOT) PUSH(g->p[pl].stage[i]);
     } else if (rb_core_zone_is(zone, RB_CORE_ZONE_SELECTED_CARDS)) {
         /* Not a player zone: the relay lives on the GameState (Rust maps
            Zone::SelectedCards to gs.selected_cards()). Without this arm a
@@ -65,6 +75,28 @@ int rb_zone_cards(const struct GameState *g, int pl, const char *zone, int *out_
         for (int i = 0; i < g->revealed.n; i++) PUSH(g->revealed.v[i].card);
     }
     #undef PUSH
+    return n;
+}
+
+/* Exact-size owned snapshot, auto-freed via RB_ZONE_IDS. Rust's zone_card_ids
+   returns a Vec; replacing fixed RB_MAX_ZONE stack scratch with this removes
+   the silent overflow cap from every caller. */
+int rb_zone_cards_owned(const GameState *g, int pl, const char *zone, int **out)
+{
+    if (!out) return 0;
+    *out = NULL;
+    if (!g || !zone || pl < 0 || pl > 1) return 0;
+    int cap = 0;
+    const RbBag *bag = rb_zone_bag(g, pl, zone);
+    if (bag) cap = bag->n;
+    else if (rb_core_zone_is(zone, RB_CORE_ZONE_STAGE)) cap = RB_STAGE_SIZE;
+    else if (rb_core_zone_is(zone, RB_CORE_ZONE_SELECTED_CARDS)) cap = g->n_selected_cards;
+    else if (rb_core_zone_is(zone, RB_CORE_ZONE_REVEALED_CARDS)) cap = g->revealed.n;
+    if (cap <= 0) return 0;
+    int *ids = (int *)calloc((size_t)cap, sizeof(int));
+    if (!ids) return 0;
+    int n = rb_zone_cards(g, pl, zone, ids, cap);
+    *out = ids;
     return n;
 }
 

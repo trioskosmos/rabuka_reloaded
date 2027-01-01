@@ -947,6 +947,23 @@ pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
                 }
             ));
         }
+        // DT — per-seat deployed_this_turn (Rule 9.6.2.1.2.1). Fixtures call
+        // Player::track_deployment directly before SYNC, and this bitset is not
+        // derivable from the visible board; C needs it authoritatively to gate
+        // plays and baton touches on the same locked member. Emitted
+        // unconditionally so a cleared lock is authoritative too.
+        let dt = |list: &smallvec::SmallVec<[i16; 4]>| -> String {
+            if list.is_empty() {
+                "-".to_string()
+            } else {
+                list.iter().map(|cid| cid.to_string()).collect::<Vec<_>>().join(",")
+            }
+        };
+        out.push(format!(
+            "DT {} {}",
+            dt(&state.player1.deployed_this_turn),
+            dt(&state.player2.deployed_this_turn)
+        ));
     }
     // CR — per-seat yell-revealed card counts (player1 / player2). Fixtures
     // push directly into these buffers (e.g. 渡辺曜 PL!S-bp3-005-R's two-sided

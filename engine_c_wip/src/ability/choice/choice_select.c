@@ -30,12 +30,6 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
     int has_cost = rb_queue_current_cost_action(g, cost_act, sizeof(cost_act));
     if (!effect_started && has_cost && !strcmp(cost_act, "reveal")) return 0;
 
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
-    if (!ids) return 0;
-#else
-    int ids[RB_MAX_ZONE];
-#endif
     /* The hand the prompt is ABOUT. `saved_pending.target` names it ("opponent"
      * for PL!S-pb2-006-PP's 「相手は手札を2枚…」), and reading the ACTOR's hand
      * made every pick on an opponent's hand unmappable: n_picked stayed 0 and
@@ -44,15 +38,12 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
      * inspect it -- so the seat the prompt names is the hand that is read. */
     int pick_pl = actor;
     if (choice_target_kind(rb_cstr(ch->target)) == RB_CTK_OPPONENT) pick_pl = actor ^ 1;
-    int n_ids = rb_zone_cards(g, pick_pl, "hand", ids, RB_MAX_ZONE);
+    RB_ZONE_IDS(ids, g, pick_pl, "hand");
+    int n_ids = ids_n;
     /* ctx.mfi already applied by the caller; drop out-of-range and duplicate
        positions the way Rust's `.get(idx)` / `moved_cards.push` pair does. */
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_ARRAY(int, picked, RB_MAX_ZONE);
+    RB_AUTO_HEAP_ARRAY(int, picked, n_indices);
     if (!picked) return 0;
-#else
-    int picked[RB_MAX_ZONE];
-#endif
     int n_picked = 0;
     for (int i = 0; i < n_indices; i++) {
         /* The answer is a position in the OFFERED set. Rust resolves it with
@@ -65,7 +56,7 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
         int dup = 0;
         for (int j = 0; j < n_picked; j++) if (picked[j] == idx) { dup = 1; break; }
         if (dup) continue;
-        if (n_picked < RB_MAX_ZONE) picked[n_picked++] = idx;
+        picked[n_picked++] = idx;
     }
 
     /* ── hand COST payment (choice.rs:683-743) ── */
@@ -165,16 +156,12 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
 #endif
                 /* payment.rs:317-325 `available_idxs`: still-legal positions
                    in the POST-MOVE hand filtered by the choice's own filter. */
-#ifdef RB_PROFILE_TIGHT
-                RB_TIGHT_HEAP_ARRAY(int, avail, RB_MAX_ZONE);
+                RB_ZONE_IDS(now_hand, g, pick_pl, "hand");
+                RB_AUTO_HEAP_ARRAY(int, avail, now_hand_n);
                 if (!avail) return 1;
-#else
-                int avail[RB_MAX_ZONE];
-#endif
                 int avail_n = 0;
-                int now_n = rb_zone_cards(g, pick_pl, "hand", ids, RB_MAX_ZONE);
-                for (int i = 0; i < now_n && avail_n < RB_MAX_ZONE; i++) {
-                    if (choice_discard_pick_legal(ch, ids[i])) avail[avail_n++] = i;
+                for (int i = 0; i < now_hand_n; i++) {
+                    if (choice_discard_pick_legal(ch, now_hand[i])) avail[avail_n++] = i;
                 }
                 if (avail_n > 0) {
                     snprintf(en, 80, "Select more card(s) from hand for cost (or skip to finish)");
@@ -223,12 +210,8 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
             /* choice.rs:1334-1347 `fi`: the candidates are the hand positions NOT
                already picked on earlier rounds, or the same card is offered and
                picked twice. */
-#ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_ARRAY(int, avail, RB_MAX_ZONE);
+            RB_AUTO_HEAP_ARRAY(int, avail, n_ids);
             if (!avail) return 1;
-#else
-            int avail[RB_MAX_ZONE];
-#endif
             int avail_n = 0;
             for (int i = 0; i < n_ids; i++) {
                 /* select_card.rs:458-489 builds all_hand_idxs BEFORE inserting
@@ -245,7 +228,7 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
                 int dup = 0;
                 for (int j = 0; j < choice_sel_n(self); j++)
                     if (choice_sel_at(self, j) == ids[i]) { dup = 1; break; }
-                if (!dup && avail_n < RB_MAX_ZONE) avail[avail_n++] = i;
+                if (!dup) avail[avail_n++] = i;
             }
             choice_build_reprompt(g, actor, "hand", remaining, en, ja, 0, avail, avail_n);
             return 1;
@@ -273,21 +256,17 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
             snprintf(ja, 96, "手札からさらに選択（スキップで終了）");
             /* select_card.rs:1409-1420 `fi`: the still-legal positions in the
                POST-MOVE hand, not the pre-move `ids[]` snapshot. */
-#ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_ARRAY(int, avail, RB_MAX_ZONE);
+            RB_ZONE_IDS(now_hand, g, pick_pl, "hand");
+            RB_AUTO_HEAP_ARRAY(int, avail, now_hand_n);
             if (!avail) return 1;
-#else
-            int avail[RB_MAX_ZONE];
-#endif
             int avail_n = 0;
-            int now_n = rb_zone_cards(g, pick_pl, "hand", ids, RB_MAX_ZONE);
-            for (int i = 0; i < now_n; i++) {
-                int cid = ids[i];
+            for (int i = 0; i < now_hand_n; i++) {
+                int cid = now_hand[i];
                 if (!choice_discard_pick_legal(ch, cid)) continue;
                 int dup = 0;
                 for (int j = 0; j < choice_sel_n(self); j++)
                     if (choice_sel_at(self, j) == cid) { dup = 1; break; }
-                if (!dup && avail_n < RB_MAX_ZONE) avail[avail_n++] = i;
+                if (!dup) avail[avail_n++] = i;
             }
             choice_build_reprompt(g, actor, "hand", 0, en, ja, 1, avail, avail_n);
             return 1;
@@ -334,15 +313,13 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
    index i's removal has already shifted the zone would read the wrong card, so
    the snapshot is taken here, once, and every arm below mutates from it. */
 static int choice_resolve_zone_ids(GameState *g, int actor, const char *zone,
-                                   const int *sel, int n_sel,
-                                   int *out, int max_out)
+                                   const int *sel, int n_sel, int *out)
 {
-    int ids[RB_MAX_ZONE];
-    int n = rb_zone_cards(g, actor, zone, ids, RB_MAX_ZONE);
+    RB_ZONE_IDS(ids, g, actor, zone);
     int m = 0;
-    for (int i = 0; i < n_sel && m < max_out; i++) {
+    for (int i = 0; i < n_sel; i++) {
         int idx = sel[i];
-        if (idx >= 0 && idx < n) out[m++] = ids[idx];
+        if (idx >= 0 && idx < ids_n) out[m++] = ids[idx];
     }
     return m;
 }
@@ -451,14 +428,9 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
         /* energy_state_change: every named card joins the selection and the
            outstanding count drops by the size of the ANSWER, not by one. */
         if (choice_target_kind(target) == RB_CTK_ENERGY_STATE_CHANGE) {
-#ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_ARRAY(int, cids, RB_MAX_ZONE);
+            RB_AUTO_HEAP_ARRAY(int, cids, n_sel);
             if (!cids) return 1;
-#else
-            int cids[RB_MAX_ZONE];
-#endif
-            int nc = choice_resolve_zone_ids(g, actor, "energy", sel, n_sel,
-                                             cids, RB_MAX_ZONE);
+            int nc = choice_resolve_zone_ids(g, actor, "energy", sel, n_sel, cids);
             for (int i = 0; i < nc; i++) {
                 int already = 0;
                 for (int j = 0; j < g->n_selected_cards; j++)
@@ -497,23 +469,16 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
            from indices[0] alone (`int eidx[1] = { idx };`), so a two-card pick
            placed one card and removed one from the zone. */
         if (choice_target_kind(target) == RB_CTK_UNDER_MEMBER) {
-#ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_ARRAY(int, eids, RB_MAX_ZONE);
-            RB_TIGHT_HEAP_ARRAY(int, batch, RB_MAX_ZONE);
-            if (!eids || !batch) return 1;
-#else
-            int eids[RB_MAX_ZONE];
-#endif
-            int en = rb_zone_cards(g, actor, "energy", eids, RB_MAX_ZONE);
+            RB_ZONE_IDS(eids, g, actor, "energy");
+            int en = eids_n;
             /* Snapshot the picked IDs BEFORE the call: the function removes the
                cards from the zone, so eids is stale afterwards. Rust's
                `self.selection.moved_cards = cids.into()` is the batch, in
                selection order. */
-#ifndef RB_PROFILE_TIGHT
-            int batch[RB_MAX_ZONE];
-#endif
+            RB_AUTO_HEAP_ARRAY(int, batch, n_sel);
+            if (!batch) return 1;
             int nb = 0;
-            for (int i = 0; i < n_sel && nb < RB_MAX_ZONE; i++)
+            for (int i = 0; i < n_sel; i++)
                 if (sel[i] >= 0 && sel[i] < en) batch[nb++] = eids[sel[i]];
             if (nb == 0) { rb_resolver_handle_selection_epilogue(self, g); return 1; }
             int uh[RB_STAGE_SIZE];
@@ -530,14 +495,9 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
         }
         /* default energy destination (the waitroom): one send per named card. */
         {
-#ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_ARRAY(int, cids, RB_MAX_ZONE);
+            RB_AUTO_HEAP_ARRAY(int, cids, n_sel);
             if (!cids) return 1;
-#else
-            int cids[RB_MAX_ZONE];
-#endif
-            int nc = choice_resolve_zone_ids(g, actor, "energy", sel, n_sel,
-                                             cids, RB_MAX_ZONE);
+            int nc = choice_resolve_zone_ids(g, actor, "energy", sel, n_sel, cids);
             for (int i = 0; i < nc; i++) {
                 rb_choice_send_to_dst(g, actor, cids[i], "waitroom");
                 choice_moved_push(self, cids[i]);
@@ -548,13 +508,9 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
     }
 
     if (rb_core_zone_is(zone, RB_CORE_ZONE_DECK)) {
-#ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_ARRAY(int, cids, RB_MAX_ZONE);
+        RB_AUTO_HEAP_ARRAY(int, cids, n_sel);
         if (!cids) return 1;
-#else
-        int cids[RB_MAX_ZONE];
-#endif
-        int nc = choice_resolve_zone_ids(g, actor, "deck", sel, n_sel, cids, RB_MAX_ZONE);
+        int nc = choice_resolve_zone_ids(g, actor, "deck", sel, n_sel, cids);
         const char *dst = target ? target : "hand";
         for (int i = 0; i < nc; i++) {
             rb_choice_send_to_dst(g, actor, cids[i], dst);
@@ -565,13 +521,9 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
     }
 
     if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_DECK)) {
-#ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_ARRAY(int, cids, RB_MAX_ZONE);
+        RB_AUTO_HEAP_ARRAY(int, cids, n_sel);
         if (!cids) return 1;
-#else
-        int cids[RB_MAX_ZONE];
-#endif
-        int nc = choice_resolve_zone_ids(g, actor, "energy_deck", sel, n_sel, cids, RB_MAX_ZONE);
+        int nc = choice_resolve_zone_ids(g, actor, "energy_deck", sel, n_sel, cids);
         const char *dst = rb_resolver_move_destination(g)[0]
                             ? rb_resolver_move_destination(g) : "energy_zone";
         for (int i = 0; i < nc; i++) {
@@ -723,13 +675,9 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
         /* `select_live_success` is a single-seat verdict question, not a card
            pick; leave it to the single-index handler. */
         if (choice_target_kind(target) == RB_CTK_SELECT_LIVE_SUCCESS) return 0;
-#ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_ARRAY(int, cids, RB_MAX_ZONE);
+        RB_AUTO_HEAP_ARRAY(int, cids, n_sel);
         if (!cids) return 1;
-#else
-        int cids[RB_MAX_ZONE];
-#endif
-        int nc = choice_resolve_zone_ids(g, actor, "live", sel, n_sel, cids, RB_MAX_ZONE);
+        int nc = choice_resolve_zone_ids(g, actor, "live", sel, n_sel, cids);
         for (int i = 0; i < nc; i++) {
             int cid = cids[i];
             choice_selected_push(self, cid);
@@ -750,14 +698,10 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
     if (rb_core_zone_is(zone, RB_CORE_ZONE_SELECTED_CARDS)) {
         /* choice.rs:1134-1136 `narrow_selected_pool(indices)` — keep exactly
            the named cards, in the order they were named. */
-#ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_ARRAY(int, keep, RB_MAX_ZONE);
+        RB_AUTO_HEAP_ARRAY(int, keep, n_sel);
         if (!keep) return 1;
-#else
-        int keep[RB_MAX_ZONE];
-#endif
         int nk = 0;
-        for (int i = 0; i < n_sel && nk < RB_MAX_ZONE; i++) {
+        for (int i = 0; i < n_sel; i++) {
             int idx = sel[i];
             if (idx >= 0 && idx < choice_sel_n(self)) keep[nk++] = choice_sel_at(self, idx);
         }
@@ -870,13 +814,8 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                 uses_selected, cur, effect_started);
         int revealed_ok = 0;
         if (!was_skip) {
-#ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
-            if (!ids) return 1;
-#else
-            int ids[RB_MAX_ZONE];
-#endif
-            int n = rb_zone_cards(g, actor, zone, ids, RB_MAX_ZONE);
+            RB_ZONE_IDS(ids, g, actor, zone);
+            int n = ids_n;
             if (idx >= 0 && idx < n) {
                 int cid = ids[idx];
                 /* handlers.rs:1289-1314 hands cost_values to the choice, and
@@ -986,13 +925,8 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                     cost_count, allow_skip, is_any_number, choice_moved_n(self), idx,
                     was_skip, g->queue.cur);
         if (!was_skip) {
-#ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
-            if (!ids) return 1;
-#else
-            int ids[RB_MAX_ZONE];
-#endif
-            int n = rb_zone_cards(g, actor, "hand", ids, RB_MAX_ZONE);
+            RB_ZONE_IDS(ids, g, actor, "hand");
+            int n = ids_n;
             if (rb_debug_enabled("RB_MOVE_DEBUG"))
                 RB_DEBUG_LOG( "[HCOST_ZONE] actor=%d n=%d idx=%d cur=%d n_entries=%d\n",
                         actor, n, idx, cur, g->queue.n_entries);
@@ -1120,18 +1054,13 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                      * test is intersected with the indices the PREVIOUS prompt
                      * offered: that is the validation the player was just shown,
                      * and it is what keeps a different-unit card (lily) out. */
-#ifdef RB_PROFILE_TIGHT
-                    RB_TIGHT_HEAP_ARRAY(int, hand_ids, RB_MAX_ZONE);
-                    RB_TIGHT_HEAP_ARRAY(int, same_unit_idxs, RB_MAX_ZONE);
-                    if (!hand_ids || !same_unit_idxs) return 1;
-#else
-                    int hand_ids[RB_MAX_ZONE];
-                    int same_unit_idxs[RB_MAX_ZONE];
-#endif
-                    int n_hand = rb_zone_cards(g, actor, "hand", hand_ids, RB_MAX_ZONE);
+                    RB_ZONE_IDS(hand_ids, g, actor, "hand");
+                    int n_hand = hand_ids_n;
+                    RB_AUTO_HEAP_ARRAY(int, same_unit_idxs, n_hand);
+                    if (!same_unit_idxs) return 1;
                     int n_same = 0;
                     int had_filter = (g->queue.pending.filtered_indices.n > 0);
-                    for (int i = 0; i < n_hand && n_same < RB_MAX_ZONE; i++) {
+                    for (int i = 0; i < n_hand; i++) {
                         const char *u = rb_card_unit_name(hand_ids[i]);
                         if (!unit_name || !u || strcmp(u, unit_name) != 0) continue;
                         if (had_filter) {
@@ -1204,25 +1133,14 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                    The C passed NULL, so the prompt had no filtered list
                    (dropped as identity) while Rust emitted the matching
                    subset (LL-bp1-001 any_number characters cost: PF 0,1). */
-#ifdef RB_PROFILE_TIGHT
-                RB_TIGHT_HEAP_ARRAY(int, av, RB_MAX_ZONE);
+                RB_ZONE_IDS(hand_ids, g, actor, "hand");
+                int hn = hand_ids_n;
+                RB_AUTO_HEAP_ARRAY(int, av, hn);
                 if (!av) return 1;
-#else
-                int av[RB_MAX_ZONE];
-#endif
                 int avn = 0;
-                {
-#ifdef RB_PROFILE_TIGHT
-                    RB_TIGHT_HEAP_ARRAY(int, hand_ids, RB_MAX_ZONE);
-                    if (!hand_ids) return 1;
-#else
-                    int hand_ids[RB_MAX_ZONE];
-#endif
-                    int hn = rb_zone_cards(g, actor, "hand", hand_ids, RB_MAX_ZONE);
-                    for (int i = 0; i < hn && avn < RB_MAX_ZONE; i++) {
-                        if (choice_discard_pick_legal(&g->queue.pending, hand_ids[i]))
-                            av[avn++] = i;
-                    }
+                for (int i = 0; i < hn; i++) {
+                    if (choice_discard_pick_legal(&g->queue.pending, hand_ids[i]))
+                        av[avn++] = i;
                 }
 #ifdef RB_PROFILE_TIGHT
                 RB_TIGHT_HEAP_ARRAY(char, en, 80);
@@ -1280,23 +1198,14 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
              * UNFILTERED, so that case passes NULL too — see below. */
             const AbilityEffect *fcost = rb_entry_cost(g);
             int fc_same_unit = rbe_same_unit_name_bool(fcost);
-#ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_ARRAY(int, fc_idxs, RB_MAX_ZONE);
+            RB_ZONE_IDS(hand_ids, g, actor, "hand");
+            int nh = hand_ids_n;
+            RB_AUTO_HEAP_ARRAY(int, fc_idxs, nh);
             if (!fc_idxs) return 1;
-#else
-            int fc_idxs[RB_MAX_ZONE];
-#endif
             int fc_n = 0;
             if (fc_same_unit && choice_moved_n(self) > 0) {
                 const char *fu = rb_card_unit_name(choice_moved_at(self, 0));
-#ifdef RB_PROFILE_TIGHT
-                RB_TIGHT_HEAP_ARRAY(int, hand_ids, RB_MAX_ZONE);
-                if (!hand_ids) return 1;
-#else
-                int hand_ids[RB_MAX_ZONE];
-#endif
-                int nh = rb_zone_cards(g, actor, "hand", hand_ids, RB_MAX_ZONE);
-                for (int i = 0; i < nh && fc_n < RB_MAX_ZONE; i++) {
+                for (int i = 0; i < nh; i++) {
                     const char *u = rb_card_unit_name(hand_ids[i]);
                     if (fu && u && !strcmp(u, fu)) fc_idxs[fc_n++] = i;
                 }
@@ -1362,19 +1271,13 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
             if (maxv == 1)
                 cap_left = rb_cost_energy_count_any(ecap) - g->mods.last_cost_energy_count;
             if (!was_skip && energy_left>0 && cap_left>0) {
-#ifdef RB_PROFILE_TIGHT
-                RB_TIGHT_HEAP_ARRAY(char, en, 80);
-                RB_TIGHT_HEAP_ARRAY(int, efi, RB_MAX_ZONE);
-                if (!en || !efi) return 1;
-                snprintf(en,80,"Select energy card to pay (active: %d). Skip when done",energy_left);
-#else
-                char en[80]; snprintf(en,sizeof(en),"Select energy card to pay (active: %d). Skip when done",energy_left);
-                int efi[RB_MAX_ZONE];
-#endif
+                char en[80];
+                snprintf(en, sizeof(en), "Select energy card to pay (active: %d). Skip when done", energy_left);
+                RB_AUTO_HEAP_ARRAY(int, efi, energy_left);
+                if (!efi) return 1;
                 /* payment.rs:420-441 — the reprompt carries the same active
                    energy prefix (0..energy_left) as the original cost menu. */
-                int n_efi = energy_left > RB_MAX_ZONE ? RB_MAX_ZONE : energy_left;
-                if (n_efi < 0) n_efi = 0;
+                int n_efi = energy_left > 0 ? energy_left : 0;
                 for (int i = 0; i < n_efi; i++) efi[i] = i;
                 choice_build_reprompt(g, actor, "energy", 0, en, en, 1, efi, n_efi);
                 /* Keep the COST route on the re-prompt: payment.rs re-enters
@@ -1449,13 +1352,8 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
     }
     if (rb_core_zone_is(zone, RB_CORE_ZONE_DECK)) {
         if (!was_skip) {
-#ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
-            if (!ids) return 0;
-#else
-            int ids[RB_MAX_ZONE];
-#endif
-            int n=rb_zone_cards(g, actor,"deck",ids,RB_MAX_ZONE);
+            RB_ZONE_IDS(ids, g, actor, "deck");
+            int n = ids_n;
             if(idx>=0 && idx<n){ int cid=ids[idx]; rb_choice_send_to_dst(g, actor,cid, (g->queue.pending.target && g->queue.pending.target[0])?g->queue.pending.target:"hand"); choice_moved_push(self, cid); }
         }
         rb_resolver_handle_selection_epilogue(self, g); return 0;
@@ -1507,13 +1405,8 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
     }
     if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_DECK)) {
         if (!was_skip) {
-#ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
-            if (!ids) return 0;
-#else
-            int ids[RB_MAX_ZONE];
-#endif
-            int n = rb_zone_cards(g, actor, "energy_deck", ids, RB_MAX_ZONE);
+            RB_ZONE_IDS(ids, g, actor, "energy_deck");
+            int n = ids_n;
             if (idx >= 0 && idx < n) {
                 int cid = ids[idx];
                 rb_waitroom_remove_card(&g->p[actor], cid);
@@ -1532,13 +1425,8 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
     if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY)) {
         if (choice_target_kind(target) == RB_CTK_ENERGY_STATE_CHANGE) {
             if (was_skip) return 0;
-#ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
-            if (!ids) return 0;
-#else
-            int ids[RB_MAX_ZONE];
-#endif
-            int n = rb_zone_cards(g, actor, "energy", ids, RB_MAX_ZONE);
+            RB_ZONE_IDS(ids, g, actor, "energy");
+            int n = ids_n;
             if (idx < 0 || idx >= n) return 0;
             int cid = ids[idx];
             int already = 0;
@@ -1585,13 +1473,8 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                 rb_resolver_clear_choice_state_and_resume(self);
                 return 0;
             }
-#ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_ARRAY(int, eids, RB_MAX_ZONE);
-            if (!eids) return 0;
-#else
-            int eids[RB_MAX_ZONE];
-#endif
-            int en = rb_zone_cards(g, actor, "energy", eids, RB_MAX_ZONE);
+            RB_ZONE_IDS(eids, g, actor, "energy");
+            int en = eids_n;
             if (idx >= en) { rb_resolver_handle_selection_epilogue(self, g); return 0; }
             int eidx[1] = { idx };
             /* resolver.rs:1317 publishes `gs.activating_card = activating_card`
@@ -1625,13 +1508,8 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
             return 0;
         }
         if (!was_skip) {
-#ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
-            if (!ids) return 0;
-#else
-            int ids[RB_MAX_ZONE];
-#endif
-            int n=rb_zone_cards(g, actor,"energy",ids,RB_MAX_ZONE);
+            RB_ZONE_IDS(ids, g, actor, "energy");
+            int n = ids_n;
             if(idx>=0 && idx<n){
                 int cid=ids[idx];
                 /* choice.rs:1116-1123 hands the Choice's own destination to
@@ -1661,13 +1539,8 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
             if (choice_target_kind(target) == RB_CTK_SELECT_LIVE_SUCCESS) {
                 rb_handle_live_success_choice(g, actor, idx);
             } else {
-#ifdef RB_PROFILE_TIGHT
-                RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
-                if (!ids) return 0;
-#else
-                int ids[RB_MAX_ZONE];
-#endif
-                int n=rb_zone_cards(g, actor,"live",ids,RB_MAX_ZONE);
+                RB_ZONE_IDS(ids, g, actor, "live");
+                int n = ids_n;
                 if(idx>=0 && idx<n){
                     int cid=ids[idx];
                     choice_selected_push(self, cid);
@@ -1726,13 +1599,8 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
     }
     /* fallback */
     if (!was_skip) {
-#ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
-        if (!ids) return 1;
-#else
-        int ids[RB_MAX_ZONE];
-#endif
-        int n = rb_zone_cards(g, actor, zone, ids, RB_MAX_ZONE);
+        RB_ZONE_IDS(ids, g, actor, zone);
+        int n = ids_n;
         if (idx >= 0 && idx < n) {
             int cid = ids[idx];
             choice_selected_push(self, cid);
@@ -1801,12 +1669,8 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
                 int cid = g->keep_shuffle_under_snapshot[0][i];
                 /* remove from current hand if present */
                 for(int j=0;j<P->hand.n;j++) if(P->hand.v[j]==cid){ for(int k=j;k<P->hand.n-1;k++) P->hand.v[k]=P->hand.v[k+1]; P->hand.n--; break; }
-                /* BOUND: every other deck writer in the tree guards this with
-                   `n < RB_MAX_ZONE` (draw.c:821, draw.c:828 and others). These two
-                   C6 keep-N-shuffle-under writes did not, so a full deck walks off
-                   the end of RbBag.v[RB_MAX_ZONE]. The cards are moved
-                   SNAPSHOT order (Rust choice.rs:1151/1176 iterates the snapshot),
-                   so bounding loses nothing. */
+                /* Cards are moved in SNAPSHOT order (Rust choice.rs:1151/1176
+                   iterates the snapshot); RbBag owns a growable vector. */
                 rb_bag_push(&P->deck, cid);
             }
             g->keep_shuffle_under_selected_n=0;
@@ -1846,12 +1710,8 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
             for(int i=snap_n-1;i>=0;i--) if(!keep_set[i]) {
                 int cid = g->keep_shuffle_under_snapshot[1][i];
                 for(int j=0;j<P->hand.n;j++) if(P->hand.v[j]==cid){ for(int k=j;k<P->hand.n-1;k++) P->hand.v[k]=P->hand.v[k+1]; P->hand.n--; break; }
-                /* BOUND: every other deck writer in the tree guards this with
-                   `n < RB_MAX_ZONE` (draw.c:821, draw.c:828 and others). These two
-                   C6 keep-N-shuffle-under writes did not, so a full deck walks off
-                   the end of RbBag.v[RB_MAX_ZONE]. The cards are moved
-                   SNAPSHOT order (Rust choice.rs:1151/1176 iterates the snapshot),
-                   so bounding loses nothing. */
+                /* Cards are moved in SNAPSHOT order (Rust choice.rs:1151/1176
+                   iterates the snapshot); RbBag owns a growable vector. */
                 rb_bag_push(&P->deck, cid);
             }
             g->keep_shuffle_under_phase=0;
@@ -1906,13 +1766,6 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
     int is_any_number = (g->queue.pending.count == 0 && allow_skip);
     if (is_skip && !allow_skip && pending_count>0) return -1;
 
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_ARRAY(int, ids_heap, RB_MAX_ZONE);
-    if (!ids_heap) return -1;
-#define ids ids_heap
-#else
-    int ids[RB_MAX_ZONE];
-#endif
     /* The hand belongs to the prompt's TARGET seat, not to whoever answers:
        select_card.rs:534/:560/:597/:611 resolve every hand read through
        ctx.target_player_id (selection.rs:39-43 fills it from the effect's
@@ -1926,7 +1779,8 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
         int t = rb_resolve_target_player(g, g->queue.pending.target_player_id);
         if (t >= 0) hand_seat = t;
     }
-    int n = rb_zone_cards(g, hand_seat, "hand", ids, RB_MAX_ZONE);
+    RB_ZONE_IDS(ids, g, hand_seat, "hand");
+    int n = ids_n;
     int mapped = sel_idx;   /* ctx.mfi already applied by the caller */
     int picked_here = (mapped >= 0 && mapped < n) ? 1 : 0;
 
@@ -1951,20 +1805,15 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
            then records this pick into selection.cards. Excluding by card id
            after recording it dropped every duplicate copy of the picked card
            at other positions (chisato draw2/discard2: PF 2,3 not 1,2,3). */
-#ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_ARRAY(int, avail_heap, RB_MAX_ZONE);
-        if (!avail_heap) return 0;
-#define avail avail_heap
-#else
-        int avail[RB_MAX_ZONE];
-#endif
+        RB_AUTO_HEAP_ARRAY(int, avail, n);
+        if (!avail) return 0;
         int avail_n = 0;
         for (int i = 0; i < n; i++) {
             if (i == mapped) continue;
             int dup = 0;
             for (int j = 0; j < choice_sel_n(self); j++)
                 if (choice_sel_at(self, j) == ids[i]) { dup = 1; break; }
-            if (!dup && avail_n < RB_MAX_ZONE) avail[avail_n++] = i;
+            if (!dup) avail[avail_n++] = i;
         }
         int exists = 0;
         for (int i = 0; i < choice_sel_n(self); i++)
@@ -1975,9 +1824,6 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
                      mapped, cid, n, g->queue.pending.filtered_indices.n,
                      choice_sel_n(self), avail_n > 0 ? avail[0] : -1, g->n_selected_cards);
         choice_build_reprompt(g, actor_pending, "hand", remaining, en, ja, 0, avail, avail_n);
-#ifdef RB_PROFILE_TIGHT
-#undef avail
-#endif
         return 0;
     }
 
@@ -2017,30 +1863,23 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
                snapshot. Discarding hand[0] shifts the survivor to index 0, so
                reusing the old positions emitted PF 1 where Rust emitted PF 0
                (q241 hand_discard_batch_*, 9x PH Main N cluster). */
-#ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_ARRAY(int, out_heap, RB_MAX_ZONE);
-            if (!out_heap) return 0;
-#define out out_heap
-#else
-            int out[RB_MAX_ZONE];
-#endif
+            RB_ZONE_IDS(now_hand, g, hand_seat, "hand");
+            int now_n = now_hand_n;
+            RB_AUTO_HEAP_ARRAY(int, out, now_n);
+            if (!out) return 0;
             int out_n = 0;
-            int now_n = rb_zone_cards(g, hand_seat, "hand", ids, RB_MAX_ZONE);
             for (int i = 0; i < now_n; i++) {
-                int cid = ids[i];
+                int cid = now_hand[i];
                 if (!choice_discard_pick_legal(&g->queue.pending, cid)) continue;
                 int dup = 0;
                 for (int j = 0; j < choice_sel_n(self); j++)
                     if (choice_sel_at(self, j) == cid) { dup = 1; break; }
-                if (!dup && out_n < RB_MAX_ZONE) out[out_n++] = i;
+                if (!dup) out[out_n++] = i;
             }
             char en[96]; char ja[96];
             snprintf(en, sizeof(en), "Select more card(s) from hand (or skip to finish)");
             snprintf(ja, sizeof(ja), "手札からさらに選択（スキップで終了）");
             choice_build_reprompt(g, actor_pending, "hand", 0, en, ja, 1, out, out_n);
-#ifdef RB_PROFILE_TIGHT
-#undef out
-#endif
             return 0;
         }
         choice_sel_n(self) = 0;
@@ -2052,13 +1891,8 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
        missing: the executor is what lifts the cards out of the hand and places
        them in the destination zone. */
     {
-#ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_ARRAY(int, all_idxs_heap, RB_MAX_ZONE);
-        if (!all_idxs_heap) return 0;
-#define all_idxs all_idxs_heap
-#else
-        int all_idxs[RB_MAX_ZONE];
-#endif
+        RB_AUTO_HEAP_ARRAY(int, all_idxs, n + 1);
+        if (!all_idxs) return 0;
         int n_all = 0;
         if (picked_here) all_idxs[n_all++] = mapped;
         /* select_card.rs:589-605 -- Rust merges the accumulator into this
@@ -2076,15 +1910,10 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
            accumulator entry at most once -- the C analogue of per-instance
            identity. A position already in all_idxs (the pick itself) consumes
            nothing, so the entry moves to the next copy instead. */
-#ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_ARRAY(int, acc_used_heap, RB_MAX_RECENTLY_MOVED);
-        if (!acc_used_heap) return 0;
-#define acc_used acc_used_heap
-#else
-        int acc_used[RB_MAX_RECENTLY_MOVED];
-#endif
+        RB_AUTO_HEAP_ARRAY(int, acc_used, g->n_selected_cards);
+        if (!acc_used) return 0;
         int n_acc_used = 0;
-        for (int h = 0; h < n && n_all < RB_MAX_ZONE; h++) {
+        for (int h = 0; h < n; h++) {
             int acc_pos = -1;
             for (int i = 0; i < g->n_selected_cards; i++) {
                 if (g->selected_cards[i] != ids[h]) continue;
@@ -2110,13 +1939,8 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
             /* choice.rs:1475-1482 `selected_hand_ids` is snapshotted BEFORE the
                move, so the keep_selected assignment below names the cards this
                answer chose rather than whatever survived the filters. */
-#ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_ARRAY(int, selected_hand_ids_heap, RB_MAX_ZONE);
-            if (!selected_hand_ids_heap) return 0;
-#define selected_hand_ids selected_hand_ids_heap
-#else
-            int selected_hand_ids[RB_MAX_ZONE];
-#endif
+            RB_AUTO_HEAP_ARRAY(int, selected_hand_ids, n_all);
+            if (!selected_hand_ids) return 0;
             for (int i = 0; i < n_all; i++) selected_hand_ids[i] = ids[all_idxs[i]];
             const char *chars[16];
             int n_chars = choice_characters_arg(&g->queue.pending, chars, 16);
@@ -2181,11 +2005,6 @@ int rb_resolver_handle_hand_selection(RbAbilityResolver *self, GameState *g, con
         }
     }
     return rb_resolver_handle_selection_epilogue(self, g), 0;
-#ifdef RB_PROFILE_TIGHT
-#undef selected_hand_ids
-#undef all_idxs
-#undef ids
-#endif
 }
 
 
@@ -2213,7 +2032,8 @@ int rb_resolver_filter_discard_by_budget_full(RbAbilityResolver *self, GameState
         if (remaining < 0) remaining = 0;
     }
     if (out_remaining) *out_remaining = remaining;
-    int ids[RB_MAX_ZONE]; int n = rb_zone_cards(g, choice_pending_seat(g, 0), "waitroom", ids, RB_MAX_ZONE);
+    RB_ZONE_IDS(ids, g, choice_pending_seat(g, 0), "waitroom");
+    int n = ids_n;
     int out_n = 0;
     for (int i=0;i<n && out_n < max_out;i++) {
         if (use_budget) {

@@ -1131,6 +1131,7 @@ int  rb_cached_condition_verdict(const struct GameState *g, const Condition *con
 void rb_store_condition_verdict(struct GameState *g, const Condition *cond, int passed);
 int  rb_eval_condition_for_host_moved(const struct GameState *g, int actor, int host_cid,
                                       const Condition *c, const int16_t *moved_cards, int n_moved);
+int  rb_cond_moved_batch_cap(const RbCondCtx *ctx);
 int  rb_cond_moved_batch(const RbCondCtx *ctx, int *out, int max);
 int  rb_game_moved_batch(const struct GameState *g, int *out, int max);
 int  rb_condition_most_hearts(const struct GameState *g, int *out, int max);
@@ -1573,6 +1574,13 @@ static inline void rb_auto_cleanup_free_ptr(void *var_addr) {
     if (*pp) free(*pp);
     *pp = NULL;
 }
+/* Exact-size heap snapshot of a zone's card ids, freed automatically at scope
+   exit. Replaces fixed-capacity RB_MAX_ZONE scratch without leaking on early
+   returns or duplicating zone-selection logic at every call site. */
+int rb_zone_cards_owned(const GameState *g, int pl, const char *zone, int **out);
+#define RB_ZONE_IDS(name, g, pl, zone) \
+    int *name __attribute__((cleanup(rb_auto_cleanup_free_ptr))) = NULL; \
+    int name##_n = rb_zone_cards_owned((g), (pl), (zone), &name)
 int rb_matching_ids_with_current_blade(const GameState *g, const RbCardFilter *rf,
                                        const int *cards, int n, int *out, int max);
 int rb_count_matching_filter(const RbCardFilter *f, const int *cards, int n);

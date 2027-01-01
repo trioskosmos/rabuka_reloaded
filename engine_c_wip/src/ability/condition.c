@@ -128,8 +128,8 @@ int count_revealed_blade_holders(const struct GameState *g, int pl,
             if (chv->arr[k].tag == RB_TAG_STR && chv->arr[k].s)
                 names[n_names++] = chv->arr[k].s;
     int count = 0;
-    int rids[RB_MAX_ZONE];
-    int nr = rb_revealed_ids_for_seat(g, revealed_scope_seat(pl, c), rids, RB_MAX_ZONE);
+    RB_AUTO_HEAP_ARRAY(int, rids, g->revealed.n);
+    int nr = rb_revealed_ids_for_seat(g, revealed_scope_seat(pl, c), rids, g->revealed.n);
     for (int i = 0; i < nr; i++) {
         int cid = rids[i];
         if (ctype && !card_matches_card_type_filter(cid, ctype)) continue;
@@ -181,8 +181,8 @@ int zone_count_filtered_ex(const struct GameState *g, int pl, const char *loc, c
             const char *zt = rb_cond_str(cond, RB_CF_TARGET);
             int ztk = rb_target_player_from_str(zt);
             if (!zt || ztk == RB_TARGET_SELF || ztk == RB_TARGET_OPPONENT) {
-                int ids0[RB_MAX_ZONE];
-                return zone_ids_cond(g, pl, cond, loc, ids0, RB_MAX_ZONE);
+                RB_AUTO_HEAP_ARRAY(int, ids0, zone_ids_cap(g, pl, loc));
+                return zone_ids_cond(g, pl, cond, loc, ids0, zone_ids_cap(g, pl, loc));
             }
         }
         return count_in_zone(g,pl,loc);
@@ -192,8 +192,9 @@ int zone_count_filtered_ex(const struct GameState *g, int pl, const char *loc, c
        `count_side` closure  Eit filters util::zone_cards(player, location) for
        EVERY zone, so the zone list comes from the shared zone_ids() resolver
        (no per-zone opt-out). */
-    int ids[RB_MAX_ZONE];
-    int n = zone_ids_cond(g, pl, cond, loc, ids, RB_MAX_ZONE);
+    int zcap = zone_ids_cap(g, pl, loc);
+    RB_AUTO_HEAP_ARRAY(int, ids, zcap);
+    int n = zone_ids_cond(g, pl, cond, loc, ids, zcap);
     int filtered=0;
     for(int i=0;i<n;i++){
         if(exclude_cid >= 0 && ids[i] == exclude_cid) continue;
@@ -327,17 +328,19 @@ int eval_check_self(const RbCondCtx *ctx, const Condition *c) {
     if (host_cid < 0) return -1;                 /* Rust: `self.activating_card_id?` */
     const char *loc = rb_cond_str(c, RB_CF_LOCATION);
     if (!loc || !*loc) return -1;
-    int ids[RB_MAX_ZONE];
+    int zcap = zone_ids_cap(g, 0, loc);
+    if (zone_ids_cap(g, 1, loc) > zcap) zcap = zone_ids_cap(g, 1, loc);
+    RB_AUTO_HEAP_ARRAY(int, ids, zcap);
     int present = 0;
     const char *scope = resolve_target_for_scope(c);
     if (rb_target_player_from_str(scope) == RB_TARGET_BOTH) {
         for (int p = 0; p < 2 && !present; p++) {
-            int n = zone_ids(g, p, loc, ids, RB_MAX_ZONE);
+            int n = zone_ids(g, p, loc, ids, zcap);
             for (int i = 0; i < n; i++) if (ids[i] == host_cid) { present = 1; break; }
         }
     } else {
         int pl = (rb_target_player_from_str(scope) == RB_TARGET_OPPONENT) ? (actor ^ 1) : actor;
-        int n = zone_ids(g, pl, loc, ids, RB_MAX_ZONE);
+        int n = zone_ids(g, pl, loc, ids, zone_ids_cap(g, pl, loc));
         for (int i = 0; i < n; i++) if (ids[i] == host_cid) { present = 1; break; }
     }
     int thr = 1; rb_cond_int(c, RB_CF_COUNT, &thr);
@@ -366,17 +369,17 @@ int eval_check_self(const RbCondCtx *ctx, const Condition *c) {
    be a LocationCondition carrying `characters` and a `location`), else 0/1.
    The per-child candidate filter mirrors location_character_matches: the
    child's own zone, card_type, group_names and characters. */
-static int dc_assign(const int match[8][RB_MAX_ZONE], const int nm[8],
+static int dc_assign(const int *match, int stride, const int nm[8],
                      int nchild, int child, int *used, int nused)
 {
     if (child == nchild) return 1;
     for (int k = 0; k < nm[child]; k++) {
-        int id = match[child][k];
+        int id = match[child * stride + k];
         int dup = 0;
         for (int u = 0; u < nused; u++) if (used[u] == id) { dup = 1; break; }
         if (dup) continue;
         used[nused] = id;
-        if (dc_assign(match, nm, nchild, child + 1, used, nused + 1)) return 1;
+        if (dc_assign(match, stride, nm, nchild, child + 1, used, nused + 1)) return 1;
     }
     return 0;
 }
@@ -390,16 +393,19 @@ static int distinct_character_compound(const RbCondCtx *ctx, const Condition *c)
     const CondValue *v = rb_cond_val(c, RB_CF_CONDITIONS);
     if (!v || v->tag != RB_TAG_ARRAY || v->arr_n == 0 || v->arr_n > 8) return -1;
     int nchild = (int)v->arr_n;
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_2D(int, match, 8, RB_MAX_ZONE);
-    if (!match) return -1;
-#else
-    int match[8][RB_MAX_ZONE];
-#endif
-    int nm[8];
+    int stride = 0;
     for (int i = 0; i < nchild; i++) {
         const Condition *ch = v->arr[i].cond;
         if (!ch || ch->variant != RB_COND_LOCATION) return -1;
+        const char *loc = rb_cond_str(ch, RB_CF_LOCATION);
+        int cap = zone_ids_cap(g, target_player_idx(actor, ch), loc);
+        if (cap > stride) stride = cap;
+    }
+    RB_AUTO_HEAP_ARRAY(int, match, stride * nchild);
+    if (stride > 0 && !match) return -1;
+    int nm[8];
+    for (int i = 0; i < nchild; i++) {
+        const Condition *ch = v->arr[i].cond;
         const CondValue *chars = rb_cond_val(ch, RB_CF_CHARACTERS);
         const char *loc = rb_cond_str(ch, RB_CF_LOCATION);
         if (!chars || chars->tag != RB_TAG_ARRAY || chars->arr_n == 0 || !loc)
@@ -409,8 +415,9 @@ static int distinct_character_compound(const RbCondCtx *ctx, const Condition *c)
             if (chars->arr[k].tag == RB_TAG_STR && chars->arr[k].s)
                 names[nn++] = chars->arr[k].s;
         int pl = target_player_idx(actor, ch);
-        int ids[RB_MAX_ZONE];
-        int n = zone_ids(g, pl, loc, ids, RB_MAX_ZONE);
+        int cap = zone_ids_cap(g, pl, loc);
+        RB_AUTO_HEAP_ARRAY(int, ids, cap);
+        int n = zone_ids(g, pl, loc, ids, cap);
         const char *ct = rb_cond_str(ch, RB_CF_CARD_TYPE);
         const CondValue *gv = rb_cond_val(ch, RB_CF_GROUP_NAMES);
         const char *grp = NULL;
@@ -418,15 +425,16 @@ static int distinct_character_compound(const RbCondCtx *ctx, const Condition *c)
             gv->arr[0].tag == RB_TAG_STR)
             grp = gv->arr[0].s;
         nm[i] = 0;
-        for (int k = 0; k < n && nm[i] < RB_MAX_ZONE; k++) {
+        int *row = match ? match + i * stride : NULL;
+        for (int k = 0; k < n; k++) {
             if (ct && *ct && !card_matches_card_type_filter(ids[k], ct)) continue;
             if (grp && *grp && !rb_card_matches_group_str(ids[k], grp)) continue;
             if (!rb_card_matches_characters(ids[k], names, nn)) continue;
-            match[i][nm[i]++] = ids[k];
+            if (row) row[nm[i]++] = ids[k];
         }
     }
     int used[8]; int nused = 0;
-    return dc_assign(match, nm, nchild, 0, used, nused);
+    return dc_assign(match, stride, nm, nchild, 0, used, nused);
 }
 
 static int eval_compound(const RbCondCtx *ctx, const Condition *c) {
@@ -709,8 +717,9 @@ int eval_condition_inner_host(const RbCondCtx *ctx, const Condition *c) {
     {
         int amh = 0;
         if (rb_cond_bool(c, RB_CF_ALL_MOVED_HEART_COLORS_INCLUDED, &amh) && amh) {
-            int moved[RB_MAX_ZONE];
-            int nm = rb_cond_moved_batch(ctx, moved, RB_MAX_ZONE);
+            int mcap = rb_cond_moved_batch_cap(ctx);
+            RB_AUTO_HEAP_ARRAY(int, moved, mcap);
+            int nm = rb_cond_moved_batch(ctx, moved, mcap);
             uint32_t moved_mask = 0, stage_mask = 0;
             for (int i = 0; i < nm; i++) {
                 int cid = moved[i];
@@ -1011,6 +1020,16 @@ int rb_eval_condition_for_host_moved(const struct GameState *g, int actor, int h
    an enqueue-time event batch, the resolver's own moves, and the entry's
    trigger_moved_cards snapshot. ONE reader now resolves all three in Rust's
    order, so every condition arm shares the same evidence. */
+int rb_cond_moved_batch_cap(const RbCondCtx *ctx) {
+    if (!ctx) return 0;
+    int cap = ctx->moved_n > 0 ? ctx->moved_n : 0;
+    int ec = 0;
+    rb_entry_trigger_moved_cards(ctx->g, &ec);
+    if (ec > cap) cap = ec;
+    if (ctx->g && ctx->g->recently_moved.n > cap) cap = ctx->g->recently_moved.n;
+    return cap;
+}
+
 int rb_cond_moved_batch(const RbCondCtx *ctx, int *out, int max) {
     if (!ctx || !out || max <= 0) return 0;
     int n = 0;
@@ -1345,12 +1364,8 @@ int check_aggregate_total_at(const RbCondCtx *ctx, const Condition *c,
                    agg_loc_kind == RB_CORE_ZONE_SUCCESS_LIVE_ZONE) {
             /* card.rs:507-535: sum NEED hearts over BOTH the live and the
              * success live zone regardless of which one `location` names. */
-#ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE * 2);
+            RB_AUTO_HEAP_ARRAY(int, ids, P->live.n + P->success.n);
             if (!ids) return 0;
-#else
-            int ids[RB_MAX_ZONE * 2];
-#endif
             int n = 0;
             for (int i = 0; i < P->live.n; i++) ids[n++] = P->live.v[i];
             for (int i = 0; i < P->success.n; i++) ids[n++] = P->success.v[i];
@@ -1394,8 +1409,9 @@ int check_aggregate_total_at(const RbCondCtx *ctx, const Condition *c,
      * ctx->moved_cards IS the resolver's `selection.moved_cards`. */
     if (loc && (agg_loc_kind == RB_CORE_ZONE_DECK || agg_loc_kind == RB_CORE_ZONE_DECK_BOTTOM ||
                 !strcmp(loc, "デッキ"))) {
-        int batch[RB_MAX_ZONE];
-        int nb = rb_cond_moved_batch(ctx, batch, RB_MAX_ZONE);
+        int bcap = rb_cond_moved_batch_cap(ctx);
+        RB_AUTO_HEAP_ARRAY(int, batch, bcap);
+        int nb = rb_cond_moved_batch(ctx, batch, bcap);
         if (nb > 0) {
             int total = 0;
             for (int i = 0; i < nb; i++) {
@@ -1551,11 +1567,13 @@ int check_card_property(const RbCondCtx *ctx, const Condition *c, const char *lo
     int pl = target_player_idx(actor, c);
     int neg = 0; rb_cond_bool(c, RB_CF_NEGATION, &neg);
     int yell_trigger = 0; rb_cond_bool(c, RB_CF_YELL_TRIGGER, &yell_trigger);
-    int ids[RB_MAX_ZONE]; int n = 0;
+    int zcap = zone_ids_cap(g, pl, loc);
+    RB_AUTO_HEAP_ARRAY(int, ids, zcap);
+    int n = 0;
     if (rb_cond_zone_from_str(loc) == RB_CORE_ZONE_REVEALED_CARDS) {
-        n = rb_revealed_ids_for_seat(g, revealed_scope_seat(pl, c), ids, RB_MAX_ZONE);
+        n = rb_revealed_ids_for_seat(g, revealed_scope_seat(pl, c), ids, zcap);
     } else {
-        n = zone_ids(g, pl, loc, ids, RB_MAX_ZONE);
+        n = zone_ids(g, pl, loc, ids, zcap);
     }
     /* location.rs:62-68 -- an EMPTY check set satisfies a NEGATED clause
        vacuously (「…がない」 is true when there is nothing to find) and can never
@@ -1748,24 +1766,29 @@ int check_distinct_names(const RbCondCtx *ctx, const Condition *c, const char *l
     /* Rust card.rs:584-599: a zone outside the listed set is not a distinctness
        question at all and returns true. */
     if (!loc) return 1;
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
-    if (!ids) return 1;
-#else
-    int ids[RB_MAX_ZONE];
-#endif
-    int n = 0;
     int lk = rb_cond_zone_from_str(loc);
-    if (lk == RB_CORE_ZONE_STAGE) n = zone_ids(g, pl, "stage", ids, RB_MAX_ZONE);
-    else if (lk == RB_CORE_ZONE_HAND) n = zone_ids(g, pl, "hand", ids, RB_MAX_ZONE);
-    else if (lk == RB_CORE_ZONE_DISCARD || lk == RB_CORE_ZONE_WAITROOM) n = zone_ids(g, pl, "discard", ids, RB_MAX_ZONE);
-    else if (lk == RB_CORE_ZONE_ENERGY || lk == RB_CORE_ZONE_ENERGY_ZONE) n = zone_ids(g, pl, "energy", ids, RB_MAX_ZONE);
-    else if (lk == RB_CORE_ZONE_LIVE_CARD_ZONE) n = zone_ids(g, pl, "live_card_zone", ids, RB_MAX_ZONE);
+    int cap;
+    if (lk == RB_CORE_ZONE_STAGE) cap = zone_ids_cap(g, pl, "stage");
+    else if (lk == RB_CORE_ZONE_HAND) cap = zone_ids_cap(g, pl, "hand");
+    else if (lk == RB_CORE_ZONE_DISCARD || lk == RB_CORE_ZONE_WAITROOM) cap = zone_ids_cap(g, pl, "discard");
+    else if (lk == RB_CORE_ZONE_ENERGY || lk == RB_CORE_ZONE_ENERGY_ZONE) cap = zone_ids_cap(g, pl, "energy");
+    else if (lk == RB_CORE_ZONE_LIVE_CARD_ZONE) cap = zone_ids_cap(g, pl, "live_card_zone");
     else if (lk == RB_CORE_ZONE_SUCCESS_LIVE_ZONE || lk == RB_CORE_ZONE_SUCCESS_ZONE)
-        n = zone_ids(g, pl, "success", ids, RB_MAX_ZONE);
-    else if (lk == RB_CORE_ZONE_REVEALED_CARDS)
-        n = rb_revealed_ids_for_seat(g, revealed_scope_seat(pl, c), ids, RB_MAX_ZONE);
+        cap = zone_ids_cap(g, pl, "success");
+    else if (lk == RB_CORE_ZONE_REVEALED_CARDS) cap = g->revealed.n;
     else return 1;
+    RB_AUTO_HEAP_ARRAY(int, ids, cap);
+    if (cap > 0 && !ids) return 1;
+    int n = 0;
+    if (lk == RB_CORE_ZONE_STAGE) n = zone_ids(g, pl, "stage", ids, cap);
+    else if (lk == RB_CORE_ZONE_HAND) n = zone_ids(g, pl, "hand", ids, cap);
+    else if (lk == RB_CORE_ZONE_DISCARD || lk == RB_CORE_ZONE_WAITROOM) n = zone_ids(g, pl, "discard", ids, cap);
+    else if (lk == RB_CORE_ZONE_ENERGY || lk == RB_CORE_ZONE_ENERGY_ZONE) n = zone_ids(g, pl, "energy", ids, cap);
+    else if (lk == RB_CORE_ZONE_LIVE_CARD_ZONE) n = zone_ids(g, pl, "live_card_zone", ids, cap);
+    else if (lk == RB_CORE_ZONE_SUCCESS_LIVE_ZONE || lk == RB_CORE_ZONE_SUCCESS_ZONE)
+        n = zone_ids(g, pl, "success", ids, cap);
+    else if (lk == RB_CORE_ZONE_REVEALED_CARDS)
+        n = rb_revealed_ids_for_seat(g, revealed_scope_seat(pl, c), ids, cap);
     const char *group = rb_cond_str(c, RB_CF_GROUP);
     if (!group) {
         const CondValue *gnv = rb_cond_val(c, RB_CF_GROUP_NAMES);
@@ -1831,12 +1854,8 @@ int check_distinct_names(const RbCondCtx *ctx, const Condition *c, const char *l
     /* card_name distinct: DISTINCT card names. Rust card.rs:600-603 first
        narrows the pool to the named group, then card.rs:640-658 dedupes; the
        C port counted the whole zone, ignoring the group. */
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_ARRAY(int, filtered, RB_MAX_ZONE);
-    if (!filtered) return 1;
-#else
-    int filtered[RB_MAX_ZONE];
-#endif
+    RB_AUTO_HEAP_ARRAY(int, filtered, n);
+    if (n > 0 && !filtered) return 1;
     int nf = 0;
     for (int i = 0; i < n; i++) {
         if (ids[i] < 0) continue;
@@ -1886,11 +1905,13 @@ int eval_multi_location(const RbCondCtx *ctx, const Condition *c) {
         rb_cond_bool(c, RB_CF_ANY_LOCATION, &any_loc0);
         const char *cloc = rb_cond_str(c, RB_CF_LOCATION);
         if (!self_tgt0 && !any_loc0 && cloc && !strcmp(cloc, locs->arr[0].s)) {
-            int zone_cards_buf[RB_MAX_ZONE];
-            int ncards = zone_ids(g, pl, locs->arr[1].s, zone_cards_buf, RB_MAX_ZONE);
+            int zcap = zone_ids_cap(g, pl, locs->arr[1].s);
+            RB_AUTO_HEAP_ARRAY(int, zone_cards_buf, zcap);
+            int ncards = zone_ids(g, pl, locs->arr[1].s, zone_cards_buf, zcap);
             if (ncards == 0) return 0;
-            int batch_ids[RB_MAX_ZONE];
-            int nb = rb_cond_moved_batch(ctx, batch_ids, RB_MAX_ZONE);
+            int bcap = rb_cond_moved_batch_cap(ctx);
+            RB_AUTO_HEAP_ARRAY(int, batch_ids, bcap);
+            int nb = rb_cond_moved_batch(ctx, batch_ids, bcap);
             if (nb == 0) return 0;
             for (int i = 0; i < nb; i++)
                 for (int j = 0; j < ncards; j++)
@@ -1913,27 +1934,35 @@ int eval_multi_location(const RbCondCtx *ctx, const Condition *c) {
                         cid, g->activating_card, host_cid, (unsigned)locs->arr_n);
             for (uint32_t i = 0; i < locs->arr_n; i++) {
                 if (locs->arr[i].tag != RB_TAG_STR || !locs->arr[i].s) continue;
-                int ids[RB_MAX_ZONE];
-                int n = zone_ids(g, pl, locs->arr[i].s, ids, RB_MAX_ZONE);
+                int cap = zone_ids_cap(g, pl, locs->arr[i].s);
+                RB_AUTO_HEAP_ARRAY(int, ids, cap);
+                int n = zone_ids(g, pl, locs->arr[i].s, ids, cap);
                 for (int j = 0; j < n; j++)
                     if (ids[j] == cid) return 1;
             }
             return 0;
         }
     }
-    int combined[RB_MAX_ZONE]; int nc = 0;
+    int total_cap = 0;
+    for (uint32_t i = 0; i < locs->arr_n; i++)
+        if (locs->arr[i].tag == RB_TAG_STR && locs->arr[i].s)
+            total_cap += zone_ids_cap(g, pl, locs->arr[i].s);
+    RB_AUTO_HEAP_ARRAY(int, combined, total_cap);
+    RB_AUTO_HEAP_ARRAY(int, matching_ids, total_cap);
+    int nc = 0;
     for (uint32_t i = 0; i < locs->arr_n; i++) {
         if (locs->arr[i].tag != RB_TAG_STR || !locs->arr[i].s) continue;
-        int ids[RB_MAX_ZONE]; int n = zone_ids(g, pl, locs->arr[i].s, ids, RB_MAX_ZONE);
-        for (int j = 0; j < n && nc < RB_MAX_ZONE; j++) combined[nc++] = ids[j];
+        int cap = zone_ids_cap(g, pl, locs->arr[i].s);
+        RB_AUTO_HEAP_ARRAY(int, ids, cap);
+        int n = zone_ids(g, pl, locs->arr[i].s, ids, cap);
+        for (int j = 0; j < n; j++) combined[nc++] = ids[j];
     }
-    int matching_ids[RB_MAX_ZONE];
     int nmatch = 0;
     for (int i = 0; i < nc; i++) {
         int cid = combined[i];
         if (ctype && !card_matches_card_type_filter(cid, ctype)) continue;
         if (group && !rb_card_matches_group_str(cid, group)) continue;
-        if (nmatch < RB_MAX_ZONE) matching_ids[nmatch++] = cid;
+        matching_ids[nmatch++] = cid;
     }
     int matching = nmatch;
     /* location.rs:1330-1389 -- with a distinct marker the combined pool is
@@ -2113,8 +2142,9 @@ static int count_for_player_target(const RbCondCtx *ctx, int pl, const char *loc
         int cl = 0;
         if (rb_cond_int(c, RB_CF_COST_LIMIT, &cl)) {
             const char *cop = rb_cond_str(c, RB_CF_COST_LIMIT_OPERATOR);
-            int ids[RB_MAX_ZONE];
-            int n = zone_ids(g, pl, location, ids, RB_MAX_ZONE);
+            int cap = zone_ids_cap(g, pl, location);
+            RB_AUTO_HEAP_ARRAY(int, ids, cap);
+            int n = zone_ids(g, pl, location, ids, cap);
             int cnt = 0;
             for (int i = 0; i < n; i++)
                 if (rb_card_matches_cost_limit(ids[i], cl, cop)) cnt++;
@@ -2243,8 +2273,12 @@ int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
            resolve_moved_cards_source's own (movement.rs:138-184). */
         const char *msrc = rb_cond_str(c, RB_CF_SOURCE);
         if (rb_cond_zone_from_str(msrc) == RB_CORE_ZONE_PRECEDING_MOVED) {
-            int moved[RB_MAX_ZONE]; int n_moved_pool = 0;
-            resolve_moved_cards_source(ctx, c, moved, RB_MAX_ZONE, &n_moved_pool);
+            int mcap = rb_cond_moved_batch_cap(ctx);
+            if (g->recently_moved.n > mcap) mcap = g->recently_moved.n;
+            if ((int)g->turn_movements.n > mcap) mcap = (int)g->turn_movements.n;
+            RB_AUTO_HEAP_ARRAY(int, moved, mcap);
+            int n_moved_pool = 0;
+            resolve_moved_cards_source(ctx, c, moved, mcap, &n_moved_pool);
             int matched_min = -1;
             for (int i = 0; i < n_moved_pool; i++) {
                 int cid = moved[i];
@@ -2276,8 +2310,12 @@ int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
            メンバーカードの場合」 uses this to grant heart02+heart05. */
         const char *msrc = rb_cond_str(c, RB_CF_SOURCE);
         if (rb_cond_zone_from_str(msrc) == RB_CORE_ZONE_PRECEDING_MOVED) {
-            int moved[RB_MAX_ZONE]; int n_moved_pool = 0;
-            resolve_moved_cards_source(ctx, c, moved, RB_MAX_ZONE, &n_moved_pool);
+            int mcap = rb_cond_moved_batch_cap(ctx);
+            if (g->recently_moved.n > mcap) mcap = g->recently_moved.n;
+            if ((int)g->turn_movements.n > mcap) mcap = (int)g->turn_movements.n;
+            RB_AUTO_HEAP_ARRAY(int, moved, mcap);
+            int n_moved_pool = 0;
+            resolve_moved_cards_source(ctx, c, moved, mcap, &n_moved_pool);
             int matched_min = -1;
             for (int i = 0; i < n_moved_pool; i++) {
                 int cid = moved[i];
@@ -2294,9 +2332,11 @@ int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
            arm and fell through to a plain zone LENGTH for the rest, so
            「公開したカードのコストの合計」 counted CARDS. */
         if (!loc || rb_cond_zone_from_str(loc) == RB_CORE_ZONE_REVEALED_CARDS) {
-            int keep[RB_MAX_ZONE]; int nk = 0;
+            int n_moved = rb_resolver_moved_count(g);
+            RB_AUTO_HEAP_ARRAY(int, keep, g->revealed.n + (n_moved > 0 ? n_moved : 0));
+            int nk = 0;
             const char *cardtype = rb_cond_str(c, RB_CF_CARD_TYPE);
-            for (int i = 0; i < g->revealed.n && nk < RB_MAX_ZONE; i++) {
+            for (int i = 0; i < g->revealed.n; i++) {
                 int cid = g->revealed.v[i].card;
                 if (cardtype && *cardtype && !card_matches_card_type_filter(cid, cardtype)) continue;
                 keep[nk++] = cid;
@@ -2309,9 +2349,8 @@ int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
                Without it the second clause compared 0 against the chosen
                number and fired for every card. */
             if (nk == 0 && loc && rb_cond_zone_from_str(loc) == RB_CORE_ZONE_REVEALED_CARDS) {
-                int n_moved = rb_resolver_moved_count(g);
                 const int16_t *moved = rb_resolver_moved_cards(g, NULL);
-                for (int i = 0; i < n_moved && nk < RB_MAX_ZONE; i++) {
+                for (int i = 0; i < n_moved; i++) {
                     int cid = moved[i];
                     if (cardtype && *cardtype && !card_matches_card_type_filter(cid, cardtype)) continue;
                     keep[nk++] = cid;
@@ -2327,8 +2366,9 @@ int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
         const char *ctgt = rb_cond_str(c, RB_CF_COMPARISON_TARGET);
         if (rb_target_player_from_str(ctgt) == RB_TARGET_SELF) {
             int pl = resolve_target_player(actor, c);
-            int ids[RB_MAX_ZONE];
-            int n = zone_ids(g, pl, loc, ids, RB_MAX_ZONE);
+            int cap = zone_ids_cap(g, pl, loc);
+            RB_AUTO_HEAP_ARRAY(int, ids, cap);
+            int n = zone_ids(g, pl, loc, ids, cap);
             int excl = -1;
             int excl_flag = 0; rb_cond_bool(c, RB_CF_EXCLUDE_SELF, &excl_flag);
             if (excl_flag && g->activating_card >= 0) excl = g->activating_card;
@@ -2352,7 +2392,9 @@ int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
         if (rb_target_player_from_str(target) == RB_TARGET_OPPONENT) pl = actor ^ 1;
         {
             const RbPlayer *P = &g->p[pl];
-            int keep[RB_MAX_ZONE]; int nk = 0;
+            int zcap = loc ? zone_ids_cap(g, pl, loc) : RB_STAGE_SIZE;
+            RB_AUTO_HEAP_ARRAY(int, keep, zcap);
+            int nk = 0;
             if (!loc || rb_cond_zone_from_str(loc) == RB_CORE_ZONE_STAGE) {
                 for (int i = 0; i < RB_STAGE_SIZE; i++) {
                     int cid = P->stage[i];
@@ -2361,8 +2403,8 @@ int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
                     keep[nk++] = cid;
                 }
             } else {
-                int ids[RB_MAX_ZONE];
-                int n = zone_ids(g, pl, loc, ids, RB_MAX_ZONE);
+                RB_AUTO_HEAP_ARRAY(int, ids, zcap);
+                int n = zone_ids(g, pl, loc, ids, zcap);
                 for (int i = 0; i < n; i++) {
                     if (ids[i] == RB_EMPTY_SLOT) continue;
                     if (!cond_matches_groups_and_type(g, c, ids[i])) continue;
@@ -2408,14 +2450,16 @@ int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
             for (uint32_t k = 0; k < chars->arr_n && n_names < 16; k++)
                 if (chars->arr[k].tag == RB_TAG_STR && chars->arr[k].s)
                     names[n_names++] = chars->arr[k].s;
-            int ids[RB_MAX_ZONE]; int n = 0;
             int n_moved = rb_resolver_moved_count(g);
+            int cap = n_moved > 0 ? n_moved : zone_ids_cap(g, pl, loc);
+            RB_AUTO_HEAP_ARRAY(int, ids, cap);
+            int n = 0;
             const int16_t *moved = rb_resolver_moved_cards(g, NULL);
             if (n_moved > 0) {
-                for (int i = 0; i < n_moved && i < RB_MAX_ZONE; i++)
+                for (int i = 0; i < n_moved; i++)
                     ids[n++] = moved[i];
             } else {
-                n = zone_ids(g, pl, loc, ids, RB_MAX_ZONE);
+                n = zone_ids(g, pl, loc, ids, cap);
             }
             int matching = 0;
             for (int i = 0; i < n; i++)
@@ -2584,13 +2628,15 @@ int get_group_card_count(const RbCondCtx *ctx, const Condition *c) {
        is written out rather than compared against one literal. */
     const char *src = rb_cond_str(c, RB_CF_SOURCE);
     if (rb_cond_zone_from_str(src) == RB_CORE_ZONE_PRECEDING_MOVED) {
-        int moved[RB_MAX_ZONE]; int n = 0;
         int ec = 0;
         const int16_t *ev = rb_entry_trigger_moved_cards(g, &ec);
+        int mcap = (ev && ec > 0 && g->recently_moved.n == 0) ? ec : g->recently_moved.n;
+        RB_AUTO_HEAP_ARRAY(int, moved, mcap);
+        int n = 0;
         if (ev && ec > 0 && g->recently_moved.n == 0) {
-            for (int i = 0; i < ec && i < RB_MAX_ZONE; i++) moved[n++] = ev[i];
+            for (int i = 0; i < ec; i++) moved[n++] = ev[i];
         } else {
-            for (int i = 0; i < g->recently_moved.n && i < RB_MAX_ZONE; i++)
+            for (int i = 0; i < g->recently_moved.n; i++)
                 moved[n++] = g->recently_moved.v[i];
         }
 #ifdef RB_PROFILE_TIGHT
@@ -2610,12 +2656,17 @@ int get_group_card_count(const RbCondCtx *ctx, const Condition *c) {
     const CondValue *locs = rb_cond_val(c, RB_CF_LOCATIONS);
     if (locs && locs->tag == RB_TAG_ARRAY && locs->arr_n >= 2) {
         int total = 0;
-        int ids[RB_MAX_ZONE];
-        int16_t ids16[RB_MAX_ZONE];
+        int max_loc_cap = 0;
+        for (uint32_t i = 0; i < locs->arr_n; i++) {
+            const char *l = (locs->arr[i].tag == RB_TAG_STR) ? locs->arr[i].s : NULL;
+            if (l && zone_ids_cap(g, pl, l) > max_loc_cap) max_loc_cap = zone_ids_cap(g, pl, l);
+        }
+        RB_AUTO_HEAP_ARRAY(int, ids, max_loc_cap);
+        RB_AUTO_HEAP_ARRAY(int16_t, ids16, max_loc_cap);
         for (uint32_t i = 0; i < locs->arr_n; i++) {
             const char *l = (locs->arr[i].tag == RB_TAG_STR) ? locs->arr[i].s : NULL;
             if (!l) continue;
-            int n = zone_ids(g, pl, l, ids, RB_MAX_ZONE);
+            int n = zone_ids(g, pl, l, ids, max_loc_cap);
             for (int k = 0; k < n; k++) ids16[k] = (int16_t)ids[k];
             total += count_group_cards_in_cards(ids16, n, group_name, ct, exc);
         }

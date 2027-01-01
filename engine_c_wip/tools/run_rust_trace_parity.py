@@ -137,7 +137,8 @@ def invoke_replay(exe: Path, files: list[Path], work_dir: Path, tag: str, extra:
     return results, diffs, rc
 
 
-def replay_batch(exe: Path, files: list[Path], work_dir: Path, extra: list[str]):
+def replay_batch(exe: Path, files: list[Path], work_dir: Path, extra: list[str],
+                 chunk_size: int = 50):
     """Replay all `files` with recursive crash isolation. Returns (results, diffs, crashes)."""
     results: dict[str, dict] = {}
     diffs: dict[str, list[str]] = collections.defaultdict(list)
@@ -166,7 +167,7 @@ def replay_batch(exe: Path, files: list[Path], work_dir: Path, extra: list[str])
         rec(chunk[:mid])
         rec(chunk[mid:])
 
-    chunk_size = 50
+    chunk_size = max(1, chunk_size)
     for i in range(0, len(files), chunk_size):
         rec(files[i : i + chunk_size])
     return results, diffs, crashes
@@ -189,6 +190,8 @@ def main() -> int:
     ap.add_argument("--no-flat-isa", action="store_true",
                     help="Deprecated no-op: the engine has only the native AST executor.")
     ap.add_argument("--cargo-timeout", type=int, default=3600)
+    ap.add_argument("--chunk-size", type=int, default=50,
+                    help="Traces per replay process (default 50; 1 isolates each trace — order-leak diagnosis).")
     args = ap.parse_args()
 
     stamp = time.strftime("%Y%m%d_%H%M%S")
@@ -280,7 +283,7 @@ def main() -> int:
     extra = ["--verbose"] if os.environ.get("TR2_VERBOSE") == "1" else []
     if args.no_resync:
         extra.append("--no-resync")
-    results, diffs, crashes = replay_batch(exe, files, work_dir, extra)
+    results, diffs, crashes = replay_batch(exe, files, work_dir, extra, args.chunk_size)
     print(f"Replay done: {len(results)} results, {len(crashes)} crashes.", flush=True)
 
     # 4. Aggregate.

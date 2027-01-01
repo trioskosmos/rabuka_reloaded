@@ -2627,6 +2627,11 @@ static int move_port_remove_any(GameState *g, int pl, int cid) {
     for (int i = 0; i < RB_STAGE_SIZE; i++) if (P->stage[i] == cid) {
         P->stage[i] = RB_EMPTY_SLOT;
         P->stage_wait[i] = 0;
+        /* Rust transport.rs:88 remove_card_from_any_zone retains
+           deployed_this_turn on EVERY physical stage removal; the lock follows
+           the card, so leaving a stale bit would lock a later debut into the
+           new area on the same turn. */
+        rb_deployed_clear(g, pl, cid);
         return 1;
     }
     return 0;

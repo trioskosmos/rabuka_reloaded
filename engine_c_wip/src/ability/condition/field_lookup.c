@@ -143,6 +143,40 @@ int count_in_zone(const struct GameState *g, int pl, const char *loc) {
        directly before falling through to zone_cards).
    Empty stage slots (-1) are dropped here because EVERY Rust call site guards
    with `id != -1`. Returns the number of ids written to `out`. */
+/* Exact upper bound on zone_ids() output for a named location, so callers can
+   allocate auto-freed scratch with zero slack and no RB_MAX_ZONE truncation. */
+int zone_ids_cap(const struct GameState *g, int pl, const char *loc) {
+    if (!g || !loc || pl < 0 || pl > 1) return 0;
+    const RbPlayer *P = &g->p[pl];
+    switch (rb_core_zone_from_str(loc)) {
+        case RB_CORE_ZONE_STAGE: return RB_STAGE_SIZE;
+        case RB_CORE_ZONE_HAND: return P->hand.n;
+        case RB_CORE_ZONE_ENERGY_DECK: return P->energy_deck.n;
+        case RB_CORE_ZONE_DECK:
+        case RB_CORE_ZONE_DECK_TOP:
+        case RB_CORE_ZONE_DECK_BOTTOM: return P->deck.n;
+        case RB_CORE_ZONE_DISCARD:
+        case RB_CORE_ZONE_WAITROOM: return P->discard.n;
+        case RB_CORE_ZONE_ENERGY:
+        case RB_CORE_ZONE_ENERGY_ZONE: return P->energy.n;
+        case RB_CORE_ZONE_LIVE_CARD_ZONE: return P->live.n;
+        case RB_CORE_ZONE_SUCCESS_ZONE:
+        case RB_CORE_ZONE_SUCCESS_LIVE_ZONE: return P->success.n;
+        case RB_CORE_ZONE_UNDER_MEMBER: {
+            int total = 0;
+            for (int s = 0; s < RB_STAGE_SIZE; s++) total += P->under_cards[s].n;
+            return total;
+        }
+        case RB_CORE_ZONE_REVEALED_CARDS: return g->revealed.n;
+        case RB_CORE_ZONE_RESOLUTION: return g->resolution.n;
+        case RB_CORE_ZONE_RECENTLY_MOVED:
+        case RB_CORE_ZONE_PRECEDING_MOVED:
+        case RB_CORE_ZONE_THOSE_CARDS:
+        case RB_CORE_ZONE_SELECTED_CARDS: return g->recently_moved.n;
+        default: return 0;
+    }
+}
+
 int zone_ids(const struct GameState *g, int pl, const char *loc, int *out, int max) {
     if (!loc || !out || max <= 0) return 0;
     const RbPlayer *P = &g->p[pl];
