@@ -1998,6 +1998,14 @@ void rb_effect_specify_heart_color(GameState *g, int actor, AbilityEffect *e, in
         rb_choice_set_route(ch, RB_ROUTE_SELECT_TARGET);
         ch->actor = actor;
         g->queue.has_pending = 1;
+        /* The answer resumes the SEQUENTIAL effect that follows
+           (「好きなハートの色を1つ指定する。…そのハートを1つ得る」). Park the
+           activating card as the resume host so the continuation's host is
+           not 0: with host 0 the heart grant resolved its self-fallback to
+           card id 0 (M heart 16299 never emitted —
+           karaka_bp8_004_live_start_bottomdecks_the_revealed_card_and_gains_a_heart).
+           The target-selection prompt above sets the same resume host. */
+        if (g->activating_card >= 0) rb_resolver_set_resume_host(g, g->activating_card);
     }
     {
         const char *pp = s_player_prefix(g, g->activating_card >= 0 ? g->activating_card : host_cid);

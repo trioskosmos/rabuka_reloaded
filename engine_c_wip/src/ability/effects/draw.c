@@ -1173,9 +1173,16 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
     int revealed_optional = revealed_select &&
                             (e->is_optional || rbe_any_number_bool(e) || cnt == 0);
     if (revealed_select && (e->is_optional || rbe_any_number_bool(e))) cnt = nm_avail;
+    /* look.rs:747-751 (execute_select): 「N枚まで選ぶ」 is "up to N" and rule
+       1.3.5 makes 0 a legal choice for any stated number, so a `max` select
+       always offers the skip — `optional = effect.optional || effect.max`.
+       Without the max term PL!S-cl1-012-CL's 「…を1枚まで選び」 carried
+       allow_skip 0 on the prompt (cl1_012_retrieval_can_be_declined answers it
+       with an empty selection, which only the ChoiceSkip action generates). */
+    int select_optional = e->is_optional || rbe_max_bool(e);
     rb_emit_choice(g, ab_by_opp ? (actor ^ 1) : actor,
                    RB_CHOICE_SELECT_CARD, source, ctype, cnt,
-                   (e->is_optional || revealed_optional) ? 1 : 0, NULL);
+                   (select_optional || revealed_optional) ? 1 : 0, NULL);
     /* look.rs:944-945 `select_filtered_indices` -- for a STAGE source the
        Choice's filtered_indices are the STAGE SLOTS of the candidate pool and
        the answer is an INDEX into that list (`ctx.mfi`, choice.rs:2044). The

@@ -880,6 +880,43 @@ int rb_perform_live(GameState *g, int pl){
             g->performance_resume_pending = 1;
             return 0;
         }
+        /* phases.rs:164-232 apply_pending_reyell_rebuild: a re_yell /
+           perform_yell that resolved INSIDE the Rule 8.3.14 pause rebuilt the
+           yell after this frame had already saved the initial yell's cards and
+           blade hearts, so the saved data describes the FIRST yell only. Rust
+           folds `pending_reyell_rebuild` into yell_data on the resume
+           (replace: only the re-yelled cards; add: append) and recomputes
+           total_hearts = stage + rebuilt blade hearts. Without it the live was
+           judged on the first yell's hearts (the dia re-yell trace: a live the
+           5 re-yelled blade hearts satisfy was sent to the waitroom). */
+        if (g->re_yell_pending && g->re_yell_owner == pl) {
+            if (g->re_yell_replace) {
+                n_yell = 0;
+                for (int i = 0; i < g->re_yell_reveals.n && n_yell < RB_MAX_ZONE; i++)
+                    if (g->re_yell_reveals.v[i].owner_plus1 == pl + 1)
+                        yell_cards[n_yell++] = g->re_yell_reveals.v[i].card;
+                for (int i = 0; i < 8; i++)
+                    blade_hearts[i] = g->re_yell_blade_hearts[i];
+                note_icons = g->re_yell_note_icons;
+            } else {
+                for (int i = 0; i < g->re_yell_reveals.n && n_yell < RB_MAX_ZONE; i++)
+                    if (g->re_yell_reveals.v[i].owner_plus1 == pl + 1)
+                        yell_cards[n_yell++] = g->re_yell_reveals.v[i].card;
+                for (int i = 0; i < 8; i++)
+                    blade_hearts[i] = (int)rb_saturate_u8(
+                        (int)blade_hearts[i] + g->re_yell_blade_hearts[i]);
+                note_icons = (int)rb_saturate_u8(
+                    (int)note_icons + g->re_yell_note_icons);
+            }
+            {
+                int rebuilt_stage[8] = {0};
+                rb_stage_hearts_pipeline(g, pl, rebuilt_stage);
+                for (int i = 0; i < 8; i++)
+                    perf_total_hearts[i] = rebuilt_stage[i] + blade_hearts[i];
+            }
+            g->re_yell_pending = 0;
+            g->re_yell_occurred = 0;
+        }
         g->yell_occurred = 0;
     } else {
         /* Q32: an empty live-card zone means no yell and no live-card processing. */

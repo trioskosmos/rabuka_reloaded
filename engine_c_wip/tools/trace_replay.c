@@ -2758,6 +2758,27 @@ static int parse_int_csv(const char *s, int *out, int max) {
     return n;
 }
 
+/* Rust TestGame::select_indices answers a SelectCard prompt through
+   generate_possible_actions (tests/helpers/choices.rs:216-262), so an EMPTY
+   answer is only accepted when the generator emitted a skip action
+   (allow_skip && count != 0), a "Done" empty ChoiceSelect (allow_skip &&
+   count == 0), or the fallback empty ChoiceSelect it emits when the prompt
+   offers NO candidate row at all (game_setup.rs:1694-1715). A non-skippable
+   prompt that still advertises candidates therefore has no legal empty answer:
+   select_via_generated returns "No skip action available" and the prompt stays
+   pending (jimo_ai_draw_0_no_discard: count-0 discard prompt, 5 hand cards).
+   Row count = the prompt's own candidate list; an unfiltered prompt falls back
+   to the zone's card count exactly like select_card_candidates. */
+static int tr2_select_card_has_candidate_rows(const GameState *g, const RbChoice *ch) {
+    if (ch->filtered_indices.n > 0) return 1;
+    if (ch->has_filtered_indices) return 0;
+    int pl = (ch->actor == 1) ? 1 : 0;
+    if (ch->target_player_id && !strcmp(ch->target_player_id, "opponent")) pl ^= 1;
+    int cards[RB_MAX_ZONE];
+    int n = rb_zone_cards(g, pl, ch->zone ? ch->zone : "", cards, RB_MAX_ZONE);
+    return n > 0;
+}
+
 static RbTriggerKind trigger_kind_from_trace_key(const char *key) {
     if (!key) return RB_TK_COUNT;
     if (!strcmp(key, "activation")) return RB_TK_ACTIVATION;
@@ -2957,9 +2978,16 @@ static void exec_a(TestGame *tg, const char *line, int *handled) {
     } else if (!strcmp(tok[1], "select")) {
         int idx[64];
         int n = (nt >= 3) ? parse_int_csv(tok[2], idx, 64) : 0;
-        RbChoiceResult cr;
-        rb_build_choice_result(rb_get_pending_choice(g), 0, 0, idx, n, &cr);
-        last_c_ok = (rb_provide_choice_result(g, &cr) >= 0) ? 1 : 0;
+        const RbChoice *pch = rb_get_pending_choice(g);
+        if (n == 0 && pch && rb_choice_variant(pch) == RB_CHOICE_VAR_SELECT_CARD &&
+            !pch->allow_skip && tr2_select_card_has_candidate_rows(g, pch)) {
+            /* No generated action carries this empty answer (see the helper). */
+            last_c_ok = 0;
+        } else {
+            RbChoiceResult cr;
+            rb_build_choice_result(pch, 0, 0, idx, n, &cr);
+            last_c_ok = (rb_provide_choice_result(g, &cr) >= 0) ? 1 : 0;
+        }
     } else if (!strcmp(tok[1], "resume")) {
         const char *sel = nt >= 3 ? tok[2] : "-";
         const char *csv = nt >= 4 ? tok[3] : "-";

@@ -2313,6 +2313,12 @@ void rb_move_place_energy_under_member_selected(GameState *g, int actor,
      * (got 0 expected 2)" (parity_under_member.log:141). */
     mc_push_movement_event(g, cids, n_cids, "energy_zone", "under_member");
     rb_recalc_constants(g);
+    /* mod.rs:3461-3478 pushes the movement EVENT; the event bus then dispatches
+       the 自動 watchers armed by it (PL!N-bp7-001-R 「自分のエネルギー置き場に
+       あるエネルギーがメンバーの下に置かれたとき」). Without the scan the board
+       was right but the watcher never fired
+       (ayumu_energy_under_member_triggers_energy_deck_move). */
+    rb_trigger_auto_abilities_for_movement_current(g);
 }
 
 /* ── execute_selected_energy_zone_cards ── */

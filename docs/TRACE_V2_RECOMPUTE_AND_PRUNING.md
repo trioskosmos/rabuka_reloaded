@@ -5,10 +5,10 @@ The behavioural oracle for the C port is **the Rust test corpus executed with `R
 ## 1. Current measured state
 
 <!-- AUTO-GENERATED BEGIN: trace-baseline -->
-See [C_PORT_MASTER_PLAN.md §2](C_PORT_MASTER_PLAN.md) for the authoritative baseline. Latest sweep: `report_dp14` on corpus `traces_20270101_160000` (5,745 traces):
+See [C_PORT_MASTER_PLAN.md §2](C_PORT_MASTER_PLAN.md) for the authoritative baseline. Latest sweep: `report_dp17` on corpus `traces_20270101_160000` (5,745 traces):
 
-- **5,723 PASS / 22 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes
-- `actions_fail=31`, `ar_mismatch=2`, `sync_bad=0`, `checks_fail=0`, `ops_skipped=0`, `blocked_steps=1`
+- **5,726 PASS / 19 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes
+- `actions_fail=28`, `ar_mismatch=2`, `sync_bad=0`, `checks_fail=0`, `ops_skipped=0`, `blocked_steps=1`
 - Rust corpus: `6,531 passed, 0 failed`
 <!-- AUTO-GENERATED END: trace-baseline -->
 

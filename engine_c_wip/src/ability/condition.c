@@ -2257,6 +2257,18 @@ static int count_for_player_target(const RbCondCtx *ctx, int pl, const char *loc
  * threshold, so 3 > 1 passes and 2 > 2 FAILS. The C computed
  * threshold = zone_len_impl(.., NULL) = 0, so `count > 0` was true at a tie
  * and the card scored on equal energy. */
+/* count_eval.rs:714-721 yell_revealed_live_count — the Q291 shape counts the
+   seat's own yell-revealed LIVE cards (「エールにより公開されている自分のライブ
+   カードの枚数」). The C had neither this helper nor its two call sites. */
+static int cond_yell_revealed_live_count(const GameState *g, int pl) {
+    int ids[RB_MAX_ZONE];
+    int n = rb_revealed_ids_for_seat(g, pl, ids, RB_MAX_ZONE);
+    int c = 0;
+    for (int i = 0; i < n; i++)
+        if (card_matches_card_type_filter(ids[i], "live_card")) c++;
+    return c;
+}
+
 int get_count_for_target(const RbCondCtx *ctx, const Condition *c, const char *target) {
     const GameState *g = ctx->g;
     int actor = ctx->actor;
@@ -2264,6 +2276,14 @@ int get_count_for_target(const RbCondCtx *ctx, const Condition *c, const char *t
      * decides the seat. "opponent" is the other one; anything else (including
      * "both" and NULL) is the self seat, which `actor` already is. */
     int pl = (rb_target_player_from_str(target) == RB_TARGET_OPPONENT) ? (actor ^ 1) : actor;
+    /* count_eval.rs:723-734 — no location + card_type live_card + a non-empty
+       revealed pool answers the seat's yell-revealed live count. */
+    {
+        const char *yloc = rb_cond_str(c, RB_CF_LOCATION);
+        const char *yct = rb_cond_str(c, RB_CF_CARD_TYPE);
+        if ((!yloc || !*yloc) && yct && !strcmp(yct, "live_card") && g->revealed.n > 0)
+            return cond_yell_revealed_live_count(g, pl);
+    }
     const char *rt = rb_cond_str(c, RB_CF_RESOURCE_TYPE);
     if (rt && !strcmp(rt, "energy")) return g->p[pl].energy.n;
     const char *loc = rb_cond_str(c, RB_CF_LOCATION);
@@ -2545,6 +2565,18 @@ int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
            applied (card_count.rs:58-71) -- this branch used to return the raw
            zone length, which made F7's score-3 live satisfy score<=2. */
         return count_for_player_target(ctx, pl, loc, NULL, c);
+    }
+    /* card_count.rs:420-432 — Q291 SELF CONTROL!! 「エールにより公開されている
+       自分のライブカードの枚数が、…相手の…より多い場合」: no location, card_type
+       live_card, and a comparison_target. The LEFT side is this seat's
+       yell-revealed live count; without the branch the generic revealed-cost
+       fallback read the pooled cards and the comparison answered 0 > 0. */
+    {
+        const char *qct = rb_cond_str(c, RB_CF_CARD_TYPE);
+        const char *qcmp = rb_cond_str(c, RB_CF_COMPARISON_TARGET);
+        if ((!loc || !*loc) && qct && !strcmp(qct, "live_card") &&
+            qcmp && *qcmp && g->revealed.n > 0)
+            return cond_yell_revealed_live_count(g, target_player_idx(actor, c));
     }
     /* card.rs:4156-4170 — with no location, a non-empty revealed set is the
        FALLBACK source and its effective costs are the count. 597 corpus nodes

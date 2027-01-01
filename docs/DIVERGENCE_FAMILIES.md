@@ -1,6 +1,6 @@
 # Divergence family board
 
-Generated from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_dp14` (5745 traces, **22 DIVERGED**).
+Generated from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_dp17` (5745 traces, **19 DIVERGED**).
 
 Work queue: families ranked by shared mechanism, not by card. Only buckets/families touching >= 3 traces are eligible work items (master plan §1). Replay one family fast with:
 
@@ -12,10 +12,10 @@ py -3 engine_c_wip/tools/run_rust_trace_parity.py --skip-cargo --trace-dir <trac
 
 | Family | Traces | Share | Top classes | C handler hints |
 |---|---:|---:|---|---|
-| `prompt_resume_boundary` | 11 | 50% | prompt_mismatch (9), prompt_options_mismatch (2) | src/ability/choice.c, src/ability/ability_queue.c |
-| `modifier_windows` | 3 | 14% | mod_blade_mismatch (1), mod_score_mismatch (1), mod_heart_mismatch (1) | src/core/modifiers.c, src/ability/choice.c, src/ability/ability_queue.c |
-| `zone_transfer_ledger` | 6 | 27% | zone_transfer:missing_live_discard (2), stage_mismatch (1), zone_transfer:missing_deck_return (1), zone_transfer:energy->energy_deck (1) | src/ability/choice.c, src/ability/ability_queue.c, src/ability/effects/move.c, src/ability/effects/draw.c |
-| `other` | 2 | 9% | other_delta (2) | src/ability/choice.c, src/ability/ability_queue.c |
+| `prompt_resume_boundary` | 11 | 58% | prompt_mismatch (9), prompt_options_mismatch (2) | src/ability/choice.c, src/ability/ability_queue.c |
+| `modifier_windows` | 1 | 5% | mod_blade_mismatch (1) | src/ability/choice.c, src/ability/ability_queue.c, src/core/modifiers.c |
+| `zone_transfer_ledger` | 5 | 26% | zone_transfer:missing_live_discard (2), stage_mismatch (1), zone_transfer:missing_deck_return (1), under_cards_mismatch (1) | src/ability/choice.c, src/ability/ability_queue.c, src/ability/effects/move.c, src/ability/effects/draw.c |
+| `other` | 2 | 11% | other_delta (2) | src/ability/choice.c, src/ability/ability_queue.c |
 
 ## `prompt_resume_boundary` — 11 traces
 
@@ -36,24 +36,22 @@ PD/PF prompt choice, options or resume route differs (Rust choice/ + resolver)
 | 8 | 1 | `prompt_options_mismatch` | `PF N,N -> N,N` | A select (1) | src/ability/choice.c, src/ability/ability_queue.c | deploy_stage_full_graceful |
 | 9 | 1 | `prompt_options_mismatch` | `PF N,N,N -> N,N,N,N` | A resume (1) | src/ability/choice.c, src/ability/ability_queue.c | mari_pb2_026_pay_bottoms_three_distinct_and_waits_boundary |
 
-## `modifier_windows` — 3 traces
+## `modifier_windows` — 1 traces
 
 M heart/blade/need/score/cost modifier window lifecycle (Rust modifiers)
 
-- Ops: A resume (2), A process_pending (1)
+- Ops: A resume (1)
 - Trace list: `trace_lists/modifier_windows.txt`
 
 | # | Count | Class | Symptom | Ops | Handler hints | Tests |
 |---:|---:|---|---|---|---|---|
 | 1 | 1 | `mod_blade_mismatch` | `M blade N N -> (absent)` | A resume (1) | src/ability/choice.c, src/ability/ability_queue.c, src/core/modifiers.c | both_players_get_own_live_start_effects |
-| 2 | 1 | `mod_heart_mismatch` | `M heart N N N -> (absent)` | A resume (1) | src/ability/choice.c, src/ability/ability_queue.c, src/core/modifiers.c | karaka_bp8_004_live_start_bottomdecks_the_revealed_card_and_gains_a_heart |
-| 3 | 1 | `mod_score_mismatch` | `M score N N -> (absent)` | A process_pending (1) | src/core/modifiers.c | q291_moving_the_first_players_revealed_live_does_not_erase_the_reveal_pool |
 
-## `zone_transfer_ledger` — 6 traces
+## `zone_transfer_ledger` — 5 traces
 
 zone membership/order/transfer ledger (Rust position_change_events + move)
 
-- Ops: A select (2), A resume (1), A play (1), A pass (1), A advance_phase (1)
+- Ops: A resume (1), A play (1), A pass (1), A select (1), A advance_phase (1)
 - Trace list: `trace_lists/zone_transfer_ledger.txt`
 
 | # | Count | Class | Symptom | Ops | Handler hints | Tests |
@@ -61,8 +59,7 @@ zone membership/order/transfer ledger (Rust position_change_events + move)
 | 1 | 2 | `zone_transfer:missing_live_discard` | `pN:live->pN:waitroom (N card delta)` | A select (1), A advance_phase (1) | src/ability/choice.c, src/ability/ability_queue.c, src/ability/effects/move.c | dia_re_yell_saves_failed_live_and_preserves_stage_modifiers<br>bot_converts_member_with_most_non_pink_hearts_under_josho |
 | 2 | 1 | `stage_mismatch` | `ST:N` | A resume (1) | src/ability/choice.c, src/ability/ability_queue.c, src/ability/effects/state.c | q338_sayaka_deploys_hime_both_autos_pending_player_orders_them |
 | 3 | 1 | `under_cards_mismatch` | `M cost N N -> (absent)` | A pass (1) | - | discard_group_member_placed_under_self_on_live_success |
-| 4 | 1 | `zone_transfer:energy->energy_deck` | `pN:energy->pN:energy_deck (N card delta)` | A select (1) | src/ability/choice.c, src/ability/ability_queue.c, src/ability/effects/move.c | ayumu_energy_under_member_triggers_energy_deck_move |
-| 5 | 1 | `zone_transfer:missing_deck_return` | `pN:hand->pN:deck (N card delta)` | A play (1) | src/ability/effects/move.c, src/ability/effects/draw.c, src/core/zones.c | miyashita_ai_q160_displaced_debuts_still_count |
+| 4 | 1 | `zone_transfer:missing_deck_return` | `pN:hand->pN:deck (N card delta)` | A play (1) | src/ability/effects/move.c, src/ability/effects/draw.c, src/core/zones.c | miyashita_ai_q160_displaced_debuts_still_count |
 
 ## `other` — 2 traces
 
