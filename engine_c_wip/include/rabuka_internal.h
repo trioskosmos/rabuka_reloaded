@@ -79,6 +79,20 @@ typedef enum {
 } RbPerUnitMode;
 int rb_per_unit_mode_from_str(const char *s); /* generated in rb_wire_schema_gen.h */
 
+/* Parser-stamped canonical branch for place_energy_under_member (R9).
+   Stamped at extraction by cards/ability_extraction/parser_energy.py; the
+   executor dispatches on this typed shape and fails closed on a missing or
+   unknown shape, exactly like Rust's ability/effects/energy.rs. */
+typedef enum {
+    RB_EPS_NONE = 0,            /* absent / unknown wire spelling */
+    RB_EPS_ENERGY_DECK_TO_WAIT,
+    RB_EPS_UNDER_MEMBER_TO_EMPTY_AREA,
+    RB_EPS_ENERGY_DECK_TO_UNDER_MEMBER,
+    RB_EPS_UNDER_MEMBER_SELECT,
+    RB_EPS_ENERGY_ZONE_TO_UNDER_MEMBER,
+} RbEnergyPlaceShape;
+int rb_energy_place_shape_from_str(const char *s); /* generated in rb_wire_schema_gen.h */
+
 /* Typed effect-extra setter by generated field id (no key lookup). */
 int  rb_effect_set_extra_id(AbilityEffect *e, int id, const char *val);
 

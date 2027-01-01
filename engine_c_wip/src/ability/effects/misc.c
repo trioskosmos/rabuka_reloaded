@@ -2117,23 +2117,22 @@ static int h_place_energy_under_member_impl(GameState *g, int actor,
     count = rb_effect_count(g, actor, g->activating_card, e, 0);
     if (count < 0) count = 1;
     int any_number = rbe_any_number_bool(e);
-    const char *source = rb_effect_source_str(e);
-    const char *dest   = rb_effect_dest_str(e);
+    /* R9: the parser stamps the canonical branch shape once on the IR
+       (cards/ability_extraction/parser_energy.py); dispatch on the typed
+       discriminant and fail closed on a missing/unknown shape like Rust's
+       energy.rs execute_place_energy_under_member_impl. */
+    int shape = rb_energy_place_shape_from_str(rbe_energy_place_shape_str(e));
+    if (shape == RB_EPS_NONE) {
+        if (rb_debug_enabled("RB_STATE_DEBUG"))
+            RB_DEBUG_LOG("[PLACE_UNDER] missing or unknown parser-stamped energy_place_shape='%s' — refusing\n",
+                         rbe_energy_place_shape_str(e) ? rbe_energy_place_shape_str(e) : "(null)");
+        return 1;
+    }
     int who = actor;
     if(e->target && rb_target_player_is(e->target, RB_TARGET_OPPONENT)) who = actor^1;
     RbPlayer *P=&g->p[who];
 
-    /* wants_wait_energy_to_zone: source under_member + destination energy.
-       ZoneId equivalence: "energy" and "energy_zone" are the same zone
-       (energy.rs:340-344 uses `z.equivalent(&ZoneId::Energy)`). */
-    int dest_is_energy = dest && (rb_core_zone_is(dest, RB_CORE_ZONE_ENERGY) || rb_core_zone_is(dest, RB_CORE_ZONE_ENERGY_ZONE));
-    int wants_wait_to_zone = source && rb_core_zone_is(source, RB_CORE_ZONE_UNDER_MEMBER)
-                           && dest_is_energy;
-    const char *sc_wait = rbe_state_change_str(e);
-    int canonical_to_zone = source && rb_core_zone_is(source, RB_CORE_ZONE_ENERGY_DECK)
-                          && dest_is_energy
-                          && sc_wait && rb_effect_state_is(sc_wait, RB_ES_WAIT);
-    if(wants_wait_to_zone || canonical_to_zone){
+    if (shape == RB_EPS_ENERGY_DECK_TO_WAIT){
         for(int i=0;i<count;i++){
             if(P->energy_deck.n==0) break;
             /* Bag::draw is index 0 (core/zones.rs:1196-1206). */
@@ -2149,7 +2148,7 @@ static int h_place_energy_under_member_impl(GameState *g, int actor,
         return 1;
     }
     /* under_member → empty_area */
-    if(source && rb_core_zone_is(source, RB_CORE_ZONE_UNDER_MEMBER) && dest && rb_core_zone_is(dest, RB_CORE_ZONE_EMPTY_AREA)){
+    if (shape == RB_EPS_UNDER_MEMBER_TO_EMPTY_AREA){
         const char *tgt = (e->target && *e->target) ? e->target : "self";
         int tp = rb_resolve_target_player(g, tgt);
         if (tp < 0 || tp > 1) return 1;
@@ -2188,7 +2187,7 @@ static int h_place_energy_under_member_impl(GameState *g, int actor,
         return 1;
     }
     /* energy_deck → under_member */
-    if(source && rb_core_zone_is(source, RB_CORE_ZONE_ENERGY_DECK)){
+    if (shape == RB_EPS_ENERGY_DECK_TO_UNDER_MEMBER){
         if(is_opt){
             rb_emit_choice(g,who,RB_CHOICE_SELECT_TARGET,NULL,NULL,1,1,"pay_optional_cost");
     rb_queue_pause_for_choice(g, &g->queue.pending);
@@ -2205,7 +2204,7 @@ static int h_place_energy_under_member_impl(GameState *g, int actor,
         return place_energy_deck_under_member(g, who, e, count);
     }
     /* under_member (general) */
-    if(source && rb_core_zone_is(source, RB_CORE_ZONE_UNDER_MEMBER)){
+    if (shape == RB_EPS_UNDER_MEMBER_SELECT){
         int all_under = 0;
         for (int i = 0; i < RB_STAGE_SIZE; i++)
             all_under += P->under_cards[i].n;
@@ -2224,7 +2223,7 @@ static int h_place_energy_under_member_impl(GameState *g, int actor,
         rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_CARDS);
         return 1;
     }
-    /* energy_zone → under_member (default) */
+    /* energy_zone → under_member (default body for RB_EPS_ENERGY_ZONE_TO_UNDER_MEMBER) */
     if(P->energy.n==0) return 1;
     {
         /* energy.rs:520-565 -- Rust raises this SelectCard whenever the energy

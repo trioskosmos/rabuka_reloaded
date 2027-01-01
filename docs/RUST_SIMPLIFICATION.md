@@ -73,15 +73,23 @@ by the full Rust gate, not by weakening tests.
   (see [C_PORT_MASTER_PLAN.md §2](C_PORT_MASTER_PLAN.md) for the current baseline).
 - Full Rust gate: **6,531 passed / 0 failed**.
 
-### Follow-ups (P4 in master plan)
+### Follow-ups (P4 in master plan) — **ALL LANDED**
 
-- Parser-emitted typed per-unit descriptor (`kind/source`, divisor, cap, colour
-  filter, aggregate, host-drop) so both engines read one resolved shape instead
-  of re-deriving it from `per_unit_type` / `location` / `per_unit_heart_colors`
-  strings (master plan §3 P4).
-- Move `energy.rs` under-member→energy / empty_area special-case shapes and
-  remaining typed `EffectFilter` payload interpretation into canonical parser
-  output; then migrate C consumers to typed enums (master plan §3 P4).
+Both P4 follow-ups are done; see the R7 / R9 rows in
+[C_PORT_MASTER_PLAN.md §3](C_PORT_MASTER_PLAN.md):
+
+- Parser-emitted typed per-unit descriptor: `PerUnitMode` +
+  `ConditionRoute` are stamped at extraction and both engines dispatch on
+  them fail-closed; C additionally projects one `RbPerUnitDesc`
+  (`per_unit_type`, `location`, `per_unit_source`, `per_unit_mode`,
+  `per_unit_heart_colors`) instead of re-deriving strings at each
+  evaluation.
+- `energy.rs` under-member→energy / empty_area special-case shapes moved to
+  canonical parser output (`parser_energy.py` stamps
+  `energy_place_shape`; Rust `EnergyPlaceShape` and C
+  `rb_energy_place_shape_from_str` dispatch on it, fail closed), and the
+  legacy trigger position scan was resolved in favour of typed
+  `Ability.keywords` gates.
 - No other Rust simplification follow-ups are currently open: the per-unit
   request collapse (Track E), newest-snapshot surplus fix, and per-unit helper
   cleanup are landed and gated at 6,531/0.

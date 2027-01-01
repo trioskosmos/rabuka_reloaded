@@ -1805,7 +1805,8 @@
         "optional": true,
         "action": "place_energy_under_member",
         "energy_count": 1,
-        "target_member": "this_member"
+        "target_member": "this_member",
+        "energy_place_shape": "under_member_to_empty_area"
       }
     },
     {
@@ -3814,7 +3815,8 @@
             "target": "self",
             "optional": true,
             "action": "place_energy_under_member",
-            "energy_count": 1
+            "energy_count": 1,
+            "energy_place_shape": "energy_zone_to_under_member"
           },
           {
             "text": "カードを1枚引き、ライブ終了時まで、自分のステージにいるメンバーは{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -4751,7 +4753,8 @@
         "destination": "under_member",
         "count": 1,
         "card_type": "energy_card",
-        "action": "place_energy_under_member"
+        "action": "place_energy_under_member",
+        "energy_place_shape": "energy_zone_to_under_member"
       },
       "effect": {
         "text": "カードを1枚引き、ライブ終了時まで、{{heart_01.png|heart01}}を得る",
@@ -4818,7 +4821,8 @@
         "card_type": "energy_card",
         "target": "self",
         "action": "place_energy_under_member",
-        "target_member": "this_member"
+        "target_member": "this_member",
+        "energy_place_shape": "energy_deck_to_wait"
       }
     },
     {
@@ -5125,7 +5129,8 @@
         "card_type": "energy_card",
         "target": "self",
         "action": "place_energy_under_member",
-        "energy_count": 1
+        "energy_count": 1,
+        "energy_place_shape": "energy_deck_to_under_member"
       }
     },
     {
@@ -5296,7 +5301,8 @@
         "multiple_targets": true,
         "group_names": [
           "虹ヶ咲"
-        ]
+        ],
+        "energy_place_shape": "energy_zone_to_under_member"
       }
     },
     {
@@ -5557,7 +5563,8 @@
             "destination": "under_member",
             "count": 1,
             "card_type": "energy_card",
-            "action": "place_energy_under_member"
+            "action": "place_energy_under_member",
+            "energy_place_shape": "energy_zone_to_under_member"
           }
         ]
       },
@@ -9809,7 +9816,8 @@
             "card_type": "member_card",
             "target": "self",
             "action": "place_energy_under_member",
-            "energy_count": 1
+            "energy_count": 1,
+            "energy_place_shape": "energy_zone_to_under_member"
           }
         ],
         "parenthetical": [
@@ -10020,7 +10028,8 @@
         "destination": "under_member",
         "count": 1,
         "card_type": "energy_card",
-        "action": "place_energy_under_member"
+        "action": "place_energy_under_member",
+        "energy_place_shape": "energy_zone_to_under_member"
       },
       "effect": {
         "text": "エネルギーを2枚アクティブにする",
@@ -16317,7 +16326,8 @@
             "target_member": "this_member",
             "group_names": [
               "Printemps"
-            ]
+            ],
+            "energy_place_shape": "under_member_select"
           },
           {
             "text": "これにより控え室に置いたカード1枚につき、自分のステージにいる『Printemps』のメンバー1人をアクティブかウェイトにする",
@@ -20713,7 +20723,8 @@
         "destination": "under_member",
         "count": 1,
         "card_type": "energy_card",
-        "action": "place_energy_under_member"
+        "action": "place_energy_under_member",
+        "energy_place_shape": "energy_zone_to_under_member"
       },
       "effect": {
         "text": "相手のステージにいる、元々持つ{{icon_blade.png|ブレード}}の数がこのメンバーの下にあるエネルギーカードの枚数に1を足した数以下のメンバー1人をウェイトにする",
@@ -20777,7 +20788,8 @@
               "虹ヶ咲"
             ],
             "action": "place_energy_under_member",
-            "energy_count": 1
+            "energy_count": 1,
+            "energy_place_shape": "energy_deck_to_under_member"
           }
         ],
         "count": 1,
@@ -20873,7 +20885,8 @@
         "destination": "under_member",
         "count": 1,
         "card_type": "energy_card",
-        "action": "place_energy_under_member"
+        "action": "place_energy_under_member",
+        "energy_place_shape": "energy_zone_to_under_member"
       },
       "effect": {
         "text": "自分の控え室からコスト2以下の『虹ヶ咲』のメンバーカードを1枚、メンバーのいないエリアにウェイト状態で登場させる",
@@ -20975,7 +20988,8 @@
         "card_type": "energy_card",
         "target": "self",
         "action": "place_energy_under_member",
-        "energy_count": 1
+        "energy_count": 1,
+        "energy_place_shape": "energy_deck_to_under_member"
       },
       "watch_mask": 32,
       "watch_event": "baton_touch"
@@ -21760,7 +21774,8 @@
         "target": "self",
         "optional": true,
         "action": "place_energy_under_member",
-        "energy_count": 2
+        "energy_count": 2,
+        "energy_place_shape": "energy_zone_to_under_member"
       }
     },
     {
@@ -22308,7 +22323,8 @@
         "count": 1,
         "card_type": "energy_card",
         "target": "self",
-        "action": "place_energy_under_member"
+        "action": "place_energy_under_member",
+        "energy_place_shape": "energy_zone_to_under_member"
       },
       "effect": {
         "text": "自分の控え室から『虹ヶ咲』のライブカードを1枚手札に加える",
@@ -38765,7 +38781,8 @@
             "target": "self",
             "optional": true,
             "action": "place_energy_under_member",
-            "energy_count": 1
+            "energy_count": 1,
+            "energy_place_shape": "energy_zone_to_under_member"
           },
           {
             "text": "カードを2枚引く",
@@ -38892,7 +38909,8 @@
             "action": "place_energy_under_member",
             "energy_count": 1,
             "target_member": "this_member",
-            "any_number": true
+            "any_number": true,
+            "energy_place_shape": "under_member_select"
           },
           {
             "text": "そのメンバーは、これによって置いたエネルギーカード1枚につき、{{heart_02.png|heart02}}{{heart_02.png|heart02}}{{heart_02.png|heart02}}を得る",
@@ -40219,7 +40237,8 @@
         ],
         "optional": true,
         "action": "place_energy_under_member",
-        "energy_count": 1
+        "energy_count": 1,
+        "energy_place_shape": "energy_deck_to_under_member"
       }
     },
     {
@@ -41182,7 +41201,8 @@
               "虹ヶ咲"
             ],
             "action": "place_energy_under_member",
-            "energy_count": 1
+            "energy_count": 1,
+            "energy_place_shape": "energy_deck_to_under_member"
           }
         ],
         "count": 1,

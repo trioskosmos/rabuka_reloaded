@@ -538,6 +538,16 @@ def build_families():
     if families[-1][3]:
         raise SystemExit("wire schema: Rust PerUnitMode missing in C: %s"
                          % families[-1][3])
+
+    # EnergyPlaceShape (core/card/effect.rs::from_wire): the parser-stamped
+    # canonical branch for place_energy_under_member (R9). Fail closed (-1).
+    add("rb_energy_place_shape_from_str", "EnergyPlaceShape", "RB_EPS_",
+        parse_from_str_arms(extract_block(
+            effect, r"impl EnergyPlaceShape \{.*?pub fn from_wire\(s: &str\).*?\n    \}")),
+        "-1")
+    if families[-1][3]:
+        raise SystemExit("wire schema: Rust EnergyPlaceShape missing in C: %s"
+                         % families[-1][3])
     # CARD_TYPE_WIRE (core/card/data.rs) is the ONE card-type spelling table for
     # both CardType and EffectCardType in Rust; C's from_str and to_str derive
     # from it too.

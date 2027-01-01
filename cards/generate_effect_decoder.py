@@ -29,6 +29,9 @@ READER_MAP = {
     # typed enum in build_filter (unknown spellings -> None, chains log
     # and fall back to the tally policy).
     "Option<PerUnitMode>": "bc.read_arc_str_value()",
+    # Parser-stamped canonical energy placement shape (R9): wire spelling
+    # decoded to the typed enum in build_filter (unknown spellings -> None).
+    "Option<EnergyPlaceShape>": "bc.read_arc_str_value()",
     "Option<ZoneId>": "bc.read_zone_value()",
     "Option<Box<ArcStr>>": "bc.read_arc_str_value().map(|s| Box::new(s))",
     "Option<CardType>": "bc.read_card_type_value()",
@@ -78,6 +81,13 @@ READER_MAP = {
 # - `vec_box`: recursive decode types need the Box inside the Vec.
 # The decoder writes directly through `&mut AbilityEffect`, `&mut CompoundBranch`
 # and `&mut EffectFilterLocals` — 5 arguments total, no 30-arg local fan-out.
+# Parser-stamped EffectFilter fields whose wire spelling decodes to a typed
+# enum via `<Enum>::from_wire`; the accumulator holds Option<ArcStr>.
+TYPED_WIRE_ENUMS = {
+    "per_unit_mode": "PerUnitMode",
+    "energy_place_shape": "EnergyPlaceShape",
+}
+
 ITEM_ALLOW = (
     "#[allow(\n"
     "    // Recursive decode types need the Box inside the Vec.\n"
@@ -375,10 +385,10 @@ def generate_decoder(ability_effect_fields, compound_fields, filter_fields, filt
     lines.append("pub(crate) struct EffectFilterLocals {")
     for fname, ftype in sorted(all_ek_fields.items()):
         ltype = debox(ftype)
-        if fname == "per_unit_mode":
+        if fname in ("per_unit_mode", "energy_place_shape"):
             # Accumulator holds the wire spelling; build_filter converts
-            # it to the typed enum via PerUnitMode::from_wire.
-            lines.append("    pub per_unit_mode: Option<ArcStr>,")
+            # it to the typed enum via <Enum>::from_wire.
+            lines.append(f"    pub {fname}: Option<ArcStr>,")
         elif ltype == "Vec<String>":
             lines.append(f"    pub {fname}: {ltype},")
         elif ltype.startswith("Option<"):
@@ -403,10 +413,10 @@ def generate_decoder(ability_effect_fields, compound_fields, filter_fields, filt
             if fname in all_ek_fields:
                 ek_type = all_ek_fields[fname]
                 ltype = debox(ek_type)
-                if fname == "per_unit_mode":
+                if fname in TYPED_WIRE_ENUMS:
                     lines.append(
-                        "            per_unit_mode: ek.per_unit_mode.as_deref()"
-                        ".and_then(crate::card::PerUnitMode::from_wire),"
+                        f"            {fname}: ek.{fname}.as_deref()"
+                        f".and_then(crate::card::{TYPED_WIRE_ENUMS[fname]}::from_wire),"
                     )
                 elif is_copy_type(ek_type):
                     lines.append(f"            {fname}: ek.{fname},")
@@ -425,10 +435,10 @@ def generate_decoder(ability_effect_fields, compound_fields, filter_fields, filt
         if fname in all_ek_fields:
             ek_type = all_ek_fields[fname]
             ltype = debox(ek_type)
-            if fname == "per_unit_mode":
+            if fname in TYPED_WIRE_ENUMS:
                 lines.append(
-                    "        per_unit_mode: ek.per_unit_mode.as_deref()"
-                    ".and_then(crate::card::PerUnitMode::from_wire),"
+                    f"        {fname}: ek.{fname}.as_deref()"
+                    f".and_then(crate::card::{TYPED_WIRE_ENUMS[fname]}::from_wire),"
                 )
             elif is_copy_type(ek_type):
                 lines.append(f"        {fname}: ek.{fname},")

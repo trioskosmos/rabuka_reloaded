@@ -405,6 +405,57 @@ impl PerUnitMode {
     }
 }
 
+/// Parser-stamped canonical runtime shape for `place_energy_under_member`
+/// (R9). One printed action covers five distinct execution branches; the
+/// parser classifies the clause once instead of `energy.rs` re-deriving the
+/// branch from `source` / `destination` / `state_change` strings on every
+/// execution.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde_support", derive(Serialize))]
+pub enum EnergyPlaceShape {
+    /// Energy deck -> energy zone in WAIT state.
+    #[cfg_attr(feature = "serde_support", serde(rename = "energy_deck_to_wait"))]
+    EnergyDeckToWait,
+    /// Deploy a member from under this member into an empty stage slot.
+    #[cfg_attr(feature = "serde_support", serde(rename = "under_member_to_empty_area"))]
+    UnderMemberToEmptyArea,
+    /// Place energy cards from the energy deck under a stage member.
+    #[cfg_attr(feature = "serde_support", serde(rename = "energy_deck_to_under_member"))]
+    EnergyDeckToUnderMember,
+    /// Select card(s) from under a member to move.
+    #[cfg_attr(feature = "serde_support", serde(rename = "under_member_select"))]
+    UnderMemberSelect,
+    /// Select energy card(s) from the energy zone to place under a member.
+    #[cfg_attr(feature = "serde_support", serde(rename = "energy_zone_to_under_member"))]
+    EnergyZoneToUnderMember,
+}
+
+impl EnergyPlaceShape {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            EnergyPlaceShape::EnergyDeckToWait => "energy_deck_to_wait",
+            EnergyPlaceShape::UnderMemberToEmptyArea => "under_member_to_empty_area",
+            EnergyPlaceShape::EnergyDeckToUnderMember => "energy_deck_to_under_member",
+            EnergyPlaceShape::UnderMemberSelect => "under_member_select",
+            EnergyPlaceShape::EnergyZoneToUnderMember => "energy_zone_to_under_member",
+        }
+    }
+
+    /// Wire decode table. Unknown spellings return `None`; the executor fails
+    /// closed (logs and returns) rather than guessing a branch from strings.
+    #[allow(clippy::should_implement_trait)]
+    pub fn from_wire(s: &str) -> Option<EnergyPlaceShape> {
+        match s {
+            "energy_deck_to_wait" => Some(EnergyPlaceShape::EnergyDeckToWait),
+            "under_member_to_empty_area" => Some(EnergyPlaceShape::UnderMemberToEmptyArea),
+            "energy_deck_to_under_member" => Some(EnergyPlaceShape::EnergyDeckToUnderMember),
+            "under_member_select" => Some(EnergyPlaceShape::UnderMemberSelect),
+            "energy_zone_to_under_member" => Some(EnergyPlaceShape::EnergyZoneToUnderMember),
+            _ => None,
+        }
+    }
+}
+
 /// Shared filter/targeting fields extracted from the former EffectKind variants.
 /// One canonical copy per concept: fields that already live on `AbilityEffect`
 /// or `CompoundBranch` are not duplicated here.
@@ -671,6 +722,13 @@ pub struct EffectFilter {
     /// wire-order safety.
     #[cfg_attr(feature = "serde_support", serde(default))]
     pub per_unit_mode: Option<PerUnitMode>,
+    /// Parser-emitted canonical branch for `place_energy_under_member` (R9).
+    /// Stamped once at extraction (`cards/ability_extraction/parser_energy.py`)
+    /// so `energy.rs` dispatches on a typed discriminant rather than sniffing
+    /// `source` / `destination` / `state_change` at runtime. Appended LAST for
+    /// wire-order safety.
+    #[cfg_attr(feature = "serde_support", serde(default))]
+    pub energy_place_shape: Option<EnergyPlaceShape>,
 }
 
 /// Recursively re-populate the effect filter for a serialization-deserialized
@@ -1262,6 +1320,7 @@ impl AbilityEffect {
     filter_setter!(set_per_unit_type, per_unit_type: ArcStr);
     filter_setter!(set_per_unit_aggregate, per_unit_aggregate: ArcStr);
     filter_setter!(set_per_unit_mode, per_unit_mode: PerUnitMode);
+    filter_setter!(set_energy_place_shape, energy_place_shape: EnergyPlaceShape);
     filter_setter!(set_self_target, self_target: bool);
     filter_setter!(set_target_count, target_count: u8);
     filter_setter!(set_target_member, target_member: ArcStr);

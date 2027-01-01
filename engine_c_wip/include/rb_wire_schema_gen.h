@@ -295,6 +295,18 @@ int rb_per_unit_mode_from_str(const char *s) {
     return (int)rb_wire_lookup(s, rb_wire_per_unit_mode_from_str, 15, -1);
 }
 
+/* rb_energy_place_shape_from_str: 5 wire names; miss -> -1 */
+static const RbWirePair rb_wire_energy_place_shape_from_str[] = {
+    { "energy_deck_to_under_member", RB_EPS_ENERGY_DECK_TO_UNDER_MEMBER },
+    { "energy_deck_to_wait", RB_EPS_ENERGY_DECK_TO_WAIT },
+    { "energy_zone_to_under_member", RB_EPS_ENERGY_ZONE_TO_UNDER_MEMBER },
+    { "under_member_select", RB_EPS_UNDER_MEMBER_SELECT },
+    { "under_member_to_empty_area", RB_EPS_UNDER_MEMBER_TO_EMPTY_AREA },
+};
+int rb_energy_place_shape_from_str(const char *s) {
+    return (int)rb_wire_lookup(s, rb_wire_energy_place_shape_from_str, 5, -1);
+}
+
 /* rb_effect_card_type_from_str: 3 wire names; miss -> RB_ECT_OTHER */
 static const RbWirePair rb_wire_effect_card_type_from_str[] = {
     { "energy_card", RB_ECT_ENERGY_CARD },

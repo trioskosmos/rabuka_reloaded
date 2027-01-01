@@ -3,7 +3,10 @@
 Structural-debt inventory for the C port, aligned to
 [C_PORT_MASTER_PLAN.md §3](C_PORT_MASTER_PLAN.md) priorities (P0–P5). This is a
 reference inventory, not a second work order: the master plan owns sequencing
-and acceptance.
+and acceptance. A code-measured catalogue of the remaining shit implementations
+(the pointer-keyed `rules.c` side table, stringly leaf dispatch, fixed stack
+scratch, dead `RbFullChoice`, compiler warnings) is in
+[C_ENGINE_SHIT_IMPLEMENTATIONS.md](C_ENGINE_SHIT_IMPLEMENTATIONS.md).
 
 **Ordering (owner, 2026-12-31): the structural refactors listed here (the
 numbered R1–R11 Refactor queue in master plan §3) are done BEFORE the
@@ -22,7 +25,7 @@ Current measured baseline (`report_r9f` on corpus `traces_p0_watch`): full trace
 <!-- AUTO-GENERATED BEGIN: complexity-p3 -->
 | P3 | Shared-mechanism divergence burndown | Ongoing (74 DIVERGED) |
 <!-- AUTO-GENERATED END: complexity-p3 -->
-| P4 | Parser-owned typed schema + stringly dispatch | C refactors done (R7/R8/R9 typed descriptors, route dispatch, keyword gates); R9 parser lane open |
+| P4 | Parser-owned typed schema + stringly dispatch | R7/R8/R9 done (typed descriptors, route dispatch, keyword gates, parser-stamped `energy_place_shape`) |
 | P5 | Completion gates | Outstanding |
 
 ## P0 — Prompt / resolver structural cleanup
@@ -140,7 +143,7 @@ tail (omitting any of these caused use-after-realloc regressions).
 The `state_effects` suite pushes past the old caps and asserts
 `rb_game_destroy` frees/zeroes them.
 
-**Done (R7–R8; R9 C side):**
+**Done (R7–R9):**
 
 - Typed `ConditionRoute` / `PerUnitMode` dispatch (generated wire families +
   `condition/routes.c` fail-closed route dispatch + typed constant-chain mode
@@ -156,10 +159,13 @@ The `state_effects` suite pushes past the old caps and asserts
   and trace effect type; unified `rb_compare_op` comparison core;
   `strcmp` 925 → 879 (refresh_docs metric; strings now live at presentation/debug boundaries and
   generic wire-key lookup).
-- `energy.rs` under-member→energy / `empty_area` canonical shapes are
-  Rust/parser-owned (separate parser lane still open); the C bytecode mirrors
-  them through the shared generated zone/action vocabularies with no separate
-  C special case.
+- Parser-stamped `energy_place_shape`
+  (`cards/ability_extraction/parser_energy.py` → `EnergyPlaceShape` →
+  `rb_energy_place_shape_from_str`) replaces all `source`/`destination`/
+  `state_change` shape sniffing in `engine/src/ability/effects/energy.rs` and
+  C's `h_place_energy_under_member_impl`; both engines fail closed on a
+  missing or unknown shape, and C's dead `under_member→energy` wait branch is
+  deleted.
 
 **Outstanding fixed-capacity storage:** none corpus-measured. Every
 `RB_MAX_ZONE` / `RB_MAX_RECENTLY_MOVED` history array and the filter scratch

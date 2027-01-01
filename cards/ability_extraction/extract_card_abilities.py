@@ -585,6 +585,26 @@ def main():
             print(f"  {issue}")
         sys.exit(1)
 
+    # Parser-owned energy placement shape (R9): stamp the runtime branch
+    # discriminant onto every `place_energy_under_member` effect once on the IR
+    # so neither engine re-derives it from source/destination/state_change.
+    from parser_energy import missing_or_invalid_shapes, stamp_energy_place_shapes
+
+    for _ab in result["unique_abilities"]:
+        stamp_energy_place_shapes(_ab)
+    _shape_issues = []
+    for _ab in result["unique_abilities"]:
+        _shape_issues.extend(missing_or_invalid_shapes(_ab))
+    if _shape_issues:
+        print(
+            f"ENERGY PLACE SHAPE GATE: {len(_shape_issues)} energy placement "
+            "effect(s) without a valid parser-emitted energy_place_shape "
+            "(hard failure):"
+        )
+        for issue in _shape_issues[:40]:
+            print(f"  {issue}")
+        sys.exit(1)
+
     # Parser-owned `自動` watch-event subscription: stamp once on the IR so
     # neither Rust nor C re-derives event families from condition field shape.
     from parser_watch import classify_watch_tags

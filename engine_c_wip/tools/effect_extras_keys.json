@@ -1,1434 +1,1442 @@
 {
- "ability_filter": {
-  "bool": 0,
-  "max": 15,
-  "n": 2,
-  "num": 0,
-  "str": 2,
-  "t": "STR"
- },
- "ability_filter_triggers": {
-  "bool": 0,
-  "max": 18,
-  "n": 1,
-  "num": 0,
-  "str": 1,
-  "t": "STR"
- },
- "ability_gain": {
-  "bool": 0,
-  "max": 258,
-  "n": 25,
-  "num": 0,
-  "str": 25,
-  "t": "STR"
- },
- "ability_gain_trigger": {
-  "bool": 0,
-  "max": 18,
-  "n": 25,
-  "num": 0,
-  "str": 25,
-  "t": "STR"
- },
- "ability_text": {
-  "bool": 0,
-  "max": 26,
-  "n": 6,
-  "num": 0,
-  "str": 6,
-  "t": "STR"
- },
- "action_by": {
-  "bool": 0,
-  "max": 8,
-  "n": 22,
-  "num": 0,
-  "str": 22,
-  "t": "STR"
- },
- "activated_this_turn": {
-  "bool": 3,
-  "max": 4,
-  "n": 3,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "activation_condition_parsed": {
-  "bool": 0,
-  "max": 48,
-  "n": 17,
-  "num": 0,
-  "str": 17,
-  "t": "STR"
- },
- "activation_position": {
-  "bool": 0,
-  "max": 27,
-  "n": 67,
-  "num": 0,
-  "str": 67,
-  "t": "STR"
- },
- "all": {
-  "bool": 112,
-  "max": 5,
-  "n": 112,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "all_regions": {
-  "bool": 1,
-  "max": 4,
-  "n": 1,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "allow_occupied_stage": {
-  "bool": 2,
-  "max": 4,
-  "n": 2,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "alternative_count_type": {
-  "bool": 0,
-  "max": 10,
-  "n": 2,
-  "num": 0,
-  "str": 2,
-  "t": "STR"
- },
- "anaphora": {
-  "bool": 0,
-  "max": 11,
-  "n": 2,
-  "num": 0,
-  "str": 2,
-  "t": "STR"
- },
- "answers": {
-  "bool": 0,
-  "max": 80,
-  "n": 5,
-  "num": 0,
-  "str": 5,
-  "t": "STR"
- },
- "answers_any": {
-  "n": 0,
-  "t": "STR"
- },
- "any_number": {
-  "bool": 26,
-  "max": 4,
-  "n": 26,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "base_reference": {
-  "bool": 0,
-  "max": 6,
-  "n": 6,
-  "num": 5,
-  "str": 1,
-  "t": "STR"
- },
- "baton_discount_bonus": {
-  "bool": 0,
-  "max": 1,
-  "n": 1,
-  "num": 1,
-  "str": 0,
-  "t": "INT"
- },
- "baton_touch_trigger": {
-  "bool": 20,
-  "max": 4,
-  "n": 20,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "blade": {
-  "n": 0,
-  "t": "STR"
- },
- "blade_limit": {
-  "bool": 0,
-  "max": 1,
-  "n": 20,
-  "num": 20,
-  "str": 0,
-  "t": "INT"
- },
- "blade_limit_from_activating_member": {
-  "bool": 1,
-  "max": 4,
-  "n": 1,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "blade_limit_from_cost_member": {
-  "bool": 1,
-  "max": 4,
-  "n": 1,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "blade_limit_from_energy_under": {
-  "bool": 1,
-  "max": 4,
-  "n": 1,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "blade_limit_offset": {
-  "bool": 0,
-  "max": 1,
-  "n": 3,
-  "num": 3,
-  "str": 0,
-  "t": "INT"
- },
- "blade_limit_operator": {
-  "bool": 0,
-  "max": 2,
-  "n": 23,
-  "num": 0,
-  "str": 23,
-  "t": "STR"
- },
- "blade_type": {
-  "bool": 0,
-  "max": 15,
-  "n": 4,
-  "num": 0,
-  "str": 4,
-  "t": "STR"
- },
- "blind": {
-  "bool": 2,
-  "max": 4,
-  "n": 2,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "calculation": {
-  "bool": 0,
-  "max": 3,
-  "n": 4,
-  "num": 0,
-  "str": 4,
-  "t": "STR"
- },
- "calculation_value": {
-  "bool": 0,
-  "max": 1,
-  "n": 4,
-  "num": 4,
-  "str": 0,
-  "t": "INT"
- },
- "card_names": {
-  "bool": 0,
-  "max": 5,
-  "n": 1,
-  "num": 0,
-  "str": 1,
-  "t": "STR"
- },
- "card_property": {
-  "bool": 0,
-  "max": 26,
-  "n": 30,
-  "num": 0,
-  "str": 30,
-  "t": "STR"
- },
- "card_type": {
-  "n": 0,
-  "t": "STR"
- },
- "characters": {
-  "bool": 0,
-  "max": 62,
-  "n": 31,
-  "num": 0,
-  "str": 31,
-  "t": "STR"
- },
- "choice": {
-  "bool": 10,
-  "max": 4,
-  "n": 10,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "choice_based": {
-  "n": 0,
-  "t": "STR"
- },
- "choice_maker": {
-  "bool": 0,
-  "max": 8,
-  "n": 2,
-  "num": 0,
-  "str": 2,
-  "t": "STR"
- },
- "choice_options": {
-  "bool": 0,
-  "max": 13,
-  "n": 6,
-  "num": 0,
-  "str": 6,
-  "t": "STR"
- },
- "choice_type": {
-  "bool": 0,
-  "max": 12,
-  "n": 2,
-  "num": 0,
-  "str": 2,
-  "t": "STR"
- },
- "conditional": {
-  "bool": 117,
-  "max": 4,
-  "n": 117,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "conditional_negation": {
-  "bool": 4,
-  "max": 4,
-  "n": 4,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "cost_from_revealed": {
-  "bool": 1,
-  "max": 4,
-  "n": 1,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "cost_limit": {
-  "bool": 0,
-  "max": 2,
-  "n": 93,
-  "num": 93,
-  "str": 0,
-  "t": "INT"
- },
- "cost_limit_max": {
-  "bool": 0,
-  "max": 1,
-  "n": 1,
-  "num": 1,
-  "str": 0,
-  "t": "INT"
- },
- "cost_limit_min": {
-  "bool": 0,
-  "max": 1,
-  "n": 1,
-  "num": 1,
-  "str": 0,
-  "t": "INT"
- },
- "cost_limit_operator": {
-  "bool": 0,
-  "max": 2,
-  "n": 97,
-  "num": 0,
-  "str": 97,
-  "t": "STR"
- },
- "cost_offset": {
-  "bool": 0,
-  "max": 2,
-  "n": 4,
-  "num": 4,
-  "str": 0,
-  "t": "INT"
- },
- "cost_operator": {
-  "n": 0,
-  "t": "STR"
- },
- "cost_reference": {
-  "bool": 0,
-  "max": 19,
-  "n": 5,
-  "num": 0,
-  "str": 5,
-  "t": "STR"
- },
- "cost_total": {
-  "bool": 0,
-  "max": 1,
-  "n": 1,
-  "num": 1,
-  "str": 0,
-  "t": "INT"
- },
- "cost_total_operator": {
-  "bool": 0,
-  "max": 2,
-  "n": 1,
-  "num": 0,
-  "str": 1,
-  "t": "STR"
- },
- "cost_values": {
-  "bool": 0,
-  "max": 5,
-  "n": 1,
-  "num": 0,
-  "str": 1,
-  "t": "STR"
- },
- "count": {
-  "n": 0,
-  "t": "STR"
- },
- "count_as": {
-  "bool": 0,
-  "max": 1,
-  "n": 1,
-  "num": 1,
-  "str": 0,
-  "t": "INT"
- },
- "count_target": {
-  "bool": 0,
-  "max": 4,
-  "n": 1,
-  "num": 0,
-  "str": 1,
-  "t": "STR"
- },
- "count_type": {
-  "bool": 0,
-  "max": 14,
-  "n": 55,
-  "num": 0,
-  "str": 55,
-  "t": "STR"
- },
- "counted_by": {
-  "bool": 0,
-  "max": 10,
-  "n": 1,
-  "num": 0,
-  "str": 1,
-  "t": "STR"
- },
- "delayed": {
-  "bool": 8,
-  "max": 4,
-  "n": 8,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "destination": {
-  "n": 0,
-  "t": "STR"
- },
- "discard_remaining": {
-  "bool": 92,
-  "max": 4,
-  "n": 92,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "distinct": {
-  "bool": 0,
-  "max": 9,
-  "n": 26,
-  "num": 0,
-  "str": 26,
-  "t": "STR"
- },
- "duration": {
-  "bool": 0,
-  "max": 10,
-  "n": 430,
-  "num": 0,
-  "str": 430,
-  "t": "STR"
- },
- "dynamic_count": {
-  "n": 0,
-  "t": "STR"
- },
- "effect_constraint": {
-  "bool": 0,
-  "max": 5,
-  "n": 3,
-  "num": 0,
-  "str": 3,
-  "t": "STR"
- },
- "effect_type": {
-  "n": 0,
-  "t": "STR"
- },
- "energy": {
-  "bool": 0,
-  "max": 1,
-  "n": 4,
-  "num": 4,
-  "str": 0,
-  "t": "INT"
- },
- "energy_count": {
-  "bool": 0,
-  "max": 1,
-  "n": 107,
-  "num": 107,
-  "str": 0,
-  "t": "INT"
- },
- "exclude_by_name_source": {
-  "bool": 0,
-  "max": 15,
-  "n": 2,
-  "num": 0,
-  "str": 2,
-  "t": "STR"
- },
- "exclude_card_type": {
-  "n": 0,
-  "t": "STR"
- },
- "exclude_characters": {
-  "bool": 0,
-  "max": 21,
-  "n": 2,
-  "num": 0,
-  "str": 2,
-  "t": "STR"
- },
- "exclude_group_names": {
-  "bool": 0,
-  "max": 24,
-  "n": 4,
-  "num": 0,
-  "str": 4,
-  "t": "STR"
- },
- "exclude_heart_colors": {
-  "bool": 0,
-  "max": 15,
-  "n": 1,
-  "num": 0,
-  "str": 1,
-  "t": "STR"
- },
- "exclude_position": {
-  "bool": 0,
-  "max": 6,
-  "n": 1,
-  "num": 0,
-  "str": 1,
-  "t": "STR"
- },
- "exclude_selected": {
-  "bool": 1,
-  "max": 4,
-  "n": 1,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "exclude_self": {
-  "bool": 88,
-  "max": 4,
-  "n": 88,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "false": {
-  "n": 0,
-  "t": "STR"
- },
- "filter_targets_by_heart_colors": {
-  "bool": 5,
-  "max": 4,
-  "n": 5,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "fires_on_opponent_effects": {
-  "bool": 7,
-  "max": 4,
-  "n": 7,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "group": {
-  "n": 0,
-  "t": "STR"
- },
- "group_name": {
-  "n": 0,
-  "t": "STR"
- },
- "group_names": {
-  "bool": 0,
-  "max": 58,
-  "n": 529,
-  "num": 0,
-  "str": 529,
-  "t": "STR"
- },
- "group_reference": {
-  "bool": 0,
-  "max": 21,
-  "n": 7,
-  "num": 0,
-  "str": 7,
-  "t": "STR"
- },
- "heart": {
-  "n": 0,
-  "t": "STR"
- },
- "heart_color": {
-  "bool": 0,
-  "max": 7,
-  "n": 229,
-  "num": 0,
-  "str": 229,
-  "t": "STR"
- },
- "heart_color_count": {
-  "bool": 0,
-  "max": 1,
-  "n": 8,
-  "num": 8,
-  "str": 0,
-  "t": "INT"
- },
- "heart_colors": {
-  "bool": 0,
-  "max": 47,
-  "n": 321,
-  "num": 0,
-  "str": 321,
-  "t": "STR"
- },
- "heart_colors_from_selected_card": {
-  "bool": 1,
-  "max": 4,
-  "n": 1,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "heart_selection": {
-  "n": 0,
-  "t": "STR"
- },
- "heart_total_limit": {
-  "bool": 0,
-  "max": 1,
-  "n": 7,
-  "num": 7,
-  "str": 0,
-  "t": "INT"
- },
- "heart_total_operator": {
-  "bool": 0,
-  "max": 2,
-  "n": 7,
-  "num": 0,
-  "str": 7,
-  "t": "STR"
- },
- "heart_type": {
-  "bool": 0,
-  "max": 8,
-  "n": 17,
-  "num": 0,
-  "str": 17,
-  "t": "STR"
- },
- "identities": {
-  "bool": 0,
-  "max": 58,
-  "n": 1,
-  "num": 0,
-  "str": 1,
-  "t": "STR"
- },
- "identity": {
-  "n": 0,
-  "t": "STR"
- },
- "keep_shuffle_under": {
-  "bool": 1,
-  "max": 4,
-  "n": 1,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "location": {
-  "bool": 0,
-  "max": 22,
-  "n": 88,
-  "num": 0,
-  "str": 88,
-  "t": "STR"
- },
- "lose_blade_hearts": {
-  "bool": 3,
-  "max": 4,
-  "n": 3,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "max": {
-  "bool": 66,
-  "max": 4,
-  "n": 66,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "max_repeats": {
-  "bool": 0,
-  "max": 1,
-  "n": 8,
-  "num": 8,
-  "str": 0,
-  "t": "INT"
- },
- "member_card": {
-  "n": 0,
-  "t": "STR"
- },
- "mode": {
-  "bool": 0,
-  "max": 6,
-  "n": 18,
-  "num": 0,
-  "str": 18,
-  "t": "STR"
- },
- "multiple_targets": {
-  "bool": 38,
-  "max": 4,
-  "n": 38,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "name_constraint": {
-  "bool": 0,
-  "max": 12,
-  "n": 1,
-  "num": 0,
-  "str": 1,
-  "t": "STR"
- },
- "name_constraint_source": {
-  "bool": 0,
-  "max": 13,
-  "n": 1,
-  "num": 0,
-  "str": 1,
-  "t": "STR"
- },
- "name_fragments": {
-  "n": 0,
-  "t": "STR"
- },
- "need_heart": {
-  "n": 0,
-  "t": "STR"
- },
- "need_heart_color": {
-  "bool": 0,
-  "max": 7,
-  "n": 3,
-  "num": 0,
-  "str": 3,
-  "t": "STR"
- },
- "need_heart_operator": {
-  "bool": 0,
-  "max": 2,
-  "n": 8,
-  "num": 0,
-  "str": 8,
-  "t": "STR"
- },
- "need_heart_total": {
-  "bool": 0,
-  "max": 1,
-  "n": 8,
-  "num": 8,
-  "str": 0,
-  "t": "INT"
- },
- "negation": {
-  "bool": 20,
-  "max": 4,
-  "n": 20,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "non_stackable": {
-  "bool": 3,
-  "max": 4,
-  "n": 3,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "nothing_here": {
-  "n": 0,
-  "t": "STR"
- },
- "operation": {
-  "bool": 0,
-  "max": 18,
-  "n": 235,
-  "num": 0,
-  "str": 235,
-  "t": "STR"
- },
- "operator": {
-  "n": 0,
-  "t": "STR"
- },
- "optional": {
-  "bool": 447,
-  "max": 4,
-  "n": 447,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "or_ability_filters": {
-  "bool": 0,
-  "max": 158,
-  "n": 1,
-  "num": 0,
-  "str": 1,
-  "t": "STR"
- },
- "or_card_types": {
-  "bool": 0,
-  "max": 21,
-  "n": 5,
-  "num": 0,
-  "str": 5,
-  "t": "STR"
- },
- "original_blade_limit": {
-  "n": 0,
-  "t": "STR"
- },
- "original_blade_operator": {
-  "n": 0,
-  "t": "STR"
- },
- "original_count": {
-  "bool": 0,
-  "max": 2,
-  "n": 3,
-  "num": 3,
-  "str": 0,
-  "t": "INT"
- },
- "original_operator": {
-  "bool": 0,
-  "max": 2,
-  "n": 3,
-  "num": 0,
-  "str": 3,
-  "t": "STR"
- },
- "original_value": {
-  "bool": 68,
-  "max": 4,
-  "n": 68,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "owner_on_p1": {
-  "n": 0,
-  "t": "STR"
- },
- "parenthetical": {
-  "bool": 0,
-  "max": 237,
-  "n": 68,
-  "num": 0,
-  "str": 68,
-  "t": "STR"
- },
- "per_character": {
-  "bool": 1,
-  "max": 4,
-  "n": 1,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "per_group": {
-  "bool": 1,
-  "max": 4,
-  "n": 1,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "per_group_count": {
-  "bool": 0,
-  "max": 1,
-  "n": 1,
-  "num": 1,
-  "str": 0,
-  "t": "INT"
- },
- "per_unit": {
-  "bool": 98,
-  "max": 4,
-  "n": 98,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "per_unit_aggregate": {
-  "bool": 0,
-  "max": 13,
-  "n": 3,
-  "num": 0,
-  "str": 3,
-  "t": "STR"
- },
- "per_unit_count": {
-  "n": 0,
-  "t": "STR"
- },
- "per_unit_heart_colors": {
-  "bool": 0,
-  "max": 47,
-  "n": 4,
-  "num": 0,
-  "str": 4,
-  "t": "STR"
- },
- "per_unit_location": {
-  "bool": 0,
-  "max": 11,
-  "n": 2,
-  "num": 0,
-  "str": 2,
-  "t": "STR"
- },
- "per_unit_source": {
-  "bool": 0,
-  "max": 20,
-  "n": 14,
-  "num": 0,
-  "str": 14,
-  "t": "STR"
- },
- "per_unit_type": {
-  "bool": 0,
-  "max": 24,
-  "n": 96,
-  "num": 0,
-  "str": 96,
-  "t": "STR"
- },
- "phase": {
-  "bool": 0,
-  "max": 12,
-  "n": 1,
-  "num": 0,
-  "str": 1,
-  "t": "STR"
- },
- "picker": {
-  "bool": 0,
-  "max": 11,
-  "n": 3,
-  "num": 0,
-  "str": 3,
-  "t": "STR"
- },
- "placement_order": {
-  "bool": 0,
-  "max": 9,
-  "n": 52,
-  "num": 0,
-  "str": 52,
-  "t": "STR"
- },
- "position": {
-  "bool": 0,
-  "max": 10,
-  "n": 60,
-  "num": 2,
-  "str": 58,
-  "t": "STR"
- },
- "position_compare": {
-  "bool": 0,
-  "max": 10,
-  "n": 5,
-  "num": 0,
-  "str": 5,
-  "t": "STR"
- },
- "position_target": {
-  "n": 0,
-  "t": "STR"
- },
- "property": {
-  "n": 0,
-  "t": "STR"
- },
- "property_negation": {
-  "n": 0,
-  "t": "STR"
- },
- "question": {
-  "bool": 0,
-  "max": 141,
-  "n": 2,
-  "num": 0,
-  "str": 2,
-  "t": "STR"
- },
- "quoted_type": {
-  "bool": 0,
-  "max": 9,
-  "n": 13,
-  "num": 0,
-  "str": 13,
-  "t": "STR"
- },
- "reduce_required_hearts": {
-  "n": 0,
-  "t": "STR"
- },
- "ref_value": {
-  "bool": 0,
-  "max": 12,
-  "n": 1,
-  "num": 0,
-  "str": 1,
-  "t": "STR"
- },
- "reference": {
-  "bool": 0,
-  "max": 30,
-  "n": 55,
-  "num": 0,
-  "str": 55,
-  "t": "STR"
- },
- "remainder_destination": {
-  "bool": 0,
-  "max": 11,
-  "n": 3,
-  "num": 0,
-  "str": 3,
-  "t": "STR"
- },
- "remainder_placement_order": {
-  "bool": 0,
-  "max": 9,
-  "n": 1,
-  "num": 0,
-  "str": 1,
-  "t": "STR"
- },
- "repeat_limit": {
-  "bool": 0,
-  "max": 1,
-  "n": 8,
-  "num": 8,
-  "str": 0,
-  "t": "INT"
- },
- "replaces_event": {
-  "n": 0,
-  "t": "STR"
- },
- "require_all_heart_colors": {
-  "bool": 2,
-  "max": 4,
-  "n": 2,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "requires_under_card": {
-  "bool": 1,
-  "max": 4,
-  "n": 1,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "resource": {
-  "bool": 0,
-  "max": 13,
-  "n": 340,
-  "num": 0,
-  "str": 340,
-  "t": "STR"
- },
- "resource_icon_count": {
-  "n": 0,
-  "t": "STR"
- },
- "restricted_destination": {
-  "n": 0,
-  "t": "STR"
- },
- "restriction_type": {
-  "bool": 0,
-  "max": 25,
-  "n": 21,
-  "num": 0,
-  "str": 21,
-  "t": "STR"
- },
- "reveal": {
-  "bool": 60,
-  "max": 4,
-  "n": 60,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "same_name": {
-  "bool": 3,
-  "max": 4,
-  "n": 3,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "same_name_from_success_zone": {
-  "bool": 1,
-  "max": 4,
-  "n": 1,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "same_unit_name": {
-  "bool": 6,
-  "max": 4,
-  "n": 6,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "score_floor": {
-  "bool": 0,
-  "max": 1,
-  "n": 3,
-  "num": 3,
-  "str": 0,
-  "t": "INT"
- },
- "self_cost": {
-  "bool": 74,
-  "max": 4,
-  "n": 74,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "self_target": {
-  "bool": 190,
-  "max": 4,
-  "n": 190,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "shuffle": {
-  "bool": 29,
-  "max": 4,
-  "n": 29,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "sign": {
-  "bool": 0,
-  "max": 8,
-  "n": 6,
-  "num": 0,
-  "str": 6,
-  "t": "STR"
- },
- "skip_cost": {
-  "bool": 1,
-  "max": 4,
-  "n": 1,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "source": {
-  "n": 0,
-  "t": "STR"
- },
- "source_card": {
-  "bool": 0,
-  "max": 17,
-  "n": 6,
-  "num": 0,
-  "str": 6,
-  "t": "STR"
- },
- "source_location": {
-  "bool": 0,
-  "max": 12,
-  "n": 3,
-  "num": 0,
-  "str": 3,
-  "t": "STR"
- },
- "source_position": {
-  "bool": 0,
-  "max": 6,
-  "n": 1,
-  "num": 0,
-  "str": 1,
-  "t": "STR"
- },
- "state": {
-  "bool": 0,
-  "max": 6,
-  "n": 7,
-  "num": 0,
-  "str": 7,
-  "t": "STR"
- },
- "state_change": {
-  "bool": 0,
-  "max": 6,
-  "n": 229,
-  "num": 0,
-  "str": 229,
-  "t": "STR"
- },
- "suppress_debut_ability": {
-  "bool": 1,
-  "max": 4,
-  "n": 1,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "suppressed_trigger": {
-  "bool": 0,
-  "max": 10,
-  "n": 2,
-  "num": 0,
-  "str": 2,
-  "t": "STR"
- },
- "target": {
-  "n": 0,
-  "t": "STR"
- },
- "target_card": {
-  "n": 0,
-  "t": "STR"
- },
- "target_count": {
-  "bool": 0,
-  "max": 1,
-  "n": 54,
-  "num": 54,
-  "str": 0,
-  "t": "INT"
- },
- "target_from_selection": {
-  "bool": 1,
-  "max": 4,
-  "n": 1,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "target_member": {
-  "bool": 0,
-  "max": 11,
-  "n": 11,
-  "num": 0,
-  "str": 11,
-  "t": "STR"
- },
- "target_trigger": {
-  "bool": 0,
-  "max": 18,
-  "n": 9,
-  "num": 0,
-  "str": 9,
-  "t": "STR"
- },
- "text": {
-  "bool": 0,
-  "max": 21,
-  "n": 13,
-  "num": 0,
-  "str": 13,
-  "t": "STR"
- },
- "timing": {
-  "n": 0,
-  "t": "STR"
- },
- "timing_condition": {
-  "bool": 0,
-  "max": 27,
-  "n": 7,
-  "num": 0,
-  "str": 7,
-  "t": "STR"
- },
- "treat_as": {
-  "n": 0,
-  "t": "STR"
- },
- "trigger": {
-  "n": 0,
-  "t": "STR"
- },
- "trigger_filter": {
-  "bool": 0,
-  "max": 25,
-  "n": 3,
-  "num": 0,
-  "str": 3,
-  "t": "STR"
- },
- "trigger_type": {
-  "bool": 0,
-  "max": 9,
-  "n": 15,
-  "num": 0,
-  "str": 15,
-  "t": "STR"
- },
- "true": {
-  "n": 0,
-  "t": "STR"
- },
- "type": {
-  "bool": 0,
-  "max": 14,
-  "n": 55,
-  "num": 0,
-  "str": 55,
-  "t": "STR"
- },
- "unconstrained": {
-  "n": 0,
-  "t": "STR"
- },
- "under_self": {
-  "bool": 10,
-  "max": 4,
-  "n": 10,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "value": {
-  "bool": 0,
-  "max": 2,
-  "n": 223,
-  "num": 223,
-  "str": 0,
-  "t": "INT"
- },
- "watches_ability_resolution": {
-  "bool": 4,
-  "max": 4,
-  "n": 4,
-  "num": 0,
-  "str": 0,
-  "t": "BOOL"
- },
- "yell_source": {
-  "bool": 0,
-  "max": 11,
-  "n": 2,
-  "num": 0,
-  "str": 2,
-  "t": "STR"
- },
- "play_time_cost": {
-  "n": 3,
-  "t": "STR"
- },
- "play_time_payment": {
-  "n": 2,
-  "t": "STR"
- },
- "heart_colors_from_discarded_cards": {
-  "bool": 1,
-  "n": 1,
-  "t": "BOOL"
- },
- "select_stage_members": {
-  "bool": 2,
-  "n": 2,
-  "t": "BOOL"
- },
- "copy_ability_from_cost_card": {
-  "bool": 1,
-  "n": 1,
-  "t": "BOOL"
- },
- "revealed_from_hand": {
-  "bool": 2,
-  "n": 2,
-  "t": "BOOL"
- },
- "watched_trigger": {
-  "n": 4,
-  "t": "STR"
- }
+  "ability_filter": {
+    "bool": 0,
+    "max": 15,
+    "n": 2,
+    "num": 0,
+    "str": 2,
+    "t": "STR"
+  },
+  "ability_filter_triggers": {
+    "bool": 0,
+    "max": 18,
+    "n": 1,
+    "num": 0,
+    "str": 1,
+    "t": "STR"
+  },
+  "ability_gain": {
+    "bool": 0,
+    "max": 258,
+    "n": 25,
+    "num": 0,
+    "str": 25,
+    "t": "STR"
+  },
+  "ability_gain_trigger": {
+    "bool": 0,
+    "max": 18,
+    "n": 25,
+    "num": 0,
+    "str": 25,
+    "t": "STR"
+  },
+  "ability_text": {
+    "bool": 0,
+    "max": 26,
+    "n": 6,
+    "num": 0,
+    "str": 6,
+    "t": "STR"
+  },
+  "action_by": {
+    "bool": 0,
+    "max": 8,
+    "n": 22,
+    "num": 0,
+    "str": 22,
+    "t": "STR"
+  },
+  "activated_this_turn": {
+    "bool": 3,
+    "max": 4,
+    "n": 3,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "activation_condition_parsed": {
+    "bool": 0,
+    "max": 48,
+    "n": 17,
+    "num": 0,
+    "str": 17,
+    "t": "STR"
+  },
+  "activation_position": {
+    "bool": 0,
+    "max": 27,
+    "n": 67,
+    "num": 0,
+    "str": 67,
+    "t": "STR"
+  },
+  "all": {
+    "bool": 112,
+    "max": 5,
+    "n": 112,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "all_regions": {
+    "bool": 1,
+    "max": 4,
+    "n": 1,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "allow_occupied_stage": {
+    "bool": 2,
+    "max": 4,
+    "n": 2,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "alternative_count_type": {
+    "bool": 0,
+    "max": 10,
+    "n": 2,
+    "num": 0,
+    "str": 2,
+    "t": "STR"
+  },
+  "anaphora": {
+    "bool": 0,
+    "max": 11,
+    "n": 2,
+    "num": 0,
+    "str": 2,
+    "t": "STR"
+  },
+  "answers": {
+    "bool": 0,
+    "max": 80,
+    "n": 5,
+    "num": 0,
+    "str": 5,
+    "t": "STR"
+  },
+  "answers_any": {
+    "n": 0,
+    "t": "STR"
+  },
+  "any_number": {
+    "bool": 26,
+    "max": 4,
+    "n": 26,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "base_reference": {
+    "bool": 0,
+    "max": 6,
+    "n": 6,
+    "num": 5,
+    "str": 1,
+    "t": "STR"
+  },
+  "baton_discount_bonus": {
+    "bool": 0,
+    "max": 1,
+    "n": 1,
+    "num": 1,
+    "str": 0,
+    "t": "INT"
+  },
+  "baton_touch_trigger": {
+    "bool": 20,
+    "max": 4,
+    "n": 20,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "blade": {
+    "n": 0,
+    "t": "STR"
+  },
+  "blade_limit": {
+    "bool": 0,
+    "max": 1,
+    "n": 20,
+    "num": 20,
+    "str": 0,
+    "t": "INT"
+  },
+  "blade_limit_from_activating_member": {
+    "bool": 1,
+    "max": 4,
+    "n": 1,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "blade_limit_from_cost_member": {
+    "bool": 1,
+    "max": 4,
+    "n": 1,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "blade_limit_from_energy_under": {
+    "bool": 1,
+    "max": 4,
+    "n": 1,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "blade_limit_offset": {
+    "bool": 0,
+    "max": 1,
+    "n": 3,
+    "num": 3,
+    "str": 0,
+    "t": "INT"
+  },
+  "blade_limit_operator": {
+    "bool": 0,
+    "max": 2,
+    "n": 23,
+    "num": 0,
+    "str": 23,
+    "t": "STR"
+  },
+  "blade_type": {
+    "bool": 0,
+    "max": 15,
+    "n": 4,
+    "num": 0,
+    "str": 4,
+    "t": "STR"
+  },
+  "blind": {
+    "bool": 2,
+    "max": 4,
+    "n": 2,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "calculation": {
+    "bool": 0,
+    "max": 3,
+    "n": 4,
+    "num": 0,
+    "str": 4,
+    "t": "STR"
+  },
+  "calculation_value": {
+    "bool": 0,
+    "max": 1,
+    "n": 4,
+    "num": 4,
+    "str": 0,
+    "t": "INT"
+  },
+  "card_names": {
+    "bool": 0,
+    "max": 5,
+    "n": 1,
+    "num": 0,
+    "str": 1,
+    "t": "STR"
+  },
+  "card_property": {
+    "bool": 0,
+    "max": 26,
+    "n": 30,
+    "num": 0,
+    "str": 30,
+    "t": "STR"
+  },
+  "card_type": {
+    "n": 0,
+    "t": "STR"
+  },
+  "characters": {
+    "bool": 0,
+    "max": 62,
+    "n": 31,
+    "num": 0,
+    "str": 31,
+    "t": "STR"
+  },
+  "choice": {
+    "bool": 10,
+    "max": 4,
+    "n": 10,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "choice_based": {
+    "n": 0,
+    "t": "STR"
+  },
+  "choice_maker": {
+    "bool": 0,
+    "max": 8,
+    "n": 2,
+    "num": 0,
+    "str": 2,
+    "t": "STR"
+  },
+  "choice_options": {
+    "bool": 0,
+    "max": 13,
+    "n": 6,
+    "num": 0,
+    "str": 6,
+    "t": "STR"
+  },
+  "choice_type": {
+    "bool": 0,
+    "max": 12,
+    "n": 2,
+    "num": 0,
+    "str": 2,
+    "t": "STR"
+  },
+  "conditional": {
+    "bool": 117,
+    "max": 4,
+    "n": 117,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "conditional_negation": {
+    "bool": 4,
+    "max": 4,
+    "n": 4,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "copy_ability_from_cost_card": {
+    "bool": 1,
+    "n": 1,
+    "t": "BOOL"
+  },
+  "cost_from_revealed": {
+    "bool": 1,
+    "max": 4,
+    "n": 1,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "cost_limit": {
+    "bool": 0,
+    "max": 2,
+    "n": 93,
+    "num": 93,
+    "str": 0,
+    "t": "INT"
+  },
+  "cost_limit_max": {
+    "bool": 0,
+    "max": 1,
+    "n": 1,
+    "num": 1,
+    "str": 0,
+    "t": "INT"
+  },
+  "cost_limit_min": {
+    "bool": 0,
+    "max": 1,
+    "n": 1,
+    "num": 1,
+    "str": 0,
+    "t": "INT"
+  },
+  "cost_limit_operator": {
+    "bool": 0,
+    "max": 2,
+    "n": 97,
+    "num": 0,
+    "str": 97,
+    "t": "STR"
+  },
+  "cost_offset": {
+    "bool": 0,
+    "max": 2,
+    "n": 4,
+    "num": 4,
+    "str": 0,
+    "t": "INT"
+  },
+  "cost_operator": {
+    "n": 0,
+    "t": "STR"
+  },
+  "cost_reference": {
+    "bool": 0,
+    "max": 19,
+    "n": 5,
+    "num": 0,
+    "str": 5,
+    "t": "STR"
+  },
+  "cost_total": {
+    "bool": 0,
+    "max": 1,
+    "n": 1,
+    "num": 1,
+    "str": 0,
+    "t": "INT"
+  },
+  "cost_total_operator": {
+    "bool": 0,
+    "max": 2,
+    "n": 1,
+    "num": 0,
+    "str": 1,
+    "t": "STR"
+  },
+  "cost_values": {
+    "bool": 0,
+    "max": 5,
+    "n": 1,
+    "num": 0,
+    "str": 1,
+    "t": "STR"
+  },
+  "count": {
+    "n": 0,
+    "t": "STR"
+  },
+  "count_as": {
+    "bool": 0,
+    "max": 1,
+    "n": 1,
+    "num": 1,
+    "str": 0,
+    "t": "INT"
+  },
+  "count_target": {
+    "bool": 0,
+    "max": 4,
+    "n": 1,
+    "num": 0,
+    "str": 1,
+    "t": "STR"
+  },
+  "count_type": {
+    "bool": 0,
+    "max": 14,
+    "n": 55,
+    "num": 0,
+    "str": 55,
+    "t": "STR"
+  },
+  "counted_by": {
+    "bool": 0,
+    "max": 10,
+    "n": 1,
+    "num": 0,
+    "str": 1,
+    "t": "STR"
+  },
+  "delayed": {
+    "bool": 8,
+    "max": 4,
+    "n": 8,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "destination": {
+    "n": 0,
+    "t": "STR"
+  },
+  "discard_remaining": {
+    "bool": 92,
+    "max": 4,
+    "n": 92,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "distinct": {
+    "bool": 0,
+    "max": 9,
+    "n": 26,
+    "num": 0,
+    "str": 26,
+    "t": "STR"
+  },
+  "duration": {
+    "bool": 0,
+    "max": 10,
+    "n": 430,
+    "num": 0,
+    "str": 430,
+    "t": "STR"
+  },
+  "dynamic_count": {
+    "n": 0,
+    "t": "STR"
+  },
+  "effect_constraint": {
+    "bool": 0,
+    "max": 5,
+    "n": 3,
+    "num": 0,
+    "str": 3,
+    "t": "STR"
+  },
+  "effect_type": {
+    "n": 0,
+    "t": "STR"
+  },
+  "energy": {
+    "bool": 0,
+    "max": 1,
+    "n": 4,
+    "num": 4,
+    "str": 0,
+    "t": "INT"
+  },
+  "energy_count": {
+    "bool": 0,
+    "max": 1,
+    "n": 107,
+    "num": 107,
+    "str": 0,
+    "t": "INT"
+  },
+  "energy_place_shape": {
+    "n": 20,
+    "t": "STR"
+  },
+  "exclude_by_name_source": {
+    "bool": 0,
+    "max": 15,
+    "n": 2,
+    "num": 0,
+    "str": 2,
+    "t": "STR"
+  },
+  "exclude_card_type": {
+    "n": 0,
+    "t": "STR"
+  },
+  "exclude_characters": {
+    "bool": 0,
+    "max": 21,
+    "n": 2,
+    "num": 0,
+    "str": 2,
+    "t": "STR"
+  },
+  "exclude_group_names": {
+    "bool": 0,
+    "max": 24,
+    "n": 4,
+    "num": 0,
+    "str": 4,
+    "t": "STR"
+  },
+  "exclude_heart_colors": {
+    "bool": 0,
+    "max": 15,
+    "n": 1,
+    "num": 0,
+    "str": 1,
+    "t": "STR"
+  },
+  "exclude_position": {
+    "bool": 0,
+    "max": 6,
+    "n": 1,
+    "num": 0,
+    "str": 1,
+    "t": "STR"
+  },
+  "exclude_selected": {
+    "bool": 1,
+    "max": 4,
+    "n": 1,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "exclude_self": {
+    "bool": 88,
+    "max": 4,
+    "n": 88,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "false": {
+    "n": 0,
+    "t": "STR"
+  },
+  "filter_targets_by_heart_colors": {
+    "bool": 5,
+    "max": 4,
+    "n": 5,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "fires_on_opponent_effects": {
+    "bool": 7,
+    "max": 4,
+    "n": 7,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "group": {
+    "n": 0,
+    "t": "STR"
+  },
+  "group_name": {
+    "n": 0,
+    "t": "STR"
+  },
+  "group_names": {
+    "bool": 0,
+    "max": 58,
+    "n": 529,
+    "num": 0,
+    "str": 529,
+    "t": "STR"
+  },
+  "group_reference": {
+    "bool": 0,
+    "max": 21,
+    "n": 7,
+    "num": 0,
+    "str": 7,
+    "t": "STR"
+  },
+  "heart": {
+    "n": 0,
+    "t": "STR"
+  },
+  "heart_color": {
+    "bool": 0,
+    "max": 7,
+    "n": 229,
+    "num": 0,
+    "str": 229,
+    "t": "STR"
+  },
+  "heart_color_count": {
+    "bool": 0,
+    "max": 1,
+    "n": 8,
+    "num": 8,
+    "str": 0,
+    "t": "INT"
+  },
+  "heart_colors": {
+    "bool": 0,
+    "max": 47,
+    "n": 321,
+    "num": 0,
+    "str": 321,
+    "t": "STR"
+  },
+  "heart_colors_from_discarded_cards": {
+    "bool": 1,
+    "n": 1,
+    "t": "BOOL"
+  },
+  "heart_colors_from_selected_card": {
+    "bool": 1,
+    "max": 4,
+    "n": 1,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "heart_selection": {
+    "n": 0,
+    "t": "STR"
+  },
+  "heart_total_limit": {
+    "bool": 0,
+    "max": 1,
+    "n": 7,
+    "num": 7,
+    "str": 0,
+    "t": "INT"
+  },
+  "heart_total_operator": {
+    "bool": 0,
+    "max": 2,
+    "n": 7,
+    "num": 0,
+    "str": 7,
+    "t": "STR"
+  },
+  "heart_type": {
+    "bool": 0,
+    "max": 8,
+    "n": 17,
+    "num": 0,
+    "str": 17,
+    "t": "STR"
+  },
+  "identities": {
+    "bool": 0,
+    "max": 58,
+    "n": 1,
+    "num": 0,
+    "str": 1,
+    "t": "STR"
+  },
+  "identity": {
+    "n": 0,
+    "t": "STR"
+  },
+  "keep_shuffle_under": {
+    "bool": 1,
+    "max": 4,
+    "n": 1,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "location": {
+    "bool": 0,
+    "max": 22,
+    "n": 88,
+    "num": 0,
+    "str": 88,
+    "t": "STR"
+  },
+  "lose_blade_hearts": {
+    "bool": 3,
+    "max": 4,
+    "n": 3,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "max": {
+    "bool": 66,
+    "max": 4,
+    "n": 66,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "max_repeats": {
+    "bool": 0,
+    "max": 1,
+    "n": 8,
+    "num": 8,
+    "str": 0,
+    "t": "INT"
+  },
+  "member_card": {
+    "n": 0,
+    "t": "STR"
+  },
+  "mode": {
+    "bool": 0,
+    "max": 6,
+    "n": 18,
+    "num": 0,
+    "str": 18,
+    "t": "STR"
+  },
+  "multiple_targets": {
+    "bool": 38,
+    "max": 4,
+    "n": 38,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "name_constraint": {
+    "bool": 0,
+    "max": 12,
+    "n": 1,
+    "num": 0,
+    "str": 1,
+    "t": "STR"
+  },
+  "name_constraint_source": {
+    "bool": 0,
+    "max": 13,
+    "n": 1,
+    "num": 0,
+    "str": 1,
+    "t": "STR"
+  },
+  "name_fragments": {
+    "n": 0,
+    "t": "STR"
+  },
+  "need_heart": {
+    "n": 0,
+    "t": "STR"
+  },
+  "need_heart_color": {
+    "bool": 0,
+    "max": 7,
+    "n": 3,
+    "num": 0,
+    "str": 3,
+    "t": "STR"
+  },
+  "need_heart_operator": {
+    "bool": 0,
+    "max": 2,
+    "n": 8,
+    "num": 0,
+    "str": 8,
+    "t": "STR"
+  },
+  "need_heart_total": {
+    "bool": 0,
+    "max": 1,
+    "n": 8,
+    "num": 8,
+    "str": 0,
+    "t": "INT"
+  },
+  "negation": {
+    "bool": 20,
+    "max": 4,
+    "n": 20,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "non_stackable": {
+    "bool": 3,
+    "max": 4,
+    "n": 3,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "nothing_here": {
+    "n": 0,
+    "t": "STR"
+  },
+  "operation": {
+    "bool": 0,
+    "max": 18,
+    "n": 235,
+    "num": 0,
+    "str": 235,
+    "t": "STR"
+  },
+  "operator": {
+    "n": 0,
+    "t": "STR"
+  },
+  "optional": {
+    "bool": 447,
+    "max": 4,
+    "n": 447,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "or_ability_filters": {
+    "bool": 0,
+    "max": 158,
+    "n": 1,
+    "num": 0,
+    "str": 1,
+    "t": "STR"
+  },
+  "or_card_types": {
+    "bool": 0,
+    "max": 21,
+    "n": 5,
+    "num": 0,
+    "str": 5,
+    "t": "STR"
+  },
+  "original_blade_limit": {
+    "n": 0,
+    "t": "STR"
+  },
+  "original_blade_operator": {
+    "n": 0,
+    "t": "STR"
+  },
+  "original_count": {
+    "bool": 0,
+    "max": 2,
+    "n": 3,
+    "num": 3,
+    "str": 0,
+    "t": "INT"
+  },
+  "original_operator": {
+    "bool": 0,
+    "max": 2,
+    "n": 3,
+    "num": 0,
+    "str": 3,
+    "t": "STR"
+  },
+  "original_value": {
+    "bool": 68,
+    "max": 4,
+    "n": 68,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "owner_on_p1": {
+    "n": 0,
+    "t": "STR"
+  },
+  "parenthetical": {
+    "bool": 0,
+    "max": 237,
+    "n": 68,
+    "num": 0,
+    "str": 68,
+    "t": "STR"
+  },
+  "per_character": {
+    "bool": 1,
+    "max": 4,
+    "n": 1,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "per_group": {
+    "bool": 1,
+    "max": 4,
+    "n": 1,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "per_group_count": {
+    "bool": 0,
+    "max": 1,
+    "n": 1,
+    "num": 1,
+    "str": 0,
+    "t": "INT"
+  },
+  "per_unit": {
+    "bool": 98,
+    "max": 4,
+    "n": 98,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "per_unit_aggregate": {
+    "bool": 0,
+    "max": 13,
+    "n": 3,
+    "num": 0,
+    "str": 3,
+    "t": "STR"
+  },
+  "per_unit_count": {
+    "n": 0,
+    "t": "STR"
+  },
+  "per_unit_heart_colors": {
+    "bool": 0,
+    "max": 47,
+    "n": 4,
+    "num": 0,
+    "str": 4,
+    "t": "STR"
+  },
+  "per_unit_location": {
+    "bool": 0,
+    "max": 11,
+    "n": 2,
+    "num": 0,
+    "str": 2,
+    "t": "STR"
+  },
+  "per_unit_mode": {
+    "n": 1,
+    "t": "STR"
+  },
+  "per_unit_source": {
+    "bool": 0,
+    "max": 20,
+    "n": 14,
+    "num": 0,
+    "str": 14,
+    "t": "STR"
+  },
+  "per_unit_type": {
+    "bool": 0,
+    "max": 24,
+    "n": 96,
+    "num": 0,
+    "str": 96,
+    "t": "STR"
+  },
+  "phase": {
+    "bool": 0,
+    "max": 12,
+    "n": 1,
+    "num": 0,
+    "str": 1,
+    "t": "STR"
+  },
+  "picker": {
+    "bool": 0,
+    "max": 11,
+    "n": 3,
+    "num": 0,
+    "str": 3,
+    "t": "STR"
+  },
+  "placement_order": {
+    "bool": 0,
+    "max": 9,
+    "n": 52,
+    "num": 0,
+    "str": 52,
+    "t": "STR"
+  },
+  "play_time_cost": {
+    "n": 3,
+    "t": "STR"
+  },
+  "play_time_payment": {
+    "n": 2,
+    "t": "STR"
+  },
+  "position": {
+    "bool": 0,
+    "max": 10,
+    "n": 60,
+    "num": 2,
+    "str": 58,
+    "t": "STR"
+  },
+  "position_compare": {
+    "bool": 0,
+    "max": 10,
+    "n": 5,
+    "num": 0,
+    "str": 5,
+    "t": "STR"
+  },
+  "position_target": {
+    "n": 0,
+    "t": "STR"
+  },
+  "property": {
+    "n": 0,
+    "t": "STR"
+  },
+  "property_negation": {
+    "n": 0,
+    "t": "STR"
+  },
+  "question": {
+    "bool": 0,
+    "max": 141,
+    "n": 2,
+    "num": 0,
+    "str": 2,
+    "t": "STR"
+  },
+  "quoted_type": {
+    "bool": 0,
+    "max": 9,
+    "n": 13,
+    "num": 0,
+    "str": 13,
+    "t": "STR"
+  },
+  "reduce_required_hearts": {
+    "n": 0,
+    "t": "STR"
+  },
+  "ref_value": {
+    "bool": 0,
+    "max": 12,
+    "n": 1,
+    "num": 0,
+    "str": 1,
+    "t": "STR"
+  },
+  "reference": {
+    "bool": 0,
+    "max": 30,
+    "n": 55,
+    "num": 0,
+    "str": 55,
+    "t": "STR"
+  },
+  "remainder_destination": {
+    "bool": 0,
+    "max": 11,
+    "n": 3,
+    "num": 0,
+    "str": 3,
+    "t": "STR"
+  },
+  "remainder_placement_order": {
+    "bool": 0,
+    "max": 9,
+    "n": 1,
+    "num": 0,
+    "str": 1,
+    "t": "STR"
+  },
+  "repeat_limit": {
+    "bool": 0,
+    "max": 1,
+    "n": 8,
+    "num": 8,
+    "str": 0,
+    "t": "INT"
+  },
+  "replaces_event": {
+    "n": 0,
+    "t": "STR"
+  },
+  "require_all_heart_colors": {
+    "bool": 2,
+    "max": 4,
+    "n": 2,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "requires_under_card": {
+    "bool": 1,
+    "max": 4,
+    "n": 1,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "resource": {
+    "bool": 0,
+    "max": 13,
+    "n": 340,
+    "num": 0,
+    "str": 340,
+    "t": "STR"
+  },
+  "resource_icon_count": {
+    "n": 0,
+    "t": "STR"
+  },
+  "restricted_destination": {
+    "n": 0,
+    "t": "STR"
+  },
+  "restriction_type": {
+    "bool": 0,
+    "max": 25,
+    "n": 21,
+    "num": 0,
+    "str": 21,
+    "t": "STR"
+  },
+  "reveal": {
+    "bool": 60,
+    "max": 4,
+    "n": 60,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "revealed_from_hand": {
+    "bool": 2,
+    "n": 2,
+    "t": "BOOL"
+  },
+  "same_name": {
+    "bool": 3,
+    "max": 4,
+    "n": 3,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "same_name_from_success_zone": {
+    "bool": 1,
+    "max": 4,
+    "n": 1,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "same_unit_name": {
+    "bool": 6,
+    "max": 4,
+    "n": 6,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "score_floor": {
+    "bool": 0,
+    "max": 1,
+    "n": 3,
+    "num": 3,
+    "str": 0,
+    "t": "INT"
+  },
+  "select_stage_members": {
+    "bool": 2,
+    "n": 2,
+    "t": "BOOL"
+  },
+  "self_cost": {
+    "bool": 74,
+    "max": 4,
+    "n": 74,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "self_target": {
+    "bool": 190,
+    "max": 4,
+    "n": 190,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "shuffle": {
+    "bool": 29,
+    "max": 4,
+    "n": 29,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "sign": {
+    "bool": 0,
+    "max": 8,
+    "n": 6,
+    "num": 0,
+    "str": 6,
+    "t": "STR"
+  },
+  "skip_cost": {
+    "bool": 1,
+    "max": 4,
+    "n": 1,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "source": {
+    "n": 0,
+    "t": "STR"
+  },
+  "source_card": {
+    "bool": 0,
+    "max": 17,
+    "n": 6,
+    "num": 0,
+    "str": 6,
+    "t": "STR"
+  },
+  "source_location": {
+    "bool": 0,
+    "max": 12,
+    "n": 3,
+    "num": 0,
+    "str": 3,
+    "t": "STR"
+  },
+  "source_position": {
+    "bool": 0,
+    "max": 6,
+    "n": 1,
+    "num": 0,
+    "str": 1,
+    "t": "STR"
+  },
+  "state": {
+    "bool": 0,
+    "max": 6,
+    "n": 7,
+    "num": 0,
+    "str": 7,
+    "t": "STR"
+  },
+  "state_change": {
+    "bool": 0,
+    "max": 6,
+    "n": 229,
+    "num": 0,
+    "str": 229,
+    "t": "STR"
+  },
+  "suppress_debut_ability": {
+    "bool": 1,
+    "max": 4,
+    "n": 1,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "suppressed_trigger": {
+    "bool": 0,
+    "max": 10,
+    "n": 2,
+    "num": 0,
+    "str": 2,
+    "t": "STR"
+  },
+  "target": {
+    "n": 0,
+    "t": "STR"
+  },
+  "target_card": {
+    "n": 0,
+    "t": "STR"
+  },
+  "target_count": {
+    "bool": 0,
+    "max": 1,
+    "n": 54,
+    "num": 54,
+    "str": 0,
+    "t": "INT"
+  },
+  "target_from_selection": {
+    "bool": 1,
+    "max": 4,
+    "n": 1,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "target_member": {
+    "bool": 0,
+    "max": 11,
+    "n": 11,
+    "num": 0,
+    "str": 11,
+    "t": "STR"
+  },
+  "target_trigger": {
+    "bool": 0,
+    "max": 18,
+    "n": 9,
+    "num": 0,
+    "str": 9,
+    "t": "STR"
+  },
+  "text": {
+    "bool": 0,
+    "max": 21,
+    "n": 13,
+    "num": 0,
+    "str": 13,
+    "t": "STR"
+  },
+  "timing": {
+    "n": 0,
+    "t": "STR"
+  },
+  "timing_condition": {
+    "bool": 0,
+    "max": 27,
+    "n": 7,
+    "num": 0,
+    "str": 7,
+    "t": "STR"
+  },
+  "treat_as": {
+    "n": 0,
+    "t": "STR"
+  },
+  "trigger": {
+    "n": 0,
+    "t": "STR"
+  },
+  "trigger_filter": {
+    "bool": 0,
+    "max": 25,
+    "n": 3,
+    "num": 0,
+    "str": 3,
+    "t": "STR"
+  },
+  "trigger_type": {
+    "bool": 0,
+    "max": 9,
+    "n": 15,
+    "num": 0,
+    "str": 15,
+    "t": "STR"
+  },
+  "true": {
+    "n": 0,
+    "t": "STR"
+  },
+  "type": {
+    "bool": 0,
+    "max": 14,
+    "n": 55,
+    "num": 0,
+    "str": 55,
+    "t": "STR"
+  },
+  "unconstrained": {
+    "n": 0,
+    "t": "STR"
+  },
+  "under_self": {
+    "bool": 10,
+    "max": 4,
+    "n": 10,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "value": {
+    "bool": 0,
+    "max": 2,
+    "n": 223,
+    "num": 223,
+    "str": 0,
+    "t": "INT"
+  },
+  "watched_trigger": {
+    "n": 4,
+    "t": "STR"
+  },
+  "watches_ability_resolution": {
+    "bool": 4,
+    "max": 4,
+    "n": 4,
+    "num": 0,
+    "str": 0,
+    "t": "BOOL"
+  },
+  "yell_source": {
+    "bool": 0,
+    "max": 11,
+    "n": 2,
+    "num": 0,
+    "str": 2,
+    "t": "STR"
+  }
 }

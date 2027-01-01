@@ -531,6 +531,12 @@ def emit_c_condition_types(common_fields, variants):
     for fn, _ in all_fields:
         _, ct = c_types[fn]
         w.append("    %-24s %s;" % (ct, cname(fn)))
+        if fn == "condition_route":
+            # Derived typed route (R8d): rb_cond_project_typed fills this from
+            # f_condition_route via rb_condition_route_from_str; keeping it in
+            # the generator makes regeneration stable.
+            w.append("    %-24s %s;      /* derived: RbCondRoute of f_condition_route */"
+                     % ("int8_t", "f_cond_route"))
     w.append("} RbCondCommon;")
     w.append("")
     w.append("/* Per-variant field-name reference (Rust 1:1 shape documentation; not")

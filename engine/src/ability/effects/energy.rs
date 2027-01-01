@@ -13,7 +13,7 @@ use super::super::resolver::AbilityResolver;
 use super::super::types::{Choice, ChoiceRoute, ExecutionContext};
 use super::super::util;
 
-use crate::card::{AbilityEffect};
+use crate::card::{AbilityEffect, EnergyPlaceShape};
 
 use crate::game_state::GameState;
 
@@ -327,17 +327,15 @@ pub(crate) fn execute_energy_state_change(
         };
         let target = effect.target_name().to_string();
         let optional = !force_non_optional && effect.optional.unwrap_or(false);
-        let source = effect.source.map(|z| z.as_str()).map(|s| s.to_string());
         let any_number = effect.filter().any_number.unwrap_or(false);
 
+        // R9: the parser stamps the canonical branch shape once at extraction
+        // (`cards/ability_extraction/parser_energy.py`); dispatch on the typed
+        // discriminant and fail closed on a missing/unknown shape.
+        match effect.filter().energy_place_shape {
         // Place (dynamic_count) energy cards from the energy deck into the
         // energy zone in WAIT state (e.g. PL!N-bp5-012-R+ LiveSuccess).
-        // The parser emits the canonical source/destination/state_change
-        // fields directly; there is no legacy inverted encoding to guess.
-        let energy_deck_to_wait_zone = source.as_deref() == Some("energy_deck")
-            && effect.destination.is_some_and(|z| z.equivalent(&ZoneId::Energy))
-            && effect.filter().state_change.as_ref().map(|s| s.as_str()) == Some("wait");
-        if energy_deck_to_wait_zone {
+        Some(EnergyPlaceShape::EnergyDeckToWait) => {
             let Some(player) = gs.try_resolve_target_player_mut(&target) else {
                 return;
             };
@@ -352,11 +350,8 @@ pub(crate) fn execute_energy_state_change(
             return;
         }
 
-        // Special case: deploy from under_member to empty_area
-        // (e.g. PL!-bp6-003-R+ LiveSuccess)
-        if source.as_deref() == Some("under_member")
-            && effect.destination == Some(ZoneId::EmptyArea)
-        {
+        // Deploy from under_member to empty_area (e.g. PL!-bp6-003-R+ LiveSuccess)
+        Some(EnergyPlaceShape::UnderMemberToEmptyArea) => {
             let Some(player) = gs.try_resolve_target_player(&target) else {
                 return;
             };
@@ -398,7 +393,7 @@ pub(crate) fn execute_energy_state_change(
             return;
         }
 
-        if source.as_deref() == Some("energy_deck") {
+        Some(EnergyPlaceShape::EnergyDeckToUnderMember) => {
             // Optional "置いてもよい" placement: offer a Skip/Do choice first.
             // The accept path re-enters via handle_optional_cost_payment →
             // execute_place_energy_under_member_non_optional (optional=false), so
@@ -472,7 +467,7 @@ pub(crate) fn execute_energy_state_change(
             return;
         }
 
-        if ZoneId::from_str(source.as_deref().unwrap_or("")) == Some(ZoneId::UnderMember) {
+        Some(EnergyPlaceShape::UnderMemberSelect) => {
             let Some(player) = gs.try_resolve_target_player_mut(&target) else {
                 return;
             };
@@ -512,8 +507,7 @@ pub(crate) fn execute_energy_state_change(
             return;
         }
 
-        // Original logic: move from energy_zone to under_member
-        // This should only execute if source is NOT "under_member"
+        Some(EnergyPlaceShape::EnergyZoneToUnderMember) => {
         // Ask the player to tap the specific energy card(s) to place under the
         // member. Both active and waited energy cards are selectable. Skippable
         // only when the placement is optional (single prompt, no separate
@@ -557,6 +551,14 @@ pub(crate) fn execute_energy_state_change(
             .build(),
         );
         self.in_flight.execution_context = ExecutionContext::SingleEffect { effect_index: 0 };
+        }
+        None => {
+            log::warn!(
+                "[ENERGY_PLACE] missing or unknown parser-stamped energy_place_shape={:?} — refusing",
+                effect.filter().energy_place_shape
+            );
+        }
+        }
     }
 
     pub(crate) fn execute_pay_energy(

@@ -111,6 +111,7 @@ fn decode_effect_field(
             "effect_constraint" => { ek.effect_constraint = bc.read_arc_str_value(); Some(true) }
             "effect_type" => { ek.effect_type = bc.read_arc_str_value(); Some(true) }
             "energy_count" => { ek.energy_count = bc.read_u8_value(); Some(true) }
+            "energy_place_shape" => { ek.energy_place_shape = bc.read_arc_str_value(); Some(true) }
             "exclude_by_name_source" => { ek.exclude_by_name_source = bc.read_arc_str_value(); Some(true) }
             "exclude_characters" => { ek.exclude_characters = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
             "exclude_group_names" => { ek.exclude_group_names = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
@@ -292,6 +293,7 @@ pub(crate) struct EffectFilterLocals {
     pub effect_constraint: Option<ArcStr>,
     pub effect_type: Option<ArcStr>,
     pub energy_count: Option<u8>,
+    pub energy_place_shape: Option<ArcStr>,
     pub exclude_by_name_source: Option<ArcStr>,
     pub exclude_characters: Option<Vec<String>>,
     pub exclude_group_names: Option<Vec<String>>,
@@ -577,6 +579,7 @@ fn build_filter(ek: &EffectFilterLocals) -> Option<Box<EffectFilter>> {
         revealed_from_hand: ek.revealed_from_hand,
         watched_trigger: ek.watched_trigger.clone(),
         per_unit_mode: ek.per_unit_mode.as_deref().and_then(crate::card::PerUnitMode::from_wire),
+        energy_place_shape: ek.energy_place_shape.as_deref().and_then(crate::card::EnergyPlaceShape::from_wire),
     };
     if f == EffectFilter::default() {
         None
