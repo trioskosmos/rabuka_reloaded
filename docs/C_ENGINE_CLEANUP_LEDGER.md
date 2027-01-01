@@ -76,12 +76,16 @@ Audit stream landed so far (all in the main tree, gate 59 PASSED / 1 RED
 - `3db60e55` CR-5 (mulligan draws from the untouched deck before the set-aside
   cards return, `game/game_setup.c`)
 
-Still OPEN on the C side: CE-4 (modify_yell_source duration — needs a revert kind
-in `include/rabuka.h` and an expiry arm in `src/turn/triggers.c`, both currently
-carrying the other session's uncommitted edits), X-4 (fail-closed
-`rb_resolve_target_player_mut`, `core/game_state_queries.c`), X-2 (baton touch
-when nothing is left to pay — shared with Rust), X-1 (needs a ruling; bots encode
-the same reading). Rust twins of CR-5 / CR-6 are still open (`phases.rs`).
+All of it is landed now (2027-01-02 17:26Z): X-4 `43d86a21`, CE-4 `592e6164`,
+X-2 `fdea6fc9`, X-1 `46634276`, and the Rust twins of X-1/X-2/CR-5/CR-6
+`0f11a772`. C gate 60 PASSED / 0 RED, Rust cargo test 4299 passed with 10
+pre-existing failures in live-success/like-a-treasure tests (they fail with
+the twin edits stashed as well).
+Warnings: 0 (a full `make -B all` is silent, `b1c929b7`).
+Next: the remaining lanes — §1 statics → GameState (34 file-scope + 12
+function-scope), §3 RB_MAX_ZONE scratch (144 sites), §4 mega-file splits.
+Lane 5 is in (`105eb0a1`); lanes 1, 2, 3, 4, 6 were stopped and are now
+done directly in the main tree.
 
 ## Fixed constraints for every lane
 

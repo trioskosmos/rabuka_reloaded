@@ -1419,19 +1419,28 @@ impl super::TurnEngine {
         } else {
             &mut game_state.player2
         };
+        // Rule 6.2.1.6 (audit CR-5): the selected cards are SET ASIDE, the same
+        // number is drawn from the TOP of the untouched main deck, and only
+        // then are the set-aside cards moved into the main deck and the deck
+        // shuffled. Putting them back first let a just-returned card be
+        // redrawn into the replacement hand.
+        let mut set_aside = Vec::new();
         for &idx in Self::deduped_desc(mulligan_indices).iter() {
             if idx < player.hand.cards.len() {
                 let card = player.hand.remove_at(idx);
-                player.main_deck.add_to_bottom(card);
-                removed_count += 1;
+                set_aside.push(card);
             }
         }
-        player.main_deck.shuffle();
+        removed_count = set_aside.len();
         for _ in 0..removed_count {
             if let Some(card) = player.main_deck.draw() {
                 player.hand.add_card(card);
             }
         }
+        for card in set_aside {
+            player.main_deck.add_to_bottom(card);
+        }
+        player.main_deck.shuffle();
         game_state.mulligan_selected_indices.clear();
         log::debug!("Mulligan confirmed: {} cards mulliganed", removed_count);
         Ok(())
@@ -1543,7 +1552,13 @@ impl super::TurnEngine {
         let placed = {
             let player = game_state.active_player_mut();
             player.live_card_zone.set_face_up(false);
-            let max_live = MAX_LIVE_CARDS - player.live_card_zone.cards.len();
+            // Rule 8.2.2 / 8.2.4: the same cap the selection toggle enforces
+            // (MAX_LIVE_CARDS minus any live-set limit reduction). Using the
+            // bare cap here let a reduced limit be honoured while choosing and
+            // ignored when the choice was committed (audit CR-6).
+            let max_live = MAX_LIVE_CARDS
+                .saturating_sub(usize::from(player.live_card_set_limit_reduction))
+                .saturating_sub(player.live_card_zone.cards.len());
             let mut placed = 0usize;
             for &idx in Self::deduped_desc(live_indices).iter() {
                 if placed >= max_live {

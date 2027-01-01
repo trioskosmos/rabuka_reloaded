@@ -1700,8 +1700,12 @@ impl TurnEngine {
         let p2_cards = game_state.player2.live_card_zone.cards.len();
         let p1_successes = game_state.player1.success_live_card_zone.cards.len();
         let p2_successes = game_state.player2.success_live_card_zone.cards.len();
-        let p1_must_skip = player1_won && player2_won && p1_successes >= 2;
-        let p2_must_skip = player1_won && player2_won && p2_successes >= 2;
+        // Rule 8.4.7.1: 「この時点で自身のライブ置き場にカードが2枚ある player
+        // は、カードを移動しません」 — ライブ置き場 here is the LIVE card zone
+        // (the word 8.4.8 uses for the cards still sitting there), not the
+        // success live card zone (audit X-1).
+        let p1_must_skip = player1_won && player2_won && p1_cards >= 2;
+        let p2_must_skip = player1_won && player2_won && p2_cards >= 2;
 
         log::debug!(
             "[MULTI_LIVE] p1_won={} p2_won={} p1_cards={} p2_cards={} p1_successes={} p2_successes={} p1_must={} p2_must={}",

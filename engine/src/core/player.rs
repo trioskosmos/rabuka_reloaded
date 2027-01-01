@@ -536,7 +536,12 @@ pub fn move_card_from_hand_to_stage(
                 return Err("Cannot play into occupied area: area is locked this turn".to_string());
             }
 
-            let baton_touch_used = if should_use_baton_touch {
+            // Rule 9.6.2.3.3: a baton touch substitutes for waiting the energy
+            // still to be paid, so it is available only while 1 or more [E]
+            // remains. With a 0 play cost there is nothing to substitute: the
+            // old member leaves by the ordinary placement rule (10.5.1) and no
+            // baton-touch event (9.6.2.3.3.1) occurs.
+            let baton_touch_used = if should_use_baton_touch && cost_to_pay > 0 {
                 if let Some(existing_member) = self.stage.get_area(stage_area) {
                     // Get the member card ID and cost first
                     let member_card_id = existing_member;

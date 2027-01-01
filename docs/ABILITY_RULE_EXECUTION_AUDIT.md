@@ -52,15 +52,15 @@ Status column: **FIXED** = changed in this pass (`engine/` and/or
 | CR-2 | C | medium | Q326 μ's baton-discount bonus applied in only 1 of 3 price sites | FIXED (`e264b837`) |
 | CR-3 | C | low | Single-baton replaced-member cost not floored to 1 | FIXED (`e264b837`) |
 | CR-4 | C | low | C-only "score ≥ 7 wins the game" rule in the victory phase | FIXED (`bf2e0c97`) |
-| CR-5 | C | low | Mulligan replacement order lets set-aside cards return in the same mulligan (shared with Rust) | FIXED C (`3db60e55`); Rust twin open |
-| CR-6 | C | low | Live-set limit reduction dropped at the live-card confirmation step (shared with Rust) | FIXED C (`eb3c2734`); Rust twin open |
+| CR-5 | C | low | Mulligan replacement order lets set-aside cards return in the same mulligan (shared with Rust) | FIXED both (`3db60e55`, `0f11a772`) |
+| CR-6 | C | low | Live-set limit reduction dropped at the live-card confirmation step (shared with Rust) | FIXED both (`eb3c2734`, `0f11a772`) |
 | CE-1 | C | high | `dynamic_count` "self" resolves to the turn player, not the ability's master | FIXED |
 | CE-2 | C | medium | Both-target `change_state` activation hard-codes the opponent as seat 1 | FIXED |
 | CE-3 | C | medium | `conditional_on_optional`: unpayable optional `pay_energy` still runs the そうしたとき branch | FIXED |
 | CE-4 | C | medium | `modify_yell_source` ignores its `live_end` duration and the deck_bottom-only restriction | FIXED (`592e6164`) |
 | CE-5 | C | medium | `draw` records the requested count in `last_draw_count`, not the cards actually drawn | FIXED |
-| X-1 | both | high | Both-win placement skip (8.4.7.1) tests the success zone instead of the live card zone | OPEN (needs ruling) |
-| X-2 | both | medium | Baton touch allowed when nothing is left to pay (9.6.2.3.3) | OPEN |
+| X-1 | both | high | Both-win placement skip (8.4.7.1) tests the success zone instead of the live card zone | FIXED both (`46634276`, `0f11a772`) — ruled: the rule's ライブ置き場 is the live card zone |
+| X-2 | both | medium | Baton touch allowed when nothing is left to pay (9.6.2.3.3) | FIXED both (`fdea6fc9`, `0f11a772`) |
 | X-3 | both | medium | `check_heart_requirement` treats a colourless heart as an any-colour wildcard (2.11.3) | FIXED (both engines + test fixtures) |
 | X-4 | C | medium | `rb_resolve_target_player_mut` silently defaults an unrecognised target to player 1 | FIXED (`43d86a21`) |
 | X-5 | C | medium | 8.4.13 first-attacker re-election skipped on the C success-zone-choice re-entry | FIXED (`eb3c2734`) |
