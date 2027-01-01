@@ -225,12 +225,15 @@ int rb_resolve_target_player(const GameState *g, const char *target) {
 
 RbPlayer *rb_resolve_target_player_mut(GameState *g, const char *target) {
     if (!g) return NULL;
-    int master_p2 = (rb_master_seat(g) == 1);
-    if (rb_target_player_is(target, RB_TARGET_SELF))
-        return master_p2 ? &g->p[1] : &g->p[0];
-    if (target && rb_target_player_is(target, RB_TARGET_OPPONENT))
-        return master_p2 ? &g->p[0] : &g->p[1];
-    return &g->p[0];
+    /* Audit X-4: fail closed, mirroring Rust's try_resolve_target_player_mut
+       (abilities/mod.rs:661-678) — "self"/"opponent" through the ability master,
+       an explicit "p1"/"p2" label directly, and EVERYTHING else is NULL. There
+       is deliberately no default seat: the old `return &g->p[0]` silently
+       gave an unrecognised target (a typo, or "both") to player 1. */
+    int seat = rb_target_player_index(target,
+                                      (rb_master_seat(g) == 1) ? "p2" : NULL);
+    if (seat < 0 || seat > 1) return NULL;
+    return &g->p[seat];
 }
 
 /* ── Loop detection ─────────────────────────────────────────────────────

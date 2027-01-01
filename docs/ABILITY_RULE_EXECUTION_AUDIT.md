@@ -57,12 +57,12 @@ Status column: **FIXED** = changed in this pass (`engine/` and/or
 | CE-1 | C | high | `dynamic_count` "self" resolves to the turn player, not the ability's master | FIXED |
 | CE-2 | C | medium | Both-target `change_state` activation hard-codes the opponent as seat 1 | FIXED |
 | CE-3 | C | medium | `conditional_on_optional`: unpayable optional `pay_energy` still runs the そうしたとき branch | FIXED |
-| CE-4 | C | medium | `modify_yell_source` ignores its `live_end` duration and the deck_bottom-only restriction | OPEN |
+| CE-4 | C | medium | `modify_yell_source` ignores its `live_end` duration and the deck_bottom-only restriction | FIXED (`592e6164`) |
 | CE-5 | C | medium | `draw` records the requested count in `last_draw_count`, not the cards actually drawn | FIXED |
 | X-1 | both | high | Both-win placement skip (8.4.7.1) tests the success zone instead of the live card zone | OPEN (needs ruling) |
 | X-2 | both | medium | Baton touch allowed when nothing is left to pay (9.6.2.3.3) | OPEN |
 | X-3 | both | medium | `check_heart_requirement` treats a colourless heart as an any-colour wildcard (2.11.3) | FIXED (both engines + test fixtures) |
-| X-4 | C | medium | `rb_resolve_target_player_mut` silently defaults an unrecognised target to player 1 | OPEN |
+| X-4 | C | medium | `rb_resolve_target_player_mut` silently defaults an unrecognised target to player 1 | FIXED (`43d86a21`) |
 | X-5 | C | medium | 8.4.13 first-attacker re-election skipped on the C success-zone-choice re-entry | FIXED (`eb3c2734`) |
 | X-6 | Rust | low | `determine_winners` snapshot lookup lacks the turn filter the sibling readers apply | OPEN |
 
@@ -547,6 +547,8 @@ placement, against `cards/cards.json` text and `engine/rules/rules_1_09.txt`.
 
 ### modify_yell_source ignores its duration and accepts any source spelling
 
+**Status: FIXED (`592e6164`)** — only the deck-bottom spelling sets the flag, and a timed printing pushes an `RB_REVERT_YELL_SOURCE` temporary effect whose expiry clears `yell_source[seat]` and re-derives `yell_from_bottom` from the constant scan.
+
 - **Engine:** C
 - **Severity:** medium
 - **Where:** `engine_c_wip/src/ability/effects/executor.c:572-586` (the `RB_ACTION_MODIFY_YELL_SOURCE` arm); related `src/core/tracking.c:220-245` (`rb_refresh_yell_sources`), `src/turn/live.c:293-295`.
@@ -619,6 +621,8 @@ corrected to the printed rule. Everything below is the original observation.
 - **Suggested fix:** drop the bucket-0 term from the wildcard budget in both `check_heart_requirement` ports (only `All`/index 7 may be a colour wildcard; bucket 0 only counts toward the total / `heart0` need), or route the callers through `hearts_satisfy`.
 
 ### C silently resolves an unrecognised target to player 1 (Rust fails closed)
+
+**Status: FIXED (`43d86a21`)** — `rb_resolve_target_player_mut` now resolves through `rb_target_player_index` (self/opponent via the ability master, explicit seats directly) and returns NULL for anything else; the `draw_until_count` caller keeps an explicit `both` fallback and refuses on NULL.
 
 - **Engine:** C-only (Rust is fail-closed here)
 - **Severity:** medium

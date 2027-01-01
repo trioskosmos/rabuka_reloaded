@@ -575,10 +575,28 @@ int rb_executor_execute(GameState *g, int actor, AbilityEffect *effect, int host
         if (!source) source = rb_effect_source_str(effect);
         int target = rb_target_player_index(effect->target, actor == 0 ? "p1" : "p2");
         if (target < 0) target = actor;
-        if (target >= 0 && target < 2 && source) {
+        /* Audit CE-4 (mirrors Rust execute_modify_yell_source,
+           ability_ops.rs:312-350): only the deck-bottom form exists in the
+           corpus; any other spelling is a source the yell path does not know
+           and must not set the flag. A timed printing also registers a
+           temporary effect so the flag expires with its own duration instead
+           of being permanent for the rest of the game. */
+        int is_bottom = source &&
+                        (rb_core_zone_is(source, RB_CORE_ZONE_DECK_BOTTOM) ||
+                         !strcmp(source, "bottom"));
+        if (is_bottom && target >= 0 && target < 2) {
             snprintf(g->yell_source[target], sizeof(g->yell_source[target]), "%s", source);
-            g->p[target].yell_from_bottom = rb_core_zone_is(source, RB_CORE_ZONE_DECK_BOTTOM) ||
-                                           !strcmp(source, "bottom");
+            g->p[target].yell_from_bottom = 1;
+            const char *dur = rbe_duration_str(effect);
+            if (rb_duration_is_temporary(dur)) {
+                RbTempEffect *te = rb_temp_effect_new(g);
+                if (te) {
+                    te->card_id = host_cid;
+                    te->dur = rb_parse_duration(dur);
+                    te->revert_kind = RB_REVERT_YELL_SOURCE;
+                    te->previous_value = (int16_t)target;
+                }
+            }
         }
         result = 1;
         break;

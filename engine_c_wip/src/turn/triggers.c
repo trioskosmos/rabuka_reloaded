@@ -2064,6 +2064,18 @@ void rb_check_expired_effects(GameState *g, int which) {
                 else if (te->previous_value2 == 0)
                     g->opponent_live_surplus_count = te->previous_value;
             }
+            else if (te->revert_kind == RB_REVERT_YELL_SOURCE) {
+                /* Audit CE-4: a timed modify_yell_source expires with its own
+                   duration. Clear the seat's timed source, then re-derive
+                   yell_from_bottom from the 常時 ModifyYellSource scan so a
+                   constant ability that grants the same still applies. */
+                int seat = te->previous_value;
+                if (seat >= 0 && seat < 2) {
+                    g->yell_source[seat][0] = '\0';
+                    g->p[seat].yell_from_bottom = 0;
+                }
+                rb_refresh_yell_sources(g);
+            }
             rb_mods_add_blade(&g->mods, te->card_id, -te->blade);
             rb_mods_add_score(&g->mods, te->card_id, -te->score);
             rb_mods_add_cost(&g->mods, te->card_id, -te->cost);
@@ -2441,6 +2453,11 @@ void rb_recalc_constants(GameState *g) {
 
     g->mods.p1_constant_total_score_bonus = total_p1;
     g->mods.p2_constant_total_score_bonus = total_p2;
+    /* The pair is rebuilt from the STAGE scan only, so the previous success-zone
+       pass's contribution is gone with it — clear its bookkeeping too, or the
+       next success-zone pass would withdraw a bonus no longer in the total. */
+    g->mods.p1_success_zone_total_score_bonus = 0;
+    g->mods.p2_success_zone_total_score_bonus = 0;
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
         fprintf(stderr, "[CONST_COMMIT] g=%p p1=%d p2=%d\n", (void *)g, total_p1, total_p2);
 

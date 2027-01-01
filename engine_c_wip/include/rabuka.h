@@ -570,6 +570,12 @@ RbSparseI16     success_zone_score_bonuses;
        live score (rb_live_calculate_score / allocate_and_verdict). */
     int16_t         p1_constant_total_score_bonus;
     int16_t         p2_constant_total_score_bonus;
+    /* Portion of p*_constant_total_score_bonus contributed by the success-zone
+       constant pass (Rust p*_success_zone_total_score_bonus). Withdrawn at the
+       head of the next pass so a repeated evaluation stays at +N instead of
+       stacking another copy of 「ライブの合計スコアを＋１」. */
+    int16_t         p1_success_zone_total_score_bonus;
+    int16_t         p2_success_zone_total_score_bonus;
     /* ver.1.09 / PL!-bp8-013-N: per-player 「成功ライブカード置き場にある
       ライブカードのスコアの合計を参照するとき…その合計の値を＋２する」 reference
        bonus (Rust game_modifiers.rs p1/p2_success_zone_score_ref_bonus, staged
@@ -2297,6 +2303,9 @@ typedef struct {
 /* Rust EffectData::SurplusHeart { is_p1, old_value }: previous_value = old
    surplus count, previous_value2 = 1 for self (P1) / 0 for opponent (P2). */
 #define RB_REVERT_SURPLUS        10
+/* modify_yell_source with a duration (audit CE-4): previous_value = the seat
+   whose timed yell source must be cleared at expiry. */
+#define RB_REVERT_YELL_SOURCE    11
 /* Measured peak 1 over the full gate + soak corpus (2026-12-23 [MEM_PEAK]). */
 #define RB_MAX_DELAYED_GAINED 8
 typedef struct {
