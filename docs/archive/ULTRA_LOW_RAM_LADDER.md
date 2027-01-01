@@ -426,4 +426,89 @@ it every yielded frame (`gen_yield_frame`), tracks min-SP / min-free, and on fir
 overflow the stack into the heap, the canary guard never trips across a full soak, and ~1.6 KB of
 stack headroom plus ~924 B of free heap remain at the worst measured point.
 
+---
+
+## 7. 2027-01-02 addendum — what the engine actually requires, and the real floor
+
+This addendum corrects §1/§3.1 after a fresh audit of `engine_c_wip` (the
+"32-bit ints, 64-bit masks, malloc, deep recursion, large flat address space"
+sentence describes the current C port, not the rules). Measured on the 2027-01-02
+tree (3,006 cards -> 1,143 unique abilities / 2,460 ability entries).
+
+### 7.1 What genuinely needs more than a 16-bit flat machine
+
+- **The card corpus is ~1.7 MB of read-only data**: `cards.bin` 729 KB,
+  `abilities_strings.bin` 858 KB (24,520 strings, 596,107 chars, longest 362),
+  ability bytecode 116 KB, `gen_data` 40 KB. It only needs to be *addressable*
+  (banked ROM / far pointers) and can be XIP — it is not RAM.
+- **Bit-width**: card ids run 0..3,005 (12 bits). The largest integer anywhere
+  in `abilities.json` is 3,006. The only genuine wide-word needs are a dedupe /
+  state hash and the 4,096-bit `deployed_this_turn` sets — and both are design
+  choices, not rules requirements (see §7.2).
+- **Max condition/effect nesting is 4** across the whole corpus — recursion
+  depth is not a requirement.
+
+### 7.2 What is implementation artefact (not required)
+
+- **i64 decode in `src/ability/vm.c`**: every integer tag is read as `int64_t`
+  because the Rust wire schema uses i64. Values are <= 3,006; i16/u16 suffices.
+- **64-bit group-name frontier** in `src/ability/util.c:2515`
+  (`unsigned long long frontier[1024]`) is a bitset over 64 names; the game has
+  ~5 known groups — could be u16.
+- **64-bit state** in `rabuka.h` / `core/game_state_loop.c` / `core/card.c`:
+  `RbLcg { uint64_t state }` (a 16-bit LFSR would do), 64-bit FNV-1a state hash
+  and card-pair fingerprint, and `deployed_this_turn[2][(RB_MAX_CARD_IDS+63)/64]`.
+- **malloc/realloc**: ~70 files, ~400 call sites, because the port turned Rust
+  `Vec`s into growable arrays; the TIGHT profile already pins measured peaks
+  (queue 12/12, appeared 16/16, deck 60, energy 12) that a static arena or bump
+  allocator can hold.
+- **32-bit `int` everywhere**: 1,026 `int32_t` + 1,011 `uint32_t` uses against
+  214 `int16_t` + 152 `uint16_t`. The data (counts <= 60, ids <= 3,006) fits
+  16 bits.
+- **`.text` size** (668 KB Genesis / 460-586 KB 68000) is the C port of an
+  interpreter, not a floor; Path B's ~30-45 KB VM remains the target.
+
+### 7.3 Corrected floor
+
+§3.1's "irreducible ~4-8 KB" is the floor of *this* struct model (measured
+queue/choice/continuation structs), not of the rules. A compact clean-room VM
+working state over the 144 physical cards (2 x (60 deck + 12 energy deck)):
+
+| State | Compact size |
+|---|---:|
+| 144 card slots x 2 B id | 288 B |
+| per-card location/orientation (1 B each) | 144 B |
+| deck order (2 x 60) | 120 B |
+| turn/phase/seat/counters | ~24 B |
+| active modifiers | ~64 B |
+| gained abilities / invalidations / prohibitions | ~64 B |
+| use-limit set (sparse or ~1,143-bit) | 8-144 B |
+| ability queue 12 x 4 B | 48 B |
+| event log 32 x ~8 B | 256 B |
+| active choice + continuation | ~96 B |
+| reveal/look pool <= 60 ids | 120 B |
+| RNG + hash + loop detect | ~8 B |
+| **Total** | **~1.2-1.4 KB** |
+
+So a plausible target is **~1-2 KB working state** (bit-packed ids, derived
+locations, sparse use-limits push it lower). That makes Game Boy (8 KB WRAM)
+and NES with 8 KB cart WRAM comfortable; SNES (128 KB) already is. The 1 KB
+machines (SG-1000, ColecoVision, Vectrex) stay marginal even at ~1 KB because
+of the 256-byte hardware stack and VM overhead. The figure is an estimate, not
+a measurement — nobody has built Path B yet.
+
+### 7.4 SNES toolchain note
+
+The SNES is not unbuildable in C: PVSnesLib uses `816-tcc` (a TinyCC 65816
+port) + `816-opt` + WLA-DX; OpenSNES (2025) uses `cproc` + QBE; Calypsi ships
+a 65816 `--target=SNES` ISO C99 compiler (hobby-free). There is still no
+upstream GCC/LLVM 65816 backend (llvm-mos issue #32, with a fork in progress).
+None of these can compile `engine_c_wip` as-is (32-bit ints, i64, malloc, deep
+call stacks) — the Path B VM is the route for this tier.
+
+### 7.5 Dead links in this doc
+
+`RAM_AUDIT_2026-12-23.md` and `ENGINE_STRATEGY.md` referenced above no longer
+exist in the tree.
+
 

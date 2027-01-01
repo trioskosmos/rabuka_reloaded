@@ -1032,7 +1032,10 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
         int old_base = (oldc.cost == 0) ? 1 : (int)oldc.cost;
         int old_cost = old_base + rb_mods_get_cost(&g->mods, P->stage[stage_pos])
                      + rb_baton_grant_adjustment(g, P->stage[stage_pos], cid);
-        if (old_cost < 0) old_cost = 0;
+        /* floored_cost (core/constants.rs:116): saturate(base + mod).max(1) —
+           a baton replacement is never free (CR-3). The old clamp at 0 let a
+           cost-1 member with a -1 modifier discount nothing. */
+        if (old_cost < 1) old_cost = 1;
         cost = cost - old_cost;
         if (cost < 0) cost = 0;
         rb_free_card(&oldc);
@@ -1252,7 +1255,9 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
         return 0;
     }
 
-    /* phases.rs:948 card_cost — base cost, no play-time reduction yet. */
+    /* phases.rs:948 card_cost — the played card's own price is computed below
+       with rb_compute_play_cost (phases.rs:1650-1652), not from its printed
+       cost minus the hand-rolled reduction. */
     Card c;
     if (!rb_decode_card_by_index((uint32_t)cid, &c)) { g->play_depth--; return 0; }
     /* phases.rs:1931-1939 — the hook runs before the double-baton arm too. */
@@ -1264,7 +1269,6 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
             return hr > 0 ? 1 : 0;
         }
     }
-    int card_cost = (int)c.cost;
 
     /* phases.rs:949-970 — the COMBINED reduction is each replaced member's
      * floored cost, floored_cost = saturate(base + mod).max(1)
@@ -1283,15 +1287,17 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
             base = (int)ec.cost;
             rb_free_card(&ec);
         }
-        int floored = base + rb_mods_get_cost(&g->mods, existing);
+        int floored = base + rb_mods_get_cost(&g->mods, existing)
+                    + rb_baton_grant_adjustment(g, existing, cid);
         if (floored < 0) floored = 0;
         if (floored < 1) floored = 1;   /* floored_cost's .max(1) */
         combined += floored;
     }
-    /* phases.rs:983-993 — play-time reduction, then the combined baton credit. */
-    int reduction = rb_calculate_play_cost_reduction(g, pl, P->hand.n, cid);
-    int final_cost = card_cost - reduction;
-    if (final_cost < 0) final_cost = 0;
+    /* phases.rs:1638-1652 — single source of truth for the played card's own
+     * cost (conditions + set-override included; the old `card_cost - reduction`
+     * missed set-override and the hand-rolled reduction scan), then the
+     * combined baton credit. */
+    int final_cost = rb_compute_play_cost(g, pl, cid, 0);
     final_cost -= combined;
     if (final_cost < 0) final_cost = 0;
     /* phases.rs:1638-1666 — cannot_baton_touch protection on every named target

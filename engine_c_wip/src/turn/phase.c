@@ -630,10 +630,11 @@ g->active = g->first_attacker;
            the single, correct election and keys it off the placement itself. */
 
         /* Rule 10.3.1: a player with 3+ cards in the success live card zone
-           wins the game. */
+           wins the game. A score threshold is not a rule (Rust's
+           check_victory_condition has no score term) — the old
+           `score >= RB_SCORE_WIN` clause was C-only and is deleted (CR-4). */
         for(int pl=0;pl<2;pl++){
             if(g->p[pl].success.n >= RB_VICTORY_CARD_COUNT) g->winner=pl;
-            else if(g->p[pl].score >= RB_SCORE_WIN) g->winner=pl;
         }
         /* Rule 1.2.1.2: both players reaching 3+ at the same time is a draw. */
         if(g->p[0].success.n>=RB_VICTORY_CARD_COUNT && g->p[1].success.n>=RB_VICTORY_CARD_COUNT) g->winner=2;

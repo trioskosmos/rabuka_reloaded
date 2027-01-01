@@ -879,13 +879,14 @@ int rb_setup_execute_action(GameState *g, const RbSetupAction *a) {
  * FIDELITY NOTE: Rust's `cost: Option<u8>` cannot distinguish "no cost field"
  * from "cost 0"; the C Card stores a bare uint8_t, so cost == 0 is read as
  * "no printed cost" (the same convention phase.c:1208 uses). */
-int rb_setup_stage_play_cost(const GameState *g, int card_id) {
+int rb_setup_stage_play_cost(const GameState *g, int card_id, int arriver_id) {
     if (!g || card_id < 0) return 0;
     Card card;
     memset(&card, 0, sizeof(card));
     if (!rb_card_get_card_by_id(card_id, &card)) return 0;
     int base = card.cost;
-    int modifier = rb_mods_get_cost((RbMods *)&g->mods, card_id);
+    int modifier = rb_mods_get_cost((RbMods *)&g->mods, card_id)
+                 + rb_baton_grant_adjustment((GameState *)g, card_id, arriver_id);
     rb_free_card(&card);
     if (base == 0) return 0;
     return setup_floored_cost(base, modifier);
@@ -922,6 +923,7 @@ int rb_setup_double_baton_options(const GameState *g, int pl,
                                   const int stage_card_ids[RB_STAGE_SIZE],
                                   const int baton_protected[RB_STAGE_SIZE],
                                   int effective_cost, int active_energy_count,
+                                  int arriver_id,
                                   RbSetupDoubleBatonOption *out, int max) {
     if (!g || !out || max <= 0) return 0;
     int occupied_slot[RB_STAGE_SIZE];
@@ -938,8 +940,8 @@ int rb_setup_double_baton_options(const GameState *g, int pl,
     int n = 0;
     for (int i = 0; i < n_occupied; i++) {
         for (int j = i + 1; j < n_occupied; j++) {
-            int replaced = rb_setup_stage_play_cost(g, occupied_card[i]) +
-                           rb_setup_stage_play_cost(g, occupied_card[j]);
+            int replaced = rb_setup_stage_play_cost(g, occupied_card[i], arriver_id) +
+                           rb_setup_stage_play_cost(g, occupied_card[j], arriver_id);
             int cost = effective_cost - replaced;
             if (cost < 0) cost = 0;                       /* saturating_sub */
             if (active_energy_count < cost) continue;     /* not affordable */
@@ -968,7 +970,7 @@ int rb_setup_area_candidates_for(const GameState *g, int pl,
                                  const int stage_card_ids[RB_STAGE_SIZE],
                                  const int baton_protected[RB_STAGE_SIZE],
                                  int card_cost, int effective_cost,
-                                 int active_energy_count,
+                                 int active_energy_count, int arriver_id,
                                  RbSetupAreaCandidate out[RB_STAGE_SIZE]) {
     if (!g || !out) return 0;
     int any_available = 0;
@@ -998,7 +1000,7 @@ int rb_setup_area_candidates_for(const GameState *g, int pl,
         if (!rb_card_get_card_by_id(existing_id, &existing)) continue;
         rb_free_card(&existing);
 
-        int cost = effective_cost - rb_setup_stage_play_cost(g, existing_id);
+        int cost = effective_cost - rb_setup_stage_play_cost(g, existing_id, arriver_id);
         if (cost < 0) cost = 0;
         if (active_energy_count < cost) continue;
         out[slot].available = 1;
@@ -1067,12 +1069,13 @@ int rb_setup_play_candidates(const GameState *g, RbSetupPlayCandidate *out, int 
 
         row->any_area_available = rb_setup_area_candidates_for(
             g, pl, stage_card_ids, baton_protected,
-            row->card_cost, row->effective_cost, active_energy_count, row->areas);
+            row->card_cost, row->effective_cost, active_energy_count, card_id,
+            row->areas);
 
         if (rb_setup_has_double_baton(card_id))
             row->n_pairs = rb_setup_double_baton_options(
                 g, pl, stage_card_ids, baton_protected,
-                row->effective_cost, active_energy_count,
+                row->effective_cost, active_energy_count, card_id,
                 row->pairs, RB_SETUP_MAX_DOUBLE_BATON);
 
         rb_free_card(&card);
