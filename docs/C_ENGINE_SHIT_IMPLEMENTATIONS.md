@@ -11,15 +11,15 @@ for sequencing and acceptance see `C_PORT_MASTER_PLAN.md` and
 Every count below is reproducible from `engine_c_wip` (`.c`/`.h` files only):
 
 ```bash
-grep -ro 'strcmp(' src --include=*.c | wc -l                  # 733
+grep -ro 'strcmp(' src --include=*.c | wc -l                  # 735
 grep -ro 'strcmp(' include --include=*.h | wc -l              # 7
-grep -ro 'strstr(' src --include=*.c | wc -l                  # 108
-grep -ro 'strncmp(' src --include=*.c | wc -l                 # 34
-grep -ro '\[RB_MAX_ZONE\]' src include --include=*.c --include=*.h | wc -l  # 139
-grep -ro '\[RB_MAX_HAND\]' src include --include=*.c --include=*.h | wc -l  # 27
+grep -ro 'strstr(' src --include=*.c | wc -l                  # 107
+grep -ro 'strncmp(' src --include=*.c | wc -l                 # 32
+grep -ro '\[RB_MAX_ZONE\]' src include --include=*.c --include=*.h | wc -l  # 144
+grep -ro '\[RB_MAX_HAND\]' src include --include=*.c --include=*.h | wc -l  # 28
 grep -ro 'fprintf(stderr' src --include=*.c | wc -l           # 344
-find src -name '*.c' -print0 | xargs -0 wc -l | tail -1       # 104,226
-make -B -j6 all 2>&1 | grep -c 'warning:'                     # 2
+find src -name '*.c' -print0 | xargs -0 wc -l | tail -1       # 104,481
+make -B -j6 all 2>&1 | grep -c 'warning:'                     # 0
 ```
 
 ## TL;DR — what is still ugly
@@ -29,7 +29,7 @@ remains is seven patterns, and **every one of them is spread across dozens of
 files**, not concentrated in a few spots:
 
 1. **Mutable process-wide state** — the ability-log ring the original audit
-   named, plus **34 file-scope statics in 12 files** and **12 function-scope
+   named, plus **31 file-scope statics in 12 files** and **12 function-scope
    statics** (shared scratch buffers that are non-reentrant).
 2. **`strcmp(` at the leaves** — 733 in `src/` (67 files) + 7 in `include/`.
    `describe.c` and `web_server.c` are legitimate presentation; the other

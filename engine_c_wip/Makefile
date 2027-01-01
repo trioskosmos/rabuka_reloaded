@@ -228,8 +228,8 @@ STRINGS_BIN    ?= ../cards/build/abilities_strings.bin
 # cards/build; see the data rule below for why that byte-spliced the table.
 CARDS_BYTES    := 728998
 CARDS_SHA256   := e5d94744f08a3173
-STRINGS_BYTES  := 858746
-STRINGS_SHA256 := 6da3fc37f290ab2b
+STRINGS_BYTES  := 858765
+STRINGS_SHA256 := 545719eeb320962e
 
 GUARD          := tools/guard_data_blob.sh
 
@@ -321,27 +321,27 @@ verify-data: data
 # nothing.
 SUITE_RENAMES := \
   parity_vm=vm_decode \
-  parity_condition_decode=parity_t7_condition_decoder \
   parity_max_distinct_names=max_distinct_names \
   parity_survey_probe=survey_probe \
   parity_tp_joint=tp_joint_card_live_start \
   parity_tp_zone_change_gate=tp_zone_change_gate \
-  audit_x_class=parity_x_class \
-  card_data_decode=decode_skew \
-  test_setup=parity_t6_action_setup
+  card_data_decode=decode_skew
 
 # name=nearest-real-suites            (comma separated; informational only)
 SUITE_GAPS := \
-  parity_card_filters=parity_look_and_filter,zone_filter_parity,parity_look_per_card \
-  parity_look_at_counts_and_zones=parity_look_and_filter,parity_look_per_card,parity_look_reveal \
-  parity_effect_conditions=parity_conditions,parity_condition_and_effect,parity_cluster_d \
-  parity_draw_top=parity_deck_order,parity_mill_deck \
-  parity_lookup=parity_card_identity,parity_search_reorder \
-  parity_watchers=parity_ability_watch,parity_jidou_watch \
-  audit_cards=audit_actions,audit_conditions,audit_triggers,audit_zones,parity_card_identity \
-  audit_game_state=audit_fields,parity_cluster_e \
-  audit_modifiers=parity_ability_mod,parity_abilitymod_conditional \
-  alloc_counter=live_allocator,parity_int_gaps
+  parity_card_filters=zone_filter_parity,look_select \
+  parity_look_at_counts_and_zones=look_select,zone_filter_parity \
+  parity_effect_conditions=condition_evaluation \
+  parity_draw_top=draw_phase_fix \
+  parity_lookup=deck_parser,zone_filter_parity \
+  parity_watchers=trigger_paths \
+  audit_cards=audit_actions,audit_conditions,audit_triggers,audit_zones \
+  audit_game_state=audit_fields \
+  audit_modifiers=state_effects \
+  alloc_counter=live_allocator \
+  parity_condition_decode=condition_evaluation \
+  audit_x_class=audit_conditions \
+  test_setup=harness_self
 
 # `parity_resolver` used to sit HERE as
 #   parity_resolver=GENUINELY_UNTESTED_no_resolver_suite_exists
@@ -625,28 +625,10 @@ t-nogate:
 #     verdict, which the summary counts as INCONCLUSIVE, never as green.
 .PHONY: run-all-tests
 run-all-tests: check-suite-names $(TEST_OBJ_LIB) data $(VERDICT)
-	@fail=0; inconclusive=0; passed=0; \
-	n_suites=`ls tests/test_*.c | wc -l`; \
-	echo "=== RESOLVED SET: $$n_suites suites from tests/test_*.c, each run through $(VERDICT) ==="; \
-	for f in tests/test_*.c; do \
-	  stem=`basename $$f .c`; stem=$${stem#test_}; \
-	  rm -f $(TARGET)_t_$$stem; \
-	  $(CC) $(CFLAGS) $(LDFLAGS) -o $(TARGET)_t_$$stem $(TEST_OBJ_LIB) $$f 2>tests/$$stem.log \
-	    || { echo "BUILD RED: $$stem"; fail=1; continue; }; \
-	  ./$(VERDICT) ./$(TARGET)_t_$$stem $$stem > tests/$$stem.log 2>&1; \
-	  rc=$$?; \
-	  if grep -q '^PASSED' tests/$$stem.log; then \
-	    passed=$$((passed+1)); \
-	  elif grep -q '^FAILED' tests/$$stem.log; then \
-	    echo "RED: $$stem (tests/$$stem.log)"; fail=1; \
-	  else \
-	    echo "INCONCLUSIVE: $$stem -- NO VERDICT LINE (died on a signal?)"; inconclusive=1; fail=1; \
-	  fi; \
-	  rm -f $(TARGET)_t_$$stem; \
-	done; \
-	echo "=== run-all-tests: $$passed PASSED, rest FAILED or INCONCLUSIVE ==="; \
-	if [ $$fail -eq 0 ]; then echo "ALL SUITES GREEN"; else echo "SOME SUITES RED (or inconclusive)"; fi; \
-	exit $$fail
+	@# One gate, one implementation: the parallel sweep links each suite once
+	@# against the cached rabuka.dll and reuses the exes, ~15 s warm instead of
+	@# the serial full link per suite (~20 min). Same verdicts, same logs.
+	@bash tools/run_all_parallel.sh 6
 
 .PHONY: suite-count
 suite-count:

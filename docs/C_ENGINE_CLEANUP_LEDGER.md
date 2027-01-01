@@ -17,14 +17,14 @@ RESUME PROTOCOL (any wake reads this first):
 
 | Lane | Branch | Owns (files) | Scope | Status |
 |---|---|---|---|---|
-| 1 | `cleanup/lane-1-util` | `src/ability/util.c`, `src/ability/util_zone.c` | zone-class strcmp ladder → decoders, warning util.c:2528, 7 `RB_MAX_ZONE` sites | dispatched |
-| 2 | `cleanup/lane-2-condition` | `src/ability/condition.c`, `src/ability/condition/*.c` | string tables, `rb_cond_skip_phase_gate_depth`, stack scratch | dispatched |
-| 3 | `cleanup/lane-3-move` | `src/ability/effects/move.c`, `move_sources.c`, `move_prompt.c`, `move_execute.c`, `move_stage.c` | warning move.c:1363, string tables, 27 stack sites | dispatched |
-| 4 | `cleanup/lane-4-misc` | `src/ability/effects/misc.c`, `misc_both.c`, `misc_formation.c`, `score.c`, `draw.c` | string tables, function statics, stack sites | dispatched |
-| 5 | `cleanup/lane-5-state` | `src/ability/effects/state.c`, `effects/look.c`, `per_unit.c` | string tables, function statics, 42 stack sites | dispatched |
-| 6 | `cleanup/lane-6-cost` | `src/ability/cost.c`, `cost_reduction.c`, `ability/compound.c`, `ability/vm.c`, `ability/ability_queue.c` | string tables, statics, stack sites | dispatched |
+| 1 | — | `src/ability/util.c`, `src/ability/util_zone.c` | zone-class strcmp ladder → decoders, warning util.c:2528, 7 `RB_MAX_ZONE` sites | warning DONE (`b1c929b7`); rest stopped — do directly |
+| 2 | — | `src/ability/condition.c`, `src/ability/condition/*.c` | string tables, `rb_cond_skip_phase_gate_depth`, stack scratch | stopped (queue) — do directly |
+| 3 | — | `src/ability/effects/move.c`, `move_sources.c`, `move_prompt.c`, `move_execute.c`, `move_stage.c` | warning move.c:1363, string tables, 27 stack sites | warning DONE (`b1c929b7`); rest stopped — do directly |
+| 4 | — | `src/ability/effects/misc.c`, `misc_both.c`, `misc_formation.c`, `score.c`, `draw.c` | string tables, function statics, stack sites | stopped (queue) — do directly |
+| 5 | `cleanup/lane-5-state` | `src/ability/effects/state.c`, `effects/look.c`, `per_unit.c` | string tables, function statics, 42 stack sites | **LANDED** (`105eb0a1`, from `c3bd004c`) |
+| 6 | — | `src/ability/cost.c`, `cost_reduction.c`, `ability/compound.c`, `ability/vm.c`, `ability/ability_queue.c` | string tables, statics, stack sites | stopped (queue) — do directly |
 | 7 | — | `src/core/modifiers.c`, `ability/resolver.c`, `turn/phase.c`, `turn/live.c`, `turn/live_success.c`, `ability/choice/*.c` | string tables, statics, stack sites | pending (wave 2) |
-| 8 | — | `src/core/card.c`, `core/game_state_core.c`, `core/game_state_queries.c`, `game/match_runner.c`, `engine.c`, `ability/debug.c`, `core/debug.c`, `ability/log.c`, `ability/choice_renderer.c`, `game/console_shell.c`, `test_game.c` | §1 statics → GameState (cross-file signature work, needs header) | pending (wave 2, serial) |
+| 8 | — | `src/core/card.c`, `core/game_state_core.c`, `core/game_state_queries.c`, `game/match_runner.c`, `engine.c`, `ability/debug.c`, `core/debug.c`, `ability/log.c`, `ability/choice_renderer.c`, `game/console_shell.c`, `test_game.c` | §1 statics → GameState (cross-file signature work, needs header) | in progress directly (perf_nhm ×3 moved to GameState 2027-01-02) |
 | 9 | — | mega-files + `include/rabuka.h` | §4 decomposition after 1-8 | pending (wave 3) |
 | J | — | `src/core/game_state_abilities.c`, `src/turn/triggers.c` | jidou event-bus C port — blocked on Rust gate 4b (old scanners still present) | blocked |
 
