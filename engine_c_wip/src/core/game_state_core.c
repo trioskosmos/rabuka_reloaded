@@ -989,6 +989,9 @@ void rb_game_destroy(GameState *g) {
     rb_cost_tx_reset(g);
     rb_delayed_gained_free(g);
     rb_temp_effects_free(g);
+    if (g->perf_nhm) { free(g->perf_nhm); g->perf_nhm = NULL; }
+    g->perf_nhm_n = 0;
+    g->perf_nhm_cap = 0;
     rb_ability_invalidations_free(g);
     rb_perf_need_heart_union_free(g);
     rb_replacement_effects_free(g);

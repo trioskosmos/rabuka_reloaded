@@ -2886,6 +2886,11 @@ typedef struct GameState {
      RbDelayedGainedEffect *delayed_gained_effects;
      int      n_delayed_gained_effects;
      int      cap_delayed_gained_effects;
+     /* Performance-phase need-heart capture (turn/phase.c). These were three
+        file-scope statics; the capture belongs to the game, not the process. */
+     RbPerfNeedHeartMod *perf_nhm;
+     int      perf_nhm_n;
+     int      perf_nhm_cap;
 
     /* Rust core/player.rs:200 `deployed_this_turn: SmallVec<[i16;4]>` — the
        Rule 9.6.2.1.2.1 baton arrival-ban tracked PER CARD, not per area. The

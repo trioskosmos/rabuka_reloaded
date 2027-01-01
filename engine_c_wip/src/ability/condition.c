@@ -282,12 +282,10 @@ int eval_condition_inner_host(const RbCondCtx *ctx, const Condition *c);
 int cond_truthy_field(const Condition *c, const char *key);
 int rb_check_phase_gate(const struct GameState *g, int actor, const Condition *c, int skip_gate);
 /* ConditionContext::skip_phase_gate (engine/src/ability/condition/mod.rs:75,
-   consulted at :236-239). It is a CONTEXT flag, so it applies to every nested
-   evaluate_condition of one evaluation -- a depth counter reproduces that. The
-   only producers are the constant-ability paths (modifiers.rs:704, :1632,
-   :2645 and ability/util/cost.rs:161), which register regardless of the current
-   phase: "the phase gate only matters at trigger evaluation time". */
-static int rb_cond_skip_phase_gate_depth = 0;
+   consulted at :236-239). The flag lives in RbCondCtx (ctx->skip_phase_gate),
+   which every nested evaluation of one call share. (The old file-scope depth
+   counter was written and restored here but never read anywhere — removed
+   2027-01-02 in the statics sweep.) */
 /* card.rs:409 check_aggregate_total. Declared here because the aggregate
    short-circuit runs at FOUR Rust call sites (condition.rs:518,
    card.rs:804, card.rs:1565, card.rs:2494, state.rs:238) and the definition
@@ -966,11 +964,7 @@ case RB_COND_ALL_REVEALED: {
 int rb_cond_eval(const RbCondCtx *ctx, const Condition *c) {
     if (!ctx) return 0;
     if (c) rb_cond_project_typed((Condition *)c);
-    int saved = rb_cond_skip_phase_gate_depth;
-    rb_cond_skip_phase_gate_depth = ctx->skip_phase_gate ? 1 : 0;
-    int r = eval_condition_inner_host(ctx, c);
-    rb_cond_skip_phase_gate_depth = saved;
-    return r;
+    return eval_condition_inner_host(ctx, c);
 }
 /* A NORMAL entry point always starts with skip_phase_gate = false: a nested
    evaluation started by an effect executed from inside a constant scan gets

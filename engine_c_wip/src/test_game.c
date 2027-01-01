@@ -120,7 +120,7 @@ int test_utf8_roundtrip(const char *path, const char *s)
     if (!flushed) return 0;
     FILE *r = fopen(path, "rb");
     if (!r) return 0;
-    static char buf[4096];
+    char buf[4096];
     size_t n = fread(buf, 1, sizeof buf - 1, r);
     fclose(r);
     buf[n] = '\0';

@@ -41,8 +41,8 @@ int rb_dispatch_placed_in_success_zone(GameState *g, int cid, int pl);
  * rb_perform_live, so the capture is taken here, in phase.c, at the same
  * position in the phase, and read back at the push. Defined in src/turn/phase.c
  * and not surfaced in rabuka.h, for the same reason as above. */
-int         rb_perf_nhm_count(void);
-const RbPerfNeedHeartMod *rb_perf_nhm_at(int i);
+int         rb_perf_nhm_count(const GameState *g);
+const RbPerfNeedHeartMod *rb_perf_nhm_at(const GameState *g, int i);
 
 /* Defined far below; rb_perform_live publishes the failed-live movement batch
    with it (phases.rs:1198-1203), so it needs the declaration up here. */
@@ -1151,8 +1151,8 @@ int rb_perform_live(GameState *g, int pl){
         /* Store into the first-occurrence union instead of the snapshot: the
            restore only ever applies the FIRST entry per (card_id, colour), so
            the union is exactly the information it replays. */
-        for (int i = 0, n_nhm = rb_perf_nhm_count(); i < n_nhm; i++) {
-            const RbPerfNeedHeartMod *m = rb_perf_nhm_at(i);
+        for (int i = 0, n_nhm = rb_perf_nhm_count(g); i < n_nhm; i++) {
+            const RbPerfNeedHeartMod *m = rb_perf_nhm_at(g, i);
             rb_perf_need_heart_union_add(g, m->card_id, m->color, m->entry);
         }
         /* Per-live verdicts, NOT gated on the overall result: Rust's

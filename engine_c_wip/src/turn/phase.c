@@ -47,37 +47,37 @@ int rb_process_pending_auto_abilities_for_player(GameState *g, int active_seat);
  * nhm_flat. That is inherent to the C's resumable phase machine and already
  * applies to the whole function, rb_recalc_constants (:1662) included -- it is not
  * introduced by this capture. */
-static RbPerfNeedHeartMod *perf_nhm = NULL;
-static int perf_nhm_n = 0;
-static int perf_nhm_cap = 0;
-
-int rb_perf_nhm_count(void) { return perf_nhm_n; }
-const RbPerfNeedHeartMod *rb_perf_nhm_at(int i) { return &perf_nhm[i]; }
+int rb_perf_nhm_count(const GameState *g) { return g ? g->perf_nhm_n : 0; }
+const RbPerfNeedHeartMod *rb_perf_nhm_at(const GameState *g, int i) {
+    if (!g || !g->perf_nhm || i < 0 || i >= g->perf_nhm_n) return NULL;
+    return &g->perf_nhm[i];
+}
 
 static void perf_nhm_visit(int key, const RbModifierEntry *e, void *vctx) {
-    (void)vctx;
+    GameState *g = (GameState *)vctx;
+    if (!g) return;
     /* Rust iterates the map, so it sees exactly the entries that exist.
        The sparse table has the same property (zero entries are erased). */
     if (e->add == 0 && e->set == 0) return;
-    if (perf_nhm_n >= perf_nhm_cap) {
-        int nc = perf_nhm_cap > 0 ? perf_nhm_cap * 2 : 32;
+    if (g->perf_nhm_n >= g->perf_nhm_cap) {
+        int nc = g->perf_nhm_cap > 0 ? g->perf_nhm_cap * 2 : 32;
         RbPerfNeedHeartMod *p = (RbPerfNeedHeartMod *)realloc(
-            perf_nhm, (size_t)nc * sizeof(*p));
+            g->perf_nhm, (size_t)nc * sizeof(*p));
         if (!p) return;
-        perf_nhm = p;
-        perf_nhm_cap = nc;
+        g->perf_nhm = p;
+        g->perf_nhm_cap = nc;
     }
     int cid = key / 8, col = key % 8;
-    RbPerfNeedHeartMod *d = &perf_nhm[perf_nhm_n++];
+    RbPerfNeedHeartMod *d = &g->perf_nhm[g->perf_nhm_n++];
     d->card_id = (int16_t)cid;
     d->color   = (int8_t)col;
     d->entry    = *e;
 }
 
 static void rb_capture_performance_need_heart(GameState *g) {
-    perf_nhm_n = 0;
     if (!g) return;
-    rb_modmap_foreach(&g->mods.need_heart, perf_nhm_visit, NULL);
+    g->perf_nhm_n = 0;
+    rb_modmap_foreach(&g->mods.need_heart, perf_nhm_visit, g);
 }
 
 /* phases.rs:333 / 339 handle_rps_choice_p1 / _p2 — defined further down this
