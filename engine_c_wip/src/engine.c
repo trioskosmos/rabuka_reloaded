@@ -1809,6 +1809,15 @@ static int can_activate_at_location(GameState *g, int pl, int card_id,
    and the default-ability fallback never runs (turn/actions/mod.rs:510-558). */
 int rb_activate_card_ex(GameState *g, int pl, int card_id, int ability_index) {
     int any = 0, matched = 0, has_activate = 0;
+    /* turn/actions/mod.rs:488-494 — the live cost-bounded manual 起動 lock
+       (常時 restriction_type "block_start_abilities", PL!HS-bp8-007-P / Q347).
+       Evaluated at execution time as well as offer time so an action queued
+       before the lock became live cannot slip through. */
+    if (rb_start_ability_activation_suppressed(g, card_id)) {
+        RB_DEBUG_LOG("[USE_ABILITY] card=%d refused: block_start_abilities lock active\n",
+                     card_id);
+        return 0;
+    }
     int n = rb_card_num_abilities((uint32_t)card_id);
     for (int a = 0; a < n; a++) {
         if (ability_index >= 0 && a != ability_index) continue;

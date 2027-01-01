@@ -286,6 +286,23 @@ fn heart_idx_opt(c: Option<&str>) -> i32 {
     }
 }
 
+/// FNV-1a 32-bit digest of a gained ability's identity (full_text + triggers).
+/// The `GA` hidden ledger uses this so C can import/compare the gained-ability
+/// store without shipping Japanese ability prose in every trace line.
+fn ga_hash(full_text: &str, triggers: Option<&str>) -> u32 {
+    let mut h: u32 = 0x811c_9dc5;
+    for b in full_text
+        .as_bytes()
+        .iter()
+        .chain(core::iter::once(&0u8))
+        .chain(triggers.unwrap_or("").as_bytes())
+    {
+        h ^= *b as u32;
+        h = h.wrapping_mul(0x0100_0193);
+    }
+    h
+}
+
 /// Encode one `TemporaryEffect.effect_data` as `<kind>|<payload>` for the
 /// trace-v3 `TE` line. Payload uses no spaces, `|` or `;`.
 fn effect_data_kind_payload(data: Option<&EffectData>) -> (&'static str, String) {
@@ -468,6 +485,20 @@ pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
                 add_id(id);
             }
         }
+    }
+    // The revealed (yell) pool carries its own modifiers too: Q192 recolours a
+    // revealed b_all card, and the condition that reads it (has_all_blade) has
+    // to see the `M btype` line for that card. Without its id in this set the
+    // C replay never imported the override and granted the score bonus.
+    for &id in state
+        .revealed_cards
+        .iter()
+        .chain(state.initial_yell_revealed_cards.iter())
+        .chain(state.re_yell_revealed_cards.iter())
+        .chain(state.player1_cheer_revealed_cards.iter())
+        .chain(state.player2_cheer_revealed_cards.iter())
+    {
+        add_id(id);
     }
     ids.sort();
     let mut mods: Vec<String> = Vec::new();
@@ -1045,6 +1076,49 @@ pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
             dt(&state.player1.deployed_this_turn),
             dt(&state.player2.deployed_this_turn)
         ));
+        // GA — authoritative gained-ability store (`gained_card_abilities`,
+        // C's `gained_slots`). Rust's `clear_gained_abilities_for_card` mutates
+        // no rendered board line, so a trace was byte-identical before and
+        // after a grant was revoked: no pre-op SYNC was emitted, C kept its
+        // gained 常時 and re-applied withdrawn blades on the next `R recalc`
+        // (revoking_the_gained_constant_withdraws_every_blade). Entries are
+        // `<rid>:<hash>[,<hash>...]` in insertion order, sorted by rust_id;
+        // FNV-1a over full_text + triggers matches C's `ga_hash`. Emitted
+        // unconditionally ("GA -" when empty) so a revocation is authoritative
+        // on SYNC, like DT/CR. Hidden like DT: imported by C on SYNC, excluded
+        // from S-block equality unless RB_TR2_COMPARE=GA.
+        let mut ga: Vec<(i16, Vec<u32>)> = state
+            .gained_card_abilities
+            .iter()
+            .filter(|(_, list)| !list.is_empty())
+            .map(|(&cid, list)| {
+                (
+                    cid,
+                    list.iter()
+                        .map(|ab| ga_hash(&ab.full_text, ab.triggers.as_deref()))
+                        .collect(),
+                )
+            })
+            .collect();
+        ga.sort_by_key(|(cid, _)| *cid);
+        if ga.is_empty() {
+            out.push("GA -".to_string());
+        } else {
+            let rows: Vec<String> = ga
+                .iter()
+                .map(|(cid, hs)| {
+                    format!(
+                        "{}:{}",
+                        cid,
+                        hs.iter()
+                            .map(|h| h.to_string())
+                            .collect::<Vec<_>>()
+                            .join(",")
+                    )
+                })
+                .collect();
+            out.push(format!("GA {}", rows.join(";")));
+        }
     }
     // CR — per-seat yell-revealed card counts (player1 / player2). Fixtures
     // push directly into these buffers (e.g. 渡辺曜 PL!S-bp3-005-R's two-sided

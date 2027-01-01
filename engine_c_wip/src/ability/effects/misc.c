@@ -1666,8 +1666,9 @@ static int h_restriction(GameState *g, int actor, const AbilityEffect *e){
         snprintf(rprefix, sizeof rprefix, "restriction:%s", rtype?rtype:"unknown");
         push_prohibition(g, rprefix, rdest?rdest:"");
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
-            RB_DEBUG_LOG( "[H_RESTRICTION] g=%p rtype=%s rdest=%s np=%d delayed=%d\n",
-                    (void *)g, rtype?rtype:"-", rdest?rdest:"-", g->n_prohibition, delayed);
+            RB_DEBUG_LOG( "[H_RESTRICTION] g=%p rtype=%s rdest=%s target=%s np=%d delayed=%d\n",
+                    (void *)g, rtype?rtype:"-", rdest?rdest:"-",
+                    e->target ? e->target : "-", g->n_prohibition, delayed);
     }
 
     if(g->activating_card>=0)
@@ -1724,6 +1725,9 @@ static int h_restriction(GameState *g, int actor, const AbilityEffect *e){
                         rb_i16vec_push(&g->cannot_active_cards, g->p[tgt].stage[q]);
         } else {
             g->player_cannot_activate[tgt] = 1;
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
+                RB_DEBUG_LOG( "[H_RESTRICTION_ACT] actor=%d target=%s tgt=%d -> player_cannot_activate[%d]=1\n",
+                        actor, e->target ? e->target : "-", tgt, tgt);
         }
     }
     if(rtype && !strcmp(rtype,"cannot_live")){

@@ -1608,6 +1608,11 @@ int  rb_apply_distinct_filter(const int *cards, int n, RbDistinctType d,
 int  rb_dedupe_by_normalized_name(const int *cards, int n, int *out, int max);
 int  rb_filter_current_blade(const int *cands, int n, const GameState *g,
                              int blade_limit, const char *op, int *out, int max);
+/* predicates.rs:517 start_ability_activation_suppressed — the live 常時
+   `block_start_abilities` manual 起動 lock (PL!HS-bp8-007-P, Q347): true when a
+   stage member with a cost at or below the lock's limit may not activate a
+   起動 ability. Evaluated live, both players' stages and hands scanned. */
+int  rb_start_ability_activation_suppressed(const GameState *g, int card_id);
 int  rb_stage_recycle_under_cards(GameState *g, int pl, int area,
                                   int *out_wait, int *n_wait,
                                   int *out_energy, int *n_energy, int max);

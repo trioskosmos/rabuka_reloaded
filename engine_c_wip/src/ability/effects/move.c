@@ -470,16 +470,21 @@ static int drain_under_cards_to_energy_zone_limit(GameState *g, const char *targ
     int kept = 0;
     for (int i = 0; i < n; i++) {
         int cid = P->under_cards[stage_idx].v[i];
+        /* transport.rs:52-60 — Burn!! (PL!N-bp7-029-L) moves only the ENERGY
+           cards under a member (「すべてのエネルギーカード」). A member card
+           stacked under the same member stays with its host (Rule 4.5.5)
+           until the host leaves the stage (Rule 10.5.3); the C swept it into
+           the waitroom (burn_moves_only_energy_member_card_stays_under). */
+        if (!rb_card_is_energy(cid)) {
+            P->under_cards[stage_idx].v[kept++] = cid;
+            continue;
+        }
         if (limit >= 0 && moved >= limit) {
             P->under_cards[stage_idx].v[kept++] = cid;
             continue;
         }
-        if (rb_card_is_energy(cid)) {
-            rb_bag_push(&P->energy, cid);
-            rb_mods_set_orientation(&g->mods, cid, "wait");
-        } else {
-            rb_bag_push(&P->discard, cid);
-        }
+        rb_bag_push(&P->energy, cid);
+        rb_mods_set_orientation(&g->mods, cid, "wait");
         moved++;
     }
     P->under_cards[stage_idx].n = kept;
@@ -1076,13 +1081,16 @@ int rb_move_resolve_from_under_member(GameState *g, int actor, AbilityEffect *e,
          * so rb_move_execute_move_cards_ported read uninitialised ids[i] into
          * moved[] / finalize_card_movement (P3.0: l_burn_1under_10 failed when
          * RbChoice grew by >=20 B and flipped with auto-var-init=zero). */
-        int n_to_move = P->under_cards[idx].n;
+        int n_to_move = 0;
+        int moved_ids[RB_MAX_ZONE];
+        /* Only the ENERGY under-cards are drained (transport.rs:12-66); a
+           member card stays under its host and must not be reported as moved. */
+        for (int k = 0; k < P->under_cards[idx].n; k++)
+            if (rb_card_is_energy(P->under_cards[idx].v[k])) {
+                if (n_to_move < RB_MAX_ZONE) moved_ids[n_to_move++] = P->under_cards[idx].v[k];
+            }
         if (limit >= 0 && limit < n_to_move) n_to_move = limit;
         if (n_to_move > max) n_to_move = max;
-        if (n_to_move > RB_MAX_ZONE) n_to_move = RB_MAX_ZONE;
-        int moved_ids[RB_MAX_ZONE];
-        for (int k = 0; k < n_to_move; k++)
-            moved_ids[k] = P->under_cards[idx].v[k];
         if (drain_under_cards_to_energy_zone_limit(
                 g, pl == 0 ? "player1" : "player2", idx, limit) <= 0)
             return 0;
@@ -1153,8 +1161,10 @@ int rb_move_resolve_from_under_member(GameState *g, int actor, AbilityEffect *e,
     int moved[RB_MAX_ZONE];
     int n_moved = 0;
     RbBag *under = &P->under_cards[chosen];
+    /* Only the ENERGY under-cards are drained (transport.rs:12-66); a member
+       card stays under its host and is not a moved card. */
     for (int k = 0; k < under->n && n_moved < RB_MAX_ZONE; k++)
-        moved[n_moved++] = under->v[k];
+        if (rb_card_is_energy(under->v[k])) moved[n_moved++] = under->v[k];
     /* Rust source.rs:1828-1838 -- 「すべてのエネルギーカード」 drains
        everything; a fixed count (「エネルギーカード1枚」) caps it. */
     int limit = -1;

@@ -879,7 +879,7 @@ candidates_ready:
     for(int i=0;i<nsnap;i++)
         if(snap_ori[i] && rb_effect_state_is(snap_ori[i], RB_ES_WAIT)) wait_before++;
 
-    RB_DEBUG_LOG("DEBUG [EXEC_CHANGE_STATE] targets nc=%d nchange=%d state_change=%s cannot_activate=%d\n", nc, nchange, state_change, is_cannot_activate);
+    RB_DEBUG_LOG("DEBUG [EXEC_CHANGE_STATE] targets nc=%d nchange=%d state_change=%s cannot_activate=%d who=%d pca=%d,%d\n", nc, nchange, state_change, is_cannot_activate, who, g->player_cannot_activate[0], g->player_cannot_activate[1]);
     /* Apply state changes */
     for(int i=0;i<nchange;i++){
         int cid = cands[i];

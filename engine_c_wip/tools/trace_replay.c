@@ -119,12 +119,13 @@ enum {
     TR2_HID_SH = 1u << 21, TR2_HID_PE = 1u << 22, TR2_HID_FU = 1u << 23,
     TR2_HID_BT = 1u << 24, TR2_HID_CR = 1u << 25, TR2_HID_TP = 1u << 26,
     TR2_HID_DT = 1u << 27, TR2_HID_RZ = 1u << 28, TR2_HID_DP = 1u << 29,
+    TR2_HID_GA = 1u << 30,
 };
-#define TR2_HID_COUNT 30
+#define TR2_HID_COUNT 31
 static const char *const tr2_hid_names[TR2_HID_COUNT] = {
     "TM", "CL", "TE", "WI", "RC", "AI", "SN", "AH", "AP", "AS", "RA",
     "LS", "PC", "TS", "RS", "YC", "DR", "RM", "RV", "SU", "ME", "SH", "PE",
-    "FU", "BT", "CR", "TP", "DT", "RZ", "DP"
+    "FU", "BT", "CR", "TP", "DT", "RZ", "DP", "GA"
 };
 /* Clean ledgers — compared by default (see the header comment). */
 #define TR2_HID_CLEAN_DEFAULT \
@@ -397,6 +398,95 @@ static void import_ai_line(GameState *g, const char *s, int first) {
             }
         }
         ent = semi ? semi + 1 : NULL;
+    }
+}
+
+/* GA — authoritative gained-ability store (`gained_card_abilities` in Rust,
+ * `gained_slots` in C). FNV-1a 32-bit over full_text + 0 + triggers, matching
+ * engine/tests/helpers/trace.rs:ga_hash. */
+static uint32_t tr2_ga_hash(const char *full_text, const char *triggers) {
+    uint32_t h = 0x811c9dc5u;
+    for (const char *s = full_text ? full_text : ""; *s; s++) {
+        h ^= (uint8_t)*s;
+        h *= 0x01000193u;
+    }
+    h ^= 0u;
+    h *= 0x01000193u;
+    for (const char *s = triggers ? triggers : ""; *s; s++) {
+        h ^= (uint8_t)*s;
+        h *= 0x01000193u;
+    }
+    return h;
+}
+
+/* Import one `GA <rid>:<hash>[,<hash>...];...` line (or `GA -`). Rust's
+ * `clear_gained_abilities_for_card` mutates no rendered board line, so without
+ * this ledger the pre-op SYNC was suppressed and C kept a revoked 常時 grant
+ * on its own gained store, re-applying withdrawn blades on the next recalc
+ * (revoking_the_gained_constant_withdraws_every_blade). Authoritative on SYNC:
+ * drop any C slot whose ordered hash list disagrees with Rust's (a matching
+ * prefix keeps its tail removed; otherwise clear the whole slot). */
+static void import_ga_line(GameState *g, const char *s) {
+    int ga_rid[128], ga_n[128], n_ga = 0;
+    uint32_t ga_hash[128][8];
+    if (s && *s && strcmp(s, "-")) {
+        char buf[TR2_LINE];
+        snprintf(buf, sizeof buf, "%s", s);
+        char *ent = buf;
+        while (ent && *ent && n_ga < 128) {
+            char *semi = strchr(ent, ';');
+            if (semi) *semi = 0;
+            char *colon = strchr(ent, ':');
+            if (colon) {
+                *colon = 0;
+                int rid = atoi(ent);
+                int k = 0;
+                char *hs = colon + 1;
+                while (hs && *hs && k < 8) {
+                    char *comma = strchr(hs, ',');
+                    if (comma) *comma = 0;
+                    ga_hash[n_ga][k++] = (uint32_t)strtoul(hs, NULL, 10);
+                    hs = comma ? comma + 1 : NULL;
+                }
+                ga_rid[n_ga] = rid;
+                ga_n[n_ga] = k;
+                n_ga++;
+            }
+            ent = semi ? semi + 1 : NULL;
+        }
+    }
+    for (int slot = 0; slot < g->n_gained_slots; slot++) {
+        int cid = g->gained_slots[slot].card_id;
+        if (cid < 0 || cid >= RB_MAX_CARD_IDS) continue;
+        int rid = rust_of_c[cid];
+        int exp = -1;
+        for (int k = 0; k < n_ga; k++)
+            if (ga_rid[k] == rid) { exp = k; break; }
+        int want_n = exp >= 0 ? ga_n[exp] : 0;
+        int have_n = g->gained_slots[slot].n;
+        if (want_n == have_n) {
+            int same = 1;
+            for (int i = 0; i < want_n; i++) {
+                const Ability *ab = g->gained_slots[slot].abilities[i];
+                if (tr2_ga_hash(ab ? ab->full_text : NULL, ab ? ab->triggers : NULL)
+                    != ga_hash[exp][i]) { same = 0; break; }
+            }
+            if (same) continue;
+        }
+        int prefix = (exp >= 0 && want_n < have_n);
+        if (prefix) {
+            for (int i = 0; i < want_n; i++) {
+                const Ability *ab = g->gained_slots[slot].abilities[i];
+                if (tr2_ga_hash(ab ? ab->full_text : NULL, ab ? ab->triggers : NULL)
+                    != ga_hash[exp][i]) { prefix = 0; break; }
+            }
+        }
+        if (prefix) {
+            while (g->gained_slots[slot].n > want_n)
+                rb_remove_gained_ability(g, cid, g->gained_slots[slot].n - 1);
+        } else {
+            rb_clear_gained_abilities_for_card(g, cid);
+        }
     }
 }
 
@@ -794,7 +884,8 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
     /* Pass 2: orientations and modifiers (mods were zeroed by test_game_new,
      * and M lines carry absolute totals). */
     int wi_imp_ids[128], wi_imp_owner[128], n_wi_imp = 0;
-    int wi_from_block = 0, ai_seen = 0, te_seen = 0;
+    int wi_from_block = 0, ai_seen = 0, te_seen = 0, ga_seen = 0;
+    char ga_line[TR2_LINE] = "-";
     /* Rust's `M heart` lines are EFFECTIVE totals per colour:
        get_heart_modifier adds the Heart00 (index 0) wildcard bucket to every
        non-zero colour query. Importing those totals verbatim doubled the
@@ -1391,6 +1482,9 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                hidden like BT, needed by the two-sided location differential. */
             g->n_player1_cheer_revealed_cards = atoi(tok[1]);
             g->n_player2_cheer_revealed_cards = atoi(tok[2]);
+        } else if (!strcmp(tok[0], "GA") && nt >= 2) {
+            snprintf(ga_line, sizeof ga_line, "%s", lines[i] + 3);
+            ga_seen = 1;
         }
     }
     for (int k = 0; k < n_heart_imp; k++) {
@@ -1472,6 +1566,10 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
     /* Hidden constant-ownership ledgers (`CL` lines) were imported above.
      * No heuristic seeding from committed M totals: that cannot distinguish
      * constant-owned modifiers from live_end/one-shot grants. */
+    /* GA is authoritative on SYNC too (including delta SYNC), so a revoked
+       gained 常時 is dropped before the next recompute. */
+    if (ga_seen) import_ga_line(g, ga_line);
+    else import_ga_line(g, "-");
 }
 
 /* Full per-state reset + canonical import. Rust fixture pokes emit SYNC but
@@ -1527,6 +1625,18 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
        expected M need 8226 0 1 never emitted). */
     RbPendingLiveStartHeartMod pm_save[RB_PENDING_LIVE_START_HEART_MOD_CAP];
     int n_pm_save = g->n_pending_opp_live_start_heart_mods;
+    /* cannot_activate_by_effect state has no carrier in the trace block: Rust's
+       fixture SYNC never rebuilds GameState, and phases.rs:738 clears the set
+       only at the turn rollover (C: src/turn/phase.c). A block reset therefore
+       drops the restriction, so a later change_state no longer sees it and
+       activates a waiting member that Rust keeps waiting (measured:
+       nico_blocks_kotori_activation). Save the per-player flags and the
+       delayed cannot_active_cards list with the other hidden ledgers. */
+    int pca_save[2] = { g->player_cannot_activate[0], g->player_cannot_activate[1] };
+    int cac_n_save = g->cannot_active_cards.n;
+    if (cac_n_save > 64) cac_n_save = 64;
+    int cac_save[64];
+    for (int i = 0; i < cac_n_save; i++) cac_save[i] = g->cannot_active_cards.v[i];
     memcpy(pm_save, g->pending_opp_live_start_heart_mods, sizeof pm_save);
     sv.n_temp_save = preserve_live_history ? g->n_temp_effects : 0;
     int cap_temp_save = g->cap_temp_effects;
@@ -1707,6 +1817,9 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
         rb_reveal_snap_copy(&g->initial_yell_reveals, &sv_init_rev);
         rb_reveal_snap_copy(&g->re_yell_reveals, &sv_reyell);
         g->re_yell_replace = sv_reyell_replace;
+        g->player_cannot_activate[0] = pca_save[0];
+        g->player_cannot_activate[1] = pca_save[1];
+        for (int i = 0; i < cac_n_save; i++) rb_i16vec_push(&g->cannot_active_cards, cac_save[i]);
     } else {
         inv_save_ptr = NULL;
         n_inv_save = 0;
@@ -1838,6 +1951,10 @@ static int cmp_str(const void *a, const void *b) {
 }
 static int cmp_int(const void *a, const void *b) {
     int x = *(const int *)a, y = *(const int *)b;
+    return (x > y) - (x < y);
+}
+static int cmp_ga_row(const void *a, const void *b) {
+    int x = ((const int *)a)[0], y = ((const int *)b)[0];
     return (x > y) - (x < y);
 }
 
@@ -2366,6 +2483,40 @@ static int dump_hidden_lines(TestGame *tg, char out[][TR2_LINE], int n, int max_
         }
         snprintf(out[n++], TR2_LINE, "%s", dtline);
     }
+    /* GA — gained-ability store, mirroring Rust's canonical GA line
+       (numeric rust_id order, insertion-ordered FNV-1a hashes). */
+    if ((mask & TR2_HID_GA) && n < max_out) {
+        typedef struct { int rid; char ent[512]; } Tr2GaRow;
+        static Tr2GaRow rows[128];
+        int nr = 0;
+        for (int cid = 0; cid < RB_MAX_CARD_IDS && nr < 128; cid++) {
+            int rid = rust_of_c[cid];
+            if (rid < 0) continue;
+            int ng = rb_card_num_gained_abilities(g, cid);
+            if (ng <= 0) continue;
+            rows[nr].rid = rid;
+            int w = snprintf(rows[nr].ent, sizeof rows[nr].ent, "%d:", rid);
+            for (int i = 0; i < ng && i < 8 && w < (int)sizeof rows[nr].ent; i++) {
+                const Ability *ab = rb_card_gained_ability(g, cid, i);
+                uint32_t h = tr2_ga_hash(ab ? ab->full_text : NULL,
+                                         ab ? ab->triggers : NULL);
+                w += snprintf(rows[nr].ent + w,
+                              (w < (int)sizeof rows[nr].ent) ? (int)sizeof rows[nr].ent - w : 0,
+                              "%s%u", i ? "," : "", h);
+            }
+            nr++;
+        }
+        qsort(rows, (size_t)nr, sizeof rows[0], cmp_ga_row);
+        if (nr == 0) {
+            snprintf(out[n++], TR2_LINE, "GA -");
+        } else {
+            int w = snprintf(out[n], TR2_LINE, "GA ");
+            for (int i = 0; i < nr && w < TR2_LINE; i++)
+                w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0,
+                              "%s%s", i ? ";" : "", rows[i].ent);
+            n++;
+        }
+    }
     return n;
 }
 
@@ -2453,6 +2604,24 @@ static int dump_live_lines(TestGame *tg, char out[][TR2_LINE], int max_out) {
             for (int k = 0; k < nc; k++) {
                 int cid = cand[k];
                 if (cid >= 0 && cid < RB_MAX_CARD_IDS && !(seen_cid[cid >> 5] & (1 << (cid & 31)))) {
+                    seen_cid[cid >> 5] |= (1 << (cid & 31));
+                    if (nids < 4096) ids[nids++] = cid;
+                }
+            }
+        }
+    }
+    /* The revealed (yell) pool carries its own modifiers too — tests/helpers/
+       trace.rs now dumps M lines for those cards (Q192 recolours a revealed
+       b_all, which has_all_blade must see). Without their ids here the C dump
+       dropped the `M btype` line the trace expects. */
+    {
+        int rids[64];
+        for (int seat = 0; seat < 2; seat++) {
+            int nr = rb_revealed_ids_for_seat(g, seat, rids, 64);
+            for (int i = 0; i < nr; i++) {
+                int cid = rids[i];
+                if (cid >= 0 && cid < RB_MAX_CARD_IDS &&
+                    !(seen_cid[cid >> 5] & (1 << (cid & 31)))) {
                     seen_cid[cid >> 5] |= (1 << (cid & 31));
                     if (nids < 4096) ids[nids++] = cid;
                 }

@@ -1240,6 +1240,9 @@ int rb_setup_ability_candidates(const GameState *g, RbSetupAbilityCandidate *out
             int base = 0, effective = 0;
             const char *reject = NULL;
             if (!setup_ability_trigger_can_activate(ab)) { offer = 0; reject = "trigger"; }
+            else if (rb_ability_has_trigger(ab, RB_TK_ACTIVATION) &&
+                     rb_start_ability_activation_suppressed(g, card_id))
+                { offer = 0; reject = "start_lock"; }
             else if (!setup_ability_activation_gate_holds(g, pl, ab, card_id)) { offer = 0; reject = "gate"; }
             else if (!rb_check_effect_position(
                          rbe_activation_position_str(ab->effect), slot)) { offer = 0; reject = "effect_position"; }

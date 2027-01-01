@@ -2796,3 +2796,82 @@ int rb_card_matches_identity_str(int card_id, const char *group_name) {
 RbHeartColor rb_parse_heart_color(const char *s) {
     return (RbHeartColor)rb_heart_color_from_str(s);
 }
+
+/* ── block_start_abilities manual activation lock ─────────────────────────
+   predicates.rs:517 start_ability_activation_suppressed
+   (ver.1.09 / PL!HS-bp8-007-P セラス 柳田 リリエンフェルト, Q347):
+
+       「自分のステージにアクティブ状態の「桂城 泉」がいるかぎり、自分と相手の
+         ステージにいるコスト4以下のメンバーの起動能力は起動できない」
+
+   A 常時 `restriction_type = "block_start_abilities"` effect. Unlike the
+   `cannot_activate` family (a per-member AUTO-activation ban owned by the
+   constants pass), this is a live, conditional, stage-wide lock on MANUAL 起動
+   activations, bounded by a cost limit and applying to BOTH players' stages.
+   The printed condition is re-evaluated here against live state every time an
+   activation is offered or executed, so waiting / removing 桂城 泉 — or
+   swapping the cost-4 member — reopens the activations without a
+   recalculate_constants pass.
+
+   The C had NO implementation: every manual 起動 by a low-cost stage member
+   went through while Rust refused it (measured: q347_low_cost_originals_own_
+   kidou_is_blocked, cost_four_start_abilities_are_locked_while_the_named_member
+   _is_active — AR mismatch rust_ok=0 c_ok=1).
+
+   A 常時 can be live from the stage OR from hand in this ruleset (the hand cost
+   aura on PL!N-bp8-005-P is one), so both zones are scanned for sources.
+   Runtime-gained 常時 (gain_ability) count too. */
+static int s_block_start_locks(const GameState *g, int owner_pl,
+                               const Ability *ab, int target_card_id) {
+    if (!ab || !ab->effect) return 0;
+    if (!rb_ability_has_trigger(ab, RB_TK_CONSTANT)) return 0;
+    const AbilityEffect *ef = ab->effect;
+    const char *rt = rbe_restriction_type_str(ef);
+    if (!rt || strcmp(rt, "block_start_abilities")) return 0;
+    /* `self` inside the condition is the CONTROLLER of the restricting card —
+       「自分のステージに…桂城 泉がいる」 belongs to its owner, not to the
+       player whose 起動 ability is being blocked (ConditionContext::
+       new_with_self(game_state, owner)). */
+    if (ef->condition && !rb_eval_condition(g, owner_pl, ef->condition))
+        return 0;
+    if (!rbe_cost_limit_has(ef)) return 1;
+    int limit = rbe_cost_limit_int(ef);
+    const char *op = rbe_cost_limit_operator_str(ef);
+    return rb_card_matches_cost_limit(target_card_id, limit, op ? op : "<=");
+}
+
+int rb_start_ability_activation_suppressed(const GameState *g, int card_id) {
+    if (!g || card_id < 0) return 0;
+    if (!rb_card_is_member(card_id)) return 0;
+    /* 「自分と相手のステージにいる…メンバー」 — only stage members are locked. */
+    int on_stage = 0;
+    for (int pl = 0; pl < 2 && !on_stage; pl++)
+        for (int s = 0; s < RB_STAGE_SIZE; s++)
+            if (g->p[pl].stage[s] == card_id) { on_stage = 1; break; }
+    if (!on_stage) return 0;
+
+    for (int pl = 0; pl < 2; pl++) {
+        const RbPlayer *P = &g->p[pl];
+        /* stage first, then hand: Rust iterates
+           player.stage.stage.iter().chain(player.hand.cards.iter()). */
+        for (int zone = 0; zone < 2; zone++) {
+            int nz = (zone == 0) ? RB_STAGE_SIZE : P->hand.n;
+            for (int i = 0; i < nz; i++) {
+                int src = (zone == 0) ? P->stage[i] : P->hand.v[i];
+                if (src < 0) continue;
+                int n_print = rb_card_num_abilities((uint32_t)src);
+                for (int a = 0; a < n_print; a++) {
+                    const Ability *ab = rb_card_ability_get((uint32_t)src, a);
+                    if (s_block_start_locks(g, pl, ab, card_id)) return 1;
+                }
+                int n_gain = rb_card_num_gained_abilities(g, src);
+                for (int a = 0; a < n_gain; a++) {
+                    const Ability *ab =
+                        rb_card_ability_ref(g, src, RB_GAINED_ABILITY_INDEX_BASE + a);
+                    if (s_block_start_locks(g, pl, ab, card_id)) return 1;
+                }
+            }
+        }
+    }
+    return 0;
+}

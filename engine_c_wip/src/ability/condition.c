@@ -1604,6 +1604,23 @@ int check_card_property(const RbCondCtx *ctx, const Condition *c, const char *lo
        positive card_property clause pass on an empty zone (parity_live_total2
        001: the ドロー clause recovered a card from an EMPTY success zone). */
     if (n == 0) return neg;
+    /* card_count.rs:590-630 — for the revealed pool, has_all_blade also needs
+       the EFFECTIVE blade colour not to be a concrete recolour (Q192: an ALL
+       heart is not an ALL blade): a per-card blade-type override first, then
+       the stage-wide one (cheer.rs:33-44 — the first occupied slot carrying
+       one). The location.c aggregate twin already does this; this whole-zone
+       predicate did not, so a recoloured b_all stayed a match and granted the
+       「全ブレードを持つ」 score bonus (love_u_q192_recolored_all_blade_does_not_score). */
+    int stage_override = -1;
+    if (rb_cond_zone_from_str(loc) == RB_CORE_ZONE_REVEALED_CARDS) {
+        const RbPlayer *SP = &g->p[pl];
+        for (int q = 0; q < RB_STAGE_SIZE; q++) {
+            int scid = SP->stage[q];
+            if (scid == RB_EMPTY_SLOT) continue;
+            int ov = rb_mods_get_blade_type((RbMods *)&g->mods, scid);
+            if (ov >= 0) { stage_override = ov; break; }
+        }
+    }
     /* filter.rs:461-481 -- card_type, group and cost_limit are applied BEFORE
        check_card_property (:388) in CardFilter::matches_with_mods. This
        function used to test the property over the WHOLE zone, so a condition
@@ -1636,6 +1653,12 @@ int check_card_property(const RbCondCtx *ctx, const Condition *c, const char *lo
                    && rb_cond_zone_from_str(loc) == RB_CORE_ZONE_REVEALED_CARDS)
                       ? (cc.num_blade > 0)
                       : rb_check_card_property(prop, 0, &cc);
+        if (has && !strcmp(prop, "has_all_blade") &&
+            rb_cond_zone_from_str(loc) == RB_CORE_ZONE_REVEALED_CARDS) {
+            int ov = rb_mods_get_blade_type((RbMods *)&g->mods, ids[i]);
+            if (ov < 0) ov = stage_override;
+            if (ov >= RB_HEART_RED && ov <= RB_HEART_ORANGE) has = 0;
+        }
         if (!strcmp(prop, "has_blade_heart") && yell_trigger)
             RB_DEBUG_LOG( "[YELL_PROPERTY] id=%d no=%s num_blade=%d base=%d hearts=%d has=%d\n",
                     ids[i], rb_card_string(cc.card_no_idx) ? rb_card_string(cc.card_no_idx) : "-",

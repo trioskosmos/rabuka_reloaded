@@ -5,10 +5,10 @@ The behavioural oracle for the C port is **the Rust test corpus executed with `R
 ## 1. Current measured state
 
 <!-- AUTO-GENERATED BEGIN: trace-baseline -->
-See [C_PORT_MASTER_PLAN.md §2](C_PORT_MASTER_PLAN.md) for the authoritative baseline. Latest sweep: `report_dp10` on corpus `traces_20270101_130000` (5,745 traces):
+See [C_PORT_MASTER_PLAN.md §2](C_PORT_MASTER_PLAN.md) for the authoritative baseline. Latest sweep: `report_dp14` on corpus `traces_20270101_160000` (5,745 traces):
 
-- **5,717 PASS / 28 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes
-- `actions_fail=37`, `ar_mismatch=4`, `sync_bad=0`, `checks_fail=0`, `ops_skipped=0`, `blocked_steps=1`
+- **5,723 PASS / 22 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes
+- `actions_fail=31`, `ar_mismatch=2`, `sync_bad=0`, `checks_fail=0`, `ops_skipped=0`, `blocked_steps=1`
 - Rust corpus: `6,531 passed, 0 failed`
 <!-- AUTO-GENERATED END: trace-baseline -->
 
@@ -74,6 +74,14 @@ Canonical `S` block lines (Rust `canonical_lines_of` / C `dump_live_lines`):
     `-` empty
   - `TE <effect_type>|<duration>|<target_seat>|<data_kind>|<payload>;...` —
     temporary-effect revert ledger (`temporary_effects`), `-` empty
+  - `GA <rid>:<hash>[,<hash>...];...` — authoritative gained-ability store
+    (`gained_card_abilities` / C `gained_slots`): ordered FNV-1a 32-bit digest
+    of `full_text + 0 + triggers`, `-` empty. Emitted unconditionally on every
+    canonical block so a fixture `clear_gained_abilities_for_card` changes the
+    fingerprint and triggers a pre-op `SYNC` (previously the trace was
+    byte-identical, C kept its revoked 常時 and re-applied withdrawn blades on
+    the next `R recalc`). Imported authoritatively on `SYNC` (full and delta);
+    excluded from S-block equality unless `RB_TR2_COMPARE=GA`.
 - `PH <display phase> <turn>` and `FA <0|1>`
 - `PD <choice_type>:<count>` and `PF <filtered indices csv>` — pending prompt summary
 
@@ -83,8 +91,8 @@ The harness sorts canonical lines before comparison; intra-block ordering is irr
 
 1. **Part of the hidden ledgers is still excluded from S-block equality.**
    `normalize_line` blanks hidden-ledger lines whose bit is clear in
-   `tr2_compare_mask` (imported on `SYNC` only). The 22 prefixes are
-   `TM CL TE WI RC AI SN AH AP AS RA LS PC TS RS YC DR RM RV SU ME SH`.
+   `tr2_compare_mask` (imported on `SYNC` only). The 31 prefixes are
+   `TM CL TE WI RC AI SN AH AP AS RA LS PC TS RS YC DR RM RV SU ME SH BT CR TP DT RZ DP GA`.
    `RB_TR2_COMPARE` takes a comma-separated prefix list (or `all` to enable
    every implemented emitter, `none` to restore the historical all-hidden
    baseline); it is additive on top of the default.
@@ -134,7 +142,14 @@ The harness sorts canonical lines before comparison; intra-block ordering is irr
      from `04d09bdf` completes SU.
     `TE`, `RS`, `ME` and `CL X` have no C-side emitter yet (C does not
    retain the original Rust descriptor for `ME`/`TE`, or the recently-state-
-   changed rows for `RS`). Enabling `TM` alone historically dropped `PASS`
+   changed rows for `RS`). `GA` has an emitter, but `RB_TR2_COMPARE=GA`
+   measured 4 new diffs on `traces_20270101_171558_17384`: Rust's
+   `gained_card_abilities` accumulates a duplicate identical gained 常時
+   (`ai_grant_expires_through_the_real_live_end_rollover` and two
+   `lifecycle_tail_idempotence` traces) or a second distinct gain that C
+   skips (`the_copy_ignores_a_member_of_an_unnamed_character`), so `GA` stays
+   import-authoritative on `SYNC` and excluded from default S-block equality
+   until that shared gained-store lifecycle gap is closed. Enabling `TM` alone historically dropped `PASS`
    5,511 → 5,103 and raised `DIVERGED` 205 → 613.
 2. **`PD` compares only `<variant>:<count>` and `PF` indices**, not answering
    seat, `allow_skip`, or option order/targets on `SelectTarget` /
