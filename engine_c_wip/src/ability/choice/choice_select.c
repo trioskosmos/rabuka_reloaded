@@ -87,6 +87,13 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
         for (int i = 0; i < n_picked; i++) {
             int cid = ids[picked[i]];
             rb_choice_send_to_dst(g, actor, cid, cost_dst);
+            /* util::move_cards (utility.rs:225-250) purges the reveal snapshot
+               for EVERY transferred card. The paid filler id aliases the
+               yell-revealed pool copies (kaguya_live_success_cheer_recover:
+               paying one of two identical sd1-010 fillers pruned all five pool
+               entries, leaving a single eligible card that Rust auto-took
+               silently); without the purge C kept offering the stale pool. */
+            rb_purge_revealed_snapshot(g, cid);
             /* moved_cards only — see the single-index arm's note on why a cost
                pick never belongs in selected_cards. */
             choice_moved_push(self, cid);
@@ -1003,6 +1010,9 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                                              sizeof cost_dst);
                 rb_hand_remove_card(&g->p[actor], idx);
                 rb_choice_send_to_dst(g, actor, cid, cost_dst);
+                /* util::move_cards purge — same reveal-snapshot aliasing as the
+                   multi-pick arm above. */
+                rb_purge_revealed_snapshot(g, cid);
                 /* choice.rs:502,522,720: handle_hand_cost_payment records the pick
                    in `moved_cards` and then set_recently_moved_batch(.., "hand")
                    — never in `ctx.selected_cards`, which Rust only fills for an

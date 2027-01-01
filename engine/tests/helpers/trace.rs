@@ -431,6 +431,15 @@ pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
         if b != 0 {
             mods.push(format!("M blade {} {}", id, b));
         }
+        // The set channel is not derivable from the additive total (set 3 +
+        // add -3 totals 0): emit it explicitly so the C replay can import the
+        // ABSOLUTE set_blade_count override with its constant_blade_set
+        // bookkeeping instead of guessing. Additive-only modifiers keep the
+        // additive import path.
+        let bs = state.mods.get_blade_set_modifier(id);
+        if bs != 0 {
+            mods.push(format!("M bladeset {} {}", id, bs));
+        }
         let s = state.mods.get_score_modifier(id);
         if s != 0 {
             mods.push(format!("M score {} {}", id, s));

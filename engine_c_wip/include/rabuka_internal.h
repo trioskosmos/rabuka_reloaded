@@ -1142,6 +1142,7 @@ static inline void rb_mods_delayed_set(RbMods *m, int cid, int v) {
 }
 void rb_mods_remove_recolour(RbMods *m, int index);
 void rb_mods_set_blade(RbMods *m, int card_id, int value);
+void rb_mods_clear_blade_set(RbMods *m, int card_id);
 void rb_mods_set_score(RbMods *m, int card_id, int value);
 int  rb_mods_get_cost(RbMods *m, int card_id);
 int  rb_baton_grant_adjustment(struct GameState *g, int source_id, int arriver_id);

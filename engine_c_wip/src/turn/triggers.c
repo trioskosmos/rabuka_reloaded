@@ -1246,34 +1246,25 @@ static void apply_constant_effect(GameState *g, int pl, int host_cid,
             if(acc) acc->score+=cnt;
         }
     } else if (rb_effect_action_type(e)==RB_ACTION_SET_BLADE_COUNT) {
-        /* modifiers.rs:1237-1266 accumulate_set_blade_count_constant: a
-           常時 「…ブレードの数はNつになる」 is stored as the ADDITIVE DELTA
-           (N - printed blade), not as an absolute set and not as N:
-               let value = effect.value_any().unwrap_or(count);
-               let printed = card_database.get_card(card_id).map(|c| c.blade);
-               let delta = value.saturating_sub(printed);
-               *acc.exp_blade.entry(card_id).or_insert(0) += delta;
-           With N added instead (the old shared gain_blade arm below),
-           PL!HS-PR-044-PR read printed 1 + 3 = 4 ... measured 3 here because
-           the arm also ignored the printed base entirely. Either way the
-           total never equalled the printed N. The `constant_blade` ledger
-           keeps the same delta so the withdrawal on かぎり lapse reverses
-           exactly what was applied. */
+        /* modifiers.rs accumulate_set_blade_count_constant (accumulate.rs:123-152):
+           a 常時 「…ブレードの数はNつになる」 is written to the ABSOLUTE `set`
+           channel (`acc.exp_blade_set.insert(card_id, value)` -> `Modifier::Set(value)`),
+           so expiry clears the override itself (clear_blade_set_modifier leaves
+           additive bonuses intact) instead of subtracting a delta, and additive
+           blade bonuses stack on top of the override (stats_pipeline.rs:85).
+           The C previously mirrored the OLD Rust shape (delta into exp_blade /
+           add channel): PR-044 printed 1 + delta 2 exported `M blade … 2` while
+           the oracle exported the absolute 3 — exposed when hs_pr044 was first
+           replayed on a post-wave-2 build. The `constant_blade_set` ledger keeps
+           the same ABSOLUTE value so the withdrawal on かぎり lapse clears the
+           override exactly once. */
         int cnt=e->count>=0?e->count:1;
         { if (rbe_value_has(e)) cnt = rbe_value_int(e); }
-        int printed = 0;
-        Card sc;
-        if (tgt_cid >= 0 && rb_decode_card_by_index((uint32_t)tgt_cid, &sc)) {
-            printed = (int)sc.blade;
-            rb_free_card(&sc);
-        }
-        int delta = cnt - printed;
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
-            fprintf(stderr, "[CONST_SET_BLADE] cid=%d printed=%d set_to=%d delta=%d\n",
-                    tgt_cid, printed, cnt, delta);
-        rb_mods_add_blade(&g->mods, tgt_cid, delta);
-        if(!acc) rb_si16_add(&g->mods.constant_blade, tgt_cid, delta, 0);
-        if(acc) acc->blade+=(int16_t)delta;
+            fprintf(stderr, "[CONST_SET_BLADE] cid=%d set_to=%d\n", tgt_cid, cnt);
+        rb_mods_set_blade(&g->mods, tgt_cid, cnt);
+        if(!acc) rb_si16_add(&g->mods.constant_blade_set, tgt_cid, cnt, 0);
+        if(acc) acc->blade+=(int16_t)cnt;
     } else if (rb_effect_action_type(e)==RB_ACTION_GAIN_RESOURCE) {
         const char *res=NULL;
         { const char *rb_xv = rbe_resource_str(e); if (rb_xv) res=rb_xv; }
@@ -2046,6 +2037,14 @@ static void withdraw_constant_blade_cb(int key, int16_t v, void *vctx) {
     if (v) rb_mods_add_blade(&c->g->mods, key, -v);
 }
 
+/* accumulate.rs writes set_blade_count constants to the ABSOLUTE set channel;
+ * the withdrawal mirrors Rust's clear_blade_set_modifier — drop the override
+ * itself, leave additive blade bonuses (constant_blade ledger) intact. */
+static void withdraw_constant_blade_set_cb(int key, int16_t v, void *vctx) {
+    struct const_withdraw_ctx *c = (struct const_withdraw_ctx *)vctx;
+    if (v) rb_mods_clear_blade_set(&c->g->mods, key);
+}
+
 static void withdraw_constant_score_cb(int key, int16_t v, void *vctx) {
     struct const_withdraw_ctx *c = (struct const_withdraw_ctx *)vctx;
     if (v) rb_mods_add_score(&c->g->mods, key, -v);
@@ -2099,6 +2098,10 @@ void rb_recalc_constants(GameState *g) {
     if (g->mods.constant_blade.n) {
         rb_si16_foreach(&g->mods.constant_blade, withdraw_constant_blade_cb, &wctx);
         rb_si16_clear(&g->mods.constant_blade);
+    }
+    if (g->mods.constant_blade_set.n) {
+        rb_si16_foreach(&g->mods.constant_blade_set, withdraw_constant_blade_set_cb, &wctx);
+        rb_si16_clear(&g->mods.constant_blade_set);
     }
     if (g->mods.constant_score.n) {
         rb_si16_foreach(&g->mods.constant_score, withdraw_constant_score_cb, &wctx);

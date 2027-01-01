@@ -33,22 +33,22 @@
   piecemeal Flat ISA lowering, restoring deleted code.
 
 <!-- AUTO-GENERATED BEGIN: master-baseline -->
-## 2. Current measured state (report_r9f, `traces_p0_watch`)
+## 2. Current measured state (report_purge_deck, `traces_bs1`)
 
-Measured from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_r9f` (5,748 traces replayed).
+Measured from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_purge_deck` (5,748 traces replayed).
 
 | Gate | Result |
 |---|---|
-| Full trace parity | **5,674 PASS / 74 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes |
+| Full trace parity | **5,681 PASS / 67 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes |
 | C host gate (`bash tools/run_all_parallel.sh 4`) | **60 PASSED / 0 RED** |
-| `make regen-check` | **PASSED**, `sizeof(GameState) = 19,320 B` (pinned ceiling 2,097,152) |
+| `make regen-check` | **PASSED**, `sizeof(GameState) = 33,008 B` (pinned ceiling 2,097,152) |
 | Soak | `match_soak` **32/32 PASS**, `multi_match_soak` **20/20 PASS**, 0 crashes |
-| Rust oracle gate | 6,549 passed / 0 failed |
+| Rust oracle gate | 6,531 passed / 0 failed |
 
 Trace buckets:
-- `DIVERGED` 74 = genuine C behaviour differences, grouped under §3 P3 below.
+- `DIVERGED` 67 = genuine C behaviour differences, grouped under §3 P3 below.
 - `PARTIAL` 0 / `SETUP_ONLY` 0 — status semantics and harness gaps are in [TRACE_V2_RECOMPUTE_AND_PRUNING.md](TRACE_V2_RECOMPUTE_AND_PRUNING.md); `blocked_steps=1` inside already-DIVERGED traces.
-- Diff metrics: `actions_fail=148`, `ar_mismatch=7`, `sync_bad=37`, `checks_fail=0`, `ops_skipped=0`, `resyncs=149`.
+- Diff metrics: `actions_fail=140`, `ar_mismatch=7`, `sync_bad=37`, `checks_fail=0`, `ops_skipped=0`, `resyncs=141`.
 <!-- AUTO-GENERATED END: master-baseline -->
 
 `PARTIAL` / `SETUP_ONLY` were cleared by delta `SYNC` import, direct Rust
@@ -177,21 +177,21 @@ or card level; triage all traces at once and fan out by handler lane with
 `--trace-list` subset replay.
 
 <!-- AUTO-GENERATED BEGIN: master-p3 -->
-Measured on `report_r9f` on corpus `traces_p0_watch`: **74 DIVERGED**, 67 AST-shape blocks, 7 mechanism families.
+Measured on `report_purge_deck` on corpus `traces_bs1`: **67 DIVERGED**, 61 AST-shape blocks, 7 mechanism families.
 
 | Family | Traces | Share | Top classes |
 |---|---:|---:|---|
-| `prompt_resume_boundary` | 27 | 36% | prompt_mismatch (25), prompt_options_mismatch (2) |
-| `modifier_windows` | 17 | 23% | mod_blade_mismatch (4), mod_score_mismatch (4), mod_heart_mismatch (4) |
-| `zone_transfer_ledger` | 16 | 22% | zone_transfer:missing_live_discard (3), stage_mismatch (3), zone_transfer:missing_draw (2) |
-| `reveal_provenance` | 4 | 5% | reveal_mismatch (4) |
+| `prompt_resume_boundary` | 23 | 34% | prompt_mismatch (21), prompt_options_mismatch (2) |
+| `modifier_windows` | 17 | 25% | mod_blade_mismatch (4), mod_score_mismatch (4), mod_heart_mismatch (4) |
+| `zone_transfer_ledger` | 15 | 22% | stage_mismatch (3), zone_transfer:missing_draw (2), zone_transfer:missing_deck_return (2) |
+| `reveal_provenance` | 2 | 3% | reveal_mismatch (2) |
 | `energy_ledger` | 5 | 7% | energy_mismatch (5) |
 | `phase_flow` | 2 | 3% | phase_mismatch (2) |
 | `other` | 3 | 4% | other_delta (2), sync_roundtrip_fail (1) |
 
-Top semantic classes: `prompt_mismatch` (25), `energy_mismatch` (5), `mod_blade_mismatch` (4), `reveal_mismatch` (4), `mod_score_mismatch` (4), `mod_heart_mismatch` (4).
-Top ops: `A select` (17), `A resume` (12), `A process_pending` (10), `A play` (7), `A activate` (6), `A pass` (4).
-Top C handler lanes: `src/ability/choice.c` (42), `src/ability/ability_queue.c` (42), `src/core/modifiers.c` (17), `src/ability/effects/move.c` (10), `src/ability/effects/draw.c` (8).
+Top semantic classes: `prompt_mismatch` (21), `energy_mismatch` (5), `mod_blade_mismatch` (4), `mod_score_mismatch` (4), `mod_heart_mismatch` (4), `stage_mismatch` (3).
+Top ops: `A resume` (17), `A select` (11), `A process_pending` (9), `A play` (7), `A activate` (4), `A pass` (4).
+Top C handler lanes: `src/ability/choice.c` (38), `src/ability/ability_queue.c` (38), `src/core/modifiers.c` (17), `src/ability/effects/move.c` (9), `src/ability/effects/draw.c` (7).
 <!-- AUTO-GENERATED END: master-p3 -->
 
 Ranked clusters (see `DIVERGENCE_BURNDOWN_PLAN.md`):

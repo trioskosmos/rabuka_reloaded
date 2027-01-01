@@ -351,28 +351,38 @@ int move_collect_stage_group_exclusions(GameState *g, int pl,
     for (int i = 0; i < RB_STAGE_SIZE && nsg < max; i++) {
         int cid = P->stage[i];
         if (cid < 0) continue;
-        char cand[64];
-        cand[0] = '\0';
         const char *grp = rb_card_group_name(cid);
         if (grp && grp[0]) {
-            snprintf(cand, sizeof cand, "%s", grp);
+            int dup = 0;
+            for (int k = 0; k < nsg; k++)
+                if (!strcmp(out[k], grp)) { dup = 1; break; }
+            if (!dup) {
+                snprintf(out[nsg], sizeof out[0], "%s", grp);
+                nsg++;
+            }
         } else {
+            /* Q208 — a multi-name member contributes EVERY group it can match
+             * via its series (source.rs:1352-1363 iterates the whole
+             * KNOWN_GROUPS list with no first-match break). The old C took
+             * only the first match, so with two multi-name cards on stage
+             * (ab1_two_multiname_stage_blocks_more_groups) the second card's
+             * constituent groups never blocked their discard members and C
+             * kept prompting a selection Rust had already auto-resolved.
+             * List = predicates.rs:619 KNOWN_GROUPS, corpus codepoints (the
+             * hiragana U+30F1 / U+83B2 spellings match NOTHING — see
+             * rb_card_matches_group_str). */
             static const char *known[] = {
-                "Aqours", "Liella!", "Nijigasaki", "A-RISE",
-                "Saint Snow", "Hasunosora", NULL};
-            for (int k = 0; known[k]; k++)
-                if (rb_card_matches_group_str(cid, known[k])) {
-                    snprintf(cand, sizeof cand, "%s", known[k]);
-                    break;
+                "μ's", "Aqours", "虹ヶ咲", "Liella!", "蓮ノ空", NULL};
+            for (int k = 0; known[k] && nsg < max; k++) {
+                if (!rb_card_matches_group_str(cid, known[k])) continue;
+                int dup = 0;
+                for (int j = 0; j < nsg; j++)
+                    if (!strcmp(out[j], known[k])) { dup = 1; break; }
+                if (!dup) {
+                    snprintf(out[nsg], sizeof out[0], "%s", known[k]);
+                    nsg++;
                 }
-        }
-        if (!cand[0]) continue;
-        int dup = 0;
-        for (int k = 0; k < nsg; k++)
-            if (!strcmp(out[k], cand)) { dup = 1; break; }
-        if (!dup) {
-            snprintf(out[nsg], sizeof out[0], "%s", cand);
-            nsg++;
+            }
         }
     }
     return nsg;

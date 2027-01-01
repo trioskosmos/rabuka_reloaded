@@ -757,12 +757,10 @@ int eval_state(const RbCondCtx *ctx, const Condition *c) {
    condition (selected_cards) falls back to the staged members when no
    movement snapshot exists (C tracks recently_moved as the selection set). */
 int effective_blade(const struct GameState *g, int cid) {
-    Card c; if (!rb_decode_card_by_index((uint32_t)cid, &c)) return 0;
-    int b = (int)c.blade + rb_mods_get_blade((RbMods*)&g->mods, cid);
-    rb_free_card(&c);
-    if (b < 0) b = 0;
-    if (b > 255) b = 255;
-    return b;
+    /* card_count.rs:424-471 evaluate_card_blade_condition — A2 unified
+       effective_blade (set override replaces printed, additive stacks). */
+    (void)g;
+    return rb_effective_blade(cid, rb_modmap_val(&g->mods.blade, cid));
 }
 /* Collect effective cost (base + cost modifier, saturating u8) of each
    occupied stage member for `pl`. Returns the occupied count (0..STAGE_SIZE).

@@ -528,8 +528,11 @@ void rb_rules_record_wait_immune_by_effect(GameState *g, const AbilityEffect *e)
         if (rb_decode_card_by_index((uint32_t)cid, &c)) { base_blade = c.blade; rb_free_card(&c); }
         if (ct && *ct && !rb_card_matches_type(cid, ct)) continue;
         if (!r_group_csv_matches(cid, groups_csv)) continue;
-        /* i32: a negative blade modifier is legal here and must not floor. */
-        int current_blade = base_blade + rb_mods_get_blade(&g->mods, cid);
+        /* i32: a negative blade modifier is legal here and must not floor.
+           A2 unified effective_blade (card_count.rs:455-466): a non-zero set
+           override replaces the printed blade; printed + total would
+           double-count once set_blade_count constants live on the set channel. */
+        int current_blade = rb_effective_blade(cid, rb_modmap_val(&g->mods.blade, cid));
         int blade = original_blade ? base_blade : current_blade;
         if (!rb_compare_counts(blade_op, (int)rb_saturate_u8(blade), blade_limit))
             continue;

@@ -768,6 +768,12 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
        effective values per card and reconstruct the raw buckets after the
        loop: bucket0 = v[0], specific[c] = v[c] - v[0]. */
     int heart_imp_card[256], heart_imp_val[256][8], n_heart_imp = 0;
+    /* `M blade <id> <total>` carries the ADDITIVE TOTAL (entry.set + entry.add)
+       and `M bladeset <id> <set>` the ABSOLUTE override; applying the total to
+       the add channel AND the set line to the set channel would double-count
+       (add 3 + set 3). Defer both and split after the loop:
+       set = bladeset, add = total - set. */
+    int blade_imp_card[256], blade_imp_total[256], blade_imp_set[256], n_blade_imp = 0;
     for (int i = 0; i < n; i++) {
         char buf[TR2_LINE];
         snprintf(buf, sizeof buf, "%s", lines[i]);
@@ -790,7 +796,23 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
             int rid = atoi(tok[2]);
             int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
             if (cid < 0) continue;
-            if (!strcmp(tok[1], "blade")) rb_mods_add_blade(&g->mods, cid, atoi(tok[3]));
+            if (!strcmp(tok[1], "blade") || !strcmp(tok[1], "bladeset")) {
+                int is_set = !strcmp(tok[1], "bladeset");
+                int sv = atoi(tok[3]);
+                int hi = -1;
+                for (int k = 0; k < n_blade_imp; k++)
+                    if (blade_imp_card[k] == cid) { hi = k; break; }
+                if (hi < 0 && n_blade_imp < 256) {
+                    hi = n_blade_imp++;
+                    blade_imp_card[hi] = cid;
+                    blade_imp_total[hi] = 0;
+                    blade_imp_set[hi] = 0;
+                }
+                if (hi >= 0) {
+                    if (is_set) blade_imp_set[hi] = sv;
+                    else blade_imp_total[hi] = sv;
+                }
+            }
             else if (!strcmp(tok[1], "score")) rb_mods_add_score(&g->mods, cid, atoi(tok[3]));
             else if (!strcmp(tok[1], "cost")) rb_mods_add_cost(&g->mods, cid, atoi(tok[3]));
             else if (!strcmp(tok[1], "btype")) rb_mods_set_blade_type(&g->mods, cid, atoi(tok[3]));
@@ -1187,6 +1209,23 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
         for (int c = 1; c < 8; c++) {
             int spec = heart_imp_val[k][c] - wild;
             if (spec) rb_mods_add_heart(&g->mods, cid, c, spec);
+        }
+    }
+    for (int k = 0; k < n_blade_imp; k++) {
+        int cid = blade_imp_card[k];
+        /* add = total - set, set = bladeset. The set override ALSO enters the
+           constant_blade_set ledger: the recorded live state carried it with
+           Rust's own constant bookkeeping (constant_blade_set_bonuses), which
+           the wire cannot express, so the next rb_recalc_constants withdraws
+           it when its かぎり condition lapses (hs_pr044 revoke). An
+           executor-derived (non-constant) set override imported here would be
+           withdrawn one recalc early; the corpus's blade-set shapes are 常時
+           constants, so the ledger matches the dominant provenance. */
+        int add = blade_imp_total[k] - blade_imp_set[k];
+        if (add) rb_mods_add_blade(&g->mods, cid, add);
+        if (blade_imp_set[k]) {
+            rb_mods_set_blade(&g->mods, cid, blade_imp_set[k]);
+            rb_si16_add(&g->mods.constant_blade_set, cid, blade_imp_set[k], 0);
         }
     }
     if (!te_seen && n_temp_save > 0 && preserve_live_history) {
@@ -2089,6 +2128,13 @@ static int dump_live_lines(TestGame *tg, char out[][TR2_LINE], int max_out) {
         int rid = (cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
         int v;
         if ((v = rb_mods_get_blade(&g->mods, cid)) != 0) { snprintf(mlines[nm], sizeof mlines[0], "M blade %d %d", rid, v); nm++; }
+        /* Rust tests/helpers/trace.rs emits M bladeset for a non-zero
+           ModifierEntry.set: the additive total alone cannot distinguish a
+           set_blade_count override (set 3 + add -3 totals 0). */
+        if (cid >= 0 && cid < RB_MAX_CARD_IDS &&
+            (v = rb_modmap_val(&g->mods.blade, cid).set) != 0) {
+            snprintf(mlines[nm], sizeof mlines[0], "M bladeset %d %d", rid, v); nm++;
+        }
         if ((v = rb_mods_get_score(&g->mods, cid)) != 0) { snprintf(mlines[nm], sizeof mlines[0], "M score %d %d", rid, v); nm++; }
         if ((v = rb_mods_get_cost(&g->mods, cid)) != 0) { snprintf(mlines[nm], sizeof mlines[0], "M cost %d %d", rid, v); nm++; }
         if ((v = rb_mods_get_blade_type(&g->mods, cid)) >= 0) { snprintf(mlines[nm], sizeof mlines[0], "M btype %d %d", rid, v); nm++; }

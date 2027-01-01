@@ -522,6 +522,11 @@ typedef struct {
     uint8_t         delayed_cannot_active[(RB_MAX_CARD_IDS + 3) / 4];
     /* constant-derived attribution (cleared on recalc) */
     RbSparseI16     constant_blade;  /* key = card id, default 0 */
+    RbSparseI16     constant_blade_set; /* set_blade_count constants: ABSOLUTE
+                                        override committed to ModifierEntry.set
+                                        (accumulate.rs:123-152 writes exp_blade_set
+                                        -> Modifier::Set); withdrawal clears the
+                                        set channel only, additive bonuses stay */
     RbSparseI16     constant_score;
     RbSparseI16     constant_cost;
 /* Success-zone bonus ledgers — Rust GameModifiers (game_modifiers.rs:244/247/250).

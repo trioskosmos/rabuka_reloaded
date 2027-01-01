@@ -1963,11 +1963,11 @@ static int zone_blade_total(const GameState *g, int pl) {
     for (int i = 0; i < RB_STAGE_SIZE; i++) {
         int cid = P->stage[i];
         if (cid == RB_EMPTY_SLOT) continue;
-        Card cc; if (!rb_decode_card_by_index((uint32_t)cid, &cc)) continue;
-        int blade = cc.blade;
-        int mod = rb_mods_get_blade((RbMods*)&g->mods, cid);
-        total += blade + mod;
-        rb_free_card(&cc);
+        /* zones.rs:610-640 total_blades — A2 unified effective_blade: a
+           non-zero set override replaces the printed blade, additive stacks
+           on top. The old printed + rb_mods_get_blade() double-counted once
+           set_blade_count constants moved to the absolute set channel. */
+        total += rb_effective_blade(cid, rb_modmap_val(&g->mods.blade, cid));
     }
     return total;
 }

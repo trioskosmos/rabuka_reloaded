@@ -403,6 +403,7 @@ void rb_mods_free(RbMods *m) {
     rb_modmap_free(&m->score);
     rb_modmap_free(&m->cost);
     rb_si16_free(&m->constant_blade);
+    rb_si16_free(&m->constant_blade_set);
     rb_si16_free(&m->constant_score);
     rb_si16_free(&m->constant_cost);
     rb_si16_free(&m->success_zone_blade_bonuses);
@@ -428,6 +429,7 @@ void rb_mods_copy(RbMods *dst, const RbMods *src) {
     rb_modmap_copy(&dst->score, &src->score);
     rb_modmap_copy(&dst->cost, &src->cost);
     rb_si16_copy(&dst->constant_blade, &src->constant_blade);
+    rb_si16_copy(&dst->constant_blade_set, &src->constant_blade_set);
     rb_si16_copy(&dst->constant_score, &src->constant_score);
     rb_si16_copy(&dst->constant_cost, &src->constant_cost);
     rb_si16_copy(&dst->success_zone_blade_bonuses, &src->success_zone_blade_bonuses);
@@ -476,6 +478,7 @@ void rb_mods_clear_card(RbMods *m, int cid) {
     rb_mods_orientation_set(m, cid, 0);
     rb_mods_delayed_set(m, cid, 0);
     rb_si16_clear_key(&m->constant_blade, cid);
+    rb_si16_clear_key(&m->constant_blade_set, cid);
     rb_si16_clear_key(&m->constant_score, cid);
     rb_si16_clear_key(&m->constant_cost, cid);
     rb_si16_clear_key(&m->heart_copy, cid);
@@ -507,6 +510,17 @@ void rb_mods_set_blade(RbMods *m, int cid, int v) {
     if (!e) return;
     e->set = saturate_modifier(v);
     if (e->add == 0 && e->set == 0) rb_modmap_clear_key(&m->blade, cid);
+}
+
+/* Rust clear_blade_set_modifier (game_modifiers.rs) — drop the ABSOLUTE
+ * set_blade_count override but leave additive blade bonuses intact. Used by
+ * the constant recalc's withdrawal of the constant_blade_set ledger. */
+void rb_mods_clear_blade_set(RbMods *m, int cid) {
+    if (cid < 0 || cid >= RB_MAX_CARD_IDS) return;
+    RbModifierEntry *e = rb_modmap_ref(&m->blade, cid);
+    if (!e) return;
+    e->set = 0;
+    if (e->add == 0) rb_modmap_clear_key(&m->blade, cid);
 }
 
 /* ── heart (color 0..7) ── */

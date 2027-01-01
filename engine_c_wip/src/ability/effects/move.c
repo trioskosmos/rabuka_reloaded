@@ -1791,7 +1791,20 @@ static void rb_move_cards_core(GameState *g, int actor,
      * call purge_revealed_snapshot. The purge belongs to util::move_cards (the
      * selection-answer primitive) and atomic_take_for_transfer (revealed-card
      * picks), whose C twins purge at their own call sites. Purging here made
-     * every deck mill/reveal-transfer delete all aliased yell snapshots. */
+     * every deck mill/reveal-transfer delete all aliased yell snapshots.
+     * EXCEPTION: Rust's Some(ZoneId::Deck) direct-insert branch
+     * (move/handlers.rs:602-611) bypasses util::move_cards and therefore
+     * purges the revealed snapshot explicitly for every inserted card. A
+     * reveal-cost card immediately placed at deck_bottom (PL!N-bp8-008-P
+     * ab#0) must not survive in revealed_cards[]; scope the purge to cards
+     * moving INTO a deck destination, never to deck->waitroom/discard mills. */
+    if (destination &&
+        (rb_core_zone_is(destination, RB_CORE_ZONE_DECK) ||
+         rb_core_zone_is(destination, RB_CORE_ZONE_DECK_TOP) ||
+         rb_core_zone_is(destination, RB_CORE_ZONE_DECK_BOTTOM))) {
+        for (int i = 0; i < n_moved; i++)
+            rb_purge_revealed_snapshot(g, moved_cards[i]);
+    }
     /* Rust move/source.rs:800-817 / :880-883 sets `deck_emptied_by_effect`
      * whenever a deck_top/deck_bottom source empties the deck, regardless of
      * whether the move is an effect or a cost (cost/handlers.rs:1430 calls the
@@ -2098,9 +2111,13 @@ int rb_move_from_under_member(GameState *g, int actor, const int *indices, int n
         }
     }
 
-    /* transport.rs:177-191 — ACCUMULATE. No reset here: the per-ability reset
-       is rb_clear_effect_tracking (game_state_core.c:466), matching Rust's
-       clear_effect_tracking at mod.rs:990. */
+    /* transport.rs:177-191 — ACCUMULATE. The host list persists across the
+       batch window (Rust's per-ability clear_effect_tracking at
+       game_state/mod.rs:1233 has no C counterpart yet: wiring it naively at
+       C's completion points broke the energy-watch/trigger_paths family —
+       C's completion timing does not match Rust's, so the batch evidence the
+       watcher scan needs dies too early. Re-attempt only with the real
+       completion-tail alignment, not ad-hoc call sites.) */
     for (int h = 0; h < nh; h++) {
         int dup = 0;
         for (int i = 0; i < g->mods.n_last_under_move_host_ids; i++)
