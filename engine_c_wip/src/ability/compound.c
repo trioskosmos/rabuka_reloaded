@@ -747,9 +747,14 @@ int rb_compound_conditional_on_optional(GameState *g, int actor, const AbilityEf
             int active = g->p[actor].energy_active;
             /* active_count mirrors energy_zone.active_count() */
             if(active < need){
-                /* push rule log and execute conditional */
-                const AbilityEffect *cmd = conditional_action;
-                if(cmd) rb_execute_effect_ex(g,actor,(AbilityEffect*)cmd,host_cid);
+                /* conditional_on.rs:177-190 -- only 「支払わないかぎり…」 queues
+                   the consequence on an unpayable cost; for the normal
+                   「支払ってもよい。そうした場合…」 the optional cost is not paid
+                   so the follow-up must NOT run (auto-skip, no gate). */
+                if (is_negation) {
+                    const AbilityEffect *cmd = conditional_action;
+                    if(cmd) rb_execute_effect_ex(g,actor,(AbilityEffect*)cmd,host_cid);
+                }
                 return 1;
             }
         }

@@ -350,7 +350,7 @@ static void generated_card_property_heart_helpers(void)
     CHECK(rb_check_heart_requirement(NULL, provided_empty) == 0, "heart check rejects missing requirement");
     CHECK(rb_check_heart_requirement(need_empty, provided_empty), "empty heart requirement is satisfied");
     CHECK(rb_check_heart_requirement(need_red, provided_red), "matching heart satisfies requirement");
-    CHECK(rb_check_heart_requirement(need_red, provided_colorless), "heartless wildcard follows Rust allocation rule");
+    CHECK(!rb_check_heart_requirement(need_red, provided_colorless), "colourless heart cannot cover a colour note (2.11.3)");
     CHECK(rb_check_heart_requirement(need_red, provided_all), "all-heart wildcard satisfies requirement");
     CHECK(!rb_check_heart_requirement(need_red, need_empty), "unfulfilled heart requirement is rejected");
 }

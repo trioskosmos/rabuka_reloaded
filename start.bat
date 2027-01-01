@@ -31,11 +31,11 @@ cd /d "%~dp0engine"
 REM Always run an incremental build: cargo rechecks freshness itself in
 REM seconds when nothing changed. (The old timestamp-string GTR comparison
 REM was locale-dependent and silently ran stale binaries.)
-REM --bin rabuka_engine: a bare `cargo build` builds ALL 22 [[bin]] targets
-REM (bot_arena, sim_bench, play_game, calibrate, ...) -- minutes of codegen
-REM and linking for binaries the game never runs.
+REM -p rabuka_bins --bin rabuka_engine: a bare `cargo build` builds ALL the
+REM [[bin]] targets (bot_arena, sim_bench, play_game, ...) -- minutes of
+REM codegen and linking for binaries the game never runs.
 echo Checking server binary...
-cargo build --release --features server --bin rabuka_engine
+cargo build --release -p rabuka_bins --features server --bin rabuka_engine
 if errorlevel 1 (
     echo Build failed, not starting server.
     pause

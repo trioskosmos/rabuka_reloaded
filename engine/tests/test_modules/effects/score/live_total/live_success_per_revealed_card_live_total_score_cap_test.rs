@@ -97,7 +97,17 @@ fn setup() -> (TestGame, i16) {
     let mut h = BaseHeart {
         hearts: HeartMap::new(),
     };
-    h.hearts.insert(HeartColor::Heart00, 20);
+    for color in [
+        HeartColor::Heart01,
+        HeartColor::Heart02,
+        HeartColor::Heart03,
+        HeartColor::Heart04,
+        HeartColor::Heart05,
+        HeartColor::Heart06,
+        HeartColor::Heart00,
+    ] {
+        h.hearts.insert(color, 20);
+    }
     game.state.player1.stage_hearts = Some(h);
 
     let filler = game.id("PL!-sd1-010-SD");

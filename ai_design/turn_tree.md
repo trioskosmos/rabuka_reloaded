@@ -16,11 +16,11 @@ Three questions, in order, and the tool now answers all three:
 
 ```
 cd engine
-cargo run --release --bin turn_tree -- --scan --game 9                       # list positions
-cargo run --release --bin turn_tree -- --game 9 --turn 2 --depth 2 --weights W  # viewer
-cargo run --release --bin turn_tree -- --tree --game 9 --turn 2 --depth 8 --weights W
-cargo run --release --bin turn_tree -- --matrix 4 --game 9 --turn 2 --weights W
-cargo run --release --bin turn_tree -- --audit 3 --branch 0 --weights W
+cargo run --release -p rabuka_bins --features bot-archive --bin turn_tree -- --scan --game 9                       # list positions
+cargo run --release -p rabuka_bins --features bot-archive --bin turn_tree -- --game 9 --turn 2 --depth 2 --weights W  # viewer
+cargo run --release -p rabuka_bins --features bot-archive --bin turn_tree -- --tree --game 9 --turn 2 --depth 8 --weights W
+cargo run --release -p rabuka_bins --features bot-archive --bin turn_tree -- --matrix 4 --game 9 --turn 2 --weights W
+cargo run --release -p rabuka_bins --features bot-archive --bin turn_tree -- --audit 3 --branch 0 --weights W
 ```
 
 `W` = `../training/run/eps_probe_0.5_policy.bin` (schema v8). Without `--weights` the network is randomly initialised and the tool says so, because a random policy still finishes a turn and a missing file must not look like a working run.

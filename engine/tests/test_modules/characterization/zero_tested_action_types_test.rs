@@ -182,7 +182,17 @@ fn vivid_world_all_heart_colors_present() {
     let mut h = BaseHeart {
         hearts: HeartMap::new(),
     };
-    h.hearts.insert(HeartColor::Heart00, 20);
+    for color in [
+        HeartColor::Heart01,
+        HeartColor::Heart02,
+        HeartColor::Heart03,
+        HeartColor::Heart04,
+        HeartColor::Heart05,
+        HeartColor::Heart06,
+        HeartColor::Heart00,
+    ] {
+        h.hearts.insert(color, 20);
+    }
     game.state.player1.stage_hearts = Some(h);
 
     for cid in [y1, y2, y3, y4, y5] {
@@ -216,7 +226,17 @@ fn vivid_world_missing_heart_color() {
     let mut h = BaseHeart {
         hearts: HeartMap::new(),
     };
-    h.hearts.insert(HeartColor::Heart00, 20);
+    for color in [
+        HeartColor::Heart01,
+        HeartColor::Heart02,
+        HeartColor::Heart03,
+        HeartColor::Heart04,
+        HeartColor::Heart05,
+        HeartColor::Heart06,
+        HeartColor::Heart00,
+    ] {
+        h.hearts.insert(color, 20);
+    }
     game.state.player1.stage_hearts = Some(h);
 
     for cid in [y1, y2, y3] {
@@ -252,7 +272,17 @@ fn vivid_world_half_nijigasaki_half_other() {
     let mut h = BaseHeart {
         hearts: HeartMap::new(),
     };
-    h.hearts.insert(HeartColor::Heart00, 20);
+    for color in [
+        HeartColor::Heart01,
+        HeartColor::Heart02,
+        HeartColor::Heart03,
+        HeartColor::Heart04,
+        HeartColor::Heart05,
+        HeartColor::Heart06,
+        HeartColor::Heart00,
+    ] {
+        h.hearts.insert(color, 20);
+    }
     game.state.player1.stage_hearts = Some(h);
 
     // ALL cards collectively cover heart01–heart06, but the non-虹ヶ咲 card

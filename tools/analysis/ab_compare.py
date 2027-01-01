@@ -362,7 +362,7 @@ def main(argv: list[str] | None = None) -> int:
     if ARENA is None:
         print(
             "arena binary not found; build it with "
-            "`cargo build --release --bin bot_arena` or set RABUKA_ARENA",
+            "`cargo build --release -p rabuka_bins --bin bot_arena` or set RABUKA_ARENA",
             file=sys.stderr,
         )
         return 2

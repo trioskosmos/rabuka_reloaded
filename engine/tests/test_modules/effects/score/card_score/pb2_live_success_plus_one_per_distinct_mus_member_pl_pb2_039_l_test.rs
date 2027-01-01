@@ -146,7 +146,17 @@ fn score_with(stage: &[&str], revealed: &[&str]) -> i16 {
          has nothing to satisfy"
     );
     let mut h = BaseHeart { hearts: HeartMap::new() };
-    h.hearts.insert(HeartColor::Heart00, need_total);
+    for color in [
+        HeartColor::Heart01,
+        HeartColor::Heart02,
+        HeartColor::Heart03,
+        HeartColor::Heart04,
+        HeartColor::Heart05,
+        HeartColor::Heart06,
+        HeartColor::Heart00,
+    ] {
+        h.hearts.insert(color, need_total);
+    }
     game.state.player1.stage_hearts = Some(h);
 
     game.state.current_phase = Phase::LiveVictoryDetermination;

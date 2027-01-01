@@ -1,7 +1,7 @@
 //! The harness is a bin, not a lib target. Including its source here makes the
 //! full `run_all` target compile it, and the tests pin the command parser.
 
-#[path = "../../src/bin/human_vs_v7.rs"]
+#[path = "../../bins/src/bin/human_vs_v7.rs"]
 #[allow(dead_code)]
 mod human_vs_v7_bin;
 

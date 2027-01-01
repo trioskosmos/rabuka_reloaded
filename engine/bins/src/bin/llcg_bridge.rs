@@ -30,7 +30,7 @@ fn main() {
     }
     let path = cards_path.unwrap_or_else(|| {
         let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        p.push("../cards/cards.json");
+        p.push("../../cards/cards.json");
         p
     });
     let mut cache = match RoomCache::new(&path) {

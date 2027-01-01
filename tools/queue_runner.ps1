@@ -94,7 +94,7 @@ while ($true) {
     # build at all.
     $lock = Enter-TreeBuildLock -Tree $tree -Label "queue_runner:$label"
     try {
-        $build = & cargo build --release --bin bot_arena 2>&1
+        $build = & cargo build --release -p rabuka_bins --bin bot_arena 2>&1
         $buildRc = $LASTEXITCODE
     }
     finally {

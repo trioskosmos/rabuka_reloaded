@@ -47,7 +47,17 @@ fn fire_live_success(game: &mut TestGame) -> (i16, i16) {
     game.state.player2.stage.stage = [-1, opponent_member, -1];
     game.state.player1.live_card_zone.cards.push(game.id(LIVE));
     let mut hearts = HeartMap::new();
-    hearts.insert(HeartColor::Heart00, 20);
+    for color in [
+        HeartColor::Heart01,
+        HeartColor::Heart02,
+        HeartColor::Heart03,
+        HeartColor::Heart04,
+        HeartColor::Heart05,
+        HeartColor::Heart06,
+        HeartColor::Heart00,
+    ] {
+        hearts.insert(color, 20);
+    }
     game.state.player1.stage_hearts = Some(BaseHeart { hearts });
     game.state.current_phase = Phase::LiveVictoryDetermination;
     // Both halves of the invariant: LVD is a live phase, so the turn phase must

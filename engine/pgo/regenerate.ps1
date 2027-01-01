@@ -118,7 +118,7 @@ try {
             Write-Step "instrumented build (-Cprofile-generate)"
             $env:RUSTFLAGS = "-Cprofile-generate=$RawDir"
             $env:CARGO_TARGET_DIR = $GenTarget
-            & cargo build --release --bin sim_bench
+            & cargo build --release -p rabuka_bins --bin sim_bench
             Assert-Exit "instrumented build"
         }
 
@@ -152,7 +152,7 @@ try {
                 Write-Step "plain build"
                 Remove-Item Env:\RUSTFLAGS -ErrorAction SilentlyContinue
                 $env:CARGO_TARGET_DIR = $PlainTarget
-                & cargo build --release --bin sim_bench
+                & cargo build --release -p rabuka_bins --bin sim_bench
                 Assert-Exit "plain build"
                 $plain = Join-Path $PlainTarget ("release\" + $ExeName)
             }
@@ -171,7 +171,7 @@ try {
                 # exactly why the recipe in Cargo.toml says `cargo clean`.
                 & cargo clean
                 Assert-Exit "cargo clean"
-                & cargo build --release --bin sim_bench
+                & cargo build --release -p rabuka_bins --bin sim_bench
                 Assert-Exit "profile-use build"
                 $pgo = Join-Path $PgoTarget ("release\" + $ExeName)
             }

@@ -97,7 +97,17 @@ fn run(game: &mut TestGame, p1_reveals: usize, p2_reveals: usize) -> Run {
     // The window: live card in the LIVE ZONE, victory-determination phase, and a
     // heart00 WILDCARD. All three are required; see the behaviour file.
     let mut hearts = HeartMap::new();
-    hearts.insert(HeartColor::Heart00, 20);
+    for color in [
+        HeartColor::Heart01,
+        HeartColor::Heart02,
+        HeartColor::Heart03,
+        HeartColor::Heart04,
+        HeartColor::Heart05,
+        HeartColor::Heart06,
+        HeartColor::Heart00,
+    ] {
+        hearts.insert(color, 20);
+    }
     game.state.player1.stage_hearts = Some(BaseHeart { hearts });
     game.state.current_phase = Phase::LiveVictoryDetermination;
     assert!(

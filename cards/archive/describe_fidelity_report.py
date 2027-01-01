@@ -2,12 +2,12 @@
 """Describe-fidelity report (audit F3).
 
 Compares engine-rendered descriptions (test_output/describe_dump.json, from
-`cargo run --bin describe_dump`) against the original Japanese ability text.
+`cargo run -p rabuka_bins --bin describe_dump`) against the original Japanese ability text.
 Ranks abilities whose parsed structure least matches their text, so parser
 gaps surface as report entries instead of silent divergence.
 
 Non-gating diagnostic. Run:
-  1. cd engine && cargo run --bin describe_dump
+  1. cd engine && cargo run -p rabuka_bins --bin describe_dump
   2. python cards/describe_fidelity_report.py [--top N]
 """
 
@@ -43,7 +43,7 @@ def main() -> int:
 
     dump_path = Path(args.dump)
     if not dump_path.exists():
-        print(f"ERROR: {dump_path} missing — run `cargo run --bin describe_dump` first.")
+        print(f"ERROR: {dump_path} missing — run `cargo run -p rabuka_bins --bin describe_dump` first.")
         return 1
     entries = json.loads(dump_path.read_text(encoding="utf-8"))
 

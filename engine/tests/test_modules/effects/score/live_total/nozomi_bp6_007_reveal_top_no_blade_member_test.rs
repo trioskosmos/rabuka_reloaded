@@ -45,7 +45,17 @@ fn score_for_top_card(top: &str) -> i16 {
         .map(|nh| nh.hearts.values().copied().fold(0u8, |a, b| a.saturating_add(b)))
         .unwrap_or(0);
     let mut hearts = BaseHeart { hearts: HeartMap::new() };
-    hearts.hearts.insert(HeartColor::Heart00, need_total);
+    for color in [
+        HeartColor::Heart01,
+        HeartColor::Heart02,
+        HeartColor::Heart03,
+        HeartColor::Heart04,
+        HeartColor::Heart05,
+        HeartColor::Heart06,
+        HeartColor::Heart00,
+    ] {
+        hearts.hearts.insert(color, need_total);
+    }
     game.state.player1.stage_hearts = Some(hearts);
     game.state.current_phase = Phase::LiveVictoryDetermination;
     assert!(

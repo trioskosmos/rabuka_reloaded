@@ -41,8 +41,8 @@ try {
 # Rust dump bin.
 Push-Location $rDir
 try {
-    $env:CARGO_TARGET_DIR = Join-Path $env:TEMP "rabuka_target"
-    cargo run --quiet --bin parity_dump -- --deck1 $deck1 --deck2 $deck2 --script $script --out (Join-Path $out "rust.jsonl")
+    if (-not $env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR = Join-Path $env:TEMP "rabuka_target" }
+    cargo run --quiet -p rabuka_bins --bin parity_dump -- --deck1 $deck1 --deck2 $deck2 --script $script --out (Join-Path $out "rust.jsonl")
     if ($LASTEXITCODE -ne 0) { throw "Rust dump failed" }
 } finally { Pop-Location }
 

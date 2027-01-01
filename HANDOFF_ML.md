@@ -53,9 +53,9 @@ Always evaluate **both seats** (`p1` and `p2`) on the **same `--seed 11`** with 
 Or invoke `bot_arena` directly (always use `--profile arena` for fast optimized builds):
 ```bash
 cd engine
-cargo run --profile arena --bin bot_arena -- \
+cargo run --profile arena -p rabuka_bins --bin bot_arena -- \
   v18 v15 10 aqours_cup --games 200 --seed 11 --outcomes /tmp/p1.csv
-cargo run --profile arena --bin bot_arena -- \
+cargo run --profile arena -p rabuka_bins --bin bot_arena -- \
   v15 v18 10 aqours_cup --games 200 --seed 11 --outcomes /tmp/p2.csv
 ```
 > **CSV `result` encoding:** `1` = P1 win, **`-1` = P2 win**, `0` = draw.
@@ -83,7 +83,7 @@ The active learned model is an **ID-free 48-feature MLP** (`48 -> 64 ReLU -> 32 
 1. **Collect `v18` paired CRN decision groups** (TSV: `group_id\tturn\tme\tprior_v\tq_mean\tf0..f47`):
    ```bash
    cd engine
-   V18_LOG_PAIRS=/tmp/pairs.tsv cargo run --profile arena --bin bot_arena -- \
+   V18_LOG_PAIRS=/tmp/pairs.tsv cargo run --profile arena -p rabuka_bins --bin bot_arena -- \
      v18 v15 10 aqours_cup --games 200 --seed 101 --jobs 1
    ```
    *(Repeat across diverse training decks; keep unseen BP08 decks out of the training TSV!)*

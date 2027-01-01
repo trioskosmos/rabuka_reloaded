@@ -11,7 +11,7 @@ record; the deck's `code`/`url` travels with the job id for provenance.
 
 Run:
     python tools/rare_deck_arena.py --out engine/test_output/rare_deck_batch.json
-    cd engine && cargo run --bin bot_arena -- --batch test_output/rare_deck_batch.json
+    cd engine && cargo run -p rabuka_bins --bin bot_arena -- --batch test_output/rare_deck_batch.json
 """
 
 from __future__ import annotations

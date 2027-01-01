@@ -15,7 +15,17 @@ fn force_live_success(game: &mut TestGame, live_card_id: i16) {
     // Technique: inject stage_hearts directly (heart00=20 wildcard
     // is enough to satisfy ANY live card's need_heart).
     let mut heart_map = HeartMap::new();
-    heart_map.insert(HeartColor::Heart00, 20);
+    for color in [
+        HeartColor::Heart01,
+        HeartColor::Heart02,
+        HeartColor::Heart03,
+        HeartColor::Heart04,
+        HeartColor::Heart05,
+        HeartColor::Heart06,
+        HeartColor::Heart00,
+    ] {
+        heart_map.insert(color, 20);
+    }
     game.state.player1.stage_hearts = Some(BaseHeart { hearts: heart_map });
 
     // Place the live card in the zone so trigger_live_success_abilities scans it

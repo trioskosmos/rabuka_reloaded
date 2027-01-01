@@ -134,6 +134,9 @@ impl AbilityResolver {
             .max()
             .unwrap_or(10);
         let mut options: Vec<String> = (1..=max_cost).map(|n| n.to_string()).collect();
+        // "67" is an easter egg — not a printable number, kept in the option
+        // list on purpose. (Yes, picking it satisfies the 「選んだ数以下」
+        // branch of PL!HS-pb1-005 for any revealed card; that is the joke.)
         options.push("67".to_string());
         let options_display = if options.len() > 10 {
             format!(

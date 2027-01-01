@@ -459,7 +459,17 @@ fn bouken_gain_ability_draws_on_live_success() {
     let mut h = BaseHeart {
         hearts: HeartMap::new(),
     };
-    h.hearts.insert(HeartColor::Heart00, 20);
+    for color in [
+        HeartColor::Heart01,
+        HeartColor::Heart02,
+        HeartColor::Heart03,
+        HeartColor::Heart04,
+        HeartColor::Heart05,
+        HeartColor::Heart06,
+        HeartColor::Heart00,
+    ] {
+        h.hearts.insert(color, 20);
+    }
     game.state.player1.stage_hearts = Some(h);
 
     // The wildcard hearts OPEN the ライブ成功時 window, and this site depends on it

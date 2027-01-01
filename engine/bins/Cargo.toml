@@ -1,0 +1,203 @@
+[package]
+name = "rabuka_bins"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# The 23 bins + the `rabuka_engine` CLI live in their own workspace member.
+# While they sat in the `rabuka_engine` package, `cargo test --tests` built
+# every one of them on each run (cargo compiles all bin targets before
+# integration tests even though zero tests use `CARGO_BIN_EXE_*`). As a
+# separate package they are only built when actually run (`cargo run -p
+# rabuka_bins --bin <name>`), and the engine's test gate stays lib+tests.
+#
+# Run the bins from `engine/` (the workspace root): the bins resolve data via
+# cwd-relative `../cards/...` / `../web_ui/...` paths, so the cwd must stay
+# `engine/`.
+
+[dependencies]
+rabuka_engine = { path = "..", default-features = false }
+log = { version = "=0.4.22", default-features = false }
+smallvec = { version = "1.11", default-features = false }
+rand = { version = "0.8", optional = true }
+serde = { version = "=1.0.228", default-features = false, features = ["derive", "alloc", "rc"], optional = true }
+serde_json = { version = "=1.0.99", default-features = false, features = ["alloc"], optional = true }
+env_logger = { version = "0.11", optional = true }
+actix-web = { version = "4.4", optional = true, default-features = false, features = ["macros", "compress-brotli", "compress-gzip", "cookies", "http2", "unicode", "compat", "ws"] }
+tokio = { version = "1.35", features = ["full"], optional = true }
+
+# Mirrors rabuka_engine's feature set so `--features`/`--no-default-features`
+# on the bins crate reaches the engine and the bins' own `cfg(feature = ...)`
+# gates with the same semantics as when they shared a package.
+[features]
+default = [
+    "env_logger",
+    "debug_conditions",
+    "rand",
+    "rmp-serde",
+    "bytecode_abilities",
+    "compact_card_data",
+    "serde_support",
+    "neural",
+]
+debug_conditions = ["rabuka_engine/debug_conditions"]
+json_path_test = ["rabuka_engine/json_path_test", "serde_support"]
+serde_support = ["rabuka_engine/serde_support", "dep:serde", "dep:serde_json"]
+server = ["rabuka_engine/server", "dep:actix-web", "dep:tokio", "serde_support"]
+server_debug = ["rabuka_engine/server_debug"]
+3ds = ["rabuka_engine/3ds", "bytecode_abilities"]
+profiling = ["rabuka_engine/profiling"]
+headless = ["rabuka_engine/headless"]
+alloc_tracker = ["rabuka_engine/alloc_tracker"]
+neural = ["rabuka_engine/neural"]
+fast_alloc = ["rabuka_engine/fast_alloc"]
+bot-archive = ["rabuka_engine/bot-archive"]
+no_std = ["rabuka_engine/no_std"]
+psp = ["rabuka_engine/psp", "no_std", "debug_conditions", "bytecode_abilities", "compact_card_data"]
+ds = ["rabuka_engine/ds", "no_std", "bytecode_abilities", "compact_cards", "compact_card_data", "compact_state"]
+ps1 = ["rabuka_engine/ps1", "no_std", "bytecode_abilities", "compact_cards", "compact_card_data", "compact_state", "external_card_data"]
+gba = ["rabuka_engine/gba", "no_std", "bytecode_abilities", "compact_all"]
+snes = ["rabuka_engine/snes", "no_std", "bytecode_abilities", "compact_all"]
+dc = ["rabuka_engine/dc", "no_std", "debug_conditions", "bytecode_abilities", "compact_card_data"]
+wii = ["rabuka_engine/wii", "no_std", "bytecode_abilities", "compact_card_data"]
+jaguar = ["rabuka_engine/jaguar", "no_std", "bytecode_abilities", "compact_all"]
+wasm = ["rabuka_engine/wasm", "no_std", "bytecode_abilities", "compact_all"]
+cdi = ["rabuka_engine/cdi", "no_std", "bytecode_abilities", "compact_all"]
+genesis = ["rabuka_engine/genesis", "no_std", "bytecode_abilities", "compact_all"]
+bytecode_abilities = ["rabuka_engine/bytecode_abilities"]
+compact_cards = ["rabuka_engine/compact_cards"]
+compact_card_data = ["rabuka_engine/compact_card_data"]
+external_card_data = ["rabuka_engine/external_card_data"]
+compact_state = ["rabuka_engine/compact_state"]
+console = ["rabuka_engine/console", "compact_cards", "compact_state"]
+compact_all = ["rabuka_engine/compact_all", "compact_cards", "compact_card_data", "compact_state"]
+env_logger = ["dep:env_logger", "rabuka_engine/env_logger"]
+rand = ["dep:rand", "rabuka_engine/rand"]
+rmp-serde = ["rabuka_engine/rmp-serde"]
+
+[[bin]]
+name = "rabuka_engine"
+path = "src/main.rs"
+test = false
+
+[[bin]]
+name = "profile_target"
+path = "src/bin/profile_target.rs"
+test = false
+
+# Canonical full-game throughput bench (docs/PERF_ENGINE_COMBINED.md).
+[[bin]]
+name = "sim_bench"
+path = "src/bin/sim_bench.rs"
+test = false
+
+[[bin]]
+name = "harness"
+path = "src/bin/harness.rs"
+test = false
+
+[[bin]]
+name = "rabuka_3ds"
+path = "src/bin/rabuka_3ds.rs"
+test = false
+
+[[bin]]
+name = "bot_demo"
+path = "src/bin/bot_demo.rs"
+test = false
+
+[[bin]]
+name = "bot_data_gen"
+path = "src/bin/bot_data_gen.rs"
+test = false
+
+[[bin]]
+name = "play_game"
+path = "src/bin/play_game.rs"
+test = false
+
+[[bin]]
+name = "collect_data"
+path = "src/bin/collect_data.rs"
+test = false
+
+[[bin]]
+name = "ppo_collect"
+path = "src/bin/ppo_collect.rs"
+test = false
+
+[[bin]]
+name = "bot_arena"
+path = "src/bin/bot_arena.rs"
+test = false
+
+[[bin]]
+name = "describe_dump"
+path = "src/bin/describe_dump.rs"
+test = false
+
+[[bin]]
+name = "bot_replay"
+path = "src/bin/bot_replay.rs"
+test = false
+
+[[bin]]
+name = "curve_prob"
+path = "src/bin/curve_prob.rs"
+test = false
+
+[[bin]]
+name = "human_vs_v7"
+path = "src/bin/human_vs_v7.rs"
+test = false
+
+[[bin]]
+name = "live_calibrate"
+path = "src/bin/live_calibrate.rs"
+test = false
+
+[[bin]]
+name = "ppo_learn"
+path = "src/bin/ppo_learn.rs"
+test = false
+
+[[bin]]
+name = "ppo_train"
+path = "src/bin/ppo_train.rs"
+test = false
+
+[[bin]]
+name = "value_train"
+path = "src/bin/value_train.rs"
+test = false
+
+[[bin]]
+name = "llcg_bridge"
+path = "src/bin/llcg_bridge.rs"
+test = false
+
+[[bin]]
+name = "regret_miner"
+path = "src/bin/regret_miner.rs"
+test = false
+
+# Previously auto-discovered from src/bin/ — declared explicitly so they do not
+# get empty unittest harnesses.
+[[bin]]
+name = "parity_dump"
+path = "src/bin/parity_dump.rs"
+test = false
+
+[[bin]]
+name = "reach_probe"
+path = "src/bin/reach_probe.rs"
+test = false
+
+# turn_tree (87 KB turn-tree analysis dump): zero CI/docs references,
+# preserved behind bot-archive (X9) instead of deleted — opt in with
+# `cargo run -p rabuka_bins --features bot-archive --bin turn_tree`.
+[[bin]]
+name = "turn_tree"
+path = "src/bin/turn_tree.rs"
+test = false
+required-features = ["bot-archive"]

@@ -14,7 +14,7 @@ TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 echo "Building bot_arena (--profile arena)..."
-(cd "$ROOT/engine" && cargo test --no-run --profile arena --bin bot_arena >/dev/null)
+(cd "$ROOT/engine" && cargo test --no-run --profile arena -p rabuka_bins --bin bot_arena >/dev/null)
 
 TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/engine/target}"
 BIN="$TARGET_DIR/arena/bot_arena"

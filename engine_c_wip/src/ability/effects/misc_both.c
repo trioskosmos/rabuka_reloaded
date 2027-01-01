@@ -196,9 +196,13 @@ int rb_misc_handle_both_targets(GameState *g, int actor, const AbilityEffect *e)
     if (is_both_activation) {
         rb_resolver_set_both_activation_pending_self(g, 0);
         rb_resolver_set_both_activation_spent(g, 0);
+        /* "opponent" is the opponent of the ability MASTER (target.rs:144-166
+           resolves it through the master), not always seat 1: a P2 master's
+           opponent is seat 0. */
+        int opp_seat = 1 - both_master(g, actor);
         int opp_has_waited = 0;
         for (int q = 0; q < RB_STAGE_SIZE && !opp_has_waited; q++) {
-            int cid = g->p[1].stage[q];
+            int cid = g->p[opp_seat].stage[q];
             if (cid != RB_EMPTY_SLOT) {
                 const char *ori = rb_mods_get_orientation((RbMods *)&g->mods, cid);
                 if (ori && rb_effect_state_is(ori, RB_ES_WAIT)) opp_has_waited = 1;

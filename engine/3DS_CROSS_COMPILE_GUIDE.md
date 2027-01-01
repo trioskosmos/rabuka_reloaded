@@ -24,14 +24,14 @@ IMPORTANT: This is non-trivial and will require manual testing on real or emulat
 4) Build steps (example using `cargo-3ds` / rust3ds templates)
 - From the `engine/` folder, first ensure the code builds locally without server features:
 ```powershell
-cargo build --bin harness --no-default-features
+cargo build -p rabuka_bins --bin harness --no-default-features
 ```
 
 - To attempt a 3DS build (high-level example — adjust to your cargo-3ds installation):
 ```bash
 # install cargo-3ds per rust3ds instructions
 cargo 3ds build --bin harness --release
-# or, with a Docker image: docker run --rm -v $(pwd):/work nandolawson/rust-3ds bash -lc "cd /work/engine && cargo build --bin harness --release"
+# or, with a Docker image: docker run --rm -v $(pwd):/work nandolawson/rust-3ds bash -lc "cd /work/engine && cargo build -p rabuka_bins --bin harness --release"
 ```
 
 5) Expected blockers and mitigation checklist
@@ -83,7 +83,7 @@ What was already done on desktop (all verified in-tree):
   listing, auto-advance through automatic phases.
 - **Auto-play proof of concept** — `engine/src/bin/rabuka_3ds.rs`: fully automated game
   loop (RPS Rock-vs-Paper, first-option picks, mulligan skip, first-card live set).
-  Run it with `cargo run --bin rabuka_3ds --no-default-features` from `engine/`.
+  Run it with `cargo run -p rabuka_bins --bin rabuka_3ds --no-default-features` from `engine/`.
 - See also `platforms/3ds/` for the active platform-specific build wrapper.
 
 Dependency risk table (always-on deps without `server`):

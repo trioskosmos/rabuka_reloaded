@@ -59,7 +59,7 @@ impl<'a> ConditionContext<'a> {
                     })
                 })
                 .count();
-            return n >= count as usize;
+            return compare_counts(condition.get_operator(), n.u8_count(), count);
         }
 
         let location = condition.get_location().unwrap_or("");

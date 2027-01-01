@@ -353,6 +353,13 @@ pub struct GameModifiers {
     /// Accumulated in recalculate_constants, added directly to each player's total live score.
     pub p1_constant_total_score_bonus: i16,
     pub p2_constant_total_score_bonus: i16,
+    /// Portion of `p*_constant_total_score_bonus` added by the success-zone
+    /// constant pass. Remembered so the next pass subtracts exactly what it
+    /// added before re-applying (clear-then-reapply, the same ownership the
+    /// per-card success-zone channels have); without it every pass stacked
+    /// another copy of the same 「ライブの合計スコアを＋１」 bonus.
+    pub p1_success_zone_total_score_bonus: i16,
+    pub p2_success_zone_total_score_bonus: i16,
     /// ver.1.09 PL!-bp8-013-N: while the owner's success live card zone has
     /// cards, whenever the owner's card effects reference the total score of
     /// live cards in that zone, the referenced total is +2. Indexed [0]=P1,
@@ -517,6 +524,8 @@ struct ModsVecSnapshot {
 struct ModsScalars {
     p1_constant_total_score_bonus: i16,
     p2_constant_total_score_bonus: i16,
+    p1_success_zone_total_score_bonus: i16,
+    p2_success_zone_total_score_bonus: i16,
     p1_success_zone_score_ref_bonus: i16,
     p2_success_zone_score_ref_bonus: i16,
     orange_blade_grant: [bool; 2],
@@ -571,6 +580,8 @@ impl GameModifiers {
         let scalars = ModsScalars {
             p1_constant_total_score_bonus: self.p1_constant_total_score_bonus,
             p2_constant_total_score_bonus: self.p2_constant_total_score_bonus,
+            p1_success_zone_total_score_bonus: self.p1_success_zone_total_score_bonus,
+            p2_success_zone_total_score_bonus: self.p2_success_zone_total_score_bonus,
             p1_success_zone_score_ref_bonus: self.p1_success_zone_score_ref_bonus,
             p2_success_zone_score_ref_bonus: self.p2_success_zone_score_ref_bonus,
             orange_blade_grant: self.orange_blade_grant,
@@ -664,6 +675,10 @@ impl GameModifiers {
             .clone_from(&journal.vecs.last_under_move_host_ids);
         self.p1_constant_total_score_bonus = journal.scalars.p1_constant_total_score_bonus;
         self.p2_constant_total_score_bonus = journal.scalars.p2_constant_total_score_bonus;
+        self.p1_success_zone_total_score_bonus =
+            journal.scalars.p1_success_zone_total_score_bonus;
+        self.p2_success_zone_total_score_bonus =
+            journal.scalars.p2_success_zone_total_score_bonus;
         self.p1_success_zone_score_ref_bonus =
             journal.scalars.p1_success_zone_score_ref_bonus;
         self.p2_success_zone_score_ref_bonus =
@@ -840,6 +855,8 @@ impl GameModifiers {
             .clone_from(&other.constant_stage_need_heart);
         self.p1_constant_total_score_bonus = other.p1_constant_total_score_bonus;
         self.p2_constant_total_score_bonus = other.p2_constant_total_score_bonus;
+        self.p1_success_zone_total_score_bonus = other.p1_success_zone_total_score_bonus;
+        self.p2_success_zone_total_score_bonus = other.p2_success_zone_total_score_bonus;
         self.p1_success_zone_score_ref_bonus = other.p1_success_zone_score_ref_bonus;
         self.p2_success_zone_score_ref_bonus = other.p2_success_zone_score_ref_bonus;
         self.orange_blade_grant = other.orange_blade_grant;
@@ -894,6 +911,8 @@ impl GameModifiers {
             constant_stage_need_heart: Vec::new(),
             p1_constant_total_score_bonus: 0,
             p2_constant_total_score_bonus: 0,
+            p1_success_zone_total_score_bonus: 0,
+            p2_success_zone_total_score_bonus: 0,
             p1_success_zone_score_ref_bonus: 0,
             p2_success_zone_score_ref_bonus: 0,
             orange_blade_grant: [false; 2],
@@ -1234,9 +1253,16 @@ impl GameModifiers {
 
     /// Replace both players' constant live-total score bonuses (the
     /// `recalculate_constants` recompute writes the pair together).
+    ///
+    /// The pair is rebuilt from the STAGE scan only, so any success-zone
+    /// contribution the previous success-zone pass added is gone now: clear the
+    /// pass's bookkeeping with it, or the next pass would withdraw a bonus that
+    /// is no longer in the accumulator.
     pub fn set_constant_total_score_bonuses(&mut self, p1: i16, p2: i16) {
         self.p1_constant_total_score_bonus = p1;
         self.p2_constant_total_score_bonus = p2;
+        self.p1_success_zone_total_score_bonus = 0;
+        self.p2_success_zone_total_score_bonus = 0;
     }
 
     /// Add to one player's constant live-total score bonus (`is_p1` =

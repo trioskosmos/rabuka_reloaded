@@ -28,7 +28,7 @@ describable from any dump whose abilities still exist in the corpus; an
 ability the dump does not contain is a hard error, never a silent skip.
 
 Usage:
-    cargo run --bin describe_dump        # in engine/ (only when the dump is stale)
+    cargo run -p rabuka_bins --bin describe_dump        # in engine/ (only when the dump is stale)
     py -3 tools/gen_describe_golden.py    # here, then `make t T=describe_golden`
 
 The dump is not built or run from here on purpose: this is a C-side tool and
@@ -50,7 +50,7 @@ def main() -> int:
     dump_path = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_DUMP
     if not dump_path.exists():
         print(f"missing dump: {dump_path}", file=sys.stderr)
-        print("FIX: in engine/, run: cargo run --bin describe_dump", file=sys.stderr)
+        print("FIX: in engine/, run: cargo run -p rabuka_bins --bin describe_dump", file=sys.stderr)
         return 2
     records = json.loads(dump_path.read_text(encoding="utf-8"))
     abilities = json.loads(ABILITIES.read_text(encoding="utf-8"))["unique_abilities"]
@@ -71,7 +71,7 @@ def main() -> int:
     if missing:
         print(f"{len(missing)} abilities have no dump record (first: {missing[0]})",
               file=sys.stderr)
-        print("FIX: re-run the dumper in engine/: cargo run --bin describe_dump",
+        print("FIX: re-run the dumper in engine/: cargo run -p rabuka_bins --bin describe_dump",
               file=sys.stderr)
         return 1
     leftover = sum(len(v) for v in by_text.values())

@@ -206,7 +206,17 @@ fn kanon_ab1_live_success_pay_optional_cost() {
     let mut h = BaseHeart {
         hearts: HeartMap::new(),
     };
-    h.hearts.insert(HeartColor::Heart00, 20);
+    for color in [
+        HeartColor::Heart01,
+        HeartColor::Heart02,
+        HeartColor::Heart03,
+        HeartColor::Heart04,
+        HeartColor::Heart05,
+        HeartColor::Heart06,
+        HeartColor::Heart00,
+    ] {
+        h.hearts.insert(color, 20);
+    }
     game.state.player1.stage_hearts = Some(h);
 
     // Give 6 active energy for the optional cost
@@ -283,7 +293,17 @@ fn kanon_ab1_live_success_skip_optional_cost() {
     let mut h = BaseHeart {
         hearts: HeartMap::new(),
     };
-    h.hearts.insert(HeartColor::Heart00, 20);
+    for color in [
+        HeartColor::Heart01,
+        HeartColor::Heart02,
+        HeartColor::Heart03,
+        HeartColor::Heart04,
+        HeartColor::Heart05,
+        HeartColor::Heart06,
+        HeartColor::Heart00,
+    ] {
+        h.hearts.insert(color, 20);
+    }
     game.state.player1.stage_hearts = Some(h);
 
     game.give_energy(6);

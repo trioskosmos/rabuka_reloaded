@@ -100,7 +100,7 @@ jobs:
       # suite and only showed up in a real game loop.
       - name: Seeded conservation smoke (bot_arena)
         working-directory: engine
-        run: cargo run --locked --bin bot_arena -- --games 8 --seed 1 --jobs 4
+        run: cargo run --locked -p rabuka_bins --bin bot_arena -- --games 8 --seed 1 --jobs 4
 
       # Corpus-scale conservation fuzz: --fuzz-decks deals a fresh LEGAL
       # deck per seat per game, sampled from the full card pool (1078
@@ -113,7 +113,7 @@ jobs:
       # resolving to player1, and either-target error spam in constants.
       - name: Random-draft conservation fuzz (bot_arena --fuzz-decks)
         working-directory: engine
-        run: cargo run --locked --bin bot_arena -- --games 400 --seed 20261213 --jobs 4 --fuzz-decks
+        run: cargo run --locked -p rabuka_bins --bin bot_arena -- --games 400 --seed 20261213 --jobs 4 --fuzz-decks
 
       # The default-feature gate above NEVER COMPILES the json_path_test code:
       # the bytecode-vs-JSON deep-compare oracle

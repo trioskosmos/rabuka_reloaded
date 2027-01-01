@@ -56,16 +56,19 @@ static int rb_revealed_count(const struct GameState *g, int owner);
 /* ── owner resolution helpers ──────────────────────────────────────────── */
 
 /* Determine which player is "self" for a DynamicCount arm that uses
-   resolve_target_player("self"). The C port collapses the concept to
-   the player whose turn it is (g->active), equivalent to Rust's
-   resolve_target_player("self") for normal play.
-
-   Rule 4.1.6 resolves a zone reference with no named player to the master's
-   zone, and Rule 3.1.2.2 makes the player who played an activated ability its
-   master -- the two rules "self" stands for. */
+   resolve_target_player("self"). Rule 4.1.6 resolves a zone reference with no
+   named player to the master's zone, and Rule 3.1.2.2 makes the player who
+   played an activated ability its master -- the two rules "self" stands for.
+   The master is NOT the turn player: the constant pass (rb_recalc_constants)
+   applies the NON-active player's 常時 too, and reads "self" through here.
+   Rust resolves the same "self" through resolve_master_id() (queue entry,
+   else the activating card's owner), which rb_resolve_master_id mirrors. */
 static int rb_dc_self_player(const struct GameState *g)
 {
-    return (g && g->active >= 0) ? g->active : 0;
+    if (!g) return 0;
+    int master = rb_resolve_master_id(g);
+    if (master == 0 || master == 1) return master;
+    return (g->active >= 0) ? g->active : 0;
 }
 
 /* Determine which player is "opponent". Rule 1.1.1: the game is played by

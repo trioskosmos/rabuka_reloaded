@@ -66,7 +66,17 @@ fn pl_s_bp6_009_r_plus_constant_blades_apply_to_each_instance() {
 
 fn fire_ruby_live_success(game: &mut TestGame, live_card: i16) {
     let mut heart_map = HeartMap::new();
-    heart_map.insert(HeartColor::Heart00, 20);
+    for color in [
+        HeartColor::Heart01,
+        HeartColor::Heart02,
+        HeartColor::Heart03,
+        HeartColor::Heart04,
+        HeartColor::Heart05,
+        HeartColor::Heart06,
+        HeartColor::Heart00,
+    ] {
+        heart_map.insert(color, 20);
+    }
     game.state.player1.stage_hearts = Some(BaseHeart { hearts: heart_map });
     game.state.player1.live_card_zone.cards.push(live_card);
     game.state.current_phase = Phase::LiveVictoryDetermination;

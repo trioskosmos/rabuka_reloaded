@@ -24,7 +24,7 @@ From `engine/`, with `CARGO_TARGET_DIR` set to a temp path:
 ```bash
 PPO_VALUE_BEHAVIOR=v15 PPO_OPP_BOT=v8 PPO_DRAW_REWARD=0 PPO_SHAPE_COEF=0 \
 PPO_DECK='5CP3Z idou' PPO_SEED=20261124 PPO_JOBS=4 \
-cargo run --profile arena --bin ppo_collect -- 1500 \
+cargo run --profile arena -p rabuka_bins --bin ppo_collect -- 1500 \
   'C:/Users/trios/OneDrive/Documents/rabuka_reloaded/artifacts/phase2/v15_5CP3Z_idou.bin'
 ```
 
@@ -32,7 +32,7 @@ Repeat for `aqours_cup` and `nijigaku_cup`. Then:
 
 ```bash
 VF_PER_GAME=1 VF_EPOCHS=35 VF_BATCH=256 \
-cargo run --profile arena --bin value_train -- \
+cargo run --profile arena -p rabuka_bins --bin value_train -- \
   'C:/.../v15_5CP3Z_idou.bin,C:/.../v15_aqours_cup.bin,C:/.../v15_nijigaku_cup.bin' \
   'C:/.../v15_full_weights.bin'
 ```

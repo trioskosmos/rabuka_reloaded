@@ -86,7 +86,17 @@ fn q322_live_success_deploying_a_third_mus_member_turns_the_constant_off() {
         .map(|nh| nh.hearts.values().copied().fold(0u8, |a, b| a.saturating_add(b)))
         .unwrap_or(1);
     let mut h = BaseHeart { hearts: HeartMap::new() };
-    h.hearts.insert(HeartColor::Heart00, need);
+    for color in [
+        HeartColor::Heart01,
+        HeartColor::Heart02,
+        HeartColor::Heart03,
+        HeartColor::Heart04,
+        HeartColor::Heart05,
+        HeartColor::Heart06,
+        HeartColor::Heart00,
+    ] {
+        h.hearts.insert(color, need);
+    }
     game.state.player1.stage_hearts = Some(h);
     game.state.player1.live_card_zone.cards.push(live);
     game.state.current_phase = Phase::LiveVictoryDetermination;
@@ -249,5 +259,35 @@ fn one_copy_in_each_live_zone_still_scores_only_one() {
         "one copy in ライブカード置き場 and one in 成功ライブカード置き場 — both satisfy the \
          zone disjunction, but この効果は重複しない, so the total must stay at +1. A value of \
          2 means non_stackable is de-duplicating per zone rather than per ability."
+    );
+}
+
+/// Regression for the success-zone constant re-application: the success-zone pass
+/// runs at victory determination and again inside each seat's ライブ成功時 scan,
+/// so the same +1 must not be added twice. The bonus is +1 from the recalculate
+/// and must still be +1 after re-evaluating the success-zone constants.
+#[test]
+fn repeated_success_zone_evaluation_keeps_the_bonus_at_one() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    game.state.player1.stage.stage[0] = game.id(MUS_A);
+    game.state.player1.stage.stage[1] = game.id(MUS_B);
+    let a = game.id(LOVE);
+    game.assert_card_identity(a, LOVE);
+    game.state.player1.success_live_card_zone.cards.push(a);
+    game.state.recalculate_constants();
+    assert_eq!(
+        game.state.mods.p1_constant_total_score_bonus,
+        1,
+        "precondition: one copy contributes +1 after the stage/constant scan"
+    );
+    for _ in 0..3 {
+        game.state.evaluate_success_zone_constant_abilities();
+    }
+    assert_eq!(
+        game.state.mods.p1_constant_total_score_bonus,
+        1,
+        "re-evaluating the success-zone constants (victory determination + each \
+         seat's ライブ成功時 scan) must not add another copy of the +1"
     );
 }

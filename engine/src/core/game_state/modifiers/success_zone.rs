@@ -170,6 +170,18 @@ impl GameState {
         self.mods.success_zone_blade_sources.clear();
         self.mods.success_zone_heart_sources.clear();
         self.mods.success_zone_score_sources.clear();
+        // The live-total channel ('ライブの合計スコアを＋１') is the fourth
+        // success-zone bonus: subtract exactly what the previous pass added so a
+        // repeated evaluation (victory determination, then each player's
+        // live-success scan) stays at +N instead of stacking a fresh copy.
+        let old_p1_total = self.mods.p1_success_zone_total_score_bonus;
+        let old_p2_total = self.mods.p2_success_zone_total_score_bonus;
+        if old_p1_total != 0 || old_p2_total != 0 {
+            self.mods.add_constant_total_score_bonus(true, -old_p1_total);
+            self.mods.add_constant_total_score_bonus(false, -old_p2_total);
+            self.mods.p1_success_zone_total_score_bonus = 0;
+            self.mods.p2_success_zone_total_score_bonus = 0;
+        }
 
         // Track non-stackable effects locally so they are reset each evaluation
         let mut local_non_stackable: HashSet<String> = HashSet::default();
@@ -542,6 +554,17 @@ impl GameState {
                 if effect.target.as_deref() == Some("live_total") {
                     let delta = if op == crate::card::Operation::Set { value } else { value };
                     self.mods.add_constant_total_score_bonus(player_idx == 0, delta);
+                    if player_idx == 0 {
+                        self.mods.p1_success_zone_total_score_bonus = self
+                            .mods
+                            .p1_success_zone_total_score_bonus
+                            .saturating_add(delta);
+                    } else {
+                        self.mods.p2_success_zone_total_score_bonus = self
+                            .mods
+                            .p2_success_zone_total_score_bonus
+                            .saturating_add(delta);
+                    }
                     self.mods.constant_score_sources.push((
                         cid,
                         ui_text(&effect.text),

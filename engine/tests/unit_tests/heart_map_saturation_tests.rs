@@ -42,3 +42,27 @@ fn an_over_cap_provided_total_still_satisfies_a_small_requirement() {
 
     assert!(check_heart_requirement(&need, &provided));
 }
+
+/// Rule 2.11.3 / 8.3.16.1.1: a colourless heart (Heart00) counts toward the
+/// total but can never cover a colour note — only icon_all (HeartColor::All)
+/// is a colour wildcard.
+#[test]
+fn a_colourless_heart_does_not_cover_a_colour_note() {
+    let mut need = HeartMap::new();
+    need.insert(HeartColor::Heart01, 1);
+    let need = BaseHeart { hearts: need };
+
+    let mut only_colourless = HeartMap::new();
+    only_colourless.insert(HeartColor::Heart00, 5);
+    assert!(
+        !check_heart_requirement(&need, &BaseHeart { hearts: only_colourless }),
+        "colourless hearts must not satisfy a heart01 requirement"
+    );
+
+    let mut with_all = HeartMap::new();
+    with_all.insert(HeartColor::All, 1);
+    assert!(
+        check_heart_requirement(&need, &BaseHeart { hearts: with_all }),
+        "an icon_all heart is the colour wildcard"
+    );
+}
