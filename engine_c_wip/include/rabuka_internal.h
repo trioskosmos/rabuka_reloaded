@@ -1077,6 +1077,9 @@ void rb_look_resume_move_answer(GameState *g, int owner, const int *indices, int
 void rb_look_resume_or_gate(GameState *g, int actor);
 int rb_look_take_answer_rejected(GameState *g);
 int rb_max_distinct_names(const int *cards, int n);
+/* util.rs:763-793 — maximum number of DISTINCT groups the given cards can
+   supply (each card contributes any group it can represent). */
+int rb_max_distinct_group_names(const int *cards, int n);
 void rb_move_execute_move_cards_ported(GameState *g, int actor, AbilityEffect *e);
 void rb_move_execute_selected_cards_from_zone(GameState *g, int actor, const char *zone, const int *indices, int n_indices, const char *card_type, int cost_limit, const char *cost_limit_op, int cost_total, const char *cost_total_op, const char *group, const char *const *characters, int n_characters, const char *target_player_id);
 void rb_move_fire_debut_side_effects(GameState *g, int actor, int card_id, const char *target, const char *source);

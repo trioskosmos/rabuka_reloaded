@@ -1608,7 +1608,13 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
             if (key == g->just_completed_ability_key &&
                 rb_just_completed_batch_matches(g, moved_cards, n_moved))
                 { continue; }
-            if (rb_use_limit_reached(&g->queue, cid, a, limit, g->turn)) { continue; }
+            if (rb_use_limit_reached(&g->queue, cid, a, limit, g->turn)) {
+                if (rb_debug_enabled("RB_MOVE_DEBUG"))
+                    fprintf(stderr, "[QZ_USELIMIT] cid=%d ab=%d limit=%d used=%d q_turn=%d n=%d\n",
+                            cid, a, limit, rb_use_count(&g->queue, cid, a, g->turn),
+                            g->queue.use_turn, g->queue.n_uses);
+                continue;
+            }
             int dup = rb_batch_key_seen(g, key);
             /* abilities.rs:594-598 + :676-678 -- §9.7.2.1: a `preceding_moved`
                card_count condition creates one standby entry PER matching moved

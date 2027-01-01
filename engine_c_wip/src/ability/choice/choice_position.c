@@ -1192,25 +1192,6 @@ int choice_area_index_from_answer(const char *sel)
     return rb_stage_position_index(sel);
 }
 
-/* The list `execute_area_select` offered (selection.rs:182-193): every area
-   except the activating member's own. RbChoice carries no option list, so the
-   answer index is resolved against this recomputation — the same loop, over the
-   same stage, so the resulting order is identical. */
-static int choice_offered_areas(const GameState *g, int pl, int activating_id,
-                                char valid[3][8])
-{
-    static const char *const names[3] = { "left", "center", "right" };
-    int nv = 0;
-    if (!g || pl < 0 || pl > 1) return 0;
-    for (int i = 0; i < 3; i++) {
-        if (activating_id >= 0 && g->p[pl].stage[i] == activating_id) continue;
-        strncpy(valid[nv], names[i], sizeof(valid[0]) - 1);
-        valid[nv][sizeof(valid[0]) - 1] = '\0';
-        nv++;
-    }
-    return nv;
-}
-
 /* position.rs:1046-1089 — the `this_member` arm of
    execute_position_change_with_destination: locate the moving member on the
    target player's stage, and swap only when it is not already in the chosen
@@ -1240,19 +1221,33 @@ void choice_store_area_select(RbAbilityResolver *self, GameState *g,
     if (!g) return;
     int pl = choice_pending_seat(g, 0);
     int activating = rb_resolver_resume_host(g);
-    char valid[3][8];
-    int nv = choice_offered_areas(g, pl, activating, valid);
+    /* The prompt's OWN option list is the authority (result_handlers.rs:104-109
+       handle_area_select resolves the answer against Choice::options). The
+       producer rb_effect_area_select publishes that list into
+       pending.filtered_indices as STAGE SLOTS in option order, and
+       rb_clear_pending_choice leaves those fields intact (it does not free the
+       struct), so the list is still readable here.
+       The old body recomputed "every area except the activating member's" with
+       choice_offered_areas() — a second authority that drifts from the prompt
+       the moment the producer excludes anything else (the same defect class as
+       the position|destination option list, fixed 2027-01-01). */
+    int nv = g->queue.pending.filtered_indices.n;
     int idx = -1;
     if (sel && *sel) {
-        if (sel[1] == '\0' && sel[0] >= '0' && sel[0] <= '9')
+        if (sel[1] == '\0' && sel[0] >= '0' && sel[0] <= '9') {
             idx = atoi(sel);
-        else
-            for (int i = 0; i < nv; i++) if (!strcmp(sel, valid[i])) { idx = i; break; }
+        } else {
+            int want = rb_stage_position_index(sel);
+            for (int i = 0; i < nv; i++)
+                if (g->queue.pending.filtered_indices.v[i] == want) { idx = i; break; }
+        }
     }
     /* result_handlers.rs:104-109 — an unparseable or out-of-range answer takes
        the first offered area, and an empty list falls back to "left". */
     if (nv > 0) idx = (idx >= 0 && idx < nv) ? idx : 0;
-    const char *area = (nv > 0) ? valid[idx] : "left";
+    int area_slot = (nv > 0) ? g->queue.pending.filtered_indices.v[idx] : 0;
+    const char *area = pos_area_name(area_slot);
+    if (!area) area = "left";
     choice_set_selection_area(g, area);
     /* result_handlers.rs:124-126 stores the area and resumes. Rust's
        consuming half is position.rs:446-452 INSIDE the next destination-less
@@ -1263,8 +1258,7 @@ void choice_store_area_select(RbAbilityResolver *self, GameState *g,
        really does own the area, re-arm it for THAT step alone
        (s_selection_area_step) so the move cannot run twice
        (measured B_real_swap: 2<->1 then 1<->2 undid the swap). */
-    choice_apply_position_destination(g, pl, activating,
-                                      choice_area_index_from_answer(area));
+    choice_apply_position_destination(g, pl, activating, area_slot);
     /* Find the next destination-less position_change in the parked owned tail
        (Rust position.rs:446-452 consumes selection.area in the next
        destination-less position_change). The tail lives in pending_actions as

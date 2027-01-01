@@ -639,6 +639,10 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
     int use_turn_save = sv->use_turn_save;
     int *use_rid = sv->use_rid, *use_abidx = sv->use_abidx, *use_cnt = sv->use_cnt;
     int n_wi = sv->n_wi;
+    /* Cards that left the stage in this block's ME movements: their spent
+       ターンN回 uses reset (Q59). Re-applied after the saved ledger restore. */
+    int cleared_use_ids[8];
+    int n_cleared_use = 0;
     int wi_ids[64], wi_owner[64];
     memcpy(wi_ids, sv->wi_ids, sizeof wi_ids);
     memcpy(wi_owner, sv->wi_owner, sizeof wi_owner);
@@ -1344,6 +1348,15 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                         ev.cause_card_id = ccid;
                         ev.effect_only = eff;
                         rb_bmv_push(&g->turn_movements, &ev);
+                        /* tracking.rs:352-362 — a card that leaves the stage
+                           (non-stage destination) resets its spent ターンN回
+                           uses this turn. The import writes the lists directly
+                           instead of going through rb_record_card_movement, so
+                           the ledger rule is applied here too. */
+                        if (fz == RB_CORE_ZONE_STAGE && tz != RB_CORE_ZONE_STAGE) {
+                            rb_use_ledger_forget_card(&g->queue, cid);
+                            if (n_cleared_use < 8) cleared_use_ids[n_cleared_use++] = cid;
+                        }
                         if (fz == RB_CORE_ZONE_STAGE && tz == RB_CORE_ZONE_STAGE) {
                             rb_bmv_push(&g->turn_area_movements, &ev);
                             g->position_change_occurred_this_turn = 1;
@@ -1437,6 +1450,12 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                               use_cnt[i]);
         }
     }
+    /* The saved ledger snapshot predates the imported ME movements, so a card
+       that LEFT the stage in this block still shows its spent uses. Rust's
+       push_movement_event resets them at the move (tracking.rs:352-362); apply
+       the same reset to the restored snapshot. */
+    for (int k = 0; k < n_cleared_use; k++)
+        rb_use_ledger_forget_card(&g->queue, cleared_use_ids[k]);
     /* Restore wait immunity AFTER the canonical block has been imported, so
      * the staged-member check sees the block's actual stage layout. A trace-v3
      * block carries the authoritative WI lines; the saved C copy is only the

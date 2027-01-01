@@ -1193,6 +1193,12 @@ int rb_batch_has_effect_energy_placement(const GameState *g) {
 void rb_record_card_movement(GameState *g, int card_id, int from_zone, int to_zone, int causer, int target) {
     if (!g || card_id < 0 || card_id >= RB_MAX_CARD_IDS) return;
     rb_moved_this_turn_set(g, card_id);
+    /* modifiers/tracking.rs:352-362 — a card that LEFT the stage (any
+       non-stage destination) is a NEW card for ターンN回 purposes: its spent
+       uses this turn reset (Q59). Stage->stage moves keep the count, which is
+       why the test is `to_zone != STAGE` and not an unconditional clear. */
+    if (from_zone == RB_CORE_ZONE_STAGE && to_zone != RB_CORE_ZONE_STAGE)
+        rb_use_ledger_forget_card(&g->queue, card_id);
     /* Rust builds ONE `MovementEvent` and clones it into batch_movements,
        turn_movements and (for an area move) turn_area_movements
        (modifiers.rs:1918-1956). One local, three readers — so the area-move

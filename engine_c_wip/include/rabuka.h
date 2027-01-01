@@ -2137,6 +2137,9 @@ int rb_use_limit_reached(RbAbilityQueue *q, int card_id, int ability_idx, int li
 int rb_queue_use_push(RbAbilityQueue *q, int key, int count);
 void rb_record_use(RbAbilityQueue *q, int card_id, int ability_idx, int cur_turn);
 int rb_use_count(RbAbilityQueue *q, int card_id, int ability_idx, int cur_turn);
+/* Drop every spent use of `card_id` from this turn's ledger (Q59: a card that
+   left the stage is a new card for ターンN回 purposes). */
+void rb_use_ledger_forget_card(RbAbilityQueue *q, int card_id);
 void rb_choice_set_description(RbChoice *ch, const char *desc);
 
 /* One flattened (card_id, colour, entry) triple of Rust's

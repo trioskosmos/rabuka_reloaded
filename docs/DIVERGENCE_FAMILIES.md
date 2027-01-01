@@ -1,6 +1,6 @@
 # Divergence family board
 
-Generated from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_dp7` (5745 traces, **30 DIVERGED**).
+Generated from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_dp10` (5745 traces, **28 DIVERGED**).
 
 Work queue: families ranked by shared mechanism, not by card. Only buckets/families touching >= 3 traces are eligible work items (master plan §1). Replay one family fast with:
 
@@ -12,10 +12,10 @@ py -3 engine_c_wip/tools/run_rust_trace_parity.py --skip-cargo --trace-dir <trac
 
 | Family | Traces | Share | Top classes | C handler hints |
 |---|---:|---:|---|---|
-| `prompt_resume_boundary` | 11 | 37% | prompt_mismatch (9), prompt_options_mismatch (2) | src/ability/choice.c, src/ability/ability_queue.c |
-| `modifier_windows` | 7 | 23% | mod_heart_mismatch (3), mod_blade_mismatch (2), mod_score_mismatch (2) | src/core/modifiers.c, src/ability/choice.c, src/ability/ability_queue.c |
-| `zone_transfer_ledger` | 9 | 30% | stage_mismatch (2), under_cards_mismatch (2), zone_transfer:missing_live_discard (2), zone_transfer:missing_deck_return (1) | src/ability/choice.c, src/ability/ability_queue.c, src/ability/effects/move.c, src/ability/effects/draw.c |
-| `energy_ledger` | 1 | 3% | energy_mismatch (1) | src/ability/cost.c, src/ability/effects/ability_effects.c |
+| `prompt_resume_boundary` | 11 | 39% | prompt_mismatch (9), prompt_options_mismatch (2) | src/ability/choice.c, src/ability/ability_queue.c |
+| `modifier_windows` | 5 | 18% | mod_blade_mismatch (2), mod_score_mismatch (2), mod_heart_mismatch (1) | src/core/modifiers.c, src/ability/choice.c, src/ability/ability_queue.c |
+| `zone_transfer_ledger` | 9 | 32% | stage_mismatch (2), under_cards_mismatch (2), zone_transfer:missing_live_discard (2), zone_transfer:missing_deck_return (1) | src/ability/choice.c, src/ability/ability_queue.c, src/ability/effects/move.c, src/ability/effects/draw.c |
+| `energy_ledger` | 1 | 4% | energy_mismatch (1) | src/ability/cost.c, src/ability/effects/ability_effects.c |
 | `other` | 2 | 7% | other_delta (2) | src/ability/choice.c, src/ability/ability_queue.c |
 
 ## `prompt_resume_boundary` — 11 traces
@@ -37,21 +37,20 @@ PD/PF prompt choice, options or resume route differs (Rust choice/ + resolver)
 | 8 | 1 | `prompt_options_mismatch` | `PF N,N -> N,N` | A select (1) | src/ability/choice.c, src/ability/ability_queue.c | deploy_stage_full_graceful |
 | 9 | 1 | `prompt_options_mismatch` | `PF N,N,N -> N,N,N,N` | A resume (1) | src/ability/choice.c, src/ability/ability_queue.c | mari_pb2_026_pay_bottoms_three_distinct_and_waits_boundary |
 
-## `modifier_windows` — 7 traces
+## `modifier_windows` — 5 traces
 
 M heart/blade/need/score/cost modifier window lifecycle (Rust modifiers)
 
-- Ops: A resume (3), A process_pending (3), R recalc (1)
+- Ops: A resume (2), A process_pending (2), R recalc (1)
 - Trace list: `trace_lists/modifier_windows.txt`
 
 | # | Count | Class | Symptom | Ops | Handler hints | Tests |
 |---:|---:|---|---|---|---|---|
-| 1 | 2 | `mod_heart_mismatch` | `M heart N N N -> (absent)` | A resume (2) | src/ability/choice.c, src/ability/ability_queue.c, src/core/modifiers.c | q225_joint_cards_can_supply_distinct_groups<br>karaka_bp8_004_live_start_bottomdecks_the_revealed_card_and_gains_a_heart |
-| 2 | 1 | `mod_blade_mismatch` | `(absent) -> M blade N N` | R recalc (1) | src/core/modifiers.c | revoking_the_gained_constant_withdraws_every_blade |
-| 3 | 1 | `mod_blade_mismatch` | `M blade N N -> (absent)` | A resume (1) | src/ability/choice.c, src/ability/ability_queue.c, src/core/modifiers.c | both_players_get_own_live_start_effects |
-| 4 | 1 | `mod_heart_mismatch` | `(absent) -> M heart N N N` | A process_pending (1) | src/core/modifiers.c | q59_zone_return_resets_turn_limit |
-| 5 | 1 | `mod_score_mismatch` | `(absent) -> M score N N` | A process_pending (1) | src/core/modifiers.c | love_u_q192_recolored_all_blade_does_not_score |
-| 6 | 1 | `mod_score_mismatch` | `M score N N -> (absent)` | A process_pending (1) | src/core/modifiers.c | q291_moving_the_first_players_revealed_live_does_not_erase_the_reveal_pool |
+| 1 | 1 | `mod_blade_mismatch` | `(absent) -> M blade N N` | R recalc (1) | src/core/modifiers.c | revoking_the_gained_constant_withdraws_every_blade |
+| 2 | 1 | `mod_blade_mismatch` | `M blade N N -> (absent)` | A resume (1) | src/ability/choice.c, src/ability/ability_queue.c, src/core/modifiers.c | both_players_get_own_live_start_effects |
+| 3 | 1 | `mod_heart_mismatch` | `M heart N N N -> (absent)` | A resume (1) | src/ability/choice.c, src/ability/ability_queue.c, src/core/modifiers.c | karaka_bp8_004_live_start_bottomdecks_the_revealed_card_and_gains_a_heart |
+| 4 | 1 | `mod_score_mismatch` | `(absent) -> M score N N` | A process_pending (1) | src/core/modifiers.c | love_u_q192_recolored_all_blade_does_not_score |
+| 5 | 1 | `mod_score_mismatch` | `M score N N -> (absent)` | A process_pending (1) | src/core/modifiers.c | q291_moving_the_first_players_revealed_live_does_not_erase_the_reveal_pool |
 
 ## `zone_transfer_ledger` — 9 traces
 

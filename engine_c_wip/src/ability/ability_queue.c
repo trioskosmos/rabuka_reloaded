@@ -1821,6 +1821,32 @@ int rb_use_count(RbAbilityQueue *q, int card_id, int ability_idx, int cur_turn) 
     return 0;
 }
 
+/* Drop every spent use of `card_id` from this turn's ledger.
+   Rule 4.1.4 / Q59: a card that LEAVES the stage (to any non-stage zone) is a
+   NEW card when it returns, so its ターン1回 budget is fresh again. Rust does
+   this inside record_card_movement's left_stage block
+   (core/game_state/modifiers/tracking.rs:352-362):
+       self.turn_limited_abilities_used
+           .retain(|&(cid, _, t), _| !(cid == moved_card_id && t == turn));
+   Stage->stage moves keep the count. The C ledger keys every use by
+   (card_id << 16) | ability_idx with no per-card erase, so a member that left
+   the stage and came back stayed spent for the rest of the turn
+   (measured: q59_zone_return_resets_turn_limit — second firing never happened,
+   heart02 stayed 1 where Rust reached 2). */
+void rb_use_ledger_forget_card(RbAbilityQueue *q, int card_id) {
+    if (!q || card_id < 0) return;
+    int w = 0;
+    for (int i = 0; i < q->n_uses; i++) {
+        if ((q->use_keys[i] >> 16) == card_id) continue;
+        if (w != i) {
+            q->use_keys[w] = q->use_keys[i];
+            q->use_counts[w] = q->use_counts[i];
+        }
+        w++;
+    }
+    q->n_uses = w;
+}
+
 /* ==========================================================================
    Owner lookup
    ========================================================================== */

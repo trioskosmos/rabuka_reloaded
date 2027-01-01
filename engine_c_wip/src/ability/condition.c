@@ -1851,6 +1851,30 @@ int check_distinct_names(const RbCondCtx *ctx, const Condition *c, const char *l
            right source; cards whose derived group is empty are skipped, not
            counted (card.rs:634). With a `count`, the gate is seen.len() >= n;
            without one, seen.len() == cards.len() (a collision-free pool). */
+        /* ROUTE SPLIT. Rust routes a `condition_route: card_count` condition
+           (card_count.rs:696-699 -> count_distinct_in_cards) to
+           `max_distinct_group_names`: each card contributes EVERY group it can
+           represent (a multi-series 「ジョイント」 card several), and the count
+           is the maximum number of DISTINCT groups an assignment can yield.
+           The plain LOCATION route (location_predicates.rs:641-651) counts the
+           single stored `card.group`. The C used the single derived group for
+           both, so PL!LL-bp5-002-L ab#0 (3+ members of pairwise different
+           groups; stage = 2 joint cards + 1 μ's) counted 1 and the ability
+           never fired (q225_joint_cards_can_supply_distinct_groups). */
+        if (c->typed.f_cond_route == RB_COND_ROUTE_LOCATION_CARD_COUNT) {
+            RB_AUTO_HEAP_ARRAY(int, gids, n);
+            if (n > 0 && !gids) return 1;
+            int ng = 0;
+            for (int i = 0; i < n; i++) {
+                if (ids[i] < 0) continue;
+                if (group && !rb_card_matches_group_str(ids[i], group)) continue;
+                gids[ng++] = ids[i];
+            }
+            int nd = rb_max_distinct_group_names(gids, ng);
+            if (has_thr)
+                return eval_operator(nd, rb_cond_str(c, RB_CF_OPERATOR), thr);
+            return nd == ng;
+        }
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_ARRAY(const char *, seen, 64);
         if (!seen) return 1;
@@ -1868,7 +1892,13 @@ int check_distinct_names(const RbCondCtx *ctx, const Condition *c, const char *l
             for (int k = 0; k < nseen; k++) if (!strcmp(seen[k], gn)) { dup = 1; break; }
             if (!dup && nseen < 64) seen[nseen++] = gn;
         }
-        if (has_thr) return eval_operator(nseen, rb_cond_str(c, RB_CF_OPERATOR), thr);
+        if (has_thr) {
+            int verdict = eval_operator(nseen, rb_cond_str(c, RB_CF_OPERATOR), thr);
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
+                fprintf(stderr, "[DISTINCT_GRP] n=%d nseen=%d thr=%d -> %d\n",
+                        n, nseen, thr, verdict);
+            return verdict;
+        }
         return nseen == nf;
     }
     /* card_name distinct: DISTINCT card names. Rust card.rs:600-603 first

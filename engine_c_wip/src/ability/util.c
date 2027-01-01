@@ -2439,6 +2439,129 @@ int rb_calculate_play_cost_reduction(const GameState *g, int pl, int hand_count,
 
 /* ── Distinct name search (ported) ─────────────────────────────────────── */
 
+/* util.rs:619 KNOWN_GROUPS — the five franchise groups a card may stand for. */
+static const char *const rb_known_groups[5] = {
+    "μ's", "Aqours", "虹ヶ咲", "Liella!", "蓮ノ空"
+};
+
+/* util.rs:728-761 `card_group_options`: every group one card can represent:
+   each KNOWN_GROUP it matches (a multi-series card matches several), its
+   derived group, and its set_card_identity identities. Writes the option
+   strings into the caller's rows (each at most 63 bytes). */
+static int rb_card_group_options(int card_id, char out[][64], int max) {
+    int n = 0;
+    for (int i = 0; i < 5 && n < max; i++) {
+        if (!rb_card_matches_group_str(card_id, rb_known_groups[i])) continue;
+        int dup = 0;
+        for (int k = 0; k < n; k++) if (!strcmp(out[k], rb_known_groups[i])) { dup = 1; break; }
+        if (!dup) { snprintf(out[n], 64, "%s", rb_known_groups[i]); n++; }
+    }
+    const char *g = rb_card_group_name(card_id);
+    if (g && *g && n < max) {
+        int dup = 0;
+        for (int k = 0; k < n; k++) if (!strcmp(out[k], g)) { dup = 1; break; }
+        if (!dup) { snprintf(out[n], 64, "%s", g); n++; }
+    }
+    /* The constant set_card_identity list (util.rs:741-758): each identity is
+       an extra group membership. Stored as one CSV extra. */
+    int nab = rb_card_num_abilities((uint32_t)card_id);
+    for (int i = 0; i < nab && n < max; i++) {
+        const Ability *ab = rb_card_ability_get((uint32_t)card_id, i);
+        if (!ab || !ab->effect) continue;
+        const AbilityEffect *eff = ab->effect;
+        if (rb_effect_action_type(eff) != RB_ACTION_SET_CARD_IDENTITY) continue;
+        if (!rbe_identities_has(eff)) continue;
+        const char *ids = rbe_identities_str(eff);
+        for (const char *cur = ids; cur && *cur; ) {
+            const char *comma = strchr(cur, ',');
+            size_t len = comma ? (size_t)(comma - cur) : strlen(cur);
+            char tok[64];
+            if (len >= sizeof tok) len = sizeof tok - 1;
+            memcpy(tok, cur, len);
+            tok[len] = '\0';
+            size_t tl = strlen(tok);
+            if (tl >= 2 && tok[0] == '"' && tok[tl - 1] == '"') {
+                memmove(tok, tok + 1, tl - 2);
+                tok[tl - 2] = '\0';
+            }
+            if (tok[0] && n < max) {
+                int dup = 0;
+                for (int k = 0; k < n; k++) if (!strcmp(out[k], tok)) { dup = 1; break; }
+                if (!dup) { snprintf(out[n], 64, "%s", tok); n++; }
+            }
+            if (!comma) break;
+            cur = comma + 1;
+        }
+    }
+    return n;
+}
+
+/* util.rs:763-793 `max_distinct_group_names`: the maximum number of DISTINCT
+   groups a coherent assignment can give (one option per card). Brute-force
+   frontier with dominance pruning, exactly like max_distinct_names but over
+   the group-option sets. Multi-name ("joint") cards carry several groups, so
+   two of them plus one single-group card can supply 3 distinct groups — the
+   per-card single derived group answered 1 (q225_joint_cards_can_supply_
+   distinct_groups). */
+int rb_max_distinct_group_names(const int *cards, int n) {
+    if (n <= 0) return 0;
+    enum { RB_GD_MAX_NAMES = 64, RB_GD_MAX_FRONTIER = 1024 };
+    char names[RB_GD_MAX_NAMES][64];
+    int n_names = 0;
+    unsigned long long frontier[RB_GD_MAX_FRONTIER];
+    int n_frontier = 1;
+    frontier[0] = 0;
+    for (int i = 0; i < n && i < RB_MAX_ZONE; i++) {
+        char opts[16][64];
+        int n_opts = rb_card_group_options(cards[i], opts, 16);
+        unsigned long long mask = 0;
+        for (int k = 0; k < n_opts; k++) {
+            int idx = -1;
+            for (int j = 0; j < n_names; j++)
+                if (!strcmp(names[j], opts[k])) { idx = j; break; }
+            if (idx < 0) {
+                if (n_names >= RB_GD_MAX_NAMES) continue;
+                snprintf(names[n_names], 64, "%s", opts[k]);
+                idx = n_names++;
+            }
+            mask |= 1ULL << idx;
+        }
+        if (!mask) continue;      /* Rust: (!options.is_empty()).then_some(options) */
+        unsigned long long next[RB_GD_MAX_FRONTIER];
+        int n_next = 0;
+        for (int f = 0; f < n_frontier; f++) {
+            for (int b = 0; b < n_names; b++) {
+                if (!(mask & (1ULL << b))) continue;
+                unsigned long long m = frontier[f] | (1ULL << b);
+                int dup = 0;
+                for (int k = 0; k < n_next; k++) if (next[k] == m) { dup = 1; break; }
+                if (!dup && n_next < RB_GD_MAX_FRONTIER) next[n_next++] = m;
+            }
+        }
+        /* prune dominated (a strict subset can never beat its superset) */
+        for (int a = 0; a < n_next; a++) {
+            for (int b = 0; b < n_next; b++) {
+                if (a == b) continue;
+                if ((next[a] & next[b]) == next[a]) { /* a ⊆ b → drop a */
+                    next[a] = next[n_next - 1];
+                    n_next--;
+                    a--;
+                    break;
+                }
+            }
+        }
+        n_frontier = n_next;
+        for (int k = 0; k < n_frontier; k++) frontier[k] = next[k];
+    }
+    int best = 0;
+    for (int f = 0; f < n_frontier; f++) {
+        int bits = 0;
+        for (unsigned long long m = frontier[f]; m; m &= m - 1) bits++;
+        if (bits > best) best = bits;
+    }
+    return best;
+}
+
 /* Mirror util.rs::max_distinct_names — simplified greedy in C. */
 int rb_max_distinct_names(const int *cards, int n) {
     if (n <= 0) return 0;
