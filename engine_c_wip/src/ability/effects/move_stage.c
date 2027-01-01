@@ -30,8 +30,8 @@ int rb_move_place_card_with_stage_choice(
        success-zone destination routed through the stage placement path. */
     /* Rule 9.6.2.1.2: playing a member designates one of your member areas;
        9.6.2.4.2.1 applies the same choice when an ability's resolution places
-       a member, and 9.6.2.1.2.1 forbids an area holding a member that arrived
-       from a non-stage zone this turn (stage_arrived). */
+       a member, and 9.6.2.1.2.1 forbids a member that arrived from a non-stage
+       zone this turn (deployed_this_turn). */
     if (rb_core_zone_is(destination, RB_CORE_ZONE_EMPTY_AREA) || rb_core_zone_is(destination, RB_CORE_ZONE_STAGE)) {
         int empty_slots[RB_STAGE_SIZE], n_empty = 0;
         for (int i = 0; i < RB_STAGE_SIZE; i++)
@@ -42,7 +42,7 @@ int rb_move_place_card_with_stage_choice(
            replaced); only an area whose member arrived this turn is excluded. */
         if (allow_occupied_stage) {
             for (int i = 0; i < RB_STAGE_SIZE; i++)
-                if (P->stage[i] == RB_EMPTY_SLOT || !g->stage_arrived[pl][i])
+                if (P->stage[i] == RB_EMPTY_SLOT || !rb_deployed_has(g, pl, P->stage[i]))
                     avail[n_avail++] = i;
         } else {
             for (int i = 0; i < n_empty; i++) avail[i] = empty_slots[i];
@@ -58,7 +58,7 @@ int rb_move_place_card_with_stage_choice(
             if (vacated_area >= 0 && vacated_area < RB_STAGE_SIZE && P->stage[vacated_area] == RB_EMPTY_SLOT) {
                 P->stage[vacated_area] = card_id;
                 P->stage_wait[vacated_area] = 0;
-                if (!source_zone || !rb_core_zone_is(source_zone, RB_CORE_ZONE_STAGE)) g->stage_arrived[pl][vacated_area] = 1;
+                if (!source_zone || !rb_core_zone_is(source_zone, RB_CORE_ZONE_STAGE)) rb_deployed_mark(g, pl, card_id);
                 return 0;
             }
             char pos_str[128]; pos_str[0] = '\0';
@@ -121,7 +121,7 @@ int rb_move_place_card_with_stage_choice(
             if (P->stage[slot] != RB_EMPTY_SLOT) rb_waitroom_add(P, P->stage[slot]);
             P->stage[slot] = card_id;
             P->stage_wait[slot] = 0;
-            if (!source_zone || !rb_core_zone_is(source_zone, RB_CORE_ZONE_STAGE)) g->stage_arrived[pl][slot] = 1;
+            if (!source_zone || !rb_core_zone_is(source_zone, RB_CORE_ZONE_STAGE)) rb_deployed_mark(g, pl, card_id);
             return 0;
         }
     }

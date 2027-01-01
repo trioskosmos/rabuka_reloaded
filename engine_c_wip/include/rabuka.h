@@ -453,12 +453,10 @@ static inline RbModifierEntry rb_modmap_val(const RbModMap *m, int key) {
 #ifndef RB_MODS_TRACE_CAP
 #define RB_MODS_TRACE_CAP 32
 #endif
-/* 128 on the host: parity_fw_effects FW-F3 asserts the trace label is
-   effect.text EXACTLY, so a shorter cap truncates a real label and fails by
-   design (96 was tried and rejected). A console profile may override it if it
-   accepts truncated diagnostic labels. */
+/* Feature switch: 1 on the host (owned heap strings preserve the full
+   effect.text label), 0 on low-RAM console profiles (-DRB_MODS_TRACE_TEXT=0). */
 #ifndef RB_MODS_TRACE_TEXT
-#define RB_MODS_TRACE_TEXT 128
+#define RB_MODS_TRACE_TEXT 1
 #endif
 typedef enum {
     RB_EFFECT_BLADE_BONUS = 0,
@@ -481,12 +479,11 @@ typedef struct {
     int8_t  heart_color;   /* -1 = none */
     /* Diagnostic attribution only: no engine logic reads this text (the
        live-scoring tally reads target_card_id / effect_type / amount).
-       -DRB_MODS_TRACE_TEXT=0 compiles it out for a low-RAM profile: the
-       entry drops from 136 B to 8 B and the whole ring from 4 352 B to
-       256 B. The host keeps 128 because two parity tests pin the exact
-       label and its UTF-8 truncation. */
+       Heap-owned full-length copy (Rust String), freed by
+       rb_mods_trace_clear / rb_mods_free and deep-copied by rb_mods_copy.
+       -DRB_MODS_TRACE_TEXT=0 compiles the field out for a low-RAM profile. */
 #if RB_MODS_TRACE_TEXT > 0
-    char    ability_text[RB_MODS_TRACE_TEXT];
+    char   *ability_text;
 #endif
 } RbAbilityTraceEntry;
 
@@ -2426,6 +2423,12 @@ typedef struct {
    RB_MAX_RECENTLY_MOVED / RB_MAX_TURN_MOVEMENTS arrays: geometric growth,
    loud OOM, zeroed vector is valid. */
 typedef struct { RbBatchMovement *v; int n; int cap; } RbBatchMovementVec;
+/* Rust GameState.live_start_fired: Vec<(i16, usize, u8)> (core/game_state/mod.rs:248,
+   turn/trigger_scan.rs:397-404). Turn-keyed cross-scan dedupe ledger for
+   ライブ開始時 abilities: a phase-arm re-entry after a pending choice must not
+   enqueue a second copy of the same ability. Owned growable vector (R10). */
+typedef struct { int card_id; int ability_idx; uint8_t turn; } RbLiveStartFired;
+typedef struct { RbLiveStartFired *v; int n; int cap; } RbLiveStartFiredVec;
 typedef struct {
     int card_id;
     int position;
@@ -2851,7 +2854,13 @@ typedef struct GameState {
      int      n_delayed_gained_effects;
      int      cap_delayed_gained_effects;
 
-    int      stage_arrived[2][RB_STAGE_SIZE]; /* set when a member was deployed this turn (baton arrival-ban, Rule 9.6.2.1.2.1) */
+    /* Rust core/player.rs:200 `deployed_this_turn: SmallVec<[i16;4]>` — the
+       Rule 9.6.2.1.2.1 baton arrival-ban tracked PER CARD, not per area. The
+       lock follows the member across position changes / swaps / formation
+       rotations, so no flag permutation is needed anywhere (the old
+       stage_arrived[2][3] area array and its ~100 lines of swap/rotation
+       workarounds are deleted). 4096 bits per seat. */
+    uint64_t deployed_this_turn[2][(RB_MAX_CARD_IDS + 63) / 64];
     int      baton_touch_used[2];             /* baton used this play-action (once-per-action limit) */
     int      baton_last_vacated_area[2];      /* stage area vacated by the most recent baton (mirrors Rust last_vacated_stage_area) */
     int      current_is_baton;                /* context flag threaded to effect/trigger evaluation */
@@ -3183,6 +3192,9 @@ typedef struct GameState {
     /* Owned rules continuation state and paused explicit-play request; APPENDED. */
     RbRulesState rules;
     RbExplicitPlay explicit_play;
+    /* Rust GameState.live_start_fired (core/game_state/mod.rs:248): turn-keyed
+       cross-scan dedupe for the ライブ開始時 scan. APPENDED, never inserted. */
+    RbLiveStartFiredVec live_start_fired;
 } GameState;
 
 /* Packed access to GameState.state_change_from/to (1 bit per card). The

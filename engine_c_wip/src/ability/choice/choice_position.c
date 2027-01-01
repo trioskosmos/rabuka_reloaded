@@ -643,7 +643,7 @@ void rb_resolver_handle_double_baton_touch(GameState *g, const char *selected) {
                 RbPlayer *P = &g->p[seat];
                 int eligible[RB_STAGE_SIZE], n = 0;
                 for (int q = 0; q < RB_STAGE_SIZE; q++)
-                    if (P->stage[q] != RB_EMPTY_SLOT && !g->stage_arrived[seat][q])
+                    if (P->stage[q] != RB_EMPTY_SLOT && !rb_deployed_has(g, seat, P->stage[q]))
                         eligible[n++] = q;
                 int k = 0, found = 0;
                 for (int a = 0; a < n && !found; a++)
@@ -678,7 +678,7 @@ void rb_resolver_handle_double_baton_touch(GameState *g, const char *selected) {
                 replaced[n_replaced++] = old;
                 P->stage[idx] = RB_EMPTY_SLOT;
                 P->stage_wait[idx] = 0;
-                g->stage_arrived[seat][idx] = 0;
+                rb_deployed_clear(g, seat, old);
             }
             rb_record_baton_touch(g, seat, arriving);
             rb_record_baton_touch(g, seat, arriving);

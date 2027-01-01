@@ -912,14 +912,25 @@ pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
         // BT — fixture-pushed baton_touch facts + recently_moved_from_zone.
         // Without these on SYNC C's baton_touch conditions see count=0 and no
         // partner id (PL!N-bp5-005-R+ cost/heart gate, 3 traces).
+        // 6th field: the FULL baton_touch_arriving_card_ids list — the
+        // card_count baton filter (card_count/zone.rs:392-417) counts stage
+        // members against this LIST, not the singular last-arrival id, and a
+        // two-baton fixture leaves the singular Option cleared while the list
+        // persists (leaf_prices/two_hasunosora: M need never applied).
         if state.baton_touch_count_p1 != 0
             || state.baton_touch_count_p2 != 0
             || state.baton_touch_replaced_member_id.is_some()
             || state.baton_touch_arriving_card_id.is_some()
+            || !state.baton_touch_arriving_card_ids.is_empty()
             || state.recently_moved_from_zone.is_some()
         {
+            let bt_ids: Vec<String> = state
+                .baton_touch_arriving_card_ids
+                .iter()
+                .map(|cid| cid.to_string())
+                .collect();
             out.push(format!(
-                "BT {} {} {} {} {}",
+                "BT {} {} {} {} {} {}",
                 state.baton_touch_count_p1,
                 state.baton_touch_count_p2,
                 state.baton_touch_replaced_member_id.unwrap_or(-1),
@@ -928,7 +939,12 @@ pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
                     .recently_moved_from_zone
                     .as_deref()
                     .filter(|s| !s.is_empty())
-                    .unwrap_or("-")
+                    .unwrap_or("-"),
+                if bt_ids.is_empty() {
+                    "-".to_string()
+                } else {
+                    bt_ids.join(",")
+                }
             ));
         }
     }

@@ -396,6 +396,7 @@ void rb_mods_clear_recolour(RbMods *m) {
 
 void rb_mods_free(RbMods *m) {
     if (!m) return;
+    rb_mods_trace_clear(m);
     rb_mods_clear_recolour(m);
     rb_modmap_free(&m->blade);
     rb_modmap_free(&m->heart);
@@ -445,6 +446,10 @@ void rb_mods_copy(RbMods *dst, const RbMods *src) {
     rb_si16_copy(&dst->heart_override_count, &src->heart_override_count);
     /* Recolour conversions own per-entry source arrays: replace the shallow
        alias from `*dst = *src` with independent deep copies. */
+#if RB_MODS_TRACE_TEXT > 0
+    for (int i = 0; i < src->n_trace; i++)
+        dst->trace[i].ability_text = rb_strdup2(src->trace[i].ability_text);
+#endif
     dst->recolour = NULL;
     dst->n_recolour = 0;
     dst->cap_recolour = 0;
@@ -866,17 +871,33 @@ int rb_mods_get_heart_color_multiplier(RbMods *m, int cid) {
    The ring is the C fold of Rust's `GameState::ability_applications`
    (game_state/mod.rs:227, `SmallVec<[AbilityApplication; 4]>`), which every
    `*_with_trace` modifier helper is handed as `&mut` and every
-   `record_ability_application` (mod.rs:1621) pushes into. See the note on
-   rb_mods_add_blade_with_trace below for the two writers this file still does
-   not have. */
+   `record_ability_application` (mod.rs:1621) pushes into. */
 int rb_mods_trace_len(const RbMods *m) { return m->n_trace; }
+
+void rb_mods_trace_clear(RbMods *m) {
+    if (!m) return;
+#if RB_MODS_TRACE_TEXT > 0
+    for (int i = 0; i < m->n_trace; i++) {
+        rb_free(m->trace[i].ability_text);
+        m->trace[i].ability_text = NULL;
+    }
+#endif
+    m->n_trace = 0;
+}
 
 void rb_mods_trace_push(RbMods *m, int source_card_id, const char *ability_text,
                         int effect_type, int target_card_id, int heart_color, int amount) {
+    if (!m) return;
     if (m->n_trace >= RB_MODS_TRACE_CAP) {
         /* compact_state behaviour: drop the oldest entry when full. */
+#if RB_MODS_TRACE_TEXT > 0
+        rb_free(m->trace[0].ability_text);
+#endif
         memmove(&m->trace[0], &m->trace[1], (size_t)(RB_MODS_TRACE_CAP - 1) * sizeof(RbAbilityTraceEntry));
         m->n_trace = RB_MODS_TRACE_CAP - 1;
+#if RB_MODS_TRACE_TEXT > 0
+        m->trace[m->n_trace].ability_text = NULL;
+#endif
     }
     RbAbilityTraceEntry *e = &m->trace[m->n_trace++];
     e->source_card_id = (int16_t)source_card_id;
@@ -885,126 +906,15 @@ void rb_mods_trace_push(RbMods *m, int source_card_id, const char *ability_text,
     e->effect_type = (int8_t)effect_type;
     e->heart_color = (int8_t)(heart_color < 0 ? -1 : heart_color);
 #if RB_MODS_TRACE_TEXT > 0
-    memset(e->ability_text, 0, RB_MODS_TRACE_TEXT);
-    if (ability_text) {
-        int n = 0;
-        while (ability_text[n] && n < RB_MODS_TRACE_TEXT - 1) { e->ability_text[n] = ability_text[n]; n++; }
-        /* Torn-UTF-8 fix. Rust stores this text in a `String`
-         * (engine/src/core/game_modifiers.rs:155, `BonusSource.ability_text`),
-         * and a Rust `String` is whole AND always well-formed: it can be
-         * neither shortened nor cut mid-character. The byte loop above could do
-         * both, and the mid-character half is a real defect rather than a
-         * length shortfall, because it leaves the buffer holding bytes that are
-         * not a character at all.
-         *
-         * Measured over the whole corpus with the engine's own decoder
-         * (2103 abilities that carry effect text, max 555 bytes at cardid
-         * 1182): 1180 of those texts are longer than the 127 usable bytes, and
-         * 618 of the cuts landed INSIDE a UTF-8 sequence. So this was live, not
-         * latent.
-         *
-         * If the first byte we did NOT copy is a continuation byte (10xxxxxx),
-         * the character straddling the cut is incomplete, so walk back to its
-         * lead byte and drop the whole character. The stored text is then a
-         * prefix of the original made of complete characters.
-         *
-         * The test reads the SOURCE at index n, NOT e->ability_text[n]: the
-         * copy loop above wrote indices 0..n-1 only, so the destination slot at
-         * n is still the memset zero, and testing it would never observe a
-         * continuation byte and would never back up.
-         *
-         * MEASURED EFFECT: parity_sequential ^FAIL: lines 141 -> 127 under the
-         * concurrent choice state, counterfactual-verified by deleting only
-         * the two lines below and rebuilding. The per-case count is unchanged,
-         * so this removes assertion noise inside already-failing cases rather
-         * than turning a red case green.
-         *
-         * RESIDUAL LENGTH DIVERGENCE, NOT FIXED HERE -- BLOCKED-ON:
-         * include/rabuka.h. Rust keeps all 555 bytes; the C can keep only 127.
-         * Closing that needs the field widened, which is a rabuka.h edit and
-         * rabuka.h is not this file's. The exact declaration is in the report.
-         * Until then the C trace ring holds a LOSSY PREFIX of Rust's text,
-         * which is the pre-existing behaviour; this change only removes the
-         * invalid UTF-8 the truncation used to produce.
-         * Regression test: tests/test_parity_trace_text_utf8.c. */
-        while (n > 0 && ((unsigned char)ability_text[n] & 0xC0) == 0x80) n--;
-        e->ability_text[n] = '\0';
-    }
+    /* Rust stores the full String (BonusSource.ability_text): own a whole
+       heap copy with no byte cap and no torn UTF-8. */
+    rb_free(e->ability_text);
+    e->ability_text = rb_strdup2(ability_text ? ability_text : "");
 #endif
 }
 
-/* ⛔ WIRE REQUIRED IN src/ability/effects/misc.c — NOT THIS FILE.
-   E13. These two ARE faithful ports and they are the ring's only missing writers.
-
-   ⚠ CORRECTION TO A MEASUREMENT THAT WAS WRONG. The reconciliation recorded
-   "blade half wired: rb_mods_add_blade_with_trace def modifiers.c:395, called
-   :371". Line 371 is INSIDE THIS COMMENT BLOCK — it is the illustrative
-   `grant_blade` body the comment shows the reader how to write, not a call.
-   Measured 2026-10-03 over the whole tree:
-     rb_mods_add_blade_with_trace — 0 production callers (the only other hits are
-       this file's comment at :318 and the definition at :395)
-     rb_mods_add_heart_with_trace — 0 production callers; reachable only from
-       tests/test_parity_per_card2.c:1631 / :1633, which use it to hand a
-       fixture a labelled heart bonus
-   So BOTH halves of E13 are unwired, not one.
-
-   Rust call sites (all in ability/effects/resource.rs, all passing
-   `&mut gs.ability_applications` as the trace and `gs.activating_card
-   .unwrap_or(-1)` — NOT the target — as the source):
-
-     :205  grant_heart_distribution  (resource.rs:192-214)
-             gs.mods.add_heart_modifier_with_trace(
-                 card_id, color, dist_amount,
-                 &mut gs.ability_applications,
-                 gs.activating_card.unwrap_or(-1), effect_text);
-     :218  grant_blade              (resource.rs:217-225)
-             gs.mods.add_blade_modifier_with_trace(
-                 card_id, amount, &mut gs.ability_applications,
-                 gs.activating_card.unwrap_or(-1), &effect.text);
-     :326  BP6 distinct-colour heart per discarded card
-             source = gs.activating_card.unwrap_or(-1), amount = 1
-     :653  gain_heart per base-heart colour
-             source = TARGET card (target_id), NOT activating_card
-     :721  gain_heart(All)
-             source = card_id, colour = HeartColor::All
-
-   The C counterparts are misc.c:218 `grant_blade` and misc.c:224
-   `grant_heart_distribution`, which call the UNTRACED
-   rb_mods_add_blade / rb_mods_add_heart. Exact change, in misc.c:
-
-     static void grant_blade(GameState *g, int card_id, int amount) {
-         if(card_id < 0) return;
-         rb_mods_add_blade_with_trace(&g->mods, card_id, amount,
-                                      g->activating_card, effect_text);
-     }
-
-   ...and the same swap in grant_heart_distribution's loop. That requires
-   THREADING THE ABILITY TEXT down: Rust's grant_blade takes
-   `effect: &AbilityEffect` and grant_heart_distribution takes `effect_text:
-   &str`, while the C versions take neither. Callers to widen are misc.c:551,
-   :558, :562, :571, :792 (grant_blade) and :238 (grant_heart_distribution,
-   itself fed by apply_heart_to_card, whose Rust twin
-   resource.rs:228 `apply_heart_to_card` likewise carries the effect).
-
-   The two :653 / :721 sites have no C counterpart function at all — they are
-   inside gain_heart's per-colour loop, which the C does not have; that is a
-   separate gap in misc.c, not a wiring problem here.
-
-Consequence while unwired: `mods.trace` receives score/cost/need-heart
-    applications (5 live rb_mods_trace_push sites in game_state_core.c,
-    rules.c and score.c) but NO blade or heart application, so any consumer
-    filtering on RB_EFFECT_BLADE_BONUS / RB_EFFECT_HEART_BONUS sees nothing.
-    rb_mods_trace_len (below) is reachable and correct; it is only the blade and
-    heart effect_types that are missing. That does NOT affect
-    test_condition_evaluation.c's snapshot_has_score_source, which skips
-    everything that is not a score effect_type.
-
-    ⛔ BLOCKED-ON: src/ability/effects/misc.c — widen `grant_blade`
-    (misc.c:218) and `grant_heart_distribution` (misc.c:224) to take the ability
-    text, then call the two *_with_trace twins. That is F3, and F3 needs the
-    five grant_blade call sites (misc.c:551, :558, :562, :571, :792) plus
-    misc.c:238 (grant_heart_distribution, fed by apply_heart_to_card) widened.
-    misc.c is cluster C's and cluster F's; it is not this file's. */
+/* Traced modifier writers (resource.rs grant_blade / grant_heart_distribution):
+   threaded from misc.c with the effect's full text. */
 void rb_mods_add_blade_with_trace(RbMods *m, int cid, int delta,
                                   int source_card_id, const char *ability_text) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return;
@@ -1558,6 +1468,23 @@ int rb_revealed_owner_at(const GameState *g, int idx) {
     if (!g || idx < 0 || idx >= g->revealed.n) return -1;
     unsigned char v = g->revealed.v[idx].owner_plus1;
     return v ? (int)v - 1 : -1;
+}
+
+/* Mirror Rust ability/util/revealed.rs::revealed_cards_for_seat: the shared
+   owner-scoped view of the revealed pool. seat < 0 keeps every reveal;
+   seat >= 0 keeps only entries whose recorded owner matches, dropping entries
+   with no recorded owner (fail-closed so the other performer's reveals never
+   leak into an own-seat count). Writes card ids, returns the count written. */
+int rb_revealed_ids_for_seat(const GameState *g, int seat, int *out, int max) {
+    if (!g || !out || max <= 0) return 0;
+    int n = 0;
+    for (int i = 0; i < g->revealed.n && n < max; i++) {
+        if (seat >= 0 && rb_revealed_owner_at(g, i) != seat) continue;
+        int cid = g->revealed.v[i].card;
+        if (cid < 0) continue;
+        out[n++] = cid;
+    }
+    return n;
 }
 
 int rb_revealed_source_at(const GameState *g, int idx) {

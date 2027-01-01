@@ -402,11 +402,11 @@ int choice_handle_multi_indices(RbAbilityResolver *self, GameState *g,
         RbSelectionContext ctx2;
 #endif
         memset(&ctx2, 0, sizeof ctx2);
-        ctx2.n = n_sel;
-        for (int i = 0; i < n_sel && i < RB_MAX_ZONE; i++) ctx2.indices[i] = sel[i];
+        rb_i16vec_assign_int(&ctx2.indices, sel, n_sel);
         ctx2.count = ch->count;
         ctx2.allow_skip = ch->allow_skip;
         rb_resolver_handle_revealed_cards_selection(self, g, &ctx2, NULL);
+        rb_i16vec_free(&ctx2.indices);
 #ifdef RB_PROFILE_TIGHT
 #undef ctx2
 #endif

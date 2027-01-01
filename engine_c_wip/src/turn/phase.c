@@ -664,10 +664,10 @@ g->active = g->first_attacker;
            clear_card_movement_tracking). */
         g->debut_count_this_turn[0]=g->debut_count_this_turn[1]=0;
         g->position_change_occurred_this_turn=0;
-        /* Clear stage_arrived tracking (mirrors rb_turn's reset of baton arrival-ban).
-            Without this, baton touch remains blocked on the next turn because the
-            existing member's arrival flag is still set. */
-        for(int p=0;p<2;p++) for(int i=0;i<RB_STAGE_SIZE;i++) g->stage_arrived[p][i]=0;
+        /* Clear per-card deployed_this_turn (phases.rs:750-751). Without this,
+           baton touch stays blocked on the next turn. */
+        rb_deployed_clear_player(g, 0);
+        rb_deployed_clear_player(g, 1);
 
         /* phases.rs:277-303 rollover clears: per-seat cannot-activate,
            turn_state_changes, baton_touch_used (C-local; Rust passes it per

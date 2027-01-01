@@ -892,7 +892,12 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                 g->current_turn_phase = RB_GSC_TP_FIRST_ATTACKER_NORMAL;
         } else if (!strcmp(tok[0], "BT") && nt >= 6) {
             /* Hidden fixture-pushed baton touch facts + recently_moved_from_zone.
-               Rust ids are mapped through c_of_rust; "-" / -1 mean None. */
+               Rust ids are mapped through c_of_rust; "-" / -1 mean None. The
+               6th field (nt >= 7) is the FULL baton_touch_arriving_card_ids
+               list — the card_count baton filter counts stage members against
+               the LIST, not the singular last-arrival id (leaf_prices /
+               two_hasunosora: two-baton fixtures clear the singular Option
+               while the list persists). */
             int rep_rid = atoi(tok[3]), arr_rid = atoi(tok[4]);
             g->baton_touch_count_p1 = atoi(tok[1]);
             g->baton_touch_count_p2 = atoi(tok[2]);
@@ -900,6 +905,19 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                 g->baton_touch_replaced_member_id = c_of_rust[rep_rid];
             if (arr_rid >= 0 && arr_rid < TR2_MAX_RUST_ID)
                 g->baton_touch_arriving_card_id = c_of_rust[arr_rid];
+            g->n_baton_touch_arriving_card_ids = 0;
+            if (nt >= 7 && strcmp(tok[6], "-")) {
+                char btbuf[TR2_LINE];
+                snprintf(btbuf, sizeof btbuf, "%s", tok[6]);
+                char *bt = strtok(btbuf, ",");
+                while (bt && g->n_baton_touch_arriving_card_ids < 16) {
+                    int rid = atoi(bt);
+                    int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
+                    if (cid >= 0 && cid < RB_MAX_CARD_IDS)
+                        g->baton_touch_arriving_card_ids[g->n_baton_touch_arriving_card_ids++] = cid;
+                    bt = strtok(NULL, ",");
+                }
+            }
             /* "-" (None) leaves C's live label alone: C's own movement
                tracking may carry an engine-written value that Rust's
                fixture-side field does not mirror. */
@@ -1299,6 +1317,16 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
     int perf_nhm_n_save = g->perf_need_heart_union.n;
     int perf_nhm_cap_save = g->perf_need_heart_union.cap;
     RbTempEffect *temp_save_ptr = g->temp_effects;
+    /* Deferred opponent-live-start heart mods queued by a 登場 ability that
+       THIS import itself replayed (AS appearance lines run the debut inside
+       load_block): Rust's GameState keeps pending_live_start_heart_mods
+       across fixture SYNCs (SYNC never rebuilds GameState), so the C must
+       too, or the queued mod dies before the opponent's live start ever
+       applies it (riko_bp5_live_card_set_after_debut_is_the_one_modified:
+       expected M need 8226 0 1 never emitted). */
+    RbPendingLiveStartHeartMod pm_save[RB_PENDING_LIVE_START_HEART_MOD_CAP];
+    int n_pm_save = g->n_pending_opp_live_start_heart_mods;
+    memcpy(pm_save, g->pending_opp_live_start_heart_mods, sizeof pm_save);
     sv.n_temp_save = preserve_live_history ? g->n_temp_effects : 0;
     int cap_temp_save = g->cap_temp_effects;
     sv.use_turn_save = g->queue.use_turn;
@@ -1470,6 +1498,10 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
     g->mods.heart_override_count = sv_heart_ovr_count;
     g->mods.recolour = sv_recolour;
     g->mods.n_recolour = sv_n_recolour;
+    /* Restore the deferred live-start heart mods queued before (or by) this
+       import — see the save note above. */
+    memcpy(g->pending_opp_live_start_heart_mods, pm_save, sizeof pm_save);
+    g->n_pending_opp_live_start_heart_mods = n_pm_save;
     g->mods.cap_recolour = sv_cap_recolour;
     if (getenv("RB_LIVE_TRACE"))
         fprintf(stderr, "[LOAD_BLOCK] n_snap %d -> %d\n", n_snap_before, g->n_snapshots);

@@ -213,6 +213,47 @@ static void rb_trigger_seen_free(RbTriggerSeenSet *s) {
     s->cap = 0;
 }
 
+/* Rust GameState.live_start_fired (core/game_state/mod.rs:248,
+   trigger_scan.rs:397-404): a turn-keyed match ledger of ライブ開始時
+   abilities already enqueued by the scan. Phase-arm re-entry after a pending
+   choice re-runs the scan; without this ledger the second scan enqueues a
+   duplicate entry whose later skip completion can revert the first entry's
+   grants (test_one_live_start_each_time_drains_no_choice,
+   test_each_time_drains_between_live_starts_no_mix,
+   both_players_get_own_live_start_effects). */
+int rb_live_start_fired_seen(const GameState *g, int card_id, int ability_idx) {
+    if (!g) return 0;
+    uint8_t turn = (uint8_t)g->turn;
+    const RbLiveStartFiredVec *a = &g->live_start_fired;
+    for (int i = 0; i < a->n; i++)
+        if (a->v[i].card_id == card_id && a->v[i].ability_idx == ability_idx &&
+            a->v[i].turn == turn) return 1;
+    return 0;
+}
+
+void rb_live_start_fired_add(GameState *g, int card_id, int ability_idx) {
+    if (!g) return;
+    RbLiveStartFiredVec *a = &g->live_start_fired;
+    if (a->n == a->cap) {
+        int cap = a->cap ? a->cap * 2 : 16;
+        RbLiveStartFired *nv = (RbLiveStartFired *)realloc(a->v, (size_t)cap * sizeof(*nv));
+        if (!nv) return;
+        a->v = nv;
+        a->cap = cap;
+    }
+    a->v[a->n].card_id = (int16_t)card_id;
+    a->v[a->n].ability_idx = (int16_t)ability_idx;
+    a->v[a->n].turn = (uint8_t)g->turn;
+    a->n++;
+}
+
+void rb_live_start_fired_free(RbLiveStartFiredVec *a) {
+    if (!a) return;
+    free(a->v);
+    a->v = NULL;
+    a->n = a->cap = 0;
+}
+
 
 /* Queue all stage members' debut abilities for the player who just played.
      Scan ALL abilities for that card (cards can have debut+constant). Mirrors
@@ -390,7 +431,9 @@ int rb_trigger_live_start(GameState *g, int pl) {
             if (rb_ability_has_trigger(ab, RB_TK_LIVE_START) &&
                 !rb_ability_is_invalidated(g, cid, "ライブ開始時")) {
                 if (rb_trigger_seen_add(&seen, cid, ai) &&
+                    !rb_live_start_fired_seen(g, cid, ai) &&
                     !rb_use_limit_reached(&g->queue, cid, ai, ab->use_limit<0?99:ab->use_limit, g->turn)) {
+                    rb_live_start_fired_add(g, cid, ai);
                      /* MEASURE, THEN PRINT. The push is above the fprintf, not
                         below it. It used to be below: the line printed a literal
                         `queued=1` while the real counter `queued` (declared at
@@ -461,7 +504,9 @@ int rb_trigger_live_start(GameState *g, int pl) {
             if (pos_ok && rb_ability_has_trigger(ab, RB_TK_LIVE_START) &&
                !rb_ability_is_invalidated(g, cid, "ライブ開始時")){
                 if(rb_trigger_seen_add(&seen, cid, i) &&
+                   !rb_live_start_fired_seen(g, cid, i) &&
                    !rb_use_limit_reached(&g->queue, cid, i, ab->use_limit<0?99:ab->use_limit,g->turn)){
+                    rb_live_start_fired_add(g, cid, i);
                     /* MEASURE, THEN PRINT -- second site, same defect as the
                        live-card loop above. The push is above the fprintf so
                        `queued=%d` reports the RETURN VALUE of the push instead

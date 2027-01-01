@@ -274,20 +274,13 @@ int rb_misc_finalize_formation_change(GameState *g, int actor,
     RbBag   old_under[RB_STAGE_SIZE];
     memset(old_under, 0, sizeof(old_under));
 #endif
-    /* deployed_this_turn is per CARD in Rust (core/player.rs:200) and per AREA in
-       the C (rabuka.h:1747); a formation change moves cards between areas, so
-       the flag has to be permuted with them or the per-area storage diverges.
-       See stage_swap's comment. */
-    int     old_arrived[RB_STAGE_SIZE];
     /* stage_wait is the C-only per-AREA mirror of Rust's per-CARD orientation
-       map (game_modifiers.rs:275), so like deployed_this_turn it has to be
-       permuted with the member it belongs to; otherwise a waited member moved
-       by a formation change leaves its wait flag behind on the vacated slot
-       (an empty slot with stage_wait=1). */
+       map (game_modifiers.rs:275), so it has to be permuted with the member it
+       belongs to. deployed_this_turn is per CARD (core/player.rs:200) and
+       needs no permutation. */
     int     old_wait[RB_STAGE_SIZE];
     for(int q=0;q<RB_STAGE_SIZE;q++){
         rb_bag_copy(&old_under[q], &P->under_cards[q]);
-        old_arrived[q]=g->stage_arrived[actor][q];
         old_wait[q]=P->stage_wait[q];
     }
     int new_stage[RB_STAGE_SIZE];
@@ -298,11 +291,9 @@ int rb_misc_finalize_formation_change(GameState *g, int actor,
     RbBag   new_under[RB_STAGE_SIZE];
     memset(new_under, 0, sizeof(new_under));
 #endif
-    int     new_arrived[RB_STAGE_SIZE];
     int     new_wait[RB_STAGE_SIZE];
     for(int q=0;q<RB_STAGE_SIZE;q++){
         new_stage[q]=RB_EMPTY_SLOT;
-        new_arrived[q]=0;
         new_wait[q]=0;
     }
     int placed[RB_STAGE_SIZE]; for(int i=0;i<RB_STAGE_SIZE;i++) placed[i]=0;
@@ -319,7 +310,6 @@ int rb_misc_finalize_formation_change(GameState *g, int actor,
         if(new_stage[dst]!=RB_EMPTY_SLOT) continue;  /* :877-879 collision */
         new_stage[dst]=mid;
         rb_bag_copy(&new_under[dst], &old_under[from]);
-        new_arrived[dst]=old_arrived[from];
         new_wait[dst]=old_wait[from];
         placed[i]=1;
         if(from!=dst && n_events<RB_STAGE_SIZE){
@@ -335,7 +325,6 @@ int rb_misc_finalize_formation_change(GameState *g, int actor,
         if(from>=0 && from<RB_STAGE_SIZE && new_stage[from]==RB_EMPTY_SLOT){
             new_stage[from]=mid;
             rb_bag_copy(&new_under[from], &old_under[from]);
-            new_arrived[from]=old_arrived[from];
             new_wait[from]=old_wait[from];
             placed[i]=1;
         }
@@ -357,7 +346,6 @@ int rb_misc_finalize_formation_change(GameState *g, int actor,
     for(int q=0;q<RB_STAGE_SIZE;q++){
         P->stage[q]=new_stage[q];
         rb_bag_copy(&P->under_cards[q], &new_under[q]);
-        g->stage_arrived[actor][q]=new_arrived[q];
         P->stage_wait[q]=new_wait[q];
     }
     for(int q=0;q<RB_STAGE_SIZE;q++){

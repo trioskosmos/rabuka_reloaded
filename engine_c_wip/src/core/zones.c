@@ -592,8 +592,8 @@ int rb_player_remove_member_from_stage_with_recycling(GameState *g, int pl, int 
     for(int i=0;i<n_wait;i++) rb_waitroom_add(P, wait[i]);
     for(int i=0;i<n_energy;i++)
         rb_bag_push(&P->energy_deck, energy[i]);
-    /* clear deployment tracking for this area */
-    g->stage_arrived[pl][index] = 0;
+    /* clear deployment tracking for this card */
+    rb_deployed_clear(g, pl, card_id);
     return card_id;
 }
 
@@ -621,15 +621,37 @@ int rb_player_draw_card(GameState *g, int pl){
     return cid;
 }
 
+/* Per-card deployed_this_turn bitset (core/player.rs:200, Rule 9.6.2.1.2.1).
+   The lock belongs to the CARD, not the area: position changes, swaps and
+   formation rotations need no flag permutation at all. */
+void rb_deployed_mark(GameState *g, int pl, int card_id) {
+    if (!g || pl < 0 || pl > 1 || card_id < 0 || card_id >= RB_MAX_CARD_IDS) return;
+    g->deployed_this_turn[pl][card_id >> 6] |= (uint64_t)1 << (card_id & 63);
+}
+
+void rb_deployed_clear(GameState *g, int pl, int card_id) {
+    if (!g || pl < 0 || pl > 1 || card_id < 0 || card_id >= RB_MAX_CARD_IDS) return;
+    g->deployed_this_turn[pl][card_id >> 6] &= ~((uint64_t)1 << (card_id & 63));
+}
+
+int rb_deployed_has(const GameState *g, int pl, int card_id) {
+    if (!g || pl < 0 || pl > 1 || card_id < 0 || card_id >= RB_MAX_CARD_IDS) return 0;
+    return (g->deployed_this_turn[pl][card_id >> 6] >> (card_id & 63)) & 1;
+}
+
+void rb_deployed_clear_player(GameState *g, int pl) {
+    if (!g || pl < 0 || pl > 1) return;
+    memset(g->deployed_this_turn[pl], 0, sizeof(g->deployed_this_turn[pl]));
+}
+
 /* Mirror Player::track_deployment — marks a card as deployed this turn so
- * its area cannot be targeted for baton touch. The C engine tracks this via
- * stage_arrived[pl][area]. */
+ * it cannot be targeted for baton touch again. */
 int rb_zone_track_deployment(GameState *g, int pl, int card_id){
     if(!g || pl<0 || pl>1) return 0;
     RbPlayer *P = &g->p[pl];
     for(int s=0;s<RB_STAGE_SIZE;s++){
         if(P->stage[s]==card_id){
-            g->stage_arrived[pl][s] = 1;
+            rb_deployed_mark(g, pl, card_id);
             return 1;
         }
     }

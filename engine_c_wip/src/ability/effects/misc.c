@@ -160,39 +160,17 @@ static void record_movement(GameState *g, int cid){
     rb_i16vec_push_recent(&g->recently_moved, cid, RB_MAX_RECENTLY_MOVED);
 }
 
-/* Swap two stage positions (carries under_cards + stage_wait + stage_arrived).
- *
- * `stage_arrived` is the C's `Player::deployed_this_turn` (Rule 9.6.2.1.2.1 —
- * a member deployed this turn cannot be baton-touched again). Rust models that
- * set PER CARD: `deployed_this_turn: SmallVec<[i16;4]>` (core/player.rs:200),
- * consulted as `deployed_this_turn.contains(&self.stage.stage[idx])`
- * (game_setup.rs:1586, position.rs:58). The C stores it PER AREA:
- * `int stage_arrived[2][RB_STAGE_SIZE]` (rabuka.h:1747), consulted as
- * `stage_arrived[pl][area]` (zones.c:1041). The two agree only while every card
- * stays in the area it was deployed into.
- *
- * Rule 11.10 is where they part company. A position_change moves a card
- * BETWEEN areas, and the per-card set travels with it while the per-area flag
- * does not — so after any position change the C locked whatever area the card
- * LEFT and left the area it ARRIVED at unlocked, exactly inverted. That is
- * observable: a member deployed this turn into Center, position-changed to
- * Left, is still baton-touch-banned by Rust (it follows the card) while the C
- * offered the now-free Left and refused the still-occupied Center.
- *
- * Permuting the flag alongside the card is what makes the per-area storage
- * faithful for the rest of the turn. It is done here, in the ONE primitive
- * every position_change source/destination path funnels through, rather than
- * at each of the ~6 call sites, so no path can be missed.
- *
- * `record_movement` is NOT gated on this: Rust's `record_stage_position_swap`
- * (position.rs:1122-1127) fires for both swapped members regardless of
- * deployment, which is what the two calls below already did. */
+/* Swap two stage positions (carries under_cards + stage_wait).
+ * deployed_this_turn is per CARD in Rust (core/player.rs:200), so no flag
+ * movement is needed here: the lock travels with the member automatically.
+ * `record_movement` is NOT gated on deployment: Rust's
+ * `record_stage_position_swap` (position.rs:1122-1127) fires for both swapped
+ * members regardless. */
 static int stage_swap(GameState *g, int who, int from, int to){
     if(from<0||to<0||from>=RB_STAGE_SIZE||to>=RB_STAGE_SIZE||from==to) return 0;
     RbPlayer *P=&g->p[who];
     int a=P->stage[from], b=P->stage[to];
     int aw=P->stage_wait[from], bw=P->stage_wait[to];
-    int aa=g->stage_arrived[who][from], ab=g->stage_arrived[who][to];
     /* R10: under_cards are owned growable bags, so the swap is a handle
        swap (both bags stay owned by the player). */
     RbBag tmp=P->under_cards[from];
@@ -200,9 +178,6 @@ static int stage_swap(GameState *g, int who, int from, int to){
     P->under_cards[to]=tmp;
     P->stage[from]=b; P->stage_wait[from]=bw;
     P->stage[to]=a;   P->stage_wait[to]=aw;
-    /* deployed_this_turn travels with the card, not the area. */
-    g->stage_arrived[who][from]=ab;
-    g->stage_arrived[who][to]=aa;
     record_movement(g,a);
     if(b>=0) record_movement(g,b);
     return 1;
@@ -2017,7 +1992,7 @@ static int h_play_baton_touch(GameState *g, int actor, const AbilityEffect *e){
         RbPlayer *P=&g->p[who];
         int no=0;
         for(int i=0;i<RB_STAGE_SIZE;i++)
-            if(P->stage[i]!=RB_EMPTY_SLOT && !g->stage_arrived[who][i]) no++;
+            if(P->stage[i]!=RB_EMPTY_SLOT && !rb_deployed_has(g, who, P->stage[i])) no++;
         if(no<2) return 1;
         int pairs = no*(no-1)/2;
         rb_emit_choice(g,who,RB_CHOICE_SELECT_TARGET,NULL,NULL,pairs,1,"double_baton_touch");
@@ -2774,25 +2749,15 @@ int rb_effect_rotation(GameState *g, int actor, const AbilityEffect *e){
         memset(snap_under, 0, sizeof(snap_under));
 #endif
         int snap_wait[RB_STAGE_SIZE];
-        int snap_arrived[RB_STAGE_SIZE];
         for(int i=0;i<RB_STAGE_SIZE;i++){
             snap_cards[i]=P->stage[i];
             rb_bag_copy(&snap_under[i], &P->under_cards[i]);
             snap_wait[i]=P->stage_wait[i];
-            /* Rust's deployed_this_turn is per CARD (core/player.rs:200), so it
-               has to rotate with the cards. The C stores it per AREA
-               (rabuka.h:1747), which is only equivalent while each card stays
-               put — see stage_swap's comment for the Rule 11.10 divergence this
-               prevents. Without the snapshot the rotation CLEARED every flag,
-               unlocking all three areas and letting a member deployed this turn
-               be baton-touched. */
-            snap_arrived[i]=g->stage_arrived[tgt][i];
         }
         for(int i=0;i<RB_STAGE_SIZE;i++){
             P->stage[i]=RB_EMPTY_SLOT;
             rb_bag_clear(&P->under_cards[i]);
             P->stage_wait[i]=0;
-            g->stage_arrived[tgt][i]=0;
         }
         for(int src=0;src<RB_STAGE_SIZE;src++){
             int cid=snap_cards[src];
@@ -2801,7 +2766,6 @@ int rb_effect_rotation(GameState *g, int actor, const AbilityEffect *e){
             P->stage[dst]=cid;
             rb_bag_copy(&P->under_cards[dst], &snap_under[src]);
             P->stage_wait[dst]=snap_wait[src];
-            g->stage_arrived[tgt][dst]=snap_arrived[src];
             record_movement(g,cid);
         }
         for (int i = 0; i < RB_STAGE_SIZE; i++) rb_bag_free(&snap_under[i]);

@@ -206,7 +206,7 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
      *  1. The subject is `GameState::cards_activated_this_turn`
      *     (core/game_state/mod.rs:165), a per-CARD `SmallVec<[i16;8]>` of the
      *     members switched OUT of wait this turn. It is NOT the stage and NOT
-     *     `stage_arrived`. Without the arm the condition fell through to the
+     *     `deployed_this_turn`. Without the arm the condition fell through to the
      *     `loc` scan below, so 「このターンにウェイトから/glay activated」 —
      *     PL!-pb2-040-L — degenerated into "some member is in wait now", a
      *     DIFFERENT set: a member activated this turn is no longer in wait,

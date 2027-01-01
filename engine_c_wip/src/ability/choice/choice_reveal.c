@@ -387,12 +387,12 @@ void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameSt
        re-yell consumed 3 deck cards instead of the pinned 5
        (blade_heart_two_or_fewer_discard_all_and_re_yell_test.rs:142-149). */
     RbI16Vec mapped __attribute__((cleanup(choice_reveal_free_i16vec))) = {0};
-    if (ctx && ctx->n > 0) {
+    if (ctx && ctx->indices.n > 0) {
         /* Already map_choice_index-mapped by the multi-index caller
            (choice_handle_multi_indices), which is the C spelling of Rust's
            ctx.mfi(&ctx.indices) at select_card.rs:884. */
-        for (int i = 0; i < ctx->n; i++)
-            if (ctx->indices[i] >= 0) rb_i16vec_push(&mapped, ctx->indices[i]);
+        for (int i = 0; i < ctx->indices.n; i++)
+            if (ctx->indices.v[i] >= 0) rb_i16vec_push(&mapped, ctx->indices.v[i]);
     } else {
         int idx0 = selected ? atoi(selected) : -1;
         if (idx0 >= 0) idx0 = map_choice_index(&g->queue.pending, idx0);

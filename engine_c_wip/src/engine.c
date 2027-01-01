@@ -566,13 +566,11 @@ void rb_execute_effect(GameState *g, int actor, AbilityEffect *e) {
 }
 
 /* ───────────────────────────── play / activate ───────────────────────────── */
-/* Rule 9.6.2.1.2.1: an area whose member moved from a non-stage area to
-   the stage this turn cannot be specified for another member play. */
+/* Rule 9.6.2.1.2.1 / core/player.rs:413 is_area_locked: a member deployed
+   this turn cannot be baton-touched again. The lock follows the member, not
+   the area it was originally deployed into. */
 int rb_card_arrived_this_turn(const GameState *g, int pl, int card_id) {
-    if (pl < 0 || pl > 1) return 0;
-    for (int i = 0; i < RB_STAGE_SIZE; i++)
-        if (g->p[pl].stage[i] == card_id && g->stage_arrived[pl][i]) return 1;
-    return 0;
+    return rb_deployed_has(g, pl, card_id);
 }
 /* Mirror engine/src/ability/util.rs::has_cannot_baton_touch_protection — walk a
    card's resolved abilities; if any effect carries `restriction_type == restriction`
@@ -647,7 +645,7 @@ int rb_complete_double_baton(GameState *g, int selected_pair) {
     int eligible[RB_STAGE_SIZE];
     int n = 0;
     for (int q = 0; q < RB_STAGE_SIZE; q++)
-        if (P->stage[q] != RB_EMPTY_SLOT && !g->stage_arrived[actor][q])
+        if (P->stage[q] != RB_EMPTY_SLOT && !rb_deployed_has(g, actor, P->stage[q]))
             eligible[n++] = q;
     int i1, i2;
     if (n == 2) { i1 = eligible[0]; i2 = eligible[1]; }
@@ -707,8 +705,8 @@ int rb_complete_double_baton(GameState *g, int selected_pair) {
     P->stage[i2] = RB_EMPTY_SLOT;
     P->stage_wait[i1] = 0;
     P->stage_wait[i2] = 0;
-    g->stage_arrived[actor][i1] = 0;
-    g->stage_arrived[actor][i2] = 0;
+    rb_deployed_clear(g, actor, old1);
+    rb_deployed_clear(g, actor, old2);
     int hand_idx = -1;
     for (int i = 0; i < P->hand.n; i++) if (P->hand.v[i] == card) { hand_idx = i; break; }
     if (hand_idx < 0) return 0;
@@ -725,7 +723,7 @@ int rb_complete_double_baton(GameState *g, int selected_pair) {
     /* Rule 9.6.2.4.1: the arriving member is placed in the area played into. */
     P->stage[dst] = card;
     P->stage_wait[dst] = 0;
-    g->stage_arrived[actor][dst] = 1;
+    rb_deployed_mark(g, actor, card);
     /* phases.rs:1049-1055 + :1722 `last_vacated_stage_area = other_vacated`:
        the vacated area left for the NEXT placement (ab#1's deploy 「メンバーの
        いないエリアに」) is the OTHER baton-passed area, not the one the arriver
@@ -915,14 +913,16 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
         recurse into this fn. Cap the depth so a pathological chain cannot overflow
         the stack (headless: the deepest legitimate chain is shallow). */
     if (g->play_depth > 4) return 0;
-    /* A top-level play is a NEW movement batch. Rust's this_batch_triggered_
-       ability_ids (queue.rs:236-243) is cleared when the previous batch
-       drained, and the C's drained-batch tail does not run on every play entry
-       point, so clear here instead: a key left by the previous event vetoed
-       this one (parity_jidou_watch setsuna_turn2_budget). Only at depth 0 --
-       an effect-driven nested play is part of the outer batch and must not
-       reset its dedupe set. */
-    if (g->play_depth == 0) g->n_batch_triggered_keys = 0;
+    /* NOTE (queue.rs:236-243): the claim set is NOT cleared at play entry.
+       Rust retires this_batch_triggered_ability_ids ONLY in the drain's
+       post-loop TAS branch (queue.rs:239), which runs when the drained batch
+       moved cards / appeared members / placed energy — a pure-push
+       appearance/deck batch leaves no markers, so a watcher enqueued and
+       resolved (even with a false condition) stays CLAIMED across later
+       debut scans (ai_grant: 宮下 愛's draw_until_count must NOT re-arm on
+       the 3rd debut after failing at the 2nd). The old C-only clear here
+       released such a claim and drew 5 cards Rust never drew. The real
+       clear lives in rb_process_player_abilities' post-loop branch. */
     g->play_depth++;
     Card c;
     if (!rb_decode_card_by_index((uint32_t)P->hand.v[hand_idx], &c)) { g->play_depth--; return 0; }
@@ -1108,7 +1108,7 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
        here as the replacement appearance effect lands. */
     if (rb_mods_replacement_appear_wait_applies(g, card, stage_pos))
         rb_mods_set_orientation(&g->mods, card, "wait");
-    g->stage_arrived[pl][stage_pos] = 1;
+    rb_deployed_mark(g, pl, card);
     /* Mirror GameState::debut_count_this_turn — a member debuted (登場) on this
         turn; bump the per-player counter so temporal conditions gate on it. */
     g->debut_count_this_turn[pl]++;
@@ -1235,14 +1235,10 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
     pair[0] = a1;
     pair[1] = a2;
     if (g->play_depth > 4) return 0;
-    /* A top-level play is a NEW movement batch. Rust's this_batch_triggered_
-       ability_ids (queue.rs:236-243) is cleared when the previous batch
-       drained, and the C's drained-batch tail does not run on every play entry
-       point, so clear here instead: a key left by the previous event vetoed
-       this one (parity_jidou_watch setsuna_turn2_budget). Only at depth 0 --
-       an effect-driven nested play is part of the outer batch and must not
-       reset its dedupe set. */
-    if (g->play_depth == 0) g->n_batch_triggered_keys = 0;
+    /* queue.rs:236-243 — the claim set is NOT cleared at play entry; see the
+       long note at the twin site above (rb_play_member). Rust retires
+       this_batch_triggered_ability_ids only in the drain's post-loop TAS
+       branch. */
     g->play_depth++;
     int cid = P->hand.v[hand_idx];
     if (rb_member_cannot_play(g, pl, cid)) {
@@ -1323,7 +1319,7 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
         rb_send_to_waitroom(g, pl, existing);
         P->stage[pair[k]] = RB_EMPTY_SLOT;
         P->stage_wait[pair[k]] = 0;
-        g->stage_arrived[pl][pair[k]] = 0;
+        rb_deployed_clear(g, pl, existing);
         replaced[n_replaced++] = existing;
     }
     /* phases.rs:1049-1055 — last_vacated_stage_area is the OTHER (non-placement)
@@ -1335,7 +1331,7 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
     /* Rule 9.6.2.4.1: place the arriving member in the chosen area. */
     P->stage[place] = cid;
     P->stage_wait[place] = 0;
-    g->stage_arrived[pl][place] = 1;
+    rb_deployed_mark(g, pl, cid);
     /* Rule 9.6.2.3.3.1: the two baton touches raise the baton-touch event. */
     /* phases.rs:1064-1067 — TWO baton touches, both naming the arriving card. */
     rb_record_baton_touch(g, pl, cid);

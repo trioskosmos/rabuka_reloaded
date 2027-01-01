@@ -1,49 +1,8 @@
 # Failing ability sheet — every DIVERGED trace
 
-Generated from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_purge_deck`: 67 traces. Each entry is self-contained: failing op, attributed ability + printed text, the full first diff block, and C handler hints. Verify a fix with the family trace list (`run_rust_trace_parity.py --trace-list ...`, seconds) before the full 5,748 replay.
+Generated from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_s3`: 61 traces. Each entry is self-contained: failing op, attributed ability + printed text, the full first diff block, and C handler hints. Verify a fix with the family trace list (`run_rust_trace_parity.py --trace-list ...`, seconds) before the full 5,748 replay.
 
-## 1. `test_each_time_drains_between_live_starts_no_mix`
-
-- op: `A resume` · class: `prompt_mismatch` · ability: `PL!-bp3-012-N#0`
-- C hints: src/ability/choice.c, src/ability/ability_queue.c
-- text: かかのうち、1つを選ぶ。ライブ終了時まで、自分の成功ライブカード置き場にあるカード1枚につき、選んだハートを1つ得る。
-- first diff:
-```
-state MISMATCH block (exp_lines=25 got_lines=25) after A resume 0 -
-got only:      PD SelectAutoAbility:0
-expected only: PD SelectHeartColor:0
-expected only: PD SelectAutoAbility:0
-got only:      PD none
-```
-
-## 2. `test_one_live_start_each_time_drains_no_choice`
-
-- op: `A resume` · class: `prompt_mismatch` · ability: `PL!-bp3-012-N#0`
-- C hints: src/ability/choice.c, src/ability/ability_queue.c
-- text: かかのうち、1つを選ぶ。ライブ終了時まで、自分の成功ライブカード置き場にあるカード1枚につき、選んだハートを1つ得る。
-- first diff:
-```
-state MISMATCH block (exp_lines=26 got_lines=25) after A resume 0 -
-expected only: M heart 3906 7 1
-got only:      PD SelectHeartColor:0
-expected only: PD none
-```
-
-## 3. `ai_grant_is_a_flat_bonus_past_its_two_debut_threshold`
-
-- op: `A play` · class: `zone_transfer:missing_draw` · ability: `PL!-sd1-010-SD#-`
-- C hints: src/ability/effects/move.c, src/ability/effects/draw.c, src/core/zones.c
-- text: -
-- first diff:
-```
-state MISMATCH block (exp_lines=27 got_lines=27) after A play 8111 2 0
-got only:      Z 1 deck PL!-sd1-010-SD,PL!-sd1-010-SD,PL!-sd1-010-SD,PL!-sd1-010-SD,PL!-sd1-010-SD,PL!-sd1-010-SD,PL!-sd1-010-SD,PL!-sd1-010-SD,PL!-sd1-010-SD,P
-expected only: Z 1 deck PL!-sd1-010-SD,PL!-sd1-010-SD,PL!-sd1-010-SD,PL!-sd1-010-SD,PL!-sd1-010-SD,PL!-sd1-010-SD,PL!-sd1-010-SD,PL!-sd1-010-SD,PL!-sd1-010-SD,P
-expected only: Z 1 hand -
-got only:      Z 1 hand PL!-sd1-010-SD,PL!-sd1-010-SD,PL!-sd1-010-SD,PL!-sd1-010-SD,PL!-sd1-010-SD
-```
-
-## 4. `bouken_gain_ability_draws_on_live_success`
+## 1. `bouken_gain_ability_draws_on_live_success`
 
 - op: `A process_pending` · class: `zone_transfer:missing_deck_return` · ability: `PL!S-bp6-020-L#10000`
 - C hints: src/ability/effects/move.c, src/ability/effects/draw.c, src/core/zones.c
@@ -57,7 +16,7 @@ got only:      Z 1 hand -
 expected only: Z 1 hand PL!-sd1-010-SD
 ```
 
-## 5. `zero_match_look_discard_arms_the_any_zone_waitroom_watcher`
+## 2. `zero_match_look_discard_arms_the_any_zone_waitroom_watcher`
 
 - op: `A play` · class: `prompt_mismatch` · ability: `PL!-sd1-004-SD#-`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c
@@ -69,18 +28,7 @@ expected only: PD SelectTarget:0
 got only:      PD none
 ```
 
-## 6. `toubatsu_swap_arms_own_seat_not_opponent`
-
-- op: `A scan_autos_both` · class: `mod_blade_mismatch` · ability: `PL!SP-pb2-011-R#0`
-- C hints: src/core/modifiers.c
-- text: 自分のステージのセンターエリアにいるメンバーがエリアを移動したとき、以下から1つを選ぶ。 ・ライブ終了時まで、を得る。 ・相手のステージにいる元々持つの数が2つ以下のメンバー1人をウェイトにする。 ・カードを1枚引く。
-- first diff:
-```
-state MISMATCH block (exp_lines=26 got_lines=27) after A scan_autos_both
-got only:      M blade 28657 2
-```
-
-## 7. `live_success_mill_distinct_live_recovery_three_same_name_copies_resolves`
+## 3. `live_success_mill_distinct_live_recovery_three_same_name_copies_resolves`
 
 - op: `A resume` · class: `reveal_mismatch` · ability: `PL!N-bp4-011-R＋#0`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c, src/ability/effects/look.c, src/ability/util.c
@@ -91,7 +39,7 @@ state MISMATCH block (exp_lines=30 got_lines=31) after A resume 0 -
 got only:      REV PL!-sd1-010-SD,PL!-sd1-010-SD,PL!-sd1-010-SD
 ```
 
-## 8. `live_success_mill_distinct_live_recovery_two_same_name_copies_resolves`
+## 4. `live_success_mill_distinct_live_recovery_two_same_name_copies_resolves`
 
 - op: `A resume` · class: `reveal_mismatch` · ability: `PL!N-bp4-011-R＋#0`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c, src/ability/effects/look.c, src/ability/util.c
@@ -102,7 +50,7 @@ state MISMATCH block (exp_lines=30 got_lines=31) after A resume 0 -
 got only:      REV PL!-sd1-010-SD,PL!-sd1-010-SD,PL!-sd1-010-SD
 ```
 
-## 9. `both_players_get_own_live_start_effects`
+## 5. `both_players_get_own_live_start_effects`
 
 - op: `A resume` · class: `mod_blade_mismatch` · ability: `PL!SP-pb1-001-R#0`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c, src/core/modifiers.c
@@ -113,7 +61,7 @@ state MISMATCH block (exp_lines=27 got_lines=26) after A resume 0 -
 expected only: M blade 27641 2
 ```
 
-## 10. `invalid_resolution_card_returns_to_its_owner`
+## 6. `invalid_resolution_card_returns_to_its_owner`
 
 - op: `A check_timing` · class: `zone_transfer:zone_presence_only` · ability: `-#-`
 - C hints: src/ability/effects/move.c, src/ability/effects/draw.c, src/core/zones.c
@@ -125,7 +73,7 @@ got only:      Z 2 waitroom -
 expected only: Z 2 waitroom PL!-sd1-010-SD
 ```
 
-## 11. `q338_sayaka_deploys_hime_both_autos_pending_player_orders_them`
+## 7. `q338_sayaka_deploys_hime_both_autos_pending_player_orders_them`
 
 - op: `A resume` · class: `stage_mismatch` · ability: `PL!HS-bp1-002-R#0`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c, src/ability/effects/state.c, src/turn/phase.c
@@ -139,7 +87,7 @@ got only:      Z 1 waitroom PL!HS-bp1-002-R
 expected only: Z 1 waitroom PL!HS-bp1-002-R,PL!HS-bp8-005-R
 ```
 
-## 12. `q347_low_cost_originals_own_kidou_is_blocked`
+## 8. `q347_low_cost_originals_own_kidou_is_blocked`
 
 - op: `A activate` · class: `stage_mismatch` · ability: `PL!SP-sd1-006-SD#-`
 - C hints: src/ability/effects/state.c, src/turn/phase.c
@@ -153,7 +101,7 @@ expected only: Z 2 waitroom -
 got only:      Z 2 waitroom PL!SP-sd1-006-SD
 ```
 
-## 13. `q350_five_energy_cannot_pay_the_stacked_six`
+## 9. `q350_five_energy_cannot_pay_the_stacked_six`
 
 - op: `A resume` · class: `mod_cost_mismatch` · ability: `PL!-bp8-003-R＋#0`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c, src/core/modifiers.c
@@ -164,7 +112,7 @@ state MISMATCH block (exp_lines=28 got_lines=27) after A resume - 0,1
 expected only: M cost 7533 11
 ```
 
-## 14. `two_hasunosora_baton_touches_reduce_required_heart04`
+## 10. `two_hasunosora_baton_touches_reduce_required_heart04`
 
 - op: `A pass` · class: `mod_need_mismatch` · ability: `PL!HS-sd1-005-SD#0`
 - C hints: src/core/modifiers.c
@@ -175,18 +123,7 @@ state MISMATCH block (exp_lines=28 got_lines=27) after A pass 1
 expected only: M need 9720 4 -1
 ```
 
-## 15. `riko_bp5_live_card_set_after_debut_is_the_one_modified`
-
-- op: `A scan_live_start` · class: `mod_need_mismatch` · ability: `PL!S-bp5-011-N#0`
-- C hints: src/core/modifiers.c
-- text: 自分のステージにいるメンバーが持つハートにが合計5つ以上ある場合、相手のライブ開始時、相手のライブカード置き場にあるライブカード1枚は、成功させるための必要ハートが多くなる。
-- first diff:
-```
-state MISMATCH block (exp_lines=28 got_lines=27) after A scan_live_start 1
-expected only: M need 8226 0 1
-```
-
-## 16. `miyashita_ai_q160_displaced_debuts_still_count`
+## 11. `miyashita_ai_q160_displaced_debuts_still_count`
 
 - op: `A play` · class: `zone_transfer:missing_deck_return` · ability: `PL!-sd1-010-SD#-`
 - C hints: src/ability/effects/move.c, src/ability/effects/draw.c, src/core/zones.c
@@ -200,7 +137,7 @@ got only:      Z 1 hand -
 expected only: Z 1 hand PL!-sd1-010-SD,PL!-sd1-010-SD,PL!-sd1-010-SD,PL!-sd1-010-SD,PL!-sd1-010-SD
 ```
 
-## 17. `deploy_stage_full_graceful`
+## 12. `deploy_stage_full_graceful`
 
 - op: `A select` · class: `prompt_options_mismatch` · ability: `PL!S-bp2-006-R#0`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c
@@ -214,7 +151,7 @@ got only:      Z 1 waitroom PL!-sd1-002-SD,PL!-sd1-001-SD,PL!-sd1-002-SD
 expected only: Z 1 waitroom PL!-sd1-002-SD,PL!-sd1-002-SD,PL!-sd1-001-SD
 ```
 
-## 18. `optional_two_energy_named_member_deploy_tracks_deployed_this_turn_q199`
+## 13. `optional_two_energy_named_member_deploy_tracks_deployed_this_turn_q199`
 
 - op: `A resume` · class: `prompt_mismatch` · ability: `PL!N-pb1-013-R#0`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c
@@ -234,7 +171,7 @@ expected only: Z 1 waitroom -
 got only:      Z 1 waitroom PL!-sd1-010-SD
 ```
 
-## 19. `own_live_zone_discard_optional_deck_optional_skip_does_not_consume_turn_limit`
+## 14. `own_live_zone_discard_optional_deck_optional_skip_does_not_consume_turn_limit`
 
 - op: `A process_pending` · class: `prompt_mismatch` · ability: `PL!S-bp6-002-SEC#0`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c
@@ -246,7 +183,7 @@ expected only: PD SelectTarget:0
 got only:      PD none
 ```
 
-## 20. `debut_or_own_energy_return_empty_energy_deck_places_nothing`
+## 15. `debut_or_own_energy_return_empty_energy_deck_places_nothing`
 
 - op: `A process_pending` · class: `other_delta` · ability: `PL!SP-bp7-005-R＋#0`
 - C hints: -
@@ -257,7 +194,7 @@ state MISMATCH block (exp_lines=25 got_lines=26) after A process_pending 0 -1
 got only:      DA 27171 1
 ```
 
-## 21. `revoking_the_gained_constant_withdraws_every_blade`
+## 16. `revoking_the_gained_constant_withdraws_every_blade`
 
 - op: `R recalc` · class: `mod_blade_mismatch` · ability: `PL!-pb2-005-PP#10000`
 - C hints: src/core/modifiers.c
@@ -269,7 +206,7 @@ got only:      M blade 5760 1
 got only:      M blade 7398 1
 ```
 
-## 22. `ayumu_energy_under_member_triggers_energy_deck_move`
+## 17. `ayumu_energy_under_member_triggers_energy_deck_move`
 
 - op: `A select` · class: `zone_transfer:energy->energy_deck` · ability: `PL!N-bp7-010-R#0`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c, src/ability/effects/move.c, src/ability/effects/draw.c
@@ -283,7 +220,7 @@ expected only: Z 1 energy_deck LL-E-001-SD,LL-E-001-SD,LL-E-001-SD,LL-E-001-SD,L
 got only:      Z 1 energy_deck LL-E-001-SD,LL-E-001-SD,LL-E-001-SD,LL-E-001-SD,LL-E-001-SD,LL-E-001-SD
 ```
 
-## 23. `q304_partner_cost_set_to_ten_does_not_draw`
+## 18. `q304_partner_cost_set_to_ten_does_not_draw`
 
 - op: `A process_pending` · class: `zone_transfer:missing_draw` · ability: `PL!N-bp5-005-R＋#0`
 - C hints: src/ability/effects/move.c, src/ability/effects/draw.c, src/core/zones.c
@@ -297,7 +234,7 @@ expected only: Z 1 hand -
 got only:      Z 1 hand PL!-sd1-010-SD
 ```
 
-## 24. `distortion_gate_counts_only_this_cards_own_heart02`
+## 19. `distortion_gate_counts_only_this_cards_own_heart02`
 
 - op: `A pass` · class: `mod_score_mismatch` · ability: `PL!SP-pb2-048-L#0`
 - C hints: src/core/modifiers.c
@@ -308,7 +245,7 @@ state MISMATCH block (exp_lines=27 got_lines=28) after A pass 1
 got only:      M score 29088 1
 ```
 
-## 25. `burn_moves_only_energy_member_card_stays_under`
+## 20. `burn_moves_only_energy_member_card_stays_under`
 
 - op: `A select` · class: `under_cards_mismatch` · ability: `PL!N-bp7-029-L#0`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c
@@ -321,7 +258,7 @@ expected only: Z 1 waitroom -
 got only:      Z 1 waitroom PL!N-bp1-007-R
 ```
 
-## 26. `kasumi_q76_cannot_target_locked_area`
+## 21. `kasumi_q76_cannot_target_locked_area`
 
 - op: `A select` · class: `prompt_mismatch` · ability: `PL!N-bp1-002-R＋#1`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c
@@ -335,7 +272,7 @@ got only:      Z 1 waitroom PL!-sd1-010-SD
 expected only: Z 1 waitroom PL!-sd1-010-SD,PL!N-bp1-002-R＋
 ```
 
-## 27. `kanon_stage_full_falls_back_to_hand`
+## 22. `kanon_stage_full_falls_back_to_hand`
 
 - op: `A resume` · class: `other_delta` · ability: `PL!SP-pb2-001-R#0`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c
@@ -353,7 +290,7 @@ got only:      Z 1 hand PL!-sd1-010-SD
 expected only: Z 1 hand PL!-sd1-010-SD,PL!-sd1-010-SD
 ```
 
-## 28. `izumi_debut_pay_looks_five_takes_cost15_hasunosora_revealed`
+## 23. `izumi_debut_pay_looks_five_takes_cost15_hasunosora_revealed`
 
 - op: `A select` · class: `prompt_mismatch` · ability: `PL!HS-bp5-008-R#0`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c
@@ -365,7 +302,7 @@ got only:      PD SelectTarget:0
 expected only: PD none
 ```
 
-## 29. `hazuki_ren_bp5_005_optional_pay_recovery_triggers_once_from_look_and_select_discard`
+## 24. `hazuki_ren_bp5_005_optional_pay_recovery_triggers_once_from_look_and_select_discard`
 
 - op: `A select` · class: `prompt_mismatch` · ability: `PL!-sd1-011-SD#0`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c
@@ -379,7 +316,7 @@ expected only: PD SelectTarget:0
 got only:      PD none
 ```
 
-## 30. `hazuki_ren_bp5_005_optional_pay_recovery_two_copies_both_trigger`
+## 25. `hazuki_ren_bp5_005_optional_pay_recovery_two_copies_both_trigger`
 
 - op: `A activate` · class: `prompt_mismatch` · ability: `PL!SP-bp5-005-R＋#-`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c
@@ -391,7 +328,7 @@ got only:      PD SelectAutoAbility:0
 expected only: PD SelectTarget:0
 ```
 
-## 31. `hazuki_ren_bp5_005_optional_pay_recovery_two_copies_one_pays_one_declines`
+## 26. `hazuki_ren_bp5_005_optional_pay_recovery_two_copies_one_pays_one_declines`
 
 - op: `A activate` · class: `prompt_mismatch` · ability: `PL!SP-bp5-005-R＋#-`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c
@@ -403,7 +340,7 @@ got only:      PD SelectAutoAbility:0
 expected only: PD SelectTarget:0
 ```
 
-## 32. `q59_zone_return_resets_turn_limit`
+## 27. `q59_zone_return_resets_turn_limit`
 
 - op: `A process_pending` · class: `mod_heart_mismatch` · ability: `PL!SP-sd2-012-SD2#0`
 - C hints: src/core/modifiers.c
@@ -415,7 +352,7 @@ got only:      M heart 29898 2 1
 expected only: M heart 29898 2 2
 ```
 
-## 33. `discard_group_member_placed_under_self_on_live_success`
+## 28. `discard_group_member_placed_under_self_on_live_success`
 
 - op: `A pass` · class: `under_cards_mismatch` · ability: `PL!SP-pb2-006-R#0`
 - C hints: -
@@ -429,7 +366,7 @@ expected only: Z 1 waitroom PL!-sd1-019-SD
 got only:      Z 1 waitroom PL!SP-sd1-020-SD,PL!-sd1-019-SD
 ```
 
-## 34. `pr037_eight_total_hearts_grants_no_blades`
+## 29. `pr037_eight_total_hearts_grants_no_blades`
 
 - op: `A resume` · class: `mod_blade_mismatch` · ability: `PL!N-PR-037-PR#0`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c, src/core/modifiers.c
@@ -440,19 +377,7 @@ state MISMATCH block (exp_lines=25 got_lines=26) after A resume 1 -
 got only:      M blade 12951 3
 ```
 
-## 35. `performance_pipeline_blade_yell_heart_score`
-
-- op: `A pass` · class: `prompt_mismatch` · ability: `PL!-bp3-026-L#1`
-- C hints: src/ability/choice.c, src/ability/ability_queue.c
-- text: 自分のステージにいるメンバーが持つハートの総数が、相手のステージにいるメンバーが持つハートの総数より多い場合、このカードのスコアを＋１する。
-- first diff:
-```
-state MISMATCH block (exp_lines=25 got_lines=25) after A pass 1
-got only:      PD SelectCard:2
-expected only: PD none
-```
-
-## 36. `a_decided_game_in_live_victory_determination_settles_without_spinning`
+## 30. `a_decided_game_in_live_victory_determination_settles_without_spinning`
 
 - op: `A advance_phase` · class: `phase_mismatch` · ability: `-#-`
 - C hints: src/ability/effects/state.c, src/turn/phase.c
@@ -467,7 +392,7 @@ got only:      SH 2 0,0,0,0,0,0,0,0
 got only:      SU 1 0 0
 ```
 
-## 37. `a_result_without_the_ended_flag_also_settles`
+## 31. `a_result_without_the_ended_flag_also_settles`
 
 - op: `A advance_phase` · class: `phase_mismatch` · ability: `-#-`
 - C hints: src/ability/effects/state.c, src/turn/phase.c
@@ -482,7 +407,7 @@ got only:      SH 2 0,0,0,0,0,0,0,0
 got only:      SU 1 0 0
 ```
 
-## 38. `position_change_triggered_grant_blade_to_moved_members`
+## 32. `position_change_triggered_grant_blade_to_moved_members`
 
 - op: `A resume` · class: `prompt_mismatch` · ability: `PL!S-bp5-111-R#0`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c
@@ -496,7 +421,7 @@ expected only: ST 1 PL!-sd1-010-SD PL!S-bp5-111-R PL!S-bp5-111-R
 got only:      ST 1 PL!S-bp5-111-R PL!-sd1-010-SD PL!S-bp5-111-R
 ```
 
-## 39. `q225_joint_cards_can_supply_distinct_groups`
+## 33. `q225_joint_cards_can_supply_distinct_groups`
 
 - op: `A resume` · class: `mod_heart_mismatch` · ability: `LL-bp2-001-R＋#1`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c, src/core/modifiers.c
@@ -507,7 +432,7 @@ state MISMATCH block (exp_lines=26 got_lines=25) after A resume 0 -
 expected only: M heart 3249 7 1
 ```
 
-## 40. `live_recovery_is_mandatory_and_excludes_members_pl_s_bp3_008_r`
+## 34. `live_recovery_is_mandatory_and_excludes_members_pl_s_bp3_008_r`
 
 - op: `A select` · class: `prompt_mismatch` · ability: `PL!S-bp3-008-R#0`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c
@@ -520,7 +445,7 @@ got only:      PD none
 expected only: PF 0,1
 ```
 
-## 41. `love_u_q192_recolored_all_blade_does_not_score`
+## 35. `love_u_q192_recolored_all_blade_does_not_score`
 
 - op: `A process_pending` · class: `mod_score_mismatch` · ability: `PL!N-bp3-030-L#0`
 - C hints: src/core/modifiers.c
@@ -531,7 +456,7 @@ state MISMATCH block (exp_lines=27 got_lines=28) after A process_pending 0 -1
 got only:      M score 14139 1
 ```
 
-## 42. `the_bot_declines_when_no_complete_block_is_reachable`
+## 36. `the_bot_declines_when_no_complete_block_is_reachable`
 
 - op: `A record_boundary` · class: `prompt_mismatch` · ability: `PL!SP-bp5-025-L#0`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c
@@ -543,7 +468,7 @@ got only:      PD Unknown:0
 expected only: PD none
 ```
 
-## 43. `the_bot_pays_for_blocks_that_decide_the_live`
+## 37. `the_bot_pays_for_blocks_that_decide_the_live`
 
 - op: `A record_boundary` · class: `prompt_mismatch` · ability: `PL!SP-bp5-025-L#0`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c
@@ -557,7 +482,7 @@ got only:      PD Unknown:0
 expected only: PD none
 ```
 
-## 44. `snow_halation_grant_then_six_orange_reveals_score_plus2`
+## 38. `snow_halation_grant_then_six_orange_reveals_score_plus2`
 
 - op: `A fire_idx` · class: `mod_score_mismatch` · ability: `PL!-bp8-023-L#1`
 - C hints: src/core/modifiers.c
@@ -568,7 +493,7 @@ state MISMATCH block (exp_lines=28 got_lines=27) after A fire_idx PL!-bp8-023-L@
 expected only: M score 6273 2
 ```
 
-## 45. `nico_blocks_kotori_activation`
+## 39. `nico_blocks_kotori_activation`
 
 - op: `A select` · class: `orientation_mismatch` · ability: `PL!-pb1-012-R#0`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c, src/ability/effects/state.c, src/turn/phase.c
@@ -581,7 +506,7 @@ got only:      O 8109 active
 expected only: O 8109 wait
 ```
 
-## 46. `ai_option_1_with_no_energy_cards_offers_no_target_resolution`
+## 40. `ai_option_1_with_no_energy_cards_offers_no_target_resolution`
 
 - op: `A resume` · class: `prompt_mismatch` · ability: `PL!N-bp7-005-R#0`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c
@@ -593,7 +518,7 @@ got only:      PD SelectCard:1
 expected only: PD none
 ```
 
-## 47. `mari_pb2_026_pay_bottoms_three_distinct_and_waits_boundary`
+## 41. `mari_pb2_026_pay_bottoms_three_distinct_and_waits_boundary`
 
 - op: `A resume` · class: `prompt_options_mismatch` · ability: `PL!S-pb2-026-N#0`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c
@@ -605,7 +530,7 @@ expected only: PF 0,1,2
 got only:      PF 0,1,2,3
 ```
 
-## 48. `ab0_triggers_for_p2_during_p2_main_phase`
+## 42. `ab0_triggers_for_p2_during_p2_main_phase`
 
 - op: `A process_pending` · class: `prompt_mismatch` · ability: `PL!N-bp4-026-L#0`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c
@@ -618,7 +543,7 @@ got only:      PD none
 expected only: PF 1
 ```
 
-## 49. `cost10_baton_replacement_does_not_draw_from_departed_watcher_q197`
+## 43. `cost10_baton_replacement_does_not_draw_from_departed_watcher_q197`
 
 - op: `A play` · class: `energy_mismatch` · ability: `PL!N-pb1-005-R#-`
 - C hints: src/ability/cost.c, src/ability/effects/ability_effects.c
@@ -640,7 +565,7 @@ got only:      Z 1 waitroom -
 expected only: Z 1 waitroom PL!N-pb1-005-R
 ```
 
-## 50. `cost11_baton_replacement_moves_debut_watcher_to_waitroom_q198`
+## 44. `cost11_baton_replacement_moves_debut_watcher_to_waitroom_q198`
 
 - op: `A play` · class: `stage_mismatch` · ability: `PL!N-pb1-012-R#-`
 - C hints: src/ability/effects/state.c, src/turn/phase.c
@@ -660,7 +585,7 @@ got only:      Z 1 waitroom -
 expected only: Z 1 waitroom PL!N-pb1-012-R
 ```
 
-## 51. `pb2_017_live_start_moves_an_under_card_out_and_waits_a_printemps`
+## 45. `pb2_017_live_start_moves_an_under_card_out_and_waits_a_printemps`
 
 - op: `A fire_idx` · class: `prompt_mismatch` · ability: `PL!-pb2-017-R#1`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c
@@ -672,7 +597,7 @@ expected only: PD SelectCard:1
 got only:      PD SelectCard:3
 ```
 
-## 52. `pb2_018_live_start_discards_three_distinct_bibi_names_and_waits_a_foe`
+## 46. `pb2_018_live_start_discards_three_distinct_bibi_names_and_waits_a_foe`
 
 - op: `A select` · class: `prompt_mismatch` · ability: `PL!-pb2-018-R#1`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c
@@ -688,7 +613,7 @@ got only:      Z 1 hand -
 expected only: Z 1 hand PL!-sd1-010-SD
 ```
 
-## 53. `q291_moving_the_first_players_revealed_live_does_not_erase_the_reveal_pool`
+## 47. `q291_moving_the_first_players_revealed_live_does_not_erase_the_reveal_pool`
 
 - op: `A process_pending` · class: `mod_score_mismatch` · ability: `PL!S-bp5-022-L#1`
 - C hints: src/core/modifiers.c
@@ -699,7 +624,7 @@ state MISMATCH block (exp_lines=29 got_lines=28) after A process_pending 1 -1
 expected only: M score 20898 1
 ```
 
-## 54. `q336_non_baton_occupied_play_still_blocked_on_deployed_this_turn_slot`
+## 48. `q336_non_baton_occupied_play_still_blocked_on_deployed_this_turn_slot`
 
 - op: `A play_nb` · class: `energy_mismatch` · ability: `PL!HS-bp2-004-R#-`
 - C hints: src/ability/cost.c, src/ability/effects/ability_effects.c
@@ -719,7 +644,7 @@ expected only: Z 1 waitroom -
 got only:      Z 1 waitroom PL!HS-bp1-013-N
 ```
 
-## 55. `q351_with_another_miracula_her_cost_is_18_and_no_redeploy`
+## 49. `q351_with_another_miracula_her_cost_is_18_and_no_redeploy`
 
 - op: `A resume` · class: `prompt_mismatch` · ability: `PL!HS-bp8-021-L#0`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c
@@ -737,7 +662,7 @@ expected only: Z 1 waitroom -
 got only:      Z 1 waitroom PL!HS-bp6-006-R＋
 ```
 
-## 56. `q357_baton_is_legal_after_the_deployment_window_clears`
+## 50. `q357_baton_is_legal_after_the_deployment_window_clears`
 
 - op: `A play` · class: `energy_mismatch` · ability: `PL!-sd1-006-SD#-`
 - C hints: src/ability/cost.c, src/ability/effects/ability_effects.c
@@ -757,7 +682,7 @@ got only:      Z 1 waitroom PL!-sd1-010-SD
 expected only: Z 1 waitroom PL!-sd1-010-SD,PL!HS-bp5-008-P
 ```
 
-## 57. `hand_cost_adds_one_per_energy_deck_card`
+## 51. `hand_cost_adds_one_per_energy_deck_card`
 
 - op: `R recalc` · class: `mod_cost_mismatch` · ability: `-#-`
 - C hints: src/core/modifiers.c
@@ -769,7 +694,7 @@ expected only: M cost 16335 3
 expected only: M cost 16335 11
 ```
 
-## 58. `cost_four_start_abilities_are_locked_while_the_named_member_is_active`
+## 52. `cost_four_start_abilities_are_locked_while_the_named_member_is_active`
 
 - op: `A activate` · class: `energy_mismatch` · ability: `PL!HS-bp1-007-P#-`
 - C hints: src/ability/cost.c, src/ability/effects/ability_effects.c
@@ -785,7 +710,7 @@ expected only: Z 1 hand -
 got only:      Z 1 hand PL!-sd1-010-SD
 ```
 
-## 59. `karaka_bp8_004_live_start_bottomdecks_the_revealed_card_and_gains_a_heart`
+## 53. `karaka_bp8_004_live_start_bottomdecks_the_revealed_card_and_gains_a_heart`
 
 - op: `A resume` · class: `mod_heart_mismatch` · ability: `PL!N-bp8-004-P#1`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c, src/core/modifiers.c
@@ -796,7 +721,7 @@ state MISMATCH block (exp_lines=26 got_lines=25) after A resume 0 -
 expected only: M heart 16299 1 1
 ```
 
-## 60. `setsuna_bp8_019_grants_nothing_when_the_chosen_colour_is_present`
+## 54. `setsuna_bp8_019_grants_nothing_when_the_chosen_colour_is_present`
 
 - op: `A resume` · class: `mod_heart_mismatch` · ability: `PL!N-bp8-019-N#0`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c, src/core/modifiers.c
@@ -807,7 +732,7 @@ state MISMATCH block (exp_lines=25 got_lines=26) after A resume 2 -
 got only:      M heart 16569 3 1
 ```
 
-## 61. `jimo_ai_draw_0_no_discard`
+## 55. `jimo_ai_draw_0_no_discard`
 
 - op: `A select` · class: `prompt_mismatch` · ability: `PL!S-sd1-020-SD#0`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c
@@ -820,7 +745,7 @@ got only:      PD none
 expected only: PF 0,1,2,3,4
 ```
 
-## 62. `dia_re_yell_saves_failed_live_and_preserves_stage_modifiers`
+## 56. `dia_re_yell_saves_failed_live_and_preserves_stage_modifiers`
 
 - op: `A select` · class: `zone_transfer:missing_live_discard` · ability: `PL!S-bp2-004-R#0`
 - C hints: src/ability/choice.c, src/ability/ability_queue.c, src/ability/effects/move.c, src/ability/effects/draw.c
@@ -834,7 +759,7 @@ expected only: Z 1 waitroom LL-E-001-SD,LL-E-001-SD,LL-E-001-SD,LL-E-001-SD,LL-E
 got only:      Z 1 waitroom LL-E-001-SD,LL-E-001-SD,LL-E-001-SD,LL-E-001-SD,LL-E-001-SD,PL!-sd1-020-SD,PL!-sd1-010-SD,PL!-sd1-010-SD,PL!-sd1-010-SD,PL!-sd1-010-
 ```
 
-## 63. `empty_energy_deck_player2_continues_game`
+## 57. `empty_energy_deck_player2_continues_game`
 
 - op: `A advance_phase` · class: `energy_mismatch` · ability: `-#-`
 - C hints: src/ability/cost.c, src/ability/effects/ability_effects.c
@@ -860,7 +785,7 @@ got only:      PH Active 3
 expected only: PH LiveCardSet (1st) 3
 ```
 
-## 64. `rule_10_4_keeps_newest_member_and_routes_older_stacks`
+## 58. `rule_10_4_keeps_newest_member_and_routes_older_stacks`
 
 - op: `A check_timing` · class: `zone_transfer:zone_presence_only` · ability: `-#-`
 - C hints: src/ability/effects/move.c, src/ability/effects/draw.c, src/core/zones.c
@@ -874,7 +799,7 @@ got only:      Z 1 waitroom -
 expected only: Z 1 waitroom PL!-sd1-010-SD,PL!-sd1-010-SD,PL!-sd1-010-SD
 ```
 
-## 65. `reorder_prompt_preserves_the_looked_order`
+## 59. `reorder_prompt_preserves_the_looked_order`
 
 - op: `A play` · class: `sync_roundtrip_fail` · ability: `PL!N-bp1-002-P#-`
 - C hints: -
@@ -886,7 +811,7 @@ got only:      Z 2 deck -
 expected only: Z 2 deck -,-,-,-,-,-,-,-,-,-,-,-,-,-,-,-,-,-,-,-,-,-,-,-,-,-,-,-,-,-,-,-,-,-,-,-,-,-,-,-
 ```
 
-## 66. `bot_converts_member_with_most_non_pink_hearts_under_josho`
+## 60. `bot_converts_member_with_most_non_pink_hearts_under_josho`
 
 - op: `A advance_phase` · class: `zone_transfer:missing_live_discard` · ability: `PL!HS-bp6-006-P#1`
 - C hints: src/ability/effects/move.c, src/ability/effects/draw.c, src/core/zones.c
@@ -900,7 +825,7 @@ expected only: Z 1 waitroom PL!-sd1-010-SD,PL!N-bp3-016-N,PL!-sd1-010-SD,PL!N-bp
 got only:      Z 1 waitroom PL!HS-bp5-021-L,PL!-sd1-010-SD,PL!N-bp3-016-N,PL!-sd1-010-SD,PL!N-bp3-016-N,PL!-sd1-010-SD,PL!N-bp3-016-N
 ```
 
-## 67. `leaf_prices_two_baton_discount_for_kokon`
+## 61. `leaf_prices_two_baton_discount_for_kokon`
 
 - op: `A process_pending` · class: `mod_need_mismatch` · ability: `PL!HS-bp2-025-L#0`
 - C hints: src/core/modifiers.c

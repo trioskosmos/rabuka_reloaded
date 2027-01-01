@@ -102,7 +102,7 @@ int main(void) {
   printf("%s\t%zu\t%zu\n", "delayed_gained_effects", offsetof(GameState, delayed_gained_effects), sizeof(((GameState *)0)->delayed_gained_effects));
   printf("%s\t%zu\t%zu\n", "n_delayed_gained_effects", offsetof(GameState, n_delayed_gained_effects), sizeof(((GameState *)0)->n_delayed_gained_effects));
   printf("%s\t%zu\t%zu\n", "cap_delayed_gained_effects", offsetof(GameState, cap_delayed_gained_effects), sizeof(((GameState *)0)->cap_delayed_gained_effects));
-  printf("%s\t%zu\t%zu\n", "stage_arrived", offsetof(GameState, stage_arrived), sizeof(((GameState *)0)->stage_arrived));
+  printf("%s\t%zu\t%zu\n", "deployed_this_turn", offsetof(GameState, deployed_this_turn), sizeof(((GameState *)0)->deployed_this_turn));
   printf("%s\t%zu\t%zu\n", "baton_touch_used", offsetof(GameState, baton_touch_used), sizeof(((GameState *)0)->baton_touch_used));
   printf("%s\t%zu\t%zu\n", "baton_last_vacated_area", offsetof(GameState, baton_last_vacated_area), sizeof(((GameState *)0)->baton_last_vacated_area));
   printf("%s\t%zu\t%zu\n", "current_is_baton", offsetof(GameState, current_is_baton), sizeof(((GameState *)0)->current_is_baton));

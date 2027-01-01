@@ -14,7 +14,7 @@ remaining divergence burndown (P3).** Divergence work resumes once that queue
 is empty, or to fix a regression a refactor introduced.
 
 <!-- AUTO-GENERATED BEGIN: complexity-baseline -->
-Current measured baseline (`report_purge_deck` on corpus `traces_bs1`): full trace parity **5,681 PASS / 67 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes; C host gate **60/0**; `make regen-check` PASSED (`sizeof(GameState) = 33,008 B`, ceiling 2,097,152); `match_soak` 32/32 PASS and `multi_match_soak` 20/20 PASS; Rust oracle gate **6,531/0**.
+Current measured baseline (`report_s3` on corpus `traces_bs1`): full trace parity **5,687 PASS / 61 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes; C host gate **60/0**; `make regen-check` PASSED (`sizeof(GameState) = 33,008 B`, ceiling 2,097,152); `match_soak` 32/32 PASS and `multi_match_soak` 20/20 PASS; Rust oracle gate **6,531/0**.
 <!-- AUTO-GENERATED END: complexity-baseline -->
 
 | Priority | Area | Status |
@@ -23,7 +23,7 @@ Current measured baseline (`report_purge_deck` on corpus `traces_bs1`): full tra
 | P1 | Immutable effect-tree arena | Done (R3 mega-file splits, R4 clone audit, R5 stderr census) |
 | P2 | Trace v3-B paused-state export/import | Delta `SYNC` + direct hooks landed; PARTIAL/SETUP_ONLY 0 |
 <!-- AUTO-GENERATED BEGIN: complexity-p3 -->
-| P3 | Shared-mechanism divergence burndown | Ongoing (67 DIVERGED) |
+| P3 | Shared-mechanism divergence burndown | Ongoing (61 DIVERGED) |
 <!-- AUTO-GENERATED END: complexity-p3 -->
 | P4 | Parser-owned typed schema + stringly dispatch | R7/R8/R9 done (typed descriptors, route dispatch, keyword gates, parser-stamped `energy_place_shape`) |
 | P5 | Completion gates | Outstanding |

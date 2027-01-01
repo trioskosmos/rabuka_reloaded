@@ -724,7 +724,7 @@ static void test_deployment_tracking(void)
     memset(&g, 0, sizeof(g));
     g.p[0].stage[1] = 42;
     CHECK(rb_zone_track_deployment(&g, 0, 42) == 1, "deployed stage card is tracked");
-    CHECK(g.stage_arrived[0][1] == 1, "deployment marks its stage area");
+    CHECK(rb_deployed_has(&g, 0, 42) == 1, "deployment marks its stage card");
     CHECK(rb_zone_track_deployment(&g, 0, 42) == 1, "deployment tracking is idempotent");
     CHECK(rb_zone_track_deployment(&g, 0, 99) == 0, "non-stage card is not tracked");
 }

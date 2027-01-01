@@ -2508,6 +2508,19 @@ int rb_drain_ability_queue(GameState *g) {
         rb_queue_set_state(&g->queue, RB_QUEUE_DRAINING);
     if (g->queue.n_entries > 0 && !rb_has_pending_choice(g))
         rb_queue_set_state(&g->queue, RB_QUEUE_IDLE);
+    /* queue.rs:238 -- Rust's post-loop TAS branch retires position_change_
+       events with the batch that produced them. A stage-area swap leaves the
+       events stale after its drain: the OTHER seat's later scan evaluates
+       the same swap against ITS centre watcher (toubatsu: P2's copy must not
+       arm off P1's swap) because the movement condition's position filter
+       reads the event list, not the seat. Gate on n_position_change_events —
+       ONLY stage swaps write it, so pure appearance/debut batches (which
+       keep their watcher claims alive across scans, ai_grant) and energy
+       masks are untouched. */
+    if (g->n_position_change_events > 0) {
+        g->n_position_change_events = 0;
+        g->n_batch_movements = 0;
+    }
     /* Restore the caller's Selection context: the drain may have resolved
        entries of its own, but the continuation that called it still owns the
        pool it was working in. */

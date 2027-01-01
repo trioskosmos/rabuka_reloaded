@@ -2353,6 +2353,12 @@ int rb_process_player_abilities(GameState *g, int pl) {
         g->queue.state == RB_QUEUE_DRAINING)
         return 0;
     int processed = 0;
+    /* queue.rs:31-33 -- `while batch_rerun` wraps the drain: the post-loop
+       TAS branch below may enqueue this batch's watchers and re-enter the
+       drain for them (batch_rerun = !has_pending_choice, queue.rs:234-236). */
+    int batch_rerun = 1;
+    while (batch_rerun) {
+    batch_rerun = 0;
     /* Rust queue.rs:52-55 selects available entries by entry.player_id ==
        player_id; there is no queue.actor relay. Each resolution derives its
        seat from the current entry's player_id / activating card. */
@@ -2527,7 +2533,49 @@ int rb_process_player_abilities(GameState *g, int pl) {
                 g->queue.entries[new_idx].completed = 1;
             processed++;
         }
+
+        /* queue.rs:215-240 -- the post-loop TAS branch of
+           process_player_abilities_depth: when the drained pass moved cards,
+           placed energy by effect, or had appearances pending, scan once more
+           for THIS batch's watchers, then retire the WHOLE one-batch window
+           set (recently_moved, appeared, state-change window, batch_movements,
+           position_change_events, claimed keys). The re-scan catches batch
+           movements finalised outside individual ability resolution
+           (look_and_select, area swaps); the window retire is what stops the
+           OTHER seat's later scan from keeping ZONE_CHANGE / ENERGY_PLACED
+           active off stale evidence and re-arming a watcher Rust's mask gate
+           deactivates (toubatsu: P2's centre watcher must not arm off P1's
+           swap). `n_batch_movements` is the C's stand-in for Rust's
+           `recently_moved_cards().is_some()` marker: it survives the
+           per-resolution recently_moved clear (nothing else clears it) and is
+           only retired HERE, matching Rust's Some(empty) re-arm semantics.
+           Pure-push appearance/deck batches leave it zero, so a watcher
+           enqueued and resolved stays CLAIMED across later debut scans
+           (ai_grant) exactly like Rust. batch_rerun re-enters the drain for
+           freshly enqueued watchers (queue.rs:234-236). */
+        {
+            int appeared_marker = g->recently_appeared.n > 0;
+            int energy_placed = rb_batch_has_effect_energy_placement(g);
+            if (g->n_batch_movements > 0 || energy_placed || appeared_marker) {
+                int moved_int[RB_MAX_RECENTLY_MOVED];
+                int n = g->recently_moved.n > RB_MAX_RECENTLY_MOVED
+                            ? RB_MAX_RECENTLY_MOVED : g->recently_moved.n;
+                for (int i = 0; i < n; i++) moved_int[i] = g->recently_moved.v[i];
+                (void)rb_trigger_auto_abilities_for_player_with_event(
+                    g, pl, moved_int, n, g->position_change_occurred_this_turn,
+                    energy_placed);
+                rb_i16vec_clear(&g->recently_moved);
+                rb_i16vec_clear(&g->recently_appeared);
+                if (!g->queue.has_pending)
+                    rb_state_change_clear(&g->recently_state_changed);
+                g->n_batch_movements = 0;
+                g->n_position_change_events = 0;
+                g->n_batch_triggered_keys = 0;
+                if (!g->queue.has_pending) batch_rerun = 1;
+            }
+        }
     }
+    } /* end while batch_rerun (queue.rs:241) */
 
     /* Rust's process_player_abilities_depth (abilities.rs:1660-1872) ends at
        `self.just_completed_ability_key = None; self.just_completed_moved.clear();`
@@ -2649,6 +2697,15 @@ int rb_process_pending_auto_abilities_for_player(GameState *g, int active_seat) 
            prompt after a discard revival). */
         g->n_batch_triggered_keys = 0;
         g->debut_scan_deferred = 1;
+        /* turn/actions/mod.rs:1855-1861 clear_tracking_preserving_queued_triggers
+           calls clear_movement_tracking_keep_state_changes (abilities/mod.rs:
+           1041-1044) even when a choice is open: it empties batch_movements
+           and recently_appeared_cards while preserving recently_state_changed.
+           The C's early return here skipped that, so a play's appearance
+           record survived into the SelectAutoAbility answer's post-loop TAS
+           scan and re-emitted the same ordering prompt (q356_two_kosuzu). */
+        rb_i16vec_clear(&g->recently_appeared);
+        g->n_batch_movements = 0;
         return 0;
     }
     int total = 0;

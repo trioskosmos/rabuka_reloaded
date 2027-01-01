@@ -95,6 +95,15 @@ static uint32_t cond_card_base_colour_mask(int cid) {
 }
 #include <stdlib.h>
 
+/* Rust ability/condition/card.rs::revealed_cards_scoped: a "self"/"opponent"
+   target scopes the revealed pool to that seat; any other or absent target
+   reads both performers' reveals. `pl` is already target_player_idx(actor, c),
+   so it is the resolved seat for those two targets. */
+static int revealed_scope_seat(int pl, const Condition *c) {
+    int tk = rb_target_player_from_str(rb_cond_str(c, RB_CF_TARGET));
+    return (tk == RB_TARGET_SELF || tk == RB_TARGET_OPPONENT) ? pl : -1;
+}
+
 /* card_count.rs:139-169 -- in the REVEALED pool, a named heart colour with
    heart_source "blade" counts CARDS HOLDING that blade heart, not cards and not
    base hearts: the blade heart is a different pool from base_heart, so the
@@ -119,9 +128,10 @@ int count_revealed_blade_holders(const struct GameState *g, int pl,
             if (chv->arr[k].tag == RB_TAG_STR && chv->arr[k].s)
                 names[n_names++] = chv->arr[k].s;
     int count = 0;
-    for (int i = 0; i < g->revealed.n; i++) {
-        int cid = g->revealed.v[i].card;
-        if (cid < 0) continue;
+    int rids[RB_MAX_ZONE];
+    int nr = rb_revealed_ids_for_seat(g, revealed_scope_seat(pl, c), rids, RB_MAX_ZONE);
+    for (int i = 0; i < nr; i++) {
+        int cid = rids[i];
         if (ctype && !card_matches_card_type_filter(cid, ctype)) continue;
         if (group && !rb_card_matches_group_str(cid, group)) continue;
         if (n_names > 0 && !rb_card_matches_characters(cid, names, n_names)) continue;
@@ -1543,7 +1553,7 @@ int check_card_property(const RbCondCtx *ctx, const Condition *c, const char *lo
     int yell_trigger = 0; rb_cond_bool(c, RB_CF_YELL_TRIGGER, &yell_trigger);
     int ids[RB_MAX_ZONE]; int n = 0;
     if (rb_cond_zone_from_str(loc) == RB_CORE_ZONE_REVEALED_CARDS) {
-        n = g->revealed.n; for (int i = 0; i < n; i++) ids[i] = g->revealed.v[i].card;
+        n = rb_revealed_ids_for_seat(g, revealed_scope_seat(pl, c), ids, RB_MAX_ZONE);
     } else {
         n = zone_ids(g, pl, loc, ids, RB_MAX_ZONE);
     }
@@ -1753,7 +1763,8 @@ int check_distinct_names(const RbCondCtx *ctx, const Condition *c, const char *l
     else if (lk == RB_CORE_ZONE_LIVE_CARD_ZONE) n = zone_ids(g, pl, "live_card_zone", ids, RB_MAX_ZONE);
     else if (lk == RB_CORE_ZONE_SUCCESS_LIVE_ZONE || lk == RB_CORE_ZONE_SUCCESS_ZONE)
         n = zone_ids(g, pl, "success", ids, RB_MAX_ZONE);
-    else if (lk == RB_CORE_ZONE_REVEALED_CARDS) { n = g->revealed.n; for (int i = 0; i < n; i++) ids[i] = g->revealed.v[i].card; }
+    else if (lk == RB_CORE_ZONE_REVEALED_CARDS)
+        n = rb_revealed_ids_for_seat(g, revealed_scope_seat(pl, c), ids, RB_MAX_ZONE);
     else return 1;
     const char *group = rb_cond_str(c, RB_CF_GROUP);
     if (!group) {

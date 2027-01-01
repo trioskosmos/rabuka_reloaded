@@ -1947,7 +1947,7 @@ void rb_process_delayed_gained_effects(GameState *g) {
 void rb_merge_late_score_apps(GameState *g) {
     if (!g) return;
     /* core::mem::take(&mut game_state.ability_applications) */
-    g->mods.n_trace = 0;
+    rb_mods_trace_clear(&g->mods);
 }
 
 /* R4c-live: Rust's process_player_live_result returns

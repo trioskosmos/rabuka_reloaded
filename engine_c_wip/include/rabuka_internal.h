@@ -209,6 +209,14 @@ int rb_compound_conditional_on_result(GameState *g, int actor,
 int rb_compound_conditional_on_optional(GameState *g, int actor,
                                           const AbilityEffect *eff, int taken, int host_cid);
 
+/* Per-card deployed_this_turn bitset (core/player.rs:200, Rule 9.6.2.1.2.1).
+   Replaces area-indexed stage_arrived: the lock follows the member across
+   position changes / swaps / formation rotations. */
+void rb_deployed_mark(GameState *g, int pl, int card_id);
+void rb_deployed_clear(GameState *g, int pl, int card_id);
+int  rb_deployed_has(const GameState *g, int pl, int card_id);
+void rb_deployed_clear_player(GameState *g, int pl);
+
 /* ── Ability resolver frontend (engine/src/ability/resolver.rs) ── */
 int  rb_resolver_current_ability_is_activation(const Ability *ab);
 int  rb_resolver_use_limit_reached(const GameState *g, int card_id,
@@ -1168,7 +1176,9 @@ void rb_mods_add_blade_with_trace(RbMods *m, int card_id, int delta,
                                   int source_card_id, const char *ability_text);
 void rb_mods_add_heart_with_trace(RbMods *m, int card_id, int color, int delta,
                                   int source_card_id, const char *ability_text);
+int  rb_revealed_ids_for_seat(const GameState *g, int seat, int *out, int max);
 int  rb_mods_trace_len(const RbMods *m);
+void rb_mods_trace_clear(RbMods *m);
 void rb_mods_trace_push(RbMods *m, int source_card_id, const char *ability_text,
                         int effect_type, int target_card_id, int heart_color, int amount);
 int  rb_load_gen_data(const unsigned char *buf, long len); /* populate offset tables from storage */
@@ -1216,6 +1226,9 @@ int  rb_revealed_meta_count(const GameState *g);
 void rb_bmv_push(RbBatchMovementVec *a, const RbBatchMovement *ev);
 void rb_bmv_clear(RbBatchMovementVec *a);
 void rb_bmv_free(RbBatchMovementVec *a);
+int  rb_live_start_fired_seen(const GameState *g, int card_id, int ability_idx);
+void rb_live_start_fired_add(GameState *g, int card_id, int ability_idx);
+void rb_live_start_fired_free(RbLiveStartFiredVec *a);
 void rb_strvec_clear(RbStrVec *a);
 void rb_strvec_free(RbStrVec *a);
 void            rb_choice_set_variant(RbChoice *ch, uint8_t variant);

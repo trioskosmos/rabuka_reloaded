@@ -13,7 +13,7 @@
  *   helpers::fire_trigger      -> fire_trigger (queue the ability whose
  *                                 `triggers` string equals `trig`, then drain)
  *   game.state.push_movement_event -> rb_trigger_auto_abilities_for_player_with_event
- *   game.state.deployed_this_turn.clear() -> reset_stage_arrived
+ *   game.state.deployed_this_turn.clear() -> reset_deployed_this_turn
  *   helpers::select_indices(&[]) -> drain_skip
  *   helpers::answer_choice(0)      -> drain_first
  *
@@ -204,8 +204,8 @@ static void scan_auto_for_player(TestGame *game, int pl) {
 /* Mirrors `game.state.player1.deployed_this_turn.clear()`: forget that the
    first member already arrived, so the second play reads as a fresh arrival
    rather than an illegal second arrival into the same turn. */
-static void reset_stage_arrived(TestGame *game, int pl) {
-    for (int i = 0; i < RB_STAGE_SIZE; i++) game->state.stage_arrived[pl][i] = 0;
+static void reset_deployed_this_turn(TestGame *game, int pl) {
+    rb_deployed_clear_player(&game->state, pl);
     game->state.n_cards_appeared_this_turn = 0;
     game->state.cards_appeared_this_turn[0] = 0;
 }
@@ -764,7 +764,7 @@ static void cost11_baton_replacement_does_not_arm_debut_watcher(void) {
     expect_card_no(cost11, COST11_MEMBER);
 
     test_play_to_stage(&game, ranju, 1);
-    reset_stage_arrived(&game, 0);
+    reset_deployed_this_turn(&game, 0);
 
     /* Baton touch: the cost-11 newcomer replaces Ranju in the same area, so
        she leaves stage BEFORE the newcomer appears - the watcher must not arm. */
@@ -803,7 +803,7 @@ static    TestGame game;
     /* Play Ranju to the LEFT area, leaving the centre free for the cost-11
        member (Rust: play_to_stage(ranju, MemberArea::LeftSide)). */
     test_play_to_stage(&game, ranju, 0);
-    reset_stage_arrived(&game, 0);
+    reset_deployed_this_turn(&game, 0);
 
     test_play_to_stage(&game, cost11, 1);
     drain_decline(&game);
@@ -839,7 +839,7 @@ static    TestGame game;
     expect_card_no(cost10, COST10_MEMBER);
 
     test_play_to_stage(&game, miya, 1);
-    reset_stage_arrived(&game, 0);
+    reset_deployed_this_turn(&game, 0);
 
     int hand_before = game.state.p[0].hand.n;
     int deck_before = game.state.p[0].deck.n;
@@ -887,7 +887,7 @@ static    TestGame game;
           "both this and its twin vacuous");
 
     test_play_to_stage(&game, miya, 0);
-    reset_stage_arrived(&game, 0);
+    reset_deployed_this_turn(&game, 0);
 
     int hand_before = game.state.p[0].hand.n;
     test_play_to_stage(&game, cost10, 1);

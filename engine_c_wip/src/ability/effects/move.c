@@ -1927,9 +1927,9 @@ void rb_move_handle_select_position(GameState *g, int actor, const char *positio
        before it gets here, so the C has to accept them too. */
     int pos_idx = position ? rb_stage_position_index(position) : -1;
     /* mod.rs:2377 — `should_lock = source_zone != Zone::Stage.to_str()`, and
-       track_deployment is the Rust spelling of stage_arrived. */
-    /* Rule 9.6.2.1.2.1: the tracked deployment keeps this area from being
-       chosen again this turn. */
+       track_deployment is the Rust spelling of deployed_this_turn. */
+    /* Rule 9.6.2.1.2.1: the tracked deployment keeps this member from being
+       baton-touched again this turn. */
     int should_lock = (!source_zone || !rb_core_zone_is(source_zone, RB_CORE_ZONE_STAGE));
     int placed = 0;
     if (pos_idx >= 0 && pos_idx < RB_STAGE_SIZE) {
@@ -1940,7 +1940,7 @@ void rb_move_handle_select_position(GameState *g, int actor, const char *positio
         if (P->stage[pos_idx] != RB_EMPTY_SLOT) rb_waitroom_add(P, P->stage[pos_idx]);
         P->stage[pos_idx] = card_id;
         P->stage_wait[pos_idx] = 0;
-        if (should_lock) g->stage_arrived[pl][pos_idx] = 1;
+        if (should_lock) rb_deployed_mark(g, pl, card_id);
         placed = 1;
     }
     if (!placed) rb_hand_add(P, card_id);   /* mod.rs:2407-2412 */
@@ -2645,7 +2645,7 @@ static int move_port_same_area(GameState *g, int pl, int cid, int area) {
     }
     P->stage[slot] = cid;
     P->stage_wait[slot] = 0;
-    g->stage_arrived[pl][slot] = 1;
+    rb_deployed_mark(g, pl, cid);
     return 1;
 }
 

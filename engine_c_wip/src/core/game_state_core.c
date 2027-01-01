@@ -1007,6 +1007,7 @@ void rb_game_destroy(GameState *g) {
     rb_bmv_free(&g->turn_movements);
     rb_bmv_free(&g->turn_area_movements);
     rb_i16vec_free(&g->just_completed_moved);
+    rb_live_start_fired_free(&g->live_start_fired);
     /* R10: every RbBag zone is owned growable storage. */
     for (int s = 0; s < 2; s++) {
         RbPlayer *P = &g->p[s];

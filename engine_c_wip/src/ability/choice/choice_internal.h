@@ -51,9 +51,7 @@ void choice_moved_push(RbAbilityResolver *self, int cid);
 void choice_resolver_cleanup(RbAbilityResolver *self);
 
 typedef struct RbSelectionContext {
-    int indices[RB_MAX_ZONE]; int n;
-    int filtered_indices[RB_MAX_ZONE]; int n_filtered;
-    int has_filtered;
+    RbI16Vec indices;  /* owned answer positions; RbChoice.filtered_indices carries prompt mapping */
     char card_type[32];
     int count;
     int allow_skip;
