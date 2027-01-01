@@ -197,6 +197,10 @@ impl GameState {
         // buffer every pass.
         let mut entries: SmallVec<[(i16, usize, usize, crate::ability::ability_store::AbilityRef); 4]> =
             SmallVec::new();
+        // 常時 yell-source overrides (e.g. 恋になりたいAQUARIUM: yell from the deck
+        // bottom) live on the same live/success-zone cards this pass already scans.
+        // Collected here rather than by a second walk over the two zones.
+        let mut yell_from_bottom = [false, false];
         for (player_idx, zone_cards) in [
             (0usize, &self.player1.live_card_zone.cards),
             (0usize, &self.player1.success_live_card_zone.cards),
@@ -225,7 +229,12 @@ impl GameState {
                     if !is_constant {
                         continue;
                     }
-                    if ability.effect.is_some() {
+                    if let Some(effect) = ability.effect.as_ref() {
+                        if effect.action == crate::ability::enums::ActionType::ModifyYellSource
+                            && effect.filter().yell_source.as_deref() == Some("deck_bottom")
+                        {
+                            yell_from_bottom[player_idx] = true;
+                        }
                         entries.push((*cid, player_idx, ab_idx, *ar));
                     }
                 }
@@ -288,6 +297,15 @@ impl GameState {
                     old_sz_blade, self.mods.success_zone_blade_bonuses,
                     old_sz_heart, self.mods.success_zone_heart_bonuses);
             }
+        }
+        // OR the timed flag in: a live-scoped `modify_yell_source` lives in
+        // `timed_yell_from_bottom` and must survive a recalculation.
+        for (idx, player) in [&mut self.player1, &mut self.player2]
+            .into_iter()
+            .enumerate()
+        {
+            player.yell_from_bottom =
+                player.timed_yell_from_bottom || yell_from_bottom[idx];
         }
     }
 

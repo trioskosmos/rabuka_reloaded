@@ -7,49 +7,6 @@
 use super::*;
 
 impl GameState {
-    /// G8: set each player's yell source from 常時 yell_source_modifier live cards
-    /// (e.g. 恋になりたいAQUARIUM "デッキの上から行う代わりにデッキの下から行う").
-    /// A live card in the live/success zone whose custom effect is
-    /// custom{yell_source_modifier, yell_source:deck_bottom} sets yell_from_bottom.
-    pub(super) fn refresh_yell_sources(&mut self) {
-        let db = self.card_database.clone();
-        for player in [&mut self.player1, &mut self.player2] {
-            // OR the timed flag in rather than assigning the constant scan's
-            // result: a live-scoped `modify_yell_source` (PL!S-cl1-007-CL) lives
-            // in `timed_yell_from_bottom` and must survive a recalculation.
-            player.yell_from_bottom = player.timed_yell_from_bottom
-                || player
-                    .live_card_zone
-                    .cards
-                    .iter()
-                    .chain(player.success_live_card_zone.cards.iter())
-                    .copied()
-                    .any(|cid| {
-                        // Dense flag first: a card with no 常時 ability cannot
-                        // carry a constant yell-source modifier, so skip the
-                        // per-ability walk. `None` keeps the old walk.
-                        if db.constant_ability_flag(cid) == Some(false) {
-                            return false;
-                        }
-                        let Some(card) = db.get_card(cid) else { return false };
-                        card.abilities.iter().any(|ar| {
-                            // `with_ability`: a pure boolean over two field reads,
-                            // so the closure form needs no caller-declared storage
-                            // and pays no `Arc::clone`.
-                            ar.with_ability(|ability| {
-                                ability.triggers.as_ref().is_some_and(|trigger| {
-                                    trigger.contains(crate::triggers::CONSTANT)
-                                }) && ability.effect.as_ref().is_some_and(|effect| {
-                                    effect.action
-                                        == crate::ability::enums::ActionType::ModifyYellSource
-                                        && effect.filter().yell_source.as_deref() == Some("deck_bottom")
-                                })
-                            })
-                        })
-                    });
-        }
-    }
-
     pub fn recalculate_constant_cost_modifiers(&mut self) {
         let stage_ids = self.collect_constant_stage_effect_ids();
         let hand_ids = self.collect_constant_hand_effect_ids();

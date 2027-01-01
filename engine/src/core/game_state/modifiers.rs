@@ -1361,7 +1361,6 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         tdbg!("RC:14 SUCCESS_ZONE");
         self.evaluate_success_zone_constant_modifiers();
         tdbg!("RC:14b SUCCESS_ZONE_DONE");
-        self.refresh_yell_sources();
         self.delayed_gained_effects = acc.exp_delayed_gained_effects;
         crate::core::runtime_flags::trace_recompute(self, "recalc_exit");
     }
