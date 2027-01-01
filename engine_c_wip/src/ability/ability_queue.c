@@ -373,6 +373,10 @@ int rb_queue_enqueue(GameState *g, int card_id, int ability_idx,
         /* card_no is stored only in Rust; C port looks it up from the card db */
         (void)card_no;
     }
+    if (rb_debug_enabled("RB_DRAIN_TRACE"))
+        fprintf(stderr, "[QUEUE_ENQ] idx=%d n_before=%d cid=%d ab=%d pid=%s trigger='%s'\n",
+                idx, g->queue.n_entries, card_id, ability_idx,
+                player_id ? player_id : "-", e->trigger);
     g->queue.n_entries++;
     /* R3f: MOVE the unqueued resolution's inline_resolver into this entry
        (Rust Option::take at turn/actions/mod.rs:1705-1716,1884), so cost,

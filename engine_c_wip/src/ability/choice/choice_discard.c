@@ -293,6 +293,24 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
        deferred reprompt slot above carries the remaining budget instead. */
     int budgeted = (orig_p->cost_total > 0 ||
                     (orig_p->cost_total_op && orig_p->cost_total_op[0]));
+    /* move/handlers.rs:503-510 — a waitroom→stage selection against a FULL
+       stage returns Ok(()) before touching the source zone: the card stays
+       where it was (waitroom order unchanged) and no movement is recorded.
+       The C removed the card first and, when the placement was refused,
+       appended it to the END of the waitroom, reordering the zone and
+       shifting every later prompt option list (deploy_stage_full_graceful:
+       waitroom [A,B,C] became [B,C,A], PF 0,1 -> 0,2). */
+    if (dst && rb_core_zone_is(dst, RB_CORE_ZONE_STAGE)) {
+        int full = 1;
+        for (int i = 0; i < RB_STAGE_SIZE; i++)
+            if (g->p[seat].stage[i] < 0) { full = 0; break; }
+        if (full) {
+            if (rb_debug_enabled("RB_MOVE_DEBUG"))
+                RB_DEBUG_LOG( "[STAGE_FULL_SKIP] cid=%d seat=%d — stage full, card stays in place\n",
+                        cid, seat);
+            return 0;
+        }
+    }
     /* move/handlers.rs:614-631: a deck_top_or_bottom destination does NOT
        place the card -- it parks it in the taken state and raises the
        top-or-bottom choice, marking the resolver's sub-choice so the answer

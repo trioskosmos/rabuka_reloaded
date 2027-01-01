@@ -803,6 +803,10 @@ static void rb_build_ability_queue_entry(GameState *g, int card_id, int ability_
             fprintf(stderr, "[QUEUE_PID_NORMALIZE] entry=%d card=%d ab=%d '%s' -> '%s'\n",
                     idx, card_id, ability_idx, player_id, canonical);
     }
+    if (rb_debug_enabled("RB_DRAIN_TRACE"))
+        fprintf(stderr, "[QUEUE_BUILD] idx=%d cid=%d ab=%d trig='%s' pid=%s\n",
+                idx, card_id, ability_idx, trigger_type ? trigger_type : "-",
+                player_id ? player_id : "-");
     g->queue.n_entries++;
     /* R3f: MOVE any unqueued resolution's inline_resolver into this entry. */
     rb_resolver_handoff_to_entry(g, idx);

@@ -344,6 +344,33 @@ int rb_trigger_debut(GameState *g, int pl, int card_id) {
     return queued;
 }
 
+/* move/mod.rs:1010-1045 (fire_debut_side_effects) enqueues the card's OWN
+   登場 abilities BY CARD ID — no stage-area scan. A full stage parks the card
+   in the waitroom, yet the finalize still calls the debut
+   (kanon_stage_full_falls_back_to_hand resolves PL!SP-PR-003-PR's debut from
+   the waitroom, drawing a card). The stage-area gates do not apply off-stage:
+   with no member area there is no position to filter. */
+int rb_trigger_debut_by_id(GameState *g, int pl, int card_id) {
+    if (!g || pl < 0 || pl > 1 || card_id < 0) return 0;
+    RB_AUTO_HEAP_ARRAY(int, moved, g->recently_moved.n);
+    for (int i = 0; i < g->recently_moved.n; i++) moved[i] = g->recently_moved.v[i];
+    int n_moved = g->recently_moved.n;
+    int n = rb_card_num_abilities((uint32_t)card_id);
+    int queued = 0;
+    for (int i = 0; i < n; i++) {
+        const Ability *ab = rb_card_ability_get((uint32_t)card_id, i);
+        if (!ab) continue;
+        if (!rb_ability_has_trigger(ab, RB_TK_DEBUT)) continue;
+        if (rb_ability_is_invalidated(g, card_id, "登場")) continue;
+        if (rb_use_limit_reached(&g->queue, card_id, i,
+                                 ab->use_limit < 0 ? 99 : ab->use_limit, g->turn))
+            continue;
+        if (rb_push_owned_entry(g, pl, card_id, i, "登場", moved, n_moved))
+            queued++;
+    }
+    return queued;
+}
+
 /* Rule 11.6.1: ライブ開始時 is an auto ability whose trigger condition is a
    live starting; 11.6.2 scopes it to the turn player's performance phase.
    Mirrors engine/src/turn/trigger_scan.rs::trigger_live_start_abilities. */

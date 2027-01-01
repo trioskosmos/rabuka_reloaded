@@ -1809,26 +1809,23 @@ void rb_move_finalize_card_movement(GameState *g, int actor,
     }
     rb_recalc_constants(g);
     if (rb_move_zone_is(destination, "stage")) {
-        /* Only a card that ACTUALLY reached a stage slot debuts. A full stage
-           parks the card in the waitroom (util.rs:2363-2367), and Rust's
-           finalize arm fires the debut per PLACED card (mod.rs:2566-2571,
-           Zone::Stage only). Measured: parity_deploy_recover
-           a_yoshiko_full_stage_graceful counted 3 debuts for 1 real placement. */
-        int pl = actor;
-        if (target && *target) { int t = rb_resolve_target_player(g, target); if (t >= 0) pl = t; }
+        /* mod.rs:2566-2571 fires the debut for EVERY card the finalize was
+           handed with a Stage destination — Rust's stage-full fallback in
+           place_taken_cards still extends moved_cards and returns Ok(false),
+           so a card parked in the waitroom by a full stage STILL debuts
+           (kanon_stage_full_falls_back_to_hand: 24156's debut draws). The old
+           on-stage filter suppressed it. The select-answer path that must NOT
+           debut a waitroom-fallen card returns early before any finalize
+           (handlers.rs:503-510), mirrored in choice_discard.c. */
         for (int i = 0; i < n_moved; i++) {
-            int on_stage = 0;
-            for (int s = 0; s < RB_STAGE_SIZE && !on_stage; s++)
-                if (g->p[pl].stage[s] == moved_cards[i]) on_stage = 1;
-            if (on_stage)
-                /* mod.rs:2566-2571 fires the debut with the move's own
-                   spawn_context source still in scope, which is what
-                   fire_debut_side_effects records (mod.rs:974-975). Passing
-                   NULL here lost the origin zone, so appearance_source gates
-                   (「控え室から登場している場合」) could never match an
-                   effect-driven placement. */
-                rb_move_fire_debut_side_effects(g, actor, moved_cards[i],
-                                                target ? target : "self", source);
+            /* mod.rs:2566-2571 fires the debut with the move's own
+               spawn_context source still in scope, which is what
+               fire_debut_side_effects records (mod.rs:974-975). Passing
+               NULL here lost the origin zone, so appearance_source gates
+               (「控え室から登場している場合」) could never match an
+               effect-driven placement. */
+            rb_move_fire_debut_side_effects(g, actor, moved_cards[i],
+                                            target ? target : "self", source);
         }
     }
 }
@@ -1966,8 +1963,15 @@ void rb_move_fire_debut_side_effects(GameState *g, int actor, int card_id,
                 suppress_debut = rbe_suppress_debut_ability_bool(ab->effect);
         }
     }
-    if (!suppress_debut)
-        rb_trigger_debut(g, pl, card_id);
+    if (!suppress_debut) {
+        /* mod.rs:1010-1045 enqueues the card's own 登場 abilities by id; the
+           stage-area scan only applies when the card actually reached a slot. */
+        int on_stage = 0;
+        for (int s = 0; s < RB_STAGE_SIZE && pl >= 0 && pl < 2; s++)
+            if (g->p[pl].stage[s] == card_id) on_stage = 1;
+        if (on_stage) rb_trigger_debut(g, pl, card_id);
+        else rb_trigger_debut_by_id(g, pl, card_id);
+    }
     else if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[DEBUT_SUPPRESS] card=%d pl=%d suppressed by current entry\n",
                 card_id, pl);

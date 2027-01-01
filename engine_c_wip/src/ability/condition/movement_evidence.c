@@ -236,6 +236,12 @@ static int rb_moved_source_new_format(const RbCondCtx *ctx, const Condition *c,
         }
         int *chosen = n_from_tm > 0 ? from_tm : result;
         int count = n_from_tm > 0 ? n_from_tm : n_result;
+        if (rb_debug_enabled("RB_MOVE_DEBUG"))
+            RB_DEBUG_LOG( "[MOVED_SOURCE] new_format leg=%d ev_n=%d tm_n=%d from_tm=%d "
+                    "result=%d has_snap=%d src=%s dst=%s self=%d\n",
+                    ev.leg, ev.n, g ? g->turn_movements.n : -1, n_from_tm, n_result,
+                    ev.has_snapshot, source_zone ? source_zone : "",
+                    dest_zone ? dest_zone : "", self_target);
         int copied = 0;
         for (int i = 0; i < count && copied < max; i++) out[copied++] = chosen[i];
         return copied;

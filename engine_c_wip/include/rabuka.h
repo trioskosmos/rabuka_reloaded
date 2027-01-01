@@ -3442,6 +3442,7 @@ int  rb_play_member(GameState *g, int pl, int hand_idx, int stage_pos); /* to st
 /* ── Triggers / phase / live / stats_pipeline ── */
 int  rb_trigger_is(const char *triggers, const char *needle);
 int  rb_trigger_debut(GameState *g, int pl, int card_id);
+int  rb_trigger_debut_by_id(GameState *g, int pl, int card_id);
 int  rb_trigger_live_start(GameState *g, int pl);
 int  rb_is_trigger_suppressed(GameState *g, int pl, const char *trigger_name);
 int  rb_trigger_live_success(GameState *g, int pl);

@@ -2058,6 +2058,9 @@ static int place_energy_deck_under_member(GameState *g, int who,
        rb_effect_count is Rust's dynamic_count_any-or-count fallback
        (dynamic_count.rs resolve_dynamic_count). */
     count = rb_effect_count(g, who, g->activating_card, e, 0);
+    /* energy.rs:429-431 — an empty energy deck returns BEFORE any target
+       resolution: no member prompt is offered for a card that cannot move. */
+    if (P->energy_deck.n == 0) return 1;
     const char *grp = rbe_group_names_str(e);
     int eligible[RB_STAGE_SIZE]; int ne = 0;
     for (int i = 0; i < RB_STAGE_SIZE; i++)

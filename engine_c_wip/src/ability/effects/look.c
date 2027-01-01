@@ -1415,9 +1415,22 @@ const char *remainder_zone = remainder_destination && *remainder_destination
     } else {
         look_append_cards(&player->discard, remainder, n_remainder);
     }
-    for (int i = 0; i < n_remainder; i++)
-        if (g->recently_moved.n < RB_MAX_RECENTLY_MOVED)
+    /* move/handlers.rs:1245-1252 — when the remainder is discarded the looked-at
+       cards are FINALIZED as a movement batch (`finalize_card_movement(gs,
+       &remaining_cards, &dest_zone, "deck_top", ...)`): typed movement events
+       (batch + turn log) with source "deck_top", not just a bare
+       recently_moved push. Without them a source+destination watcher
+       (「このメンバーがステージから控え室に置かれたとき」 大沢瑠璃乃
+       PL!HS-bp5-003-R＋) matched a deck→waitroom look move, because the only
+       zone evidence left was "the card now sits in the waitroom". */
+    int finalize_remainder = discard_remaining != 0;
+    for (int i = 0; i < n_remainder; i++) {
+        if (finalize_remainder)
+            rb_record_card_movement(g, remainder[i], RB_CORE_ZONE_DECK_TOP,
+                                    rb_core_zone_from_source_str(remainder_zone), owner, 1);
+        else if (g->recently_moved.n < RB_MAX_RECENTLY_MOVED)
             rb_i16vec_push(&g->recently_moved, remainder[i]);
+    }
 rb_i16vec_clear(&pool->cards);
    look_end_offer(g);
 }
