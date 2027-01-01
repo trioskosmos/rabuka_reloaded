@@ -1359,8 +1359,8 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
      * and dumped the member into the waitroom). The prompt then carries no
      * printed cost limit either, so resume-time validation cannot re-admit a
      * printed-only match. */
-    if (e && rbe_cost_reference_str(e) &&
-        !strcmp(rbe_cost_reference_str(e), "previous_moved_card") &&
+    const char *cost_ref = e ? rbe_cost_reference_str(e) : NULL;
+    if (cost_ref && !strcmp(cost_ref, "previous_moved_card") &&
         fp->has_cost_limit) {
         rb_recalc_constants(g);
         RbCardFilter blind = *fp;

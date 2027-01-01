@@ -1022,6 +1022,13 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
        a card priced 3. */
     cost = rb_compute_play_cost(g, pl, cid, 0);
     if (cost < 0) cost = 0;
+    /* Rule 9.6.2.3.3 (audit X-2): a baton touch is a substitute for waiting
+       the energy still to be paid, so it is available only while 1 or more [E]
+       remains. With the play cost already 0 (a cost-0 member, or one fully
+       discounted by a constant) there is nothing to substitute: the old member
+       simply leaves by the ordinary placement rule (10.5.1) and the
+       「バトンタッチした」 event (9.6.2.3.3.1) must not occur. */
+    if (is_baton && cost <= 0) is_baton = 0;
     if (is_baton) {
         /* Rule 9.6.2.3.3: the baton touch reduces the cost to pay by the
            replaced member's cost. */

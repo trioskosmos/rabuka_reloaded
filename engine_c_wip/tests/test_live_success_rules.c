@@ -253,15 +253,17 @@ static    TestGame tg;
     CHECK(choice == NULL, "victory resume needs no second winner choice");
     rb_execute_live_victory_determination(&tg.state);
 
-    CHECK_EQ(tg.state.p[0].success.n, 1, "first winner places one legal live");
-    CHECK_EQ(tg.state.p[1].success.n, 1, "second winner places one legal live");
-    CHECK(tg.state.p[0].success.n == 1 && tg.state.p[0].success.v[0] == legal,
-          "first winner stores the legal live");
-    CHECK(tg.state.p[1].success.n == 1 && tg.state.p[1].success.v[0] == legal,
-          "second winner stores the legal live");
+    /* Rule 8.4.7.1 (audit X-1): both players won and EACH has two cards in
+       their LIVE card zone at this point, so neither moves a card into the
+       success zone. */
+    CHECK_EQ(tg.state.p[0].success.n, 0, "8.4.7.1: p1 with 2 live cards moves none");
+    CHECK_EQ(tg.state.p[1].success.n, 0, "8.4.7.1: p2 with 2 live cards moves none");
     CHECK(test_zone_has_id(&tg, 0, "discard", restricted) &&
           test_zone_has_id(&tg, 1, "discard", restricted),
           "both restricted live cards go to the waitroom");
+    CHECK(test_zone_has_id(&tg, 0, "discard", legal) &&
+          test_zone_has_id(&tg, 1, "discard", legal),
+          "the legal live cards also leave the live zone (8.4.8)");
     CHECK_EQ(tg.state.live_victory_stage, 0, "victory placement resumes to completion");
 }
 

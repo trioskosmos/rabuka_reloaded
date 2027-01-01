@@ -2525,7 +2525,8 @@ int rb_max_distinct_group_names(const int *cards, int n) {
                 if (!strcmp(names[j], opts[k])) { idx = j; break; }
             if (idx < 0) {
                 if (n_names >= RB_GD_MAX_NAMES) continue;
-                snprintf(names[n_names], 64, "%s", opts[k]);
+                memcpy(names[n_names], opts[k], 64);
+                names[n_names][63] = '\0';
                 idx = n_names++;
             }
             mask |= 1ULL << idx;

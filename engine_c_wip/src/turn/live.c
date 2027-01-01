@@ -2011,8 +2011,12 @@ void rb_move_live_to_success_and_handle_wins(GameState *g) {
     if (!g) return;
     RbLiveMovedBatch batch;
     memset(&batch, 0, sizeof(batch));
-    int p1_must_skip = g->p1_live_won && g->p2_live_won && g->p[0].success.n >= 2;
-    int p2_must_skip = g->p1_live_won && g->p2_live_won && g->p[1].success.n >= 2;
+    /* Rule 8.4.7.1 (audit X-1): 「この時点で自身のライブ置き場にカードが2枚
+       あるプレイヤーは、カードを移動しません」 — ライブ置き場 is the LIVE
+       card zone (the same word 8.4.8 uses for the cards still sitting there),
+       not the success live card zone. */
+    int p1_must_skip = g->p1_live_won && g->p2_live_won && g->p[0].live.n >= 2;
+    int p2_must_skip = g->p1_live_won && g->p2_live_won && g->p[1].live.n >= 2;
     if (rb_try_take_success_zone_choice(g, g->p1_live_won, p1_must_skip,
                                         g->p[0].live.n, g->p[0].live.v, 0))
         return;
