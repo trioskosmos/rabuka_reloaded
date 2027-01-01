@@ -150,10 +150,6 @@ static int gain_target(const GameState *g, int actor, const AbilityEffect *e) {
     return -1;
 }
 
-static int gain_duration(const char *duration) {
-    return duration ? rb_parse_duration(duration) : RB_TEMP_PERM;
-}
-
 /* ability_ops.rs:211-282 copy_cost_card_ability: copies the printed ability
    selected by ability_gain_trigger from the cost card to this member. */
 static void rb_copy_cost_card_ability(GameState *g, int actor, AbilityEffect *e) {
@@ -216,7 +212,7 @@ void rb_gain_ability(GameState *g, int actor, AbilityEffect *e) {
             rb_mods_add_score(&g->mods, target, (int16_t)gain_value(inner));
         }
 
-        int dur = gain_duration(rbe_duration_str(e));
+        int dur = rb_effect_duration_kind(rbe_duration_str(e));
         if (dur != RB_TEMP_PERM) {
             RbTempEffect *te = rb_temp_effect_new(g);
             if (te) {
@@ -262,7 +258,7 @@ void rb_gain_ability(GameState *g, int actor, AbilityEffect *e) {
     if (blade) rb_mods_add_blade(&g->mods, target, blade);
     if (heart) rb_mods_add_heart(&g->mods, target, 0, heart);
     if (need)  rb_mods_add_need_heart(&g->mods, target, 0, need);
-    int dur = gain_duration(rbe_duration_str(e));
+    int dur = rb_effect_duration_kind(rbe_duration_str(e));
     if (dur != RB_TEMP_PERM) {
         RbTempEffect *te = rb_temp_effect_new(g);
         if (te) {

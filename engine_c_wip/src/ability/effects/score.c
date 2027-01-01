@@ -486,8 +486,7 @@ int rb_execute_modify_score(GameState *gs, int actor, AbilityEffect *e) {
     int has_floor = sc_has_floor(e);
     int is_set = (op_code == RB_SOP_SET);
     const char *dur_s = rbe_duration_str(e);
-    int temp_dur = (dur_s && strcmp(dur_s, "permanent") != 0)
-                       ? rb_parse_duration(dur_s) : RB_TEMP_PERM;
+    int temp_dur = rb_effect_duration_kind(dur_s);
     for (int i = 0; i < nr; i++) {
         if (!sc_apply_to_card(gs, e, recv[i], delta, has_floor, is_set))
             continue;

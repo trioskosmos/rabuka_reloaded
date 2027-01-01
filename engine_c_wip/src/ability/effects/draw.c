@@ -20,7 +20,9 @@
      resolve_gain_heart_color     -> rb_resolve_gain_heart_color
      make_card_effect_data        -> rb_make_card_effect_data
    Helper functions added: draw_target_player, draw_extra, draw_heart_colors,
-     draw_place_in_zone, draw_count_zone_cards, draw_is_deck_source.
+     draw_count_zone_cards, draw_is_deck_source.
+   Card placement goes through rb_place_card_in_zone (util_zone.c), the one
+   destination-zone authority; the local draw_place_in_zone copy is deleted.
 */
 
 /* ── R8/R9 typed wire vocabularies ──
@@ -166,88 +168,6 @@ static int draw_count_zone_cards(const RbPlayer *player, const char *source) {
     }
 }
 
-/* Mirrors util::place_card_in_zone(player, card, destination, ...).
-   Returns 1 if the card was placed, 0 if it fell back to hand (zone full / unknown).
-   g_of_player is the owning GameState (needed only for stage deployment
-   tracking); callers without one pass NULL.
-
-   deck_bottom and energy_deck are resolved from the DESTINATION STRING, before
-   rb_zone_of_str, because rb_zone_of_str (engine.c:60) collapses "deck_bottom"
-   onto RB_ZONE_DECK and has no energy_deck arm at all. Rust keeps them distinct:
-     util.rs:2426-2431  Zone::Deck | Zone::DeckTop -> main_deck.cards.insert(idx, card)
-     util.rs:2433-2436  Zone::DeckBottom             -> main_deck.cards.push(card)
-     util.rs:2437-2440  Zone::Energy                 -> energy_zone.cards.push(card)
-     util.rs:2441-2444  Zone::EnergyDeck             -> energy_deck.cards.push(card)
-   Taking the bottom-insert path for "deck_bottom" put the card on the TOP of the
-   deck (index 0 is the top, because the C deck bag is top-index-0 like Rust's
-   main_deck.v), and "energy_deck" fell through to the hand catch-all.
-
-   Rule 5.4.1: a 'place in zone' instruction moves the card to the named zone;
-   every destination arm below is that zone move. */
-static int draw_place_in_zone_g(GameState *g_of_player, RbPlayer *player, int card,
-                                const char *destination) {
-    if (destination && rb_core_zone_is(destination, RB_CORE_ZONE_DECK_BOTTOM)) {
-        /* util.rs:2433-2436 `Some(Zone::DeckBottom)` — push, i.e. the END of the
-           bag, which is the BOTTOM of the deck. */
-        rb_bag_push(&player->deck, card);
-        return 1;
-    }
-    if (destination && rb_core_zone_is(destination, RB_CORE_ZONE_ENERGY_DECK)) {
-        /* util.rs:2441-2444 `Some(Zone::EnergyDeck)` — push onto the energy deck. */
-        rb_bag_push(&player->energy_deck, card);
-        return 1;
-    }
-    RbZone z;
-    if (rb_zone_of_str(destination, &z) == 0) {
-        rb_bag_push(&player->hand, card);
-        return 1;
-    }
-    switch (z) {
-        case RB_ZONE_HAND:
-            rb_bag_push(&player->hand, card);
-            break;
-        case RB_ZONE_DECK:
-            /* Rust (util.rs:2087-2093): deck/deck_top insert at index 0 (top). */
-            rb_bag_insert(&player->deck, 0, card);
-            break;
-        case RB_ZONE_DISCARD:
-            rb_bag_push(&player->discard, card);
-            break;
-        case RB_ZONE_ENERGY:
-            rb_bag_push(&player->energy, card);
-            break;
-        case RB_ZONE_LIVE:
-            rb_bag_push(&player->live, card);
-            break;
-        case RB_ZONE_SUCCESS:
-            rb_bag_push(&player->success, card);
-            break;
-        case RB_ZONE_STAGE:
-            /* Rust (util.rs:2072-2086): deploy to first empty slot; stage
-               full falls back to discard, not hand. */
-            {
-                int placed = 0;
-                for (int s = 0; s < RB_STAGE_SIZE && !placed; s++)
-                    if (player->stage[s] == RB_EMPTY_SLOT) {
-                        player->stage[s] = card;
-                        placed = 1;
-                    }
-                if (placed && g_of_player)
-                    rb_zone_track_deployment(g_of_player, player - g_of_player->p, card);
-                else if (!placed)
-                    rb_bag_push(&player->discard, card);
-            }
-            break;
-        case RB_ZONE_RESOLUTION:
-        default:
-            rb_bag_push(&player->hand, card);
-            break;
-    }
-    return 1;
-}
-static int draw_place_in_zone(RbPlayer *player, int card, const char *destination) {
-    return draw_place_in_zone_g(NULL, player, card, destination);
-}
 static int draw_target_player(const AbilityEffect *e, int actor) {
     if (e && e->target) {
         if (rb_target_player_is(e->target, RB_TARGET_OPPONENT)) return actor ^ 1;
@@ -452,7 +372,7 @@ int rb_draw_cards_for_player(GameState *g, RbPlayer *player, int seat, uint8_t c
                       draw_exclude_self_passes(card, self_target_id);
 
         if (matches) {
-            draw_place_in_zone(player, card, destination ? destination : "hand");
+            rb_place_card_in_zone(g, seat, card, destination ? destination : "hand", -1);
             drawn++;
             rejected = 0;
         } else {
@@ -712,7 +632,7 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
             }
         }
         for (int i = 0; i < drawn; i++)
-            draw_place_in_zone(player, cards[i], destination);
+            rb_place_card_in_zone(g, target, cards[i], destination, -1);
         g->last_draw_count = final_count;
         draw_push_rule_log(g, source, destination, final_count);
         return drawn;

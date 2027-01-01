@@ -16,7 +16,6 @@ static int eval_ability_filter_with_card_check(const RbCondCtx *ctx,
                                               const Condition *c, const char *filter);
 int cond_distinct_is_set(const Condition *c);
 /* Cluster D helpers, defined at the foot of this file. */
-static int card_total_hearts(const Card *cc);
 const CondValue *cond_group_names(const Condition *c);
 int cond_no_excess_heart_flag(const struct GameState *g, int pl);
 int baton_touch_count_for(const struct GameState *g, int pl);
@@ -1168,7 +1167,7 @@ int cond_check_original_heart_filter(const struct GameState *g, const Condition 
     Card cc;
     if (!rb_decode_card_by_index((uint32_t)cid, &cc)) return 1;
     if (!cond_card_is_member(&cc)) { rb_free_card(&cc); return 1; }
-    int base = card_total_hearts(&cc);
+    int base = rb_card_total_hearts(&cc);
     rb_free_card(&cc);
     /* comparison.rs:1077-1089: one sum over the STORED entries, then the
        shared effective-stat clamp. Asking rb_mods_get_heart per colour folds
@@ -2802,25 +2801,6 @@ int get_group_card_count(const RbCondCtx *ctx, const Condition *c) {
 }
 
 /* ── evaluate_resource_condition: resource counting conditions ── */
-/* Mirror Card::total_hearts (core/card.rs:4453-4461): base_heart.values_sum()
-   when the card prints base hearts, else need_heart.values_sum(). A card that
-   prints neither contributes 0 — the previous port returned -1 here and every
-   aggregate added it unchecked, so one heartless member made the running total
-   go DOWN. Rust cannot express that state at all, because total_hearts() is a
-   u8 that returns 0. */
-/* Rule 2.9 / 2.11: a member's hearts are its printed heart icons, a live
-   card's are its need hearts -- the two sums this chooses between. */
-static int card_total_hearts(const Card *cc) {
-    if (cc->num_base > 0) {
-        int t = 0;
-        for (int i = 0; i < cc->num_base && i < cc->n_hearts; i++) t += cc->heart_count[i];
-        return t;
-    }
-    int t = 0;
-    int from = cc->num_base + cc->num_blade;
-    for (int i = from; i < from + cc->num_need && i < cc->n_hearts; i++) t += cc->heart_count[i];
-    return t;
-}
 /* get_card_total_hearts DELETED. Its only caller was eval_group_aggregate,
    itself a third copy of card.rs:409 check_aggregate_total that read two
    fields the wire never carries; the shared twin replaced both. The
@@ -2915,17 +2895,17 @@ static int count_surplus_heart(const RbCondCtx *ctx, const Condition *c, const c
         int cid = P->stage[i];
         if (cid == RB_EMPTY_SLOT) continue;
         Card cc; if (!rb_decode_card_by_index((uint32_t)cid, &cc)) continue;
-        member += card_total_hearts(&cc);
+        member += rb_card_total_hearts(&cc);
         rb_free_card(&cc);
     }
     for (int i = 0; i < P->live.n; i++) {
         Card cc; if (!rb_decode_card_by_index((uint32_t)P->live.v[i], &cc)) continue;
-        need += card_total_hearts(&cc);
+        need += rb_card_total_hearts(&cc);
         rb_free_card(&cc);
     }
     for (int i = 0; i < P->success.n; i++) {
         Card cc; if (!rb_decode_card_by_index((uint32_t)P->success.v[i], &cc)) continue;
-        need += card_total_hearts(&cc);
+        need += rb_card_total_hearts(&cc);
         rb_free_card(&cc);
     }
     int diff = member - need;
@@ -2983,20 +2963,20 @@ int eval_resource_count(const RbCondCtx *ctx, const Condition *c) {
             int cid = P->stage[i];
             if (cid == RB_EMPTY_SLOT) continue;
             Card cc; if (!rb_decode_card_by_index((uint32_t)cid, &cc)) continue;
-            heart_total += card_total_hearts(&cc);
+            heart_total += rb_card_total_hearts(&cc);
             rb_free_card(&cc);
         }
         for (int i = 0; i < P->live.n; i++) {
             Card cc;
             if (rb_decode_card_by_index((uint32_t)P->live.v[i], &cc)) {
-                need += card_total_hearts(&cc);
+                need += rb_card_total_hearts(&cc);
                 rb_free_card(&cc);
             }
         }
         for (int i = 0; i < P->success.n; i++) {
             Card cc;
             if (rb_decode_card_by_index((uint32_t)P->success.v[i], &cc)) {
-                need += card_total_hearts(&cc);
+                need += rb_card_total_hearts(&cc);
                 rb_free_card(&cc);
             }
         }

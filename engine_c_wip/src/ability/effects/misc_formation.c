@@ -106,7 +106,7 @@ void rb_effect_gain_surplus_heart(GameState *g, int actor, const AbilityEffect *
     const char *sign = rbe_sign_str(e);
     int is_all = rbe_all_bool(e);
     const char *dur = rbe_duration_str(e);
-    int is_temp = dur && strcmp(dur,"permanent")!=0;
+    int is_temp = rb_duration_is_temporary(dur);
 
     if(!is_all){
         const char *ctype = e->card_type_field[0] ? e->card_type_field : NULL;

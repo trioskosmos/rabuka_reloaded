@@ -127,15 +127,6 @@ static int s_state_wire_lookup(const char *s, const RbStateWirePair *t, int n) {
 #define RB_STATE_WIRE_LOOKUP(s, table) \
     s_state_wire_lookup((s), (table), (int)(sizeof(table) / sizeof((table)[0])))
 
-/* Duration: only "permanent" suppresses temporary-effect registration. */
-enum { RB_DUR_NONE = 0, RB_DUR_PERMANENT };
-static const RbStateWirePair s_duration_wire_table[] = {
-    { "permanent", RB_DUR_PERMANENT },
-};
-static int s_duration_kind(const char *s) {
-    return RB_STATE_WIRE_LOOKUP(s, s_duration_wire_table);
-}
-
 /* operation of modify_cost */
 enum { RB_COST_OP_NONE = 0, RB_COST_OP_ADD, RB_COST_OP_SET,
        RB_COST_OP_SET_FROM_REFERENCE, RB_COST_OP_SUBTRACT };
@@ -1399,7 +1390,7 @@ void rb_effect_set_blade_type(GameState *g, int actor, AbilityEffect *e, int hos
         if(s_excluded_group(cid, e) || s_excluded_chars(cid, e)) continue;
         int previous_blade_type = rb_mods_get_blade_type(&g->mods, cid);
         rb_mods_set_blade_type(&g->mods, cid, col);
-        if(duration && s_duration_kind(duration) != RB_DUR_PERMANENT)
+        if(rb_duration_is_temporary(duration))
             s_push_revert(g, cid, duration, RB_REVERT_BLADE_TYPE,
                           previous_blade_type, 0, NULL);
     }
@@ -1462,7 +1453,7 @@ void rb_effect_set_blade_count(GameState *g, int actor, AbilityEffect *e, int ho
         if (rb_debug_enabled("RB_MOVE_DEBUG")) fprintf(stderr, "%d,", ids[i]);
         int previous = rb_modmap_val(&g->mods.blade, ids[i]).set;
         rb_mods_set_blade(&g->mods, ids[i], value);
-        if(duration && s_duration_kind(duration) != RB_DUR_PERMANENT)
+        if(rb_duration_is_temporary(duration))
             s_push_revert(g, ids[i], duration, RB_REVERT_BLADE_SET, previous, 0, NULL);
     }
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
@@ -1709,7 +1700,7 @@ void rb_effect_grant_blade_heart(GameState *g, int actor, AbilityEffect *e, int 
     g->mods.orange_blade_grant[seat] = 1;
     const char *duration = rbe_duration_str(e);
     RB_DEBUG_LOG("[GRANT_BLADE_HEART] owner seat=%d until %s\n", seat, duration ? duration : "(none)");
-    if (duration && s_duration_kind(duration) != RB_DUR_PERMANENT) {
+    if (rb_duration_is_temporary(duration)) {
         if (rb_push_temporary_effect(g, -1, rb_parse_duration(duration), 0, 0, 0, NULL, NULL)) {
             RbTempEffect *te = &g->temp_effects[g->n_temp_effects - 1];
             te->revert_kind = RB_REVERT_ORANGE_GRANT;
@@ -1829,7 +1820,7 @@ void rb_effect_transform_heart_colors(GameState *g, int actor, AbilityEffect *e,
            end. Only a finite duration is registered (util.rs
            push_temporary_effect skips None/permanent). */
         const char *dur_s = rbe_duration_str(e);
-        if (dur_s && s_duration_kind(dur_s) != RB_DUR_PERMANENT) {
+        if (rb_duration_is_temporary(dur_s)) {
             int items[8];
             for (int c = 0; c < 8; c++) items[c] = (c == dest) ? moved : 0;
             for (int si = 0; si < n_sources; si++)
@@ -2245,7 +2236,7 @@ void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_c
                                                rb_saturate_i16(additive));
             int d = resolved - current;
             rb_mods_add_cost(&g->mods, ids[i], d);
-            if(duration && s_duration_kind(duration) != RB_DUR_PERMANENT) {
+            if(rb_duration_is_temporary(duration)) {
                 int before = g->n_temp_effects;
                 s_push_revert(g, ids[i], duration, RB_REVERT_NONE, 0, 0, NULL);
                 if(g->n_temp_effects > before)
@@ -2266,11 +2257,11 @@ void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_c
         if(op_kind == RB_COST_OP_SET) {
             int previous = rb_modmap_val(&g->mods.cost, ids[i]).set;
             rb_mods_set_cost(&g->mods, ids[i], delta);
-            if(duration && s_duration_kind(duration) != RB_DUR_PERMANENT)
+            if(rb_duration_is_temporary(duration))
                 s_push_revert(g, ids[i], duration, RB_REVERT_COST_SET, previous, 0, NULL);
         } else {
                 rb_mods_add_cost(&g->mods, ids[i], delta);
-            if(duration && s_duration_kind(duration) != RB_DUR_PERMANENT) {
+            if(rb_duration_is_temporary(duration)) {
                 int before = g->n_temp_effects;
                 s_push_revert(g, ids[i], duration, RB_REVERT_NONE, 0, 0, NULL);
                 if(g->n_temp_effects > before)
@@ -2694,7 +2685,7 @@ static const char *s_player_prefix(GameState *g, int card_id){
 
 static void s_push_revert(GameState *g, int card_id, const char *duration, int kind,
                           int previous, int previous2, const char *text) {
-    if (!g || card_id < 0 || !duration || s_duration_kind(duration) == RB_DUR_PERMANENT) return;
+    if (!g || card_id < 0 || !rb_duration_is_temporary(duration)) return;
     RbTempEffect *te = rb_temp_effect_new(g);
     if (!te) return;
     te->card_id = card_id;
@@ -2769,18 +2760,12 @@ static int s_state_filter_matches(GameState *g, const AbilityEffect *e, int card
    need hearts are never folded in (Q149/Q172: 「ハートの総数」 counts the
    member's basic hearts plus ability-granted ones, not blade/need hearts).
 
-   CITATION CORRECTION 2026-10-05: this comment (and the two sibling copies at
-   ability/condition.c and ability/util.c) cited `card.rs:4194-4202`. The real
-   `pub fn total_hearts` body is card.rs:4453-4461 — 4194 and 4263 land in
-   unrelated card methods, and so does 4370-4379 (that range is the
-   surplus-heart per-colour loop, `card.rs:4360-4388`). Verified by locating
-   the single `pub fn total_hearts` in engine/src/core/card.rs.
+   CITATION CORRECTION 2026-10-05: the body is card.rs:4453-4461 — 4194 and
+   4263 land in unrelated card methods, and so does 4370-4379 (that range is
+   the surplus-heart per-colour loop, `card.rs:4360-4388`).
 
-   SEMANTICS UNCHANGED, and deliberately still a DUPLICATE rather than a
-   consolidation: the three copies agree on the shape above, which is what
-   tests/test_parity_dead_twins.c pins. Consolidating is not provably safe
-   here because two of the three live in translation units this batch does not
-   own (see BLOCKED-ON in the batch report).
+   THE ONE AUTHORITY (2027-01-01): the hand-rolled sibling copies in
+   ability/condition.c and ability/util.c were deleted; both call this.
 
     Rule 2.9.1: a member's hearts are the hearts its player gains for the live
     success check (8.3.14-8.3.16); Rule 2.9.3: every heart-icon column printed

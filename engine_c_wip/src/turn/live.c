@@ -132,23 +132,16 @@ typedef struct {
     int draw_icons;
 } RbYellIconOutcome;
 
-/* EXPORTED (was `static`). engine/src/ability/effects/reyell.rs:160 is the
-   second production caller of Rust's `pub fn process_yell_revealed_card_icons`
-   (the first is live.rs:1997, inside process_yell_zone_cards), and its C port
-   src/ability/effects/rules.c:1997 carries a byte-for-byte duplicate of this
-   body under the name `r_yell_icons`, with the note "live.c owns a `static`
-   copy; this local mirror keeps rules.c self-contained until live.c exports it
-   (CROSS-FILE REQUEST 4)". This is that export. The signature is deliberately
-   FLAT (out-params, int return) so rules.c can call it with nothing but an
-   `extern` declaration; the return value is 1 when the card decoded, 0 when it
-   did not (Rust: `if let Some(card) = card_db.get_card(*card_id)` — the whole
-   body is skipped for an unknown id). Once rules.c drops its copy and adds the
-   extern, the three hand-rolled variants of this decode (here, r_yell_icons,
-   and phase.c:1369 ptc_yell_had_draw_icon) become one.
-
-   CROSS-FILE REQUEST to the owner of src/ability/effects/rules.c: add
-          and delete r_yell_icons (rules.c:1992-2031) plus its call at rules.c:2129.
-   Adding it to include/rabuka.h is the header owner's call, not this file's. */
+/* THE ONE AUTHORITY for the yell-revealed card icon decode. Rust has two
+   production callers of `process_yell_revealed_card_icons` (live.rs:1997
+   inside process_yell_zone_cards, reyell.rs:160) and the C had three
+   hand-rolled copies (here, rules.c's r_yell_icons, phase.c's
+   ptc_yell_had_draw_icon); the other two are deleted and call this. The
+   signature is deliberately FLAT (out-params, int return) so any translation
+   unit can call it with an `extern` declaration (rabuka_internal.h); the
+   return value is 1 when the card decoded, 0 when it did not (Rust:
+   `if let Some(card) = card_db.get_card(*card_id)` — the whole body is
+   skipped for an unknown id). */
 /* Rule anchors (cheer.rs:46-54): 8.3.13 tallies the yell-revealed blade
    hearts, 8.3.13.1 gives one draw per draw icon, 8.3.16.1.1 lets an ALL icon
    count as any one of the six colours, and 8.4.2.1 adds one to the live total

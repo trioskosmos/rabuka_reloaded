@@ -870,14 +870,6 @@ static int heart_count_in_range(const Card *c, int hc, int start, int end) {
     return total;
 }
 
-/* Mirror Card::total_hearts (card.rs:4453-4461): base_heart.values_sum() when the
-   card prints base hearts (a member), else need_heart.values_sum() over the need
-   slice (a live card's cost hearts). Blade hearts are never counted. */
-static int card_total_hearts(const Card *c) {
-    if (c->num_base > 0) return heart_count_in_range(c, -1, 0, c->num_base);
-    return heart_count_in_range(c, -1, c->num_base + c->num_blade,
-                                c->num_base + c->num_blade + c->num_need);
-}
 
 /* Mirror util.rs::heart_count_for_threshold (util.rs:1111-1120): whichever of the
    printed base heart and the need heart holds more hearts of `color` counts. */
@@ -986,6 +978,18 @@ int rb_target_player_index(const char *target, const char *master) {
     if (rb_target_player_is(target, RB_TARGET_SELF))     return master_p2 ? 1 : 0;
     if (rb_target_player_is(target, RB_TARGET_OPPONENT)) return master_p2 ? 0 : 1;
     return rb_seat_from_label(target);
+}
+
+/* Mirror util.rs::is_temporary_duration — the ONE authority for "this
+   duration string makes an effect temporary" (set and not `permanent`). */
+int rb_duration_is_temporary(const char *s) {
+    return s && strcmp(s, "permanent") != 0;
+}
+
+/* The temporary-effect kind of a duration that may be absent: an absent
+   duration means permanent (no expiry). */
+int rb_effect_duration_kind(const char *s) {
+    return s ? rb_parse_duration(s) : RB_TEMP_PERM;
 }
 
 /* Mirror util.rs::parse_duration. */
@@ -1313,7 +1317,7 @@ static int local_filter_matches(const LocalCardFilter *f, int card_id) {
                 total = heart_count_in_range(&c, hc,
                     c.num_base + c.num_blade, c.num_base + c.num_blade + c.num_need);
             } else {
-                total = card_total_hearts(&c);
+                total = rb_card_total_hearts(&c);
             }
             rb_free_card(&c);
         }
@@ -1344,7 +1348,7 @@ static int local_filter_matches(const LocalCardFilter *f, int card_id) {
               .map(|bh| bh.hearts.values().fold(0u8, |a, n| a.saturating_add(*n)))
               .unwrap_or(0)
        so a live card or energy card (no base_heart) totals 0 and therefore
-       satisfies 「1個以下」. card_total_hearts() is the WRONG total here — it
+       satisfies 「1個以下」. rb_card_total_hearts() is the WRONG total here — it
        falls back to need_heart on a live card (util.rs:1592-1597 uses it for
        need_heart_total) — so the base slice is summed directly.
        DEFAULT operator is "<=", NOT compare_counts' ">=": util.rs:1907 spells

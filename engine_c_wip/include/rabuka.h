@@ -4055,6 +4055,11 @@ typedef enum {
 
 /* Mirror util.rs::parse_duration — maps a duration string to an RB_TEMP_* kind. */
 int  rb_parse_duration(const char *s);
+/* Mirror util.rs::is_temporary_duration — the ONE authority for whether a
+   duration string (may be NULL) makes an effect temporary. */
+int  rb_duration_is_temporary(const char *s);
+/* The RB_TEMP_* kind of a duration that may be absent (absent = permanent). */
+int  rb_effect_duration_kind(const char *s);
 /* ⛔ DECLARATION DELETED 2026-10-04. `extern const char *RB_KNOWN_GROUPS[5]`
  * (the canonical group taxonomy, per Rust `util.rs:956`) was declared here and
  * **DEFINED NOWHERE in `src/`** — a dangling extern, i.e. a link error waiting

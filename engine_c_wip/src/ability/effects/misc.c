@@ -183,19 +183,6 @@ static int stage_swap(GameState *g, int who, int from, int to){
     return 1;
 }
 
-/* Duration string → RB_TEMP_* kind.
- *
- * Rule 8.4.11: at the live-win check timing, effects whose deadline is
- * 'ターンの終わりまで' or 'ライブ終了時まで' cease; `permanent` has no such
- * deadline. */
-static int effect_duration(const AbilityEffect *e){
-    const char *d = rbe_duration_str(e);
-    return d ? rb_parse_duration(d) : RB_TEMP_PERM;
-}
-static int duration_is_temporary(const AbilityEffect *e){
-    const char *d = rbe_duration_str(e);
-    return d && strcmp(d,"permanent")!=0;
-}
 
 /* Register revert data for a temporary grant. */
 static void push_temporary_effect(GameState *g, int card_id, int dur,
@@ -1150,7 +1137,7 @@ static int h_gain_heart_colors_from_selected_card(GameState *g, int actor,
                                                    const AbilityEffect *e){
     int who = misc_target_player(actor,e);
     RbPlayer *P=&g->p[who];
-    int dur = duration_is_temporary(e) ? effect_duration(e) : RB_TEMP_PERM;
+    int dur = rb_effect_duration_kind(rbe_duration_str(e));
     if(g->n_selected_cards==0) return 1;
     int selected = g->selected_cards[0];
     Card sc;
@@ -1240,7 +1227,7 @@ static int h_gain_heart_all_type(GameState *g, int actor, const AbilityEffect *e
     rb_mods_add_heart_with_trace(&g->mods, card_id, RB_HEART_ALL, amount,
                                  card_id, e->text);
     push_temporary_effect(g, card_id,
-                          duration_is_temporary(e)?effect_duration(e):RB_TEMP_PERM,
+                          rb_effect_duration_kind(rbe_duration_str(e)),
                           0, heart);
     return 1;
 }
@@ -1267,7 +1254,7 @@ static int h_gain_distinct_discarded_heart_colors(GameState *g, const AbilityEff
         }
         rb_free_card(&c);
     }
-    int dur = duration_is_temporary(e)?effect_duration(e):RB_TEMP_PERM;
+    int dur = rb_effect_duration_kind(rbe_duration_str(e));
     for(int i=0;i<nd;i++){
         int amt=1;
         /* resource.rs:332-340 (the BP6 distinct-colour branch) attributes the
@@ -1301,7 +1288,7 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
         RB_DEBUG_LOG( "[GAIN_WHO] actor=%d target=%s who=%d res=%s count=%d dur=%s(%d)\n",
                 actor, e->target ? e->target : "-", who, res ? res : "-", e->count,
                 rbe_duration_str(e) ? rbe_duration_str(e) : "-",
-                duration_is_temporary(e) ? effect_duration(e) : RB_TEMP_PERM);
+                rb_effect_duration_kind(rbe_duration_str(e)));
     RbPlayer *P=&g->p[who];
 
     /* ResourceKind::Other — Rust misc.rs:25-40 classifies every resource that
@@ -1329,7 +1316,7 @@ static int h_gain_resource(GameState *g, int actor, const AbilityEffect *e){
     int exclude_self_id = rbe_exclude_self_bool(e) ? activating : -1;
     const char *sign = rbe_sign_str(e);
     int is_negative = sign && !strcmp(sign,"negative");
-    int dur = duration_is_temporary(e) ? effect_duration(e) : RB_TEMP_PERM;
+    int dur = rb_effect_duration_kind(rbe_duration_str(e));
     const char *ctype = e->card_type_field[0] ? e->card_type_field : NULL;
     int tc = rbe_target_count_atoi(e,-1);
     int distinct = e->distinct_flag || rbe_distinct_bool(e);
