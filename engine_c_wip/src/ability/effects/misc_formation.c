@@ -191,15 +191,17 @@ void rb_effect_gain_surplus_heart(GameState *g, int actor, const AbilityEffect *
  *      through, so the exclusion fired against the wrong card whenever the two
  *      differed. Same defect class as condition.c's exclude_self arm.
  *
- * NOT reproduced here: position.rs:724-733, the SOURCE-area exclusion. It is
- * real in Rust, but it is INERT on the C path — the destination list a
- * position_change answer is matched against is built at ANSWER time in
- * choice.c:4389-4399, which already skips the source area, and the C's prompt
- * does not carry an option list for this function to filter. Adding it here
- * changed no list and only cost the source-position prompt its own area in the
- * emptiness gate (measured: parity_zones_position 21 failures with it, 20
- * without). Duplicating it would be a second, non-authoritative copy of a rule
- * choice.c already owns.
+ * The SOURCE-area exclusion (position.rs:724-733, `!multiple_targets` +
+ * `source_position` index) now lives HERE too: the position-destination prompt
+ * carries the computed list as its option list (misc.c
+ * position_destination_prompt), so this function is the ONE authority for both
+ * the emptiness gate and the answer index — the answer is an index into the
+ * option list, so the list must be exactly Rust's. Before the prompt carried
+ * it, this term was omitted and the C offered (and resolved answers against)
+ * every occupied-but-wrong area: PL!S-bp5-111-R (position_change_triggered_
+ * grant_blade_to_moved_members, group-filtered Aqours/Saint Snow destination)
+ * offered left+right where Rust offered only right, so answer 0 moved the
+ * member left instead of right.
  *
  * The `planned_zones` formation skip (:702-707 / :713) and the empty-slot rule
  * (:746-758) were already present and are left exactly as they were.
@@ -222,6 +224,11 @@ int rb_misc_position_destinations(const GameState *g, int actor,
      * condition.c's exclude_self arm: excluding nothing is Rust's answer when
      * gs.activating_card is None). */
     int exclude_id = (g->activating_card >= 0) ? g->activating_card : host_cid;
+    /* position.rs:724-733 — the source area is never a destination on a
+     * single-member position change (a formation change keeps it: a member may
+     * land in the area another member vacates). */
+    const char *src_pos = rbe_source_position_str(e);
+    int src_idx = (src_pos && *src_pos) ? rb_stage_position_index(src_pos) : -1;
     int n=0;
     int planned[3]={0,0,0};
     for(int i=0;i<n_plan;i++)
@@ -230,6 +237,7 @@ int rb_misc_position_destinations(const GameState *g, int actor,
         const char *pos_name = q==0?"left":q==1?"center":"right";
         if(planned[q]) continue;
         if(exclude_pos && !strcmp(pos_name,exclude_pos)) continue;
+        if(!is_formation && src_idx >= 0 && q == src_idx) continue;
         if(exclude_self && P->stage[q]==exclude_id) continue;
         int cid=P->stage[q];
         if(group_csv && *group_csv){

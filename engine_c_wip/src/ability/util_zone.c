@@ -47,6 +47,10 @@ static const RbBag *rb_zone_bag(const GameState *g, int pl, const char *zone)
         rb_core_zone_is(zone, RB_CORE_ZONE_WAITROOM)) return &P->discard;
     if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY) ||
         rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_ZONE)) return &P->energy;
+    /* Rust zones.rs:20 maps EnergyDeck to &player.energy_deck.cards ("the
+       energy deck is a first-class per-unit counting zone", PL!N-bp8-005).
+       The old table predated that arm and dropped energy_deck to NULL. */
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_DECK)) return &P->energy_deck;
     if (!strcmp(zone, "live") || rb_core_zone_is(zone, RB_CORE_ZONE_LIVE_CARD_ZONE)) return &P->live;
     if (!strcmp(zone, "success") || !strcmp(zone, "success_live_zone") ||
         !strcmp(zone, "success_live_card_zone")) return &P->success;
@@ -263,11 +267,12 @@ int rb_count_in_zone(const GameState *g, int pl, const char *zone) {
 
 /* Resolve a zone STRING to the bag that physically holds it.
  *
- * Mirror engine/src/ability/util.rs:2066-2088 `zone_cards`, which maps
- * `Deck | DeckTop | DeckBottom` onto the SAME `main_deck` slice and falls into
- * the `_ => &[]` arm for `Zone::EnergyDeck` -- so energy_deck counts as EMPTY
- * there and must keep resolving to NULL below (rb_count_in_zone shares this
- * helper). The deck_top/deck_bottom arms were simply absent, which made
+ * Mirror engine/src/ability/util/zones.rs:12-40 `zone_cards`, which maps
+ * `Deck | DeckTop | DeckBottom` onto the SAME `main_deck` slice and (since
+ * the PL!N-bp8-005 energy-deck per-unit work) maps `Zone::EnergyDeck` onto
+ * `energy_deck.cards` — that arm is mirrored below. (This note used to say
+ * Rust omitted EnergyDeck; that was the pre-zones.rs table.) The
+ * deck_top/deck_bottom arms were simply absent, which made
  * rb_place_card_in_zone() report "not placed" for them AFTER the caller had
  * already lifted the card out of its source: the card was DELETED from the
  * game. Proof: test_parity_bp7 kanon_selects_each_group_to_deck_bottom_and_draws
@@ -281,44 +286,20 @@ int rb_count_in_zone(const GameState *g, int pl, const char *zone) {
  * ── ADJUDICATED AGAINST src/test_game.c's `zone_bag` (the "divergent alias
  *    tables" finding). DO NOT MERGE THE TWO.
  *
- * A global census flagged two static functions named `zone_bag` with different
- * zone->bag tables and asked for one to be unified or renamed. Checked against
- * Rust rather than against token similarity, and they are NOT duplicates --
- * they answer two different questions, each correctly:
- *
- *   THIS function ports Rust `zone_cards` (util.rs:2211-2234), whose match arms
- *   are Hand / Deck+DeckTop+DeckBottom / Discard+Waitroom / EnergyZone+Energy /
- *   LiveCardZone / SuccessLiveZone. `Zone::EnergyDeck` is NOT among them, so it
- *   reaches the `_ => &[]` arm and yields an EMPTY slice. Every consumer here
- *   (rb_count_in_zone, rb_remove_card_from_zone, rb_place_card_in_zone) is
- *   therefore right to report energy_deck as empty, and this table is correct
- *   AS IT STANDS. Changing it to include energy_deck would make
- *   rb_count_in_zone disagree with Rust `count_in_zone` (util.rs:2264-2281),
- *   which is built on `zone_cards`.
- *
- *   test_game.c:723 `zone_bag` is NOT a port of `zone_cards`. It is a test
- *   INSPECTION helper behind test_zone_len / test_zone_ids /
- *   test_zone_count_of_id / test_zone_has_id, whose job is "what is physically
- *   in this collection" -- and `energy_deck` IS a real collection there
- *   (Rust tests read `player.energy_deck.cards` directly).
- *
- * Unifying them would have deleted a correct function, which is the same trap
- * the census itself recorded for `card_total_hearts`. So the TABLE IS UNCHANGED
- * and only the NAME moved: `zone_bag` -> `zone_cards_bag`, naming the Rust item
- * this one ports. That is enough -- the hazard was never the two tables, it was
- * that one grep returned two tables and no way to tell which applied.
- *
- * HAZARD REPORTED, NOT FIXED (test_game.c is not this file's): a C test that
- * asserts PARITY against a Rust `zone_cards(...)` call using "energy_deck",
- * "deck_top" or "deck_bottom" gets a different answer from
- * test_zone_len/test_zone_ids than the Rust reference would give. That is a
- * measurement hazard in the test harness, not an engine bug. */
+ * A global census flagged two static functions named `zone_bag` and asked for
+ * one to be unified or renamed. They are NOT duplicates: this one ports Rust
+ * `zone_cards` (zones.rs:12-40); test_game.c:723 `zone_bag` is a test
+ * INSPECTION helper behind test_zone_len / test_zone_ids / test_zone_has_id.
+ * The two now agree on every zone (both map energy_deck), but they remain
+ * separate homes for different questions. The name was moved
+ * `zone_bag` -> `zone_cards_bag` so a grep says which one it found. */
 static RbBag *zone_cards_bag(RbPlayer *P, const char *zone) {
     if (rb_core_zone_is(zone, RB_CORE_ZONE_HAND)) return &P->hand;
     if (rb_core_zone_is(zone, RB_CORE_ZONE_DECK) || !strcmp(zone, "main_deck") ||
         rb_core_zone_is(zone, RB_CORE_ZONE_DECK_TOP) || rb_core_zone_is(zone, RB_CORE_ZONE_DECK_BOTTOM)) return &P->deck;
     if (rb_core_zone_is(zone, RB_CORE_ZONE_WAITROOM) || rb_core_zone_is(zone, RB_CORE_ZONE_DISCARD)) return &P->discard;
     if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY) || rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_ZONE)) return &P->energy;
+    if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_DECK)) return &P->energy_deck;
     if (!strcmp(zone, "live") || rb_core_zone_is(zone, RB_CORE_ZONE_LIVE_CARD_ZONE)) return &P->live;
     if (!strcmp(zone, "success") || !strcmp(zone, "success_live_zone") ||
         !strcmp(zone, "success_live_card_zone")) return &P->success;

@@ -2100,6 +2100,14 @@ static void withdraw_constant_cost_cb(int key, int16_t v, void *vctx) {
     if (v) rb_mods_add_cost(&c->g->mods, key, -v);
 }
 
+/* Rust constant_cost.rs:383-396 withdraws exactly the keys of the PREVIOUS
+   constant_cost_set_bonuses ledger; a set override that ledger does not own
+   (a play-time reduction set) survives the pass. */
+static void withdraw_constant_cost_set_cb(int key, int16_t v, void *vctx) {
+    struct const_withdraw_ctx *c = (struct const_withdraw_ctx *)vctx;
+    if (v) rb_mods_clear_cost_set(&c->g->mods, key);
+}
+
 static void withdraw_constant_heart_cb(int key, int16_t v, void *vctx) {
     struct const_withdraw_ctx *c = (struct const_withdraw_ctx *)vctx;
     if (v) rb_mods_add_heart(&c->g->mods, key / 8, key % 8, -v);
@@ -2155,6 +2163,10 @@ void rb_recalc_constants(GameState *g) {
     if (g->mods.constant_cost.n) {
         rb_si16_foreach(&g->mods.constant_cost, withdraw_constant_cost_cb, &wctx);
         rb_si16_clear(&g->mods.constant_cost);
+    }
+    if (g->mods.constant_cost_set.n) {
+        rb_si16_foreach(&g->mods.constant_cost_set, withdraw_constant_cost_set_cb, &wctx);
+        rb_si16_clear(&g->mods.constant_cost_set);
     }
     if (g->mods.constant_heart.n) {
         rb_si16_foreach(&g->mods.constant_heart, withdraw_constant_heart_cb, &wctx);

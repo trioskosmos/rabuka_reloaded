@@ -526,6 +526,12 @@ typedef struct {
                                         set channel only, additive bonuses stay */
     RbSparseI16     constant_score;
     RbSparseI16     constant_cost;
+    /* Set-override ledger (Rust mods.constant_cost_set_bonuses, emitted as
+       `CL X` / emitted by the trace exporter): what the 常時 cost pass itself
+       committed through Modifier::Set. Only these are withdrawn by the next
+       pass — a play-time reduction set (Q350) is NOT constant-owned and must
+       survive a recalculation. */
+    RbSparseI16     constant_cost_set;
 /* Success-zone bonus ledgers — Rust GameModifiers (game_modifiers.rs:244/247/250).
  * These are what makes E1 `evaluate_success_zone_constant_modifiers`
  * (modifiers.rs:2188) portable: its withdraw-then-reapply ledger needs to know

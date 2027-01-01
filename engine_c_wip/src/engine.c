@@ -850,8 +850,11 @@ static int rb_ptc_reenter_with_explicit(GameState *g, RbExplicitPlay exp) {
         placed = rb_play_member_ex(g, pl, hand, area, use_bt);
     g->ptc_resuming = 0;
     g->ptc_active = 0;
-    /* phases.rs:2136-2138 — clear the one-time set cost after use. */
-    rb_mods_clear_cost_set(&g->mods, card);
+    /* phases.rs:2136-2138 — clear the one-time set cost after a play that
+       actually landed. Rust reaches the clear at the tail of the successful
+       play; a refused play returns Err earlier and keeps the set modifier
+       (Q350: 5 energy cannot pay 6, expected M cost 11 stays on the card). */
+    if (placed) rb_mods_clear_cost_set(&g->mods, card);
     if (!placed) memset(&g->explicit_play, 0, sizeof(g->explicit_play));
     return placed;
 }

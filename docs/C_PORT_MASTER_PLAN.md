@@ -33,22 +33,22 @@
   piecemeal Flat ISA lowering, restoring deleted code.
 
 <!-- AUTO-GENERATED BEGIN: master-baseline -->
-## 2. Current measured state (report_dp3, `traces_20270101_130000`)
+## 2. Current measured state (report_dp7, `traces_20270101_130000`)
 
-Measured from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_dp3` (5,745 traces replayed).
+Measured from `C:\Users\trios\AppData\Local\Temp\rb_trace_parity\report_dp7` (5,745 traces replayed).
 
 | Gate | Result |
 |---|---|
-| Full trace parity | **5,711 PASS / 34 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes |
+| Full trace parity | **5,715 PASS / 30 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes |
 | C host gate (`bash tools/run_all_parallel.sh 4`) | **60 PASSED / 0 RED** |
 | `make regen-check` | **PASSED**, `sizeof(GameState) = 33,008 B` (pinned ceiling 2,097,152) |
-| Soak | `match_soak` **32/32 PASS**, `multi_match_soak` **20/20 PASS**, 0 crashes |
+| Soak | `match_soak` **PASS**, `multi_match_soak` **20/20 PASS**, 0 crashes |
 | Rust oracle gate | 6,531 passed / 0 failed |
 
 Trace buckets:
-- `DIVERGED` 34 = genuine C behaviour differences, grouped under §3 P3 below.
+- `DIVERGED` 30 = genuine C behaviour differences, grouped under §3 P3 below.
 - `PARTIAL` 0 / `SETUP_ONLY` 0 — status semantics and harness gaps are in [TRACE_V2_RECOMPUTE_AND_PRUNING.md](TRACE_V2_RECOMPUTE_AND_PRUNING.md); `blocked_steps=1` inside already-DIVERGED traces.
-- Diff metrics: `actions_fail=44`, `ar_mismatch=4`, `sync_bad=0`, `checks_fail=0`, `ops_skipped=0`, `resyncs=45`.
+- Diff metrics: `actions_fail=39`, `ar_mismatch=4`, `sync_bad=0`, `checks_fail=0`, `ops_skipped=0`, `resyncs=40`.
 <!-- AUTO-GENERATED END: master-baseline -->
 
 `PARTIAL` / `SETUP_ONLY` were cleared by delta `SYNC` import, direct Rust
@@ -177,19 +177,19 @@ or card level; triage all traces at once and fan out by handler lane with
 `--trace-list` subset replay.
 
 <!-- AUTO-GENERATED BEGIN: master-p3 -->
-Measured on `report_dp3` on corpus `traces_20270101_130000`: **34 DIVERGED**, 33 AST-shape blocks, 5 mechanism families.
+Measured on `report_dp7` on corpus `traces_20270101_130000`: **30 DIVERGED**, 29 AST-shape blocks, 5 mechanism families.
 
 | Family | Traces | Share | Top classes |
 |---|---:|---:|---|
-| `prompt_resume_boundary` | 12 | 35% | prompt_mismatch (10), prompt_options_mismatch (2) |
-| `modifier_windows` | 10 | 29% | mod_blade_mismatch (3), mod_heart_mismatch (3), mod_cost_mismatch (2) |
-| `zone_transfer_ledger` | 9 | 26% | stage_mismatch (2), under_cards_mismatch (2), zone_transfer:missing_live_discard (2) |
+| `prompt_resume_boundary` | 11 | 37% | prompt_mismatch (9), prompt_options_mismatch (2) |
+| `modifier_windows` | 7 | 23% | mod_heart_mismatch (3), mod_blade_mismatch (2), mod_score_mismatch (2) |
+| `zone_transfer_ledger` | 9 | 30% | stage_mismatch (2), under_cards_mismatch (2), zone_transfer:missing_live_discard (2) |
 | `energy_ledger` | 1 | 3% | energy_mismatch (1) |
-| `other` | 2 | 6% | other_delta (2) |
+| `other` | 2 | 7% | other_delta (2) |
 
-Top semantic classes: `prompt_mismatch` (10), `mod_blade_mismatch` (3), `mod_heart_mismatch` (3), `stage_mismatch` (2), `mod_cost_mismatch` (2), `prompt_options_mismatch` (2).
-Top ops: `A resume` (11), `A select` (9), `A process_pending` (5), `A play` (2), `A activate` (2), `R recalc` (2).
-Top C handler lanes: `src/ability/choice.c` (24), `src/ability/ability_queue.c` (24), `src/core/modifiers.c` (10), `src/ability/effects/move.c` (4), `src/ability/effects/state.c` (3).
+Top semantic classes: `prompt_mismatch` (9), `mod_heart_mismatch` (3), `mod_blade_mismatch` (2), `stage_mismatch` (2), `prompt_options_mismatch` (2), `other_delta` (2).
+Top ops: `A select` (9), `A resume` (8), `A process_pending` (5), `A play` (2), `A activate` (2), `R recalc` (1).
+Top C handler lanes: `src/ability/choice.c` (21), `src/ability/ability_queue.c` (21), `src/core/modifiers.c` (7), `src/ability/effects/move.c` (4), `src/ability/effects/state.c` (3).
 <!-- AUTO-GENERATED END: master-p3 -->
 
 Ranked clusters (see `DIVERGENCE_BURNDOWN_PLAN.md`):

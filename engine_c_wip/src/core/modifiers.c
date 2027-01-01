@@ -407,6 +407,7 @@ void rb_mods_free(RbMods *m) {
     rb_si16_free(&m->constant_blade_set);
     rb_si16_free(&m->constant_score);
     rb_si16_free(&m->constant_cost);
+    rb_si16_free(&m->constant_cost_set);
     rb_si16_free(&m->success_zone_blade_bonuses);
     rb_si16_free(&m->success_zone_heart_bonuses);
     rb_si16_free(&m->success_zone_score_bonuses);
@@ -433,6 +434,7 @@ void rb_mods_copy(RbMods *dst, const RbMods *src) {
     rb_si16_copy(&dst->constant_blade_set, &src->constant_blade_set);
     rb_si16_copy(&dst->constant_score, &src->constant_score);
     rb_si16_copy(&dst->constant_cost, &src->constant_cost);
+    rb_si16_copy(&dst->constant_cost_set, &src->constant_cost_set);
     rb_si16_copy(&dst->success_zone_blade_bonuses, &src->success_zone_blade_bonuses);
     rb_si16_copy(&dst->success_zone_heart_bonuses, &src->success_zone_heart_bonuses);
     rb_si16_copy(&dst->success_zone_score_bonuses, &src->success_zone_score_bonuses);
@@ -2253,23 +2255,6 @@ void rb_materialize_limbo_revealed(GameState *g) {
    before add/subtract. */
 
 
-/* Is this card a constant-cost host at all? A card that is in neither player's
-   stage, hand nor energy zone cannot be the target of any 常時 ModifyCost, so a
-   `set` override still sitting on it is provably stale. Membership set mirrors
-   the p1_memberships / p2_memberships of modifiers.rs:1120-1137, which also
-   chain in energy_zone. */
-static int cost_is_constant_host(const GameState *g, int cid) {
-    for (int pl = 0; pl < 2; pl++) {
-        for (int s = 0; s < RB_STAGE_SIZE; s++)
-            if (g->p[pl].stage[s] == cid) return 1;
-        for (int h = 0; h < g->p[pl].hand.n; h++)
-            if (g->p[pl].hand.v[h] == cid) return 1;
-        for (int h = 0; h < g->p[pl].energy.n; h++)
-            if (g->p[pl].energy.v[h] == cid) return 1;
-    }
-    return 0;
-}
-
 /* Apply ONE constant-cost leaf (a `modify_cost`) printed on `cid`, owned by
    seat `pl`. Extracted from the ability loop so a `modify_cost` nested in a
    Sequential wrapper runs exactly the same rules as a flat one: Rust collects
@@ -2435,14 +2420,6 @@ static void collect_si16_cid(int key, int16_t val, void *vctx) {
     cc->cids[(*cc->nc)++] = (int16_t)key;
 }
 
-static void collect_modmap_cid(int key, const RbModifierEntry *e, void *vctx) {
-    (void)e;
-    struct cid_collect_ctx *cc = (struct cid_collect_ctx *)vctx;
-    for (int k = 0; k < *cc->nc; k++)
-        if (cc->cids[k] == (int16_t)key) return;
-    cc->cids[(*cc->nc)++] = (int16_t)key;
-}
-
 void rb_recalculate_constant_cost_modifiers(GameState *g) {
     if (!g) return;
 
@@ -2475,22 +2452,26 @@ void rb_recalculate_constant_cost_modifiers(GameState *g) {
         free(cids);
     }
 
-    if (expected_set.n || g->mods.cost.n) {
-        size_t max_cids = (size_t)g->mods.cost.n + (size_t)expected_set.n;
-        int16_t *cids = max_cids ? (int16_t *)malloc(max_cids * sizeof *cids) : NULL;
-        if (max_cids && !cids) rb_map_oom("cost-cids(set)", 0, max_cids * sizeof *cids);
+    if (expected_set.n) {
+        /* Rust constant_cost.rs:383-397: the diff is against the PREVIOUS
+           constant set ledger, never against "every cost set in the map". The
+           old heuristic cleared any set override that was not on a constant
+           host, which wiped the play-time reduction set (Q350's cost set 11)
+           whenever a recalculation ran after the payment. rb_recalc_constants
+           already withdrew the previous ledger's sets from mods.cost above,
+           so this pass just commits the new expected values and records them
+           in the ledger. */
+        int16_t *cids = (int16_t *)malloc((size_t)expected_set.n * sizeof *cids);
+        if (!cids) rb_map_oom("cost-cids(set)", 0, (size_t)expected_set.n * sizeof *cids);
         int nc = 0;
         struct cid_collect_ctx cc = { cids, &nc };
         rb_si16_foreach(&expected_set, collect_si16_cid, &cc);
-        rb_modmap_foreach(&g->mods.cost, collect_modmap_cid, &cc);
         for (int k = 0; k < nc; k++) {
             int cid = cids[k];
             int16_t sv = rb_si16_get(&expected_set, cid, 0);
-            if (sv) {
-                rb_mods_set_cost(&g->mods, cid, sv);
-            } else if (rb_mods_get_cost_set(&g->mods, cid) != 0 && !cost_is_constant_host(g, cid)) {
-                rb_mods_clear_cost_set(&g->mods, cid);
-            }
+            if (!sv) continue;
+            rb_mods_set_cost(&g->mods, cid, sv);
+            rb_si16_set(&g->mods.constant_cost_set, cid, sv, 0);
         }
         free(cids);
     }

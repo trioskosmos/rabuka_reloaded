@@ -2293,7 +2293,8 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
  * below can name the ability MASTER the way misc.c:2334 does. */
 
 static int position_destination_prompt(GameState *g, int actor, const AbilityEffect *e,
-                                       const char *route_target, const char *route_tail)
+                                       const char *route_target, const char *route_tail,
+                                       const int *opts, int n_opts)
 {
     const char *tgt_str = (route_target && *route_target) ? route_target : "self";
     /* THE MISSING ENTRY, and it is the same close misc.c already does at :2348.
@@ -2319,20 +2320,20 @@ static int position_destination_prompt(GameState *g, int actor, const AbilityEff
                                        rb_target_player_from_str(tgt_str), -1, route_tail);
     rb_emit_choice(g, actor, RB_CHOICE_SELECT_TARGET, NULL, NULL, 1,
                    e->is_optional ? 1 : 0, "position|destination");
-    /* The ordered candidate list Rust's SelectCard carries (filtered_indices =
-       the destination stage slots; Rust's generated actions omit the member's
-       own area, so exclude it when the route tail names it). The answer is an
-       INDEX INTO THIS LIST -- the area_select convention in choice.c -- and the
-       answer handler maps it back (choice.c, rb_resolver_handle_position_change_
-       choice). Without it a caller can only use the raw slot number. */
+    /* The ordered candidate list Rust's `options: Some(...)` carries. The
+       answer is an INDEX INTO THIS LIST (the area_select convention in
+       choice.c, rb_resolver_handle_position_change_choice), so the list must
+       be the SAME list Rust offered on the prompt — every caller computes it
+       from its own arm (position.rs:151-154 / :273-277 / :427-431) and passes
+       it in. The old body here recomputed "every area except route_tail" for
+       the source-position and this_member arms, which ignored the group /
+       exclude_self / exclude_position / source_position filters and so
+       resolved the same answer index to a DIFFERENT area than Rust's option
+       list (measured: position_change_triggered_grant_blade_to_moved_members
+       — offered left+right where Rust offered only right). */
     rb_i16vec_clear(&g->queue.pending.filtered_indices);
-    {
-        int src = (route_tail && *route_tail) ? rb_stage_position_index(route_tail) : -1;
-        for (int i = 0; i < RB_STAGE_SIZE; i++) {
-            if (i == src) continue;
-            rb_i16vec_push(&g->queue.pending.filtered_indices, i);
-        }
-    }
+    for (int i = 0; i < n_opts; i++)
+        rb_i16vec_push(&g->queue.pending.filtered_indices, opts[i]);
     rb_queue_pause_for_choice(g, &g->queue.pending);
     rb_choice_set_route(&g->queue.pending, RB_ROUTE_SELECT_TARGET);
     return 1;
@@ -2395,9 +2396,15 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
         if(rb_debug_enabled("RB_MOVE_DEBUG"))
             RB_DEBUG_LOG( "[POS_EACH_TIME] target=%s tm=%d cur=%d act=%d resume_host=%d\n",
                     target, tm, cur, g->activating_card, rb_resolver_resume_host(g));
-        if(cur>=0)
+        if(cur>=0){
+            /* position.rs:143-147 — every area except the member's own. */
+            int opts[RB_STAGE_SIZE], n_opts = 0;
+            for (int i = 0; i < RB_STAGE_SIZE; i++)
+                if (i != cur) opts[n_opts++] = i;
             return position_destination_prompt(g, actor, e, target,
-                                               cur==0 ? "left" : (cur==1 ? "center" : "right"));
+                                               cur==0 ? "left" : (cur==1 ? "center" : "right"),
+                                               opts, n_opts);
+        }
         return 1;
     }
     /* destination already specified */
@@ -2520,13 +2527,9 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
         char tail[32];
         if (fixed && *fixed) snprintf(tail, sizeof tail, "select:%s", fixed);
         else                 snprintf(tail, sizeof tail, "select");
-        int r = position_destination_prompt(g, actor, e, target, tail);
-        /* The generic emitter fills the list with every area except the route
-           tail; the Rust list is exactly valid_sources (position.rs:222-266),
-           so replace it (and the count) with the encoded one. */
-        rb_i16vec_clear(&g->queue.pending.filtered_indices);
-        for (int v = 0; v < nv; v++)
-            rb_i16vec_push(&g->queue.pending.filtered_indices, enc[v]);
+        /* The option list is exactly valid_sources (position.rs:222-266),
+           encoded with the seat for the seat-agnostic form. */
+        int r = position_destination_prompt(g, actor, e, target, tail, enc, nv);
         g->queue.pending.count = nv;
         return r;
     }
@@ -2650,14 +2653,10 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
            fell through to the single-member swap and the plan was never fed. */
         char tail[24];
         snprintf(tail, sizeof tail, "%d", plan[0].member_id);
-        int r = position_destination_prompt(g, actor, e, target, tail);
-        /* The default emitter drops the source area; Rust's formation list is
-           exactly compute_valid_position_destinations (position.rs:372-373),
-           which KEEPS it when multiple_targets is set (:779-787). Replace the
-           list and the count with the computed one. */
-        rb_i16vec_clear(&g->queue.pending.filtered_indices);
-        for (int v = 0; v < na; v++)
-            rb_i16vec_push(&g->queue.pending.filtered_indices, areas[v]);
+        /* Option list is exactly compute_valid_position_destinations
+           (position.rs:372-373), which keeps the source area when
+           multiple_targets is set (:779-787). */
+        int r = position_destination_prompt(g, actor, e, target, tail, areas, na);
         g->queue.pending.count = na;
         return r;
     }
@@ -2670,10 +2669,13 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
                resolves to nothing. The C raised the prompt regardless, parking the
                queue on a question with no legal answer. */
             int areas[RB_STAGE_SIZE];
-            if (rb_misc_position_destinations(g, tgt_player, e, g->activating_card,
-                                              NULL, 0, areas, RB_STAGE_SIZE) == 0)
+            int na = rb_misc_position_destinations(g, tgt_player, e, g->activating_card,
+                                                   NULL, 0, areas, RB_STAGE_SIZE);
+            if (na == 0)
                 return 1;
-            return position_destination_prompt(g, actor, e, target, pos_param);
+            int r = position_destination_prompt(g, actor, e, target, pos_param, areas, na);
+            g->queue.pending.count = na;
+            return r;
         }
         return 1;
     }
@@ -2695,14 +2697,18 @@ static int h_execute_position_change(GameState *g, int actor, const AbilityEffec
         /* position.rs:468-471 — same empty-list early return, ahead of the
            activating card's position lookup. */
         int areas[RB_STAGE_SIZE];
-        if (rb_misc_position_destinations(g, tgt_player, e, g->activating_card,
-                                          NULL, 0, areas, RB_STAGE_SIZE) == 0)
+        int na = rb_misc_position_destinations(g, tgt_player, e, g->activating_card,
+                                              NULL, 0, areas, RB_STAGE_SIZE);
+        if (na == 0)
             return 1;
         int from=-1;
         for(int i=0;i<RB_STAGE_SIZE;i++) if(P->stage[i]==g->activating_card){from=i;break;}
-        return position_destination_prompt(g, actor, e, target,
+        int r = position_destination_prompt(g, actor, e, target,
                 from>=0 ? (from==0 ? "left" : (from==1 ? "center" : "right"))
-                        : "this_member");
+                        : "this_member",
+                areas, na);
+        g->queue.pending.count = na;
+        return r;
     }
 }
 

@@ -75,7 +75,6 @@ int cond_no_excess_heart_flag(const struct GameState *g, int pl);
 /* Public helpers that used to be forward-declared inside condition.c only. */
 int rb_check_heart_type_all(const struct GameState *g, int actor, const Condition *c, int negation);
 int rb_check_heart_colors(const struct GameState *g, int actor, const Condition *c);
-int rb_check_aggregate_total(const struct GameState *g, int actor, const Condition *c);
 
 /* Variant evaluators and their private helpers (defined in condition modules) */
 int eval_all_members(const RbCondCtx *ctx, const Condition *c,

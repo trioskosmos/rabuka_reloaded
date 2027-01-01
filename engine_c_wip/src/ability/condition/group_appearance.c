@@ -196,7 +196,7 @@ int eval_group(const RbCondCtx *ctx, const Condition *c) {
        `aggregate_total_operator`, two fields the wire never carries, so its
        threshold and operator were always the fallbacks. Deleted; the shared
        twin is the call. */
-    { int agg = rb_check_aggregate_total(g, actor, c); if (agg >= 0) return agg; }
+    { int agg = check_aggregate_total_at(ctx, c, NULL); if (agg >= 0) return agg; }
     /* Heart colors check: collective cards cover all required colors.
        Rust card.rs:1525-1559 counts the DISTINCT required colours actually
        printed across the zone's cards (group- and card_type-filtered) and

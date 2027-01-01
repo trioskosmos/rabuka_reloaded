@@ -424,7 +424,12 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
            NO card matches a negated one, and an empty check set answers true. */
         return check_card_property(ctx, c, loc);
     }
-    { int agg_res = rb_check_aggregate_total(g, actor, c);
+    /* The ctx-carrying twin: the deck arm of check_aggregate_total sums
+       ctx.moved_cards (「これによりデッキの下に置いた…」), and the wrapper
+       rb_check_aggregate_total rebuilds an EMPTY ctx, so it lost the moved
+       batch and fell through to a plain zone count (PR037 8 hearts passed
+       「12以上」). */
+    { int agg_res = check_aggregate_total_at(ctx, c, NULL);
       if (agg_res >= 0) return agg_res; }
     /* location.rs:784-810 routes EVERY two-zone `locations` condition through
        evaluate_multi_location_condition (after the target both/either special

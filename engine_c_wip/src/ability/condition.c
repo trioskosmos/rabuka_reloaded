@@ -292,10 +292,8 @@ static int rb_cond_skip_phase_gate_depth = 0;
 /* card.rs:409 check_aggregate_total. Declared here because the aggregate
    short-circuit runs at FOUR Rust call sites (condition.rs:518,
    card.rs:804, card.rs:1565, card.rs:2494, state.rs:238) and the definition
-   sits below them in this file. */
-int rb_check_aggregate_total(const struct GameState *g, int actor, const Condition *c);
-/* Same evaluator with an explicit zone, for state.rs:236's
-   `location.unwrap_or("live_card_zone")` default. */
+   sits below them in this file. Every caller passes its own RbCondCtx so the
+   deck arm still sees `moved_cards`. */
 int check_aggregate_total_at(const RbCondCtx *ctx, const Condition *c,
                                     const char *loc_override);
 /* comparison.rs:409 evaluate_all_cost_comparison_condition. */
@@ -692,7 +690,7 @@ int eval_condition_inner_host(const RbCondCtx *ctx, const Condition *c) {
         if (agg && !strcmp(agg, "total") &&
             rb_cond_val(c, RB_CF_HEART_COLORS) != NULL &&
             rb_cond_zone_from_str(loc0) != RB_CORE_ZONE_STAGE) {
-            int agg_res = rb_check_aggregate_total(g, actor, c);
+            int agg_res = check_aggregate_total_at(ctx, c, NULL);
             if (agg_res >= 0) return negation ? !agg_res : agg_res;
         }
     }
@@ -1496,15 +1494,6 @@ int check_aggregate_total_at(const RbCondCtx *ctx, const Condition *c,
     }
     return -1;
 }
-/* Public entry: the condition's own `location`, exactly as the four Rust call
-   sites in card.rs / condition.rs / state.rs pass it. The temporal call site
-   (state.rs:236) is the only one that substitutes a default, and it uses
-   check_aggregate_total_at directly. */
-int rb_check_aggregate_total(const struct GameState *g, int actor, const Condition *c) {
-    RbCondCtx ctx = { g, actor, -1, 0, NULL, 0, NULL, 0, NULL, 0 };
-    return check_aggregate_total_at(&ctx, c, NULL);
-}
-
 /* ── Additional ported functions from Rust condition/card.rs, condition.rs ── */
 
 /* check_phase_gate: mirror engine/src/ability/condition/mod.rs:check_phase_gate.

@@ -285,7 +285,8 @@ static void import_cl_line(GameState *g, const char *tag, const char *s) {
     else if (!strcmp(tag, "ZB")) target = &g->mods.success_zone_blade_bonuses;
     else if (!strcmp(tag, "ZS")) target = &g->mods.success_zone_score_bonuses;
     else if (!strcmp(tag, "ZH")) { target = &g->mods.success_zone_heart_bonuses; per_color = 1; }
-    else return; /* X: constant cost-set ledger, no C counterpart */
+    else if (!strcmp(tag, "X")) target = &g->mods.constant_cost_set;
+    else return;
     char buf[TR2_LINE];
     snprintf(buf, sizeof buf, "%s", s);
     char *q = strtok(buf, ",");
@@ -1970,6 +1971,7 @@ static int dump_hidden_lines(TestGame *tg, char out[][TR2_LINE], int n, int max_
     if (mask & TR2_HID_CL) {
         tr2_emit_cl_tag(&g->mods.constant_blade, "B", 0, out, &n, max_out);
         tr2_emit_cl_tag(&g->mods.constant_cost, "C", 0, out, &n, max_out);
+        tr2_emit_cl_tag(&g->mods.constant_cost_set, "X", 0, out, &n, max_out);
         tr2_emit_cl_tag(&g->mods.constant_score, "S", 0, out, &n, max_out);
         tr2_emit_cl_tag(&g->mods.success_zone_blade_bonuses, "ZB", 0, out, &n, max_out);
         tr2_emit_cl_tag(&g->mods.success_zone_score_bonuses, "ZS", 0, out, &n, max_out);

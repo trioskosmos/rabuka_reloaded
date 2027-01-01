@@ -204,19 +204,13 @@ static void check_zone_readable(TestGame *tg, int pl, const char *zone,
     else if (!strcmp(zone, "energy") || !strcmp(zone, "energy_zone"))
         test_add_to_energy(tg, pl, cid);
     else if (!strcmp(zone, "energy_deck")) {
-        /* FAITHFUL-TO-RUST, pinned rather than asserted visible: Rust's
-         * zone_cards (util.rs:2105-2127) has no Zone::EnergyDeck arm, so it
-         * falls to `_ => &[]`, and count_in_zone (util.rs:2158) counts an empty
-         * slice. The C rb_zone_cards and rb_count_in_zone agree. Assert the
-         * agreement so nobody "fixes" one side and desynchronises the pair. */
+        /* Rust zones.rs:20 maps Zone::EnergyDeck onto energy_deck.cards — the
+         * energy deck is a first-class counting zone (PL!N-bp8-005's 「自分の
+         * エネルギーデッキのカード1枚につき」 per-unit cost). Both C readers
+         * must SEE a card parked there. (This case used to pin the pre-zones.rs
+         * `_ => &[]` answer.) */
         test_add_to_energy_deck(tg, pl, cid);
-        int flat = rb_zone_cards(&tg->state, pl, zone, ids, 8);
-        int cnt  = rb_get_zone_card_count(&tg->state, pl, zone);
-        CHECK(flat == 0 && cnt == 0,
-              "energy_deck reads as EMPTY through both C readers, exactly as "
-              "Rust does (util.rs:2125 `_ => &[]`); it is writable but not "
-              "readable, which is why placement has its own arm");
-        return;
+        via_count = 1;
     }
     else if (!strcmp(zone, "live") || !strcmp(zone, "live_card_zone"))
         test_add_to_live_for(tg, pl, cid);
