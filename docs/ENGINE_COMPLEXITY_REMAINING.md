@@ -14,7 +14,7 @@ remaining divergence burndown (P3).** Divergence work resumes once that queue
 is empty, or to fix a regression a refactor introduced.
 
 <!-- AUTO-GENERATED BEGIN: complexity-baseline -->
-Current measured baseline (`report_rz2` on corpus `traces_20270101_090335_28372`): full trace parity **5,704 PASS / 41 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes; C host gate **60/0**; `make regen-check` PASSED (`sizeof(GameState) = 16,664 B`, ceiling 2,097,152); `match_soak` 32/32 PASS and `multi_match_soak` 20/20 PASS; Rust oracle gate **6,531/0**.
+Current measured baseline (`report_dp3` on corpus `traces_20270101_130000`): full trace parity **5,711 PASS / 34 DIVERGED / 0 PARTIAL / 0 SETUP_ONLY**, 0 crashes; C host gate **60/0**; `make regen-check` PASSED (`sizeof(GameState) = 33,008 B`, ceiling 2,097,152); `match_soak` 32/32 PASS and `multi_match_soak` 20/20 PASS; Rust oracle gate **6,531/0**.
 <!-- AUTO-GENERATED END: complexity-baseline -->
 
 | Priority | Area | Status |
@@ -23,7 +23,7 @@ Current measured baseline (`report_rz2` on corpus `traces_20270101_090335_28372`
 | P1 | Immutable effect-tree arena | Done (R3 mega-file splits, R4 clone audit, R5 stderr census) |
 | P2 | Trace v3-B paused-state export/import | Delta `SYNC` + direct hooks landed; PARTIAL/SETUP_ONLY 0 |
 <!-- AUTO-GENERATED BEGIN: complexity-p3 -->
-| P3 | Shared-mechanism divergence burndown | Ongoing (41 DIVERGED) |
+| P3 | Shared-mechanism divergence burndown | Ongoing (34 DIVERGED) |
 <!-- AUTO-GENERATED END: complexity-p3 -->
 | P4 | Parser-owned typed schema + stringly dispatch | R7/R8/R9 done (typed descriptors, route dispatch, keyword gates, parser-stamped `energy_place_shape`) |
 | P5 | Completion gates | Outstanding |
@@ -173,7 +173,7 @@ The `state_effects` suite pushes past the old caps and asserts
 deck 60, energy 12) are not debt.
 
 <!-- AUTO-GENERATED BEGIN: complexity-observability -->
-Measured on the current `engine_c_wip` tree: 75 C/H files under `src/` plus 12 headers under `include/`; 107,293 lines in `src/`; 334 `fprintf(stderr, ...)` sites; 1,228 `strcmp(` call sites; `sizeof(GameState) = 16,664 B` (`make regen-check`).
+Measured on the current `engine_c_wip` tree: 75 C/H files under `src/` plus 12 headers under `include/`; 107,293 lines in `src/`; 334 `fprintf(stderr, ...)` sites; 1,228 `strcmp(` call sites; `sizeof(GameState) = 33,008 B` (`make regen-check`).
 <!-- AUTO-GENERATED END: complexity-observability -->
 
 Largest C units include `src/core/bytecode_blob.c`, `src/ability/effects/move.c`,

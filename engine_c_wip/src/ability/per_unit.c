@@ -515,11 +515,10 @@ int rb_per_unit_distinct_cost(const GameState *g, int pl, int zone,
     for (int i = 0; i < m; i++) {
         Card c;
         if (!rb_decode_card_by_index((uint32_t)kept[i], &c)) continue;
-        /* game_modifiers.rs:1302 effective_cost: a non-zero set override
-           replaces the printed cost, additive deltas apply on top. */
-        int addv = rb_mods_get_cost((RbMods *)&g->mods, kept[i]);
-        int setv = rb_mods_get_cost_set((RbMods *)&g->mods, kept[i]);
-        int eff = (setv != 0 ? setv : (int)c.cost) + addv;
+        /* hearts.rs:84 effective_cost: a non-zero set override replaces the
+           printed cost, additive deltas apply on top (the old hand-rolled sum
+           added the set-inclusive total on top of the set override again). */
+        int eff = rb_mods_effective_cost(g, kept[i], (int)c.cost);
         rb_free_card(&c);
         if (eff < 0) eff = 0;
         int dup = 0;

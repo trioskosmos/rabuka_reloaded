@@ -612,6 +612,22 @@ int rb_mods_get_cost(RbMods *m, int cid) {
     if (cid < 0 || cid >= RB_MAX_CARD_IDS) return 0;
     return modmap_total(&m->cost, cid);
 }
+/* Rust GameModifiers::effective_cost (game_modifiers.rs:1378-1388): an active
+   set override replaces the printed base and the ADDITIVE part applies on top
+   via floored_cost; with no modifier entry the printed base is returned
+   as-is (not floored). rb_mods_get_cost is set + additive, so the additive
+   part is total - set. Condition-context filters read THIS cost (Q304: a
+   partner SET 15->10 fails 「コスト15以上」); effect tallies read printed. */
+int rb_mods_effective_cost(const struct GameState *g, int card_id, int base) {
+    if (!g || card_id < 0 || card_id >= RB_MAX_CARD_IDS) return base;
+    int set = rb_mods_get_cost_set((RbMods *)&g->mods, card_id);
+    int total = rb_mods_get_cost((RbMods *)&g->mods, card_id);
+    if (set == 0 && total == 0) return base;
+    int add = total - set;
+    if (set != 0)
+        return (int)rb_floored_cost(rb_saturate_u8(set), (int16_t)add);
+    return (int)rb_floored_cost((uint8_t)base, (int16_t)add);
+}
 /* Q326 baton-touch-only discount grant — port of util/cost.rs:313-332
    baton_grant_adjustment (backed by game_state/modifiers.rs:2477-2531
    expected_baton). Computed on demand from the stage/hand 常時 gain_ability

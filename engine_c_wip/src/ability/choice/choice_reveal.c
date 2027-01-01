@@ -955,8 +955,20 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
     int n = rb_zone_cards(g, pl, "stage", ids, RB_STAGE_SIZE);
     if (idx >= 0 && idx < n) {
         int cid = ids[idx];
+        /* Destination chain mirrors move_execute.c:142-146 (mod.rs:2666-2724):
+           the parked effect's own destination first, then the sticky
+           resume_move_destination the move producer stamped at prompt time,
+           then the zone default. The sticky slot is the link a PLAIN move
+           prompt answers through — is_plain_move_prompt is literally tested
+           from it two lines up — but this fall-through never read it, so
+           みらくりえーしょん's 「ステージのメンバーを手札に戻す」 answer put the
+           returned member in the WAITROOM (q351_with_another_miracula: hand
+           missing the returned 姫芽, waitroom holding it). */
         const char *dst = (rb_resolver_resume_eff(g) && rb_effect_dest_str(rb_resolver_resume_eff(g)))
-                              ? rb_effect_dest_str(rb_resolver_resume_eff(g)) : "waitroom";
+                              ? rb_effect_dest_str(rb_resolver_resume_eff(g))
+                              : (rb_resolver_move_destination(g)[0]
+                                     ? rb_resolver_move_destination(g)
+                                     : "waitroom");
         rb_move_card(g, pl, cid, "stage", dst, idx);
         choice_moved_push(self, cid);
         /* stage_discard.rs:503 -- gs.set_recently_moved_batch(valid_ids,

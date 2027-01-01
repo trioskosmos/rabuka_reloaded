@@ -35,6 +35,16 @@ int rb_cond_target_kind(const char *s);
 
 /* Shared core helpers (defined in condition.c) */
 int cond_heart_colors(const Condition *c, int *out, int max);
+/* The RAW card-blob / wire encoding of Rust HeartColor::Orange (the enum
+   ordinal 11; core/card/data.rs:96-104, FromStr "b_heart08"|"orange"|"橙").
+   NOT the C RbHeartColor enum's RB_HEART_ORANGE (6): the C enum's own order
+   collides with the Rust ordinals, so in the card-blob space RB_HEART_ORANGE
+   reads heart06. Every comparison against a value that came from a heart NAME
+   (cond_heart_colors -> rb_parse_heart_color -> the wire table) or from a
+   Card.heart_color byte must use THIS constant — the orange blade-heart
+   grant arms (Snow halation) did the C-enum comparison and never matched the
+   wire-space 11, so the granted card never counted. */
+#define RB_WIRE_HEART_ORANGE 11
 int card_base_has_colour(const Card *cc, int colour);
 int eval_operator(int actual, const char *op, int threshold);
 int target_player_idx(int actor, const Condition *c);
@@ -161,6 +171,7 @@ int eval_resource_count(const RbCondCtx *ctx, const Condition *c);
 int effective_blade(const struct GameState *g, int cid);
 int collect_stage_costs(const struct GameState *g, int pl, int out[RB_STAGE_SIZE]);
 int eval_no_excess(const RbCondCtx *ctx, const Condition *c);
+int eval_no_heart_color_from_choice(const RbCondCtx *ctx, const Condition *c);
 const CondValue *get_arr(const Condition *c, const char *key);
 const int16_t *ability_filter_scope(const struct GameState *g, int pl, const char *loc,
                                     int *out_n);

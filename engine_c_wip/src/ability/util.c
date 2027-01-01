@@ -808,6 +808,24 @@ int rb_card_matches_characters(int card_id, const char *const *names, int n) {
  * asserted red on purpose by
  * tests/test_parity_resolver.c::known_divergences_in_the_cards_matcher row (c).
  */
+static int cost_limit_compare_value(int value, int cost_limit, const char *comparison) {
+    /* Mirror util/util/predicates.rs:877-883: compare_with_operator with
+       "min" as a card-text spelling of ">=" and "<=" as the ceiling fallback. */
+    if (comparison && !strcmp(comparison, "min")) {
+        return value >= cost_limit;
+    }
+    int kind = (!comparison || !*comparison) ? RB_CMP_LTE
+                                            : rb_compare_op_from_str(comparison);
+    int cmp = rb_compare_op(kind, value, cost_limit);
+    return cmp < 0 ? (value <= cost_limit) : cmp;
+}
+static int card_cost_value(const Card *c, int *out) {
+    int value = 0, has_value = 0;
+    if (c->has_cost)       { value = (int)c->cost;  has_value = 1; }
+    else if (c->has_score) { value = (int)c->score; has_value = 1; }
+    if (has_value) *out = value;
+    return has_value;
+}
 int rb_card_matches_cost_limit(int card_id, int cost_limit, const char *comparison) {
     Card c;
     if (!rb_decode_card_by_index((uint32_t)card_id, &c)) return 0;
@@ -815,23 +833,25 @@ int rb_card_matches_cost_limit(int card_id, int cost_limit, const char *comparis
        NEITHER is None and the whole predicate is FALSE. The C used to branch on
        card TYPE and read a zeroed field, so a card with neither passed any
        non-negative limit; Card now carries the record's presence bits. */
-    int value = 0, has_value = 0;
-    if (c.has_cost)       { value = (int)c.cost;  has_value = 1; }
-    else if (c.has_score) { value = (int)c.score; has_value = 1; }
-    if (!has_value) { rb_free_card(&c); return 0; }
-    /* Mirror util/util/predicates.rs:877-883: compare_with_operator with
-       "min" as a card-text spelling of ">=" and "<=" as the ceiling fallback. */
-    int r;
-    if (comparison && !strcmp(comparison, "min")) {
-        r = value >= cost_limit;
-    } else {
-        int kind = (!comparison || !*comparison) ? RB_CMP_LTE
-                                                : rb_compare_op_from_str(comparison);
-        int cmp = rb_compare_op(kind, value, cost_limit);
-        r = cmp < 0 ? (value <= cost_limit) : cmp;
-    }
+    int value = 0;
+    int has_value = card_cost_value(&c, &value);
     rb_free_card(&c);
-    return r;
+    if (!has_value) return 0;
+    return cost_limit_compare_value(value, cost_limit, comparison);
+}
+/* The condition-context twin (matches_with_mods with Some(mods)): the same
+   clause against the EFFECTIVE cost (Q304). Effect tallies keep the printed
+   reader above (Q298). */
+int rb_card_matches_cost_limit_mods(const struct GameState *g, int card_id,
+                                    int cost_limit, const char *comparison) {
+    Card c;
+    if (!rb_decode_card_by_index((uint32_t)card_id, &c)) return 0;
+    int value = 0;
+    int has_value = card_cost_value(&c, &value);
+    rb_free_card(&c);
+    if (!has_value) return 0;
+    value = rb_mods_effective_cost(g, card_id, value);
+    return cost_limit_compare_value(value, cost_limit, comparison);
 }
 
 static int card_has_heart_in_range(const Card *c, int hc, int start, int end) {

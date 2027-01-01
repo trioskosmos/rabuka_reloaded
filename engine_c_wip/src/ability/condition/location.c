@@ -372,8 +372,11 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
             if (pct && !card_matches_card_type_filter(pcid, pct)) continue;
             if (pgrp && !rb_card_matches_group_str(pcid, pgrp)) continue;
             if (has_plcl) {
-                int peff = rb_effective_stat((uint8_t)cond_card_printed_cost(g, pcid),
-                                             (int16_t)rb_mods_get_cost((RbMods *)&g->mods, pcid));
+                /* Condition context reads the EFFECTIVE cost (Q304): the old
+                   printed + total-modifier sum double-counted a set override
+                   (SET 15->10 read 15+10=25 and passed 「コスト15以上」). */
+                int peff = rb_mods_effective_cost(g, pcid,
+                                                  cond_card_printed_cost(g, pcid));
                 if (!compare_counts_op(plcop, peff, plcl)) continue;
             }
             if (pchars && *pchars) {

@@ -167,8 +167,33 @@ static int sp_effective_need_heart(const GameState *g, int card_id, int out[8]) 
    modifiers are applied on top by the callers (Q195: the set-to-value effect
    applies first, then the additive one). */
 void rb_member_original_hearts(const RbMods *mods, int card_id, int out[8]) {
+    rb_member_original_hearts_ex(mods, card_id, out, -1);
+}
+
+/* Variant with one override suppressed: `no_heart_color_from_choice` must not
+   let the activating card's own specify_heart_color bookkeeping close the
+   printed absence gate (Rust clones mods.heart_override and removes the
+   activating card's entry before the scan — condition/mod.rs:410-420). */
+void rb_member_original_hearts_ex(const RbMods *mods, int card_id, int out[8],
+                                  int suppress_override_cid) {
     memset(out, 0, 8 * sizeof(int));
     if (card_id < 0 || card_id >= RB_MAX_CARD_IDS) return;
+    if (card_id == suppress_override_cid) {
+        /* Re-derive without the set-layer override: base (possibly copied),
+           then the colour multiplier — the same shape minus the override. */
+        int copy_src = mods ? rb_si16_get(&mods->heart_copy, card_id, -1) : -1;
+        int source_id = copy_src >= 0 ? copy_src : card_id;
+        sp_card_base_hearts(source_id, out);
+        int mult_color = mods ? rb_si16_get(&mods->heart_multiplier, card_id, -1) : -1;
+        if (mult_color >= 0) {
+            int color = sp_heart_index((uint8_t)mult_color);
+            int total = 0;
+            for (int i = 0; i < 8; i++) total += out[i];
+            memset(out, 0, 8 * sizeof(int));
+            if (color >= 0 && color < 8) out[color] = total;
+        }
+        return;
+    }
 
     /* Rust keys both maps by HeartColor and only narrows to a bucket when a
        CONSUMER asks for one (stats_pipeline.rs:30-34 set-layer, :51-55

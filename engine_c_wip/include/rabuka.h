@@ -1199,6 +1199,21 @@ typedef struct {
     int16_t   stage[RB_STAGE_SIZE];   /* card_no index or -1 */
     int       stage_wait[RB_STAGE_SIZE]; /* 1 if member is in "wait" state */
     RbBag     under_cards[RB_STAGE_SIZE]; /* cards placed under each stage member */
+    /* Rule 10.4 duplicate-member pending pairs (Rust Stage.
+     * pending_duplicate_members, core/zones.rs:342): the (member, under-cards)
+     * a staging onto an OCCUPIED area parked, drained to the waitroom /
+     * energy deck at the next check timing (actions/mod.rs:2408-2435
+     * check_duplicate_members). The C's real-play staging never stacks
+     * (rb_place_card_in_zone picks the first EMPTY area); the only writer is
+     * the trace import of a fixture poke through
+     * rb_stage_member_for_check_timing. Pair k exists iff
+     * dup_member_n[area][k] > 0 — memset-safe, 0 pairs = nothing parked. */
+#define RB_DUP_PAIRS_PER_AREA 4
+#define RB_DUP_UNDER_MAX      4
+    int16_t   dup_member_n[RB_STAGE_SIZE][RB_DUP_PAIRS_PER_AREA];
+    int16_t   dup_member[RB_STAGE_SIZE][RB_DUP_PAIRS_PER_AREA];
+    int16_t   dup_under_n[RB_STAGE_SIZE][RB_DUP_PAIRS_PER_AREA];
+    int16_t   dup_under[RB_STAGE_SIZE][RB_DUP_PAIRS_PER_AREA][RB_DUP_UNDER_MAX];
     RbBag     energy;                 /* energy cards in energy zone */
     RbBag     energy_deck;            /* energy deck (draw pile for energy) */
     int       energy_active;          /* count of active energy */

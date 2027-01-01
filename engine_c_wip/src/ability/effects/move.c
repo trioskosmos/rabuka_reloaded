@@ -1335,6 +1335,65 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
         for (int i = 0; i < nf; i++) RB_DEBUG_LOG( " %d", cards[filtered[i]]);
         RB_DEBUG_LOG( "\n");
     }
+    /* Q351 (move/source.rs:1090-1130 + move/selection.rs:97-160): a
+     * `cost_reference: previous_moved_card` step prices candidates at their
+     * LIVE cost, not their printed cost — Miracreation's 「これにより手札に
+     * 戻したメンバーと同じコストを持つ」 must not offer 姫芽 whose hand cost
+     * reads 18 (another Miracula staged ⇒ the -2 constant) as a 20-cost
+     * deploy. Rust snapshots the zone's effective costs after a
+     * recalculate_constants, recomputes the candidate set from a cost-blind
+     * clone of the filter and keeps exactly the effective-cost matches; an
+     * empty set is Ok(Some(vec![])) — the move takes NOTHING and opens no
+     * prompt (q351_with_another_miracula_her_cost_is_18_and_no_redeploy: the
+     * C matched printed 20 == 20, deployed through a phantom SelectPosition
+     * and dumped the member into the waitroom). The prompt then carries no
+     * printed cost limit either, so resume-time validation cannot re-admit a
+     * printed-only match. */
+    if (e && rbe_cost_reference_str(e) &&
+        !strcmp(rbe_cost_reference_str(e), "previous_moved_card") &&
+        fp->has_cost_limit) {
+        rb_recalc_constants(g);
+        RbCardFilter blind = *fp;
+        blind.has_cost_limit = 0;
+        int nf_blind = rb_get_selection_indices_filter(cards, n, &blind, self_only,
+                                                       g->activating_card, filtered, RB_MAX_ZONE);
+        if (nsg > 0)
+            nf_blind = move_exclude_stage_groups(cards, filtered, nf_blind, stage_groups, nsg);
+        { const char *gn = e ? rbe_group_names_str(e) : NULL;
+          if (gn && gn[0]) nf_blind = move_apply_effect_groups(cards, filtered, nf_blind, gn); }
+        const char *clop = rbe_cost_limit_operator_str(e);
+        if (!clop) clop = rbe_cost_operator_str(e);
+        if (!clop) clop = "=";
+        int nf_eff = 0;
+        for (int i = 0; i < nf_blind; i++) {
+            int cid = cards[filtered[i]];
+            Card rc2;
+            int base = 0;
+            if (rb_decode_card_by_index((uint32_t)cid, &rc2)) {
+                base = rc2.has_cost ? rc2.cost : (rc2.has_score ? rc2.score : 0);
+                rb_free_card(&rc2);
+            }
+            int eff = rb_effective_stat((uint8_t)base,
+                                        (int16_t)rb_mods_get_cost(&g->mods, cid));
+            int ok = 0;
+            if (!strcmp(clop, "="))       ok = (eff == fp->cost_limit);
+            else if (!strcmp(clop, "<"))  ok = (eff <  fp->cost_limit);
+            else if (!strcmp(clop, "<=")) ok = (eff <= fp->cost_limit);
+            else if (!strcmp(clop, ">"))  ok = (eff >  fp->cost_limit);
+            else if (!strcmp(clop, ">=")) ok = (eff >= fp->cost_limit);
+            else                          ok = (eff <= fp->cost_limit);
+            if (ok) filtered[nf_eff++] = filtered[i];
+        }
+        RB_DEBUG_LOG("[Q351] cost_reference step: limit=%d op=%s effective=%d (printed=%d)\n",
+                fp->cost_limit, clop, nf_eff, nf);
+        nf = nf_eff;
+        if (nf == 0) {
+#ifdef RB_PROFILE_TIGHT
+            free(fp);
+#endif
+            return 0;   /* Ok(Some(vec![])) — no take, no prompt */
+        }
+    }
     int outcome = rb_classify_selection(filtered, nf, count, is_all);
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[TAKE_ZONE] zone='%s' count=%d can_skip=%d is_all=%d n=%d nf=%d outcome=%d act=%d self_tgt=%d in_cost=%d f{ct='%s' grp='%s'(%d) cl=%d/%s(%d) excl=%d(%d) dist=%d any=%d}\n",

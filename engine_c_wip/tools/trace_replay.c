@@ -118,13 +118,13 @@ enum {
     TR2_HID_RV = 1u << 18, TR2_HID_SU = 1u << 19, TR2_HID_ME = 1u << 20,
     TR2_HID_SH = 1u << 21, TR2_HID_PE = 1u << 22, TR2_HID_FU = 1u << 23,
     TR2_HID_BT = 1u << 24, TR2_HID_CR = 1u << 25, TR2_HID_TP = 1u << 26,
-    TR2_HID_DT = 1u << 27, TR2_HID_RZ = 1u << 28,
+    TR2_HID_DT = 1u << 27, TR2_HID_RZ = 1u << 28, TR2_HID_DP = 1u << 29,
 };
-#define TR2_HID_COUNT 29
+#define TR2_HID_COUNT 30
 static const char *const tr2_hid_names[TR2_HID_COUNT] = {
     "TM", "CL", "TE", "WI", "RC", "AI", "SN", "AH", "AP", "AS", "RA",
     "LS", "PC", "TS", "RS", "YC", "DR", "RM", "RV", "SU", "ME", "SH", "PE",
-    "FU", "BT", "CR", "TP", "DT", "RZ"
+    "FU", "BT", "CR", "TP", "DT", "RZ", "DP"
 };
 /* Clean ledgers — compared by default (see the header comment). */
 #define TR2_HID_CLEAN_DEFAULT \
@@ -803,6 +803,13 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
        (add 3 + set 3). Defer both and split after the loop:
        set = bladeset, add = total - set. */
     int blade_imp_card[256], blade_imp_total[256], blade_imp_set[256], n_blade_imp = 0;
+    /* The same total/set split for the score and cost channels: `M score` /
+       `M cost` carry Rust's entry.total() (set + additive) while `M scoreset` /
+       `M costset` carry the absolute override. Importing the total as an
+       additive delta turned a SET (Q304: cost set to 10) into a +10 increase
+       (printed 15 + 10 = 25). */
+    int score_imp_card[256], score_imp_total[256], score_imp_set[256], n_score_imp = 0;
+    int cost_imp_card[256], cost_imp_total[256], cost_imp_set[256], n_cost_imp = 0;
     for (int i = 0; i < n; i++) {
         char buf[TR2_LINE];
         snprintf(buf, sizeof buf, "%s", lines[i]);
@@ -842,8 +849,40 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                     else blade_imp_total[hi] = sv;
                 }
             }
-            else if (!strcmp(tok[1], "score")) rb_mods_add_score(&g->mods, cid, atoi(tok[3]));
-            else if (!strcmp(tok[1], "cost")) rb_mods_add_cost(&g->mods, cid, atoi(tok[3]));
+            else if (!strcmp(tok[1], "score") || !strcmp(tok[1], "scoreset")) {
+                int is_set = !strcmp(tok[1], "scoreset");
+                int sv = atoi(tok[3]);
+                int hi = -1;
+                for (int k = 0; k < n_score_imp; k++)
+                    if (score_imp_card[k] == cid) { hi = k; break; }
+                if (hi < 0 && n_score_imp < 256) {
+                    hi = n_score_imp++;
+                    score_imp_card[hi] = cid;
+                    score_imp_total[hi] = 0;
+                    score_imp_set[hi] = 0;
+                }
+                if (hi >= 0) {
+                    if (is_set) score_imp_set[hi] = sv;
+                    else score_imp_total[hi] = sv;
+                }
+            }
+            else if (!strcmp(tok[1], "cost") || !strcmp(tok[1], "costset")) {
+                int is_set = !strcmp(tok[1], "costset");
+                int sv = atoi(tok[3]);
+                int hi = -1;
+                for (int k = 0; k < n_cost_imp; k++)
+                    if (cost_imp_card[k] == cid) { hi = k; break; }
+                if (hi < 0 && n_cost_imp < 256) {
+                    hi = n_cost_imp++;
+                    cost_imp_card[hi] = cid;
+                    cost_imp_total[hi] = 0;
+                    cost_imp_set[hi] = 0;
+                }
+                if (hi >= 0) {
+                    if (is_set) cost_imp_set[hi] = sv;
+                    else cost_imp_total[hi] = sv;
+                }
+            }
             else if (!strcmp(tok[1], "btype")) rb_mods_set_blade_type(&g->mods, cid, atoi(tok[3]));
             else if (!strcmp(tok[1], "heart") && nt >= 5) {
                 int color = atoi(tok[3]);
@@ -937,6 +976,58 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
                     if (cid >= 0) rb_resolution_add_for_owner(g, cid, owner);
                     row = comma ? comma + 1 : NULL;
                 }
+            }
+        } else if (!strcmp(tok[0], "DP") && nt >= 4) {
+            /* Hidden Rule-10.4 duplicate-member pending pairs: rows are
+               `<member>:<under csv|->` joined by ';' for one area. A fixture
+               that stacked through stage_member_for_check_timing was
+               invisible (the zone is not a rendered line), so the check-
+               timing drain moved nothing and three cards read as lost
+               (rule_10_4_keeps_newest_member_and_routes_older_stacks).
+               Materialize straight into the per-seat pending table; the next
+               check timing drains it exactly as a played stack. */
+            int dpl = atoi(tok[1]) - 1;
+            int dparea = atoi(tok[2]);
+            if (dpl < 0 || dpl > 1 || dparea < 0 || dparea >= RB_STAGE_SIZE) continue;
+            RbPlayer *DP = &g->p[dpl];
+            char dpbuf[TR2_LINE];
+            snprintf(dpbuf, sizeof dpbuf, "%s", tok[3]);
+            char *pair = dpbuf;
+            while (pair && *pair) {
+                int slot = -1;
+                for (int k = 0; k < RB_DUP_PAIRS_PER_AREA; k++)
+                    if (DP->dup_member_n[dparea][k] <= 0) { slot = k; break; }
+                if (slot < 0) break;
+                char *semi = strchr(pair, ';');
+                if (semi) *semi = 0;
+                char *colon = strchr(pair, ':');
+                int member = -1;
+                char *under_csv = NULL;
+                if (colon) { *colon = 0; under_csv = colon + 1; }
+                member = atoi(pair);
+                if (member >= 0) {
+                    int rid = member;
+                    int cid = (rid >= 0 && rid < TR2_MAX_RUST_ID) ? c_of_rust[rid] : -1;
+                    if (cid >= 0) {
+                        DP->dup_member[dparea][slot] = (int16_t)cid;
+                        DP->dup_member_n[dparea][slot] = 1;
+                        int un = 0;
+                        if (under_csv && strcmp(under_csv, "-")) {
+                            char ucopy[TR2_LINE];
+                            snprintf(ucopy, sizeof ucopy, "%s", under_csv);
+                            char *ut = strtok(ucopy, ",");
+                            while (ut && un < RB_DUP_UNDER_MAX) {
+                                int urid = atoi(ut);
+                                int ucid = (urid >= 0 && urid < TR2_MAX_RUST_ID)
+                                               ? c_of_rust[urid] : -1;
+                                if (ucid >= 0) DP->dup_under[dparea][slot][un++] = (int16_t)ucid;
+                                ut = strtok(NULL, ",");
+                            }
+                        }
+                        DP->dup_under_n[dparea][slot] = (int16_t)un;
+                    }
+                }
+                pair = semi ? semi + 1 : NULL;
             }
         } else if (!strcmp(tok[0], "BT") && nt >= 6) {
             /* Hidden fixture-pushed baton touch facts + recently_moved_from_zone.
@@ -1314,6 +1405,18 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
             rb_si16_add(&g->mods.constant_blade_set, cid, blade_imp_set[k], 0);
         }
     }
+    for (int k = 0; k < n_score_imp; k++) {
+        int cid = score_imp_card[k];
+        int add = score_imp_total[k] - score_imp_set[k];
+        if (add) rb_mods_add_score(&g->mods, cid, add);
+        if (score_imp_set[k]) rb_mods_set_score(&g->mods, cid, score_imp_set[k]);
+    }
+    for (int k = 0; k < n_cost_imp; k++) {
+        int cid = cost_imp_card[k];
+        int add = cost_imp_total[k] - cost_imp_set[k];
+        if (add) rb_mods_add_cost(&g->mods, cid, add);
+        if (cost_imp_set[k]) rb_mods_set_cost(&g->mods, cid, cost_imp_set[k]);
+    }
     if (!te_seen && n_temp_save > 0 && preserve_live_history) {
         /* Legacy traces without a TE line: keep C's saved ledger. With TE the
          * block is authoritative (import_te_line rebuilt the count from 0), so
@@ -1385,6 +1488,16 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
     int perf_nhm_n_save = g->perf_need_heart_union.n;
     int perf_nhm_cap_save = g->perf_need_heart_union.cap;
     RbTempEffect *temp_save_ptr = g->temp_effects;
+    /* Rust's fixture SYNC never rebuilds GameState, so a runtime-gained
+       ability (gained_card_abilities) survives it. test_game_new() would wipe
+       the owned gained store, so detach it across the reset and reattach it
+       after (load_block's card-copy pool is monotonic, ids stay valid). */
+    RbGainedSlot *gained_save = g->gained_slots;
+    int n_gained_save = g->n_gained_slots;
+    int cap_gained_save = g->cap_gained_slots;
+    Ability **retired_gained_save = g->retired_gained_abilities;
+    int n_retired_gained_save = g->n_retired_gained_abilities;
+    int cap_retired_gained_save = g->cap_retired_gained_abilities;
     /* Deferred opponent-live-start heart mods queued by a 登場 ability that
        THIS import itself replayed (AS appearance lines run the debut inside
        load_block): Rust's GameState keeps pending_live_start_heart_mods
@@ -1488,7 +1601,22 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
     rb_queue_clear(&g->queue);
     rb_resolver_state_free(&g->inline_resolver);
     rb_selected_cards_free(g);
-    rb_gained_store_free(g);
+    if (preserve_live_history) {
+        g->gained_slots = NULL;
+        g->n_gained_slots = 0;
+        g->cap_gained_slots = 0;
+        g->retired_gained_abilities = NULL;
+        g->n_retired_gained_abilities = 0;
+        g->cap_retired_gained_abilities = 0;
+    } else {
+        rb_gained_store_free(g);
+        gained_save = NULL;
+        n_gained_save = 0;
+        cap_gained_save = 0;
+        retired_gained_save = NULL;
+        n_retired_gained_save = 0;
+        cap_retired_gained_save = 0;
+    }
     rb_delayed_gained_free(g);
     rb_i16vec_free(&g->cards_activated_this_turn);
     rb_i16vec_free(&g->cards_paid_cost_this_turn);
@@ -1521,6 +1649,12 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
         g->perf_need_heart_union.e = perf_nhm_ptr_save;
         g->perf_need_heart_union.n = perf_nhm_n_save;
         g->perf_need_heart_union.cap = perf_nhm_cap_save;
+        g->gained_slots = gained_save;
+        g->n_gained_slots = n_gained_save;
+        g->cap_gained_slots = cap_gained_save;
+        g->retired_gained_abilities = retired_gained_save;
+        g->n_retired_gained_abilities = n_retired_gained_save;
+        g->cap_retired_gained_abilities = cap_retired_gained_save;
         g->snapshots = snap_save;
         g->n_snapshots = n_snap_save;
         g->cap_snapshots = cap_snap_save;
@@ -2123,6 +2257,39 @@ static int dump_hidden_lines(TestGame *tg, char out[][TR2_LINE], int n, int max_
         }
         n++;
     }
+    /* DP — Rule-10.4 duplicate-member pending pairs, mirroring Rust's
+       exporter: one line per non-empty area, pairs `<rid>:<rid csv|->`. */
+    if (mask & TR2_HID_DP) {
+        for (int pl = 0; pl < 2 && n < max_out; pl++) {
+            for (int a = 0; a < RB_STAGE_SIZE && n < max_out; a++) {
+                int any = 0;
+                for (int k = 0; k < RB_DUP_PAIRS_PER_AREA; k++)
+                    if (g->p[pl].dup_member_n[a][k] > 0) { any = 1; break; }
+                if (!any) continue;
+                int w = snprintf(out[n], TR2_LINE, "DP %d %d ", pl + 1, a);
+                int first = 1;
+                for (int k = 0; k < RB_DUP_PAIRS_PER_AREA && w < TR2_LINE; k++) {
+                    if (g->p[pl].dup_member_n[a][k] <= 0) continue;
+                    int mcid = g->p[pl].dup_member[a][k];
+                    int mrid = (mcid >= 0 && mcid < RB_MAX_CARD_IDS) ? rust_of_c[mcid] : -1;
+                    w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0,
+                                  "%s%d:", first ? "" : ";", mrid);
+                    first = 0;
+                    if (g->p[pl].dup_under_n[a][k] <= 0) {
+                        w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0, "-");
+                        continue;
+                    }
+                    for (int u = 0; u < g->p[pl].dup_under_n[a][k] && u < RB_DUP_UNDER_MAX; u++) {
+                        int ucid = g->p[pl].dup_under[a][k][u];
+                        int urid = (ucid >= 0 && ucid < RB_MAX_CARD_IDS) ? rust_of_c[ucid] : -1;
+                        w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0,
+                                      "%s%d", u ? "," : "", urid);
+                    }
+                }
+                n++;
+            }
+        }
+    }
     /* TP — Rust GameState.current_turn_phase. */
     if ((mask & TR2_HID_TP) && n < max_out) {
         static const char *const tp_names[3] = {
@@ -2284,7 +2451,15 @@ static int dump_live_lines(TestGame *tg, char out[][TR2_LINE], int max_out) {
             snprintf(mlines[nm], sizeof mlines[0], "M bladeset %d %d", rid, v); nm++;
         }
         if ((v = rb_mods_get_score(&g->mods, cid)) != 0) { snprintf(mlines[nm], sizeof mlines[0], "M score %d %d", rid, v); nm++; }
+        if (cid >= 0 && cid < RB_MAX_CARD_IDS &&
+            (v = rb_modmap_val(&g->mods.score, cid).set) != 0) {
+            snprintf(mlines[nm], sizeof mlines[0], "M scoreset %d %d", rid, v); nm++;
+        }
         if ((v = rb_mods_get_cost(&g->mods, cid)) != 0) { snprintf(mlines[nm], sizeof mlines[0], "M cost %d %d", rid, v); nm++; }
+        if (cid >= 0 && cid < RB_MAX_CARD_IDS &&
+            (v = rb_modmap_val(&g->mods.cost, cid).set) != 0) {
+            snprintf(mlines[nm], sizeof mlines[0], "M costset %d %d", rid, v); nm++;
+        }
         if ((v = rb_mods_get_blade_type(&g->mods, cid)) >= 0) { snprintf(mlines[nm], sizeof mlines[0], "M btype %d %d", rid, v); nm++; }
         for (int c = 0; c < 8 && nm < 2040; c++) {
             if ((v = rb_mods_get_heart(&g->mods, cid, c)) != 0) { snprintf(mlines[nm], sizeof mlines[0], "M heart %d %d %d", rid, c, v); nm++; }

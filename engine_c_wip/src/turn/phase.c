@@ -750,6 +750,66 @@ void rb_check_victory_condition(GameState *g) {
     }
 }
 
+/* Rust actions/mod.rs:2408-2435 check_duplicate_members, called at the TOP of
+ * check_timing for BOTH seats (actions/mod.rs:2185-2186, BEFORE the refresh):
+ * drain each area's pending duplicate pairs — the member goes to the
+ * waitroom, and each under-card to the energy deck (10.5.4/10.5.5) or the
+ * waitroom by card type. Returns the number of cards moved (Rust counts
+ * them; the C ignores the count). */
+int rb_check_duplicate_members(GameState *g, int pl) {
+    if (!g || pl < 0 || pl > 1) return 0;
+    RbPlayer *P = &g->p[pl];
+    int moved = 0;
+    for (int a = 0; a < RB_STAGE_SIZE; a++) {
+        for (int k = 0; k < RB_DUP_PAIRS_PER_AREA; k++) {
+            if (P->dup_member_n[a][k] <= 0) continue;
+            int m = P->dup_member[a][k];
+            if (m >= 0) {
+                rb_bag_push(&P->discard, m);
+                moved++;
+            }
+            for (int u = 0; u < P->dup_under_n[a][k] && u < RB_DUP_UNDER_MAX; u++) {
+                int uc = P->dup_under[a][k][u];
+                if (uc < 0) continue;
+                if (rb_card_is_energy(uc)) rb_bag_push(&P->energy_deck, uc);
+                else                       rb_bag_push(&P->discard, uc);
+                moved++;
+            }
+            P->dup_member_n[a][k] = 0;
+            P->dup_under_n[a][k] = 0;
+        }
+    }
+    return moved;
+}
+
+/* Rust core/zones.rs:459-474 Stage::stage_member_for_check_timing: staging a
+ * member onto an OCCUPIED area parks (older member, its under-cards) as a
+ * pending duplicate pair and takes the under-cards away with it. Fixture-only
+ * in the corpus (the real staging path never stacks); the trace import calls
+ * this so a fixture-poked stack behaves exactly as a played one. */
+void rb_stage_member_for_check_timing(GameState *g, int pl, int area, int card_id) {
+    if (!g || pl < 0 || pl > 1 || area < 0 || area >= RB_STAGE_SIZE) return;
+    RbPlayer *P = &g->p[pl];
+    int older = P->stage[area];
+    if (older >= 0) {
+        int slot = -1;
+        for (int k = 0; k < RB_DUP_PAIRS_PER_AREA; k++)
+            if (P->dup_member_n[area][k] <= 0) { slot = k; break; }
+        if (slot >= 0) {
+            P->dup_member_n[area][slot] = 1;
+            P->dup_member[area][slot] = (int16_t)older;
+            int n = P->under_cards[area].n;
+            if (n > RB_DUP_UNDER_MAX) n = RB_DUP_UNDER_MAX;
+            P->dup_under_n[area][slot] = (int16_t)n;
+            for (int u = 0; u < n; u++)
+                P->dup_under[area][slot][u] = P->under_cards[area].v[u];
+        }
+        P->under_cards[area].n = 0;   /* core::mem::take */
+    }
+    P->stage[area] = (int16_t)card_id;
+    P->stage_wait[area] = 0;
+}
+
 void rb_check_invalid_live_cards(GameState *g, int is_p1) {
     /* THE FACE-UP GATE (was missing; Rust turn/actions/mod.rs:1732-1736).
          fn check_invalid_live_cards(game_state: &mut GameState, is_p1: bool) {
@@ -926,6 +986,12 @@ void rb_check_timing(GameState *g) {
        deck orders came out different from Rust's.
        Rule 10.2.4 states the same order: when both players are due to
        refresh, the current first attacker refreshes first. */
+    /* actions/mod.rs:2185-2186 — check_duplicate_members for BOTH seats runs
+     * FIRST, before the refresh: a member stacked onto an occupied area waits
+     * in pending_duplicate_members and leaves to the waitroom / energy deck
+     * here (rule_10_4_keeps_newest_member_and_routes_older_stacks). */
+    rb_check_duplicate_members(g, 0);
+    rb_check_duplicate_members(g, 1);
     if (g->first_attacker == 0) { rb_player_refresh(g, 0); rb_player_refresh(g, 1); }
     else                         { rb_player_refresh(g, 1); rb_player_refresh(g, 0); }
     rb_check_victory_condition(g);

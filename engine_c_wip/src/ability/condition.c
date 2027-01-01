@@ -147,7 +147,7 @@ int count_revealed_blade_holders(const struct GameState *g, int pl,
                 if ((int)cc.heart_color[h] == wanted[q]) { holds = 1; break; }
         if (!holds && blade_grant_orange(g, pl, cid, &cc))
             for (int q = 0; q < nw; q++)
-                if (wanted[q] == RB_HEART_ORANGE) { holds = 1; break; }
+                if (wanted[q] == RB_WIRE_HEART_ORANGE) { holds = 1; break; }
         rb_free_card(&cc);
         if (holds) count++;
     }
@@ -221,8 +221,10 @@ int zone_count_filtered_ex(const struct GameState *g, int pl, const char *loc, c
         if(match && state && !orientation_matches_state_card(g, pl, ids[i], state)) match=0;
         /* card_count.rs:58-71 resolve_zone_card_count hands cost_limit /
            cost_limit_operator to matching_card_ids, so every counted card is
-           cost-filtered (util.rs:1095-1116, cost.or(score)). */
-        if(match && has_cost_limit && !rb_card_matches_cost_limit(ids[i], cost_limit, cost_op)) match=0;
+           cost-filtered (util.rs:1095-1116, cost.or(score)). The condition
+           context reads the EFFECTIVE cost (matches_with_mods with Some(mods),
+           Q304: a partner SET 15->10 fails 「コスト15以上」). */
+        if(match && has_cost_limit && !rb_card_matches_cost_limit_mods(g, ids[i], cost_limit, cost_op)) match=0;
         /* location.rs:1128-1135 count_side applies the per-card original-value
            filters (check_original_blade_filter + check_original_heart_filter)
            after CardFilter::matches_with_mods. They were absent here, so
@@ -696,6 +698,23 @@ int eval_condition_inner_host(const RbCondCtx *ctx, const Condition *c) {
     }
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[COND_DISPATCH] host=%d variant=%d\n", host_cid, c->variant);
+    /* condition/mod.rs:483-492 — the Location-variant flag arms, in Rust's
+       order. no_heart_color_from_choice first: 優木せつ菜 bp8-019's
+       「それらのメンバーが持つハートの中にその色のハートがない場合」 — the
+       stage's 虹ヶ咲 members must NOT hold the colour the player just
+       specified. The C decoded the flag (rb_condition_types.h) but no
+       evaluator read it, so the node fell through to the generic card_count
+       scan (stage members >= 1 -> true) and the grant applied even when a
+       member held the colour (measured: setsuna_bp8_019_grants_nothing_when_
+       the_chosen_colour_is_present, C M heart +1 where Rust grants none). */
+    {
+        int nhc = 0;
+        if (rb_cond_bool(c, RB_CF_NO_HEART_COLOR_FROM_CHOICE, &nhc) && nhc) {
+            int verdict = eval_no_heart_color_from_choice(ctx, c);
+            if (negation) verdict = !verdict;
+            return verdict;
+        }
+    }
     /* condition/mod.rs:497-515 -- changed_hearts_from_recolour pre-dispatch:
        the recolour action's resolution-time snapshot, compared with count/op. */
     {
@@ -1369,6 +1388,24 @@ int check_aggregate_total_at(const RbCondCtx *ctx, const Condition *c,
             int n = 0;
             for (int i = 0; i < P->live.n; i++) ids[n++] = P->live.v[i];
             for (int i = 0; i < P->success.n; i++) ids[n++] = P->success.v[i];
+            /* location_predicates.rs:422-431 — 「このカードの必要ハート…」
+             * (ディストーション PL!SP-pb2-048-L) is a SELF-scoped total, not a
+             * zone-wide one: with self_target the candidates retain only the
+             * activating card. Without this the same aggregate path summed
+             * every live and success card, so an unrelated live card's
+             * heart02 closed this card's own >=9 gate (measured:
+             * distortion_gate_counts_only_this_cards_own_heart02 — live zone
+             * holds ディストーション + PL!S-PR-023-PR, C summed both and
+             * granted the score Rust refuses). */
+            int self_only = 0;
+            rb_cond_bool(c, RB_CF_SELF_TARGET, &self_only);
+            if (self_only && g->activating_card >= 0) {
+                int keep = g->activating_card, w = 0;
+                for (int i = 0; i < n; i++)
+                    if (ids[i] == keep) ids[w++] = ids[i];
+                n = w;
+                RB_DEBUG_LOG("[AGGREGATE_TOTAL] self_only=1 card=%d candidates=%d\n", keep, n);
+            }
             int per_colour[8]; memset(per_colour, 0, sizeof per_colour);
             for (int i = 0; i < n; i++) {
                 int cid = ids[i];
@@ -1600,8 +1637,7 @@ int check_card_property(const RbCondCtx *ctx, const Condition *c, const char *lo
         if (lct && !card_matches_card_type_filter(ids[i], lct)) { rb_free_card(&cc); continue; }
         if (lgrp && !rb_card_matches_group_str(ids[i], lgrp)) { rb_free_card(&cc); continue; }
         if (has_lcl) {
-            int eff = rb_effective_stat((uint8_t)cond_card_printed_cost(g, ids[i]),
-                                        (int16_t)rb_mods_get_cost((RbMods *)&g->mods, ids[i]));
+            int eff = rb_mods_effective_cost(g, ids[i], cond_card_printed_cost(g, ids[i]));
             if (!compare_counts_op(lcop, eff, lcl)) { rb_free_card(&cc); continue; }
         }
         /* card.rs:175-181 — a 「エールにより公開された」 blade-heart test uses the
@@ -1810,7 +1846,7 @@ int check_distinct_names(const RbCondCtx *ctx, const Condition *c, const char *l
             if (group && !rb_card_matches_group_str(ids[i], group)) continue;
             nf++;
             Card cc; if (!rb_decode_card_by_index((uint32_t)ids[i], &cc)) continue;
-            int cost = rb_saturate_u8((int)cc.cost + rb_mods_get_cost((RbMods*)&g->mods, ids[i]));
+            int cost = rb_mods_effective_cost(g, ids[i], (int)cc.cost);
             rb_free_card(&cc);
             if (!seen[cost]) { seen[cost] = 1; nd++; }
         }
@@ -2120,7 +2156,7 @@ static int count_for_player_target(const RbCondCtx *ctx, int pl, const char *loc
             if (cid == RB_EMPTY_SLOT) continue;
             Card cc; int c = 0;
             if (rb_decode_card_by_index((uint32_t)cid, &cc)) {
-                c = cc.cost + rb_mods_get_cost((RbMods*)&g->mods, cid);
+                c = rb_mods_effective_cost(g, cid, (int)cc.cost);
                 rb_free_card(&cc);
             }
             total += c < 0 ? 0 : c;
@@ -2142,7 +2178,7 @@ static int count_for_player_target(const RbCondCtx *ctx, int pl, const char *loc
             int n = zone_ids(g, pl, location, ids, cap);
             int cnt = 0;
             for (int i = 0; i < n; i++)
-                if (rb_card_matches_cost_limit(ids[i], cl, cop)) cnt++;
+                if (rb_card_matches_cost_limit_mods(g, ids[i], cl, cop)) cnt++;
             return cnt;
         }
     }
@@ -2375,8 +2411,7 @@ int get_count_for_condition(const RbCondCtx *ctx, const Condition *c) {
                 if (!rb_decode_card_by_index((uint32_t)ids[i], &cc)) continue;
                 int printed = cc.cost;
                 rb_free_card(&cc);
-                int v = rb_effective_stat((uint8_t)printed,
-                                          (int16_t)rb_mods_get_cost((RbMods *)&g->mods, ids[i]));
+                int v = rb_mods_effective_cost(g, ids[i], printed);
                 if (v > max_cost) max_cost = v;
             }
             return max_cost;

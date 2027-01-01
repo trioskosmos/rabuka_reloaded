@@ -396,6 +396,38 @@ pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
                 out.push(format!("U {} {} {}", n, a, zone_list(db, &u)));
             }
         }
+        // DP — Rule 10.4 duplicate-member pending pairs (Stage::
+        // pending_duplicate_members, zones.rs:342). Staging onto an occupied
+        // area parks (older member, its taken under-cards) here until the
+        // next check timing drains them (actions/mod.rs:2408-2435), and the
+        // zone is NOT one of the rendered lines: a fixture that stacked
+        // through stage_member_for_check_timing was invisible, the C drained
+        // nothing, and rule_10_4_keeps_newest_member_and_routes_older_stacks
+        // read as three lost cards. One line per non-empty area; pairs are
+        // `<member>:<under csv|->` joined by ';'. Raw rust ids. Hidden like
+        // PE: imported by C on SYNC, excluded from S-block equality.
+        for a in 0..3 {
+            let pd = &pl.stage.pending_duplicate_members[a];
+            if pd.is_empty() {
+                continue;
+            }
+            let rows: Vec<String> = pd
+                .iter()
+                .map(|(m, under)| {
+                    let us = if under.is_empty() {
+                        "-".to_string()
+                    } else {
+                        under
+                            .iter()
+                            .map(|u| u.to_string())
+                            .collect::<Vec<_>>()
+                            .join(",")
+                    };
+                    format!("{}:{}", m, us)
+                })
+                .collect();
+            out.push(format!("DP {} {} {}", n, a, rows.join(";")));
+        }
         for a in 0..3 {
             let id = pl.stage.stage[a];
             if id >= 0 {
@@ -457,9 +489,20 @@ pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
         if s != 0 {
             mods.push(format!("M score {} {}", id, s));
         }
+        // Set channels, emitted like `M bladeset`: the additive total cannot
+        // distinguish an absolute override (Q304's `set_cost_modifier(10)` on a
+        // printed-15 partner total 10 via set 10 + add 0) from a +N grant.
+        let ss = state.mods.get_score_set_modifier(id);
+        if ss != 0 {
+            mods.push(format!("M scoreset {} {}", id, ss));
+        }
         let c = state.mods.get_cost_modifier(id);
         if c != 0 {
             mods.push(format!("M cost {} {}", id, c));
+        }
+        let cs = state.mods.get_cost_modifier_set(id).unwrap_or(0);
+        if cs != 0 {
+            mods.push(format!("M costset {} {}", id, cs));
         }
         if let Some(bt) = state.mods.blade_type_modifiers.get(&id) {
             mods.push(format!("M btype {} {}", id, blade_color_ord(bt)));

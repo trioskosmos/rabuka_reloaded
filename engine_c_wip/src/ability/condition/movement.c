@@ -401,8 +401,7 @@ int eval_movement(const RbCondCtx *ctx, const Condition *c) {
             if (check_id < 0) return 0;
             const char *cl_op = rb_cond_str(c, RB_CF_COST_LIMIT_OPERATOR);
             if (!cl_op || !*cl_op) cl_op = ">=";
-            int eff = rb_effective_stat((uint8_t)cond_card_printed_cost(g, check_id),
-                                        (int16_t)rb_mods_get_cost((RbMods *)&g->mods, check_id));
+            int eff = rb_mods_effective_cost(g, check_id, cond_card_printed_cost(g, check_id));
             if (!compare_counts_op(cl_op, eff, bt_cost_limit)) return 0;
         }
         /* movement.rs:1132-1146 -- card_property, evaluated on the SAME card

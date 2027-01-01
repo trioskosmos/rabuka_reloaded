@@ -369,8 +369,12 @@ int count_distinct_heart_types_req(const struct GameState *g, int pl, const char
         }
         if (is_blade && blade_grant_orange(g, pl, ids[i], &cc)) {
             int wanted = (nreq == 0);
-            for (int q = 0; q < nreq; q++) if (req[q] == RB_HEART_ORANGE) { wanted = 1; break; }
-            if (wanted && !seen[RB_HEART_ORANGE]) { seen[RB_HEART_ORANGE] = 1; distinct++; }
+            for (int q = 0; q < nreq; q++) if (req[q] == RB_WIRE_HEART_ORANGE) { wanted = 1; break; }
+            /* seen[] is indexed by the card-blob colour byte; Orange's wire
+               value is 11 and RB_MAX_HEARTS is 8, so a granted orange can
+               never occupy a seen[] slot (nor can a printed one — the blob
+               stores 11). Rust's `seen` is a HeartColor set, unbounded. */
+            if (wanted) { distinct++; }
         }
         rb_free_card(&cc);
     }

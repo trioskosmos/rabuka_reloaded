@@ -1154,6 +1154,7 @@ void rb_mods_set_blade(RbMods *m, int card_id, int value);
 void rb_mods_clear_blade_set(RbMods *m, int card_id);
 void rb_mods_set_score(RbMods *m, int card_id, int value);
 int  rb_mods_get_cost(RbMods *m, int card_id);
+int  rb_mods_effective_cost(const struct GameState *g, int card_id, int base);
 int  rb_baton_grant_adjustment(struct GameState *g, int source_id, int arriver_id);
 void rb_mods_add_cost(RbMods *m, int card_id, int delta);
 void rb_mods_set_cost(RbMods *m, int card_id, int value);
@@ -1422,6 +1423,8 @@ void rb_check_orphaned_under_cards(GameState *g, int pl);
 void rb_check_invalid_resolution_zone(GameState *g);
 int  rb_check_permanent_loop(GameState *g);
 void rb_player_refresh(GameState *g, int pl);
+int  rb_check_duplicate_members(GameState *g, int pl);
+void rb_stage_member_for_check_timing(GameState *g, int pl, int area, int card_id);
 int rb_card_total_hearts(const Card *c);
 int rb_card_get_score(const Card *c);
 int rb_heart_color_index(int color);
@@ -1434,6 +1437,8 @@ int rb_distinct_info_is_distinct(const char *s);
 
 int rb_need_satisfied(const int base_need[8], const int provided[8], int card_id, const RbMods *mods);
 void rb_member_original_hearts(const RbMods *mods, int card_id, int out[8]);
+void rb_member_original_hearts_ex(const RbMods *mods, int card_id, int out[8],
+                                  int suppress_override_cid);
 void rb_apply_additive_heart_mods(int hearts[8], const RbModifierEntry *mods);
 void rb_effective_blade_parts(RbModifierEntry entry, int printed_blade, int *base, int *additive);
 void rb_member_heart_detail(const RbMods *mods, int card_id, uint8_t base_arr[8], uint8_t bonus_arr[8]);
@@ -1512,6 +1517,8 @@ int  rb_target_player_index(const char *target, const char *master);
 int  rb_activation_position_index(const char *p);
 int  rb_cost_threshold_met(const Card *card, const AbilityEffect *e);
 int  rb_card_matches_cost_limit(int card_id, int cost_limit, const char *comparison);
+int  rb_card_matches_cost_limit_mods(const struct GameState *g, int card_id,
+                                     int cost_limit, const char *comparison);
 int  rb_card_matches_heart_colors(int card_id, const char **heart_colors, int n);
 int  rb_card_matches_all_heart_colors(int card_id, const char **heart_colors, int n);
 int  rb_card_matches_name_fragments(int card_id, const char **fragments, int n);

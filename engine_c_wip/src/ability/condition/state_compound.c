@@ -774,7 +774,7 @@ int collect_stage_costs(const struct GameState *g, int pl, int out[RB_STAGE_SIZE
         Card cc; if (!rb_decode_card_by_index((uint32_t)cid, &cc)) continue;
         int base = (int)cc.cost;
         rb_free_card(&cc);
-        int eff = rb_saturate_u8(base + rb_mods_get_cost((RbMods*)&g->mods, cid));
+        int eff = rb_mods_effective_cost(g, cid, base);
         out[n++] = eff;
     }
     return n;
@@ -805,6 +805,72 @@ int eval_no_excess(const RbCondCtx *ctx, const Condition *c){
        second arm reads a cleared field - see the cluster-D report. */
     (void)c;
     return cond_no_excess_heart_flag(g, target_player_idx(actor, c));
+}
+
+/* condition/mod.rs:389-477 — evaluate_no_heart_color_from_choice, the flag
+   arm of the Location variant. 優木せつ菜 bp8-019 (PL!N-bp8-019-N ab#0):
+   「好きなハートの色を1つ指定する。…それらのメンバーが持つハートの中にその
+   色のハートがない場合、…そのハートを1つ得る」. The chosen colour lives on
+   the answered queue entry's conditional_choice (the specify_heart_color
+   step's answer, choice_resume.c), NOT on the condition. Verdict:
+   matching group members >= count AND none of them holds the colour.
+
+   The scan reads ORIGINAL hearts (set-layer / copy / multiplier) plus the
+   additive layer — stats_pipeline.rs member_original_hearts +
+   apply_additive_heart_mods — with ONE suppression: the activating card's
+   own heart_override (the specify bookkeeping Rust clones out of the map
+   before scanning, mod.rs:410-420), because the specifying member is one of
+   the inspected members and its override is not a heart it HAS. */
+int eval_no_heart_color_from_choice(const RbCondCtx *ctx, const Condition *c) {
+    const struct GameState *gstate = ctx->g;
+    struct GameState *g = (struct GameState *)gstate;
+    const char *chosen_str = rb_rules_get_conditional_choice(g);
+    if (!chosen_str || !chosen_str[0]) {
+        RB_DEBUG_LOG("[HEART_ABSENCE] no conditional_choice -> 0\n");
+        return 0;
+    }
+    /* chosen.parse().unwrap_or(Heart00) (mod.rs:402-404): a parse miss lands
+       on bucket 0, not on "no colour". */
+    int color = rb_heart_name_to_index(chosen_str);
+    if (color < 0) color = 0;
+    const char *tgt = rb_cond_str(c, RB_CF_TARGET);
+    int pl = rb_resolve_target_player(g, (tgt && tgt[0]) ? tgt : "self");
+    if (pl < 0 || pl > 1) return 0;
+    const RbPlayer *P = &g->p[pl];
+    int act = g->activating_card;
+    const CondValue *gv = rb_cond_val(c, RB_CF_GROUP_NAMES);
+    int members = 0, has_color = 0;
+    for (int i = 0; i < RB_STAGE_SIZE; i++) {
+        int cid = P->stage[i];
+        if (cid == RB_EMPTY_SLOT || cid < 0) continue;
+        if (!rb_card_is_member(cid)) continue;
+        if (gv && gv->tag == RB_TAG_ARRAY && gv->arr_n > 0) {
+            int in_group = 0;
+            for (uint32_t k = 0; k < gv->arr_n && !in_group; k++)
+                if (gv->arr[k].tag == RB_TAG_STR && gv->arr[k].s &&
+                    rb_card_matches_group_str(cid, gv->arr[k].s))
+                    in_group = 1;
+            if (!in_group) continue;
+        }
+        members++;
+        int hearts[8];
+        rb_member_original_hearts_ex(&g->mods, cid, hearts, act);
+        for (int col = 0; col < 8; col++) {
+            const RbModifierEntry *e = rb_modmap_get(&g->mods.heart, rb_modkey2(cid, col));
+            if (!e) continue;
+            int delta = rb_modifier_total_entry(e);
+            if (!delta) continue;
+            int v = rb_saturate_u8(hearts[col] + delta);
+            hearts[col] = v > 0 ? v : 0;
+        }
+        if (color >= 0 && color < 8 && hearts[color] > 0) has_color = 1;
+    }
+    int need = 1;
+    rb_cond_int(c, RB_CF_COUNT, &need);
+    int verdict = (members >= need && !has_color) ? 1 : 0;
+    RB_DEBUG_LOG("[HEART_ABSENCE] chosen=%s members=%d need=%d has_color=%d -> %d\n",
+                 chosen_str, members, need, has_color, verdict);
+    return verdict;
 }
 
 /* Read a string-array field (e.g. ability_filter_triggers / any_of). */

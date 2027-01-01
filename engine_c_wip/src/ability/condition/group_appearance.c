@@ -238,9 +238,12 @@ int eval_group(const RbCondCtx *ctx, const Condition *c) {
                 }
                 if (is_blade && blade_grant_orange(g, pl, ids[i], &cc)) {
                     int wanted = 0, already = 0;
-                    for (int q = 0; q < nreq; q++) if (req[q] == RB_HEART_ORANGE) { wanted = 1; break; }
-                    for (int q = 0; q < npres; q++) if (present[q] == RB_HEART_ORANGE) { already = 1; break; }
-                    if (wanted && !already && npres < RB_MAX_HEARTS) present[npres++] = RB_HEART_ORANGE;
+                    /* Orange in the wire/card-blob space is 11 (see
+                       RB_WIRE_HEART_ORANGE in condition_internal.h): the C
+                       enum's RB_HEART_ORANGE (6) is heart06 there. */
+                    for (int q = 0; q < nreq; q++) if (req[q] == RB_WIRE_HEART_ORANGE) { wanted = 1; break; }
+                    for (int q = 0; q < npres; q++) if (present[q] == RB_WIRE_HEART_ORANGE) { already = 1; break; }
+                    if (wanted && !already && npres < RB_MAX_HEARTS) present[npres++] = RB_WIRE_HEART_ORANGE;
                 }
                 rb_free_card(&cc);
             }

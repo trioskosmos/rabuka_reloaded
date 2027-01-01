@@ -44,7 +44,7 @@ int eval_activating_cost(const struct GameState *g, const Condition *c, int act)
     Card cc;
     int printed = 0;
     if (rb_decode_card_by_index((uint32_t)act, &cc)) { printed = cc.cost; rb_free_card(&cc); }
-    int eff = rb_effective_stat((uint8_t)printed, (int16_t)rb_mods_get_cost((RbMods *)&g->mods, act));
+    int eff = rb_mods_effective_cost(g, act, printed);
     int thr = 0; rb_cond_int(c, RB_CF_COUNT, &thr);
     const char *op = rb_cond_str(c, RB_CF_OPERATOR);
     return compare_counts_op(op ? op : ">=", eff, thr);
@@ -127,8 +127,8 @@ int eval_front_comparison(const RbCondCtx *ctx, const Condition *c) {
         snprintf(front_no, sizeof front_no, "%s", rb_card_string(cc.card_no_idx));
         rb_free_card(&cc);
     }
-    master_cost = rb_effective_stat((uint8_t)master_cost, (int16_t)rb_mods_get_cost((RbMods *)&g->mods, act));
-    front_cost  = rb_effective_stat((uint8_t)front_cost,  (int16_t)rb_mods_get_cost((RbMods *)&g->mods, front_id));
+    master_cost = rb_mods_effective_cost(g, act, master_cost);
+    front_cost  = rb_mods_effective_cost(g, front_id, front_cost);
     if (rb_debug_enabled("RB_COND_DEBUG"))
         fprintf(stderr, "[FRONT_CMP] act=%d(%s) idx=%d front=%d front_id=%d(%s) master_cost=%d front_cost=%d op=%s\n",
                 act, act_no, idx, front, front_id, front_no, master_cost, front_cost,
@@ -164,8 +164,7 @@ int cond_total_effective_cost(const struct GameState *g, const int *ids, int n) 
     int total = 0;
     for (int i = 0; i < n; i++) {
         if (ids[i] == RB_EMPTY_SLOT) continue;
-        int v = rb_effective_stat((uint8_t)cond_card_printed_cost(g, ids[i]),
-                                  (int16_t)rb_mods_get_cost((RbMods *)&g->mods, ids[i]));
+        int v = rb_mods_effective_cost(g, ids[i], cond_card_printed_cost(g, ids[i]));
         total += v > 0 ? v : 0;
     }
     return total > 255 ? 255 : total;
@@ -267,13 +266,11 @@ int eval_highest_cost(const RbCondCtx *ctx, const Condition *c) {
     const char *op = rb_cond_str(c, RB_CF_OPERATOR);
     if (!op) op = ">";
     const RbPlayer *P = &g->p[pl];
-    int pos_cost = rb_effective_stat((uint8_t)cond_card_printed_cost(g, cid),
-                                     (int16_t)rb_mods_get_cost((RbMods *)&g->mods, cid));
+    int pos_cost = rb_mods_effective_cost(g, cid, cond_card_printed_cost(g, cid));
     for (int i = 0; i < RB_STAGE_SIZE; i++) {
         int other = P->stage[i];
         if (other == RB_EMPTY_SLOT || other == cid) continue;
-        int oc = rb_effective_stat((uint8_t)cond_card_printed_cost(g, other),
-                                   (int16_t)rb_mods_get_cost((RbMods *)&g->mods, other));
+        int oc = rb_mods_effective_cost(g, other, cond_card_printed_cost(g, other));
         if (!compare_counts_op(op, pos_cost, oc)) return 0;
     }
     return 1;
@@ -528,8 +525,7 @@ int eval_comparison_inner(const RbCondCtx *ctx, const Condition *c) {
         Card scc;
         if (!rb_decode_card_by_index((uint32_t)sel, &scc)) return 0;
         rb_free_card(&scc);
-        int v = rb_effective_stat((uint8_t)cond_card_printed_cost(g, sel),
-                                  (int16_t)rb_mods_get_cost((RbMods *)&g->mods, sel));
+        int v = rb_mods_effective_cost(g, sel, cond_card_printed_cost(g, sel));
         if (v < 0) v = 0;
         if (v > 255) v = 255;
         int want = 0; rb_cond_int(c, RB_CF_COUNT, &want);
