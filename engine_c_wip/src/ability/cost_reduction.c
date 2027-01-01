@@ -429,10 +429,8 @@ int rb_pu_cost_plan(const GameState *g, const AbilityEffect *cost,
         if (rb_effect_action_type(cost) != RB_ACTION_PAY_ENERGY) return 0;
         out->kind = RB_PU_COST_GROUP_NAME;
         units = rb_distinct_stage_groups(g, groups_player);
-    } else if (!strcmp(put, "success_live_card_zone") ||
-               !strcmp(put, "success_live_zone") ||
-               !strcmp(put, "live_card_zone") ||
-               !strcmp(put, "live_zone")) {
+    } else if (rb_per_unit_zone_from_str(put) == RB_CORE_ZONE_SUCCESS_LIVE_ZONE ||
+               rb_per_unit_zone_from_str(put) == RB_CORE_ZONE_LIVE_CARD_ZONE) {
         /* Rust gates the success-zone discount on a move_cards cost and
            resolves the zone's owner from the queue ENTRY, defaulting to p1. */
         if (rb_effect_action_type(cost) != RB_ACTION_MOVE_CARDS) return 0;

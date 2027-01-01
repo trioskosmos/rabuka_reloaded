@@ -289,8 +289,7 @@ int rb_move_maybe_prompt_success_replacement(GameState *g, int actor, int card_i
        (Zone::SuccessZone, engine/src/ability/enums.rs:48/92) and must not
        trigger a replacement prompt. "success_live_card_zone" is the same
        variant as "success_live_zone" (enums.rs:94). */
-    if (strcmp(dest, "success_live_zone") != 0 &&
-        strcmp(dest, "success_live_card_zone") != 0) return 0;
+    if (rb_per_unit_zone_from_str(dest) != RB_CORE_ZONE_SUCCESS_LIVE_ZONE) return 0;
     int pl = actor;
     if (target && *target) {
         int resolved = rb_resolve_target_player(g, target);

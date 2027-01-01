@@ -51,9 +51,8 @@ static const RbBag *rb_zone_bag(const GameState *g, int pl, const char *zone)
        energy deck is a first-class per-unit counting zone", PL!N-bp8-005).
        The old table predated that arm and dropped energy_deck to NULL. */
     if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_DECK)) return &P->energy_deck;
-    if (!strcmp(zone, "live") || rb_core_zone_is(zone, RB_CORE_ZONE_LIVE_CARD_ZONE)) return &P->live;
-    if (!strcmp(zone, "success") || !strcmp(zone, "success_live_zone") ||
-        !strcmp(zone, "success_live_card_zone")) return &P->success;
+    if (rb_per_unit_zone_from_str(zone) == RB_CORE_ZONE_LIVE_CARD_ZONE) return &P->live;
+    if (rb_per_unit_zone_from_str(zone) == RB_CORE_ZONE_SUCCESS_LIVE_ZONE) return &P->success;
     return NULL;
 }
 
@@ -300,9 +299,8 @@ static RbBag *zone_cards_bag(RbPlayer *P, const char *zone) {
     if (rb_core_zone_is(zone, RB_CORE_ZONE_WAITROOM) || rb_core_zone_is(zone, RB_CORE_ZONE_DISCARD)) return &P->discard;
     if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY) || rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_ZONE)) return &P->energy;
     if (rb_core_zone_is(zone, RB_CORE_ZONE_ENERGY_DECK)) return &P->energy_deck;
-    if (!strcmp(zone, "live") || rb_core_zone_is(zone, RB_CORE_ZONE_LIVE_CARD_ZONE)) return &P->live;
-    if (!strcmp(zone, "success") || !strcmp(zone, "success_live_zone") ||
-        !strcmp(zone, "success_live_card_zone")) return &P->success;
+    if (rb_per_unit_zone_from_str(zone) == RB_CORE_ZONE_LIVE_CARD_ZONE) return &P->live;
+    if (rb_per_unit_zone_from_str(zone) == RB_CORE_ZONE_SUCCESS_LIVE_ZONE) return &P->success;
     return NULL;
 }
 
@@ -350,8 +348,7 @@ int rb_place_card_in_zone(GameState *g, int pl, int card_id, const char *zone,
        point: a card barred from the success live card zone (printed 常時
        cannot_place restriction or a runtime prohibition, Rule 8.4.7/Q125) is
        never written there by ANY ability route; it goes to the waitroom. */
-    if (zone && (!strcmp(zone, "success") || !strcmp(zone, "success_live_zone") ||
-                 !strcmp(zone, "success_live_card_zone")) &&
+    if (rb_per_unit_zone_from_str(zone) == RB_CORE_ZONE_SUCCESS_LIVE_ZONE &&
         !rb_can_place_card_in_zone(g, card_id, "success_live_zone")) {
         RbPlayer *PP = &g->p[pl];
         rb_bag_push(&PP->discard, card_id);

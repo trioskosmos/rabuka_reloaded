@@ -209,7 +209,7 @@ int rb_move_resolve_cards_from_source(GameState *g, int actor, AbilityEffect *e,
         can_skip = is_max || (e && e->is_optional);
     else if (rb_core_zone_is(source, RB_CORE_ZONE_HAND))
         can_skip = (e && e->is_optional) || any_number;
-    else if (!strcmp(source, "success") || !strcmp(source, "success_live_zone"))
+    else if (rb_per_unit_zone_from_str(source) == RB_CORE_ZONE_SUCCESS_LIVE_ZONE)
         can_skip = e && e->is_optional;
     else
         can_skip = 0;
@@ -265,7 +265,8 @@ int rb_move_resolve_from_zone(GameState *g, int actor, const char *effective_sou
         return rb_move_take_cards_from_standard_zone(g, actor, "energy", e, count, 0, 1, out_ids, max);
     }
     if (rb_core_zone_is(effective_source, RB_CORE_ZONE_HAND) || rb_core_zone_is(effective_source, RB_CORE_ZONE_DISCARD) ||
-        rb_core_zone_is(effective_source, RB_CORE_ZONE_LIVE_CARD_ZONE) || !strcmp(effective_source, "success_live_zone"))
+        rb_core_zone_is(effective_source, RB_CORE_ZONE_LIVE_CARD_ZONE) ||
+        rb_per_unit_zone_from_str(effective_source) == RB_CORE_ZONE_SUCCESS_LIVE_ZONE)
         return rb_move_take_cards_from_standard_zone(g, actor, effective_source, e, count, 0, 1, out_ids, max);
     if (rb_core_zone_is(effective_source, RB_CORE_ZONE_LOOKED_AT))
         return rb_move_resolve_source_looked_at(g, actor, e, use_p2, count, out_ids, max);

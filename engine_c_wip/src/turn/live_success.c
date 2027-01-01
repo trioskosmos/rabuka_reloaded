@@ -103,9 +103,8 @@ static const char* get_success_replacement_info(const GameState *g, int card_id)
         if(e->condition) {
             for(int i=0;i<(int)e->condition->n_fields;i++) {
                 const CondField *field = &e->condition->fields[i];
-                if(field->key && !strcmp(field->key, "location") && field->v.s &&
-                   (!strcmp(field->v.s, "success_live_zone") ||
-                    !strcmp(field->v.s, "success_live_card_zone"))) {
+                if(field->key && !strcmp(field->key, "location") &&
+                   rb_per_unit_zone_from_str(field->v.s) == RB_CORE_ZONE_SUCCESS_LIVE_ZONE) {
                     success_condition = 1;
                     break;
                 }

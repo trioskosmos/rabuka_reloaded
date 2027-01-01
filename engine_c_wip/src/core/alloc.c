@@ -309,7 +309,7 @@ static int extra_assign(AbilityEffect *e, int id, const char *val, int borrowed)
             *(const char **)p = dup;
         }
     } else if (type == RB_EX_BOOL) {
-        int32_t v = (!strcmp(val, "true") || !strcmp(val, "1")) ? 1
+        int32_t v = rb_ex_str_truthy(val) ? 1
                   : (!strcmp(val, "false") || !strcmp(val, "0")) ? 0
                   : (int32_t)atoi(val);
         *(int32_t *)p = v;

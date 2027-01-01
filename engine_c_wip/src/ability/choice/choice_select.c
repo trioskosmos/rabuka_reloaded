@@ -1601,7 +1601,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
         if (choice_under_member_apply(self, g, actor, picked, np)) return 0;
         rb_resolver_handle_selection_epilogue(self,g); return 0;
     }
-    if (!strcmp(zone,"success_live_zone") || !strcmp(zone,"success")) {
+    if (rb_per_unit_zone_from_str(zone) == RB_CORE_ZONE_SUCCESS_LIVE_ZONE) {
 #ifndef RB_PROFILE_TIGHT
         RbSelectionContext ctx2; memset(&ctx2,0,sizeof(ctx2));
 #endif

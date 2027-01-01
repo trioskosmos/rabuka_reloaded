@@ -384,7 +384,7 @@ int cond_truthy_field(const Condition *c, const char *key) {
         case RB_TAG_TRUE:  return 1;
         case RB_TAG_FALSE: return 0;
         case RB_TAG_I64:   return v->i ? 1 : 0;
-        case RB_TAG_STR:   return (v->s && (!strcmp(v->s, "true") || !strcmp(v->s, "1"))) ? 1 : 0;
+        case RB_TAG_STR:   return rb_ex_str_truthy(v->s) ? 1 : 0;
         default:           return 0;
     }
 }

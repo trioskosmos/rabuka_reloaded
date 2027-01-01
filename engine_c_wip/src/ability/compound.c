@@ -110,7 +110,7 @@ static int rb_compound_gate_sequential_consequence(GameState *g, const AbilityEf
             const char *src = rbe_source_str(action);
             src_discard = (src && (!strcmp(src, "discard") || !strcmp(src, "waitroom")));
         }
-        if (st && (!strcmp(st, "true") || !strcmp(st, "1")) && src_discard)
+        if (rb_ex_str_truthy(st) && src_discard)
             is_gated = 1;
     }
     int skip = (is_gated && last_move_moved_any(g) == 0);

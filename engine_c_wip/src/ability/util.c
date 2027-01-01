@@ -2189,13 +2189,12 @@ int rb_zone_remove_at_indices(GameState *g, int pl, const char *zone,
                 for (int k = idx; k < P->energy.n - 1; k++) P->energy.v[k] = P->energy.v[k + 1];
                 P->energy.n--; removed++;
             }
-        } else if (!strcmp(zone, "live") || rb_core_zone_is(zone, RB_CORE_ZONE_LIVE_CARD_ZONE)) {
+        } else if (rb_per_unit_zone_from_str(zone) == RB_CORE_ZONE_LIVE_CARD_ZONE) {
             if (idx >= 0 && idx < P->live.n) {
                 for (int k = idx; k < P->live.n - 1; k++) P->live.v[k] = P->live.v[k + 1];
                 P->live.n--; removed++;
             }
-        } else if (!strcmp(zone, "success") || !strcmp(zone, "success_live_zone") ||
-                   !strcmp(zone, "success_live_card_zone")) {
+        } else if (rb_per_unit_zone_from_str(zone) == RB_CORE_ZONE_SUCCESS_LIVE_ZONE) {
             if (idx >= 0 && idx < P->success.n) {
                 for (int k = idx; k < P->success.n - 1; k++) P->success.v[k] = P->success.v[k + 1];
                 P->success.n--; removed++;
