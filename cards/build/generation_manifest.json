@@ -1,7 +1,7 @@
 {
   "schema": "compiled_abilities.v1",
   "compiler": "cards/compile_abilities.py",
-  "engine_commit": "6a5ce0d4",
+  "engine_commit": "cb5eb317",
   "input": {
     "source": "cards/abilities.json",
     "sha256": "888343ff7346b863",
@@ -9,13 +9,13 @@
   },
   "output": {
     "bytes": 115963,
-    "compressed_bytes": 37116,
+    "compressed_bytes": 37137,
     "sha256": "5f82c4e92718b3c9",
-    "compressed_sha256": "0497a20a56c8a48f",
+    "compressed_sha256": "2c3d39e31fa1fb03",
     "interned_strings": 7064,
     "card_ability_pairs": 2460,
-    "zlib": "1.3.1.zlib-ng",
-    "python": "3.14.2"
+    "zlib": "1.3.2",
+    "python": "3.12.13"
   },
   "c_artifacts": {
     "_comment": [
@@ -44,7 +44,7 @@
       "a stale block and a disagreeing block are all FAILs there -- never",
       "'cannot cross-check', never 'agrees'.",
       "",
-      "\u26a0 ANY REGENERATION INVALIDATES THIS BLOCK. After running",
+      "⚠ ANY REGENERATION INVALIDATES THIS BLOCK. After running",
       "bash engine_c_wip/tools/regen_all.sh the C artefacts change, this block",
       "does not, and section 6 of that suite will FAIL until these numbers are",
       "re-measured and updated. That failure is the intended tripwire."
@@ -52,28 +52,28 @@
     "generation": "canonical",
     "measured_at_head": "67d83e1e",
     "num_abilities": 1143,
-    "num_string_offsets": 7060,
-    "interned_strings": 7059,
+    "num_string_offsets": 7065,
+    "interned_strings": 7064,
     "card_ability_pairs": 2460,
-    "bytecode_len": 115094,
-    "strings_table_len": 858746,
-    "strings_table_fnv1a32": 3067403388,
+    "bytecode_len": 115955,
+    "strings_table_len": 858765,
+    "strings_table_fnv1a32": 386846400,
     "files": {
       "cards/build/abilities_strings.bin": {
-        "bytes": 858746,
-        "sha256": "6da3fc37f290ab2b3ce42192b930692943a63439c6d4bd3caadf95a3292f26d9"
+        "bytes": 858765,
+        "sha256": "545719eeb320962ec3b8f2753b8efd584a941f1eb21cca2d07aa1d687a456e27"
       },
       "engine_c_wip/src/core/generated/gen_data.c": {
-        "bytes": 236221,
-        "sha256": "9100ac3979c21187a757581bcbca84bb359fb686452a28bf211abfcff6b77efe"
+        "bytes": 236319,
+        "sha256": "83a84ccc108a7242d69ca2a0a543532efde85a5a8963ab5abdd855221229a11a"
       },
       "engine_c_wip/src/core/generated/gen_data.h": {
         "bytes": 485,
-        "sha256": "f7439ce7f5571715341e947d9f6c2a42050aa3802f1d83940214bc9c87b6f308"
+        "sha256": "83cddf1346b4d2ede130cc334b42296701735e1bba3682e70e8deb29000f5ea1"
       },
       "engine_c_wip/src/core/generated/bytecode_blob.c": {
-        "bytes": 313164,
-        "sha256": "58af9b98d5567c7d06369e8905667e854e8ca4d6dc1ccf60f1ca574bc64df014"
+        "bytes": 315598,
+        "sha256": "f295aa27714ac8159b007354dbf0a91d46e7d9adf89a56327d57ceaa1d78168f"
       }
     }
   },
@@ -81,7 +81,7 @@
     "abilities": {
       "schema": "compiled_abilities.v1",
       "compiler": "cards/compile_abilities.py",
-      "engine_commit": "6a5ce0d4",
+      "engine_commit": "cb5eb317",
       "input": {
         "source": "cards/abilities.json",
         "sha256": "888343ff7346b863",
@@ -89,13 +89,13 @@
       },
       "output": {
         "bytes": 115963,
-        "compressed_bytes": 37116,
+        "compressed_bytes": 37137,
         "sha256": "5f82c4e92718b3c9",
-        "compressed_sha256": "0497a20a56c8a48f",
+        "compressed_sha256": "2c3d39e31fa1fb03",
         "interned_strings": 7064,
         "card_ability_pairs": 2460,
-        "zlib": "1.3.1.zlib-ng",
-        "python": "3.14.2"
+        "zlib": "1.3.2",
+        "python": "3.12.13"
       }
     },
     "cards": {

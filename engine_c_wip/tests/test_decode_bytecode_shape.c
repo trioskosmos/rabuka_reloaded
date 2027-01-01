@@ -137,7 +137,7 @@ extern const uint32_t RBKA_STRINGS_TABLE_FNV;
  * suite prints it rather than asserting equality, because the whole point of
  * the shape gate is that it stays green across a skew. */
 #define RB_SHAPE_ABILITIES        1143u
-#define RB_SHAPE_NUM_STR_OFFSETS  7060u
+#define RB_SHAPE_NUM_STR_OFFSETS  7065u
 /* Re-synced to the current generated artifacts (gen_data.h / bytecode_blob.c /
    gen_data.c) after the 2026-12-31 layer-3 regen for the parser-emitted
    condition_route / per_unit_mode / energy_place_shape keys. The pair count
@@ -145,16 +145,16 @@ extern const uint32_t RBKA_STRINGS_TABLE_FNV;
    over cards/abilities.json = 2460. These are census pins -- the real gates
    are the shape/delta checks below. */
 #define RB_SHAPE_CARD_ABILITY_PAIRS 2460u
-#define RB_SHAPE_BYTECODE_LEN     115094u
-#define RB_SHAPE_STRINGS_TABLE_LEN 858746u
+#define RB_SHAPE_BYTECODE_LEN     115955u
+#define RB_SHAPE_STRINGS_TABLE_LEN 858765u
 
 /* What the RUST tree is on, measured from cards/build/generation_manifest.json.
  * Printed as the skew, asserted as nothing: pinning the C to the Rust
  * generation is the regeneration step, not this gate's business, and a gate
  * that encodes the skew would have to be edited in the same commit that fixes
  * it -- which is how gates get deleted. */
-#define RB_SHAPE_RUST_BYTECODE_BYTES  115094u
-#define RB_SHAPE_RUST_INTERNED        7059u
+#define RB_SHAPE_RUST_BYTECODE_BYTES  115955u
+#define RB_SHAPE_RUST_INTERNED        7064u
 
 static int failures;
 static int checks;
@@ -242,15 +242,15 @@ int main(void)
     CHECK(RBKA_NUM_ABILITIES == RB_SHAPE_ABILITIES,
           "RBKA_NUM_ABILITIES == 1143, matching gen_data.h's RBKA_NUM_ABILITIES_C");
     CHECK(RBKA_NUM_STRING_OFFSETS == RB_SHAPE_NUM_STR_OFFSETS,
-          "RBKA_NUM_STRING_OFFSETS == 7033 (7032 interned strings), per "
+          "RBKA_NUM_STRING_OFFSETS == 7065 (7064 interned strings), per "
           "gen_data.h");
     CHECK(RBKA_NUM_CARD_ABILITY_PAIRS == RB_SHAPE_CARD_ABILITY_PAIRS,
           "RBKA_NUM_CARD_ABILITY_PAIRS == 2460, per gen_data.h");
     CHECK(RBKA_BYTECODE_LEN == RB_SHAPE_BYTECODE_LEN,
-          "RBKA_BYTECODE_LEN == 112955, per bytecode_blob.c:4 and the Makefile's "
+          "RBKA_BYTECODE_LEN == 115955, per bytecode_blob.c:4 and the Makefile's "
           "own description of the artifact");
     CHECK(RBKA_STRINGS_TABLE_LEN == RB_SHAPE_STRINGS_TABLE_LEN,
-          "RBKA_STRINGS_TABLE_LEN == 858333, per gen_data.c and the "
+          "RBKA_STRINGS_TABLE_LEN == 858765, per gen_data.c and the "
           "Makefile's STRINGS_BYTES -- the same number the data guard hashes");
     CHECK(RBKA_STRINGS_TABLE_FNV != 0u,
           "gen_data.c records a whole-table digest; 0 is the unset sentinel of a "

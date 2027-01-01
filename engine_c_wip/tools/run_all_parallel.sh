@@ -112,7 +112,8 @@ stale=0
 if [ ! -f "$CACHE_DIR/.flags" ] || [ "$(cat "$CACHE_DIR/.flags" 2>/dev/null)" != "$FLAGS_STAMP" ]; then
     stale=1
 else
-    for h in include/*.h include/*/*.h tests/*.h tests/ported/*.h; do
+    for h in include/*.h include/*/*.h tests/*.h tests/ported/*.h \
+             src/core/generated/*.h src/core/generated/*.c; do
         [ -e "$h" ] || continue
         if [ "$h" -nt "$CACHE_DIR/.flags" ]; then stale=1; break; fi
     done

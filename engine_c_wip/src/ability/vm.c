@@ -1300,6 +1300,62 @@ int rb_count_empty_bytecode_abilities(void) {
     return n;
 }
 
+/* The parser-owned `subscriptions` list (gate 4a, engine/src/core/card/watch.rs)
+   replaces the old scalar watch_mask / watch_event keys in the ability bytecode.
+   Each entry is an object map; only `kind` matters here — it names the event
+   family whose WatchMask bit (the SubscriptionKind ordinal) is the value the C
+   engine's 自動 scan reads. Unknown kind fails the decode closed, exactly like
+   vm.rs::decode_subscriptions. */
+static uint16_t s_subscription_bit(const char *kind) {
+    if (!kind) return 0;
+    if (!strcmp(kind, "placed_in_success_zone")) return 1u << 0;
+    if (!strcmp(kind, "deck_refreshed")) return 1u << 1;
+    if (!strcmp(kind, "card_moved")) return 1u << 2;
+    if (!strcmp(kind, "area_moved")) return 1u << 3;
+    if (!strcmp(kind, "yell_revealed")) return 1u << 4;
+    if (!strcmp(kind, "baton_touch")) return 1u << 5;
+    if (!strcmp(kind, "appeared")) return 1u << 6;
+    if (!strcmp(kind, "energy_placed")) return 1u << 7;
+    if (!strcmp(kind, "oriented")) return 1u << 8;
+    if (!strcmp(kind, "ability_resolved")) return 1u << 9;
+    if (!strcmp(kind, "live_success")) return 1u << 10;
+    if (!strcmp(kind, "state_invariant")) return 1u << 11;
+    return 0;
+}
+
+static int decode_subscriptions_value(Rdr *r, uint8_t tag, uint16_t *mask) {
+    if (tag != RB_TAG_ARRAY) return 0;
+    uint32_t len;
+    if (!rb_vm_rd_len(r, &len)) return 0;
+    for (uint32_t i = 0; i < len; i++) {
+        uint8_t et;
+        if (!rb_vm_rd_u8(r, &et)) return 0;
+        if (et != RB_TAG_OBJECT && et != RB_TAG_OBJVAR) return 0;
+        uint8_t b;
+        if (et == RB_TAG_OBJVAR) { if (!rb_vm_rd_u8(r, &b)) return 0; }
+        uint32_t count;
+        if (!rb_vm_rd_len(r, &count)) return 0;
+        for (uint32_t j = 0; j < count; j++) {
+            uint32_t kidx;
+            if (!rb_vm_rd_idx(r, &kidx)) return 0;
+            const char *k = rb_get_string(kidx);
+            uint8_t vt;
+            if (!rb_vm_rd_u8(r, &vt)) return 0;
+            if (k && !strcmp(k, "kind")) {
+                if (vt != RB_TAG_STR) return 0;
+                uint32_t sidx;
+                if (!rb_vm_rd_idx(r, &sidx)) return 0;
+                uint16_t bit = s_subscription_bit(rb_get_string(sidx));
+                if (!bit) return 0;   /* fail closed on an unknown family */
+                *mask |= bit;
+            } else if (!rb_vm_skip_value(r, vt)) {
+                return 0;
+            }
+        }
+    }
+    return 1;
+}
+
 /* ── Ability decode (mirrors vm.rs get_ability + decode_ability) ──
    Returns 1 on success (including empty slices -> default Ability), 0 on
    decode failure. Empty slices produce a default Ability (use_limit=-1, all
@@ -1346,6 +1402,15 @@ int rb_decode_ability(uint32_t idx, Ability *out) {
             if (tag == RB_TAG_I64) { int64_t v; if (rb_vm_rd_int(&r, &v)) out->watch_mask = (uint16_t)v; }
             else rb_vm_skip_value(&r, tag);
         }
+        else if (key && strcmp(key, "subscriptions") == 0) {
+            if (!decode_subscriptions_value(&r, tag, &out->watch_mask)) {
+                rb_free_ability(out);
+                memset(out, 0, sizeof(*out));
+                out->use_limit = -1;
+                return 0;
+            }
+        }
+        else if (key && strcmp(key, "multiplicity") == 0) { rb_vm_skip_value(&r, tag); }
         else if (key && strcmp(key, "watch_event") == 0) { rb_vm_skip_value(&r, tag); }
         else if (key && strcmp(key, "watch_from") == 0) { rb_vm_skip_value(&r, tag); }
         else if (key && strcmp(key, "watch_to") == 0) { rb_vm_skip_value(&r, tag); }
