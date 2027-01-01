@@ -1,77 +1,76 @@
 use crate::ability::condition::ConditionContext;
 use crate::ability::enums::ZoneId;
-use crate::card::{Condition, WatchEvent, WatchMask};
+use crate::card::{Condition, SubscriptionKind, WatchMask};
 use crate::core::constants::CountCast;
-use crate::core::game_state::state_changes::RecordedState;
-use crate::core::game_state::{AbilityTrigger, GameState};
+use crate::core::game_state::{AbilityTrigger, EventId, EventKind, GameState};
 use crate::core::player::PlayerId;
 use smallvec::SmallVec;
 
-/// Typed game events emitted at state-mutation sites and consumed once by
-/// [`GameState::flush_events`].
+/// `自動` (auto) ability dispatch.
 ///
-/// This module is the **single** `自動` (auto) ability dispatcher for the
-/// engine. Every unique `自動` ability in the card pool classifies into a
+/// The facts themselves live in the typed [`crate::core::game_state::Event`]
+/// stream (`events.rs`) — mutation sites push `EventKind`s onto
+/// `GameState::event_log`. This module drains that log and enqueues matching
+/// abilities.
+///
+/// Every unique `自動` ability in the card pool classifies into a
 /// non-empty [`WatchMask`] (verified by corpus test), so no ability is ever
 /// blindly polled against unrelated board states:
 ///
-/// 1. **Pure-push events** (`PlacedInSuccessZone`, `DeckRefreshed`) are emitted
-///    explicitly onto `GameState::pending_events`, matched once against
-///    subscribers, and consumed.
+/// 1. **Pure-push events** (`PlacedInSuccess`, `DeckRefreshed`) are matched
+///    once against subscribers, and consumed.
 /// 2. **Event-mask-gated dispatch** (`dispatch_event_scan`) computes the active
 ///    [`WatchMask`] for the current mutation batch (combining emitted
-///    `OrientationChanged` / `MemberAppeared` / `AreaMoved` events with active
-///    batch windows) and evaluates **only** abilities whose `watch_mask()`
-///    intersects `active_mask`.
+///    `Oriented` / `Appeared` / `AreaMoved` events with active batch windows)
+///    and evaluates **only** abilities whose `watch_mask()` intersects
+///    `active_mask`.
 ///
-/// See `docs/JIDOU_EVENT_BUS.md` for architecture and the 95-ability map.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "serde_support", derive(serde::Serialize, serde::Deserialize))]
-pub enum GameEvent {
-    /// A live card was placed into `owner_seat`'s `success_live_card_zone`.
-    PlacedInSuccessZone { card_id: i16, owner_seat: u8 },
-    /// `owner_seat`'s main deck refreshed (Rule 10.2.2.1: waitroom shuffled onto
-    /// empty main deck).
-    DeckRefreshed { owner_seat: u8 },
-    /// A card's orientation changed (`active ↔ wait` / `rest`).
-    OrientationChanged {
-        card_id: i16,
-        from: RecordedState,
-        to: RecordedState,
-    },
-    /// A member appeared / debuted on stage.
-    MemberAppeared { card_id: i16 },
-    /// A member moved between stage areas (`stage → stage`).
-    AreaMoved { card_id: i16 },
-    /// A card moved between zones (`from → to`, excluding stage-to-stage area moves).
-    CardMoved {
-        card_id: i16,
-        from: Option<ZoneId>,
-        to: Option<ZoneId>,
-    },
-}
+/// See `docs/JIDOU_EVENT_REDESIGN.md` for the event-stream architecture.
 
 impl GameState {
-    /// Push a typed [`GameEvent`] onto the pending event queue.
+    /// Push a typed event onto the pending event queue. The causing seat is
+    /// derived from the currently resolving ability queue entry (or the
+    /// activating card's owner) when the mutation site has no explicit cause.
     #[inline]
-    pub fn emit_event(&mut self, event: GameEvent) {
-        log::debug!("[EVENT_BUS] emit {:?}", event);
-        self.pending_events.push(event);
+    pub fn emit_event(&mut self, seat: u8, kind: EventKind) -> EventId {
+        let cause_seat = self
+            .ability_queue
+            .current_entry()
+            .map(|e| if e.player_id == self.player2.id { 1 } else { 0 })
+            .unwrap_or(seat);
+        self.emit_caused_event(seat, cause_seat, kind)
+    }
+
+    /// Push a typed event with an explicit causing seat (own effect vs opponent
+    /// effect), used by movement/zone-transfer sites that already know the
+    /// cause player id.
+    #[inline]
+    pub fn emit_caused_event(&mut self, seat: u8, cause_seat: u8, kind: EventKind) -> EventId {
+        log::debug!("[EVENT_BUS] emit seat={} cause={} {:?}", seat, cause_seat, kind);
+        self.event_log.push(seat, cause_seat, kind)
+    }
+
+    /// Push an event but leave it on the log for the next scan (shadow mode).
+    /// Every mutation site calls `emit_event`; the drain below only consumes
+    /// them when the corresponding family has been migrated to typed dispatch.
+    #[inline]
+    pub fn emit_shadow(&mut self, seat: u8, cause_seat: u8, kind: EventKind) -> EventId {
+        self.emit_caused_event(seat, cause_seat, kind)
     }
 
     /// Harvest player-local event flags (such as `Player::deck_refresh_pending_event`,
     /// set inside `Player::refresh()` without holding `&mut GameState`) into
-    /// [`GameState::pending_events`].
+    /// [`GameState::event_log`].
     pub fn collect_pending_player_events(&mut self) {
         if self.player1.deck_refresh_pending_event {
             self.player1.deck_refresh_pending_event = false;
             self.prune_yell_reveals_after_deck_refresh(0);
-            self.emit_event(GameEvent::DeckRefreshed { owner_seat: 0 });
+            self.emit_caused_event(0, 0, EventKind::DeckRefreshed { seat: 0 });
         }
         if self.player2.deck_refresh_pending_event {
             self.player2.deck_refresh_pending_event = false;
             self.prune_yell_reveals_after_deck_refresh(1);
-            self.emit_event(GameEvent::DeckRefreshed { owner_seat: 1 });
+            self.emit_caused_event(1, 1, EventKind::DeckRefreshed { seat: 1 });
         }
     }
 
@@ -123,18 +122,21 @@ impl GameState {
         }
     }
 
-    /// Drain all pending [`GameEvent`]s, enqueue matching pure-push `自動`
+    /// Drain all pending events, enqueue matching pure-push `自動`
     /// abilities into `ability_queue`, and return `(enqueued, pushed_mask)`.
-    fn flush_events_with_mask(&mut self) -> (usize, WatchMask) {
+    fn flush_events_with_mask(&mut self) -> (usize, WatchMask, crate::compat::VecDeque<crate::game_state::Event>) {
         self.collect_pending_player_events();
-        if self.pending_events.is_empty() {
-            return (0, WatchMask::EMPTY);
+        if self.event_log.is_empty() {
+            return (0, WatchMask::EMPTY, crate::compat::VecDeque::new());
         }
-        let events = core::mem::take(&mut self.pending_events);
+        if self.this_batch_triggered_ability_ids.is_empty() {
+            self.current_batch_event = self.event_log.next_id();
+        }
+        let events = self.event_log.take_all();
         let queued_before = self.ability_queue.len();
         let mut pushed_mask = WatchMask::EMPTY;
-        for event in events {
-            pushed_mask |= self.dispatch_game_event(event);
+        for event in &events {
+            pushed_mask |= self.dispatch_game_event(event.kind.clone());
         }
         let enqueued = self.ability_queue.len().saturating_sub(queued_before);
         log::debug!(
@@ -142,32 +144,48 @@ impl GameState {
             enqueued,
             pushed_mask
         );
-        (enqueued, pushed_mask)
+        (enqueued, pushed_mask, events)
     }
 
-    /// Drain all pending [`GameEvent`]s and enqueue matching pure-push `自動`
+    /// Drain all pending events and enqueue matching pure-push `自動`
     /// abilities into `ability_queue`. Returns the number of entries enqueued.
     pub fn flush_events(&mut self) -> usize {
         self.flush_events_with_mask().0
     }
 
-    fn dispatch_game_event(&mut self, event: GameEvent) -> WatchMask {
-        match event {
-            GameEvent::PlacedInSuccessZone {
-                card_id,
-                owner_seat,
-            } => {
-                self.dispatch_placed_in_success_zone(card_id, owner_seat);
+    /// Families that already widened `active_mask` in the legacy pure-push
+    /// path. The remaining five (`EnergyPlaced`, `BatonTouch`, `Yelled`,
+    /// `LiveSuccess`, `AbilityResolved`) are emitted as typed facts and
+    /// dispatched by the typed path, but their arming mask still comes from
+    /// the legacy turn-scoped flags until gate 4 reconciles the ledgers.
+    pub(crate) const fn is_active_event_kind(kind: &EventKind) -> bool {
+        matches!(
+            kind,
+            EventKind::PlacedInSuccess { .. }
+                | EventKind::DeckRefreshed { .. }
+                | EventKind::Oriented { .. }
+                | EventKind::Appeared { .. }
+                | EventKind::AreaMoved { .. }
+                | EventKind::CardMoved { .. }
+        )
+    }
+
+    pub fn has_dispatch_events(&self) -> bool {
+        self.event_log.iter().any(|e| Self::is_active_event_kind(&e.kind))
+    }
+
+    fn dispatch_game_event(&mut self, kind: EventKind) -> WatchMask {
+        match kind {
+            EventKind::PlacedInSuccess { card, seat } => {
+                self.dispatch_placed_in_success_zone(card, seat);
                 WatchMask::EMPTY
             }
-            GameEvent::DeckRefreshed { owner_seat } => {
-                self.dispatch_deck_refreshed(owner_seat);
+            EventKind::DeckRefreshed { seat } => {
+                self.dispatch_deck_refreshed(seat);
                 WatchMask::EMPTY
             }
-            GameEvent::OrientationChanged { .. } => WatchMask::STATE_CHANGED,
-            GameEvent::MemberAppeared { .. } => WatchMask::APPEARANCE,
-            GameEvent::AreaMoved { .. } => WatchMask::AREA_MOVED,
-            GameEvent::CardMoved { .. } => WatchMask::ZONE_CHANGE,
+            other if Self::is_active_event_kind(&other) => other.watch_mask(),
+            _ => WatchMask::EMPTY,
         }
     }
 
@@ -208,7 +226,11 @@ impl GameState {
                 };
                 let ability_owned;
                 let ability = crate::resolve_ability!(ar, ability_owned);
-                if ability.watch_event() != WatchEvent::PlacedInSuccessZone {
+                if !ability
+                    .subscriptions
+                    .iter()
+                    .any(|s| s.kind == SubscriptionKind::PlacedInSuccess)
+                {
                     continue;
                 }
                 if !self.ability_has_remaining_uses(card_id, ability_idx) {
@@ -312,17 +334,16 @@ impl GameState {
                     // (the refresh moved their trigger cards); skipped when
                     // the yell path's own batch already covers this deck
                     // (see the batch guard above) to avoid double-firing.
-                    let watch = ability.watch_event();
-                    let is_refresh_watcher = watch == WatchEvent::DeckRefreshed;
+                    let is_refresh_watcher = ability
+                        .subscriptions
+                        .iter()
+                        .any(|s| s.kind == SubscriptionKind::DeckRefreshed);
                     let is_placement_watcher = !batch_already_set
-                        && matches!(
-                            watch,
-                            WatchEvent::ZoneChange {
-                                from: Some(ZoneId::Discard),
-                                to: Some(ZoneId::Deck),
-                                ..
-                            }
-                        );
+                        && ability.subscriptions.iter().any(|s| {
+                            s.kind == SubscriptionKind::CardMoved
+                                && s.from == Some(ZoneId::Discard)
+                                && s.to == Some(ZoneId::Deck)
+                        });
                     if !is_refresh_watcher && !is_placement_watcher {
                         continue;
                     }
@@ -440,7 +461,7 @@ impl GameState {
 
     /// Does this condition need pre-filtering during event dispatch?
     /// (Replaces the legacy `condition_is_event_based` recursion.)
-    fn needs_dispatch_prefilter(watch_mask: WatchMask, cond: &Condition) -> bool {
+    pub(crate) fn needs_dispatch_prefilter(watch_mask: WatchMask, cond: &Condition) -> bool {
         if watch_mask.intersects(
             WatchMask::AREA_MOVED
                 | WatchMask::BATON_TOUCH
@@ -474,7 +495,7 @@ impl GameState {
 
     /// True if `ability` is an opponent-caused area-move watcher whose last move
     /// was already queued by `fire_opponent_cause_watchers_for_move`.
-    fn already_hooked_foreign_area_move(
+    pub(crate) fn already_hooked_foreign_area_move(
         &self,
         ability: &crate::card::Ability,
         card_id: i16,
@@ -494,7 +515,7 @@ impl GameState {
             .is_some_and(|rec| rec.cause_player_id != player_id)
     }
 
-    fn claim_batch_key(
+    pub(crate) fn claim_batch_key(
         triggered: &mut SmallVec<[u32; 16]>,
         num_key: u32,
         skip_key: Option<u32>,
@@ -549,7 +570,7 @@ impl GameState {
 
     /// Classify an off-board moved card's owning seat (`None` if on stage, in
     /// live zone, or not owned by any off-board zone).
-    fn off_board_owner(&self, card_id: i16) -> Option<&'static str> {
+    pub(crate) fn off_board_owner(&self, card_id: i16) -> Option<&'static str> {
         for player in [&self.player1, &self.player2] {
             if player.stage.stage.contains(&card_id)
                 || player.live_card_zone.cards.contains(&card_id)
@@ -568,21 +589,36 @@ impl GameState {
         None
     }
 
-    /// Unified `自動` trigger dispatch: flushes pure-push [`GameEvent`]s, then
+    /// Unified `自動` trigger dispatch: flushes pure-push [`Event`]s, then
     /// evaluates only `自動` abilities whose [`WatchMask`] intersects the active
     /// event mask for this mutation batch.
     pub fn dispatch_event_scan(&mut self, player_id: &str, moved_cards: &[i16]) {
         #[cfg(not(feature = "no_std"))]
         let _timer = crate::timer::Timer::start("trig::auto_scan");
 
-        // 1. Always flush explicit push events (PlacedInSuccessZone, DeckRefreshed,
-        //    OrientationChanged, MemberAppeared, AreaMoved).
-        let (_pushed_enqueued, pushed_mask) = self.flush_events_with_mask();
+        // 1. Always flush explicit push events (PlacedInSuccess, DeckRefreshed,
+        //    Oriented, Appeared, AreaMoved, CardMoved, …).
+        let (_pushed_enqueued, pushed_mask, events) = self.flush_events_with_mask();
 
         let queued_before = self.ability_queue.len();
         let active_mask = self.active_event_mask(moved_cards) | pushed_mask;
+        let legacy_active = WatchMask(active_mask.0 & !super::typed_dispatch::MIGRATED_MASK.0);
         let skip_key = self.just_completed_ability_key;
         let same_batch = self.just_completed_batch_matches(moved_cards);
+
+        // Gate 2: typed dispatch for CardMoved / AreaMoved / Oriented via the
+        // inverted SubscriberIndex + FireLog. The remaining families stay on
+        // the legacy scan until gate 3.
+        let events_vec: smallvec::SmallVec<[crate::game_state::Event; 8]> =
+            events.iter().cloned().collect();
+        let (typed_entries, typed_ls_claimed) = self.dispatch_typed_migrated(
+            player_id,
+            moved_cards,
+            &events_vec,
+            active_mask,
+            skip_key,
+            same_batch,
+        );
         log::debug!(
             "[DISPATCH_SCAN] player={} moved={:?} active_mask={:?} pushed_mask={:?} skip_key={:?} same_batch={} claimed={:?}",
             player_id, moved_cards, active_mask, pushed_mask, skip_key, same_batch,
@@ -606,76 +642,50 @@ impl GameState {
             )
         };
 
-        // E7: the condition prefilter + self-moved guard, shared by the
-        // stage and live loops. A macro (not a helper fn) because the
-        // condition is borrowed from the card database inside `self` —
-        // a `&mut self` helper taking `&Condition` cannot borrow-check,
-        // while inline expansion keeps the disjoint-field access legal.
-        // `$live_two_loc`: the live loop's extra else-if (self-target with
-        // exactly two locations skips when no prefilter applies).
-        macro_rules! scan_cond_skip {
-            ($cond:ident, $card_id:expr, $watch_mask:expr, $live_two_loc:expr) => {{
-                let mut skip = false;
-                if Self::needs_dispatch_prefilter($watch_mask, $cond) {
-                    let saved = self.activating_card;
-                    self.activating_card = Some($card_id);
-                    let ctx = ConditionContext::with_moved_cards(self, moved_cards);
-                    let passes = ctx.evaluate_condition($cond);
-                    self.activating_card = saved;
-                    if !passes {
-                        skip = true;
-                    }
-                } else if $live_two_loc
-                    && $cond.get_self_target().unwrap_or(false)
-                    && $cond.get_locations().is_some_and(|l| l.len() == 2)
-                {
-                    skip = true;
-                }
-                if !skip
-                    && $cond.get_self_target().unwrap_or(false)
-                    && $cond.get_movement() == Some("moved")
-                    && $cond.get_locations().is_none_or(|l| l.len() < 2)
-                    && !moved_cards.contains(&$card_id)
-                {
-                    skip = true;
-                }
-                skip
-            }};
-        }
-
-        // 2. Stage subscribers matching `active_mask`.
-        for (slot, &card_id) in stage_ids.iter().enumerate() {
-            if card_id == -1 {
-                continue;
-            }
-            let card_pos = crate::ability::util::pos_to_area(slot);
-            let auto_indices = self.card_database.auto_ability_indices(card_id);
+        // 2. Stage + live-card-zone subscribers matching the remaining
+        // (non-migrated) mask bits. The condition prefilter lives in
+        // `GameState::cond_prefilter_skip`, shared with the typed path.
+        let sites = stage_ids
+            .iter()
+            .enumerate()
+            .filter(|(_, &cid)| cid != -1)
+            .map(|(slot, &cid)| (cid, Some(slot)))
+            .chain(live_ids.iter().map(|&cid| (cid, None)));
+        for (card_id, stage_slot) in sites {
+            let auto_indices: SmallVec<[u16; 8]> = self
+                .card_database
+                .auto_ability_indices(card_id)
+                .iter()
+                .copied()
+                .collect();
             if auto_indices.is_empty() {
                 continue;
             }
-            if let Some(card) = self.card_database.get_card(card_id) {
-                for &ability_idx_u16 in auto_indices {
-                    let ability_idx = usize::from(ability_idx_u16);
-                    let Some(ar) = card.abilities.get(ability_idx) else {
-                        continue;
-                    };
-                    let ability_owned;
-                    let ability = crate::resolve_ability!(ar, ability_owned);
-                    let watch_event = ability.watch_event();
-                    let watch_mask = ability.watch_mask();
-                    if !watch_mask.intersects(active_mask) {
-                        continue;
-                    }
-                    // Self-leaves-stage (`stage -> discard`, `self_only`) cannot fire
-                    // while the card is still sitting on stage.
-                    if matches!(
-                        watch_event,
-                        WatchEvent::ZoneChange {
-                            to: Some(ZoneId::Discard),
-                            self_only: true,
-                            ..
-                        }
-                    ) {
+            let Some(abilities) = self
+                .card_database
+                .get_card(card_id)
+                .map(|c| c.abilities.clone())
+            else {
+                continue;
+            };
+            for ability_idx_u16 in auto_indices {
+                let ability_idx = usize::from(ability_idx_u16);
+                let Some(&ar) = abilities.get(ability_idx) else {
+                    continue;
+                };
+                let ability = ar.resolve();
+                let watch_mask = ability.subscription_mask();
+                if !watch_mask.intersects(legacy_active) {
+                    continue;
+                }
+                if let Some(slot) = stage_slot {
+                    // Self-leaves-stage (`stage -> discard`, `self_only`) cannot
+                    // fire while the card is still sitting on stage.
+                    if ability.subscriptions.iter().any(|s| {
+                        s.kind == SubscriptionKind::CardMoved
+                            && s.to == Some(ZoneId::Discard)
+                            && s.self_only
+                    }) {
                         continue;
                     }
                     if !crate::zones::check_effect_position(
@@ -683,7 +693,7 @@ impl GameState {
                             .effect
                             .as_ref()
                             .and_then(|e| e.filter().activation_position.as_deref()),
-                        card_pos,
+                        crate::ability::util::pos_to_area(slot),
                     ) {
                         continue;
                     }
@@ -695,83 +705,44 @@ impl GameState {
                     if self.already_hooked_foreign_area_move(&ability, card_id, player_id) {
                         continue;
                     }
-
-                    let mut multiplicity = 1u8;
-                    if let Some(ref effect) = ability.effect {
-                        if let Some(ref cond) = effect.condition {
-                            if scan_cond_skip!(cond, card_id, watch_mask, false) {
-                                continue;
-                            }
+                }
+                let mut multiplicity = 1u8;
+                if let Some(ref effect) = ability.effect {
+                    if let Some(ref cond) = effect.condition {
+                        if self.cond_prefilter_skip(
+                            cond,
+                            card_id,
+                            watch_mask,
+                            moved_cards,
+                            stage_slot.is_none(),
+                        ) {
+                            continue;
                         }
+                    }
+                    if stage_slot.is_some() {
                         multiplicity =
                             self.trigger_instance_count(moved_cards, effect, &self.card_database);
                     }
-
-                    Self::claim_scan_tail(
-                        &mut self.this_batch_triggered_ability_ids,
-                        &self.live_success_fired_keys,
-                        self.live_success_claim_side,
-                        card_id,
-                        ability_idx,
-                        watch_mask,
-                        multiplicity,
-                        skip_key,
-                        same_batch,
-                        &mut ls_claimed,
-                        &mut to_enqueue,
-                    );
                 }
+                Self::claim_scan_tail(
+                    &mut self.this_batch_triggered_ability_ids,
+                    &self.live_success_fired_keys,
+                    self.live_success_claim_side,
+                    card_id,
+                    ability_idx,
+                    watch_mask,
+                    multiplicity,
+                    skip_key,
+                    same_batch,
+                    &mut ls_claimed,
+                    &mut to_enqueue,
+                );
             }
         }
 
-        // 3. Live-card-zone subscribers matching `active_mask`.
-        for &card_id in &live_ids {
-            let auto_indices = self.card_database.auto_ability_indices(card_id);
-            if auto_indices.is_empty() {
-                continue;
-            }
-            if let Some(card) = self.card_database.get_card(card_id) {
-                for &ability_idx_u16 in auto_indices {
-                    let ability_idx = usize::from(ability_idx_u16);
-                    let Some(ar) = card.abilities.get(ability_idx) else {
-                        continue;
-                    };
-                    let ability_owned;
-                    let ability = crate::resolve_ability!(ar, ability_owned);
-                    let watch_mask = ability.watch_mask();
-                    if !watch_mask.intersects(active_mask) {
-                        continue;
-                    }
-                    if let Some(ref effect) = ability.effect {
-                        if let Some(ref cond) = effect.condition {
-                            if scan_cond_skip!(cond, card_id, watch_mask, true) {
-                                continue;
-                            }
-                        }
-                    }
-                    // Same per-event gate as the stage section: a live card's
-                    // ライブ成功時 watcher must not re-fire on every movement
-                    // batch after its live success (audit_1D6A4Q g2 loop).
-                    Self::claim_scan_tail(
-                        &mut self.this_batch_triggered_ability_ids,
-                        &self.live_success_fired_keys,
-                        self.live_success_claim_side,
-                        card_id,
-                        ability_idx,
-                        watch_mask,
-                        1,
-                        skip_key,
-                        same_batch,
-                        &mut ls_claimed,
-                        &mut to_enqueue,
-                    );
-                }
-            }
-        }
-
-        // 4. Moved off-board cards (hand / waitroom / energy_zone) — only when
+        // 3. Moved off-board cards (hand / waitroom / energy_zone) — only when
         //    `ZONE_CHANGE` is active in this batch.
-        if active_mask.contains(WatchMask::ZONE_CHANGE) {
+        if legacy_active.contains(WatchMask::ZONE_CHANGE) {
             for &moved_card_id in moved_cards {
                 if self.off_board_owner(moved_card_id) != Some(player_id) {
                     continue;
@@ -788,10 +759,10 @@ impl GameState {
                         };
                         let ability_owned;
                         let ability = crate::resolve_ability!(ar, ability_owned);
-                        let watch_mask = ability.watch_mask();
+                        let watch_mask = ability.subscription_mask();
                         // Appearance triggers belong to cards ON stage, never
                         // off-board cards leaving stage.
-                        if !watch_mask.intersects(active_mask)
+                        if !watch_mask.intersects(legacy_active)
                             || watch_mask.contains(WatchMask::APPEARANCE)
                         {
                             continue;
@@ -826,14 +797,28 @@ impl GameState {
             }
         }
 
-        // 5. Enqueue matched abilities respecting use_limit.
-        for key in ls_claimed {
-            self.record_live_success_fire(key);
+        // 4. Enqueue matched abilities respecting use_limit. Typed (gate 2)
+        // and remaining legacy entries are merged in legacy site/ability
+        // order so resolution order is unchanged.
+        for key in ls_claimed.iter().chain(typed_ls_claimed.iter()) {
+            self.record_live_success_fire(*key);
         }
+        let mut combined: SmallVec<[(usize, i16, usize); 12]> = SmallVec::new();
+        for (card_id, ability_idx) in typed_entries {
+            if let Some(rank) = self.site_rank(player_id, card_id, moved_cards) {
+                combined.push((rank, card_id, ability_idx));
+            }
+        }
+        for (card_id, ability_idx) in to_enqueue {
+            if let Some(rank) = self.site_rank(player_id, card_id, moved_cards) {
+                combined.push((rank, card_id, ability_idx));
+            }
+        }
+        combined.sort_by_key(|&(rank, _, ability_idx)| (rank, ability_idx));
         let moved = Some(SmallVec::<[i16; 4]>::from_slice(moved_cards));
         let mut cached_cid = None;
         let mut cached_cno = crate::core::types::ArcStr::default();
-        for (card_id, ability_idx) in to_enqueue {
+        for (_, card_id, ability_idx) in combined {
             if !self.ability_has_remaining_uses(card_id, ability_idx) {
                 continue;
             }

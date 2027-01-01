@@ -487,6 +487,7 @@ pub fn load_cards_from_blob(indices: &[usize]) -> super::card::CardDatabase {
         name_to_ids: Default::default(),
         baton_protections: Default::default(),
         baton_scan_done: false,
+        subscriber_index: Default::default(),
     };
     // Dense per-card canonical-group bitset — the same second pass
     // `CardDatabase::load_or_create` runs (see
@@ -521,6 +522,7 @@ pub fn load_cards_from_blob(indices: &[usize]) -> super::card::CardDatabase {
     database.baton_scan_done = true;
     // E5: same constituent-name index pass as load_or_create.
     database.build_name_index();
+    database.rebuild_subscriber_index();
     database
 }
 

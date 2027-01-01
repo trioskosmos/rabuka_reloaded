@@ -1,5 +1,7 @@
 pub mod trigger;
+pub mod bus_index;
 pub mod event_bus;
+pub(crate) mod typed_dispatch;
 pub mod queue;
 pub mod choice;
 pub mod effects;
@@ -835,7 +837,7 @@ impl GameState {
     /// purpose: the movement recorder calls this before the destination push,
     /// and an aliased copy in the other player's main deck must not shadow the
     /// `cause_player_id` fallback.
-    fn play_zone_owner_seat(&self, card_id: i16) -> Option<u8> {
+    pub(crate) fn play_zone_owner_seat(&self, card_id: i16) -> Option<u8> {
         let holds = |p: &Player| {
             p.stage.stage.contains(&card_id)
                 || p.hand.cards.contains(&card_id)

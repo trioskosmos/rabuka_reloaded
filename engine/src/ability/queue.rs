@@ -385,8 +385,8 @@ impl AbilityQueueEntry {
                 #[cfg(not(feature = "no_std"))]
                 trigger_mask: Default::default(),
                 #[cfg(not(feature = "no_std"))]
-                #[cfg(not(feature = "no_std"))]
-                watch_event: Default::default(),
+                subscriptions: Default::default(),
+                multiplicity: Default::default(),
             }),
             ability_index: 0,
             card_id: None,

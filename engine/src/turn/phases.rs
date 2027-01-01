@@ -1053,6 +1053,17 @@ impl super::TurnEngine {
         // "When you yell" abilities (re-yell, additional yell, heart gains)
         // MUST finish before 8.3.15-8.3.17 heart check runs.
         game_state.yell_occurred = !revealed_ids.is_empty();
+        if !revealed_ids.is_empty() {
+            game_state.emit_shadow(
+                performer_seat,
+                performer_seat,
+                crate::game_state::EventKind::Yelled {
+                    seat: performer_seat,
+                    cards: revealed_ids.iter().copied().collect(),
+                    re_yell: false,
+                },
+            );
+        }
         game_state.trigger_auto_abilities_for_player(&performer_id);
         game_state.process_pending_auto_abilities(&performer_id);
         if game_state.has_pending_choice() {

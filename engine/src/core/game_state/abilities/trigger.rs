@@ -170,6 +170,26 @@ impl GameState {
     pub fn set_just_completed(&mut self, key: Option<u32>) {
         self.just_completed_ability_key = key;
         self.just_completed_moved = self.recently_moved_cards().unwrap_or_default();
+        if let Some(k) = key {
+            let card = (k >> 16) as i16;
+            let ability_index = k & 0xFFFF;
+            let seat = self
+                .ability_queue
+                .current_entry()
+                .map(|e| if e.player_id == self.player2.id { 1 } else { 0 })
+                .unwrap_or_else(|| {
+                    if self.player2.contains_card(card) { 1 } else { 0 }
+                });
+            self.emit_shadow(
+                seat,
+                seat,
+                crate::game_state::EventKind::AbilityResolved {
+                    card,
+                    ability_index,
+                    seat,
+                },
+            );
+        }
     }
 
     /// Re-scan guard predicate: skip the just-completed ability only when the
@@ -456,15 +476,7 @@ impl GameState {
         self.dispatch_event_scan(player_id, &moved);
     }
 
-    /// Post-movement wrapper: dispatches event-driven `自動` triggers with the
-    /// current `recently_moved_cards` batch.
-    pub fn trigger_auto_abilities_for_movement(&mut self, player_id: &str) {
-        let _action_guard = crate::core::runtime_flags::EngineActionGuard::enter();
-        let moved = self.recently_moved_cards().unwrap_or_default();
-        self.dispatch_event_scan(player_id, &moved);
-    }
-
-    /// Same as [`Self::trigger_auto_abilities_for_movement`] for the active
+    /// Same as [`Self::trigger_auto_abilities_for_player`] for the active
     /// ability-queue entry's owner.
     pub fn trigger_auto_abilities_for_movement_current(&mut self) {
         let pid = self
@@ -472,7 +484,7 @@ impl GameState {
             .current_entry()
             .map(|e| e.player_id.clone())
             .unwrap_or_default();
-        self.trigger_auto_abilities_for_movement(&pid);
+        self.trigger_auto_abilities_for_player(&pid);
     }
 
     /// Delegates directly to [`GameState::dispatch_event_scan`] in `event_bus.rs`.

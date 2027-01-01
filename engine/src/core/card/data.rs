@@ -791,6 +791,9 @@ pub struct CardDatabase {
     /// database falls back to the on-the-fly decode).
     pub baton_protections: HashMap<i16, crate::ability::util::BatonTouchProtection>,
     pub baton_scan_done: bool,
+    /// Inverted `EventKindTag → 自動 subscribers` index, built once at load
+    /// (see `core/game_state/abilities/bus_index.rs`).
+    pub subscriber_index: crate::game_state::SubscriberIndex,
     pub next_id: i16,
 }
 
@@ -903,8 +906,15 @@ impl CardDatabase {
             name_to_ids: HashMap::default(),
             baton_protections: HashMap::default(),
             baton_scan_done: false,
+            subscriber_index: crate::game_state::SubscriberIndex::default(),
             next_id: 0,
         }
+    }
+
+    /// Build the inverted `EventKindTag → 自動 subscriber` index at load.
+    pub fn rebuild_subscriber_index(&mut self) {
+        self.subscriber_index =
+            crate::game_state::SubscriberIndex::from_card_database(self);
     }
 
     /// (Re)build the constituent-name index over `0..next_id`. One
@@ -1068,6 +1078,7 @@ impl CardDatabase {
         }
         let template_flags = self.card_flag(template_id);
         *self.ensure_flag_slot(copy_id) = template_flags;
+        self.subscriber_index.register_copy(template_id, copy_id);
         // The copy carries the template's printed data, so it
         // inherits the template's canonical-group membership
         // bit-for-bit. Only when the bitset is in sync with the
@@ -1169,6 +1180,7 @@ impl CardDatabase {
         db.baton_scan_done = true;
         // Constituent-name index in the same settled-id pass.
         db.build_name_index();
+        db.rebuild_subscriber_index();
 
         // Pre-build the normalized lookup index once so get_card_id's
         // fallback is O(1) instead of an allocating scan over every key.
@@ -1681,44 +1693,23 @@ pub fn check_heart_requirement(need: &BaseHeart, provided: &BaseHeart) -> bool {
     if need.hearts.is_empty() {
         return true;
     }
-    let total_provided: u8 = provided.hearts.values_sum();
-    let total_required: u8 = need.hearts.values_sum();
-    if total_provided < total_required {
-        return false;
-    }
-    let wildcard_00 = provided
-        .hearts
-        .get(&HeartColor::Heart00)
-        .copied()
-        .unwrap_or(0);
-    let wildcard_all = provided.hearts.get(&HeartColor::All).copied().unwrap_or(0);
-    let mut wildcard_remaining = (wildcard_00 + wildcard_all) as i32;
-    let mut remaining = provided.hearts.clone();
-    for &(color, needed_amount) in &need.hearts {
-        if color == HeartColor::Heart00 {
-            continue;
-        }
-        let provided_val = remaining.get(&color).copied().unwrap_or(0) as i32;
-        if provided_val + wildcard_remaining < needed_amount as i32 {
-            return false;
-        }
-        let shortfall = (needed_amount as i32 - provided_val).max(0);
-        wildcard_remaining -= shortfall;
-        let consumed = needed_amount.min(remaining.get(&color).copied().unwrap_or(0));
-        if let Some(rem) = remaining.get_mut(&color) {
-            *rem -= consumed;
+    // One definition of rule 2.11.3 / 8.3.16.1.1 (see `hearts_satisfy`): a
+    // colourless heart (Heart00) counts only toward the total / heart0 bucket
+    // and can NEVER cover a specific-colour note — only icon_all may.
+    let mut filled = [0u8; 8];
+    for (color, count) in &provided.hearts {
+        let idx = color.index();
+        if idx < 8 {
+            filled[idx] = filled[idx].saturating_add(*count);
         }
     }
-    if let Some(heart00_needed) = need.hearts.get(&HeartColor::Heart00).copied() {
-        let leftover_sum: i32 = remaining
-            .iter()
-            .filter(|&(c, _)| c != &HeartColor::Heart00 && c != &HeartColor::All)
-            .map(|(_, v)| *v as i32)
-            .sum();
-        if leftover_sum + wildcard_remaining.max(0) < heart00_needed as i32 {
-            return false;
+    let mut required = [0u8; 8];
+    for (color, count) in &need.hearts {
+        let idx = color.index();
+        if idx < 8 {
+            required[idx] = required[idx].saturating_add(*count);
         }
     }
-    true
+    crate::turn::live::hearts_satisfy(&filled, &required)
 }
 

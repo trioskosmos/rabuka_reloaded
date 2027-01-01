@@ -55,11 +55,14 @@ pub struct Ability {
     #[cfg(not(feature = "no_std"))]
     #[cfg_attr(feature = "serde_support", serde(skip))]
     pub(crate) trigger_mask: std::sync::OnceLock<crate::triggers::TriggerMask>,
-    /// Parser-stamped [`WatchEvent`] for `自動` abilities — separates the
-    /// trigger event subscription from the intervening-if condition (see
-    /// `docs/JIDOU_EVENT_BUS.md`). `None` for non-auto abilities.
-    #[cfg_attr(feature = "serde_support", serde(skip))]
-    pub watch_event: Option<WatchEvent>,
+    /// Parser-owned `自動` event subscriptions, compiled once in
+    /// `abilities.json` (see `docs/JIDOU_EVENT_BUS.md`). Empty for non-auto
+    /// abilities; otherwise non-empty and driven by the typed event bus.
+    #[cfg_attr(feature = "serde_support", serde(default))]
+    pub subscriptions: smallvec::SmallVec<[Subscription; 2]>,
+    /// Parser-owned firing multiplicity tag for this ability's subscription.
+    #[cfg_attr(feature = "serde_support", serde(default))]
+    pub multiplicity: Multiplicity,
 }
 
 // PartialEq/Eq are manual: the two mask fields are caches of pure
@@ -76,7 +79,8 @@ impl PartialEq for Ability {
             && self.cost == other.cost
             && self.effect == other.effect
             && self.keywords == other.keywords
-            && self.watch_event == other.watch_event
+            && self.subscriptions == other.subscriptions
+            && self.multiplicity == other.multiplicity
     }
 }
 impl Eq for Ability {}
@@ -98,31 +102,20 @@ impl Ability {
         })
     }
 
-    /// Parser-stamped [`WatchEvent`] classification for this ability.
+    /// Union of the event-family bits this `自動` ability subscribes to
+    /// (empty for non-`自動` abilities). Derived from the parser-owned
+    /// [`Subscription`] list, never classified at runtime.
     #[inline]
-    pub fn watch_event(&self) -> WatchEvent {
-        self.watch_event.unwrap_or(WatchEvent::NotAuto)
+    pub fn subscription_mask(&self) -> WatchMask {
+        self.subscriptions
+            .iter()
+            .fold(WatchMask::EMPTY, |mask, sub| mask | sub.mask())
     }
 
-    /// Precomputed [`WatchMask`] bitmask of event families this `自動` ability
-    /// subscribes to (empty for non-`自動` abilities).
+    /// True when the parser stamped this ability as `自動` event-driven.
     #[inline]
-    pub fn watch_mask(&self) -> WatchMask {
-        match self.watch_event() {
-            WatchEvent::NotAuto => WatchMask::EMPTY,
-            WatchEvent::PlacedInSuccessZone => WatchMask::PLACED_IN_SUCCESS_ZONE,
-            WatchEvent::DeckRefreshed => WatchMask::DECK_REFRESHED,
-            WatchEvent::ZoneChange { .. } => WatchMask::ZONE_CHANGE,
-            WatchEvent::AreaMoved => WatchMask::AREA_MOVED,
-            WatchEvent::YellRevealed => WatchMask::YELL_REVEALED,
-            WatchEvent::BatonTouch => WatchMask::BATON_TOUCH,
-            WatchEvent::Appearance => WatchMask::APPEARANCE,
-            WatchEvent::EnergyPlaced => WatchMask::ENERGY_PLACED,
-            WatchEvent::StateChanged => WatchMask::STATE_CHANGED,
-            WatchEvent::AbilityResolved => WatchMask::ABILITY_RESOLVED,
-            WatchEvent::StateInvariant => WatchMask::STATE_INVARIANT,
-            WatchEvent::Multi(mask) => mask,
-        }
+    pub fn is_auto_subscriber(&self) -> bool {
+        !self.subscriptions.is_empty()
     }
 
     /// Does this ability carry the given trigger kind? The single

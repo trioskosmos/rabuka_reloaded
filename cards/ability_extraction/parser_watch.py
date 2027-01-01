@@ -1,18 +1,29 @@
-"""Compile-time `自動` watch-event classification.
+"""Compile-time `自動` (jidou) subscription compilation.
 
-The parser owns which event family an auto ability subscribes to. It stamps
-`watch_mask` / `watch_event` (and `watch_from` / `watch_to` /
-`watch_self_only` for zone-change watchers) onto each ability once, so neither
-the Rust nor the C runtime re-derives subscriptions from condition field shape.
+The parser owns which event families an auto ability subscribes to. It stamps
+`subscriptions` and `multiplicity` onto each ability once in `abilities.json`,
+so neither the Rust nor the C runtime re-derives event families from condition
+field shape.
 
-The bit layout and the priority order mirror `engine/src/core/card/watch.rs`
-(until the runtime classifiers are deleted); this module is the single source
-of truth for the emitted fields.
+Wire shape (every `自動` ability):
+
+    "subscriptions": [
+      { "kind": "card_moved", "from": "discard", "to": "deck",
+        "self_only": false },
+      { "kind": "appeared", "role": "appeared" }
+    ],
+    "multiplicity": "once" | "per_match"
+
+Non-`自動` abilities get neither field. `kind` names are the canonical
+`EventKindTag` wire names, plus `state_invariant` for always-armed conditions
+that have no discrete event. The bit layout and rule order below mirror
+`engine/src/core/card/watch.rs` so the golden regeneration diff is auditable.
 """
 
 from __future__ import annotations
 
-# WatchMask bits (engine/src/core/card/watch.rs).
+# WatchMask / EventKindTag bit positions (engine/src/core/card/watch.rs,
+# engine/src/core/game_state/events.rs).
 PLACED_IN_SUCCESS_ZONE = 1 << 0
 DECK_REFRESHED = 1 << 1
 ZONE_CHANGE = 1 << 2
@@ -81,19 +92,20 @@ VARIANT_CONDITION_TYPE = {
     21: "custom",
 }
 
-# Primary WatchEvent priority (engine/src/core/card/watch.rs::classify_watch).
-SINGLE_BIT_EVENT = [
-    (PLACED_IN_SUCCESS_ZONE, "placed_in_success_zone"),
-    (DECK_REFRESHED, "deck_refreshed"),
-    (ABILITY_RESOLVED, "ability_resolved"),
-    (STATE_INVARIANT, "state_invariant"),
-    (ZONE_CHANGE, "zone_change"),
-    (AREA_MOVED, "area_moved"),
-    (YELL_REVEALED, "yell_revealed"),
-    (BATON_TOUCH, "baton_touch"),
-    (APPEARANCE, "appearance"),
-    (ENERGY_PLACED, "energy_placed"),
-    (STATE_CHANGED, "state_changed"),
+# (bit, wire kind, optional subject role) in canonical EventKindTag order.
+SUBSCRIPTION_KINDS = [
+    (PLACED_IN_SUCCESS_ZONE, "placed_in_success_zone", None),
+    (DECK_REFRESHED, "deck_refreshed", None),
+    (ZONE_CHANGE, "card_moved", None),
+    (AREA_MOVED, "area_moved", None),
+    (YELL_REVEALED, "yell_revealed", "revealed"),
+    (BATON_TOUCH, "baton_touch", None),
+    (APPEARANCE, "appeared", "appeared"),
+    (ENERGY_PLACED, "energy_placed", None),
+    (STATE_CHANGED, "oriented", "oriented"),
+    (ABILITY_RESOLVED, "ability_resolved", None),
+    (LIVE_SUCCESS, "live_success", None),
+    (STATE_INVARIANT, "state_invariant", None),
 ]
 
 
@@ -205,10 +217,51 @@ def collect_condition_watch_mask(cond: dict) -> int:
     return mask
 
 
-def classify_watch_tags(ability: dict) -> dict:
-    """Return the parser-stamped watch fields for one ability dict.
+def _zone_change_fields(cond: dict) -> dict:
+    te = _te(cond)
+    source = _str_field(cond, "source") or _str_field(te, "source")
+    dest = _str_field(cond, "destination") or _str_field(te, "destination")
+    locations = cond.get("locations")
+    from_zone = source or (locations[0] if isinstance(locations, list) and locations else None)
+    to_zone = dest or (locations[1] if isinstance(locations, list) and len(locations) > 1 else None)
+    return {
+        "from": ZONE_ALIASES.get(from_zone) if isinstance(from_zone, str) else None,
+        "to": ZONE_ALIASES.get(to_zone) if isinstance(to_zone, str) else None,
+        "self_only": bool(_bool_field(cond, "self_target")),
+    }
 
-    Non-auto abilities get no watch fields (Rust: NotAuto / EMPTY).
+
+def _multiplicity(ability: dict, cond: dict | None) -> str:
+    """Classify how many queue instances one firing of this ability creates.
+
+    `per_match` covers the shapes `trigger_instance_count` measures at runtime
+    (state-change from/to transitions, batch counts, each_time per-card source).
+    Everything else is `once`.
+    """
+    if not isinstance(cond, dict):
+        return "once"
+    variant = VARIANT_FROM_TYPE.get(_str_field(cond, "type"), 21)
+    te = _te(cond)
+    effect = ability.get("effect") if isinstance(ability.get("effect"), dict) else {}
+    source = _str_field(cond, "source")
+    each_time = effect.get("trigger_type") == "each_time"
+    has_state_transition = any(
+        _str_field(d, "from_state") or _str_field(d, "to_state")
+        for d in (cond, te)
+    )
+    if variant == 7 and has_state_transition and not _bool_field(cond, "temporal"):
+        return "per_match"
+    if variant == 1 and (source == "preceding_moved"
+                         or (each_time and source is not None and source != "preceding_moved")):
+        return "per_match"
+    return "once"
+
+
+def classify_watch_tags(ability: dict) -> dict:
+    """Return the parser-owned subscription fields for one ability dict.
+
+    Non-auto abilities get no subscription fields. Every auto ability gets an
+    explicit, non-empty `subscriptions` list and a `multiplicity` tag.
     """
     triggers = ability.get("triggers")
     if not isinstance(triggers, str) or triggers != "自動":
@@ -217,27 +270,25 @@ def classify_watch_tags(ability: dict) -> dict:
     effect = ability.get("effect")
     cond = effect.get("condition") if isinstance(effect, dict) else None
     if not isinstance(cond, dict):
-        return {"watch_mask": STATE_INVARIANT, "watch_event": "state_invariant"}
+        mask = STATE_INVARIANT
+    elif isinstance(effect, dict) and effect.get("watches_ability_resolution"):
+        mask = ABILITY_RESOLVED
+    else:
+        mask = collect_condition_watch_mask(cond)
 
-    if isinstance(effect, dict) and effect.get("watches_ability_resolution"):
-        return {"watch_mask": ABILITY_RESOLVED, "watch_event": "ability_resolved"}
-
-    mask = collect_condition_watch_mask(cond)
-    bits = mask.bit_count()
-    if bits > 1:
-        return {"watch_mask": mask, "watch_event": "multi"}
-    for bit, name in SINGLE_BIT_EVENT:
-        if mask & bit:
-            result = {"watch_mask": bit, "watch_event": name}
-            if name == "zone_change":
-                te = _te(cond)
-                source = _str_field(cond, "source") or _str_field(te, "source")
-                dest = _str_field(cond, "destination") or _str_field(te, "destination")
-                locations = cond.get("locations")
-                from_zone = source or (locations[0] if isinstance(locations, list) and locations else None)
-                to_zone = dest or (locations[1] if isinstance(locations, list) and len(locations) > 1 else None)
-                result["watch_from"] = ZONE_ALIASES.get(from_zone) if isinstance(from_zone, str) else None
-                result["watch_to"] = ZONE_ALIASES.get(to_zone) if isinstance(to_zone, str) else None
-                result["watch_self_only"] = bool(_bool_field(cond, "self_target"))
-            return result
-    return {"watch_mask": STATE_INVARIANT, "watch_event": "state_invariant"}
+    subscriptions: list[dict] = []
+    for bit, kind, role in SUBSCRIPTION_KINDS:
+        if not (mask & bit):
+            continue
+        entry = {"kind": kind}
+        if kind == "card_moved" and isinstance(cond, dict):
+            entry.update(_zone_change_fields(cond))
+        elif role is not None:
+            entry["role"] = role
+        subscriptions.append(entry)
+    if not subscriptions:
+        subscriptions.append({"kind": "state_invariant"})
+    return {
+        "subscriptions": subscriptions,
+        "multiplicity": _multiplicity(ability, cond),
+    }

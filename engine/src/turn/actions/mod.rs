@@ -1926,7 +1926,7 @@ impl super::TurnEngine {
             if game_state.recently_moved_cards().is_some()
                 || game_state.last_energy_placed_by_effect()
                 || !game_state.recently_appeared_cards.is_empty()
-                || !game_state.pending_events.is_empty()
+                || game_state.has_dispatch_events()
             {
                 // Inline for batches of <= 4 cards, so no allocation in the common case.
                 let moved = game_state.recently_moved_cards().unwrap_or_default();

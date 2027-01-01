@@ -1161,6 +1161,17 @@ impl TurnEngine {
     ) -> Option<(u8, u8)> {
         if !game_state.live_success_triggered_this_turn {
             game_state.live_success_triggered_this_turn = true;
+            let live_seat = if game_state.player1.is_first_attacker { 0 } else { 1 };
+            let lives: smallvec::SmallVec<[i16; 4]> = if live_seat == 0 {
+                game_state.player1.live_card_zone.cards.iter().copied().collect()
+            } else {
+                game_state.player2.live_card_zone.cards.iter().copied().collect()
+            };
+            game_state.emit_shadow(
+                live_seat,
+                live_seat,
+                crate::game_state::EventKind::LiveSuccess { seat: live_seat, lives },
+            );
             game_state.live_success_p1_fired = false;
             game_state.live_success_p2_fired = false;
             Self::compute_snapshot_surplus(game_state, player2_id);
@@ -1762,20 +1773,18 @@ impl TurnEngine {
 
         let mut moved_cards = Vec::new();
         if let Some(cid) = p1_placed {
-            game_state.emit_event(
-                crate::game_state::GameEvent::PlacedInSuccessZone {
-                    card_id: cid,
-                    owner_seat: 0,
-                },
+            game_state.emit_caused_event(
+                0,
+                0,
+                crate::game_state::EventKind::PlacedInSuccess { card: cid, seat: 0 },
             );
             moved_cards.push(cid);
         }
         if let Some(cid) = p2_placed {
-            game_state.emit_event(
-                crate::game_state::GameEvent::PlacedInSuccessZone {
-                    card_id: cid,
-                    owner_seat: 1,
-                },
+            game_state.emit_caused_event(
+                1,
+                1,
+                crate::game_state::EventKind::PlacedInSuccess { card: cid, seat: 1 },
             );
             moved_cards.push(cid);
         }
@@ -2025,11 +2034,11 @@ impl TurnEngine {
         );
         let success_count = player.success_live_card_zone.cards.len();
         if placeable {
-            game_state.emit_event(
-                crate::game_state::GameEvent::PlacedInSuccessZone {
-                    card_id,
-                    owner_seat: if is_p1 { 0 } else { 1 },
-                },
+            let seat = if is_p1 { 0 } else { 1 };
+            game_state.emit_caused_event(
+                seat,
+                seat,
+                crate::game_state::EventKind::PlacedInSuccess { card: card_id, seat },
             );
         }
         Self::check_victory_condition(game_state);

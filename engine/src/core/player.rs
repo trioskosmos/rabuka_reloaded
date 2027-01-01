@@ -332,7 +332,7 @@ pub struct Player {
     pub deck_refreshed_this_turn: bool,
 
     /// Transient event flag set by `Player::refresh()` and harvested into
-    /// `GameEvent::DeckRefreshed` by `GameState::collect_pending_player_events`.
+    /// `EventKind::DeckRefreshed` by `GameState::collect_pending_player_events`.
     #[cfg_attr(feature = "serde_support", serde(default))]
     pub deck_refresh_pending_event: bool,
 

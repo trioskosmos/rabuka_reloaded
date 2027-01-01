@@ -1162,12 +1162,8 @@ fn decode_ability(bc: &mut BcReader) -> Option<Ability> {
     let mut cost: Option<Box<AbilityCost>> = None;
     let mut effect: Option<Box<AbilityEffect>> = None;
     let mut keywords: Option<Vec<crate::card::Keyword>> = None;
-    let mut watch_mask: u16 = 0;
-    let mut watch_event: Option<crate::card::WatchEvent> = None;
-    let mut watch_event_name: Option<String> = None;
-    let mut watch_from: Option<ZoneId> = None;
-    let mut watch_to: Option<ZoneId> = None;
-    let mut watch_self_only = false;
+    let mut subscriptions: smallvec::SmallVec<[crate::card::Subscription; 2]> = smallvec::SmallVec::new();
+    let mut multiplicity = crate::card::Multiplicity::default();
 
     for _i in 0..count {
         let key = bc.key()?;
@@ -1196,48 +1192,19 @@ fn decode_ability(bc: &mut BcReader) -> Option<Ability> {
             "keywords" => {
                 keywords = decode_keywords(bc)?;
             }
-            "watch_mask" => {
-                watch_mask = bc.read_mask_value()?;
+            "subscriptions" => {
+                subscriptions = decode_subscriptions(bc)?;
             }
-            "watch_event" => {
-                watch_event_name = bc.read_string_value();
-            }
-            "watch_from" => {
-                watch_from = bc.read_zone_value();
-            }
-            "watch_to" => {
-                watch_to = bc.read_zone_value();
-            }
-            "watch_self_only" => {
-                watch_self_only = bc.read_bool_value().unwrap_or(false);
+            "multiplicity" => {
+                multiplicity = bc
+                    .read_string_value()
+                    .and_then(|s| crate::card::Multiplicity::from_wire(&s))
+                    .unwrap_or_default();
             }
             _ => {
                 bc.skip_value()?;
             }
         }
-    }
-
-    use crate::card::WatchEvent;
-    if let Some(name) = watch_event_name.as_deref() {
-        watch_event = Some(match name {
-            "placed_in_success_zone" => WatchEvent::PlacedInSuccessZone,
-            "deck_refreshed" => WatchEvent::DeckRefreshed,
-            "zone_change" => WatchEvent::ZoneChange {
-                from: watch_from,
-                to: watch_to,
-                self_only: watch_self_only,
-            },
-            "area_moved" => WatchEvent::AreaMoved,
-            "yell_revealed" => WatchEvent::YellRevealed,
-            "baton_touch" => WatchEvent::BatonTouch,
-            "appearance" => WatchEvent::Appearance,
-            "energy_placed" => WatchEvent::EnergyPlaced,
-            "state_changed" => WatchEvent::StateChanged,
-            "ability_resolved" => WatchEvent::AbilityResolved,
-            "state_invariant" => WatchEvent::StateInvariant,
-            "multi" => WatchEvent::Multi(crate::card::WatchMask(watch_mask)),
-            _ => return None,
-        });
     }
 
     Some(Ability {
@@ -1251,8 +1218,74 @@ fn decode_ability(bc: &mut BcReader) -> Option<Ability> {
         keywords,
         #[cfg(not(feature = "no_std"))]
         trigger_mask: Default::default(),
-        watch_event,
+        subscriptions,
+        multiplicity,
     })
+}
+
+/// Decode the parser-owned `subscriptions` array into typed subscription
+/// entries. Unknown kind names fail closed (return `None`) so the decoder
+/// never silently drops an event family.
+fn decode_subscriptions(
+    bc: &mut BcReader<'_>,
+) -> Option<smallvec::SmallVec<[crate::card::Subscription; 2]>> {
+    use crate::card::{Subscription, SubscriptionKind};
+    use crate::core::game_state::Role;
+
+    let tag = bc.read_u8()?;
+    if tag != TAG_ARRAY {
+        return None;
+    }
+    let len = bc.read_len()?;
+    let mut out = smallvec::SmallVec::with_capacity(len.min(4));
+    for _ in 0..len {
+        let mut kind: Option<SubscriptionKind> = None;
+        let mut from: Option<ZoneId> = None;
+        let mut to: Option<ZoneId> = None;
+        let mut self_only = false;
+        let mut role: Option<Role> = None;
+        bc.read_object_map(|bc, key| match key {
+            "kind" => {
+                kind = bc
+                    .read_string_value()
+                    .and_then(|s| SubscriptionKind::from_wire(&s));
+                Some(())
+            }
+            "from" => {
+                from = bc.read_zone_value();
+                Some(())
+            }
+            "to" => {
+                to = bc.read_zone_value();
+                Some(())
+            }
+            "self_only" => {
+                self_only = bc.read_bool_value().unwrap_or(false);
+                Some(())
+            }
+            "role" => {
+                role = bc.read_string_value().and_then(|s| Some(match s.as_str() {
+                    "moved" => Role::Moved,
+                    "appeared" => Role::Appeared,
+                    "revealed" => Role::Revealed,
+                    "oriented" => Role::Oriented,
+                    "replaced" => Role::Replaced,
+                    "under" => Role::Under,
+                    _ => return None,
+                }));
+                Some(())
+            }
+            _ => bc.skip_value(),
+        })?;
+        out.push(Subscription {
+            kind: kind?,
+            from,
+            to,
+            self_only,
+            role,
+        });
+    }
+    Some(out)
 }
 
 // ── AbilityEffect decoder ──

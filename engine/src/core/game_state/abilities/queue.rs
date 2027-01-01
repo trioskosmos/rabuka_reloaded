@@ -237,6 +237,7 @@ impl GameState {
             self.clear_batch_movements();
             self.position_change_events.clear();
             self.this_batch_triggered_ability_ids.clear();
+            self.fire_log.clear();
         }
         } // end while batch_rerun
         // Bug B: the re-scan guard's scope is ONE batch. Once drained, the key

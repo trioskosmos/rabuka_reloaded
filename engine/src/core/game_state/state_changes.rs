@@ -198,7 +198,12 @@ impl GameState {
             from,
             to,
         ));
-        self.emit_event(super::GameEvent::OrientationChanged { card_id, from, to });
+        let seat = self.play_zone_owner_seat(card_id).unwrap_or(0);
+        self.emit_caused_event(
+            seat,
+            seat,
+            super::EventKind::Oriented { card: card_id, from, to },
+        );
     }
 
     /// Close the visibility window NOW — every watcher that could read these

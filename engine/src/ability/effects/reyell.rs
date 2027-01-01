@@ -30,6 +30,7 @@ impl AbilityResolver {
             return;
         };
         let performer_id = player.id.to_string();
+        let re_yell_seat = if gs.player2.id == performer_id { 1 } else { 0 };
         log::debug!(
             target: "rabuka_engine::ability::effects::misc",
             "[RE_YELL] performer={} lose_blade_hearts={}",
@@ -64,6 +65,15 @@ impl AbilityResolver {
             prev_note_icons,
         });
         gs.re_yell_occurred = true;
+        gs.emit_shadow(
+            re_yell_seat,
+            re_yell_seat,
+            crate::game_state::EventKind::Yelled {
+                seat: re_yell_seat,
+                cards: smallvec::SmallVec::new(),
+                re_yell: true,
+            },
+        );
         let pp = self.player_prefix(gs);
         if crate::core::runtime_flags::logging_enabled() {
             let act_name = gs

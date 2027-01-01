@@ -1619,8 +1619,13 @@
         "duration": "live_end",
         "target": "self"
       },
-      "watch_mask": 16,
-      "watch_event": "yell_revealed"
+      "subscriptions": [
+        {
+          "kind": "yell_revealed",
+          "role": "revealed"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_start.png|ライブ開始時}}{{center.png|センター}}自分のライブカード置き場に『μ's』のカードがある場合、ライブ終了時まで、自分のステージにいるすべての『μ's』のメンバーは{{icon_blade.png|ブレード}}を得る。",
@@ -2114,11 +2119,15 @@
           "heart03"
         ]
       },
-      "watch_mask": 4,
-      "watch_event": "zone_change",
-      "watch_from": "stage",
-      "watch_to": "discard",
-      "watch_self_only": true
+      "subscriptions": [
+        {
+          "kind": "card_moved",
+          "from": "stage",
+          "to": "discard",
+          "self_only": true
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_start.png|ライブ開始時}}ライブ終了時まで、エールによって公開される自分のカードが持つ{{blade_heart01.png|b_heart01}}、{{blade_heart04.png|b_heart04}}、{{blade_heart02.png|b_heart02}}、{{blade_heart03.png|b_heart03}}、{{blade_heart06.png|b_heart06}}、{{icon_b_all.png|ALLブレード}}は、すべて{{blade_heart05.png|b_heart05}}になる。",
@@ -2940,11 +2949,15 @@
         "action": "position_change",
         "target_member": "select"
       },
-      "watch_mask": 4,
-      "watch_event": "zone_change",
-      "watch_from": "stage",
-      "watch_to": "discard",
-      "watch_self_only": true
+      "subscriptions": [
+        {
+          "kind": "card_moved",
+          "from": "stage",
+          "to": "discard",
+          "self_only": true
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_start.png|ライブ開始時}}手札を1枚控え室に置いてもよい：ライブ終了時まで、これにより控え室に置いたカードと同じグループ名を持つメンバー1人は、{{heart_01.png|heart01}}を得る。",
@@ -3881,8 +3894,13 @@
         "destination": "hand",
         "target_count": 5
       },
-      "watch_mask": 64,
-      "watch_event": "appearance"
+      "subscriptions": [
+        {
+          "kind": "appeared",
+          "role": "appeared"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_start.png|ライブ開始時}}このターン、自分のステージにメンバーが2回以上登場している場合、ライブ終了時まで、「{{jyouji.png|常時}}ライブの合計スコアを＋１する。」を得る。",
@@ -4573,8 +4591,13 @@
           "condition_route": "plain"
         }
       },
-      "watch_mask": 16,
-      "watch_event": "yell_revealed"
+      "subscriptions": [
+        {
+          "kind": "yell_revealed",
+          "role": "revealed"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{jidou.png|自動}}このメンバーがステージから控え室に置かれたとき、このメンバーがコスト10以上のブレードハートを持たない『虹ヶ咲』のメンバーとバトンタッチしていた場合、エネルギーを2枚アクティブにする。コスト15以上のブレードハートを持たない『虹ヶ咲』のメンバーの場合、さらにカードを1枚引く。",
@@ -4649,8 +4672,12 @@
           "negation": true
         }
       },
-      "watch_mask": 32,
-      "watch_event": "baton_touch"
+      "subscriptions": [
+        {
+          "kind": "baton_touch"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_start.png|ライブ開始時}}自分と相手の成功ライブカード置き場にあるカードの枚数が同じ場合、ライブ終了時まで、{{heart_02.png|heart02}}{{heart_02.png|heart02}}を得る。",
@@ -5198,11 +5225,15 @@
           "condition_route": "card_count"
         }
       },
-      "watch_mask": 4,
-      "watch_event": "zone_change",
-      "watch_from": "deck",
-      "watch_to": "discard",
-      "watch_self_only": true
+      "subscriptions": [
+        {
+          "kind": "card_moved",
+          "from": "deck",
+          "to": "discard",
+          "self_only": true
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{jyouji.png|常時}}このカードをプレイする際、自分の控え室にあるすべてのメンバーカードをシャッフルし、デッキの下に置いてもよい。そうしたとき、このカードのコストは２減る。",
@@ -5774,8 +5805,13 @@
         "source": "deck",
         "destination": "hand"
       },
-      "watch_mask": 16,
-      "watch_event": "yell_revealed"
+      "subscriptions": [
+        {
+          "kind": "yell_revealed",
+          "role": "revealed"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_start.png|ライブ開始時}}手札のライブカードを1枚公開し、デッキの一番下に置いてもよい：自分のデッキの上からカードを2枚見る。その中から好きな枚数を好きな順番でデッキの上に置き、残りを控え室に置く。",
@@ -6417,11 +6453,15 @@
           "Aqours"
         ]
       },
-      "watch_mask": 4,
-      "watch_event": "zone_change",
-      "watch_from": "live_card_zone",
-      "watch_to": "discard",
-      "watch_self_only": false
+      "subscriptions": [
+        {
+          "kind": "card_moved",
+          "from": "live_card_zone",
+          "to": "discard",
+          "self_only": false
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_start.png|ライブ開始時}}自分のライブカード置き場にあるカードが『Aqours』のみで、かつそれらの必要ハートに含まれる{{heart_02.png|heart02}}と{{heart_04.png|heart04}}と{{heart_05.png|heart05}}の合計が12以上の場合、ライブ終了時まで、{{icon_all.png|ハート}}{{icon_all.png|ハート}}を得る。",
@@ -7674,8 +7714,16 @@
         "blade_limit": 3,
         "blade_limit_operator": "<="
       },
-      "watch_mask": 72,
-      "watch_event": "multi"
+      "subscriptions": [
+        {
+          "kind": "area_moved"
+        },
+        {
+          "kind": "appeared",
+          "role": "appeared"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{toujyou.png|登場}}/{{live_start.png|ライブ開始時}}{{icon_energy.png|E}}支払ってもよい：以下から1つを選ぶ。\n・相手のステージにいるコスト4以下のメンバー1人をウェイトにする。\n・カードを1枚引く。",
@@ -7994,8 +8042,12 @@
           "heart02"
         ]
       },
-      "watch_mask": 128,
-      "watch_event": "energy_placed"
+      "subscriptions": [
+        {
+          "kind": "energy_placed"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}デッキの上からカードを3枚控え室に置く：ライブ終了時まで、これにより控え室に置いた『Liella!』のメンバーカード1枚につき、{{icon_blade.png|ブレード}}を得る。",
@@ -8093,11 +8145,15 @@
           ]
         }
       },
-      "watch_mask": 4,
-      "watch_event": "zone_change",
-      "watch_from": null,
-      "watch_to": null,
-      "watch_self_only": false
+      "subscriptions": [
+        {
+          "kind": "card_moved",
+          "from": null,
+          "to": null,
+          "self_only": false
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{jyouji.png|常時}}自分のエネルギーがちょうど8枚あるかぎり、ライブの合計スコアを＋１する。",
@@ -8324,8 +8380,19 @@
           }
         ]
       },
-      "watch_mask": 68,
-      "watch_event": "multi"
+      "subscriptions": [
+        {
+          "kind": "card_moved",
+          "from": null,
+          "to": null,
+          "self_only": false
+        },
+        {
+          "kind": "appeared",
+          "role": "appeared"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{jidou.png|自動}}{{turn2.png|ターン2回}}自分のカードの効果によって、自分のエネルギー置き場にエネルギーが置かれたとき、ライブ終了時まで、{{icon_blade.png|ブレード}}を得る。",
@@ -8362,8 +8429,12 @@
         "count": 1,
         "duration": "live_end"
       },
-      "watch_mask": 128,
-      "watch_event": "energy_placed"
+      "subscriptions": [
+        {
+          "kind": "energy_placed"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{toujyou.png|登場}}エネルギー置き場にあるエネルギー1枚をエネルギーデッキに置いてもよい：自分の控え室にある『Liella!』のメンバーカードを1枚手札に加える。",
@@ -8630,8 +8701,12 @@
         "count": 2,
         "duration": "live_end"
       },
-      "watch_mask": 32,
-      "watch_event": "baton_touch"
+      "subscriptions": [
+        {
+          "kind": "baton_touch"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}このメンバーをウェイトにする：カードを1枚引き、手札を1枚控え室に置く。（ウェイト状態のメンバーが持つ{{icon_blade.png|ブレード}}は、エールで公開する枚数を増やさない。）",
@@ -11851,8 +11926,12 @@
         ],
         "fires_on_opponent_effects": true
       },
-      "watch_mask": 8,
-      "watch_event": "area_moved"
+      "subscriptions": [
+        {
+          "kind": "area_moved"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{jidou.png|自動}}このメンバーがステージから控え室に置かれたとき、メンバー1人をアクティブにしてもよい。",
@@ -11889,11 +11968,15 @@
         "optional": true,
         "action": "change_state"
       },
-      "watch_mask": 4,
-      "watch_event": "zone_change",
-      "watch_from": "stage",
-      "watch_to": "discard",
-      "watch_self_only": true
+      "subscriptions": [
+        {
+          "kind": "card_moved",
+          "from": "stage",
+          "to": "discard",
+          "self_only": true
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{toujyou.png|登場}}このメンバーよりコストが低いメンバーからバトンタッチして登場した場合、自分の手札からコスト4以下のメンバーカードを1枚ステージに登場させてもよい。",
@@ -13736,11 +13819,15 @@
           "condition_route": "card_count"
         }
       },
-      "watch_mask": 4,
-      "watch_event": "zone_change",
-      "watch_from": "stage",
-      "watch_to": "discard",
-      "watch_self_only": true
+      "subscriptions": [
+        {
+          "kind": "card_moved",
+          "from": "stage",
+          "to": "discard",
+          "self_only": true
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}控え室にあるブレードハートを持たない『μ's』のメンバーカード2枚を好きな順番でデッキの下に置く：ライブ終了時まで、このメンバーのコストを＋２する。",
@@ -13965,8 +14052,12 @@
           "μ's"
         ]
       },
-      "watch_mask": 1,
-      "watch_event": "placed_in_success_zone"
+      "subscriptions": [
+        {
+          "kind": "placed_in_success_zone"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_start.png|ライブ開始時}}ライブ終了時まで、エールによって公開される自分のコスト4以下のブレードハートを持たないメンバーカードは{{blade_heart08.png|b_heart08}}を持つ。",
@@ -14860,8 +14951,13 @@
         "source": "deck",
         "destination": "hand"
       },
-      "watch_mask": 256,
-      "watch_event": "state_changed"
+      "subscriptions": [
+        {
+          "kind": "oriented",
+          "role": "oriented"
+        }
+      ],
+      "multiplicity": "per_match"
     },
     {
       "full_text": "{{toujyou.png|登場}}手札を1枚控え室に置いてもよい：自分のデッキの上からカードを4枚見る。その中から『lily white』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
@@ -15510,8 +15606,13 @@
         "card_property": "has_score_icon",
         "per_unit_mode": "tally"
       },
-      "watch_mask": 16,
-      "watch_event": "yell_revealed"
+      "subscriptions": [
+        {
+          "kind": "yell_revealed",
+          "role": "revealed"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{toujyou.png|登場}}自分の成功ライブカード置き場に{{icon_score.png|スコア}}を持つ『μ's』のカードがある場合、ライブ終了時まで、「{{jyouji.png|常時}}自分のステージにいる『μ's』のメンバーは、{{icon_blade.png|ブレード}}を得る。」を得る。",
@@ -15803,8 +15904,12 @@
         "action": "change_state",
         "card_type": "energy_card"
       },
-      "watch_mask": 32,
-      "watch_event": "baton_touch"
+      "subscriptions": [
+        {
+          "kind": "baton_touch"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_start.png|ライブ開始時}}ライブ終了時まで、自分のステージにいる、このターン中に自分の『Printemps』のカードの効果によってウェイト状態からアクティブにしていたメンバー1人につき、{{icon_blade.png|ブレード}}を得る。",
@@ -15921,8 +16026,13 @@
         "under_self": true,
         "trigger_type": "each_time"
       },
-      "watch_mask": 256,
-      "watch_event": "state_changed"
+      "subscriptions": [
+        {
+          "kind": "oriented",
+          "role": "oriented"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{jyouji.png|常時}}このカードをプレイする際、自分のステージにいる名前の異なる『Printemps』のメンバーを2人ウェイトにしてもよい。そうしたとき、このカードのコストは２減る。",
@@ -16191,8 +16301,13 @@
           "BiBi"
         ]
       },
-      "watch_mask": 256,
-      "watch_event": "state_changed"
+      "subscriptions": [
+        {
+          "kind": "oriented",
+          "role": "oriented"
+        }
+      ],
+      "multiplicity": "per_match"
     },
     {
       "full_text": "{{live_start.png|ライブ開始時}}自分の成功ライブカード置き場にある『lily white』のカード1枚につき、以下から1つを選ぶ。同じ選択肢を2回以上選んでもよい。\n・自分のセンターエリアにいるメンバーは、ライブ終了時まで、{{icon_blade.png|ブレード}}を得る。\n・自分のステージにいるメンバー1人をアクティブにする。\n・カードを1枚引き、手札を1枚控え室に置く。",
@@ -17593,8 +17708,13 @@
         "target": "opponent",
         "action_by": "opponent"
       },
-      "watch_mask": 64,
-      "watch_event": "appearance"
+      "subscriptions": [
+        {
+          "kind": "appeared",
+          "role": "appeared"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{toujyou.png|登場}}このメンバーをウェイトにする。その後、自分の控え室からスコア４以下の『蓮ノ空』のライブカードを1枚手札に加える。",
@@ -17751,11 +17871,15 @@
         "count": 3,
         "duration": "live_end"
       },
-      "watch_mask": 4,
-      "watch_event": "zone_change",
-      "watch_from": "discard",
-      "watch_to": "deck",
-      "watch_self_only": false
+      "subscriptions": [
+        {
+          "kind": "card_moved",
+          "from": "discard",
+          "to": "deck",
+          "self_only": false
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{jyouji.png|常時}}このメンバーのコスト５につき、{{icon_blade.png|ブレード}}を得る。",
@@ -17980,8 +18104,12 @@
         "count": 1,
         "exclude_self": true
       },
-      "watch_mask": 2048,
-      "watch_event": "state_invariant"
+      "subscriptions": [
+        {
+          "kind": "state_invariant"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{toujyou.png|登場}}手札の『蓮ノ空』のカードを1枚控え室に置いてもよい：以下から1つを選ぶ。\n・{{heart_01.png|heart01}}か{{heart_04.png|heart04}}か{{heart_05.png|heart05}}か{{heart_06.png|heart06}}のうち、1つを選ぶ。ライブ終了時まで、選んだハートを1つ得る。\n・自分のデッキの上からカードを3枚見る。その中から好きな枚数を好きな順番でデッキの上に置き、残りを控え室に置く。",
@@ -18184,11 +18312,15 @@
         "operation": "add",
         "self_target": true
       },
-      "watch_mask": 4,
-      "watch_event": "zone_change",
-      "watch_from": null,
-      "watch_to": null,
-      "watch_self_only": false
+      "subscriptions": [
+        {
+          "kind": "card_moved",
+          "from": null,
+          "to": null,
+          "self_only": false
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_start.png|ライブ開始時}}自分のステージにいる『みらくらぱーく！』のメンバー1人を手札に戻してもよい。そうしたとき、自分の手札から、これにより手札に戻したメンバーと同じコストを持つ『みらくらぱーく！』のメンバーカード1枚を、自分のステージのメンバーのいないエリアに登場させる。これにより登場したメンバーの{{toujyou.png|登場}}能力は発動しない。",
@@ -18320,8 +18452,13 @@
           "スリーズブーケ"
         ]
       },
-      "watch_mask": 64,
-      "watch_event": "appearance"
+      "subscriptions": [
+        {
+          "kind": "appeared",
+          "role": "appeared"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_start.png|ライブ開始時}}{{icon_energy.png|E}}{{icon_energy.png|E}}支払ってもよい：ライブ終了時まで、{{heart_04.png|heart04}}{{icon_blade.png|ブレード}}を得る。",
@@ -18557,11 +18694,15 @@
           "condition_route": "card_count"
         }
       },
-      "watch_mask": 4,
-      "watch_event": "zone_change",
-      "watch_from": "preceding_moved",
-      "watch_to": "discard",
-      "watch_self_only": false
+      "subscriptions": [
+        {
+          "kind": "card_moved",
+          "from": "preceding_moved",
+          "to": "discard",
+          "self_only": false
+        }
+      ],
+      "multiplicity": "per_match"
     },
     {
       "full_text": "{{toujyou.png|登場}}{{icon_energy.png|E}}手札を1枚控え室に置いてもよい：自分のデッキの上からカードを3枚控え室に置く。その後、自分の控え室から『スリーズブーケ』のライブカードを1枚手札に加える。",
@@ -18977,8 +19118,13 @@
         },
         "activation_position": "center"
       },
-      "watch_mask": 64,
-      "watch_event": "appearance"
+      "subscriptions": [
+        {
+          "kind": "appeared",
+          "role": "appeared"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_start.png|ライブ開始時}}このメンバーが持つ{{icon_blade.png|ブレード}}の数が8つ以上の場合、カードを2枚引き、手札を1枚控え室に置く。",
@@ -19469,8 +19615,13 @@
         "group_reference": "same_group_name",
         "target": "self"
       },
-      "watch_mask": 16,
-      "watch_event": "yell_revealed"
+      "subscriptions": [
+        {
+          "kind": "yell_revealed",
+          "role": "revealed"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{jyouji.png|常時}}自分と相手の成功ライブカード置き場にカードが合計4枚以上あるかぎり、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
@@ -19538,8 +19689,12 @@
         "count": 2,
         "duration": "live_end"
       },
-      "watch_mask": 32,
-      "watch_event": "baton_touch"
+      "subscriptions": [
+        {
+          "kind": "baton_touch"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_success.png|ライブ成功時}}エールにより公開された相手のカードの枚数が12枚以上ある場合、ライブの合計スコアを＋１する。",
@@ -20667,8 +20822,12 @@
         "target": "self",
         "action": "move_cards"
       },
-      "watch_mask": 128,
-      "watch_event": "energy_placed"
+      "subscriptions": [
+        {
+          "kind": "energy_placed"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{toujyou.png|登場}}自分のステージに『QU4RTZ』のメンバーが3人以上いる場合、自分の控え室からカードを1枚手札に加える。",
@@ -20991,8 +21150,12 @@
         "energy_count": 1,
         "energy_place_shape": "energy_deck_to_under_member"
       },
-      "watch_mask": 32,
-      "watch_event": "baton_touch"
+      "subscriptions": [
+        {
+          "kind": "baton_touch"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_start.png|ライブ開始時}}ライブ終了時まで、自分のステージにいる『虹ヶ咲』のメンバー1人は、{{icon_blade.png|ブレード}}を得る。",
@@ -21502,8 +21665,12 @@
           }
         ]
       },
-      "watch_mask": 2,
-      "watch_event": "deck_refreshed"
+      "subscriptions": [
+        {
+          "kind": "deck_refreshed"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_success.png|ライブ成功時}}自分のデッキの上からカードを5枚控え室に置いてもよい。",
@@ -22030,8 +22197,13 @@
         "source": "deck",
         "destination": "hand"
       },
-      "watch_mask": 64,
-      "watch_event": "appearance"
+      "subscriptions": [
+        {
+          "kind": "appeared",
+          "role": "appeared"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{kidou.png|起動}}このメンバーをウェイトにする：エネルギーを1枚アクティブにする。",
@@ -22378,8 +22550,13 @@
         "action": "move_cards",
         "exclude_self": true
       },
-      "watch_mask": 64,
-      "watch_event": "appearance"
+      "subscriptions": [
+        {
+          "kind": "appeared",
+          "role": "appeared"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_success.png|ライブ成功時}}エールにより公開された自分のカードの中から、『虹ヶ咲』のメンバーカードを1枚手札に加える。",
@@ -23365,11 +23542,15 @@
         },
         "conditional": true
       },
-      "watch_mask": 4,
-      "watch_event": "zone_change",
-      "watch_from": "stage",
-      "watch_to": "discard",
-      "watch_self_only": true
+      "subscriptions": [
+        {
+          "kind": "card_moved",
+          "from": "stage",
+          "to": "discard",
+          "self_only": true
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{jidou.png|自動}}［ターン1回］エールにより公開された自分のカードの中にライブカードが1枚以上あるとき、ライブ終了時まで、{{heart_04.png|heart04}}を得る。",
@@ -23405,8 +23586,13 @@
         "duration": "live_end",
         "target": "self"
       },
-      "watch_mask": 16,
-      "watch_event": "yell_revealed"
+      "subscriptions": [
+        {
+          "kind": "yell_revealed",
+          "role": "revealed"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{jidou.png|自動}}［ターン1回］エールにより公開された自分のカードの中にライブカードがないとき、それらのカードをすべて控え室に置いてもよい。これにより1枚以上のカードが控え室に置かれた場合、そのエールで得たブレードハートを失い、もう一度エールを行う。",
@@ -23485,8 +23671,13 @@
           "condition_route": "plain"
         }
       },
-      "watch_mask": 16,
-      "watch_event": "yell_revealed"
+      "subscriptions": [
+        {
+          "kind": "yell_revealed",
+          "role": "revealed"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{toujyou.png|登場}}{{icon_energy.png|E}}{{icon_energy.png|E}}{{icon_energy.png|E}}{{icon_energy.png|E}}支払ってもよい：自分の控え室から、コストの合計が4以下になるようにメンバーカードを2枚までステージに登場させる。",
@@ -24156,8 +24347,12 @@
         "blade_limit": 2,
         "blade_limit_operator": "<="
       },
-      "watch_mask": 8,
-      "watch_event": "area_moved"
+      "subscriptions": [
+        {
+          "kind": "area_moved"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{jidou.png|自動}}{{turn1.png|ターン1回}}このメンバーがエリアを移動したとき、エネルギーを2枚アクティブにする。",
@@ -24190,8 +24385,12 @@
         "action": "change_state",
         "card_type": "energy_card"
       },
-      "watch_mask": 8,
-      "watch_event": "area_moved"
+      "subscriptions": [
+        {
+          "kind": "area_moved"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{toujyou.png|登場}}控え室から登場している場合、相手のステージの右サイドエリアか左サイドエリアにいるコスト13以上のメンバー1人をウェイトにする。",
@@ -25535,11 +25734,15 @@
           "Aqours"
         ]
       },
-      "watch_mask": 4,
-      "watch_event": "zone_change",
-      "watch_from": "live_card_zone",
-      "watch_to": "discard",
-      "watch_self_only": false
+      "subscriptions": [
+        {
+          "kind": "card_moved",
+          "from": "live_card_zone",
+          "to": "discard",
+          "self_only": false
+        }
+      ],
+      "multiplicity": "per_match"
     },
     {
       "full_text": "{{live_start.png|ライブ開始時}}このメンバーの下に置かれているすべての『Aqours』のライブカードを好きな順番でデッキの上に置く。ライブ終了時まで、これによりデッキに置かれたカード1枚につき、{{icon_blade.png|ブレード}}を得る。",
@@ -25805,8 +26008,13 @@
         "action": "perform_yell",
         "operation": "add"
       },
-      "watch_mask": 16,
-      "watch_event": "yell_revealed"
+      "subscriptions": [
+        {
+          "kind": "yell_revealed",
+          "role": "revealed"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_success.png|ライブ成功時}}エールにより公開された自分のカードが10枚以上ある場合、カードを1枚引く。",
@@ -27080,8 +27288,12 @@
         "target": "self",
         "action": "move_cards"
       },
-      "watch_mask": 8,
-      "watch_event": "area_moved"
+      "subscriptions": [
+        {
+          "kind": "area_moved"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{jyouji.png|常時}}自分のステージにいるメンバーのうち、センターエリアにいるメンバーが最も大きいコストを持つ場合、{{heart_03.png|heart03}}を得る。",
@@ -27605,8 +27817,12 @@
         ],
         "action": "move_cards"
       },
-      "watch_mask": 8,
-      "watch_event": "area_moved"
+      "subscriptions": [
+        {
+          "kind": "area_moved"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{jyouji.png|常時}}自分のステージにいるメンバーのコストの合計が相手より低いかぎり、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
@@ -28119,8 +28335,12 @@
         "count": 1,
         "source": "discard"
       },
-      "watch_mask": 32,
-      "watch_event": "baton_touch"
+      "subscriptions": [
+        {
+          "kind": "baton_touch"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{jyouji.png|常時}}自分のエネルギーが7枚以上あり、かつ自分のエネルギーが相手より多いかぎり、ステージにいるこのメンバーのコストを＋２する。",
@@ -28285,8 +28505,12 @@
         "self_target": true,
         "count": 1
       },
-      "watch_mask": 8,
-      "watch_event": "area_moved"
+      "subscriptions": [
+        {
+          "kind": "area_moved"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{jyouji.png|常時}}{{leftside.png|左サイド}}{{rightside.png|右サイド}}{{heart_02.png|heart02}}を得る。",
@@ -28675,8 +28899,16 @@
         ],
         "fires_on_opponent_effects": true
       },
-      "watch_mask": 72,
-      "watch_event": "multi"
+      "subscriptions": [
+        {
+          "kind": "area_moved"
+        },
+        {
+          "kind": "appeared",
+          "role": "appeared"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_start.png|ライブ開始時}}エネルギーを2枚アクティブにする。",
@@ -29440,8 +29672,15 @@
         "action": "move_cards",
         "under_self": true
       },
-      "watch_mask": 1032,
-      "watch_event": "multi"
+      "subscriptions": [
+        {
+          "kind": "area_moved"
+        },
+        {
+          "kind": "live_success"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_success.png|ライブ成功時}}{{icon_energy.png|E}}{{icon_energy.png|E}}{{icon_energy.png|E}}支払ってもよい：自分の控え室から『Liella!』のライブカードを1枚手札に加える。",
@@ -29678,8 +29917,12 @@
         "original_value": true,
         "position": "center"
       },
-      "watch_mask": 8,
-      "watch_event": "area_moved"
+      "subscriptions": [
+        {
+          "kind": "area_moved"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_start.png|ライブ開始時}}このメンバーをポジションチェンジしてもよい。",
@@ -29935,8 +30178,13 @@
           "Liella!"
         ]
       },
-      "watch_mask": 16,
-      "watch_event": "yell_revealed"
+      "subscriptions": [
+        {
+          "kind": "yell_revealed",
+          "role": "revealed"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{toujyou.png|登場}}手札を1枚控え室に置いてもよい：自分の控え室から『KALEIDOSCORE』のカードを1枚手札に加える。",
@@ -30006,8 +30254,12 @@
         "count": 4,
         "duration": "live_end"
       },
-      "watch_mask": 8,
-      "watch_event": "area_moved"
+      "subscriptions": [
+        {
+          "kind": "area_moved"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_start.png|ライブ開始時}}自分のエネルギーが9枚以上ある場合、このカードのスコアを＋１する。",
@@ -31121,8 +31373,13 @@
           "condition_route": "state_change"
         }
       },
-      "watch_mask": 256,
-      "watch_event": "state_changed"
+      "subscriptions": [
+        {
+          "kind": "oriented",
+          "role": "oriented"
+        }
+      ],
+      "multiplicity": "per_match"
     },
     {
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}メンバー1人をウェイトにし、手札を1枚控え室に置く：カードを1枚引く。",
@@ -31874,8 +32131,12 @@
           "type": "group_condition"
         }
       },
-      "watch_mask": 512,
-      "watch_event": "ability_resolved"
+      "subscriptions": [
+        {
+          "kind": "ability_resolved"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{jidou.png|自動}}{{turn1.png|ターン1回}}自分のステージのセンターエリアにいる『μ's』のメンバーの{{live_success.png|ライブ成功時}}能力が解決したとき、そのメンバーがこのターン中に移動している場合、このカードのスコアを＋１する。",
@@ -31939,8 +32200,12 @@
         ],
         "position": "center"
       },
-      "watch_mask": 512,
-      "watch_event": "ability_resolved"
+      "subscriptions": [
+        {
+          "kind": "ability_resolved"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_success.png|ライブ成功時}}『μ's』のメンバー1人をステージから控え室に置いてもよい：このカードのスコアを＋１し、自分の控え室から『μ's』のライブカード1枚を手札に加える。",
@@ -32722,8 +32987,13 @@
           }
         ]
       },
-      "watch_mask": 256,
-      "watch_event": "state_changed"
+      "subscriptions": [
+        {
+          "kind": "oriented",
+          "role": "oriented"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{jyouji.png|常時}}自分の成功ライブカード置き場にカードがないかぎり、{{icon_blade.png|ブレード}}を得る。",
@@ -33533,8 +33803,13 @@
         "heart_total_limit": 4,
         "heart_total_operator": "<="
       },
-      "watch_mask": 16,
-      "watch_event": "yell_revealed"
+      "subscriptions": [
+        {
+          "kind": "yell_revealed",
+          "role": "revealed"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{toujyou.png|登場}}自分の成功ライブカード置き場にカードが2枚以上ある場合、自分の控え室からライブカードを1枚手札に加える。",
@@ -34380,11 +34655,15 @@
           "text": "このメンバーがステージから控え室に置かれたとき、自分のデッキの上からカードを5枚見る。その中からメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
         }
       },
-      "watch_mask": 4,
-      "watch_event": "zone_change",
-      "watch_from": "stage",
-      "watch_to": "discard",
-      "watch_self_only": true
+      "subscriptions": [
+        {
+          "kind": "card_moved",
+          "from": "stage",
+          "to": "discard",
+          "self_only": true
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{jidou.png|自動}}このメンバーがステージから控え室に置かれたとき、自分のデッキの上からカードを5枚見る。その中からライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
@@ -34433,11 +34712,15 @@
           "text": "このメンバーがステージから控え室に置かれたとき、自分のデッキの上からカードを5枚見る。その中からライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
         }
       },
-      "watch_mask": 4,
-      "watch_event": "zone_change",
-      "watch_from": "stage",
-      "watch_to": "discard",
-      "watch_self_only": true
+      "subscriptions": [
+        {
+          "kind": "card_moved",
+          "from": "stage",
+          "to": "discard",
+          "self_only": true
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{toujyou.png|登場}}カードを1枚引く。ライブ終了時まで、自分はライブできない。",
@@ -34519,11 +34802,15 @@
           }
         ]
       },
-      "watch_mask": 4,
-      "watch_event": "zone_change",
-      "watch_from": "stage",
-      "watch_to": "discard",
-      "watch_self_only": true
+      "subscriptions": [
+        {
+          "kind": "card_moved",
+          "from": "stage",
+          "to": "discard",
+          "self_only": true
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{toujyou.png|登場}}自分の控え室にカードが10枚以上ある場合、カードを1枚引く。",
@@ -34944,8 +35231,12 @@
         "count": 1,
         "duration": "live_end"
       },
-      "watch_mask": 8,
-      "watch_event": "area_moved"
+      "subscriptions": [
+        {
+          "kind": "area_moved"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{jyouji.png|常時}}相手のステージにウェイト状態のメンバーが2人以上いるかぎり、{{heart_06.png|heart06}}を得る。",
@@ -35677,11 +35968,15 @@
         },
         "conditional": true
       },
-      "watch_mask": 4,
-      "watch_event": "zone_change",
-      "watch_from": "stage",
-      "watch_to": "discard",
-      "watch_self_only": true
+      "subscriptions": [
+        {
+          "kind": "card_moved",
+          "from": "stage",
+          "to": "discard",
+          "self_only": true
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{jidou.png|自動}}このメンバーがステージから控え室に置かれたとき、手札を1枚控え室に置いてもよい。そうした場合、ライブ終了時まで、自分のステージにいるメンバー1人は、{{heart_05.png|heart05}}{{icon_blade.png|ブレード}}を得る。",
@@ -35760,11 +36055,15 @@
           "heart05"
         ]
       },
-      "watch_mask": 4,
-      "watch_event": "zone_change",
-      "watch_from": "stage",
-      "watch_to": "discard",
-      "watch_self_only": true
+      "subscriptions": [
+        {
+          "kind": "card_moved",
+          "from": "stage",
+          "to": "discard",
+          "self_only": true
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{jidou.png|自動}}このメンバーがステージから控え室に置かれたとき、カードを2枚引き、手札を2枚控え室に置く。",
@@ -35813,11 +36112,15 @@
           }
         ]
       },
-      "watch_mask": 4,
-      "watch_event": "zone_change",
-      "watch_from": "stage",
-      "watch_to": "discard",
-      "watch_self_only": true
+      "subscriptions": [
+        {
+          "kind": "card_moved",
+          "from": "stage",
+          "to": "discard",
+          "self_only": true
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_start.png|ライブ開始時}}手札を1枚控え室に置いてもよい：ライブ終了時まで、自分のステージにいる『蓮ノ空』のメンバー1人は、{{heart_05.png|heart05}}を得る。",
@@ -35950,8 +36253,13 @@
           "蓮ノ空"
         ]
       },
-      "watch_mask": 16,
-      "watch_event": "yell_revealed"
+      "subscriptions": [
+        {
+          "kind": "yell_revealed",
+          "role": "revealed"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_success.png|ライブ成功時}}このターン、自分が余剰ハートを1つ以上持っている場合、自分のデッキの上からカードを2枚見る。その中から好きな枚数を好きな順番でデッキの上に置き、残りを控え室に置く。",
@@ -36451,11 +36759,15 @@
         "action": "move_cards",
         "card_type": "card"
       },
-      "watch_mask": 4,
-      "watch_event": "zone_change",
-      "watch_from": "stage",
-      "watch_to": "discard",
-      "watch_self_only": true
+      "subscriptions": [
+        {
+          "kind": "card_moved",
+          "from": "stage",
+          "to": "discard",
+          "self_only": true
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_success.png|ライブ成功時}}手札を2枚控え室に置いてもよい：自分の控え室からスコア3以下の『蓮ノ空』のライブカードを1枚手札に加える。",
@@ -37785,8 +38097,12 @@
         "action": "change_state",
         "card_type": "energy_card"
       },
-      "watch_mask": 32,
-      "watch_event": "baton_touch"
+      "subscriptions": [
+        {
+          "kind": "baton_touch"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_start.png|ライブ開始時}}手札を2枚控え室に置いてもよい：自分のデッキの上からカードを5枚見る。その中からメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く。これにより『蓮ノ空』のカードを手札に加えた場合、ライブ終了時まで、{{heart_05.png|heart05}}{{icon_blade.png|ブレード}}を得る。",
@@ -38460,8 +38776,12 @@
         "exclude_self": true,
         "baton_touch_trigger": true
       },
-      "watch_mask": 32,
-      "watch_event": "baton_touch"
+      "subscriptions": [
+        {
+          "kind": "baton_touch"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{toujyou.png|登場}}自分の控え室からコスト9以下の『虹ヶ咲』のメンバーカード1枚をこのメンバーの下に置く。",
@@ -38584,8 +38904,13 @@
         "source": "deck",
         "destination": "hand"
       },
-      "watch_mask": 64,
-      "watch_event": "appearance"
+      "subscriptions": [
+        {
+          "kind": "appeared",
+          "role": "appeared"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_start.png|ライブ開始時}}ライブ終了時まで、自分のステージにいるほかの『虹ヶ咲』のメンバー1人は{{heart_03.png|heart03}}を得る。そのメンバーのコストが15以上の場合、さらに{{heart_03.png|heart03}}を得る。",
@@ -39141,8 +39466,13 @@
           }
         ]
       },
-      "watch_mask": 256,
-      "watch_event": "state_changed"
+      "subscriptions": [
+        {
+          "kind": "oriented",
+          "role": "oriented"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{toujyou.png|登場}}自分の控え室にあるカード1枚をデッキの一番上に置いてもよい。",
@@ -39346,11 +39676,15 @@
         },
         "conditional": true
       },
-      "watch_mask": 4,
-      "watch_event": "zone_change",
-      "watch_from": null,
-      "watch_to": null,
-      "watch_self_only": false
+      "subscriptions": [
+        {
+          "kind": "card_moved",
+          "from": null,
+          "to": null,
+          "self_only": false
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{jidou.png|自動}}このカードが表向きでライブカード置き場に置かれたとき、ライブ終了時まで、自分のステージにいる『虹ヶ咲』のメンバー1人は、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
@@ -39386,11 +39720,15 @@
         "resource": "blade",
         "duration": "live_end"
       },
-      "watch_mask": 4,
-      "watch_event": "zone_change",
-      "watch_from": null,
-      "watch_to": null,
-      "watch_self_only": true
+      "subscriptions": [
+        {
+          "kind": "card_moved",
+          "from": null,
+          "to": null,
+          "self_only": true
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_start.png|ライブ開始時}}自分の成功ライブカード置き場にあるカード名が「EMOTION」のカード1枚につき、このカードのスコアを＋２し、成功させるための必要ハートを{{heart_00.png|heart0}}{{heart_00.png|heart0}}{{heart_00.png|heart0}}増やす。",
@@ -40105,8 +40443,12 @@
         "watched_trigger": "ライブ開始時",
         "trigger_type": "each_time"
       },
-      "watch_mask": 512,
-      "watch_event": "ability_resolved"
+      "subscriptions": [
+        {
+          "kind": "ability_resolved"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{jidou.png|自動}}自分のステージにいるメンバーの{{live_success.png|ライブ成功時}}能力が解決するたび、カードを1枚引く。",
@@ -40137,8 +40479,12 @@
           "condition_route": "plain"
         }
       },
-      "watch_mask": 512,
-      "watch_event": "ability_resolved"
+      "subscriptions": [
+        {
+          "kind": "ability_resolved"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{toujyou.png|登場}}自分のステージに『A・ZU・NA』のメンバーが3人いる場合、カードを1枚引く。",
@@ -40208,11 +40554,15 @@
         ],
         "action": "move_cards"
       },
-      "watch_mask": 4,
-      "watch_event": "zone_change",
-      "watch_from": "stage",
-      "watch_to": "discard",
-      "watch_self_only": true
+      "subscriptions": [
+        {
+          "kind": "card_moved",
+          "from": "stage",
+          "to": "discard",
+          "self_only": true
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{toujyou.png|登場}}自分のエネルギーデッキから、エネルギーカード1枚を自分のステージにいる『虹ヶ咲』のメンバーの下に置いてもよい。",
@@ -40425,8 +40775,13 @@
           ]
         }
       },
-      "watch_mask": 256,
-      "watch_event": "state_changed"
+      "subscriptions": [
+        {
+          "kind": "oriented",
+          "role": "oriented"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}このメンバーをウェイトにする：カードを2枚引き、手札を2枚控え室に置く。",
@@ -40854,11 +41209,15 @@
           "虹ヶ咲"
         ]
       },
-      "watch_mask": 4,
-      "watch_event": "zone_change",
-      "watch_from": "deck",
-      "watch_to": "discard",
-      "watch_self_only": false
+      "subscriptions": [
+        {
+          "kind": "card_moved",
+          "from": "deck",
+          "to": "discard",
+          "self_only": false
+        }
+      ],
+      "multiplicity": "per_match"
     },
     {
       "full_text": "{{live_start.png|ライブ開始時}}控え室にあるブレードハートを持たないメンバーカードを1枚デッキの一番下に置いてもよい：ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
@@ -41360,11 +41719,15 @@
         "self_target": true,
         "value": 3
       },
-      "watch_mask": 4,
-      "watch_event": "zone_change",
-      "watch_from": "discard",
-      "watch_to": "live_card_zone",
-      "watch_self_only": true
+      "subscriptions": [
+        {
+          "kind": "card_moved",
+          "from": "discard",
+          "to": "live_card_zone",
+          "self_only": true
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_success.png|ライブ成功時}}自分のデッキの上からカードを5枚控え室に置く。それらの中にコスト9以上のブレードハートを持たない『虹ヶ咲』のメンバーカードがある場合、このカードのスコアを＋１する。",
@@ -42070,8 +42433,13 @@
           "condition_route": "state_change"
         }
       },
-      "watch_mask": 256,
-      "watch_event": "state_changed"
+      "subscriptions": [
+        {
+          "kind": "oriented",
+          "role": "oriented"
+        }
+      ],
+      "multiplicity": "per_match"
     },
     {
       "full_text": "{{toujyou.png|登場}}/{{live_start.png|ライブ開始時}}自分のステージにいるメンバーが『虹ヶ咲』のみの場合、相手のステージにいる元々持つ{{icon_blade.png|ブレード}}の数が2つ以下のメンバー1人をウェイトにする。（ウェイト状態のメンバーが持つ{{icon_blade.png|ブレード}}は、エールで公開する枚数を増やさない。）",
@@ -42540,8 +42908,13 @@
           "condition_route": "card_count"
         }
       },
-      "watch_mask": 16,
-      "watch_event": "yell_revealed"
+      "subscriptions": [
+        {
+          "kind": "yell_revealed",
+          "role": "revealed"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{jidou.png|自動}}{{turn1.png|ターン1回}}エールにより自分のカードを1枚以上公開したとき、それらのカードの中にブレードハートを持つカードが2枚以下の場合、それらのカードをすべて控え室に置いてもよい。そのエールで得たブレードハートを失い、もう一度エールを行う。",
@@ -42596,8 +42969,13 @@
           "condition_route": "card_count"
         }
       },
-      "watch_mask": 16,
-      "watch_event": "yell_revealed"
+      "subscriptions": [
+        {
+          "kind": "yell_revealed",
+          "role": "revealed"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{toujyou.png|登場}}自分のステージにいるメンバーが持つハートに{{heart_02.png|heart02}}が合計5つ以上ある場合、相手のライブ開始時、相手のライブカード置き場にあるライブカード1枚は、成功させるための必要ハートが{{heart_00.png|heart0}}多くなる。",
@@ -43179,8 +43557,13 @@
           "Aqours"
         ]
       },
-      "watch_mask": 16,
-      "watch_event": "yell_revealed"
+      "subscriptions": [
+        {
+          "kind": "yell_revealed",
+          "role": "revealed"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_success.png|ライブ成功時}}相手のエネルギーが自分より多い場合、このカードのスコアを＋１する。",
@@ -44055,8 +44438,13 @@
         "heart_total_limit": 4,
         "heart_total_operator": "<="
       },
-      "watch_mask": 16,
-      "watch_event": "yell_revealed"
+      "subscriptions": [
+        {
+          "kind": "yell_revealed",
+          "role": "revealed"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_start.png|ライブ開始時}}自分のデッキの一番上のカードを見る。それをデッキの一番下に置いてもよい。",
@@ -45135,8 +45523,13 @@
         "duration": "live_end",
         "target": "self"
       },
-      "watch_mask": 16,
-      "watch_event": "yell_revealed"
+      "subscriptions": [
+        {
+          "kind": "yell_revealed",
+          "role": "revealed"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_success.png|ライブ成功時}}カードを1枚引き、手札を1枚デッキの一番下に置く。",
@@ -45633,8 +46026,13 @@
         "card_type": "live_card",
         "per_unit_mode": "revealed_filtered"
       },
-      "watch_mask": 16,
-      "watch_event": "yell_revealed"
+      "subscriptions": [
+        {
+          "kind": "yell_revealed",
+          "role": "revealed"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{toujyou.png|登場}}手札を1枚控え室に置いてもよい：自分の控え室から『Aqours』のカードを1枚手札に加える。",
@@ -46038,8 +46436,13 @@
         "duration": "live_end",
         "target": "self"
       },
-      "watch_mask": 16,
-      "watch_event": "yell_revealed"
+      "subscriptions": [
+        {
+          "kind": "yell_revealed",
+          "role": "revealed"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_success.png|ライブ成功時}}手札を1枚控え室に置いてもよい：エールにより公開された自分のカードの中から、このメンバーが持つ{{icon_blade.png|ブレード}}の数以下の{{icon_blade.png|ブレード}}を持つ『Liella!』のメンバーカード1枚を手札に加えてもよい。",
@@ -46109,8 +46512,13 @@
         "duration": "live_end",
         "target": "self"
       },
-      "watch_mask": 16,
-      "watch_event": "yell_revealed"
+      "subscriptions": [
+        {
+          "kind": "yell_revealed",
+          "role": "revealed"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{jidou.png|自動}}{{turn1.png|ターン1回}}エールにより公開された自分のカードの中にブレードハートを持つカードがないとき、ライブ終了時まで、{{heart_02.png|heart02}}を得る。",
@@ -46144,8 +46552,13 @@
         "duration": "live_end",
         "target": "self"
       },
-      "watch_mask": 16,
-      "watch_event": "yell_revealed"
+      "subscriptions": [
+        {
+          "kind": "yell_revealed",
+          "role": "revealed"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{jidou.png|自動}}{{turn1.png|ターン1回}}エールにより公開された自分のカードの中にブレードハートを持つカードがないとき、ライブ終了時まで、{{heart_03.png|heart03}}を得る。",
@@ -46179,8 +46592,13 @@
         "duration": "live_end",
         "target": "self"
       },
-      "watch_mask": 16,
-      "watch_event": "yell_revealed"
+      "subscriptions": [
+        {
+          "kind": "yell_revealed",
+          "role": "revealed"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_start.png|ライブ開始時}}{{icon_energy.png|E}}支払ってもよい：ライブ終了時まで、{{heart_02.png|heart02}}を得る。",
@@ -46252,8 +46670,12 @@
         "fires_on_opponent_effects": true,
         "target": "self"
       },
-      "watch_mask": 128,
-      "watch_event": "energy_placed"
+      "subscriptions": [
+        {
+          "kind": "energy_placed"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_start.png|ライブ開始時}}{{leftside.png|左サイド}}このターン、このメンバーがエリアを移動している場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。（この能力は左サイドエリアにいる場合のみ発動する。）",
@@ -47138,8 +47560,12 @@
         "count": 2,
         "duration": "live_end"
       },
-      "watch_mask": 8,
-      "watch_event": "area_moved"
+      "subscriptions": [
+        {
+          "kind": "area_moved"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_start.png|ライブ開始時}}{{icon_energy.png|E}}支払ってもよい：自分のステージに『CatChu!』のメンバーが3人いる場合、カードを1枚引く。",
@@ -47210,8 +47636,12 @@
         "count": 1,
         "duration": "live_end"
       },
-      "watch_mask": 128,
-      "watch_event": "energy_placed"
+      "subscriptions": [
+        {
+          "kind": "energy_placed"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{toujyou.png|登場}}自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。そのエネルギーカードは、次のターンのアクティブフェイズにアクティブしない。",
@@ -47801,8 +48231,12 @@
         ],
         "fires_on_opponent_effects": true
       },
-      "watch_mask": 8,
-      "watch_event": "area_moved"
+      "subscriptions": [
+        {
+          "kind": "area_moved"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{jyouji.png|常時}}自分のエネルギーが6枚以上あるかぎり、{{heart_02.png|heart02}}を得る。8枚以上あるかぎり、さらに{{heart_02.png|heart02}}を得る。",
@@ -47999,8 +48433,12 @@
         "action": "change_state",
         "card_type": "energy_card"
       },
-      "watch_mask": 8,
-      "watch_event": "area_moved"
+      "subscriptions": [
+        {
+          "kind": "area_moved"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{toujyou.png|登場}}/{{live_start.png|ライブ開始時}}相手のステージにいるコスト2以下のメンバー1人をウェイトにする。",
@@ -48929,8 +49367,12 @@
         ],
         "fires_on_opponent_effects": true
       },
-      "watch_mask": 8,
-      "watch_event": "area_moved"
+      "subscriptions": [
+        {
+          "kind": "area_moved"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{jidou.png|自動}}{{turn1.png|ターン1回}}このメンバーがエリアを移動したとき、ライブ終了時まで、{{heart_02.png|heart02}}を得る。\n(対戦相手のカードの効果でも発動する。)",
@@ -48969,8 +49411,12 @@
         ],
         "fires_on_opponent_effects": true
       },
-      "watch_mask": 8,
-      "watch_event": "area_moved"
+      "subscriptions": [
+        {
+          "kind": "area_moved"
+        }
+      ],
+      "multiplicity": "once"
     },
     {
       "full_text": "{{live_start.png|ライブ開始時}}自分のエネルギーが7枚以上ある場合、ライブ終了時まで、このメンバーと自分のステージにいるほかの『Liella!』のメンバー1人は、{{icon_blade.png|ブレード}}を得る。",
@@ -49058,8 +49504,12 @@
         ],
         "fires_on_opponent_effects": true
       },
-      "watch_mask": 8,
-      "watch_event": "area_moved"
+      "subscriptions": [
+        {
+          "kind": "area_moved"
+        }
+      ],
+      "multiplicity": "once"
     }
   ],
   "_warning": "DO NOT EDIT THIS MANUALLY. Run cards/ability_extraction/extract_card_abilities.py to regenerate."

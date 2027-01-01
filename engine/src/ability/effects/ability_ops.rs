@@ -830,7 +830,8 @@ pub(crate) fn execute_gain_ability(
                 keywords: None,
                 #[cfg(not(feature = "no_std"))]
                 trigger_mask: Default::default(),
-                #[cfg(not(feature = "no_std"))] watch_event: Default::default(),
+                subscriptions: Default::default(),
+                multiplicity: Default::default(),
             };
             gained_constant = GameState::ability_matches_trigger(
                 &gained_ability,
@@ -1151,7 +1152,8 @@ pub(crate) fn execute_gain_ability(
                             keywords: ability.keywords.clone(),
                             #[cfg(not(feature = "no_std"))]
                             trigger_mask: Default::default(),
-                            #[cfg(not(feature = "no_std"))] watch_event: Default::default(),
+                            subscriptions: Default::default(),
+                            multiplicity: Default::default(),
                         };
                         gs.gained_card_abilities
                             .entry(activating_card)

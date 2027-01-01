@@ -1,31 +1,30 @@
-//! Parser-owned `自動` watch-event subscriptions.
+//! Parser-owned `自動` (jidou) subscriptions.
 //!
-//! `cards/ability_extraction/parser_watch.py` stamps `watch_mask` /
-//! `watch_event` onto each ability in `abilities.json`, and the wire decoder
-//! (`ability/vm.rs::decode_ability`) builds [`WatchEvent`] directly. The
-//! runtime never re-derives event families from condition field shape.
+//! `cards/ability_extraction/parser_watch.py` compiles each auto ability's
+//! condition into an explicit [`Subscription`] list plus a [`Multiplicity`]
+//! tag in `abilities.json`; the wire decoder (`ability/vm.rs::decode_ability`)
+//! builds them directly. Neither Rust nor C re-derives event families from
+//! condition field shape at runtime.
+//!
+//! [`WatchMask`] remains the event-family bitmask used by [`EventKind`] and
+//! the `SubscriberIndex` fast mask filter; it is no longer stored on
+//! [`crate::card::Ability`].
 
 use crate::ability::enums::ZoneId;
+use crate::core::game_state::{EventKindTag, Role};
 
-/// Bitmask of discrete event families an `自動` (auto) ability subscribes to.
-///
-/// Every unique `自動` ability in the card pool classifies into one or more bits
-/// of `WatchMask` — there is no "legacy/unclassified" fallback. Multi-trigger
-/// `or_condition` cards (e.g. "when this member debuts OR changes area") simply
-/// set multiple bits (`WatchMask::APPEARANCE | WatchMask::AREA_MOVED`).
-///
-/// See `docs/JIDOU_EVENT_BUS.md` for the complete classification table.
+/// Bitmask of discrete event families (one bit per [`EventKindTag`], plus
+/// `STATE_INVARIANT` for always-armed board-state conditions).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct WatchMask(pub u16);
 
 impl WatchMask {
     pub const EMPTY: Self = Self(0);
-    /// Card placed in `success_live_card_zone` (pure push: `GameEvent::PlacedInSuccessZone`).
+    /// Card placed in `success_live_card_zone` (pure push: `EventKind::PlacedInSuccess`).
     pub const PLACED_IN_SUCCESS_ZONE: Self = Self(1 << 0);
-    /// Owner's main deck refreshed (pure push: `GameEvent::DeckRefreshed`).
+    /// Owner's main deck refreshed (pure push: `EventKind::DeckRefreshed`).
     pub const DECK_REFRESHED: Self = Self(1 << 1);
-    /// Card moved between zones (`stage→discard`, `discard→deck`, `deck→discard`,
-    /// `discard→live`, `discard→hand`, `any→discard`, `revealed_cards→any`, etc.).
+    /// Card moved between zones (`stage→discard`, `discard→deck`, …).
     pub const ZONE_CHANGE: Self = Self(1 << 2);
     /// Member changed stage area (`position_change` / `area_move`).
     pub const AREA_MOVED: Self = Self(1 << 3);
@@ -39,16 +38,12 @@ impl WatchMask {
     pub const ENERGY_PLACED: Self = Self(1 << 7);
     /// Member orientation changed (`active ↔ wait`, `state_change`).
     pub const STATE_CHANGED: Self = Self(1 << 8);
-    /// Another ability resolved (`能力が解決したとき` — pushed by `trigger_each_time_for_member`).
+    /// Another ability resolved (`能力が解決したとき`).
     pub const ABILITY_RESOLVED: Self = Self(1 << 9);
     /// Live succeeded (`live_success` branch of `or_condition`).
     pub const LIVE_SUCCESS: Self = Self(1 << 10);
     /// True board-state invariant (e.g. `PL!HS-bp8-005-P` 徒町小鈴).
     pub const STATE_INVARIANT: Self = Self(1 << 11);
-
-    /// Pure-push bits that are ONLY triggered by explicit `GameEvent`s on
-    /// `GameState::pending_events` and never inferred from board state.
-    pub const PURE_PUSH: Self = Self(Self::PLACED_IN_SUCCESS_ZONE.0 | Self::DECK_REFRESHED.0);
 
     #[inline]
     pub const fn is_empty(self) -> bool {
@@ -69,11 +64,6 @@ impl WatchMask {
     pub const fn union(self, other: Self) -> Self {
         Self(self.0 | other.0)
     }
-
-    #[inline]
-    pub const fn is_pure_push_only(self) -> bool {
-        self.0 != 0 && (self.0 & !Self::PURE_PUSH.0) == 0
-    }
 }
 
 impl core::ops::BitOr for WatchMask {
@@ -91,38 +81,120 @@ impl core::ops::BitOrAssign for WatchMask {
     }
 }
 
-/// Primary trigger-event classification for `自動` abilities, stamped by the
-/// parser alongside [`WatchMask`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WatchEvent {
-    NotAuto,
-    PlacedInSuccessZone,
-    DeckRefreshed,
-    ZoneChange {
-        from: Option<ZoneId>,
-        to: Option<ZoneId>,
-        self_only: bool,
-    },
-    AreaMoved,
-    YellRevealed,
-    BatonTouch,
-    Appearance,
-    EnergyPlaced,
-    StateChanged,
-    AbilityResolved,
-    StateInvariant,
-    /// Multi-trigger `自動` ability subscribing to 2+ event families (see `Ability::watch_mask`).
-    Multi(WatchMask),
+/// One parser-owned subscription family. Wire names are the `kind` strings in
+/// `abilities.json` (`subscriptions[].kind`).
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[cfg_attr(feature = "serde_support", derive(serde::Serialize, serde::Deserialize))]
+pub enum SubscriptionKind {
+    PlacedInSuccess = 0,
+    DeckRefreshed = 1,
+    CardMoved = 2,
+    AreaMoved = 3,
+    Yelled = 4,
+    BatonTouch = 5,
+    Appeared = 6,
+    EnergyPlaced = 7,
+    Oriented = 8,
+    AbilityResolved = 9,
+    LiveSuccess = 10,
+    #[default]
+    StateInvariant = 11,
 }
 
-impl WatchEvent {
-    /// True when this ability is driven exclusively by explicit `GameEvent`s
-    /// on `GameState::pending_events` (never inferred from board state).
+impl SubscriptionKind {
+    /// The discrete event bucket this subscription arms on, or `None` for the
+    /// always-armed `state_invariant` family.
     #[inline]
-    pub const fn is_event_driven(self) -> bool {
-        matches!(
-            self,
-            WatchEvent::PlacedInSuccessZone | WatchEvent::DeckRefreshed
-        )
+    pub const fn tag(self) -> Option<EventKindTag> {
+        match self {
+            Self::PlacedInSuccess => Some(EventKindTag::PlacedInSuccess),
+            Self::DeckRefreshed => Some(EventKindTag::DeckRefreshed),
+            Self::CardMoved => Some(EventKindTag::CardMoved),
+            Self::AreaMoved => Some(EventKindTag::AreaMoved),
+            Self::Yelled => Some(EventKindTag::Yelled),
+            Self::BatonTouch => Some(EventKindTag::BatonTouch),
+            Self::Appeared => Some(EventKindTag::Appeared),
+            Self::EnergyPlaced => Some(EventKindTag::EnergyPlaced),
+            Self::Oriented => Some(EventKindTag::Oriented),
+            Self::AbilityResolved => Some(EventKindTag::AbilityResolved),
+            Self::LiveSuccess => Some(EventKindTag::LiveSuccess),
+            Self::StateInvariant => None,
+        }
+    }
+
+    #[inline]
+    pub const fn mask(self) -> WatchMask {
+        match self {
+            Self::PlacedInSuccess => WatchMask::PLACED_IN_SUCCESS_ZONE,
+            Self::DeckRefreshed => WatchMask::DECK_REFRESHED,
+            Self::CardMoved => WatchMask::ZONE_CHANGE,
+            Self::AreaMoved => WatchMask::AREA_MOVED,
+            Self::Yelled => WatchMask::YELL_REVEALED,
+            Self::BatonTouch => WatchMask::BATON_TOUCH,
+            Self::Appeared => WatchMask::APPEARANCE,
+            Self::EnergyPlaced => WatchMask::ENERGY_PLACED,
+            Self::Oriented => WatchMask::STATE_CHANGED,
+            Self::AbilityResolved => WatchMask::ABILITY_RESOLVED,
+            Self::LiveSuccess => WatchMask::LIVE_SUCCESS,
+            Self::StateInvariant => WatchMask::STATE_INVARIANT,
+        }
+    }
+
+    pub fn from_wire(name: &str) -> Option<Self> {
+        Some(match name {
+            "placed_in_success_zone" => Self::PlacedInSuccess,
+            "deck_refreshed" => Self::DeckRefreshed,
+            "card_moved" => Self::CardMoved,
+            "area_moved" => Self::AreaMoved,
+            "yell_revealed" => Self::Yelled,
+            "baton_touch" => Self::BatonTouch,
+            "appeared" => Self::Appeared,
+            "energy_placed" => Self::EnergyPlaced,
+            "oriented" => Self::Oriented,
+            "ability_resolved" => Self::AbilityResolved,
+            "live_success" => Self::LiveSuccess,
+            "state_invariant" => Self::StateInvariant,
+            _ => return None,
+        })
+    }
+}
+
+/// One entry of an ability's parser-owned `subscriptions` list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde_support", derive(serde::Serialize, serde::Deserialize))]
+pub struct Subscription {
+    pub kind: SubscriptionKind,
+    pub from: Option<ZoneId>,
+    pub to: Option<ZoneId>,
+    pub self_only: bool,
+    pub role: Option<Role>,
+}
+
+impl Subscription {
+    #[inline]
+    pub const fn mask(self) -> WatchMask {
+        self.kind.mask()
+    }
+}
+
+/// How many queue instances one firing of a subscribed ability creates.
+/// Stamped by the parser; `PerMatch` asks the runtime to count matching
+/// subjects/transition instances for the event batch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde_support", derive(serde::Serialize, serde::Deserialize))]
+pub enum Multiplicity {
+    #[default]
+    Once,
+    PerMatch,
+}
+
+impl Multiplicity {
+    pub fn from_wire(name: &str) -> Option<Self> {
+        Some(match name {
+            "once" => Self::Once,
+            "per_match" => Self::PerMatch,
+            _ => return None,
+        })
     }
 }

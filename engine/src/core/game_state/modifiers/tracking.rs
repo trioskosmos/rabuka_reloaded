@@ -5,7 +5,7 @@
 //! conditions and cost handlers query, separate from constant derivation.
 
 use super::*;
-use crate::game_state::GameEvent;
+use crate::game_state::EventKind;
 
 impl GameState {
     pub fn clear_area_placement_tracking(&mut self) {
@@ -23,7 +23,8 @@ impl GameState {
             self.card_appearance_source
                 .push((card_id, source.to_string()));
         }
-        self.emit_event(GameEvent::MemberAppeared { card_id });
+        let seat = self.play_zone_owner_seat(card_id).unwrap_or(0);
+        self.emit_caused_event(seat, seat, EventKind::Appeared { card: card_id });
     }
 
     pub fn has_card_appeared_this_turn(&self, card_id: i16) -> bool {
@@ -49,6 +50,16 @@ impl GameState {
         }
         if let Some(cid) = arriving_card_id {
             self.baton_touch_arriving_card_ids.push(cid);
+            let seat = if player_id == "p1" { 0 } else { 1 };
+            self.emit_shadow(
+                seat,
+                seat,
+                EventKind::BatonTouch {
+                    seat,
+                    arriving: cid,
+                    replaced: self.baton_touch_replaced_member_id,
+                },
+            );
         }
     }
 
@@ -388,9 +399,9 @@ impl GameState {
                 self.player2.contains_card(moved_card_id)
             );
             self.position_change_occurred_this_turn = true;
-            self.emit_event(GameEvent::AreaMoved {
-                card_id: moved_card_id,
-            });
+            let seat = event.owner_seat.unwrap_or(0);
+            let cause_seat = if event.cause_player_id == self.player2.id.as_str() { 1 } else { 0 };
+            self.emit_caused_event(seat, cause_seat, EventKind::AreaMoved { card: moved_card_id });
             // Opponent-caused trigger arm: 「(対戦相手のカードの効果でも
             // 発動する。)」 — when the CAUSER is not the moved card's owner,
             // arm that owner's marked watchers right here, while the cause
@@ -406,11 +417,37 @@ impl GameState {
                 );
             }
         } else {
-            self.emit_event(GameEvent::CardMoved {
-                card_id: moved_card_id,
-                from: if src_id == crate::types::ZoneId::Unknown { None } else { Some(src_id) },
-                to: if dst_id == crate::types::ZoneId::Unknown { None } else { Some(dst_id) },
-            });
+            let seat = event.owner_seat.unwrap_or(0);
+            let cause_seat = if event.cause_player_id == self.player2.id.as_str() { 1 } else { 0 };
+            self.emit_caused_event(
+                seat,
+                cause_seat,
+                EventKind::CardMoved {
+                    card: moved_card_id,
+                    from: src_id,
+                    to: dst_id,
+                },
+            );
+            // An effect-driven placement into the energy zone or under a
+            // member is also an `EnergyPlaced` fact for energy watchers.
+            if event.effect_only
+                && matches!(
+                    dst_id,
+                    crate::types::ZoneId::Energy
+                        | crate::types::ZoneId::EnergyZone
+                        | crate::types::ZoneId::UnderMember
+                )
+            {
+                self.emit_caused_event(
+                    seat,
+                    cause_seat,
+                    EventKind::EnergyPlaced {
+                        card: moved_card_id,
+                        seat,
+                        under_member: dst_id == crate::types::ZoneId::UnderMember,
+                    },
+                );
+            }
         }
         // Track in cards_moved_this_turn for fast O(1) lookups
         self.cards_moved_this_turn.push(moved_card_id);
