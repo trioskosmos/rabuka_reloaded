@@ -67,13 +67,21 @@ this programme — do these alongside/after the cleanup lanes, by file:
 | X-4 | medium | `core/game_state_queries.c` | `rb_resolve_target_player_mut` silently defaults an unrecognised target to player 1 |
 | X-5 | medium | `turn/live.c` | 8.4.13 first-attacker re-election skipped on the C success-zone-choice re-entry |
 
-Lane A (audit, in flight this session): CR-1 + CR-2 + CR-3 + CR-4 **landed**
-(`e264b837`, `bf2e0c97`) — the baton-price single source in `engine.c` /
-`game_setup.c`, and the C-only score>=7 victory clause deleted from
-`turn/phase.c`. Gate after both: 59 PASSED, 1 RED (`artifacts_consistent`,
-pre-existing blob drift 858765 vs 858746 — not this change). Next lanes:
-X-4 fail-closed target resolver, CE-4 modify_yell_source duration, X-5
-first-attacker re-election, CR-5/CR-6 (shared with Rust), X-1 needs a ruling.
+Audit stream landed so far (all in the main tree, gate 59 PASSED / 1 RED
+`artifacts_consistent` after each):
+- `e264b837` CR-1 + CR-2 + CR-3 (baton price single source, `engine.c` / `game_setup.c`)
+- `bf2e0c97` CR-4 (C-only score>=7 victory clause deleted, `turn/phase.c`)
+- `eb3c2734` X-5 (8.4.13 first-attacker re-election snapshot fallback, `turn/live.c`)
+  and CR-6 (live-set cap honours `live_set_limit_reduction`, `turn/phase.c`)
+- `3db60e55` CR-5 (mulligan draws from the untouched deck before the set-aside
+  cards return, `game/game_setup.c`)
+
+Still OPEN on the C side: CE-4 (modify_yell_source duration — needs a revert kind
+in `include/rabuka.h` and an expiry arm in `src/turn/triggers.c`, both currently
+carrying the other session's uncommitted edits), X-4 (fail-closed
+`rb_resolve_target_player_mut`, `core/game_state_queries.c`), X-2 (baton touch
+when nothing is left to pay — shared with Rust), X-1 (needs a ruling; bots encode
+the same reading). Rust twins of CR-5 / CR-6 are still open (`phases.rs`).
 
 ## Fixed constraints for every lane
 
@@ -88,20 +96,27 @@ first-attacker re-election, CR-5/CR-6 (shared with Rust), X-1 needs a ruling.
   step inside the lane's own files and record the blocker.
 - Never weaken or delete tests. Never raise `RB_MAX_ZONE`.
 
-## Working-tree note
+## Working-tree note (changed 2027-01-02 17:05Z)
 
-The main worktree carries 48 uncommitted files from concurrent sessions; the
-cleanup lands from lane branches. Merge only after reviewing a lane's diff and
-confirming its gate result; if a lane collides with in-flight uncommitted work,
-re-apply its diff in a clean worktree instead of merging into a dirty tree.
+**No more worktrees / no crew threads for coding.** The owner's instruction: do
+the actual coding directly in the main tree from the Captain thread; subagents
+are for research and admin only. The shared device worker is single-slot, so
+queued crew threads sit idle behind whatever else is running — that is why lanes
+1, 2, 3, 4 and 6 were stopped and RABU-15 was archived on 17:05Z.
 
-## Dispatch status (2027-01-02 16:23Z)
+The main tree also carries uncommitted C edits from another session
+(`include/rabuka.h`, `src/turn/triggers.c`, `src/ability/compound.c`,
+`dynamic_count.c`, `effects/draw.c`, `misc_both.c`, `src/core/modifiers.c`).
+Commit only my own files; if my change needs the same file, include their hunk
+and say so in the commit message (as `105eb0a1` did for `state.c`).
 
-Lanes 1-6 were started at 16:12:52Z and are all in `queued (for: worker)`
-since then — the platform's worker pool is saturated across the user's threads
-(RABU-11 has been queued since 16:01). A `subagent.start` re-issue returned
-"already started"; the queue clears by itself. The wait op
-`01MB90D5ZACSRQX1WBHH6XCRVR` is still parked on all six.
+## Dispatch status (2027-01-02 17:05Z)
+
+Lane 5 **done** (`c3bd004c`, applied to the main tree as `105eb0a1`: state.c /
+look.c / per_unit.c). Lanes 1, 2, 3, 4, 6 were **stopped** at 17:05Z after
+sitting in `queued (for: worker)` for 15-50 minutes, and crew thread RABU-15
+(X-4) was archived. Remaining lanes are now done directly in the main tree by
+the Captain (see the working-tree note).
 
 Docs updated from the same session:
 - `docs/C_ENGINE_SHIT_IMPLEMENTATIONS.md` §7 (over-wide types / 64-bit state)

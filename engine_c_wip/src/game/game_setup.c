@@ -601,17 +601,24 @@ int rb_setup_handle_mulligan_confirmation(GameState *g, const int *indices, int 
 
     if (owner < 0) owner = 0;
     RbPlayer *P = &g->p[owner];
+    /* Rule 6.2.1.6 (audit CR-5): the selected cards are SET ASIDE, the same
+       number is drawn from the TOP of the untouched main deck, and only then
+       are the set-aside cards moved into the main deck and the deck shuffled.
+       Pushing them straight back (as the old body did) let a just-returned
+       card be redrawn into the replacement hand. */
+    int set_aside[RB_MAX_HAND];
     int removed = 0;
     for (int i = 0; i < n_uniq; i++) {
         int idx = chosen[i];
         if (idx < 0 || idx >= P->hand.n) continue;
         int card = rb_hand_remove_card(P, idx);
         if (card < 0) continue;
-        rb_bag_push(&P->deck, card);
+        set_aside[removed] = card;
         removed++;
     }
-    rb_shuffle(P->deck.v, P->deck.n);
     for (int i = 0; i < removed; i++) rb_draw(g, owner);
+    for (int i = 0; i < removed; i++) rb_bag_push(&P->deck, set_aside[i]);
+    rb_shuffle(P->deck.v, P->deck.n);
     setup_clear_selection(g);
     return removed;
 }

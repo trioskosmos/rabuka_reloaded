@@ -2286,6 +2286,29 @@ static int rb_resolve_live_success_side(GameState *g, int pl) {
    phase.c:140-141 uses for the identical election), so the faithful C form is
    to move the two seat indices. The added/now counts are also the values Rust's
    structured "LIVE <verdict> | Pn ... → succ=N(+1)" summary line prints. */
+/* resolution.rs:1322-1343 (the `placed_this_live` closure): a card from THIS
+   turn's performance snapshot of `pl` now sitting in `pl`'s success zone proves
+   that player moved a card to success this live — even when the placement
+   happened BEFORE this call (rb_execute_live_victory_determination re-enters
+   from the top after a success-zone choice pause, and the chosen card was
+   already pushed by rb_handle_live_success_choice). Without this the
+   before/after count delta is 0/0 on re-entry and rule 8.4.13's sole-mover
+   re-election is skipped. */
+static int rb_placed_this_live(const GameState *g, int pl) {
+    const RbLiveSnapshot *snap = NULL;
+    for (int i = g->n_snapshots - 1; i >= 0; i--) {
+        if (g->snapshots[i].player == (int8_t)pl && (int)g->snapshots[i].turn == (int)g->turn) {
+            snap = &g->snapshots[i];
+            break;
+        }
+    }
+    if (!snap) return 0;
+    for (int i = 0; i < (int)snap->n_lives && i < RB_MAX_LIVE_CARDS; i++) {
+        if (rb_bag_contains(&g->p[pl].success, snap->lives[i])) return 1;
+    }
+    return 0;
+}
+
 static void rb_move_to_success_and_update_attacker(GameState *g, int p1_won, int p2_won,
                                                     int *p1_now, int *p1_added,
                                                     int *p2_now, int *p2_added) {
@@ -2295,8 +2318,9 @@ static void rb_move_to_success_and_update_attacker(GameState *g, int p1_won, int
 
     int p1_n = g->p[0].success.n;
     int p2_n = g->p[1].success.n;
-    int p1_got = p1_n > p1_before;
-    int p2_got = p2_n > p2_before;
+    /* Rule 8.4.13 sole-mover test: count delta OR the snapshot fallback. */
+    int p1_got = p1_n > p1_before || rb_placed_this_live(g, 0);
+    int p2_got = p2_n > p2_before || rb_placed_this_live(g, 1);
 
     if (p1_got && !p2_got) {
         g->first_attacker = 0;

@@ -27,6 +27,9 @@ int rb_queue_ensure_current_entry(GameState *g, const char *player_id);
  */
 int rb_rules_is_wait_immune(GameState *g, int member_cid, int waiter_pl);
 void rb_rules_note_changed_state_members(GameState *g, const int *cids, int n);
+/* per_unit.c owns the per-unit clause vocabulary table; this predicate keeps
+   the previous_moved_cards check on that ONE decoder (not a local strstr). */
+int rb_per_unit_source_is_previous_moved(const char *s);
 
 /* The player index of the ability that is currently resolving.
  *
@@ -239,16 +242,6 @@ static const RbStateWirePair s_heart_orange_wire_table[] = {
 static int s_heart_orange_kind(const char *s) {
     return RB_STATE_WIRE_LOOKUP(s, s_heart_orange_wire_table);
 }
-enum { RB_HEART_PARSER_NONE = 0, RB_HEART_PARSER_ALL,
-       RB_HEART_PARSER_DRAW, RB_HEART_PARSER_SCORE };
-static const RbStateWirePair s_heart_parser_wire_table[] = {
-    { "all",   RB_HEART_PARSER_ALL },
-    { "draw",  RB_HEART_PARSER_DRAW },
-    { "score", RB_HEART_PARSER_SCORE },
-};
-static int s_heart_parser_kind(const char *s) {
-    return RB_STATE_WIRE_LOOKUP(s, s_heart_parser_wire_table);
-}
 
 /* Mirror util.rs::eq_ignoring_whitespace (util.rs:696-706) for card NAMES:
    compare code points while ignoring whitespace. The card corpus spells one
@@ -344,7 +337,7 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
         if (rb_debug_enabled("RB_STATE_DEBUG"))
             fprintf(stderr, "[PER_UNIT_ENTRY] per_src=%s res_moved=%d recent=%d count=%d\n",
                     per_src ? per_src : "-", rb_resolver_moved_count(g), g->recently_moved.n, count);
-        if(per_src && strstr(per_src, "previous_moved")){
+        if(per_src && rb_per_unit_source_is_previous_moved(per_src)){
             /* change_state.rs:41-45 reads `self.selection.moved_cards.len()`
                -- the RESOLUTION-scoped list, not the global movement batch
                (resolution_moved[] is written by both rb_record_card_movement
@@ -1162,7 +1155,7 @@ void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect 
     int state_idx[RB_MAX_ZONE];
 #endif
     int nstate = 0;
-    for(int i=0; i<total; i++){
+    for(int i=0; i<total && nstate<RB_MAX_ZONE; i++){
         int is_activate = i >= active;
         if(is_activate != is_active) continue;
         int cid = P->energy.v[i];
@@ -1230,7 +1223,7 @@ void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect 
             }
     for(int i=0;i<eff;i++){
         int idx = nselected > 0 ? (i < nselected ? selected_state[i] : -1) : state_idx[i];
-        if(idx < 0 || idx >= total) continue;
+        if(idx < 0 || idx >= total || idx >= RB_MAX_ZONE) continue;
         chosen_mask[idx] = 1;
         chosen[i] = P->energy.v[idx];
         rb_mods_set_orientation(&g->mods, chosen[i], is_active ? "active" : "wait");
@@ -1242,11 +1235,11 @@ void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect 
 #endif
     int nrebuilt = 0;
     if(is_active){
-        for(int i=0; i<eff; i++) if(chosen[i] >= 0) rebuilt[nrebuilt++] = chosen[i];
-        for(int i=0; i<total; i++) if(!chosen_mask[i]) rebuilt[nrebuilt++] = P->energy.v[i];
+        for(int i=0; i<eff && nrebuilt<RB_MAX_ZONE; i++) if(chosen[i] >= 0) rebuilt[nrebuilt++] = chosen[i];
+        for(int i=0; i<total && nrebuilt<RB_MAX_ZONE; i++) if(!chosen_mask[i]) rebuilt[nrebuilt++] = P->energy.v[i];
     } else {
-        for(int i=0; i<total; i++) if(!chosen_mask[i]) rebuilt[nrebuilt++] = P->energy.v[i];
-        for(int i=0; i<eff; i++) if(chosen[i] >= 0) rebuilt[nrebuilt++] = chosen[i];
+        for(int i=0; i<total && nrebuilt<RB_MAX_ZONE; i++) if(!chosen_mask[i]) rebuilt[nrebuilt++] = P->energy.v[i];
+        for(int i=0; i<eff && nrebuilt<RB_MAX_ZONE; i++) if(chosen[i] >= 0) rebuilt[nrebuilt++] = chosen[i];
     }
     for(int i=0; i<nrebuilt; i++) P->energy.v[i] = rebuilt[i];
     P->energy_active = is_active ? active + eff : active - eff;
@@ -1312,14 +1305,14 @@ void rb_effect_set_cost(GameState *g, int actor, AbilityEffect *e, int host_cid)
     int n = 0;
     const char *ct = e->card_type_field;
     if(ct && rb_effect_card_type_is(ct, RB_ECT_LIVE_CARD)){
-        for(int i=0;i<P->live.n;i++) ids[n++] = P->live.v[i];
+        for(int i=0;i<P->live.n && n<RB_MAX_ZONE;i++) ids[n++] = P->live.v[i];
     } else if(ct && rb_effect_card_type_is(ct, RB_ECT_MEMBER_CARD)){
-        for(int q=0;q<RB_STAGE_SIZE;q++)
+        for(int q=0;q<RB_STAGE_SIZE && n<RB_MAX_ZONE;q++)
             if(P->stage[q] != RB_EMPTY_SLOT) ids[n++] = P->stage[q];
     } else if(ct && rb_effect_card_type_is(ct, RB_ECT_ENERGY_CARD)){
-        for(int i=0;i<P->energy.n;i++) ids[n++] = P->energy.v[i];
+        for(int i=0;i<P->energy.n && n<RB_MAX_ZONE;i++) ids[n++] = P->energy.v[i];
     } else {
-        for(int i=0;i<P->hand.n;i++) ids[n++] = P->hand.v[i];
+        for(int i=0;i<P->hand.n && n<RB_MAX_ZONE;i++) ids[n++] = P->hand.v[i];
     }
     const char *grp = NULL, *chars = NULL;
     s_has_group(e, &grp); s_has_chars(e, &chars);
@@ -1524,14 +1517,14 @@ void rb_effect_set_heart_type_applied(GameState *g, int actor, const char *heart
     (void)actor; (void)target; (void)count;
     RB_DEBUG_LOG("DEBUG [SET_HEART_APPLIED] heart_type=%s duration=%s host_cid=%d\n", heart_type ? heart_type : "null", duration ? duration : "null", host_cid);
     const char *ht = heart_type;
+    char ht_sel[16];
     if(s_heart_ref_kind(ht) == RB_HEART_REF_SELECTED){
         if(g->queue.selected_heart_color >= 0){
-            static char sbuf[16];
             /* The field is RAW HeartColor; format through the canonical name
                table (b_all/all/draw/score/orange), not "heart%02d". */
-            snprintf(sbuf, sizeof sbuf, "%s",
+            snprintf(ht_sel, sizeof ht_sel, "%s",
                      rb_heart_color_as_str(g->queue.selected_heart_color));
-            ht = sbuf;
+            ht = ht_sel;
         } else ht = "heart00";
     }
     if(!ht) ht = "heart00";
@@ -1569,23 +1562,23 @@ void rb_effect_set_heart_type(GameState *g, int actor, AbilityEffect *e, int hos
         || (e->card_type_field[0] && rb_effect_card_type_is(e->card_type_field, RB_ECT_MEMBER_CARD)));
 
     const char *ht = NULL;
+    char ht_buf[64];
+    char ht_sel[16];
     { const char *rb_xv = RBE_ANY_STR_2(e, heart_type, heart_color); if (RBE_ANY_HAS_2(e, heart_type, heart_color) && rb_xv) {
             ht = rb_xv;
             } }
     if(!ht)
         { const char *rb_xv = rbe_heart_colors_str(e); if (rb_xv) {
-                static char first_heart[64];
-                snprintf(first_heart, sizeof(first_heart), "%s", rb_xv);
-                char *comma = strpbrk(first_heart, ",、 [");
+                snprintf(ht_buf, sizeof(ht_buf), "%s", rb_xv);
+                char *comma = strpbrk(ht_buf, ",、 [");
                 if(comma) *comma = '\0';
-                ht = first_heart;
+                ht = ht_buf;
                 } }
     if(s_heart_ref_kind(ht) == RB_HEART_REF_SELECTED){
         if(g->queue.selected_heart_color >= 0){
-            static char buf[16];
-            snprintf(buf, sizeof buf, "%s",
+            snprintf(ht_sel, sizeof ht_sel, "%s",
                      rb_heart_color_as_str(g->queue.selected_heart_color));
-            ht = buf;
+            ht = ht_sel;
         } else ht = "heart00";
     }
     if(!ht) ht = "heart00";
@@ -2129,11 +2122,11 @@ void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_c
     const char *ct = e->card_type_field;
     /* state.rs:1699-1720 — is_hand_cost is tested FIRST, so a hand-scoped
        modifier wins over card_type ("手札にあるこのカードのコストは…"). */
-    if(is_hand_cost){ for(int i=0;i<P->hand.n;i++) ids[n++] = P->hand.v[i]; }
-    else if(ct && rb_effect_card_type_is(ct, RB_ECT_LIVE_CARD)){ for(int i=0;i<P->live.n;i++) ids[n++] = P->live.v[i]; }
-    else if(ct && rb_effect_card_type_is(ct, RB_ECT_MEMBER_CARD)){ for(int q=0;q<RB_STAGE_SIZE;q++) if(P->stage[q]!=RB_EMPTY_SLOT) ids[n++]=P->stage[q]; }
-    else if(ct && rb_effect_card_type_is(ct, RB_ECT_ENERGY_CARD)){ for(int i=0;i<P->energy.n;i++) ids[n++] = P->energy.v[i]; }
-    else { for(int i=0;i<P->hand.n;i++) ids[n++] = P->hand.v[i]; }
+    if(is_hand_cost){ for(int i=0;i<P->hand.n && n<RB_MAX_ZONE;i++) ids[n++] = P->hand.v[i]; }
+    else if(ct && rb_effect_card_type_is(ct, RB_ECT_LIVE_CARD)){ for(int i=0;i<P->live.n && n<RB_MAX_ZONE;i++) ids[n++] = P->live.v[i]; }
+    else if(ct && rb_effect_card_type_is(ct, RB_ECT_MEMBER_CARD)){ for(int q=0;q<RB_STAGE_SIZE && n<RB_MAX_ZONE;q++) if(P->stage[q]!=RB_EMPTY_SLOT) ids[n++]=P->stage[q]; }
+    else if(ct && rb_effect_card_type_is(ct, RB_ECT_ENERGY_CARD)){ for(int i=0;i<P->energy.n && n<RB_MAX_ZONE;i++) ids[n++] = P->energy.v[i]; }
+    else { for(int i=0;i<P->hand.n && n<RB_MAX_ZONE;i++) ids[n++] = P->hand.v[i]; }
 
     const char *grp = NULL, *chars = NULL;
     s_has_group(e, &grp); s_has_chars(e, &chars);
@@ -2631,10 +2624,7 @@ static int s_heart_idx(const char *h){
     int idx = rb_heart_name_to_index(h);
     if (idx == 6 && s_heart_orange_kind(h) == RB_HEART_ORANGE_WIRE) return 11; /* 橙 heart, not heart06 */
     if (idx >= 0 && idx <= 6) return idx;
-    if(!strncmp(h,"heart",5) || !strncmp(h,"b_",2) ||
-       s_heart_parser_kind(h) != RB_HEART_PARSER_NONE)
-        return (int)rb_parse_heart_color(h);
-    return RB_HEART_PINK;
+    return (int)rb_parse_heart_color(h);
 }
 
 /* DELETED 2026-10-03: rb_bulk_state_evaluate.
@@ -2811,26 +2801,25 @@ int rb_check_heart_requirement(const int *need, const int *provided) {
     for (int c = 0; c < 8; c++) { total_need += need[c]; total_prov += provided[c]; }
     if (total_need == 0) return 1;
     if (total_prov < total_need) return 0;
-    int wildcard_00 = provided[0];
-    int wildcard_all = provided[7];
-    int wildcard_remaining = wildcard_00 + wildcard_all;
-    int remaining[8];
-    for (int c = 0; c < 8; c++) remaining[c] = provided[c];
-    for (int c = 0; c < 8; c++) {
-        if (c == 0) continue;
-        int needed = need[c];
-        if (needed == 0) continue;
-        int prov_val = remaining[c];
-        if (prov_val + wildcard_remaining < needed) return 0;
-        int shortfall = (needed - prov_val) > 0 ? (needed - prov_val) : 0;
-        wildcard_remaining -= shortfall;
-        int consumed = needed < remaining[c] ? needed : remaining[c];
-        remaining[c] -= consumed;
-    }
+    /* One definition of Rule 2.11.3 / 8.3.16.1.1 (mirror hearts_satisfy):
+       a colourless heart (index 0) covers only the heart0 bucket / the total,
+       never a specific-colour note; only icon_all (index 7) is a colour
+       wildcard. */
+    int icon_all = provided[7];
     if (need[0] > 0) {
-        int leftover_sum = 0;
-        for (int c = 1; c < 7; c++) leftover_sum += remaining[c];
-        if (leftover_sum + (wildcard_remaining > 0 ? wildcard_remaining : 0) < need[0]) return 0;
+        int any_hearts = provided[0];
+        for (int c = 1; c < 7; c++) any_hearts += provided[c];
+        if (any_hearts + icon_all < need[0]) return 0;
+        int d = need[0] - any_hearts;
+        if (d > 0) icon_all -= d;
+        if (icon_all < 0) icon_all = 0;
+    }
+    for (int c = 1; c < 7; c++) {
+        if (provided[c] < need[c]) {
+            int deficit = need[c] - provided[c];
+            if (icon_all >= deficit) icon_all -= deficit;
+            else return 0;
+        }
     }
     return 1;
 }

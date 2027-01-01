@@ -287,12 +287,27 @@ RbPerUnitDesc rb_effect_pu_desc(const AbilityEffect *e) {
     return d;
 }
 
+/* per_unit_source predicate shared with effects/state.c, which does not see
+   the file-private RbPuClause enum. */
+int rb_per_unit_source_is_previous_moved(const char *s) {
+    return pu_clause_from_str(s) == RB_PU_PREVIOUS_MOVED_CARDS;
+}
+
 /* DistinctType::from_str (vm.rs:1051) — closed 3-name vocabulary. */
+static const struct { const char *wire; int code; } s_pu_distinct_pairs[] = {
+    { "card_name", RB_DISTINCT_CARDNAME },
+    { "distinct",  RB_DISTINCT_DISTINCT },
+    { "true",      RB_DISTINCT_TRUE },
+};
 static int pu_distinct_from_str(const char *s) {
     if (!s) return RB_DISTINCT_NONE;
-    if (!strcmp(s, "card_name")) return RB_DISTINCT_CARDNAME;
-    if (!strcmp(s, "true"))      return RB_DISTINCT_TRUE;
-    if (!strcmp(s, "distinct"))  return RB_DISTINCT_DISTINCT;
+    int lo = 0, hi = (int)(sizeof(s_pu_distinct_pairs) / sizeof(s_pu_distinct_pairs[0])) - 1;
+    while (lo <= hi) {
+        int mid = lo + (hi - lo) / 2;
+        int cmp = strcmp(s, s_pu_distinct_pairs[mid].wire);
+        if (cmp == 0) return s_pu_distinct_pairs[mid].code;
+        if (cmp < 0) hi = mid - 1; else lo = mid + 1;
+    }
     return RB_DISTINCT_NONE;
 }
 
@@ -1154,8 +1169,7 @@ int rb_draw_per_unit_matching_count(const GameState *g, int pl,
             if (excl && cid == g->activating_card) continue;
             if (state) {
                 const char *o = rb_mods_get_orientation((RbMods *)&g->mods, cid);
-                if (o) { if (strcmp(o, state) != 0) continue; }
-                else if (!rb_effect_state_is(state, RB_ES_ACTIVE)) continue;
+                if (!rb_orientation_matches_state(o, state)) continue;
             }
             if (!rb_card_matches_any_group(cid, names, nnames)) continue;
             n++;

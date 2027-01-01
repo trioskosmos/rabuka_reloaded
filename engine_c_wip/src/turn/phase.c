@@ -1678,7 +1678,12 @@ RbPlayer *P = &g->p[g->active];
        empty selection still re-closes the gate (Rust writes it before looking
        at `placed` at all). */
     g->live_face_up[g->active] = 0;
-    int max_live = RB_MAX_LIVE_CARDS - P->live.n;
+    /* The cap must be the SAME one rb_handle_live_card_selection enforced while
+       choosing (RB_MAX_LIVE_CARDS - live_set_limit_reduction), or a reduced
+       limit is honoured in the picker and ignored when the choice is committed
+       (audit CR-6; Rust phases.rs:1545 has the same bare cap and needs the
+       twin fix). */
+    int max_live = RB_MAX_LIVE_CARDS - g->live_set_limit_reduction[g->active] - P->live.n;
     if (max_live < 0) max_live = 0;
     int placed = 0;
     for (int i = 0; i < n_deduped && placed < max_live; i++) {

@@ -52,8 +52,8 @@ Status column: **FIXED** = changed in this pass (`engine/` and/or
 | CR-2 | C | medium | Q326 μ's baton-discount bonus applied in only 1 of 3 price sites | FIXED (`e264b837`) |
 | CR-3 | C | low | Single-baton replaced-member cost not floored to 1 | FIXED (`e264b837`) |
 | CR-4 | C | low | C-only "score ≥ 7 wins the game" rule in the victory phase | FIXED (`bf2e0c97`) |
-| CR-5 | C | low | Mulligan replacement order lets set-aside cards return in the same mulligan (shared with Rust) | OPEN |
-| CR-6 | C | low | Live-set limit reduction dropped at the live-card confirmation step (shared with Rust) | OPEN |
+| CR-5 | C | low | Mulligan replacement order lets set-aside cards return in the same mulligan (shared with Rust) | FIXED C (`3db60e55`); Rust twin open |
+| CR-6 | C | low | Live-set limit reduction dropped at the live-card confirmation step (shared with Rust) | FIXED C (`eb3c2734`); Rust twin open |
 | CE-1 | C | high | `dynamic_count` "self" resolves to the turn player, not the ability's master | FIXED |
 | CE-2 | C | medium | Both-target `change_state` activation hard-codes the opponent as seat 1 | FIXED |
 | CE-3 | C | medium | `conditional_on_optional`: unpayable optional `pay_energy` still runs the そうしたとき branch | FIXED |
@@ -63,7 +63,7 @@ Status column: **FIXED** = changed in this pass (`engine/` and/or
 | X-2 | both | medium | Baton touch allowed when nothing is left to pay (9.6.2.3.3) | OPEN |
 | X-3 | both | medium | `check_heart_requirement` treats a colourless heart as an any-colour wildcard (2.11.3) | FIXED (both engines + test fixtures) |
 | X-4 | C | medium | `rb_resolve_target_player_mut` silently defaults an unrecognised target to player 1 | OPEN |
-| X-5 | C | medium | 8.4.13 first-attacker re-election skipped on the C success-zone-choice re-entry | OPEN |
+| X-5 | C | medium | 8.4.13 first-attacker re-election skipped on the C success-zone-choice re-entry | FIXED (`eb3c2734`) |
 | X-6 | Rust | low | `determine_winners` snapshot lookup lacks the turn filter the sibling readers apply | OPEN |
 
 **Totals:** 43 audited items — 8 high, 18 medium, 16 low, plus one intentional
@@ -478,6 +478,8 @@ twin (`engine/src/...`) where the Rust is the reference implementation.
 
 ### Mulligan replacement order lets the set-aside cards come back in the same mulligan
 
+**Status: FIXED (C, `3db60e55`)** — `rb_setup_handle_mulligan_confirmation` now sets the chosen cards aside, draws the replacement from the untouched deck, then returns them and shuffles. The Rust twin (`engine/src/turn/phases.rs:1422-1434`) still has the old order.
+
 - **Engine:** C
 - **Severity:** low
 - **Where:** `engine_c_wip/src/game/game_setup.c:604-614` (`rb_setup_handle_mulligan_confirmation`).
@@ -487,6 +489,8 @@ twin (`engine/src/...`) where the Rust is the reference implementation.
 - **Suggested fix:** draw first from the untouched deck, then move the set-aside cards in and shuffle (both engines).
 
 ### Live-set limit reduction is dropped at the live-card confirmation step
+
+**Status: FIXED (C, `eb3c2734`)** — `rb_handle_live_card_confirmation` caps at `RB_MAX_LIVE_CARDS - live_set_limit_reduction - P->live.n`, the same cap the selection toggle enforces. Rust `phases.rs:1545` still uses the bare `3 - live.n`.
 
 - **Engine:** C
 - **Severity:** low
@@ -625,6 +629,8 @@ corrected to the printed rule. Everything below is the original observation.
 - **Suggested fix:** make `rb_resolve_target_player_mut` return `NULL` when `rb_target_player_index` is `< 0` and audit the callers to refuse (mirroring Rust), rather than defaulting to `&g->p[0]`.
 
 ### 8.4.13 first-attacker re-election is skipped on the C success-zone-choice re-entry
+
+**Status: FIXED (`eb3c2734`)** — `rb_move_to_success_and_update_attacker` now also counts a current-turn performance-snapshot live card sitting in the success zone as "moved this live" (`rb_placed_this_live`, the Rust `placed_this_live` predicate).
 
 - **Engine:** C-only (Rust has the re-entry guard)
 - **Severity:** medium
