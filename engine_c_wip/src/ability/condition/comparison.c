@@ -224,12 +224,15 @@ int eval_cost_total(const RbCondCtx *ctx, const Condition *c) {
         int ids[RB_MAX_ZONE]; int n = 0;
         switch (zone_kind(loc)) {
             case ZK_STAGE:    n = RB_STAGE_SIZE;
-                              for (int i = 0; i < n; i++) ids[i] = P->stage[i]; break;
+                              for (int i = 0; i < n; i++) ids[i] = P->stage[i];
+                              break;
             case ZK_HAND:     n = P->hand.n;
-                              for (int i = 0; i < n; i++) ids[i] = P->hand.v[i]; break;
+                              for (int i = 0; i < n; i++) ids[i] = P->hand.v[i];
+                              break;
             case ZK_DISCARD:
             case ZK_WAITROOM: n = P->discard.n;
-                              for (int i = 0; i < n; i++) ids[i] = P->discard.v[i]; break;
+                              for (int i = 0; i < n; i++) ids[i] = P->discard.v[i];
+                              break;
             /* comparison.rs:378-386 — every OTHER named location falls to
                `sum_condition_costs(condition, revealed_cards)`, so a
                revealed_cards clause sums the revealed set rather than 0. */
@@ -329,7 +332,8 @@ int eval_both_condition(const RbCondCtx *ctx, const Condition *c) {
         int found = 0;
         for (int j = 0; j < n && !found; j++) {
             Card cc; if (rb_decode_card_by_index((uint32_t)ids[j], &cc)) {
-                if (cc.score == want) found = 1; rb_free_card(&cc);
+                if (cc.score == want) found = 1;
+                rb_free_card(&cc);
             }
         }
         if (!found) return 0;

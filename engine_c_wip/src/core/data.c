@@ -1204,11 +1204,13 @@ static int card_no_resolve_chain(const char *card_no, char *scratch, size_t len)
         memcpy(base, normalized, base_len);
         base[base_len] = 0;
         const char *requested = dash + 1;
-        int n;
+        size_t req_len = strlen(requested);
 
         /* 3a. exact base + requested rarity */
-        n = snprintf(variant, len + 2, "%s-%s", base, requested);
-        if (n > 0 && (size_t)n < len + 2) {
+        if (base_len + 1 + req_len < len + 2) {
+            memmove(variant, base, base_len);
+            variant[base_len] = '-';
+            memmove(variant + base_len + 1, requested, req_len + 1);
             id = card_no_folded_lookup(variant);
             if (id >= 0) return id;
         }
@@ -1235,15 +1237,20 @@ static int card_no_resolve_chain(const char *card_no, char *scratch, size_t len)
         char canonical[32];
         if (base_len + 1 < sizeof(canonical) &&
             rb_card_equivalent_rarity(requested, canonical, sizeof(canonical))) {
-            n = snprintf(variant, len + 2, "%s-%s", base, canonical);
-            if (n > 0 && (size_t)n < len + 2) {
+            size_t canon_len = strlen(canonical);
+            if (base_len + 1 + canon_len < len + 2) {
+                memmove(variant, base, base_len);
+                variant[base_len] = '-';
+                memmove(variant + base_len + 1, canonical, canon_len + 1);
                 id = card_no_folded_lookup(variant);
                 if (id >= 0) return id;
             }
         }
         /* 3c. any rarity of this base, lowest key wins */
-        n = snprintf(variant, len + 2, "%s-", base);
-        if (n > 0 && (size_t)n < len + 2) {
+        if (base_len + 1 < len + 2) {
+            memmove(variant, base, base_len);
+            variant[base_len] = '-';
+            variant[base_len + 1] = '\0';
             id = card_no_folded_prefix_lowest(variant);
             if (id >= 0) return id;
         }

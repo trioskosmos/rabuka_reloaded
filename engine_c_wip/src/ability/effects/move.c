@@ -657,10 +657,14 @@ int rb_move_looked_at_matches(GameState *g, int cid, AbilityEffect *e) {
     AbilityEffect filter = *e;
 #endif
     filter.extras = e->extras;
-    rbe_cost_limit_clear(&filter);
-    rbe_cost_total_clear(&filter);
-    rbe_characters_clear(&filter);
-    rbe_exclude_characters_clear(&filter);
+    filter.extras.x_cost_limit = 0;
+    filter.extras.has[RB_EX_COST_LIMIT >> 3] &= (uint8_t)~(1u << (RB_EX_COST_LIMIT & 7));
+    filter.extras.x_cost_total = 0;
+    filter.extras.has[RB_EX_COST_TOTAL >> 3] &= (uint8_t)~(1u << (RB_EX_COST_TOTAL & 7));
+    filter.extras.x_characters = NULL;
+    filter.extras.has[RB_EX_CHARACTERS >> 3] &= (uint8_t)~(1u << (RB_EX_CHARACTERS & 7));
+    filter.extras.x_exclude_characters = NULL;
+    filter.extras.has[RB_EX_EXCLUDE_CHARACTERS >> 3] &= (uint8_t)~(1u << (RB_EX_EXCLUDE_CHARACTERS & 7));
     if (!card_matches_filter(cid, &filter)) return 0;
     const char *chars = rbe_characters_str(e);
     if (chars && !rb_card_matches_characters(cid, &chars, 1)) return 0;
@@ -755,7 +759,7 @@ int rb_move_gate_optional_source(GameState *g, int actor, const AbilityEffect *e
         AbilityEffect committed = *e;
 #endif
         committed.is_optional = 0;
-        { if (rbe_optional_has(&committed)) rbe_optional_set(&committed, "false"); }
+        { if (rb_ex_has(&committed.extras, RB_EX_OPTIONAL)) rbe_optional_set(&committed, "false"); }
         rb_park_optional_cost(g, &committed);
 #ifdef RB_PROFILE_TIGHT
 #undef committed

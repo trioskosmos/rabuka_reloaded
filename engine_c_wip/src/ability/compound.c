@@ -410,7 +410,8 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
                     rbe_group_names_set(action_to_execute, e_gn);
             }
             /* opponent spawn context */
-            if(rb_effect_action_type(action)==RB_ACTION_OPPONENT_ACTION || (rbe_action_by_str(action) && !strcmp(rbe_action_by_str(action),"opponent"))){
+            const char *action_by = rbe_action_by_str(action);
+            if(rb_effect_action_type(action)==RB_ACTION_OPPONENT_ACTION || (action_by && !strcmp(action_by,"opponent"))){
                 set_deferred_conditional_gate(g, 0); /* tag spawn */
             }
             int moved_before = g->recently_moved.n;
@@ -437,7 +438,8 @@ static int compound_sequential_impl(GameState *g, int actor, const AbilityEffect
             }
             if(rb_has_pending_choice(g)){
                 int current_was_optional = action->is_optional ? 1 : 0;
-                int is_opponent_action = (rb_effect_action_type(action)==RB_ACTION_OPPONENT_ACTION) || (rbe_action_by_str(action) && !strcmp(rbe_action_by_str(action),"opponent"));
+                const char *pending_action_by = rbe_action_by_str(action);
+                int is_opponent_action = (rb_effect_action_type(action)==RB_ACTION_OPPONENT_ACTION) || (pending_action_by && !strcmp(pending_action_by,"opponent"));
                 if(conditional && !action->has_condition && condition_failed==-1 && !is_opponent_action){
                     set_deferred_conditional_gate(g, 1);
                 }

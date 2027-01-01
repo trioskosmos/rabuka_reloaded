@@ -1990,38 +1990,7 @@ struct RbAbilityTraceNode {
 /* R7 tombstone: `RbStepState` / `RbStepResultEntry` / `rb_step_state_*`
    (~155 KB struct, 0 callers in C and write-only/dead in Rust) DELETED. */
 
-/* ── Full Choice enum (RbFullChoice mirrors engine/src/ability/types.rs::Choice) ── */
-#define RB_MAX_CC_STRINGS   32
-#define RB_MAX_CC_U8S       64
 #define RB_MAX_CC_CARDS     64
-typedef enum {
-    RB_CC_SELECT_CARD        = 0,
-    RB_CC_SELECT_TARGET      = 1,
-    RB_CC_SELECT_POSITION    = 2,
-    RB_CC_SELECT_HEART_COLOR = 3,
-    RB_CC_SELECT_HEART_TYPE  = 4,
-    RB_CC_SELECT_AUTO_ABILITY= 5,
-    RB_CC_SELECT_LIVE_SUCCESS= 6
-} RbFullChoiceKind;
-typedef struct { uint8_t values[RB_MAX_CC_U8S]; int n_values; } RbFullChoiceU8Vec;
-typedef struct { char strings[RB_MAX_CC_STRINGS][64]; int n_strings; } RbFullChoiceStringVec;
-typedef struct RbFullChoice {
-    RbFullChoiceKind kind;
-    char zone[32]; char card_type[32]; int has_card_type; int count;
-    char description[RB_CHOICE_DESC_MAX]; char description_en[RB_CHOICE_DESC_MAX]; char description_ja[RB_CHOICE_DESC_JA_MAX];
-    int  allow_skip; int cost_limit; char cost_limit_op[8]; int has_cost_limit;
-    int  cost_total; char cost_total_op[8]; int has_cost_total;
-    RbFullChoiceU8Vec cost_values; char group[32];
-    RbFullChoiceStringVec characters; int has_characters;
-    RbFullChoiceStringVec heart_colors; int require_all_heart_colors;
-    RbFullChoiceStringVec name_fragments; char target_player_id[16];
-    int  blind; int is_reveal; char picker[32]; char destination[32];
-    int  discard_remaining; int is_select_action;
-    int  filtered_indices[RB_MAX_ZONE]; int n_filtered; int has_filtered;
-    char target[64]; RbFullChoiceStringVec options; char position[32];
-    RbFullChoiceStringVec hc_options;
-    RbFullChoiceStringVec aa_options; RbFullChoiceStringVec ls_options;
-} RbFullChoice;
 
 /* ── ChoiceResult (engine/src/ability/types.rs::ChoiceResult) ───────── */
 typedef struct {
@@ -2578,6 +2547,57 @@ typedef struct RbPendingLiveStartHeartMod {
     int source_card_id;
     char effect_text[128];
 } RbPendingLiveStartHeartMod;
+
+/* Per-GameState rules continuation state (formerly a pointer-keyed file-static
+   side table in src/ability/effects/rules.c). Owned arrays are freed by
+   rb_rules_forget() from rb_game_destroy(); every field is zero-initialised by
+   rb_game_init(). */
+typedef struct {
+    int member_id;
+    int owner_pl;
+} RbRulesWaitImmune;
+
+/* Rust `GameState::replacement_effects[i].replacement_effects: Vec<AbilityEffect>`.
+   RbReplacementEffect has no body field, so registered bodies are parked here. */
+typedef struct {
+    AbilityEffect *body;
+} RbRulesReplacementBody;
+
+typedef struct RbRulesState {
+    /* restriction.rs */
+    int cannot_activate_members[2];
+    int cannot_live_players[2], cannot_live_turn[2], cannot_activate_turn[2];
+    RbRulesWaitImmune *wait_immune;
+    int n_wait_immune, cap_wait_immune;
+    /* constant half of 「相手の効果によってはウェイトしない」, rebuilt per
+       constant pass (modifiers.rs) and stored separately like Rust. */
+    RbRulesWaitImmune *constant_wait_immune;
+    int n_constant_wait_immune, cap_constant_wait_immune;
+
+    /* choice.rs / required_hearts.rs */
+    int *changed_state_members;
+    int n_changed_state_members, cap_changed_state_members;
+    char *conditional_choice;
+    int choice_repeats_remaining;   /* -1 = None */
+
+    /* replacement.rs */
+    int replacement_index;          /* -1 = None */
+    AbilityEffect *replacement_source;
+    int resolving_replacement;
+    RbRulesReplacementBody *replacement_body;
+    int n_replacement_body, cap_replacement_body;
+} RbRulesState;
+
+/* Paused explicit-play request (engine.c rb_ptc_reenter): the play-time cost
+   prompt is asynchronous, so the re-entry arguments live on GameState instead
+   of in file-scope mutable state. */
+typedef struct RbExplicitPlay {
+    int active;              /* 1 while a paused explicit play is outstanding */
+    int hand;                /* hand index of the card being played */
+    int area;                /* landing area (== pair[0] for a plain play) */
+    int pair[2];             /* the two areas to replace; pair[1] < 0 = single */
+    int use_baton_touch;
+} RbExplicitPlay;
 
 typedef struct GameState {
      RbPlayer p[2];
@@ -3155,6 +3175,9 @@ typedef struct GameState {
        different points. Written by rb_set_phase() and imported from the hidden
        TP trace ledger on SYNC. APPENDED. */
     uint8_t  current_turn_phase;
+    /* Owned rules continuation state and paused explicit-play request; APPENDED. */
+    RbRulesState rules;
+    RbExplicitPlay explicit_play;
 } GameState;
 
 /* Packed access to GameState.state_change_from/to (1 bit per card). The

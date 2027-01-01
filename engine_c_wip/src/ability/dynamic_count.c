@@ -109,6 +109,106 @@ static int rb_stage_member_count(const RbPlayer *P)
     return c;
 }
 
+/* ── typed wire vocabularies (R8/R9 sorted-lookup idiom) ──────────────────
+   Resolve the closed dynamic_count wire spellings once into discriminants
+   (the same binary lookup as rb_wire_lookup in rb_wire_schema_gen.h) and
+   switch on the enum instead of linear strcmp chains. Unknown or empty
+   spellings map to the NONE value, which preserves every fallback verbatim. */
+enum RbDcRef {
+    RB_DC_REF_NONE = 0,
+    RB_DC_REF_ENERGY_CARDS_UNDER_THIS_MEMBER,
+    RB_DC_REF_ENERGY_DIFFERENCE,
+    RB_DC_REF_HAND_SIZE_BELOW_BASE,
+    RB_DC_REF_OPPONENT_STAGE_MEMBER_COUNT,
+    RB_DC_REF_OPPONENT_WAITED_MEMBER_COUNT,
+    RB_DC_REF_OWN_WAITED_SIDE_BLADE_TOTAL,
+    RB_DC_REF_PREVIOUS_DRAW,
+    RB_DC_REF_PREVIOUS_MOVE,
+    RB_DC_REF_PREVIOUS_MOVED_CARDS,
+    RB_DC_REF_PREVIOUS_REVEAL,
+    RB_DC_REF_REVEALED_CARDS,
+    RB_DC_REF_SELECTED_CARD_SCORE,
+    RB_DC_REF_SELECTED_MEMBER_MAX_HEART,
+    RB_DC_REF_STAGE_MEMBER_COUNT,
+    RB_DC_REF_SUCCESS_PILE_COUNT_DIFFERENCE,
+    RB_DC_REF_THESE_WAITROOM_PLACED_COUNT,
+    RB_DC_REF_TOTAL_LIVE_SCORE,
+    RB_DC_REF_UNIT_COUNT,
+    RB_DC_REF_WAITROOM_COUNT_BELOW_BASE,
+};
+
+enum RbDcCountType { RB_DC_CT_NONE = 0, RB_DC_CT_REVEALED_CARDS };
+enum RbDcCalculation { RB_DC_CALC_NONE = 0, RB_DC_CALC_ADD };
+enum RbDcBool { RB_DC_BOOL_FALSE = 0, RB_DC_BOOL_TRUE };
+
+typedef struct { const char *wire; int value; } RbDcWirePair;
+
+static int rb_dc_wire_lookup(const char *s, const RbDcWirePair *t, int n, int miss)
+{
+    if (!s) return miss;
+    int lo = 0, hi = n - 1;
+    while (lo <= hi) {
+        int mid = lo + (hi - lo) / 2;
+        int cmp = strcmp(s, t[mid].wire);
+        if (cmp == 0) return t[mid].value;
+        if (cmp < 0) hi = mid - 1; else lo = mid + 1;
+    }
+    return miss;
+}
+
+#define RB_DC_LOOKUP(s, table, miss) \
+    rb_dc_wire_lookup((s), (table), (int)(sizeof(table) / sizeof((table)[0])), (miss))
+
+/* Sorted by wire string (strcmp order); aliases share a discriminant. */
+static const RbDcWirePair s_dc_ref_pairs[] = {
+    { "energy_cards_under_this_member",     RB_DC_REF_ENERGY_CARDS_UNDER_THIS_MEMBER },
+    { "energy_difference",                  RB_DC_REF_ENERGY_DIFFERENCE },
+    { "hand_size_below_base",               RB_DC_REF_HAND_SIZE_BELOW_BASE },
+    { "opponent_stage_member_count",        RB_DC_REF_OPPONENT_STAGE_MEMBER_COUNT },
+    { "opponent_waited_member_count",       RB_DC_REF_OPPONENT_WAITED_MEMBER_COUNT },
+    { "own_waited_side_blade_total",        RB_DC_REF_OWN_WAITED_SIDE_BLADE_TOTAL },
+    { "previous_draw",                      RB_DC_REF_PREVIOUS_DRAW },
+    { "previous_move",                      RB_DC_REF_PREVIOUS_MOVE },
+    { "previous_moved_cards",               RB_DC_REF_PREVIOUS_MOVED_CARDS },
+    { "previous_reveal",                    RB_DC_REF_PREVIOUS_REVEAL },
+    { "revealed_cards",                     RB_DC_REF_REVEALED_CARDS },
+    { "selected_card_score",                RB_DC_REF_SELECTED_CARD_SCORE },
+    { "selected_member_max_heart",          RB_DC_REF_SELECTED_MEMBER_MAX_HEART },
+    { "stage_member_count",                 RB_DC_REF_STAGE_MEMBER_COUNT },
+    { "success_pile_count_difference",      RB_DC_REF_SUCCESS_PILE_COUNT_DIFFERENCE },
+    { "these_waitroom_placed_count",        RB_DC_REF_THESE_WAITROOM_PLACED_COUNT },
+    { "total_live_score",                   RB_DC_REF_TOTAL_LIVE_SCORE },
+    { "unit_count",                         RB_DC_REF_UNIT_COUNT },
+    { "waitroom_count_below_base",          RB_DC_REF_WAITROOM_COUNT_BELOW_BASE },
+};
+
+static const RbDcWirePair s_dc_count_type_pairs[] = {
+    { "revealed_cards", RB_DC_CT_REVEALED_CARDS },
+};
+static const RbDcWirePair s_dc_calculation_pairs[] = {
+    { "add", RB_DC_CALC_ADD },
+};
+static const RbDcWirePair s_dc_bool_pairs[] = {
+    { "true", RB_DC_BOOL_TRUE },
+};
+
+static int rb_dc_ref_kind(const char *s)
+{
+    return RB_DC_LOOKUP(s, s_dc_ref_pairs, RB_DC_REF_NONE);
+}
+static int rb_dc_count_type(const char *s)
+{
+    return RB_DC_LOOKUP(s, s_dc_count_type_pairs, RB_DC_CT_NONE);
+}
+static int rb_dc_calculation(const char *s)
+{
+    return RB_DC_LOOKUP(s, s_dc_calculation_pairs, RB_DC_CALC_NONE);
+}
+static int rb_dc_bool(const char *s)
+{
+    return RB_DC_LOOKUP(s, s_dc_bool_pairs, RB_DC_BOOL_FALSE);
+}
+
 /* ── main resolver ─────────────────────────────────────────────────────── */
 
 int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
@@ -124,12 +224,12 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
 {
     (void)moved;
     const char *reference_text = reference ? reference : base_reference;
+    int ref_kind = rb_dc_ref_kind(reference_text);
 
     int count = 0;
 
-    if (!reference_text) {
-        /* fall through to count_type default */
-    } else if (!strcmp(reference_text, "selected_card_score")) {
+    switch (ref_kind) {
+    case RB_DC_REF_SELECTED_CARD_SCORE: {
         /* Rule 9.6.3: the selected card is a target chosen while the
            instruction resolves; Rule 2.10 gives its score. */
         if (n_selected > 0) {
@@ -140,7 +240,9 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
                 rb_free_card(&c);
             }
         }
-    } else if (!strcmp(reference_text, "selected_member_max_heart")) {
+        break;
+    }
+    case RB_DC_REF_SELECTED_MEMBER_MAX_HEART: {
         /* dynamic_count.rs:59-96 -- 「そのメンバーが持つハートの中で、最も数が
            多い色1つの数」: the largest count among the REAL colours
            (heart01-06) of the selected stage member's printed base hearts.
@@ -163,8 +265,10 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
         }
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[DYN_SEL_MAX] selected=%d max=%d\n", cid, count);
-    } else if (!strcmp(reference_text, "previous_moved_cards") ||
-               !strcmp(reference_text, "previous_move")) {
+        break;
+    }
+    case RB_DC_REF_PREVIOUS_MOVED_CARDS:
+    case RB_DC_REF_PREVIOUS_MOVE: {
         /* Q345/Q343: a waived or skipped cost moved nothing, so
            「これにより置いた枚数分」 is 0 -- never the outer ability's discarded card.
            dynamic_count.rs:24-27 / per_unit.rs:161 CountSource::WaivedZero. */
@@ -182,7 +286,9 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
             else
                 count = g->mods.last_cost_discard_count;
         }
-    } else if (!strcmp(reference_text, "previous_draw")) {
+        break;
+    }
+    case RB_DC_REF_PREVIOUS_DRAW: {
         /* Rule 5.6 (引く): "draw N" is the draw-one action repeated N times,
            which is the N this arm carries forward. */
         if (last_draw_count > 0)
@@ -191,14 +297,20 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
             count = g->recently_moved.n;
         else
             count = 0;
-    } else if (!strcmp(reference_text, "revealed_cards") ||
-               !strcmp(reference_text, "previous_reveal")) {
+        break;
+    }
+    case RB_DC_REF_REVEALED_CARDS:
+    case RB_DC_REF_PREVIOUS_REVEAL: {
         count = rb_revealed_count(g, owner);
-    } else if (!strcmp(reference_text, "unit_count")) {
+        break;
+    }
+    case RB_DC_REF_UNIT_COUNT: {
         int self_pl = rb_dc_self_player(g);
         const RbPlayer *P = &g->p[self_pl];
         count = rb_stage_member_count(P);
-    } else if (!strcmp(reference_text, "energy_difference")) {
+        break;
+    }
+    case RB_DC_REF_ENERGY_DIFFERENCE: {
         /* Rule 4.7 (エネルギー置き場): a player's energy is the cards in
            their energy zone, and Rule 4.7.4 makes a bare 'energy' read it. */
         int threshold = 0;
@@ -212,7 +324,9 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
         const RbPlayer *P = &g->p[self_pl];
         int n = P->energy.n - threshold;
         count = n < 0 ? 0 : n;
-    } else if (!strcmp(reference_text, "hand_size_below_base")) {
+        break;
+    }
+    case RB_DC_REF_HAND_SIZE_BELOW_BASE: {
         /* Mirror engine/src/ability/dynamic_count.rs:325-343: the parser
          * canonicalises 「10から自分の手札の枚数を引いた数」 to this token with
          * base_reference="10". SATURATING, because a hand of 10+ is legal and
@@ -230,7 +344,9 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
         int self_pl = rb_dc_self_player(g);
         int n = base - g->p[self_pl].hand.n;
         count = n < 0 ? 0 : n;
-    } else if (!strcmp(reference_text, "success_pile_count_difference")) {
+        break;
+    }
+    case RB_DC_REF_SUCCESS_PILE_COUNT_DIFFERENCE: {
         /* Rule 4.10 (成功ライブカード置き場): the two success piles. Rule
            1.2.1.1 makes their sizes the win condition (3+ against 2-). */
         int own_pl   = rb_dc_owner_from_card(g, host_cid, owner_on_p1);
@@ -239,7 +355,9 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
         const RbPlayer *other = &g->p[other_pl];
         int diff = other->success.n - own->success.n;
         count = diff < 0 ? 0 : diff;
-    } else if (!strcmp(reference_text, "these_waitroom_placed_count")) {
+        break;
+    }
+    case RB_DC_REF_THESE_WAITROOM_PLACED_COUNT: {
         /* Rule 4.12 (控え室): the waitroom the placed cards land in. */
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[DYN_WR] recently_moved=%d n_moved=%d\n", g->recently_moved.n, n_moved);
@@ -247,7 +365,9 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
             count = g->recently_moved.n;
         else
             count = n_moved;
-    } else if (!strcmp(reference_text, "total_live_score")) {
+        break;
+    }
+    case RB_DC_REF_TOTAL_LIVE_SCORE: {
         /* Rule 2.10 (スコア) is what each live adds, and Rule 8.4.2 sums the
            scores of the cards in the live card zone (4.6). */
         int self_pl = rb_dc_self_player(g);
@@ -259,16 +379,22 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
                 rb_free_card(&c);
             }
         }
-    } else if (!strcmp(reference_text, "stage_member_count")) {
+        break;
+    }
+    case RB_DC_REF_STAGE_MEMBER_COUNT: {
         int self_pl = rb_dc_self_player(g);
         const RbPlayer *P = &g->p[self_pl];
         count = rb_stage_member_count(P);
-    } else if (!strcmp(reference_text, "opponent_stage_member_count")) {
+        break;
+    }
+    case RB_DC_REF_OPPONENT_STAGE_MEMBER_COUNT: {
         int self_pl  = rb_dc_self_player(g);
         int opp_pl   = rb_dc_opponent_player(g, self_pl);
         const RbPlayer *P = &g->p[opp_pl];
         count = rb_stage_member_count(P);
-    } else if (!strcmp(reference_text, "opponent_waited_member_count")) {
+        break;
+    }
+    case RB_DC_REF_OPPONENT_WAITED_MEMBER_COUNT: {
         /* dynamic_count.rs:114-124 keys this arm on
              self.mods.get_orientation_modifier(c) == Some("wait")
            — the ORIENTATION modifier. The C carries that one fact in two
@@ -299,7 +425,9 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
                     self_pl, opp_pl, P->stage[0], P->stage[1], P->stage[2],
                     P->stage_wait[0], P->stage_wait[1], P->stage_wait[2],
                     count, g->active);
-    } else if (!strcmp(reference_text, "own_waited_side_blade_total")) {
+        break;
+    }
+    case RB_DC_REF_OWN_WAITED_SIDE_BLADE_TOTAL: {
         /* dynamic_count.rs:236-276 (PL!S-pb2-011-P＋ 桜内梨子):
            「自分のステージの右サイドエリアと左サイドエリアにいるウェイト状態の
            『Aqours』のメンバーが持つブレードの合計」. base_reference carries the
@@ -330,7 +458,9 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
             fprintf(stderr, "[DYN_OWN_WAIT_SIDE_BLADE] self=%d group=%s total=%d\n",
                     self_pl, group ? group : "-", count);
-    } else if (!strcmp(reference_text, "waitroom_count_below_base")) {
+        break;
+    }
+    case RB_DC_REF_WAITROOM_COUNT_BELOW_BASE: {
         /* Rule 4.12 (控え室): the waitroom is the public, unordered zone
            counted here. */
         int threshold = 0;
@@ -344,7 +474,9 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
         const RbPlayer *P = &g->p[self_pl];
         int diff = threshold - P->discard.n;
         count = diff < 0 ? 0 : diff;
-    } else if (!strcmp(reference_text, "energy_cards_under_this_member")) {
+        break;
+    }
+    case RB_DC_REF_ENERGY_CARDS_UNDER_THIS_MEMBER: {
         /* Rust (dynamic_count.rs:136-144): the activating card's stage
            *index* is used, and when the card is not on the stage the index
            falls back to 1 (center)  Eit does NOT widen to every member. */
@@ -360,18 +492,21 @@ int rb_resolve_dynamic_count(const struct GameState *g, int owner, int host_cid,
         if (area < 0) area = 1;
         if (area >= 0 && area < RB_STAGE_SIZE)
             count = P->under_cards[area].n;
-    } else {
-        /* Rust (dynamic_count.rs:145-148): an unknown reference falls through
-           to count_type, where "revealed_cards" is the only non-zero arm. */
-        if (count_type && !strcmp(count_type, "revealed_cards"))
+        break;
+    }
+    default:
+        /* RB_DC_REF_NONE (NULL, empty or unknown wire spelling): Rust
+           (dynamic_count.rs:145-148) falls through to count_type, where
+           "revealed_cards" is the only non-zero arm. */
+        if (rb_dc_count_type(count_type) == RB_DC_CT_REVEALED_CARDS)
             count = rb_revealed_count(g, owner);
         else
             count = 0;
+        break;
     }
 
-    if (calculation && !strcmp(calculation, "add")) {
+    if (rb_dc_calculation(calculation) == RB_DC_CALC_ADD)
         count += calculation_value;
-    }
     return count;
 }
 
@@ -421,7 +556,7 @@ int rb_effect_count(const struct GameState *g, int actor, int host_cid, const Ab
         const char *calculation = rbe_calculation_str(e);
         int calc_value = rbe_calculation_value_int(e);
         const char *on_p1 = rbe_owner_on_p1_str(e);
-        int owner_on_p1 = (on_p1 && !strcmp(on_p1, "true")) ? 1 : 0;
+        int owner_on_p1 = (rb_dc_bool(on_p1) == RB_DC_BOOL_TRUE) ? 1 : 0;
         /* deck.rs:94-109 -- the Rust resolver hands GameState::resolve_dynamic_count
            its TRANSIENT step context, not wire data:
                moved_cards    = &self.selection.moved_cards

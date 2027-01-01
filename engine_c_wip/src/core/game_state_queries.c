@@ -358,16 +358,15 @@ static const char *choice_seat_wire(const char *pid, char *buf, size_t n)
  * can never arrive. The C's "" was the safe direction and the wrong answer.
  *
  * THE CHOICE'S OWN OWNER. Rust reads `Choice::SelectAutoAbility::player_id`, an
- * `Option<String>`. The C has no such field: RbFullChoice (rabuka.h:1156) has
- * no player_id member and `rb_full_choice_to_header` (types.c:515-541) copies
- * no such key into RbChoice, whose seat field is `actor` (rabuka.h:1001,
+ * `Option<String>`. The C has no dedicated player_id member on RbChoice
+ * (include/rabuka.h:1493), whose seat field is `actor` (rabuka.h:1544,
  * "0=p1, 1=p2 - which player made the choice"). That IS the same datum: the
  * Choice names the seat that must answer it, and the emitter stamps it on
  * `pending.actor` (and `pending.target_player_id`). So the faithful C reading
- * is those choice-owned fields; there is no queue.actor fallback. types.c:525 collapses
- * `RB_CC_SELECT_LIVE_SUCCESS` into `RB_CHOICE_SELECT_AUTO_ABILITY`, so ONE kind
- * test covers both Rust variants — that collapse is the reason this arm is
- * implementable at all in the C.
+ * is those choice-owned fields; there is no queue.actor fallback.
+ * `rb_choice_variant` (types.c:238-261) separates the SelectLiveSuccess and
+ * SelectAutoAbility Rust variants via `RbChoice.variant`, while the single kind
+ * test below covers the pending SelectAutoAbility choice.
  *
  * Returns "" when Rust would have inserted nothing: no current entry AND no
  * waiting choice, or a waiting choice that is neither SelectAutoAbility nor

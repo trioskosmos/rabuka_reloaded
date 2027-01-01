@@ -1437,6 +1437,12 @@ static int card_filter_matches_card(const LocalCardFilter *f, int card_id) {
 
 /* ── matching_ids / matching_indices (ported) ──────────────────────────── */
 
+/* Bounded copy of a fixed-size string field into a zero-initialized mirror
+   field; equivalent to strncpy(dst, src, sizeof dst - 1) without the
+   -Wstringop-truncation warning on equal-sized char arrays. */
+#define UT_COPY_FIELD(dst, src) \
+    snprintf((dst), sizeof (dst), "%.*s", (int)(sizeof (dst) - 1), (src))
+
 /* Copy the public RbCardFilter into the local mirror. Returns 0 when the
    filter has nothing set, in which case every card matches (Rust: an
    all-None CardFilter rejects nothing). */
@@ -1444,55 +1450,53 @@ static int local_filter_from_public(const RbCardFilter *rf, LocalCardFilter *out
     if (!out) return 0;
     memset(out, 0, sizeof *out);
     if (!rf) return 0;
-    if (rf->card_type[0])    strncpy(out->card_type, rf->card_type, sizeof out->card_type - 1);
-    if (rf->group[0])        { strncpy(out->group, rf->group, sizeof out->group - 1); out->has_group = 1; }
+    if (rf->card_type[0])    UT_COPY_FIELD(out->card_type, rf->card_type);
+    if (rf->group[0])        { UT_COPY_FIELD(out->group, rf->group); out->has_group = 1; }
     if (rf->has_cost_limit)  { out->cost_limit = rf->cost_limit;
-                                if (rf->cost_op[0]) strncpy(out->cost_op, rf->cost_op, sizeof out->cost_op - 1);
+                                if (rf->cost_op[0]) UT_COPY_FIELD(out->cost_op, rf->cost_op);
                                 out->has_cost_limit = 1; }
-    if (rf->has_characters && rf->characters[0])   { strncpy(out->characters, rf->characters, sizeof out->characters - 1); out->has_characters = 1; }
-    if (rf->has_exclude_characters && rf->exclude_characters[0]) { strncpy(out->exclude_characters, rf->exclude_characters, sizeof out->exclude_characters - 1); out->has_exclude_characters = 1; }
+    if (rf->has_characters && rf->characters[0])   { UT_COPY_FIELD(out->characters, rf->characters); out->has_characters = 1; }
+    if (rf->has_exclude_characters && rf->exclude_characters[0]) { UT_COPY_FIELD(out->exclude_characters, rf->exclude_characters); out->has_exclude_characters = 1; }
     for (int i = 0; i < rf->n_heart_colors && i < 8; i++)
-        strncpy(out->heart_colors[i], rf->heart_colors[i], sizeof out->heart_colors[i] - 1);
+        UT_COPY_FIELD(out->heart_colors[i], rf->heart_colors[i]);
     out->n_heart_colors = rf->n_heart_colors;
     out->require_all_heart_colors = rf->require_all_heart_colors;
     out->heart_color_count = rf->heart_color_count;
     if (rf->has_need_heart_total) {
         out->need_heart_total = rf->need_heart_total;
-        if (rf->need_heart_operator[0]) strncpy(out->need_heart_operator, rf->need_heart_operator, sizeof out->need_heart_operator - 1);
-        if (rf->need_heart_color[0]) strncpy(out->need_heart_color, rf->need_heart_color, sizeof out->need_heart_color - 1);
+        if (rf->need_heart_operator[0]) UT_COPY_FIELD(out->need_heart_operator, rf->need_heart_operator);
+        if (rf->need_heart_color[0]) UT_COPY_FIELD(out->need_heart_color, rf->need_heart_color);
         out->has_need_heart_total = 1;
     }
     for (int i = 0; i < rf->n_name_fragments && i < 8; i++)
-        strncpy(out->name_fragments[i], rf->name_fragments[i], sizeof out->name_fragments[i] - 1);
+        UT_COPY_FIELD(out->name_fragments[i], rf->name_fragments[i]);
     out->n_name_fragments = rf->n_name_fragments;
     if (rf->has_original_blade) {
         out->original_blade_limit = rf->original_blade_limit;
-        if (rf->original_blade_op[0]) strncpy(out->original_blade_op, rf->original_blade_op, sizeof out->original_blade_op - 1);
+        if (rf->original_blade_op[0]) UT_COPY_FIELD(out->original_blade_op, rf->original_blade_op);
         out->has_original_blade = 1;
     }
     if (rf->ability_filter[0]) {
-        strncpy(out->ability_filter, rf->ability_filter, sizeof out->ability_filter - 1);
+        UT_COPY_FIELD(out->ability_filter, rf->ability_filter);
         for (int i = 0; i < rf->n_ability_filter_triggers && i < 8; i++)
-            strncpy(out->ability_filter_triggers[i], rf->ability_filter_triggers[i],
-                    sizeof out->ability_filter_triggers[i] - 1);
+            UT_COPY_FIELD(out->ability_filter_triggers[i], rf->ability_filter_triggers[i]);
         out->n_ability_filter_triggers = rf->n_ability_filter_triggers;
     }
     out->negation = rf->negation;
     {
         const char *cp = rf->card_property;
-        if (cp && *cp) { strncpy(out->card_property, cp, sizeof out->card_property - 1); out->has_card_property = 1; }
+        if (cp && *cp) { UT_COPY_FIELD(out->card_property, cp); out->has_card_property = 1; }
     }
     for (int i = 0; i < rf->n_or_ability_filters
                     && i < (int)(sizeof(out->or_ability_filters) / sizeof(out->or_ability_filters[0])); i++)
-        strncpy(out->or_ability_filters[i], rf->or_ability_filters[i],
-                sizeof out->or_ability_filters[i] - 1);
+        UT_COPY_FIELD(out->or_ability_filters[i], rf->or_ability_filters[i]);
     out->n_or_ability_filters = rf->n_or_ability_filters;
     if (out->n_or_ability_filters >
         (int)(sizeof(out->or_ability_filters) / sizeof(out->or_ability_filters[0])))
         out->n_or_ability_filters = (int)(sizeof(out->or_ability_filters) / sizeof(out->or_ability_filters[0]));
     if (rf->has_exclude_self) { out->exclude_self_id = rf->exclude_self_id; out->has_exclude_self = 1; }
     if (rf->has_cost_total) { out->cost_total = rf->cost_total;
-                               if (rf->cost_total_op[0]) strncpy(out->cost_total_op, rf->cost_total_op, sizeof out->cost_total_op - 1);
+                               if (rf->cost_total_op[0]) UT_COPY_FIELD(out->cost_total_op, rf->cost_total_op);
                                out->has_cost_total = 1; }
     for (int i = 0; i < rf->n_cost_values && i < 16; i++) out->cost_values[i] = rf->cost_values[i];
     out->n_cost_values = rf->n_cost_values;
@@ -1500,13 +1504,11 @@ static int local_filter_from_public(const RbCardFilter *rf, LocalCardFilter *out
     out->distinct = rf->distinct;
     if (rf->original_heart_operator[0]) {
         out->original_heart_total = rf->original_heart_total;
-        strncpy(out->original_heart_operator, rf->original_heart_operator,
-                sizeof out->original_heart_operator - 1);
+        UT_COPY_FIELD(out->original_heart_operator, rf->original_heart_operator);
         out->has_original_heart_total = 1;
     }
     if (rf->exclude_group_names[0])
-        strncpy(out->exclude_group_names, rf->exclude_group_names,
-                sizeof out->exclude_group_names - 1);
+        UT_COPY_FIELD(out->exclude_group_names, rf->exclude_group_names);
     for (int i = 0; i < rf->n_groups && i < 8; i++)
         strncpy(out->groups[i], rf->groups[i], sizeof out->groups[i] - 1);
     out->n_groups = rf->n_groups > 8 ? 8 : rf->n_groups;
@@ -1734,7 +1736,7 @@ int rb_dedupe_by_normalized_name(const int *items, int n, int *out, int max) {
                     if (!strcmp(seen[s], nm)) { dup = 1; break; }
                 if (!dup) {
                     if (nseen < RB_MAX_ZONE) {
-                        strncpy(seen[nseen], nm, 255); seen[nseen][255] = 0; nseen++;
+                        strcpy(seen[nseen], nm); nseen++;
                     }
                     found = 1;
                 }
@@ -1801,7 +1803,7 @@ int rb_count_distinct_member_name_units(const int *cards, int n) {
                 for (int s = 0; s < nseen; s++)
                     if (!strcmp(seen[s], nm)) { dup = 1; break; }
                 if (!dup && nseen < RB_MAX_ZONE) {
-                    strncpy(seen[nseen], nm, 255); seen[nseen][255] = 0; nseen++;
+                    strcpy(seen[nseen], nm); nseen++;
                 }
 #endif
             }
@@ -1837,7 +1839,7 @@ int rb_count_distinct_member_name_units(const int *cards, int n) {
                     if (!strcmp(seen[s], tok)) { in_set = 1; break; }
                 if (!in_set) {
                     if (nseen < RB_MAX_ZONE) {
-                        strncpy(seen[nseen], tok, 255); seen[nseen][255] = 0; nseen++;
+                        strcpy(seen[nseen], tok); nseen++;
                     }
                     has_new = 1;
                 }
@@ -1910,7 +1912,7 @@ int rb_filter_distinct(const int *cards, int n, const char *card_type,
                 for (int s = 0; s < nseen; s++)
                     if (!strcmp(seen[s], nm)) { dup = 1; break; }
                 if (!dup && nseen < RB_MAX_ZONE) {
-                    strncpy(seen[nseen], nm, 255); seen[nseen][255] = 0; nseen++;
+                    strcpy(seen[nseen], nm); nseen++;
                 }
 #endif
                 keep = !dup;
@@ -2451,7 +2453,7 @@ int rb_max_distinct_names(const int *cards, int n) {
                 if (!strcmp(seen[s], nm)) { dup = 1; break; }
             if (!dup) {
                 if (nseen < RB_MAX_ZONE) {
-                    strncpy(seen[nseen], nm, 255); seen[nseen][255] = 0; nseen++;
+                    strcpy(seen[nseen], nm); nseen++;
                 }
             }
 #endif

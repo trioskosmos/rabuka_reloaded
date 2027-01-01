@@ -5,6 +5,21 @@
 
 #include "choice_internal.h"
 
+/* Caller-owned scratch buffers for reveal selection. RbI16Vec grows
+   geometrically, removing the silent RB_MAX_ZONE (128) truncation; cleanup
+   releases every buffer on all return paths. rb_malloc/rb_free stay paired
+   for the engine's heap meter. */
+static void choice_reveal_free_i16vec(void *addr)
+{
+    rb_i16vec_free((RbI16Vec *)addr);
+}
+static void choice_reveal_free_int(void *addr)
+{
+    int **p = (int **)addr;
+    if (*p) rb_free(*p);
+    *p = NULL;
+}
+
 /* cost.c:2653 — shared sequential-cost epilogue (choice/mod.rs:189). */
 
 /* ── effect_uses_selected_cards (cost.c:150, mirroring util.rs) ────────────
@@ -115,15 +130,7 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
     if (who < 0) who = actor;
 
     /* self.selected_cards carried from the previous answers (choice.rs:1566) */
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_ARRAY(int, acc_heap, RB_MAX_ZONE);
-    if (!acc_heap) { rb_resolver_clear_choice_state_and_resume(self); return; }
-#define acc acc_heap
-#else
-    int acc[RB_MAX_ZONE];
-#endif
-    int n_acc = 0;
-    memset(acc, 0, RB_MAX_ZONE * sizeof(int));
+    RbI16Vec acc __attribute__((cleanup(choice_reveal_free_i16vec))) = {0};
     /* select_card.rs:740-744 -- all_indices starts from the resolver's
        accumulated picks (selection.cards), NOT from the prompt's
        filtered_indices. For the any-number re-prompt, filtered_indices holds
@@ -131,56 +138,47 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
        answer treat every unpicked card as already revealed (chisato cost
        Q129: expected PF 2,3,4 after the second pick, got PF 0). */
     if (rres) {
-        for (int i = 0; i < rres->selection.reveal_picked.n && n_acc < RB_MAX_ZONE; i++)
-            acc[n_acc++] = rres->selection.reveal_picked.v[i];
+        for (int i = 0; i < rres->selection.reveal_picked.n; i++)
+            rb_i16vec_push(&acc, rres->selection.reveal_picked.v[i]);
     }
 
     /* hand_positions = this answer's hand positions (choice.rs:1520-1531):
        count==0 (any_number) maps the display index through the prompt's
        filtered_indices, count>0 uses the answer's raw positions. */
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_ARRAY(int, hand_pos_heap, RB_MAX_ZONE);
-    if (!hand_pos_heap) { rb_resolver_clear_choice_state_and_resume(self); return; }
-#define hand_pos hand_pos_heap
-#else
-    int hand_pos[RB_MAX_ZONE];
-#endif
-    int n_hand = 0;
-    memset(hand_pos, 0, RB_MAX_ZONE * sizeof(int));
+    RbI16Vec hand_pos __attribute__((cleanup(choice_reveal_free_i16vec))) = {0};
     if (count == 0 && g->queue.pending.filtered_indices.n > 0) {
         if (ans) {
             /* Every index of the answer, each mapped through the prompt's
                filtered list -- Rust reads the whole ctx.indices here. */
             for (int i = 0; i < n_ans; i++) {
                 int a = ans[i];
-                if (a >= 0 && a < g->queue.pending.filtered_indices.n && n_hand < RB_MAX_ZONE)
-                    hand_pos[n_hand++] = g->queue.pending.filtered_indices.v[a];
+                if (a >= 0 && a < g->queue.pending.filtered_indices.n)
+                    rb_i16vec_push(&hand_pos, g->queue.pending.filtered_indices.v[a]);
             }
         } else if (raw >= 0 && raw < g->queue.pending.filtered_indices.n) {
-            hand_pos[n_hand++] = g->queue.pending.filtered_indices.v[raw];
+            rb_i16vec_push(&hand_pos, g->queue.pending.filtered_indices.v[raw]);
         }
     } else if (ans) {
         for (int i = 0; i < n_ans; i++)
-            if (ans[i] >= 0 && n_hand < RB_MAX_ZONE) hand_pos[n_hand++] = ans[i];
+            if (ans[i] >= 0) rb_i16vec_push(&hand_pos, ans[i]);
     } else if (raw >= 0) {
-        hand_pos[n_hand++] = raw;
+        rb_i16vec_push(&hand_pos, raw);
     }
 
     /* choice.rs:1533-1576 — the answer is short of `count`, so accumulate and
        re-prompt for the remainder.  This is the 3 -> 2 -> 1 re-prompt.
        Rule 9.6.3.1: the specified number is owed until it is reached, so the
        short answer cannot be finalized. */
-    if (n_hand > 0 && count > 0 && n_hand < count) {
-        for (int i = 0; i < n_hand; i++) {
-            int dup = 0;
-            for (int j = 0; j < n_acc; j++) if (acc[j] == hand_pos[i]) { dup = 1; break; }
-            if (!dup && n_acc < RB_MAX_ZONE) acc[n_acc++] = hand_pos[i];
+    if (hand_pos.n > 0 && count > 0 && hand_pos.n < count) {
+        for (int i = 0; i < hand_pos.n; i++) {
+            if (!rb_i16vec_contains(&acc, hand_pos.v[i]))
+                rb_i16vec_push(&acc, hand_pos.v[i]);
         }
-        int remaining = count - n_hand;
+        int remaining = count - hand_pos.n;
         /* select_card.rs:696-704 -- the short-answer arm appends the picked
            positions to `selection.cards` before the remainder prompt. */
         if (rres) {
-            rb_i16vec_assign_int(&rres->selection.reveal_picked, acc, n_acc);
+            rb_i16vec_copy(&rres->selection.reveal_picked, &acc);
         }
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_CHOICE_VAR(ch_heap);
@@ -226,38 +224,19 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
 
     /* choice.rs:1578-1598 — all_indices = the accumulated picks followed by
        this answer's, then resolve them against the TARGET player's hand. */
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_ARRAY(int, all_pos_heap, RB_MAX_ZONE);
-    if (!all_pos_heap) { rb_resolver_clear_choice_state_and_resume(self); return; }
-#define all_pos all_pos_heap
-#else
-    int all_pos[RB_MAX_ZONE];
-#endif
-    int n_all = 0;
-    memset(all_pos, 0, RB_MAX_ZONE * sizeof(int));
-    for (int i = 0; i < n_acc; i++) all_pos[n_all++] = acc[i];
-    for (int i = 0; i < n_hand; i++) {
-        int dup = 0;
-        for (int j = 0; j < n_all; j++) if (all_pos[j] == hand_pos[i]) { dup = 1; break; }
-        if (!dup && n_all < RB_MAX_ZONE) all_pos[n_all++] = hand_pos[i];
+    RbI16Vec all_pos __attribute__((cleanup(choice_reveal_free_i16vec))) = {0};
+    for (int i = 0; i < acc.n; i++) rb_i16vec_push(&all_pos, acc.v[i]);
+    for (int i = 0; i < hand_pos.n; i++) {
+        if (!rb_i16vec_contains(&all_pos, hand_pos.v[i]))
+            rb_i16vec_push(&all_pos, hand_pos.v[i]);
     }
     int hand_n = g->p[who].hand.n;
-    const int *to_reveal = (count == 0) ? hand_pos : all_pos;
-    int n_to_reveal = (count == 0) ? n_hand : n_all;
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_ARRAY(int, revealed_heap, RB_MAX_ZONE);
-    if (!revealed_heap) { rb_resolver_clear_choice_state_and_resume(self); return; }
-#define revealed revealed_heap
-#else
-    int revealed[RB_MAX_ZONE];
-#endif
-    int n_revealed = 0;
-    memset(revealed, 0, RB_MAX_ZONE * sizeof(int));
-    for (int i = 0; i < n_to_reveal; i++) {
-        int pos = to_reveal[i];
+    const RbI16Vec *to_reveal = (count == 0) ? &hand_pos : &all_pos;
+    RbI16Vec revealed __attribute__((cleanup(choice_reveal_free_i16vec))) = {0};
+    for (int i = 0; i < to_reveal->n; i++) {
+        int pos = to_reveal->v[i];
         if (pos < 0 || pos >= hand_n) continue;
-        int cid = g->p[who].hand.v[pos];
-        if (n_revealed < RB_MAX_ZONE) revealed[n_revealed++] = cid;
+        rb_i16vec_push(&revealed, g->p[who].hand.v[pos]);
     }
     /* select_card.rs:763-773 — push_revealed_card(Ability) for every revealed
        id, attributed to the target player (target_player_index(target,
@@ -269,14 +248,14 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
                                      : "self";
         int owner = rb_resolve_target_player(g, raw_target);
         if (owner < 0 || owner > 1) owner = -1;
-        for (int i = 0; i < n_revealed; i++)
-            rb_revealed_push_owner(g, revealed[i], RB_REVEAL_ABILITY, owner);
+        for (int i = 0; i < revealed.n; i++)
+            rb_revealed_push_owner(g, revealed.v[i], RB_REVEAL_ABILITY, owner);
         /* select_card.rs:800-812 — a reveal that is still paying the COST also
            records the revealed_cost_cards ledger (RevealType::Cost). The
            ledger gates remove_from_source_hands and selected_cards moves. */
         if (!effect_started) {
-            for (int i = 0; i < n_revealed; i++)
-                rb_i16vec_push(&g->revealed_cost_cards, revealed[i]);
+            for (int i = 0; i < revealed.n; i++)
+                rb_i16vec_push(&g->revealed_cost_cards, revealed.v[i]);
         }
     }
     /* choice.rs:1605-1612 — an empty skippable reveal closes the cost.
@@ -284,7 +263,7 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
        hidden hand is never guaranteed a matching card -- the player may treat
        it as absent -- so an empty reveal is a legal outcome; `allow_skip` is
        the prompt's own permission to close here. */
-    if (n_revealed == 0 && allow_skip && !effect_started) {
+    if (revealed.n == 0 && allow_skip && !effect_started) {
         if (cur >= 0 && cur < g->queue.n_entries) {
             rb_queue_mark_entry_cost_paid(g, cur);
             g->queue.entries[cur].optional_cost_result = 0;
@@ -303,33 +282,24 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
             (void *)selected_effect,
             (selected_effect && rb_effect_action_str(selected_effect)) ? rb_effect_action_str(selected_effect) : "-",
             (selected_effect && rb_effect_source_str(selected_effect)) ? rb_effect_source_str(selected_effect) : "-",
-            selected_uses, n_revealed);
+            selected_uses, revealed.n);
     if (selected_uses) {
         choice_sel_n(self) = 0;
-        for (int i = 0; i < n_revealed; i++)
-            choice_selected_push(self, revealed[i]);
+        for (int i = 0; i < revealed.n; i++)
+            choice_selected_push(self, revealed.v[i]);
     }
 
     /* choice.rs:1640-1671 — the any_number arm keeps prompting while hand
        positions remain.  The re-prompt's filtered_indices are the REMAINING
        positions (not the accumulated ones), so the count==0 mapping above
        resolves the display index to a hand position. */
-    if (count == 0 && allow_skip && !effect_started && n_all > 0) {
-#ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_ARRAY(int, remaining_pos_heap, RB_MAX_ZONE);
-        if (!remaining_pos_heap) { rb_resolver_clear_choice_state_and_resume(self); return; }
-#define remaining_pos remaining_pos_heap
-#else
-        int remaining_pos[RB_MAX_ZONE];
-#endif
-        int n_remaining = 0;
-        memset(remaining_pos, 0, RB_MAX_ZONE * sizeof(int));
+    if (count == 0 && allow_skip && !effect_started && all_pos.n > 0) {
+        RbI16Vec remaining_pos __attribute__((cleanup(choice_reveal_free_i16vec))) = {0};
         for (int i = 0; i < hand_n; i++) {
-            int taken = 0;
-            for (int j = 0; j < n_all; j++) if (all_pos[j] == i) { taken = 1; break; }
-            if (!taken && n_remaining < RB_MAX_ZONE) remaining_pos[n_remaining++] = i;
+            if (!rb_i16vec_contains(&all_pos, i))
+                rb_i16vec_push(&remaining_pos, i);
         }
-        if (n_remaining > 0) {
+        if (remaining_pos.n > 0) {
 #ifdef RB_PROFILE_TIGHT
             RB_TIGHT_HEAP_CHOICE_VAR(ch_heap);
             if (!ch_heap) return;
@@ -348,13 +318,13 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
             if (g->queue.pending.card_type && g->queue.pending.card_type[0])
                 rb_choice_set_str(&ch.card_type, g->queue.pending.card_type);
             rb_choice_set_description(&ch, "Select more cards to reveal from hand (or skip to finish)");
-            rb_i16vec_assign_int(&ch.filtered_indices, remaining_pos, n_remaining);
+            rb_i16vec_copy(&ch.filtered_indices, &remaining_pos);
             /* select_card.rs:817-821 -- `selection.cards` becomes all_pos
                (the accumulated picks) while `filtered_indices` carries the
                REMAINING offered positions. Persist that split for the next
                answer so the picks are not confused with the offers. */
             if (rres) {
-                rb_i16vec_assign_int(&rres->selection.reveal_picked, all_pos, n_all);
+                rb_i16vec_copy(&rres->selection.reveal_picked, &all_pos);
             }
             rb_choice_move(&g->queue.pending, &ch);
             g->queue.has_pending = 1;
@@ -398,13 +368,6 @@ void rb_resolver_handle_reveal_selection(RbAbilityResolver *self, GameState *g,
         g->queue.entries[cur].effect_started = 1;
     /* choice.rs:1674-1683 — resume_pending_actions. */
     rb_resolver_resume_pending_actions(self);
-#ifdef RB_PROFILE_TIGHT
-#undef remaining_pos
-#undef acc
-#undef hand_pos
-#undef all_pos
-#undef revealed
-#endif
 }
 
 /* Physical-source removal for revealed_cards picks lives in util.c
@@ -423,20 +386,19 @@ void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameSt
        daisuki once-per-turn board discarded 1 of its 2 revealed cards and the
        re-yell consumed 3 deck cards instead of the pinned 5
        (blade_heart_two_or_fewer_discard_all_and_re_yell_test.rs:142-149). */
-    int mapped[RB_MAX_ZONE];
-    int n_mapped = 0;
+    RbI16Vec mapped __attribute__((cleanup(choice_reveal_free_i16vec))) = {0};
     if (ctx && ctx->n > 0) {
         /* Already map_choice_index-mapped by the multi-index caller
            (choice_handle_multi_indices), which is the C spelling of Rust's
            ctx.mfi(&ctx.indices) at select_card.rs:884. */
-        for (int i = 0; i < ctx->n && n_mapped < RB_MAX_ZONE; i++)
-            if (ctx->indices[i] >= 0) mapped[n_mapped++] = ctx->indices[i];
+        for (int i = 0; i < ctx->n; i++)
+            if (ctx->indices[i] >= 0) rb_i16vec_push(&mapped, ctx->indices[i]);
     } else {
         int idx0 = selected ? atoi(selected) : -1;
         if (idx0 >= 0) idx0 = map_choice_index(&g->queue.pending, idx0);
-        if (idx0 >= 0) mapped[n_mapped++] = idx0;
+        if (idx0 >= 0) rb_i16vec_push(&mapped, idx0);
     }
-    int idx = n_mapped > 0 ? mapped[0] : -1;
+    int idx = mapped.n > 0 ? mapped.v[0] : -1;
     /* The prompt offers the FILTERED list (rb_move_prompt_fill_filtered),
        while this handler indexes g->revealed_cards RAW -- map the answer
        through the pending choice's filtered indices first, exactly as the
@@ -466,7 +428,7 @@ void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameSt
         discard_remaining = (g->queue.pending.reveal_discard_remaining == 2);
     else if (rb_resolver_resume_eff(g))
         discard_remaining = (rbe_discard_remaining_int(rb_resolver_resume_eff(g)) != 0);
-    if (n_mapped > 0) {
+    if (mapped.n > 0) {
         /* transport.rs:305-331 -- take the picks out of revealed_cards in
            DESCENDING index order, keeping each card's reveal kind (Yell vs
            Ability/Cost) beside it; then transport.rs:332-337 removes ALL
@@ -474,17 +436,23 @@ void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameSt
            (transport.rs:338-360). The old single-phase take+place let a
            second copy of the same id take the first copy back out of the
            waitroom, losing one card of a duplicate-id pick. */
-        for (int k = 0; k < n_mapped; k++)
-            for (int j = k + 1; j < n_mapped; j++)
-                if (mapped[j] > mapped[k]) { int t = mapped[k]; mapped[k] = mapped[j]; mapped[j] = t; }
-        int moved_ids[RB_MAX_ZONE];
-        unsigned char moved_yell[RB_MAX_ZONE];
+        for (int k = 0; k < mapped.n; k++)
+            for (int j = k + 1; j < mapped.n; j++)
+                if (mapped.v[j] > mapped.v[k]) {
+                    int t = mapped.v[k]; mapped.v[k] = mapped.v[j]; mapped.v[j] = (int16_t)t;
+                }
+        int *moved_ids __attribute__((cleanup(choice_reveal_free_int))) = NULL;
+        int *moved_yell __attribute__((cleanup(choice_reveal_free_int))) = NULL;
+        size_t buf_n = (size_t)mapped.n;
+        moved_ids = (int *)rb_malloc(buf_n * sizeof(int));
+        moved_yell = (int *)rb_malloc(buf_n * sizeof(int));
+        if (!moved_ids || !moved_yell) return;
         int n_moved = 0;
-        for (int k = 0; k < n_mapped; k++) {
-            int pos = mapped[k];
+        for (int k = 0; k < mapped.n; k++) {
+            int pos = mapped.v[k];
             if (pos < 0 || pos >= g->revealed.n) continue;
             int cid = g->revealed.v[pos].card;
-            moved_yell[n_moved] = (unsigned char)rb_revealed_is_yell_at(g, pos);
+            moved_yell[n_moved] = rb_revealed_is_yell_at(g, pos);
             rb_revealed_remove_at(g, pos);
             moved_ids[n_moved++] = cid;
         }
@@ -544,7 +512,7 @@ void rb_resolver_handle_revealed_cards_selection(RbAbilityResolver *self, GameSt
        Without it the parked sequential tail [re_yell, perform_yell] ran after a
        DECLINED optional discard (parity_jidou_move_yell
        daisuki_skip_discard_no_re_yell: got 1 expected 0). */
-    if (n_mapped == 0 && ctx && ctx->allow_skip && ctx->count > 0 &&
+    if (mapped.n == 0 && ctx && ctx->allow_skip && ctx->count > 0 &&
         choice_target_kind(ctx->target_player_id) != RB_CTK_OPPONENT) {
         rb_queue_take_pending_actions(g);
     }
@@ -565,8 +533,11 @@ void rb_resolver_handle_success_live_zone_selection(RbAbilityResolver *self, Gam
     (void)ctx;
     int pl = choice_pending_seat(g, g->active);
     int idx = selected ? atoi(selected) : -1;
-    int ids[RB_MAX_ZONE];
-    int n = rb_zone_cards(g, pl, "success", ids, RB_MAX_ZONE);
+    int cap = (pl >= 0 && pl < 2) ? g->p[pl].success.n : 0;
+    int *ids __attribute__((cleanup(choice_reveal_free_int))) =
+        (int *)rb_malloc((size_t)(cap > 0 ? cap : 1) * sizeof(int));
+    if (!ids) { rb_resolver_clear_choice_state_and_resume(self); return; }
+    int n = rb_zone_cards(g, pl, "success", ids, cap);
     if (idx >= 0 && idx < n) {
         int cid = ids[idx];
         /* The producing effect's own destination first (Rust parks it ON the
@@ -599,8 +570,11 @@ void rb_resolver_handle_looked_at_selection(RbAbilityResolver *self, GameState *
     int actor = choice_pending_seat(g, g->active);
     int idx = selected ? atoi(selected) : -1;
     int is_select = (g->queue.pending.card_type && g->queue.pending.card_type[0] != '\0');
-    int ids[RB_MAX_ZONE];
-    int n = rb_looked_at_pool(g, actor, ids, RB_MAX_ZONE);
+    int pool_n = (actor >= 0 && actor < 2) ? g->look_tx.pool[actor].cards.n : 0;
+    int *ids __attribute__((cleanup(choice_reveal_free_int))) =
+        (int *)rb_malloc((size_t)(pool_n > 0 ? pool_n : 1) * sizeof(int));
+    if (!ids) { rb_resolver_clear_choice_state_and_resume(self); return; }
+    int n = rb_looked_at_pool(g, actor, ids, pool_n);
     if (idx >=0 && idx < n) {
         int cid = ids[idx];
         if (is_select) {
@@ -669,16 +643,13 @@ void stage_build_filtered_slots(GameState *g, int pl) {
     if (ch->filtered_indices.n > 0) return;                 /* producer narrowed it */
     if (!(ch->card_type && ch->card_type[0]) &&
         !(ch->filter_group && ch->filter_group[0])) return;  /* nothing declared to filter on */
-    int n = 0;
-    for (int slot = 0; slot < RB_STAGE_SIZE && n < RB_MAX_ZONE; slot++) {
+    for (int slot = 0; slot < RB_STAGE_SIZE; slot++) {
         int cid = g->p[pl].stage[slot];
         if (cid == RB_EMPTY_SLOT || cid < 0) continue;
         if (ch->card_type && ch->card_type[0] && !rb_card_matches_type(cid, ch->card_type)) continue;
         if (ch->filter_group && ch->filter_group[0] && !choice_card_matches_group_csv(cid, ch->filter_group)) continue;
         rb_i16vec_push(&ch->filtered_indices, slot);
-        n++;
     }
-    (void)n;
 }
 
 /* Rust choice.rs:1006-1008 — `validate_card` is `choice.as_filter().matches`, i.e. the
@@ -851,8 +822,8 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
             int slot = map_choice_index(&g->queue.pending, idx);
             if (slot >= 0 && slot < RB_STAGE_SIZE) {
                 int want = eff->count > 0 ? eff->count : 1;
-                int placed[RB_MAX_ZONE]; int np = 0;
-                for (int k = 0; k < want && np < RB_MAX_ZONE; k++) {
+                RbI16Vec placed __attribute__((cleanup(choice_reveal_free_i16vec))) = {0};
+                for (int k = 0; k < want; k++) {
                     if (g->p[pl].energy_deck.n == 0) break;
                     /* Bag::draw is index 0 (core/zones.rs:1196-1206). */
                     int eid = g->p[pl].energy_deck.v[0];
@@ -860,14 +831,14 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
                         g->p[pl].energy_deck.v[j] = g->p[pl].energy_deck.v[j + 1];
                     g->p[pl].energy_deck.n--;
                     rb_stage_place_under_card(&g->p[pl], slot, eid);
-                    placed[np++] = eid;
+                    rb_i16vec_push(&placed, eid);
                 }
-                for (int k = 0; k < np; k++)
-                    rb_record_card_movement(g, placed[k], RB_CORE_ZONE_ENERGY_DECK,
+                for (int k = 0; k < placed.n; k++)
+                    rb_record_card_movement(g, placed.v[k], RB_CORE_ZONE_ENERGY_DECK,
                                             RB_CORE_ZONE_UNDER_MEMBER, pl, 0);
-                if (np > 0) {
-                    for (int k = 0; k < np; k++)
-                        choice_moved_push(self, placed[k]);
+                if (placed.n > 0) {
+                    for (int k = 0; k < placed.n; k++)
+                        choice_moved_push(self, placed.v[k]);
                     rb_recalc_constants(g);
                 }
             }
@@ -980,8 +951,8 @@ void rb_resolver_handle_stage_selection(RbAbilityResolver *self, GameState *g,
         rb_resolver_clear_choice_state_and_resume(self);
         return;
     }
-    int ids[RB_MAX_ZONE];
-    int n = rb_zone_cards(g, pl, "stage", ids, RB_MAX_ZONE);
+    int ids[RB_STAGE_SIZE];
+    int n = rb_zone_cards(g, pl, "stage", ids, RB_STAGE_SIZE);
     if (idx >= 0 && idx < n) {
         int cid = ids[idx];
         const char *dst = (rb_resolver_resume_eff(g) && rb_effect_dest_str(rb_resolver_resume_eff(g)))

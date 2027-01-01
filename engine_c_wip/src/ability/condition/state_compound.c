@@ -4,6 +4,135 @@
 #include <stdlib.h>
 #include <stdio.h>
 
+/* ── R8/R9 typed wire vocabularies ──
+   Closed-vocabulary spellings are decoded once through sorted tables and a
+   binary lookup instead of linear strcmp chains. Every vocabulary has
+   NONE = 0 so a NULL, empty or unknown spelling fails closed exactly where
+   the old chains fell through. Card-data text (ability triggers, condition
+   text) and debug labels stay string comparisons. */
+typedef struct { const char *wire; int kind; } RbCondWirePair;
+
+static int s_cond_wire_lookup(const char *s, const RbCondWirePair *t, int n) {
+    if (!s) return 0;
+    int lo = 0, hi = n - 1;
+    while (lo <= hi) {
+        int mid = lo + (hi - lo) / 2;
+        int cmp = strcmp(s, t[mid].wire);
+        if (cmp == 0) return t[mid].kind;
+        if (cmp < 0) hi = mid - 1; else lo = mid + 1;
+    }
+    return 0;
+}
+#define RB_COND_LOOKUP(s, table) \
+    s_cond_wire_lookup((s), (table), (int)(sizeof(table) / sizeof((table)[0])))
+
+/* Phase gate, temporal scope and nested movement spellings. */
+enum {
+    RB_CTW_NONE = 0,
+    RB_CTW_PHASE_MAIN,
+    RB_CTW_PHASE_ACTIVE,
+    RB_CTW_PHASE_IN_LIVE,
+    RB_CTW_TEMP_LIVE_END,
+    RB_CTW_TEMP_DURING_LIVE,
+    RB_CTW_TEMP_BEFORE_LIVE,
+    RB_CTW_TEMP_FIRST_TURN,
+    RB_CTW_TEMP_THIS_TURN,
+    RB_CTW_MOVE_NOT_MOVED,
+    RB_CTW_MOVE_HAS_MOVED
+};
+static const RbCondWirePair s_temporal_wire_table[] = {
+    { "active",           RB_CTW_PHASE_ACTIVE },
+    { "before_live",      RB_CTW_TEMP_BEFORE_LIVE },
+    { "during_live",      RB_CTW_TEMP_DURING_LIVE },
+    { "first_turn",       RB_CTW_TEMP_FIRST_TURN },
+    { "hasMoved",         RB_CTW_MOVE_HAS_MOVED },
+    { "has_moved",        RB_CTW_MOVE_HAS_MOVED },
+    { "live",             RB_CTW_PHASE_IN_LIVE },
+    { "live_card_set",    RB_CTW_PHASE_IN_LIVE },
+    { "live_end",         RB_CTW_TEMP_LIVE_END },
+    { "live_performance", RB_CTW_PHASE_IN_LIVE },
+    { "live_phase",       RB_CTW_PHASE_IN_LIVE },
+    { "live_victory",     RB_CTW_PHASE_IN_LIVE },
+    { "main",             RB_CTW_PHASE_MAIN },
+    { "main_phase",       RB_CTW_PHASE_MAIN },
+    { "notMoved",         RB_CTW_MOVE_NOT_MOVED },
+    { "not_moved",        RB_CTW_MOVE_NOT_MOVED },
+    { "this_live",        RB_CTW_TEMP_DURING_LIVE },
+    { "this_turn",        RB_CTW_TEMP_THIS_TURN },
+};
+
+/* Aggregate heart-count mode. */
+enum { RB_CAGG_NONE = 0, RB_CAGG_TOTAL };
+static const RbCondWirePair s_aggregate_wire_table[] = {
+    { "total", RB_CAGG_TOTAL },
+};
+
+/* Member / energy orientation and state spellings. */
+enum { RB_CST_NONE = 0, RB_CST_WAIT_JA, RB_CST_ACTIVE, RB_CST_WAIT };
+static const RbCondWirePair s_state_kind_table[] = {
+    { "WAIT_JA", RB_CST_WAIT_JA },
+    { "active",  RB_CST_ACTIVE },
+    { "wait",    RB_CST_WAIT },
+};
+
+/* Boolean-ish wire spellings and resource_type. */
+enum { RB_CBOOL_NONE = 0, RB_CBOOL_ONE, RB_CBOOL_TRUE };
+static const RbCondWirePair s_bool_wire_table[] = {
+    { "1",    RB_CBOOL_ONE },
+    { "true", RB_CBOOL_TRUE },
+};
+enum { RB_CRES_NONE = 0, RB_CRES_ENERGY };
+static const RbCondWirePair s_resource_wire_table[] = {
+    { "energy", RB_CRES_ENERGY },
+};
+
+/* ability_filter and any_of probe vocabularies. */
+enum {
+    RB_AF_NONE = 0,
+    RB_AF_HAS_ABILITY,
+    RB_AF_NO_ABILITY,
+    RB_AF_NO_ABILITY_TYPE
+};
+static const RbCondWirePair s_ability_filter_wire_table[] = {
+    { "has_ability",     RB_AF_HAS_ABILITY },
+    { "no_ability",      RB_AF_NO_ABILITY },
+    { "no_ability_type", RB_AF_NO_ABILITY_TYPE },
+};
+enum {
+    RB_AO_NONE = 0,
+    RB_AO_HAS_BLADE_HEART,
+    RB_AO_HAS_ENERGY,
+    RB_AO_HAS_HAND,
+    RB_AO_HAS_LIVE_CARD,
+    RB_AO_HAS_MEMBER,
+    RB_AO_IS_ACTIVE_PHASE,
+    RB_AO_IS_MAIN_PHASE
+};
+static const RbCondWirePair s_any_of_wire_table[] = {
+    { "has_blade_heart",  RB_AO_HAS_BLADE_HEART },
+    { "has_energy",       RB_AO_HAS_ENERGY },
+    { "has_hand",         RB_AO_HAS_HAND },
+    { "has_live_card",    RB_AO_HAS_LIVE_CARD },
+    { "has_member",       RB_AO_HAS_MEMBER },
+    { "is_active_phase",  RB_AO_IS_ACTIVE_PHASE },
+    { "is_main_phase",    RB_AO_IS_MAIN_PHASE },
+};
+
+/* Condition field-key vocabulary used by choice/complex dispatch. */
+enum {
+    RB_CFK_NONE = 0,
+    RB_CFK_ANY,
+    RB_CFK_ANY_OF,
+    RB_CFK_CONDITION,
+    RB_CFK_OR
+};
+static const RbCondWirePair s_cond_field_key_table[] = {
+    { "any",       RB_CFK_ANY },
+    { "any_of",    RB_CFK_ANY_OF },
+    { "condition", RB_CFK_CONDITION },
+    { "or",        RB_CFK_OR },
+};
+
 /* R7b: engine/src/ability/condition/state.rs + compound.rs family — moved
  * verbatim out of condition.c. */
 int eval_temporal(const RbCondCtx *ctx, const Condition *c) {
@@ -28,69 +157,65 @@ int eval_temporal(const RbCondCtx *ctx, const Condition *c) {
         if (g->turn != tn) return 0;
     }
     /* phase gate */
-    const char *phase = rb_cond_str(c, RB_CF_PHASE);
-    if (phase) {
-        if (!strcmp(phase,"main") || !strcmp(phase,"main_phase")) return g->phase==RB_PHASE_MAIN;
-        if (!strcmp(phase,"active")) return g->phase==RB_PHASE_ACTIVE;
-        if (!strcmp(phase,"live") || !strcmp(phase,"live_phase") ||
-            !strcmp(phase,"live_card_set")||!strcmp(phase,"live_performance")||!strcmp(phase,"live_victory"))
-            return phase_in_live(g);
-    }
+    int phase_kind = RB_COND_LOOKUP(rb_cond_str(c, RB_CF_PHASE), s_temporal_wire_table);
+    if (phase_kind == RB_CTW_PHASE_MAIN) return g->phase==RB_PHASE_MAIN;
+    if (phase_kind == RB_CTW_PHASE_ACTIVE) return g->phase==RB_PHASE_ACTIVE;
+    if (phase_kind == RB_CTW_PHASE_IN_LIVE) return phase_in_live(g);
     /* temporal scope strings */
-    const char *temp = rb_cond_str(c, RB_CF_TEMPORAL);
-    if (temp) {
-        if (!strcmp(temp,"live_end"))  return g->phase==RB_PHASE_VICTORY;
-        if (!strcmp(temp,"during_live")||!strcmp(temp,"this_live")) {
-            if (!phase_in_live(g)) return 0;
-            /* state.rs:205-242: build the zone list from `locations`, else
-             * `location`, else (when heart_colors is set) the live card zone.
-             * When that list touches the live or success live zone AND the
-             * condition is aggregate:"total" over named heart colours, Rust
-             * delegates to check_aggregate_total and returns its verdict.
-             * PL!N-pb1-007-P＋, PL!N-pb1-038-L, PL!N-pb1-039-L and
-             * PL!S-bp6-010-N are all this shape; before this arm the temporal
-             * evaluator returned a bare phase_in_live() and ignored every
-             * heart, count and group field on the condition. */
-            const CondValue *locs = rb_cond_val(c, RB_CF_LOCATIONS);
-            const char *loc1 = rb_cond_str(c, RB_CF_LOCATION);
-            int touches_live = 0;
-            if (locs && locs->tag == RB_TAG_ARRAY && locs->arr_n > 0) {
-                for (uint32_t i = 0; i < locs->arr_n; i++) {
-                    if (locs->arr[i].tag != RB_TAG_STR || !locs->arr[i].s) continue;
-                    int lk = rb_cond_zone_from_str(locs->arr[i].s);
-                    if (lk == RB_CORE_ZONE_LIVE_CARD_ZONE || lk == RB_CORE_ZONE_SUCCESS_LIVE_ZONE)
-                        touches_live = 1;
-                }
-            } else if (loc1) {
-                int lk = rb_cond_zone_from_str(loc1);
+    int temp_kind = RB_COND_LOOKUP(rb_cond_str(c, RB_CF_TEMPORAL), s_temporal_wire_table);
+    if (temp_kind == RB_CTW_TEMP_LIVE_END) return g->phase==RB_PHASE_VICTORY;
+    if (temp_kind == RB_CTW_TEMP_DURING_LIVE) {
+        if (!phase_in_live(g)) return 0;
+        /* state.rs:205-242: build the zone list from `locations`, else
+         * `location`, else (when heart_colors is set) the live card zone.
+         * When that list touches the live or success live zone AND the
+         * condition is aggregate:"total" over named heart colours, Rust
+         * delegates to check_aggregate_total and returns its verdict.
+         * PL!N-pb1-007-P＋, PL!N-pb1-038-L, PL!N-pb1-039-L and
+         * PL!S-bp6-010-N are all this shape; before this arm the temporal
+         * evaluator returned a bare phase_in_live() and ignored every
+         * heart, count and group field on the condition. */
+        const CondValue *locs = rb_cond_val(c, RB_CF_LOCATIONS);
+        const char *loc1 = rb_cond_str(c, RB_CF_LOCATION);
+        int touches_live = 0;
+        if (locs && locs->tag == RB_TAG_ARRAY && locs->arr_n > 0) {
+            for (uint32_t i = 0; i < locs->arr_n; i++) {
+                if (locs->arr[i].tag != RB_TAG_STR || !locs->arr[i].s) continue;
+                int lk = rb_cond_zone_from_str(locs->arr[i].s);
                 if (lk == RB_CORE_ZONE_LIVE_CARD_ZONE || lk == RB_CORE_ZONE_SUCCESS_LIVE_ZONE)
                     touches_live = 1;
-            } else if (rb_cond_val(c, RB_CF_HEART_COLORS)) {
-                touches_live = 1;   /* default zone is live_card_zone */
             }
-            if (touches_live) {
-                const char *agg = rb_cond_str(c, RB_CF_AGGREGATE);
-                if (agg && !strcmp(agg, "total") && rb_cond_val(c, RB_CF_HEART_COLORS)) {
-                    int res = check_aggregate_total_at(ctx, c,
-                                                      loc1 ? loc1 : "live_card_zone");
-                    return res < 0 ? 0 : res;   /* state.rs:239 unwrap_or(false) */
-                }
-            }
-            return 1;
+        } else if (loc1) {
+            int lk = rb_cond_zone_from_str(loc1);
+            if (lk == RB_CORE_ZONE_LIVE_CARD_ZONE || lk == RB_CORE_ZONE_SUCCESS_LIVE_ZONE)
+                touches_live = 1;
+        } else if (rb_cond_val(c, RB_CF_HEART_COLORS)) {
+            touches_live = 1;   /* default zone is live_card_zone */
         }
-        if (!strcmp(temp,"before_live"))
-            /* state.rs:341 — "before_live" => !current_phase.is_live_phase().
-               Calls phase_in_live() for the NEGATIVE polarity instead of
-               re-listing the phases. The previous body inlined
-               `!(LIVE_SET || PERFORMANCE || VICTORY)`, which is precisely the
-               fifth hand-negated shape types.rs:174-186 warns about: it kept
-               answering while the two *_SECOND phases were unstored, so it
-               agreed with the positive sites by accident and would have
-               disagreed the moment phase.c began storing them. One predicate,
-               both polarities, cannot drift. */
-            return !phase_in_live(g);
-        if (!strcmp(temp,"first_turn")) return g->turn==1;
-        if (!strcmp(temp,"this_turn")) {
+        if (touches_live) {
+            const char *agg = rb_cond_str(c, RB_CF_AGGREGATE);
+            if (RB_COND_LOOKUP(agg, s_aggregate_wire_table) == RB_CAGG_TOTAL &&
+                rb_cond_val(c, RB_CF_HEART_COLORS)) {
+                int res = check_aggregate_total_at(ctx, c,
+                                                  loc1 ? loc1 : "live_card_zone");
+                return res < 0 ? 0 : res;   /* state.rs:239 unwrap_or(false) */
+            }
+        }
+        return 1;
+    }
+    if (temp_kind == RB_CTW_TEMP_BEFORE_LIVE)
+        /* state.rs:341 — "before_live" => !current_phase.is_live_phase().
+           Calls phase_in_live() for the NEGATIVE polarity instead of
+           re-listing the phases. The previous body inlined
+           `!(LIVE_SET || PERFORMANCE || VICTORY)`, which is precisely the
+           fifth hand-negated shape types.rs:174-186 warns about: it kept
+           answering while the two *_SECOND phases were unstored, so it
+           agreed with the positive sites by accident and would have
+           disagreed the moment phase.c began storing them. One predicate,
+           both polarities, cannot drift. */
+        return !phase_in_live(g);
+    if (temp_kind == RB_CTW_TEMP_FIRST_TURN) return g->turn==1;
+    if (temp_kind == RB_CTW_TEMP_THIS_TURN) {
             /* Mirror state.rs::evaluate_temporal_condition "this_turn" branch. */
             int count = -1; int has_count = rb_cond_int(c, RB_CF_COUNT, &count);
             const char *loc = rb_cond_str(c, RB_CF_LOCATION);
@@ -133,13 +258,14 @@ int eval_temporal(const RbCondCtx *ctx, const Condition *c) {
                    Faithful to state.rs:evaluate_temporal_condition  Ethe checks
                    are keyed on the ACTIVATING card (host_cid), with the
                    position / position-change / activating-card fallback chain. */
-                const char *mv = rb_cond_str(nested, RB_CF_MOVEMENT);
-                if (mv && (!strcmp(mv,"not_moved")||!strcmp(mv,"notMoved"))) {
+                int mv_kind = RB_COND_LOOKUP(rb_cond_str(nested, RB_CF_MOVEMENT),
+                                             s_temporal_wire_table);
+                if (mv_kind == RB_CTW_MOVE_NOT_MOVED) {
                     /* Rust: Some(cid) => !has_card_moved_this_turn(cid); None => true. */
                     if (host_cid < 0) return 1;
                     return !card_moved_this_turn(g, host_cid);
                 }
-                if (mv && (!strcmp(mv,"has_moved")||!strcmp(mv,"hasMoved"))) {
+                if (mv_kind == RB_CTW_MOVE_HAS_MOVED) {
                     /* state.rs:94-115 — Rust picks the card this clause is ABOUT
                      * in exactly two steps, and only if the FIRST misses:
                      *   (1) the live queue entry's `triggering_member_id`
@@ -187,9 +313,9 @@ int eval_temporal(const RbCondCtx *ctx, const Condition *c) {
                        RB_TAG_TRUE/RB_TAG_FALSE, so get_bool (not get_str). */
                     int ns_v = 0, os_v = 0, ne_v = 0, oe_v = 0;
                     int has_ns = rb_cond_bool(nested, RB_CF_SELF_TARGET, &ns_v);
-                    int has_os = rb_cond_bool(c, RB_CF_SELF_TARGET, &os_v);
+                    rb_cond_bool(c, RB_CF_SELF_TARGET, &os_v);
                     int has_ne = rb_cond_bool(nested, RB_CF_EXCLUDE_SELF, &ne_v);
-                    int has_oe = rb_cond_bool(c, RB_CF_EXCLUDE_SELF, &oe_v);
+                    rb_cond_bool(c, RB_CF_EXCLUDE_SELF, &oe_v);
                     int nested_self = has_ns ? ns_v : os_v;
                     int nested_excl = has_ne ? ne_v : oe_v;
                     /* state.rs:167-183 — 「このメンバーが…移動」: the subject is
@@ -238,7 +364,6 @@ int eval_temporal(const RbCondCtx *ctx, const Condition *c) {
             if (rb_ability_debug_enabled())
                 fprintf(stderr, "[COND_TEMPORAL] no_gate host=%d actor=%d\n", host_cid, actor);
             return 1; /* Rust default when nothing gates */
-        }
     }
     return 1;
 }
@@ -252,7 +377,7 @@ int eval_temporal(const RbCondCtx *ctx, const Condition *c) {
    member orientation (stage_wait flag + orientation modifier) is matched. */
 int state_idx(const char *s){
     if(!s) return 0;
-    if(rb_effect_state_is(s, RB_ES_WAIT)||!strcmp(s,"WAIT_JA")) return 1;
+    if(rb_effect_state_is(s, RB_ES_WAIT) || RB_COND_LOOKUP(s, s_state_kind_table)==RB_CST_WAIT_JA) return 1;
     return 0; /* active / none */
 }
 /* state_change_condition: a member transitioned from_state -> to_state this turn.
@@ -403,7 +528,8 @@ int eval_state_change(const RbCondCtx *ctx, const Condition *c, const char *from
         int has_cause_group = cause_gnv && cause_gnv->tag == RB_TAG_ARRAY &&
                               cause_gnv->arr_n > 0;
         int cause_scoped = self_only || has_cause_group;
-        if ((temporal && !strcmp(temporal, "this_turn")) || cause_scoped) {
+        if (RB_COND_LOOKUP(temporal, s_temporal_wire_table) == RB_CTW_TEMP_THIS_TURN ||
+            cause_scoped) {
             const char *want_kind = rb_cond_str(c, RB_CF_CARD_TYPE);
             const CondValue *gnv = rb_cond_val(c, RB_CF_GROUP_NAMES);
             int groups_nonempty = gnv && gnv->tag == RB_TAG_ARRAY && gnv->arr_n > 0;
@@ -517,8 +643,9 @@ int eval_state_change(const RbCondCtx *ctx, const Condition *c, const char *from
 int orientation_matches_state(const struct GameState *g, int pl, int slot, const char *state) {
     if (!state) return 0;
     const char *om = rb_mods_get_orientation((RbMods*)&g->mods, g->p[pl].stage[slot]);
-    if (om && *om) return !strcmp(om, state);
-    return !strcmp(state, g->p[pl].stage_wait[slot] ? "wait" : "active");
+    int state_kind = RB_COND_LOOKUP(state, s_state_kind_table);
+    if (om && *om) return RB_COND_LOOKUP(om, s_state_kind_table) == state_kind;
+    return state_kind == (g->p[pl].stage_wait[slot] ? RB_CST_WAIT : RB_CST_ACTIVE);
 }
 int eval_state(const RbCondCtx *ctx, const Condition *c) {
     const struct GameState *g = ctx->g;
@@ -551,7 +678,7 @@ int eval_state(const RbCondCtx *ctx, const Condition *c) {
     /* energy_state_condition: "active" when active energy count > 0.
        (abilities emit "state":"active" in some dumps; accept both.) */
     if (rb_effect_state_is(es, RB_ES_ACTIVE)) return P->energy_active > 0;
-    if (res && !strcmp(res, "energy")) {
+    if (RB_COND_LOOKUP(res, s_resource_wire_table) == RB_CRES_ENERGY) {
         if (!st) st = "active";
         int is_all = 0; rb_cond_bool(c, RB_CF_ALL, &is_all);
         if (rb_effect_state_is(st, RB_ES_ACTIVE)) {
@@ -584,7 +711,7 @@ int eval_state(const RbCondCtx *ctx, const Condition *c) {
            "ANY waited member on stage" (the two-copy bug). */
         int self_target = 0; rb_cond_bool(c, RB_CF_SELF_TARGET, &self_target);
         int check_self = 0;
-        if (cs) check_self = (!strcmp(cs, "true") || !strcmp(cs, "1"));
+        if (cs) check_self = (RB_COND_LOOKUP(cs, s_bool_wire_table) != RB_CBOOL_NONE);
         rb_cond_bool(c, RB_CF_CHECK_SELF, &check_self);
         int is_self = self_target || check_self || (is_self_text && !cs);
         const char *ctype = rb_cond_str(c, RB_CF_CARD_TYPE);
@@ -734,13 +861,14 @@ int eval_ability_filter(const RbCondCtx *ctx, const Condition *c) {
             }
     }
 
-    if (!strcmp(filter, "has_ability")) return has_ability;
-    if (!strcmp(filter, "no_ability"))  return !has_ability;
+    switch (RB_COND_LOOKUP(filter, s_ability_filter_wire_table)) {
+    case RB_AF_HAS_ABILITY: return has_ability;
+    case RB_AF_NO_ABILITY:  return !has_ability;
     /* Rule 11.5-11.12: trigger tokens name the keyword events -- 登場 (11.5),
        ライブ開始時 (11.6), ライブ成功時 (11.7), センター (11.8), 左サイド
        (11.9), 右サイド (11.10), ポジションチェンジ (11.11),
        フォーメーションチェンジ (11.12). */
-    if (!strcmp(filter, "no_ability_type")) {
+    case RB_AF_NO_ABILITY_TYPE: {
         /* card.rs:108-132: SOME card in the scanned zone lacks every listed
            trigger type. Uses starts_with per ability (card.rs:127), not a
            substring over the joined trigger string. */
@@ -768,21 +896,22 @@ int eval_ability_filter(const RbCondCtx *ctx, const Condition *c) {
         return 0;
     }
     /* card.rs:133-138: unhandled variant fails closed. */
-    return 0;
+    default: return 0;
+    }
 }
 
 /* ── any_of (variant 18) ──
    Mirror engine/src/ability/condition/compound.rs:any_of_matches. The
    condition carries an `any_of` string-array; each entry names a probe. */
 int any_of_matches(const struct GameState *g, const char *ct) {
-    if (!strcmp(ct, "has_member")) {
+    switch (RB_COND_LOOKUP(ct, s_any_of_wire_table)) {
+    case RB_AO_HAS_MEMBER:
         for (int i=0;i<RB_STAGE_SIZE;i++) if (g->p[g->active].stage[i]!=RB_EMPTY_SLOT) return 1;
         return 0;
-    }
-    if (!strcmp(ct, "has_energy")) return g->p[g->active].energy.n > 0;
-    if (!strcmp(ct, "has_hand"))   return g->p[g->active].hand.n > 0;
-    if (!strcmp(ct, "has_live_card")) return g->p[g->active].live.n > 0;
-    if (!strcmp(ct, "has_blade_heart")) {
+    case RB_AO_HAS_ENERGY:     return g->p[g->active].energy.n > 0;
+    case RB_AO_HAS_HAND:       return g->p[g->active].hand.n > 0;
+    case RB_AO_HAS_LIVE_CARD:  return g->p[g->active].live.n > 0;
+    case RB_AO_HAS_BLADE_HEART:
         for (int i=0;i<RB_STAGE_SIZE;i++) {
             int cid=g->p[g->active].stage[i]; if (cid==RB_EMPTY_SLOT) continue;
             Card c; if(!rb_decode_card_by_index((uint32_t)cid,&c)) continue;
@@ -791,10 +920,10 @@ int any_of_matches(const struct GameState *g, const char *ct) {
             if (hb) return 1;
         }
         return 0;
+    case RB_AO_IS_ACTIVE_PHASE: return g->phase==RB_PHASE_ACTIVE;
+    case RB_AO_IS_MAIN_PHASE:   return g->phase==RB_PHASE_MAIN;
+    default: return 0;
     }
-    if (!strcmp(ct, "is_active_phase")) return g->phase==RB_PHASE_ACTIVE;
-    if (!strcmp(ct, "is_main_phase"))   return g->phase==RB_PHASE_MAIN;
-    return 0;
 }
 int eval_any_of(const RbCondCtx *ctx, const Condition *c) {
     const struct GameState *g = ctx->g;
@@ -838,7 +967,8 @@ int eval_choice(const RbCondCtx *ctx, const Condition *c) {
        satisfiable. If a nested "condition" field is present, gate on it. */
     for (uint32_t i = 0; i < c->n_fields; i++) {
         const CondField *f = &c->fields[i];
-        if (f->v.tag == RB_TAG_OBJVAR && f->v.cond && f->key && !strcmp(f->key, "condition"))
+        if (f->v.tag == RB_TAG_OBJVAR && f->v.cond &&
+            RB_COND_LOOKUP(f->key, s_cond_field_key_table) == RB_CFK_CONDITION)
             return eval_condition_inner_host(ctx, f->v.cond);
     }
     return 1;
@@ -856,9 +986,9 @@ int eval_complex(const RbCondCtx *ctx, const Condition *c) {
         if (f->v.tag == RB_TAG_OBJVAR && f->v.cond) {
             if (!eval_condition_inner_host(ctx, f->v.cond)) return 0;
         } else if (f->v.tag == RB_TAG_ARRAY) {
-            int combine_or = (f->key && (!strcmp(f->key, "or") ||
-                                         !strcmp(f->key, "any_of") ||
-                                         !strcmp(f->key, "any")));
+            int key_kind = RB_COND_LOOKUP(f->key, s_cond_field_key_table);
+            int combine_or = (key_kind == RB_CFK_OR || key_kind == RB_CFK_ANY_OF ||
+                              key_kind == RB_CFK_ANY);
             int any = 0, all = 1;
             for (uint32_t j = 0; j < f->v.arr_n; j++) {
                 CondValue *e = &f->v.arr[j];

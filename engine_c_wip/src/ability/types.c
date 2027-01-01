@@ -218,23 +218,10 @@ int rb_value_ref_is_literal(const RbValueRef *ref) {
     return ref && ref->kind == RB_VR_LITERAL;
 }
 
-/* ── FullChoice (types.rs::Choice) ──────────────────────────────────── */
-
-void rb_full_choice_set_description(RbFullChoice *ch, const char *desc) {
-    if (!ch || !desc) return;
-    strncpy(ch->description, desc, sizeof(ch->description) - 1);
-}
-
-void rb_full_choice_set_bilingual(RbFullChoice *ch, const char *en, const char *ja) {
-    if (!ch) return;
-    if (en) strncpy(ch->description_en, en, sizeof(ch->description_en) - 1);
-    if (ja) strncpy(ch->description_ja, ja, sizeof(ch->description_ja) - 1);
-}
-
 /* R4: exact 7-variant Rust Choice discriminant. Legacy `RbChoice.kind` has
    only 6 values and collapses SelectHeartType into SelectHeartColor and
    SelectLiveSuccess into SelectAutoAbility/SelectCard; `variant` preserves
-   the 1:1 Rust shape, stamped from RbFullChoice.kind or rb_emit_choice. */
+   the 1:1 Rust shape, stamped by rb_emit_choice and choice resolvers. */
 RbChoiceVariant rb_choice_variant(const RbChoice *ch) {
     if (!ch) return RB_CHOICE_VAR_SELECT_CARD;
     switch (ch->kind) {

@@ -1949,16 +1949,15 @@ int rb_rend_render_choice(RbRendText *text, const RbChoice *ch,
  *      covers zone + filtered_indices and heart_options; Rust also builds option
  *      lists from answers / choice_options / options[] and from an arbitrary
  *      caller's array, none of which RbChoice carries.
- *      NEED: `char options[RB_MAX_CC_STRINGS][64]; int n_options;`
- *            (mirroring RbFullChoice.options / .hc_options, which already exist
- *             on RbFullChoice but are dropped by rb_full_choice_to_header()).
+ *      NEED: an owned `RbStrVec options;` on RbChoice for caller-supplied
+ *            option strings (matching the existing heart_options storage).
  *   2. Card numbers per option, for draw_card_image and the R detail lookup,
  *      when the option is not a card in a zone (see item 1).
- *      NEED: `char option_card_nos[RB_MAX_CC_STRINGS][32]; int n_option_card_nos;`
+ *      NEED: an owned `RbStrVec option_card_nos;` parallel to the options.
  *   3. The dimmed/unpickable mask (Rust `Option<&[bool]>`, 1:1 with items).
  *      rb_rend_items_from_choice hardcodes every entry to 0 because RbChoice
  *      records no mask; the renderer honours a mask when one is passed.
- *      NEED: `unsigned char option_dimmed[RB_MAX_CC_STRINGS]; int n_option_dimmed;`
+ *      NEED: an owned `uint8_t` vector `option_dimmed`, parallel to the items.
  *   4. The full PlatformUi table. rabuka.h's RbRendUi has 17 of the 19 methods
  *      this file uses and no context pointer, and drops just_pressed_start /
  *      just_pressed_select entirely plus the palette_index / detail-header /
@@ -1966,11 +1965,11 @@ int rb_rend_render_choice(RbRendText *text, const RbChoice *ch,
  *      full contract; hoisting it into rabuka.h and adding `void *ctx` plus the
  *      two button slots is the one-line-plus widening that removes the ext.
  *   5. Prompt text. The caller's `title` is the Choice's description, but
- *      RbChoice.description is a single 128-byte field with no width/collation
- *      rule and no i18n selection, while the renderer needs `title` to survive
- *      one_line(30) and a "\n\n"-joined detail body. (Measured describe output
- *      reaches 290 bytes JA, so the 128-byte field already truncates -- see the
- *      audit in describe.c.)
+ *      RbChoice.description / _en / _ja are heap-owned nullable strings with no
+ *      width/collation rule and no i18n selection, while the renderer needs
+ *      `title` to survive one_line(30) and a "\n\n"-joined detail body.
+ *      (Measured describe output reaches 290 bytes JA, so callers copying into
+ *      fixed buffers must size them accordingly -- see the audit in describe.c.)
  *      NEED: `rb_choice_prompt_text(const RbChoice*, int lang)` returning an
  *            owned string, resolving description_ja vs description_en.
  *   6. Localized hint bar. The two hint strings are hardcoded ASCII here, but

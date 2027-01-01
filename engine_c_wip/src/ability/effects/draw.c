@@ -23,6 +23,101 @@
      draw_place_in_zone, draw_count_zone_cards, draw_is_deck_source.
 */
 
+/* ── R8/R9 typed wire vocabularies ──
+   Closed-vocabulary spellings are decoded once through sorted {wire, kind}
+   tables and a binary lookup (the same idiom as state_compound.c,
+   dynamic_count.c and choice_misc.c). NONE = 0 so a NULL, empty or unknown
+   spelling fails closed exactly where the old strcmp chains fell through.
+   Card-data text (card/constituent names, heart colour strings) stays string
+   comparisons. */
+typedef struct { const char *wire; int kind; } RbDrawWirePair;
+
+static int draw_wire_lookup(const char *s, const RbDrawWirePair *t, int n) {
+    if (!s) return 0;
+    int lo = 0, hi = n - 1;
+    while (lo <= hi) {
+        int mid = lo + (hi - lo) / 2;
+        int cmp = strcmp(s, t[mid].wire);
+        if (cmp == 0) return t[mid].kind;
+        if (cmp < 0) hi = mid - 1; else lo = mid + 1;
+    }
+    return 0;
+}
+#define RB_DRAW_LOOKUP(s, table) \
+    draw_wire_lookup((s), (table), (int)(sizeof(table) / sizeof((table)[0])))
+
+/* Zone spellings outside rb_core_zone_from_str's 37 names. Core zones are
+   shifted by +100 so their kinds (100..128) stay disjoint from these four
+   aliases (1..4) and NONE = 0 stays distinct from RB_CORE_ZONE_STAGE (0). */
+enum { RB_DZA_NONE = 0, RB_DZA_LIVE, RB_DZA_MAIN_DECK, RB_DZA_STAGED, RB_DZA_SUCCESS };
+static const RbDrawWirePair s_draw_zone_alias_wire[] = {
+    { "live",      RB_DZA_LIVE },
+    { "main_deck", RB_DZA_MAIN_DECK },
+    { "staged",    RB_DZA_STAGED },
+    { "success",   RB_DZA_SUCCESS },
+};
+#define RB_DZ_CORE(zone) ((zone) + 100)
+
+static int draw_zone_kind(const char *s) {
+    int alias = RB_DRAW_LOOKUP(s, s_draw_zone_alias_wire);
+    if (alias) return alias;
+    int core = rb_core_zone_from_str(s);
+    return core < 0 ? RB_DZA_NONE : RB_DZ_CORE(core);
+}
+
+/* Zone spellings for which rb_effect_select_effect builds a candidate pool
+   (look.rs:761-769). */
+static int draw_is_scan_source(const char *s) {
+    switch (draw_zone_kind(s)) {
+        case RB_DZ_CORE(RB_CORE_ZONE_HAND):
+        case RB_DZ_CORE(RB_CORE_ZONE_DECK):
+        case RB_DZ_CORE(RB_CORE_ZONE_DECK_BOTTOM):
+        case RB_DZ_CORE(RB_CORE_ZONE_DISCARD):
+        case RB_DZ_CORE(RB_CORE_ZONE_WAITROOM):
+        case RB_DZ_CORE(RB_CORE_ZONE_STAGE):
+        case RB_DZ_CORE(RB_CORE_ZONE_ENERGY):
+        case RB_DZA_LIVE:
+        case RB_DZ_CORE(RB_CORE_ZONE_LIVE_CARD_ZONE):
+        case RB_DZA_SUCCESS:
+        case RB_DZ_CORE(RB_CORE_ZONE_SUCCESS_LIVE_ZONE):
+        case RB_DZ_CORE(RB_CORE_ZONE_REVEALED_CARDS):
+            return 1;
+        default:
+            return 0;
+    }
+}
+
+/* per_unit_type reservoir spellings (deck.rs:32-41). */
+enum { RB_DPUT_NONE = 0, RB_DPUT_DISCARD, RB_DPUT_ENERGY };
+static const RbDrawWirePair s_draw_per_unit_type_wire[] = {
+    { "discard", RB_DPUT_DISCARD },
+    { "energy",  RB_DPUT_ENERGY },
+};
+
+/* distinct spellings (core/card.rs:2809-2816 and draw.rs:570-571, :882). */
+enum { RB_DD_NONE = 0, RB_DD_CARD_NAME, RB_DD_DISTINCT, RB_DD_TRUE };
+static const RbDrawWirePair s_draw_distinct_wire[] = {
+    { "card_name", RB_DD_CARD_NAME },
+    { "distinct",  RB_DD_DISTINCT },
+    { "true",      RB_DD_TRUE },
+};
+
+/* Boolean-ish wire spellings (look.rs:617-629 distinct_sel, exclude_selected). */
+enum { RB_DBOOL_NONE = 0, RB_DBOOL_FALSE, RB_DBOOL_OFF, RB_DBOOL_ONE, RB_DBOOL_TRUE };
+static const RbDrawWirePair s_draw_bool_wire[] = {
+    { "0",     RB_DBOOL_OFF },
+    { "1",     RB_DBOOL_ONE },
+    { "false", RB_DBOOL_FALSE },
+    { "true",  RB_DBOOL_TRUE },
+};
+
+/* Gain-heart resource spellings (draw.rs::resolve_gain_heart_color). */
+enum { RB_DRES_NONE = 0, RB_DRES_HEART };
+static const RbDrawWirePair s_draw_resource_wire[] = {
+    { "heart",  RB_DRES_HEART },
+    { "ハート", RB_DRES_HEART },
+};
+
 /* Defined in src/core/game_state_abilities.c; mirrors Rust's
    GameState::resolve_target_player_mut (master-player semantics). */
 RbPlayer *rb_resolve_target_player_mut(GameState *g, const char *target);
@@ -32,32 +127,43 @@ RbPlayer *rb_resolve_target_player_mut(GameState *g, const char *target);
 /* Rule 4.8.4: text that simply says 'deck' refers to the main deck -- all the
    aliases below name that one zone (deck_top/deck_bottom are its two ends). */
 static int draw_is_deck_source(const char *source) {
-    return source &&
-        (rb_core_zone_is(source, RB_CORE_ZONE_DECK) || rb_core_zone_is(source, RB_CORE_ZONE_DECK_TOP) ||
-         rb_core_zone_is(source, RB_CORE_ZONE_DECK_BOTTOM) || !strcmp(source, "main_deck"));
+    int z = draw_zone_kind(source);
+    return z == RB_DZ_CORE(RB_CORE_ZONE_DECK) ||
+           z == RB_DZ_CORE(RB_CORE_ZONE_DECK_TOP) ||
+           z == RB_DZ_CORE(RB_CORE_ZONE_DECK_BOTTOM) ||
+           z == RB_DZA_MAIN_DECK;
 }
 
 static int draw_count_zone_cards(const RbPlayer *player, const char *source) {
     if (!source) return player->deck.n;
-    if (rb_core_zone_is(source, RB_CORE_ZONE_DECK) || rb_core_zone_is(source, RB_CORE_ZONE_DECK_TOP) ||
-        !strcmp(source, "main_deck") || rb_core_zone_is(source, RB_CORE_ZONE_DECK_BOTTOM))
-        return player->deck.n;
-    if (rb_core_zone_is(source, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(source, RB_CORE_ZONE_WAITROOM))
-        return player->discard.n;
-    if (rb_core_zone_is(source, RB_CORE_ZONE_HAND))
-        return player->hand.n;
-    if (rb_core_zone_is(source, RB_CORE_ZONE_ENERGY) || rb_core_zone_is(source, RB_CORE_ZONE_ENERGY_ZONE))
-        return player->energy.n;
-    if (!strcmp(source, "success") || !strcmp(source, "success_zone") ||
-        !strcmp(source, "success_live_zone") || !strcmp(source, "success_live_card_zone"))
-        return player->success.n;
-    if (rb_core_zone_is(source, RB_CORE_ZONE_STAGE) || !strcmp(source, "staged")) {
-        int n = 0;
-        for (int i = 0; i < RB_STAGE_SIZE; i++)
-            if (player->stage[i] != RB_EMPTY_SLOT) n++;
-        return n;
+    switch (draw_zone_kind(source)) {
+        case RB_DZ_CORE(RB_CORE_ZONE_DECK):
+        case RB_DZ_CORE(RB_CORE_ZONE_DECK_TOP):
+        case RB_DZ_CORE(RB_CORE_ZONE_DECK_BOTTOM):
+        case RB_DZA_MAIN_DECK:
+            return player->deck.n;
+        case RB_DZ_CORE(RB_CORE_ZONE_DISCARD):
+        case RB_DZ_CORE(RB_CORE_ZONE_WAITROOM):
+            return player->discard.n;
+        case RB_DZ_CORE(RB_CORE_ZONE_HAND):
+            return player->hand.n;
+        case RB_DZ_CORE(RB_CORE_ZONE_ENERGY):
+        case RB_DZ_CORE(RB_CORE_ZONE_ENERGY_ZONE):
+            return player->energy.n;
+        case RB_DZA_SUCCESS:
+        case RB_DZ_CORE(RB_CORE_ZONE_SUCCESS_ZONE):
+        case RB_DZ_CORE(RB_CORE_ZONE_SUCCESS_LIVE_ZONE):
+            return player->success.n;
+        case RB_DZ_CORE(RB_CORE_ZONE_STAGE):
+        case RB_DZA_STAGED: {
+            int n = 0;
+            for (int i = 0; i < RB_STAGE_SIZE; i++)
+                if (player->stage[i] != RB_EMPTY_SLOT) n++;
+            return n;
+        }
+        default:
+            return 0;
     }
-    return 0;
 }
 
 /* Mirrors util::place_card_in_zone(player, card, destination, ...).
@@ -254,15 +360,17 @@ int rb_draw_cards_for_player(GameState *g, RbPlayer *player, int seat, uint8_t c
     (void)distinct; (void)card_db;
     if (is_any_number) return 0;
 
-    int deck_bottom = draw_is_deck_source(source) && source && rb_core_zone_is(source, RB_CORE_ZONE_DECK_BOTTOM);
-    int from_deck   = draw_is_deck_source(source);
-    int from_discard = source && (rb_core_zone_is(source, RB_CORE_ZONE_DISCARD) || rb_core_zone_is(source, RB_CORE_ZONE_WAITROOM));
-    int from_hand    = source && rb_core_zone_is(source, RB_CORE_ZONE_HAND);
-    int from_energy  = source && rb_core_zone_is(source, RB_CORE_ZONE_ENERGY);
-    int from_success = source && (!strcmp(source, "success") || !strcmp(source, "success_zone") ||
-                                  !strcmp(source, "success_live_zone") ||
-                                  !strcmp(source, "success_live_card_zone"));
-    int from_stage   = source && (!strcmp(source, "staged") || rb_core_zone_is(source, RB_CORE_ZONE_STAGE));
+    int zone         = draw_zone_kind(source);
+    int from_deck    = draw_is_deck_source(source);
+    int deck_bottom  = from_deck && zone == RB_DZ_CORE(RB_CORE_ZONE_DECK_BOTTOM);
+    int from_discard = zone == RB_DZ_CORE(RB_CORE_ZONE_DISCARD) ||
+                       zone == RB_DZ_CORE(RB_CORE_ZONE_WAITROOM);
+    int from_hand    = zone == RB_DZ_CORE(RB_CORE_ZONE_HAND);
+    int from_energy  = zone == RB_DZ_CORE(RB_CORE_ZONE_ENERGY);
+    int from_success = zone == RB_DZA_SUCCESS ||
+                       zone == RB_DZ_CORE(RB_CORE_ZONE_SUCCESS_ZONE) ||
+                       zone == RB_DZ_CORE(RB_CORE_ZONE_SUCCESS_LIVE_ZONE);
+    int from_stage   = zone == RB_DZA_STAGED || zone == RB_DZ_CORE(RB_CORE_ZONE_STAGE);
 
     int drawn = 0;
     /* Unbounded-loop guard (mirrors draw.rs:60-68): counting consecutive
@@ -504,11 +612,15 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
            whole-group reservoirs (「自分のエネルギー6枚につき」 divides by 6),
            every other per-unit type multiplies by per_unit_count. */
         int pc = per_unit_count > 0 ? per_unit_count : 1;
-        if (per_unit_type &&
-            (!strcmp(per_unit_type, "discard") || !strcmp(per_unit_type, "energy")))
-            final_count *= multiplier / pc;
-        else
-            final_count *= multiplier * pc;
+        switch (RB_DRAW_LOOKUP(per_unit_type, s_draw_per_unit_type_wire)) {
+            case RB_DPUT_DISCARD:
+            case RB_DPUT_ENERGY:
+                final_count *= multiplier / pc;
+                break;
+            default:
+                final_count *= multiplier * pc;
+                break;
+        }
     }
 
     /* Optional draw: emit pay/skip gate; draw is performed on resume.
@@ -566,9 +678,8 @@ int rb_effect_draw_card(GameState *g, int actor, AbilityEffect *e, int host_cid)
     }
 
     const char *distinct = rbe_distinct_str(e);
-    int dedupe = e->distinct_flag || (distinct &&
-        (!strcmp(distinct, "card_name") || !strcmp(distinct, "true") ||
-         !strcmp(distinct, "distinct")));
+    int dedupe = e->distinct_flag ||
+                 RB_DRAW_LOOKUP(distinct, s_draw_distinct_wire) != RB_DD_NONE;
     int from_discard = rb_core_zone_is(source, RB_CORE_ZONE_DISCARD);
     int from_top = rb_core_zone_is(source, RB_CORE_ZONE_DECK) || rb_core_zone_is(source, RB_CORE_ZONE_DECK_TOP);
     if (from_discard || (from_top && dedupe)) {
@@ -815,12 +926,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
        (parity_wave1a E3). */
     const char *scan_src = source;
     int nm_avail = 0;
-    if (scan_src && (rb_core_zone_is(scan_src, RB_CORE_ZONE_HAND) || rb_core_zone_is(scan_src, RB_CORE_ZONE_DECK) ||
-                rb_core_zone_is(scan_src, RB_CORE_ZONE_DECK_BOTTOM) || rb_core_zone_is(scan_src, RB_CORE_ZONE_DISCARD) ||
-                rb_core_zone_is(scan_src, RB_CORE_ZONE_WAITROOM) || rb_core_zone_is(scan_src, RB_CORE_ZONE_STAGE) ||
-                rb_core_zone_is(scan_src, RB_CORE_ZONE_ENERGY) || !strcmp(scan_src,"live") ||
-                rb_core_zone_is(scan_src, RB_CORE_ZONE_LIVE_CARD_ZONE) || !strcmp(scan_src,"success") ||
-                !strcmp(scan_src,"success_live_zone") || rb_core_zone_is(scan_src, RB_CORE_ZONE_REVEALED_CARDS))) {
+    if (draw_is_scan_source(scan_src)) {
         /* The cards come from the EFFECT's target seat, not the answering
            actor: Rust resolves try_resolve_target_player(effect.target_name())
            before scanning (look.rs:758-759). Reading the actor's zone made an
@@ -879,7 +985,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
                 int qbuf[RB_MAX_ZONE];
 #endif
                 if (scan_src && rb_core_zone_is(scan_src, RB_CORE_ZONE_DECK) &&
-                    distinct_str && !strcmp(distinct_str, "card_name"))
+                    RB_DRAW_LOOKUP(distinct_str, s_draw_distinct_wire) == RB_DD_CARD_NAME)
                     nm = rb_q359_expand_constituents(out, nm, group, qbuf, RB_MAX_ZONE);
                 else
                     nm = rb_dedupe_by_normalized_name(out, nm, qbuf, RB_MAX_ZONE);
@@ -894,7 +1000,7 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
                re-offered the first pick, so the exclude_selected step could
                never pick the other Liella! member (parity_wave1a E3). */
             const char *excl_sel = rbe_exclude_selected_has(e) ? "1" : NULL;
-            if (excl_sel && (!strcmp(excl_sel, "true") || !strcmp(excl_sel, "1"))) {
+            if (RB_DRAW_LOOKUP(excl_sel, s_draw_bool_wire) != RB_DBOOL_NONE) {
                 int w = 0;
                 for (int i = 0; i < nm; i++) {
                     int hit = 0;
@@ -1009,8 +1115,9 @@ void rb_effect_select_effect(GameState *g, int actor, AbilityEffect *e, int host
            stage select (2 discarded, 1 eligible member) never prompted and the
            following blade gain had no selection. */
         const char *dist = rbe_distinct_str(e);
+        int dist_kind = RB_DRAW_LOOKUP(dist, s_draw_bool_wire);
         int distinct_sel = e->distinct_flag ||
-            (dist && strcmp(dist, "false") != 0 && strcmp(dist, "0") != 0);
+            (dist && dist_kind != RB_DBOOL_FALSE && dist_kind != RB_DBOOL_OFF);
         if (nm < cnt && distinct_sel) return;
         if (nm < cnt) cnt = nm;
         /* The Choice's filtered_indices for a STAGE source: the stage SLOTS of
@@ -1516,7 +1623,7 @@ int rb_resolve_gain_heart_color(GameState *g, int actor, AbilityEffect *e,
                                 const char *resource, int count,
                                 const char **heart_colors, int n_colors,
                                 int heart_selection) {
-    if (strcmp(resource, "heart") != 0 && strcmp(resource, "ハート") != 0) return -1;
+    if (RB_DRAW_LOOKUP(resource, s_draw_resource_wire) != RB_DRES_HEART) return -1;
     if (n_colors == 0 && !heart_selection && !rbe_heart_type_has(e)) return -1;
     const char *colors[8];
     int nc = 0;

@@ -10,6 +10,107 @@
 #include <stdlib.h>
 #include <stdio.h>
 /* rb_resolve_master_id is declared in include/rabuka_internal.h. */
+
+/* ── R8/R9 typed wire vocabularies ──
+   Closed-vocabulary spellings are decoded once through sorted {wire, kind}
+   tables and a binary lookup (the same idiom as state_compound.c,
+   dynamic_count.c and choice_misc.c). NONE = 0 so a NULL, empty or unknown
+   spelling fails closed exactly where the old strcmp chains fell through.
+   Card-data text (card/group/character/unit names, ability text) and debug
+   labels stay string comparisons. */
+typedef struct { const char *wire; int kind; } RbCostWirePair;
+
+static int cost_wire_lookup(const char *s, const RbCostWirePair *t, int n) {
+    if (!s) return 0;
+    int lo = 0, hi = n - 1;
+    while (lo <= hi) {
+        int mid = lo + (hi - lo) / 2;
+        int cmp = strcmp(s, t[mid].wire);
+        if (cmp == 0) return t[mid].kind;
+        if (cmp < 0) hi = mid - 1; else lo = mid + 1;
+    }
+    return 0;
+}
+#define RB_COST_LOOKUP(s, table) \
+    cost_wire_lookup((s), (table), (int)(sizeof(table) / sizeof((table)[0])))
+
+/* Exact source-zone spellings validated by cost_zone_cards
+   (handlers.rs:377-414). RB_CORE_ZONE_STAGE is 0, so a dedicated enum keeps
+   NONE = 0 distinct from every zone. */
+enum {
+    RB_CZ_NONE = 0,
+    RB_CZ_HAND,
+    RB_CZ_DISCARD,
+    RB_CZ_ENERGY,
+    RB_CZ_DECK,
+    RB_CZ_STAGE
+};
+static const RbCostWirePair s_cost_zone_wire[] = {
+    { "deck",        RB_CZ_DECK },
+    { "deck_bottom", RB_CZ_DECK },
+    { "deck_top",    RB_CZ_DECK },
+    { "discard",     RB_CZ_DISCARD },
+    { "energy",      RB_CZ_ENERGY },
+    { "energy_zone", RB_CZ_ENERGY },
+    { "hand",        RB_CZ_HAND },
+    { "stage",       RB_CZ_STAGE },
+    { "waitroom",    RB_CZ_DISCARD },
+};
+
+/* rb_core_zone_from_str has no "main_deck" arm (rule 4.8.4 names the main
+   deck); it is the one extra zone alias this file reads. */
+enum { RB_CZA_NONE = 0, RB_CZA_MAIN_DECK };
+static const RbCostWirePair s_cost_zone_alias_wire[] = {
+    { "main_deck", RB_CZA_MAIN_DECK },
+};
+
+/* cost.distinct_any() (core/card.rs:2809-2816). */
+enum { RB_CWD_NONE = 0, RB_CWD_CARD_NAME, RB_CWD_DISTINCT, RB_CWD_TRUE };
+static const RbCostWirePair s_cost_distinct_wire[] = {
+    { "card_name", RB_CWD_CARD_NAME },
+    { "distinct",  RB_CWD_DISTINCT },
+    { "true",      RB_CWD_TRUE },
+};
+
+/* cost_limit_operator (core/card.rs:2811-2817): absent/empty defaults to Lte,
+   "="/"==" and unknown spellings take the equality branch. */
+enum { RB_COP_NONE = 0, RB_COP_LT, RB_COP_LTE, RB_COP_GT, RB_COP_GTE };
+static const RbCostWirePair s_cost_compare_op_wire[] = {
+    { "<",  RB_COP_LT },
+    { "<=", RB_COP_LTE },
+    { ">",  RB_COP_GT },
+    { ">=", RB_COP_GTE },
+};
+
+/* Member orientation states requested by get_change_state_candidates_for. */
+enum { RB_CS_NONE = 0, RB_CS_ACTIVE, RB_CS_WAIT };
+static const RbCostWirePair s_cost_state_wire[] = {
+    { "active", RB_CS_ACTIVE },
+    { "wait",   RB_CS_WAIT },
+};
+
+/* Branch action spellings of choice_condition cost branches
+   (choice_cost_branch_payable). */
+enum { RB_CWA_NONE = 0, RB_CWA_CHANGE_STATE, RB_CWA_MOVE_CARDS, RB_CWA_PAY_ENERGY };
+static const RbCostWirePair s_cost_branch_action_wire[] = {
+    { "change_state", RB_CWA_CHANGE_STATE },
+    { "move_cards",   RB_CWA_MOVE_CARDS },
+    { "pay_energy",   RB_CWA_PAY_ENERGY },
+};
+
+/* cost.group_reference (handlers.rs:884-895). */
+enum { RB_CGR_NONE = 0, RB_CGR_SAME_GROUP_NAME };
+static const RbCostWirePair s_cost_group_ref_wire[] = {
+    { "same_group_name", RB_CGR_SAME_GROUP_NAME },
+};
+
+/* Answer spellings of the all-hand-discard gate (choice.rs:2816-2818). */
+enum { RB_CSKIP_NONE = 0, RB_CSKIP_ZERO, RB_CSKIP_OPTIONAL_COST };
+static const RbCostWirePair s_cost_all_discard_skip_wire[] = {
+    { "0",                  RB_CSKIP_ZERO },
+    { "skip_optional_cost", RB_CSKIP_OPTIONAL_COST },
+};
+
 /* ── Resolver-local state (mirrors AbilityResolver fields not in GameState) ──
    Deferred sub-costs live in GameState::queue (owned deep clones) so they
    survive across choice pauses and cannot dangle when the caller's tree is
@@ -237,12 +338,12 @@ static int cost_values_any(const AbilityEffect *e, int *out, int max) {
            Some(DistinctType::CardName) | Some(DistinctType::True)
                                     | Some(DistinctType::Distinct)) */
 static RbDistinctType cost_distinct_type(const AbilityEffect *e) {
-    const char *d = e ? rbe_distinct_str(e) : NULL;
-    if (!d) return RB_DISTINCT_NONE;
-    if (!strcmp(d, "card_name")) return RB_DISTINCT_CARDNAME;
-    if (!strcmp(d, "true"))     return RB_DISTINCT_TRUE;
-    if (!strcmp(d, "distinct")) return RB_DISTINCT_DISTINCT;
-    return RB_DISTINCT_NONE;
+    switch (RB_COST_LOOKUP(e ? rbe_distinct_str(e) : NULL, s_cost_distinct_wire)) {
+        case RB_CWD_CARD_NAME: return RB_DISTINCT_CARDNAME;
+        case RB_CWD_TRUE:      return RB_DISTINCT_TRUE;
+        case RB_CWD_DISTINCT:  return RB_DISTINCT_DISTINCT;
+        default:               return RB_DISTINCT_NONE;
+    }
 }
 
 /* ── cost_dedupe_indices_by_name ──
@@ -431,12 +532,12 @@ static const char *cost_card_type_label_ja(const char *ct) {
    unrecognised spelling takes the Lte branch — exactly what `unwrap_or(Lte)`
    does for the absent field. */
 static const char *cost_op_word(const char *op, int ja) {
-    int is_lte = !op || !*op || !strcmp(op, "<=");
+    int kind = (!op || !*op) ? RB_COP_LTE : RB_COST_LOOKUP(op, s_cost_compare_op_wire);
     if (ja)
-        return is_lte ? "以下" : !strcmp(op, "<") ? "未満"
-             : !strcmp(op, ">=") ? "以上" : !strcmp(op, ">") ? "超" : "ちょうど";
-    return is_lte ? "or less" : !strcmp(op, "<") ? "less than"
-         : !strcmp(op, ">=") ? "or more" : !strcmp(op, ">") ? "more than"
+        return kind == RB_COP_LTE ? "以下" : kind == RB_COP_LT ? "未満"
+             : kind == RB_COP_GTE ? "以上" : kind == RB_COP_GT ? "超" : "ちょうど";
+    return kind == RB_COP_LTE ? "or less" : kind == RB_COP_LT ? "less than"
+         : kind == RB_COP_GTE ? "or more" : kind == RB_COP_GT ? "more than"
          : "equal to";
 }
 
@@ -581,7 +682,9 @@ static int get_change_state_candidates_for(const GameState *g, int actor,
             } else if (rb_effect_state_is(state, RB_ES_WAIT)) {
                 matches = ori && rb_effect_state_is(ori, RB_ES_WAIT);
             } else {
-                matches = ori && !strcmp(ori, state);
+                int want = RB_COST_LOOKUP(state, s_cost_state_wire);
+                matches = want != RB_CS_NONE &&
+                          RB_COST_LOOKUP(ori, s_cost_state_wire) == want;
             }
             if (!matches) continue;
         }
@@ -811,7 +914,7 @@ static int execute_move_cards(GameState *g, int actor, const AbilityEffect *cost
        selection. The shared executor's internal movement scan may consume the
        deck_emptied flag first, so test the post-move zone state directly. */
     const char *src = rb_effect_source_str(cost) ? rb_effect_source_str(cost) : "";
-    if (!strcmp(src, "deck_bottom")) {
+    if (rb_core_zone_is(src, RB_CORE_ZONE_DECK_BOTTOM)) {
         const char *tgt = cost->target && cost->target[0] ? cost->target : "self";
         int pl = rb_resolve_target_player(g, tgt);
         if (pl < 0 || pl > 1) pl = actor;
@@ -861,24 +964,26 @@ static const int16_t *cost_zone_cards(const RbPlayer *P, const char *src, int *n
     static const int16_t s_empty_zone[1] = { RB_EMPTY_SLOT };
     const int16_t *empty = s_empty_zone;
     *n = 0;
-    if (!src || !*src) return NULL;
-    if (!strcmp(src, "hand"))          { *n = P->hand.n;          return P->hand.v ? P->hand.v : empty; }
-    if (!strcmp(src, "waitroom") ||
-        !strcmp(src, "discard"))       { *n = P->discard.n;       return P->discard.v ? P->discard.v : empty; }
-    if (!strcmp(src, "energy") ||
-        !strcmp(src, "energy_zone"))   { *n = P->energy.n;        return P->energy.v ? P->energy.v : empty; }
-    if (!strcmp(src, "deck") ||
-        !strcmp(src, "deck_top") ||
-        !strcmp(src, "deck_bottom"))   { *n = P->deck.n;          return P->deck.v ? P->deck.v : empty; }
-    if (!strcmp(src, "stage")) {
-        static int16_t stage_ids[RB_STAGE_SIZE];
-        int k = 0;
-        for (int i = 0; i < RB_STAGE_SIZE; i++)
-            if (P->stage[i] != RB_EMPTY_SLOT) stage_ids[k++] = P->stage[i];
-        *n = k;
-        return stage_ids;
+    switch (RB_COST_LOOKUP(src, s_cost_zone_wire)) {
+        case RB_CZ_HAND:
+            *n = P->hand.n;    return P->hand.v ? P->hand.v : empty;
+        case RB_CZ_DISCARD:
+            *n = P->discard.n; return P->discard.v ? P->discard.v : empty;
+        case RB_CZ_ENERGY:
+            *n = P->energy.n;  return P->energy.v ? P->energy.v : empty;
+        case RB_CZ_DECK:
+            *n = P->deck.n;    return P->deck.v ? P->deck.v : empty;
+        case RB_CZ_STAGE: {
+            static int16_t stage_ids[RB_STAGE_SIZE];
+            int k = 0;
+            for (int i = 0; i < RB_STAGE_SIZE; i++)
+                if (P->stage[i] != RB_EMPTY_SLOT) stage_ids[k++] = P->stage[i];
+            *n = k;
+            return stage_ids;
+        }
+        default:
+            return NULL;
     }
-    return NULL;
 }
 
 /* ── validate_cost ──
@@ -982,8 +1087,7 @@ static int validate_leaf_cost_for(const GameState *g, int actor,
            waitroom's matching cards count as available too (idx 176 Hazuki:
            mill-3 with deck+waitroom both empty was accepted and fizzled
            instead of being refused). */
-        if (!strcmp(src, "deck") || !strcmp(src, "deck_top") ||
-            !strcmp(src, "deck_bottom")) {
+        if (RB_COST_LOOKUP(src, s_cost_zone_wire) == RB_CZ_DECK) {
             int nw = 0;
             const int16_t *w = cost_zone_cards(&g->p[tpl], "waitroom", &nw);
             if (w && nw > 0) available += cost_count_matching(&f, w, nw);
@@ -1105,45 +1209,48 @@ static int choice_cost_branch_payable(const GameState *g,
                                       int activating_card, int self_pre_waited) {
     if (!g || !branch) return 1;
     const char *a = rb_effect_action_str(branch);
-    if (a && !strcmp(a, "change_state")) {
-        const char *sc = rbe_state_change_str(branch);
-        if (sc && rb_effect_state_is(sc, RB_ES_WAIT)) {
-            if (rbe_self_cost_bool(branch)) {
-                if (activating_card < 0 || activating_card >= RB_MAX_CARD_IDS) return 0;
-                const char *ori = rb_mods_get_orientation((RbMods *)&g->mods, activating_card);
-                return !(ori && rb_effect_state_is(ori, RB_ES_WAIT));
+    switch (RB_COST_LOOKUP(a, s_cost_branch_action_wire)) {
+        case RB_CWA_CHANGE_STATE: {
+            const char *sc = rbe_state_change_str(branch);
+            if (sc && rb_effect_state_is(sc, RB_ES_WAIT)) {
+                if (rbe_self_cost_bool(branch)) {
+                    if (activating_card < 0 || activating_card >= RB_MAX_CARD_IDS) return 0;
+                    const char *ori = rb_mods_get_orientation((RbMods *)&g->mods, activating_card);
+                    return !(ori && rb_effect_state_is(ori, RB_ES_WAIT));
+                }
+                const char *target = branch->target ? branch->target : "self";
+                int ctpl = cost_resolve_player_seat(g, target, activating_card, -1);
+                int exclude_self = rbe_exclude_self_bool(branch) || self_pre_waited;
+                int pos[RB_STAGE_SIZE];
+                int n = get_change_state_candidates_for(
+                    g, ctpl, target, rb_cost_card_type_any(branch), rbe_group_names_str(branch),
+                    exclude_self, 0, 1, "active", activating_card, pos, RB_STAGE_SIZE);
+                int is_exact = !rbe_max_bool(branch) && !rbe_any_number_bool(branch);
+                int count = branch->count > 0 ? branch->count : 1;
+                return is_exact ? (n >= count) : (n > 0);
             }
-            const char *target = branch->target ? branch->target : "self";
-            int ctpl = cost_resolve_player_seat(g, target, activating_card, -1);
-            int exclude_self = rbe_exclude_self_bool(branch) || self_pre_waited;
-            int pos[RB_STAGE_SIZE];
-            int n = get_change_state_candidates_for(
-                g, ctpl, target, rb_cost_card_type_any(branch), rbe_group_names_str(branch),
-                exclude_self, 0, 1, "active", activating_card, pos, RB_STAGE_SIZE);
-            int is_exact = !rbe_max_bool(branch) && !rbe_any_number_bool(branch);
-            int count = branch->count > 0 ? branch->count : 1;
-            return is_exact ? (n >= count) : (n > 0);
+            return 1;
         }
-        return 1;
+        case RB_CWA_MOVE_CARDS: {
+            const char *src = rb_effect_source_str(branch) ? rb_effect_source_str(branch) : "";
+            if (RB_COST_LOOKUP(src, s_cost_zone_wire) != RB_CZ_HAND) return 1;
+            int count = branch->count > 0 ? branch->count : 1;
+            const char *target = branch->target ? branch->target : "self";
+            int tpl = cost_resolve_player_seat(g, target, activating_card, -1);
+            int n_cards = 0;
+            const int16_t *cards = cost_zone_cards(&g->p[tpl], "hand", &n_cards);
+            return cards && n_cards >= count;
+        }
+        case RB_CWA_PAY_ENERGY: {
+            int energy = eff_energy_count(branch, 0);
+            if (energy < 0) energy = 0;
+            const char *target = branch->target ? branch->target : "self";
+            int tpl = cost_resolve_player_seat(g, target, activating_card, -1);
+            return rb_energy_active_count(&g->p[tpl]) >= energy;
+        }
+        default:
+            return 1;
     }
-    if (a && !strcmp(a, "move_cards")) {
-        const char *src = rb_effect_source_str(branch) ? rb_effect_source_str(branch) : "";
-        if (strcmp(src, "hand")) return 1;
-        int count = branch->count > 0 ? branch->count : 1;
-        const char *target = branch->target ? branch->target : "self";
-        int tpl = cost_resolve_player_seat(g, target, activating_card, -1);
-        int n_cards = 0;
-        const int16_t *cards = cost_zone_cards(&g->p[tpl], "hand", &n_cards);
-        return cards && n_cards >= count;
-    }
-    if (a && !strcmp(a, "pay_energy")) {
-        int energy = eff_energy_count(branch, 0);
-        if (energy < 0) energy = 0;
-        const char *target = branch->target ? branch->target : "self";
-        int tpl = cost_resolve_player_seat(g, target, activating_card, -1);
-        return rb_energy_active_count(&g->p[tpl]) >= energy;
-    }
-    return 1;
 }
 
 /* Rule 9.4.2.3 / Q56: a mandatory cost that cannot be paid in full refuses
@@ -1459,7 +1566,8 @@ static int check_zone_cost_availability(GameState *g, int actor,
            destination discard), whose printed text is 「デッキの上からカードを3枚
            控え室に置く」. */
         if (!cards && (rb_core_zone_is(zone_name, RB_CORE_ZONE_DECK) || rb_core_zone_is(zone_name, RB_CORE_ZONE_DECK_TOP) ||
-                       rb_core_zone_is(zone_name, RB_CORE_ZONE_DECK_BOTTOM) || !strcmp(zone_name, "main_deck"))) {
+                       rb_core_zone_is(zone_name, RB_CORE_ZONE_DECK_BOTTOM) ||
+                       RB_COST_LOOKUP(zone_name, s_cost_zone_alias_wire) == RB_CZA_MAIN_DECK)) {
             cards = P->deck.v;
             n_cards = P->deck.n;
         }
@@ -1708,8 +1816,8 @@ static int pay_cost_move_cards(GameState *g, int actor, const AbilityEffect *cos
     /* From hand with filtering. A mandatory self-discard never reaches here
        (handlers.rs:800-812) — it is paid directly below. */
     if (is_from_hand && !hand_self_cost) {
-        int is_same_group_name = rbe_group_reference_str(cost) &&
-                                  !strcmp(rbe_group_reference_str(cost), "same_group_name");
+        const char *group_ref = rbe_group_reference_str(cost);
+        int is_same_group_name = RB_COST_LOOKUP(group_ref, s_cost_group_ref_wire) == RB_CGR_SAME_GROUP_NAME;
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_ARRAY(int, matching_indices, RB_MAX_HAND);
         if (!matching_indices) return 0;
@@ -3116,7 +3224,7 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
             /* The extra_kv "optional" is a SECOND spelling h_pay_energy reads
                (effects/misc.c); point it at a false literal if present, so the
                committed payment cannot re-open the gate it just answered. */
-            { if (rbe_optional_has(&committed)) rbe_optional_set(&committed, "false"); }
+            { if (rb_ex_has(&committed.extras, RB_EX_OPTIONAL)) rbe_optional_set(&committed, "false"); }
             if (!pay_cost_move_cards(g, actor, &committed)) return 0;
             if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
                 rb_queue_mark_cost_paid(g);
@@ -3224,7 +3332,8 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
 /* ── Public: rb_handle_pay_cost_all_discard ── */
 int rb_handle_pay_cost_all_discard(GameState *g, int actor, const char *selected) {
     if (!g) return 0;
-    int accepted = selected && strcmp(selected, "skip_optional_cost") && strcmp(selected, "0");
+    int accepted = selected &&
+                   RB_COST_LOOKUP(selected, s_cost_all_discard_skip_wire) == RB_CSKIP_NONE;
     g->cost_tx.optional_skipped = accepted ? 0 : 1;
     if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
         rb_queue_mark_cost_paid(g);

@@ -922,8 +922,12 @@ void rb_gsc_print_trace_node(const RbAbilityTraceNode *node, int indent) {
         const RbZoneSnapshot *b = &node->before, *a = &node->after;
         char deltas[512]; size_t w = 0; deltas[0] = '\0';
 #define DELTA(fmt_, ...) do { \
-            int _n = snprintf(deltas + w, sizeof(deltas) - w, fmt_ "\n", __VA_ARGS__); \
-            if (_n > 0) w += (size_t)_n < (sizeof(deltas) - w) ? (size_t)_n : (sizeof(deltas) - w - 1); \
+            char _line[128]; \
+            int _n = snprintf(_line, sizeof(_line), fmt_ "\n", __VA_ARGS__); \
+            if (_n > 0 && w + (size_t)_n < sizeof(deltas)) { \
+                memcpy(deltas + w, _line, (size_t)_n + 1); \
+                w += (size_t)_n; \
+            } \
         } while (0)
 #define DELTA_IF(cond, fmt_, ...) do { if (cond) DELTA(fmt_, __VA_ARGS__); } while (0)
         DELTA_IF(b->hand_count != a->hand_count,   "Hand: %d -> %d", b->hand_count, a->hand_count);

@@ -118,6 +118,7 @@ int rb_translated_execute_gain_ability_effect(GameState *g, int actor,
 #endif
     int target_count = 0;
     const char *picker = rbe_picker_str(effect);
+    const char *anaphora = rbe_anaphora_str(effect);
     if (picker && !strcmp(picker, "most_hearts") && g->n_selected_cards == 0) {
         /* ability_ops.rs:120-143 -- recipients are selected by a PROPERTY over
            both stages (strict maximum, a tie yields none), not by a zone or a
@@ -129,8 +130,8 @@ int rb_translated_execute_gain_ability_effect(GameState *g, int actor,
     } else if (g->n_selected_cards > 0) {
         for (int i = 0; i < g->n_selected_cards && target_count < RB_MAX_RECENTLY_MOVED; i++)
             targets[target_count++] = g->selected_cards[i];
-    } else if (rbe_anaphora_str(effect) &&
-               !strcmp(rbe_anaphora_str(effect), "cost_waited") &&
+    } else if (anaphora &&
+               !strcmp(anaphora, "cost_waited") &&
                g->n_last_cost_waited_members > 0) {
         for (int i = 0; i < g->n_last_cost_waited_members && target_count < RB_MAX_RECENTLY_MOVED; i++)
             targets[target_count++] = g->last_cost_waited_members[i];

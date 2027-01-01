@@ -4,6 +4,20 @@
 
 #include "choice_internal.h"
 
+/* Caller-owned scratch buffers, released by cleanup on every return path
+   (matching choice_discard.c). Sizes come from live state, so no zone is
+   silently truncated at the retired RB_MAX_ZONE (128) ceiling. */
+static void choice_payment_free_int(void *addr)
+{
+    int **p = (int **)addr;
+    if (*p) rb_free(*p);
+    *p = NULL;
+}
+static void choice_payment_free_i16vec(void *addr)
+{
+    rb_i16vec_free((RbI16Vec *)addr);
+}
+
 /* The committed hand-cost re-prompt is identified by the typed ChoiceRoute
    the producer stamps (RB_ROUTE_OPTIONAL_COST, the same route cost.c uses
    for its pay/skip and energy-cost prompts), not by sniffing the English
@@ -389,10 +403,8 @@ void choice_build_reprompt(GameState *g, int actor, const char *zone, int remain
        zone on the re-prompt: a card the filter already rejected, or one already
        picked on an earlier round, is offered again and answered again, which is
        an any_number loop that never terminates. */
-    if (filtered && n_filtered > 0) {
-        int n = n_filtered > RB_MAX_ZONE ? RB_MAX_ZONE : n_filtered;
-        rb_i16vec_assign_int(&ch.filtered_indices, filtered, n);
-    }
+    if (filtered && n_filtered > 0)
+        rb_i16vec_assign_int(&ch.filtered_indices, filtered, n_filtered);
     (void)ja;
     ch.actor = actor;
     rb_choice_move(&g->queue.pending, &ch);
@@ -429,13 +441,17 @@ int under_member_reprompt(GameState *g, int actor, int scoped_host)
     }
     char tgt[64];
     snprintf(tgt, sizeof tgt, "%s", rb_cstr(g->queue.pending.target_player_id));
-    int remaining[RB_MAX_ZONE];
+    int total_under = 0;
+    for (int i = 0; i < RB_STAGE_SIZE; i++)
+        total_under += g->p[actor].under_cards[i].n;
+    int *remaining __attribute__((cleanup(choice_payment_free_int))) =
+        (int *)rb_malloc((size_t)(total_under > 0 ? total_under : 1) * sizeof(int));
+    if (!remaining) return 0;
     int nr = 0, gi = 0;
     for (int i = 0; i < RB_STAGE_SIZE; i++) {
         int hosted = (scoped_host < 0 || g->p[actor].stage[i] == scoped_host);
         for (int j = 0; j < g->p[actor].under_cards[i].n; j++, gi++)
-            if (hosted && stage_choice_accepts(g, g->p[actor].under_cards[i].v[j])
-                && nr < RB_MAX_ZONE)
+            if (hosted && stage_choice_accepts(g, g->p[actor].under_cards[i].v[j]))
                 remaining[nr++] = gi;
     }
     if (nr == 0) return 0;
@@ -469,16 +485,17 @@ int choice_under_member_apply(RbAbilityResolver *self, GameState *g, int actor,
     if (!g) return 0;
     RbPlayer *P = &g->p[actor];
     const RbChoice *ch = &g->queue.pending;
-    int slot_of[RB_MAX_ZONE];
-    int flat_cid[RB_MAX_ZONE];
-    int nflat = 0;
+    RbI16Vec slot_of __attribute__((cleanup(choice_payment_free_i16vec))) = {0};
+    RbI16Vec flat_cid __attribute__((cleanup(choice_payment_free_i16vec))) = {0};
     for (int si = 0; si < RB_STAGE_SIZE; si++)
-        for (int j = 0; j < P->under_cards[si].n && nflat < RB_MAX_ZONE; j++) {
-            slot_of[nflat] = si;
-            flat_cid[nflat] = P->under_cards[si].v[j];
-            nflat++;
+        for (int j = 0; j < P->under_cards[si].n; j++) {
+            rb_i16vec_push(&slot_of, si);
+            rb_i16vec_push(&flat_cid, P->under_cards[si].v[j]);
         }
-    int allowed[RB_MAX_ZONE];
+    int nflat = slot_of.n;
+    int *allowed __attribute__((cleanup(choice_payment_free_int))) =
+        (int *)rb_malloc((size_t)(n_picked > 0 ? n_picked : 1) * sizeof(int));
+    if (!allowed) return 0;
     int na = 0;
     for (int i = 0; i < n_picked; i++) {
         int idx = picked[i];
@@ -493,25 +510,27 @@ int choice_under_member_apply(RbAbilityResolver *self, GameState *g, int actor,
     }
     int scoped_host = -1;
     if (na > 0) {
-        int first_slot = slot_of[allowed[0]];
+        int first_slot = slot_of.v[allowed[0]];
         int w = 0;
         for (int i = 0; i < na; i++)
-            if (slot_of[allowed[i]] == first_slot) allowed[w++] = allowed[i];
+            if (slot_of.v[allowed[i]] == first_slot) allowed[w++] = allowed[i];
         na = w;
         scoped_host = P->stage[first_slot];
     }
     int valid = 1;
     for (int i = 0; i < na; i++)
-        if (!stage_choice_accepts(g, flat_cid[allowed[i]])) { valid = 0; break; }
+        if (!stage_choice_accepts(g, flat_cid.v[allowed[i]])) { valid = 0; break; }
     const char *dst = rb_entry_destination(g);
     if (!dst || !*dst)
         dst = rb_resolver_move_destination(g)[0]
                   ? rb_resolver_move_destination(g) : "energy_deck";
     const char *tgt = (ch->target_player_id && ch->target_player_id[0]) ? ch->target_player_id : "self";
-    int moved_cids[RB_MAX_ZONE];
+    int *moved_cids __attribute__((cleanup(choice_payment_free_int))) =
+        (int *)rb_malloc((size_t)(n_picked > 0 ? n_picked : 1) * sizeof(int));
+    if (!moved_cids) return 0;
     int nm = 0;
     if (valid && na > 0) {
-        for (int i = 0; i < na; i++) moved_cids[i] = flat_cid[allowed[i]];
+        for (int i = 0; i < na; i++) moved_cids[i] = flat_cid.v[allowed[i]];
         int rc = rb_move_from_under_member(g, actor, allowed, na, NULL, dst, tgt);
         if (rc > 0) nm = rc < na ? rc : na;
     }

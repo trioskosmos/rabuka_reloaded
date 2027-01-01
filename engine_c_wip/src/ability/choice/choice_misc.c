@@ -30,7 +30,7 @@ void rb_resolver_handle_number_selection(GameState *g, int selected)
                 int max_cost = g->queue.pending.count;
         if (selected >= 0) {
             int chosen_number = (selected >= max_cost) ? 67 : selected + 1;
-            char num[8];
+            char num[16];
             snprintf(num, sizeof num, "%d", chosen_number);
             rb_rules_set_conditional_choice(g, num);
         }

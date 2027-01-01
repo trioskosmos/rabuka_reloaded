@@ -6,9 +6,9 @@
  *   replacement.rs  replacement-effect registration and application
  *   choice.rs       conditional choice / choice-repeat state
  *
- * Rust keeps these on GameState / the resolver entry. Where the C GameState
- * has no field yet they live in the per-GameState RbRulesState table below,
- * owned here and reached through the rb_rules_* accessors.
+ * Rust keeps these on GameState / the resolver entry. In C they live inline
+ * in GameState.rules (RbRulesState), reached through rb_rules_state() and
+ * released by rb_rules_forget() from rb_game_destroy().
  */
 
 #include <stdarg.h>
@@ -19,47 +19,7 @@
 #include "rabuka_internal.h"
 #include "../group_names.h"
 
-/* Rust `GameState::wait_immune_members: Vec<(i16, PlayerId)>`. */
-typedef struct {
-    int  member_id;
-    int  owner_pl;
-} RbRulesWaitImmune;
-
-/* Rust `GameState::replacement_effects[i].replacement_effects: Vec<AbilityEffect>`.
-   RbReplacementEffect has no body field, so registered bodies are parked here. */
-typedef struct {
-    AbilityEffect *body;
-} RbRulesReplacementBody;
-
-typedef struct RbRulesState {
-    const GameState *owner;
-
-    /* restriction.rs */
-    int cannot_activate_members[2];
-    int cannot_live_players[2], cannot_live_turn[2], cannot_activate_turn[2];
-    RbRulesWaitImmune *wait_immune;
-    int n_wait_immune, cap_wait_immune;
-    /* constant half of 「相手の効果によってはウェイトしない」, rebuilt per
-       constant pass (modifiers.rs) and stored separately like Rust. */
-    RbRulesWaitImmune *constant_wait_immune;
-    int n_constant_wait_immune, cap_constant_wait_immune;
-
-    /* choice.rs / required_hearts.rs */
-    int *changed_state_members;
-    int n_changed_state_members, cap_changed_state_members;
-    char *conditional_choice;
-    int choice_repeats_remaining;   /* -1 = None */
-
-    /* replacement.rs */
-    int replacement_index;          /* -1 = None */
-    AbilityEffect *replacement_source;
-    int resolving_replacement;
-    RbRulesReplacementBody *replacement_body;
-    int n_replacement_body, cap_replacement_body;
-    struct RbRulesState *next;
-} RbRulesState;
-
-/* Grow a heap-owned typed array in the per-GameState table (no fixed-capacity
+/* Grow a heap-owned typed array in g->rules (no fixed-capacity
    truncation; Rust uses SmallVec/Vec for every one of these). */
 static int r_reserve(void **arr, int *cap, int used, int need, size_t elem)
 {
@@ -92,17 +52,16 @@ static int r_wait_immune_push(RbRulesWaitImmune **arr, int *n, int *cap,
     return 1;
 }
 
-/* One heap node per live GameState; released by rb_rules_forget so the node
-   can be reused by a later GameState without stale side tables. */
-#ifndef RB_REMOTE
-#define RB_REMOTE
-#endif
-static RB_REMOTE RbRulesState rb_rules_fallback;
-static RbRulesState *rb_rules_head = NULL;
-
-static void rb_rules_clear_fields(RbRulesState *s)
+static RbRulesState *rb_rules_state(GameState *g)
 {
-    RbRulesState *next = s->next;
+    return g ? &g->rules : NULL;
+}
+
+/* Free every owned array/string in `g->rules` and reset the inline state. */
+void rb_rules_forget(GameState *g)
+{
+    if (!g) return;
+    RbRulesState *s = &g->rules;
     if (s->replacement_source) rb_effect_free(s->replacement_source);
     for (int i = 0; i < s->n_replacement_body; i++)
         if (s->replacement_body[i].body) rb_effect_free(s->replacement_body[i].body);
@@ -112,38 +71,8 @@ static void rb_rules_clear_fields(RbRulesState *s)
     if (s->replacement_body) rb_free(s->replacement_body);
     if (s->conditional_choice) rb_free(s->conditional_choice);
     memset(s, 0, sizeof(*s));
-    s->next = next;
     s->choice_repeats_remaining = -1;
     s->replacement_index = -1;
-}
-
-static RbRulesState *rb_rules_state(GameState *g)
-{
-    if (!g) return &rb_rules_fallback;
-    for (RbRulesState *s = rb_rules_head; s; s = s->next)
-        if (s->owner == (const GameState *)g) return s;
-    RbRulesState *s = NULL;
-    for (RbRulesState *t = rb_rules_head; t; t = t->next)
-        if (!t->owner) { s = t; break; }
-    if (!s) {
-        s = (RbRulesState *)rb_malloc(sizeof(*s));
-        if (!s) return &rb_rules_fallback;
-        memset(s, 0, sizeof(*s));
-        s->next = rb_rules_head;
-        rb_rules_head = s;
-        s->choice_repeats_remaining = -1;
-        s->replacement_index = -1;
-    }
-    rb_rules_clear_fields(s);
-    s->owner = g;
-    return s;
-}
-
-/* Drop every side table belonging to `g` (called from the reset path). */
-void rb_rules_forget(GameState *g)
-{
-    for (RbRulesState *s = rb_rules_head; s; s = s->next)
-        if (s->owner && s->owner == (const GameState *)g) { rb_rules_clear_fields(s); break; }
 }
 
 /* ==========================================================================
@@ -676,8 +605,8 @@ int rb_rules_is_wait_immune(GameState *g, int member_cid, int waiter_pl)
     return 0;
 }
 
-/* restriction.rs:101-105 — 「ライブできない」 per-turn flag. Kept in this
-   file's table, so the turn rollover uses a turn stamp instead of a clear. */
+/* restriction.rs:101-105 — 「ライブできない」 per-turn flag. Kept in
+   GameState.rules, so the turn rollover uses a turn stamp instead of a clear. */
 void rb_rules_record_cannot_live_by_effect(GameState *g, int actor, const AbilityEffect *e)
 {
     if (!g || !e) return;

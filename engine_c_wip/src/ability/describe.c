@@ -197,17 +197,15 @@
 * (`rb_desc_cost_*` falls back to describe_effect for the actions Rust's
 * describe_cost does not special-case, so it inherits the effect maxima; the
 * four cost arms themselves top out at 97 EN / 112 JA.)
-* The public entry points return heap strings, so THEY do not clip. The buffers
-* that would clip are in rabuka.h, which this file may not edit, and they are
-* STILL 128 bytes in the current tree:
-*   rabuka.h:937-939  RbChoice.description / _en / _ja          char[128]
-*   rabuka.h:1114     RbFullChoice.description / _en / _ja     char[128]
-* Every write path is `strncpy(..., sizeof(x) - 1)` (choice_emit.c and the
-* 2415, 3364, 5316-5333), so a 272/290-byte describe truncates to 127 bytes
-* whenever it lands in one of those fields. Widen both to >= 512. The clip is
-* LATENT, not live: nothing in engine_c_wip calls any rb_desc_* entry point yet
-* (no consumer anywhere under src/ or tests/, and none under tools/), so this is
-* a rabuka.h widening request for whoever wires the describe layer to a prompt.
+* The public entry points return heap strings, so THEY do not clip. Fixed-size
+* buffers in consumers still can: e.g. the 192-byte line buffer in
+* console_shell.c:306 and the caller-supplied label buffer in match_runner.c:709
+* both receive rb_desc_effect_en output. The old char[128] description buffers
+* no longer exist -- RbChoice.description / _en / _ja are heap-owned `char *`
+* (include/rabuka.h:1502-1504) written with rb_choice_set_str, so they do not
+* truncate. Callers that need the full 272/290-byte text must size their own
+* buffers accordingly. rb_desc_* is live in console_shell.c, match_runner.c,
+* cost.c and test_describe_golden.c.
 */
 
 #include "rabuka_internal.h"
@@ -237,9 +235,6 @@ const char *rb_desc_resource_label(const char *r, int ja) { (void)ja; return r ?
 const char *rb_desc_resource_label_ja(const char *r) { return r ? r : ""; }
 const char *rb_desc_duration_label(const char *d, int ja) { (void)ja; return d ? d : ""; }
 const char *rb_desc_duration_label_ja(const char *d) { return d ? d : ""; }
-void rb_desc_apply_bilingual(RbFullChoice *ch, const AbilityEffect *e, int ja_first) {
-    (void)ch; (void)e; (void)ja_first;
-}
 char *rb_desc_translate_choice_prompt_en_to_ja(const char *en) { (void)en; return NULL; }
 #else
 
@@ -1996,35 +1991,6 @@ const char *rb_desc_duration_label(const char *duration, int ja) {
    the public surface symmetric with the four siblings. */
 const char *rb_desc_duration_label_ja(const char *duration) {
     return d_duration_label(duration, 1);
-}
-
-/* ====================================================================
- * Bilingual wiring for the C choice model.
-
- *
- * describe.rs has no such function -- Rust builds a single String per call
- * site. The C RbChoice carries description / description_en / description_ja
- * separately (include/rabuka.h:1108) and rb_full_choice_to_header forwards all
- * three, so this is the adapter that fills them from one effect node. It does
- * no rendering of its own: it just calls describe_effect_en/ja.
- *
- * NOTE for the orchestrator: description[] is 128 bytes and
- * rb_full_choice_set_* uses strncpy, so a long description (the gain_ability
- * arms copy an entire ability text verbatim) is TRUNCATED here. Widening
- * RbFullChoice::description{,_en,_ja} is a rabuka.h change and is therefore a
- * cross-file request, not something this file may do.
- * ==================================================================== */
-
-void rb_desc_apply_bilingual(RbFullChoice *ch, const AbilityEffect *effect, int ja_first) {
-    char *en, *ja;
-    if (!ch) return;
-    en = rb_desc_effect_en(effect);
-    ja = rb_desc_effect_ja(effect);
-    rb_full_choice_set_bilingual(ch, en, ja);
-    if (ja_first) rb_full_choice_set_description(ch, ja);
-    else          rb_full_choice_set_description(ch, en);
-    rb_desc_free(en);
-    rb_desc_free(ja);
 }
 
 /* ====================================================================

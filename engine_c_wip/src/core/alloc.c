@@ -579,8 +579,8 @@ AbilityEffect *rb_effect_deep_clone(const AbilityEffect *src) {
     if (!src) return NULL;
     AbilityEffect *e = (AbilityEffect *)rb_malloc(sizeof(AbilityEffect));
     if (!e) return NULL;
-    rb_ledger_effect_alloc(e);
     memcpy(e, src, sizeof(*e));
+    rb_ledger_effect_alloc(e);
     /* heap-owned strings (action/source/destination are typed ordinals) */
     e->text = rb_strdup_heap(src->text);
     e->target = rb_strdup_heap(src->target);

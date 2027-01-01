@@ -1150,8 +1150,7 @@ static void choice_set_selection_area(GameState *g, const char *area)
 {
     RbResolverState *r = rb_cur_resolver(g);
     if (!r || !area) return;
-    strncpy(r->selection.area_name, area, sizeof(r->selection.area_name) - 1);
-    r->selection.area_name[sizeof(r->selection.area_name) - 1] = '\0';
+    snprintf(r->selection.area_name, sizeof(r->selection.area_name), "%.15s", area);
     r->selection.has_area = 1;
 }
 /* position.rs:450 — consuming the area clears it, so a later position change

@@ -3,6 +3,35 @@
 
 #include "choice_internal.h"
 
+/* Caller-owned scratch buffers for discard selection. `cleanup` releases them
+   on EVERY exit path (including early returns); rb_malloc/rb_free stay paired
+   for the engine's heap meter. RbI16Vec grows geometrically, so no zone is
+   silently truncated at the retired RB_MAX_ZONE (128) ceiling. */
+static void choice_discard_free_int(void *addr)
+{
+    int **p = (int **)addr;
+    if (*p) rb_free(*p);
+    *p = NULL;
+}
+static void choice_discard_free_i16vec(void *addr)
+{
+    rb_i16vec_free((RbI16Vec *)addr);
+}
+
+/* Snapshot the seat's WHOLE waitroom into a caller-owned int array.
+   `*out_buf` receives an rb_malloc'd buffer of g->p[seat].discard.n ints; the
+   caller owns it and releases it via cleanup(choice_discard_free_int). The
+   buffer is a borrowed view for the duration of the caller's scope — no helper
+   retains the pointer. Returns the card count, or -1 on allocation failure. */
+static int choice_discard_waitroom_ids(const GameState *g, int seat, int **out_buf)
+{
+    int cap = g->p[seat].discard.n;
+    int *ids = (int *)rb_malloc((size_t)(cap > 0 ? cap : 1) * sizeof(int));
+    if (!ids) return -1;
+    *out_buf = ids;
+    return rb_zone_cards(g, seat, "waitroom", ids, cap);
+}
+
 /* ── handle_discard_selection helpers ───────────────────────────────────
  *
  * choice.rs:2326-2613 (handle_discard_selection) threads FOUR things through
@@ -220,10 +249,13 @@ static int choice_discard_maybe_prompt_deck_order(RbAbilityResolver *self,
 
 static void choice_build_discard_reprompt(GameState *g, const RbChoice *ctx, int seat,
                                           int remaining, const char *en, int allow_skip,
-                                          const int *fi, int n_fi);
+                                          const RbI16Vec *fi);
 static int choice_filter_discard_by_budget(RbAbilityResolver *self, GameState *g, int seat,
                                            int cost_total, const char *cost_total_op,
-                                           int *out, int max_out, int *out_remaining);
+                                           RbI16Vec *out, int *out_remaining);
+static int choice_filter_reprompt_by_matching(GameState *g, int seat,
+                                              const RbI16Vec *matching_ids, int had_filter,
+                                              RbI16Vec *out);
 
 /* Rust's `self.awaiting.reprompt` (choice/stage_discard.rs:826): a deferred
    SelectCard reprompt parked behind an open sub-choice (here SelectPosition).
@@ -292,16 +324,11 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
                     if (g->selected_cards[i] == cid) { seen = 1; break; }
                 if (!seen && g->n_selected_cards < RB_MAX_RECENTLY_MOVED)
                     g->selected_cards[g->n_selected_cards++] = cid;
-#ifdef RB_PROFILE_TIGHT
-                RB_TIGHT_HEAP_ARRAY(int, out, RB_MAX_ZONE);
-                if (!out) return 1;
-#else
-                int out[RB_MAX_ZONE];
-#endif
+                RbI16Vec out __attribute__((cleanup(choice_discard_free_i16vec))) = {0};
                 int rem = -1;
                 int out_n = choice_filter_discard_by_budget(
                     self, g, seat, orig_p->cost_total,
-                    orig_p->cost_total_op, out, RB_MAX_ZONE, &rem);
+                    orig_p->cost_total_op, &out, &rem);
                 int remaining = orig_p->count - 1;
                 if (remaining < 0) remaining = 0;
                 int allow_skip = orig_p->allow_skip;
@@ -323,7 +350,7 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
                     snprintf(en, 96, "Select %d more card(s) from discard%s",
                              remaining, allow_skip ? " (or skip to finish)" : "");
                     choice_build_discard_reprompt(g, orig_p, seat,
-                                                 remaining, en, allow_skip, out, out_n);
+                                                 remaining, en, allow_skip, &out);
                     {
                         RbResolverState *dr = rb_cur_resolver(g);
                         if (dr) {
@@ -434,7 +461,7 @@ static int choice_discard_move_card(RbAbilityResolver *self, GameState *g, int s
  * opponent's half lost its seat. */
 static void choice_build_discard_reprompt(GameState *g, const RbChoice *ctx, int seat,
                                           int remaining, const char *en, int allow_skip,
-                                          const int *fi, int n_fi)
+                                          const RbI16Vec *fi)
 {
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_CHOICE_COPY(ch_heap, ctx);
@@ -452,10 +479,7 @@ static void choice_build_discard_reprompt(GameState *g, const RbChoice *ctx, int
     if (en) rb_choice_set_description(&ch, en);
     ch.route = RB_ROUTE_SELECT_CARDS;
     rb_i16vec_clear(&ch.filtered_indices);
-    if (fi && n_fi > 0) {
-        if (n_fi > RB_MAX_ZONE) n_fi = RB_MAX_ZONE;
-        rb_i16vec_assign_int(&ch.filtered_indices, fi, n_fi);
-    }
+    if (fi && fi->n > 0) rb_i16vec_copy(&ch.filtered_indices, fi);
     if (ctx->target_player_id && ctx->target_player_id[0]) {
         rb_choice_set_str(&ch.target_player_id, ctx->target_player_id);
         rb_choice_set_str(&ch.target, ctx->target_player_id);
@@ -478,9 +502,11 @@ static void choice_build_discard_reprompt(GameState *g, const RbChoice *ctx, int
  *     `Some(op) => op == "<=", None => cost_total.is_some()` only by accident.
  * Returns the number of surviving indices; *out_remaining is the leftover
  * budget (Rust's `Option<u8>` flattened to -1 when no cost_total is set). */
+/* `out` is a caller-owned RbI16Vec (cleared and filled here; released by the
+   caller's cleanup(choice_discard_free_i16vec) on every exit path). */
 static int choice_filter_discard_by_budget(RbAbilityResolver *self, GameState *g, int seat,
                                            int cost_total, const char *cost_total_op,
-                                           int *out, int max_out, int *out_remaining)
+                                           RbI16Vec *out, int *out_remaining)
 {
     int spent = 0;
     /* The cards already paid for this cost live in the ENTRY's selection
@@ -507,10 +533,11 @@ static int choice_filter_discard_by_budget(RbAbilityResolver *self, GameState *g
         if (remaining < 0) remaining = 0;
     }
     if (out_remaining) *out_remaining = remaining;
-    int ids[RB_MAX_ZONE];
-    int n = rb_zone_cards(g, seat, "waitroom", ids, RB_MAX_ZONE);
-    int out_n = 0;
-    for (int i = 0; i < n && out_n < max_out; i++) {
+    int *ids __attribute__((cleanup(choice_discard_free_int))) = NULL;
+    int n = choice_discard_waitroom_ids(g, seat, &ids);
+    if (n < 0) return 0;
+    rb_i16vec_clear(out);
+    for (int i = 0; i < n; i++) {
         if (use_budget) {
             /* Tolerant cost read, same reason as the spent loop above: the
                full decode can reject a copy id, and a rejected candidate was
@@ -518,9 +545,9 @@ static int choice_filter_discard_by_budget(RbAbilityResolver *self, GameState *g
             int cost = rb_card_cost_by_id((uint32_t)ids[i]);
             if (cost > remaining) continue;
         }
-        out[out_n++] = i;
+        rb_i16vec_push(out, i);
     }
-    return out_n;
+    return out->n;
 }
 
 /* stage_discard.rs:734-790: the partial-pick re-prompt's candidate list stays
@@ -530,24 +557,25 @@ static int choice_filter_discard_by_budget(RbAbilityResolver *self, GameState *g
  * filter_discard_by_budget-only list re-offered every remaining waitroom card
  * (HS-bp2-002 offered pricey/live as PF 0,1,2 instead of PF 2; bp6-005 added a
  * non-matching index too). */
+/* `out` and `matching_ids` are caller-owned RbI16Vecs; only `out` is mutated
+   (compacted in place) and stays owned by the caller throughout. */
 static int choice_filter_reprompt_by_matching(GameState *g, int seat,
-                                              const int *matching_ids, int n_matching,
-                                              int had_filter, int *out, int out_n)
+                                              const RbI16Vec *matching_ids, int had_filter,
+                                              RbI16Vec *out)
 {
-    if (!had_filter) return out_n;
-    int ids[RB_MAX_ZONE];
-    int n = rb_zone_cards(g, seat, "waitroom", ids, RB_MAX_ZONE);
+    if (!had_filter) return out->n;
+    int *ids __attribute__((cleanup(choice_discard_free_int))) = NULL;
+    int n = choice_discard_waitroom_ids(g, seat, &ids);
+    if (n < 0) return 0;
     int w = 0;
-    for (int i = 0; i < out_n; i++) {
-        int idx = out[i];
+    for (int i = 0; i < out->n; i++) {
+        int idx = out->v[i];
         if (idx < 0 || idx >= n) continue;
         int cid = ids[idx];
-        int keep = 0;
-        for (int j = 0; j < n_matching; j++)
-            if (matching_ids[j] == cid) { keep = 1; break; }
-        if (keep) out[w++] = idx;
+        if (rb_i16vec_contains(matching_ids, cid)) out->v[w++] = (int16_t)idx;
     }
-    return w;
+    out->n = w;
+    return out->n;
 }
 
 /* ── handle_discard_selection (choice.rs:2331) — faithful ──
@@ -615,13 +643,9 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
            answer joins `selection.cards`, then the count decides between the
            re-prompt and finalize_choice. */
         if (!is_skip) {
-#ifdef RB_PROFILE_TIGHT
-            RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
-            if (!ids) return;
-#else
-            int ids[RB_MAX_ZONE];
-#endif
-            int n = rb_zone_cards(g, actor, "waitroom", ids, RB_MAX_ZONE);
+            int *ids __attribute__((cleanup(choice_discard_free_int))) = NULL;
+            int n = choice_discard_waitroom_ids(g, actor, &ids);
+            if (n < 0) return;
             for (int a = 0; a < n_sel; a++) {
                 int mapped = sel[a];
                 if (mapped < 0 || mapped >= n) continue;
@@ -637,18 +661,15 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
                    OFFER (skippable), not a quota. The C passed 0 here, so
                    the re-offer became mandatory and a skip re-raised it. */
                 int skippable = allow_skip || choice_discard_printed_max(g);
-                int wait_n = rb_zone_cards(g, actor, "waitroom", ids, RB_MAX_ZONE);
-#ifdef RB_PROFILE_TIGHT
-                RB_TIGHT_HEAP_ARRAY(int, out, RB_MAX_ZONE);
-                if (!out) return;
-#else
-                int out[RB_MAX_ZONE];
-#endif
-                int out_n=0;
-                for(int i=0;i<wait_n && out_n<RB_MAX_ZONE;i++){
-                    int dup=0; for(int j=0;j<choice_sel_n(self);j++) if(choice_sel_at(self, j)==ids[i]) dup=1;
-                    if(!dup) out[out_n++]=i;
+                int *wait_ids __attribute__((cleanup(choice_discard_free_int))) = NULL;
+                int wait_n = choice_discard_waitroom_ids(g, actor, &wait_ids);
+                if (wait_n < 0) return;
+                RbI16Vec out __attribute__((cleanup(choice_discard_free_i16vec))) = {0};
+                for(int i=0;i<wait_n;i++){
+                    int dup=0; for(int j=0;j<choice_sel_n(self);j++) if(choice_sel_at(self, j)==wait_ids[i]) dup=1;
+                    if(!dup) rb_i16vec_push(&out, i);
                 }
+                int out_n = out.n;
 #ifdef RB_PROFILE_TIGHT
                 RB_TIGHT_HEAP_ARRAY(char, en, 80);
                 if (!en) return;
@@ -670,12 +691,12 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
                 RB_TIGHT_HEAP_CHOICE_COPY(ctx_heap, &g->queue.pending);
                 if (!ctx_heap) return;
                 choice_build_discard_reprompt(g, ctx_heap, choice_effect_target_seat(g, actor),
-                                              remaining, en, skippable, out, out_n);
+                                              remaining, en, skippable, &out);
 #else
                 RbChoice ctx __attribute__((cleanup(rb_choice_cleanup))) = {0};
                 rb_choice_copy(&ctx, &g->queue.pending);
                 choice_build_discard_reprompt(g, &ctx, choice_effect_target_seat(g, actor),
-                                              remaining, en, skippable, out, out_n);
+                                              remaining, en, skippable, &out);
 #endif
                 return;
             }
@@ -709,19 +730,14 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
         const char *sc   = sc_buf;
         const char *tpid = (ctx.target_player_id && ctx.target_player_id[0]) ? ctx.target_player_id
                        : ((ctx.target && ctx.target[0]) ? ctx.target : "self");
-#ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_ARRAY(int, ids, RB_MAX_ZONE);
-        if (!ids) return;
-#else
-        int ids[RB_MAX_ZONE];
-#endif
-        int n = rb_zone_cards(g, seat, "waitroom", ids, RB_MAX_ZONE);
-        int matching_ids[RB_MAX_ZONE];
-        int n_matching_ids = 0;
+        int *ids __attribute__((cleanup(choice_discard_free_int))) = NULL;
+        int n = choice_discard_waitroom_ids(g, seat, &ids);
+        if (n < 0) return;
+        RbI16Vec matching_ids __attribute__((cleanup(choice_discard_free_i16vec))) = {0};
         if (ctx.filtered_indices.n > 0) {
-            for (int i = 0; i < ctx.filtered_indices.n && i < RB_MAX_ZONE; i++) {
+            for (int i = 0; i < ctx.filtered_indices.n; i++) {
                 int fi = ctx.filtered_indices.v[i];
-                if (fi >= 0 && fi < n) matching_ids[n_matching_ids++] = ids[fi];
+                if (fi >= 0 && fi < n) rb_i16vec_push(&matching_ids, ids[fi]);
             }
         }
 
@@ -760,8 +776,7 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
         if (!any_in_range && !allow_skip && pickable) {
             char en[64];
             snprintf(en, sizeof(en), "Select %d card(s) from the waiting room", pending_count);
-            choice_build_discard_reprompt(g, &ctx, seat, pending_count, en, 0,
-                                          NULL, 0);
+            choice_build_discard_reprompt(g, &ctx, seat, pending_count, en, 0, NULL);
             return;
         }
 
@@ -774,15 +789,12 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
          * placed exactly one card. Every named card is resolved against the
          * waitroom snapshot FIRST (the moves below shrink it), and a pick the
          * prompt's own filter rejects is not a legal answer. */
-#ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_ARRAY(int, picked, RB_MAX_ZONE);
+        int *picked __attribute__((cleanup(choice_discard_free_int))) =
+            (int *)rb_malloc((size_t)(n_sel > 0 ? n_sel : 1) * sizeof(int));
         if (!picked) return;
-#else
-        int picked[RB_MAX_ZONE];
-#endif
         int mapped = 0;
         if (!is_skip) {
-            for (int a = 0; a < n_sel && mapped < RB_MAX_ZONE; a++) {
+            for (int a = 0; a < n_sel; a++) {
                 int idx = sel[a];
                 if (idx < 0 || idx >= n) continue;
                 int cid = ids[idx];
@@ -813,18 +825,12 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
                    SelectPosition prompt untouched. */
                 { RbResolverState *dr = rb_cur_resolver(g); if (dr && dr->awaiting.discard_def_reprompt_active) return; }
                 if (remaining > 0) {
-#ifdef RB_PROFILE_TIGHT
-                    RB_TIGHT_HEAP_ARRAY(int, out, RB_MAX_ZONE);
-                    if (!out) return;
-#else
-                    int out[RB_MAX_ZONE];
-#endif
+                    RbI16Vec out __attribute__((cleanup(choice_discard_free_i16vec))) = {0};
                     int rem = -1;
                     int out_n = choice_filter_discard_by_budget(self, g, seat,
-                                    ctx.cost_total, rb_cstr(ctx.cost_total_op), out, RB_MAX_ZONE, &rem);
-                    out_n = choice_filter_reprompt_by_matching(g, seat, matching_ids,
-                                    n_matching_ids, ctx.filtered_indices.n > 0,
-                                    out, out_n);
+                                    ctx.cost_total, rb_cstr(ctx.cost_total_op), &out, &rem);
+                    out_n = choice_filter_reprompt_by_matching(g, seat, &matching_ids,
+                                    ctx.filtered_indices.n > 0, &out);
                     if (out_n > 0 || allow_skip) {
 #ifdef RB_PROFILE_TIGHT
                         RB_TIGHT_HEAP_ARRAY(char, en, 96);
@@ -837,7 +843,7 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
                         /* choice.rs:2507-2523 parks this as `awaiting.reprompt`
                          * and leaves the pending actions alone. */
                         choice_build_discard_reprompt(g, &ctx, seat, remaining, en,
-                                                      allow_skip, out, out_n);
+                                                      allow_skip, &out);
                         if (rem >= 0) g->queue.pending.cost_total = rem;
                         self->has_pending_reprompt_choice = 1;
                     }
@@ -846,18 +852,12 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
             }
             /* choice.rs:2528-2574 — the budget-filtered re-prompt. */
             {
-#ifdef RB_PROFILE_TIGHT
-                RB_TIGHT_HEAP_ARRAY(int, out, RB_MAX_ZONE);
-                if (!out) return;
-#else
-                int out[RB_MAX_ZONE];
-#endif
+                RbI16Vec out __attribute__((cleanup(choice_discard_free_i16vec))) = {0};
                 int rem = -1;
-                int out_n = choice_filter_discard_by_budget(self, g, seat,
-                                ctx.cost_total, rb_cstr(ctx.cost_total_op), out, RB_MAX_ZONE, &rem);
-                out_n = choice_filter_reprompt_by_matching(g, seat, matching_ids,
-                                n_matching_ids, ctx.filtered_indices.n > 0,
-                                out, out_n);
+                (void)choice_filter_discard_by_budget(self, g, seat,
+                                ctx.cost_total, rb_cstr(ctx.cost_total_op), &out, &rem);
+                (void)choice_filter_reprompt_by_matching(g, seat, &matching_ids,
+                                ctx.filtered_indices.n > 0, &out);
 #ifdef RB_PROFILE_TIGHT
                 RB_TIGHT_HEAP_ARRAY(char, en, 96);
                 if (!en) return;
@@ -866,7 +866,7 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
 #endif
                 snprintf(en, 96, "Select %d more card(s) from discard%s",
                          remaining, allow_skip ? " (or skip to finish)" : "");
-                choice_build_discard_reprompt(g, &ctx, seat, remaining, en, allow_skip, out, out_n);
+                choice_build_discard_reprompt(g, &ctx, seat, remaining, en, allow_skip, &out);
                 if (rem >= 0) g->queue.pending.cost_total = rem;
             }
             return;

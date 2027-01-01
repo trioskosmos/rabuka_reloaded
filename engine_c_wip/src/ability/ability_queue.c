@@ -2091,7 +2091,7 @@ int rb_drain_ability_queue(GameState *g) {
             if (!rb_drain_seen_add(seen, n_seen, e->player_id, e->card_id, e->ability_idx)) {
                 if (rb_debug_enabled("RB_MOVE_DEBUG"))
                     fprintf(stderr, "[DRAIN_SEEN_SKIP] i=%d cid=%d ab=%d pid='%s' trigger=%s n_seen=%d\n",
-                            i, e->card_id, e->ability_idx, e->player_id ? e->player_id : "", e->trigger, n_seen);
+                            i, e->card_id, e->ability_idx, e->player_id, e->trigger, n_seen);
                 e->effect_started = 1;
                 e->completed = 1;
                 continue;

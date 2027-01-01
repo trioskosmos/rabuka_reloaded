@@ -1385,7 +1385,7 @@ const char *remainder_zone = remainder_destination && *remainder_destination
             rb_i16vec_clear(&pool->cards);
             for (int i = 0; i < n_remainder; i++) look_append(pool, remainder[i]);
             look_emit_pool_choice(g, owner, sel, filtered, n_filtered, offer, 1);
-            g->queue.pending.after_look = g->look_tx.reprompt_followup;
+            g->queue.pending.after_look = (AbilityEffect *)g->look_tx.reprompt_followup;
             return;
         }
     }
@@ -2299,7 +2299,8 @@ static int look_filter_matches(const GameState *g, const AbilityEffect *effect, 
                 for (int i = 0; i < n_triggers && i < 4; i++) {
                     char *comma = strchr(cursor, ',');
                     if (comma) *comma = 0;
-                    snprintf(trigger_store[i], sizeof(trigger_store[i]), "%s", cursor);
+                    snprintf(trigger_store[i], sizeof(trigger_store[i]), "%.*s",
+                             (int)(sizeof(trigger_store[i]) - 1), cursor);
                     triggers[i] = trigger_store[i];
                     if (!comma) break;
                     cursor = comma + 1;

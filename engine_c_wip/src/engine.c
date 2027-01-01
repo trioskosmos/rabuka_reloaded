@@ -808,34 +808,22 @@ int rb_complete_double_baton(GameState *g, int selected_pair) {
  * re-dispatches through the same two entry points the first pass used, so the
  * explicit baton flag and the explicit double-baton pair survive the pause.
  * The request is therefore latched here. */
-typedef struct {
-    int active;              /* 1 while a paused explicit play is outstanding */
-    int hand;                /* hand index of the card being played */
-    int area;                /* landing area (== pair[0] for a plain play) */
-    int pair[2];             /* the two areas to replace; pair[1] < 0 = single */
-    int use_baton_touch;
-} RbExplicitPlay;
-static RbExplicitPlay s_explicit;
-
 int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use_baton_touch);
 int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, int place);
 
-/* Clear the latch once its play has completed or been refused, so a later
- * rb_play_member cannot inherit a dead request. */
-static void explicit_play_clear(void) { memset(&s_explicit, 0, sizeof(s_explicit)); }
-
-/* phases.rs:1931-1939 — the hook pauses with the full play request; the C
- * latches the EXPLICIT part (hand index, landing area, baton flag, pair)
- * because Rust's re-entry from the action layer re-calls
- * handle_play_member_to_stage with the same arguments. */
-void rb_ptc_latch_explicit(int hand_idx, int area, int use_baton_touch,
+/* The pause/resume boundary is asynchronous (rb_ptc_answer_target and
+ * rb_ptc_answer_select_card in phase.c), so the explicit request lives on
+ * GameState.explicit_play instead of in file-scope mutable state. */
+void rb_ptc_store_explicit(GameState *g, int area, int use_baton_touch,
                            int pair_a, int pair_b) {
-    s_explicit.active = 1;
-    s_explicit.hand = hand_idx;
-    s_explicit.area = area;
-    s_explicit.pair[0] = (pair_a >= 0) ? pair_a : area;
-    s_explicit.pair[1] = pair_b;
-    s_explicit.use_baton_touch = use_baton_touch;
+    RbExplicitPlay *e = &g->explicit_play;
+    memset(e, 0, sizeof(*e));
+    e->active = 1;
+    e->hand = g->ptc_hand;
+    e->area = area;
+    e->pair[0] = (pair_a >= 0) ? pair_a : area;
+    e->pair[1] = pair_b;
+    e->use_baton_touch = use_baton_touch;
 }
 
 /* Re-enter the paused play once the hook has its answer
@@ -843,18 +831,17 @@ void rb_ptc_latch_explicit(int hand_idx, int area, int use_baton_touch,
  * complete_current()). The hook runs again in its re-entry phase: it may pause
  * a second time for the WaitStage payment prompt (return 1), refuse (return 0),
  * or let the play continue at the adjusted cost. */
-int rb_ptc_reenter(GameState *g) {
-    if (!g || !g->ptc_active) return 0;
+static int rb_ptc_reenter_with_explicit(GameState *g, RbExplicitPlay exp) {
     int pl = g->active;
     int card = g->ptc_card, hand = g->ptc_hand, area = g->ptc_area;
-    int use_bt = s_explicit.active ? s_explicit.use_baton_touch : -1;
-    int pa = s_explicit.active ? s_explicit.pair[0] : -1;
-    int pb = s_explicit.active ? s_explicit.pair[1] : -1;
+    int use_bt = exp.active ? exp.use_baton_touch : -1;
+    int pa = exp.active ? exp.pair[0] : -1;
+    int pb = exp.active ? exp.pair[1] : -1;
     int hr = rb_play_time_cost_hook(g, pl, card, hand, area, use_bt, pa, pb);
     if (hr > 0) return 1;   /* paused again: payment SelectCard prompt */
     if (hr < 0) {           /* Err: refused (e.g. unpaid WaitStage) */
         g->ptc_active = 0;
-        explicit_play_clear();
+        memset(&g->explicit_play, 0, sizeof(g->explicit_play));
         return 0;
     }
     g->ptc_resuming = 1;
@@ -867,8 +854,13 @@ int rb_ptc_reenter(GameState *g) {
     g->ptc_active = 0;
     /* phases.rs:2136-2138 — clear the one-time set cost after use. */
     rb_mods_clear_cost_set(&g->mods, card);
-    if (!placed) explicit_play_clear();
+    if (!placed) memset(&g->explicit_play, 0, sizeof(g->explicit_play));
     return placed;
+}
+
+int rb_ptc_reenter(GameState *g) {
+    if (!g || !g->ptc_active) return 0;
+    return rb_ptc_reenter_with_explicit(g, g->explicit_play);
 }
 
 int rb_play_member(GameState *g, int pl, int hand_idx, int stage_pos) {
@@ -1201,7 +1193,8 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
     rb_mods_clear_cost_set(&g->mods, card);
     rb_free_card(&c);
     g->play_depth--;
-    explicit_play_clear();
+    g->ptc_base = 0;
+    memset(&g->explicit_play, 0, sizeof(g->explicit_play));
     return 1;
 }
 
@@ -1386,7 +1379,8 @@ int rb_play_double_baton_ex(GameState *g, int pl, int hand_idx, int a1, int a2, 
     g->current_is_baton = 0;
     rb_free_card(&c);
     g->play_depth--;
-    explicit_play_clear();
+    g->ptc_base = 0;
+    memset(&g->explicit_play, 0, sizeof(g->explicit_play));
     return 1;
 }
 
@@ -1726,7 +1720,7 @@ static int find_gained_activation_index(const GameState *g, int pl, int card_id)
            each gained copy carries its OWN ターン1回 budget keyed by
            (card_id, GAINED_ABILITY_INDEX_BASE + i, turn_number). */
         if (ab->use_limit > 0 &&
-            rb_use_count(&g->queue, card_id,
+            rb_use_count((RbAbilityQueue *)&g->queue, card_id,
                          RB_GAINED_ABILITY_INDEX_BASE + i, g->turn) >= ab->use_limit)
             continue;
         if (rb_ability_has_trigger(ab, RB_TK_ACTIVATION)) return i;

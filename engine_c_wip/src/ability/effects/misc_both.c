@@ -165,7 +165,8 @@ int rb_misc_handle_both_targets(GameState *g, int actor, const AbilityEffect *e)
        ONE search space spanning the two stages, not two independent effects.
        The picker walks both stages itself; splitting would register the gained
        常時 twice (live total +2 instead of the printed +1). */
-    if(rbe_picker_str(e) && !strcmp(rbe_picker_str(e), "most_hearts")) return 0;
+    const char *picker = rbe_picker_str(e);
+    if(picker && !strcmp(picker, "most_hearts")) return 0;
 
 #ifdef RB_PROFILE_TIGHT
     RB_TIGHT_HEAP_VAR(AbilityEffect, for_self);

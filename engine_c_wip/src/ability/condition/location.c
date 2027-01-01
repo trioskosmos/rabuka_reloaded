@@ -56,7 +56,6 @@ int eval_location(const RbCondCtx *ctx, const Condition *c) {
            メンバーカードがある場合」 matched ANY moved 虹ヶ咲 member. */
         const char *mprop = rb_cond_str(c, RB_CF_CARD_PROPERTY);
         int mneg = 0; rb_cond_bool(c, RB_CF_NEGATION, &mneg);
-        int wants_bh = mprop && !strcmp(mprop, "has_blade_heart");
         int wants_no_bh = mprop && !strcmp(mprop, "no_blade_heart");
         int mcl = 0, has_mcl = rb_cond_int(c, RB_CF_COST_LIMIT, &mcl);
         const char *mclop = rb_cond_str(c, RB_CF_COST_LIMIT_OPERATOR);

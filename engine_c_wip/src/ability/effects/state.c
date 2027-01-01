@@ -107,6 +107,158 @@ static int s_state_filter_matches(GameState *g, const AbilityEffect *e, int card
                                   int blade_limit, const char *blade_op,
                                   int exclude_self_id);
 
+/* ── Closed-vocabulary wire dispatch (R8/R9 pattern) ───────────────────
+ * Sorted {wire, kind} tables + binary lookup, replacing linear strcmp
+ * chains. Every enum starts at NONE = 0, the miss value, so an unknown
+ * spelling fails closed to the original fallthrough. */
+typedef struct { const char *wire; int kind; } RbStateWirePair;
+
+static int s_state_wire_lookup(const char *s, const RbStateWirePair *t, int n) {
+    if (!s) return 0;
+    int lo = 0, hi = n - 1;
+    while (lo <= hi) {
+        int mid = lo + (hi - lo) / 2;
+        int cmp = strcmp(s, t[mid].wire);
+        if (cmp == 0) return t[mid].kind;
+        if (cmp < 0) hi = mid - 1; else lo = mid + 1;
+    }
+    return 0;
+}
+#define RB_STATE_WIRE_LOOKUP(s, table) \
+    s_state_wire_lookup((s), (table), (int)(sizeof(table) / sizeof((table)[0])))
+
+/* Duration: only "permanent" suppresses temporary-effect registration. */
+enum { RB_DUR_NONE = 0, RB_DUR_PERMANENT };
+static const RbStateWirePair s_duration_wire_table[] = {
+    { "permanent", RB_DUR_PERMANENT },
+};
+static int s_duration_kind(const char *s) {
+    return RB_STATE_WIRE_LOOKUP(s, s_duration_wire_table);
+}
+
+/* operation of modify_cost */
+enum { RB_COST_OP_NONE = 0, RB_COST_OP_ADD, RB_COST_OP_SET,
+       RB_COST_OP_SET_FROM_REFERENCE, RB_COST_OP_SUBTRACT };
+static const RbStateWirePair s_cost_op_wire_table[] = {
+    { "add",                RB_COST_OP_ADD },
+    { "set",                RB_COST_OP_SET },
+    { "set_from_reference", RB_COST_OP_SET_FROM_REFERENCE },
+    { "subtract",           RB_COST_OP_SUBTRACT },
+};
+static int s_cost_op_kind(const char *s) {
+    return RB_STATE_WIRE_LOOKUP(s, s_cost_op_wire_table);
+}
+
+/* Boolean wire spellings (self_target_field) */
+enum { RB_BOOL_NONE = 0, RB_BOOL_FALSE, RB_BOOL_TRUE };
+static const RbStateWirePair s_bool_wire_table[] = {
+    { "false", RB_BOOL_FALSE },
+    { "true",  RB_BOOL_TRUE },
+};
+static int s_bool_kind(const char *s) {
+    return RB_STATE_WIRE_LOOKUP(s, s_bool_wire_table);
+}
+
+/* distinct: every spelling except "false"/"0" is truthy. The table names the
+   false spellings, so NONE = 0 means "not a false spelling". */
+enum { RB_DISTINCT_FALSE_NONE = 0, RB_DISTINCT_FALSE_SPELLING };
+static const RbStateWirePair s_distinct_false_wire_table[] = {
+    { "0",     RB_DISTINCT_FALSE_SPELLING },
+    { "false", RB_DISTINCT_FALSE_SPELLING },
+};
+static int s_distinct_false_kind(const char *s) {
+    return RB_STATE_WIRE_LOOKUP(s, s_distinct_false_wire_table);
+}
+
+/* heart_type / ref_value special spellings */
+enum { RB_HEART_REF_NONE = 0, RB_HEART_REF_PLACED_UNDER, RB_HEART_REF_SELECTED };
+static const RbStateWirePair s_heart_ref_wire_table[] = {
+    { "placed_under", RB_HEART_REF_PLACED_UNDER },
+    { "selected",     RB_HEART_REF_SELECTED },
+};
+static int s_heart_ref_kind(const char *s) {
+    return RB_STATE_WIRE_LOOKUP(s, s_heart_ref_wire_table);
+}
+
+/* Japanese aliases supplementing rb_effect_state_is */
+enum { RB_STATE_ALIAS_NONE = 0, RB_STATE_ALIAS_ACTIVE, RB_STATE_ALIAS_WAIT };
+static const RbStateWirePair s_state_alias_wire_table[] = {
+    { "アクティブ", RB_STATE_ALIAS_ACTIVE },
+    { "ウェイト",   RB_STATE_ALIAS_WAIT },
+};
+static int s_state_alias_kind(const char *s) {
+    return RB_STATE_WIRE_LOOKUP(s, s_state_alias_wire_table);
+}
+
+/* source / location single-word spellings */
+enum { RB_WIRE_SOURCE_NONE = 0, RB_WIRE_SOURCE_DECK, RB_WIRE_SOURCE_HAND };
+static const RbStateWirePair s_wire_source_wire_table[] = {
+    { "deck", RB_WIRE_SOURCE_DECK },
+    { "hand", RB_WIRE_SOURCE_HAND },
+};
+static int s_wire_source_kind(const char *s) {
+    return RB_STATE_WIRE_LOOKUP(s, s_wire_source_wire_table);
+}
+
+/* exclude_by_name_source */
+enum { RB_EXCLUDE_SRC_NONE = 0, RB_EXCLUDE_SRC_ACTIVATING_CARD };
+static const RbStateWirePair s_exclude_src_wire_table[] = {
+    { "activating_card", RB_EXCLUDE_SRC_ACTIVATING_CARD },
+};
+static int s_exclude_src_kind(const char *s) {
+    return RB_STATE_WIRE_LOOKUP(s, s_exclude_src_wire_table);
+}
+
+/* position_change destination keywords */
+enum { RB_POS_DEST_NONE = 0, RB_POS_DEST_FRONT, RB_POS_DEST_SAME_AREA };
+static const RbStateWirePair s_pos_dest_wire_table[] = {
+    { "front",     RB_POS_DEST_FRONT },
+    { "same_area", RB_POS_DEST_SAME_AREA },
+};
+static int s_pos_dest_kind(const char *s) {
+    return RB_STATE_WIRE_LOOKUP(s, s_pos_dest_wire_table);
+}
+
+/* target_member keyword */
+enum { RB_TARGET_MEMBER_NONE = 0, RB_TARGET_MEMBER_THIS_MEMBER };
+static const RbStateWirePair s_target_member_wire_table[] = {
+    { "this_member", RB_TARGET_MEMBER_THIS_MEMBER },
+};
+static int s_target_member_kind(const char *s) {
+    return RB_STATE_WIRE_LOOKUP(s, s_target_member_wire_table);
+}
+
+/* blade_type spellings accepted by grant_blade_heart */
+enum { RB_BLADE_HEART_NONE = 0, RB_BLADE_HEART_B_HEART08,
+       RB_BLADE_HEART_HEART08, RB_BLADE_HEART_ORANGE };
+static const RbStateWirePair s_blade_heart_wire_table[] = {
+    { "b_heart08", RB_BLADE_HEART_B_HEART08 },
+    { "heart08",   RB_BLADE_HEART_HEART08 },
+    { "orange",    RB_BLADE_HEART_ORANGE },
+};
+static int s_blade_heart_kind(const char *s) {
+    return RB_STATE_WIRE_LOOKUP(s, s_blade_heart_wire_table);
+}
+
+/* heart-name special cases in s_heart_idx */
+enum { RB_HEART_ORANGE_NONE = 0, RB_HEART_ORANGE_WIRE };
+static const RbStateWirePair s_heart_orange_wire_table[] = {
+    { "orange", RB_HEART_ORANGE_WIRE },
+};
+static int s_heart_orange_kind(const char *s) {
+    return RB_STATE_WIRE_LOOKUP(s, s_heart_orange_wire_table);
+}
+enum { RB_HEART_PARSER_NONE = 0, RB_HEART_PARSER_ALL,
+       RB_HEART_PARSER_DRAW, RB_HEART_PARSER_SCORE };
+static const RbStateWirePair s_heart_parser_wire_table[] = {
+    { "all",   RB_HEART_PARSER_ALL },
+    { "draw",  RB_HEART_PARSER_DRAW },
+    { "score", RB_HEART_PARSER_SCORE },
+};
+static int s_heart_parser_kind(const char *s) {
+    return RB_STATE_WIRE_LOOKUP(s, s_heart_parser_wire_table);
+}
+
 /* Mirror util.rs::eq_ignoring_whitespace (util.rs:696-706) for card NAMES:
    compare code points while ignoring whitespace. The card corpus spells one
    unit two ways (`lily white` / `lilywhite`) and a full-width space (U+3000)
@@ -247,7 +399,7 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
                no resolver for exclude_by_name_source at all, so the source
                counted itself: 米女メイ alone activated 1 (Rust Q282: 0). */
             const char *excl_src = rbe_exclude_by_name_source_str(e);
-            if (excl_src && !strcmp(excl_src, "activating_card")) {
+            if (excl_src && s_exclude_src_kind(excl_src) == RB_EXCLUDE_SRC_ACTIVATING_CARD) {
                 int src_id = g->activating_card >= 0 ? g->activating_card : host_cid;
                 Card sc;
                 memset(&sc, 0, sizeof sc);
@@ -270,7 +422,7 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
             /* Q278/Q279: joint-aware distinct-name count -- ordinary cards
                dedupe by name; a joint card adds one unit per new name. */
             const char *distinct = rbe_distinct_str(e);
-            if(distinct && *distinct && strcmp(distinct, "false") && strcmp(distinct, "0")){
+            if(distinct && *distinct && s_distinct_false_kind(distinct) == RB_DISTINCT_FALSE_NONE){
                 matched = rb_count_distinct_member_name_units(filt_ids, fn);
             }
             if (rb_debug_enabled("RB_STATE_DEBUG"))
@@ -360,7 +512,7 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
     /* ── Energy placement short-circuit: deck → energy zone ── */
     const char *src = rb_effect_source_str(e);
     const char *dst = rb_effect_dest_str(e);
-    if(src && dst && !strcmp(src,"deck") && rb_core_zone_is(dst, RB_CORE_ZONE_ENERGY)){
+    if(src && dst && s_wire_source_kind(src) == RB_WIRE_SOURCE_DECK && rb_core_zone_is(dst, RB_CORE_ZONE_ENERGY)){
         rb_effect_energy_placement(g, actor, e);
         return;
     }
@@ -380,7 +532,7 @@ void rb_effect_change_state(GameState *g, int actor, AbilityEffect *e, int host_
     int is_cannot_activate = 0;
     if(rb_effect_state_is(state_change, RB_ES_ACTIVE) && g->player_cannot_activate[who]) is_cannot_activate = 1;
 
-    int is_self_target_flag = (e->self_target_field[0] && !strcmp(e->self_target_field, "true"));
+    int is_self_target_flag = (e->self_target_field[0] && s_bool_kind(e->self_target_field) == RB_BOOL_TRUE);
 
     /* ── Optional gate: verify at least one valid target exists ── */
     if(optional){
@@ -937,7 +1089,7 @@ void rb_effect_energy_placement(GameState *g, int actor, AbilityEffect *e){
     if(rb_target_player_is(e->target, RB_TARGET_OPPONENT)||rb_seat_from_label(e->target)==1) who = actor ^ 1;
     RbPlayer *P = &g->p[who];
     int n = e->count > 0 ? e->count : 1;
-    int active = (st && (rb_effect_state_is(st, RB_ES_ACTIVE) || !strcmp(st,"アクティブ")));
+    int active = (st && (rb_effect_state_is(st, RB_ES_ACTIVE) || s_state_alias_kind(st) == RB_STATE_ALIAS_ACTIVE));
     for(int k=0;k<n;k++){
         if(P->energy_deck.n == 0) break;
         int eid = rb_bag_remove_at(&P->energy_deck, 0);
@@ -972,8 +1124,8 @@ void rb_effect_energy_state_change_count(GameState *g, int actor, AbilityEffect 
     const char *st = rbe_state_change_str(e);
     if(!st) st = rbe_state_str(e);
     if(!st) st = "active";
-    int is_active = rb_effect_state_is(st, RB_ES_ACTIVE) || !strcmp(st, "アクティブ");
-    int is_wait = rb_effect_state_is(st, RB_ES_WAIT) || !strcmp(st, "ウェイト");
+    int is_active = rb_effect_state_is(st, RB_ES_ACTIVE) || s_state_alias_kind(st) == RB_STATE_ALIAS_ACTIVE;
+    int is_wait = rb_effect_state_is(st, RB_ES_WAIT) || s_state_alias_kind(st) == RB_STATE_ALIAS_WAIT;
     if(!is_active && !is_wait) return;
 
     int max = rbe_max_bool(e);
@@ -1247,7 +1399,7 @@ void rb_effect_set_blade_type(GameState *g, int actor, AbilityEffect *e, int hos
         if(s_excluded_group(cid, e) || s_excluded_chars(cid, e)) continue;
         int previous_blade_type = rb_mods_get_blade_type(&g->mods, cid);
         rb_mods_set_blade_type(&g->mods, cid, col);
-        if(duration && strcmp(duration, "permanent") != 0)
+        if(duration && s_duration_kind(duration) != RB_DUR_PERMANENT)
             s_push_revert(g, cid, duration, RB_REVERT_BLADE_TYPE,
                           previous_blade_type, 0, NULL);
     }
@@ -1310,7 +1462,7 @@ void rb_effect_set_blade_count(GameState *g, int actor, AbilityEffect *e, int ho
         if (rb_debug_enabled("RB_MOVE_DEBUG")) fprintf(stderr, "%d,", ids[i]);
         int previous = rb_modmap_val(&g->mods.blade, ids[i]).set;
         rb_mods_set_blade(&g->mods, ids[i], value);
-        if(duration && strcmp(duration, "permanent") != 0)
+        if(duration && s_duration_kind(duration) != RB_DUR_PERMANENT)
             s_push_revert(g, ids[i], duration, RB_REVERT_BLADE_SET, previous, 0, NULL);
     }
     if (rb_debug_enabled("RB_MOVE_DEBUG"))
@@ -1381,7 +1533,7 @@ void rb_effect_set_heart_type_applied(GameState *g, int actor, const char *heart
     (void)actor; (void)target; (void)count;
     RB_DEBUG_LOG("DEBUG [SET_HEART_APPLIED] heart_type=%s duration=%s host_cid=%d\n", heart_type ? heart_type : "null", duration ? duration : "null", host_cid);
     const char *ht = heart_type;
-    if(ht && !strcmp(ht, "selected")){
+    if(s_heart_ref_kind(ht) == RB_HEART_REF_SELECTED){
         if(g->queue.selected_heart_color >= 0){
             static char sbuf[16];
             /* The field is RAW HeartColor; format through the canonical name
@@ -1415,11 +1567,11 @@ void rb_effect_set_heart_type_applied(GameState *g, int actor, const char *heart
    copies the under-card's hearts; otherwise recolors via heart_multiplier. */
 void rb_effect_set_heart_type(GameState *g, int actor, AbilityEffect *e, int host_cid){
     const char *ref = rbe_ref_value_str(e);
-    if(ref && !strcmp(ref, "placed_under")){
+    if(s_heart_ref_kind(ref) == RB_HEART_REF_PLACED_UNDER){
         rb_effect_set_heart_copy_from_under(g, actor, e, host_cid);
         return;
     }
-    int is_self = (e->self_target_field[0] && !strcmp(e->self_target_field, "true"));
+    int is_self = (e->self_target_field[0] && s_bool_kind(e->self_target_field) == RB_BOOL_TRUE);
     int heart_selection = rbe_heart_selection_bool(e);
     const char *grp = NULL; s_has_group(e, &grp);
     int needs_target = !is_self && (heart_selection || grp
@@ -1437,7 +1589,7 @@ void rb_effect_set_heart_type(GameState *g, int actor, AbilityEffect *e, int hos
                 if(comma) *comma = '\0';
                 ht = first_heart;
                 } }
-    if(ht && !strcmp(ht, "selected")){
+    if(s_heart_ref_kind(ht) == RB_HEART_REF_SELECTED){
         if(g->queue.selected_heart_color >= 0){
             static char buf[16];
             snprintf(buf, sizeof buf, "%s",
@@ -1547,8 +1699,7 @@ void rb_effect_grant_blade_heart(GameState *g, int actor, AbilityEffect *e, int 
     (void)host_cid;
     const char *blade_type = rbe_blade_type_str(e);
     if (!blade_type) blade_type = "";
-    if (strcmp(blade_type, "b_heart08") && strcmp(blade_type, "orange") &&
-        strcmp(blade_type, "heart08")) {
+    if (s_blade_heart_kind(blade_type) == RB_BLADE_HEART_NONE) {
         fprintf(stderr, "[GRANT_BLADE_HEART] unsupported blade heart '%s' -- only the orange blade heart (b_heart08) has a grant path\n", blade_type);
         return;
     }
@@ -1558,7 +1709,7 @@ void rb_effect_grant_blade_heart(GameState *g, int actor, AbilityEffect *e, int 
     g->mods.orange_blade_grant[seat] = 1;
     const char *duration = rbe_duration_str(e);
     RB_DEBUG_LOG("[GRANT_BLADE_HEART] owner seat=%d until %s\n", seat, duration ? duration : "(none)");
-    if (duration && strcmp(duration, "permanent")) {
+    if (duration && s_duration_kind(duration) != RB_DUR_PERMANENT) {
         if (rb_push_temporary_effect(g, -1, rb_parse_duration(duration), 0, 0, 0, NULL, NULL)) {
             RbTempEffect *te = &g->temp_effects[g->n_temp_effects - 1];
             te->revert_kind = RB_REVERT_ORANGE_GRANT;
@@ -1678,7 +1829,7 @@ void rb_effect_transform_heart_colors(GameState *g, int actor, AbilityEffect *e,
            end. Only a finite duration is registered (util.rs
            push_temporary_effect skips None/permanent). */
         const char *dur_s = rbe_duration_str(e);
-        if (dur_s && strcmp(dur_s, "permanent")) {
+        if (dur_s && s_duration_kind(dur_s) != RB_DUR_PERMANENT) {
             int items[8];
             for (int c = 0; c < 8; c++) items[c] = (c == dest) ? moved : 0;
             for (int si = 0; si < n_sources; si++)
@@ -1933,6 +2084,7 @@ void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_c
     RB_DEBUG_LOG("DEBUG [MOD_COST_ENTRY] op=%s value=%d target=%s\n", rbe_operation_str(e)?rbe_operation_str(e):"add", s_value(e,0), e->target?e->target:"self");
     const char *op = "add";
     { const char *rb_xv = rbe_operation_str(e); if (rb_xv) op = rb_xv; }
+    int op_kind = s_cost_op_kind(op);
     int value = s_value(e, 0);
     const char *duration = rbe_duration_str(e);
 
@@ -1965,7 +2117,7 @@ void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_c
 
     int is_hand_cost = 0;
     { const char *rb_xv = RBE_ANY_STR_2(e, source, location); if (RBE_ANY_HAS_2(e, source, location) && rb_xv) {
-            if(!strcmp(rb_xv,"hand")) is_hand_cost = 1;
+            if(s_wire_source_kind(rb_xv) == RB_WIRE_SOURCE_HAND) is_hand_cost = 1;
         } }
 
 #ifdef RB_PROFILE_TIGHT
@@ -2003,7 +2155,7 @@ void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_c
         for(int i=0;i<n;i++) ids[i] = fids[i];
     }
 
-    if(e->self_target_field[0] && !strcmp(e->self_target_field,"true") && host_cid >= 0){
+    if(e->self_target_field[0] && s_bool_kind(e->self_target_field) == RB_BOOL_TRUE && host_cid >= 0){
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_ARRAY(int, fids, RB_MAX_ZONE);
         if (!fids) return;
@@ -2025,8 +2177,8 @@ void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_c
        per_unit -- gated on a populated selection so a bare `add` with a
        lingering selection is left alone. */
     if(e->target && rb_target_player_is(e->target, RB_TARGET_SELF) &&
-       !(e->self_target_field[0] && !strcmp(e->self_target_field,"true")) &&
-       strcmp(op, "set_from_reference") &&
+       !(e->self_target_field[0] && s_bool_kind(e->self_target_field) == RB_BOOL_TRUE) &&
+       op_kind != RB_COST_OP_SET_FROM_REFERENCE &&
        !per_unit && (grp || chars) && g->n_selected_cards > 0){
 #ifdef RB_PROFILE_TIGHT
         RB_TIGHT_HEAP_ARRAY(int, keep, RB_MAX_ZONE);
@@ -2046,7 +2198,7 @@ void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_c
     }
 
     /* set_from_reference: resolve selected/moved card's printed cost ± offset */
-    if(!strcmp(op, "set_from_reference")){
+    if(op_kind == RB_COST_OP_SET_FROM_REFERENCE){
         /* cost.rs:202-213 — `target: "self"` + set_from_reference means
            「このメンバーのコストは、選んだメンバーが…」: the RECIPIENT is the
            activating card, while the preceding `select` names the REFERENCE.
@@ -2085,7 +2237,7 @@ void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_c
                                                rb_saturate_i16(additive));
             int d = resolved - current;
             rb_mods_add_cost(&g->mods, ids[i], d);
-            if(duration && strcmp(duration, "permanent") != 0) {
+            if(duration && s_duration_kind(duration) != RB_DUR_PERMANENT) {
                 int before = g->n_temp_effects;
                 s_push_revert(g, ids[i], duration, RB_REVERT_NONE, 0, 0, NULL);
                 if(g->n_temp_effects > before)
@@ -2098,20 +2250,19 @@ void rb_effect_modify_cost(GameState *g, int actor, AbilityEffect *e, int host_c
     }
 
     int delta;
-    if(!strcmp(op, "set")) delta = value;
-    else if(!strcmp(op, "subtract")) delta = -(value);
-    else if(!strcmp(op, "add")) delta = value;
+    if(op_kind == RB_COST_OP_SET || op_kind == RB_COST_OP_ADD) delta = value;
+    else if(op_kind == RB_COST_OP_SUBTRACT) delta = -(value);
     else return;
 
     for(int i=0;i<n;i++){
-        if(!strcmp(op, "set")) {
+        if(op_kind == RB_COST_OP_SET) {
             int previous = rb_modmap_val(&g->mods.cost, ids[i]).set;
             rb_mods_set_cost(&g->mods, ids[i], delta);
-            if(duration && strcmp(duration, "permanent") != 0)
+            if(duration && s_duration_kind(duration) != RB_DUR_PERMANENT)
                 s_push_revert(g, ids[i], duration, RB_REVERT_COST_SET, previous, 0, NULL);
         } else {
                 rb_mods_add_cost(&g->mods, ids[i], delta);
-            if(duration && strcmp(duration, "permanent") != 0) {
+            if(duration && s_duration_kind(duration) != RB_DUR_PERMANENT) {
                 int before = g->n_temp_effects;
                 s_push_revert(g, ids[i], duration, RB_REVERT_NONE, 0, 0, NULL);
                 if(g->n_temp_effects > before)
@@ -2172,18 +2323,18 @@ static void rb_pos_change_for_player(GameState *g, int who, AbilityEffect *e, in
         rb_resolver_set_resume_host(g, host_cid);
         return;
     }
-    if(!strcmp(dst_pos, "same_area")) return;
+    int dst_kind = s_pos_dest_kind(dst_pos);
+    if(dst_kind == RB_POS_DEST_SAME_AREA) return;
     /* Rule 4.5.7: each member area faces one area on the opponent's stage;
        "front" is that facing area. */
-    if(!strcmp(dst_pos, "front") && host_cid >= 0){
+    if(dst_kind == RB_POS_DEST_FRONT && host_cid >= 0){
         int owner = -1;
-        int occupied[RB_STAGE_SIZE];
         int n_occupied = 0;
         for(int side=0;side<2;side++){
             for(int i=0;i<RB_STAGE_SIZE;i++){
                 if(g->p[side].stage[i]==host_cid) owner=side;
                 if(side==who && g->p[side].stage[i]!=RB_EMPTY_SLOT)
-                    occupied[n_occupied++]=i;
+                    n_occupied++;
             }
         }
         if(owner>=0 && who!=owner && n_occupied>0){
@@ -2219,7 +2370,7 @@ static void rb_pos_change_for_player(GameState *g, int who, AbilityEffect *e, in
         rb_trigger_auto_abilities_for_movement_current(g);
         return;
     }
-    if(target_member && strcmp(target_member, "this_member")){
+    if(target_member && s_target_member_kind(target_member) != RB_TARGET_MEMBER_THIS_MEMBER){
         int cid = rb_find_card_by_no(target_member);
         int cur = -1;
         for(int i=0;i<RB_STAGE_SIZE;i++) if(P->stage[i] == cid){ cur = i; break; }
@@ -2479,10 +2630,10 @@ static int s_heart_idx(const char *h){
        calls RB_HEART_ORANGE. */
     if(!h) return RB_HEART_PINK;
     int idx = rb_heart_name_to_index(h);
-    if (idx == 6 && !strcmp(h, "orange")) return 11; /* 橙 heart, not heart06 */
+    if (idx == 6 && s_heart_orange_kind(h) == RB_HEART_ORANGE_WIRE) return 11; /* 橙 heart, not heart06 */
     if (idx >= 0 && idx <= 6) return idx;
     if(!strncmp(h,"heart",5) || !strncmp(h,"b_",2) ||
-       !strcmp(h,"all") || !strcmp(h,"draw") || !strcmp(h,"score"))
+       s_heart_parser_kind(h) != RB_HEART_PARSER_NONE)
         return (int)rb_parse_heart_color(h);
     return RB_HEART_PINK;
 }
@@ -2535,7 +2686,7 @@ static const char *s_player_prefix(GameState *g, int card_id){
 
 static void s_push_revert(GameState *g, int card_id, const char *duration, int kind,
                           int previous, int previous2, const char *text) {
-    if (!g || card_id < 0 || !duration || !strcmp(duration, "permanent")) return;
+    if (!g || card_id < 0 || !duration || s_duration_kind(duration) == RB_DUR_PERMANENT) return;
     RbTempEffect *te = rb_temp_effect_new(g);
     if (!te) return;
     te->card_id = card_id;

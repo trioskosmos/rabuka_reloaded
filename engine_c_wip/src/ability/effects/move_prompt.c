@@ -371,8 +371,7 @@ int move_collect_stage_group_exclusions(GameState *g, int pl,
         for (int k = 0; k < nsg; k++)
             if (!strcmp(out[k], cand)) { dup = 1; break; }
         if (!dup) {
-            strncpy(out[nsg], cand, sizeof out[0] - 1);
-            out[nsg][sizeof out[0] - 1] = '\0';
+            snprintf(out[nsg], sizeof out[0], "%s", cand);
             nsg++;
         }
     }

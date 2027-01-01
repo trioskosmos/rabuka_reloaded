@@ -1972,6 +1972,10 @@ static void ptc_clear_answer(GameState *g) {
     g->ptc_sel_n = 0;
 }
 
+/* Defined in engine.c; no prototype in any header (see rb_ptc_store_explicit). */
+void rb_ptc_store_explicit(GameState *g, int area, int use_baton_touch,
+                           int pair_a, int pair_b);
+
 int rb_play_time_cost_hook(GameState *g, int pl, int card_id, int hand_idx,
                            int area, int use_baton_touch, int pair_a, int pair_b) {
     if (!g || card_id < 0) return 0;
@@ -2073,19 +2077,17 @@ int rb_play_time_cost_hook(GameState *g, int pl, int card_id, int hand_idx,
             return 0;
         }
     }
-    Card c;
-    int base = 0;
-    if (rb_card_get_card_by_id(card_id, &c)) { base = (int)c.cost; rb_free_card(&c); }
     g->ptc_active = 1;
     g->ptc_card = card_id;
     g->ptc_hand = hand_idx;
     g->ptc_area = area;
-    g->ptc_base = base;
     g->ptc_set = is_alt ? alt_set : -1;
     g->ptc_accepted = -1;
     g->ptc_sel_set = 0;
     g->ptc_sel_n = 0;
-    rb_ptc_latch_explicit(hand_idx, area, use_baton_touch, pair_a, pair_b);
+    /* Store the explicit play request on GameState.explicit_play; no
+     * file-scope latch. */
+    rb_ptc_store_explicit(g, area, use_baton_touch, pair_a, pair_b);
     rb_emit_choice(g, pl, RB_CHOICE_SELECT_TARGET, NULL, NULL, 2, 1,
                    "play_time_cost_reduction");
     rb_choice_set_description(&g->queue.pending,
@@ -2185,15 +2187,52 @@ void rb_push_rps_log(GameState *g, int p1, int p2, const char *winner_str) {
                 winner_str ? winner_str : "none");
 }
 
-static RbGeneratedArea rb_action_areas[RB_MAX_HAND * RB_STAGE_SIZE][RB_STAGE_SIZE];
+/* Ownership of available_areas. RbGeneratedActionParameters.available_areas
+ * points into the returned action list and is read by callers AFTER
+ * rb_generate_action_candidates returns; callers free the list with a single
+ * rb_free(list.actions). The area tables therefore cannot be a function-local
+ * or a shared static scratch: they live in the SAME allocation as the actions,
+ * right after actions[capacity], so rb_free(list.actions) frees everything.
+ * rb_actions_push copies the tail on growth and rebases every pointer into it. */
+#define RB_ACTION_AREA_ROWS RB_MAX_HAND
+#define RB_ACTION_AREA_COLS RB_STAGE_SIZE
+
+static size_t rb_action_areas_offset(int capacity) {
+    return (size_t)capacity * sizeof(RbGeneratedAction);
+}
+
+static size_t rb_action_areas_bytes(void) {
+    return (size_t)RB_ACTION_AREA_ROWS * RB_ACTION_AREA_COLS * sizeof(RbGeneratedArea);
+}
+
+static RbGeneratedArea *rb_action_areas_at(RbGeneratedAction *actions, int capacity) {
+    return (RbGeneratedArea *)((unsigned char *)actions + rb_action_areas_offset(capacity));
+}
 
 static RbGeneratedAction *rb_actions_push(RbGeneratedAction *actions, int *count, int *capacity,
                                  RbGeneratedAction action) {
     if (*count >= *capacity) {
         int next_capacity = *capacity > 0 ? *capacity * 2 : 16;
-        RbGeneratedAction *next = (RbGeneratedAction *)rb_malloc((size_t)next_capacity * sizeof(*next));
+        size_t tail = rb_action_areas_bytes();
+        size_t old_off = rb_action_areas_offset(*capacity);
+        size_t new_off = rb_action_areas_offset(next_capacity);
+        RbGeneratedAction *next = (RbGeneratedAction *)rb_malloc(new_off + tail);
         if (!next) return NULL;
         if (*count > 0) memcpy(next, actions, (size_t)(*count) * sizeof(*next));
+        if (actions) {
+            unsigned char *old_tail = (unsigned char *)actions + old_off;
+            unsigned char *new_tail = (unsigned char *)next + new_off;
+            memcpy(new_tail, old_tail, tail);
+            for (int i = 0; i < *count; i++) {
+                const unsigned char *p =
+                    (const unsigned char *)next[i].parameters.available_areas;
+                if (p && p >= old_tail && p < old_tail + tail) {
+                    size_t rel = (size_t)(p - old_tail);
+                    next[i].parameters.available_areas =
+                        (const RbGeneratedArea *)(new_tail + rel);
+                }
+            }
+        }
         rb_free(actions);
         actions = next;
         *capacity = next_capacity;
@@ -2241,7 +2280,7 @@ static int rb_ability_offer_sink(void *ctx, int card_id, int ability_index,
     action.has_parameters = 1;
     action.parameters.card_id = card_id;
     /* available_areas stays NULL / 0: a UseAbility row is not a stage play, and
-     * Rust leaves available_areas unset on it. The static rb_action_areas rows
+     * Rust leaves available_areas unset on it. The rb_action_areas_at() rows
      * belong to the play-member loop and must not be aliased here. */
     action.parameters.available_areas = NULL;
     action.parameters.n_available_areas = 0;
@@ -2389,7 +2428,8 @@ RbGeneratedActionList rb_generate_action_candidates(const GameState *state) {
     }
 
     int capacity = 1 + state->p[state->active].hand.n * RB_STAGE_SIZE;
-    RbGeneratedAction *actions = (RbGeneratedAction *)rb_malloc((size_t)capacity * sizeof(*actions));
+    RbGeneratedAction *actions = (RbGeneratedAction *)rb_malloc(
+        rb_action_areas_offset(capacity) + rb_action_areas_bytes());
     if (!actions) return result;
 
     /* ── Mulligan windows (game_setup.rs:647 -> :1467) ─────────────────────── */
@@ -2474,20 +2514,22 @@ RbGeneratedActionList rb_generate_action_candidates(const GameState *state) {
     RbSetupPlayCandidate rows[RB_MAX_HAND];
 #endif
     int n_rows = rb_setup_play_candidates(state, rows, RB_MAX_HAND);
+    RbGeneratedArea (*action_areas)[RB_ACTION_AREA_COLS] =
+        (RbGeneratedArea (*)[RB_ACTION_AREA_COLS])rb_action_areas_at(actions, capacity);
     for (int r = 0; r < n_rows; r++) {
         if (!rows[r].any_area_available) continue;
         for (int area = 0; area < RB_STAGE_SIZE; area++) {
-            rb_action_areas[r][area].available = rows[r].areas[area].available;
-            rb_action_areas[r][area].is_baton_touch = rows[r].areas[area].is_baton_touch;
+            action_areas[r][area].available = rows[r].areas[area].available;
+            action_areas[r][area].is_baton_touch = rows[r].areas[area].is_baton_touch;
         }
         for (int area = 0; area < RB_STAGE_SIZE; area++) {
-            if (!rb_action_areas[r][area].available) continue;
+            if (!action_areas[r][area].available) continue;
             RbGeneratedAction action;
             memset(&action, 0, sizeof(action));
             action.action_type = RB_SETUP_ACT_PLAY_MEMBER_TO_STAGE;
             action.has_parameters = 1;
             action.parameters.card_id = rows[r].card_id;
-            action.parameters.available_areas = rb_action_areas[r];
+            action.parameters.available_areas = action_areas[r];
             action.parameters.n_available_areas = RB_STAGE_SIZE;
             RbGeneratedAction *next = rb_actions_push(actions, &result.count,
                                             &capacity, action);
@@ -2498,6 +2540,9 @@ RbGeneratedActionList rb_generate_action_candidates(const GameState *state) {
                 return result;
             }
             actions = next;
+            /* Growth moves the whole block; rebase the local pointer. */
+            action_areas = (RbGeneratedArea (*)[RB_ACTION_AREA_COLS])
+                rb_action_areas_at(actions, capacity);
         }
     }
     } /* end !is_action_prohibited("play_member") */

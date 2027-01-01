@@ -4,6 +4,16 @@
 
 #include "choice_internal.h"
 
+/* Caller-owned answer scratch buffers, released by cleanup on every return
+   path (matching choice_discard.c). Sized from live state, so no answer is
+   silently truncated at the retired RB_MAX_ZONE (128) ceiling. */
+static void choice_resume_free_int(void *addr)
+{
+    int **p = (int **)addr;
+    if (*p) rb_free(*p);
+    *p = NULL;
+}
+
 void choice_selected_push(RbAbilityResolver *self, int cid) {
     if (!self || !self->gs) return;
     GameState *g = self->gs;
@@ -791,18 +801,15 @@ static int choice_mode_look_pool(RbResumeCtx *c)
     int discard_remaining = has_discard_rem
                                 ? (rbe_discard_remaining_int(eff) != 0)
                                 : -1;
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_ARRAY(int, mapped_heap, RB_MAX_ZONE);
-    if (!mapped_heap) return -1;
-#define mapped mapped_heap
-#else
-    int mapped[RB_MAX_ZONE];
-#endif
-    int raw_ords[RB_MAX_ZONE];
+    int *mapped __attribute__((cleanup(choice_resume_free_int))) =
+        (int *)rb_malloc((size_t)(n_indices > 0 ? n_indices : 1) * sizeof(int));
+    int *raw_ords __attribute__((cleanup(choice_resume_free_int))) =
+        (int *)rb_malloc((size_t)(n_indices > 0 ? n_indices : 1) * sizeof(int));
+    if (!mapped || !raw_ords) return -1;
     int n_mapped = 0;
     for (int i = 0; i < n_indices; i++) {
         int mapped_index = map_choice_index(&saved_pending, selected_indices[i]);
-        if (mapped_index >= 0 && n_mapped < RB_MAX_ZONE) {
+        if (mapped_index >= 0) {
             raw_ords[n_mapped] = selected_indices[i];
             mapped[n_mapped++] = mapped_index;
         }
@@ -864,9 +871,6 @@ static int choice_mode_look_pool(RbResumeCtx *c)
         rb_resolver_continue_siblings_cf(g, entry_actor, host, cont, cont_from,
             (cont && cont->conditional_flag && g->n_selected_cards == sel_before_arm)
                 ? 1 : -1);
-#ifdef RB_PROFILE_TIGHT
-#undef mapped
-#endif
 #undef saved_pending
     return RB_RESUME_FALLTHROUGH;
 }
@@ -918,15 +922,13 @@ static int choice_mode_position(RbResumeCtx *c)
 
             const char *src = rb_cstr(saved_pending.draw_source)[0]
                               ? rb_cstr(saved_pending.draw_source) : "hand";
-#ifdef RB_PROFILE_TIGHT
-        RB_TIGHT_HEAP_ARRAY(int, batch_heap, RB_MAX_ZONE);
-        if (!batch_heap) return -1;
-#define batch batch_heap
-#else
-        int batch[RB_MAX_ZONE];
-#endif
+        /* +1 leaves room for the legacy `host` fallback when the prompt
+           carried no batch. */
+        int *batch __attribute__((cleanup(choice_resume_free_int))) =
+            (int *)rb_malloc((size_t)(saved_pending.filtered_indices.n + 1) * sizeof(int));
+        if (!batch) return -1;
         int nb = 0;
-        for (int i = 0; i < saved_pending.filtered_indices.n && nb < RB_MAX_ZONE; i++)
+        for (int i = 0; i < saved_pending.filtered_indices.n; i++)
             batch[nb++] = saved_pending.filtered_indices.v[i];
         if (nb == 0 && host >= 0) batch[nb++] = host;
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
@@ -956,9 +958,6 @@ static int choice_mode_position(RbResumeCtx *c)
                 else rb_bag_insert(deck, 0, cid);
             }
         }
-#ifdef RB_PROFILE_TIGHT
-#undef batch
-#endif
         /* position.rs:408-423 + :552-559: an OPTIONAL effect's use_limit is
            spent when the placement answer arrives ("skip" spends nothing).
            The gate is not re-derived: a key for a limit-less printed ability
@@ -1100,15 +1099,12 @@ static int choice_mode_keep_shuffle(RbResumeCtx *c)
     int n_indices = c->n_indices;
     int pl = (c->actor == 0 || c->actor == 1) ? c->actor
                                               : choice_pending_seat(g, g->active);
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_ARRAY(int, mapped, RB_MAX_ZONE);
+    int *mapped __attribute__((cleanup(choice_resume_free_int))) =
+        (int *)rb_malloc((size_t)(n_indices > 0 ? n_indices : 1) * sizeof(int));
     if (!mapped) return RB_RESUME_FALLTHROUGH;
-#else
-    int mapped[RB_MAX_ZONE];
-#endif
     int nm = 0;
     if (!c->was_skip) {
-        for (int i = 0; i < n_indices && nm < RB_MAX_ZONE; i++) {
+        for (int i = 0; i < n_indices; i++) {
             int mi = map_choice_index(&saved_pending, selected_indices[i]);
             if (mi >= 0) mapped[nm++] = mi;
         }
@@ -1156,18 +1152,14 @@ static int choice_answer_generic(RbResumeCtx *c)
     if (!was_skip) { snprintf(selbuf, sizeof(selbuf), "%d", selected_idx); selected = selbuf; }
     /* The full answer, mapped through the choice's filtered_indices exactly
        like the mode==2 (select) arm above and like Rust's ctx.mfi. */
-#ifdef RB_PROFILE_TIGHT
-    RB_TIGHT_HEAP_ARRAY(int, sel_multi_heap, RB_MAX_ZONE);
-    if (!sel_multi_heap) return -1;
-#define sel_multi sel_multi_heap
-#else
-    int sel_multi[RB_MAX_ZONE];
-#endif
+    int *sel_multi __attribute__((cleanup(choice_resume_free_int))) =
+        (int *)rb_malloc((size_t)(n_indices > 0 ? n_indices : 1) * sizeof(int));
+    if (!sel_multi) return -1;
     int n_sel_multi = 0;
     for (int i = 0; i < n_indices; i++) {
         int mi = (selected_indices && selected_indices[i] >= 0)
                     ? map_choice_index(&saved_pending, selected_indices[i]) : -1;
-        if (mi >= 0 && n_sel_multi < RB_MAX_ZONE) sel_multi[n_sel_multi++] = mi;
+        if (mi >= 0) sel_multi[n_sel_multi++] = mi;
     }
     int def_at = rb_effect_action_type(def);
     int is_cost = (def && rb_effect_action_str(def) &&
@@ -1395,14 +1387,7 @@ static int choice_answer_generic(RbResumeCtx *c)
     actx.cont = cont;
     actx.cont_from = cont_from;
     actx.is_cost = is_cost;
-#ifdef RB_PROFILE_TIGHT
-    /* The local macro expands `actx.sel_multi` on the LHS too, so retire it
-       before assigning the struct field. */
-#undef sel_multi
-    actx.sel_multi = sel_multi_heap;
-#else
     actx.sel_multi = sel_multi;
-#endif
     actx.n_sel_multi = n_sel_multi;
     actx.is_select = c->is_select;
     switch (kind) {
@@ -2125,10 +2110,6 @@ static int rb_resume_with_choice_indices_impl(GameState *g, const int *selected_
         rb_batch_end_cleanup(g);
     }
     return 1;
-#ifdef RB_PROFILE_TIGHT
-#undef saved_pending
-#undef sel_multi
-#endif
 }
 
 static int rb_resume_with_choice_indices_internal(GameState *g, const int *selected_indices,

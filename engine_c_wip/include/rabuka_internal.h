@@ -500,8 +500,6 @@ extern const char *RB_PAY_SKIP_TARGET;
 #define RB_GAINED_ABILITY_INDEX_BASE 10000
 
 /* ── types.rs: live Choice/ValueRef surface ──────────────────────────── */
-void rb_full_choice_set_description(RbFullChoice *ch, const char *desc);
-void rb_full_choice_set_bilingual(RbFullChoice *ch, const char *en, const char *ja);
 void rb_value_ref_init_literal(RbValueRef *ref, int value);
 void rb_value_ref_init_step(RbValueRef *ref, const char *step_id);
 void rb_value_ref_init_accepted(RbValueRef *ref, const char *step_id);
@@ -559,7 +557,6 @@ const char *rb_desc_resource_label(const char *resource, int ja);
 const char *rb_desc_resource_label_ja(const char *resource);
 const char *rb_desc_duration_label(const char *duration, int ja);
 const char *rb_desc_duration_label_ja(const char *duration);
-void  rb_desc_apply_bilingual(RbFullChoice *ch, const AbilityEffect *effect, int ja_first);
 char *rb_desc_translate_choice_prompt_en_to_ja(const char *en); /* NULL == Rust's None */
 extern const char *const rb_desc_choice_prompt_templates_en[];
 extern const int rb_desc_choice_prompt_templates_en_count;
@@ -1375,8 +1372,6 @@ int  rb_ptc_answer_select_card(GameState *g, const int *indices, int n_indices);
 int  rb_ptc_reenter(GameState *g);
 int  rb_play_time_cost_hook(GameState *g, int pl, int card_id, int hand_idx,
                             int area, int use_baton_touch, int pair_a, int pair_b);
-void rb_ptc_latch_explicit(int hand_idx, int area, int use_baton_touch,
-                           int pair_a, int pair_b);
 int  rb_activate_ability(GameState *g, int pl, int hand_idx);
 int  rb_activate_card(GameState *g, int pl, int card_id); /* run the card's 起動 (Activate) ability: cost + effect */
 int  rb_activate_card_ex(GameState *g, int pl, int card_id, int ability_index); /* ability_index < 0 = first activatable */

@@ -1192,8 +1192,7 @@ void rb_resolver_store_pending_choice(GameState *g) {
     char sig[RB_CHOICE_SIG_MAX];
     choice_offer_sig(&g->queue.pending, sig, sizeof(sig));
     if (r->carried.has_last_offered_sig && !strcmp(sig, r->carried.last_offered_sig)) return;
-    strncpy(r->carried.last_offered_sig, sig, sizeof(r->carried.last_offered_sig)-1);
-    r->carried.last_offered_sig[sizeof(r->carried.last_offered_sig)-1] = '\0';
+    snprintf(r->carried.last_offered_sig, sizeof(r->carried.last_offered_sig), "%s", sig);
     r->carried.has_last_offered_sig = 1;
     /* In Rust this pushes choice_offered structured log and debug trace; C logs via rule_log elsewhere */
     if (rb_ability_debug_enabled()) {

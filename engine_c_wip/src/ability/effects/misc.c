@@ -766,6 +766,7 @@ static void resolve_gain_resource_targets(GameState *g, int who,
                 kind, nc, out->blade.n, nsel, has_sel, out->blade.n > 0 ? out->blade.v[0] : -1);
     /* heart targets -- ctype/group/chars are declared above the blade block
        (they decide all_candidates there too, resource.rs:2304-2319). */
+    const char *per_unit_source = rbe_per_unit_source_str(e);
     if(kind==RB_RES_HEART && per_unit && per_unit_type &&
        !strcmp(per_unit_type,"energy_deck") &&
        g->mods.n_last_under_move_host_ids > 0){
@@ -773,8 +774,7 @@ static void resolve_gain_resource_targets(GameState *g, int who,
             rb_i16vec_push(&out->heart, g->mods.last_under_move_host_ids[i]);
     } else if(kind==RB_RES_HEART && per_unit && per_unit_type &&
               !strcmp(per_unit_type,"under_member") &&
-              !(rbe_per_unit_source_str(e) &&
-                !strcmp(rbe_per_unit_source_str(e),"previous_moved_cards")) &&
+              !(per_unit_source && !strcmp(per_unit_source,"previous_moved_cards")) &&
               activating>=0){
         /* MEASURED against the Rust oracle (effects_tests
            two_live_start_sayaka_instances_count_only_their_own_under_cards,

@@ -1369,7 +1369,7 @@ static int queue_zone_abilities(GameState *g, int actor, const int16_t *ids, int
                     if (rb_debug_enabled("RB_MOVE_DEBUG"))
                         fprintf(stderr, "[QZ_MASK] cid=%d ab=%d wmask=0x%x active=0x%x skip\n",
                                 cid, a, wmask, active_mask);
-                        continue;
+                    continue;
                 }
             }
             if (ab->effect && rb_effect_is_ability_resolution_watcher(ab->effect))
