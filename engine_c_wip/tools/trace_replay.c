@@ -108,36 +108,59 @@ static int verbose_flag = 0;
  * RB_TR2_COMPARE adds more prefixes on top of that default (comma-separated,
  * or "all" for every ledger); RB_TR2_COMPARE=none restores the historical
  * all-hidden baseline. */
-enum {
-    TR2_HID_TM = 1u << 0,  TR2_HID_CL = 1u << 1,  TR2_HID_TE = 1u << 2,
-    TR2_HID_WI = 1u << 3,  TR2_HID_RC = 1u << 4,  TR2_HID_AI = 1u << 5,
-    TR2_HID_SN = 1u << 6,  TR2_HID_AH = 1u << 7,  TR2_HID_AP = 1u << 8,
-    TR2_HID_AS = 1u << 9,  TR2_HID_RA = 1u << 10, TR2_HID_LS = 1u << 11,
-    TR2_HID_PC = 1u << 12, TR2_HID_TS = 1u << 13, TR2_HID_RS = 1u << 14,
-    TR2_HID_YC = 1u << 15, TR2_HID_DR = 1u << 16, TR2_HID_RM = 1u << 17,
-    TR2_HID_RV = 1u << 18, TR2_HID_SU = 1u << 19, TR2_HID_ME = 1u << 20,
-    TR2_HID_SH = 1u << 21, TR2_HID_PE = 1u << 22, TR2_HID_FU = 1u << 23,
-    TR2_HID_BT = 1u << 24, TR2_HID_CR = 1u << 25, TR2_HID_TP = 1u << 26,
-    TR2_HID_DT = 1u << 27, TR2_HID_RZ = 1u << 28, TR2_HID_DP = 1u << 29,
-    TR2_HID_GA = 1u << 30,
-};
-#define TR2_HID_COUNT 31
+/* #defines, not an enum: HM/HO/HC push the mask past 32 bits and an enum's
+   enumerators are int-limited. */
+#define TR2_HID_TM (1ull << 0)
+#define TR2_HID_CL (1ull << 1)
+#define TR2_HID_TE (1ull << 2)
+#define TR2_HID_WI (1ull << 3)
+#define TR2_HID_RC (1ull << 4)
+#define TR2_HID_AI (1ull << 5)
+#define TR2_HID_SN (1ull << 6)
+#define TR2_HID_AH (1ull << 7)
+#define TR2_HID_AP (1ull << 8)
+#define TR2_HID_AS (1ull << 9)
+#define TR2_HID_RA (1ull << 10)
+#define TR2_HID_LS (1ull << 11)
+#define TR2_HID_PC (1ull << 12)
+#define TR2_HID_TS (1ull << 13)
+#define TR2_HID_RS (1ull << 14)
+#define TR2_HID_YC (1ull << 15)
+#define TR2_HID_DR (1ull << 16)
+#define TR2_HID_RM (1ull << 17)
+#define TR2_HID_RV (1ull << 18)
+#define TR2_HID_SU (1ull << 19)
+#define TR2_HID_ME (1ull << 20)
+#define TR2_HID_SH (1ull << 21)
+#define TR2_HID_PE (1ull << 22)
+#define TR2_HID_FU (1ull << 23)
+#define TR2_HID_BT (1ull << 24)
+#define TR2_HID_CR (1ull << 25)
+#define TR2_HID_TP (1ull << 26)
+#define TR2_HID_DT (1ull << 27)
+#define TR2_HID_RZ (1ull << 28)
+#define TR2_HID_DP (1ull << 29)
+#define TR2_HID_GA (1ull << 30)
+#define TR2_HID_HM (1ull << 31)
+#define TR2_HID_HO (1ull << 32)
+#define TR2_HID_HC (1ull << 33)
+#define TR2_HID_COUNT 34
 static const char *const tr2_hid_names[TR2_HID_COUNT] = {
     "TM", "CL", "TE", "WI", "RC", "AI", "SN", "AH", "AP", "AS", "RA",
     "LS", "PC", "TS", "RS", "YC", "DR", "RM", "RV", "SU", "ME", "SH", "PE",
-    "FU", "BT", "CR", "TP", "DT", "RZ", "DP", "GA"
+    "FU", "BT", "CR", "TP", "DT", "RZ", "DP", "GA", "HM", "HO", "HC"
 };
 /* Clean ledgers — compared by default (see the header comment). */
 #define TR2_HID_CLEAN_DEFAULT \
     (TR2_HID_RC | TR2_HID_WI | TR2_HID_AI | TR2_HID_AP | TR2_HID_AS | \
      TR2_HID_DR | TR2_HID_AH | TR2_HID_SH | TR2_HID_YC | TR2_HID_SU)
-static unsigned tr2_compare_mask = TR2_HID_CLEAN_DEFAULT;
+static unsigned long long tr2_compare_mask = TR2_HID_CLEAN_DEFAULT;
 
-static unsigned tr2_hid_bit_of(const char *src) {
+static unsigned long long tr2_hid_bit_of(const char *src) {
     if (!src || !src[0] || !src[1] || src[2] != ' ') return 0;
     for (int i = 0; i < TR2_HID_COUNT; i++)
         if (src[0] == tr2_hid_names[i][0] && src[1] == tr2_hid_names[i][1])
-            return 1u << i;
+            return 1ull << i;
     return 0;
 }
 
@@ -145,7 +168,7 @@ static void tr2_compare_mask_init(void) {
     const char *e = getenv("RB_TR2_COMPARE");
     if (!e || !*e) return;
     if (!strcmp(e, "none")) { tr2_compare_mask = 0; return; }
-    if (!strcmp(e, "all")) { tr2_compare_mask = (1u << TR2_HID_COUNT) - 1u; return; }
+    if (!strcmp(e, "all")) { tr2_compare_mask = (1ull << TR2_HID_COUNT) - 1ull; return; }
     char buf[256];
     snprintf(buf, sizeof buf, "%s", e);
     for (char *t = strtok(buf, ","); t; t = strtok(NULL, ",")) {
@@ -153,7 +176,7 @@ static void tr2_compare_mask_init(void) {
         for (int i = 0; i < TR2_HID_COUNT; i++) {
             if (t[0] == tr2_hid_names[i][0] && t[1] == tr2_hid_names[i][1] &&
                 (t[2] == 0 || t[2] == ' ')) {
-                tr2_compare_mask |= 1u << i;
+                tr2_compare_mask |= 1ull << i;
                 break;
             }
         }
@@ -353,6 +376,57 @@ static void import_rc_line(GameState *g, const char *s) {
             }
         }
         ent = semi ? semi + 1 : NULL;
+    }
+}
+
+/* HM — heart colour multipliers (`set_heart_type`, heart.rs:212-231
+ * `set_heart_color_multiplier`): <rid>:<color_index>,... or "-". Its sibling
+ * HO — 「元々持つハートはNになる」 overrides (<rid>:<color>:<count>) and HC —
+ * heart copies (<rid>:<src_rid>). Three maps the TE ledger cannot rebuild: TE
+ * records the temp-effect payload, which is a card id, never the colour. A
+ * SYNC taken before a live check therefore lost the conversion
+ * (bot_converts_member_with_most_non_pink_hearts_under_josho judged the
+ * converted member's hearts unconverted). */
+static void import_hm_line(GameState *g, const char *s) {
+    rb_si16_clear(&g->mods.heart_multiplier);
+    if (!s || !*s || !strcmp(s, "-")) return;
+    char buf[TR2_LINE];
+    snprintf(buf, sizeof buf, "%s", s);
+    for (char *q = strtok(buf, ","); q; q = strtok(NULL, ",")) {
+        int rid = -1, color = -1;
+        if (sscanf(q, "%d:%d", &rid, &color) != 2) continue;
+        int cid = tr_rid_to_cid(rid);
+        if (cid >= 0 && color >= 0)
+            rb_mods_set_heart_color_multiplier(&g->mods, cid, color);
+    }
+}
+
+static void import_ho_line(GameState *g, const char *s) {
+    rb_si16_clear(&g->mods.heart_color_override);
+    rb_si16_clear(&g->mods.heart_override_count);
+    if (!s || !*s || !strcmp(s, "-")) return;
+    char buf[TR2_LINE];
+    snprintf(buf, sizeof buf, "%s", s);
+    for (char *q = strtok(buf, ","); q; q = strtok(NULL, ",")) {
+        int rid = -1, color = -1, count = 0;
+        if (sscanf(q, "%d:%d:%d", &rid, &color, &count) != 3) continue;
+        int cid = tr_rid_to_cid(rid);
+        if (cid >= 0 && color >= 0)
+            rb_mods_set_heart_override(&g->mods, cid, color, count);
+    }
+}
+
+static void import_hc_line(GameState *g, const char *s) {
+    rb_si16_clear(&g->mods.heart_copy);
+    if (!s || !*s || !strcmp(s, "-")) return;
+    char buf[TR2_LINE];
+    snprintf(buf, sizeof buf, "%s", s);
+    for (char *q = strtok(buf, ","); q; q = strtok(NULL, ",")) {
+        int rid = -1, src_rid = -1;
+        if (sscanf(q, "%d:%d", &rid, &src_rid) != 2) continue;
+        int cid = tr_rid_to_cid(rid);
+        int src = tr_rid_to_cid(src_rid);
+        if (cid >= 0 && src >= 0) rb_mods_set_heart_copy(&g->mods, cid, src);
     }
 }
 
@@ -1364,6 +1438,12 @@ static void import_block_lines(TestGame *tg, char **lines, int n, Tr2Stats *st,
             }
         } else if (!strcmp(tok[0], "RC") && nt >= 2) {
             import_rc_line(g, tok[1]);
+        } else if (!strcmp(tok[0], "HM") && nt >= 2) {
+            import_hm_line(g, tok[1]);
+        } else if (!strcmp(tok[0], "HO") && nt >= 2) {
+            import_ho_line(g, tok[1]);
+        } else if (!strcmp(tok[0], "HC") && nt >= 2) {
+            import_hc_line(g, tok[1]);
         } else if (!strcmp(tok[0], "WI") && nt >= 3) {
             /* Wait-immunity members: tok[1] = T (triggered) | C (constant),
                tok[2] = rid:seat,... or "-". */
@@ -1633,6 +1713,15 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
        nico_blocks_kotori_activation). Save the per-player flags and the
        delayed cannot_active_cards list with the other hidden ledgers. */
     int pca_save[2] = { g->player_cannot_activate[0], g->player_cannot_activate[1] };
+    /* debut_count_this_turn / position_change_occurred_this_turn are per-turn
+       counters on Rust's Player/GameState that a fixture SYNC never rebuilds
+       (the trace block carries no line for them), so test_game_new() below
+       would zero them where Rust keeps them. Measured: miyashita_ai_q160_
+       displaced_debuts_still_count — the fixture removes a debuted member from
+       the stage, the SYNC reset the counter to 0, and the third debut's
+       「このターン、自分が3人以上登場している場合」 read 1 instead of 3. */
+    int debut_count_save[2] = { g->debut_count_this_turn[0], g->debut_count_this_turn[1] };
+    int pos_change_save = g->position_change_occurred_this_turn;
     int cac_n_save = g->cannot_active_cards.n;
     if (cac_n_save > 64) cac_n_save = 64;
     int cac_save[64];
@@ -1819,6 +1908,9 @@ static void load_block(TestGame *tg, char **lines, int n, Tr2Stats *st,
         g->re_yell_replace = sv_reyell_replace;
         g->player_cannot_activate[0] = pca_save[0];
         g->player_cannot_activate[1] = pca_save[1];
+        g->debut_count_this_turn[0] = debut_count_save[0];
+        g->debut_count_this_turn[1] = debut_count_save[1];
+        g->position_change_occurred_this_turn = pos_change_save;
         for (int i = 0; i < cac_n_save; i++) rb_i16vec_push(&g->cannot_active_cards, cac_save[i]);
     } else {
         inv_save_ptr = NULL;
@@ -1904,7 +1996,7 @@ static void normalize_line(const char *src, char *dst, size_t cap, int drop_pd) 
        RB_TR2_COMPARE (see tr2_compare_mask_init). Imported on SYNC, but C's
        bookkeeping is not yet 1:1 with Rust's for most of them; enabling a
        prefix compares C's own emission (dump_hidden_lines) against Rust's. */
-    unsigned hb = tr2_hid_bit_of(src);
+    unsigned long long hb = tr2_hid_bit_of(src);
     if (hb && !(tr2_compare_mask & hb)) { dst[0] = 0; return; }
     if (drop_pd && (!strncmp(src, "PD", 2) || !strncmp(src, "PF", 2))) { dst[0] = 0; return; }
     size_t w = 0;
@@ -2098,9 +2190,40 @@ static void tr2_emit_cl_tag(const RbSparseI16 *m, const char *tag, int per_color
     (*np)++;
 }
 
+/* One "TAG rid:a[:b],..." line for the heart-map ledgers (HM/HO/HC), entries in
+   ascending rust-id order (Rust sorts its HashMap keys the same way). */
+typedef struct { int rid; int a; int b; } Tr2HeartEntry;
+static int tr2_emit_heart_ledger(char out[][TR2_LINE], int n, int max_out,
+                                 const char *tag, Tr2HeartEntry *e, int cnt) {
+    if (n >= max_out) return n;
+    for (int i = 1; i < cnt; i++) {
+        Tr2HeartEntry t = e[i];
+        int j = i - 1;
+        while (j >= 0 && (e[j].rid > t.rid || (e[j].rid == t.rid && e[j].a > t.a))) {
+            e[j + 1] = e[j];
+            j--;
+        }
+        e[j + 1] = t;
+    }
+    if (cnt == 0) {
+        snprintf(out[n++], TR2_LINE, "%s -", tag);
+        return n;
+    }
+    int w = snprintf(out[n], TR2_LINE, "%s ", tag);
+    for (int i = 0; i < cnt && w < TR2_LINE; i++) {
+        if (e[i].b >= 0)
+            w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0,
+                          "%s%d:%d:%d", i ? "," : "", e[i].rid, e[i].a, e[i].b);
+        else
+            w += snprintf(out[n] + w, (w < TR2_LINE) ? (size_t)(TR2_LINE - w) : 0,
+                          "%s%d:%d", i ? "," : "", e[i].rid, e[i].a);
+    }
+    return n + 1;
+}
+
 static int dump_hidden_lines(TestGame *tg, char out[][TR2_LINE], int n, int max_out) {
     GameState *g = &tg->state;
-    unsigned mask = tr2_compare_mask;
+    unsigned long long mask = tr2_compare_mask;
     if (!mask) return n;
 
     /* CL — constant-ownership ledgers (X has no C counterpart). */
@@ -2145,6 +2268,56 @@ static int dump_hidden_lines(TestGame *tg, char out[][TR2_LINE], int n, int max_
             }
             n++;
         }
+    }
+    /* HM / HO / HC — heart colour multipliers (`set_heart_type`),
+       「元々持つハートはNになる」 overrides and heart copies. Three sibling maps
+       of the M ledger's family that the TE ledger cannot rebuild (TE carries a
+       temp-effect payload card id, never the colour). */
+    if ((mask & TR2_HID_HM) && n < max_out) {
+        Tr2HeartEntry e[256];
+        int cnt = 0;
+        RbSparseI16 *hm = &g->mods.heart_multiplier;
+        for (uint32_t i = 0; i < hm->cap && cnt < 256; i++) {
+            uint16_t k1 = hm->s[i].k1;
+            if (!k1) continue;
+            int cid = (int)k1 - 1;
+            int rid = (cid >= 0 && cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
+            if (rid < 0) continue;
+            e[cnt].rid = rid; e[cnt].a = hm->s[i].val; e[cnt].b = -1; cnt++;
+        }
+        n = tr2_emit_heart_ledger(out, n, max_out, "HM", e, cnt);
+    }
+    if ((mask & TR2_HID_HO) && n < max_out) {
+        Tr2HeartEntry e[256];
+        int cnt = 0;
+        RbSparseI16 *ho = &g->mods.heart_color_override;
+        for (uint32_t i = 0; i < ho->cap && cnt < 256; i++) {
+            uint16_t k1 = ho->s[i].k1;
+            if (!k1) continue;
+            int cid = (int)k1 - 1;
+            int rid = (cid >= 0 && cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
+            if (rid < 0) continue;
+            e[cnt].rid = rid; e[cnt].a = ho->s[i].val;
+            e[cnt].b = (int)rb_si16_get(&g->mods.heart_override_count, cid, 0);
+            cnt++;
+        }
+        n = tr2_emit_heart_ledger(out, n, max_out, "HO", e, cnt);
+    }
+    if ((mask & TR2_HID_HC) && n < max_out) {
+        Tr2HeartEntry e[256];
+        int cnt = 0;
+        RbSparseI16 *hc = &g->mods.heart_copy;
+        for (uint32_t i = 0; i < hc->cap && cnt < 256; i++) {
+            uint16_t k1 = hc->s[i].k1;
+            if (!k1) continue;
+            int cid = (int)k1 - 1;
+            int src = hc->s[i].val;
+            int rid = (cid >= 0 && cid < RB_MAX_CARD_IDS) ? rust_of_c[cid] : -1;
+            int srid = (src >= 0 && src < RB_MAX_CARD_IDS) ? rust_of_c[src] : -1;
+            if (rid < 0 || srid < 0) continue;
+            e[cnt].rid = rid; e[cnt].a = srid; e[cnt].b = -1; cnt++;
+        }
+        n = tr2_emit_heart_ledger(out, n, max_out, "HC", e, cnt);
     }
     /* WI — wait-immunity members, triggered (T) and constant (C). */
     if ((mask & TR2_HID_WI) && n < max_out) {

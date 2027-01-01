@@ -1115,6 +1115,9 @@ int rb_play_member_ex(GameState *g, int pl, int hand_idx, int stage_pos, int use
     /* Mirror GameState::debut_count_this_turn — a member debuted (登場) on this
         turn; bump the per-player counter so temporal conditions gate on it. */
     g->debut_count_this_turn[pl]++;
+    if (rb_debug_enabled("RB_MOVE_DEBUG"))
+        fprintf(stderr, "[DEBUT_COUNT] pl=%d card=%d count=%d\n",
+                pl, card, g->debut_count_this_turn[pl]);
     /* Mirror phases.rs:1293-1294 (handle_play_member_to_stage, "Phase 2: record
         appearance and debut triggers"):
 

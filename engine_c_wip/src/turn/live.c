@@ -2249,6 +2249,15 @@ void rb_handle_live_success_choice(GameState *g, int pl, int selected_index) {
 static int rb_resolve_live_success_side(GameState *g, int pl) {
     int before = g->queue.n_entries;
     int queued = rb_trigger_live_success(g, pl);
+    /* resolution.rs:1188-1190 — trigger_live_success_abilities is followed by
+       the GENERAL 自動 event scan (trigger_auto_abilities_for_player →
+       dispatch_event_scan) and only then the drain. Without it a 自動 watcher
+       whose condition is movement:"live_success" and whose watch mask is
+       LIVE_SUCCESS was never queued: the performance-time scan runs before
+       live_success_triggered_this_turn is set, so its active mask had no
+       LIVE_SUCCESS bit (measured: PL!SP-pb2-006-R ab#1 in
+       discard_group_member_placed_under_self_on_live_success). */
+    rb_trigger_auto_abilities_for_player(g, pl);
     int processed = rb_process_player_abilities(g, pl);
     int pending = rb_has_pending_choice(g);
     RB_DEBUG_LOG("[LIVE_SUCCESS_SIDE] pl=%d queued=%d queue=%d->%d processed=%d pending=%d\n",

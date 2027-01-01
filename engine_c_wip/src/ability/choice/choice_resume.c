@@ -972,6 +972,12 @@ static int choice_mode_position(RbResumeCtx *c)
                 ce->use_limit_recorded = 1;
             }
         }
+        /* position.rs:457-466 — a SKIPPED placement parks optional_result
+           Some(false) on the entry; the choice-resume tail then records no
+           use_limit, so a declined 「置いてもよい」 leaves 「ターン1回」 unspent
+           and the same turn's next trigger still fires. */
+        if (was_skip && g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries)
+            g->queue.entries[g->queue.cur].optional_cost_result = 0;
         }
     } else if (kind == RB_CHOICE_SELECT_POSITION) {
         if (!was_skip)

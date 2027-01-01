@@ -41,6 +41,27 @@ C_DIR = REPO / "engine_c_wip"
 MSYS_BASH = Path(r"C:\devkitPro\msys2\usr\bin\bash.exe")
 MSYS_BIN = Path(r"C:\devkitPro\msys2\usr\bin")
 MSYS_TMP_CACHE = Path(r"C:\devkitPro\msys2\tmp\rb_test_cache")
+
+
+def _cache_dir() -> Path:
+    """Cache directory for the shared test DLL + trace_replay.exe.
+
+    Honors the same ``RB_TEST_CACHE`` contract as tools/run_one_suite.sh and
+    tools/run_all_parallel.sh so parallel crew threads can each point at their
+    own cache (an MSYS path like /tmp/rb_test_cache_DIVA maps to
+    C:\\devkitPro\\msys2\\tmp\\rb_test_cache_DIVA).
+    """
+    raw = os.environ.get("RB_TEST_CACHE", "").strip()
+    if not raw:
+        return MSYS_TMP_CACHE
+    p = raw.replace("\\", "/")
+    if len(p) >= 2 and p[1] == ":":
+        return Path(p)
+    if p.startswith("/tmp/"):
+        return Path(r"C:\devkitPro\msys2\tmp") / p[len("/tmp/"):]
+    return Path(p)
+
+
 DEFAULT_CARGO_TARGET = Path(os.environ.get("TEMP", r"C:\Users\trios\AppData\Local\Temp")) / "rabuka_target"
 
 
@@ -56,7 +77,7 @@ def run_c_build(log_path: Path) -> None:
 
     The engine has a single native AST executor (flat_isa retired).
     """
-    cache = MSYS_TMP_CACHE
+    cache = _cache_dir()
     objs = (
         'OBJS=$(ls src/ability/*.o src/ability/condition/*.o src/ability/choice/*.o '
         'src/ability/effects/*.o src/core/*.o src/core/generated/*.o '
@@ -206,7 +227,7 @@ def main() -> int:
     work_dir.mkdir(parents=True, exist_ok=True)
 
     # 1. Build C replayer (always build on first run so source edits take effect).
-    cache = MSYS_TMP_CACHE
+    cache = _cache_dir()
     exe = cache / "trace_replay.exe"
     def newest_engine_source() -> float:
         newest = 0.0

@@ -1,4 +1,5 @@
 #include "rabuka_internal.h"
+#include "move_internal.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -253,7 +254,8 @@ static void look_capture_select_facts(GameState *g, int owner, const AbilityEffe
 /* Set only by the looked-at SELECT offers (GameState.look_tx.pool_select_offered).
    rb_effect_select / _select_cards also drive rb_look_resume_indices (with a
    hand pool), and must not inherit a looked-at select's re-prompt state. */
-static void look_discard_unmatched(GameState *g, int owner, AbilityEffect *parent);
+static void look_discard_unmatched(GameState *g, int owner, AbilityEffect *select,
+                                   AbilityEffect *parent);
 static const char *look_filter_card_type(const AbilityEffect *effect);
 
 /* ── the parked slots: arena-owned shallow roots (see ownership note above) ──
@@ -564,7 +566,7 @@ void rb_effect_select_cards(GameState *g, int actor, AbilityEffect *e){
         if (n_matching == 0) {
             /* look.rs:804-812 — nothing matched: discard the pool, offer
                nothing, and return. */
-            look_discard_unmatched(g, who, NULL);
+            look_discard_unmatched(g, who, e, NULL);
             return;
         }
         int any_number = rbe_any_number_bool(e);
@@ -2387,14 +2389,40 @@ static int look_select_matches(GameState *g, const AbilityEffect *select, int ci
 
 void rb_look_resume_or_gate(GameState *g, int actor);
 
-static void look_discard_unmatched(GameState *g, int owner, AbilityEffect *parent)
+static void look_discard_unmatched(GameState *g, int owner, AbilityEffect *select,
+                                   AbilityEffect *parent)
 {
     if (!g || owner < 0 || owner >= 2) return;
     LookPool *pool = &g->look_tx.pool[owner];
-    RbPlayer *player = &g->p[owner];
-    for (int i = 0; i < pool->cards.n; i++)
-        rb_bag_push(&player->discard, pool->cards.v[i]);
+    /* look.rs:67-97 resolve_remainder_destination — the select action's own
+       remainder_destination / discard_remaining first, the enclosing
+       look_and_select second, absent discard_remaining meaning discard. */
+    const char *remainder = select ? rbe_remainder_destination_str(select) : NULL;
+    if ((!remainder || !*remainder) && parent)
+        remainder = rbe_remainder_destination_str(parent);
+    int discard_remaining = -1;
+    if (select && rbe_discard_remaining_has(select))
+        discard_remaining = rbe_discard_remaining_int(select) != 0;
+    if (discard_remaining < 0 && parent && rbe_discard_remaining_has(parent))
+        discard_remaining = rbe_discard_remaining_int(parent) != 0;
+    if (discard_remaining < 0) discard_remaining = 1;
+    const char *dest_zone = (remainder && *remainder)
+                                ? remainder : (discard_remaining ? "discard" : "deck_top");
+    int cards[MAX_LOOKED];
+    int n = 0;
+    for (int i = 0; i < pool->cards.n && n < MAX_LOOKED; i++) cards[n++] = pool->cards.v[i];
     rb_i16vec_clear(&pool->cards);
+    /* look.rs:106-125 place_and_record_looked_at_pool — place every card with
+       place_card_in_zone and hand the batch to finalize_card_movement. A bare
+       waitroom.add_card records no movement event, so each_time watchers
+       (e.g. 葉月 恋 ab#1, PL!SP-bp5-005-R＋) never saw the zero-match discard. */
+    for (int i = 0; i < n; i++)
+        rb_place_card_in_zone(g, owner, cards[i], dest_zone, -1);
+    if (discard_remaining) {
+        const char *source = pool->origin[0] ? pool->origin : "deck_top";
+        rb_move_finalize_card_movement(g, owner, cards, n, dest_zone, source, NULL, NULL);
+        rb_trigger_auto_abilities_for_movement(g, owner);
+    }
     if (parent && parent->followup_action)
         rb_execute_effect_ex(g, owner, parent->followup_action,
                              rb_resolver_resume_host(g) >= 0 ? rb_resolver_resume_host(g) : -1);
@@ -2492,7 +2520,7 @@ void rb_effect_look_and_select(GameState *g, int actor, AbilityEffect *e) {
         }
     }
     if (n_filtered == 0) {
-        look_discard_unmatched(g, who, e);
+        look_discard_unmatched(g, who, select_action, e);
         return;
     }
     /* Q362 (look.rs:174-177): per-unit LookAndSelect scales the LOOK count

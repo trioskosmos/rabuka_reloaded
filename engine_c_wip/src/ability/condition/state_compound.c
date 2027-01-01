@@ -247,6 +247,9 @@ int eval_temporal(const RbCondCtx *ctx, const Condition *c) {
                     }
                     return matching >= count;
                 }
+                if (rb_ability_debug_enabled())
+                    fprintf(stderr, "[COND_TEMPORAL_DEBUT] who=%d debut_count=%d count=%d\n",
+                            who, g->debut_count_this_turn[who], count);
                 return g->debut_count_this_turn[who] >= count;
             }
             /* no explicit count: fall back to temporal_scope year or a nested condition. */

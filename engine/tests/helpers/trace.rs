@@ -879,6 +879,53 @@ pub fn canonical_lines_of(db: &CardDatabase, state: &GameState) -> Vec<String> {
         } else {
             out.push(format!("RC {}", rc.join(";")));
         }
+        // HM — heart colour multipliers (`set_heart_type`, 「元々持つハートは
+        // {{heart_01}}になる」 — heart.rs:212-231 `set_heart_color_multiplier`),
+        // plus its two neighbours HO (`heart_override`, 「元々持つハートはNに
+        // なる」) and HC (`heart_copy`). None of the three is derivable from the
+        // board, and the TE ledger records only the temp-effect payload — a
+        // card id, never the colour — so a SYNC taken before a live check lost
+        // the conversion and C judged the live on unconverted hearts
+        // (bot_converts_member_with_most_non_pink_hearts_under_josho: the
+        // converted member kept its 1 heart04 + 1 heart06, so the snapshot
+        // total read [0,8,0,0,1,0,1,0] instead of [0,10,0,0,0,0,0,0]). Sorted
+        // because the maps are HashMaps.
+        let mut hm: Vec<String> = state
+            .mods
+            .heart_color_multiplier
+            .iter()
+            .map(|(cid, color)| format!("{}:{}", cid, color.index()))
+            .collect();
+        hm.sort();
+        if hm.is_empty() {
+            out.push("HM -".to_string());
+        } else {
+            out.push(format!("HM {}", hm.join(",")));
+        }
+        let mut ho: Vec<String> = state
+            .mods
+            .heart_override
+            .iter()
+            .map(|(cid, (color, count))| format!("{}:{}:{}", cid, color.index(), count))
+            .collect();
+        ho.sort();
+        if ho.is_empty() {
+            out.push("HO -".to_string());
+        } else {
+            out.push(format!("HO {}", ho.join(",")));
+        }
+        let mut hc: Vec<String> = state
+            .mods
+            .heart_copy
+            .iter()
+            .map(|(cid, src)| format!("{}:{}", cid, src))
+            .collect();
+        hc.sort();
+        if hc.is_empty() {
+            out.push("HC -".to_string());
+        } else {
+            out.push(format!("HC {}", hc.join(",")));
+        }
         // WI — wait-immunity members, triggered (T) and constant (C) halves.
         let emit_wi = |tag: &str, list: &[(i16, String)]| -> String {
             let entries: Vec<String> = list

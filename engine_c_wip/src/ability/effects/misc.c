@@ -1710,15 +1710,28 @@ static int h_restriction(GameState *g, int actor, const AbilityEffect *e){
                 }
                 return 1;
             }
-            int keyed=0;
-            for(int i=0;i<g->recently_moved.n;i++){
-                int cid=g->recently_moved.v[i];
-                if(cid>=0){ rb_mods_add_delayed_cannot_active(&g->mods,cid,1); keyed=1; }
-            }
-            if(!keyed && g->activating_card>=0)
+            /* restriction.rs:113-124 — `else if let Some(moved) =
+               gs.recently_moved_cards().as_ref()` is TAKEN whenever a movement
+               BATCH exists, even one holding only the `-1` no-card marker of a
+               card-less movement event (push_movement_event(-1, "energy_zone",
+               "energy_deck", ..)), so the activating-card fallback under it
+               never runs in that case. The C's recently_moved id list drops the
+               -1 (the typed batch keeps it), so BOTH ledgers have to be tested:
+               keying the fallback on "no id was keyed" made an empty move
+               (`move_cards` that took 0 cards) mark the ABILITY'S OWN card as
+               delayed-cannot-active (measured:
+               debut_or_own_energy_return_empty_energy_deck_places_nothing). */
+            if(g->recently_moved.n>0 || g->n_batch_movements>0){
+                for(int i=0;i<g->recently_moved.n;i++){
+                    int cid=g->recently_moved.v[i];
+                    if(cid>=0) rb_mods_add_delayed_cannot_active(&g->mods,cid,1);
+                }
+            } else if(g->activating_card>=0){
                 rb_mods_add_delayed_cannot_active(&g->mods,g->activating_card,1);
+            }
             for(int i=0;i<g->recently_moved.n;i++)
-                rb_i16vec_push(&g->cannot_active_cards, g->recently_moved.v[i]);
+                if(g->recently_moved.v[i]>=0)
+                    rb_i16vec_push(&g->cannot_active_cards, g->recently_moved.v[i]);
             if(g->cannot_active_cards.n==0)
                 for(int q=0;q<RB_STAGE_SIZE;q++)
                     if(g->p[tgt].stage[q]>=0)
