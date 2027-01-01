@@ -2942,14 +2942,19 @@ static int parse_int_csv(const char *s, int *out, int max) {
    pending (jimo_ai_draw_0_no_discard: count-0 discard prompt, 5 hand cards).
    Row count = the prompt's own candidate list; an unfiltered prompt falls back
    to the zone's card count exactly like select_card_candidates. */
-static int tr2_select_card_has_candidate_rows(const GameState *g, const RbChoice *ch) {
-    if (ch->filtered_indices.n > 0) return 1;
+static int tr2_select_card_candidate_count(const GameState *g, const RbChoice *ch) {
+    if (ch->filtered_indices.n > 0) return ch->filtered_indices.n;
     if (ch->has_filtered_indices) return 0;
     int pl = (ch->actor == 1) ? 1 : 0;
     if (ch->target_player_id && !strcmp(ch->target_player_id, "opponent")) pl ^= 1;
+    if (ch->zone && !strcmp(ch->zone, "under_member")) {
+        int tot = 0;
+        for (int i = 0; i < RB_STAGE_SIZE; i++) tot += g->p[pl].under_cards[i].n;
+        return tot;
+    }
     int cards[RB_MAX_ZONE];
     int n = rb_zone_cards(g, pl, ch->zone ? ch->zone : "", cards, RB_MAX_ZONE);
-    return n > 0;
+    return n > 0 ? n : 0;
 }
 
 static RbTriggerKind trigger_kind_from_trace_key(const char *key) {
@@ -3152,10 +3157,20 @@ static void exec_a(TestGame *tg, const char *line, int *handled) {
         int idx[64];
         int n = (nt >= 3) ? parse_int_csv(tok[2], idx, 64) : 0;
         const RbChoice *pch = rb_get_pending_choice(g);
-        if (n == 0 && pch && rb_choice_variant(pch) == RB_CHOICE_VAR_SELECT_CARD &&
-            !pch->allow_skip && tr2_select_card_has_candidate_rows(g, pch)) {
-            /* No generated action carries this empty answer (see the helper). */
-            last_c_ok = 0;
+        if (pch && rb_choice_variant(pch) == RB_CHOICE_VAR_SELECT_CARD && n <= 1) {
+            int cand_n = tr2_select_card_candidate_count(g, pch);
+            int reject_empty = (n == 0 && !pch->allow_skip && cand_n > 0);
+            int reject_oob = (n == 1 && (pch->has_filtered_indices || pch->filtered_indices.n > 0) &&
+                              (idx[0] < 0 || idx[0] >= pch->filtered_indices.n));
+            if (reject_empty || reject_oob) {
+                /* Mirror Rust TestGame::select_via_generated (choices.rs:217-275):
+                   no generated ChoiceSelect/ChoiceSkip action matches this answer. */
+                last_c_ok = 0;
+            } else {
+                RbChoiceResult cr;
+                rb_build_choice_result(pch, 0, 0, idx, n, &cr);
+                last_c_ok = (rb_provide_choice_result(g, &cr) >= 0) ? 1 : 0;
+            }
         } else {
             RbChoiceResult cr;
             rb_build_choice_result(pch, 0, 0, idx, n, &cr);

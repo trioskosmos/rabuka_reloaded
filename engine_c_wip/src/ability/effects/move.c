@@ -1405,6 +1405,7 @@ int rb_move_take_cards_from_standard_zone(GameState *g, int actor,
         }
     }
     int outcome = rb_classify_selection(filtered, nf, count, is_all);
+    nf = move_dedupe_distinct_indices(cards, filtered, nf, e);
         if (rb_debug_enabled("RB_MOVE_DEBUG"))
         RB_DEBUG_LOG( "[TAKE_ZONE] zone='%s' count=%d can_skip=%d is_all=%d n=%d nf=%d outcome=%d act=%d self_tgt=%d in_cost=%d f{ct='%s' grp='%s'(%d) cl=%d/%s(%d) excl=%d(%d) dist=%d any=%d}\n",
                 zone_name, count, can_skip, is_all, n, nf, outcome, g->activating_card,

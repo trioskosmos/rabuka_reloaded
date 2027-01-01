@@ -130,6 +130,8 @@ int move_collect_stage_group_exclusions(GameState *g, int pl,
                                         char out[][64], int max);
 int move_apply_effect_groups(const int *cards, int *idxs, int n,
                              const char *group_csv);
+int move_dedupe_distinct_indices(const int *cards, int *idxs, int n,
+                                 const AbilityEffect *e);
 int move_exclude_stage_groups(const int *cards, int *idxs, int n,
                               char groups[][64], int nsg);
 void move_build_stage_filter(GameState *g, const AbilityEffect *e, RbCardFilter *f);

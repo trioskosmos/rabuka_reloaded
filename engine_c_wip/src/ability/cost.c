@@ -3225,7 +3225,10 @@ static int handle_optional_cost_payment_body(GameState *g, int actor, const Abil
                (effects/misc.c); point it at a false literal if present, so the
                committed payment cannot re-open the gate it just answered. */
             { if (rb_ex_has(&committed.extras, RB_EX_OPTIONAL)) rbe_optional_set(&committed, "false"); }
-            if (!pay_cost_move_cards(g, actor, &committed)) return 0;
+            g->cost_tx.depth++;
+            int ok_mc = pay_cost_move_cards(g, actor, &committed);
+            g->cost_tx.depth--;
+            if (!ok_mc) return 0;
             if (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries) {
                 rb_queue_mark_cost_paid(g);
                 g->queue.entries[g->queue.cur].optional_cost_result = 1;

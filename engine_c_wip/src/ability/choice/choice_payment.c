@@ -536,6 +536,9 @@ int choice_under_member_apply(RbAbilityResolver *self, GameState *g, int actor,
     }
     for (int i = 0; i < nm; i++) {
         choice_moved_push(self, moved_cids[i]);
+        /* stage_discard.rs:146 `self.selection.moved_cards.extend(moved)` —
+           the resolution-owned list the per-unit clause reads (pb2-017). */
+        rb_resolver_moved_push(g, moved_cids[i]);
         if (g->recently_moved.n < RB_MAX_RECENTLY_MOVED)
             rb_i16vec_push(&g->recently_moved, moved_cids[i]);
     }

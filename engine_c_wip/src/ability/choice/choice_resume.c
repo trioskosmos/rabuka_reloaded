@@ -50,40 +50,12 @@ void choice_resolver_cleanup(RbAbilityResolver *self) {
    park (move.c:1813) and the generic kind switch. */
 static const char *choice_stage_position_name(const RbChoice *saved, int answer_idx)
 {
-    /* turn/actions/mod.rs:1453-1470: the INDICES answer channel (the one the C
-       answer path uses) is an ORDINAL into the offered position CSV, which this
-       producer parks in pending.target ("center,right_side" when the left slot
-       is occupied), then normalized to the canonical area names. Only the
-       card_id channel (mod.rs:1471-1483) uses the GLOBAL [left,center,right]
-       slots. The old body always used the global mapping, so answer 0 on a
-       "center,right_side" offer placed the member LEFT -- on top of the
-       occupant (measured S: 矢澤にこ was evicted from the left area). */
-    static char out[32];
-    if (answer_idx < 0) return "center";
-    const char *offered = saved && saved->target && saved->target[0] ? saved->target : NULL;
-    if (offered) {
-        int k = 0;
-        const char *p = offered;
-        while (p && *p) {
-            const char *comma = strchr(p, ',');
-            int len = comma ? (int)(comma - p) : (int)strlen(p);
-            while (len > 0 && (*p == ' ' || *p == '\t')) { p++; len--; }
-            while (len > 0 && (p[len - 1] == ' ' || p[len - 1] == '\t')) len--;
-            if (k == answer_idx) {
-                if (len > (int)sizeof(out) - 1) len = (int)sizeof(out) - 1;
-                memcpy(out, p, (size_t)len);
-                out[len] = '\0';
-                int area = rb_stage_area_from_str(out);
-                if (area == 0) strcpy(out, "left");
-                else if (area == 2) strcpy(out, "right");
-                return out;
-            }
-            k++;
-            if (!comma) break;
-            p = comma + 1;
-        }
-        return "center";
-    }
+    /* The answer this handler receives is the GLOBAL stage slot (0=left,
+       1=center, 2=right): rb_build_choice_result resolves the indices channel's
+       ordinal through the offered position CSV into the same slot the card_id
+       channel already carries (turn/actions/mod.rs:1433-1477). Rust's
+       PositionSelected holds the area NAME; the slot is its only input. */
+    (void)saved;
     if (answer_idx == 0) return "left";
     if (answer_idx == 1) return "center";
     if (answer_idx == 2) return "right";

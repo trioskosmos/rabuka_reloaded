@@ -1702,6 +1702,10 @@ static int activate_resolved_ability(GameState *g, int pl, int card_id,
        Yoshiko declined-discard trace moved herself off stage rather than the
        source member). Same guard as engine.c:1589. */
     if (!rb_has_pending_choice(g)) g->activating_card = saved_act;
+    else if (g->queue.n_entries == 0 ||
+             (g->queue.cur >= 0 && g->queue.cur < g->queue.n_entries &&
+              !g->queue.entries[g->queue.cur].effect_started))
+        g->n_batch_triggered_keys = 0;
     /* 1 = the activation ran. 0 = refused by the mandatory-cost gate above,
      * which is Rust's `?` at actions/mod.rs:559-563: the caller must then NOT
      * count the ability as matched, so rb_activate_card neither reports success

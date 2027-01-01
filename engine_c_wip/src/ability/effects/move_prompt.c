@@ -84,9 +84,18 @@ void rb_move_prompt_carry_resume_context(GameState *g, int actor,
         }
         /* placement_order=any_order (「好きな順番で」) must survive to the
            answer: the step's tree may be freed, and the order prompt is raised
-           on the answer path. */
+           on the answer path. Rust reads the hint from `owning_effect` =
+           `executing` else `gs.entry_effect()` (mod.rs:258 via resolver.rs:806):
+           a COST prompt is answered while nothing is executing, so during cost
+           payment the entry EFFECT (not the cost) supplies placement_order;
+           during normal effect execution, `e` itself is executing. */
         {
-            const char *po = rbe_placement_order_str(e);
+            AbilityEffect *act = rb_resolver_activation_act(g);
+            int in_cost = rb_in_cost_payment(g) ||
+                          (act && act->n_child >= 2 && act->child[0] == e);
+            const AbilityEffect *own = in_cost ? rb_entry_effect(g) : e;
+            if (!own) own = e;
+            const char *po = own ? rbe_placement_order_str(own) : NULL;
             rb_resolver_set_move_order_any(g, (po && !strcmp(po, "any_order")) ? 1 : 0);
             /* The discard-selection answer has no effect tree; stamp Rust's
                DeckOrderHint::of(effect) on the prompt itself (choice.c). The
@@ -431,6 +440,45 @@ int move_apply_effect_groups(const int *cards, int *idxs, int n,
     return w;
 }
 
+/* util.rs:2827-2832 + move/selection.rs:86-96 — a move carrying
+   `distinct: card_name|true|distinct` dedupes its CANDIDATE SET by normalized
+   printed name, so a same-name pair is never OFFERED. */
+int move_dedupe_distinct_indices(const int *cards, int *idxs, int n,
+                                 const AbilityEffect *e) {
+    const char *d = e ? rbe_distinct_str(e) : NULL;
+    int want = d && (!strcmp(d, "card_name") || !strcmp(d, "true") ||
+                     !strcmp(d, "distinct"));
+    if (!want || n <= 1) return n;
+#ifdef RB_PROFILE_TIGHT
+    RB_TIGHT_HEAP_ARRAY(uint32_t, seen, RB_MAX_ZONE);
+    if (!seen) return n;
+#else
+    uint32_t seen[RB_MAX_ZONE];
+#endif
+    int nseen = 0, w = 0;
+    for (int i = 0; i < n; i++) {
+        int idx = idxs[i];
+        int cid = (idx >= 0 && idx < RB_MAX_ZONE) ? cards[idx] : -1;
+        int dup = 0;
+        Card c;
+        if (cid >= 0 && rb_decode_card_by_index((uint32_t)cid, &c)) {
+            if (c.name) {
+                char nm[256];
+                rb_card_normalize_name(c.name, nm, sizeof nm);
+                uint32_t h = 2166136261u;
+                for (const unsigned char *p = (const unsigned char *)nm; *p; p++)
+                    h = (h ^ (uint32_t)*p) * 16777619u;
+                for (int s = 0; s < nseen; s++)
+                    if (seen[s] == h) { dup = 1; break; }
+                if (!dup && nseen < RB_MAX_ZONE) seen[nseen++] = h;
+            }
+            rb_free_card(&c);
+        }
+        if (!dup) idxs[w++] = idx;
+    }
+    return w;
+}
+
 /* Drop every candidate whose card belongs to one of the excluded stage groups.
  * Returns the surviving count, preserving the input order. */
 int move_exclude_stage_groups(const int *cards, int *idxs, int n,
@@ -542,6 +590,7 @@ static void rb_move_prompt_fill_filtered(GameState *g, int actor, const char *zo
     if (nsg > 0) nf = move_exclude_stage_groups(cards, idxs, nf, groups, nsg);
     { const char *gn = rbe_group_names_str(e);
       if (gn && gn[0]) nf = move_apply_effect_groups(cards, idxs, nf, gn); }
+    nf = move_dedupe_distinct_indices(cards, idxs, nf, e);
     if (nf <= 0) return;
     rb_i16vec_assign_int(&g->queue.pending.filtered_indices, idxs, nf);
 #ifdef RB_PROFILE_TIGHT

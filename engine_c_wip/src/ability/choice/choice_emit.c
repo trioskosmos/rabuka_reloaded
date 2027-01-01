@@ -7,11 +7,33 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* R4b: translate a Rust global stage slot (0=left, 1=center, 2=right) to the
-   ordinal in ch->target's offered position CSV (turn/actions/mod.rs:1443).
-   Lives ONCE here instead of being duplicated in harnesses/trace_replay.c. */
-static int rb_choice_position_slot_to_ordinal(const RbChoice *ch, int global_slot) {
-    if (!ch || global_slot < 0 || global_slot > 2 || !ch->target || !ch->target[0]) return global_slot;
+/* The answer a SelectPosition resume receives is ALWAYS the global stage slot
+   (0=left, 1=center, 2=right), the value Rust's ChoiceResult::PositionSelected
+   carries as an area name (turn/actions/mod.rs:1433-1477):
+     - the card_id answer channel is already that slot (["left","center","right"]
+       indexed by it — even when the chosen area is not one of the offered
+       options, mod.rs:1462-1474);
+     - the indices answer channel is an ORDINAL into the offered position CSV,
+       which this ONE translator resolves to the same slot (mod.rs:1444-1461).
+   Both channels converge here so the resume path (choice_resume.c
+   choice_stage_position_name) has a single key. */
+int rb_choice_position_option_count(const RbChoice *ch) {
+    if (!ch) return 0;
+    if (ch->filtered_indices.n > 0) return ch->filtered_indices.n;
+    const char *p = rb_cstr(ch->target);
+    if (!p || !p[0]) return 1;
+    int n = 1;
+    for (; *p; p++) if (*p == ',') n++;
+    return n;
+}
+
+int rb_choice_position_option_slot(const RbChoice *ch, int ordinal) {
+    if (!ch || ordinal < 0) return ordinal;
+    if (ch->filtered_indices.n > 0) {
+        if (ordinal < ch->filtered_indices.n) return ch->filtered_indices.v[ordinal];
+        return ordinal;
+    }
+    if (!ch->target || !ch->target[0]) return ordinal;
     const char *p = ch->target;
     for (int k = 0; p && *p; k++) {
         const char *comma = strchr(p, ',');
@@ -22,11 +44,14 @@ static int rb_choice_position_slot_to_ordinal(const RbChoice *ch, int global_slo
         if (len >= (int)sizeof tokname) len = (int)sizeof tokname - 1;
         memcpy(tokname, p, (size_t)len);
         tokname[len] = '\0';
-        if (rb_stage_area_from_str(tokname) == global_slot) return k;
+        if (k == ordinal) {
+            int area = rb_stage_area_from_str(tokname);
+            return area >= 0 ? area : ordinal;
+        }
         if (!comma) break;
         p = comma + 1;
     }
-    return global_slot;
+    return ordinal;
 }
 
 /* R4b: canonical two-channel ChoiceResult builder (mirror of Rust
@@ -68,12 +93,13 @@ void rb_build_choice_result(const RbChoice *ch, int has_card_id, int card_id,
     case RB_CHOICE_VAR_SELECT_POSITION:
         if (n_clamped > 0) {
             out->kind = RB_CR_POSITION_SELECTED;
-            for (int i = 0; i < n_clamped; i++) out->card_indices[i] = indices[i];
+            for (int i = 0; i < n_clamped; i++)
+                out->card_indices[i] = rb_choice_position_option_slot(ch, indices[i]);
             out->n_card_indices = n_clamped;
         } else if (has_card_id) {
             if (card_id < 0) { out->kind = RB_CR_SKIP; return; }
             out->kind = RB_CR_POSITION_SELECTED;
-            out->card_indices[0] = rb_choice_position_slot_to_ordinal(ch, card_id);
+            out->card_indices[0] = card_id;  /* card_id is the global stage slot */
             out->n_card_indices = 1;
         } else {
             out->kind = RB_CR_SKIP;

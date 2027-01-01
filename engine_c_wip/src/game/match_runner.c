@@ -376,7 +376,7 @@ static int match_choice_option_count(const GameState *g, const RbChoice *ch) {
         case RB_CHOICE_SELECT_HEART_COLOR:
             return ch->heart_options.n > 0 ? ch->heart_options.n : 1;
         case RB_CHOICE_SELECT_POSITION:
-            return ch->filtered_indices.n > 0 ? ch->filtered_indices.n : RB_STAGE_SIZE;
+            return rb_choice_position_option_count(ch);
         case RB_CHOICE_SELECT_AUTO_ABILITY:
             /* Two producers share this kind (rabuka.h:1077-1079): the Rule 9.5.3
              * ordering list (auto_option_queue_index.n options) and the Rule 8.4.7
@@ -895,9 +895,9 @@ static void match_choice_options(const GameState *g, const RbChoice *ch, MatchRo
         case RB_CHOICE_SELECT_POSITION: {
             int shown = n_opts < r->max - r->n ? n_opts : r->max - r->n;
             for (int i = 0; i < shown; i++) {
-                int area = ch->filtered_indices.n > i ? ch->filtered_indices.v[i] : i;
+                int area = rb_choice_position_option_slot(ch, i);
                 snprintf(label, sizeof(label), "Place at %s", match_area_full(area));
-                match_add_answer(r, RB_SETUP_ACT_CHOICE_POSITION, i, NULL, 0, label);
+                match_add_answer(r, RB_SETUP_ACT_CHOICE_POSITION, area, NULL, 0, label);
             }
             break;
         }
@@ -1345,7 +1345,8 @@ static int match_ai_answer_choice(GameState *g) {
         case RB_CHOICE_SELECT_HEART_COLOR:
             return rb_resume_with_choice(g, (int)rb_rand_range((size_t)n)) >= 0;
         case RB_CHOICE_SELECT_POSITION:
-            return rb_resume_with_choice(g, (int)rb_rand_range((size_t)n)) >= 0;
+            return rb_resume_with_choice(
+                       g, rb_choice_position_option_slot(ch, (int)rb_rand_range((size_t)n))) >= 0;
         case RB_CHOICE_SELECT_AUTO_ABILITY:
             /* n_auto_options > 0: the Rule 9.5.3 ordering list; == 0: the live
              * success pick, answered with a live-zone index (0 is offered). */

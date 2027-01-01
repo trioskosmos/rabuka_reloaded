@@ -890,6 +890,16 @@ void choice_discard_selection_indices(RbAbilityResolver *self, GameState *g,
             return;
         }
 
+        /* stage_discard.rs:680: an answer whose picks all fail the prompt's
+           filter leaves mapped == 0, which must never satisfy a mandatory
+           (allow_skip == 0) prompt when legal targets exist. */
+        if (mapped == 0 && !allow_skip && pickable) {
+            char en[64];
+            snprintf(en, sizeof(en), "Select %d card(s) from the waiting room", pending_count);
+            choice_build_discard_reprompt(g, &ctx, seat, pending_count, en, 0, NULL);
+            return;
+        }
+
         /* COMPLETE (or empty) pick — choice.rs:2581-2611. */
         if (mapped > 0) {
             if (choice_discard_maybe_prompt_deck_order(self, g, seat, picked, mapped, dst))

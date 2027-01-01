@@ -307,6 +307,13 @@ impl GameState {
         if !non_active_id.is_empty() {
             self.process_player_abilities(&non_active_id);
         }
+        if self.has_pending_choice() {
+            // Mirror the active-player guard above: compacting completed entries
+            // while a non-active SelectAutoAbility choice is parked shifts every
+            // remaining entry down, invalidating AutoAbilityOption::queue_index.
+            crate::core::runtime_flags::trace_direct_leave(self);
+            return;
+        }
         self.ability_queue.clear_completed();
         // Q323 — the window was deliberately preserved while queued watchers
         // resolved (see clear_state_change_window_deferred). Close it now that

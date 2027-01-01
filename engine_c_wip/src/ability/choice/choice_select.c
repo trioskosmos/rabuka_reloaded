@@ -93,8 +93,9 @@ static int choice_handle_hand_indices(RbAbilityResolver *self, GameState *g,
                Selection.moved_cards. The C wrote the resolver-local list only,
                so a card paid as a cost was invisible to moved_this_turn and to
                the "cost already partly paid" verdict (payment.rs:189-198). */
-            rb_moved_this_turn_set(g, cid);
-            rb_resolver_moved_push(g, cid);
+            rb_record_card_movement(g, cid, RB_CORE_ZONE_HAND,
+                                    rb_core_zone_from_source_str(cost_dst),
+                                    actor, 1);
         }
         /* payment.rs:193/:361 `set_recently_moved_batch(
            self.selection.moved_cards.clone(), Some("hand"))` - the cost's
@@ -956,11 +957,9 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                    `g->n_selected_cards == 0`) then read the cost card as a prior
                    selection and auto-applied instead of prompting. */
                 choice_moved_push(self, cid);
-                rb_i16vec_push_recent(&g->recently_moved, cid, RB_MAX_RECENTLY_MOVED);
-                /* Rust records every cost move (record_card_movement):
-                   cards_moved_this_turn and Selection.moved_cards. */
-                rb_moved_this_turn_set(g, cid);
-                rb_resolver_moved_push(g, cid);
+                rb_record_card_movement(g, cid, RB_CORE_ZONE_HAND,
+                                        rb_core_zone_from_source_str(cost_dst),
+                                        actor, 1);
                 /* also push movement event for tracking (choice.rs:522 push_movement_event) */
             }
             if (cur >= 0) g->queue.entries[cur].optional_cost_result = 1;
@@ -990,6 +989,7 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
                    hazuki_ren_bp5_005_optional_pay_recovery_triggers_once_
                    from_look_and_select_discard, Rust enqueues one watcher
                    per batch, C dropped the second to dup=1). */
+                g->n_batch_movements = 0;
                 g->n_batch_triggered_keys = 0;
             }
         } else {
@@ -1179,9 +1179,12 @@ int rb_resolver_handle_select_card(RbAbilityResolver *self, GameState *g, const 
             if (cur>=0) rb_queue_mark_entry_cost_paid(g, cur);
             return rb_resolver_clear_choice_state_and_resume(self);
         }
-        /* fixed-count: if we haven't yet picked enough, re-prompt for remaining (choice.rs:570-619) */
-        if (cost_count > 0 && choice_moved_n(self) < cost_count) {
-            int remaining = cost_count - choice_moved_n(self);
+        /* fixed-count: if we haven't yet picked enough, re-prompt for remaining (choice.rs:570-619).
+           payment.rs:219 compares THIS ANSWER's picks (moved_now) against the
+           prompt's remaining count (cost_count), not cumulative moved_cards. */
+        int moved_now = choice_moved_n(self) - moved_before;
+        if (cost_count > 0 && moved_now < cost_count) {
+            int remaining = cost_count - moved_now;
             int hand_n = g->p[actor].hand.n;
             if (hand_n == 0) { same_unit_paid_reset(g); return -1; } /* cannot pay */
 #ifdef RB_PROFILE_TIGHT

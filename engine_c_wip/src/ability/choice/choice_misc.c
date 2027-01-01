@@ -137,6 +137,8 @@ void rb_resolver_handle_auto_ability_selection(GameState *g, int selected)
         snprintf(saved_from, sizeof saved_from, "%s", g->recently_moved_from_zone);
         rb_i16vec_clear(&g->recently_moved);
         g->recently_moved_from_zone[0] = 0;
+        if (!rb_trigger_is(g->queue.entries[idx].trigger, RB_TSTR_AUTO))
+            g->n_batch_triggered_keys = 0;
         rb_process_current_ability(g);
         if (g->recently_moved.n == 0) {
             g->recently_moved.n = saved_n_moved;

@@ -10,6 +10,12 @@ void rb_debug_reset_cache(void);
 int  rb_trace_card_id(void); /* -1 when RB_TRACE_CARD unset, else atoi(value) */
 #define RB_DEBUG_LOG(...) do { if (rb_debug_enabled("RB_MOVE_DEBUG")) fprintf(stderr, __VA_ARGS__); } while (0)
 
+/* The ONE SelectPosition answer translation (choice_emit.c): an offered-option
+   ordinal or a global stage slot -> the global stage slot the resume path
+   keys on (turn/actions/mod.rs:1433-1477). */
+int rb_choice_position_option_slot(const RbChoice *choice, int ordinal);
+int rb_choice_position_option_count(const RbChoice *choice);
+
 /* Condition comparison_type (core/card/condition.rs::ComparisonType).
    Declared here so the generated rb_comparison_type_from_str table in
    rb_wire_schema_gen.h (included from enums.c) sees the constants. */

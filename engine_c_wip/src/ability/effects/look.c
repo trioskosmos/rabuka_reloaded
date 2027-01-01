@@ -1388,23 +1388,39 @@ const char *remainder_zone = remainder_destination && *remainder_destination
         for (int i = 0; i < n_remainder; i++) look_append(pool, remainder[i]);
         return;
     }
-    /* move/handlers.rs:1250-1258 — the remainder is placed into
-       remainder_zone through the ONE placement authority (place_card_in_zone)
-       and, when discard_remaining holds, handed to finalize_card_movement with
-       source "deck_top" so the typed movement fact and the movement batch
-       exist. The hand-rolled bag pushes this used to do recorded NO movement
-       event and NO typed movement fact, so the general scan saw a
-       stage->discard watcher pass for a deck_top->discard move (izumi
-       bp5-008: PL!HS-bp5-003-R+ ab#0, which is 「ステージから控え室に
-       置かれたとき」). */
-    for (int i = 0; i < n_remainder; i++)
-        rb_place_card_in_zone(g, owner, remainder[i], remainder_zone, -1);
-    if (discard_remaining) {
-        rb_move_finalize_card_movement(g, owner, remainder, n_remainder,
-                                       remainder_zone, "deck_top", NULL, NULL);
-        if (rb_debug_enabled("RB_MOVE_DEBUG"))
-            RB_DEBUG_LOG( "[LOOK_REM_MOVE] owner=%d n=%d dst='%s' dr=%d\n",
-                          owner, n_remainder, remainder_zone, discard_remaining);
+    if (rb_core_zone_is(remainder_zone, RB_CORE_ZONE_DECK) || rb_core_zone_is(remainder_zone, RB_CORE_ZONE_DECK_TOP)) {
+#ifdef RB_PROFILE_TIGHT
+        RB_TIGHT_HEAP_ARRAY(int, ordered, MAX_LOOKED);
+        if (!ordered) return;
+#else
+        int ordered[MAX_LOOKED];
+#endif
+        for (int i = 0; i < n_remainder; i++) ordered[i] = remainder[n_remainder - 1 - i];
+        look_prepend_cards(&player->deck, ordered, n_remainder);
+    } else if (rb_core_zone_is(remainder_zone, RB_CORE_ZONE_DECK_BOTTOM)) {
+        look_append_cards(&player->deck, remainder, n_remainder);
+    } else if (rb_core_zone_is(remainder_zone, RB_CORE_ZONE_HAND)) {
+        look_append_cards(&player->hand, remainder, n_remainder);
+    } else if (rb_core_zone_is(remainder_zone, RB_CORE_ZONE_STAGE)) {
+        look_place_stage(g, player, remainder, n_remainder);
+    } else {
+        look_append_cards(&player->discard, remainder, n_remainder);
+    }
+    /* move/handlers.rs:1245-1252 — when the remainder is discarded the looked-at
+       cards are FINALIZED as a movement batch (`finalize_card_movement(gs,
+       &remaining_cards, &dest_zone, "deck_top", ...)`): typed movement events
+       (batch + turn log) with source "deck_top", not just a bare
+       recently_moved push. Without them a source+destination watcher
+       (「このメンバーがステージから控え室に置かれたとき」 大沢瑠璃乃
+       PL!HS-bp5-003-R＋) matched a deck→waitroom look move, because the only
+       zone evidence left was "the card now sits in the waitroom". */
+    int finalize_remainder = discard_remaining != 0;
+    for (int i = 0; i < n_remainder; i++) {
+        if (finalize_remainder)
+            rb_record_card_movement(g, remainder[i], RB_CORE_ZONE_DECK_TOP,
+                                    rb_core_zone_from_source_str(remainder_zone), owner, 1);
+        else if (g->recently_moved.n < RB_MAX_RECENTLY_MOVED)
+            rb_i16vec_push(&g->recently_moved, remainder[i]);
     }
 rb_i16vec_clear(&pool->cards);
    look_end_offer(g);

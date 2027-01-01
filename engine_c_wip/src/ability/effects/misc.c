@@ -2191,7 +2191,11 @@ static int h_place_energy_under_member_impl(GameState *g, int actor,
         for (int i = 0; i < RB_STAGE_SIZE; i++)
             all_under += P->under_cards[i].n;
         if (all_under == 0) return 1;
-        int need = any_number ? 0 : count;
+        /* energy.rs:478-493 (UnderMemberSelect): the choice count is
+           `all_under.len().min(count)` when not any_number — a fixed cap
+           above the number of available under cards must not ask for more
+           than exist (pb2-017). */
+        int need = any_number ? 0 : (all_under < count ? all_under : count);
         rb_emit_choice(g,who,RB_CHOICE_SELECT_CARD,"under_member",
                        e->card_type_field[0] ? e->card_type_field : NULL,need,
                        is_opt?1:0,"under_member");
